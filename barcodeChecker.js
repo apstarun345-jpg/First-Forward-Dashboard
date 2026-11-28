@@ -239,7 +239,7 @@ FF.pages = FF.pages || {};
     return errs.length ? `<p class="dim small">⚠️ Dispatch ledger — ${src ? src + ' · ' : ''}${errs.map(([, v]) => esc(v)).join(' · ')}</p>` : '';
   }
   const rowsHtml = (show) => show.map((r) => `<tr class="bcc-${r.k}${r._new && Date.now() - r._new < 1600 ? ' bcc-new' : ''}${r._dup && Date.now() - r._dup < 1600 ? ' bcc-dupflash' : ''}" data-bcc-i="${r._i}"><td class="bcc-cp"><button type="button" class="bcc-rowcopy" data-bcc-row title="Copy Barcode + Tag ID + Status">📋</button></td>${cells(r).map((v, i) => `<td class="bcc-c${i}${i === 0 || i === 1 ? ' mono bcc-cell' : ''}"${i === 0 || i === 1 ? ` data-bcc-cell="${i === 0 ? 'bc' : 'tag'}" title="Click = copy"` : ''}>${i === 2 ? (r.pending ? '<span class="wow-sk"></span>' : `<span class="badge ${STATUS[r.k].tone}">${esc(v)}</span>`) : (r.pending && i > 2 && i < 11 ? '<span class="wow-sk" style="width:48px"></span>' : (i === 7 && v ? `<span class="bcc-office">🏢 ${esc(v)}</span>` : (i === 3 && v ? `<span class="bcc-cls cls-${esc(String(v).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${esc(v)}</span>` : esc(v))))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${HEAD.length + 1}" class="empty">Nothing for this filter</td></tr>`;
-  const noteHtml = (vis, show) => `${U.fmt(vis.length)} rows${vis.length > show.length ? ` · pehli ${U.fmt(show.length)} shown — sab ke liye Copy / Excel` : ''}`;
+  const noteHtml = (vis, show) => `${U.fmt(vis.length)} rows${vis.length > show.length ? ` · pehli ${U.fmt(show.length)} shown — Copy / Excel for all` : ''}`;
   function resultsHtml() {
     const rows = state.rows;
     if (!rows) return '';
@@ -337,7 +337,7 @@ FF.pages = FF.pages || {};
           <div class="btn-row"><button class="btn primary" type="submit">🔎 Check</button><span class="dim small" data-bcc-count></span></div>
         </form>
         <div class="bcc-photo" data-bcc-form="photo" ${state.tab === 'photo' ? '' : 'hidden'}>
-          <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Photos chuno (kai ek saath)</button><button type="button" class="btn small" data-ph="clear">🗑 Saaf</button><span class="dim small" data-ph-note>Photo yahan drag-drop karo ya Ctrl+V paste — ek photo ke saare barcode nikalenge</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
+          <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Choose photos (several at once)</button><button type="button" class="btn small" data-ph="clear">🗑 Saaf</button><span class="dim small" data-ph-note>Drag-drop a photo here or paste with Ctrl+V — all barcodes in a photo will be extracted</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
           <div class="bcc-ph-drop" data-ph-drop tabindex="0">⬇ Photos yahan chhodo / paste (Ctrl+V)</div>
           <div class="bcc-ph-list" data-ph-list></div>
         </div>
@@ -353,7 +353,7 @@ FF.pages = FF.pages || {};
             <div class="bcc-vm-flash" data-vm-flash aria-live="assertive"></div>
           </div>
           <div class="bcc-cam" data-scan-cam hidden><video playsinline muted></video><div class="bcc-cam-aim"></div><div class="bcc-cam-msg" data-scan-msg></div><div class="bcc-cam-confirm" data-scan-confirm hidden><div class="bcc-cc-t">Is this barcode correct?</div><div class="bcc-cc-code" data-scan-code></div><div class="bcc-cc-dup" data-scan-dupnote></div><div class="bcc-cc-b"><button type="button" class="btn" data-scan-no>🔁 Retry</button><button type="button" class="btn primary" data-scan-yes>✅ Correct — Save</button></div></div></div>
-          <label class="field"><span class="dim small">Scanner gun / bluetooth scanner / haath se — barcode daalo + Enter (ek ke baad ek, list banti jayegi)</span>
+          <label class="field"><span class="dim small">Scanner gun / bluetooth scanner / by hand — enter the barcode + Enter (one after another, the list builds up)</span>
             <input class="input mono" data-scan-in placeholder="⌨️ Yahan scan karo ya barcode type karke Enter…" autocomplete="off" inputmode="text"></label>
         </div>
         <div class="bcc-emp" data-bcc-form="emp" ${state.tab === 'emp' ? '' : 'hidden'}>
@@ -362,7 +362,7 @@ FF.pages = FF.pages || {};
           <div class="bcc-emp-chips" data-emp-chips></div>
           <div class="table-wrap tall"><table class="tbl compact bcc-tbl"><thead><tr><th>Scan time</th><th>👤 Employee</th><th>Barcode</th><th>Tag ID</th><th>Status</th><th>Class</th><th>Agent</th><th>Agent ID</th><th>TL</th><th>🏢 Office stock</th><th>Allocated / Issue date</th><th>VRN</th><th>Note</th><th>Dispatch date</th><th>Dispatched to</th></tr></thead><tbody data-emp-body><tr><td colspan="14" class="empty">Loading…</td></tr></tbody></table></div>
         </div>
-        <p class="dim small bcc-note">Max ${MAX.toLocaleString('en-IN')} barcodes ek baar me. Jo tag stock me nahi, uska Tag ID aas-paas ke stock tags se anumaan lagaya jaata hai (note me likha aata hai). Range ka koi bhi tag stock me na ho to first barcode ka Tag ID daal do.</p>
+        <p class="dim small bcc-note">Max ${MAX.toLocaleString('en-IN')} barcodes at a time. For a tag not in stock, the Tag ID is estimated from nearby stock tags (written in the note). If no tag of the range is in stock, enter the Tag ID of the first barcode.</p>
       </div></div>
       <div class="card"><div class="card-body" data-bcc-out>${state.rows ? resultsHtml() : '<div class="empty-state compact">👆 Barcode daalo — result yahan aayega</div>'}</div></div>
       <section class="card" style="margin-top:14px"><div class="card-head"><h3>🔁 Duplicate barcode checker</h3></div><div class="card-body"><p class="dim small">Checks repeated barcodes within each sheet separately: FF StockDataa or GV Tag Assignment (all statuses). A barcode appearing once in each sheet is normal and is not a duplicate. Formatting, leading zeroes and scientific notation are normalized.</p><div class="btn-row">${FF.auth.can('sheet:StockDataa') ? '<button class="btn small" data-dup-scan="ff">🔎 Scan FF</button>' : ''}${FF.auth.can('sheet:Tag Assignment') ? '<button class="btn small" data-dup-scan="gv">🔎 Scan GV</button>' : ''}</div><div data-dup-out></div></div></section>
@@ -394,7 +394,7 @@ FF.pages = FF.pages || {};
         const key = `r|${first}|${last}|${tag}`;
         if (key === state.lastKey && state.rows) return;
         let list; try { list = expandRange(first, last); } catch (err) { out.innerHTML = `<div class="error-box">${esc(err.message)}</div>`; return; }
-        out.innerHTML = U.spinner(`${U.fmt(list.length)} barcodes check ho rahe hain (stock + issuance)…`);
+        out.innerHTML = U.spinner(`${U.fmt(list.length)} Checking barcodes (stock + issuance)…`);
         dispatchP = FF.data.dispatchLookup(list.map((x) => x.label));   // ⚡ stock check ke saath-saath dispatch lookup shuru
         dispatchP.catch(() => {});
         rows = await checkRange(first, last, isHex(tag) ? tag : '', earlyPaint);
@@ -406,7 +406,7 @@ FF.pages = FF.pages || {};
         if (!list.length) return;
         const key = `m|${list.join('|')}`;
         if (key === state.lastKey && state.rows) return;
-        out.innerHTML = U.spinner(`${U.fmt(list.length)} barcodes check ho rahe hain…`);
+        out.innerHTML = U.spinner(`${U.fmt(list.length)} Checking barcodes…`);
         dispatchP = FF.data.dispatchLookup(list);
         dispatchP.catch(() => {});
         rows = await checkMulti(list, earlyPaint);
@@ -509,7 +509,7 @@ FF.pages = FF.pages || {};
     const root = state.root, host = root && root.querySelector('[data-ph-list]'); if (!host) return;
     const all = ph.items.flatMap((it) => it.cands.filter((c) => c.on && phValid(c.code)));
     const uniq = new Set(all.map((c) => phValid(c.code)));
-    host.innerHTML = ph.items.map((it) => `<div class="bcc-ph-card" data-ph-id="${it.id}"><div class="bcc-ph-head"><img src="${esc(it.url)}" alt="" class="bcc-ph-img"><div><b>${esc(it.name)}</b><div class="dim small">${it.busy ? '🔎 Reading…  ' + esc(it.step || '') : it.cands.length ? `${it.cands.length}barcodes found` : '❌ barcode not found — retake the photo closer and straight, or type the number below'}</div></div><button type="button" class="btn small" data-ph-del="${it.id}">✖</button></div>${it.cands.map((c, k) => `<div class="bcc-ph-row"><input type="checkbox" data-ph-ck="${it.id}|${k}"${c.on ? ' checked' : ''}><input class="input mono" data-ph-code="${it.id}|${k}" value="${esc(c.code)}" inputmode="numeric" autocomplete="off"><small class="dim">${c.how === 'text' ? '🔤 number padha' : '▮▮ barcode'}</small>${c.thumb ? `<img class="bcc-ph-thumb" src="${c.thumb}" alt="">` : ''}</div>`).join('')}</div>`).join('') + (ph.items.length ? `<div class="btn-row"><button type="button" class="btn primary" data-ph="check">🔎 ${uniq.size} check barcodes</button><button type="button" class="btn small" data-ph="addtxt" title="Photo me jo na mile wo number yahan jodo">➕ Number jodo</button><span class="dim small">If it was read wrongly, edit the number / untick it — then press "Check"</span></div>` : '');
+    host.innerHTML = ph.items.map((it) => `<div class="bcc-ph-card" data-ph-id="${it.id}"><div class="bcc-ph-head"><img src="${esc(it.url)}" alt="" class="bcc-ph-img"><div><b>${esc(it.name)}</b><div class="dim small">${it.busy ? '🔎 Reading…  ' + esc(it.step || '') : it.cands.length ? `${it.cands.length} barcodes found` : '❌ barcode not found — retake the photo closer and straight, or type the number below'}</div></div><button type="button" class="btn small" data-ph-del="${it.id}">✖</button></div>${it.cands.map((c, k) => `<div class="bcc-ph-row"><input type="checkbox" data-ph-ck="${it.id}|${k}"${c.on ? ' checked' : ''}><input class="input mono" data-ph-code="${it.id}|${k}" value="${esc(c.code)}" inputmode="numeric" autocomplete="off"><small class="dim">${c.how === 'text' ? '🔤 number padha' : '▮▮ barcode'}</small>${c.thumb ? `<img class="bcc-ph-thumb" src="${c.thumb}" alt="">` : ''}</div>`).join('')}</div>`).join('') + (ph.items.length ? `<div class="btn-row"><button type="button" class="btn primary" data-ph="check">🔎 ${uniq.size} check barcodes</button><button type="button" class="btn small" data-ph="addtxt" title="Photo me jo na mile wo number yahan jodo">➕ Number jodo</button><span class="dim small">If it was read wrongly, edit the number / untick it — then press "Check"</span></div>` : '');
   }
   async function phResolve(it, c) {   // OCR ne ek digit galat padha ho to alt me se jo stock / register me mile wo chuno
     const list = [c.code, ...(c.alts || [])].map(phValid).filter((v, i, a) => v && a.indexOf(v) === i); if (list.length < 2) return;
@@ -692,7 +692,7 @@ FF.pages = FF.pages || {};
   /** 📜 Ek barcode ka itihaas: pehla scan kisne/kab, uske baad dobara koshish, aur uska abhi ka status. */
   function empHist(r, c) {
     const hits = (r.hits || []).map((h) => `<li>🔁 <b>${esc(h.name)}</b> scanned again — ${esc(empTime(h.at))} <span class="dim">(${esc(agoTxt(h.at))})</span></li>`).join('');
-    return `<div class="bcc-emp-h"><b>📜 ${esc(r.code)} ka itihaas</b><ul><li>✅ Pehla scan: <b>${esc(r.name)}</b> — ${esc(empTime(r.at))} <span class="dim">(${esc(agoTxt(r.at))})</span></li>${hits}</ul>${c ? `<div class="dim small">Abhi ka status: ${esc(STATUS[c.k].label)}${c.agent ? ' · ' + esc(c.agent) : ''}${c.dName && c.dName !== SEARCHING ? ' · dispatch: ' + esc(c.dName) : ''}</div>` : ''}${r.dups > (r.hits || []).length ? `<div class="dim small">Kul ${r.dups} dobara koshish (sirf pichhli 10 shown)</div>` : ''}</div>`;
+    return `<div class="bcc-emp-h"><b>📜 ${esc(r.code)} ka itihaas</b><ul><li>✅ Pehla scan: <b>${esc(r.name)}</b> — ${esc(empTime(r.at))} <span class="dim">(${esc(agoTxt(r.at))})</span></li>${hits}</ul>${c ? `<div class="dim small">Abhi ka status: ${esc(STATUS[c.k].label)}${c.agent ? ' · ' + esc(c.agent) : ''}${c.dName && c.dName !== SEARCHING ? ' · dispatch: ' + esc(c.dName) : ''}</div>` : ''}${r.dups > (r.hits || []).length ? `<div class="dim small">Kul ${r.dups} try again (only the last 10 shown)</div>` : ''}</div>`;
   }
   /** 📊 Live dashboard: aaj ke scan, abhi kaun active, per-employee speed + galat scan. */
   function empDash(root) {

@@ -213,7 +213,7 @@ window.FF = window.FF || {};
       <div class="ps-quick"><button type="button" class="btn sm" data-ps-all>Select all</button><button type="button" class="btn sm" data-ps-none>Clear</button><button type="button" class="btn sm" data-ps-last3>Last 3 months</button></div>
       <div class="ps-mode"><b class="small">File</b><label><input type="radio" name="psfmt" value="pdf" checked> 📄 PDF payslip</label><label><input type="radio" name="psfmt" value="xlsx"> 📊 Excel (APN sheet format, rangeen)</label><label><input type="radio" name="psfmt" value="both"> Dono — PDF + Excel</label></div>
       <div class="ps-mode"><b class="small">Months</b><label><input type="radio" name="psmode" value="combined" checked> Ek file — saare chune hue months (summary ke saath)</label><label><input type="radio" name="psmode" value="separate"> Every month ki alag file</label></div>
-      <div class="ops-tw-f"><button type="button" class="btn" data-ps-view>👁 View (bina download)</button> <button type="button" class="btn primary" data-ps-go>⬇ Download</button></div>
+      <div class="ops-tw-f"><button type="button" class="btn" data-ps-view>👁 View (without download)</button> <button type="button" class="btn primary" data-ps-go>⬇ Download</button></div>
       <small>PAN & bank account masked (Excel me account details nahi). Figures exactly as in the APN payout sheet and FNF payment sheet.</small></div>`;
     ov.hidden = false;
     const boxes = () => [...ov.querySelectorAll('.ps-m input')];
@@ -226,12 +226,12 @@ window.FF = window.FF || {};
       if (vw) {
         const pick = new Set(boxes().filter((x) => x.checked).map((x) => x.value));
         const sel = months.filter((m) => pick.has(m.tab));
-        if (!sel.length) { vw.textContent = 'Select at least one month'; setTimeout(() => { vw.textContent = '👁 View (bina download)'; }, 1800); return; }
+        if (!sel.length) { vw.textContent = 'Select at least one month'; setTimeout(() => { vw.textContent = '👁 View (without download)'; }, 1800); return; }
         const fmt = (ov.querySelector('input[name=psfmt]:checked') || {}).value || 'pdf';
         vw.disabled = true; vw.textContent = '⏳ Building…';
         try { await view(spec, sel, fmt, d.company, all); }
         catch (err) { vw.textContent = `⚠️ ${(err && err.message) || err}`; }
-        setTimeout(() => { vw.disabled = false; vw.textContent = '👁 View (bina download)'; }, 1200);
+        setTimeout(() => { vw.disabled = false; vw.textContent = '👁 View (without download)'; }, 1200);
         return;
       }
       const go = e.target.closest('[data-ps-go]');
@@ -641,7 +641,7 @@ window.FF = window.FF || {};
     const ord = sel.slice().sort((a, b) => b.ym.localeCompare(a.ym));
     saveAs(FF.xlsx.build([xlSummary(ord, spec, all), ...ord.map(xlMonthSheet)]), xname(sel));
   }
-  // ---------------------------------------------------------------- 👁 View (bina download) — v3.125.280
+  // ---------------------------------------------------------------- 👁 View (without download) — v3.125.280
   const XL_CSS = {
     hRed: 'background:#dc2626;color:#fff', hGreen: 'background:#16a34a;color:#fff', hBlue: 'background:#2563eb;color:#fff', hTeal: 'background:#0d9488;color:#fff',
     hSlate: 'background:#475569;color:#fff', hAmber: 'background:#d97706;color:#fff', hPurple: 'background:#7c3aed;color:#fff',

@@ -452,7 +452,7 @@ window.FF = window.FF || {};
         tile('t6', '✅', 'Active days', `${fmt(an.activeDays)}<small>/${an.elapsed}</small>`, '')
       ].join('');
       const minis = an.isTl ? `<div class="pf-minis" role="group" aria-label="Team health">${BOXES.map((b) => `<button type="button" class="pf-m tone-${b.tone}" data-pf-mini="${b.id}" data-pf-key="${esc(key)}" data-pf-ch="${ch}" title="${esc(b.hint)} — click: poori list"><b>${fmt(an.counts[b.id])}</b><small>${esc(b.label)}</small></button>`).join('')}</div>` : '';
-      const pay = ch === 'ff' && FF.auth && ((FF.auth.isAdmin && FF.auth.isAdmin()) || (FF.auth.can && FF.auth.can('payout'))) ? `<div class="pf-pay" data-pf-pay data-pf-key="${esc(key)}"><span class="dim small">🏦 Account & max-rate details load ho rahe…</span></div>` : '';
+      const pay = ch === 'ff' && FF.auth && ((FF.auth.isAdmin && FF.auth.isAdmin()) || (FF.auth.can && FF.auth.can('payout'))) ? `<div class="pf-pay" data-pf-pay data-pf-key="${esc(key)}"><span class="dim small">🏦 Loading Account & max-rate details…</span></div>` : '';
       return `<section class="pf pf-${ch}" data-pf><div class="pf-h"><b>📈 ${an.isTl ? 'Team health & performance' : 'Activity & run-rate'}</b>${an.isTl ? `<small>${fmt(an.counts.all)} agents</small>` : ''}</div>
         <div class="pf-tiles">${tiles}</div>${minis}${pay}</section>`;
     } catch (e) { try { console.warn('profileInsights hero:', e); } catch { /* ignore */ } return ''; }

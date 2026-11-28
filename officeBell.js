@@ -155,22 +155,22 @@ window.FF = window.FF || {};
     const sourceName = (ch) => ch === 'GV' ? 'GV Partner' : 'First Forward';
     if (totalNew >= 40) {
       if (sourceDeltas && sourceDeltas.ff > 0 && sourceDeltas.gv > 0) {
-        return hi ? `Zabardast! ${totalNew} naye tags — First Forward ${U.fmt(sourceDeltas.ff)}, GV Partner ${U.fmt(sourceDeltas.gv)}.`
+        return hi ? `Zabardast! ${totalNew} new tags — First Forward ${U.fmt(sourceDeltas.ff)}, GV Partner ${U.fmt(sourceDeltas.gv)}.`
           : `Amazing! ${totalNew} new tags — First Forward ${U.fmt(sourceDeltas.ff)}, GV Partner ${U.fmt(sourceDeltas.gv)}.`;
       }
       return hi ? `Zabardast! ${totalNew} new tags have arrived — everyone is at work!`
         : `Amazing! ${totalNew} new tags just came in — everyone is firing!`;
     }
-    if (!top.length) return hi ? `${totalNew} naye tags update hue.` : `${totalNew} new tags were updated.`;
+    if (!top.length) return hi ? `${totalNew} new tags were updated.` : `${totalNew} new tags were updated.`;
     if (top.length === 1) {
       const m = top[0];
-      return hi ? `${firstName(m)} ne ${m.n} ${sourceName(m.ch)} ke naye tags issue kiye.`
+      return hi ? `${firstName(m)} ne ${m.n} ${sourceName(m.ch)} issued new tags.`
         : `${firstName(m)} issued ${m.n} new ${sourceName(m.ch)} tags.`;
     }
     const first = top[0], second = top[1];
     const rest = top.length - 2, restN = top.slice(2).reduce((s, m) => s + m.n, 0);
     let text = hi
-      ? `${sourceName(first.ch)} me ${firstName(first)} ne ${first.n}, ${sourceName(second.ch)} me ${firstName(second)} ne ${second.n} naye tags issue kiye.`
+      ? `${sourceName(first.ch)} me ${firstName(first)} ne ${first.n}, ${sourceName(second.ch)} me ${firstName(second)} ne ${second.n} issued new tags.`
       : `${sourceName(first.ch)}: ${firstName(first)} issued ${first.n}; ${sourceName(second.ch)}: ${firstName(second)} issued ${second.n} new tags.`;
     if (rest > 0) text += hi ? ` Aur ${rest} agents ne mil kar ${restN} tags.` : ` Plus ${rest} more agents added ${rest}.`;
     return text;
@@ -325,13 +325,13 @@ window.FF = window.FF || {};
     const list = st.pending.splice(0, st.pending.length);
     const total = list.reduce((s, x) => s + (x.delta || 0), 0);
     const text = list.length === 1 ? list[0].text
-      : `${list.length} updates me ${total} naye tags aa gaye. ${list[list.length - 1].text}`;
+      : `${list.length} updates: ${total} new tags have arrived. ${list[list.length - 1].text}`;
     speakAnnounce(text, total);
   }
 
   // ---- 🔊 "awaaz chalu karo" nudge ---------------------------------------------------------------
   // ⚠️ v3.25 — popup BAAR BAAR nahi aayega:
-  //   • ek baar "Enable sound" dabaya → kabhi dobara nahi (permanent flag),
+  //   • ek baar "Enable sound" dabaya → kabhi not again (permanent flag),
   //   • ✕ se dismiss kiya → 24 ghante tak koi popup nahi (pehle sirf 10 min tha),
   //   • is session me awaaz ek baar bhi aa chuki ho, ya sound/voice khud OFF kiya ho → kabhi nahi.
   const LS_NUDGE_OK = 'ff-office-bell-nudge-ok';
@@ -352,7 +352,7 @@ window.FF = window.FF || {};
     if (st.nudge) return;
     const el = U.h(`<div class="bell-unlock" role="status">
       <span aria-hidden="true">🔊</span>
-      <span><b>Naye tags ki awaaz ready hai</b><small>Browser ne autoplay roka ya system voice ready nahi thi — ek baar <b>Enable sound</b> dabao, phir har naya tag bol kar sunayi dega.</small></span>
+      <span><b>The new-tag voice is ready</b><small>The browser blocked autoplay or the system voice was not ready — once <b>Enable sound</b> press, then every new tag will be announced aloud.</small></span>
       <button class="btn small primary" data-bell-unlock="1" type="button">Enable sound</button>
       <button class="bell-unlock-x" data-bell-nudge-x="1" type="button" aria-label="Dismiss">✕</button></div>`);
     el.addEventListener('click', (e) => {

@@ -13,7 +13,7 @@ test('address add/edit: server routes + validation + per-term stats', () => {
 test('address add/edit: popup + not-found panel client', () => {
   assert.match(cli, /function addModal/);
   assert.match(cli, /data-addterm/);
-  assert.match(cli, /nahi mile/);
+  assert.match(cli, /Not found|not found/);
   assert.match(cli, /address-book\/save/);
 });
 test('master search card: address block + cleanup tag-request safe', () => {

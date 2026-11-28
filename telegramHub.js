@@ -16,7 +16,7 @@
     { id: 'stock', ic: '📦', t: 'Stock · class-wise', d: 'VC4, VC5, VC6, VC7, VC12, VC16 — FF and GV', pages: ['stock', 'gvStock', 'compare'] },
     { id: 'priority', ic: '🚚', t: 'Dispatch priority', d: 'High / Medium priority agents (FF + GV) — jinhe tags needed', pages: ['dispatchPlanner', 'performance', 'gvPerformance', 'targets'] },
     { id: 'inactive', ic: '😴', t: 'Inactive agents (FF + GV)', d: 'No issuance for 7+ days — with names', pages: ['performance', 'gvPerformance', 'agentsOverview'] },
-    { id: 'direct', ic: '🧍', t: 'Direct agents', d: 'Bina TL ke agents: MTD, inactive, priority', pages: ['directAgents'] },
+    { id: 'direct', ic: '🧍', t: 'Direct agents', d: 'Agents without a TL: MTD, inactive, priority', pages: ['directAgents'] },
     { id: 'degrowth', ic: '📉', t: 'De-growth agents', d: 'Agents with the biggest drop from last month', pages: ['performance', 'gvPerformance'] },
     { id: 'top', ic: '🏆', t: 'Top agents (MTD)', d: 'This month ke top 10 FF + GV', pages: ['performance', 'gvPerformance', 'champions'] }
   ];
@@ -153,24 +153,24 @@
     host.innerHTML = `
       <div class="card" style="padding:14px">
         <h3 style="margin:0 0 6px">✈️ Telegram</h3>
-        <div class="dim small">${st.configured ? '✅ Bot connected' : '⚠️ TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are not set in Render'} · <b>bina admin allow ke koi alert / report nahi jati</b>. Neeche pehle auto alerts allow karo, reports abhi ya schedule se bhejo.</div>
+        <div class="dim small">${st.configured ? '✅ Bot connected' : '⚠️ TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are not set in Render'} · <b>no alert / report is sent without admin allow</b>. First allow auto alerts below, then send reports now or on a schedule.</div>
         <h4 style="margin:14px 0 6px">🔐 Auto alerts — admin allow</h4>
-        <label class="card" style="padding:10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="tg-auto-on" ${auto.enabled ? 'checked' : ''}><span><b>Auto alerts allow karo</b> <span class="dim small">(band = koi bhi site-alert Telegram par nahi jayegi)</span></span></label>
+        <label class="card" style="padding:10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="tg-auto-on" ${auto.enabled ? 'checked' : ''}><span><b>Allow auto alerts</b> <span class="dim small">(off = no site alert goes to Telegram)</span></span></label>
         <div class="grid g-2" style="gap:8px;margin-top:8px">${Object.entries(labels).map(([k, l]) => `<label class="card" style="padding:8px 10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" data-tg-route="${k}" ${auto.routes && auto.routes[k] ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
         <div class="btn-row" style="margin:8px 0"><button class="btn primary" data-tg="saveauto">💾 Alerts save</button></div>
-        <div class="btn-row" style="margin:10px 0"><button class="btn" data-tg="test">🧪 Test message</button><button class="btn primary" data-tg="sendsel">📤 Selected abhi bhejo</button><button class="btn" data-tg="sendall">📤 Sab abhi bhejo</button></div>
+        <div class="btn-row" style="margin:10px 0"><button class="btn" data-tg="test">🧪 Test message</button><button class="btn primary" data-tg="sendsel">📤 Send selected now</button><button class="btn" data-tg="sendall">📤 Send all now</button></div>
         <div id="tg-msg" class="dim small" style="min-height:18px"></div>
         <h4 style="margin:14px 0 6px">📋 Kaun si report</h4>
         <div class="grid g-2" style="gap:8px">${REPORTS.map((r) => `<label class="card" style="padding:10px;display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tg-rep="${r.id}" ${sel.has(r.id) ? 'checked' : ''}><span><b>${r.ic} ${esc(r.t)}</b><br><span class="dim small">${esc(r.d)}</span><br><button type="button" class="btn small" data-tg-one="${r.id}" style="margin-top:6px">✈️ Send now</button></span></label>`).join('')}</div>
         <h4 style="margin:14px 0 6px">⏰ Schedule</h4>
         <div class="ctrl-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <label>Mode <select class="input" id="tg-mode"><option value="off" ${cfg.mode === 'off' ? 'selected' : ''}>Band</option><option value="daily" ${cfg.mode === 'daily' ? 'selected' : ''}>Roz ek baar</option><option value="hourly" ${cfg.mode === 'hourly' ? 'selected' : ''}>Har kuch ghante</option></select></label>
+          <label>Mode <select class="input" id="tg-mode"><option value="off" ${cfg.mode === 'off' ? 'selected' : ''}>Band</option><option value="daily" ${cfg.mode === 'daily' ? 'selected' : ''}>Roz ek baar</option><option value="hourly" ${cfg.mode === 'hourly' ? 'selected' : ''}>Every few hours</option></select></label>
           <label>Roz ka time (IST) <input class="input" type="time" id="tg-time" value="${esc(cfg.time || '09:00')}"></label>
           <label>Har <select class="input" id="tg-every">${hrs.map((h) => `<option value="${h}" ${Number(cfg.everyHours) === h ? 'selected' : ''}>${h} ghante</option>`).join('')}</select></label>
           <label>Se <input class="input" type="time" id="tg-from" value="${esc(cfg.from || '09:00')}"> Tak <input class="input" type="time" id="tg-to" value="${esc(cfg.to || '21:00')}"></label>
           <button class="btn primary" data-tg="save">💾 Save</button>
         </div>
-        <div class="dim small" style="margin-top:8px">Schedule ki report wahi data bhejti hai jo site ne aakhri baar (admin ke khulne par) taaza kiya. ${st.snapAt ? `Aakhri snapshot: ${esc(new Date(st.snapAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : 'No snapshot yet — it will be created when you press "Save".'} ${st.lastSent ? `Aakhri schedule send: ${esc(new Date(st.lastSent).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : ''}</div>
+        <div class="dim small" style="margin-top:8px">The scheduled report sends the data the site refreshed last (when the admin opened it). ${st.snapAt ? `Aakhri snapshot: ${esc(new Date(st.snapAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : 'No snapshot yet — it will be created when you press "Save".'} ${st.lastSent ? `Aakhri schedule send: ${esc(new Date(st.lastSent).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : ''}</div>
       </div>`;
     const msg = (t, bad) => { const m = host.querySelector('#tg-msg'); if (m) { m.textContent = t; m.style.color = bad ? '#b91c1c' : '#15803d'; } };
     const picked = () => [...host.querySelectorAll('[data-tg-rep]:checked')].map((x) => x.dataset.tgRep);

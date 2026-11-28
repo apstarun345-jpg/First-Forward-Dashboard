@@ -1573,7 +1573,7 @@
     board.style.width = `${g.BW}px`;
     const bh = board.offsetHeight || 170;
     const yLo = Math.min(g.maxY, g.minY + bh - g.W * 0.85 + 10);
-    // 🧭 roam ON → har update par alag jagah: left / right / top / bottom (pichli jagah dobara nahi); board hamesha screen ke andar
+    // 🧭 roam ON → har update par alag jagah: left / right / top / bottom (pichli jagah not again); board hamesha screen ke andar
     let spot = null;
     if (!rs && !pipWin && cfg.roam !== false) {
       const zones = ['left', 'right', 'top', 'bottom'].filter((z) => z !== cfg.lastZone);
@@ -2041,7 +2041,7 @@
     return { key: `alerts:${Date.now()}`, fun: true, mood: 'alert', icon: '🚨', title: `Dhyan do — ${L.length} baatein`, head: L[0].name, view: 'list', stay: 20000, rows: L.slice(0, 8).map((x) => ({ name: `${x.icon} ${x.name}`, sub: x.sub, val: x.val, tone: 'chip' })), sug: ['dispatch kitna chahiye', 'dead stock wale agent', 'inactive agents', 'briefing do'],
       say: `${L.length} बातों पर ध्यान दीजिए। ${L.slice(0, 3).map((x) => x.say).join('। ')}।`, sig: L.map((x) => x.k).sort().join(',') };
   }
-  // khud batana: naya alert aaye to (2 ghante me ek baar se zyada nahi; wahi purani baat dobara nahi)
+  // khud batana: naya alert aaye to (2 ghante me ek baar se zyada nahi; wahi purani baat not again)
   setInterval(() => {
     try {
       if (!allowed() || !cfg.on || !updatesOn() || cfg.alerts === false || cfg.snoozeDay === today() || busy || convo || asking || document.hidden) return;
@@ -2375,7 +2375,7 @@
     r.onerror = () => { if (btn) btn.classList.remove('rec'); };
     try { r.start(); } catch { /* already */ }
   }
-  // 🎙 v3.125.156 — "Hey JARVIS / Hii JARVIS" bolo → "hii Tarun Sir, main aapki kya help karu?" → phir kuch bhi poochho
+  // 🎙 v3.125.156 — "Hey JARVIS / Hii JARVIS" bolo → "hii Tarun Sir, main aapki kya help karu?" → then kuch bhi poochho
   let convo = false, lastSpoken = null;
   let wakeR = null, wakeLastErr = '', wakeLang = 'hi-IN', wakeDenied = false, wakeBusy = false, wakeNoted = false;
   const WAKE_RE = /(jarvis|jarvish|jaarvis|जार्विस|जारविस|जर्विस|जार्विज|gems?|jems?|jem|james|games|जेम्स?|जैम्स?|जेम्ज|जेमस|जेंस|जिम्स|जेम|जैम|गेम्स|जेन्स)/i;

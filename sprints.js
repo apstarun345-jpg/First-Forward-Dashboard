@@ -5,7 +5,7 @@
    • Aaj ke pichhle sprints ka history (winner + bars)
    • Hour palat-te hi winner celebration (trophy + fanfare)
    Note: FF EIR sheet aggregated hai (time nahi milta), isliye race GV live rows is from —
-   FF ka aaj ka total context chip me dikhta hai. */
+   FF ka aaj ka total context chip me is shown. */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {
@@ -158,7 +158,7 @@ FF.pages = FF.pages || {};
           <div class="spr-kpis">
             <div class="kpi g4" data-kpi="src=gv&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">${d.hasTime ? 'Is hour · GV' : 'Hourly GV count'}</span><span class="kpi-icon">⚡</span></div><div class="kpi-value">${d.hasTime ? fmt(d.hourTotal) : '—'}</div><div class="kpi-foot">${d.hasTime ? 'tags is ghante' : 'Time-of-day is not mapped in EIR'}</div></div>
             <div class="kpi g2" data-kpi="src=gv&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">Aaj · GV</span><span class="kpi-icon">🟩</span></div><div class="kpi-value">${fmt(d.totalToday)}</div><div class="kpi-foot">${d.hasTime ? `${fmt(d.withTime)} with time-stamp` : 'date-level EIR total · no hourly split'}</div></div>
-            <div class="kpi g1" data-kpi="src=ff&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">Aaj · FF</span><span class="kpi-icon">🟦</span></div><div class="kpi-value">${fmt(ffTodayTotal())}</div><div class="kpi-foot">EIR me time nahi — sirf total</div></div>
+            <div class="kpi g1" data-kpi="src=ff&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">Aaj · FF</span><span class="kpi-icon">🟦</span></div><div class="kpi-value">${fmt(ffTodayTotal())}</div><div class="kpi-foot">No time in EIR — total only</div></div>
             <div class="kpi g6"><div class="kpi-top"><span class="kpi-title">Active agents</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${fmt(d.agentNow.length ? new Set(d.agentNow.map(([n]) => n)).size : 0)}</div><div class="kpi-foot">is hour me issue kiya</div></div>
           </div>
         </div>
@@ -183,7 +183,7 @@ FF.pages = FF.pages || {};
           </tbody></table></div>` : '<div class="empty-state compact">Hourly winner unavailable without a compliant timestamp source.</div>'}
         </div></section>
       </div>
-      <p class="foot-note">Issuance totals EIR quantity se aate hain. Hourly race sirf tab render hoti hai jab canonical issuance rows me compliant time-of-day mile; current EIR daily ledger date-only ho to UI hourly values ko blank rakhti hai, fabricate nahi karti · data ↻ se fresh hota hai</p>`;
+      <p class="foot-note">Issuance totals come from the EIR quantity. The hourly race renders only when the canonical issuance rows have a compliant time-of-day; if the current EIR daily ledger is date-only the UI keeps hourly values blank and does not fabricate themhi karti · data ↻ se fresh hota hai</p>`;
     if (C && C.mount) C.mount(root);
     const fs = root.querySelector('#spr-full');
     if (fs) fs.addEventListener('click', () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch { /* n/a */ } });

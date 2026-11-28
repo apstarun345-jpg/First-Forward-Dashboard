@@ -73,7 +73,7 @@ window.FF = window.FF || {};
       <h4>✨ Cards & text</h4>${tog('l26', '2026 look', 'A new clean look — gradient sidebar, soft cards (fast, no blur)')}${tog('line', 'Line icons', 'Menu me ek jaise line icons (emoji ki jagah)')}${tog('glass', 'Glass cards', 'Blurred transparent cards (can be slow on older phones)')}${tog('gb', 'Gradient borders', 'Alert / record / profile pe chamakti border')}${tog('ico', 'Icon badges', 'Menu and KPI icons in gradient badges')}${tog('ghead', 'Gradient headings', 'Bade titles par colour gradient')}${tog('ring', 'Avatar ring', 'Photo ke around ghoomti ring')}
       <h4>📊 Charts</h4>${tog('cround', 'Rounded bars', 'Bars ke kone gol')}${tog('cgrad', 'Bar shine', 'Bars par halki chamak')}${tog('csmooth', 'Smooth lines', 'Line charts curve me')}${tog('hl', 'Hover highlight', 'Ek bar par jao to remaining halke')}
       <h4>🌙 Auto</h4>${tog('autoDark', 'Auto dark (7pm–6am)', 'Automatically dark at night, light in the morning')}${tog('fav', 'Tab icon me count', 'Browser tab ke icon par aaj ke tags')}
-      <div class="lk-row"><button type="button" class="btn" id="lk-reset">↺ Sab default karo</button></div></div>`;
+      <div class="lk-row"><button type="button" class="btn" id="lk-reset">↺ Reset all to default</button></div></div>`;
   }
   function open() {
     if (!FF.app || !FF.app.openDrawer) return;

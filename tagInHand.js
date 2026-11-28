@@ -110,18 +110,18 @@ FF.pages = FF.pages || {};
     const tp = (k, title) => `<div class="tih-tpl"><b>${title}</b><label>Subject<input type="text" data-c="tpl.${k}.subject" value="${esc((t[k] || {}).subject)}"></label><label>Mail body<textarea data-c="tpl.${k}.body" rows="7">${esc((t[k] || {}).body)}</textarea></label></div>`;
     return `<div class="tih-set"><b>⚙ Mail settings</b>
       <label>↩️ Reply-To — khaali chhodo to From wali mail hi lagegi<input type="text" data-c="replyTo" value="${esc(c.replyTo)}" placeholder="tarun.kumawat@apnapayment.com"></label>
-      <div class="tih-note">⚠ Mail kaun si ID se <b>jaati</b> hai: <b>Google Apps Script</b> relay me hamesha usi Google account se (jisme script bana hai) — doosri ID se bhejna sambhav nahi, bina verification ke koi bhi kisi ke naam se mail nahi bhej sakta. Isliye Reply-To use karo: mail jayegi script wale account se, par "Reply" dabane par aapki mail par jawab aayega (Code.gs ek baar New version deploy karna hai). Poori alag ID se bhejni ho to Resend / Brevo / SMTP me us domain / mail ko verify karke yahan From daalo.</div>
-      <div class="tih-note" data-sender>📤 Sender check: <button class="tih-btn" data-act="sendercheck">🔍 Check karo</button> ${st.sender ? senderHtml(st.sender) : ''}</div>
-      <label>📤 From (sirf SMTP / Resend / Brevo me chalta hai) — jaise: Apna Payment &lt;ops@domain.com&gt;<input type="text" data-c="from" value="${esc(c.from)}" placeholder="empty = the From of Settings → Email"></label>
+      <div class="tih-note">⚠ Mail kaun si ID se <b>jaati</b> hai: <b>Google Apps Script</b> the relay always sends from the same Google account (the one that has the script) — sending from another ID is not possible, because without verification nobody can send mail in someone else name. So use Reply-To: the mail goes from the script account, par "Reply" dabane par aapki mail par jawab aayega (Code.gs ek baar New version deploy karna hai). Poori alag ID se bhejni ho to Resend / Brevo / SMTP me us domain / mail ko verify karke yahan From daalo.</div>
+      <div class="tih-note" data-sender>📤 Sender check: <button class="tih-btn" data-act="sendercheck">🔍 Check</button> ${st.sender ? senderHtml(st.sender) : ''}</div>
+      <label>📤 From (works only in SMTP / Resend / Brevo) — e.g.: Apna Payment &lt;ops@domain.com&gt;<input type="text" data-c="from" value="${esc(c.from)}" placeholder="empty = the From of Settings → Email"></label>
       <label>Mail ke neeche sender naam ({sender})<input type="text" data-c="sender" value="${esc(c.sender)}"></label>
       <label>🟩 GV ki report is mail par jaye (comma se alag)<input type="text" data-c="gvTo" value="${esc(c.gvTo)}" placeholder="gv-team@example.com"></label>
       <label>CC — GV (optional)<input type="text" data-c="gvCc" value="${esc(c.gvCc)}"></label>
       <label>CC — FF TL / agent mails (optional)<input type="text" data-c="ffCc" value="${esc(c.ffCc)}"></label>
-      <label>Kitne months ki mail leni hain (1–12)<input type="text" data-c="months" value="${esc(c.months)}" style="max-width:90px"></label>
-      <div class="tih-note">Mail body / subject me ye likh sakte ho: <code>{name}</code> (agent / TL naam) · <code>{dates}</code> · <code>{count}</code> tags · <code>{agents}</code> · <code>{sender}</code> · <code>{table}</code> (agent-wise table yahan aayegi; na likho to neeche lag jaati hai).</div>
+      <label>How many months of mail to read (1–12)<input type="text" data-c="months" value="${esc(c.months)}" style="max-width:90px"></label>
+      <div class="tih-note">You can write this in the mail body / subject: <code>{name}</code> (agent / TL naam) · <code>{dates}</code> · <code>{count}</code> tags · <code>{agents}</code> · <code>{sender}</code> · <code>{table}</code> (the agent-wise table will come here; if you do not write it, it is added at the bottom).</div>
       ${tp('agent', '👤 Direct agent ko mail')}${tp('tl', '🏬 TL ko mail (uske sab agents ek mail me)')}${tp('gv', '🟩 GV report mail')}
-      <div><button class="tih-btn pri" data-act="saveset">💾 Save</button> <button class="tih-btn" data-act="gvretry" title="Search again for the tags not found in GV Master">🔁 GV missing + mail sheet dobara padho</button> <span class="tih-note">${esc(st.msg)}</span></div>
-      <div class="tih-note">TL / agent ki mail Google sheet ("TL_Email_Pivot" + Agent master "Email id") se aati hai. Table me mail badalni ho to wahin likh do — wo sheet se upar chalegi.${st.data.meta.mailBook ? ` <span class="tih-err">${esc(st.data.meta.mailBook)}</span>` : ''}</div></div>`;
+      <div><button class="tih-btn pri" data-act="saveset">💾 Save</button> <button class="tih-btn" data-act="gvretry" title="Search again for the tags not found in GV Master">🔁 GV missing + read the mail sheet again</button> <span class="tih-note">${esc(st.msg)}</span></div>
+      <div class="tih-note">The TL / agent email comes from the Google sheet ("TL_Email_Pivot" + Agent master "Email id"). To change an email, write it in the table — it takes priority over the sheet.${st.data.meta.mailBook ? ` <span class="tih-err">${esc(st.data.meta.mailBook)}</span>` : ''}</div></div>`;
   }
   function sendBar() {
     if (!st.data || !isAdmin()) return '';
@@ -135,7 +135,7 @@ FF.pages = FF.pages || {};
       <span class="tih-chips"><button class="tih-chip ${allOn ? 'on' : ''}" data-sdall>Sab dates (${days.length})</button>${days.map((x) => `<button class="tih-chip ${st.sendDays.has(x) ? 'on' : ''}" data-sd="${x}">${dmy(x).slice(0, 5)}</button>`).join('')}</span>
       <select data-f="target"><option value="all" ${st.target === 'all' ? 'selected' : ''}>Sab (GV + FF TL/agents)</option><option value="gv" ${st.target === 'gv' ? 'selected' : ''}>Only GV</option><option value="ff" ${st.target === 'ff' ? 'selected' : ''}>Only FF (TL + direct agents)</option><option value="tl" ${st.target === 'tl' ? 'selected' : ''}>Ek TL ko</option><option value="agent" ${st.target === 'agent' ? 'selected' : ''}>Ek agent ko</option></select>${nameSel}
       <input type="text" data-f="tomail" placeholder="custom email (optional, only when sending to one)" value="${esc(st.toMail)}" style="min-width:220px">
-      <button class="tih-btn ok" data-act="send" data-send="go">👁 Preview → Bhejo</button>
+      <button class="tih-btn ok" data-act="send" data-send="go">👁 Preview → Send</button>
       ${n ? `<button class="tih-btn pri" data-act="send" data-send="sel">Selected ${n} send rows</button>` : ''}
       <span class="tih-note">${st.data.cfg.gvTo ? '' : '<span class="tih-err">GV mail not set (⚙)</span>'} Subject me TL / direct agent ka naam; TL ke saare agents ek hi mail me agent-wise table ke saath + CSV.</span></div>`;
   }

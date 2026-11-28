@@ -314,7 +314,7 @@ FF.pages = FF.pages || {};
         const note = U.$('#st-aged-note', body);
         const ff = idx && idx.data && idx.data.ff;
         if (!note || !ff) return;
-        note.textContent = `total ${U.fmt(ff.total)} tags${ff.unknown ? ` · ${U.fmt(ff.unknown)} rows me date nahi` : ''}`;
+        note.textContent = `total ${U.fmt(ff.total)} tags${ff.unknown ? ` · ${U.fmt(ff.unknown)} no date in rows` : ''}`;
       });
     }
     const bcBox = U.$('#st-aged-bc', body);
@@ -377,7 +377,7 @@ FF.pages = FF.pages || {};
             <tr><td>📤 FF issued (out)</td><td class="num"><b>${U.fmt(issued)}</b></td><td class="dim">Exact FF issuance · opening snapshot ke baad · ${issueDays.length} recorded din</td></tr>
             <tr><td>📦 Net stock change</td><td class="num">${change >= 0 ? '+' : ''}${U.fmt(change)}</td><td class="dim">${first.date.slice(8)}/${first.date.slice(5, 7)} (${U.fmt(first.total)}) → ${last.date.slice(8)}/${last.date.slice(5, 7)} (${U.fmt(last.total)})</td></tr>
             <tr><td>📥 Implied net movement</td><td class="num"><b>${U.fmt(added)}</b></td><td class="dim">issued + net change (opening snapshot ke baad)</td></tr>
-          </tbody></table></div><p class="dim small" style="margin-top:6px">Ye residual estimate hai, actual inward nahi. Exact IN/OUT/transfer reconciliation ke liye Settings → 🔄 Stock movement ledger me movement ledger connect karein.</p>`;
+          </tbody></table></div><p class="dim small" style="margin-top:6px">This is a residual estimate, not the actual inward. For exact IN/OUT/transfer reconciliation connect the movement ledger in Settings → 🔄 Stock movement ledger.</p>`;
         }
       }
     }).catch(() => {

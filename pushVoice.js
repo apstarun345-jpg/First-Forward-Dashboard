@@ -133,7 +133,7 @@ window.FF = window.FF || {};
     if (now - st.lastNudge < 10 * 60e3) return;
     st.lastNudge = now;
     try {
-      if (U && U.toast) U.toast(`🔊 App band the tab ${count} alert aaya tha — sunane ke liye screen par ek baar tap karo.`, 'info');
+      if (U && U.toast) U.toast(`🔊 App band the tab ${count} an alert arrived — tap the screen once to hear it.`, 'info');
     } catch { /* toast optional */ }
   }
 

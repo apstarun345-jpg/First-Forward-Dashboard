@@ -420,7 +420,7 @@ window.FF = window.FF || {};
     const stock = stockFor(spec);
     const eir = eirFor(spec, ym);
     const warnings = [];
-    if (stock.excluded > 0) warnings.push(`Tag Assignment me ${stock.excluded} tag rows ka status out-of-stock (issued/returned) hai — wo stock me nahi gine gaye.`);
+    if (stock.excluded > 0) warnings.push(`Tag Assignment me ${stock.excluded} tag rows have an out-of-stock status (issued/returned) — they were not counted in stock.`);
     if (!all.length) warnings.push('GV Master me is person ki koi tag row nahi mili — naam/ID check karein (ya sheet me hi no data hai).');
     const checks = [
       { metric: `Issuance · this month (${ym})`, final: ledger.cur.total, others: [
@@ -618,7 +618,7 @@ window.FF = window.FF || {};
       const out = rows.filter((r) => !r.inStock);
       return {
         title: `📦 Stock in hand · ${who}${cls ? ` · ${cls}` : ''}`, source: 'Tag Assignment (GV Partner sheet)',
-        note: `${isTl ? (part === 'own' ? 'TL own' : part === 'team' ? 'TL ke agents' : 'TL + uske agents') : 'Is agent'} ke ${shown.length} matching tag rows stock me hain${out.length ? ` · ${out.length} rows ka status out-of-stock tha (list me grey)` : ''}. Har row = ek tag (TAG_ID, serial/barcode, class, status, holder, TL).`,
+        note: `${isTl ? (part === 'own' ? 'TL own' : part === 'team' ? 'TL ke agents' : 'TL + uske agents') : 'Is agent'} ke ${shown.length} matching tag rows are in stock${out.length ? ` · ${out.length} rows ka status out-of-stock tha (list me grey)` : ''}. Har row = ek tag (TAG_ID, serial/barcode, class, status, holder, TL).`,
         columns: ['TAG_ID', 'SERIAL / BARCODE', 'CLASS', 'STATUS', 'AGENT', 'AGENT ID', 'TL', 'TL ID', 'GV UNIQUE ID'],
         rows: rows.map((r) => [r.tagId || '—', r.serial || r.barcode || '—', r.cls || '—', r.status || '—', r.agentName || '—', r.agentId || '—', r.tlName || '—', r.tlId || '—', r.gvUniqueId || '—']),
         rowFlags: rows.map((r) => (r.inStock ? '' : 'out')),

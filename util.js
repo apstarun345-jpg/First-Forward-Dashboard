@@ -78,7 +78,7 @@ window.FF = window.FF || {};
   function suggestDays() {
     try { return Number(FF.config && FF.config.features && FF.config.features.suggestDays) || 15; } catch { return 15; }
   }
-  /** How dikhaye — 'both' (default: stock − aur bina stock dono) | 'net' | 'gross'. */
+  /** How dikhaye — 'both' (default: stock − aur without stock dono) | 'net' | 'gross'. */
   function suggestMode() {
     try {
       const m = FF.config && FF.config.features && FF.config.features.suggestMode;
@@ -90,7 +90,7 @@ window.FF = window.FF || {};
     const d = days || suggestDays();
     return Math.max(0, Math.ceil((Number(avg) || 0) * d - (Number(stock) || 0)));
   }
-  /** Gross requirement = avg/day × din (bina stock ghataye — pure run-rate need). */
+  /** Gross requirement = avg/day × din (without stock ghataye — pure run-rate need). */
   function suggestGross(avg, days) {
     const d = days || suggestDays();
     return Math.max(0, Math.ceil((Number(avg) || 0) * d));
@@ -292,7 +292,7 @@ window.FF = window.FF || {};
       growth: last > 0 ? ((cur - last) / last) * 100 : null
     };
   }
-  /** Dono criteria ek saath: { days, mode, net (stock −), gross (bina stock) }. */
+  /** Dono criteria ek saath: { days, mode, net (stock −), gross (without stock) }. */
   function suggestPair(avg, stock) {
     const days = suggestDays();
     return { days, mode: suggestMode(), net: suggestNet(avg, stock, days), gross: suggestGross(avg, days) };
@@ -753,7 +753,7 @@ window.FF = window.FF || {};
     } catch { /* download must never fail because UI feedback failed */ }
   }
   // 📁 v3.125.81 — har download ka naam saaf + matlab wala: "<kiska> - <kya> - <date>.csv".
-  // Context = khula drawer (title + filter) ya page ka title; file naam me pehle se ho to dobara nahi jodte.
+  // Context = khula drawer (title + filter) ya page ka title; file naam me pehle se ho to not again jodte.
   let dlContextOverride = '';
   function downloadContext() {
     if (dlContextOverride) return dlContextOverride;

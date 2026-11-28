@@ -48,7 +48,7 @@ FF.pages = FF.pages || {};
           <button class="icon-btn" id="tv-fs" title="Fullscreen (F)">⛶</button></div>
         </div>
         <div class="tv-stage"><iframe id="tv-frame" class="tv-frame" title="TV slide" src="${baseUrl()}#/dashboard"></iframe></div>
-        <div class="tv-foot"><span>🔄 Slide har ${ROTATE_MS / 1000}s</span><span>♻️ Data har ${REFRESH_MS / 60000} min</span><span>Press <b>F</b> = fullscreen · clicks TV me kaam karte hain</span></div>
+        <div class="tv-foot"><span>🔄 Slide har ${ROTATE_MS / 1000}s</span><span>♻️ Data har ${REFRESH_MS / 60000} min</span><span>Press <b>F</b> = fullscreen · clicks work on the TV</span></div>
       </div>`;
     const frame = U.$('#tv-frame', root);
     const tabsEl = U.$('#tv-tabs', root);

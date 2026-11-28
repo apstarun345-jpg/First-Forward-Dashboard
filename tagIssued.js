@@ -442,7 +442,7 @@ FF.pages = FF.pages || {};
       return `<tr${strong}><td>${esc(label)}</td><td class="num">${U.fmt(a)}</td><td class="num dim">${s ? U.fmtPct(pct(a, s), 0) : '—'}</td><td class="num">${U.fmt(b)}</td><td class="num dim">${s ? U.fmtPct(pct(b, s), 0) : '—'}</td><td class="num"><b>${U.fmt(s)}</b></td><td>${lead}</td><td>${growthBadge(a, ffPrev[key], !m.ffComparable)}</td><td>${growthBadge(b, gvPrev[key], !m.gvComparable)}</td><td>${growthBadge(s, ffPrev[key] + gvPrev[key])}</td></tr>`;
     }).join('');
     return `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Metric</th><th class="num">FF</th><th class="num">FF %</th><th class="num">GV</th><th class="num">GV %</th><th class="num">Combined</th><th>Lead</th><th>FF vs prev</th><th>GV vs prev</th><th>Total vs prev</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
-      <p class="dim small">GV Master me Wrong VRN alag field nahi is (GV ke liye 0 / unavailable). Chassis = chassis type wale tags.</p>`;
+      <p class="dim small">Wrong VRN is not a separate field in GV Master (0 / unavailable for GV). Chassis = tags of the chassis type.</p>`;
   }
 
   function classTable(m) {
@@ -494,7 +494,7 @@ FF.pages = FF.pages || {};
       : `<div class="tix-recon warn">⚠️ GV Master EIR se <b>${U.fmt(Math.abs(mas.total - eir.total))} ${mas.total > eir.total ? 'more' : 'less'}</b> than EIR (${diffs.length} days differ). Dashboard totals come from EIR — check Master for late / duplicate / different entries.</div>`;
     return `${banner}<div class="grid g-2"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Metric</th><th class="num">GV · EIR</th><th class="num">GV · Master</th><th>Fark</th></tr></thead><tbody>${tbl}</tbody></table></div>
       ${diffs.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Din (sabse bada fark)</th><th class="num">EIR</th><th class="num">Master</th><th>Fark</th></tr></thead><tbody>${dayRows}</tbody></table></div>` : '<p class="dim">No difference on any day.</p>'}</div>
-      <p class="dim small">Compare sirf ${esc(lbl(to, true))} tak (EIR ki latest date). Master ke aaj ke live tags EIR me kal aate hain.</p>`;
+      <p class="dim small">Compare sirf ${esc(lbl(to, true))} until (the latest EIR date). Today live tags of Master arrive in EIR tomorrow.</p>`;
   }
 
   function peopleHtml(m, rows) {
@@ -516,7 +516,7 @@ FF.pages = FF.pages || {};
     (S.get('agents') || []).forEach((a) => { if (a.channel === 'First Forward' && ffMonths.has(a.ym)) ffAgentTotals.set(a.name, (ffAgentTotals.get(a.name) || 0) + a.n); });
     const topFf = U.topEntries(ffAgentTotals, rankCount);
     const hb = (list, sel, valueLabel, off) => C.hbars({ valueLabel, items: list.map(([name, o], i) => ({ label: name, sub: sel === 'total' ? `VC4 ${U.fmt(o.vc4)} · Commercial ${U.fmt(o.comm)}` : '', value: o[sel], color: C.PALETTE[(i + off) % C.PALETTE.length] })) });
-    return `<div class="grid g-2">${card('🏆 Top GV agents', hb(top((o) => o.total), 'total', 'Tags', 0))}${card('⭐ Top First Forward agents', `${C.hbars({ valueLabel: 'Tags', items: topFf.map(([name, n], i) => ({ label: name, value: n, color: C.PALETTE[i % C.PALETTE.length] })) })}<small class="dim">FF agent source month-level hai — partial month me poora month judta hai.</small>`)}</div>
+    return `<div class="grid g-2">${card('🏆 Top GV agents', hb(top((o) => o.total), 'total', 'Tags', 0))}${card('⭐ Top First Forward agents', `${C.hbars({ valueLabel: 'Tags', items: topFf.map(([name, n], i) => ({ label: name, value: n, color: C.PALETTE[i % C.PALETTE.length] })) })}<small class="dim">The FF agent source is month-level — in a partial month the whole month is added.</small>`)}</div>
       <div class="grid g-2">${card('Top GV VC4 agents', hb(top((o) => o.vc4), 'vc4', 'VC4 tags', 0))}${card('Top GV Commercial agents', hb(top((o) => o.comm), 'comm', 'Commercial tags', 3))}</div>
       ${card('🏢 Top GV teams / supervisors', C.hbars({ valueLabel: 'Tags', items: U.topEntries(gvTlMap, rankCount).map(([name, n], i) => ({ label: name, value: n, color: C.PALETTE[(i + 5) % C.PALETTE.length] })) }))}`;
   }
@@ -1119,8 +1119,8 @@ FF.pages = FF.pages || {};
       // Khaali box par bhi list (is range ke top naam); likhne par naam / ID se — saare GV + FF agents & TLs
       const matches = (q ? activePersonOptions.filter((o) => personKey(o.name).includes(q) || (qd.length >= 3 && (o.ids || []).some((x) => String(x).replace(/\D/g, '').includes(qd))))
         .sort((a, b) => (personKey(b.name).startsWith(q) - personKey(a.name).startsWith(q)) || b.n - a.n || a.name.localeCompare(b.name)) : activePersonOptions).slice(0, 60);
-      const head = `<div class="tix-person-head">${q ? `${matches.length >= 60 ? '60+' : matches.length} match` : `Is range ke top ${matches.length} · likho = saare ${U.fmt(activePersonOptions.length)} GV + FF agents / TLs`}</div>`;
-      personOptionsBox.innerHTML = head + (matches.length ? matches.map((o, i) => `<button type="button" role="option" aria-selected="false" class="tix-opt ${o.channel}" data-person-index="${i}" data-person-channel="${esc(o.channel)}" data-person-type="${esc(o.type)}" data-person-name="${esc(o.name)}"><span class="tix-opt-ch ${o.channel}">${o.channel === 'ff' ? '🟦 FF' : '🟩 GV'}</span><span class="tix-opt-main"><b>${esc(o.name)}</b><small>${o.type === 'tl' ? '🧑‍💼 TL / team' : '👤 Agent'}${o.ids && o.ids[0] ? ` · ${esc(o.ids[0])}` : ''}</small></span><span class="tix-opt-n" title="Is range me tags">${o.n ? U.fmt(o.n) : '—'}</span></button>`).join('') : '<div class="tix-person-empty">Koi GV / FF agent ya TL not found.</div>');
+      const head = `<div class="tix-person-head">${q ? `${matches.length >= 60 ? '60+' : matches.length} match` : `Is range ke top ${matches.length} · write = all ${U.fmt(activePersonOptions.length)} GV + FF agents / TLs`}</div>`;
+      personOptionsBox.innerHTML = head + (matches.length ? matches.map((o, i) => `<button type="button" role="option" aria-selected="false" class="tix-opt ${o.channel}" data-person-index="${i}" data-person-channel="${esc(o.channel)}" data-person-type="${esc(o.type)}" data-person-name="${esc(o.name)}"><span class="tix-opt-ch ${o.channel}">${o.channel === 'ff' ? '🟦 FF' : '🟩 GV'}</span><span class="tix-opt-main"><b>${esc(o.name)}</b><small>${o.type === 'tl' ? '🧑‍💼 TL / team' : '👤 Agent'}${o.ids && o.ids[0] ? ` · ${esc(o.ids[0])}` : ''}</small></span><span class="tix-opt-n" title="Is range me tags">${o.n ? U.fmt(o.n) : '—'}</span></button>`).join('') : '<div class="tix-person-empty">No GV / FF agent or TL found.</div>');
       personOptionsBox.hidden = false;
       personInput.setAttribute('aria-expanded', 'true');
     }

@@ -2,7 +2,7 @@
    • Har TL ek bubble: SIZE = VC4 stock · COLOUR = cover days (🔴 <7 · 🟠 <15 · 🟡 <30 · 🟢 30+)
    • Centre = sabse critical (cover kam) — bahar = safe
    • Bubble click → drawer: stock, avg/day, cover + 🎯 suggested qty DONO criteria
-     (stock ke baad + bina stock ghataye) + top agents + links
+     (stock ke baad + without stock ghataye) + top agents + links
    • FF (REPORT) / GV (GV REPORT) channel switch
    Data: FF.pages.performance (REPORT) + FF.gv report — koi naya sheet query nahi. */
 window.FF = window.FF || {};
@@ -124,7 +124,7 @@ FF.pages = FF.pages || {};
           <div class="mp-kpi k4"><small>Sug. VC4 · ${pair.days} din</small><b>${U.sugCell(pair.net, pair.gross)}</b><em>stock − · w/o stock</em></div>
           <div class="mp-kpi k5"><small>Sug. Comm. · ${pairC.days} din</small><b>${U.sugCell(pairC.net, pairC.gross)}</b><em>stock − · w/o stock</em></div>
         </div>
-        <p class="dim small">🎯 Suggested = avg/day × ${pair.days} din · <b>stock ke baad</b> = net chip · <b>bina stock ghataye</b> = w/o stock · din/mode ⚙️ Settings → Features me badlo.</p>
+        <p class="dim small">🎯 Suggested = avg/day × ${pair.days} din · <b>stock ke baad</b> = net chip · <b>without stock ghataye</b> = w/o stock · din/mode ⚙️ Settings → Features me badlo.</p>
         <div class="mp-actions">
           ${t.ch === 'ff' ? `<a class="btn small primary" href="#/performance?tl=${encodeURIComponent(t.tl)}">🏆 Performance TL view</a>` : `<a class="btn small primary" href="#/gvPerformance?view=tls">🟩 GV Performance · TLs</a>`}
           <a class="btn small" href="#/stockReport">📦 Stock Report</a>
@@ -150,18 +150,18 @@ FF.pages = FF.pages || {};
     if (!root.isConnected) return;
     const critical = tls.filter((t) => t.cover != null && t.cover < 7).length;
     const low = tls.filter((t) => t.cover != null && t.cover < 15).length;
-    if (!tls.length) { body.innerHTML = '<div class="card"><div class="card-body empty">Is channel ka TL stock data abhi did not load (REPORT tab chahiye).</div></div>'; return; }
+    if (!tls.length) { body.innerHTML = '<div class="card"><div class="card-body empty">The TL stock data of this channel has not loaded yet (the REPORT tab is needed).</div></div>'; return; }
     body.innerHTML = `
       <div class="kpi-grid">
-        <div class="kpi g7"><div class="kpi-top"><span class="kpi-title">🔴 Critical &lt;7 din</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${fmt(critical)}</div><div class="kpi-foot">TLs — aaj dispatch chahiye</div></div>
-        <div class="kpi g4"><div class="kpi-top"><span class="kpi-title">🟠 Low &lt;15 din</span><span class="kpi-icon">⚠️</span></div><div class="kpi-value">${fmt(low)}</div><div class="kpi-foot">TLs — jaldi plan karo</div></div>
+        <div class="kpi g7"><div class="kpi-top"><span class="kpi-title">🔴 Critical &lt;7 din</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${fmt(critical)}</div><div class="kpi-foot">TLs — need dispatch today</div></div>
+        <div class="kpi g4"><div class="kpi-top"><span class="kpi-title">🟠 Low &lt;15 din</span><span class="kpi-icon">⚠️</span></div><div class="kpi-value">${fmt(low)}</div><div class="kpi-foot">TLs — plan soon</div></div>
         <div class="kpi g9"><div class="kpi-top"><span class="kpi-title">📦 Total VC4 stock</span><span class="kpi-icon">🗄️</span></div><div class="kpi-value">${fmt(U.sum(tls, (t) => t.stockVc4))}</div><div class="kpi-foot">${fmt(tls.length)} TLs · ${fmt(U.sum(tls, (t) => t.agents))} agents</div></div>
         <div class="kpi g6"><div class="kpi-top"><span class="kpi-title">🎯 Total suggested VC4</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${fmt(U.sum(tls, (t) => U.suggestPair(t.avgVc4, t.stockVc4).net))}</div><div class="kpi-foot">w/o stock ${fmt(U.sum(tls, (t) => U.suggestPair(t.avgVc4, t.stockVc4).gross))}</div></div>
       </div>
       <section class="card"><div class="card-head"><h3>📡 Radar — ${state.ch === 'ff' ? 'First Forward' : state.ch === 'gv' ? 'GV Partner' : 'FF + GV'} TLs</h3>
-        <div class="card-right dim">bubble par click karo → poori detail + suggested (dono criteria)</div></div>
+        <div class="card-right dim">click a bubble → full detail + suggested (both criteria)</div></div>
         <div class="card-body radar-wrap">${radarSvg(tls)}</div></section>
-      <section class="card"><div class="card-head"><h3>🔴 Critical TLs — pehle inko dispatch karo</h3></div><div class="card-body">
+      <section class="card"><div class="card-head"><h3>🔴 Critical TLs — dispatch to these first</h3></div><div class="card-body">
         <div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL</th><th>Channel</th><th class="num">VC4 stock</th><th class="num">Avg/day</th><th class="num">Cover</th><th class="num">Sug. (stock − · w/o)</th></tr></thead><tbody>
         ${[...tls].sort((a, b) => (a.cover ?? 999) - (b.cover ?? 999)).slice(0, 15).map((t) => {
           const p = U.suggestPair(t.avgVc4, t.stockVc4);

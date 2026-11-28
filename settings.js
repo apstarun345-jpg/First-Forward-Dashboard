@@ -185,7 +185,7 @@ FF.pages = FF.pages || {};
       <div class="avatar-big">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : `<span>${esc((u.name || u.username).slice(0, 1).toUpperCase())}</span>`}</div>
       <div>
         <b>Profile photo</b>
-        <small class="dim">Top-right menu, sidebar aur home page par dikhti hai. Photo auto centre-crop + resize hoti hai — koi bhi image upload karo, square me sahi set ho jayegi${u.avatar ? ` · current ${imgSizeInfo(u.avatar)}` : ''}.</small>
+        <small class="dim">Shown in the top-right menu, sidebar and home page. The photo is auto centre-cropped + resized — upload any image and it will fit the square.${u.avatar ? ` · current ${imgSizeInfo(u.avatar)}` : ''}.</small>
         <div class="btn-row"><label class="btn small">📤 Photo upload<input type="file" accept="image/*" id="av-upload" hidden></label><label class="fld inline-size"><span>📐 Size</span><select class="input small" id="av-size">${sizeOpts}</select></label>${u.avatar ? '<button class="btn small" id="av-clear">✕ Remove</button>' : ''}</div>
       </div></div>`;
   }
@@ -207,14 +207,14 @@ FF.pages = FF.pages || {};
     const toneOptions = (notificationApi.toneOptions || [{ id: 'classic', label: 'Classic · single clear beep' }]);
     const tone = toneOptions.some((x) => x.id === prefs.tone) ? prefs.tone : 'classic';
     return section('🔔 Notifications <span class="dim">(app + mobile)</span>', `
-      <p class="dim small">Har notification <b>app ke andar (bell)</b> aur <b>mobile / desktop ke notification panel</b> dono par aati hai — app band hone par bhi Web Push se phone par alert chala jaata hai. Neeche decide karo kaunsi notifications aani chahiye.</p>
+      <p class="dim small">Har notification <b>app ke andar (bell)</b> aur <b>mobile / desktop ke notification panel</b> arrives on both — even when the app is closed, the alert reaches the phone via Web Push. Decide below which notifications should arrive.</p>
       <div class="notify-switches" style="background:transparent;padding:0;border:0">
         ${switchRow('master', 'Notifications ON / OFF', on ? 'ON — app ke andar toast + phone / desktop ke notification panel par alert (app band ho tab bhi)' : 'OFF — koi alert nahi aayega (list bell me padh sakte ho)', on)}
         ${switchRow('sound', '🔊 Sound / vibration', 'Alert ke saath short beep + mobile vibration', prefs.sound !== false, !on)}
         ${switchRow('voice', '🔊 Alert voice — app band ho tab bhi', 'Alert ki ek line phone/desktop par boli jaati hai — app khula ho to turant, band tha to dobara khulte hi (12 ghante tak catch-up). OFF karo to sirf beep / vibration.', prefs.voice !== false, !on)}
         ${switchRow('monthly', '📅 Monthly report', 'Every month ki 1–5 tarikh ko pichhle months ka FF vs GV compare', prefs.monthly !== false, !on)}
       </div>
-      <div class="btn-row" style="margin:2px 0 8px"><button type="button" class="btn small" id="voice-closed-test">🔊 Closed-app voice test</button><span class="dim small">App bilkul band ho aur phone locked ho — us waqt <b>text + sound + vibration</b> OS panel me turant aata hai (voice service worker me nahi chalti); bolne wali line app dobara khulte hi sunai deti hai. Android par “notification read aloud” app se OS panel ke alerts bhi padhwaye ja sakte hain.</span></div>
+      <div class="btn-row" style="margin:2px 0 8px"><button type="button" class="btn small" id="voice-closed-test">🔊 Closed-app voice test</button><span class="dim small">When the app is fully closed and the phone is locked — at that time <b>text + sound + vibration</b> it appears in the OS panel instantly (voice does not run in the service worker); the spoken line is heard as soon as the app is opened again. On Android, the OS panel alerts can also be read out using a “notification read aloud” app.</span></div>
       <div class="notify-tone-row" style="display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:10px 0">
         <label class="fld" style="min-width:250px;flex:1"><span>🔔 Notification / update beep tone</span>
           <select class="input" id="notify-tone" ${!on ? 'disabled' : ''}>${toneOptions.map((x) => `<option value="${esc(x.id)}" ${tone === x.id ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
@@ -239,8 +239,8 @@ FF.pages = FF.pages || {};
     const rows = [
       ['VAPID key source', `${esc(String(st.keySource || p.keySource || 'none'))} · ${st.keyDurable || p.durable ? 'durable ✓ (redeploy par same rahegi)' : '⚠️ TEMPORARY — deploy/restart par key badal jaayegi'}`],
       ['Auth scheme + subject', `${esc(String(st.scheme || p.scheme || 'vapid'))} · ${esc(String(st.subject || ''))}`],
-      ['Self test', selfTest.ok ? '✅ pass — JWT apni public key se verify ho gaya' : `🔴 FAIL — ${esc(String(selfTest.error || ''))}`],
-      ['Mere devices', `${st.subs || 0}${st.staleKeySubs ? ` (⚠️ ${st.staleKeySubs} purani VAPID key wale)` : ''}`],
+      ['Self test', selfTest.ok ? '✅ pass — the JWT was verified with its own public key' : `🔴 FAIL — ${esc(String(selfTest.error || ''))}`],
+      ['Mere devices', `${st.subs || 0}${st.staleKeySubs ? ` (⚠️ ${st.staleKeySubs} with an old VAPID key)` : ''}`],
       ['Total devices (sab users)', String(p.devices !== undefined ? p.devices : (st.allSubs !== undefined ? st.allSubs : '—'))],
       ['TTL (retry window)', `${st.ttl || p.ttl || 0} seconds`],
       ['Aakhri delivery OK', st.lastOk ? `${esc(U.timeLabel(new Date(st.lastOk.at).getTime()))} · status ${esc(String(st.lastOk.status))} · ${esc(String(st.lastOk.host || ''))}` : '—'],
@@ -248,10 +248,10 @@ FF.pages = FF.pages || {};
       ['GV live data detection', gvWatcherText]
     ];
     const boxes = [];
-    if (st.configError) boxes.push(`<div class="warn-box">⚠️ Push service delivery reject kar rahi hai (status ${esc(String(st.configError.status || '?'))}) — ${esc(String(st.configError.error || '').slice(0, 200))}${st.configError.hint ? `<br><small>${esc(String(st.configError.hint))}</small>` : ''}</div>`);
-    if (gvWatcher && gvWatcher.error) boxes.push(`<div class="warn-box">⚠️ GV Master se live snapshot read nahi ho pa raha: ${esc(String(gvWatcher.error).slice(0, 220))}</div>`);
+    if (st.configError) boxes.push(`<div class="warn-box">⚠️ The push service is rejecting delivery (status ${esc(String(st.configError.status || '?'))}) — ${esc(String(st.configError.error || '').slice(0, 200))}${st.configError.hint ? `<br><small>${esc(String(st.configError.hint))}</small>` : ''}</div>`);
+    if (gvWatcher && gvWatcher.error) boxes.push(`<div class="warn-box">⚠️ Cannot read the live snapshot from GV Master: ${esc(String(gvWatcher.error).slice(0, 220))}</div>`);
     if (p.warning) boxes.push(`<div class="warn-box">⚠️ ${esc(String(p.warning))}</div>`);
-    if (!boxes.length) boxes.push('<div class="ok-box" style="margin:0">✅ Push pipeline theek hai — VAPID keys durable hain, self-test pass, aur delivery 2xx aa rahi hai.</div>');
+    if (!boxes.length) boxes.push('<div class="ok-box" style="margin:0">✅ The push pipeline is healthy — VAPID keys are durable, the self-test passed, and delivery returns 2xx.</div>');
     return `${boxes.join('')}
       <div class="push-diag" style="margin-top:8px">${rows.map(([k, v]) => `<div class="row"><b>${k}</b><span>${v}</span></div>`).join('')}</div>
       <div class="btn-row" style="margin-top:10px;flex-wrap:wrap">
@@ -404,7 +404,7 @@ FF.pages = FF.pages || {};
     }
     html += '</div>';
     const granted = perms.filter((p) => A.can(p.key)).length;
-    html += `<p class="dim small" style="margin-top:10px">${u.role === 'admin' ? '👑 Admin — all pages are open.' : `Aapwith <b>${granted}</b> permissions active hain — sirf wahi yahan dikhte hain.`} Card par click = wahi page data summary ke saath khulega.</p>`;
+    html += `<p class="dim small" style="margin-top:10px">${u.role === 'admin' ? '👑 Admin — all pages are open.' : `Aapwith <b>${granted}</b> permissions are active — only those are shown here.`} Card par click = wahi page data summary ke saath khulega.</p>`;
     return html;
   }
 
@@ -425,15 +425,15 @@ FF.pages = FF.pages || {};
     const profChip = prof
       ? `<div class="btn-row"><span class="ins-pill hot">🎤 ${esc(prof.name)} active</span><span class="ins-pill">Pitch ~${esc(prof.hz)} Hz · ${esc(prof.gender === 'male' ? 'deep' : 'soft')}</span><span class="ins-pill">Speed ${Number(prof.rate).toFixed(2)}×</span><button class="btn small danger" id="voice-prof-clear">🗑 Remove profile</button></div>`
       : `<p class="dim small">No personal voice profile yet — the default system voice is in use.</p>`;
-    return section('🎙 Assistant awaaz & bhasha', `<p class="dim small">Voice assistant ka jawab kis awaaz me bole — Hindi / English voice, speed aur pitch yahan se set karo. Har language ki apni voice choose hoti hai; assistant panel ke 🌐 button se language turant switch hoti hai (mic ki bhasha bhi saath me badalti hai — hi-IN ⇄ en-IN). Test karke sun lo, pasand aaye to bas.</p>
+    return section('🎙 Assistant awaaz & bhasha', `<p class="dim small">Choose the voice the assistant answers in — set the Hindi / English voice, speed and pitch here. Each language has its own voice; the 🌐 button of the assistant panel switches the language instantly (the mic language changes with it — hi-IN ⇄ en-IN). Test it and listen; if you like it, that is all.</p>
       <div class="form-grid">${langSel}${voiceSel('hi', '🗣 Hindi / Hinglish awaaz')}${voiceSel('en', '🗣 English awaaz')}${slider('rate', '⚡ Speed', 1.02)}${slider('pitch', '🎵 Pitch', 1)}</div>
       <div class="form-grid"><label class="check"><input type="checkbox" id="voice-greet" ${p.greet !== false ? 'checked' : ''}> 🌅 <b>Login par voice greeting</b> — "Good morning &lt;name&gt;, how are you?" bol kar welcome</label><label class="check"><input type="checkbox" id="voice-conv" ${p.convMode === true ? 'checked' : ''}> 🎧 <b>Hands-free conversation mode</b> — har jawab ke baad khud sunta rahega (Alexa-style)</label></div>
-      <div class="form-grid"><label class="check"><input type="checkbox" id="voice-wake" ${p.wake !== false ? 'checked' : ''}> 👂 <b>Wake word ON</b> — word bolte hi voice assistant active (Alexa/Siri style)</label><label class="fld"><span>🗣 Wake word (konsa word sunna hai)</span><input class="input" id="voice-wake-word" value="${esc(p.wakeWord || 'Hey JARVIS')}" maxlength="30" placeholder="Hey JARVIS"></label></div>
+      <div class="form-grid"><label class="check"><input type="checkbox" id="voice-wake" ${p.wake !== false ? 'checked' : ''}> 👂 <b>Wake word ON</b> — word bolte hi voice assistant active (Alexa/Siri style)</label><label class="fld"><span>🗣 Wake word (which word to listen for)</span><input class="input" id="voice-wake-word" value="${esc(p.wakeWord || 'Hey JARVIS')}" maxlength="30" placeholder="Hey JARVIS"></label></div>
       <p class="dim small" id="voice-wake-status"></p>
       <div class="btn-row"><button class="btn small" id="voice-test-hi">🔊 Hindi test</button><button class="btn small" id="voice-test-en">🔊 English test</button><button class="btn small" id="voice-refresh">🔄 Voice list refresh</button><button class="btn small" id="voice-reset">↺ Default</button></div>
       <p class="dim small" id="voice-count"></p>
       <h4 class="drawer-section-title">🎤 Meri awaaz — sample upload / record</h4>
-      <p class="dim small">Apni voice ka 5–15 second ka sample do — assistant uski pitch, speed aur tone analyze kar ke <b>usi style me</b> bolne lagta hai (browser TTS tone-match). Audio sirf analyze hoti hai, save nahi hoti. Full Voice Studio (default voices + meri awaaz, ek jagah) assistant ke 🎛 button se bhi khul sakti hai.</p>
+      <p class="dim small">Give a 5–15 second sample of your voice — the assistant analyses its pitch, speed and tone and <b>usi style me</b> starts speaking (browser TTS tone-match). The audio is only analysed, never saved. The full Voice Studio (default voices + my voice, in one place) can also be opened from the 🎛 button of the assistant.</p>
       ${profChip}
       <div class="btn-row"><label class="btn small" style="cursor:pointer">📁 Voice sample upload<input type="file" id="voice-file" accept="audio/*" hidden></label><button class="btn small" id="voice-rec">⏺ Record</button><span class="dim small" id="voice-rec-status"></span></div>
       <div class="btn-row"><button class="btn small" id="voice-studio-open">🎛 Voice Studio kholein</button></div>`, 'localStorage · sirf aapke browser me');
@@ -443,7 +443,7 @@ FF.pages = FF.pages || {};
     const refresh = () => {
       ['hi', 'en'].forEach((key) => { const sel = U.$(`#voice-${key}`, body); if (sel) sel.innerHTML = voiceOptions(U.voicePrefs(), key); });
       const vs = (typeof window !== 'undefined' && 'speechSynthesis' in window) ? (window.speechSynthesis.getVoices() || []) : [];
-      if (countEl) countEl.textContent = vs.length ? `${vs.length} voices mili — best quality ke liye 🟣 online "Microsoft … India" ya "Google हिन्दी" voice chuno.` : 'Browser ne abhi tak voice list nahi bheji — 🔄 refresh dabao (ya page kholte hi Chrome voices background me load hoti hain).';
+      if (countEl) countEl.textContent = vs.length ? `${vs.length} voices found — for the best quality choose a 🟣 online "Microsoft … India" or "Google हिन्दी" voice.` : 'Browser ne abhi tak voice list nahi bheji — 🔄 refresh dabao (ya page kholte hi Chrome voices background me load hoti hain).';
     };
     refresh();
     try { if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = refresh; } catch { /* optional */ }
@@ -590,7 +590,7 @@ FF.pages = FF.pages || {};
     const row = (key, on, label, hint) => `<label class="pref-row" style="display:flex;gap:10px;align-items:flex-start;padding:8px 0"><input type="checkbox" data-sr="${key}"${on ? ' checked' : ''} style="margin-top:3px"><span><b>${label}</b><br><small class="dim">${hint}</small></span></label>`;
     return section('⚡ Speed & Robot', `${row('fast', fast, '⚡ App fast mode', 'Heavy effects off (3D, blur, card animations) + the lower part of long pages is built only on scroll. Automatically ON on the installed app / phone.')}
       ${A.isAdmin() ? row('robot', robot, '🤖 Robot dost', 'A robot that roams the site + its news pushed to the phone. When off, neither the ~300 KB robot code loads nor the push.') : ''}
-      <p class="dim small" style="margin:4px 0 0">Badlav turant lagta hai; robot ON / OFF ke baad page ek baar reload hoga.</p>`);
+      <p class="dim small" style="margin:4px 0 0">Changes apply instantly; after the robot is turned ON / OFF the page reloads once.</p>`);
   }
   function bindSpeedRobot(body) {
     const f = body.querySelector('[data-sr="fast"]');
@@ -617,7 +617,7 @@ FF.pages = FF.pages || {};
     return `${speedRobotSection()}${section('👤 Profile', avatarBlock() + `<div class="form-grid">${field('Username', `<input class="input" value="${esc(u.username)}" disabled>`)}${field('Full name', `<input class="input" id="pf-name" value="${esc(u.name || '')}">`)}${field('Mobile', `<input class="input" id="pf-mobile" value="${esc(u.mobile || '')}" inputmode="tel">`)}${field('Email', `<input class="input" id="pf-email" type="email" value="${esc(u.email || '')}">`)}</div><div class="save-bar"><button class="btn primary" id="pf-save">💾 Save profile</button><span class="dim small">Role: <b>${u.role === 'admin' ? '👑 Admin' : 'User'}</b> · joined ${u.createdAt ? U.timeLabel(new Date(u.createdAt).getTime()) : '—'}</span></div>`)}
       ${section('🧭 Workspace display & activity sharing', `<p class="dim small">The left navigation panel is always fixed in one place on desktop. On mobile it opens from the ☰ menu button.</p><div class="form-grid"><label>Tag Issued default range<select class="input" id="ti-range-days"><option value="1" ${localStorage.getItem('ti_range_days') === '7' || localStorage.getItem('ti_range_days') === '30' || localStorage.getItem('ti_range_days') === '90' ? '' : 'selected'}>Latest day</option><option value="7" ${localStorage.getItem('ti_range_days') === '7' ? 'selected' : ''}>Last 7 days</option><option value="30" ${localStorage.getItem('ti_range_days') === '30' ? 'selected' : ''}>Last 30 days</option><option value="90" ${localStorage.getItem('ti_range_days') === '90' ? 'selected' : ''}>Last 90 days</option></select></label><label>Top agent / team charts<select class="input" id="ti-chart-limit"><option value="5" ${localStorage.getItem('ti_chart_limit') === '5' ? 'selected' : ''}>Top 5</option><option value="10" ${localStorage.getItem('ti_chart_limit') !== '5' && localStorage.getItem('ti_chart_limit') !== '15' && localStorage.getItem('ti_chart_limit') !== '20' ? 'selected' : ''}>Top 10</option><option value="15" ${localStorage.getItem('ti_chart_limit') === '15' ? 'selected' : ''}>Top 15</option><option value="20" ${localStorage.getItem('ti_chart_limit') === '20' ? 'selected' : ''}>Top 20</option></select></label></div><label class="check"><input type="checkbox" id="presence-share-toggle" ${localStorage.getItem('ff_presence_pointer') !== '0' ? 'checked' : ''}> Admin <b>Live view</b> share — the open page, scroll, live cursor and which buttons / cards were clicked.</label><p class="dim small">The admin can see your live screen view (page + cursor + actions) from the notification panel. Typed text / passwords are never shared. You can turn this option off at any time.</p>`)}
       ${notificationsSection()}
-      ${section('📍 Location (optional, consent ke saath)', `<p class="dim small">Location is taken only when you press “Share my location” yourself. There is no GPS tracking without browser permission. The admin sees your last shared location.</p><div class="location-status">${loc ? '✅' : '⚪'} ${esc(locationText)} ${locationLink ? `<a class="btn small" href="${esc(locationLink)}" target="_blank" rel="noopener">🗺️ Maps me dekho</a>` : ''}</div><div class="save-bar"><button class="btn" id="location-share">📍 Share my location</button></div>`)}
+      ${section('📍 Location (optional, consent ke saath)', `<p class="dim small">Location is taken only when you press “Share my location” yourself. There is no GPS tracking without browser permission. The admin sees your last shared location.</p><div class="location-status">${loc ? '✅' : '⚪'} ${esc(locationText)} ${locationLink ? `<a class="btn small" href="${esc(locationLink)}" target="_blank" rel="noopener">🗺️ View in Maps</a>` : ''}</div><div class="save-bar"><button class="btn" id="location-share">📍 Share my location</button></div>`)}
       ${section('🔑 Change password', `<div class="form-grid">${field('Current password', '<input class="input" id="pw-cur" type="password" autocomplete="current-password">')}${field('New password', '<input class="input" id="pw-new" type="password" minlength="6" autocomplete="new-password">')}${field('Repeat new password', '<input class="input" id="pw-new2" type="password" minlength="6" autocomplete="new-password">')}</div><div class="save-bar"><button class="btn primary" id="pw-save">🔑 Update password</button>${u.mustChangePassword ? '<span class="badge red">Default password — please change</span>' : ''}</div>`)}
       ${section('🛡️ My access <span class="dim">· colorful · click = page + data summary</span>', accessSection(perms, u))}`;
   }
@@ -632,8 +632,8 @@ FF.pages = FF.pages || {};
       return `<div class="img-field"><div class="img-preview ${key}">${s[key] ? `<img src="${esc(s[key])}" alt="">` : '<span class="dim">No image</span>'}</div><div><b>${label}</b><small class="dim">${hint}</small><small class="dim img-info" data-img-info="${key}">${s[key] ? `Saved: ${imgSizeInfo(s[key])}` : ''}</small><div class="btn-row"><label class="btn small">📤 Upload<input type="file" accept="image/*" hidden data-img="${key}" data-max="${max}"></label>${sizeSel}${s[key] ? `<button class="btn small" data-img-clear="${key}">✕ Remove</button>` : ''}</div></div></div>`;
     };
     return `${section('🏷️ Branding', `<div class="form-grid">${field('App name', txt('appName', s.appName), 'Browser title / login page')}${field('Brand (sidebar)', txt('brand', s.brand))}${field('Tagline', txt('tagline', s.tagline))}${field('Footer product name', txt('footerText', s.footerText || s.appName || 'First Forward Dashboard'), 'Copyright me ye naam dikhega')}${field('Developer credit', txt('developerName', s.developerName || 'Tarun Kumawat'), 'Login aur site footer par credit')}${field('Show site footer', check('showFooter', s.showFooter !== false, 'Footer visible on dashboard'))}</div>${saveBar('brand')}`)}
-      ${section('🖼️ Images', `${img('logo', 'Logo', 'Sidebar + login page (square works best, PNG with transparency). Upload ke baad selected size par auto-resize hota hai.', 512)}${img('loginImage', 'Login / hero image', 'Left side of the login page (landscape). Upload ke baad selected size par auto-resize hoti hai.', 1600)}<div class="img-field pwa-icon-admin-card"><div class="img-preview logo pwa-icon-preview">${s.pwaIcon512 ? `<img src="${esc(s.pwaIcon512)}" alt="PWA icon">` : '<span class="dim">Default PWA icon</span>'}</div><div><b>📱 PWA App Icon — All</b><small class="dim">Ek square image upload karo. Isse PWA 64×64, 192×192 aur 512×512 icons automatically banenge. Install hone wale app, browser favicon aur PWA manifest isi icon ko use karenge.</small><small class="dim img-info">${s.pwaIcon512 ? `Saved: ${imgSizeInfo(s.pwaIcon512)}` : ''}</small><div class="btn-row"><label class="btn small">📤 Change PWA Icon<input type="file" accept="image/*" hidden data-pwa-icon></label>${s.pwaIcon512 ? '<button class="btn small" data-pwa-icon-clear>✕ Default icon</button>' : ''}</div></div></div><p class="dim small">Logo aur PWA icon alag hain. PWA icon change karne se installed app icon + favicon + manifest icon update hoga.</p><p class="dim small">Images server par save hoti hain (settings.json) — upload karte hi live.</p>`)}
-      ${section('🎨 Theme colours', `<div class="form-grid">${field('Sidebar background (top)', color('theme.sidebarBg', t.sidebarBg))}${field('Sidebar background (bottom)', color('theme.sidebarBg2', t.sidebarBg2))}${field('Sidebar text', color('theme.sidebarText', t.sidebarText))}${field('Accent', color('theme.accent', t.accent))}${field('Accent 2 (gradient)', color('theme.accent2', t.accent2))}</div><p class="dim small">Colour preview turant dikhta hai; picker selection complete karne par automatically save hota hai. Save button bhi use kar sakte hain.</p>${saveBar('theme')}<button class="btn small" data-reset-theme>↺ Default colours</button>`)}`;
+      ${section('🖼️ Images', `${img('logo', 'Logo', 'Sidebar + login page (square works best, PNG with transparency). Upload ke baad selected size par auto-resize hota hai.', 512)}${img('loginImage', 'Login / hero image', 'Left side of the login page (landscape). Upload ke baad selected size par auto-resize hoti hai.', 1600)}<div class="img-field pwa-icon-admin-card"><div class="img-preview logo pwa-icon-preview">${s.pwaIcon512 ? `<img src="${esc(s.pwaIcon512)}" alt="PWA icon">` : '<span class="dim">Default PWA icon</span>'}</div><div><b>📱 PWA App Icon — All</b><small class="dim">Upload a square image. PWA 64×64, 192×192 and 512×512 icons are generated from it automatically. The installed app, the browser favicon and the PWA manifest will use this icon.</small><small class="dim img-info">${s.pwaIcon512 ? `Saved: ${imgSizeInfo(s.pwaIcon512)}` : ''}</small><div class="btn-row"><label class="btn small">📤 Change PWA Icon<input type="file" accept="image/*" hidden data-pwa-icon></label>${s.pwaIcon512 ? '<button class="btn small" data-pwa-icon-clear>✕ Default icon</button>' : ''}</div></div></div><p class="dim small">The logo and the PWA icon are separate. Changing the PWA icon updates the installed app icon + favicon + manifest icon.</p><p class="dim small">Images are saved on the server (settings.json) — live as soon as you upload.</p>`)}
+      ${section('🎨 Theme colours', `<div class="form-grid">${field('Sidebar background (top)', color('theme.sidebarBg', t.sidebarBg))}${field('Sidebar background (bottom)', color('theme.sidebarBg2', t.sidebarBg2))}${field('Sidebar text', color('theme.sidebarText', t.sidebarText))}${field('Accent', color('theme.accent', t.accent))}${field('Accent 2 (gradient)', color('theme.accent2', t.accent2))}</div><p class="dim small">The colour preview shows instantly; it is saved automatically when you finish the picker selection. You can also use the Save button.</p>${saveBar('theme')}<button class="btn small" data-reset-theme>↺ Default colours</button>`)}`;
   }
   /** 📒 Dispatch ledger — IDFC Stock Sheet (FF) + GV Stock Sheet: First/Last barcode ranges → Master Search & Barcode Checker me dispatch date/naam. */
   function ledgerSection() {
@@ -647,9 +647,9 @@ FF.pages = FF.pages || {};
         <td><input class="input" data-ldg-tab="${k}" data-path="stockLedger.${k}.tab" value="${esc(v.tab || '')}" placeholder="Tab name (jaise STOCK SHEET)"></td>
         <td><input class="input mono" data-ldg-gid="${k}" data-path="stockLedger.${k}.gid" value="${esc(v.gid || '')}" placeholder="gid (optional)" style="width:110px"></td></tr>`;
     };
-    return section('📒 Dispatch sheet · FF + GV', `<p class="dim small">Master Search ka <b>Last dispatch</b>, Barcode Checker aur Home ka <b>Dispatched · still in office stock</b> box in sheets ke <b>First / Last barcode</b> range se chalte hain. FF aur GV ki <b>alag sheet link + tab name</b> daalo. Har sheet <b>"Anyone with the link: Viewer"</b> honi chahiye. FF layout: <i>Date · Agent · ID · Class · Qty · First · Last…</i> · GV layout: <i>Date · ID · Agent · Mobile · Class · Qty · First · Last…</i></p>
+    return section('📒 Dispatch sheet · FF + GV', `<p class="dim small">Master Search ka <b>Last dispatch</b>, Barcode Checker and the Home <b>Dispatched · still in office stock</b> box in sheets ke <b>First / Last barcode</b> run from the range. The FF and GV <b>alag sheet link + tab name</b> enter. Every sheet <b>"Anyone with the link: Viewer"</b> must have. FF layout: <i>Date · Agent · ID · Class · Qty · First · Last…</i> · GV layout: <i>Date · ID · Agent · Mobile · Class · Qty · First · Last…</i></p>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Dispatch sheet</th><th>Sheet link / ID</th><th>Tab name</th><th>gid</th></tr></thead><tbody>${row('ff1', 'FF dispatch sheet')}${row('gv3', 'GV dispatch sheet')}${row('ff2', 'FF backup (copy)')}</tbody></table></div>
-      <p class="dim small">Tab name badalne par gid khud khaali ho jaata hai (tab name se hi sheet milti hai). <b>FF dispatch sheet</b> abhi <b>Off</b> hai kyunki wo file private hai (Google 401) — Share → "Anyone with the link: Viewer" karke On karo. Tab tak <b>FF backup</b> (uski public copy) se data aata hai; FF sheet On hone par backup Off kar sakte ho. Save → <b>Test</b> dabao.</p>${saveBar('stockLedger')}<div class="btn-row" style="margin-top:8px"><button class="btn small" id="ldg-test">🧪 Test sources</button></div><div id="ldg-test-out" class="small" style="margin-top:6px"></div>`);
+      <p class="dim small">When the tab name is changed the gid is cleared automatically (the sheet is found by tab name). <b>FF dispatch sheet</b> abhi <b>Off</b> because that file is private (Google 401) — Share → "Anyone with the link: Viewer" and turn it On. Until then <b>FF backup</b> (data comes from its public copy; once the FF sheet is On you can turn the backup Off. Save → <b>Test</b> dabao.</p>${saveBar('stockLedger')}<div class="btn-row" style="margin-top:8px"><button class="btn small" id="ldg-test">🧪 Test sources</button></div><div id="ldg-test-out" class="small" style="margin-top:6px"></div>`);
   }
   /** 🆕 Agent master (Sheet4) — New IDs page isse EIR ke agents compare karta hai. */
   function complaintsSection() {
@@ -677,14 +677,14 @@ FF.pages = FF.pages || {};
     const letters = (obj, keys, prefix) => `<div class="letter-grid">${keys.map((k) => `<label><small>${k}</small><input class="input mono" data-path="${prefix}.${k}" value="${esc(obj[k] ?? '')}"></label>`).join('')}</div>`;
     return `${section('📄 Google Sheet', `<div class="form-grid">${field('Sheet ID', txt('sheetId', s.sheetId, 'class="input mono"'), 'docs.google.com/spreadsheets/d/<b>ID</b>/edit — the sheet must be "Anyone with the link can view"')}${field('EIR tab name', txt('eirSheet', s.eirSheet))}${field('StockDataa tab name', txt('stockSheet', s.stockSheet))}${field('StockDataa gid (optional)', txt('stockGid', s.stockGid))}${field('REPORT gid', txt('reportGid', s.reportGid), 'Google URL me #gid=… (REPORT tab)')}${field('Server cache (seconds)', numI('cacheSeconds', s.cacheSeconds, 'min="0"'), 'On browser reload the server cached data is used for this long; the ↻ button always fetches fresh')}</div>
         <div class="form-grid">${field('Excluded TL names (not real TLs)', `<input class="input" data-path="excludeTls" data-list value="${esc((s.excludeTls || []).join(', '))}">`, 'Comma separated. These names will not appear in any TL list / ranking (e.g. APS = direct agents)')}${field('GV master ID', txt('eir.gvMasterId', s.eir.gvMasterId))}${field('GV channel TL name', txt('eir.gvChannelTl', s.eir.gvChannelTl))}</div>
-        <h4 style="margin:14px 0 8px">₹ FF REPORT commission column settings <span class="dim small">(optional · admin configurable)</span></h4><p class="dim small">Yahan REPORT sheet ke commission source ka <b>column letter</b> (jaise <b>BZ</b>) <b>ya heading ka naam</b> (jaise <b>Commission Rate</b>) — dono chalte hain. Naam likhne par dashboard REPORT headings me wahi naam dhoondta hai (chhota-bada letter, extra space sab ignore hota hai). Save karne ke baad Commission Intelligence refresh karein.</p><div class="form-grid">${field('Commission rate column / heading', txt('ffCommission.rateCol', fc.rateCol || '', 'placeholder="e.g. BZ ya Commission Rate" maxlength="60"'), 'Rate / percentage / per-tag rate ka REPORT column — letter ya heading ka naam')}${field('Earned commission column / heading', txt('ffCommission.earnedCol', fc.earnedCol || '', 'placeholder="e.g. CA ya Earned Commission" maxlength="60"'), 'Actual earned / payout amount ka column — rate se alag (letter ya naam)')}${field('Agent category column / heading', txt('ffCommission.categoryCol', fc.categoryCol || '', 'placeholder="optional" maxlength="60"'), 'Direct/TL se extra sheet category ho to uska column')}${field('Commission date column / heading', txt('ffCommission.dateCol', fc.dateCol || '', 'placeholder="optional" maxlength="60"'), 'Date/period column, Today / 7 / 15 / 30 day filters ke liye')}</div><p class="dim small">Blank chhodne par headings auto-detect hoti hain (commission / comm. / payout / earning / incentive / ₹ jaisi heading milte hi dashboard khud utha leta hai). Jo bhi heading app use kar rahi hai wo <b>Commission Intelligence → 🔍 REPORT commission column finder</b> table me letter ke saath dikhti hai — wahan se ek click me bhi set kar sakte hain. Missing commission ko guessed rate se calculate nahi kiya jata.</p><div class="btn-row"><span class="dim small">Ye columns har agent profile ke commission section me use hote hain.</span></div>`)}
+        <h4 style="margin:14px 0 8px">₹ FF REPORT commission column settings <span class="dim small">(optional · admin configurable)</span></h4><p class="dim small">Yahan REPORT sheet ke commission source ka <b>column letter</b> (jaise <b>BZ</b>) <b>ya heading ka naam</b> (jaise <b>Commission Rate</b>) — both work. When you enter a name the dashboard looks for that name in the REPORT headings (upper/lower case and extra spaces are ignored). Refresh Commission Intelligence after saving.</p><div class="form-grid">${field('Commission rate column / heading', txt('ffCommission.rateCol', fc.rateCol || '', 'placeholder="e.g. BZ ya Commission Rate" maxlength="60"'), 'Rate / percentage / per-tag rate ka REPORT column — letter ya heading ka naam')}${field('Earned commission column / heading', txt('ffCommission.earnedCol', fc.earnedCol || '', 'placeholder="e.g. CA ya Earned Commission" maxlength="60"'), 'Actual earned / payout amount ka column — rate se alag (letter ya naam)')}${field('Agent category column / heading', txt('ffCommission.categoryCol', fc.categoryCol || '', 'placeholder="optional" maxlength="60"'), 'Direct/TL se extra sheet category ho to uska column')}${field('Commission date column / heading', txt('ffCommission.dateCol', fc.dateCol || '', 'placeholder="optional" maxlength="60"'), 'Date/period column, Today / 7 / 15 / 30 day filters ke liye')}</div><p class="dim small">If left blank the headings are auto-detected (as soon as a heading like commission / comm. / payout / earning / incentive / ₹ is found the dashboard picks it up). Whichever heading the app is using is <b>Commission Intelligence → 🔍 REPORT commission column finder</b> shown in the table with its letter — you can also set it from there in one click. A missing commission is never calculated from a guessed rate.</p><div class="btn-row"><span class="dim small">These columns are used in the commission section of every agent profile.</span></div>`)}
       ${ledgerSection()}
       ${agentRegistrySection()}
       ${complaintsSection()}
       ${section('🧾 FF payout sheet · class rates + penalties', `<p class="dim small">FF Google Sheet ki <b>payout</b> the tab that lists the commission rate and penalty of every class (e.g. how much for VC4, VC20, VC5+, and the wrong VRN penalty). The Commission Intelligence page uses this <b>expected commission</b> calculates — class-wise counts × rate − penalties (no average). The tab name/columns are auto-detected; if wrong, set them here.</p><div class="form-grid">${field('Payout tab name', txt('ffPayout.sheet', (s.ffPayout || {}).sheet ?? 'payout'), 'FF spreadsheet me exact tab naam (default: payout)')}${field('Payout tab gid (optional)', txt('ffPayout.gid', (s.ffPayout || {}).gid || ''))}${field('Particulars column (optional)', txt('ffPayout.labelCol', (s.ffPayout || {}).labelCol || '', 'placeholder="auto" maxlength="40"'))}${field('Class column (optional)', txt('ffPayout.classCol', (s.ffPayout || {}).classCol || '', 'placeholder="auto" maxlength="40"'))}${field('Commission rate column (optional)', txt('ffPayout.rateCol', (s.ffPayout || {}).rateCol || '', 'placeholder="auto" maxlength="40"'))}${field('Penalty column (optional)', txt('ffPayout.penaltyCol', (s.ffPayout || {}).penaltyCol || '', 'placeholder="auto" maxlength="40"'))}</div><div class="btn-row"><span class="dim small">Expected commission = class-wise counts × inhi rates − penalties.</span></div>${saveBar('ffPayout')}`)}
       ${section('💸 Commission slabs · FF + GV', `<p class="dim small">Har channel ke liye ₹ per tag set karein. Slab agent ke selected-period total issuance par apply hoga. <b>Agent tier</b>: total count jis slab me aaye, us rate ko period ke sab tags par lagaye. <b>Marginal</b>: each band rate applies only to the tags of that band. To see the difference from the actual sheet commission, set the rates and Enable.</p><label class="check"><input type="checkbox" data-path="commissionSlabs.enabled" ${cs.enabled === true ? 'checked' : ''}> <b>Enable slab expected-vs-actual comparison</b></label><div class="form-grid"><label class="fld"><span>Slab calculation model</span><select class="input" data-path="commissionSlabs.model"><option value="agentTier" ${(cs.model || 'agentTier') === 'agentTier' ? 'selected' : ''}>Agent tier · one rate × all tags</option><option value="marginal" ${cs.model === 'marginal' ? 'selected' : ''}>Marginal · rate per band</option></select></label></div><div class="split-cards">${slabEditor('ff', 'First Forward')}${slabEditor('gv', 'GV Partner')}</div><p class="dim small">Bands: 1–50 · 51–100 · 101–150 · 151–250 · 251+. If the ₹ rate is blank, no expected payout is built for that slab — the dashboard will not guess.</p>${saveBar('commissionSlabs')}`)}
-      ${section('👤 GV personal commission · class-wise rates', `<p class="dim small">GV Commission Intelligence me <b>agent ID + exact vehicle class</b> personal commission will be shown according to. <b>VC4 default = GV Master ke current month ke commission column ki exact rate</b>; no average, cut or extra amount. You can set the official rates for the other classes here. With a blank manual rate the dashboard will not guess the payout.</p><label class="check"><input type="checkbox" data-path="gvCommissionRates.enabled" ${gvcr.enabled !== false ? 'checked' : ''}> <b>Personal commission table ON</b></label><p class="dim small">Source rule: <b>GV Master</b> select karne par row ke agent ID + class se commission value li jayegi. <b>Manual</b> select karke ₹/tag bharo to us class ke current-month tags × wahi rate hoga. Rate source har agent ke saamne dikhega.</p><div class="gv-rate-settings"><div class="gv-rate-settings-head"><span>Vehicle class</span><span>Rate source</span><span>Manual rate (₹ / tag)</span></div>${gvPersonalClasses.map((cls) => { const saved = (gvcr.classes && gvcr.classes[cls]) || {}; const source = saved.source === 'manual' ? 'manual' : (cls === 'VC4' ? 'master' : 'manual'); return `<div class="gv-rate-setting-row"><b>${cls}</b><select class="input" data-path="gvCommissionRates.classes.${cls}.source"><option value="master" ${source === 'master' ? 'selected' : ''}>GV Master · agent + class</option><option value="manual" ${source === 'manual' ? 'selected' : ''}>Manual setting</option></select><input class="input mono" type="number" min="0" step="0.0001" inputmode="decimal" data-path="gvCommissionRates.classes.${cls}.rate" value="${esc(saved.rate ?? '')}" placeholder="${source === 'master' ? 'Auto from GV Master' : 'Set ₹ / tag'}"><small class="dim">${cls === 'VC4' && source === 'master' ? 'Default: exact GV Master rate' : 'Set the official rate'}</small></div>`; }).join('')}</div>${saveBar('gvCommissionRates')}`)}
-      ${section('🚨 Commission alerts &amp; dispatch thresholds', `<p class="dim small">Commission alerts (FF Commission page) aur Dispatch Planner ke defaults. Alert na chahte ho to enable off kar do.</p><div class="form-grid">
+      ${section('👤 GV personal commission · class-wise rates', `<p class="dim small">GV Commission Intelligence me <b>agent ID + exact vehicle class</b> personal commission will be shown according to. <b>VC4 default = GV Master ke current month ke commission column ki exact rate</b>; no average, cut or extra amount. You can set the official rates for the other classes here. With a blank manual rate the dashboard will not guess the payout.</p><label class="check"><input type="checkbox" data-path="gvCommissionRates.enabled" ${gvcr.enabled !== false ? 'checked' : ''}> <b>Personal commission table ON</b></label><p class="dim small">Source rule: <b>GV Master</b> select karne par row ke agent ID + class se commission value li jayegi. <b>Manual</b> select and enter ₹/tag — then the current-month tags of that class × that rate is used. The rate source is shown next to each agent.</p><div class="gv-rate-settings"><div class="gv-rate-settings-head"><span>Vehicle class</span><span>Rate source</span><span>Manual rate (₹ / tag)</span></div>${gvPersonalClasses.map((cls) => { const saved = (gvcr.classes && gvcr.classes[cls]) || {}; const source = saved.source === 'manual' ? 'manual' : (cls === 'VC4' ? 'master' : 'manual'); return `<div class="gv-rate-setting-row"><b>${cls}</b><select class="input" data-path="gvCommissionRates.classes.${cls}.source"><option value="master" ${source === 'master' ? 'selected' : ''}>GV Master · agent + class</option><option value="manual" ${source === 'manual' ? 'selected' : ''}>Manual setting</option></select><input class="input mono" type="number" min="0" step="0.0001" inputmode="decimal" data-path="gvCommissionRates.classes.${cls}.rate" value="${esc(saved.rate ?? '')}" placeholder="${source === 'master' ? 'Auto from GV Master' : 'Set ₹ / tag'}"><small class="dim">${cls === 'VC4' && source === 'master' ? 'Default: exact GV Master rate' : 'Set the official rate'}</small></div>`; }).join('')}</div>${saveBar('gvCommissionRates')}`)}
+      ${section('🚨 Commission alerts &amp; dispatch thresholds', `<p class="dim small">Defaults for Commission alerts (FF Commission page) and the Dispatch Planner. Turn enable off if you do not want the alert.</p><div class="form-grid">
         <label class="check"><input type="checkbox" data-path="commissionAlerts.enabled" ${(s.commissionAlerts || {}).enabled !== false ? 'checked' : ''}> <b>Commission alerts ON</b></label>
         ${field('Rate outlier vs peer median %', numI('commissionAlerts.outlierPct', (s.commissionAlerts || {}).outlierPct !== undefined ? s.commissionAlerts.outlierPct : 25), 'Isse zyada gap par alert')}
         ${field('GV per-tag gap vs class median %', numI('commissionAlerts.gvGapPct', (s.commissionAlerts || {}).gvGapPct !== undefined ? s.commissionAlerts.gvGapPct : 40))}
@@ -694,11 +694,11 @@ FF.pages = FF.pages || {};
         ${field('Dispatch horizon (din)', numI('dispatch.horizon', (s.dispatch || {}).horizon !== undefined ? s.dispatch.horizon : 7), '7 / 15 / 30')}
         ${field('Minimum need (tags)', numI('dispatch.minNeed', (s.dispatch || {}).minNeed !== undefined ? s.dispatch.minNeed : 1), 'Agents with a need below this are not in the plan')}
       </div><div class="btn-row"><a class="btn small" href="#/dispatchPlan">🚚 Dispatch planner</a></div>${saveBar('commissionAlerts')}${saveBar('dispatch')}`)}
-      ${section('🟩 GV Partner sheet <span class="dim">(dusra Google Sheet)</span>', `<div class="form-grid">${field('GV Sheet ID', txt('gvSheetId', s.gvSheetId, 'class="input mono"'), 'GV Partner ki sheet — "Anyone with the link can view" honi chahiye')}${field('GV Master tab', txt('gv.master.tab', (s.gv || {}).master ? s.gv.master.tab : ''), 'Issuance log tab ka exact naam')}${field('GV Master gid (optional)', txt('gv.master.gid', (s.gv || {}).master ? s.gv.master.gid : ''))}${field('Tag Assignment tab', txt('gv.assignment.tab', (s.gv || {}).assignment ? s.gv.assignment.tab : ''), 'Stock tab ka exact naam')}${field('Tag Assignment allocation-date column', txt('gv.assignment.allocatedAt', (s.gv || {}).assignment ? s.gv.assignment.allocatedAt || '' : '', 'placeholder="optional · e.g. N" maxlength="3"'), 'Daily duplicate-barcode review ke liye assignment / allocation date column (blank = date-based GV alert unavailable)')}${field('GV REPORT tab', txt('gv.report.tab', (s.gv || {}).report ? s.gv.report.tab : ''))}${field('GV REPORT gid', txt('gv.report.gid', (s.gv || {}).report ? s.gv.report.gid : ''), 'Google URL me #gid=… (GV REPORT tab)')}${field('GV REPORT header row', numI('gv.report.headerRow', (s.gv || {}).report ? s.gv.report.headerRow : 4), 'GV REPORT me heading row (default 4)')}${field('GV REPORT last column', txt('gv.report.lastCol', (s.gv || {}).report ? s.gv.report.lastCol : 'BE'), 'Sabse aakhri column (default BE)')}</div>${saveBar('data')}`)}
+      ${section('🟩 GV Partner sheet <span class="dim">(dusra Google Sheet)</span>', `<div class="form-grid">${field('GV Sheet ID', txt('gvSheetId', s.gvSheetId, 'class="input mono"'), 'GV Partner ki sheet — "Anyone with the link can view" honi chahiye')}${field('GV Master tab', txt('gv.master.tab', (s.gv || {}).master ? s.gv.master.tab : ''), 'Issuance log tab ka exact naam')}${field('GV Master gid (optional)', txt('gv.master.gid', (s.gv || {}).master ? s.gv.master.gid : ''))}${field('Tag Assignment tab', txt('gv.assignment.tab', (s.gv || {}).assignment ? s.gv.assignment.tab : ''), 'Stock tab ka exact naam')}${field('Tag Assignment allocation-date column', txt('gv.assignment.allocatedAt', (s.gv || {}).assignment ? s.gv.assignment.allocatedAt || '' : '', 'placeholder="optional · e.g. N" maxlength="3"'), 'Assignment / allocation date column for the daily duplicate-barcode review (blank = the date-based GV alert is unavailable)')}${field('GV REPORT tab', txt('gv.report.tab', (s.gv || {}).report ? s.gv.report.tab : ''))}${field('GV REPORT gid', txt('gv.report.gid', (s.gv || {}).report ? s.gv.report.gid : ''), 'Google URL me #gid=… (GV REPORT tab)')}${field('GV REPORT header row', numI('gv.report.headerRow', (s.gv || {}).report ? s.gv.report.headerRow : 4), 'GV REPORT me heading row (default 4)')}${field('GV REPORT last column', txt('gv.report.lastCol', (s.gv || {}).report ? s.gv.report.lastCol : 'BE'), 'Sabse aakhri column (default BE)')}</div>${saveBar('data')}`)}
       ${section('🔠 EIR column letters', letters(s.eir, ['tagId', 'vrn', 'cls', 'type', 'status', 'date', 'time', 'agentId', 'agentName', 'masterId', 'tlId', 'gvId', 'gvName', 'gvTl', 'tlName', 'vrnType', 'monthName', 'regNumber', 'kycMode', 'kyc', 'kyc2'], 'eir') + eirAutoBlock(s) + saveBar('eir'), 'The server reads the header row and updates the column letters itself')}
       ${section('🔠 StockDataa column letters', letters(s.stock, ['id', 'name', 'tagId', 'barcode', 'cls', 'tagType', 'bcAllocatedAt', 'agentId', 'agentName', 'agentAllocatedAt', 'tlName'], 'stock') + saveBar('stock'))}
-      ${section('🔄 Stock movement ledger <span class="dim">(optional · exact inward / transfer reconciliation)</span>', `${check('stockMovement.enabled', sm.enabled === true, 'Google Sheet movement ledger connect karo')}<p class="dim small">First Forward spreadsheet me ek unified tab use hota hai. Har real movement ki ek row rakho. Channel = <code>First Forward</code> ya <code>GV Partner</code>; Type = <code>IN</code>, <code>OUT</code>, <code>TRANSFER</code>, ya signed <code>ADJUSTMENT</code>. The dashboard will not guess an unknown type.</p><div class="form-grid">${field('Movement tab name', txt('stockMovement.sheet', sm.sheet || 'Stock Movements'), 'Main First Forward spreadsheet ke andar')}${field('Date column', txt('stockMovement.date', sm.date || 'A', 'maxlength="3"'))}${field('Channel column', txt('stockMovement.channel', sm.channel || 'B', 'maxlength="3"'))}${field('Movement type column', txt('stockMovement.type', sm.type || 'C', 'maxlength="3"'))}${field('Quantity column', txt('stockMovement.quantity', sm.quantity || 'D', 'maxlength="3"'))}${field('Vehicle class column', txt('stockMovement.cls', sm.cls || 'E', 'maxlength="3"'))}${field('From column', txt('stockMovement.from', sm.from || 'F', 'maxlength="3"'))}${field('To column', txt('stockMovement.to', sm.to || 'G', 'maxlength="3"'))}${field('Reference column', txt('stockMovement.reference', sm.reference || 'H', 'maxlength="3"'))}${field('Note column', txt('stockMovement.note', sm.note || 'I', 'maxlength="3"'))}</div><div class="btn-row"><button class="btn small" id="movement-template">⬇ Movement CSV template</button><a class="btn small" href="#/stock">Open stock page</a></div>${saveBar('stockMovement')}`)}
-      ${section('📥 Bulk CSV tool <span class="dim">(Google Sheet me rows paste karne ke liye)</span>', `<p class="dim small">CSV file upload karo → preview dekho → <b>📋 Copy for Google Sheets</b> dabao → Google Sheet me select karke Ctrl+V se paste kar do. Excel (.xlsx) file ho to pehle Excel me <b>File → Save As → CSV</b> karke lao. Data sirf aapke browser me parse hota hai — sheet me dashboard khud nothing likhta.</p>
+      ${section('🔄 Stock movement ledger <span class="dim">(optional · exact inward / transfer reconciliation)</span>', `${check('stockMovement.enabled', sm.enabled === true, 'Google Sheet movement ledger connect karo')}<p class="dim small">The First Forward spreadsheet uses one unified tab. Keep one row for every real movement. Channel = <code>First Forward</code> ya <code>GV Partner</code>; Type = <code>IN</code>, <code>OUT</code>, <code>TRANSFER</code>, ya signed <code>ADJUSTMENT</code>. The dashboard will not guess an unknown type.</p><div class="form-grid">${field('Movement tab name', txt('stockMovement.sheet', sm.sheet || 'Stock Movements'), 'Main First Forward spreadsheet ke andar')}${field('Date column', txt('stockMovement.date', sm.date || 'A', 'maxlength="3"'))}${field('Channel column', txt('stockMovement.channel', sm.channel || 'B', 'maxlength="3"'))}${field('Movement type column', txt('stockMovement.type', sm.type || 'C', 'maxlength="3"'))}${field('Quantity column', txt('stockMovement.quantity', sm.quantity || 'D', 'maxlength="3"'))}${field('Vehicle class column', txt('stockMovement.cls', sm.cls || 'E', 'maxlength="3"'))}${field('From column', txt('stockMovement.from', sm.from || 'F', 'maxlength="3"'))}${field('To column', txt('stockMovement.to', sm.to || 'G', 'maxlength="3"'))}${field('Reference column', txt('stockMovement.reference', sm.reference || 'H', 'maxlength="3"'))}${field('Note column', txt('stockMovement.note', sm.note || 'I', 'maxlength="3"'))}</div><div class="btn-row"><button class="btn small" id="movement-template">⬇ Movement CSV template</button><a class="btn small" href="#/stock">Open stock page</a></div>${saveBar('stockMovement')}`)}
+      ${section('📥 Bulk CSV tool <span class="dim">(To paste rows into Google Sheet)</span>', `<p class="dim small">Upload a CSV file → view the preview → <b>📋 Copy for Google Sheets</b> press → select in Google Sheet and paste with Ctrl+V. If it is an Excel (.xlsx) file, first in Excel <b>File → Save As → CSV</b> bring it. The data is parsed only in your browser — the dashboard itself writes nothing to the sheet.</p>
         <div class="btn-row"><label class="btn small primary">📤 CSV upload<input type="file" accept=".csv,.txt,text/csv,text/plain" id="bulk-file" hidden></label><button class="btn small" id="bulk-copy" disabled>📋 Copy for Google Sheets</button><button class="btn small" id="bulk-dl" disabled>⬇ CSV download</button><button class="btn small" id="bulk-template">⬇ StockDataa template</button><button class="btn small" id="bulk-clear" disabled>✕ Clear</button><span class="dim small" id="bulk-info"></span></div>
         <div id="bulk-preview" style="margin-top:10px"></div>`)}`;
   }
@@ -744,14 +744,14 @@ FF.pages = FF.pages || {};
     const on = (v, def) => (v === undefined ? def : v !== false);
     const placeholders = (s.directPlaceholderTls && s.directPlaceholderTls.length ? s.directPlaceholderTls : (FF.config.directPlaceholderTls || []));
     return `${section('🧍 Direct Agents & TLs <span class="dim">· ek hi rule poore site par</span>', `
-      <p class="dim small">Direct agent = with no real TL. Yahi rule <b>har page</b> par lagta hai — GV Stock Report (dispatch filter), Dispatch Planner ka “Direct pool”, Performance ka TL dropdown (🚫 option), Stock page ka direct chip, Team Network ka alag hub, Master search aur <a href="#/directAgents">🧍 Direct Agents page</a>. Direct agents TL ranking/table me kabhi nahi aate aur (default) unko stock dispatch nahi jaata.</p>
+      <p class="dim small">Direct agent = with no real TL. Yahi rule <b>har page</b> applies on — GV Stock Report (dispatch filter), the Dispatch Planner “Direct pool”, the Performance TL dropdown (🚫 option), the Stock page direct chip, the separate hub of Team Network, Master search and <a href="#/directAgents">🧍 Direct Agents page</a>. Direct agents never appear in the TL ranking/table and (by default) no stock is dispatched to them.</p>
       <div class="direct-rule-grid">
         <div class="direct-rule-card"><div class="direct-rule-head"><span>🟦</span><b>First Forward</b><small>TL Name rule</small></div>
-          <p>Jinke <b>TL Name</b> neeche list me hain → <b>Direct Agent (APS)</b>.</p>
+          <p>Jinke <b>TL Name</b> are in the list below → <b>Direct Agent (APS)</b>.</p>
           ${field('FF direct TL names', `<input class="input" data-path="direct.ffTlNames" data-list value="${esc((d.ffTlNames || ['APS']).join(', '))}">`, 'Comma separated · default APS')}
         </div>
         <div class="direct-rule-card"><div class="direct-rule-head"><span>🟩</span><b>GV Partner</b><small>TL ID + TL Name rule</small></div>
-          <p>Jinke <b>TL ID aur TL Name dono khaali</b> → <b>Direct Agent (no TL)</b>.</p>
+          <p>Jinke <b>TL ID and TL Name are both empty</b> → <b>Direct Agent (no TL)</b>.</p>
           ${check('direct.gvNoTl', on(d.gvNoTl, true), 'TL ID + TL Name dono blank = direct')}
           ${check('direct.gvSelfSupervised', on(d.gvSelfSupervised, true), 'Agent is their own supervisor (self) = direct')}
         </div>
@@ -787,7 +787,7 @@ FF.pages = FF.pages || {};
   }
   function stockMapAlertSection() {
     const s = settings;
-    return section('🗺️ Stock mapping · Office stock warning', `<p class="dim small">Home page ke <b>Stock mapping</b> me <b>Office stock</b> (not mapped to any ID) ki class-wise limit set karo. Kisi class ka Office stock limit se <b>kam</b> hua to Home ke sabse upar warning dikhti rahegi. Khaali = us class ka alert nahi.</p><div class="form-grid">
+    return section('🗺️ Stock mapping · Office stock warning', `<p class="dim small">Home page ke <b>Stock mapping</b> me <b>Office stock</b> (not mapped to any ID) set the class-wise limit of. If the Office stock of a class exceeds the limit <b>kam</b> the warning stays at the very top of Home. Empty = no alert for that class.</p><div class="form-grid">
         <label class="check"><input type="checkbox" data-path="stockMapAlert.enabled" ${(settings.stockMapAlert || {}).enabled !== false ? 'checked' : ''}> <b>Office stock warning ON</b></label>
         ${[['VC4', 'Car / Jeep / Van'], ['VC5', 'Light Commercial'], ['VC6', 'Three Axle Commercial'], ['VC7', 'Bus / Truck'], ['VC12', '4 to 6 axle'], ['VC16', 'Heavy Construction'], ['VC20', 'Light Goods']].map(([c, n]) => field(`${c} · ${n} — minimum Office stock`, numI(`stockMapAlert.limits.${c}`, ((settings.stockMapAlert || {}).limits || {})[c], 'min="0" placeholder="no alert"'))).join('')}
       </div>${saveBar('stockMapAlert')}`);
@@ -799,7 +799,7 @@ FF.pages = FF.pages || {};
       const cur = kc[k] && kc[k].a && kc[k].b ? kc[k] : { a, b };
       return `<tr data-kc="${k}" data-da="${a}" data-db="${b}"><td><b>${esc(label)}</b></td><td><input type="color" data-kc-a value="${cur.a}"></td><td><input type="color" data-kc-b value="${cur.b}"></td><td><span class="kc-prev" style="display:inline-block;width:120px;height:26px;border-radius:8px;background:linear-gradient(135deg,${cur.a},${cur.b})"></span></td><td><button class="btn small" data-kc-def>↺ Default</button></td></tr>`;
     }).join('');
-    return section('🎨 KPI card colours (admin)', `<p class="dim small">Har KPI card ke liye 2 colours (gradient) chuno. <b>Save</b> karte hi ye sabhi users ke liye default ban jata hai. "↺ Default" = original colour.</p>
+    return section('🎨 KPI card colours (admin)', `<p class="dim small">Choose 2 colours (gradient) for every KPI card. <b>Save</b> it becomes the default for all users. "↺ Default" = the original colour.</p>
       <div class="table-wrap"><table class="tbl compact" id="kc-tbl"><thead><tr><th>Card</th><th>From</th><th>To</th><th>Preview</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="save-bar"><button class="btn primary" id="kc-save">💾 Save colours</button><button class="btn" id="kc-reset">↺ Reset all to original</button><span class="dim small" id="kc-msg"></span></div>`);
   }
@@ -811,7 +811,7 @@ FF.pages = FF.pages || {};
       const opt = (v, l) => `<option value="${v}" ${(b.status || (i < bands.length ? 'wrong' : '')) === v ? 'selected' : ''}>${l}</option>`;
       return `<tr><td>${numI(`vrnRules.bands.${i}.min`, b.min, 'min="1" max="999" placeholder="—" style="width:90px"')}</td><td>${numI(`vrnRules.bands.${i}.max`, b.max, 'min="1" max="999" placeholder="—" style="width:90px"')}</td><td><select class="input" data-path="vrnRules.bands.${i}.status">${opt('wrong', '⚠️ Wrong VRN')}${opt('chassis', '🔧 Chassis')}${opt('valid', '✅ Valid VRN')}</select></td></tr>`;
     }).join('');
-    return section('🔢 VRN length rules · GV live', `<p class="dim small">VRN ki length (sirf letters + numbers; space / - nahi gine jaate) se status. Home → <b>GV · Today live</b> ke <b>Chassis</b> aur red <b>Wrong VRN</b> card yahi rule use karte hain. Jo length kisi range me nahi = valid VRN. Range khaali chhodo to wo row ignore.</p>
+    return section('🔢 VRN length rules · GV live', `<p class="dim small">Status by VRN length (letters + numbers only; spaces / - are not counted). Home → <b>GV · Today live</b> ke <b>Chassis</b> and red <b>Wrong VRN</b> cards use this rule. A length that is in no range = a valid VRN. Leave a range empty and that row is ignored.</p>
       ${check('vrnRules.enabled', vr.enabled !== false, '<b>VRN length rules ON</b>')}
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Length from</th><th>Length to</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>${saveBar('vrnRules')}`);
   }
@@ -827,20 +827,20 @@ FF.pages = FF.pages || {};
     const M = FF.mascot;
     const c = M ? M.getCfg() : { on: true, sound: false, everySec: 10, roam: true, fun: true, autoPip: true, notify: true, voice: {} };
     const opts = [[10, '10 sec'], [20, '20 sec'], [30, '30 sec'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min']];
-    return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">JARVIS robot site par ghoomta, naachta aur board par <b>site ki har khabar</b> batata hai — agents/TL growth &amp; de-growth, inactive, low stock, naya data, 🔔 alerts (tag request, search, login…), ⚙️ settings / users ke badlaav (audit), kaun online aaya, naya site version. Robot par click → last 24h ki unique history.</p>
+    return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">The JARVIS robot walks around the site, dances and on the board <b>site ki har khabar</b> announces — agents/TL growth &amp; de-growth, inactive, low stock, new data, 🔔 alerts (tag request, search, login…), ⚙️ settings / user changes (audit), who came online, the new site version. Click the robot → unique history of the last 24h.</p>
       <div class="form-grid mc-set">
         <label class="check"><input type="checkbox" data-mcs="on" ${c.on ? 'checked' : ''}> 🤖 <b>Robot ON</b></label>
-        <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: robot lagatar site ki khabar / update deta rahega (sab khabar bata chuka ho to bhi purani dobara). OFF: koi update, alert, briefing ya notification nahi — sirf robot dikhega.</label>
+        <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: the robot keeps giving site news / updates (even repeating old ones when it has announced everything). OFF: no update, alert, briefing or notification — only the robot is shown.</label>
         <label class="fld"><span>⏱ Har update / activity ke beech</span><select class="input" data-mcs="everySec">${opts.map(([v, l]) => `<option value="${v}" ${c.everySec === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" data-mcs="sound" ${c.sound ? 'checked' : ''}> 🔊 <b>Bol kar sunao</b></label>
-        <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — din me pehli baar site kholte hi robot ek baar poora haal bataye (total, run-rate, andaza, top agent, stock, alerts). Phone par roz ka 🌅 Daily digest push alag se aata hai (Features → digest hour).</label>
-        <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Only zaruri updates</b> — robot sirf dhyan-dene wali baat (stock, band agent, girawat) aur mukhya number (total, run-rate, top) bataye; chhoti-moti khabar nahi</label>
-        <label class="check"><input type="checkbox" data-mcs="alerts" ${c.alerts !== false ? 'checked' : ''}> 🚨 <b>Alerts khud bataye</b> — stock khatam hone wala, bada agent band, kal ka din kamzor (2 ghante me ek baar)</label>
-        <label class="check"><input type="checkbox" data-mcs="wake" ${c.wake === true ? 'checked' : ''}> 🎙 <b>"Hey JARVIS / Hii JARVIS" bolo</b> — robot jawab dega "hii Tarun Sir, main aapki kya help karu?" phir site ka kuch bhi poochho (dashboard tab khula + mic permission). <b>Default OFF</b> — ON karne par mic hamesha sunta hai (battery zyada lagti hai); OFF me bhi 🎙 button dabakar baat kar sakte ho.</label>
+        <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — the first time the site is opened in a day the robot gives a full status once (total, run-rate, estimate, top agent, stock, alerts). The daily 🌅 Daily digest push arrives separately on the phone (Features → digest hour).</label>
+        <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Only zaruri updates</b> — the robot announces only noteworthy things (stock, stopped agents, drops) and key numbers (total, run-rate, top); no minor news</label>
+        <label class="check"><input type="checkbox" data-mcs="alerts" ${c.alerts !== false ? 'checked' : ''}> 🚨 <b>Alerts khud bataye</b> — stock about to run out, a big agent stopped, yesterday was weak (once in 2 hours)</label>
+        <label class="check"><input type="checkbox" data-mcs="wake" ${c.wake === true ? 'checked' : ''}> 🎙 <b>"Hey JARVIS / Hii JARVIS" bolo</b> — the robot will answer "Hi Tarun Sir, how can I help you?" then ask anything about the site (dashboard tab open + mic permission). <b>Default OFF</b> — when ON the mic always listens (uses more battery); when OFF you can still talk by pressing the 🎙 button.</label>
         <label class="check"><input type="checkbox" data-mcs="roam" ${c.roam ? 'checked' : ''}> 🛸 <b>Idhar-udhar ghoomna</b></label>
         <label class="check"><input type="checkbox" data-mcs="fun" ${c.fun ? 'checked' : ''}> 🕺 <b>Masti</b> — dance, moonwalk, jokes (jab nayi khabar na ho)</label>
-        <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — agent ke TL naam ke saath (phone app band ho tab bhi; dashboard kahin khula hona chahiye)</label>
-        <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>Site band / peeche ho aur pop-out na ho</b> → computer ki notification me update (har 1 min max)</label>
+        <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — with the agent TL name (even when the phone app is closed; the dashboard must be open somewhere)</label>
+        <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>When the site is closed / in the background and there is no pop-out</b> → computer ki notification me update (har 1 min max)</label>
       </div>
       <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#6366f1 5%,transparent)">
         <b>🗣 Robot ki awaaz</b>
@@ -850,8 +850,8 @@ FF.pages = FF.pages || {};
         <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Sunao</button><span class="dim small" data-mcv-info></span></div>
         <p class="dim small" style="margin:6px 0 0">💡 Sabse natural awaaz: <b>Microsoft Edge</b> browser me "Swara (ladki) / Madhur (ladka) Online (Natural)" — insaan jaisi. Mac par: System Settings → Accessibility → Spoken Content → System voice → <b>Lekha (Enhanced)</b> download. Chrome me "Google हिन्दी".</p>
       </div>
-      <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Only robot, bina window — har tab par (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → unzip wala folder chuno. Bas — dashboard ka tab khula rakho (peeche bhi chalega), robot har dusre tab par ghoomega aur har 30 sec updates dega. Extension laga ho to pop-out window apne aap nahi khulti.</span></div>
-      <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Abhi update dikhao</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
+      <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Robot only, no window — on every tab (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → choose the unzipped folder. That is all — keep the dashboard tab open (it also works in the background), the robot will walk on every other tab and give updates every 30 sec. If the extension is installed, the pop-out window does not open by itself.</span></div>
+      <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Show an update now</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
   }
   function bindMascot(body) {
     if (!A.isAdmin()) return;
@@ -874,7 +874,7 @@ FF.pages = FF.pages || {};
         const L = M.voiceList();
         sel.innerHTML = '<option value="">Preset ke hisaab se (best)</option>' + L.map((v) => `<option value="${U.esc(v.uri)}" ${v.uri === cur ? 'selected' : ''}>${v.nat <= 2 ? '⭐ ' : ''}${U.esc(v.name)} (${U.esc(v.lang)})${v.gender ? ` · ${v.gender === 'male' ? '👨' : '👩'}` : ''}</option>`).join('');
         const p = M.voicePlan();
-        info.textContent = L.length ? `Abhi: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice found in this browser — try Edge / Chrome';
+        info.textContent = L.length ? `Now: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice found in this browser — try Edge / Chrome';
       };
       fill(); try { window.speechSynthesis.addEventListener('voiceschanged', fill); } catch { /* ignore */ }
       const setV = async (patch) => { const M = await ensure(); if (!M) return; const v = { ...(M.getCfg().voice || {}), ...patch }; M.setCfg({ voice: v }); fill(); };
@@ -913,7 +913,7 @@ FF.pages = FF.pages || {};
       <p class="dim small">As soon as a new tag arrives in the sheet, the office is told — <b>🎙️ spoken</b> or with a <b>🔔 ting</b>.
       The browser blocks autoplay, so tapping <b>Enable sound</b> is needed the first time (only once).</p>
       <div class="form-grid">
-        ${field('🎙️ Voice announcer', `<label class="check"><input type="checkbox" data-snd="voice" ${B && B.voiceOn ? 'checked' : ''}> Naye tags bol kar sunao</label>`, 'When off, only a ting will play')}
+        ${field('🎙️ Voice announcer', `<label class="check"><input type="checkbox" data-snd="voice" ${B && B.voiceOn ? 'checked' : ''}> Announce new tags aloud</label>`, 'When off, only a ting will play')}
         ${field('🔔 Ting sound', `<label class="check"><input type="checkbox" data-snd="ting" ${p.ting !== false ? 'checked' : ''}> WebAudio ting bajao</label>`)}
         ${field('🎵 New-tag update beep tone', `<select id="snd-tone" data-snd="tone">${toneOptions.map((x) => `<option value="${esc(x.id)}" ${tone === x.id ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`, 'Classic is the default; the selected pattern is saved on this device')}
         ${field('🟦 First Forward tags', `<label class="check"><input type="checkbox" data-snd="ff" ${p.ff !== false ? 'checked' : ''}> Announce new FF tags</label>`)}
@@ -929,7 +929,7 @@ FF.pages = FF.pages || {};
         <button class="btn" id="snd-check">↻ Check now</button>
         <span class="dim small" id="snd-msg"></span>
       </div>
-      <p class="dim small">Awaaz assistant ki voice settings follow karti hai — <b>👤 My account → 🎙 Assistant voice</b> se language, pitch aur "Meri awaaz" profile badlo.</p>`)}
+      <p class="dim small">The voice follows the assistant voice settings — <b>👤 My account → 🎙 Assistant voice</b> change the language, pitch and "My voice" profile from.</p>`)}
       ${section(`🕘 Aaj ki khabar <span class="dim">(${log.length})</span>`, log.length
         ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Time</th><th class="num">Tags</th><th>Channel</th><th>Top agents</th></tr></thead><tbody>${log.slice(0, 30).map((l) => `<tr><td>${esc(clock(l.at))}</td><td class="num"><b>+${U.fmt(l.total || 0)}</b></td><td>${l.ff ? `🟦 ${U.fmt(l.ff)}` : ''}${l.ff && l.gv ? ' · ' : ''}${l.gv ? `🟩 ${U.fmt(l.gv)}` : ''}</td><td class="dim">${esc(l.who || '—')}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="dim small">No new tag has been announced yet. Turn on the bell 🔔 and let a new tag arrive in the sheet.</p>')}
@@ -975,7 +975,7 @@ FF.pages = FF.pages || {};
     const checkBtn = U.$('#snd-check', body);
     if (checkBtn) checkBtn.addEventListener('click', async () => {
       say('Fetching the live count…');
-      try { const c = await B.countsToday(); say(`Aaj: FF ${U.fmt(c.ff)} · GV ${U.fmt(c.gv)} · baseline set — agle naye tag par khabar milegi.`); }
+      try { const c = await B.countsToday(); say(`Aaj: FF ${U.fmt(c.ff)} · GV ${U.fmt(c.gv)} · baseline set — you will be notified at the next new tag.`); }
       catch (err) { say(`Error: ${err.message}`); }
     });
   }
@@ -1014,11 +1014,11 @@ FF.pages = FF.pages || {};
         <details class="user-perms" ${u.approved ? '' : 'open'}><summary>Permissions (${u.role === 'admin' ? 'all — admin' : `${u.permissions.length}/${permsCache.length}`})</summary><div class="perm-boxes">${permBoxes(u)}</div><div class="btn-row"><button class="btn small" data-perm-all>Select all</button><button class="btn small" data-perm-none>Clear</button><button class="btn small" data-perm-default>Default set</button></div></details>
         ${u.loginHistory && u.loginHistory.length ? `<details class="user-perms"><summary>🕘 Login history (${u.loginHistory.length})</summary><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Kab</th><th>Login ID se</th><th>IP</th></tr></thead><tbody>${u.loginHistory.slice().reverse().map((l) => `<tr><td>${esc(U.timeLabel(new Date(l.at).getTime()))}</td><td>${esc(l.id || '—')}</td><td class="mono">${esc(l.ip || '—')}</td></tr>`).join('')}</tbody></table></div><p class="dim small" style="margin-top:4px">Last ${u.loginHistory.length} logins (max 20 are stored).</p></details>` : ''}
         <div class="user-notify-prefs">
-          <label class="check"><input type="checkbox" data-field="notifyAccess" ${u.role === 'admin' || u.notifyAccess !== false ? 'checked' : ''} ${u.role === 'admin' ? 'disabled' : ''}> 🔔 Notifications access <small class="dim">(in-app bell, browser alerts, mobile push — sab band ho jayega off karne par)</small></label>
+          <label class="check"><input type="checkbox" data-field="notifyAccess" ${u.role === 'admin' || u.notifyAccess !== false ? 'checked' : ''} ${u.role === 'admin' ? 'disabled' : ''}> 🔔 Notifications access <small class="dim">(in-app bell, browser alerts, mobile push — everything stops when turned off)</small></label>
         </div>
         <div class="btn-row user-actions"><button class="btn small primary" data-user-save>💾 Save</button><button class="btn small" data-user-pw>🔑 Reset password</button>${u.username !== A.user.username ? `${u.role !== 'admin' && u.username !== A.user.username ? `<button class="btn small" data-user-live title="Watch the user screen live now — page, scroll, cursor, clicks">📡 Live screen</button>` : ''}<button class="btn small" data-user-viewas title="Is user ke rights se poora dashboard dekho — sirf view preview, kuch save nahi hoga">👁 Preview</button><button class="btn small danger" data-user-del>🗑 Delete</button>` : ''}<span class="dim small" data-user-msg></span></div>
       </div>`).join('');
-    root.innerHTML = `${section(`🔐 Users <span class="dim">(${usersCache.length} · ${usersCache.filter((u) => !u.approved).length} pending)</span>`, `<p class="dim small">Naya user sign up karta hai → yahan "Pending" dikhega → Active tick karo, permissions choose karo, Save. Admin with sab access hota hai. <b>🔔 Notifications access</b> off karne se user ko koi notification nahi dikhega / nahi milega — saari activity admin ko hi aayegi.</p><div class="user-list">${rows}</div>`)}
+    root.innerHTML = `${section(`🔐 Users <span class="dim">(${usersCache.length} · ${usersCache.filter((u) => !u.approved).length} pending)</span>`, `<p class="dim small">A new user signs up → shown here as "Pending" → tick Active, choose permissions, Save. Admin has all access. <b>🔔 Notifications access</b> if turned off the user will not see / receive any notification — all activity goes to the admin only.</p><div class="user-list">${rows}</div>`)}
       ${section('➕ Add user directly', `<div class="form-grid"><label class="fld"><span>Username</span><input class="input" id="nu-username" autocapitalize="none"></label><label class="fld"><span>Full name</span><input class="input" id="nu-name"></label><label class="fld"><span>Password</span><input class="input" id="nu-password" type="text" value="${Math.random().toString(36).slice(2, 10)}"></label><label class="fld"><span>Role</span><select id="nu-role"><option value="user">User</option><option value="admin">Admin</option></select></label><label class="fld"><span>Mobile</span><input class="input" id="nu-mobile"></label><label class="fld"><span>Email</span><input class="input" id="nu-email"></label></div><div class="save-bar"><button class="btn primary" id="nu-add">➕ Create user</button><span class="dim small">Default permissions will be given; edit them later. Tell the user the password (they will be asked to change it on first login).</span></div>`)}`;
     root.querySelectorAll('.user-card').forEach((card) => {
       const username = card.dataset.user;
@@ -1119,18 +1119,18 @@ FF.pages = FF.pages || {};
       ? `<div class="warn-box">⚠️ <b>This sheet was found new (empty)</b> — so only the default settings and 1 admin user are saved in it right now. Your old data <b>some other (old) sheet</b> must be in. Below <b>⏪ Restore old data → “Bring data from another (old) Google Sheet”</b> restore everything by entering that sheet URL + secret from.</div>`
       : '';
     const status = cloud
-      ? `<div class="ok-box">✅ <b>Permanent storage ON</b> — users, settings, sessions and notifications in Google Sheet (<code>APP_STORAGE</code> tab, encrypted) me save ho rahe hain. Deploy / restart ke baad bhi sab wahi rahega.${st.lastSavedAt ? ` Last saved ${esc(U.timeLabel(new Date(st.lastSavedAt).getTime()))}.` : ''}</div>`
+      ? `<div class="ok-box">✅ <b>Permanent storage ON</b> — users, settings, sessions and notifications in Google Sheet (<code>APP_STORAGE</code> tab, encrypted). Everything stays the same after a deploy / restart.${st.lastSavedAt ? ` Last saved ${esc(U.timeLabel(new Date(st.lastSavedAt).getTime()))}.` : ''}</div>`
       : `<div class="warn-box">⚠️ <b>Storage is temporary right now.</b> Render wipes the app folder on every deploy / restart / sleep — so saved settings and user details come back <b>default</b> are lost. Turn on permanent saving to Google Sheet with the 5 steps below (free, ~5 minutes).</div>`;
     const sec = storageSecret();
     const steps = `<ol class="setup-steps">
-        <li><b>Google Sheet kholo</b> — ek <u>naya private</u> Google Sheet banao (recommended) ya main sheet → menu <b>Extensions → Apps Script</b>.</li>
-        <li><b>Code paste</b> — <button class="btn small primary" id="st-copy-code">📋 Copy Code.gs</button> (aapka secret isme pehle se daal diya hai) → Apps Script me old code hata ke paste → 💾 Save.</li>
-        <li><b>Deploy</b> — <b>Deploy → New deployment</b> → type <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → Deploy → permissions Allow → <b>Web app URL</b> copy karo (…/exec).</li>
-        <li><b>Test + data copy</b> — URL neeche paste → <b>Test connection</b> → phir <b>Copy current data to Sheet</b> (current users/settings sheet me chale jaayenge).</li>
-        <li><b>Render me 2 variables</b> — Render dashboard → service → <b>Environment</b> →add (button se copy): <code>APPS_SCRIPT_URL</code> aur <code>APPS_SCRIPT_SECRET</code> → <b>Save, rebuild and deploy</b>. Bas! Ab kabhi renot set hoga.</li>
+        <li><b>Google Sheet kholo</b> — ek <u>new private</u> Google Sheet banao (recommended) ya main sheet → menu <b>Extensions → Apps Script</b>.</li>
+        <li><b>Code paste</b> — <button class="btn small primary" id="st-copy-code">📋 Copy Code.gs</button> (your secret is already put in it) → remove the old code in Apps Script and paste → 💾 Save.</li>
+        <li><b>Deploy</b> — <b>Deploy → New deployment</b> → type <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → Deploy → permissions Allow → <b>Web app URL</b> copy (…/exec).</li>
+        <li><b>Test + data copy</b> — URL neeche paste → <b>Test connection</b> → then <b>Copy current data to Sheet</b> (current users/settings sheet me chale jaayenge).</li>
+        <li><b>Render me 2 variables</b> — Render dashboard → service → <b>Environment</b> →add (button se copy): <code>APPS_SCRIPT_URL</code> aur <code>APPS_SCRIPT_SECRET</code> → <b>Save, rebuild and deploy</b>. Done! It will never reset again.</li>
       </ol>
       <div class="form-grid"><label class="fld"><span>Apps Script Web app URL</span><input class="input" id="st-url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(sessionStorage.getItem('ff_storage_url') || '')}"></label>
-      <label class="fld"><span>Secret (Code.gs aur Render dono me same)</span><input class="input" id="st-secret" value="${esc(sec)}"><small class="dim">Ise safe rakho, baad me kabhi mat badlo. Chat/WhatsApp par share mat karo.</small></label></div>
+      <label class="fld"><span>Secret (same in both Code.gs and Render)</span><input class="input" id="st-secret" value="${esc(sec)}"><small class="dim">Keep it safe and never change it later. Do not share it on chat/WhatsApp.</small></label></div>
       <div class="btn-row"><button class="btn" id="st-test">🔌 Test connection</button><button class="btn primary" id="st-migrate">☁️ Copy current data to Sheet</button><button class="btn" id="st-copy-env">📋 Copy Render env values</button></div>
       <div id="st-msg" class="dim small"></div>`;
     return section('☁️ Google Sheet storage — settings & user details permanent save', `${status}${seeded}<p class="dim small">Active backend: <code>${esc(st.backend || 'files')}</code>${st.encrypted ? ' · encrypted ✓' : ''}${st.error ? ` · <span class="delta down">${esc(st.error)}</span>` : ''}</p>${cloud ? `<details><summary class="dim small">Setup steps dobara dekhne hain?</summary>${steps}</details>` : steps}`);
@@ -1144,9 +1144,9 @@ FF.pages = FF.pages || {};
   /** Restore ke options — har source (rc = sheet history, rcp = purani sheet, rcf = file/disk) ke liye alag id. */
   function recoveryOpts(id) {
     return `<div class="form-grid">
-      <label class="fld"><span>Users kaise laayein</span><select class="input" id="${id}-mode">${RECOVERY_MODES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>
-      <label class="fld"><span>Settings</span><select class="input" id="${id}-settings"><option value="1">Settings bhi wapas lao</option><option value="0">Nahi — sirf users chahiye</option></select></label>
-      <label class="fld"><span>Login sessions</span><select class="input" id="${id}-sessions"><option value="1">Purane logins bhi restore karo</option><option value="0">Nahi — sabko dobara login karna hoga</option></select></label>
+      <label class="fld"><span>How to bring back users</span><select class="input" id="${id}-mode">${RECOVERY_MODES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>
+      <label class="fld"><span>Settings</span><select class="input" id="${id}-settings"><option value="1">Restore settings too</option><option value="0">No — only users are needed</option></select></label>
+      <label class="fld"><span>Login sessions</span><select class="input" id="${id}-sessions"><option value="1">Also restore the old logins</option><option value="0">No — everyone will have to log in again</option></select></label>
     </div>`;
   }
   function recoveryValues(scope, id) {
@@ -1177,16 +1177,16 @@ FF.pages = FF.pages || {};
       : (rec && rec.error ? `<div class="warn-box">⚠️ <b>Recovery is not ready yet</b> — ${esc(rec.error)}</div>`
         : (rec && rec.pending ? '<p class="dim small">The search for older saves is still running — reload the page in a while and check.</p>' : ''));
     return section('⏪ Restore old data (Recovery)', `${hint}
-      <p class="dim small">Ek baar Google Sheet me save hui settings / users / passwords <code>APP_STORAGE_HISTORY</code> tab me encrypted backup ban kar maujood rehti hain — chahe sheet me ab sirf 1 user kyon na dikhe. Yahan se koi bhi older save chun kar wapas layein. <b>Jab tak aap “Wapas lao” nahi dabate, kuch bhi badalta nahi</b>, aur har restore se pehle abhi ka data bhi history me save ho jaata hai (to aage wapas bhi ja sakte hain).</p>
+      <p class="dim small">Ek baar Google Sheet me save hui settings / users / passwords <code>APP_STORAGE_HISTORY</code> tab as an encrypted backup — even if the sheet now shows only 1 user. Choose any older save from here and restore it. <b>Nothing changes until you press “Restore”</b>, and before every restore the current data is also saved in history (so you can go forward again).</p>
       ${cloud
         ? `<div class="btn-row"><button class="btn primary" id="rc-scan">🔄 Find older saves</button></div><div id="rc-list"></div>${recoveryOpts('rc')}`
         : `<div class="warn-box">This recovery works only when the storage is Google Sheet. Right now the backend: <code>${esc((storage && storage.backend) || 'files')}</code> — connect ☁️ storage above.</div>`}
-      <div class="ok-box" style="margin-top:12px"><b>🏷️ Tag Requests recovery</b> — employee link / form se aayi requests gayab lag rahi hain? Ye users/settings wali recovery se alag hai (requests <code>notify</code> record me rehti hain). Yahan se <b>the current storage record</b> aur older saves dono check karo — jo request missing hai wahi ID-wise judegi, kuch delete nahi hota.
-        <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="rc-tag-scan">🔎 Tag Requests wapas dhoondho</button></div>
+      <div class="ok-box" style="margin-top:12px"><b>🏷️ Tag Requests recovery</b> — do requests that came through the employee link / form look missing? This is separate from the users/settings recovery (requests <code>notify</code> stay in the record). From here <b>the current storage record</b> and older saves are both checked — only the missing request is added back ID-wise, nothing is deleted.
+        <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="rc-tag-scan">🔎 Search for Tag Requests again</button></div>
         <div id="rc-tag-list"></div>
       </div>
       <details style="margin-top:10px" ${(storage && storage.seededFresh) || (rec && rec.available) ? 'open' : ''}><summary class="dim small">Doosri (purani) Google Sheet se data lao</summary>
-        <p class="dim small">Agar aapne naya Apps Script / nayi Google Sheet banayi hai aur asli data <b>usi purani sheet</b> me hai — to uska Web app URL + wahi secret daal kar 🔍 Check dabao, phir data is site me la sakte ho.</p>
+        <p class="dim small">If you created a new Apps Script / new Google Sheet and the original data <b>usi purani sheet</b> is in the old one — enter its Web app URL + the same secret, press 🔍 Check, then you can bring the data into this site.</p>
         <div class="form-grid"><label class="fld"><span>Purani sheet ka Apps Script URL</span><input class="input" id="rc-url" placeholder="https://script.google.com/macros/s/…/exec"></label>
         <label class="fld"><span>Us sheet ka secret</span><input class="input" id="rc-secret" placeholder="the same secret that is in that Code.gs"></label></div>
         <div class="btn-row"><button class="btn" id="rc-pull-test">🔍 Check</button><button class="btn primary" id="rc-pull">⬇ Us sheet se data lao</button></div>
@@ -1194,7 +1194,7 @@ FF.pages = FF.pages || {};
       </details>
       <details style="margin-top:10px"><summary class="dim small">Backup file ya server disk se restore</summary>
         <div class="btn-row"><button class="btn" id="rc-full-export">⬇ Full backup download (users + settings)</button><label class="btn">📤 Backup file se restore<input type="file" accept="application/json" hidden id="rc-file"></label><button class="btn" id="rc-disk">💾 Server disk scan</button></div>
-        <p class="dim small">Full backup me users ke password hashes hote hain (isi liye se login wapas kaam karta hai) — isliye ye file sirf apne paas rakho.</p>
+        <p class="dim small">The full backup contains the password hashes of users (this is why login works again from it) — so keep this file only with yourself.</p>
         <div id="rc-file-msg" class="dim small"></div>${recoveryOpts('rcf')}
       </details>`);
   }
@@ -1224,7 +1224,7 @@ FF.pages = FF.pages || {};
     const heads = loaded.map(([key, label]) => {
       const m = gv.mapping(key) || {};
       const labels = (gv.labels && gv.labels[key]) || [];
-      return `<div class="dim small">${esc(label)}: ${labels.length ? `<b>${labels.length}</b> headings mile` : 'headings not found'}` +
+      return `<div class="dim small">${esc(label)}: ${labels.length ? `<b>${labels.length}</b> headings found` : 'headings not found'}` +
         (m.hasLabels === false ? ' · <b>heading row not detected</b> — config letters use hue' : '') + '</div>';
     }).join('');
     const tbl = rows.length
@@ -1270,31 +1270,31 @@ FF.pages = FF.pages || {};
           <label><span>End Row</span><input class="input mono rcc-field" data-ref="${esc(t.id)}" data-field="endRow" value="${esc(t.endRow || '')}" placeholder="Blank = All"></label>
           <label class="rcc-range-fld"><span>Applied Range</span><input class="input mono rcc-range" data-ref="${esc(t.id)}" data-field="range" value="${esc(calcRange)}" placeholder="e.g. A1:M"></label>
         </div>
-        <small class="dim rcc-hint">Data <b>${esc(calcRange)}</b> se fetch hoga (e.g. Row ${t.startRow || 1} Column ${t.startCol || 'A'} se lekar ${t.endCol ? `Column ${t.endCol}` : 'aakhri column'} tak).</small>
+        <small class="dim rcc-hint">Data <b>${esc(calcRange)}</b> will be fetched (e.g. Row ${t.startRow || 1} Column ${t.startCol || 'A'} se lekar ${t.endCol ? `Column ${t.endCol}` : 'aakhri column'} tak).</small>
       </div>`;
     }).join('');
 
     return `${section('🗂️ Sheets & tabs <span class="dim">(which sheet shows and the range)</span>', `
-        <p class="dim small">Har row ek Google Sheet tab hai. <b>Show</b> untick karne se wo tab poore app se hide ho jaata hai. Sheet ka exact naam, gid aur <b>Start/End Col &amp; Row (Range)</b> yahan se set karo. Per-user access <b>Access matrix</b> tab me dena hai.</p>
+        <p class="dim small">Each row is a Google Sheet tab. <b>Show</b> unticking hides that tab from the whole app. The exact sheet name, gid and <b>Start/End Col &amp; Row (Range)</b> set from here. Per-user access <b>Access matrix</b> is to be given in the tab.</p>
         ${table('🟦 First Forward sheet', groupsOf('main'), `Sheet ID: <code>${esc(settings.sheetId || '')}</code> · EIR = issuance log · StockDataa = stock (default range A1:M) · REPORT = performance (default range A1:BZ)`)}
         ${table('🟩 GV Partner sheet', groupsOf('gv'), `Sheet ID: <code>${esc(settings.gvSheetId || '')}</code> · GV Master = issuance (A1:X) · Tag Assignment = stock (A1:M) · GV REPORT = performance (A4:BE)`)}
-        <div class="save-bar"><button class="btn primary" id="tabs-save">💾 Save tabs &amp; ranges</button><button class="btn" id="tabs-reload">↻ Data dobara load karo (Fresh Sync)</button><span class="dim small" id="tabs-msg"></span></div>`)}
+        <div class="save-bar"><button class="btn primary" id="tabs-save">💾 Save tabs &amp; ranges</button><button class="btn" id="tabs-reload">↻ Reload data (Fresh Sync)</button><span class="dim small" id="tabs-msg"></span></div>`)}
       ${section('📊 Har Sheet Ka Data: Column & Row Range Selection <span class="dim">(Start to End Bounds)</span>', `
-        <p class="dim small">Kis sheet ka data kaun se row aur column se chahiye aur kahan tak — yahan har sheet ke liye customize karo (jaise Column A Row 1 se Column M tak <code>A1:M</code> ya Row 4 se BE tak <code>A4:BE</code>). Save karne par Google Visualization proxy isi range me query karega.</p>
+        <p class="dim small">Which rows and columns of each sheet you need, and up to where — customise it here for every sheet (e.g. Column A Row 1 up to Column M <code>A1:M</code> ya Row 4 se BE tak <code>A4:BE</code>). Save karne par Google Visualization proxy isi range me query karega.</p>
         <div class="range-config-grid">${rangeCards}</div>
         <div class="save-bar"><button class="btn primary" id="range-save-btn">💾 Save range settings</button></div>`)}
       ${section('🧭 GV column heading check <span class="dim">(GV Master / Tag Assignment / GV REPORT)</span>', `
-        <p class="dim small">GV sheet me column aage-peeche hone par app <b>heading padh kar</b> sahi column pakadta hai. Yahan dikhta hai ki har field kis column se padha gaya — aur koi mismatch ho to warning. Yahi wajah hoti hai jab GV page par number galat lage.</p>
+        <p class="dim small">GV sheet me column aage-peeche hone par app <b>heading padh kar</b> picks the right column. Here you can see which column each field was read from — and a warning on any mismatch. This is the usual reason when a number looks wrong on the GV page.</p>
         <div id="gv-map-out">${gvMappingHtml()}</div>
         <div class="save-bar"><button class="btn" id="gv-map-check">🔎 Check now (GV data load)</button><span class="dim small" id="gv-map-msg"></span></div>`)}
       ${section('🟩 GV live data — kitni der me aaye', `
-        <p class="dim small">GV ka <b>aaj ka live data (GV API se)</b> Home / GV pages par kitni der me naya aaye. Zyada gap = GV API par kam load, par number thoda der se badlega. ↻ button hamesha turant naya laata hai.</p>
+        <p class="dim small">GV ka <b>aaj ka live data (GV API se)</b> How soon new data should arrive on Home / GV pages. A bigger gap = less load on the GV API, but the number will change a little later. The ↻ button always fetches fresh data instantly.</p>
         <div class="form-grid">
           ${field('Refresh gap', `<select class="input" data-path="gvLiveEverySec">${[[60, '1 min (default)'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']].map(([v, l]) => `<option value="${v}" ${Number(settings.gvLiveEverySec || 60) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'After saving, both the server and Home will run at this gap')}
         </div>
         ${saveBar('gvLiveEverySec')}`)}
       ${section('🎯 GV CCH → Class mapping <span class="dim">(Admin controls)</span>', `
-        <p class="dim small">GV Master ke <b>CCH / CCH_CLASS (Column G)</b> ke exact values ko yahan vehicle group me map. <b>VC5</b> ka matlab site ka Commercial bucket <b>VC5+</b> hai. Blank group me existing VCLASS/CLASS fallback chalega.</p>
+        <p class="dim small">GV Master ke <b>CCH / CCH_CLASS (Column G)</b> ke exact values ko yahan vehicle group me map. <b>VC5</b> ka matlab site ka Commercial bucket <b>VC5+</b> . For a blank group the existing VCLASS/CLASS fallback is used.</p>
         <div class="form-grid">
           ${check('gvClassCch.enabled', settings.gvClassCch?.enabled !== false, 'CCH mapping ON')}
           ${field('VC4 CCH values', `<input class="input mono" data-path="gvClassCch.groups.VC4" data-list value="${esc((settings.gvClassCch?.groups?.VC4 || []).join(', '))}" placeholder="e.g. CCH4, CAR, 4">`, 'Comma separated')}
@@ -1304,7 +1304,7 @@ FF.pages = FF.pages || {};
         <div class="chip-row"><span class="chip on">Source: GV Master · Column G (CCH)</span><span class="chip">Fallback: VCLASS / CLASS</span><span class="chip">Admin controlled</span></div>
         <div class="save-bar"><button class="btn primary" data-save="gvClassCch">💾 Save CCH mapping</button><span class="dim small" id="save-msg-gvClassCch"></span></div>`)}
       ${section('💸 GV agent commission box <span class="dim">(Master search + TL / agent profile)</span>', `
-        <p class="dim small">GV Master me <b>agent ID (A)</b> ke against <b>product ID (L)</b> ka <b>latest commission (M)</b> yahan se dikhta hai — profile me ek chhota box aur search dropdown me <b>"VC4 max ₹130/tag"</b>. Sheet, tab, column ya product badle to bas yahan change karke Save karo.</p>
+        <p class="dim small">GV Master me <b>agent ID (A)</b> ke against <b>product ID (L)</b> ka <b>latest commission (M)</b> is shown from here — a small box in the profile and in the search dropdown <b>"VC4 max ₹130/tag"</b>. If the sheet, tab, column or product changes just change it here and Save.</p>
         <div class="form-grid">
           ${check('gvAgentCommission.enabled', settings.gvAgentCommission?.enabled !== false, 'Commission box ON')}
           ${field('Sheet link / ID', `<input class="input mono" data-path="gvAgentCommission.sheetLink" value="${esc(settings.gvAgentCommission?.sheetLink || '')}" placeholder="khaali = GV sheet (Settings me set wali)">`, 'The full Google Sheet link or just the ID')}
@@ -1327,29 +1327,29 @@ FF.pages = FF.pages || {};
         <div class="chip-row"><span class="chip on">Latest = sabse nayi date ki row</span><span class="chip">TL = TL + uske agents ka max</span><span class="chip">Server par 10 min cache · search instant</span></div>
         <div class="save-bar"><button class="btn primary" data-save="gvAgentCommission">💾 Save commission box</button><span class="dim small" id="save-msg-gvAgentCommission"></span></div>`)}
       ${section('📞 Agent mobile numbers <span class="dim">(FF + GV — kis sheet / tab se)</span>', `
-        <p class="dim small">Agent ke mobile kahan se aayein — tag request (labels / dispatch), KPI lists ka Mobile column, robot. Only <b>sheet link + tab ka naam</b> do: system header padh kar <b>Agent ID</b>, <b>naam</b> (ya First + Last name) aur <b>Mobile</b> column <b>khud</b> pehchanta hai. Ek agent ki kai rows hon to sabse upar wali (nayi) row ka number. Address tab / pichhli request ka number in sab se upar mana jata hai.</p>
+        <p class="dim small">Agent ke mobile kahan se aayein — tag request (labels / dispatch), KPI lists ka Mobile column, robot. Only <b>sheet link + tab ka naam</b> do: system header padh kar <b>Agent ID</b>, <b>naam</b> (or First + Last name) and <b>Mobile</b> column <b>khud</b> recognises. If an agent has several rows, the number of the top (newest) row is used. The number from the Address tab / previous request is given priority over all of these.</p>
         <div class="form-grid">
           ${field('🟦 FF — sheet link / ID', `<input class="input mono" data-path="mobileSources.ff.sheetLink" value="${esc(settings.mobileSources?.ff?.sheetLink || '')}" placeholder="khaali = Agent Details - IDFC sheet">`, 'The full Google Sheet link or just the ID')}
           ${field('🟦 FF — tab', `<input class="input" data-path="mobileSources.ff.tab" value="${esc(settings.mobileSources?.ff?.tab || 'Sheet4')}" placeholder="Sheet4">`, 'Tab ka exact naam')}
           ${field('🟩 GV — sheet link / ID', `<input class="input mono" data-path="mobileSources.gv.sheetLink" value="${esc(settings.mobileSources?.gv?.sheetLink ?? '1LkYX746lGZQKhl5ueoKe3kYOo4SNtu47p5-jkVNUiBA')}" placeholder="GV mobile sheet">`, 'The full Google Sheet link or just the ID')}
           ${field('🟩 GV — tab', `<input class="input" data-path="mobileSources.gv.tab" value="${esc(settings.mobileSources?.gv?.tab || 'agent_Mobile Number')}" placeholder="agent_Mobile Number">`, 'Tab ka exact naam')}
         </div>
-        <div class="chip-row"><span class="chip on">ID + Mobile column auto-detect</span><span class="chip">Sheet par sirf padhne ka access chahiye (Apps Script wale account se share)</span></div>
+        <div class="chip-row"><span class="chip on">ID + Mobile column auto-detect</span><span class="chip">Only read access is needed on the sheet (share it with the Apps Script account)</span></div>
         <div class="ms-check-out small" id="ms-check-out"></div>
-        <div class="save-bar"><button class="btn primary" data-save="mobileSources">💾 Save mobile sources</button><button class="btn" type="button" data-ms-check>🔍 Check — kitne number mile</button><span class="dim small" id="save-msg-mobileSources"></span></div>`)}
+        <div class="save-bar"><button class="btn primary" data-save="mobileSources">💾 Save mobile sources</button><button class="btn" type="button" data-ms-check>🔍 Check — how many numbers were found</button><span class="dim small" id="save-msg-mobileSources"></span></div>`)}
       ${section('🧮 TVC → CCH classes <span class="dim">(Tag Request class-wise grid)</span>', `
-        <p class="dim small">Har line: <b>TVC : CCH classes</b> (comma separated). Tag Request ke class-wise grid me count <b>TVC ke hisaab se</b> dikhega, aur us TVC ke saare CCH ka count usi me judega. Jo CCH yahan nahi hai wo "Other" me jayega.</p>
+        <p class="dim small">Har line: <b>TVC : CCH classes</b> (comma separated). Tag Request ke class-wise grid me count <b>TVC ke hisaab se</b> will be shown, and the counts of all CCH of that TVC will be added into it. A CCH not listed here goes into "Other".</p>
         <textarea class="input mono" id="tvc-groups-text" rows="7" placeholder="4 : VC4, VC20">${esc(((settings.tvcGroups && settings.tvcGroups.length) ? settings.tvcGroups : FF.config.tvcGroups || []).map((g) => g.tvc + ' : ' + (g.cch || []).join(', ')).join('\n'))}</textarea>
         <div class="save-bar"><button class="btn primary" id="tvc-groups-save">💾 Save TVC mapping</button><span class="dim small" id="save-msg-tvcGroups"></span></div>`)}
       ${(() => {
         const cm = { enabled: true, autoName: true, pairs: [], block: [], ...(settings.crossMerge || FF.config.crossMerge || {}) };
         const pairsTxt = (cm.pairs || []).map((x) => `${x.ff || ''} = ${x.gv || ''}`).join('\n');
         return section('🔗 FF + GV merge <span class="dim">(same insaan dono platform par)</span>', `
-        <p class="dim small">Jo TL / agent <b>First Forward aur GV dono</b> me kaam karte hain, Master Search me unka ek <b>🔗 FF + GV</b> option aata hai — dono platform ka issuance, stock aur class-wise ek table me. Alag-alag FF / GV option bhi rehte hain.</p>
+        <p class="dim small">Jo TL / agent <b>Both First Forward and GV</b> work, in Master Search they get one <b>🔗 FF + GV</b> option — issuance, stock and class-wise of both platforms in one table. Separate FF / GV options also remain.</p>
         <label class="chk"><input type="checkbox" id="cm-enabled" ${cm.enabled !== false ? 'checked' : ''}> FF + GV merge chalu</label><br>
-        <span class="dim small">Auto merge band hai — sirf neeche jode hue (pakke) pairs hi merge hote hain.</span>
+        <span class="dim small">Auto merge is off — only the pairs added (confirmed) below are merged.</span>
         <div class="form-grid" style="margin-top:10px">
-          <div class="fld" style="grid-column:1/-1"><span>Pakke jode (naam alag ho tab bhi) — <b>FF</b> aur <b>GV</b> dropdown se chuno → ➕ Jodo</span>
+          <div class="fld" style="grid-column:1/-1"><span>Pakke jode (naam alag ho tab bhi) — <b>FF</b> aur <b>GV</b> choose from the dropdown → ➕ Add</span>
             <div class="cm-pick">
               <div class="cm-pick-col"><small>🟦 FF agent / TL</small><input class="input" id="cm-ff" placeholder="Type an FF name or ID…" autocomplete="off"></div>
               <div class="cm-pick-col"><small>🟩 GV agent / TL</small><input class="input" id="cm-gv" placeholder="Enter a GV name or ID…" autocomplete="off"></div>
@@ -1358,13 +1358,13 @@ FF.pages = FF.pages || {};
             <div id="cm-pair-list" class="cm-pair-list"></div>
             <textarea id="cm-pairs" hidden>${esc(pairsTxt)}</textarea>
           </div>
-          <label class="fld" style="grid-column:1/-1"><span>Kabhi merge mat karo (same naam, alag insaan) — har line ek naam ya ID</span><textarea class="input mono" id="cm-block" rows="3" placeholder="RAM KUMAR">${esc((cm.block || []).join('\n'))}</textarea></label>
+          <label class="fld" style="grid-column:1/-1"><span>Never merge (same name, different person) — one name or ID per line</span><textarea class="input mono" id="cm-block" rows="3" placeholder="RAM KUMAR">${esc((cm.block || []).join('\n'))}</textarea></label>
         </div>
-        <div class="save-bar"><button class="btn primary" id="cm-save">💾 Save merge</button><button class="btn" id="cm-scan" type="button">🔍 Same-naam FF + GV list dekho</button><span class="dim small" id="save-msg-crossMerge"></span></div>
+        <div class="save-bar"><button class="btn primary" id="cm-save">💾 Save merge</button><button class="btn" id="cm-scan" type="button">🔍 View the same-name FF + GV list</button><span class="dim small" id="save-msg-crossMerge"></span></div>
         <div id="cm-scan-out" class="small" style="margin-top:8px"></div>`);
       })()}
       ${section('➕ Add a new tab <span class="dim">(optional)</span>', `
-        <p class="dim small">Dono Google Sheets me koi naya tab ho to yahan add karke user ko access de sakte ho.</p>
+        <p class="dim small">If either Google Sheet has a new tab, you can add it here and give users access.</p>
         <div class="form-grid"><label class="fld"><span>Tab id (permission key)</span><input class="input" id="nt-id" placeholder="e.g. GV Tag Status"></label>
         <label class="fld"><span>Label</span><input class="input" id="nt-label" placeholder="GV Tag Status · detail"></label>
         <label class="fld"><span>Sheet tab name</span><input class="input" id="nt-tab" placeholder="GV Tag Status"></label>
@@ -1375,7 +1375,7 @@ FF.pages = FF.pages || {};
         <label class="fld"><span>Group</span><select id="nt-group"><option>GV Partner</option><option>First Forward</option></select></label>
         <label class="fld"><span>Spreadsheet</span><select id="nt-source"><option value="gv">GV Partner sheet</option><option value="main">First Forward sheet</option></select></label></div>
         <div class="save-bar"><button class="btn primary" id="nt-add">➕ Add tab</button></div>`)}
-      ${section('🧩 Access quick map', `<p class="dim small">Permission key = <code>sheet:&lt;Tab id&gt;</code>. Access matrix me yeh checkbox ban jaate hain.</p>
+      ${section('🧩 Access quick map', `<p class="dim small">Permission key = <code>sheet:&lt;Tab id&gt;</code>. These checkboxes appear in the access matrix.</p>
         <div class="chip-row">${tabs.map((t) => `<span class="chip ${t.enabled !== false ? 'on' : ''}">${esc(t.id)} → <code>sheet:${esc(t.id)}</code></span>`).join('')}</div>`)}`;
   }
 
@@ -1399,15 +1399,15 @@ FF.pages = FF.pages || {};
         <span class="badge amber">🔑 password reset</span><b>${esc(r.name || r.username)}</b> <code>${esc(r.username)}</code>
         <small class="dim">${esc(r.email || '')}${r.mobile ? ` · ${esc(r.mobile)}` : ''} · requested ${U.timeLabel(new Date(r.at).getTime())}</small>
         ${r.code ? `<span class="code-pill" title="User ko ye code do (30 min valid)">code: <b>${esc(r.code)}</b></span>` : ''}
-        <span class="btn-row"><button class="btn small" data-gen-code>${r.code ? '↻ New code' : '🎟️ Generate code'}</button><button class="btn small" data-reset-pw>🔑 Naya password</button><button class="btn small" data-dismiss>✕ Dismiss</button></span></div>`).join('')
+        <span class="btn-row"><button class="btn small" data-gen-code>${r.code ? '↻ New code' : '🎟️ Generate code'}</button><button class="btn small" data-reset-pw>🔑 New password</button><button class="btn small" data-dismiss>✕ Dismiss</button></span></div>`).join('')
       : '<p class="dim small">There are no reset requests right now. A user sends one via “Forgot password?” on the login page and it appears here.</p>';
 
     root.innerHTML = `${section('🔐 Access matrix <span class="dim">(who can see what)</span>', `
-        <p class="dim small">Checkbox tick = us user ko wo permission. Admin checkbox disabled rehte hain (admin with sab hota hai). Quick buttons: <b>All</b> = sab, <b>FF</b> = sirf First Forward, <b>GV</b> = sirf GV Partner, <b>None</b> = nothing. Agent / TL Summary ke liye <b>FF Agent / TL Summary</b> aur <b>GV Agent / TL Summary</b> alag permission hain — dono tick karne par dono access milta hai.</p>
+        <p class="dim small">Checkbox ticked = that user has that permission. Admin checkboxes stay disabled (admin has everything). Quick buttons: <b>All</b> = sab, <b>FF</b> = sirf First Forward, <b>GV</b> = sirf GV Partner, <b>None</b> = nothing. For Agent / TL Summary <b>FF Agent / TL Summary</b> aur <b>GV Agent / TL Summary</b> there are separate permissions — ticking both gives both accesses.</p>
         <div class="table-wrap matrix-wrap"><table class="tbl compact matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
         <div class="save-bar"><button class="btn primary" id="mx-save">💾 Save access</button><span class="dim small" id="mx-msg"></span></div>`)}
       ${section('🔑 Password reset requests', reqHtml)}
-      ${section('⚡ Fast presets', `<p class="dim small">Ek click me sabhi non-admin users ka access set karo:</p>
+      ${section('⚡ Fast presets', `<p class="dim small">Set the access of all non-admin users in one click:</p>
         <div class="btn-row"><button class="btn" data-preset="all">All non-admin → sab access</button><button class="btn" data-preset="ff">All non-admin → sirf First Forward</button><button class="btn" data-preset="gv">All non-admin → sirf GV Partner</button><button class="btn" data-preset="view">All non-admin → read-only (view + export)</button></div>`)}`;
 
     const setRow = (row, fn) => row.querySelectorAll('[data-mx-perm]').forEach((cb) => { if (!cb.disabled) { cb.checked = fn(cb.dataset.mxPerm); } });
@@ -1487,7 +1487,7 @@ FF.pages = FF.pages || {};
     const a = (key, label, hint) => `<label class="check"><input type="checkbox" data-path="features.alerts.${key}" ${f.alerts[key] !== false ? 'checked' : ''}> <b>${label}</b>${hint ? `<br><small class="dim" style="margin-left:20px">${hint}</small>` : ''}</label>`;
     const n = (path, value, label, attrs) => field(label, numI(path, value, attrs || 'min="0" max="999"'));
     const uiCard = section('🎛 App features <span class="dim">(on / off)</span>', `
-      <p class="dim small">Har nayi/purani feature yahan se band-chalu kar sakte ho — user ko dikhega ya nahi, aap decide karo. Notification ke types alag se 👤 My account → 🔔 Notifications me hain.</p>
+      <p class="dim small">You can switch every new/old feature on or off from here — you decide whether the user sees it. Notification types are separately in 👤 My account → 🔔 Notifications.</p>
       <div class="feat-grid">
         ${c('search', '🔍 Global search (Ctrl / ⌘ + K)', 'Topbar 🔍 button + ek box me pages, sheets, agents, TLs')}
         ${c('share', '📤 WhatsApp share buttons', 'Dashboard / Trend / Stock header ke 📤 + pivot share-row')}
@@ -1531,7 +1531,7 @@ FF.pages = FF.pages || {};
         ${a('anomaly', '📉 Agent anomaly (raat 9)', 'Alert if an agent suddenly drops to 0 / very low — threshold % ⚙️ below')}
         <label class="check"><input type="checkbox" data-path="features.tlAnomaly" ${f.tlAnomaly !== false ? 'checked' : ''}> <b>🏆 TL anomaly (raat 9)</b><br><small class="dim" style="margin-left:20px">Poori team ka issuance achanak gira ho to TL-level alert — threshold same %</small></label>
       </div>
-      <p class="dim small">In alerts ki ON/OFF apne phone par bhi chahiye to 👤 My account → 🔔 Notifications me <b>🔴 Critical alerts</b> type bhi ON rakho.</p>${saveBar('feat-alerts')}`);
+      <p class="dim small">If you also want the ON/OFF of these alerts on your own phone, go to 👤 My account → 🔔 Notifications <b>🔴 Critical alerts</b> type bhi ON rakho.</p>${saveBar('feat-alerts')}`);
     const routeLabels = [
       ['dailyDigest', '🌅 Daily digest', 'Roz ka FF/GV + stock summary'],
       ['monthlyReport', '📅 Monthly report', 'Last month FF vs GV comparison'],
@@ -1554,7 +1554,7 @@ FF.pages = FF.pages || {};
     const routeOptions = (value) => [['admin', '👑 Admin only'], ['users', '👥 Users only'], ['both', '📢 Admin + users'], ['off', '⛔ No one']]
       .map(([v, label]) => `<option value="${v}" ${value === v ? 'selected' : ''}>${label}</option>`).join('');
     const routesCard = section('🔔 Notification audience <span class="dim">(the admin decides: who gets what)</span>', `
-      <p class="dim small">Har automated event ka bell + browser/mobile push audience select karo. <b>Users</b> = sab approved non-admin users jinke account me notification access aur unka personal master switch ON hai. Login/password/security events privacy ke liye hamesha personal/admin hi rehte hain.</p>
+      <p class="dim small">Select the bell + browser/mobile push audience for every automated event. <b>Users</b> = all approved non-admin users whose account has notification access and whose personal master switch is ON. Login/password/security events always stay personal/admin-only for privacy.</p>
       <div class="notify-route-grid">${routeLabels.map(([key, label, hint]) => `<label class="notify-route"><span><b>${label}</b><small>${hint}</small></span><select class="input" data-path="notificationRoutes.${key}">${routeOptions(routes[key] || routeDefaults[key] || 'admin')}</select></label>`).join('')}</div>
       ${saveBar('feat-routes')}`);
     const modsCard = section('⚙️ Alert modify <span class="dim">(tune the numbers)</span>', `
@@ -1575,26 +1575,26 @@ FF.pages = FF.pages || {};
         ${n('features.smartMinPrevAvg', f.smartMinPrevAvg ?? 5, '🧠 Minimum previous avg for 0-issuance alert', 'min="1" max="100"')}
         ${n('features.smartCooldownHours', f.smartCooldownHours ?? 6, '🧠 Same Smart issue repeat gap (hours)', 'min="1" max="48"')}
       </div>
-      <p class="dim small">Cover bands (🔴/🟠/🟡) aur “went quiet” days → <b>📐 Thresholds</b> tab. Digest ka ON/OFF type → 🔔 Notifications. 🎯 Suggested dispatch/tags ke din aur style → upar <b>🎯 Suggested dispatch / tags</b> card.</p>${saveBar('feat-mods')}`);
+      <p class="dim small">Cover bands (🔴/🟠/🟡) and “went quiet” days → <b>📐 Thresholds</b> tab. Digest ON/OFF type → 🔔 Notifications. 🎯 Suggested dispatch/tags days and style → above <b>🎯 Suggested dispatch / tags</b> card.</p>${saveBar('feat-mods')}`);
     const smode = f.suggestMode === 'net' || f.suggestMode === 'gross' ? f.suggestMode : 'both';
     const suggestCard = section('🎯 Suggested dispatch / tags <span class="dim">(how many days · how to display)</span>', `
-      <p class="dim small">Har jagah — master search (TLS + agents), profile drawer, Performance, GV dispatch plan, Direct Agents — suggested qty <b>run-rate</b> (avg VC4/day) se nikalta hai. Do criteria milte hain: <b>Stock ke baad</b> = avg/day × din − current stock · <b>Bina stock ghataye</b> = avg/day × din.</p>
+      <p class="dim small">Har jagah — master search (TLS + agents), profile drawer, Performance, GV dispatch plan, Direct Agents — suggested qty <b>run-rate</b> (avg VC4/day). Two criteria are available: <b>Stock ke baad</b> = avg/day × din − current stock · <b>Without subtracting stock</b> = avg/day × din.</p>
       <div class="form-grid">
         ${field('🗓️ Suggest how many days (target cover)', numI('features.suggestDays', f.suggestDays ?? 15, 'min="3" max="90"'), 'Default 15 din · 30 karoge to 30 din ke run-rate par requirement dikhegi')}
         ${field('👁️ How to display', `<select class="input" data-path="features.suggestMode">
-          <option value="both" ${smode === 'both' ? 'selected' : ''}>Dono dikhao — stock ke baad + bina stock (recommended)</option>
+          <option value="both" ${smode === 'both' ? 'selected' : ''}>Show both — after stock + without stock (recommended)</option>
           <option value="net" ${smode === 'net' ? 'selected' : ''}>Only stock ke baad (net = avg × din − stock)</option>
-          <option value="gross" ${smode === 'gross' ? 'selected' : ''}>Only bina stock ghataye (gross = avg × din)</option>
+          <option value="gross" ${smode === 'gross' ? 'selected' : ''}>Without subtracting stock only (gross = avg × days)</option>
         </select>`, '“Dono” chunne par har jagah net ke saath “w/o stock” figure bhi dikhega')}
       </div>
-      <p class="dim small">Example: avg 10/day · stock 40 · target 30 din → <b>stock ke baad</b> = 10×30−40 = <b>260</b> · <b>bina stock</b> = 10×30 = <b>300</b>.</p>${saveBar('feat-suggest')}`);
+      <p class="dim small">Example: avg 10/day · stock 40 · target 30 din → <b>stock ke baad</b> = 10×30−40 = <b>260</b> · <b>without stock</b> = 10×30 = <b>300</b>.</p>${saveBar('feat-suggest')}`);
     const waCard = section('📤 WhatsApp share number', `
       <div class="form-grid">${field('Direct number (blank = WhatsApp share picker)', txt('features.waNumber', f.waNumber || '', 'placeholder="9198xxxxxxxx00 · country code ke saath" inputmode="tel"'))}</div>
-      <p class="dim small">Number blank ho to WhatsApp apna contact picker kholta hai. Contacts tab ka team number fallback me use hota hai.</p>${saveBar('feat-wa')}`);
+      <p class="dim small">If the number is blank, WhatsApp opens its own contact picker. The team number of the Contacts tab is used as a fallback.</p>${saveBar('feat-wa')}`);
     const provOpt = (v, label) => `<option value="${v}" ${(em.provider || 'auto') === v ? 'selected' : ''}>${label}</option>`;
     const emailCard = section('📧 Email <span class="dim">(OTP · digest · report · certificates)</span>', `
       <div class="mail-status" id="em-status"><span class="dim small">Email status loading…</span></div>
-      <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailDigest" ${f.emailDigest ? 'checked' : ''}> <b>Digest email se bhi bhejo</b> <small class="dim">(push ke saath-saath subah ka summary email par)</small></label>
+      <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailDigest" ${f.emailDigest ? 'checked' : ''}> <b>Also send the digest by email</b> <small class="dim">(push ke saath-saath subah ka summary email par)</small></label>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.weeklyEmail" ${f.weeklyEmail === true ? 'checked' : ''}> <b>📬 Weekly auto-digest email (admin on/off)</b> <small class="dim">— har Monday, pichhle Mon–Sun ka FF/GV summary + stock. Hour → ⬇️ neeche</small></label>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailReport" ${f.emailReport === true ? 'checked' : ''}> <b>📊 Roz ka scheduled report email (HTML + CSV)</b> <small class="dim">— last-14-din table, CSV attach. Hour → ⬇️ neeche</small></label>
       <div class="form-grid">
@@ -1613,31 +1613,31 @@ FF.pages = FF.pages || {};
           ${field('Password / app password', `<input class="input" type="password" data-path="email.pass" value="${esc(em.pass || '')}" autocomplete="new-password">`, 'Gmail App Password — spaces ho to chalega')}
         </div>
       </details>
-      <details class="mail-adv" ${em.resendKey || em.brevoKey ? 'open' : ''}><summary><b>⚡ Resend / 📨 Brevo API keys</b> <small class="dim">(optional — env var RESEND_API_KEY / BREVO_API_KEY bhi chalta hai)</small></summary>
+      <details class="mail-adv" ${em.resendKey || em.brevoKey ? 'open' : ''}><summary><b>⚡ Resend / 📨 Brevo API keys</b> <small class="dim">(optional — the env var RESEND_API_KEY / BREVO_API_KEY also works)</small></summary>
         <div class="form-grid">
           ${field('Resend API key', `<input class="input" type="password" data-path="email.resendKey" value="${esc(em.resendKey || '')}" autocomplete="new-password" placeholder="re_…">`, 'From = verified domain ka email')}
           ${field('Brevo API key', `<input class="input" type="password" data-path="email.brevoKey" value="${esc(em.brevoKey || '')}" autocomplete="new-password" placeholder="xkeysib-…">`, 'From = Brevo me verified sender')}
         </div>
       </details>
-      <div class="save-bar"><button class="btn primary" data-save="feat-email">💾 Save</button><button class="btn" id="em-test">📧 Test email bhejo</button><button class="btn" id="em-diag">🩺 Diagnose</button><span class="dim small" id="save-msg-feat-email"></span></div>
+      <div class="save-bar"><button class="btn primary" data-save="feat-email">💾 Save</button><button class="btn" id="em-test">📧 Send a test email</button><button class="btn" id="em-diag">🩺 Diagnose</button><span class="dim small" id="save-msg-feat-email"></span></div>
       <div id="em-diag-out" class="mail-diag" hidden></div>
       <div class="mail-help">
-        <p class="dim small"><b>🟢 Sabse aasaan (Render free par bhi):</b> Google Apps Script relay. Storage wala hi script use hota hai — <code>google-apps-script/Code.gs</code> ka naya code paste → ▶ Run <code>authorizeMail</code> (Allow) → Deploy → Manage deployments → Edit → <b>New version</b>. Provider = Auto/Apps Script, <b>To</b> bharo, Test dabao. Gmail limit ≈ 100 mail/din.</p>
-        <p class="dim small"><b>📮 SMTP:</b> Gmail → host <code>smtp.gmail.com</code>, port <b>587</b> + TLS unchecked, ya <b>465</b> + TLS checked; App Password (2-Step Verification ON). <b>Render free plan SMTP block karta hai (26 Sep 2025 se)</b> — Diagnose bata dega ki port is open ya nahi. “Test email” pehle durable save confirm karta hai, phir bhejta hai.</p>
+        <p class="dim small"><b>🟢 Sabse aasaan (Render free par bhi):</b> Google Apps Script relay. The same script as storage is used — <code>google-apps-script/Code.gs</code> paste the new code of → ▶ Run <code>authorizeMail</code> (Allow) → Deploy → Manage deployments → Edit → <b>New version</b>. Provider = Auto/Apps Script, <b>To</b> bharo, Test dabao. Gmail limit ≈ 100 mail/din.</p>
+        <p class="dim small"><b>📮 SMTP:</b> Gmail → host <code>smtp.gmail.com</code>, port <b>587</b> + TLS unchecked, ya <b>465</b> + TLS checked; App Password (2-Step Verification ON). <b>The Render free plan blocks SMTP (since 26 Sep 2025)</b> — Diagnose will tell you whether the port is open. “Test email” first confirms a durable save, then sends.</p>
       </div>`);
     const announceCard = section('📢 Announcement <span class="dim">(sab users ko ek message)</span>', `
-      <p class="dim small">Type karo aur bhejo — sab logged-in users ke bell panel me turant dikhega (jaise ek broadcast). Ye raha preview:</p>
+      <p class="dim small">Type and send — it will show instantly in the bell panel of all logged-in users (like a broadcast). Here is the preview:</p>
       <textarea class="input" id="an-text" rows="3" maxlength="500" placeholder="e.g. Everyone has the monthly meeting tomorrow at 11 AM — attendance is mandatory."></textarea>
-      <div class="save-bar" style="margin-top:8px"><button class="btn primary" id="an-send">📢 Broadcast karo</button><span class="dim small" id="an-msg"></span></div>`);
+      <div class="save-bar" style="margin-top:8px"><button class="btn primary" id="an-send">📢 Broadcast</button><span class="dim small" id="an-msg"></span></div>`);
     const mapCard = section('🗺 Office location <span class="dim">(team map ka center)</span>', `
-      <p class="dim small">Team map (🗺 sidebar page) yahan ke coordinates ko “office” maanta hai — har user ki distance isi se nikalti hai. Google Maps me office kholo → URL me jo lat,lng dikhe wo yahan daalo.</p>
+      <p class="dim small">The Team map (🗺 sidebar page) treats the coordinates here as the “office” — each user distance is calculated from it. Open the office in Google Maps → enter the lat,lng shown in the URL here.</p>
       <div class="form-grid">
         ${field('Office latitude', numI('features.officeLat', f.officeLat ?? 0, 'step="0.000001" min="-90" max="90"'))}
         ${field('Office longitude', numI('features.officeLng', f.officeLng ?? 0, 'step="0.000001" min="-180" max="180"'))}
       </div>${saveBar('feat-map')}`);
     const schedOn = f.customAlerts !== false;
     const schedCard = section('🗓 Custom alert scheduler <span class="dim">(reminders · status messages)</span>', `
-      <p class="dim small">Jaise chaho waise yaad dilao — <b>roz</b>, <b>har {weekday}</b> (e.g. Somwar), ya <b>har months ki tareekh</b> par fixed IST hour. Text me <code>{today}</code> (aaj ke tags) · <code>{mtd}</code> (MTD total) · <code>{date}</code> use kar sakte ho. Target = sirf admin ya <b>sab users (broadcast)</b>.</p>
+      <p class="dim small">Jaise chaho waise yaad dilao — <b>roz</b>, <b>har {weekday}</b> (e.g. Somwar), ya <b>har months ki tareekh</b> par fixed IST hour. Text me <code>{today}</code> (aaj ke tags) · <code>{mtd}</code> (MTD total) · <code>{date}</code> you can use. Target = admin only or <b>sab users (broadcast)</b>.</p>
       ${schedOn ? '' : '<p class="check" style="background:#fef3c7;border:1px solid #fcd34d;border-radius:10px;padding:8px 12px;margin-bottom:10px">⏸️ The scheduler is off — turn it ON from Features for reminders to go out.</p>'}
       <div class="finder-row" style="margin-bottom:8px">
         <input class="input" id="sc-title" placeholder="Title — e.g. Aaj ka status" style="min-width:170px" maxlength="60">
@@ -1649,11 +1649,11 @@ FF.pages = FF.pages || {};
       </div>
       <div id="sched-list">${schedListHtml((settings && settings.schedules) || [])}</div>
       <div class="save-bar" style="margin-top:8px">
-        <button class="btn" id="ch-fire" title="Send the champion certificate over SMTP now (test)">🥇 Champion email abhi bhejo</button>
-        <button class="btn" id="fu-fire" title="Check the follow-up list now + send a notification">⏰ Follow-up abhi chalao</button>
+        <button class="btn" id="ch-fire" title="Send the champion certificate over SMTP now (test)">🥇 Send the Champion email now</button>
+        <button class="btn" id="fu-fire" title="Check the follow-up list now + send a notification">⏰ Run the follow-up now</button>
         <span class="dim small" id="save-msg-feat-sched"></span>
       </div>
-      <p class="dim small">Champion email ko SMTP chahiye (upar 📧 Email card). Follow-up = jinka pichhla issuance N+ din old ho gaya.</p>`);
+      <p class="dim small">The Champion email needs SMTP (📧 Email card above). Follow-up = those whose last issuance is N+ days old.</p>`);
     return `${uiCard}${suggestCard}${alertCard}${routesCard}${modsCard}${waCard}${emailCard}${announceCard}${mapCard}${schedCard}`;
   }
 
@@ -1690,7 +1690,7 @@ FF.pages = FF.pages || {};
     const actions = [...new Set(entries.map((e) => e.action))].sort();
     body.innerHTML = `<div class="card">
       <div class="page-head" style="margin-bottom:8px"><div><h2>📜 Audit log <span class="dim small">(last ${entries.length})</span></h2>
-      <p class="sub">Kaunne kab kya kiya — login/OTP, settings, users, announcements, email sends. Server par last 400 entries rakhi jaati hain.</p></div></div>
+      <p class="sub">Who did what and when — login/OTP, settings, users, announcements, email sends. The server keeps the last 400 entries.</p></div></div>
       <div class="form-grid" style="max-width:420px">${field('Action filter', `<select class="input" id="au-filter"><option value="">Sab</option>${actions.map((a2) => `<option value="${esc(a2)}">${esc(a2)}</option>`).join('')}</select>`)}</div>
       <div class="table-wrap" style="max-height:70vh;overflow:auto;margin-top:10px"><table class="table" id="au-table"><thead><tr><th>⏰ When</th><th>👤 Who</th><th>Action</th><th>Target</th><th>IP / note</th></tr></thead><tbody>
       ${entries.map((e) => `<tr data-action="${esc(e.action)}"><td class="mono small">${esc((e.at || '').replace('T', ' ').slice(0, 19))}</td><td><b>${esc(e.actor || '—')}</b>${e.role ? ` <span class="dim small">${esc(e.role)}</span>` : ''}</td><td>${esc(e.action)}</td><td class="mono small">${esc(e.target || '')}</td><td class="small dim">${esc(e.ip || '')}${e.note ? ` · ${esc(e.note)}` : ''}</td></tr>`).join('')}
@@ -1759,12 +1759,12 @@ FF.pages = FF.pages || {};
       <p class="sub">First Forward ya GV agent/TL ka personal portal URL — Class-wise Stock, Date &amp; Agent Issuance, Performance, Stock Ageing tabs + CSV/PDF download. Jab TL/Agent link kholega to <b>TL/Agent ID + Mobile Number</b> se verify hokar khulega.</p></div></div>
       ${offBanner}
       <div class="card compact-card" style="margin-bottom:12px;background:var(--bg-subtle,#f8fafc)">
-        <div class="card-head"><h3>➕ Naya Personal Link Banao</h3><span class="dim small">Naam choose karein → registered ID, mobile aur allowed sections set karein</span></div>
+        <div class="card-head"><h3>➕ Create a New Personal Link</h3><span class="dim small">Choose a name → set the registered ID, mobile and allowed sections</span></div>
         <div class="finder-row" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
           <select class="input" id="pl-source" style="width:auto"><option value="ff">🟦 First Forward</option><option value="gv">🟩 GV Partner</option></select>
           <select class="input" id="pl-kind" style="width:auto"><option value="agent">🧑‍💼 Agent</option><option value="tl">👥 TL</option></select>
           <div class="finder-input" style="min-width:240px;flex:1"><span class="finder-ico">🔎</span><input class="input" id="pl-name" placeholder="Type a name and choose a suggestion" maxlength="80"></div>
-          <input class="input" id="pl-person-id" placeholder="🪪 TL / Agent ID (Auth ke liye)" style="width:190px" maxlength="40">
+          <input class="input" id="pl-person-id" placeholder="🪪 TL / Agent ID (For Auth)" style="width:190px" maxlength="40">
           <input class="input" id="pl-mobile" type="tel" inputmode="numeric" placeholder="📱 10-digit Mobile" style="width:170px" maxlength="14">
           <button class="btn primary" id="pl-create">🔗 New link banao</button>
         </div>
@@ -1777,13 +1777,13 @@ FF.pages = FF.pages || {};
       </div>
 
       <div class="card compact-card" style="margin-bottom:12px" id="pt-card">
-        <div class="card-head"><h3>🚪 Common Login Link <span class="dim small">(ek link sab ke liye)</span></h3><span class="dim small">Sabko yehi ek link do — agent/TL own ID + password (registered mobile) daal ke apni hi report dekhega. Alag alag link bhejne ki zarurat nahi.</span></div>
+        <div class="card-head"><h3>🚪 Common Login Link <span class="dim small">(one link for everyone)</span></h3><span class="dim small">Give everyone this one link — the agent/TL enters their own ID + password (registered mobile) and sees only their own report. No need to send separate links.</span></div>
         <div class="finder-row" style="gap:8px;flex-wrap:wrap">
           <input class="input" id="pt-url" readonly value="${esc(origin)}/portal" style="min-width:260px;flex:1">
           <button class="btn primary" id="pt-copy" type="button">📋 Copy</button>
           <a class="btn" href="${esc(origin)}/portal" target="_blank" rel="noopener">↗ Open</a>
         </div>
-        <span class="dim small" style="display:block;margin-top:6px">Login un hi logo ka chalega jinka personal link (⬇ niche list) bana hua hai, ID + mobile ke saath. Jis link ko ⏸ disable karoge uska login bhi band.</span>
+        <span class="dim small" style="display:block;margin-top:6px">Login works only for people who have a personal link (⬇ list below), with ID + mobile. If you ⏸ disable a link its login also stops.</span>
       </div>
 
       <div class="card compact-card" style="margin-bottom:12px;background:var(--bg-subtle,#f8fafc)" id="pg-card">
@@ -1808,7 +1808,7 @@ FF.pages = FF.pages || {};
       </div>
 
       <div class="card compact-card" style="margin-bottom:12px">
-        <div class="card-head"><h3>🛡️ Admin Global Default Access Control</h3><span class="dim small">Naye links aur existing links ke liye default tabs · identity verification always stays on</span></div>
+        <div class="card-head"><h3>🛡️ Admin Global Default Access Control</h3><span class="dim small">Default tabs for new links and existing links · identity verification always stays on</span></div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
           ${secCheckboxes('def', defSecs)}
           <span class="badge blue">🔐 ID + mobile verification cannot be disabled</span>
@@ -1816,7 +1816,7 @@ FF.pages = FF.pages || {};
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px">
           <button class="btn small" id="pl-recover" title="Finds lost personal links in sheet history and adds them back (removes nothing)">♻ Recover lost personal links</button>
-          <span class="dim small" id="pl-recover-msg">Links list khaali / adhoori ho to sheet history se wapas laao.</span>
+          <span class="dim small" id="pl-recover-msg">If the links list is empty / incomplete, bring it back from the sheet history.</span>
         </div>
       </div>
 
@@ -1853,7 +1853,7 @@ FF.pages = FF.pages || {};
         </td></tr>`;
       }).join('')}
       </tbody></table></div>` : '<p class="dim">No links yet — choose a source + exact name to create the first one.</p>'}
-      <p class="dim small" style="margin-top:10px">⚡ Har Personal Link me <b>📊 Overview · 📦 Class-wise Stock · 📅 Date &amp; Agent Issuance · 🏆 Performance · ⏳ Stock Ageing</b> tabs aur <b>⬇ CSV / 📄 PDF</b> download options hain. Admin <b>⚙️ Access</b> button se kisi bhi link ke sections ya Auth ID/Mobile badal sakta hai.</p>
+      <p class="dim small" style="margin-top:10px">⚡ Har Personal Link me <b>📊 Overview · 📦 Class-wise Stock · 📅 Date &amp; Agent Issuance · 🏆 Performance · ⏳ Stock Ageing</b> tabs and <b>⬇ CSV / 📄 PDF</b> download options. The admin <b>⚙️ Access</b> can change the sections or the Auth ID/Mobile of any link with the button.</p>
     </div>`;
     const msg = U.$('#pl-msg', body), create = U.$('#pl-create', body);
     const sourceEl = U.$('#pl-source', body), kindEl = U.$('#pl-kind', body), nameEl = U.$('#pl-name', body);
@@ -2058,7 +2058,7 @@ FF.pages = FF.pages || {};
         sub: 'Set the exact registered ID/mobile and control which report sections this link may return',
         body: `<div class="kd-sec">
           <div class="form-grid">
-            <label class="fld"><span>🪪 ${link.kind === 'tl' ? 'TL ID' : (link.kind === 'group' ? 'Team ID' : 'Agent ID')} (Auth ke liye)</span>
+            <label class="fld"><span>🪪 ${link.kind === 'tl' ? 'TL ID' : (link.kind === 'group' ? 'Team ID' : 'Agent ID')} (For Auth)</span>
               <input class="input" id="ple-id" value="${esc(link.personId || '')}" placeholder="e.g. 1001 ya TL-01"></label>
             <label class="fld"><span>📱 Registered Mobile Number (10 digit)</span>
               <input class="input" id="ple-mob" type="tel" inputmode="numeric" value="${esc(link.mobile || '')}" placeholder="e.g. 9876543210" maxlength="14"></label>
@@ -2155,7 +2155,7 @@ FF.pages = FF.pages || {};
             <span class="badge blue">🔍 ${st.searches || 0} searches</span><span class="badge blue">⬇️ ${st.exports || 0} exports</span><span class="badge blue">🪟 ${st.tabs || 0} tab / filter switches</span>
             ${st.failed ? `<span class="badge red">⚠️ ${st.failed} failed logins</span>` : ''}<span class="badge">👥 ${st.visitors || 0} visitor${(st.visitors || 0) === 1 ? '' : 's'}</span>
           </div>
-          <p class="dim small">${st.firstActivity ? `First activity <b>${esc(plStamp(st.firstActivity))}</b> · ` : ''}${st.lastActivity ? `last activity <b>${esc(plStamp(st.lastActivity))}</b> (${esc(plAgo(st.lastActivity))})` : 'No activity yet'}${(st.ips || []).length ? ` · IPs: ${esc(st.ips.join(', '))}` : ''}. Feed restart ke baad bhi bacha rehta hai (last 500 events).</p>
+          <p class="dim small">${st.firstActivity ? `First activity <b>${esc(plStamp(st.firstActivity))}</b> · ` : ''}${st.lastActivity ? `last activity <b>${esc(plStamp(st.lastActivity))}</b> (${esc(plAgo(st.lastActivity))})` : 'No activity yet'}${(st.ips || []).length ? ` · IPs: ${esc(st.ips.join(', '))}` : ''}. The feed survives a restart (last 500 events).</p>
           ${liveCards}
           ${visRows ? `<h4 class="kd-h" style="margin-top:10px">👥 Visitors (session / IP wise)</h4><div class="table-wrap"><table class="tbl compact"><thead><tr><th>First seen</th><th>Last seen</th><th>Duration</th><th>IP</th><th>Device</th><th class="num">🔐</th><th class="num">🔍</th><th class="num">⬇️</th><th class="num">⚠️</th><th class="num">Actions</th></tr></thead><tbody>${visRows}</tbody></table></div>` : ''}
           ${(out.events || []).length ? `<h4 class="kd-h" style="margin-top:10px">🧾 Every action (latest first)</h4><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Time</th><th>Action</th><th>Where</th><th>IP</th><th>Device</th></tr></thead><tbody>${out.events.map((e) => `<tr><td class="small">${esc(plStamp(e.at))}</td><td style="text-align:left">${icons[e.kind] || '•'} ${esc(e.label)}</td><td class="small">${esc((e.ch || '').toUpperCase())} ${esc(e.tab || '')}</td><td class="small dim mono">${esc(e.ip || '')}</td><td class="small dim">${esc(e.ua || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dim">No activity yet — it appears here as soon as someone opens this link.</p>'}
@@ -2502,8 +2502,8 @@ FF.pages = FF.pages || {};
           selector: sel,
           element: el,
           context: `${diagText(el, 60) || 'KPI card'} → ${attrs.join(' + ')}${el.hasAttribute('data-kpi') ? ' + data-kpi' : ''}`,
-          explanation: 'Ye card page ka apna click handler use karta hai, lekin global `.kpi` handler (FF.kpiDetail) bhi isi click par chal jaata hai. Do drawer khulte hain aur aakhri wala card ke title se INFERRED (period/flag ignore) data dikha deta hai — isi liye card ka number drawer me nahi milta aur click slow lagta hai.',
-          suggestion: 'Fix button card par data-kpi-self="1" laga deta hai (site-wide saved + re-render par dobara lagta hai). Permanent ke liye source me bhi wahi attribute rakho — v3.37 me unusual.js/agentSummary.js par pehle is from.'
+          explanation: 'This card uses the page own click handler, but the global `.kpi` handler (FF.kpiDetail) also runs on the same click. Two drawers open and the last one shows data INFERRED from the card title (period/flag ignored) — that is why the card number does not match the drawer and the click feels slow.',
+          suggestion: 'The Fix button puts data-kpi-self="1" on the card (saved site-wide and re-applied on re-render). For a permanent fix keep the same attribute in the source too — in v3.37 it was already done on unusual.js/agentSummary.js.'
         });
       }
     } catch { /* DOM pass optional */ }
@@ -2651,8 +2651,8 @@ FF.pages = FF.pages || {};
       const h = diagHistory();
       histBox.innerHTML = h.length ? `<div class="diag-saved"><b>🧾 Scan history</b> ${h.slice(0, 5).map((e) => `<span class="chip">${U.timeLabel(e.at)} · ${e.scope || 'site'} · ${U.fmt(e.total)} findings (${U.fmt(e.high)} high)${e.repairs ? ` · 🛠 ${U.fmt(e.repairs)}` : ''}</span>`).join(' ')}</div>` : '';
     }
-    if (!diagnosticState.scannedAt) { box.innerHTML = '<div class="diag-empty">🩺 Scan button dabao — current rendered pages, registered actions, KPI cards (click hijack samet), accessibility, page speed/DOM weight aur available FF data consistency checks run honge. Fix button se safe repairs SITE-WIDE save hote hain (reload ke baad bhi lagu).</div>'; return; }
-    if (!list.length) { box.innerHTML = `<div class="diag-ok">✅ No detectable issues found. Source snapshots, KPI cards, routes, page speed and the responsive UI look normal.${savedCount ? `<br><small class="dim">🛠 ${savedCount} saved repair rule active — ye har page par lagu rehta hai.</small>` : ''}</div>`; return; }
+    if (!diagnosticState.scannedAt) { box.innerHTML = '<div class="diag-empty">🩺 Press the Scan button — the currently rendered pages, registered actions, KPI cards (including click hijack), accessibility, page speed/DOM weight and the available FF data consistency checks will run. The Fix button saves safe repairs SITE-WIDE (they also apply after a reload).</div>'; return; }
+    if (!list.length) { box.innerHTML = `<div class="diag-ok">✅ No detectable issues found. Source snapshots, KPI cards, routes, page speed and the responsive UI look normal.${savedCount ? `<br><small class="dim">🛠 ${savedCount} saved repair rule active — it applies on every page.</small>` : ''}</div>`; return; }
     if (!visible.length) { box.innerHTML = `<div class="diag-empty">🔍 No findings for this filter/search — ${list.length} findings me se.</div>`; return; }
 
     const groupKey = (f) => (diagView.group === 'page' ? (f.page || '—') : diagView.group === 'severity' ? (f.severity || 'low') : (f.category || 'Other'));
@@ -2668,8 +2668,8 @@ FF.pages = FF.pages || {};
     </article>`;
     }).join('');
 
-    box.innerHTML = `${savedCount ? `<div class="diag-saved"><b>🛠 ${savedCount} saved repair${savedCount > 1 ? 's' : ''}</b> poore site par lagu hain${savedAttr ? ` (${savedAttr} attribute rule — re-applied automatically on re-render)` : ''} (page change / reload ke baad bhi). <button class="btn small" type="button" data-diag-clear-repairs>Clear all repairs</button></div>` : ''}
-    <div class="dim small diag-count">Dikh rahe hain <b>${U.fmt(visible.length)}</b> / ${U.fmt(list.length)} findings${diagView.q ? ` · search "${esc(diagView.q)}"` : ''}</div>
+    box.innerHTML = `${savedCount ? `<div class="diag-saved"><b>🛠 ${savedCount} saved repair${savedCount > 1 ? 's' : ''}</b> apply to the whole site${savedAttr ? ` (${savedAttr} attribute rule — re-applied automatically on re-render)` : ''} (page change / reload ke baad bhi). <button class="btn small" type="button" data-diag-clear-repairs>Clear all repairs</button></div>` : ''}
+    <div class="dim small diag-count">Are shown <b>${U.fmt(visible.length)}</b> / ${U.fmt(list.length)} findings${diagView.q ? ` · search "${esc(diagView.q)}"` : ''}</div>
     ${articles}`;
     // delegated fix buttons — har re-render ke baad dobara wire (results box ke andar hi).
     U.$$('[data-diagnostic-fix]', box).forEach((btn) => btn.addEventListener('click', () => {
@@ -2791,7 +2791,7 @@ FF.pages = FF.pages || {};
     const pages = (j.pages || []).slice(0, 40).map((p) => `<tr><td><b>${esc(p.page === '__boot' ? '🚀 Site khulna (pehla paint)' : p.page)}</b> <small class="dim">${p.app ? '📱 app' : '🌐 web'}</small></td><td class="num">${U.fmt(p.n)}</td><td class="num"><span class="badge ${tone(p.avg)}">${sec(p.avg)}</span></td><td class="num"><span class="badge ${tone(p.p90)}">${sec(p.p90)}</span></td><td class="num">${sec(p.max)}</td><td class="num">${U.fmt(p.slow)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No data yet — it will appear as you open pages</td></tr>';
     const errs = (j.errors || []).slice(0, 40).map((e) => `<tr><td>${esc(when(e.at))}</td><td><b>${esc(e.msg)}</b><br><small class="dim mono">${esc(e.src)}${e.line ? ':' + e.line : ''}</small></td><td>${esc(e.page)}</td><td class="num">${U.fmt(e.n)}</td><td>${esc(e.who)} ${e.app ? '📱' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">✅ No JS errors occurred</td></tr>';
     const sv = j.server || {}, gs = sv.gvizSnap || {};
-    host.innerHTML = `<p class="dim small">Server restart (${esc(when(j.since))}) ke baad se · cache ${U.fmt(sv.cacheEntries)} queries (${sv.cacheMB} MB) · Sheet snapshot: ${gs.loaded ? `${U.fmt(gs.loaded)} boot par wapas` : '—'}${gs.savedAt ? ` · aakhri save ${esc(when(gs.savedAt))} (${U.fmt(gs.saved)})` : ''}</p>
+    host.innerHTML = `<p class="dim small">Server restart (${esc(when(j.since))}) ke baad se · cache ${U.fmt(sv.cacheEntries)} queries (${sv.cacheMB} MB) · Sheet snapshot: ${gs.loaded ? `${U.fmt(gs.loaded)} restored at boot` : '—'}${gs.savedAt ? ` · aakhri save ${esc(when(gs.savedAt))} (${U.fmt(gs.saved)})` : ''}</p>
       <h4 style="margin:10px 0 6px">⏱ Page speed (hara &lt; 2.5s · peela &lt; 6s · laal = slow)</h4>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Page</th><th class="num">Baar</th><th class="num">Avg</th><th class="num">90% users</th><th class="num">Max</th><th class="num">&gt;4s</th></tr></thead><tbody>${pages}</tbody></table></div>
       <h4 style="margin:14px 0 6px">🧯 JavaScript errors</h4>
@@ -2803,7 +2803,7 @@ FF.pages = FF.pages || {};
     const prefs = speedPrefs();
     return section('🩺 Live errors & page speed (sab users ke browser / app se)', '<div id="ch-live"><p class="dim small">Loading…</p></div>') + systemHealthCard() + `${section('🩺 Site diagnostics & safe repair — sab kuch yahin se', '<p>Ek hi button se poora site check hota hai: rendered pages, KPI cards (click hijack samet), links/actions, accessibility, page speed/DOM weight, data health aur available FF source totals. Safe issues <b>Fix</b> se SITE-WIDE repair ho jaate hain (localStorage rule — reload/page change ke baad bhi lagu, attribute rules har re-render par apne aap dobara lagte hain). EIR/REPORT mismatch ko browser me fake nahi kiya jayega.</p><div class="diag-scope"><span>🔎 UI: site shell + current page + open drawers</span><span>🃏 KPI: card ka click sahi handler ko jaata hai ya nahi</span><span>🗂️ Data: FF EIR daily/class vs REPORT + Unusual Activity tag scan health</span><span>🐢 Speed: per-page render ms + DOM weight</span><span>♿ A11y: labels, alt text, hit areas</span></div><div class="btn-row wrap"><button class="btn primary" id="diag-scan">🩺 Scan is page</button><button class="btn" id="diag-scan-all">🌐 Scan every page</button><button class="btn" id="diag-fix-all" disabled>🛠 Fix all safe</button><button class="btn" id="diag-parity">🔬 Card ↔ drawer parity test</button><span class="dim small" id="diag-status">Not scanned yet</span></div><div class="diag-toolbar" id="diag-toolbar" hidden><div class="btn-row wrap"><select class="input" id="diag-filter-sev" title="Severity filter"></select><select class="input" id="diag-filter-cat" title="Category filter"></select><select class="input" id="diag-group" title="Grouping"></select><input class="input" id="diag-search" type="search" placeholder="🔍 findings me dhoondho (page, selector, reason)"><button class="btn small" id="diag-export-csv" title="Visible findings CSV">⬇ CSV</button><button class="btn small" id="diag-export-json" title="Visible findings JSON">⬇ JSON</button><button class="btn small" id="diag-copy" title="Visible findings clipboard par">📋 Copy</button></div></div><div id="diag-parity-out" class="diag-parity"></div><div id="diag-results" class="diag-results"></div><div id="diag-history" class="diag-history"></div>', 'Safe UI fixes apply hote hi rescan karo; source/data findings ko sheet mapping se repair karo.')}`
     + section('🐢 Page speed & DOM weight', '<div id="diag-page-stats"><p class="dim small">🌐 Run "Scan every page" → each page render time, DOM nodes and HTML weight will appear here.</p></div>', 'Heavy page = slow click/scroll. Fixed by caps, chunked rendering and the ⚡ Speed doctor prefs.')
-    + section('⚡ Speed doctor — make your site lighter instantly', `<p>Ye prefs isi browser me save hote hain aur <b>boot par turant</b> lagu hote hain (app.js hook). Purane/slow device par sabse pehla farq "Animations band" se dikhta hai.</p>
+    + section('⚡ Speed doctor — make your site lighter instantly', `<p>These prefs are saved in this browser and <b>boot par turant</b> are applied (app.js hook). On an old/slow device the first difference is seen with "Animations off".</p>
       <div class="pref-list">${SPEED_PREF_DEFS.map((d) => `<label class="pref-row"><input type="checkbox" data-speed-pref="${esc(d.key)}"${prefs[d.key] ? ' checked' : ''}><span><b>${esc(d.label)}</b><br><small class="dim">${esc(d.hint)}</small></span></label>`).join('')}</div>
       <div class="btn-row wrap"><button class="btn small" id="speed-reset-prefs">↺ Speed prefs reset</button><span class="dim small" id="speed-pref-note">${Object.keys(prefs).filter((k) => prefs[k]).length ? `Active: ${Object.keys(prefs).filter((k) => prefs[k]).join(', ')}` : 'No pref is active'}</span></div>`, 'Prefs are for performance only — no effect on data/reporting.')
     + speedCard();
@@ -2813,10 +2813,10 @@ FF.pages = FF.pages || {};
   function speedCard() {
     return section('⚡ Speed · why the site is slow (exact reason)', `
       <p>This shows the real time of the <b>server's Google Sheets queries</b>: which query ran how many times, how often it came from cache and how many ms Google took. The slowest query at the top is what slows your site.</p>
-      <div class="btn-row"><button class="btn primary" id="speed-load">⚡ Abhi check karo</button>
-      <button class="btn" id="speed-fresh">↻ Queries fresh karo (cache bypass)</button>
-      <span class="dim small" id="speed-note">Login ke baad Home khulte hi ye numbers bhar jaate hain.</span></div>
-      <div id="speed-out"><p class="dim small">Check karo → slowest Google queries, cache hit rate aur warm queries.</p></div>`);
+      <div class="btn-row"><button class="btn primary" id="speed-load">⚡ Check now</button>
+      <button class="btn" id="speed-fresh">↻ Refresh queries (cache bypass)</button>
+      <span class="dim small" id="speed-note">After login these numbers fill in as soon as Home opens.</span></div>
+      <div id="speed-out"><p class="dim small">Check → slowest Google queries, cache hit rate and warm queries.</p></div>`);
   }
   async function loadSpeedCard(body) {
     const out = U.$('#speed-out', body); if (!out) return;
@@ -2833,7 +2833,7 @@ FF.pages = FF.pages || {};
       })();
       out.innerHTML = `<div class="diag-scope"><span>🗄️ Cache: <b>${U.fmt(perf.cacheEntries || 0)}</b>/${U.fmt(perf.cacheEntriesMax || 0)} entries · TTL ${esc(String(perf.cacheSeconds || 0))}s</span><span>⚡ Cache hit rate: <b>${hitPct}%</b></span><span>🔥 Warm queries: <b>${U.fmt(perf.warmedQueries || 0)}</b></span></div>
         ${slow.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Google query (sheet · query)</th><th class="num">Calls</th><th class="num">Cache hits</th><th class="num">Google (upstream)</th><th class="num">Avg ms</th><th class="num">Max ms</th></tr></thead><tbody>${slow.map((q) => `<tr><td><code class="wrap">${esc(q.key)}</code></td><td class="num">${U.fmt(q.calls)}</td><td class="num">${U.fmt(q.cacheHits)}</td><td class="num">${U.fmt(q.upstream)}</td><td class="num"><b>${U.fmt(q.avgMs)}</b></td><td class="num">${U.fmt(q.maxMs)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="dim small">Sabse upar wali row sabse slow query hai — <b>avg ms</b> zyada = wahin bottleneck. Ye aam taur par badi tab (EIR / StockDataa) par naya column, formula ya poori-tab scan wali query hoti hai.</p>`
+        <p class="dim small">The top row is the slowest query — <b>avg ms</b> the larger the value, the bigger the bottleneck. It is usually a query with a new column, formula or whole-tab scan on a big tab (EIR / StockDataa).</p>`
         : '<p class="dim small">No Google query has been recorded yet — open Home/Trend, then check again.</p>'}
         ${(perf.hotQueries || []).length ? `<details><summary class="dim small">🔥 Most frequently hit queries (${perf.hotQueries.length})</summary><div class="table-wrap"><table class="tbl compact"><tbody>${perf.hotQueries.map((h) => `<tr><td>${U.fmt(h.hits)}×</td><td><code class="wrap">${esc(h.url)}</code></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
       if (note) note.textContent = `Last check ${U.timeLabel(Date.now())} · version ${perf.version || ''}`;
@@ -3498,7 +3498,7 @@ FF.pages = FF.pages || {};
       const stTest = U.$('#st-test', body);
       if (stTest) stTest.addEventListener('click', async () => {
         const v = stVals(); stMsg.textContent = 'Testing…';
-        try { const out = await A.api('/api/storage/test', 'POST', v); stMsg.innerHTML = `✅ Connected to <b>${esc(out.spreadsheet || 'Google Sheet')}</b>${out.hasData ? ` · sheet me pehle se data hai (${out.users} users) — Render env set karo, wahi load hoga.` : '· the sheet is empty — now press "Copy current data to Sheet".'}`; } catch (err) { stMsg.innerHTML = `<span class="delta down">❌ ${esc(err.message)}</span>`; }
+        try { const out = await A.api('/api/storage/test', 'POST', v); stMsg.innerHTML = `✅ Connected to <b>${esc(out.spreadsheet || 'Google Sheet')}</b>${out.hasData ? ` · sheet me pehle se data hai (${out.users} users) — set the Render env and that will be loaded.` : '· the sheet is empty — now press "Copy current data to Sheet".'}`; } catch (err) { stMsg.innerHTML = `<span class="delta down">❌ ${esc(err.message)}</span>`; }
       });
       const stMig = U.$('#st-migrate', body);
       if (stMig) stMig.addEventListener('click', async () => {
@@ -3536,8 +3536,8 @@ FF.pages = FF.pages || {};
         await U.withButtonBusy(btn, async () => {
           try {
             const out = await A.api('/api/storage/history/restore', 'POST', { at, ...recoveryValues(body, 'rc') });
-            U.toast(`Restore ✓ — ${out.restored.usersAdded} naye users, total ${out.current.users}`, 'ok');
-            rcMsg('#rc-list', `<div class="ok-box">✅ The older save is restored — ${esc(out.restored.usersAdded)} naye users add${out.restored.usersUpdated ? `, ${esc(out.restored.usersUpdated)} update` : ''}, settings ${out.restored.settingsRestored ? 'restore ✓' : 'skip'}.<br>Ab ${esc(out.current.users)} users are loaded. <b>Page reload (↻)</b> kar lo — purane password ab kaam karenge.</div>`);
+            U.toast(`Restore ✓ — ${out.restored.usersAdded} new users, total ${out.current.users}`, 'ok');
+            rcMsg('#rc-list', `<div class="ok-box">✅ The older save is restored — ${esc(out.restored.usersAdded)} new users added${out.restored.usersUpdated ? `, ${esc(out.restored.usersUpdated)} update` : ''}, settings ${out.restored.settingsRestored ? 'restore ✓' : 'skip'}.<br>Ab ${esc(out.current.users)} users are loaded. <b>Page reload (↻)</b> kar lo — purane password ab kaam karenge.</div>`);
           } catch (err) { U.toast(err.message, 'err'); }
         }, 'Restoring…');
       }
@@ -3558,7 +3558,7 @@ FF.pages = FF.pages || {};
           <td class="small">${esc(sample(x.samples)) || '—'}</td>
           <td><button class="btn small" data-trc-at="${esc(x.at)}" ${x.unavailable ? 'disabled' : ''}>⏪ Restore</button></td>
         </tr>`).join('');
-        return `<p class="dim small" style="margin-top:8px">Abhi list me <b>${esc(live)}</b> request. ${d && d.hint ? esc(d.hint) : ''}</p>${storeBox}
+        return `<p class="dim small" style="margin-top:8px">Currently in the list <b>${esc(live)}</b> request. ${d && d.hint ? esc(d.hint) : ''}</p>${storeBox}
           ${saves.length ? `<div style="overflow:auto;margin-top:8px"><table class="tbl"><thead><tr><th>When saved</th><th>Us save me</th><th>Status</th><th>Requests</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">No older save with notify records found in history — the storage record is the real source.</p>'}`;
       }
       async function tagRecover(payload, btn) {
@@ -3608,8 +3608,8 @@ FF.pages = FF.pages || {};
         await U.withButtonBusy(rcPull, async () => {
           try {
             const out = await A.api('/api/storage/pull', 'POST', { ...v, mode: 'import', ...recoveryValues(body, 'rcp') });
-            U.toast(`Import ✓ — ${out.restored.usersAdded} naye users`, 'ok');
-            rcMsg('#rc-pull-msg', `<div class="ok-box">✅ From the old sheet <b>${esc(out.restored.usersAdded)}</b> naye users + settings aa gaye. Total ${esc(out.current.users)} users. <b>Page reload (↻)</b> kar lo.</div>`);
+            U.toast(`Import ✓ — ${out.restored.usersAdded} new users`, 'ok');
+            rcMsg('#rc-pull-msg', `<div class="ok-box">✅ From the old sheet <b>${esc(out.restored.usersAdded)}</b> new users + settings arrived. Total ${esc(out.current.users)} users. <b>Page reload (↻)</b> kar lo.</div>`);
           } catch (err) { U.toast(err.message, 'err'); }
         }, 'Importing…');
       });
@@ -3630,8 +3630,8 @@ FF.pages = FF.pages || {};
           const p = { users: Array.isArray(payload.users) ? payload.users.length : 0, appName: payload.settings && payload.settings.appName };
           if (!confirm(`Backup file: ${p.users} users${p.appName ? ` · ${p.appName}` : ''}\n\nRestore this? (The current data will be backed up to history.)`)) return;
           const out = await A.api('/api/storage/import', 'POST', { payload, ...recoveryValues(body, 'rcf') });
-          U.toast(`Restore ✓ — ${out.restored.usersAdded} naye users`, 'ok');
-          rcMsg('#rc-file-msg', `<div class="ok-box">✅ Backup se ${esc(out.restored.usersAdded)} naye users add${out.restored.usersUpdated ? `, ${esc(out.restored.usersUpdated)} update` : ''} — settings ${out.restored.settingsRestored ? 'restore ✓' : 'skip'}. <b>Page reload (↻)</b> kar lo.</div>`);
+          U.toast(`Restore ✓ — ${out.restored.usersAdded} new users`, 'ok');
+          rcMsg('#rc-file-msg', `<div class="ok-box">✅ Backup se ${esc(out.restored.usersAdded)} new users added${out.restored.usersUpdated ? `, ${esc(out.restored.usersUpdated)} update` : ''} — settings ${out.restored.settingsRestored ? 'restore ✓' : 'skip'}. <b>Page reload (↻)</b> kar lo.</div>`);
         } catch (err) { U.toast(err.message, 'err'); }
       });
       const rcDisk = U.$('#rc-disk', body);
@@ -3647,8 +3647,8 @@ FF.pages = FF.pages || {};
               if (!confirm(`Restore users + settings from ${b.dataset.disk}?`)) return;
               try {
                 const out2 = await A.api('/api/storage/import', 'POST', { dir: b.dataset.disk, ...recoveryValues(body, 'rcf') });
-                U.toast(`Restore ✓ — ${out2.restored.usersAdded} naye users`, 'ok');
-                rcMsg('#rc-file-msg', `<div class="ok-box">✅ ${esc(out2.restored.usersAdded)} naye users add — <b>Page reload (↻)</b> kar lo.</div>`);
+                U.toast(`Restore ✓ — ${out2.restored.usersAdded} new users`, 'ok');
+                rcMsg('#rc-file-msg', `<div class="ok-box">✅ ${esc(out2.restored.usersAdded)} new users added — <b>Page reload (↻)</b> kar lo.</div>`);
               } catch (err) { U.toast(err.message, 'err'); }
             }));
           } catch (err) { U.toast(err.message, 'err'); }

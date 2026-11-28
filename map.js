@@ -171,7 +171,7 @@ FF.pages = FF.pages || {};
           ${people.length ? `<div class="table-wrap" style="margin-top:12px"><table class="tbl compact"><thead><tr><th>User</th><th class="num">Office se door</th><th>Location arrived</th><th>Accuracy</th><th>Lat, Lng</th><th>Last login</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small" style="margin-top:10px">No user has shared a location yet. The office can still be shown on the map.</p>'}
           </div></section>
         ${officeOk ? '' : '<div class="warn-box">🏢 Office coordinates are not set — save the latitude/longitude in Settings → 🎛 Features → Office location.</div>'}
-        <p class="dim small">Location automatic track nahi hoti. Har user khud Settings → My account → 📍 Share dabata hai; map sirf uski latest consented location dikhata hai.</p>`;
+        <p class="dim small">Location is not tracked automatically. Each user presses Settings → My account → 📍 Share themselves; the map shows only their latest consented location.</p>`;
         mountMap(U.$('#tm-map', body), people, office);
       } catch (err) { body.innerHTML = U.errorBox(err); }
     };

@@ -290,7 +290,7 @@ FF.pages = FF.pages || {};
     if (params.month) view.ym = params.month;
     if (params.tab) view.tab = params.tab;
     if (!['targets', 'achieve', 'tl'].includes(view.tab)) view.tab = 'targets';
-    root.innerHTML = `<div class="page-head"><div><h1>🎯 Agent Targets</h1><p class="sub">Targets do · progress track karo · achievement history aur TL-wise rollup dekho · Excel download karo</p></div>
+    root.innerHTML = `<div class="page-head"><div><h1>🎯 Agent Targets</h1><p class="sub">Set targets · track progress · see the achievement history and TL-wise rollup · download Excel</p></div>
       <div class="head-actions"><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
       <div class="seg page-tabs" id="tg-tab">
         <button class="seg-btn" data-tab="targets">🎯 Targets</button>
@@ -336,9 +336,9 @@ FF.pages = FF.pages || {};
           <span class="dim small">Bulk:</span><input class="input" type="number" id="tg-bulk" min="0" placeholder="Target (tags)" style="max-width:130px">
           <button class="btn small" id="tg-bulk-apply">Selected par apply</button>
           <button class="btn small" id="tg-bulk-all">Poori list par apply</button>
-          <label class="check" style="margin-left:auto"><input type="checkbox" id="tg-only" ${view.onlyWithTarget ? 'checked' : ''}> Only target wale</label>
+          <label class="check" style="margin-left:auto"><input type="checkbox" id="tg-only" ${view.onlyWithTarget ? 'checked' : ''}> Only those with a target</label>
         </div>
-        <div class="finder-row"><b class="small">⚡ Active goal:</b><button class="btn small" data-active-bulk="sel">Selected (inactive only)</button><button class="btn small" data-active-bulk="all">Whole filtered list (inactive only)</button><small class="dim">Inactive agents (0 issuance this month) ka goal = "Active ho jao" · turant save hota hai</small></div>
+        <div class="finder-row"><b class="small">⚡ Active goal:</b><button class="btn small" data-active-bulk="sel">Selected (inactive only)</button><button class="btn small" data-active-bulk="all">Whole filtered list (inactive only)</button><small class="dim">The goal of inactive agents (0 issuance this month) = "Become active" · saved instantly</small></div>
         <div class="finder-row tg-class-bulk">
           <b class="small">Class-wise bulk:</b>
           <input class="input tgt-input" type="number" min="0" id="tg-bulk-vc4" placeholder="VC4 target">
@@ -346,7 +346,7 @@ FF.pages = FF.pages || {};
           <input class="input tgt-input" type="number" min="0" id="tg-bulk-vc5p" placeholder="VC5+ target">
           <button class="btn small" id="tg-bulk-class-apply">Selected par apply</button>
           <button class="btn small" id="tg-bulk-class-all">Filtered list par apply</button>
-          <small class="dim">Blank class unchanged rahegi · 0 se clear kar sakte ho</small>
+          <small class="dim">A blank class stays unchanged · you can clear it with 0</small>
         </div>
       </div>
       <div id="tg-inner">${U.spinner('Aggregating agents…')}</div>`;
@@ -426,7 +426,7 @@ FF.pages = FF.pages || {};
         ${card(`🎯 Target table <span class="dim">· ${U.fmt(rows.length)} agents · ${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}${isCurMonth ? ' (MTD)' : ''}</span>`,
         rows.length ? `${ctlRow}<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th><label class="check"><input type="checkbox" id="tg-all" ${rows.length && rows.every((r) => selected.has(r.key)) ? 'checked' : ''}></label></th>${sth('name', 'Agent / TL')}<th>Source</th>${sth('last', 'Last month', 'num')}${sth('cur', esc(U.labelYM(view.ym)), 'num')}${sth('vc4', 'VC4', 'num')}${sth('vc20', 'VC20', 'num')}${sth('vc5p', 'VC5+', 'num')}${sth('comm', 'All Comm', 'num', 'All Commercial = VC20 + VC5+ (NVC4)')}${sth('growth', 'Growth', 'num')}${sth('target', 'Overall target', 'num')}<th class="num">VC4 target</th><th class="num">VC20 target</th><th class="num">VC5+ target</th>${sth('progress', 'Progress')}<th>Goal · Save</th></tr></thead><tbody>${rows.slice(0, view.show || 150).map(rowHtml).join('')}</tbody></table></div>${rows.length > (view.show || 150) ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" data-tg-more>⬇ More ${U.fmt(Math.min(250, rows.length - (view.show || 150)))} show rows (${U.fmt(rows.length - (view.show || 150))} remaining)</button></div>` : ''}` : `${ctlRow}<div class="empty-state">No agent matched — change the filter.</div>`,
         `<button class="btn small" id="tg-select-page">☑ Visible select</button><button class="btn small" id="tg-clear-sel">✕ Selection clear</button><button class="btn small primary" id="tg-save" ${FF.auth.isAdmin() ? '' : 'disabled title="Admin only"'}>💾 Save targets</button><button class="btn small" id="tg-xlsx">⬇ Excel</button>`)}
-        <p class="dim small"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b>. Overall aur class-wise targets month <b>${esc(U.labelYM(view.ym, true))}</b> ke liye settings me save hote hain (Google Sheet storage backup ke saath). Existing progress bar overall target use karta hai; Home par VC4 / VC20 / VC5+ achievement inke separate targets se niklega. ${FF.auth.isAdmin() ? '' : '<b>Only an admin can save.</b>'}</p>`;
+        <p class="dim small"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b>. Overall and class-wise targets of the month <b>${esc(U.labelYM(view.ym, true))}</b> are saved in settings (with the Google Sheet storage backup). The existing progress bar uses the overall target; the VC4 / VC20 / VC5+ achievement on Home is derived from their separate targets. ${FF.auth.isAdmin() ? '' : '<b>Only an admin can save.</b>'}</p>`;
       const cnt = U.$('#tg-sel-count', body);
       if (cnt) cnt.textContent = selected.size ? `${selected.size} selected` : '';
     };
@@ -629,7 +629,7 @@ FF.pages = FF.pages || {};
           return `<tr><td><b>${esc(U.labelYM(r.ym, true))}</b></td><td><b>${esc(r.agent)}</b><br><small class="dim">${esc(r.tl)}</small></td><td>${r.src === 'ff' ? '<span class="badge indigo">FF</span>' : '<span class="badge teal">GV</span>'}</td><td class="num">${U.fmt(r.target)}</td><td class="num"><b>${U.fmt(r.actual)}</b></td><td style="min-width:120px">${bar}<small class="dim">${r.p === null ? '—' : Math.round(r.p)}%</small></td><td>${ok ? '<b>✅ Achieved</b>' : '<span class="dim">❌ Missed</span>'}</td></tr>`;
         }).join('')}</tbody></table></div>`,
         `<button class="btn small" id="ach-xlsx">⬇ Excel</button>`)}
-      <p class="dim small">Achievement = actual issuance ÷ target. Current month MTD hai — remaining months full-month. Naye targets save karne par history apne aap update hoti hai.</p>`;
+      <p class="dim small">Achievement = actual issuance ÷ target. The current month is MTD — the other months are full-month. When new targets are saved the history updates automatically.</p>`;
     U.$('#ach-xlsx', body).addEventListener('click', excel);
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go-month]');
@@ -700,7 +700,7 @@ FF.pages = FF.pages || {};
         ${card(`👥 TL-wise rollup <span class="dim">· ${esc(U.labelYM(view.ym))}${view.ym === P.cur ? ' (MTD)' : ''}</span>`,
         arr.length ? `<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th>#</th><th>Team Leader</th><th class="num">Agents</th><th class="num">Target</th><th class="num">Issuance</th><th style="min-width:130px">Achievement</th><th class="num">Last month</th><th class="num">Growth</th><th class="num">Targets achieved</th>${goalsOn ? '<th class="num">🎯 TL goal</th>' : ''}</tr></thead><tbody>${(() => { const sorted = [...arr].sort((a, b) => b.cur - a.cur); return arr.map((g) => { const rank = sorted.indexOf(g); const bar = g.target ? `<div class="tgt-track"><div class="tgt-fill ${(g.p || 0) >= 100 ? 'ok' : (g.p || 0) >= 60 ? 'mid' : 'low'}" style="width:${Math.min(100, g.p || 0)}%"></div></div><small class="dim">${Math.round(g.p || 0)}%</small>` : '<span class="dim">no target</span>'; const gr = g.growth === null ? '<span class="dim">new</span>' : U.deltaHtml(g.growth, { decimals: 0 }); return `<tr><td>${rank < 3 ? medals[rank] : rank + 1}</td><td><b>${esc(g.tl)}</b></td><td class="num">${U.fmt(g.agents)}</td><td class="num">${g.target ? U.fmt(g.target) : '<span class="dim">—</span>'}</td><td class="num"><b>${U.fmt(g.cur)}</b><br><small class="dim" title="VC4 · VC20 · VC5+ (All Comm = VC20 + VC5+)">V4 ${U.fmt(g.vc4)} · V20 ${U.fmt(g.vc20)} · V5+ ${U.fmt(g.vc5p)}</small></td><td>${bar}</td><td class="num">${U.fmt(g.last)}</td><td class="num">${gr}</td><td class="num">${g.withTarget ? `${g.achieved}/${g.withTarget}` : '<span class="dim">—</span>'}</td>${goalsOn ? `<td class="num">${goalCell(g)}</td>` : ''}</tr>`; }).join(''); })()}</tbody></table></div>` : '<div class="empty-state">No data found for this month.</div>',
         `${FF.auth.isAdmin() && goalsOn ? '<button class="btn small primary" id="tl-goal-save" title="Upar goal column me numbers daal ke yahan Save karo">💾 Save TL goals</button>' : ''}<button class="btn small" id="tl-xlsx">⬇ Excel</button>`)}
-        <p class="dim small">Jo agents kisi TL ke under nahi hain wo <b>🚫 Direct Agent</b> group me dikhte hain (FF rule: TL Name APS · GV rule: TL ID + TL Name blank). Leaderboard issuance ke hisaab se ranked hai.</p>`;
+        <p class="dim small">Agents who are not under any TL <b>🚫 Direct Agent</b> are shown in the group (FF rule: TL Name APS · GV rule: TL ID + TL Name blank). The leaderboard is ranked by issuance.</p>`;
     };
     drawTl();
 

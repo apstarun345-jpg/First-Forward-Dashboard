@@ -35,7 +35,7 @@ window.FF = window.FF || {};
   const suggestDays = () => Number(FF.config && FF.config.features && FF.config.features.suggestDays) || 15;
   /** Net = avg/day × din − stock (stock ghatane ke baad). */
   const suggest = (avg, stock) => Math.max(0, Math.ceil((Number(avg) || 0) * suggestDays() - (Number(stock) || 0)));
-  /** Gross = avg/day × din (bina stock ghataye — pure run-rate requirement). */
+  /** Gross = avg/day × din (without stock ghataye — pure run-rate requirement). */
   const suggestGro = (avg) => Math.max(0, Math.ceil((Number(avg) || 0) * suggestDays()));
   /**
    * Direct-agent tag recommendation. Unlike stock dispatch eligibility, this is driven by
@@ -1347,7 +1347,7 @@ window.FF = window.FF || {};
   }
   /** Ek agent ka class-wise stock: pehle ID/TL-matched Tag Assignment rows, warna REPORT class split. */
   /** Ek hi agent do rows me na aaye: REPORT row (issuance) + stock-detail holder (class-wise stock) agar ID/naam se
-   *  match nahi hue to pehle dono alag rows ban jaate the (same naam, same stock, ek me "Commercial" ek me VC5…VC16)
+   *  match not done to pehle dono alag rows ban jaate the (same naam, same stock, ek me "Commercial" ek me VC5…VC16)
    *  aur "Agent-wise × Class stock" ka jod double ho jaata tha. Naam (sirf akshar/ankh) + stock jod (±1) same ho to
    *  merge: issuance REPORT row ki, class-wise stock detail row ki. */
   function mergeSameStockRows(rows) {
@@ -1509,7 +1509,7 @@ window.FF = window.FF || {};
       return norm(r.tlName) === n;
     }).filter((r) => !safeCall(() => FF.config.isDirectAgent(r, 'ff'), false)).forEach((r) => {
       if (selfRow && isSameAgent(r, selfRow.name, selfRow.agentId || selfRow.id)) return;
-      // TL ka apna stock "TL · own stock" row (selfA) me hi aata hai — agent holder banakar dobara nahi (double row/stock)
+      // TL ka apna stock "TL · own stock" row (selfA) me hi aata hai — agent holder banakar not again (double row/stock)
       if (isSameAgent(r, p.name, tlId)) return;
       const key = stockHolderKey(r), holder = ffStockByHolder.get(key) || { ...r, n: 0, classStock: {} };
       holder.n += num(r.n);
@@ -2150,7 +2150,7 @@ window.FF = window.FF || {};
     return row ? { name: row.name || name, mobile: row.mobile || mob, address: row.address || '', pincode: row.pincode || '', more: rows.length - 1 } : null;
   }
   const addrHolder = (label, ch, id, name, mobile) => (name || id)
-    ? `<div class="mp-addr" data-ach="${esc(ch)}" data-aid="${esc(id || '')}" data-aname="${esc(name || '')}" data-amob="${canContacts() ? esc(mobile || '') : ''}" data-alabel="${esc(label)}"><small class="dim">📍 ${esc(label)} address dhundh rahe…</small></div>` : '';
+    ? `<div class="mp-addr" data-ach="${esc(ch)}" data-aid="${esc(id || '')}" data-aname="${esc(name || '')}" data-amob="${canContacts() ? esc(mobile || '') : ''}" data-alabel="${esc(label)}"><small class="dim">📍 ${esc(label)} searching for the address…</small></div>` : '';
   function hydrateAddr() {
     document.querySelectorAll('.mp-addr:not([data-done])').forEach((el) => {
       el.dataset.done = '1';
@@ -2192,7 +2192,7 @@ window.FF = window.FF || {};
   const cell = (label, value) => `<div><small>${esc(label)}</small><b>${value}</b></div>`;
 
   /** Net (after stock) and gross (without stock deduction) — 🎯 KPI tile me HAMESHA dono dikhte hain
-   *  (v3.51). Warna mode 'net' hone par tile me sirf 0 dikhta tha aur "bina stock" ka number neeche
+   *  (v3.51). Warna mode 'net' hone par tile me sirf 0 dikhta tha aur "without stock" ka number neeche
    *  table me chhupa rehta tha. */
   function sugPairHtml(net, gross) {
     return `<span class="sug-pair sug-pair-tight"><span class="sug-result net" title="Required − stock"><small>After stock</small><b class="sug-chip">${fmt(net)}</b></span><span class="sug-result gross" title="Run-rate × din, stock ghata kar nahi"><small>W/o stock</small><b class="sug-chip wo">${fmt(gross)}</b></span></span>`;
@@ -2217,7 +2217,7 @@ window.FF = window.FF || {};
       const tagPair = (net, gross) => `<span class="sug-pair sug-pair-tight"><span class="sug-result net"><small>Tag need · after stock</small>${tagChip(net)}</span><span class="sug-result gross"><small>Tags · w/o stock</small><b class="sug-chip wo">🏷️ ${fmt(gross)} tags</b></span></span>`;
       return { vc4: tagPair(d.sugVc4, d.sugVc4Gross || 0), comm: tagPair(d.sugComm, d.sugCommGross || 0), note: `🏷️ <b>TAG REQUIRED</b> — ${esc(pr.directLabel || 'Direct agent')} · no stock box is sent, but ${esc(pr.priority)} priority, then tags needed. Suggested ${d.days} din ke run-rate par.` };
     }
-    return { vc4: sugPairHtml(d.sugVc4, d.sugVc4Gross || 0), comm: sugPairHtml(d.sugComm, d.sugCommGross || 0), note: isTl ? `TL-level = TL avg/day × ${d.days} din − TL stock = <b>stock ke baad</b> · bina stock = avg/day × ${d.days} · agents ka jod: VC4 <b>${fmt(d.sumAgentVc4)}</b> (w/o ${fmt(d.sumAgentVc4Gross || 0)}) · Comm <b>${fmt(d.sumAgentComm)}</b> (w/o ${fmt(d.sumAgentCommGross || 0)})` : `Suggested = avg/day × ${d.days} din − stock = <b>stock ke baad</b> · bina stock ghataye = avg/day × ${d.days}` };
+    return { vc4: sugPairHtml(d.sugVc4, d.sugVc4Gross || 0), comm: sugPairHtml(d.sugComm, d.sugCommGross || 0), note: isTl ? `TL-level = TL avg/day × ${d.days} din − TL stock = <b>stock ke baad</b> · without stock = avg/day × ${d.days} · agents ka jod: VC4 <b>${fmt(d.sumAgentVc4)}</b> (w/o ${fmt(d.sumAgentVc4Gross || 0)}) · Comm <b>${fmt(d.sumAgentComm)}</b> (w/o ${fmt(d.sumAgentCommGross || 0)})` : `Suggested = avg/day × ${d.days} din − stock = <b>stock ke baad</b> · without stock ghataye = avg/day × ${d.days}` };
   }
 
   const coverBadge = (c) => (c == null ? '<span class="dim">—</span>' : `<span class="badge ${c < 7 ? 'red' : c < 15 ? 'amber' : 'green'}">${fmt(c, true)} din</span>`);
@@ -2292,7 +2292,7 @@ window.FF = window.FF || {};
 
   /** 🧑‍💼 TL ke agents — TL ki APNI row sabse upar alag dikhti hai (asli sheets me TL bhi apni team ki
    *  ek "agent" row hota hai) aur neeche footer reconcile karta hai: agents ka jod + TL ka own = TL total.
-   *  Isse TL ka stock "agents ke sath" wali line me dobara nahi judta (double count fix) aur har stock cell
+   *  Isse TL ka stock "agents ke sath" wali line me not again judta (double count fix) aur har stock cell
    *  click par wahi detail khulti hai jo number dikha raha hai. */
   function tlAgentsTable(pr) {
     const d = pr.dispatch || {}, ts = pr.tlStock || {}, s = pr.stock || {}, t = pr.totals || {}, m = pr.months || {};
@@ -2394,7 +2394,7 @@ window.FF = window.FF || {};
         sugVc4: combinedSug.vc4, sugComm: combinedSug.comm,
         sugVc4Gross: combinedSug.vc4Gross, sugCommGross: combinedSug.commGross
       }, 'row-total', tlSpec);
-    return `<section class="mp-sec" data-mp-sec="agents"><h4>🧑‍💼 TL ke agents · ${fmt(rows.length)}${selfA ? ' <span class="dim small">+ TL (apna stock alag)</span>' : ''}</h4><p class="dim small">Har number par click → agent ki detail (stock / last month / is month → class → din → tag-barcode). Sug. = avg/day × ${d.days} din · <b>stock ke baad</b> (net)${sugMode() === 'both' ? ' · <span class="sug-wo-inline">w/o stock = bina stock ghataye (gross)</span>' : ''} · <span class="mp-linkish" data-kpi="${esc(`src=${pr.ch}&scope=people&tl=${encodeURIComponent(pr.name)}&self=0&sort=stock`)}" role="button" tabindex="0" title="Poora agents list">Poori list 👉</span></p><div class="table-wrap tall"><table class="tbl compact mp-agents-tbl"><thead>${head}</thead><tbody>${selfA ? rowHtml(selfA) : ''}${rows.map(rowHtml).join('')}</tbody><tfoot>${agentsFoot}${ownFoot}${totFoot}</tfoot></table></div>${note}${agentClassMatrix(pr)}</section>`;
+    return `<section class="mp-sec" data-mp-sec="agents"><h4>🧑‍💼 TL ke agents · ${fmt(rows.length)}${selfA ? ' <span class="dim small">+ TL (apna stock alag)</span>' : ''}</h4><p class="dim small">Har number par click → agent ki detail (stock / last month / is month → class → din → tag-barcode). Sug. = avg/day × ${d.days} din · <b>stock ke baad</b> (net)${sugMode() === 'both' ? ' · <span class="sug-wo-inline">w/o stock = without stock ghataye (gross)</span>' : ''} · <span class="mp-linkish" data-kpi="${esc(`src=${pr.ch}&scope=people&tl=${encodeURIComponent(pr.name)}&self=0&sort=stock`)}" role="button" tabindex="0" title="Poora agents list">Poori list 👉</span></p><div class="table-wrap tall"><table class="tbl compact mp-agents-tbl"><thead>${head}</thead><tbody>${selfA ? rowHtml(selfA) : ''}${rows.map(rowHtml).join('')}</tbody><tfoot>${agentsFoot}${ownFoot}${totFoot}</tfoot></table></div>${note}${agentClassMatrix(pr)}</section>`;
   }
 
   /** 🎯 Group table ke liye bins — GV me sheet-first (pr.groupBins), FF me tag-ledger (pr.classBins). */
@@ -2413,7 +2413,7 @@ window.FF = window.FF || {};
       stock: groupBinsOf((pr.classes || []), 'stock')
     };
   }
-  /** 📑 Sheet vs tag-ledger ka farq ek hi jagah se — class table aur group table dono me dikhta hai. */
+  /** 📑 Sheet vs tag-ledger ka farq ek hi jagah se — class table aur group table dono me is shown. */
   function reconLine(bins) {
     return ['last', 'cur'].map((period) => {
       const b = bins && bins[period];
@@ -2548,7 +2548,7 @@ window.FF = window.FF || {};
       ? `<span class="mp-part own" data-kpi="${esc(`${ownBase}&part=own`)}" role="button" tabindex="0" title="TL (own) stock only — click to see the rows there">Own ${fmt(ts.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${ownBase}&part=team`)}" role="button" tabindex="0" title="Agents with stock only — click to see the rows there">agents ${fmt(ts.agents.total)}</span>`
       : tlStockLine;
     const OWN_SRC = { detail: 'stock detail me TL ki APNI rows se', report: 'REPORT ki TL row se', 'snapshot-team': "sheet ke 'TL stock' total me se agents ka jod ghatane se" };
-    const stockNote = isTl ? `<p class="mp-note stock">📦 <b>Stock ka hisaab</b> — TL with <b>${fmt((ts.own || {}).total)}</b> + agents with <b>${fmt((ts.agents || {}).total)}</b> = TL total <b>${fmt(s.total)}</b> (VC4 ${fmt(s.vc4)} · Commercial ${fmt(s.comm)}). Own ${esc(OWN_SRC[split.ownFrom] || 'TL with abhi koi no stock')}; agents ka jod ${split.membersFrom === 'detail' ? 'stock detail rows' : 'REPORT agent rows'} se${split.rollupOwnRow ? ' · ⚠️ sheet me TL ki row poore team ka rollup thi, use ALAG se nahi joda (warna TL ka stock do baar judta)' : ''}${split.snapshot && split.snapshot.total ? ` · sheet ka "TL's stock" <b>${fmt(split.snapshot.total)}</b>${Math.abs(num(split.snapshot.total) - num(s.total)) <= 1 ? ' ✓ match' : ` (profile ${fmt(s.total)} — rows load hote hi set hoga)`}` : ''} <span class="dim">— no double count: own + agents = total.</span></p>` : '';
+    const stockNote = isTl ? `<p class="mp-note stock">📦 <b>Stock ka hisaab</b> — TL with <b>${fmt((ts.own || {}).total)}</b> + agents with <b>${fmt((ts.agents || {}).total)}</b> = TL total <b>${fmt(s.total)}</b> (VC4 ${fmt(s.vc4)} · Commercial ${fmt(s.comm)}). Own ${esc(OWN_SRC[split.ownFrom] || 'TL with abhi koi no stock')}; agents ka jod ${split.membersFrom === 'detail' ? 'stock detail rows' : 'REPORT agent rows'} se${split.rollupOwnRow ? ' · ⚠️ sheet me TL ki row poore team ka rollup thi, use ALAG se nahi joda (warna TL ka stock do baar judta)' : ''}${split.snapshot && split.snapshot.total ? ` · sheet ka "TL's stock" <b>${fmt(split.snapshot.total)}</b>${Math.abs(num(split.snapshot.total) - num(s.total)) <= 1 ? ' ✓ match' : ` (profile ${fmt(s.total)} — will be set as soon as rows load)`}` : ''} <span class="dim">— no double count: own + agents = total.</span></p>` : '';
     const headTop = `<div class="mp-head">
       <span class="ms-avatar">${esc(pr.name.slice(0, 1).toUpperCase())}</span>
       <div class="mp-id"><b>${esc(pr.name)}</b><small>${esc(pr.channel)} · ${isTl ? 'Team Leader' : 'Agent'}${pr.id ? ` · ID ${esc(pr.id)}` : ''}${pr.direct ? ` · <span class="direct-chip">🚫 ${esc(pr.directLabel || 'Direct')}</span>` : ''}</small></div>
@@ -2687,14 +2687,14 @@ window.FF = window.FF || {};
       ['Stock VC4', s.vc4], ['Stock Commercial', s.comm], ['Stock total', s.total], ['TL stock total', ts.has ? ts.total : ''],
       ...(ts.own && ts.agents ? [['TL own stock (TL with)', ts.own.total], ['TL agents stock (agents with)', ts.agents.total], ['Stock formula', 'own + agents = TL total (no double count)']] : []),
       ['Stock hisaab (source)', (/tl$/.test(pr.kind) && pr.stockSplit ? `${pr.stockSplit.ownFrom || 'none'}${pr.stockSplit.rollupOwnRow ? ' · report TL row = team rollup (alag se nahi joda)' : ''}` : '')],
-      ['Run-rate basis', `issued ÷ ${(pr.calc && pr.calc.total.elapsed) || ''} din (${U.basisText(pr.ch, b)})`], ['Avg VC4/day', d.avgVc4], ['Suggested VC4' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugVc4], ['Suggested VC4 · bina stock (gross)', d.sugVc4Gross || 0], ['Suggested Commercial' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugComm], ['Suggested Commercial · bina stock (gross)', d.sugCommGross || 0],
+      ['Run-rate basis', `issued ÷ ${(pr.calc && pr.calc.total.elapsed) || ''} din (${U.basisText(pr.ch, b)})`], ['Avg VC4/day', d.avgVc4], ['Suggested VC4' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugVc4], ['Suggested VC4 · without stock (gross)', d.sugVc4Gross || 0], ['Suggested Commercial' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugComm], ['Suggested Commercial · without stock (gross)', d.sugCommGross || 0],
       ['Total run-rate/day', pr.calc ? pr.calc.total.rate : ''], ['Total required (× days)', pr.calc ? pr.calc.total.required : ''], ['Total dispatch WITH stock', pr.calc ? pr.calc.total.net : ''], ['Total dispatch W/O stock', pr.calc ? pr.calc.total.gross : ''], ['Total cover (days)', pr.calc && pr.calc.total.cover != null ? pr.calc.total.cover : ''], ['Issued this month', t.curTotal], ['Issued last month', t.lastTotal], ['', ''], ['Class', `${(pr.months || {}).last || 'Last'} | ${(pr.months || {}).cur || 'This'} | Stock`]];
     (pr.classes || []).forEach((r) => rows.push([r.cls, r.last, r.cur, r.stock]));
     rows.push(['GRAND TOTAL', g.total.last || t.lastTotal || 0, g.total.cur || t.curTotal || 0, g.total.stock || s.total || 0]);
     const E = tlExport(pr);
     if (E.list.length) {
       rows.push(['', '']);
-      rows.push(['Agent', 'ID', 'Mobile', 'Priority', 'VC4 stock', 'Comm stock', 'Last', 'This', 'Sug VC4 (stock −)', 'Sug VC4 (bina stock)', 'Sug Comm (stock −)', 'Sug Comm (bina stock)']);
+      rows.push(['Agent', 'ID', 'Mobile', 'Priority', 'VC4 stock', 'Comm stock', 'Last', 'This', 'Sug VC4 (stock −)', 'Sug VC4 (without stock)', 'Sug Comm (stock −)', 'Sug Comm (without stock)']);
       E.list.forEach((a) => rows.push([a.isSelf ? `👤 ${a.name} (TL own stock — not in the agents sum)` : a.name, a.id, canContacts() ? a.mobile : '', a.priority, a.stockVc4, a.stockComm, a.last, a.cur, a.sugVc4, a.sugVc4Gross || 0, a.sugComm, a.sugCommGross || 0]));
       rows.push(['AGENTS TOTAL', `${E.rows.length} Agents`, '', '', E.sum('stockVc4'), E.sum('stockComm'), E.sum('last'), E.sum('cur'), d.sumAgentVc4 || 0, d.sumAgentVc4Gross || 0, d.sumAgentComm || 0, d.sumAgentCommGross || 0]);
       rows.push(['+ HELD BY TL (OWN)', E.selfA ? 'TL ki apni row' : 'sheet ke snapshot se', '', '', E.own.vc4, E.own.comm, '', '', d.sumSelfVc4 || 0, d.sumSelfVc4Gross || 0, d.sumSelfComm || 0, d.sumSelfCommGross || 0]);
@@ -2709,10 +2709,10 @@ window.FF = window.FF || {};
     if (canContacts() && pr.mobile) lines.push(`📞 ${pr.mobile}`);
     if (!/tl$/.test(pr.kind) && pr.tl && pr.tl.name && !pr.direct) lines.push(`TL: ${pr.tl.name}`);
     lines.push(`Priority: ${pr.priority || '—'}${pr.tagRequired ? ' · 🏷️ TAG REQUIRED' : ''}`);
-    lines.push(`Stock: ${U.fmt(s.total)}${ts.own && ts.agents ? ` (TL with ${U.fmt(ts.own.total)} + agents with ${U.fmt(ts.agents.total)} — TL ki row alag, double count nahi)` : ''} (VC4 ${U.fmt(s.vc4)} · Comm ${U.fmt(s.comm)})`);
+    lines.push(`Stock: ${U.fmt(s.total)}${ts.own && ts.agents ? ` (TL with ${U.fmt(ts.own.total)} + agents with ${U.fmt(ts.agents.total)} — the TL row is separate, no double count)` : ''} (VC4 ${U.fmt(s.vc4)} · Comm ${U.fmt(s.comm)})`);
     if (pr.growthNum !== null && pr.growthNum !== undefined) lines.push(`📈 Growth: ${pr.growthNum >= 0 ? '+' : ''}${pr.growthNum.toFixed(1)}%${b.shortLabel ? ` (till ${b.shortLabel})` : ''} · expected month-end ${U.fmt(p.total)}`);
     lines.push(`${pr.tagRequired ? 'Tags needed' : 'Suggested dispatch'} (${d.days} din): VC4 ${U.fmt(d.sugVc4)} · Comm ${U.fmt(d.sugComm)} — stock ke baad`);
-    lines.push(`Bina stock ghataye: VC4 ${U.fmt(d.sugVc4Gross || 0)} · Comm ${U.fmt(d.sugCommGross || 0)}`);
+    lines.push(`Without subtracting stock: VC4 ${U.fmt(d.sugVc4Gross || 0)} · Comm ${U.fmt(d.sugCommGross || 0)}`);
     if (pr.calc) lines.push(`Run-rate ${U.fmt(pr.calc.total.rate, true)}/day (÷ ${pr.calc.total.elapsed} din) · All tags: with stock ${U.fmt(pr.calc.total.net)} · w/o stock ${U.fmt(pr.calc.total.gross)}${pr.calc.total.cover != null ? ` · cover ${U.fmt(pr.calc.total.cover, true)} din` : ''}`);
     lines.push(`Issued: this month ${U.fmt(t.curTotal)}${b.shortLabel ? ` (till ${b.shortLabel})` : ''} · last month ${U.fmt(t.lastTotal)}`);
     (pr.classes || []).slice(0, 12).forEach((r) => lines.push(`• ${r.cls}: ${U.fmt(r.last)} → ${U.fmt(r.cur)} (stock ${U.fmt(r.stock)})`));
@@ -3124,7 +3124,7 @@ window.FF = window.FF || {};
     };
     const agents = list.filter((r) => !r.isTl);
     const foot = o.footer === false ? '' : `<tfoot>
-      <tr class="row-total"><td colspan="2"><b>${esc(o.footerLabel || 'GRAND TOTAL — agents')}</b><small class="cell-sub">${fmt(agents.length)} agents · TL rows = own + agents (rollup, isliye jod me nahi)</small></td>
+      <tr class="row-total"><td colspan="2"><b>${esc(o.footerLabel || 'GRAND TOTAL — agents')}</b><small class="cell-sub">${fmt(agents.length)} agents · TL rows = own + agents (rollup, so not in the sum)</small></td>
         <td class="num"><b>${fmt(U.sum(agents, (r) => r.stock))}</b></td>
         <td class="num"><b>${fmt(U.sum(agents, (r) => r.cur))}</b></td>
         <td class="num"><b>${fmt(U.sum(agents, (r) => r.last))}</b></td>

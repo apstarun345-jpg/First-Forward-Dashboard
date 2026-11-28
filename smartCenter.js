@@ -178,7 +178,7 @@ window.FF = window.FF || {};
         <div><b>${x.kind === 'tl' ? 'TL ' : ''}${esc(x.name)}</b><p>${chn} · pichhle ${BASE} din avg ${x.baseAvg.toFixed(1)}/din → last ${RECENT} din ${x.recAvg.toFixed(1)}/din · ~${x.lost} tags kam${x.kind === 'agent' && x.tl ? ` · TL ${esc(x.tl)}` : ''}</p></div>
         <span class="pc">▼ ${x.drop}%</span></a>`;
     };
-    return `<div class="sc-alerts${collapsed ? ' collapsed' : ''}"><div class="sc-alerts-h" data-sc-toggle title="Collapse / expand"><span class="sc-dot"></span>Sudden drop · ${list.length} ${list.length === 1 ? 'alert' : 'alerts'} <small style="font-weight:600;color:#64748b">Direct agents + TLs</small><span class="chev">▾</span></div><div class="sc-alerts-body">${top.map(row).join('')}${list.length > top.length ? `<div class="sc-more">+ ${list.length - top.length} aur — Anomaly Detective / Performance me dekho</div>` : ''}</div></div>`;
+    return `<div class="sc-alerts${collapsed ? ' collapsed' : ''}"><div class="sc-alerts-h" data-sc-toggle title="Collapse / expand"><span class="sc-dot"></span>Sudden drop · ${list.length} ${list.length === 1 ? 'alert' : 'alerts'} <small style="font-weight:600;color:#64748b">Direct agents + TLs</small><span class="chev">▾</span></div><div class="sc-alerts-body">${top.map(row).join('')}${list.length > top.length ? `<div class="sc-more">+ ${list.length - top.length} and — see in Anomaly Detective / Performance</div>` : ''}</div></div>`;
   }
 
   function shell(dispHtml, alerts, note) {
@@ -252,7 +252,7 @@ window.FF = window.FF || {};
         : `A new complaint arrived${e.vrn ? ` · ${esc(e.vrn)}` : ''}${e.desc ? ` · ${esc(e.desc)}` : ''}`;
       return `<a class="sc-ce" href="#/complaints" title="Open Agents Complaints Summary"><span class="ic">${e.t === 'deduct' ? '💸' : '🆕'}</span>
         <div><b>${who}</b> <span class="sc-st ${stCls(e.status)}">${esc(e.status)}</span><p>${ch} · Case ${esc(e.caseNo)} · ${line}</p></div>
-        <div class="rt"><time>${ago(e.at)} pehle</time>${mailBadge(e.mail)}</div></a>`;
+        <div class="rt"><time>${ago(e.at)} ago</time>${mailBadge(e.mail)}</div></a>`;
     };
     // v3.125.502 — Home par sirf 2 complaints; remaining arrow (▾) dabane par khulti hain (khula/band yaad rehta hai)
     const FIRST = 2, shown = ev.slice(0, FIRST), rest = ev.slice(FIRST, 12);

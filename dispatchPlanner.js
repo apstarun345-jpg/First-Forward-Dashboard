@@ -466,7 +466,7 @@ FF.pages = FF.pages || {};
     const t = agg(list);
     const label = view === 'tls' ? 'TLs' : 'agents';
     const foot = list.length ? `<tfoot><tr class="row-total"><td></td><td></td><td colspan="${view === 'tls' ? 1 : 1}">Total · ${fmt(list.length)} ${label}</td><td class="num">${view === 'tls' ? fmt(U.sum(list, (r) => r.agents)) : ''}</td>${view !== 'tls' && canMob() ? '<td></td>' : ''}<td></td><td class="num">${fmt(t.last)}</td><td class="num">${fmt(t.cur)}</td><td class="num">${fmt(t.rate, true)}</td><td class="num">${fmt(t.required)}</td><td class="num">${fmt(t.stock)}</td><td></td><td class="num dp2-hot1">${fmt(t.net)}</td><td class="num dp2-hot2">${fmt(t.netA)}</td><td class="num dp2-hot2">${fmt(t.netB)}</td><td class="num">${coverCell(t.coverA)}</td><td class="num">${coverCell(t.coverB)}</td><td></td></tr></tfoot>` : '';
-    const body = shown.map((r, i) => rowHtml(r, i, view)).join('') || `<tr><td colspan="${view !== 'tls' && canMob() ? 18 : 17}"><div class="empty-state">Is filter par koi ${label === 'TLs' ? 'TL' : 'agent'} not found<br><span class="dim small">Clear the filters and check</span></div></td></tr>`;
+    const body = shown.map((r, i) => rowHtml(r, i, view)).join('') || `<tr><td colspan="${view !== 'tls' && canMob() ? 18 : 17}"><div class="empty-state">On this filter any ${label === 'TLs' ? 'TL' : 'agent'} not found<br><span class="dim small">Clear the filters and check</span></div></td></tr>`;
     return `<div class="table-wrap dp2-wrap"><table class="dp2-table">${head(view)}<tbody>${body}</tbody>${foot}</table></div>
       ${list.length > shown.length ? `<div class="dp2-more"><button class="btn small" data-dp-more="1">⬇ Show more (${fmt(list.length - shown.length)} remaining)</button><span class="dim small">Showing ${fmt(shown.length)} / ${fmt(list.length)} · sorting sorts the whole list</span></div>` : ''}`;
   }
@@ -691,7 +691,7 @@ FF.pages = FF.pages || {};
     const mailDay = Number.isInteger(Number(savedMail.day)) ? Number(savedMail.day) : 1;
     const opt = (value, label, selected) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`;
     const mailScheduleHtml = canSchedule ? `<section class="card dp-mail-card" id="dp2-mail-card">
-      <div class="card-head"><div><h3>📧 Schedule a dispatch plan email</h3><small class="dim">Choose the data, recipients and delivery time · server par save hota hai</small></div><span class="badge ${savedMail.enabled ? 'green' : 'gray'}">${savedMail.enabled ? 'SCHEDULE ON' : 'SCHEDULE OFF'}</span></div>
+      <div class="card-head"><div><h3>📧 Schedule a dispatch plan email</h3><small class="dim">Choose the data, recipients and delivery time · saved on the server</small></div><span class="badge ${savedMail.enabled ? 'green' : 'gray'}">${savedMail.enabled ? 'SCHEDULE ON' : 'SCHEDULE OFF'}</span></div>
       <div class="dp-mail-body">
         <div class="dp-mail-grid">
           <label class="fld dp-mail-recipients"><span>Recipients <small>(comma / semicolon separated)</small></span><input class="input" id="dp2-email-to" type="text" value="${esc(savedMail.recipients || authSettings.email?.to || '')}" maxlength="1200" placeholder="manager@example.com, ops@example.com"></label>
@@ -835,7 +835,7 @@ FF.pages = FF.pages || {};
       <div id="dp2-kpis" class="dp2-kpis"></div>
       <div id="dp2-classmix"></div>
       <section class="card dp2-card"><div class="card-head"><h3 id="dp2-title"></h3><span class="dim small" id="dp2-sub"></span></div><div id="dp2-table"></div></section>
-      <p class="foot-note">Direct agents (GV: TL ID + TL Name khaali · FF: TL Name APS) ko no stock jaata — unki qty <b>tags</b> me hai (High/Medium need). Row / TL naam / KPI par click karo → drawer.</p>`;
+      <p class="foot-note">No stock goes to Direct agents (GV: TL ID + TL Name empty · FF: TL Name APS) — their qty <b>tags</b> is in (High/Medium need). Click a row / TL name / KPI → drawer.</p>`;
 
     const ctx = { byUid: new Map(), allTls, list: [], view: state.view, calc: (list) => list.map((r) => withCalc(r, state.basis)) };
     [...agents, ...allTls].forEach((r) => ctx.byUid.set(r.uid, r));
@@ -911,7 +911,7 @@ FF.pages = FF.pages || {};
         <span class="dp2-sel-sum">Required <b>${fmt(t.required)}</b> · WITH stock <b>${fmt(t.net)}</b> · W/O <b>${fmt(t.gross)}</b></span>
         <span class="dp2-sel-actions">
           <button class="btn small" data-dp-sel="all">☑ Visible select</button>
-          <button class="btn small" data-dp-sel="needy">Jinko dispatch chahiye</button>
+          <button class="btn small" data-dp-sel="needy">Those who need dispatch</button>
           <button class="btn small" data-dp-sel="csv">⬇ CSV</button>
           <button class="btn small" data-dp-sel="xlsx">⬇ Excel</button>
           <button class="btn small" data-dp-sel="wa">📲 WhatsApp</button>

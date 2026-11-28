@@ -118,17 +118,17 @@ window.FF = window.FF || {};
     el.innerHTML = `<div class="la-consent-card" role="alertdialog" aria-modal="true" aria-label="Live Assist request">
       <div class="la-consent-icon" aria-hidden="true">🎙️</div>
       <h2>Live Assist request</h2>
-      <p><b>${esc(s.adminName)}</b> (admin) aapse abhi live baat karna chahte hain.</p>
+      <p><b>${esc(s.adminName)}</b> (admin) wants to talk live with you now.</p>
       <ul>
         <li>${s.mode === 'video' ? 'Aapki <b>awaaz + camera</b>' : 'Only yours <b>awaaz</b>'} admin ko live jayegi.</li>
-        <li>Aapki haan ke bina nothing chalega — browser mic/camera permission bhi poochega.</li>
-        <li>Session chalu rehte upar <b>🔴 LIVE</b> indicator dikhega — wahan se kabhi bhi End kar sakte ho.</li>
+        <li>Nothing will run without your yes — the browser will also ask for mic/camera permission.</li>
+        <li>Session chalu rehte upar <b>🔴 LIVE</b> indicator will show — you can End it any time from there.</li>
       </ul>
       <div class="la-consent-btns">
         <button type="button" class="btn primary la-accept">✅ Allow</button>
         <button type="button" class="btn la-decline">❌ Decline</button>
       </div>
-      <small class="dim">60 second me jawab nahi diya to request apne aap cancel ho jayegi.</small>
+      <small class="dim">If you do not answer in 60 seconds the request is cancelled automatically.</small>
     </div>`;
     document.body.appendChild(el);
     st.consentEl = el;
@@ -315,12 +315,12 @@ window.FF = window.FF || {};
         <h3>🎙️ Live Assist — ${esc(s.userName)}</h3>
         <button type="button" class="la-admin-x" aria-label="Close">✕</button>
       </div>
-      <div class="la-admin-status"><span class="la-spinner"></span> <span data-la-status>Request bheji gayi — user ki marzi ka wait hai…</span></div>
-      <div class="la-admin-note dim small">User ko consent popup dikha hai. ${s.mode === 'video' ? 'Awaaz + video' : 'Voice only'} aayegi jab wo <b>Allow</b> karega. Bina uski haan ke nothing milega.</div>
+      <div class="la-admin-status"><span class="la-spinner"></span> <span data-la-status>Request sent — waiting for the user consent…</span></div>
+      <div class="la-admin-note dim small">The user has been shown a consent popup. ${s.mode === 'video' ? 'Awaaz + video' : 'Voice only'} aayegi jab wo <b>Allow</b> will. Nothing is available without their yes.</div>
       <div class="la-player-wrap" data-la-player hidden>
         <video data-la-video autoplay playsinline ${s.mode === 'video' ? '' : 'style="display:none"'}></video>
         <audio data-la-audio autoplay ${s.mode === 'video' ? 'style="display:none"' : ''}></audio>
-        <button type="button" class="btn primary la-play" data-la-play hidden>▶️ Sound chalu karo</button>
+        <button type="button" class="btn primary la-play" data-la-play hidden>▶️ Turn the sound on</button>
       </div>
       <div class="la-admin-btns">
         <button type="button" class="btn small danger" data-la-end>⏹ End session</button>

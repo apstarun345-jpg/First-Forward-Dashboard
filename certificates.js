@@ -45,7 +45,7 @@ window.FF = window.FF || {};
       <div class="cert-frame">
         <div class="cert-brand">${escHtml(o.brand || 'First Forward')} <span>· FASTag Champions</span></div>
         <h1 class="cert-title">Certificate of Achievement</h1>
-        <p class="cert-sub">Ye pramaan-patra pradan kiya jata hai</p>
+        <p class="cert-sub">This certificate is awarded</p>
         <div class="cert-name">${escHtml(o.name)}</div>
         <p class="cert-line">${escHtml(role)} · ${escHtml(o.channel || '')} channel · ID <b>${escHtml(o.id || '—')}</b><br>
           ne <b>${escHtml(o.monthLabel || '')}</b> me <b>${escHtml(o.category || 'Top Issuance')}</b> category me<br>

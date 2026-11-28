@@ -341,7 +341,7 @@ window.FF = window.FF || {};
     };
     const html = sect('👤 Agents', (d) => !d.tl && !d.sum) + sect('👥 TLs', (d) => d.tl) + sect('📊 Totals', (d) => d.sum);
     panel = U.h(`<div class="ms-panel" id="sq-panel" role="dialog" aria-modal="true"><div class="ms-panel-backdrop" data-sq-close></div>
-      <div class="ms-panel-box"><div class="ms-panel-head"><div><span class="ms-panel-kicker">❓ Sawaal</span><h2>Saare sawaal</h2><small class="dim">Button dabao → turant jawab. Search box me "top 20 vc4 gv" jaisa bhi likh sakte ho.</small></div>
+      <div class="ms-panel-box"><div class="ms-panel-head"><div><span class="ms-panel-kicker">❓ Sawaal</span><h2>Saare sawaal</h2><small class="dim">Press a button → instant answer. You can also type something like "top 20 vc4 gv" in the search box.</small></div>
       <div class="btn-row"><button class="btn small" data-sq-close>✕ Close</button></div></div><div class="ms-panel-body">${html}</div></div></div>`);
     document.body.appendChild(panel);
     document.body.classList.add('no-scroll');

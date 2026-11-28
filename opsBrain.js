@@ -285,7 +285,7 @@
     const seenAg = new Set();
     return out.filter((x) => { if (!x.a) return true; const k = `${x.a.ch}|${NK(x.a.name)}`; if (seenAg.has(k)) return false; seenAg.add(k); return true; });
   }
-  /** Duplicate rokna: jo alert critical 3 ghante / remaining 8 ghante me dikh chuka (same id), dobara nahi.
+  /** Duplicate rokna: jo alert critical 3 ghante / remaining 8 ghante me dikh chuka (same id), not again.
    *  Chunna (peek) aur "dikh gaya" (commit — robot ne sach me dikhaya) alag — rotation me sirf dekhne se seen nahi hota. */
   function nextAlert(sev) {
     const seen = LS.get(K.seen, {}), now = Date.now();
@@ -431,7 +431,7 @@
     const rows = [{ name: `Month end: ~${fmt(P.exp)}`, sub: `range ${fmt(P.lo)}–${fmt(P.hi)} · last month ${fmt(P.prevFull)} (${sgn(P.vsPrev)}) · confidence ${P.conf}`, val: P.conf, tone: P.vsPrev >= 0 ? 'up' : 'down' }];
     P.risk.slice(0, 2).forEach((r) => rows.push({ name: `😴 ${r.name} may be inactive`, sub: `first 10 days ${fmt(r.p10)} · pichhle 5 din ${fmt(r.r5)} · confidence ${r.conf}`, val: '7 din', tone: 'down' }));
     P.stockOut.slice(0, 2).forEach((s) => rows.push({ name: `⏳ ${s.a.name} ka stock`, sub: `~${s.days}days to run out (${fmt(s.a.stock)} / roz ${r1(s.a.rate)}) · confidence ${s.conf}`, val: `${s.days} din`, tone: 'warn' }));
-    return { key: `ops:pred:${P.S.last}`, mood: 'curious', icon: '🔮', title: 'Aage kya hoga (prediction)', view: 'list', head: `Pichhle 7 din ki speed ~${fmt(P.avg)}/din, ${P.left} days left`, rows,
+    return { key: `ops:pred:${P.S.last}`, mood: 'curious', icon: '🔮', title: 'What happens next (prediction)', view: 'list', head: `Pichhle 7 din ki speed ~${fmt(P.avg)}/din, ${P.left} days left`, rows,
       say: `इस रफ़्तार से महीने के अंत तक लगभग ${fmt(P.exp)} टैग्स, कॉन्फ़िडेंस ${P.conf === 'High' ? 'हाई' : P.conf === 'Medium' ? 'मीडियम' : 'लो'}।` };
   }
   // ---------------------------------------------------------------- morning briefing (roz ek baar, 8 baje ke baad)
@@ -481,8 +481,8 @@
       ${row('📞 Calls / 💬 WhatsApp', `${fmt(T.calls)} / ${fmt(T.was)}`)}${row('📌 Follow-ups', `Open ${T.follows.open} · Overdue ${T.follows.overdue} · Done ${T.follows.done}`)}
       ${row('👍 / 👎 Feedback', `${fmt(T.fbUp)} / ${fmt(T.fbDown)}${T.muted.length ? ` · kam dikhaye: ${esc(T.muted.join(', '))}` : ''}`)}
       ${row('🕵️ Data quality scan', T.dq.n == null ? (T.dq.err ? `<span class="ops-bad">${esc(T.dq.err)}</span>` : 'has not run yet') : `${ago(T.dq.at)} · ${T.dq.n} problems (${T.dq.hi} high)`)}${row('🟦 FF data', fage(T.fresh.ff))}${row('🟩 GV data', fage(T.fresh.gv))}</table>
-      <div class="ops-tw-f"><button type="button" class="ops-btn" data-ops-run>▶ Abhi scan karo</button><button type="button" class="ops-btn" data-ops-follow>📌 Follow-ups</button><button type="button" class="ops-btn" data-ops-brief>🗞 Briefing</button></div>
-      <small>Counters is browser ke hain. Robot koi kaam apne aap nahi karta — sirf sujhaata hai.</small></div>`;
+      <div class="ops-tw-f"><button type="button" class="ops-btn" data-ops-run>▶ Scan now</button><button type="button" class="ops-btn" data-ops-follow>📌 Follow-ups</button><button type="button" class="ops-btn" data-ops-brief>🗞 Briefing</button></div>
+      <small>The counters belong to this browser. The robot does not do anything by itself — it only suggests.</small></div>`;
     let ov = document.getElementById('ops-tower');
     if (!ov) { ov = document.createElement('div'); ov.id = 'ops-tower'; ov.className = 'ops-ov'; document.body.appendChild(ov); }
     ov.innerHTML = html; ov.hidden = false;

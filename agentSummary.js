@@ -655,7 +655,7 @@ FF.pages = FF.pages || {};
       `• Current Month (${p.curYm || 'MTD'}): *${fmt(t.curTotal)}* (VC4: ${fmt(t.curVc4)} · Comm: ${fmt(t.curComm)})`,
       `• Last Month (${p.lastYm || 'Prev'}): *${fmt(t.lastTotal)}* (VC4: ${fmt(t.lastVc4)} · Comm: ${fmt(t.lastComm)})`,
       `• Growth: *${t.growth == null ? '—' : `${t.growth >= 0 ? '+' : ''}${t.growth.toFixed(1)}%`}* · Expected Month-End: *${fmt(p.expected)}* (Run-rate: ${fmt(p.runRate, true)}/day)`,
-      `• Stock in Hand: *${fmt(t.stockTotal)}*${r.isTl && S.has ? ` (TL with ${fmt(S.own.total)} + agents with ${fmt(S.ag.total)} — TL ki row alag, double count nahi)` : ''} (VC4: ${fmt(t.stockVc4)} · Comm: ${fmt(t.stockComm)})`
+      `• Stock in Hand: *${fmt(t.stockTotal)}*${r.isTl && S.has ? ` (TL with ${fmt(S.own.total)} + agents with ${fmt(S.ag.total)} — the TL row is separate, no double count)` : ''} (VC4: ${fmt(t.stockVc4)} · Comm: ${fmt(t.stockComm)})`
     ].filter((x, i) => i !== 1 || Boolean(x));
 
     if ((p.classTable || []).length) {
@@ -938,7 +938,7 @@ FF.pages = FF.pages || {};
     const al = agentAlerts(r.p, r.isTl);
     if (!r.isTl) {
       const t = r.p.totals || {};
-      if (al.drop.length) return `<div class="as-strip bad">⚠️ <b>MTD drop warning:</b> this month <b>${fmt(t.curTotal)}</b> vs last month <b>${fmt(t.lastTotal)}</b> (${t.growth.toFixed(0)}%) — TL se baat karein 📞</div>`;
+      if (al.drop.length) return `<div class="as-strip bad">⚠️ <b>MTD drop warning:</b> this month <b>${fmt(t.curTotal)}</b> vs last month <b>${fmt(t.lastTotal)}</b> (${t.growth.toFixed(0)}%) — talk to the TL 📞</div>`;
       if (al.stars.length) return `<div class="as-strip good">🌟 <b>Shandaar performance!</b> MTD <b>${fmt(t.curTotal)}</b> — last month se <b>+${t.growth.toFixed(0)}%</b> up 🎉</div>`;
       return '';
     }
@@ -1068,7 +1068,7 @@ FF.pages = FF.pages || {};
     const packBtns = can('export') ? `<span class="as-pack-btns"><button class="btn small" data-as-pack="xlsx" title="Poore team ki ek Excel workbook (Summary + har agent ki sheet)">👥 Team Pack Excel</button><button class="btn small primary" data-as-pack="pdf" title="Poore team ki ek combined PDF (TL + har agent ka page)">👥 Team Pack PDF</button></span>` : '';
     return `<div class="card" style="margin-top:14px">
         <div class="card-head"><h3>🧑‍💼 Team Agents (${fmt(S.agents.length)})${S.self ? ' · TL own stock separately row me' : ''} — click any agent to open their summary</h3>${packBtns}</div>
-        <p class="dim small" style="margin:0 14px 6px">Agents ka jod + TL with (own) = TL total — TL ki row agents ke jod me dobara nahi judti. Kisi bhi stock number par click → wahin ki detail.</p>
+        <p class="dim small" style="margin:0 14px 6px">Sum of agents + TL (own) = TL total — the TL row is not added again in the agents sum. Click any stock number → detail of that place.</p>
         <div class="table-wrap"><table class="tbl compact">
           <thead><tr><th>Agent</th><th>ID</th><th class="num">${esc(p.lastYm || 'Last')}</th><th class="num">${esc(p.curYm || 'MTD')}</th><th class="num">VC4</th><th class="num">Comm</th><th class="num">Growth</th><th class="num">Stock</th><th>Status</th><th>Inactive Duration</th><th></th></tr></thead>
           <tbody>${S.list.map(row).join('')}</tbody>
@@ -1152,7 +1152,7 @@ FF.pages = FF.pages || {};
       totalRow('= TL TOTAL (own + agents)', totalClassMap, t.stockTotal || S.stockTotal || 0, totalAge, stockSpec, 'row-strong')
     ].join('');
     const ageHint = age ? 'Ageing Tag Assignment ke tag allocation dates / StockDataa match se.' : 'Ageing has not loaded yet.';
-    return `<section class="card as-team-stock-card"><div class="card-head"><h3>📦 Consolidated Agent + TL stock · class-wise + ageing</h3><span class="dim small">${esc(ageHint)}</span></div><div class="table-wrap as-team-stock-wrap"><table class="tbl compact as-team-stock"><thead>${head}</thead><tbody>${rows.join('') || `<tr><td colspan="${classes.length + 4}" class="empty">Team stock holders nahi mile.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div><p class="dim small as-team-stock-note">Click class cells and stock totals → Tag Assignment detail of that holder / class. 90+d ageing = the critical ageing bucket of the dashboard.</p></section>`;
+    return `<section class="card as-team-stock-card"><div class="card-head"><h3>📦 Consolidated Agent + TL stock · class-wise + ageing</h3><span class="dim small">${esc(ageHint)}</span></div><div class="table-wrap as-team-stock-wrap"><table class="tbl compact as-team-stock"><thead>${head}</thead><tbody>${rows.join('') || `<tr><td colspan="${classes.length + 4}" class="empty">No team stock holders found.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div><p class="dim small as-team-stock-note">Click class cells and stock totals → Tag Assignment detail of that holder / class. 90+d ageing = the critical ageing bucket of the dashboard.</p></section>`;
   }
 
   function reportHtml(r) {
@@ -1631,7 +1631,7 @@ FF.pages = FF.pages || {};
       const asked = params && (params.name || params.q);
       if (asked && !matchPeople(state.list, asked)[0]) U.toast(`“${asked}” ${chLabel} not found in — ${isGv ? 'FF' : 'GV'} check from or verify the name`, 'warn');
       if (initial) await pick(initial);
-      else body.innerHTML = '<div class="card"><div class="card-body empty">Koi agent / TL data not found.</div></div>';
+      else body.innerHTML = '<div class="card"><div class="card-body empty">No agent / TL data found.</div></div>';
     }
     // ⚠️ Shell har page ko { title, render } object ke roop me call karta hai (app.js → FF.pages[page].render).
     // Pehle yahan bare function return ho raha tha → "FF.pages[page].render is not a function" crash.

@@ -1320,7 +1320,7 @@ window.FF = window.FF || {};
       el.className = 'fm-pill run'; el.hidden = false;
       el.innerHTML = '<div class="fm-pill-top"><span class="fm-prog-live"></span><b>🔗 Mapping in progress</b><span class="fm-pill-pct">' + pct + '%</span><button type="button" id="fm-pill-stop" title="Roko">⏹</button></div>' +
         '<div class="fm-prog-track fm-prog-track2"><i class="g" style="width:' + pctOf(p.ok, p.total) + '%"></i><i class="r" style="width:' + pctOf(p.failed, p.total) + '%"></i></div>' +
-        '<div class="fm-pill-nums"><span>' + num(p.done) + ' / ' + num(p.total) + '</span><span class="ok">✅ ' + num(p.ok) + '</span><span class="bad">❌ ' + num(p.failed) + '</span><span class="tap">Dekhne ke liye dabao ›</span></div>';
+        '<div class="fm-pill-nums"><span>' + num(p.done) + ' / ' + num(p.total) + '</span><span class="ok">✅ ' + num(p.ok) + '</span><span class="bad">❌ ' + num(p.failed) + '</span><span class="tap">Press to view ›</span></div>';
     } else if (!track.id && done && !mounted) {
       el.className = 'fm-pill ' + (done.failed ? 'warn' : 'good'); el.hidden = false;
       el.innerHTML = '<div class="fm-pill-top"><b>' + (done.failed ? '⚠️ Mapping complete' : '✅ Mapping complete') + '</b><span class="fm-pill-nums"><span class="ok">✅ ' + num(done.ok) + '</span><span class="bad">❌ ' + num(done.failed) + '</span></span><span class="tap">Open ›</span><button type="button" id="fm-pill-x" title="Close">✕</button></div>';
@@ -1585,7 +1585,7 @@ window.FF = window.FF || {};
     // 🗂️ Index pehle se ban chubelongs to ya ban raha hai — yeh live dikhta rehta hai (aur garam na ho to
     // abhi bana lo, taaki pehla lookup Google ke intezaar me na atke).
     // ⌨️ v3.78 — barcode type karte hi suggestions (Master Search ke barcode index se). Pick → barcode box me bhar jata hai,
-    // aur status me agent / TL / class dikhta hai. Target Agent ID khud nahi bharta (wo naya agent hai).
+    // aur status me agent / TL / class is shown. Target Agent ID khud nahi bharta (wo naya agent hai).
     try {
       const barBox = U.$('#fm-identifier', root);
       const kindSel = U.$('#fm-kind', root);

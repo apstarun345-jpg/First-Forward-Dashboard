@@ -171,7 +171,7 @@ FF.pages = FF.pages || {};
       ${chip('wrong', 'c6', 'Wrong VRN', n0(wr.n), [`VC4 ${n0(wr.VC4)} · VC20 ${n0(wr.VC20)} · VC5+ ${n0(wr['VC5+'])}`])}
       ${chip('chassis', 'c10', 'Chassis', n0(ch.n), [`VC4 ${n0(ch.VC4)} · VC20 ${n0(ch.VC20)} · VC5+ ${n0(ch['VC5+'])}`])}
       ${chip('avg', 'c1', 'Avg / day', n0(t.n / dayN), [`${dayN} din`])}</div>
-      <p class="dim small" style="margin:-4px 0 10px">👆 Kisi bhi box par click karo → wahi records khulenge (CSV / PDF download ke saath).</p>`;
+      <p class="dim small" style="margin:-4px 0 10px">👆 Click any box → those records will open (with CSV / PDF download).</p>`;
     const cls = group(list, (r) => r.cls, (r) => ({ cls: r.cls }));
     const stat = group(list, (r) => r.status || '—', (r) => ({ status: r.status || '—' }));
     const cst = group(list, (r) => r.cstatus || '—', (r) => ({ cstatus: r.cstatus || '—' }));
@@ -302,7 +302,7 @@ FF.pages = FF.pages || {};
     if (st.meta && st.meta.truncated) note += '<div class="gar-note">⚠️ Max 45 days at a time (the last days were cut off). Shorten the date range.</div>';
     if (st.meta && st.meta.stats) {
       const x = st.meta.stats, bad = st.rows.filter((r) => !CLS.includes(r.cls)).length, noC = st.rows.filter((r) => r.commission == null).length, direct = st.rows.filter((r) => !r.supId && !r.supName).length;
-      note += `<div class="gar-ok" style="background:#eff6ff;color:#1e3a8a">ℹ️ Date filter = <b>date_added 00:00:00 – 23:59:59 (IST)</b>. API ne ${n0(x.fetched)} records diye → ${n0(x.dupes)} repeat hataye · ${n0(x.outside)} doosre din ke alag kiye · ${n0(st.rows.length)} bache.${x.noDate ? ` ⚠️ ${n0(x.noDate)} me date_added nahi tha.` : ''}${bad ? ` ⚠️ ${n0(bad)} ki class pehchaan nahi hui.` : ''}${noC ? ` · ${n0(noC)} me commission khaali.` : ''}${direct ? ` · ${n0(direct)} bina TL (direct).` : ''}</div>`;
+      note += `<div class="gar-ok" style="background:#eff6ff;color:#1e3a8a">ℹ️ Date filter = <b>date_added 00:00:00 – 23:59:59 (IST)</b>. API ne ${n0(x.fetched)} records diye → ${n0(x.dupes)} repeat hataye · ${n0(x.outside)} doosre din ke alag kiye · ${n0(st.rows.length)} bache.${x.noDate ? ` ⚠️ ${n0(x.noDate)} had no date_added.` : ''}${bad ? ` ⚠️ ${n0(bad)} the class was not identified.` : ''}${noC ? ` · ${n0(noC)} me commission khaali.` : ''}${direct ? ` · ${n0(direct)} without TL (direct).` : ''}</div>`;
     }
     if (multiInfo.tokens.length) {
       const nf = multiInfo.tokens.filter((t) => !multiInfo.found.has(t));
@@ -452,7 +452,7 @@ FF.pages = FF.pages || {};
       </div>
       <label class="gar-lbl">🔎 Multiple search — VRN · Tag ID · Barcode/SNO · Agent ID · Customer (ek ya bahut saare, space / comma / new line se alag)</label>
       <textarea class="input gar-multi" data-gar-f="multi" placeholder="MH12AB1234&#10;34161FA820…&#10;barcode…">${esc(st.f.multi)}</textarea>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><button class="btn primary small" data-gar="search">🛰️ API se dhundo (date range se bahar bhi)</button><select class="input" id="gar-sdays" style="max-width:190px"><option value="30">peeche 30 din</option><option value="90">peeche 90 din</option><option value="180">peeche 180 din</option><option value="365" selected>peeche 365 din</option><option value="730">peeche 730 din</option></select><span class="dim small">Box ke VRN/tag/barcode ko API me din-din peeche dhundta hai, sab milte hi ruk jaata hai.</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><button class="btn primary small" data-gar="search">🛰️ API se dhundo (date range se bahar bhi)</button><select class="input" id="gar-sdays" style="max-width:190px"><option value="30">peeche 30 din</option><option value="90">peeche 90 din</option><option value="180">peeche 180 din</option><option value="365" selected>peeche 365 din</option><option value="730">peeche 730 din</option></select><span class="dim small">Searches the API for the VRN/tag/barcode of the box day by day backwards, and stops as soon as all are found.</span></div>
       <div id="gar-out" style="margin-top:8px">${U.spinner('Data is loading from the GV API…')}</div>`;
     fillSelects(root);
     const redo = U.debounce ? U.debounce(() => { st.shown = PAGE; paint(root); }, 200) : () => { st.shown = PAGE; paint(root); };

@@ -195,7 +195,7 @@ FF.pages = FF.pages || {};
   const CH_RULES = [['gv', '🟩 GV Master agents ki complaints', 'Agent found from GV Master (✓ GV Master)'], ['ff', '🟦 FF (First Forward) agents ki complaints', 'Baaki sab — agent GV Master me nahi']];
   function channelSection(m) {
     return `<div class="cmp-chdef"><h4>📮 Channel default mail — GV Master / FF</h4>
-      <p class="dim small">Complaint aate hi (aur bank deduction / reminder par) neeche di gayi email par apne aap mail jayegi. Email likho → ON → <b>💾 Save</b>.</p>
+      <p class="dim small">As soon as a complaint arrives (and on bank deduction / reminder) a mail goes automatically to the email below. Enter the email → ON → <b>💾 Save</b>.</p>
       ${CH_RULES.map(([ch, label, hint]) => {
         const r = (m.rules || []).find((x) => x.channel === ch) || { id: `ch-${ch}`, enabled: false, to: '', onNew: true, onDeduct: true, remind: true, attach: true };
         return `<div class="cmp-chrow" data-chrule="${ch}" data-id="${esc(r.id)}" data-since="${esc(r.since || '')}">

@@ -33,7 +33,7 @@ FF.pages = FF.pages || {};
       if (r.more) rows.push(`<tr><td></td><td colspan="5" class="dim">+${r.more} and more matches — make the search shorter/exact</td></tr>`);
     });
     return `<div class="card"><div class="card-body">
-      <p class="dim small">Kai Agent ID ya naam ek saath daalo (line / comma se alag). ID exact match hoti hai (Agent ID, New Agent ID ya TL ID), naam me "contains" search.</p>
+      <p class="dim small">Enter several Agent IDs or names together (separated by line / comma). The ID is an exact match (Agent ID, New Agent ID or TL ID); the name uses a "contains" search.</p>
       <textarea class="input mono" data-nid-sq rows="4" style="width:100%" placeholder="20354013&#10;6108274&#10;rohit panthi">${esc(state.sq)}</textarea>
       <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn primary" data-nid-search>🔎 Search Sheet4</button>${res ? `<button class="btn" data-nid-sxlsx>⬇️ Excel</button><span class="dim small">${U.fmt(res.results.length)} search · Sheet4 me ${U.fmt(res.total)} rows</span>` : ''}${state.sbusy ? '<span class="dim small">⏳ searching…</span>' : ''}</div>
       ${state.serr ? `<p style="color:#b91c1c">❌ ${esc(state.serr)}</p>` : ''}
@@ -76,7 +76,7 @@ FF.pages = FF.pages || {};
       <div class="card"><div class="card-body">
         <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
           <input class="input" data-nid-q placeholder="Search name / ID / assistant" value="${esc(state.q)}" style="max-width:260px">
-          <select class="input" data-nid-sort style="max-width:190px"><option value="last"${state.sort === 'last' ? ' selected' : ''}>Latest active pehle</option><option value="total"${state.sort === 'total' ? ' selected' : ''}>Zyada issuance pehle</option><option value="name"${state.sort === 'name' ? ' selected' : ''}>Name A→Z</option></select>
+          <select class="input" data-nid-sort style="max-width:190px"><option value="last"${state.sort === 'last' ? ' selected' : ''}>Latest active first</option><option value="total"${state.sort === 'total' ? ' selected' : ''}>Highest issuance first</option><option value="name"${state.sort === 'name' ? ' selected' : ''}>Name A→Z</option></select>
           <button class="btn primary" data-nid-xlsx>⬇️ Excel</button>
           <button class="btn" data-nid-refresh>🔄 Refresh</button>
           <span class="dim small">${U.fmt(rows.length)} agents · Sheet4 me ${U.fmt(d.registryCount)} IDs · ${esc(new Date(d.at).toLocaleTimeString('en-IN'))}</span>
@@ -84,7 +84,7 @@ FF.pages = FF.pages || {};
         <div class="table-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Agent name</th><th>Agent ID</th><th>Assistant ID</th><th>Assistant</th>${months.map((m) => `<th class="num">${esc(ymLabel(m))}</th>`).join('')}<th class="num">Total</th></tr></thead>
         <tbody>${rows.slice(0, 500).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '—')}</td><td class="mono">${esc(r.id)}</td><td class="mono">${esc(r.assistId || '—')}</td><td>${esc(r.assistName || '—')}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '·'}</td>`).join('')}<td class="num"><b>${U.fmt(r.total)}</b></td></tr>`).join('') || `<tr><td colspan="${6 + months.length}" class="dim">🎉 No new ID — all are in Sheet4.</td></tr>`}</tbody></table></div>
         ${rows.length > 500 ? `<p class="dim small">Showing the first 500 — the rest in Excel.</p>` : ''}
-        <p class="dim small">Months: pichhle 6 table me, poora month-wise Excel me. Sheet4 me entry karte hi ID list se hat jaati hai (🔄 Refresh).</p>
+        <p class="dim small">Months: the last 6 in the table, the full month-wise in Excel. As soon as an entry is made in Sheet4 the ID leaves the list (🔄 Refresh).</p>
       </div></div>`;
   }
   async function load(fresh) {
@@ -102,7 +102,7 @@ FF.pages = FF.pages || {};
   function render(root) {
     state.root = root;
     root.innerHTML = `<div class="page nid-page"><div class="page-head"><div><h1>🆕 New IDs</h1>
-      <p class="sub">EIR me jin agents ne tags issue kiye par <b>Agent master (Sheet4)</b> me nahi hain — name, ID, assistant ID aur month-wise issuance. Admin Sheet4 ka link Settings → Data source me badal sakta hai.</p></div></div>
+      <p class="sub">EIR me jin agents ne tags issue kiye par <b>Agent master (Sheet4)</b> are not in — name, ID, assistant ID and month-wise issuance. The admin can change the Sheet4 link in Settings → Data source.</p></div></div>
       <div data-nid-body></div></div>`;
     paint();
     root.addEventListener('input', (e) => { if (e.target.matches('[data-nid-sq]')) state.sq = e.target.value; if (e.target.matches('[data-nid-q]')) { state.q = e.target.value; const p = e.target.selectionStart; paint(); const q = root.querySelector('[data-nid-q]'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch { /* ignore */ } } } });

@@ -356,7 +356,7 @@ window.FF = window.FF || {};
         <input name="code" class="auth-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" required autofocus>
         <button type="submit" class="btn primary wide" style="margin-top:14px"><span class="btn-label">Verify &amp; Continue</span></button>
       </form>
-      <div class="auth-foot"><a href="#" id="otp-back">← Wapas login</a><span class="auth-hint">Code 10 min valid hai</span></div>
+      <div class="auth-foot"><a href="#" id="otp-back">← Back to login</a><span class="auth-hint">The code is valid for 10 min</span></div>
     </div>`);
     U.$('#otp-back', el).addEventListener('click', (e) => { e.preventDefault(); showLogin('login'); });
     const form = U.$('#otp-form', el);

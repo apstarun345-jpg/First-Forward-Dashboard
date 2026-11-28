@@ -107,7 +107,7 @@ FF.pages = FF.pages || {};
       return `<tr class="${r.failed ? 'bad' : r.primary ? '' : 'old'}"><td class="dim">${r.n}</td><td><b>${esc(r.input)}</b></td><td>${esc(r.kind)}</td><td>${esc(r.TAGID || '')}</td>${COLS.map((c) => (c === 'npci_ExcCode' || c === 'tagDetails_npci_ExcCode') && r[c] ? `<td><span class="np-pill ${tone(r[c])}">${esc(r[c])}</span></td>` : `<td${r.failed && c === 'npci_ExcCode' ? ' class="np-err"' : ''}>${esc(r[c] || '')}</td>`).join('')}<td class="${r.vrnUpd === 'Updated' ? 'np-upd' : r.vrnUpd === 'Not updated' ? 'np-nupd' : 'dim'}">${esc(r.vrnUpd)}</td></tr>`;
     }).join('');
     return `${cards}${chips}
-      <div class="np-acts" style="margin:0 0 8px">${s.multi ? `<label class="small" title="Gaadi number (VRN) daalne par NPCI us gaadi par ab tak lage SAARE tags bhejta hai — purane Replaced/Closed bhi. Default me sirf abhi wala (Active) tag dikhta hai."><input type="checkbox" data-np-all${st.allTags ? ' checked' : ''}> Also show the older tags of the vehicle with this VRN (${s.multi} More than 1 tag found on the VRN)</label>` : ''}
+      <div class="np-acts" style="margin:0 0 8px">${s.multi ? `<label class="small" title="Gaadi number (VRN) daalne par NPCI us gaadi par ab tak lage SAARE tags bhejta hai — purane Replaced/Closed bhi. Default me sirf abhi wala (Active) tag is shown."><input type="checkbox" data-np-all${st.allTags ? ' checked' : ''}> Also show the older tags of the vehicle with this VRN (${s.multi} More than 1 tag found on the VRN)</label>` : ''}
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn small" data-np-dl="csv">⬇ CSV</button><button type="button" class="btn small" data-np-dl="xlsx">📊 Excel</button><button type="button" class="btn small" data-np-dl="pdf">📄 PDF</button></span></div>
       <p class="dim small" style="margin:0 0 6px">${U.fmt(rows.length)} rows${st.filter ? ' (a filter is applied — press the card / chip again to remove it)' : ''}${rows.length > cap ? ` · table me pehli ${U.fmt(cap)}, poora download me` : ''}</p>
       <div class="np-scroll"><table class="np-tbl"><thead><tr><th>#</th><th>Input</th><th>Input type</th><th>TAGID</th>${COLS.map((c) => `<th>${esc(c)}</th>`).join('')}<th>VRN update</th></tr></thead><tbody>${body}</tbody></table></div>`;
@@ -185,7 +185,7 @@ FF.pages = FF.pages || {};
   function paintLabel(n, total, done, t0, extra) {
     const s0 = summary(); const sec = (Date.now() - t0) / 1000; const rate = n && sec > 2 ? n / sec : 0;
     const left = Math.max(0, total - n); const eta = !done && rate ? Math.round(left / rate) : 0;
-    st.label = `${done ? (st.stop ? '⏹ Ruk gaya' : '✅ Done') : '⏳'} ${U.fmt(st.rows.length)} / ${U.fmt(st.total || total)} check hue · ✅ ${U.fmt(s0.found)} found · ❌ ${U.fmt(s0.notFound)} nahi mile${s0.retry ? ` · ⚠ ${U.fmt(s0.retry)} fail` : ''}${rate && !done ? ` · ⚡ ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}/s` : ''}${eta ? ` · ~${eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta}s`} remaining` : ''}${extra ? ` · ${extra}` : ''}${done ? '' : ' — dusre page par jao / reload karo, chalta rahega'}`;
+    st.label = `${done ? (st.stop ? '⏹ Ruk gaya' : '✅ Done') : '⏳'} ${U.fmt(st.rows.length)} / ${U.fmt(st.total || total)} check hue · ✅ ${U.fmt(s0.found)} found · ❌ ${U.fmt(s0.notFound)} not found${s0.retry ? ` · ⚠ ${U.fmt(s0.retry)} fail` : ''}${rate && !done ? ` · ⚡ ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}/s` : ''}${eta ? ` · ~${eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta}s`} remaining` : ''}${extra ? ` · ${extra}` : ''}${done ? '' : ' — dusre page par jao / reload karo, chalta rahega'}`;
     const lab = $q('[data-np-plab]'), prog = $q('[data-np-prog]'); if (!lab) return;
     lab.textContent = st.label;
     const bar = prog && prog.querySelector('i'); if (bar) bar.style.width = `${Math.round((st.rows.length / Math.max(1, st.total || total)) * 100)}%`;
@@ -275,7 +275,7 @@ FF.pages = FF.pages || {};
     const out = root.querySelector('[data-np-out]');
     if (st.busy) { U.toast && U.toast('A check is running right now', 'warn'); return; }
     if (!items.length) { out.innerHTML = '<p class="np-err">Enter Tag ID / VRN / Chassis.</p>'; return; }
-    if (items.length > MAX) { items = items.slice(0, MAX); U.toast && U.toast(`Pehle ${MAX} hi check honge`, 'warn'); }
+    if (items.length > MAX) { items = items.slice(0, MAX); U.toast && U.toast(`Only the first ${MAX} will be checked`, 'warn'); }
     const again = !!opts.retry;
     st.filter = ''; st.stop = false;
     if (!again) { st.rows = []; st.total = items.length; st.runId = ''; out.innerHTML = resultHtml(); }
@@ -342,17 +342,17 @@ FF.pages = FF.pages || {};
   function render(root) {
     css();
     root.innerHTML = `<div class="np-page">
-      <div class="np-hero"><div class="np-ico">🛰️</div><div><h2>NPCI Status</h2><p>Tag ID · VRN · Chassis — ek ya bahut saare ek saath. NPCI ka live status, VRN update check aur summary · CSV / Excel / PDF.</p></div></div>
+      <div class="np-hero"><div class="np-ico">🛰️</div><div><h2>NPCI Status</h2><p>Tag ID · VRN · Chassis — one or many together. Live NPCI status, VRN update check and summary · CSV / Excel / PDF.</p></div></div>
       <section class="card"><div class="card-body">
         <div class="np-in">
           <div><label class="small"><b>Tag ID / Barcode / VRN / Chassis</b> — har line me ek (comma / space bhi chalega)</label>
             <textarea class="input" data-np-ta placeholder="34161FA820328EE84D7F6D40&#10;MH14EY3466&#10;MA1RV2TUKT6H20555"></textarea>
             <div class="np-acts"><button type="button" class="btn primary" data-np-go>🔍 Check</button><button type="button" class="btn" data-np-stop hidden>⏹ Ruko</button><button type="button" class="btn" data-np-clear>🧹 Clear</button><span class="dim small" data-np-count></span></div></div>
-          <div class="np-up"><b>📄 CSV upload</b><span class="dim small">CSV / TXT — kisi bhi column me Tag ID / VRN / Chassis (header apne aap chhoot jaata hai)</span>
-            <label class="btn">⬆ File chuno<input type="file" accept=".csv,.txt,text/csv,text/plain" data-np-file hidden></label><span class="dim small" data-np-fname></span></div>
+          <div class="np-up"><b>📄 CSV upload</b><span class="dim small">CSV / TXT — Tag ID / VRN / Chassis in any column (the header is skipped automatically)</span>
+            <label class="btn">⬆ Choose a file<input type="file" accept=".csv,.txt,text/csv,text/plain" data-np-file hidden></label><span class="dim small" data-np-fname></span></div>
         </div>
         <div class="np-prog" data-np-prog ${st.busy || st.label ? '' : 'hidden'}><i style="width:0"></i></div><small class="dim" data-np-plab>${U.esc(st.label || '')}</small>
-        <p class="dim small" style="margin:8px 0 0">Tag ID = 19-24 akshar (34161F…) · Barcode = sirf digits (Tag ID apne aap StockDataa se) · VRN = 10 akshar tak · remaining = Chassis. <b>VRN update</b>: Tag ID / Chassis diya ho aur NPCI ka REGNUMBER 1-10 akshar ka ho = <b>Updated</b>, warna <b>Not updated</b>.</p>
+        <p class="dim small" style="margin:8px 0 0">Tag ID = 19-24 characters (34161F…) · Barcode = digits only (Tag ID automatically from StockDataa) · VRN = up to 10 characters · the rest = Chassis. <b>VRN update</b>: a Tag ID / Chassis was given and the NPCI REGNUMBER is 1-10 characters = <b>Updated</b>, warna <b>Not updated</b>.</p>
       </div></section>
       <section class="card"><div class="card-body" data-np-out>${resultHtml()}</div></section><div data-np-hist>${histHtml()}</div></div>`;
     const ta = root.querySelector('[data-np-ta]'), cnt = root.querySelector('[data-np-count]');

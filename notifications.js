@@ -1101,9 +1101,9 @@ window.FF = window.FF || {};
         if (FF.app && FF.app.openDrawer) {
           FF.app.openDrawer({
             kicker: '🎙️ Live Assist', title: `Live chat with ${username}`,
-            sub: 'User ko consent popup dikhega — uski haan ke bina nothing chalega',
+            sub: 'The user will see a consent popup — nothing runs without their yes',
             body: `<div class="kd-sec">
-              <p class="dim small">Kaunsa session chahiye? User ke screen par request khulegi — wo <b>Allow</b> karega tabhi awaaz/video aayegi. Session ke dauran user ko hamesha 🔴 LIVE indicator dikhta hai.</p>
+              <p class="dim small">Which session do you need? The request opens on the user screen — they <b>Allow</b> karega tabhi awaaz/video aayegi. Session ke dauran user ko hamesha 🔴 LIVE indicator is shown.</p>
               <div class="btn-row" style="margin-top:8px">
                 <button class="btn primary" id="la-mode-audio">🎙️ Voice only (voice)</button>
                 <button class="btn" id="la-mode-video">🎥 Awaaz + video</button>
@@ -1270,7 +1270,7 @@ window.FF = window.FF || {};
       });
       bindPushWatchers();
     }
-    idlePermission().then((st) => { if (st === 'granted' && FF.auth && FF.auth.user && FF.auth.user.role !== 'admin') idleStart(); });   // permission pehle mil chuki ho to chup-chaap shuru (popup dobara nahi)
+    idlePermission().then((st) => { if (st === 'granted' && FF.auth && FF.auth.user && FF.auth.user.role !== 'admin') idleStart(); });   // permission pehle mil chuki ho to chup-chaap shuru (popup not again)
     // 💓 heartbeat 45 s (v3.125.492: pehle sharing ON par har 10 s — har khule tab se 6 request/min, free server par bojh).
     //    Sharing ON + tab saamne ho tab beech me 20 s par ek extra (online/offline phir bhi sahi rehta hai).
     state.presenceTimer = setInterval(() => sendPresence(), 45e3);

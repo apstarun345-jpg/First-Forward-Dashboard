@@ -1,7 +1,7 @@
 /* 🧍 Direct Agents & TLs — poore site ka ek hi "kaun direct agent hai" layer.
    Rules ki single source of truth: FF.config.direct (Settings → 🧍 Direct Agents se editable):
      • First Forward : TL Name = APS (ya excludeTls/placeholder) → Direct Agent (APS)
-     • GV Partner    : TL ID aur TL Name dono khaali (with no TL at all) → Direct Agent (no TL)
+     • GV Partner    : TL ID and TL Name are both empty (with no TL at all) → Direct Agent (no TL)
    Yahi rule GV Stock Report dispatch, FF dispatch planner, TL lists/rankings, network graph,
    search suggestions, report cards aur naye Direct Agents page — sab jagah use hota hai.
    Direct agents: TL list me kabhi nahi, dispatch exempt (default), aur label hamesha ek jaisa. */
@@ -40,7 +40,7 @@ FF.pages = FF.pages || {};
 
   /** High / Medium dispatch priority? (sheet ka Priority Level text) */
   const isHighMedium = (priority) => /high|medium/i.test(clean(priority));
-  /** Direct agent + High/Medium priority = stock dispatch nahi, par TAG chahiye → alag list / option. */
+  /** Direct agent + High/Medium priority = stock dispatch nahi, par TAG needed → alag list / option. */
   function tagRequired(row, channel, priority) {
     return isDirect(row, channel) && isHighMedium(priority !== undefined ? priority : (row && (row.priority || row.agentPriority)));
   }
@@ -51,7 +51,7 @@ FF.pages = FF.pages || {};
     if (given != null) return given;
     return Math.max(0, Math.ceil((Number(o && o.daily) || 0) * days - (Number(o && o.stock) || 0)));
   }
-  /** Bina stock ghataye — pure run-rate requirement (avg VC4/day × target days). */
+  /** Without subtracting stock — pure run-rate requirement (avg VC4/day × target days). */
   function suggestGrossQty(o) {
     const days = Number(FF.config.features && FF.config.features.suggestDays) || 15;
     return Math.max(0, Math.ceil((Number(o && o.daily) || 0) * days));
@@ -270,21 +270,21 @@ FF.pages = FF.pages || {};
     lastRoster = rows; // 📋 v3.31 — KPI drill lists isi roster se (card = list)
     const KPI_LIST = { 'Direct agents': 'direct.all', 'GV direct (no TL)': 'direct.gv', 'FF direct (APS)': 'direct.ff', '🏷️ Tag required': 'direct.tag' };
     const kpi = (label, value, foot, tone) => `<div class="kpi ${tone || 'g4'}"${KPI_LIST[label] ? ` data-kpi="scope=list&list=${KPI_LIST[label]}&src=both"` : ''}><div class="kpi-top"><span class="kpi-title">${label}</span><span class="kpi-icon">🧍</span></div><div class="kpi-value">${value}</div><div class="kpi-foot">${foot}</div></div>`;
-    root.innerHTML = `<div class="page-head"><div><h1>🧍 Direct Agents &amp; TLs</h1><p class="sub">Ek hi rule poore site par — <b>GV</b>: TL ID + TL Name dono khaali = Direct Agent · <b>FF</b>: TL Name “${esc((d.ffTlNames || ['APS']).join(', '))}” = Direct Agent. Ye agents kisi TL list / ranking me nahi aate aur dispatch-exempt hain.</p></div>
-      <div class="head-actions"><a class="btn small" href="#/settings?tab=direct">⚙️ Rule edit karo</a>${FF.auth.can('export') ? '<button class="btn small" id="da-csv">⬇ CSV</button>' : ''}</div></div>
+    root.innerHTML = `<div class="page-head"><div><h1>🧍 Direct Agents &amp; TLs</h1><p class="sub">Ek hi rule poore site par — <b>GV</b>: TL ID + TL Name dono khaali = Direct Agent · <b>FF</b>: TL Name “${esc((d.ffTlNames || ['APS']).join(', '))}” = Direct Agent. These agents are not in any TL list / ranking and are dispatch-exempt.</p></div>
+      <div class="head-actions"><a class="btn small" href="#/settings?tab=direct">⚙️ Edit the rule</a>${FF.auth.can('export') ? '<button class="btn small" id="da-csv">⬇ CSV</button>' : ''}</div></div>
       <div class="direct-rule-grid">
         ${ruleCard('🟩', 'GV Partner direct rule', `TL ID + TL Name dono khaali (+ self-supervised / placeholder)`, byCh.gv.length, 'Example: the supervisor columns in the agent row are blank — the agent works on their own, not part of any TL.')}
         ${ruleCard('🟦', 'First Forward direct rule', `TL Name <b>${esc((d.ffTlNames || ['APS']).join(', '))}</b> (ya excluded TL naam)`, byCh.ff.length, 'Example: TL Name “APS” in FF REPORT — this is not a real TL, it is a placeholder for a direct agent.')}
-        <div class="direct-rule-card"><div class="direct-rule-head"><span>⚙️</span><b>Effective settings</b><small>live</small></div><p>Direct agents: <b>TL lists me nahi</b> · <b>stock dispatch ${d.dispatchExempt === false ? 'allowed' : 'exempt'}</b> · <b>High/Medium = 🏷️ tag required</b> · labels site-wide same</p><p class="dim small">Rule badalna ho to Settings → 🧍 Direct Agents. Iske baad har page (GV Stock Report dispatch, Dispatch Planner, Performance, Stock, Network, Search) wahi rule use karta hai.</p></div>
+        <div class="direct-rule-card"><div class="direct-rule-head"><span>⚙️</span><b>Effective settings</b><small>live</small></div><p>Direct agents: <b>not in TL lists</b> · <b>stock dispatch ${d.dispatchExempt === false ? 'allowed' : 'exempt'}</b> · <b>High/Medium = 🏷️ tag required</b> · labels site-wide same</p><p class="dim small">To change the rule go to Settings → 🧍 Direct Agents. After that every page (GV Stock Report dispatch, Dispatch Planner, Performance, Stock, Network, Search) uses the same rule.</p></div>
       </div>
       <div class="metric-grid">${kpi('Direct agents', U.fmt(rows.length), `${U.fmt(byCh.gv.length)} GV · ${U.fmt(byCh.ff.length)} FF`, 'g7')}${kpi('GV direct (no TL)', U.fmt(byCh.gv.length), `${U.fmt(U.sum(byCh.gv, (r) => r.stock))} tags stock`, 'g9')}${kpi('FF direct (APS)', U.fmt(byCh.ff.length), `${U.fmt(U.sum(byCh.ff, (r) => r.issued))} MTD issued`, 'g1')}${kpi('🏷️ Tag required', U.fmt(tagRows.length), `High/Medium priority · ${U.fmt(tagRows.filter((r) => r.ch === 'gv').length)} GV · ${U.fmt(tagRows.filter((r) => r.ch === 'ff').length)} FF · <b>${U.fmt(U.sum(tagRows, (r) => r.suggested))}</b> tags (stock −) · w/o stock <b>${U.fmt(U.sum(tagRows, (r) => r.suggestedGross || 0))}</b>`, 'g5')}</div>
       <section class="card"><div class="card-head"><h3>🧍 Direct agent roster <span class="dim">${U.fmt(filtered.length)} / ${U.fmt(rows.length)}</span></h3><div class="card-right">${FF.auth.can('export') ? '<button class="btn small" id="da-csv2">⬇ CSV</button>' : ''}</div></div>
         <div class="card-body">
-          <div class="dispatch-filter-bar"><span><b>Filter:</b> Direct agents ko stock dispatch nahi — par <b>High/Medium priority</b> waalon ko <b>TAG chahiye</b> (alag option)</span>${filterButtons({ current: scope, counts: cnt, attr: 'da-scope', gv: byCh.gv.length, ff: byCh.ff.length })}</div>
+          <div class="dispatch-filter-bar"><span><b>Filter:</b> No stock dispatch to Direct agents — but <b>High/Medium priority</b> waalon ko <b>TAG needed</b> (alag option)</span>${filterButtons({ current: scope, counts: cnt, attr: 'da-scope', gv: byCh.gv.length, ff: byCh.ff.length })}</div>
           <form id="da-search" class="ins-search" style="margin:10px 0"><input class="input" name="q" value="${esc(p.q || '')}" placeholder="Agent, ID, TL naam ya reason…"><button class="btn">Search</button></form>
           <div class="table-wrap tall"><table class="tbl compact"><thead><tr>${PAGE_HEADERS.map((h, i) => `<th class="${(i >= 5 && i <= 6) || i === 10 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${filtered.length ? filtered.slice(0, (params && params.show) === "all" ? filtered.length : 200).map((r) => `<tr class="direct-row" data-link="${esc(r.route || '#/directAgents')}"><td><span class="tag ${r.ch === 'gv' ? 'ok' : 'info'}">${r.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</span></td><td><b>${esc(r.name)}</b></td><td class="mono">${esc(r.id || '—')}</td><td><span class="direct-chip">🚫 ${esc(r.reason)}</span></td><td class="dim">no TL (direct)</td><td class="num">${U.fmt(r.stock)}</td><td class="num">${U.fmt(r.issued)}</td><td>${esc(r.status || '—')}</td><td>${esc(r.priority || '—')}</td><td>${isHighMedium(r.priority) ? '<span class="tag warn">🏷️ Tag required</span>' : '<span class="tag ok">No dispatch</span>'}</td><td class="num">${isHighMedium(r.priority) ? U.sugCell(r.suggested, r.suggestedGross || 0, 'direct') : '<span class="dim">—</span>'}</td></tr>`).join('') : `<tr><td colspan="${PAGE_HEADERS.length}" class="dim">No direct agent found — change the filter or let the data load.</td></tr>`}</tbody></table></div>
           ${(params && params.show) !== "all" && filtered.length > 200 ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" id="da-more">⬇ Remaining ${U.fmt(filtered.length - 200)} also show rows</button></div>` : ''}
-          <p class="dim small">🚫 Direct agents = with no real TL. Ye TL ranking / TL table / network graph me kabhi nahi aate; inko stock dispatch bhi nahi jaata (GV Stock Report “Need stock” list se hat jate hain).</p>
+          <p class="dim small">🚫 Direct agents = with no real TL. They never appear in the TL ranking / TL table / network graph; no stock is dispatched to them either (they are removed from the GV Stock Report “Need stock” list).</p>
         </div>
       </section>`;
     const csv = () => U.downloadCsv(`direct-agents-${U.stamp()}.csv`, PAGE_HEADERS, filtered.map((r) => [r.channel, r.name, r.id, r.reason, 'Direct (no TL)', r.stock, r.issued, r.status, r.priority, isHighMedium(r.priority) ? 'Tag required' : 'No dispatch', isHighMedium(r.priority) ? `${r.suggested} (stock−) · ${r.suggestedGross || 0} (w/o stock)` : '']));

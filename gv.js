@@ -303,7 +303,7 @@ window.FF = window.FF || {};
   // 🔁 Auto-retry (v3.32) — GV ki fail hui sheets background me khud dobara load (4s · 10s · 20s · 40s · 75s).
   const RETRY_DELAYS = [4000, 10000, 20000, 40000, 75000];
   let retryTimer = null;
-  // 403 = "is link ko ye data mana hai" (public form) — dobara maangne se kabhi nahi milega, isliye retry nahi
+  // 403 = "is link ko ye data mana hai" (public form) — dobara maangne se kabhi not foundga, isliye retry nahi
   const no403 = (k) => /HTTP 403/.test(String((state.errors[k] && state.errors[k].message) || ''));
   function scheduleRetry(version, round) {
     clearTimeout(retryTimer);
@@ -1290,7 +1290,7 @@ window.FF = window.FF || {};
     });
     // 🩹 GV Master supplement — EIR me agar us months ka koi bhi GV row hai to pehle poora mahina skip ho
     // jaata tha, isliye jo agent EIR me missing tha uska last-month drawer me 0 / GV REPORT se alag dikhta
-    // tha. Ab row-by-row (tag-level) dedupe hota hai: EIR me jo tag pehle is from wo dobara nahi judta,
+    // tha. Ab row-by-row (tag-level) dedupe hota hai: EIR me jo tag pehle is from wo not again judta,
     // remaining GV Master rows (GV ka asli ledger) add ho jaate hain.
     const seen = new Set();
     const seenAgg = new Set();
@@ -1410,7 +1410,7 @@ window.FF = window.FF || {};
       if (/replacement/i.test(type || '')) o.replacement += n;
     };
     const usableClasses = classes.filter((r) => !lk.isChannelTl(r.name));
-    let usedDailyRows = false;   // daily rows (aaj ki live rows samet) already jud gayi to aaj ki rows dobara nahi judti
+    let usedDailyRows = false;   // daily rows (aaj ki live rows samet) already jud gayi to aaj ki rows not again judti
     if (usableClasses.length) usableClasses.forEach((r) => put(r, Number(r.n) || 0, r.group, r.type));
     else if (dailyRowsForYm.length) { usedDailyRows = true; dailyRowsForYm.forEach((r) => put(r, Number(r.n) || 1, r.group, r.type)); }
     else eirAgents().filter((r) => r.channel === 'GV Partner' && (!ym || r.ym === ym)).forEach((r) => put({ ...r, agentName: r.name, group: 'VC5+' }, Number(r.n) || 0, 'VC5+', 'ISSUANCE'));

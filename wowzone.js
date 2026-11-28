@@ -163,7 +163,7 @@ FF.pages = FF.pages || {};
       sparkRow('GV Partner', 'EIR issuance', Array.from({ length: 12 }, (_, m) => sum(gvDaily.filter((r) => (r.key || '').startsWith(`${year}-${String(m + 1).padStart(2, '0')}`)), (r) => r.n))),
       sparkRow('Active days', 'jitne din activity hui', Array.from({ length: 12 }, (_, m) => dayVals.filter(([k, n]) => Number(k.slice(5, 7)) === m + 1 && n > 0).length))
     ].join(''))}
-      <p class="foot-note">Source: EIR daily issuance (FF + GV; GV master ID ${esc(FF.config.eir.gvMasterId || '5845036')}) · year ${year} · box click karne par us din ka Tag Issued page khulta hai.</p>`;
+      <p class="foot-note">Source: EIR daily issuance (FF + GV; GV master ID ${esc(FF.config.eir.gvMasterId || '5845036')}) · year ${year} · clicking a box opens the Tag Issued page of that day.</p>`;
     C.mount(root);
     root.addEventListener('click', (e) => {
       const cell = e.target.closest('[data-heat-date]');
@@ -223,7 +223,7 @@ FF.pages = FF.pages || {};
         <circle cx="${W / 2}" cy="${H / 2}" r="70" fill="url(#netHub)" opacity="0.35"></circle>
         ${parts.join('')}
       </svg>
-      <div class="net-legend"><span><i style="background:#4f46e5"></i> TL</span><span><i style="background:#6366f1"></i> First Forward agent</span><span><i style="background:#0d9488"></i> GV Partner agent</span><span class="dim">node par hover karo → details · click → profile</span></div>
+      <div class="net-legend"><span><i style="background:#4f46e5"></i> TL</span><span><i style="background:#6366f1"></i> First Forward agent</span><span><i style="background:#0d9488"></i> GV Partner agent</span><span class="dim">hover a node → details · click → profile</span></div>
     </div>`;
   }
   function bindNetwork(root) {
@@ -402,7 +402,7 @@ FF.pages = FF.pages || {};
         <div class="btn-row" style="margin-top:10px"><a class="btn small" href="${esc(f.route || '#/home')}">🔎 Open</a>${f.samples && f.samples.length ? `<button class="btn small" data-radar-samples="${esc(f.id)}">📋 Samples</button>` : ''}</div>
       </article>`).join('')}</div>`
         : `<div class="empty-state">✅ No anomaly found<br><small class="dim">Spike, crash, wrong-VRN burst, stale sheet — all within the normal range.</small></div>`}
-      <p class="foot-note">Rule engine: month-over-month spike/crash, pehli baar active agent, personal best, wrong-VRN aur chassis burst, GV high-priority zero stock, sheet staleness (2+ din) aur weekly pace break.</p>`;
+      <p class="foot-note">Rule engine: month-over-month spike/crash, first-time active agent, personal best, wrong-VRN and chassis burst, GV high-priority zero stock, sheet staleness (2+ days) and weekly pace break.</p>`;
     root.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-radar-samples]');
       if (btn) {
@@ -525,10 +525,10 @@ FF.pages = FF.pages || {};
         <div class="ctrl-row">
           <label>Agent <span class="finder-input small"><input class="input" id="rc-find" value="${esc(q)}" placeholder="Type a name or ID → select"></span></label>
           ${data ? `<select class="input" data-param="month" style="width:160px">${U.uniq((agents || []).filter((a) => normName(a.name) === normName(data.name)).map((a) => a.ym)).sort().reverse().map((m) => `<option value="${m}" ${m === data.month ? 'selected' : ''}>${U.labelYM(m, true)}</option>`).join('')}</select>` : ''}
-          <span class="ctrl-note">${U.fmt(names.length)} agents me se select karo</span>
+          <span class="ctrl-note">${U.fmt(names.length)} select from the agents</span>
         </div></div></section>
       ${data ? reportCardHtml(data) : `<div class="empty-state">${error ? esc(error) : 'Agent select karo — report card yahin ban jayega.'}</div>`}
-      <p class="foot-note">Data: EIR agent-month (FF + GV issuance; GV master ID ${esc(FF.config.eir.gvMasterId || '5845036')}), EIR agent-class (VC4 / commercial / chassis / replacement / wrong VRN), StockDataa (field stock), GV Master commission (GV side), Settings → targets (agar set hain).</p>`;
+      <p class="foot-note">Data: EIR agent-month (FF + GV issuance; GV master ID ${esc(FF.config.eir.gvMasterId || '5845036')}), EIR agent-class (VC4 / commercial / chassis / replacement / wrong VRN), StockDataa (field stock), GV Master commission (GV side), Settings → targets (if set).</p>`;
     const find = U.$('#rc-find', root);
     if (find) U.suggest(find, {
       items: () => names.slice(0, 500).map((n) => ({ kind: 'agent', kindLabel: 'Agent', label: n, sub: '', value: n })),
@@ -584,7 +584,7 @@ FF.pages = FF.pages || {};
         <h2 class="levelup-name">${esc(o.name || 'Champion')}</h2>
         <p class="levelup-sub">${esc(o.from ? `${o.from} → ` : '')}<b>${esc(o.to || 'Next level')}</b> — mubarak ho! 🎉</p>
         <div class="levelup-stats">${(o.stats || []).map((s) => `<div><b>${esc(s.value)}</b><small>${esc(s.label)}</small></div>`).join('')}</div>
-        <button class="levelup-btn" type="button">Shukriya, aage badho →</button>
+        <button class="levelup-btn" type="button">Thank you, move on →</button>
       </div>
     </div>`);
     document.body.appendChild(el);

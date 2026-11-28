@@ -10,7 +10,7 @@ window.FF = window.FF || {};
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 
-  /* (KPI 3D tilt pehle se ui-motion.js me hai — dobara nahi) */
+  /* (KPI 3D tilt pehle se ui-motion.js me hai — not again) */
 
   /* ---- 2 · live change glow: KPI ka number badle to ek baar chamak ---- */
   function bumpScan() {

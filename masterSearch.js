@@ -1268,7 +1268,7 @@ FF.pages = FF.pages || {};
     const peopleSpec = isTlKind ? `src=${q1.ch}&scope=people&tl=${encodeURIComponent(p.name)}&self=0&sort=stock` : '';
     const p1 = q1.projT1 || null;   // 📈 growth % + expected month-end
     const mode = U.suggestMode ? U.suggestMode() : 'both';
-    // 🎯 v3.51 — upar ke boxes me HAMESHA dono numbers (stock ke baad + bina stock ghataye).
+    // 🎯 v3.51 — upar ke boxes me HAMESHA dono numbers (stock ke baad + without stock ghataye).
     // Pehle settings ka mode 'net' hone par box me sirf 0 dikhta tha, jabki neeche table me
     // "without stock deduction" ka data pada hota tha — confusing tha.
     const pair = (net, gross) => `<span class="sug-pair sug-pair-tight"><span class="sug-result net" title="Required − stock"><small>After stock</small><b class="sug-chip">${U.fmt(net)}</b></span><span class="sug-result gross" title="Run-rate × din, stock ghata kar nahi"><small>W/o stock</small><b class="sug-chip wo">${U.fmt(gross)}</b></span></span>`;
@@ -1487,7 +1487,7 @@ FF.pages = FF.pages || {};
     if (!res.matched && res.liveFailed) return '<div class="ms-empty"><b>The barcode lookup is not complete yet.</b><p>Check your connection and press Enter again.</p></div>';
     if (!res.matched) {
       return `<div class="ms-empty"><b>“${esc(res.q)}” nothing found</b>
-        <p>Naam, TL, agent ID, TL ID, GV ID, barcode ya tag ID se search karo. Spelling ya ID ke kuch digits bhi kaafi hain.</p>
+        <p>Search by name, TL, agent ID, TL ID, GV ID, barcode or tag ID. Part of a spelling or a few digits of an ID is enough.</p>
         ${res.heavy || res.livePending === false ? '' : '<p class="dim small">Enter 4+ digits of the barcode — live search will run.</p>'}</div>`;
     }
     lastPeople = res.people || [];
@@ -1911,14 +1911,14 @@ FF.pages = FF.pages || {};
     /** ⚡ v3.125.502 — naam par click karte hi (data aane se pehle) profile ka dhancha + animation: koi blank/'loading' ruka hua nahi lagta. */
     const profileShell = (nm) => `<div class="msp-shell" role="status" aria-live="polite">
       <div class="msp-hero msp-shell-hero"><span class="ms-avatar ff">${esc(String(nm || '?').slice(0, 1).toUpperCase())}</span>
-        <div class="msp-hero-id"><b>${esc(nm || '')}</b><div class="msp-shell-sub">profile khul raha hai<span class="msp-dots"><i></i><i></i><i></i></span></div></div></div>
+        <div class="msp-hero-id"><b>${esc(nm || '')}</b><div class="msp-shell-sub">the profile is opening<span class="msp-dots"><i></i><i></i><i></i></span></div></div></div>
       <div class="msp-shell-grid">${'<div class="skel skel-card"></div>'.repeat(4)}</div>
       <div class="skel skel-line w80"></div><div class="skel skel-line w60"></div><div class="skel skel-block"></div></div>`;
     const nextPaint = () => new Promise((ok) => { let d = false; const f = () => { if (!d) { d = true; ok(); } }; try { requestAnimationFrame(() => setTimeout(f, 0)); } catch { /* ignore */ } setTimeout(f, 80); });
     root.innerHTML = `<div class="page msp-page">
       <div class="page-head">
         <div><h1>🔎 Master Search</h1>
-          <p class="sub">GV + First Forward · <b>naam · agent · TL · ID · mobile · barcode</b> — agent search par uski poori details + TL ka full team (sab agents aur TL self ka stock/issuance) bhi khulta hai.</p></div>
+          <p class="sub">GV + First Forward · <b>naam · agent · TL · ID · mobile · barcode</b> — on an agent search the full details + the full team of the TL (all agents and the TL own stock/issuance) also open.</p></div>
         <div class="btn-row"><button class="btn small" data-msp-refresh>🔄 Index refresh</button></div>
       </div>
       <div class="card msp-search-card"><div class="card-body">
@@ -2073,7 +2073,7 @@ FF.pages = FF.pages || {};
         : `<div class="empty-state">📅 Is ${trend.q ? `naam (<b>${esc(trend.q)}</b>)` : 'filter'} ke liye ${U.labelYM(ym, true)} no issuance found — try another month / channel.</div>`;
       return `<div class="card msp-trend-card"><div class="card-head"><div>
           <h3>📅 Date-wise issuance trend <span class="dim small">· agent ya TL</span></h3>
-          <p class="dim small">Naam likho → roz ka issuance (VC4 · VC20 · VC5+). FF ka today data arrives tomorrow aur GV ki aaj ki row bhi is trend me nahi dikhti — aaj ki date kabhi nahi.</p></div>
+          <p class="dim small">Enter a name → daily issuance (VC4 · VC20 · VC5+). FF today data arrives tomorrow and the GV row of today is also not shown in this trend — today date is never shown.</p></div>
         <div class="card-right dim small">${trend.q ? `${trend.kind === 'tl' ? '👥' : '👤'} ${esc(trend.q)}${trend.channel ? ` · ${trend.channel === 'gv' ? '🟩 GV' : '🟦 FF'}` : ''}` : `Sab (${trend.channel ? (trend.channel === 'gv' ? '🟩 GV' : '🟦 FF') : 'FF + GV'} · kul ${U.fmt(trendDaily().length)} rows)`}</div></div>
         <div class="card-body">
           <div class="msp-trend-controls">
@@ -2373,7 +2373,7 @@ FF.pages = FF.pages || {};
             const [hh, mi, ss] = lastT.split(':').map(Number);
             const ist = new Date(Date.now() + 5.5 * 3600e3), nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
             const ago = nowMin - (hh * 60 + mi);
-            const agoTxt = ago >= 0 ? (ago < 1 ? 'abhi' : ago < 60 ? `${ago} min ago` : `${Math.floor(ago / 60)} ghante ${ago % 60} min ago`) : '';
+            const agoTxt = ago >= 0 ? (ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : `${Math.floor(ago / 60)} h ${ago % 60} min ago`) : '';
             const h12 = ((hh + 11) % 12) + 1;
             lastTag = `<span class="msp-lasttag">🕒 Last tag: <b>${String(h12).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(ss || 0).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}</b>${agoTxt ? ` <small>(${agoTxt})</small>` : ''}</span>`;
           }
@@ -2548,7 +2548,7 @@ FF.pages = FF.pages || {};
       const pp = g.ff || g.gv; if (!pp) return;
       let q = null; try { q = MP() && MP().supports(pp) ? MP().quick(pp) : null; } catch { q = null; }
       const id = (q && q.id) || pp.sub || '', mobile = String((q && q.mobile) || '').replace(/\D/g, '').slice(-10);
-      host.innerHTML = '<section class="card msp-ex-card"><div class="card-body dim small">⏳ Requests · Complaints · Notes load ho rahe…</div></section>';
+      host.innerHTML = '<section class="card msp-ex-card"><div class="card-body dim small">⏳ Loading Requests · Complaints · Notes…</div></section>';
       exFetch(g.name, id, mobile, force).then((d) => {
         if (!host.isConnected) return;
         const R = d && d.requests, C = d && d.complaints, N = d && d.notes;
@@ -2662,7 +2662,7 @@ FF.pages = FF.pages || {};
       if (!g || !g.ff || !g.gv) return '';
       const pick = (key, label) => `<button type="button" class="chip${selected === key ? ' on' : ''}" data-msp-channel="${key}" aria-pressed="${selected === key}">${label}</button>`;
       return `<div class="msp-channel-choice">
-        <div><b>⚖ Ye agent / TL FF + GV dono me hai</b><small class="dim">Data mix-up se bachne ke liye channel select karo.</small></div>
+        <div><b>⚖ This agent / TL is in both FF + GV</b><small class="dim">Select a channel to avoid a data mix-up.</small></div>
         <div class="msp-channel-choice-btns">${pick('both','⚖ Dono')}${pick('ff','🟦 First Forward')}${pick('gv','🟩 GV Partner')}</div>
       </div>`;
     };
@@ -2752,7 +2752,7 @@ FF.pages = FF.pages || {};
       };
       const addrBlock = (pp, ch, q) => {
         const r = addrLoad(pp, ch, q);
-        if (r === 'loading') return '<div class="msp-det-addr"><small class="dim">📍 Address dhundh rahe…</small></div>';
+        if (r === 'loading') return '<div class="msp-det-addr"><small class="dim">📍 Searching for the address…</small></div>';
         if (r === 'none') return '';
         if (!r.length) {
           const canAdd = FF.auth && FF.auth.can && FF.auth.can('addressUpload');
@@ -2763,7 +2763,7 @@ FF.pages = FF.pages || {};
         const withPin = `${row.address || ''}${row.pincode && !String(row.address || '').includes(row.pincode) ? `${row.address ? ', ' : ''}${row.pincode}` : ''}`.trim();
         copyBuf.push(`Name - ${row.name}\nMobile Number - ${row.mobile}\nAddress with Pincode - ${withPin}`);
         const i = copyBuf.length - 1;
-        return `<div class="msp-det-addr"><div class="msp-det-ah"><b>📍 Address</b>${r.length > 1 ? ` <small class="dim">(+${r.length - 1} aur address — Agents Address me dekho)</small>` : ''} <button type="button" class="btn small" data-addr-copy="${i}" title="Name · Mobile · Address copy">📋 Copy</button></div>
+        return `<div class="msp-det-addr"><div class="msp-det-ah"><b>📍 Address</b>${r.length > 1 ? ` <small class="dim">(+${r.length - 1} and address — see in Agents Address)</small>` : ''} <button type="button" class="btn small" data-addr-copy="${i}" title="Name · Mobile · Address copy">📋 Copy</button></div>
           <div class="msp-det-al"><small>Name - </small><b>${esc(row.name)}</b></div>
           <div class="msp-det-al"><small>Mobile Number - </small><b>${esc(row.mobile)}</b></div>
           <div class="msp-det-al"><small>Address with Pincode - </small><b>${esc(withPin)}</b></div></div>`;
@@ -2841,7 +2841,7 @@ FF.pages = FF.pages || {};
     /** Ek se zyada match — sirf ek line ke naam-chips (koi list nahi); click par poora data. */
     function chipsOnly() {
       out.innerHTML = `<div class="card"><div class="card-body">
-        <p class="dim small" style="margin:0 0 8px">${U.fmt(groups.length)} log mile — <b>naam par click karo</b>, uska poora FF + GV data neeche khul jayega:</p>
+        <p class="dim small" style="margin:0 0 8px">${U.fmt(groups.length)} people found — <b>click a name</b>, its full FF + GV data opens below:</p>
         <div class="msp-matches">${groups.slice(0, 20).map((gp, i) => `<button type="button" class="msp-chip" data-msp-g="${i}">${esc(gp.name)}${gp.ff && gp.gv ? ' <small>⚖</small>' : gp.gv ? ' <small>🟩</small>' : ' <small>🟦</small>'}</button>`).join('')}</div>
       </div></div>`;
     }
@@ -3290,7 +3290,7 @@ FF.pages = FF.pages || {};
     if (!d.last) { main.textContent = 'No dispatch found'; sub.textContent = 'Not in the Stock sheet under this name / ID'; return; }
     const list = (d.recent || []).slice(0, 5);
     main.innerHTML = `${esc(dispDateY(d.last.date))} <small class="dim">${esc(dispAgo(d.last.date))}</small>`;
-    sub.innerHTML = `${dispTableHtml(list)}${d.totalDispatches > list.length ? `<div class="dim small dsp-more">+${U.fmt(d.totalDispatches - list.length)} aur · click for all</div>` : ''}`;
+    sub.innerHTML = `${dispTableHtml(list)}${d.totalDispatches > list.length ? `<div class="dim small dsp-more">+${U.fmt(d.totalDispatches - list.length)} and · click for all</div>` : ''}`;
   }
   // v3.125.82 — har dispatch: first–last barcode expand → kitne ISSUED (EIR me) aur kitne abhi STOCK me.
   const dspStCache = new Map();
@@ -3567,7 +3567,7 @@ FF.pages = FF.pages || {};
     const c = M.kycRatio(rows, pk(cur)), l = M.kycRatio(rows, pk(last));
     if (!c.total && !l.total) {
       main.textContent = '—';
-      const gvNote = rows && rows.issued !== undefined ? ` (GV Master me ${U.fmt(rows.issued)} tag issued · EIR me KYC mila ${U.fmt(rows.matched || 0)})` : '';
+      const gvNote = rows && rows.issued !== undefined ? ` (GV Master me ${U.fmt(rows.issued)} tag issued · KYC found in EIR ${U.fmt(rows.matched || 0)})` : '';
       sub.innerHTML = `<span class="dim small">No KYC data found in EIR for this agent / TL${esc(gvNote)}</span>`; return;
     }
     // v3.125.22 — monthly overall % nahi; sirf VC4 / VC20 / VC5+ vertical: Total · KYC · %.

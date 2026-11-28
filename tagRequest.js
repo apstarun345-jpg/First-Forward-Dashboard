@@ -386,7 +386,7 @@ FF.pages = FF.pages || {};
     const only = light ? { only: true } : undefined;
     // 🚑 v3.125.185 — public form par GV ka sirf REPORT maango (`only`): bina iske GV ke saare loader (GV Master,
     // Tag Assignment) shuru ho jate the, jo public link ke liye mana hain (403) aur baar-baar dobara try hote the →
-    // GV REPORT ki baari hi nahi aati thi aur "Sabhi agents ka stock" hamesha "data load ho raha hai" par atka rehta tha.
+    // GV REPORT ki baari hi nahi aati thi aur "Sabhi agents ka stock" hamesha "data is loading" par atka rehta tha.
     // Saath me har job par 45s ki had: koi ek source atke to bhi remaining data se list ban jaye.
     const cap = (p, fallback) => Promise.race([p, new Promise((res) => setTimeout(() => res(fallback()), 45000))]);
     const jobs = [
@@ -1340,7 +1340,7 @@ body.colorful .from-hdr { color: #166534; }
     for (const col of [4, 5, 6]) { const ds = new Set(t.map((x) => x.code[11 + col])); if (ds.size !== 1) continue; const d = [...ds][0]; if (d !== '6' && d !== '8') continue; const to = d === '8' ? '6' : '8'; h += `<button class="btn" data-rv-swap="${c.id}|${col}" title="Sab me ye digit ${d} se ${to} karo">🔁 Sab me ${d}→${to} (digit ${col + 1})</button>`; }
     return h;
   }
-  // 📸 v3.125.608 — review me padhe (confirm nahi hue) barcode admin ko live bhejo
+  // 📸 v3.125.608 — review me padhe (confirm not done) barcode admin ko live bhejo
   let scPrevT = 0, scPrevLast = '';
   function scPrevSend() {
     clearTimeout(scPrevT);
@@ -1366,9 +1366,9 @@ body.colorful .from-hdr { color: #166534; }
         return `<tr class="${i && (i.k === 'iss' || i.k === 'nf') ? 'bad' : i ? 'ok' : ''}"><td class="c"><input type="checkbox" data-rv-ck="${c.id}|${k}"${x.on ? ' checked' : ''}></td><td class="c">${k + 1}</td><td><input class="input mono" data-rv-code="${c.id}|${k}" value="${esc(x.code)}" inputmode="numeric" autocomplete="off" aria-label="Barcode number"></td><td class="c">${x.how === 'text' ? '🔤 number' : '▮▮ barcode'}</td><td class="c">${st}</td><td class="c">${i && i.cls ? `<span class="trs-cls">${esc(i.cls)}</span>` : '—'}</td><td class="c">${i && i.agent ? esc(i.agent) : '—'}</td><td class="c">${x.thumb ? `<img class="trs-thumb" src="${x.thumb}" alt="">` : '—'}</td></tr>`;
       }).join('');
       const n = c.cands.filter((x) => x.on && scValid(x.code)).length;
-      return { id: c.id, n: c.cands.length, busy: !!c.busy, html: `<div class="trs-rv" data-rv="${c.id}"><div class="trs-rvhead"><img src="${esc(c.url)}" alt="" class="trs-rvimg"><div><b>${esc(c.name)}</b><div class="dim small">${c.busy ? '🔎 Reading photo…  ' + esc(c.step || '') : c.cands.length ? `${c.cands.length}barcodes found` : '❌ No barcode found in this photo — retake it closer and straight, or type the 16 digits'}</div></div><button class="btn small" data-rv-del="${c.id}" title="Hatao">✖</button></div>${c.cands.length ? `<div class="trs-rvwrap"><table class="trs-rvtbl"><thead><tr><th>✔</th><th>#</th><th>Barcode</th><th>Padha</th><th>Status</th><th>Class</th><th>Agent</th><th>Photo</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${c.cands.length && !c.busy ? `<div class="btn-row"><button class="btn primary" data-rv-ok="${c.id}"${n ? '' : ' disabled'}>✅ Confirm · ${n}add</button>${scSwapBtns(c)}</div>` : ''}</div>` };
+      return { id: c.id, n: c.cands.length, busy: !!c.busy, html: `<div class="trs-rv" data-rv="${c.id}"><div class="trs-rvhead"><img src="${esc(c.url)}" alt="" class="trs-rvimg"><div><b>${esc(c.name)}</b><div class="dim small">${c.busy ? '🔎 Reading photo…  ' + esc(c.step || '') : c.cands.length ? `${c.cands.length} barcodes found` : '❌ No barcode found in this photo — retake it closer and straight, or type the 16 digits'}</div></div><button class="btn small" data-rv-del="${c.id}" title="Hatao">✖</button></div>${c.cands.length ? `<div class="trs-rvwrap"><table class="trs-rvtbl"><thead><tr><th>✔</th><th>#</th><th>Barcode</th><th>Padha</th><th>Status</th><th>Class</th><th>Agent</th><th>Photo</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${c.cands.length && !c.busy ? `<div class="btn-row"><button class="btn primary" data-rv-ok="${c.id}"${n ? '' : ' disabled'}>✅ Confirm · ${n}add</button>${scSwapBtns(c)}</div>` : ''}</div>` };
     });
-    // v3.125.549 — flicker band: poora innerHTML dobara nahi; sirf jo cell badli wahi update (thumb / input / focus bachte hain)
+    // v3.125.549 — flicker band: poora innerHTML not again; sirf jo cell badli wahi update (thumb / input / focus bachte hain)
     const sig = parts.map((q) => q.id + ':' + q.n + ':' + q.busy).join(',');
     const updCard = (el, q) => {
       if (!el || el._html === q.html) return;
@@ -1699,12 +1699,12 @@ body.colorful .from-hdr { color: #166534; }
       const msg = `🏷️ Tag Request form — raise the agent tag request here (your name + agent name, mobile, address, pincode, class-wise qty):\n${link}`;
       if (FF.app && FF.app.openDrawer) {
         FF.app.openDrawer({
-          kicker: '🔗 Employee link', title: 'Tag Request form link (bina login)',
+          kicker: '🔗 Employee link', title: 'Tag Request form link (no login)',
           sub: 'Send this link to employees — the form opens right away. No login/signup needed.',
           body: `<div class="kd-sec">
             <label class="field" style="display:block"><span class="dim small">Link (copy and send)</span>
               <input class="input" id="tr-share-link" readonly style="width:100%" value="${esc(link)}"></label>
-            <p class="dim small">✅ No account needed — the employee writes their own <b>naam</b>, then enters each agent name · mobile · address · pincode · class-wise qty and submits. Each agent request arrives in your <b>🏷️ Tag Request → 📥 Tag Requests</b>as a separate row ("🌐 employee link" badge). The agent can see their status in the link <b>🔎 Status</b>tab using their mobile number.<br>
+            <p class="dim small">✅ No account needed — the employee writes their own <b>naam</b> , then enters each agent name · mobile · address · pincode · class-wise qty and submits. Each agent request arrives in your <b>🏷️ Tag Request → 📥 Tag Requests</b> as a separate row ("🌐 employee link" badge). The agent can see their status in the link <b>🔎 Status</b> tab using their mobile number.<br>
             Form band karna ho ya fields badalni ho → <b>⚙️ Link & Sheet</b> tab.</p>
             <div class="btn-row" style="margin-top:8px">
               <button class="btn primary" id="tr-share-copy">📋 Copy link</button>
@@ -1750,7 +1750,7 @@ body.colorful .from-hdr { color: #166534; }
             <input class="input" data-tr-emp="office" value="${esc(e.office || '')}" placeholder="e.g. Jaipur office" maxlength="80"></label>` : ''}
         </div>
         ${err ? `<p class="tr-err-line">⚠️ ${esc(err)}</p>` : ''}
-        <p class="dim small" style="margin:8px 0 0">🧑 Did an agent ask you for tags? Open <b>📦 Stock of all agents</b>above — as soon as you type a name, each agent <b>stock · pichhle months · this month (MTD)</b>will show. Below, <b>har agent</b>enter the name, mobile, full address, pincode and class-wise qty — add more agents with "➕ Add new agent".</p>
+        <p class="dim small" style="margin:8px 0 0">🧑 Did an agent ask you for tags? Open <b>📦 Stock of all agents</b> above — as soon as you type a name, each agent <b>stock · pichhle months · this month (MTD)</b> will show. Below, <b>har agent</b> enter the name, mobile, full address, pincode and class-wise qty — add more agents with "➕ Add new agent".</p>
       </div></section>`;
   }
   /** Search dropdown ke liye items — TL + AGENTS dono (TL pehle, taaki sirf agent hi na dikhein). */
@@ -1844,7 +1844,7 @@ body.colorful .from-hdr { color: #166534; }
     if (!rec || rec.isTl) return '';
     return personBoxesHtml(rec);
   }
-  /** 📊 VC4 · VC20 · VC5+ ka stock / last month / current MTD + suggested qty (stock − aur bina stock).
+  /** 📊 VC4 · VC20 · VC5+ ka stock / last month / current MTD + suggested qty (stock − aur without stock).
    *  VC20 ki apni class row nahi hoti (wo VC4+VC20 me judta hai) — isliye VC20 = core − VC4. */
   function classBreakdownRows(rec, m) {
     const g = m || groupMetrics(rec);
@@ -1870,7 +1870,7 @@ body.colorful .from-hdr { color: #166534; }
     const rows = classBreakdownRows(rec, groupMetrics(rec));
     const body = rows.map(([label, r]) => `<tr${label === 'Total' ? ' class="row-total"' : ''}><td><b>${esc(label)}</b></td><td class="num">${fmt(r.stock)}</td><td class="num">${fmt(r.last)}</td><td class="num">${fmt(r.cur)}</td><td class="num"><b class="sug-chip">${fmt(r.net)}</b></td><td class="num"><b class="sug-chip wo">${fmt(r.gross)}</b></td></tr>`).join('');
     return `<div class="tr-class-tbl">
-      <div class="tr-class-head"><b>${esc(o.title || '📊 Class-wise')}</b><span class="dim small">Stock · Last month · Current MTD · 🎯 suggested qty (stock ke baad / bina stock ghataye)${o.note ? ` · ${esc(o.note)}` : ''}</span></div>
+      <div class="tr-class-head"><b>${esc(o.title || '📊 Class-wise')}</b><span class="dim small">Stock · Last month · Current MTD · 🎯 suggested qty (stock ke baad / without stock ghataye)${o.note ? ` · ${esc(o.note)}` : ''}</span></div>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Stock</th><th class="num">Last month</th><th class="num">Current MTD</th><th class="num" title="Run-rate × target din − stock">🎯 After stock</th><th class="num" title="Run-rate × target days (without deducting stock)">W/o stock</th></tr></thead><tbody>${body}</tbody></table></div>
     </div>`;
   }
@@ -1893,7 +1893,7 @@ body.colorful .from-hdr { color: #166534; }
     return `<div class="tr-tl-panel">
       <div class="tr-tl-head"><b>👥 ${esc(rec.name)}</b> <span class="badge ${rec.channel === 'gv' ? 'green' : 'blue'}">${rec.channel === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} TL</span> <span class="dim small">· TL + ${fmt(agents.length)} agents ka jod${self ? ' (TL ki apni row alag)' : ''}</span></div>
       ${personBoxesHtml(rec, { agents: agents.length, self: !!self })}
-      <details class="tr-tl-agents"><summary>👥 ${esc(rec.name)}agents (${fmt(agents.length)})${self ? ' + TL own stock' : ''}— click to choose an agent</summary>
+      <details class="tr-tl-agents"><summary>👥 ${esc(rec.name)} agents (${fmt(agents.length)})${self ? ' + TL own stock' : ''} — click to choose an agent</summary>
         <p class="dim small" style="margin:4px 0">${self ? 'Calculation: TL total = sum of agents + TL own (own row is shown separately, not counted twice).' : 'Each agent own stock · last month · MTD — the sum matches the boxes above.'}</p>
         <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th class="num">Stock</th><th class="num">Last</th><th class="num">MTD</th></tr></thead><tbody>${list.map(agentRow).join('') || '<tr><td colspan="4" class="dim">No agents found</td></tr>'}</tbody>${foot}</table></div>
       </details></div>`;
@@ -1964,7 +1964,7 @@ body.colorful .from-hdr { color: #166534; }
             <div class="tr-sb-chips" data-tr-sb-chips>${stockBoardChipsHtml()}</div>
           </div>
           <div data-tr-sb-body>${stockBoardTableHtml()}</div>
-          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · ye numbers sheet ke live data is fromn (FF kal tak · GV aaj tak).</p>
+          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · these numbers come from the live data of the sheet (FF until yesterday · GV until today).</p>
         </div>
       </details></section>`;
   }
@@ -2137,7 +2137,7 @@ body.colorful .from-hdr { color: #166534; }
           <div class="tr-contact-grid">
             <label class="field tr-span-all"><span class="dim small">🚚 Dispatch name${row.isTl ? ' *' : ''}</span>
               <input class="input${badCls(row.id, 'dispatchName')}" data-tr-a="dispatchName" maxlength="120" placeholder="Name to dispatch to (empty = agent name)" autocomplete="off" value="${esc(row.dispatchName)}"></label>
-            ${row.isTl ? `<label class="field tr-span-all"><span class="dim small">🔗 FASTag Mapping Name / ID * <small class="dim">(zaroori — TL ke FASTag jis agent naam/ID par map hain; sheet me TL ke agent name ki jagah yahi jayega)</small></span>
+            ${row.isTl ? `<label class="field tr-span-all"><span class="dim small">🔗 FASTag Mapping Name / ID * <small class="dim">(required — the agent name/ID the TL FASTags are mapped to; this goes in place of the TL agent name in the sheet)</small></span>
               <div class="tr-search-wrap"><input class="input${badCls(row.id, 'mapName')}" data-tr-map maxlength="140" placeholder="Type the Agent ID or name — pick from the dropdown" autocomplete="off" value="${esc(mapText(row))}"><div class="tr-suggest" data-tr-map-suggest hidden></div></div></label>` : ''}
             <label class="field"><span class="dim small">📱 Mobile number${askMobile ? ' *' : ''}</span>
               <input class="input${badCls(row.id, 'mobile')}" data-tr-a="mobile" inputmode="tel" maxlength="16" placeholder="10 digit mobile" autocomplete="off" value="${esc(row.mobile)}"></label>
@@ -2203,8 +2203,8 @@ body.colorful .from-hdr { color: #166534; }
               <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
             ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — fill in the class-wise quantity for each agent below${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
             ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device ka serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device ka naam" maxlength="120"></label>` : ''}
-            ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="Kya material hai? Jaise printer, cable, scanner..." maxlength="200"></label>` : ''}
-            ${cfg.askNote === false ? '' : `<label class="field tr-note-field"><span class="dim small">Note (optional — admin ke liye)</span>
+            ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="What is the material? E.g. printer, cable, scanner..." maxlength="200"></label>` : ''}
+            ${cfg.askNote === false ? '' : `<label class="field tr-note-field"><span class="dim small">Note (optional — for the admin)</span>
               <input class="input" data-tr-field="note" value="${esc(state.note)}" placeholder="e.g. urgent — need dispatch tomorrow" maxlength="300"></label>`}
           </div>
         </div></section>
@@ -2398,7 +2398,7 @@ body.colorful .from-hdr { color: #166534; }
         </div></label>`).join('');
     ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--card,#fff);color:inherit;border-radius:16px;padding:16px;max-width:560px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.35)">
       <h3 style="margin:0 0 2px">📍 ${options.length > 1 ? `${options.length} addresses found — which one should be filled?` : 'Address found — is it correct?'}</h3>
-      <p class="dim small" style="margin:0 0 10px">Searched in the Google sheet (Agents Address) + past requests by name / ID / mobile. ${options.length > 1 ? 'Same name but different address or mobile — choose the right one.' : ''}The ⭐ one is preselected.</p>
+      <p class="dim small" style="margin:0 0 10px">Searched in the Google sheet (Agents Address) + past requests by name / ID / mobile. ${options.length > 1 ? 'Same name but different address or mobile — choose the right one.' : ''} The ⭐ one is preselected.</p>
       <div data-ca-list>${cards}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap">
         <button type="button" class="btn" data-ca="no">No, I will fill it myself</button>
@@ -2580,12 +2580,12 @@ body.colorful .from-hdr { color: #166534; }
     if (mapInp && mapBox) {
       const mapClose = () => { mapBox.hidden = true; };
       const mapShow = () => {
-        // sirf isi TLagents (TL ki apni row bhi) — khaali box par click karte hi poori list
+        // sirf isi TL agents (TL ki apni row bhi) — khaali box par click karte hi poori list
         const trec = exactAgent(row);
         const all = trec && trec.isTl ? tlAgents(trec) : [];
         const q = norm(mapInp.value), dq = digits(mapInp.value);
         const hits = all.filter((a) => !q || norm(a.name).includes(q) || (dq && digits(a.agentId).includes(dq))).slice(0, 80);
-        mapBox.innerHTML = hits.length ? hits.map((a, k) => `<button type="button" class="tr-suggest-item" data-tr-mappick="${k}"><span class="tr-suggest-name">${a.isSelf ? '👤 ' : ''}${esc(a.name)}${a.agentId ? ` <small class="dim">#${esc(a.agentId)}</small>` : ''}</span><small class="dim">${a.isSelf ? 'TL ki apni ID · ' : ''}TL ${esc(a.tlName || trec.name)} · ${a.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</small></button>`).join('') : `<div class="tr-suggest-empty">${all.length ? 'Is TL ke agents me match nahi — jo likha hai wahi sheet me jayega' : 'Is TL ke agents nahi mile — naam / ID khud likh sakte ho'}</div>`;
+        mapBox.innerHTML = hits.length ? hits.map((a, k) => `<button type="button" class="tr-suggest-item" data-tr-mappick="${k}"><span class="tr-suggest-name">${a.isSelf ? '👤 ' : ''}${esc(a.name)}${a.agentId ? ` <small class="dim">#${esc(a.agentId)}</small>` : ''}</span><small class="dim">${a.isSelf ? 'TL ki apni ID · ' : ''}TL ${esc(a.tlName || trec.name)} · ${a.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</small></button>`).join('') : `<div class="tr-suggest-empty">${all.length ? 'Is TL ke agents me match nahi — jo likha hai wahi sheet me jayega' : 'Is TL ke agents not found — naam / ID khud likh sakte ho'}</div>`;
         mapBox.hidden = false;
         mapBox.querySelectorAll('[data-tr-mappick]').forEach((b) => b.addEventListener('mousedown', (e) => {
           e.preventDefault();
@@ -3181,7 +3181,7 @@ body.colorful .from-hdr { color: #166534; }
     body.innerHTML = `<section class="card tr-done"><div class="card-body">
       <div class="tr-done-icon">✅</div>
       <h2 style="margin:6px 0">Request sent!</h2>
-      <p class="dim" style="margin:0 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b>request (${fmt(batch.total || 0)}tags) has reached the admin. All your requests <b>📝 Form</b> par <b>👤 Meri requests</b>will show (All / Pending / Approved / Dispatched / Rejected) — or in the <b>🔎 Status</b> tab me <b>agent ke mobile number</b> se dekho.</p>
+      <p class="dim" style="margin:0 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b> request (${fmt(batch.total || 0)} tags) has reached the admin. All your requests will show on <b>📝 Form</b> under <b>👤 My requests</b> (All / Pending / Approved / Dispatched / Rejected) — or check them in the <b>🔎 Status</b> tab using the <b>agent mobile number</b>.</p>
       ${reqs.length ? `<div class="table-wrap"><table class="tbl tr-done-tbl"><thead><tr><th>Agent</th><th>Mobile</th><th>Classes</th><th class="num">Tags</th><th>Request ID</th></tr></thead><tbody>
         ${reqs.map((r) => `<tr><td><b>${esc(r.agentName || '—')}</b></td><td>${esc(r.mobile || '—')}</td><td class="small">${esc((r.classes || []).map((c) => `${c.cls}×${c.qty}`).join(' · '))}</td><td class="num"><b>${fmt(r.total)}</b></td>
           <td><span class="mono small">${esc(r.no || r.id)}</span> <button class="btn small" data-tr-copy-id="${esc(r.no || r.id)}" title="Request number copy">📋</button></td></tr>`).join('')}
@@ -3682,7 +3682,7 @@ body.colorful .from-hdr { color: #166534; }
     const suggestTableHtml = () => {
       const rows = tvcRows().map((g) => ({ g, p: U.suggestPair(g.cur / n.days, g.stock) })).filter(({ g, p }) => g.stock > 0 || g.cur > 0 || p.net > 0);
       if (!rows.length) return '';
-      const body = rows.map(({ g, p }) => `<tr${p.net > 0 ? ' class="need"' : ''} title="${esc(`${g.label}: stock ${fmt(g.stock)} · MTD ${fmt(g.cur)} · bina stock deduction ${fmt(p.gross)}`)}"><td>${esc(g.label)}</td><td>${fmt(g.stock)}</td><td>${fmt(g.cur)}</td><td><b>${p.net > 0 ? fmt(p.net) : '—'}</b></td></tr>`).join('');
+      const body = rows.map(({ g, p }) => `<tr${p.net > 0 ? ' class="need"' : ''} title="${esc(`${g.label}: stock ${fmt(g.stock)} · MTD ${fmt(g.cur)} · without stock deduction ${fmt(p.gross)}`)}"><td>${esc(g.label)}</td><td>${fmt(g.stock)}</td><td>${fmt(g.cur)}</td><td><b>${p.net > 0 ? fmt(p.net) : '—'}</b></td></tr>`).join('');
       return `<table class="tr-sug-tbl"><thead><tr><th>TVC</th><th>Stock</th><th>MTD</th><th>Send</th></tr></thead><tbody>${body}</tbody></table>`;
     };
     const keys = ['stock', 'core', 'comm', 'last', 'cur', 'rate', 'exp', 'growth'];
@@ -3851,7 +3851,7 @@ body.colorful .from-hdr { color: #166534; }
   const rcHostHtml = (sel, html) => { const host = rootEl && rootEl.querySelector(sel); if (host) host.innerHTML = html; };
   function recoveryCardHtml() {
     const st = state.recovery;
-    const head = '<div class="card-head"><h3>⏪ Restore Tag Requests</h3><div class="card-right dim">Pehle <b>the current storage record</b>, phir Google Sheet ke <b>APP_STORAGE_HISTORY</b> tab older encrypted saves</div></div>';
+    const head = '<div class="card-head"><h3>⏪ Restore Tag Requests</h3><div class="card-right dim">First <b>the current storage record</b>, then the older encrypted saves of the <b>APP_STORAGE_HISTORY</b> tab of the Google Sheet</div></div>';
     if (st.busy) return `<section class="card tr-rc-card">${head}<div class="card-body">${U.spinner('Recovery sources check ho rahe hain…')}</div></section>`;
     if (st.err) return `<section class="card tr-rc-card">${head}<div class="card-body"><div class="notice amber">⚠️ ${esc(st.err)}</div><div class="btn-row"><button class="btn" data-tr-act="recover">↻ Retry</button><button class="btn" data-tr-rc="close">✕ Close</button></div></div></section>`;
     const d = st.data || {};
@@ -4716,7 +4716,7 @@ body.colorful .from-hdr { color: #166534; }
         ${s.connected ? '' : `<div class="notice amber" style="margin-bottom:10px">⚠️ ${esc(s.hint || 'Apps Script is not connected — pehle sheet storage setup karo.')}</div>`}
         ${noAgentCols ? '<div class="notice amber" style="margin-bottom:10px">ℹ️ v3.30: delivery now goes to the <b>agent</b> address — below, the <b>Agent mobile / Agent address / Agent pincode</b> tick the columns and save (new columns are added at the end of the sheet).</div>' : ''}
         <div class="tr-sheet-grid">
-          <label class="field"><span class="dim small">Alag Google Sheet ka link (khaali = jis sheet me Apps Script hai usi me entry)</span>
+          <label class="field"><span class="dim small">Link of a separate Google Sheet (empty = the entry goes into the sheet that has the Apps Script)</span>
             <input class="input" data-tr-sheet="sheetLink" value="${esc(cfg.sheetLink || '')}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
           <label class="field"><span class="dim small">Sheet ke andar ka tab (naam)</span>
             <input class="input" data-tr-sheet="tab" value="${esc(cfg.tab || 'Tag Requests')}" placeholder="Tag Requests"></label>
@@ -4732,9 +4732,9 @@ body.colorful .from-hdr { color: #166534; }
               <option value="iso" ${(cfg.dateFormat || (isGvTab ? 'dmy' : 'iso')) === 'iso' ? 'selected' : ''}>2026-11-20 (yyyy-mm-dd)</option>
               <option value="dmy" ${(cfg.dateFormat || (isGvTab ? 'dmy' : 'iso')) === 'dmy' ? 'selected' : ''}>20-11-2026 (dd-mm-yyyy)</option>
             </select></label>
-          <label class="field"><span class="dim small">Kab entry ho</span>
+          <label class="field"><span class="dim small">When the entry is made</span>
             <span class="tr-check-row">
-              <span class="tr-col-opt"><input type="checkbox" checked disabled>Only when Approved — once</span>
+              <span class="tr-col-opt"><input type="checkbox" checked disabled> Only when Approved — once</span>
               <span class="dim small">No new entry is made on Pending, Dispatched or Rejected.</span>
             </span></label>
         </div>
@@ -4748,7 +4748,7 @@ body.colorful .from-hdr { color: #166534; }
           <button class="btn" data-tr-sheet-act="test">🔌 Check sheet</button>
           ${cfg.sheetLink ? `<a class="btn" href="${esc(cfg.sheetLink)}" target="_blank" rel="noopener">↗ Open sheet</a>` : ''}
         </div>
-        <p class="dim small" style="margin-top:8px">${targetId ? `🎯 Entries <b>is sheet</b> me jaayengi (ID …${esc(String(targetId).slice(-8))} · tab <b>${esc(cfg.tab || '')}</b>). Us sheet par Apps Script wale Google account ka <b>Editor</b> needs access — Sheet → Share.` : 'Entries are currently written to the same sheet that hosts the Apps Script (Settings → Backup). To send them elsewhere, use the options above <b>alag sheet ka link</b> paste.'}If the tab does not exist it is created; on the first entry the header row is written automatically. By default <b>ek agent ki saari class rows ek saath</b>go together, then <b>1 blank row</b>and then the next agent — this keeps multiple agents clearly separate. A Google Sheet entry is made <b>sirf admin ke Approved karne par</b>— no new row is made on Pending, Dispatched or Rejected. An Approved request is entered only once; changing the status again or pressing the manual button will not create a duplicate entry. <b>🚚 Courier</b>column also carries the courier name from the label.</p>
+        <p class="dim small" style="margin-top:8px">${targetId ? `🎯 Entries <b>is sheet</b> me jaayengi (ID …${esc(String(targetId).slice(-8))} · tab <b>${esc(cfg.tab || '')}</b>). On that sheet the Google account of the Apps Script <b>Editor</b> needs access — Sheet → Share.` : 'Entries are currently written to the same sheet that hosts the Apps Script (Settings → Backup). To send them elsewhere, use the options above <b>alag sheet ka link</b> paste.'} If the tab does not exist it is created; on the first entry the header row is written automatically. By default <b>ek agent ki saari class rows ek saath</b> go together, then <b>1 blank row</b> and then the next agent — this keeps multiple agents clearly separate. A Google Sheet entry is made <b>sirf admin ke Approved karne par</b> — no new row is made on Pending, Dispatched or Rejected. An Approved request is entered only once; changing the status again or pressing the manual button will not create a duplicate entry. <b>🚚 Courier</b> column also carries the courier name from the label.</p>
         </div>
       </div></section>`;
   }
@@ -4758,7 +4758,7 @@ body.colorful .from-hdr { color: #166534; }
     if (!pub) return '<section class="card" id="tr-public-card"><div class="card-body dim small">🌐 Loading employee link settings…</div></section>';
     const link = shareLink();
     const open = pub.enabled !== false;
-    return `<section class="card" id="tr-public-card"><div class="card-head"><h3>🌐 Employee link (bina login) <span class="badge ${open ? 'green' : ''}">${open ? 'ON' : 'OFF'}</span></h3>
+    return `<section class="card" id="tr-public-card"><div class="card-head"><h3>🌐 Employee link (no login) <span class="badge ${open ? 'green' : ''}">${open ? 'ON' : 'OFF'}</span></h3>
       <div class="card-right dim">Anyone can open this link — no login/signup · employee name + each agent mobile/address/pincode</div></div>
       <div class="card-body">
         <div class="tr-public-link-row">
@@ -4780,7 +4780,7 @@ body.colorful .from-hdr { color: #166534; }
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="askOffice" ${pub.askOffice ? 'checked' : ''}> Employee branch/office (optional)</label>
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="showCheck" ${pub.showCheck !== false ? 'checked' : ''}> Class ke aage stock/MTD hint dikhao</label>
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="showStock" ${pub.showStock !== false ? 'checked' : ''}> "📦 Stock of all agents" board dikhao</label>
-              <label class="tr-col-opt"><input type="checkbox" data-tr-pub="askCourier" ${pub.askCourier !== false ? 'checked' : ''}> 🚚 Courier select (Delhivery / DTDC…) — label par chhapta hai</label>
+              <label class="tr-col-opt"><input type="checkbox" data-tr-pub="askCourier" ${pub.askCourier !== false ? 'checked' : ''}> 🚚 Courier select (Delhivery / DTDC…) — printed on the label</label>
             </span></label>
           <label class="field"><span class="dim small">🚚 Courier ke naam (comma se alag — form ke dropdown me yahi dikhenge)</span>
             <input class="input" data-tr-pub="couriers" value="${esc((Array.isArray(pub.couriers) ? pub.couriers : []).join(', ') || 'Delhivery, DTDC')}" placeholder="Delhivery, DTDC, Bluedart…"></label>
@@ -4789,7 +4789,7 @@ body.colorful .from-hdr { color: #166534; }
           <button class="btn primary" data-tr-pub-act="save">💾 Save</button>
           <button class="btn" data-tr-pub-act="toggle">${open ? '⏸ Turn link OFF' : '▶️ Turn link ON'}</button>
         </div>
-        <p class="dim small" style="margin-top:8px">🔐 The employee sees only this form (📝 Form + 🔎 Status) — no other dashboard page. The employee can see the request history of their link/browser with <b>All / Pending / Approved / Dispatched / Rejected</b>filters and 10-per-page Previous/Next. Each agent request <b>🌐 link</b>comes with a badge as a separate row in 📥 Tag Requests. Agent / employee can also see the status using the <b>agent ke mobile number</b>(or Request ID) — the status summary does not show the address. The same mandatory fields apply on the login form too. </p>
+        <p class="dim small" style="margin-top:8px">🔐 The employee sees only this form (📝 Form + 🔎 Status) — no other dashboard page. The employee can see the request history of their link/browser with <b>All / Pending / Approved / Dispatched / Rejected</b> filters and 10-per-page Previous/Next. Each agent request <b>🌐 link</b> comes with a badge as a separate row in 📥 Tag Requests. Agent / employee can also see the status using the <b>agent ke mobile number</b> (or Request ID) — the status summary does not show the address. The same mandatory fields apply on the login form too. </p>
       </div></section>`;
   }
   function replaceCard(id, html) {

@@ -155,7 +155,7 @@ test('announcements made while the tab is hidden are queued, then spoken when it
   bell.flushPending();
   assert.equal(bell.pending, 0, 'flush ke baad queue khali');
   await tick();
-  assert.ok(spoken.some((t) => /2 updates me 5 naye tags/.test(t)), `combined announcement boli: ${JSON.stringify(spoken)}`);
+  assert.ok(spoken.some((t) => /2 updates: 5 new tags/.test(t)), `combined announcement boli: ${JSON.stringify(spoken)}`);
 });
 
 test('announcement text still names the channel and the agent', () => {

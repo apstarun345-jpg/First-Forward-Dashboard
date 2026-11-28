@@ -158,7 +158,7 @@ export function createMappingStock({ getConfig, loadPages, normalizeVcType = (v)
         for (let i = 0; i < ix.rows.length; i++) {
           const bc = ix.rows[i][3];
           if (bc && compareBarcode(bc, from) >= 0 && compareBarcode(bc, to) <= 0) idxs.push(i);
-          if (idxs.length > maxPerRange) return { rows: [], error: `Range me ${maxPerRange}+ tags — chhota karein.` };
+          if (idxs.length > maxPerRange) return { rows: [], error: `Range me ${maxPerRange}+ tags — make it smaller.` };
         }
       }
       return { rows: idxs.map((i) => toStock(ix.rows[i])), matchedBy: 'Barcode range' };

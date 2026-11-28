@@ -352,7 +352,7 @@ window.FF = window.FF || {};
           ${own ? `<tr class="ab-ownrow"><td colspan="3"><b>👤 TL with (own)</b></td><td class="num">${fmt(own.stockVc4)}</td><td class="num">${fmt(own.stockComm)}</td><td class="num"><b>${fmt(own.stockTotal)}</b></td></tr>` : ''}
           <tr class="row-total ab-tltotal"><td colspan="3"><b>= TL TOTAL · 🆔 ${esc(tlId || '—')}</b></td><td class="num"><b>${fmt(tl.stock.vc4)}</b></td><td class="num"><b>${fmt(tl.stock.comm)}</b></td><td class="num"><b>${fmt(tl.stock.total)}</b></td></tr>
         </tfoot></table></div>
-      <p class="ab-mini">Har row par click = us agent ka apna 360 board · stock cell par click = us ID ka stock (class → barcode tak). TL total = own + agents (koi double count nahi).</p>`);
+      <p class="ab-mini">Click a row = that agent own 360 board · click a stock cell = the stock of that ID (class → down to barcode). TL total = own + agents (no double count).</p>`);
   }
 
   /** 3 · issuance summary — last month, current month, growth, dispatch, stock, expected. */
@@ -369,7 +369,7 @@ window.FF = window.FF || {};
       ${tile({ label: `${p}Last month · ${esc(c.ymLastLabel)}`, value: fmt(r.last.total), foot: `VC4 <b>${fmt(r.last.vc4)}</b> · Comm <b>${fmt(r.last.comm)}</b>`, tone: 'g5', spec: specFor('month', whoAm), title: `${who} ${r.name} · ${c.ymLastLabel} issuance (tag-level)` })}
       ${tile({ label: `${p}Current month · ${esc(c.ymCurLabel)} <span class="ab-tag">MTD</span>`, value: fmt(r.cur.total), foot: `VC4 <b>${fmt(r.cur.vc4)}</b> · Comm <b>${fmt(r.cur.comm)}</b>`, tone: 'g2', spec: specFor('mtd', whoAm), title: `${who} ${r.name} · ${c.ymCurLabel} issuance (tag-level)` })}
       ${tile({ label: `${p}Growth`, value: delta(r.growth), foot: `${fmt(r.last.total)} → ${fmt(r.cur.total)}`, tone: 'g3', spec: specFor('mtd', whoAm), title: `${who} ${r.name} · growth split (class → din)` })}
-      ${tile({ label: `${p}Suggested dispatch · ${fmt(c.days)} din`, value: `<span class="ab-sug">${fmt(d.sugVc4)}<small>VC4</small></span><span class="ab-sug">${fmt(d.sugComm)}<small>Comm</small></span>`, foot: `bina stock: VC4 <b>${fmt(d.sugVc4Gross)}</b> · Comm <b>${fmt(d.sugCommGross)}</b>`, tone: 'g4', spec: specFor('mtd', whoAm), title: `${who} ${r.name} · dispatch calculation` })}
+      ${tile({ label: `${p}Suggested dispatch · ${fmt(c.days)} din`, value: `<span class="ab-sug">${fmt(d.sugVc4)}<small>VC4</small></span><span class="ab-sug">${fmt(d.sugComm)}<small>Comm</small></span>`, foot: `without stock: VC4 <b>${fmt(d.sugVc4Gross)}</b> · Comm <b>${fmt(d.sugCommGross)}</b>`, tone: 'g4', spec: specFor('mtd', whoAm), title: `${who} ${r.name} · dispatch calculation` })}
       ${tile({ label: `${p}Stock in hand`, value: fmt(r.stock.total), foot: `VC4 <b>${fmt(r.stock.vc4)}</b> · Comm <b>${fmt(r.stock.comm)}</b>`, tone: 'g1', spec: specFor('stock', whoAm), title: `${who} ${r.name} · stock (class → tag/barcode)` })}
       ${c.tlView ? tile({ label: 'TL ke agents', value: fmt(c.team.agents.length), foot: '<span class="ab-cta-inline" data-ab-scroll="ab-team">poori list neeche ↓</span>', tone: 'g7', spec: { src: ch, channel: ch, scope: 'people', tl: r.name, sort: 'stock' }, title: `TL ${r.name} · agents list` }) : ''}
       ${tile({ label: `${p}Expected month-end`, value: fmt(r.proj), foot: r.projBasis && r.projBasis.shortLabel ? `basis ${esc(r.projBasis.shortLabel)}` : `${fmt(d.avgVc4, true)}/day VC4`, tone: 'g6', spec: specFor('mtd', whoAm), title: `${who} ${r.name} · expected month-end` })}
@@ -391,9 +391,9 @@ window.FF = window.FF || {};
         ${tile({ label: 'TL growth', value: delta(t.growth), foot: `${fmt(t.last.total)} → ${fmt(t.cur.total)}`, tone: 'g3', spec: tlSpec('mtd'), title: `TL ${t.name} · growth` })}
         ${tile({ label: 'TL stock (total)', value: fmt(t.stock.total), foot, tone: 'g1', spec: tlSpec('stock'), title: `TL ${t.name} · stock (class → barcode)` })}
         ${tile({ label: 'TL ke agents', value: fmt(team.agents.length), foot: `<span class="ab-cta-inline" data-ab-scroll="ab-team">poori list neeche ↓</span>`, tone: 'g7', spec: { src: c.ch, channel: c.ch, scope: 'people', tl: t.name, sort: 'stock' }, title: `TL ${t.name} · agents list` })}
-        ${tile({ label: `TL dispatch · ${fmt(c.days)} din`, value: `<span class="ab-sug">${fmt(t.dispatch.sugVc4)}<small>VC4</small></span><span class="ab-sug">${fmt(t.dispatch.sugComm)}<small>Comm</small></span>`, foot: `bina stock: VC4 <b>${fmt(t.dispatch.sugVc4Gross)}</b> · Comm <b>${fmt(t.dispatch.sugCommGross)}</b>`, tone: 'g4', spec: tlSpec('mtd'), title: `TL ${t.name} · dispatch` })}
+        ${tile({ label: `TL dispatch · ${fmt(c.days)} din`, value: `<span class="ab-sug">${fmt(t.dispatch.sugVc4)}<small>VC4</small></span><span class="ab-sug">${fmt(t.dispatch.sugComm)}<small>Comm</small></span>`, foot: `without stock: VC4 <b>${fmt(t.dispatch.sugVc4Gross)}</b> · Comm <b>${fmt(t.dispatch.sugCommGross)}</b>`, tone: 'g4', spec: tlSpec('mtd'), title: `TL ${t.name} · dispatch` })}
       </div>
-      <p class="ab-mini">TL ka number = uske <b>saare agents</b> + TL ki apni (own) issuance/stock. Row par click = us agent/TL ka apna 360 board.</p>`);
+      <p class="ab-mini">TL ka number = uske <b>saare agents</b> + the TL own issuance/stock. Click a row = that agent/TL own 360 board.</p>`);
   }
 
   /** 4 · class-wise — Agent aur TL ka last · MTD · stock SIDE-BY-SIDE. */
@@ -466,10 +466,10 @@ window.FF = window.FF || {};
         <tbody>${agents.map(rowHtml).join('')}</tbody>
         <tfoot>
           <tr class="row-total"><td colspan="4"><b>Agents total (${fmt(agents.length)})</b></td><td class="num"><b>${fmt(sums.last)}</b></td><td class="num"><b>${fmt(sums.cur)}</b></td><td></td><td class="num"><b>${fmt(sums.vc4)}</b></td><td class="num"><b>${fmt(sums.comm)}</b></td><td class="num"><b>${fmt(sums.stock)}</b></td></tr>
-          ${own ? `<tr class="ab-ownrow"${openAttr(own.name, kindFor(c.ch, true), own.id)}><td colspan="4"><b>👤 TL ka apna (own)</b></td><td class="num"><b>${fmt(own.lastTotal)}</b></td><td class="num"><b>${fmt(own.curTotal)}</b></td><td></td><td class="num"><b>${fmt(own.stockVc4)}</b></td><td class="num"><b>${fmt(own.stockComm)}</b></td><td class="num"><b>${fmt(own.stockTotal)}</b></td></tr>` : ''}
+          ${own ? `<tr class="ab-ownrow"${openAttr(own.name, kindFor(c.ch, true), own.id)}><td colspan="4"><b>👤 TL own (own)</b></td><td class="num"><b>${fmt(own.lastTotal)}</b></td><td class="num"><b>${fmt(own.curTotal)}</b></td><td></td><td class="num"><b>${fmt(own.stockVc4)}</b></td><td class="num"><b>${fmt(own.stockComm)}</b></td><td class="num"><b>${fmt(own.stockTotal)}</b></td></tr>` : ''}
           <tr class="row-total ab-tltotal"><td colspan="4"><b>= TL TOTAL${own ? ' (own + agents)' : ''}</b></td><td class="num"><b>${fmt(t.last.total)}</b></td><td class="num"><b>${fmt(t.cur.total)}</b></td><td></td><td class="num"><b>${fmt(t.stock.vc4)}</b></td><td class="num"><b>${fmt(t.stock.comm)}</b></td><td class="num"><b>${fmt(t.stock.total)}</b></td></tr>
         </tfoot></table></div>
-      <p class="ab-mini">Row par click = us agent ka poora 360 board (Back se wapas). TL ki apni row agents ke jod me <b>dobara nahi</b> judti — <b>own + agents = TL total</b>${ownLast ? '' : ''}.</p>`, 'ab-team-sec');
+      <p class="ab-mini">Click a row = that agent full 360 board (Back to return). The TL own row is in the agents sum <b>not again</b> judti — <b>own + agents = TL total</b>${ownLast ? '' : ''}.</p>`, 'ab-team-sec');
   }
 
   /** 6 · Agent × Class stock matrix — TL ke saare agents + TL ki apni row. */
@@ -508,7 +508,7 @@ window.FF = window.FF || {};
           <td class="num dim">${fmt(a.sugVc4Gross)}</td><td class="num dim">${fmt(a.sugCommGross)}</td>
           <td class="num"><b>${fmt(num(a.sugVc4) + num(a.sugComm))}</b></td></tr>`).join('')}</tbody>
         <tfoot><tr class="row-total"><td><b>Total (${fmt(list.length)})</b></td><td class="num">${fmt(s('stockVc4'))}</td><td class="num">${fmt(s('stockComm'))}</td><td class="num"><b>${fmt(s('sugVc4'))}</b></td><td class="num"><b>${fmt(s('sugComm'))}</b></td><td class="num">${fmt(s('sugVc4Gross'))}</td><td class="num">${fmt(s('sugCommGross'))}</td><td class="num"><b>${fmt(s('sugVc4') + s('sugComm'))}</b></td></tr></tfoot></table></div>
-      <p class="ab-mini">„After stock“ = run-rate × ${fmt(c.days)} din − agent ka apna stock · „W/o stock“ = bina ghataaye (gross).</p>`);
+      <p class="ab-mini">„After stock“ = run-rate × ${fmt(c.days)} days − the agent own stock · „W/o stock“ = without subtracting (gross).</p>`);
   }
 
   /** 8 · charts — class split, last vs MTD, stock donut (agent + TL). */
@@ -566,7 +566,7 @@ window.FF = window.FF || {};
     if (s.missing) {
       const ch = s.ch;
       return `<div class="ab-wrap ab-${ch}"><section class="ab-hero" data-ch="${ch}"><span class="ab-ava">—</span><div class="ab-idbox"><b class="ab-name">${esc(person.name || '—')}</b><small class="ab-sub">${chIcon(ch)} ${esc(chLabel(ch))}</small></div></section>
-        <div class="empty-state">😶 Is naam/ID ka data ${esc(chLabel(ch))} not found in.<br><small class="dim">Naam / ID check karo, ya Settings → Data source me sheet dekho.</small></div></div>`;
+        <div class="empty-state">😶 Is naam/ID ka data ${esc(chLabel(ch))} not found in.<br><small class="dim">Check the name / ID, or look at the sheet in Settings → Data source.</small></div></div>`;
     }
     return `<div class="ab-wrap ab-${s.ch}${s.isTl ? ' ab-istl' : ''}">${s.html}</div>`;
   }

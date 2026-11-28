@@ -323,7 +323,7 @@ FF.pages = FF.pages || {};
         </div>
         <div class="home-exp-summary" aria-label="Class totals">${summary}</div>
         <div class="home-exp-chart">${bars || emptyMessage}</div>
-        <p class="dim small home-exp-note">Daily FF / GV issuance bars hain; type, class, channel aur date filters sab apply hote hain. Upar class-wise totals hain. ${esc(chartNote + undatedNote)}</p>
+        <p class="dim small home-exp-note">These are daily FF / GV issuance bars; type, class, channel and date filters all apply. Class-wise totals are above. ${esc(chartNote + undatedNote)}</p>
       </div></section>`;
   }
 
@@ -502,12 +502,12 @@ FF.pages = FF.pages || {};
       ? `<p class="hm-warn">⚠️ GV live feed error: ${esc(live.error)}. Check the connection / sheet mapping; the snapshot will update as soon as GV Master refreshes.</p>`
       : '';
     const zeroNote = live.total === 0 && !live.error
-      ? `<p class="hm-warn">⚠️ Today rows have not arrived in the GV Master sheet yet (or only new tags are pending in the bank feed) — this number will update automatically once they arrive. ↻ Refresh bhi daba sakte ho.</p>`
+      ? `<p class="hm-warn">⚠️ Today rows have not arrived in the GV Master sheet yet (or only new tags are pending in the bank feed) — this number will update automatically once they arrive. You can also press ↻ Refresh.</p>`
       : '';
     return card(`🟩 GV · Aaj ka live <span class="dim">· ${esc(U.labelDate(TODAY(), true))} (${esc(U.weekday(TODAY()))}) · ${esc(sourceNote)}</span>`,
       `<div class="kpi-grid mini gv-aaj-grid" data-countup="off">${cards.join('')}</div>
        ${errorNote}${zeroNote}
-       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% ho jaata hai → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `pichhle 4 same-weekday ka average (last month bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
+       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% becomes → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `pichhle 4 same-weekday ka average (last month bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
       `<a class="btn small" href="#/gvDashboard">🚀 GV Dashboard →</a>`);
   }
 
@@ -659,7 +659,7 @@ FF.pages = FF.pages || {};
     const cards = TARGET_CLASSES.map((c) => metric(c.color, `${c.label} Achievement`, c.icon, summary.classes[c.key])).join('');
     const total = { target: summary.totalTarget, issued: summary.totalIssued, remaining: summary.totalRemaining, pct: summary.totalPct };
     return card(`🎯 Target Achievement <span class="dim">· ${esc(U.labelYM(ym, true))}</span>`,
-      `<div class="kpi-grid mini hm-target-grid">${cards}${metric('g1', 'Total Achievement', '🏆', total)}</div><p class="dim small hm-target-note">The issued count covers only agents who have a target set for that class. Actual class counts are calculated from existing EIR / GV Master data; extra target API call nahi hoti.</p>`,
+      `<div class="kpi-grid mini hm-target-grid">${cards}${metric('g1', 'Total Achievement', '🏆', total)}</div><p class="dim small hm-target-note">The issued count covers only agents who have a target set for that class. Actual class counts are calculated from existing EIR / GV Master data; no extra target API call is made.</p>`,
       '<a class="btn small" href="#/targets">⚙️ Manage targets →</a>');
   }
 
@@ -1101,7 +1101,7 @@ FF.pages = FF.pages || {};
       try { const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null'); if (d && d.sig === sig && Date.now() - d.at < 3600e3) return ''; } catch { /* ignore */ }
       const li = stale.map((r) => `<li><b>${esc(r.icon)} ${esc(r.tab)}</b> <span class="dim">(${esc(r.title)})</span> — last data: <b>${esc(fmtDT(r.value))}</b> · <span class="fresh-pill bad">${esc(ago(r.value))}</span></li>`).join('');
       return `<div class="fresh-alert" role="alert" data-fresh-sig="${esc(sig)}"><div class="fresh-alert-ic">⚠️</div>
-        <div class="fresh-alert-body"><b>${stale.length === 1 ? 'Ek sheet' : stale.length + ' sheets'} me naya no data aaya</b><ul>${li}</ul><small class="dim">Apps Script import chala ya nahi check karo — dashboard abhi old data dikha raha hai.</small></div>
+        <div class="fresh-alert-body"><b>${stale.length === 1 ? 'Ek sheet' : stale.length + ' sheets'} no new data arrived in</b><ul>${li}</ul><small class="dim">Check whether the Apps Script import ran — the dashboard is showing old data right now.</small></div>
         <div class="fresh-alert-act"><button class="btn small" data-fresh-refresh>↻ Retry check</button><button class="btn small" data-fresh-dismiss title="1 ghante ke liye chhupao">✕</button></div></div>`;
     }
     let alertToasted = '';
@@ -1146,10 +1146,10 @@ FF.pages = FF.pages || {};
     const gvMissing = (data && data.gvOnly && Number.isFinite(data.gvOnly.total)) ? data.gvOnly.total : (g.notInStockData || 0);
     const tl = (m.topTl || []).slice(0, 6).map((t) => `<span class="chip">${esc(t.tl)} <b>${fmt(t.ff)}</b>${t.both ? ` <small class="dim">(${fmt(t.both)} GV+FF)</small>` : ''}</span>`).join('');
     const warn = data.errors ? `<p class="dim small">⚠️ Sheet read adhura (${esc(Object.keys(data.errors).join(', '))}) — numbers may be old / incomplete.</p>` : '';
-    return `<section class="card smap"><div class="card-head"><div><h3>🗺️ Stock mapping · FF vs GV vs Office</h3><span class="dim small">StockDataa ka har tag Tag ID / Barcode se GV Tag Assignment se milaya gaya · GV "not assigned" count nahi</span></div><div class="card-right"><button class="btn small" data-smap-refresh title="Reload the index">↻ Refresh</button></div></div>
+    return `<section class="card smap"><div class="card-head"><div><h3>🗺️ Stock mapping · FF vs GV vs Office</h3><span class="dim small">Every StockDataa tag was matched with GV Tag Assignment by Tag ID / Barcode · GV "not assigned" is not counted</span></div><div class="card-right"><button class="btn small" data-smap-refresh title="Reload the index">↻ Refresh</button></div></div>
       <div class="card-body">${warn}<div class="smap-tiles">${tiles}</div><div class="smap-bar" aria-hidden="true">${bar}</div>
       <div class="table-wrap"><table class="tbl compact smap-tbl"><thead><tr><th>Class</th><th>Tag type</th>${SMAP_BUCKETS.map(([, l, , cls]) => `<th class="num ${cls}-h">${l}</th>`).join('')}<th class="num">Grand total</th></tr></thead><tbody>${rows}${foot}</tbody></table></div>
-      <div class="smap-notes"><span>🟩 GV Tag Assignment: <b>${fmt(g.assigned || 0)}</b> in-stock assigned · <b>${fmt(g.notAssigned || 0)}</b> not assigned${g.outStatus ? ` · <b>${fmt(g.outStatus)}</b> issued/out` : ''} (count nahi)</span>${gvMissing ? `<span>🔎 GV in-stock but barcode not in FF StockDataa: <button type="button" class="smap-link" data-smap-b="gvonly"><b>${fmt(gvMissing)}</b></button></span>` : ''}<span class="dim">Office = StockDataa me hai par na FF agent ID me, na GV me</span></div>
+      <div class="smap-notes"><span>🟩 GV Tag Assignment: <b>${fmt(g.assigned || 0)}</b> in-stock assigned · <b>${fmt(g.notAssigned || 0)}</b> not assigned${g.outStatus ? ` · <b>${fmt(g.outStatus)}</b> issued/out` : ''} (not counted)</span>${gvMissing ? `<span>🔎 GV in-stock but barcode not in FF StockDataa: <button type="button" class="smap-link" data-smap-b="gvonly"><b>${fmt(gvMissing)}</b></button></span>` : ''}<span class="dim">Office = in StockDataa but neither in an FF agent ID nor in GV</span></div>
       ${tl ? `<div class="chip-row smap-tls"><span class="dim small">Top FF TLs (mapped):</span> ${tl}</div>` : ''}</div></section>`;
   }
   /** Office stock limit se niche wali classes (Settings → Stock mapping warning). */
@@ -1361,7 +1361,7 @@ FF.pages = FF.pages || {};
       if (!iso) return '<span class="dim">—</span>';
       const d = new Date(iso); if (Number.isNaN(d.getTime())) return '<span class="dim">—</span>';
       const mins = Math.round((Date.now() - d.getTime()) / 60e3);
-      const ago = mins < 1 ? 'abhi' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} hours ago` : `${Math.round(mins / 1440)} days ago`;
+      const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} hours ago` : `${Math.round(mins / 1440)} days ago`;
       return `<b>${esc(d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</b> <small class="dim">${ago}</small>`;
     };
     const paint = (v) => {
@@ -1369,8 +1369,8 @@ FF.pages = FF.pages || {};
         ...(v.sheets || []).map((x) => `<tr><td>📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small></td><td>${t(x.changedAt)}</td><td class="num">${x.rows == null ? '—' : U.fmt(x.rows)}</td><td>${t(x.checkedAt)}</td></tr>`),
         ...(v.derived || []).map((x) => `<tr><td>⚙️ ${esc(x.name)} <small class="dim">${esc(x.basis || '')}</small></td><td>${x.building ? '⏳ ban raha hai…' : x.basis === 'har 10 min' ? '<span class="dim">live · har 10 min</span>' : t(x.at)}</td><td class="num">—</td><td>—</td></tr>`)
       ].join('');
-      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server every ${esc(String(v.checkEveryMin || 10))} min rows ginta hai, naya data aate hi site khud update · remaining din wahi saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
-        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>Site par is time ka (naya data aaya)</th><th class="num">Rows</th><th>Aakhri check</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server every ${esc(String(v.checkEveryMin || 10))} min rows are counted, the site updates by itself as soon as new data arrives · the remaining days use the same saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
+        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>The data on the site at this time (new data arrived)</th><th class="num">Rows</th><th>Aakhri check</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
       const b = el.querySelector('[data-dv-reload]'); if (b) b.addEventListener('click', () => load(true));
     };
     const load = (fresh) => FF.data.versions(fresh).then((v) => { if (el.isConnected && v) paint(v); }).catch(() => { if (el.isConnected) el.innerHTML = ''; });
@@ -1618,7 +1618,7 @@ FF.pages = FF.pages || {};
         <div class="home-stat"><span class="dim">Data loaded</span><b id="home-loaded">${S.loadedAt || G.loadedAt ? U.timeLabel(S.loadedAt || G.loadedAt) : '—'}</b></div>
         <div class="home-stat"><span class="dim">Sync</span><b id="home-sync">${FF.preloader && FF.preloader.done ? 'All sheets ready ✓' : 'Background sync…'}</b></div>
       </div>
-      <p class="foot-note">🟩 GV aaj = <b>GV Master sheet</b> (live) · 🧾 Issuance history = <b>EIR</b> (GV = master ID ${esc(FF.config.eir.gvMasterId || '5845036')}, remaining FF) · 📦 Stock = <b>StockDataa</b> (FF) + <b>Tag Assignment</b> (GV) · 🟦 FF ka issuance T+1 aata hai · 🔎 Global search top bar par hai · full profile/results Management → Master Search me.</p>`;
+      <p class="foot-note">🟩 GV aaj = <b>GV Master sheet</b> (live) · 🧾 Issuance history = <b>EIR</b> (GV = master ID ${esc(FF.config.eir.gvMasterId || '5845036')}, remaining FF) · 📦 Stock = <b>StockDataa</b> (FF) + <b>Tag Assignment</b> (GV) · 🟦 FF issuance arrives T+1 · 🔎 Global search is on the top bar · full profile/results in Management → Master Search.</p>`;
 
     // ⚙ v3.79 — Customize Home: reorder / hide sections, saved per user on this device.
     homeLayout.apply(root);

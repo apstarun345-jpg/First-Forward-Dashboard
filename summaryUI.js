@@ -84,7 +84,7 @@ window.FF = window.FF || {};
       <ul>${s.values.map((x) => `<li><span>${esc(x.label)}</span><b>${x.valueText !== undefined ? x.valueText : fmt(x.value)}</b></li>`).join('')}</ul>
       ${s.note ? `<p class="dim small">${s.note}</p>` : ''}
     </div>`).join('');
-    return `<section class="card gs-card"><div class="card-head"><h3>🧭 Ye numbers kahan se aaye</h3><span class="dim small">${esc(v.sourceNote || '')}</span></div>
+    return `<section class="card gs-card"><div class="card-head"><h3>🧭 Where these numbers come from</h3><span class="dim small">${esc(v.sourceNote || '')}</span></div>
       <div class="card-body gs-sources">${cols}</div></section>`;
   }
 
@@ -147,7 +147,7 @@ window.FF = window.FF || {};
   function checksHtml(v) {
     const list = (v.checks || []).filter((c) => c.others && c.others.length);
     if (!list.length) return '';
-    return `<section class="card gs-card"><div class="card-head"><h3>🧮 Sheet vs Ledger — poora hisaab</h3><span class="dim small">Final number ledger belongs to; sheet/EIR sirf cross-check ke liye</span></div>
+    return `<section class="card gs-card"><div class="card-head"><h3>🧮 Sheet vs Ledger — poora hisaab</h3><span class="dim small">The final number belongs to the ledger; the sheet/EIR is only for cross-checking</span></div>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Metric</th><th class="num">Final (ledger)</th>${list[0].others.map((o) => `<th class="num">${esc(o.label)}</th>`).join('')}<th class="num">Farq</th></tr></thead>
       <tbody>${list.map((c) => {
         const o = c.others[0] || {};
@@ -173,7 +173,7 @@ window.FF = window.FF || {};
       </div>`;
     };
     const loaded = m.loaded || {};
-    return `<details class="card gs-card gs-check"><summary><b>🔍 Data check</b> <span class="dim small">GV Master / Tag Assignment headings, mapping aur farq — yahan sab is open</span></summary>
+    return `<details class="card gs-card gs-check"><summary><b>🔍 Data check</b> <span class="dim small">GV Master / Tag Assignment headings, mapping and difference — everything is open here</span></summary>
       <div class="card-body">
         <div class="gs-check-stat">
           <span>GV Master rows <b>${fmt(loaded.ledger || 0)}</b></span>
@@ -318,7 +318,7 @@ window.FF = window.FF || {};
   // ---- FF view model (EIR + REPORT + StockDataa, wahi naya design) ----------------------------------
   async function ffView(spec, listPerson) {
     const person = listPerson || spec;
-    // Cached: same agent/TL dobara kholne par heavy ledger scan dobara nahi (2 min cache) — click lag ka main karan.
+    // Cached: same agent/TL dobara kholne par heavy ledger scan not again (2 min cache) — click lag ka main karan.
     const rep = await (FF.agentSummary.buildReportCached || FF.agentSummary.buildReport)(spec, { age: false });
     const p = rep.p, t = p.totals || {}, isTl = rep.isTl;
     const growth = t.growth;
@@ -378,7 +378,7 @@ window.FF = window.FF || {};
   function closeDrawer() { const h = drawerHost(); h.innerHTML = ''; state.drill = null; }
   function tableHtml(columns, rows, flags) {
     return `<div class="table-wrap gs-drawer-table"><table class="tbl compact"><thead><tr>${columns.map((c, i) => `<th${i ? ' class="num"' : ''}>${esc(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r, ri) => `<tr class="${flags && flags[ri] ? 'gs-out' : ''}">${r.map((c, i) => `<td${i ? ' class="mono"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="empty">No rows mili.</td></tr>`}</tbody></table></div>`;
+      <tbody>${rows.map((r, ri) => `<tr class="${flags && flags[ri] ? 'gs-out' : ''}">${r.map((c, i) => `<td${i ? ' class="mono"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="empty">No rows found.</td></tr>`}</tbody></table></div>`;
   }
   async function openDrill(spec) {
     const v = state.view;
@@ -696,10 +696,10 @@ window.FF = window.FF || {};
         <div class="gs-top">
           <div>
             <h1>${isGv ? '🟩' : '🟦'} ${label} · Agent / TL Summary</h1>
-            <p class="sub">Search: <b>naam · agent name · TL name · ID · mobile</b> — poora report, clickable KPI aur tag-level proof ke saath.</p>
+            <p class="sub">Search: <b>naam · agent name · TL name · ID · mobile</b> — the full report, with clickable KPIs and tag-level proof.</p>
           </div>
           <div class="gs-top-act">
-            <button class="btn small" data-gs-switch="${isGv ? 'ff' : 'gv'}" title="Check the other channel">${isGv ? '🟦 First Forward' : '🟩 GV Partner'} me dekho</button>
+            <button class="btn small" data-gs-switch="${isGv ? 'ff' : 'gv'}" title="Check the other channel">${isGv ? '🟦 First Forward' : '🟩 GV Partner'} — view</button>
             <button class="btn small" data-gs-refresh>🔄 Refresh</button>
           </div>
         </div>
@@ -764,7 +764,7 @@ window.FF = window.FF || {};
           const twins = S.list.filter((p) => p.kind === person.kind && norm(p.name) === norm(person.name));
           if (twins.length < 2) return '';
           return `<div class="card" style="margin:0 0 12px;border:2px solid #f59e0b;background:#fffbeb"><div class="card-body" style="padding:10px 14px">
-            <b>⚠️ “${esc(person.name)}” naam ke ${twins.length} alag agents</b> — abhi <b>ID ${esc(person.id || '—')}</b> is open. Dusra chahiye to ID par click karo:
+            <b>⚠️ “${esc(person.name)}” name has ${twins.length} different agents</b> — now <b>ID ${esc(person.id || '—')}</b> is open. Click an ID if you need another:
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${twins.map((p) => `<button type="button" class="gs-chipbtn ag${String(p.id || '') === String(person.id || '') ? ' on' : ''}" style="${String(p.id || '') === String(person.id || '') ? 'outline:2px solid #16a34a' : ''}" data-gs-pick="${esc(`${p.kind}|${p.name}`)}" data-gs-pick-id="${esc(p.id || '')}"><b class="mono">${esc(p.id || '—')}</b> <small class="dim">· TL ${esc(p.tl || '—')} · ${fmt(p.cur)} mtd · ${fmt(p.stock)} stock</small></button>`).join('')}</div></div></div>`;
         } catch { return ''; }
       };

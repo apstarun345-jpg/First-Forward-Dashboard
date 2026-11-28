@@ -284,7 +284,7 @@ FF.pages = FF.pages || {};
   // Inactive = TL ke poore group (TL + agents) me 7+ din no issuance — ek agent inactive ho to TL innot active gina jaata.
   const DEG = -5, HIGH = -30, GROW = 5, COVER_HIGH = 30, MIN_STOCK = 10;
   const ST = {
-    growth: { label: 'Growth', icon: '🟢', rank: 6 }, new: { label: 'Naya', icon: '✨', rank: 7 }, stable: { label: 'Stable', icon: '🔵', rank: 5 },
+    growth: { label: 'Growth', icon: '🟢', rank: 6 }, new: { label: 'New', icon: '✨', rank: 7 }, stable: { label: 'Stable', icon: '🔵', rank: 5 },
     degrowth: { label: 'De-growth', icon: '🟠', rank: 4 }, high: { label: 'High de-growth', icon: '🔴', rank: 3 },
     inact1: { label: 'This month inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 months', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3 months', icon: '🪦', rank: 0 }
   };
@@ -402,7 +402,7 @@ FF.pages = FF.pages || {};
     const stockL = hasStockAll ? list.filter((e) => e.stock >= MIN_STOCK && e.cover >= COVER_HIGH) : [];
     const kpis = [
       ['k1', '📈', 'This month (projection)', fmt(tot((e) => e.proj)), `last month ${fmt(tot((e) => e.last))} · ${(() => { const g = pct(tot((e) => e.proj), tot((e) => e.last)); return g === null ? 'new' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(0) + '%'; })()}`],
-      ['k2', '🟢', 'Growth', cnt('growth') + cnt('new'), 'TL / Direct badh rahe'],
+      ['k2', '🟢', 'Growth', cnt('growth') + cnt('new'), 'TL / Direct growing'],
       ['k3', '🟠', 'De-growth', cnt('degrowth'), '5% se 30% tak gire'],
       ['k4', '🔴', 'High de-growth', cnt('high'), 'Down 30%+ (currently running)'],
       ['k7', '⏸️', 'Issuance band (0)', inactN, `this month ${cnt('inact1')} · 2 months ${cnt('inact2')} · 3 months ${cnt('inact3')}`],

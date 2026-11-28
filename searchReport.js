@@ -210,7 +210,7 @@ window.FF = window.FF || {};
     const open = (c) => (prs[c] ? `<button type="button" class="btn small" data-sr-open="${c}">${CH[c].icon} ${CH[c].label} — poori report 👉</button>` : '');
     const partial = [f, v].some((p) => p && p.partial) ? '<div class="mp-partial dim small" role="status">⏳ Some data is still loading — the numbers will update automatically once complete.</div>' : '';
     return `<div class="sr-combined">${partial}
-      <p class="dim small">Har <b>FF / GV number par click</b> karo → drawer → class → din → tag / barcode row (issuance ki poori detail). ⚖ jod sirf dono channel ka total hai.</p>
+      <p class="dim small">Har <b>FF / GV number par click</b> click → drawer → class → day → tag / barcode row (full issuance detail). The ⚖ sum is only the total of both channels.</p>
       ${mainTable}
       <h4 class="sr-h">🎯 Class-wise — last month · current · stock</h4>${classTable}
       <div class="sr-open-row">${open('ff')}${open('gv')}</div></div>`;

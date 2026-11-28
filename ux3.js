@@ -43,7 +43,7 @@
       const code = (c.querySelector('.trs-bc') || {}).textContent || ''; if (!code) return;
       const kids = Array.from(c.childNodes); const front = D.createElement('div'); front.className = 'ux3-front'; kids.forEach((k) => front.appendChild(k));
       const fl = D.createElement('div'); fl.className = 'ux3-flipper'; fl.appendChild(front);
-      const back = D.createElement('div'); back.className = 'ux3-back'; back.innerHTML = '<b></b><div class="row"><button type="button" data-ux3-copy>📋 Copy</button><button type="button" data-ux3-back>↩ Wapas</button></div>';
+      const back = D.createElement('div'); back.className = 'ux3-back'; back.innerHTML = '<b></b><div class="row"><button type="button" data-ux3-copy>📋 Copy</button><button type="button" data-ux3-back>↩ Back</button></div>';
       back.querySelector('b').textContent = code; fl.appendChild(back); c.appendChild(fl);
       c.classList.add('ux3-flipwrap');
       const btn = D.createElement('button'); btn.type = 'button'; btn.className = 'ux3-flipbtn'; btn.title = 'Palto'; btn.textContent = '⟲'; btn.setAttribute('data-ux3-flip', ''); c.appendChild(btn);

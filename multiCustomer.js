@@ -67,7 +67,7 @@ FF.pages = FF.pages || {};
       const keep = o.ym ? all.filter((t) => t.ym === o.ym) : all;
       downloadCsv(`multiple-customer-eir-tags${o.ym ? '-' + o.ym : ''}${o.tag ? '-' + o.tag : ''}-${U.stamp ? U.stamp() : Date.now()}.csv`, TAG_HEAD, keep.map(tagRow));
       U.toast(`${U.fmt(keep.length)} tags download hue`, 'ok');
-      if (src.length > rows.length) U.toast(`Pehle ${rows.length} customers ke tags download hue — filter laga kar remaining lo`, 'warn');
+      if (src.length > rows.length) U.toast(`Tags of the first ${rows.length} customers were downloaded — apply a filter to get the rest`, 'warn');
     } catch (err) { U.toast(String((err && err.message) || err), 'err'); }
     finally { btn.disabled = false; btn.textContent = label; }
   }
@@ -111,7 +111,7 @@ FF.pages = FF.pages || {};
     const mount = state.root && state.root.querySelector('[data-mc-body]'); if (!mount) return;
     const d = state.data;
     if (!d) {
-      mount.innerHTML = `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : `⏳ EIR se customers jode ja rahe hain + GV Master se agent dhoondhe ja rahe hain… (pehli baar 1-3 min)${state.progress ? ` · <b>${esc(state.progress)}</b>` : ''}`}</div></div>`;
+      mount.innerHTML = `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : `⏳ Joining customers from EIR + looking up agents from GV Master… (first time 1-3 min)${state.progress ? ` · <b>${esc(state.progress)}</b>` : ''}`}</div></div>`;
       return;
     }
     const rows = visible(), s = d.summary || {};
@@ -147,7 +147,7 @@ FF.pages = FF.pages || {};
           <tfoot><tr class="mcu-foot"><td></td><td></td><td>Total <small class="dim">click = CSV</small></td>${totals.map((t, i) => `<td class="num">${t ? `<button type="button" class="mc-ftot" data-mc-ym="${esc(months[i])}" title="${esc(ymLabel(months[i]))} all tags — CSV">${U.fmt(t)}</button>` : '0'}</td>`).join('')}<td class="num"><button type="button" class="mc-ftot all" data-mc-ym="" title="All tags — CSV">${U.fmt(U.sum(rows, (r) => r.total))}</button></td><td colspan="5"></td></tr></tfoot>
         </table></div>
         ${rows.length > state.shown ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-mc-more>⬇ More ${U.fmt(Math.min(PAGE, rows.length - state.shown))} dikhao (${U.fmt(rows.length - state.shown)} remaining)</button></div>` : ''}
-        <p class="dim small" style="margin-top:8px">Total par click = us customer ke saare EIR tags. Agent: EIR ka issuing agent (sabse zyada tags wala); naam khaali ho to GV Master (Tag ID / VRN) se.</p>
+        <p class="dim small" style="margin-top:8px">Click Total = all EIR tags of that customer. Agent: the issuing agent of EIR (the one with the most tags); if the name is empty, from GV Master (Tag ID / VRN).</p>
       </div></div>`;
     if (FF.app && FF.app.enhanceTables) { /* custom sort chahiye — global enhancer nahi */ }
   }
@@ -168,7 +168,7 @@ FF.pages = FF.pages || {};
   function render(root) {
     state.root = root; state.shown = PAGE;
     root.innerHTML = `<div class="page mc-page"><div class="page-head"><div><h1>👥 Multiple Customer ID</h1>
-      <p class="sub">EIR ke <b>LEGACY_CUSTOMER_ID</b> jinke <b>2+ tags</b> hain — month-wise count, issuing agent (EIR, ya GV Master se Tag ID / VRN), channel. Header click = sort.</p></div></div>
+      <p class="sub">EIR ke <b>LEGACY_CUSTOMER_ID</b> jinke <b>2+ tags</b> — month-wise count, issuing agent (EIR, or from GV Master by Tag ID / VRN), channel. Click a header = sort.</p></div></div>
       <div data-mc-body></div></div>`;
     paint();
     root.addEventListener('input', (e) => {

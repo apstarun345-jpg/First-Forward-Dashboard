@@ -971,8 +971,8 @@ window.FF = window.FF || {};
     const old = U.$('#ff-keys-sheet'); if (old) { old.remove(); return; }
     const sound = (() => { try { return localStorage.getItem('ff_sound') === '1'; } catch { return false; } })();
     const rows = [
-      ['/', 'Open search (agent · TL · ID · barcode)'], ['Ctrl / ⌘ + K', 'Command palette'], ['?', 'Ye list'],
-      ['Esc', 'Popup / dropdown band'], ['G phir H', 'Home'], ['G phir R', 'Tag Request'], ['G phir S', 'Stock']
+      ['/', 'Open search (agent · TL · ID · barcode)'], ['Ctrl / ⌘ + K', 'Command palette'], ['?', 'This list'],
+      ['Esc', 'Close popup / dropdown'], ['G then H', 'Home'], ['G then R', 'Tag Request'], ['G then S', 'Stock']
     ];
     const el = U.h(`<div class="ff-keys-sheet" id="ff-keys-sheet" role="dialog" aria-label="Keyboard shortcuts"><div class="ff-keys-card"><div class="ff-keys-head"><b>⌨️ Shortcuts</b><button type="button" class="icon-btn small" data-keys-close aria-label="Close">✕</button></div>
       <table class="ff-keys-tbl"><tbody>${rows.map(([k, d]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
@@ -1053,10 +1053,10 @@ window.FF = window.FF || {};
     document.title = `${title} · ${FF.config.appName}`;
   }
 
-  /** Animated page skeleton — data await ke dauraan hang ki jagah buffering dikhta hai. */
+  /** Animated page skeleton — data await ke dauraan hang ki jagah buffering is shown. */
   function pageLoaderHtml(label) {
     return `<div class="page-loader" role="status" aria-live="polite">
-      <div class="page-loader-head">${U.loader ? U.loader('', { size: 'md' }) : '<span class="page-loader-spin" aria-hidden="true"></span>'}<b>${esc(String(label || 'Page'))}</b><small>data load ho raha hai${U.ellipsis ? U.ellipsis() : '<span class="dots">…</span>'}</small></div>
+      <div class="page-loader-head">${U.loader ? U.loader('', { size: 'md' }) : '<span class="page-loader-spin" aria-hidden="true"></span>'}<b>${esc(String(label || 'Page'))}</b><small>data is loading${U.ellipsis ? U.ellipsis() : '<span class="dots">…</span>'}</small></div>
       <div class="page-loader-grid">${'<div class="skel skel-card"></div>'.repeat(6)}</div>
       <div class="skel skel-line w80"></div><div class="skel skel-line w60"></div>
       <div class="skel skel-block"></div>
@@ -1351,14 +1351,14 @@ window.FF = window.FF || {};
     const row = (name, at, note, cls) => `<div class="fresh-row"><span class="fresh-dot ${cls || ''}"></span><div><b>${U.esc(name)}</b><small>${U.esc(note)}</small></div><strong>${U.esc(fmtAt(at))}</strong></div>`;
     const host = U.h(`<div class="data-fresh-backdrop" id="data-freshness-center" role="dialog" aria-modal="true" aria-label="Data Freshness Center">
       <section class="data-fresh-card">
-        <header><div><b>🕒 Data Freshness Center</b><small>Only existing loaded state — koi extra Google/API request nahi</small></div><button class="icon-btn small" data-fresh-close aria-label="Close">✕</button></header>
+        <header><div><b>🕒 Data Freshness Center</b><small>Existing loaded state only — no extra Google/API request</small></div><button class="icon-btn small" data-fresh-close aria-label="Close">✕</button></header>
         <div class="data-fresh-body">
           <div class="fresh-grid">
             ${row('First Forward · EIR', st.loadedAt, basis ? `Report basis: ${basis.shortLabel} · T+1` : 'Report basis available after data load', st.loadedAt ? 'ok' : '')}
             ${row('GV Partner · live', gv.loadedAt, gvBasis ? `Latest data: ${gvBasis.shortLabel}` : 'Live basis available after data load', gv.loadedAt ? 'ok' : '')}
             ${row('Last query', ds.lastLoadAt, ds.lastSource ? `Source: ${ds.lastSource} · cache entries: ${ds.cacheEntries || 0}` : `Cache entries: ${ds.cacheEntries || 0}`, ds.lastLoadAt ? 'ok' : '')}
           </div>
-          <div class="fresh-note"><b>⚡ Speed-safe design</b><span>Page data repeat-open par memory cache se aata hai. CSV/Excel download path ko touch nahi kiya gaya. Large sheets browser me full-download nahi hoti; existing query/paging architecture same hai.</span></div>
+          <div class="fresh-note"><b>⚡ Speed-safe design</b><span>Page data comes from the memory cache on repeat open. The CSV/Excel download path was not touched. Large sheets are not fully downloaded in the browser; the existing query/paging architecture is the same.</span></div>
           <div class="fresh-actions"><button class="btn small" data-fresh-refresh>↻ Fresh data load</button><button class="btn small" data-fresh-close>Close</button></div>
         </div>
       </section>
@@ -1574,7 +1574,7 @@ window.FF = window.FF || {};
   }
   /** 🧓 v3.31 — HAR drawer me stock ageing. Drawer khud `age: { kind: 'agent'|'tl'|'agents'|'all', key, ch, keys, tls, title }`
       bata sakta hai (`age: false` = nahi chahiye); na bataye to kicker/title se andaza: agent / TL / poora network.
-      Forms (note, saved view) aur sirf-loader wale pehle frame me nahi lagta; pehle se ageing ho to dobara nahi. */
+      Forms (note, saved view) aur sirf-loader wale pehle frame me nahi lagta; pehle se ageing ho to not again. */
   function drawerAgeScope({ kicker, title, body, age }) {
     if (age === false || !FF.stockAge || !FF.stockAge.sectionHtml) return null;
     if (FF.auth && FF.auth.can && FF.auth.can('stock') === false && FF.auth.can('gvStock') === false) return null;
@@ -1997,7 +1997,7 @@ window.FF = window.FF || {};
     //    (pehla click bina ruke khulta hai), aur ACTIVE link dobara click karne par page refresh
     //    hota hai — pehle hash same hone par nothing hota tha ("click par khulta hi nahi").
     // 🌙 v3.125.537 — saath me us page ka STORE DATA bhi warm: hover/tap par hi rows load hone
-    //    lagti hain, to click karte hi Stock / Issuance / profile ka data turant dikhta hai.
+    //    lagti hain, to click karte hi Stock / Issuance / profile ka data turant is shown.
     //    (store.loadKey job-dedupe karta hai — dobara hover par duplicate Google query nahi jaati.)
     const DATA_WARM = {
       stock: ['stock', 'stockAgents', 'stockTypes', 'daily', 'agents', 'agentClass'],
@@ -2097,7 +2097,7 @@ window.FF = window.FF || {};
       overlay.id = 'ff-saved-views';
       overlay.className = 'ff-saved-views-backdrop';
       overlay.innerHTML = `<section class="ff-saved-views-card" role="dialog" aria-modal="true" aria-labelledby="ff-saved-views-title">
-        <header class="ff-saved-views-head"><div><small>PERSONAL WORKSPACE</small><h2 id="ff-saved-views-title">Saved Views</h2><p>Current page, report and filters save karke baad mein ek tap mein kholo.</p></div>
+        <header class="ff-saved-views-head"><div><small>PERSONAL WORKSPACE</small><h2 id="ff-saved-views-title">Saved Views</h2><p>Save the current page, report and filters and open them later in one tap.</p></div>
         <button type="button" class="icon-btn" data-sv-close aria-label="Close saved views">✕</button></header>
         <form class="ff-saved-view-form" id="ff-saved-view-form">
           <label for="ff-saved-view-name">View name</label>

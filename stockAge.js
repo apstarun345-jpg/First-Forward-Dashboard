@@ -362,7 +362,7 @@ window.FF = window.FF || {};
       + `<button type="button" class="btn small" data-age-close>✕ Close</button></span></div>`
       + (list.length ? `<div class="kd-scroll" style="max-height:260px"><table class="kd-tbl"><thead><tr><th>Tag ID</th><th>Barcode / serial</th><th>Class</th><th>Agent</th><th>TL</th><th>Allocated</th><th class="num">Age</th></tr></thead><tbody>`
         + list.map((x) => `<tr><td class="mono">${esc(x.tagId)}</td><td class="mono dim">${esc(U.barcode ? U.barcode(x.barcode) : x.barcode)}</td><td>${esc(x.cls)}</td><td>${esc(x.agent || '—')}${x.agentId ? ` <small class="dim">${esc(x.agentId)}</small>` : ''}${x.ch === 'gv' ? ' <small class="badge green">GV</small>' : ''}</td><td class="dim">${esc(x.tl || '—')}</td><td>${esc(x.date || '—')}${x.source === 'bc' ? ' <small class="dim" title="Agent date khaali — BC Allocated At">BC</small>' : x.source === 'stockdataa' ? ' <small class="dim" title="StockDataa se match">SD</small>' : ''}</td><td class="num">${x.age === null || x.age === undefined ? '—' : `<b>${fmt(x.age)}</b> din`}</td></tr>`).join('')
-        + `</tbody></table></div>${res.total > list.length ? `<p class="dim small">Sabse purane ${list.length} dikh rahe hain — poori list CSV me ⬇</p>` : ''}`
+        + `</tbody></table></div>${res.total > list.length ? `<p class="dim small">Sabse purane ${list.length} shown — the full list is in the CSV ⬇</p>` : ''}`
         : '<p class="dim small">There are no tags in this bucket.</p>');
   }
   function csvName(scope, months) {

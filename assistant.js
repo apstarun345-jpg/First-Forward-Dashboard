@@ -970,7 +970,7 @@ window.FF = window.FF || {};
         <div class="ask-studio-pane" data-pane="wake">
           <p class="ask-studio-note"><b>Wake word 👂</b> — jab aap ye word bolenge (jaise <b>"Hey JARVIS"</b>), assistant khud active ho jayega aur aapka sawaal sunega. Alexa/Siri jaisa hands-free start. Word apna khud ka bhi rakh sakte ho.</p>
           <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:750"><input type="checkbox" data-wake-on ${p.wake !== false ? 'checked' : ''}> <span>👂 Wake word <b>ON</b> — word bolte hi assistant active</span></label>
-          <label class="fld"><span>🗣 Wake word (konsa word sunna hai)</span><input class="input" data-wake-word value="${esc(p.wakeWord || 'Hey JARVIS')}" maxlength="30" placeholder="Hey JARVIS"></label>
+          <label class="fld"><span>🗣 Wake word (which word to listen for)</span><input class="input" data-wake-word value="${esc(p.wakeWord || 'Hey JARVIS')}" maxlength="30" placeholder="Hey JARVIS"></label>
           <div class="ask-voice-chips"><span class="ins-pill" data-wake-status>…</span></div>
           <div class="btn-row"><button class="btn small" data-wake-test>🧪 Abhi test karo (10 sec sunega)</button></div>
           <p class="ask-studio-note dim">Note: wake word browser ki speech recognition se suna jaata hai — Chrome/Edge me best chalta hai aur mic permission maangega. Word 2–3 shabdon ka rakho taaki galat trigger na ho.</p>

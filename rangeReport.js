@@ -124,7 +124,7 @@ FF.pages = FF.pages || {};
       ${card(`🟦 First Forward exact class split <span class="dim">· range me</span>`,
         R.ffCls.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Class</th><th>Group</th><th class="num">Issuance</th><th class="num">Replacement</th><th class="num">Total</th></tr></thead><tbody>${R.ffCls.map((c) => `<tr><td><b>${esc(c.cls)}</b></td><td>${esc(c.group)}</td><td class="num">${U.fmt(c.issuance)}</td><td class="num">${U.fmt(c.replacement)}</td><td class="num"><b>${U.fmt(c.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty-state">FF data not found.</div>',
         `<button class="btn small" id="rr-print">🖨 Print / PDF</button>`)}
-      <p class="dim small">FF + GV issuance = EIR (master ID 5845036 se GV classify; FF me GV rows excluded) · sab counts selected dates ke exact hain. Commission operational GV Master column se aata hai, issuance counts se nahi.</p>`;
+      <p class="dim small">FF + GV issuance = EIR (GV classified by master ID 5845036; GV rows are excluded in FF) · all counts are exact for the selected dates. Commission comes from the operational GV Master column, not from issuance counts.</p>`;
     C.mount(body);
 
     function go() {

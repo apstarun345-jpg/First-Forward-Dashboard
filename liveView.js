@@ -64,7 +64,7 @@
   }
   function breakdownHtml(list) {
     if (!list.length) return '<p class="dim small">Type-wise detail was not found for this day.</p>';
-    const head = '<tr><th>Class</th><th class="num">Tags</th><th class="num">Naye issue</th><th class="num">Replace</th><th class="num">Chassis</th><th class="num">Wrong VRN</th><th class="num">Agents</th></tr>';
+    const head = '<tr><th>Class</th><th class="num">Tags</th><th class="num">New issue</th><th class="num">Replace</th><th class="num">Chassis</th><th class="num">Wrong VRN</th><th class="num">Agents</th></tr>';
     return list.map(({ label, data }) => {
       const rows = Object.values(data.classes).sort((a, b) => classRank(a.cls) - classRank(b.cls) || a.cls.localeCompare(b.cls));
       const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
@@ -117,14 +117,14 @@
     const body = `
       <div class="kd-hero"><div><div class="kd-kicker">${esc(src)} · ${esc(now.date ? U.labelDateKey(now.date) : '')}</div>
         <div class="kd-big">${newTags > 0 ? '+' : ''}${fmt(newTags)} <small>tags</small></div>
-        <div class="kd-sub">${sameDay ? `Pehle ${fmt(prev.total)} the → ab <b>${fmt(now.total)}</b>` : `A new day has started: <b>${fmt(now.total)}</b> tags${prev.date ? ` (pichhla update ${esc(U.labelDateKey(prev.date))}: ${fmt(prev.total)})` : ''}`}</div></div>
+        <div class="kd-sub">${sameDay ? `Was ${fmt(prev.total)} → now <b>${fmt(now.total)}</b>` : `A new day has started: <b>${fmt(now.total)}</b> tags${prev.date ? ` (previous update ${esc(U.labelDateKey(prev.date))}: ${fmt(prev.total)})` : ''}`}</div></div>
         <div class="kd-vs">${esc(when(item.createdAt))}</div></div>
-      <div class="kd-sec"><h4 class="kd-h">Class-wise kya badla</h4>
-        <div class="kd-scroll"><table class="kd-tbl"><thead><tr><th>Class</th><th class="num">Pehle</th><th class="num">Ab</th><th class="num">Change</th></tr></thead>
+      <div class="kd-sec"><h4 class="kd-h">What changed class-wise</h4>
+        <div class="kd-scroll"><table class="kd-tbl"><thead><tr><th>Class</th><th class="num">Before</th><th class="num">Now</th><th class="num">Change</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4" class="dim">Class detail is not available.</td></tr>'}</tbody>
         <tfoot><tr class="kd-total"><td>Total</td><td class="num">${sameDay ? fmt(prev.total) : '—'}</td><td class="num">${fmt(now.total)}</td>${deltaCell(newTags)}</tr></tfoot></table></div></div>
       ${delta && delta.classes && Object.keys(delta.classes).length ? `<div class="kd-chips">${Object.entries(delta.classes).map(([k, v]) => `<span class="kd-chip ${v > 0 ? 'green' : 'red'}">${esc(k)} ${v > 0 ? '+' : ''}${fmt(v)}</span>`).join('')}</div>` : ''}
-      <div class="kd-sec" data-lv-breakdown="1"><h4 class="kd-h">🔎 Class × tag type (chassis · replace · wrong VRN)</h4><p class="dim small">Detail load ho rahi hai…</p></div>
+      <div class="kd-sec" data-lv-breakdown="1"><h4 class="kd-h">🔎 Class × tag type (chassis · replace · wrong VRN)</h4><p class="dim small">Loading detail…</p></div>
       <div class="btn-row" style="margin-top:14px">
         ${now.date ? `<button class="btn primary" data-lv-kpi="${esc(now.date)}" data-lv-src="${m.source === 'gv' ? 'gv' : 'ff'}">📊 Us din ki poori detail (class, channel, sab tags)</button>
         <a class="btn" href="#/tagIssued?date=${esc(now.date)}" data-lv-close>📅 Tag Issued page kholo</a>` : ''}
@@ -137,7 +137,7 @@
     const m = item.meta || {};
     const changes = Array.isArray(m.changes) ? m.changes : [];
     const perms = m.permissions || {};
-    const tbl = changes.length ? `<div class="kd-scroll tall"><table class="kd-tbl"><thead><tr><th>Field</th><th>Pehle</th><th>Ab</th></tr></thead><tbody>${changes.map((c) => `<tr><td><code>${esc(c.field)}</code></td><td class="dim">${esc(c.before)}</td><td><b>${esc(c.after)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="dim">Field-level detail was not saved with this notification.</p>';
+    const tbl = changes.length ? `<div class="kd-scroll tall"><table class="kd-tbl"><thead><tr><th>Field</th><th>Before</th><th>Now</th></tr></thead><tbody>${changes.map((c) => `<tr><td><code>${esc(c.field)}</code></td><td class="dim">${esc(c.before)}</td><td><b>${esc(c.after)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="dim">Field-level detail was not saved with this notification.</p>';
     const chips = (list, cls, sign) => (list || []).map((p) => `<span class="kd-chip ${cls}">${sign} ${esc(p)}</span>`).join('');
     const permHtml = (perms.added && perms.added.length) || (perms.removed && perms.removed.length)
       ? `<div class="kd-sec"><h4 class="kd-h">Access / permissions</h4><div class="kd-chips">${chips(perms.added, 'green', '+')}${chips(perms.removed, 'red', '−')}</div></div>` : '';
@@ -148,7 +148,7 @@
         <div class="kd-stat violet"><span>Changes</span><b>${fmt(changes.length)}</b></div>
         <div class="kd-stat amber"><span>Kab</span><b style="font-size:14px">${esc(when(item.createdAt))}</b></div>
       </div>
-      <div class="kd-sec"><h4 class="kd-h">Kya change hua</h4>${tbl}</div>${permHtml}
+      <div class="kd-sec"><h4 class="kd-h">What changed</h4>${tbl}</div>${permHtml}
       ${m.username && item.type === 'user' && m.subject && m.subject !== m.username ? '' : liveBtn(m.username)}`;
     return { kicker: item.type === 'settings' ? '⚙️ Settings change' : '👤 User change', title: item.title, sub: esc(item.body), body };
   }
@@ -200,7 +200,7 @@
   function freshness(ts) {
     const lag = Math.max(0, Date.now() - Number(ts || 0));
     const cls = lag <= 2500 ? 'dot-on' : lag <= 15000 ? 'dot-stale' : 'dot-off';
-    const label = lag < 1000 ? 'abhi' : lag < 60000 ? `${(lag / 1000).toFixed(lag < 10000 ? 1 : 0)}s ago` : `${Math.round(lag / 60000)}m ago`;
+    const label = lag < 1000 ? 'just now' : lag < 60000 ? `${(lag / 1000).toFixed(lag < 10000 ? 1 : 0)}s ago` : `${Math.round(lag / 60000)}m ago`;
     return { lag, cls, label };
   }
 
@@ -246,7 +246,7 @@
         </div></div>
         <aside class="live-side"><div class="live-intent" id="lv-intent"><p class="dim small">Intent loading…</p></div><h4>Live actions <span class="live-instant" id="lv-instant">—</span></h4><ol class="live-events" id="lv-events"><li class="dim">Waiting for activity…</li></ol>
           <div class="live-data-clock" id="lv-data-clock"></div>
-          <p class="dim small">Mirror aapke (admin) data se render hota hai; cursor, scroll, page aur clicks user ke browser se live aate hain. Typed text / passwords share nahi hote. Speed 0.5s par sabse instant view milta hai.</p></aside>
+          <p class="dim small">The mirror is rendered from your (admin) data; the cursor, scroll, page and clicks arrive live from the user browser. Typed text / passwords are not shared. At speed 0.5s you get the most instant view.</p></aside>
       </div></div>`);
     document.body.appendChild(modal);
     document.body.classList.add('no-scroll');
@@ -327,7 +327,7 @@
       ['💤 Idle', idle < 5e3 ? 'active now' : agoS(idle)],
       ...(p.kind !== 'personal' && p.sharing ? [['🪟 Window', p.focus === false ? 'not active' : 'active']] : []),
       ...(p.kind !== 'personal' && p.sharing ? [['🔒 PC', p.screenState === 'locked' ? 'lock' : p.idleState === 'idle' ? 'idle' : p.idleState === 'active' ? 'running' : 'no permission']] : []),
-      ['🖥 Screen', p.kind === 'personal' ? (p.visible === false ? 'chhupa' : 'dikh raha') : p.visible === false ? 'tab chhupa' : 'dikh raha'],
+      ['🖥 Screen', p.kind === 'personal' ? (p.visible === false ? 'hidden' : 'visible') : p.visible === false ? 'tab hidden' : 'visible'],
       ...(vw ? [[vw < 700 ? '📱 Device' : '💻 Device', `${vw}×${(p.viewport && p.viewport.h) || '?'}`]] : []),
       ...(sc != null ? [['↕️ Scroll', `${sc}%`]] : [])
     ];

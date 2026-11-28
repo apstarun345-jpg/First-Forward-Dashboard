@@ -44,7 +44,7 @@ window.FF = window.FF || {};
         db.transaction('q', 'readwrite').objectStore('q').put({ t: Date.now(), table: plain }, k);
       } catch { /* quota / private mode — ignore */ }
     },
-    /** v3.125.525 — same sheet/tab ka sabse naya saved result (kisi bhi range/tq ka) — 429 par yahi dikhta hai. */
+    /** v3.125.525 — same sheet/tab ka sabse naya saved result (kisi bhi range/tq ka) — 429 par yahi is shown. */
     async findAny(prefix) {
       try {
         if (!prefix) return null;

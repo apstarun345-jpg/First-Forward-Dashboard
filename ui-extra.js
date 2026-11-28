@@ -152,7 +152,7 @@ html.mobile-ui .ux-fsheet.open>*{flex:1 1 100%;max-width:100%}
         if (on()) a = a.filter((f) => f.name.toLowerCase() !== name.toLowerCase());
         else a.unshift({ name, hash: location.hash });
         saveFavs(a); paint();
-        try { FF.util.toast(on() ? `⭐ ${name} home par pin ho gaya` : 'Pin hata diya', 'ok'); } catch { /* ignore */ }
+        try { FF.util.toast(on() ? `⭐ ${name} pinned to home` : 'Pin hata diya', 'ok'); } catch { /* ignore */ }
       });
       nb.after(b);
     });

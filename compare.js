@@ -20,9 +20,9 @@ FF.pages = FF.pages || {};
   const tableHtml = (header, rows) => `<div class="table-wrap"><table class="tbl compact"><thead><tr>${header.map((h, i) => `<th class="${i >= 1 && i <= 4 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 
   async function render(root, params) {
-    root.innerHTML = `<div class="page-head"><div><h1>⚖️ GV vs First Forward</h1><p class="sub">Dono sources ka comparison — GV Partner (GV Master · Tag Assignment · GV REPORT) vs First Forward (EIR · StockDataa · REPORT). FF side me GV master ID <b>${esc(FF.config.eir.gvMasterId || '5845036')}</b> pehle exclude hota hai.</p></div>
+    root.innerHTML = `<div class="page-head"><div><h1>⚖️ GV vs First Forward</h1><p class="sub">Dono sources ka comparison — GV Partner (GV Master · Tag Assignment · GV REPORT) vs First Forward (EIR · StockDataa · REPORT). FF side me GV master ID <b>${esc(FF.config.eir.gvMasterId || '5845036')}</b> is excluded first.</p></div>
       <div class="head-actions"><a class="btn" href="#/gvDashboard">🚀 GV dashboard</a><a class="btn" href="#/dashboard">📊 FF dashboard</a><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
-      <div class="card controls" id="cmp-controls"><span class="dim small">📅 Month range load ho rahi hai…</span></div>
+      <div class="card controls" id="cmp-controls"><span class="dim small">📅 Loading the month range…</span></div>
       <div id="cmp-body">${U.spinner('Dono sources ka loading data…')}</div>`;
     const body = U.$('#cmp-body', root);
     if (!FF.auth.user) return;
@@ -101,7 +101,7 @@ FF.pages = FF.pages || {};
     };
     const kpiDefs = [
       { tone: 'g2', icon: '🏷️', label: LBL.issuance, value: `${U.fmt(ffCur ? ffCur.total : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.total : 0)}`, foot: `First Forward vs GV Partner · GV share <b>${U.fmtPct(U.pctOf(gvCur ? gvCur.total : 0, (ffCur ? ffCur.total : 0) + (gvCur ? gvCur.total : 0)), 0)}</b>` },
-      { tone: 'g1', icon: '⚡', label: LBL.today, value: ffToday === null || gvToday === null ? '<span class="dim">— (current month only ke liye)</span>' : `${U.fmt(ffToday)} <small>vs</small> ${U.fmt(gvToday)}`, foot: isCurrent ? `GV share of today: <b>${U.fmtPct(ffShare, 0)}</b>` : 'Month A is not current — choose the current month above' },
+      { tone: 'g1', icon: '⚡', label: LBL.today, value: ffToday === null || gvToday === null ? '<span class="dim">— (for the current month only)</span>' : `${U.fmt(ffToday)} <small>vs</small> ${U.fmt(gvToday)}`, foot: isCurrent ? `GV share of today: <b>${U.fmtPct(ffShare, 0)}</b>` : 'Month A is not current — choose the current month above' },
       { tone: 'g3', icon: '🚗', label: LBL.vc4, value: `${U.fmt(ffCur ? ffCur.vc4 : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.vc4 : 0)}`, foot: `FF share ${U.fmtPct(U.pctOf(ffCur ? ffCur.vc4 : 0, ffCur ? ffCur.total : 0), 0)} · GV share ${U.fmtPct(U.pctOf(gvCur ? gvCur.vc4 : 0, gvCur ? gvCur.total : 0), 0)}` },
       { tone: 'g4', icon: '🚚', label: LBL.comm, value: `${U.fmt(ffCur ? ffCur.comm : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.comm : 0)}`, foot: `FF share ${U.fmtPct(U.pctOf(ffCur ? ffCur.comm : 0, ffCur ? ffCur.total : 0), 0)} · GV share ${U.fmtPct(U.pctOf(gvCur ? gvCur.comm : 0, gvCur ? gvCur.total : 0), 0)}` },
       { tone: 'g5', icon: '📅', label: LBL.avg, value: `${U.fmt(ffCur ? ffCur.avgPerDay : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.avgPerDay : 0)}`, foot: `FF active days ${ffCur ? ffCur.activeDays : 0} · GV ${gvCur ? gvCur.activeDays : 0}` },

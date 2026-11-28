@@ -131,7 +131,7 @@ FF.pages = FF.pages || {};
         <label>TL <select data-param="tl"><option value="">All TLs</option>${directOptions}${tlOptions}</select></label>
         <label>Find <span class="finder-input small"><input class="input" id="tr-find" placeholder="Type an Agent / TL name → select" value="${esc(filter.agent)}"></span></label>
         ${filter.tl || filter.agent ? `<button class="btn small" data-action="clear-filters">✕ Clear filters</button>` : ''}
-        <span class="ctrl-note">${esc(filterLabel)} · ${chMode === 'ff' ? '🟦 FF only' : chMode === 'gv' ? '🟩 GV only' : '⚖ FF + GV'} · 🗓️ aaj (${esc(U.labelDateKey(todayKey))}) ki rows nahi dikhti${droppedToday ? ` — ${U.fmt(droppedToday)} rows hatayi` : ''}</span>
+        <span class="ctrl-note">${esc(filterLabel)} · ${chMode === 'ff' ? '🟦 FF only' : chMode === 'gv' ? '🟩 GV only' : '⚖ FF + GV'} · 🗓️ aaj (${esc(U.labelDateKey(todayKey))}) rows are not shown${droppedToday ? ` — ${U.fmt(droppedToday)} rows hatayi` : ''}</span>
       </div></div>`;
 
     const findInput = U.$('#tr-find', controls);
@@ -231,10 +231,10 @@ FF.pages = FF.pages || {};
         <div class="card-body">${C.bars({ labels: ex.rows.filter((r) => r.label.indexOf('bina replacement') === -1).map((r) => r.label), height: 230, showValues: true, series: [{ name: 'Issued ab tak', values: ex.rows.filter((r) => r.label.indexOf('bina replacement') === -1).map((r) => r.cur), color: '#c7d2fe' }, { name: 'Expected month-end', values: ex.rows.filter((r) => r.label.indexOf('bina replacement') === -1).map((r) => r.expected), color: '#6366f1' }], legendAlways: true })}</div></section>
         <section class="card"><div class="card-head"><h3>Class-wise expected · ${esc(U.labelYM(curYm, true))}</h3><div class="card-right"><button class="btn small" data-action="export" data-name="expected-${key}-${curYm}">⬇ CSV</button></div></div>
         <div class="card-body">${tableHtml(['Class', 'Issued ab tak', 'Run-rate / day', `Expected month-end`, 'How much more ahead', 'Share'], ex.rows.map((r) => [`<b>${esc(r.label)}</b>`, U.fmt(r.cur), U.fmt(r.rate, true), `<b>${U.fmt(r.expected)}</b>`, U.fmt(r.pending), U.pctOf(r.cur, t.cur) === null ? '—' : U.fmtPct(U.pctOf(r.cur, t.cur), 0)]), 1)}</div></section>
-        <section class="card"><div class="card-head"><h3>🧾 Replacement ke bina (clean commercial)</h3><div class="card-right dim">Replacement tags minus karke</div></div>
+        <section class="card"><div class="card-head"><h3>🧾 Without replacement (clean commercial)</h3><div class="card-right dim">Replacement tags minus karke</div></div>
         <div class="card-body">${tableHtml(['Class', 'Issued ab tak', 'Run-rate / day', 'Expected month-end', 'Replacement alag'], ex.rows.filter((r) => r.label.indexOf('bina replacement') !== -1).map((r) => [`<b>${esc(r.label)}</b>`, U.fmt(r.cur), U.fmt(r.rate, true), `<b>${U.fmt(r.expected)}</b>`, r.label.indexOf('Commercial') === 0 ? U.fmt((ex.rows.find((x) => x.label === 'Replacement') || {}).cur || 0) : '—']), 1)}</div></section>`;
       }
-      html += `<section class="card"><div class="card-body dim small">📅 <b>Data basis</b> — First Forward ka report <b>kal ka data</b> laata hai, isliye uska run-rate ${U.fmt(U.channelBasis('ff', { force: true }).days)} din par hai. GV ka data <b>live</b> chalta hai (aaj ka), isliye uska run-rate aaj ke ${U.fmt(U.channelBasis('gv', { force: true }).days)} din par. Expected = run-rate × is month ke ${U.fmt(U.daysInMonth(curYm))} din.</div></section>`;
+      html += `<section class="card"><div class="card-body dim small">📅 <b>Data basis</b> — First Forward ka report <b>kal ka data</b> fetches, so its run-rate ${U.fmt(U.channelBasis('ff', { force: true }).days)} days. The GV data <b>live</b> runs (today), so its run-rate is for today ${U.fmt(U.channelBasis('gv', { force: true }).days)} din par. Expected = run-rate × is month ke ${U.fmt(U.daysInMonth(curYm))} din.</div></section>`;
     } else {
       // compare: last vs current month
       const cur = latest ? U.ymKey(latest) : monthsList[monthsList.length - 1];

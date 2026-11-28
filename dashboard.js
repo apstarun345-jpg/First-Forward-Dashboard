@@ -322,7 +322,7 @@ FF.pages = FF.pages || {};
       if (critical.length && dismissed !== lowStockKey) {
         lowStockHtml = `<section class="card low-stock"><div class="card-head"><h3>🚨 Low VC4 stock alert <span class="dim">· ${critical.length} agents ka cover ${t.coverRed} din se kam</span></h3><div class="card-right"><a class="btn small primary" href="#/stock">📦 Stock page →</a><button class="btn small" id="ls-dismiss" title="The alert will return when the data changes">✕ Dismiss</button></div></div>
         <div class="card-body"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th>TL</th><th class="num">VC4 stock</th><th class="num">MTD issued</th><th class="num">Cover (din)</th></tr></thead><tbody>${critical.slice(0, 8).map((c) => `<tr class="clickable" data-ls-agent="${esc(c.name)}"><td><b>${esc(c.name)}</b></td><td>${esc(FF.config.isExcludedTl(c.tl) ? FF.config.directLabel({ tlName: c.tl }, 'ff') : c.tl)}</td><td class="num">${U.fmt(c.vc4)}</td><td class="num">${U.fmt(c.iss)}</td><td class="num"><span class="badge red">🔴 ${U.fmt(c.cover, 1)}</span></td></tr>`).join('')}</tbody></table></div>
-        <p class="dim small">Cover = VC4 stock ÷ avg daily issuance (MTD). In agents ko dispatch priority do — row click karke agent ka stock dekho. ${critical.length > 8 ? `(+${critical.length - 8} aur)` : ''}</p></div></section>`;
+        <p class="dim small">Cover = VC4 stock ÷ avg daily issuance (MTD). Give these agents dispatch priority — click a row to see the agent stock. ${critical.length > 8 ? `(+${critical.length - 8} aur)` : ''}</p></div></section>`;
       }
     }
 
@@ -361,7 +361,7 @@ FF.pages = FF.pages || {};
         ${card('🔖 VRN Type · MTD', vrnDonut)}
         ${card('🕒 Last 14 Days', `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th class="num">Total</th><th class="num">VC4</th><th class="num">Comm</th><th class="num">Repl</th><th class="num">GV</th><th>vs prev</th></tr></thead><tbody>${recentRows}</tbody></table></div>`)}
       </div>
-      <p class="foot-note">Source: EIR (issuance log) · StockDataa (inventory) · Loaded ${U.timeLabel(S.loadedAt || FF.data.lastLoadAt)} · Months in data: ${monthLabels.join(', ')} · Data sirf ↻ ya browser refresh par update hota hai</p>`;
+      <p class="foot-note">Source: EIR (issuance log) · StockDataa (inventory) · Loaded ${U.timeLabel(S.loadedAt || FF.data.lastLoadAt)} · Months in data: ${monthLabels.join(', ')} · Data updates only on ↻ or a browser refresh</p>`;
     C.mount(body);
     const lsDismiss = U.$('#ls-dismiss', body);
     if (lsDismiss) lsDismiss.addEventListener('click', () => { try { localStorage.setItem('ff_lowstock_dismissed', lowStockKey); } catch {} const c = lsDismiss.closest('.card'); if (c) c.remove(); });

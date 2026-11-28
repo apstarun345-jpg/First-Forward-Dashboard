@@ -154,7 +154,7 @@ FF.config = {
 
   // 📦 GV stock ka "sahi" matlab: Tag Assignment me jo tags asli me field me hain. Column D (TAG_STATUS)
   // me ye shabd aaye to row stock se bahar (issued / returned…) — remaining sab in-stock maana jata hai.
-  // Blank ya naya status kabhi chhupaya nahi jata: count ke saath byStatus bhi dikhta hai.
+  // Blank ya naya status kabhi chhupaya nahi jata: count ke saath byStatus bhi is shown.
   gvStockStatus: {
     inStock: ['IN STOCK', 'STOCK', 'ASSIGNED', 'ALLOCATED', 'AVAILABLE', 'ACTIVE', 'FRESH', 'OK'],
     outStock: ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE']

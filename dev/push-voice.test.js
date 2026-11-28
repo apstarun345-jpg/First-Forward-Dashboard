@@ -133,7 +133,7 @@ test('autoplay block hone par job delete nahi hoti + tap karne ka nudge milta ha
   const n = await V.flush('test');
   assert.equal(n, 0);
   assert.equal(queueNow().length, 1, 'unlock hone par dobara try hoga — job bekaar nahi jaani chahiye');
-  assert.ok(toasts.some((t) => /tap karo/.test(t.msg)), `nudge toast chahiye — got ${JSON.stringify(toasts)}`);
+  assert.ok(toasts.some((t) => /tap the screen/.test(t.msg)), `nudge toast chahiye — got ${JSON.stringify(toasts)}`);
   speakWorks = true;
   // Gesture (tap) par dobara flush chalna chahiye — yahin asli unlock hota hai.
   await tick(950);

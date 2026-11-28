@@ -243,7 +243,7 @@ const allPermKeys = (settings) => permissionsFor(settings).map((p) => p.key);
 const allPermKeysNow = () => allPermKeys(db.settings);
 // Back-compat export (some tooling imported PERMISSIONS).
 export const PERMISSIONS = permissionsFor({ tabs: DEFAULT_TABS });
-// 🧹 v3.62 — naye users ko sirf wahi pages milte hain jo app me are left (retired pages ke perms
+// 🧹 v3.62 — new users ko sirf wahi pages milte hain jo app me are left (retired pages ke perms
 // ki zaroorat nahi). Purane users ke saved perms waise hi rehte hain; wo bas kisi page se bind nahi
 // hote, isliye kuch bhi tootta nahi.
 const DEFAULT_USER_PERMS = ['home', 'dataQuality', 'tagIssued', 'masterSearch', 'targets', 'dashboard', 'trend', 'stock', 'stockReport', 'performance', 'gvDashboard', 'gvTrend', 'gvStock', 'gvStockReport', 'gvPerformance',
@@ -385,7 +385,7 @@ const DEFAULT_SETTINGS = {
     followupDays: 3, followupHour: 10,
     dispatchPlan: true,  // 🎯 suggested-dispatch highlighted cards (GV + FF)
     suggestDays: 15,     // 🎯 suggested qty = avg VC4/day × ye din − stock
-    suggestMode: 'both', // 🎯 kaise dikhaye: 'both' = stock − aur bina stock dono | 'net' | 'gross'
+    suggestMode: 'both', // 🎯 kaise dikhaye: 'both' = stock − aur without stock dono | 'net' | 'gross'
     officeLat: 0, officeLng: 0, // 🗺 office location (0 = unset — map card se set karo)
     alerts: { lowCover: true, midMonth: true, inactive: true, zeroDay: true, newLoginIp: true, anomaly: true }
   },
@@ -823,7 +823,7 @@ async function tgScheduleTick() {
     for (const id of cfg.reports) {
       const sn = w.tgSnap[id]; if (!sn || !sn.text) continue;
       const ageH = (Date.now() - Date.parse(sn.at || '')) / 3600e3;
-      parts.push(`${sn.text}${ageH > 12 ? `\n⚠️ data ~${Math.round(ageH)} ghante old (site kholne par taaza hota hai)` : ''}`);
+      parts.push(`${sn.text}${ageH > 12 ? `\n⚠️ data ~${Math.round(ageH)} hours old (refreshed when the site is opened)` : ''}`);
     }
     w.tgLastDate = dateKey; w.tgLastAt = Date.now();
     if (!parts.length) { persist('notify').catch(() => {}); return; }
@@ -1676,7 +1676,7 @@ class GvizCache extends Map {
 const cache = new GvizCache();   // url → { at, body, status }
 // 💾 v3.125.182 — gviz cache disk par bhi (persistent /data): deploy / restart ke baad naya server khaali cache se
 // shuru hota tha → sab query ek saath Google par → 429 / 502 / timeout aur site dheemi. Ab har 10 min cache ek
-// gzip NDJSON file me likha jata hai (stream — memory nahi badhti) aur boot par wapas padha jata hai. Purani
+// gzip NDJSON file me likha jata hai (stream — memory nahi badhti) aur restored at boot padha jata hai. Purani
 // entries "stale" maani jati hain: user ko turant milti hain aur peeche se taaza hoti hain (stale-while-revalidate).
 const CACHE_FILE = path.join(DATA_DIR, 'gviz-cache.ndjson.gz');
 const CACHE_DISK_MAX_AGE_MS = 26 * 3600e3;  // 🌙 v3.125.537 — 26 ghante (daily window): raat ka save subah/din bhar chale; stale-while-revalidate neeche sambhalta hai
@@ -3056,7 +3056,7 @@ function classifyPushFailure(status, error) {
 /**
  * Boot-time self test: apni hi public key se JWT verify karo + key ka format check karo.
  * Isse deploy ke turant baad pata chal jaata hai ki push bhejne layak hai ya nahi — phone par
- * trial karne ki zaroorat nahi. /api/health me bhi dikhta hai.
+ * trial karne ki zaroorat nahi. /api/health me bhi is shown.
  */
 function vapidSelfTest() {
   if (!vapidKeys) return { ok: false, error: 'The VAPID keys did not load' };
@@ -4239,7 +4239,7 @@ const ledgerErrText = (src, err) => {
   const msg = String((err && err.message) || err);
   return /\b40[13]\b/.test(msg) ? `${src.label}: the sheet is PRIVATE (Google ${/401/.test(msg) ? 401 : 403}) — Set Share → General access → "Anyone with the link" → Viewer`
     : /\b404\b/.test(msg) ? `${src.label}: sheet / gid not found (404) — check the link`
-    : /429|rate|limit/i.test(msg) ? `${src.label}: Google Sheets rate-limit (429) — thodi der baad khud retry hoga`
+    : /429|rate|limit/i.test(msg) ? `${src.label}: Google Sheets rate-limit (429) — will retry automatically in a while`
     : `${src.label}: ${msg.slice(0, 160)}`;
 };
 /** ⚡ Direct lookup — chhoti list (≤25 barcode) ke liye poori sheet load nahi: har sheet par sirf "first <= bc <= last" wali rows ka query. */
@@ -5428,7 +5428,7 @@ const mappingStock = (() => {
         }
       } else {
         scan(node, (r) => { if (rows.length <= 20000 && r[1] && compareBarcode(r[1], from) >= 0 && compareBarcode(r[1], to) <= 0) rows.push(r); });
-        if (rows.length > 20000) return { rows: [], error: 'Range me 20000+ tags — chhota karein.' };
+        if (rows.length > 20000) return { rows: [], error: 'Range me 20000+ tags — make it smaller.' };
       }
       return { rows: rows.map(toStock), matchedBy: 'Barcode range' };
     }
@@ -5544,7 +5544,7 @@ async function odSnapLoad() {
 }
 // 💾 v3.125.488 — GVIZ CACHE SHEET SNAPSHOT: Render free plan ki disk har deploy / so-jaane par mit jaati hai → cache khaali →
 // pehle 2-3 min har query Google par 45s+. Ab sabse garam queries ka gzip cache har 30 min Google Sheet (CACHE_GVIZ) me save
-// aur boot par wapas — restart ke baad bhi data turant (stale), naya peeche se (stale-while-revalidate).
+// aur restored at boot — restart ke baad bhi data turant (stale), naya peeche se (stale-while-revalidate).
 const clientHealth = { since: Date.now(), errors: [], pages: new Map() };
 const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 2.5 * 1048576, GVIZ_SNAP_AGE = 26 * 3600e3;   // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
 const gvizSnap = { savedAt: 0, loadedAt: 0, loaded: 0, saved: 0, sig: '', err: '' };
@@ -5951,7 +5951,7 @@ function robotInsights(rows) {
   if (rec.length) push(`rec:${last}`, `🏅 Record toda: ${rec.sort((x, y) => y.v - x.v)[0].a.name}`, rec.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.v)} (pichla best ${rbFmt(x.b)})`)));
   if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} ${rbFmt(mile[0].th)} paar`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)}passed (now ${rbFmt(x.a.cur)})`)));
   if (back.length) push(`back:${last}`, `🔙 Comeback: ${back.sort((x, y) => y.gap - x.gap)[0].a.name} ${back[0].gap} din baad`, back.slice(0, 5).map((x) => line(x.a, `${x.gap} din baad · ${rbFmt(x.v)} tags`)));
-  if (fresh.length) push(`new:${last}`, `🎈 Naye agent: ${fresh[0].a.name}`, fresh.slice(0, 5).map((x) => line(x.a, `pehla tag ${rbLbl(x.d)} · ${rbFmt(x.n)}`)));
+  if (fresh.length) push(`new:${last}`, `🎈 New agent: ${fresh[0].a.name}`, fresh.slice(0, 5).map((x) => line(x.a, `pehla tag ${rbLbl(x.d)} · ${rbFmt(x.n)}`)));
   // 8) inactive (last month the, is month 0)
   const ina = A.filter((a) => a.prev >= 10 && !a.cur).sort((x, y) => y.prev - x.prev);
   if (ina.length && lastDay >= 3) push(`inactive:${last}`, `😴 ${ina.length} agents is month 0 par`, ina.slice(0, 5).map((x) => line(x, `last month ${rbFmt(x.prev)}`)), '#/performance');
@@ -6014,7 +6014,7 @@ function robotInsights(rows) {
     const cover = withSt.filter((x) => rateOf(x.a) >= 1).map((x) => ({ ...x, d: x.st.t / rateOf(x.a) })).filter((x) => x.d < 5).sort((x, y) => x.d - y.d).slice(0, 8);
     if (cover.length) push(`stlow:${last}`, `⛽ Stock about to run out: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} din)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · roz ${rateOf(x.a).toFixed(1)} · ~${x.d.toFixed(1)} din`)), '#/stock');
     const zero = A.filter((a) => a.cur >= 10 && (stockOf(a) || { t: -1 }).t === 0).sort((x, y) => y.cur - x.cur).slice(0, 8);
-    if (zero.length) push(`stzero:${last}`, `🚫 Issue kar rahe, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `is month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
+    if (zero.length) push(`stzero:${last}`, `🚫 Issuing, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `is month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
     const dead = withSt.filter((x) => x.st.t >= 20 && !x.a.cur).sort((x, y) => y.st.t - x.st.t).slice(0, 8);
     if (dead.length) push(`stdead:${last}`, `🪦 Stock pada, issuance 0: ${dead[0].a.name} (${rbFmt(dead[0].st.t)})`, dead.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · last month ${rbFmt(x.a.prev)}`)), '#/stock');
     const old = withSt.filter((x) => x.st.old >= 60).sort((x, y) => y.st.old - x.st.old).slice(0, 8);
@@ -6686,7 +6686,7 @@ async function sendReportEmail(force = false) {
       <tr style="background:#eef2ff"><th>Date</th><th>FF</th><th>GV</th><th>Total</th></tr>
       ${rows.reverse().map((r) => `<tr><td>${r.date}</td><td>${r.ff}</td><td>${r.gv}</td><td><b>${r.ff + r.gv}</b></td></tr>`).join('')}
     </table>
-    <p style="color:#64748b;font-size:12px">CSV attach hai — Excel me seedha khul jayega.</p></div>`;
+    <p style="color:#64748b;font-size:12px">The CSV is attached — it opens directly in Excel.</p></div>`;
   const text = `Daily report ${dateKey} · MTD FF ${ffMtd} + GV ${gvMtd} · last ${rows.length} din ka CSV attach.\n` + rows.map((r) => `${r.date}: ${r.ff + r.gv}`).join('\n');
   await sendMail(cfg, `📊 Daily report · ${dateKey} (MTD ${ffMtd + gvMtd})`, text, { html, attachments: [{ name: `report-${dateKey}.csv`, content: csv }] });
   db.notify.watch.reportEmailDate = dateKey;
@@ -7029,7 +7029,7 @@ function dispatchEmailDue(schedule, ist, dateKey) {
   const sent = Array.isArray(db.notify.watch.dispatchEmailFired) ? db.notify.watch.dispatchEmailFired : [];
   const key = `${slot}@${dispatchEmailHHMM(schedule)}`;
   if (sent.includes(key)) return null;
-  // purane format (hash|slot, sirf ghanta) me aaj bhej chuke aur time wahi ghanta hai → dobara nahi
+  // purane format (hash|slot, sirf ghanta) me aaj bhej chuke aur time wahi ghanta hai → not again
   if ((schedule.minute || 0) === 0 && sent.some((x) => /^[0-9a-f]{16}\|/.test(x) && x.endsWith(`|${slot}`))) return null;
   return key;
 }
@@ -7643,7 +7643,7 @@ async function nightlyGvizSave(reason) {
       nightlyState.saved = !!ok;
       console.log(`🌙 nightly save (${nightlyState.day}): ${nightlyState.warmed}queries fresh · snapshot ${ok ? 'ok' : 'skip'} (${reason || 'tick'})`);
     } catch (err) {
-      // day marked rehta hai: snapshot fail ho to bhi force-warm har 10 min dobara nahi
+      // day marked rehta hai: snapshot fail ho to bhi force-warm har 10 min not again
       // (periodic gvizSnapSave 30-min + cacheSaveDisk 10-min waise bhi fresh entries ko dobara save karte hain)
       nightlyState.err = String((err && err.message) || err).slice(0, 160);
       console.warn('🌙 nightly save failed:', nightlyState.err);
@@ -8002,7 +8002,7 @@ async function issuedResolvePending(list, stats) {
 }
 /** Raat ki job: stock snapshot diff → jo barcode stock se nikle → GV Master / EIR se data → register me save. */
 // 💾 v3.125.396 — issued register ko DURABLE rakho: Render par DATA_DIR har deploy / sleep me mit jaata hai → pehle har deploy par register khaali ho jata tha.
-// Dono gz files Google Sheet ke CACHE_ISSUED tab me (45 KB chunks) — boot par wapas.
+// Dono gz files Google Sheet ke CACHE_ISSUED tab me (45 KB chunks) — restored at boot.
 const IB_SNAP_TAB = 'CACHE_ISSUED';
 const ibSnapState = { savedAt: 0, loadedAt: 0, err: '' };
 async function ibSnapSave() {
@@ -8114,7 +8114,7 @@ async function issuedDerive(miss) {
 /** v3.125.493 — dispatch barcode list (issued / stock): result yaad rakha jaata hai taaki click par turant khule.
  *  Key = channel + ranges; valid jab tak stock index ka `at` wahi ho (ya 6 ghante). Prewarm: dispatch-by / nightly se. */
 const fuMemo = new Map();
-function followupMemo(index, source) {   // v3.125.496 — har click par poore agents ki ageing dobara nahi; index badla to naya
+function followupMemo(index, source) {   // v3.125.496 — har click par poore agents ki ageing not again; index badla to naya
   const hit = fuMemo.get(source);
   if (hit && hit.at === index.at) return hit.rows;
   const rows = followupAgeByAgent(index, source); fuMemo.set(source, { at: index.at, rows }); return rows;
@@ -9523,7 +9523,7 @@ async function handleApi(req, res, url) {
           results.push({ label: g.label, to: g.to, n: g.rows.length, ok: false, error: em.slice(0, 160) });
           if (/too many times|quota|limit exceeded|rate limit/i.test(em)) {   // daily mail quota khatam — remaining par bhi fail hogi, rok do
             const left = plan.groups.length - results.length;
-            results.push({ label: `⛔ Mail quota khatam${left > 0 ? ` — remaining ${left} mail nahi bheji` : ''}. The quota resets tomorrow (Google: ~12:30 PM IST); or set up Resend / Brevo / SMTP in Settings → Features → Email.`, to: '', n: 0, ok: false, error: '' });
+            results.push({ label: `⛔ Mail quota khatam${left > 0 ? ` — remaining ${left} the mail was not sent` : ''}. The quota resets tomorrow (Google: ~12:30 PM IST); or set up Resend / Brevo / SMTP in Settings → Features → Email.`, to: '', n: 0, ok: false, error: '' });
             break;
           }
         }
@@ -10143,7 +10143,7 @@ async function handleApi(req, res, url) {
     if (feats().personalLinks === false) throw new HttpError(403, 'The personal links feature is off — turn it ON from the Features tab.');
     const personId = String(body.personId || '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 40);
     const mobile = String(body.mobile || '').replace(/\D/g, '').slice(-10);
-    if (personId.length < 2) throw new HttpError(400, `The admin must first set the exact ${kind === 'tl' ? 'TL ID' : (kind === 'group' ? 'Team ID (koi bhi code)' : 'Agent ID')} configure karni hogi.`);
+    if (personId.length < 2) throw new HttpError(400, `The admin must first set the exact ${kind === 'tl' ? 'TL ID' : (kind === 'group' ? 'Team ID (koi bhi code)' : 'Agent ID')} needs to be configured.`);
     if (mobile.length !== 10) throw new HttpError(400, 'Configure the registered 10-digit mobile for the personal link.');
     const def = plDefaults();
     const sections = Array.isArray(body.sections) ? normPlSections(body.sections) : def.sections;
@@ -10962,7 +10962,7 @@ async function handleApi(req, res, url) {
     const addressEntries = created.map(addressEntryFromRequest).filter(Boolean);
     if (addressEntries.length) {
       rememberAddressBook(addressEntries);
-      /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
+      /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */
     }
     // v3.125.627 — request tabhi "bheji" maani jaye jab durable save ho chuka ho (pehle background save tha →
     // restart/deploy/spin-down beech me aaye to request khud gayab ho jati thi). Max 8s wait, phir bhi background retry.
@@ -11334,7 +11334,7 @@ async function handleApi(req, res, url) {
     })().then((d) => { agentMobileRt.data = d; agentMobileRt.at = Date.now(); return d; }).finally(() => { agentMobileRt.promise = null; });
     return agentMobileRt.promise;
   }
-  // 💾 mobile directory disk par bhi (restart / deploy ke baad sheet dobara nahi padhni) — 6 ghante tak valid.
+  // 💾 mobile directory disk par bhi (restart / deploy ke baad sheet not again padhni) — 6 ghante tak valid.
   const MOB_FILE = path.join(DATA_DIR, 'agent-mobiles.json');
   if (!globalThis.__ffMobBoot) try { if (existsSync(MOB_FILE)) { const j = JSON.parse(readFileSync(MOB_FILE, 'utf8')); const age = Date.now() - Date.parse(j.at || 0); if (j && j.ids && age < 6 * 3600e3) { agentMobileRt.data = j; agentMobileRt.at = Date.now() - age; } } } catch { /* optional */ }
   if (!globalThis.__ffMobBoot) { globalThis.__ffMobBoot = 1; setTimeout(() => { agentMobileData(false).then((d) => { try { if (d && d.ids) writeFileSync(MOB_FILE, JSON.stringify(d)); } catch { /* optional */ } }).catch(() => {}); }, 5 * 60e3); }   // boot ke 5 min baad (boot ke lock-race se door)
@@ -11820,7 +11820,7 @@ async function handleApi(req, res, url) {
     }
     rememberAddressBook(fresh);
     fresh.forEach((f) => { const t = mem[f.key]; if (t) { t.pendingSync = true; t.importedFrom = f.importedFrom; } });
-    /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
+    /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */
     /* v3.125.509: persist background me — Apps Script busy ho to save turant return (data memory + backup me safe) */
     persist('notify').catch((err) => console.warn('address persist:', err && err.message));
     tagBackupSchedule(2000);
@@ -11858,7 +11858,7 @@ async function handleApi(req, res, url) {
       }
     } finally {
       addrSync.running = false; addrSync.at = new Date().toISOString();
-      /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
+      /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */
       try { await persist('notify'); } catch { /* retry next time */ }
       tagBackupSchedule(2000);
     }
@@ -11884,7 +11884,7 @@ async function handleApi(req, res, url) {
     if (logFailed || !store) { const w = workspaceStore(); w.addressDeletedLog = [...(Array.isArray(w.addressDeletedLog) ? w.addressDeletedLog : []), ...snap.map((e) => ({ at: new Date().toISOString(), by: by || '', ...e }))].slice(-3000); }   // Sheet log na ho paye to site ke backup me copy rahegi
     const mem = addressBookMemoryEntries(), dead = addressDeletedMap();
     list.forEach((k) => { delete mem[k]; dead[k] = new Date().toISOString(); });
-    /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
+    /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */
     let sheetDeleted = false, sheetNote = '';
     if (store) {
       try { await store.call('deleteaddresses', { tab: ADDRESS_BOOK_TAB, keys: list }, { timeoutMs: 90e3, attempts: 2 }); sheetDeleted = true; }
@@ -11934,7 +11934,7 @@ async function handleApi(req, res, url) {
       const mem = addressBookMemoryEntries(), map = await addressBookMap();
       const now = new Date().toISOString();
       fixes.forEach((f) => { if (dropKeys.has(f.key)) return; const base = { ...(map.get(f.key) || {}), ...(mem[f.key] || {}) }; if (!base.key) return; mem[f.key] = { ...base, key: f.key, address: f.address, pincode: f.pincode || base.pincode || '', updatedAt: now, pendingSync: true }; });
-      /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
+      /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */
       try { await persist('notify'); } catch { /* retry */ }
       try { await startAddressSheetSync({ file: 'cleanup', by }, []); } catch { /* pending rehti hain */ }   // v3.125.321 — sheet sync poora hone tak ruko
     }
@@ -12295,7 +12295,7 @@ async function handleApi(req, res, url) {
         spreadsheet: out.spreadsheet || '', url: out.url || '', targetId, channel: ch
       };
       r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [ch]: true };
-      // Saare (ON) channel-parts ho gaye to hi request "synced" maani jaye — warna doosra part retry ho (pehla dobara nahi likhta).
+      // Saare (ON) channel-parts ho gaye to hi request "synced" maani jaye — warna doosra part retry ho (pehla not again likhta).
       const pending = tagReqChannels(r).filter((c) => !r.sheetPartsDone[c] && tagSheetCfgFor(c).enabled);
       if (pending.length) { r.sheetSync = { at, event, error: `${pending.join('+').toUpperCase()} part remaining`, tab: out.tab || tabName }; return; }
       r.sheetSync = syncInfo; delete r.sheetSyncHold;
@@ -12520,7 +12520,7 @@ async function handleApi(req, res, url) {
       const prev = row.status;
       row.status = status; row.updatedAt = now; row.updatedBy = user.username;
       updated.push(row);
-      // v3.125.621 — re-approval (pending → approved dobara) par sheet marker NAHI hatate: entry pehle ja chuki ho to dobara nahi likhte (duplicate band). Marker na ho (kabhi gayi hi nahi) to bhejte hain.
+      // v3.125.621 — re-approval (pending → approved dobara) par sheet marker NAHI hatate: entry pehle ja chuki ho to not again likhte (duplicate band). Marker na ho (kabhi gayi hi nahi) to bhejte hain.
       if (status === 'approved' && prev !== 'approved') toSheet.push(row);
     }
     if (updated.length) await Promise.race([persist('notify').catch(() => {}), new Promise((r) => { const t = setTimeout(r, 8000); if (t.unref) t.unref(); })]);
@@ -12613,7 +12613,7 @@ async function handleApi(req, res, url) {
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
     // Pending submit, Dispatched, Rejected, and later status changes never append another row.
     if (body.status === 'approved' && prevStatus !== 'approved' && tagSheetAnyEnabled()) {
-      // v3.125.621 — re-approval par marker nahi hatate: sheet me entry pehle is from to dobara nahi jaati (syncApprovedToSheet khud skip karta hai).
+      // v3.125.621 — re-approval par marker nahi hatate: sheet me entry pehle is from to not again jaati (syncApprovedToSheet khud skip karta hai).
       syncApprovedToSheet([row]);
     }
     // Requester ko status update ka notification (admin ne kuch badla to).
@@ -12953,7 +12953,7 @@ async function handleApi(req, res, url) {
           if (!n) throw new HttpError(404, 'No tag request found for this address — refresh the page.');
         }
         rememberAddressBook([{ key, agentId: agentId || ex.id, agent: name, channel: channel || ex.channel, mobile, address, pincode, tl: tl || ex.tl, updatedAt: new Date().toISOString(), pendingSync: true, importedFrom: 'Manual edit' }]);
-        /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
+        /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */
         /* v3.125.509: persist background me — Apps Script busy ho to save turant return (data memory + backup me safe) */
         persist('notify').catch((err) => console.warn('address persist:', err && err.message));
         tagBackupSchedule(2000);
@@ -13051,7 +13051,7 @@ async function handleApi(req, res, url) {
   // 📇 Purani/imported requests me agent ka mobile+address+pincode Address book se bharo (admin). Dispatch label isi se bharta hai.
   if (p === '/api/tag-requests/recovery/fill-addresses' && method === 'POST') {
     requireAdmin(user);
-    /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */ // Address tab abhi-abhi badla ho sakta hai — taaza padho
+    /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */ // Address tab abhi-abhi badla ho sakta hai — taaza padho
     const filled = await fillRequestAddresses();
     for (const r of (workspaceStore().tagRequests || [])) if (r && r.by === 'sheet-import' && (!r.byName || r.byName === 'Sheet import')) r.byName = (r.agent && r.agent.name) || r.byName;
     if (filled) await persist('notify');
@@ -13097,7 +13097,7 @@ async function handleApi(req, res, url) {
     }
     const merged = mergeMissingTagRequests(made);
     let filled = 0; try { filled = await fillRequestAddresses(); } catch (err) { console.warn('fill addresses:', err && err.message); }
-    try { const ae = made.map(addressEntryFromRequest).filter(Boolean); if (ae.length) { rememberAddressBook(ae); /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */ } } catch { /* optional */ }
+    try { const ae = made.map(addressEntryFromRequest).filter(Boolean); if (ae.length) { rememberAddressBook(ae); /* v3.125.325: local change memory-overlay se dikhta hai — sheet not again padhte */ } } catch { /* optional */ }
     await persist('notify');
     logAudit(user, 'tag_request_recovered', { target: 'sheet', note: `${merged.added.length} requests · source Tag Requests sheet tab`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, received: list.length, added: merged.added.length, total: merged.total, addressFilled: filled });
@@ -13430,7 +13430,7 @@ async function handleApi(req, res, url) {
     scanPersistSoon();
     return sendJson(res, 200, { ok: true, dup: false, at: row.at });
   }
-  // 📸 v3.125.608 — photo se padhe barcode (abhi confirm nahi hue) admin ko live dikhte hain; confirm / hatane par khud saaf (10 min me expire)
+  // 📸 v3.125.608 — photo se padhe barcode (abhi confirm not done) admin ko live dikhte hain; confirm / hatane par khud saaf (10 min me expire)
   const scanPrev = (globalThis.__scanPrev = globalThis.__scanPrev || new Map());
   if (p === '/api/public/scan-preview' && method === 'POST') {
     const body = await readBody(req);
@@ -13592,7 +13592,7 @@ async function handleApi(req, res, url) {
       try {
         if (!out.idempotentReplay) notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
           type: 'request', title: `🏷️ Tag request (employee link)${out.dupCount ? ' 🔁 duplicate' : ''} · ${employeeName}`,
-          body: `${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${office ? ` · ${office}` : ''}${note ? ` · ${note.slice(0, 80)}` : ''}${out.dupCount ? ` · 🔁 ${out.dupCount} agent ki request pehle se active (${dupIds.slice(0, 3).join(', ')})` : ''}`,
+          body: `${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${office ? ` · ${office}` : ''}${note ? ` · ${note.slice(0, 80)}` : ''}${out.dupCount ? ` · 🔁 ${out.dupCount} the agent request is already active (${dupIds.slice(0, 3).join(', ')})` : ''}`,
           target: 'admin', routeKey: 'tagRequest',
           meta: { requestId: out.created[0].id, requestIds: out.created.map((r) => r.id), batch: out.batch, rows: out.rows, agents: n, total: out.total, publicLink: true, note, duplicates: out.dupCount, dupOf: dupIds, ...(linkedLiveSession ? { publicSessionId: linkedLiveSession.sessionId } : {}), link: '#/tagRequest?view=requests' }
         });
@@ -15534,7 +15534,7 @@ async function serveStatic(req, res, pathname, search) {
       const type = MIME[ext] || 'application/octet-stream';
       const extraHeaders = { 'Cache-Control': cache, ETag: etag, 'X-FF-Cache': (versioned || top === 'libs') && !isShell ? 'immutable' : 'revalidate' };
       // ⚡ Compressible files (js/css/svg…): disk read + brotli/gzip ek baar, phir memory se (etag = size+mtime,
-      // isliye file badalte hi naya slot). 100+ file wali first-visit burst me CPU/disk dobara nahi lagta.
+      // isliye file badalte hi naya slot). 100+ file wali first-visit burst me CPU/disk not again lagta.
       if (COMPRESSIBLE.test(type)) {
         const slot = await staticSlot(candidate, etag, stat.size);
         await warmEncoding(req, slot.raw, slot.enc);
@@ -17695,7 +17695,7 @@ function accepts(req, enc) {
 /**
  * `memo` (optional) = `{}` jo body ke saath hi jeeta hai (cache entry / static slot). Pehli request par
  * compress hokar `memo.br` / `memo.gzip` me rakh diya jaata hai, uske baad har request par seedha wahi
- * buffer jaata hai — CPU dobara nahi lagta (Render free par 0.1 CPU me ye bada fark hai). Body badalte
+ * buffer jaata hai — CPU not again lagta (Render free par 0.1 CPU me ye bada fark hai). Body badalte
  * hi naya memo banta hai (entry/slot naya), isliye old compressed data kabhi serve nahi hota.
  * `false` = "compress karne se fayda nahi" (dobara try nahi karte).
  */
@@ -18720,7 +18720,7 @@ const server = http.createServer(async (req, res) => {
           <div id="pt-choices" style="display:grid;gap:8px"></div>
           <button type="submit" class="pb-auth-btn" id="pt-btn">🔓 Login</button>
         </form>
-        <p class="dim" style="font-size:11.5px;margin-top:10px">🔒 ID + password sahi hone par hi data bheja jaata hai.</p>
+        <p class="dim" style="font-size:11.5px;margin-top:10px">🔒 Data is sent only when the ID + password are correct.</p>
       </section>
       <script src="/portal.js"></script>`;
       return sendHtml(res, 200, personalShell({ title: 'Personal Report Login', heading: '🔐 Personal Report Login', sub: 'Open your report with ID + password · read-only', requireAuth: false, authorized: true, body: loginBody }), { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' });
