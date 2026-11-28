@@ -772,7 +772,7 @@ window.FF = window.FF || {};
     const idRows = normWanted ? index.byId.get(normWanted) : null;
     if (idRows && idRows.length) return idRows[0];
     // 🆔 v3.125.475 — ID di gayi ho par index me na mile (jaise naya agent, abhi issuance nahi) to same-naam wale DUSRE ID ka agent mat do
-    //    (Sushil Kumar APS111 chunne par APS023113 khul jata tha). Sirf wahi same-naam jiska ID nahi hai ya wahi ID hai.
+    //    (Sushil Kumar APS111 chunne par APS023113 khul jata tha). Only wahi same-naam jiska ID nahi hai ya wahi ID hai.
     const same = (index.byName.get(norm(name)) || []).filter((r) => !normWanted || !clean(r.agentId || r.id) || clean(r.agentId || r.id).replace(/\.0+$/, '').toUpperCase() === normWanted);
     return same[0] || null;
   }
@@ -933,7 +933,7 @@ window.FF = window.FF || {};
     if (comm > parts.comm) map.set('Commercial', (map.get('Commercial') || 0) + comm - parts.comm);
     return map;
   }
-  /** Sirf wo rows jinme sach me class ka column hai. GV ka 'stockAgent' aggregate (agent × TL) class-less
+  /** Only wo rows jinme sach me class ka column hai. GV ka 'stockAgent' aggregate (agent × TL) class-less
    *  hota hai — use class map bana kar sab 'Commercial' me daal dena hi ek inflation ka root tha. */
   function classRowsOnly(rows) { return (rows || []).filter((r) => !!clean(r && r.cls)); }
   /** {VC4: a.vc4 − b.vc4, Commercial: a.comm − b.comm} — sheet ke snapshot se TL ka own split nikaalne ke liye. */

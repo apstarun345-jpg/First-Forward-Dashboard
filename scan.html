@@ -13,10 +13,10 @@
   <header class="sp-h"><div class="sp-t">📷 Barcode Scan</div><div class="sp-who" id="who" hidden></div></header>
 
   <section class="sp-card" id="gate">
-    <h2>Pehle apna naam likho</h2>
-    <p class="sp-dim">Naam ke bina scan nahi hoga. Admin ko dikhega ki kisne scan kiya.</p>
+    <h2>Enter your name first</h2>
+    <p class="sp-dim">Scanning needs a name. The admin will see who scanned.</p>
     <input id="nm" class="sp-inp" maxlength="60" placeholder="Employee name" autocomplete="name">
-    <button id="go" class="sp-btn pri" type="button">Aage badho →</button>
+    <button id="go" class="sp-btn pri" type="button">Continue →</button>
     <div class="sp-err" id="gerr"></div>
   </section>
 
@@ -30,8 +30,8 @@
       <div class="sp-cam" id="camBox" hidden>
         <video id="vid" playsinline muted></video><div class="sp-aim"></div><div class="sp-msg" id="msg"></div>
         <div class="sp-conf" id="conf" hidden>
-          <div class="sp-ct">Ye barcode sahi hai?</div><div class="sp-cc" id="ccode"></div><div class="sp-cd" id="cdup"></div>
-          <div class="sp-cb"><button id="no" class="sp-btn" type="button">🔁 Dobara</button><button id="yes" class="sp-btn pri" type="button">✅ Sahi hai — Save</button></div>
+          <div class="sp-ct">Is this barcode correct?</div><div class="sp-cc" id="ccode"></div><div class="sp-cd" id="cdup"></div>
+          <div class="sp-cb"><button id="no" class="sp-btn" type="button">🔁 Retry</button><button id="yes" class="sp-btn pri" type="button">✅ Correct — Save</button></div>
         </div>
       </div>
       <div class="sp-row" style="margin-top:10px"><input id="kb" class="sp-inp" inputmode="numeric" placeholder="Scanner gun / type karke Enter" autocomplete="off"></div>

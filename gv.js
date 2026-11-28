@@ -367,7 +367,7 @@ window.FF = window.FF || {};
     if (!(opts && opts.only) && !state.promise) preload(false);
     return loadKey(key, false);
   }
-  /** ⚡ Sirf chune hue GV datasets fresh load karo (aaj ka number = master). */
+  /** ⚡ Only chune hue GV datasets fresh load karo (aaj ka number = master). */
   async function refresh(keys) {
     const list = ((keys && keys.length) ? keys : ['master']).filter((k) => DATASETS[k]);
     await runQueue(list, true);
@@ -485,7 +485,7 @@ window.FF = window.FF || {};
       state.labels.assignmentProbeRow = (probe.rows && probe.rows[0]) ? probe.rows[0].map((c) => D.cellText(c)) : [];
       if (!labels.some((l) => U.clean(l)) || !labelsPlausible(labels, a, ASSIGN_SYNS)) {
         // labels ya to khaali hain ya heading ki jagah data row aa gayi hai — poora pehla page
-        // (headers ke saath) maang kar dobara dekho. Sirf ek extra query.
+        // (headers ke saath) maang kar dobara dekho. Only ek extra query.
         const t = await D.query('Tag Assignment', 'select * limit 5', opts);
         if ((t.cols || []).length) labels = (t.cols || []).map((c) => c.label || '');
       }

@@ -1329,7 +1329,7 @@ window.FF = window.FF || {};
     } catch { return 0; }
   }
   /** 🚦 v3.31 — kisi bhi option/page par click → upar patli chalti progress line (Reduce motion me bhi chalti hai).
-      Sirf tab dikhti hai jab render 150ms se lamba ho (fast pages par flash nahi). */
+      Only tab dikhti hai jab render 150ms se lamba ho (fast pages par flash nahi). */
   let routeTimer = 0, routeToken = 0;
   function routeProgress(on, token) {
     let el = document.getElementById('route-progress');
@@ -1351,7 +1351,7 @@ window.FF = window.FF || {};
     const row = (name, at, note, cls) => `<div class="fresh-row"><span class="fresh-dot ${cls || ''}"></span><div><b>${U.esc(name)}</b><small>${U.esc(note)}</small></div><strong>${U.esc(fmtAt(at))}</strong></div>`;
     const host = U.h(`<div class="data-fresh-backdrop" id="data-freshness-center" role="dialog" aria-modal="true" aria-label="Data Freshness Center">
       <section class="data-fresh-card">
-        <header><div><b>🕒 Data Freshness Center</b><small>Sirf existing loaded state — koi extra Google/API request nahi</small></div><button class="icon-btn small" data-fresh-close aria-label="Close">✕</button></header>
+        <header><div><b>🕒 Data Freshness Center</b><small>Only existing loaded state — koi extra Google/API request nahi</small></div><button class="icon-btn small" data-fresh-close aria-label="Close">✕</button></header>
         <div class="data-fresh-body">
           <div class="fresh-grid">
             ${row('First Forward · EIR', st.loadedAt, basis ? `Report basis: ${basis.shortLabel} · T+1` : 'Report basis available after data load', st.loadedAt ? 'ok' : '')}

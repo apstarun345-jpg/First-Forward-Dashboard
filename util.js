@@ -136,7 +136,7 @@ window.FF = window.FF || {};
     const out = new Date(y, m, d);
     return out.getMonth() === m ? out : null;
   }
-  /** Sirf din ka number (label me month nahi) → `cap` ke month me; cap se aage ho to pichhle month me. */
+  /** Only din ka number (label me month nahi) → `cap` ke month me; cap se aage ho to pichhle month me. */
   function dayOnOrBefore(cap, day) {
     let d = new Date(cap.getFullYear(), cap.getMonth(), day);
     if (d > cap || d.getMonth() !== cap.getMonth()) {
@@ -566,7 +566,7 @@ window.FF = window.FF || {};
     loaderTurn = (loaderTurn + 1) % LOADER_STYLES.length;
     return LOADER_STYLES[loaderTurn];
   }
-  /** Sirf animation (inline) — size: 'sm' | 'md' | 'lg'. */
+  /** Only animation (inline) — size: 'sm' | 'md' | 'lg'. */
   function loader(style, opts) {
     const o = opts || {};
     const s = loaderStyle(style);

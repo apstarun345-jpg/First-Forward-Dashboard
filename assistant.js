@@ -129,7 +129,7 @@ window.FF = window.FF || {};
     // thode dashboard facts de do (rule-based jawab se) taaki AI hawa me number na bole
     let facts = '';
     for (const fq of ['aaj ka total issuance', 'stock kya hai']) { try { facts += fq + ': ' + plain(await answer(fq)).slice(0, 900) + '\n'; } catch { /* optional */ } }
-    // 🆓 Chrome ka built-in on-device AI (Gemini Nano) — bina key, bina internet kharch. Sirf desktop Chrome jab model available ho.
+    // 🆓 Chrome ka built-in on-device AI (Gemini Nano) — bina key, bina internet kharch. Only desktop Chrome jab model available ho.
     try {
       const LM = window.LanguageModel || (window.ai && window.ai.languageModel);
       if (LM && LM.create) {

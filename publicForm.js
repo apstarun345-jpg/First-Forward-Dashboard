@@ -269,7 +269,7 @@ window.FF = window.FF || {};
   async function boot() {
     const main = shell();
     try { document.title = 'Tag Request · Employee form'; } catch { /* ignore */ }
-    if (main) main.innerHTML = `<div class="tr-public-wrap">${U.spinner('Tag request form khul raha hai…')}</div>`;
+    if (main) main.innerHTML = `<div class="tr-public-wrap">${U.spinner('Opening the tag request form…')}</div>`;
     // Public form ka data sirf scoped public proxy se aata hai (login wala /api/gviz band rehta hai).
     // Pehle ye render se just pehle set hota tha; ab boot start par hi — koi bhi early query galat
     // proxy se na jaaye.

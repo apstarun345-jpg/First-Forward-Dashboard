@@ -43,7 +43,7 @@
       const j = await api('POST', '/api/public/scan', { name: st.name, code });
       st.pend = st.pend.filter((c) => c !== code); savePend();
       const row = st.rows.find((r) => r.code === code); if (row) { row.pending = false; if (j.at) row.at = j.at; }
-      if (j.dup && !j.mine) { st.rows = st.rows.filter((r) => r.code !== code); st.seen.delete(code); note(`⚠️ Ye barcode already ${j.by} ne scan kar diya (${tm(j.at)})`, 'bad'); beep('dup'); }
+      if (j.dup && !j.mine) { st.rows = st.rows.filter((r) => r.code !== code); st.seen.delete(code); note(`⚠️ This barcode was already ${j.by} ne scan kar diya (${tm(j.at)})`, 'bad'); beep('dup'); }
       paint();
     } catch (e) {
       if (e.status === 400) { st.pend = st.pend.filter((c) => c !== code); st.rows = st.rows.filter((r) => r.code !== code); st.seen.delete(code); savePend(); note(e.message, 'bad'); paint(); return; }

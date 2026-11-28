@@ -8,7 +8,7 @@ window.FF = window.FF || {};
   const state = { user: null, permissions: [], settings: null, ready: false };
 
   // 👁 v3.35 — view-as preview: admin khud ko kisi user ke rights me temporarily dekh sakta hai.
-  // Sirf VIEW overlay hai — session/data real admin ka rehta hai. sessionStorage me rehta hai
+  // Only VIEW overlay hai — session/data real admin ka rehta hai. sessionStorage me rehta hai
   // (tab refresh par preview bana rahe), lekin init() me validate hota hai: real admin hi preview
   // me reh sakta hai; logout par clear.
   const VIEWAS_KEY = 'ff_viewas';
@@ -100,7 +100,7 @@ window.FF = window.FF || {};
   /** 👁 Preview mode me target user ka pseudo-user (display ke liye) — off ho to null. */
   function viewingAs() { return viewAs; }
   function startViewAs(user) {
-    // Sirf REAL admin account se shuru ho sakta hai (preview mode me nahi — wahan tab tak
+    // Only REAL admin account se shuru ho sakta hai (preview mode me nahi — wahan tab tak
     // Users tab bhi khula nahi hota, phir bhi guard hai).
     if (!state.user || state.user.role !== 'admin' || !user || !user.username) return false;
     viewAs = {

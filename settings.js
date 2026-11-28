@@ -834,7 +834,7 @@ FF.pages = FF.pages || {};
         <label class="fld"><span>⏱ Har update / activity ke beech</span><select class="input" data-mcs="everySec">${opts.map(([v, l]) => `<option value="${v}" ${c.everySec === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" data-mcs="sound" ${c.sound ? 'checked' : ''}> 🔊 <b>Bol kar sunao</b></label>
         <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — din me pehli baar site kholte hi robot ek baar poora haal bataye (total, run-rate, andaza, top agent, stock, alerts). Phone par roz ka 🌅 Daily digest push alag se aata hai (Features → digest hour).</label>
-        <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Sirf zaruri updates</b> — robot sirf dhyan-dene wali baat (stock, band agent, girawat) aur mukhya number (total, run-rate, top) bataye; chhoti-moti khabar nahi</label>
+        <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Only zaruri updates</b> — robot sirf dhyan-dene wali baat (stock, band agent, girawat) aur mukhya number (total, run-rate, top) bataye; chhoti-moti khabar nahi</label>
         <label class="check"><input type="checkbox" data-mcs="alerts" ${c.alerts !== false ? 'checked' : ''}> 🚨 <b>Alerts khud bataye</b> — stock khatam hone wala, bada agent band, kal ka din kamzor (2 ghante me ek baar)</label>
         <label class="check"><input type="checkbox" data-mcs="wake" ${c.wake === true ? 'checked' : ''}> 🎙 <b>"Hey JARVIS / Hii JARVIS" bolo</b> — robot jawab dega "hii Tarun Sir, main aapki kya help karu?" phir site ka kuch bhi poochho (dashboard tab khula + mic permission). <b>Default OFF</b> — ON karne par mic hamesha sunta hai (battery zyada lagti hai); OFF me bhi 🎙 button dabakar baat kar sakte ho.</label>
         <label class="check"><input type="checkbox" data-mcs="roam" ${c.roam ? 'checked' : ''}> 🛸 <b>Idhar-udhar ghoomna</b></label>
@@ -850,7 +850,7 @@ FF.pages = FF.pages || {};
         <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Sunao</button><span class="dim small" data-mcv-info></span></div>
         <p class="dim small" style="margin:6px 0 0">💡 Sabse natural awaaz: <b>Microsoft Edge</b> browser me "Swara (ladki) / Madhur (ladka) Online (Natural)" — insaan jaisi. Mac par: System Settings → Accessibility → Spoken Content → System voice → <b>Lekha (Enhanced)</b> download. Chrome me "Google हिन्दी".</p>
       </div>
-      <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Sirf robot, bina window — har tab par (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → unzip wala folder chuno. Bas — dashboard ka tab khula rakho (peeche bhi chalega), robot har dusre tab par ghoomega aur har 30 sec updates dega. Extension laga ho to pop-out window apne aap nahi khulti.</span></div>
+      <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Only robot, bina window — har tab par (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → unzip wala folder chuno. Bas — dashboard ka tab khula rakho (peeche bhi chalega), robot har dusre tab par ghoomega aur har 30 sec updates dega. Extension laga ho to pop-out window apne aap nahi khulti.</span></div>
       <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Abhi update dikhao</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
   }
   function bindMascot(body) {
@@ -1127,7 +1127,7 @@ FF.pages = FF.pages || {};
         <li><b>Code paste</b> — <button class="btn small primary" id="st-copy-code">📋 Copy Code.gs</button> (aapka secret isme pehle se daal diya hai) → Apps Script me old code hata ke paste → 💾 Save.</li>
         <li><b>Deploy</b> — <b>Deploy → New deployment</b> → type <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → Deploy → permissions Allow → <b>Web app URL</b> copy karo (…/exec).</li>
         <li><b>Test + data copy</b> — URL neeche paste → <b>Test connection</b> → phir <b>Copy current data to Sheet</b> (current users/settings sheet me chale jaayenge).</li>
-        <li><b>Render me 2 variables</b> — Render dashboard → service → <b>Environment</b> → add karo (button se copy): <code>APPS_SCRIPT_URL</code> aur <code>APPS_SCRIPT_SECRET</code> → <b>Save, rebuild and deploy</b>. Bas! Ab kabhi renot set hoga.</li>
+        <li><b>Render me 2 variables</b> — Render dashboard → service → <b>Environment</b> →add (button se copy): <code>APPS_SCRIPT_URL</code> aur <code>APPS_SCRIPT_SECRET</code> → <b>Save, rebuild and deploy</b>. Bas! Ab kabhi renot set hoga.</li>
       </ol>
       <div class="form-grid"><label class="fld"><span>Apps Script Web app URL</span><input class="input" id="st-url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(sessionStorage.getItem('ff_storage_url') || '')}"></label>
       <label class="fld"><span>Secret (Code.gs aur Render dono me same)</span><input class="input" id="st-secret" value="${esc(sec)}"><small class="dim">Ise safe rakho, baad me kabhi mat badlo. Chat/WhatsApp par share mat karo.</small></label></div>
@@ -1327,7 +1327,7 @@ FF.pages = FF.pages || {};
         <div class="chip-row"><span class="chip on">Latest = sabse nayi date ki row</span><span class="chip">TL = TL + uske agents ka max</span><span class="chip">Server par 10 min cache · search instant</span></div>
         <div class="save-bar"><button class="btn primary" data-save="gvAgentCommission">💾 Save commission box</button><span class="dim small" id="save-msg-gvAgentCommission"></span></div>`)}
       ${section('📞 Agent mobile numbers <span class="dim">(FF + GV — kis sheet / tab se)</span>', `
-        <p class="dim small">Agent ke mobile kahan se aayein — tag request (labels / dispatch), KPI lists ka Mobile column, robot. Sirf <b>sheet link + tab ka naam</b> do: system header padh kar <b>Agent ID</b>, <b>naam</b> (ya First + Last name) aur <b>Mobile</b> column <b>khud</b> pehchanta hai. Ek agent ki kai rows hon to sabse upar wali (nayi) row ka number. Address tab / pichhli request ka number in sab se upar mana jata hai.</p>
+        <p class="dim small">Agent ke mobile kahan se aayein — tag request (labels / dispatch), KPI lists ka Mobile column, robot. Only <b>sheet link + tab ka naam</b> do: system header padh kar <b>Agent ID</b>, <b>naam</b> (ya First + Last name) aur <b>Mobile</b> column <b>khud</b> pehchanta hai. Ek agent ki kai rows hon to sabse upar wali (nayi) row ka number. Address tab / pichhli request ka number in sab se upar mana jata hai.</p>
         <div class="form-grid">
           ${field('🟦 FF — sheet link / ID', `<input class="input mono" data-path="mobileSources.ff.sheetLink" value="${esc(settings.mobileSources?.ff?.sheetLink || '')}" placeholder="khaali = Agent Details - IDFC sheet">`, 'The full Google Sheet link or just the ID')}
           ${field('🟦 FF — tab', `<input class="input" data-path="mobileSources.ff.tab" value="${esc(settings.mobileSources?.ff?.tab || 'Sheet4')}" placeholder="Sheet4">`, 'Tab ka exact naam')}
@@ -1583,8 +1583,8 @@ FF.pages = FF.pages || {};
         ${field('🗓️ Suggest how many days (target cover)', numI('features.suggestDays', f.suggestDays ?? 15, 'min="3" max="90"'), 'Default 15 din · 30 karoge to 30 din ke run-rate par requirement dikhegi')}
         ${field('👁️ How to display', `<select class="input" data-path="features.suggestMode">
           <option value="both" ${smode === 'both' ? 'selected' : ''}>Dono dikhao — stock ke baad + bina stock (recommended)</option>
-          <option value="net" ${smode === 'net' ? 'selected' : ''}>Sirf stock ke baad (net = avg × din − stock)</option>
-          <option value="gross" ${smode === 'gross' ? 'selected' : ''}>Sirf bina stock ghataye (gross = avg × din)</option>
+          <option value="net" ${smode === 'net' ? 'selected' : ''}>Only stock ke baad (net = avg × din − stock)</option>
+          <option value="gross" ${smode === 'gross' ? 'selected' : ''}>Only bina stock ghataye (gross = avg × din)</option>
         </select>`, '“Dono” chunne par har jagah net ke saath “w/o stock” figure bhi dikhega')}
       </div>
       <p class="dim small">Example: avg 10/day · stock 40 · target 30 din → <b>stock ke baad</b> = 10×30−40 = <b>260</b> · <b>bina stock</b> = 10×30 = <b>300</b>.</p>${saveBar('feat-suggest')}`);

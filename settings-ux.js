@@ -94,7 +94,7 @@ window.FF = window.FF || {};
     });
     // toolbar
     const bar = D.createElement('div'); bar.className = 'pmx-bar';
-    bar.innerHTML = `<b class="pmx-count"></b><div class="pmx-meter"><i></i></div><input class="pmx-q" type="search" placeholder="🔍 Permission dhoondo — jaise mobile, CSV, stock, address" autocomplete="off"><div class="pmx-acts"><button type="button" data-a="all" style="--k:#16a34a">✅ Sab on</button><button type="button" data-a="none" style="--k:#dc2626">🚫 Sab off</button><button type="button" data-a="default" style="--k:#2563eb">↺ Default set</button><button type="button" data-f="on" style="--k:#0891b2">Sirf on</button><button type="button" data-f="off" style="--k:#64748b">Sirf off</button><button type="button" data-f="sens" style="--k:#d97706">⚠ Sensitive</button></div>`;
+    bar.innerHTML = `<b class="pmx-count"></b><div class="pmx-meter"><i></i></div><input class="pmx-q" type="search" placeholder="🔍 Permission dhoondo — jaise mobile, CSV, stock, address" autocomplete="off"><div class="pmx-acts"><button type="button" data-a="all" style="--k:#16a34a">✅ Sab on</button><button type="button" data-a="none" style="--k:#dc2626">🚫 Sab off</button><button type="button" data-a="default" style="--k:#2563eb">↺ Default set</button><button type="button" data-f="on" style="--k:#0891b2">Only on</button><button type="button" data-f="off" style="--k:#64748b">Only off</button><button type="button" data-f="sens" style="--k:#d97706">⚠ Sensitive</button></div>`;
     boxes.insertAdjacentElement('beforebegin', bar);
     bar.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]'), f = e.target.closest('[data-f]');

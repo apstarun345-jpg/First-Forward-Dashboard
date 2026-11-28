@@ -32,7 +32,7 @@ export class AppsScriptStore {
     // Environment overrides remain available for unusually slow tenants.
     this.attempts = Math.max(1, Number(process.env.APPS_SCRIPT_ATTEMPTS || 4));
     this.timeoutMs = Math.max(5000, Number(process.env.APPS_SCRIPT_TIMEOUT_MS || 20000));
-    // v3.125.193 — bade Sheet par WRITE 20s se upar jaata tha → "storage timeout"; abort + retry usi busy Sheet par pile hota tha. Sirf write ko 40s (boot read 20s hi rahe).
+    // v3.125.193 — bade Sheet par WRITE 20s se upar jaata tha → "storage timeout"; abort + retry usi busy Sheet par pile hota tha. Only write ko 40s (boot read 20s hi rahe).
     this.writeTimeoutMs = Math.max(this.timeoutMs, Number(process.env.APPS_SCRIPT_WRITE_TIMEOUT_MS || 40000));
     this.onSaved = null; // (kinds) => void — background retry success par server 'not saved' banner hata sake
     this.pending = new Map(); // kind → { value, waiters: [] }
@@ -106,7 +106,7 @@ export class AppsScriptStore {
         // 'busy, retry' = Apps Script lock contention (another write in flight) — retryable by design.
         const retry = lastErr.retry || /busy, retry|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|socket/i.test(String(lastErr.message) + String(lastErr.cause || ''));
         // v3.125.624 — non-idempotent writes (appendrows): timeout / 5xx / network-cut par script ne row likh di ho sakti hai →
-        // blind retry duplicate row banata tha. Sirf "script ne kaam shuru hi nahi kiya" (busy / 429 / rate-limit) par retry; remaining par ambiguous error.
+        // blind retry duplicate row banata tha. Only "script ne kaam shuru hi nahi kiya" (busy / 429 / rate-limit) par retry; remaining par ambiguous error.
         if (opts.noRetryAmbiguous && retry && !lastErr.safe && !/busy, retry/i.test(String(lastErr.message))) { lastErr.ambiguous = true; break; }
         if (!retry || attempt === maxAttempts - 1) break;
         // 'busy, retry' = doosra Apps Script kaam lock pakde hai → thoda lamba ruko (2s, 4s, 8s…), warna turant fir busy

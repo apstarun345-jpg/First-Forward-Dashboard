@@ -1788,7 +1788,7 @@ const cacheMs = () => (CACHE_SECONDS_ENV !== null ? CACHE_SECONDS_ENV : Math.max
 
 /** gviz "COLUMN_ONLY_ONCE": ek hi column select/group by me do baar nahi ho sakta. Jab do settings (jaise tlName aur
  *  gvId) ek hi letter par aa jaayein to repeat hue column ko `max(X)` bana do aur group by me ek hi baar rakho —
- *  select ke positions same rehte hain, isliye pages ko kuch badalna nahi padta. Sirf `group by` wali queries. */
+ *  select ke positions same rehte hain, isliye pages ko kuch badalna nahi padta. Only `group by` wali queries. */
 function splitTop(list) {
   const out = []; let depth = 0, cur = '';
   for (const ch of String(list)) {
@@ -4049,7 +4049,7 @@ function multiCustomerData(fresh) {
 }
 // ---------------------------------------------------------------------------------------------
 // 📷 v3.125.442 — PUBLIC SCAN INFO: Tag Request link ke "Barcode Scan" tab ke liye ek barcode ka poora data
-// (stock / kis agent me map / issued / dispatch). Sirf wahi fields jo office employee need — VRN / customer nahi.
+// (stock / kis agent me map / issued / dispatch). Only wahi fields jo office employee need — VRN / customer nahi.
 // ---------------------------------------------------------------------------------------------
 const scanInfoCache = new Map();    // code(16 digit) → { at, info }
 const scanEirCache = new Map();     // tagId → { at, row|null }
@@ -5484,7 +5484,7 @@ async function buildOfficeDispatched() {
   if (!index) throw new Error('The dispatch ledger is not ready yet — try again in a while');
   const rows = [];
   // 🛡️ v3.125.408 — sheet ki galat/adhoori rows (end < start, alag prefix, 10 lakh wali range, qty se bahut badi range, pending/cancel/return)
-  // pehle poore stock ko "dispatched" dikha deti thi. Sirf wahi range jo QNT se match karti ho (±5) aur exact (approx nahi) maani jaati hai.
+  // pehle poore stock ko "dispatched" dikha deti thi. Only wahi range jo QNT se match karti ho (±5) aur exact (approx nahi) maani jaati hai.
   const sane = (h) => {
     if (!h || h.approx) return false;
     const a = parseBarcode(h.first), b = parseBarcode(h.last);
@@ -10648,7 +10648,7 @@ async function handleApi(req, res, url) {
     const w = workspaceStore();
     const i = w.views.findIndex((v) => v.id === viewPath[1]);
     if (i < 0) throw new HttpError(404, 'Saved view not found.');
-    if (w.views[i].owner !== user.username && user.role !== 'admin') throw new HttpError(403, 'Sirf owner is view ko delete kar sakta hai.');
+    if (w.views[i].owner !== user.username && user.role !== 'admin') throw new HttpError(403, 'Only owner is view ko delete kar sakta hai.');
     const [removed] = w.views.splice(i, 1);
     await persist('notify');
     logAudit(user, 'saved_view_deleted', { target: removed.id, ip: clientIp(req), note: removed.title });
@@ -10706,7 +10706,7 @@ async function handleApi(req, res, url) {
     const w = workspaceStore();
     const i = w.notes.findIndex((n) => n.id === notePath[1]);
     if (i < 0) throw new HttpError(404, 'Note not found.');
-    if (w.notes[i].createdBy !== user.username && user.role !== 'admin') throw new HttpError(403, 'Sirf creator is note ko delete kar sakta hai.');
+    if (w.notes[i].createdBy !== user.username && user.role !== 'admin') throw new HttpError(403, 'Only creator is note ko delete kar sakta hai.');
     w.notes.splice(i, 1);
     await persist('notify');
     return sendJson(res, 200, { ok: true });
@@ -10956,7 +10956,7 @@ async function handleApi(req, res, url) {
       ...(d.dupes && d.dupes.length ? { dupOf: d.dupes.map((x) => x.id), dupCount: d.dupes.length } : {})
     }));
     storeTagRequests(created);
-    // 📇 Agent contact ko server-side Address book me bhi save karo. Sirf browser localStorage me
+    // 📇 Agent contact ko server-side Address book me bhi save karo. Only browser localStorage me
     // rakhne se doosre device par old address nahi aata; batch request me har agent ka address
     // pehli baar save hote hi public form ke contact lookup ko turant milna chahiye.
     const addressEntries = created.map(addressEntryFromRequest).filter(Boolean);
@@ -11418,7 +11418,7 @@ async function handleApi(req, res, url) {
   const PO = (globalThis.__ffPayoutState ||= { readtab: null, probeAt: 0 });      // PO.readtab: null = pata nahi, true = Apps Script me readmatch hai, false = old script (chunked readrange)
   const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const payoutMissing = (msg) => /not found/i.test(String(msg || ''));
-  /** 💰 Sirf matching rows (Apps Script readmatch, lock-free) → [head..., rows...] — Render ki memory par bojh nahi. */
+  /** 💰 Only matching rows (Apps Script readmatch, lock-free) → [head..., rows...] — Render ki memory par bojh nahi. */
   async function payoutMatchRows(kind, tab, keys) {
     const store = sheetSyncStore();
     if (!store) throw new HttpError(503, 'Google Sheet connection (Apps Script) is not set.');
@@ -17746,7 +17746,7 @@ function sendMaybeCompressed(req, res, status, contentType, body, extra = {}, me
       }
     }
   } catch { encoded = buf; }
-  // Sirf tab compress bhejo jab sach me fayda ho.
+  // Only tab compress bhejo jab sach me fayda ho.
   if (!encoding || encoded.length >= buf.length) {
     res.writeHead(status, headers({ ...base, 'Content-Length': buf.length }));
     return res.end(buf);

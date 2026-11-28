@@ -173,7 +173,7 @@ window.FF = window.FF || {};
     if (!(opts && opts.only) && !state.promise) preload(false);
     return loadKey(key, false);
   }
-  /** ⚡ Sirf chune hue datasets ko fresh dobara load karo (auto-sync ke liye — poora preload nahi). */
+  /** ⚡ Only chune hue datasets ko fresh dobara load karo (auto-sync ke liye — poora preload nahi). */
   async function refresh(keys) {
     const list = ((keys && keys.length) ? keys : ['daily', 'report']).filter((k) => DATASETS[k]);
     state.errors = state.errors || {};

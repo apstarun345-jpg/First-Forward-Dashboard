@@ -178,7 +178,7 @@ window.FF = window.FF || {};
 
   /** 🔇 Chrome kabhi kabhi pehli utterance ko 'interrupted'/'canceled' bol kar band kar deta hai
       (jaise jab pehle se kuch bol raha ho ya silent unlock utterance cancel ho). Ye policy block
-      NAHI hai — isse pehle hum galat me "BLOCKED" dikha dete the. Sirf asli policy error block hai. */
+      NAHI hai — isse pehle hum galat me "BLOCKED" dikha dete the. Only asli policy error block hai. */
   const POLICY_ERRORS = ['not-allowed', 'not-allowed-error', 'NotAllowedError'];
   const BENIGN_ERRORS = ['interrupted', 'canceled', 'cancelled', 'audio-busy', 'audio-hardware', 'network', 'synthesis-unavailable', 'aborted', 'no-voice'];
   const isPolicyError = (reason) => POLICY_ERRORS.some((x) => String(reason || '').toLowerCase().includes(String(x).toLowerCase()));

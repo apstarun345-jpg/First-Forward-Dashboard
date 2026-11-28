@@ -217,7 +217,7 @@ window.FF = window.FF || {};
     dock.classList.toggle('on', has && !login && adm);
     if (!adm && selMode) setMode(false);
   }
-  // ✨ v3.125.415 — count-up (KPI numbers) + bars grow. Sirf naye aaye nodes par, ek baar; reduced-motion me skip.
+  // ✨ v3.125.415 — count-up (KPI numbers) + bars grow. Only naye aaye nodes par, ek baar; reduced-motion me skip.
   const REDUCE = false;   // OS reduce-motion jaan-boojh kar ignore — sirf Settings (ff-no-anim) band karta hai
   const kpiPrev = new Map();
   function countUp(root) {

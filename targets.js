@@ -336,7 +336,7 @@ FF.pages = FF.pages || {};
           <span class="dim small">Bulk:</span><input class="input" type="number" id="tg-bulk" min="0" placeholder="Target (tags)" style="max-width:130px">
           <button class="btn small" id="tg-bulk-apply">Selected par apply</button>
           <button class="btn small" id="tg-bulk-all">Poori list par apply</button>
-          <label class="check" style="margin-left:auto"><input type="checkbox" id="tg-only" ${view.onlyWithTarget ? 'checked' : ''}> Sirf target wale</label>
+          <label class="check" style="margin-left:auto"><input type="checkbox" id="tg-only" ${view.onlyWithTarget ? 'checked' : ''}> Only target wale</label>
         </div>
         <div class="finder-row"><b class="small">⚡ Active goal:</b><button class="btn small" data-active-bulk="sel">Selected (inactive only)</button><button class="btn small" data-active-bulk="all">Whole filtered list (inactive only)</button><small class="dim">Inactive agents (0 issuance this month) ka goal = "Active ho jao" · turant save hota hai</small></div>
         <div class="finder-row tg-class-bulk">

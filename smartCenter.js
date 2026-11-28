@@ -1,5 +1,5 @@
 /* 🧠 Smart Notification Center (v3.95) — Home · Today's work.
-   Sirf do cheezein, saaf aur professional:
+   Only do cheezein, saaf aur professional:
    1) 🎯 Dispatch priority — GV aur FF alag (High · Medium count). Click = Dispatch Planner (us channel ka).
    2) ⚠️ Sudden drop alerts — koi agent / TL achanak down ho to Home par highlighted dikhta rahe (jab tak down hai).
    Counts Dispatch Planner ke wahi rows/formula se aate hain (FF.dispatchPlanner), isliye dono jagah same number. */
@@ -137,7 +137,7 @@ window.FF = window.FF || {};
       if (S && S.need) { jobs.push(S.need('daily')); jobs.push(S.need('agentClass')); }
       if (G && G.need) jobs.push(G.need('report'));
       await Promise.allSettled(jobs);
-      // Sirf Direct agents + TLs (TL ke agents alag se nahi ginte)
+      // Only Direct agents + TLs (TL ke agents alag se nahi ginte)
       const agents = P.collectAgents();
       const direct = agents.filter((a) => a.direct).map((r) => P.withCalc(r, 'total'));
       const tls = (P.collectTls ? P.collectTls(agents) : []).filter((t) => !t.direct).map((r) => P.withCalc(r, 'total'));

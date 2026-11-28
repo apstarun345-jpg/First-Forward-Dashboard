@@ -1,5 +1,5 @@
 /* 📱 native-app.js (v3.73) — installed PWA / phone ko Android app jaisa chalata hai.
-   Sirf html.mobile-ui par (ui-boot.js lagata hai) — desktop layout bilkul nahi badalta.
+   Only html.mobile-ui par (ui-boot.js lagata hai) — desktop layout bilkul nahi badalta.
 
    Kya karta hai:
    • App bar: ☰ · title · 🔍 · 🔔 · ⋮ — remaining saare topbar buttons (bhasha, theme, a11y, focus,

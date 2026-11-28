@@ -1381,7 +1381,7 @@ window.FF = window.FF || {};
     const m = pendingModel();
     if (!m.rows.length) { host.innerHTML = '<div class="empty-state">✅ No pending mapping is left in the sheet.</div>'; return; }
     const open = state.pendOpen || (state.pendOpen = new Set());
-    const clsBtns = (a) => [...a.cls.values()].map((c) => '<button class="btn small" data-fm-pm-ac="' + esc(a.agentId + '\u0001' + c.cls) + '"' + (c.ready ? '' : ' disabled') + ' title="Sirf is agent ki ' + esc(c.cls) + ' class map">' + esc(c.cls) + ' · ' + c.ready + '/' + c.total + '</button>').join(' ');
+    const clsBtns = (a) => [...a.cls.values()].map((c) => '<button class="btn small" data-fm-pm-ac="' + esc(a.agentId + '\u0001' + c.cls) + '"' + (c.ready ? '' : ' disabled') + ' title="Only is agent ki ' + esc(c.cls) + ' class map">' + esc(c.cls) + ' · ' + c.ready + '/' + c.total + '</button>').join(' ');
     const agentRows = m.agents.map((a) => {
       const isOpen = open.has(a.agentId);
       const detail = isOpen ? '<tr><td colspan="6"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Sheet row</th><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Status</th><th></th></tr></thead><tbody>' + a.rows.slice(0, 200).map((r) => '<tr><td>' + esc(r.sheetRow) + '</td><td>' + esc(dashBar(r.barcode || r.serialNo)) + '</td><td>' + esc(r.tagId) + '</td><td>' + esc(r.vcType) + '</td><td>' + esc(r.status) + '</td><td><button class="btn small" data-fm-pm-one="' + esc(r.id) + '"' + (rowReady(r) ? '' : ' disabled') + '>Map yeh</button></td></tr>').join('') + '</tbody></table></div>' + (a.rows.length > 200 ? '<small class="dim">Pehli 200 / ' + a.rows.length + ' rows shown — all are included in "Map agent".</small>' : '') + '</td></tr>' : '';

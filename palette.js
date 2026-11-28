@@ -13,7 +13,7 @@ window.FF = window.FF || {};
   const pad = (n) => String(n).padStart(2, '0');
   const dk = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-  /** Quick calculator: "12*340+5" → result item (Enter = copy). Sirf digits/operators allow. */
+  /** Quick calculator: "12*340+5" → result item (Enter = copy). Only digits/operators allow. */
   function calcResult(q) {
     const s = String(q || '').trim();
     if (s.length < 2 || !/^[\d\s+\-*/().%]+$/.test(s) || !/[+\-*/]/.test(s)) return null;

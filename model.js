@@ -82,7 +82,7 @@ window.FF = window.FF || {};
   async function loadDaily(filter, opts) {
     const e = FF.config.eir;
     // TL name bhi select karo: kuch legacy GV rows me master ID blank hai, lekin GV channel TL
-    // present hai. Sirf master ID dekhne se woh galat First Forward totals me jud jaate the.
+    // present hai. Only master ID dekhne se woh galat First Forward totals me jud jaate the.
     const tq = `select ${e.date}, ${e.cls}, ${e.type}, ${e.vrnType}, ${e.masterId}, ${e.tlName}, count(${e.tagId}), ${e.agentId}, ${e.agentName}, ${e.gvId}, ${e.gvName}, ${e.tlId} where ${whereClause(filter)} group by ${e.date}, ${e.cls}, ${e.type}, ${e.vrnType}, ${e.masterId}, ${e.tlName}, ${e.agentId}, ${e.agentName}, ${e.gvId}, ${e.gvName}, ${e.tlId} order by ${e.date}`;
     const t = await D.query(e.sheet, tq, opts);
     const rows = [];

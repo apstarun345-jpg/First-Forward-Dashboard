@@ -116,7 +116,7 @@ window.FF = window.FF || {};
       return state.audioCtx;
     } catch { return null; }
   }
-  /** Sirf tab bajao jab context sach me running ho. Return: bajaya ya nahi. */
+  /** Only tab bajao jab context sach me running ho. Return: bajaya ya nahi. */
   function beepNow() {
     try {
       const ctx = audioCtx();
