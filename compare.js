@@ -59,7 +59,7 @@ FF.pages = FF.pages || {};
     const controls = U.$('#cmp-controls', root);
     if (controls) {
       const opt = (sel) => months.slice().reverse().map((m) => `<option value="${m}" ${m === sel ? 'selected' : ''}>${U.labelYM(m, true)}</option>`).join('');
-      controls.innerHTML = months.length ? `<div class="ctrl-row"><label>📅 Month A <select class="input" id="cmp-a">${opt(cur)}</select></label><span class="dim">vs</span><label>Month B <select class="input" id="cmp-b">${opt(last)}</select></label><button class="btn small" id="cmp-swap">⇄ Swap</button><span class="dim small">${isCurrent ? 'Month A current month hai → MTD numbers dikhte hain' : 'Dono selected months ke full numbers compare ho rahe hain'}</span></div>` : '<span class="dim small">Koi month data nahi mila.</span>';
+      controls.innerHTML = months.length ? `<div class="ctrl-row"><label>📅 Month A <select class="input" id="cmp-a">${opt(cur)}</select></label><span class="dim">vs</span><label>Month B <select class="input" id="cmp-b">${opt(last)}</select></label><button class="btn small" id="cmp-swap">⇄ Swap</button><span class="dim small">${isCurrent ? 'Month A current month hai → MTD numbers dikhte hain' : 'Dono selected months ke full numbers compare ho rahe hain'}</span></div>` : '<span class="dim small">No month data found.</span>';
       if (months.length) {
         const reload = () => FF.app.navigate('compare', { monthA: U.$('#cmp-a', controls).value, monthB: U.$('#cmp-b', controls).value });
         U.$('#cmp-a', controls).addEventListener('change', reload);
@@ -101,16 +101,16 @@ FF.pages = FF.pages || {};
     };
     const kpiDefs = [
       { tone: 'g2', icon: '🏷️', label: LBL.issuance, value: `${U.fmt(ffCur ? ffCur.total : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.total : 0)}`, foot: `First Forward vs GV Partner · GV share <b>${U.fmtPct(U.pctOf(gvCur ? gvCur.total : 0, (ffCur ? ffCur.total : 0) + (gvCur ? gvCur.total : 0)), 0)}</b>` },
-      { tone: 'g1', icon: '⚡', label: LBL.today, value: ffToday === null || gvToday === null ? '<span class="dim">— (sirf current month ke liye)</span>' : `${U.fmt(ffToday)} <small>vs</small> ${U.fmt(gvToday)}`, foot: isCurrent ? `GV share of today: <b>${U.fmtPct(ffShare, 0)}</b>` : 'Month A current nahi hai — upar se current month chuno' },
+      { tone: 'g1', icon: '⚡', label: LBL.today, value: ffToday === null || gvToday === null ? '<span class="dim">— (current month only ke liye)</span>' : `${U.fmt(ffToday)} <small>vs</small> ${U.fmt(gvToday)}`, foot: isCurrent ? `GV share of today: <b>${U.fmtPct(ffShare, 0)}</b>` : 'Month A is not current — choose the current month above' },
       { tone: 'g3', icon: '🚗', label: LBL.vc4, value: `${U.fmt(ffCur ? ffCur.vc4 : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.vc4 : 0)}`, foot: `FF share ${U.fmtPct(U.pctOf(ffCur ? ffCur.vc4 : 0, ffCur ? ffCur.total : 0), 0)} · GV share ${U.fmtPct(U.pctOf(gvCur ? gvCur.vc4 : 0, gvCur ? gvCur.total : 0), 0)}` },
       { tone: 'g4', icon: '🚚', label: LBL.comm, value: `${U.fmt(ffCur ? ffCur.comm : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.comm : 0)}`, foot: `FF share ${U.fmtPct(U.pctOf(ffCur ? ffCur.comm : 0, ffCur ? ffCur.total : 0), 0)} · GV share ${U.fmtPct(U.pctOf(gvCur ? gvCur.comm : 0, gvCur ? gvCur.total : 0), 0)}` },
       { tone: 'g5', icon: '📅', label: LBL.avg, value: `${U.fmt(ffCur ? ffCur.avgPerDay : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.avgPerDay : 0)}`, foot: `FF active days ${ffCur ? ffCur.activeDays : 0} · GV ${gvCur ? gvCur.activeDays : 0}` },
       { tone: 'g6', icon: '🎯', label: LBL.proj, value: `${U.fmt(ffCur ? (isCurrent ? ffCur.projected : ffCur.total) : 0)} <small>vs</small> ${U.fmt(gvCur ? (isCurrent ? gvCur.projected : gvCur.total) : 0)}`, foot: `vs ${U.labelYM(last)} full: FF ${U.deltaHtml(U.growth(ffCur ? (isCurrent ? ffCur.projected : ffCur.total) : 0, ffLastMtd ? M.summary(ffDaily, last).total : 0), { decimals: 0 })} · GV ${U.deltaHtml(U.growth(gvCur ? (isCurrent ? gvCur.projected : gvCur.total) : 0, gvLastMtd ? G.summary(last).total : 0), { decimals: 0 })}` },
       { tone: 'g8', icon: '🧑‍💼', label: LBL.agents, value: `${U.fmt(ffAgentsCur)} <small>vs</small> ${U.fmt(gvAgentsCur)}`, foot: `Avg tags / agent: FF ${U.fmt(ffAgentsCur ? (ffCur ? ffCur.total : 0) / ffAgentsCur : 0)} · GV ${U.fmt(gvAgentsCur ? (gvCur ? gvCur.total : 0) / gvAgentsCur : 0)}` },
       { tone: 'g9', icon: '📦', label: LBL.stock, value: `${U.fmt(ffStockTotal)} <small>vs</small> ${U.fmt(gvStockTotal)}`, foot: `FF VC4 ${U.fmt(ffStockVc4)} (${U.fmtPct(U.pctOf(ffStockVc4, ffStockTotal), 0)}) · GV VC4 ${U.fmt(gvStockVc4)} (${U.fmtPct(U.pctOf(gvStockVc4, gvStockTotal), 0)})` },
-      { tone: 'g12', icon: '⏳', label: LBL.cover, value: `${ffCur && ffCur.avgPerDay ? U.fmt(ffStockTotal / ffCur.avgPerDay) : '—'} <small>vs</small> ${gvCur && gvCur.avgPerDay ? U.fmt(gvStockTotal / gvCur.avgPerDay) : '—'}`, foot: 'Current runrate par kitne din ka stock' },
+      { tone: 'g12', icon: '⏳', label: LBL.cover, value: `${ffCur && ffCur.avgPerDay ? U.fmt(ffStockTotal / ffCur.avgPerDay) : '—'} <small>vs</small> ${gvCur && gvCur.avgPerDay ? U.fmt(gvStockTotal / gvCur.avgPerDay) : '—'}`, foot: 'How many days of stock at the current run-rate' },
       { tone: 'g7', icon: '🔁', label: LBL.repl, value: `${U.fmt(ffCur ? ffCur.replacement : 0)} <small>vs</small> ${U.fmt(gvCur ? gvCur.replacement : 0)}`, foot: `Share of total: FF ${U.fmtPct(U.pctOf(ffCur ? ffCur.replacement : 0, ffCur ? ffCur.total : 0), 1)} · GV ${U.fmtPct(U.pctOf(gvCur ? gvCur.replacement : 0, gvCur ? gvCur.total : 0), 1)}` },
-      { tone: 'g10', icon: '🔺', label: LBL.high, value: U.fmt(report.filter((r) => /high/i.test(r.priority)).length), foot: report.length ? `Inactive agents: <b>${U.fmt(report.filter((r) => /inactive/i.test(r.agentStatus)).length)}</b> · Total GV agents in REPORT: ${U.fmt(report.length)}` : 'GV REPORT load nahi hua' }
+      { tone: 'g10', icon: '🔺', label: LBL.high, value: U.fmt(report.filter((r) => /high/i.test(r.priority)).length), foot: report.length ? `Inactive agents: <b>${U.fmt(report.filter((r) => /inactive/i.test(r.agentStatus)).length)}</b> · Total GV agents in REPORT: ${U.fmt(report.length)}` : 'GV REPORT did not load' }
     ];
 
     // ---------- charts -----------------------------------------------------------------------
@@ -181,7 +181,7 @@ FF.pages = FF.pages || {};
     const insight = [];
     if (ffCur && gvCur) {
       const gvShare = U.pctOf(gvCur.total, ffCur.total + gvCur.total);
-      insight.push(`GV Partner ka MTD share <b>${U.fmtPct(gvShare, 0)}</b> hai (GV ${U.fmt(gvCur.total)} vs FF ${U.fmt(ffCur.total)}).`);
+      insight.push(`GV Partner ka MTD share <b>${U.fmtPct(gvShare, 0)}</b> is (GV ${U.fmt(gvCur.total)} vs FF ${U.fmt(ffCur.total)}).`);
       const ffG = U.growth(ffCur.total, ffLastMtd ? ffLastMtd.total : 0);
       const gvG = U.growth(gvCur.total, gvLastMtd ? gvLastMtd.total : 0);
       if (ffG !== null && gvG !== null) insight.push(`Same period growth — First Forward ${U.pctHtml(ffG, { decimals: 0 })}, GV Partner ${U.pctHtml(gvG, { decimals: 0 })}.`);
@@ -190,7 +190,7 @@ FF.pages = FF.pages || {};
       const ffCover = ffCur.avgPerDay ? ffStockTotal / ffCur.avgPerDay : 0;
       const gvCover = gvCur.avgPerDay ? gvStockTotal / gvCur.avgPerDay : 0;
       insight.push(`Stock cover — FF <b>${U.fmt(ffCover)} din</b>, GV <b>${U.fmt(gvCover)} din</b> (${gvCover < ffCover ? 'GV ko dispatch jaldi chahiye' : 'FF ko dispatch jaldi chahiye'}).`);
-      if (report.length) insight.push(`GV REPORT me <b>${U.fmt(report.filter((r) => /high/i.test(r.priority)).length)}</b> agents high dispatch priority par hain aur <b>${U.fmt(report.filter((r) => /inactive/i.test(r.agentStatus)).length)}</b> inactive hain.`);
+      if (report.length) insight.push(`GV REPORT me <b>${U.fmt(report.filter((r) => /high/i.test(r.priority)).length)}</b> agents are on high dispatch priority and <b>${U.fmt(report.filter((r) => /inactive/i.test(r.agentStatus)).length)}</b> are inactive.`);
     }
 
     const topFF = U.topEntries(U.groupSum(ffAgents.filter((a) => a.ym === cur), (a) => a.name, (a) => a.n), 8);

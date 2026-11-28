@@ -27,12 +27,12 @@ export function createMappingJobs(deps) {
       tagId: clip(row.tagId, 180).trim(), serialNo: clip(row.serialNo, 180).trim(),
       vcType: normalizeVcType(row.vcType), agentId: clip(row.agentId, 100).trim()
     };
-    if (!data.tagId || !data.serialNo || !data.vcType || !data.agentId) return { success: false, status: 'Validation failed', message: 'tagId, serialNo, vcType aur agentId sab required hain.' };
+    if (!data.tagId || !data.serialNo || !data.vcType || !data.agentId) return { success: false, status: 'Validation failed', message: 'tagId, serialNo, vcType and agentId are all required.' };
     if ([data.tagId, data.serialNo, data.vcType, data.agentId].some((v) => /[,\r\n]/.test(v))) return { success: false, status: 'Invalid characters', message: 'Commas or newlines are not allowed in mapping values.' };
     const apiUrl = getApiUrl(), secret = getSecret();
     let lastMessage = 'API unavailable', lastCode = 0, ambiguous = job.ambiguous.has(data.tagId);
     for (let attempt = 0; attempt < T.attempts; attempt++) {
-      if (job.cancelled) return { success: false, status: 'Cancelled', message: 'Mapping roki gayi.', retryable: true };
+      if (job.cancelled) return { success: false, status: 'Cancelled', message: 'Mapping was stopped.', retryable: true };
       await gate.acquire();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), T.attemptTimeoutMs);
@@ -59,7 +59,7 @@ export function createMappingJobs(deps) {
         // v3.125.548 — bank bolta hai "Tag already exists with this tag ID and serial number" (404/409): tag pehle se mapped hai — ye failure nahi, dobara map ki zaroorat nahi.
         if (/already\s+exist|already\s+mapped|duplicate/i.test(message)) {
           gate.good();
-          return { success: true, httpCode: response.status, status: 'Already mapped', alreadyMapped: true, message: 'Ye tag pehle se mapped hai (bank: ' + message.slice(0, 100) + ') — dobara map karne ki zaroorat nahi. Agent badalna ho to bank se hi hoga.' };
+          return { success: true, httpCode: response.status, status: 'Already mapped', alreadyMapped: true, message: 'This tag is already mapped (bank: ' + message.slice(0, 100) + ') — no need to map again. To change the agent, it must be done via the bank.' };
         }
         lastMessage = message;
         const transient = TRANSIENT.includes(response.status);
@@ -72,7 +72,7 @@ export function createMappingJobs(deps) {
       } catch (err) {
         clearTimeout(timer);
         ambiguous = true; job.ambiguous.add(data.tagId);
-        lastMessage = err && err.name === 'AbortError' ? 'Mapping API ne ' + Math.round(T.attemptTimeoutMs / 1000) + 's me jawab nahi diya (timeout)' : 'Mapping API network error: ' + clip(err && err.message || err, 160);
+        lastMessage = err && err.name === 'AbortError' ? 'Mapping API ne ' + Math.round(T.attemptTimeoutMs / 1000) + 's no response (timeout)' : 'Mapping API network error: ' + clip(err && err.message || err, 160);
         gate.throttle(800);
         waitMs = 800 * Math.pow(2, attempt) + Math.random() * 400;
         if (attempt === T.attempts - 1) { gate.release(); return { success: false, httpCode: lastCode, status: 'Timeout / network', message: lastMessage, retryable: true }; }
@@ -127,7 +127,7 @@ export function createMappingJobs(deps) {
     const timer = setInterval(() => { flushSheet(job).catch(() => {}); }, T.flushMs);
     if (timer.unref) timer.unref();
     try {
-      job.note = 'Mapping chal rahi hai…';
+      job.note = 'Mapping is running…';
       const first = job.rows.map((_, i) => i).filter((i) => !job.res[i] || !job.res[i].success);
       await runPool(job, first, T.workers);
       for (let round = 1; round <= T.roundWaits.length && !job.cancelled; round++) {
@@ -135,10 +135,10 @@ export function createMappingJobs(deps) {
         if (!retry.length) break;
         job.round = round;
         const wait = T.roundWaits[round - 1];
-        job.note = '🔁 Auto-retry round ' + round + ' / ' + T.roundWaits.length + ': ' + retry.length + ' failed row ' + Math.round(wait / 1000) + 's baad dobara…';
+        job.note = '🔁 Auto-retry round ' + round + ' / ' + T.roundWaits.length + ': ' + retry.length + ' failed row ' + Math.round(wait / 1000) + 's later again…';
         const until = Date.now() + wait;
         while (Date.now() < until && !job.cancelled) await sleep(Math.min(500, until - Date.now()));
-        job.note = '🔁 Auto-retry round ' + round + ' / ' + T.roundWaits.length + ' chal raha hai (' + retry.length + ' row)…';
+        job.note = '🔁 Auto-retry round ' + round + ' / ' + T.roundWaits.length + ' is running (' + retry.length + ' row)…';
         await runPool(job, retry, T.retryWorkers);
       }
     } catch (err) {
@@ -147,7 +147,7 @@ export function createMappingJobs(deps) {
       clearInterval(timer);
       for (let i = 0; i < 4 && job.sheet && (job.sheetPending.length || job.flushing); i++) { await flushSheet(job).catch(() => {}); if (job.sheetPending.length) await sleep(1500); }
       job.status = 'done'; job.finishedAt = Date.now();
-      job.note = job.cancelled ? '⏹ Mapping roki gayi.' : (job.badCount ? 'Mapping complete — ' + job.badCount + ' row fail rahi.' : 'Mapping complete — sab rows map ho gayi.');
+      job.note = job.cancelled ? '⏹ Mapping stopped.' : (job.badCount ? 'Mapping complete — ' + job.badCount + ' row failed.' : 'Mapping complete — all rows are mapped.');
       const reasons = reasonList(job);
       log('[mapping-job]', job.id, 'done', 'total=' + job.total, 'ok=' + job.okCount, 'failed=' + job.badCount, 'rounds=' + job.round, 'sheetWritten=' + job.sheetWritten.size, reasons.length ? 'reasons=' + JSON.stringify(reasons.slice(0, 4)) : '');
     }
@@ -161,17 +161,17 @@ export function createMappingJobs(deps) {
 
   function create({ owner, rows, sheet, sheetPlan, retryOf }) {
     cleanup();
-    for (const j of jobs.values()) if (j.owner === owner && j.status === 'running') { const e = new Error('Aapki ek mapping job pehle se chal rahi hai.'); e.runningId = j.id; e.code = 'RUNNING'; throw e; }
+    for (const j of jobs.values()) if (j.owner === owner && j.status === 'running') { const e = new Error('One of your mapping jobs is already running.'); e.runningId = j.id; e.code = 'RUNNING'; throw e; }
     let list = [], base = null;
     if (retryOf) {
       const old = jobs.get(String(retryOf));
-      if (!old || old.owner !== owner) { const e = new Error('Purani job nahi mili (server restart / 6 ghante se purani). Rows dobara lookup karke map karein.'); e.code = 'GONE'; throw e; }
+      if (!old || old.owner !== owner) { const e = new Error('The old job was not found (server restart / older than 6 hours). Look up the rows again and map them.'); e.code = 'GONE'; throw e; }
       list = old.rows.filter((_, i) => !(old.res[i] && old.res[i].success)).map((r) => ({ ...r }));
       sheet = old.sheet ? { ...old.sheet } : null; base = old;
     } else {
       list = (Array.isArray(rows) ? rows : []).slice(0, T.maxRows).map((r) => ({ tagId: clip(r && r.tagId, 180), serialNo: clip(r && r.serialNo, 180), vcType: clip(r && r.vcType, 40), agentId: clip(r && r.agentId, 100), sheetRow: Math.floor(Number(r && r.sheetRow)) || 0 }));
     }
-    if (!list.length) { const e = new Error('Map karne ke liye koi row nahi (sab pehle se mapped).'); e.code = 'EMPTY'; throw e; }
+    if (!list.length) { const e = new Error('No rows to map (all already mapped).'); e.code = 'EMPTY'; throw e; }
     const job = {
       id: crypto.randomBytes(8).toString('hex'), owner, createdAt: Date.now(), startedAt: Date.now(), finishedAt: 0, status: 'running', cancelled: false,
       rows: list, res: new Array(list.length), events: [], okCount: 0, badCount: 0, total: list.length, round: 0, note: '', lastError: '',

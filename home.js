@@ -2,7 +2,7 @@
    • 🟩 GV aaj ka number pehle /api/today (server par GV Master ki chhoti grouped query) se aata hai,
      phir GV Master dataset load hone par usi snapshot se enrich ho jaata hai — bada full-tab download
      kabhi Home ko block nahi karta.
-   • 🧾 Saara issuance EIR (First Forward sheet) se: GV channel = master ID 5845036, baaki FF.
+   • 🧾 Saara issuance EIR (First Forward sheet) se: GV channel = master ID 5845036, remaining FF.
      GV ka AAJ ka data EIR me nahi hota (T+1) — isliye aaj sirf GV Master sheet se aata hai.
    • 📦 Stock: FF = StockDataa, GV = Tag Assignment.
    • 🔎 Global search lives in the top bar on every page; the full Master Search page remains under Management.
@@ -475,7 +475,7 @@ FF.pages = FF.pages || {};
     };
     const cards = [
       kpi('g11', 'Aaj Total (GV live)', '🏷️', U.fmt(live.total),
-        live.forecast ? `expected <b>${U.fmt(expected)}</b> · baaki ~${U.fmt(Math.max(0, (expected || 0) - (live.total || 0)))}` : `${expected != null ? `expected <b>${U.fmt(expected)}</b> · ` : ''}pace ${pace != null ? U.fmt(pace) : '—'} day-end`,
+        live.forecast ? `expected <b>${U.fmt(expected)}</b> · remaining ~${U.fmt(Math.max(0, (expected || 0) - (live.total || 0)))}` : `${expected != null ? `expected <b>${U.fmt(expected)}</b> · ` : ''}pace ${pace != null ? U.fmt(pace) : '—'} day-end`,
         `src=gv&scope=day&date=${tk}`),
       kpi('g3', 'VC4', '🚗', U.fmt(live.vc4), live.total ? `${U.fmtPct(U.pctOf(live.vc4, live.total), 0)} share` : '—', `src=gv&scope=day&date=${tk}&f=vc4`),
       kpi('g8', 'VC20', '🛻', U.fmt(live.vc20), live.total ? `${U.fmtPct(U.pctOf(live.vc20, live.total), 0)} share` : '—', `src=gv&scope=day&date=${tk}&f=vc20`),
@@ -502,12 +502,12 @@ FF.pages = FF.pages || {};
       ? `<p class="hm-warn">⚠️ GV live feed error: ${esc(live.error)}. Check the connection / sheet mapping; the snapshot will update as soon as GV Master refreshes.</p>`
       : '';
     const zeroNote = live.total === 0 && !live.error
-      ? `<p class="hm-warn">⚠️ Aaj ki rows abhi GV Master sheet me nahi aayi (ya sirf naye tags bank feed me pending hain) — sheet me aate hi ye number apne aap update ho jayega. ↻ Refresh bhi daba sakte ho.</p>`
+      ? `<p class="hm-warn">⚠️ Today rows have not arrived in the GV Master sheet yet (or only new tags are pending in the bank feed) — this number will update automatically once they arrive. ↻ Refresh bhi daba sakte ho.</p>`
       : '';
     return card(`🟩 GV · Aaj ka live <span class="dim">· ${esc(U.labelDate(TODAY(), true))} (${esc(U.weekday(TODAY()))}) · ${esc(sourceNote)}</span>`,
       `<div class="kpi-grid mini gv-aaj-grid" data-countup="off">${cards.join('')}</div>
        ${errorNote}${zeroNote}
-       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% ho jaata hai → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `pichhle 4 same-weekday ka average (pichhla mahina bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
+       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% ho jaata hai → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `pichhle 4 same-weekday ka average (last month bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
       `<a class="btn small" href="#/gvDashboard">🚀 GV Dashboard →</a>`);
   }
 
@@ -549,7 +549,7 @@ FF.pages = FF.pages || {};
     const expectedClassRow = (label, current, previous) =>
       `<div class="hm-expected-row"><span class="hm-expected-current"><b>${label}</b><strong>${U.fmt(current)}</strong>${forecastVsLast(current, previous)}</span><span class="hm-expected-previous"><small>Last month</small><b>${U.fmt(previous)}</b></span></div>`;
     const lastExpected = lastSum.total ? Math.round((lastSum.total / Math.min(compareDay, U.daysInMonth(prevKey))) * U.daysInMonth(prevKey)) : 0;
-    // Kal ka issuance (last complete day) + pichhle mahine ka wahi tareekh
+    // Kal ka issuance (last complete day) + pichhle months ka wahi tareekh
     const y = new Date(TODAY()); y.setDate(y.getDate() - 1);
     const yKey = dayKey(y);
     const yDay = y.getDate();
@@ -747,7 +747,7 @@ FF.pages = FF.pages || {};
       labels,
       height: 230,
       series: [
-        { name: `${U.labelYM(curKey)} (is mahine)`, values: curVals, color: '#6366f1' },
+        { name: `${U.labelYM(curKey)} (this month)`, values: curVals, color: '#6366f1' },
         { name: `${U.labelYM(prevKey)} (last month)`, values: prevVals, color: '#c7d2fe', dash: true, area: false }
       ]
     });
@@ -1043,7 +1043,7 @@ FF.pages = FF.pages || {};
       } catch { /* optional */ }
       return list;
     }
-    /** Update "nahi aaya" = date-only sheet ka latest data kal se purana, ya time wali sheet 24 ghante se purani. */
+    /** Update "nahi aaya" = date-only sheet ka latest data kal se old, ya time wali sheet 24 ghante se purani. */
     const isStaleVal = (x) => !!(x && x.d && (x.hasTime ? (Date.now() - x.d.getTime()) / 3600000 > 24 : dayDiff(x.d) >= 2));
     const dayDiff = (dt) => { const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(dt); b.setHours(0, 0, 0, 0); return Math.round((a - b) / 86400000); };
     function ago(x) {
@@ -1101,7 +1101,7 @@ FF.pages = FF.pages || {};
       try { const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null'); if (d && d.sig === sig && Date.now() - d.at < 3600e3) return ''; } catch { /* ignore */ }
       const li = stale.map((r) => `<li><b>${esc(r.icon)} ${esc(r.tab)}</b> <span class="dim">(${esc(r.title)})</span> — last data: <b>${esc(fmtDT(r.value))}</b> · <span class="fresh-pill bad">${esc(ago(r.value))}</span></li>`).join('');
       return `<div class="fresh-alert" role="alert" data-fresh-sig="${esc(sig)}"><div class="fresh-alert-ic">⚠️</div>
-        <div class="fresh-alert-body"><b>${stale.length === 1 ? 'Ek sheet' : stale.length + ' sheets'} me naya data nahi aaya</b><ul>${li}</ul><small class="dim">Apps Script import chala ya nahi check karo — dashboard abhi purana data dikha raha hai.</small></div>
+        <div class="fresh-alert-body"><b>${stale.length === 1 ? 'Ek sheet' : stale.length + ' sheets'} me naya no data aaya</b><ul>${li}</ul><small class="dim">Apps Script import chala ya nahi check karo — dashboard abhi old data dikha raha hai.</small></div>
         <div class="fresh-alert-act"><button class="btn small" data-fresh-refresh>↻ Retry check</button><button class="btn small" data-fresh-dismiss title="1 ghante ke liye chhupao">✕</button></div></div>`;
     }
     let alertToasted = '';
@@ -1369,7 +1369,7 @@ FF.pages = FF.pages || {};
         ...(v.sheets || []).map((x) => `<tr><td>📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small></td><td>${t(x.changedAt)}</td><td class="num">${x.rows == null ? '—' : U.fmt(x.rows)}</td><td>${t(x.checkedAt)}</td></tr>`),
         ...(v.derived || []).map((x) => `<tr><td>⚙️ ${esc(x.name)} <small class="dim">${esc(x.basis || '')}</small></td><td>${x.building ? '⏳ ban raha hai…' : x.basis === 'har 10 min' ? '<span class="dim">live · har 10 min</span>' : t(x.at)}</td><td class="num">—</td><td>—</td></tr>`)
       ].join('');
-      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from</h3><span class="dim small">EIR · StockDataa · Tag Assignment din me ek baar badalte hain — server har ${esc(String(v.checkEveryMin || 10))} min rows ginta hai, naya data aate hi site khud update · baaki din wahi saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
+      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server every ${esc(String(v.checkEveryMin || 10))} min rows ginta hai, naya data aate hi site khud update · remaining din wahi saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
         <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>Site par is time ka (naya data aaya)</th><th class="num">Rows</th><th>Aakhri check</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
       const b = el.querySelector('[data-dv-reload]'); if (b) b.addEventListener('click', () => load(true));
     };
@@ -1618,7 +1618,7 @@ FF.pages = FF.pages || {};
         <div class="home-stat"><span class="dim">Data loaded</span><b id="home-loaded">${S.loadedAt || G.loadedAt ? U.timeLabel(S.loadedAt || G.loadedAt) : '—'}</b></div>
         <div class="home-stat"><span class="dim">Sync</span><b id="home-sync">${FF.preloader && FF.preloader.done ? 'All sheets ready ✓' : 'Background sync…'}</b></div>
       </div>
-      <p class="foot-note">🟩 GV aaj = <b>GV Master sheet</b> (live) · 🧾 Issuance history = <b>EIR</b> (GV = master ID ${esc(FF.config.eir.gvMasterId || '5845036')}, baaki FF) · 📦 Stock = <b>StockDataa</b> (FF) + <b>Tag Assignment</b> (GV) · 🟦 FF ka issuance T+1 aata hai · 🔎 Global search top bar par hai · full profile/results Management → Master Search me.</p>`;
+      <p class="foot-note">🟩 GV aaj = <b>GV Master sheet</b> (live) · 🧾 Issuance history = <b>EIR</b> (GV = master ID ${esc(FF.config.eir.gvMasterId || '5845036')}, remaining FF) · 📦 Stock = <b>StockDataa</b> (FF) + <b>Tag Assignment</b> (GV) · 🟦 FF ka issuance T+1 aata hai · 🔎 Global search top bar par hai · full profile/results Management → Master Search me.</p>`;
 
     // ⚙ v3.79 — Customize Home: reorder / hide sections, saved per user on this device.
     homeLayout.apply(root);
@@ -1626,7 +1626,7 @@ FF.pages = FF.pages || {};
     root.querySelectorAll('[id^="home-"]').forEach(stabilize);
     freshness.mount(root, false);
     mountDataVersions(U.$('#home-data-versions', root));
-    // 💰 v3.125.234 — Payout refresh (mahine me ek baar) — admin / payout permission
+    // 💰 v3.125.234 — Payout refresh (months me ek baar) — admin / payout permission
     (async () => { try {
       const box = U.$('#home-payout', root);
       if (!box || !(FF.auth && (FF.auth.isAdmin() || FF.auth.can('payout')))) return;
@@ -1641,7 +1641,7 @@ FF.pages = FF.pages || {};
         const log = U.$('.ps-home-log', box); b.disabled = true; b.textContent = '⏳ Refreshing…'; log.innerHTML = '';
         try {
           const out = await FF.payslip.refresh((t) => { log.innerHTML += `<div>${esc(t)}</div>`; });
-          log.innerHTML += `<div><b>✅ Done — ${out.months} mahine, ${out.kb} KB${out.durable ? ' (sheet backup ho raha hai)' : ''}. Payout will now show instantly on search.</b></div>`;
+          log.innerHTML += `<div><b>✅ Done — ${out.months} months, ${out.kb} KB${out.durable ? ' (sheet backup ho raha hai)' : ''}. Payout will now show instantly on search.</b></div>`;
           b.textContent = '✅ Updated';
         } catch (err) { log.innerHTML += `<div>⚠️ ${esc((err && err.message) || err)}</div>`; b.textContent = '🔄 Payout refresh'; }
         b.disabled = false;
@@ -1660,7 +1660,7 @@ FF.pages = FF.pages || {};
     try { if (FF.targetAlerts) FF.targetAlerts.mount(U.$('#home-target-alerts', root)); } catch { /* ignore */ }
     try { mountAssignCard(U.$('#home-assign', root)); } catch { /* optional */ }
     // 🎯 v3.125.492 — "Aaj ka focus": page ke upar ek line me jo abhi dhyaan maangta hai (warnings / pending kaam).
-    //    Naya data fetch nahi — jo sections pehle se ban chuke unhi ko padhta hai (3 baar, phir band).
+    //    Naya data fetch nahi — jo sections ago se ban chuke unhi ko padhta hai (3 baar, phir band).
     const paintFocus = () => {
       const host = U.$('#home-focus', root);
       if (!host || !host.isConnected) return;
@@ -1865,7 +1865,7 @@ FF.pages = FF.pages || {};
       const fc = gvForecastNow(liveState.total);
       if (fc && fc.expected != null) expectedNow = fc.expected;
       const wdNote = bars ? `pichhle ${bars.labels.length} same-weekday (${bars.labels.map((l) => `${l} = ${U.fmt(bars.values[bars.labels.indexOf(l)])}`).join(' · ')}) ka average` : '';
-      // v3.125.507 — aaj ka VC4/VC20/VC5+/Replacement/Chassis aaj ke Total se bada ho hi nahi sakta (mahine ke number mix ho gaye the).
+      // v3.125.507 — aaj ka VC4/VC20/VC5+/Replacement/Chassis aaj ke Total se bada ho hi nahi sakta (months ke number mix ho gaye the).
       // Aisa aaye to GV Master ke aaj ke rows (snapshot) se wahi fields lo; warna galat number dikhane ke bajay chhupa do.
       let shown = liveState;
       try {
@@ -1906,7 +1906,7 @@ FF.pages = FF.pages || {};
       ui.stockAlerts = alerts;
       try { const sk = `ff_stk_snd_${tk}`; if (alerts.length && !localStorage.getItem(sk)) { localStorage.setItem(sk, '1'); if (FF.motion && FF.motion.chime) FF.motion.chime('alert'); } } catch { /* optional */ }
       const al = alerts[0];
-      const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock sirf ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
+      const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
         <div class="hs-box"><span class="hs-k">🏷️ Aaj ke tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Aaj ke tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs kal poora din (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
         <div class="hs-box"><span class="hs-k">🏆 Aaj ke top 3 agent · GV</span>${top.length ? top.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" title="${esc(a.nm)} ka poora profile (Master Search)"><span class="medal m${i + 1}">${'🥇🥈🥉'.slice(i * 2, i * 2 + 2)}</span><span class="hs-ag-n">${esc(a.nm)}${a.tl ? ` <small class="hs-ag-tl">· TL ${esc(a.tl)}</small>` : ''}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small>No data yet</small>'}</div>

@@ -210,7 +210,7 @@ test('v193 mapping: server gate + deadline + ambiguous-409, client auto-retry + 
   assert.match(srv, /ambiguous/);
   assert.match(srv, /Already mapped/);
   assert.match(cli, /fm-prog-track2/);
-  assert.match(cli, /dobara map karo/);
+  assert.match(cli, /Retry mapping/);
 });
 
 /* ⚡ v194 — FASTag mapping: server-side background job + floating pill + resume + sheet done row-by-row */

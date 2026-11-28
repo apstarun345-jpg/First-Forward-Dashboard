@@ -49,8 +49,8 @@ test('FASTag Mapping template is exactly the requested four columns; lookup trie
   assert.match(page, /queryRows\(tq\)\.then/);
   assert.match(page, /queryField\('tagId', tagIds(?:, tick)?\)/);
   assert.match(page, /queryField\('barcode', barcodes(?:, tick)?\)/);
-  assert.match(page, /Range upload mein barcode series StockDataa se expand hogi/);
-  assert.match(page, /TAG_ID, BARCODE aur TAG_CLASS auto-fill honge/);
+  assert.match(page, /range upload the barcode series is expanded from StockDataa/);
+  assert.match(page, /TAG_ID, BARCODE and TAG_CLASS are filled in automatically/);
   assert.match(page, /if \(!value \|\| !agentId\)/);
 });
 

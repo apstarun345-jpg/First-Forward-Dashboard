@@ -106,7 +106,7 @@ export class AppsScriptStore {
         // 'busy, retry' = Apps Script lock contention (another write in flight) — retryable by design.
         const retry = lastErr.retry || /busy, retry|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|socket/i.test(String(lastErr.message) + String(lastErr.cause || ''));
         // v3.125.624 — non-idempotent writes (appendrows): timeout / 5xx / network-cut par script ne row likh di ho sakti hai →
-        // blind retry duplicate row banata tha. Sirf "script ne kaam shuru hi nahi kiya" (busy / 429 / rate-limit) par retry; baaki par ambiguous error.
+        // blind retry duplicate row banata tha. Sirf "script ne kaam shuru hi nahi kiya" (busy / 429 / rate-limit) par retry; remaining par ambiguous error.
         if (opts.noRetryAmbiguous && retry && !lastErr.safe && !/busy, retry/i.test(String(lastErr.message))) { lastErr.ambiguous = true; break; }
         if (!retry || attempt === maxAttempts - 1) break;
         // 'busy, retry' = doosra Apps Script kaam lock pakde hai → thoda lamba ruko (2s, 4s, 8s…), warna turant fir busy
@@ -154,7 +154,7 @@ export class AppsScriptStore {
     return { snapshots: limit > 0 ? all.slice(0, limit) : all, total: all.length, truncated };
   }
 
-  /** Ek older save ka DECRYPTED data (sirf server ke paas key hai). */
+  /** Ek older save ka DECRYPTED data (sirf server with key hai). */
   async snapshotData(at, kinds = null) {
     const { entries } = await this.history();
     const all = this.groupSnapshots(entries);
@@ -166,7 +166,7 @@ export class AppsScriptStore {
     const { entries: detailed, truncated } = await this.history({ rows: want.map((e) => e.row), withData: true });
     const data = {}; const locked = {};
     for (const e of detailed) {
-      if (!e.data) { locked[e.kind] = 'ciphertext nahi mila (response bada tha)'; continue; }
+      if (!e.data) { locked[e.kind] = 'ciphertext not found (response bada tha)'; continue; }
       try { data[e.kind] = this.decode(e.kind, { v: e.version, data: e.data }); }
       catch (err) { locked[e.kind] = err.message; }
     }
@@ -180,7 +180,7 @@ export class AppsScriptStore {
     let out;
     try { out = await this.call('read', {}, { timeoutMs: Math.max(this.timeoutMs, Number(process.env.APPS_SCRIPT_READ_TIMEOUT_MS || 75000)), attempts: 3 }); }   // v3.125.251 — 'busy, retry' (lock) par dobara
     catch (err) {
-      // 🔓 Lock lamba busy (koi bada sheet kaam chal raha hai) → read ke liye lock ki zaroorat hi nahi: lock-free 'readtab' se
+      // 🔓 Lock lamba busy (koi bada sheet kaam is running) → read ke liye lock ki zaroorat hi nahi: lock-free 'readtab' se
       // APP_STORAGE tab padh kar wahi records banao (Code.gs v3.76+). Boot "busy" par kabhi band na ho.
       if (!/busy|timeout/i.test(String(err && err.message || err))) throw err;
       const t = await this.call('readtab', { spreadsheetId: '', tab: 'APP_STORAGE', maxRows: 200, maxCols: 2000 }, { timeoutMs: 90000, attempts: 2 }).catch(() => null);

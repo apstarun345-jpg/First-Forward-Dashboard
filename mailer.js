@@ -52,16 +52,16 @@ export function smtpSend(cfg, subject, text, opts = {}) {
     const toList = splitRecipients(cfg.to);
     const user = String(cfg.user || '').trim();
     const pass = normalizePassword(host, cfg.pass);
-    if (!host) return reject(smtpError('SMTP host set nahi hai', 'CONFIG'));
-    if (!from) return reject(smtpError('"From" address set nahi hai', 'CONFIG'));
-    if (!toList.length) return reject(smtpError('"To" address set nahi hai', 'CONFIG'));
-    if (!/^[^\s<>@]+@[^\s<>@]+$/.test(from)) return reject(smtpError('"From" email valid nahi hai', 'CONFIG'));
-    if (toList.some((x) => !/^[^\s<>@]+@[^\s<>@]+$/.test(x))) return reject(smtpError('"To" me ek email valid nahi hai', 'CONFIG'));
+    if (!host) return reject(smtpError('The SMTP host is not set', 'CONFIG'));
+    if (!from) return reject(smtpError('The "From" address is not set', 'CONFIG'));
+    if (!toList.length) return reject(smtpError('The "To" address is not set', 'CONFIG'));
+    if (!/^[^\s<>@]+@[^\s<>@]+$/.test(from)) return reject(smtpError('The "From" email is not valid', 'CONFIG'));
+    if (toList.some((x) => !/^[^\s<>@]+@[^\s<>@]+$/.test(x))) return reject(smtpError('One email in "To" is not valid', 'CONFIG'));
     let sock = null, buf = '', step = 0, caps = '', done = false, rcptIdx = 0, stage = 'connect';
     const timer = setTimeout(() => fail(stage === 'connect'
-      ? `SMTP connect timeout — ${host}:${port} se koi jawab nahi (port block ho sakta hai)`
+      ? `SMTP connect timeout — ${host}:${port} no response from (the port may be blocked)`
       : `SMTP timeout (${IO_TIMEOUT_MS / 1000}s) — stage: ${stage}`, stage === 'connect' ? 'SMTP_CONNECT' : 'SMTP_TIMEOUT'), IO_TIMEOUT_MS);
-    const connectTimer = setTimeout(() => { if (stage === 'connect') fail(`SMTP connect timeout — ${host}:${port} se ${CONNECT_TIMEOUT_MS / 1000}s me koi jawab nahi (port block ho sakta hai)`, 'SMTP_CONNECT'); }, CONNECT_TIMEOUT_MS);
+    const connectTimer = setTimeout(() => { if (stage === 'connect') fail(`SMTP connect timeout — no response from ${host}:${port} in ${CONNECT_TIMEOUT_MS / 1000}s (the port may be blocked)`, 'SMTP_CONNECT'); }, CONNECT_TIMEOUT_MS);
     const cleanup = () => { clearTimeout(timer); clearTimeout(connectTimer); };
     const fail = (m, code) => { if (done) return; done = true; cleanup(); try { sock && sock.destroy(); } catch { /* ignore */ } reject(smtpError(m, code)); };
     const win = () => { if (done) return; done = true; cleanup(); try { sock && sock.end(); } catch { /* ignore */ } resolve(true); };
@@ -190,7 +190,7 @@ function appsScriptStore(env) {
 }
 async function sendAppsScript(env, msg) {
   const store = appsScriptStore(env);
-  if (!store) throw new Error('Apps Script URL/secret set nahi (APPS_SCRIPT_URL + APPS_SCRIPT_SECRET)');
+  if (!store) throw new Error('Apps Script URL/secret not set (APPS_SCRIPT_URL + APPS_SCRIPT_SECRET)');
   await store.call('mail', { mail: { to: msg.to.join(','), subject: msg.subject, body: msg.text, htmlBody: msg.html || '', name: msg.fromName || '', from: msg.from || '', replyTo: msg.replyTo || '', attachments: msg.attachments } });
   return true;
 }
@@ -226,14 +226,14 @@ export const resetMailMemo = () => { smtpBlockedUntil = 0; };
 export function mailHint(raw) {
   const r = String(raw || '');
   if (/SMTP connect timeout|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/i.test(r)) {
-    return ' SMTP port connect hi nahi ho raha — Render FREE plan (26 Sep 2025 se) port 25/465/587 block karta hai. Fix: paid plan, ya Provider = “Google Apps Script (Gmail)” / Resend / Brevo chuno (HTTPS par chalte hain, block nahi hote).';
+    return ' The SMTP port cannot connect at all — the Render FREE plan (since 26 Sep 2025) blocks ports 25/465/587. Fix: a paid plan, or choose Provider = “Google Apps Script (Gmail)” / Resend / Brevo (they run over HTTPS and are not blocked).';
   }
-  if (/535|534|authentication|credentials|username and password/i.test(r)) return ' Gmail ho to normal password nahi chalta — Google Account → 2-Step Verification ON → App passwords se 16-letter password banao (spaces ho to bhi chalega).';
-  if (/ENOTFOUND|EAI_AGAIN/i.test(r)) return ' SMTP host ka naam galat hai (jaise smtp.gmail.com).';
-  if (/timeout/i.test(r)) return ' Host/port check karo: STARTTLS = 587 + TLS unchecked; implicit TLS = 465 + TLS checked.';
-  if (/Apps Script.*(unknown action|mail)/i.test(r) || /unknown action/i.test(r)) return ' Apps Script me purana Code.gs hai — google-apps-script/Code.gs ka naya code paste karke Deploy → Manage deployments → Edit → New version karo (mail permission allow karna).';
-  if (/HTTP 403|HTTP 401|Unauthorized|invalid api key|API key/i.test(r)) return ' API key galat/expire hai — provider dashboard se nayi key banao.';
-  if (/HTTP 422|domain|verify|sender/i.test(r)) return ' Sender/From address provider me verified hona chahiye (Resend: domain verify · Brevo: sender verify).';
+  if (/535|534|authentication|credentials|username and password/i.test(r)) return ' For Gmail the normal password does not work — Google Account → 2-Step Verification ON → create a 16-letter password from App passwords (spaces are fine too).';
+  if (/ENOTFOUND|EAI_AGAIN/i.test(r)) return ' The SMTP host name is wrong (e.g. smtp.gmail.com).';
+  if (/timeout/i.test(r)) return ' Check host/port: STARTTLS = 587 + TLS unchecked; implicit TLS = 465 + TLS checked.';
+  if (/Apps Script.*(unknown action|mail)/i.test(r) || /unknown action/i.test(r)) return ' The Apps Script has the old Code.gs — paste the new code of google-apps-script/Code.gs and do Deploy → Manage deployments → Edit → New version (allow the mail permission).';
+  if (/HTTP 403|HTTP 401|Unauthorized|invalid api key|API key/i.test(r)) return ' The API key is wrong/expired — create a new key from the provider dashboard.';
+  if (/HTTP 422|domain|verify|sender/i.test(r)) return ' The Sender/From address must be verified in the provider (Resend: verify the domain · Brevo: verify the sender).';
   return '';
 }
 
@@ -247,8 +247,8 @@ export async function sendMail(cfg, subject, text, opts = {}, env = process.env)
   const pref = String(cfg.provider || env.MAIL_PROVIDER || 'auto').trim().toLowerCase();
   if (!order.length) {
     throw new Error(pref !== 'auto' && MAIL_PROVIDERS.includes(pref)
-      ? `Email provider “${pref}” configured nahi hai — Settings → Features → Email me uski details bharo.`
-      : 'Email set nahi hai — SMTP host, ya Apps Script / Resend / Brevo me se koi ek Settings → Features → Email me configure karo.');
+      ? `Email provider “${pref}” is not configured — enter its details in Settings → Features → Email.`
+      : 'Email is not set — configure an SMTP host, or one of Apps Script / Resend / Brevo in Settings → Features → Email.');
   }
   const fromHeader = String(cfg.from || cfg.user || '').trim();
   const from = mailbox(fromHeader);
@@ -258,9 +258,9 @@ export async function sendMail(cfg, subject, text, opts = {}, env = process.env)
     try {
       if (provider === 'smtp') await smtpSend(cfg, subject, text, opts);
       else {
-        if (!to.length) throw smtpError('"To" address set nahi hai', 'CONFIG');
-        if (to.some((x) => !EMAIL_RE.test(x))) throw smtpError('"To" me ek email valid nahi hai', 'CONFIG');
-        if (provider !== 'appsscript' && !EMAIL_RE.test(from)) throw smtpError('"From" email valid nahi hai (provider ke liye verified sender chahiye)', 'CONFIG');
+        if (!to.length) throw smtpError('The "To" address is not set', 'CONFIG');
+        if (to.some((x) => !EMAIL_RE.test(x))) throw smtpError('One email in "To" is not valid', 'CONFIG');
+        if (provider !== 'appsscript' && !EMAIL_RE.test(from)) throw smtpError('The "From" email is not valid (the provider needs a verified sender)', 'CONFIG');
         const rt = String(opts.replyTo || '').trim();
         const msg = { from, fromHeader: fromHeader || from, fromName: displayName(fromHeader), to, subject, text, html: opts.html || '', attachments: attachmentsOf(opts), replyTo: EMAIL_RE.test(rt) ? rt : '' };
         if (provider === 'resend') await sendResend(String(cfg.resendKey || env.RESEND_API_KEY).trim(), msg);
@@ -287,7 +287,7 @@ function tcpProbe(host, port, ms = 5000) {
     const started = Date.now();
     const s = net.connect({ host, port });
     const finish = (ok, detail) => { try { s.destroy(); } catch { /* ignore */ } resolve({ ok, ms: Date.now() - started, detail }); };
-    s.setTimeout(ms, () => finish(false, 'timeout — koi jawab nahi (port block / firewall)'));
+    s.setTimeout(ms, () => finish(false, 'timeout — no response (port blocked / firewall)'));
     s.once('connect', () => finish(true, 'connected'));
     s.once('error', (e) => finish(false, e.code || e.message));
   });
@@ -299,7 +299,7 @@ export async function diagnoseMail(cfg = {}, env = process.env) {
   const order = resolveProviders(cfg, env);
   const checks = [];
   const add = (name, ok, detail) => checks.push({ name, ok, detail });
-  add('Recipients (To)', splitRecipients(cfg.to).length > 0, splitRecipients(cfg.to).join(', ') || 'To address khaali hai');
+  add('Recipients (To)', splitRecipients(cfg.to).length > 0, splitRecipients(cfg.to).join(', ') || 'The To address is empty');
   add('From', EMAIL_RE.test(mailbox(cfg.from || cfg.user || '')), mailbox(cfg.from || cfg.user || '') || 'From khaali (User email use hoga)');
   let smtpReachable = null;
   if (avail.smtp) {
@@ -320,9 +320,9 @@ export async function diagnoseMail(cfg = {}, env = process.env) {
     catch (e) { add('Apps Script mail relay', false, `${String(e.message || e)}${mailHint(e.message)}`); }
   }
   const advice = [];
-  if (!order.length) advice.push('Koi transport configured nahi. Sabse aasaan: Provider = “Google Apps Script (Gmail)” (storage wala hi Apps Script, extra account nahi) — steps README/STORAGE_SETUP me.');
-  if (avail.smtp && smtpReachable === false) advice.push('SMTP server tak connection nahi ban raha. Render FREE web service SMTP ports (25/465/587) block karti hai — paid plan lo, ya Apps Script / Resend / Brevo (HTTPS) use karo.');
-  if (avail.smtp && smtpReachable === true) advice.push('SMTP port khula hai ✓. Ab bhi fail ho to user/app-password/From check karo (Gmail: App Password, From = wahi Gmail).');
-  if (avail.smtp && !avail.appsscript && !avail.resend && !avail.brevo && smtpReachable === false) advice.push('Backup ke roop me HTTPS transport add karo — tab “auto” mode khud fallback karega.');
+  if (!order.length) advice.push('No transport is configured. Easiest: Provider = “Google Apps Script (Gmail)” (the same Apps Script as storage, no extra account) — steps in README/STORAGE_SETUP.');
+  if (avail.smtp && smtpReachable === false) advice.push('Cannot connect to the SMTP server. The Render FREE web service blocks SMTP ports (25/465/587) — take a paid plan, or use Apps Script / Resend / Brevo (HTTPS).');
+  if (avail.smtp && smtpReachable === true) advice.push('The SMTP port is open ✓. If it still fails, check the user/app-password/From (Gmail: App Password, From = the same Gmail).');
+  if (avail.smtp && !avail.appsscript && !avail.resend && !avail.brevo && smtpReachable === false) advice.push('Add an HTTPS transport as a backup — then “auto” mode will fall back by itself.');
   return { providers: avail, order, activeProvider: order[0] || '', preference: String(cfg.provider || env.MAIL_PROVIDER || 'auto'), checks, advice, smtpBlockedMemo: Date.now() < smtpBlockedUntil };
 }

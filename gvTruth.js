@@ -33,7 +33,7 @@ window.FF = window.FF || {};
 
   // ---- source accessors ----------------------------------------------------------------------------
   const ledgerRows = () => { try { return (G() && G().rows()) || []; } catch { return []; } };
-  // 🚫 v3.125.276 — GV ke liye GV REPORT se kuch nahi liya jaata: issuance = GV Master, stock = Tag Assignment (Tarun ka faisla).
+  // 🚫 v3.125.276 — GV ke liye GV REPORT se nothing liya jaata: issuance = GV Master, stock = Tag Assignment (Tarun ka faisla).
   const reportRows = () => [];
   const stockAgentRows = () => { try { return (G() && G().get('stockAgent')) || []; } catch { return []; } };
   const stockAgentClassRows = () => { try { return (G() && G().get('stockAgentClass')) || []; } catch { return []; } };
@@ -408,7 +408,7 @@ window.FF = window.FF || {};
     const all = ledgerFor(spec);
     const curRows = all.filter((r) => r.ym === ym);
     const lastRows = all.filter((r) => r.ym === prevYmOf(ym));
-    const last2Rows = all.filter((r) => r.ym === prevYmOf(prevYmOf(ym)));   // v3.125.95 — pichhle se pichhla mahina
+    const last2Rows = all.filter((r) => r.ym === prevYmOf(prevYmOf(ym)));   // v3.125.95 — pichhle se last month
     const tk = todayKey();
     const todayRows = all.filter((r) => (r.key ? r.key === tk : r.date && U.dateKey(r.date) === tk));
     const monthSet = [...new Set(all.map((r) => r.ym).filter(Boolean))].sort();
@@ -421,9 +421,9 @@ window.FF = window.FF || {};
     const eir = eirFor(spec, ym);
     const warnings = [];
     if (stock.excluded > 0) warnings.push(`Tag Assignment me ${stock.excluded} tag rows ka status out-of-stock (issued/returned) hai — wo stock me nahi gine gaye.`);
-    if (!all.length) warnings.push('GV Master me is person ki koi tag row nahi mili — naam/ID check karein (ya sheet me hi data nahi hai).');
+    if (!all.length) warnings.push('GV Master me is person ki koi tag row nahi mili — naam/ID check karein (ya sheet me hi no data hai).');
     const checks = [
-      { metric: `Issuance · is mahine (${ym})`, final: ledger.cur.total, others: [
+      { metric: `Issuance · this month (${ym})`, final: ledger.cur.total, others: [
         sheet && sheet.curAvailable ? { label: 'GV REPORT sheet', value: sheet.cur } : null,
         { label: 'EIR ledger', value: eir.cur }] },
       { metric: `Issuance · last month (${prevYmOf(ym)})`, final: ledger.last.total, others: [

@@ -41,7 +41,7 @@ window.FF = window.FF || {};
           if (input && document.activeElement === input) draw(input.value);
         });
       }
-      return [{ group: '🤖 Jawab', icon: '⏳', label: 'Data loading…', sub: 'dobara type karo', answer: null }];
+      return [{ group: '🤖 Jawab', icon: '⏳', label: 'Data loading…', sub: 'type again', answer: null }];
     }
     const pad = (x) => String(x).padStart(2, '0');
     const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -88,8 +88,8 @@ window.FF = window.FF || {};
       return [{
         group: '🤖 Jawab', icon: entity.kind === 'tl' ? '👥' : '🧑‍💼',
         label: `${entity.label}: ${U.fmt(mtd)} tags MTD`,
-        sub: `${curYm} · pichhle mahine ${U.fmt(prev)}${growth !== null ? ` · ${growth >= 0 ? '▲' : '▼'} ${Math.abs(growth)}%` : ''}${tl && entity.kind !== 'tl' ? ` · TL ${tl}` : ''}`,
-        answer: `${entity.label} — MTD ${mtd} tags (${curYm}), pichhle mahine ${prev}${growth !== null ? `, growth ${growth >= 0 ? '+' : ''}${growth}%` : ''}.`
+        sub: `${curYm} · pichhle months ${U.fmt(prev)}${growth !== null ? ` · ${growth >= 0 ? '▲' : '▼'} ${Math.abs(growth)}%` : ''}${tl && entity.kind !== 'tl' ? ` · TL ${tl}` : ''}`,
+        answer: `${entity.label} — MTD ${mtd} tags (${curYm}), pichhle months ${prev}${growth !== null ? `, growth ${growth >= 0 ? '+' : ''}${growth}%` : ''}.`
       }];
     }
     // ---- period decide karo ----
@@ -109,8 +109,8 @@ window.FF = window.FF || {};
         for (let i = 0; i < 7; i++) set.add(key(new Date(latestD.getTime() - i * 86400e3)));
         return { rows: daily.filter((r) => set.has(r.key)), label: `last 7 din (${latest} tak)` };
       }
-      if (period === 'prevMonth') return { rows: daily.filter((r) => r.ym === ymPrev), label: `pichhla mahina (${ymPrev})` };
-      return { rows: daily.filter((r) => r.ym === ymCur), label: `is mahine ka MTD (${ymCur})` };
+      if (period === 'prevMonth') return { rows: daily.filter((r) => r.ym === ymPrev), label: `last month (${ymPrev})` };
+      return { rows: daily.filter((r) => r.ym === ymCur), label: `this month ka MTD (${ymCur})` };
     };
     const { rows, label } = pick();
     const sum = (f) => rows.reduce((a, r) => a + (f(r) ? r.n : 0), 0);
@@ -127,7 +127,7 @@ window.FF = window.FF || {};
     if (metric === 'stock' || metric === 'cover') {
       const st = (stock || []).reduce((a, r) => a + (r.n || 0), 0);
       const vc4 = (stock || []).filter((r) => r.group === 'VC4').reduce((a, r) => a + (r.n || 0), 0);
-      if (metric === 'stock') return [{ group: '🤖 Jawab', icon: '📦', label: `Stock: ${U.fmt(st)} tags`, sub: `VC4 ${U.fmt(vc4)} · Commercial ${U.fmt(st - vc4)}${stock && stock.length ? '' : ' (stock abhi load nahi hua)'}`, answer: `Stock in field: ${st} tags (VC4 ${vc4}, commercial ${st - vc4}).` }];
+      if (metric === 'stock') return [{ group: '🤖 Jawab', icon: '📦', label: `Stock: ${U.fmt(st)} tags`, sub: `VC4 ${U.fmt(vc4)} · Commercial ${U.fmt(st - vc4)}${stock && stock.length ? '' : ' (stock abhi did not load)'}`, answer: `Stock in field: ${st} tags (VC4 ${vc4}, commercial ${st - vc4}).` }];
       const mtdVc4 = daily.filter((r) => r.ym === ymCur && r.group === 'VC4').reduce((a, r) => a + r.n, 0);
       const elapsed = Number(latest.slice(8, 10));
       const cover = mtdVc4 && elapsed ? (vc4 / (mtdVc4 / elapsed)) : 0;
@@ -161,7 +161,7 @@ window.FF = window.FF || {};
       { group: 'Commands', icon: '⬇️', label: 'Install / add to home screen', sub: 'Use the PWA install prompt', command: 'install' },
       { group: 'Commands', icon: '⌕', label: 'Reset current report filters', sub: 'Clear this page’s date, channel, TL, agent and class filters', command: 'clearFilters' }
     );
-    // Pages (jiske paas permission hai wahi)
+    // Pages (with permission hai wahi)
     (FF.app && FF.app.PAGES ? FF.app.PAGES : []).forEach((p) => {
       const adminOk = !p.adminOnly || (FF.auth.isAdmin ? FF.auth.isAdmin() : (FF.auth.user && FF.auth.user.role === 'admin')); // 👁 preview-aware
       const featOk = !p.feat || !FF.config.features || FF.config.features[p.feat] !== false;
@@ -199,7 +199,7 @@ window.FF = window.FF || {};
       mk('Is hafte ka report', `Som → Aaj · ${weekStart} → ${today}`, weekStart, today);
       mk('Pichhle hafte ka report', `${lastWeekStart} → ${lastWeekEnd}`, lastWeekStart, lastWeekEnd);
       mk('This month ka report', `1 → Aaj · ${monthStart} → ${today}`, monthStart, today);
-      mk('Pichhle mahine ka report', `${prevStart} → ${prevEnd}`, prevStart, prevEnd);
+      mk('Pichhle months ka report', `${prevStart} → ${prevEnd}`, prevStart, prevEnd);
     }
     // 🕘 Recent notifications (data → drawer/redirect)
     try {
@@ -224,7 +224,7 @@ window.FF = window.FF || {};
     scored.sort((a, b) => a.s - b.s);
     // Calculator: "12*340" jaisa query ho to result sabse upar.
     const res = nq ? calcResult(nq) : null;
-    const calcItem = res === null ? [] : [{ group: 'Calculate', icon: '🧮', label: `= ${U.fmt(res)}`, sub: 'Enter dabao → copy ho jayega', calc: res }];
+    const calcItem = res === null ? [] : [{ group: 'Calculate', icon: '🧮', label: `= ${U.fmt(res)}`, sub: 'Press Enter → it will be copied', calc: res }];
     const askItem = nq ? askItems(nq) : [];
     // Group-wise cap: q khali ho to har group se top; warna total top 24.
     if (!nq) {
@@ -252,9 +252,9 @@ window.FF = window.FF || {};
       });
       (res.ids || []).slice(0, 3).forEach((v) => out.push({ group: '🔎 Master search', icon: '🆔', label: v.id, sub: `${v.name || ''}${v.tl ? ` · TL ${v.tl}` : ''}`.trim(), master: v.id, masterKind: 'id' }));
       const people = (res.people || []).slice(0, 3);
-      people.forEach((person) => out.push({ group: '🔎 Master search', icon: '🧑‍💼', label: person.name, sub: `${[...person.tlSet].slice(0, 1).join('') || 'Direct'} · kundli + tags kholo`, master: person.name, masterKind: 'person' }));
+      people.forEach((person) => out.push({ group: '🔎 Master search', icon: '🧑‍💼', label: person.name, sub: `${[...person.tlSet].slice(0, 1).join('') || 'Direct'} · open the profile + tags`, master: person.name, masterKind: 'person' }));
       // Always offer the full-search escape hatch
-      out.push({ group: '🔎 Master search', icon: '🔎', label: `“${val}” ki poori kundli kholo`, sub: 'Naam / ID → seedha poora data (issuance · stock · class-wise)', master: val, masterKind: 'any' });
+      out.push({ group: '🔎 Master search', icon: '🔎', label: `“${val}” open the full profile of`, sub: 'Naam / ID → seedha poora data (issuance · stock · class-wise)', master: val, masterKind: 'any' });
     } catch { /* master search optional */ }
     return out.slice(0, 8);
   }
@@ -263,7 +263,7 @@ window.FF = window.FF || {};
     results = search(q);
     active = 0;
     if (!results.length) {
-      listEl.innerHTML = `<div class="palette-empty">"${esc(q)}" ke liye kuch nahi mila.<br><small>Agent, TL, page ya sheet naam try karo.</small></div>`;
+      listEl.innerHTML = `<div class="palette-empty">"${esc(q)}" nothing found for.<br><small>Try an agent, TL, page or sheet name.</small></div>`;
       return;
     }
     let html = '', lastGroup = '';
@@ -302,7 +302,7 @@ window.FF = window.FF || {};
       else if (it.command === 'a11y') { if (FF.app && FF.app.openAccessibility) FF.app.openAccessibility(); }
       else if (it.command === 'density') { const next = FF.app && FF.app.tableDensity && FF.app.tableDensity() === 'compact' ? 'comfortable' : 'compact'; if (FF.app && FF.app.setTableDensity) FF.app.setTableDensity(next); FF.app.renderCurrent && FF.app.renderCurrent(); U.toast(`Table density: ${next}`, 'ok'); }
       else if (it.command === 'notifications') { if (FF.notifications) FF.notifications.toggle(true); }
-      else if (it.command === 'themes') { const b = U.$('#theme-pack-btn'); if (b) b.click(); else U.toast('Theme packs topbar me available hain', 'info'); }
+      else if (it.command === 'themes') { const b = U.$('#theme-pack-btn'); if (b) b.click(); else U.toast('Theme packs are available in the topbar', 'info'); }
       else if (it.command === 'refresh') { if (FF.app && FF.app.refresh) FF.app.refresh(); }
       else if (it.command === 'install') { if (FF.app && FF.app.promptInstall) FF.app.promptInstall(); }
       else if (it.command === 'clearFilters') { if (FF.app && FF.app.clearGlobalFilters) FF.app.clearGlobalFilters(); else if (FF.app && FF.app.updateParams) FF.app.updateParams({ period: '', channel: '', ch: '', tl: '', agent: '', cls: '' }); U.toast('Current report filters reset', 'ok'); }
@@ -338,7 +338,7 @@ window.FF = window.FF || {};
 
   function open() {
     if (!FF.auth.user) return; // login screen par search ki zaroorat nahi
-    if (FF.config.feat && FF.config.feat('search') === false) { U.toast('Global search band hai — Settings → 🎛 Features se ON karo', 'warn'); return; }
+    if (FF.config.feat && FF.config.feat('search') === false) { U.toast('Global search is off — turn it ON from Settings → 🎛 Features', 'warn'); return; }
     ensure();
     backdrop.hidden = false;
     input.value = '';

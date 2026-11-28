@@ -12,8 +12,8 @@ test('FASTag Mapping report: agent x class counts, not-found list, cannot-map sh
   assert.match(fm, /function reportModel\(\)/);
   assert.match(fm, /a\.cls\.set\(c, \(a\.cls\.get\(c\) \|\| 0\) \+ 1\)/, 'class-wise count per agent');
   assert.match(fm, /Total found/);
-  assert.match(fm, /Nahi mile/);
-  assert.match(fm, /Mapping nahi ho sakti/);
+  assert.match(fm, /Not found/);
+  assert.match(fm, /Cannot be mapped/);
   assert.match(fm, /FF\.xlsx\.download\('fastag-mapping-report-/);
   assert.match(fm, /\[sh\.summary, sh\.notFound, sh\.cannot\]/, 'three sheets');
   assert.match(fm, /Reason'\]/, 'cannot-map sheet carries the reason');

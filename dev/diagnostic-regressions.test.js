@@ -21,7 +21,7 @@ test('combined FF/GV report paints the ready channel before the other finishes',
   ff.resolve({ name: 'FF ready', total: 11 }); await tick();
   assert.match(pane.innerHTML, /FF ready/, 'ready FF data must not stay behind a spinner');
   assert.match(pane.innerHTML, /"gv":null/);
-  assert.match(pane.innerHTML, /combined totals abhi partial/);
+  assert.match(pane.innerHTML, /combined totals are partial/);
   gv.resolve({ name: 'GV ready', total: 22 }); await job;
   assert.match(pane.innerHTML, /GV ready/);
   late.ff({ name: 'FF upgraded', total: 12 });

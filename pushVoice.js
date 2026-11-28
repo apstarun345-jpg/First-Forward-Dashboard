@@ -2,10 +2,10 @@
 
    Sach kya hai (aur kya nahi):
    • TEXT + sound + vibration → jab app poora band ho (phone locked) tab bhi OS notification panel
-     me pahunchta hai. Ye Web Push karta hai (server → sw.js), aur pehle se chal raha hai.
+     me pahunchta hai. Ye Web Push karta hai (server → sw.js), aur pehle se is running.
    • VOICE (bol kar sunana) → Web Speech API **service worker me available hi nahi hoti** aur
      OS notification me sirf device ka system sound hota hai, koi custom awaaz nahi. Isliye:
-       1. app khula hai (chahe background tab) → sw.js push aate hi page ko message bhejta hai,
+       1. app is open (chahe background tab) → sw.js push aate hi page ko message bhejta hai,
           page office bell ke unlock/prefs path se TURANT bol deta hai,
        2. app poora band tha → sw.js bolne ki line queue me rakhta hai; app dobara khulte hi
           ye module wahi line bol kar sunata hai (voice catch-up — "app band the tab ye aaya tha").
@@ -181,7 +181,7 @@ window.FF = window.FF || {};
   function onSwMessage(e) {
     const m = e && e.data;
     if (!m || m.type !== 'ff-speak-push' || !m.item) return;
-    // Live push: page khula hai (chahe background tab) → turant bolne ki koshish karo.
+    // Live push: page is open (chahe background tab) → turant bolne ki koshish karo.
     setTimeout(() => flush('push'), 60).unref?.();
   }
   function bind() {

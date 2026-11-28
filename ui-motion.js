@@ -28,7 +28,7 @@ window.FF = window.FF || {};
       el.setAttribute('data-ux-h', '1');
       if (el.querySelector('small,br,.ux-empty-act')) return;
       const h = D.createElement('span'); h.className = 'ux-empty-hint';
-      h.textContent = '💡 Filter / date badal ke dekho, ya ↻ Refresh dabao';
+      h.textContent = '💡 Change the filter / date, or press ↻ Refresh';
       el.appendChild(h);
     });
   }
@@ -81,7 +81,7 @@ window.FF = window.FF || {};
           lastBtn = null; btn.classList.add('ux-busy'); btn.setAttribute('aria-busy', 'true');
           const tag = (cls, txt) => { const old = btn.querySelector(':scope > .ux-fb'); if (old) old.remove(); const sp = D.createElement('span'); sp.className = 'ux-fb ' + cls; sp.textContent = txt; btn.appendChild(sp); return sp; };
           tag('spin', '');
-          const fin = (ok) => { btn.classList.remove('ux-busy'); btn.removeAttribute('aria-busy'); const sp = tag(ok ? 'ok' : 'fail', ok ? '✓ Ho gaya' : '✗ Nahi hua'); setTimeout(() => sp.remove(), 1600); };
+          const fin = (ok) => { btn.classList.remove('ux-busy'); btn.removeAttribute('aria-busy'); const sp = tag(ok ? 'ok' : 'fail', ok ? '✓ Done' : '✗ Failed'); setTimeout(() => sp.remove(), 1600); };
           p.then((r) => fin(!!(r && r.ok)), () => fin(false));
         }
       } catch { /* optional */ }
@@ -90,13 +90,13 @@ window.FF = window.FF || {};
   }
   // ---- 6 · friendly error messages ---------------------------------------------------------------
   const FRIENDLY = [
-    [/failed to fetch|networkerror|load failed|network request failed|err_internet/i, '⏳ Server thoda busy hai — thodi der me khud ho jayega.'],
-    [/timeout|timed out|aborterror|aborted/i, '⏳ Server thoda busy hai — thodi der me khud ho jayega.'],
-    [/\b401\b|unauthori[sz]ed|session (expired|invalid)|token (expired|invalid)/i, '🔒 Session khatam ho gaya — dobara login karo.'],
-    [/\b403\b|forbidden|permission denied|not permitted/i, '🚫 Is kaam ki permission nahi hai — admin se poochho.'],
-    [/\b429\b|too many requests|rate limit/i, '⏳ Server thoda busy hai — thodi der me khud ho jayega.'],
-    [/\b50[0-4]\b|internal server error|bad gateway|service unavailable|gateway timeout/i, '⏳ Server thoda busy hai — thodi der me khud ho jayega.'],
-    [/unexpected token|is not valid json|json\.parse|undefined|cannot read prop/i, '⚠️ Kuch gadbad hui — page refresh karke dobara try karo.']
+    [/failed to fetch|networkerror|load failed|network request failed|err_internet/i, '⏳ The server is a bit busy — it will complete on its own shortly.'],
+    [/timeout|timed out|aborterror|aborted/i, '⏳ The server is a bit busy — it will complete on its own shortly.'],
+    [/\b401\b|unauthori[sz]ed|session (expired|invalid)|token (expired|invalid)/i, '🔒 The session ended — log in again.'],
+    [/\b403\b|forbidden|permission denied|not permitted/i, '🚫 You have no permission for this action — ask the admin.'],
+    [/\b429\b|too many requests|rate limit/i, '⏳ The server is a bit busy — it will complete on its own shortly.'],
+    [/\b50[0-4]\b|internal server error|bad gateway|service unavailable|gateway timeout/i, '⏳ The server is a bit busy — it will complete on its own shortly.'],
+    [/unexpected token|is not valid json|json\.parse|undefined|cannot read prop/i, '⚠️ Something went wrong — refresh the page and try again.']
   ];
   function friendly(msg) {
     const t = String(msg == null ? '' : msg); if (!t || t.length > 220 || /[ऀ-ॿ]/.test(t)) return t;
@@ -122,8 +122,8 @@ window.FF = window.FF || {};
     const kind = fieldKind(el); if (!kind) return;
     const d = String(el.value || '').replace(/\D/g, ''); let msg = '';
     if (d) {
-      if (kind === 'mob' && !(d.length === 10 || (d.length === 12 && d.startsWith('91')))) msg = `Mobile 10 digit ka hona chahiye (abhi ${d.length})`;
-      if (kind === 'pin' && d.length !== 6) msg = `Pincode must be 6 digits (abhi ${d.length})`;
+      if (kind === 'mob' && !(d.length === 10 || (d.length === 12 && d.startsWith('91')))) msg = `Mobile must be 10 digits (currently ${d.length})`;
+      if (kind === 'pin' && d.length !== 6) msg = `Pincode must be 6 digits (currently ${d.length})`;
     }
     let note = el.nextElementSibling && el.nextElementSibling.classList && el.nextElementSibling.classList.contains('ux-ferr') ? el.nextElementSibling : null;
     el.classList.toggle('ux-bad', !!msg);
@@ -151,7 +151,7 @@ window.FF = window.FF || {};
   }
   function toast(m) { try { FF.util.toast(m, 'ok'); } catch { /* optional */ } }
   function lines() { const rs = rowsSel(); const head = rs.length ? headOf(rs[0]) : []; return { head, rows: rs.map(cellsOf) }; }
-  function actCopy() { const { head, rows } = lines(); const txt = [head, ...rows].filter((r) => r.length).map((r) => r.join('\t')).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('📋 ' + rows.length + ' rows copy ho gayi'), () => toast('Copy failed')); }
+  function actCopy() { const { head, rows } = lines(); const txt = [head, ...rows].filter((r) => r.length).map((r) => r.join('\t')).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('📋 ' + rows.length + ' rows copied'), () => toast('Copy failed')); }
   function actCsv() {
     const { head, rows } = lines(); const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     const csv = '﻿' + [head, ...rows].filter((r) => r.length).map((r) => r.map(q).join(',')).join('\r\n');
@@ -282,7 +282,7 @@ window.FF = window.FF || {};
       const b = D.createElement('button'); b.className = 'btn'; b.id = 'home-sound'; b.type = 'button';
       const paint = () => { b.textContent = sndOn() ? '🔔 Sound ON' : '🔕 Sound off'; b.title = 'Record / stock alert par halki awaaz'; };
       paint(); b.addEventListener('click', () => { try { localStorage.setItem('ff_sound', sndOn() ? '0' : '1'); } catch { /* storage blocked */ } paint(); chime('win'); }); side.appendChild(b);
-      if (!side.querySelector('#home-look')) { const l = D.createElement('button'); l.className = 'btn'; l.id = 'home-look'; l.type = 'button'; l.textContent = '🎨 Look'; l.title = 'Site ka look badlo (colour, font, sidebar, charts…)'; l.addEventListener('click', () => { if (FF.look) FF.look.open(); }); side.appendChild(l); }
+      if (!side.querySelector('#home-look')) { const l = D.createElement('button'); l.className = 'btn'; l.id = 'home-look'; l.type = 'button'; l.textContent = '🎨 Look'; l.title = 'Change the site look (colour, font, sidebar, charts…)'; l.addEventListener('click', () => { if (FF.look) FF.look.open(); }); side.appendChild(l); }
       if (!side.querySelector('#home-bento')) { const g = D.createElement('button'); g.className = 'btn'; g.id = 'home-bento'; g.type = 'button'; const pg = () => { g.textContent = D.documentElement.classList.contains('ff-bento') ? '▦ Bento ON' : '▤ Classic'; g.title = 'Home layout: Bento / Classic'; }; pg(); g.addEventListener('click', () => { D.documentElement.classList.toggle('ff-bento'); lsSet('ff_bento', D.documentElement.classList.contains('ff-bento') ? '1' : '0'); pg(); }); side.appendChild(g); }
     });
   }

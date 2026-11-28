@@ -60,14 +60,14 @@ FF.pages = FF.pages || {};
   function changedTable(current, delta) {
     const rows = METRICS.map(([key, label]) => ({ key, label, cur: Number(current && current[key]) || 0, d: Number(delta && delta[key]) || 0 }))
       .filter((r) => r.d !== 0);
-    if (!rows.length) return '<div class="ct-empty">✅ Last stored snapshot se koi numeric change nahi.</div>';
+    if (!rows.length) return '<div class="ct-empty">✅ No numeric change since the last stored snapshot.</div>';
     return '<div class="table-wrap"><table class="data-table ct-table"><thead><tr><th>Metric</th><th class="num">Current</th><th class="num">Change</th></tr></thead><tbody>' +
       rows.map((r) => '<tr><td><b>' + esc(r.label) + '</b></td><td class="num">' + fmt(r.cur) + '</td><td class="num">' + deltaHtml(r.d) + '</td></tr>').join('') +
       '</tbody></table></div>';
   }
 
   function snapshotCompare(current, chosen) {
-    if (!chosen) return '<div class="ct-empty">Purana snapshot select karo. Neeche history me saved checkpoints milenge.</div>';
+    if (!chosen) return '<div class="ct-empty">Select an older snapshot. Saved checkpoints are in the history below.</div>';
     const a = chosen.metrics || {}, b = (current && current.metrics) || {};
     const rows = METRICS.map(([key, label]) => {
       const from = Number(a[key]) || 0, now = Number(b[key]) || 0;
@@ -94,7 +94,7 @@ FF.pages = FF.pages || {};
 
     root.innerHTML =
       '<div class="ct-hero">' +
-        '<div><div class="ct-kicker">🎛️ MANAGEMENT · LIVE OPERATIONS</div><h1>Operations Control Tower</h1><p>Action Center + What Changed + Snapshot Compare — ek hi screen par FF, GV, stock, requests aur live health.</p></div>' +
+        '<div><div class="ct-kicker">🎛️ MANAGEMENT · LIVE OPERATIONS</div><h1>Operations Control Tower</h1><p>Action Center + What Changed + Snapshot Compare — FF, GV, stock, requests and live health on one screen.</p></div>' +
         '<div class="ct-hero-actions"><span class="ct-updated">Updated ' + esc(U.timeLabel(new Date(data.at).getTime())) + '</span><button class="btn primary" id="ct-refresh">↻ Refresh Live</button></div>' +
       '</div>' +
 
@@ -109,21 +109,21 @@ FF.pages = FF.pages || {};
           '<div class="ct-gv-stat"><span>Chassis</span><b>' + fmt(gv && gv.chassis) + '</b></div>' +
         '</div>' +
         (feed.gvError ? '<div class="ct-error">⚠️ GV live error: ' + esc(feed.gvError) + '</div>' : '') +
-        (!feed.gvError && (!gv || Number(gv.total) === 0) ? '<div class="ct-warning">⚠️ GV Today = 0. Column mapping + date parsing ab server-side header-aware hai; Refresh Live se fresh probe chalao.</div>' : '') +
+        (!feed.gvError && (!gv || Number(gv.total) === 0) ? '<div class="ct-warning">⚠️ GV Today = 0. Column mapping + date parsing are now server-side header-aware; run a fresh probe with Refresh Live.</div>' : '') +
       '</section>' +
 
       '<div class="ct-metric-grid">' + metricCards(metrics) + '</div>' +
 
       '<div class="ct-grid-2">' +
         '<section class="card"><div class="card-head"><div><h3>🚨 Action Center</h3><small class="dim">' + actions.length + ' items · critical problems upar</small></div><span class="ct-count">' + actions.filter((x) => x.severity === 'critical' || x.severity === 'high').length + ' priority</span></div>' +
-          '<div class="ct-actions">' + (actions.length ? actions.slice(0, 12).map(actionHtml).join('') : '<div class="ct-empty">✅ Abhi koi immediate action nahi.</div>') + '</div>' +
+          '<div class="ct-actions">' + (actions.length ? actions.slice(0, 12).map(actionHtml).join('') : '<div class="ct-empty">✅ No immediate action right now.</div>') + '</div>' +
         '</section>' +
         '<section class="card"><div class="card-head"><div><h3>🧮 What Changed?</h3><small class="dim">Last stored Control Tower snapshot se</small></div><span class="ct-count">' + (data.snapshot && data.snapshot.at ? esc(U.timeLabel(new Date(data.snapshot.at).getTime())) : '—') + '</span></div>' +
           changedTable(metrics, delta) +
         '</section>' +
       '</div>' +
 
-      '<section class="card"><div class="card-head"><div><h3>🔄 Snapshot Compare</h3><small class="dim">Saved checkpoint choose karke current state se exact delta dekho.</small></div>' +
+      '<section class="card"><div class="card-head"><div><h3>🔄 Snapshot Compare</h3><small class="dim">Choose a saved checkpoint to see the exact delta from the current state.</small></div>' +
         '<label class="ct-snapshot-select"><span>Compare with</span><select id="ct-snapshot-select"><option value="">Select snapshot…</option>' +
           history.map((x) => '<option value="' + esc(x.id) + '" ' + (x.id === state.selected ? 'selected' : '') + '>' + esc(U.timeLabel(new Date(x.at).getTime())) + ' · GV ' + fmt(x.metrics && x.metrics.gvToday) + ' · FF ' + fmt(x.metrics && x.metrics.ffToday) + '</option>').join('') +
         '</select></label>' +

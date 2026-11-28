@@ -1,4 +1,4 @@
-/* 🧓 STOCK AGEING (v3.31) — "ye stock kitna purana hai?" — FF + GV, har drawer me.
+/* 🧓 STOCK AGEING (v3.31) — "ye stock kitna old hai?" — FF + GV, har drawer me.
  *
  * v3.28 me browser poora StockDataa (~1 lakh rows) download karke index banata tha — pehla drawer
  * kholte hi bahut der lagti thi. Ab server (/api/stock-age) dono tabs ek baar padh kar har agent / TL /
@@ -9,7 +9,7 @@
  *   🟩 GV  (Tag Assignment) → sheet me allocation date nahi: Settings → gv.assignment.allocatedAt ho to wahi,
  *                             warna GV tag ko StockDataa me TAG_ID / barcode (= GV serial) se match karke
  *                             uski allocation date (BC / master ko mila tab se).
- * Buckets cumulative: ≥ 1 mahina (30 din) · ≥ 3 (90) · ≥ 5 (150) · ≥ 6 (180) — VC4 + VC20 aur VC5+ alag.
+ * Buckets cumulative: ≥ 1 month (30 din) · ≥ 3 (90) · ≥ 5 (150) · ≥ 6 (180) — VC4 + VC20 aur VC5+ alag.
  *
  * Public API (sab safe / no-throw):
  *   FF.stockAge.ready(force)                 → Promise<index>
@@ -33,10 +33,10 @@ window.FF = window.FF || {};
   const CH_LABEL = { ff: '🟦 First Forward', gv: '🟩 GV Partner' };
   function groupOf(cls) { const c = String(cls || '').toUpperCase().replace(/^VC/, ''); return (c === '4' || c === '20') ? 'core' : 'comm'; }
   const THRESH = [
-    { months: 1, days: 30, label: '≥ 1 mahina' },
-    { months: 3, days: 90, label: '≥ 3 mahine' },
-    { months: 5, days: 150, label: '≥ 5 mahine' },
-    { months: 6, days: 180, label: '≥ 6 mahine' }
+    { months: 1, days: 30, label: '≥ 1 month' },
+    { months: 3, days: 90, label: '≥ 3 months' },
+    { months: 5, days: 150, label: '≥ 5 months' },
+    { months: 6, days: 180, label: '≥ 6 months' }
   ];
   const TH_BY_MONTH = new Map(THRESH.map((t) => [t.months, t]));
   const HOST_SEL = '[data-age-host]';
@@ -90,7 +90,7 @@ window.FF = window.FF || {};
     return { ch, part, byKey, byName, tls };
   }
   async function loadIndex(force) {
-    if (!FF.auth || typeof FF.auth.api !== 'function') return { error: 'Login ke bina stock ageing nahi milti' };
+    if (!FF.auth || typeof FF.auth.api !== 'function') return { error: 'Stock ageing is not available without login' };
     // Server index abhi ban raha ho (pehli baar poora StockDataa + Tag Assignment padhna padta hai) to `{ pending: true }` deta hai
     // — request latkti nahi; yahan poll karte hain (pehle ek request 45-60 s tak ghoomti thi aur sab spinner atke rehte the).
     const began = Date.now();
@@ -99,11 +99,11 @@ window.FF = window.FF || {};
       data = await FF.auth.api(`/api/stock-age${force && attempt === 0 ? '?fresh=1' : ''}`);
       if (!(data && data.pending)) break;
       state.building = true;
-      if (Date.now() - began > POLL_HARD_MS) return { error: 'Server abhi bhi stock ageing ka index bana raha hai — thodi der baad Retry karo' };
+      if (Date.now() - began > POLL_HARD_MS) return { error: 'The server is still building the stock ageing index — Retry in a while' };
       await sleep(Math.min(8000, Math.max(1000, Number(data.retryAfterMs) || 3000)));
     }
     state.building = false;
-    if (!data || !data.ok) return { error: (data && data.error) || 'Stock ageing load nahi hui' };
+    if (!data || !data.ok) return { error: (data && data.error) || 'Stock ageing did not load' };
     return { at: Date.now(), data, today: data.today, ff: buildMaps('ff', data.ff), gv: buildMaps('gv', data.gv), errors: data.errors || null, total: (data.ff ? data.ff.total : 0) + (data.gv ? data.gv.total : 0), unknown: (data.ff ? data.ff.unknown : 0) + (data.gv ? data.gv.unknown : 0) };
   }
   function ready(force) {
@@ -116,7 +116,7 @@ window.FF = window.FF || {};
       state.at = Date.now();
       return state.index;
     }).catch((err) => {
-      state.error = (err && err.message) || 'ageing load nahi hui';
+      state.error = (err && err.message) || 'ageing did not load';
       state.at = Date.now();
       return state.index;
     }).finally(() => { state.promise = null; state.building = false; });
@@ -206,11 +206,11 @@ window.FF = window.FF || {};
   function tagsOlder() { return []; }
   function bucketName(age) {
     if (age === null || age === undefined || age === '') return 'No date';
-    if (age >= 180) return '6+ mahine';
-    if (age >= 150) return '5-6 mahine';
-    if (age >= 90) return '3-5 mahine';
-    if (age >= 30) return '1-3 mahine';
-    return '0-1 mahina';
+    if (age >= 180) return '6+ months';
+    if (age >= 150) return '5-6 months';
+    if (age >= 90) return '3-5 months';
+    if (age >= 30) return '1-3 months';
+    return '0-1 month';
   }
   /** Non-cumulative mix: 0-1 · 1-3 · 3-5 · 5-6 · 6+ · date nahi (stacked bar ke liye). */
   function mixOf(node) {
@@ -218,11 +218,11 @@ window.FF = window.FF || {};
     const c = (m) => count(node, 'core', m) + count(node, 'comm', m);
     const known = tot - unk;
     return [
-      { label: '0-1 mahina', n: Math.max(0, known - c(1)), tone: 'fresh' },
-      { label: '1-3 mahine', n: Math.max(0, c(1) - c(3)), tone: 'ok' },
-      { label: '3-5 mahine', n: Math.max(0, c(3) - c(5)), tone: 'warn' },
-      { label: '5-6 mahine', n: Math.max(0, c(5) - c(6)), tone: 'old' },
-      { label: '6+ mahine', n: c(6), tone: 'bad' },
+      { label: '0-1 month', n: Math.max(0, known - c(1)), tone: 'fresh' },
+      { label: '1-3 months', n: Math.max(0, c(1) - c(3)), tone: 'ok' },
+      { label: '3-5 months', n: Math.max(0, c(3) - c(5)), tone: 'warn' },
+      { label: '5-6 months', n: Math.max(0, c(5) - c(6)), tone: 'old' },
+      { label: '6+ months', n: c(6), tone: 'bad' },
       { label: 'No date', n: unk, tone: 'unk' }
     ];
   }
@@ -245,7 +245,7 @@ window.FF = window.FF || {};
       const ch = c.replace(/^field:/, '');
       const sc = c.startsWith('field:') ? { ...scope, kind: 'field' } : scope;
       const out = await FF.auth.api(tagQuery(sc, ch, months, group, limit, unknown));
-      if (out && out.pending) throw new Error('Stock ageing index abhi ban raha hai — thodi der baad dobara try karo');
+      if (out && out.pending) throw new Error('The stock ageing index is being built — try again in a while');
       total += Number(out && out.total) || 0;
       ((out && out.rows) || []).forEach((r) => rows.push({ ...r, ch }));
     }
@@ -267,7 +267,7 @@ window.FF = window.FF || {};
     const o = opts || {};
     const id = `age${++state.seq}`;
     return `<div class="age-host" data-age-host data-age-id="${id}" ${scopeAttrs(scope)} data-age-title="${esc(o.title || '')}">`
-      + `<div class="age-loading" role="status">${U.loader ? U.loader('', { size: 'sm' }) : ''}<span>🧓 Stock ageing load ho rahi hai${U.ellipsis ? U.ellipsis() : '…'}</span></div></div>`;
+      + `<div class="age-loading" role="status">${U.loader ? U.loader('', { size: 'sm' }) : ''}<span>🧓 Loading stock ageing${U.ellipsis ? U.ellipsis() : '…'}</span></div></div>`;
   }
   /** Drawer section — har drawer me (app.js openDrawer isko khud lagata hai). */
   function sectionHtml(scope, opts) {
@@ -299,13 +299,13 @@ window.FF = window.FF || {};
   function tableHtml(node, ch) {
     const head = `<tr><th>Group</th><th class="num">Total</th>`
       + THRESH.map((t) => `<th class="num age-th">${esc(t.label)}<button type="button" class="age-csv" data-age-csv="${t.months}" data-age-chx="${ch || ''}" title="CSV: ${esc(t.label)} purane tags">⬇ CSV</button></th>`).join('')
-      + `<th class="num">Sabse purana</th><th class="num">Avg umr</th><th class="num" title="Allocation date sheet me nahi mili">No date</th></tr>`;
+      + `<th class="num">Sabse old</th><th class="num">Avg umr</th><th class="num" title="Allocation date sheet me nahi mili">No date</th></tr>`;
     const body = GROUP_ORDER.map((g) => {
       const tot = (node && node.total[g]) || 0;
       const old = (node && node.oldest[g]) || 0, avg = (node && node.avg[g]) || 0, unk = (node && node.unknown[g]) || 0;
       return `<tr><td><b>${GROUP_LABEL[g]}</b></td><td class="num">${fmt(tot)}</td>`
         + THRESH.map((t) => bucketCell(node, g, t, ch)).join('')
-        + `<td class="num dim">${old ? `${fmt(old)} din` : '—'}</td><td class="num dim">${avg ? `${fmt(avg)} din` : '—'}</td><td class="num">${unk ? `<button type="button" class="age-n gray" data-age-unknown="1" data-age-group="${g}" data-age-chx="${ch || ''}" title="Jin tags ki allocation date nahi mili">${fmt(unk)}</button>` : '<span class="dim">0</span>'}</td></tr>`;
+        + `<td class="num dim">${old ? `${fmt(old)} din` : '—'}</td><td class="num dim">${avg ? `${fmt(avg)} din` : '—'}</td><td class="num">${unk ? `<button type="button" class="age-n gray" data-age-unknown="1" data-age-group="${g}" data-age-chx="${ch || ''}" title="Tags whose allocation date was not found">${fmt(unk)}</button>` : '<span class="dim">0</span>'}</td></tr>`;
     }).join('');
     const both = (m) => count(node, 'core', m) + count(node, 'comm', m);
     const extra = `<tr class="age-total"><td><b>Dono group</b></td><td class="num"><b>${fmt(nodeTotal(node))}</b></td>`
@@ -318,26 +318,26 @@ window.FF = window.FF || {};
     const part = idx && idx[ch] && idx[ch].part;
     if (ch === 'gv') {
       const m = part ? part.matched || 0 : 0, own = part ? part.own || 0 : 0, tot = part ? part.total || 0 : 0;
-      return `GV Tag Assignment me allocation date nahi hoti — ${own ? `${fmt(own)} tags sheet ki date se, ` : ''}${fmt(m)} / ${fmt(tot)} tags ki date StockDataa (tag ID / serial match → Agent / BC Allocated At) se`;
+      return `GV Tag Assignment has no allocation date — ${own ? `${fmt(own)} tags dated from the sheet, ` : ''}${fmt(m)} / ${fmt(tot)} tags dated from StockDataa (tag ID / serial match → Agent / BC Allocated At)`;
     }
-    return 'StockDataa <b>Agent Allocated At</b> (khaali ho to BC Allocated At) se';
+    return 'From StockDataa <b>Agent Allocated At</b> (BC Allocated At if empty)';
   }
   function emptyHtml(scope) {
     const who = scope && scope.kind === 'agent' ? 'Is agent' : scope && scope.kind === 'tl' ? 'Is TL' : 'Is selection';
-    return `<p class="dim small">${who} ke naam par stock (StockDataa / Tag Assignment) nahi mila — ageing ke liye kuch nahi.</p>`;
+    return `<p class="dim small">${who} no stock (StockDataa / Tag Assignment) found under the name — nothing for ageing.</p>`;
   }
   function blockHtml(entry, scope, multi) {
     const node = entry.node, ch = entry.ch;
     const parked = entry.parked && nodeTotal(entry.parked)
-      ? `<p class="dim small age-parked">🏬 Master / GV parked stock (ApnaPayment ke naam, agent nahi): <b>${fmt(nodeTotal(entry.parked))}</b> tags · ≥ 3 mahine <b>${fmt(count(entry.parked, 'core', 3) + count(entry.parked, 'comm', 3))}</b> · ≥ 6 mahine <b>${fmt(count(entry.parked, 'core', 6) + count(entry.parked, 'comm', 6))}</b> — upar wali table sirf field (agents) ki hai.</p>` : '';
+      ? `<p class="dim small age-parked">🏬 Master / GV parked stock (under ApnaPayment, not an agent): <b>${fmt(nodeTotal(entry.parked))}</b> tags · ≥ 3 months <b>${fmt(count(entry.parked, 'core', 3) + count(entry.parked, 'comm', 3))}</b> · ≥ 6 months <b>${fmt(count(entry.parked, 'core', 6) + count(entry.parked, 'comm', 6))}</b> — the table above is for the field (agents) only.</p>` : '';
     return `<div class="age-block" data-age-block="${ch}">${multi ? `<h5 class="age-ch">${CH_LABEL[ch]} <small class="dim">${fmt(nodeTotal(node))} tags</small></h5>` : ''}`
       + (nodeTotal(node) ? tableHtml(node, ch) : emptyHtml(scope)) + parked
-      + `<p class="dim small age-note">📅 ${chNote(ch)} · buckets cumulative (≥ 3 mahine me 6+ wale bhi) · number par click = wahi tags · <b>⬇ CSV</b> = poori list.</p></div>`;
+      + `<p class="dim small age-note">📅 ${chNote(ch)} · buckets are cumulative (≥ 3 months includes the 6+ ones) · click a number = those tags · <b>⬇ CSV</b> = poori list.</p></div>`;
   }
   /** Ek scope ko host me render karo + CSV / list binding. */
   function renderHost(el, scope) {
     if (!el) return;
-    if (state.error && !state.index) { el.innerHTML = `<p class="dim small">⚠️ Stock ageing load nahi hui — ${esc(state.error)}. <button type="button" class="btn small" data-age-retry>↻ Retry</button></p>`; bindHost(el, scope); return; }
+    if (state.error && !state.index) { el.innerHTML = `<p class="dim small">⚠️ Stock ageing did not load — ${esc(state.error)}. <button type="button" class="btn small" data-age-retry>↻ Retry</button></p>`; bindHost(el, scope); return; }
     const list = nodesFor(scope);
     if (!list.length) { el.innerHTML = emptyHtml(scope); return; }
     el.innerHTML = list.map((e) => blockHtml(e, scope, list.length > 1)).join('') + '<div class="age-out" hidden></div>';
@@ -345,25 +345,25 @@ window.FF = window.FF || {};
   }
   function summaryText(scope) {
     const list = nodesFor(scope);
-    if (!list.length) return state.error && !state.index ? '⚠️ load nahi hui' : 'stock nahi';
+    if (!list.length) return state.error && !state.index ? '⚠️ did not load' : 'no stock';
     const node = list.length === 1 ? list[0].node : mergeNodes(list.map((x) => x.node), 'all', 'both');
     const both = (m) => count(node, 'core', m) + count(node, 'comm', m);
     const old = Math.max(node.oldest.core, node.oldest.comm);
-    return `${fmt(nodeTotal(node))} tags · ≥ 3 mahine <b>${fmt(both(3))}</b> · ≥ 6 mahine <b class="${both(6) ? 'age-red' : ''}">${fmt(both(6))}</b>${old ? ` · sabse purana ${fmt(old)} din` : ''}`;
+    return `${fmt(nodeTotal(node))} tags · ≥ 3 months <b>${fmt(both(3))}</b> · ≥ 6 months <b class="${both(6) ? 'age-red' : ''}">${fmt(both(6))}</b>${old ? ` · oldest ${fmt(old)} din` : ''}`;
   }
   async function detailHtml(scope, months, g, chx, unknown) {
     const t = TH_BY_MONTH.get(Number(months)) || { label: unknown ? 'No date' : 'Sab' };
     const sc = chx ? { ...scope, ch: chx } : scope;
     const res = await fetchTags(sc, unknown ? 0 : months, g, 40, unknown);
     const list = res.rows;
-    const title = unknown ? `Date-nahi wale ${g ? GROUP_LABEL[g] : ''} tags` : `${esc(t.label)} purane ${g ? GROUP_LABEL[g] : 'saare'} tags`;
+    const title = unknown ? `Without a date ${g ? GROUP_LABEL[g] : ''} tags` : `${esc(t.label)} purane ${g ? GROUP_LABEL[g] : 'saare'} tags`;
     return `<div class="age-list-head"><b>${title}: ${fmt(res.total)}</b>`
       + `<span class="btn-row"><button type="button" class="btn small" data-age-csv="${unknown ? 0 : months}" data-age-group="${g || ''}" data-age-chx="${chx || ''}" ${unknown ? 'data-age-unknown="1"' : ''}>⬇ CSV (${fmt(res.total)})</button>`
       + `<button type="button" class="btn small" data-age-close>✕ Close</button></span></div>`
       + (list.length ? `<div class="kd-scroll" style="max-height:260px"><table class="kd-tbl"><thead><tr><th>Tag ID</th><th>Barcode / serial</th><th>Class</th><th>Agent</th><th>TL</th><th>Allocated</th><th class="num">Age</th></tr></thead><tbody>`
         + list.map((x) => `<tr><td class="mono">${esc(x.tagId)}</td><td class="mono dim">${esc(U.barcode ? U.barcode(x.barcode) : x.barcode)}</td><td>${esc(x.cls)}</td><td>${esc(x.agent || '—')}${x.agentId ? ` <small class="dim">${esc(x.agentId)}</small>` : ''}${x.ch === 'gv' ? ' <small class="badge green">GV</small>' : ''}</td><td class="dim">${esc(x.tl || '—')}</td><td>${esc(x.date || '—')}${x.source === 'bc' ? ' <small class="dim" title="Agent date khaali — BC Allocated At">BC</small>' : x.source === 'stockdataa' ? ' <small class="dim" title="StockDataa se match">SD</small>' : ''}</td><td class="num">${x.age === null || x.age === undefined ? '—' : `<b>${fmt(x.age)}</b> din`}</td></tr>`).join('')
         + `</tbody></table></div>${res.total > list.length ? `<p class="dim small">Sabse purane ${list.length} dikh rahe hain — poori list CSV me ⬇</p>` : ''}`
-        : '<p class="dim small">Is bucket me koi tag nahi.</p>');
+        : '<p class="dim small">There are no tags in this bucket.</p>');
   }
   function csvName(scope, months) {
     const who = scope.kind === 'all' ? 'network' : (scope.title || scope.key || scope.kind);
@@ -382,7 +382,7 @@ window.FF = window.FF || {};
     el.dataset.ageBound = '1';
     el.addEventListener('click', async (e) => {
       const retry = e.target.closest('[data-age-retry]');
-      if (retry) { el.dataset.ageBound = ''; el.innerHTML = `<div class="age-loading">${U.loader ? U.loader('', { size: 'sm' }) : ''} 🧓 Dobara load ho rahi hai…</div>`; ready(true).then(() => renderHost(el, scope)); return; }
+      if (retry) { el.dataset.ageBound = ''; el.innerHTML = `<div class="age-loading">${U.loader ? U.loader('', { size: 'sm' }) : ''} 🧓 Reloading…</div>`; ready(true).then(() => renderHost(el, scope)); return; }
       const out = el.querySelector('.age-out');
       if (e.target.closest('[data-age-close]')) { if (out) { out.hidden = true; out.innerHTML = ''; } return; }
       const csvBtn = e.target.closest('[data-age-csv]');
@@ -392,8 +392,8 @@ window.FF = window.FF || {};
         U.setButtonBusy(csvBtn, true, 'CSV…');
         try {
           const n = await csv(chx ? { ...scope, ch: chx } : scope, Number(csvBtn.dataset.ageCsv) || 0, g, unknown);
-          U.toast(n ? `⬇ ${n} tags ki CSV download ho gayi` : 'Is bucket me koi tag nahi', n ? 'ok' : 'warn');
-        } catch (err) { U.toast(err.message || 'CSV nahi bani', 'err'); }
+          U.toast(n ? `⬇ ${n} the tags CSV was downloaded` : 'There are no tags in this bucket', n ? 'ok' : 'warn');
+        } catch (err) { U.toast(err.message || 'The CSV was not created', 'err'); }
         finally { U.setButtonBusy(csvBtn, false); }
         return;
       }
@@ -403,7 +403,7 @@ window.FF = window.FF || {};
         const months = Number(openBtn.dataset.ageOpen) || 1;
         const g = openBtn.dataset.ageGroup || '', chx = openBtn.dataset.ageChx || '';
         out.hidden = false;
-        out.innerHTML = U.spinner('Tags aa rahe hain', { size: 'md' });
+        out.innerHTML = U.spinner('Tags are loading', { size: 'md' });
         try { out.innerHTML = await detailHtml(scope, months, g, chx, unknown); }
         catch (err) { out.innerHTML = U.errorBox(err); }
       }
@@ -429,10 +429,10 @@ window.FF = window.FF || {};
         if (state.index) return;
         for (const el of scopes) {
           if (el.isConnected === false || !el.querySelector('.age-loading')) continue;
-          el.innerHTML = `<p class="dim small">⏳ Stock ageing abhi bhi ban rahi hai${state.building ? ' — server pehli baar poora StockDataa padh raha hai (1–2 min lag sakte hain)' : ''}. Baaki data upar ready hai. <button type="button" class="btn small" data-age-retry>↻ Retry</button></p>`;
+          el.innerHTML = `<p class="dim small">⏳ Stock ageing is still being built${state.building ? ' — server pehli baar poora StockDataa padh raha hai (1–2 min lag sakte hain)' : ''}. The rest of the data is ready above. <button type="button" class="btn small" data-age-retry>↻ Retry</button></p>`;
           bindHost(el, scopeFrom(el));
         }
-        for (const el of host.querySelectorAll('[data-age-sum]')) if (el.querySelector('.ffl')) el.textContent = '⏳ ban rahi hai…';
+        for (const el of host.querySelectorAll('[data-age-sum]')) if (el.querySelector('.ffl')) el.textContent = '⏳ being built…';
       }, SOFT_MS);
     }
     return ready().then((idx) => {
@@ -452,7 +452,7 @@ window.FF = window.FF || {};
     const c = (m) => count(node, 'core', m), k = (m) => count(node, 'comm', m);
     return `≥3M ${fmt(c(3))}+${fmt(k(3))} · 6M+ ${fmt(c(6))}+${fmt(k(6))}`;
   }
-  const chipHtml = (scope) => `<span class="age-chip" title="VC4+VC20 + VC5+ — 3 mahine se purane · 6 mahine se purane">🧓 ${chipText(scope)}</span>`;
+  const chipHtml = (scope) => `<span class="age-chip" title="VC4+VC20 + VC5+ — 3 months se purane · 6 months se purane">🧓 ${chipText(scope)}</span>`;
   /** Index ready hone par poora ageing HTML (sync) — tests / diagnostics. */
   function html(scope) {
     if (!state.index) return state.error ? `<p class="dim small">⚠️ ${esc(state.error)}</p>` : emptyHtml(scope);
@@ -466,7 +466,7 @@ window.FF = window.FF || {};
     const s = scope || {};
     const ch = s.ch === 'gv' ? 'gv' : 'ff';
     if (s.kind !== 'agent' && s.kind !== 'tl') return null;
-    // `opts.waitMs` — itne ms me index na mile to null (caller UI "ban rahi hai / Retry" dikhaye, spinner nahi). Bina opts = purana (poora intezaar).
+    // `opts.waitMs` — itne ms me index na mile to null (caller UI "ban rahi hai / Retry" dikhaye, spinner nahi). Bina opts = old (poora intezaar).
     const waitMs = opts && Number(opts.waitMs) > 0 ? Number(opts.waitMs) : 0;
     const started = Date.now();
     if (waitMs) { const idx = await U.within(ready(), waitMs, undefined); if (idx === undefined) return null; } else await ready();

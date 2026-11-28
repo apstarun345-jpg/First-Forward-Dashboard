@@ -225,9 +225,9 @@ FF.pages = FF.pages || {};
   }
 
   // ---- save ---------------------------------------------------------------------------------------
-  /** Given agent keys ke targets (overall + class + Active goal) save karo — baaki sab untouched. Returns true on success. */
+  /** Given agent keys ke targets (overall + class + Active goal) save karo — remaining sab untouched. Returns true on success. */
   async function persistKeys(keys, quiet) {
-    if (!FF.auth.isAdmin()) { U.toast('Targets sirf admin save kar sakta hai', 'err'); return false; }
+    if (!FF.auth.isAdmin()) { U.toast('Only an admin can save targets', 'err'); return false; }
     const allBefore = allSavedTargetEntries();
     const byKey = new Map(savedTargets.map((t) => [t.key, t]));
     const rowsByKey = new Map(list.map((r) => [r.key, r]));
@@ -297,7 +297,7 @@ FF.pages = FF.pages || {};
         <button class="seg-btn" data-tab="achieve">🏅 Achievement history</button>
         <button class="seg-btn" data-tab="tl">👥 TL rollup</button>
       </div>
-      <div id="tg-body">${U.spinner('Load ho raha hai…')}</div>`;
+      <div id="tg-body">${U.spinner('Loading…')}</div>`;
     const seg = U.$('#tg-tab', root);
     const paintSeg = () => U.$$('[data-tab]', seg).forEach((b) => b.classList.toggle('on', b.dataset.tab === view.tab));
     paintSeg();
@@ -312,7 +312,7 @@ FF.pages = FF.pages || {};
   async function mount(root) {
     const body = U.$('#tg-body', root);
     if (!body) return;
-    body.innerHTML = U.spinner('Load ho raha hai…');
+    body.innerHTML = U.spinner('Loading…');
     try {
       if (view.tab === 'achieve') await mountAchieve(root);
       else if (view.tab === 'tl') await mountTl(root);
@@ -327,7 +327,7 @@ FF.pages = FF.pages || {};
         <div class="finder-row">
           <label>📅 Month <select class="input" id="tg-ym"></select></label>
           <div class="seg" id="tg-source"><button class="seg-btn ${view.source === 'all' ? 'on' : ''}" data-src="all">All</button><button class="seg-btn ${view.source === 'ff' ? 'on' : ''}" data-src="ff">🟦 First Forward</button><button class="seg-btn ${view.source === 'gv' ? 'on' : ''}" data-src="gv">🟩 GV Partner</button></div>
-          <div class="finder-input"><span class="finder-ico">🔎</span><input class="input" id="tg-q" placeholder="Agent ya TL search…" value="${esc(view.q)}"><button class="btn mic-btn" id="tg-mic" title="🗣 Bol ke search karo" type="button">🎤</button></div>
+          <div class="finder-input"><span class="finder-ico">🔎</span><input class="input" id="tg-q" placeholder="Agent ya TL search…" value="${esc(view.q)}"><button class="btn mic-btn" id="tg-mic" title="🗣 Search by voice" type="button">🎤</button></div>
         </div>
         <div class="chip-row" id="tg-quick"><span class="dim small">Quick select:</span>
           <button class="chip" data-quick="top">🏆 Top 10</button><button class="chip" data-quick="low">🐢 Low issuance</button><button class="chip vc4" data-quick="vc4">VC4 heroes</button><button class="chip comm" data-quick="comm">Commercial players</button><button class="chip" data-quick="up">📈 Growth +</button><button class="chip" data-quick="down">📉 Growth −</button>
@@ -349,7 +349,7 @@ FF.pages = FF.pages || {};
           <small class="dim">Blank class unchanged rahegi · 0 se clear kar sakte ho</small>
         </div>
       </div>
-      <div id="tg-inner">${U.spinner('Agents aggregate ho rahe hain…')}</div>`;
+      <div id="tg-inner">${U.spinner('Aggregating agents…')}</div>`;
     const inner = U.$('#tg-inner', root);
 
     let P = null;
@@ -375,14 +375,14 @@ FF.pages = FF.pages || {};
       const kpis = `<div class="kpi-grid">
         <div class="kpi g9" data-kpi="scope=list&list=tg.rows&src=both"><div class="kpi-top"><span class="kpi-title">Agents (filter me)</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${U.fmt(rows.length)}</div><div class="kpi-foot">${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}</div></div>
         <div class="kpi g1" data-kpi="scope=list&list=tg.with&src=both"><div class="kpi-top"><span class="kpi-title">Targets set</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${U.fmt(withT.length)}</div><div class="kpi-foot">Total target <b>${U.fmt(totalTarget)}</b> tags</div></div>
-        <div class="kpi g6" data-kpi="scope=list&list=tg.with&src=both"><div class="kpi-top"><span class="kpi-title">Issuance (with target)</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${U.fmt(totalCur)}</div><div class="kpi-foot">${totalTarget ? `<b>${U.fmtPct((totalCur / totalTarget) * 100, 0)}</b> of target · ${isCurMonth ? 'MTD' : 'full month'}` : 'Target set karo'}</div></div>
+        <div class="kpi g6" data-kpi="scope=list&list=tg.with&src=both"><div class="kpi-top"><span class="kpi-title">Issuance (with target)</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${U.fmt(totalCur)}</div><div class="kpi-foot">${totalTarget ? `<b>${U.fmtPct((totalCur / totalTarget) * 100, 0)}</b> of target · ${isCurMonth ? 'MTD' : 'full month'}` : 'Set a target'}</div></div>
         <div class="kpi g5" data-kpi="scope=list&list=tg.achieved&src=both"><div class="kpi-top"><span class="kpi-title">Achieved</span><span class="kpi-icon">✅</span></div><div class="kpi-value">${U.fmt(achieved)}</div><div class="kpi-foot">${withT.length ? `${U.fmtPct(U.pctOf(achieved, withT.length), 0)} of targets` : '—'}</div></div>
       </div>`;
       const stats = watch.ready && isCurMonth ? segStats() : null;
       if (stats) FF.perfWatch.ensureCss();
       const chipsBlock = !isCurMonth ? '' : stats
         ? `<section class="card"><div class="pw-head"><h3>🔎 Performance segments <span class="dim small">· ${esc(srcLbl)} · click a chip → agents list below, set targets right there</span></h3><div class="btn-row"><label class="small dim">High / de-growth <select data-tg-hg>${[25, 50, 100].map((v) => `<option value="${v}" ${view.hg === v ? 'selected' : ''}>±${v}%</option>`).join('')}</select></label>${view.seg !== 'all' ? '<button class="btn small" data-pw-clear>✕ Show all</button>' : ''}</div></div><div class="card-body">${FF.perfWatch.chipsHtml(stats.counts, stats.sums, view.seg, view.hg)}</div></section>`
-        : `<section class="card"><div class="card-body">${U.spinner('Performance chips load ho rahe hain…')}</div></section>`;
+        : `<section class="card"><div class="card-body">${U.spinner('Performance chips loading…')}</div></section>`;
       const tlList = tlOptions();
       if (view.tl && view.tl !== '__direct__' && !tlList.some((t) => norm(t) === norm(view.tl))) view.tl = '';
       const hasDirect = baseRows().some(isDirectTl);
@@ -424,9 +424,9 @@ FF.pages = FF.pages || {};
       inner.innerHTML = `${kpis}
         ${chipsBlock}
         ${card(`🎯 Target table <span class="dim">· ${U.fmt(rows.length)} agents · ${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}${isCurMonth ? ' (MTD)' : ''}</span>`,
-        rows.length ? `${ctlRow}<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th><label class="check"><input type="checkbox" id="tg-all" ${rows.length && rows.every((r) => selected.has(r.key)) ? 'checked' : ''}></label></th>${sth('name', 'Agent / TL')}<th>Source</th>${sth('last', 'Last month', 'num')}${sth('cur', esc(U.labelYM(view.ym)), 'num')}${sth('vc4', 'VC4', 'num')}${sth('vc20', 'VC20', 'num')}${sth('vc5p', 'VC5+', 'num')}${sth('comm', 'All Comm', 'num', 'All Commercial = VC20 + VC5+ (NVC4)')}${sth('growth', 'Growth', 'num')}${sth('target', 'Overall target', 'num')}<th class="num">VC4 target</th><th class="num">VC20 target</th><th class="num">VC5+ target</th>${sth('progress', 'Progress')}<th>Goal · Save</th></tr></thead><tbody>${rows.slice(0, view.show || 150).map(rowHtml).join('')}</tbody></table></div>${rows.length > (view.show || 150) ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" data-tg-more>⬇ More ${U.fmt(Math.min(250, rows.length - (view.show || 150)))} show rows (${U.fmt(rows.length - (view.show || 150))} baaki)</button></div>` : ''}` : `${ctlRow}<div class="empty-state">Koi agent match nahi hua — filter badlo.</div>`,
+        rows.length ? `${ctlRow}<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th><label class="check"><input type="checkbox" id="tg-all" ${rows.length && rows.every((r) => selected.has(r.key)) ? 'checked' : ''}></label></th>${sth('name', 'Agent / TL')}<th>Source</th>${sth('last', 'Last month', 'num')}${sth('cur', esc(U.labelYM(view.ym)), 'num')}${sth('vc4', 'VC4', 'num')}${sth('vc20', 'VC20', 'num')}${sth('vc5p', 'VC5+', 'num')}${sth('comm', 'All Comm', 'num', 'All Commercial = VC20 + VC5+ (NVC4)')}${sth('growth', 'Growth', 'num')}${sth('target', 'Overall target', 'num')}<th class="num">VC4 target</th><th class="num">VC20 target</th><th class="num">VC5+ target</th>${sth('progress', 'Progress')}<th>Goal · Save</th></tr></thead><tbody>${rows.slice(0, view.show || 150).map(rowHtml).join('')}</tbody></table></div>${rows.length > (view.show || 150) ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" data-tg-more>⬇ More ${U.fmt(Math.min(250, rows.length - (view.show || 150)))} show rows (${U.fmt(rows.length - (view.show || 150))} remaining)</button></div>` : ''}` : `${ctlRow}<div class="empty-state">No agent matched — change the filter.</div>`,
         `<button class="btn small" id="tg-select-page">☑ Visible select</button><button class="btn small" id="tg-clear-sel">✕ Selection clear</button><button class="btn small primary" id="tg-save" ${FF.auth.isAdmin() ? '' : 'disabled title="Admin only"'}>💾 Save targets</button><button class="btn small" id="tg-xlsx">⬇ Excel</button>`)}
-        <p class="dim small"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b>. Overall aur class-wise targets month <b>${esc(U.labelYM(view.ym, true))}</b> ke liye settings me save hote hain (Google Sheet storage backup ke saath). Existing progress bar overall target use karta hai; Home par VC4 / VC20 / VC5+ achievement inke separate targets se niklega. ${FF.auth.isAdmin() ? '' : '<b>Save sirf admin kar sakta hai.</b>'}</p>`;
+        <p class="dim small"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b>. Overall aur class-wise targets month <b>${esc(U.labelYM(view.ym, true))}</b> ke liye settings me save hote hain (Google Sheet storage backup ke saath). Existing progress bar overall target use karta hai; Home par VC4 / VC20 / VC5+ achievement inke separate targets se niklega. ${FF.auth.isAdmin() ? '' : '<b>Only an admin can save.</b>'}</p>`;
       const cnt = U.$('#tg-sel-count', body);
       if (cnt) cnt.textContent = selected.size ? `${selected.size} selected` : '';
     };
@@ -455,7 +455,7 @@ FF.pages = FF.pages || {};
       if (q) {
         const picks = quickList(q.dataset.quick);
         selected = new Set(picks.map((r) => r.key));
-        U.toast(`${picks.length} agents select hue ✓ — ab bulk target apply karo`, 'ok');
+        U.toast(`${picks.length} agents selected ✓ — now apply the bulk target`, 'ok');
         draw(); return;
       }
       if (e.target.closest('#tg-all')) { const on = e.target.closest('#tg-all').checked; filteredRows().forEach((r) => { if (on) selected.add(r.key); else selected.delete(r.key); }); draw(); return; }
@@ -476,16 +476,16 @@ FF.pages = FF.pages || {};
       const one = e.target.closest('[data-save1]');
       if (one) {
         const k = one.dataset.save1;
-        U.withButtonBusy(one, async () => { const ok = await saveOne(k, body); if (ok) { U.toast('✓ Target save ho gaya', 'ok'); } redrawRow(k); }, 'Saving…');
+        U.withButtonBusy(one, async () => { const ok = await saveOne(k, body); if (ok) { U.toast('✓ Target saved', 'ok'); } redrawRow(k); }, 'Saving…');
         return;
       }
       const activeBulk = e.target.closest('[data-active-bulk]');
       if (activeBulk) {
         const rows = activeBulk.dataset.activeBulk === 'sel' ? list.filter((r) => selected.has(r.key)) : filteredRows();
         const inactive = rows.filter((r) => r.cur <= 0);
-        if (!inactive.length) return U.toast('Is list me koi inactive (0 issuance) agent nahi', 'err');
+        if (!inactive.length) return U.toast('No inactive (0 issuance) agent in this list', 'err');
         inactive.forEach((r) => goalDrafts.set(r.key, 'active'));
-        U.withButtonBusy(activeBulk, async () => { const ok = await persistKeys(inactive.map((r) => r.key), true); if (ok) { U.toast(`⚡ ${inactive.length} agents ka Active goal save ho gaya`, 'ok'); draw(); } }, 'Saving…');
+        U.withButtonBusy(activeBulk, async () => { const ok = await persistKeys(inactive.map((r) => r.key), true); if (ok) { U.toast(`⚡ ${inactive.length} the Active goal of the agents was saved`, 'ok'); draw(); } }, 'Saving…');
         return;
       }
       const saveBtn = e.target.closest('#tg-save');
@@ -494,15 +494,15 @@ FF.pages = FF.pages || {};
       const apply = e.target.closest('#tg-bulk-apply');
       if (apply) {
         const v = Number(U.$('#tg-bulk', body).value) || 0;
-        if (!selected.size) return U.toast('Pehle agents select karo (Quick select ya checkbox)', 'err');
-        if (!v) return U.toast('Target value daalo', 'err');
+        if (!selected.size) return U.toast('Select agents first (Quick select or checkbox)', 'err');
+        if (!v) return U.toast('Enter the target value', 'err');
         selected.forEach((k) => targetDrafts.set(k, v));
         U.toast(`${selected.size} agents ko overall target ${U.fmt(v)} set hua — Save dabana mat bhoolna`, 'ok');
         draw(); return;
       }
       if (e.target.closest('#tg-bulk-all')) {
         const v = Number(U.$('#tg-bulk', body).value) || 0;
-        if (!v) return U.toast('Target value daalo', 'err');
+        if (!v) return U.toast('Enter the target value', 'err');
         filteredRows().forEach((r) => targetDrafts.set(r.key, v));
         draw(); return;
       }
@@ -511,7 +511,7 @@ FF.pages = FF.pages || {};
           const input = U.$(`#tg-bulk-${c.key}`, body);
           return { key: c.key, value: input && input.value !== '' ? Math.max(0, Math.floor(Number(input.value) || 0)) : null };
         }).filter((x) => x.value !== null);
-        if (!values.length) { U.toast('VC4 / VC20 / VC5+ me kam se kam ek target daalo', 'err'); return; }
+        if (!values.length) { U.toast('Enter at least one target in VC4 / VC20 / VC5+', 'err'); return; }
         rows.forEach((r) => {
           const ct = classTargetsFor(r.key);
           values.forEach((x) => { ct[x.key] = x.value; });
@@ -521,7 +521,7 @@ FF.pages = FF.pages || {};
         draw();
       };
       if (e.target.closest('#tg-bulk-class-apply')) {
-        if (!selected.size) return U.toast('Pehle agents select karo (Quick select ya checkbox)', 'err');
+        if (!selected.size) return U.toast('Select agents first (Quick select or checkbox)', 'err');
         applyClassBulk(list.filter((r) => selected.has(r.key))); return;
       }
       if (e.target.closest('#tg-bulk-class-all')) { applyClassBulk(filteredRows()); return; }
@@ -556,10 +556,10 @@ FF.pages = FF.pages || {};
   // ================================ 🏅 TAB 2: achievement history ======================================
   async function mountAchieve(root) {
     const body = U.$('#tg-body', root);
-    body.innerHTML = U.spinner('Achievement history ban rahi hai…');
+    body.innerHTML = U.spinner('Building the achievement history…');
     const all = allSavedTargets();
     if (!all.length) {
-      body.innerHTML = `<div class="empty-state">🏅 Abhi koi saved target nahi hai.<br><span class="dim small">🎯 Targets tab me jaake agents ko targets do — phir yahan month-by-month achievement history dikhegi.</span></div>`;
+      body.innerHTML = `<div class="empty-state">🏅 There is no saved target yet.<br><span class="dim small">🎯 Go to the Targets tab and give targets to agents — then the month-by-month achievement history will show here.</span></div>`;
       return;
     }
     const [agentsR, masterR] = await Promise.allSettled([S.need('agents'), G.enabled() ? G.need('master') : Promise.resolve([])]);
@@ -629,7 +629,7 @@ FF.pages = FF.pages || {};
           return `<tr><td><b>${esc(U.labelYM(r.ym, true))}</b></td><td><b>${esc(r.agent)}</b><br><small class="dim">${esc(r.tl)}</small></td><td>${r.src === 'ff' ? '<span class="badge indigo">FF</span>' : '<span class="badge teal">GV</span>'}</td><td class="num">${U.fmt(r.target)}</td><td class="num"><b>${U.fmt(r.actual)}</b></td><td style="min-width:120px">${bar}<small class="dim">${r.p === null ? '—' : Math.round(r.p)}%</small></td><td>${ok ? '<b>✅ Achieved</b>' : '<span class="dim">❌ Missed</span>'}</td></tr>`;
         }).join('')}</tbody></table></div>`,
         `<button class="btn small" id="ach-xlsx">⬇ Excel</button>`)}
-      <p class="dim small">Achievement = actual issuance ÷ target. Current month MTD hai — baaki months full-month. Naye targets save karne par history apne aap update hoti hai.</p>`;
+      <p class="dim small">Achievement = actual issuance ÷ target. Current month MTD hai — remaining months full-month. Naye targets save karne par history apne aap update hoti hai.</p>`;
     U.$('#ach-xlsx', body).addEventListener('click', excel);
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go-month]');
@@ -647,7 +647,7 @@ FF.pages = FF.pages || {};
           <label>Sort <select class="input" id="tl-sort"><option value="cur">Issuance (high → low)</option><option value="pct">Achievement %</option><option value="growth">Growth %</option><option value="target">Target size</option><option value="agents">Agents count</option></select></label>
         </div>
       </div>
-      <div id="tl-inner">${U.spinner('TL-wise rollup ban raha hai…')}</div>`;
+      <div id="tl-inner">${U.spinner('Building the TL-wise rollup…')}</div>`;
     let P = null;
     try { P = await prep(); } catch (err) { U.$('#tl-inner', body).innerHTML = U.errorBox(err, 'data-action="refresh"'); return; }
     if (!root.isConnected) return;
@@ -678,7 +678,7 @@ FF.pages = FF.pages || {};
       if (goalsOn) arr.forEach((g) => { g.goal = goalMap.get(g.tl) || 0; });
       const goalCell = (g) => {
         if (!goalsOn) return '';
-        if (FF.auth.isAdmin()) return `<input class="input" type="number" min="0" style="width:96px" data-tlgoal="${esc(g.tl)}" value="${g.goal || ''}" title="TL ka is mahine ka goal (0 = none)">`;
+        if (FF.auth.isAdmin()) return `<input class="input" type="number" min="0" style="width:96px" data-tlgoal="${esc(g.tl)}" value="${g.goal || ''}" title="TL ka this month ka goal (0 = none)">`;
         return g.goal ? `<b>${U.fmt(g.goal)}</b><br><small class="dim">${U.fmtPct((g.cur / g.goal) * 100, 0)}</small>` : '<span class="dim">—</span>';
       };
       const sorters = {
@@ -693,12 +693,12 @@ FF.pages = FF.pages || {};
       const totCur = U.sum(arr, (g) => g.cur), totTarget = U.sum(arr, (g) => g.target);
       inner.innerHTML = `<div class="kpi-grid">
           <div class="kpi g9"><div class="kpi-top"><span class="kpi-title">TLs</span><span class="kpi-icon">👥</span></div><div class="kpi-value">${U.fmt(arr.length)}</div><div class="kpi-foot">${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}</div></div>
-          <div class="kpi g6"><div class="kpi-top"><span class="kpi-title">Team issuance</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${U.fmt(totCur)}</div><div class="kpi-foot">${totTarget ? `${U.fmtPct((totCur / totTarget) * 100, 0)} of total target ${U.fmt(totTarget)}` : 'Target set nahi hai'}</div></div>
+          <div class="kpi g6"><div class="kpi-top"><span class="kpi-title">Team issuance</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${U.fmt(totCur)}</div><div class="kpi-foot">${totTarget ? `${U.fmtPct((totCur / totTarget) * 100, 0)} of total target ${U.fmt(totTarget)}` : 'Target is not set'}</div></div>
           <div class="kpi g5"><div class="kpi-top"><span class="kpi-title">Team targets achieved</span><span class="kpi-icon">✅</span></div><div class="kpi-value">${U.fmt(U.sum(arr, (g) => g.achieved))}</div><div class="kpi-foot">${U.fmt(U.sum(arr, (g) => g.withTarget))} targets set the</div></div>
           <div class="kpi g1"><div class="kpi-top"><span class="kpi-title">Top TL</span><span class="kpi-icon">🏆</span></div><div class="kpi-value" style="font-size:18px">${arr.length ? esc(arr.sort((a, b) => b.cur - a.cur)[0].tl) : '—'}</div><div class="kpi-foot">Issuance leaderboard</div></div>
         </div>
         ${card(`👥 TL-wise rollup <span class="dim">· ${esc(U.labelYM(view.ym))}${view.ym === P.cur ? ' (MTD)' : ''}</span>`,
-        arr.length ? `<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th>#</th><th>Team Leader</th><th class="num">Agents</th><th class="num">Target</th><th class="num">Issuance</th><th style="min-width:130px">Achievement</th><th class="num">Last month</th><th class="num">Growth</th><th class="num">Targets achieved</th>${goalsOn ? '<th class="num">🎯 TL goal</th>' : ''}</tr></thead><tbody>${(() => { const sorted = [...arr].sort((a, b) => b.cur - a.cur); return arr.map((g) => { const rank = sorted.indexOf(g); const bar = g.target ? `<div class="tgt-track"><div class="tgt-fill ${(g.p || 0) >= 100 ? 'ok' : (g.p || 0) >= 60 ? 'mid' : 'low'}" style="width:${Math.min(100, g.p || 0)}%"></div></div><small class="dim">${Math.round(g.p || 0)}%</small>` : '<span class="dim">no target</span>'; const gr = g.growth === null ? '<span class="dim">new</span>' : U.deltaHtml(g.growth, { decimals: 0 }); return `<tr><td>${rank < 3 ? medals[rank] : rank + 1}</td><td><b>${esc(g.tl)}</b></td><td class="num">${U.fmt(g.agents)}</td><td class="num">${g.target ? U.fmt(g.target) : '<span class="dim">—</span>'}</td><td class="num"><b>${U.fmt(g.cur)}</b><br><small class="dim" title="VC4 · VC20 · VC5+ (All Comm = VC20 + VC5+)">V4 ${U.fmt(g.vc4)} · V20 ${U.fmt(g.vc20)} · V5+ ${U.fmt(g.vc5p)}</small></td><td>${bar}</td><td class="num">${U.fmt(g.last)}</td><td class="num">${gr}</td><td class="num">${g.withTarget ? `${g.achieved}/${g.withTarget}` : '<span class="dim">—</span>'}</td>${goalsOn ? `<td class="num">${goalCell(g)}</td>` : ''}</tr>`; }).join(''); })()}</tbody></table></div>` : '<div class="empty-state">Is month me koi data nahi mila.</div>',
+        arr.length ? `<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th>#</th><th>Team Leader</th><th class="num">Agents</th><th class="num">Target</th><th class="num">Issuance</th><th style="min-width:130px">Achievement</th><th class="num">Last month</th><th class="num">Growth</th><th class="num">Targets achieved</th>${goalsOn ? '<th class="num">🎯 TL goal</th>' : ''}</tr></thead><tbody>${(() => { const sorted = [...arr].sort((a, b) => b.cur - a.cur); return arr.map((g) => { const rank = sorted.indexOf(g); const bar = g.target ? `<div class="tgt-track"><div class="tgt-fill ${(g.p || 0) >= 100 ? 'ok' : (g.p || 0) >= 60 ? 'mid' : 'low'}" style="width:${Math.min(100, g.p || 0)}%"></div></div><small class="dim">${Math.round(g.p || 0)}%</small>` : '<span class="dim">no target</span>'; const gr = g.growth === null ? '<span class="dim">new</span>' : U.deltaHtml(g.growth, { decimals: 0 }); return `<tr><td>${rank < 3 ? medals[rank] : rank + 1}</td><td><b>${esc(g.tl)}</b></td><td class="num">${U.fmt(g.agents)}</td><td class="num">${g.target ? U.fmt(g.target) : '<span class="dim">—</span>'}</td><td class="num"><b>${U.fmt(g.cur)}</b><br><small class="dim" title="VC4 · VC20 · VC5+ (All Comm = VC20 + VC5+)">V4 ${U.fmt(g.vc4)} · V20 ${U.fmt(g.vc20)} · V5+ ${U.fmt(g.vc5p)}</small></td><td>${bar}</td><td class="num">${U.fmt(g.last)}</td><td class="num">${gr}</td><td class="num">${g.withTarget ? `${g.achieved}/${g.withTarget}` : '<span class="dim">—</span>'}</td>${goalsOn ? `<td class="num">${goalCell(g)}</td>` : ''}</tr>`; }).join(''); })()}</tbody></table></div>` : '<div class="empty-state">No data found for this month.</div>',
         `${FF.auth.isAdmin() && goalsOn ? '<button class="btn small primary" id="tl-goal-save" title="Upar goal column me numbers daal ke yahan Save karo">💾 Save TL goals</button>' : ''}<button class="btn small" id="tl-xlsx">⬇ Excel</button>`)}
         <p class="dim small">Jo agents kisi TL ke under nahi hain wo <b>🚫 Direct Agent</b> group me dikhte hain (FF rule: TL Name APS · GV rule: TL ID + TL Name blank). Leaderboard issuance ke hisaab se ranked hai.</p>`;
     };

@@ -54,7 +54,7 @@ FF.pages = FF.pages || {};
     const o = opts || {};
     const src = o.rows || visible();
     const rows = (o.ym ? src.filter((r) => r.months[o.ym]) : src).slice(0, 1200);
-    if (!rows.length) { U.toast('Koi customer nahi', 'warn'); return; }
+    if (!rows.length) { U.toast('No customers', 'warn'); return; }
     const all = [];
     const label = btn.textContent;
     try {
@@ -67,7 +67,7 @@ FF.pages = FF.pages || {};
       const keep = o.ym ? all.filter((t) => t.ym === o.ym) : all;
       downloadCsv(`multiple-customer-eir-tags${o.ym ? '-' + o.ym : ''}${o.tag ? '-' + o.tag : ''}-${U.stamp ? U.stamp() : Date.now()}.csv`, TAG_HEAD, keep.map(tagRow));
       U.toast(`${U.fmt(keep.length)} tags download hue`, 'ok');
-      if (src.length > rows.length) U.toast(`Pehle ${rows.length} customers ke tags download hue — filter laga kar baaki lo`, 'warn');
+      if (src.length > rows.length) U.toast(`Pehle ${rows.length} customers ke tags download hue — filter laga kar remaining lo`, 'warn');
     } catch (err) { U.toast(String((err && err.message) || err), 'err'); }
     finally { btn.disabled = false; btn.textContent = label; }
   }
@@ -77,7 +77,7 @@ FF.pages = FF.pages || {};
     const r = state.data && state.data.rows.find((x) => x.id === id);
     const title = `Customer ${id}`;
     const open = (body) => { if (FF.app && FF.app.openDrawer) FF.app.openDrawer({ kicker: '👥 Multiple Customer ID', title, sub: r ? `${U.fmt(r.total)} tags · ${esc(r.agentName || 'agent naam nahi')} · ${esc(r.channel)}` : '', body }); };
-    open(U.spinner ? U.spinner('EIR se tags aa rahe hain…') : 'Loading…');
+    open(U.spinner ? U.spinner('Tags are loading from EIR…') : 'Loading…');
     try {
       const tags = await fetchTags([id]);
       const body = `<div class="mc-drawer-bar"><button class="btn small primary" data-mc-tagcsv="${esc(id)}">⬇ CSV</button><span class="dim small">${U.fmt(tags.length)} tags</span></div>
@@ -87,8 +87,8 @@ FF.pages = FF.pages || {};
       state.lastTags = { id, tags };
     } catch (err) {
       const m = String((err && err.message) || err);
-      const msg = /abort|timeout|timed out/i.test(m) ? 'EIR sheet abhi slow hai (Google ne der ki)' : m;
-      open(`<p class="dim">❌ ${esc(msg)}</p><p><button class="btn small primary" data-mc-open="${esc(id)}">↻ Retry try karo</button></p>`);
+      const msg = /abort|timeout|timed out/i.test(m) ? 'The EIR sheet is slow right now (Google delayed)' : m;
+      open(`<p class="dim">❌ ${esc(msg)}</p><p><button class="btn small primary" data-mc-open="${esc(id)}">↻ Try Retry</button></p>`);
     }
   }
   document.addEventListener('click', (e) => {
@@ -122,14 +122,14 @@ FF.pages = FF.pages || {};
       <div class="mc-tiles">
         ${tile('t1', U.fmt(s.customers), 'Customers (2+ tags)')}
         ${tile('t2', U.fmt(s.tags), 'Total tags (EIR)')}
-        ${tile('t3', U.fmt(s.gvResolved), 'Agent GV Master se mila')}
-        ${tile('t4', U.fmt(s.blankLeft), 'Agent naam nahi mila')}
+        ${tile('t3', U.fmt(s.gvResolved), 'Agent found from GV Master')}
+        ${tile('t4', U.fmt(s.blankLeft), 'Agent naam not found')}
       </div>
       <div class="card"><div class="card-body">
         <div class="mcu-bar">
           <input class="input" data-mc-q placeholder="Customer ID / agent name / ID" value="${esc(state.q)}">
           <select class="input" data-mc-ch>
-            ${[['', 'Sab channel'], ['FF', '🟦 FF'], ['GV', '🟩 GV'], ['FF + GV', '🔗 FF + GV'], ['none', '❔ Agent naam nahi']].map(([v, l]) => `<option value="${v}"${state.ch === v ? ' selected' : ''}>${l}</option>`).join('')}
+            ${[['', 'Sab channel'], ['FF', '🟦 FF'], ['GV', '🟩 GV'], ['FF + GV', '🔗 FF + GV'], ['none', '❔ No agent name']].map(([v, l]) => `<option value="${v}"${state.ch === v ? ' selected' : ''}>${l}</option>`).join('')}
           </select>
           <select class="input" data-mc-min>
             ${[2, 3, 5, 10, 20, 50].map((n) => `<option value="${n}"${state.min === n ? ' selected' : ''}>${n}+ tags</option>`).join('')}
@@ -144,9 +144,9 @@ FF.pages = FF.pages || {};
         <div class="table-wrap mc-wrap"><table class="tbl compact mc-tbl">
           <thead><tr><th class="mc-chk"><input type="checkbox" data-mc-all title="Sab (dikhne wale) select" ${rows.length && rows.slice(0, state.shown).every((r) => state.sel.has(r.id)) ? 'checked' : ''}></th><th>#</th>${headCell('id', 'Legacy Customer ID')}${months.map((m) => headCell(`m:${m}`, esc(ymLabel(m)), true)).join('')}${headCell('total', 'Total', true)}${headCell('agentName', 'Agent name')}${headCell('agentId', 'Agent ID')}${headCell('tlName', 'TL name')}${headCell('channel', 'Channel')}${headCell('source', 'Source')}</tr></thead>
           <tbody>${rows.slice(0, state.shown).map((r, i) => `<tr class="${state.sel.has(r.id) ? 'mc-on' : ''}"><td class="mc-chk"><input type="checkbox" data-mc-pick="${esc(r.id)}" ${state.sel.has(r.id) ? 'checked' : ''}></td><td class="dim">${i + 1}</td><td class="mono">${esc(r.id)}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '<span class="dim">·</span>'}</td>`).join('')}<td class="num"><button type="button" class="mc-total" data-mc-open="${esc(r.id)}" title="Tags dekho">${U.fmt(r.total)}</button></td><td>${r.agentName ? esc(r.agentName) : '<span class="dim">—</span>'}${r.agents > 1 ? ` <small class="mc-more" title="Is customer ke tags ${r.agents} agents ne issue kiye">+${r.agents - 1}</small>` : ''}</td><td class="mono">${esc(r.agentId || '—')}</td><td>${r.tlName ? esc(r.tlName) : '<span class="dim">—</span>'}</td><td>${chBadge(r.channel)}</td><td class="small dim">${esc(r.source)}</td></tr>`).join('')}</tbody>
-          <tfoot><tr class="mcu-foot"><td></td><td></td><td>Total <small class="dim">click = CSV</small></td>${totals.map((t, i) => `<td class="num">${t ? `<button type="button" class="mc-ftot" data-mc-ym="${esc(months[i])}" title="${esc(ymLabel(months[i]))} ke saare tags — CSV">${U.fmt(t)}</button>` : '0'}</td>`).join('')}<td class="num"><button type="button" class="mc-ftot all" data-mc-ym="" title="Saare tags — CSV">${U.fmt(U.sum(rows, (r) => r.total))}</button></td><td colspan="5"></td></tr></tfoot>
+          <tfoot><tr class="mcu-foot"><td></td><td></td><td>Total <small class="dim">click = CSV</small></td>${totals.map((t, i) => `<td class="num">${t ? `<button type="button" class="mc-ftot" data-mc-ym="${esc(months[i])}" title="${esc(ymLabel(months[i]))} all tags — CSV">${U.fmt(t)}</button>` : '0'}</td>`).join('')}<td class="num"><button type="button" class="mc-ftot all" data-mc-ym="" title="All tags — CSV">${U.fmt(U.sum(rows, (r) => r.total))}</button></td><td colspan="5"></td></tr></tfoot>
         </table></div>
-        ${rows.length > state.shown ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-mc-more>⬇ More ${U.fmt(Math.min(PAGE, rows.length - state.shown))} dikhao (${U.fmt(rows.length - state.shown)} baaki)</button></div>` : ''}
+        ${rows.length > state.shown ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-mc-more>⬇ More ${U.fmt(Math.min(PAGE, rows.length - state.shown))} dikhao (${U.fmt(rows.length - state.shown)} remaining)</button></div>` : ''}
         <p class="dim small" style="margin-top:8px">Total par click = us customer ke saare EIR tags. Agent: EIR ka issuing agent (sabse zyada tags wala); naam khaali ho to GV Master (Tag ID / VRN) se.</p>
       </div></div>`;
     if (FF.app && FF.app.enhanceTables) { /* custom sort chahiye — global enhancer nahi */ }
@@ -161,7 +161,7 @@ FF.pages = FF.pages || {};
         paint();
         await new Promise((r) => setTimeout(r, 3000));
       }
-      if (!state.data) state.err = 'Abhi ban raha hai — thodi der baad 🔄 Refresh dabao.';
+      if (!state.data) state.err = 'Being built now — press 🔄 Refresh in a while.';
     } catch (e) { state.err = (e && e.message) || 'Did not load'; }
     state.busy = false; paint();
   }

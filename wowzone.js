@@ -7,7 +7,7 @@
      🚨 Anomaly Radar      — spike · crash · naya star · wrong-VRN burst · stale data · dup tags
      🧾 Agent Report Card  — school report-card style monthly card (grades + auto remarks + sign)
      🎖️ Level-Up Ceremony  — promotion par fullscreen golden ceremony + trumpet + confetti
-     📅 Aaj Ka Din         — "pichhle saal/mahine isi din" memories
+     📅 Aaj Ka Din         — "pichhle saal/months isi din" memories
      🎨 Theme Packs        — Neon · Glass · Diwali · Gold · Mono (ek click)
      🟢 Live Tab Heartbeat — tab title me live pulse, doosre tab me kaam karte hue bhi
      💬 Chat Charts        — assistant se "last 7 days ka graph" → chat me hi chart
@@ -26,7 +26,7 @@ FF.pages = FF.pages || {};
   };
   /** Feature flag — Settings → Features se on/off (default ON). */
   const featOn = (key) => !(FF.config && FF.config.feat && FF.config.feat(key) === false);
-  const disabled = (key, label) => `<div class="empty-state">\u{1F512} ${esc(label)} abhi Settings → 🎛 Features me band hai.<br><small class="dim">Admin wahan se ON kar sakta hai (key: <code>${esc(key)}</code>).</small></div>`;
+  const disabled = (key, label) => `<div class="empty-state">\u{1F512} ${esc(label)} it is currently off in Settings → 🎛 Features.<br><small class="dim">The admin can turn it ON from there (key: <code>${esc(key)}</code>).</small></div>`;
   const head = (icon, title, sub, actions) => `<div class="page-head"><div><h1>${icon} ${esc(title)}</h1><p class="sub">${sub || ''}</p></div><div class="head-actions">${actions || ''}<button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>`;
   const card = (title, body, right) => `<section class="card"><div class="card-head"><h3>${title}</h3>${right ? `<div class="card-right">${right}</div>` : ''}</div><div class="card-body">${body}</div></section>`;
   const metric = (label, value, foot, tone, icon) => `<div class="ins-metric" ${tone ? `data-tone="${tone}"` : ''}>${icon ? `<span class="ins-metric-icon">${icon}</span>` : ''}<small>${esc(label)}</small><b>${value}</b><span>${foot || '&nbsp;'}</span><span class="ins-metric-tap">🔎 Full data ↗</span></div>`;
@@ -147,7 +147,7 @@ FF.pages = FF.pages || {};
       ${metrics([
       { label: `${year} total tags`, value: U.fmt(total), foot: `${U.fmt(activeDays)} active din · avg ${U.fmt(activeDays ? total / activeDays : 0)}/din`, tone: 'g1', icon: '🏷️' },
       { label: 'Best day', value: U.fmt(best[1]), foot: best[0] ? `${U.labelDateKey(best[0], true)} · ${U.weekday(U.fromDateKey(best[0]))}` : '—', tone: 'g4', icon: '🥇' },
-      { label: 'Current streak', value: `${U.fmt(streak)} <small>din</small>`, foot: streak ? 'lagatar active din (aaj se peeche)' : 'aaj koi activity nahi', tone: streak ? 'g9' : 'g7', icon: '🔥' },
+      { label: 'Current streak', value: `${U.fmt(streak)} <small>din</small>`, foot: streak ? 'lagatar active din (aaj se peeche)' : 'no activity today', tone: streak ? 'g9' : 'g7', icon: '🔥' },
       { label: 'Longest streak', value: `${U.fmt(longest)} <small>din</small>`, foot: `${year} ka sabse lamba active run`, tone: 'g6', icon: '⚡' },
       { label: 'Quiet days', value: U.fmt(dayVals.length - activeDays), foot: `${U.fmt(dayVals.length)} din ka calendar`, tone: 'g8', icon: '😴' },
       { label: 'Channel split', value: `${U.fmt(sum(ffDaily.filter((r) => (r.key || '').startsWith(String(year))), (r) => r.n))} <small>/ ${U.fmt(sum(gvDaily.filter((r) => (r.key || '').startsWith(String(year))), (r) => r.n))}</small>`, foot: 'FF tags / GV tags · EIR issuance', tone: 'g11', icon: '🔗' }
@@ -278,7 +278,7 @@ FF.pages = FF.pages || {};
     ])}
       ${card('🌌 Team constellation', networkGraph(rows, { maxAgents: 16 }), `<span class="dim small">TL par click → performance · agent par click → Agent 360</span>`)}
       ${card('🏅 TL-wise strength <span class="dim">(node size = tags · direct agents alag row)</span>', C.hbars({ items: [...U.groupSum(rows.filter((r) => !r.direct), (r) => clean(r.tlName) || 'Unassigned', (r) => r.n).entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([label, value]) => ({ label, value, sub: `${rows.filter((r) => !r.direct && (clean(r.tlName) || 'Unassigned') === label).length} agents`, attr: `data-link="#/performance?tl=${encodeURIComponent(label)}"` })).concat(directRows.length ? [{ label: '🚫 Direct Agents (no TL)', value: sum(directRows, (r) => r.n), sub: `${directRows.length} agents · dispatch exempt`, attr: 'data-link="#/directAgents"' }] : []), valueLabel: 'Tags' }))}
-      <p class="foot-note">Data: EIR agent-month rollup (FF + GV; GV master ID ${esc(FF.config.eir.gvMasterId || '5845036')}) · ${esc(U.labelYM(ym, true))} · orbit distance = activity share (zyada tags = centre ke paas).</p>`;
+      <p class="foot-note">Data: EIR agent-month rollup (FF + GV; GV master ID ${esc(FF.config.eir.gvMasterId || '5845036')}) · ${esc(U.labelYM(ym, true))} · orbit distance = activity share (zyada tags = centre with).</p>`;
     C.mount(root);
     bindNetwork(root);
   }
@@ -326,22 +326,22 @@ FF.pages = FF.pages || {};
       if (now > best && best >= 10) records.push({ name: o.name, tl: o.tl, now, best });
     });
     const fmtRows = (list, fn) => list.sort((a, b) => fn(b) - fn(a)).slice(0, 40).map((r) => `${r.name} (${r.tl || 'Direct'}) · ${fn(r)}`);
-    if (spikes.length) out.push({ id: 'spike', severity: 'medium', icon: '🚀', title: 'Sudden spike — issuance 3× se zyada', count: spikes.length, detail: `Pichhle mahine ke muqable is mahine 3 guna+ tags. Naye order / naya stock / bulk issuance ho sakti hai — verify karo.`, samples: fmtRows(spikes, (r) => r.pct), route: '#/performance' });
-    if (crashes.length) out.push({ id: 'crash', severity: 'high', icon: '📉', title: 'Activity crash — 50%+ drop', count: crashes.length, detail: 'Ye agents pichhle mahine active the, is mahine aadhe se bhi kam. Stock-out, chhutti ya churn ho sakta hai.', samples: fmtRows(crashes, (r) => r.drop).map((s, i) => `${s} · −${crashes.slice().sort((a, b) => b.drop - a.drop)[i].drop}%`), route: '#/dispatchPlan' });
-    if (stars.length) out.push({ id: 'star', severity: 'low', icon: '🌟', title: 'Naya dhamaka — pehli baar active', count: stars.length, detail: 'In agents ka koi past record nahi tha, is mahine seedha 15+ tags — welcome aur training follow-up.', samples: fmtRows(stars, (r) => r.now), route: '#/arena' });
-    if (records.length) out.push({ id: 'record', severity: 'low', icon: '🏆', title: 'Personal best todte hue', count: records.length, detail: 'Apne best month se aage nikal chuke hain — inko celebrate karo (Arena / Wall of Fame).', samples: fmtRows(records, (r) => r.now - r.best), route: '#/fame' });
+    if (spikes.length) out.push({ id: 'spike', severity: 'medium', icon: '🚀', title: 'Sudden spike — issuance 3× se zyada', count: spikes.length, detail: `3x+ tags this month compared with last month. It may be a new order / new stock / bulk issuance — verify.`, samples: fmtRows(spikes, (r) => r.pct), route: '#/performance' });
+    if (crashes.length) out.push({ id: 'crash', severity: 'high', icon: '📉', title: 'Activity crash — 50%+ drop', count: crashes.length, detail: 'These agents were active last month, and this month are below half. It could be a stock-out, leave or churn.', samples: fmtRows(crashes, (r) => r.drop).map((s, i) => `${s} · −${crashes.slice().sort((a, b) => b.drop - a.drop)[i].drop}%`), route: '#/dispatchPlan' });
+    if (stars.length) out.push({ id: 'star', severity: 'low', icon: '🌟', title: 'New surge — active for the first time', count: stars.length, detail: 'These agents had no past record, and this month jumped straight to 15+ tags — welcome and training follow-up.', samples: fmtRows(stars, (r) => r.now), route: '#/arena' });
+    if (records.length) out.push({ id: 'record', severity: 'low', icon: '🏆', title: 'Personal best todte hue', count: records.length, detail: 'Have surpassed their best month — celebrate them (Arena / Wall of Fame).', samples: fmtRows(records, (r) => r.now - r.best), route: '#/fame' });
 
     // 2) Wrong VRN burst (FF agent-class: vrnType WRONG)
     const wrongBy = new Map();
     agentClass.filter((r) => r.ym === cur && /wrong/i.test(r.vrnType || '')).forEach((r) => wrongBy.set(normName(r.name), (wrongBy.get(normName(r.name)) || 0) + r.n));
     const wrongTop = [...wrongBy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).filter(([, n]) => n >= 3);
-    if (wrongTop.length) out.push({ id: 'wrongvrn', severity: wrongTop.length >= 5 ? 'high' : 'medium', icon: '🧩', title: 'Wrong VRN burst', count: wrongTop.length, detail: 'In agents ke wrong-VRN tags count-worthy hain — data entry ya fitment issue ho sakta hai.', samples: wrongTop.map(([n, v]) => `${n} · ${v} wrong VRN`), route: '#/fastagChampions?metric=wrongVrn' });
+    if (wrongTop.length) out.push({ id: 'wrongvrn', severity: wrongTop.length >= 5 ? 'high' : 'medium', icon: '🧩', title: 'Wrong VRN burst', count: wrongTop.length, detail: 'The wrong-VRN tags of these agents are significant — could be a data entry or fitment issue.', samples: wrongTop.map(([n, v]) => `${n} · ${v} wrong VRN`), route: '#/fastagChampions?metric=wrongVrn' });
 
     // 3) Chassis share (fitment heavy cases)
     const chasBy = new Map();
     agentClass.filter((r) => r.ym === cur && /chassis/i.test(r.type || '')).forEach((r) => chasBy.set(normName(r.name), (chasBy.get(normName(r.name)) || 0) + r.n));
     const chasTop = [...chasBy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).filter(([, n]) => n >= 10);
-    if (chasTop.length) out.push({ id: 'chassis', severity: 'low', icon: '🔧', title: 'Chassis issuance high', count: chasTop.length, detail: 'Chassis tags (fitment) 10+ — vehicle onboarding ke naye cases, ops ko inform karo.', samples: chasTop.map(([n, v]) => `${n} · ${v} chassis`), route: '#/tagIssued' });
+    if (chasTop.length) out.push({ id: 'chassis', severity: 'low', icon: '🔧', title: 'Chassis issuance high', count: chasTop.length, detail: 'Chassis tags (fitment) 10+ — new vehicle onboarding cases, inform ops.', samples: chasTop.map(([n, v]) => `${n} · ${v} chassis`), route: '#/tagIssued' });
 
     // 4) GV side: zero stock but high priority (dispatch risk) + commission zero
     if (gvDaily.length) {
@@ -352,17 +352,17 @@ FF.pages = FF.pages || {};
         gvCurrent.set(key, (gvCurrent.get(key) || 0) + (Number(r.n) || 0));
       });
       const risk = rep.filter((r) => /high/i.test(r.priority || '') && Number(r.stockVc4) === 0);
-      if (risk.length) out.push({ id: 'gv-risk', severity: 'high', icon: '🚨', title: 'GV high-priority agents with ZERO VC4 stock', count: risk.length, detail: 'Priority High hai par VC4 stock 0 — dispatch turant chahiye warna issuance rukega.', samples: risk.slice(0, 40).map((r) => `${r.agentName} (${FF.config.isDirectAgent(r, 'gv') ? FF.config.directLabel(r, 'gv') : r.tlName}) · MTD ${U.fmt(gvCurrent.get(normName(r.agentName || r.agentId)) || 0)}`), route: '#/gvStockReport?view=dispatch' });
+      if (risk.length) out.push({ id: 'gv-risk', severity: 'high', icon: '🚨', title: 'GV high-priority agents with ZERO VC4 stock', count: risk.length, detail: 'Priority is High but VC4 stock is 0 — dispatch is needed immediately or issuance will stall.', samples: risk.slice(0, 40).map((r) => `${r.agentName} (${FF.config.isDirectAgent(r, 'gv') ? FF.config.directLabel(r, 'gv') : r.tlName}) · MTD ${U.fmt(gvCurrent.get(normName(r.agentName || r.agentId)) || 0)}`), route: '#/gvStockReport?view=dispatch' });
     }
 
-    // 5) Stale data — latest record kitne din purana
+    // 5) Stale data — latest record kitne din old
     const latestFf = daily.reduce((acc, r) => (r.key && (!acc || r.key > acc) ? r.key : acc), '');
     const latestGv = gvDaily.reduce((acc, r) => { const k = r.key || ''; return k && (!acc || k > acc) ? k : acc; }, '');
     const today = U.dateKey(new Date());
     const daysOld = (k) => (k ? Math.round((new Date(`${today}T00:00:00`) - new Date(`${k}T00:00:00`)) / 864e5) : null);
     const oldFf = daysOld(latestFf), oldGv = daysOld(latestGv);
     if ((oldFf !== null && oldFf >= 2) || (oldGv !== null && oldGv >= 2)) {
-      out.push({ id: 'stale', severity: (oldFf >= 3 || oldGv >= 3) ? 'high' : 'medium', icon: '🕒', title: 'Data stale — sheet sync check karo', count: 2, detail: 'Latest record 2+ din purana hai. Sheet me entry ruk gayi ho sakti hai.', samples: [`FF latest: ${latestFf || '—'} (${oldFf === null ? '—' : `${oldFf} din`})`, `GV latest: ${latestGv || '—'} (${oldGv === null ? '—' : `${oldGv} din`})`], route: '#/dataQuality' });
+      out.push({ id: 'stale', severity: (oldFf >= 3 || oldGv >= 3) ? 'high' : 'medium', icon: '🕒', title: 'Data is stale — check the sheet sync', count: 2, detail: 'The latest record is 2+ days old. Entries in the sheet may have stopped.', samples: [`FF latest: ${latestFf || '—'} (${oldFf === null ? '—' : `${oldFf} din`})`, `GV latest: ${latestGv || '—'} (${oldGv === null ? '—' : `${oldGv} din`})`], route: '#/dataQuality' });
     }
 
     // 6) Weekly pattern break — is hafte ka pace pichhle 4 hafte ke average se 35%+ neeche
@@ -386,22 +386,22 @@ FF.pages = FF.pages || {};
     const findings = await anomalyFindings();
     if (!root.isConnected) return;
     const high = findings.filter((f) => f.severity === 'high').length;
-    root.innerHTML = head('🚨', 'Anomaly Radar', 'Aaj kuch unusual hua? Spike, crash, naya dhamaka, wrong-VRN burst, stale sheet — sab auto-detect.',
+    root.innerHTML = head('🚨', 'Anomaly Radar', 'Anything unusual today? Spike, crash, new surge, wrong-VRN burst, stale sheet — all auto-detected.',
       `<button class="btn" id="radar-csv">⬇ Alerts CSV</button>`) + `
       ${metrics([
       { label: 'Active signals', value: U.fmt(findings.length), foot: `${U.fmt(high)} high severity`, tone: findings.length ? (high ? 'g7' : 'g4') : 'g9', icon: '📡' },
-      { label: 'High priority', value: U.fmt(high), foot: high ? 'turant dekho' : 'sab theek', tone: high ? 'g7' : 'g9', icon: '🚨' },
-      { label: 'Medium', value: U.fmt(findings.filter((f) => f.severity === 'medium').length), foot: 'is hafte review karo', tone: 'g4', icon: '⚠️' },
-      { label: 'Low / FYI', value: U.fmt(findings.filter((f) => f.severity === 'low').length), foot: 'celebrate ya note karo', tone: 'g8', icon: 'ℹ️' }
+      { label: 'High priority', value: U.fmt(high), foot: high ? 'check immediately' : 'sab theek', tone: high ? 'g7' : 'g9', icon: '🚨' },
+      { label: 'Medium', value: U.fmt(findings.filter((f) => f.severity === 'medium').length), foot: 'review this week', tone: 'g4', icon: '⚠️' },
+      { label: 'Low / FYI', value: U.fmt(findings.filter((f) => f.severity === 'low').length), foot: 'celebrate or note', tone: 'g8', icon: 'ℹ️' }
     ])}
       ${findings.length ? `<div class="radar-grid">${findings.map((f) => `<article class="radar-card ${esc(f.severity)}">
         <div class="radar-head"><span class="radar-count">${f.icon}</span><b>${esc(f.title)}</b><span class="sev-pill ${esc(f.severity)}">${esc(f.severity)}</span></div>
         <p>${esc(f.detail)}</p>
         <div class="radar-samples">${(f.samples || []).slice(0, 6).map((s) => `<code>${esc(s)}</code>`).join('')}</div>
-        ${(f.samples || []).length > 6 ? `<p class="dim small">+${U.fmt(f.samples.length - 6)} aur · CSV me poori list</p>` : ''}
+        ${(f.samples || []).length > 6 ? `<p class="dim small">+${U.fmt(f.samples.length - 6)} and · full list in the CSV</p>` : ''}
         <div class="btn-row" style="margin-top:10px"><a class="btn small" href="${esc(f.route || '#/home')}">🔎 Open</a>${f.samples && f.samples.length ? `<button class="btn small" data-radar-samples="${esc(f.id)}">📋 Samples</button>` : ''}</div>
       </article>`).join('')}</div>`
-        : `<div class="empty-state">✅ Koi anomaly nahi mili<br><small class="dim">Spike, crash, wrong-VRN burst, stale sheet — sab normal range me hai.</small></div>`}
+        : `<div class="empty-state">✅ No anomaly found<br><small class="dim">Spike, crash, wrong-VRN burst, stale sheet — all within the normal range.</small></div>`}
       <p class="foot-note">Rule engine: month-over-month spike/crash, pehli baar active agent, personal best, wrong-VRN aur chassis burst, GV high-priority zero stock, sheet staleness (2+ din) aur weekly pace break.</p>`;
     root.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-radar-samples]');
@@ -471,15 +471,15 @@ FF.pages = FF.pages || {};
     const remarks = (() => {
       const lines = [];
       if (targetN && curN >= targetN) lines.push(`🎯 Target (${U.fmt(targetN)}) ${Math.round((curN / targetN) * 100)}% complete — shabashi!`);
-      else if (targetN) lines.push(`🎯 Target se ${U.fmt(targetN - curN)} tags peeche — month ke bache dino me push karo.`);
-      if (prevN && curN > prevN) lines.push(`📈 Pichhle mahine (${U.fmt(prevN)}) se ${U.fmtSigned(U.growth(curN, prevN))} aage.`);
-      else if (prevN) lines.push(`📉 Pichhle mahine (${U.fmt(prevN)}) se ${U.fmtSigned(U.growth(curN, prevN))} peeche — reason note karo.`);
-      else lines.push('🆕 Pehla active month — base ban gaya, ab consistency par kaam karo.');
+      else if (targetN) lines.push(`🎯 Target se ${U.fmt(targetN - curN)} tags behind — push in the remaining days of the month.`);
+      if (prevN && curN > prevN) lines.push(`📈 ${U.fmtSigned(U.growth(curN, prevN))} ahead of last month (${U.fmt(prevN)}).`);
+      else if (prevN) lines.push(`📉 ${U.fmtSigned(U.growth(curN, prevN))} behind last month (${U.fmt(prevN)}) — note the reason.`);
+      else lines.push('🆕 First active month — the base is set, now work on consistency.');
       if (vc4Share >= 55) lines.push(`VC4 mix ${vc4Share.toFixed(0)}% — payable business strong.`);
-      else if (vc4Share > 0 && vc4Share < 35) lines.push(`Commercial-heavy month (VC4 sirf ${vc4Share.toFixed(0)}%) — VC4 focus badhao.`);
+      else if (vc4Share > 0 && vc4Share < 35) lines.push(`Commercial-heavy month (VC4 only ${vc4Share.toFixed(0)}%) — VC4 focus badhao.`);
       if (wrong >= 3) lines.push(`🧩 ${wrong} wrong-VRN tags — data entry par dhyan do.`);
       if (!stockN) lines.push('📦 Field me stock 0 — dispatch ke liye request do.');
-      else if (perDay && stockN / perDay < 5) lines.push(`📦 Stock cover sirf ${(stockN / perDay).toFixed(1)} din — jaldi refill karo.`);
+      else if (perDay && stockN / perDay < 5) lines.push(`📦 Stock cover only ${(stockN / perDay).toFixed(1)} days — refill soon.`);
       if (gvN) lines.push(`🟩 GV Partner side: ${U.fmt(gvN)} tags · ₹${U.fmt(gvComm)} commission.`);
       return lines;
     })();
@@ -519,7 +519,7 @@ FF.pages = FF.pages || {};
     let data = null, error = '';
     if (q) { try { data = await reportCardData(q, params.month || ''); } catch (e) { error = e.message; } }
     if (!root.isConnected) return;
-    root.innerHTML = head('🧾', 'Agent Report Cards', 'School report-card style monthly card — subjects, grades, auto remarks aur TL sign block. Print karke agent ko do.',
+    root.innerHTML = head('🧾', 'Agent Report Cards', 'School report-card style monthly card — subjects, grades, auto remarks and a TL sign block. Print it and hand it to the agent.',
       `${data ? '<button class="btn" id="rc-print">🖨 Print / PDF</button><button class="btn" id="rc-png">📷 PNG</button><button class="btn" id="rc-csv">⬇ CSV</button>' : ''}`) + `
       <section class="card"><div class="card-body">
         <div class="ctrl-row">
@@ -629,7 +629,7 @@ FF.pages = FF.pages || {};
       const key = U.dateKey(d);
       const ff = sum(daily.filter((r) => r.key === key && r.channel !== 'GV Partner'), (r) => r.n);
       const gv = sum(gvDaily.filter((r) => r.key === key), (r) => r.n);
-      if (ff || gv) out.push({ when: back === 12 ? '1 saal pehle' : `${back} mahine pehle`, title: `${U.labelDate(d, true)} — ${U.fmt(ff + gv)} tags`, note: `FF ${U.fmt(ff)} · GV ${U.fmt(gv)} · ${U.weekday(d)}` });
+      if (ff || gv) out.push({ when: back === 12 ? '1 year ago' : `${back} months ago`, title: `${U.labelDate(d, true)} — ${U.fmt(ff + gv)} tags`, note: `FF ${U.fmt(ff)} · GV ${U.fmt(gv)} · ${U.weekday(d)}` });
       if (out.length >= 4) break;
     }
     // this month's best day so far + same weekday last week
@@ -638,17 +638,17 @@ FF.pages = FF.pages || {};
     const byDay = new Map();
     monthDays.forEach((r) => byDay.set(r.day, (byDay.get(r.day) || 0) + (Number(r.n) || 0)));
     const best = [...byDay.entries()].sort((a, b) => b[1] - a[1])[0];
-    if (best) out.push({ when: 'is mahine', title: `Best day: ${U.labelDate(new Date(today.getFullYear(), today.getMonth(), best[0]), true)}`, note: `${U.fmt(best[1])} tags — ${U.weekday(new Date(today.getFullYear(), today.getMonth(), best[0]))}` });
+    if (best) out.push({ when: 'this month', title: `Best day: ${U.labelDate(new Date(today.getFullYear(), today.getMonth(), best[0]), true)}`, note: `${U.fmt(best[1])} tags — ${U.weekday(new Date(today.getFullYear(), today.getMonth(), best[0]))}` });
     const lastWeek = new Date(today); lastWeek.setDate(lastWeek.getDate() - 7);
     const wkFf = sum(daily.filter((r) => r.key === U.dateKey(lastWeek) && r.channel !== 'GV Partner'), (r) => r.n);
-    if (wkFf) out.push({ when: 'pichhle hafte', title: `Isi weekday (${U.weekday(lastWeek)}) — ${U.fmt(wkFf)} tags`, note: `${U.labelDate(lastWeek, true)} ka performance — compare karo` });
+    if (wkFf) out.push({ when: 'pichhle hafte', title: `Isi weekday (${U.weekday(lastWeek)}) — ${U.fmt(wkFf)} tags`, note: `${U.labelDate(lastWeek, true)} performance — compare` });
     return out;
   }
   function memoryLaneCard(items) {
     if (!items || !items.length) return '';
     return card(`📅 Aaj ka din · ${U.labelDate(new Date(), true)} <span class="dim">memories</span>`,
       `<div class="memory-list">${items.map((m) => `<div class="memory-item"><span class="m-when">${esc(m.when)}</span><div><b>${esc(m.title)}</b><small>${esc(m.note)}</small></div></div>`).join('')}</div>`,
-      `<a class="btn small" href="#/trend?mode=compare">📈 Compare karo</a>`);
+      `<a class="btn small" href="#/trend?mode=compare">📈 Compare</a>`);
   }
 
   // ==========================================================================
@@ -781,7 +781,7 @@ FF.pages = FF.pages || {};
   // ==========================================================================
   const CHART_PATTERNS = [
     { re: /(7|saat|seven)\s*(din|day|days)|last week|pichhle hafte|hafte ka/i, kind: 'days7' },
-    { re: /30\s*(din|day|days)|mahine ka|month ka|monthly|month-wise|mahine-wise/i, kind: 'monthly' },
+    { re: /30\s*(din|day|days)|months ka|month ka|monthly|month-wise|months-wise/i, kind: 'monthly' },
     { re: /(14|chaudah|fourteen)\s*(din|day)/i, kind: 'days14' },
     { re: /vc4.*(vs|aur|and).*(commercial|vc20|vc5)|commercial.*(vs|aur).*vc4|class mix|class-wise/i, kind: 'class' },
     { re: /(gv).*(vs|aur|and).*(ff|first forward)|ff.*(vs|aur).*gv|dono channel/i, kind: 'channel' },

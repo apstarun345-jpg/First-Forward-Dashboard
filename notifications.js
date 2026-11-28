@@ -29,7 +29,7 @@ window.FF = window.FF || {};
     // 🎙️ Live Assist — consent-based voice/video session (v3.26)
     { key: 'assist',   label: '🎙️ Live Assist (voice/video session)', user: true, admin: true }
   ];
-  // `enabled` = master switch. UI me sirf ek "Notifications ON/OFF" button hai (Settings me baaki fine-tuning).
+  // `enabled` = master switch. UI me sirf ek "Notifications ON/OFF" button hai (Settings me remaining fine-tuning).
   // ⚠️ Sab keys TRUE rakho — savePrefs PURA object server par PUT karta hai, isliye yahan kisi
   // type ko false rakhne se wo permanently OFF save ho jaata tha (feed + mobile push dono band) —
   // isi wajah se admin ko sirf kuch types (sheet update) hi aati thi.
@@ -388,7 +388,7 @@ window.FF = window.FF || {};
     try { browserAlert(item); } catch { /* alerts optional — UI kabhi block na ho */ }
     // 🔊 Voice announcement — office bell ke speaker path se (autoplay unlock + queue wala).
     //    UI/bell update PEHLE ho chuke hain, isliye voice me koi bhi dikkat notification ko
-    //    rok nahi sakti (purana bug: voiceOn() throw karta tha aur render() tak nahi pahunchta tha).
+    //    rok nahi sakti (old bug: voiceOn() throw karta tha aur render() tak nahi pahunchta tha).
     if (o.voiceText && state.prefs.voice !== false) {
       try {
         const bell = FF.officeBell;
@@ -499,7 +499,7 @@ window.FF = window.FF || {};
     if (isAdmin && st.configError) return `<div class="notify-line warn"><span>⚠️</span>Push delivery is being rejected (status ${U.esc(String(st.configError.status || '?'))}). Check Settings → My account → Push diagnostics.</div>`;
     if (permission === 'denied') return `<div class="notify-line warn"><span>🚫</span>Your browser has blocked notifications. Allow them from the 🔒 icon in the address bar, then toggle the switch off and on.</div>`;
     if (!browser || !canPush) {
-      // iOS par web push sirf installed PWA me chalta hai — ye ek line zaroori hai, warna panel chup-chaap silent rehta hai.
+      // iOS par web push sirf installed PWA me chalta hai — ye ek line is required, warna panel chup-chaap silent rehta hai.
       if (isIOS() && !isInstalledPWA()) return `<div class="notify-line"><span>📱</span>On iOS, phone alerts work only in the installed app. Use Safari → Share → “Add to Home Screen”, then open the app.</div>`;
       return `<div class="notify-line muted"><span>ℹ️</span>This browser supports in-app alerts only. For phone alerts, use Chrome, Edge, Samsung Internet (Android) or iOS 16.4+ (installed app).</div>`;
     }
@@ -533,7 +533,7 @@ window.FF = window.FF || {};
 
     const typeOptions = [{ key: 'all', label: 'All types' }, ...NOTIFY_TYPES.filter((t) => t.admin || t.user).map((t) => ({ key: t.key, label: t.label }))];
     const filtered = state.items.slice().reverse().filter((item) => {
-      // ℹ️ "APP_STORAGE_HISTORY me older saves hain" normal informational noise hai — recovery
+      // ℹ️ "APP_STORAGE_HISTORY me older saves hain" normal informational noiis from — recovery
       // issue na ho to ise bell/feed me mat dikhao (older saved notifications bhi yahin suppress hoti hain).
       if (item && item.meta && item.meta.source === 'recovery-hint') return false;
       return (state.filterType === 'all' || item.type === state.filterType) && (!state.filterUnread || itemUnread(item));
@@ -551,10 +551,10 @@ window.FF = window.FF || {};
     const rows = filtered.slice(0, 60).map((item) => {
       const open = state.expanded === item.id;
       const unread = itemUnread(item);
-      return `<div class="notif-wrap ${open ? 'open' : ''} ${unread ? 'is-unread' : 'is-read'}"><button type="button" class="notification-item ${item.type || ''} ${unread ? 'unread' : 'read'} ${open ? 'active' : ''}" data-notify-open="${U.esc(item.id)}" title="Click → data expand karo" aria-expanded="${open ? 'true' : 'false'}">
-      <span class="notification-icon">${icon(item)}</span><div><b>${U.esc(item.title)}</b><p>${U.esc(item.body)}</p><small>${unread ? '<strong>NEW</strong> · ' : ''}${U.esc(U.timeLabel(new Date(item.createdAt).getTime()))} · <u>${open ? 'band karo ↑' : 'data dekho ↓'}</u></small></div></button>${open ? detailHtml(item) : ''}</div>`;
+      return `<div class="notif-wrap ${open ? 'open' : ''} ${unread ? 'is-unread' : 'is-read'}"><button type="button" class="notification-item ${item.type || ''} ${unread ? 'unread' : 'read'} ${open ? 'active' : ''}" data-notify-open="${U.esc(item.id)}" title="Click → expand the data" aria-expanded="${open ? 'true' : 'false'}">
+      <span class="notification-icon">${icon(item)}</span><div><b>${U.esc(item.title)}</b><p>${U.esc(item.body)}</p><small>${unread ? '<strong>NEW</strong> · ' : ''}${U.esc(U.timeLabel(new Date(item.createdAt).getTime()))} · <u>${open ? 'close ↑' : 'view data ↓'}</u></small></div></button>${open ? detailHtml(item) : ''}</div>`;
     }).join('');
-    const presence = isAdmin ? `<section class="presence-panel"><div class="presence-title">🟢 User activity <small>Admin only · live / last seen</small></div>${state.people.length ? state.people.map((p) => `<div class="presence-row"><span class="presence-dot ${p.active ? 'is-live' : ''}"></span><div><b>${U.esc(p.name || p.username)}</b><small>${p.active ? `Active now · ${U.esc(p.page)}` : `Last active ${U.esc(U.timeLabel(p.lastSeen))} · last page: ${U.esc(p.page)}`}</small>${p.lastEvent ? `<small>Last action: ${U.esc(p.lastEvent.label || p.lastEvent.kind)}</small>` : ''}</div><span class="presence-side"><span class="presence-state">${p.online && p.active ? 'LIVE' : p.online ? 'IDLE' : 'AWAY'}</span><button class="btn small" data-live-watch="${U.esc(p.username)}">👁 Live view</button> <button class="btn small" data-la-request="${U.esc(p.username)}" title="User ki marzi se live awaaz/video session shuru karo">🎙 Assist</button></span></div>`).join('') : '<div class="notification-empty">Logged-in users will appear after they open the dashboard.</div>'}<div class="presence-title" style="margin-top:14px">🏷️ Employee link activity <small>Link-open alerts and page preview · detailed interaction sharing only after opt-in</small></div>${state.publicPeople.length ? state.publicPeople.map((p) => `<div class="presence-row public-live-row"><span class="presence-dot ${p.active ? 'is-live' : ''}"></span><div><b>${U.esc(p.name || 'Employee link visitor')}</b><small>${p.sharing ? (p.active ? 'Live sharing ON' : `Last seen ${U.esc(U.timeLabel(p.lastSeen))}`) : (p.active ? 'Link open · preview only' : `Last seen ${U.esc(U.timeLabel(p.lastSeen))}`)} · Tag Request page</small>${p.lastEvent ? `<small>Last action: ${U.esc(p.lastEvent.label || p.lastEvent.kind)}</small>` : ''}${p.requestIds && p.requestIds.length ? `<small>Request IDs: ${U.esc(p.requestIds.slice(0, 3).join(', '))}</small>` : ''}</div><span class="presence-side"><span class="presence-state">${p.online && p.active ? (p.sharing ? 'LIVE SHARE' : 'LINK OPEN') : p.online ? 'IDLE' : 'AWAY'}</span><button class="btn small primary" data-live-public-watch="${U.esc(p.sessionId)}">${p.sharing ? '👁 Live View' : '👁 Page Preview'}</button></span></div>`).join('') : '<div class="notification-empty">No employee-link visits yet. Link-open notification and page preview appear automatically.</div>'}</section>` : '';
+    const presence = isAdmin ? `<section class="presence-panel"><div class="presence-title">🟢 User activity <small>Admin only · live / last seen</small></div>${state.people.length ? state.people.map((p) => `<div class="presence-row"><span class="presence-dot ${p.active ? 'is-live' : ''}"></span><div><b>${U.esc(p.name || p.username)}</b><small>${p.active ? `Active now · ${U.esc(p.page)}` : `Last active ${U.esc(U.timeLabel(p.lastSeen))} · last page: ${U.esc(p.page)}`}</small>${p.lastEvent ? `<small>Last action: ${U.esc(p.lastEvent.label || p.lastEvent.kind)}</small>` : ''}</div><span class="presence-side"><span class="presence-state">${p.online && p.active ? 'LIVE' : p.online ? 'IDLE' : 'AWAY'}</span><button class="btn small" data-live-watch="${U.esc(p.username)}">👁 Live view</button> <button class="btn small" data-la-request="${U.esc(p.username)}" title="Start a live voice/video session with the user consent">🎙 Assist</button></span></div>`).join('') : '<div class="notification-empty">Logged-in users will appear after they open the dashboard.</div>'}<div class="presence-title" style="margin-top:14px">🏷️ Employee link activity <small>Link-open alerts and page preview · detailed interaction sharing only after opt-in</small></div>${state.publicPeople.length ? state.publicPeople.map((p) => `<div class="presence-row public-live-row"><span class="presence-dot ${p.active ? 'is-live' : ''}"></span><div><b>${U.esc(p.name || 'Employee link visitor')}</b><small>${p.sharing ? (p.active ? 'Live sharing ON' : `Last seen ${U.esc(U.timeLabel(p.lastSeen))}`) : (p.active ? 'Link open · preview only' : `Last seen ${U.esc(U.timeLabel(p.lastSeen))}`)} · Tag Request page</small>${p.lastEvent ? `<small>Last action: ${U.esc(p.lastEvent.label || p.lastEvent.kind)}</small>` : ''}${p.requestIds && p.requestIds.length ? `<small>Request IDs: ${U.esc(p.requestIds.slice(0, 3).join(', '))}</small>` : ''}</div><span class="presence-side"><span class="presence-state">${p.online && p.active ? (p.sharing ? 'LIVE SHARE' : 'LINK OPEN') : p.online ? 'IDLE' : 'AWAY'}</span><button class="btn small primary" data-live-public-watch="${U.esc(p.sessionId)}">${p.sharing ? '👁 Live View' : '👁 Page Preview'}</button></span></div>`).join('') : '<div class="notification-empty">No employee-link visits yet. Link-open notification and page preview appear automatically.</div>'}</section>` : '';
     const unreadN = state.unread || 0;
     const typeSelect = typeOptions.map((t) => `<option value="${U.esc(t.key)}" ${state.filterType === t.key ? 'selected' : ''}>${U.esc(t.label)}</option>`).join('');
     pop.innerHTML = `
@@ -691,7 +691,7 @@ window.FF = window.FF || {};
       wide: true,
       kicker: '🔔 Notification Center 2.0',
       title: 'Priority Inbox',
-      sub: 'Search, priority aur date se alerts filter karo — click se direct detail / source page kholo.',
+      sub: 'Filter alerts by search, priority and date — click to open the detail / source page directly.',
       body: `<div id="${hostId}"></div>`
     });
     const host = U.$('#' + hostId);
@@ -759,7 +759,7 @@ window.FF = window.FF || {};
       const tail = bytes.slice(bytes.length - 65);
       if (tail[0] === 4) { console.warn('push: server key SPKI-DER format me thi — raw 65-byte point nikal liya'); bytes = tail; }
     }
-    if (bytes.length !== 65 || bytes[0] !== 4) throw new Error(`VAPID public key invalid (${bytes.length} bytes) — server par key corrupt hai, admin se config check karwao`);
+    if (bytes.length !== 65 || bytes[0] !== 4) throw new Error(`VAPID public key invalid (${bytes.length} bytes) — the key on the server is corrupt, ask the admin to check the config`);
     return bytes;
   }
   /** Existing subscription kis VAPID key se bani thi? (base64url) */
@@ -775,7 +775,7 @@ window.FF = window.FF || {};
   }
   /**
    * Service worker registration — `navigator.serviceWorker.ready` kabhi reject nahi hota aur registration
-   * fail hone par hamesha ke liye atak jaata hai (purana bug: setupPush chup-chaap hang ho jaata tha).
+   * fail hone par hamesha ke liye atak jaata hai (old bug: setupPush chup-chaap hang ho jaata tha).
    * Isliye: registration khud ensure karo + timeout ke saath race karo.
    */
   async function swRegistration(timeoutMs = 12000) {
@@ -816,13 +816,13 @@ window.FF = window.FF || {};
     const force = !!(opts && opts.force);
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') {
-        state.pushError = 'is browser me push support nahi';
+        state.pushError = 'is browser me push not supported';
         return false;
       }
-      if (Notification.permission !== 'granted') { state.pushError = 'notification permission granted nahi'; return false; }
+      if (Notification.permission !== 'granted') { state.pushError = 'notification permission not granted'; return false; }
       if ((state.prefs.push === false || state.prefs.enabled === false) && !force) return false;
       const reg = await swRegistration();
-      if (!reg || !reg.pushManager) { state.pushError = 'service worker ready nahi hua'; if (!silent) U.toast('Service worker ready nahi hua — push on nahi ho paya. App dobara kholo.', 'warn'); return false; }
+      if (!reg || !reg.pushManager) { state.pushError = 'the service worker is not ready'; if (!silent) U.toast('The service worker is not ready — push could not be turned on. Reopen the app.', 'warn'); return false; }
       // 1) Server ki current key + registration status
       const status = (await refreshPushStatus()) || {};
       let serverKey = status.publicKey || '';
@@ -830,12 +830,12 @@ window.FF = window.FF || {};
         const v = await FF.auth.api('/api/push/vapid').catch(() => null);
         serverKey = (v && v.publicKey) || '';
       }
-      if (!serverKey) { state.pushError = 'server par VAPID key nahi'; return false; }
+      if (!serverKey) { state.pushError = 'no VAPID key on the server'; return false; }
       // Key ko canonical 65-byte raw point me laao — SPKI DER aane par subscribe crash hota tha.
       let serverKeyBytes;
       try { serverKeyBytes = vapidKeyBytes(serverKey); } catch (err) { state.pushError = (err && err.message) || 'VAPID key invalid'; return false; }
       const serverKeyCanon = bytesToB64url(serverKeyBytes);
-      // 2) SW ke paas pending (stash) subscription ho to server ko de do — session ab valid hai
+      // 2) SW with pending (stash) subscription ho to server ko de do — session ab valid hai
       try { if (reg.active && reg.active.postMessage) reg.active.postMessage({ type: 'ff-push-flush' }); } catch { /* ignore */ }
       // 3) Existing subscription validate karo
       let sub = await reg.pushManager.getSubscription().catch(() => null);
@@ -844,7 +844,7 @@ window.FF = window.FF || {};
       const droppedByServer = sub && serverSubs === 0; // server ne dead subscription hata di
       if (sub && (keyMismatch || droppedByServer || force)) {
         if (keyMismatch) console.warn('push: server VAPID key changed — re-subscribing so the OS panel works again');
-        if (droppedByServer) console.warn('push: server par ye subscription nahi thi — re-subscribing');
+        if (droppedByServer) console.warn('push: the server did not have this subscription — re-subscribing');
         await sub.unsubscribe().catch(() => {});
         sub = null;
       }
@@ -860,7 +860,7 @@ window.FF = window.FF || {};
       state.pushOn = false;
       state.pushError = (err && err.message) || 'setup failed';
       console.warn('push setup:', state.pushError);
-      if (!silent) U.toast('Push setup nahi ho paya — ' + state.pushError, 'warn');
+      if (!silent) U.toast('Push setup failed — ' + state.pushError, 'warn');
       return false;
     } finally { render(); }
   }
@@ -878,7 +878,7 @@ window.FF = window.FF || {};
   }
   /** Browser permission maango (agar zaroorat ho) + push subscribe karo. `silent` = koi toast nahi. */
   async function enableBrowser(silent) {
-    if (typeof Notification === 'undefined') { if (!silent) U.toast('Is browser me notifications supported nahi hain.', 'err'); return false; }
+    if (typeof Notification === 'undefined') { if (!silent) U.toast('Notifications are not supported in this browser.', 'err'); return false; }
     unlockAudio(); // sound iOS/Safari me sirf user gesture ke baad chalta hai
     try {
       const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
@@ -890,14 +890,14 @@ window.FF = window.FF || {};
       render();
       if (!silent) {
         U.toast(
-          permission !== 'granted' ? 'Browser ne permission nahi di — address bar ke lock icon se Notifications Allow karo, phir switch OFF-ON karo.'
+          permission !== 'granted' ? 'The browser gave no permission — allow Notifications from the lock icon in the address bar, then switch OFF-ON.'
             : state.pushOn ? '🔔 Notifications ON — app ke andar + phone / desktop panel dono par aayengi'
-            : '🔔 Notifications ON — in-app alerts chalu. Phone panel push apne aap subscribe ho jaayegi.',
+            : '🔔 Notifications ON — in-app alerts enabled. Phone panel push will subscribe automatically.',
           permission === 'granted' ? 'ok' : 'warn'
         );
       }
       return permission === 'granted';
-    } catch { if (!silent) U.toast('Browser notification permission nahi mil saki.', 'err'); return false; }
+    } catch { if (!silent) U.toast('Browser notification no permission mil saki.', 'err'); return false; }
   }
   /**
    * 🔔 Master switch — panel me yahi EK button hai.
@@ -914,8 +914,8 @@ window.FF = window.FF || {};
       if (!quiet) {
         U.toast(
           granted && state.pushOn ? '🔔 Notifications ON ✓ — phone / desktop ke notification panel par bhi aayengi'
-            : granted ? '🔔 Notifications ON ✓ — push subscription ban rahi hai, panel par bhi aayengi'
-            : '🔕 In-app notifications ON, par browser permission nahi mili — lock icon se Allow karo',
+            : granted ? '🔔 Notifications ON ✓ — the push subscription is being created, alerts will also arrive on the panel'
+            : '🔕 In-app notifications ON, but the browser gave no permission — Allow from the lock icon',
           granted ? 'ok' : 'warn'
         );
       }
@@ -925,7 +925,7 @@ window.FF = window.FF || {};
     state.prefs.enabled = false; savePrefsLocal(); render();
     await disablePush();
     await savePrefs({ enabled: false, push: false }, true);
-    if (!quiet) U.toast('🔕 Notifications OFF — ab koi alert nahi aayega', 'info');
+    if (!quiet) U.toast('🔕 Notifications OFF — no alerts will arrive now', 'info');
     render();
     return false;
   }
@@ -956,26 +956,26 @@ window.FF = window.FF || {};
     unlockAudio(); beep(true);
     try {
       const reg = await swRegistration(6000);
-      if (reg && reg.active && reg.active.postMessage) { reg.active.postMessage({ type: 'ff-local-test' }); U.toast('📳 Panel test bheja — phone ke notification panel me dekho', 'ok'); return; }
-      if (reg && reg.showNotification) { await reg.showNotification('🔔 Test notification', { body: 'Ye alert phone ke notification panel me aaya — OS notifications kaam kar rahe hain ✓', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ff-test', vibrate: [200, 100, 200] }); U.toast('📳 Panel test bheja', 'ok'); return; }
+      if (reg && reg.active && reg.active.postMessage) { reg.active.postMessage({ type: 'ff-local-test' }); U.toast('📳 Panel test sent — check the phone notification panel', 'ok'); return; }
+      if (reg && reg.showNotification) { await reg.showNotification('🔔 Test notification', { body: 'This alert arrived in the phone notification panel — OS notifications are working ✓', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ff-test', vibrate: [200, 100, 200] }); U.toast('📳 Panel test sent', 'ok'); return; }
     } catch { /* fall through */ }
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      browserAlert({ type: 'info', title: 'Test notification', body: 'Ye test alert hai — sound + vibration kaam kar raha hai.', meta: {} });
-      U.toast('🔊 Test alert bheja', 'ok');
+      browserAlert({ type: 'info', title: 'Test notification', body: 'This is a test alert — sound + vibration are working.', meta: {} });
+      U.toast('🔊 Test alert sent', 'ok');
       return;
     }
-    U.toast('Panel test ke liye pehle notifications allow karo.', 'warn');
+    U.toast('Allow notifications first for the panel test.', 'warn');
   }
   /** Server → is device par real web push (app band hone wala raasta). */
   async function testPush() {
     const ok = state.pushOn || await setupPush(true, { force: true });
-    if (!ok) { U.toast('Pehle push enable karo — subscription nahi bani.', 'warn'); render(); return; }
+    if (!ok) { U.toast('Enable push first — no subscription was created.', 'warn'); render(); return; }
     try {
       const out = await FF.auth.api('/api/push/test', 'POST', {});
       const results = (out && out.results) || [];
-      if (out && out.delivered > 0) U.toast(`✅ Test push ${out.delivered} device(s) ko bheja — phone ka notification panel dekho`, 'ok');
+      if (out && out.delivered > 0) U.toast(`✅ Test push ${out.delivered} sent to device(s) — check the phone notification panel`, 'ok');
       else if (results.length) U.toast(`⚠️ Push service ne reject kiya (status ${results[0].status || 'network'}) ${results[0].error ? '— ' + results[0].error : ''}`.slice(0, 150), 'err');
-      else U.toast((out && out.hint) || 'Koi push device register nahi hai.', 'warn');
+      else U.toast((out && out.hint) || 'No push device is registered.', 'warn');
       await refreshPushStatus();
       render();
     } catch (err) { U.toast('Server push test fail: ' + ((err && err.message) || ''), 'err'); }
@@ -1045,7 +1045,7 @@ window.FF = window.FF || {};
               el.classList.add('on'); el.setAttribute('aria-checked', 'true'); el.disabled = false;
             });
           } catch { /* no DOM */ }
-          U.toast(granted ? '✅ Sab notifications ON — app + mobile panel dono par aayengi (app band ho tab bhi)' : '✅ Sab types ON — browser permission mile to phone panel par bhi aayengi', granted ? 'ok' : 'warn');
+          U.toast(granted ? '✅ Sab notifications ON — app + mobile panel dono par aayengi (app band ho tab bhi)' : '✅ All types ON — with browser permission they will also arrive on the phone panel', granted ? 'ok' : 'warn');
           render();
         });
         return;
@@ -1096,16 +1096,16 @@ window.FF = window.FF || {};
       if (laBtn) {
         e.preventDefault(); toggle(false);
         const username = laBtn.dataset.laRequest;
-        if (!FF.liveAssist) { U.toast('Live Assist module load nahi hua', 'err'); return; }
-        if (!FF.liveAssist.supported) { U.toast('Is browser me mic/WebRTC support nahi hai — Chrome/Edge use karo', 'err'); return; }
+        if (!FF.liveAssist) { U.toast('Live Assist module did not load', 'err'); return; }
+        if (!FF.liveAssist.supported) { U.toast('Mic/WebRTC is not supported in this browser — use Chrome/Edge', 'err'); return; }
         if (FF.app && FF.app.openDrawer) {
           FF.app.openDrawer({
-            kicker: '🎙️ Live Assist', title: `${username} se live baat`,
-            sub: 'User ko consent popup dikhega — uski haan ke bina kuch nahi chalega',
+            kicker: '🎙️ Live Assist', title: `Live chat with ${username}`,
+            sub: 'User ko consent popup dikhega — uski haan ke bina nothing chalega',
             body: `<div class="kd-sec">
               <p class="dim small">Kaunsa session chahiye? User ke screen par request khulegi — wo <b>Allow</b> karega tabhi awaaz/video aayegi. Session ke dauran user ko hamesha 🔴 LIVE indicator dikhta hai.</p>
               <div class="btn-row" style="margin-top:8px">
-                <button class="btn primary" id="la-mode-audio">🎙️ Sirf awaaz (voice)</button>
+                <button class="btn primary" id="la-mode-audio">🎙️ Voice only (voice)</button>
                 <button class="btn" id="la-mode-video">🎥 Awaaz + video</button>
               </div></div>`
           });
@@ -1129,8 +1129,8 @@ window.FF = window.FF || {};
         const label = digTest.textContent;
         digTest.textContent = '⏳ Building…';
         FF.auth.api('/api/notifications/digest', 'POST', {}).then((out) => {
-          if (out && out.ok && out.item) { U.toast('🌅 Digest bhej diya — bell list + phone panel dono par', 'ok'); poll(false); }
-          else U.toast('Digest nahi ban paya — pehle ek baar data sync (↻) karke dobara try karo', 'warn');
+          if (out && out.ok && out.item) { U.toast('🌅 Digest sent — on both the bell list + phone panel', 'ok'); poll(false); }
+          else U.toast('The digest could not be built — sync data (↻) once first and try again', 'warn');
         }).catch((err) => U.toast('Digest fail: ' + ((err && err.message) || ''), 'err'))
           .finally(() => { digTest.disabled = false; digTest.textContent = label; });
         return;
@@ -1304,8 +1304,8 @@ window.FF = window.FF || {};
         track('click', labelOf(e.target));
       }, { passive: true, capture: true });
       document.addEventListener('change', (e) => { if (e.target && e.target.matches && e.target.matches('select')) track('select', `${labelOf(e.target.closest('label') || e.target)} → ${e.target.options[e.target.selectedIndex] ? e.target.options[e.target.selectedIndex].text : ''}`); }, true);
-      window.addEventListener('blur', () => { awayMark(); track('tab', 'Window active nahi (dusri window / app par gaya)'); });
-      window.addEventListener('focus', () => { awayMark(); track('tab', 'Dashboard window par wapas aaya'); });
+      window.addEventListener('blur', () => { awayMark(); track('tab', 'Window not active (dusri window / app went to)'); });
+      window.addEventListener('focus', () => { awayMark(); track('tab', 'Returned to the Dashboard window'); });
       window.addEventListener('hashchange', () => track('page', `Opened ${location.hash.replace(/^#\/?/, '') || 'home'}`));
       document.addEventListener('visibilitychange', () => { awayMark(); track('tab', document.visibilityState === 'visible' ? 'Came back to the tab' : 'Switched away from the tab'); sendPresence(); });
       ['keydown', 'wheel', 'touchstart'].forEach((type) => document.addEventListener(type, () => { state.lastInteraction = Date.now(); }, { passive: true }));

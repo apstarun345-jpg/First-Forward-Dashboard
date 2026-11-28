@@ -2,7 +2,7 @@
 //
 // Har mail me password-protected .xls attachment aata hai (password format IDFC@DDMM). Yahan:
 //   • subject se report-day + password nikalna, attachment (Apps Script `complaintfiles`) padhna, header (aage-peeche ho to bhi) pehchanna
-//   • rows ko mahine-wise ek jagah rakhna (durable: CACHE_TIH tab), sirf NAYI mails hi dobara padhna
+//   • rows ko months-wise ek jagah rakhna (durable: CACHE_TIH tab), sirf NAYI mails hi dobara padhna
 //   • FF agent = file me agent id/name hai; blank = GV → GV Master se tag id par ek baar lookup (cache), naya tag aaye tabhi dobara
 //   • TL name (FF: Agent master Sheet4, GV: GV Master), TL mail (user set karta hai), remark, date-wise bulk mail
 // Pure functions export hain taaki test ho sakein.
@@ -12,9 +12,9 @@ const pad = (n) => String(n).padStart(2, '0');
 const istDay = (ms) => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10);
 
 export const DEFAULT_TPL = {
-  agent: { subject: 'Tag In Hand · Agent {name} · {dates} · {count} tags', body: 'Dear {name},\n\nBank ki Tag In Hand report ({dates}) ke hisaab se aapke {count} tag hotlist hue hain (tag hath me / dusri gaadi par use ho raha hai).\n\nKripya customer se sampark karke tag vehicle ki windshield par lagwayein aur IDFC CRM Portal par HTBO category me KYV images ke saath whitelisting request daalein.\n\n{table}\n\nThanks,\n{sender}' },
-  tl: { subject: 'Tag In Hand · TL {name} · {dates} · {count} tags ({agents} agents)', body: 'Dear {name},\n\nBank ki Tag In Hand report ({dates}) me aapke {agents} agents ke total {count} tag hotlist hue hain.\n\nKripya apne agents ke through customer se sampark karke tag windshield par lagwayein aur IDFC CRM Portal par HTBO category me KYV images ke saath whitelisting request daalein.\n\n{table}\n\nThanks,\n{sender}' },
-  gv: { subject: 'Tag In Hand · GV · {dates} · {count} tags ({agents} agents)', body: 'Hi Team,\n\nGV ki Tag In Hand report ({dates}): {agents} agents ke {count} tag hotlist hue hain. Agent-wise detail neeche aur CSV me hai.\n\n{table}\n\nThanks,\n{sender}' }
+  agent: { subject: 'Tag In Hand · Agent {name} · {dates} · {count} tags', body: 'Dear {name},\n\nAs per the bank Tag In Hand report ({dates}), {count} of your tags have been hotlisted (the tag is in hand / being used on another vehicle).\n\nPlease contact the customer to get the tag fitted on the vehicle windshield, and raise a whitelisting request with KYV images in the HTBO category on the IDFC CRM Portal.\n\n{table}\n\nThanks,\n{sender}' },
+  tl: { subject: 'Tag In Hand · TL {name} · {dates} · {count} tags ({agents} agents)', body: 'Dear {name},\n\nIn the bank Tag In Hand report ({dates}), a total of {count} tags of your {agents} agents have been hotlisted.\n\nPlease contact the customer through your agents to get the tag fitted on the windshield, and raise a whitelisting request with KYV images in the HTBO category on the IDFC CRM Portal.\n\n{table}\n\nThanks,\n{sender}' },
+  gv: { subject: 'Tag In Hand · GV · {dates} · {count} tags ({agents} agents)', body: 'Hi Team,\n\nGV Tag In Hand report ({dates}): {count} tags of {agents} agents have been hotlisted. Agent-wise detail is below and in the CSV.\n\n{table}\n\nThanks,\n{sender}' }
 };
 export const DEFAULT_TIH_CFG = { enabled: true, months: 3, gvTo: '', gvCc: '', ffCc: '', from: '', sender: 'Apna Payment Team', replyTo: '', tpl: DEFAULT_TPL };
 
@@ -201,7 +201,7 @@ export function planSend({ rows, mode = 'all', target = '', cfg, to = '' }) {
   const wantFf = mode === 'all' || mode === 'ff' || mode === 'tl' || mode === 'agent';
   if (wantGv) {
     const gv = rows.filter((r) => r.ch === 'gv');
-    if (gv.length) { if (c.gvTo || to) groups.push({ key: 'gv', kind: 'gv', ch: 'gv', name: 'GV', label: 'GV', to: to || c.gvTo, cc: to ? '' : c.gvCc, rows: gv, days }); else skipped.push({ label: 'GV', n: gv.length, why: 'GV mail set nahi (⚙ Mail settings)' }); }
+    if (gv.length) { if (c.gvTo || to) groups.push({ key: 'gv', kind: 'gv', ch: 'gv', name: 'GV', label: 'GV', to: to || c.gvTo, cc: to ? '' : c.gvCc, rows: gv, days }); else skipped.push({ label: 'GV', n: gv.length, why: 'GV mail not set (⚙ Mail settings)' }); }
   }
   if (wantFf) {
     const by = new Map();
@@ -216,12 +216,12 @@ export function planSend({ rows, mode = 'all', target = '', cfg, to = '' }) {
     for (const [k, g] of by) {
       const mail = (g.list.find((r) => r.mailTo) || {}).mailTo || '';
       const label = g.direct ? `Agent ${g.name}` : `TL ${g.name || '—'}`;
-      if (!g.direct && !g.name) { skipped.push({ label: 'FF · TL pata nahi', n: g.list.length, why: 'TL registry me nahi mila' }); continue; }
+      if (!g.direct && !g.name) { skipped.push({ label: 'FF · TL unknown', n: g.list.length, why: 'TL registry not found in' }); continue; }
       if (to || mail) groups.push({ key: k, kind: g.direct ? 'agent' : 'tl', ch: 'ff', name: g.name, label, to: to || mail, cc: to ? '' : c.ffCc, rows: g.list, days });
-      else skipped.push({ label, n: g.list.length, why: g.direct ? 'Agent ki mail nahi (sheet / table me daalo)' : 'TL mail nahi (sheet / table me daalo)' });
+      else skipped.push({ label, n: g.list.length, why: g.direct ? 'No agent email (add it in the sheet / table)' : 'No TL email (add it in the sheet / table)' });
     }
   }
-  if (to && groups.length > 1) return { days, groups: [], skipped: [{ label: 'Custom mail', n: groups.length, why: 'Custom email sirf ek TL / agent / GV ke liye — pehle ek chuno' }] };
+  if (to && groups.length > 1) return { days, groups: [], skipped: [{ label: 'Custom mail', n: groups.length, why: 'Custom email is only for one TL / agent / GV — choose one first' }] };
   groups.sort((a, b) => (a.ch === b.ch ? a.label.localeCompare(b.label) : a.ch < b.ch ? 1 : -1));
   return { days, groups, skipped };
 }
@@ -266,7 +266,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
     try {
       const out = await store.call('complaintfiles', { threadId: th.id });
       const files = ((out && out.files) || []).filter((f) => /\.(xls|xlsx|csv)$/i.test(f.name || ''));
-      if (!files.length) throw new Error('attachment nahi mila');
+      if (!files.length) throw new Error('attachment not found');
       let all = [];
       for (const f of files) {
         const buf = Buffer.from(f.b64 || '', 'base64');
@@ -315,7 +315,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
       if (!cfg.enabled && !force) return { skipped: true };
       await ensure();
       const store = getStore ? getStore() : null;
-      if (!store) { st.error = 'Apps Script connect nahi'; return { error: st.error }; }
+      if (!store) { st.error = 'Apps Script is not connected'; return { error: st.error }; }
       st.at = now();
       try {
         const { q, since } = queryFor(cfg.months);

@@ -220,7 +220,7 @@ window.FF = window.FF || {};
     }
     if (FF.store.settled) { try { await FF.store.settled(15000, 'config-only'); } catch { /* ignore */ } }   // settings (columns) aa jaayein
     let daily = null;
-    try { daily = await FF.store.need('daily'); } catch { daily = null; }   // sirf daily — naye columns se bana hua (baaki slow datasets ka wait nahi)
+    try { daily = await FF.store.need('daily'); } catch { daily = null; }   // sirf daily — naye columns se bana hua (remaining slow datasets ka wait nahi)
     // v3.125.51 — EIR load fail / abhi aa raha ho to 0 mat dikhao (card par number, drawer me 0 — galat lagta tha):
     // ek baar aur koshish, phir bhi na mile to saaf error (drawer me ↻ retry).
     if (!Array.isArray(daily)) {
@@ -228,7 +228,7 @@ window.FF = window.FF || {};
       catch {
         await new Promise((r) => setTimeout(r, 2500));
         try { daily = await FF.store.need('daily'); }
-        catch (err) { throw new Error(`EIR (First Forward) sheet abhi load nahi hui — Google slow hai. Thodi der me dobara kholo. (${(err && err.message) || err})`); }
+        catch (err) { throw new Error(`The EIR (First Forward) sheet has not loaded yet — Google is slow. Reopen in a while. (${(err && err.message) || err})`); }
       }
     }
     if (eirOnly && FF.model && FF.model.eirOnlyDaily) daily = FF.model.eirOnlyDaily(daily);   // GV Master ka aaj ka live bhi nahi
@@ -259,7 +259,7 @@ window.FF = window.FF || {};
   const ffPendingNote = (spec) => eirOnlySpec(spec)
     ? `<p class="dim small">🔁 <b>Source:</b> the <b>EIR sheet</b> only (T+1 — data up to yesterday). GV = EIR rows with master ID ${esc(FF.config.eir.gvMasterId || '5845036')}, everything else is First Forward. GV Master is not added on top, so the card number and this list never double count.</p>`
     : (FF.filters && FF.filters.ffLagOn && FF.filters.ffLagOn())
-    ? `<p class="dim small">🔁 <b>Sources:</b> First Forward ka aaj ka issuance <b>EIR</b> se (T+1 — kal aata hai), GV Partner ka aaj ka issuance <b>GV Master</b> sheet se (live). Purane dinon ka ledger EIR hai.</p>` : '';
+    ? `<p class="dim small">🔁 <b>Sources:</b> First Forward ka aaj ka issuance <b>EIR</b> from (T+1 — arrives tomorrow), the GV Partner issuance for today <b>GV Master</b> from the sheet (live). The ledger of older days is EIR.</p>` : '';
   function latestKey(rows) { return rows.reduce((m, r) => (r.key > m ? r.key : m), ''); }
   function period(spec, rows) {
     const latest = latestKey(rows);
@@ -580,7 +580,7 @@ window.FF = window.FF || {};
         const snapshot = sheetCtx.reportSnap;
         const reportComparison = snapshot && snapshot.total !== null && snapshot.total !== undefined
           ? `GV REPORT cross-check: <b>${U.fmt(snapshot.total)}</b> · Difference vs GV Master: <b>${difference > 0 ? '+' : ''}${U.fmt(snapshot.total - ledgerTot)}</b>. ` : '';
-        reconciliationNote = `<div class="kd-reconciliation"><b>GV Master TL-ID calculation · no duplicate EIR add</b><span>GV Master <b>GV TL ID column (R)</b>: <b>${U.fmt(reportTotal)}</b> (VC4 <b>${U.fmt(sheetCtx.fullVc4)}</b> · Commercial <b>${U.fmt(sheetCtx.fullComm)}</b>) · clicked tag rows: <b>${U.fmt(ledgerTot)}</b>.</span><small>${reportComparison}${memberBreakdown ? `TL team rows: ${memberBreakdown}. ` : ''}Team match = GV Master GV TL ID ${esc(spec.tlId || sheetCtx.prof.id || '—')}; grouped EIR totals ko dobara add nahi kiya gaya, isliye headline aur click same source se hain.</small></div>`;
+        reconciliationNote = `<div class="kd-reconciliation"><b>GV Master TL-ID calculation · no duplicate EIR add</b><span>GV Master <b>GV TL ID column (R)</b>: <b>${U.fmt(reportTotal)}</b> (VC4 <b>${U.fmt(sheetCtx.fullVc4)}</b> · Commercial <b>${U.fmt(sheetCtx.fullComm)}</b>) · clicked tag rows: <b>${U.fmt(ledgerTot)}</b>.</span><small>${reportComparison}${memberBreakdown ? `TL team rows: ${memberBreakdown}. ` : ''}Team match = GV Master GV TL ID ${esc(spec.tlId || sheetCtx.prof.id || '—')}; grouped EIR totals were not added again, so the headline and click come from the same source.</small></div>`;
       } else {
         reconciliationNote = `<div class="kd-reconciliation"><b>GV REPORT ↔ tag-ledger reconciliation</b><span>GV REPORT TL snapshot: <b>${U.fmt(reportTotal)}</b> (VC4 <b>${U.fmt(sheetCtx.fullVc4)}</b> · Commercial <b>${U.fmt(sheetCtx.fullComm)}</b>) · GV Master / EIR detail: <b>${U.fmt(ledgerTot)}</b> · Difference: <b>${difference > 0 ? '+' : ''}${U.fmt(difference)}</b>.</span><small>${memberBreakdown ? `GV REPORT team breakdown: ${memberBreakdown}. ` : ''}${difference ? 'The headline TL card uses the dedicated GV REPORT TL value; class and tag details show the live issuance ledger. A refresh or source-coverage gap can explain the difference.' : 'TL snapshot and tag-level detail currently reconcile.'}</small></div>`;
       }
@@ -599,7 +599,7 @@ window.FF = window.FF || {};
     const byVrn = tally(cur, (r) => vrnBucket(r.vrnType)), byVrnPrev = tally(prev, (r) => vrnBucket(r.vrnType));
     const byGroup = tally(cur, (r) => r.group), byGroupPrev = tally(prev, (r) => r.group);
     applySheetBreakdowns(sheetCtx, byChannel, byGroup, byClass, ledgerTot, tot);
-    const dayTable = days.length > 1 ? `<section class="kd-sec"><h4>📅 Day-wise (${days.length} days)</h4><div class="table-wrap kd-scroll"><table class="tbl compact kd-tbl"><thead><tr><th>Date</th><th class="num">Total</th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">First Forward</th><th class="num">GV</th><th class="num">Replacement</th><th class="num">Chassis</th></tr></thead><tbody>${days.slice().reverse().map((k) => { const rs = cur.filter((r) => r.key === k); const t = total(rs), v = total(rs.filter((r) => r.group === 'VC4')), g = total(rs.filter((r) => r.channel === 'GV Partner')); return `<tr class="clickable" data-kd-day="${k}"><td><b>${esc(U.labelDateKey(k))}</b> <small class="dim">${esc(U.weekday(U.fromDateKey(k)))}</small></td><td class="num"><b>${U.fmt(t)}</b></td><td class="num">${U.fmt(v)}</td><td class="num">${U.fmt(t - v)}</td><td class="num">${U.fmt(t - g)}</td><td class="num">${U.fmt(g)}</td><td class="num">${U.fmt(total(rs.filter((r) => r.type === 'REPLACEMENT')))}</td><td class="num">${U.fmt(total(rs.filter((r) => /chassis/i.test(r.vrnType))))}</td></tr>`; }).join('')}<tr class="kd-total"><td><b>Grand Total</b></td><td class="num"><b>${U.fmt(ledgerTot)}</b></td><td class="num"><b>${U.fmt(ledgerVc4)}</b></td><td class="num"><b>${U.fmt(ledgerComm)}</b></td><td class="num"><b>${U.fmt(ledgerTot - total(cur.filter((r) => r.channel === 'GV Partner')))}</b></td><td class="num"><b>${U.fmt(total(cur.filter((r) => r.channel === 'GV Partner')))}</b></td><td class="num"><b>${U.fmt(repl)}</b></td><td class="num"><b>${U.fmt(chassis)}</b></td></tr></tbody></table></div><p class="dim small">Kisi bhi din par click karo → us din ka poora breakdown.</p></section>` : '';
+    const dayTable = days.length > 1 ? `<section class="kd-sec"><h4>📅 Day-wise (${days.length} days)</h4><div class="table-wrap kd-scroll"><table class="tbl compact kd-tbl"><thead><tr><th>Date</th><th class="num">Total</th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">First Forward</th><th class="num">GV</th><th class="num">Replacement</th><th class="num">Chassis</th></tr></thead><tbody>${days.slice().reverse().map((k) => { const rs = cur.filter((r) => r.key === k); const t = total(rs), v = total(rs.filter((r) => r.group === 'VC4')), g = total(rs.filter((r) => r.channel === 'GV Partner')); return `<tr class="clickable" data-kd-day="${k}"><td><b>${esc(U.labelDateKey(k))}</b> <small class="dim">${esc(U.weekday(U.fromDateKey(k)))}</small></td><td class="num"><b>${U.fmt(t)}</b></td><td class="num">${U.fmt(v)}</td><td class="num">${U.fmt(t - v)}</td><td class="num">${U.fmt(t - g)}</td><td class="num">${U.fmt(g)}</td><td class="num">${U.fmt(total(rs.filter((r) => r.type === 'REPLACEMENT')))}</td><td class="num">${U.fmt(total(rs.filter((r) => /chassis/i.test(r.vrnType))))}</td></tr>`; }).join('')}<tr class="kd-total"><td><b>Grand Total</b></td><td class="num"><b>${U.fmt(ledgerTot)}</b></td><td class="num"><b>${U.fmt(ledgerVc4)}</b></td><td class="num"><b>${U.fmt(ledgerComm)}</b></td><td class="num"><b>${U.fmt(ledgerTot - total(cur.filter((r) => r.channel === 'GV Partner')))}</b></td><td class="num"><b>${U.fmt(total(cur.filter((r) => r.channel === 'GV Partner')))}</b></td><td class="num"><b>${U.fmt(repl)}</b></td><td class="num"><b>${U.fmt(chassis)}</b></td></tr></tbody></table></div><p class="dim small">Click any day → the full breakdown of that day.</p></section>` : '';
     // 📐 Projection / expected card → wahi formula (aaj − 1 basis) jisse card ka number bana
     let formula = '';
     if (!spec.view && /projected|expected|month-?end/i.test(`${spec.title || ''}`) && p.from.endsWith('-01')) {
@@ -611,7 +611,7 @@ window.FF = window.FF || {};
       formula = `<div class="kd-formula">📐 Month-end projection = ${U.fmt(tot)} ÷ ${U.fmt(projDays)} din (aaj − 1) × ${U.fmt(md)} din = <b>${U.fmt(U.projectMonthEnd(tot, projDays, ym))}</b></div>`;
     }
     // 🎯⚡ Home "Expected in <month>" / "Run Rate · Per Day" cards: forecast ka apna data — class-wise reported ÷ din × month-days,
-    // pichhle mahine ke saath. (Pehle ye cards sirf MTD ke tags kholte the, jisme forecast kahin dikhta hi nahi tha.)
+    // pichhle months ke saath. (Pehle ye cards sirf MTD ke tags kholte the, jisme forecast kahin dikhta hi nahi tha.)
     let forecast = '';
     if ((spec.view === 'expected' || spec.view === 'runrate') && p.from !== p.to && p.from.endsWith('-01')) {
       const ym = p.from.slice(0, 7), md = U.daysInMonth(ym);
@@ -643,7 +643,7 @@ window.FF = window.FF || {};
         ${breakdownTable('Class group', byGroup, useSheet ? null : byGroupPrev, tot, { head: 'Group', prevLabel: pp.label, sortCls: true, drill: (key) => ({ f: key === 'VC4' ? 'vc4' : key === 'VC20' ? 'vc20' : 'vc5p', cls: '', type: '', vrnBucket: '', title: `${spec.title || 'Detail'} · ${key}` }) })}
       </div>
       ${agentSection(cur, spec, tot, sheetCtx, ledgerTot)}
-      ${breakdownTable('🏷️ Class-wise (har class kitne)', byClass, useSheet ? null : byClassPrev, tot, { head: 'Class', prevLabel: pp.label, sortCls: true, drill: (key) => ({ cls: tvcCls(key), f: '', type: '', vrnBucket: '', title: `${spec.title || 'Detail'} · ${key}` }) })}
+      ${breakdownTable('🏷️ Class-wise (how many per class)', byClass, useSheet ? null : byClassPrev, tot, { head: 'Class', prevLabel: pp.label, sortCls: true, drill: (key) => ({ cls: tvcCls(key), f: '', type: '', vrnBucket: '', title: `${spec.title || 'Detail'} · ${key}` }) })}
       <div class="kd-grid">
         ${breakdownTable('🔁 New issuance vs Replacement', byType, byTypePrev, ledgerTot, { head: 'Type', prevLabel: pp.label, drill: (key) => ({ type: key === 'Replacement' ? 'REPLACEMENT' : 'NOT_REPLACEMENT', cls: '', f: '', vrnBucket: '', title: `${spec.title || 'Detail'} · ${key}` }) })}
         ${breakdownTable('🧩 Chassis / New VRN / Wrong VRN', byVrn, byVrnPrev, ledgerTot, { head: 'VRN type', prevLabel: pp.label, drill: (key) => ({ vrnBucket: key, cls: '', f: '', type: '', title: `${spec.title || 'Detail'} · ${key}` }) })}
@@ -654,7 +654,7 @@ window.FF = window.FF || {};
       ${dayTable}
       ${ffPendingNote(spec)}
       <section class="kd-sec" id="kd-raw"><h4>📄 Poora data — sab ${U.fmt(ledgerTot || tot)} tags (tag-level list)</h4>
-        <p class="dim small">Har tag ki row: Tag ID, VRN, class, type, VRN type, status, agent, TL, channel. ${spec.src === 'gv' ? '' : 'First Forward rows Google Sheet (EIR) se abhi on-demand aayengi.'}</p>
+        <p class="dim small">Har tag ki row: Tag ID, VRN, class, type, VRN type, status, agent, TL, channel. ${spec.src === 'gv' ? '' : 'First Forward rows will now come on demand from the Google Sheet (EIR).'}</p>
         <div class="btn-row"><button class="btn primary" data-kd-raw>📄 Load all ${U.fmt(ledgerTot || tot)} rows</button></div><div id="kd-raw-body"></div></section>`;
     return { kicker: `KPI detail · ${spec.page || ''}`, title: spec.title || 'KPI detail', sub: `${esc(periodLabel)} · <b>${U.fmt(tot)}</b> tags${filt ? ` · ${esc(filt.label)}` : ''}`, body, exportable: true };
   }
@@ -715,7 +715,7 @@ window.FF = window.FF || {};
             map.set(key, a);
           });
           const left = unkTot - ledTot;
-          if (left > 0) map.set('GV Partner|__unk', { name: 'GV — agent pata nahi (GV Master me row nahi)', channel: 'GV Partner', tl: '', id: '', n: left, vc4: 0, comm: 0, repl: 0, chassis: 0, days: new Set() });
+          if (left > 0) map.set('GV Partner|__unk', { name: 'GV — agent unknown (no row in GV Master)', channel: 'GV Partner', tl: '', id: '', n: left, vc4: 0, comm: 0, repl: 0, chassis: 0, days: new Set() });
         }
       }
     } catch { /* GV Master ledger optional */ }
@@ -742,7 +742,7 @@ window.FF = window.FF || {};
     return `<section class="kd-sec"><h4>👥 Kisne lagaye — agent-wise (GV agent ya FF agent) <span class="dim small">· ${all.length} agents · ${gv.length} GV · ${ff.length} FF</span></h4>
       <p class="dim small">Kisi bhi agent par click karo → uski day-wise, class-wise aur tag-level detail usi drawer me khulegi (andar tak click hota rahega).</p>
       <div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr><th>#</th><th>Agent</th><th>Channel</th><th>TL</th><th class="num">Tags</th><th class="num">Share</th><th class="num">VC4</th><th class="num">Comm.</th><th class="num">Repl.</th><th class="num">Chassis</th><th class="num">Days</th></tr></thead><tbody>${rows}<tr class="kd-total"><td colspan="4"><b>Grand Total (${all.length} agents)</b></td><td class="num"><b>${U.fmt(tot)}</b></td><td class="num">100%</td><td class="num"><b>${U.fmt(useSheetTeam && ledgerTot !== tot ? (sheetCtx.headlineVc4 ?? U.sum(all, (a) => a.vc4)) : U.sum(all, (a) => a.vc4))}</b></td><td class="num"><b>${U.fmt(useSheetTeam && ledgerTot !== tot ? (sheetCtx.headlineComm ?? U.sum(all, (a) => a.comm)) : U.sum(all, (a) => a.comm))}</b></td><td class="num"><b>${U.fmt(U.sum(all, (a) => a.repl))}</b></td><td class="num"><b>${U.fmt(U.sum(all, (a) => a.chassis))}</b></td><td class="num">—</td></tr></tbody></table></div>
-      ${all.length > top.length ? `<p class="dim small">Top ${top.length} dikhaye — poore ${all.length} agents ka Excel "⬇ Breakdown Excel" se milta hai.</p>` : ''}
+      ${all.length > top.length ? `<p class="dim small">Top ${top.length} shown — full ${all.length} the agents Excel is available from "⬇ Breakdown Excel".</p>` : ''}
       ${breakdownTable('🧑‍💼 TL-wise (channel ke saath)', tlTally, null, tot, { head: 'TL · channel', drill: (key) => { const [tlPart, chPart] = String(key).split(' · '); return { tl: tlPart === 'Direct' ? '' : tlPart, src: chPart === 'GV' ? 'gv' : 'ff', title: `TL ${tlPart}` }; } })}
     </section>`;
   }
@@ -909,7 +909,7 @@ window.FF = window.FF || {};
     state.raw = saved.rows; state.rawSrc = saved.src || 'EIR (saved copy)'; state.rawGv = saved.gv || 0; state.rawCache = null;
     renderRaw('');
     const el = U.$('#kd-raw-body');
-    if (el) el.insertAdjacentHTML('afterbegin', `<p class="dim small kd-raw-saved">💾 Saved copy dikh rahi hai (${new Date(saved.t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}) · naya data peeche se aa raha hai…</p>`);
+    if (el) el.insertAdjacentHTML('afterbegin', `<p class="dim small kd-raw-saved">💾 Saved copy shown (${new Date(saved.t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}) · new data is loading in the background…</p>`);
     (async () => {
       try {
         const fresh = await loadRaw(spec, per);   // specArg ke saath: state / progress ko nahi chhedta
@@ -925,7 +925,7 @@ window.FF = window.FF || {};
     const out = [];
     const wantGv = spec.src === 'gv' || spec.src === 'both';
     const wantFf = spec.src === 'ff' || spec.src === 'both';
-    // 🟩 GV side — GV Master tab se (live). Master load ho chuka hai to Google par dobara query nahi.
+    // 🟩 GV side — GV Master tab se (live). Master load ho chubelongs to to Google par dobara query nahi.
     const eirOnly = eirOnlySpec(spec);
     // GV ki aaj ki rows sirf GV Master me hoti hain (EIR me nahi) — pehle master load hone do (max 25s).
     if (wantGv && !eirOnly && FF.gv && typeof FF.gv.need === 'function' && !gvMasterScopeAvailable(spec)) {
@@ -973,15 +973,15 @@ window.FF = window.FF || {};
           const [a, b] = spans[k];
           parts[k] = await FF.data.query(e.sheet, tqFor(a, b), { timeoutMs: 120000 });
           doneSpans++; gotRows += (parts[k].rows || []).length;
-          if (spans.length > 1) prog(`⏳ ${doneSpans} / ${spans.length} hisse aa gaye · ${U.fmt(gotRows)} rows… (Google Sheet badi hai, thoda time lagta hai)`);
+          if (spans.length > 1) prog(`⏳ ${doneSpans} / ${spans.length} hisse aa gaye · ${U.fmt(gotRows)} rows… (the Google Sheet is large, it takes a little time)`);
         }
       };
       // 🗂️ v3.125.291 — pehle server ka din-wise cache (kal tak ke din disk par saved, aaj live) → click par seconds me.
       let t = null; state.rawCache = null;
       try {
-        prog('⏳ Rows aa rahi hain… (kal tak ka data saved hai, aaj ka live)');
+        prog('⏳ Rows are loading… (data up to yesterday is saved, today is live)');
         // auth.api ka 60s timeout yahan chhota — pehli baar (din save nahi) server Google se laata hai, 3 min tak ruko.
-        const t0 = Date.now(); const tick = setInterval(() => prog(`⏳ Rows aa rahi hain… ${Math.round((Date.now() - t0) / 1000)}s (pehli baar save ho rahi hain — agli baar turant)`), 1000);
+        const t0 = Date.now(); const tick = setInterval(() => prog(`⏳ Rows are loading… ${Math.round((Date.now() - t0) / 1000)}s (being saved for the first time — instant next time)`), 1000);
         const ac = new AbortController(); const tmo = setTimeout(() => ac.abort(), 180000);
         // v3.125.584 — agent / TL report: server par hi filter (pre ke wahi shabd / ID) — payload chhota, turant
         const who = spec._pre ? `${spec.agent ? `&agent=${encodeURIComponent(spec.agent)}` : ''}${spec.tl ? `&tl=${encodeURIComponent(spec.tl)}` : ''}${spec.agentId ? `&agentId=${encodeURIComponent(spec.agentId)}` : ''}${spec.tlId ? `&tlId=${encodeURIComponent(spec.tlId)}` : ''}` : '';
@@ -1004,13 +1004,13 @@ window.FF = window.FF || {};
         if (j && Array.isArray(j.rows)) { t = { rows: j.rows }; state.rawCache = { cached: j.cachedDays, fetched: j.fetchedDays, ms: j.ms, errors: (j.errors || []).length }; }
       } catch { t = null; }
       if (!t) {
-        if (spans.length > 1) prog(`⏳ 0 / ${spans.length} hisse… Google Sheet se tag-level rows aa rahi hain`);
+        if (spans.length > 1) prog(`⏳ 0 / ${spans.length} part… tag-level rows are coming from Google Sheet`);
         await Promise.all(Array.from({ length: Math.min(4, spans.length) }, worker));
         t = { rows: parts.reduce((acc, x) => (x && x.rows ? acc.concat(x.rows) : acc), []) };
       }
       const D = FF.data;
       // 🟩 v3.125.291 — EIR ki GV rows me agent / ID khaali aur TL = "ApnaPayment" aata tha → Tag ID se GV Master
-      //    me agent naam, agent ID aur GV TL bhar do (master load nahi hua to 12s tak ruko).
+      //    me agent naam, agent ID aur GV TL bhar do (master did not load to 12s tak ruko).
       let gvByTag = null;
       if (wantGv && FF.gv && typeof FF.gv.rows === 'function') {
         if (typeof FF.gv.need === 'function' && !Array.isArray(FF.gv.get && FF.gv.get('master'))) await Promise.race([FF.gv.need('master').catch(() => null), new Promise((r) => setTimeout(r, 12000))]);
@@ -1058,7 +1058,7 @@ window.FF = window.FF || {};
     const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `<span class="kd-chip">${esc(k)} <b>${U.fmt(v)}</b></span>`).join('');
     el.innerHTML = `<div class="kd-raw-tools"><input class="input" id="kd-raw-q" placeholder="Search: tag / VRN / barcode / agent / TL / class…" value="${esc(filter || '')}">${FF.auth.can('export') ? '<button class="btn small" data-kd-xlsx>⬇ Excel (all rows)</button><button class="btn small" data-kd-csv>⬇ CSV</button>' : ''}</div>
       <div class="kd-chips"><span class="dim small">Top TLs:</span>${top(byTl)}</div><div class="kd-chips"><span class="dim small">Top agents:</span>${top(byAgent)}</div>
-      <p class="dim small">${U.fmt(rows.length)} rows${q ? ` (search "${esc(q)}")` : ''}${rows.length > show.length ? ` · pehli ${show.length} dikh rahi hain — sab ke liye Excel download karo` : ''} · Source: <b>${esc(state.rawSrc || 'sheet')}</b>${state.rawCache ? ` · ${state.rawCache.cached} din saved cache se, ${state.rawCache.fetched} din live (${Math.round((state.rawCache.ms || 0) / 100) / 10}s)${state.rawCache.errors ? ` · <b style="color:#dc2626">⚠ ${state.rawCache.errors} hissa Google se nahi aaya — drawer band karke dobara kholo</b>` : ''}` : ''} · GV agent / ID / TL = GV Master.</p>
+      <p class="dim small">${U.fmt(rows.length)} rows${q ? ` (search "${esc(q)}")` : ''}${rows.length > show.length ? ` · pehli ${show.length} shown — download the Excel for all` : ''} · Source: <b>${esc(state.rawSrc || 'sheet')}</b>${state.rawCache ? ` · ${state.rawCache.cached} din saved cache se, ${state.rawCache.fetched} din live (${Math.round((state.rawCache.ms || 0) / 100) / 10}s)${state.rawCache.errors ? ` · <b style="color:#dc2626">⚠ ${state.rawCache.errors} hissa Google se nahi aaya — drawer band karke dobara kholo</b>` : ''}` : ''} · GV agent / ID / TL = GV Master.</p>
       <div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${RAW_HEAD.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${show.map((r) => `<tr class="clickable" data-kd-tag="${esc(r[1] || '')}" data-kd-tag-date="${esc(r[0] || '')}" title="Click for this tag’s details">${r.map((v, i) => `<td${i === 0 ? ' class="nowrap"' : ''}>${esc(i === 11 ? U.barcode(v) : (v || ''))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${RAW_HEAD.length}" class="empty">No rows mili.</td></tr>`}</tbody></table></div>`;
     const input = U.$('#kd-raw-q');
     if (input) { input.addEventListener('input', U.debounce(() => { renderRaw(input.value); const again = U.$('#kd-raw-q'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } }, 300)); }
@@ -1112,16 +1112,16 @@ window.FF = window.FF || {};
       try { return !(FF.config && FF.config.isDirectAgent && FF.config.isDirectAgent(r, chKey)); } catch { return true; }
     };
     const teamOn = !!(tlWanted || tlIdWanted) && !hasAgentScope && !part && !cf && !spec.holders;
-    const partLabel = part === 'own' ? ' · TL ke paas (own)' : part === 'team' ? ' · agents ke paas' : '';
+    const partLabel = part === 'own' ? ' · TL with (own)' : part === 'team' ? ' · agents with' : '';
     const holdersTable = (title, map, unit) => {
       const list = [...map.entries()].sort((a, b) => b[1].n - a[1].n);
       holdersN = (holdersN || 0) + list.length;
-      return `<section class="kd-sec"><h4>${title} · <b>${U.fmt(list.length)}</b></h4><div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr><th>#</th><th>${esc(unit)}</th><th>TL / channel</th><th class="num">Stock</th><th class="num">VC4</th><th class="num">Commercial</th></tr></thead><tbody>${list.map(([k, v], i) => `<tr${v.agent ? ` class="clickable" data-kd-agent="${esc(v.agent)}" data-kd-agent-id="${esc(v.id || '')}" data-kd-agent-channel="${v.ch}" data-kd-agent-tl="${esc(v.tl || '')}" data-kd-agent-tl-id="${esc(v.tlId || '')}"` : ''}><td class="dim">${i + 1}</td><td><b>${esc(v.name || k)}</b>${v.id ? ` <small class="dim">${esc(v.id)}</small>` : ''}</td><td class="dim">${esc(v.tl || '—')}</td><td class="num"><b>${U.fmt(v.n)}</b></td><td class="num">${U.fmt(v.vc4)}</td><td class="num">${U.fmt(v.n - v.vc4)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Koi nahi</td></tr>'}</tbody></table></div></section>`;
+      return `<section class="kd-sec"><h4>${title} · <b>${U.fmt(list.length)}</b></h4><div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr><th>#</th><th>${esc(unit)}</th><th>TL / channel</th><th class="num">Stock</th><th class="num">VC4</th><th class="num">Commercial</th></tr></thead><tbody>${list.map(([k, v], i) => `<tr${v.agent ? ` class="clickable" data-kd-agent="${esc(v.agent)}" data-kd-agent-id="${esc(v.id || '')}" data-kd-agent-channel="${v.ch}" data-kd-agent-tl="${esc(v.tl || '')}" data-kd-agent-tl-id="${esc(v.tlId || '')}"` : ''}><td class="dim">${i + 1}</td><td><b>${esc(v.name || k)}</b>${v.id ? ` <small class="dim">${esc(v.id)}</small>` : ''}</td><td class="dim">${esc(v.tl || '—')}</td><td class="num"><b>${U.fmt(v.n)}</b></td><td class="num">${U.fmt(v.vc4)}</td><td class="num">${U.fmt(v.n - v.vc4)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">None</td></tr>'}</tbody></table></div></section>`;
     };
     if (spec.src === 'ff' || spec.src === 'both') {
       let stock = FF.store.get('stock'), agents = FF.store.get('stockAgents'), types = FF.store.get('stockTypes');
       // Teeno datasets parallel (pehle ek ke baad ek — latency jod ke) aur har ek par hard limit: koi slow Google query
-      // poore drawer ko "Detail calculate ho rahi hai…" par nahi rokti. Jo na aaye uska saaf notice + Retry.
+      // poore drawer ko "Calculating the detail…" par nahi rokti. Jo na aaye uska saaf notice + Retry.
       const soft = (key, cur, ms) => (cur !== undefined && cur !== null ? Promise.resolve(cur) : U.within(FF.store.need(key), ms || SOFT.stock, MISSING));
       // `stockTypes` (agent × type, sabse bhaari query) sirf optional "Tag type" table ke liye hai — uske liye thoda hi ruko.
       [stock, agents, types] = await Promise.all([soft('stock', stock), soft('stockAgents', agents), soft('stockTypes', types, SOFT.types)]);
@@ -1142,7 +1142,7 @@ window.FF = window.FF || {};
           const v = map.get(key) || { name: spec.holders === 'tls' ? r.tlName : r.agentName, id: spec.holders === 'tls' ? '' : r.agentId, tl: spec.holders === 'tls' ? 'First Forward' : r.tlName, agent: spec.holders === 'tls' ? '' : r.agentName, ch: 'ff', n: 0, vc4: 0 };
           v.n += r.n; if (r.group === 'VC4') v.vc4 += r.n; map.set(key, v);
         });
-        holders = holdersTable(spec.holders === 'tls' ? '👥 TLs jinke paas stock hai' : '🧑‍💼 Agents jinke paas stock hai', map, spec.holders === 'tls' ? 'TL' : 'Agent');
+        holders = holdersTable(spec.holders === 'tls' ? '👥 TLs with stock' : '🧑‍💼 Agents with stock', map, spec.holders === 'tls' ? 'TL' : 'Agent');
       }
       parts.push(`<h3 class="kd-h">🟦 First Forward stock (StockDataa)${cf ? ` · ${esc(cf.label)}` : ''}${spec.agent ? ` · ${esc(spec.agent)}` : tlWanted ? ` · TL ${esc(spec.tl || spec.tlName)}${partLabel}` : ''} · <b>${U.fmt(tot)}</b></h3>${holders}${teamOn ? teamStockTable(agentRows, spec, 'ff') : ''}
         <div class="kd-grid">${breakdownTable('Class-wise', tally(rows, (r) => r.cls), null, tot, { head: 'Class', sortCls: true, drill: (key) => ({ cls: key, f: '', title: `${spec.title || 'Stock'} · ${key}` }) })}${byType.size && !hasAgentScope && !tlWanted && !tlIdWanted ? breakdownTable('Tag type', byType, null, total([...byType.values()].map((n) => ({ n }))), { head: 'Tag type' }) : ''}</div>
@@ -1211,7 +1211,7 @@ window.FF = window.FF || {};
       });
       const gvTlClsRows = filteredAgentCls.map((r) => ({ ...r, tlName: r.tlName || tlOfAgent.get(U.clean(r.agentName).toUpperCase()) || (tlWanted ? U.clean(spec.tl || spec.tlName) : '—') }));
       let holders = '';
-      if (spec.holders === 'agents') holders = holdersTable('🧑‍💼 GV agents jinke paas stock hai', agentTotals, 'Agent');
+      if (spec.holders === 'agents') holders = holdersTable('🧑‍💼 GV agents with stock', agentTotals, 'Agent');
       else if (spec.holders === 'tls') {
         const map = new Map();
         const vc4ByTl = new Map();
@@ -1225,7 +1225,7 @@ window.FF = window.FF || {};
           const vc4 = byId !== undefined ? byId : (vc4ByTl.get(personKey(t.tlName)) || 0);
           map.set(t.tlName, { name: t.tlName, tl: 'GV Partner', ch: 'gv', n, vc4: Math.min(n, vc4) });
         });
-        holders = holdersTable('👥 GV TLs jinke paas stock hai', map, 'TL');
+        holders = holdersTable('👥 GV TLs with stock', map, 'TL');
       }
       parts.push(`<h3 class="kd-h">🟩 GV Partner stock (Tag Assignment)${cf ? ` · ${esc(cf.label)}` : ''}${spec.agent ? ` · ${esc(spec.agent)}` : (tlWanted || tlIdWanted) ? ` · TL ${esc(spec.tl || spec.tlName || spec.tlId)}${partLabel}` : ''} · <b>${U.fmt(tot)}</b></h3>${holders}${teamOn ? teamStockTable(filteredAgentCls, spec, 'gv') : ''}
         <div class="kd-grid">${breakdownTable('Class-wise', tally(clsRows, (r) => r.cls), null, tot, { head: 'Class', sortCls: true, drill: (key) => ({ ...spec, cls: key, f: '', title: `${spec.title || 'Stock'} · ${key}` }) })}${useAgentRows || useTlClassRows ? '' : breakdownTable('TL-wise', tally(tls || [], (r) => (r.directAgent === true || !FF.config.isRealTl(r.tlName) ? FF.config.directLabel({ tlName: r.tlName, channel: 'GV Partner' }, 'gv') : r.tlName)), null, total(tls || []), { head: 'TL', drill: (key) => { const t = (tls || []).find((r) => personKey(r.tlName) === personKey(key)); return { tl: key, ...(t && t.tlId ? { tlId: t.tlId } : {}), src: 'gv', scope: 'stock', title: `TL ${key} · GV Stock` }; } })}</div>
@@ -1234,17 +1234,17 @@ window.FF = window.FF || {};
     }
     const btn = (kind, label) => `<button class="btn primary" data-kd-sheetrows="${kind}">📄 ${label}</button>`;
     const rawBtns = [];
-    if (spec.src === 'ff' || spec.src === 'both') rawBtns.push(btn('ff-stock', 'StockDataa rows load karo'));
-    if (spec.src === 'gv' || spec.src === 'both') rawBtns.push(btn('gv-stock', 'Tag Assignment rows load karo'));
+    if (spec.src === 'ff' || spec.src === 'both') rawBtns.push(btn('ff-stock', 'Load StockDataa rows'));
+    if (spec.src === 'gv' || spec.src === 'both') rawBtns.push(btn('gv-stock', 'Load Tag Assignment rows'));
     if (rawBtns.length) {
       parts.push(`<section class="kd-sec"><h4>📄 Poora data — sheet ki tag-level rows</h4>
         <p class="dim small">Last level: yahan se seedha us sheet tab ki asli rows (barcode/serial ke saath) load hongi${spec.agent ? ` · filter: <b>${esc(spec.agent)}</b>` : ''}${cf ? ` · class: <b>${esc(cf.label)}</b>` : ''}.</p>
-        <div class="btn-row">${rawBtns.join('')}</div><div id="kd-rows"><div class="empty">Abhi load nahi hua.</div></div></section>`);
+        <div class="btn-row">${rawBtns.join('')}</div><div id="kd-rows"><div class="empty">Abhi did not load.</div></div></section>`);
     }
     state.spec = spec; state.rows = null; state.raw = null;
     const headline = holdersN !== null ? `<b>${U.fmt(holdersN)}</b> ${spec.holders === 'tls' ? 'TLs' : 'agents'} · ${U.fmt(grand)} tags` : `Total <b>${U.fmt(grand)}</b> tags in field${cf ? ` · ${esc(cf.label)}` : ''}`;
-    const notice = lost.length ? `<div class="kd-notice" role="status">⚠️ <b>${esc([...new Set(lost)].join(' · '))}</b> abhi load nahi hua (Google Sheet slow / fail) — neeche ke numbers adhure ho sakte hain. <button type="button" class="btn small" data-kd-retry>↻ Retry</button></div>` : '';
-    return { kicker: 'KPI detail · Stock', title: spec.title || 'Stock in field', sub: headline, body: notice + (parts.join('') || '<div class="empty">Stock data nahi mila.</div>') };
+    const notice = lost.length ? `<div class="kd-notice" role="status">⚠️ <b>${esc([...new Set(lost)].join(' · '))}</b> has not loaded yet (Google Sheet slow / failed) — the numbers below may be incomplete. <button type="button" class="btn small" data-kd-retry>↻ Retry</button></div>` : '';
+    return { kicker: 'KPI detail · Stock', title: spec.title || 'Stock in field', sub: headline, body: notice + (parts.join('') || '<div class="empty">No stock data found.</div>') };
   }
   function sheetRowsHtml(title, header, rows, note) {
     const bcCols = [];
@@ -1252,7 +1252,7 @@ window.FF = window.FF || {};
     const show = rows.slice(0, 800);
     const cell = (v, i) => esc(bcCols.includes(i) ? U.barcode(v) : (v || ''));
     return `<section class="kd-sec"><h4>📄 ${esc(title)} — <span class="dim">${U.fmt(rows.length)} rows (${esc(note)})</span></h4>
-      <div class="btn-row">${FF.auth.can('export') ? '<button class="btn small" data-kd-sheetrows-xlsx>⬇ Excel (all rows)</button><button class="btn small" data-kd-sheetrows-csv>⬇ CSV</button>' : ''}<span class="dim small">Ye rows seedha sheet tab se aayi hain${rows.length > show.length ? ` · pehli ${U.fmt(show.length)} dikh rahi hain` : ''}.</span></div>
+      <div class="btn-row">${FF.auth.can('export') ? '<button class="btn small" data-kd-sheetrows-xlsx>⬇ Excel (all rows)</button><button class="btn small" data-kd-sheetrows-csv>⬇ CSV</button>' : ''}<span class="dim small">Ye rows seedha sheet tab se aayi hain${rows.length > show.length ? ` · pehli ${U.fmt(show.length)} shown` : ''}.</span></div>
       <div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${show.map((r) => `<tr>${r.map((v, i) => `<td>${cell(v, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${header.length}" class="empty">No rows mili.</td></tr>`}</tbody></table></div></section>`;
   }
@@ -1285,11 +1285,11 @@ window.FF = window.FF || {};
   }
   async function stockSheetRowsSection(host, kind, spec) {
     if (!host) return;
-    host.innerHTML = U.spinner('Google Sheet se tag-level rows aa rahi hain…');
+    host.innerHTML = U.spinner('Tag-level rows are coming from Google Sheet…');
     try {
       const out = await loadStockSheetRows(kind, spec);
       state.sheetRows = out;
-      host.innerHTML = sheetRowsHtml(out.title, out.header, out.rows, `Google Sheet se live · ${out.excludedOut ? `${U.fmt(out.excludedOut)} out-of-stock rows excluded` : 'sirf in-stock rows'}`);
+      host.innerHTML = sheetRowsHtml(out.title, out.header, out.rows, `Google Sheet se live · ${out.excludedOut ? `${U.fmt(out.excludedOut)} out-of-stock rows excluded` : 'in-stock rows only'}`);
     } catch (err) {
       host.innerHTML = U.errorBox(err);
     }
@@ -1402,9 +1402,9 @@ window.FF = window.FF || {};
     const stockSum = U.sum(list, (p) => p.stock), curSum = U.sum(list, (p) => p.cur), lastSum = U.sum(list, (p) => p.last);
     const plain = (v) => esc(String(v == null ? '' : v).replace(/^[^\w]+/u, '') || '—');
     // TL ki APNI row (agents ki list se bahar) — list ke neeche highlight karke dikhti hai, taaki
-    // "TL ke paas vs agents ke paas" side-by-side padha ja sake aur number match kare.
+    // "TL with vs agents with" side-by-side padha ja sake aur number match kare.
     const selfRowHtml = selfRow ? `<tr class="kd-selfrow"><td class="dim">👤</td><td><b>${esc(selfRow.name)}</b><span class="kd-self-tag">TL · khud</span>${selfRow.id ? ` <small class="dim">${esc(selfRow.id)}</small>` : ''}</td><td>${selfRow.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</td><td>${esc(selfRow.tl || '—')}</td><td>${plain(selfRow.priority)}</td><td class="dim">${plain(selfRow.status)}</td><td class="num">${U.fmt(selfRow.last)}</td><td class="num"><b>${U.fmt(selfRow.cur)}</b></td><td class="num"><b>${U.fmt(selfRow.stock)}</b></td></tr>` : '';
-    // 🧮 v3.125.279 — TL TOTAL = agents + TL khud (issuance bhi, sirf stock nahi) — TL bhi issuance karte hain
+    // 🧮 v3.125.279 — TL TOTAL = agents + TL khud (issuance bhi, sirf no stock) — TL bhi issuance karte hain
     const selfFoot = selfRow ? `<tr class="kd-total"><td colspan="6"><b>= TL TOTAL (${U.fmt(list.length)} agents + TL ${esc(selfRow.name)})</b></td><td class="num"><b>${U.fmt(lastSum + num2(selfRow.last))}</b></td><td class="num"><b>${U.fmt(curSum + num2(selfRow.cur))}</b></td><td class="num"><b>${U.fmt(stockSum + num2(selfRow.stock))}</b></td></tr>` : '';
 
     const tlStockTot = stockSum + (selfRow ? num2(selfRow.stock) : 0), tlCurTot = curSum + (selfRow ? num2(selfRow.cur) : 0);
@@ -1413,7 +1413,7 @@ window.FF = window.FF || {};
       : `${U.fmt(list.length)} <small>agents</small>`;
     const body = `<div class="kd-hero"><div><span class="kd-kicker">${src === 'gv' ? (fromTruth ? '🟩 GV Master + Tag Assignment' : '🟩 GV REPORT') : src === 'ff' ? '🟦 FF REPORT' : 'REPORT (FF + GV)'}</span><div class="kd-big">${big}</div><div class="kd-sub">${esc(label)} · current ${U.fmt(selfRow ? tlCurTot : curSum)}${selfRow ? ` (agents ${U.fmt(curSum)} + TL ${U.fmt(selfRow.cur)})` : ''} · stock ${U.fmt(selfRow ? tlStockTot : stockSum)}</div></div></div>
       ${breakdownTable('👥 TL-wise', new Map([...byTl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30)), null, list.length, { head: 'TL', drill: (tl) => ({ ...spec, tl, title: `TL ${tl} · ${label}` }) })}
-      <section class="kd-sec"><h4>🧑‍💼 ${esc(label)} · ${U.fmt(list.length)}</h4><div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr><th>#</th><th>Agent</th><th>Ch</th><th>TL</th><th>Priority</th><th>Status</th><th class="num">Last month</th><th class="num">This month</th><th class="num">Stock</th></tr></thead><tbody>${list.map((p, i) => `<tr class="clickable" data-kd-agent="${esc(p.name)}" data-kd-agent-id="${esc(p.id)}" data-kd-agent-channel="${p.ch}"><td class="dim">${i + 1}</td><td><b>${esc(p.name)}</b>${p.id ? ` <small class="dim">${esc(p.id)}</small>` : ''}</td><td>${p.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</td><td>${esc(p.tl || '—')}</td><td>${esc(String(p.priority).replace(/^[^\w]+/u, '') || '—')}</td><td class="dim">${esc(String(p.status).replace(/^[^\w]+/u, '') || '—')}</td><td class="num">${U.fmt(p.last)}</td><td class="num"><b>${U.fmt(p.cur)}</b></td><td class="num">${U.fmt(p.stock)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">Koi agent nahi</td></tr>'}${list.length ? `<tr class="kd-total"><td colspan="6"><b>Agents total (${list.length} agents)</b></td><td class="num"><b>${U.fmt(lastSum)}</b></td><td class="num"><b>${U.fmt(curSum)}</b></td><td class="num"><b>${U.fmt(stockSum)}</b></td></tr>${selfRowHtml}${selfFoot}` : selfRowHtml}</tbody></table></div></section>`;
+      <section class="kd-sec"><h4>🧑‍💼 ${esc(label)} · ${U.fmt(list.length)}</h4><div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr><th>#</th><th>Agent</th><th>Ch</th><th>TL</th><th>Priority</th><th>Status</th><th class="num">Last month</th><th class="num">This month</th><th class="num">Stock</th></tr></thead><tbody>${list.map((p, i) => `<tr class="clickable" data-kd-agent="${esc(p.name)}" data-kd-agent-id="${esc(p.id)}" data-kd-agent-channel="${p.ch}"><td class="dim">${i + 1}</td><td><b>${esc(p.name)}</b>${p.id ? ` <small class="dim">${esc(p.id)}</small>` : ''}</td><td>${p.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</td><td>${esc(p.tl || '—')}</td><td>${esc(String(p.priority).replace(/^[^\w]+/u, '') || '—')}</td><td class="dim">${esc(String(p.status).replace(/^[^\w]+/u, '') || '—')}</td><td class="num">${U.fmt(p.last)}</td><td class="num"><b>${U.fmt(p.cur)}</b></td><td class="num">${U.fmt(p.stock)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No agents</td></tr>'}${list.length ? `<tr class="kd-total"><td colspan="6"><b>Agents total (${list.length} agents)</b></td><td class="num"><b>${U.fmt(lastSum)}</b></td><td class="num"><b>${U.fmt(curSum)}</b></td><td class="num"><b>${U.fmt(stockSum)}</b></td></tr>${selfRowHtml}${selfFoot}` : selfRowHtml}</tbody></table></div></section>`;
     return { kicker: 'KPI detail · Agents list', title: spec.title || label, sub: spec.sort === 'stock' ? `<b>${U.fmt(stockSum)}</b> tags stock · ${U.fmt(list.length)} agents` : `<b>${U.fmt(list.length)}</b> agents · ${esc(label)}`, body };
   }
   // ---- 📋 page-registered lists — kisi bhi page ka number usi page ki exact rows kholta hai -----------
@@ -1444,7 +1444,7 @@ window.FF = window.FF || {};
     const nk = String((a && a.name) || '').toLowerCase().replace(/[^a-z]/g, '');
     return (d && nk.length >= 4 && d.names[nk]) || '';
   }
-  /** ✍️ v3.125.605 — jis agent ka number kahin nahi mila, haath se bharo (server me save, sabko dikhta hai) */
+  /** ✍️ v3.125.605 — jis agent ka number kahin not found, haath se bharo (server me save, sabko dikhta hai) */
   async function setMobile(a, mobile) {
     const r = await FF.auth.api('/api/agent-mobiles/set', 'POST', { id: a.id || '', name: a.name || '', channel: a.ch || '', mobile });
     const m = (r && r.mobile) || '';
@@ -1467,7 +1467,7 @@ window.FF = window.FF || {};
       const mob = await loadMobiles();
       const ai = cols.findIndex((c) => /^agent$/i.test(String(c[0])));
       cols = cols.slice();
-      cols.splice(ai >= 0 ? ai + 1 : cols.length, 0, ['Mobile', (r) => { const a = out.agent(r); const m = mobileOf(mob, a); if (m) return `<span class="kd-mob">📞 ${esc(m)}</span>`; const n = mobileByName(mob, a); return n ? `<span class="kd-mob" title="Agent ID se nahi mila — sirf naam se match hua, ek baar confirm karein">📞 ${esc(n)} <small class="dim">naam se</small></span>` : '<span class="dim">—</span>'; }]);
+      cols.splice(ai >= 0 ? ai + 1 : cols.length, 0, ['Mobile', (r) => { const a = out.agent(r); const m = mobileOf(mob, a); if (m) return `<span class="kd-mob">📞 ${esc(m)}</span>`; const n = mobileByName(mob, a); return n ? `<span class="kd-mob" title="Agent ID se not found — sirf naam se match hua, ek baar confirm karein">📞 ${esc(n)} <small class="dim">naam se</small></span>` : '<span class="dim">—</span>'; }]);
     }
     state.spec = spec; state.rows = null; state.raw = null;
     const agentOf = out.agent || (() => null);
@@ -1522,11 +1522,11 @@ window.FF = window.FF || {};
           const out = G.stockStatusKind && G.stockStatusKind(r[3]) === 'out';
           return `<tr${out ? ' class="kd-out-stock" title="Out of stock — stock total mein shamil nahi"' : ''}>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`;
         }).join('');
-        content = `<p class="dim small">Tag Assignment source · <b>${U.fmt(inRows)} in-stock</b>${outRows.length ? ` · ${U.fmt(outRows.length)} out-of-stock rows alag se (grey)` : ''} · ${U.fmt(rawRows.length)} raw rows${rawRows.length >= 5000 ? ' · query 5,000 par limited' : ''}.</p><div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${columns.map((col) => `<th>${esc(col)}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${columns.length}" class="empty">${esc(agent)} ke ${esc(spec.cls)} stock ki row nahi mili.</td></tr>`}</tbody></table></div>`;
+        content = `<p class="dim small">Tag Assignment source · <b>${U.fmt(inRows)} in-stock</b>${outRows.length ? ` · ${U.fmt(outRows.length)} out-of-stock rows alag se (grey)` : ''} · ${U.fmt(rawRows.length)} raw rows${rawRows.length >= 5000 ? ' · query 5,000 par limited' : ''}.</p><div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${columns.map((col) => `<th>${esc(col)}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${columns.length}" class="empty">${esc(agent)} ke ${esc(spec.cls)} stock row not found.</td></tr>`}</tbody></table></div>`;
       } catch (err) { content = U.errorBox(err); }
     }
     state.spec = spec; state.rows = null; state.raw = null;
-    return { kicker: 'KPI detail · GV agent stock', title: `${agent} · stock`, sub: `${spec.cls ? `${esc(spec.cls)} · ` : ''}<b>${U.fmt(n)}</b> in-stock tags in Tag Assignment`, body: content || '<div class="empty">Is agent ka stock data nahi mila.</div>' };
+    return { kicker: 'KPI detail · GV agent stock', title: `${agent} · stock`, sub: `${spec.cls ? `${esc(spec.cls)} · ` : ''}<b>${U.fmt(n)}</b> in-stock tags in Tag Assignment`, body: content || '<div class="empty">No stock data found for this agent.</div>' };
   }
   async function tagDetail(spec) {
     const available = await issuanceRows(spec.src || 'both', spec);
@@ -1543,7 +1543,7 @@ window.FF = window.FF || {};
         cells.push(`<tr><th>Commission</th><td>${esc(U.money ? U.money(hit.commission) : hit.commission)}</td></tr>`);
       }
     }
-    const body = row ? `<p class="dim small">Source: ${esc(state.rawSrc || row[10] || '')} · sheet ki asli row · click back to return to the full list.</p><div class="table-wrap"><table class="tbl compact kd-tbl"><tbody>${cells.join('')}</tbody></table></div>` : '<div class="empty">Is Tag ID ke liye source row nahi mili.</div>';
+    const body = row ? `<p class="dim small">Source: ${esc(state.rawSrc || row[10] || '')} · sheet ki asli row · click back to return to the full list.</p><div class="table-wrap"><table class="tbl compact kd-tbl"><tbody>${cells.join('')}</tbody></table></div>` : '<div class="empty">No source row was found for this Tag ID.</div>';
     const bar = row ? U.barcode(row[11]) : '';
     return { kicker: 'KPI detail · Tag record', title: `Tag ${spec.tagId}`, sub: `${bar ? `🏷️ ${esc(bar)} · ` : ''}${esc(spec.date || '')} · ${esc(spec.agent || '')}`, body };
   }
@@ -1571,7 +1571,7 @@ window.FF = window.FF || {};
     if (!spec.src) spec.src = PAGE_SRC[currentPage()] || 'both';
     if (!spec.scope) spec.scope = 'mtd';
     if (spec.ym) spec.ym = normYm(spec.ym) || spec.ym;
-    FF.app.openDrawer({ kicker: 'KPI detail', title: spec.title || 'KPI detail', sub: 'Breakdown taiyaar ho raha hai…', body: U.spinner('Detail calculate ho rahi hai…'), wide: true, loading: true });
+    FF.app.openDrawer({ kicker: 'KPI detail', title: spec.title || 'KPI detail', sub: 'Preparing the breakdown…', body: U.spinner('Calculating the detail…'), wide: true, loading: true });
     if (FF.notifications && FF.notifications.track) FF.notifications.track('kpi', `KPI opened: ${spec.title || spec.scope}`);
     try {
       const view = spec.tagId ? await tagDetail(spec)
@@ -1586,7 +1586,7 @@ window.FF = window.FF || {};
                 : await issuanceDetail(spec);
       const cardInfo = (spec.cardValue || spec.foot) ? `<div class="kd-card-foot">📌 <b>${esc(spec.title || 'Card')}</b>${spec.cardValue ? ` = <b class="kd-card-val">${esc(spec.cardValue)}</b>` : ''}${spec.foot ? ` · <span class="dim">${esc(spec.foot.replace(/\s+/g, ' ').trim())}</span>` : ''}</div>` : '';
       // 🧓 v3.31 — har KPI drawer me stock ageing (app.js openDrawer lagata hai): agent → us agent ka,
-      // TL → us TL ka, baaki → us channel ka poora network (VC4+VC20 / VC5+, 1/3/5/6+ mahine, ⬇ CSV).
+      // TL → us TL ka, remaining → us channel ka poora network (VC4+VC20 / VC5+, 1/3/5/6+ months, ⬇ CSV).
       const back = state.history.length ? '<button class="btn small" data-kd-back>← Back</button>' : '';
       const exportBtn = FF.auth.can('export')
         ? `${view.exportable ? '<button class="btn small" data-kd-summary-xlsx>⬇ Breakdown Excel</button>' : ''}<button class="btn small" data-drawer-csv>⬇ CSV</button><button class="btn small" data-drawer-pdf>📄 PDF</button>`
@@ -1653,12 +1653,12 @@ window.FF = window.FF || {};
       const btn = e.target.closest('[data-kd-raw]');
       if (await showSavedRaw(state.spec, state.period)) { btn.remove(); return; }
       btn.disabled = true; btn.textContent = 'Loading…';
-      const el = U.$('#kd-raw-body'); if (el) el.innerHTML = U.spinner('Google Sheet se tag-level rows aa rahi hain…');
+      const el = U.$('#kd-raw-body'); if (el) el.innerHTML = U.spinner('Tag-level rows are coming from Google Sheet…');
       // v3.125.524 — Google 429 par chupchap 3 baar aur try (server ~30 s me reset hota hai), user ko error nahi dikhana.
       let lastErr = null;
       for (let i = 0; i < 4; i++) {
         try { await loadRaw(); btn.remove(); renderRaw(''); lastErr = null; break; }
-        catch (err) { lastErr = err; if (!(err && (err.rateLimited || /429|rate limit|too many requests/i.test(String(err.message || ''))))) break; if (el && i < 3) el.innerHTML = U.spinner('Google Sheet se tag-level rows aa rahi hain…'); await new Promise((r) => setTimeout(r, 8000 * (i + 1))); }
+        catch (err) { lastErr = err; if (!(err && (err.rateLimited || /429|rate limit|too many requests/i.test(String(err.message || ''))))) break; if (el && i < 3) el.innerHTML = U.spinner('Tag-level rows are coming from Google Sheet…'); await new Promise((r) => setTimeout(r, 8000 * (i + 1))); }
       }
       if (lastErr) { if (el) el.innerHTML = U.errorBox(lastErr); btn.disabled = false; btn.textContent = '↻ Retry'; }
       return;
@@ -1676,7 +1676,7 @@ window.FF = window.FF || {};
       const base = state.spec || {};
       const name = agentRow.dataset.kdAgent;
       // v3.31: jis period ka number tha (din / mahina / range / last month) usi period ka agent detail —
-      // pehle month / range se click par 'mtd' (is mahine) ho jaata tha.
+      // pehle month / range se click par 'mtd' (this month) ho jaata tha.
       const keep = ['day', 'month', 'range', 'mtd'].includes(base.scope) ? base.scope : 'mtd';
       const ch = agentRow.dataset.kdAgentChannel || '';
       open({ ...base, agent: name, agentId: agentRow.dataset.kdAgentId || '', tl: agentRow.dataset.kdAgentTl || base.tl || '', tlId: agentRow.dataset.kdAgentTlId || base.tlId || '', channel: ch, src: ch === 'gv' ? 'gv' : ch === 'ff' ? 'ff' : (base.src || 'both'), scope: keep, date: keep === 'day' ? base.date : '', list: '', level: '', state: '', holders: '', cardValue: '', foot: '', title: `${name} · ${ch === 'gv' ? 'GV' : 'FF'} agent` });
@@ -1779,7 +1779,7 @@ window.FF = window.FF || {};
         const flag = o.t.total >= 5 && o.t.pct !== null && o.t.pct < ref * 0.5 ? ' <span class="kyc-flag" title="KYC % average ke aadhe se kam">⚠</span>' : '';
         const notPct = o.t.total ? (o.t.not / o.t.total) * 100 : null;
         const gc = kGroups.map((k) => `<td class="num kyc-gc" data-v="${num(o.g[k].pct)}">${o.g[k].total ? `<b class="${kTone(o.g[k].pct, ref)}">${kPct(o.g[k].pct)}</b><small>${U.fmt(o.g[k].full)} / ${U.fmt(o.g[k].total)}</small>` : '<span class="dim">—</span>'}</td>`).join('');
-        const nm = o.name === 'Unknown' && o.ch === 'GV Partner' ? 'GV Partner (agent naam EIR me nahi)' : o.name;
+        const nm = o.name === 'Unknown' && o.ch === 'GV Partner' ? 'GV Partner (agent name not in EIR)' : o.name;
         return `<tr class="kyc-row" data-kyc-text="${esc(`${nm} ${o.tl} ${o.ch}`.toLowerCase())}" data-s-name="${esc(String(nm).toLowerCase())}" data-s-issued="${o.t.issued}" data-s-full="${o.t.full}" data-s-not="${o.t.not}" data-s-pct="${num(o.t.pct)}" data-s-notpct="${num(notPct)}" data-s-VC4="${num(o.g.VC4.pct)}" data-s-VC20="${num(o.g.VC20.pct)}" data-s-VC5+="${num(o.g['VC5+'].pct)}">
           <td class="num dim kyc-rn">${i + 1}</td><td class="kyc-nm"><b>${esc(nm)}</b>${flag}<small>${by === 'tl' ? `${U.fmt(o.agents.size)} agents` : esc(o.tl)} · ${o.ch === 'GV Partner' ? '🟩 GV' : '🟦 FF'}</small></td>
           <td class="num"><b>${U.fmt(o.t.issued)}</b>${o.t.pending ? `<small class="kyc-pend">blank ${U.fmt(o.t.pending)}</small>` : ''}</td><td class="num kyc-ok">${U.fmt(o.t.full)}</td><td class="num kyc-bad">${U.fmt(o.t.not)}</td>
@@ -1813,14 +1813,14 @@ window.FF = window.FF || {};
     const o = opts || {}, filter = o.filter || {};
     const title = o.title || 'FASTag KYC ratio';
     const kicker = 'FASTag KYC';
-    FF.app.openDrawer({ kicker, title, sub: 'EIR sheet · CUSTOMER_FULL_KYC', body: U.spinner('KYC detail calculate ho raha hai…'), wide: true, loading: true });
+    FF.app.openDrawer({ kicker, title, sub: 'EIR sheet · CUSTOMER_FULL_KYC', body: U.spinner('Calculating the KYC detail…'), wide: true, loading: true });
     try {
       // 🟩 v3.125.24 — GV agent / TL (Master Search box): GV Master tag IDs → EIR KYC; class tiles + class table.
       if (filter.gv) {
         const rows = await FF.model.loadGvKycMonthly(filter);
         const cur = U.reportYm(), m = { cur, last: U.prevMonthKey(cur) };
         const lbl = { [m.cur]: U.labelYM(m.cur, true), [m.last]: U.labelYM(m.last, true) };
-        const note = `<p class="dim small kyc-note">🟩 GV: GV Master ke issued tag IDs (${filter.tl ? 'TL ID' : 'agent ID'} <b>${esc(filter.id)}</b>, last + current month) ko EIR me TAG ID se match karke CUSTOMER_FULL_KYC. Class = GV Master CCH (Settings → GV class map). GV Master issued <b>${U.fmt(rows.issued || 0)}</b> · EIR me mila <b>${U.fmt(rows.matched || 0)}</b>. KYC % = Full ÷ (Full + Not); blank = EIR me KYC khali / tag EIR me nahi.</p>`;
+        const note = `<p class="dim small kyc-note">🟩 GV: GV Master ke issued tag IDs (${filter.tl ? 'TL ID' : 'agent ID'} <b>${esc(filter.id)}</b>, last + current month) ko EIR me TAG ID se match karke CUSTOMER_FULL_KYC. Class = GV Master CCH (Settings → GV class map). GV Master issued <b>${U.fmt(rows.issued || 0)}</b> · Found in EIR <b>${U.fmt(rows.matched || 0)}</b>. KYC % = Full ÷ (Full + Not); blank = KYC empty in EIR / tag not in EIR.</p>`;
         FF.app.openDrawer({ kicker, title, sub: `GV Master × EIR · ${lbl[m.last]} vs ${lbl[m.cur]}`, body: `${kycTiles(rows, m, lbl)}${note}${kycClassSection(rows, m, lbl)}`, wide: true, replace: true });
         return;
       }
@@ -1831,7 +1831,7 @@ window.FF = window.FF || {};
       const scopeAgent = !!filter.agent, scopeTl = !!filter.tl;
       const people = (scopeAgent ? '' : kycPeopleSection(rows, m, lbl, 'agent', '🧑‍💼', 'Agent') + (scopeTl ? '' : kycPeopleSection(rows, m, lbl, 'tl', '👥', 'TL')));
       const chips = people ? `<div class="kyc-toolbar"><span class="dim small">Agent / TL list:</span><button type="button" class="btn small kyc-chip on" data-kyc-pane="cur">${esc(lbl[m.cur])}</button><button type="button" class="btn small kyc-chip" data-kyc-pane="last">${esc(lbl[m.last])}</button><input type="search" class="kyc-q" data-kyc-q placeholder="Agent / TL search…" autocomplete="off"></div>` : '';
-      const note = `<p class="dim small kyc-note">KYC % = Full KYC ÷ (Full KYC + Not KYC). <b>Pending</b> = EIR me CUSTOMER_FULL_KYC abhi khali (sheet me update baad me aata hai) — % me count nahi hota. Issued = Full + Not + Pending.</p>`;
+      const note = `<p class="dim small kyc-note">KYC % = Full KYC ÷ (Full KYC + Not KYC). <b>Pending</b> = CUSTOMER_FULL_KYC in EIR is still empty (the sheet updates later) — not counted in %. Issued = Full + Not + Pending.</p>`;
       const body = `${kycTiles(rows, m, lbl)}${note}${kycClassSection(rows, m, lbl)}${kycChannelSection(rows, m, lbl)}${chips}${people}`;
       const actions = people ? '<button class="btn small" data-kyc-csv>⬇ Excel (agent list)</button>' : '';
       FF.app.openDrawer({ kicker, title, sub: `EIR sheet · CUSTOMER_FULL_KYC · ${lbl[m.last]} vs ${lbl[m.cur]}`, body, wide: true, actions, replace: true });

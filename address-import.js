@@ -366,7 +366,7 @@ function entryFromLines(name, lines) {
     }
     rest.push(line);
   }
-  // address = bachi hui lines ; mobile (agar label nahi mila) address text se nikalo
+  // address = bachi hui lines ; mobile (agar label not found) address text se nikalo
   let text = rest.join('\n');
   if (!e.mobile) { const m = text.match(MOBILE_RX); if (m) { e.mobile = digits(m[1]); text = text.replace(m[0], ' '); } }
   // pincode: label wala pehle, warna last 6-digit
@@ -422,7 +422,7 @@ function finish(list) {
   const out = [];
   list.forEach((e) => {
     if (!e.name && !e.mobile && !e.address) return;
-    if (!e.mobile && !e.address && !e.pincode) return;   // sirf naam — kaam ka data nahi
+    if (!e.mobile && !e.address && !e.pincode) return;   // sirf naam — kaam ka no data
     e.flags = [...(e.flags || [])];
     if (!e.mobile) e.flags.push('noMobile');
     if (!e.address) e.flags.push('noAddress');

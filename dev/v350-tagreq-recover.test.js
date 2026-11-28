@@ -207,7 +207,7 @@ test('🛡️ deploy overlap: purana instance save kare to bhi nayi requests del
     assert.equal(oldCreated.res.status, 201, JSON.stringify(oldCreated.json));
     const oldId = oldCreated.json.request.id;
     assert.ok(await waitForIds(mock, [id, oldId], 25000), 'purane instance ke save me dono requests hain');
-    assert.match(oldSrv.logs(), /notify guard: 1 tag request storage se wapas merge ki/, 'guard ne nayi request merge ki');
+    assert.match(oldSrv.logs(), /notify guard: 1 tag request merged back from storage/, 'guard ne nayi request merge ki');
 
     // 3) Dono instances band → fresh reader instance. Overlap ke dauran aakhri writer kaun tha is par
     //    depend karta hai, isliye guarantee ye hai: jo bhi missing ho ⏪ recovery se wapas aati hai.

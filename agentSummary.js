@@ -343,7 +343,7 @@ FF.pages = FF.pages || {};
   }
   const monthLbl = (ym) => { const seg = String(ym || '').match(/^(\d{4})-(\d{1,2})$/); return seg ? new Date(Number(seg[1]), Number(seg[2]) - 1, 1).toLocaleString('en-IN', { month: 'short' }) : String(ym || ''); };
 
-  /** Pichhle 6 mahine ka issuance (EIR ledger; GV Master rows are the already-loaded fallback). */
+  /** Pichhle 6 months ka issuance (EIR ledger; GV Master rows are the already-loaded fallback). */
   function monthlyTrend(person, ch, isTl, curYm) {
     const rows = (FF.store && FF.store.get && FF.store.get('agentClass')) || [];
     const nm = norm(person.name);
@@ -555,7 +555,7 @@ FF.pages = FF.pages || {};
     };
   }
   /** TL ka stock hisaab — screen aur saare exports (text / CSV / Excel / PDF / Team Pack) isi ko use karte
-   *  hain: `agents` (TL ki apni row ke bina) + `self` (TL ke paas) aur TL total = own + agents. */
+   *  hain: `agents` (TL ki apni row ke bina) + `self` (TL with) aur TL total = own + agents. */
   function tlSplit(r) {
     const p = (r && r.p) || {}, ts = p.tlStock || {}, t = p.totals || {};
     const agents = (p.agents || []).slice(), self = p.selfAgent || null;
@@ -564,7 +564,7 @@ FF.pages = FF.pages || {};
       own, ag, agents, self, list: self ? [self, ...agents] : agents, has: !!(own && ag),
       sum: (k) => U.sum(agents, (a) => Number(a[k]) || 0),
       stockTotal: Number(t.stockTotal) || 0,
-      text: own && ag ? `TL ke paas (own) ${fmt(own.total)} + agents ke paas ${fmt(ag.total)} = TL total ${fmt(t.stockTotal)}` : ''
+      text: own && ag ? `TL with (own) ${fmt(own.total)} + agents with ${fmt(ag.total)} = TL total ${fmt(t.stockTotal)}` : ''
     };
   }
   async function buildReport(person, opts) {
@@ -655,7 +655,7 @@ FF.pages = FF.pages || {};
       `• Current Month (${p.curYm || 'MTD'}): *${fmt(t.curTotal)}* (VC4: ${fmt(t.curVc4)} · Comm: ${fmt(t.curComm)})`,
       `• Last Month (${p.lastYm || 'Prev'}): *${fmt(t.lastTotal)}* (VC4: ${fmt(t.lastVc4)} · Comm: ${fmt(t.lastComm)})`,
       `• Growth: *${t.growth == null ? '—' : `${t.growth >= 0 ? '+' : ''}${t.growth.toFixed(1)}%`}* · Expected Month-End: *${fmt(p.expected)}* (Run-rate: ${fmt(p.runRate, true)}/day)`,
-      `• Stock in Hand: *${fmt(t.stockTotal)}*${r.isTl && S.has ? ` (TL ke paas ${fmt(S.own.total)} + agents ke paas ${fmt(S.ag.total)} — TL ki row alag, double count nahi)` : ''} (VC4: ${fmt(t.stockVc4)} · Comm: ${fmt(t.stockComm)})`
+      `• Stock in Hand: *${fmt(t.stockTotal)}*${r.isTl && S.has ? ` (TL with ${fmt(S.own.total)} + agents with ${fmt(S.ag.total)} — TL ki row alag, double count nahi)` : ''} (VC4: ${fmt(t.stockVc4)} · Comm: ${fmt(t.stockComm)})`
     ].filter((x, i) => i !== 1 || Boolean(x));
 
     if ((p.classTable || []).length) {
@@ -705,10 +705,10 @@ FF.pages = FF.pages || {};
       rows.push([]);
       rows.push(['Team Agents', `${S.agents.length} agents under ${p.name}${S.self ? ' (TL ki apni row alag niche)' : ''}`]);
       rows.push(['Agent Name', 'ID', 'Last Month', 'Current (MTD)', 'VC4', 'Comm', 'Growth %', 'Stock', 'Status', 'Inactive Duration']);
-      S.list.forEach((a) => rows.push([a.isSelf ? `👤 ${a.name} (TL — apna stock)` : a.name, a.id || '', a.lastTotal, a.curTotal, a.curVc4, a.curComm, a.growth == null ? '' : Number(a.growth.toFixed(1)), a.stockTotal, a.activityStatus || 'Inactive', a.inactiveDuration || '']));
+      S.list.forEach((a) => rows.push([a.isSelf ? `👤 ${a.name} (TL — own stock)` : a.name, a.id || '', a.lastTotal, a.curTotal, a.curVc4, a.curComm, a.growth == null ? '' : Number(a.growth.toFixed(1)), a.stockTotal, a.activityStatus || 'Inactive', a.inactiveDuration || '']));
       rows.push(['AGENTS TOTAL', `${S.agents.length} Agents`, S.sum('lastTotal'), S.sum('curTotal'), S.sum('curVc4'), S.sum('curComm'), '', S.has ? S.ag.total : S.sum('stockTotal'), `${S.agents.filter((a) => a.activityStatus === 'Active').length} Active`, `${S.agents.filter((a) => a.activityStatus !== 'Active').length} Inactive`]);
       if (S.has) {
-        rows.push(['+ TL KE PAAS (OWN)', p.name, S.self ? S.self.lastTotal : '', S.self ? S.self.curTotal : '', '', '', '', S.own.total, '', '']);
+        rows.push(['+ HELD BY TL (OWN)', p.name, S.self ? S.self.lastTotal : '', S.self ? S.self.curTotal : '', '', '', '', S.own.total, '', '']);
         rows.push(['= TL TOTAL (own + agents)', p.name, t.lastTotal, t.curTotal, t.curVc4, t.curComm, '', t.stockTotal, '', '']);
       }
     }
@@ -748,7 +748,7 @@ FF.pages = FF.pages || {};
         ['Growth %', t.growth == null ? '' : Number(t.growth.toFixed(1))],
         ['Expected Month-End', p.expected], ['Run-rate / day', p.runRate],
         ['Stock in Hand', t.stockTotal],
-        ...(r.isTl && p.tlStock && p.tlStock.own && p.tlStock.agents ? [['TL own stock (TL ke paas)', p.tlStock.own.total], ['Agents stock (agents ke paas)', p.tlStock.agents.total], ['Stock formula', 'TL ke paas (own) + agents ke paas = TL total — TL ki row agents me dobara nahi judti']] : []),
+        ...(r.isTl && p.tlStock && p.tlStock.own && p.tlStock.agents ? [['TL own stock (TL with)', p.tlStock.own.total], ['Agents stock (agents with)', p.tlStock.agents.total], ['Stock formula', 'TL (own) + agents = TL total — the TL row is not added again in agents']] : []),
         ['VC4 Stock', t.stockVc4], ['Comm Stock', t.stockComm],
         ['30+d Old Stock', age ? age.old30 : ''],
         ['90+d Critical Stock', age ? age.old60 : ''],
@@ -774,7 +774,7 @@ FF.pages = FF.pages || {};
       sheets.push({
         name: 'Team Agents',
         header: ['Agent Name', 'ID', p.lastYm || 'Last Month', p.curYm || 'Current (MTD)', 'VC4', 'Comm', 'Growth %', 'Stock', 'Status', 'Inactive Duration'],
-        rows: S.list.map((a) => [a.isSelf ? `👤 ${a.name} (TL — apna stock)` : a.name, a.id || '', a.lastTotal, a.curTotal, a.curVc4, a.curComm, a.growth == null ? '' : Number(a.growth.toFixed(1)), a.stockTotal, a.activityStatus || 'Inactive', a.inactiveDuration || ''])
+        rows: S.list.map((a) => [a.isSelf ? `👤 ${a.name} (TL — own stock)` : a.name, a.id || '', a.lastTotal, a.curTotal, a.curVc4, a.curComm, a.growth == null ? '' : Number(a.growth.toFixed(1)), a.stockTotal, a.activityStatus || 'Inactive', a.inactiveDuration || ''])
           .concat([
             ['AGENTS TOTAL', `${S.agents.length} Agents`, S.sum('lastTotal'), S.sum('curTotal'), S.sum('curVc4'), S.sum('curComm'), '', S.has ? S.ag.total : S.sum('stockTotal'), `${S.agents.filter((a) => a.activityStatus === 'Active').length} Active`, `${S.agents.filter((a) => a.activityStatus !== 'Active').length} Inactive`],
             ...(S.has ? [['= TL TOTAL (own + agents)', p.name, t.lastTotal, t.curTotal, t.curVc4, t.curComm, '', t.stockTotal, S.text, '']] : [])
@@ -859,7 +859,7 @@ FF.pages = FF.pages || {};
           showValues: true,
           onClickAttr: (i) => `data-kpi="${esc(`${curSpec}&cls=${encodeURIComponent(cls[i].cls)}`)}"`
         })
-      : '<div class="empty">Class-wise issuance data abhi nahi hai</div>';
+      : '<div class="empty">Class-wise issuance data is not available yet</div>';
 
     const stockChart = stockCls.length
       ? `<div class="grid g-2" style="gap:12px;align-items:center">
@@ -876,7 +876,7 @@ FF.pages = FF.pages || {};
             size: 150
           })}</div>
         </div>`
-      : '<div class="empty">Is waqt stock in hand 0 hai</div>';
+      : '<div class="empty">Stock in hand is 0 right now</div>';
 
     return `<div class="as-two" style="margin-bottom:14px">
       <div class="card card-primary">
@@ -909,7 +909,7 @@ FF.pages = FF.pages || {};
       </div>
       <div class="table-wrap"><table class="tbl compact">
         <thead><tr><th>Class</th>${age.buckets.map((b) => `<th class="num">${esc(b.label)}</th>`).join('')}<th class="num">30+d</th><th class="num">90+d</th><th class="num">Total</th></tr></thead>
-        <tbody>${rows.map((c) => `<tr class="clickable" data-kpi="${esc(`${stockSpec}&cls=${encodeURIComponent(c.cls)}`)}"><td><b>${esc(c.cls)}</b></td>${age.buckets.map((b) => `<td class="num">${fmt(c[b.key] || 0)}</td>`).join('')}<td class="num"><b>${fmt(c.old30)}</b></td><td class="num"><b class="${c.old60 ? 'bad' : ''}">${fmt(c.old60)}</b></td><td class="num"><b>${fmt(c.total)}</b></td></tr>`).join('') || '<tr><td colspan="9" class="empty">Is bucket me koi stock nahi hai 🎉</td></tr>'}</tbody>
+        <tbody>${rows.map((c) => `<tr class="clickable" data-kpi="${esc(`${stockSpec}&cls=${encodeURIComponent(c.cls)}`)}"><td><b>${esc(c.cls)}</b></td>${age.buckets.map((b) => `<td class="num">${fmt(c[b.key] || 0)}</td>`).join('')}<td class="num"><b>${fmt(c.old30)}</b></td><td class="num"><b class="${c.old60 ? 'bad' : ''}">${fmt(c.old60)}</b></td><td class="num"><b>${fmt(c.total)}</b></td></tr>`).join('') || '<tr><td colspan="9" class="empty">There is no stock in this bucket 🎉</td></tr>'}</tbody>
         <tfoot><tr class="row-total"><td>GRAND TOTAL</td>${age.buckets.map((b) => `<td class="num">${fmt(U.sum(rows, (c) => c[b.key] || 0))}</td>`).join('')}<td class="num">${fmt(tot30)}</td><td class="num">${fmt(tot60)}</td><td class="num">${fmt(totAll)}</td></tr></tfoot>
       </table></div>
     </div>`;
@@ -931,14 +931,14 @@ FF.pages = FF.pages || {};
     const cur = trend[trend.length - 1] || { n: 0 };
     const prev = trend.length > 1 ? trend[trend.length - 2].n : 0;
     const arrow = prev ? (cur.n >= prev ? '📈' : '📉') : '📊';
-    return `<div class="card as-trend-card"><div class="card-head"><h3>${arrow} 6-Month Trend</h3><span class="dim small">6 mahine: <b>${fmt(U.sum(trend, (t) => t.n))}</b> · MTD: <b>${fmt(cur.n)}</b> · Last: <b>${fmt(prev)}</b></span></div><div class="as-trend">${cols}</div></div>`;
+    return `<div class="card as-trend-card"><div class="card-head"><h3>${arrow} 6-Month Trend</h3><span class="dim small">6 months: <b>${fmt(U.sum(trend, (t) => t.n))}</b> · MTD: <b>${fmt(cur.n)}</b> · Last: <b>${fmt(prev)}</b></span></div><div class="as-trend">${cols}</div></div>`;
   }
 
   function alertsHtml(r) {
     const al = agentAlerts(r.p, r.isTl);
     if (!r.isTl) {
       const t = r.p.totals || {};
-      if (al.drop.length) return `<div class="as-strip bad">⚠️ <b>MTD drop warning:</b> is mahine <b>${fmt(t.curTotal)}</b> vs last month <b>${fmt(t.lastTotal)}</b> (${t.growth.toFixed(0)}%) — TL se baat karein 📞</div>`;
+      if (al.drop.length) return `<div class="as-strip bad">⚠️ <b>MTD drop warning:</b> this month <b>${fmt(t.curTotal)}</b> vs last month <b>${fmt(t.lastTotal)}</b> (${t.growth.toFixed(0)}%) — TL se baat karein 📞</div>`;
       if (al.stars.length) return `<div class="as-strip good">🌟 <b>Shandaar performance!</b> MTD <b>${fmt(t.curTotal)}</b> — last month se <b>+${t.growth.toFixed(0)}%</b> up 🎉</div>`;
       return '';
     }
@@ -976,7 +976,7 @@ FF.pages = FF.pages || {};
     const p = r.p, t = p.totals || {}, age = r.age;
     const chLabel = r.ch === 'gv' ? 'GV Partner' : 'First Forward';
     const ok = pack.filter((x) => x.rep).length;
-    const doc = FF.pdf.doc({ title: `${chLabel} · Team Pack — ${p.name}`, subtitle: `${ok}/${(p.agents || []).length} agents · TL summary + har agent ka apna page`, right: `${new Date().toLocaleDateString('en-IN')}` });
+    const doc = FF.pdf.doc({ title: `${chLabel} · Team Pack — ${p.name}`, subtitle: `${ok}/${(p.agents || []).length} agents · TL summary + each agent own page`, right: `${new Date().toLocaleDateString('en-IN')}` });
     doc.kpis([
       { label: `Team MTD (${p.curYm || ''})`, value: fmt(t.curTotal), sub: `VC4 ${fmt(t.curVc4)} · Comm ${fmt(t.curComm)}`, color: '#2563eb' },
       { label: 'Last Month', value: fmt(t.lastTotal), sub: `${fmt(p.agents.length)} agents`, color: '#7c3aed' },
@@ -1047,13 +1047,13 @@ FF.pages = FF.pages || {};
   /** Ageing abhi nahi aayi — kyun (load ho rahi / server bana raha / fail) aur Retry. "Koi ageing nahi 🎉" kabhi nahi dikhata. */
   function ageStateHtml(r) {
     const st = r.ageState || 'idle';
-    if (st === 'unavailable') return '<div class="card-body empty dim">Stock ageing is page par available nahi hai.</div>';
-    if (st === 'loading' || st === 'idle') return `<div class="card-body as-age-state" role="status">${U.loader ? U.loader('', { size: 'sm' }) : ''} <span>🧓 Stock ageing load ho rahi hai${U.ellipsis ? U.ellipsis() : '…'} <small class="dim">(upar ka summary ready hai)</small></span></div>`;
-    if (st === 'building') return '<div class="card-body as-age-state">⏳ Server stock ageing ka index bana raha hai (pehli baar poora StockDataa padhna padta hai, 1–2 min). Upar ka summary ready hai — <button type="button" class="btn small" data-as-age-retry>↻ Retry check karo</button></div>';
-    return '<div class="card-body as-age-state">⚠️ Stock ageing abhi load nahi hui — upar ka summary sahi hai. <button type="button" class="btn small" data-as-age-retry>↻ Retry</button></div>';
+    if (st === 'unavailable') return '<div class="card-body empty dim">Stock ageing is not available on this page.</div>';
+    if (st === 'loading' || st === 'idle') return `<div class="card-body as-age-state" role="status">${U.loader ? U.loader('', { size: 'sm' }) : ''} <span>🧓 Loading stock ageing${U.ellipsis ? U.ellipsis() : '…'} <small class="dim">(the summary above is ready)</small></span></div>`;
+    if (st === 'building') return '<div class="card-body as-age-state">⏳ The server is building the stock ageing index (the first time it must read all of StockDataa, 1–2 min). The summary above is ready — <button type="button" class="btn small" data-as-age-retry>↻ Retry the check</button></div>';
+    return '<div class="card-body as-age-state">⚠️ Stock ageing has not loaded yet — the summary above is correct. <button type="button" class="btn small" data-as-age-retry>↻ Retry</button></div>';
   }
   /** 🧑‍💼 Team Agents card — TL ki APNI row sabse upar alag (agents ke jod me nahi) aur neeche
-   *  3-line footer: Agents total → + TL ke paas (own) → = TL total. Har stock cell / footer row
+   *  3-line footer: Agents total → + TL with (own) → = TL total. Har stock cell / footer row
    *  click par usi hisse ki detail drawer khulti hai (card ka number == drawer ka number). */
   function teamAgentsCard(r) {
     const p = r.p, t = p.totals || {}, S = tlSplit(r);
@@ -1061,20 +1061,20 @@ FF.pages = FF.pages || {};
     const tlStockSpec = `src=${r.ch}&scope=stock&tl=${encodeURIComponent(p.name)}${(p.stockTlId || p.id) ? `&tlId=${encodeURIComponent(p.stockTlId || p.id)}` : ''}`;
     const row = (a) => {
       const aSpec = `src=${r.ch}&scope=stock&agent=${encodeURIComponent(a.name)}${a.id ? `&agentId=${encodeURIComponent(a.id)}` : ''}${r.isTl ? `&tl=${encodeURIComponent(p.name)}${(p.stockTlId || p.id) ? `&tlId=${encodeURIComponent(p.stockTlId || p.id)}` : ''}` : ''}`;
-      return `<tr class="clickable${a.isSelf ? ' mp-selfrow' : ''}"${a.isSelf ? ` data-kpi="${esc(`${tlStockSpec}&part=own`)}" title="TL ke paas (own) stock ki detail"` : ` data-as-pick="${esc(`${r.ch}-agent|${a.name}`)}"`}><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · apna stock</span>' : ''}</td><td class="mono">${esc(a.id || '—')}</td><td class="num">${fmt(a.lastTotal)}</td><td class="num"><b>${fmt(a.curTotal)}</b></td><td class="num">${fmt(a.curVc4)}</td><td class="num">${fmt(a.curComm)}</td><td class="num">${U.pctHtml(a.growth)}</td><td class="num mp-drill" data-kpi="${esc(a.isSelf ? `${tlStockSpec}&part=own` : aSpec)}" role="button" tabindex="0" title="Stock ki detail">${fmt(a.stockTotal)}</td><td><span class="badge ${a.activityStatus === 'Active' ? 'green' : 'red'}">${esc(a.activityStatus || 'Inactive')}</span></td><td>${esc(a.inactiveDuration || '—')}</td><td>${can('share') && !a.isSelf ? `<button class="btn tiny" data-as-wa="${esc([a.name, a.id || '', a.curTotal, a.lastTotal, a.stockTotal, a.activityStatus || 'Inactive', a.inactiveDuration || ''].join('|'))}" title="WhatsApp par is agent ka summary bhejein">📲</button>` : ''}</td></tr>`;
+      return `<tr class="clickable${a.isSelf ? ' mp-selfrow' : ''}"${a.isSelf ? ` data-kpi="${esc(`${tlStockSpec}&part=own`)}" title="TL with (own) stock ki detail"` : ` data-as-pick="${esc(`${r.ch}-agent|${a.name}`)}"`}><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · own stock</span>' : ''}</td><td class="mono">${esc(a.id || '—')}</td><td class="num">${fmt(a.lastTotal)}</td><td class="num"><b>${fmt(a.curTotal)}</b></td><td class="num">${fmt(a.curVc4)}</td><td class="num">${fmt(a.curComm)}</td><td class="num">${U.pctHtml(a.growth)}</td><td class="num mp-drill" data-kpi="${esc(a.isSelf ? `${tlStockSpec}&part=own` : aSpec)}" role="button" tabindex="0" title="Stock ki detail">${fmt(a.stockTotal)}</td><td><span class="badge ${a.activityStatus === 'Active' ? 'green' : 'red'}">${esc(a.activityStatus || 'Inactive')}</span></td><td>${esc(a.inactiveDuration || '—')}</td><td>${can('share') && !a.isSelf ? `<button class="btn tiny" data-as-wa="${esc([a.name, a.id || '', a.curTotal, a.lastTotal, a.stockTotal, a.activityStatus || 'Inactive', a.inactiveDuration || ''].join('|'))}" title="Send this agent summary on WhatsApp">📲</button>` : ''}</td></tr>`;
     };
     const foot = (label, cells, cls, spec) => `<tr class="row-total${cls ? ` ${cls}` : ''}"${spec ? ` data-kpi="${esc(spec)}" role="button" tabindex="0"` : ''}><td colspan="2"><b>${label}</b></td>${cells}</tr>`;
     const sum = (k) => fmt(S.sum(k));
     const packBtns = can('export') ? `<span class="as-pack-btns"><button class="btn small" data-as-pack="xlsx" title="Poore team ki ek Excel workbook (Summary + har agent ki sheet)">👥 Team Pack Excel</button><button class="btn small primary" data-as-pack="pdf" title="Poore team ki ek combined PDF (TL + har agent ka page)">👥 Team Pack PDF</button></span>` : '';
     return `<div class="card" style="margin-top:14px">
         <div class="card-head"><h3>🧑‍💼 Team Agents (${fmt(S.agents.length)})${S.self ? ' · TL own stock separately row me' : ''} — click any agent to open their summary</h3>${packBtns}</div>
-        <p class="dim small" style="margin:0 14px 6px">Agents ka jod + TL ke paas (own) = TL total — TL ki row agents ke jod me dobara nahi judti. Kisi bhi stock number par click → wahin ki detail.</p>
+        <p class="dim small" style="margin:0 14px 6px">Agents ka jod + TL with (own) = TL total — TL ki row agents ke jod me dobara nahi judti. Kisi bhi stock number par click → wahin ki detail.</p>
         <div class="table-wrap"><table class="tbl compact">
           <thead><tr><th>Agent</th><th>ID</th><th class="num">${esc(p.lastYm || 'Last')}</th><th class="num">${esc(p.curYm || 'MTD')}</th><th class="num">VC4</th><th class="num">Comm</th><th class="num">Growth</th><th class="num">Stock</th><th>Status</th><th>Inactive Duration</th><th></th></tr></thead>
           <tbody>${S.list.map(row).join('')}</tbody>
           <tfoot>
             ${S.agents.length ? foot(`🧑‍💼 Agents total (${fmt(S.agents.length)})`, `<td class="num"><b>${sum('lastTotal')}</b></td><td class="num"><b>${sum('curTotal')}</b></td><td class="num">${sum('curVc4')}</td><td class="num">${sum('curComm')}</td><td class="num">${U.pctHtml(U.growth(S.sum('curTotal'), S.sum('lastTotal')))}</td><td class="num"><b>${fmt(S.has ? S.ag.total : S.sum('stockTotal'))}</b></td><td><b>${S.agents.filter((a) => a.activityStatus === 'Active').length} Active</b></td><td><b>${S.agents.filter((a) => a.activityStatus !== 'Active').length} Inactive</b></td><td></td>`, '', `${tlStockSpec}&part=team`) : ''}
-            ${S.has || S.self ? foot(`👤 ${esc(S.self ? S.self.name : p.name)} ke paas (TL own)`, `<td class="num">${S.self ? fmt(S.self.lastTotal) : '—'}</td><td class="num">${S.self ? fmt(S.self.curTotal) : '—'}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${fmt((S.own || {}).total)}</b></td><td>—</td><td>—</td><td></td>`, 'mp-selfrow', `${tlStockSpec}&part=own`) : ''}
+            ${S.has || S.self ? foot(`👤 ${esc(S.self ? S.self.name : p.name)} with (TL own)`, `<td class="num">${S.self ? fmt(S.self.lastTotal) : '—'}</td><td class="num">${S.self ? fmt(S.self.curTotal) : '—'}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${fmt((S.own || {}).total)}</b></td><td>—</td><td>—</td><td></td>`, 'mp-selfrow', `${tlStockSpec}&part=own`) : ''}
             ${foot('= TL TOTAL (own + agents)', `<td class="num"><b>${fmt(t.lastTotal)}</b></td><td class="num"><b>${fmt(t.curTotal)}</b></td><td class="num"><b>${fmt(t.curVc4)}</b></td><td class="num"><b>${fmt(t.curComm)}</b></td><td class="num">${U.pctHtml(t.growth)}</td><td class="num"><b>${fmt(t.stockTotal)}</b></td><td>—</td><td>—</td><td></td>`, 'row-strong', tlStockSpec)}
           </tfoot>
         </table></div>
@@ -1124,7 +1124,7 @@ FF.pages = FF.pages || {};
         return out;
       }, { old30: 0, old60: 0, found: false });
     };
-    const cellHtml = (value, spec) => `<td class="num"${value > 0 && spec ? ` data-kpi="${esc(spec)}" role="button" tabindex="0" title="Tag Assignment detail kholein"` : ''}>${value ? fmt(value) : '<span class="dim">0</span>'}</td>`;
+    const cellHtml = (value, spec) => `<td class="num"${value > 0 && spec ? ` data-kpi="${esc(spec)}" role="button" tabindex="0" title="Open the Tag Assignment detail"` : ''}>${value ? fmt(value) : '<span class="dim">0</span>'}</td>`;
     const rows = holders.map((holder) => {
       const isSelf = !!holder.isSelf;
       const holderSpec = isSelf
@@ -1151,8 +1151,8 @@ FF.pages = FF.pages || {};
       ...(S.self || S.has ? [totalRow('TL own stock', ownClassMap, S.own ? S.own.total : 0, ownAge, `${stockSpec}&part=own`)] : []),
       totalRow('= TL TOTAL (own + agents)', totalClassMap, t.stockTotal || S.stockTotal || 0, totalAge, stockSpec, 'row-strong')
     ].join('');
-    const ageHint = age ? 'Ageing Tag Assignment ke tag allocation dates / StockDataa match se.' : 'Ageing abhi load nahi hui.';
-    return `<section class="card as-team-stock-card"><div class="card-head"><h3>📦 Consolidated Agent + TL stock · class-wise + ageing</h3><span class="dim small">${esc(ageHint)}</span></div><div class="table-wrap as-team-stock-wrap"><table class="tbl compact as-team-stock"><thead>${head}</thead><tbody>${rows.join('') || `<tr><td colspan="${classes.length + 4}" class="empty">Team stock holders nahi mile.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div><p class="dim small as-team-stock-note">Class cells aur stock totals par click → usi holder / class ki Tag Assignment detail. 90+d ageing = dashboard ka critical ageing bucket.</p></section>`;
+    const ageHint = age ? 'Ageing Tag Assignment ke tag allocation dates / StockDataa match se.' : 'Ageing has not loaded yet.';
+    return `<section class="card as-team-stock-card"><div class="card-head"><h3>📦 Consolidated Agent + TL stock · class-wise + ageing</h3><span class="dim small">${esc(ageHint)}</span></div><div class="table-wrap as-team-stock-wrap"><table class="tbl compact as-team-stock"><thead>${head}</thead><tbody>${rows.join('') || `<tr><td colspan="${classes.length + 4}" class="empty">Team stock holders nahi mile.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div><p class="dim small as-team-stock-note">Click class cells and stock totals → Tag Assignment detail of that holder / class. 90+d ageing = the critical ageing bucket of the dashboard.</p></section>`;
   }
 
   function reportHtml(r) {
@@ -1169,7 +1169,7 @@ FF.pages = FF.pages || {};
     const tlStockSpec = `src=${r.ch}&scope=stock&tl=${encodeURIComponent(p.name)}${(p.stockTlId || p.id) ? `&tlId=${encodeURIComponent(p.stockTlId || p.id)}` : ''}`;
     const peopleSpec = `src=${r.ch}&scope=people&tl=${encodeURIComponent(p.name)}&self=0&sort=stock`;
     const splitChips = r.isTl && S.has
-      ? `<span class="mp-part own" data-kpi="${esc(`${tlStockSpec}&part=own`)}" role="button" tabindex="0" title="Sirf TL ke paas (own) stock">TL ke paas ${fmt(S.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${tlStockSpec}&part=team`)}" role="button" tabindex="0" title="Sirf agents ke paas stock">agents ${fmt(S.ag.total)}</span>`
+      ? `<span class="mp-part own" data-kpi="${esc(`${tlStockSpec}&part=own`)}" role="button" tabindex="0" title="TL (own) stock only">TL with ${fmt(S.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${tlStockSpec}&part=team`)}" role="button" tabindex="0" title="Agents with stock only">agents ${fmt(S.ag.total)}</span>`
       : '';
 
     const clsRows = (p.classTable || []).filter((x) => x.cur || x.last || x.stock);
@@ -1198,20 +1198,20 @@ FF.pages = FF.pages || {};
     const ltLastSpec = lt ? `src=${r.ch}&scope=month&ym=${encodeURIComponent(p.lastYm || '')}&${ltScope}` : '';
     const ltStockSpec = lt ? `src=${r.ch}&scope=stock&${ltScope}` : '';
     const agentTlBlock = lt ? `<section class="card as-agent-tl-card"><div class="card-head"><h3>👤 Agent + 👥 TL — ek nazar me</h3><button type="button" class="btn small primary" data-as-open-tl="1" data-as-tl-name="${esc(lt.name)}" data-as-tl-id="${esc(lt.id || '')}">👥 TL Report</button></div><div class="kpi-grid seven">
-      ${asMetric({ key: 'agent-stock', icon: '📦', tone: 'g5', label: 'Agent Stock', value: t.stockTotal, unit: 'tags', sub: `VC4 <b>${fmt(t.stockVc4)}</b> · Comm <b>${fmt(t.stockComm)}</b>`, why: 'Agent stock · Tag Assignment', explain: 'Agent ke paas actual stock.' })}
+      ${asMetric({ key: 'agent-stock', icon: '📦', tone: 'g5', label: 'Agent Stock', value: t.stockTotal, unit: 'tags', sub: `VC4 <b>${fmt(t.stockVc4)}</b> · Comm <b>${fmt(t.stockComm)}</b>`, why: 'Agent stock · Tag Assignment', explain: 'Agent with actual stock.' })}
       ${asMetric({ key: 'tl-stock', icon: '📦', tone: 'g5', label: 'TL Stock', value: lt.stock.total, unit: 'tags', sub: `VC4 <b>${fmt(lt.stock.vc4)}</b> · Comm <b>${fmt(lt.stock.comm)}</b>`, why: 'TL stock', explain: 'Isi agent ke linked TL ka total stock.' })}
       ${asMetric({ key: 'agent-cur', icon: '🏷️', tone: 'g1', label: `Agent Current · ${p.curYm || 'MTD'}`, value: t.curTotal, unit: 'tags', sub: `VC4 <b>${fmt(t.curVc4)}</b> · Comm <b>${fmt(t.curComm)}</b>`, why: 'Agent issuance', explain: 'Current month MTD.' })}
       ${asMetric({ key: 'agent-last', icon: '📅', tone: 'g3', label: `Agent Last · ${p.lastYm || 'Last'}`, value: t.lastTotal, unit: 'tags', sub: `VC4 <b>${fmt(t.lastVc4)}</b> · Comm <b>${fmt(t.lastComm)}</b>`, why: 'Agent issuance', explain: 'Previous month full total.' })}
       ${asMetric({ key: 'tl-cur', icon: '🏷️', tone: 'g1', label: `TL Current · ${p.curYm || 'MTD'}`, value: lt.totals.curTotal, unit: 'tags', sub: `VC4 <b>${fmt(lt.totals.curVc4)}</b> · Comm <b>${fmt(lt.totals.curComm)}</b>`, why: 'TL issuance', explain: 'Linked TL current month.' })}
       ${asMetric({ key: 'tl-last', icon: '📅', tone: 'g3', label: `TL Last · ${p.lastYm || 'Last'}`, value: lt.totals.lastTotal, unit: 'tags', sub: `VC4 <b>${fmt(lt.totals.lastVc4)}</b> · Comm <b>${fmt(lt.totals.lastComm)}</b>`, why: 'TL issuance', explain: 'Linked TL previous full month.' })}
       ${asMetric({ key: 'agent-growth', icon: '📈', tone: 'g7', label: 'Projected Growth', value: t.growth, unit: '%', sub: `Expected current ${fmt(p.expected)} vs last full ${fmt(t.lastTotal)}`, why: 'Run-rate projection', explain: 'Yesterday tak current MTD ÷ elapsed days × current month days, then previous full month se comparison.' })}
-      <div class="table-wrap" style="margin-top:10px"><table class="tbl compact"><thead><tr><th>TL Class</th><th class="num">Last</th><th class="num">Current MTD</th><th class="num">Growth</th></tr></thead><tbody>${(lt.classes || []).filter((x) => x.cur || x.last).map((x) => `<tr><td><b>${esc(x.cls)}</b></td><td class="num">${fmt(x.last)}</td><td class="num">${fmt(x.cur)}</td><td class="num">${x.last ? U.pctHtml(((x.cur - x.last) / x.last) * 100) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">TL class-wise issuance load ho rahi hai…</td></tr>'}</tbody><tfoot><tr class="row-total"><td><b>Total</b></td><td class="num"><b>${fmt(lt.totals.lastTotal)}</b></td><td class="num"><b>${fmt(lt.totals.curTotal)}</b></td><td class="num">${lt.totals.lastTotal ? U.pctHtml(((lt.totals.curTotal - lt.totals.lastTotal) / lt.totals.lastTotal) * 100) : '—'}</td></tr></tfoot></table></div>
+      <div class="table-wrap" style="margin-top:10px"><table class="tbl compact"><thead><tr><th>TL Class</th><th class="num">Last</th><th class="num">Current MTD</th><th class="num">Growth</th></tr></thead><tbody>${(lt.classes || []).filter((x) => x.cur || x.last).map((x) => `<tr><td><b>${esc(x.cls)}</b></td><td class="num">${fmt(x.last)}</td><td class="num">${fmt(x.cur)}</td><td class="num">${x.last ? U.pctHtml(((x.cur - x.last) / x.last) * 100) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Loading TL class-wise issuance…</td></tr>'}</tbody><tfoot><tr class="row-total"><td><b>Total</b></td><td class="num"><b>${fmt(lt.totals.lastTotal)}</b></td><td class="num"><b>${fmt(lt.totals.curTotal)}</b></td><td class="num">${lt.totals.lastTotal ? U.pctHtml(((lt.totals.curTotal - lt.totals.lastTotal) / lt.totals.lastTotal) * 100) : '—'}</td></tr></tfoot></table></div>
     </div><p class="dim small as-linked-tl">👥 Linked TL: <button type="button" class="mp-link-btn" data-as-open-tl="1" data-as-tl-name="${esc(lt.name)}" data-as-tl-id="${esc(lt.id || '')}">${esc(lt.name)}</button>${lt.id ? ` · ID ${esc(lt.id)}` : ''}</p></section>` : '';
     return `<div class="as-report">
       <div class="as-head v2">
         <div class="as-ava ${r.ch === 'gv' ? 'gv' : 'ff'}">${r.isTl ? '👥' : '🧑‍💼'}</div>
         <div class="as-who">
-          <div class="badge-row"><span class="badge ${r.ch === 'gv' ? 'green' : 'blue'}">${r.ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="badge purple">${r.isTl ? '👥 Team Leader' : '🧑‍💼 Agent'}</span>${p.direct ? `<span class="direct-chip">🚫 ${esc(p.directLabel || 'Direct (no TL)')}</span>` : ''}${p.priority ? `<span class="badge ${/high/i.test(p.priority) ? 'red' : /med/i.test(p.priority) ? 'amber' : 'green'}">🔺 ${esc(p.priority)}</span>` : ''}${p.activityStatus ? `<span class="badge ${p.activityStatus === 'Active' ? 'green' : 'red'}">${esc(p.activityStatus)}${p.inactiveDuration ? ` · ${esc(p.inactiveDuration)}` : ''}</span>` : ''}<span class="badge amber" title="Ye numbers report tab se aate hain">📄 ${r.ch === 'gv' ? 'GV REPORT tab' : 'REPORT tab'}</span></div>
+          <div class="badge-row"><span class="badge ${r.ch === 'gv' ? 'green' : 'blue'}">${r.ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="badge purple">${r.isTl ? '👥 Team Leader' : '🧑‍💼 Agent'}</span>${p.direct ? `<span class="direct-chip">🚫 ${esc(p.directLabel || 'Direct (no TL)')}</span>` : ''}${p.priority ? `<span class="badge ${/high/i.test(p.priority) ? 'red' : /med/i.test(p.priority) ? 'amber' : 'green'}">🔺 ${esc(p.priority)}</span>` : ''}${p.activityStatus ? `<span class="badge ${p.activityStatus === 'Active' ? 'green' : 'red'}">${esc(p.activityStatus)}${p.inactiveDuration ? ` · ${esc(p.inactiveDuration)}` : ''}</span>` : ''}<span class="badge amber" title="These numbers come from the report tab">📄 ${r.ch === 'gv' ? 'GV REPORT tab' : 'REPORT tab'}</span></div>
           <h2>${esc(p.name)}</h2>
           <p class="as-id-line dim">${p.id ? `ID: <b>${esc(p.id)}</b> · ` : ''}${p.tlName && !r.isTl ? `TL: <button type="button" class="mp-link-btn" data-as-open-tl="1" data-as-tl-name="${esc(p.tlName)}" data-as-tl-id="${esc(p.tlId || '')}">${esc(p.tlName)}</button>${p.tlId ? ` (${esc(p.tlId)})` : ''}` : r.isTl ? `Team: <b>${fmt((p.agents || []).length)}</b> agents${p.selfAgent ? ' + TL khud (own stock)' : ''}` : ''}${p.mobile && canContacts() ? ` · 📞 <a href="tel:${esc(p.mobile)}">${esc(p.mobile)}</a>` : ''}</p>
           ${r.isTl ? `<p class="as-tl-note"><b>👥 TL data = own + agents</b> — Stock ${fmt(t.stockTotal)} · Total Issuance ${fmt(t.curTotal)} · Last Month ${fmt(t.lastTotal)} (neeche Team Agents table me split)</p>` : ''}
@@ -1221,15 +1221,15 @@ FF.pages = FF.pages || {};
 
       ${agentTlBlock}
       <div class="kpi-grid six">
-        <div class="kpi g1" data-kpi="${esc(curSpec)}" title="Click karke ${esc(p.curYm || 'is mahine')} ka exact issuance data dekhein"><div class="kpi-top"><span class="kpi-title">🏷️ Total Issuance · ${esc(p.curYm || 'MTD')}</span><span class="kpi-icon">${r.isTl ? '👥' : '🏷️'}</span></div><div class="kpi-value">${fmt(t.curTotal)}</div><div class="kpi-foot">VC4 <b>${fmt(t.curVc4)}</b> · Comm <b>${fmt(t.curComm)}</b>${r.isTl ? ' · own + agents' : ''}</div></div>
-        <div class="kpi g3" data-kpi="${esc(lastSpec)}" title="Click karke ${esc(p.lastYm || 'pichhle mahine')} ka exact issuance data dekhein"><div class="kpi-top"><span class="kpi-title">📅 Last Month Issuance</span><span class="kpi-icon">📅</span></div><div class="kpi-value">${fmt(t.lastTotal)}</div><div class="kpi-foot">${esc(p.lastYm || 'Last month')} · VC4 <b>${fmt(t.lastVc4)}</b> · Comm <b>${fmt(t.lastComm)}</b>${r.isTl ? ' · own + agents' : ''}</div></div>
-        <div class="kpi g2" data-kpi="${esc(curSpec)}" title="Click karke growth aur run-rate data dekhein"><div class="kpi-top"><span class="kpi-title">Expected</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${fmt(p.expected)}</div><div class="kpi-foot">${U.pctHtml(t.growth)} · <b>${fmt(p.runRate, true)}</b>/day</div></div>
-        <div class="kpi g5" data-kpi="${esc(stockSpec)}" title="Click karke exact stock in hand aur barcodes dekhein"><div class="kpi-top"><span class="kpi-title">📦 Stock in hand</span><span class="kpi-icon">📦</span></div><div class="kpi-value">${fmt(t.stockTotal)}</div><div class="kpi-foot">${splitChips ? `${splitChips} · ` : ''}VC4 <b>${fmt(t.stockVc4)}</b> · Comm <b>${fmt(t.stockComm)}</b></div></div>
-        <div class="kpi g4" data-kpi-self="1" data-as-age="30" title="Click karke 30+ din purana stock dekhein"><div class="kpi-top"><span class="kpi-title">30+d old stock</span><span class="kpi-icon">⏳</span></div><div class="kpi-value">${age ? fmt(age.old30) : '—'}</div><div class="kpi-foot">0–30d fresh: <b>${age ? fmt(age.total - age.old30) : '—'}</b></div></div>
+        <div class="kpi g1" data-kpi="${esc(curSpec)}" title="Click karke ${esc(p.curYm || 'this month')} ka exact issuance data dekhein"><div class="kpi-top"><span class="kpi-title">🏷️ Total Issuance · ${esc(p.curYm || 'MTD')}</span><span class="kpi-icon">${r.isTl ? '👥' : '🏷️'}</span></div><div class="kpi-value">${fmt(t.curTotal)}</div><div class="kpi-foot">VC4 <b>${fmt(t.curVc4)}</b> · Comm <b>${fmt(t.curComm)}</b>${r.isTl ? ' · own + agents' : ''}</div></div>
+        <div class="kpi g3" data-kpi="${esc(lastSpec)}" title="Click karke ${esc(p.lastYm || 'pichhle months')} ka exact issuance data dekhein"><div class="kpi-top"><span class="kpi-title">📅 Last Month Issuance</span><span class="kpi-icon">📅</span></div><div class="kpi-value">${fmt(t.lastTotal)}</div><div class="kpi-foot">${esc(p.lastYm || 'Last month')} · VC4 <b>${fmt(t.lastVc4)}</b> · Comm <b>${fmt(t.lastComm)}</b>${r.isTl ? ' · own + agents' : ''}</div></div>
+        <div class="kpi g2" data-kpi="${esc(curSpec)}" title="Click to see growth and run-rate data"><div class="kpi-top"><span class="kpi-title">Expected</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${fmt(p.expected)}</div><div class="kpi-foot">${U.pctHtml(t.growth)} · <b>${fmt(p.runRate, true)}</b>/day</div></div>
+        <div class="kpi g5" data-kpi="${esc(stockSpec)}" title="Click to see the exact stock in hand and barcodes"><div class="kpi-top"><span class="kpi-title">📦 Stock in hand</span><span class="kpi-icon">📦</span></div><div class="kpi-value">${fmt(t.stockTotal)}</div><div class="kpi-foot">${splitChips ? `${splitChips} · ` : ''}VC4 <b>${fmt(t.stockVc4)}</b> · Comm <b>${fmt(t.stockComm)}</b></div></div>
+        <div class="kpi g4" data-kpi-self="1" data-as-age="30" title="Click karke 30+ din old stock dekhein"><div class="kpi-top"><span class="kpi-title">30+d old stock</span><span class="kpi-icon">⏳</span></div><div class="kpi-value">${age ? fmt(age.old30) : '—'}</div><div class="kpi-foot">0–30d fresh: <b>${age ? fmt(age.total - age.old30) : '—'}</b></div></div>
         <div class="kpi g7" data-kpi-self="1" data-as-age="90" title="Click karke 90+ din critical stock dekhein"><div class="kpi-top"><span class="kpi-title">90+d critical</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${age ? fmt(age.old60) : '—'}</div><div class="kpi-foot">180+d: <b>${age ? fmt((age.buckets[4] && age.buckets[4].n) || 0) : '—'}</b></div></div>
       </div>
 
-      ${r.isTl && (S.has || S.self) ? `<p class="dim small as-split-note">📦 <b>Stock ka hisaab</b> — ${esc(S.text)}. ${S.self ? `TL ki apni row Team Agents table me sabse upar <span class="mp-tag-self">TL · apna stock</span> bankar dikhi hai (agents ke jod me nahi).` : 'TL ke paas abhi apna stock nahi, isliye TL total = agents ka jod.'} <span class="mp-linkish" data-kpi="${esc(peopleSpec)}" role="button" tabindex="0" title="In agents ki poori list">Agents ki list 👉</span></p>` : ''}
+      ${r.isTl && (S.has || S.self) ? `<p class="dim small as-split-note">📦 <b>Stock ka hisaab</b> — ${esc(S.text)}. ${S.self ? `TL ki apni row Team Agents table me sabse upar <span class="mp-tag-self">TL · own stock</span> bankar dikhi hai (agents ke jod me nahi).` : 'The TL has no own stock right now, so the TL total = the sum of agents.'} <span class="mp-linkish" data-kpi="${esc(peopleSpec)}" role="button" tabindex="0" title="In agents ki poori list">Agents ki list 👉</span></p>` : ''}
       ${chartsSectionHtml(r)}
       ${sparklineHtml(r.trend)}
       ${alertsHtml(r)}
@@ -1249,7 +1249,7 @@ FF.pages = FF.pages || {};
             <thead><tr><th>Class</th>${age.buckets.map((b) => `<th class="num">${esc(b.label)}</th>`).join('')}<th class="num">30+d</th><th class="num">90+d</th><th class="num">Total</th></tr></thead>
             <tbody>${(age.byClass || []).map((c) => `<tr class="clickable" data-as-age-cls="${esc(c.cls)}"><td><b>${esc(c.cls)}</b></td>${age.buckets.map((b) => `<td class="num">${fmt(c[b.key] || 0)}</td>`).join('')}<td class="num"><b>${fmt(c.old30)}</b></td><td class="num"><b class="${c.old60 ? 'bad' : ''}">${fmt(c.old60)}</b></td><td class="num"><b>${fmt(c.total)}</b></td></tr>`).join('')}</tbody>
             <tfoot><tr class="row-total"><td><b>Grand Total</b></td>${age.buckets.map((b) => `<td class="num"><b>${fmt(b.n || 0)}</b></td>`).join('')}<td class="num"><b>${fmt(age.old30)}</b></td><td class="num"><b class="${age.old60 ? 'bad' : ''}">${fmt(age.old60)}</b></td><td class="num"><b>${fmt(age.total)}</b></td></tr></tfoot>
-          </table></div>` : (age ? '<div class="card-body empty">Is waqt koi pending stock ageing nahi hai 🎉</div>' : ageStateHtml(r))}
+          </table></div>` : (age ? '<div class="card-body empty">There is no pending stock ageing right now 🎉</div>' : ageStateHtml(r))}
         </div>
       </div>
 
@@ -1270,7 +1270,7 @@ FF.pages = FF.pages || {};
       host.innerHTML = U.spinner(text);
       const timer = setTimeout(() => {
         if (!host.isConnected || !host.querySelector('.loading')) return;
-        host.innerHTML = U.spinner(text, { hint: 'Google Sheet / server abhi slow hai — data aa raha hai, thoda rukiye. Bahut der lage to Retry dabaiye.' })
+        host.innerHTML = U.spinner(text, { hint: 'The Google Sheet / server is slow right now — data is loading, please wait. If it takes too long, press Retry.' })
           + '<div class="as-wait-actions"><button type="button" class="btn small" data-as-retry>↻ Retry</button></div>';
         const btn = host.querySelector('[data-as-retry]');
         if (btn && onRetry) btn.addEventListener('click', onRetry);
@@ -1299,15 +1299,15 @@ FF.pages = FF.pages || {};
         <div class="card as-people-card">
           <div class="card-head"><h3>📊 REPORT data — sabhi agents &amp; TLs</h3><div class="card-right dim small">Source: <b>${isGv ? 'GV REPORT' : 'REPORT'} tab</b> · Summary ke same numbers · row par click → poori report</div></div>
           <div class="card-body as-people-body">
-            <div id="as-people">${U.spinner(`${chLabel} ki REPORT data list ban rahi hai…`)}</div>
+            <div id="as-people">${U.spinner(`${chLabel} the REPORT data list is being prepared…`)}</div>
           </div>
         </div>
-        <div id="as-body">${U.spinner(`${chLabel} agents & TLs load ho rahe hain…`)}</div>
+        <div id="as-body">${U.spinner(`${chLabel} agents & TLs loading…`)}</div>
       </div>`;
       const qEl = U.$('#as-q', root), drop = U.$('#as-drop', root), body = U.$('#as-body', root);
       const topSug = U.$('#as-top-suggest', root), searchBtn = U.$('#as-search-btn', root);
       const retryRender = () => render(root, params);
-      const stopListHint = showWaiting(body, `${chLabel} agents & TLs load ho rahe hain…`, retryRender);
+      const stopListHint = showWaiting(body, `${chLabel} agents & TLs loading…`, retryRender);
       try {
         state.list = await loadPeopleCached(channel);
       } catch (err) {
@@ -1326,7 +1326,7 @@ FF.pages = FF.pages || {};
       const peopleHost = U.$('#as-people', root);
       const paintPeopleTable = () => {
         if (!peopleHost) return;
-        if (!MP() || !MP().reportDataRow) { peopleHost.innerHTML = '<div class="card-body empty dim">REPORT data table available nahi hai.</div>'; return; }
+        if (!MP() || !MP().reportDataRow) { peopleHost.innerHTML = '<div class="card-body empty dim">The REPORT data table is not available.</div>'; return; }
         const rows = state.list.map((p) => MP().reportDataRow(p, { cur: p.cur, last: p.last, stock: p.stock, tlName: p.tl, tlId: p.tlId, mobile: p.mobile, id: p.id }));
         peopleHost.innerHTML = MP().peopleTableHtml(rows, {
           id: `as-${channel}-people`,
@@ -1345,7 +1345,7 @@ FF.pages = FF.pages || {};
         if (!topSug) return;
         const hits = topSuggestions(state.list, q);
         if (!hits.length) {
-          topSug.innerHTML = '<span class="dim small">Koi matching naam/ID/mobile nahi mila</span>';
+          topSug.innerHTML = '<span class="dim small">No matching name/ID/mobile found</span>';
           return;
         }
         topSug.innerHTML = hits.map((p) => {
@@ -1380,7 +1380,7 @@ FF.pages = FF.pages || {};
         qEl.value = person.name;
         renderTopChips('');
         const token = ++state.pickSeq;
-        const stopHint = showWaiting(body, `${person.name} ka poora summary ban raha hai…`, () => pick(person, { ...(opts || {}), fresh: true }));
+        const stopHint = showWaiting(body, `${person.name} full summary is being prepared…`, () => pick(person, { ...(opts || {}), fresh: true }));
         let rep;
         try {
           // age: false → ageing ka intezaar nahi; stock in hand / issuance / charts turant, ageing peeche se (startAgeing).
@@ -1426,7 +1426,7 @@ FF.pages = FF.pages || {};
       const switchHtml = (rep) => {
         if (!canOther() || !rep || !rep.p) return '';
         const me = { ff: { i: '🟦', l: 'First Forward' }, gv: { i: '🟩', l: 'GV Partner' } };
-        return `<div class="as-chswitch" role="group" aria-label="Channel"><span class="dim small">Channel:</span><button type="button" class="chip on" disabled>${me[channel].i} ${me[channel].l}</button><button type="button" class="chip" data-as-switch="${otherCh}" title="${esc(rep.p.name)} ko ${me[otherCh].l} Summary me kholo">${me[otherCh].i} ${me[otherCh].l} me dekho 👉</button></div>`;
+        return `<div class="as-chswitch" role="group" aria-label="Channel"><span class="dim small">Channel:</span><button type="button" class="chip on" disabled>${me[channel].i} ${me[channel].l}</button><button type="button" class="chip" data-as-switch="${otherCh}" title="${esc(rep.p.name)} ko ${me[otherCh].l} Summary me kholo">${me[otherCh].i} ${me[otherCh].l} see in 👉</button></div>`;
       };
       const paintReport = (rep) => {
         body.innerHTML = switchHtml(rep) + reportHtml(rep);
@@ -1466,19 +1466,19 @@ FF.pages = FF.pages || {};
               value: p.name, inputValue: p.name, person: p };
           }),
           onPick: (it) => { if (it && it.person) pick(it.person); },
-          onEnter: (q) => { const hit = resolveQ(q)[0]; if (hit) pick(hit); else if (clean(q)) U.toast('Koi matching Agent ya TL nahi mila', 'warn'); }
+          onEnter: (q) => { const hit = resolveQ(q)[0]; if (hit) pick(hit); else if (clean(q)) U.toast('No matching Agent or TL found', 'warn'); }
         });
       } catch (err) { console.warn('[agentSummary] suggest init failed:', err); }
       let qTimer = 0;
       qEl.addEventListener('input', () => { state.q = qEl.value; clearTimeout(qTimer); qTimer = setTimeout(() => renderTopChips(qEl.value), 120); });
       qEl.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && (!asSuggest || qEl.getAttribute('aria-expanded') !== 'true')) {
-          e.preventDefault(); const hit = resolveQ(qEl.value)[0]; if (hit) pick(hit); else U.toast('Koi matching Agent ya TL nahi mila', 'warn');
+          e.preventDefault(); const hit = resolveQ(qEl.value)[0]; if (hit) pick(hit); else U.toast('No matching Agent or TL found', 'warn');
         }
       });
       if (searchBtn) searchBtn.addEventListener('click', () => {
         if (asSuggest && asSuggest.close) asSuggest.close();
-        const hit = resolveQ(qEl.value); if (hit[0]) pick(hit[0], { fresh: true }); else U.toast('Koi matching Agent ya TL nahi mila', 'warn');
+        const hit = resolveQ(qEl.value); if (hit[0]) pick(hit[0], { fresh: true }); else U.toast('No matching Agent or TL found', 'warn');
       });
 
       const refreshBtn = U.$('#as-refresh-btn', root);
@@ -1491,7 +1491,7 @@ FF.pages = FF.pages || {};
             renderTopChips(qEl.value);
             const target = (state.picked && (state.list.find((x) => x.kind === state.picked.kind && state.picked.id && idKey(x.id) === idKey(state.picked.id)) || matchPeople(state.list, state.picked.name)[0])) || (qEl.value && matchPeople(state.list, qEl.value)[0]);
             if (target) await pick(target, { fresh: true });
-            U.toast('Data refresh ho gaya ✓', 'ok');
+            U.toast('Data refreshed ✓', 'ok');
           } catch (err) {
             U.toast((err && err.message) || 'Refresh fail hua', 'err');
           } finally {
@@ -1629,7 +1629,7 @@ FF.pages = FF.pages || {};
         || state.list.find((p) => p.kind.endsWith('tl'))
         || state.list[0];
       const asked = params && (params.name || params.q);
-      if (asked && !matchPeople(state.list, asked)[0]) U.toast(`“${asked}” ${chLabel} me nahi mila — ${isGv ? 'FF' : 'GV'} se dekho ya naam check karo`, 'warn');
+      if (asked && !matchPeople(state.list, asked)[0]) U.toast(`“${asked}” ${chLabel} not found in — ${isGv ? 'FF' : 'GV'} check from or verify the name`, 'warn');
       if (initial) await pick(initial);
       else body.innerHTML = '<div class="card"><div class="card-body empty">Koi agent / TL data not found.</div></div>';
     }

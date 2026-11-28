@@ -21,7 +21,7 @@ window.FF = window.FF || {};
     const c = U.clean(raw).toUpperCase().replace(/\s+/g, '');
     if (!c) return 'NA';
     const k = /^\d+$/.test(c) ? `VC${c}` : c;
-    // v3.125.33 — TVC (VC4 / VC20 alag, baaki CCH → TVC: VC10 → VC7, VC13 → VC12 …)
+    // v3.125.33 — TVC (VC4 / VC20 alag, remaining CCH → TVC: VC10 → VC7, VC13 → VC12 …)
     return U.tvcClass ? U.tvcClass(k) : k;
   }
   const classGroup = (cls) => {
@@ -136,7 +136,7 @@ window.FF = window.FF || {};
       idx[field] = use;
       const cfgRef = typeof letter === 'number' ? U.colLetter(cfg) : letter;
       info[field] = { index: use, letter: U.colLetter(use), configLetter: cfgRef, label: at, how, score: hereScore };
-      if (how === 'header') warnings.push(`${field}: column ${cfgRef} par "${at}" mila — heading "${U.clean(labels[use])}" (${U.colLetter(use)}) se padha gaya`);
+      if (how === 'header') warnings.push(`${field}: column ${cfgRef} par "${at}" found — read from the heading "${U.clean(labels[use])}" (${U.colLetter(use)})`);
     });
     return { idx, info, warnings, hasLabels };
   }
@@ -271,7 +271,7 @@ window.FF = window.FF || {};
     jobs.set(key, p);
     return p;
   }
-  // ⚡ Pehle GV Master (aaj ka live number usi se aata hai), phir baaki GV datasets — 3 workers.
+  // ⚡ Pehle GV Master (aaj ka live number usi se aata hai), phir remaining GV datasets — 3 workers.
   const PRIORITY = ['master', 'report', 'stockClass', 'stockAgent', 'stockTl', 'stockTlClass', 'stockAgentClass'];
   const LOAD_WORKERS = 3;
   async function runQueue(keys, fresh) {
@@ -424,7 +424,7 @@ window.FF = window.FF || {};
       const gvTlId = U.clean(get('gvTlId'));     // R = GV TL ID — canonical counting key
       // Confirmed GV Master identity: A=UNIQUE_ID (agent) aur R=GV TL ID.
       // C (SUPERVISOR_AGENT_ID) sirf crosswalk/audit ke liye rakha jaata hai — jab C aur R me farq ho
-      // (purana/report ID vs live GV TL ID) to attribution sirf R se hoti hai, warna TL ke numbers
+      // (old/report ID vs live GV TL ID) to attribution sirf R se hoti hai, warna TL ke numbers
       // ya to 0 aate the ya galat TL ke under chale jaate the.
       const tlId = gvTlId || supervisorId;
       const rawTlName = U.clean(get('tlName'));
@@ -745,10 +745,10 @@ window.FF = window.FF || {};
   }
 
   /**
-   * 🧮 v3.125.46 — GV agent report site khud banati hai (GV REPORT tab ke formulas par nirbhar nahi):
+   * 🧮 v3.125.46 — GV agent report site khud banati is (GV REPORT tab ke formulas par nirbhar nahi):
    *   • Agent ID / naam / TL      → Tag Assignment (E, F, G, H)
    *   • Stock class-wise          → Tag Assignment (status "In Stock" waghaira — stockStatusKind)
-   *   • Issuance cur / last month → GV Master (report month = aaj − 1 din; 1 tareekh ko pichhla mahina)
+   *   • Issuance cur / last month → GV Master (report month = aaj − 1 din; 1 tareekh ko last month)
    *   • Run-rate · expected · cover days · priority · status → in dono se.
    * Row shape wahi jo GV REPORT loader deta tha, isliye saare pages bina badlav chalte hain.
    * Purana sheet loader: FF.config.gv.report.source = 'sheet'.
@@ -1288,10 +1288,10 @@ window.FF = window.FF || {};
         agentId: p.agentId, agentName: p.agentName, tlId: p.tlId, tlName: p.tlName, n: r.n, __anon: anon
       };
     });
-    // 🩹 GV Master supplement — EIR me agar us mahine ka koi bhi GV row hai to pehle poora mahina skip ho
+    // 🩹 GV Master supplement — EIR me agar us months ka koi bhi GV row hai to pehle poora mahina skip ho
     // jaata tha, isliye jo agent EIR me missing tha uska last-month drawer me 0 / GV REPORT se alag dikhta
-    // tha. Ab row-by-row (tag-level) dedupe hota hai: EIR me jo tag pehle se hai wo dobara nahi judta,
-    // baaki GV Master rows (GV ka asli ledger) add ho jaate hain.
+    // tha. Ab row-by-row (tag-level) dedupe hota hai: EIR me jo tag pehle is from wo dobara nahi judta,
+    // remaining GV Master rows (GV ka asli ledger) add ho jaate hain.
     const seen = new Set();
     const seenAgg = new Set();
     const marker = (o) => {

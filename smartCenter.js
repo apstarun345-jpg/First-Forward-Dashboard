@@ -10,7 +10,7 @@ window.FF = window.FF || {};
   const esc = U.esc;
   const RECENT = 3, BASE = 14;          // recent 3 din vs pichhle 14 din
   const DROP = 0.6;                     // 60%+ gira = sudden down
-  const MIN_AGENT = 3, MIN_TL = 10;     // baseline tags/din (isse kam wale noise hain)
+  const MIN_AGENT = 3, MIN_TL = 10;     // baseline tags/din (isse kam wale noiis fromn)
   const MAX_ALERTS = 8;
 
   const CSS = `
@@ -167,13 +167,13 @@ window.FF = window.FF || {};
   }
 
   function alertsHtml(list) {
-    if (!list.length) return '<div class="sc-ok">✅ Koi agent / TL achanak down nahi hua</div>';
+    if (!list.length) return '<div class="sc-ok">✅ No agent / TL suddenly went down</div>';
     const top = list.slice(0, MAX_ALERTS);
     const collapsed = (() => { try { return localStorage.getItem('ff_sc_alerts_collapsed') === '1'; } catch { return false; } })();
     const row = (x) => {
       const href = `#/masterSearch?q=${encodeURIComponent(x.name)}${x.id ? `&id=${encodeURIComponent(x.id)}` : ''}&ch=${x.ch === 'gv' ? 'gv' : 'ff'}`;
       const chn = x.ch === 'gv' ? '🟩 GV' : '🟦 FF';
-      return `<a class="sc-al" href="${href}" title="${esc(x.name)} · Master Search me kholo">
+      return `<a class="sc-al" href="${href}" title="${esc(x.name)} · Open in Master Search">
         <span class="ic">${x.kind === 'tl' ? '🏬' : '🧑‍💼'}</span>
         <div><b>${x.kind === 'tl' ? 'TL ' : ''}${esc(x.name)}</b><p>${chn} · pichhle ${BASE} din avg ${x.baseAvg.toFixed(1)}/din → last ${RECENT} din ${x.recAvg.toFixed(1)}/din · ~${x.lost} tags kam${x.kind === 'agent' && x.tl ? ` · TL ${esc(x.tl)}` : ''}</p></div>
         <span class="pc">▼ ${x.drop}%</span></a>`;
@@ -235,29 +235,29 @@ window.FF = window.FF || {};
   const stCls = (s) => (/^pending/i.test(s) ? 'pend' : /bank/i.test(s) ? 'bank' : /team/i.test(s) ? 'team' : 'me');
   function mailBadge(m) {
     if (!m) return '';
-    const t = { sent: `✉️ Mail gayi · ${clock(m.at)}`, fail: '✉️ Mail fail — dobara try', queued: '✉️ Mail jaane wali hai', off: '✉️ Mail band (Settings)', norule: '✉️ Mail rule nahi' }[m.s] || '';
+    const t = { sent: `✉️ Mail sent · ${clock(m.at)}`, fail: '✉️ Mail failed — try again', queued: '✉️ Mail is about to go', off: '✉️ Mail band (Settings)', norule: '✉️ No mail rule' }[m.s] || '';
     return t ? `<span class="sc-mb ${m.s}" ${m.err ? `title="${esc(m.err)}"` : ''}>${t}</span>` : '';
   }
   let cmpOpen = false, cmpToggleBound = false;
   function cmpHtml(d) {
     const st = d.stats || {}, ev = d.events || [];
     const pill = (cls, n, label) => `<span class="sc-cmp-p ${cls}"><b>${U.fmt(n)}</b> ${label}</span>`;
-    const pills = [pill('new', st.newToday || 0, 'aaj nayi'), pill('pend', st.pending || 0, `pending${st.pendingGv ? ` (GV ${st.pendingGv})` : ''}`), st.breach ? pill('bad', st.breach, 'TAT cross') : '',
+    const pills = [pill('new', st.newToday || 0, 'new today'), pill('pend', st.pending || 0, `pending${st.pendingGv ? ` (GV ${st.pendingGv})` : ''}`), st.breach ? pill('bad', st.breach, 'TAT cross') : '',
       st.dedToday ? `<span class="sc-cmp-p ded"><b>${U.fmt(st.dedToday)}</b> bank deduct aaj · ₹${U.fmt(Math.round(st.dedAmt || 0))}</span>` : '', st.mailBad ? pill('bad', st.mailBad, 'mail fail') : ''].filter(Boolean).join('');
     const row = (e) => {
       const who = `${esc(e.agent || 'Agent ?')}${e.tl ? ` <small class="dim">· TL ${esc(e.tl)}</small>` : ''}`;
       const ch = e.gv ? '🟩 GV' : '🟦 FF';
       const line = e.t === 'deduct'
         ? `Bank ne <b>₹${U.fmt(Math.round(e.amount || 0))}</b> kaat liya${e.note ? ` · ${esc(e.note)}` : ''}`
-        : `Nayi complaint aayi${e.vrn ? ` · ${esc(e.vrn)}` : ''}${e.desc ? ` · ${esc(e.desc)}` : ''}`;
-      return `<a class="sc-ce" href="#/complaints" title="Agents Complaints Summary kholo"><span class="ic">${e.t === 'deduct' ? '💸' : '🆕'}</span>
+        : `A new complaint arrived${e.vrn ? ` · ${esc(e.vrn)}` : ''}${e.desc ? ` · ${esc(e.desc)}` : ''}`;
+      return `<a class="sc-ce" href="#/complaints" title="Open Agents Complaints Summary"><span class="ic">${e.t === 'deduct' ? '💸' : '🆕'}</span>
         <div><b>${who}</b> <span class="sc-st ${stCls(e.status)}">${esc(e.status)}</span><p>${ch} · Case ${esc(e.caseNo)} · ${line}</p></div>
         <div class="rt"><time>${ago(e.at)} pehle</time>${mailBadge(e.mail)}</div></a>`;
     };
-    // v3.125.502 — Home par sirf 2 complaints; baaki arrow (▾) dabane par khulti hain (khula/band yaad rehta hai)
+    // v3.125.502 — Home par sirf 2 complaints; remaining arrow (▾) dabane par khulti hain (khula/band yaad rehta hai)
     const FIRST = 2, shown = ev.slice(0, FIRST), rest = ev.slice(FIRST, 12);
     if (!cmpToggleBound) { cmpToggleBound = true; document.addEventListener('toggle', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('sc-cmp-fold')) cmpOpen = !!t.open; }, true); }
-    const body = shown.length ? `<div class="sc-cmp-l">${shown.map(row).join('')}${rest.length ? `<details class="sc-cmp-fold"${cmpOpen ? ' open' : ''}><summary><span class="ar">▾</span> ${rest.length} aur complaints${ev.length > 12 ? ` (kul ${ev.length})` : ''}</summary><div class="sc-cmp-fold-in">${rest.map(row).join('')}<a class="sc-cmp-more" href="#/complaints">poori list ›</a></div></details>` : `<a class="sc-cmp-more" href="#/complaints">poori list ›</a>`}</div>` : '<div class="sc-cmp-empty">Pichhle 48 ghante me koi nayi complaint ya bank deduction nahi.</div>';
+    const body = shown.length ? `<div class="sc-cmp-l">${shown.map(row).join('')}${rest.length ? `<details class="sc-cmp-fold"${cmpOpen ? ' open' : ''}><summary><span class="ar">▾</span> ${rest.length} aur complaints${ev.length > 12 ? ` (kul ${ev.length})` : ''}</summary><div class="sc-cmp-fold-in">${rest.map(row).join('')}<a class="sc-cmp-more" href="#/complaints">poori list ›</a></div></details>` : `<a class="sc-cmp-more" href="#/complaints">poori list ›</a>`}</div>` : '<div class="sc-cmp-empty">No new complaint or bank deduction in the last 48 hours.</div>';
     return `<div class="sc-cmp"><div class="sc-cmp-h"><span class="t">📨 Complaints <small>${d.ready ? 'live' : 'Gmail se aa rahi hain…'}${d.error ? ' · ⚠️ ' + esc(String(d.error).slice(0, 60)) : ''}</small></span>${pills}</div>${body}</div>`;
   }
   function cmpAnnounce(d) {
@@ -266,8 +266,8 @@ window.FF = window.FF || {};
       const top = Math.max(0, ...(d.events || []).map((e) => e.at)); if (top) localStorage.setItem('ff_cmp_seen', String(Math.max(top, last)));
       if (!last || !fresh.length || !(FF.mascot && FF.mascot.push)) return;   // pehli baar sirf seen set; baad me naye par robot bolega
       fresh.slice(0, 3).forEach((e) => FF.mascot.push({ key: `cmp:${e.t}:${e.caseNo}`, grp: 'cmp', fast: true, view: 'big', q: '#/complaints', mood: e.t === 'deduct' ? 'happy' : 'alert', icon: e.t === 'deduct' ? '💸' : '📨',
-        title: e.t === 'deduct' ? 'Bank ne paisa kaat liya' : 'Nayi complaint mail aayi', head: `${e.agent || 'Agent'}${e.tl ? ` (TL ${e.tl})` : ''} · Case ${e.caseNo}${e.t === 'deduct' ? ` · ₹${Math.round(e.amount || 0)}` : ''}`,
-        rows: [{ name: e.agent || '', sub: `${e.gv ? 'GV' : 'FF'} · ${e.status}`, val: e.mail ? (e.mail.s === 'sent' ? 'Mail gayi' : e.mail.s === 'fail' ? 'Mail fail' : '') : '' }] }));
+        title: e.t === 'deduct' ? 'Bank ne paisa kaat liya' : 'A new complaint mail arrived', head: `${e.agent || 'Agent'}${e.tl ? ` (TL ${e.tl})` : ''} · Case ${e.caseNo}${e.t === 'deduct' ? ` · ₹${Math.round(e.amount || 0)}` : ''}`,
+        rows: [{ name: e.agent || '', sub: `${e.gv ? 'GV' : 'FF'} · ${e.status}`, val: e.mail ? (e.mail.s === 'sent' ? 'Mail sent' : e.mail.s === 'fail' ? 'Mail fail' : '') : '' }] }));
     } catch { /* optional */ }
   }
   async function cmpMount(el) {

@@ -122,7 +122,7 @@ window.FF = window.FF || {};
     ? `<td class="num sr-drill" data-kpi="${esc(spec)}" role="button" tabindex="0" title="${esc(title || 'Open details')}">${fmt(value)}</td>`
     : `<td class="num">${fmt(value)}</td>`);
   const sumCell = (a, b) => `<td class="num sr-sum"><b>${fmt(num(a) + num(b))}</b></td>`;
-  const missCell = '<td class="num dim" title="Is channel me ye naam nahi mila">—</td>';
+  const missCell = '<td class="num dim" title="Is channel me ye naam not found">—</td>';
 
   /** ek metric row: ff / gv numbers (clickable) + jod. `get(pr)` → number · `spec(pr)` → drill spec. */
   function metricRow(label, prs, get, spec, opts) {
@@ -145,7 +145,7 @@ window.FF = window.FF || {};
   function combinedHtml(g, prs) {
     const f = prs.ff, v = prs.gv;
     const any = f || v;
-    if (!any) return '<div class="ms-empty small"><b>Dono channel me data nahi mila</b></div>';
+    if (!any) return '<div class="ms-empty small"><b>No data found in both channels</b></div>';
     const mf = (f && f.months) || {}, mg = (v && v.months) || {};
     const lastLbl = [f ? `${CH.ff.icon} ${monthLabel(mf.last)}` : '', v ? `${CH.gv.icon} ${monthLabel(mg.last)}` : ''].filter(Boolean).join(' · ');
     const curLbl = [f ? `${CH.ff.icon} ${monthLabel(mf.cur)}` : '', v ? `${CH.gv.icon} ${monthLabel(mg.cur)}` : ''].filter(Boolean).join(' · ');
@@ -178,8 +178,8 @@ window.FF = window.FF || {};
     if (tlRows) {
       const okTl = (p) => (p && hasTlStock(p) && p.tlStock.own && p.tlStock.agents ? p : null);
       const tl = { ff: okTl(f), gv: okTl(v) };
-      rows.push(metricRow('👤 TL ke paas (own)', tl, (p) => p.tlStock.own.total, (p) => tlSpec(p, 'own'), { indent: true }));
-      rows.push(metricRow('🧑‍💼 Agents ke paas', tl, (p) => p.tlStock.agents.total, (p) => tlSpec(p, 'team'), { indent: true }));
+      rows.push(metricRow('👤 TL with (own)', tl, (p) => p.tlStock.own.total, (p) => tlSpec(p, 'own'), { indent: true }));
+      rows.push(metricRow('🧑‍💼 Agents with', tl, (p) => p.tlStock.agents.total, (p) => tlSpec(p, 'team'), { indent: true }));
       rows.push(metricRow('= TL total (own + agents)', tl, (p) => p.tlStock.total, (p) => tlSpec(p, ''), { indent: true, cls: 'row-total' }));
     }
     // 4) Team
@@ -205,10 +205,10 @@ window.FF = window.FF || {};
     const classFoot = `<tr class="row-total"><td>Total</td><td class="num">${fmt(colSum(cf, 'last'))}</td><td class="num">${fmt(colSum(cg, 'last'))}</td><td class="num">${fmt(colSum(cf, 'cur'))}</td><td class="num">${fmt(colSum(cg, 'cur'))}</td><td class="num">${fmt(colSum(cf, 'stock'))}</td><td class="num">${fmt(colSum(cg, 'stock'))}</td><td class="num sr-sum"><b>${fmt(colSum(cf, 'stock') + colSum(cg, 'stock'))}</b></td></tr>`;
     const classTable = classes.length
       ? `<div class="table-wrap"><table class="tbl compact sr-tbl"><thead><tr><th rowspan="2">Class</th><th colspan="2" class="num">⏮ Last month</th><th colspan="2" class="num">▶ Current</th><th colspan="3" class="num">📦 Stock</th></tr><tr><th class="num">${CH.ff.icon} FF</th><th class="num">${CH.gv.icon} GV</th><th class="num">${CH.ff.icon} FF</th><th class="num">${CH.gv.icon} GV</th><th class="num">${CH.ff.icon} FF</th><th class="num">${CH.gv.icon} GV</th><th class="num">⚖ Total</th></tr></thead><tbody>${classBody}</tbody><tfoot>${classFoot}</tfoot></table></div>`
-      : '<p class="dim small">Class-wise data abhi load nahi hua.</p>';
+      : '<p class="dim small">Class-wise data has not loaded yet.</p>';
 
     const open = (c) => (prs[c] ? `<button type="button" class="btn small" data-sr-open="${c}">${CH[c].icon} ${CH[c].label} — poori report 👉</button>` : '');
-    const partial = [f, v].some((p) => p && p.partial) ? '<div class="mp-partial dim small" role="status">⏳ Kuch data abhi load ho raha hai — numbers poore hote hi apne aap update ho jayenge.</div>' : '';
+    const partial = [f, v].some((p) => p && p.partial) ? '<div class="mp-partial dim small" role="status">⏳ Some data is still loading — the numbers will update automatically once complete.</div>' : '';
     return `<div class="sr-combined">${partial}
       <p class="dim small">Har <b>FF / GV number par click</b> karo → drawer → class → din → tag / barcode row (issuance ki poori detail). ⚖ jod sirf dono channel ka total hai.</p>
       ${mainTable}
@@ -217,7 +217,7 @@ window.FF = window.FF || {};
   }
 
   // ------------------------------------------------------------------ the component
-  const loadingHtml = (name) => `<div class="mp-loading" role="status" aria-live="polite">${U.loader ? U.loader('', { size: 'md' }) : ''} <span><b>${esc(name)}</b> ka FF + GV hisaab ban raha hai${U.ellipsis ? U.ellipsis() : '…'}</span></div>`;
+  const loadingHtml = (name) => `<div class="mp-loading" role="status" aria-live="polite">${U.loader ? U.loader('', { size: 'md' }) : ''} <span><b>${esc(name)}</b> FF + GV calculation is being prepared${U.ellipsis ? U.ellipsis() : '…'}</span></div>`;
 
   async function fillCombined(pane, g) {
     const chans = channelsOf(g);
@@ -225,7 +225,7 @@ window.FF = window.FF || {};
     const prs = { ff: null, gv: null }, waiting = new Set(chans);
     const paint = () => {
       if (pane.isConnected !== false) pane.innerHTML =
-        (waiting.size ? '<div class="mp-partial dim small" role="status">⏳ Doosre channel ka data abhi load ho raha hai — combined totals abhi partial hain.</div>' : '') + combinedHtml(g, prs);
+        (waiting.size ? '<div class="mp-partial dim small" role="status">⏳ The other channel data is still loading — combined totals are partial for now.</div>' : '') + combinedHtml(g, prs);
     };
     try {
       await Promise.all(chans.map(async (c) => {
@@ -236,7 +236,7 @@ window.FF = window.FF || {};
       }));
       paint();
     } catch (err) {
-      pane.innerHTML = `<div class="ms-empty small"><b>FF + GV report nahi ban payi</b><p class="dim">${esc(err && err.message || err)}</p></div>`;
+      pane.innerHTML = `<div class="ms-empty small"><b>The FF + GV report could not be built</b><p class="dim">${esc(err && err.message || err)}</p></div>`;
     }
   }
 

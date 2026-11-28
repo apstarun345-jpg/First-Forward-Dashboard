@@ -1,4 +1,4 @@
-/* 🏷️ Tag In Hand — bank mail "Tag In Hand Dated DD-MM-YYYY-AN01-Apna Payment" ki attachment (password-protected .xls) ka data, mahine-wise ek table.
+/* 🏷️ Tag In Hand — bank mail "Tag In Hand Dated DD-MM-YYYY-AN01-Apna Payment" ki attachment (password-protected .xls) ka data, months-wise ek table.
    FF = file me agent id/name hai · GV = blank (GV Master se tag id par ek baar lookup). TL name / TL mail / Remark editable,
    date-wise bulk mail (GV → set ki hui GV mail, FF → TL ki mail). Server: /api/tih (tih-mail.js). */
 window.FF = window.FF || {};
@@ -76,32 +76,32 @@ FF.pages = FF.pages || {};
     const all = ((st.data && st.data.rows) || []).filter((r) => !st.month || (r.day || '').startsWith(st.month));
     const ff = all.filter((r) => r.ch === 'ff').length, gv = all.length - ff, gvMiss = all.filter((r) => r.ch === 'gv' && r.src !== 'gv').length, sent = all.filter((r) => r.sentAt).length;
     const k = (n, l) => `<div class="tih-k"><b>${U.fmt(n)}</b><small>${l}</small></div>`;
-    return `<div class="tih-hero"><div><h2>🏷️ Tag In Hand</h2><p>Bank ki "Tag In Hand Dated…" mail ki attachment · mahine-wise · FF / GV alag${st.data ? ` · ${st.data.meta.mails} mails padhi` : ''}</p></div><div class="tih-kpis">${k(all.length, 'Total tags')}${k(ff, 'FF')}${k(gv, 'GV')}${gvMiss ? k(gvMiss, 'GV agent nahi mila') : ''}${k(sent, 'Mail gayi')}</div></div>`;
+    return `<div class="tih-hero"><div><h2>🏷️ Tag In Hand</h2><p>Attachment of the bank "Tag In Hand Dated…" mail · month-wise · FF / GV separate${st.data ? ` · ${st.data.meta.mails} mails padhi` : ''}</p></div><div class="tih-kpis">${k(all.length, 'Total tags')}${k(ff, 'FF')}${k(gv, 'GV')}${gvMiss ? k(gvMiss, 'GV agent not found') : ''}${k(sent, 'Mail sent')}</div></div>`;
   }
   function bar() {
     const d = st.data; if (!d) return '';
     const months = d.months || [];
     return `<div class="tih-bar">
       <div class="tih-seg">${['all', 'gv', 'ff'].map((c) => `<button data-ch="${c}" class="${st.ch === c ? 'on' : ''}">${c === 'all' ? 'All' : c === 'gv' ? '🟩 GV' : '🟦 FF'}</button>`).join('')}</div>
-      <select data-f="month"><option value="">Sab mahine (${months.length})</option>${months.map((m) => `<option value="${m}" ${st.month === m ? 'selected' : ''}>${esc(mlabel(m))}</option>`).join('')}</select>
+      <select data-f="month"><option value="">Sab months (${months.length})</option>${months.map((m) => `<option value="${m}" ${st.month === m ? 'selected' : ''}>${esc(mlabel(m))}</option>`).join('')}</select>
       <select data-f="day"><option value="">Sab dates</option>${daysOf().map((x) => `<option value="${x}" ${st.day === x ? 'selected' : ''}>${dmy(x)}</option>`).join('')}</select>
       <select data-f="tl"><option value="">Sab TL</option>${tlOpts().map((x) => `<option value="${esc(x)}" ${st.tl === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
       <select data-f="agent"><option value="">Sab agents</option>${agentOpts().map((a) => `<option value="${esc(a.k)}" ${st.agent === a.k ? 'selected' : ''}>${esc(a.n)}</option>`).join('')}</select>
       <input type="search" data-f="q" placeholder="VRN / Tag / agent / TL / remark…" value="${esc(st.q)}">
-      <button class="tih-btn" data-act="refresh" ${st.busy ? 'disabled' : ''}>${st.busy ? '⏳ Mail padh raha…' : '🔄 Refresh'}</button>
+      <button class="tih-btn" data-act="refresh" ${st.busy ? 'disabled' : ''}>${st.busy ? '⏳ Reading mail…' : '🔄 Refresh'}</button>
       <button class="tih-btn" data-act="csv">⬇ CSV</button>
       ${isAdmin() ? '<button class="tih-btn" data-act="set">⚙ Mail settings</button>' : ''}
-      <span class="tih-note">${d.meta.pending ? `⏳ ${d.meta.pending} mail abhi padhni baaki` : ''} ${d.meta.error ? `<span class="tih-err">⚠ ${esc(d.meta.error)}</span>` : ''} ${d.meta.gvErr ? `<span class="tih-err">GV lookup: ${esc(d.meta.gvErr)}</span>` : ''}</span></div>`;
+      <span class="tih-note">${d.meta.pending ? `⏳ ${d.meta.pending} mails remaining to read` : ''} ${d.meta.error ? `<span class="tih-err">⚠ ${esc(d.meta.error)}</span>` : ''} ${d.meta.gvErr ? `<span class="tih-err">GV lookup: ${esc(d.meta.gvErr)}</span>` : ''}</span></div>`;
   }
   function senderHtml(x) {
     if (x.error) return `<span class="tih-err">Check fail: ${esc(x.error)}</span>`;
     const bits = [`Script account: <b>${esc(x.account || '?')}</b>`, x.quota != null ? `quota bachi: <b>${x.quota}</b>` : ''];
     let verdict;
-    if (!x.want) verdict = '<span class="tih-err">From set nahi</span>';
-    else if (x.same) verdict = `✅ <b>${esc(x.want)}</b> se hi jayegi (script isi account me hai)`;
+    if (!x.want) verdict = '<span class="tih-err">From not set</span>';
+    else if (x.same) verdict = `✅ <b>${esc(x.want)}</b> will go from this only (the script is in this account)`;
     else if (x.ready) verdict = `✅ <b>${esc(x.want)}</b> alias verified — isi se jayegi`;
-    else if (!x.aliasKnown) verdict = `⚠ Code.gs purana hai — naya code paste karke New version deploy karo`;
-    else verdict = `❌ <b>${esc(x.want)}</b> is Gmail account me alias nahi — mail script account se jayegi. Gmail → Settings → Accounts → "Send mail as" → "Add another email address" (verify ek baar), ya Code.gs usi ID ke account me deploy karo.`;
+    else if (!x.aliasKnown) verdict = `⚠ Code.gs is old — paste the new code and deploy a New version`;
+    else verdict = `❌ <b>${esc(x.want)}</b> this Gmail account has no alias — the mail will go from the script account. Gmail → Settings → Accounts → "Send mail as" → "Add another email address" (verify once), or deploy Code.gs in the account of the same ID — deploy karo.`;
     return `${bits.filter(Boolean).join(' · ')}<br>${verdict}`;
   }
   function settings() {
@@ -112,15 +112,15 @@ FF.pages = FF.pages || {};
       <label>↩️ Reply-To — khaali chhodo to From wali mail hi lagegi<input type="text" data-c="replyTo" value="${esc(c.replyTo)}" placeholder="tarun.kumawat@apnapayment.com"></label>
       <div class="tih-note">⚠ Mail kaun si ID se <b>jaati</b> hai: <b>Google Apps Script</b> relay me hamesha usi Google account se (jisme script bana hai) — doosri ID se bhejna sambhav nahi, bina verification ke koi bhi kisi ke naam se mail nahi bhej sakta. Isliye Reply-To use karo: mail jayegi script wale account se, par "Reply" dabane par aapki mail par jawab aayega (Code.gs ek baar New version deploy karna hai). Poori alag ID se bhejni ho to Resend / Brevo / SMTP me us domain / mail ko verify karke yahan From daalo.</div>
       <div class="tih-note" data-sender>📤 Sender check: <button class="tih-btn" data-act="sendercheck">🔍 Check karo</button> ${st.sender ? senderHtml(st.sender) : ''}</div>
-      <label>📤 From (sirf SMTP / Resend / Brevo me chalta hai) — jaise: Apna Payment &lt;ops@domain.com&gt;<input type="text" data-c="from" value="${esc(c.from)}" placeholder="khaali = Settings → Email wala From"></label>
+      <label>📤 From (sirf SMTP / Resend / Brevo me chalta hai) — jaise: Apna Payment &lt;ops@domain.com&gt;<input type="text" data-c="from" value="${esc(c.from)}" placeholder="empty = the From of Settings → Email"></label>
       <label>Mail ke neeche sender naam ({sender})<input type="text" data-c="sender" value="${esc(c.sender)}"></label>
       <label>🟩 GV ki report is mail par jaye (comma se alag)<input type="text" data-c="gvTo" value="${esc(c.gvTo)}" placeholder="gv-team@example.com"></label>
       <label>CC — GV (optional)<input type="text" data-c="gvCc" value="${esc(c.gvCc)}"></label>
       <label>CC — FF TL / agent mails (optional)<input type="text" data-c="ffCc" value="${esc(c.ffCc)}"></label>
-      <label>Kitne mahine ki mail leni hain (1–12)<input type="text" data-c="months" value="${esc(c.months)}" style="max-width:90px"></label>
+      <label>Kitne months ki mail leni hain (1–12)<input type="text" data-c="months" value="${esc(c.months)}" style="max-width:90px"></label>
       <div class="tih-note">Mail body / subject me ye likh sakte ho: <code>{name}</code> (agent / TL naam) · <code>{dates}</code> · <code>{count}</code> tags · <code>{agents}</code> · <code>{sender}</code> · <code>{table}</code> (agent-wise table yahan aayegi; na likho to neeche lag jaati hai).</div>
       ${tp('agent', '👤 Direct agent ko mail')}${tp('tl', '🏬 TL ko mail (uske sab agents ek mail me)')}${tp('gv', '🟩 GV report mail')}
-      <div><button class="tih-btn pri" data-act="saveset">💾 Save</button> <button class="tih-btn" data-act="gvretry" title="GV Master me jo tag nahi mile unhe dobara dhundo">🔁 GV missing + mail sheet dobara padho</button> <span class="tih-note">${esc(st.msg)}</span></div>
+      <div><button class="tih-btn pri" data-act="saveset">💾 Save</button> <button class="tih-btn" data-act="gvretry" title="Search again for the tags not found in GV Master">🔁 GV missing + mail sheet dobara padho</button> <span class="tih-note">${esc(st.msg)}</span></div>
       <div class="tih-note">TL / agent ki mail Google sheet ("TL_Email_Pivot" + Agent master "Email id") se aati hai. Table me mail badalni ho to wahin likh do — wo sheet se upar chalegi.${st.data.meta.mailBook ? ` <span class="tih-err">${esc(st.data.meta.mailBook)}</span>` : ''}</div></div>`;
   }
   function sendBar() {
@@ -134,14 +134,14 @@ FF.pages = FF.pages || {};
     return `<div class="tih-send"><b>📧 Bulk mail</b>
       <span class="tih-chips"><button class="tih-chip ${allOn ? 'on' : ''}" data-sdall>Sab dates (${days.length})</button>${days.map((x) => `<button class="tih-chip ${st.sendDays.has(x) ? 'on' : ''}" data-sd="${x}">${dmy(x).slice(0, 5)}</button>`).join('')}</span>
       <select data-f="target"><option value="all" ${st.target === 'all' ? 'selected' : ''}>Sab (GV + FF TL/agents)</option><option value="gv" ${st.target === 'gv' ? 'selected' : ''}>Sirf GV</option><option value="ff" ${st.target === 'ff' ? 'selected' : ''}>Sirf FF (TL + direct agents)</option><option value="tl" ${st.target === 'tl' ? 'selected' : ''}>Ek TL ko</option><option value="agent" ${st.target === 'agent' ? 'selected' : ''}>Ek agent ko</option></select>${nameSel}
-      <input type="text" data-f="tomail" placeholder="custom email (optional, sirf ek ko bhejne par)" value="${esc(st.toMail)}" style="min-width:220px">
+      <input type="text" data-f="tomail" placeholder="custom email (optional, only when sending to one)" value="${esc(st.toMail)}" style="min-width:220px">
       <button class="tih-btn ok" data-act="send" data-send="go">👁 Preview → Bhejo</button>
-      ${n ? `<button class="tih-btn pri" data-act="send" data-send="sel">Selected ${n} rows bhejo</button>` : ''}
-      <span class="tih-note">${st.data.cfg.gvTo ? '' : '<span class="tih-err">GV mail set nahi (⚙)</span>'} Subject me TL / direct agent ka naam; TL ke saare agents ek hi mail me agent-wise table ke saath + CSV.</span></div>`;
+      ${n ? `<button class="tih-btn pri" data-act="send" data-send="sel">Selected ${n} send rows</button>` : ''}
+      <span class="tih-note">${st.data.cfg.gvTo ? '' : '<span class="tih-err">GV mail not set (⚙)</span>'} Subject me TL / direct agent ka naam; TL ke saare agents ek hi mail me agent-wise table ke saath + CSV.</span></div>`;
   }
   function table() {
     const d = st.data;
-    if (!d) return `<div class="tih-empty">${st.err ? `<span class="tih-err">${esc(st.err)}</span>` : '⏳ Load ho raha…'}</div>`;
+    if (!d) return `<div class="tih-empty">${st.err ? `<span class="tih-err">${esc(st.err)}</span>` : '⏳ Loading…'}</div>`;
     const rows = filtered();
     if (!rows.length) return `<div class="tih-empty">${d.meta.running || st.busy ? '⏳ Bank mails padh raha hoon…' : 'Is filter me koi tag nahi. Refresh dabao ya mahina badlo.'}</div>`;
     const th = (k, l) => `<th data-sort="${k}">${l}${st.sort === k ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
@@ -149,7 +149,7 @@ FF.pages = FF.pages || {};
     const adm = isAdmin();
     const body = rows.slice(0, 1500).map((r) => {
       if (r.day !== prev) { prev = r.day; flip ^= 1; }
-      const src = r.ch === 'gv' ? (r.src === 'gv' ? '<span class="tih-src gv" title="GV Master se mila">GV Master</span>' : r.src === 'miss' ? '<span class="tih-src miss" title="GV Master me nahi mila">nahi mila</span>' : '<span class="tih-src wait">dhundh raha…</span>') : '';
+      const src = r.ch === 'gv' ? (r.src === 'gv' ? '<span class="tih-src gv" title="GV Master se mila">GV Master</span>' : r.src === 'miss' ? '<span class="tih-src miss" title="Not found in GV Master">not found</span>' : '<span class="tih-src wait">searching…</span>') : '';
       const who = r.agentName || r.agentId ? `${esc(r.agentName || '—')}${r.direct ? ' <span class="tih-src gv">Direct</span>' : ''}<small>${esc(r.agentId)}</small>` : '<span class="tih-note">—</span>';
       const tlm = r.ch === 'gv' ? `<span class="tih-note">${esc((st.data.cfg && st.data.cfg.gvTo) || '→ GV mail')}</span>` : adm ? `<input class="tih-in" data-ent="${esc(r.ent)}" value="${esc(r.mailTo)}" placeholder="${r.direct ? 'agent' : 'TL'} mail daalo" type="text" title="${r.mailSrc === 'sheet' ? 'Google sheet se' : r.mailSrc === 'manual' ? 'Aapne set ki' : 'mail nahi mili'}">${r.mailSrc === 'sheet' ? '<small class="tih-note">📄 sheet</small>' : ''}` : esc(r.mailTo || '—');
       return `<tr class="d${flip}"><td>${adm ? `<input type="checkbox" data-sel="${esc(r.k)}" ${st.sel.has(r.k) ? 'checked' : ''}>` : ''}</td>
@@ -190,16 +190,16 @@ FF.pages = FF.pages || {};
   async function send(mode, btn) {
     const body = mode === 'sel' ? { keys: [...st.sel], mode: 'all' } : { days: [...st.sendDays], mode: st.target };
     if (mode !== 'sel') {
-      if ((st.target === 'tl' || st.target === 'agent')) { const sel = st.root.querySelector('[data-f="tname"]'); st.tname = st.tname || (sel && sel.value) || ''; body.target = st.tname; if (!body.target) { st.msg = 'TL / agent chuno.'; paint(); return; } }
+      if ((st.target === 'tl' || st.target === 'agent')) { const sel = st.root.querySelector('[data-f="tname"]'); st.tname = st.tname || (sel && sel.value) || ''; body.target = st.tname; if (!body.target) { st.msg = 'Choose a TL / agent.'; paint(); return; } }
       if (st.toMail) body.to = st.toMail;
     }
     btn.disabled = true;
     try {
       const pre = await FF.auth.api('/api/tih/send', 'POST', { ...body, dry: true });
       const lines = (pre.groups || []).map((g) => `✅ ${g.label} → ${g.to}\n     ${g.n} tags · ${g.agents} agents · "${g.subject}"`).concat((pre.skipped || []).map((s) => `⚠ ${s.label} (${s.n}) — ${s.why}`));
-      if (!(pre.groups || []).length) { st.msg = lines.join('\n') || 'Bhejne layak kuch nahi.'; btn.disabled = false; paint(); return; }
-      if (pre.quota !== null && pre.quota !== undefined && pre.quota < pre.groups.length) { st.msg = `⛔ Aaj ki Google mail quota sirf ${pre.quota} bachi hai, aur ${pre.groups.length} mail bhejni hain — abhi nahi bhej sakta. Quota ~12:30 PM IST par reset hoti hai, ya Settings → Features → Email me Resend / Brevo / SMTP lagao.\n\nPreview:\n${lines.join('\n')}`; btn.disabled = false; paint(); return; }
-      if (!window.confirm(`${pre.groups.length} mail bhejni hain? (${pre.rows} tags${pre.quota != null ? ` · Google quota bachi: ${pre.quota}` : ''})\n\n${lines.join('\n')}`)) { btn.disabled = false; return; }
+      if (!(pre.groups || []).length) { st.msg = lines.join('\n') || 'Nothing to send.'; btn.disabled = false; paint(); return; }
+      if (pre.quota !== null && pre.quota !== undefined && pre.quota < pre.groups.length) { st.msg = `⛔ Today Google mail quota is only ${pre.quota} remaining, and ${pre.groups.length} mails to send — cannot send now. The quota resets at ~12:30 PM IST, or set up Resend / Brevo / SMTP in Settings → Features → Email.\n\nPreview:\n${lines.join('\n')}`; btn.disabled = false; paint(); return; }
+      if (!window.confirm(`${pre.groups.length} mails to send? (${pre.rows} tags${pre.quota != null ? ` · Google quota bachi: ${pre.quota}` : ''})\n\n${lines.join('\n')}`)) { btn.disabled = false; return; }
       const out = await FF.auth.api('/api/tih/send', 'POST', body);
       st.msg = (out.results || []).map((r) => `${r.ok ? '✅' : '❌'} ${r.label} (${r.n})${r.ok ? '' : ' ' + (r.error || '')}`).join(' · ') + ((out.skipped || []).length ? ` · ⚠ ${(out.skipped || []).length} skip` : '');
       st.sel.clear(); await load();
@@ -209,7 +209,7 @@ FF.pages = FF.pages || {};
   async function saveSet() {
     const c = { tpl: { agent: {}, tl: {}, gv: {} } };
     st.root.querySelectorAll('[data-c]').forEach((i) => { const p = i.dataset.c.split('.'); if (p[0] === 'tpl') c.tpl[p[1]][p[2]] = i.value; else c[p[0]] = i.value; });
-    try { const out = await FF.auth.api('/api/tih/cfg', 'POST', c); st.data.cfg = out.cfg; st.msg = '✅ Save ho gaya'; } catch (e) { st.msg = '❌ ' + String((e && e.message) || e); }
+    try { const out = await FF.auth.api('/api/tih/cfg', 'POST', c); st.data.cfg = out.cfg; st.msg = '✅ Saved'; } catch (e) { st.msg = '❌ ' + String((e && e.message) || e); }
     paint();
   }
   function bind(root) {
@@ -262,7 +262,7 @@ FF.pages = FF.pages || {};
     });
   }
   function render(root) {
-    css(); st.root = root; root.innerHTML = '<div class="tih"><div class="tih-empty">⏳ Load ho raha…</div></div>';
+    css(); st.root = root; root.innerHTML = '<div class="tih"><div class="tih-empty">⏳ Loading…</div></div>';
     bind(root); load();
     clearInterval(st.timer);
     st.timer = setInterval(() => {

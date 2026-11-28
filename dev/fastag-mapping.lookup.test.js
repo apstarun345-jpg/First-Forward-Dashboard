@@ -216,7 +216,7 @@ test('FASTag Mapping restores the lookup queue after a failed query so retry wor
   selectors.get('#fm-agent-id').value = 'RETRY-TARGET';
   await click(root, 'fm-lookup');
   assert.match(selectors.get('#fm-message').textContent, /Lookup fail/, 'first attempt reports the failure');
-  assert.match(selectors.get('#fm-message').textContent, /queue me wapas aa gaye/, 'user is told inputs were restored');
+  assert.match(selectors.get('#fm-message').textContent, /back in the queue/, 'user is told inputs were restored');
   await click(root, 'fm-lookup');
   const html = selectors.get('#fm-results').innerHTML;
   assert.match(html, /TAG-12345/, 'second attempt retries from the restored queue');
@@ -312,7 +312,7 @@ test('Quick Map preserves the actual StockDataa error instead of replacing it wi
   selectors.get('#fm-identifier').value = '8900000000123456';
   selectors.get('#fm-agent-id').value = 'ERROR-TARGET';
   await click(root, 'fm-quick-map');
-  assert.match(selectors.get('#fm-message').textContent, /Lookup fail: StockDataa lookup timeout/i);
+  assert.match(selectors.get('#fm-message').textContent, /Lookup fail: StockDataa lookup timed out/i);
   assert.doesNotMatch(selectors.get('#fm-message').textContent, /Quick Map ruk gaya/);
 });
 
@@ -337,7 +337,7 @@ test('Quick Map distinguishes an absent barcode from a row with missing mapping 
   selectors.get('#fm-identifier').value = '9999999999999999';
   selectors.get('#fm-agent-id').value = 'NO-RECORD';
   await click(root, 'fm-quick-map');
-  assert.match(selectors.get('#fm-message').textContent, /exact StockDataa match nahi mila/);
+  assert.match(selectors.get('#fm-message').textContent, /has no exact StockDataa match/);
   assert.doesNotMatch(selectors.get('#fm-message').textContent, /required mapping field blank\/invalid/);
 });
 

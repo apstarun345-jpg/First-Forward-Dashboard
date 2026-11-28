@@ -154,8 +154,8 @@ window.FF = window.FF || {};
   }
 
   async function unzipXlsx(file) {
-    if (!file || !file.arrayBuffer) throw new Error('Excel file read nahi ho payi.');
-    if (file.size > MAX_UPLOAD_BYTES) throw new Error('File 12 MB se badi hai. Chhoti file upload karein.');
+    if (!file || !file.arrayBuffer) throw new Error('The Excel file could not be read.');
+    if (file.size > MAX_UPLOAD_BYTES) throw new Error('The file is larger than 12 MB. Upload a smaller file.');
     const bytes = new Uint8Array(await file.arrayBuffer());
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let eocd = -1;
@@ -163,20 +163,20 @@ window.FF = window.FF || {};
     for (let i = bytes.length - 22; i >= min; i--) {
       if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
-    if (eocd < 0) throw new Error('Valid .xlsx ZIP structure nahi mili. CSV file try karein.');
+    if (eocd < 0) throw new Error('No valid .xlsx ZIP structure found. Try a CSV file.');
     const count = view.getUint16(eocd + 10, true);
     let at = view.getUint32(eocd + 16, true);
     const files = new Map();
     const td = new TextDecoder('utf-8');
     const inflateRaw = async (data) => {
-      if (typeof DecompressionStream === 'undefined') throw new Error('Is browser mein .xlsx decompression support nahi hai. Excel ko CSV UTF-8 mein Save As karke upload karein.');
+      if (typeof DecompressionStream === 'undefined') throw new Error('.xlsx decompression is not supported in this browser. Save the Excel file as CSV UTF-8 and upload it.');
       let stream;
       try { stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')); }
-      catch (e) { throw new Error('Excel compression unsupported hai. Excel ko CSV UTF-8 mein Save As karke upload karein.'); }
+      catch (e) { throw new Error('Excel compression is unsupported. Save the Excel file as CSV UTF-8 and upload it.'); }
       return new Uint8Array(await new Response(stream).arrayBuffer());
     };
     for (let n = 0; n < count; n++) {
-      if (view.getUint32(at, true) !== 0x02014b50) throw new Error('Excel ZIP directory invalid hai.');
+      if (view.getUint32(at, true) !== 0x02014b50) throw new Error('The Excel ZIP directory is invalid.');
       const method = view.getUint16(at + 10, true);
       const compSize = view.getUint32(at + 20, true);
       const nameLen = view.getUint16(at + 28, true);
@@ -198,9 +198,9 @@ window.FF = window.FF || {};
     return files;
   }
   function parseXml(text) {
-    if (typeof DOMParser === 'undefined') throw new Error('Browser XML parser available nahi hai.');
+    if (typeof DOMParser === 'undefined') throw new Error('The browser XML parser is not available.');
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('Excel workbook XML invalid hai.');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('The Excel workbook XML is invalid.');
     return doc;
   }
   function cellRefColumn(ref) {
@@ -229,19 +229,19 @@ window.FF = window.FF || {};
     const zip = await unzipXlsx(file);
     const wb = zip.get('xl/workbook.xml');
     const rels = zip.get('xl/_rels/workbook.xml.rels');
-    if (!wb || !rels) throw new Error('Excel workbook.xml nahi mila.');
+    if (!wb || !rels) throw new Error('Excel workbook.xml not found.');
     const wdoc = parseXml(wb), rdoc = parseXml(rels);
     const firstSheet = wdoc.getElementsByTagName('sheet')[0];
-    if (!firstSheet) throw new Error('Excel workbook mein koi sheet nahi hai.');
+    if (!firstSheet) throw new Error('The Excel workbook has no sheet.');
     const relId = firstSheet.getAttribute('r:id') || firstSheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
     let target = '';
     [...rdoc.getElementsByTagName('Relationship')].forEach((r) => {
       if (r.getAttribute('Id') === relId) target = r.getAttribute('Target') || '';
     });
-    if (!target) throw new Error('Excel ki first worksheet link nahi mili.');
+    if (!target) throw new Error('The first worksheet link of the Excel file was not found.');
     const sheetPath = target[0] === '/' ? target.slice(1) : ('xl/' + target).replace(/\/+/g, '/');
     const sheetText = zip.get(sheetPath) || zip.get(sheetPath.replace(/^xl\/xl\//, 'xl/'));
-    if (!sheetText) throw new Error('Excel ki first worksheet data nahi mili.');
+    if (!sheetText) throw new Error('The first worksheet data of the Excel file was not found.');
     const ssText = zip.get('xl/sharedStrings.xml') || '';
     const shared = [];
     const styleFormats = [];
@@ -265,10 +265,10 @@ window.FF = window.FF || {};
     }
     const doc = parseXml(sheetText);
     const sheetData = doc.getElementsByTagName('sheetData')[0];
-    if (!sheetData) throw new Error('Excel worksheet khaali hai.');
+    if (!sheetData) throw new Error('The Excel worksheet is empty.');
     const out = [];
     const xmlRows = [...sheetData.getElementsByTagName('row')];
-    if (xmlRows.length > 5001) throw new Error('Excel file mein 5,000 se zyada rows hain. File ko chhote batches mein split karein.');
+    if (xmlRows.length > 5001) throw new Error('The Excel file has more than 5,000 rows. Split the file into smaller batches.');
     xmlRows.forEach((rowNode) => {
       const row = [];
       [...rowNode.getElementsByTagName('c')].forEach((cell) => {
@@ -418,15 +418,15 @@ window.FF = window.FF || {};
     const ffStock = matches.ffStock;
     const gvStock = matches.gvStock;
     if (gvIssued && ffIssued) {
-      code = 'multi-issued'; label = 'GV + FF records'; note = 'Same identifier dono issuance sources mein mila. Duplicate/cross-channel record ko verify karein.';
+      code = 'multi-issued'; label = 'GV + FF records'; note = 'The same identifier was found in both issuance sources. Verify the duplicate/cross-channel record.';
     } else if (gvIssued && (matches.ffStock.length > 0 || matches.gvStock.length > 0)) {
-      code = 'multi-stock'; label = 'GV issued + inventory overlap'; note = 'GV issuance ke saath kisi inventory source mein bhi match mila. Tag identity aur live stock location verify karein.';
+      code = 'multi-stock'; label = 'GV issued + inventory overlap'; note = 'Also matched in an inventory source along with GV issuance. Verify the tag identity and live stock location.';
     } else if (ffIssued && (matches.ffStock.length > 0 || matches.gvStock.length > 0)) {
-      code = 'multi-stock'; label = 'FF issued + inventory overlap'; note = 'FF issuance ke saath kisi inventory source mein bhi match mila. Duplicate/stale inventory record verify karein.';
+      code = 'multi-stock'; label = 'FF issued + inventory overlap'; note = 'Also matched in an inventory source along with FF issuance. Verify the duplicate/stale inventory record.';
     } else if (gvIssued) {
-      code = 'gv-issued'; label = 'GV ISSUED'; note = 'GV Master issuance record mila.';
+      code = 'gv-issued'; label = 'GV ISSUED'; note = 'GV Master issuance record found.';
     } else if (ffIssued) {
-      code = 'ff-issued'; label = 'FF ISSUED'; note = 'EIR issuance record mila.';
+      code = 'ff-issued'; label = 'FF ISSUED'; note = 'EIR issuance record found.';
     } else {
       const ffOwned = ffStock.filter(stockOwner);
       const ffFree = ffStock.filter((r) => !stockOwner(r));
@@ -442,28 +442,28 @@ window.FF = window.FF || {};
       if (gvOut.length) cats.push({ code: 'gv-status-review', label: 'GV status OUT — verify', rows: gvOut });
       if (cats.length > 1) {
         code = 'multi-stock'; label = 'Multiple stock records';
-        note = 'Identifier ek se zyada inventory category mein mila. Source details compare karein.';
+        note = 'The identifier was found in more than one inventory category. Compare the source details.';
       } else if (gvOut.length) {
         code = 'gv-status-review'; label = 'GV status OUT — verify';
-        note = 'Tag Assignment mein OUT/dispatch/return status mila, lekin GV Master issuance record nahi mila.';
+        note = 'An OUT/dispatch/return status was found in Tag Assignment, but no GV Master issuance record was found.';
       } else if (gvOwned.length) {
         code = 'gv-allocated'; label = 'GV allocated stock';
-        note = 'Tag Assignment mein agent/allocation details hain; GV Master issuance match nahi mila.';
+        note = 'Tag Assignment has agent/allocation details; no GV Master issuance match was found.';
       } else if (gvFree.length) {
         code = 'gv-stock'; label = 'GV stock';
-        note = 'Tag Assignment mein mila; GV Master issuance match nahi mila.';
+        note = 'Found in Tag Assignment; no GV Master issuance match was found.';
       } else if (ffOwned.length) {
         code = 'ff-allocated'; label = 'FF allocated stock';
-        note = 'StockDataa mein agent/allocation details hain; FF EIR issuance match nahi mila.';
+        note = 'StockDataa has agent/allocation details; no FF EIR issuance match was found.';
       } else if (ffFree.length) {
         code = 'ff-stock'; label = 'FF stock';
-        note = 'StockDataa mein tag/barcode hai aur agent allocation blank hai.';
+        note = 'StockDataa has the tag/barcode and the agent allocation is blank.';
       } else if (incompleteSources.length) {
         code = 'incomplete'; label = 'Incomplete — retry';
-        note = 'Kuch source queries fail hui: ' + incompleteSources.join(', ') + '. Is result ko Not Found na samjhein.';
+        note = 'Some source queries failed: ' + incompleteSources.join(', ') + '. Is result ko Not Found na samjhein.';
       } else {
         code = 'not-found'; label = 'Not found';
-        note = 'In chaaron sources mein exact VRN / Tag ID / Barcode match nahi mila.';
+        note = 'No exact VRN / Tag ID / Barcode match was found in these four sources.';
       }
     }
     const details = []
@@ -513,11 +513,11 @@ window.FF = window.FF || {};
         if (spec.matchKeys.some((k) => ((spec.defs.find((d) => d.key === k)) || {}).col === bad)) throw err;   // match wala column hi nahi — asli error
         spec.defs = spec.defs.filter((d) => d.col !== bad);
         spec.cols = spec.cols.filter((c) => c !== bad);
-        const note = spec.sheet + ': column ' + bad + ' sheet me nahi hai — Settings me mapping check karo (baaki columns se check ho gaya).';
+        const note = spec.sheet + ': column ' + bad + ' is not in the sheet — check the mapping in Settings (checked with the remaining columns).';
         try { console.warn('Bulk Tag Status:', note); } catch { /* ignore */ }
       }
     }
-    throw new Error(spec.sheet + ': columns match nahi hue');
+    throw new Error(spec.sheet + ': columns did not match');
   }
   function makeQuery(spec, tokens) {
     const where = makeWhere(spec, tokens);
@@ -542,11 +542,11 @@ window.FF = window.FF || {};
     const parsed = parseInputText(input ? input.value : '');
     if (!parsed.records.length) { showToast('VRN / Tag ID / Barcode paste karein ya Excel upload karein.', 'warn'); return; }
     if (parsed.records.length > MAX_RECORDS) {
-      showToast('Ek batch mein maximum ' + MAX_RECORDS + ' input rows check ho sakti hain. File ko chhote batches mein split karein.', 'warn');
+      showToast('Ek batch mein maximum ' + MAX_RECORDS + ' input rows can be checked. Split the file into smaller batches.', 'warn');
       return;
     }
     const valid = parsed.records.filter((r) => (r.fields || []).some((f) => normId(f.value).length >= 4));
-    if (!valid.length) { showToast('Koi valid identifier nahi mila. Har identifier kam se kam 4 letters/numbers ka hona chahiye.', 'warn'); return; }
+    if (!valid.length) { showToast('No valid identifier found. Every identifier must be at least 4 letters/numbers.', 'warn'); return; }
     const generation = ++state.queryGeneration;
     state.busy = true; state.errors = {}; state.results = [];
     state.query = input ? input.value : '';
@@ -555,7 +555,7 @@ window.FF = window.FF || {};
     const checkBtn = root.querySelector('#bts-check');
     if (checkBtn) { checkBtn.disabled = true; checkBtn.textContent = '⏳ Checking…'; }
     const resultHost = root.querySelector('#bts-results');
-    if (resultHost) resultHost.innerHTML = '<div class="bts-empty"><span class="bts-spin"></span><b>Status check chal raha hai…</b><small>VRN, Tag ID aur Barcode ko FF + GV sources se match kiya ja raha hai.</small></div>';
+    if (resultHost) resultHost.innerHTML = '<div class="bts-empty"><span class="bts-spin"></span><b>Status check in progress…</b><small>Matching the VRN, Tag ID and Barcode against the FF + GV sources.</small></div>';
     const specs = sourceSpecs();
     const tokenList = candidateTokens(valid);
     const sourceData = { eir: [], ffStock: [], gvMaster: [], gvStock: [] };
@@ -584,7 +584,7 @@ window.FF = window.FF || {};
               signatures[spec.key].add(r._signature);
               sourceData[spec.key].push(r);
             });
-            if (rows.length >= 5000) state.warnings.push(spec.sheet + ' result 5,000 row limit tak pahunch gaya; kuch matches truncate ho sakte hain.');
+            if (rows.length >= 5000) state.warnings.push(spec.sheet + ' the result reached the 5,000 row limit; some matches may be truncated.');
             return { key: spec.key, rows };
           } catch (err) {
             batch.forEach((t) => sourceFailures[spec.key].add(normId(t)));
@@ -603,7 +603,7 @@ window.FF = window.FF || {};
     try {
       await runPass(tokenList, 'Source query', 0, 70);
       if (generation !== state.queryGeneration) return;
-      // 🔁 Dusra pass — VRN se jo Tag ID / barcode mila use baaki sources (GV Master, Tag Assignment…) me bhi dhundo.
+      // 🔁 Dusra pass — VRN se jo Tag ID / barcode mila use remaining sources (GV Master, Tag Assignment…) me bhi dhundo.
       // (GV Master me VRN ki jagah chassis no. ho to bhi tag ID se GV issuance mil jata hai.)
       const seenTok = new Set(tokenList.map((t) => normId(t)));
       const extraTokens = [];
@@ -628,7 +628,7 @@ window.FF = window.FF || {};
       state.filter = 'all';
       paintProgress(root, 'Status checked · ' + valid.length + ' records', 100);
       renderResults(root);
-      showToast('✅ ' + valid.length + ' identifiers ka status check ho gaya.', 'ok');
+      showToast('✅ ' + valid.length + ' identifiers status checked.', 'ok');
     } catch (err) {
       showToast('Status check fail: ' + clean(err && err.message || err), 'err');
     } finally {
@@ -684,7 +684,7 @@ window.FF = window.FF || {};
     const table = await D.query(sheet, 'select * limit 1', {
       gid: queryGid(sheet), fresh: !!fresh, timeoutMs: 55000
     });
-    if (!table || !Array.isArray(table.cols) || !table.cols.length) throw new Error(sheet + ' ke column headings nahi mile.');
+    if (!table || !Array.isArray(table.cols) || !table.cols.length) throw new Error(sheet + ' column headings not found.');
     return table.cols;
   }
   function buildAuditGroups(candidateRows, gvTagIds, tagIndex, dateIndex, issuerIndex, cols) {
@@ -769,7 +769,7 @@ window.FF = window.FF || {};
     if (audit.loading) return;
     const generation = ++audit.generation;
     // 🚀 v3.125.179 — scan ab page se bandha nahi: background me (page khule bina) bhi chalta hai, aur
-    // dobara scan ke dauraan purana result dikhta rehta hai (keep) — page kholte hi data turant.
+    // dobara scan ke dauraan old result dikhta rehta hai (keep) — page kholte hi data turant.
     const keep = auto && audit.loaded && audit.groups.length > 0;
     audit.loading = true; audit.error = ''; audit.warnings = keep ? audit.warnings : [];
     if (!keep) { audit.loaded = false; audit.groups = []; audit.detailRows = []; audit.detailHeaders = []; audit.expandedDate = ''; audit.detailPage = 0; }
@@ -785,7 +785,7 @@ window.FF = window.FF || {};
       const eirName = eCfg.sheet || 'EIR';
       const eirCols = await discoverColumns(eirName, audit.fresh);
       const issuerIdx = headerIndex(eirCols, ['TAG_ISSUING_AGENT_ID']);
-      if (issuerIdx < 0) throw new Error('EIR heading "TAG_ISSUING_AGENT_ID" nahi mila. EIR ki header row aur exact column heading check karein.');
+      if (issuerIdx < 0) throw new Error('The EIR heading "TAG_ISSUING_AGENT_ID" was not found. Check the EIR header row and the exact column heading.');
       let tagIdx = headerIndex(eirCols, ['TAG_ID_NUMBER', 'TAG_ID', 'TAGID', 'FASTAG_TAG_ID', 'FASTAG_ID']);
       if (tagIdx < 0) {
         const fallback = col(eCfg.tagId, 'A');
@@ -796,25 +796,25 @@ window.FF = window.FF || {};
         const fallback = col(eCfg.date, 'AA');
         dateIdx = U.colIndex ? U.colIndex(fallback) : -1;
       }
-      if (tagIdx < 0 || tagIdx >= eirCols.length) throw new Error('EIR mein Tag ID column identify nahi hua.');
-      if (dateIdx < 0 || dateIdx >= eirCols.length) throw new Error('EIR mein date column identify nahi hua.');
+      if (tagIdx < 0 || tagIdx >= eirCols.length) throw new Error('The Tag ID column was not identified in EIR.');
+      if (dateIdx < 0 || dateIdx >= eirCols.length) throw new Error('The date column was not identified in EIR.');
       const issuerCol = columnName(issuerIdx), tagCol = columnName(tagIdx), dateCol = columnName(dateIdx);
       audit.eirSheet = eirName; audit.eirCols = eirCols;
       audit.tagColumn = tagCol; audit.dateColumn = dateCol; audit.issuingColumn = issuerCol;
-      auditProg('GV Master ke Tag IDs load ho rahe hain…', 5);
+      auditProg('GV Master ke Tag IDs loading…', 5);
       const masterCols = await discoverColumns('GV Master', audit.fresh);
       let gvTagIdx = headerIndex(masterCols, ['TAG_ID_NUMBER', 'TAG_ID', 'TAGID', 'FASTAG_TAG_ID', 'FASTAG_ID']);
       if (gvTagIdx < 0) {
         const fallback = col(mCfg.tagId, 'I');
         gvTagIdx = U.colIndex ? U.colIndex(fallback) : -1;
       }
-      if (gvTagIdx < 0 || gvTagIdx >= masterCols.length) throw new Error('GV Master mein Tag ID column identify nahi hua.');
+      if (gvTagIdx < 0 || gvTagIdx >= masterCols.length) throw new Error('The Tag ID column was not identified in GV Master.');
       const gvTagCol = columnName(gvTagIdx);
       audit.masterTagColumn = gvTagCol;
       const master = await fetchMasterTagIds(gvTagCol, audit.fresh, (n) => auditProg('GV Master tag IDs loaded: ' + n.toLocaleString('en-IN'), 5 + Math.min(35, n / AUDIT_HARD_CAP * 35)));
       audit.truncatedGv = master.truncated;
-      if (master.truncated) audit.warnings.push('GV Master 2,50,000 rows scan limit tak pahunch gaya. Summary ko partial samjhein; sabhi tags exclude hone ki guarantee nahi hai.');
-      auditProg('EIR ke blank TAG_ISSUING_AGENT_ID rows scan ho rahe hain…', 42);
+      if (master.truncated) audit.warnings.push('GV Master reached the 2,50,000 rows scan limit. Treat the summary as partial; there is no guarantee that all tags were excluded.');
+      auditProg('Scanning the blank TAG_ISSUING_AGENT_ID rows of EIR…', 42);
       const eir = await fetchPagedRows(eirName, [tagCol, dateCol, issuerCol].join(', '), issuerCol + ' is null', audit.fresh, (n) => auditProg('EIR blank issuer rows scanned: ' + n.toLocaleString('en-IN'), 42 + Math.min(45, n / AUDIT_HARD_CAP * 45)));
       const remapped = buildAuditGroups(eir.rows, master.ids, 0, 1, 2, eir.cols);
       audit.groups = remapped.groups;
@@ -822,8 +822,8 @@ window.FF = window.FF || {};
       audit.skippedNoTagId = remapped.skippedNoTagId;
       audit.gvTagCount = master.ids.size;
       audit.truncatedEir = eir.truncated;
-      if (audit.truncatedEir) audit.warnings.push('EIR scan 2,50,000 rows limit tak pahunch gaya. Date-wise counts partial hain.');
-      if (audit.truncatedGv) audit.warnings.push('GV Master scan limit ki wajah se kuch IDs exclude na ho paaye hon; latest full check zaroor verify karein.');
+      if (audit.truncatedEir) audit.warnings.push('The EIR scan reached the 2,50,000 rows limit. Date-wise counts are partial.');
+      if (audit.truncatedGv) audit.warnings.push('Some IDs may not have been excluded because of the GV Master scan limit; be sure to verify the latest full check.');
       if (keep) { audit.detailRows = []; audit.detailHeaders = []; audit.expandedDate = ''; audit.detailPage = 0; }
       audit.loaded = true; audit.fromCache = false;
       audit.checkedAt = new Date().toISOString();
@@ -833,7 +833,7 @@ window.FF = window.FF || {};
       if (!auto) showToast('✅ Date-wise EIR audit complete: ' + audit.groups.reduce((n, g) => n + g.count, 0).toLocaleString('en-IN') + ' unique tags.', 'ok');
     } catch (err) {
       if (generation === audit.generation) {
-        if (keep) { audit.warnings = ['Background refresh nahi ho paya (' + clean(err && err.message || err) + ') — neeche purana result dikh raha hai. "Scan & Count by Date" dabakar dobara try karein.']; renderAudit(state.root); return; }
+        if (keep) { audit.warnings = ['The background refresh could not run (' + clean(err && err.message || err) + ') — the old result is shown below. Press "Scan & Count by Date" and try again.']; renderAudit(state.root); return; }
         audit.error = clean(err && err.message || err);
         audit.loaded = false;
         renderAudit(state.root);
@@ -919,7 +919,7 @@ window.FF = window.FF || {};
       // Some sheets store date-time or text-formatted values. If direct date query has no exact
       // rows, look up the date's candidate Tag IDs and re-check date + blank issuer client-side.
       if (!matching.length && requested.size) {
-        audit.warnings.push('Date filter ne direct rows nahi diye; exact Tag ID fallback use kiya gaya.');
+        audit.warnings.push('The date filter returned no direct rows; the exact Tag ID fallback was used.');
         const ids = [...group.tagIds];
         const blocks = chunks(ids, 25);
         const fallbackRows = [];
@@ -942,8 +942,8 @@ window.FF = window.FF || {};
       }));
       audit.detailRows = matching.map((row) => audit.detailHeaders.map((h, i) => rowText(row, i, audit.eirCols)));
       audit.detailLoading = false;
-      if (queryTruncated) audit.warnings.push('Is date ki detailed query 2,50,000 row limit tak pahunch gayi; export/details partial ho sakte hain.');
-      if (!audit.detailRows.length) audit.warnings.push('Summary mein tags mile the, lekin detailed query mein exact match not verified. EIR row format/date type check karein.');
+      if (queryTruncated) audit.warnings.push('The detailed query for this date reached the 2,50,000 row limit; the export/details may be partial.');
+      if (!audit.detailRows.length) audit.warnings.push('Tags were found in the summary, but the exact match was not verified in the detailed query. Check the EIR row format/date type.');
       renderAudit(root);
     } catch (err) {
       audit.detailLoading = false;
@@ -960,12 +960,12 @@ window.FF = window.FF || {};
     const exportButton = root.querySelector('#bts-audit-export');
     if (exportButton) exportButton.disabled = !audit.groups.length;
     { const pg = audit.prog || {}, ageMin = audit.checkedAt ? Math.max(0, Math.round((Date.now() - new Date(audit.checkedAt).getTime()) / 60e3)) : 0;
-      paintAuditProgress(root, audit.loading ? ((audit.loaded ? '🔄 Background me naya scan chal raha hai (neeche ' + ageMin + ' min purana result) · ' : '') + (pg.label || 'EIR audit scan chal raha hai…')) : (audit.loaded && ageMin >= 1 ? '✅ ' + ageMin + ' min ago ka scan' : ''), audit.loading ? (pg.pct || 3) : (audit.loaded ? 100 : 0)); }
+      paintAuditProgress(root, audit.loading ? ((audit.loaded ? '🔄 A new scan is running in the background (below ' + ageMin + ' min old result) · ' : '') + (pg.label || 'The EIR audit scan is running…')) : (audit.loaded && ageMin >= 1 ? '✅ ' + ageMin + ' min ago ka scan' : ''), audit.loading ? (pg.pct || 3) : (audit.loaded ? 100 : 0)); }
     if (!summaryHost) return;
     if (audit.error) {
-      summaryHost.innerHTML = '<div class="bts-audit-error"><b>Audit scan nahi ho paya</b><p>' + esc(audit.error) + '</p><small>Exact EIR heading TAG_ISSUING_AGENT_ID, Tag ID aur date column verify karein.</small></div>';
+      summaryHost.innerHTML = '<div class="bts-audit-error"><b>The audit scan could not run</b><p>' + esc(audit.error) + '</p><small>Verify the exact EIR heading TAG_ISSUING_AGENT_ID, the Tag ID and the date column.</small></div>';
     } else if (!audit.loaded) {
-      summaryHost.innerHTML = '<div class="bts-empty"><span class="bts-empty-icon">🧾</span><b>Date-wise audit abhi run nahi hua</b><small>Scan karne par EIR mein blank TAG_ISSUING_AGENT_ID rows ko GV Master ke Tag IDs se compare kiya jayega. Sirf GV Master mein absent tags count honge.</small></div>';
+      summaryHost.innerHTML = '<div class="bts-empty"><span class="bts-empty-icon">🧾</span><b>The date-wise audit has not run yet</b><small>On scanning, the blank TAG_ISSUING_AGENT_ID rows in EIR are compared with the GV Master Tag IDs. Only tags absent from GV Master are counted.</small></div>';
     } else {
       const groups = audit.groups || [];
       const eligible = groups.reduce((n, g) => n + g.count, 0);
@@ -974,7 +974,7 @@ window.FF = window.FF || {};
       summaryHost.innerHTML = '<div class="bts-audit-metrics"><div><span>Eligible unique tags</span><b>' + eligible.toLocaleString('en-IN') + '</b></div><div><span>Blank issuer rows scanned</span><b>' + audit.eirBlankRows.toLocaleString('en-IN') + '</b></div><div><span>GV Master tag IDs compared</span><b>' + audit.gvTagCount.toLocaleString('en-IN') + '</b></div><div><span>Rows skipped (Tag ID blank)</span><b>' + audit.skippedNoTagId.toLocaleString('en-IN') + '</b></div></div>' + warnHtml
         + (groups.length ? '<div class="bts-table-wrap bts-audit-summary-wrap"><table class="tbl compact bts-audit-summary-table"><thead><tr><th>EIR date</th><th class="num">Unique missing-in-GV Tag IDs · click count</th><th class="num">EIR rows</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         + '<p class="dim small">Scanned ' + esc(audit.checkedAt ? new Date(audit.checkedAt).toLocaleString() : '—') + ' · EIR column ' + esc(audit.issuingColumn) + ' (TAG_ISSUING_AGENT_ID) blank · Tag ID column ' + esc(audit.tagColumn) + ' · date column ' + esc(audit.dateColumn) + (audit.truncatedEir || audit.truncatedGv ? ' · <b>PARTIAL SCAN</b>' : '') + '</p>'
-        : '<div class="bts-empty"><b>No matching tags</b><small>Blank TAG_ISSUING_AGENT_ID rows mein aisa Tag ID nahi mila jo GV Master se absent ho.</small></div>');
+        : '<div class="bts-empty"><b>No matching tags</b><small>No Tag ID that is absent from GV Master was found in the blank TAG_ISSUING_AGENT_ID rows.</small></div>');
     }
     if (!detailHost) return;
     const g = audit.groups.find((x) => x.key === audit.expandedDate);
@@ -985,7 +985,7 @@ window.FF = window.FF || {};
     }
     detailHost.hidden = false;
     if (audit.detailLoading) {
-      detailHost.innerHTML = '<div class="bts-empty"><span class="bts-spin"></span><b>' + esc(g.label) + ' ka detail loading…</b><small>EIR se matching full rows read ki ja rahi hain.</small></div>';
+      detailHost.innerHTML = '<div class="bts-empty"><span class="bts-spin"></span><b>' + esc(g.label) + ' ka detail loading…</b><small>Reading the matching full rows from EIR.</small></div>';
       return;
     }
     const start = audit.detailPage * AUDIT_DETAIL_PAGE_SIZE;
@@ -993,9 +993,9 @@ window.FF = window.FF || {};
     const tableHeader = audit.detailHeaders.map((h) => '<th title="' + esc(h.label) + '">' + esc(h.header) + '</th>').join('');
     const tableRows = pageRows.map((row) => '<tr>' + row.map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
     const pages = Math.max(1, Math.ceil(audit.detailRows.length / AUDIT_DETAIL_PAGE_SIZE));
-    detailHost.innerHTML = '<div class="bts-audit-detail-head"><div><h4>📄 ' + esc(g.label) + ' · ' + audit.detailRows.length.toLocaleString('en-IN') + ' matching EIR rows</h4><p class="dim small">Full EIR columns · horizontal scroll se saare fields dekhein. Summary count unique Tag IDs ka hai; duplicate EIR rows bhi detail mein aayengi.</p></div><div class="bts-export-actions"><button type="button" class="btn small" data-bts-audit-action="back">← Date list</button><button type="button" class="btn small" data-bts-audit-action="export" ' + (!audit.detailRows.length ? 'disabled' : '') + '>⬇ Download all rows CSV</button></div></div>'
+    detailHost.innerHTML = '<div class="bts-audit-detail-head"><div><h4>📄 ' + esc(g.label) + ' · ' + audit.detailRows.length.toLocaleString('en-IN') + ' matching EIR rows</h4><p class="dim small">Full EIR columns · scroll horizontally to see all fields. The summary counts unique Tag IDs; duplicate EIR rows also appear in the detail.</p></div><div class="bts-export-actions"><button type="button" class="btn small" data-bts-audit-action="back">← Date list</button><button type="button" class="btn small" data-bts-audit-action="export" ' + (!audit.detailRows.length ? 'disabled' : '') + '>⬇ Download all rows CSV</button></div></div>'
       + (audit.detailRows.length ? '<div class="bts-table-wrap bts-audit-detail-wrap"><table class="tbl compact bts-audit-detail-table"><thead><tr>' + tableHeader + '</tr></thead><tbody>' + tableRows + '</tbody></table></div><div class="bts-audit-pager"><span>Rows ' + (start + 1).toLocaleString('en-IN') + '–' + Math.min(start + pageRows.length, audit.detailRows.length).toLocaleString('en-IN') + ' of ' + audit.detailRows.length.toLocaleString('en-IN') + ' · page ' + (audit.detailPage + 1) + ' / ' + pages + '</span><div><button type="button" class="btn small" data-bts-audit-action="prev" ' + (audit.detailPage <= 0 ? 'disabled' : '') + '>← Previous</button><button type="button" class="btn small" data-bts-audit-action="next" ' + (audit.detailPage + 1 >= pages ? 'disabled' : '') + '>Next →</button></div></div>'
-      : '<div class="bts-empty"><b>Exact full rows nahi mile</b><small>Audit warning dekhein; source date type ya Tag ID formatting match na karne se detail query empty ho sakti hai.</small></div>');
+      : '<div class="bts-empty"><b>Exact full rows not found</b><small>Check the audit warning; the detail query may be empty because the source date type or Tag ID formatting does not match.</small></div>');
   }
   function handleAuditSummaryClick(root, event) {
     const target = event && event.target;
@@ -1063,7 +1063,7 @@ window.FF = window.FF || {};
     }).join('');
     host.innerHTML = warnings + (results.length
       ? '<div class="bts-table-wrap"><table class="tbl bts-table"><thead><tr><th>#</th><th>Input</th><th>Status / Note</th><th>Matched source / Date</th><th>VRN</th><th>Tag ID</th><th>Barcode / Serial</th><th>Class</th><th>Agent / TL</th><th>Raw status</th><th>Matched row details</th></tr></thead><tbody>' + rows + '</tbody></table></div><div class="bts-result-foot">Showing ' + results.length + ' / ' + state.results.length + ' results · Checked ' + esc(state.lastCheckedAt ? new Date(state.lastCheckedAt).toLocaleString() : '—') + '</div>'
-      : '<div class="bts-empty">Is filter mein koi result nahi hai.</div>');
+      : '<div class="bts-empty">No results for this filter.</div>');
     const csv = root.querySelector('#bts-export-csv');
     const xlsx = root.querySelector('#bts-export-xlsx');
     if (csv) csv.disabled = !state.results.length;
@@ -1087,25 +1087,25 @@ window.FF = window.FF || {};
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
   function downloadXlsx() {
-    if (!FF.xlsx || !FF.xlsx.download) { showToast('Excel export module available nahi.', 'err'); return; }
+    if (!FF.xlsx || !FF.xlsx.download) { showToast('The Excel export module is not available.', 'err'); return; }
     FF.xlsx.download('Bulk-Tag-Status', [{ name: 'Status Results', header: EXPORT_HEADERS, rows: exportRows() }]);
   }
   function sampleHtml() {
-    return '<div class="bts-sample"><b>Sample input</b><code>RJ14AB1234</code><code>FASTAG12345678</code><code>34161FA82032001</code><small>Ek identifier per line, ya Excel columns: VRN · Tag ID · Barcode. Header row se columns ko accurately map kiya jaata hai.</small></div>';
+    return '<div class="bts-sample"><b>Sample input</b><code>RJ14AB1234</code><code>FASTAG12345678</code><code>34161FA82032001</code><small>One identifier per line, or Excel columns: VRN · Tag ID · Barcode. Columns are mapped accurately from the header row.</small></div>';
   }
   function render(root) {
     installStyles();
     state.root = root;
     root.innerHTML = '<div class="bts-page">'
-      + '<section class="bts-hero"><div class="bts-hero-icon">🔎</div><div class="bts-hero-copy"><span class="bts-eyebrow">MANAGEMENT TOOL</span><h1>Bulk Tag Status</h1><p>Vehicle number, Tag ID ya barcode paste/upload karke pata karein ki tag <b>GV</b> se issue hua, <b>First Forward</b> se issue hua, ya stock mein hai.</p></div><div class="bts-hero-chip">FF + GV · Exact lookup</div></section>'
-      + '<section class="card bts-audit-card"><div class="card-head"><div><h3>🧾 EIR Blank Issuing Agent · Date-wise Audit</h3><p class="dim small">EIR mein <b>TAG_ISSUING_AGENT_ID blank</b> ho aur Tag ID <b>GV Master mein na ho</b> — aise tags date-wise count honge.</p></div><div class="bts-audit-actions"><button type="button" class="btn primary" id="bts-audit-scan"' + (state.audit.loading ? ' disabled' : '') + '>🔄 Scan &amp; Count by Date</button><button type="button" class="btn small" id="bts-audit-export" disabled>⬇ Download date counts CSV</button></div></div><div class="card-body"><div class="bts-audit-rule"><span>① EIR: TAG_ISSUING_AGENT_ID blank</span><span>② EIR Tag ID ≠ GV Master Tag ID</span><span class="bts-audit-note">Count = unique Tag IDs. Count par click karke selected date ka full EIR data dekhein. Uses the Fresh source check option above.</span></div><div class="bts-progress" id="bts-audit-progress" hidden><div class="bts-progress-track"><span id="bts-audit-progress-fill"></span></div><small id="bts-audit-progress-label"></small></div><div id="bts-audit-summary"><div class="bts-empty"><span class="bts-empty-icon">🧾</span><b>Date-wise audit abhi run nahi hua</b><small>Scan &amp; Count by Date dabayein.</small></div></div><div id="bts-audit-details" hidden></div></div></section>'
+      + '<section class="bts-hero"><div class="bts-hero-icon">🔎</div><div class="bts-hero-copy"><span class="bts-eyebrow">MANAGEMENT TOOL</span><h1>Bulk Tag Status</h1><p>Vehicle number, Tag ID ya barcode paste/upload karke pata karein ki tag <b>GV</b> se issue hua, <b>First Forward</b> was issued from, or is in stock.</p></div><div class="bts-hero-chip">FF + GV · Exact lookup</div></section>'
+      + '<section class="card bts-audit-card"><div class="card-head"><div><h3>🧾 EIR Blank Issuing Agent · Date-wise Audit</h3><p class="dim small">EIR mein <b>TAG_ISSUING_AGENT_ID blank</b> and Tag ID <b>GV Master mein na ho</b> — aise tags date-wise count honge.</p></div><div class="bts-audit-actions"><button type="button" class="btn primary" id="bts-audit-scan"' + (state.audit.loading ? ' disabled' : '') + '>🔄 Scan &amp; Count by Date</button><button type="button" class="btn small" id="bts-audit-export" disabled>⬇ Download date counts CSV</button></div></div><div class="card-body"><div class="bts-audit-rule"><span>① EIR: TAG_ISSUING_AGENT_ID blank</span><span>② EIR Tag ID ≠ GV Master Tag ID</span><span class="bts-audit-note">Count = unique Tag IDs. Count par click karke selected date ka full EIR data dekhein. Uses the Fresh source check option above.</span></div><div class="bts-progress" id="bts-audit-progress" hidden><div class="bts-progress-track"><span id="bts-audit-progress-fill"></span></div><small id="bts-audit-progress-label"></small></div><div id="bts-audit-summary"><div class="bts-empty"><span class="bts-empty-icon">🧾</span><b>The date-wise audit has not run yet</b><small>Scan &amp; Count by Date dabayein.</small></div></div><div id="bts-audit-details" hidden></div></div></section>'
       + '<div class="bts-kpis" id="bts-kpis">' + statCardsHtml(state.results) + '</div>'
       + '<section class="card bts-input-card"><div class="card-head"><h3>📥 Bulk input</h3><span class="dim small">Maximum ' + MAX_RECORDS + ' input rows per check</span></div>'
-      + '<div class="card-body"><div class="bts-input-grid"><div class="bts-paste-col"><label for="bts-paste"><b>Paste identifiers / Excel table</b></label><textarea id="bts-paste" class="input bts-textarea" rows="8" placeholder="RJ14AB1234&#10;TAGID12345678&#10;34161FA82032001">' + esc(state.query || '') + '</textarea><div class="bts-input-hint">One per line is easiest. Excel se copy kiya hua table bhi paste kar sakte hain; headers <b>VRN</b>, <b>Tag ID</b>, <b>Barcode</b> hon to columns identify ho jaate hain.</div></div>'
+      + '<div class="card-body"><div class="bts-input-grid"><div class="bts-paste-col"><label for="bts-paste"><b>Paste identifiers / Excel table</b></label><textarea id="bts-paste" class="input bts-textarea" rows="8" placeholder="RJ14AB1234&#10;TAGID12345678&#10;34161FA82032001">' + esc(state.query || '') + '</textarea><div class="bts-input-hint">One per line is easiest. You can also paste a table copied from Excel; headers <b>VRN</b>, <b>Tag ID</b>, <b>Barcode</b> the columns are identified.</div></div>'
       + '<div class="bts-upload-col"><div class="bts-upload-box"><div class="bts-upload-icon">📊</div><b>Excel / CSV upload</b><span>Supported: .xlsx, .csv, .txt · first worksheet</span><label class="btn bts-upload-btn" for="bts-file">Choose file</label><input type="file" id="bts-file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div id="bts-file-info" class="bts-file-info">' + esc(state.selectedFile || 'No file selected') + '</div><button type="button" class="btn small" id="bts-template">⬇ Download Excel template</button></div>' + sampleHtml() + '</div></div>'
       + '<div class="bts-controls"><label class="bts-fresh"><input type="checkbox" id="bts-fresh" ' + (state.fresh ? 'checked' : '') + '> <span><b>Fresh source check</b><small>Cache bypass · latest Google Sheet result (may take longer)</small></span></label><button type="button" class="btn primary bts-check-btn" id="bts-check"' + (state.busy ? ' disabled' : '') + '>🔍 Check Status</button><button type="button" class="btn" id="bts-clear">Clear</button></div>'
       + '<div class="bts-progress" id="bts-progress" hidden><div class="bts-progress-track"><span id="bts-progress-fill"></span></div><small id="bts-progress-label"></small></div></div></section>'
-      + '<section class="card bts-results-card"><div class="card-head"><div><h3>📋 Status results</h3><p class="dim small">Issue register ko priority di jaati hai. Inventory aur issuance dono milne par match details bhi dikhengi.</p></div><div class="bts-export-actions"><select id="bts-filter" class="input bts-filter"><option value="all">All results</option><option value="gv-issued">GV issued</option><option value="ff-issued">FF issued</option><option value="stock">Stock / allocated</option><option value="review">Multiple / Review</option><option value="not-found">Not found</option><option value="incomplete">Incomplete query</option></select><button type="button" class="btn small" id="bts-export-csv" disabled>⬇ CSV</button><button type="button" class="btn small" id="bts-export-xlsx" disabled>⬇ Excel</button></div></div><div class="card-body" id="bts-results">' + (state.results.length ? '' : '<div class="bts-empty"><span class="bts-empty-icon">🔍</span><b>No status check yet</b><small>Paste values or upload an Excel file, then press Check Status.</small></div>') + '</div></section>'
+      + '<section class="card bts-results-card"><div class="card-head"><div><h3>📋 Status results</h3><p class="dim small">The issue register is given priority. When both inventory and issuance match, the match details are also shown.</p></div><div class="bts-export-actions"><select id="bts-filter" class="input bts-filter"><option value="all">All results</option><option value="gv-issued">GV issued</option><option value="ff-issued">FF issued</option><option value="stock">Stock / allocated</option><option value="review">Multiple / Review</option><option value="not-found">Not found</option><option value="incomplete">Incomplete query</option></select><button type="button" class="btn small" id="bts-export-csv" disabled>⬇ CSV</button><button type="button" class="btn small" id="bts-export-xlsx" disabled>⬇ Excel</button></div></div><div class="card-body" id="bts-results">' + (state.results.length ? '' : '<div class="bts-empty"><span class="bts-empty-icon">🔍</span><b>No status check yet</b><small>Paste values or upload an Excel file, then press Check Status.</small></div>') + '</div></section>'
       + '<div class="bts-footnote">Data sources: <b>EIR</b> (FF issuance), <b>StockDataa</b> (FF inventory), <b>GV Master</b> (GV issuance), <b>Tag Assignment</b> (GV inventory). “Not found” tabhi dikhega jab sab source queries successful hon.</div>'
       + '</div>';
     bind(root);
@@ -1157,21 +1157,21 @@ window.FF = window.FF || {};
       try {
         let matrix;
         const name = selected.name.toLowerCase();
-        if (selected.size > MAX_UPLOAD_BYTES) throw new Error('File 12 MB se badi hai. Chhoti file upload karein.');
+        if (selected.size > MAX_UPLOAD_BYTES) throw new Error('The file is larger than 12 MB. Upload a smaller file.');
         if (name.endsWith('.xlsx')) matrix = await readXlsxMatrix(selected);
         else {
           const text = await selected.text();
           matrix = parseDelimited(text, detectDelimiter(text));
         }
-        if (!matrix.length) throw new Error('File mein data nahi mila.');
-        if (matrix.length > 5001) throw new Error('Excel/CSV file mein 5,000 se zyada rows hain. Chhote batches mein split karein.');
+        if (!matrix.length) throw new Error('No data found in the file.');
+        if (matrix.length > 5001) throw new Error('The Excel/CSV file has more than 5,000 rows. Split it into smaller batches.');
         const preview = matrixToRecords(matrix);
-        if (preview.records.length > MAX_RECORDS) throw new Error('Is page par maximum ' + MAX_RECORDS + ' input rows per check hain. File ko chhote batches mein split karein.');
+        if (preview.records.length > MAX_RECORDS) throw new Error('Is page par maximum ' + MAX_RECORDS + ' input rows per check. Split the file into smaller batches.');
         const tsv = matrixToTsv(matrix);
         if (paste) { paste.value = tsv; state.query = tsv; }
         state.selectedFile = selected.name;
         if (info) info.textContent = selected.name + ' · ' + preview.records.length + ' input rows loaded';
-        showToast('📄 File read ho gayi. Preview check karke Check Status dabayein.', 'ok');
+        showToast('📄 File read. Check the preview and press Check Status.', 'ok');
       } catch (err) {
         if (info) info.textContent = 'Upload error';
         showToast('Excel upload fail: ' + clean(err && err.message || err), 'err');
@@ -1180,7 +1180,7 @@ window.FF = window.FF || {};
     const template = root.querySelector('#bts-template');
     if (template) template.addEventListener('click', () => {
       if (FF.xlsx && FF.xlsx.download) FF.xlsx.download('Bulk-Tag-Status-Template', [{ name: 'Input', header: ['VRN', 'Tag ID', 'Barcode'], rows: [['RJ14AB1234', 'TAGID12345678', '34161FA82032001']] }]);
-      else showToast('Excel template module available nahi.', 'err');
+      else showToast('The Excel template module is not available.', 'err');
     });
     const csv = root.querySelector('#bts-export-csv');
     if (csv) csv.addEventListener('click', downloadCsv);

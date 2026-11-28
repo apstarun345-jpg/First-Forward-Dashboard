@@ -24,7 +24,7 @@ window.FF = window.FF || {};
   /** Load all datasets in parallel. fresh=true bypasses the server cache (Google se naya data). */
   let generation = 0;
   const jobs = new Map();
-  // v3.125.51 — kis config (column letters) se dataset bana — settings badle to purana dobara bane.
+  // v3.125.51 — kis config (column letters) se dataset bana — settings badle to old dobara bane.
   const cfgFp = () => { try { const c = FF.config; return JSON.stringify([c.sheetId, c.eir, c.stock, c.report && [c.report.sheet, c.report.gid]]); } catch { return ''; } };
   const builtWith = {};
   const jobKey = (key, fp) => `${key}\u0000${fp}`;
@@ -34,7 +34,7 @@ window.FF = window.FF || {};
     const jk = jobKey(key, fp);
     if (jobs.has(jk)) return jobs.get(jk);
     const version = generation;
-    // Settings (column letters) beech me badal gaye → purana result chhodo, naye config ka job lo.
+    // Settings (column letters) beech me badal gaye → old result chhodo, naye config ka job lo.
     const moved = () => version === generation && fp !== cfgFp();
     const p = Promise.resolve().then(() => DATASETS[key].load({ fresh })).then((value) => {
       if (moved()) return loadKey(key, fresh);
@@ -57,7 +57,7 @@ window.FF = window.FF || {};
     jobs.set(jk, p);
     return p;
   }
-  // ⚡ Boot order: pehle wo datasets jo Home/first paint ke liye chahiye, phir baaki.
+  // ⚡ Boot order: pehle wo datasets jo Home/first paint ke liye chahiye, phir remaining.
   //    Sab ek saath (9 queries) bhejne par Google gviz ki ek hi sheet serialise karti hai aur
   //    pehla page late paint hota tha — isliye 3 workers me limited queue.
   const PRIORITY = ['daily', 'agents', 'agentClass', 'report', 'stock', 'stockAgents', 'status', 'agentDailyClass', 'stockTypes'];

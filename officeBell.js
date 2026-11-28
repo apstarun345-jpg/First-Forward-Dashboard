@@ -158,7 +158,7 @@ window.FF = window.FF || {};
         return hi ? `Zabardast! ${totalNew} naye tags — First Forward ${U.fmt(sourceDeltas.ff)}, GV Partner ${U.fmt(sourceDeltas.gv)}.`
           : `Amazing! ${totalNew} new tags — First Forward ${U.fmt(sourceDeltas.ff)}, GV Partner ${U.fmt(sourceDeltas.gv)}.`;
       }
-      return hi ? `Zabardast! ${totalNew} naye tags aa gaye — sab kaam par lage hain!`
+      return hi ? `Zabardast! ${totalNew} new tags have arrived — everyone is at work!`
         : `Amazing! ${totalNew} new tags just came in — everyone is firing!`;
     }
     if (!top.length) return hi ? `${totalNew} naye tags update hue.` : `${totalNew} new tags were updated.`;
@@ -321,7 +321,7 @@ window.FF = window.FF || {};
     if (!st.pending.length) return;
     if (typeof document !== 'undefined' && document.hidden) return;
     if (!st.unlocked) { unlock(); return; }
-    // Ek saath sirf sabse nayi khabar bolo — baaki ka total ek line me.
+    // Ek saath sirf sabse nayi khabar bolo — remaining ka total ek line me.
     const list = st.pending.splice(0, st.pending.length);
     const total = list.reduce((s, x) => s + (x.delta || 0), 0);
     const text = list.length === 1 ? list[0].text
@@ -361,7 +361,7 @@ window.FF = window.FF || {};
         unlock('retry');
         const text = FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en'
           ? 'Voice announcer is on. I will announce every new tag.'
-          : 'Awaaz chalu ho gayi — ab har naya tag bol kar sunaunga.';
+          : 'Voice is on — I will now announce every new tag aloud.';
         speakAnnounce(text, 3).then((okk) => { if (okk) U.toast('🔊 Voice announcer chalu ✓', 'ok'); });
         hideNudge();
       }
@@ -567,7 +567,7 @@ window.FF = window.FF || {};
         ? `<span class="badge red">BROWSER BLOCK (${U.esc(st.lastErr)})</span>`
         : `<span class="badge amber">${st.lastErr ? `RETRY (${U.esc(st.lastErr)})` : 'EK TAP ME CHALU'}</span>`;
     return `<h4>🔊 Office Bell · voice ${status} ${voiceOn() ? '' : '<span class="badge red">OFF</span>'}</h4>
-      ${!st.unlocked || isPolicyError(st.lastErr) ? `<div class="bell-acts"><button class="btn small primary" type="button" data-bell-act="enable">🔊 Enable sound (ek baar)</button></div><p class="dim small" style="margin:4px 0 8px">Browser pehli awaaz ke liye ek click maangta hai. Ye button dabate hi sound unlock ho jaata hai — phir har naya tag bol kar sunayi dega.</p>` : ''}
+      ${!st.unlocked || isPolicyError(st.lastErr) ? `<div class="bell-acts"><button class="btn small primary" type="button" data-bell-act="enable">🔊 Enable sound (ek baar)</button></div><p class="dim small" style="margin:4px 0 8px">The browser needs one click for the first sound. Pressing this button unlocks the sound — then every new tag will be announced aloud.</p>` : ''}
       <label class="bell-opt"><input type="checkbox" data-bell-opt="voice" ${voiceOn() ? 'checked' : ''}> 🎙️ Voice announcer (bol kar sunao)</label>
       <label class="bell-opt"><input type="checkbox" data-bell-opt="ting" ${p.ting !== false ? 'checked' : ''}> 🔔 Ting sound</label>
       <label class="bell-opt">🎵 New-tag update tone <select data-bell-opt="tone">${TONE_OPTIONS.map((x) => `<option value="${x.id}" ${p.tone === x.id ? 'selected' : ''}>${U.esc(x.label)}</option>`).join('')}</select></label>
@@ -582,7 +582,7 @@ window.FF = window.FF || {};
         <button class="btn small" type="button" data-bell-act="poll">↻ Check now</button>
       </div>
       <h4>🕘 Aaj ki khabar · ${log.length}</h4>
-      <div class="bell-log">${log.length ? log.map((l) => `<div class="bell-log-row"><time>${clock(l.at)}</time><span><b>+${U.fmt(l.total || 0)}</b> 🏷️ ${l.ff ? `FF ${U.fmt(l.ff)}` : ''}${l.ff && l.gv ? ' · ' : ''}${l.gv ? `GV ${U.fmt(l.gv)}` : ''}${l.who ? `<br><small>${U.esc(l.who)}</small>` : ''}</span></div>`).join('') : '<div class="bell-log-empty">Abhi tak koi naya tag announce nahi hua.</div>'}</div>`;
+      <div class="bell-log">${log.length ? log.map((l) => `<div class="bell-log-row"><time>${clock(l.at)}</time><span><b>+${U.fmt(l.total || 0)}</b> 🏷️ ${l.ff ? `FF ${U.fmt(l.ff)}` : ''}${l.ff && l.gv ? ' · ' : ''}${l.gv ? `GV ${U.fmt(l.gv)}` : ''}${l.who ? `<br><small>${U.esc(l.who)}</small>` : ''}</span></div>`).join('') : '<div class="bell-log-empty">No new tag has been announced yet.</div>'}</div>`;
   }
   function refreshMenu() { if (st.menu) st.menu.innerHTML = menuHtml(); }
   function closeMenu() { if (st.menu) { st.menu.remove(); st.menu = null; } }
@@ -606,9 +606,9 @@ window.FF = window.FF || {};
         if (e.target.checked) {
           unlock('retry');
           const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
-          speakAnnounce(hi ? 'Voice announcer chalu ho gaya.' : 'Voice announcer is on.', 3)
+          speakAnnounce(hi ? 'The voice announcer is on.' : 'Voice announcer is on.', 3)
             .then((ok) => U.toast(ok ? '🎙️ Voice Announcer ON · sound ready ✓' : `🎙️ ON, par browser ne awaaz roki (${st.lastErr || 'tap needed'}) — "Enable sound" dabao`, ok ? 'ok' : 'warn'));
-        } else U.toast('🔇 Voice Announcer OFF — sirf ting bajega', 'warn');
+        } else U.toast('🔇 Voice Announcer OFF — only a ding will play', 'warn');
       }
       else if (k === 'min') setPrefs({ minTags: Number(e.target.value) || 1 });
       else if (k === 'tone') { setPrefs({ tone: e.target.value }); ting(1); }
@@ -624,16 +624,16 @@ window.FF = window.FF || {};
         unlock('retry');
         setPrefs({ muteUntil: 0 });
         const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
-        speakAnnounce(hi ? 'Awaaz chalu ho gayi — ab har naya tag bol kar sunaunga.' : 'Sound is on — I will announce every new tag.', 3)
-          .then((okk) => { U.toast(okk ? '🔊 Sound unlocked ✓ — ab har naya tag bolega' : `⚠️ Browser ne roka (${st.lastErr || 'unknown'}) — page par ek baar click karke dobara try karo`, okk ? 'ok' : 'err'); refreshMenu(); updateBtn(); });
+        speakAnnounce(hi ? 'Voice is on — I will now announce every new tag aloud.' : 'Sound is on — I will announce every new tag.', 3)
+          .then((okk) => { U.toast(okk ? '🔊 Sound unlocked ✓ — every new tag will now be announced' : `⚠️ Browser ne roka (${st.lastErr || 'unknown'}) — click once on the page and try again`, okk ? 'ok' : 'err'); refreshMenu(); updateBtn(); });
       }
       if (a === 'test') {
         unlock('retry');
         const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
-        speakAnnounce(hi ? 'Ye ek test hai — naye tags aate hi main aise hi bol kar sunaunga.' : 'This is a test — I will announce new tags like this.', 5)
-          .then((okk) => U.toast(okk ? '🔊 Voice test chal gaya ✓' : `⚠️ Voice block hai (${st.lastErr || 'browser'}) — Enable sound dabao`, okk ? 'ok' : 'err'));
+        speakAnnounce(hi ? 'This is a test — when new tags arrive I will announce them like this.' : 'This is a test — I will announce new tags like this.', 5)
+          .then((okk) => U.toast(okk ? '🔊 Voice test chal gaya ✓' : `⚠️ Voice is blocked (${st.lastErr || 'browser'}) — Enable sound dabao`, okk ? 'ok' : 'err'));
       }
-      if (a === 'mute') { setPrefs({ muteUntil: muted() ? 0 : Date.now() + 30 * 60 * 1000 }); refreshMenu(); updateBtn(); U.toast(muted() ? '🔕 30 minute ke liye mute' : '🔔 Unmute ho gaya', 'ok'); }
+      if (a === 'mute') { setPrefs({ muteUntil: muted() ? 0 : Date.now() + 30 * 60 * 1000 }); refreshMenu(); updateBtn(); U.toast(muted() ? '🔕 30 minute ke liye mute' : '🔔 Unmuted', 'ok'); }
       if (a === 'poll') { st.last = null; poll().then(() => U.toast('↻ Live count le liya — agle naye tag par khabar milegi', 'ok')); }
     });
     const outside = (ev) => { if (st.menu && !st.menu.contains(ev.target) && ev.target !== anchor) { closeMenu(); document.removeEventListener('mousedown', outside); } };
@@ -649,9 +649,9 @@ window.FF = window.FF || {};
       btn.textContent = isOn ? (isMuted ? '🔕' : '🔔') : '🔕';
       btn.classList.toggle('off', !isOn);
       btn.classList.toggle('muted', isOn && isMuted);
-      btn.title = !isOn ? 'Office Bell OFF — click karke on karo'
-        : isMuted ? `Office Bell muted (${Math.ceil((Number(prefs().muteUntil) - Date.now()) / 60000)} min) — 🔊 se unmute karo`
-          : `Office Bell ON — naya tag aate hi pata chalega (aaj ${st.pings} pings)`;
+      btn.title = !isOn ? 'Office Bell OFF — click to turn on'
+        : isMuted ? `Office Bell muted (${Math.ceil((Number(prefs().muteUntil) - Date.now()) / 60000)} min) — unmute with 🔊`
+          : `Office Bell ON — you will know as soon as a new tag arrives (today ${st.pings} pings)`;
     }
     if (vbtn) {
       const v = voiceOn();
@@ -659,7 +659,7 @@ window.FF = window.FF || {};
       vbtn.classList.toggle('off', !v);
       vbtn.title = v
         ? `🎙️ Voice Announcer ON${st.unlocked ? ' · sound unlocked ✓' : ' · ek click me unlock hoga'} — click for options`
-        : 'Voice Announcer OFF — sirf ting bajega (click for options)';
+        : 'Voice Announcer OFF — only a ding will play (click for options)';
     }
   }
   function mount() {

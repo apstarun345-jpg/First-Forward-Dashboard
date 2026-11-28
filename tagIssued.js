@@ -2,8 +2,8 @@
    Upar date shortcuts (Today / Yesterday / Last 7 / This month …) + custom From–To.
    KPI cards: Total · VC4 · VC20 · VC5+ · VC20+VC5+ (Commercial) — har card me FF aur GV dono ka count, % share,
    combined sum, kaun aage / kaun down (previous period ke mukable). Neeche charts, head-to-head table, insights.
-   Data rules: totals = EIR sheet dono channel ke liye (GV = EIR me master ID 5845036 wali rows, FF = baaki). EIR T+1 hai —
-   aaj ka data kal aata hai, isliye growth like-for-like. Top agents / teams (GV) GV Master sheet se. */
+   Data rules: totals = EIR sheet dono channel ke liye (GV = EIR me master ID 5845036 wali rows, FF = remaining). EIR T+1 hai —
+   today data arrives tomorrow, isliye growth like-for-like. Top agents / teams (GV) GV Master sheet se. */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {
@@ -55,7 +55,7 @@ FF.pages = FF.pages || {};
     for (const [id] of PRESETS) { const r = presetRange(id, now); if (r[0] === from && r[1] === to) return id; }
     return 'custom';
   }
-  /** Previous comparable period. Month-aligned range (1st se) → pichhle mahine ke utne hi din; warna barabar length ka pichhla range. */
+  /** Previous comparable period. Month-aligned range (1st se) → pichhle months ke utne hi din; warna barabar length ka pichhla range. */
   function prevRange(from, to) {
     if (!from || !to || from > to) return null;
     const f = toDate(from), t = toDate(to);
@@ -253,7 +253,7 @@ FF.pages = FF.pages || {};
     const pf = m.personFilter;
     if (pf) src = pf.channel;            // searched agent / TL → sirf uska channel
     let base = (m.from === m.to ? `src=${src}&scope=day&date=${m.from}` : `src=${src}&scope=range&from=${m.from}&to=${m.to}`);
-    // GV person = GV Master rows (KPI isi se bana) → drill bhi wahi; baaki EIR-only jaise pehle
+    // GV person = GV Master rows (KPI isi se bana) → drill bhi wahi; remaining EIR-only jaise pehle
     if (!(pf && pf.channel === 'gv')) base += '&eir=1';
     if (pf) base += `&${pf.type === 'tl' ? 'tl' : 'agent'}=${encodeURIComponent(pf.name)}&channel=${pf.channel}&pf=1`;
     return f ? `${base}&f=${f}` : base;
@@ -261,9 +261,9 @@ FF.pages = FF.pages || {};
 
   function verdictHtml(ffV, gvV, ffD, gvD, ffNA, gvNA) {
     const sum = ffV + gvV;
-    if (!sum) return '<span class="tix-v dim">Is range me data nahi</span>';
+    if (!sum) return '<span class="tix-v dim">Is range me no data</span>';
     let lead;
-    if (ffV === gvV) lead = '⚖️ FF aur GV barabar';
+    if (ffV === gvV) lead = '⚖️ FF and GV equal';
     else if (gvV > ffV) lead = `🏆 <b>GV aage</b> · +${U.fmt(gvV - ffV)} (${U.fmtPct(pct(gvV, sum), 0)} vs ${U.fmtPct(pct(ffV, sum), 0)})`;
     else lead = `🏆 <b>FF aage</b> · +${U.fmt(ffV - gvV)} (${U.fmtPct(pct(ffV, sum), 0)} vs ${U.fmtPct(pct(gvV, sum), 0)})`;
     const downs = [];
@@ -272,7 +272,7 @@ FF.pages = FF.pages || {};
     let trend;
     if (downs.length) trend = `<span class="tix-down">🔻 ${downs.join(' + ')} down</span>`;
     else if ((ffNA || ffD === 'none') && (gvNA || gvD === 'none')) trend = '';
-    else trend = '<span class="tix-up">✅ Koi down nahi</span>';
+    else trend = '<span class="tix-up">✅ None down</span>';
     return `<span class="tix-v">${lead}</span>${trend ? `<span class="tix-v">${trend}</span>` : ''}`;
   }
 
@@ -370,10 +370,10 @@ FF.pages = FF.pages || {};
     return `
       <div class="grid g-2">
         ${card('📊 Class-wise · FF vs GV', clsChart, `<span class="badge indigo">${U.fmt(totalAll)} total</span>`)}
-        ${card('🥧 Share · kaun kitna', `<div class="tix-donuts"><div><h4>FF vs GV</h4>${shareDonut}</div><div><h4>Class mix (combined)</h4>${mixDonut}</div></div>`)}
+        ${card('🥧 Share · who has how much', `<div class="tix-donuts"><div><h4>FF vs GV</h4>${shareDonut}</div><div><h4>Class mix (combined)</h4>${mixDonut}</div></div>`)}
       </div>
       <div class="grid g-2">
-        ${card(`📈 Daily trend · ${esc(rangeLabel(tf, tt))}`, trend + (m.ffPending || m.gvPending ? '<p class="dim small">EIR T+1 hai — aaj ka data graph me gap dikhta hai (kal aayega).</p>' : ''))}
+        ${card(`📈 Daily trend · ${esc(rangeLabel(tf, tt))}`, trend + (m.ffPending || m.gvPending ? '<p class="dim small">EIR is T+1 — today data shows as a gap in the graph (arrives tomorrow).</p>' : ''))}
         ${card('🗓️ Daily volume · FF + GV', dailyBars)}
       </div>
       <div class="grid g-2">
@@ -389,7 +389,7 @@ FF.pages = FF.pages || {};
     const { ff, gv, ffPrev, gvPrev } = m;
     const total = ff.total + gv.total, totalP = ffPrev.total + gvPrev.total;
     const out = [];
-    if (!total) return '<p class="dim">Is range me koi issuance data nahi mila.</p>';
+    if (!total) return '<p class="dim">No issuance data found in this range.</p>';
     const leadName = gv.total === ff.total ? null : gv.total > ff.total ? 'GV' : 'FF';
     out.push(`Total <b>${U.fmt(total)}</b> tags · FF <b>${U.fmt(ff.total)}</b> (${U.fmtPct(pct(ff.total, total), 0)}) · GV <b>${U.fmt(gv.total)}</b> (${U.fmtPct(pct(gv.total, total), 0)})${leadName ? ` — <b>${leadName}</b> ${U.fmt(Math.abs(gv.total - ff.total))} se aage.` : ' — dono barabar.'}`);
     const g = (c, p) => U.growth(c, p);
@@ -428,7 +428,7 @@ FF.pages = FF.pages || {};
       const ml = monthLen(t.getFullYear(), t.getMonth());
       out.push(`Run-rate: ${m.gvComparable ? `GV is raftaar se month-end tak ~<b>${U.fmt(Math.round(gv.total / dayCount(m.from, m.gvTo) * ml))}</b> tags` : ''}${m.ffComparable ? ` · FF ~<b>${U.fmt(Math.round(ff.total / dayCount(m.from, m.ffTo) * ml))}</b>` : ''}.`);
     }
-    if (m.ffPending || m.gvPending) out.push(`🧾 EIR sheet T+1 hai — FF <b>${esc(lbl(m.ffThrough, true))}</b> tak, GV <b>${esc(lbl(m.gvThrough || m.gvTo, true))}</b> tak aaya hai; uske baad ka data kal aayega. Growth isi wajah se like-for-like dikhaya gaya hai.`);
+    if (m.ffPending || m.gvPending) out.push(`🧾 The EIR sheet is T+1 — FF <b>${esc(lbl(m.ffThrough, true))}</b> tak, GV <b>${esc(lbl(m.gvThrough || m.gvTo, true))}</b> has arrived until; data after that arrives tomorrow. For this reason growth is shown like-for-like.`);
     return `<ul class="insight-list">${out.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   }
 
@@ -442,7 +442,7 @@ FF.pages = FF.pages || {};
       return `<tr${strong}><td>${esc(label)}</td><td class="num">${U.fmt(a)}</td><td class="num dim">${s ? U.fmtPct(pct(a, s), 0) : '—'}</td><td class="num">${U.fmt(b)}</td><td class="num dim">${s ? U.fmtPct(pct(b, s), 0) : '—'}</td><td class="num"><b>${U.fmt(s)}</b></td><td>${lead}</td><td>${growthBadge(a, ffPrev[key], !m.ffComparable)}</td><td>${growthBadge(b, gvPrev[key], !m.gvComparable)}</td><td>${growthBadge(s, ffPrev[key] + gvPrev[key])}</td></tr>`;
     }).join('');
     return `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Metric</th><th class="num">FF</th><th class="num">FF %</th><th class="num">GV</th><th class="num">GV %</th><th class="num">Combined</th><th>Lead</th><th>FF vs prev</th><th>GV vs prev</th><th>Total vs prev</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
-      <p class="dim small">GV Master me Wrong VRN alag field nahi hai (GV ke liye 0 / unavailable). Chassis = chassis type wale tags.</p>`;
+      <p class="dim small">GV Master me Wrong VRN alag field nahi is (GV ke liye 0 / unavailable). Chassis = chassis type wale tags.</p>`;
   }
 
   function classTable(m) {
@@ -456,26 +456,26 @@ FF.pages = FF.pages || {};
         <td class="num"><b>${U.fmt(b)}</b></td><td class="num">${m.gvComparable ? U.fmt(bp) : '—'}</td><td class="num dim">${m.gvComparable ? U.fmt(b2) : '—'}</td><td>${growthBadge(b, bp, !m.gvComparable)}</td>
         <td class="num"><b>${U.fmt(a + b)}</b></td><td class="num">${U.fmt(ap + bp)}</td><td class="num dim">${U.fmt(a2 + b2)}</td><td>${growthBadge(a + b, ap + bp)}</td></tr>`;
     }).join('');
-    return `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">FF</th><th class="num">FF prev</th><th class="num">FF prev-2</th><th>FF Δ</th><th class="num">GV</th><th class="num">GV prev</th><th class="num">GV prev-2</th><th>GV Δ</th><th class="num">Total</th><th class="num">Total prev</th><th class="num">Total prev-2</th><th>Total Δ</th></tr></thead><tbody>${rows || '<tr><td colspan="13" class="empty">Is range me koi data nahi</td></tr>'}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">FF</th><th class="num">FF prev</th><th class="num">FF prev-2</th><th>FF Δ</th><th class="num">GV</th><th class="num">GV prev</th><th class="num">GV prev-2</th><th>GV Δ</th><th class="num">Total</th><th class="num">Total prev</th><th class="num">Total prev-2</th><th>Total Δ</th></tr></thead><tbody>${rows || '<tr><td colspan="13" class="empty">Is range me koi no data</td></tr>'}</tbody></table></div>`;
   }
 
-  /** 🩺 Kaun si sheet ka data kab tak aaya — EIR T+1 me 1 din purana normal hai. */
+  /** 🩺 Kaun si sheet ka data kab tak aaya — EIR T+1 me 1 din old normal hai. */
   function healthStrip(rows) {
     const today = todayKey();
     const age = (k) => (k ? Math.max(0, dayCount(k, today) - 1) : null);
     const chip = (label, key, hint) => {
       const a = age(key);
       const cls = a === null ? 'gray' : a <= 1 ? 'green' : a === 2 ? 'amber' : 'red';
-      const txt = a === null ? 'data nahi' : `${lbl(key, true)} · ${a === 0 ? 'aaj' : `${a} din purana`}`;
+      const txt = a === null ? 'no data' : `${lbl(key, true)} · ${a === 0 ? 'aaj' : `${a} din old`}`;
       return `<span class="badge ${cls}" title="${esc(hint)}">${esc(label)}: ${esc(txt)}</span>`;
     };
-    return `<div class="tix-health"><b>🩺 Data freshness</b>${chip('FF (EIR)', rows.ffLatest, 'EIR sheet T+1 hai — 1 din purana normal')}${chip('GV (EIR)', rows.gvLatest, 'EIR me master ID 5845036 wali rows ki latest date')}${chip('GV Master', rows.masterLatest, 'GV Master sheet live hoti hai')}<span class="dim small">Loaded ${U.timeLabel(S.loadedAt || (G && G.loadedAt) || Date.now())}</span></div>`;
+    return `<div class="tix-health"><b>🩺 Data freshness</b>${chip('FF (EIR)', rows.ffLatest, 'EIR sheet T+1 hai — 1 din old normal')}${chip('GV (EIR)', rows.gvLatest, 'EIR me master ID 5845036 wali rows ki latest date')}${chip('GV Master', rows.masterLatest, 'GV Master sheet live hoti hai')}<span class="dim small">Loaded ${U.timeLabel(S.loadedAt || (G && G.loadedAt) || Date.now())}</span></div>`;
   }
 
   /** 🔎 GV ka EIR total vs GV Master total — fark ho to din-wise dikhao. EIR hi dashboard ka source hai. */
   function reconHtml(m, rows) {
-    if (!rows.masterRows.length) return '<p class="dim">GV Master abhi load nahi hua, isliye match check nahi ho sakta.</p>';
-    if (!m.gvComparable) return '<p class="dim">Is range ka GV EIR T+1 hai (kal aayega) — EIR aane ke baad match check dikhega.</p>';
+    if (!rows.masterRows.length) return '<p class="dim">GV Master has not loaded yet, so the match check cannot run.</p>';
+    if (!m.gvComparable) return '<p class="dim">GV EIR for this range is T+1 (arrives tomorrow) — the match check will show once EIR arrives.</p>';
     const to = m.gvTo;
     const eir = scan(rows.gvRows, m.from, to), mas = scan(rows.masterRows, m.from, to);
     const defs = [['Total', 'total'], ['VC4', 'vc4'], ['VC20', 'vc20'], ['VC5+', 'vc5p'], ['Commercial', 'comm']];
@@ -490,10 +490,10 @@ FF.pages = FF.pages || {};
     const dayRows = diffs.slice(0, 10).map((x) => `<tr><td>${esc(lbl(x.k, true))}</td><td class="num">${U.fmt(x.e)}</td><td class="num">${U.fmt(x.a)}</td><td><span class="badge ${x.a > x.e ? 'amber' : 'red'}">${x.a > x.e ? '+' : ''}${U.fmt(x.a - x.e)}</span></td></tr>`).join('');
     const ok = !diffs.length && mas.total === eir.total;
     const banner = ok
-      ? `<div class="tix-recon ok">✅ ${esc(rangeLabel(m.from, to, true))} — GV ka EIR total aur GV Master total <b>barabar</b> hai (${U.fmt(eir.total)}).</div>`
+      ? `<div class="tix-recon ok">✅ ${esc(rangeLabel(m.from, to, true))} — GV EIR total and GV Master total <b>barabar</b> hai (${U.fmt(eir.total)}).</div>`
       : `<div class="tix-recon warn">⚠️ GV Master EIR se <b>${U.fmt(Math.abs(mas.total - eir.total))} ${mas.total > eir.total ? 'more' : 'less'}</b> than EIR (${diffs.length} days differ). Dashboard totals come from EIR — check Master for late / duplicate / different entries.</div>`;
     return `${banner}<div class="grid g-2"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Metric</th><th class="num">GV · EIR</th><th class="num">GV · Master</th><th>Fark</th></tr></thead><tbody>${tbl}</tbody></table></div>
-      ${diffs.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Din (sabse bada fark)</th><th class="num">EIR</th><th class="num">Master</th><th>Fark</th></tr></thead><tbody>${dayRows}</tbody></table></div>` : '<p class="dim">Kisi din me fark nahi.</p>'}</div>
+      ${diffs.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Din (sabse bada fark)</th><th class="num">EIR</th><th class="num">Master</th><th>Fark</th></tr></thead><tbody>${dayRows}</tbody></table></div>` : '<p class="dim">No difference on any day.</p>'}</div>
       <p class="dim small">Compare sirf ${esc(lbl(to, true))} tak (EIR ki latest date). Master ke aaj ke live tags EIR me kal aate hain.</p>`;
   }
 
@@ -606,7 +606,7 @@ FF.pages = FF.pages || {};
     // scope filter (Direct agents / TL agents / All)
     const list = all.filter((o) => DRV.scope === 'all' || (DRV.scope === 'direct' ? o.direct : !o.direct));
     const sum = (arr, k) => arr.reduce((n, o) => n + o[k], 0);
-    // breakdown matrix: channel × (Direct / TL) — "kiska hai: GV ya FF, direct agents ya TLs"
+    // breakdown matrix: channel × (Direct / TL) — "kisbelongs to: GV ya FF, direct agents ya TLs"
     const cell = (arr, ch, dir) => {
       const a = arr.filter((o) => (ch === 'all' || o.ch === ch) && (dir === 'all' || (dir === 'direct' ? o.direct : !o.direct)));
       const prev = sum(a, 'prev'), cur = sum(a, 'cur'), d = cur - prev;
@@ -802,7 +802,7 @@ FF.pages = FF.pages || {};
       if (!o.mobile && r.mobile) o.mobile = r.mobile;
       if (inCur) {
         o[g3(r)] += r.n; o.total += r.n;
-        // v3.125.97 — month-wise split (custom range me har mahine ka VC4 / VC20 / VC5+)
+        // v3.125.97 — month-wise split (custom range me har months ka VC4 / VC20 / VC5+)
         const ym = String(r.dateKey).slice(0, 7); months.add(ym);
         const mm = o.mon[ym] || (o.mon[ym] = { vc4: 0, vc20: 0, vc5: 0, total: 0 });
         mm[g3(r)] += r.n; mm.total += r.n;
@@ -847,7 +847,7 @@ FF.pages = FF.pages || {};
     const tail = [t.vc4, t.vc20, t.vc5, t.total, t.prev2, t.prev, t.total - t.prev, perfCell(t.total, t.prev), perfStatus(t.total, t.prev), ''];
     return [...Array(width - tail.length).fill(''), ...tail].map((v, k) => (k === 2 ? label : v));
   };
-  // month-wise columns: sirf jab range 2+ mahine ki ho
+  // month-wise columns: sirf jab range 2+ months ki ho
   const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const monLabel = (ym) => `${MON_SHORT[Number(ym.slice(5, 7)) - 1] || ym} ${ym.slice(2, 4)}`;
   const monHead = (months) => months.flatMap((ym) => [`${monLabel(ym)} VC4`, `${monLabel(ym)} VC20`, `${monLabel(ym)} VC5+`, `${monLabel(ym)} Total`]);
@@ -902,7 +902,7 @@ FF.pages = FF.pages || {};
       return typeof v === 'number' ? 'num' : '';
     };
   }
-  /** Multi-month report: classes + Total + Avg/month + last full month vs month before + Share, phir har mahine ke columns. */
+  /** Multi-month report: classes + Total + Avg/month + last full month vs month before + Share, phir har months ke columns. */
   function reportSheetsMonthly(rep, m, which, months) {
     const full = months.filter((ym) => fullMonth(ym, m.from, m.to));
     const cmp = full.length >= 2 ? full.slice(-2) : months.slice(-2);   // [B, A]
@@ -926,7 +926,7 @@ FF.pages = FF.pages || {};
       if (list.length) { const t = sumOf(list), mon = monSum(list); rows.push(['', '', label, '', '', '', '', t.vc4, t.vc20, t.vc5, ...tail(mon, t.total), ...monCells(mon, months)]); }
       return rows;
     };
-    // Month-wise summary: har mahine × channel, pichhle mahine se change / growth
+    // Month-wise summary: har months × channel, pichhle months se change / growth
     const chs = both ? ['ff', 'gv'] : [which];
     const SUM_HEAD = ['Month', 'Period', 'Channel', 'VC4', 'VC20', 'VC5+', 'Total', 'VC4 %', 'Commercial (VC20+VC5+)', 'Change vs prev month', 'Growth %', 'Growth', 'Days', 'Per day'];
     const sumRows = [];
@@ -1094,7 +1094,7 @@ FF.pages = FF.pages || {};
     const personOptionsBox = admin ? U.$('#ti-person-options', root) : null;
     const personClear = admin ? U.$('#ti-person-clear', root) : null;
     let activePersonOptions = [], lastDirRows = null, dirExtraAsked = false;
-    /** Dropdown pehli baar khule to GV REPORT + FF REPORT (agents list) bhi laao — jinke is mahine tags nahi, wo bhi mile. */
+    /** Dropdown pehli baar khule to GV REPORT + FF REPORT (agents list) bhi laao — jinke this month tags nahi, wo bhi mile. */
     function ensureFullDirectory() {
       if (dirExtraAsked || !admin) return; dirExtraAsked = true;
       const jobs = [];
@@ -1120,7 +1120,7 @@ FF.pages = FF.pages || {};
       const matches = (q ? activePersonOptions.filter((o) => personKey(o.name).includes(q) || (qd.length >= 3 && (o.ids || []).some((x) => String(x).replace(/\D/g, '').includes(qd))))
         .sort((a, b) => (personKey(b.name).startsWith(q) - personKey(a.name).startsWith(q)) || b.n - a.n || a.name.localeCompare(b.name)) : activePersonOptions).slice(0, 60);
       const head = `<div class="tix-person-head">${q ? `${matches.length >= 60 ? '60+' : matches.length} match` : `Is range ke top ${matches.length} · likho = saare ${U.fmt(activePersonOptions.length)} GV + FF agents / TLs`}</div>`;
-      personOptionsBox.innerHTML = head + (matches.length ? matches.map((o, i) => `<button type="button" role="option" aria-selected="false" class="tix-opt ${o.channel}" data-person-index="${i}" data-person-channel="${esc(o.channel)}" data-person-type="${esc(o.type)}" data-person-name="${esc(o.name)}"><span class="tix-opt-ch ${o.channel}">${o.channel === 'ff' ? '🟦 FF' : '🟩 GV'}</span><span class="tix-opt-main"><b>${esc(o.name)}</b><small>${o.type === 'tl' ? '🧑‍💼 TL / team' : '👤 Agent'}${o.ids && o.ids[0] ? ` · ${esc(o.ids[0])}` : ''}</small></span><span class="tix-opt-n" title="Is range me tags">${o.n ? U.fmt(o.n) : '—'}</span></button>`).join('') : '<div class="tix-person-empty">Koi GV / FF agent ya TL nahi mila.</div>');
+      personOptionsBox.innerHTML = head + (matches.length ? matches.map((o, i) => `<button type="button" role="option" aria-selected="false" class="tix-opt ${o.channel}" data-person-index="${i}" data-person-channel="${esc(o.channel)}" data-person-type="${esc(o.type)}" data-person-name="${esc(o.name)}"><span class="tix-opt-ch ${o.channel}">${o.channel === 'ff' ? '🟦 FF' : '🟩 GV'}</span><span class="tix-opt-main"><b>${esc(o.name)}</b><small>${o.type === 'tl' ? '🧑‍💼 TL / team' : '👤 Agent'}${o.ids && o.ids[0] ? ` · ${esc(o.ids[0])}` : ''}</small></span><span class="tix-opt-n" title="Is range me tags">${o.n ? U.fmt(o.n) : '—'}</span></button>`).join('') : '<div class="tix-person-empty">Koi GV / FF agent ya TL not found.</div>');
       personOptionsBox.hidden = false;
       personInput.setAttribute('aria-expanded', 'true');
     }
@@ -1130,7 +1130,7 @@ FF.pages = FF.pages || {};
     let liveFeed = null, liveTimer = null, liveBusy = false;
     function liveNow() {
       const snap = (G && G.gvToday) ? (() => { try { const x = G.gvToday(); return x && x.loaded ? x : null; } catch { return null; } })() : null;
-      // v3.125.504 — sanity: aaj ke VC4/VC20/VC5+/Replacement kabhi aaj ke total se bade nahi ho sakte (galat/mahine ka feed → ignore).
+      // v3.125.504 — sanity: aaj ke VC4/VC20/VC5+/Replacement kabhi aaj ke total se bade nahi ho sakte (galat/months ka feed → ignore).
       const sane = (x) => { if (!x) return false; const T = Number(x.total); if (!Number.isFinite(T)) return false; const parts = [x.vc4, x.vc20, x.vc5p, x.replacement].map((v) => Number(v) || 0); return parts.every((v) => v <= T) && (parts[0] + parts[1] + parts[2]) <= T * 1.02 + 1; };
       const f = sane(liveFeed) ? liveFeed : null;
       const snapOk = sane(snap) ? snap : null;
@@ -1143,7 +1143,7 @@ FF.pages = FF.pages || {};
     function paintLive() {
       const host = U.$('#ti-live', root); if (!host) return;
       const L = liveNow();
-      if (!L || (!L.total && !L.repl)) { host.innerHTML = '<div class="tix-lt-empty">🔴 Today live — abhi aaj ka koi tag issue nahi / data aa raha hai…</div>'; host.hidden = false; return; }
+      if (!L || (!L.total && !L.repl)) { host.innerHTML = '<div class="tix-lt-empty">🔴 Today live — no tag issued today yet / data is loading…</div>'; host.hidden = false; return; }
       const medal = ['🥇', '🥈', '🥉'];
       host.innerHTML = `<table class="tix-lt"><thead><tr><th class="tot">Today Total <small>(GV live)</small></th><th class="v4">VC4</th><th class="v20">VC20</th><th class="v5">VC5+</th><th class="rp">Replacement</th></tr></thead>
         <tbody><tr><td class="tot">${U.fmt(L.total)}</td><td class="v4">${U.fmt(L.vc4)}</td><td class="v20">${U.fmt(L.vc20)}</td><td class="v5">${U.fmt(L.vc5)}</td><td class="rp">${U.fmt(L.repl)}</td></tr></tbody></table>`
@@ -1174,7 +1174,7 @@ FF.pages = FF.pages || {};
       fromInput.value = from; toInput.value = to;
       const rows = channelRows();
       lastDirRows = rows;
-      try { paintLive(); startLive(); } catch (e) { const h = U.$('#ti-live', root); if (h) { h.innerHTML = '<div class="tix-live-row"><b>🔴 Today live</b><span>load nahi hua</span></div>'; h.hidden = false; } try { console.warn('ti-live', e && e.message); } catch { /* */ } }
+      try { paintLive(); startLive(); } catch (e) { const h = U.$('#ti-live', root); if (h) { h.innerHTML = '<div class="tix-live-row"><b>🔴 Today live</b><span>did not load</span></div>'; h.hidden = false; } try { console.warn('ti-live', e && e.message); } catch { /* */ } }
       activePersonOptions = admin ? personDirectory({
         ffRows: rows.ffRows, gvMasterRows: rows.gvMasterRows, gvRows: rows.gvRows,
         ffAgents: (FF.pages.performance && FF.pages.performance.agents) ? (() => { try { return FF.pages.performance.agents() || []; } catch { return []; } })() : [],
@@ -1273,7 +1273,7 @@ FF.pages = FF.pages || {};
 
     // 📊 Report on screen (same data as the download)
     async function makeReport(which) {
-      if (!admin) throw new Error('Ye detailed report sirf admin ke liye hai.');
+      if (!admin) throw new Error('This detailed report is for admins only.');
       const rows0 = channelRows();
       const m = buildModel(rows0, from, to);
       return { m, rep: buildAgentReport(reportInputs(rows0, await reportDirectory()), m, which) };
@@ -1292,7 +1292,7 @@ FF.pages = FF.pages || {};
       return `<tr class="${cls}">${r.map((v, k) => repCell(v, k, sh.header)).join('')}</tr>`;
     }).join('')}</tbody></table></div>`;
     async function openReportView(which) {
-      if (!admin) { U.toast('Detailed agent/TL report sirf admin dekh sakta hai.', 'err'); return; }
+      if (!admin) { U.toast('Only an admin can view the detailed agent/TL report.', 'err'); return; }
       const title = `${REPORTS[which][0]} · ${rangeLabel(from, to, true)}`;
       FF.app.openDrawer({ kicker: '📊 Report', title, sub: 'Preparing…', body: U.spinner('Building the report…'), wide: true, loading: true });
       let m, rep;

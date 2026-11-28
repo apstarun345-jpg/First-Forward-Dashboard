@@ -1,4 +1,4 @@
-/* v3.125.419 — 🧹 Janitor: roz ek baar purana/stale browser data saaf. Login cookie (HttpOnly, server-set) ko NAHI chhoota.
+/* v3.125.419 — 🧹 Janitor: roz ek baar old/stale browser data saaf. Login cookie (HttpOnly, server-set) ko NAHI chhoota.
    Rule: localStorage/sessionStorage ke `ff*`/`apna*` keys jo ab code me kahin use nahi hote (hata diye feature) + din-wale purane keys.
    Cache Storage: sirf `apnapayment-v<N>` ka sabse naya rakhta hai. */
 window.FF = window.FF || {};

@@ -68,7 +68,7 @@ window.FF = window.FF || {};
   const Q = [];
   function add(def) { ['ff', 'gv', 'all'].forEach((ch) => { if (def.only && !def.only.includes(ch)) return; Q.push({ ...def, ch, id: `${def.key}|${ch}` }); }); }
 
-  add({ key: 'inactive', title: 'Inactive this month', kw: 'inactive nahi chala band zero issuance no issuance dormant is month', n: false, tone: 'down',
+  add({ key: 'inactive', title: 'Inactive this month', kw: 'innot active chala band zero issuance no issuance dormant is month', n: false, tone: 'down',
     run: (rows) => rows.filter((r) => r.cur === 0 && (r.last > 0 || r.stock > 0)).sort((a, b) => b.last - a.last || b.stock - a.stock),
     cols: ['name', 'id', 'tl', 'last', 'stock', 'lastActive'], note: 'This month me 0 issuance — last month ya stock wale agents (last month ke hisaab se)' });
   add({ key: 'top', title: 'Top agents (issuance)', kw: 'top best highest zyada total issuance agents', n: true, tone: 'up',
@@ -79,7 +79,7 @@ window.FF = window.FF || {};
     cols: ['name', 'id', 'tl', 'cur', 'last', 'growth', 'stock'], note: 'Expected month-end vs last month' });
   add({ key: 'degrowth', title: 'De-growth agents', kw: 'de growth degrowth girawat kam ghat decline falling low', n: true, tone: 'down',
     run: (rows, n) => rows.filter((r) => r.de && r.cur > 0).sort((a, b) => (a.growth ?? 1e9) - (b.growth ?? 1e9) || b.last - a.last).slice(0, n),
-    cols: ['name', 'id', 'tl', 'last', 'cur', 'proj', 'growth', 'stock'], note: 'Is speed se month-end last month se neeche rahega (is month issuance chal rahi hai)' });
+    cols: ['name', 'id', 'tl', 'last', 'cur', 'proj', 'growth', 'stock'], note: 'At this speed the month-end will stay below last month (issuance is running this month)' });
   add({ key: 'lowissue', title: 'Stock is available, speed is low', kw: 'low issuance stock hai speed kam slow dheemi stock zyada issue kam', n: true, tone: 'down',
     run: (rows, n) => rows.filter((r) => r.stock >= 20 && r.cur > 0).map((r) => ({ ...r, ratio: Math.round((r.cur / r.stock) * 100) })).filter((r) => r.ratio < 50).sort((a, b) => a.ratio - b.ratio || b.stock - a.stock).slice(0, n),
     cols: ['name', 'id', 'tl', 'stock', 'last', 'cur', 'ratio'], note: 'Stock ≥ 20 par is month issuance stock ka 50% se bhi kam' });
@@ -100,7 +100,7 @@ window.FF = window.FF || {};
     cols: ['name', 'id', 'tl', 'vc5', 'cur', 'stock'], note: 'VC5+ (VC5/6/7/12/16) issuance (this month)' });
   add({ key: 'nostock', title: 'Issuing but stock zero', kw: 'zero stock stock khatam out of stock no stock khali', n: true, tone: 'down',
     run: (rows, n) => rows.filter((r) => r.cur > 0 && r.stock <= 0).sort((a, b) => b.cur - a.cur).slice(0, n),
-    cols: ['name', 'id', 'tl', 'cur', 'rate', 'need'], note: 'Issuance chal rahi hai par stock 0' });
+    cols: ['name', 'id', 'tl', 'cur', 'rate', 'need'], note: 'Issuance is running but stock is 0' });
   add({ key: 'direct', title: 'Direct agents list', kw: 'direct agents aps no tl list', n: true,
     run: (rows, n) => rows.filter((r) => r.direct).sort((a, b) => b.cur - a.cur).slice(0, n),
     cols: ['name', 'id', 'cur', 'last', 'stock', 'need'], note: 'Bina TL ke direct agents' });
@@ -124,7 +124,7 @@ window.FF = window.FF || {};
   tlAdd({ key: 'toptl', title: 'Top TLs (issuance)', kw: 'top tl tls team leader best issuance zyada', n: true, tone: 'up',
     run: (t, n) => t.filter((x) => x.cur > 0).sort((a, b) => b.cur - a.cur).slice(0, n), cols: TLC, note: 'TL ke agents ka total (this month)' });
   tlAdd({ key: 'inactivetl', title: 'Inactive TLs', kw: 'inactive tl tls team leader nahi chala zero issuance band', n: true, tone: 'down',
-    run: (t, n) => t.filter((x) => x.cur === 0).sort((a, b) => b.last - a.last || b.stock - a.stock).slice(0, n), cols: ['name', 'agents', 'last', 'stock'], note: 'TL ke saare agents ka is month 0 issuance' });
+    run: (t, n) => t.filter((x) => x.cur === 0).sort((a, b) => b.last - a.last || b.stock - a.stock).slice(0, n), cols: ['name', 'agents', 'last', 'stock'], note: '0 issuance this month for all agents of the TL' });
   tlAdd({ key: 'degrowthtl', title: 'De-growth TLs', kw: 'de growth degrowth tl tls team leader girawat kam decline', n: true, tone: 'down',
     run: (t, n) => t.filter((x) => x.growth != null && x.growth < 0).sort((a, b) => a.growth - b.growth).slice(0, n), cols: ['name', 'agents', 'cur', 'last', 'proj', 'growth', 'stock'], note: 'Expected month-end last month se neeche' });
   tlAdd({ key: 'highgrowthtl', title: 'High growth TLs', kw: 'high growth tl tls team leader badhat improving', n: true, tone: 'up',
@@ -134,7 +134,7 @@ window.FF = window.FF || {};
   tlAdd({ key: 'dispatchtl', title: 'Dispatch need · TLs', kw: 'dispatch need tl tls team leader tag bhejne chahiye required', n: true, tone: 'warn',
     run: (t, n) => t.filter((x) => x.need > 0).sort((a, b) => b.need - a.need).slice(0, n), cols: ['name', 'agents', 'cur', 'stock', 'need'], note: 'Agents ke dispatch need ka jod' });
   tlAdd({ key: 'inactagentstl', title: 'TLs with most inactive agents', kw: 'most inactive agents tl tls team leader zyada inactive', n: true, tone: 'down',
-    run: (t, n) => t.filter((x) => x.inact > 0).sort((a, b) => b.inact - a.inact).slice(0, n), cols: ['name', 'agents', 'active', 'inact', 'cur', 'last'], note: 'Jinke zyada agents is month inactive hain' });
+    run: (t, n) => t.filter((x) => x.inact > 0).sort((a, b) => b.inact - a.inact).slice(0, n), cols: ['name', 'agents', 'active', 'inact', 'cur', 'last'], note: 'Those with more agents inactive this month' });
   tlAdd({ key: 'lasttl', title: 'Top TLs (last month)', kw: 'top tl tls last month pichla month previous', n: true,
     run: (t, n) => t.filter((x) => x.last > 0).sort((a, b) => b.last - a.last).slice(0, n), cols: ['name', 'agents', 'last', 'cur', 'growth'], note: 'Last month ke total ke hisaab se' });
   tlAdd({ key: 'vc4tl', title: 'Top VC4 TLs', kw: 'top vc4 tl tls team leader', n: true, tone: 'up',
@@ -152,7 +152,7 @@ window.FF = window.FF || {};
     cols: ['name', 'id', 'tl', 'stock', 'cur', 'rate'], note: 'Total stock ke hisaab se' });
   add({ key: 'deadstock', title: 'Stock but inactive (dead stock)', kw: 'dead stock inactive stock pada hua sleeping idle stock but no issuance', n: true, tone: 'warn',
     run: (rows, n) => rows.filter((r) => r.stock > 0 && r.cur === 0).sort((a, b) => b.stock - a.stock).slice(0, n),
-    cols: ['name', 'id', 'tl', 'stock', 'last', 'lastActive'], note: 'Stock hai par is month issuance 0' });
+    cols: ['name', 'id', 'tl', 'stock', 'last', 'lastActive'], note: 'Has stock but 0 issuance this month' });
   add({ key: 'lowcover', title: 'Low stock cover (< 5 days)', kw: 'low stock cover khatam hone wala running out kam stock urgent critical', n: true, tone: 'warn',
     run: (rows, n) => rows.filter((r) => r.rate > 0 && r.stock / r.rate < 5).map((r) => ({ ...r, cover: r.stock / r.rate })).sort((a, b) => a.cover - b.cover || b.rate - a.rate).slice(0, n),
     cols: ['name', 'id', 'tl', 'stock', 'rate', 'cover', 'need'], note: 'Stock / run-rate 5 din se kam' });
@@ -161,7 +161,7 @@ window.FF = window.FF || {};
     cols: ['name', 'id', 'tl', 'last', 'cur', 'growth'], note: 'Last month ke total ke hisaab se' });
   add({ key: 'biggestdrop', title: 'Biggest drop vs last month', kw: 'biggest drop girawat sabse zyada gira ghata decline vs last month', n: true, tone: 'down',
     run: (rows, n) => rows.map((r) => ({ ...r, drop: r.last - r.cur })).filter((r) => r.drop > 0).sort((a, b) => b.drop - a.drop).slice(0, n),
-    cols: ['name', 'id', 'tl', 'last', 'cur', 'drop', 'stock'], note: 'Last month − this month (abhi tak)' });
+    cols: ['name', 'id', 'tl', 'last', 'cur', 'drop', 'stock'], note: 'Last month − this month (so far)' });
   add({ key: 'newagents', title: 'New / reactivated agents', kw: 'new agents naye reactivated restart shuru last month zero', n: true, tone: 'up',
     run: (rows, n) => rows.filter((r) => r.cur > 0 && r.last === 0).sort((a, b) => b.cur - a.cur).slice(0, n),
     cols: ['name', 'id', 'tl', 'cur', 'vc4', 'stock'], note: 'Last month 0, is month issuance' });
@@ -170,7 +170,7 @@ window.FF = window.FF || {};
     cols: ['name', 'id', 'tl', 'rate', 'cur', 'stock', 'need'], note: 'Roz ka average issuance' });
   add({ key: 'noissue2', title: 'No issuance last + this month', kw: 'dead agents 2 months inactive both months no issuance sleeping', n: true, tone: 'down',
     run: (rows, n) => rows.filter((r) => r.cur === 0 && r.last === 0 && r.stock > 0).sort((a, b) => b.stock - a.stock).slice(0, n),
-    cols: ['name', 'id', 'tl', 'stock'], note: 'Dono months 0 par stock pada hai' });
+    cols: ['name', 'id', 'tl', 'stock'], note: 'Stock is lying with 0 in both months' });
 
   add({ key: 'summary', title: 'Total issuance (this vs last month)', kw: 'total issuance kitna hua summary overall count this month last month', n: false, sum: true,
     run: (rows) => [{ ch: '', name: 'TOTAL', id: '', tl: '', cur: U.sum(rows, (r) => r.cur), last: U.sum(rows, (r) => r.last), vc4: U.sum(rows, (r) => r.vc4), vc20: U.sum(rows, (r) => r.vc20), vc5: U.sum(rows, (r) => r.vc5), stock: U.sum(rows, (r) => r.stock) },
@@ -198,7 +198,7 @@ window.FF = window.FF || {};
     const wantCh = chOf(q);
     const n = parseN(t);
     const wantTl = /\b(tls?|team leaders?|teams?)\b/.test(t);
-    if (/^(sawaal|sawal|questions?|help|all questions?|saare sawaal|\?)$/.test(t)) return [{ kind: 'cls', kindLabel: '❓ Sawaal', q: '__catalog', label: 'Saare sawaal dekho (list)', sub: 'Agents · TLs · Stock · Growth — sab ek jagah', value: q }];
+    if (/^(sawaal|sawal|questions?|help|all questions?|saare sawaal|\?)$/.test(t)) return [{ kind: 'cls', kindLabel: '❓ Sawaal', q: '__catalog', label: 'See all questions (list)', sub: 'Agents · TLs · Stock · Growth — sab ek jagah', value: q }];
     const scored = [];
     Q.forEach((d) => {
       if (wantCh && d.ch !== wantCh) return;
@@ -219,7 +219,7 @@ window.FF = window.FF || {};
     return scored.slice(0, max || 8).map(({ d }) => ({
       kind: 'cls', kindLabel: '❓ Sawaal', q: d.id, qn: d.n ? n : 0,
       label: `${d.n && n !== 10 ? d.title.replace(/^Top /, `Top ${n} `) : d.title} · ${CH_LABEL[d.ch]}`,
-      sub: 'Enter dabao → turant jawab · ' + (d.note || ''), value: q
+      sub: 'Press Enter → instant answer · ' + (d.note || ''), value: q
     }));
   }
 
@@ -245,7 +245,7 @@ window.FF = window.FF || {};
   function tableHtml(a) {
     const cols = (a.def.cols || []).map((k) => C[k]).filter(Boolean);
     const showCh = a.def.ch === 'all' && !a.def.sum;
-    if (!a.rows.length) return '<div class="dim" style="padding:14px">Koi agent nahi mila — ya data abhi load ho raha hai (thodi der baad dobara try karo).</div>';
+    if (!a.rows.length) return '<div class="dim" style="padding:14px">No agents found — or the data is still loading (try again in a while).</div>';
     const head = `<tr><th>#</th>${showCh ? '<th>Ch</th>' : ''}${cols.map((c) => `<th${c.n ? ' class="num"' : ''}>${esc(c.l)}</th>`).join('')}</tr>`;
     const tn = a.def.tone ? ` sq-t-${a.def.tone}` : '';
     const body = a.rows.map((r, i) => `<tr class="sq-row${tn}"><td>${i + 1}</td>${showCh ? `<td><span class="badge ${r.ch === 'GV' ? 'gv' : 'ff'}">${esc(r.ch)}</span></td>` : ''}${cols.map((c) => {

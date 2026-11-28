@@ -133,7 +133,7 @@ window.FF = window.FF || {};
   }
   const rateLimitMessage = (retryAfterMs) => {
     const sec = Math.max(1, Math.ceil((Number(retryAfterMs) || 0) / 1000));
-    return 'Google Sheets ne rate limit kar diya (429 Too Many Requests). ' + (retryAfterMs ? '~' + sec + ' second me apne aap dobara try hoga. ' : '') + 'Purana/cache data dikh raha hai — thodi der baad phir try karein.';
+    return 'Google Sheets ne rate limit kar diya (429 Too Many Requests). ' + (retryAfterMs ? '~' + sec + ' it will retry automatically in a second. ' : '') + 'Old/cached data is showing — try again in a while.';
   };
   /** Google ke HTML page se sirf chhota, saaf text nikaalo (UI me raw HTML kabhi nahi). */
   function htmlHint(text) {
@@ -148,11 +148,11 @@ window.FF = window.FF || {};
     const start = text.indexOf('{');
     const end = text.lastIndexOf('}');
     if (start < 0 || end < 0) {
-      if (/^\s*</.test(String(text || ''))) throw new Error('Google ne HTML page bheja ("' + htmlHint(text) + '") — JSON nahi mila. Sheet public hai?');
-      throw new Error('Google Sheet se galat response aaya (JSON nahi mila). Sheet public hai?');
+      if (/^\s*</.test(String(text || ''))) throw new Error('Google sent an HTML page ("' + htmlHint(text) + '") — JSON not found. Is the sheet public?');
+      throw new Error('Wrong response from the Google Sheet (JSON not found). Is the sheet public?');
     }
     let json;
-    try { json = JSON.parse(text.slice(start, end + 1)); } catch (e) { throw new Error('Response parse nahi hua: ' + e.message); }
+    try { json = JSON.parse(text.slice(start, end + 1)); } catch (e) { throw new Error('The response could not be parsed: ' + e.message); }
     if (json.status === 'error') {
       const msg = (json.errors || []).map((e) => e.detailed_message || e.message).join('; ') || 'Query error';
       throw new QueryError(msg.replace(/<[^>]+>/g, ''), json.errors);
@@ -262,7 +262,7 @@ window.FF = window.FF || {};
       }
       if (/^\s*<|<\/html>/i.test(String(text || ''))) {
         if (rateLimitPage(text)) { markRateLimited(retryAfterMs || 30e3); throw new RateLimitError(rateLimitMessage(retryAfterMs || 30e3), retryAfterMs, url.startsWith('http') ? 'direct' : 'proxy'); }
-        throw new Error('Google ne HTML page bheja (' + htmlHint(text) + ') — JSON nahi mila.');
+        throw new Error('Google sent an HTML page (' + htmlHint(text) + ') — JSON not found.');
       }
       return { text, source: res.headers.get('x-ff-source') || (url.startsWith('http') ? 'direct' : 'proxy'), cached: res.headers.get('x-cache') === 'HIT' };
     } finally { clearTimeout(timer); }
@@ -327,7 +327,7 @@ window.FF = window.FF || {};
       if (directUrl) attempts.push(directUrl);
     }
     if (!attempts.length && (proxyUrl || directUrl)) attempts.push(proxyUrl || directUrl);
-    if (!attempts.length) throw new Error('Sheet source configure nahi hai (proxy/direct dono band hain).');
+    if (!attempts.length) throw new Error('The sheet source is not configured (both proxy/direct are off).');
 
     const netStart = () => (async () => {
       let lastErr = null;
@@ -489,7 +489,7 @@ window.FF = window.FF || {};
         if (!(data && data.pending)) break;
         await new Promise((r) => setTimeout(r, 2500));
       }
-      if (!data || !data.ok || data.pending) throw new Error('Dispatch ledger abhi ready nahi');
+      if (!data || !data.ok || data.pending) throw new Error('The dispatch ledger is not ready yet');
       meta = data.meta || meta;
       (data.results || []).forEach((r) => out.set(String(r.barcode).replace(/\D/g, '').replace(/^0+/, ''), r));
     }

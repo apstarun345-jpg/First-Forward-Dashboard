@@ -260,7 +260,7 @@ window.FF = window.FF || {};
         <span class="ab-tlbar-lbl">👥 TL</span>
         <span class="ab-chip ab-strong"${openAttr(tl.name, kindFor(c.ch, true), tl.id)}>${esc(tl.name)}</span>
         ${tl.id ? `<span class="ab-chip">🆔 ${esc(tl.id)}</span>` : ''}
-        ${mobileChip(tl.mobile) || (canContacts() ? '<span class="ab-chip dim">📞 mobile sheet me nahi</span>' : '')}
+        ${mobileChip(tl.mobile) || (canContacts() ? '<span class="ab-chip dim">📞 mobile not in the sheet</span>' : '')}
         <span class="ab-chip ab-cta"${openAttr(tl.name, kindFor(c.ch, true), tl.id)}>TL ki poori report →</span>
       </div>` : '';
     return `<section class="ab-hero" data-ch="${c.ch}">
@@ -268,10 +268,10 @@ window.FF = window.FF || {};
       <div class="ab-idbox">
         <b class="ab-name">${esc(r.name || '—')}</b>
         <small class="ab-sub">${chIcon(c.ch)} ${esc(chLabel(c.ch))} · <b>${c.tlView ? 'Team Leader' : 'Agent'}</b>${r.id ? ` · ID ${esc(r.id)}` : ''}${c.direct ? ` · 🚫 ${esc(r.directLabel || directLabel(c.ch))}` : ''}</small>
-        <div class="ab-chips">${chips || '<span class="dim small">status sheet me nahi</span>'}</div>
+        <div class="ab-chips">${chips || '<span class="dim small">status not in the sheet</span>'}</div>
       </div>
       <div class="ab-hero-right">
-        <span class="ab-hero-num" title="Current month (MTD) issuance — tags ka count, agents ka nahi">${fmt(r.cur.total)}</span>
+        <span class="ab-hero-num" title="Current month (MTD) issuance — count of tags, not agents">${fmt(r.cur.total)}</span>
         <small>MTD issuance</small>
         <span class="ab-hero-sub">Last ${fmt(r.last.total)} · Stock ${fmt(r.stock.total)}</span>
       </div>
@@ -338,18 +338,18 @@ window.FF = window.FF || {};
         <td class="num ab-cellclick"${kpiAttr(spec, `${a.name} · total stock`)}><b>${fmt(a.stockTotal)}</b></td>`;
     };
     const rowOf = (a, isSelf) => `<tr class="clickable${isSelf || a.isSelf ? ' ab-self' : ''}"${openAttr(a.name, kindFor(c.ch, !!a.isSelf && !isSelf ? true : false), a.id)}>
-      <td class="ab-cellname">${a.isSelf || isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf || isSelf ? ' <span class="ab-tag">TL apna</span>' : ''}</td>
+      <td class="ab-cellname">${a.isSelf || isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf || isSelf ? ' <span class="ab-tag">TL own</span>' : ''}</td>
       <td><small class="dim">${esc(a.id || '—')}</small></td>
       <td><small class="dim">${esc(tlId || '—')}</small></td>
       ${stockCells(a)}</tr>`;
     const agentsStock = { vc4: sumBy(agents, 'stockVc4'), comm: sumBy(agents, 'stockComm'), total: sumBy(agents, 'stockTotal') };
-    return sec('ab-stockid', `🆔 TL ID-wise stock · ${esc(tlId || tl.name)} <span class="dim small">— TL apna + har agent alag-alag</span>`, `
+    return sec('ab-stockid', `🆔 TL ID-wise stock · ${esc(tlId || tl.name)} <span class="dim small">— TL own + every agent separately</span>`, `
       <div class="table-wrap"><table class="tbl compact ab-tbl">
         <thead><tr><th>Naam</th><th>Agent ID</th><th>TL ID</th><th class="num">Stock VC4</th><th class="num">Stock Comm</th><th class="num">Stock total</th></tr></thead>
         <tbody>${own ? rowOf(own, true) : ''}${agents.map((a) => rowOf(a, false)).join('')}</tbody>
         <tfoot>
-          ${agents.length ? `<tr class="row-total"><td colspan="3"><b>🧑‍💼 Agents ke paas (${fmt(agents.length)})</b></td><td class="num">${fmt(agentsStock.vc4)}</td><td class="num">${fmt(agentsStock.comm)}</td><td class="num"><b>${fmt(agentsStock.total)}</b></td></tr>` : ''}
-          ${own ? `<tr class="ab-ownrow"><td colspan="3"><b>👤 TL ke paas (own)</b></td><td class="num">${fmt(own.stockVc4)}</td><td class="num">${fmt(own.stockComm)}</td><td class="num"><b>${fmt(own.stockTotal)}</b></td></tr>` : ''}
+          ${agents.length ? `<tr class="row-total"><td colspan="3"><b>🧑‍💼 Agents with (${fmt(agents.length)})</b></td><td class="num">${fmt(agentsStock.vc4)}</td><td class="num">${fmt(agentsStock.comm)}</td><td class="num"><b>${fmt(agentsStock.total)}</b></td></tr>` : ''}
+          ${own ? `<tr class="ab-ownrow"><td colspan="3"><b>👤 TL with (own)</b></td><td class="num">${fmt(own.stockVc4)}</td><td class="num">${fmt(own.stockComm)}</td><td class="num"><b>${fmt(own.stockTotal)}</b></td></tr>` : ''}
           <tr class="row-total ab-tltotal"><td colspan="3"><b>= TL TOTAL · 🆔 ${esc(tlId || '—')}</b></td><td class="num"><b>${fmt(tl.stock.vc4)}</b></td><td class="num"><b>${fmt(tl.stock.comm)}</b></td><td class="num"><b>${fmt(tl.stock.total)}</b></td></tr>
         </tfoot></table></div>
       <p class="ab-mini">Har row par click = us agent ka apna 360 board · stock cell par click = us ID ka stock (class → barcode tak). TL total = own + agents (koi double count nahi).</p>`);
@@ -384,7 +384,7 @@ window.FF = window.FF || {};
     const agentsTotal = sumBy(team.agents, 'stockTotal');
     const ownTotal = team.own ? num(team.own.stockTotal) : num(t.stockOwn);
     const foot = `apna <b>${fmt(ownTotal)}</b> + agents <b>${fmt(agentsTotal)}</b> = <b>${fmt(t.stock.total)}</b>`;
-    return sec('ab-tl', `👥 Team Leader ${esc(t.name)} — TL ka issuance, stock aur dispatch`, `
+    return sec('ab-tl', `👥 Team Leader ${esc(t.name)} — TL issuance, stock and dispatch`, `
       <div class="ab-kpis">
         ${tile({ label: `TL last month · ${esc(c.ymLastLabel)}`, value: fmt(t.last.total), foot: `VC4 <b>${fmt(t.last.vc4)}</b> · Comm <b>${fmt(t.last.comm)}</b>`, tone: 'g5', spec: tlSpec('month'), title: `TL ${t.name} · ${c.ymLastLabel} issuance` })}
         ${tile({ label: `TL current month · ${esc(c.ymCurLabel)}`, value: fmt(t.cur.total), foot: `VC4 <b>${fmt(t.cur.vc4)}</b> · Comm <b>${fmt(t.cur.comm)}</b>`, tone: 'g2', spec: tlSpec('mtd'), title: `TL ${t.name} · ${c.ymCurLabel} issuance` })}
@@ -431,7 +431,7 @@ window.FF = window.FF || {};
           <td class="num"><b>${fmt(aTot.last)}</b></td><td class="num"><b>${fmt(aTot.cur)}</b></td><td class="num"><b>${fmt(aTot.stock)}</b></td>
           ${tTot ? `<td class="num"><b>${fmt(tTot.last)}</b></td><td class="num"><b>${fmt(tTot.cur)}</b></td><td class="num"><b>${fmt(tTot.stock)}</b></td>` : ''}
         </tr></tfoot></table></div>
-      <p class="ab-mini">Agent ka stock sheet ke class columns se, TL ka stock uske saare agents + own se. Har cell clickable — class → din → tag / barcode tak.${mine.length && (mineTot.cur !== aTot.cur || mineTot.stock !== aTot.stock) ? ' <span class="dim">(jod aur total me farq ho to total sheet ka authoritative number hai.)</span>' : ''}</p>`);
+      <p class="ab-mini">Agent ka stock sheet ke class columns se, TL ka stock uske saare agents + own se. Har cell clickable — class → din → tag / barcode tak.${mine.length && (mineTot.cur !== aTot.cur || mineTot.stock !== aTot.stock) ? ' <span class="dim">(if the sum and the total differ, the total is the authoritative number from the sheet.)</span>' : ''}</p>`);
   }
 
   /** 5 · TL ke saare agents — har agent ka last / MTD / growth / stock + own aur TL TOTAL. */
@@ -442,7 +442,7 @@ window.FF = window.FF || {};
     const rowHtml = (a) => {
       const spec = (scope) => ({ src: c.ch, channel: c.ch, scope, ...(scope === 'month' ? { ym: c.ymLast } : scope === 'stock' ? {} : { ym: c.ymCur }), agent: a.name, agentId: a.id });
       return `<tr class="clickable${a.isSelf ? ' ab-self' : ''}"${openAttr(a.name, kindFor(c.ch, false), a.id)}>
-        <td class="ab-cellname"><b>${esc(a.name)}</b>${a.isSelf ? ' <span class="ab-tag">👤 TL apna</span>' : ''}</td>
+        <td class="ab-cellname"><b>${esc(a.name)}</b>${a.isSelf ? ' <span class="ab-tag">👤 TL own</span>' : ''}</td>
         <td><small class="dim">${esc(a.id || '—')}</small></td>
         <td>${badge(a.status) || '<span class="dim">—</span>'}</td>
         <td>${badge(a.priority) || '<span class="dim">—</span>'}</td>
@@ -498,7 +498,7 @@ window.FF = window.FF || {};
     if (rows.length < 2) return '';
     const list = rows.slice().sort((a, b) => (num(b.sugVc4) + num(b.sugComm)) - (num(a.sugVc4) + num(a.sugComm)) || b.stockTotal - a.stockTotal);
     const s = (k) => sumBy(list, k);
-    return sec('ab-dispatch', `Kis agent ko kitna dispatch chahiye · ${fmt(c.days)} din`, `
+    return sec('ab-dispatch', `How much dispatch each agent needs · ${fmt(c.days)} din`, `
       <div class="table-wrap"><table class="tbl compact ab-tbl">
         <thead><tr><th>Agent</th><th class="num">VC4 stock</th><th class="num">Comm stock</th><th class="num">Sug VC4 <small>after stock</small></th><th class="num">Sug Comm <small>after stock</small></th><th class="num">W/o stock VC4</th><th class="num">W/o stock Comm</th><th class="num">Total sugg.</th></tr></thead>
         <tbody>${list.map((a) => `<tr class="clickable${a.isSelf ? ' ab-self' : ''}"${openAttr(a.name, kindFor(c.ch, a.isSelf ? true : false), a.id)}>
@@ -566,7 +566,7 @@ window.FF = window.FF || {};
     if (s.missing) {
       const ch = s.ch;
       return `<div class="ab-wrap ab-${ch}"><section class="ab-hero" data-ch="${ch}"><span class="ab-ava">—</span><div class="ab-idbox"><b class="ab-name">${esc(person.name || '—')}</b><small class="ab-sub">${chIcon(ch)} ${esc(chLabel(ch))}</small></div></section>
-        <div class="empty-state">😶 Is naam/ID ka data ${esc(chLabel(ch))} me nahi mila.<br><small class="dim">Naam / ID check karo, ya Settings → Data source me sheet dekho.</small></div></div>`;
+        <div class="empty-state">😶 Is naam/ID ka data ${esc(chLabel(ch))} not found in.<br><small class="dim">Naam / ID check karo, ya Settings → Data source me sheet dekho.</small></div></div>`;
     }
     return `<div class="ab-wrap ab-${s.ch}${s.isTl ? ' ab-istl' : ''}">${s.html}</div>`;
   }
@@ -574,7 +574,7 @@ window.FF = window.FF || {};
   /** WhatsApp / Copy ke liye text — TL + agents + class-wise sab kuch. */
   function shareText(person, extra = {}) {
     const c = context(person, extra);
-    if (c.missing) return `${person.name || ''} — koi data nahi mila`;
+    if (c.missing) return `${person.name || ''} — no data found`;
     const r = c.row, t = c.tlRow, L = [];
     L.push(`*${c.tlView ? '👥 TL' : '🧑‍💼 Agent'}: ${r.name}*${r.id ? ` (${r.id})` : ''} · ${chLabel(c.ch)}`);
     if (!c.tlView && t) L.push(`TL: *${t.name}*${t.id ? ` (${t.id})` : ''}${canContacts() && t.mobile ? ` · 📞 ${t.mobile}` : ''}`);
@@ -588,7 +588,7 @@ window.FF = window.FF || {};
       L.push(`TL ke agents: ${fmt(c.team.agents.length)}`);
     }
     if (c.team.agents.length) {
-      L.push('', `*TL ke saare agents (MTD · stock)*:`);
+      L.push('', `*All agents of the TL (MTD · stock)*:`);
       c.team.agents.slice().sort((a, b) => b.curTotal - a.curTotal).forEach((a) => L.push(`• ${a.name} — last ${fmt(a.lastTotal)} · MTD ${fmt(a.curTotal)} · stock ${fmt(a.stockTotal)} (VC4 ${fmt(a.stockVc4)} · Comm ${fmt(a.stockComm)})`));
     }
     L.push('', `Class-wise (last · MTD · stock): ${r.classes.map((x) => `${classLabel(x.cls)} ${fmt(x.last)}·${fmt(x.cur)}·${fmt(x.stock)}`).join(' | ') || '—'}`);
@@ -603,7 +603,7 @@ window.FF = window.FF || {};
   function drawerActions(person) {
     const btns = [];
     if (canExport()) {
-      btns.push(`<button class="btn small" data-ab-share title="WhatsApp par bhejo">🟢 WhatsApp</button>`);
+      btns.push(`<button class="btn small" data-ab-share title="Send on WhatsApp">🟢 WhatsApp</button>`);
       btns.push(`<button class="btn small" data-ab-copy title="Poori report copy karo">📋 Copy</button>`);
     }
     const ch = channelOf(person.kind), tl = isTlKind(person.kind), q = encodeURIComponent(person.name || '');
@@ -638,7 +638,7 @@ window.FF = window.FF || {};
         const cur = opened || { person: { kind: 'ff-agent', name: '' }, extra: {} };
         const text = shareText(cur.person, cur.extra || {});
         if (U.copyText) U.copyText(text);
-        if (copy) { if (U.toast) U.toast('Poori report copy ho gayi ✓', 'ok'); return; }
+        if (copy) { if (U.toast) U.toast('Full report copied ✓', 'ok'); return; }
         const mob = clean(cur.extra && cur.extra.tlMobile) || clean((cur.extra && cur.extra.raw && cur.extra.raw.tlMobile) || '');
         const fallback = (FF.config && FF.config.contacts && FF.config.contacts.teamWhatsapp) || '';
         if (window.open && U.waLink) window.open(U.waLink(text, mob || fallback), '_blank', 'noopener');

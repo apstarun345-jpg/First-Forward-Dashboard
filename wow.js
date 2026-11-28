@@ -38,7 +38,7 @@ window.FF = window.FF || {};
     const d = (e && e.detail) || {}; sc.n++;
     if (d.kind === 'iss' || d.kind === 'nf') {
       sc.bad++;
-      push({ key: `wow:bad:${Date.now()}`, grp: 'wow-scan', mood: 'sad', icon: d.kind === 'iss' ? '⛔' : '❓', title: d.kind === 'iss' ? 'Ye tag already issue ho chuka hai' : 'Ye barcode stock me nahi mila', head: d.code || '', big: d.kind === 'iss' ? '⛔' : '❓', rows: [{ name: 'Barcode', val: d.code || '', sub: d.agent || '', tone: 'down' }], say: d.kind === 'iss' ? 'अरे! यह टैग पहले ही इश्यू हो चुका है।' : 'यह बारकोड स्टॉक में नहीं मिला।' });
+      push({ key: `wow:bad:${Date.now()}`, grp: 'wow-scan', mood: 'sad', icon: d.kind === 'iss' ? '⛔' : '❓', title: d.kind === 'iss' ? 'Ye tag already issue ho chubelongs to' : 'Ye barcode stock not found in', head: d.code || '', big: d.kind === 'iss' ? '⛔' : '❓', rows: [{ name: 'Barcode', val: d.code || '', sub: d.agent || '', tone: 'down' }], say: d.kind === 'iss' ? 'अरे! यह टैग पहले ही इश्यू हो चुका है।' : 'यह बारकोड स्टॉक में नहीं मिला।' });
     } else if (sc.n > 0 && sc.n % 25 === 0) {
       push({ key: `wow:ms:${sc.n}:${Date.now()}`, grp: 'wow-scan', mood: 'excited', icon: '🎉', title: `${sc.n} scan ho gaye!`, head: sc.bad ? `${sc.bad} galat the` : 'ek bhi galat nahi', big: String(sc.n), rows: [{ name: 'Scan', val: String(sc.n), sub: sc.bad ? `${sc.bad} galat` : 'sab sahi', tone: 'up' }], say: `शाबाश! ${sc.n} स्कैन हो गए।` });
       try { if (FF.ux && FF.ux.confetti) FF.ux.confetti(); } catch { /* optional */ }

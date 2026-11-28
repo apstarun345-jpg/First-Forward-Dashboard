@@ -20,7 +20,7 @@ window.FF = window.FF || {};
   // 🧬 v3.60 — server index.html me `<meta name="ff-asset-versions">` bhejta hai: har module ka
   //    CONTENT FINGERPRINT. Isse lazy module ka URL uske apne content se banta hai (pehle sab modules
   //    config.js ka version inherit karte the → ek file badalne par manual bump miss ho jaata tha aur
-  //    phone par purana module 1 saal tak immutable cache me phansa reh jaata tha).
+  //    phone par old module 1 saal tak immutable cache me phansa reh jaata tha).
   const VERSIONS = (function () {
     try {
       const meta = document.querySelector('meta[name="ff-asset-versions"]');
@@ -120,8 +120,8 @@ window.FF = window.FF || {};
     if (loaded.has(name)) return loaded.get(name);
     const p = new Promise((resolve, reject) => {
       const el = document.createElement('script');
-      // settings.js ka '-pwa2' suffix purana manual cache-bust tha; ab content fingerprint hi
-      // kaafi hai, isliye suffix sirf tab lagta hai jab fingerprint na mile (purana server).
+      // settings.js ka '-pwa2' suffix old manual cache-bust tha; ab content fingerprint hi
+      // kaafi hai, isliye suffix sirf tab lagta hai jab fingerprint na mile (old server).
       const base = versionFor(name);
       const assetVersion = name === 'settings' && !VERSIONS.settings ? `${base}-pwa2` : base;
       el.src = `./${name}.js?v=${assetVersion}`;
@@ -147,7 +147,7 @@ window.FF = window.FF || {};
         if (base && base.parentNode) base.parentNode.insertBefore(link, base.nextSibling); else document.head.appendChild(link);
       }) : null;
       el.onload = () => Promise.all([cssWait, dictWait]).then(() => resolve(name));
-      el.onerror = () => reject(new Error(`${name}.js load nahi hua`));
+      el.onerror = () => reject(new Error(`${name}.js did not load`));
       document.head.appendChild(el);
     }).catch((err) => {
       loaded.delete(name);
@@ -223,7 +223,7 @@ window.FF = window.FF || {};
     setTimeout(next, startDelay);
   }
 
-  // 🐚 Shell extras — ye modules pehle index.html me eager the (≈550 KB extra parse first paint se
+  // 🐚 Shell extras — ye modules ago index.html me eager the (≈550 KB extra parse first paint se
   //    PEHLE). Ab first paint ke baad chhoti waves me aate hain aur apne hooks khud chala lete hain
   //    (notifications bell, KPI drill drawer, search, assistant, office bell, live assist).
   const SHELL_WAVES = [

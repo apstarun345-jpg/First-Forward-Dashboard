@@ -77,7 +77,7 @@ FF.pages = FF.pages || {};
       <div class="head-actions"><button class="btn primary" data-action="refresh">↻ Refresh</button>${FF.auth.can('export') ? '<button class="btn" data-action="export-visible">⬇ Export visible (CSV)</button><button class="btn" data-action="export-visible-xlsx">⬇ Excel</button>' : ''}${cfg.kind === 'stock' && FF.auth.can('stock') ? '<a class="btn" href="#/stock">📦 Stock pivot / search →</a>' : ''}${cfg.kind === 'gv-stock' && FF.auth.can('gvStock') ? '<a class="btn" href="#/gvStock">📦 GV stock search →</a>' : ''}${cfg.kind === 'report' && FF.auth.can('performance') ? '<a class="btn" href="#/performance">🏆 Performance →</a>' : ''}${cfg.kind === 'gv-report' && FF.auth.can('gvPerformance') ? '<a class="btn" href="#/gvPerformance">🏆 GV performance →</a>' : ''}</div></div>
       <div id="sh-warn"></div>
       <div class="card grid-card"><div class="toolbar"><input id="sh-q" class="input wide" placeholder="Search… (Enter)" value="${esc(state.q)}"><span id="sh-mode" class="dim small"></span><div class="pager" id="sh-pager"></div></div>
-      <div class="table-wrap grid-wrap" id="sh-grid">${U.spinner('Sheet load ho rahi hai…')}</div></div>`;
+      <div class="table-wrap grid-wrap" id="sh-grid">${U.spinner('Loading the sheet…')}</div></div>`;
 
     const grid = U.$('#sh-grid', root), info = U.$('#sh-info', root), modeEl = U.$('#sh-mode', root), pagerEl = U.$('#sh-pager', root), warn = U.$('#sh-warn', root), qInput = U.$('#sh-q', root);
     let current = { cols: [], rows: [], labels: [], headerRows: [] };
@@ -86,7 +86,7 @@ FF.pages = FF.pages || {};
 
     function checkFallback(table) {
       if (sheetTab !== 'EIR' && D.looksLikeEIR(table)) {
-        warn.innerHTML = `<div class="warn-box">⚠️ Google ne "<b>${esc(name)}</b>" naam ka tab nahi pehchana, isliye pehla tab dikh raha hai. Sheet me tab ka exact naam check karo ya Settings → Sheets &amp; tabs me is tab ka <code>gid</code> set karo (Google URL me <code>#gid=…</code>).</div>`;
+        warn.innerHTML = `<div class="warn-box">⚠️ Google ne "<b>${esc(name)}</b>" tab was not recognised, so the first tab is shown. Check the exact tab name in the sheet or set this tab in Settings → Sheets &amp; tabs <code>gid</code> set (in the Google URL <code>#gid=…</code>).</div>`;
       } else warn.innerHTML = '';
     }
     function searchableCols(cols) {
@@ -198,7 +198,7 @@ FF.pages = FF.pages || {};
           // show first page instantly, then load the whole tab
           if (firstT.headers === 0) state.headerRows = detectHeaderRows(firstT.rows, firstT.cols);
           renderTable(firstT, state.headerRows ? firstT.rows.slice(state.headerRows.length) : firstT.rows, total || firstT.rows.length);
-          modeEl.textContent = 'Full sheet load ho rahi hai…';
+          modeEl.textContent = 'Loading the full sheet…';
           const fullT = await D.query(sheetTab, '', { fresh, range });
           if (!root.isConnected) return;
           if (fullT.headers === 0) state.headerRows = detectHeaderRows(fullT.rows, fullT.cols); else state.headerRows = null;

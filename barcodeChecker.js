@@ -1,6 +1,6 @@
 /* 🔢 Barcode Checker (v216) — Management me alag page.
    • Range tab: first + last barcode daalte hi range ke har barcode ka status (auto-check).
-   • Multiple tab: kai barcodes paste (line / comma / space) → har barcode kis agent ke paas map hai.
+   • Multiple tab: kai barcodes paste (line / comma / space) → har barcode kis agent with map hai.
    Status: ✅ Issued (EIR) · 📦 Agent stock · 🏢 Master / BC stock · ❓ Not found.
    Stock = server ka StockDataa index (/api/barcode-range, /api/barcode-lookup — sirf wahi rows aati hain).
    Issued = EIR me Tag ID se (stock me na mile to Tag ID aas-paas ke stock tags se anumaan: har barcode +0x20).
@@ -128,7 +128,7 @@ FF.pages = FF.pages || {};
   const SEARCHING = '🔎 searching…';
   /** Ek barcode ka final row: stock row + EIR hit + anumaanit tag. */
   function makeRow(label, st, tag, inferred, is) {
-    if (is) return { barcode: label, k: 'iss', tagId: tag, cls: is.cls, agent: is.agent, agentId: is.agentId, tl: is.tl, date: is.date, vrn: is.vrn, note: `${is.ch === 'GV Partner' ? 'GV' : 'FF'}${st ? ' · StockDataa me bhi hai' : inferred ? ' · tag ID barcode se anumaanit' : ''}${is.type ? ' · ' + is.type : ''}` };
+    if (is) return { barcode: label, k: 'iss', tagId: tag, cls: is.cls, agent: is.agent, agentId: is.agentId, tl: is.tl, date: is.date, vrn: is.vrn, note: `${is.ch === 'GV Partner' ? 'GV' : 'FF'}${st ? ' · Also in StockDataa' : inferred ? ' · tag ID barcode se anumaanit' : ''}${is.type ? ' · ' + is.type : ''}` };
     if (st) {
       const gvA = st.gvAgent || '', mapIn = st.mapIn || '';
       const ffMapped = !!st.agent, gvMapped = mapIn === 'gv' || mapIn === 'both';
@@ -239,7 +239,7 @@ FF.pages = FF.pages || {};
     return errs.length ? `<p class="dim small">⚠️ Dispatch ledger — ${src ? src + ' · ' : ''}${errs.map(([, v]) => esc(v)).join(' · ')}</p>` : '';
   }
   const rowsHtml = (show) => show.map((r) => `<tr class="bcc-${r.k}${r._new && Date.now() - r._new < 1600 ? ' bcc-new' : ''}${r._dup && Date.now() - r._dup < 1600 ? ' bcc-dupflash' : ''}" data-bcc-i="${r._i}"><td class="bcc-cp"><button type="button" class="bcc-rowcopy" data-bcc-row title="Copy Barcode + Tag ID + Status">📋</button></td>${cells(r).map((v, i) => `<td class="bcc-c${i}${i === 0 || i === 1 ? ' mono bcc-cell' : ''}"${i === 0 || i === 1 ? ` data-bcc-cell="${i === 0 ? 'bc' : 'tag'}" title="Click = copy"` : ''}>${i === 2 ? (r.pending ? '<span class="wow-sk"></span>' : `<span class="badge ${STATUS[r.k].tone}">${esc(v)}</span>`) : (r.pending && i > 2 && i < 11 ? '<span class="wow-sk" style="width:48px"></span>' : (i === 7 && v ? `<span class="bcc-office">🏢 ${esc(v)}</span>` : (i === 3 && v ? `<span class="bcc-cls cls-${esc(String(v).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${esc(v)}</span>` : esc(v))))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${HEAD.length + 1}" class="empty">Nothing for this filter</td></tr>`;
-  const noteHtml = (vis, show) => `${U.fmt(vis.length)} rows${vis.length > show.length ? ` · pehli ${U.fmt(show.length)} dikh rahi — sab ke liye Copy / Excel` : ''}`;
+  const noteHtml = (vis, show) => `${U.fmt(vis.length)} rows${vis.length > show.length ? ` · pehli ${U.fmt(show.length)} shown — sab ke liye Copy / Excel` : ''}`;
   function resultsHtml() {
     const rows = state.rows;
     if (!rows) return '';
@@ -692,7 +692,7 @@ FF.pages = FF.pages || {};
   /** 📜 Ek barcode ka itihaas: pehla scan kisne/kab, uske baad dobara koshish, aur uska abhi ka status. */
   function empHist(r, c) {
     const hits = (r.hits || []).map((h) => `<li>🔁 <b>${esc(h.name)}</b> scanned again — ${esc(empTime(h.at))} <span class="dim">(${esc(agoTxt(h.at))})</span></li>`).join('');
-    return `<div class="bcc-emp-h"><b>📜 ${esc(r.code)} ka itihaas</b><ul><li>✅ Pehla scan: <b>${esc(r.name)}</b> — ${esc(empTime(r.at))} <span class="dim">(${esc(agoTxt(r.at))})</span></li>${hits}</ul>${c ? `<div class="dim small">Abhi ka status: ${esc(STATUS[c.k].label)}${c.agent ? ' · ' + esc(c.agent) : ''}${c.dName && c.dName !== SEARCHING ? ' · dispatch: ' + esc(c.dName) : ''}</div>` : ''}${r.dups > (r.hits || []).length ? `<div class="dim small">Kul ${r.dups} dobara koshish (sirf pichhli 10 dikh rahi hain)</div>` : ''}</div>`;
+    return `<div class="bcc-emp-h"><b>📜 ${esc(r.code)} ka itihaas</b><ul><li>✅ Pehla scan: <b>${esc(r.name)}</b> — ${esc(empTime(r.at))} <span class="dim">(${esc(agoTxt(r.at))})</span></li>${hits}</ul>${c ? `<div class="dim small">Abhi ka status: ${esc(STATUS[c.k].label)}${c.agent ? ' · ' + esc(c.agent) : ''}${c.dName && c.dName !== SEARCHING ? ' · dispatch: ' + esc(c.dName) : ''}</div>` : ''}${r.dups > (r.hits || []).length ? `<div class="dim small">Kul ${r.dups} dobara koshish (sirf pichhli 10 shown)</div>` : ''}</div>`;
   }
   /** 📊 Live dashboard: aaj ke scan, abhi kaun active, per-employee speed + galat scan. */
   function empDash(root) {

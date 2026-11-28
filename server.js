@@ -44,8 +44,8 @@ const MAX_CACHE_ENTRIES = 1200;   // v3.125.482 — entries ab gzip me (bytes ca
 const UPSTREAM_TIMEOUT_MS = 45_000;
 const GVIZ_BASE = process.env.GVIZ_BASE || 'https://docs.google.com'; // override only for local testing with a mock
 // 🚦 v3.72 — Google gviz rate limit ("Too Many Requests" HTML page) se bachne ka gate:
-//   • ek saath sirf GVIZ_CONCURRENCY upstream requests jaati hain (baaki queue me wait karti hain),
-//   • 429 / rate-limit page milte hi ek cooldown lag jaata hai — us dauran purana cache serve hota hai
+//   • ek saath sirf GVIZ_CONCURRENCY upstream requests jaati hain (remaining queue me wait karti hain),
+//   • 429 / rate-limit page milte hi ek cooldown lag jaata hai — us dauran old cache serve hota hai
 //     aur nayi requests Google par nahi bheji jaati (warna "Too Many Requests" aur badhta hai).
 //   • Har safal response par counter reset; cooldown apne aap khatam ho jaata hai.
 const GVIZ_CONCURRENCY = Math.max(1, Math.min(24, Number(process.env.GVIZ_CONCURRENCY) || 6));
@@ -154,7 +154,7 @@ const MIME = {
 const BLOCKED_FILES = new Set(['server.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
-// /api/health ka version ab package.json se aata hai (pehle yahan hardcoded purana string tha).
+// /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
 let APP_VERSION = '3.65.0';
 try { APP_VERSION = String(JSON.parse(readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || APP_VERSION); } catch { /* keep fallback */ }
 
@@ -243,7 +243,7 @@ const allPermKeys = (settings) => permissionsFor(settings).map((p) => p.key);
 const allPermKeysNow = () => allPermKeys(db.settings);
 // Back-compat export (some tooling imported PERMISSIONS).
 export const PERMISSIONS = permissionsFor({ tabs: DEFAULT_TABS });
-// 🧹 v3.62 — naye users ko sirf wahi pages milte hain jo app me bache hain (retired pages ke perms
+// 🧹 v3.62 — naye users ko sirf wahi pages milte hain jo app me are left (retired pages ke perms
 // ki zaroorat nahi). Purane users ke saved perms waise hi rehte hain; wo bas kisi page se bind nahi
 // hote, isliye kuch bhi tootta nahi.
 const DEFAULT_USER_PERMS = ['home', 'dataQuality', 'tagIssued', 'masterSearch', 'targets', 'dashboard', 'trend', 'stock', 'stockReport', 'performance', 'gvDashboard', 'gvTrend', 'gvStock', 'gvStockReport', 'gvPerformance',
@@ -256,7 +256,7 @@ const DEFAULT_NOTIFICATION_ROUTES = Object.freeze({
   zeroDay: 'admin', agentAnomaly: 'admin', tlAnomaly: 'admin', followup: 'both',
   champion: 'both', reportUpdate: 'both', inactiveUsers: 'admin', backupReminder: 'admin',
   smartAlert: 'admin', // 🧠 Smart Action Center
-  tagRequest: 'admin',  // 🏷️ IDFC Agents Tag Request → admin ke paas
+  tagRequest: 'admin',  // 🏷️ IDFC Agents Tag Request → admin with
   userLive: 'admin',     // 👁 v3.125.359 — user / employee link ke live search + click events
   entityUpdate: 'admin', // 🎯 v3.125.358 — Direct agents + TLs (GV/FF) ke har update (issuance / stock)
   personalLink: 'admin' // 🔗 Personal link activity (login · search · page open) → admin
@@ -362,7 +362,7 @@ const DEFAULT_SETTINGS = {
     auditLog: true,      // 📜 Settings → Audit log tab
     announcements: true, // 📢 admin announcements (bell me broadcast)
     tlGoals: true,       // 🧮 TL-level monthly goals (Targets → TL rollup)
-    otp2fa: true,        // 🔐 naye IP par OTP (email) — SMTP+email na ho to purana raasta
+    otp2fa: true,        // 🔐 naye IP par OTP (email) — SMTP+email na ho to old raasta
     emailReport: false,  // 📧 roz ka scheduled report email (HTML + CSV attach)
     emailReportHour: 21,
     weeklyEmail: false,  // 📬 weekly auto digest email (Monday)
@@ -418,9 +418,9 @@ const storageFailAt = new Map();   // v3.125.497 — kind → pehli baar kab fai
 const STORAGE_BANNER_AFTER_MS = Number(process.env.STORAGE_BANNER_AFTER_MS || 5 * 60e3);
 const durableSnapshots = new Map();
 let persistentDiskMounted = false;
-// ⏪ v3.48: agar cloud store khaali mila aur is server par koi purana data bhi nahi tha to app ne
+// ⏪ v3.48: agar cloud store khaali mila aur is server par koi old data bhi nahi tha to app ne
 // defaults seed kar diye (yahi wo situation hai jisme "settings/users gayab" lagta hai). Is flag se
-// Settings page admin ko seedha recovery dikha sakta hai — purana data aksar PURANI sheet me hota hai.
+// Settings page admin ko seedha recovery dikha sakta hai — old data aksar PURANI sheet me hota hai.
 let storageSeededFresh = false;
 const storageStatus = () => ({
   backend: STORAGE_BACKEND,
@@ -436,7 +436,7 @@ const storageStatus = () => ({
   recoverable: recoveryHintInfo || (CLOUD_BACKEND ? { available: null, pending: true } : null),
   seededFresh: storageSeededFresh,
   warning: STORAGE_BACKEND === 'files' && process.env.RENDER && !persistentDiskMounted
-    ? 'Settings, users aur sessions abhi TEMPORARY folder me save ho rahe hain — Render har deploy/restart par unhe mita deta hai, isliye defaults wapas aa jaate hain. Google Sheet storage connect karo (Settings → Backup → Google Sheet storage setup, ya STORAGE_SETUP.md).' : null
+    ? 'Settings, users and sessions are currently saved in a TEMPORARY folder — Render wipes them on every deploy/restart, so the defaults come back. Connect Google Sheet storage (Settings → Backup → Google Sheet storage setup, ya STORAGE_SETUP.md).' : null
 });
 async function readJson(file, fallback) {
   try { return JSON.parse(await fs.readFile(file, 'utf8')); }
@@ -447,7 +447,7 @@ async function readJson(file, fallback) {
   }
 }
 // 🛡️ v3.50 — notify record ka self-heal guard.
-// notify me hi tag requests (workspace) save hoti hain, isliye ek purana process jo kam data jaanta
+// notify me hi tag requests (workspace) save hoti hain, isliye ek old process jo kam data jaanta
 // hai wo apna snapshot likh kar nayi requests uda sakta hai (deploy overlap / rollback). Save se
 // pehle storage copy se missing requests id-wise merge ho jaati hain — kuch bhi delete nahi hota.
 let notifyTagBaseline = -1;   // last durably save hui tag-request count
@@ -459,7 +459,7 @@ const NOTIFY_PROBE_MS = 30e3; // har notify save par Apps Script call na ho
 let notifyLastWriteAt = 0;    // hamari aakhri notify save kab confirm hui (doosre writer ki pehchaan)
 const NOTIFY_VERIFY_MS = 3 * 60e3;
 // Naya tag request aane par save se pehle storage SEEDHA verify hota hai (neeche `tagReqForceVerify`)
-// — ek purana process jo bas apni hi request save kar raha ho, doosron ki requests na uda de.
+// — ek old process jo bas apni hi request save kar raha ho, doosron ki requests na uda de.
 let tagReqForceVerify = false;
 // Admin ne jaan-bujh kar delete ki hui requests ko guard wapas na laaye (storage me purani copy
 // kuch der tak zinda rehti hai). 30 min tak un IDs ko merge list se hata do.
@@ -515,7 +515,7 @@ async function notifyGuardRun() {
   if (missed.length) {
     const merged = mergeMissingTagRequests(missed, { addressBook: ws.addressBook || null });
     durableSnapshots.set('notify', JSON.stringify(db.notify, null, 2)); // rollback bhi recovery ke baad ka state rakhe
-    console.warn(`🛡️ notify guard: ${merged.added.length} tag request storage se wapas merge ki (koi doosra process aage badh gaya tha).`);
+    console.warn(`🛡️ notify guard: ${merged.added.length} tag request merged back from storage (another process had moved ahead).`);
     try {
       recordNotification({
         type: 'settings', title: `🛡️ ${merged.added.length} tag request(s) restored from storage`,
@@ -572,7 +572,7 @@ function persist(kind, opts) {
         : `Could not save ${kind}. Check DATA_DIR disk permissions and free space.${cause ? ` Reason: ${cause}` : ''}`;
       if (!storageFailures.has(kind)) storageFailAt.set(kind, Date.now());
       storageFailures.set(kind, storageError);
-      if (soft.on) { console.warn(`${kind} save abhi bhi pending (store background me retry karega, data memory me safe):`, err.message); return; }
+      if (soft.on) { console.warn(`${kind} save is still pending (the store will retry in the background, data is safe in memory):`, err.message); return; }
       if (JSON.stringify(db[kind], null, 2) === snapshot && durableSnapshots.has(kind)) db[kind] = JSON.parse(durableSnapshots.get(kind));
       console.error(storageError, err.message);
       throw new HttpError(503, storageError);
@@ -720,7 +720,7 @@ function notificationRoutes() {
 }
 function notificationVisible(item, user) {
   if (!item || !user) return false;
-  // Naye routed items admin/user audience ko exactly respect karte hain. Legacy items ka purana
+  // Naye routed items admin/user audience ko exactly respect karte hain. Legacy items ka old
   // behaviour preserve hai: admin ko poora operational feed, user ko personal/broadcast only.
   if (item.audience) {
     if (user.role === 'admin') return item.audience === 'admin' || item.audience === 'both';
@@ -823,7 +823,7 @@ async function tgScheduleTick() {
     for (const id of cfg.reports) {
       const sn = w.tgSnap[id]; if (!sn || !sn.text) continue;
       const ageH = (Date.now() - Date.parse(sn.at || '')) / 3600e3;
-      parts.push(`${sn.text}${ageH > 12 ? `\n⚠️ data ~${Math.round(ageH)} ghante purana (site kholne par taaza hota hai)` : ''}`);
+      parts.push(`${sn.text}${ageH > 12 ? `\n⚠️ data ~${Math.round(ageH)} ghante old (site kholne par taaza hota hai)` : ''}`);
     }
     w.tgLastDate = dateKey; w.tgLastAt = Date.now();
     if (!parts.length) { persist('notify').catch(() => {}); return; }
@@ -921,7 +921,7 @@ function pageLinkFor(option, query) {
   const t = String(option || '').trim();
   if (!t) return '';
   if (/^sheet:/i.test(t)) return `#/sheet/${encodeURIComponent(t.replace(/^sheet:\s*/i, '').trim())}`;
-  // GV wale options pehle — warna "GV Stock Find" generic /stock par chala jaata.
+  // GV wale options ago — warna "GV Stock Find" generic /stock par chala jaata.
   if (/gv\s*stock/i.test(t)) return '#/gvStock';
   if (/gv\s*trend/i.test(t)) return '#/gvTrend';
   if (/gv\s*performance/i.test(t)) return '#/gvPerformance';
@@ -1060,7 +1060,7 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
         const c = row.c || [];
         const tab = String((c[0] && c[0].v) || '').trim().toLowerCase();
         const v = gvCellTime(c[1]);
-        // "Tracking since ..." = abhi koi change nahi mila → skip
+        // "Tracking since ..." = abhi koi change not found → skip
         if (tab && v && /\d{4}/.test(v) && !/^tracking/i.test(v)) trackerLog[tab] = v;
       });
     } catch { /* tab nahi hai — optional */ }
@@ -1085,7 +1085,7 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
   }
   const store = new AppsScriptStore({ url: url0, secret: secret0 });
   store.timeoutMs = 40000; store.attempts = 2; store.label = 'Sheet freshness';
-  // ⏱️ v220 — Apps Script dheema ho to 15s se zyada nahi rukte: gviz + import-log wala jawab turant, baaki peeche se cache me aa jata hai
+  // ⏱️ v220 — Apps Script dheema ho to 15s se zyada nahi rukte: gviz + import-log wala jawab turant, remaining peeche se cache me aa jata hai
   const metaP = Promise.all(['ff', 'gv'].map(async (src) => {   // dono spreadsheets parallel
     const mine = items.filter((i) => i.source === src);
     const id = idOf(src);
@@ -1112,12 +1112,12 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
     t.importAt = it.importAt || '';
     t.importFrom = it.importFrom || '';
   });
-  // v3.125.497 — kis tab ka time nahi mila aur kyun (Render logs me ek line, 10 min me ek baar)
+  // v3.125.497 — kis tab ka tinot found in aur kyun (Render logs me ek line, 10 min me ek baar)
   try {
     const miss = items.filter((i) => !i.importAt).map((i) => `${i.source}|${i.tab}${(out.tabs[i.key] && out.tabs[i.key].error) ? ` [as-err: ${String(out.tabs[i.key].error).slice(0, 80)}]` : ''}`);
     if (miss.length && Date.now() - (computeSheetFreshness._lw || 0) > 600e3) {
       computeSheetFreshness._lw = Date.now();
-      console.warn(`⏱ freshness: time nahi mila → ${miss.join(', ')} · keys imports=${Object.keys(imports).length} arrivals=${Object.keys(arrivals).length} tracker=${Object.keys(trackerLog).join('/')} · diag=${JSON.stringify(out.diag || {}).slice(0, 200)}`);
+      console.warn(`⏱ freshness: tinot found in → ${miss.join(', ')} · keys imports=${Object.keys(imports).length} arrivals=${Object.keys(arrivals).length} tracker=${Object.keys(trackerLog).join('/')} · diag=${JSON.stringify(out.diag || {}).slice(0, 200)}`);
     }
   } catch { /* optional */ }
   return out;
@@ -1664,7 +1664,7 @@ class GvizCache extends Map {
     const old = super.get(key);
     if (old !== undefined) { this.bytes -= GvizCache.sizeOf(old); super.delete(key); }   // delete + set → insertion order = recency
     const size = GvizCache.sizeOf(entry);
-    if (size > MAX_CACHE_BYTES / 2) return this;   // akela entry cap ke aadhe se bada → cache me nahi (baaki entries na nikalein)
+    if (size > MAX_CACHE_BYTES / 2) return this;   // akela entry cap ke aadhe se bada → cache me nahi (remaining entries na nikalein)
     super.set(key, entry);
     this.bytes += size;
     while (this.bytes > MAX_CACHE_BYTES && this.size > 1) this.delete(this.keys().next().value);
@@ -1873,7 +1873,7 @@ async function fetchUpstream(url, opts) {
     return { status: response.status, body };
   } finally { clearTimeout(timer); gvizRelease(); }
 }
-const PL_STALE_MS = 6 * 3600e3;   // personal pages: 6 ghante tak purana data turant, refresh peeche se
+const PL_STALE_MS = 6 * 3600e3;   // personal pages: 6 ghante tak old data turant, refresh peeche se
 const fetchPersonalCached = (url, options) => fetchUpstreamCached(url, { staleMs: PL_STALE_MS, ...(options || {}) });
 
 /** Reuse the gviz proxy cache for server-rendered personal pages (and stale data if Google blips). */
@@ -1883,7 +1883,7 @@ async function fetchUpstreamCached(url, options) {
   // shorter per-query age so a long CACHE_SECONDS value never freezes GV's "today" number.
   const maxAgeMs = options && options.maxAgeMs !== undefined ? Math.max(0, Number(options.maxAgeMs) || 0) : cacheMs();
   if (hit && Date.now() - hit.at < maxAgeMs) return { status: hit.status || 200, body: hit.body, cached: true };
-  // ⚡ v3.79 — stale-while-revalidate (personal /p/ pages): purana data turant do, naya background me lao.
+  // ⚡ v3.79 — stale-while-revalidate (personal /p/ pages): old data turant do, naya background me lao.
   if (hit && options && options.staleMs && Date.now() - hit.at < options.staleMs) {
     if (!inflight.has(url) && !gvizCooldownActive()) {
       const bg = fetchUpstream(url, options).finally(() => inflight.delete(url));
@@ -1895,14 +1895,14 @@ async function fetchUpstreamCached(url, options) {
     }
     return { status: hit.status || 200, body: hit.body, cached: true, stale: true };
   }
-  // Rate-limit cooldown me Google ke paas jaana hi nahi — jo cache me hai wahi sahi.
+  // Rate-limit cooldown me Google with jaana hi nahi — jo cache me hai wahi sahi.
   if (hit && gvizCooldownActive()) return { status: hit.status || 200, body: hit.body, cached: true, stale: true };
   try {
     let job = inflight.get(url);
     if (!job) { job = fetchUpstream(url, options).finally(() => inflight.delete(url)); inflight.set(url, job); }
     const out = await job;
     if (out.rateLimited) {
-      // Kabhi bhi rate-limit page cache me nahi jaata; purana accha data hi mileyga.
+      // Kabhi bhi rate-limit page cache me nahi jaata; old accha data hi mileyga.
       if (hit) return { status: hit.status || 200, body: hit.body, cached: true, stale: true, rateLimited: true, retryAfterMs: out.retryAfterMs };
       return out;
     }
@@ -2374,7 +2374,7 @@ async function gvTodayFeed(force, opts) {
       catch (err) { console.warn('GV direct API failed — sheet fallback:', err && err.message); }
     }
     let lastErr = null;
-    // ⏱️ v3.125.397 — DELTA load: aaj ke jitne rows pehle aa chuke (time T tak) wo save; agle round me sirf T ke baad ke naye rows (offset) —
+    // ⏱️ v3.125.397 — DELTA load: aaj ke jitne rows ago aa chuke (time T tak) wo save; agle round me sirf T ke baad ke naye rows (offset) —
     // edits (status badlav) pakadne ke liye har GV_DELTA_FULL_MS me poora refresh.
     const dKey = `${day}|${select}|${classMapVersion}`;
     const dBase = (!force && gvDelta.key === dKey && gvDelta.rows.length && Date.now() - gvDelta.fullAt < GV_DELTA_FULL_MS) ? gvDelta : null;
@@ -2541,7 +2541,7 @@ async function todayFeed(force) {
       const vrnCounts = await vrnCountsP;
       const classes = Object.keys(detailClasses).length ? detailClasses : today.reduce((acc, r) => { acc[r.cls] = (acc[r.cls] || 0) + r.n; return acc; }, {});
       const total = detailTotal || sum(today);
-      // 🎯 Expected today = pichhle 4 same-weekday ka average (pichhla mahina bhi shaamil), aaj se pehle wale din.
+      // 🎯 Expected today = pichhle 4 same-weekday ka average (last month bhi shaamil), aaj se pehle wale din.
       const weekdayAvg = (() => {
         const keys = Object.keys(series).filter((k) => k < day).sort().reverse();
         if (!keys.length) return null;
@@ -2860,7 +2860,7 @@ function deltaText(delta) {
 //
 // ⚠️ VAPID keys DURABLE honi chahiye. Ek browser subscription us applicationServerKey se bandhi hoti
 // hai jis key se wo bani thi — keypair badalte hi push service har message ko 403 se reject kar deta
-// hai aur phone ke notification panel me kuch nahi aata (in-app bell chalta rehta hai kyunki wo poll
+// hai aur phone ke notification panel me nothing aata (in-app bell chalta rehta hai kyunki wo poll
 // karta hai). Render par DATA_DIR CONTAINER ki disk hai — har deploy / free-tier spin-down par mit
 // jaati hai — jabki users + notifications durable store (Apps Script sheet) me rehte hain. Isliye
 // keys is order me resolve hoti hain:
@@ -2874,7 +2874,7 @@ const PUSH_TTL = String(Math.min(2419200, Math.max(60, Number(process.env.PUSH_T
 // 4xx = subscription ya key kharab → drop karo taaki device fresh subscribe kare. 5xx/network = retry.
 // ⚠️ 401/403 is list me JAAN-BOOJH kar nahi hain: wo push-service ki auth/header complaint bhi ho
 // sakti hai (server config problem) — aisi halat me subscription drop karna galat hai, warna phone
-// "permission granted par subscription active nahi" wale loop me phans jaata hai. Faisla message se
+// "permission granted par subscription not active" wale loop me phans jaata hai. Faisla message se
 // hota hai (classifyPushFailure) + subscription kis VAPID key se bani thi (sub.vapid) se.
 const PUSH_DEAD_STATUS = new Set([400, 404, 410, 413]);
 // RFC 8292 §2.1 'sub' claim: mailto:/https: contact. FCM + Apple localhost/.local jaise subjects ko
@@ -2915,7 +2915,7 @@ const pushTestLast = new Map(); // /api/push/test rate limit (per user)
  * point maangta hai (0x04 || X || Y) — SPKI DER (91 bytes) nahi. Purane build ne DER public key
  * serve ki thi, jisse pushManager.subscribe() "The provided applicationServerKey is not valid"
  * ke saath fail hota tha aur phone ka notification panel hamesha silent rehta tha.
- * Public key HAMESHA private key se derive karo: env / durable store / vapid.json me purana SPKI
+ * Public key HAMESHA private key se derive karo: env / durable store / vapid.json me old SPKI
  * format pada ho to bhi SAME keypair ke saath heal ho jaayega — koi subscription nahi tootti.
  */
 function vapidPublicPoint(keyObject) {
@@ -2969,7 +2969,7 @@ async function saveVapidDurable() {
         await new Promise((r) => setTimeout(r, 1500 * attempt));
       }
     }
-    console.error('⚠️  VAPID keys durable storage me save NAHI ho payi — next deploy par phone ke push toot sakte hain. VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env set karo ya persistent disk lagao.');
+    console.error('⚠️  VAPID keys were NOT saved to durable storage — phone push may break on the next deploy. Set the VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars or attach a persistent disk.');
     return false;
   } catch (err) { console.warn('vapid durable save:', err.message); return false; }
 }
@@ -2981,7 +2981,7 @@ async function loadVapid() {
     try {
       applyVapid(envPub, envPriv);
       vapidSource = 'env'; vapidDurable = true;
-      if (durable && durable.publicKey && durable.publicKey !== vapidKeys.publicKey) console.warn('⚠️  VAPID_*_KEY env stored key se alag hai — phones app kholte hi re-subscribe kar lenge.');
+      if (durable && durable.publicKey && durable.publicKey !== vapidKeys.publicKey) console.warn('⚠️  The VAPID_*_KEY env differs from the stored key — phones will re-subscribe as soon as they open the app.');
       return;
     } catch (err) { console.warn('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY unusable:', err.message); }
   }
@@ -3015,7 +3015,7 @@ async function loadVapid() {
   vapidDurable = STORAGE_BACKEND === 'files';
   writeVapidFile();
   void saveVapidDurable();
-  console.log('📲 VAPID keypair generated — durable storage me save ho raha hai taaki push subscriptions redeploy/restart survive karein.');
+  console.log('📲 VAPID keypair generated — being saved to durable storage so push subscriptions survive redeploys/restarts.');
 }
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
 function hkdfExtract(salt, ikm) { return crypto.createHmac('sha256', salt).update(ikm).digest(); }
@@ -3063,14 +3063,14 @@ function vapidSelfTest() {
   const endpoint = 'https://fcm.googleapis.com/fcm/send/selftest';
   try {
     const bytes = Buffer.from(vapidKeys.publicKey, 'base64url');
-    if (bytes.length !== 65 || bytes[0] !== 4) throw new Error(`public key ${bytes.length} bytes ki hai — browser/push service 65-byte raw point (0x04||X||Y) maangte hain`);
+    if (bytes.length !== 65 || bytes[0] !== 4) throw new Error(`public key ${bytes.length} bytes — the browser/push service needs a 65-byte raw point (0x04||X||Y)`);
     const [h, p, s] = vapidJwt(endpoint).split('.');
     const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: bytes.subarray(1, 33).toString('base64url'), y: bytes.subarray(33, 65).toString('base64url') }, format: 'jwk' });
     if (!crypto.verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url'))) throw new Error('The JWT did not verify against its own public key (keypair corrupt)');
     const claims = JSON.parse(Buffer.from(p, 'base64url').toString());
     if (claims.aud !== 'https://fcm.googleapis.com') throw new Error('The JWT aud claim is not the push service origin');
     if (!/^(mailto:|https:)/.test(claims.sub)) throw new Error(`The JWT sub claim must be mailto:/https:, got: ${claims.sub}`);
-    if (/localhost|\.local$/i.test(claims.sub)) throw new Error(`sub claim "${claims.sub}" localhost jaisa hai — FCM/Apple ise 403 BadJwtToken dete hain (VAPID_SUBJECT env set karo)`);
+    if (/localhost|\.local$/i.test(claims.sub)) throw new Error(`sub claim "${claims.sub}" looks like localhost — FCM/Apple return 403 BadJwtToken for it (set the VAPID_SUBJECT env)`);
     const headers = vapidHeaders(endpoint, pushAuthScheme);
     if (pushAuthScheme === 'legacy' && !headers['Crypto-Key']) throw new Error('legacy scheme me Crypto-Key header missing');
     if (pushAuthScheme !== 'legacy' && !/k=/.test(headers.Authorization)) throw new Error('vapid scheme me public key (k=) missing — push service 403 degi');
@@ -3146,9 +3146,9 @@ function publicWorkspaceUser(username) {
 // 🏷️ Tag Requests — durable helpers (v3.50)
 // ---------------------------------------------------------------------------------------------
 // Requests `db.notify.workspace.tagRequests` me hi rehti hain (koi naya storage kind nahi). Notify
-// ek hi record me save hota hai, isliye ek purana/stale process apna snapshot likh kar nayi requests
+// ek hi record me save hota hai, isliye ek old/stale process apna snapshot likh kar nayi requests
 // uda sakta hai (Render deploy overlap me yahi hua tha). Yahan wale helpers: cap, id-wise MERGE
-// (kabhi delete nahi) aur ⏪ sheet-history se recovery — taaki gayab requests wapas layi ja sakein.
+// (kabhi delete nahi) aur ⏪ sheet-history se recovery — taaki gayab requestsrestored ja sakein.
 const TAG_REQUEST_CAP = 500; // per-agent requests chhoti hoti hain — notify blob ab bhi halka rehta hai
 const tagReqKeyOf = (r) => String((r && r.id) || '').trim();
 /** 🔢 v3.125.533 — Tag Request ka SERIES number (1, 2, 3 …): purani requests ko banne ke order me 1 se, nayi ko agla number. `id` (internal key) nahi badalta. */
@@ -3179,7 +3179,7 @@ function capTagRequests() {
   }
   return before - w.tagRequests.length;
 }
-/** Purani list ko current list me MERGE karo — jo ID pehle se hai use chhod do, kuch delete nahi hota. */
+/** Purani list ko current list me MERGE karo — jo ID pehle is from use chhod do, kuch delete nahi hota. */
 function mergeMissingTagRequests(incoming, { addressBook = null } = {}) {
   const w = workspaceStore();
   const have = new Set(w.tagRequests.map(tagReqKeyOf));
@@ -3265,10 +3265,10 @@ function tagBackupRestore() {
   const merged = mergeMissingTagRequests(missing, { addressBook: bk.addressBook });
   if (merged.added.length) {
     try {
-      recordNotification({ type: 'settings', title: `🛡️ ${merged.added.length} tag request(s) restored from backup`, body: `Missing from the live list — merged id-wise from another backup copy (${merged.added.map(tagReqKeyOf).slice(0, 8).map((id) => `#${id}`).join(', ')}). Kuch delete nahi hua.`, target: 'admin', meta: { source: 'tagdata-backup', link: '#/tagRequest?view=requests' } });
+      recordNotification({ type: 'settings', title: `🛡️ ${merged.added.length} tag request(s) restored from backup`, body: `Missing from the live list — merged id-wise from another backup copy (${merged.added.map(tagReqKeyOf).slice(0, 8).map((id) => `#${id}`).join(', ')}). Nothing was deleted.`, target: 'admin', meta: { source: 'tagdata-backup', link: '#/tagRequest?view=requests' } });
     } catch { /* optional */ }
   }
-  console.warn(`🛡️ tag data backup: ${merged.added.length} request + ${merged.addresses} address wapas merge.`);
+  console.warn(`🛡️ tag data backup: ${merged.added.length} request + ${merged.addresses} addresses merged back.`);
   return merged;
 }
 async function tagBackupGuard() {
@@ -3293,7 +3293,7 @@ async function tagReqStorageWorkspace() {
 }
 
 /**
- * ⏪ v3.50 — APP_STORAGE_HISTORY me jitni saves ke paas notify record hai (nayi pehle).
+ * ⏪ v3.50 — APP_STORAGE_HISTORY me jitni saves with notify record hai (nayi pehle).
  * Ek metadata call + ek ciphertext call (bhaari nahi). Har save ke liye: kitni tag requests,
  * unme se kitni abhi live list me nahi (`missing`) aur chhoti sample list.
  */
@@ -3319,14 +3319,14 @@ async function tagReqHistorySaves({ limit = 6, includeValues = false } = {}) {
     let bestWs = null, bestList = [], firstErr = '';
     for (const e of x.notifies) {
       const d = byRow.get(e.row);
-      if (!d || !d.data) { firstErr = firstErr || 'ciphertext response me nahi aaya (record bada tha)'; continue; }
+      if (!d || !d.data) { firstErr = firstErr || 'no ciphertext in the response (the record was large)'; continue; }
       try {
         const value = sheetsStore.decode('notify', { v: d.version, data: d.data });
         const ws = tagReqWorkspaceOf(value);
         const list = (Array.isArray(ws.tagRequests) ? ws.tagRequests : []).filter(tagReqValid);
         if (list.length >= bestList.length) { bestList = list; bestWs = ws; out.row = e.row; out.bytes = d.bytes || e.bytes || 0; }
       } catch (err) {
-        firstErr = firstErr || (/decrypt/i.test(err.message) ? 'isse alag secret se encrypt hua tha (decrypt nahi hua)' : String(err.message || err));
+        firstErr = firstErr || (/decrypt/i.test(err.message) ? 'it was encrypted with a different secret (not decrypted)' : String(err.message || err));
       }
     }
     if (!bestWs) { out.unavailable = firstErr || 'notify record could not be read'; saves.push(out); continue; }
@@ -3346,7 +3346,7 @@ let tagReqRecoveryInfo = null; // boot scan / UI check ka summary (health + noti
 // 🌐 PUBLIC (bina login) employee Tag Request — v3.27
 // ---------------------------------------------------------------------------------------------
 // Employee link: /tag-request  → koi login/signup nahi, sirf **employee name mandatory**,
-// phir wahi form (agent search + class qty + system check) → submit. Request admin ke paas
+// phir wahi form (agent search + class qty + system check) → submit. Request admin with
 // waise hi pahunchti hai (source: 'public-link') aur Google Sheet sync bhi chalti hai.
 const PUBLIC_TAG_DEFAULTS = {
   enabled: true, showCheck: true, showStock: true, askMobile: true, askOffice: false, askNote: true,
@@ -3392,7 +3392,7 @@ function publicRateOk(ip, limit, windowMs) {
   if (publicRate.size > 5000) for (const [k, v] of publicRate) if (!v.length || now - v[v.length - 1] > 6 * 3600e3) publicRate.delete(k);
   return true;
 }
-/** Public form ko chahiye sirf 3 tarah ke tabs — baaki kuch bhi public gviz se nahi khulta. */
+/** Public form need sirf 3 tarah ke tabs — remaining kuch bhi public gviz se nahi khulta. */
 const PUBLIC_GVIZ_KINDS = new Set(['issuance', 'report', 'gv-report']);
 /** EIR (customer-level ledger: VRN/tag ID) public link se sirf AGGREGATED (group by) khulega. */
 const isAggregateQuery = (tq) => /\bgroup\s+by\b/i.test(String(tq || '')) && /\b(count|sum|avg|min|max)\s*\(/i.test(String(tq || ''));
@@ -3429,7 +3429,7 @@ async function deliverPush(sub, data) {
   // Subscription kis VAPID key se bani thi? Key rotate ho gayi ho to request bhejne se already
   // bata do — push service ka 403 guess karne ki zaroorat nahi (device khud re-subscribe karega).
   if (sub.vapid && sub.vapid !== vapidKeys.publicKey) {
-    return { ok: false, status: 0, error: 'subscription purani VAPID key se bani hai (key rotate hui) — device re-subscribe karega', kind: 'mismatch' };
+    return { ok: false, status: 0, error: 'the subscription was created with an old VAPID key (the key was rotated) — the device will re-subscribe', kind: 'mismatch' };
   }
   let body;
   try { body = encryptPush(sub, data); } catch (err) { return { ok: false, status: 0, error: `encrypt failed: ${err.message}`, kind: 'config' }; }
@@ -3448,7 +3448,7 @@ async function deliverPush(sub, data) {
     if (result.ok) {
       if (scheme !== pushAuthScheme) {
         pushAuthScheme = scheme;
-        console.log(`📲 Push auth scheme "${scheme}" kaam kar gaya — aage ke saare push isi se bhejenge.`);
+        console.log(`📲 Push auth scheme "${scheme}" worked — all further pushes will be sent with it.`);
       }
       return result;
     }
@@ -3461,7 +3461,7 @@ async function deliverPush(sub, data) {
 function handlePushResult(sub, result, extra) {
   const host = hostOf(sub);
   if (result.ok) {
-    if (pushConfigError) { pushConfigError = null; console.log('📲 Push delivery wapas sahi ho gayi — config warning hata di.'); }
+    if (pushConfigError) { pushConfigError = null; console.log('📲 Push delivery is working again — config warning cleared.'); }
     logPushEvent({ username: sub.username, host, status: result.status, ok: true, scheme: result.scheme || pushAuthScheme, ...extra });
     return true;
   }
@@ -3494,7 +3494,7 @@ function pruneStalePushSubs() {
   const removed = arr.length - keep.length;
   if (removed > 0) {
     db.notify.push = keep;
-    console.warn(`📲 ${removed} purani VAPID key wali subscription hata di — ye devices app khulte hi dobara subscribe kar lenge.`);
+    console.warn(`📲 ${removed} removed the subscription with the old VAPID key — these devices will subscribe again as soon as they open the app.`);
     persist('notify').catch(() => {});
   }
   return removed;
@@ -3525,7 +3525,7 @@ function ensureVapidDurable() {
   if (vapidDurable || STORAGE_BACKEND === 'files') return;
   const timer = setInterval(() => {
     if (vapidDurable) { clearInterval(timer); return; }
-    console.warn('📲 VAPID keys abhi durable nahi hain — dobara save karne ki koshish…');
+    console.warn('📲 VAPID keys are not durable yet — trying to save again…');
     void saveVapidDurable();
   }, 60e3);
   timer.unref();
@@ -3668,7 +3668,7 @@ function pushFanout(item) {
     handlePushResult(s, await deliverPush(s, data), { type: item.type, id: item.id });
   })).then(() => persist('notify')).catch(() => {});
 }
-// ---- monthly auto-report: har mahine ki 1–5 tarikh ko pichhle mahine ka FF-vs-GV compare broadcast ----
+// ---- monthly auto-report: har months ki 1–5 tarikh ko pichhle months ka FF-vs-GV compare broadcast ----
 function maybeMonthlyReport() {
   try {
     const now = new Date();
@@ -3897,7 +3897,7 @@ function newIdsData(fresh) {
     newIdsState.promise = buildNewIds().then((d) => { newIdsState.data = d; newIdsState.at = Date.now(); newIdsState.key = key; return d; }).finally(() => { newIdsState.promise = null; });
     newIdsState.promise.catch(() => {});
   }
-  return have && !fresh ? Promise.resolve(have) : newIdsState.promise;   // purana turant, refresh peeche
+  return have && !fresh ? Promise.resolve(have) : newIdsState.promise;   // old turant, refresh peeche
 }
 // ---------------------------------------------------------------------------------------------
 // 👥 v3.125.77 — Multiple Customer ID (Cross Channel): EIR LEGACY_CUSTOMER_ID × month → tag count + issuing agent.
@@ -3912,7 +3912,7 @@ function mcCols() {
     agentId: pick('agentId', 'J'), agentName: pick('agentName', 'L'), master: pick('masterId', 'AU'), status: pick('status', 'Z'), type: pick('type', 'P'),
     first: pick('customerFirst', 'AF'), last: pick('customerLast', 'AH'), corp: pick('corpName', 'AI'), tlName: pick('tlName', 'AW') };
 }
-/** Sequential gviz pages (heavyScanChain ke peeche nahi — stock scan chal raha ho tab bhi chale). onRows(rows, at). */
+/** Sequential gviz pages (heavyScanChain ke peeche nahi — stock scan running ho tab bhi chale). onRows(rows, at). */
 async function mcPages(sheetId, sheet, select, where, onRows, label) {
   const PAGE = 25000;
   for (let page = 0; page < 40; page++) {
@@ -4028,7 +4028,7 @@ async function mcPackLoad() {
     const s = db.settings || {}; const key = JSON.stringify([s.sheetId, s.eirSheet, s.gvSheetId, mcCols()]);
     if (!r || !r.obj || r.head.key !== key || mcState.data) return false;
     mcState.data = r.obj; mcState.at = Number(r.head.at) || Date.now(); mcState.key = key;
-    console.log('multi-customer: Sheet snapshot se turant load');
+    console.log('multi-customer: loaded instantly from the Sheet snapshot');
     return true;
   } catch { return false; }
 }
@@ -4036,7 +4036,7 @@ function multiCustomerData(fresh) {
   const s = db.settings || {};
   const key = JSON.stringify([s.sheetId, s.eirSheet, s.gvSheetId, mcCols()]);
   const have = mcState.data && mcState.key === key ? mcState.data : null;
-  const stale = have && Date.now() - mcState.at > 6 * 3600e3;   // v3.125.544 — build ~6 min leta hai: purana turant, naya 6 h baad peeche
+  const stale = have && Date.now() - mcState.at > 6 * 3600e3;   // v3.125.544 — build ~6 min leta hai: old turant, naya 6 h baad peeche
   if (have && !fresh && !stale) return Promise.resolve(have);
   if (!mcState.promise) {
     mcState.error = ''; mcState.progress = 'start';
@@ -4049,7 +4049,7 @@ function multiCustomerData(fresh) {
 }
 // ---------------------------------------------------------------------------------------------
 // 📷 v3.125.442 — PUBLIC SCAN INFO: Tag Request link ke "Barcode Scan" tab ke liye ek barcode ka poora data
-// (stock / kis agent me map / issued / dispatch). Sirf wahi fields jo office employee ko chahiye — VRN / customer nahi.
+// (stock / kis agent me map / issued / dispatch). Sirf wahi fields jo office employee need — VRN / customer nahi.
 // ---------------------------------------------------------------------------------------------
 const scanInfoCache = new Map();    // code(16 digit) → { at, info }
 const scanEirCache = new Map();     // tagId → { at, row|null }
@@ -4124,7 +4124,7 @@ async function scanInfoServer(codes) {
   todo.forEach((b, i) => {
     const st = stock[i], is = tagOf[i] ? eir.get(tagOf[i]) : null;
     let info;
-    if (is) info = { k: 'iss', label: '✅ Issued', cls: is.cls, agent: is.agent, agentId: is.agentId, tl: is.tl, date: is.date, ch: is.ch, note: `${is.ch}${st ? ' · StockDataa me bhi hai' : inferred[i] ? ' · tag ID anumaanit' : ''}${is.type ? ' · ' + is.type : ''}` };
+    if (is) info = { k: 'iss', label: '✅ Issued', cls: is.cls, agent: is.agent, agentId: is.agentId, tl: is.tl, date: is.date, ch: is.ch, note: `${is.ch}${st ? ' · Also in StockDataa' : inferred[i] ? ' · tag ID anumaanit' : ''}${is.type ? ' · ' + is.type : ''}` };
     else if (st) {
       const gvA = st.gvAgent || '', mapIn = st.mapIn || '';
       const ffMapped = !!st.agent, gvMapped = mapIn === 'gv' || mapIn === 'both';
@@ -4134,7 +4134,7 @@ async function scanInfoServer(codes) {
     info.tagId = tagOf[i] || '';
     const d = disp && disp[i];
     if (d) { const parts = []; ['ff', 'gv'].forEach((ch) => (d[ch] || []).slice(0, 1).forEach((e) => parts.push(`${parts.length || (d.ff && d.ff.length && d.gv && d.gv.length) ? ch.toUpperCase() + ' · ' : ''}${e.date ? String(e.date).slice(0, 10) : ''} ${e.agent || ''}${e.agentId ? ' (' + e.agentId + ')' : ''}`.trim()))); info.dispatch = parts.join(' | '); } else info.dispatch = '';
-    if (eirLate && !is) { info.recheck = true; out[b] = info; return; }   // issued-check baaki — cache mat karo, client 2 s me dobara poochhega
+    if (eirLate && !is) { info.recheck = true; out[b] = info; return; }   // issued-check remaining — cache mat karo, client 2 s me dobara poochhega
     scanInfoCache.set(b, { at: Date.now(), info }); out[b] = info;
   });
   if (scanInfoCache.size > 3000) scanInfoCache.clear();
@@ -4202,7 +4202,7 @@ async function multiCustomerTags(ids) {
 // ---------------------------------------------------------------------------------------------
 // 📒 Dispatch ledger — IDFC Stock Sheet (FF) + GV Stock Sheet(s): First–Last barcode ranges → interval index.
 const LEDGER_TTL = 30 * 60e3;   // Google gviz rate-limit (429) se bachne ke liye 30 min
-const ledgerState = { at: 0, index: null, promise: null, key: '', errors: {}, counts: {}, retryAt: 0, good: {}, perm: {} };   // perm = private/404 sheet (dobara-dobara retry nahi)   // good = source id → last successful rows (fail hone par purana data rahe)
+const ledgerState = { at: 0, index: null, promise: null, key: '', errors: {}, counts: {}, retryAt: 0, good: {}, perm: {} };   // perm = private/404 sheet (dobara-dobara retry nahi)   // good = source id → last successful rows (fail hone par old data rahe)
 const ledgerSources = () => {
   const raw = (db.settings && db.settings.stockLedger) || {};
   const cfg = {};
@@ -4237,7 +4237,7 @@ async function withLedgerLetters(src, fn) {
 }
 const ledgerErrText = (src, err) => {
   const msg = String((err && err.message) || err);
-  return /\b40[13]\b/.test(msg) ? `${src.label}: sheet PRIVATE hai (Google ${/401/.test(msg) ? 401 : 403}) — Set Share → General access → "Anyone with the link" → Viewer`
+  return /\b40[13]\b/.test(msg) ? `${src.label}: the sheet is PRIVATE (Google ${/401/.test(msg) ? 401 : 403}) — Set Share → General access → "Anyone with the link" → Viewer`
     : /\b404\b/.test(msg) ? `${src.label}: sheet / gid not found (404) — check the link`
     : /429|rate|limit/i.test(msg) ? `${src.label}: Google Sheets rate-limit (429) — thodi der baad khud retry hoga`
     : `${src.label}: ${msg.slice(0, 160)}`;
@@ -4278,7 +4278,7 @@ async function ledgerDirect(barcodes) {
       const ck = `${src.id}|${src.sheetId}|${src.gid}|${src.tab}|${lo}|${hi}`;
       const hit = ledgerDirectCache.get(ck);
       if (hit && Date.now() - hit.at < 10 * 60e3) { for (const e of hit.rows) entries[src.ch].push(e); sourcesOk[src.id] = true; continue; }
-      // ⚡ v424 — 10 min–6 ghante purana jawab turant do, naya peeche se (stale-while-revalidate): dobara check instant
+      // ⚡ v424 — 10 min–6 ghante old jawab turant do, naya peeche se (stale-while-revalidate): dobara check instant
       const stale = hit && Date.now() - hit.at < 6 * 3600e3;
       if (stale) { for (const e of hit.rows) entries[src.ch].push(e); sourcesOk[src.id] = true; hit.at = Date.now() - 9.5 * 60e3; }
       const runJob = (async () => {
@@ -4388,7 +4388,7 @@ function ledgerAggLoadDisk() {
     }
     ledgerAggState.data = { byCh, errors: j.errors || {}, counts: j.counts || {} };
     ledgerAggState.key = j.key; ledgerAggState.at = j.at;
-    console.log(`dispatch aggregate: disk cache se (${Math.round((Date.now() - j.at) / 60e3)} min purana)`);
+    console.log(`dispatch aggregate: disk cache se (${Math.round((Date.now() - j.at) / 60e3)} min old)`);
     return true;
   } catch (err) { console.warn('dispatch aggregate disk load:', err.message); return false; }
 }
@@ -4546,7 +4546,7 @@ async function ledgerAggSnapLoad() {
     ledgerAggState.data = { byCh, errors: j.errors || {}, counts: j.counts || {} };
     ledgerAggState.key = key; ledgerAggState.at = head.at;
     ledgerAggSave(ledgerAggState.data, key);   // /tmp me bhi (agla restart aur tez)
-    console.log(`dispatch aggregate: sheet snapshot se (${Math.round((Date.now() - head.at) / 60e3)} min purana)`);
+    console.log(`dispatch aggregate: sheet snapshot se (${Math.round((Date.now() - head.at) / 60e3)} min old)`);
     return true;
   } catch (err) { console.warn('dispatch snapshot load:', String(err && err.message || err).slice(0, 200)); return false; }
 }
@@ -4612,19 +4612,19 @@ function ledgerIndex(fresh) {
     }).catch((err) => { ledgerState.errors = { all: String((err && err.message) || err).slice(0, 200) }; ledgerState.retryAt = Date.now() + 5 * 60e3; return ledgerState.index; })
       .finally(() => { ledgerState.promise = null; });
   }
-  return have && !fresh ? Promise.resolve(have) : ledgerState.promise;   // purana index turant, refresh peeche
+  return have && !fresh ? Promise.resolve(have) : ledgerState.promise;   // old index turant, refresh peeche
 }
 // ---------------------------------------------------------------------------------------------
 // 🧓 Stock ageing (v3.31) — StockDataa + Tag Assignment ek baar padh kar compact index (10 min cache).
 // Browser ab 1 lakh rows download nahi karta; har drawer / page sirf agent-TL ke bucket counts leta hai.
 // ---------------------------------------------------------------------------------------------
-const STOCK_AGE_TTL = 30 * 60e3;   // 📉 v3.74: 10 → 30 min — har rebuild poora StockDataa + Tag Assignment padhta hai                 // index itna purana ho to background me refresh (purana turant serve hota hai)
+const STOCK_AGE_TTL = 30 * 60e3;   // 📉 v3.74: 10 → 30 min — har rebuild poora StockDataa + Tag Assignment padhta hai                 // index itna old ho to background me refresh (old turant serve hota hai)
 const STOCK_AGE_ERROR_RETRY_MS = Math.max(0, Number(process.env.STOCK_AGE_ERROR_RETRY_MS ?? 30e3));   // fail / adhura index mila → itni der baad dobara koshish (10 min nahi!)
 const STOCK_AGE_PAGE_ROWS = Math.max(1, Number(process.env.STOCK_AGE_PAGE_ROWS) || 15000);
 const SCAN_PAGE_TIMEOUT_MS = Math.max(20000, Number(process.env.SCAN_PAGE_TIMEOUT_MS) || 100000);
 const STOCK_AGE_MAX_PAGES = 60;                   // 60 × 25k = 15 lakh rows — safety cap
 const STOCK_AGE_PAGE_WINDOW = Math.max(1, Math.min(6, Number(process.env.STOCK_AGE_PAGE_WINDOW) || 3));   // ek saath itne pages in-flight
-const STOCK_AGE_CHUNK = 4000;                     // itni rows ke baad event loop ko saans (health check / baaki users na atkein)
+const STOCK_AGE_CHUNK = 4000;                     // itni rows ke baad event loop ko saans (health check / remaining users na atkein)
 // /api/stock-age itne ms se zyada request ko latka kar nahi rakhta: tab `{ pending: true }` deta hai aur build peeche chalta rehta
 // hai — browser poll karta hai (pehle request 45-60 s tak ghoomti thi aur Summary / drawers ka spinner kabhi khatam nahi hota tha).
 const STOCK_AGE_WAIT_MS = Math.max(0, Number(process.env.STOCK_AGE_WAIT_MS ?? 20000));
@@ -4705,7 +4705,7 @@ async function eirAutoDetect(opts) {
 }
 
 // ⚡ v3.125.47 — background scans (stock index, dispatch ledger, mapping) ek saath max BG_SCAN_SLOTS Google requests;
-// baaki gviz slots hamesha user ki sheets ke liye khaali (pehle boot par user queries 55 s timeout hoti thi).
+// remaining gviz slots hamesha user ki sheets ke liye khaali (pehle boot par user queries 55 s timeout hoti thi).
 const BG_SCAN_SLOTS = Math.max(1, Math.min(GVIZ_CONCURRENCY - 1, Number(process.env.BG_SCAN_SLOTS) || 2));
 const bgScanGate = { active: 0, queue: [] };
 async function bgScanAcquire() {
@@ -4757,7 +4757,7 @@ async function gvizPageServerInner(params, sheet) {
 /** Tab ko STOCK_AGE_PAGE_ROWS ke pages me padho; har page `onPage(rows, at)` ko milta hai (poora sheet ek saath memory me nahi).
  *  Pages 3-ke-window me parallel aate hain par PROCESS hamesha order me hote hain (ageing ka raw order stable rahe). */
 // 🛡️ v241 — ek waqt me sirf EK bada sheet-scan (stock-age FF/GV, FASTag mapping …). Pehle 2–3 scan saath chalte the
-// (purana + naya index + raw pages) → 512 MB limit cross → OOM → 502. Ab line se chalte hain; peak memory ~aadha.
+// (old + naya index + raw pages) → 512 MB limit cross → OOM → 502. Ab line se chalte hain; peak memory ~aadha.
 let heavyScanChain = Promise.resolve();
 function gvizPagesServer(...args) {
   const run = heavyScanChain.then(() => gvizPagesServerRaw(...args));
@@ -4919,7 +4919,7 @@ const FF_SNAP_FIELDS = ['tagId', 'barcode', 'cls', 'bcDate', 'agentId', 'agentNa
 const GV_SNAP_FIELDS = ['cls', 'tagId', 'serial', 'status', 'agentId', 'agentName', 'tlId', 'tlName', 'date'];
 const STOCK_SNAP_FILE = path.join(process.env.TMPDIR || '/tmp', 'ff-stock-snap-v1.gz');
 const STOCK_SNAP_TAB = 'CACHE_STOCK';
-const STOCK_SNAP_ON = process.env.STOCK_SNAP ? process.env.STOCK_SNAP !== '0' : !!process.env.RENDER;   // local tests me band (purana snapshot test data na bigade)
+const STOCK_SNAP_ON = process.env.STOCK_SNAP ? process.env.STOCK_SNAP !== '0' : !!process.env.RENDER;   // local tests me band (old snapshot test data na bigade)
 const snapCell = (v) => String(v == null ? '' : v).replace(/[\t\n\r]/g, ' ');
 function stockSnapRecorder() {
   let gz = zlib.createGzip({ level: 6 }); const bufs = []; let dead = false;
@@ -4939,7 +4939,7 @@ async function stockSnapSave(gz) {
   const parts = []; for (let i = 0; i < b64.length; i += SNAP_CHUNK) parts.push(b64.slice(i, i + SNAP_CHUNK));
   if (parts.length > 600) { console.warn(`stock snapshot: ${Math.round(b64.length / 1048576)} MB — too large for the sheet, /tmp only`); return; }
   const prevN = stockSnapLastParts;
-  // pehle data rows (20 ek call me), phir header — beech me crash ho to purana header naye adhure data ko point na kare
+  // pehle data rows (20 ek call me), phir header — beech me crash ho to old header naye adhure data ko point na kare
   try {
     await sheetsStore.call('writecells', { spreadsheetId: '', tab: STOCK_SNAP_TAB, column: 'A', writes: [{ row: 1, value: '' }] });
     for (let i = 0; i < parts.length; i += 20) {
@@ -5003,7 +5003,7 @@ function stockSnapLoad() {
     stockAgeState.verSig = meta.ver || '';
     if (!existsSync(STOCK_SNAP_FILE)) { try { writeFileSync(STOCK_SNAP_FILE, zlib.gzipSync(text)); writeFileSync(`${STOCK_SNAP_FILE}.json`, JSON.stringify(meta)); } catch { /* optional */ } }
     setTimeout(() => { try { stockSerialIndex(stockAgeState.index); } catch { /* optional */ } }, 2000).unref?.();
-    console.log(`stock index: snapshot se (${Math.round((Date.now() - meta.at) / 60e3)} min purana · FF ${nf} · GV ${ng})`);
+    console.log(`stock index: snapshot se (${Math.round((Date.now() - meta.at) / 60e3)} min old · FF ${nf} · GV ${ng})`);
     setImmediate(() => { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } });
     return true;
   })().catch((err) => { console.warn('stock snapshot load:', String(err && err.message || err).slice(0, 160)); return false; })
@@ -5017,14 +5017,14 @@ function startStockAgeBuild(key) {
   stockAgeState.key = key;
   try { stockAgeState.verSig = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => dailySig(t.key)).join('|'); } catch { /* optional */ }
   stockAgeState.startedAt = Date.now();
-  // 🧠 v3.125.109 — purana index + naya scan saath = 470 MB+ → memory guard restart → boot par phir rebuild (6 Nov loop).
-  // Memory zyada ho to scan se pehle purana index chhod do (beech me requests "pending"; fail par /tmp snapshot wapas).
+  // 🧠 v3.125.109 — old index + naya scan saath = 470 MB+ → memory guard restart → boot par phir rebuild (6 Nov loop).
+  // Memory zyada ho to scan se pehle old index chhod do (beech me requests "pending"; fail par /tmp snapshot wapas).
   try {
     if (typeof globalThis.gc === 'function') globalThis.gc();   // snapshot load ka kachra pehle saaf, phir naapo
     const rssMb = process.memoryUsage().rss / 1048576;
-    // purana index rakhna behtar (scan me kai minute — beech me sab "pending"); sirf sach me tight ho tab chhodo
+    // old index rakhna behtar (scan me kai minute — beech me sab "pending"); sirf sach me tight ho tab chhodo
     if (stockAgeState.index && rssMb > Number(process.env.STOCK_REBUILD_DROP_MB || 280)) {
-      console.log(`stock index: rebuild se pehle purana index chhoda (rss ${Math.round(rssMb)} MB)`);
+      console.log(`stock index: released the old index before rebuild (rss ${Math.round(rssMb)} MB)`);
       try { stockSerialIndex(stockAgeState.index); } catch { /* optional */ }   // chhodne se pehle chhota count-index bana lo
       stockAgeState.index = null;   // serial index (chhota, ~5 MB) rakho — dispatch Issued / Stock rebuild ke dauran bhi turant
       if (typeof globalThis.gc === 'function') globalThis.gc();
@@ -5037,12 +5037,12 @@ function startStockAgeBuild(key) {
     if (!prev && (err.ff || err.gv) && STOCK_SNAP_ON) {
       stockAgeState.error = [err.ff && `FF: ${err.ff}`, err.gv && `GV: ${err.gv}`].filter(Boolean).join(' · ');
       stockAgeState.retryAt = Date.now() + STOCK_AGE_ERROR_RETRY_MS;
-      // purana chhoda tha aur scan fail → kal wala snapshot (kuch nahi se behtar)
+      // old chhoda tha aur scan fail → kal wala snapshot (nothing se behtar)
       return stockSnapLoad().then((ok) => (ok && stockAgeState.index ? stockAgeState.index : next));
     }
     let index = next;
     if (prev) {
-      // Fail hui side ke liye purana (accha) data rakho — Google ke ek blip par ageing blank / adhuri na ho.
+      // Fail hui side ke liye old (accha) data rakho — Google ke ek blip par ageing blank / adhuri na ho.
       if (err.ff) index = prev;
       else if (err.gv) index = { ...next, gv: prev.gv };
     }
@@ -5066,7 +5066,7 @@ function startStockAgeBuild(key) {
   stockAgeState.promise = job;
   return job;
 }
-/** Stock ageing index. Stale-while-revalidate: ready index turant milta hai (purana ho to background me refresh),
+/** Stock ageing index. Stale-while-revalidate: ready index turant milta hai (old ho to background me refresh),
  *  sirf pehli baar (ya fresh=1) build ka intezaar karna padta hai. */
 /** ⚡ v193 — Mapping API ke liye shared adaptive concurrency gate (AIMD): +1 har 8 safal calls, aadha throttle par. */
 const mappingGate = (() => {
@@ -5342,7 +5342,7 @@ async function stockAgeIndex(fresh) {
   const have = stockAgeState.index && stockAgeState.key === key ? stockAgeState.index : null;
   if (have && !fresh) {
     const partial = !!(have.errors && Object.keys(have.errors).length);
-    // v3.125.101 — stock sheets ka version pata ho to sirf badalne par (max 26 h); warna purana 30-min TTL
+    // v3.125.101 — stock sheets ka version pata ho to sirf badalne par (max 26 h); warna old 30-min TTL
     const vs = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => dailySig(t.key)).join('|');
     const verKnown = vs && !vs.split('|').some((x) => !x);
     if (verKnown && String(stockAgeState.verSig || '').split('|').some((x) => !x)) stockAgeState.verSig = vs;   // index version pata hone se pehle bana tha — dobara mat banao
@@ -5423,7 +5423,7 @@ const mappingStock = (() => {
         const e = sidx.ff.map.get(a.pfx);
         if (e) {
           const i = lowerBound(e.ser, a.n), j = lowerBound(e.ser, b.n + 1);
-          if (j - i > 20000) return { rows: [], error: `Is range me ${j - i} tags hain (max 20000). Range ko chhote parts me baant dein.` };
+          if (j - i > 20000) return { rows: [], error: `Is range me ${j - i} tags (max 20000). Range ko chhote parts me baant dein.` };
           for (let k = i; k < j; k++) { const r = rowAt(node, e.row[k]); if (r) rows.push(r); }
         }
       } else {
@@ -5444,7 +5444,7 @@ const mappingStock = (() => {
   const ffFailed = (ix) => !!(ix && ix.errors && ix.errors.ff && !(ix.ff && rowCount(ix.ff)));
   async function lookup(items, { fresh = false } = {}) {
     let ix = await stockAgeIndex(!!fresh);
-    // FF scan fail (Google rate limit etc.) aur koi purani copy nahi → saaf error (0 rows "nahi mila" jaisa galat nahi)
+    // FF scan fail (Google rate limit etc.) aur koi purani copy nahi → saaf error (0 rows "not found" jaisa galat nahi)
     if (ffFailed(ix) && !fresh) ix = await stockAgeIndex(true);   // koi copy hi nahi → banao (gviz layer khud cooldown ka intezaar karti hai)
     if (ffFailed(ix)) { const e = new Error(`The StockDataa index was not built: ${String(ix.errors.ff).slice(0, 200)}`); e.status = 502; throw e; }
     const out = items.map((item, index) => ({ index, ...resolve(ix, item) }));
@@ -5466,7 +5466,7 @@ const mappingStock = (() => {
 const officeDispState = { at: 0, key: '', data: null, promise: null, err: '', phase: '', t0: 0, pages: 0, officeRows: 0 };
 const isUnassignedName = (v) => { const t = String(v == null ? '' : v).trim().toLowerCase(); return !t || /^(-|--|na|n\/a|nil|none|null|blank|0)$/.test(t) || /not\s*assign|un\s*assign|unalloc|not\s*alloc/.test(t); };
 async function buildOfficeDispatched() {
-  // StockDataa ke saare rows pehle se stock index me (memory / snapshot) — Google par naya heavy query nahi.
+  // StockDataa ke saare rows ago se stock index me (memory / snapshot) — Google par naya heavy query nahi.
   officeDispState.phase = 'stock'; officeDispState.t0 = Date.now();
   const sidx = await stockAgeIndexWithin(60e3, false);
   if (!sidx || !sidx.ff || (sidx.errors && sidx.errors.ff)) throw new Error('The StockDataa index is not ready yet — try again in a while');
@@ -5538,7 +5538,7 @@ async function odSnapLoad() {
     if (!head || head.kind !== 'offdisp') return null;
     const j = JSON.parse(zlib.gunzipSync(Buffer.from(rows.slice(1, 1 + head.n).map((r) => r[0] || '').join(''), 'base64')).toString('utf8'));
     j.rows = j.rows.map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], agentId: a[3], agentName: a[4], ch: a[5], dispDate: a[6], dispAgent: a[7], dispAgentId: a[8], dispCls: a[9], row: a[10], status: a[11], first: a[12], last: a[13], qty: a[14] }));
-    j.builtDay = head.day; console.log(`🌙 office-dispatched snapshot wapas (${j.rows.length} rows, ${head.day})`);
+    j.builtDay = head.day; console.log(`🌙 office-dispatched snapshot restored (${j.rows.length} rows, ${head.day})`);
     return j;
   } catch (err) { officeDispState.err = 'snap load: ' + String((err && err.message) || err).slice(0, 120); return null; }
 }
@@ -5549,7 +5549,7 @@ const clientHealth = { since: Date.now(), errors: [], pages: new Map() };
 const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 2.5 * 1048576, GVIZ_SNAP_AGE = 26 * 3600e3;   // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
 const gvizSnap = { savedAt: 0, loadedAt: 0, loaded: 0, saved: 0, sig: '', err: '' };
 async function gvizSnapSave() {
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') { console.log('💾 gviz snapshot: Sheet storage nahi'); return false; }
+  if (!sheetsStore || typeof sheetsStore.call !== 'function') { console.log('💾 gviz snapshot: no Sheet storage'); return false; }
   const now = Date.now(), list = [];
   for (const [url, e] of cache.entries()) {
     if (!e || !e.gz || !(e.status >= 200 && e.status < 300) || now - e.at > GVIZ_SNAP_AGE) continue;   // 🌙 3h → GVIZ_SNAP_AGE (26h): warna raat ki entries save hi nahi hoti
@@ -5564,7 +5564,7 @@ async function gvizSnapSave() {
     bytes += e.gz.length;
     rows.push([url, e.at, e.status, e.ver || '', e.etag || '', e.rawLen || 0, e.gz.toString('base64')]);
   }
-  if (!rows.length) { console.log(`💾 gviz snapshot: save karne layak entry nahi (cache ${cache.size})`); return false; }
+  if (!rows.length) { console.log(`💾 gviz snapshot: no entry worth saving (cache ${cache.size})`); return false; }
   const sig = rows.map((r) => `${r[0].length}:${r[1]}`).join('|');
   if (sig === gvizSnap.sig) return false;   // kuch naya nahi
   const ok = await durSave(GVIZ_SNAP_TAB, 'gviz', rows, { at: now });
@@ -5582,7 +5582,7 @@ async function gvizSnapLoad() {
     try { cache.set(url, PackedEntry.fromGz({ at: Number(at), status, ver, etag, rawLen, gz: Buffer.from(b64, 'base64') })); n++; } catch { /* skip */ }
   }
   gvizSnap.loadedAt = Date.now(); gvizSnap.loaded = n;
-  if (n) console.log(`💾 gviz cache: ${n} queries Google Sheet snapshot se wapas (restart ke baad turant)`);
+  if (n) console.log(`💾 gviz cache: ${n}queries restored from the Google Sheet snapshot (instantly after restart)`);
   return n;
 }
 // 🧑‍💼 v3.125.413 — PROFILE PACK: roz raat (IST 02:45) ek baar Agents Address ka poora index banta hai + Sheet (CACHE_PROFILE) me durable save.
@@ -5608,7 +5608,7 @@ async function durSave(tab, kind, obj, meta, retried) {
     await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes });
     return true;
   } catch (err) {
-    if (!retried && /nahi mila/i.test(String((err && err.message) || err))) {
+    if (!retried && /not found/i.test(String((err && err.message) || err))) {
       try { if (await durEnsureTab(tab)) return durSave(tab, kind, obj, meta, true); } catch (e2) { profilePack.err = `create ${tab}: ` + String((e2 && e2.message) || e2).slice(0, 120); return false; }
     }
     profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
@@ -5632,7 +5632,7 @@ const ledgerPackInfo = { step: 'idle', err: '', at: 0, saved: false, rows: 0 };
 async function ledgerPackNightly() {
   ledgerPackInfo.step = 'building'; ledgerPackInfo.err = '';
   const idx = await ledgerIndex(true);
-  if (!idx) { ledgerPackInfo.step = 'no-index'; console.warn('📒 ledger pack: index nahi bana', JSON.stringify(ledgerState.errors).slice(0, 200)); return false; }
+  if (!idx) { ledgerPackInfo.step = 'no-index'; console.warn('📒 ledger pack: index was not built', JSON.stringify(ledgerState.errors).slice(0, 200)); return false; }
   const obj = { ff: [], gv: [] };
   for (const src of ledgerSources()) { const g = ledgerState.good[src.id]; if (g && g.rows && obj[src.ch]) for (const e of g.rows) obj[src.ch].push(e); }
   ledgerPackInfo.rows = obj.ff.length + obj.gv.length;
@@ -5656,7 +5656,7 @@ async function profilePackLoad() {
   const r = await durLoad('CACHE_PROFILE', 'profile');
   if (!r || !Array.isArray(r.obj && r.obj.addr)) return false;
   profilePack.addr = r.obj.addr; profilePack.at = r.head.at || Date.now(); profilePack.day = r.head.day || ''; profilePack.viaSnap = true; profilePack.bufs.clear();
-  console.log(`🧑‍💼 profile pack snapshot wapas (${profilePack.addr.length} address, ${profilePack.day})`);
+  console.log(`🧑‍💼 profile pack snapshot restored (${profilePack.addr.length} address, ${profilePack.day})`);
   return true;
 }
 function profilePackBuild(viewFn) {
@@ -5688,7 +5688,7 @@ function profilePackNightly() {
   if (rssMB() > 360) return;   // memory ooncha → 10 min baad dobara
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   if (profilePack.addr && profilePack.day === istDay()) return;
-  if (profilePack.addr && mins < 165) return;   // snapshot hai aur abhi 02:45 se pehle → purana chalega
+  if (profilePack.addr && mins < 165) return;   // snapshot hai aur abhi 02:45 se pehle → old chalega
   profilePackWarm().catch(() => {});
 }
 function officeDispatchedBuild() {
@@ -5714,7 +5714,7 @@ function officeDispatchedNightly() {
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   const d = officeDispState.data;
   if (d && d.builtDay === istDay()) return;
-  if (d && mins < 150) return;   // snapshot hai aur abhi 02:30 se pehle → purana chalega
+  if (d && mins < 150) return;   // snapshot hai aur abhi 02:30 se pehle → old chalega
   officeDispatchedBuild().catch(() => {});
 }
 async function stockSnapshot() {
@@ -5793,7 +5793,7 @@ async function robotEirRows() {
   const rows = [];
   for (const row of table.rows || []) {
     const date = serverDate(serverCell(row, 0)); if (!date) continue;
-    // GV = master ID match; master khaali ho to purana rule: FF TL column = "ApnaPayment Pvt. Ltd." (client channelOf jaisa)
+    // GV = master ID match; master khaali ho to old rule: FF TL column = "ApnaPayment Pvt. Ltd." (client channelOf jaisa)
     const master = String(serverCell(row, 2) == null ? '' : serverCell(row, 2)).trim().replace(/\.0+$/, '');
     const gvTlName = String(e.gvChannelTl || 'ApnaPayment Pvt. Ltd.').trim().toLowerCase();
     const gv = master ? isGvPersonalRow(master) : String(serverCell(row, 4) || '').trim().toLowerCase() === gvTlName;
@@ -5861,7 +5861,7 @@ function robotInsights(rows) {
         const sc = siteCls.get(r.date) || { vc4: 0, vc20: 0, vc5: 0, ff: 0, gv: 0 }; sc[r.cls] += r.n; sc[r.ch] += r.n; siteCls.set(r.date, sc);
       } else if (ym === prev) {
         prevFull += r.n; if (dd <= lastDay) prevSame += r.n;
-        site.set(r.date, (site.get(r.date) || 0) + r.n); // pichle mahine ke din (record ke liye)
+        site.set(r.date, (site.get(r.date) || 0) + r.n); // pichle months ke din (record ke liye)
       }
     }
     // (2) agent / TL — naam wali rows (GV ke naam GV Master se); GV ki aaj ki live rows (last ke baad) nahi
@@ -5893,7 +5893,7 @@ function robotInsights(rows) {
     `This month so far ${rbFmt(all.cur)} · andaaza ${rbFmt(exp)}${g !== null ? ` (last month ${rbFmt(prevFull)}, ${rbPct(g)})` : ''}`,
     prevSame ? `Last month ${lastDay} tareekh tak ${rbFmt(prevSame)} the — ${rbPct(((all.cur - prevSame) / prevSame) * 100)}` : ''
   ]);
-  // 3) high growth / de-growth agents (pichle mahine ke isi din tak se)
+  // 3) high growth / de-growth agents (pichle months ke isi din tak se)
   // 🔎 v3.125.149 — kyon hua? (wajah): kitne din kaam kiya, kaunsi class badli, kab se band
   const whyOf = (a) => {
     const pm = prev, cd = [...a.days.keys()].filter((d) => d.startsWith(cur) && d <= last && a.days.get(d) > 0).length;
@@ -5949,7 +5949,7 @@ function robotInsights(rows) {
     const ds0 = [...a.days.keys()].sort()[0]; if (ds0 && (Date.parse(last) - Date.parse(ds0)) / 864e5 <= 2 && (Date.parse(ds0) - Date.parse(firstDate)) / 864e5 > 20) fresh.push({ a, d: ds0, n: a.cur });
   }
   if (rec.length) push(`rec:${last}`, `🏅 Record toda: ${rec.sort((x, y) => y.v - x.v)[0].a.name}`, rec.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.v)} (pichla best ${rbFmt(x.b)})`)));
-  if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} ${rbFmt(mile[0].th)} paar`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)} paar (abhi ${rbFmt(x.a.cur)})`)));
+  if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} ${rbFmt(mile[0].th)} paar`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)}passed (now ${rbFmt(x.a.cur)})`)));
   if (back.length) push(`back:${last}`, `🔙 Comeback: ${back.sort((x, y) => y.gap - x.gap)[0].a.name} ${back[0].gap} din baad`, back.slice(0, 5).map((x) => line(x.a, `${x.gap} din baad · ${rbFmt(x.v)} tags`)));
   if (fresh.length) push(`new:${last}`, `🎈 Naye agent: ${fresh[0].a.name}`, fresh.slice(0, 5).map((x) => line(x.a, `pehla tag ${rbLbl(x.d)} · ${rbFmt(x.n)}`)));
   // 8) inactive (last month the, is month 0)
@@ -5979,11 +5979,11 @@ function robotInsights(rows) {
     push(`spot:${last}:${a.ch}:${a.name}`, `👤 #${i + 1} ${a.name}${tlOf(a)} · ${chS(a.ch)}`, [
       `This month ${rbFmt(a.cur)} tags — VC4 ${rbFmt(a.vc4)} · VC20 ${rbFmt(a.vc20)} · VC5+ ${rbFmt(a.vc5)}`,
       `Run-rate ${r.toFixed(1)}/din · andaaza ${rbFmt(r * dim)}${g !== null ? ` · last month isi din tak ${rbFmt(a.prevSame)} (${rbPct(g)})` : ''}`,
-      st ? `📦 Stock ${rbFmt(st.t)} (VC4/20 ${rbFmt(st.core)} · VC5+ ${rbFmt(st.comm)})${r > 0 ? ` · ~${Math.round(st.t / r)} din ka` : ''}${st.old ? ` · sabse purana ${st.old} din` : ''}` : '',
+      st ? `📦 Stock ${rbFmt(st.t)} (VC4/20 ${rbFmt(st.core)} · VC5+ ${rbFmt(st.comm)})${r > 0 ? ` · ~${Math.round(st.t / r)} din ka` : ''}${st.old ? ` · oldest ${st.old} din` : ''}` : '',
       `${rbLbl(last)} ko ${rbFmt(a.days.get(last) || 0)} · aakhri tag ${rbLbl(lastTag(a))}`,
       g !== null && Math.abs(g) >= 20 ? whyOf(a).trim() : '',
       (() => { // 💡 sujhaav
-        if (st && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} tag bhejo — stock ${Math.max(0, Math.round(st.t / r))} din me khatam`;
+        if (st && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} send tags — stock ${Math.max(0, Math.round(st.t / r))}days to run out`;
         if (st && st.t === 0 && a.cur) return `💡 Stock is 0 — dispatch immediately (about daily ~${rbFmt(r)})`;
         if (g !== null && g <= -30) return `💡 ${rbPct(g)} neeche — call karke wajah poochho`;
         if (g !== null && g >= 50) return '💡 Zabardast growth — shabaashi do, stock ready rakho';
@@ -6018,9 +6018,9 @@ function robotInsights(rows) {
     const dead = withSt.filter((x) => x.st.t >= 20 && !x.a.cur).sort((x, y) => y.st.t - x.st.t).slice(0, 8);
     if (dead.length) push(`stdead:${last}`, `🪦 Stock pada, issuance 0: ${dead[0].a.name} (${rbFmt(dead[0].st.t)})`, dead.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · last month ${rbFmt(x.a.prev)}`)), '#/stock');
     const old = withSt.filter((x) => x.st.old >= 60).sort((x, y) => y.st.old - x.st.old).slice(0, 8);
-    if (old.length) push(`stold:${last}`, `⏳ Purana stock: ${old[0].a.name} (${old[0].st.old} din)`, old.map((x) => line(x.a, `sabse purana ${x.st.old} din · stock ${rbFmt(x.st.t)}`)), '#/stock');
+    if (old.length) push(`stold:${last}`, `⏳ Old stock: ${old[0].a.name} (${old[0].st.old} din)`, old.map((x) => line(x.a, `oldest ${x.st.old}days · stock ${rbFmt(x.st.t)}`)), '#/stock');
     const lowUse = withSt.filter((x) => x.st.t >= 30 && x.a.cur > 0 && x.a.cur / x.st.t < 0.1).sort((x, y) => x.a.cur / x.st.t - y.a.cur / y.st.t).slice(0, 8);
-    if (lowUse.length) push(`stslow:${last}`, `🐢 Stock is available, issuance is low: ${lowUse[0].a.name}`, lowUse.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · is month sirf ${rbFmt(x.a.cur)}`)), '#/stock');
+    if (lowUse.length) push(`stslow:${last}`, `🐢 Stock is available, issuance is low: ${lowUse[0].a.name}`, lowUse.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · this month only ${rbFmt(x.a.cur)}`)), '#/stock');
     const tlSt = [...tlAgents.entries()].map(([k, L]) => ({ k, name: L[0].tl, ch: L[0].ch, st: L.reduce((m, a) => m + ((stockOf(a) || {}).t || 0), 0), cur: L.reduce((m, a) => m + a.cur, 0) })).filter((x) => x.st).sort((x, y) => y.st - x.st).slice(0, 6);
     if (tlSt.length) push(`sttl:${last}`, `🏬 TL ka stock: ${tlSt[0].name} (${rbFmt(tlSt[0].st)})`, tlSt.map((x) => `• TL ${x.name} · ${chS(x.ch)} — stock ${rbFmt(x.st)} · is month ${rbFmt(x.cur)}`), '#/stock');
   }
@@ -6051,22 +6051,22 @@ function robotInsights(rows) {
   push(`mix:${last}`, `🧮 Class mix: VC4 ${Math.round((all.vc4 / Math.max(1, all.cur)) * 100)}% · VC20 ${Math.round((all.vc20 / Math.max(1, all.cur)) * 100)}% · VC5+ ${Math.round((all.vc5 / Math.max(1, all.cur)) * 100)}%`, [`Commercial (VC20 + VC5+) hissa ${Math.round(shareNow * 100)}%`, `FF: VC4 ${rbFmt(tot.ff.vc4)} · VC20 ${rbFmt(tot.ff.vc20)} · VC5+ ${rbFmt(tot.ff.vc5)}`, `GV: VC4 ${rbFmt(tot.gv.vc4)} · VC20 ${rbFmt(tot.gv.vc20)} · VC5+ ${rbFmt(tot.gv.vc5)}`]);
   // (H) 🎯 andaaza: last month paar karne ke liye roz kitne chahiye
   const left = dim - lastDay;
-  if (prevFull && left > 0) { const need = Math.max(0, prevFull - all.cur); push(`need:${last}`, need ? `🎯 Last month (${rbFmt(prevFull)}) paar karne ko roz ${rbFmt(need / left)} chahiye` : '🎯 Crossed last month total!', [`Abhi ${rbFmt(all.cur)} · ${left} din baaki · abhi ka run-rate ${rbFmt(rate)}/din`]); }
+  if (prevFull && left > 0) { const need = Math.max(0, prevFull - all.cur); push(`need:${last}`, need ? `🎯 To pass last month (${rbFmt(prevFull)}) you need ${rbFmt(need / left)} per day` : '🎯 Crossed last month total!', [`Now ${rbFmt(all.cur)} · ${left} days left · current run-rate ${rbFmt(rate)}/day`]); }
   // (J) 🚨 gadbad pakdo — achanak 0 · achanak bahut zyada · TL ki poori team giri
   const prevDays = (a, n) => { const ds = [...a.days.keys()].filter((d) => d < last).sort().slice(-n); return ds.length ? ds.reduce((m, d) => m + a.days.get(d), 0) / n : 0; };
   const drop0 = A.filter((a) => !(a.days.get(last)) && prevDays(a, 7) >= 8).sort((x, y) => prevDays(y, 7) - prevDays(x, 7)).slice(0, 8);
-  if (drop0.length) push(`anom0:${last}`, `🚨 Achanak 0: ${drop0.length} regular agents ne ${rbLbl(last)} ko kuch nahi kiya`, drop0.map((a) => line(a, `roz ~${rbFmt(prevDays(a, 7))} karte the`)), '#/performance');
+  if (drop0.length) push(`anom0:${last}`, `🚨 Achanak 0: ${drop0.length} regular agents ne ${rbLbl(last)} ko nothing kiya`, drop0.map((a) => line(a, `daily ~${rbFmt(prevDays(a, 7))} karte the`)), '#/performance');
   const spike = A.map((a) => ({ a, v: a.days.get(last) || 0, avg: prevDays(a, 14) })).filter((x) => x.v >= 20 && x.avg > 0 && x.v >= x.avg * 5).sort((x, y) => y.v / y.avg - x.v / x.avg).slice(0, 6);
-  if (spike.length) push(`anomup:${last}`, `🚨 Achanak bahut zyada: ${spike[0].a.name} (${rbFmt(spike[0].v)} vs roz ~${rbFmt(spike[0].avg)})`, spike.map((x) => line(x.a, `${rbFmt(x.v)} · roz ~${rbFmt(x.avg)} (${Math.round(x.v / x.avg)}x) — check karo`)), '#/performance');
+  if (spike.length) push(`anomup:${last}`, `🚨 Sudden spike: ${spike[0].a.name} (${rbFmt(spike[0].v)} vs daily ~${rbFmt(spike[0].avg)})`, spike.map((x) => line(x.a, `${rbFmt(x.v)} · daily ~${rbFmt(x.avg)} (${Math.round(x.v / x.avg)}x)— please check`)), '#/performance');
   const tlFall = [...tlAgents.values()].map((L) => { const v = L.reduce((m, a) => m + (a.days.get(last) || 0), 0), avg = L.reduce((m, a) => m + prevDays(a, 7), 0); return { name: L[0].tl, ch: L[0].ch, v, avg }; }).filter((x) => x.avg >= 20 && x.v < x.avg * 0.4).sort((x, y) => y.avg - x.avg).slice(0, 5);
-  if (tlFall.length) push(`anomtl:${last}`, `🚨 TL team giri: ${tlFall[0].name} (${rbFmt(tlFall[0].v)} vs roz ~${rbFmt(tlFall[0].avg)})`, tlFall.map((x) => `• TL ${x.name} · ${chS(x.ch)} — ${rbLbl(last)} ${rbFmt(x.v)} · roz ~${rbFmt(x.avg)}`), '#/performance');
+  if (tlFall.length) push(`anomtl:${last}`, `🚨 TL team giri: ${tlFall[0].name} (${rbFmt(tlFall[0].v)} vs daily ~${rbFmt(tlFall[0].avg)})`, tlFall.map((x) => `• TL ${x.name} · ${chS(x.ch)} — ${rbLbl(last)} ${rbFmt(x.v)} · daily ~${rbFmt(x.avg)}`), '#/performance');
   // (K) 📋 aaj ke 5 kaam
   const todo = [];
   if (idx) {
     const cov = A.map((a) => ({ a, st: stockOf(a), r: rateOf(a) })).filter((x) => x.st && x.r >= 1 && x.st.t / x.r < 5).sort((x, y) => x.st.t / x.r - y.st.t / y.r);
-    cov.slice(0, 2).forEach((x) => todo.push(`🚚 ${x.a.name}${tlOf(x.a)} ko ~${rbFmt(Math.ceil(x.r * 15 - x.st.t))} tag bhejo (stock ${Math.max(0, Math.round(x.st.t / x.r))} din)`));
+    cov.slice(0, 2).forEach((x) => todo.push(`🚚 ${x.a.name}${tlOf(x.a)} needs ~${rbFmt(Math.ceil(x.r * 15 - x.st.t))} tags sent (stock ${Math.max(0, Math.round(x.st.t / x.r))} days)`));
   }
-  drop0.slice(0, 1).forEach((a) => todo.push(`📞 ${a.name}${tlOf(a)} ko call — roz ~${rbFmt(prevDays(a, 7))} the, ab 0`));
+  drop0.slice(0, 1).forEach((a) => todo.push(`📞 ${a.name}${tlOf(a)} ko call — daily ~${rbFmt(prevDays(a, 7))} the, ab 0`));
   lo.slice(0, 1).forEach((x) => todo.push(`📞 ${x.a.name}${tlOf(x.a)} — ${rbPct(x.g)} neeche, wajah poochho`));
   ina.slice(0, 1).forEach((a) => todo.push(`😴 ${a.name}${tlOf(a)} ko jagao — last month ${rbFmt(a.prev)}, ab 0`));
   if (todo.length) push(`todo:${last}`, `📋 Aaj ke ${Math.min(5, todo.length)} kaam`, todo.slice(0, 5).map((t, i) => `${i + 1}. ${t}`));
@@ -6116,7 +6116,7 @@ async function robotKycItems(ctx) {
   const pc = (o) => (o.n ? Math.round((o.full / o.n) * 100) : 0);
   const items = [], last = ctx.last;
   const P = (key, title, lines) => items.push({ key: `srv:${key}`, title: `🤖 ${title}`, body: lines.filter(Boolean).join('\n').slice(0, 600), link: '#/' });
-  P(`kyc:${last}`, `🪪 KYC is mahine: FF ${pc(ch.ff)}% · GV ${pc(ch.gv)}% full`, [`FF: ${rbFmt(ch.ff.full)}/${rbFmt(ch.ff.n)} full KYC`, `GV: ${rbFmt(ch.gv.full)}/${rbFmt(ch.gv.n)} full KYC`]);
+  P(`kyc:${last}`, `🪪 KYC this month: FF ${pc(ch.ff)}% · GV ${pc(ch.gv)}% full`, [`FF: ${rbFmt(ch.ff.full)}/${rbFmt(ch.ff.n)} full KYC`, `GV: ${rbFmt(ch.gv.full)}/${rbFmt(ch.gv.n)} full KYC`]);
   const A = [...ag.values()].filter((o) => o.n >= 15);
   const low = A.filter((o) => pc(o) < 70).sort((x, y) => y.n - x.n).slice(0, 8);
   if (low.length) P(`kyclow:${last}`, `🪪 Issuance zyada, KYC kam: ${low[0].name} (${pc(low[0])}%)`, low.map((o) => `• ${o.name}${o.tl ? ` (TL ${o.tl})` : ''} — ${rbFmt(o.n)} tags · full KYC ${pc(o)}%`));
@@ -6128,7 +6128,7 @@ async function robotKycItems(ctx) {
 }
 async function robotBrainRun(reason) {
   if (robotBrain.busy) return;
-  if (!vapidKeys) { console.log('🤖 robot brain: push keys (VAPID) nahi'); return; }
+  if (!vapidKeys) { console.log('🤖 robot brain: no push keys (VAPID)'); return; }
   if (feats().robotPush === false) return;
   if (reason !== 'daily' && Date.now() - robotBrain.at < 12 * 60e3) return;
   robotBrain.busy = true; robotBrain.at = Date.now();
@@ -6311,7 +6311,7 @@ async function refreshStockState(force = false) {
       for (let i = 0; i < Math.max(0, keys.length - 400); i++) delete watch.stockHistory[keys[i]];
     }
     const vc4 = Number(ffEntry && ffEntry.vc4 || 0);
-    // 🔴 Cover = FF VC4 stock ÷ is mahine ka avg daily issuance (server ki per-date history se).
+    // 🔴 Cover = FF VC4 stock ÷ this month ka avg daily issuance (server ki per-date history se).
     const daily = watch.daily && typeof watch.daily === 'object' ? watch.daily : {};
     const monthKey = dateKey.slice(0, 7);
     let ffMtd = 0, mtdDays = 0;
@@ -6344,7 +6344,7 @@ async function refreshStockState(force = false) {
     return { stock, cover, band, mtdDays };
   } catch (err) { console.warn('stock state:', err.message); return null; }
 }
-// ---- 🎯 mid-month target check (mahine ki 15–25 tareekh ke beech, ek baar) ----------------------
+// ---- 🎯 mid-month target check (months ki 15–25 tareekh ke beech, ek baar) ----------------------
 async function maybeMidMonthAlert() {
   try {
     if (!db.notify || typeof db.notify !== 'object') db.notify = { items: [], watch: {} };
@@ -6378,14 +6378,14 @@ async function maybeMidMonthAlert() {
         body = `${monthLabel} (day ${day}/${daysInMonth}): FF+GV ${achieved.toLocaleString('en-IN')} tags vs target ${totalTarget.toLocaleString('en-IN')} ka expected pace ${Math.round(expected).toLocaleString('en-IN')} — sirf ${pct}% (lagbhag ${100 - pct}% behind). Push the agents from the Targets page.`;
       }
     } else {
-      // Target set nahi hai → pichhle mahine isi tarikh tak ka actual = benchmark.
+      // Target is not set → pichhle months isi tarikh tak ka actual = benchmark.
       const prevD = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 0));
       const prevYm = `${prevD.getUTCFullYear()}-${pad(prevD.getUTCMonth() + 1)}`;
       let prevSame = 0;
       for (const [d, v] of Object.entries(daily)) if (d.startsWith(prevYm) && Number(d.slice(8, 10)) <= day && v) prevSame += (Number(v.ff) || 0) + (Number(v.gv) || 0);
       if (prevSame > 0 && achieved < prevSame * keep) {
         behind = true;
-        body = `${monthLabel}: FF+GV ${achieved.toLocaleString('en-IN')} tags — pichhle mahine isi tarikh tak ${prevSame.toLocaleString('en-IN')} the (lagbhag ${100 - Math.round((achieved / prevSame) * 100)}% behind). Set a target (Targets page) or increase the pace.`;
+        body = `${monthLabel}: FF+GV ${achieved.toLocaleString('en-IN')} tags — pichhle months isi tarikh tak ${prevSame.toLocaleString('en-IN')} the (lagbhag ${100 - Math.round((achieved / prevSame) * 100)}% behind). Set a target (Targets page) or increase the pace.`;
       }
     }
     if (!behind) return null;
@@ -6557,7 +6557,7 @@ async function maybeZeroDayAlert() {
     });
   } catch (err) { console.warn('zero-day alert:', err.message); return null; }
 }
-// ---- ☁️ settings backup reminder (roz ek baar, backup purana ho to) -----------------------------
+// ---- ☁️ settings backup reminder (roz ek baar, backup old ho to) -----------------------------
 function maybeBackupReminder() {
   try {
     const F = feats();
@@ -6757,7 +6757,7 @@ async function overlayDispatchEirIssuance(agents) {
   const ymOf = (dt) => `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
   const previousYm = ymOf(new Date(Date.UTC(y, m - 2, 1)));
   // 📐 v3.31 — 1 tareekh ko FF ka data month pichhla month hota hai (data kal tak), uska "last month"
-  // usse bhi pehle — isliye 2 mahine peeche se padho.
+  // usse bhi pehle — isliye 2 months peeche se padho.
   const start = `${ymOf(new Date(Date.UTC(y, m - 3, 1)))}-01`;
   const yesterdayKey = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
   const fields = [agentIdCol, agentNameCol, gvIdCol, gvNameCol, dateCol, clsCol, masterCol];
@@ -6896,7 +6896,7 @@ async function loadDispatchAgents(channel) {
   const sources = await Promise.all(jobs);
   return overlayDispatchEirIssuance(sources.flat());
 }
-// ---- 🎯 v3.125.358 — Direct agents + TLs (GV & FF) ke updates; TL ke neeche wale agents ke baare me kuch nahi ------------------
+// ---- 🎯 v3.125.358 — Direct agents + TLs (GV & FF) ke updates; TL ke neeche wale agents ke baare me nothing ------------------
 const entNorm = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const entityReg = { at: 0, direct: new Set(), tl: new Set(), tlAgent: new Set() };
 function entityRegBuild(rows) {
@@ -6981,7 +6981,7 @@ async function entityWatchTick(force = false) {
       const o = prev.e[k]; if (!o) return;
       const dIss = e.iss - (o[0] || 0), dSt = e.stock - (o[1] || 0);
       const parts = [];
-      if (dIss > 0) parts.push(`🏷️ +${fmt(dIss)} tags issue (is mahine ${fmt(e.iss)})`);
+      if (dIss > 0) parts.push(`🏷️ +${fmt(dIss)} tags issue (this month ${fmt(e.iss)})`);
       if (dSt !== 0) parts.push(`📦 stock ${dSt > 0 ? '+' : ''}${fmt(dSt)} → ab ${fmt(e.stock)}${e.vc4 !== (o[2] || 0) ? ` (VC4 ${fmt(e.vc4)})` : ''}`);
       if (parts.length) out.push({ e, parts });
     });
@@ -6994,7 +6994,7 @@ async function entityWatchTick(force = false) {
         target: 'admin', meta: { entityName: e.name, entityKind: e.kind, entityCh: e.ch, source: 'entity-update', link: `#/masterSearch?q=${encodeURIComponent(e.name)}` }
       });
     }
-    if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN} aur direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
+    if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN}more direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
     persist('notify').catch(() => {});
     return { changed: out.length, entities: ents.size };
   } catch (err) { console.warn('entity watch:', String((err && err.message) || err).slice(0, 160)); return null; }
@@ -7493,7 +7493,7 @@ async function checkReports(force = false, selectedSources = null) {
     const changed = [];
     // 💾 v3.60 — storage write sirf tab jab kuch SACH me badla. Pehle har watcher tick (GV 15s)
     // par poora notify DB Apps Script me likha jaata tha, chahe data wahi ho. Render + Apps Script
-    // par ye din bhar ka background load tha → baaki requests slow ("app leg karti hai").
+    // par ye din bhar ka background load tha → remaining requests slow ("app leg karti hai").
     let dirty = false;
     for (const source of due) {
       try {
@@ -7543,7 +7543,7 @@ async function checkReports(force = false, selectedSources = null) {
 }
 
 /** Poori body ka hash (ek baar per cache entry) — pehle sirf length + pehle/aakhri 64 chars se key banti thi,
- *  isliye beech ki same-length value badalne par purana ETag chala jaata aur client ko 304 (purana data) milta. */
+ *  isliye beech ki same-length value badalne par old ETag chala jaata aur client ko 304 (old data) milta. */
 function bodyEtag(body) {
   return `W/"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"`;
 }
@@ -7617,12 +7617,12 @@ async function hotWarm(reason, force) {
     }
   } finally { hotState.running = false; }
   try { if (typeof global.gc === 'function') global.gc(); } catch { /* optional */ }   // warm ke baad memory wapas
-  console.log(`🔥 presave warm (${reason}): ${hotState.warmed} bhari · ${hotState.skipped} pehle se garam · ${hotState.failed} fail / ${hotState.total}`);
+  console.log(`🔥 presave warm (${reason}): ${hotState.warmed} bhari · ${hotState.skipped}already warm · ${hotState.failed} fail / ${hotState.total}`);
   return hotState;
 }
 // 🌙 v3.125.537 — RAAT KA SAVE: roz IST 01:05 ke baad ek baar saari hot queries taaza (force) karke
 //    gviz Sheet snapshot + disk cache me save. Subah / deploy / Render-sleep ke baad pehla click Google
-//    na dekhe: cache turant serve hota hai (stale-while-revalidate) aur baaki background me aata hai.
+//    na dekhe: cache turant serve hota hai (stale-while-revalidate) aur remaining background me aata hai.
 //    Roz ek hi baar (istDay gate); memory ooncha ho to 10-min tick baad dobara.
 const nightlyState = { day: '', at: 0, warmed: 0, saved: false, err: '' };
 async function nightlyGvizSave(reason) {
@@ -7631,7 +7631,7 @@ async function nightlyGvizSave(reason) {
     const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
     if (mins < 65) return nightlyState;                                     // 01:05 IST se pehle nahi — raat ka data aane do
     if (rssMB() > 360) return nightlyState;                                 // memory high → agli10-min tick
-    if (hotState.running) return nightlyState;                              // boot warm chal raha → ruk ke dobara
+    if (hotState.running) return nightlyState;                              // boot warm running → ruk ke dobara
     nightlyState.day = istDay();                                            // pehle mark (double-run band)
     nightlyState.at = Date.now(); nightlyState.err = '';
     try {
@@ -7641,12 +7641,12 @@ async function nightlyGvizSave(reason) {
       const ok = await gvizSnapSave();                                      // Sheet snapshot (free plan: deploy ke baad wapas)
       await cacheSaveDisk();                                                // disk copy (jahan DATA_DIR ho)
       nightlyState.saved = !!ok;
-      console.log(`🌙 raat ka save (${nightlyState.day}): ${nightlyState.warmed} query taaza · snapshot ${ok ? 'ok' : 'skip'} (${reason || 'tick'})`);
+      console.log(`🌙 nightly save (${nightlyState.day}): ${nightlyState.warmed}queries fresh · snapshot ${ok ? 'ok' : 'skip'} (${reason || 'tick'})`);
     } catch (err) {
       // day marked rehta hai: snapshot fail ho to bhi force-warm har 10 min dobara nahi
       // (periodic gvizSnapSave 30-min + cacheSaveDisk 10-min waise bhi fresh entries ko dobara save karte hain)
       nightlyState.err = String((err && err.message) || err).slice(0, 160);
-      console.warn('🌙 raat ka save nahi hua:', nightlyState.err);
+      console.warn('🌙 nightly save failed:', nightlyState.err);
     }
   } catch (err) { nightlyState.err = String((err && err.message) || err).slice(0, 160); }
   return nightlyState;
@@ -7677,7 +7677,7 @@ async function refreshCache(url) {
   try {
     const { status, body } = await upstreamOnce(url);
     if (status >= 200 && status < 300 && goodGvizBody(body)) return remember(url, body, status);
-  } catch { /* upstream down — purana cache hi serve hota rahega */ }
+  } catch { /* upstream down — old cache hi serve hota rahega */ }
   return null;
 }
 // 📊 Query diagnostics — "site slow kyun hai" ka exact jawab: kaunsi query kitni baar kitna time le rahi hai.
@@ -7697,7 +7697,7 @@ function perfNote(params, cacheTag, ms) {
   if (PERF.size > PERF_LIMIT) PERF.delete(PERF.keys().next().value);
 }
 // 🗓️ v3.125.101 — DAILY sheets (EIR · StockDataa · Tag Assignment): din me ek baar data aata hai, to cache tab tak
-// rakho jab tak sheet me naya data na aaye (har 10 min row-count check; max 26 h). GV Master + baaki tabs: purana
+// rakho jab tak sheet me naya data na aaye (har 10 min row-count check; max 26 h). GV Master + remaining tabs: old
 // 10-min cache. Pehle har 10 min poore EIR/StockDataa queries + har 30 min poora stock index dobara = Google load,
 // memory spikes, slow pages.
 const DAILY_MAX_MS = 26 * 3600e3;
@@ -7726,7 +7726,7 @@ function dailyTabs() {
   };
   return list.map((t) => ({ ...t, key: `${t.id}|${t.tab}`, sigCols: sigCols[t.label] || ['count(A)'] }));
 }
-/** gviz URL kis daily tab ka hai (nahi to null). */
+/** gviz URL kis daily tab belongs to (nahi to null). */
 function dailyKeyOfUrl(url) {
   try {
     const u = new URL(url);
@@ -7753,7 +7753,7 @@ async function checkDailyVersions(reason) {
           return cells.map((c) => (c ? String(c.f != null ? c.f : c.v) : ''));
         };
         let vals;
-        try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); }   // column galat ho to purana tareeka
+        try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); }   // column galat ho to old tareeka
         const n = Number(String(vals[0] || '').replace(/[^\d.]/g, ''));
         if (!Number.isFinite(n) || !vals[0]) continue;
         // v3.125.103 — pichhla version settings me saved (restart ke baad bhi "kab aaya" sahi + beech ka badlav pakda jaaye)
@@ -7769,7 +7769,7 @@ async function checkDailyVersions(reason) {
     if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR new data'), 30e3);
     if (changed.length) {
       console.log(`🗓️ daily data arrived (${reason || 'check'}): ${changed.map((t) => `${t.label} → ${dailyVer.get(t.key).rows} rows (${dailyVer.get(t.key).sig})`).join(', ')}`);
-      // us tab ki cached queries peeche se naye data se bhar do (pehla user purana na dekhe)
+      // us tab ki cached queries peeche se naye data se bhar do (pehla user old na dekhe)
       const keys = new Set(changed.map((t) => t.key));
       const urls = [...cache.keys()].filter((u) => keys.has(dailyKeyOfUrl(u))).slice(0, 40);
       for (const u of urls) { await refreshCache(u); await yieldLoop(); }
@@ -7783,7 +7783,7 @@ async function checkDailyVersions(reason) {
   })().finally(() => { dailyCheckRunning = null; });
   return dailyCheckRunning;
 }
-/** Cache entry abhi bhi theek hai? Daily tab: jab tak sheet ka version same (max 26 h); baaki: settings wala cacheMs. */
+/** Cache entry abhi bhi theek hai? Daily tab: jab tak sheet ka version same (max 26 h); remaining: settings wala cacheMs. */
 function cacheFresh(url, hit) {
   if (hit.at < forceRefreshAt) return false;
   const k = dailyKeyOfUrl(url);
@@ -7791,12 +7791,12 @@ function cacheFresh(url, hit) {
   return Date.now() - hit.at < cacheMs();
 }
 // 🗂️ v3.125.291 — EIR tag-level rows ka DIN-WISE cache (KPI drawer "Load all rows").
-//    EIR sheet bahut badi hai: Google par ek mahine ki raw query ~90s. EIR me sirf kal tak ka data aata hai (T+1),
+//    EIR sheet bahut badi hai: Google par ek months ki raw query ~90s. EIR me sirf kal tak ka data aata hai (T+1),
 //    isliye har din ki rows ek baar disk par save (gz) — phir click par turant. Naya EIR data aaye (daily signature
-//    badle) to sirf aakhri 3 din dobara; subah prewarm is mahine + pichhle mahine ko pehle se bhar deta hai.
+//    badle) to sirf aakhri 3 din dobara; subah prewarm this month + pichhle months ko pehle se bhar deta hai.
 const EIR_RAW_DIR = path.join(DATA_DIR, 'eir-raw');
 const EIR_RAW_MEM = new Map();          // day → { rows, sig, at }  (chhota LRU)
-const EIR_RAW_MEM_MAX = 8;            // baaki disk se (memory guard)
+const EIR_RAW_MEM_MAX = 8;            // remaining disk se (memory guard)
 const EIR_RAW_INFLIGHT = new Map();     // span key → promise
 let eirRawPrewarming = null, eirRawLastErr = null;
 function eirRawCfg() {
@@ -7910,7 +7910,7 @@ async function eirRawSnapSave() {
     const sig = `${cfg.colSig}|${b.n}|${b.rows}`;
     if (sig === eirSnap.sig) return false;
     let ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days }, { at: Date.now(), n: b.n });
-    if (!ok) { b = build(`${today.slice(0, 7)}-01`); if (b.n) ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days }, { at: Date.now(), n: b.n }); }   // bada ho to sirf is mahine ka
+    if (!ok) { b = build(`${today.slice(0, 7)}-01`); if (b.n) ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days }, { at: Date.now(), n: b.n }); }   // bada ho to sirf this month ka
     if (ok) { eirSnap.sig = sig; eirSnap.savedAt = Date.now(); eirSnap.days = b.n; eirSnap.err = ''; console.log(`💾 EIR raw snapshot sheet me: ${b.n} din · ${b.rows} rows`); }
     else { eirSnap.err = profilePack.err || 'save failed'; console.warn('💾 EIR raw snapshot save FAIL:', eirSnap.err); }
     return ok;
@@ -7929,10 +7929,10 @@ async function eirRawSnapLoad() {
     await new Promise((res) => setImmediate(res));
   }
   eirSnap.loadedAt = Date.now(); eirSnap.loaded = n;
-  if (n) console.log(`💾 EIR raw: ${n} din Google Sheet snapshot se wapas (restart ke baad turant)`);
+  if (n) console.log(`💾 EIR raw: ${n} days restored from the Google Sheet snapshot (right after restart)`);
   return n;
 }
-/** Subah / naya EIR data aane par: is mahine + pichhle mahine ke days ago se cache me (dheere, 2 ek saath). */
+/** Subah / naya EIR data aane par: this month + pichhle months ke days ago se cache me (dheere, 2 ek saath). */
 function eirRawPrewarm(reason) {
   if (eirRawPrewarming) return eirRawPrewarming;
   const today = istTodayKey(), to = addDayKey(today, -1);
@@ -8031,7 +8031,7 @@ async function ibSnapLoad() {
     if (j.a) writeFileSync(path.join(dir, 'issued-barcodes.json.gz'), Buffer.from(j.a, 'base64'));
     if (j.b) writeFileSync(path.join(dir, 'stock-barcodes-prev.json.gz'), Buffer.from(j.b, 'base64'));
     issuedStore.load(); ibSnapState.loadedAt = Date.now();
-    console.log(`💾 issued snapshot wapas (${issuedStore.meta().resolved} resolved)`);
+    console.log(`💾 issued snapshot restored (${issuedStore.meta().resolved} resolved)`);
     return true;
   } catch (err) { ibSnapState.err = String(err && err.message || err).slice(0, 160); return false; }
 }
@@ -8041,7 +8041,7 @@ function issuedBarcodesRun(reason, opts = {}) {
     const stats = { reason, at: new Date().toISOString(), left: 0, resolvedGv: 0, resolvedEir: 0, stillPending: 0, skipped: '', error: '' };
     try {
       const index = await stockAgeIndexWithin(opts.waitMs || 120e3, false);
-      if (!index || !index.ff || index.errors && (index.errors.ff || index.errors.gv)) { stats.skipped = 'stock index poora ready nahi'; }
+      if (!index || !index.ff || index.errors && (index.errors.ff || index.errors.gv)) { stats.skipped = 'stock index not fully ready'; }
       else {
         const cur = {};
         for (const [ch, side] of [['ff', index.ff], ['gv', index.gv]]) {
@@ -8052,7 +8052,7 @@ function issuedBarcodesRun(reason, opts = {}) {
         }
         const prev = issuedStore.loadPrev();
         const curN = Object.keys(cur).length, prevN = prev ? Object.keys(prev).length : 0;
-        if (prev && prevN > 1000 && curN < prevN * 0.5) stats.skipped = `stock list adhoora (${curN} / ${prevN}) — snapshot nahi badla`;
+        if (prev && prevN > 1000 && curN < prevN * 0.5) stats.skipped = `stock list adhoora (${curN} / ${prevN}) — snapshot not changed`;
         else {
           const left = diffLeft(prev, cur).slice(0, 8000);
           stats.left = left.length;
@@ -8110,7 +8110,7 @@ async function issuedDerive(miss) {
     try { (await ibEirByTags(part)).forEach((g) => { const r = cands.get(g.tag); if (r) { issuedStore.setResolved(r.barcode, { ...g.rec, dv: 1 }); left.delete(g.tag); } }); } catch { /* next */ }
   }
 }
-/** dispatch-status rows (issued, data nahi) ko register + GV Master serial se bharo. */
+/** dispatch-status rows (issued, no data) ko register + GV Master serial se bharo. */
 /** v3.125.493 — dispatch barcode list (issued / stock): result yaad rakha jaata hai taaki click par turant khule.
  *  Key = channel + ranges; valid jab tak stock index ka `at` wahi ho (ya 6 ghante). Prewarm: dispatch-by / nightly se. */
 const fuMemo = new Map();
@@ -8122,7 +8122,7 @@ function followupMemo(index, source) {   // v3.125.496 — har click par poore a
 const dspResCache = new Map();   // key → { at, idxAt, payload(JSON string) }
 const dspResInflight = new Map();
 const dspKey = (ch, ranges) => `${ch}|${(ranges || []).map((r) => `${String(r.first).replace(/\D/g, '')}-${String(r.last).replace(/\D/g, '')}`).join(',')}`;
-/** v3.125.495 — Tag ID enrichment (GV Master / EIR search) dheemi hoti hai: list 2.5 s me bhej do, baaki peeche poora ho kar cache update kare. */
+/** v3.125.495 — Tag ID enrichment (GV Master / EIR search) dheemi hoti hai: list 2.5 s me bhej do, remaining peeche poora ho kar cache update kare. */
 async function dspEnrichBounded(out, ranges, onLate) {
   const job = issuedEnrichRows(out, ranges).catch(() => {});
   const done = await Promise.race([job.then(() => true), new Promise((ok) => setTimeout(() => ok(false), 2500))]);
@@ -8161,7 +8161,7 @@ async function dspStatusCompute(ch, ranges, onLate) {
         }
         for (let n = lo; n <= hi; n++) {
           const d = n.toString().padStart(w, '0'), f = found.get(d);
-          if (!f) { out.push({ barcode: fmtBc(d), status: 'issued', note: `${ch.toUpperCase()} stock list me nahi (issue / bahar)`, range: label }); continue; }
+          if (!f) { out.push({ barcode: fmtBc(d), status: 'issued', note: `${ch.toUpperCase()} not in the stock list (issued / out)`, range: label }); continue; }
           const inStock = ch === 'gv' ? !/issu|activ|sold|used|black|hotlist|close/i.test(f.status || '') : true;
           out.push({ barcode: fmtBc(d), status: inStock ? 'stock' : 'issued', tagId: f.tagId || '', cls: f.cls || '', agent: /not assigned/i.test(f.agentId || '') ? '' : (f.agent || ''), agentId: /not assigned/i.test(f.agentId || '') ? '' : (f.agentId || ''), tl: f.tl || '',
             note: ch === 'gv' ? `Tag Assignment · ${f.status || ''}` : (f.agent ? 'StockDataa · with the agent' : 'StockDataa · office'), range: label });
@@ -8181,7 +8181,7 @@ async function dspStatusCompute(ch, ranges, onLate) {
         const d = n.toString().padStart(w, '0');
         const pretty = d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : d;
         const hit = (index[ch].find(d, 3) || []).find((r) => String(r[1] || '').replace(/\D/g, '') === d);
-        if (!hit) { out.push({ barcode: pretty, status: 'issued', note: `${ch.toUpperCase()} stock list me nahi (issue / bahar)`, range: label }); continue; }
+        if (!hit) { out.push({ barcode: pretty, status: 'issued', note: `${ch.toUpperCase()} not in the stock list (issued / out)`, range: label }); continue; }
         const inStock = ch === 'gv' ? !!hit[11] : true;
         out.push({ barcode: pretty, status: inStock ? 'stock' : 'issued', tagId: hit[0] || '', cls: hit[2] || '', agent: hit[4] || '', agentId: hit[5] || '', tl: hit[6] || '',
           note: ch === 'gv' ? (inStock ? 'Tag Assignment · In stock' : 'Tag Assignment · issued') : (hit[4] ? 'StockDataa · with the agent' : 'StockDataa · office'), range: label });
@@ -8195,7 +8195,7 @@ async function dspStatusCached(ch, ranges) {
   const key = dspKey(ch, ranges);
   const hit = dspResCache.get(key);
   const cur = stockAgeState.index && stockAgeState.index.at;
-  // valid: usi stock index ka bana ho; index abhi ban raha ho (cur nahi) to purana bhi chalega (pending se behtar)
+  // valid: usi stock index ka bana ho; index abhi ban raha ho (cur nahi) to old bhi chalega (pending se behtar)
   if (hit && (!cur || hit.idxAt === cur)) return zlib.gunzipSync(hit.gz).toString('utf8');
   if (dspResInflight.has(key)) return dspResInflight.get(key);
   const job = (async () => {
@@ -8245,14 +8245,14 @@ async function dspWarmAll(reason) {
       await new Promise((ok) => setTimeout(ok, 120));
     }
     DSP_WARM.idxAt = idx.at || 0; DSP_WARM.last = Date.now(); DSP_WARM.ms = Date.now() - t0;
-    console.log(`📦 dispatch barcode lists pehle se: ${DSP_WARM.done}/${DSP_WARM.total} · ${Math.round(DSP_WARM.ms / 1000)}s (${reason})`);
+    console.log(`📦 dispatch barcode lists ago se: ${DSP_WARM.done}/${DSP_WARM.total} · ${Math.round(DSP_WARM.ms / 1000)}s (${reason})`);
   } catch (err) { console.warn('dspWarmAll:', String(err && err.message || err).slice(0, 120)); }
   finally { DSP_WARM.running = false; }
 }
 function dspWarmTick() {
   const idx = stockAgeState.index; if (!idx) return;
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), hr = ist.getUTCHours();
-  if ((idx.at || 0) !== DSP_WARM.idxAt) { dspWarmAll('stock index naya').then(() => { DSP_WARM.day = day; }); return; }
+  if ((idx.at || 0) !== DSP_WARM.idxAt) { dspWarmAll('stock index new').then(() => { DSP_WARM.day = day; }); return; }
   if (hr >= 8 && DSP_WARM.day !== day) { DSP_WARM.day = day; dspWarmAll('subah 8 baje'); }
 }
 /** Pehle se bana lo (fire-and-forget) — user click kare tab tak ready. */
@@ -8291,7 +8291,7 @@ async function issuedEnrichRows(rows, ranges) {
     if (r.__derived) { r.tagId = r.__derived; r.src = 'pending'; r.note = 'Tag ID derived from the barcode · no entry found in EIR / GV Master'; delete r.__derived; continue; }
     const pd = issuedStore.getPending(r.barcode);
     if (pd) { r.tagId = pd.t; r.cls = r.cls || pd.c; r.note = 'Tag ID found · the entry has not yet arrived in GV Master / EIR (re-checked at night)'; r.src = 'pending'; }
-    else r.note = `${String(r.note || '').replace(/ stock list me nahi.*$/, '').trim() || 'FF'} · stock se nikal chuka — Tag ID register me nahi (naya register aaj raat se bharna shuru)`.trim();
+    else r.note = `${String(r.note || '').replace(/ stock list me nahi.*$/, '').trim() || 'FF'} · already out of stock — not in the Tag ID register (the new register starts filling from tonight)`.trim();
   }
   miss.forEach((r) => { delete r.__derived; });
 }
@@ -8345,7 +8345,7 @@ async function handleGviz(req, res, params) {
  * 🌐 PUBLIC gviz (v3.27) — bina login wale employee Tag Request form ke liye.
  * Ye ek hi kaam karta hai: form ko agent/stock/issuance ka wahi data deta hai jo logged-in
  * dashboard ko milta hai — par bahut tange scope me:
- *   • sirf woh tabs jo public form ko chahiye (EIR · REPORT · GV REPORT — configuration registry se),
+ *   • sirf woh tabs jo public form need (EIR · REPORT · GV REPORT — configuration registry se),
  *   • sheet ID sirf app ki apni do configured sheets,
  *   • EIR (customer-level VRN ledger) par SIRF group-by/count queries — poori row dump kabhi nahi,
  *   • per-IP throttle (10 min me 120 queries).
@@ -8370,7 +8370,7 @@ async function handlePublicGviz(req, res, params) {
   }
   if (!clean.get('sheet') && !clean.get('gid')) clean.set('sheet', tab.tab);
   if (id) clean.set('id', id);
-  // 🚑 v3.125.184 — throttle: jo jawab server ke cache me pehle se hai wo Google par bojh nahi daalta, isliye use
+  // 🚑 v3.125.184 — throttle: jo jawab server ke cache me pehle is from wo Google par bojh nahi daalta, isliye use
   // sakht ginti me nahi gina jata. Pehle har request ginti thi (120 / 10 min, IP ke hisaab se): site dheemi ho to
   // form baar-baar dobara maangta tha → limit bhar jati → "Sabhi agents ka stock" kabhi load hi nahi hota tha
   // (poora office ek hi IP se aata hai to sab ke liye band).
@@ -8423,7 +8423,7 @@ function validPassword(pw) { return typeof pw === 'string' && pw.length >= 6 && 
 
 /**
  * 🔐 OTP (2FA) — sirf tab jab: feature ON + naye IP (known IPs se bahar) + user ka email +
- * SMTP configured. Code email par jaata hai; SMTP/email na ho to null → purana login raasta.
+ * SMTP configured. Code email par jaata hai; SMTP/email na ho to null → old login raasta.
  */
 async function maybeRequireOtp(u, loginId, ip) {
   try {
@@ -8439,12 +8439,12 @@ async function maybeRequireOtp(u, loginId, ip) {
     if (otps.size > 50) { for (const [k, v] of otps) if (v.exp < Date.now()) otps.delete(k); }
     // ⚡ Mail ka intezaar nahi — OTP screen turant, email peeche se.
     sendMail({ ...cfg, to: u.email }, `🔐 Login OTP ${code} · ${db.settings.brand || 'Dashboard'}`,
-      `Aapka login code: ${code}\n\nYe code 10 min ke liye hai. login ID "${loginId}" · IP ${ip}.\nIf this was not you, change your password immediately.`).catch((err) => console.warn('OTP mail:', err && err.message));
-    logAudit(u, 'otp_sent', { target: loginId, ip, note: 'naye IP par OTP email bheja' });
-    return { ticket, hint: `Code ${u.email} par bheja gaya (10 min valid)` };
+      `Your login code: ${code}\n\nThis code is valid for 10 min. Login ID "${loginId}" · IP ${ip}.\nIf this was not you, change your password immediately.`).catch((err) => console.warn('OTP mail:', err && err.message));
+    logAudit(u, 'otp_sent', { target: loginId, ip, note: 'OTP email sent for the new IP' });
+    return { ticket, hint: `Code ${u.email} sent to (valid for 10 min)` };
   } catch (err) {
-    console.warn('otp send (login hi aage jayega):', err.message);
-    return null; // SMTP fail → login block mat karo (purana naye-IP alert raasta)
+    console.warn('otp send (login will continue anyway):', err.message);
+    return null; // SMTP fail → login block mat karo (old naye-IP alert raasta)
   }
 }
 /** Password check ke baad wala hissa — login aur OTP verify dono isi se complete hote hain. */
@@ -8466,7 +8466,7 @@ async function finalizeLogin(req, res, u, loginId, ip) {
   }
   u.loginHistory.push({ at: u.lastLoginAt, id: String(loginId).slice(0, 60), ip: ip || '' });
   if (u.loginHistory.length > 20) u.loginHistory = u.loginHistory.slice(-20);
-  logAudit(u, 'login', { target: loginId, ip, note: knownIps.size && !knownIps.has(ip) ? 'naya IP (OTP ok)' : '' });
+  logAudit(u, 'login', { target: loginId, ip, note: knownIps.size && !knownIps.has(ip) ? 'new IP (OTP ok)' : '' });
   // ⚡ Login must not wait for Google Sheets/Apps Script storage.
   // Create the session immediately; users + session durability is verified/retried in background.
   // This prevents the login button from hanging on "Authenticating..." during a slow/locked Sheet write.
@@ -8599,7 +8599,7 @@ let recoveryHintInfo = null; // boot par mili older saves ki jankari (health + s
 
 /** 🔐 Panel-permission migration (v3.8.2): har sidebar option ka apna permission key ban gaya
  *  (rangeReport, tv, teamMap, stockReport, gvStockReport, reportStudio, charts, voiceAssistant).
- *  Purane users ke paas parent permission thi — child auto grant karo taaki naye options ke baad
+ *  Purane users with parent permission thi — child auto grant karo taaki naye options ke baad
  *  bhi kisi ka access lock na ho. start() aur ⏪ recovery dono isi function se chalte hain. */
 async function migrateUserPermissions() {
   const PERM_CHILDREN = [
@@ -8684,7 +8684,7 @@ async function restoreStoredIntoDb(data = {}, { usersMode = 'merge', withSetting
   if (withSettings && data.settings && typeof data.settings === 'object') {
     const previousSettings = db.settings;
     db.settings = deepMerge(DEFAULT_SETTINGS, data.settings);
-    if (db.settings && db.settings.delhivery) delete db.settings.delhivery;   // 🧹 v3.125.286 — Delhivery Tracking hata diya: purana saved token bhi saaf
+    if (db.settings && db.settings.delhivery) delete db.settings.delhivery;   // 🧹 v3.125.286 — Delhivery Tracking hata diya: old saved token bhi saaf
     out.settingsRestored = true;
     if (liveFeedSettingsDiffer(previousSettings, db.settings)) invalidateLiveFeedCaches();
   }
@@ -8695,7 +8695,7 @@ async function restoreStoredIntoDb(data = {}, { usersMode = 'merge', withSetting
   if (out.sessionsAdded) kinds.push('sessions');
   if (out.settingsRestored) kinds.push('settings');
   if (out.resetsRestored) kinds.push('resets');
-  for (const kind of kinds) await persist(kind); // har persist se pehle purana record history me chala jaata hai
+  for (const kind of kinds) await persist(kind); // har persist se pehle old record history me chala jaata hai
   out.saved = kinds;
   out.source = source;
   return out;
@@ -8712,7 +8712,7 @@ async function recoveryHint() {
     if (!snapshots.length) return recoveryHintInfo;
     const stale = db.users.length <= 1;
     // ℹ️ History backups normal hain — sirf history maujood hone par notification mat bhejo.
-    // Notification tabhi aayegi jab actual recovery problem / missing data detect ho.
+    // Notification tjust arrivedgi jab actual recovery problem / missing data detect ho.
     // Old `recovery-hint` notifications are hidden client-side as well, so the bell stays clean.
     return recoveryHintInfo;
   } catch (err) {
@@ -8720,7 +8720,7 @@ async function recoveryHint() {
     // Chup-chaap fail na ho — admin ko Settings me seedha karan dikhe.
     console.warn('recovery hint:', err.message);
     const reason = /unknown action|HTML page|invalid response/i.test(err.message)
-      ? 'Sheet ke Apps Script me naya Code.gs deploy nahi hua hai (history action missing). Upar “📋 Copy Code.gs” dabao → Apps Script me paste → Deploy → Manage deployments → Edit (✏️) → Version: New version → Deploy.'
+      ? 'The new Code.gs is not deployed in the sheet Apps Script (history action missing). Press “📋 Copy Code.gs” above → paste in Apps Script → Deploy → Manage deployments → Edit (✏️) → Version: New version → Deploy.'
       : err.message;
     recoveryHintInfo = { available: null, error: reason };
     tagReqRecoveryInfo = { at: null, missing: 0, found: 0, saves: 0, checkedAt: new Date().toISOString(), error: reason };
@@ -8764,7 +8764,7 @@ async function tagReqRecoveryHint() {
       saves: out.saves.length, checkedAt: new Date().toISOString()
     };
     if (missing) {
-      console.warn(`⏪ Tag Requests recovery: ${missing} request list me nahi (storage ${storageMissing} · history ${best ? best.missing : 0}).`);
+      console.warn(`⏪ Tag Requests recovery: ${missing}requests are not in the list (storage ${storageMissing} · history ${best ? best.missing : 0}).`);
       const hintedAt = Date.parse((db.notify.watch && db.notify.watch.tagReqRecoverHintAt) || 0) || 0;
       if (Date.now() - hintedAt < 12 * 3600e3) return tagReqRecoveryInfo; // din me ek hi baar
       db.notify.watch.tagReqRecoverHintAt = new Date().toISOString();
@@ -9341,7 +9341,7 @@ async function handleApi(req, res, url) {
     // v3.125.105 — har dispatch: issued / stock count (stock index ke serials se, turant) + khaali class bharo
     try {
       const index0 = await stockAgeIndexWithin(1500, false);
-      const sidx = index0 ? stockSerialIndex(index0) : serialIdxState.data;   // rebuild chal raha → pichhla saved count-index
+      const sidx = index0 ? stockSerialIndex(index0) : serialIdxState.data;   // rebuild running → pichhla saved count-index
       if (sidx) {
         for (const o of dates.slice(0, 8)) {
           let stock = 0, size = 0, ok = 0;
@@ -9521,9 +9521,9 @@ async function handleApi(req, res, url) {
         } catch (err) {
           const em = String((err && err.message) || err);
           results.push({ label: g.label, to: g.to, n: g.rows.length, ok: false, error: em.slice(0, 160) });
-          if (/too many times|quota|limit exceeded|rate limit/i.test(em)) {   // daily mail quota khatam — baaki par bhi fail hogi, rok do
+          if (/too many times|quota|limit exceeded|rate limit/i.test(em)) {   // daily mail quota khatam — remaining par bhi fail hogi, rok do
             const left = plan.groups.length - results.length;
-            results.push({ label: `⛔ Mail quota khatam${left > 0 ? ` — baaki ${left} mail nahi bheji` : ''}. The quota resets tomorrow (Google: ~12:30 PM IST); or set up Resend / Brevo / SMTP in Settings → Features → Email.`, to: '', n: 0, ok: false, error: '' });
+            results.push({ label: `⛔ Mail quota khatam${left > 0 ? ` — remaining ${left} mail nahi bheji` : ''}. The quota resets tomorrow (Google: ~12:30 PM IST); or set up Resend / Brevo / SMTP in Settings → Features → Email.`, to: '', n: 0, ok: false, error: '' });
             break;
           }
         }
@@ -9758,7 +9758,7 @@ async function handleApi(req, res, url) {
     return res.end(barcodeSnapCache.buf);
   }
   // ⚡ v3.125.35 — Instant barcode / tag lookup (Master Search): server ke stock-age index (StockDataa + Tag Assignment) se,
-  // Google ke paas jaaye bina (~ms). Index abhi ban raha ho to { pending: true } → client sheet query par jaata hai.
+  // Google with jaaye bina (~ms). Index abhi ban raha ho to { pending: true } → client sheet query par jaata hai.
   if (p === '/api/barcode-lookup' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const raw = String(url.searchParams.get('q') || '').trim();
@@ -9848,7 +9848,7 @@ async function handleApi(req, res, url) {
     const b = await readBody(req), q = String(b.q || '').slice(0, 800).trim();
     if (!q) throw new HttpError(400, 'The question is empty');
     const facts = String(b.facts || '').slice(0, 4000);
-    const sys = 'Tum JARVIS ho — ApnaPayment (FASTag) ke owner Tarun ka assistant. Hinglish me 2-4 line ka jawab. Sirf neeche diye facts se bolo; data na ho to bolo "ye mere paas nahi hai", number mat banao.\n\nFACTS:\n' + (facts || '(none)');
+    const sys = 'You are JARVIS — the assistant of Tarun, the owner of ApnaPayment (FASTag). Answer in 2-4 lines of English. Speak only from the facts below; if there is no data, say "I do not have this"; do not make up numbers.\n\nFACTS:\n' + (facts || '(none)');
     const contents = [...(Array.isArray(b.history) ? b.history : []).slice(-6).map((m) => ({ role: m && m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String((m && m.content) || '').slice(0, 800) }] })), { role: 'user', parts: [{ text: q }] }];
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25e3);
     try {
@@ -9947,7 +9947,7 @@ async function handleApi(req, res, url) {
       throw new HttpError(502, `Email test fail: ${raw}${mailHint(raw)}`);
     }
   }
-  // 🩺 Email diagnose — kya configured hai, SMTP port khula hai ya hosting ne block kiya, HTTPS relay ready hai ya nahi.
+  // 🩺 Email diagnose — kya configured hai, SMTP port is open ya hosting ne block kiya, HTTPS relay ready hai ya nahi.
   if ((p === '/api/notifications/email/diagnose' || p === '/api/notifications/email/status') && (method === 'POST' || method === 'GET')) {
     requireAdmin(user);
     const cfg = db.settings.email || {};
@@ -10022,7 +10022,7 @@ async function handleApi(req, res, url) {
   }
   // 🔗 Personal read-only links (agent + TL) — CRUD + Admin Access Control + Auth (TL/Agent ID + Mobile)
   const PL_ALL_SECTIONS = ['overview', 'stock', 'issuance', 'performance', 'insights', 'ageing', 'requests', 'export'];
-  // 🧠 v186 — purane links (secV nahi) jinke paas Performance tha unhe naya Insights tab bhi mil jaata hai; admin ke save ke baad (secV=2) uska apna choice chalta hai.
+  // 🧠 v186 — purane links (secV nahi) that had Performance unhe naya Insights tab bhi mil jaata hai; admin ke save ke baad (secV=2) uska apna choice chalta hai.
   const plBackfill = (l) => { const a = Array.isArray(l && l.sections) ? l.sections : null; return a && !(l && l.secV) && a.includes('performance') && !a.includes('insights') ? [...a, 'insights'] : a; };
   const normPlSections = (arr) => {
     if (!Array.isArray(arr)) return [...PL_ALL_SECTIONS];
@@ -10216,7 +10216,7 @@ async function handleApi(req, res, url) {
     const mobile = body.mobile !== undefined
       ? String(body.mobile || '').replace(/\D/g, '').slice(-10)
       : String(link.mobile || '').replace(/\D/g, '').slice(-10);
-    if (personId.length < 2) throw new HttpError(400, `Exact ${link.kind === 'tl' ? 'TL ID' : (link.kind === 'group' ? 'Team ID' : 'Agent ID')} zaroori hai.`);
+    if (personId.length < 2) throw new HttpError(400, `Exact ${link.kind === 'tl' ? 'TL ID' : (link.kind === 'group' ? 'Team ID' : 'Agent ID')} is required.`);
     if (mobile.length !== 10) throw new HttpError(400, 'The registered mobile number must be 10 digits.');
     const credentialsChanged = String(link.personId || '') !== personId || String(link.mobile || '').replace(/\D/g, '').slice(-10) !== mobile;
     link.personId = personId;
@@ -10344,7 +10344,7 @@ async function handleApi(req, res, url) {
       const result = await deliverPush(s, {
         id: `test-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
         title: '🔔 Test push notification',
-        body: `${user.name || user.username} — ye test alert hai. Phone ke notification panel me dikhna chahiye (app band ho tab bhi).`,
+        body: `${user.name || user.username} — this is a test alert. It should show in the phone notification panel (even when the app is closed).`,
         tag: 'ff-test', link: '#/home', sound: true, tone: prefs.tone, persist: false,
         // 🔊 Ye line app band hone ke baad bhi queue me rehti hai aur app khulte hi boli jaati hai.
         voice: wantVoice ? 'Test alert. A text notification arrives even after the app is closed, and this sound plays as soon as the app is open.' : '',
@@ -10393,7 +10393,7 @@ async function handleApi(req, res, url) {
     const dLabel = rd ? new Date(rd + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : 'latest';
     recordNotification({
       type: 'report', title: '🛣️ Toll Tags imported',
-      body: `${dLabel} report · ${fmtN(info.txns)} toll txns · ${fmtN(info.newTags)} nayi tags, ${fmtN(info.updatedTags)} purani tags me toll add · sheet me total ${fmtN(info.totalTags)} tags · ₹${fmtN(info.amount)}`,
+      body: `${dLabel} report · ${fmtN(info.txns)} toll txns · ${fmtN(info.newTags)}new tags, ${fmtN(info.updatedTags)}old tags got toll · total in sheet ${fmtN(info.totalTags)} tags · ₹${fmtN(info.amount)}`,
       target: 'admin', meta: { link: '#/home', source: 'toll-import' }
     });
     return sendJson(res, 200, { ok: true });
@@ -10457,7 +10457,7 @@ async function handleApi(req, res, url) {
     if (!sub || !String(sub.endpoint || '').startsWith('http') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) throw new HttpError(400, 'The subscription is invalid.');
     const arr = pushSubs();
     const clean = { username: user.username, endpoint: String(sub.endpoint).slice(0, 600), keys: { p256dh: String(sub.keys.p256dh).slice(0, 200), auth: String(sub.keys.auth).slice(0, 100) }, at: new Date().toISOString(), vapid: vapidKeys ? vapidKeys.publicKey : '' };
-    // Same device (same p256dh key) ka purana endpoint replace karo — warna dead subscriptions
+    // Same device (same p256dh key) ka old endpoint replace karo — warna dead subscriptions
     // accumulate hoti hain aur har fan-out par bekar ke failed requests jaate hain.
     const i = arr.findIndex((s) => s.endpoint === clean.endpoint || (s.username === clean.username && s.keys.p256dh === clean.keys.p256dh));
     if (i >= 0) arr[i] = clean; else arr.push(clean);
@@ -10574,7 +10574,7 @@ async function handleApi(req, res, url) {
   }
 
   // 🌐 Public (bina login) endpoints — employee Tag Request link inhi par chalta hai.
-  //    /api/public/* aur branding/version waale endpoints login ke bina khule rehte hain; baaki
+  //    /api/public/* aur branding/version waale endpoints login ke bina khule rehte hain; remaining
   //    sab pehle jaisa protected hai.
   if (!user && !/^\/api\/(public-config|version|public\/)/.test(p)) throw new HttpError(401, 'Login required');
 
@@ -10647,7 +10647,7 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && !(user.permissions || []).includes('savedViews')) throw new HttpError(403, 'Saved views access disabled.');
     const w = workspaceStore();
     const i = w.views.findIndex((v) => v.id === viewPath[1]);
-    if (i < 0) throw new HttpError(404, 'Saved view nahi mila.');
+    if (i < 0) throw new HttpError(404, 'Saved view not found.');
     if (w.views[i].owner !== user.username && user.role !== 'admin') throw new HttpError(403, 'Sirf owner is view ko delete kar sakta hai.');
     const [removed] = w.views.splice(i, 1);
     await persist('notify');
@@ -10682,7 +10682,7 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && !(user.permissions || []).includes('followups')) throw new HttpError(403, 'Notes access disabled.');
     const w = workspaceStore();
     const row = w.notes.find((n) => n.id === notePath[1]);
-    if (!row) throw new HttpError(404, 'Note nahi mila.');
+    if (!row) throw new HttpError(404, 'Note not found.');
     const body = await readBody(req);
     const before = row.status;
     if (body.status !== undefined) {
@@ -10705,7 +10705,7 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && !(user.permissions || []).includes('followups')) throw new HttpError(403, 'Notes access disabled.');
     const w = workspaceStore();
     const i = w.notes.findIndex((n) => n.id === notePath[1]);
-    if (i < 0) throw new HttpError(404, 'Note nahi mila.');
+    if (i < 0) throw new HttpError(404, 'Note not found.');
     if (w.notes[i].createdBy !== user.username && user.role !== 'admin') throw new HttpError(403, 'Sirf creator is note ko delete kar sakta hai.');
     w.notes.splice(i, 1);
     await persist('notify');
@@ -10769,7 +10769,7 @@ async function handleApi(req, res, url) {
     mobile: String(a.mobile || a.phone || '').replace(/[^\d+]/g, '').slice(0, 16),
     address: shortText(String(a.address || a.fullAddress || '').replace(/\s+/g, ' '), 300),
     pincode: tagDigits(a.pincode || a.pin).slice(0, 6),
-    ...(a.unmatched === true || a.matched === false ? { unmatched: true } : {}) // sheet data me nahi mila (naya agent?)
+    ...(a.unmatched === true || a.matched === false ? { unmatched: true } : {}) // sheet data not found in (naya agent?)
   });
   const tagMetricNum = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : 0; };
   /** Submit ke waqt ka data snapshot (VC4+VC20 · VC5+) — admin ko live data na mile to yahi dikhe. */
@@ -10807,7 +10807,7 @@ async function handleApi(req, res, url) {
         byCls.set(x.cls, { ...x, requested: asked });
       });
       const rows = [...byCls.values()];
-      if (!rows.length && itemName === 'FASTag') throw new HttpError(400, `${label}: kam se kam ek class me qty daalo.`);
+      if (!rows.length && itemName === 'FASTag') throw new HttpError(400, `${label}: enter qty in at least one class.`);
       const total = rows.reduce((s, x) => s + x.approved, 0);
       if (total > 100000) throw new HttpError(400, `${label}: quantity is too high — please check again.`);
       drafts.push({ agent, rows, total, metrics: tagRequestMetrics(a.metrics) });
@@ -10957,7 +10957,7 @@ async function handleApi(req, res, url) {
     }));
     storeTagRequests(created);
     // 📇 Agent contact ko server-side Address book me bhi save karo. Sirf browser localStorage me
-    // rakhne se doosre device par purana address nahi aata; batch request me har agent ka address
+    // rakhne se doosre device par old address nahi aata; batch request me har agent ka address
     // pehli baar save hote hi public form ke contact lookup ko turant milna chahiye.
     const addressEntries = created.map(addressEntryFromRequest).filter(Boolean);
     if (addressEntries.length) {
@@ -11012,7 +11012,7 @@ async function handleApi(req, res, url) {
       const cur = w.tagRequestSheet && typeof w.tagRequestSheet === 'object' ? w.tagRequestSheet : null;
       if (!cur || Date.parse(bk.updatedAt) > Date.parse(cur.updatedAt || 0)) {
         w.tagRequestSheet = JSON.parse(JSON.stringify(bk));
-        console.warn('♻️ Tag Request sheet config settings-backup se wapas laya gaya.');
+        console.warn('♻️ Tag Request sheet config restored from the settings backup.');
       }
     }
     if (!w.tagRequestSheet || typeof w.tagRequestSheet !== 'object') {
@@ -11099,7 +11099,7 @@ async function handleApi(req, res, url) {
     return [...set];
   };
   const tagSheetAnyEnabled = () => !!tagSheetConfig().enabled || (!!tagSheetConfigGv().separate && !!tagSheetConfigGv().enabled);
-  /** Is request ka koi channel-part abhi baaki hai aur uski sheet ON hai? (sweeper / retry sirf tabhi) */
+  /** Is request ka koi channel-part abhi remaining hai aur uski sheet ON hai? (sweeper / retry sirf tabhi) */
   const tagReqNeedsSheet = (req) => tagReqChannels(req).some((ch) => !(req.sheetPartsDone && req.sheetPartsDone[ch]) && tagSheetCfgFor(ch).enabled);
   // 📇 Central Agent Address Book — Address tab in the configured request spreadsheet.
   const ADDRESS_BOOK_TAB = 'Address';
@@ -11150,7 +11150,7 @@ async function handleApi(req, res, url) {
   async function addressBookRefresh() { return addressBookMap(true); }
   async function addressBookMap(force) {
     const now = Date.now();
-    // ⚡ v3.125.325: Sheet se har 8 ghante me ek baar (ya manual force refresh). Beech me turant memory se; purana ho to background me refresh.
+    // ⚡ v3.125.325: Sheet se har 8 ghante me ek baar (ya manual force refresh). Beech me turant memory se; old ho to background me refresh.
     if (addressBookRuntime.map && !force) {
       if (now - addressBookRuntime.at >= ADDR_TTL_MS && !addressBookRuntime.promise) addressBookRefresh().catch(() => {});
       return addressBookRuntime.map;
@@ -11179,7 +11179,7 @@ async function handleApi(req, res, url) {
       })
       .catch((err) => {
         console.warn('address book read:', err.message);
-        if (addressBookRuntime.map && force) { addressBookRuntime.at = Date.now() - ADDR_TTL_MS + 5 * 60e3; return addressBookRuntime.map; }   // refresh fail: purana rakho, 5 min baad dobara try
+        if (addressBookRuntime.map && force) { addressBookRuntime.at = Date.now() - ADDR_TTL_MS + 5 * 60e3; return addressBookRuntime.map; }   // refresh fail: old rakho, 5 min baad dobara try
         addressBookRuntime.map = fallback; addressBookRuntime.at = Date.now(); return fallback;
       })
       .finally(() => { addressBookRuntime.promise = null; });
@@ -11243,7 +11243,7 @@ async function handleApi(req, res, url) {
     const want = [...cols.ids, cols.mobile, cols.name, cols.first, cols.last].filter((i) => i >= 0);
     const letters = [...new Set(want)].map(L);
     // Pehle lock-free 'readcols' (Code.gs v3.78: dedupe Apps Script me hi) — bada transaction tab bhi chhota response;
-    // purana script ho to readrange (lock leta hai) — wo sirf jab server memory theek ho.
+    // old script ho to readrange (lock leta hai) — wo sirf jab server memory theek ho.
     let out;
     try { out = await store.call('readcols', { spreadsheetId, tab, startRow: hr + 2, columns: letters }, { timeoutMs: 150e3, attempts: 2 }); }
     catch (err) {
@@ -11286,7 +11286,7 @@ async function handleApi(req, res, url) {
         sources[src]++; return true;
       };
       // 1) Settings → "Agent mobile sources" (FF + GV) — sheet ka header padh kar ID / naam / mobile column khud pehchano.
-      //    Sabse pehle, baaki sources (Address book / requests) ise override kar sakte hain.
+      //    Sabse pehle, remaining sources (Address book / requests) ise override kar sakte hain.
       const store = sheetSyncStore();
       const msCfg = { ...DEFAULT_SETTINGS.mobileSources, ...((db.settings && db.settings.mobileSources) || {}) };
       const detail = {};
@@ -11407,17 +11407,17 @@ async function handleApi(req, res, url) {
         return payoutSnap.data;
       } catch (err) {
         const msg = String(err && err.message || err);
-        if (/nahi mila/i.test(msg)) payoutSnap.tried = true; else console.warn('payout snapshot load:', msg.slice(0, 200));
+        if (/not found/i.test(msg)) payoutSnap.tried = true; else console.warn('payout snapshot load:', msg.slice(0, 200));
         return null;
       }
     })();
     const r = await payoutSnap.loading; payoutSnap.loading = null; return r;
   }
-  const payoutTabs = (globalThis.__ffPayoutTabs ||= new Map()); // fallback (purana Apps Script): `${kind}|${tab}` → { at, data, miss, err, promise } — max 3 tabs
+  const payoutTabs = (globalThis.__ffPayoutTabs ||= new Map()); // fallback (old Apps Script): `${kind}|${tab}` → { at, data, miss, err, promise } — max 3 tabs
   const payoutHits = (globalThis.__ffPayoutHits ||= new Map()); // readmatch: `${kind}|${tab}|${keys}` → { at, values, miss }
-  const PO = (globalThis.__ffPayoutState ||= { readtab: null, probeAt: 0 });      // PO.readtab: null = pata nahi, true = Apps Script me readmatch hai, false = purana script (chunked readrange)
+  const PO = (globalThis.__ffPayoutState ||= { readtab: null, probeAt: 0 });      // PO.readtab: null = pata nahi, true = Apps Script me readmatch hai, false = old script (chunked readrange)
   const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-  const payoutMissing = (msg) => /nahi mila/i.test(String(msg || ''));
+  const payoutMissing = (msg) => /not found/i.test(String(msg || ''));
   /** 💰 Sirf matching rows (Apps Script readmatch, lock-free) → [head..., rows...] — Render ki memory par bojh nahi. */
   async function payoutMatchRows(kind, tab, keys) {
     const store = sheetSyncStore();
@@ -11439,7 +11439,7 @@ async function handleApi(req, res, url) {
     payoutHits.set(k, o);
     return o;
   }
-  // fallback: purana Apps Script (readmatch nahi) → 8-8 column ke tukde, poora tab. Memory bhari — isliye sirf 3 tab cache.
+  // fallback: old Apps Script (readmatch nahi) → 8-8 column ke tukde, poora tab. Memory bhari — isliye sirf 3 tab cache.
   async function payoutGrid(kind, tab) {
     const store = sheetSyncStore();
     if (!store) throw new HttpError(503, 'Google Sheet connection (Apps Script) is not set.');
@@ -11482,7 +11482,7 @@ async function handleApi(req, res, url) {
     payoutTabs.set(key, { ...c, promise: p });
     return p;
   }
-  /** Ek mahine ka { data (parsed), miss, err } — readmatch se (chhota) ya fallback se (poora). */
+  /** Ek months ka { data (parsed), miss, err } — readmatch se (chhota) ya fallback se (poora). */
   async function payoutTab(kind, m, keys) {
     if (PO.readtab === false && Date.now() - PO.probeAt > 10 * 60e3) { PO.probeAt = Date.now(); PO.readtab = null; }
     for (const tab of [m.tab, m.alt].filter(Boolean)) {
@@ -11890,14 +11890,14 @@ async function handleApi(req, res, url) {
       try { await store.call('deleteaddresses', { tab: ADDRESS_BOOK_TAB, keys: list }, { timeoutMs: 90e3, attempts: 2 }); sheetDeleted = true; }
       catch (err) {
         if (!/unknown action/i.test(String(err && err.message || err))) sheetNote = String(err && err.message || err).slice(0, 120);
-        else {   // purana Code.gs — key wale cell khaali kar do (readaddresses / upsert aise rows ignore karte hain)
+        else {   // old Code.gs — key wale cell khaali kar do (readaddresses / upsert aise rows ignore karte hain)
           try {
             const colA = await store.call('readtab', { tab: ADDRESS_BOOK_TAB, maxRows: 20000, maxCols: 1 }, { timeoutMs: 90e3, attempts: 2 });
             const vals = colA.values || [];
             const rows = []; vals.forEach((r, i) => { if (list.includes(String((r && r[0]) || '').trim())) rows.push(i + 1); });
             for (const col of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) await store.call('writecells', { tab: ADDRESS_BOOK_TAB, column: col, writes: rows.map((row) => ({ row, value: '' })) }, { timeoutMs: 90e3, attempts: 2 });
-            sheetDeleted = true; sheetNote = 'purana Code.gs: rows khaali ki gayi (naya Code.gs deploy karo to poori row delete hogi)';
-          } catch (e2) { sheetNote = `The sheet row could not be removed: ${String(e2 && e2.message || e2).slice(0, 100)} (site se hat gayi, log me save hai)`; }
+            sheetDeleted = true; sheetNote = 'old Code.gs: rows were cleared (deploy the new Code.gs to delete the whole row)';
+          } catch (e2) { sheetNote = `The sheet row could not be removed: ${String(e2 && e2.message || e2).slice(0, 100)} (removed from the site, saved in the log)`; }
         }
       }
     }
@@ -11905,7 +11905,7 @@ async function handleApi(req, res, url) {
     tagBackupSchedule(2000);
     return { deleted: list.length, sheetDeleted, note: sheetNote };
   }
-  /** 🧹 Cleanup: (1) jis mobile par tag-request address hai uske baaki Address-tab duplicates hatao, (2) address saaf (doosre ka hissa) + khaali pincode nikalo. */
+  /** 🧹 Cleanup: (1) jis mobile par tag-request address hai uske remaining Address-tab duplicates hatao, (2) address saaf (doosre ka hissa) + khaali pincode nikalo. */
   async function cleanupAddresses(by, apply) {
     const view = await addressBookView();
     const dropKeys = new Set();
@@ -12090,7 +12090,7 @@ async function handleApi(req, res, url) {
       const sum = rowsIn.reduce((s, x) => s + (Number(x.approved) || 0), 0);
       const oneAgent = new Set(rowsIn.map((x) => `${x.agentId || ''}|${x.agentName || ''}`)).size === 1;
       const agg = {
-        // v3.30 per-agent request = ek hi agent → uska naam/ID (warna purana "N rows · M agents")
+        // v3.30 per-agent request = ek hi agent → uska naam/ID (warna old "N rows · M agents")
         agentId: oneAgent && rowsIn[0] ? rowsIn[0].agentId || '' : '',
         agentName: oneAgent && rowsIn[0] ? rowsIn[0].agentName || '' : `${rowsIn.length} rows · ${new Set(rowsIn.map((x) => x.agentName)).size} agents`,
         requested: rowsIn.reduce((s, x) => s + (x.requested === undefined || x.requested === null ? Number(x.approved) || 0 : Number(x.requested) || 0), 0),
@@ -12242,7 +12242,7 @@ async function handleApi(req, res, url) {
     if (!rows.length) { if (throwOnFail) throw new HttpError(400, 'No row was created for the sheet.'); return null; }
     const tabName = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests';
     // v3.27 — sheetLink me ID diya ho to entry US ALAG SHEET me jaati hai (Apps Script openById
-    // karta hai). Link khaali ho to purana behaviour: script jis sheet se bandha hai usi me.
+    // karta hai). Link khaali ho to old behaviour: script jis sheet se bandha hai usi me.
     if (positions) {
       // Column-letter mode needs Code.gs v3.74+ — an older script would map by heading names and shuffle columns.
       let ver = store.__okVer || '', pingErr = '';
@@ -12297,7 +12297,7 @@ async function handleApi(req, res, url) {
       r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [ch]: true };
       // Saare (ON) channel-parts ho gaye to hi request "synced" maani jaye — warna doosra part retry ho (pehla dobara nahi likhta).
       const pending = tagReqChannels(r).filter((c) => !r.sheetPartsDone[c] && tagSheetCfgFor(c).enabled);
-      if (pending.length) { r.sheetSync = { at, event, error: `${pending.join('+').toUpperCase()} part baaki`, tab: out.tab || tabName }; return; }
+      if (pending.length) { r.sheetSync = { at, event, error: `${pending.join('+').toUpperCase()} part remaining`, tab: out.tab || tabName }; return; }
       r.sheetSync = syncInfo; delete r.sheetSyncHold;
       // Persistent marker prevents future status toggles/manual clicks creating a duplicate.
       r.sheetApprovalSync = { ...syncInfo, event: 'approved' };
@@ -12354,7 +12354,7 @@ async function handleApi(req, res, url) {
         if (stuck.length && now - (globalThis.__tagSheetStuckAlertAt || 0) > 6 * 3600e3) {
           globalThis.__tagSheetStuckAlertAt = now;
           const why = String((stuck.find((r) => r.sheetSync && r.sheetSync.error) || {}).sheetSync?.error || '').slice(0, 120);
-          recordNotification({ type: 'alert', title: `📗 ${stuck.length} request ki Google Sheet entry atki hai`, body: `Approved request(s) did not reach the sheet${why ? ` — ${why}` : ''}. Resend from Tag Request → 📗 Sheet entry, or check the Link & Sheet settings.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest', stuck: stuck.length } });
+          recordNotification({ type: 'alert', title: `📗 ${stuck.length} request Google Sheet entries are stuck`, body: `Approved request(s) did not reach the sheet${why ? ` — ${why}` : ''}. Resend from Tag Request → 📗 Sheet entry, or check the Link & Sheet settings.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest', stuck: stuck.length } });
           persist('notify').catch(() => {});
         }
         if (rows.length) { console.log(`tag-request sheet sweep: ${rows.length} approved request(s) without a sheet entry — sending`); syncApprovedToSheet(rows); }
@@ -12444,7 +12444,7 @@ async function handleApi(req, res, url) {
     // 🧑‍🤝‍🧑 v3.30 — naya form: employee + har agent ka block → har agent ki ALAG request (batch).
     if (Array.isArray(body.agents) && body.agents.length) {
       const pcfg = publicTagFormConfig(); // wahi mandatory fields jo employee link par hain (ek jaisa form)
-      const isAdm = user.role === 'admin';   // admin ke liye mobile · address · pincode optional; baaki users + public link par config ke hisaab se mandatory
+      const isAdm = user.role === 'admin';   // admin ke liye mobile · address · pincode optional; remaining users + public link par config ke hisaab se mandatory
       const drafts = tagAgentDrafts(body.agents, { askMobile: !isAdm && pcfg.askMobile !== false, askAddress: !isAdm && pcfg.askAddress !== false, itemName: body.itemName });
       if (!drafts.length) throw new HttpError(400, 'At least one agent is required (name + class qty).');
       const emp = body.employee && typeof body.employee === 'object' ? body.employee : {};
@@ -12613,7 +12613,7 @@ async function handleApi(req, res, url) {
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
     // Pending submit, Dispatched, Rejected, and later status changes never append another row.
     if (body.status === 'approved' && prevStatus !== 'approved' && tagSheetAnyEnabled()) {
-      // v3.125.621 — re-approval par marker nahi hatate: sheet me entry pehle se hai to dobara nahi jaati (syncApprovedToSheet khud skip karta hai).
+      // v3.125.621 — re-approval par marker nahi hatate: sheet me entry pehle is from to dobara nahi jaati (syncApprovedToSheet khud skip karta hai).
       syncApprovedToSheet([row]);
     }
     // Requester ko status update ka notification (admin ne kuch badla to).
@@ -12673,9 +12673,9 @@ async function handleApi(req, res, url) {
         saves: out.saves.length, checkedAt: new Date().toISOString()
       };
       const hint = big
-        ? `In the current storage record ${big} request aisi hai jo is list me nahi — “Storage se wapas lao” sabse fast hai.`
+        ? `In the current storage record ${big} request(s) are not in this list — “Restore from storage” is the fastest.`
         : best
-          ? `Newest older save (${new Date(best.at).toLocaleString('en-IN')}) me ${best.missing} request missing hai (list me nahi) — “⏪ Restore” dabao, storage/history se ID-wise jud jaayegi.`
+          ? `Newest older save (${new Date(best.at).toLocaleString('en-IN')}) me ${best.missing} request is missing (not in the list) — press “⏪ Restore”, it will be added back by ID from storage/history.`
           : (out.saves.length ? 'Every request in these sheet history saves is already in the list — nothing is missing.' : 'No save with notify records found in history — in this case the storage record is the real source.');
       return sendJson(res, 200, { ok: true, live: { total: live.length, ids: live.map(tagReqKeyOf).slice(-20) }, storage, saves: out.saves, total: out.total, truncated: out.truncated, best: best ? best.at : null, hint });
     } catch (err) {
@@ -12740,7 +12740,7 @@ async function handleApi(req, res, url) {
     const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5) + 1;
     if (days > 124) throw new HttpError(400, 'Up to 4 months at a time.');
     const t0 = Date.now();
-    // ⚡ v3.125.584 — agent / TL ki report: server par hi filter (poore 2 mahine ke sab agents ka data browser ko nahi bhejte)
+    // ⚡ v3.125.584 — agent / TL ki report: server par hi filter (poore 2 months ke sab agents ka data browser ko nahi bhejte)
     const wantTok = String(url.searchParams.get('tl') || url.searchParams.get('agent') || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length >= 3).sort((a, b) => b.length - a.length)[0] || '';
     const wantId = String(url.searchParams.get('agentId') || url.searchParams.get('tlId') || '').replace(/[^A-Za-z0-9]/g, '');
     const cv = (c) => (c && c.v != null ? String(c.v) : '');
@@ -12753,14 +12753,14 @@ async function handleApi(req, res, url) {
     };
     if (url.searchParams.get('fast') === '1') {
       const f = await eirRawRows(from, to, { cacheOnly: true });
-      if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // baaki din peeche se bharo
+      if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining din peeche se bharo
       return sendJson(res, 200, { ok: true, rows: eirFilter(f.rows), cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
     }
     const r = await eirRawRows(from, to);
     if (r.errors.length && !r.rows.length) throw new HttpError(502, `No rows came from Google Sheet: ${r.errors[0]}`);
     return sendJson(res, 200, { ok: true, rows: eirFilter(r.rows), cachedDays: r.cachedDays, fetchedDays: r.fetchedDays, errors: r.errors, ms: Date.now() - t0 });
   }
-  // 💰 v3.125.234 — Payout SNAPSHOT: mahine me ek baar Home se "Payout refresh" → browser poori APN/FNF tabs padhta hai
+  // 💰 v3.125.234 — Payout SNAPSHOT: months me ek baar Home se "Payout refresh" → browser poori APN/FNF tabs padhta hai
   // (server sirf raw stream aage bhejta hai, parse nahi karta = memory safe), compact + masked snapshot banakar yahan PUT karta hai.
   // Search par sab instant: client snapshot ek baar laata hai (ETag), phir matching browser me.
   const payoutPerm = (u) => u && (u.role === 'admin' || (Array.isArray(u.permissions) && u.permissions.includes('payout')));
@@ -12826,7 +12826,7 @@ async function handleApi(req, res, url) {
     await profilePackBuild(addressBookView);
     return sendJson(res, 200, { ok: true, n: (profilePack.addr || []).length });
   }
-  // ⚡ v3.125.536 — Agents Address pehle se garam: boot par + har 20 min + roz raat Sheet se force refresh (user ko kabhi 13 s ka intezaar nahi).
+  // ⚡ v3.125.536 — Agents Address ago se garam: boot par + har 20 min + roz raat Sheet se force refresh (user ko kabhi 13 s ka intezaar nahi).
   if (p === '/api/addr-warm' && method === 'GET') {
     if (url.searchParams.get('t') !== profilePack.token) throw new HttpError(403, 'forbidden');
     if (url.searchParams.get('force') === '1') await addressBookMap(true);
@@ -12877,7 +12877,7 @@ async function handleApi(req, res, url) {
         const hitG = new Set(hit.map((x) => x.gkey).filter((g) => many.has(g)));
         hit = view.filter((x) => hitG.has(x.gkey)).sort((a, b) => String(a.gkey).localeCompare(String(b.gkey)) || String(a.src).localeCompare(String(b.src)));
       } else hit.sort((a, b) => String(a.name).localeCompare(String(b.name)));
-      // 🔎 v3.125.320 — har search term ka alag hisaab: kaun mila (kitne), kaun nahi mila → "➕ Add address"
+      // 🔎 v3.125.320 — har search term ka alag hisaab: kaun mila (kitne), kaun not found → "➕ Add address"
       const fl = fields.length ? fields : ['name', 'mobile', 'pincode', 'id'];
       const termStats = rawTerms.length ? rawTerms.map((t) => ({ t, n: view.filter((x) => addrMatch(x, [t.toLowerCase()], fl)).length })) : [];
       // 📊 v3.125.326 — KPI (poore allowed data par) + click-filter (kf)
@@ -12902,7 +12902,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, sync: syncInfo() });
     }
     if (!addrCanUpload(user)) throw new HttpError(403, 'You do not have permission to upload addresses (ask the admin for "Address upload" access).');
-    // ➕ v3.125.320 — Naya address (search me na mile to) / purana edit: popup se.
+    // ➕ v3.125.320 — Naya address (search me na mile to) / old edit: popup se.
     if (p === '/api/address-book/lookup' && method === 'GET') {
       const mob = last10(url.searchParams.get('mobile')), aid = String(url.searchParams.get('id') || '').trim(), pin = tagDigits(url.searchParams.get('pincode')).slice(0, 6);
       const out = { ok: true, found: null, existing: null, geo: null };
@@ -13133,7 +13133,7 @@ async function handleApi(req, res, url) {
         recordNotification({
           type: 'settings', title: merged.added.length ? `⏪ ${merged.added.length} tag request restored` : '⏪ Tag Requests recovery',
           body: merged.added.length
-            ? `${user.name || user.username} ne ${new Date(save.at).toLocaleString('en-IN')} wali save se ${merged.added.length} request(s) wapas layi${merged.addresses ? ` + ${merged.addresses} agent address` : ''} — ab total ${merged.total}.`
+            ? `${user.name || user.username} ne ${new Date(save.at).toLocaleString('en-IN')}from the save of ${merged.added.length}request(s) restored${merged.addresses ? ` + ${merged.addresses} agent address` : ''} — ab total ${merged.total}.`
             : `No new request found in this save — all are already in the list (total ${merged.total}).`,
           target: 'admin', meta: { source: 'tagreq-recovery', at: save.at, ids: merged.added.map(tagReqKeyOf).slice(0, 20), link: '#/tagRequest?view=requests' }
         });
@@ -13173,7 +13173,7 @@ async function handleApi(req, res, url) {
       if (a.request === false) problems.push(`${a.username}: The “🏷️ Tag Request” type preference is OFF — turn Tag Request ON in Settings → 🔔 Notifications.`);
       if (a.push === false) problems.push(`${a.username}: the mobile push preference is OFF — no alert in the phone OS panel (the in-app feed will still show).`);
       if (health.enabled && a.devices === 0) problems.push(`${a.username}: no push device is registered on this account — open the app on the phone and turn notifications ON from the 🔔 panel.`);
-      if (a.devices > 0 && a.vapidCurrent === 0) problems.push(`${a.username}: purani VAPID key wali subscription hai — phone par app ek baar kholte hi apne aap refresh ho jayegi.`);
+      if (a.devices > 0 && a.vapidCurrent === 0) problems.push(`${a.username}: this is a subscription with an old VAPID key — it refreshes automatically as soon as the app is opened once on the phone.`);
     });
     if (!health.enabled) problems.push('Mobile push is off on the server (no VAPID keys) — the in-app 🔔 feed works, the OS panel does not.');
     if (health.configError) problems.push(`Push service ne delivery reject ki (${health.configError.status}): ${health.configError.error}`);
@@ -13276,7 +13276,7 @@ async function handleApi(req, res, url) {
     prunePublicLiveSessions(now);
     let id = String(body.visitId || '').slice(0, 100);
     let entry = id ? publicLiveSessions.get(id) : null;
-    // 🔕 v195 — deploy / server restart par in-memory sessions ud jaate hain, par khule hue employee tabs apna purana visitId bhejte rehte hain.
+    // 🔕 v195 — deploy / server restart par in-memory sessions ud jaate hain, par khule hue employee tabs apna old visitId bhejte rehte hain.
     // Pehle wo "naya visitor" ginkar har deploy ke baad "link opened" notification deta tha. Ab valid purane id wali visit chupchaap resume hoti hai.
     const resumed = !!(id && /^[A-Za-z0-9_-]{16,64}$/.test(id) && !publicLiveSessions.has(id));
     if (!entry || entry.mode !== 'visit') {
@@ -13413,7 +13413,7 @@ async function handleApi(req, res, url) {
     if (!publicRateOk(`scan:${ip}`, 900, 10 * 60e3)) throw new HttpError(429, 'Scanning too fast — wait a moment and try again.');
     const log = scanLogStore();
     const key = code.replace(/\D/g, '');
-    // 📴 offline queue se aaya scan apne asli time ke saath (max 7 din purana, future nahi)
+    // 📴 offline queue se aaya scan apne asli time ke saath (max 7 din old, future nahi)
     const given = Date.parse(body.at); const nowMs = Date.now();
     const atIso = Number.isFinite(given) && given <= nowMs + 60e3 && given >= nowMs - 5 * 86400e3 ? new Date(given).toISOString() : new Date(nowMs).toISOString();
     const hit = log.find((r) => r.k === key);
@@ -13548,7 +13548,7 @@ async function handleApi(req, res, url) {
       if (!drafts.length) throw new HttpError(400, 'At least one agent is required (name + mobile + class qty).');
       const maxRows = Math.min(150, Math.max(5, Number(cfg.maxRows) || 60));
       const rowCount = drafts.reduce((s, d) => s + d.rows.length, 0);
-      if (rowCount > maxRows) throw new HttpError(400, `Ek baar me max ${maxRows} class-rows allowed hain — kuch agents agli request me bhejo.`);
+      if (rowCount > maxRows) throw new HttpError(400, `Ek baar me max ${maxRows} class-rows are allowed — send some agents in the next request.`);
       const grand = drafts.reduce((s, d) => s + d.total, 0);
       if (grand > 100000) throw new HttpError(400, 'Quantity is too high — please check again.');
       const ip = clientIp(req);
@@ -13627,13 +13627,13 @@ async function handleApi(req, res, url) {
     }
     const rows = tagRequestRows(body.rows);
     if (!rows.length) throw new HttpError(400, 'At least one row is required (agent + tag class + qty).');
-    if (rows.length > Math.min(150, Math.max(5, Number(cfg.maxRows) || 60))) throw new HttpError(400, `Ek request me max ${Math.min(150, Math.max(5, Number(cfg.maxRows) || 60))} rows allowed hain.`);
+    if (rows.length > Math.min(150, Math.max(5, Number(cfg.maxRows) || 60))) throw new HttpError(400, `Ek request me max ${Math.min(150, Math.max(5, Number(cfg.maxRows) || 60))}rows are allowed.`);
     const total = rows.reduce((s, x) => s + x.approved, 0);
     if (!total) throw new HttpError(400, 'Quantity is 0 — enter a qty in some class.');
     if (total > 100000) throw new HttpError(400, 'Quantity is too high — please check again.');
     const ip = clientIp(req);
     if (!publicRateOk(`tag:${ip}`, 15, 60 * 60e3)) throw new HttpError(429, 'Too many requests from this device — try again in a while.');
-    // 🔁 Duplicate: same employee ki active request me same agent × class pehle se hai?
+    // 🔁 Duplicate: same employee ki active request me same agent × class ago is from?
     const dupes = publicTagDupes(employeeName, rows);
     const employeeToken = publicEmployeeToken(body.employeeToken);
     const now = new Date().toISOString();
@@ -13671,7 +13671,7 @@ async function handleApi(req, res, url) {
       },
       warnings: dupes.length ? [{
         code: 'duplicate', count: dupes.length,
-        message: `Aapke naam se ${dupes.length} request already active hai (same agent + class) — admin ko 🔁 mark ke saath dikhegi.`,
+        message: `Aapke naam se ${dupes.length} request is already active (same agent + class) — the admin will see it with a 🔁 mark.`,
         requests: dupes.map((d) => ({ id: d.id, status: d.status, at: d.at, total: d.total, matched: d.matched }))
       }] : []
     });
@@ -13858,7 +13858,7 @@ async function handleApi(req, res, url) {
   }
   // 🔐 Public Personal Link Auth Verification — credentials must be configured by an admin.
   // A successful check creates an HttpOnly server-side session; the page never trusts DOM hiding.
-  // 🚪 v189 — ek common Portal link: har agent/TL apna ID + registered mobile (password) daal ke seedha apni report kholta hai.
+  // 🚪 v189 — ek common Portal link: har agent/TL own ID + registered mobile (password) daal ke seedha apni report kholta hai.
   if (p === '/api/public/portal-login' && method === 'POST') {
     if (feats().personalLinks === false) throw new HttpError(404, 'This feature has been turned off by the admin.');
     const ip = clientIp(req);
@@ -13891,8 +13891,8 @@ async function handleApi(req, res, url) {
     if (!savedLink || savedLink.enabled === false) throw new HttpError(404, 'The link is invalid or closed.');
     const cfgId = String(savedLink.personId || '').trim();
     const cfgMob = String(savedLink.mobile || '').replace(/\D/g, '').slice(-10);
-    if (cfgId.length < 2 || cfgMob.length !== 10) throw new HttpError(409, 'Admin ne is link ke liye ID aur registered 10-digit mobile abhi configure nahi kiya hai.');
-    if (rawId.length < 2) throw new HttpError(400, `${savedLink.kind === 'tl' ? 'TL ID' : 'Agent ID'} daalo.`);
+    if (cfgId.length < 2 || cfgMob.length !== 10) throw new HttpError(409, 'The admin has not yet configured an ID and registered 10-digit mobile for this link.');
+    if (rawId.length < 2) throw new HttpError(400, `Enter the ${savedLink.kind === 'tl' ? 'TL ID' : 'Agent ID'}.`);
     if (rawMob.length !== 10) throw new HttpError(400, 'Enter a 10-digit mobile number.');
 
     // Exact normalized ID + exact registered mobile; no name-as-ID or partial-ID fallback.
@@ -14116,7 +14116,7 @@ async function handleApi(req, res, url) {
     logAudit(user, body.gv ? 'tag_sheet_config_gv' : 'tag_sheet_config', { note: `enabled ${cfg.enabled} · tab ${cfg.tab} · target ${cfg.spreadsheetId || 'script-sheet'} · ${cfg.columns.length} cols${cfg.columnMap ? ' (by letter)' : ''} · ${cfg.rowMode}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: cfg, gvConfig: tagSheetConfigGv(), connected: !!sheetSyncStore(), publicForm: publicTagView(), targetId: cfg.spreadsheetId || '' });
   }
-  // ⏪ Tag sheet config recovery: older saves me se sirf "Google Sheet me direct entry" ki setting wapas lao (baaki data nahi chhuta).
+  // ⏪ Tag sheet config recovery: older saves me se sirf "Google Sheet me direct entry" ki setting wapas lao (remaining no data chhuta).
   if (p === '/api/tag-request-sheet/history' && method === 'GET') {
     requireAdmin(user);
     const r = await tagReqHistorySaves({ limit: 10, includeValues: true });
@@ -14164,7 +14164,7 @@ async function handleApi(req, res, url) {
     const notes = [];
     if (!target) notes.push('An old Code.gs is deployed in Apps Script — to write to a different sheet, paste the new google-apps-script/Code.gs (v3.27) and deploy a "New version".');
     else if (targetId && target.spreadsheetId && target.spreadsheetId !== targetId) notes.push('Apps Script answered for a different sheet — check the sheet ID.');
-    if (target && targetId && !target.exists) notes.push(`Target sheet me "${tab}" tab abhi nahi hai — pehli entry par apne aap ban jayega.`);
+    if (target && targetId && !target.exists) notes.push(`Target sheet me "${tab}" tab does not exist yet — it will be created automatically on the first entry.`);
     if (targetId) notes.push('Note: the Google account running Apps Script needs edit access to that sheet (Sheet → Share).');
     return sendJson(res, 200, {
       ok: true, connected: true, codeVersion,
@@ -14301,7 +14301,7 @@ async function handleApi(req, res, url) {
     if (!s) throw new HttpError(404, 'Session not found.');
     const side = laParty(s, user);
     if (!side) throw new HttpError(403, 'You are not part of this session.');
-    if (s.status !== 'active') throw new HttpError(400, `Session "${s.status}" hai — signalling band.`);
+    if (s.status !== 'active') throw new HttpError(400, `Session "${s.status}" — signalling is closed.`);
     const body = await readBody(req);
     if (!['sdp', 'ice'].includes(body.kind) || !body.data || typeof body.data !== 'object') throw new HttpError(400, 'The signal is invalid.');
     if (JSON.stringify(body.data).length > 40000) throw new HttpError(400, 'The signal is too large.');
@@ -14335,7 +14335,7 @@ async function handleApi(req, res, url) {
     const now = new Date().toISOString();
     if (action === 'accept') {
       if (side !== 'user') throw new HttpError(403, 'Only the person the request is for can allow.');
-      if (s.status !== 'requested') throw new HttpError(400, `Session "${s.status}" hai — ab allow nahi ho sakta.`);
+      if (s.status !== 'requested') throw new HttpError(400, `Session "${s.status}" — it can no longer be allowed.`);
       s.status = 'active'; s.acceptedAt = now;
       try { recordNotification({ type: 'assist', title: '🎙️ Live Assist allowed', body: `${s.userName} allowed — live session started (${s.mode}).`, target: 'admin', meta: { sessionId: s.id } }); } catch { /* optional */ }
       logAudit(user, 'live_assist_accept', { target: s.id, note: s.mode, ip: clientIp(req) });
@@ -14553,7 +14553,7 @@ async function handleApi(req, res, url) {
         agentId: String(row && row.agentId || '').trim().slice(0, 100)
       };
       if (!data.tagId || !data.serialNo || !data.vcType || !data.agentId) {
-        return { index, success: false, status: 'Validation failed', message: 'tagId, serialNo, vcType aur agentId sab required hain.' };
+        return { index, success: false, status: 'Validation failed', message: 'tagId, serialNo, vcType and agentId are all required.' };
       }
       if ([data.tagId, data.serialNo, data.vcType, data.agentId].some((v) => /[,\r\n]/.test(v))) {
         return { index, success: false, status: 'Invalid characters', message: 'Commas or newlines are not allowed in mapping values.' };
@@ -14679,7 +14679,7 @@ async function handleApi(req, res, url) {
       const ping = await probe.ping();
       const existing = await probe.read();
       if (p === '/api/storage/test') return sendJson(res, 200, { ok: true, spreadsheet: ping.spreadsheet || '', hasData: !!existing, users: existing && Array.isArray(existing.users) ? existing.users.length : 0 });
-      if (existing && !body.force) throw new HttpError(409, `This sheet already has data (${Array.isArray(existing.users) ? existing.users.length : 0} users). Wahi data use hoga — migrate ki zaroorat nahi.`);
+      if (existing && !body.force) throw new HttpError(409, `This sheet already has data (${Array.isArray(existing.users) ? existing.users.length : 0}users). That data will be used — no need to migrate.`);
       const saves = Object.keys(FILES).map((kind) => probe.save(kind, db[kind]));
       await probe.flush();
       await Promise.all(saves);
@@ -14700,7 +14700,7 @@ async function handleApi(req, res, url) {
     return sheetsStore;
   };
   // 🔗 Personal links recovery: settings rollback / restart me kho gaye links sheet history (APP_STORAGE_HISTORY) se wapas.
-  //    GET = sirf dry-run (kuch nahi badalta) · POST { ids? } = jo current me nahi hain unhe jod do (kuch hatata / badalta nahi).
+  //    GET = sirf dry-run (nothing badalta) · POST { ids? } = jo current me nahi hain unhe jod do (kuch hatata / badalta nahi).
   // 🧠 v3.125.31 — Memory report (admin): kaunsa in-memory index kitna bada (v8.serialize size ≈ heap me jagah).
   if (p === '/api/admin/memory' && method === 'GET') {
     requireAdmin(user);
@@ -14770,7 +14770,7 @@ async function handleApi(req, res, url) {
         try {
           const detailed = await store.history({ rows: rows.slice(0, 48), withData: true });
           for (const e of detailed.entries) {
-            if (!e.data) { infoByRow.set(e.row, { locked: true, reason: 'ciphertext nahi mila' }); continue; }
+            if (!e.data) { infoByRow.set(e.row, { locked: true, reason: 'ciphertext not found' }); continue; }
             try {
               const value = store.decode(e.kind, { v: e.version, data: e.data });
               if (e.kind === 'users') {
@@ -14794,7 +14794,7 @@ async function handleApi(req, res, url) {
       if (err instanceof HttpError) throw err;
       // Sabse aam wajah: Apps Script me abhi PURANA Code.gs deployed hai (usme 'history' action hi nahi).
       if (/unknown action|HTML page|invalid response/i.test(err.message)) {
-        throw new HttpError(400, 'The new Code.gs is not deployed in this sheet Apps Script (history action missing). Tap "📋 Copy Code.gs" above → paste in Apps Script → Deploy → Manage deployments → Edit → Version: New version → Deploy. Uske baad phir se "Purani saves dhoondho" dabao.');
+        throw new HttpError(400, 'The new Code.gs is not deployed in this sheet Apps Script (history action missing). Tap "📋 Copy Code.gs" above → paste in Apps Script → Deploy → Manage deployments → Edit → Version: New version → Deploy. Uske baad phir se "Find older saves" dabao.');
       }
       throw new HttpError(502, `Sheet history could not be read: ${err.message}`);
     }
@@ -14811,7 +14811,7 @@ async function handleApi(req, res, url) {
     let snap;
     try { snap = await store.snapshotData(at, ['notify']); } catch (err) { throw new HttpError(502, `History read fail: ${err.message}`); }
     const old = snap.data && snap.data.notify;
-    if (!old || typeof old !== 'object') throw new HttpError(404, `Us save me notify record nahi mila${snap.locked && snap.locked.notify ? ` (${snap.locked.notify})` : ''}.`);
+    if (!old || typeof old !== 'object') throw new HttpError(404, `Us save me notify record not found${snap.locked && snap.locked.notify ? ` (${snap.locked.notify})` : ''}.`);
     if (!db.notify || typeof db.notify !== 'object') db.notify = { items: [], watch: {}, push: [] };
     const cur = db.notify, report = {};
     const idOf = (x) => (x && typeof x === 'object' ? (x.id || x.endpoint || x.key || x.at || JSON.stringify(x).slice(0, 200)) : String(x));
@@ -14823,7 +14823,7 @@ async function handleApi(req, res, url) {
     }
     if (Array.isArray(old.push)) { const u = unionArr(curPush, old.push); cur.push = u.arr; report.push = u.added; }
     for (const k of ['items', 'audit', 'pushLog', 'plLog']) if (Array.isArray(old[k])) { const u = unionArr(cur[k], old[k]); cur[k] = u.arr; report[k] = u.added; }
-    // workspace: har key — array = union, object = missing keys, baaki = sirf agar abhi khaali
+    // workspace: har key — array = union, object = missing keys, remaining = sirf agar abhi khaali
     if (old.workspace && typeof old.workspace === 'object') {
       cur.workspace = cur.workspace && typeof cur.workspace === 'object' ? cur.workspace : {};
       const w = cur.workspace, wr = {};
@@ -14834,7 +14834,7 @@ async function handleApi(req, res, url) {
       }
       report.workspace = wr;
     }
-    // watch (digest / monthly report "bhej diya" flags etc.) + baaki top-level: missing keys hi
+    // watch (digest / monthly report "bhej diya" flags etc.) + remaining top-level: missing keys hi
     for (const [k, v] of Object.entries(old)) {
       if (['push', 'vapid', 'items', 'audit', 'pushLog', 'plLog', 'workspace'].includes(k)) continue;
       if (v && typeof v === 'object' && !Array.isArray(v)) { const o = cur[k] && typeof cur[k] === 'object' && !Array.isArray(cur[k]) ? cur[k] : {}; let n = 0; for (const [kk, vv] of Object.entries(v)) if (!(kk in o)) { o[kk] = vv; n++; } cur[k] = o; if (n) report[k] = n; }
@@ -14851,7 +14851,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const at = String((body && body.at) || '').trim();
     if (!at) throw new HttpError(400, 'The save (at) to restore was not specified.');
-    // 🏷️ v3.50 — usi save se tag requests bhi merge kar lo (notify record) — delete kuch nahi hota.
+    // 🏷️ v3.50 — usi save se tag requests bhi merge kar lo (notify record) — delete nothing hota.
     const withTagRequests = !body || body.withTagRequests !== false;
     try {
       const snap = await store.snapshotData(at, withTagRequests ? [...RECOVERY_KINDS, 'notify'] : RECOVERY_KINDS);
@@ -15012,7 +15012,7 @@ async function handleApi(req, res, url) {
         for (const channel of ['ff', 'gv']) {
           const input = patch.commissionSlabs.channels[channel];
           if (input === undefined) continue;
-          if (!Array.isArray(input) || input.length !== bands.length) throw new HttpError(400, `${channel} ke liye paanch commission slabs required hain.`);
+          if (!Array.isArray(input) || input.length !== bands.length) throw new HttpError(400, `${channel} five commission slabs are required for.`);
           patch.commissionSlabs.channels[channel] = bands.map((band, i) => {
             const raw = input[i] && input[i].rate;
             const rate = raw === '' || raw === null || raw === undefined ? '' : Number(raw);
@@ -15509,7 +15509,7 @@ async function serveStatic(req, res, pathname, search) {
       const ext = path.extname(candidate).toLowerCase();
       const isShell = ext === '.html' || ext === '.webmanifest';
       // 🧬 index.html hamesha stamped (auto cache-busting) jaata hai — ETag stamped body se banta
-      // hai, isliye koi bhi asset badalte hi HTML invalidate hota hai aur phone par purana JS/CSS
+      // hai, isliye koi bhi asset badalte hi HTML invalidate hota hai aur phone par old JS/CSS
       // nahi phansta. Stamp na ban paye (koi bhi error) to neeche wala raw path hi chalta hai.
       if (base === 'index.html') {
         try {
@@ -16395,7 +16395,7 @@ function personalStats(rows) {
   return { mtd, mtdActiveDays, prevSame, monthDays, streak, best, cls, clsTotal, asOfDay, activeDays: monthDays.filter((x) => x.n > 0).length };
 }
 
-/** 🏷️ Personal page: sirf is agent/TL ki apni Tag Requests (status + class-wise qty). Dusre agents ka data nahi. */
+/** 🏷️ Personal page: sirf is agent/TL ki apni Tag Requests (status + class-wise qty). Dusre agents ka no data. */
 function personalRequestsHtml(link) {
   const norm = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   const me = norm(link && link.name);
@@ -16507,7 +16507,7 @@ async function gvAgentCommission(force) {
   return run();
 }
 
-// ⚡ v3.79 — personal /p/ links ka data pehle se garam rakho: pehla khulna bhi instant (Google ka wait nahi).
+// ⚡ v3.79 — personal /p/ links ka dataalready warm rakho: pehla khulna bhi instant (Google ka wait nahi).
 let plWarmRunning = false;
 async function warmPersonalLinks() {
   if (plWarmRunning || gvizCooldownActive()) return;
@@ -16530,7 +16530,7 @@ async function warmPersonalLinks() {
         const baseForWarm = { ...link, source: link.kind === 'group' ? plSrc(link.source) : (link.source === 'gv' ? 'gv' : 'ff') };
         const chs = plLinkChannels(baseForWarm);
                 for (const ch of ['all']) { await plWarmOne(link, ch).catch(() => {}); }
-      } catch { /* ek link fail ho to baaki chalte rahein */ }
+      } catch { /* ek link fail ho to remaining chalte rahein */ }
       await new Promise((r) => setTimeout(r, 2500));
     }
   } finally { plWarmRunning = false; }
@@ -16788,7 +16788,7 @@ async function servePersonalPage(req, res, rawToken) {
     }
     const tlNamePromise = link.kind === 'group' ? Promise.resolve(String(link.tlLabel || '')) : (!isTeamLink(link) && hasVisibleSection
       ? personalAgentTl(link) : Promise.resolve(''));
-    // 📦 Stock ka state batana zaroori hai — pehle timeout par chupchap "—" dikhta tha (user ko lagta tha data hi nahi hai).
+    // 📦 Stock ka state batana is required — pehle timeout par chupchap "—" dikhta tha (user ko lagta tha data hi nahi hai).
     const stockIdxRef = { v: null };
     const stockMeta = { state: 'off' };   // off | ok | loading (index ban raha) | nomatch (naam StockDataa me nahi) | error
     const stockPromise = needsStock ? (async () => {
@@ -16981,7 +16981,7 @@ async function servePersonalPage(req, res, rawToken) {
     const teamHtml = team.length ? `<section class="pb-card"><div class="pb-card-head"><h3>👥 Team (this month) · ranked by MTD</h3>${expBtns('pl-tbl-perf-team', `${link.name} - Team performance`)}</div><div class="pl-aglist" data-ag-id="pl-tbl-perf-team" data-ag-names="${escHtml(JSON.stringify(team.map((x) => x.name)))}"></div></section>` : '';
 
     // 5. 🏆 Performance Scorecard Table
-    // Growth rule (same as main site): pichle mahine ke SAME din (1..kal) vs is mahine 1..kal.
+    // Growth rule (same as main site): pichle months ke SAME din (1..kal) vs this month 1..kal.
     // Run-rate = MTD ÷ kal tak ke din (aaj ka din nahi — uska data abhi adhura hota hai).
     const nowKey = dateKeyNow();
     const curY = Number(nowKey.slice(0, 4)), curM = Number(nowKey.slice(5, 7));
@@ -17696,7 +17696,7 @@ function accepts(req, enc) {
  * `memo` (optional) = `{}` jo body ke saath hi jeeta hai (cache entry / static slot). Pehli request par
  * compress hokar `memo.br` / `memo.gzip` me rakh diya jaata hai, uske baad har request par seedha wahi
  * buffer jaata hai — CPU dobara nahi lagta (Render free par 0.1 CPU me ye bada fark hai). Body badalte
- * hi naya memo banta hai (entry/slot naya), isliye purana compressed data kabhi serve nahi hota.
+ * hi naya memo banta hai (entry/slot naya), isliye old compressed data kabhi serve nahi hota.
  * `false` = "compress karne se fayda nahi" (dobara try nahi karte).
  */
 const BR_QUALITY_FRESH = 5;   // memo ke bina (har request par compute) — halka rakho
@@ -18712,7 +18712,7 @@ const server = http.createServer(async (req, res) => {
       const loginBody = `<section class="pb-card pb-auth-card" id="pl-auth-gate">
         <div class="pb-auth-ico">🔐</div>
         <h2>Apni Report Kholo</h2>
-        <p class="dim">Apna <b>ID</b> aur <b>password</b> (registered 10-digit mobile) daalo — sirf aapki apni report khulegi.</p>
+        <p class="dim">Enter your <b>ID</b> and <b>password</b> (registered 10-digit mobile) — only your own report will open.</p>
         <form class="pb-auth-form" id="pt-form" autocomplete="off">
           <label class="pb-fld"><span>🪪 Agent / TL ID *</span><input class="pb-inp" id="pt-id" required maxlength="40" autocomplete="username" placeholder="Your ID"></label>
           <label class="pb-fld"><span>🔑 Password (registered mobile) *</span><input class="pb-inp" id="pt-pw" type="password" inputmode="numeric" required maxlength="14" autocomplete="current-password" placeholder="10-digit mobile"></label>
@@ -18763,7 +18763,7 @@ server.listen(PORT, '0.0.0.0', () => {
 {
   const gvWarm = () => { try { if (db && db.settings) gvTodayFeed(false, { revalidate: true }).catch(() => {}); } catch { /* boot */ } };
   const gvWarmBoot = setTimeout(gvWarm, 6e3);
-  const gvWarmLoop = setInterval(gvWarm, 20e3);   // har 20s dekhta hai; asli API call tabhi jab cache gvLiveMs() se purana ho
+  const gvWarmLoop = setInterval(gvWarm, 20e3);   // har 20s dekhta hai; asli API call tabhi jab cache gvLiveMs() se old ho
   if (gvWarmBoot.unref) gvWarmBoot.unref();
   if (gvWarmLoop.unref) gvWarmLoop.unref();
 }
@@ -19006,7 +19006,7 @@ async function start() {
         const ws = workspaceStore(); const last = Date.parse(ws.backupLastPullAt || '') || 0;
         if (!last || Date.now() - last < 36 * 3600e3 || ws.backupAlertAt) return;
         ws.backupAlertAt = new Date().toISOString();
-        recordNotification({ type: 'alert', title: '💾 Backup site ka sync ruka hua hai', body: `Backup (Apps Script) ne ${Math.round((Date.now() - last) / 3600e3)} ghante se data nahi uthaya. Apps Script → Triggers me bkSync check karo / bkSync ek baar run karo.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/settings' } });
+        recordNotification({ type: 'alert', title: '💾 Backup site sync has stalled', body: `Backup (Apps Script) ne ${Math.round((Date.now() - last) / 3600e3)} no data picked up for hours. Check bkSync in Apps Script → Triggers / run bkSync once.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/settings' } });
         persist('notify').catch(() => {});
       } catch { /* ignore */ }
     }, 6 * 3600e3); if (t.unref) t.unref(); }
@@ -19054,7 +19054,7 @@ async function start() {
     // ⚡ v3.125.45 — Master Search ka 'Last dispatch' box: ledger aggregate boot par hi + har 25 min (user kabhi intezaar na kare)
     // v3.125.83 — boot par disk cache (warna 5 s me sheet se, priority), phir roz raat 1 baje IST ek baar refresh.
     if (!ledgerAggLoadDisk()) {
-      // pehle sheet snapshot (tez); na mile / purana ho tabhi poora scan
+      // pehle sheet snapshot (tez); na mile / old ho tabhi poora scan
       ledgerAggSnapLoad().then((ok) => { if (!ok) ledgerAggregate(false).catch(() => {}); }).catch(() => ledgerAggregate(false).catch(() => {}));
     }
     // ⏰ v3.125.103 — Render free 15 min traffic na ho to so jaata hai → subah sheet update ho tab bhi koi check nahi.
@@ -19064,7 +19064,7 @@ async function start() {
       setInterval(() => { fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
-    cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n} entries disk se wapas (deploy ke baad turant garam)`); }).catch(() => {});
+    cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     setTimeout(() => { gvizSnapLoad().catch(() => {}); }, 8e3).unref?.();
     setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
@@ -19072,11 +19072,11 @@ async function start() {
     setInterval(() => { cacheSaveDisk().catch(() => {}); }, 10 * 60e3).unref();
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
     setTimeout(() => { hotWarm('boot').catch(() => {}); }, 30e3).unref?.();
-    setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chuka hai to boot par abhi save
+    setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chubelongs to to boot par abhi save
     setInterval(() => { nightlyGvizSave('tick').catch(() => {}); }, 10 * 60e3).unref();   // 🌙 roz IST 01:05 ke baad ek baar
     setTimeout(() => { officeDispatched(false).then(() => officeDispatchedNightly()).catch(() => {}); }, 150e3).unref?.();   // 🟧 snapshot sheet se turant; aaj ka nahi bana to raat wali rebuild
     setInterval(() => { officeDispatchedNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:30 ke baad ek baar
-    setTimeout(() => dspWarmTick(), 150e3).unref?.();   // 📦 v3.125.493 sab last-dispatch barcode lists pehle se
+    setTimeout(() => dspWarmTick(), 150e3).unref?.();   // 📦 v3.125.493 sab last-dispatch barcode lists ago se
     setInterval(() => dspWarmTick(), 5 * 60e3).unref();
     setTimeout(() => { ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}); }, 120e3).unref?.();   // snapshot na ho to ek baar abhi bana lo
     setTimeout(() => { profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); profilePackNightly(); }).catch(() => {}); }, 45e3).unref?.();   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
@@ -19086,7 +19086,7 @@ async function start() {
     // 🗓️ v3.125.101 — daily sheets (EIR / StockDataa / Tag Assignment) me naya data aaya? har 10 min check
     setTimeout(() => checkDailyVersions('boot').catch(() => {}), 40e3).unref?.();
     setTimeout(() => { try { if (ledgerSources().length) ledgerDirect(['608116-039-0000001']).catch(() => {}); } catch { /* optional */ } }, 180e3).unref?.();   // ⚡ v425 — dispatch ledger ka pehla (cold) query boot par hi
-    {   // 🔥 v3.125.543 — bhaari pages (Tag In Hand / Multiple Customer ID / New IDs / GV API / Today) deploy ke baad pehle se garam — ek-ek karke (free plan CPU na dabe)
+    {   // 🔥 v3.125.543 — bhaari pages (Tag In Hand / Multiple Customer ID / New IDs / GV API / Today) deploy ke baadalready warm — ek-ek karke (free plan CPU na dabe)
       let warmBusy = false;
       const warmHeavy = async (tag) => {
         if (warmBusy) return; warmBusy = true;
@@ -19116,7 +19116,7 @@ async function start() {
     }
     setTimeout(() => { eirRawSnapLoad().catch(() => {}); }, 20e3).unref?.();   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
     setTimeout(() => eirRawPrewarm('boot'), 240e3).unref?.();   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
-    setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();   // jo din fail / missing hain wahi dobara (baaki disk se)
+    setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     setTimeout(() => { if (!issuedStore.meta().lastRun) ibSnapLoad().catch(() => {}); }, 25e3).unref();   // 💾 deploy ke baad register sheet se wapas
@@ -19160,7 +19160,7 @@ async function start() {
     // v3.125.443 — snapshot se index aate hi lookup index (barcode scan / checker) bhi garam: pehla scan 10 s nahi lagata
     Promise.resolve(snapP).then((ok) => { if (ok) setTimeout(() => { try { const st = mappingStock.status(); if (!st.ready && !st.building) mappingStock.ensure({ fresh: false }).catch(() => {}); } catch { /* optional */ } }, 4000).unref?.(); }).catch(() => {});
     if (warmStockAge) setTimeout(() => { Promise.resolve(snapP).then((ok) => { if (!ok) stockAgeIndex(false).catch((err) => console.warn('stock ageing warm-up:', err.message)); }); }, 45e3).unref();   // pehle user ke Home loads (EIR/StockDataa) ke baad
-    // 🔗 FASTag Mapping ka StockDataa lookup index bhi pehle se garam rakho — pehla Quick Map instant ho.
+    // 🔗 FASTag Mapping ka StockDataa lookup index bhialready warm rakho — pehla Quick Map instant ho.
     // v3.72: boot ke 25 s ke bajaye 6 s baad shuru, aur fail (jaise Google rate limit) hone par
     // 30 s / 2 min / 5 min ke gaps me dobara — pehla user "sheet load nahi ho rahi" me na atke.
     // 🔗 FASTag Mapping index: boot par EK baar (agar warm ON). Retry sirf tab jab index bana hi nahi —
@@ -19192,7 +19192,7 @@ bootPromise.catch((err) => {
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     // Personal-link activity feed: write the pending tail before the process goes away (deploys).
-    // v3.125.104 — notify sirf tab likho jab sach me kuch baaki ho (har deploy par likhne se naya instance beech ka adhura record padh leta tha)
+    // v3.125.104 — notify sirf tab likho jab sach me kuch remaining ho (har deploy par likhne se naya instance beech ka adhura record padh leta tha)
     try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {

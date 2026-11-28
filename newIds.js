@@ -28,14 +28,14 @@ FF.pages = FF.pages || {};
     const res = state.sres;
     const rows = [];
     if (res) res.results.forEach((r) => {
-      if (!r.matches.length) rows.push(`<tr><td class="mono">${esc(r.term)}</td><td colspan="6" class="dim">❌ Sheet4 me nahi mila</td></tr>`);
+      if (!r.matches.length) rows.push(`<tr><td class="mono">${esc(r.term)}</td><td colspan="6" class="dim">❌ Sheet4 not found in</td></tr>`);
       r.matches.forEach((m, i) => rows.push(`<tr><td class="mono">${i ? '' : esc(r.term)}</td><td class="mono">${esc(m.id || '—')}</td><td>${esc(m.name || '—')}</td><td class="mono">${esc(m.tlId || '—')}</td><td>${esc(m.tlName || '—')}</td><td class="mono dim">${esc(m.newId || '—')}</td></tr>`));
-      if (r.more) rows.push(`<tr><td></td><td colspan="5" class="dim">+${r.more} aur match — search chhota/exact karo</td></tr>`);
+      if (r.more) rows.push(`<tr><td></td><td colspan="5" class="dim">+${r.more} and more matches — make the search shorter/exact</td></tr>`);
     });
     return `<div class="card"><div class="card-body">
       <p class="dim small">Kai Agent ID ya naam ek saath daalo (line / comma se alag). ID exact match hoti hai (Agent ID, New Agent ID ya TL ID), naam me "contains" search.</p>
       <textarea class="input mono" data-nid-sq rows="4" style="width:100%" placeholder="20354013&#10;6108274&#10;rohit panthi">${esc(state.sq)}</textarea>
-      <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn primary" data-nid-search>🔎 Search Sheet4</button>${res ? `<button class="btn" data-nid-sxlsx>⬇️ Excel</button><span class="dim small">${U.fmt(res.results.length)} search · Sheet4 me ${U.fmt(res.total)} rows</span>` : ''}${state.sbusy ? '<span class="dim small">⏳ search ho raha hai…</span>' : ''}</div>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn primary" data-nid-search>🔎 Search Sheet4</button>${res ? `<button class="btn" data-nid-sxlsx>⬇️ Excel</button><span class="dim small">${U.fmt(res.results.length)} search · Sheet4 me ${U.fmt(res.total)} rows</span>` : ''}${state.sbusy ? '<span class="dim small">⏳ searching…</span>' : ''}</div>
       ${state.serr ? `<p style="color:#b91c1c">❌ ${esc(state.serr)}</p>` : ''}
       ${res ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Searched</th><th>Agent ID</th><th>Name</th><th>TL ID</th><th>TL Name</th><th>New Agent ID</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : ''}
     </div></div>`;
@@ -63,7 +63,7 @@ FF.pages = FF.pages || {};
   }
   function paintNew(mount, tabs) {
     const d = state.data;
-    if (!d) { mount.innerHTML = tabs + `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : '⏳ EIR aur Sheet4 match ho raha hai… (pehli baar 10-30 sec)'}</div></div>`; return; }
+    if (!d) { mount.innerHTML = tabs + `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : '⏳ Matching EIR and Sheet4… (first time 10-30 sec)'}</div></div>`; return; }
     const rows = visible(), s = d.summary || {};
     const months = d.months.slice(-6);
     mount.innerHTML = tabs + `
@@ -82,8 +82,8 @@ FF.pages = FF.pages || {};
           <span class="dim small">${U.fmt(rows.length)} agents · Sheet4 me ${U.fmt(d.registryCount)} IDs · ${esc(new Date(d.at).toLocaleTimeString('en-IN'))}</span>
         </div>
         <div class="table-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Agent name</th><th>Agent ID</th><th>Assistant ID</th><th>Assistant</th>${months.map((m) => `<th class="num">${esc(ymLabel(m))}</th>`).join('')}<th class="num">Total</th></tr></thead>
-        <tbody>${rows.slice(0, 500).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '—')}</td><td class="mono">${esc(r.id)}</td><td class="mono">${esc(r.assistId || '—')}</td><td>${esc(r.assistName || '—')}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '·'}</td>`).join('')}<td class="num"><b>${U.fmt(r.total)}</b></td></tr>`).join('') || `<tr><td colspan="${6 + months.length}" class="dim">🎉 Koi new ID nahi — sab Sheet4 me hain.</td></tr>`}</tbody></table></div>
-        ${rows.length > 500 ? `<p class="dim small">Pehle 500 dikh rahe hain — baaki Excel me.</p>` : ''}
+        <tbody>${rows.slice(0, 500).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '—')}</td><td class="mono">${esc(r.id)}</td><td class="mono">${esc(r.assistId || '—')}</td><td>${esc(r.assistName || '—')}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '·'}</td>`).join('')}<td class="num"><b>${U.fmt(r.total)}</b></td></tr>`).join('') || `<tr><td colspan="${6 + months.length}" class="dim">🎉 No new ID — all are in Sheet4.</td></tr>`}</tbody></table></div>
+        ${rows.length > 500 ? `<p class="dim small">Showing the first 500 — the rest in Excel.</p>` : ''}
         <p class="dim small">Months: pichhle 6 table me, poora month-wise Excel me. Sheet4 me entry karte hi ID list se hat jaati hai (🔄 Refresh).</p>
       </div></div>`;
   }
@@ -95,7 +95,7 @@ FF.pages = FF.pages || {};
         if (out && !out.pending) { state.data = out; break; }
         await new Promise((r) => setTimeout(r, 3000));
       }
-      if (!state.data) state.err = 'Abhi load ho raha hai — thodi der baad Refresh dabao.';
+      if (!state.data) state.err = 'Loading now — press Refresh in a while.';
     } catch (e) { state.err = e && e.message ? e.message : 'Did not load'; }
     state.busy = false; paint();
   }

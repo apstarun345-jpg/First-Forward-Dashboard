@@ -21,7 +21,7 @@ FF.pages = FF.pages || {};
     const ms = Date.now() - new Date(iso).getTime();
     if (!isFinite(ms)) return '—';
     const m = Math.floor(ms / 60000);
-    if (m < 1) return 'abhi abhi';
+    if (m < 1) return 'just now';
     if (m < 60) return `${m} min ago`;
     const h = Math.floor(m / 60);
     if (h < 24) return `${h} hours ago`;
@@ -53,13 +53,13 @@ FF.pages = FF.pages || {};
     const points = team.map((p) => ({ ...p, kind: 'person' }));
     if (officeOk) points.push({ lat: Number(office.lat), lng: Number(office.lng), name: 'Office', kind: 'office' });
     if (!points.length) {
-      host.innerHTML = `<div class="empty-state">📍 Abhi map par dikhane ke liye location nahi hai.<br><small>Users: Settings → My account → “Share my location” · Admin: Settings → Features → Office location.</small></div>`;
+      host.innerHTML = `<div class="empty-state">📍 No location to show on the map right now.<br><small>Users: Settings → My account → “Share my location” · Admin: Settings → Features → Office location.</small></div>`;
       return;
     }
 
     host.innerHTML = `<div class="osm-map" role="application" aria-label="Team locations on map">
       <div class="osm-tiles" aria-hidden="true"></div><div class="osm-pins"></div>
-      <div class="osm-controls"><button type="button" data-map-zoom="in" aria-label="Zoom in">＋</button><button type="button" data-map-zoom="out" aria-label="Zoom out">−</button><button type="button" data-map-fit aria-label="Fit all locations" title="Sab locations fit karo">⌖</button></div>
+      <div class="osm-controls"><button type="button" data-map-zoom="in" aria-label="Zoom in">＋</button><button type="button" data-map-zoom="out" aria-label="Zoom out">−</button><button type="button" data-map-fit aria-label="Fit all locations" title="Fit all locations">⌖</button></div>
       <div class="osm-attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
     </div>`;
     const map = U.$('.osm-map', host), tiles = U.$('.osm-tiles', host), pins = U.$('.osm-pins', host);
@@ -146,7 +146,7 @@ FF.pages = FF.pages || {};
   async function render(root) {
     root.innerHTML = `<div class="page-head"><div><h1>🗺 Team map</h1><p class="sub">Consent se share hui last location · real map · office distance + accuracy</p></div>
       <div class="head-actions"><button class="btn" id="tm-refresh">↻ Refresh</button></div></div>
-      <div id="tm-body">${U.spinner('Location aa rahi hai…')}</div>`;
+      <div id="tm-body">${U.spinner('Location is loading…')}</div>`;
     const body = U.$('#tm-body', root);
     const load = async () => {
       try {
@@ -168,9 +168,9 @@ FF.pages = FF.pages || {};
         body.innerHTML = `<section class="card"><div class="card-head"><h3>📍 Last shared positions <span class="dim">· ${people.length} log</span></h3>
             <div class="card-right dim small">🟢 ≤2 km · 🟡 ≤10 km · 🔴 10+ km</div></div>
           <div class="card-body"><div id="tm-map"></div>
-          ${people.length ? `<div class="table-wrap" style="margin-top:12px"><table class="tbl compact"><thead><tr><th>User</th><th class="num">Office se door</th><th>Location aayi</th><th>Accuracy</th><th>Lat, Lng</th><th>Last login</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small" style="margin-top:10px">Kisi user ne abhi location share nahi ki. Map par office phir bhi dikh sakta hai.</p>'}
+          ${people.length ? `<div class="table-wrap" style="margin-top:12px"><table class="tbl compact"><thead><tr><th>User</th><th class="num">Office se door</th><th>Location arrived</th><th>Accuracy</th><th>Lat, Lng</th><th>Last login</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small" style="margin-top:10px">No user has shared a location yet. The office can still be shown on the map.</p>'}
           </div></section>
-        ${officeOk ? '' : '<div class="warn-box">🏢 Office coordinates set nahi hain — Settings → 🎛 Features → Office location me latitude/longitude save karo.</div>'}
+        ${officeOk ? '' : '<div class="warn-box">🏢 Office coordinates are not set — save the latitude/longitude in Settings → 🎛 Features → Office location.</div>'}
         <p class="dim small">Location automatic track nahi hoti. Har user khud Settings → My account → 📍 Share dabata hai; map sirf uski latest consented location dikhata hai.</p>`;
         mountMap(U.$('#tm-map', body), people, office);
       } catch (err) { body.innerHTML = U.errorBox(err); }

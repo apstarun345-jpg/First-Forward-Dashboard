@@ -238,10 +238,10 @@
       ${renderAlertsCard(alerts)}
       <div class="card"><div class="card-head"><h3>🧾 Payout reconciliation · sheet vs rate×tags vs slab</h3>${t.ffUnresolved ? `<span class="sev-pill high">${U.fmt(t.ffUnresolved)} unresolved</span>` : `<span class="sev-pill low">all agents payable</span>`}<div class="btn-row"><button class="btn primary small" id="ffp-payout-csv">⬇ Payout CSV</button><button class="btn small" id="ffp-payout-xlsx">⬇ Payout Excel (4 sheets)</button><button class="btn small" id="ffp-payout-copy">📋 Copy for Google Sheets</button></div></div>
         <div class="check-grid payout-grid">
-          <div class="${t.ffUnresolved ? 'bad' : 'ok'}"><small>Payout to process</small><b>${money(t.ffAmount, 2)}</b><span>${U.fmt(t.ffPayable)} / ${U.fmt(t.ffAgents)} agents ke paas figure hai</span></div>
+          <div class="${t.ffUnresolved ? 'bad' : 'ok'}"><small>Payout to process</small><b>${money(t.ffAmount, 2)}</b><span>${U.fmt(t.ffPayable)} / ${U.fmt(t.ffAgents)} agents with figure hai</span></div>
           <div class="${t.ffComputed > t.ffSheet ? 'warn' : 'ok'}"><small>Sheet earned</small><b>${money(t.ffSheet, 2)}</b><span>Source: ${esc(t.earnedSource)}</span></div>
           <div class="ok"><small>Rate × tags (verified)</small><b>${money(t.ffComputed, 2)}</b><span>Rate column: ${esc(t.rateSource)}${t.rateSource.includes('not detected') ? ' ⚠️' : ''}</span></div>
-          <div class="${t.slabEnabled ? 'ok' : 'warn'}"><small>Configured slab</small><b>${t.slabEnabled ? money(t.ffSlab, 2) : 'Off'}</b><span>${t.slabEnabled ? 'Settings → Commission slabs' : 'Slab rates set karo to 3-way comparison chalu ho jayega'}</span></div>
+          <div class="${t.slabEnabled ? 'ok' : 'warn'}"><small>Configured slab</small><b>${t.slabEnabled ? money(t.ffSlab, 2) : 'Off'}</b><span>${t.slabEnabled ? 'Settings → Commission slabs' : 'Set the slab rates to enable the 3-way comparison'}</span></div>
         </div>
         <p class="dim small">Har agent ke liye teen source ek saath: <b>sheet me likha earned</b>, <b>rate × tags</b> (computed) aur <b>configured slab</b>. “Payout to process” = sheet earned → warna rate × tags → warna slab (source column me likha hai). Dashboard khud koi amount guess nahi karta — jo source missing hai wo <b>Unresolved</b> dikhta hai.</p>
         <div class="table-wrap"><table class="data-table ins-table"><thead><tr><th class="tone-emerald">Agent</th><th class="tone-emerald">TL / Direct</th><th class="tone-emerald num">Tags</th><th class="tone-emerald num">Rate</th><th class="tone-emerald num">Earned (sheet)</th><th class="tone-emerald num">Rate × tags</th><th class="tone-emerald num">Slab expected</th><th class="tone-emerald num">Payout</th><th class="tone-emerald">Source</th><th class="tone-emerald">Status</th></tr></thead><tbody>
@@ -274,7 +274,7 @@
     if (copyBtn) copyBtn.addEventListener('click', async () => {
       const tsv = [PAYOUT_HEADERS.join('\t'), ...recon.rows.map((r) => payoutRowToArray(r).join('\t'))].join('\n');
       const ok = await U.copyText(tsv);
-      U.toast(ok ? 'Payout table copy ho gayi — Google Sheet me paste' : 'Copy nahi hui — CSV download karo', ok ? 'ok' : 'warn');
+      U.toast(ok ? 'Payout table copied — paste it in Google Sheet' : 'Copy failed — download the CSV', ok ? 'ok' : 'warn');
     });
   }
   function statusPillSafe(text) {
@@ -295,7 +295,7 @@
     const agentName = (a) => a.name || a.agentId || '—';
 
     if (!m.rateCol && !m.amountCol) {
-      push({ id: 'no-source', severity: 'critical', title: 'REPORT me commission heading hi nahi mili', detail: `Columns A–${m.lastColLetter} scan hue. Settings me letter/heading naam set karo, ya 🔄 fresh sync karo.`, count: 1, samples: [`Scanned columns: ${m.headers.length}`, `Last column: ${m.lastColLetter}`], route: '#/ffCommission', suggestion: 'Settings → Data source me “Commission Rate” likho ya column finder se ek click me set karo.' });
+      push({ id: 'no-source', severity: 'critical', title: 'No commission heading at all was found in REPORT', detail: `Columns A–${m.lastColLetter} scanned. Set the letter/heading name in Settings, or do a 🔄 fresh sync.`, count: 1, samples: [`Scanned columns: ${m.headers.length}`, `Last column: ${m.lastColLetter}`], route: '#/ffCommission', suggestion: 'Enter “Commission Rate” in Settings → Data source or set it in one click with the column finder.' });
     }
     const rateSamples = (m.agents || []).map((a) => valid(a.rateValue) ? Number(a.rateValue) : null).filter((v) => v !== null && v > 0);
     const rateMedian = median(rateSamples);
@@ -309,22 +309,22 @@
     const segMedians = new Map([...bySegment.entries()].map(([k, v]) => [k, median(v)]));
 
     const missingRate = (m.agents || []).filter((a) => Number(a.curTotal || 0) > 0 && !(valid(a.rateValue) && Number(a.rateValue) > 0));
-    push({ id: 'rate-missing', severity: missingRate.length ? 'high' : 'info', title: 'Rate missing — sheet me issuance hai par rate blank', detail: 'In agents ka commission calculate nahi ho sakta; sheet me rate bharo (ya Settings me sahi column map karo).', count: missingRate.length, samples: missingRate.slice(0, 200).map((a) => `${agentName(a)} (${a.agentId || '—'}) · tags ${a.curTotal || 0}`), route: '#/ffCommission', suggestion: 'Sheet ke Commission Rate column me in agents ki rate add karo.' });
+    push({ id: 'rate-missing', severity: missingRate.length ? 'high' : 'info', title: 'Rate missing — the sheet has issuance but the rate is blank', detail: 'The commission of these agents cannot be calculated; fill the rate in the sheet (or map the right column in Settings).', count: missingRate.length, samples: missingRate.slice(0, 200).map((a) => `${agentName(a)} (${a.agentId || '—'}) · tags ${a.curTotal || 0}`), route: '#/ffCommission', suggestion: 'Add the rates of these agents in the Commission Rate column of the sheet.' });
 
     const zeroEarned = (m.agents || []).filter((a) => valid(a.earned) && Number(a.earned) === 0 && Number(a.curTotal || 0) >= cfgA.zeroEarnedMin);
-    push({ id: 'earned-zero', severity: zeroEarned.length ? 'high' : 'info', title: 'Earned = 0 jabki issuance hui hai', detail: 'Sheet me earned amount 0 likha hai — ya rate 0 hai ya payout row update nahi hui.', count: zeroEarned.length, samples: zeroEarned.slice(0, 200).map((a) => `${agentName(a)} · tags ${a.curTotal || 0} · rate ${a.rateRaw || '—'}`), route: '#/ffPayout?tab=ff', suggestion: 'Sheet me in agents ka earned amount verify karo.' });
+    push({ id: 'earned-zero', severity: zeroEarned.length ? 'high' : 'info', title: 'Earned = 0 although issuance happened', detail: 'The earned amount is 0 in the sheet — either the rate is 0 or the payout row was not updated.', count: zeroEarned.length, samples: zeroEarned.slice(0, 200).map((a) => `${agentName(a)} · tags ${a.curTotal || 0} · rate ${a.rateRaw || '—'}`), route: '#/ffPayout?tab=ff', suggestion: 'Verify the earned amount of these agents in the sheet.' });
 
     const mismatch = (m.agents || []).filter((a) => valid(a.earned) && valid(a.computed) && Math.abs(Number(a.earned) - Number(a.computed)) > Math.max(cfgA.mismatchMin, (cfgA.mismatchPct / 100) * Math.max(Number(a.earned), Number(a.computed))));
-    push({ id: 'sheet-mismatch', severity: mismatch.length ? 'medium' : 'info', title: 'Sheet earned aur rate × tags match nahi karte', detail: `Har row me ${cfgA.mismatchPct}% (ya ${money(cfgA.mismatchMin)}) se zyada gap hai — rate ya tags ka koi hissa sheet me update nahi hua.`, count: mismatch.length, samples: mismatch.slice(0, 200).map((a) => `${agentName(a)} · sheet ${money(a.earned, 2)} vs computed ${money(a.computed, 2)} · tags ${a.curTotal || 0}`), route: '#/ffCommission', suggestion: 'Dono figures sheet me compare karo — mismatch wali row theek karo.' });
+    push({ id: 'sheet-mismatch', severity: mismatch.length ? 'medium' : 'info', title: 'Sheet earned and rate × tags do not match', detail: `Har row me ${cfgA.mismatchPct}% (ya ${money(cfgA.mismatchMin)}) has a bigger gap — part of the rate or tags was not updated in the sheet.`, count: mismatch.length, samples: mismatch.slice(0, 200).map((a) => `${agentName(a)} · sheet ${money(a.earned, 2)} vs computed ${money(a.computed, 2)} · tags ${a.curTotal || 0}`), route: '#/ffCommission', suggestion: 'Compare both figures in the sheet — fix the mismatching row.' });
 
     const outliers = (m.agents || []).filter((a) => {
       if (!valid(a.rateValue) || Number(a.rateValue) <= 0) return false;
       const med = segMedians.get(a.segment || 'Other') || rateMedian;
       return med > 0 && Math.abs((Number(a.rateValue) - med) / med) * 100 > cfgA.outlierPct;
     });
-    push({ id: 'rate-outlier', severity: outliers.length ? 'medium' : 'info', title: `Rate peer median se ${cfgA.outlierPct}%+ alag`, detail: 'Same network (Direct / TL-managed) ke agents ke rate ke muqable ye rate bahut upar/neeche hai — data-entry error ho sakta hai.', count: outliers.length, samples: outliers.slice(0, 200).map((a) => `${agentName(a)} · rate ${a.rateRaw || a.rateValue} (peer median ${(segMedians.get(a.segment || 'Other') || rateMedian).toFixed(2)}) · ${a.segment}`), route: '#/ffCommission', suggestion: 'Outlier rate ko sheet me verify karo.' });
+    push({ id: 'rate-outlier', severity: outliers.length ? 'medium' : 'info', title: `Rate peer median se ${cfgA.outlierPct}%+ alag`, detail: 'Compared with the rates of agents in the same network (Direct / TL-managed), this rate is far above/below — it may be a data-entry error.', count: outliers.length, samples: outliers.slice(0, 200).map((a) => `${agentName(a)} · rate ${a.rateRaw || a.rateValue} (peer median ${(segMedians.get(a.segment || 'Other') || rateMedian).toFixed(2)}) · ${a.segment}`), route: '#/ffCommission', suggestion: 'Verify the outlier rate in the sheet.' });
 
-    if (m.rateIsPercent) push({ id: 'percent-rate', severity: 'medium', title: 'Rate percent (%) me hai — base amount ke bina payout nahi banega', detail: 'Sheet ka rate percent lag raha hai, isliye dashboard per-tag payout calculate nahi karta (galat amount se bachne ke liye).', count: (m.agents || []).filter((a) => Number(a.curTotal || 0) > 0).length, samples: (m.agents || []).slice(0, 200).map((a) => `${agentName(a)} · rate ${a.rateRaw || '—'}`), route: '#/ffCommission', suggestion: 'Percent rate ke saath base amount (ya per-tag rate) column bhi do.' });
+    if (m.rateIsPercent) push({ id: 'percent-rate', severity: 'medium', title: 'The rate is a percent (%) — payout cannot be built without a base amount', detail: 'The sheet rate looks like a percent, so the dashboard does not calculate a per-tag payout (to avoid a wrong amount).', count: (m.agents || []).filter((a) => Number(a.curTotal || 0) > 0).length, samples: (m.agents || []).slice(0, 200).map((a) => `${agentName(a)} · rate ${a.rateRaw || '—'}`), route: '#/ffCommission', suggestion: 'Percent rate ke saath base amount (ya per-tag rate) column bhi do.' });
 
     if (gv.agents.length) {
       const gvGap = gv.agents.filter((a) => {
@@ -332,23 +332,23 @@
         const med = cls ? (gv.classMedians.get(cls.cls) || 0) : 0;
         return a.tags >= 3 && med > 0 && a.perTag < med * (1 - cfgA.gvGapPct / 100);
       });
-      push({ id: 'gv-class-gap', severity: gvGap.length ? 'medium' : 'info', title: `GV commission per tag class median se ${cfgA.gvGapPct}%+ neeche`, detail: 'GV Master me in agents ka ₹/tag apni class ke median se kaafi kam hai — rate ya amount row check karni chahiye.', count: gvGap.length, samples: gvGap.slice(0, 200).map((a) => { const cls = (a.classes || []).slice().sort((x, y) => x.perTag - y.perTag)[0]; const med = cls ? (gv.classMedians.get(cls.cls) || 0) : 0; return `${a.agentName} · ${cls ? cls.cls : '—'} ₹/tag ${a.perTag.toFixed(2)} vs median ${med.toFixed(2)} · tags ${a.tags}`; }), route: '#/gvCommission', suggestion: 'GV Master me in rows ka amount/commission verify karo.' });
+      push({ id: 'gv-class-gap', severity: gvGap.length ? 'medium' : 'info', title: `GV commission per tag class median se ${cfgA.gvGapPct}%+ neeche`, detail: 'In GV Master the ₹/tag of these agents is much lower than their class median — check the rate or amount row.', count: gvGap.length, samples: gvGap.slice(0, 200).map((a) => { const cls = (a.classes || []).slice().sort((x, y) => x.perTag - y.perTag)[0]; const med = cls ? (gv.classMedians.get(cls.cls) || 0) : 0; return `${a.agentName} · ${cls ? cls.cls : '—'} ₹/tag ${a.perTag.toFixed(2)} vs median ${med.toFixed(2)} · tags ${a.tags}`; }), route: '#/gvCommission', suggestion: 'Verify the amount/commission of these rows in GV Master.' });
 
       const gvZero = gv.agents.filter((a) => a.tags >= 3 && a.commission <= 0);
-      push({ id: 'gv-zero', severity: gvZero.length ? 'high' : 'info', title: 'GV me commission 0 par tags issue hue', detail: 'GV Master me commission column blank/zero hai — payout list adhoori rahegi.', count: gvZero.length, samples: gvZero.slice(0, 200).map((a) => `${a.agentName} · tags ${a.tags} · amount ${money(a.amount, 0)}`), route: '#/gvCommission', suggestion: 'GV Master commission column bharo.' });
+      push({ id: 'gv-zero', severity: gvZero.length ? 'high' : 'info', title: 'GV me commission 0 par tags issue hue', detail: 'The commission column in GV Master is blank/zero — the payout list will stay incomplete.', count: gvZero.length, samples: gvZero.slice(0, 200).map((a) => `${a.agentName} · tags ${a.tags} · amount ${money(a.amount, 0)}`), route: '#/gvCommission', suggestion: 'GV Master commission column bharo.' });
     }
 
     const high7 = fc.rows.filter((r) => r.need7 > 0 && r.rate > 0 && r.stockDays <= 7);
-    push({ id: 'commission-at-risk', severity: high7.length ? 'medium' : 'info', title: 'Stock-out se commission at risk', detail: 'Ye agents 7 din me stock khatam kar denge — stock nahi gaya to inki commission ruk jayegi.', count: high7.length, samples: high7.slice(0, 200).map((r) => `${r.name} (${r.channel}) · cover ${Number.isFinite(r.stockDays) ? r.stockDays.toFixed(1) : '—'} din · need ${r.need7} tags`), route: '#/dispatchPlan', suggestion: 'Dispatch planner se in agents ka stock bhejo.' });
+    push({ id: 'commission-at-risk', severity: high7.length ? 'medium' : 'info', title: 'Stock-out se commission at risk', detail: 'These agents will finish their stock in 7 days — if stock is not sent, their commission will stall.', count: high7.length, samples: high7.slice(0, 200).map((r) => `${r.name} (${r.channel}) · cover ${Number.isFinite(r.stockDays) ? r.stockDays.toFixed(1) : '—'} din · need ${r.need7} tags`), route: '#/dispatchPlan', suggestion: 'Send stock to these agents from the dispatch planner.' });
     return alerts.sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
   }
   function severityRank(s) { return s === 'critical' ? 4 : s === 'high' ? 3 : s === 'medium' ? 2 : 1; }
 
   function renderAlertsCard(alerts) {
-    if (!alerts || !alerts.length) return `<div class="card compact-card"><div class="card-head"><h3>🚨 Commission alerts</h3>${statusPillSafe('Sab checks pass')}</div><p class="dim small">Koi commission anomaly nahi mili — rate, earned, slab aur GV class comparison sab theek hain.</p></div>`;
+    if (!alerts || !alerts.length) return `<div class="card compact-card"><div class="card-head"><h3>🚨 Commission alerts</h3>${statusPillSafe('Sab checks pass')}</div><p class="dim small">No commission anomaly found — rate, earned, slab and GV class comparison are all fine.</p></div>`;
     const worst = alerts.reduce((a, b) => (severityRank(b.severity) > severityRank(a.severity) ? b : a), alerts[0]);
     return `<div class="card compact-card commission-alerts"><div class="card-head"><h3>🚨 Commission alerts <span class="dim small">${U.fmt(alerts.length)} checks</span></h3>${sevPill(worst.severity)}<div class="btn-row"><button class="btn small" id="ffa-alerts-csv">⬇ Alerts CSV</button><button class="btn small" id="ffa-alerts-wa">📲 WhatsApp summary</button></div></div>
-      <div class="alert-list">${alerts.map((a, i) => `<div class="alert-row sev-${esc(a.severity)}"><div class="alert-head">${sevPill(a.severity)}<b>${esc(a.title)}</b><span class="alert-count">${U.fmt(a.count)}</span></div><p>${esc(a.detail)}</p><small>${esc(a.suggestion || '')}</small><div class="btn-row"><button class="btn tiny" data-alert-samples="${i}">Samples dekho</button>${a.route ? `<a class="btn tiny" href="${esc(a.route)}">Kholo</a>` : ''}</div></div>`).join('')}</div></div>`;
+      <div class="alert-list">${alerts.map((a, i) => `<div class="alert-row sev-${esc(a.severity)}"><div class="alert-head">${sevPill(a.severity)}<b>${esc(a.title)}</b><span class="alert-count">${U.fmt(a.count)}</span></div><p>${esc(a.detail)}</p><small>${esc(a.suggestion || '')}</small><div class="btn-row"><button class="btn tiny" data-alert-samples="${i}">View samples</button>${a.route ? `<a class="btn tiny" href="${esc(a.route)}">Kholo</a>` : ''}</div></div>`).join('')}</div></div>`;
   }
 
   // ==================================================================================================
@@ -357,7 +357,7 @@
   async function agent360(opts = {}) {
     const name = clean(opts.name || opts.entityName || opts.agentName);
     const id = clean(opts.id || opts.agentId);
-    if (!name && !id) { U.toast('Agent ka naam ya ID chahiye', 'warn'); return null; }
+    if (!name && !id) { U.toast('The agent name or ID is required', 'warn'); return null; }
     await FF.pages.performance.ensureLoaded().catch(() => {});
     const ffAgents = (FF.pages.performance.agents ? FF.pages.performance.agents() : []) || [];
     const ffAgent = ffAgents.find((a) => (id && normId(a.agentId || a.id) === normId(id)) || (name && normName(a.name) === normName(name))) || null;
@@ -400,7 +400,7 @@
       return [...map.values()].sort((a, b) => String(a.ym).localeCompare(String(b.ym))).slice(-8);
     })();
     const blocks = [];
-    if (ffAgent && !(comm && comm.rateValue > 0)) blocks.push('FF rate missing — commission calculate nahi ho sakta');
+    if (ffAgent && !(comm && comm.rateValue > 0)) blocks.push('FF rate is missing — commission cannot be calculated');
     if (risk && risk.risk === 'Critical') blocks.push(`Stock-out in ${Number.isFinite(risk.stockDays) ? risk.stockDays.toFixed(1) : '—'} days`);
     if (crossRow && (crossRow.ffDup || crossRow.gvDup || crossRow.crossOwner)) blocks.push('Double-mapped barcode (cross-channel)');
     if (gvRow && gvRow.tags >= 3 && gvRow.commission <= 0) blocks.push('GV commission zero');
@@ -413,12 +413,12 @@
 
     const overviewPane = `
       <div class="dkpis">
-        ${kv('FF tags · MTD', U.fmt(ffAgent ? ffAgent.curTotal : 0), ffAgent ? `VC4 ${U.fmt(ffAgent.curVc4)} · Comm ${U.fmt(ffAgent.curNvc4)}` : 'REPORT me nahi mila')}
+        ${kv('FF tags · MTD', U.fmt(ffAgent ? ffAgent.curTotal : 0), ffAgent ? `VC4 ${U.fmt(ffAgent.curVc4)} · Comm ${U.fmt(ffAgent.curNvc4)}` : 'Not found in REPORT')}
         ${kv('FF stock', U.fmt(ffStockTotal || (ffAgent ? ffAgent.stockTotal : 0)), `${ffStock.length} class rows`)}
-        ${kv('GV tags · ' + (gv.month ? U.labelYM(gv.month) : 'MTD'), U.fmt(gvRow ? gvRow.tags : 0), gvRow ? `${money(gvRow.commission, 2)} commission` : 'GV Master me nahi mila')}
+        ${kv('GV tags · ' + (gv.month ? U.labelYM(gv.month) : 'MTD'), U.fmt(gvRow ? gvRow.tags : 0), gvRow ? `${money(gvRow.commission, 2)} commission` : 'Not found in GV Master')}
         ${kv('GV stock', U.fmt(gvStockTotal), gvStockClass.length ? `${gvStockClass.length} class rows` : 'Tag Assignment')}
         ${kv('Commission', comm && valid(comm.earned) ? money(comm.earned, 2) : comm && valid(comm.computed) ? money(comm.computed, 2) : gvRow ? money(gvRow.commission, 2) : '—', comm && valid(comm.rateValue) ? `rate ${comm.rateRaw || comm.rateValue}` : gvRow ? `GV ₹/tag ${gvRow.perTag.toFixed(2)}` : 'rate missing')}
-        ${kv('Stock risk', risk ? `${esc(risk.risk)}` : '—', risk ? `cover ${Number.isFinite(risk.stockDays) ? risk.stockDays.toFixed(1) : '—'} din · need7 ${U.fmt(risk.need7)}` : 'forecast me nahi mila')}
+        ${kv('Stock risk', risk ? `${esc(risk.risk)}` : '—', risk ? `cover ${Number.isFinite(risk.stockDays) ? risk.stockDays.toFixed(1) : '—'} din · need7 ${U.fmt(risk.need7)}` : 'not found in the forecast')}
       </div>
       <div class="a360-targets"><b>🎯 Target & stock outlook</b><span>${risk && Number.isFinite(risk.need7) ? `Need ${U.fmt(risk.need7)} tags for 7 days` : 'Target data unavailable'}</span><span>${risk && Number.isFinite(risk.stockDays) ? `Cover ${risk.stockDays.toFixed(1)} days` : 'Cover —'}</span><span>${ffAgent && ffAgent.tlName ? `TL ${esc(ffAgent.tlName)}` : 'Direct / channel-only'}</span></div>
       ${blocks.length ? `<div class="mapping-state warn a360-alerts"><div class="mapping-icon">⛔</div><div><h3>${U.fmt(blocks.length)} alert${blocks.length === 1 ? '' : 's'}</h3>${blocks.map((b) => `<p>${esc(b)}</p>`).join('')}<small>Review before payout or dispatch.</small></div></div>` : `<div class="mapping-state a360-alerts"><div class="mapping-icon">✅</div><div><b>No active blocker</b><span>Rate, stock and cross-channel checks are clear.</span></div></div>`}
@@ -430,10 +430,10 @@
         ...classesOf(gvStockClass, 'group').map(([cls, n]) => [statusPillSafe('GV stock'), esc(cls), U.fmt(n)])
       ]))}
       ${gvRow && gvRow.classes.length ? sec('🟩 GV class mix · current month', table(['Class', 'Tags', 'Commission', '₹ / tag', 'Class median', 'Gap'], gvRow.classes.map((c) => { const med = gv.classMedians.get(c.cls) || 0; const gap = med ? ((c.perTag - med) / med) * 100 : null; return [esc(c.cls), U.fmt(c.tags), money(c.commission, 2), c.perTag.toFixed(2), med ? med.toFixed(2) : '—', gap === null ? '—' : `<span class="badge ${gap < -20 ? 'red' : gap < 0 ? 'amber' : 'green'}">${gap.toFixed(0)}%</span>`]; }))) : ''}`;
-    const historyPane = `${sec('🧪 Data quality', quality.issues.length ? `<div class="finding-mini">${quality.issues.map((f) => `<div>${sevPill(f.severity)} <b>${esc(f.title)}</b> <span class="dim small">${esc(f.category)} · ${esc(f.source)}</span> <small>${U.fmt(f.count)} record(s)</small></div>`).join('')}</div>` : `<p class="dim small">Is agent ke naam par koi DQ finding nahi mili (${quality.summary ? `${U.fmt(quality.summary.checksRun)} checks run hue` : 'checks available nahi'}).</p>`)}
-      ${crossRow ? sec('🔗 Cross-channel match', table(['FF agent', 'FF TL', 'GV agent', 'GV TL', 'Shared barcodes', 'Evidence', 'Flags'], [[esc(crossRow.ff.name || crossRow.ff.id), esc(crossRow.ff.tlName || '—'), esc(crossRow.gv.name || crossRow.gv.id), esc(crossRow.gv.tlName || '—'), U.fmt(crossRow.barcodeCount), esc(crossRow.methods.join(' + ')), crossRow.ffDup || crossRow.gvDup || crossRow.crossOwner ? statusPillSafe('Double-mapped') : statusPillSafe('Clean')]])) : sec('🔗 Cross-channel match', `<p class="dim small">Is agent ka doosre channel me verified match nahi mila (naam se guess nahi kiya jaata).</p>`)}
+    const historyPane = `${sec('🧪 Data quality', quality.issues.length ? `<div class="finding-mini">${quality.issues.map((f) => `<div>${sevPill(f.severity)} <b>${esc(f.title)}</b> <span class="dim small">${esc(f.category)} · ${esc(f.source)}</span> <small>${U.fmt(f.count)} record(s)</small></div>`).join('')}</div>` : `<p class="dim small">Is agent ke naam par koi DQ finding nahi mili (${quality.summary ? `${U.fmt(quality.summary.checksRun)} checks run hue` : 'checks are not available'}).</p>`)}
+      ${crossRow ? sec('🔗 Cross-channel match', table(['FF agent', 'FF TL', 'GV agent', 'GV TL', 'Shared barcodes', 'Evidence', 'Flags'], [[esc(crossRow.ff.name || crossRow.ff.id), esc(crossRow.ff.tlName || '—'), esc(crossRow.gv.name || crossRow.gv.id), esc(crossRow.gv.tlName || '—'), U.fmt(crossRow.barcodeCount), esc(crossRow.methods.join(' + ')), crossRow.ffDup || crossRow.gvDup || crossRow.crossOwner ? statusPillSafe('Double-mapped') : statusPillSafe('Clean')]])) : sec('🔗 Cross-channel match', `<p class="dim small">No verified match was found for this agent in the other channel (it is not guessed by name).</p>`)}
 `;
-    const notesPane = sec('📝 Notes & follow-ups', notes.length ? `<div class="note-history">${notes.slice(0, 12).map((n) => `<div><i></i><p><b>${esc(n.status)} · ${esc(n.priority || 'normal')}</b><span>${esc(n.createdByUser ? (n.createdByUser.name || n.createdByUser.username) : n.createdBy || '')} · ${esc(n.dueAt ? String(n.dueAt).slice(0, 10) : '')}</span><small>${esc(n.text).slice(0, 240)}</small></p></div>`).join('')}</div>` : `<p class="dim small">Koi note nahi.</p>`);
+    const notesPane = sec('📝 Notes & follow-ups', notes.length ? `<div class="note-history">${notes.slice(0, 12).map((n) => `<div><i></i><p><b>${esc(n.status)} · ${esc(n.priority || 'normal')}</b><span>${esc(n.createdByUser ? (n.createdByUser.name || n.createdByUser.username) : n.createdBy || '')} · ${esc(n.dueAt ? String(n.dueAt).slice(0, 10) : '')}</span><small>${esc(n.text).slice(0, 240)}</small></p></div>`).join('')}</div>` : `<p class="dim small">No notes.</p>`);
     const gvCandidates = gv && gv.byId ? [...gv.byId.values()].filter((a) => a && (a.agentName || a.name)).map((a) => ({ name: a.agentName || a.name, agentId: a.agentId || a.id, tlName: a.tlName })) : [];
     const candidateAgents = [...new Map([...ffAgents, ...gvCandidates].filter((a) => a && a.name).map((a) => [normId(a.agentId || a.id) || `name:${normName(a.name)}`, a])).values()].sort((a, b) => normName(a.name).localeCompare(normName(b.name)));
     const currentIndex = candidateAgents.findIndex((a) => (id && normId(a.agentId || a.id) === normId(id)) || normName(a.name) === normName(displayName));
@@ -474,7 +474,7 @@
       const navBtn = e.target.closest('[data-a360-nav]');
       if (navBtn && !navBtn.disabled) {
         const target = navBtn.dataset.a360Nav === 'prev' ? previousAgent : nextAgent;
-        if (target) { FF.app.closeDrawer(); agent360({ name: target.name, id: target.agentId || target.id || '' }).catch((err) => U.toast(err.message || 'Profile load nahi hua', 'err')); }
+        if (target) { FF.app.closeDrawer(); agent360({ name: target.name, id: target.agentId || target.id || '' }).catch((err) => U.toast(err.message || 'Profile did not load', 'err')); }
       }
     });
     const printBtn = U.$('#a360-print', document);
@@ -490,7 +490,7 @@
     if (linkBtn) linkBtn.addEventListener('click', async () => {
       const url = `${location.origin}${location.pathname}#/dualChannel?q=${encodeURIComponent(displayName)}`;
       const ok = await U.copyText(url);
-      U.toast(ok ? 'Link copied' : 'Copy nahi hui', ok ? 'ok' : 'warn');
+      U.toast(ok ? 'Link copied' : 'Copy failed', ok ? 'ok' : 'warn');
     });
     return { displayName, ffAgent, gvRow, risk, blocks, rows: csvRows };
   }
@@ -569,7 +569,7 @@
       });
       return lines.join('\n');
     };
-    root.innerHTML = UI.head('🚚', 'Dispatch Planner', `Forecast ke urgent agents ka auto plan — boxes, class split aur printable pick-list. Growth ${growth}% · safety ${safety} din · 1 box = ${perBox} tags`,
+    root.innerHTML = UI.head('🚚', 'Dispatch Planner', `Automatic plan for the urgent forecast agents — boxes, class split and a printable pick-list. Growth ${growth}% · safety ${safety} din · 1 box = ${perBox} tags`,
       `<button class="btn small" id="dp-csv">⬇ Plan CSV</button><button class="btn small" id="dp-xlsx">⬇ Plan Excel</button><button class="btn small" id="dp-wa">📲 WhatsApp</button><button class="btn small" id="dp-log">📝 Log plan</button>${UI.printButton}`) + `
       <div class="source-row">${UI.sourceChip('Forecast engine', `${U.fmt(data.allRows.length)} agents need stock`)}${UI.sourceChip('🚫 Direct agents', `${U.fmt(data.totals.direct)} tags only · no stock`)}${UI.sourceChip('Box size', `${U.fmt(perBox)} tags / box`)}${UI.sourceChip('Horizon', `${horizon} din ahead`)}<span class="dim small">Need = projected demand × safety buffer − current stock; boxes upar round hote hain</span></div>
       <div class="ins-filters">
@@ -587,17 +587,17 @@
         { label: 'Critical (stock-out)', value: U.fmt(t.critical), foot: `${U.fmt(t.high)} high risk`, tone: t.critical ? 'g7' : 'g9', icon: '🚨' },
         { label: 'Buffer tags', value: U.fmt(sum(rows, (r) => r.extra)), foot: 'Box rounding ke wajah se extra', tone: 'g5', icon: '➕' },
         { label: 'Top need', value: rows.length ? U.fmt(rows[0].need) : '0', foot: rows.length ? `${rows[0].name} · ${rows[0].risk}` : '—', tone: 'g6', icon: '⚡' },
-        { label: 'TL groups', value: U.fmt(tlGroups.size), foot: 'Har TL ka apna dispatch block', tone: 'g4', icon: '👥' }
+        { label: 'TL groups', value: U.fmt(tlGroups.size), foot: 'A dispatch block for each TL', tone: 'g4', icon: '👥' }
       ])}
       <div class="card"><div class="card-head"><h3>🎯 Auto dispatch plan · priority order</h3><span class="dim small">${U.fmt(rows.length)} agents · ${U.fmt(sum(rows, (r) => r.boxes))} boxes</span><div class="btn-row"><button class="btn small" id="dp-csv-2">⬇ CSV</button><button class="btn small" id="dp-copy">📋 Copy</button></div></div>
         <p class="dim small">Priority: <b>Critical → High → Medium</b>, phir sabse zyada need. Class split current month ke issuance share se nikalta hai (VC4 / VC20 / VC5+), sirf guidance ke liye — total boxes upar hi set hain.</p>
         <div class="table-wrap"><table class="data-table ins-table"><thead><tr><th class="tone-blue">#</th><th class="tone-blue">Agent</th><th class="tone-blue">Channel</th><th class="tone-blue">TL</th><th class="tone-blue num">Stock</th><th class="tone-blue num">Demand / day</th><th class="tone-blue num">Cover</th><th class="tone-blue">Risk</th><th class="tone-blue num">Need ${horizon}d</th><th class="tone-blue num">Boxes</th><th class="tone-blue num">Dispatch tags</th><th class="tone-blue">Class split</th></tr></thead><tbody>
-          ${rows.slice(0, 120).map((r, i) => `<tr class="${r.risk === 'Critical' ? 'dup-row' : ''}"><td>${i + 1}</td><td><b class="agent-link" data-agent360="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.id || '')}</small></td><td>${statusPillSafe(r.channel)}</td><td>${r.direct ? `<b class="direct-chip">🚫 ${esc(FF.config.directLabel(r, r.channel === 'GV Partner' ? 'gv' : 'ff'))}</b>` : esc(r.tlName || 'Direct')}</td><td class="num">${U.fmt(r.stock)}</td><td class="num">${Number.isFinite(r.rate) ? r.rate.toFixed(1) : '—'}</td><td class="num">${Number.isFinite(r.stockDays) ? `<span class="badge ${r.stockDays <= 3 ? 'red' : r.stockDays <= 7 ? 'amber' : 'green'}">${r.stockDays.toFixed(1)}</span>` : '—'}</td><td>${statusPillSafe(r.risk)}</td><td class="num"><b>${U.fmt(r.need)}</b></td><td class="num"><b>${U.fmt(r.boxes)}</b></td><td class="num">${U.fmt(r.dispatchTags)}</td><td class="small">${r.classes.length ? esc(r.classes.map((c) => `${c.cls} ${c.tags}`).join(' · ')) : '<span class="dim">class history nahi</span>'}</td></tr>`).join('') || `<tr><td colspan="12">${empty('Dispatch ki zaroorat nahi', 'Is filter par koi agent 7 din me stock-out nahi ho raha.')}</td></tr>`}
+          ${rows.slice(0, 120).map((r, i) => `<tr class="${r.risk === 'Critical' ? 'dup-row' : ''}"><td>${i + 1}</td><td><b class="agent-link" data-agent360="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.id || '')}</small></td><td>${statusPillSafe(r.channel)}</td><td>${r.direct ? `<b class="direct-chip">🚫 ${esc(FF.config.directLabel(r, r.channel === 'GV Partner' ? 'gv' : 'ff'))}</b>` : esc(r.tlName || 'Direct')}</td><td class="num">${U.fmt(r.stock)}</td><td class="num">${Number.isFinite(r.rate) ? r.rate.toFixed(1) : '—'}</td><td class="num">${Number.isFinite(r.stockDays) ? `<span class="badge ${r.stockDays <= 3 ? 'red' : r.stockDays <= 7 ? 'amber' : 'green'}">${r.stockDays.toFixed(1)}</span>` : '—'}</td><td>${statusPillSafe(r.risk)}</td><td class="num"><b>${U.fmt(r.need)}</b></td><td class="num"><b>${U.fmt(r.boxes)}</b></td><td class="num">${U.fmt(r.dispatchTags)}</td><td class="small">${r.classes.length ? esc(r.classes.map((c) => `${c.cls} ${c.tags}`).join(' · ')) : '<span class="dim">no class history</span>'}</td></tr>`).join('') || `<tr><td colspan="12">${empty('Dispatch ki zaroorat nahi', 'Is filter par koi agent 7 din me stock-out nahi ho raha.')}</td></tr>`}
         </tbody>${rows.length ? `<tfoot><tr class="row-total"><td colspan="9">Total · ${U.fmt(rows.length)} agents</td><td class="num">${U.fmt(sum(rows, (r) => r.boxes))}</td><td class="num">${U.fmt(sum(rows, (r) => r.dispatchTags))}</td><td></td></tr></tfoot>` : ''}</table></div>
       </div>
       <div class="card dispatch-slip-card"><div class="card-head"><h3>🖨️ Printable pick-list · TL-wise</h3><span class="dim small">Print karke warehouse ko do</span><button class="btn small" id="dp-print">🖨️ Print</button></div>
         <div id="dispatch-slip" class="dispatch-slip">
-          ${[...tlGroups.entries()].map(([tl, list]) => { const b = sum(list, (r) => r.boxes); return `<div class="slip-block"><div class="slip-head"><b>${esc(tl)}</b><span>${U.fmt(list.length)} agents · <b>${U.fmt(b)} boxes</b> · ${U.fmt(sum(list, (r) => r.dispatchTags))} tags</span></div><table class="slip-table"><thead><tr><th>Agent</th><th>Boxes</th><th>Tags</th><th>Class split</th><th>Why</th></tr></thead><tbody>${list.map((r) => `<tr><td>${esc(r.name)}<small>${esc(r.id || '')}</small></td><td class="num"><b>${r.boxes}</b></td><td class="num">${r.dispatchTags}</td><td>${esc(r.classes.map((c) => `${c.cls}:${c.tags}`).join(' ') || '—')}</td><td>${esc(r.why)}</td></tr>`).join('')}</tbody></table></div>`; }).join('') || `<p class="dim">Koi dispatch row nahi.</p>`}
+          ${[...tlGroups.entries()].map(([tl, list]) => { const b = sum(list, (r) => r.boxes); return `<div class="slip-block"><div class="slip-head"><b>${esc(tl)}</b><span>${U.fmt(list.length)} agents · <b>${U.fmt(b)} boxes</b> · ${U.fmt(sum(list, (r) => r.dispatchTags))} tags</span></div><table class="slip-table"><thead><tr><th>Agent</th><th>Boxes</th><th>Tags</th><th>Class split</th><th>Why</th></tr></thead><tbody>${list.map((r) => `<tr><td>${esc(r.name)}<small>${esc(r.id || '')}</small></td><td class="num"><b>${r.boxes}</b></td><td class="num">${r.dispatchTags}</td><td>${esc(r.classes.map((c) => `${c.cls}:${c.tags}`).join(' ') || '—')}</td><td>${esc(r.why)}</td></tr>`).join('')}</tbody></table></div>`; }).join('') || `<p class="dim">No dispatch rows.</p>`}
         </div>
       </div>`;
     const controls = U.$('#dp-controls', root);
@@ -608,10 +608,10 @@
     });
     // KPI cards clickable → full data dialog (v3.8.3)
     if (UI.bindMetricDetails) UI.bindMetricDetails(root, `Dispatch plan · ${horizon} din`, D_HEADERS, rows.map(toArray), {
-      'Agents to dispatch': { title: `${U.fmt(t.agents)} agents ko stock chahiye`, headers: D_HEADERS, rows: rows.map(toArray) },
+      'Agents to dispatch': { title: `${U.fmt(t.agents)} agents need stock`, headers: D_HEADERS, rows: rows.map(toArray) },
       'Total boxes': { title: `${U.fmt(t.boxes)} boxes planned`, headers: D_HEADERS, rows: rows.map(toArray), stats: [`${U.fmt(t.tags)} tags · 1 box = ${U.fmt(perBox)}`] },
       'Critical (stock-out)': { title: `${U.fmt(t.critical)} critical agents`, headers: D_HEADERS, rows: rows.filter((r) => r.risk === 'Critical').map(toArray), stats: [`${U.fmt(t.high)} high-risk agents bhi list me`] },
-      'Buffer tags': { title: 'Box rounding buffer', headers: D_HEADERS, rows: rows.filter((r) => r.extra > 0).map(toArray), stats: ['Boxes upar round hone se extra tags bante hain'] },
+      'Buffer tags': { title: 'Box rounding buffer', headers: D_HEADERS, rows: rows.filter((r) => r.extra > 0).map(toArray), stats: ['Extra tags arise because the boxes are rounded up'] },
       'Top need': { title: 'Sabse zyada need wale agents', headers: D_HEADERS, rows: [...rows].sort((a, b) => b.need - a.need).slice(0, 50).map(toArray) },
       'TL groups': { title: `${U.fmt(tlGroups.size)} TL groups`, headers: ['TL', 'Agents', 'Boxes', 'Dispatch tags', 'Critical'], rows: [...tlGroups.entries()].map(([tl, list]) => [tl, list.length, sum(list, (r) => r.boxes), sum(list, (r) => r.dispatchTags), list.filter((r) => r.risk === 'Critical').length]) }
     });
@@ -624,7 +624,7 @@
       { name: 'Critical only', header: D_HEADERS, rows: rows.filter((r) => r.risk === 'Critical').map(toArray) }
     ]));
     const copyBtn = U.$('#dp-copy', root);
-    if (copyBtn) copyBtn.addEventListener('click', async () => { const ok = await U.copyText(planText()); U.toast(ok ? 'Plan copied' : 'Copy nahi hui', ok ? 'ok' : 'warn'); });
+    if (copyBtn) copyBtn.addEventListener('click', async () => { const ok = await U.copyText(planText()); U.toast(ok ? 'Plan copied' : 'Copy failed', ok ? 'ok' : 'warn'); });
     const wa = U.$('#dp-wa', root);
     if (wa) wa.addEventListener('click', () => FF.app.shareWhatsApp(planText()));
     const printBtn = U.$('#dp-print', root);
@@ -633,8 +633,8 @@
     if (logBtn) logBtn.addEventListener('click', () => U.withButtonBusy(logBtn, async () => {
       const note = [`Dispatch plan · ${horizon} din`, `${rows.length} agents · ${sum(rows, (r) => r.boxes)} boxes · ${sum(rows, (r) => r.dispatchTags)} tags`, ...rows.slice(0, 10).map((r) => `${r.name}: ${r.boxes} box (${r.dispatchTags} tags) — ${r.why}`)].join('\n');
       await FF.auth.api('/api/workspace/notes', 'POST', { entityType: 'general', entityKey: `dispatch-${U.dateKey(new Date())}`, entityName: `Dispatch plan ${U.dateKey(new Date())}`, channel: 'both', text: note, priority: 'high', status: 'open' });
-      U.toast('Plan follow-up note me log ho gaya ✓', 'ok');
-    }, 'Log ho raha hai…'));
+      U.toast('The plan was logged in the follow-up note ✓', 'ok');
+    }, 'Logging…'));
     return data;
   }
 
@@ -716,7 +716,7 @@
       score = wsum ? score / wsum : 0;
       const grade = score >= 85 ? 'A+' : score >= 75 ? 'A' : score >= 65 ? 'B' : score >= 50 ? 'C' : 'D';
       const focus = [];
-      if (achievement !== null && achievement < 60) focus.push(`Target ${achievement.toFixed(0)}% — peeche hai`);
+      if (achievement !== null && achievement < 60) focus.push(`Target ${achievement.toFixed(0)}% — is behind`);
       if (agents && active / agents < 0.6) focus.push(`${agents - active} inactive agents`);
       if (cover !== null && cover < 7) focus.push(`Cover ${cover.toFixed(1)} din (kam)`);
       if (criticalHigh) focus.push(`${criticalHigh} agents stock-out + high risk`);
@@ -744,17 +744,17 @@
     rows.forEach((r, i) => { r.rank = i + 1; });
     const gradeTone = (g) => (g === 'A+' || g === 'A' ? 'green' : g === 'B' ? 'blue' : g === 'C' ? 'amber' : 'red');
     const top = rows.slice(0, 3), bottom = rows.slice(-3).reverse();
-    root.innerHTML = UI.head('🏅', 'TL Scorecard', `TL-wise monthly score — target vs achievement, stock cover, commission efficiency aur risk. Month ${U.labelYM(data.month, true)}`,
+    root.innerHTML = UI.head('🏅', 'TL Scorecard', `TL-wise monthly score — target vs achievement, stock cover, commission efficiency and risk. Month ${U.labelYM(data.month, true)}`,
       `<button class="btn small" id="tl-csv">⬇ Scorecard CSV</button><button class="btn small" id="tl-xlsx">⬇ Excel</button><button class="btn small" id="tl-wa">📲 WhatsApp</button>${UI.printButton}`) + `
-      <div class="source-row">${UI.sourceChip('TLs', `${U.fmt(t.tls)} groups`)}${UI.sourceChip('Agents', `${U.fmt(t.agents)} (${U.fmt(t.active)} active)`)}${UI.sourceChip('Targets', t.withTarget ? `${U.fmt(t.withTarget)} TL ke agents ke targets` : 'koi target set nahi')}<span class="dim small">Score = target 30% · active agents 20% · commission completeness 20% · stock cover 15% · quality 15%</span></div>
+      <div class="source-row">${UI.sourceChip('TLs', `${U.fmt(t.tls)} groups`)}${UI.sourceChip('Agents', `${U.fmt(t.agents)} (${U.fmt(t.active)} active)`)}${UI.sourceChip('Targets', t.withTarget ? `${U.fmt(t.withTarget)} TL ke agents ke targets` : 'koi target not set')}<span class="dim small">Score = target 30% · active agents 20% · commission completeness 20% · stock cover 15% · quality 15%</span></div>
       <div class="ins-filters"><label class="fld"><span>Channel</span><select class="select" data-param="channel"><option value="all">Both</option><option value="ff" ${channel === 'ff' ? 'selected' : ''}>First Forward</option><option value="gv" ${channel === 'gv' ? 'selected' : ''}>GV Partner</option></select></label>
         <form id="tl-search" class="ins-search"><input class="input" name="q" value="${esc(params.q || '')}" placeholder="TL naam…"><button class="btn">Search</button></form></div>
       ${metricCards([
         { label: 'Average TL score', value: t.avgScore.toFixed(1), foot: `Grade ${t.avgScore >= 75 ? 'A' : t.avgScore >= 65 ? 'B' : t.avgScore >= 50 ? 'C' : 'D'} · ${U.fmt(t.tls)} TLs`, tone: 'g6', icon: '🏅' },
-        { label: 'Issuance MTD', value: U.fmt(t.issuance), foot: t.target ? `${U.fmtPct ? '' : ''}${U.fmt(t.target)} target · ${(t.issuance / t.target * 100).toFixed(0)}% achieved` : 'Target set karo (🎯 Targets page)', tone: 'g1', icon: '🏷️' },
-        { label: 'Active agents', value: `${U.fmt(t.active)} <small>/ ${U.fmt(t.agents)}</small>`, foot: `${U.fmt(t.inactive)} agents ne is month issue nahi kiya`, tone: t.active / Math.max(1, t.agents) < 0.6 ? 'g7' : 'g9', icon: '✅' },
+        { label: 'Issuance MTD', value: U.fmt(t.issuance), foot: t.target ? `${U.fmtPct ? '' : ''}${U.fmt(t.target)} target · ${(t.issuance / t.target * 100).toFixed(0)}% achieved` : 'Set a target (🎯 Targets page)', tone: 'g1', icon: '🏷️' },
+        { label: 'Active agents', value: `${U.fmt(t.active)} <small>/ ${U.fmt(t.agents)}</small>`, foot: `${U.fmt(t.inactive)} agents did not issue this month`, tone: t.active / Math.max(1, t.agents) < 0.6 ? 'g7' : 'g9', icon: '✅' },
         { label: 'Commission (MTD)', value: money(t.commission, 2), foot: `${t.issuance ? money(t.commission / t.issuance, 2) : '—'} per tag`, tone: 'g5', icon: '💰' },
-        { label: 'Stock risk agents', value: U.fmt(t.critical), foot: 'Critical + High — dispatch planner dekho', tone: t.critical ? 'g7' : 'g9', icon: '🚨' },
+        { label: 'Stock risk agents', value: U.fmt(t.critical), foot: 'Critical + High — see the dispatch planner', tone: t.critical ? 'g7' : 'g9', icon: '🚨' },
         { label: 'Data-quality records', value: U.fmt(t.dq), foot: 'TL ke agents ke findings', tone: t.dq ? 'g4' : 'g9', icon: '🧪' }
       ])}
       <div class="split-cards">
@@ -763,7 +763,7 @@
       </div>
       <div class="card"><div class="card-head"><h3>📊 TL-wise scoreboard</h3><span class="dim small">${U.fmt(rows.length)} TLs · month ${esc(U.labelYM(data.month))}</span></div>
         <div class="table-wrap"><table class="data-table ins-table tl-score-table"><thead><tr><th class="tone-violet">#</th><th class="tone-violet">TL</th><th class="tone-violet">Channel</th><th class="tone-violet num">Agents</th><th class="tone-violet num">Active</th><th class="tone-violet num">Issuance</th><th class="tone-violet num">Prev</th><th class="tone-violet num">Target</th><th class="tone-violet num">Achv %</th><th class="tone-violet num">Stock</th><th class="tone-violet num">Cover</th><th class="tone-violet num">Commission</th><th class="tone-violet num">₹ / tag</th><th class="tone-violet num">Comm. %</th><th class="tone-violet num">Critical+High</th><th class="tone-violet num">DQ</th><th class="tone-violet num">Score</th><th class="tone-violet">Grade</th><th class="tone-violet">Focus</th></tr></thead><tbody>
-          ${rows.map((r) => `<tr><td>${r.rank}</td><td><b>${esc(r.tl)}</b><small>${U.fmt(r.active)}/${U.fmt(r.agents)} active</small></td><td>${statusPillSafe(r.channel)}</td><td class="num">${U.fmt(r.agents)}</td><td class="num">${U.fmt(r.active)}${r.inactive ? `<small class="dim">${U.fmt(r.inactive)} off</small>` : ''}</td><td class="num"><b>${U.fmt(r.issuance)}</b></td><td class="num">${U.fmt(r.prev)}</td><td class="num">${r.target ? U.fmt(r.target) : '<span class="dim">—</span>'}</td><td class="num">${r.achievement === null ? '<span class="dim">—</span>' : `<span class="badge ${r.achievement >= 100 ? 'green' : r.achievement >= 60 ? 'amber' : 'red'}">${r.achievement.toFixed(0)}%</span>`}</td><td class="num">${U.fmt(r.stock)}</td><td class="num">${r.cover === null ? '—' : r.cover.toFixed(1)}</td><td class="num">${money(r.commission, 0)}</td><td class="num">${r.commissionPerTag ? r.commissionPerTag.toFixed(2) : '—'}</td><td class="num">${r.comp.commission.toFixed(0)}%</td><td class="num">${r.risk.Critical + r.risk.High || '<span class="dim">0</span>'}</td><td class="num">${r.dq || '<span class="dim">0</span>'}</td><td class="num"><b>${r.score.toFixed(1)}</b></td><td><span class="badge ${gradeTone(r.grade)}">${esc(r.grade)}</span></td><td class="small wrap">${esc(r.focus.slice(0, 2).join(' · ') || '—')}</td></tr>`).join('') || `<tr><td colspan="18">${empty('Koi TL nahi mila', 'Filter change karo ya data load hone do.')}</td></tr>`}
+          ${rows.map((r) => `<tr><td>${r.rank}</td><td><b>${esc(r.tl)}</b><small>${U.fmt(r.active)}/${U.fmt(r.agents)} active</small></td><td>${statusPillSafe(r.channel)}</td><td class="num">${U.fmt(r.agents)}</td><td class="num">${U.fmt(r.active)}${r.inactive ? `<small class="dim">${U.fmt(r.inactive)} off</small>` : ''}</td><td class="num"><b>${U.fmt(r.issuance)}</b></td><td class="num">${U.fmt(r.prev)}</td><td class="num">${r.target ? U.fmt(r.target) : '<span class="dim">—</span>'}</td><td class="num">${r.achievement === null ? '<span class="dim">—</span>' : `<span class="badge ${r.achievement >= 100 ? 'green' : r.achievement >= 60 ? 'amber' : 'red'}">${r.achievement.toFixed(0)}%</span>`}</td><td class="num">${U.fmt(r.stock)}</td><td class="num">${r.cover === null ? '—' : r.cover.toFixed(1)}</td><td class="num">${money(r.commission, 0)}</td><td class="num">${r.commissionPerTag ? r.commissionPerTag.toFixed(2) : '—'}</td><td class="num">${r.comp.commission.toFixed(0)}%</td><td class="num">${r.risk.Critical + r.risk.High || '<span class="dim">0</span>'}</td><td class="num">${r.dq || '<span class="dim">0</span>'}</td><td class="num"><b>${r.score.toFixed(1)}</b></td><td><span class="badge ${gradeTone(r.grade)}">${esc(r.grade)}</span></td><td class="small wrap">${esc(r.focus.slice(0, 2).join(' · ') || '—')}</td></tr>`).join('') || `<tr><td colspan="18">${empty('Koi TL not found', 'Filter change karo ya data load hone do.')}</td></tr>`}
         </tbody>${rows.length ? `<tfoot><tr class="row-total"><td colspan="3">Total · ${U.fmt(rows.length)} TLs</td><td class="num">${U.fmt(t.agents)}</td><td class="num">${U.fmt(t.active)}</td><td class="num">${U.fmt(t.issuance)}</td><td colspan="2"></td><td class="num">${t.target ? U.fmt(t.target) : '—'}</td><td colspan="3"></td><td class="num">${money(t.commission, 0)}</td><td colspan="4"></td><td class="num">${t.avgScore.toFixed(1)} avg</td></tr></tfoot>` : ''}</table></div>
       </div>`;
     // KPI cards clickable → TL-wise full data (v3.8.3)
@@ -802,7 +802,7 @@
       const el = e.target && e.target.closest ? e.target.closest('[data-agent360]') : null;
       if (!el) return;
       e.preventDefault();
-      agent360({ name: el.dataset.agent360, id: el.dataset.agent360Id || '' }).catch((err) => U.toast(err.message || 'Agent 360 load nahi hua', 'err'));
+      agent360({ name: el.dataset.agent360, id: el.dataset.agent360Id || '' }).catch((err) => U.toast(err.message || 'Agent 360 did not load', 'err'));
     });
   }
 

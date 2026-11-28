@@ -63,7 +63,7 @@ window.FF = window.FF || {};
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } }); // turant chhodo — sirf permission chahiye thi
-      toast('🎙️ Mic ready — Live Assist ab bina kisi prompt ke turant chalega', 'ok');
+      toast('🎙️ Mic ready — Live Assist will now start instantly without any prompt', 'ok');
       return true;
     } catch {
       return false; // denied/unsupported — chup-chaap; dobara kabhi nahi poochenge
@@ -120,12 +120,12 @@ window.FF = window.FF || {};
       <h2>Live Assist request</h2>
       <p><b>${esc(s.adminName)}</b> (admin) aapse abhi live baat karna chahte hain.</p>
       <ul>
-        <li>${s.mode === 'video' ? 'Aapki <b>awaaz + camera</b>' : 'Sirf aapki <b>awaaz</b>'} admin ko live jayegi.</li>
-        <li>Aapki haan ke bina kuch nahi chalega — browser mic/camera permission bhi poochega.</li>
+        <li>${s.mode === 'video' ? 'Aapki <b>awaaz + camera</b>' : 'Only yours <b>awaaz</b>'} admin ko live jayegi.</li>
+        <li>Aapki haan ke bina nothing chalega — browser mic/camera permission bhi poochega.</li>
         <li>Session chalu rehte upar <b>🔴 LIVE</b> indicator dikhega — wahan se kabhi bhi End kar sakte ho.</li>
       </ul>
       <div class="la-consent-btns">
-        <button type="button" class="btn primary la-accept">✅ Allow karo</button>
+        <button type="button" class="btn primary la-accept">✅ Allow</button>
         <button type="button" class="btn la-decline">❌ Decline</button>
       </div>
       <small class="dim">60 second me jawab nahi diya to request apne aap cancel ho jayegi.</small>
@@ -143,14 +143,14 @@ window.FF = window.FF || {};
     st.consentSession = null;
   }
   async function acceptSession(s) {
-    if (!hasMedia() || !hasRTC()) { toast('Is browser me mic/WebRTC support nahi hai — Chrome ya Edge try karo.', 'err'); return; }
+    if (!hasMedia() || !hasRTC()) { toast('Mic/WebRTC is not supported in this browser — try Chrome or Edge.', 'err'); return; }
     const btn = st.consentEl ? st.consentEl.querySelector('.la-accept') : null;
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Connect ho raha hai…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Connecting…'; }
     try {
       await api(`/api/live-assist/${encodeURIComponent(s.id)}/accept`, 'POST', {});
     } catch (err) {
-      toast('Allow nahi ho paya: ' + ((err && err.message) || ''), 'err');
-      if (btn) { btn.disabled = false; btn.textContent = '✅ Allow karo'; }
+      toast('Could not allow: ' + ((err && err.message) || ''), 'err');
+      if (btn) { btn.disabled = false; btn.textContent = '✅ Allow'; }
       return;
     }
     hideConsent();
@@ -163,7 +163,7 @@ window.FF = window.FF || {};
         video: s.mode === 'video' ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
       });
     } catch (err) {
-      toast('Mic/camera permission nahi mili — address bar ke 🔒 lock icon → Site settings → Microphone/Camera Allow karo, phir dobara Allow dabao. Session end kiya.', 'err');
+      toast('No Mic/camera permission was given — lock icon 🔒 in the address bar → Site settings → allow Microphone/Camera, then press Allow again. Session ended.', 'err');
       api(`/api/live-assist/${encodeURIComponent(s.id)}/end`, 'POST', {}).catch(() => {});
       st.session = null;
       return;
@@ -171,7 +171,7 @@ window.FF = window.FF || {};
     st.localStream = stream;
     showPill(s);
     startSignalPoll(s);
-    toast('🎙️ Live session chalu — admin ko awaaz ja rahi hai. Upar 🔴 LIVE se kabhi bhi End karo.', 'ok');
+    toast('🎙️ Live session running — your voice is going to the admin. End it any time from 🔴 LIVE above.', 'ok');
   }
   async function declineSession(s) {
     const btn = st.consentEl ? st.consentEl.querySelector('.la-decline') : null;
@@ -203,14 +203,14 @@ window.FF = window.FF || {};
     removePill();
     st.session = null; st.side = '';
     try { await api(`/api/live-assist/${encodeURIComponent(id)}/end`, 'POST', {}); } catch { /* already ended */ }
-    toast('🎙️ Live session end ho gaya', 'info');
+    toast('🎙️ Live session ended', 'info');
   }
   function finishUserSession(reason, extra) {
     teardownMedia();
     removePill();
     hideConsent();
     st.session = null; st.side = '';
-    const msg = reason === 'ended' ? `🎙️ Live session khatam ho gaya.${extra || ''}` : '🎙️ Live session band.';
+    const msg = reason === 'ended' ? `🎙️ Live session finished.${extra || ''}` : '🎙️ Live session band.';
     toast(msg, 'info');
   }
 
@@ -239,7 +239,7 @@ window.FF = window.FF || {};
     st.pollTimer = setTimeout(tick, 250);
   }
   function onSessionGone(session) {
-    if (st.side === 'admin') finishAdminPanel('Session band ho gaya.');
+    if (st.side === 'admin') finishAdminPanel('The session closed.');
     else finishUserSession('ended');
     void session;
   }
@@ -292,15 +292,15 @@ window.FF = window.FF || {};
   // =====================================================================================
   async function adminRequest(username, mode) {
     const adminOk = FF.auth && FF.auth.user && (FF.auth.isAdmin ? FF.auth.isAdmin() : FF.auth.user.role === 'admin'); // 👁 preview-aware
-    if (!adminOk) { toast('Admin access chahiye', 'err'); return; }
-    if (!hasRTC()) { toast('Is browser me WebRTC nahi hai — Chrome/Edge use karo.', 'err'); return; }
+    if (!adminOk) { toast('Admin access is required', 'err'); return; }
+    if (!hasRTC()) { toast('This browser has no WebRTC — use Chrome/Edge.', 'err'); return; }
     let out;
     try {
       out = await api('/api/live-assist/request', 'POST', { user: username, mode });
     } catch (err) { toast('Request was not sent: ' + ((err && err.message) || ''), 'err'); return; }
     const s = out.session;
     if (st.session && st.session.id === s.id && st.session.status === 'active') { openAdminPanel(s, true); return; }
-    if (st.session && st.session.status === 'active') { toast('Ek live session pehle se chalu hai — pehle use end karo.', 'warn'); return; }
+    if (st.session && st.session.status === 'active') { toast('A live session is already running — end it first.', 'warn'); return; }
     openAdminPanel(s, !!out.existing && s.status === 'active');
   }
   function openAdminPanel(s, alreadyActive) {
@@ -316,7 +316,7 @@ window.FF = window.FF || {};
         <button type="button" class="la-admin-x" aria-label="Close">✕</button>
       </div>
       <div class="la-admin-status"><span class="la-spinner"></span> <span data-la-status>Request bheji gayi — user ki marzi ka wait hai…</span></div>
-      <div class="la-admin-note dim small">User ko consent popup dikha hai. ${s.mode === 'video' ? 'Awaaz + video' : 'Sirf awaaz'} aayegi jab wo <b>Allow</b> karega. Bina uski haan ke kuch nahi milega.</div>
+      <div class="la-admin-note dim small">User ko consent popup dikha hai. ${s.mode === 'video' ? 'Awaaz + video' : 'Voice only'} aayegi jab wo <b>Allow</b> karega. Bina uski haan ke nothing milega.</div>
       <div class="la-player-wrap" data-la-player hidden>
         <video data-la-video autoplay playsinline ${s.mode === 'video' ? '' : 'style="display:none"'}></video>
         <audio data-la-audio autoplay ${s.mode === 'video' ? 'style="display:none"' : ''}></audio>
@@ -324,7 +324,7 @@ window.FF = window.FF || {};
       </div>
       <div class="la-admin-btns">
         <button type="button" class="btn small danger" data-la-end>⏹ End session</button>
-        <span class="dim small" data-la-state>${alreadyActive ? 'Session active hai' : 'Waiting…'}</span>
+        <span class="dim small" data-la-state>${alreadyActive ? 'The session is active' : 'Waiting…'}</span>
       </div>
     </div>`;
     document.body.appendChild(el);
@@ -349,8 +349,8 @@ window.FF = window.FF || {};
       const sess = out.session;
       if (sess.status === 'active') { setAdminPanelState('connecting'); startAdminMedia(sess); return; }
       if (sess.status === 'declined') { finishAdminPanel(`${sess.userName} ne request decline kar di.`); return; }
-      if (sess.status === 'missed' || sess.status === 'ended') { finishAdminPanel(sess.status === 'missed' ? 'User ne 60s me jawab nahi diya — request cancel.' : 'Session khatam ho gaya.'); return; }
-      if (tries > 45) { finishAdminPanel('Timeout — user ka jawab nahi aaya.'); return; }
+      if (sess.status === 'missed' || sess.status === 'ended') { finishAdminPanel(sess.status === 'missed' ? 'The user did not respond in 60s — request cancelled.' : 'The session ended.'); return; }
+      if (tries > 45) { finishAdminPanel('Timeout — the user did not respond.'); return; }
       st.pollTimer = setTimeout(tick, 1400);
     };
     st.pollTimer = setTimeout(tick, 800);
@@ -371,10 +371,10 @@ window.FF = window.FF || {};
     const state = el.querySelector('[data-la-state]');
     const player = el.querySelector('[data-la-player]');
     if (kind === 'connecting') {
-      if (status) status.innerHTML = '<span class="la-spinner"></span> User ne allow kar diya — connection ban rahi hai…';
+      if (status) status.innerHTML = '<span class="la-spinner"></span> The user allowed it — the connection is being established…';
       if (state) state.textContent = 'Connecting…';
     } else if (kind === 'live') {
-      if (status) status.textContent = '🔴 LIVE — stream chal rahi hai';
+      if (status) status.textContent = '🔴 LIVE — the stream is running';
       if (state) state.textContent = 'LIVE';
       if (player) player.hidden = false;
     }
@@ -441,7 +441,7 @@ window.FF = window.FF || {};
     if (typeof window === 'undefined' || !window.setInterval) return;
     st.started = true;
     if (st.inboxTimer) clearInterval(st.inboxTimer);
-    // ⚡ v3.60 — inbox poll 3s → 20s. Live Assist request aane par admin ke paas waise bhi
+    // ⚡ v3.60 — inbox poll 3s → 20s. Live Assist request aane par admin with waise bhi
     // notification + push jaata hai (turant); ye poll sirf consent popup ko sync rakhta hai.
     // 3s ka matlab tha har user ke phone se din bhar 20 requests/min — server + connection queue
     // dono par load, aur app "leg" karti thi.

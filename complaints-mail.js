@@ -2,7 +2,7 @@
 //
 // Flow: Apps Script (Gmail) `complaints` action mails ko thread-wise bhejta hai → yahan parse hoti hain:
 //   • pehli mail ki HTML table (Case Number · VRN · Tag Id · Description · BC Name · Agent Name · agent id)
-//   • thread ke baaki messages se status:  Pending · Solved by <owner> (humne reply kiya) · Solved by Bank
+//   • thread ke remaining messages se status:  Pending · Solved by <owner> (humne reply kiya) · Solved by Bank
 //     (bank ne khud debit/refund/close kar diya) · Solved by Team (kisi aur ne reply kiya)
 // Server background me current month ko har N minute (Settings) me refresh karke cache rakhta hai —
 // page khulte hi data tayyar milta hai. Pure functions export hain taaki test ho sakein.
@@ -64,7 +64,7 @@ export function normalizeMailCfg(raw, prev = null, nowMs = Date.now()) {
   const list = (v) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[\n;|]+/)).map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 100);
   const rules = (Array.isArray(m.rules) ? m.rules : []).slice(0, 30).map((r, i) => {
     const id = String((r && r.id) || '').replace(/[^\w-]/g, '').slice(0, 24) || `r${nowMs.toString(36)}${i}`;
-    // purana shape (target + value) → naya (all / tls[] / agents[])
+    // old shape (target + value) → naya (all / tls[] / agents[])
     const legacy = r && r.all === undefined && r.target !== undefined;
     const all = legacy ? r.target === 'all' : !(r && (r.all === false || r.all === 'false'));
     const tls = legacy ? (r.target === 'tl' ? list(r.value) : []) : list(r && r.tls);
@@ -89,7 +89,7 @@ export function normalizeMailCfg(raw, prev = null, nowMs = Date.now()) {
 /** Rule ka target is complaint par lagta hai? all, ya chune hue TL / agent (naam ya ID) me se koi ek. */
 export function ruleMatches(rule, row) {
   if (!rule) return false;
-  // Channel: GV Master agent = complaint jiska agent GV Master se mila (issuerSrc); baaki FF.
+  // Channel: GV Master agent = complaint jiska agent GV Master se mila (issuerSrc); remaining FF.
   if (rule.channel === 'gv' && !(row && row.issuerSrc)) return false;
   if (rule.channel === 'ff' && row && row.issuerSrc) return false;
   if (rule.all) return true;
@@ -196,7 +196,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const gmailDay = (iso, plus = 0) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + plus); return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}`; };
 export function buildQuery(subjects, from, to) {
   const subs = (subjects || []).map((s) => `"${String(s).replace(/"/g, '')}"`);
-  if (!subs.length) throw new Error('Kam se kam ek subject chahiye.');
+  if (!subs.length) throw new Error('At least one subject is required.');
   let q = `subject:(${subs.join(' OR ')})`;
   if (MONTH_RE.test(from || '')) q += ` after:${gmailDay(from, -1)}`;   // 1 din pad: Gmail ka date timezone alag hota hai
   if (MONTH_RE.test(to || '')) q += ` before:${gmailDay(to, 2)}`;
@@ -303,7 +303,7 @@ export function createComplaintsService({ getStore, getConfig, lookupAgent, enri
   async function fetchWindow(from, to) {
     const c = cfg();
     const store = getStore();
-    if (!store) throw new Error('Apps Script is not connected (APPS_SCRIPT_URL / SECRET) — Gmail se complaints padhne ke liye zaroori.');
+    if (!store) throw new Error('Apps Script is not connected (APPS_SCRIPT_URL / SECRET) — required to read complaints from Gmail.');
     const query = buildQuery(c.subjects, from, to);
     let n = 0;
     for (let start = 0; start < 1000; start += 100) {
@@ -311,10 +311,10 @@ export function createComplaintsService({ getStore, getConfig, lookupAgent, enri
       try { out = await store.call('complaints', { query, start, max: 100 }); }
       catch (err) {
         const msg = String((err && err.message) || err);
-        if (/unknown action|invalid action|not supported|unauthorized.*action/i.test(msg)) throw new Error('Apps Script me naya Gmail code nahi hai — google-apps-script/Code.gs dobara paste karke Deploy → New version karo (Gmail permission Allow karna).');
+        if (/unknown action|invalid action|not supported|unauthorized.*action/i.test(msg)) throw new Error('The Apps Script does not have the new Gmail code — paste google-apps-script/Code.gs again and Deploy → New version (allow the Gmail permission).');
         throw err;
       }
-      if (!out || !Array.isArray(out.threads)) throw new Error('Apps Script ne complaints data nahi diya — Code.gs update + New version deploy karo.');
+      if (!out || !Array.isArray(out.threads)) throw new Error('Apps Script returned no complaints data — update Code.gs + deploy a New version.');
       st.me = Array.isArray(out.me) ? out.me : st.me;
       for (const th of out.threads) {
         const rows = parseThread(th, { me: st.me, cfg: c, now: now() });
@@ -347,7 +347,7 @@ export function createComplaintsService({ getStore, getConfig, lookupAgent, enri
     } catch (err) { st.enrichErr = String((err && err.message) || err).slice(0, 200); for (const r of todo) { r.issuerTriedAt = now(); issuerCache.set(r.key, { issuer: null, at: now() }); } }
   }
 
-  /** Current month (ya jo window do) refresh. full=true → mahine ka poora; warna pichhle 3 din (naye messages). */
+  /** Current month (ya jo window do) refresh. full=true → months ka poora; warna pichhle 3 din (naye messages). */
   async function sync({ full = false, from = '', to = '' } = {}) {
     if (st.running) return st.running;
     const run = (async () => {
@@ -378,7 +378,7 @@ export function createComplaintsService({ getStore, getConfig, lookupAgent, enri
     if (!st.coverFrom) { try { await sync({ full: true }); } catch { /* error state me */ } }
     if (st.coverFrom && from < st.coverFrom) {
       const upto = st.coverFrom;
-      await sync({ from: monthStart(from), to: upto });   // purane mahine ka hissa (status abhi ke hisaab se)
+      await sync({ from: monthStart(from), to: upto });   // purane months ka hissa (status abhi ke hisaab se)
     }
   }
 

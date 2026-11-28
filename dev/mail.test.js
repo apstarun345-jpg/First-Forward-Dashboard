@@ -115,8 +115,8 @@ test('sendMail auto — SMTP fail → Apps Script relay se mail nikalti hai (+ b
 
 test('sendMail — explicit provider fallback nahi karta; configured na ho to saaf error', async () => {
   const cfg = base({ provider: 'resend' });
-  await assert.rejects(() => sendMail(cfg, 's', 'b', {}, {}), /provider “resend” configured nahi/);
-  await assert.rejects(() => sendMail(base({}), 's', 'b', {}, {}), /Email set nahi hai/);
+  await assert.rejects(() => sendMail(cfg, 's', 'b', {}, {}), /provider “resend” is not configured/);
+  await assert.rejects(() => sendMail(base({}), 's', 'b', {}, {}), /Email is not set/);
   assert.equal(mailConfigured(base({}), {}), false);
   assert.equal(mailConfigured(base({ host: 'smtp.x.test' }), {}), true);
   // env-only Apps Script relay tab tak "configured" nahi jab tak admin ne To na bhara ho

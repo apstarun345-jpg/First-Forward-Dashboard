@@ -7,7 +7,7 @@ window.FF = window.FF || {};
   const lit = (value) => typeof D.lit === 'function' ? D.lit(value) : `"${String(value ?? '').replace(/["\\]/g, '')}"`;
 
   // Normalise a class cell: EIR has "VC4", StockDataa has "4" → both become "VC4".
-  // v3.125.33 — class = TVC (VC4 / VC20 alag, baaki CCH → TVC via Settings TVC mapping).
+  // v3.125.33 — class = TVC (VC4 / VC20 alag, remaining CCH → TVC via Settings TVC mapping).
   const normClass = (raw) => { const c = U.clean(raw).toUpperCase(); if (!c) return 'NA'; const k = /^\d+$/.test(c) ? `VC${c}` : c; return U.tvcClass ? U.tvcClass(k) : k; };
   const classGroup = (cls) => {
     const c = normClass(cls);
@@ -255,7 +255,7 @@ window.FF = window.FF || {};
   async function loadRangePeople(from, to, opts) {
     const iso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
     const start = iso(from), end = iso(to);
-    if (!start || !end || start > end) throw new Error('Date range valid nahi hai.');
+    if (!start || !end || start > end) throw new Error('The date range is not valid.');
     const e = FF.config.eir;
     const tq = `select ${e.agentId}, ${e.agentName}, ${e.gvId}, ${e.gvName}, ${e.tlId}, ${e.tlName}, ${e.masterId}, ${e.date}, ${e.cls}, ${e.type}, count(${e.tagId}) where ${e.date} >= date '${start}' and ${e.date} <= date '${end}' and ${e.tagId} is not null group by ${e.agentId}, ${e.agentName}, ${e.gvId}, ${e.gvName}, ${e.tlId}, ${e.tlName}, ${e.masterId}, ${e.date}, ${e.cls}, ${e.type}`;
     const t = await D.query(e.sheet, tq, opts);
@@ -287,9 +287,9 @@ window.FF = window.FF || {};
     if (m.enabled !== true) return { configured: false, rows: [], invalid: [] };
     const iso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
     const start = iso(from), end = iso(to);
-    if (!start || !end || start > end) throw new Error('Movement date range valid nahi hai.');
+    if (!start || !end || start > end) throw new Error('The movement date range is not valid.');
     const required = ['date', 'channel', 'type', 'quantity'];
-    if (!m.sheet || required.some((key) => !/^[A-Z]{1,3}$/i.test(String(m[key] || '')))) throw new Error('Stock movement ledger mapping incomplete hai.');
+    if (!m.sheet || required.some((key) => !/^[A-Z]{1,3}$/i.test(String(m[key] || '')))) throw new Error('The stock movement ledger mapping is incomplete.');
     const selected = [['date', m.date], ['channel', m.channel], ['type', m.type], ['quantity', m.quantity], ['cls', m.cls], ['from', m.from], ['to', m.to], ['reference', m.reference], ['note', m.note]]
       .map(([key, col]) => [key, String(col || '').trim().toUpperCase()]).filter(([, col]) => col);
     const index = Object.fromEntries(selected.map(([key], i) => [key, i]));
@@ -399,13 +399,13 @@ window.FF = window.FF || {};
   }
 
   /**
-   * 🧓 Aged stock — kitna stock kitne din purana (bcAllocatedAt se). Buckets: 0-15 / 16-30 / 31-60 / 60+.
+   * 🧓 Aged stock — kitna stock kitne din old (bcAllocatedAt se). Buckets: 0-15 / 16-30 / 31-60 / 60+.
    * Fail-safe: sheet/date parse fail ho to { error } return — card dim note dikhata hai.
    */
   async function loadStockAging(opts) {
     const s = FF.config.stock;
     const bc = String(s.bcAllocatedAt || '').trim().toUpperCase();
-    if (!bc || !s.tagId) return { error: 'BC Allocated At column set nahi (Settings → Sheets & tabs)' };
+    if (!bc || !s.tagId) return { error: 'BC Allocated At column not set (Settings → Sheets & tabs)' };
     const tq = `select ${s.tagId}, ${bc} where ${s.tagId} is not null`;
     const t = await D.query(s.sheet, tq, opts);
     const rows = D.textRows(t);
@@ -565,7 +565,7 @@ window.FF = window.FF || {};
         const rows = [...agg.values()];
         kycCache.set(key, { at: Date.now(), rows });
         return rows;
-      } catch { /* bada query fail → purana per-agent query */ }
+      } catch { /* bada query fail → old per-agent query */ }
     }
     const where = `${whereClause(filter)} and ${e.date} >= date '${prev}-01'`;
     const tq = `select ${e.date}, ${e.cls}, ${kycSel}, ${e.masterId}, ${e.tlName}, count(${e.tagId}) where ${where} group by ${e.date}, ${e.cls}, ${kycSel}, ${e.masterId}, ${e.tlName}`;
@@ -601,7 +601,7 @@ window.FF = window.FF || {};
     const hit = gvKycCache.get(key);
     if (hit && Date.now() - hit.at < 10 * 60e3) return hit.rows;
     const who = f.tl ? [g.tlId, g.gvTlId].filter(Boolean).map((c) => `${c} = '${id}'`).join(' or ') : `${g.uniqueId} = '${id}'`;
-    // Class wahi jo baaki GV boxes (Issued this month etc.) me: CCH (G) + Settings → GV class map, fallback VEHICLE_CLASS (F).
+    // Class wahi jo remaining GV boxes (Issued this month etc.) me: CCH (G) + Settings → GV class map, fallback VEHICLE_CLASS (F).
     const cchCol = g.cch || g.vClass, vcCol = g.vClass || g.cch;
     const gvGroup = (cch, vc) => (FF.gv && FF.gv.configuredGroup ? FF.gv.configuredGroup(cch, vc || cch) : classGroup(vc || cch));
     const q = { ...(opts || {}), priority: true, timeoutMs: 60000 };
@@ -651,7 +651,7 @@ window.FF = window.FF || {};
     const esc = U.esc, fmt = U.fmt;
     const pick = (ym, g) => (r) => r.ym === ym && r.group === g;
     const cell = (x) => (x.total || x.pending
-      ? `<b class="kyc-pct">${x.pct === null ? '—' : `${x.pct.toFixed(1)}%`}</b><small class="kyc-cnt">KYC <b>${fmt(x.full)}</b> / ${fmt(x.total)}${x.pending ? ` <i title="EIR me KYC abhi khali">+${fmt(x.pending)} blank</i>` : ''}</small>`
+      ? `<b class="kyc-pct">${x.pct === null ? '—' : `${x.pct.toFixed(1)}%`}</b><small class="kyc-cnt">KYC <b>${fmt(x.full)}</b> / ${fmt(x.total)}${x.pending ? ` <i title="KYC is still empty in EIR">+${fmt(x.pending)} blank</i>` : ''}</small>`
       : '<span class="dim">—</span>');
     const head = `<div class="kyc-trow kyc-thead"><span>Class</span><span>${esc(U.labelYM(last, true))}</span><span>${esc(U.labelYM(cur, true))}</span></div>`;
     const body = ['VC4', 'VC20', 'VC5+'].map((g) => `<div class="kyc-trow" data-kyc-group="${g}"><span class="kyc-vlbl">${g}</span><span class="kyc-tc">${cell(kycRatio(rows, pick(last, g)))}</span><span class="kyc-tc">${cell(kycRatio(rows, pick(cur, g)))}</span></div>`).join('');

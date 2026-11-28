@@ -3,7 +3,7 @@
 // "paged barcode lookup failed near row 5001: signal is aborted" aata tha. Ab server StockDataa ko
 // EK baar bade pages me padh kar memory me compact index banata hai (barcode / tag ID / sorted
 // barcode range) aur har lookup milliseconds me hota hai. Index stale-while-revalidate hai:
-// purana turant serve hota hai, peeche refresh chalta hai; miss par ek forced refresh hota hai
+// old turant serve hota hai, peeche refresh chalta hai; miss par ek forced refresh hota hai
 // (taaki abhi-abhi add hui row bhi mile).
 
 const clean = (v) => String(v == null ? '' : v).replace(/\u00a0/g, ' ').trim();
@@ -125,7 +125,7 @@ export function createMappingStock({ getConfig, loadPages, normalizeVcType = (v)
   async function ensure({ fresh = false } = {}) {
     const cfg = getConfig();
     const key = JSON.stringify([cfg.sheetId, cfg.sheet, cfg.letters]);
-    if (index && index.key !== key) index = null;       // settings badli → purana index galat sheet ka
+    if (index && index.key !== key) index = null;       // settings badli → old index galat sheet ka
     if (fresh || !index) return startBuild();
     if (now() - index.builtAt >= ttlMs && !building) startBuild();
     return index;
@@ -152,7 +152,7 @@ export function createMappingStock({ getConfig, loadPages, normalizeVcType = (v)
       let idxs = [];
       if (isDigits(from) && isDigits(to)) {
         const lo = lowerBound(ix.sorted, stripZeros(from)), hi = upperBound(ix.sorted, stripZeros(to));
-        if (hi - lo > maxPerRange) return { rows: [], error: `Is range me ${hi - lo} tags hain (max ${maxPerRange}). Range ko chhote parts me baant dein.` };
+        if (hi - lo > maxPerRange) return { rows: [], error: `Is range me ${hi - lo} tags (max ${maxPerRange}). Range ko chhote parts me baant dein.` };
         for (let i = lo; i < hi; i++) idxs.push(ix.sorted[i].i);
       } else {
         for (let i = 0; i < ix.rows.length; i++) {
@@ -184,7 +184,7 @@ export function createMappingStock({ getConfig, loadPages, normalizeVcType = (v)
       try {
         ix = await startBuild(); refreshed = true;
         for (const r of missing) Object.assign(r, resolve(ix, items[r.index]));
-      } catch { /* purana index se jo mila wahi theek */ }
+      } catch { /* old index se jo mila wahi theek */ }
     }
     return { results: out, meta: { rows: ix.rows.length, ageSec: Math.round((now() - ix.builtAt) / 1000), refreshed } };
   }

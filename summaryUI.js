@@ -6,11 +6,11 @@
  *      Card par click = us number ke NEECHE ki asli rows (GV Master tags: VRN barcode / TAG_ID / date /
  *      class / status / agent / TL) — drawer me, CSV download ke saath.
  *    • Har KPI ke saath ek line explanation: number kahan se aaya, kaunsa source final hai.
- *    • Class-wise table (colour bars), 6-mahine ka trend, TL ke liye agent table, ageing, alerts.
+ *    • Class-wise table (colour bars), 6-months ka trend, TL ke liye agent table, ageing, alerts.
  *    • "🔍 Data check" panel — GV REPORT / GV Master / Tag Assignment ki heading mapping + jo bhi farq hai.
  *
  *  GV ke numbers FF.gvTruth se aate hain (GV Master ledger = final, Tag Assignment = stock, GV REPORT =
- *  cross-check). FF ke numbers pehle jaise hi (EIR + REPORT + StockDataa) — sirf dikhne ka tarika naya hai.
+ *  cross-check). FF ke numbers ago jaise hi (EIR + REPORT + StockDataa) — sirf dikhne ka tarika naya hai.
  */
 window.FF = window.FF || {};
 (function (FF) {
@@ -91,7 +91,7 @@ window.FF = window.FF || {};
   function classTableHtml(v) {
     const rows = v.classes || [];
     const max = Math.max(1, ...rows.map((c) => Math.max(c.cur || 0, c.last || 0, c.stock || 0)));
-    if (!rows.length) return '<section class="card gs-card"><div class="card-head"><h3>Class-wise</h3></div><div class="card-body empty">Koi class row nahi mili.</div></section>';
+    if (!rows.length) return '<section class="card gs-card"><div class="card-head"><h3>Class-wise</h3></div><div class="card-body empty">No class row found.</div></section>';
     return `<section class="card gs-card"><div class="card-head"><h3>Class-wise · issuance &amp; stock</h3><span class="dim small">Row par click = us class ki tag rows</span></div>
       <div class="table-wrap"><table class="tbl compact gs-class">
         <thead><tr><th>Class</th><th class="num">${esc(v.lastYm)}</th><th class="num">${esc(v.ym)}</th><th class="num">Growth</th><th class="num">Stock</th><th></th></tr></thead>
@@ -110,7 +110,7 @@ window.FF = window.FF || {};
   function trendHtml(v) {
     const t = v.months || [];
     const max = Math.max(1, ...t.map((m) => m.n));
-    return `<section class="card gs-card"><div class="card-head"><h3>📈 6-mahine ka issuance (ledger)</h3><span class="dim small">${esc(v.sourceShort || '')}</span></div>
+    return `<section class="card gs-card"><div class="card-head"><h3>📈 6-months ka issuance (ledger)</h3><span class="dim small">${esc(v.sourceShort || '')}</span></div>
       <div class="card-body"><div class="gs-trend">${t.map((m) => `<div class="gs-trend-col" title="${esc(m.ym)}: ${fmt(m.n)} tag">
         <span class="gs-trend-n">${m.n ? fmt(m.n) : ''}</span>
         <span class="gs-trend-bar ${m.ym === v.ym ? 'now' : ''}" style="height:${Math.max(4, Math.round((m.n / max) * 100))}%"></span>
@@ -127,7 +127,7 @@ window.FF = window.FF || {};
       ${v.ch === 'gv' ? '' : `<td class="num">${a.sheetCur === null || a.sheetCur === undefined ? '<span class="dim">—</span>' : (a.sheetCur === a.cur ? `<span class="gs-growth good">✓ ${fmt(a.sheetCur)}</span>` : `<span class="gs-growth bad">${fmt(a.sheetCur)}</span>`)}</td>`}
       <td class="gs-barcell">${bar(a.cur || a.stock, max, 'in')}</td></tr>`).join('');
     const gv = v.ch === 'gv';
-    const sheetNote = gv ? 'Issuance = GV Master · Stock = Tag Assignment' : 'Sheet column = REPORT sheet ka number (jahan mila) · ✓ = ledger se match';
+    const sheetNote = gv ? 'Issuance = GV Master · Stock = Tag Assignment' : 'Sheet column = the REPORT sheet number (where found) · ✓ = matches the ledger';
     return `<section class="card gs-card"><div class="card-head"><h3>👥 Team agents (${fmt(v.team.length)})</h3><span class="dim small">${sheetNote}</span></div>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th class="num">${esc(v.lastYm)}</th><th class="num">${esc(v.ym)}</th><th class="num">Stock</th>${gv ? '' : '<th class="num">Sheet</th>'}<th></th></tr></thead>
       <tbody>${rows}</tbody>
@@ -136,8 +136,8 @@ window.FF = window.FF || {};
 
   function ageingHtml(v) {
     const a = v.ageing;
-    if (v.ageState === 'loading' || v.ageState === 'idle') return `<section class="card gs-card"><div class="card-head"><h3>⏳ Stock ageing</h3></div><div class="card-body">${U.spinner('Ageing nikal rahi hai… (baaki report ready hai)')}</div></section>`;
-    if (!a) return `<section class="card gs-card"><div class="card-head"><h3>⏳ Stock ageing</h3></div><div class="card-body empty">Ageing data available nahi (stock tags me allocation date nahi mili).${v.ch === 'gv' ? ' GV stock ke liye Tag Assignment + StockDataa ka BC date dekha jaata hai.' : ''}</div></section>`;
+    if (v.ageState === 'loading' || v.ageState === 'idle') return `<section class="card gs-card"><div class="card-head"><h3>⏳ Stock ageing</h3></div><div class="card-body">${U.spinner('Ageing nikal rahi hai… (remaining report ready hai)')}</div></section>`;
+    if (!a) return `<section class="card gs-card"><div class="card-head"><h3>⏳ Stock ageing</h3></div><div class="card-body empty">Ageing data is not available (no allocation date found in stock tags).${v.ch === 'gv' ? ' GV stock ke liye Tag Assignment + StockDataa ka BC date dekha jaata hai.' : ''}</div></section>`;
     return `<section class="card gs-card"><div class="card-head"><h3>⏳ Stock ageing · ${fmt(a.total)} tags</h3><span class="dim small">30+d <b>${fmt(a.old30)}</b> · 60+d <b class="bad">${fmt(a.old60)}</b></span></div>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th>${a.buckets.map((b) => `<th class="num">${esc(b.label)}</th>`).join('')}<th class="num">30+d</th><th class="num">60+d</th><th class="num">Total</th></tr></thead>
       <tbody>${(a.byClass || []).map((c) => `<tr><td><b>${esc(c.cls)}</b></td>${a.buckets.map((b) => `<td class="num">${fmt(c[b.key] || 0)}</td>`).join('')}<td class="num"><b>${fmt(c.old30)}</b></td><td class="num"><b class="${c.old60 ? 'bad' : ''}">${fmt(c.old60)}</b></td><td class="num"><b>${fmt(c.total)}</b></td></tr>`).join('')}</tbody>
@@ -147,7 +147,7 @@ window.FF = window.FF || {};
   function checksHtml(v) {
     const list = (v.checks || []).filter((c) => c.others && c.others.length);
     if (!list.length) return '';
-    return `<section class="card gs-card"><div class="card-head"><h3>🧮 Sheet vs Ledger — poora hisaab</h3><span class="dim small">Final number ledger ka hai; sheet/EIR sirf cross-check ke liye</span></div>
+    return `<section class="card gs-card"><div class="card-head"><h3>🧮 Sheet vs Ledger — poora hisaab</h3><span class="dim small">Final number ledger belongs to; sheet/EIR sirf cross-check ke liye</span></div>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Metric</th><th class="num">Final (ledger)</th>${list[0].others.map((o) => `<th class="num">${esc(o.label)}</th>`).join('')}<th class="num">Farq</th></tr></thead>
       <tbody>${list.map((c) => {
         const o = c.others[0] || {};
@@ -166,21 +166,21 @@ window.FF = window.FF || {};
       const map = (m.mapping && m.mapping[t.key]) || null;
       const fields = map ? Object.entries(map.info || {}).filter(([, i]) => i.how === 'header' || i.how === 'mismatch' || i.how === 'config') : [];
       return `<div class="gs-check-tab">
-        <div class="gs-check-head"><b>${esc(t.label)}</b><span class="dim small">${t.labels && t.labels.length ? `${t.labels.length} columns mile` : 'headings nahi mile (data load hone par dikhengi)'}</span></div>
+        <div class="gs-check-head"><b>${esc(t.label)}</b><span class="dim small">${t.labels && t.labels.length ? `${t.labels.length} columns found` : 'headings not found (will show once data loads)'}</span></div>
         ${t.labels && t.labels.length ? `<div class="gs-check-labels">${t.labels.slice(0, 60).map((l, i) => `<span class="gs-col" title="Column ${U.colLetter(i)}">${U.colLetter(i)}: ${esc(l || '—')}</span>`).join('')}</div>` : ''}
-        ${fields.filter(([, i]) => i.how !== 'config').length ? `<table class="tbl compact"><thead><tr><th>Field</th><th>Config</th><th>Padha gaya</th><th>Kaise</th></tr></thead>
+        ${fields.filter(([, i]) => i.how !== 'config').length ? `<table class="tbl compact"><thead><tr><th>Field</th><th>Config</th><th>Read</th><th>How</th></tr></thead>
           <tbody>${fields.filter(([, i]) => i.how !== 'config').map(([f, i]) => `<tr><td>${esc(f)}</td><td class="mono">${esc(i.configLetter)}</td><td class="mono">${esc(i.letter)} ${i.label ? `· ${esc(i.label)}` : ''}</td><td>${i.how === 'header' ? '<span class="gs-growth good">heading se</span>' : '<span class="gs-growth mid">verify karein</span>'}</td></tr>`).join('')}</tbody></table>` : ''}
       </div>`;
     };
     const loaded = m.loaded || {};
-    return `<details class="card gs-card gs-check"><summary><b>🔍 Data check</b> <span class="dim small">GV Master / Tag Assignment headings, mapping aur farq — yahan sab khula hai</span></summary>
+    return `<details class="card gs-card gs-check"><summary><b>🔍 Data check</b> <span class="dim small">GV Master / Tag Assignment headings, mapping aur farq — yahan sab is open</span></summary>
       <div class="card-body">
         <div class="gs-check-stat">
           <span>GV Master rows <b>${fmt(loaded.ledger || 0)}</b></span>
           <span>Tag Assignment agents <b>${fmt(loaded.stockAgents || 0)}</b></span>
           <span>Months: <b>${(m.months || []).slice(-4).join(' · ') || '—'}</b></span>
         </div>
-        ${m.warnings && m.warnings.length ? `<div class="gs-warn">${m.warnings.map((w) => `<p>⚠️ ${esc(w)}</p>`).join('')}</div>` : '<p class="dim small">✅ Sabhi configured columns heading se match hue — koi mapping warning nahi.</p>'}
+        ${m.warnings && m.warnings.length ? `<div class="gs-warn">${m.warnings.map((w) => `<p>⚠️ ${esc(w)}</p>`).join('')}</div>` : '<p class="dim small">✅ All configured columns matched by heading — no mapping warning.</p>'}
         ${(m.tabs || []).map(tab).join('')}
       </div></details>`;
   }
@@ -264,25 +264,25 @@ window.FF = window.FF || {};
         sub: `${clsSplitSub(lt.last.byClass)}<br>growth <span class="gs-growth ${growthTone(growth)}">${pct(growth)}</span>`,
         check: checkOf(1), why: 'GV Master ledger (final)', explain: `${lastYm} ki GV Master tag rows.` }),
       ...(lt.last2 ? [card({ key: 'last2', icon: '🗓️', tone: 'g9', label: `Month before · ${t.last2Ym || ''}`, value: lt.last2.total, unit: 'tags',
-        sub: `${clsSplitSub(lt.last2.byClass)}`, why: 'GV Master ledger (final)', explain: `${t.last2Ym || ''} ki tag rows (pichhle se pichhla mahina).` })] : []),
+        sub: `${clsSplitSub(lt.last2.byClass)}`, why: 'GV Master ledger (final)', explain: `${t.last2Ym || ''} ki tag rows (pichhle se last month).` })] : []),
       card({ key: 'today', icon: '⚡', tone: 'g10', label: 'Today issued', value: lt.today.total, unit: 'tags',
-        sub: lt.today.total ? `VC4 ${fmt(lt.today.vc4)} · Comm ${fmt(lt.today.comm)}` : 'aaj koi tag nahi',
-        why: 'GV Master ka aaj ka data (live)', explain: 'Aaj ki tag rows — GV ki sheet live chalti hai, isliye EIR se pehle GV Master.' }),
+        sub: lt.today.total ? `VC4 ${fmt(lt.today.vc4)} · Comm ${fmt(lt.today.comm)}` : 'no tags today',
+        why: 'GV Master ka aaj ka data (live)', explain: 'Today tag rows — the GV sheet runs live, so GV Master comes before EIR.' }),
       card({ key: 'stock', icon: '📦', tone: 'g5', label: 'Stock in hand', value: st.total, unit: 'tags',
-        sub: `${isTl ? `TL ke paas <b>${fmt(st.own)}</b> + agents <b>${fmt(st.agentsTotal)}</b> · ` : ''}VC4 <b>${fmt(st.vc4)}</b> · Comm <b>${fmt(st.comm)}</b>`,
-        check: checkOf(2), why: 'Tag Assignment (live stock sheet) — final', explain: `${fmt(st.total)} tag rows is waqt in ke paas${st.excluded ? ` · ${fmt(st.excluded)} out-of-stock rows chhod diye` : ''}. Click = TAG_ID/serial list.` }),
+        sub: `${isTl ? `TL with <b>${fmt(st.own)}</b> + agents <b>${fmt(st.agentsTotal)}</b> · ` : ''}VC4 <b>${fmt(st.vc4)}</b> · Comm <b>${fmt(st.comm)}</b>`,
+        check: checkOf(2), why: 'Tag Assignment (live stock sheet) — final', explain: `${fmt(st.total)} tag rows is waqt in with${st.excluded ? ` · ${fmt(st.excluded)} out-of-stock rows chhod diye` : ''}. Click = TAG_ID/serial list.` }),
       card({ key: 'expected', icon: '🎯', tone: 'g7', label: 'Expected (month-end)', value: expected, unit: 'tags',
         sub: `Runrate <b>${(expectedBase / reportDays).toFixed(1)}</b>/din · ${fmt(reportDays)}/${dim} reported din · aaj exclude`,
-        why: 'Ledger runrate se projection', explain: `${fmt(expectedBase)} ÷ ${fmt(reportDays)} reported din × ${dim} din. Aaj ka live/incomplete day Expected me include nahi hai.`,
+        why: 'Ledger runrate se projection', explain: `${fmt(expectedBase)} ÷ ${fmt(reportDays)} reported din × ${dim} days. Today live/incomplete day is not included in Expected.`,
         drill: { scope: 'days', title: `🎯 Expected month-end · ${fmt(expected)} (din-wise basis)`, basis: `${fmt(expectedBase)} tags ÷ ${fmt(reportDays)} din × ${dim} din = ${fmt(expected)}` } }),
       card({ key: 'days', icon: '📆', tone: 'g8', label: 'Active days (ledger)', value: lt.cur.days, unit: 'din',
         sub: `Avg <b>${lt.cur.days ? (lt.cur.total / lt.cur.days).toFixed(1) : '0'}</b> tag/din`,
-        why: 'GV Master ki dates se', explain: 'Jitne din ledger me is person ka tag dikha.',
+        why: 'GV Master ki dates se', explain: 'Number of days this person tag appeared in the ledger.',
         drill: { scope: 'days', title: `📆 Active days · ${fmt(lt.cur.days)} din (din-wise tags)` } }),
       card({ key: 'repl', icon: '🔁', tone: 'g9', label: 'Replacement / Chassis', value: lt.cur.replacement, unit: 'repl',
         sub: `Chassis <b>${fmt(lt.cur.chassis)}</b> · VRN <b>${fmt(lt.cur.vrn)}</b>`,
-        why: 'GV Master status / tag type se', explain: 'Replacement status wali rows alag gini gayi hain.',
-        drill: { scope: 'repl', title: `🔁 Replacement ${fmt(lt.cur.replacement)} · Chassis ${fmt(lt.cur.chassis)} (sirf yehi rows)` } }),
+        why: 'GV Master status / tag type se', explain: 'Rows with replacement status are counted separately.',
+        drill: { scope: 'repl', title: `🔁 Replacement ${fmt(lt.cur.replacement)} · Chassis ${fmt(lt.cur.chassis)} (only these rows)` } }),
       (() => {
         const G = FF.masterSearch && FF.masterSearch.gvc;
         if (!G) return null;
@@ -291,7 +291,7 @@ window.FF = window.FF || {};
         return card({ key: 'comm', icon: '💸', tone: 'g4', label: 'Commission', value: 0,
           valueHtml: `<span data-gvc="${esc(key)}" data-gvc-mode="val">${G.inner(t.id, isTl, 'val')}</span>`,
           sub: `<span data-gvc="${esc(key)}" data-gvc-mode="sub">${G.inner(t.id, isTl, 'sub')}</span>`,
-          why: 'GV Master · product ID ka latest commission', explain: 'GV Master (settings wali product ID) ka latest commission.' });
+          why: 'GV Master · product ID ka latest commission', explain: 'Latest commission from GV Master (the product ID in settings).' });
       })()
     ].filter(Boolean);
     const m = { y: 0 };
@@ -305,10 +305,10 @@ window.FF = window.FF || {};
         { name: '🧾 GV Master (issuance ledger)', role: 'FINAL', tone: 'ledger', note: 'Column A = agent ID, I = TAG_ID, E = VRN barcode, F = class, P = date.', values: [
           { label: `This month (${ym})`, value: lt.cur.total }, { label: `Last month (${lastYm})`, value: lt.last.total },
           { label: 'Aaj', value: lt.today.total }, { label: 'Total rows', value: lt.rows.all.length }] },
-        { name: '📦 Tag Assignment (stock)', role: 'FINAL stock', tone: 'stock', note: 'Ek row = ek tag; status out-of-stock ho to stock me nahi ginta.', values: [
+        { name: '📦 Tag Assignment (stock)', role: 'FINAL stock', tone: 'stock', note: 'One row = one tag; if the status is out-of-stock it is not counted in stock.', values: [
           { label: 'Stock in hand', value: st.total }, { label: 'VC4', value: st.vc4 }, { label: 'Commercial', value: st.comm }] }
       ],
-      sourceNote: 'GV: issuance = GV Master, stock = Tag Assignment. GV REPORT use nahi hota.',
+      sourceNote: 'GV: issuance = GV Master, stock = Tag Assignment. GV REPORT is not used.',
       sourceShort: 'GV Master ledger',
       dataCheck: (() => { try { const h = FF.gvTruth.health(); return h; } catch { return null; } })(),
       truth: t, person
@@ -328,20 +328,20 @@ window.FF = window.FF || {};
     const sheetCur = ((FF.store && FF.store.get && FF.store.get('agentClass')) || []);
     const val = (row) => `<span class="gs-growth ${growthTone(row)}">${pct(row)}</span>`;
     const cards = [
-      card({ key: 'cur', icon: '🏷️', tone: 'g1', label: `Issuance · ${p.curYm || 'MTD'}`, value: t.curTotal, unit: 'tags', sub: clsSplitSub(byOf(classes, 'cur')), why: 'EIR ledger (First Forward sheet)', explain: 'EIR ki tag rows ka jod. Click = day-wise aur class-wise detail.' }),
-      card({ key: 'last', icon: '📅', tone: 'g3', label: `Last month · ${p.lastYm || 'prev'}`, value: t.lastTotal, unit: 'tags', sub: `${clsSplitSub(byOf(classes, 'last'))}<br>${val(growth)}`, why: 'EIR ledger + REPORT sheet cross-check', explain: `Pichhle mahine ke tag.` }),
-      ...(() => {   // v3.125.95 — pichhle se pichhla mahina (FF: EIR daily)
+      card({ key: 'cur', icon: '🏷️', tone: 'g1', label: `Issuance · ${p.curYm || 'MTD'}`, value: t.curTotal, unit: 'tags', sub: clsSplitSub(byOf(classes, 'cur')), why: 'EIR ledger (First Forward sheet)', explain: 'Sum of EIR tag rows. Click = day-wise and class-wise detail.' }),
+      card({ key: 'last', icon: '📅', tone: 'g3', label: `Last month · ${p.lastYm || 'prev'}`, value: t.lastTotal, unit: 'tags', sub: `${clsSplitSub(byOf(classes, 'last'))}<br>${val(growth)}`, why: 'EIR ledger + REPORT sheet cross-check', explain: `Last month tags.` }),
+      ...(() => {   // v3.125.95 — pichhle se last month (FF: EIR daily)
         const ym2 = p.lastYm && U.prevMonthKey ? U.prevMonthKey(p.lastYm) : '';
         if (!ym2) return [];
         const dr = (FF.store.get('daily') || []).filter((r) => r.channel !== 'GV Partner' && r.ym === ym2 && personMatch(r, { name: (person && person.name) || spec.name || "", id: (person && (person.id || person.sub)) || spec.id || "" }, isTl));
         const by = {}; let tot = 0;
         dr.forEach((r) => { const n = Number(r.n) || 0; tot += n; const c = r.cls || r.group || 'NA'; by[c] = (by[c] || 0) + n; });
-        return [card({ key: 'last2', icon: '🗓️', tone: 'g9', label: `Month before · ${ym2}`, value: tot, unit: 'tags', sub: clsSplitSub(by), why: 'EIR (First Forward)', explain: `${ym2} ki issuance (pichhle se pichhla mahina).` })];
+        return [card({ key: 'last2', icon: '🗓️', tone: 'g9', label: `Month before · ${ym2}`, value: tot, unit: 'tags', sub: clsSplitSub(by), why: 'EIR (First Forward)', explain: `${ym2} ki issuance (pichhle se last month).` })];
       })(),
       card({ key: 'expected', icon: '🎯', tone: 'g7', label: 'Expected (month-end)', value: p.expected, unit: 'tags', sub: `Runrate <b>${fmt(p.runRate, true)}</b>/din`, why: 'Runrate se projection', explain: 'Aaj tak ka issuance ÷ din × month ke din.', drill: { scope: 'days', title: `🎯 Expected month-end · ${fmt(p.expected)} (din-wise basis)`, basis: `Run-rate ${fmt(p.runRate, true)}/din × month ke din = ${fmt(p.expected)}` } }),
-      card({ key: 'stock', icon: '📦', tone: 'g5', label: 'Stock in hand', value: t.stockTotal, unit: 'tags', sub: `${isTl && p.tlStock && p.tlStock.own ? `TL ke paas <b>${fmt(p.tlStock.own.total)}</b> + agents <b>${fmt(p.tlStock.agents ? p.tlStock.agents.total : 0)}</b> · ` : ''}VC4 <b>${fmt(t.stockVc4)}</b> · Comm <b>${fmt(t.stockComm)}</b>`, why: 'StockDataa (inventory sheet)', explain: 'Field me pada stock — StockDataa ki tag rows.' }),
-      card({ key: 'today', icon: '⚡', tone: 'g10', label: 'Today (EIR)', value: FF.store && FF.store.get ? (FF.store.get('daily') || []).filter((r) => r.key === U.dateKey(new Date()) && r.channel !== 'GV Partner' && personMatch(r, person, isTl)).reduce((n, r) => n + (Number(r.n) || 0), 0) : '—', unit: 'tags', why: 'EIR aaj ki rows', explain: 'First Forward ka issuance T+1 aata hai — aaj ka data kal poora hota hai.' }),
-      card({ key: 'days', icon: '📆', tone: 'g8', label: `${p.curYm || 'MTD'} active days`, value: (p.agents && isTl ? (p.agents.filter((a) => a.curTotal > 0).length + ' agents') : ((p.curDays || 0) || '—')), unit: isTl ? '' : 'din', sub: isTl ? `Team issuance <b>${fmt(t.curTotal)}</b>` : `Avg <b>${p.runRate ? fmt(p.runRate, true) : '0'}</b>/din`, why: 'EIR se', explain: 'Kitne din / kitne agents active rahe.', drill: isTl ? { scope: 'agents', title: `📆 Active agents · ${fmt((p.agents || []).filter((a) => a.curTotal > 0).length)} (kis ne kitna issue kiya)` } : { scope: 'days', title: `📆 Active days (din-wise tags)` } })
+      card({ key: 'stock', icon: '📦', tone: 'g5', label: 'Stock in hand', value: t.stockTotal, unit: 'tags', sub: `${isTl && p.tlStock && p.tlStock.own ? `TL with <b>${fmt(p.tlStock.own.total)}</b> + agents <b>${fmt(p.tlStock.agents ? p.tlStock.agents.total : 0)}</b> · ` : ''}VC4 <b>${fmt(t.stockVc4)}</b> · Comm <b>${fmt(t.stockComm)}</b>`, why: 'StockDataa (inventory sheet)', explain: 'Field me pada stock — StockDataa ki tag rows.' }),
+      card({ key: 'today', icon: '⚡', tone: 'g10', label: 'Today (EIR)', value: FF.store && FF.store.get ? (FF.store.get('daily') || []).filter((r) => r.key === U.dateKey(new Date()) && r.channel !== 'GV Partner' && personMatch(r, person, isTl)).reduce((n, r) => n + (Number(r.n) || 0), 0) : '—', unit: 'tags', why: 'EIR aaj ki rows', explain: 'First Forward issuance arrives T+1 — today data is complete tomorrow.' }),
+      card({ key: 'days', icon: '📆', tone: 'g8', label: `${p.curYm || 'MTD'} active days`, value: (p.agents && isTl ? (p.agents.filter((a) => a.curTotal > 0).length + ' agents') : ((p.curDays || 0) || '—')), unit: isTl ? '' : 'din', sub: isTl ? `Team issuance <b>${fmt(t.curTotal)}</b>` : `Avg <b>${p.runRate ? fmt(p.runRate, true) : '0'}</b>/din`, why: 'EIR se', explain: 'How many days / how many agents were active.', drill: isTl ? { scope: 'agents', title: `📆 Active agents · ${fmt((p.agents || []).filter((a) => a.curTotal > 0).length)} (kis ne kitna issue kiya)` } : { scope: 'days', title: `📆 Active days (din-wise tags)` } })
     ];
     return {
       ch: 'ff', kind: isTl ? 'tl' : 'agent', name: p.name, id: p.id, tlName: p.tlName, tlId: p.tlId, mobile: p.mobile,
@@ -354,7 +354,7 @@ window.FF = window.FF || {};
           { label: `This month (${p.curYm || 'MTD'})`, value: t.curTotal }, { label: `Last month (${p.lastYm || '—'})`, value: t.lastTotal }] },
         { name: '📦 StockDataa (stock)', role: 'FINAL stock', tone: 'stock', values: [
           { label: 'Stock in hand', value: t.stockTotal }, { label: 'VC4', value: t.stockVc4 }, { label: 'Commercial', value: t.stockComm }] },
-        { name: '📑 REPORT sheet', role: 'CROSS-CHECK', tone: 'sheet', note: 'Agent performance sheet — final nahi, sirf verify karne ke liye.', values: [
+        { name: '📑 REPORT sheet', role: 'CROSS-CHECK', tone: 'sheet', note: 'Agent performance sheet — not final, only for verification.', values: [
           { label: 'Sheet rows (poore)', value: sheetCur.length ? sheetCur.length : 0 }, { label: 'Priority (sheet)', value: 0, valueText: esc(p.priority || '—') },
           { label: 'Growth % (sheet)', value: 0, valueText: pct(p.growthNum) }] }
       ],
@@ -386,7 +386,7 @@ window.FF = window.FF || {};
     const host = drawerHost();
     host.innerHTML = `<div class="gs-drawer-backdrop"><section class="gs-drawer" role="dialog" aria-modal="true">
       <header><div><b>${esc(spec.title || 'Rows')}</b><span class="dim small">${esc(spec.source || '')}</span></div><button class="icon-btn" data-gs-close>✕</button></header>
-      <div class="gs-drawer-body">${U.spinner('Rows nikal rahe hain…')}</div></section></div>`;
+      <div class="gs-drawer-body">${U.spinner('Fetching rows…')}</div></section></div>`;
     host.querySelector('[data-gs-close]').addEventListener('click', closeDrawer);
     host.querySelector('.gs-drawer-backdrop').addEventListener('click', (e) => { if (e.target.classList.contains('gs-drawer-backdrop')) closeDrawer(); });
     let d;
@@ -394,7 +394,7 @@ window.FF = window.FF || {};
       const baseDrill = (sp) => (v.ch === 'gv'
         ? FF.gvTruth.drill({ ...sp, truth: v.truth, kind: v.kind === 'tl' ? 'gv-tl' : 'gv-agent', name: v.name, id: v.id, tlName: v.tlName, tlId: v.tlId })
         : ffDrill(sp, v));
-      // Cards ka number sirf "is mahine ki saari rows" nahi hota — Expected / Active days / Replacement / REPORT-sheet cards
+      // Cards ka number sirf "this month ki saari rows" nahi hota — Expected / Active days / Replacement / REPORT-sheet cards
       // ab apne hisaab ka data kholte hain (pehle sab `cur` ki poori list kholte the = card se alag data).
       if (spec.scope === 'sheet') d = sheetDrill(v, spec);
       else if (spec.scope === 'agents' && v.kind === 'tl' && Array.isArray(v.team)) d = agentsDrill(v, spec);
@@ -440,7 +440,7 @@ window.FF = window.FF || {};
       const kindOf = (r) => [isReplRow(r) ? 'Replacement' : '', isChassisRow(r) ? 'Chassis' : ''].filter(Boolean).join(' + ');
       return {
         title: spec.title || '🔁 Replacement / Chassis', source: base.source,
-        note: `${fmt(hit.length)} rows · Replacement ${fmt(sum(hit.filter(isReplRow)))} · Chassis ${fmt(sum(hit.filter(isChassisRow)))} — ${v.ym} me ${label} ke sirf wahi tags jo replacement ya chassis hain (card ke number ki rows).`,
+        note: `${fmt(hit.length)} rows · Replacement ${fmt(sum(hit.filter(isReplRow)))} · Chassis ${fmt(sum(hit.filter(isChassisRow)))} — ${v.ym} me ${label} only those tags that are replacement or chassis (rows of the card number).`,
         columns: gv ? ['DATE', 'VRN / BARCODE', 'TAG_ID', 'CLASS', 'KIND', 'STATUS', 'AGENT', 'TL'] : ['DATE', 'CLASS', 'KIND', 'AGENT', 'TL', 'COUNT'],
         rows: hit.map((r) => (gv
           ? [rawKey(r) || '—', r.vrn || '—', r.tagId || '—', r.cls || '—', kindOf(r), r.status || '—', r.agentName || '—', r.tlName || '—']
@@ -461,7 +461,7 @@ window.FF = window.FF || {};
       columns: ['DATE', 'TAGS', 'VC4', 'COMMERCIAL', 'REPLACEMENT', 'CHASSIS'], rows, raw
     };
   }
-  /** TL ke agents — kis ne is mahine kitna issue kiya (Active agents card ka asli hisaab). */
+  /** TL ke agents — kis ne this month kitna issue kiya (Active agents card ka asli hisaab). */
   function agentsDrill(v, spec) {
     const num = (x) => Number(x) || 0;
     const team = (v.team || []).map((a) => ({ name: a.name || a.agentName || '', id: a.id || a.agentId || '', cur: num(a.curTotal ?? a.cur), vc4: num(a.curVc4), comm: num(a.curComm), last: num(a.lastTotal ?? a.last), stock: num(a.stockTotal ?? a.stock) }));
@@ -481,7 +481,7 @@ window.FF = window.FF || {};
     const line = (name, ledger, sheet) => [name, fmt(ledger), sheet === null || sheet === undefined ? '—' : fmt(sheet), sheet === null || sheet === undefined ? '—' : `${ledger - sheet > 0 ? '+' : ''}${fmt(ledger - sheet)}`];
     return {
       title: spec.title || '📑 GV REPORT sheet vs ledger', source: 'GV REPORT (cross-check) · GV Master (final)',
-      note: 'GV Master ledger final hai; GV REPORT sheet sirf verify karne ke liye. Farq 0 ho to dono sahi hain.',
+      note: 'The GV Master ledger is final; the GV REPORT sheet is only for verification. If the difference is 0, both are correct.',
       columns: ['METRIC', 'LEDGER (FINAL)', 'GV REPORT SHEET', 'FARQ'],
       rows: [line(`Issuance · ${v.ym}`, tot.cur || 0, st.cur), line(`Last month · ${v.lastYm}`, tot.last || 0, st.last), line('Stock in hand', tot.stock || 0, st.stock)]
     };
@@ -498,7 +498,7 @@ window.FF = window.FF || {};
       let t = null;
       try { t = await FF.data.query(FF.config.stock.sheet, tq, { only: true }); } catch (err) { t = null; }
       const rows = ((t && t.rows) || []).map((r) => [FF.data.cellText(r[0]), FF.data.cellText(r[1]), FF.data.cellText(r[2]), FF.data.cellText(r[3]), FF.data.cellText(r[4]), FF.data.cellText(r[5]), FF.data.cellText(r[7]) || FF.data.cellText(r[6])]);
-      return { title: `📦 Stock in hand · ${v.name}`, source: 'StockDataa (First Forward sheet)', note: `${rows.length} tag rows ${isTl ? `${v.name} + uske agents` : v.name} ke paas.`, columns: ['TAG_ID', 'BARCODE', 'CLASS', 'TYPE', 'AGENT', 'TL', 'ALLOCATED'], rows };
+      return { title: `📦 Stock in hand · ${v.name}`, source: 'StockDataa (First Forward sheet)', note: `${rows.length} tag rows ${isTl ? `${v.name} + uske agents` : v.name} with.`, columns: ['TAG_ID', 'BARCODE', 'CLASS', 'TYPE', 'AGENT', 'TL', 'ALLOCATED'], rows };
     }
     const tk = U.dateKey(new Date());
     const daily = (FF.store.get('daily') || []).filter((r) => r.channel !== 'GV Partner' && personMatch(r, v.person, isTl));
@@ -507,7 +507,7 @@ window.FF = window.FF || {};
     const total = rows.reduce((n, r) => n + (Number(r.n) || 0), 0);
     return {
       title: `🏷️ ${scope === 'today' ? 'Aaj' : ym} · ${v.name}`, source: 'EIR (First Forward sheet)',
-      note: `${rows.length} grouped rows · jod = ${fmt(total)} tag. EIR row tag-wise nahi, date + class + type wise grouped hoti hai.`,
+      note: `${rows.length} grouped rows · jod = ${fmt(total)} tag. EIR rows are not per tag, they are grouped by date + class + type.`,
       columns: ['DATE', 'CLASS', 'TYPE', 'AGENT', 'TL', 'COUNT'],
       rows: rows.map((r) => [r.key || (r.d && U.dateKey(r.d)) || '', r.cls || '', r.type || '', r.agentName || '', r.tlName || '', fmt(r.n)]),
       raw: rows
@@ -699,7 +699,7 @@ window.FF = window.FF || {};
             <p class="sub">Search: <b>naam · agent name · TL name · ID · mobile</b> — poora report, clickable KPI aur tag-level proof ke saath.</p>
           </div>
           <div class="gs-top-act">
-            <button class="btn small" data-gs-switch="${isGv ? 'ff' : 'gv'}" title="Dusre channel me dekho">${isGv ? '🟦 First Forward' : '🟩 GV Partner'} me dekho</button>
+            <button class="btn small" data-gs-switch="${isGv ? 'ff' : 'gv'}" title="Check the other channel">${isGv ? '🟦 First Forward' : '🟩 GV Partner'} me dekho</button>
             <button class="btn small" data-gs-refresh>🔄 Refresh</button>
           </div>
         </div>
@@ -727,7 +727,7 @@ window.FF = window.FF || {};
           const tl = /tl$/.test(p.kind);
           return `<button type="button" class="gs-chipbtn ${tl ? 'tl' : 'ag'}" data-gs-pick="${esc(`${p.kind}|${p.name}`)}" data-gs-pick-id="${esc(p.id || '')}">
             <b>${esc(p.name)}</b>${p.id ? ` <small class="mono dim">${esc(p.id)}</small>` : ''} <small class="dim">· ${fmt(p.cur)} mtd · ${fmt(p.stock)} stock${(p.today !== undefined) ? ` · ${fmt(p.today)} aaj` : ''}</small></button>`;
-        }).join('') : '<span class="dim small">Koi matching naam/ID/mobile nahi mila</span>';
+        }).join('') : '<span class="dim small">No matching name/ID/mobile found</span>';
       };
       try { if (FF.issueBoard && FF.issueBoard.setTl) FF.issueBoard.setTl(ch, ''); } catch { /* optional */ }
       // 📊 v235 — all agents issuance board (month · sort · Excel); row click → usi agent ka poora summary
@@ -749,7 +749,7 @@ window.FF = window.FF || {};
           return `<button type="button" class="gs-drop-opt" data-gs-pick="${esc(`${p.kind}|${p.name}`)}" data-gs-pick-id="${esc(p.id || '')}">
             <span><span class="gs-tag ${tl ? 'tl' : 'ag'}">${tl ? 'TL' : 'Agent'}</span> <b>${esc(p.name)}</b>${p.id ? ` <small class="mono dim">${esc(p.id)}</small>` : ''}${!tl && p.tl ? ` <small class="dim">· TL ${esc(p.tl)}</small>` : ''}</span>
             <span class="dim small">last <b>${fmt(p.last)}</b> · mtd <b>${fmt(p.cur)}</b>${p.today !== undefined ? ` · aaj <b>${fmt(p.today)}</b>` : ''} · stock <b>${fmt(p.stock)}</b>${p.sheetCur !== null && p.sheetCur !== undefined ? ` · sheet ${fmt(p.sheetCur)}` : ''}</span></button>`;
-        }).join('') : '<div class="gs-drop-empty dim">Kuch nahi mila</div>';
+        }).join('') : '<div class="gs-drop-empty dim">Nothing found</div>';
         drop.hidden = false;
       };
       const paintExtras = (v, age) => {
@@ -758,13 +758,13 @@ window.FF = window.FF || {};
         if (age !== false) loadAgeing(v);
       };
       const resolveQ = (q) => (S.person && S.person.id && norm(q) === norm(S.person.name) ? S.person : matchList(S.list, q)[0]);
-      // 👥 v3.125.480 — same naam ke kai agents hon to report ke upar saaf chooser: kaunsa ID khula hai + baaki ek click me
+      // 👥 v3.125.480 — same naam ke kai agents hon to report ke upar saaf chooser: kaunsa ID is open + remaining ek click me
       const sameNameHtml = (person) => {
         try {
           const twins = S.list.filter((p) => p.kind === person.kind && norm(p.name) === norm(person.name));
           if (twins.length < 2) return '';
           return `<div class="card" style="margin:0 0 12px;border:2px solid #f59e0b;background:#fffbeb"><div class="card-body" style="padding:10px 14px">
-            <b>⚠️ “${esc(person.name)}” naam ke ${twins.length} alag agents hain</b> — abhi <b>ID ${esc(person.id || '—')}</b> khula hai. Dusra chahiye to ID par click karo:
+            <b>⚠️ “${esc(person.name)}” naam ke ${twins.length} alag agents</b> — abhi <b>ID ${esc(person.id || '—')}</b> is open. Dusra chahiye to ID par click karo:
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${twins.map((p) => `<button type="button" class="gs-chipbtn ag${String(p.id || '') === String(person.id || '') ? ' on' : ''}" style="${String(p.id || '') === String(person.id || '') ? 'outline:2px solid #16a34a' : ''}" data-gs-pick="${esc(`${p.kind}|${p.name}`)}" data-gs-pick-id="${esc(p.id || '')}"><b class="mono">${esc(p.id || '—')}</b> <small class="dim">· TL ${esc(p.tl || '—')} · ${fmt(p.cur)} mtd · ${fmt(p.stock)} stock</small></button>`).join('')}</div></div></div>`;
         } catch { return ''; }
       };
@@ -778,7 +778,7 @@ window.FF = window.FF || {};
         try { if (FF.issueBoard && FF.issueBoard.setTl) FF.issueBoard.setTl(ch, /tl$/.test(String(person.kind || '')) ? person.name : '', /tl$/.test(String(person.kind || '')) ? (person.id || person.sub || '') : ''); } catch { /* optional */ }
         drop.hidden = true;
         if (qEl) qEl.value = person.name;
-        body.innerHTML = U.spinner(`${person.name} ka report ban raha hai…`);
+        body.innerHTML = U.spinner(`${person.name} report is being prepared…`);
         await nextFrame();
         if (seq !== pickSeq || !body.isConnected) return;
         paintSug('');
@@ -813,7 +813,7 @@ window.FF = window.FF || {};
           if (seq === pickSeq) body.innerHTML = U.errorBox(err, 'data-gs-retry');
           return;
         }
-        if (seq !== pickSeq || !body.isConnected) return;   // user ne beech me dusra naam khol diya — purana result na likho
+        if (seq !== pickSeq || !body.isConnected) return;   // user ne beech me dusra naam khol diya — old result na likho
         S.view = view; state.view = view;
         body.innerHTML = sameNameHtml(person) + reportHtml(view);
         try { if (FF.newAgentTag) FF.newAgentTag.paint(body); } catch { /* ignore */ }
@@ -858,7 +858,7 @@ window.FF = window.FF || {};
           const byId = pid ? S.list.find((p) => p.kind === kind && String(p.id || '').toUpperCase() === pid) : null;
           pick(byId || (pid ? { kind, name, id: pid } : S.list.find((p) => p.kind === kind && norm(p.name) === norm(name))) || { kind, name }); return;
         }
-        if (e.target.closest('[data-gs-search]')) { const hit = resolveQ(qEl.value); if (hit) pick(hit); else U.toast('Koi matching Agent / TL nahi mila', 'warn'); return; }
+        if (e.target.closest('[data-gs-search]')) { const hit = resolveQ(qEl.value); if (hit) pick(hit); else U.toast('No matching Agent / TL found', 'warn'); return; }
         if (e.target.closest('[data-gs-refresh]')) { try { if (FF.gv && FF.gv.refresh) await FF.gv.refresh(); if (FF.agentSummary && FF.agentSummary.clearCaches) FF.agentSummary.clearCaches(); } catch { /* ignore */ } S.list = await loadList(ch).catch(() => S.list); paintSug(qEl ? qEl.value : ''); if (S.person) pick(S.person); return; }
         const sw = e.target.closest('[data-gs-switch]');
         if (sw && FF.app && FF.app.navigate) { FF.app.navigate(`${sw.dataset.gsSwitch}AgentSummary`, { name: S.person ? S.person.name : '' }); return; }
@@ -884,7 +884,7 @@ window.FF = window.FF || {};
                 if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');
                 if (!FF.pdf || !FF.pdf.doc || typeof FF.pdf.download !== 'function') throw new Error('The PDF module did not load');
                 const blob = viewPdf(S.view);
-                if (!blob) throw new Error('PDF data nahi bana');
+                if (!blob) throw new Error('PDF no data bana');
                 FF.pdf.download(blob, filename);
                 U.toast('PDF ✓', 'ok');
               } catch (err) {
@@ -904,8 +904,8 @@ window.FF = window.FF || {};
       const hit = asked ? matchList(S.list, asked)[0] : null;
       if (hit) await pick(hit);
       else if (!asked && S.list[0]) await pick(S.list[0]);
-      else if (asked) body.innerHTML = `<div class="card"><div class="card-body empty">“${esc(asked)}” abhi list me nahi mila — ${label} ka poora data background me load ho raha hai; milte hi khul jayega.</div></div>`;
-      else body.innerHTML = '<div class="card"><div class="card-body empty">Koi Agent / TL data not found — GV sheet me data hai? Settings → Data source check karein.</div></div>';
+      else if (asked) body.innerHTML = `<div class="card"><div class="card-body empty">“${esc(asked)}” is not yet in the list, not found in — ${label} full data is loading in the background; it will open as soon as it arrives.</div></div>`;
+      else body.innerHTML = '<div class="card"><div class="card-body empty">No Agent / TL data found — does the GV sheet have data? Check Settings → Data source.</div></div>';
     }
     return { title: 'Agent / TL Summary', render };
   }

@@ -34,7 +34,7 @@
       const d = iso(r[0]); if (!d) return;
       const st = cSt >= 0 && r[cSt] ? String(r[cSt].v == null ? (r[cSt].f || '') : r[cSt].v) : '';
       const o = { date: d, day: Number(d.slice(8, 10)), ym: d.slice(0, 7), txn: num(r[cTxn] && r[cTxn].v), amt: num(r[cAmt] && r[cAmt].v), veh: cVeh >= 0 ? num(r[cVeh] && r[cVeh].v) : 0, cls: {}, status: st, ok: /✅/.test(st) };
-      // Sheet CCH-wise hai → site par TVC-wise: Settings ke CCH→TVC group (VC5+VC9 = VC5, VC8+VC11 = VC6 …). VC4 / VC20 alag hi.
+      // Sheet CCH-wiis from → site par TVC-wise: Settings ke CCH→TVC group (VC5+VC9 = VC5, VC8+VC11 = VC6 …). VC4 / VC20 alag hi.
       o.cch = {};
       classes.forEach((c) => { const n = num(r[c.n] && r[c.n].v), a = c.a >= 0 ? num(r[c.a] && r[c.a].v) : 0; if (!(n || a)) return; o.cch[c.k] = { n, amt: a }; const k = tvcOf(c.k), g = o.cls[k] || (o.cls[k] = { n: 0, amt: 0 }); g.n += n; g.amt += a; });
       days.push(o);
@@ -53,9 +53,9 @@
         const p = new URLSearchParams({ tqx: 'out:json', gid: GID, range: 'A1:AK400', headers: '1', prio: '1' });
         if (FF.config && FF.config.gvSheetId) p.set('id', FF.config.gvSheetId);
         if (fresh) p.set('fresh', '1');
-        const res = await Promise.race([fetch(`${(FF.config && FF.config.proxyPath) || '/api/gviz'}?${p.toString()}`, { credentials: 'same-origin' }), new Promise((_, rej) => setTimeout(() => rej(new Error('Google Sheet abhi slow hai — thodi der baad dobara try karein.')), 45000))]);
+        const res = await Promise.race([fetch(`${(FF.config && FF.config.proxyPath) || '/api/gviz'}?${p.toString()}`, { credentials: 'same-origin' }), new Promise((_, rej) => setTimeout(() => rej(new Error('The Google Sheet is slow right now — try again in a while.')), 45000))]);
         const text = await res.text();
-        if (!res.ok) { let m = `Toll Debit sheet nahi mili (${res.status})`; try { m = JSON.parse(text).error || m; } catch { /* text */ } throw new Error(m); }
+        if (!res.ok) { let m = `The Toll Debit sheet was not found (${res.status})`; try { m = JSON.parse(text).error || m; } catch { /* text */ } throw new Error(m); }
         return FF.data.parseGviz(text);
       })();
       const [srv, gv] = await Promise.all([fromServer, fromGv.then((t) => ({ t }), (e) => ({ e }))]);
@@ -69,13 +69,13 @@
         const members = {}; classes.forEach((k) => { const t = tvcOf(k); (members[t] || (members[t] = [])).push(k); });
         out = { days: [...by.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), classes, basis: 'TVC', members };
       }
-      if (!out) throw (gv.e || new Error('Toll Debit data nahi mila.'));
+      if (!out) throw (gv.e || new Error('No Toll Debit data found.'));
       Object.assign(state, out, { at: Date.now(), err: '' });
       return state;
     })();
     try { return await state.promise; } finally { state.promise = null; }
   }
-  /** Ek mahine ka nichod — Gems aur page dono yahi use karte hain. */
+  /** Ek months ka nichod — Gems aur page dono yahi use karte hain. */
   function month(ym, cch) {
     const all = state.days.filter((d) => d.ok);
     const m = ym || (all.length ? all[all.length - 1].ym : '');
@@ -95,7 +95,7 @@
     L.forEach((w, i) => { w.avgAmt = w.amt / w.n; w.avgTxn = w.txn / w.n; const p = L[i - 1]; w.chg = p && p.avgAmt ? Math.round((w.avgAmt - p.avgAmt) / p.avgAmt * 100) : null; const top = Object.entries(w.cls).sort((a, b) => b[1].amt - a[1].amt)[0]; w.top = top ? { k: top[0], share: w.amt ? top[1].amt / w.amt * 100 : 0 } : null; });
     return L;
   }
-  /** Pichhle mahine se tulna: usi tareekh tak (same din) — jab pichhle mahine ka data sheet me ho. */
+  /** Pichhle months se tulna: usi tareekh tak (same din) — jab pichhle months ka data sheet me ho. */
   function compare(M) {
     if (!M.ym || !M.days.length) return null;
     const y = Number(M.ym.slice(0, 4)), mo = Number(M.ym.slice(5, 7)), py = mo === 1 ? y - 1 : y, pm = mo === 1 ? 12 : mo - 1, pym = `${py}-${String(pm).padStart(2, '0')}`;
@@ -126,7 +126,7 @@
     const memb = (k) => (!state.cch && M.members[k] && (M.members[k].length > 1 || M.members[k][0] !== k) ? ` <small class="dim">(CCH ${M.members[k].join(' + ')})</small>` : '');
     const mName = M.ym ? new Date(`${M.ym}-01T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' }) : '';
     const kpi = (tone, icon, title, value, foot) => `<div class="kpi ${tone}"><div class="kpi-top"><span class="kpi-title">${esc(title)}</span><span class="kpi-icon">${icon}</span></div><div class="kpi-value">${value}</div><div class="kpi-foot">${foot || ''}</div></div>`;
-    // run-rate: jitne din ka data aaya (aakhri din = kal / ek din peeche) uske hisaab se; andaaza = run-rate × mahine ke din
+    // run-rate: jitne din ka data aaya (aakhri din = kal / ek din peeche) uske hisaab se; andaaza = run-rate × months ke din
     const dim = M.ym ? new Date(Number(M.ym.slice(0, 4)), Number(M.ym.slice(5, 7)), 0).getDate() : 30, nd = M.days.length || 1;
     const expAmt = M.avgAmt * dim, expTxn = M.avgTxn * dim, lastLbl = M.last ? dLabel(M.last.date) : '';
     const prev = M.days.length > 1 ? M.days[M.days.length - 2] : null, dPct = prev && prev.amt ? Math.round((M.last.amt - prev.amt) / prev.amt * 100) : null;
@@ -152,13 +152,13 @@
           ${kpi('g4', '🎯', `${esc(mName.split(' ')[0])} ka andaaza`, rsShort(expAmt), `${fmt(Math.round(expTxn))} txn · run-rate × ${dim} din`)}
           ${kpi('g8', '📅', `Aakhri din · ${esc(lastLbl)}`, M.last ? rsShort(M.last.amt) : '—', M.last ? `${fmt(M.last.txn)} txn${dPct != null ? ` · pichhle din se ${dPct >= 0 ? '▲' : '▼'} ${Math.abs(dPct)}%` : ''}` : '')}
           ${kpi('g2', '🏆', 'Sabse bada din', M.best ? rsShort(M.best.amt) : '—', M.best ? `${esc(dLabel(M.best.date))} · ${fmt(M.best.txn)} txn` : '')}
-          ${kpi('g6', '🚗', 'Sabse zyada txn wali class', topTxn ? esc(topTxn.k) : '—', topTxn ? `${fmt(topTxn.n)} txn · ${(topTxn.n / Math.max(1, M.txn) * 100).toFixed(1)}% · ${rsShort(topTxn.amt)}` : '')}
-          ${kpi('g7', '💰', 'Sabse zyada ₹ wali class', topAmt ? esc(topAmt.k) : '—', topAmt ? `${rsShort(topAmt.amt)} · ${(topAmt.amt / Math.max(1, M.amt) * 100).toFixed(1)}% · ${fmt(topAmt.n)} txn` : '')}
+          ${kpi('g6', '🚗', 'Class with the most txns', topTxn ? esc(topTxn.k) : '—', topTxn ? `${fmt(topTxn.n)} txn · ${(topTxn.n / Math.max(1, M.txn) * 100).toFixed(1)}% · ${rsShort(topTxn.amt)}` : '')}
+          ${kpi('g7', '💰', 'Class with the highest ₹', topAmt ? esc(topAmt.k) : '—', topAmt ? `${rsShort(topAmt.amt)} · ${(topAmt.amt / Math.max(1, M.amt) * 100).toFixed(1)}% · ${fmt(topAmt.n)} txn` : '')}
         </div>
-        ${M.missing.length ? `<div class="notice warn small">⚠ ${M.missing.length} din ka data nahi aaya: ${M.missing.map((d) => `${esc(dLabel(d.date))} (${esc(d.status.replace(/^⚠\s*/, '') || 'pending')})`).join(' · ')} — run-rate me ye din nahi gine.</div>` : ''}
+        ${M.missing.length ? `<div class="notice warn small">⚠ ${M.missing.length} din ka no data aaya: ${M.missing.map((d) => `${esc(dLabel(d.date))} (${esc(d.status.replace(/^⚠\s*/, '') || 'pending')})`).join(' · ')} — these days are not counted in the run-rate.</div>` : ''}
       </section>
       <section class="card">
-        <div class="card-head"><div><h3>🚗 Class-wise (${esc(M.basis)})</h3><span class="dim small">${esc(mName)}${state.cch ? '' : ' · CCH → TVC group Settings ke hisaab se'} · heading par click karke chhota-bada karo</span></div><div class="card-actions"><button type="button" class="btn small" data-td="mode">${state.cch ? '🔁 TVC wise dekho' : '🔁 CCH wise dekho'}</button></div></div>
+        <div class="card-head"><div><h3>🚗 Class-wise (${esc(M.basis)})</h3><span class="dim small">${esc(mName)}${state.cch ? '' : ' · CCH → TVC group Settings ke hisaab se'} · heading par click karke chhota-bada karo</span></div><div class="card-actions"><button type="button" class="btn small" data-td="mode">${state.cch ? '🔁 View TVC-wise' : '🔁 View CCH-wise'}</button></div></div>
         <div class="table-wrap"><table class="tbl compact td-tbl"><thead><tr>${th('c', 'k', 'Class', sc)}${th('c', 'n', 'Transactions', sc, 'num')}<th class="num">Txn %</th>${th('c', 'amt', 'Toll ₹', sc, 'num')}<th class="num">₹ %</th>${th('c', 'avg', 'Avg ₹ / txn', sc, 'num')}<th class="num">Roz ₹ (run-rate)</th><th style="width:22%">Share (₹)</th></tr></thead><tbody>
           ${clsRows.map((c) => { const col = colorOf(c.k, colIdx(c.k)); return `<tr style="background:${col}12"><td>${chipC(c.k)}${memb(c.k)}${topTxn && c.k === topTxn.k ? ' <span class="td-badge">🏆 sabse zyada txn</span>' : ''}</td><td class="num"><b>${fmt(c.n)}</b></td><td class="num">${M.txn ? (c.n / M.txn * 100).toFixed(1) : 0}%</td><td class="num"><b style="color:${col}">${rs(c.amt)}</b></td><td class="num">${M.amt ? (c.amt / M.amt * 100).toFixed(1) : 0}%</td><td class="num">${c.n ? rs(c.avg) : '—'}</td><td class="num">${rsShort(c.amt / nd)}</td><td><div class="td-bar"><i style="width:${M.amt ? Math.max(1, c.amt / M.amt * 100) : 0}%;background:${col}"></i></div></td></tr>`; }).join('')}
           <tr class="total td-total"><td><b>Total</b></td><td class="num"><b>${fmt(M.txn)}</b></td><td class="num">100%</td><td class="num"><b>${rs(M.amt)}</b></td><td class="num">100%</td><td class="num">${M.txn ? rs(M.amt / M.txn) : '—'}</td><td class="num"><b>${rsShort(M.avgAmt)}</b></td><td></td></tr>
@@ -167,7 +167,7 @@
       <section class="card">
         <div class="card-head"><div><h3>📈 Hafte-wise trend + tulna</h3><span class="dim small">Hafta = Mon–Sun · roz ka average pichhle hafte se · hafte ke din ka pattern</span></div>
           ${MS.length > 1 ? `<div class="card-actions"><select class="input" data-td="ym">${MS.slice().reverse().map((y) => `<option value="${y}"${y === M.ym ? ' selected' : ''}>${esc(new Date(`${y}-01T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' }))}</option>`).join('')}</select></div>` : ''}</div>
-        ${CMP ? `<div class="notice small" style="margin-bottom:10px">📅 <b>Pichhle mahine se (usi ${CMP.days} din par):</b> ₹ ${chg(CMP.amtPct)} (${rsShort(CMP.amt)} → ${rsShort(CMP.curAmt)}) · txn ${chg(CMP.txnPct)} (${fmt(CMP.txn)} → ${fmt(CMP.curTxn)}) · pichhla poora mahina ${rsShort(CMP.fullAmt)} (${CMP.fullDays} din)</div>` : `<div class="dim small" style="margin-bottom:10px">📅 Pichhle mahine se tulna tab dikhegi jab sheet me pichhle mahine ka data hoga (abhi data ${esc(M.days.length ? dLabel(M.days[0].date) : '')} se hai).</div>`}
+        ${CMP ? `<div class="notice small" style="margin-bottom:10px">📅 <b>Compared with last month (the same ${CMP.days} din par):</b> ₹ ${chg(CMP.amtPct)} (${rsShort(CMP.amt)} → ${rsShort(CMP.curAmt)}) · txn ${chg(CMP.txnPct)} (${fmt(CMP.txn)} → ${fmt(CMP.curTxn)}) · the whole of last month ${rsShort(CMP.fullAmt)} (${CMP.fullDays} din)</div>` : `<div class="dim small" style="margin-bottom:10px">📅 The comparison with last month will show once the sheet has last month data (currently data ${esc(M.days.length ? dLabel(M.days[0].date) : '')} is from).</div>`}
         <div class="table-wrap"><table class="tbl compact td-tbl"><thead><tr><th>Hafta</th><th class="num">Din</th><th class="num">Txn</th><th class="num">Toll ₹</th><th class="num">Roz ₹</th><th class="num">Pichhle hafte se</th><th>Top class</th><th style="width:24%">Roz ₹</th></tr></thead><tbody>
           ${WK.map((w) => `<tr><td><b>${esc(dLabel(w.from).split(' · ')[0])} – ${esc(dLabel(w.to).split(' · ')[0])}</b></td><td class="num">${w.n}</td><td class="num">${fmt(w.txn)}</td><td class="num"><b>${rs(w.amt)}</b></td><td class="num">${rsShort(w.avgAmt)}</td><td class="num">${chg(w.chg)}</td><td>${w.top ? `<span class="td-chip" style="background:${colorOf(w.top.k, 0)}">${esc(w.top.k)}</span> <small class="dim">${w.top.share.toFixed(1)}%</small>` : '—'}</td><td><div class="td-bar"><i style="width:${Math.max(2, w.avgAmt / mxW * 100)}%"></i></div></td></tr>`).join('')}
         </tbody></table></div>
@@ -195,9 +195,9 @@
     });
   }
   async function render(root) {
-    root.innerHTML = U.spinner('Toll debit data aa raha hai…');
+    root.innerHTML = U.spinner('Toll debit data is loading…');
     try { await load(false); } catch (err) { root.innerHTML = U.errorBox(err); return; }
-    if (!state.days.length) { root.innerHTML = `<section class="card"><p>"${esc(TAB)}" tab me abhi koi data nahi. Sheet me Apps Script (TollDebitDaily.gs) chala kar dekho.</p></section>`; return; }
+    if (!state.days.length) { root.innerHTML = `<section class="card"><p>"${esc(TAB)}" tab has no data yet. Run the Apps Script (TollDebitDaily.gs) in the sheet and check.</p></section>`; return; }
     paint(root);
   }
   FF.tollDebit = { load, month, weeks, compare, weekdays, parse, rs, rsShort, dLabel, _state: state };

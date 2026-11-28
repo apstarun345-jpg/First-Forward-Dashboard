@@ -1,12 +1,12 @@
-/* 🧮 GV & FF Agents Summary — kitne agents ke paas stock hai, kaun direct / TL-managed, kaun active / inactive.
+/* 🧮 GV & FF Agents Summary — kitne agents have stock, kaun direct / TL-managed, kaun active / inactive.
    Sab number clickable (KPI drill list: search · agent profile · CSV). Data: FF = Performance (REPORT + EIR),
    GV = Tag Assignment (stock) + GV REPORT + EIR rollup (issuance).
    Definitions (dono channel par same):
-     • Stock agent   = jiske paas stock > 0
+     • Stock agent   = with stock > 0
      • Active        = is month me ≥ 1 tag issue kiya
-     • Inactive      = is month me 0 issuance, aur stock abhi bhi uske paas
+     • Inactive      = is month me 0 issuance, aur stock abhi bhi with
          – this month only = pichhle month issue kiya tha, is month nahi
-         – 2 months        = na pichhle month, na is month (2+ mahine se band) */
+         – 2 months        = na pichhle month, na is month (2+ months se band) */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {

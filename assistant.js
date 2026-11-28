@@ -42,10 +42,10 @@ window.FF = window.FF || {};
   const greetingText = (name, at) => {
     const who = clean(name) || userName();
     const g = greetingWord(at);
-    return T(`${g} ${who}! 🙏 Kaise ho aap?`, `${g} ${who}! 🙏 How are you?`);
+    return T(`${g} ${who}! 🙏 How ho aap?`, `${g} ${who}! 🙏 How are you?`);
   };
   const ASK_PROMPT = {
-    hi: 'Aaj mere se kya janna chahte ho? Boliye — wrong VRN, top VC4, top GV agents, total issuance, stock… kuch bhi!',
+    hi: 'What would you like to know from me today? Ask — wrong VRN, top VC4, top GV agents, total issuance, stock… anything!',
     en: 'What would you like to know today? Say — wrong VRN, top VC4, top GV agents, total issuance, stock… anything!'
   };
   const SUGGEST_CHIPS = () => [
@@ -115,7 +115,7 @@ window.FF = window.FF || {};
       try {
         const r = await A('/api/jarvis/tasks');
         const ic = { pending: '⏳', done: '✅', failed: '❌', needs_login: '🔑', needs_recipe: '🧩' };
-        const rows = (r.tasks || []).slice(0, 8).map((t) => `${ic[t.status] || '•'} ${esc(t.text)}${t.note ? ' — ' + esc(t.note) : ''}`).join('<br>') || 'Koi task nahi.';
+        const rows = (r.tasks || []).slice(0, 8).map((t) => `${ic[t.status] || '•'} ${esc(t.text)}${t.note ? ' — ' + esc(t.note) : ''}`).join('<br>') || 'No tasks.';
         return ans(`📋 <b>JARVIS tasks</b><br>${rows}`, `📋 <b>JARVIS tasks</b><br>${rows}`);
       } catch { return null; }
     }
@@ -135,7 +135,7 @@ window.FF = window.FF || {};
       if (LM && LM.create) {
         const av = LM.availability ? await LM.availability() : 'available';
         if (av === 'available' || av === 'readily') {
-          const sess = await LM.create({ initialPrompts: [{ role: 'system', content: 'Tum JARVIS ho, ApnaPayment FASTag dashboard ke assistant. Hinglish me 2-3 line jawab do. Sirf diye gaye facts se bolo; nahi pata to bolo "ye mere paas nahi hai". Number mat banao.\nFACTS:\n' + facts }] });
+          const sess = await LM.create({ initialPrompts: [{ role: 'system', content: 'You are JARVIS, the assistant of the ApnaPayment FASTag dashboard. Answer in 2-3 lines of English. Speak only from the given facts; if you do not know, say "I do not have this". Do not make up numbers.\nFACTS:\n' + facts }] });
           const txt = String(await sess.prompt(q) || '').trim(); try { sess.destroy && sess.destroy(); } catch { /* ok */ }
           if (txt) { const html = esc(txt).replace(/\n/g, '<br>'); return ans(`🤖 ${html}`, `🤖 ${html}`); }
         }
@@ -148,7 +148,7 @@ window.FF = window.FF || {};
         const html = esc(r.text).replace(/\n/g, '<br>');
         return ans(`🤖 ${html}`, `🤖 ${html}`);
       }
-      if (r && r.reason === 'no_key') return ans('🤖 JARVIS ka AI abhi off hai. Desktop Chrome me <b>chrome://flags</b> kholo → <b>Prompt API for Gemini Nano</b> aur <b>Optimization Guide On Device Model</b> ko Enabled karo → Chrome restart → <b>chrome://components</b> me "Optimization Guide On Device Model" ko Update karo. Sab kuch aapke computer par hi chalta hai, koi key nahi.', '🤖 JARVIS AI is off. In desktop Chrome open <b>chrome://flags</b> → enable <b>Prompt API for Gemini Nano</b> and <b>Optimization Guide On Device Model</b> → restart → update the model in <b>chrome://components</b>. Runs fully on your computer, no key.');
+      if (r && r.reason === 'no_key') return ans('🤖 JARVIS AI is off right now. In desktop Chrome <b>chrome://flags</b> kholo → <b>Prompt API for Gemini Nano</b> aur <b>Optimization Guide On Device Model</b> set to Enabled → restart Chrome → <b>chrome://components</b> update "Optimization Guide On Device Model". Everything runs on your own computer, no key.', '🤖 JARVIS AI is off. In desktop Chrome open <b>chrome://flags</b> → enable <b>Prompt API for Gemini Nano</b> and <b>Optimization Guide On Device Model</b> → restart → update the model in <b>chrome://components</b>. Runs fully on your computer, no key.');
     } catch { /* fallback */ }
     return null;
   }
@@ -161,7 +161,7 @@ window.FF = window.FF || {};
     // Operations queries use lightweight server endpoints and must not trigger a full Sheets load.
     if (has('SYSTEM HEALTH', 'SITE HEALTH', 'SERVER STATUS', 'HEALTH CHECK', 'SYSTEM STATUS', 'SITE KI HEALTH', 'SERVER HEALTH')) {
       const h = await safe(FF.auth && FF.auth.api ? FF.auth.api('/api/health') : Promise.reject(new Error('Login required')), null);
-      if (!h || !h.ok) return ans('🩺 Live health check nahi ho paaya. Login/session check karke dobara try karein.', '🩺 Live health check could not complete. Check your login/session and retry.');
+      if (!h || !h.ok) return ans('🩺 The live health check could not run. Check login/session and try again.', '🩺 Live health check could not complete. Check your login/session and retry.');
       const st = h.storage || {}, push = h.push || {}, age = h.stockAge || {};
       const storageOk = st.durable === true && !st.error;
       const pushText = !push.enabled ? 'not configured' : (push.selfTest && push.selfTest.ok ? 'self-test OK' : 'needs attention');
@@ -172,13 +172,13 @@ window.FF = window.FF || {};
       );
     }
     if (has('SITE SPEED', 'SYSTEM PERFORMANCE', 'SERVER PERFORMANCE', 'SLOW QUERY', 'PERFORMANCE CHECK')) {
-      if (!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return ans('⚡ Detailed server performance admin-only hai. Admin account se ye command chalao.', '⚡ Detailed server performance is admin-only. Run this from an admin account.');
+      if (!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return ans('⚡ Detailed server performance is admin-only. Run this command from the admin account.', '⚡ Detailed server performance is admin-only. Run this from an admin account.');
       const r = await safe(FF.auth.api('/api/perf'), null), perf = r && r.perf;
-      if (!perf) return ans('⚡ Performance data abhi available nahi. Home/Trend khol kar kuch der baad dobara check karo.', '⚡ Performance data is not available yet. Open Home/Trend and retry shortly.');
+      if (!perf) return ans('⚡ Performance data is not available yet. Open Home/Trend and check again in a while.', '⚡ Performance data is not available yet. Open Home/Trend and retry shortly.');
       const slow = (perf.slowest || []).slice(0, 3);
       const q = perf.queries || [], calls = q.reduce((n, x) => n + (Number(x.calls) || 0), 0), hits = q.reduce((n, x) => n + (Number(x.cacheHits) || 0), 0);
       const hitPct = calls ? Math.round(hits / calls * 100) : 0;
-      return ans(`⚡ <b>Server performance</b><br>Cache hit rate: <b>${hitPct}%</b> · ${esc(String(perf.cacheEntries || 0))}/${esc(String(perf.cacheEntriesMax || 0))} cache entries<br>${slow.length ? 'Slowest queries:<br>' + slow.map((x) => `• ${esc(x.key)} — avg ${esc(String(x.avgMs))} ms / max ${esc(String(x.maxMs))} ms`).join('<br>') : 'Abhi query timing record nahi hai.'}`, `⚡ <b>Server performance</b><br>Cache hit rate: <b>${hitPct}%</b> · ${esc(String(perf.cacheEntries || 0))}/${esc(String(perf.cacheEntriesMax || 0))} cache entries<br>${slow.length ? 'Slowest queries:<br>' + slow.map((x) => `• ${esc(x.key)} — avg ${esc(String(x.avgMs))} ms / max ${esc(String(x.maxMs))} ms`).join('<br>') : 'No query timings recorded yet.'}`, [['system health', 'System health'], ['data kab update hua', 'Data freshness']]);
+      return ans(`⚡ <b>Server performance</b><br>Cache hit rate: <b>${hitPct}%</b> · ${esc(String(perf.cacheEntries || 0))}/${esc(String(perf.cacheEntriesMax || 0))} cache entries<br>${slow.length ? 'Slowest queries:<br>' + slow.map((x) => `• ${esc(x.key)} — avg ${esc(String(x.avgMs))} ms / max ${esc(String(x.maxMs))} ms`).join('<br>') : 'No query timing recorded yet.'}`, `⚡ <b>Server performance</b><br>Cache hit rate: <b>${hitPct}%</b> · ${esc(String(perf.cacheEntries || 0))}/${esc(String(perf.cacheEntriesMax || 0))} cache entries<br>${slow.length ? 'Slowest queries:<br>' + slow.map((x) => `• ${esc(x.key)} — avg ${esc(String(x.avgMs))} ms / max ${esc(String(x.maxMs))} ms`).join('<br>') : 'No query timings recorded yet.'}`, [['system health', 'System health'], ['data kab update hua', 'Data freshness']]);
     }
     const D = await loadAll();
     const m = ymNow();
@@ -186,7 +186,7 @@ window.FF = window.FF || {};
     // ---- help ----
     if (has('HELP', 'KYA KYA', 'KAR SAKTE', 'WHAT CAN', 'COMMANDS')) {
       return ans(
-        'Main ye sab pooch sakte hain 📋 — <b>totals</b>: "aaj ka total", "kal ka total", "week ka total" · <b>agent</b>: "Rahul ka issuance", "iska stock", "iski commission", "Rahul ka full summary" · <b>categories</b>: "chassis ke kitne", "wrong VRN", "replacement kitne", "VC4 vs commercial" · <b>compare</b>: "FF vs GV", "growth vs last month" · <b>browse</b>: "top agent kaun", "agent list", "data kab update hua". Mic 🎙️ = bol kar pucho, ✍️ = bol kar likho.',
+        'You can ask me all of this 📋 — <b>totals</b>: "aaj ka total", "kal ka total", "week ka total" · <b>agent</b>: "Rahul ka issuance", "iska stock", "iski commission", "Rahul ka full summary" · <b>categories</b>: "chassis ke kitne", "wrong VRN", "replacement kitne", "VC4 vs commercial" · <b>compare</b>: "FF vs GV", "growth vs last month" · <b>browse</b>: "top agent kaun", "agent list", "data kab update hua". Mic 🎙️ = bol kar pucho, ✍️ = bol kar likho.',
         'You can ask 📋 — <b>totals</b>: "today\'s total", "yesterday\'s total", "this week" · <b>agent</b>: "Rahul\'s issuance", "his stock", "his commission", "Rahul full summary" · <b>categories</b>: "how many chassis", "wrong VRN", "replacements", "VC4 vs commercial" · <b>compare</b>: "FF vs GV", "growth vs last month" · <b>browse</b>: "top agent", "agent list", "data freshness". Mic 🎙️ = ask by voice, ✍️ = speak to type.',
         [['aaj ka total issuance', 'Aaj ka total'], ['top agent kaun', 'Top agent'], ['agent list', 'Agent list']]
       );
@@ -195,11 +195,11 @@ window.FF = window.FF || {};
     // ---- briefing on/off (v3.10 morning auto-briefing ka switch) ----
     if (has('BRIEFING BAND', 'BRIEFING OFF', 'NO BRIEFING', 'BRIEFING STOP', 'STOP BRIEFING')) {
       U.setVoicePrefs({ brief: false });
-      return ans('Theek hai — morning auto-briefing BAND kar di 🔕. \"Briefing chalu karo\" bologe to wapas on.', 'Okay — morning auto-briefing is OFF 🔕. Say "briefing chalu karo" to turn it back on.');
+      return ans('Okay — morning auto-briefing turned OFF 🔕. Say \"turn on briefing\" to turn it back on.', 'Okay — morning auto-briefing is OFF 🔕. Say "turn on briefing" to turn it back on.');
     }
     if (has('BRIEFING CHALU', 'BRIEFING ON', 'START BRIEFING', 'BRIEFING SHURU')) {
       U.setVoicePrefs({ brief: true });
-      return ans('Morning auto-briefing CHALU kar di 🔔 — din ke pehle login par khud sunaunga.', 'Morning auto-briefing is ON 🔔 — I will brief you on the first login of the day.');
+      return ans('Morning auto-briefing turned ON 🔔 — I will read it out on the first login of the day.', 'Morning auto-briefing is ON 🔔 — I will brief you on the first login of the day.');
     }
 
     // ---- voice navigation (v3.8.3) — "X kholo / open X / X page" ----
@@ -219,13 +219,13 @@ window.FF = window.FF || {};
       const hit = NAV_MAP.find((n) => n.keys.some((k) => q.includes(k)));
       if (hit) {
         if (FF.auth && typeof FF.auth.can === 'function' && !FF.auth.can(hit.page)) {
-          return ans(`${hit.label} ka access aapke account me nahi hai 🔒 — admin se ask for permission (Settings → Access matrix).`, `Your account does not have access to ${hit.label} 🔒 — ask an admin (Settings → Access matrix).`);
+          return ans(`${hit.label} access is not available on your account 🔒 — ask the admin for permission (Settings → Access matrix).`, `Your account does not have access to ${hit.label} 🔒 — ask an admin (Settings → Access matrix).`);
         }
         if (FF.app && typeof FF.app.navigate === 'function') {
           FF.app.navigate(hit.page, {});
-          return ans(`${hit.label} khol diya ✅`, `Opened ${hit.label} ✅`, [['aaj ka total issuance', 'Aaj ka total'], ['help', 'Help']]);
+          return ans(`${hit.label} opened ✅`, `Opened ${hit.label} ✅`, [['aaj ka total issuance', 'Aaj ka total'], ['help', 'Help']]);
         }
-        return ans(`${hit.label} sidebar me hai — wahan se kholo.`, `${hit.label} is in the sidebar — open it from there.`);
+        return ans(`${hit.label} is in the sidebar — open it from there.`, `${hit.label} is in the sidebar — open it from there.`);
       }
     }
 
@@ -235,7 +235,7 @@ window.FF = window.FF || {};
       const gvDates = D.gvMaster.map((r) => (r.date ? U.dateKey(r.date) : '')).filter(Boolean).sort();
       const ffLast = ffDates.at(-1) || '—', gvLast = gvDates.at(-1) || '—';
       return ans(
-        `Data freshness — FF EIR daily me sabse naya din: <b>${esc(ffLast)}</b> · GV EIR me: <b>${esc(gvLast)}</b>. Dashboard top bar ke ↩ Refresh se sheet se naya data pull hota hai.`,
+        `Data freshness — the newest day in FF EIR daily: <b>${esc(ffLast)}</b> · GV EIR me: <b>${esc(gvLast)}</b>. The ↩ Refresh in the dashboard top bar pulls new data from the sheet.`,
         `Data freshness — latest day in FF EIR daily: <b>${esc(ffLast)}</b> · GV EIR: <b>${esc(gvLast)}</b>. Use the ↩ Refresh button in the top bar to pull fresh sheet data.`,
         [['aaj ka total issuance', 'Aaj ka total'], ['stock kya hai', 'Stock status']]
       );
@@ -244,7 +244,7 @@ window.FF = window.FF || {};
     // ---- 🗣 Alexa-style chit-chat (small talk — "main theek hu", "kaise ho", "bye"…) ----
     if (has('KAISE HO', 'KAISE HAIN', 'KYA HAAL', 'HOW ARE YOU', 'KYA CHAL RAHA')) {
       return ans(
-        'Main ekdum badhiya! 🙌 Dashboard ke saare data ready hain. Aap batao — aaj kya janna chahte ho? Top VC4, top GV agents, wrong VRN, stock… ya <b>briefing do</b> boliye!',
+        'I am doing great! 🙌 All the dashboard data is ready. You tell me — what would you like to know today? Top VC4, top GV agents, wrong VRN, stock… or <b>briefing do</b> boliye!',
         'I am great! 🙌 All dashboard data is ready. You tell me — what would you like to know today? Top VC4, top GV agents, wrong VRN, stock… or just say <b>give me a briefing</b>!',
         SUGGEST_CHIPS()
       );
@@ -258,7 +258,7 @@ window.FF = window.FF || {};
     }
     if (has('SHUKRIYA', 'SHUKRIA', 'THANK', 'DHANYAVAD', 'THANKYOU', 'THANK YOU')) {
       return ans(
-        'Aapka swagat hai! 🙏 Aur kuch janna hai — boliye, main ready hoon.',
+        'You are welcome! 🙏 Want to know anything else — go ahead, I am ready.',
         'You are welcome! 🙏 Anything else you want to know — just say it, I am ready.',
         SUGGEST_CHIPS()
       );
@@ -266,14 +266,14 @@ window.FF = window.FF || {};
     if (hasW('BYE', 'ALVIDA', 'CHALTA', 'TATA') || has('GOOD NIGHT', 'SEE YOU', 'MILTE HAI')) {
       convMode = false; try { U.setVoicePrefs({ convMode: false }); } catch { /* optional */ }
       return ans(
-        'Bye bye! 👋 Dhyan rakhiye. Jab bhi data chahiye — bas assistant khol kar boliye, main yahin hoon!',
+        'Bye bye! 👋 Take care. Whenever you need data — just open the assistant and speak, I am right here!',
         'Bye bye! 👋 Take care. Whenever you need data — just open the assistant and ask, I am right here!',
         []
       );
     }
     if (has('TUM KAUN', 'AAP KAUN', 'WHO ARE YOU', 'TUMHARA NAAM', 'YOUR NAME', 'APNA NAAM', 'KAUN HO TUM')) {
       return ans(
-        'Main aapka <b>Dashboard Assistant</b> hoon 🤖 — First Forward + GV Partner ka poora data meri zubaan par hai. Pucho issuance, stock, commission, top agents, wrong VRN… kuch bhi!',
+        'Main aapka <b>Dashboard Assistant</b> 🤖 — the complete First Forward + GV Partner data is at my fingertips. Ask about issuance, stock, commission, top agents, wrong VRN… anything!',
         'I am your <b>Dashboard Assistant</b> 🤖 — I know the full First Forward + GV Partner data by heart. Ask me about issuance, stock, commission, top agents, wrong VRN… anything!',
         SUGGEST_CHIPS()
       );
@@ -281,24 +281,24 @@ window.FF = window.FF || {};
     // ---- 🎧 hands-free conversation mode (Alexa-style) ----
     if (has('BAND KARO', 'SO JAO', 'CHUP HO', 'STOP LISTENING', 'STOP SUN', 'LISTENING BAND') || (hasW('STOP') && has('LISTEN', 'SUN', 'MODE', 'BAATEIN', 'CONVERSATION'))) {
       convMode = false; try { U.setVoicePrefs({ convMode: false }); } catch { /* optional */ }
-      return ans('Theek hai 🤫 — hands-free mode band. Jab bhi zaroorat ho, 🎧 dabakar ya bol kar bula lijiye!', 'Okay 🤫 — hands-free mode is off. Whenever you need me, tap 🎧 or just ask!', []);
+      return ans('Okay 🤫 — hands-free mode off. Whenever you need me, press 🎧 or call me by voice!', 'Okay 🤫 — hands-free mode is off. Whenever you need me, tap 🎧 or just ask!', []);
     }
     if (has('HANDS FREE', 'HANDSFREE', 'BAATEIN SHURU', 'CONTINUOUS SUN', 'SUNTE RAHO', 'ALWAYS LISTEN') || (hasW('SUNO') && has('BAATEIN', 'HAMESHA', 'CONTINUOUS'))) {
       convMode = true; convTurns = 0; try { U.setVoicePrefs({ convMode: true }); } catch { /* optional */ }
-      return ans('Chalo! 🎧 Hands-free mode ON — ab main har jawab ke baad khud sunta rahunga. Bas boliye! "Stop listening" bologe toh band ho jayega.', 'Let us go! 🎧 Hands-free mode is ON — I will keep listening after every answer. Just speak! Say "stop listening" to turn it off.', SUGGEST_CHIPS());
+      return ans('Let us go! 🎧 Hands-free mode ON — I will keep listening on my own after every answer. Just speak! Say "Stop listening" to turn it off.', 'Let us go! 🎧 Hands-free mode is ON — I will keep listening after every answer. Just speak! Say "stop listening" to turn it off.', SUGGEST_CHIPS());
     }
     if (has('GOOD MORNING', 'GOOD AFTERNOON', 'GOOD EVENING', 'GOOD NIGHT', 'SHUBH', 'NAMASKAR')) {
-      if (has('GOOD NIGHT')) return ans('Good night! 🌙 Sweet dreams — kal phir milte hain. Dhyan rakhiye!', 'Good night! 🌙 Sweet dreams — see you tomorrow. Take care!', []);
-      return ans(`${greetingWord()}! 🙏 Kaise ho aap? Batao aaj kya janna chahte ho — top agents, wrong VRN, ya briefing?`,
+      if (has('GOOD NIGHT')) return ans('Good night! 🌙 Sweet dreams — see you tomorrow. Take care!', 'Good night! 🌙 Sweet dreams — see you tomorrow. Take care!', []);
+      return ans(`${greetingWord()}! 🙏 How ho aap? Batao aaj kya janna chahte ho — top agents, wrong VRN, ya briefing?`,
         `${greetingWord()}! 🙏 How are you? Tell me what you want to know today — top agents, wrong VRN, or a briefing?`, SUGGEST_CHIPS());
     }
     if (has('JOKE', 'HASAO', 'FUNNY', 'MAZAK')) {
       const jokes = [
-        T('Ek agent ne kaha — "stock khatam ho gaya!" Manager ne kaha — "toh kya, hum toh dashboard bech rahe hain 😄". Bas bas, ab data batau? 📊',
+        T('An agent said — "stock is finished!" The manager said — "so what, we are selling a dashboard 😄". Okay okay, shall I tell you the data now? 📊',
           'An agent said — "my stock ran out!" The manager said — "so what, we sell dashboards 😄". Okay okay, now want some data? 📊'),
-        T('Teacher: "report me number kam kyu hai?" Student: "sir, Wi-Fi weak tha!" 🤣 Chalo ab serious baat — issuance kitna hua?',
+        T('Teacher: "why are the numbers low in the report?" Student: "sir, the Wi-Fi was weak!" 🤣 Okay now seriously — how much was issued?',
           'Teacher: "why are the report numbers low?" Student: "sir, the Wi-Fi was weak!" 🤣 Okay, serious now — how much issuance happened?'),
-        T('FASTag ne kaha — "main toll pe fast hoon!" Stock ne kaha — "par field me toh slow ho 😂". Waise stock check karni hai?',
+        T('FASTag said — "I am fast at the toll!" Stock said — "but you are slow in the field 😂". By the way, want to check stock?',
           'The FASTag said — "I am fast at the toll!" Stock said — "but slow in the field 😂". By the way, want to check stock?')
       ];
       return ans(jokes[Math.floor(Math.random() * jokes.length)], jokes[0], SUGGEST_CHIPS());
@@ -306,7 +306,7 @@ window.FF = window.FF || {};
     if (has('TIME KYA', 'SAMAY', 'KITNE BAJE', 'WHAT TIME', 'TIME BATAO', 'DATE KYA', 'AAJ KYA TAREEKH')) {
       const now = new Date();
       return ans(
-        `Abhi ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} ho rahe hain, ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}. ⏰ Data chahiye toh boliye!`,
+        `Abhi ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} are in progress, ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}. ⏰ Ask me if you need data!`,
         `It is ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}, ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}. ⏰ Say the word if you need data!`,
         SUGGEST_CHIPS()
       );
@@ -325,7 +325,7 @@ window.FF = window.FF || {};
       D.agents.filter((a) => a.ym === m && a.channel === 'First Forward').forEach((a) => ffAgg.set(a.name, (ffAgg.get(a.name) || 0) + a.n));
       const topEntry = [...ffAgg.entries()].sort((a, b) => b[1] - a[1])[0];
       return ans(
-        `☀️ ${esc(greetingWord())} briefing — kal total ${fmt(yTotal)} tags · aaj ab tak ${fmt(tTotal)} (combined EIR; GV ${fmt(gvToday)}) · is month FF ${fmt(ffM)} + GV ${fmt(gvM)} · stock FF ${fmt(ffS)} + GV ${fmt(gvS)} · wrong VRN ${fmt(wrong)} · top agent: ${topEntry ? `${esc(topEntry[0])} (${fmt(topEntry[1])})` : '—'}. Aur detail batau?`,
+        `☀️ ${esc(greetingWord())} briefing — kal total ${fmt(yTotal)} tags · aaj ab tak ${fmt(tTotal)} (combined EIR; GV ${fmt(gvToday)}) · is month FF ${fmt(ffM)} + GV ${fmt(gvM)} · stock FF ${fmt(ffS)} + GV ${fmt(gvS)} · wrong VRN ${fmt(wrong)} · top agent: ${topEntry ? `${esc(topEntry[0])} (${fmt(topEntry[1])})` : '—'}. Want more detail?`,
         `☀️ ${esc(greetingWord())} briefing — yesterday total ${fmt(yTotal)} tags · today so far ${fmt(tTotal)} (combined EIR; GV ${fmt(gvToday)}) · this month FF ${fmt(ffM)} + GV ${fmt(gvM)} · stock FF ${fmt(ffS)} + GV ${fmt(gvS)} · wrong VRN ${fmt(wrong)} · top agent: ${topEntry ? `${esc(topEntry[0])} (${fmt(topEntry[1])})` : '—'}. Want more detail?`,
         SUGGEST_CHIPS()
       );
@@ -340,7 +340,7 @@ window.FF = window.FF || {};
 
     // ---- hello ----
     if (has('HELLO', 'HI ', 'HEY', 'NAMASTE', 'NAMASKAR') || q === 'HI') return ans(
-      'Namaste! 🙏 Main dashboard assistant hoon. Puchiye — "Rahul ka issuance", "total stock kya hai", "chassis ke kitne", "top agent kaun"… Aaj mere se kya janna chahte ho?',
+      'Hello! 🙏 I am the dashboard assistant. Ask — "Rahul issuance", "what is the total stock", "how many chassis", "who is the top agent"… What would you like to know from me today?',
       'Hello! 🙏 I am your dashboard assistant. Ask me — "Rahul\'s issuance", "total stock", "how many chassis", "who is the top agent"… What would you like to know today?', SUGGEST_CHIPS());
 
     // ---- top / champions (metric-aware: total, VC4, chassis, commercial, replacement, wrong VRN) ----
@@ -373,9 +373,9 @@ window.FF = window.FF || {};
         });
       }
       const top = (mp) => [...mp.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v], i) => `${['🥇', '🥈', '🥉'][i]} ${n} — ${fmt(v)}`).join(' · ');
-      if (has('GV')) return ans(`GV Partner ke top 3${metricLabel} (is month): ${top(gvAgg) || 'data nahi'}`, `GV Partner top 3${metricLabel} (this month): ${top(gvAgg) || 'no data'}`, [['agent list', T('Agent list', 'Agent list')]]);
-      if (has('FF', 'FIRST')) return ans(`First Forward ke top 3${metricLabel} (is month): ${top(ffAgg) || 'data nahi'}`, `First Forward top 3${metricLabel} (this month): ${top(ffAgg) || 'no data'}`, [['agent list', T('Agent list', 'Agent list')]]);
-      return ans(`Is month ke top 3${metricLabel} — FF: ${top(ffAgg) || '—'} · GV: ${top(gvAgg) || '—'}. Detail ke liye FASTag Champions page kholo.`,
+      if (has('GV')) return ans(`GV Partner ke top 3${metricLabel} (is month): ${top(gvAgg) || 'no data'}`, `GV Partner top 3${metricLabel} (this month): ${top(gvAgg) || 'no data'}`, [['agent list', T('Agent list', 'Agent list')]]);
+      if (has('FF', 'FIRST')) return ans(`First Forward ke top 3${metricLabel} (is month): ${top(ffAgg) || 'no data'}`, `First Forward top 3${metricLabel} (this month): ${top(ffAgg) || 'no data'}`, [['agent list', T('Agent list', 'Agent list')]]);
+      return ans(`Is month ke top 3${metricLabel} — FF: ${top(ffAgg) || '—'} · GV: ${top(gvAgg) || '—'}. Open the FASTag Champions page for details.`,
         `This month's top 3${metricLabel} — FF: ${top(ffAgg) || '—'} · GV: ${top(gvAgg) || '—'}. Open the FASTag Champions page for details.`,
         [['agent list', T('Agent list', 'Agent list')], ['growth vs last month', T('Growth?', 'Growth?')]]);
     }
@@ -450,7 +450,7 @@ window.FF = window.FF || {};
           [[`${agent.name} ka full summary`, 'Full summary']]);
       }
       const ffW = D.daily.filter((r) => r.ym === m && /wrong/i.test(r.vrnType || '')).reduce((n, r) => n + (r.channel === 'First Forward' ? r.n : 0), 0);
-      return ans(`Is month Wrong VRN tags (FF EIR): ${fmt(ffW)}. GV EIR me wrong-VRN flag alag track nahi hota.`,
+      return ans(`Is month Wrong VRN tags (FF EIR): ${fmt(ffW)}. The wrong-VRN flag is not tracked separately in GV EIR.`,
         `Wrong-VRN tags this month (FF EIR): ${fmt(ffW)}. The GV EIR does not track a wrong-VRN flag separately.`,
         [['chassis ke kitne', 'Chassis?']]);
     }
@@ -474,7 +474,7 @@ window.FF = window.FF || {};
       if (agent) {
         const ffS = D.stockAgents.filter((r) => norm(r.agentName) === agent.key).reduce((n, r) => n + r.n, 0);
         const gvS = D.gvStock.filter((r) => norm(r.agentName) === agent.key).reduce((n, r) => n + r.n, 0);
-        return ans(`${agent.name} ke paas stock: FF ${fmt(ffS)} tags · GV ${fmt(gvS)} tags — total ${fmt(ffS + gvS)}.`,
+        return ans(`${agent.name} stock with: FF ${fmt(ffS)} tags · GV ${fmt(gvS)} tags — total ${fmt(ffS + gvS)}.`,
           `${agent.name} has stock of: FF ${fmt(ffS)} tags · GV ${fmt(gvS)} tags — total ${fmt(ffS + gvS)}.`,
           [[`${agent.name} ki commission`, 'Iski commission'], [`${agent.name} ka issuance`, 'Iska issuance']]);
       }
@@ -490,12 +490,12 @@ window.FF = window.FF || {};
       if (agent) {
         const gvC = gvOperational(D).filter((r) => r.ym === m && norm(r.agentName) === agent.key).reduce((n, r) => n + (r.commission || 0), 0);
         const gvN = gvCount(D.gvMaster, (r) => r.ym === m && norm(r.agentName) === agent.key);
-        return ans(`${agent.name} ki GV commission (is month): ${money(gvC)} · ${fmt(gvN)} tags. FF commission REPORT sheet se aata hai — FF Commission page par dekho.`,
+        return ans(`${agent.name} ki GV commission (is month): ${money(gvC)} · ${fmt(gvN)} tags. FF commission comes from the REPORT sheet — see the FF Commission page.`,
           `${agent.name}'s GV commission (this month): ${money(gvC)} · ${fmt(gvN)} tags. FF commission comes from the REPORT sheet — see the FF Commission page.`,
           [[`${agent.name} ka stock`, 'Iska stock']]);
       }
       const gvC = gvOperational(D).filter((r) => r.ym === m).reduce((n, r) => n + (r.commission || 0), 0);
-      return ans(`GV Partner ki total commission (is month): ${money(gvC)}. FF ki exact earned ke liye FF Commission page kholo.`,
+      return ans(`GV Partner ki total commission (is month): ${money(gvC)}. Open the FF Commission page for the exact FF earned amount.`,
         `GV Partner total commission (this month): ${money(gvC)}. Open the FF Commission page for FF's exact earned figure.`,
         [['top agent kaun', 'Top agent']]);
     }
@@ -523,7 +523,7 @@ window.FF = window.FF || {};
       const ffMonth = D.agents.filter((a) => a.ym === m && a.channel === 'First Forward' && norm(a.name) === agent.key).reduce((n, a) => n + a.n, 0);
       if (has('AAJ', 'TODAY')) {
         const ffToday = D.daily.filter((r) => r.key === today && r.channel === 'First Forward').reduce((n, r) => n + r.n, 0);
-        return ans(`${agent.name} — aaj GV ${fmt(gvToday)} tags. FF side aaj agent-wise record EIR summary me nahi aata; FF month-to-date ${fmt(ffMonth)} tags hai (poore FF channel ne aaj ${fmt(ffToday)} tags lagaye).`,
+        return ans(`${agent.name} — aaj GV ${fmt(gvToday)} tags. The FF side does not show today agent-wise records in the EIR summary; FF month-to-date ${fmt(ffMonth)} tags (the whole FF channel today ${fmt(ffToday)} tags lagaye).`,
           `${agent.name} — today GV ${fmt(gvToday)} tags. Agent-wise FF record for today is not in the EIR summary; FF month-to-date is ${fmt(ffMonth)} tags (the whole FF channel issued ${fmt(ffToday)} tags today).`,
           [[`${agent.name} ka stock`, 'Iska stock'], [`${agent.name} ka full summary`, 'Full summary']]);
       }
@@ -551,7 +551,7 @@ window.FF = window.FF || {};
       const gvAgg = new Map();
       D.gvMaster.filter((r) => r.ym === m).forEach((r) => gvAgg.set(r.agentName, (gvAgg.get(r.agentName) || 0) + (Number(r.n) || 1)));
       const topList = (mp, n) => [...mp.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([name, v]) => `${esc(name)} (${fmt(v)})`).join(', ') || '—';
-      return ans(`Top agents (is month) — FF: ${topList(ffAgg, 5)} · GV: ${topList(gvAgg, 5)}. Poora leaderboard FASTag Champions page par hai.`,
+      return ans(`Top agents (is month) — FF: ${topList(ffAgg, 5)} · GV: ${topList(gvAgg, 5)}. The full leaderboard is on the FASTag Champions page.`,
         `Top agents (this month) — FF: ${topList(ffAgg, 5)} · GV: ${topList(gvAgg, 5)}. The full leaderboard is on the FASTag Champions page.`,
         [['top agent kaun', 'Top 3'], ['growth vs last month', 'Growth?']]);
     }
@@ -564,7 +564,7 @@ window.FF = window.FF || {};
     const qWords = q.split(' ').filter(Boolean);
     if (qWords.length && qWords.length <= 3) {
       return ans(
-        `Hmm "${esc(clean(qRaw))}" — theek hai! 😄 Par main data assistant hoon — aaj kya janna chahte ho? Top VC4, top GV agents, wrong VRN, stock, ya <b>"Rahul ka issuance"</b>!`,
+        `Hmm "${esc(clean(qRaw))}"— okay! 😄 But I am a data assistant — what would you like to know today? Top VC4, top GV agents, wrong VRN, stock, or <b>"Rahul ka issuance"</b>!`,
         `Hmm "${esc(clean(qRaw))}" — okay! 😄 But I am a data assistant — what would you like to know? Top VC4, top GV agents, wrong VRN, stock, or <b>"Rahul's issuance"</b>!`,
         SUGGEST_CHIPS()
       );
@@ -573,9 +573,9 @@ window.FF = window.FF || {};
     // 🤖 v3.125.588 JARVIS — rule se jawab na mile to AI (admin) ya kaam ki queue
     const jv = await jarvisFallback(qRaw);
     if (jv) return jv;
-    return ans('Ye samajh nahi aaya 🤔. Ye puch sakte hain — "aaj ka total issuance", "Rahul ka issuance", "stock kya hai", "Rahul ka stock", "chassis ke kitne", "wrong VRN", "replacement kitne", "Rahul ki commission", "top agent kaun". Ya <b>help</b> bolo.',
+    return ans('I did not understand that 🤔. You can ask — "today total issuance", "Rahul issuance", "what is the stock", "Rahul stock", "how many chassis", "wrong VRN", "how many replacements", "Rahul commission", "who is the top agent". Or <b>help</b> bolo.',
       'I did not understand that 🤔. Try — "today\'s total issuance", "Rahul\'s issuance", "what is the stock", "Rahul\'s stock", "how many chassis", "wrong VRN", "how many replacements", "Rahul\'s commission", "who is the top agent". Or say <b>help</b>.',
-      [['help', 'Help dekho'], ['aaj ka total issuance', 'Aaj ka total']]);
+      [['help', 'View help'], ['aaj ka total issuance', 'Aaj ka total']]);
   }
 
   // ---------- voice output (default voices + "Meri awaaz" profile) ----------
@@ -615,18 +615,18 @@ window.FF = window.FF || {};
     en: [["today's total issuance", "Today's total"], ['what is the stock', 'Stock?'], ['how many chassis', 'Chassis count'], ['who is top agent', 'Top agent'], ['help', 'Help']]
   };
   const WELCOME = {
-    hi: 'Namaste! 🙏 Main dashboard assistant hoon — mic 🎙️ se bol kar pucho, ✍️ se bol kar likho, ya type karo: <b>"Rahul ka issuance"</b>, <b>"stock kya hai"</b>, <b>"chassis ke kitne"</b>, <b>"top agent kaun"</b>… Awaz ⚙️ se badal sakte hain — default voices ya apni awaaz upload/record karke.',
+    hi: 'Hello! 🙏 I am the dashboard assistant — ask by voice with the mic 🎙️, dictate with ✍️, or type: <b>"Rahul ka issuance"</b>, <b>"stock kya hai"</b>, <b>"chassis ke kitne"</b>, <b>"top agent kaun"</b>… You can change the voice from ⚙️ — default voices or upload/record your own voice.',
     en: 'Hello! 🙏 I am your dashboard assistant — ask with the mic 🎙️, dictate with ✍️, or type: <b>"Rahul\'s issuance"</b>, <b>"what is the stock"</b>, <b>"how many chassis"</b>, <b>"who is the top agent"</b>… Change the voice via ⚙️ — default voices or upload/record your own voice.'
   };
   const HINT = {
-    hi: 'Hinglish me pucho — preloaded data se turant jawab',
+    hi: 'Ask in plain words — instant answers from preloaded data',
     en: 'Ask in English or Hinglish — instant answers from preloaded data'
   };
-  const PLACEHOLDER = { hi: 'e.g. "Rahul ka issuance" ya "stock kya hai"…', en: 'e.g. "Rahul\'s issuance" or "what is the stock"…' };
-  const MIC_TITLE = { hi: '🎤 Bol kar pucho (turant jawab)', en: '🎤 Ask by voice (instant answer)' };
-  const MIC_HINT = { hi: '🎤 Boliye — "Rahul ka issuance", "stock kya hai"…', en: '🎤 Speak — "Rahul\'s issuance", "what is the stock"…' };
-  const DICTATE_TITLE = { hi: '✍️ Bol kar likho — input me type hoga, edit karke bhejo', en: '✍️ Speak to type — text lands in the box, edit then send' };
-  const DICTATE_HINT = { hi: '✍️ Boliye… jo kahoge wo input box me likha jayega', en: '✍️ Speak… your words will be typed into the box' };
+  const PLACEHOLDER = { hi: 'e.g. "Rahul issuance" or "what is the stock"…', en: 'e.g. "Rahul\'s issuance" or "what is the stock"…' };
+  const MIC_TITLE = { hi: '🎤 Ask by voice (instant answer)', en: '🎤 Ask by voice (instant answer)' };
+  const MIC_HINT = { hi: '🎤 Speak — "Rahul issuance", "what is the stock"…', en: '🎤 Speak — "Rahul\'s issuance", "what is the stock"…' };
+  const DICTATE_TITLE = { hi: '✍️ Dictate — it will be typed into the input, edit and send', en: '✍️ Speak to type — text lands in the box, edit then send' };
+  const DICTATE_HINT = { hi: '✍️ Speak… whatever you say will be written into the input box', en: '✍️ Speak… your words will be typed into the box' };
 
   function bubble(text, who) {
     const el = document.createElement('div');
@@ -671,10 +671,10 @@ window.FF = window.FF || {};
     bubble(text, 'me');
     const wait = document.createElement('div');
     wait.className = 'ask-msg bot dim';
-    wait.textContent = T('…dekh raha hoon', '…checking');
+    wait.textContent = T('…checking', '…checking');
     log.appendChild(wait); log.scrollTop = log.scrollHeight;
     let a;
-    try { a = await answer(text); } catch (e) { a = T(`Data load nahi hua (${esc(e.message || 'error')}) — thodi der baad try karo.`, `Could not load data (${esc(e.message || 'error')}) — please try again shortly.`); }
+    try { a = await answer(text); } catch (e) { a = T(`Data did not load (${esc(e.message || 'error')}) — try again in a while.`, `Could not load data (${esc(e.message || 'error')}) — please try again shortly.`); }
     wait.remove();
     const botEl = bubble(a, 'bot');
     // 📊 Chat ke andar hi chart — "last 7 days ka graph", "monthly trend", "VC4 vs commercial",
@@ -740,7 +740,7 @@ window.FF = window.FF || {};
     rec.onerror = (e) => {
       const code = e && e.error;
       if (code === 'not-allowed' || code === 'service-not-allowed') {
-        if (!wakeDeniedToast) { wakeDeniedToast = true; U.toast(`👂 Wake word "${cfg.word}" sunne ke liye mic permission chahiye — address bar ke 🔒 icon se Microphone Allow karo.`, 'warn'); }
+        if (!wakeDeniedToast) { wakeDeniedToast = true; U.toast(`👂 Wake word "${cfg.word}"needs mic permission to listen — allow Microphone from the 🔒 icon in the address bar.`, 'warn'); }
         stopWake();
       }
       // no-speech / aborted / network → onend se restart hoga
@@ -781,7 +781,7 @@ window.FF = window.FF || {};
         panel.hidden = false;
         if (log && !log.children.length) bubble(WELCOME[lang], 'bot');
       }
-      bubble(T(`👂 "${word}" suna — boliye, main sun raha hoon!`, `👂 Heard "${word}" — speak, I'm listening!`), 'bot');
+      bubble(T(`👂 "${word}"heard — go ahead, I am listening!`, `👂 Heard "${word}" — speak, I'm listening!`), 'bot');
     }
     setTimeout(() => { if (panel) { const mic = panel.querySelector('.ask-mic'); if (mic) micListen(mic); } }, 400);
   }
@@ -810,7 +810,7 @@ window.FF = window.FF || {};
       convTurns = 0; convMode = false;
       try { U.setVoicePrefs({ convMode: false }); } catch { /* optional */ }
       syncLangUI();
-      bubble(T('🎧 8 turns poore — security ke liye hands-free mode auto band. 🎧 dabakar wapas chalu kar sakte ho.', '🎧 8 turns done — hands-free mode auto-paused. Tap 🎧 to resume.'), 'bot');
+      bubble(T('🎧 8 turns done — hands-free mode turned off automatically for security. Press 🎧 to turn it back on.', '🎧 8 turns done — hands-free mode auto-paused. Tap 🎧 to resume.'), 'bot');
       return;
     }
     convTurns++;
@@ -827,13 +827,13 @@ window.FF = window.FF || {};
     if (btn.classList.contains('listening')) { U.voiceInput(() => {}, '', { button: btn }); return; } // stop toggle
     wakePause();
     let base = inp.value.replace(/\s+$/, '');
-    if (hint) { hint.classList.add('on'); hint.innerHTML = `<b>✍️ Sun raha hoon…</b> ${esc(DICTATE_HINT[lang])}`; }
+    if (hint) { hint.classList.add('on'); hint.innerHTML = `<b>✍️ Listening…</b> ${esc(DICTATE_HINT[lang])}`; }
     inp.classList.add('dictating');
     U.voiceInput((finalText) => {
       base = `${base ? `${base} ` : ''}${finalText}`.trim();
       inp.value = `${base} `;
       inp.focus();
-      if (hint) hint.innerHTML = `<b>✍️ Likha gaya ✓</b> ${esc(lang === 'en' ? 'Edit if needed, then hit ➤ to ask.' : 'Chaho to edit karo, phir ➤ dabakar bhejo.')}`;
+      if (hint) hint.innerHTML = `<b>✍️ Written ✓</b> ${esc(lang === 'en' ? 'Edit if needed, then hit ➤ to ask.' : 'Chaho to edit karo, phir ➤ dabakar bhejo.')}`;
     }, DICTATE_HINT[lang], {
       lang: lang === 'en' ? 'en-IN' : 'hi-IN',
       button: btn,
@@ -850,7 +850,7 @@ window.FF = window.FF || {};
     });
   }
 
-  // ---------- 🌅 login greeting (Alexa-style: "Good morning <name>! Kaise ho aap?") ----------
+  // ---------- 🌅 login greeting (Alexa-style: "Good morning <name>! How ho aap?") ----------
   function openPanel() {
     if (!panel) return null;
     log = panel.querySelector('.ask-log');
@@ -895,7 +895,7 @@ window.FF = window.FF || {};
     setTimeout(() => {
       try {
         if ('speechSynthesis' in window && speakOn && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-          bubble(T('🔇 Browser ne sound block ki — page par kahin bhi click karke dobara bolna start karo, awaaz chalu ho jayegi.', '🔇 The browser blocked sound — click anywhere on the page and ask again, audio will start.'), 'bot');
+          bubble(T('🔇 The browser blocked sound — click anywhere on the page and start speaking again, the sound will start.', '🔇 The browser blocked sound — click anywhere on the page and ask again, audio will start.'), 'bot');
         }
       } catch { /* optional */ }
     }, 1600);
@@ -940,9 +940,9 @@ window.FF = window.FF || {};
     dialog.className = 'ask-studio';
     const profChips = prof
       ? `<div class="ask-voice-chips"><span class="ins-pill hot">🎤 ${esc(prof.name)}</span><span class="ins-pill">Pitch ~${esc(prof.hz)} Hz · ${esc(prof.gender === 'male' ? 'deep' : 'soft')}</span><span class="ins-pill">Speed ${Number(prof.rate).toFixed(2)}×</span><span class="ins-pill">Tone ${esc((prof.brightness || 0) > 1400 ? 'bright' : 'warm')}</span></div>`
-      : `<div class="ask-voice-chips"><span class="ins-pill">Abhi koi personal voice profile nahi — default voice chal rahi hai.</span></div>`;
+      : `<div class="ask-voice-chips"><span class="ins-pill">No personal voice profile yet — the default voice is in use.</span></div>`;
     dialog.innerHTML = `
-      <div class="ask-studio-head"><div style="flex:1"><b>🎛 Voice Studio</b><small>Assistant ki awaaz yahan se set karo</small></div><button class="ask-ico" data-close title="Band karo">✕</button></div>
+      <div class="ask-studio-head"><div style="flex:1"><b>🎛 Voice Studio</b><small>Assistant ki awaaz yahan se set karo</small></div><button class="ask-ico" data-close title="Close">✕</button></div>
       <div class="ask-studio-body">
         <div class="ask-studio-tabs" role="tablist">
           <button class="on" data-tab="default" role="tab">🗣 Default voices</button>
@@ -962,10 +962,10 @@ window.FF = window.FF || {};
           <p class="ask-studio-note"><b>Meri awaaz 🎤</b> — apni voice ka 5–15 second ka sample record karo ya audio file upload karo. Assistant uski <b>pitch, speed aur tone</b> analyze kar ke usi style me bolne lagta hai (browser TTS tone-match — real voice cloning jaisa feel). Audio file sirf analyze ke liye hoti hai, save nahi hoti.</p>
           ${profChips}
           <div class="voice-drop" data-drop><b>📁 Voice sample upload karo</b><small>MP3 / WAV / M4A / WEBM — ya yahan drag & drop karo</small><input type="file" accept="audio/*" hidden data-file></div>
-          <div class="voice-rec-row"><button class="btn" data-rec>⏺ Record karo</button><span class="dim small" data-rec-status>5–15 second clear bolo (mic permission maangega)</span></div>
+          <div class="voice-rec-row"><button class="btn" data-rec>⏺ Record</button><span class="dim small" data-rec-status>5–15 second clear bolo (mic permission maangega)</span></div>
           <div data-preview-wrap hidden><audio class="ask-audio-preview" controls data-preview></audio></div>
           <div class="ask-voice-chips" data-analysis></div>
-          <div class="btn-row"><button class="btn primary" data-apply hidden>✅ Meri awaaz lagao</button><button class="btn small" data-test-mine hidden>🔊 Test meri awaaz me</button>${prof ? '<button class="btn small danger" data-clear>🗑 Profile hatao</button>' : ''}</div>
+          <div class="btn-row"><button class="btn primary" data-apply hidden>✅ Meri awaaz lagao</button><button class="btn small" data-test-mine hidden>🔊 Test meri awaaz me</button>${prof ? '<button class="btn small danger" data-clear>🗑 Remove profile</button>' : ''}</div>
         </div>
         <div class="ask-studio-pane" data-pane="wake">
           <p class="ask-studio-note"><b>Wake word 👂</b> — jab aap ye word bolenge (jaise <b>"Hey JARVIS"</b>), assistant khud active ho jayega aur aapka sawaal sunega. Alexa/Siri jaisa hands-free start. Word apna khud ka bhi rakh sakte ho.</p>
@@ -1015,7 +1015,7 @@ window.FF = window.FF || {};
       });
     });
     const speakSample = (langKey) => {
-      if (!('speechSynthesis' in window)) return U.toast('Is browser me speech synthesis support nahi hai — Chrome/Edge try karo.', 'warn');
+      if (!('speechSynthesis' in window)) return U.toast('Speech synthesis is not supported in this browser — try Chrome/Edge.', 'warn');
       try {
         window.speechSynthesis.cancel();
         const text = langKey === 'en' ? 'Hello! I am your First Forward dashboard assistant. Rahul issued forty tags today.' : 'Namaste! Main First Forward dashboard assistant hoon. Aaj Rahul ke chaalis tags lage.';
@@ -1060,14 +1060,14 @@ window.FF = window.FF || {};
     };
     const handleBlob = async (blob, name) => {
       if (!blob) return;
-      if (blob.size > 25 * 1024 * 1024) return U.toast('File bahut badi hai — 25MB se chhota sample do.', 'warn');
-      analysisEl.innerHTML = '<span class="ins-pill">🔍 Awaaz analyze ho rahi hai…</span>';
+      if (blob.size > 25 * 1024 * 1024) return U.toast('The file is too large — give a sample smaller than 25MB.', 'warn');
+      analysisEl.innerHTML = '<span class="ins-pill">🔍 Analyzing the voice…</span>';
       try {
         const res = await U.analyzeVoiceBlob(blob);
         if (!res.ok) { analysisEl.innerHTML = `<span class="ins-pill">⚠️ ${esc(res.reason)}</span>`; return; }
         res.name = name || 'Meri awaaz';
         showAnalysis(res, blob);
-        U.toast('Awaaz analyze ho gayi — "Meri awaaz lagao" dabao ✓', 'ok');
+        U.toast('Voice analyzed — press "Use my voice" ✓', 'ok');
       } catch (err) {
         analysisEl.innerHTML = `<span class="ins-pill">⚠️ ${esc(err.message || 'Decode nahi hua')}</span>`;
       }
@@ -1089,20 +1089,20 @@ window.FF = window.FF || {};
     });
     // 🎙 Recording — U.startVoiceCapture: blob ke saath RAW PCM bhi capture hota hai, isliye
     // analysis browser audio-decode par depend nahi karti (pehle kai browsers me silently fail hota tha).
-    // ⚠️ v3.23 fix: Stop par `handle.stop()` se ASLI audio result (blob + PCM) lena zaroori hai —
+    // ⚠️ v3.23 fix: Stop par `handle.stop()` se ASLI audio result (blob + PCM) lena is required —
     // pehle handle hi analyze ko de diya jaata tha jisme .pcm/.blob hote hi nahi the, isliye
-    // "Meri awaaz" record flow hamesha "Recording ka audio data nahi mila" par fail hota tha.
+    // "Meri awaaz" record flow hamesha "Recording ka audio no data mila" par fail hota tha.
     recBtn.addEventListener('click', async () => {
       if (capture) {
         recBtn.disabled = true;
-        recBtn.textContent = '⏹ Ruk raha hai…';
-        recStatus.textContent = 'Recording complete ✓ analyze ho raha hai…';
+        recBtn.textContent = '⏹ Stopping…';
+        recStatus.textContent = 'Recording complete ✓ analyzing…';
         const cap = await stopCapture();
         recBtn.disabled = false;
-        recBtn.textContent = '⏺ Record karo';
+        recBtn.textContent = '⏺ Record';
         recBtn.classList.remove('danger');
         if (!cap || (!cap.pcm && !cap.blob)) {
-          recStatus.textContent = '⚠️ Recording ka audio nahi mila — mic permission check karke dobara record karo.';
+          recStatus.textContent = '⚠️ No recording audio found — check the mic permission and record again.';
           return;
         }
         try {
@@ -1111,7 +1111,7 @@ window.FF = window.FF || {};
           res.name = 'Meri awaaz';
           showAnalysis(res, cap.blob);
           recStatus.textContent = 'Recording complete ✓';
-          U.toast('Awaaz analyze ho gayi — "Meri awaaz lagao" dabao ✓', 'ok');
+          U.toast('Voice analyzed — press "Use my voice" ✓', 'ok');
         } catch (err) {
           analysisEl.innerHTML = `<span class="ins-pill">⚠️ ${esc(err.message || 'Analyze nahi hua')}</span>`;
           recStatus.textContent = `⚠️ ${err.message || 'Analyze nahi hua'}`;
@@ -1122,24 +1122,24 @@ window.FF = window.FF || {};
         capture = await U.startVoiceCapture();
         recBtn.textContent = '⏹ Stop';
         recBtn.classList.add('danger');
-        recStatus.textContent = '⏺ Recording… bolo abhi (5–15 second)';
+        recStatus.textContent = '⏺ Recording… speak now (5–15 seconds)';
       } catch (err) {
         capture = null;
-        U.toast(err.message || 'Mic permission chahiye — recording ke liye Allow karo.', 'err');
+        U.toast(err.message || 'Mic permission is needed — allow it for recording.', 'err');
         recStatus.textContent = `⚠️ ${err.message || 'Mic permission chahiye — Allow karo'}`;
       }
     });
     applyBtn.addEventListener('click', () => {
       if (!analyzed) return;
       U.setVoiceProfile(analyzed);
-      U.toast('✅ Meri awaaz lag gayi — assistant ab isi tone me bolega!', 'ok');
+      U.toast('✅ My voice is set — the assistant will now speak in this tone!', 'ok');
       close(); openVoiceStudio();
     });
     if (testMine) testMine.addEventListener('click', () => speakSample(lang));
     const clearBtn = dialog.querySelector('[data-clear]');
     if (clearBtn) clearBtn.addEventListener('click', () => {
       U.setVoiceProfile(null);
-      U.toast('🗑 Voice profile hata di — default voice wapas.', 'ok');
+      U.toast('🗑 Voice profile removed — back to the default voice.', 'ok');
       close(); openVoiceStudio();
     });
 
@@ -1150,8 +1150,8 @@ window.FF = window.FF || {};
     const wakeStatus = () => {
       if (!wakeStatusEl) return;
       const cfg = wakeCfg();
-      if (!wakeSupported()) wakeStatusEl.textContent = '⚠️ Is browser me speech recognition nahi hai — Chrome/Edge use karo.';
-      else if (!cfg.on) wakeStatusEl.textContent = '🔕 Wake word OFF hai.';
+      if (!wakeSupported()) wakeStatusEl.textContent = '⚠️ Speech recognition is not available in this browser — use Chrome/Edge.';
+      else if (!cfg.on) wakeStatusEl.textContent = '🔕 Wake word is OFF.';
       else wakeStatusEl.textContent = `🟢 ON — "${cfg.word}" bolte hi assistant active hoga.`;
     };
     wakeStatus();
@@ -1174,11 +1174,11 @@ window.FF = window.FF || {};
     }
     const wakeTestBtn = dialog.querySelector('[data-wake-test]');
     if (wakeTestBtn) wakeTestBtn.addEventListener('click', () => {
-      if (!wakeSupported()) return U.toast('Is browser me speech recognition support nahi hai — Chrome/Edge try karo.', 'warn');
+      if (!wakeSupported()) return U.toast('Speech recognition is not supported in this browser — try Chrome/Edge.', 'warn');
       const cfg = wakeCfg();
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       let rec;
-      try { rec = new SR(); } catch { return U.toast('Speech recognition start nahi hua.', 'err'); }
+      try { rec = new SR(); } catch { return U.toast('Speech recognition did not start.', 'err'); }
       rec.lang = lang === 'en' ? 'en-IN' : 'hi-IN';
       rec.interimResults = true;
       let done = false;
@@ -1188,11 +1188,11 @@ window.FF = window.FF || {};
         for (let i = 0; i < e.results.length; i++) t += (t ? ' ' : '') + (e.results[i][0] ? String(e.results[i][0].transcript) : '');
         if (U.wakeWordMatch(t, cfg.word)) finish(`✅ Sun liya — "${cfg.word}" match hua! Assistant active ho jata.`, 'ok');
       };
-      rec.onerror = (e) => { if (e && e.error === 'not-allowed') finish('🎤 Mic permission chahiye — Allow karo.', 'err'); };
-      rec.onend = () => finish('⏱ 10 second me word nahi suna — dobara try karo ya word aasan rakho.', 'warn');
-      try { rec.start(); } catch { return U.toast('Speech recognition start nahi hua.', 'err'); }
-      U.toast(`🧪 Sun raha hoon — abhi "${cfg.word}" bolo…`, 'info');
-      setTimeout(() => finish('⏱ 10 second ho gaye — word nahi suna. Dobara try karo.', 'warn'), 10000);
+      rec.onerror = (e) => { if (e && e.error === 'not-allowed') finish('🎤 Mic permission is needed — allow it.', 'err'); };
+      rec.onend = () => finish('⏱ Did not hear the word in 10 seconds — try again or pick an easier word.', 'warn');
+      try { rec.start(); } catch { return U.toast('Speech recognition did not start.', 'err'); }
+      U.toast(`🧪 Listening — now say "${cfg.word}" bolo…`, 'info');
+      setTimeout(() => finish('⏱ 10 seconds passed — did not hear the word. Try again.', 'warn'), 10000);
     });
 
     // 🗣 Chrome voices list async load hoti hai — dialog ke baad aane par dropdown bhar do,
@@ -1230,10 +1230,10 @@ window.FF = window.FF || {};
     const conv = panel.querySelector('[data-act="conv"]');
     if (conv) {
       conv.classList.toggle('on', convMode);
-      conv.title = convMode ? '🎧 Hands-free ON — jawab ke baad khud sunta hai' : '🎧 Hands-free mode chalu karo (Alexa-style)';
+      conv.title = convMode ? '🎧 Hands-free ON — it listens on its own after answering' : '🎧 Turn on hands-free mode (Alexa-style)';
     }
     const langBtn = panel.querySelector('[data-act="lang"]');
-    if (langBtn) { langBtn.textContent = lang === 'en' ? 'हिं' : 'EN'; langBtn.title = lang === 'en' ? 'Switch to Hinglish' : 'English me switch karo'; }
+    if (langBtn) { langBtn.textContent = lang === 'en' ? 'हिं' : 'EN'; langBtn.title = lang === 'en' ? 'Switch to Hinglish' : 'Switch to English'; }
   }
 
 
@@ -1241,10 +1241,10 @@ window.FF = window.FF || {};
   // 🤖 v3.125.120 — naya robot icon (image); state animation CSS se (.ask-fab[data-state] img.ff-robot)
   const robotSvg = (cls) => `<img class="ff-robot ${cls || ''}" src="./robot.png?v=1" alt="" aria-hidden="true" draggable="false">`;
   const STATE_TXT = () => ({
-    idle: T('Online · bolo ya likho', 'Online · speak or type'),
-    listening: T('Sun raha hoon… boliye', 'Listening… go ahead'),
-    thinking: T('Soch raha hoon…', 'Thinking…'),
-    speaking: T('Bol raha hoon…', 'Speaking…')
+    idle: T('Online · speak or type', 'Online · speak or type'),
+    listening: T('Listening… go ahead', 'Listening… go ahead'),
+    thinking: T('Thinking…', 'Thinking…'),
+    speaking: T('Speaking…', 'Speaking…')
   });
   let robotState = 'idle';
   function setState(next) {
@@ -1266,8 +1266,8 @@ window.FF = window.FF || {};
     fab.id = 'ask-fab';
     fab.className = 'ask-fab';
     fab.type = 'button';
-    fab.title = '🤖 JARVIS assistant — pucho kuch bhi';
-    fab.setAttribute('aria-label', 'Dashboard assistant kholo');
+    fab.title = '🤖 JARVIS assistant — ask anything';
+    fab.setAttribute('aria-label', 'Open the dashboard assistant');
     fab.dataset.state = 'idle';
     fab.innerHTML = '<span class="ask-ring"></span><span class="ask-ring r2"></span>' + robotSvg('fab-robot') + '<span class="ask-fab-mic" aria-hidden="true">🎙</span>';
     document.body.appendChild(fab);
@@ -1293,12 +1293,12 @@ window.FF = window.FF || {};
     wrap.hidden = true;
     wrap.innerHTML = `
       <div class="ask-head"><span class="ask-avatar">${robotSvg('head-robot')}</span><div class="ask-title"><b>JARVIS Assistant</b><small>${STATE_TXT().idle}</small></div>
-        <button class="ask-ico" data-act="lang" title="${lang === 'en' ? 'Switch to Hinglish' : 'English me switch karo'}">${lang === 'en' ? 'हिं' : 'EN'}</button>
+        <button class="ask-ico" data-act="lang" title="${lang === 'en' ? 'Switch to Hinglish' : 'Switch to English'}">${lang === 'en' ? 'हिं' : 'EN'}</button>
         <button class="ask-ico" data-act="voice" title="🎛 Voice Studio — default voices / meri awaaz">🎛️</button>
-        <button class="ask-ico${convMode ? ' on' : ''}" data-act="conv" title="${convMode ? '🎧 Hands-free ON — jawab ke baad khud sunta hai' : '🎧 Hands-free mode chalu karo (Alexa-style)'}">🎧</button>
+        <button class="ask-ico${convMode ? ' on' : ''}" data-act="conv" title="${convMode ? '🎧 Hands-free ON — it listens on its own after answering' : '🎧 Turn on hands-free mode (Alexa-style)'}">🎧</button>
         <button class="ask-ico" data-act="speak" title="Jawab bol kar sunao (on/off)">🔊</button>
         ${FF.auth && FF.auth.isAdmin && FF.auth.isAdmin() ? '<button class="ask-ico" data-act="mascot" title="🤖 Robot dost — abhi update dikhao (sirf admin)">🤖</button>' : ''}
-        <button class="ask-ico" data-act="close" title="Band karo">✕</button></div>
+        <button class="ask-ico" data-act="close" title="Close">✕</button></div>
       <div class="ask-log" aria-live="polite"></div>
       <div class="ask-chips">${(CHIP_Q[lang] || CHIP_Q.hi).map(([q, label]) => `<button data-q="${esc(q)}">${esc(label)}</button>`).join('')}</div>
       <form class="ask-form"><button type="button" class="ask-mic" title="${MIC_TITLE[lang]}">🎙️</button><button type="button" class="ask-dictate" title="${DICTATE_TITLE[lang]}">✍️</button><input class="ask-input" placeholder="${esc(PLACEHOLDER[lang])}" autocomplete="off"><button class="ask-send" type="submit">➤</button></form>
@@ -1335,14 +1335,14 @@ window.FF = window.FF || {};
       convMode = !convMode; convTurns = 0;
       try { U.setVoicePrefs({ convMode }); } catch { /* optional */ }
       e.currentTarget.classList.toggle('on', convMode);
-      e.currentTarget.title = convMode ? '🎧 Hands-free ON — jawab ke baad khud sunta hai' : '🎧 Hands-free mode chalu karo (Alexa-style)';
+      e.currentTarget.title = convMode ? '🎧 Hands-free ON — it listens on its own after answering' : '🎧 Turn on hands-free mode (Alexa-style)';
       if (convMode) {
         stopWake(); // hands-free khud sun raha hai — wake word ki zaroorat nahi
         bubble(T('🎧 Hands-free mode ON — ab main har jawab ke baad khud sunta rahunga. Bas boliye! "Stop listening" bolo toh band.', '🎧 Hands-free mode ON — I will keep listening after every answer. Just speak! Say "stop listening" to stop.'), 'bot');
         scheduleListen();
       } else {
         try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch { /* optional */ }
-        bubble(T('🎧 Hands-free mode OFF — ab sirf tap/type par jawab.', '🎧 Hands-free mode OFF — I will answer only on tap/type.'), 'bot');
+        bubble(T('🎧 Hands-free mode OFF — answers only on tap/type.', '🎧 Hands-free mode OFF — I will answer only on tap/type.'), 'bot');
         wakeResumeSoon(1200);
       }
     });

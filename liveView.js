@@ -63,7 +63,7 @@
     return out;
   }
   function breakdownHtml(list) {
-    if (!list.length) return '<p class="dim small">Type-wise detail is din ke liye nahi mili.</p>';
+    if (!list.length) return '<p class="dim small">Type-wise detail was not found for this day.</p>';
     const head = '<tr><th>Class</th><th class="num">Tags</th><th class="num">Naye issue</th><th class="num">Replace</th><th class="num">Chassis</th><th class="num">Wrong VRN</th><th class="num">Agents</th></tr>';
     return list.map(({ label, data }) => {
       const rows = Object.values(data.classes).sort((a, b) => classRank(a.cls) - classRank(b.cls) || a.cls.localeCompare(b.cls));
@@ -88,7 +88,7 @@
     const m = item.meta || {};
     const dateKey = String((m.snapshot && m.snapshot.date) || m.date || '').slice(0, 10);
     const sources = m.source === 'gv' ? ['GV Partner'] : m.source === 'ff' ? ['First Forward'] : ['First Forward', 'GV Partner'];
-    if (!dateKey) { host.innerHTML = '<p class="dim small">Is notification me date nahi hai — type-wise detail skip.</p>'; return; }
+    if (!dateKey) { host.innerHTML = '<p class="dim small">This notification has no date — type-wise detail skipped.</p>'; return; }
     let rows = [];
     try { rows = (await FF.store.need('daily')) || []; } catch { /* offline / query fail */ }
     if (!host.isConnected) return;
@@ -97,7 +97,7 @@
       .filter((x) => x.data.total > 0);
     host.innerHTML = list.length
       ? `${breakdownHtml(list)}<p class="dim small">Source: EIR ledger (${esc(U.labelDateKey ? U.labelDateKey(dateKey) : dateKey)}) · chassis = VRN type CHASSIS · wrong = WRONG VRN.</p>`
-      : '<p class="dim small">Is din ka row-level detail nahi mila (EIR me is date ka data nahi hai) — upar class-wise snapshot dekh lo.</p>';
+      : '<p class="dim small">Row-level detail for this day was not found (EIR has no data for this date) — see the class-wise snapshot above.</p>';
   }
 
   // ---- report notification: class-wise before → after ------------------------------------------
@@ -117,11 +117,11 @@
     const body = `
       <div class="kd-hero"><div><div class="kd-kicker">${esc(src)} · ${esc(now.date ? U.labelDateKey(now.date) : '')}</div>
         <div class="kd-big">${newTags > 0 ? '+' : ''}${fmt(newTags)} <small>tags</small></div>
-        <div class="kd-sub">${sameDay ? `Pehle ${fmt(prev.total)} the → ab <b>${fmt(now.total)}</b>` : `Naya din shuru: <b>${fmt(now.total)}</b> tags${prev.date ? ` (pichhla update ${esc(U.labelDateKey(prev.date))}: ${fmt(prev.total)})` : ''}`}</div></div>
+        <div class="kd-sub">${sameDay ? `Pehle ${fmt(prev.total)} the → ab <b>${fmt(now.total)}</b>` : `A new day has started: <b>${fmt(now.total)}</b> tags${prev.date ? ` (pichhla update ${esc(U.labelDateKey(prev.date))}: ${fmt(prev.total)})` : ''}`}</div></div>
         <div class="kd-vs">${esc(when(item.createdAt))}</div></div>
       <div class="kd-sec"><h4 class="kd-h">Class-wise kya badla</h4>
         <div class="kd-scroll"><table class="kd-tbl"><thead><tr><th>Class</th><th class="num">Pehle</th><th class="num">Ab</th><th class="num">Change</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="4" class="dim">Class detail available nahi hai.</td></tr>'}</tbody>
+        <tbody>${rows || '<tr><td colspan="4" class="dim">Class detail is not available.</td></tr>'}</tbody>
         <tfoot><tr class="kd-total"><td>Total</td><td class="num">${sameDay ? fmt(prev.total) : '—'}</td><td class="num">${fmt(now.total)}</td>${deltaCell(newTags)}</tr></tfoot></table></div></div>
       ${delta && delta.classes && Object.keys(delta.classes).length ? `<div class="kd-chips">${Object.entries(delta.classes).map(([k, v]) => `<span class="kd-chip ${v > 0 ? 'green' : 'red'}">${esc(k)} ${v > 0 ? '+' : ''}${fmt(v)}</span>`).join('')}</div>` : ''}
       <div class="kd-sec" data-lv-breakdown="1"><h4 class="kd-h">🔎 Class × tag type (chassis · replace · wrong VRN)</h4><p class="dim small">Detail load ho rahi hai…</p></div>
@@ -137,7 +137,7 @@
     const m = item.meta || {};
     const changes = Array.isArray(m.changes) ? m.changes : [];
     const perms = m.permissions || {};
-    const tbl = changes.length ? `<div class="kd-scroll tall"><table class="kd-tbl"><thead><tr><th>Field</th><th>Pehle</th><th>Ab</th></tr></thead><tbody>${changes.map((c) => `<tr><td><code>${esc(c.field)}</code></td><td class="dim">${esc(c.before)}</td><td><b>${esc(c.after)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="dim">Field-level detail is notification ke saath save nahi hui thi.</p>';
+    const tbl = changes.length ? `<div class="kd-scroll tall"><table class="kd-tbl"><thead><tr><th>Field</th><th>Pehle</th><th>Ab</th></tr></thead><tbody>${changes.map((c) => `<tr><td><code>${esc(c.field)}</code></td><td class="dim">${esc(c.before)}</td><td><b>${esc(c.after)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="dim">Field-level detail was not saved with this notification.</p>';
     const chips = (list, cls, sign) => (list || []).map((p) => `<span class="kd-chip ${cls}">${sign} ${esc(p)}</span>`).join('');
     const permHtml = (perms.added && perms.added.length) || (perms.removed && perms.removed.length)
       ? `<div class="kd-sec"><h4 class="kd-h">Access / permissions</h4><div class="kd-chips">${chips(perms.added, 'green', '+')}${chips(perms.removed, 'red', '−')}</div></div>` : '';
@@ -163,10 +163,10 @@
     const m = item.meta || {};
     const rows = Object.entries(m).filter(([k, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object')
       .map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(String(v))}</b></td></tr>`).join('');
-    const loc = m.location && m.location.lat ? `<p><a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(`${m.location.lat},${m.location.lng}`)}">📍 Map par dekho</a> <span class="dim small">±${fmt(m.location.accuracy)} m</span></p>` : '';
+    const loc = m.location && m.location.lat ? `<p><a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(`${m.location.lat},${m.location.lng}`)}">📍 View on the map</a> <span class="dim small">±${fmt(m.location.accuracy)} m</span></p>` : '';
     const body = `<p class="dim small">${esc(when(item.createdAt))}</p>
       <div class="kd-scroll"><table class="kd-tbl"><tbody>${rows || '<tr><td class="dim">No extra detail</td></tr>'}</tbody></table></div>${loc}
-      ${m.page ? `<p><a class="btn small" href="#/${esc(String(m.page).split('?')[0])}" data-lv-close>↗ Wahi page kholo</a></p>` : ''}
+      ${m.page ? `<p><a class="btn small" href="#/${esc(String(m.page).split('?')[0])}" data-lv-close>↗ Open the same page</a></p>` : ''}
       ${liveBtn(m.username, m.publicSessionId)}`;
     return { kicker: '🔔 Activity', title: item.title, sub: esc(item.body), body };
   }
@@ -196,11 +196,11 @@
     const p = (n, w) => String(n).padStart(w || 2, '0');
     return Number.isFinite(d.getTime()) ? `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}` : '—';
   };
-  /** Kitna fresh hai: <2.5s = live, <15s = thoda purana, warna stale. */
+  /** Kitna fresh hai: <2.5s = live, <15s = thoda old, warna stale. */
   function freshness(ts) {
     const lag = Math.max(0, Date.now() - Number(ts || 0));
     const cls = lag <= 2500 ? 'dot-on' : lag <= 15000 ? 'dot-stale' : 'dot-off';
-    const label = lag < 1000 ? 'abhi' : lag < 60000 ? `${(lag / 1000).toFixed(lag < 10000 ? 1 : 0)}s pehle` : `${Math.round(lag / 60000)}m pehle`;
+    const label = lag < 1000 ? 'abhi' : lag < 60000 ? `${(lag / 1000).toFixed(lag < 10000 ? 1 : 0)}s ago` : `${Math.round(lag / 60000)}m ago`;
     return { lag, cls, label };
   }
 
@@ -215,7 +215,7 @@
   function escClose(e) { if (e.key === 'Escape') stopWatch(); }
 
   function watch(username, options = {}) {
-    if (!FF.auth.isAdmin || !FF.auth.isAdmin()) { U.toast('Live view sirf admin ke liye hai', 'err'); return; }
+    if (!FF.auth.isAdmin || !FF.auth.isAdmin()) { U.toast('Live view is for admins only', 'err'); return; }
     stopWatch();
     FF.app.closeDrawer();
     live.user = String(username || '');
@@ -279,7 +279,7 @@
   }
 
   // ---- 🧠 Intent — user abhi kya kar raha hai (screen par hi ya kahin aur), sirf share hue page/click/search events se ----------
-  const PAGE_NOTE = { home: 'Home dekh raha hai', dashboard: 'Dashboard dekh raha hai', tagIssued: 'Tag issued report dekh raha hai', stock: 'Stock check kar raha hai', masterSearch: 'Master search me dhundh raha hai', tagRequest: 'Tag request bana / dekh raha hai', performance: 'Performance dekh raha hai', targets: 'Targets dekh raha hai', dispatchPlan: 'Dispatch plan dekh raha hai', settings: 'Settings me hai', reports: 'Reports dekh raha hai', tollDebit: 'Toll debit dekh raha hai' };
+  const PAGE_NOTE = { home: 'Viewing Home', dashboard: 'Viewing the Dashboard', tagIssued: 'Viewing the Tag issued report', stock: 'Checking stock', masterSearch: 'Searching in Master search', tagRequest: 'Creating / viewing a Tag request', performance: 'Viewing Performance', targets: 'Viewing Targets', dispatchPlan: 'Viewing the Dispatch plan', settings: 'Is in Settings', reports: 'Viewing Reports', tollDebit: 'Viewing Toll debit' };
   const agoS = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
   function pageLabel(page) {
     const id = String(page || '').replace(/^#?\/?/, '').split(/[?/]/)[0];
@@ -302,31 +302,31 @@
     if (!trail.length || trail[trail.length - 1] !== pg.label) trail.push(pg.label);
     const pageSince = (() => { for (let i = ev.length - 1; i >= 0; i--) if (ev[i].kind === 'page') return now - ev[i].at; return null; })();
     let head, tone = 'info';
-    const sigAge = now - Number(p.updatedAt || p.lastSeen || now);           // aakhri signal kitna purana — isse zyada kuch claim nahi karte
+    const sigAge = now - Number(p.updatedAt || p.lastSeen || now);           // aakhri signal kitna old — isse zyada kuch claim nahi karte
     const online = p.online !== false && sigAge < 35e3;
     const what = p.kind === 'personal' ? 'Link' : p.mirror === undefined && /^public:/.test(String(p.username || '')) ? 'Employee link' : 'Dashboard';
     const noShare = p.kind !== 'personal' && p.sharing === false;
-    if (!online) { head = `📴 ${what} abhi band / tab chhupa — aakhri signal ${agoS(sigAge)} pehle (is waqt kuch pata nahi, purani cheez nahi dikha rahe)`; tone = 'away'; }
-    else if (p.screenState === 'locked') { head = `🔒 PC lock hai — user device ke paas nahi`; tone = 'away'; }
-    else if (p.visible === false) { head = `🙈 ${what} tab par nahi hai — dusra tab / app chala raha hai (${agoS(p.awaySince ? now - p.awaySince : idle)} se)`; tone = 'away'; }
-    else if (p.focus === false && p.kind !== 'personal') { head = `🪟 ${what} dikh raha hai par window active nahi — dusri window / app par kaam kar raha hai (${agoS(p.awaySince ? now - p.awaySince : idle)} se)`; tone = 'idle'; }
-    else if (p.idleState === 'idle') { head = `💤 PC par 1 min+ se koi activity nahi (keyboard / mouse)`; tone = 'idle'; }
-    else if (noShare) { head = `🔒 ${what} khula hai (online) — par user ne live sharing allow nahi ki, isliye click / search nahi dikhte`; tone = 'info'; }
-    else if (p.overlay) { head = `🗂 ${p.overlay} khola hua hai`; tone = 'busy'; }
+    if (!online) { head = `📴 ${what} closed / tab hidden right now — last signal ${agoS(sigAge)} ago (nothing is known right now, not showing old data)`; tone = 'away'; }
+    else if (p.screenState === 'locked') { head = `🔒 The PC is locked — the user is not on the device`; tone = 'away'; }
+    else if (p.visible === false) { head = `🙈 ${what} is not on the tab — running another tab / app (${agoS(p.awaySince ? now - p.awaySince : idle)} ago)`; tone = 'away'; }
+    else if (p.focus === false && p.kind !== 'personal') { head = `🪟 ${what} is visible but the window is not active — working in another window / app (${agoS(p.awaySince ? now - p.awaySince : idle)} se)`; tone = 'idle'; }
+    else if (p.idleState === 'idle') { head = `💤 No activity on the PC for 1 min+ (keyboard / mouse)`; tone = 'idle'; }
+    else if (noShare) { head = `🔒 ${what} is open (online) — but the user has not allowed live sharing, so clicks / searches are not visible`; tone = 'info'; }
+    else if (p.overlay) { head = `🗂 ${p.overlay} is open`; tone = 'busy'; }
     else if (last && lastAge < 12e3) {
       const l = String(last.label || '');
-      head = last.kind === 'search' ? `🔍 "${l}" search kiya` : /\(typing\)/.test(l) ? `⌨️ ${l.replace(' (typing)', '')} me type kar raha hai` : last.kind === 'page' ? `📄 ${pageLabel(l || last.page).label} par gaya` : last.kind === 'kpi' ? `📊 ${l}` : last.kind === 'select' ? `🔽 Filter / option badla: ${l}` : last.kind === 'tab' ? `🪟 Tab badla: ${l}` : `👆 "${l}" dabaya`;
+      head = last.kind === 'search' ? `🔍 "${l}" search kiya` : /\(typing\)/.test(l) ? `⌨️ ${l.replace(' (typing)', '')} is typing in` : last.kind === 'page' ? `📄 ${pageLabel(l || last.page).label} went to` : last.kind === 'kpi' ? `📊 ${l}` : last.kind === 'select' ? `🔽 Filter / option badla: ${l}` : last.kind === 'tab' ? `🪟 Tab badla: ${l}` : `👆 "${l}" dabaya`;
       tone = 'busy';
-    } else if (idle > 30e3) { head = `💤 ${agoS(idle)} se kuch nahi kiya — ${pg.label} khula hai`; tone = 'idle'; }
+    } else if (idle > 30e3) { head = `💤 No activity for ${agoS(idle)} — ${pg.label} is open`; tone = 'idle'; }
     else head = `👀 ${PAGE_NOTE[pg.id] || `${pg.label} dekh raha hai`}`;
     if (p.kind === 'personal') { const st = p.state || {}; head = `🔗 Link visitor · ${(st.ch || 'all').toUpperCase()} · ${st.tab || 'overview'}${st.q ? ` · "${st.q}" search` : ''}`; }
     const vw = p.viewport && p.viewport.w, sc = p.scroll && p.scroll.h > 0 ? Math.min(100, Math.round((p.scroll.y / Math.max(1, p.scroll.h - ((p.viewport && p.viewport.h) || 800))) * 100)) : null;
     const chips = [
       ['📄 Page', pg.label],
       ...(pageSince != null ? [['⏱ Is page par', agoS(pageSince)]] : []),
-      ['💤 Idle', idle < 5e3 ? 'abhi active' : agoS(idle)],
-      ...(p.kind !== 'personal' && p.sharing ? [['🪟 Window', p.focus === false ? 'active nahi' : 'active']] : []),
-      ...(p.kind !== 'personal' && p.sharing ? [['🔒 PC', p.screenState === 'locked' ? 'lock' : p.idleState === 'idle' ? 'idle' : p.idleState === 'active' ? 'chal raha' : 'permission nahi']] : []),
+      ['💤 Idle', idle < 5e3 ? 'active now' : agoS(idle)],
+      ...(p.kind !== 'personal' && p.sharing ? [['🪟 Window', p.focus === false ? 'not active' : 'active']] : []),
+      ...(p.kind !== 'personal' && p.sharing ? [['🔒 PC', p.screenState === 'locked' ? 'lock' : p.idleState === 'idle' ? 'idle' : p.idleState === 'active' ? 'running' : 'no permission']] : []),
       ['🖥 Screen', p.kind === 'personal' ? (p.visible === false ? 'chhupa' : 'dikh raha') : p.visible === false ? 'tab chhupa' : 'dikh raha'],
       ...(vw ? [[vw < 700 ? '📱 Device' : '💻 Device', `${vw}×${(p.viewport && p.viewport.h) || '?'}`]] : []),
       ...(sc != null ? [['↕️ Scroll', `${sc}%`]] : [])
@@ -337,7 +337,7 @@
   function renderIntent(p) {
     const box = live.modal && U.$('#lv-intent', live.modal);
     if (!box) return;
-    if (!p) { box.innerHTML = '<div class="li-head away">😴 Abhi koi live signal nahi</div>'; return; }
+    if (!p) { box.innerHTML = '<div class="li-head away">😴 No live signal right now</div>'; return; }
     const it = intentOf(p);
     const c = it.counts;
     const html = `<div class="li-head ${esc(it.tone)}">${esc(it.head)}</div>
@@ -345,7 +345,7 @@
       <div class="li-counts" title="Pichhle 10 min">👆 ${c.click} click · 🔍 ${c.search} search · 📄 ${c.page} page · 🔽 ${c.select} filter${c.typing ? ` · ⌨️ ${c.typing} typing` : ''}</div>
       ${it.lastAction ? `<div class="li-line"><i>Aakhri action:</i> ${esc(it.lastAction)}</div>` : ''}
       ${it.searches.length ? `<div class="li-line"><i>Search:</i> ${it.searches.map((q) => `<code>${esc(q)}</code>`).join(' ')}</div>` : ''}
-      ${it.trail.length > 1 ? `<div class="li-line"><i>Raasta:</i> ${it.trail.map(esc).join(' → ')}</div>` : ''}`;
+      ${it.trail.length > 1 ? `<div class="li-line"><i>Route:</i> ${it.trail.map(esc).join(' → ')}</div>` : ''}`;
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
   }
 
@@ -369,7 +369,7 @@
   }
 
   function watchPublic(sessionId) {
-    if (!sessionId) { U.toast('Live session ID missing hai', 'err'); return; }
+    if (!sessionId) { U.toast('The live session ID is missing', 'err'); return; }
     return watch('Employee link visitor', { publicSessionId: String(sessionId) });
   }
 
@@ -393,8 +393,8 @@
     if (!p) {
       live.lastPerson = null;
       status.innerHTML = '<span class="presence-state">OFFLINE</span>';
-      pageEl.textContent = live.publicSessionId ? 'Employee link visit inactive ya expire ho gaya.' : 'Is user ki koi live activity nahi mili (app band hai ya sharing off hai).';
-      frame.hidden = true; blank.hidden = false; blank.textContent = '😴 Live activity available nahi hai'; cursor.hidden = true;
+      pageEl.textContent = live.publicSessionId ? 'The employee link visit is inactive or expired.' : 'No live activity found for this user (the app is closed or sharing is off).';
+      frame.hidden = true; blank.hidden = false; blank.textContent = '😴 Live activity is not available'; cursor.hidden = true;
       return;
     }
     live.lastPerson = p;
@@ -415,7 +415,7 @@
       clockBox.innerHTML = `<div class="notify-line muted" style="border-radius:10px;margin-top:10px"><b style="color:#e2e8f0">Personal link visitor</b><br>Channel: <b style="color:#5eead4">${esc(chName)}</b> · Tab: <b style="color:#5eead4">${esc(st.tab || 'overview')}</b>${st.q ? ` · Search: <b style="color:#fde047">${esc(st.q)}</b>` : ''}<br>${p.ip ? `IP: <b>${esc(p.ip)}</b><br>` : ''}Read-only mirror of the same report — cursor / typed values are not shared.</div>`;
     } else if (clockBox && live.publicSessionId) {
       const ids = Array.isArray(p.requestIds) ? p.requestIds.slice(0, 5).map(esc).join(', ') : '';
-      clockBox.innerHTML = `<div class="notify-line muted" style="border-radius:10px;margin-top:10px"><b style="color:#e2e8f0">Employee link activity</b><br>${p.sharing ? 'Live interaction sharing: <b style="color:#5eead4">employee opted in</b>' : 'Page Preview only: <b style="color:#facc15">visitor screen, cursor aur typed values share nahi ho rahe</b>'}<br>${ids ? `Request ID(s): <b>${ids}</b>` : 'Request IDs submission ke baad yahan dikhengi.'}</div>`;
+      clockBox.innerHTML = `<div class="notify-line muted" style="border-radius:10px;margin-top:10px"><b style="color:#e2e8f0">Employee link activity</b><br>${p.sharing ? 'Live interaction sharing: <b style="color:#5eead4">employee opted in</b>' : 'Page Preview only: <b style="color:#facc15">visitor screen, cursor aur typed values share nahi ho rahe</b>'}<br>${ids ? `Request ID(s): <b>${ids}</b>` : 'Request IDs will appear here after submission.'}</div>`;
     } else if (clockBox) {
       const ffLoad = FF.store && FF.store.loadedAt ? exactClock(FF.store.loadedAt) : '—';
       const gvLoad = FF.gv && FF.gv.loadedAt ? exactClock(FF.gv.loadedAt) : '—';
@@ -431,7 +431,7 @@
       </div>`;
     }
     m.classList.toggle('is-live', !!(online && p.active));
-    pageEl.textContent = p.kind === 'personal' ? `${p.title || ''} · ${((p.state || {}).ch || 'all').toUpperCase()} · ${(p.state || {}).tab || 'overview'}${(p.state || {}).q ? ` · "${(p.state || {}).q}"` : ''}` : `${p.title || ''} · #/${p.page || ''}${p.sharing ? ' · Live Share ON' : ' · Preview only — visitor ka actual screen data nahi'}`;
+    pageEl.textContent = p.kind === 'personal' ? `${p.title || ''} · ${((p.state || {}).ch || 'all').toUpperCase()} · ${(p.state || {}).tab || 'overview'}${(p.state || {}).q ? ` · "${(p.state || {}).q}"` : ''}` : `${p.title || ''} · #/${p.page || ''}${p.sharing ? ' · Live Share ON' : ' · Preview only — visitor ka actual screen no data'}`;
     fit(p);
     // page mirror
     const page = String(p.page || 'home').replace(/^#?\/?/, '');
@@ -459,10 +459,10 @@
     }
     frame.hidden = !live.mirror;
     blank.hidden = live.mirror && p.page;
-    if (!live.mirror) blank.textContent = 'Page mirror off — sirf cursor + actions dikh rahe hain';
+    if (!live.mirror) blank.textContent = 'Page mirror off — only the cursor + actions are visible';
     syncScroll(p);
     // overlay (drawer / popup the user has open)
-    overlay.hidden = !p.overlay; overlay.textContent = p.overlay ? `🗂 User ne khola hai: ${p.overlay}` : '';
+    overlay.hidden = !p.overlay; overlay.textContent = p.overlay ? `🗂 Opened by the user: ${p.overlay}` : '';
     // cursor
     if (p.pointer && online) {
       cursor.hidden = false;

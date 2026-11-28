@@ -6,7 +6,7 @@
      • Dono me     : current month ka din-wise stacked bar chart (VC4 / VC20 / VC5+), hover par din ka split +
                      us din tak ka run-rate, dashed run-rate line aur last month ki line.
    FF aur GV dono ke liye — rows FF.masterProfile.insightRows(pr) se aati hain (FF: EIR daily · GV: GV Master by TL ID),
-   isliye numbers profile ke baaki numbers wale hi source se bante hain. UI English (site ka default). */
+   isliye numbers profile ke remaining numbers wale hi source se bante hain. UI English (site ka default). */
 window.FF = window.FF || {};
 (function (FF) {
   'use strict';
@@ -422,14 +422,14 @@ window.FF = window.FF || {};
     const cls = v > 0 ? 'up' : v < 0 ? 'dn' : 'eq';
     return `<span class="pf-gc ${cls}" title="${esc(tip || '')}">${v > 0 ? '▲' : v < 0 ? '▼' : '•'} ${v > 0 ? '+' : ''}${v}% <small>${esc(label)}</small></span>`;
   };
-  /** Status ke saath: same-days growth % + FULL month % (is mahine ka projected vs poora pichhla mahina). */
+  /** Status ke saath: same-days growth % + FULL month % (this month ka projected vs poora last month). */
   function growthHtml(pr) {
     try {
       if (!pr || !FF.masterProfile || !FF.masterProfile.insightRows) return '';
       const an = analyze(pr); if (!an.ready && !an.rowCount) return '';
       const lastTotal = an.monthTot.last.t;
       const full = lastTotal > 0 ? ((an.projected - lastTotal) / lastTotal) * 100 : null;
-      const html = chip(an.growth, `same ${an.cutDay} days`, 'This month ke pehle din vs pichhle mahine ke utne hi din') + chip(full, 'full month', `Projected ${fmt(an.projected)} vs pichhla poora mahina ${fmt(lastTotal)}`);
+      const html = chip(an.growth, `same ${an.cutDay} days`, 'The first days of this month vs the same number of days in previous months') + chip(full, 'full month', `Projected ${fmt(an.projected)} vs the whole of last month ${fmt(lastTotal)}`);
       return html ? `<span class="pf-gcs">${html}</span>` : '';
     } catch { return ''; }
   }
@@ -438,7 +438,7 @@ window.FF = window.FF || {};
       if (!pr || !FF.masterProfile || !FF.masterProfile.insightRows) return '';
       const ch = (o && o.ch) || pr.ch || 'ff';
       const an = analyze(pr);
-      if (!an.ready && !an.rowCount) return '<section class="pf pf-wait" role="status">⏳ Profile stats load ho rahe hain…</section>';
+      if (!an.ready && !an.rowCount) return '<section class="pf pf-wait" role="status">⏳ Profile stats loading…</section>';
       const key = keyOf(pr); REG.set(key, pr);
       const t = an.monthTot, lastTotal = t.last.t;
       const full = lastTotal > 0 ? ((an.projected - lastTotal) / lastTotal) * 100 : null;
@@ -472,11 +472,11 @@ window.FF = window.FF || {};
       if (!pr || !FF.payslip || !FF.payslip.infoFor || !FF.payslip.idsOf) { el.innerHTML = ''; continue; }
       FF.payslip.infoFor({ ids: FF.payslip.idsOf(pr), name: pr.name || '' }).then((d) => {
         if (!el.isConnected) return;
-        if (!d) { el.innerHTML = '<span class="dim small">🏦 Payout data abhi nahi mila (Home → 💰 Payout refresh)</span>'; return; }
+        if (!d) { el.innerHTML = '<span class="dim small">🏦 Payout data not found yet (Home → 💰 Payout refresh)</span>'; return; }
         const m0 = d.maxes.find((m) => m.vc4max > 0);
-        const maxHtml = m0 ? `<span class="pf-mx"><small>${esc(String(m0.label).replace(/ (\d{4})$/, " '$1").replace(/'20/, "'"))}</small><b>₹${fmt(m0.vc4max, m0.vc4max % 1 ? 2 : 0)} <small>/ tag</small></b>${m0.vc4n > 1 && m0.vc4mode && m0.vc4mode !== m0.vc4max ? `<small class="dim" title="Team ke agents ke alag alag rate hote hain; yahan sabse bada dikh raha hai">highest · ${fmt(m0.vc4maxN)} of ${fmt(m0.vc4n)} agents · most agents ₹${fmt(m0.vc4mode)} (${fmt(m0.vc4modeN)})</small>` : ''}</span>` : '<span class="dim small">VC4 max-issuance rate sheet me nahi mila</span>';
+        const maxHtml = m0 ? `<span class="pf-mx"><small>${esc(String(m0.label).replace(/ (\d{4})$/, " '$1").replace(/'20/, "'"))}</small><b>₹${fmt(m0.vc4max, m0.vc4max % 1 ? 2 : 0)} <small>/ tag</small></b>${m0.vc4n > 1 && m0.vc4mode && m0.vc4mode !== m0.vc4max ? `<small class="dim" title="Agents in the team have different rates; the highest is shown here">highest · ${fmt(m0.vc4maxN)} of ${fmt(m0.vc4n)} agents · most agents ₹${fmt(m0.vc4mode)} (${fmt(m0.vc4modeN)})</small>` : ''}</span>` : '<span class="dim small">VC4 max-issuance rate sheet not found in</span>';
         el.innerHTML = `<div class="pf-pr"><div class="pf-pt">🏅 VC4 rate with max issuance <small class="dim">(last month)</small></div><div class="pf-mxs">${maxHtml}</div></div>
-          <div class="pf-pr pf-acct"><div class="pf-pt">🏦 Account details <small class="dim">${d.role === 'agent' ? `· paid via ${esc(d.payee)}` : d.payee ? `· ${esc(d.payee)}` : ''}</small></div><div class="pf-bks">${d.bank ? bankHtml(d.bank) : '<span class="dim small">Bank details sheet me nahi mili</span>'}</div></div>`;
+          <div class="pf-pr pf-acct"><div class="pf-pt">🏦 Account details <small class="dim">${d.role === 'agent' ? `· paid via ${esc(d.payee)}` : d.payee ? `· ${esc(d.payee)}` : ''}</small></div><div class="pf-bks">${d.bank ? bankHtml(d.bank) : '<span class="dim small">Bank details were not found in the sheet</span>'}</div></div>`;
       }).catch(() => { el.__pfDone = false; if (el.isConnected) el.innerHTML = ''; });
     }
   }

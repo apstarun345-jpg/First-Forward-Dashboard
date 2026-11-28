@@ -78,7 +78,7 @@ window.FF = window.FF || {};
   function suggestDays() {
     try { return Number(FF.config && FF.config.features && FF.config.features.suggestDays) || 15; } catch { return 15; }
   }
-  /** Kaise dikhaye — 'both' (default: stock − aur bina stock dono) | 'net' | 'gross'. */
+  /** How dikhaye — 'both' (default: stock − aur bina stock dono) | 'net' | 'gross'. */
   function suggestMode() {
     try {
       const m = FF.config && FF.config.features && FF.config.features.suggestMode;
@@ -102,7 +102,7 @@ window.FF = window.FF || {};
       Isliye 1 tareekh ko run-rate, Required, WITH / W/O stock dispatch sab ~30× bade aate the.
         FF (T+1 data) → din = jis din tak FF ka data aaya (EIR latest / REPORT ka 7-day header), kabhi
                         (aaj − 1) se aage nahi. 1 Oct → 30 Sep → 30 din, data month = September.
-        GV (live)     → data month = is month → max(1, aaj − 1) (GV sheet jaisa) · aaj abhi GV data nahi aaya
+        GV (live)     → data month = is month → max(1, aaj − 1) (GV sheet jaisa) · aaj abhi GV no data aaya
                         aur pichhla month hi latest hai (1 tareekh subah) → us month ke poore din.
       runRateDays(now?, ch?) · runRate(issued, ch?) — ch: 'ff' (default) | 'gv'. */
   const DAY_MS = 86400e3;
@@ -206,7 +206,7 @@ window.FF = window.FF || {};
     const today = sod(now);
     const latest = gvLatest(force);
     let date = latest && latest <= today ? latest : today;
-    // v3.125.28 — Mahine ki 1 tareekh: run-rate ke liye "aaj − 1" = 0 din → pichhla poora mahina hi basis (site ka report month).
+    // v3.125.28 — Mahine ki 1 tareekh: run-rate ke liye "aaj − 1" = 0 din → the whole of last month hi basis (site ka report month).
     if (today.getDate() === 1) { const y = new Date(today); y.setDate(0); date = y; }
     const sameMonth = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth();
     const days = sameMonth ? Math.max(1, today.getDate() - 1) : date.getDate();
@@ -246,9 +246,9 @@ window.FF = window.FF || {};
     const days = Number(((FF.util && FF.util.runRateDays) || runRateDays)(now, ch)) || 1;
     return (Number(issued) || 0) / Math.max(1, days);
   }
-  /** 📅 FF basis (REPORT / EIR) — purana naam; ab month-aware. */
+  /** 📅 FF basis (REPORT / EIR) — old naam; ab month-aware. */
   function reportBasis(opts) { return channelBasis('ff', opts); }
-  /** 📅 Channel-wise basis — 'gv' (ya 'GV Partner') = LIVE · baaki sab (FF) = kal tak ka data. */
+  /** 📅 Channel-wise basis — 'gv' (ya 'GV Partner') = LIVE · remaining sab (FF) = kal tak ka data. */
   function channelBasis(ch, opts) {
     const o = opts || {};
     const b = dataBasis(ch, o);
@@ -264,7 +264,7 @@ window.FF = window.FF || {};
     const thisMonth = bb.ym === ymKey(new Date());
     return live
       ? `Live data — aaj tak ka data (${esc(bb.shortLabel)}) · run-rate ÷ ${bb.days} din (aaj − 1)${thisMonth ? '' : ` · ${esc(labelYM(bb.ym))} ka poora data`}`
-      : `Data till ${esc(bb.shortLabel)} — aaj ka data kal aata hai, isliye run-rate ${bb.days} din ka${thisMonth ? '' : ` (${esc(labelYM(bb.ym))} ka poora mahina)`}`;
+      : `Data till ${esc(bb.shortLabel)} — today data arrives tomorrow, isliye run-rate ${bb.days} din ka${thisMonth ? '' : ` (${esc(labelYM(bb.ym))} ka poora mahina)`}`;
   }
   /** 🔮 Month-end projection: (issued ÷ basis din) × us month ke din. */
   function projectMonthEnd(issued, elapsed, ym) {
@@ -363,7 +363,7 @@ window.FF = window.FF || {};
   }
   function ymKey(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; }
   /** 📅 v3.125.28 — Report date = aaj − lag (EIR / bank report 1 din peeche aati hai). 1 Nov ko report 31 Oct tak → "current month" = October.
-   *  Poori site me "is mahine" ka matlab yahi hai (FF.config.ffIssuanceLagDays, default 1). */
+   *  Poori site me "this month" ka matlab yahi hai (FF.config.ffIssuanceLagDays, default 1). */
   function reportDate(now) {
     const d = now instanceof Date ? new Date(now) : new Date();
     const lag = Math.max(0, Number(typeof FF !== 'undefined' && FF.config && FF.config.ffIssuanceLagDays != null ? FF.config.ffIssuanceLagDays : 1) || 0);
@@ -530,7 +530,7 @@ window.FF = window.FF || {};
     let el = $('#toast');
     if (!el) { el = h('<div id="toast" class="toast" hidden></div>'); document.body.appendChild(el); }
     // v3.125.550 — temporary server / network errors toast me kabhi raw (HTTP 429 / fetch failed) nahi
-    if ((kind === 'err' || kind === 'warn' || kind === 'error') && /HTTP\s*(429|5\d\d)|\b429\b|Failed to fetch|NetworkError|Load failed|did not load|timed out/i.test(String(message))) { message = '⏳ Server thoda busy hai — thodi der me khud ho jayega'; kind = 'warn'; }
+    if ((kind === 'err' || kind === 'warn' || kind === 'error') && /HTTP\s*(429|5\d\d)|\b429\b|Failed to fetch|NetworkError|Load failed|did not load|timed out/i.test(String(message))) { message = '⏳ The server is a bit busy — it will complete on its own shortly'; kind = 'warn'; }
     el.textContent = message;
     el.className = `toast ${kind || ''}`;
     const act = opts && opts.action;
@@ -546,7 +546,7 @@ window.FF = window.FF || {};
   }
   // ---- 🌀 loaders (v3.31) — alag-alag style, hamesha animate (Reduce motion me bhi; CSS dekho) ----------
   const LOADER_STYLES = ['ring', 'dots', 'bars', 'pulse', 'tag', 'orbit'];
-  const LOADER_LABELS = { mix: 'Mix — har baar naya style', ring: 'Ring (do ghoomte arcs)', dots: 'Dots (uchhalte)', bars: 'Bars (equalizer)', pulse: 'Pulse (radar)', tag: 'FASTag scan', orbit: 'Orbit (satellites)' };
+  const LOADER_LABELS = { mix: 'Mix — a new style every time', ring: 'Ring (do ghoomte arcs)', dots: 'Dots (uchhalte)', bars: 'Bars (equalizer)', pulse: 'Pulse (radar)', tag: 'FASTag scan', orbit: 'Orbit (satellites)' };
   const LOADER_INNER = {
     ring: '<i></i><i></i>',
     dots: '<i></i><i></i><i></i>',
@@ -612,9 +612,9 @@ window.FF = window.FF || {};
     const raw = err && err.message ? err.message : String(err);
     // v3.125.550 — technical / temporary errors (429, 5xx, network, "Data did not load") user ko kabhi nahi dikhte: friendly line + khud dobara try.
     const temp = /429|50\d|busy|timeout|timed out|fetch|network|did not load|failed to|abort|load nahi|temporar|try again|retry/i.test(raw) || Number(err && err.status) >= 429;
-    const msg = temp ? 'Data thodi der me aa jayega — khud dobara try ho raha hai…' : raw;
-    const title = temp ? '⏳ Data aa raha hai' : '⚠️ Data load nahi hua';
-    return `<div class="error-box${temp ? ' eb-soft' : ''}"><div class="error-title">${title}</div><div class="error-msg">${esc(msg)}</div>${retryAttr ? `<button class="btn" ${retryAttr}${temp ? ' data-eb-auto="1"' : ''}>${temp ? 'Abhi dobara try' : 'Retry'}</button>` : ''}</div>`;
+    const msg = temp ? 'Data will arrive shortly — retrying automatically…' : raw;
+    const title = temp ? '⏳ Data is loading' : '⚠️ Data did not load';
+    return `<div class="error-box${temp ? ' eb-soft' : ''}"><div class="error-title">${title}</div><div class="error-msg">${esc(msg)}</div>${retryAttr ? `<button class="btn" ${retryAttr}${temp ? ' data-eb-auto="1"' : ''}>${temp ? 'Try again now' : 'Retry'}</button>` : ''}</div>`;
   }
   // auto-retry: soft error box ka retry button khud dabta hai (max 6 baar, 4 s ke antar)
   try {
@@ -628,8 +628,8 @@ window.FF = window.FF || {};
   function emptyState(opts) {
     const o = opts || {};
     const icon = o.icon || '🔍';
-    const title = o.title || 'Koi data nahi mila';
-    const desc = o.desc || 'Filter badal kar ya search query clear karke dobara try karein.';
+    const title = o.title || 'No data found';
+    const desc = o.desc || 'Change the filter or clear the search query and try again.';
     const act = o.action ? `<button type="button" class="btn btn-sm primary empty-btn" ${o.action.attr || ''}>${esc(o.action.label || 'Clear Filters')}</button>` : '';
     return `<div class="empty-state" role="status" data-icon="${esc(icon)}">
       <span class="empty-icon" aria-hidden="true">${icon}</span>
@@ -786,7 +786,7 @@ window.FF = window.FF || {};
   function withDownloadContext(ctx, fn) { dlContextOverride = String(ctx || ''); try { return fn(); } finally { dlContextOverride = ''; } }
   function downloadBlob(filename, blob) {
     const name = niceFileName(filename);
-    if (!blob) throw new Error('Download file data nahi mila');
+    if (!blob) throw new Error('No data found for the download file');
     downloadStatus('Downloading…', name, false);
 
     // URL.createObjectURL accepts Blob/File; coerce other common binary values safely.
@@ -951,7 +951,7 @@ window.FF = window.FF || {};
     function render() {
       if (!list.length) {
         active = -1;
-        box.innerHTML = '<div class="suggest-empty">Koi match nahi</div>';
+        box.innerHTML = '<div class="suggest-empty">No match</div>';
         input.removeAttribute('aria-activedescendant');
         show(); return;
       }
@@ -1058,7 +1058,7 @@ window.FF = window.FF || {};
     // ⚡ v3.60 — ye listener window par CAPTURE me lagta hai, matlab page ke kisi bhi scrollable
     // hisse (tables, drawers) par scroll hote hi chalta hai. Pehle har event par place() →
     // getBoundingClientRect() (forced layout) hota tha: jitne suggest/multiselect filter utna zyada
-    // scroll leg. Ab: popup band ho to kuch nahi, khula ho to ek frame me ek baar reposition.
+    // scroll leg. Ab: popup band ho to nothing, khula ho to ek frame me ek baar reposition.
     let vpQueued = false;
     const viewportChange = () => {
       if (destroyed || !input.isConnected) { destroy(); return; }
@@ -1201,7 +1201,7 @@ window.FF = window.FF || {};
         const v = String(it.value);
         const on = set.has(v);
         return `<label class="msel-item ${esc(it.cls || '')} ${on ? 'on' : ''}"><input type="checkbox" value="${esc(v)}" ${on ? 'checked' : ''}><span class="msel-ico">${esc(it.icon || '')}</span><span class="msel-txt">${esc(it.label)}</span>${it.count != null ? `<b class="msel-n">${esc(fmt(it.count))}</b>` : ''}</label>`;
-      }).join('') : '<div class="msel-empty">Koi option nahi mila</div>'}</div>`;
+      }).join('') : '<div class="msel-empty">No option found</div>'}</div>`;
       foot.innerHTML = `<button type="button" class="msel-mini" data-msel="all">✓ ${esc(o.allLabel === 'All' ? 'Select all' : o.allLabel)}</button><button type="button" class="msel-mini" data-msel="none">✕ ${esc(o.noneLabel)}</button><button type="button" class="btn small primary" data-msel="done">Done</button>`;
       const input = body.querySelector('.msel-q');
       if (input && document.activeElement !== input) {
@@ -1366,7 +1366,7 @@ window.FF = window.FF || {};
   function printReport(opts) {
     const o = opts || {};
     const w = window.open('', '_blank');
-    if (!w) { toast('Popup block ho gaya — browser se popup allow karo.', 'err'); return; }
+    if (!w) { toast('The popup was blocked — allow popups in the browser.', 'err'); return; }
     const brand = (FF.config && FF.config.brand) || 'Dashboard';
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.title || 'Report')}</title><style>
       body { font-family: Inter, "Segoe UI", system-ui, sans-serif; color: #0f172a; margin: 28px; font-size: 12.5px; }
@@ -1418,8 +1418,8 @@ window.FF = window.FF || {};
       if (same) return activeVoice.rec;
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { toast('🗣 Voice search is browser me supported nahi hai — latest Chrome/Edge try karo.', 'warn'); return null; }
-    if (window.isSecureContext === false) { toast('Mic ke liye secure HTTPS connection chahiye.', 'err'); return null; }
+    if (!SR) { toast('🗣 Voice search is not supported in this browser — try the latest Chrome/Edge.', 'warn'); return null; }
+    if (window.isSecureContext === false) { toast('The mic needs a secure HTTPS connection.', 'err'); return null; }
     try {
       const rec = new SR();
       let gotResult = false;
@@ -1432,20 +1432,20 @@ window.FF = window.FF || {};
           button.classList.remove('listening');
           button.setAttribute('aria-pressed', 'false');
           button.removeAttribute('aria-busy');
-          button.title = button.dataset.voiceTitle || '🗣 Bol ke search karo';
+          button.title = button.dataset.voiceTitle || '🗣 Search by voice';
         }
         if (o.onEnd) { try { o.onEnd(gotResult); } catch { /* listener error */ } }
         if (activeVoice && activeVoice.rec === rec) activeVoice = null;
       };
       if (button) {
-        button.dataset.voiceTitle = button.title || '🗣 Bol ke search karo';
+        button.dataset.voiceTitle = button.title || '🗣 Search by voice';
         button.classList.add('listening');
         button.setAttribute('aria-pressed', 'true');
         button.setAttribute('aria-busy', 'true');
-        button.title = 'Sun raha hoon… dobara dabao to stop';
+        button.title = 'Listening… press again to stop';
       }
       activeVoice = { rec, button };
-      toast(hint || '🎤 Bolo… sun raha hoon', 'info');
+      toast(hint || '🎤 Speak… listening', 'info');
       rec.onresult = (e) => {
         let interim = '', finalText = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -1462,11 +1462,11 @@ window.FF = window.FF || {};
       };
       rec.onerror = (e) => {
         const code = e && e.error;
-        if (code === 'not-allowed' || code === 'service-not-allowed') toast('Mic permission blocked hai — address bar ke 🔒 icon se Microphone Allow karo.', 'err');
-        else if (code === 'audio-capture') toast('Microphone nahi mila — device/browser mic setting check karo.', 'err');
-        else if (code === 'network') toast('Voice service network se connect nahi hui — internet check karke retry karo.', 'warn');
-        else if (code === 'no-speech') toast('Kuch sunai nahi diya — dobara try karo.', 'warn');
-        else if (code !== 'aborted') toast('Awaaz samajh nahi aayi — dobara try karo.', 'warn');
+        if (code === 'not-allowed' || code === 'service-not-allowed') toast('Mic permission is blocked — allow Microphone from the 🔒 icon in the address bar.', 'err');
+        else if (code === 'audio-capture') toast('Microphone not found — check the device/browser mic setting.', 'err');
+        else if (code === 'network') toast('The voice service could not connect to the network — check the internet and retry.', 'warn');
+        else if (code === 'no-speech') toast('Heard nothing — try again.', 'warn');
+        else if (code !== 'aborted') toast('Could not understand the voice — try again.', 'warn');
       };
       rec.onend = () => { cleanup(); if (!gotResult && o.onEmpty) o.onEmpty(); };
       if (!o.dictation) rec.onspeechend = () => { try { rec.stop(); } catch { /* ending */ } };
@@ -1475,7 +1475,7 @@ window.FF = window.FF || {};
     } catch {
       if (button) { button.classList.remove('listening'); button.setAttribute('aria-pressed', 'false'); button.removeAttribute('aria-busy'); }
       activeVoice = null;
-      toast('Voice search start nahi ho paya — mic permission check karo.', 'err');
+      toast('Voice search could not start — check the mic permission.', 'err');
       return null;
     }
   }
@@ -1522,7 +1522,7 @@ window.FF = window.FF || {};
     const sr = Number(sampleRate) > 0 ? Number(sampleRate) : 8000;
     const pcm = Float32Array.from(samples || []);
     const seconds = pcm.length / sr;
-    if (pcm.length < sr * 0.4) return { ok: false, reason: 'Sample bahut chhota hai — kam se kam 2–3 second ki awaaz record/upload karo.', seconds };
+    if (pcm.length < sr * 0.4) return { ok: false, reason: 'The sample is too short — record/upload at least 2–3 seconds of voice.', seconds };
     const win = Math.max(16, Math.round(sr * 0.04)); // 40 ms
     const hop = Math.max(8, Math.round(sr * 0.02));  // 20 ms hop
     const energies = [];
@@ -1534,7 +1534,7 @@ window.FF = window.FF || {};
     const sortedE = energies.slice().sort((a, b) => a - b);
     const medianE = sortedE[Math.floor(sortedE.length / 2)] || 0;
     const peakE = sortedE[Math.floor(sortedE.length * 0.95)] || 0;
-    if (peakE < 0.008) return { ok: false, reason: 'Sample me awaaz nahi mili — mic ke paas bol kar record karo ya clear audio file upload karo.', seconds };
+    if (peakE < 0.008) return { ok: false, reason: 'No voice found in the sample — speak into the mic and record, or upload a clear audio file.', seconds };
     const voiceFloor = Math.max(0.012, peakE * 0.22);
 
     // ---- pitch: har voiced frame par normalized autocorrelation ----
@@ -1595,8 +1595,8 @@ window.FF = window.FF || {};
   /** Browser path: audio file/recorded blob → decode → analyzePcm (8kHz analysis rate). */
   async function analyzeVoiceBlob(blob) {
     const AC = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
-    if (!AC) throw new Error('Audio decoding is browser me support nahi hai — Chrome/Edge try karo.');
-    if (!blob || !blob.size) throw new Error('Audio data khali hai — dobara record/upload karo.');
+    if (!AC) throw new Error('Audio decoding is not supported in this browser — try Chrome/Edge.');
+    if (!blob || !blob.size) throw new Error('The audio data is empty — record/upload again.');
     const ctx = new AC();
     try {
       // Kuch browsers gesture ke turant baad AudioContext suspended rakhte hain — decode se pehle resume.
@@ -1627,10 +1627,10 @@ window.FF = window.FF || {};
     const md = (typeof navigator !== 'undefined') ? navigator.mediaDevices : null;
     if (!md || typeof md.getUserMedia !== 'function') {
       throw new Error((typeof window !== 'undefined' && window.isSecureContext === false)
-        ? 'Mic ke liye HTTPS (secure connection) chahiye — site https par kholo.'
-        : 'Is browser me mic recording support nahi hai — latest Chrome/Edge try karo.');
+        ? 'The mic needs HTTPS (a secure connection) — open the site over https.'
+        : 'Mic recording is not supported in this browser — try the latest Chrome/Edge.');
     }
-    if (typeof window === 'undefined' || typeof window.MediaRecorder !== 'function') throw new Error('MediaRecorder support nahi hai — latest Chrome/Edge/Firefox try karo.');
+    if (typeof window === 'undefined' || typeof window.MediaRecorder !== 'function') throw new Error('MediaRecorder is not supported — try the latest Chrome/Edge/Firefox.');
     const stream = await md.getUserMedia({ audio: true });
     const chunks = [];
     const pcmParts = [];
@@ -1687,7 +1687,7 @@ window.FF = window.FF || {};
       return { ...res, duration: cap.seconds || res.seconds || 0 };
     }
     if (cap && cap.blob) return analyzeVoiceBlob(cap.blob);
-    throw new Error('Recording ka audio data nahi mila — mic permission check kar ke dobara try karo.');
+    throw new Error('No audio data found in the recording — check the mic permission and try again.');
   }
 
   // ---- 👂 Wake word ("Hey Gems" style) — transcript me fuzzy match ------------------------------

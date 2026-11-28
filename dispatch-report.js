@@ -58,7 +58,7 @@ export function loadFfDispatchRows(table, settings = {}) {
   const addLabels = labels.some((x) => /agent profile/i.test(x)) || Number(table.parsedNumHeaders) > 0;
   if (addLabels) grid.unshift(Array.from({ length: width }, (_, i) => labels[i] || ''));
   const headerIndex = grid.findIndex((row, i) => i < 8 && row.some((cell) => /agent profile/i.test(String(cell || ''))));
-  if (headerIndex < 0) throw new Error('FF REPORT ka Agent Profile header nahi mila; scheduled dispatch email nahi bana.');
+  if (headerIndex < 0) throw new Error('FF REPORT ka Agent Profile header not found; scheduled dispatch email nahi bana.');
   const header = grid[headerIndex];
   const c = {
     agentId: sectionStart(header, /agent profile/i, 0, 0),

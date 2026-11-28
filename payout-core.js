@@ -1,7 +1,7 @@
 // 💰 v3.125.230 — IDFC payout (APN sheet) + FNF (payment release) parsing — pure functions (server + tests).
-// APN sheet  : har mahine ka tab ("Oct 26"), row 2 = headers. Har row = ek agent; "Agent/TL ID" (APN####) = payee.
-// FNF sheet  : har mahine ka tab ("Oct 26"), row 1 = headers. Har row = ek payee (APN ID): gross, TDS, final, releasing, REMARKS (Processed / Hold / Processing), UTR.
-// Columns mahine-mahine badalte hain (Jul aur pehle 62 col, Aug se 72) → har field header NAAM se dhoondha jata hai.
+// APN sheet  : har months ka tab ("Oct 26"), row 2 = headers. Har row = ek agent; "Agent/TL ID" (APN####) = payee.
+// FNF sheet  : har months ka tab ("Oct 26"), row 1 = headers. Har row = ek payee (APN ID): gross, TDS, final, releasing, REMARKS (Processed / Hold / Processing), UTR.
+// Columns months-months badalte hain (Jul aur pehle 62 col, Aug se 72) → har field header NAAM se dhoondha jata hai.
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -94,7 +94,7 @@ const SUMS = ['iss_vc4', 'iss_vc20', 'iss_rest', 'iss_total', 'rep_vc4', 'rep_vc
   'salary', 'pen_scanned', 'secugen', 'pen_unaffixed', 'bonus', 'opening', 'final_open', 'final'];
 
 /**
- * Ek mahine me is insaan (agent ya TL/payee) ki payout nikaalo.
+ * Ek months me is insaan (agent ya TL/payee) ki payout nikaalo.
  * want: { ids: [..], name } — ids me agent ID / new ID / user ID / APN payee ID kuch bhi.
  */
 export function matchMonth(apn, fnf, want) {

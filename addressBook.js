@@ -1,5 +1,5 @@
 /* 📍 Agents Address (v3.125.312) — Management. FF / GV channel filter · multi-field multi-search · file upload (pdf / excel / csv / text / paste).
-   Data server me safe: tag-request address pehle, phir Address tab. Upload kabhi purani value nahi mitata. */
+   Data server me safe: tag-request address ago, phir Address tab. Upload kabhi purani value nahi mitata. */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {
@@ -22,7 +22,7 @@ FF.pages = FF.pages || {};
     st.busy = true;
     const snap = isDefault() ? snapGet() : null;
     if (!st.data && snap) { st.data = snap.d; st.fromSnap = snap.at; paint(root); }
-    if (st.data && box.firstChild) box.style.opacity = '.55'; else box.innerHTML = `<div class="abx-skel">${['b', 'g', 'r', 'a', 'o', 'p', 't'].map((c) => `<span class="abx-sk sk-${c}"></span>`).join('')}</div><div class="abx-skrow"></div><div class="abx-skrow short"></div><div class="abx-skt">Agents ka data aa raha hai…</div>`;
+    if (st.data && box.firstChild) box.style.opacity = '.55'; else box.innerHTML = `<div class="abx-skel">${['b', 'g', 'r', 'a', 'o', 'p', 't'].map((c) => `<span class="abx-sk sk-${c}"></span>`).join('')}</div><div class="abx-skrow"></div><div class="abx-skrow short"></div><div class="abx-skt">Loading agents data…</div>`;
     const qs = `kf=${encodeURIComponent(st.kf || '')}&channel=${st.channel}&fields=${st.fields.join(',')}&q=${encodeURIComponent(st.q)}&limit=${st.view === 'map' ? 5000 : 300}${st.multi ? '&multi=1' : ''}${st.view === 'map' ? '&geo=1' : ''}`;
     let lastErr = null, got = false;
     for (let i = 0; i < 5 && !got; i++) {
@@ -52,11 +52,11 @@ FF.pages = FF.pages || {};
     const rows = st.view === 'map' ? (d.rows || []).slice(0, 300) : (st.newOnly ? (d.rows || []).filter(isNew) : (d.rows || []));   // map me poori list pin banti hai, table sirf pehli 300
     const sync = d.sync || {};
     const fillOn = d.canUpload && ['nomobile', 'nopin', 'noaddr'].includes(st.kf) && st.view === 'list';
-    const syncLine = sync.running ? `<span class="pill warn">⏳ Sheet sync: ${sync.done}/${sync.total}</span>` : sync.pending ? `<span class="pill warn">⚠ ${sync.pending} entries sheet me sync baaki (site me safe hain)</span>${d.canUpload ? ' <button class="btn small" id="ab-sync">Sheet me sync karo</button>' : ''}` : '<span class="pill ok">✅ Sheet + backup synced</span>';
-    box.innerHTML = kpiStrip(d) + termPanel(d) + `<div class="ab-tools"><span class="grp"><button type="button" class="btn small${st.view === 'list' ? ' primary' : ''}" data-view="list">📋 List</button><button type="button" class="btn small abx-mapbtn" data-fullmap="1" title="Map — zoom, satellite, meri location, paas ke agents">🗺 Map</button></span> <label class="small"><input type="checkbox" id="ab-multi"${st.multi ? ' checked' : ''}> ⚠ Sirf 2+ address wale${d.multiCount ? ` (${d.multiCount})` : ''}</label></div>${st.view === 'map' ? '<div id="ab-mapbox"></div>' : ''}<div class="ab-bar"><b>${U.fmt(d.total)}</b> mile${d.total > rows.length ? ` · pehle ${U.fmt(rows.length)} dikha rahe` : ''} · ${syncLine}${d.total ? ' <button class="btn small" id="ab-csv">⬇ CSV</button>' : ''}${d.canUpload ? ' <button class="btn small primary" id="ab-new">➕ Naya address</button>' : ''} ${d.canUpload ? '<button class="btn small" id="ab-refresh" title="Sheet se abhi taaza data lo (warna har 8 ghante me apne aap)">🔄 Force refresh</button>' : ''} <small class="dim" id="ab-cache">${d.cache && d.cache.at ? 'Sheet se last: ' + esc(new Date(d.cache.at).toLocaleString('en-IN', { hour12: true, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' · auto har 8 ghante' : 'auto har 8 ghante'}</small></div>
+    const syncLine = sync.running ? `<span class="pill warn">⏳ Sheet sync: ${sync.done}/${sync.total}</span>` : sync.pending ? `<span class="pill warn">⚠ ${sync.pending} entries pending sync to the sheet (safe on the site)</span>${d.canUpload ? ' <button class="btn small" id="ab-sync">Sync to the sheet</button>' : ''}` : '<span class="pill ok">✅ Sheet + backup synced</span>';
+    box.innerHTML = kpiStrip(d) + termPanel(d) + `<div class="ab-tools"><span class="grp"><button type="button" class="btn small${st.view === 'list' ? ' primary' : ''}" data-view="list">📋 List</button><button type="button" class="btn small abx-mapbtn" data-fullmap="1" title="Map — zoom, satellite, meri location, paas ke agents">🗺 Map</button></span> <label class="small"><input type="checkbox" id="ab-multi"${st.multi ? ' checked' : ''}> ⚠ Only those with 2+ addresses${d.multiCount ? ` (${d.multiCount})` : ''}</label></div>${st.view === 'map' ? '<div id="ab-mapbox"></div>' : ''}<div class="ab-bar"><b>${U.fmt(d.total)}</b> mile${d.total > rows.length ? ` · pehle ${U.fmt(rows.length)} dikha rahe` : ''} · ${syncLine}${d.total ? ' <button class="btn small" id="ab-csv">⬇ CSV</button>' : ''}${d.canUpload ? ' <button class="btn small primary" id="ab-new">➕ New address</button>' : ''} ${d.canUpload ? '<button class="btn small" id="ab-refresh" title="Sheet se abhi taaza data lo (warna har 8 ghante me apne aap)">🔄 Force refresh</button>' : ''} <small class="dim" id="ab-cache">${d.cache && d.cache.at ? 'Sheet se last: ' + esc(new Date(d.cache.at).toLocaleString('en-IN', { hour12: true, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' · auto har 8 ghante' : 'auto har 8 ghante'}</small></div>
       <div class="ab-act"${rows.length ? '' : ' hidden'}><span id="ab-selc" class="dim small"></span> ${d.canUpload ? '<button class="btn small" id="ab-clean">🧹 Duplicate + pincode fix</button> ' : ''}<button class="btn small" id="ab-print" disabled>🖨️ Labels print</button> <button class="btn small" id="ab-pdf" disabled>📄 Labels PDF</button>${d.canUpload ? ' <button class="btn small danger" id="ab-del" disabled>🗑 Delete</button>' : ''}</div>
-      ${fillOn ? `<div class="ab-fillbar"><b>✍️ Fill mode</b> — ${{ nomobile: 'mobile', nopin: 'pincode', noaddr: 'address' }[st.kf]} nahi wale ${U.fmt(rows.length)} rows; khaali box me likho, phir <button class="btn small primary" id="ab-fillsave">💾 Sab save karo</button> <small class="dim">Address me pincode ho to apne aap uthega · site + Google Sheet dono me jayega</small> <span id="ab-fillst" class="small"></span></div>` : ''}
-      <div class="table-wrap tall"><table class="tbl compact ab-tbl${fillOn ? ' ab-filling' : ''}"><thead><tr><th><input type="checkbox" id="ab-all" title="Sab select"></th><th>Ch</th><th>Name</th><th>ID</th><th>Mobile</th><th>TL</th><th>Address</th><th>Pincode</th><th>Source</th><th></th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr class="${r.conflict ? 'ab-conf' : ''} ab-r-${r.channel === 'gv' ? 'gv' : 'ff'}"><td><input type="checkbox" data-sel="${esc(r.key)}"${st.sel.has(r.key) ? ' checked' : ''}></td><td>${chLabel(r.channel)}</td><td><b>${esc(r.name)}</b>${isNew(r) ? ` <span class="ab-new" title="Naya / abhi update hua: ${esc(String(r.updatedAt).slice(0, 16).replace('T', ' '))}">🆕 New</span>` : ''}${r.conflict ? ` <button class="btn small warn" data-conf="${esc(r.gkey)}" title="Is agent ke ${r.gsize} alag address hain — chuno">⚠ ${r.gsize} address</button>` : ''}</td><td>${esc(r.id)}</td><td class="nowrap">${r.mobile && String(r.mobile).replace(/\D/g, '').length >= 10 ? esc(r.mobile) : fillOn ? `<input class="input ab-fill" data-fill="${i}|mobile" inputmode="numeric" maxlength="14" placeholder="📱 Mobile likho" value="${esc(r.mobile || '')}">` : '<span class="ab-bd">❌ nahi</span>'}</td><td>${esc(r.tl)}</td><td class="ab-addr">${fillOn && String(r.address || '').trim().length < 8 ? `<textarea class="input ab-fill" data-fill="${i}|address" rows="2" placeholder="🏠 Poora address likho">${esc(r.address || '')}</textarea>` : esc(r.address)}</td><td>${/^\d{6}$/.test(String(r.pincode || '')) ? `<span class="ab-pin">${esc(r.pincode)}</span>` : fillOn ? `<input class="input ab-fill ab-fill-pin" data-fill="${i}|pincode" inputmode="numeric" maxlength="6" placeholder="📮 Pincode" value="${esc(r.pincode || '')}">` : '<span class="ab-bd">❌ nahi</span>'}</td><td><span class="ab-src ${r.src === 'Tag request' ? 'tr' : 'ad'}">${esc(r.src)}</span></td><td><button class="btn small" data-copy="${i}" title="Address copy">📋</button>${d.canUpload ? ` <button class="btn small" data-edit="${i}" title="${r.src === 'Tag request' ? 'Edit — us agent ki tag request ka address bhi badlega' : 'Address edit'}">✏️</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="dim" style="text-align:center;padding:18px">Kuch nahi mila.</td></tr>'}</tbody></table></div>`;
+      ${fillOn ? `<div class="ab-fillbar"><b>✍️ Fill mode</b> — ${{ nomobile: 'mobile', nopin: 'pincode', noaddr: 'address' }[st.kf]} nahi wale ${U.fmt(rows.length)} rows; type in the empty box, then <button class="btn small primary" id="ab-fillsave">💾 Save all</button> <small class="dim">If the address has a pincode it is picked up automatically · goes to both the site + Google Sheet</small> <span id="ab-fillst" class="small"></span></div>` : ''}
+      <div class="table-wrap tall"><table class="tbl compact ab-tbl${fillOn ? ' ab-filling' : ''}"><thead><tr><th><input type="checkbox" id="ab-all" title="Sab select"></th><th>Ch</th><th>Name</th><th>ID</th><th>Mobile</th><th>TL</th><th>Address</th><th>Pincode</th><th>Source</th><th></th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr class="${r.conflict ? 'ab-conf' : ''} ab-r-${r.channel === 'gv' ? 'gv' : 'ff'}"><td><input type="checkbox" data-sel="${esc(r.key)}"${st.sel.has(r.key) ? ' checked' : ''}></td><td>${chLabel(r.channel)}</td><td><b>${esc(r.name)}</b>${isNew(r) ? ` <span class="ab-new" title="New / just updated: ${esc(String(r.updatedAt).slice(0, 16).replace('T', ' '))}">🆕 New</span>` : ''}${r.conflict ? ` <button class="btn small warn" data-conf="${esc(r.gkey)}" title="Is agent ke ${r.gsize} have different addresses — choose">⚠ ${r.gsize} address</button>` : ''}</td><td>${esc(r.id)}</td><td class="nowrap">${r.mobile && String(r.mobile).replace(/\D/g, '').length >= 10 ? esc(r.mobile) : fillOn ? `<input class="input ab-fill" data-fill="${i}|mobile" inputmode="numeric" maxlength="14" placeholder="📱 Enter mobile" value="${esc(r.mobile || '')}">` : '<span class="ab-bd">❌ no</span>'}</td><td>${esc(r.tl)}</td><td class="ab-addr">${fillOn && String(r.address || '').trim().length < 8 ? `<textarea class="input ab-fill" data-fill="${i}|address" rows="2" placeholder="🏠 Enter the full address">${esc(r.address || '')}</textarea>` : esc(r.address)}</td><td>${/^\d{6}$/.test(String(r.pincode || '')) ? `<span class="ab-pin">${esc(r.pincode)}</span>` : fillOn ? `<input class="input ab-fill ab-fill-pin" data-fill="${i}|pincode" inputmode="numeric" maxlength="6" placeholder="📮 Pincode" value="${esc(r.pincode || '')}">` : '<span class="ab-bd">❌ no</span>'}</td><td><span class="ab-src ${r.src === 'Tag request' ? 'tr' : 'ad'}">${esc(r.src)}</span></td><td><button class="btn small" data-copy="${i}" title="Address copy">📋</button>${d.canUpload ? ` <button class="btn small" data-edit="${i}" title="${r.src === 'Tag request' ? 'Edit — us agent ki tag request ka address bhi badlega' : 'Address edit'}">✏️</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="dim" style="text-align:center;padding:18px">Nothing found.</td></tr>'}</tbody></table></div>`;
     const selRows = () => rows.filter((r) => st.sel.has(r.key));
     const refreshSel = () => { const n = selRows().length; ['ab-print', 'ab-pdf', 'ab-del'].forEach((id) => { const el = U.$('#' + id, box); if (el) el.disabled = !n; }); const c = U.$('#ab-selc', box); if (c) c.textContent = n ? `${n} select` : 'Select karke label / delete'; const all = U.$('#ab-all', box); if (all) all.checked = n > 0 && n === rows.length; };
     box.querySelectorAll('[data-sel]').forEach((cb) => { cb.onchange = () => { if (cb.checked) st.sel.add(cb.dataset.sel); else st.sel.delete(cb.dataset.sel); refreshSel(); }; });
@@ -64,16 +64,16 @@ FF.pages = FF.pages || {};
     if (allCb) allCb.onchange = () => { rows.forEach((r) => { if (allCb.checked) st.sel.add(r.key); else st.sel.delete(r.key); }); box.querySelectorAll('[data-sel]').forEach((cb) => { cb.checked = allCb.checked; }); refreshSel(); };
     refreshSel();
     const asReq = (r) => ({ id: `ADDR-${r.key}`, at: new Date().toISOString(), status: 'approved', addressOnly: true, rows: [], agent: { name: r.name, dispatchName: r.name, mobile: r.mobile, address: r.address, pincode: r.pincode, agentId: r.id, tl: r.tl, channel: r.channel } });
-    const needTR = async () => { try { if (FF.lazy && FF.lazy.need) await FF.lazy.need('tagRequest'); } catch { /* ignore */ } if (!FF.pages.tagRequest || !FF.pages.tagRequest.openPrint) { U.toast('Label module load nahi hua — page refresh karo', 'err'); return null; } return FF.pages.tagRequest; };
+    const needTR = async () => { try { if (FF.lazy && FF.lazy.need) await FF.lazy.need('tagRequest'); } catch { /* ignore */ } if (!FF.pages.tagRequest || !FF.pages.tagRequest.openPrint) { U.toast('The label module did not load — refresh the page', 'err'); return null; } return FF.pages.tagRequest; };
     const cl = U.$('#ab-clean', box);
     if (cl) cl.onclick = async () => {
       cl.disabled = true;
       try {
-        cl.textContent = '⏳ Clean ho raha hai…';
+        cl.textContent = '⏳ Cleaning…';
         const out = await FF.auth.api('/api/address-book/cleanup', 'POST', { apply: true });   // v3.125.321 — seedha apply; tag-request address kabhi nahi hatta
         const s = out.sync || {};
-        if (!out.duplicatesRemoved && !out.addressesFixed && !out.pincodesFilled) U.toast('Sab theek hai — kuch fix karne ko nahi', 'ok');
-        else U.toast(`🧹 ${out.duplicatesRemoved} duplicate hata, ${out.addressesFixed} address saaf, ${out.pincodesFilled} pincode bhare · tag-request address safe · Sheet ${s.failed || s.error ? '⚠ sync baaki' : '✅ synced'}`, 'ok');
+        if (!out.duplicatesRemoved && !out.addressesFixed && !out.pincodesFilled) U.toast('All good — nothing to fix', 'ok');
+        else U.toast(`🧹 ${out.duplicatesRemoved} duplicate hata, ${out.addressesFixed} address saaf, ${out.pincodesFilled} pincode bhare · tag-request address safe · Sheet ${s.failed || s.error ? '⚠ sync remaining' : '✅ synced'}`, 'ok');
         cl.textContent = '🧹 Duplicate + pincode fix'; cl.disabled = false; load(root);
       } catch (err) { alert(err.message); cl.disabled = false; }
     };
@@ -115,7 +115,7 @@ FF.pages = FF.pages || {};
     if (fs) fs.onclick = async () => {
       const ch = new Map();
       box.querySelectorAll('[data-fill].dirty').forEach((el) => { const [i, f] = el.dataset.fill.split('|'); const r = rows[Number(i)]; if (!r) return; const o = ch.get(r) || {}; o[f] = el.value.trim(); ch.set(r, o); });
-      if (!ch.size) { U.toast('Kuch bhara nahi — khaali box me likho', 'warn'); return; }
+      if (!ch.size) { U.toast('Nothing was filled — type in the empty boxes', 'warn'); return; }
       const out = U.$('#ab-fillst', box); fs.disabled = true; let ok = 0; const bad = [];
       for (const [r, o] of ch) {
         const body = { key: r.key, name: r.name, id: r.id, tl: r.tl, channel: r.channel, mobile: o.mobile != null ? o.mobile : r.mobile, address: o.address != null ? o.address : r.address, pincode: o.pincode != null ? o.pincode : r.pincode };
@@ -124,13 +124,13 @@ FF.pages = FF.pages || {};
       }
       fs.disabled = false;
       U.toast(`✅ ${ok} save ho gaye${bad.length ? ` · ⚠ ${bad.length} nahi hue` : ''}`, bad.length ? 'warn' : 'ok');
-      if (bad.length) alert('Ye save nahi hue:\n\n' + bad.slice(0, 15).join('\n'));
+      if (bad.length) alert('These were not saved:\n\n' + bad.slice(0, 15).join('\n'));
       load(root);
     };
-    const mc2 = U.$('#ab-misscopy', box); if (mc2) mc2.onclick = () => { const t = (d.termStats || []).filter((x) => !x.n).map((x) => x.t).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => U.toast('Nahi mile wali list copy ho gayi', 'ok')).catch(() => {}); };
+    const mc2 = U.$('#ab-misscopy', box); if (mc2) mc2.onclick = () => { const t = (d.termStats || []).filter((x) => !x.n).map((x) => x.t).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => U.toast('The not-found list was copied', 'ok')).catch(() => {}); };
     const mc3 = U.$('#ab-missonly', box); if (mc3) mc3.onclick = () => { const miss = (d.termStats || []).filter((x) => !x.n).map((x) => x.t); const q0 = U.$('#ab-q', root); if (q0) q0.value = miss.join('\n'); st.q = miss.join('\n'); load(root); };
     const rf = U.$('#ab-refresh', box);
-    if (rf) rf.addEventListener('click', async () => { rf.disabled = true; rf.textContent = '⏳ Sheet se la rahe…'; try { const o = await FF.auth.api('/api/address-book/refresh', 'POST', {}); U.toast(`✅ Sheet se taaza data aa gaya (${U.fmt(o.rows)} rows)`, 'ok'); load(root); } catch (err) { rf.disabled = false; rf.textContent = '🔄 Force refresh'; alert(err.message); } });
+    if (rf) rf.addEventListener('click', async () => { rf.disabled = true; rf.textContent = '⏳ Sheet se la rahe…'; try { const o = await FF.auth.api('/api/address-book/refresh', 'POST', {}); U.toast(`✅ Fresh data arrived from the sheet (${U.fmt(o.rows)} rows)`, 'ok'); load(root); } catch (err) { rf.disabled = false; rf.textContent = '🔄 Force refresh'; alert(err.message); } });
     box.querySelectorAll('[data-kf]').forEach((b) => { b.onclick = () => { st.kf = st.kf === b.dataset.kf ? '' : b.dataset.kf; load(root); }; });
     const sb = U.$('#ab-sync', box);
     if (sb) sb.addEventListener('click', async () => { sb.disabled = true; try { await FF.auth.api('/api/address-book/sync', 'POST', {}); watchSync(root); } catch (err) { alert(err.message); } });
@@ -143,7 +143,7 @@ FF.pages = FF.pages || {};
   const proj = (lat, lng, z) => { const n = TILE * (2 ** z), s = Math.sin(lat * Math.PI / 180); return { x: (lng + 180) / 360 * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n }; };
   const unproj = (x, y, z) => { const n = TILE * (2 ** z); return { lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI, lng: x / n * 360 - 180 }; };
   const keyOf = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const STAT = { active: ['🟢 Active', 'green'], in1: ['🟠 Inactive · is mahine', 'amber'], in2: ['🔴 Inactive · 2 mahine', 'red'], none: ['⚪ Status nahi (stock/report me nahi)', ''] };
+  const STAT = { active: ['🟢 Active', 'green'], in1: ['🟠 Inactive · this month', 'amber'], in2: ['🔴 Inactive · 2 months', 'red'], none: ['⚪ No status (not in stock/report)', ''] };
   async function loadActivity() {
     if (st.act) return st.act;
     const m = new Map();
@@ -158,9 +158,9 @@ FF.pages = FF.pages || {};
   // 🗺 v3.125.379 — Full-screen map (Leaflet) — addressMap.js on demand
   async function openFullMap() {
     try {
-      // v3.125.382 — map file hamesha server ke current version se (page ka purana cache map ko purana na chalaye)
+      // v3.125.382 — map file hamesha server ke current version se (page ka old cache map ko old na chalaye)
       let ver = ''; try { ver = (await FF.auth.api('/api/version')).version || ''; } catch { ver = String(Date.now()); }
-      if (!FF.addressMap || FF.addressMap.ver !== ver) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `./addressMap.js?v=${encodeURIComponent(ver)}`; s.onload = ok; s.onerror = () => no(new Error('Map module load nahi hua — page reload karo')); document.head.appendChild(s); });
+      if (!FF.addressMap || FF.addressMap.ver !== ver) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `./addressMap.js?v=${encodeURIComponent(ver)}`; s.onload = ok; s.onerror = () => no(new Error('The map module did not load — reload the page')); document.head.appendChild(s); });
       if (FF.addressMap) FF.addressMap.ver = ver;
       const rootEl = document.querySelector('.abx-scard') || document.body;
       let host = document.getElementById('ab-maphost');
@@ -171,7 +171,7 @@ FF.pages = FF.pages || {};
   }
   async function mapView(root, box, d) {
     const host = U.$('#ab-mapbox', box);
-    host.innerHTML = U.spinner('Map + active status aa raha hai…');
+    host.innerHTML = U.spinner('Loading the map + active status…');
     const act = await loadActivity();
     const pinsData = d.pins || {};
     const inIndia = (g) => !!g && g[0] >= 6 && g[0] <= 37.5 && g[1] >= 68 && g[1] <= 98;   // galat / bahar ke pincode map ko kharab na karein
@@ -192,20 +192,20 @@ FF.pages = FF.pages || {};
     const states = new Map(); placed.forEach((r) => { const k = r.g[3] || '—'; const o = states.get(k) || { s: k, n: 0, a: 0 }; o.n++; if (isAct(r)) o.a++; states.set(k, o); });
     const stateList = [...states.values()].sort((a, b) => b.n - a.n);
     const actList = placed.filter(isAct).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    host.innerHTML = `<div class="ab-mapbar"><span class="grp">${[['all', `Sab (${n.all})`], ['active', `🟢 Active (${n.active})`], ['inactive', `🔴 Inactive (${n.inactive})`], ['none', `⚪ Status nahi (${n.none})`]].map(([k, l]) => `<button type="button" class="btn small${want === k ? ' primary' : ''}" data-st="${k}">${l}</button>`).join('')}</span>
+    host.innerHTML = `<div class="ab-mapbar"><span class="grp">${[['all', `Sab (${n.all})`], ['active', `🟢 Active (${n.active})`], ['inactive', `🔴 Inactive (${n.inactive})`], ['none', `⚪ No status (${n.none})`]].map(([k, l]) => `<button type="button" class="btn small${want === k ? ' primary' : ''}" data-st="${k}">${l}</button>`).join('')}</span>
         <select id="ab-tl" class="input small"><option value="">Sab TL</option>${tls.map((t) => `<option${st.tl === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <input id="ab-ms" class="input small" placeholder="🔎 pincode / naam / mobile — map par jao" style="min-width:230px">
         <span class="dim small">${U.fmt(placed.length)} agents · ${U.fmt(pts.length)} pincode</span></div>
-      <div class="ab-legend small"><span><i class="ab-dot green static"></i> Active</span><span><i class="ab-dot amber static"></i> Inactive is mahine</span><span><i class="ab-dot red static"></i> Inactive 2 mahine</span><span><i class="ab-dot gray static"></i> Status nahi</span><span class="dim">· number = us jagah ke agents (zoom karo to alag ho jate hain)</span></div>
+      <div class="ab-legend small"><span><i class="ab-dot green static"></i> Active</span><span><i class="ab-dot amber static"></i> Inactive this month</span><span><i class="ab-dot red static"></i> Inactive 2 months</span><span><i class="ab-dot gray static"></i> No status</span><span class="dim">· number = us jagah ke agents (zoom karo to alag ho jate hain)</span></div>
       <div class="ab-mapwrap"><div class="osm-map" id="ab-osm"><div class="osm-controls"><button type="button" data-mz="in">＋</button><button type="button" data-mz="out">−</button><button type="button" data-mfit="1" title="Show all">⌖</button></div><div class="osm-tiles"></div><div class="osm-pins"></div><div class="osm-attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · pincode location approx</div></div>
-        <div class="ab-side"><div class="ab-sh"><b>🟢 Active agents (${actList.length})</b> <small class="dim">click → map par</small></div>${actList.slice(0, 300).map((r, i) => `<div class="ab-srow" data-si="${i}"><b>${esc(r.name)}</b> <small class="dim">${esc(r.id)}</small><div class="small">📍 ${esc(r.g[2])}, ${esc(r.g[3])} · ${esc(r.pincode)}</div><div class="small dim">last: ${esc((r.a && r.a.lastActive) || '—')}</div></div>`).join('') || '<div class="dim small" style="padding:10px">Is filter me active agent nahi.</div>'}</div></div>
+        <div class="ab-side"><div class="ab-sh"><b>🟢 Active agents (${actList.length})</b> <small class="dim">click → map par</small></div>${actList.slice(0, 300).map((r, i) => `<div class="ab-srow" data-si="${i}"><b>${esc(r.name)}</b> <small class="dim">${esc(r.id)}</small><div class="small">📍 ${esc(r.g[2])}, ${esc(r.g[3])} · ${esc(r.pincode)}</div><div class="small dim">last: ${esc((r.a && r.a.lastActive) || '—')}</div></div>`).join('') || '<div class="dim small" style="padding:10px">No active agents for this filter.</div>'}</div></div>
       <div class="ab-states small">${stateList.slice(0, 14).map((s) => `<button type="button" class="btn small" data-state="${esc(s.s)}">${esc(s.s)} <b>${s.n}</b>${s.a ? ` · 🟢${s.a}` : ''}</button>`).join(' ')}</div>
-      ${bad.length ? `<details class="ab-bad small"><summary>⚠ ${bad.length} agents ka pincode map me nahi aaya (khaali / galat) — fix karo</summary>${bad.slice(0, 80).map((r) => `<div>${esc(r.name)} · ${esc(r.mobile)} · pin: <b>${esc(r.pincode || 'khaali')}</b></div>`).join('')}</details>` : ''}
+      ${bad.length ? `<details class="ab-bad small"><summary>⚠ ${bad.length} agents pincode did not appear on the map (empty / wrong) — fix it</summary>${bad.slice(0, 80).map((r) => `<div>${esc(r.name)} · ${esc(r.mobile)} · pin: <b>${esc(r.pincode || 'khaali')}</b></div>`).join('')}</details>` : ''}
       <div id="ab-pick" class="ab-pick dim small">Dot par click karo — us jagah ke agents, status aur last active yahan aayega.</div>`;
     host.querySelectorAll('[data-st]').forEach((b) => { b.onclick = () => { st.status = b.dataset.st; mapView(root, box, d); }; });
     U.$('#ab-tl', host).onchange = (e) => { st.tl = e.target.value; mapView(root, box, d); };
     const map = U.$('#ab-osm', host), tiles = U.$('.osm-tiles', map), pinsEl = U.$('.osm-pins', map), pick = U.$('#ab-pick', host);
-    if (!pts.length) { map.innerHTML = '<div class="empty-state" style="padding:40px;text-align:center">Is filter me map par dikhane ko agents nahi.</div>'; return; }
+    if (!pts.length) { map.innerHTML = '<div class="empty-state" style="padding:40px;text-align:center">No agents to show on the map for this filter.</div>'; return; }
     let zoom = 5, center = { lat: 22.5, lng: 80 }, cl = [];
     const dim = () => ({ w: Math.max(300, map.clientWidth || 720), h: Math.max(300, map.clientHeight || 430) });
     const fitTo = (list, maxZ) => {
@@ -242,7 +242,7 @@ FF.pages = FF.pages || {};
     ms.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return; const q = ms.value.trim().toLowerCase(); if (!q) return;
       const hit = pts.filter((g) => g.pin === q.replace(/\D/g, '') || g.list.some((r) => String(r.name).toLowerCase().includes(q) || String(r.mobile).includes(q.replace(/\D/g, '') || '~')));
-      if (!hit.length) { U.toast('Map par nahi mila', 'warn'); return; }
+      if (!hit.length) { U.toast('Not found on the map', 'warn'); return; }
       fitTo(hit, 12); if (hit.length === 1) showPick(hit[0]);
     });
     let drag = null;
@@ -252,7 +252,7 @@ FF.pages = FF.pages || {};
     map.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(3, Math.min(17, zoom + (e.deltaY < 0 ? 1 : -1))); draw(); }, { passive: false });
     fitTo(pts, 12);
   }
-  /** ⚠ Ek agent ke kai alag address — chuno kaunsa sahi hai (baaki delete) ya dono rakho. */
+  /** ⚠ Ek agent ke kai alag address — chuno kaunsa sahi hai (remaining delete) ya dono rakho. */
   async function conflictModal(root, gkey) {
     if (document.getElementById('ab-modal')) return;
     const m = gkey.split('|')[1] || '';
@@ -261,7 +261,7 @@ FF.pages = FF.pages || {};
     if (list.length < 2) { return; }
     const ov = document.createElement('div');
     ov.id = 'ab-modal'; ov.className = 'ab-ov';
-    ov.innerHTML = `<div class="ab-md"><h3>⚠ ${esc(list[0].name)} — ${list.length} alag address mile</h3><p class="dim small">Mobile <b>${esc(m)}</b>. Kaunsa sahi hai? "Yeh sahi" dabane par baaki delete ho jayenge (Sheet se bhi; copy log me rahegi).</p>
+    ov.innerHTML = `<div class="ab-md"><h3>⚠ ${esc(list[0].name)} — ${list.length} alag address mile</h3><p class="dim small">Mobile <b>${esc(m)}</b>. Kaunsa sahi hai? "Yeh sahi" dabane par remaining delete ho jayenge (Sheet se bhi; copy log me rahegi).</p>
       <div class="ab-cards">${list.map((r, i) => `<div class="ab-card"><div><b>${esc(r.name)}</b> ${chLabel(r.channel)} <small class="dim">${esc(r.src)}${r.updatedAt ? ' · ' + esc(String(r.updatedAt).slice(0, 10)) : ''}</small></div><div class="ab-addr">${esc(r.address)}</div><div>PIN <b>${esc(r.pincode)}</b>${r.id ? ` · ID ${esc(r.id)}` : ''}${r.tl ? ` · TL ${esc(r.tl)}` : ''}</div><button class="btn primary small" data-keep="${i}">✅ Yeh sahi</button></div>`).join('')}</div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ab-both">Dono rakho (dobara na poochho)</button><button class="btn" id="ab-later">Baad me</button></div></div>`;
     document.body.appendChild(ov);
@@ -280,15 +280,15 @@ FF.pages = FF.pages || {};
       if (st.data && Array.isArray(st.data.rows)) st.data.rows.forEach((r) => { if (r.gkey === gkey) r.conflict = false; });
       try { paint(root); } catch { /* optional */ }
       U.toast('✅ Dono rakhe', 'ok');
-      FF.auth.api('/api/address-book/resolve', 'POST', { mode: 'both', gkey }).catch((err) => { alert('Save nahi hua: ' + err.message); load(root); });
+      FF.auth.api('/api/address-book/resolve', 'POST', { mode: 'both', gkey }).catch((err) => { alert('Not saved: ' + err.message); load(root); });
     };
     ov.querySelectorAll('[data-keep]').forEach((b) => { b.onclick = () => {
       const keep = list[Number(b.dataset.keep)];
       const drop = list.filter((r) => r !== keep).flatMap((r) => [r.key, ...(r.altKeys || [])]);
       close();
-      U.toast('✅ Sahi address rakh liya — baaki hat rahe hain', 'ok');
+      U.toast('✅ Kept the correct address — removing the rest', 'ok');
       dropLocal(drop);
-      FF.auth.api('/api/address-book/resolve', 'POST', { mode: 'one', gkey, drop }).catch((err) => { alert('Delete nahi hua: ' + err.message); load(root); });
+      FF.auth.api('/api/address-book/resolve', 'POST', { mode: 'one', gkey, drop }).catch((err) => { alert('Not deleted: ' + err.message); load(root); });
     }; });
   }
 
@@ -306,7 +306,7 @@ FF.pages = FF.pages || {};
     const card = (key, ico, label, val, cls, sub) => `<button type="button" class="ab-kpi ${cls}${(f === key || (key === '' && !f)) ? ' on' : ''}" data-kf="${key}"><span class="ab-ki">${ico}</span><span class="ab-kv">${U.fmt(val || 0)}</span><span class="ab-kl">${label}</span>${sub ? `<small>${sub}</small>` : ''}</button>`;
     const pct = k.total ? Math.round((k.complete || 0) * 100 / k.total) : 0;
     const fix = d.canUpload ? 'click → list me bharo ✍️' : 'click → list';
-    const head = srch ? `<div class="ab-khead">🔎 <b>Search ka hisaab</b> · ${U.fmt(k.terms)} search me <span class="ok-t">${U.fmt(k.found)} mile</span>${k.terms - k.found ? ` · <span class="bad-t">${U.fmt(k.terms - k.found)} nahi mile</span>` : ''} · ${U.fmt(k.total)} address <small class="dim">(poore data ke liye search khaali karo)</small></div>` : '';
+    const head = srch ? `<div class="ab-khead">🔎 <b>Search ka hisaab</b> · ${U.fmt(k.terms)} search me <span class="ok-t">${U.fmt(k.found)} mile</span>${k.terms - k.found ? ` · <span class="bad-t">${U.fmt(k.terms - k.found)} nahi mile</span>` : ''} · ${U.fmt(k.total)} address <small class="dim">(clear the search for the full data)</small></div>` : '';
     return `${head}<div class="ab-kpis${srch ? ' srch' : ''}">${card('', srch ? '🔎' : '📍', srch ? 'Search me mile' : 'Total address', k.total, 'k-blue', srch ? 'sab dikhao' : 'sab dikhao')}${card('complete', '✅', 'Poora (mobile+pin+address)', k.complete, 'k-green', `<span class="ab-bar2"><i style="width:${pct}%"></i></span>${pct}% complete`)}${card('nomobile', '📵', 'Mobile nahi', k.noMobile, 'k-red', fix)}${card('nopin', '📮', 'Pincode nahi', k.noPin, 'k-amber', fix)}${card('noaddr', '🏠', 'Address nahi / chhota', k.noAddr, 'k-orange', fix)}${card('multi', '⚠', '2+ address (conflict)', k.multi, 'k-purple', 'check karo')}${card('tagreq', '📝', 'Tag request se', k.tagReq, 'k-teal', 'edit ✏️ bhi ho sakta')}</div>`;
   }
   /** 🔎 Multi-search ka hisaab: kitne mile, kaun nahi mile (har ek par ➕ Add address). */
@@ -315,19 +315,19 @@ FF.pages = FF.pages || {};
     if (!ts.length) return '';
     const miss = ts.filter((x) => !x.n), got = ts.filter((x) => x.n);
     const addB = (x) => (d.canUpload ? ` <button type="button" class="btn small primary" data-addterm="${esc(x.t)}">➕ Add address</button>` : '');
-    return `<div class="ab-terms"><div class="ab-tsum"><b>🔎 ${ts.length} search</b> · <span class="ok-t">✅ ${got.length} mile</span> · <span class="${miss.length ? 'bad-t' : 'ok-t'}">${miss.length ? '❌' : '✅'} ${miss.length} nahi mile</span>${miss.length ? ' <button type="button" class="btn small" id="ab-misscopy">📋 Nahi mile copy</button>' : ''}</div>
+    return `<div class="ab-terms"><div class="ab-tsum"><b>🔎 ${ts.length} search</b> · <span class="ok-t">✅ ${got.length} mile</span> · <span class="${miss.length ? 'bad-t' : 'ok-t'}">${miss.length ? '❌' : '✅'} ${miss.length} nahi mile</span>${miss.length ? ' <button type="button" class="btn small" id="ab-misscopy">📋 Copy not-found</button>' : ''}</div>
       ${miss.length ? `<div class="ab-miss">${miss.slice(0, 60).map((x) => `<span class="ab-mchip">❌ <b>${esc(x.t)}</b>${addB(x)}</span>`).join('')}${miss.length > 60 ? `<span class="dim small"> +${miss.length - 60} aur</span>` : ''}</div>` : ''}
-      ${got.length ? `<details class="ab-found"><summary class="dim small">✅ ${got.length} mile — dekho</summary><div class="ab-miss">${got.slice(0, 80).map((x) => `<span class="ab-mchip ok">✅ ${esc(x.t)} <small class="dim">(${x.n})</small></span>`).join('')}</div></details>` : ''}</div>`;
+      ${got.length ? `<details class="ab-found"><summary class="dim small">✅ ${got.length} found — view</summary><div class="ab-miss">${got.slice(0, 80).map((x) => `<span class="ab-mchip ok">✅ ${esc(x.t)} <small class="dim">(${x.n})</small></span>`).join('')}</div></details>` : ''}</div>`;
   }
-  /** ➕ Naya address / ✏️ edit popup — name · mobile · pincode · agent ID · channel · TL · address → site + Google Sheet. */
+  /** ➕ New address / ✏️ edit popup — name · mobile · pincode · agent ID · channel · TL · address → site + Google Sheet. */
   function addModal(root, o) {
     if (document.getElementById('ab-add')) return;
     const e = o.edit || null, pre = e ? { name: e.name, mobile: e.mobile, pincode: e.pincode, id: e.id, address: e.address, tl: e.tl, channel: e.channel } : (o || {});
     const allowed = (st.data && st.data.channels) || ['ff', 'gv'];
     const ov = document.createElement('div');
     ov.id = 'ab-add'; ov.className = 'ab-ov';
-    ov.innerHTML = `<div class="ab-md"><h3>${e ? '✏️ Address edit' : '➕ Naya address'}</h3>
-      <p class="dim small">${e ? 'Badlav site + Google Sheet dono me save honge.' : 'Save karte hi site me aur Google Sheet ke Address tab me chala jayega. Mobile / ID likhte hi baaki details apne aap bhar jati hain.'}</p>
+    ov.innerHTML = `<div class="ab-md"><h3>${e ? '✏️ Address edit' : '➕ New address'}</h3>
+      <p class="dim small">${e ? 'Badlav site + Google Sheet dono me save honge.' : 'On save it goes to the site and to the Address tab of Google Sheet. As soon as you enter the Mobile / ID, the remaining details fill in automatically.'}</p>
       <div class="ab-form">
         <label>Name *<input class="input" id="af-name" value="${esc(pre.name || '')}" autocomplete="off"></label>
         <label>Mobile * <input class="input" id="af-mobile" inputmode="numeric" maxlength="14" value="${esc(pre.mobile || '')}" autocomplete="off"></label>
@@ -363,7 +363,7 @@ FF.pages = FF.pages || {};
           if (!g('af-ch').value && f.channel) g('af-ch').value = f.channel;
         }
         const ex = j.existing || [];
-        hint(f ? `✅ Agent mila${f.via ? ` (${esc(f.via)})` : ''}: <b>${esc(f.name || '')}</b> ${f.id ? '· ID ' + esc(f.id) : ''} ${f.tl ? '· TL ' + esc(f.tl) : ''}${ex.length && !e ? `<br>⚠ Is mobile ka address pehle se hai: <i>${esc(ex[0].address)}</i> — alag likhoge to naya version banega (search me chuno).` : ''}` : (by === 'mobile' ? 'ℹ Is mobile ka agent site data me nahi mila — ID / channel khud bharo.' : ''), f ? 'ok-t' : 'dim');
+        hint(f ? `✅ Agent found${f.via ? ` (${esc(f.via)})` : ''}: <b>${esc(f.name || '')}</b> ${f.id ? '· ID ' + esc(f.id) : ''} ${f.tl ? '· TL ' + esc(f.tl) : ''}${ex.length && !e ? `<br>⚠ Is mobile ka address ago is from: <i>${esc(ex[0].address)}</i> — alag likhoge to naya version banega (search me chuno).` : ''}` : (by === 'mobile' ? 'ℹ The agent of this mobile was not found in site data — fill the ID / channel yourself.' : ''), f ? 'ok-t' : 'dim');
       } catch { /* optional */ }
     };
     g('af-mobile').addEventListener('input', () => { if (g('af-mobile').value.replace(/\D/g, '').length >= 10) lookup('mobile'); });
@@ -372,7 +372,7 @@ FF.pages = FF.pages || {};
     const geo = async () => {
       const pin = g('af-pin').value.replace(/\D/g, '');
       if (pin.length !== 6) { g('af-geo').textContent = ''; return; }
-      try { const j = await apiJson(`/api/address-book/lookup?pincode=${pin}`); g('af-geo').textContent = j.geo ? `📍 ${j.geo.district}, ${j.geo.state}` : '⚠ Pincode list me nahi mila'; } catch { /* optional */ }
+      try { const j = await apiJson(`/api/address-book/lookup?pincode=${pin}`); g('af-geo').textContent = j.geo ? `📍 ${j.geo.district}, ${j.geo.state}` : '⚠ Pincode not found in the list'; } catch { /* optional */ }
     };
     g('af-pin').addEventListener('input', geo);
     g('af-addr').addEventListener('blur', () => { if (g('af-pin').value.trim()) return; const m = g('af-addr').value.match(/(?<!\d)[1-9]\d{5}(?!\d)/g); if (m) { g('af-pin').value = m[m.length - 1]; geo(); } });
@@ -383,7 +383,7 @@ FF.pages = FF.pages || {};
       const body = { name: g('af-name').value, mobile: g('af-mobile').value, id: g('af-id').value, pincode: g('af-pin').value, channel: g('af-ch').value, tl: g('af-tl').value, address: g('af-addr').value };
       if (e) body.key = e.key;
       if (!body.name.trim()) { hint('Enter a name.', 'bad-t'); return; }
-      if (body.mobile.replace(/\D/g, '').length < 10) { hint('Mobile 10 digit ka likho.', 'bad-t'); return; }
+      if (body.mobile.replace(/\D/g, '').length < 10) { hint('Enter a 10-digit mobile.', 'bad-t'); return; }
       if (body.address.trim().length < 5) { hint('Enter the address.', 'bad-t'); return; }
       const b = g('af-save'); b.disabled = true; b.textContent = 'Saving…';
       try {
@@ -392,15 +392,15 @@ FF.pages = FF.pages || {};
         catch (err) {
           // 🛡️ v3.125.509 — 503 "Server busy" par ek baar apne aap retry (save idempotent hai — same mobile+address dobara = unchanged, duplicate nahi banta)
           if (Number(err && err.status) === 503) {
-            hint('⏳ Server abhi busy hai — 4 second me dobara try ho raha hai…', 'dim');
-            b.textContent = 'Dobara try ho raha hai…';
+            hint('⏳ The server is busy right now — retrying in 4 seconds…', 'dim');
+            b.textContent = 'Retrying…';
             await new Promise((r) => setTimeout(r, 4000));
             out = await FF.auth.api('/api/address-book/save', 'POST', body);
           } else throw err;
         }
         close();
-        const msg = out.mode === 'edit' ? '✅ Address update ho gaya' : out.versions ? '⚠ Is mobile ka alag address pehle se tha — naya version save hua (search karke sahi chuno)' : out.unchanged ? 'ℹ Ye address pehle se saved tha' : '✅ Address save ho gaya';
-        U.toast(`${msg}${out.sync && out.sync.running ? ' · Sheet sync chal raha hai…' : ''}`, 'ok');
+        const msg = out.mode === 'edit' ? '✅ Address updated' : out.versions ? '⚠ This mobile already had a different address — the new version was saved (search and choose the right one)' : out.unchanged ? 'ℹ This address was already saved' : '✅ Address saved';
+        U.toast(`${msg}${out.sync && out.sync.running ? ' · Sheet sync is running…' : ''}`, 'ok');
         load(root);
         if (o && typeof o.onSaved === 'function') { try { o.onSaved(out, body); } catch { /* optional */ } }
       } catch (err) { b.disabled = false; b.textContent = '💾 Save'; hint(esc(err.message || err), 'bad-t'); }
@@ -410,13 +410,13 @@ FF.pages = FF.pages || {};
     clearInterval(st.poll);
     st.poll = setInterval(async () => {
       if (!document.body.contains(root)) { clearInterval(st.poll); return; }
-      try { const s = await apiJson('/api/address-book/status'); if (st.data) st.data.sync = s.sync; const el = U.$('#ab-sync-live', root); if (el) el.textContent = s.sync.running ? `⏳ Sheet sync ${s.sync.done}/${s.sync.total}…` : `✅ Sheet sync done ${s.sync.done}/${s.sync.total}${s.sync.failed ? ` · ❌ ${s.sync.failed} fail (${s.sync.error}) — "Sheet me sync karo" dabao` : ''}${s.sync.log ? ' · ' + s.sync.log : ''}`; if (!s.sync.running) { clearInterval(st.poll); paint(root); } } catch { /* retry */ }
+      try { const s = await apiJson('/api/address-book/status'); if (st.data) st.data.sync = s.sync; const el = U.$('#ab-sync-live', root); if (el) el.textContent = s.sync.running ? `⏳ Sheet sync ${s.sync.done}/${s.sync.total}…` : `✅ Sheet sync done ${s.sync.done}/${s.sync.total}${s.sync.failed ? ` · ❌ ${s.sync.failed} fail (${s.sync.error}) — "Sync to the sheet" dabao` : ''}${s.sync.log ? ' · ' + s.sync.log : ''}`; if (!s.sync.running) { clearInterval(st.poll); paint(root); } } catch { /* retry */ }
     }, 3000);
   }
 
   function chips(s) {
     const c = (t, v, tone) => `<span class="pill ${tone || ''}">${t}: <b>${U.fmt(v)}</b></span>`;
-    return `${c('Total', s.total)} ${c('🟦 FF', s.ff)} ${c('🟩 GV', s.gv)} ${c('ID mili', s.withId)} ${c('TL mila', s.withTl)} ${c('Channel pata nahi (FF maana)', s.unknownChannel, s.unknownChannel ? 'warn' : '')} ${c('Mobile nahi', s.noMobile, s.noMobile ? 'warn' : '')} ${c('Address nahi', s.noAddress, s.noAddress ? 'warn' : '')} ${c('Check karo', s.review, s.review ? 'warn' : '')}`;
+    return `${c('Total', s.total)} ${c('🟦 FF', s.ff)} ${c('🟩 GV', s.gv)} ${c('ID mili', s.withId)} ${c('Got a TL', s.withTl)} ${c('Channel pata nahi (FF maana)', s.unknownChannel, s.unknownChannel ? 'warn' : '')} ${c('Mobile nahi', s.noMobile, s.noMobile ? 'warn' : '')} ${c('Address nahi', s.noAddress, s.noAddress ? 'warn' : '')} ${c('Check karo', s.review, s.review ? 'warn' : '')}`;
   }
   function paintPreview(root) {
     const box = U.$('#ab-preview', root);
@@ -425,7 +425,7 @@ FF.pages = FF.pages || {};
     box.innerHTML = `<div class="ab-pv"><h4>📄 ${esc(pv.file)} — preview (abhi save nahi hua)</h4><div class="ab-chips">${chips(pv.stats)}</div>
       <p class="dim small">ID / TL / channel mobile number se: pehle tag requests, phir Address tab, phir Agent mobile sheet + REPORT se nikale gaye. Jo file me pehle se nahi tha wahi bharta hai — maujooda address/mobile kabhi nahi mitta.</p>
       <div class="table-wrap" style="max-height:340px"><table class="tbl compact"><thead><tr><th>Ch</th><th>Name</th><th>ID</th><th>Mobile</th><th>TL</th><th>Address</th><th>Pin</th><th>Match</th></tr></thead><tbody>${pv.rows.map((r) => `<tr${(r.flags || []).length ? ' class="ab-flag"' : ''}><td>${r.channel ? chLabel(r.channel) : '<span class="dim">?</span>'}</td><td>${esc(r.name)}</td><td>${esc(r.id)}</td><td>${esc(r.mobile)}</td><td>${esc(r.tl)}</td><td class="ab-addr">${esc(r.address)}</td><td>${esc(r.pincode)}</td><td><small class="dim">${esc(r.resolved || '')}</small></td></tr>`).join('')}</tbody></table></div>
-      ${pv.stats.total > pv.rows.length ? `<p class="dim small">Pehli ${pv.rows.length} rows dikha rahe — save me sab ${U.fmt(pv.stats.total)} jayengi.</p>` : ''}
+      ${pv.stats.total > pv.rows.length ? `<p class="dim small">Pehli ${pv.rows.length} rows shown — all are included on save ${U.fmt(pv.stats.total)} jayengi.</p>` : ''}
       <label class="small"><input type="checkbox" id="ab-ow"${st.overwrite ? ' checked' : ''}> Maujooda address ko file ke address se <b>replace</b> karo (default: sirf khaali jagah bharo)</label>
       <div style="margin-top:8px"><button class="btn primary" id="ab-commit">✅ Address tab me save karo (${U.fmt(pv.stats.total)})</button> <button class="btn" id="ab-cancel">Cancel</button> <span id="ab-sync-live" class="dim small"></span></div></div>`;
     U.$('#ab-ow', box).onchange = (e) => { st.overwrite = e.target.checked; };
@@ -435,14 +435,14 @@ FF.pages = FF.pages || {};
       try {
         const out = await FF.auth.api('/api/address-book/commit', 'POST', { previewId: pv.previewId, overwrite: st.overwrite });
         st.preview = null;
-        box.innerHTML = `<div class="ab-pv"><h4>✅ Save ho gaya</h4><p>Naye: <b>${out.added}</b> · khaali bhare: <b>${out.filled}</b> · replace: <b>${out.replaced}</b> · pehle se same: <b>${out.unchanged}</b>${out.unknownChannel ? ` · channel pata nahi (FF maana): <b>${out.unknownChannel}</b>` : ''}</p><p class="dim small">Site me + backup me turant save. Google Sheet ke "Address" tab me background me likh raha hai (<span id="ab-sync-live">…</span>) aur har row "Address Import Log" tab me alag se bhi rahegi.</p></div>`;
+        box.innerHTML = `<div class="ab-pv"><h4>✅ Saved</h4><p>Naye: <b>${out.added}</b> · khaali bhare: <b>${out.filled}</b> · replace: <b>${out.replaced}</b> · already the same: <b>${out.unchanged}</b>${out.unknownChannel ? ` · channel pata nahi (FF maana): <b>${out.unknownChannel}</b>` : ''}</p><p class="dim small">Saved instantly to the site + backup. Writing to the "Address" tab of Google Sheet in the background (<span id="ab-sync-live">…</span>) and every row will also be kept separately in the "Address Import Log" tab.</p></div>`;
         watchSync(root); load(root);
-      } catch (err) { btn.disabled = false; btn.textContent = 'Dobara try karo'; alert(err.message); }
+      } catch (err) { btn.disabled = false; btn.textContent = 'Try again'; alert(err.message); }
     };
   }
   async function upload(root, file, pasted) {
     const box = U.$('#ab-preview', root);
-    box.innerHTML = U.spinner(`${pasted ? 'Text' : file.name} padh rahe hain (badi PDF me ~30 sec)…`);
+    box.innerHTML = U.spinner(`${pasted ? 'Text' : file.name} reading (~30 sec for a large PDF)…`);
     try {
       const res = await fetch('/api/address-book/preview', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(pasted ? 'pasted.txt' : file.name) }, body: pasted ? new Blob([pasted]) : file });
       const json = await res.json().catch(() => ({}));
@@ -457,7 +457,7 @@ FF.pages = FF.pages || {};
       <section class="card abx-scard"><div class="card-body">
         <div class="abx-top"><div id="ab-tabs" class="ab-tabs abx-tabs"></div><div class="abx-fields"><span class="abx-fl">🔎 Kisme dhundhe:</span>${FIELDS.map(([k, l]) => `<label class="abx-pill"><input type="checkbox" data-f="${k}"${st.fields.includes(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}<span id="ab-fl" hidden></span></div></div>
         <div class="ab-search abx-search">
-          <div class="abx-qwrap"><span class="abx-qico">🔍</span><textarea id="ab-q" class="input ab-bigq" rows="3" placeholder="Ek ya kai: naam / mobile / pincode / ID — comma ya nayi line se alag karo (jaise 9876543210, 301706, Rahul)">${esc(st.q)}</textarea></div>
+          <div class="abx-qwrap"><span class="abx-qico">🔍</span><textarea id="ab-q" class="input ab-bigq" rows="3" placeholder="One or more: name / mobile / pincode / ID — separate with a comma or new line (e.g. 9876543210, 301706, Rahul)">${esc(st.q)}</textarea></div>
           <div class="ab-sbtns"><button class="btn primary ab-gobtn" id="ab-go">🔎 Search</button><button class="btn abx-clr" id="ab-clear">✖ Clear</button></div>
         </div>
         <div id="ab-results"></div>
@@ -515,7 +515,7 @@ FF.pages = FF.pages || {};
 .abx-hright{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.abx-heromap{border:0;cursor:pointer;border-radius:14px;padding:10px 16px;font-weight:800;font-size:14px;color:#1e1b4b;background:linear-gradient(135deg,#fde047,#facc15);box-shadow:0 6px 16px rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:flex-start}.abx-heromap small{font-size:10px;font-weight:700;opacity:.75}.abx-heromap:hover{transform:translateY(-1px)}.abx-mapbtn{background:linear-gradient(135deg,#f59e0b,#ef4444)!important;color:#fff!important;border:0!important;font-weight:800}
 @media(max-width:700px){.abx-hero{padding:18px!important}.abx-htxt h1{font-size:24px!important}.abx-hs{min-width:70px;padding:8px 10px}}</style>
       <style>.ab-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.ab-search{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px}.ab-search textarea{flex:1;min-width:240px}.ab-fields{position:relative}.ab-fields summary{cursor:pointer;list-style:none}.ab-fbox{position:absolute;z-index:20;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 12px;display:grid;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);min-width:170px}.ab-bar{margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ab-addr{min-width:260px;max-width:480px;white-space:normal}.nowrap{white-space:nowrap}.ab-pv{border:1px dashed var(--line,#ccc);border-radius:12px;padding:12px;margin-top:12px}.ab-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.ab-flag td{background:rgba(255,193,7,.12)}.ab-conf td{background:rgba(255,152,0,.10)}.ab-terms{border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:rgba(0,0,0,.02)}.ab-miss{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ab-mchip{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid rgba(220,38,38,.35);background:rgba(220,38,38,.06)}.ab-mchip.ok{border-color:rgba(22,163,74,.35);background:rgba(22,163,74,.06)}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ab-legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}.ab-dot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;background:var(--c,#64748b);color:#fff;font:700 11px/1 system-ui;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:3;text-decoration:none!important}.ab-dot.green{--c:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.28),0 1px 4px rgba(0,0,0,.4)}.ab-dot.amber{--c:#f59e0b}.ab-dot.red{--c:#ef4444}.ab-dot.gray{--c:#64748b}.ab-dot.static{position:static;display:inline-block;width:12px;height:12px;transform:none;vertical-align:middle}.ab-lbl{position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(255,255,255,.94);color:#064e3b;padding:1px 5px;border-radius:5px;font:600 10px/1.3 system-ui;font-style:normal;box-shadow:0 1px 3px rgba(0,0,0,.25)}.ab-mapwrap{display:grid;grid-template-columns:1fr 300px;gap:10px}@media(max-width:900px){.ab-mapwrap{grid-template-columns:1fr}}.ab-side{max-height:clamp(340px,55vh,540px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:12px}.ab-sh{padding:8px;position:sticky;top:0;background:var(--card,#fff);border-bottom:1px solid var(--line,#ddd)}.ab-srow{padding:7px 8px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.ab-srow:hover{background:rgba(22,163,74,.10)}.ab-states{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ab-bad{margin:6px 0}.ab-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-mapbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-pick{margin:8px 0;padding:8px}.ab-cnt{position:absolute;top:-10px;left:6px;background:#111;color:#fff;border-radius:9px;font-size:10px;padding:0 5px;line-height:15px}.osm-pin.ab-x{}.ab-act{margin:6px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.btn.danger{color:#b91c1c;border-color:#fca5a5}.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.ab-card{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px;display:grid;gap:6px}</style>`;
-    const flLabel = () => { U.$('#ab-fl', root).textContent = st.fields.map((k) => (FIELDS.find((f) => f[0] === k) || [k, k])[1]).join(' · ') || 'kuch nahi'; };
+    const flLabel = () => { U.$('#ab-fl', root).textContent = st.fields.map((k) => (FIELDS.find((f) => f[0] === k) || [k, k])[1]).join(' · ') || 'nothing'; };
     flLabel();
     root.querySelectorAll('[data-f]').forEach((cb) => { cb.onchange = () => { st.fields = [...root.querySelectorAll('[data-f]')].filter((x) => x.checked).map((x) => x.dataset.f); if (!st.fields.length) { cb.checked = true; st.fields = [cb.dataset.f]; } flLabel(); if (st.q.trim()) load(root); }; });
     const q = U.$('#ab-q', root);

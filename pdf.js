@@ -96,7 +96,7 @@ window.FF = window.FF || {};
     // Accept both current Blob API and legacy callers that still pass [canvas, canvas, ...].
     let file = blob;
     if (Array.isArray(file)) file = build(file);
-    if (!file) throw new Error('PDF data nahi mila');
+    if (!file) throw new Error('PDF no data mila');
     if (FF.util && typeof FF.util.downloadBlob === 'function') {
       return FF.util.downloadBlob(filename || 'report.pdf', file);
     }

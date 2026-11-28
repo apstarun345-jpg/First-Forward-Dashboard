@@ -315,7 +315,7 @@
     return jointRank(votes);
   }
   /** photo ke tag ek series me hote hain: pakke (zyada vote wale) number "anchor" — kamzor read (6↔8, 1↔7…) agar kisi anchor se door ho
-   *  aur ek digit badalne se anchor ke paas aa jaye to sudhaar. Pakke number kabhi nahi chhede jaate. */
+   *  aur ek digit badalne se anchor with aa jaye to sudhaar. Pakke number kabhi nahi chhede jaate. */
   function seriesFix(found, add) {
     const tx = [...found.values()].filter((f) => f.how === 'text' && f.conf); if (tx.length < 2) return;
     const maxC = Math.max(...tx.map((f) => f.conf)); let strong = tx.filter((f) => f.conf >= Math.max(8, maxC * 0.6));
@@ -385,7 +385,7 @@
           const wv = await wideVote(work, r, ocr, known, left);
           if (!wv.length) retryJobs.push(r);
           if (wv.length) { r._ok = true; const top = wv[0][0]; add(top, 'text'); const f0 = found.get(top); if (f0) { f0.conf = wv[0][1]; f0.alts = wv.slice(1, 9).map((x) => x[0]); f0.thumb = thumbOf(work, r, r.da); } return; }
-        } catch { /* purana tareeka neeche */ }
+        } catch { /* old tareeka neeche */ }
         const votes = new Map(); let flip = false, tried = 0, da0 = 0;
         // v3.125.533 — pehle angle theek karo, number ki patti alag kaato (seedhi + ulti), OCR line mode
         da0 = r.da || 0;
@@ -412,7 +412,7 @@
           if (tried === 2 && !votes.size && !flip) { flip = true; }   // ulta (180°) photo — dusri taraf ki patti
           await tick();
         }
-        if (!votes.size && left() > 800) {   // kuch nahi mila — poore region (upar-neeche-tedha) par, dono disha me
+        if (!votes.size && left() > 800) {   // nothing mila — poore region (upar-neeche-tedha) par, dono disha me
           for (const [fl, da] of [[false, 0], [true, 0], [false, 0.15], [false, -0.15], [true, 0.15], [true, -0.15]]) {
             if (left() < 400) break;
             let txt = ''; try { txt = await ocr.recognize(cropRegion(work, r, da, 1.6, 'wide', fl), 11); } catch { break; }
@@ -431,7 +431,7 @@
       };
       if (ocr) {
         const pool = await ocrPool(ocr).catch(() => [ocr]); let qi = 0;
-        await Promise.all(pool.map(async (o) => { while (qi < ocrJobs.length) { const r = ocrJobs[qi++]; if (left() < 600) break; try { await runJob(r, o); } catch { /* ek tag fail — baaki chalte rahein */ } } }));
+        await Promise.all(pool.map(async (o) => { while (qi < ocrJobs.length) { const r = ocrJobs[qi++]; if (left() < 600) break; try { await runJob(r, o); } catch { /* ek tag fail — remaining chalte rahein */ } } }));
       }
       if (ocr && retryJobs.length && found.size && left() > 1500) {   // series pata chal gayi — pichhle fail region dobara, prefix ke saath
         const fv = [...found.values()], cnt = {}; fv.forEach((f) => { const k = f.code.slice(0, 15); cnt[k] = (cnt[k] || 0) + 1; });
@@ -470,7 +470,7 @@
           }
           if (cand.size) break;
         }
-        // milte-julte (g2 same, g3 me ≤2 digit ka farak) ek hi tag: sabse zyada score wala, baaki alts
+        // milte-julte (g2 same, g3 me ≤2 digit ka farak) ek hi tag: sabse zyada score wala, remaining alts
         const list = [...cand.entries()].sort((a, b) => b[1].sc - a[1].sc), groups = [];
         list.forEach(([k, v]) => { const g = groups.find((q) => q.k.slice(0, 10) === k.slice(0, 10) && ham(q.k.slice(10), k.slice(10)) <= 2); if (g) g.alts.push(k); else groups.push({ k, sc: v.sc, n: v.n, alts: [] }); });
         groups.filter((g) => g.n >= 1).slice(0, 6).forEach((g) => { add(g.k, 'text'); const f = found.get(g.k); if (f) { f.alts = g.alts.slice(0, 4); f.conf = Math.round(g.sc * 4); } });
@@ -486,7 +486,7 @@
 
   /**
    * 🎥 LIVE camera: video par barcode / number ko TURANT pakadna.
-   *  har cycle: native BarcodeDetector → zbar (frame) → agar kuch nahi: number ki patti (locate → angle → strip → OCR line) — OCR worker pehle se garam (warm).
+   *  har cycle: native BarcodeDetector → zbar (frame) → agar nothing: number ki patti (locate → angle → strip → OCR line) — OCR workeralready warm (warm).
    *  barcode (checksum wala) = turant onFound; number (OCR) = 2 baar ek jaisa padha jaye to (≈0.4 s) — ya known prefix + server-valid ho to.
    * opt: { isActive(), hold(), onFound(code, how), onStatus(msg), prefixes }  → return stop()
    */

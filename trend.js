@@ -14,7 +14,7 @@ FF.pages = FF.pages || {};
   };
   const MODES = [['daily', '📅 Daily'], ['weekly', '🗓️ Weekly'], ['monthly', '📆 Monthly'], ['compare', '⚖️ Last vs Current'], ['expected', '🎯 Expected this month']];
   /** 🎯 Expected this month — run-rate × month ke din, class-wise + replacement ke bina.
-      Data basis: FF = kal tak ka data (aaj ka data kal aata hai) · GV = live aaj. */
+      Data basis: FF = kal tak ka data (today data arrives tomorrow) · GV = live aaj. */
   function expectedRows(rows, ym, ch) {
     const b = (U.channelBasis ? U.channelBasis(ch || 'ff', { force: true }) : (U.reportBasis ? U.reportBasis() : { days: U.runRateDays(), shortLabel: '' }));
     // Expected numerator must use only report-available days. GV live rows for today
@@ -59,7 +59,7 @@ FF.pages = FF.pages || {};
   }
   function kpiMini(label, value, foot, cls, spec) {
     // spec = kpiDetail drill (data-kpi): tile par click = us number ka exact data (pehle ye tiles clickable hi nahi the).
-    return `<div class="mini-kpi ${cls || ''}"${spec ? ` data-kpi="${esc(spec)}" data-kpi-title="${esc(label)}" role="button" tabindex="0" title="Click karo — is number ka poora data"` : ''}><span class="mini-label">${esc(label)}</span><span class="mini-value">${value}</span>${foot ? `<span class="mini-foot">${foot}</span>` : ''}</div>`;
+    return `<div class="mini-kpi ${cls || ''}"${spec ? ` data-kpi="${esc(spec)}" data-kpi-title="${esc(label)}" role="button" tabindex="0" title="Click — the full data of this number"` : ''}><span class="mini-label">${esc(label)}</span><span class="mini-value">${value}</span>${foot ? `<span class="mini-foot">${foot}</span>` : ''}</div>`;
   }
 
   async function render(root, params, ctx) {
@@ -70,12 +70,12 @@ FF.pages = FF.pages || {};
     const filter = { tl: p.tl || '', agent: p.agent || '' };
     const ffDirectNames = (FF.config.directRules().ffTlNames || ['APS']).filter(Boolean);
     const isDirectTlFilter = !!filter.tl && ffDirectNames.some((n) => n.toUpperCase() === String(filter.tl).toUpperCase());
-    const filterLabel = filter.agent ? `Agent: ${filter.agent}` : isDirectTlFilter ? `🚫 Direct Agents (${filter.tl}) — TL-managed nahi` : filter.tl ? `TL: ${filter.tl}` : 'All agents';
+    const filterLabel = filter.agent ? `Agent: ${filter.agent}` : isDirectTlFilter ? `🚫 Direct Agents (${filter.tl}) — Not TL-managed` : filter.tl ? `TL: ${filter.tl}` : 'All agents';
 
     const shareOn = !FF.config.feat || FF.config.feat('share') !== false;
     root.innerHTML = `<div class="page-head"><div><h1>📈 Trend</h1><p class="sub">Daily · Weekly · Monthly · Last vs Current · Expected this month — EIR issuance log</p></div>
-      <div class="head-actions">${shareOn ? '<button class="btn" id="tr-wa" title="Trend summary WhatsApp par bhejo">📤 WhatsApp</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
-      <div id="tr-controls"></div><div id="tr-body">${U.spinner('Trend data aggregate ho raha hai…')}</div>`;
+      <div class="head-actions">${shareOn ? '<button class="btn" id="tr-wa" title="Trend summary Send on WhatsApp">📤 WhatsApp</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
+      <div id="tr-controls"></div><div id="tr-body">${U.spinner('Aggregating trend data…')}</div>`;
 
     // All-agents daily is preloaded; a TL / agent drill-down is one small aggregated query (cached on the server).
     const [dailyR, agentsR] = await Promise.allSettled([filter.tl || filter.agent ? M.loadDaily(filter, { fresh }) : S.need('daily'), S.need('agents')]);
@@ -94,7 +94,7 @@ FF.pages = FF.pages || {};
     const agentTl = new Map(); agents.forEach((a) => { if (!agentTl.has(a.name)) agentTl.set(a.name, FF.config.isExcludedTl(a.tlName) ? FF.config.directLabel(a, 'ff') : a.tlName); });
     const allDailyRaw = dailyR.status === 'fulfilled' ? dailyR.value : [];
     // 🟦 v3.51 — FF (First Forward) ka data T+1 aata hai: aaj ki FF rows kisi bhi total me nahi jaati.
-    // FF trend page ab DEFAULT me sirf First Forward dikhata hai (GV apni alag ⚙️ GV Trend page par
+    // FF trend page ab DEFAULT me sirf First Forward dikhata is (GV apni alag ⚙️ GV Trend page par
     // hai) — pehle dono channel mila hua number dikh raha tha ("First Forward" me GV ka data).
     const chMode = ['ff', 'gv', 'both'].includes(String(p.ch)) ? String(p.ch) : 'ff';
     const todayKey = U.dateKey(new Date());
@@ -129,7 +129,7 @@ FF.pages = FF.pages || {};
         <label>Channel <select data-param="ch">${[['ff', '🟦 First Forward'], ['gv', '🟩 GV Partner'], ['both', '⚖ Dono (FF + GV)']].map(([v, l]) => `<option value="${v}" ${v === chMode ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Breakdown <select data-param="dim">${Object.entries(DIMS).map(([k, d]) => `<option value="${k}" ${k === dimKey ? 'selected' : ''}>${d.label}</option>`).join('')}</select></label>
         <label>TL <select data-param="tl"><option value="">All TLs</option>${directOptions}${tlOptions}</select></label>
-        <label>Find <span class="finder-input small"><input class="input" id="tr-find" placeholder="Agent / TL naam type karo → select" value="${esc(filter.agent)}"></span></label>
+        <label>Find <span class="finder-input small"><input class="input" id="tr-find" placeholder="Type an Agent / TL name → select" value="${esc(filter.agent)}"></span></label>
         ${filter.tl || filter.agent ? `<button class="btn small" data-action="clear-filters">✕ Clear filters</button>` : ''}
         <span class="ctrl-note">${esc(filterLabel)} · ${chMode === 'ff' ? '🟦 FF only' : chMode === 'gv' ? '🟩 GV only' : '⚖ FF + GV'} · 🗓️ aaj (${esc(U.labelDateKey(todayKey))}) ki rows nahi dikhti${droppedToday ? ` — ${U.fmt(droppedToday)} rows hatayi` : ''}</span>
       </div></div>`;
@@ -138,10 +138,10 @@ FF.pages = FF.pages || {};
     U.suggest(findInput, {
       items: () => [...U.topEntries(tlVolume).map(([name, v]) => ({ kind: 'tl', kindLabel: 'TL', label: name, sub: `${U.fmtShort(v)} tags`, value: name })), ...U.topEntries(agentVol).map(([name, v]) => ({ kind: 'agent', kindLabel: 'Agent', label: name, sub: `${agentTl.get(name) || ''} · ${U.fmtShort(v)} tags`, value: name }))],
       onPick: (it) => { if (it.value && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Trend Find', it.value); FF.app.updateParams(it.kind === 'tl' ? { tl: it.value, agent: '' } : { agent: it.value, tl: '' }); },
-      onEnter: (q) => { if (!q) { FF.app.updateParams({ agent: '', tl: '' }); return; } if (FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Trend Find', q); const hit = [...agentVol.keys()].find((n) => n.toUpperCase() === q.toUpperCase()) || [...agentVol.keys()].find((n) => n.toUpperCase().includes(q.toUpperCase())); if (hit) FF.app.updateParams({ agent: hit, tl: '' }); else U.toast('Koi agent match nahi hua', 'err'); }
+      onEnter: (q) => { if (!q) { FF.app.updateParams({ agent: '', tl: '' }); return; } if (FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Trend Find', q); const hit = [...agentVol.keys()].find((n) => n.toUpperCase() === q.toUpperCase()) || [...agentVol.keys()].find((n) => n.toUpperCase().includes(q.toUpperCase())); if (hit) FF.app.updateParams({ agent: hit, tl: '' }); else U.toast('No agent matched', 'err'); }
     });
     if (dailyR.status !== 'fulfilled') { body.innerHTML = U.errorBox(dailyR.reason, 'data-action="refresh"'); return; }
-    if (!allDaily.length) { body.innerHTML = `<div class="empty-state">😶 Is filter ke liye koi issuance data nahi mila.<br><button class="btn" data-action="clear-filters">Clear filters</button></div>`; return; }
+    if (!allDaily.length) { body.innerHTML = `<div class="empty-state">😶 No issuance data found for this filter.<br><button class="btn" data-action="clear-filters">Clear filters</button></div>`; return; }
     const dim = DIMS[dimKey];
     const keys = dimKeys(allDaily, dim);
     const seriesFor = (bucketsMap, bucketKeys) => keys.map((k) => ({ name: k, values: bucketKeys.map((b) => (bucketsMap.get(b) && bucketsMap.get(b).get(k)) || 0) }));
@@ -210,7 +210,7 @@ FF.pages = FF.pages || {};
       html += `<section class="card"><div class="card-head"><h3>Month-wise table</h3><div class="card-right"><button class="btn small" data-action="export" data-name="trend-monthly">⬇ CSV</button></div></div><div class="card-body">${tableHtml(['Month', ...keys, 'Total', 'Active days', 'Avg / day', 'Replacement', 'Chassis', 'MoM total', 'MoM avg/day'], rows, 1)}</div></section>`;
     } else if (mode === 'expected') {
       // 🎯 Expected this month — run-rate ke hisaab se, class-wise + replacement ke bina.
-      // Data basis alag hai: FF = kal tak (aaj ka data kal aata hai) · GV = live aaj.
+      // Data basis alag hai: FF = kal tak (today data arrives tomorrow) · GV = live aaj.
       const curYm = latest ? U.ymKey(latest) : monthsList[monthsList.length - 1];
       const lastYm = U.prevMonthKey(curYm);
       const wanted = chMode === 'ff' ? ['First Forward'] : chMode === 'gv' ? ['GV Partner'] : ['First Forward', 'GV Partner'];
@@ -223,14 +223,14 @@ FF.pages = FF.pages || {};
         const comm = ex.rows.find((r) => r.label.indexOf('All Commercial') === 0) || { cur: 0, expected: 0 };
         html += `<div class="mini-grid">
           ${kpiMini(`${chName} · expected month-end`, U.fmt(t.expected), `${U.fmt(t.rate, true)}/day × ${ex.monthDays} din`, 'c1', periodSpec(curYm, key))}
-          ${kpiMini('Issued ab tak', U.fmt(t.cur), `${ex.left} din bache hain`, 'c2', periodSpec(curYm, key))}
-          ${kpiMini('Aage aur kitna', U.fmt(t.pending), `run-rate ${U.fmt(t.rate, true)}/day`, 'c3', periodSpec(curYm, key))}
+          ${kpiMini('Issued ab tak', U.fmt(t.cur), `${ex.left} din are left`, 'c2', periodSpec(curYm, key))}
+          ${kpiMini('How much more ahead', U.fmt(t.pending), `run-rate ${U.fmt(t.rate, true)}/day`, 'c3', periodSpec(curYm, key))}
           ${kpiMini('Expected vs last month', U.deltaHtml(U.growth(t.expected, lastSum.total), { decimals: 0 }), `${U.labelYM(lastYm)} full: ${U.fmt(lastSum.total)}`, 'c4', periodSpec(lastYm, key))}
         </div>
         <section class="card"><div class="card-head"><h3>🎯 Expected this month · ${esc(chName)}</h3><div class="card-right dim">${esc(U.basisText(key, ex.basis))} · ${ex.days}/${ex.monthDays} din</div></div>
         <div class="card-body">${C.bars({ labels: ex.rows.filter((r) => r.label.indexOf('bina replacement') === -1).map((r) => r.label), height: 230, showValues: true, series: [{ name: 'Issued ab tak', values: ex.rows.filter((r) => r.label.indexOf('bina replacement') === -1).map((r) => r.cur), color: '#c7d2fe' }, { name: 'Expected month-end', values: ex.rows.filter((r) => r.label.indexOf('bina replacement') === -1).map((r) => r.expected), color: '#6366f1' }], legendAlways: true })}</div></section>
         <section class="card"><div class="card-head"><h3>Class-wise expected · ${esc(U.labelYM(curYm, true))}</h3><div class="card-right"><button class="btn small" data-action="export" data-name="expected-${key}-${curYm}">⬇ CSV</button></div></div>
-        <div class="card-body">${tableHtml(['Class', 'Issued ab tak', 'Run-rate / day', `Expected month-end`, 'Aage aur kitna', 'Share'], ex.rows.map((r) => [`<b>${esc(r.label)}</b>`, U.fmt(r.cur), U.fmt(r.rate, true), `<b>${U.fmt(r.expected)}</b>`, U.fmt(r.pending), U.pctOf(r.cur, t.cur) === null ? '—' : U.fmtPct(U.pctOf(r.cur, t.cur), 0)]), 1)}</div></section>
+        <div class="card-body">${tableHtml(['Class', 'Issued ab tak', 'Run-rate / day', `Expected month-end`, 'How much more ahead', 'Share'], ex.rows.map((r) => [`<b>${esc(r.label)}</b>`, U.fmt(r.cur), U.fmt(r.rate, true), `<b>${U.fmt(r.expected)}</b>`, U.fmt(r.pending), U.pctOf(r.cur, t.cur) === null ? '—' : U.fmtPct(U.pctOf(r.cur, t.cur), 0)]), 1)}</div></section>
         <section class="card"><div class="card-head"><h3>🧾 Replacement ke bina (clean commercial)</h3><div class="card-right dim">Replacement tags minus karke</div></div>
         <div class="card-body">${tableHtml(['Class', 'Issued ab tak', 'Run-rate / day', 'Expected month-end', 'Replacement alag'], ex.rows.filter((r) => r.label.indexOf('bina replacement') !== -1).map((r) => [`<b>${esc(r.label)}</b>`, U.fmt(r.cur), U.fmt(r.rate, true), `<b>${U.fmt(r.expected)}</b>`, r.label.indexOf('Commercial') === 0 ? U.fmt((ex.rows.find((x) => x.label === 'Replacement') || {}).cur || 0) : '—']), 1)}</div></section>`;
       }
@@ -285,7 +285,7 @@ FF.pages = FF.pages || {};
       controls.addEventListener('click', (e) => {
         const b = e.target.closest('[data-action="export"]');
         if (!b || !b.dataset.name || b.dataset.name.indexOf('expected-') !== 0) return;
-        U.downloadCsv(`${b.dataset.name}-${U.stamp()}.csv`, ['Channel', 'Data basis', 'Class', 'Issued ab tak', 'Run-rate / day', 'Expected month-end', 'Aage aur kitna'], exRows);
+        U.downloadCsv(`${b.dataset.name}-${U.stamp()}.csv`, ['Channel', 'Data basis', 'Class', 'Issued ab tak', 'Run-rate / day', 'Expected month-end', 'How much more ahead'], exRows);
       });
     }
     C.mount(body);

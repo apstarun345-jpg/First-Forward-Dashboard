@@ -1,7 +1,7 @@
 /* 🔎 MASTER SEARCH (v3.11) — poori site ke liye universal search bar.
      • Topbar me ek visible search bar (har page par) — type karte hi dropdown suggestions,
        aur suggestion box input ke NEECHE khulta hai (kabhi typed text ke upar overlap nahi karta;
-       layout U.suggest ka hai jo body-portal + viewport placement karta hai).
+       layout U.suggest belongs to jo body-portal + viewport placement karta hai).
      • Home panel me bada master search bar — search karne par "poori kundli" khulti hai:
        colourful profile cards + data tables (FF + GV issuance, stock, barcode/tag register).
      • Kya-kya search hota hai: agent name, TL name, agent ID, TL ID, GV unique ID / GV name,
@@ -137,7 +137,7 @@ FF.pages = FF.pages || {};
   };
 
   /** Layer 1 — aggregated rows (instant, never blocks on barcode scans). */
-  const LIMITS = { lightSoftMs: 1500, liveFallbackMs: 300, liveTtlMs: 60000, liveRetryMs: 2000 };   // itni der baad jo datasets aa chuke unse index banao; baaki aate hi index me judte hain (tests chhota karte hain)
+  const LIMITS = { lightSoftMs: 1500, liveFallbackMs: 300, liveTtlMs: 60000, liveRetryMs: 2000 };   // itni der baad jo datasets aa chuke unse index banao; remaining aate hi index me judte hain (tests chhota karte hain)
   /** Sabhi promises ka intezaar — par `ms` se zyada nahi. Return: { name: { status, value|reason } } (pending wale missing). */
   function settleSoon(sources, ms) {
     const out = {};
@@ -461,7 +461,7 @@ FF.pages = FF.pages || {};
     // ⚠️ fullPromise ko yahan reset NAHI karte: har keystroke/render par warmFull() chalta hai, aur reset se
     // har call naya 2.3 lakh-row barcode build shuru kar deta tha (page hang). buildFull() khud dedupe karta hai.
     // ⚡ v3.125.16 — 3.5 lakh-row barcode register ab har page-load par auto nahi banta (server memory limit par restart
-    //    hota tha → baaki boxes ko 502). Barcode search live lookup se hoti hai; register sirf `warmFull({ barcodes: true })` par.
+    //    hota tha → remaining boxes ko 502). Barcode search live lookup se hoti hai; register sirf `warmFull({ barcodes: true })` par.
     if (!(opts && opts.barcodes)) return;
     ready('insights').then(() => { if (!state.full && !state.fullPromise) return buildFull(); }).catch((err) => {
       state.fullError = String(err && (err.message || err) || 'Barcode register module load failed');
@@ -546,7 +546,7 @@ FF.pages = FF.pages || {};
   // ---------------------------------------------------------------- identity resolver
   /**
    * Canonical person resolver:
-   * - exact ID ka authoritative channel idx.ids me already indexed hota hai (GV Master ke IDs last me ingest hote hain).
+   * - exact ID ka authoritative channel idx.ids me already indexed hota is (GV Master ke IDs last me ingest hote hain).
    * - FF row me gvIdFound / alias ho aur wahi ID GV canonical registry me ho to GV person return karo.
    * - same-name duplicates ko bina identity proof ke merge nahi karta.
    */
@@ -637,7 +637,7 @@ FF.pages = FF.pages || {};
       live.map.clear(); live.order.length = 0;
       return SNAP.ready;
     },
-    /** IndexedDB se turant load, phir server se naya (purana / missing ho to). */
+    /** IndexedDB se turant load, phir server se naya (old / missing ho to). */
     ensure() {
       if (SNAP.loading || !(FF.auth && FF.auth.api)) return SNAP.loading;
       SNAP.loading = (async () => {
@@ -758,7 +758,7 @@ FF.pages = FF.pages || {};
     const eirOnly = () => (kindOf === 'barcode' ? Promise.resolve() : find(e.sheet || 'EIR', [e.tagId, e.agentId, e.agentName, e.tlName, e.cls, e.date, e.vrn], [e.tagId], (row, val, txt) => {
       add(val(row, e.tagId), (en, k) => en.ff.push({ issued: true, vrn: val(row, e.vrn), barcode: k, tagId: val(row, e.tagId), agentId: val(row, e.agentId), agentName: txt(row, e.agentName) || val(row, e.agentId), tlName: txt(row, e.tlName), cls: txt(row, e.cls), allocated: txt(row, e.date), source: 'EIR' }));
     }));
-    // 🟩 v3.125.308 — stock me nahi mila = issue ho chuka ho sakta hai. GV Master me sno (barcode) / tag ID se dhoondo —
+    // 🟩 v3.125.308 — stock not found in = issue ho chuka ho sakta hai. GV Master me sno (barcode) / tag ID se dhoondo —
     //   mile to "✅ Issued" + VRN / customer / date ke saath. (EIR me barcode column nahi hota; hex tag ID par EIR bhi chalta hai.)
     const gm = (c.gv && c.gv.master) || {};
     const gvMasterOnly = () => (!gm.serial && !gm.tagId ? Promise.resolve() : find(gm.tab || 'GV Master', [gm.serial, gm.tagId, gm.vrn, gm.uniqueId, gm.agentName, gm.tlName, gm.cch, gm.vClass, gm.customer, gm.status, gm.date, gm.time, gm.gvUniqueId, gm.gvUniqueName], pick(gm.serial, gm.tagId), (row, val, txt) => {
@@ -1236,7 +1236,7 @@ FF.pages = FF.pages || {};
   const headExtra = (t) => whereBadge(t, ' tg-where-lg') + holdersHtml(t);
   function tagStatus(t) {
     const f = t.ff[0], g = t.gv[0];
-    // Holder = agent / GV naam jiske paas tag assign hai. Dono me koi holder nahi → 🏢 OFFICE STOCK.
+    // Holder = agent / GV naam with tag assign hai. Dono me koi holder nahi → 🏢 OFFICE STOCK.
     const held = (r) => !!(r && (realName(r.agentName) || realName(r.agentId) || realName(r.gvName) || realName(r.gvId)));
     const office = !held(f) && !held(g);
     const one = (r) => (held(r) ? { text: 'Mapped', tone: 'green' } : { text: 'Not mapped', tone: 'red' });   // v3.125.342 — sirf Mapped / Not mapped
@@ -1249,21 +1249,21 @@ FF.pages = FF.pages || {};
     const q1 = MP() ? MP().quick(p) : null;
     if (!q1) {
       if (!(MP() && MP().supports(p))) return '';
-      // Data aa chuka hai par is naam ki REPORT row nahi → "load ho raha hai" hamesha nahi (misleading) — saaf message.
+      // Data aa chubelongs to par is naam ki REPORT row nahi → "load ho raha hai" hamesha nahi (misleading) — saaf message.
       const loaded = !!(MP().isLoaded && MP().isLoaded());
-      return `<div class="ms-kundli-stats ms-prof"><div><small>Stock / priority</small><b class="dim">${loaded ? 'REPORT me is naam ki row nahi mili' : 'REPORT loading…'}</b></div></div>`;
+      return `<div class="ms-kundli-stats ms-prof"><div><small>Stock / priority</small><b class="dim">${loaded ? 'REPORT me is naam row not found' : 'REPORT loading…'}</b></div></div>`;
     }
     const isTlKind = /tl$/.test(p.kind);
     const contacts = !FF.auth || FF.auth.can('contacts');
     const d = q1.dispatch || {};
     const tlStockDetail = q1.tlStock && q1.tlStock.own && q1.tlStock.agents
       ? `Own ${U.fmt(q1.tlStock.own.total)} + agents ${U.fmt(q1.tlStock.agents.total)}` : '';
-    // v3.40 — TL stock ka split do clickable chips: "TL ke paas (own)" drawer me sirf TL ki rows, "agents"
+    // v3.40 — TL stock ka split do clickable chips: "TL with (own)" drawer me sirf TL ki rows, "agents"
     // me sirf agents ki — aur Agents block click par wahi list (TL ki apni row count me nahi ginti jaati).
     const tlNameForSpec = isTlKind ? p.name : ((q1.tl && q1.tl.name) || '');
     const tlStockBaseSpec = !isTlKind && q1.direct ? '' : `src=${q1.ch}&scope=stock&tl=${encodeURIComponent(tlNameForSpec)}${q1.ch === 'gv' ? (isTlKind ? (q1.id ? `&tlId=${encodeURIComponent(q1.id)}` : '') : (q1.tl && q1.tl.id ? `&tlId=${encodeURIComponent(q1.tl.id)}` : '')) : ''}`;
     const splitChips = q1.tlStock && q1.tlStock.own && q1.tlStock.agents && tlStockBaseSpec
-      ? `<span class="mp-part own" data-kpi="${esc(`${tlStockBaseSpec}&part=own`)}" title="Sirf TL ke paas (own) stock">own ${U.fmt(q1.tlStock.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${tlStockBaseSpec}&part=team`)}" title="Sirf agents ke paas stock">agents ${U.fmt(q1.tlStock.agents.total)}</span>`
+      ? `<span class="mp-part own" data-kpi="${esc(`${tlStockBaseSpec}&part=own`)}" title="TL (own) stock only">own ${U.fmt(q1.tlStock.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${tlStockBaseSpec}&part=team`)}" title="Agents with stock only">agents ${U.fmt(q1.tlStock.agents.total)}</span>`
       : '';
     const peopleSpec = isTlKind ? `src=${q1.ch}&scope=people&tl=${encodeURIComponent(p.name)}&self=0&sort=stock` : '';
     const p1 = q1.projT1 || null;   // 📈 growth % + expected month-end
@@ -1886,7 +1886,7 @@ FF.pages = FF.pages || {};
   //   dono ka combined report + per-channel profile) usi page par khul jaata hai. Koi results list /
   //   modal box nahi — ek se zyada log match hon to sirf ek line ke naam-chips.
   //
-  //   Report component FF.searchReport.render() ka hai (numbers 100% masterProfile / GV truth se).
+  //   Report component FF.searchReport.render() belongs to (numbers 100% masterProfile / GV truth se).
   // -------------------------------------------------------------------------------------------------
   function pageRender(root, params) {
     // Reusing #main must not accumulate old click/index handlers and duplicate each open.
@@ -2073,7 +2073,7 @@ FF.pages = FF.pages || {};
         : `<div class="empty-state">📅 Is ${trend.q ? `naam (<b>${esc(trend.q)}</b>)` : 'filter'} ke liye ${U.labelYM(ym, true)} no issuance found — try another month / channel.</div>`;
       return `<div class="card msp-trend-card"><div class="card-head"><div>
           <h3>📅 Date-wise issuance trend <span class="dim small">· agent ya TL</span></h3>
-          <p class="dim small">Naam likho → roz ka issuance (VC4 · VC20 · VC5+). FF ka aaj ka data kal aata hai aur GV ki aaj ki row bhi is trend me nahi dikhti — aaj ki date kabhi nahi.</p></div>
+          <p class="dim small">Naam likho → roz ka issuance (VC4 · VC20 · VC5+). FF ka today data arrives tomorrow aur GV ki aaj ki row bhi is trend me nahi dikhti — aaj ki date kabhi nahi.</p></div>
         <div class="card-right dim small">${trend.q ? `${trend.kind === 'tl' ? '👥' : '👤'} ${esc(trend.q)}${trend.channel ? ` · ${trend.channel === 'gv' ? '🟩 GV' : '🟦 FF'}` : ''}` : `Sab (${trend.channel ? (trend.channel === 'gv' ? '🟩 GV' : '🟦 FF') : 'FF + GV'} · kul ${U.fmt(trendDaily().length)} rows)`}</div></div>
         <div class="card-body">
           <div class="msp-trend-controls">
@@ -2176,7 +2176,7 @@ FF.pages = FF.pages || {};
     /** 🕒 Last active — date + time + kitne days ago (card ke header me). */
     function lastActiveHtml(pr, isTl, ch) {
       const li = lastActInfo(pr, isTl, ch);
-      if (!li) return ' · <span class="badge amber" title="Is naam ka koi issuance data nahi mila">🕒 Last active: —</span>';
+      if (!li) return ' · <span class="badge amber" title="Is naam ka koi issuance no data mila">🕒 Last active: —</span>';
       const ago = li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} days ago`;
       const cls = li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red';
       return ` · <span class="badge ${cls}" title="Latest issuance wala din (${esc(U.fmt(li.qty))} tags)">🕒 Last active: ${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''} · ${ago}</span>`;
@@ -2260,7 +2260,7 @@ FF.pages = FF.pages || {};
       };
       const prioBody = plan.map((x) => `<div class="msp-cls-line"><span class="c1">${esc(x.k)}</span><span class="c2">${chipOf(x.prio)}</span><span class="c3">${x.cover != null ? coverPill(x.cover) : '<span class="dim">no run-rate</span>'}</span></div>`).join('');
       const prioSub = plan.map((x) => `${esc(x.k)}: stock ${U.fmt(x.stock)} ÷ ${U.fmt(x.rate, true)}/day`).join(' · ');
-      // v3.90 — class-wise dispatch: VC4/VC20 ek jagah, baaki TVC-wise (Settings → TVC mapping); neeche VC4/VC20 aur VC5+ totals.
+      // v3.90 — class-wise dispatch: VC4/VC20 ek jagah, remaining TVC-wise (Settings → TVC mapping); neeche VC4/VC20 aur VC5+ totals.
       const calcRow = (label, stock, cur, last) => {
         let rate = cur / elapsed, basis = '';
         if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
@@ -2320,7 +2320,7 @@ FF.pages = FF.pages || {};
         o[big] += expTotal - used;
         return clsGrid(o, CLS7);
       })();
-      // v3.125.95/96 — pichhle se pichhla mahina (Nov → Sep): box + growth dono me
+      // v3.125.95/96 — pichhle se last month (Nov → Sep): box + growth dono me
       const last2 = (() => {
         const ym2 = m.last && U.prevMonthKey ? U.prevMonthKey(m.last) : '';
         if (!ym2) return { ym2: '', tot: 0, map: {} };
@@ -2394,13 +2394,13 @@ FF.pages = FF.pages || {};
         : 'click → agents list (with stock · issuance)';
       const tlName = (pr.tl && pr.tl.name) || '';
       // 🎯 v3.125.59 — Dispatch = run-rate/day × Settings ke din (Suggested dispatch days) − stock, class-wise.
-      // Run-rate = is mahine ka issuance ÷ din (is mahine kuch nahi to pichhle mahine ka). Direct / priority se farak nahi.
+      // Run-rate = this month issuance ÷ din (this month nothing to pichhle months ka). Direct / priority se farak nahi.
       const sDays = (U.suggestDays ? U.suggestDays() : 0) || days || 15;
       const expA = num(expSplit.VC4) + num(expSplit.VC20), expB = num(expSplit['VC5+']);
       const curA = num(curBins.VC4) + num(curBins.VC20), curB = num(curBins['VC5+']);
       const needRow = (label, cur, last, stock, exp) => {
         let rate = cur / elapsed, basis = '';
-        if (!cur && last) { rate = last / lastDays; basis = 'pichhla mahina'; }
+        if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
         const need = Math.ceil(rate * sDays);
         return { label, rate, basis, need, stock, exp, dispatch: Math.max(0, need - stock) };
       };
@@ -2444,7 +2444,7 @@ FF.pages = FF.pages || {};
         ? `Run-rate vs ${esc(previousMonthLabel)} avg/day`
         : 'MTD growth';
     const projectedGrowthLabel = `Expected vs ${esc(previousMonthLabel)} full month`;
-    // 📅 pichhle se pichhla mahina (Nov → Sep): expected month-end uske poore total se
+    // 📅 pichhle se last month (Nov → Sep): expected month-end uske poore total se
     const l2 = (typeof last2 !== 'undefined' && last2 && last2.ym2 && last2.tot > 0) ? last2 : null;
     const expForL2 = p1 ? (Number.isFinite(Number(p1.projectedCurrent)) ? Number(p1.projectedCurrent) : Number(p1.total)) : NaN;
     const growthVsL2 = l2 && Number.isFinite(expForL2) && expForL2 > 0 ? ((expForL2 - l2.tot) / l2.tot) * 100 : null;
@@ -2572,7 +2572,7 @@ FF.pages = FF.pages || {};
           ['ff', 'gv'].forEach((c) => {
             const pr = REPORT_CTX.prs && REPORT_CTX.prs[c]; if (!pr) return;
             const li = lastActInfo(pr, /tl$/.test(String(pr.kind || '')), c);
-            L.push(`${c === 'gv' ? '🟩 GV' : '🟦 FF'}: stock ${U.fmt((pr.stock || {}).total || 0)} · is mahine ${U.fmt((pr.totals || {}).curTotal || 0)} · pichhle mahine ${U.fmt((pr.totals || {}).lastTotal || 0)}${li ? ` · last activation ${U.labelDateKey(li.key)}${li.time ? ' ' + li.time : ''}` : ''}`);
+            L.push(`${c === 'gv' ? '🟩 GV' : '🟦 FF'}: stock ${U.fmt((pr.stock || {}).total || 0)} · this month ${U.fmt((pr.totals || {}).curTotal || 0)} · pichhle months ${U.fmt((pr.totals || {}).lastTotal || 0)}${li ? ` · last activation ${U.labelDateKey(li.key)}${li.time ? ' ' + li.time : ''}` : ''}`);
           });
           if (R) L.push(`🏷️ Tag requests: ${R.total} (${U.fmt(R.tags)} tags)`);
           if (C) L.push(`📣 Complaints: ${C.total} (${C.open} open)`);
@@ -2709,7 +2709,7 @@ FF.pages = FF.pages || {};
         const id = (q && q.id) || pp.sub || '', mob = String((q && q.mobile) || '').replace(/\D/g, '').slice(-10);
         const key = `${ch}|${aNorm(id)}|${mob}|${aNorm(pp.name)}`;
         if (ADDR_CACHE.has(key)) return ADDR_CACHE.get(key);
-        // ⚡ pack ready ho to turant (kuch nahi mila to bhi turant "nahi mila"; background me purana tarika sirf aaj ke naye address pakadne ke liye)
+        // ⚡ pack ready ho to turant (nothing mila to bhi turant "not found"; background me old tarika sirf aaj ke naye address pakadne ke liye)
         const fast = addrPackFind(ch, id, mob, pp.name);
         if (fast && fast.length) { ADDR_CACHE.set(key, fast); return fast; }
         if (ADDR_PACK.state === 'idle') addrPackLoad();
@@ -2798,7 +2798,7 @@ FF.pages = FF.pages || {};
           const prInfo = profileInfoFor(pp, ch);
           return `<div class="msp-det-card ${ch}"><div class="msp-det-h">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} · ${tlKind ? 'Team Leader' : 'Agent'}</div>${prInfo.hero}<div class="msp-det-grid">
             <div class="msp-det-f"><small>${tlKind ? 'TL mobile' : 'Mobile'}</small><b>${mob(q && q.mobile)}</b></div>
-            ${tlKind ? '' : (pp.direct || !tlName ? f('TL name', pp.direct ? (pp.directLabel || 'Direct') : tlName) : `<div class="msp-det-f"><small>TL name</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Master Search me kholo">${esc(tlName)} ↗</button></b></div>`)}
+            ${tlKind ? '' : (pp.direct || !tlName ? f('TL name', pp.direct ? (pp.directLabel || 'Direct') : tlName) : `<div class="msp-det-f"><small>TL name</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`)}
             ${tlKind ? '' : (pp.direct ? f('Agent ID', id, true) : f('TL ID', tlId, true))}
             ${tlKind ? '' : `<div class="msp-det-f"><small>${pp.direct ? 'Agent mobile' : 'TL mobile'}</small><b>${mob(pp.direct ? (q && q.mobile) : tlMob)}</b></div>`}
             ${q && q.status ? `<div class="msp-det-f"><small>Status</small><b>${esc(q.status)}</b>${prInfo.growth}</div>` : (prInfo.growth ? `<div class="msp-det-f"><small>Growth</small>${prInfo.growth}</div>` : '')}${(() => { const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch); if (!li) return q && q.lastActive ? f('Last active', q.lastActive) : ''; const tone = li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red'; return `<div class="msp-det-f msp-det-act ${tone}"><small>🕒 Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}</b><em>${li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} days ago`}${li.days >= 15 ? ' · ⚠️ inactive' : ''} · ${esc(U.fmt(li.qty))} tags</em></div>`; })()}
@@ -2913,7 +2913,7 @@ FF.pages = FF.pages || {};
         }
       }
       groups.sort((a, b) => Number(!!b.gv) - Number(!!a.gv) || Number(!!b.ff) - Number(!!a.ff) || String(a.name).localeCompare(String(b.name)));
-      // v3.125.17 — Index abhi aadha (kuch sheets late / Google 429) aur kuch nahi mila → "nahi mila" mat dikhao;
+      // v3.125.17 — Index abhi aadha (kuch sheets late / Google 429) aur nothing mila → "not found" mat dikhao;
       // index pura hote hi khud dobara search (deep link ?q=…&id=… bhi seedha profile khole).
       if (!groups.length && state.light && state.light.partial && !(opts && opts.final) && !res.tags.length && !res.livePending) {
         out.innerHTML = U.spinner(`“${q}” — loading data, opening the profile…`);
@@ -3167,7 +3167,7 @@ FF.pages = FF.pages || {};
     if (Number(map.Other) > 0) items.push(['Other', Number(map.Other)]);
     return `<div class="cg cg-n${items.length}">${items.map(([k, n]) => `<span class="cg-c cg-${k.toLowerCase()}${n ? '' : ' z'}"><i>${esc(k)}</i><b>${U.fmt(n)}</b></span>`).join('')}</div>`;
   }
-  /** Class grid; data na ho to: total > 0 → purana mix (fallback), total 0 → saari classes 0 (same layout). */
+  /** Class grid; data na ho to: total > 0 → old mix (fallback), total 0 → saari classes 0 (same layout). */
   const clsOr = (map, keys, total, fallback) => clsGrid(map, keys) || (Number(total) > 0 ? fallback : clsGrid({}, keys, true));
   function tlClsRows(ts) {
     const rows = ts && ts.classRows;
@@ -3196,7 +3196,7 @@ FF.pages = FF.pages || {};
     if (ch === 'gv' || !payCanSee()) return '';
     const ids = [pr.id, pr.sub, ...(pr.ids ? [...pr.ids] : []), ...(pr.alias ? [...pr.alias] : []), ...(pr.tlIds ? [...pr.tlIds] : [])]
       .map((x) => String(x || '').trim()).filter((x) => x && !/^APS\d/i.test(x) && x.length >= 3);
-    // 📈 chalu mahine ka class-wise data (payslip growth ke liye): MTD, pichhla poora mahina, site ki MTD same-days growth
+    // 📈 chalu months ka class-wise data (payslip growth ke liye): MTD, the whole of last month, site ki MTD same-days growth
     let cm = null;
     try {
       if (cmIn && cmIn.ym) {
@@ -3482,7 +3482,7 @@ FF.pages = FF.pages || {};
       legendAlways: true
     }) : '';
     const active = days.filter((d) => d.total > 0).length;
-    // v3.125.115 — Run-rate table: per day (calendar din) + month-end expected; pichhle mahine ke per-day se tulna
+    // v3.125.115 — Run-rate table: per day (calendar din) + month-end expected; pichhle months ke per-day se tulna
     const today = new Date();
     const isCur = ym === U.reportYm();
     const elapsed = isCur ? Math.max(1, Math.min(n, sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : n;
@@ -3604,7 +3604,7 @@ FF.pages = FF.pages || {};
     const sc = ageScopeOfPr(pr, isTl, ch);
     return `<div class="mp-kpi msp-kpi k11 msp-age-box" data-msp-age="${esc(JSON.stringify(sc))}"><small>🧓 Stock ageing <button type="button" class="msp-age-dl" data-msp-age-dl title="Saare stock tags (age ke saath) Excel">⬇</button></small><div class="msp-age-list">${U.loader ? U.loader('', { size: 'sm' }) : '…'}</div></div>`;
   }
-  /** Node (cumulative ≥1/3/5/6 mahine) → alag-alag buckets. */
+  /** Node (cumulative ≥1/3/5/6 months) → alag-alag buckets. */
   function ageSplit(node) {
     const g = ['core', 'comm'];
     const sum = (f) => g.reduce((t, x) => t + (f(x) || 0), 0);
@@ -3624,7 +3624,7 @@ FF.pages = FF.pages || {};
         const node = FF.stockAge.nodeFor(sc);
         if (!node) {
           if (FF.stockAge.error && autoRetryBox(box, '__ageNo', () => fillAgeBoxes(host), host)) { list.innerHTML = '<span class="dim small">A bit busy — reloading automatically…</span>'; return; }
-          list.innerHTML = `<span class="dim small">${FF.stockAge.error ? esc(FF.stockAge.error) : 'Ageing data nahi mila'}</span>`; return;
+          list.innerHTML = `<span class="dim small">${FF.stockAge.error ? esc(FF.stockAge.error) : 'Ageing no data mila'}</span>`; return;
         }
         const a = ageSplit(node);
         const max = Math.max(1, ...a.n);
@@ -3653,7 +3653,7 @@ FF.pages = FF.pages || {};
       const show = rows.slice(0, 500);
       const byAgent = new Map(); rows.forEach((x) => byAgent.set(x.agent || '—', (byAgent.get(x.agent || '—') || 0) + 1));
       const top = [...byAgent.entries()].sort((p, q) => q[1] - p[1]).slice(0, 12).map(([k, v]) => `<span class="kd-chip">${esc(k)} <b>${U.fmt(v)}</b></span>`).join('');
-      const body = `<p class="dim small">${U.fmt(rows.length)} tags · ${esc(b.label)} purane (allocation date se)${rows.length > show.length ? ' · pehli 500 dikh rahi — sab ke liye ⬇ Excel' : ''}</p>${top ? `<div class="kd-chips">${top}</div>` : ''}
+      const body = `<p class="dim small">${U.fmt(rows.length)} tags · ${esc(b.label)} purane (allocation date se)${rows.length > show.length ? ' · pehli 500 shown — sab ke liye ⬇ Excel' : ''}</p>${top ? `<div class="kd-chips">${top}</div>` : ''}
         <div class="table-wrap"><table class="tbl compact"><thead><tr>${AGE_HEAD.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${show.map((x) => `<tr>${ageRowCells(x).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${AGE_HEAD.length}" class="empty">No tags in this bucket 🎉</td></tr>`}</tbody></table></div>`;
       const dl = FF.auth.can('export') ? '<button class="btn small" data-msp-age-xlsx>⬇ Excel</button>' : '';
       FF.app.openDrawer({ kicker: 'Stock ageing', title: `${sc.title} · ${b.label}`, sub: `${U.fmt(rows.length)} tags`, body, wide: true, actions: dl, age: false, replace: true });
@@ -3699,7 +3699,7 @@ FF.pages = FF.pages || {};
     // up to 25 seconds for stock. The issuance adapter already coalesces its own reads.
     const r = reportSpecs(pr, ch);
     const sc = ageScopeOfPr(pr, r.isTl, ch);
-    // v3.125.117 — stock sirf jab report me chahiye; aur server ka stock data ban raha ho to 25 s se zyada intezaar nahi
+    // v3.125.117 — stock only jab report me chahiye; aur server ka stock data ban raha ho to 25 s se zyada intezaar nahi
     // (pehle "Current month issuance" bhi stock ke liye atak jaati thi — button "Building…" par)
     const stockP = (needStock && FF.stockAge) ? Promise.race([stockTagsFor(sc).catch(() => []), new Promise((res) => setTimeout(() => res(Object.assign([], { timedOut: true })), 25000))]) : Promise.resolve([]);
     const job = Promise.all([
@@ -3901,7 +3901,7 @@ FF.pages = FF.pages || {};
         <h3>🏆 Agent ranking · ${esc(pr.name)} ki team ${ch === 'gv' ? '🟩 GV' : '🟦 FF'}</h3>
         <p class="dim small">Score (0–100) = Issuance 50% + Stock use (sell-through) 30% + Growth (run-rate vs last month) 20% · 🟩 top 3 · 🟥 bottom 3</p></div>
         <div class="card-right">${FF.auth && FF.auth.can && FF.auth.can('export') ? `<button class="btn small" data-msp-rank-xlsx="${ch}">⬇ Excel</button>` : ''}</div></div>
-      <div class="card-body"><div class="chip-row msp-rank-sorts"><span class="dim small">Sort:</span>${chip('score', '🏆 Score')}${chip('cur', '🏷️ Issuance')}${chip('growth', '📈 Growth')}${chip('sell', '🔄 Stock use')}${chip('cover', '⏳ Cover (kam pehle)')}</div>
+      <div class="card-body"><div class="chip-row msp-rank-sorts"><span class="dim small">Sort:</span>${chip('score', '🏆 Score')}${chip('cur', '🏷️ Issuance')}${chip('growth', '📈 Growth')}${chip('sell', '🔄 Stock use')}${chip('cover', '⏳ Cover (kam ago)')}</div>
       <div class="table-wrap"><table class="tbl compact msp-rank-tbl"><thead><tr><th>Rank</th><th>Agent</th><th class="num">Score</th><th class="num">MTD</th><th class="num">Last month</th><th class="num">Growth</th><th class="num">Stock</th><th class="num">Stock use</th><th class="num">Cover</th></tr></thead><tbody>${body}</tbody></table></div></div></section>`;
   }
   function paintRank(ch, pr) {

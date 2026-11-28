@@ -44,29 +44,29 @@ export function multiValues(raw, allValue = 'all') {
 }
 
 export function normalizeDispatchEmail(input, base = DEFAULT_DISPATCH_EMAIL) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Dispatch email settings object hona chahiye.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('The dispatch email settings must be an object.');
   const value = { ...DEFAULT_DISPATCH_EMAIL, ...(base || {}), ...input };
   value.enabled = value.enabled === true || value.enabled === 'true';
   value.recipients = String(value.recipients || '').replace(/[\r\n]/g, '').trim().slice(0, 1200);
   const recipients = value.recipients.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
-  if (recipients.length > 20) throw new Error('Dispatch email me maximum 20 recipients allowed hain.');
-  if (recipients.some((x) => !EMAIL_RE.test(x.replace(/^.*<([^<>]+)>.*$/, '$1')))) throw new Error('Recipients me valid email addresses comma ya semicolon se alag likho.');
+  if (recipients.length > 20) throw new Error('A maximum of 20 recipients is allowed in the dispatch email.');
+  if (recipients.some((x) => !EMAIL_RE.test(x.replace(/^.*<([^<>]+)>.*$/, '$1')))) throw new Error('Enter valid email addresses in Recipients separated by a comma or semicolon.');
   value.sections = [...new Set((Array.isArray(value.sections) ? value.sections : []).filter((x) => ALLOWED_SECTIONS.has(x)))];
-  if (!value.sections.length) throw new Error('Email me kam se kam Summary, Agent-wise ya TL-wise data select karo.');
+  if (!value.sections.length) throw new Error('Select at least Summary, Agent-wise or TL-wise data in the email.');
   // 🔠 v3.18 — MULTIPLE SELECTION: channel aur priority ab ek saath kai ho sakte hain
   // ('ff,gv' / 'High,Medium' ya array). Khaali ya 'all' = koi restriction nahi.
-  value.channel = multiField(value.channel, ALLOWED_CHANNELS, 'all', 'Channel all, ff ya gv hona chahiye.');
-  if (!ALLOWED_BASES.has(value.basis)) throw new Error('Tag basis total, vc4 ya comm hona chahiye.');
-  value.priority = multiField(value.priority, ALLOWED_PRIORITIES, 'all', 'Priority filter all, High, Medium, Low ya other hona chahiye.');
-  if (!ALLOWED_KINDS.has(value.kind)) throw new Error('Schedule daily, weekly ya monthly hona chahiye.');
+  value.channel = multiField(value.channel, ALLOWED_CHANNELS, 'all', 'Channel must be all, ff or gv.');
+  if (!ALLOWED_BASES.has(value.basis)) throw new Error('Tag basis must be total, vc4 or comm.');
+  value.priority = multiField(value.priority, ALLOWED_PRIORITIES, 'all', 'The priority filter must be all, High, Medium, Low or other.');
+  if (!ALLOWED_KINDS.has(value.kind)) throw new Error('Schedule must be daily, weekly or monthly.');
   value.agentType = String(value.agentType || 'all');
-  if (!ALLOWED_AGENT_TYPES.has(value.agentType)) throw new Error('Agent type all, direct ya tl hona chahiye.');
+  if (!ALLOWED_AGENT_TYPES.has(value.agentType)) throw new Error('Agent type must be all, direct or tl.');
   // "09:30" jaisa time bhi chalta hai → hour + minute
   if (typeof value.time === 'string' && /^\d{1,2}:\d{2}$/.test(value.time.trim())) { const [hh, mm] = value.time.trim().split(':').map(Number); value.hour = hh; value.minute = mm; }
   delete value.time;
   const integer = (raw, fallback, min, max, label) => {
     const n = Number(raw);
-    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label} ${min} se ${max} ke beech whole number hona chahiye.`);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label} must be a whole number between ${min} and ${max}.`);
     return n;
   };
   value.hour = integer(value.hour, 9, 0, 23, 'Hour');

@@ -4,7 +4,7 @@
    • TL + Agent leaderboard (is hour) — GV Master ke time-stamps se (real-time data)
    • Aaj ke pichhle sprints ka history (winner + bars)
    • Hour palat-te hi winner celebration (trophy + fanfare)
-   Note: FF EIR sheet aggregated hai (time nahi milta), isliye race GV live rows se hai —
+   Note: FF EIR sheet aggregated hai (time nahi milta), isliye race GV live rows is from —
    FF ka aaj ka total context chip me dikhta hai. */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
@@ -120,7 +120,7 @@ FF.pages = FF.pages || {};
       byClass.set(cls, item);
     }
     const total = [...byClass.values()].reduce((n, x) => n + x.total, 0);
-    const breakdown = byClass.size ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Tags</th><th class="num">Issuance</th><th class="num">Replacement</th><th>Tag / EIR type</th></tr></thead><tbody>${[...byClass.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).map(([cls, v]) => `<tr><td><b>${esc(cls)}</b></td><td class="num"><b>${fmt(v.total)}</b></td><td class="num">${fmt(v.issuance)}</td><td class="num">${fmt(v.replacement)}</td><td>${[...v.detail.entries()].sort((a, b) => b[1] - a[1]).map(([label, n]) => `<span class="today-tag-detail">${esc(label)} · <b>${fmt(n)}</b></span>`).join(' ')}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><th class="num">${fmt(total)}</th><th class="num">${fmt([...byClass.values()].reduce((n, x) => n + x.issuance, 0))}</th><th class="num">${fmt([...byClass.values()].reduce((n, x) => n + x.replacement, 0))}</th><th></th></tr></tfoot></table></div>` : `<div class="empty">Aaj is agent ki issuance rows nahi mili.</div>`;
+    const breakdown = byClass.size ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Tags</th><th class="num">Issuance</th><th class="num">Replacement</th><th>Tag / EIR type</th></tr></thead><tbody>${[...byClass.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).map(([cls, v]) => `<tr><td><b>${esc(cls)}</b></td><td class="num"><b>${fmt(v.total)}</b></td><td class="num">${fmt(v.issuance)}</td><td class="num">${fmt(v.replacement)}</td><td>${[...v.detail.entries()].sort((a, b) => b[1] - a[1]).map(([label, n]) => `<span class="today-tag-detail">${esc(label)} · <b>${fmt(n)}</b></span>`).join(' ')}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><th class="num">${fmt(total)}</th><th class="num">${fmt([...byClass.values()].reduce((n, x) => n + x.issuance, 0))}</th><th class="num">${fmt([...byClass.values()].reduce((n, x) => n + x.replacement, 0))}</th><th></th></tr></tfoot></table></div>` : `<div class="empty">No issuance rows were found for this agent today.</div>`;
     FF.app.openDrawer({
       age: { kind: 'agent', key: agentName, ch: channel === 'gv' ? 'gv' : 'ff', title: agentName },
       kicker: channel === 'gv' ? 'GV PARTNER · TODAY' : 'FIRST FORWARD · TODAY',
@@ -150,13 +150,13 @@ FF.pages = FF.pages || {};
     const medals = ['🥇', '🥈', '🥉'];
     const pastBars = C ? C.bars({ labels: d.past.map((p) => `${p.h}:00`), height: 170, series: [{ name: 'Tags', values: d.past.map((p) => p.n), color: '#f59e0b' }], showValues: true }) : '';
     root.innerHTML = `
-      <div class="page-head"><div><h1>⏰ Hourly Sprints</h1><p class="sub">Har ghanta ek race — ${d.hasTime ? 'is hour kaun sabse tez? (EIR-compatible time source se live)' : 'hourly race unavailable: canonical EIR me time-of-day nahi hai'}</p></div>
+      <div class="page-head"><div><h1>⏰ Hourly Sprints</h1><p class="sub">Har ghanta ek race — ${d.hasTime ? 'who is fastest this hour? (live from an EIR-compatible time source)' : 'hourly race unavailable: canonical EIR has no time-of-day'}</p></div>
         <div class="head-actions"><button class="btn" id="spr-full">⛶ Fullscreen</button><button class="btn primary" data-action="refresh">↻ Fresh data</button></div></div>
       <section class="card spr-hero">
         <div class="spr-hero-in">
-          <div class="spr-count"><span class="war-live-dot"></span><b>${d.hasTime ? `${nowH}:00 – ${nowH + 1}:00` : 'Hourly timestamp unavailable'}</b><small>${d.hasTime ? `SPRINT CHALU HAI · khatam hone me <em id="spr-cd">${countdown()}</em>` : 'Canonical EIR daily rows date-level hain; hour-wise ranking/count intentionally unavailable.'}</small>${d.hasTime ? barHtml : ''}</div>
+          <div class="spr-count"><span class="war-live-dot"></span><b>${d.hasTime ? `${nowH}:00 – ${nowH + 1}:00` : 'Hourly timestamp unavailable'}</b><small>${d.hasTime ? `SPRINT IS RUNNING · ends in <em id="spr-cd">${countdown()}</em>` : 'Canonical EIR daily rows are date-level; hour-wise ranking/count is intentionally unavailable.'}</small>${d.hasTime ? barHtml : ''}</div>
           <div class="spr-kpis">
-            <div class="kpi g4" data-kpi="src=gv&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">${d.hasTime ? 'Is hour · GV' : 'Hourly GV count'}</span><span class="kpi-icon">⚡</span></div><div class="kpi-value">${d.hasTime ? fmt(d.hourTotal) : '—'}</div><div class="kpi-foot">${d.hasTime ? 'tags is ghante' : 'EIR me time-of-day mapped nahi'}</div></div>
+            <div class="kpi g4" data-kpi="src=gv&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">${d.hasTime ? 'Is hour · GV' : 'Hourly GV count'}</span><span class="kpi-icon">⚡</span></div><div class="kpi-value">${d.hasTime ? fmt(d.hourTotal) : '—'}</div><div class="kpi-foot">${d.hasTime ? 'tags is ghante' : 'Time-of-day is not mapped in EIR'}</div></div>
             <div class="kpi g2" data-kpi="src=gv&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">Aaj · GV</span><span class="kpi-icon">🟩</span></div><div class="kpi-value">${fmt(d.totalToday)}</div><div class="kpi-foot">${d.hasTime ? `${fmt(d.withTime)} with time-stamp` : 'date-level EIR total · no hourly split'}</div></div>
             <div class="kpi g1" data-kpi="src=ff&scope=day&date=${d.today}"><div class="kpi-top"><span class="kpi-title">Aaj · FF</span><span class="kpi-icon">🟦</span></div><div class="kpi-value">${fmt(ffTodayTotal())}</div><div class="kpi-foot">EIR me time nahi — sirf total</div></div>
             <div class="kpi g6"><div class="kpi-top"><span class="kpi-title">Active agents</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${fmt(d.agentNow.length ? new Set(d.agentNow.map(([n]) => n)).size : 0)}</div><div class="kpi-foot">is hour me issue kiya</div></div>
@@ -171,12 +171,12 @@ FF.pages = FF.pages || {};
       </div>
       <div class="grid g-2">
         <section class="card"><div class="card-head"><h3>🏆 TL Sprint Leaderboard <span class="dim">${d.hasTime ? `· ${nowH}:00–${nowH + 1}:00` : '· unavailable without time-of-day'}</span></h3></div>
-          <div class="card-body">${d.hasTime && d.tlNow.length ? d.tlNow.map((x, i) => leadRow(x, i, medals, '', d.tlNow[0][1].n)).join('') : '<div class="card-body empty">Canonical EIR daily source me time-of-day nahi hai; hourly TL leaderboard intentionally hidden.</div>'}</div></section>
+          <div class="card-body">${d.hasTime && d.tlNow.length ? d.tlNow.map((x, i) => leadRow(x, i, medals, '', d.tlNow[0][1].n)).join('') : '<div class="card-body empty">The canonical EIR daily source has no time-of-day; the hourly TL leaderboard is intentionally hidden.</div>'}</div></section>
         <section class="card"><div class="card-head"><h3>🧑‍💼 Agent Sprint Leaderboard <span class="dim">${d.hasTime ? `· ${nowH}:00–${nowH + 1}:00` : '· unavailable without time-of-day'}</span></h3></div>
-          <div class="card-body">${d.hasTime && d.agentNow.length ? d.agentNow.map((x, i) => leadRow(x, i, medals, 'gv', d.agentNow[0][1].n)).join('') : '<div class="card-body empty">Canonical EIR daily source me time-of-day nahi hai; hourly agent leaderboard intentionally hidden.</div>'}</div></section>
+          <div class="card-body">${d.hasTime && d.agentNow.length ? d.agentNow.map((x, i) => leadRow(x, i, medals, 'gv', d.agentNow[0][1].n)).join('') : '<div class="card-body empty">The canonical EIR daily source has no time-of-day; the hourly agent leaderboard is intentionally hidden.</div>'}</div></section>
       </div>
       <div class="grid g-2-1">
-        <section class="card"><div class="card-head"><h3>📊 Aaj ke sprints · hour-wise</h3></div><div class="card-body">${d.hasTime && d.past.length ? pastBars : '<div class="empty-state compact">Canonical EIR me time-of-day nahi hai; hourly history available nahi.</div>'}</div></section>
+        <section class="card"><div class="card-head"><h3>📊 Aaj ke sprints · hour-wise</h3></div><div class="card-body">${d.hasTime && d.past.length ? pastBars : '<div class="empty-state compact">Canonical EIR has no time-of-day; hourly history is not available.</div>'}</div></section>
         <section class="card"><div class="card-head"><h3>🥇 Sprint winners · aaj</h3></div><div class="card-body">
           ${d.hasTime && d.past.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Sprint</th><th class="num">Tags</th><th>Winner TL</th><th class="num">Winner tags</th></tr></thead><tbody>
             ${d.past.map((p) => `<tr><td><b>${p.h}:00–${p.h + 1}:00</b></td><td class="num">${fmt(p.n)}</td><td>${p.winner === '—' ? '<span class="dim">—</span>' : `<b>${esc(p.winner)}</b>`}</td><td class="num">${fmt(p.wn)}</td></tr>`).join('')}

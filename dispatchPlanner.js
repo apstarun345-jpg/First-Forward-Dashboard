@@ -46,7 +46,7 @@ FF.pages = FF.pages || {};
     if (ds.length === 1 || ds.every(([, d]) => d === ds[0][1])) return `${fmt(ds[0][1])} din`;
     return `${ds.map(([c, d]) => `${CH[c].short} ${fmt(d)}`).join(' · ')} din`;
   }
-  let lastList = [];                 // table me abhi dikh rahi rows (divisor label isi se)
+  let lastList = [];                 // table me abhi shown rows (divisor label isi se)
   /** Rows ka channel scope — stock ageing drawer section ke liye. */
   const chScope = (list) => { const set = new Set((list || []).map((r) => r.ch)); return set.size === 1 ? [...set][0] : 'both'; };
   /** Formula note: FF / GV ka data month + din. */
@@ -55,7 +55,7 @@ FF.pages = FF.pages || {};
     if (gvOn()) parts.push(['gv', chBasis('gv')]);
     return `<small class="dim">(${parts.map(([c, b]) => `${CH[c].short}: ${esc(U.labelYM(b.ym))} · ${fmt(b.days)} din${c === 'ff' ? ' · kal tak' : ' · live'}`).join(' | ')})</small>`;
   }
-  /** Data month (FF kal tak · GV live) — 1 tareekh ko FF ka "is month" = pichhla mahina hota hai. */
+  /** Data month (FF kal tak · GV live) — 1 tareekh ko FF ka "is month" = last month hota hai. */
   function monthText(ch) { const b = chBasis(ch); return b && b.ym ? U.labelYM(b.ym) : ''; }
 
   // ---- state (page se bahar jaake wapas aane par filters yaad rehte hain) -------------------------------
@@ -182,7 +182,7 @@ FF.pages = FF.pages || {};
   }
   function stockClassCell(r) {
     const sourceTotal = Math.max(0, n0(r && r.stock && r.stock.total));
-    if (!r || !r.stockClassAvailable) return sourceTotal > 0 ? '<span class="dim" title="Source sheet me class-wise stock available nahi">Class mix unavailable</span>' : '<span class="dim" title="Koi stock nahi">—</span>';
+    if (!r || !r.stockClassAvailable) return sourceTotal > 0 ? '<span class="dim" title="Source sheet me class-wise stock available nahi">Class mix unavailable</span>' : '<span class="dim" title="Koi no stock">—</span>';
     const entries = stockClassEntries(r);
     if (!entries.length) return '<span class="dim">—</span>';
     const detail = entries.map(([name, value]) => `${name}: ${fmt(value)}`).join(' · ');
@@ -228,11 +228,11 @@ FF.pages = FF.pages || {};
   function classMixHtml(list) {
     const mix = classStockSummary(list);
     if (!mix.available) {
-      return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">source sheet me class columns nahi</span></div><p class="dim small">Class-wise stock ke liye REPORT / GV REPORT me VC4 · VC5 · VC6 · VC7 · VC12 · VC16 columns chahiye (Settings → sheet mapping).</p></div>`;
+      return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">no class columns in the source sheet</span></div><p class="dim small">Class-wise stock needs VC4 · VC5 · VC6 · VC7 · VC12 · VC16 columns in REPORT / GV REPORT (Settings → sheet mapping).</p></div>`;
     }
     const chips = mix.items.map((c) => `<span class="dp2-class-chip" title="${esc(`${c.name} · FF ${fmt(c.ff)} · GV ${fmt(c.gv)}`)}"><small>${esc(c.name)}</small><b>${fmt(c.total)}</b><em>FF ${fmt(c.ff)} · GV ${fmt(c.gv)}</em></span>`).join('');
     const other = mix.unmapped > 0
-      ? `<span class="dp2-class-chip other" title="In rows ka sheet total class columns se zyada hai — baaki classes / unmapped"><small>Other</small><b>${fmt(mix.unmapped)}</b><em>unmapped stock</em></span>`
+      ? `<span class="dp2-class-chip other" title="In rows ka sheet total class columns se zyada hai — remaining classes / unmapped"><small>Other</small><b>${fmt(mix.unmapped)}</b><em>unmapped stock</em></span>`
       : '';
     return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other || '<span class="dim small">Is filter par stock is 0.</span>'}</div></div>`;
   }
@@ -320,7 +320,7 @@ FF.pages = FF.pages || {};
     // stays Low even for agents with issuance and no stock, so it is kept only as `sheetPriority`.
     const th = (FF.config && FF.config.thresholds) || {};
     const redD = th.coverRed || 7, orgD = th.coverOrange || 15;
-    // 🔀 v3.125.256 — VC4/VC20 aur VC5+ ka alag hisaab: kisi ke paas VC5+ zyada aur VC4 kam ho to total cover theek dikhta tha
+    // 🔀 v3.125.256 — VC4/VC20 aur VC5+ ka alag hisaab: kisi with VC5+ zyada aur VC4 kam ho to total cover theek dikhta tha
     // par VC4 khatam ho raha hota tha. Ab dono group ka apna cover + dispatch; jo bhi group kam ho → priority.
     const part = (o, k) => { const tot = Math.max(0, Number(o && o.total) || 0), cm = Math.max(0, Number(o && o.comm) || 0); return k === 'comm' ? Math.min(cm, tot || cm) : Math.max(0, tot - cm); };
     const gA = U.dispatchCalc({ cur: part(r.cur, 'core'), last: part(r.last, 'core'), stock: part(r.stock, 'core'), ch: r.ch, elapsed: chDays(r.ch) });
@@ -335,7 +335,7 @@ FF.pages = FF.pages || {};
     r = { ...r, sheetPriority: r.priority, priority };
     const tagged = r.direct && (r.priority === 'High' || r.priority === 'Medium');
     let action;
-    if (r.direct) action = tagged ? { t: '🏷️ Tags chahiye', cls: 'violet' } : { t: 'No dispatch', cls: 'gray' };
+    if (r.direct) action = tagged ? { t: '🏷️ Tags needed', cls: 'violet' } : { t: 'No dispatch', cls: 'gray' };
     const split = basis === 'total';
     const netA = split ? gA.net : (basis === 'vc4' ? c.net : 0), netB = split ? gB.net : (basis === 'comm' ? c.net : 0);
     const net = split ? netA + netB : c.net;
@@ -446,7 +446,7 @@ FF.pages = FF.pages || {};
   }
   function head(view) {
     const s = state.sort[view];
-    return `<thead><tr><th class="dp2-pick"><input type="checkbox" data-dp-pick-all title="Visible rows select karo" aria-label="Select visible rows"></th><th class="dp2-idx">#</th>${columns(view).map((c) => {
+    return `<thead><tr><th class="dp2-pick"><input type="checkbox" data-dp-pick-all title="Select visible rows" aria-label="Select visible rows"></th><th class="dp2-idx">#</th>${columns(view).map((c) => {
       const on = c.k && s.key === c.k;
       return `<th class="${c.num ? 'num ' : ''}${c.k ? 'dp2-sort ' : ''}${on ? 'on ' : ''}${c.hot ? `hot${c.hot}` : ''}" ${c.k ? `data-dp-sort="${c.k}"` : ''}><span>${esc(c.t)}${c.k ? `<i>${on ? (s.dir === 'asc' ? '▲' : '▼') : '↕'}</i>` : ''}</span>${c.sub ? `<small>${esc(c.sub)}</small>` : ''}</th>`;
     }).join('')}</tr></thead>`;
@@ -466,9 +466,9 @@ FF.pages = FF.pages || {};
     const t = agg(list);
     const label = view === 'tls' ? 'TLs' : 'agents';
     const foot = list.length ? `<tfoot><tr class="row-total"><td></td><td></td><td colspan="${view === 'tls' ? 1 : 1}">Total · ${fmt(list.length)} ${label}</td><td class="num">${view === 'tls' ? fmt(U.sum(list, (r) => r.agents)) : ''}</td>${view !== 'tls' && canMob() ? '<td></td>' : ''}<td></td><td class="num">${fmt(t.last)}</td><td class="num">${fmt(t.cur)}</td><td class="num">${fmt(t.rate, true)}</td><td class="num">${fmt(t.required)}</td><td class="num">${fmt(t.stock)}</td><td></td><td class="num dp2-hot1">${fmt(t.net)}</td><td class="num dp2-hot2">${fmt(t.netA)}</td><td class="num dp2-hot2">${fmt(t.netB)}</td><td class="num">${coverCell(t.coverA)}</td><td class="num">${coverCell(t.coverB)}</td><td></td></tr></tfoot>` : '';
-    const body = shown.map((r, i) => rowHtml(r, i, view)).join('') || `<tr><td colspan="${view !== 'tls' && canMob() ? 18 : 17}"><div class="empty-state">Is filter par koi ${label === 'TLs' ? 'TL' : 'agent'} nahi mila<br><span class="dim small">Filters clear karke dekho</span></div></td></tr>`;
+    const body = shown.map((r, i) => rowHtml(r, i, view)).join('') || `<tr><td colspan="${view !== 'tls' && canMob() ? 18 : 17}"><div class="empty-state">Is filter par koi ${label === 'TLs' ? 'TL' : 'agent'} not found<br><span class="dim small">Clear the filters and check</span></div></td></tr>`;
     return `<div class="table-wrap dp2-wrap"><table class="dp2-table">${head(view)}<tbody>${body}</tbody>${foot}</table></div>
-      ${list.length > shown.length ? `<div class="dp2-more"><button class="btn small" data-dp-more="1">⬇ Show more (${fmt(list.length - shown.length)} baaki)</button><span class="dim small">Showing ${fmt(shown.length)} / ${fmt(list.length)} · sort karne par poori list sort hoti hai</span></div>` : ''}`;
+      ${list.length > shown.length ? `<div class="dp2-more"><button class="btn small" data-dp-more="1">⬇ Show more (${fmt(list.length - shown.length)} remaining)</button><span class="dim small">Showing ${fmt(shown.length)} / ${fmt(list.length)} · sorting sorts the whole list</span></div>` : ''}`;
   }
 
   // ---- KPI cards ----------------------------------------------------------------------------------------
@@ -480,7 +480,7 @@ FF.pages = FF.pages || {};
       card('issued', 'k2', '🏷️', 'Issued this month', fmt(t.cur), `last month ${fmt(t.last)} ${t.growth == null ? '' : growthChip(t.growth)}`),
       card('rate', 'k3', '⚡', 'Run-rate / day', fmt(t.rate, true), `issue ÷ ${el} (aaj − 1)`),
       card('required', 'k4', '🎯', `Required · ${fmt(days)} din`, fmt(t.required), `run-rate × ${fmt(days)} · stock ${fmt(t.stock)}`),
-      card('net', 'k5', '🚚', 'Dispatch WITH stock', fmt(t.net), `Required − stock · ${fmt(t.needy)} ko chahiye`),
+      card('net', 'k5', '🚚', 'Dispatch WITH stock', fmt(t.net), `Required − stock · ${fmt(t.needy)} need`),
       card('net', 'k6', '🔀', 'VC4/VC20 · VC5+', `${fmt(t.netA)} · ${fmt(t.netB)}`, `dispatch split · cover ${t.coverA == null ? '—' : fmt(t.coverA, true)} / ${t.coverB == null ? '—' : fmt(t.coverB, true)} din`),
       card('low', 'k7', '🚨', 'Cover < 7 din', fmt(t.lowCover), `overall cover ${t.cover == null ? '—' : `${fmt(t.cover, true)} din`}`)
     ].join('');
@@ -594,7 +594,7 @@ FF.pages = FF.pages || {};
   function groupDrawer(r, ctx) {
     const members = ctx.calc(r.members);
     const t = agg(members);
-    const body = openDrawer({ kicker: '🚚 Dispatch Planner · Direct group', title: `🚫 ${r.name}`, sub: esc(`${CH[r.ch].label} · ${fmt(members.length)} agents · TL nahi — stock dispatch exempt, High/Medium ko tags`), body: '<div id="dp2-drawer-slot"></div>', actions: '', age: { kind: 'agents', keys: members.map((m) => m.id || m.name), ch: r.ch, title: r.name } });
+    const body = openDrawer({ kicker: '🚚 Dispatch Planner · Direct group', title: `🚫 ${r.name}`, sub: esc(`${CH[r.ch].label} · ${fmt(members.length)} agents · not TL — stock dispatch exempt, tags for High/Medium`), body: '<div id="dp2-drawer-slot"></div>', actions: '', age: { kind: 'agents', keys: members.map((m) => m.id || m.name), ch: r.ch, title: r.name } });
     if (!body) return;
     const slot = U.$('#dp2-drawer-slot', body) || body;
     slot.innerHTML = `<div class="mp"><div class="mp-kpis">
@@ -638,7 +638,7 @@ FF.pages = FF.pages || {};
       <div class="mp-kpi k6"><small>W/O stock</small><b>${fmt(t.gross)}</b><em>cover ${t.cover == null ? '—' : `${fmt(t.cover, true)} din`}</em></div></div>
       ${aggTable('🌐 Channel-wise', [['🟦 First Forward', rows.filter((r) => r.ch === 'ff')], ['🟩 GV Partner', rows.filter((r) => r.ch === 'gv')], ['Total', rows]])}
       ${aggTable('🧑‍💼 Type', [['TL-managed', rows.filter((r) => !r.direct)], ['Direct agents (tags only)', rows.filter((r) => r.direct)]])}
-      ${topTable(`🚚 Dispatch list · ${fmt(needy.length)} ko chahiye`, needy.slice(0, 200), [['This month', (x) => fmt(x.curV)], ['Run-rate', (x) => fmt(x.rate, true)], ['Stock', (x) => fmt(x.stockV)], ['WITH stock', (x) => `<b class="sug-chip">${fmt(x.net)}</b>`], ['W/O stock', (x) => fmt(x.gross)], ['Cover', (x) => coverCell(x.cover)]])}</div>`;
+      ${topTable(`🚚 Dispatch list · ${fmt(needy.length)} need`, needy.slice(0, 200), [['This month', (x) => fmt(x.curV)], ['Run-rate', (x) => fmt(x.rate, true)], ['Stock', (x) => fmt(x.stockV)], ['WITH stock', (x) => `<b class="sug-chip">${fmt(x.net)}</b>`], ['W/O stock', (x) => fmt(x.gross)], ['Cover', (x) => coverCell(x.cover)]])}</div>`;
     bindDrawer(body, ctx);
   }
 
@@ -825,17 +825,17 @@ FF.pages = FF.pages || {};
         <div class="dp2-tabs" id="dp2-tabs"></div>
         <div id="dp2-chips" class="dp2-chips"></div>
         <div class="dp2-search"><span>🔎</span><input class="input" id="dp2-q" placeholder="Agent / TL / ID / mobile search…" value="${esc(state.q)}">
-          <button type="button" class="btn small" id="dp2-tl" title="Ek se zyada TL chuno">👥 TL</button>
-          <button type="button" class="btn small" id="dp2-prio" title="Ek se zyada priority chuno">🎚️ Priority</button>
-          <button type="button" class="btn small" id="dp2-need" title="Ek se zyada condition chuno">Need</button>
-          <button type="button" class="btn small" id="dp2-ch" title="Channel chuno">🌐 Channel</button>
+          <button type="button" class="btn small" id="dp2-tl" title="Choose more than one TL">👥 TL</button>
+          <button type="button" class="btn small" id="dp2-prio" title="Choose more than one priority">🎚️ Priority</button>
+          <button type="button" class="btn small" id="dp2-need" title="Choose more than one condition">Need</button>
+          <button type="button" class="btn small" id="dp2-ch" title="Choose a channel">🌐 Channel</button>
           <button class="btn small" id="dp2-clear">✕ Clear</button></div>
       </section>
       <div id="dp2-selbar" class="dp2-selbar" hidden></div>
       <div id="dp2-kpis" class="dp2-kpis"></div>
       <div id="dp2-classmix"></div>
       <section class="card dp2-card"><div class="card-head"><h3 id="dp2-title"></h3><span class="dim small" id="dp2-sub"></span></div><div id="dp2-table"></div></section>
-      <p class="foot-note">Direct agents (GV: TL ID + TL Name khaali · FF: TL Name APS) ko stock nahi jaata — unki qty <b>tags</b> me hai (High/Medium ko chahiye). Row / TL naam / KPI par click karo → drawer.</p>`;
+      <p class="foot-note">Direct agents (GV: TL ID + TL Name khaali · FF: TL Name APS) ko no stock jaata — unki qty <b>tags</b> me hai (High/Medium need). Row / TL naam / KPI par click karo → drawer.</p>`;
 
     const ctx = { byUid: new Map(), allTls, list: [], view: state.view, calc: (list) => list.map((r) => withCalc(r, state.basis)) };
     [...agents, ...allTls].forEach((r) => ctx.byUid.set(r.uid, r));
@@ -886,7 +886,7 @@ FF.pages = FF.pages || {};
       const n = visible.filter((r) => picked.has(r.uid)).length;
       box.checked = visible.length > 0 && n === visible.length;
       box.indeterminate = n > 0 && n < visible.length;
-      box.title = box.checked ? 'Sab unselect karo' : 'Visible rows select karo';
+      box.title = box.checked ? 'Unselect all' : 'Select visible rows';
     }
     /** Ek row tick/untick — poori table dobara render mat karo (scroll position bacha rahe). */
     function paintPick(uid, on) {
@@ -967,7 +967,7 @@ FF.pages = FF.pages || {};
       const f = e.target.closest('[data-dp-f]');
       if (f) {
         const [dim, val] = f.dataset.dpF.split(':');
-        // Tag basis single-select hai (formula badal jaata hai) — baaki sab multi-select.
+        // Tag basis single-select hai (formula badal jaata hai) — remaining sab multi-select.
         if (dim === 'basis') { state.basis = (val === 'all' || !val) ? 'total' : val; }
         else if (val === 'all') { state[dim] = U.asValueSet([]); }        // "All" pill = poora set clear
         else {                                                            // toggle — multiple selection
@@ -1006,13 +1006,13 @@ FF.pages = FF.pages || {};
     function bulkAction(act, context) {
       const rows = pickedRows();
       if (act === 'none') { picked.clear(); drawResults(); return; }
-      if (!rows.length) { U.toast('Pehle row select karo (☑)', 'warn'); return; }
+      if (!rows.length) { U.toast('Select a row first (☑)', 'warn'); return; }
       if (act === 'all') { ctx.list.slice(0, state.limit).forEach((r) => picked.add(r.uid)); drawResults(); U.toast(`${fmt(picked.size)} rows selected`, 'ok'); return; }
       if (act === 'needy') {
         picked.clear();
         ctx.list.forEach((r) => { if (!r.direct && r.net > 0) picked.add(r.uid); });
         drawResults();
-        U.toast(picked.size ? `${fmt(picked.size)} rows jinhe dispatch chahiye selected` : 'Is view me kisi ko dispatch nahi chahiye', picked.size ? 'ok' : 'warn');
+        U.toast(picked.size ? `${fmt(picked.size)} rows needing dispatch selected` : 'Nobody in this view needs dispatch', picked.size ? 'ok' : 'warn');
         return;
       }
       if (act === 'csv') { U.downloadCsv(`dispatch-selection-${state.view}-${U.stamp()}.csv`, CSV_HEAD(state.view), rows.map((r) => csvRow(r, state.view))); U.toast(`${fmt(rows.length)} selected rows → CSV`, 'ok'); return; }

@@ -18,7 +18,7 @@
  *   6. ⚙️ Link & Sheet  — employee link ON/OFF + fields, 📗 Google Sheet sync (alag tab me).
  *
  * v3.38 — employee link par "sabhi ka stock":
- *   • 🔍 Search dropdown me har agent/TL ke saath stock · pichhle mahine · is mahine (MTD) —
+ *   • 🔍 Search dropdown me har agent/TL ke saath stock · pichhle months · this month (MTD) —
  *     naam likhte hi sabka stock saamne (employee link par bhi, koi login nahi).
  *   • 📦 "Sabhi agents ka stock" board (employee card ke neeche, collapsed) — poora agent list,
  *     search + 🟦 FF / 🟩 GV filter, VC4+VC20 · VC5+ · total stock · last · MTD · cover din.
@@ -72,7 +72,7 @@ FF.pages = FF.pages || {};
     publicMode: false, publicCfg: null, done: null,
     status: { q: '', list: null, busy: false, err: '', searched: '' },
     employeeHistoryFilter: 'all', employeeHistoryPage: 1, employeeHistoryOpen: false,
-    // 🔁 submit se pehle duplicate check (wahi agent + class pehle se active?)
+    // 🔁 submit se pehle duplicate check (wahi agent + class ago se active?)
     dup: { list: [], force: false, busy: false, ok: false, reason: '' },
     // ⏪ v3.50 — recovery (sheet history se gayab requests wapas) + 🔔 notification check (admin)
     recovery: { open: false, busy: false, data: null, err: '' }, recoveryInfo: null,
@@ -376,7 +376,7 @@ FF.pages = FF.pages || {};
     if (state.indexPromise) return state.indexPromise;
     const S = FF.store;
     // v3.52 — FF REPORT reader (`performance.js`) lazy hai; employee link / Tag Request page par wo
-    // pehle load nahi hota tha → FF agents ka stock 0, priority khaali, "data me nahi mila". Ab index
+    // pehle load nahi hota tha → FF agents ka stock 0, priority khaali, "data not found in". Ab index
     // banane se pehle module ko laate hain (fail ho to EIR + GV REPORT se jo bane wahi).
     if (!FF.pages.performance && FF.lazy && FF.lazy.need) { try { await FF.lazy.need('performance'); } catch { /* optional */ } }
     if (state.indexPromise) return state.indexPromise;
@@ -387,7 +387,7 @@ FF.pages = FF.pages || {};
     // 🚑 v3.125.185 — public form par GV ka sirf REPORT maango (`only`): bina iske GV ke saare loader (GV Master,
     // Tag Assignment) shuru ho jate the, jo public link ke liye mana hain (403) aur baar-baar dobara try hote the →
     // GV REPORT ki baari hi nahi aati thi aur "Sabhi agents ka stock" hamesha "data load ho raha hai" par atka rehta tha.
-    // Saath me har job par 45s ki had: koi ek source atke to bhi baaki data se list ban jaye.
+    // Saath me har job par 45s ki had: koi ek source atke to bhi remaining data se list ban jaye.
     const cap = (p, fallback) => Promise.race([p, new Promise((res) => setTimeout(() => res(fallback()), 45000))]);
     const jobs = [
       S && S.need ? cap(S.need('agentClass', only).catch(() => []), () => (S.get && S.get('agentClass')) || []) : Promise.resolve([]),
@@ -548,7 +548,7 @@ FF.pages = FF.pages || {};
     if (starts.length) return idx.byKey.get(starts[0].key) || null;
     const includes = idx.list.filter((a) => norm(a.name).includes(n));
     if (includes.length) return idx.byKey.get(includes[0].key) || null;
-    return findTlRecord(text, channel);   // 👥 agent nahi mila to TL naam ho sakta hai
+    return findTlRecord(text, channel);   // 👥 agent not found to TL naam ho sakta hai
   }
   /** 👥 Naam se TL record (channel diya ho to wahi, warna FF pehle phir GV).
    *  Employee link par log TL ka naam seedha type karte hain — uska poora data turant dikhna chahiye. */
@@ -572,7 +572,7 @@ FF.pages = FF.pages || {};
     if (!text) return null;
     const d = digits(text);
     if (d.length >= 4 && d.length === text.replace(/[\s#-]/g, '').length) { const r = pick(idx.list.filter((a) => a.agentId === d)); if (r) return r; }
-    // Agents me exact naam nahi mila → TL naam hai kya? (TL ka poora data neeche dikhta hai)
+    // Agents me exact naam not found → TL naam hai kya? (TL ka poora data neeche dikhta hai)
     return pick(idx.list.filter((a) => norm(a.name) === norm(text))) || findTlRecord(text, row.channel);
   }
   /** 👥 TL ko ek "record" ki tarah (stock / cur / last / grp) — TL ke naam par bhi request ban sake. */
@@ -608,7 +608,7 @@ FF.pages = FF.pages || {};
     return hit ? idx.byKey.get(hit.key) || null : null;
   }
   const coverOf = (avg, stock) => (avg > 0 ? stock / avg : null);
-  /** Channel ka sahi run-rate divisor: FF = T−1 (aaj ka data kal aata hai), GV = live aaj. */
+  /** Channel ka sahi run-rate divisor: FF = T−1 (today data arrives tomorrow), GV = live aaj. */
   const basisDays = (channel) => {
     try {
       const b = U.channelBasis && U.channelBasis(channel === 'gv' ? 'gv' : 'ff');
@@ -662,7 +662,7 @@ FF.pages = FF.pages || {};
     return { core, comm, total, days, ym };
   }
   /** 🔥 v192 — Dispatch priority (agent ki NEED): stock kitne din chalega (cover) + issuance run-rate + growth se nikalti hai.
-   *  Urgent: stock 0 ya <3 din · High: <7 din · Medium: <15 din · Low: baaki · growth ≥25% ho to ek level upar. */
+   *  Urgent: stock 0 ya <3 din · High: <7 din · Medium: <15 din · Low: remaining · growth ≥25% ho to ek level upar. */
   const NEED = {
     urgent: { label: '🔥 Urgent', tone: 'red', rank: 0 },
     high: { label: '🔴 High', tone: 'amber', rank: 1 },
@@ -674,7 +674,7 @@ FF.pages = FF.pages || {};
   const NEED_ORDER = ['urgent', 'high', 'medium', 'low'];
   function needFromNumbers(n) {
     const t = n.total;
-    const monthly = t.last / 30;                      // pichhle mahine ka per-day (agar is mahine abhi issuance kam ho)
+    const monthly = t.last / 30;                      // pichhle months ka per-day (agar this month abhi issuance kam ho)
     const rate = Math.max(t.rate, monthly);
     if (!(rate > 0) && !(t.exp > 0)) return { key: 'none', cover: null, rate: 0, need: 0, bumped: false };
     const cover = rate > 0 ? t.stock / rate : null;
@@ -725,7 +725,7 @@ FF.pages = FF.pages || {};
   // ---- 🔍 system check (headless preview / assistant) --------------------------------------------
   /**
    * Form rows ko resolve karke class-wise requirement nikaalo.
-   * `useSuggestion` = blank qty par system suggestion (preview/assistant path ka purana behaviour).
+   * `useSuggestion` = blank qty par system suggestion (preview/assistant path ka old behaviour).
    */
   function analyze(useSuggestion) {
     const problems = [];
@@ -796,7 +796,7 @@ FF.pages = FF.pages || {};
       has: !!(String(c.fromName || '').trim() || String(c.fromAddress || '').trim() || String(c.fromPhone || '').trim())
     };
   }
-  /** Delivery kiske paas: v3.30 = agent ka contact; purani request = employee ka. */
+  /** Delivery kiswith: v3.30 = agent ka contact; purani request = employee ka. */
   function contactOf(r) {
     const a = r.agent || {};
     if (a.mobile || a.address || a.pincode) return { who: 'agent', name: a.dispatchName || a.name || '', dispatchName: a.dispatchName || '', mobile: a.mobile || '', address: a.address || '', pincode: a.pincode || '' };
@@ -1061,7 +1061,7 @@ body.colorful .from-hdr { color: #166534; }
     if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ Fill the FROM address in Settings → 📲 Contacts — it is the one printed on the label', 'info');
     return true;
   }
-  /** Ek request ka label HTML (purana export — smoke/tests isi ko use karte hain). Ab 1 request = 1 label. */
+  /** Ek request ka label HTML (old export — smoke/tests isi ko use karte hain). Ab 1 request = 1 label. */
   function dispatchLabelHtml(r, opts) {
     return labelsHtml([labelItem(r)], opts);
   }
@@ -1392,7 +1392,7 @@ body.colorful .from-hdr { color: #166534; }
     if (host._sig === sig && host.children.length === parts.length) {
       parts.forEach((q, ix) => { const el = host.children[ix]; if (el) el._key = q.n + ':' + q.busy; updCard(el, q); });
     } else {
-      // ⚡ v3.125.610 — jis photo-card me kuch nahi badla use chhedte nahi; badle huye card ko hi badalte hain; scroll + height wahi rehti hai (screen jump / blank flash band)
+      // ⚡ v3.125.610 — jis photo-card me nothing badla use chhedte nahi; badle huye card ko hi badalte hain; scroll + height wahi rehti hai (screen jump / blank flash band)
       const y = window.scrollY, hh = host.offsetHeight; if (hh) host.style.minHeight = hh + 'px';
       const old = new Map([...host.children].map((e) => [String(e.dataset.rv), e]));
       const list = parts.map((q) => {
@@ -1422,7 +1422,7 @@ body.colorful .from-hdr { color: #166534; }
       const inf = (j && j.info) || {}; let pick = x.code;
       if (x.how === 'text' && inf[x.code] && inf[x.code].k === 'nf') { const alt = list.find((c2) => inf[c2] && inf[c2].k !== 'nf'); if (alt) pick = alt; }   // OCR ne ek digit galat padha ho to sahi wala chuno
       x.code = pick; const nInfo = inf[pick] || null;
-      if (nInfo) { x.info = nInfo; x.err = ''; } else if (!x.info) x.err = 'No data found';   // v551: purana status kabhi wapas "checking" nahi hota
+      if (nInfo) { x.info = nInfo; x.err = ''; } else if (!x.info) x.err = 'No data found';   // v551: old status kabhi wapas "checking" nahi hota
       x.rc = (x.rc || 0) + 1;
       if (nInfo && nInfo.recheck && x.rc < 8 && card && SC.rv.includes(card)) setTimeout(() => scRvCheck(card, x), 2500 + 500 * x.rc);
     } catch (e) {
@@ -1722,7 +1722,7 @@ body.colorful .from-hdr { color: #166534; }
       U.copyText(link).then((ok) => U.toast(ok ? '🔗 Link copied — send it to employees' : 'Copy failed', ok ? 'ok' : 'warn'));
     });
   }
-  /** Index (sheet data) aa gaya → jo view khula hai usme numbers bhar do (focus nahi tootna chahiye). */
+  /** Index (sheet data) aa gaya → jo view is open usme numbers bhar do (focus nahi tootna chahiye). */
   function onIndexReady() {
     if (!rootEl || !rootEl.isConnected) return;
     if (state.view === 'form') refreshFormMeta();
@@ -1750,7 +1750,7 @@ body.colorful .from-hdr { color: #166534; }
             <input class="input" data-tr-emp="office" value="${esc(e.office || '')}" placeholder="e.g. Jaipur office" maxlength="80"></label>` : ''}
         </div>
         ${err ? `<p class="tr-err-line">⚠️ ${esc(err)}</p>` : ''}
-        <p class="dim small" style="margin:8px 0 0">🧑 Agent ne aapse tag maange? Upar <b>📦 Stock of all agents</b> kholo — naam likhte hi har agent ka <b>stock · pichhle mahine · is mahine (MTD)</b> dikh jayega. Neeche <b>har agent</b> ka naam, mobile, full address, pincode aur class-wise qty bharo — "➕ Add new agent" se aur agents jodo.</p>
+        <p class="dim small" style="margin:8px 0 0">🧑 Agent ne aapse tag maange? Upar <b>📦 Stock of all agents</b> kholo — naam likhte hi har agent ka <b>stock · pichhle months · this month (MTD)</b> dikh jayega. Neeche <b>har agent</b> ka naam, mobile, full address, pincode aur class-wise qty bharo — "➕ Add new agent" se aur agents jodo.</p>
       </div></section>`;
   }
   /** Search dropdown ke liye items — TL + AGENTS dono (TL pehle, taaki sirf agent hi na dikhein). */
@@ -1788,9 +1788,9 @@ body.colorful .from-hdr { color: #166534; }
     return [...tls, ...agents];
   }
   /** Ek line me stock + issuance — naam likhte hi employee ko turant pata chal jaye kitna stock hai. */
-  const stockLine = (it) => `<small class="tr-s-stock" title="Stock (VC4+VC20 · VC5+) · pichhle mahine issue · is mahine MTD">📦 stock <b>${fmt(it.stock)}</b> · last <b>${fmt(it.last)}</b> · MTD <b>${fmt(it.cur)}</b></small>`;
+  const stockLine = (it) => `<small class="tr-s-stock" title="Stock (VC4+VC20 · VC5+) · pichhle months issue · this month MTD">📦 stock <b>${fmt(it.stock)}</b> · last <b>${fmt(it.last)}</b> · MTD <b>${fmt(it.cur)}</b></small>`;
   function suggestHtml(items) {
-    if (!items.length) return `<div class="tr-suggest-empty">${state.index ? 'Koi match nahi mila — naya agent hai to naam likh kar aage badho' : 'Agent list load ho rahi hai…'}</div>`;
+    if (!items.length) return `<div class="tr-suggest-empty">${state.index ? 'No match mila — naya agent hai to naam likh kar aage badho' : 'Agent list load ho rahi hai…'}</div>`;
     return items.map((it, i) => it.kind === 'tl'
       ? `<button type="button" class="tr-suggest-item tl ${i === 0 ? 'hot' : ''}" data-tr-pick="tl:${esc(norm(it.channel) + '|' + norm(it.name))}"><span class="tr-suggest-name">🧑‍💼 ${esc(it.name)}</span><small class="dim">TL · ${esc(it.agents)} agents · ${it.channel === 'gv' ? 'GV' : 'FF'} — Select a TL → full data will show</small>${stockLine(it)}</button>`
       : `<button type="button" class="tr-suggest-item ${i === 0 ? 'hot' : ''}" data-tr-pick="agent:${esc(it.channel)}:${esc(it.agentId || '')}:${esc(norm(it.name))}"><span class="tr-suggest-name">${esc(it.name)}${it.agentId ? ` <small class="dim">#${esc(it.rawId || it.agentId)}</small>` : ''}</span><small class="dim">${it.tlName ? `TL ${esc(it.tlName)} · ` : ''}${it.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</small>${stockLine(it)}</button>`).join('');
@@ -1883,12 +1883,12 @@ body.colorful .from-hdr { color: #166534; }
     const self = list.find((a) => a.isSelf) || null;
     const agents = list.filter((a) => !a.isSelf);
     const sumOf = (arr, k) => U.sum(arr, (a) => num(a[k]));
-    const agentRow = (a) => `<tr class="tr-tl-agent${a.isSelf ? ' mp-selfrow' : ''}" data-tr-tlagent="agent:${esc(a.channel)}:${esc(a.agentId || '')}:${esc(norm(a.name))}" style="cursor:pointer"><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · apna stock</span>' : ''}${a.agentId ? ` <small class="dim">#${esc(a.agentId)}</small>` : ''}</td><td class="num">${fmt(a.stock)}</td><td class="num">${fmt(a.last)}</td><td class="num">${fmt(a.cur)}</td></tr>`;
+    const agentRow = (a) => `<tr class="tr-tl-agent${a.isSelf ? ' mp-selfrow' : ''}" data-tr-tlagent="agent:${esc(a.channel)}:${esc(a.agentId || '')}:${esc(norm(a.name))}" style="cursor:pointer"><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · own stock</span>' : ''}${a.agentId ? ` <small class="dim">#${esc(a.agentId)}</small>` : ''}</td><td class="num">${fmt(a.stock)}</td><td class="num">${fmt(a.last)}</td><td class="num">${fmt(a.cur)}</td></tr>`;
     const footRow = (label, stock, last, cur, cls) => `<tr class="${cls || ''}"><td><b>${label}</b></td><td class="num"><b>${fmt(stock)}</b></td><td class="num">${fmt(last)}</td><td class="num">${fmt(cur)}</td></tr>`;
     // v3.52 — footer me wahi total do baar nahi: TL ki apni row ho to "agents + own = TL total" teeno,
     // warna sirf ek "= TL TOTAL (N agents)" row (agents ka jod hi TL total hai).
     const foot = !list.length ? '' : `<tfoot>${self
-      ? `${agents.length ? footRow(`🧑‍💼 Agents total (${fmt(agents.length)})`, sumOf(agents, 'stock'), sumOf(agents, 'last'), sumOf(agents, 'cur')) : ''}${footRow(`👤 ${esc(self.name)} ke paas (TL own)`, self.stock, self.last, self.cur, 'mp-selfrow')}${footRow('= TL TOTAL (own + agents)', num(m.total.stock), num(m.total.last), num(m.total.cur), 'row-total')}`
+      ? `${agents.length ? footRow(`🧑‍💼 Agents total (${fmt(agents.length)})`, sumOf(agents, 'stock'), sumOf(agents, 'last'), sumOf(agents, 'cur')) : ''}${footRow(`👤 ${esc(self.name)} with (TL own)`, self.stock, self.last, self.cur, 'mp-selfrow')}${footRow('= TL TOTAL (own + agents)', num(m.total.stock), num(m.total.last), num(m.total.cur), 'row-total')}`
       : footRow(`= TL TOTAL (${fmt(agents.length)} agents ka jod)`, num(m.total.stock), num(m.total.last), num(m.total.cur), 'row-total')}</tfoot>`;
     return `<div class="tr-tl-panel">
       <div class="tr-tl-head"><b>👥 ${esc(rec.name)}</b> <span class="badge ${rec.channel === 'gv' ? 'green' : 'blue'}">${rec.channel === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} TL</span> <span class="dim small">· TL + ${fmt(agents.length)} agents ka jod${self ? ' (TL ki apni row alag)' : ''}</span></div>
@@ -1964,7 +1964,7 @@ body.colorful .from-hdr { color: #166534; }
             <div class="tr-sb-chips" data-tr-sb-chips>${stockBoardChipsHtml()}</div>
           </div>
           <div data-tr-sb-body>${stockBoardTableHtml()}</div>
-          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · ye numbers sheet ke live data se hain (FF kal tak · GV aaj tak).</p>
+          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · ye numbers sheet ke live data is fromn (FF kal tak · GV aaj tak).</p>
         </div>
       </details></section>`;
   }
@@ -2040,7 +2040,7 @@ body.colorful .from-hdr { color: #166534; }
       : `<span class="tr-cs-filled">✅ Details already filled</span>`;
     return `<div class="tr-contact-suggest">
       ${dateHtml}
-      <span class="tr-cs-label dim small">📇 ${esc(source)} se purani details mili</span>
+      <span class="tr-cs-label dim small">📇 Previous details found from ${esc(source)}</span>
       ${fill}
     </div>`;
   }
@@ -2242,7 +2242,7 @@ body.colorful .from-hdr { color: #166534; }
     if (card && row) {
       const t = fmt(isFastag() ? rowTotal(row) : 0);
       card.querySelectorAll('[data-tr-agent-total],[data-tr-agent-total2]').forEach((el) => { el.textContent = t; });
-      try {   // 📦 stock ki chetavani — agent ke paas pehle se kitna hai, kitne din chalega
+      try {   // 📦 stock ki chetavani — agent with pehle se kitna hai, kitne din chalega
         const sw = card.querySelector('[data-tr-stockwarn]'), req = isFastag() ? rowTotal(row) : 0, rec = sw && req > 0 ? exactAgent(row) : null;
         if (sw) {
           if (!rec) { sw.hidden = true; sw.textContent = ''; } else {
@@ -2308,8 +2308,8 @@ body.colorful .from-hdr { color: #166534; }
     const rec = idx && idx.byKey.get(`${channel}|${nameKey}`);
     if (!rec) return false;
     row.agentId = rec.agentId || ''; row.name = rec.name; row.tl = rec.tlName; row.channel = rec.channel; row.tlFilter = ''; row.isTl = false;
-    // 📇 Isi device ki address book se purana contact — khaali fields me auto-fill, aur chip ke liye
-    // row.suggest me bhi (server ka lookup async hai, usse pehle bhi purana address dikhna chahiye).
+    // 📇 Isi device ki address book se old contact — khaali fields me auto-fill, aur chip ke liye
+    // row.suggest me bhi (server ka lookup async hai, usse pehle bhi old address dikhna chahiye).
     {
       const saved = agentBook()[`${rec.channel}|${norm(rec.name)}`];
       if (saved && (saved.mobile || saved.dispatchName || saved.address || saved.pincode)) {
@@ -2343,7 +2343,7 @@ body.colorful .from-hdr { color: #166534; }
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
     const line = (k, v) => `<div style="display:grid;grid-template-columns:96px 1fr;gap:8px;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.2)"><span class="dim small">${k}</span><b style="word-break:break-word">${esc(v || '—')}</b></div>`;
     ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:460px;width:100%;max-height:88vh;overflow:auto">
-      <h3 style="margin:0 0 4px">📍 Address pehle se saved hai</h3>
+      <h3 style="margin:0 0 4px">📍 Address ago se saved hai</h3>
       <p class="dim small" style="margin:0 0 8px">Details check karo — sahi ho to confirm karo, form me tabhi bharega.</p>
       ${line('Name', (rec && rec.name) || row.name)}${line('Mobile', sg.mobile)}${line('Pincode', sg.pincode)}${line('Address', sg.address)}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
@@ -2445,7 +2445,7 @@ body.colorful .from-hdr { color: #166534; }
        if (!contact && !options.length) return;
        if (!contact) { if (!row.contactManual && options.length && !clean(row.address)) chooseContactModal(row, options, rec); return; }
        // 📇 Purana address chip me hamesha dikhao — employee ne pehle kuch type kiya ho tab bhi, taaki
-       // purana address dekh kar ek click me bhar sake. Auto-fill sirf khaali fields me (chup-chaap overwrite nahi).
+       // old address dekh kar ek click me bhar sake. Auto-fill sirf khaali fields me (chup-chaap overwrite nahi).
        row.suggest = {
          mobile: clean(contact.mobile),
          dispatchName: clean(contact.dispatchName),
@@ -2554,7 +2554,7 @@ body.colorful .from-hdr { color: #166534; }
     }
     // "Is this the agent?" chip + TL filter clear (meta line dobara banti hai — delegation)
     card.addEventListener('click', (e) => {
-      // 📇 Purana address chip — ek click me purana mobile · address · pincode bhar do.
+      // 📇 Purana address chip — ek click me old mobile · address · pincode bhar do.
       const fillOld = e.target.closest ? e.target.closest('[data-tr-fill-old]') : null;
       if (fillOld) {
         const s = row.suggest || {};
@@ -3181,7 +3181,7 @@ body.colorful .from-hdr { color: #166534; }
     body.innerHTML = `<section class="card tr-done"><div class="card-body">
       <div class="tr-done-icon">✅</div>
       <h2 style="margin:6px 0">Request bhej di gayi!</h2>
-      <p class="dim" style="margin:0 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b> ki request (${fmt(batch.total || 0)} tags) admin ke paas pahunch gayi. Apni saari requests <b>📝 Form</b> par <b>👤 Meri requests</b> me dikh jaayengi (All / Pending / Approved / Dispatched / Rejected) — ya <b>🔎 Status</b> tab me <b>agent ke mobile number</b> se dekho.</p>
+      <p class="dim" style="margin:0 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b> ki request (${fmt(batch.total || 0)} tags) admin with pahunch gayi. Apni saari requests <b>📝 Form</b> par <b>👤 Meri requests</b> me dikh jaayengi (All / Pending / Approved / Dispatched / Rejected) — ya <b>🔎 Status</b> tab me <b>agent ke mobile number</b> se dekho.</p>
       ${reqs.length ? `<div class="table-wrap"><table class="tbl tr-done-tbl"><thead><tr><th>Agent</th><th>Mobile</th><th>Classes</th><th class="num">Tags</th><th>Request ID</th></tr></thead><tbody>
         ${reqs.map((r) => `<tr><td><b>${esc(r.agentName || '—')}</b></td><td>${esc(r.mobile || '—')}</td><td class="small">${esc((r.classes || []).map((c) => `${c.cls}×${c.qty}`).join(' · '))}</td><td class="num"><b>${fmt(r.total)}</b></td>
           <td><span class="mono small">${esc(r.no || r.id)}</span> <button class="btn small" data-tr-copy-id="${esc(r.no || r.id)}" title="Request number copy">📋</button></td></tr>`).join('')}
@@ -3321,7 +3321,7 @@ body.colorful .from-hdr { color: #166534; }
   }
   /** 👤 Meri requests ka andar ka hissa — Status tab (poora card) aur Form tab (collapsed panel) dono isi ko
    *  use karte hain, taaki filter/paging ek hi jagah se chale aur dono par same dikhe.
-   *  `compact` = Form tab ka panel (title summary me pehle se hai, isliye andar sirf ↻ Refresh). */
+   *  `compact` = Form tab ka panel (title summary me pehle is from, isliye andar sirf ↻ Refresh). */
   function employeeHistoryInnerHtml(compact) {
     if (!isPublic()) return '';   // shared employee link: token optional, all link requests are visible
     const refresh = '<button class="btn small" data-tr-emp-refresh>↻ Refresh</button>';
@@ -3636,7 +3636,7 @@ body.colorful .from-hdr { color: #166534; }
       return out.sort((a, b) => b[1] - a[1]);
     };
     const exactRec = () => (!isPublic() && state.exact && rec ? (state.exact.get(`${rec.channel}|id:${rec.agentId}`) || state.exact.get(`${rec.channel}|n:${norm(rec.name)}`)) : null);
-    /** v3.87 — class value (CLASS_LIST = REPORT/EIR; baaki CCH = EIR/extras; stock = exact StockDataa per class). */
+    /** v3.87 — class value (CLASS_LIST = REPORT/EIR; remaining CCH = EIR/extras; stock = exact StockDataa per class). */
     const cchVal = (c, field) => {
       if (field === 'stock') { const ex = exactRec(); if (ex && ex.cls && Object.keys(ex.cls).length) return num(ex.cls[c]); }
       if (rec) {
@@ -3687,7 +3687,7 @@ body.colorful .from-hdr { color: #166534; }
     };
     const keys = ['stock', 'core', 'comm', 'last', 'cur', 'rate', 'exp', 'growth'];
     if (isAdmin()) keys.push('suggest');
-    // Agent sheet me nahi mila + koi snapshot nahi → "0" galat lagta (stock 0?) — "—" dikhao
+    // Agent sheet not found in + koi snapshot nahi → "0" galat lagta (stock 0?) — "—" dikhao
     if (m.src === 'rows' && !n.total.stock && !n.total.last && !n.total.cur) {
       const title = dr.agent.unmatched ? 'Agent not found in sheet data (new agent?) — no stock/issuance data' : 'No data came with this request';
       return keys.map((k) => `<td class="num tr-m tr-m-none${k === 'suggest' ? ' tr-c-suggest' : ''}" data-tr-m="${k}" title="${esc(title)}">${k === 'stock' ? '<i class="tr-src rows"></i>' : ''}—</td>`).join('');
@@ -3821,7 +3821,7 @@ body.colorful .from-hdr { color: #166534; }
       <td class="tr-c-date"><b>${esc(dateLabel(r.at))}</b><small class="dim">${esc(timeLabelShort(r.at))}</small><small class="mono dim" title="Request No. ${esc(r.no || r.id)}">#${esc(r.no || String(r.id || '').slice(-6))}</small></td>
       <td class="tr-c-emp"><b>${esc(empName)}</b>${e.office ? `<small class="dim">${esc(e.office)}</small>` : ''}${entryBy}${r.source === 'public-link' ? '<span class="badge" title="Employee link se aayi (bina login)">🌐 link</span>' : ''}</td>
       <td class="tr-c-agent"><b>${agentNameHtml(dr.agent)}</b>${agentActsHtml(dr.agent)}${dr.agent.kind === 'tl' ? ' <span class="badge purple">TL</span>' : ''}${dr.agent.dispatchName ? `<small class="dim"> 🚚 ${esc(dr.agent.dispatchName)}</small>` : ''}${dr.agent.mapName || dr.agent.mapId ? `<small class="dim" title="FASTag Mapping — sheet me yahi naam/ID jata hai"> 🔗 ${esc(dr.agent.mapName || '')}${dr.agent.mapId ? ` #${esc(dr.agent.mapId)}` : ''}</small>` : ''}${agentIdLineHtml(dr.agent)}
-        <span class="tr-tags"><span class="badge ${statusOf(r).tone} tr-st-inline" title="Status">${statusOf(r).label}</span><span class="badge ${dr.agent.channel === 'gv' ? 'green' : 'blue'}">${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</span>${dr.agent.unmatched ? '<span class="badge amber" title="Sheet data me nahi mila — naya agent?">🆕 verify</span>' : ''}${dr.siblings > 1 ? `<span class="badge gray" title="Purani request — ek request me ${dr.siblings} agents">🔗 ${dr.siblings} agents</span>` : ''}</span></td>
+        <span class="tr-tags"><span class="badge ${statusOf(r).tone} tr-st-inline" title="Status">${statusOf(r).label}</span><span class="badge ${dr.agent.channel === 'gv' ? 'green' : 'blue'}">${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</span>${dr.agent.unmatched ? '<span class="badge amber" title="Sheet data not found in — naya agent?">🆕 verify</span>' : ''}${dr.siblings > 1 ? `<span class="badge gray" title="Purani request — ek request me ${dr.siblings} agents">🔗 ${dr.siblings} agents</span>` : ''}</span></td>
       <td class="tr-c-addr">${c.who === 'employee' && (c.mobile || c.address) ? '<small class="dim">employee ka address:</small>' : ''}${c.mobile ? `<a class="tr-mob" href="tel:${esc(String(c.mobile).replace(/[^\d+]/g, ''))}">☏ ${esc(c.mobile)}</a> <button type="button" class="cp-btn" data-copy="${esc(c.mobile)}" title="Copy mobile" aria-label="Copy mobile">📋</button><a class="cp-btn" target="_blank" rel="noopener" href="${esc(U.waLink('', c.mobile))}" title="WhatsApp" aria-label="WhatsApp">💬</a>` : ''}${c.address ? `<div class="tr-addr">${esc(c.address)} <button type="button" class="cp-btn" data-copy="${esc([c.address, c.pincode].filter(Boolean).join(', '))}" title="Copy address" aria-label="Copy address">📋</button></div>` : ''}${c.pincode ? `<b class="tr-pin">📮 ${esc(c.pincode)}</b>` : ''}${!c.mobile && !c.address && !c.pincode ? '<span class="dim small">—</span>' : ''}</td>
       ${isAdmin() ? `<td class="tr-c-courier"><span class="badge ${r.courier ? 'blue' : 'gray'}">🚚 ${esc(r.courier || '—')}</span></td><td class="tr-c-item-name"><div class="tr-item-chips sm" data-tr-item-name data-key="${esc(dr.key)}" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name, r.itemName) ? 'on' : ''}" title="${esc(ITEM_LABEL[name])}"><input type="checkbox" data-tr-item-cell="${esc(name)}" data-key="${esc(dr.key)}" ${hasItem(name, r.itemName) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div>${r.serialNumber ? `<small class="dim">Serial: ${esc(r.serialNumber)}</small>` : ''}${r.deviceName ? `<small class="dim">Device: ${esc(r.deviceName)}</small>` : ''}${r.materialDescription ? `<small class="dim">Material: ${esc(r.materialDescription)}</small>` : ''} </td>` : ''}
       ${metricCellsHtml(dr)}
@@ -3925,7 +3925,7 @@ body.colorful .from-hdr { color: #166534; }
       ${items.length ? `<ul class="dim small" style="margin:0 0 4px 16px">${items.map((i) => `<li><b>${esc(i.title || '')}</b> · ${esc(ago(i.at))}${i.routeKey ? ` · route ${esc(i.routeKey)}` : ''}</li>`).join('')}</ul>` : '<p class="dim small">No tag-request notification in the feed yet — it will appear here instantly when a new request arrives.</p>'}
       ${(d.problems || []).length ? `<ul class="dim small" style="margin:6px 0 0 16px">${d.problems.map((p) => `<li>⚠️ ${esc(p)}</li>`).join('')}</ul>` : ''}
       <p class="dim small" style="margin-top:8px">Test push: Settings → 👤 My account → 📲 Push diagnostics → 🛰 Server push test.</p>
-      <div class="btn-row" style="margin-top:6px"><button class="btn" data-tr-act="notify-check">↻ Retry check karo</button><button class="btn" data-tr-rc="close-nc">✕ Close</button></div>
+      <div class="btn-row" style="margin-top:6px"><button class="btn" data-tr-act="notify-check">↻ Retry the check</button><button class="btn" data-tr-rc="close-nc">✕ Close</button></div>
     </div></section>`;
   }
   async function openNotifyCheck() {
@@ -3962,7 +3962,7 @@ body.colorful .from-hdr { color: #166534; }
           ${isAdmin() ? '<button type="button" class="btn" data-tr-bulk="sheet" disabled title="Send the selected approved requests to the Google Sheet (only those not yet entered)">📗 Sheet entry</button>' : ''}
           <button type="button" class="btn" data-tr-bulk="csv" title="Selected (ya saari dikhti) rows ka CSV">⬇ CSV</button>
           <button type="button" class="btn small" data-tr-bulk="none" hidden>✕ Selection hatao</button>
-          ${isAdmin() ? '<button type="button" class="btn small" data-tr-act="recover" title="Google Sheet ki older saves (APP_STORAGE_HISTORY) se gayab ho chuki tag requests wapas laao — kuch delete nahi hota">⏪ Restore</button>' : ''}
+          ${isAdmin() ? '<button type="button" class="btn small" data-tr-act="recover" title="Bring back tag requests that disappeared, from the older Google Sheet saves (APP_STORAGE_HISTORY) — nothing is deleted">⏪ Restore</button>' : ''}
           ${isAdmin() ? '<button type="button" class="btn small" data-tr-act="notify-check" title="Nayi request par notification ban raha hai ya nahi — route · prefs · mobile push ki jaanch">🔔 Notification check</button>' : ''}
         </div>
         <div class="tr-req-filter">
@@ -4018,7 +4018,7 @@ body.colorful .from-hdr { color: #166534; }
         <tbody data-tr-tbody><tr><td colspan="${requestColumnCount()}">${U.spinner('Loading requests…')}</td></tr></tbody>
       </table></div>
       <div class="tr-req-foot dim small" data-tr-foot></div>
-      <p class="dim small tr-legend">VC4 + VC20 = car/jeep · VC5+ = commercial · Run rate = current MTD ÷ din (FF: kal tak, GV: aaj tak) · Expected = run rate × mahine ke din · Growth = expected vs last month · <i class="tr-src live"></i> live data · <i class="tr-src snap"></i> submit ke waqt ka snapshot · Approve ke baad ☑ select → 🖨️ Print selected = har request ka label sirf ek baar.</p>
+      <p class="dim small tr-legend">VC4 + VC20 = car/jeep · VC5+ = commercial · Run rate = current MTD ÷ din (FF: kal tak, GV: aaj tak) · Expected = run rate × months ke din · Growth = expected vs last month · <i class="tr-src live"></i> live data · <i class="tr-src snap"></i> submit ke waqt ka snapshot · Approve ke baad ☑ select → 🖨️ Print selected = har request ka label sirf ek baar.</p>
     </section>`;
   }
   function renderRequests() {
@@ -4051,7 +4051,7 @@ body.colorful .from-hdr { color: #166534; }
       ${isAdmin() ? `<span class="tr-foot-chip sug">🎯 suggestion <b>${fmt(sugNet)}</b> after stock · <b>${fmt(sugGross)}</b> without stock deduction</span>` : ''}
       ${state.dview.length > shown.length ? `<button type="button" class="btn small" data-tr-act="more">⬇ Show more (${fmt(state.dview.length - shown.length)} left)</button>` : ''}`;
   }
-  /** ⏪ Deploy overlap me gayab hui requests ka banner (boot scan ka summary — auto kuch nahi hota). */
+  /** ⏪ Deploy overlap me gayab hui requests ka banner (boot scan ka summary — auto nothing hota). */
   function recoveryBannerHtml() {
     const info = state.recoveryInfo;
     if (!isAdmin() || !info || !info.missing) return '';
@@ -4286,7 +4286,7 @@ body.colorful .from-hdr { color: #166534; }
       .catch(async (err) => {
         if (reqMutationSeq.get(r.id) === local.token) {
           reqMutationSeq.delete(r.id);
-          // v3.125.624 — timeout / busy (502-504, network) par server ne change apply kar diya ho sakta hai: purana status wapas mat dikhao,
+          // v3.125.624 — timeout / busy (502-504, network) par server ne change apply kar diya ho sakta hai: old status wapas mat dikhao,
           // server se asli status lo (warna "approve → wapas pending" dikhta tha jabki approve ho chuka tha).
           const st = Number(err && err.status) || 0;
           if (!st || st >= 500) {
@@ -4294,7 +4294,7 @@ body.colorful .from-hdr { color: #166534; }
               const d = await FF.auth.api('/api/tag-requests');
               const fresh = ((d && d.requests) || []).find((x) => x.id === r.id);
               if (fresh) { replaceRequest(fresh); if (payload && payload.status && fresh.status === payload.status) return { ok: true, request: fresh, recovered: true }; throw err; }
-            } catch (e2) { if (e2 === err) throw err; /* server unreachable → neeche purana restore */ }
+            } catch (e2) { if (e2 === err) throw err; /* server unreachable → neeche old restore */ }
           }
           if (local.before && local.before.id) replaceRequest(local.before);
         }
@@ -4981,7 +4981,7 @@ body.colorful .from-hdr { color: #166534; }
     if (!state.publicMode && !clean(state.employee.name)) state.employee.name = (FF.auth && FF.auth.user && (FF.auth.user.name || FF.auth.user.username)) || '';
     const views = state.publicMode ? ['form', 'status', 'scan', 'done'] : ['form', 'requests', 'settings'];
     if (params && params.view) {
-      const v = params.view === 'result' ? 'form' : String(params.view); // purana "Result" tab ab form me hi
+      const v = params.view === 'result' ? 'form' : String(params.view); // old "Result" tab ab form me hi
       if (views.includes(v)) state.view = v;
     }
     if (state.publicMode && params && params.mobile) { state.status = { q: String(params.mobile), list: null, busy: false, err: '', searched: '' }; state.view = 'status'; }

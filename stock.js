@@ -162,14 +162,14 @@ FF.pages = FF.pages || {};
   async function exportExcel(P, sel, pivot, btn) {
     if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const label = btn.textContent;
-    btn.disabled = true; btn.textContent = '⏳ StockDataa rows la rahe hain…';
+    btn.disabled = true; btn.textContent = '⏳ Fetching StockDataa rows…';
     try {
       const filter = sel.scope === 'agent' ? { agent: sel.value } : sel.scope === 'tl' ? { tl: sel.value } : { cls: sel.value };
       const raw = await M.loadStockRows(filter);
       const meta = [['Report', `${FF.config.brand} · Stock report`], ['Scope', `${sel.scope.toUpperCase()}: ${sel.value}`], ['Generated', new Date().toLocaleString('en-IN')], ['Total tags', raw.rows.length], []];
       // filterRows = header + pivot rows only → Excel/WPS ka header filter meta rows (Report/Scope/…) ko include nahi karega.
       const summary = { name: 'Summary', header: pivot.header, rows: [...pivot.rows, [], ...meta.map((m) => m.map((x) => x))], filterRows: pivot.rows.length + 1 };
-      // Date-like columns (ALLOCATED AT / DATE / TIME…) → real Excel dates; baaki numeric-looking text → numbers.
+      // Date-like columns (ALLOCATED AT / DATE / TIME…) → real Excel dates; remaining numeric-looking text → numbers.
       const dateCol = raw.header.map((h) => /(allocated|date|time|\bat\b)/i.test(String(h)));
       const rawRows = raw.rows.map((r) => r.map((v, ci) => {
         if (v === '' || v === null || v === undefined) return v;
@@ -193,13 +193,13 @@ FF.pages = FF.pages || {};
     let kpis = '';
     if (src) {
       const tlLabel = sel.scope === 'agent' ? `TL ${FF.config.isExcludedTl(src.tl) ? FF.config.directLabel({ tlName: src.tl, channel: 'First Forward' }, 'ff') : src.tl}` : `${(pivot.list || []).length} agents holding stock`;
-      kpis = `<div class="kpis">${kpiBox('Total stock', U.fmt(src.total), tlLabel)}${kpiBox('VC4 stock', U.fmt(src.vc4), `${U.fmtPct(U.pctOf(src.vc4, src.total), 0)} of stock`)}${kpiBox('Baaki class stock', U.fmt(src.comm), (() => { const bc = src.byClass; const ents = bc instanceof Map ? [...bc.entries()] : bc && typeof bc === 'object' ? Object.entries(bc) : []; return ents.filter(([c, n]) => !isVc4(c) && n).sort((a, b) => (Number(String(a[0]).replace(/\D/g, '')) || 999) - (Number(String(b[0]).replace(/\D/g, '')) || 999)).map(([c, n]) => `${esc(c)} <b>${U.fmt(n)}</b>`).join(' · '); })())}${kpiBox('MTD issued', U.fmt(src.iss), P.cur ? U.labelYM(P.cur) : '')}${kpiBox('VC4 cover', src.cover === null ? '—' : `${U.fmt(src.cover)} days`, 'stock ÷ avg daily issuance')}</div>`;
+      kpis = `<div class="kpis">${kpiBox('Total stock', U.fmt(src.total), tlLabel)}${kpiBox('VC4 stock', U.fmt(src.vc4), `${U.fmtPct(U.pctOf(src.vc4, src.total), 0)} of stock`)}${kpiBox('Other class stock', U.fmt(src.comm), (() => { const bc = src.byClass; const ents = bc instanceof Map ? [...bc.entries()] : bc && typeof bc === 'object' ? Object.entries(bc) : []; return ents.filter(([c, n]) => !isVc4(c) && n).sort((a, b) => (Number(String(a[0]).replace(/\D/g, '')) || 999) - (Number(String(b[0]).replace(/\D/g, '')) || 999)).map(([c, n]) => `${esc(c)} <b>${U.fmt(n)}</b>`).join(' · '); })())}${kpiBox('MTD issued', U.fmt(src.iss), P.cur ? U.labelYM(P.cur) : '')}${kpiBox('VC4 cover', src.cover === null ? '—' : `${U.fmt(src.cover)} days`, 'stock ÷ avg daily issuance')}</div>`;
     } else if (sel.scope === 'cls') {
       const totalCls = P.byClass.get(sel.value) || 0;
       kpis = `<div class="kpis">${kpiBox(`${sel.value} stock`, U.fmt(totalCls), `${U.fmtPct(U.pctOf(totalCls, P.total), 1)} of all stock`)}${kpiBox('Total stock (all classes)', U.fmt(P.total))}${kpiBox('VC4 stock', U.fmt(P.vc4))}</div>`;
     }
     const table = `<table><thead><tr>${pivot.header.map((hd) => `<th>${esc(hd)}</th>`).join('')}</tr></thead><tbody>${pivot.rows.map((r, ri) => `<tr${ri === pivot.rows.length - 1 && r.includes('Total') ? ' style="font-weight:700"' : ''}>${r.map((c) => `<td class="${typeof c === 'number' ? 'num' : ''}">${typeof c === 'number' ? U.fmt(c, 1) : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    U.printReport({ title: `${FF.config.brand} — Stock Report`, subtitle: `${scopeLabel} · pivot + summary`, html: `${kpis}<h2>🧮 Pivot</h2>${table}<p class="sub">Full StockDataa rows ke liye dashboard se Excel (Summary + StockDataa rows) download karo.</p>` });
+    U.printReport({ title: `${FF.config.brand} — Stock Report`, subtitle: `${scopeLabel} · pivot + summary`, html: `${kpis}<h2>🧮 Pivot</h2>${table}<p class="sub">For the full StockDataa rows, download the Excel (Summary + StockDataa rows) from the dashboard.</p>` });
     if (FF.notifications && FF.notifications.logClick) FF.notifications.logClick('Stock Print/PDF', scopeLabel);
   }
 
@@ -208,7 +208,7 @@ FF.pages = FF.pages || {};
     const sel = view;
     if (sel.scope === 'agent') {
       const agent = P.agents.find((a) => norm(a.name) === norm(sel.value));
-      if (!agent) { el.innerHTML = `<div class="empty-state">"${esc(sel.value)}" ke naam par StockDataa me koi stock nahi hai.</div>`; return null; }
+      if (!agent) { el.innerHTML = `<div class="empty-state">"${esc(sel.value)}" has no stock in StockDataa under that name.</div>`; return null; }
       const pv = agentPivot(P, agent);
       const tlName = FF.config.isExcludedTl(agent.tl) ? FF.config.directLabel({ tlName: agent.tl, channel: 'First Forward' }, 'ff') : agent.tl;
       const perDay = P.elapsed ? agent.iss / P.elapsed : 0;
@@ -216,7 +216,7 @@ FF.pages = FF.pages || {};
       el.innerHTML = `<div class="kpi-grid">
           ${kpi('g9', 'Total stock', '📦', U.fmt(agent.total), `${esc(agent.name)} · TL ${esc(tlName)}`)}
           ${kpi('g1', 'VC4 stock', '🚗', U.fmt(agent.vc4), `${U.fmtPct(U.pctOf(agent.vc4, agent.total), 0)} of stock`)}
-          ${kpi('g4', 'Baaki class stock', '🚚', U.fmt(agent.comm), P.classes.filter((c) => !isVc4(c) && agent.byClass.get(c)).map((c) => `${c} <b>${U.fmt(agent.byClass.get(c))}</b>`).join(' · ') || '—')}
+          ${kpi('g4', 'Other class stock', '🚚', U.fmt(agent.comm), P.classes.filter((c) => !isVc4(c) && agent.byClass.get(c)).map((c) => `${c} <b>${U.fmt(agent.byClass.get(c))}</b>`).join(' · ') || '—')}
           ${kpi('g6', `MTD issued${P.cur ? ` · ${U.labelYM(P.cur)}` : ''}`, '🏷️', U.fmt(agent.iss), `VC4 <b>${U.fmt(agent.issBins.VC4)}</b> · VC20 <b>${U.fmt(agent.issBins.VC20)}</b> · VC5+ <b>${U.fmt(agent.issBins['VC5+'])}</b> · ${perDay ? `${U.fmt(perDay, 1)}/day` : ''} · cover ${coverBadge(agent.cover)}`)}
         </div>
         <div class="grid g-2">
@@ -229,7 +229,7 @@ FF.pages = FF.pages || {};
     }
     if (sel.scope === 'tl') {
       const tl = P.tls.find((t) => norm(t.name) === norm(sel.value));
-      if (!tl) { el.innerHTML = `<div class="empty-state">TL "${esc(sel.value)}" ka koi stock nahi mila.</div>`; return null; }
+      if (!tl) { el.innerHTML = `<div class="empty-state">TL "${esc(sel.value)}" no stock found.</div>`; return null; }
       const pv = tlPivot(P, tl);
       const top = [...pv.list].sort((a, b) => b.total - a.total).slice(0, 12);
       const text = [`*${FF.config.brand} – Stock – TL ${tl.name}*`, `Agents holding stock: ${pv.list.length}`, `Total stock: *${U.fmt(tl.total)}* (VC4 ${U.fmt(tl.vc4)} | Commercial ${U.fmt(tl.comm)})`, ...P.classes.filter((c) => tl.byClass.get(c)).map((c) => `• ${c}: ${U.fmt(tl.byClass.get(c))}`), `MTD issued: ${U.fmt(tl.iss)} · VC4 cover ${tl.cover === null ? '—' : `${U.fmt(tl.cover)} days`}`, '', '*Top agents by stock*', ...top.slice(0, 5).map((a, i) => `${i + 1}. ${a.name} – ${U.fmt(a.total)} (VC4 ${U.fmt(a.vc4)})`), `— ${FF.config.contacts.signature || ''}`].join('\n');
@@ -273,7 +273,7 @@ FF.pages = FF.pages || {};
     const perDayVc4 = P.elapsed ? curVc4 / P.elapsed : 0, perDayComm = P.elapsed ? curComm / P.elapsed : 0;
     const topTls = tls.slice(0, FF.config.thresholds.topN || 10).map((t, i) => ({ label: t.name, value: t.total, sub: `VC4 ${U.fmt(t.vc4)} · Comm ${U.fmt(t.comm)} · ${t.agents} agents`, color: C.PALETTE[(i + 3) % C.PALETTE.length], attr: `data-pick-tl="${esc(t.name)}"` }));
     const tlTable = `<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th>TL</th><th class="num">Agents</th>${P.classes.map((c) => `<th class="num">${esc(c)}</th>`).join('')}<th class="num">VC4</th><th class="num">Commercial</th><th class="num">Total</th><th class="num">MTD issued</th><th>VC4 cover</th></tr></thead><tbody>${tls.map((t) => `<tr data-pick-tl="${esc(t.name)}" class="clickable"><td><b>${esc(t.name)}</b></td><td class="num">${t.agents}</td>${P.classes.map((c) => `<td class="num">${t.byClass.get(c) ? U.fmt(t.byClass.get(c)) : '<span class="dim">·</span>'}</td>`).join('')}<td class="num">${U.fmt(t.vc4)}</td><td class="num">${U.fmt(t.comm)}</td><td class="num"><b>${U.fmt(t.total)}</b></td><td class="num">${U.fmt(t.iss)}</td><td>${coverBadge(t.cover)}</td></tr>`).join('')}</tbody><tfoot><tr><td><b>TL total</b></td><td class="num">${U.sum(tls, (t) => t.agents)}</td>${P.classes.map((c) => `<td class="num"><b>${U.fmt(U.sum(tls, (t) => t.byClass.get(c) || 0))}</b></td>`).join('')}<td class="num"><b>${U.fmt(U.sum(tls, (t) => t.vc4))}</b></td><td class="num"><b>${U.fmt(U.sum(tls, (t) => t.comm))}</b></td><td class="num"><b>${U.fmt(U.sum(tls, (t) => t.total))}</b></td><td class="num"><b>${U.fmt(U.sum(tls, (t) => t.iss))}</b></td><td></td></tr>${direct.length ? `<tr class="dim"><td>Direct agents (${esc(direct.map((d) => d.name).join(', '))}) — not a TL</td><td class="num">${U.sum(direct, (t) => t.agents)}</td>${P.classes.map((c) => `<td class="num">${U.fmt(U.sum(direct, (t) => t.byClass.get(c) || 0))}</td>`).join('')}<td class="num">${U.fmt(U.sum(direct, (t) => t.vc4))}</td><td class="num">${U.fmt(U.sum(direct, (t) => t.comm))}</td><td class="num">${U.fmt(directTotal)}</td><td class="num">${U.fmt(U.sum(direct, (t) => t.iss))}</td><td></td></tr>` : ''}</tfoot></table></div>`;
-    const agentRow = (a) => `<tr data-pick-agent="${esc(a.name)}" class="clickable"><td class="mono">${esc(a.id)}</td><td><b>${esc(a.name)}</b></td><td>${esc(FF.config.isExcludedTl(a.tl) ? FF.config.directLabel({ tlName: a.tl, channel: 'First Forward' }, 'ff') : a.tl)}</td><td class="num">${U.fmt(a.vc4)}</td><td class="num">${U.fmt(a.comm)}</td><td class="num"><b>${U.fmt(a.total)}</b></td><td class="num">${U.fmt(a.iss)}</td><td>${coverBadge(a.cover)}</td><td class="age-cell" data-age-chip="${esc(a.id || a.name)}" data-age-kind="agent" title="Purana stock — 3 mahine / 6 mahine se purane tags (VC4+VC20 + VC5+) · row kholo poora aging table + CSV ke liye">🧓 …</td></tr>`;
+    const agentRow = (a) => `<tr data-pick-agent="${esc(a.name)}" class="clickable"><td class="mono">${esc(a.id)}</td><td><b>${esc(a.name)}</b></td><td>${esc(FF.config.isExcludedTl(a.tl) ? FF.config.directLabel({ tlName: a.tl, channel: 'First Forward' }, 'ff') : a.tl)}</td><td class="num">${U.fmt(a.vc4)}</td><td class="num">${U.fmt(a.comm)}</td><td class="num"><b>${U.fmt(a.total)}</b></td><td class="num">${U.fmt(a.iss)}</td><td>${coverBadge(a.cover)}</td><td class="age-cell" data-age-chip="${esc(a.id || a.name)}" data-age-kind="agent" title="Purana stock — 3 months / 6 months se purane tags (VC4+VC20 + VC5+) · row kholo poora aging table + CSV ke liye">🧓 …</td></tr>`;
     // 🚫 Direct agents (TL Name APS / excluded) — TL-wise table se alag, demand par filterable.
     const directAgents = P.agents.filter((a) => FF.config.isExcludedTl(a.tl));
     const filtered = view.direct ? directAgents : view.cls ? P.agents.filter((a) => (view.cls === 'VC4' ? a.vc4 : view.cls === 'COMM' ? a.comm : a.byClass.get(view.cls) || 0) > 0) : P.agents;
@@ -289,14 +289,14 @@ FF.pages = FF.pages || {};
         ${card('🏬 Top TLs by stock <span class="dim">(APS excluded)</span>', C.hbars({ items: topTls, valueLabel: 'Stock' }))}
       </div>
       ${!FF.config.feat || FF.config.feat('stockTrend') !== false ? `<div id="st-trend-card">${card('📉 Stock trend <span class="dim">(server snapshots · last 30 din)</span>', `<div id="st-trend"><div class="dim small">History load ho rahi hai…</div></div>`, `<span class="dim small" id="st-trend-cover"></span>`)}</div>` : ''}
-      ${!FF.config.feat || FF.config.feat('recon') !== false ? `<div id="st-recon-card">${card('🧾 FF stock balance <span class="dim">(is mahine · implied movement)</span>', `<div id="st-recon"><div class="dim small">Reconciliation loading…</div></div>`, '<span class="dim small">This month ka implied movement (issued + net stock change)</span>')}</div>` : ''}
-      ${!FF.config.feat || FF.config.feat('agedStock') !== false ? `<div id="st-aged-card">${card('🧓 Stock ageing · kitna stock kitna purana <span class="dim">(StockDataa <b>Agent Allocated At</b> se · 1 / 3 / 5 / 6+ mahine · VC4+VC20 alag, VC5+ alag · month ke saath ⬇ CSV)</span>', `<div id="st-aged"><div class="dim small">Stock ageing load ho rahi hai…</div></div>`, `<span class="dim small" id="st-aged-note"></span>`)}</div>` : ''}
+      ${!FF.config.feat || FF.config.feat('recon') !== false ? `<div id="st-recon-card">${card('🧾 FF stock balance <span class="dim">(this month · implied movement)</span>', `<div id="st-recon"><div class="dim small">Reconciliation loading…</div></div>`, '<span class="dim small">This month ka implied movement (issued + net stock change)</span>')}</div>` : ''}
+      ${!FF.config.feat || FF.config.feat('agedStock') !== false ? `<div id="st-aged-card">${card('🧓 Stock ageing · kitna stock kitna old <span class="dim">(StockDataa <b>Agent Allocated At</b> se · 1 / 3 / 5 / 6+ months · VC4+VC20 alag, VC5+ alag · month ke saath ⬇ CSV)</span>', `<div id="st-aged"><div class="dim small">Stock ageing load ho rahi hai…</div></div>`, `<span class="dim small" id="st-aged-note"></span>`)}</div>` : ''}
       ${!FF.config.feat || FF.config.feat('tlCover') !== false ? card(`📈 TL-wise cover <span class="dim">(sabse kam cover upar · VC4 stock ÷ avg daily issuance MTD)</span>`, `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL</th><th class="num">VC4 stock</th><th class="num">MTD issued</th><th class="num">Avg / din</th><th>Cover</th></tr></thead><tbody>${(() => {
         const sorted = [...tls].sort((a, b) => (a.cover === null ? 1 : b.cover === null ? -1 : a.cover - b.cover)).slice(0, 14);
         return sorted.map((t) => `<tr data-pick-tl="${esc(t.name)}" class="clickable"><td><b>${esc(t.name)}</b></td><td class="num">${U.fmt(t.vc4)}</td><td class="num">${U.fmt(t.iss)}</td><td class="num">${P.elapsed ? U.fmt(t.iss / P.elapsed, 1) : '—'}</td><td>${coverBadge(t.cover)}</td></tr>`).join('');
       })()}</tbody></table></div>`) : ''}
       ${card('🧮 TL × Class stock matrix <span class="dim">(click TL → pivot + Excel · VC4 cover = VC4 stock ÷ avg daily issuance MTD)</span>', tlTable, `<button class="btn small" data-action="export" data-name="stock-by-tl">⬇ CSV</button>`)}
-      ${card(`🧑‍💼 Agent-wise stock <span class="dim">(${U.fmt(filtered.length)} agents${view.cls ? ` · ${esc(view.cls === 'COMM' ? 'Commercial' : view.cls)} only` : ''})</span>`, `<div class="table-wrap tall"><table class="tbl" id="st-agent-table"><thead><tr><th>Agent ID</th><th>Agent</th><th>TL</th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">Total</th><th class="num">MTD issued</th><th>VC4 cover</th><th title="Purana stock (Agent Allocated At se) — ≥3 mahine / ≥6 mahine, VC4+VC20 aur VC5+">🧓 Purana stock</th></tr></thead><tbody id="st-agent-body">${filtered.slice(0, 200).map(agentRow).join('')}</tbody></table></div><div class="dim small" id="st-agent-note">${view.direct ? '🚫 Direct agents (FF rule: TL Name APS) — inko stock dispatch nahi hota · ' : ''}${filtered.length > 200 ? 'Top 200 dikh rahe hain — upar search karo.' : `${U.fmt(filtered.length)} agents`}</div>`, `<select id="st-cls"><option value="">All classes</option><option value="VC4" ${view.cls === 'VC4' ? 'selected' : ''}>VC4 only</option><option value="COMM" ${view.cls === 'COMM' ? 'selected' : ''}>Commercial only</option>${P.classes.map((c) => `<option value="${esc(c)}" ${view.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn small" data-action="export" data-name="stock-by-agent">⬇ CSV</button>`)}`;
+      ${card(`🧑‍💼 Agent-wise stock <span class="dim">(${U.fmt(filtered.length)} agents${view.cls ? ` · ${esc(view.cls === 'COMM' ? 'Commercial' : view.cls)} only` : ''})</span>`, `<div class="table-wrap tall"><table class="tbl" id="st-agent-table"><thead><tr><th>Agent ID</th><th>Agent</th><th>TL</th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">Total</th><th class="num">MTD issued</th><th>VC4 cover</th><th title="Purana stock (Agent Allocated At se) — ≥3 months / ≥6 months, VC4+VC20 aur VC5+">🧓 Old stock</th></tr></thead><tbody id="st-agent-body">${filtered.slice(0, 200).map(agentRow).join('')}</tbody></table></div><div class="dim small" id="st-agent-note">${view.direct ? '🚫 Direct agents (FF rule: TL Name APS) — inko stock dispatch nahi hota · ' : ''}${filtered.length > 200 ? 'Showing the top 200 — search above.' : `${U.fmt(filtered.length)} agents`}</div>`, `<select id="st-cls"><option value="">All classes</option><option value="VC4" ${view.cls === 'VC4' ? 'selected' : ''}>VC4 only</option><option value="COMM" ${view.cls === 'COMM' ? 'selected' : ''}>Commercial only</option>${P.classes.map((c) => `<option value="${esc(c)}" ${view.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn small" data-action="export" data-name="stock-by-agent">⬇ CSV</button>`)}`;
   }
 
   // ---- 📉 stock trend + 🧾 in-vs-issued (server ke snapshots, ek hi fetch) ------------------------
@@ -306,7 +306,7 @@ FF.pages = FF.pages || {};
     const agedBox = U.$('#st-aged', body);
     if ((!box && !reconBox && !agedBox) || !FF.auth || !FF.auth.api) return;
     // 🧓 Aged stock (features.agedStock) — stock row ki allocation date se buckets (alag query, fail-safe)
-    // 🧓 v3.28 — primary: Agent Allocated At se mahine-wise ageing (VC4+VC20 / VC5+ groups + CSV)
+    // 🧓 v3.28 — primary: Agent Allocated At se months-wise ageing (VC4+VC20 / VC5+ groups + CSV)
     if (agedBox && FF.stockAge) {
       agedBox.innerHTML = FF.stockAge.hostHtml({ kind: 'all', key: 'all', ch: 'ff' }, { title: 'Poora network' }) + '<div id="st-aged-bc" class="dim small"></div>';
       FF.stockAge.decorate(agedBox);
@@ -323,7 +323,7 @@ FF.pages = FF.pages || {};
       FF.model.loadStockAging().then((res) => {
         if (!bcBox.isConnected) return;
         if (res.error) { bcBox.innerHTML = `<div class="dim small">⚠️ BC-allocated buckets: ${esc(res.error)}</div>`; return; }
-        if (!res.total) { bcBox.innerHTML = '<div class="dim small">Stock rows nahi mile.</div>'; return; }
+        if (!res.total) { bcBox.innerHTML = '<div class="dim small">No stock rows found.</div>'; return; }
         const items = [
           ['🌱 0-15 din', res.buckets['0-15'], '#10b981'],
           ['🟡 16-30 din', res.buckets['16-30'], '#f59e0b'],
@@ -333,8 +333,8 @@ FF.pages = FF.pages || {};
         ];
         const max = Math.max(1, ...items.map((i) => i[1]));
         bcBox.innerHTML = `<p class="dim small" style="margin-top:10px">BC-allocation (warehouse) buckets: ${items.map(([label, n]) => `${label} <b>${U.fmt(n)}</b>`).join(' · ')}</p>`;
-        if (agedNote) agedNote.textContent = `${res.oldest ? `sabse purana: ${res.oldest} din · ` : ''}total ${U.fmt(res.total)} tags`;
-      }).catch((err) => { if (bcBox.isConnected) bcBox.innerHTML = `<p class="dim small">⚠️ BC buckets load nahi hui — ${esc(err.message || 'error')}</p>`; });
+        if (agedNote) agedNote.textContent = `${res.oldest ? `oldest: ${res.oldest} din · ` : ''}total ${U.fmt(res.total)} tags`;
+      }).catch((err) => { if (bcBox.isConnected) bcBox.innerHTML = `<p class="dim small">⚠️ BC buckets did not load — ${esc(err.message || 'error')}</p>`; });
     }
     FF.auth.api('/api/stock-history').then((out) => {
       // 📉 Trend chart (features.stockTrend)
@@ -343,10 +343,10 @@ FF.pages = FF.pages || {};
         const coverEl = U.$('#st-trend-cover', body);
         if (coverEl && out && out.cover && out.cover.cover) {
           const b = out.cover.band;
-          coverEl.innerHTML = `Abhi cover ≈ <b>${U.fmt(out.cover.cover)}</b> din ${b === 'red' ? '🔴' : b === 'orange' ? '🟠' : b === 'amber' ? '🟡' : b === 'green' ? '🟢' : ''}`;
+          coverEl.innerHTML = `Current cover ≈ <b>${U.fmt(out.cover.cover)}</b> din ${b === 'red' ? '🔴' : b === 'orange' ? '🟠' : b === 'amber' ? '🟡' : b === 'green' ? '🟢' : ''}`;
         }
         if (pts.length < 2) {
-          box.innerHTML = `<div class="dim small">Stock history abhi store ho rahi hai — server jab bhi snapshot lega (30 min me ek baar), yahan last-30-din ka chart dikhega.</div>`;
+          box.innerHTML = `<div class="dim small">Stock history is being stored — whenever the server takes a snapshot (once every 30 min), the last-30-day chart will show here.</div>`;
         } else {
           const labels = pts.map((p) => `${p.date.slice(8)}/${p.date.slice(5, 7)}`);
           box.innerHTML = C.lines({
@@ -366,7 +366,7 @@ FF.pages = FF.pages || {};
         const ym = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
         const monthPts = ((out && out.points) || []).filter((p) => String(p.date).startsWith(ym));
         if (monthPts.length < 2) {
-          reconBox.innerHTML = `<div class="dim small">Recompile ho raha hai — is mahine ke ≥2 stock snapshots ke baad yahan dikhega (server 30 min me snapshot leta hai).</div>`;
+          reconBox.innerHTML = `<div class="dim small">Recompiling — it will show here after ≥2 stock snapshots this month (the server takes a snapshot every 30 min).</div>`;
         } else {
           const first = monthPts[0], last = monthPts[monthPts.length - 1];
           const issueDays = ((out && out.issuance) || []).filter((p) => p.date > first.date && p.date <= last.date);
@@ -381,8 +381,8 @@ FF.pages = FF.pages || {};
         }
       }
     }).catch(() => {
-      if (box && box.isConnected) box.innerHTML = `<div class="dim small">History load nahi hui (offline?) — Refresh karke dekho.</div>`;
-      if (reconBox && reconBox.isConnected) reconBox.innerHTML = `<div class="dim small">History load nahi hui — Refresh karke dekho.</div>`;
+      if (box && box.isConnected) box.innerHTML = `<div class="dim small">History did not load (offline?) — Refresh and check.</div>`;
+      if (reconBox && reconBox.isConnected) reconBox.innerHTML = `<div class="dim small">History did not load — Refresh and check.</div>`;
     });
   }
 
@@ -391,14 +391,14 @@ FF.pages = FF.pages || {};
     if (params.agent) { view.scope = 'agent'; view.value = params.agent; } else if (params.tl) { view.scope = 'tl'; view.value = params.tl; } else if (params.cls) { view.scope = 'cls'; view.value = params.cls; } else { view.scope = ''; view.value = ''; }
     const shareOn = !FF.config.feat || FF.config.feat('share') !== false;
     root.innerHTML = `<div class="page-head"><div><h1>📦 Stock / Inventory</h1><p class="sub">StockDataa — agent / TL / class wise stock · VC4 vs Commercial · pivot + Excel export</p></div>
-      <div class="head-actions">${shareOn ? '<button class="btn" id="st-wa" title="Stock summary WhatsApp par bhejo">📤 WhatsApp</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button>${FF.auth.can('sheet:StockDataa') ? `<a class="btn" href="#/sheet/${encodeURIComponent(FF.config.stock.sheet)}">Full StockDataa sheet →</a>` : ''}</div></div>
-      <div class="card controls finder"><div class="finder-row"><div class="finder-input"><span class="finder-ico">🔎</span><input class="input" id="st-q" placeholder="Agent ya TL ka naam type karo… (dropdown se select karo)" value="${esc(view.scope === 'cls' ? '' : view.value)}"><button class="btn mic-btn" id="st-mic" title="🗣 Bol ke search karo" type="button">🎤</button></div>
+      <div class="head-actions">${shareOn ? '<button class="btn" id="st-wa" title="Stock summary Send on WhatsApp">📤 WhatsApp</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button>${FF.auth.can('sheet:StockDataa') ? `<a class="btn" href="#/sheet/${encodeURIComponent(FF.config.stock.sheet)}">Full StockDataa sheet →</a>` : ''}</div></div>
+      <div class="card controls finder"><div class="finder-row"><div class="finder-input"><span class="finder-ico">🔎</span><input class="input" id="st-q" placeholder="Type an Agent or TL name… (select from the dropdown)" value="${esc(view.scope === 'cls' ? '' : view.value)}"><button class="btn mic-btn" id="st-mic" title="🗣 Search by voice" type="button">🎤</button></div>
         <label>Criteria <select id="st-scope"><option value="">Agent + TL</option><option value="agent">Agent only</option><option value="tl">TL only</option><option value="direct">🚫 Direct agents only</option></select></label>
         <button class="btn small" id="st-clear" ${view.scope ? '' : 'disabled'}>✕ Clear</button>
         <span class="ctrl-note" id="st-note"></span></div>
         <div class="chip-row" id="st-chips"></div>
         <div class="chip-row recent" id="st-recent" hidden></div></div>
-      <div id="st-body">${U.spinner('StockDataa aggregate ho raha hai…')}</div>`;
+      <div id="st-body">${U.spinner('Aggregating StockDataa…')}</div>`;
     const body = U.$('#st-body', root);
     try { await S.need('stock'); await Promise.allSettled([S.need('stockAgents'), S.need('stockTypes'), S.need('daily'), S.need('agents'), S.need('agentClass')]); } catch (err) { body.innerHTML = U.errorBox(err, 'data-action="refresh"'); return; }
     if (!root.isConnected) return;
@@ -423,7 +423,7 @@ FF.pages = FF.pages || {};
     C.mount(body);
     await brk(); if (!root.isConnected) return;
     if (!view.scope) loadStockExtras(body); // overview par trend chart + in-vs-issued (ek fetch)
-    if (FF.stockAge) FF.stockAge.decorate(root); // 🧓 agent table ka 'purana stock' column (index ready hone par bhar jaata hai)
+    if (FF.stockAge) FF.stockAge.decorate(root); // 🧓 agent table ka 'old stock' column (index ready hone par bhar jaata hai)
 
     // search
     const input = U.$('#st-q', root), scopeSel = U.$('#st-scope', root);
@@ -489,7 +489,7 @@ FF.pages = FF.pages || {};
       const q = input.value.trim();
       if (q) logStockSearch(q);
     });
-    U.suggest(input, { items, onPick: (it) => { if (it.value && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Stock / Inventory', it.value); go(it.kind, it.value); }, onEnter: (q) => { if (q && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Stock / Inventory', q); const all = items(); const hit = all.find((i) => norm(i.label) === norm(q)) || all.find((i) => norm(i.label).includes(norm(q))); if (hit) go(hit.kind, hit.value); else U.toast('Koi agent / TL match nahi hua', 'err'); } });
+    U.suggest(input, { items, onPick: (it) => { if (it.value && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Stock / Inventory', it.value); go(it.kind, it.value); }, onEnter: (q) => { if (q && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Stock / Inventory', q); const all = items(); const hit = all.find((i) => norm(i.label) === norm(q)) || all.find((i) => norm(i.label).includes(norm(q))); if (hit) go(hit.kind, hit.value); else U.toast('No agent / TL matched', 'err'); } });
     drawRecent();
     // 🗣 voice search — bol ke agent/TL kholo
     const mic = U.$('#st-mic', root);
@@ -498,7 +498,7 @@ FF.pages = FF.pages || {};
       const all = items();
       const hit = all.find((i) => norm(i.label) === norm(text)) || all.find((i) => norm(i.label).includes(norm(text)));
       if (hit) { U.toast(`🗣 "${text}" → ${hit.label}`, 'ok'); go(hit.kind, hit.value); }
-      else { U.toast(`"${text}" ka koi match nahi mila — dropdown se select karo`, 'warn'); input.dispatchEvent(new Event('input', { bubbles: true })); }
+      else { U.toast(`"${text}" has no match — select from the dropdown`, 'warn'); input.dispatchEvent(new Event('input', { bubbles: true })); }
     }, 'Agent ya TL ka naam bolo…', { button: mic }));
     U.$('#st-clear', root).addEventListener('click', () => FF.app.navigate('stock', {}));
     root.addEventListener('click', (e) => {

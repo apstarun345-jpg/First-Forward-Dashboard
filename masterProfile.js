@@ -2,7 +2,7 @@
      • Header: naam, ID, mobile, TL (naam / ID / mobile), status, last active, dispatch priority
      • Stock: agent stock (VC4 / Commercial / total) + TL stock
      • Dispatch: cover din, suggested VC4 + Commercial qty (avg/day × suggest-days − stock),
-       Direct agent + High/Medium priority = "🏷️ TAG REQUIRED" (stock nahi, tags chahiye)
+       Direct agent + High/Medium priority = "🏷️ TAG REQUIRED" (no stock, tags needed)
      • Issuance class-wise: Class | Last month | This month | Stock  (+ VC4 / Commercial / Total summary)
      • TL / all-Commercial ke liye: TL-level totals + agents table + class totals
      • Charts: class donut, last-vs-this month, month trend, last 7 days / agent-wise bars
@@ -211,7 +211,7 @@ window.FF = window.FF || {};
       VC4: num(ledgerBins.VC4), VC20: num(ledgerBins.VC20), 'VC5+': num(ledgerBins['VC5+']), total: num(ledgerBins.total)
     } : null;
     out.ledger = ledger;
-    // Sheet row khaali (total 0) par ledger me tags hain → sheet ka 0 nahi, ledger (GV Master) dikhao.
+    // Sheet row khaali (total 0) par ledger me tags → sheet ka 0 nahi, ledger (GV Master) dikhao.
     if (sheetBins && !num(sheetBins.total) && !num(sheetBins.VC4) && !num(sheetBins.vc4) && ledger && ledger.total > 0) sheetBins = null;
     if (!sheetBins) {
       if (!ledger) return out;
@@ -226,11 +226,11 @@ window.FF = window.FF || {};
     const total = Math.max(num(sheetBins.total), vc4 + comm);
     Object.assign(out, { VC4: vc4, comm, total, source: 'GV REPORT sheet' });
     out.sheet = { vc4, comm, total };
-    // v3.125.24 — GV REPORT ke class columns me VC20 nahi hota (0 aata hai) jabki GV Master me VC20 tags hain → sheet ka
+    // v3.125.24 — GV REPORT ke class columns me VC20 nahi hota (0 aata hai) jabki GV Master me VC20 tags → sheet ka
     // VC20 = 0 bharosemand nahi; tab VC20 / VC5+ ka batwara GV Master (tag ledger) se (KYC / ledger se match).
     const sheetVc20Missing = sheetBins.split && num(sheetBins.VC20) === 0 && ledger && ledger.VC20 > 0;
     if (sheetBins.split && sheetBins.VC20 !== null && sheetBins.VC20 !== undefined && !sheetVc20Missing) {
-      // Current month: sheet khud VC5/VC6/… columns deta hai, isliye batwara bhi sheet ka hai.
+      // Current month: sheet khud VC5/VC6/… columns deta hai, isliye batwara bhi sheet belongs to.
       out.VC20 = Math.min(comm, Math.max(0, num(sheetBins.VC20)));
       out['VC5+'] = Math.max(0, comm - out.VC20);
       out.mix = 'sheet';
@@ -432,9 +432,9 @@ window.FF = window.FF || {};
     // If only current rows match (e.g. prior-month IDs/date rows are missing), never fall back
     // to the sheet's full-month-vs-MTD percentage — that creates the misleading -100% card.
     const comparableUsable = !!(comparable && num(comparable.curRows) > 0 && num(comparable.lastRows) > 0);
-    // Growth rule (user): last month ke SAME din (1..kal) vs is mahine 1..kal. Agar daily rows se comparable
+    // Growth rule (user): last month ke SAME din (1..kal) vs this month 1..kal. Agar daily rows se comparable
     // data na bane to REPORT sheet ka % kabhi nahi lete (wahi -100% bug tha) — run-rate/day vs last month ka
-    // avg/day se nikalte hain: (is mahine ka run-rate ÷ pichle mahine ka avg/day − 1).
+    // avg/day se nikalte hain: (this month ka run-rate ÷ pichle months ka avg/day − 1).
     const elapsedDays = num(b.days), prevDays = U.daysInMonth(U.prevMonthKey(ym));
     const ratePerDay = elapsedDays > 0 ? num(t.curTotal) / elapsedDays : 0;
     const prevRatePerDay = prevDays > 0 ? num(t.lastTotal) / prevDays : 0;
@@ -486,7 +486,7 @@ window.FF = window.FF || {};
     notifyTimer = setTimeout(() => dataListeners.forEach((fn) => { try { fn(); } catch { /* listener error */ } }), 60);
   }
   const progress = (fn) => safeAsync(fn).then((v) => { dataArrived(); return v; });
-  /** v3.52 — FF REPORT reader (`performance.js`) lazy module hai; agar abhi tak load nahi hua to pehle
+  /** v3.52 — FF REPORT reader (`performance.js`) lazy module hai; agar abhi tak did not load to pehle
    *  use lao, warna FF agent/TL ka stock · priority · suggested dispatch kabhi nahi aata ("REPORT me
    *  row nahi mili" sirf isliye ki module hi nahi tha). Fail ho to chup-chaap aage badho. */
   async function ensurePerfModule() {
@@ -902,7 +902,7 @@ window.FF = window.FF || {};
   /** Asli sheets (First Forward REPORT / GV REPORT) me TL ki APNI bhi ek "agent" row hoti hai jab uske
    *  paas stock hota hai. Wo row agents ki list me rehne par (a) "Agents: 3" me TL khud gin jaata hai aur
    *  (b) uska stock — jo aksar poore team ka rollup hota hai — agents ke jod me dobara jud jaata hai.
-   *  Isliye TL ki row list se alag karte hain: `team` = agents, `self` = TL ke paas (UI me alag row). */
+   *  Isliye TL ki row list se alag karte hain: `team` = agents, `self` = TL with (UI me alag row). */
   function splitTlSelfRow(rows, tlName, tlId) {
     const list = (rows || []).slice();
     const hit = (r) => isSameAgent(r, tlName, tlId);
@@ -1067,7 +1067,7 @@ window.FF = window.FF || {};
     if (tlStockCache.has(cacheKey)) return tlStockCache.get(cacheKey);
     const wantName = norm(name), wantId = clean(id).toUpperCase();
     // 🧮 v3.125.272 — TL ki APNI agent-row (agent ID == TL ID) kisi aur TL / Direct ke neeche ho tab bhi TL ke own stock me ginti:
-    //    pehle belongsToTl() se wo row kat jaati thi (Sumit Dixit: agent stock 246 par TL stock sirf 36). TL total = TL own + uske agents.
+    //    pehle belongsToTl() se wo row kat jaati thi (Sumit Dixit: agent stock 246 par TL stock only 36). TL total = TL own + uske agents.
     const isOwnId = (r) => !!wantId && rowAgentId(r) === wantId;
     const ownOk = (r) => belongsToTl(r, name, id) || isOwnId(r);
     const rep = reportIndex(reportRows, ch);
@@ -1118,7 +1118,7 @@ window.FF = window.FF || {};
       : memberDetails.length > 0;
     const detailClassComplete = classMapTotal(detailMemberMap) > 0 && withinOne(classMapTotal(detailMemberMap), detailMemberTotal);
     // 🧩 v3.125.481 — live stock detail (StockDataa / Tag Assignment) class-wise poora ho aur REPORT snapshot se kam na ho
-    //    to wahi lo: REPORT purana (437) aur detail naya (544) hone par pehle sab "Commercial/Other" ban jaata tha.
+    //    to wahi lo: REPORT old (437) aur detail naya (544) hone par pehle sab "Commercial/Other" ban jaata tha.
     const useDetailMembers = (detailComplete && (detailClassComplete || (ch === 'ff' && !detailMemberTotal)))
       || (detailClassComplete && detailMemberTotal >= memberReportParts.total - 1)
       || (!memberReports.length && memberDetails.length > 0);
@@ -1509,7 +1509,7 @@ window.FF = window.FF || {};
       return norm(r.tlName) === n;
     }).filter((r) => !safeCall(() => FF.config.isDirectAgent(r, 'ff'), false)).forEach((r) => {
       if (selfRow && isSameAgent(r, selfRow.name, selfRow.agentId || selfRow.id)) return;
-      // TL ka apna stock "TL · apna stock" row (selfA) me hi aata hai — agent holder banakar dobara nahi (double row/stock)
+      // TL ka apna stock "TL · own stock" row (selfA) me hi aata hai — agent holder banakar dobara nahi (double row/stock)
       if (isSameAgent(r, p.name, tlId)) return;
       const key = stockHolderKey(r), holder = ffStockByHolder.get(key) || { ...r, n: 0, classStock: {} };
       holder.n += num(r.n);
@@ -1644,7 +1644,7 @@ window.FF = window.FF || {};
       const avgVc4 = gvDaily(r, r.curVc4), avgComm = gvDaily(r, r.curComm);
       // GV Master (final) me supervisor mila to wahi TL — GV REPORT ka blank TL "Direct" nahi banata.
       const lTl = truth && truth.ledgerTl;
-      // 🚫 v3.125.277 — "Direct" / blank jaisa placeholder TL asli TL nahi: aise agent Direct hain (TL ke under stock nahi dikhta).
+      // 🚫 v3.125.277 — "Direct" / blank jaisa placeholder TL asli TL nahi: aise agent Direct hain (TL ke under no stock dikhta).
       const lTlReal = !!(lTl && lTl.name && (!FF.config.isRealTl || FF.config.isRealTl(lTl.name)));
       const direct = lTlReal ? false : (lTl && lTl.name ? true : safeCall(() => FF.config.isDirectAgent(r, 'gv'), false));
       const given = num(r.suggestedDispatch);
@@ -1768,7 +1768,7 @@ window.FF = window.FF || {};
         const mine = rows.filter((x) => {
           const xid = clean(x.agentId || x.id).replace(/\.0+$/, '').toUpperCase();
           const xn = norm(x.agentName || x.name);
-          // v3.125.478 — ID ho to sirf usi ID (ya bina-ID row) ki; same naam wale dusre agents ka stock nahi judta
+          // v3.125.478 — ID ho to sirf usi ID (ya bina-ID row) ki; same naam wale dusre agents ka no stock judta
           return wantId ? ((xid && xid === wantId) || (!xid && wantName && xn === wantName)) : (wantName && xn === wantName);
         });
         if (mine.length) {
@@ -2084,11 +2084,11 @@ window.FF = window.FF || {};
   }
   /** Sync full profile — jo data abhi memory me hai usi se (loadFor ka intezaar nahi). */
   function buildNow(person) {
-    if (!supports(person)) throw new Error('Is type ka profile nahi banta');
+    if (!supports(person)) throw new Error('No profile is built for this type');
     return BUILDERS[person.kind](person, false);
   }
   async function build(person) {
-    if (!supports(person)) throw new Error('Is type ka profile nahi banta');
+    if (!supports(person)) throw new Error('No profile is built for this type');
     await loadFor(person);
     return BUILDERS[person.kind](person, false);
   }
@@ -2098,7 +2098,7 @@ window.FF = window.FF || {};
   const LIMITS = { openSoftMs: 0 };   // tests can override the soft deadline
   const profileJobs = new Map();
   async function buildSoon(person, onLate) {
-    if (!supports(person)) throw new Error('Is type ka profile nahi banta');
+    if (!supports(person)) throw new Error('No profile is built for this type');
     const key = JSON.stringify([U.dateKey(new Date()), person.kind, norm(person.name), normId(person.sub || person.id || '')]);
     let job = profileJobs.get(key);
     if (!job) {
@@ -2159,12 +2159,12 @@ window.FF = window.FF || {};
       const paint = (r) => {
         if (!r) {
           const canAdd = FF.auth && FF.auth.can && FF.auth.can('addressUpload');
-          el.innerHTML = `<small class="dim">📍 ${esc(alabel)} — address nahi mila</small>${canAdd ? ' <button type="button" class="btn small ab-addbtn" data-aadd>➕ Address</button>' : ''}`;
+          el.innerHTML = `<small class="dim">📍 ${esc(alabel)} — address not found</small>${canAdd ? ' <button type="button" class="btn small ab-addbtn" data-aadd>➕ Address</button>' : ''}`;
           const ab = el.querySelector('[data-aadd]');
           if (ab) ab.onclick = async () => {
             try { if (!FF.addressBook && FF.lazy) await FF.lazy.inject('addressBook'); } catch { /* ignore */ }
             if (!FF.addressBook) { U.toast('The address form did not load — add it from the Agents Address page', 'warn'); return; }
-            FF.addressBook.add({ name: aname, mobile: String(amob || '').replace(/\D/g, '').slice(-10), id: aid, channel: ach, onSaved: () => { ADDR_MEM.delete(key); el.innerHTML = '<small class="dim">📍 address save ho gaya — dobara dhundh rahe…</small>'; addrFetch(ach, aid, aname, amob).then((rr) => { ADDR_MEM.set(key, rr); paint(rr); }).catch(() => {}); } });
+            FF.addressBook.add({ name: aname, mobile: String(amob || '').replace(/\D/g, '').slice(-10), id: aid, channel: ach, onSaved: () => { ADDR_MEM.delete(key); el.innerHTML = '<small class="dim">📍 Address saved — searching again…</small>'; addrFetch(ach, aid, aname, amob).then((rr) => { ADDR_MEM.set(key, rr); paint(rr); }).catch(() => {}); } });
           };
           return;
         }
@@ -2203,8 +2203,8 @@ window.FF = window.FF || {};
     if (pr.direct) {
       const plan = directDispatchPlan(pr);
       const note = plan.rows.length
-        ? `🏷️ <b>Direct agent tag suggestion</b> — ${esc(pr.directLabel || 'Direct agent')} · priority ${esc(pr.priority || '—')}. Class-wise net need stock ghata kar; sirf positive-need classes listed.`
-        : `✅ ${esc(pr.directLabel || 'Direct agent')} · priority ${esc(pr.priority || 'Low')} — run-rate ke hisaab se abhi kisi class ko tags bhejne ki zarurat nahi.`;
+        ? `🏷️ <b>Direct agent tag suggestion</b> — ${esc(pr.directLabel || 'Direct agent')} · priority ${esc(pr.priority || '—')}. Class-wise net need after subtracting stock; only positive-need classes are listed.`
+        : `✅ ${esc(pr.directLabel || 'Direct agent')} · priority ${esc(pr.priority || 'Low')} — Based on the run-rate, no class needs tags sent right now.`;
       return {
         directPlan: plan,
         directPlanHtml: directDispatchHtml(pr),
@@ -2215,7 +2215,7 @@ window.FF = window.FF || {};
     }
     if (pr.tagRequired) {
       const tagPair = (net, gross) => `<span class="sug-pair sug-pair-tight"><span class="sug-result net"><small>Tag need · after stock</small>${tagChip(net)}</span><span class="sug-result gross"><small>Tags · w/o stock</small><b class="sug-chip wo">🏷️ ${fmt(gross)} tags</b></span></span>`;
-      return { vc4: tagPair(d.sugVc4, d.sugVc4Gross || 0), comm: tagPair(d.sugComm, d.sugCommGross || 0), note: `🏷️ <b>TAG REQUIRED</b> — ${esc(pr.directLabel || 'Direct agent')} · stock box nahi jaata, par ${esc(pr.priority)} priority hai to tags chahiye. Suggested ${d.days} din ke run-rate par.` };
+      return { vc4: tagPair(d.sugVc4, d.sugVc4Gross || 0), comm: tagPair(d.sugComm, d.sugCommGross || 0), note: `🏷️ <b>TAG REQUIRED</b> — ${esc(pr.directLabel || 'Direct agent')} · no stock box is sent, but ${esc(pr.priority)} priority, then tags needed. Suggested ${d.days} din ke run-rate par.` };
     }
     return { vc4: sugPairHtml(d.sugVc4, d.sugVc4Gross || 0), comm: sugPairHtml(d.sugComm, d.sugCommGross || 0), note: isTl ? `TL-level = TL avg/day × ${d.days} din − TL stock = <b>stock ke baad</b> · bina stock = avg/day × ${d.days} · agents ka jod: VC4 <b>${fmt(d.sumAgentVc4)}</b> (w/o ${fmt(d.sumAgentVc4Gross || 0)}) · Comm <b>${fmt(d.sumAgentComm)}</b> (w/o ${fmt(d.sumAgentCommGross || 0)})` : `Suggested = avg/day × ${d.days} din − stock = <b>stock ke baad</b> · bina stock ghataye = avg/day × ${d.days}` };
   }
@@ -2245,7 +2245,7 @@ window.FF = window.FF || {};
     const monthDays = m.cur ? U.daysInMonth(m.cur) : 30;
     const left = m.cur ? Math.max(0, monthDays - days) : 0;
     return `<section class="mp-sec mp-growth-sec"><h4>📈 Growth % &amp; month-end expected</h4>
-      <p class="dim small">📅 ${esc(U.basisText(pr.ch, b))} · Expected = run-rate (${fmt(rate, true)}/day) × is month ke ${fmt(monthDays)} din${left ? ` · aage <b>${fmt(left)} din</b> bache hain` : ''}.</p>
+      <p class="dim small">📅 ${esc(U.basisText(pr.ch, b))} · Expected = run-rate (${fmt(rate, true)}/day) × is month ke ${fmt(monthDays)} din${left ? ` · aage <b>${fmt(left)} din</b> are left` : ''}.</p>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Tag</th><th class="num">${esc(last)}</th><th class="num">${esc(curHead)}</th><th class="num">Growth</th><th class="num">Expected month-end</th></tr></thead><tbody>
         ${row('VC4', t.curVc4, t.lastVc4, p.vc4)}${row('Commercial', t.curComm, t.lastComm, p.comm)}
       </tbody><tfoot><tr class="row-total"><td>Total</td><td class="num">${fmt(t.lastTotal)}</td><td class="num">${fmt(t.curTotal)}</td><td class="num">${U.pctHtml(gTotal, { decimals: 0 })}</td><td class="num">${fmt(p.total)}</td></tr></tfoot></table></div>
@@ -2253,7 +2253,7 @@ window.FF = window.FF || {};
         <div class="drow"><span>Run-rate / day</span><b>${fmt(rate, true)} · ${fmt(days)} din ka hisaab</b></div>
         <div class="drow"><span>Data till</span><b>${esc(b.label || `${fmt(days)} din`)}</b></div>
         <div class="drow"><span>Aage kitne din bache</span><b>${fmt(left)} din · <small class="dim">expected ${fmt(Math.round(rate * left))} aur tags</small></b></div>
-        <div class="drow"><span>Sheet ka expected</span><b>${p.sheet ? `${fmt(p.sheet)} <small class="dim">(purana basis)</small>` : '—'}</b></div>
+        <div class="drow"><span>Sheet ka expected</span><b>${p.sheet ? `${fmt(p.sheet)} <small class="dim">(old basis)</small>` : '—'}</b></div>
         <div class="drow"><span>Growth % kahan se</span><b>${pr.growth ? `${esc(pr.growth)} <small class="dim">REPORT tab</small>` : '<small class="dim">totals se calculate</small>'}</b></div>
       </div></section>`;
   }
@@ -2316,7 +2316,7 @@ window.FF = window.FF || {};
       const cellOf = (val, sp, ttl) => `<td class="num mp-drill" data-kpi="${esc(sp)}" role="button" tabindex="0" title="${esc(ttl)}">${fmt(val)}</td>`;
       const stk = (key) => cellOf(a[key], spec, `${a.name} ka stock detail`);
       const iss = (key, which, group) => cellOf(a[key], issSpec(a, which, group), `${a.name} · ${which === 'cur' ? 'is month' : 'last month'}${group ? ` · ${group}` : ''} — issuance detail (day → tag)`);
-      return `<tr class="clickable${a.isSelf ? ' mp-selfrow' : ''}" data-mp-agent="${esc(a.name)}" data-mp-kind="${pr.ch}-agent" data-mp-id="${esc(a.id || '')}"><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · apna stock</span>' : ''}<small class="cell-sub">${esc(a.id || '')}${a.status ? ` · ${esc(a.status)}` : ''}${a.lastActive ? ` · last ${esc(a.lastActive)}` : ''}</small></td><td>${mobileCell(a.mobile)}</td><td>${prioChip(a.priority)}</td>${stk('stockVc4')}${stk('stockComm')}${stk('stockTotal')}${iss('lastVc4', 'last', 'VC4')}${iss('lastComm', 'last', 'COMM')}${iss('last', 'last', '')}${iss('curVc4', 'cur', 'VC4')}${iss('curComm', 'cur', 'COMM')}${iss('cur', 'cur', '')}<td class="num">${U.sugCell(a.sugVc4, a.sugVc4Gross || 0)}</td><td class="num">${U.sugCell(a.sugComm, a.sugCommGross || 0)}</td></tr>`;
+      return `<tr class="clickable${a.isSelf ? ' mp-selfrow' : ''}" data-mp-agent="${esc(a.name)}" data-mp-kind="${pr.ch}-agent" data-mp-id="${esc(a.id || '')}"><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · own stock</span>' : ''}<small class="cell-sub">${esc(a.id || '')}${a.status ? ` · ${esc(a.status)}` : ''}${a.lastActive ? ` · last ${esc(a.lastActive)}` : ''}</small></td><td>${mobileCell(a.mobile)}</td><td>${prioChip(a.priority)}</td>${stk('stockVc4')}${stk('stockComm')}${stk('stockTotal')}${iss('lastVc4', 'last', 'VC4')}${iss('lastComm', 'last', 'COMM')}${iss('last', 'last', '')}${iss('curVc4', 'cur', 'VC4')}${iss('curComm', 'cur', 'COMM')}${iss('cur', 'cur', '')}<td class="num">${U.sugCell(a.sugVc4, a.sugVc4Gross || 0)}</td><td class="num">${U.sugCell(a.sugComm, a.sugCommGross || 0)}</td></tr>`;
     };
     // Suggested footer values MUST come from the exact rows shown above.
     // TL total dispatch = agents' suggested dispatch + TL's own suggested dispatch.
@@ -2330,7 +2330,7 @@ window.FF = window.FF || {};
     // (sheet beech me load ho rahi ho) to note saaf batata hai — number chhupate nahi, explain karte hain.
     const rowGap = Math.abs((agentsTotal.vc4 + agentsTotal.comm + selfTotals.vc4 + selfTotals.comm) - (ag.total + own.total));
     const note = rowGap > 1
-      ? `<p class="dim small">ℹ️ Footer ke numbers KPI se aate hain (stock rows + sheet ke snapshot ka reconcile) — isliye upar ki rows ka jod (${fmt(agentsTotal.vc4 + agentsTotal.comm + selfTotals.vc4 + selfTotals.comm)}) thoda alag ho sakta hai jab sheet abhi load ho rahi ho. TL total hamesha = own <b>${fmt(own.total)}</b> + agents <b>${fmt(ag.total)}</b> = <b>${fmt(s.total)}</b>.</p>`
+      ? `<p class="dim small">ℹ️ The footer numbers come from the KPI (stock rows + sheet snapshot reconcile) — so the sum of the rows above (${fmt(agentsTotal.vc4 + agentsTotal.comm + selfTotals.vc4 + selfTotals.comm)}) may differ slightly while the sheet is still loading. TL total is always = own <b>${fmt(own.total)}</b> + agents <b>${fmt(ag.total)}</b> = <b>${fmt(s.total)}</b>.</p>`
       : '';
     const monthHead = (ym, fallback) => esc(monthLabel(ym) || fallback);
     const head = `<tr><th rowspan="2">Agent</th><th rowspan="2">Mobile</th><th rowspan="2">Priority</th><th colspan="3" class="num">📦 Stock</th><th colspan="3" class="num">⏮ ${monthHead(m.last, 'Last month')}</th><th colspan="3" class="num">▶ ${monthHead(m.cur, 'This month')}</th><th colspan="2" class="num">Suggested</th></tr><tr><th class="num">VC4</th><th class="num">Comm</th><th class="num">Total</th><th class="num">VC4</th><th class="num">Comm</th><th class="num">Total</th><th class="num">VC4</th><th class="num">Comm</th><th class="num">Total</th><th class="num">VC4</th><th class="num">Comm</th></tr>`;
@@ -2376,7 +2376,7 @@ window.FF = window.FF || {};
       }), '', `${tlSpec}&part=team`) : '';
 
     const ownFoot = selfA || own.total ? footRow(
-      `👤 ${esc(selfA ? selfA.name : pr.name)} ke paas (TL own) · 🎯 ${fmt(ownSug.totalGross)} tags`,
+      `👤 ${esc(selfA ? selfA.name : pr.name)} with (TL own) · 🎯 ${fmt(ownSug.totalGross)} tags`,
       sv(selfA ? [selfA] : [], {
         sVc4: own.vc4, sComm: own.comm, sTotal: own.total,
         sugVc4: ownSug.vc4, sugComm: ownSug.comm,
@@ -2429,7 +2429,7 @@ window.FF = window.FF || {};
   function groupTableHtml(pr, specs) {
     if (!pr) return '';
     const bins = groupBinsFor(pr);
-    if (!bins) return '<p class="dim small">Class-group (VC4 · VC20 · VC5+) data abhi load nahi hua.</p>';
+    if (!bins) return '<p class="dim small">Class-group (VC4 · VC20 · VC5+) data has not loaded yet.</p>';
     const t = pr.totals || {}, s = pr.stock || {}, m = pr.months || {};
     const stock = bins.stock || {};
     const val = (period, group) => (bins[period] ? num(bins[period][group]) : null);
@@ -2464,13 +2464,13 @@ window.FF = window.FF || {};
     };
     const notes = reconLine(bins);
     const usesTlMasterId = /-tl$/.test(pr.kind || '') && ['cur', 'last'].some((period) => bins[period] && bins[period].source === 'GV Master · GV TL ID');
-    const sourceNote = usesTlMasterId ? ' TL issuance aur uske clicks GV Master ke GV TL ID (column R) se grouped hain; EIR aggregate is total me dobara nahi joda jata.' : '';
+    const sourceNote = usesTlMasterId ? ' TL issuance and its clicks are grouped by the GV TL ID (column R) of GV Master; the EIR aggregate is not added again to this total.' : '';
     return `<div class="table-wrap"><table class="tbl compact mp-group-tbl"><thead><tr><th>Class group</th><th class="num">${esc(monthLabel(m.last) || 'Last month')}</th><th class="num">${esc(monthLabel(m.cur) || 'This month')}</th><th class="num">Stock</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="dim small">Source — Last: ${src('last') || '—'} · Current: ${src('cur') || '—'} · Stock: Tag Assignment / StockDataa.${sourceNote}${notes ? ` <span class="mp-recon">${notes}</span>` : ''}</p>`;
   }
 
-  /** 🆔 TL ID ke saath stock — TL apna + har agent alag-alag, sab clickable (TL ID hamesha sath).
-   *  User rule: TL ka stock tab hi bharosemand hai jab pata ho kis ID ke paas kitna hai aur wo
+  /** 🆔 TL ID ke saath stock — TL own + every agent separately, sab clickable (TL ID hamesha sath).
+   *  User rule: TL ka stock tab hi bharosemand hai jab pata ho kis ID with kitna hai aur wo
    *  own ho ya agent ka — isliye ye section drawer me sabse neeche rehta hai. */
   function tlStockByIdHtml(pr) {
     if (!pr || !/-tl$/.test(String(pr.kind || ''))) return '';
@@ -2485,7 +2485,7 @@ window.FF = window.FF || {};
       <td class="num mp-drill" data-kpi="${esc(`src=${pr.ch}&scope=stock&agent=${encodeURIComponent(a.name)}${a.id ? `&agentId=${encodeURIComponent(a.id)}` : ''}`)}" role="button" tabindex="0" title="${esc(a.name)} · commercial stock">${fmt(a.stockComm)}</td>
       <td class="num mp-drill" data-kpi="${esc(`src=${pr.ch}&scope=stock&agent=${encodeURIComponent(a.name)}${a.id ? `&agentId=${encodeURIComponent(a.id)}` : ''}`)}" role="button" tabindex="0" title="${esc(a.name)} · total stock"><b>${fmt(a.stockTotal)}</b></td>`;
     const body = rows.map((a) => `<tr class="${a.isSelf ? 'mp-selfrow ' : ''}clickable" data-mp-agent="${esc(a.name)}" data-mp-kind="${pr.ch}-agent" data-mp-id="${esc(a.id || '')}" title="Click → ${esc(a.name)} ka 360 profile">
-      <td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · apna stock</span>' : ''}</td>
+      <td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · own stock</span>' : ''}</td>
       <td><small class="dim">${esc(a.id || '—')}</small></td>
       <td><small class="dim">${esc(tlId || '—')}</small></td>
       ${stockLine(a)}</tr>`).join('');
@@ -2493,12 +2493,12 @@ window.FF = window.FF || {};
     const agentsTotal = { vc4: num(ag && ag.vc4), comm: num(ag && ag.comm), total: num(ag && ag.total) };
     const ownTotal = own ? { vc4: num(own.vc4), comm: num(own.comm), total: num(own.total) } : null;
     const footRows = [
-      agentsOnly.length ? `<tr class="row-total"><td colspan="3"><b>🧑‍💼 Agents ke paas (${fmt(agentsOnly.length)})</b></td><td class="num">${fmt(agentsTotal.vc4)}</td><td class="num">${fmt(agentsTotal.comm)}</td><td class="num"><b>${fmt(agentsTotal.total)}</b></td></tr>` : '',
-      ownTotal ? `<tr class="mp-selfrow"><td colspan="3"><b>👤 TL ke paas (own)</b></td><td class="num">${fmt(ownTotal.vc4)}</td><td class="num">${fmt(ownTotal.comm)}</td><td class="num"><b>${fmt(ownTotal.total)}</b></td></tr>` : '',
+      agentsOnly.length ? `<tr class="row-total"><td colspan="3"><b>🧑‍💼 Agents with (${fmt(agentsOnly.length)})</b></td><td class="num">${fmt(agentsTotal.vc4)}</td><td class="num">${fmt(agentsTotal.comm)}</td><td class="num"><b>${fmt(agentsTotal.total)}</b></td></tr>` : '',
+      ownTotal ? `<tr class="mp-selfrow"><td colspan="3"><b>👤 TL with (own)</b></td><td class="num">${fmt(ownTotal.vc4)}</td><td class="num">${fmt(ownTotal.comm)}</td><td class="num"><b>${fmt(ownTotal.total)}</b></td></tr>` : '',
       `<tr class="row-total"><td colspan="3"><b>= TL TOTAL · 🆔 ${esc(tlId || '—')}</b></td><td class="num"><b>${fmt(s.vc4)}</b></td><td class="num"><b>${fmt(s.comm)}</b></td><td class="num"><b>${fmt(s.total)}</b></td></tr>`
     ].filter(Boolean).join('');
-    return `<section class="mp-sec" data-mp-sec="tlstock"><h4>🆔 TL ID-wise stock · ${esc(tlId || pr.name)} <span class="dim small">— kis ke paas kitna (own + agents)</span></h4>
-      <p class="dim small">TL ka stock = TL ke paas (own) + agents ke paas. Har row par click → us agent ka 360 profile, stock cell par click → us ID ka stock (class → barcode tak).</p>
+    return `<section class="mp-sec" data-mp-sec="tlstock"><h4>🆔 TL ID-wise stock · ${esc(tlId || pr.name)} <span class="dim small">— kis with kitna (own + agents)</span></h4>
+      <p class="dim small">TL ka stock = TL with (own) + agents with. Har row par click → us agent ka 360 profile, stock cell par click → us ID ka stock (class → barcode tak).</p>
       <div class="table-wrap"><table class="tbl compact mp-tlid-tbl"><thead><tr><th>Naam</th><th>Agent ID</th><th>TL ID</th><th class="num">Stock VC4</th><th class="num">Stock Comm</th><th class="num">Stock total</th></tr></thead>
       <tbody>${body}</tbody><tfoot>${footRows}</tfoot></table></div></section>`;
   }
@@ -2514,7 +2514,7 @@ window.FF = window.FF || {};
     if (!cols.length) return '';
     const colTot = (c) => U.sum(list, (a) => num(a.classStock[c]));
     const specOf = (a, c) => `src=${pr.ch}&scope=stock&agent=${encodeURIComponent(a.name)}${a.id ? `&agentId=${encodeURIComponent(a.id)}` : ''}${c ? `&cls=${encodeURIComponent(c)}` : ''}`;
-    const body = list.map((a) => `<tr${a.isSelf ? ' class="mp-selfrow"' : ''}><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · apna stock</span>' : ''}</td>${cols.map((c) => { const n = num(a.classStock[c]); return n ? `<td class="num mp-drill" data-kpi="${esc(specOf(a, c))}" role="button" tabindex="0" title="${esc(a.name)} · ${esc(c)} stock">${fmt(n)}</td>` : '<td class="num dim">·</td>'; }).join('')}<td class="num mp-drill" data-kpi="${esc(specOf(a, ''))}" role="button" tabindex="0"><b>${fmt(U.sum(cols, (c) => num(a.classStock[c])))}</b></td></tr>`).join('');
+    const body = list.map((a) => `<tr${a.isSelf ? ' class="mp-selfrow"' : ''}><td>${a.isSelf ? '👤 ' : ''}<b>${esc(a.name)}</b>${a.isSelf ? '<span class="mp-tag-self">TL · own stock</span>' : ''}</td>${cols.map((c) => { const n = num(a.classStock[c]); return n ? `<td class="num mp-drill" data-kpi="${esc(specOf(a, c))}" role="button" tabindex="0" title="${esc(a.name)} · ${esc(c)} stock">${fmt(n)}</td>` : '<td class="num dim">·</td>'; }).join('')}<td class="num mp-drill" data-kpi="${esc(specOf(a, ''))}" role="button" tabindex="0"><b>${fmt(U.sum(cols, (c) => num(a.classStock[c])))}</b></td></tr>`).join('');
     const foot = `<tr class="row-total"><td>Total (upar ki rows)</td>${cols.map((c) => `<td class="num">${fmt(colTot(c))}</td>`).join('')}<td class="num">${fmt(U.sum(cols, colTot))}</td></tr>`;
     return `<h5 class="mp-subh" data-mp-sec="agentclass">📦 Agent-wise × Class stock <span class="dim small">· ${fmt(list.length)} rows · cell par click → barcode tak</span></h5><div class="table-wrap tall"><table class="tbl compact"><thead><tr><th>Agent</th>${cols.map((c) => `<th class="num">${esc(c)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
   }
@@ -2530,7 +2530,7 @@ window.FF = window.FF || {};
     const m = pr.months || {};
     const cls = pr.classes || [];
     const g = groupSummary(cls);
-    const noData = !pr.found ? `<div class="ms-empty small"><b>REPORT me is ${isTl ? 'TL' : 'agent'} ki row nahi mili</b><p class="dim">Performance / GV REPORT tab load hone ke baad poori profile aayegi (naam spelling bhi match honi chahiye).</p></div>` : '';
+    const noData = !pr.found ? `<div class="ms-empty small"><b>REPORT me is ${isTl ? 'TL' : 'agent'} row not found</b><p class="dim">The full profile will appear after the Performance / GV REPORT tab loads (the name spelling must also match).</p></div>` : '';
     const scopeParam = isTl ? `tl=${encodeURIComponent(pr.name)}` : `agent=${encodeURIComponent(pr.name)}${pr.id ? `&agentId=${encodeURIComponent(pr.id)}` : ''}`;
     const masterTlParam = isTl && (pr.stockTlId || pr.id) ? `&tlId=${encodeURIComponent(pr.stockTlId || pr.id)}` : '';
     const agentStockTlParam = !isTl && pr.tl && pr.tl.id ? `&tl=${encodeURIComponent(pr.tl.name || '')}&tlId=${encodeURIComponent(pr.tl.id)}` : '';
@@ -2545,10 +2545,10 @@ window.FF = window.FF || {};
     const split = pr.stockSplit || {};
     const ownBase = isTl ? stockSpec : tlStockSpec;
     const ownAgentsChips = ts.own && ts.agents && ownBase
-      ? `<span class="mp-part own" data-kpi="${esc(`${ownBase}&part=own`)}" role="button" tabindex="0" title="Sirf TL ke paas (own) stock — click par wahin ki rows">Own ${fmt(ts.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${ownBase}&part=team`)}" role="button" tabindex="0" title="Sirf agents ke paas stock — click par wahin ki rows">agents ${fmt(ts.agents.total)}</span>`
+      ? `<span class="mp-part own" data-kpi="${esc(`${ownBase}&part=own`)}" role="button" tabindex="0" title="TL (own) stock only — click to see the rows there">Own ${fmt(ts.own.total)}</span> + <span class="mp-part team" data-kpi="${esc(`${ownBase}&part=team`)}" role="button" tabindex="0" title="Agents with stock only — click to see the rows there">agents ${fmt(ts.agents.total)}</span>`
       : tlStockLine;
     const OWN_SRC = { detail: 'stock detail me TL ki APNI rows se', report: 'REPORT ki TL row se', 'snapshot-team': "sheet ke 'TL stock' total me se agents ka jod ghatane se" };
-    const stockNote = isTl ? `<p class="mp-note stock">📦 <b>Stock ka hisaab</b> — TL ke paas <b>${fmt((ts.own || {}).total)}</b> + agents ke paas <b>${fmt((ts.agents || {}).total)}</b> = TL total <b>${fmt(s.total)}</b> (VC4 ${fmt(s.vc4)} · Commercial ${fmt(s.comm)}). Own ${esc(OWN_SRC[split.ownFrom] || 'TL ke paas abhi koi stock nahi')}; agents ka jod ${split.membersFrom === 'detail' ? 'stock detail rows' : 'REPORT agent rows'} se${split.rollupOwnRow ? ' · ⚠️ sheet me TL ki row poore team ka rollup thi, use ALAG se nahi joda (warna TL ka stock do baar judta)' : ''}${split.snapshot && split.snapshot.total ? ` · sheet ka "TL's stock" <b>${fmt(split.snapshot.total)}</b>${Math.abs(num(split.snapshot.total) - num(s.total)) <= 1 ? ' ✓ match' : ` (profile ${fmt(s.total)} — rows load hote hi set hoga)`}` : ''} <span class="dim">— koi double count nahi: own + agents = total.</span></p>` : '';
+    const stockNote = isTl ? `<p class="mp-note stock">📦 <b>Stock ka hisaab</b> — TL with <b>${fmt((ts.own || {}).total)}</b> + agents with <b>${fmt((ts.agents || {}).total)}</b> = TL total <b>${fmt(s.total)}</b> (VC4 ${fmt(s.vc4)} · Commercial ${fmt(s.comm)}). Own ${esc(OWN_SRC[split.ownFrom] || 'TL with abhi koi no stock')}; agents ka jod ${split.membersFrom === 'detail' ? 'stock detail rows' : 'REPORT agent rows'} se${split.rollupOwnRow ? ' · ⚠️ sheet me TL ki row poore team ka rollup thi, use ALAG se nahi joda (warna TL ka stock do baar judta)' : ''}${split.snapshot && split.snapshot.total ? ` · sheet ka "TL's stock" <b>${fmt(split.snapshot.total)}</b>${Math.abs(num(split.snapshot.total) - num(s.total)) <= 1 ? ' ✓ match' : ` (profile ${fmt(s.total)} — rows load hote hi set hoga)`}` : ''} <span class="dim">— no double count: own + agents = total.</span></p>` : '';
     const headTop = `<div class="mp-head">
       <span class="ms-avatar">${esc(pr.name.slice(0, 1).toUpperCase())}</span>
       <div class="mp-id"><b>${esc(pr.name)}</b><small>${esc(pr.channel)} · ${isTl ? 'Team Leader' : 'Agent'}${pr.id ? ` · ID ${esc(pr.id)}` : ''}${pr.direct ? ` · <span class="direct-chip">🚫 ${esc(pr.directLabel || 'Direct')}</span>` : ''}</small></div>
@@ -2579,7 +2579,7 @@ window.FF = window.FF || {};
       ${kpi('TL stock', fmt(lt.stock.total), `VC4 ${fmt(lt.stock.vc4)} · Comm ${fmt(lt.stock.comm)}`, 'k2', ltStockSpec)}
       ${kpi(`TL current · ${monthLabel(m.cur) || 'MTD'}`, fmt(lt.totals.curTotal), `VC4 ${fmt(lt.totals.curVc4)} · Comm ${fmt(lt.totals.curComm)}`, 'k6', ltCurSpec)}
       ${kpi(`TL last · ${monthLabel(m.last) || 'Last'}`, fmt(lt.totals.lastTotal), `VC4 ${fmt(lt.totals.lastVc4)} · Comm ${fmt(lt.totals.lastComm)}`, 'k8', ltLastSpec)}
-    </div><div class="table-wrap" style="margin-top:10px"><table class="tbl compact"><thead><tr><th>TL Class-wise Issuance</th><th class="num">Last</th><th class="num">Current MTD</th><th class="num">Growth</th></tr></thead><tbody>${(lt.classes || []).filter((x) => x.cur || x.last).map((x) => `<tr><td><b>${esc(x.cls)}</b></td><td class="num">${fmt(x.last)}</td><td class="num">${fmt(x.cur)}</td><td class="num">${x.last ? U.pctHtml(((x.cur - x.last) / x.last) * 100) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">TL class-wise issuance load ho rahi hai…</td></tr>'}</tbody><tfoot><tr class="row-total"><td><b>Total</b></td><td class="num"><b>${fmt(lt.totals.lastTotal)}</b></td><td class="num"><b>${fmt(lt.totals.curTotal)}</b></td><td class="num">${lt.totals.lastTotal ? U.pctHtml(((lt.totals.curTotal - lt.totals.lastTotal) / lt.totals.lastTotal) * 100) : '—'}</td></tr></tfoot></table></div><p class="dim small">👥 TL: <button type="button" class="mp-link-btn" data-mp-open-tl="1" data-mp-tl-name="${esc(lt.name)}" data-mp-tl-id="${esc(lt.id || '')}">${esc(lt.name)}</button>${lt.id ? ` · ID ${esc(lt.id)}` : ''} — click karke isi channel ki TL report kholo.</p></details>` : '';
+    </div><div class="table-wrap" style="margin-top:10px"><table class="tbl compact"><thead><tr><th>TL Class-wise Issuance</th><th class="num">Last</th><th class="num">Current MTD</th><th class="num">Growth</th></tr></thead><tbody>${(lt.classes || []).filter((x) => x.cur || x.last).map((x) => `<tr><td><b>${esc(x.cls)}</b></td><td class="num">${fmt(x.last)}</td><td class="num">${fmt(x.cur)}</td><td class="num">${x.last ? U.pctHtml(((x.cur - x.last) / x.last) * 100) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Loading TL class-wise issuance…</td></tr>'}</tbody><tfoot><tr class="row-total"><td><b>Total</b></td><td class="num"><b>${fmt(lt.totals.lastTotal)}</b></td><td class="num"><b>${fmt(lt.totals.curTotal)}</b></td><td class="num">${lt.totals.lastTotal ? U.pctHtml(((lt.totals.curTotal - lt.totals.lastTotal) / lt.totals.lastTotal) * 100) : '—'}</td></tr></tfoot></table></div><p class="dim small">👥 TL: <button type="button" class="mp-link-btn" data-mp-open-tl="1" data-mp-tl-name="${esc(lt.name)}" data-mp-tl-id="${esc(lt.id || '')}">${esc(lt.name)}</button>${lt.id ? ` · ID ${esc(lt.id)}` : ''} — click karke isi channel ki TL report kholo.</p></details>` : '';
     const kpis = `<div class="mp-kpis">
       ${pr.ch === 'gv' ? todayKpiHtml(pr, isTl) : ''}
       ${kpi(isTl ? 'TL stock (total)' : 'Agent Stock', fmt(s.total), `${isTl && ownAgentsChips ? `${ownAgentsChips} · ` : ''}VC4 ${fmt(s.vc4)} · Commercial ${fmt(s.comm)}`, 'k1', stockSpec)}
@@ -2614,15 +2614,15 @@ window.FF = window.FF || {};
     const footSourceLabel = (footLast.fromTlMaster || footCur.fromTlMaster) ? ' <small class="dim">(GV Master · TL ID)</small>'
       : (footLast.fromSheet || footCur.fromSheet) ? ' <small class="dim">(sheet)</small>' : '';
     const clsRecon = reconLine(groupBins);
-    const clsNote = clsRecon ? `<p class="dim small">📑 Class rows tag-ledger (EIR / GV Master) se aate hain — GV REPORT me sirf VC4 + NVC4 hota hai. Upar <b>Issuance summary</b> me source ke hisaab se total final hai. <span class="mp-recon">${clsRecon}</span></p>` : '';
+    const clsNote = clsRecon ? `<p class="dim small">📑 Class rows come from the tag ledger (EIR / GV Master) — GV REPORT has only VC4 + NVC4. Above <b>Issuance summary</b> in the source, the total is final. <span class="mp-recon">${clsRecon}</span></p>` : '';
     const clsTable = cls.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">${esc(monthLabel(m.last) || 'Last month')}</th><th class="num">${esc(monthLabel(m.cur) || 'This month')}</th><th class="num">Growth</th><th class="num">Stock</th></tr></thead><tbody>
       ${cls.map((r) => `<tr class="clickable" data-kpi="${esc(`${r.cur > 0 ? curSpec : lastSpec}&cls=${encodeURIComponent(r.cls)}`)}"><td><b>${esc(r.cls)}</b></td><td class="num">${fmt(r.last)}</td><td class="num">${fmt(r.cur)}</td><td class="num">${r.last ? U.pctHtml(((r.cur - r.last) / r.last) * 100) : '—'}</td><td class="num">${fmt(r.stock)}</td></tr>`).join('')}
-      </tbody><tfoot><tr class="row-total"><td>Total${footSourceLabel}</td><td class="num">${fmt(footLast.value)}</td><td class="num">${fmt(footCur.value)}</td><td class="num">${footLast.value ? U.pctHtml(((footCur.value - footLast.value) / footLast.value) * 100) : '—'}</td><td class="num">${fmt(g.total.stock)}</td></tr></tfoot></table></div>${clsNote}` : '<p class="dim small">Class-wise data abhi load nahi hua.</p>';
+      </tbody><tfoot><tr class="row-total"><td>Total${footSourceLabel}</td><td class="num">${fmt(footLast.value)}</td><td class="num">${fmt(footCur.value)}</td><td class="num">${footLast.value ? U.pctHtml(((footCur.value - footLast.value) / footLast.value) * 100) : '—'}</td><td class="num">${fmt(g.total.stock)}</td></tr></tfoot></table></div>${clsNote}` : '<p class="dim small">Class-wise data has not loaded yet.</p>';
     const agentsTable = isTl ? tlAgentsTable(pr) : '';
     const tlIdStockTable = isTl ? tlStockByIdHtml(pr) : '';
     const isTlStockVisible = !!tlIdStockTable;
     const actions = `<div class="mp-actions"><button class="btn small primary" data-mp-pdf>📄 PDF</button><button class="btn small" data-mp-csv>⬇ CSV</button><button class="btn small" data-mp-copy>📋 Copy</button><button class="btn small" data-mp-wa>📲 WhatsApp</button>${isTl ? '' : `<button class="btn small" data-mp-a360="${esc(pr.name)}">👁 Agent 360</button>`}<a class="btn small" href="#/masterStock?q=${encodeURIComponent(pr.name)}">🗄️ Register / tags</a></div>`;
-    const partial = pr.partial ? '<div class="mp-partial dim small" role="status">⏳ Kuch data abhi load ho raha hai (Google Sheet slow hai) — numbers poore hote hi apne aap update ho jayenge.</div>' : '';
+    const partial = pr.partial ? '<div class="mp-partial dim small" role="status">⏳ Some data is still loading (Google Sheet is slow) — the numbers will update automatically once complete.</div>' : '';
     const insights = FF.profileInsights && FF.profileInsights.html ? FF.profileInsights.html(pr) : '';
     // 🗂️ v3.80 — one clean layout: [header + KPI strip] → tabs. Growth / dispatch / class / stock tables that
     // used to repeat the same numbers are merged into their tab (details blocks hold the "how it is calculated").
@@ -2642,7 +2642,7 @@ window.FF = window.FF || {};
     const issuanceCharts = chartsHtml(pr, 'issuance');
     const stockCharts = chartsHtml(pr, 'stock');
     const stockOverview = FF.profileStock && FF.profileStock.overviewHtml ? FF.profileStock.overviewHtml(pr) : '';
-    const overviewPane = `${stockOverview}${insights || '<p class="dim small">Insights load ho rahe hain…</p>'}${agentTlKpis}`;
+    const overviewPane = `${stockOverview}${insights || '<p class="dim small">Insights loading…</p>'}${agentTlKpis}`;
     const issuancePane = `<section class="mp-sec" data-mp-sec="issuance"><h4>🧾 Issuance summary${isTl ? ' — TL total' : ''}</h4>${summary}</section>
       <details class="mp-more" data-mp-sec="class" open><summary>🎯 All classes · last month vs this month + stock</summary>${clsTable}</details>
       ${growthDetails}${issuanceCharts ? `<section class="mp-sec" data-mp-sec="charts"><h4>📊 Mix &amp; trend</h4>${issuanceCharts}</section>` : ''}`;
@@ -2673,8 +2673,8 @@ window.FF = window.FF || {};
     return {
       own, ag, s, t, d, rows, selfA, list: selfA ? [selfA, ...rows] : rows,
       sum: (k) => U.sum(rows, (a) => num(a[k])),
-      line: `TL ke paas (own) ${fmt(own.total)} + agents ke paas ${fmt(ag.total)} = TL total ${fmt(s.total)}`,
-      foot: `Hisaab: TL ki apni row agents ke jod me ALAG dikhi hai — TL ka stock do baar nahi judta.`
+      line: `TL with (own) ${fmt(own.total)} + agents with ${fmt(ag.total)} = TL total ${fmt(s.total)}`,
+      foot: `Note: the TL own row is shown SEPARATELY from the agents sum — TL stock is not counted twice.`
     };
   }
   function csvRows(pr) {
@@ -2685,7 +2685,7 @@ window.FF = window.FF || {};
       ['Growth % (REPORT)', pr.growthNum === null || pr.growthNum === undefined ? '' : Number(pr.growthNum.toFixed(1))], ['Data till (run-rate basis)', b.label || ''],
       ['Expected month-end', p.total || ''], ['Expected month-end · sheet', p.sheet || ''],
       ['Stock VC4', s.vc4], ['Stock Commercial', s.comm], ['Stock total', s.total], ['TL stock total', ts.has ? ts.total : ''],
-      ...(ts.own && ts.agents ? [['TL own stock (TL ke paas)', ts.own.total], ['TL agents stock (agents ke paas)', ts.agents.total], ['Stock formula', 'own + agents = TL total (koi double count nahi)']] : []),
+      ...(ts.own && ts.agents ? [['TL own stock (TL with)', ts.own.total], ['TL agents stock (agents with)', ts.agents.total], ['Stock formula', 'own + agents = TL total (no double count)']] : []),
       ['Stock hisaab (source)', (/tl$/.test(pr.kind) && pr.stockSplit ? `${pr.stockSplit.ownFrom || 'none'}${pr.stockSplit.rollupOwnRow ? ' · report TL row = team rollup (alag se nahi joda)' : ''}` : '')],
       ['Run-rate basis', `issued ÷ ${(pr.calc && pr.calc.total.elapsed) || ''} din (${U.basisText(pr.ch, b)})`], ['Avg VC4/day', d.avgVc4], ['Suggested VC4' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugVc4], ['Suggested VC4 · bina stock (gross)', d.sugVc4Gross || 0], ['Suggested Commercial' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugComm], ['Suggested Commercial · bina stock (gross)', d.sugCommGross || 0],
       ['Total run-rate/day', pr.calc ? pr.calc.total.rate : ''], ['Total required (× days)', pr.calc ? pr.calc.total.required : ''], ['Total dispatch WITH stock', pr.calc ? pr.calc.total.net : ''], ['Total dispatch W/O stock', pr.calc ? pr.calc.total.gross : ''], ['Total cover (days)', pr.calc && pr.calc.total.cover != null ? pr.calc.total.cover : ''], ['Issued this month', t.curTotal], ['Issued last month', t.lastTotal], ['', ''], ['Class', `${(pr.months || {}).last || 'Last'} | ${(pr.months || {}).cur || 'This'} | Stock`]];
@@ -2695,9 +2695,9 @@ window.FF = window.FF || {};
     if (E.list.length) {
       rows.push(['', '']);
       rows.push(['Agent', 'ID', 'Mobile', 'Priority', 'VC4 stock', 'Comm stock', 'Last', 'This', 'Sug VC4 (stock −)', 'Sug VC4 (bina stock)', 'Sug Comm (stock −)', 'Sug Comm (bina stock)']);
-      E.list.forEach((a) => rows.push([a.isSelf ? `👤 ${a.name} (TL ka apna stock — agents ke jod me nahi)` : a.name, a.id, canContacts() ? a.mobile : '', a.priority, a.stockVc4, a.stockComm, a.last, a.cur, a.sugVc4, a.sugVc4Gross || 0, a.sugComm, a.sugCommGross || 0]));
+      E.list.forEach((a) => rows.push([a.isSelf ? `👤 ${a.name} (TL own stock — not in the agents sum)` : a.name, a.id, canContacts() ? a.mobile : '', a.priority, a.stockVc4, a.stockComm, a.last, a.cur, a.sugVc4, a.sugVc4Gross || 0, a.sugComm, a.sugCommGross || 0]));
       rows.push(['AGENTS TOTAL', `${E.rows.length} Agents`, '', '', E.sum('stockVc4'), E.sum('stockComm'), E.sum('last'), E.sum('cur'), d.sumAgentVc4 || 0, d.sumAgentVc4Gross || 0, d.sumAgentComm || 0, d.sumAgentCommGross || 0]);
-      rows.push(['+ TL KE PAAS (OWN)', E.selfA ? 'TL ki apni row' : 'sheet ke snapshot se', '', '', E.own.vc4, E.own.comm, '', '', d.sumSelfVc4 || 0, d.sumSelfVc4Gross || 0, d.sumSelfComm || 0, d.sumSelfCommGross || 0]);
+      rows.push(['+ HELD BY TL (OWN)', E.selfA ? 'TL ki apni row' : 'sheet ke snapshot se', '', '', E.own.vc4, E.own.comm, '', '', d.sumSelfVc4 || 0, d.sumSelfVc4Gross || 0, d.sumSelfComm || 0, d.sumSelfCommGross || 0]);
       rows.push(['= TL TOTAL', pr.name, '', '', E.s.vc4, E.s.comm, E.t.lastTotal, E.t.curTotal, d.sugVc4 || 0, d.sugVc4Gross || 0, d.sugComm || 0, d.sugCommGross || 0]);
     }
     return rows;
@@ -2709,7 +2709,7 @@ window.FF = window.FF || {};
     if (canContacts() && pr.mobile) lines.push(`📞 ${pr.mobile}`);
     if (!/tl$/.test(pr.kind) && pr.tl && pr.tl.name && !pr.direct) lines.push(`TL: ${pr.tl.name}`);
     lines.push(`Priority: ${pr.priority || '—'}${pr.tagRequired ? ' · 🏷️ TAG REQUIRED' : ''}`);
-    lines.push(`Stock: ${U.fmt(s.total)}${ts.own && ts.agents ? ` (TL ke paas ${U.fmt(ts.own.total)} + agents ke paas ${U.fmt(ts.agents.total)} — TL ki row alag, double count nahi)` : ''} (VC4 ${U.fmt(s.vc4)} · Comm ${U.fmt(s.comm)})`);
+    lines.push(`Stock: ${U.fmt(s.total)}${ts.own && ts.agents ? ` (TL with ${U.fmt(ts.own.total)} + agents with ${U.fmt(ts.agents.total)} — TL ki row alag, double count nahi)` : ''} (VC4 ${U.fmt(s.vc4)} · Comm ${U.fmt(s.comm)})`);
     if (pr.growthNum !== null && pr.growthNum !== undefined) lines.push(`📈 Growth: ${pr.growthNum >= 0 ? '+' : ''}${pr.growthNum.toFixed(1)}%${b.shortLabel ? ` (till ${b.shortLabel})` : ''} · expected month-end ${U.fmt(p.total)}`);
     lines.push(`${pr.tagRequired ? 'Tags needed' : 'Suggested dispatch'} (${d.days} din): VC4 ${U.fmt(d.sugVc4)} · Comm ${U.fmt(d.sugComm)} — stock ke baad`);
     lines.push(`Bina stock ghataye: VC4 ${U.fmt(d.sugVc4Gross || 0)} · Comm ${U.fmt(d.sugCommGross || 0)}`);
@@ -2754,7 +2754,7 @@ window.FF = window.FF || {};
       doc.table({
         headers: ['Agent', 'ID', 'Priority', 'Last Month', 'Current (MTD)', 'VC4 Stock', 'Comm Stock', 'Total Stock'],
         align: ['left', 'left', 'left', 'right', 'right', 'right', 'right', 'right'],
-        rows: E.list.map((a) => [a.isSelf ? `👤 ${a.name} (TL — apna stock)` : a.name, a.id || '—', a.priority || '—', fmt(a.last), fmt(a.cur), fmt(a.stockVc4), fmt(a.stockComm), fmt(a.stockTotal)]),
+        rows: E.list.map((a) => [a.isSelf ? `👤 ${a.name} (TL — own stock)` : a.name, a.id || '—', a.priority || '—', fmt(a.last), fmt(a.cur), fmt(a.stockVc4), fmt(a.stockComm), fmt(a.stockTotal)]),
         foot: ['= TL TOTAL (own + agents)', `${fmt(E.rows.length)} Agents`, '', fmt(E.t.lastTotal), fmt(E.t.curTotal), fmt(E.s.vc4), fmt(E.s.comm), fmt(E.s.total)]
       });
       if (E.own.total || E.selfA) doc.text(`${E.line} — ${E.foot}`, { size: 3 });
@@ -2808,7 +2808,7 @@ window.FF = window.FF || {};
     if (pr) tabState.set(`${pr.kind}|${norm(pr.name)}`, id);
     try { if (FF.charts && FF.charts.mount) FF.charts.mount(pane); } catch { /* charts optional */ }
   }
-  const loadingHtml = (name) => `<div class="mp-loading" role="status" aria-live="polite">${U.loader ? U.loader('', { size: 'md' }) : ''} <span><b>${esc(name)}</b> ki poori report ban rahi hai${U.ellipsis ? U.ellipsis() : '…'} <small class="dim">(REPORT + stock + issuance load ho raha hai)</small></span></div>`;
+  const loadingHtml = (name) => `<div class="mp-loading" role="status" aria-live="polite">${U.loader ? U.loader('', { size: 'md' }) : ''} <span><b>${esc(name)}</b> the full report is being prepared${U.ellipsis ? U.ellipsis() : '…'} <small class="dim">(Loading REPORT + stock + issuance)</small></span></div>`;
   /** Inline (home / panel) — placeholder pehle, data aane par full profile. */
   async function renderInto(el, person, opts) {
     if (!el || !supports(person)) return null;
@@ -2819,7 +2819,7 @@ window.FF = window.FF || {};
       paint(pr);
       return pr;
     } catch (err) {
-      el.innerHTML = `<div class="ms-empty small"><b>Profile nahi ban payi</b><p class="dim">${esc(err && err.message || err)}</p></div>`;
+      el.innerHTML = `<div class="ms-empty small"><b>The profile could not be built</b><p class="dim">${esc(err && err.message || err)}</p></div>`;
       return null;
     }
   }
@@ -2846,7 +2846,7 @@ window.FF = window.FF || {};
       paint(pr);
       return pr;
     } catch (err) {
-      if (slot) slot.innerHTML = `<div class="ms-empty small"><b>Profile nahi ban payi</b><p class="dim">${esc(err && err.message || err)}</p></div>`;
+      if (slot) slot.innerHTML = `<div class="ms-empty small"><b>The profile could not be built</b><p class="dim">${esc(err && err.message || err)}</p></div>`;
       return null;
     }
   }
@@ -2919,7 +2919,7 @@ window.FF = window.FF || {};
         ? `VC4 ${fmtMaybe(groupValues[0])} · VC20 ${fmtMaybe(groupValues[1])} · VC5+ ${fmtMaybe(groupValues[2])}`
         : `VC4 ${fmtMaybe(period === 'last' ? m.last.vc4 : m.current.vc4)} · Comm ${fmtMaybe(period === 'last' ? m.last.comm : m.current.comm)}`;
     };
-    const card = (tone, label, valueText, sub, foot, kpiSpec, extra = '') => `<div class="ms-issuance-card ${tone}${kpiSpec ? ' is-drill' : ''}"${kpiSpec ? ` data-kpi="${esc(kpiSpec)}" data-kpi-title="${esc(label.replace(/<[^>]*>/g, ''))}" data-kpi-value="${esc(valueText)}" role="button" tabindex="0" title="${esc(`${label.replace(/<[^>]*>/g, '')} · detail kholo`)}"` : ''}>
+    const card = (tone, label, valueText, sub, foot, kpiSpec, extra = '') => `<div class="ms-issuance-card ${tone}${kpiSpec ? ' is-drill' : ''}"${kpiSpec ? ` data-kpi="${esc(kpiSpec)}" data-kpi-title="${esc(label.replace(/<[^>]*>/g, ''))}" data-kpi-value="${esc(valueText)}" role="button" tabindex="0" title="${esc(`${label.replace(/<[^>]*>/g, '')} · open the detail`)}"` : ''}>
       <div class="ms-issuance-card-head"><span>${label}</span><span class="ms-issuance-icon">${extra}</span></div>
       <b class="ms-issuance-value">${valueText}</b>
       <small class="ms-issuance-sub">${sub}</small>
@@ -2937,7 +2937,7 @@ window.FF = window.FF || {};
       const foot = `<span class="ms-issuance-expected">🎯 Expected in month <b>${expectedText}</b></span><span>Last ${esc(monthLabel(m.months.last))}: <b>${lastText}</b></span>`;
       return card(`class-${group}`, `<b>${label}</b>`, curText, `Current MTD · ${esc(monthLabel(m.months.cur))}`, foot, v.cur === null ? '' : spec('cur', group), icon);
     }).join('');
-    const totalLast = card('last', '⏮ Last month', fmtMaybe(m.last.total), `${esc(monthLabel(m.months.last))} · ${mixText('last')}`, 'Pichhle mahine ka actual issuance', spec('last', ''), '📅');
+    const totalLast = card('last', '⏮ Last month', fmtMaybe(m.last.total), `${esc(monthLabel(m.months.last))} · ${mixText('last')}`, 'Actual issuance of last month', spec('last', ''), '📅');
     const totalCur = card('current', '▶ Current month · MTD', fmtMaybe(m.current.total), `${esc(monthLabel(m.months.cur))} · ${mixText('cur')}`, `<span class="ms-issuance-expected">🎯 Expected in month <b>${fmtMaybe(m.current.expected)}</b></span><span>Run-rate <b>${curRate}/day</b>${through}</span>`, spec('cur', ''), '⚡');
     const isGvTl = m.isTl && m.ch === 'gv';
     const reconciled = (period, label) => {
@@ -3151,7 +3151,7 @@ window.FF = window.FF || {};
         <tbody>${list.map(rowHtml).join('')}</tbody>
         ${foot}
       </table></div>
-      ${list.length > limit ? `<div class="mppt-more-row"><button type="button" class="btn small" data-mppt-more>🔽 Aur ${fmt(Math.min(300, list.length - limit))} show rows (${fmt(list.length - limit)} bache)</button></div>` : ''}
+      ${list.length > limit ? `<div class="mppt-more-row"><button type="button" class="btn small" data-mppt-more>🔽 More ${fmt(Math.min(300, list.length - limit))} show rows (${fmt(list.length - limit)} bache)</button></div>` : ''}
     </div>`;
   }
 

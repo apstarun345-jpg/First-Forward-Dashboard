@@ -11,7 +11,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
  *     set ho to wahi). Warna GV tag ko StockDataa me TAG_ID / BARCODE (= GV serial) se match karke
  *     uski allocation date (J, phir G = BC/master ko allocate hone ki date) li jaati hai.
  *
- * Buckets cumulative hain (v3.28 jaise): ≥ 1 mahina (30 din) · ≥ 3 (90) · ≥ 5 (150) · ≥ 6 (180).
+ * Buckets cumulative hain (v3.28 jaise): ≥ 1 month (30 din) · ≥ 3 (90) · ≥ 5 (150) · ≥ 6 (180).
  * Groups: 0 = VC4 + VC20 (car) · 1 = VC5+ (commercial).
  * Pure functions — dev/stock-age.test.js inhe seedha test karta hai. */
 
@@ -53,7 +53,7 @@ export function parseStockDay(value) {
   if (m) { const mi = MONTHS.indexOf(m[2].toLowerCase()); const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; if (mi >= 0) return Date.UTC(y, mi, +m[1]) / DAY_MS; }
   return 0;
 }
-/** VC4 / VC20 → 0 (core) · baaki sab → 1 (VC5+). */
+/** VC4 / VC20 → 0 (core) · remaining sab → 1 (VC5+). */
 export function groupOf(cls) {
   const c = str(cls).toUpperCase().replace(/^VC/, '').replace(/\.0+$/, '');
   return c === '4' || c === '20' ? 0 : 1;
@@ -125,7 +125,7 @@ export function isGvInStock(r, outWords) {
 export function isGvAssigned(r, outWords) {
   const id = str(r.agentId), name = str(r.agentName), st = str(r.status);
   if (/not[\s_-]*assigned|unassigned/i.test(st)) return false;
-  if (isGvOutStatus(st, outWords)) return false;   // issued / out status = ab stock nahi
+  if (isGvOutStatus(st, outWords)) return false;   // issued / out status = ab no stock
   const ok = (v) => v && !NOT_ASSIGNED_RE.test(v) && !/not[\s_-]*assigned|unassigned/i.test(v);
   return !!(ok(id) || ok(name));
 }
@@ -343,8 +343,8 @@ export function createStockAgeBuilder({ compact = false, todayDay, masterId = '5
     pool.set(s, s);
     return s;
   };
-  // field = agents ke paas (asli field stock) · parked = master (5845036) / "ApnaPayment Pvt. Ltd." / bina agent (BC + GV ka stock)
-  const ff = { all: newNode('First Forward · poora StockDataa'), field: newNode('First Forward · field (agents ke paas)'), parked: newNode('🏬 Master / GV parked (ApnaPayment)'), agents: new Map(), tls: new Map(), raw: [], extraBarcodes: new Set(), total: 0, unknown: 0, rows: 0 };
+  // field = agents with (asli field stock) · parked = master (5845036) / "ApnaPayment Pvt. Ltd." / bina agent (BC + GV ka stock)
+  const ff = { all: newNode('First Forward · poora StockDataa'), field: newNode('First Forward · field (agents with)'), parked: newNode('🏬 Master / GV parked (ApnaPayment)'), agents: new Map(), tls: new Map(), raw: [], extraBarcodes: new Set(), total: 0, unknown: 0, rows: 0 };
   const byTag = new Map(), byBarcode = new Map();
   const gvMap = { tags: new Map(), bcs: new Map(), assigned: 0, notAssigned: 0, outStatus: 0, rows: 0 };   // 🗺️ mapping summary ke liye (finish par saaf)
   const gv = { all: newNode('GV Partner · poora network'), agents: new Map(), tls: new Map(), raw: [], extraInStock: [], total: 0, unknown: 0, matched: 0, own: 0, rows: 0 };
@@ -491,7 +491,7 @@ export function summaryOf(index, opts = {}) {
 }
 
 /** 🔗 Personal link: ek agent / TL ka stock (VC4+VC20 · VC5+) + ageing + class-wise stock, aur TL ke saare agents ka stock.
- *  → { t:[core,comm], c, o, agents:[packNode…], byCls:{VC4:{t,c,o}}, personId } ya null (index me nahi mila). */
+ *  → { t:[core,comm], c, o, agents:[packNode…], byCls:{VC4:{t,c,o}}, personId } ya null (index not found in). */
 export function personalStock(index, ch, kind, name) {
   const c = index && index[ch === 'gv' ? 'gv' : 'ff'];
   const names = (Array.isArray(name) ? name : [name]).filter((x) => str(x));
@@ -608,7 +608,7 @@ function resolveKeys(chIndex, ch, kind, keyList) {
   return out;
 }
 
-/** Tag-level list (drill / CSV). months: 0 = sab · 1/3/5/6 = utne mahine se purane · group: 'core'|'comm'|'' · unknown: true = sirf date-nahi. */
+/** Tag-level list (drill / CSV). months: 0 = sab · 1/3/5/6 = utne months se purane · group: 'core'|'comm'|'' · unknown: true = sirf date-nahi. */
 export function tagsFor(index, q = {}) {
   const ch = q.ch === 'gv' ? 'gv' : 'ff';
   const c = index[ch];

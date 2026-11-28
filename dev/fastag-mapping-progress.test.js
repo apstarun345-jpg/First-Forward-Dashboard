@@ -137,12 +137,12 @@ test('mapping job: live failed + auto-retry + wajah dikhte hain, phir complete; 
   await uploadCsv(root, selectors, 'barcode,agentId\n8900000000111111,AGT-1');
   await click(root, 'fm-lookup');
   await click(root, 'fm-map');
-  for (let i = 0; i < 50 && !/dobara map karo/.test(selectors.get('#fm-progress').innerHTML); i++) await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 50 && !/Retry mapping/.test(selectors.get('#fm-progress').innerHTML); i++) await new Promise((r) => setImmediate(r));
   const html = selectors.get('#fm-progress').innerHTML;
   assert.match(html, /Mapping complete/, 'job khatam');
   assert.match(html, /Failed <b>1<\/b>/, 'failed ginti 1');
   assert.match(html, /Conflict/, 'fail ki wajah dikhti hai');
-  assert.match(html, /id="fm-retry"[^>]*>[^<]*Failed 1 rows dobara map karo/, 'failed rows ko dobara map karne ka button');
+  assert.match(html, /id="fm-retry"[^>]*>[^<]*Retry mapping 1 failed rows/, 'failed rows ko dobara map karne ka button');
   // button dabane par server ko retryOf job id ke saath POST jaata hai
   await click(root, 'fm-retry');
   const lastPost = requests.map[requests.map.length - 1];
@@ -162,5 +162,5 @@ test('Google rate limit par lookup saaf message + retry button deta hai (HTML pa
   assert.match(progress, /fm-retry|Dobara try/, 'retry button dikhta hai');
   assert.doesNotMatch(progress, /<html|normalize\.css/i, 'Google ka HTML kabhi nahi');
   assert.match(selectors.get('#fm-message').textContent, /rate limit|Lookup fail/i, 'status line bhi saaf');
-  assert.match(selectors.get('#fm-message').textContent, /queue me wapas/, 'inputs queue me safe');
+  assert.match(selectors.get('#fm-message').textContent, /back in the queue/, 'inputs queue me safe');
 });

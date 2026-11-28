@@ -62,7 +62,7 @@ FF.pages = FF.pages || {};
     return out.sort((a, b) => (a.cover ?? 999) - (b.cover ?? 999));
   }
 
-  /** Golden-angle spiral: kam cover = centre ke paas, bubble size = stock. */
+  /** Golden-angle spiral: kam cover = centre with, bubble size = stock. */
   function layout(tls) {
     const W = 760, CX = W / 2, CY = W / 2;
     const maxStock = Math.max(1, ...tls.map((t) => t.stockVc4));
@@ -142,7 +142,7 @@ FF.pages = FF.pages || {};
         <button class="seg-btn ${state.ch === 'gv' ? 'on' : ''}" data-ch="gv">🟩 GV Partner</button>
         <button class="seg-btn ${state.ch === 'both' ? 'on' : ''}" data-ch="both">🔗 Dono</button>
       </div><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
-      <div id="sr-body">${U.spinner('Radar scan ho raha hai…')}</div>`;
+      <div id="sr-body">${U.spinner('Radar scanning…')}</div>`;
     root.querySelectorAll('[data-ch]').forEach((b) => b.addEventListener('click', () => { state.ch = b.dataset.ch; render(root, {}); }));
     const body = root.querySelector('#sr-body');
     let tls = [];
@@ -150,7 +150,7 @@ FF.pages = FF.pages || {};
     if (!root.isConnected) return;
     const critical = tls.filter((t) => t.cover != null && t.cover < 7).length;
     const low = tls.filter((t) => t.cover != null && t.cover < 15).length;
-    if (!tls.length) { body.innerHTML = '<div class="card"><div class="card-body empty">Is channel ka TL stock data abhi load nahi hua (REPORT tab chahiye).</div></div>'; return; }
+    if (!tls.length) { body.innerHTML = '<div class="card"><div class="card-body empty">Is channel ka TL stock data abhi did not load (REPORT tab chahiye).</div></div>'; return; }
     body.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi g7"><div class="kpi-top"><span class="kpi-title">🔴 Critical &lt;7 din</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${fmt(critical)}</div><div class="kpi-foot">TLs — aaj dispatch chahiye</div></div>

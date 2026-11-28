@@ -56,7 +56,7 @@ FF.config = {
   // 🔁 FF issuance lag (server settings → yahan merge hota hai). First Forward (EIR) ka issuance data
   //    T+1 aata hai — aaj ka data kal. GV Partner (master ID 5845036 ki EIR rows) LIVE chalta hai.
   //      • 1 (default) → TODAY view: GV live, FF = 0 with "kal aayega" note; YESTERDAY: dono.
-  //      • 0 → purana behaviour (lag off, aaj ki FF rows bhi gini jayengi).
+  //      • 0 → old behaviour (lag off, aaj ki FF rows bhi gini jayengi).
   //    Resolver: filters.js (FF.filters.ffLagOn / ffVisible / isFfPending).
   ffIssuanceLagDays: 1,
 
@@ -153,7 +153,7 @@ FF.config = {
   },
 
   // 📦 GV stock ka "sahi" matlab: Tag Assignment me jo tags asli me field me hain. Column D (TAG_STATUS)
-  // me ye shabd aaye to row stock se bahar (issued / returned…) — baaki sab in-stock maana jata hai.
+  // me ye shabd aaye to row stock se bahar (issued / returned…) — remaining sab in-stock maana jata hai.
   // Blank ya naya status kabhi chhupaya nahi jata: count ke saath byStatus bhi dikhta hai.
   gvStockStatus: {
     inStock: ['IN STOCK', 'STOCK', 'ASSIGNED', 'ALLOCATED', 'AVAILABLE', 'ACTIVE', 'FRESH', 'OK'],
@@ -189,9 +189,9 @@ FF.config = {
   // TL names that are NOT real team leaders (placeholder for direct agents) — hidden from every TL view.
   excludeTls: ['APS'],
   // 🧍 Direct Agents & TLs — poore site ka ek hi rule (Settings → 🧍 Direct Agents).
-  // Direct agent = jiske paas asli TL nahi hai. Rule channel ke hisaab se:
+  // Direct agent = with no real TL hai. Rule channel ke hisaab se:
   //   • First Forward : TL Name = ffTlNames (default "APS") → Direct Agent (APS)
-  //   • GV Partner    : TL ID aur TL Name DONO blank (jinke paas TL hi nahi) → Direct Agent (no TL)
+  //   • GV Partner    : TL ID aur TL Name DONO blank (with no TL at all) → Direct Agent (no TL)
   // Extra signals (off karne ke liye false karo): agent khud apna supervisor, placeholder TL naam,
   // ya explicit isDirect/directAgent/tlExcluded flag. Direct agents TL ranking/TL table me nahi aate
   // aur (dispatchExempt) unko stock dispatch bhi nahi bhejna hota.

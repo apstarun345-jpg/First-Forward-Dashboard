@@ -27,7 +27,7 @@ export function npciSummary(rows, total) {
     s.kind[r.kind] = (s.kind[r.kind] || 0) + 1;
     const prim = npciPrimary(r.records);
     if (prim) s.found++; else if (npciIsRetry(r)) s.retry++; else s.notFound++;
-    const key = prim ? (prim.npci_ExcCode || prim.tagDetails_npci_ExcCode || 'Blank (NPCI ne status nahi diya)') : (npciIsRetry(r) ? 'Check fail — dobara karo' : 'Not found (NPCI me nahi)');
+    const key = prim ? (prim.npci_ExcCode || prim.tagDetails_npci_ExcCode || 'Blank (NPCI gave no status)') : (npciIsRetry(r) ? 'Check failed — retry' : 'Not found (not in NPCI)');
     if (prim && /^active$/i.test(key)) s.active++;
     if (r.kind !== 'VRN' && prim) { s.updBase++; const reg = String(prim.REGNUMBER || '').replace(/[^A-Z0-9]/gi, ''); if (reg.length >= 1 && reg.length <= 10) s.upd++; else s.notUpd++; }
     s.status[key] = (s.status[key] || 0) + 1;
@@ -57,7 +57,7 @@ export function parseNpci(txt) {
 }
 
 // ------------------------------------------------------------------ rate gate
-// v3.125.304 — teen sudhaar (simulation: per-minute limit wali API par 44% → ~100%, baaki cases barabar ya thoda behtar):
+// v3.125.304 — teen sudhaar (simulation: per-minute limit wali API par 44% → ~100%, remaining cases barabar ya thoda behtar):
 //   a) 429 "episode" = ek hi kat: jo calls kat se PEHLE nikal chuki thi unke 429 dobara rate nahi kaatte; lagataar 429 me
 //      sirf ruk lamba hota hai (1s → 2s → … 15s), rate pehle kat ke baad nahi girta. Pehli kaamyaab call par episode khatam.
 //   b) Concurrency ki chhat bhi seekhta hai (429 ke waqt kitni calls chal rahi thi) — "ek saath max N" wali API ke liye.
@@ -131,7 +131,7 @@ export function createRateGate(init = {}) {
   g.on429 = (retryAfterSec, startedAt) => {
     g.n429++;
     const now = Date.now();
-    const stale = startedAt && startedAt < g.cut;   // kat se pehle nikli call — uska 429 purani speed ka hai
+    const stale = startedAt && startedAt < g.cut;   // kat se pehle nikli call — uska 429 purani speed belongs to
     if (!stale) {
       let concOnly = false;
       if (!g.inEpisode) {   // naya episode → ek hi baar kaato
@@ -201,9 +201,9 @@ export function createNpciEngine(opts = {}) {
         if (r.status === 429) { rl++; gate.on429((rh && rh.retryAfterSec) || 0, t0); lastErr = 'HTTP 429 — API ne "bahut zyada requests" kaha (rate limit)'; continue; }
         if (r.status >= 500 || /^\s*</.test(txt)) { tries++; gate.onErr(t0); lastErr = `HTTP ${r.status} — ${/^\s*</.test(txt) ? 'HTML aaya (server ne JSON nahi diya)' : 'API server error'}`; continue; }
         gate.onOk(Date.now() - t0);
-        let parsed; try { parsed = parseNpci(txt); } catch { tries++; lastErr = 'Response samajh nahi aaya'; continue; }
+        let parsed; try { parsed = parseNpci(txt); } catch { tries++; lastErr = 'The response was not understood'; continue; }
         return { input: v, kind, ...parsed };
-      } catch (err) { tries++; gate.onErr(t0); lastErr = err && err.name === 'AbortError' ? `Time out (${Math.round(CALL_TIMEOUT / 1000)}s) — API ne jawab nahi diya` : String((err && err.message) || err); }
+      } catch (err) { tries++; gate.onErr(t0); lastErr = err && err.name === 'AbortError' ? `Time out (${Math.round(CALL_TIMEOUT / 1000)}s) — the API did not respond` : String((err && err.message) || err); }
       finally { clearTimeout(t); gate.release(); }
     }
     return { input: v, kind, ok: false, retry: !!lastErr && !/samajh nahi/i.test(lastErr), msg: lastErr || 'Fail', records: [] };
@@ -211,7 +211,7 @@ export function createNpciEngine(opts = {}) {
 
   // ---------- storage
   async function ownerCol(owner) {
-    const s = storeOk(); if (!s) throw new Error('sheet store nahi');
+    const s = storeOk(); if (!s) throw new Error('no sheet store');
     const p = colChain.then(async () => {
       if (colMap && colMap[owner]) return colMap[owner];
       const out = await s.call('readrange', { spreadsheetId: '', tab: TAB, startRow: 1, columns: ['B'] }, { timeoutMs: 30e3, attempts: 2 });
@@ -297,7 +297,7 @@ export function createNpciEngine(opts = {}) {
         q.pending = false;
         const ent = mem.get(owner); if (!ent) break;
         if (ent.stale) await syncFromSheet(owner);
-        if (ent.stale) { log.warn(`NPCI runs (${owner}): sheet ki purani history abhi padhi nahi gayi — overwrite nahi kiya (disk par save hai)`); break; }
+        if (ent.stale) { log.warn(`NPCI runs (${owner}): the older sheet history has not been read yet — not overwritten (saved on disk)`); break; }
         const gz = await gzipA(Buffer.from(JSON.stringify({ v: 2, owner, runs: ent.runs })));
         const body = gz.toString('base64'); const parts = []; for (let i = 0; i < body.length; i += CHUNK) parts.push(body.slice(i, i + CHUNK));
         if (parts.length > 600) { log.warn('NPCI runs: bahut bada, sheet save skip'); break; }
@@ -311,7 +311,7 @@ export function createNpciEngine(opts = {}) {
   }
   const activeJobFor = (runId) => { for (const j of jobs.values()) if (j.runId === runId && !j.done && !j.stop) return j; return null; };
   const activeOf = (owner) => { for (const j of jobs.values()) if (j.owner === owner && !j.done && !j.stop) return j; return null; };
-  /** Chalta run hamesha + baaki naye 5. */
+  /** Chalta run hamesha + remaining naye 5. */
   function trim(owner, runs, endingJob) {
     let act = activeOf(owner); if (act && act === endingJob) act = null; let others = 0;
     return runs.filter((r) => (act && r.id === act.runId) || ++others <= KEEP);
@@ -354,7 +354,7 @@ export function createNpciEngine(opts = {}) {
     const baseId = resume || mergeInto;
     const base = baseId && ent ? ent.runs.find((r) => r.id === baseId) : null;
     if (resume) {
-      if (!base) { const e = new Error('Ye run ab save nahi hai.'); e.status = 404; throw e; }
+      if (!base) { const e = new Error('This run is not saved now.'); e.status = 404; throw e; }
       const have = new Set((base.rows || []).map((r) => r.input));
       list = (base.items || []).filter((x) => !have.has(x));
       base.resumes = (base.resumes || 0) + 1;
@@ -365,7 +365,7 @@ export function createNpciEngine(opts = {}) {
     const job = { id, runId, owner, items: list, rows: [], done: false, stop: false, started: Date.now(), touched: Date.now(), baseMs, mergeInto: base ? base.id : '', resumed: !!resume, lastSheet: 0 };
     jobs.set(id, job);
     if (tune && (Number(tune.rate) > 0 || Number(tune.gap) > 0)) { gate.fixed = true; gate.rate = Math.max(0.2, Math.min(50, Number(tune.rate) || 1000 / Number(tune.gap))); gate.fixedConc = Math.max(1, Math.min(40, Number(tune.conc) || 0)); } else gate.fixed = false;
-    const first = upsert(job, false).catch((err) => log.warn('NPCI run save:', String((err && err.message) || err).slice(0, 160)));   // history me "⏳ chal raha"
+    const first = upsert(job, false).catch((err) => log.warn('NPCI run save:', String((err && err.message) || err).slice(0, 160)));   // history me "⏳ running"
     if (base) await first;
     runJob(job, tune).catch((err) => log.warn('NPCI job:', String((err && err.message) || err).slice(0, 160)));
     return { id, total: list.length, runId };
@@ -379,7 +379,7 @@ export function createNpciEngine(opts = {}) {
     const doOne0 = async (it) => {
       if (!/^\d{8,}$/.test(it)) return checkOne(it);
       const tag = bcTag.get(it);
-      if (!tag) return { input: it, kind: 'Barcode', ok: false, msg: 'Barcode StockDataa / Tag Assignment me nahi mila (Tag ID nahi nikla)', records: [] };
+      if (!tag) return { input: it, kind: 'Barcode', ok: false, msg: 'Barcode not found in StockDataa / Tag Assignment (no Tag ID resolved)', records: [] };
       const r = await checkOne(tag);
       return { ...r, input: it, kind: 'Barcode', tagFromBarcode: tag };
     };
@@ -413,7 +413,7 @@ export function createNpciEngine(opts = {}) {
       job.done = true; job.touched = Date.now();
       saveGate();
       const sec = (job.ended - job.started) / 1000; const st = gate.stats();
-      log.log(`🛰️ NPCI job: ${job.rows.length}/${job.items.length} in ${sec.toFixed(1)}s (${(job.rows.length / Math.max(sec, 0.1)).toFixed(1)}/s) · 429 x${gate.n429 - g0.n429} · rate ${st.rate}/s (chhat ${st.ceil}) · conc ${st.conc} · avg call ${st.lat}ms · fail ${job.rows.filter((r) => r.retry).length}${st.hdr ? ` · API headers ${JSON.stringify(st.hdr)}` : ' · API rate-limit headers: nahi'}`);
+      log.log(`🛰️ NPCI job: ${job.rows.length}/${job.items.length} in ${sec.toFixed(1)}s (${(job.rows.length / Math.max(sec, 0.1)).toFixed(1)}/s) · 429 x${gate.n429 - g0.n429} · rate ${st.rate}/s (chhat ${st.ceil}) · conc ${st.conc} · avg call ${st.lat}ms · fail ${job.rows.filter((r) => r.retry).length}${st.hdr ? ` · API headers ${JSON.stringify(st.hdr)}` : ' · API rate-limit headers: none'}`);
     }
   }
 
@@ -440,7 +440,7 @@ export function createNpciEngine(opts = {}) {
     const r = await Promise.race([pr.then(() => 'ok', () => 'err'), sleep(waitMs).then(() => 'slow')]);
     const actJ = activeOf(owner);
     const active = actJ ? { id: actJ.id, runId: actJ.runId, total: actJ.items.length, checked: actJ.rows.length, mergeInto: actJ.mergeInto } : null;
-    if (r !== 'ok') return { ok: true, loading: r === 'slow', error: r === 'err' ? 'History load nahi hui' : '', active, runs: [] };
+    if (r !== 'ok') return { ok: true, loading: r === 'slow', error: r === 'err' ? 'History did not load' : '', active, runs: [] };
     const ent = mem.get(owner);
     if (ent.stale && Date.now() - (ent.staleAt || 0) > 45e3) syncFromSheet(owner).catch(() => {});
     let resumed = null;

@@ -10,7 +10,7 @@ FF.pages = FF.pages || {};
   const MAX = 5000;   // server job chalata hai, browser 1.5s me naye rows leta hai
   const st = { rows: [], busy: false, stop: false, allTags: false, filter: '', total: 0, job: null, runs: [], runId: '', label: '', runsState: 'idle', runsErr: '', runsStale: false };
   const isRetry = (r) => !r.ok && (r.retry || /busy|429|HTML|time out|fetch|fail$/i.test(r.msg || ''));
-  const FAIL_LAB = (r) => (isRetry(r) ? 'Check fail — dobara karo' : 'Not found (NPCI me nahi)');
+  const FAIL_LAB = (r) => (isRetry(r) ? 'Check failed — retry' : 'Not found (not in NPCI)');
 
   /** Text / CSV → unique inputs (har cell; header jaise "tag id" chhod do). */
   function splitInputs(t) {
@@ -30,9 +30,9 @@ FF.pages = FF.pages || {};
     if (!recs || !recs.length) return null;
     return recs.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || recs.find((d) => !/closed|replaced|blacklist/i.test(d.npci_ExcCode)) || recs[0];
   }
-  /** Chassis / Tag ID diya tha → result REGNUMBER 1-10 akshar = VRN update ho chuka; baaki not updated. */
+  /** Chassis / Tag ID diya tha → result REGNUMBER 1-10 akshar = VRN update ho chuka; remaining not updated. */
   const vrnUpdated = (reg) => { const r = String(reg || '').replace(/[^A-Z0-9]/gi, ''); return r.length >= 1 && r.length <= 10; };
-  const statusKey = (rec) => (rec ? (rec.npci_ExcCode || rec.tagDetails_npci_ExcCode || 'Blank (NPCI ne status nahi diya)') : 'Not found');
+  const statusKey = (rec) => (rec ? (rec.npci_ExcCode || rec.tagDetails_npci_ExcCode || 'Blank (NPCI gave no status)') : 'Not found');
   const tone = (s) => (/^active$/i.test(s) ? 'green' : /low balance/i.test(s) ? 'amber' : /black|hot/i.test(s) ? 'red' : /closed|replaced|dispos|surrender/i.test(s) ? 'gray' : /not found|fail|unregister/i.test(s) ? 'red' : 'violet');
 
   /** Flat rows (table / exports). allTags=false → har input ki ek (primary) row. */
@@ -88,17 +88,17 @@ FF.pages = FF.pages || {};
   }
 
   function resultHtml() {
-    if (!st.rows.length) return '<p class="dim small">Upar Tag ID / VRN / Chassis daal kar <b>Check</b> dabao (ya CSV upload karo). Ek saath ' + MAX + ' tak.</p>';
+    if (!st.rows.length) return '<p class="dim small">Upar Tag ID / VRN / Chassis daal kar <b>Check</b> press (or upload a CSV). Together ' + MAX + ' tak.</p>';
     const s = summary();
     const k = (cls, key, lab, val, sub) => `<button type="button" class="np-k ${cls}${st.filter === key ? ' on' : ''}" data-np-f="${esc(key)}">${esc(lab)}<b>${U.fmt(val)}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
     const pctOf = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '—');
     const cards = `<div class="np-sum">
-      ${k('c1', '', 'Total input', s.total, `${st.busy ? `⏳ ${U.fmt(s.checked)} check hue · ${U.fmt(s.total - s.checked)} baaki · ` : ''}Tag ID ${s.kind['Tag ID']}${s.kind.Barcode ? ` · Barcode ${s.kind.Barcode}` : ''} · VRN ${s.kind.VRN} · Chassis ${s.kind.Chassis}`)}
-      ${k('c2', 'found', 'NPCI me mile', s.found, `Active ${U.fmt(s.active)}${s.multi ? ` · ${s.multi} VRN par kai tags` : ''}`)}
+      ${k('c1', '', 'Total input', s.total, `${st.busy ? `⏳ ${U.fmt(s.checked)} check hue · ${U.fmt(s.total - s.checked)} remaining · ` : ''}Tag ID ${s.kind['Tag ID']}${s.kind.Barcode ? ` · Barcode ${s.kind.Barcode}` : ''} · VRN ${s.kind.VRN} · Chassis ${s.kind.Chassis}`)}
+      ${k('c2', 'found', 'Found in NPCI', s.found, `Active ${U.fmt(s.active)}${s.multi ? ` · ${s.multi} VRN par kai tags` : ''}`)}
       ${k('c4', 'upd', 'VRN updated', s.upd, `Tag ID / Chassis me se · ${pctOf(s.upd, s.updBase)}`)}
       ${k('c3', 'notupd', 'VRN not updated', s.notUpd, `REGNUMBER 10 akshar se lamba (chassis hi) · ${pctOf(s.notUpd, s.updBase)}`)}
-      ${k('c5', 'fail', 'Not found / fail', s.failed, `NPCI me nahi ${U.fmt(s.notFound)}${s.retry ? ` · check fail ${U.fmt(s.retry)}` : ''}`)}</div>
-      ${s.retry && !st.busy ? `<div class="np-acts" style="margin:0 0 10px"><button type="button" class="btn primary" data-np-retry>↻ ${U.fmt(s.retry)} fail wale dobara check karo</button><span class="dim small">API ne "busy" bola tha — ab dheere dobara jayenge</span></div>` : ''}`;
+      ${k('c5', 'fail', 'Not found / fail', s.failed, `Not in NPCI ${U.fmt(s.notFound)}${s.retry ? ` · check fail ${U.fmt(s.retry)}` : ''}`)}</div>
+      ${s.retry && !st.busy ? `<div class="np-acts" style="margin:0 0 10px"><button type="button" class="btn primary" data-np-retry>↻ ${U.fmt(s.retry)} re-check the failed ones</button><span class="dim small">The API said "busy" — will retry slowly now</span></div>` : ''}`;
     const chips = `<div class="np-chips"><b class="small" style="align-self:center">NPCI status:</b>${Object.entries(s.status).sort((a, b) => b[1] - a[1]).map(([lab, n]) => `<button type="button" class="np-chip ${tone(lab)}${st.filter === `st:${lab}` ? ' on' : ''}" data-np-f="st:${esc(lab)}">${esc(lab)} <b>${U.fmt(n)}</b></button>`).join('')}</div>`;
     const rows = filtered(flatRows(st.allTags));
     const cap = st.busy ? 300 : 3000;   // chalte waqt halka table (har 1.5s re-render), khatam hone par 3000
@@ -107,9 +107,9 @@ FF.pages = FF.pages || {};
       return `<tr class="${r.failed ? 'bad' : r.primary ? '' : 'old'}"><td class="dim">${r.n}</td><td><b>${esc(r.input)}</b></td><td>${esc(r.kind)}</td><td>${esc(r.TAGID || '')}</td>${COLS.map((c) => (c === 'npci_ExcCode' || c === 'tagDetails_npci_ExcCode') && r[c] ? `<td><span class="np-pill ${tone(r[c])}">${esc(r[c])}</span></td>` : `<td${r.failed && c === 'npci_ExcCode' ? ' class="np-err"' : ''}>${esc(r[c] || '')}</td>`).join('')}<td class="${r.vrnUpd === 'Updated' ? 'np-upd' : r.vrnUpd === 'Not updated' ? 'np-nupd' : 'dim'}">${esc(r.vrnUpd)}</td></tr>`;
     }).join('');
     return `${cards}${chips}
-      <div class="np-acts" style="margin:0 0 8px">${s.multi ? `<label class="small" title="Gaadi number (VRN) daalne par NPCI us gaadi par ab tak lage SAARE tags bhejta hai — purane Replaced/Closed bhi. Default me sirf abhi wala (Active) tag dikhta hai."><input type="checkbox" data-np-all${st.allTags ? ' checked' : ''}> VRN wali gaadi ke purane tags bhi dikhao (${s.multi} VRN par 1 se zyada tag mile)</label>` : ''}
+      <div class="np-acts" style="margin:0 0 8px">${s.multi ? `<label class="small" title="Gaadi number (VRN) daalne par NPCI us gaadi par ab tak lage SAARE tags bhejta hai — purane Replaced/Closed bhi. Default me sirf abhi wala (Active) tag dikhta hai."><input type="checkbox" data-np-all${st.allTags ? ' checked' : ''}> Also show the older tags of the vehicle with this VRN (${s.multi} More than 1 tag found on the VRN)</label>` : ''}
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn small" data-np-dl="csv">⬇ CSV</button><button type="button" class="btn small" data-np-dl="xlsx">📊 Excel</button><button type="button" class="btn small" data-np-dl="pdf">📄 PDF</button></span></div>
-      <p class="dim small" style="margin:0 0 6px">${U.fmt(rows.length)} rows${st.filter ? ' (filter laga hai — card / chip dobara dabao to hatega)' : ''}${rows.length > cap ? ` · table me pehli ${U.fmt(cap)}, poora download me` : ''}</p>
+      <p class="dim small" style="margin:0 0 6px">${U.fmt(rows.length)} rows${st.filter ? ' (a filter is applied — press the card / chip again to remove it)' : ''}${rows.length > cap ? ` · table me pehli ${U.fmt(cap)}, poora download me` : ''}</p>
       <div class="np-scroll"><table class="np-tbl"><thead><tr><th>#</th><th>Input</th><th>Input type</th><th>TAGID</th>${COLS.map((c) => `<th>${esc(c)}</th>`).join('')}<th>VRN update</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
   function filtered(rows) {
@@ -119,8 +119,8 @@ FF.pages = FF.pages || {};
     if (f === 'fail') return rows.filter((r) => r.failed);
     if (f === 'upd') return rows.filter((r) => r.vrnUpd === 'Updated');
     if (f === 'notupd') return rows.filter((r) => r.vrnUpd === 'Not updated');
-    if (f === 'retry') return rows.filter((r) => r.failed && r.failLab === 'Check fail — dobara karo');
-    if (f.startsWith('st:')) { const want = f.slice(3); return rows.filter((r) => (r.failed ? r.failLab : (r.npci_ExcCode || r.tagDetails_npci_ExcCode || 'Blank (NPCI ne status nahi diya)')) === want); }
+    if (f === 'retry') return rows.filter((r) => r.failed && r.failLab === 'Check failed — retry');
+    if (f.startsWith('st:')) { const want = f.slice(3); return rows.filter((r) => (r.failed ? r.failLab : (r.npci_ExcCode || r.tagDetails_npci_ExcCode || 'Blank (NPCI gave no status)')) === want); }
     return rows;
   }
 
@@ -132,9 +132,9 @@ FF.pages = FF.pages || {};
     const s = summary(src, total);
     const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '');
     const out = [
-      ['Input', 'Total input', s.total, ''], ['Input', 'Check ho gaye', s.checked, pct(s.checked, s.total)], ...(s.total > s.checked ? [['Input', 'Baaki (check nahi hue)', s.total - s.checked, pct(s.total - s.checked, s.total)]] : []),
+      ['Input', 'Total input', s.total, ''], ['Input', 'Check ho gaye', s.checked, pct(s.checked, s.total)], ...(s.total > s.checked ? [['Input', 'Remaining (not checked)', s.total - s.checked, pct(s.total - s.checked, s.total)]] : []),
       ['Input', 'Tag ID input', s.kind['Tag ID'], ''], ['Input', 'Barcode input', s.kind.Barcode || 0, ''], ['Input', 'VRN input', s.kind.VRN, ''], ['Input', 'Chassis input', s.kind.Chassis, ''],
-      ['Result', 'NPCI me mile', s.found, pct(s.found, s.checked)], ['Result', 'NPCI me nahi mile', s.notFound, pct(s.notFound, s.checked)], ...(s.retry ? [['Result', 'Check fail (dobara karo)', s.retry, pct(s.retry, s.checked)]] : []),
+      ['Result', 'Found in NPCI', s.found, pct(s.found, s.checked)], ['Result', 'Not found in NPCI', s.notFound, pct(s.notFound, s.checked)], ...(s.retry ? [['Result', 'Check failed (retry)', s.retry, pct(s.retry, s.checked)]] : []),
       ['VRN update (Tag ID / Chassis input)', 'VRN updated (REGNUMBER 1-10 akshar)', s.upd, pct(s.upd, s.updBase)], ['VRN update (Tag ID / Chassis input)', 'VRN not updated', s.notUpd, pct(s.notUpd, s.updBase)],
       ['NPCI status', 'Active', s.active, pct(s.active, s.checked)]
     ];
@@ -149,7 +149,7 @@ FF.pages = FF.pages || {};
     if (kind === 'csv') { U.downloadCsv(`${nm}.csv`, HEAD, rows.map(rowArr)); return; }
     if (kind === 'xlsx') {
       if (!FF.xlsx && FF.lazy && FF.lazy.inject) { try { await FF.lazy.inject('xlsx'); } catch { /* */ } }
-      if (!FF.xlsx) { U.toast && U.toast('Excel module load nahi hua', 'err'); return; }
+      if (!FF.xlsx) { U.toast && U.toast('Excel module did not load', 'err'); return; }
       FF.xlsx.download(nm, [{ name: 'Summary', header: ['Section', 'Item', 'Count', '%'], rows: src ? summaryRows(src.rows, src.total) : summaryRows() }, { name: 'NPCI Results', header: HEAD, rows: rows.map(rowArr) }]);
       return;
     }
@@ -159,7 +159,7 @@ FF.pages = FF.pages || {};
       if (!FF.pdf || !FF.pdf.doc) throw new Error('The PDF module did not load');
       const s = src ? summary(src.rows, src.total) : summary();
       const doc = FF.pdf.doc({ title: 'NPCI Status', subtitle: `${U.fmt(s.total)} input · ${new Date().toLocaleString('en-IN')}`, right: 'ApnaPayment' });
-      doc.kpis([{ label: 'Total input', value: U.fmt(s.total), sub: `Tag ${s.kind['Tag ID']}${s.kind.Barcode ? ` · Barcode ${s.kind.Barcode}` : ''} · VRN ${s.kind.VRN} · Chassis ${s.kind.Chassis}` }, { label: 'NPCI me mile', value: U.fmt(s.found) },
+      doc.kpis([{ label: 'Total input', value: U.fmt(s.total), sub: `Tag ${s.kind['Tag ID']}${s.kind.Barcode ? ` · Barcode ${s.kind.Barcode}` : ''} · VRN ${s.kind.VRN} · Chassis ${s.kind.Chassis}` }, { label: 'Found in NPCI', value: U.fmt(s.found) },
         { label: 'VRN updated', value: U.fmt(s.upd), sub: 'Tag ID / Chassis input' }, { label: 'VRN not updated', value: U.fmt(s.notUpd) }, { label: 'Not found / fail', value: U.fmt(s.failed) }], 5);
       doc.section('NPCI status summary', '');
       doc.table([{ h: 'NPCI status', w: 3 }, { h: 'Count', w: 1, align: 'right' }], Object.entries(s.status).sort((a, b) => b[1] - a[1]).map(([k2, n]) => [k2, U.fmt(n)]), { headColor: '#4338ca' });
@@ -185,7 +185,7 @@ FF.pages = FF.pages || {};
   function paintLabel(n, total, done, t0, extra) {
     const s0 = summary(); const sec = (Date.now() - t0) / 1000; const rate = n && sec > 2 ? n / sec : 0;
     const left = Math.max(0, total - n); const eta = !done && rate ? Math.round(left / rate) : 0;
-    st.label = `${done ? (st.stop ? '⏹ Ruk gaya' : '✅ Done') : '⏳'} ${U.fmt(st.rows.length)} / ${U.fmt(st.total || total)} check hue · ✅ ${U.fmt(s0.found)} mile · ❌ ${U.fmt(s0.notFound)} nahi mile${s0.retry ? ` · ⚠ ${U.fmt(s0.retry)} fail` : ''}${rate && !done ? ` · ⚡ ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}/s` : ''}${eta ? ` · ~${eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta}s`} baaki` : ''}${extra ? ` · ${extra}` : ''}${done ? '' : ' — dusre page par jao / reload karo, chalta rahega'}`;
+    st.label = `${done ? (st.stop ? '⏹ Ruk gaya' : '✅ Done') : '⏳'} ${U.fmt(st.rows.length)} / ${U.fmt(st.total || total)} check hue · ✅ ${U.fmt(s0.found)} found · ❌ ${U.fmt(s0.notFound)} nahi mile${s0.retry ? ` · ⚠ ${U.fmt(s0.retry)} fail` : ''}${rate && !done ? ` · ⚡ ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}/s` : ''}${eta ? ` · ~${eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta}s`} remaining` : ''}${extra ? ` · ${extra}` : ''}${done ? '' : ' — dusre page par jao / reload karo, chalta rahega'}`;
     const lab = $q('[data-np-plab]'), prog = $q('[data-np-prog]'); if (!lab) return;
     lab.textContent = st.label;
     const bar = prog && prog.querySelector('i'); if (bar) bar.style.width = `${Math.round((st.rows.length / Math.max(1, st.total || total)) * 100)}%`;
@@ -199,11 +199,11 @@ FF.pages = FF.pages || {};
     try { j = await FF.auth.api('/api/npci/runs'); }
     catch (e) {
       if (tries < 4) { await new Promise((r) => setTimeout(r, 2500)); return refreshRuns(tries + 1); }
-      st.runsState = st.runs.length ? 'ok' : 'err'; st.runsErr = (e && e.message) || 'History load nahi hui'; repaintHist(); return null;
+      st.runsState = st.runs.length ? 'ok' : 'err'; st.runsErr = (e && e.message) || 'History did not load'; repaintHist(); return null;
     }
     if (j.loading || j.error) {
       if (tries < 48) { st.runsState = st.runs.length ? 'ok' : 'loading'; repaintHist(); await new Promise((r) => setTimeout(r, 2500)); return refreshRuns(tries + 1); }
-      st.runsState = st.runs.length ? 'ok' : 'err'; st.runsErr = j.error || 'History abhi load nahi hui'; repaintHist(); return j;
+      st.runsState = st.runs.length ? 'ok' : 'err'; st.runsErr = j.error || 'History has not loaded yet'; repaintHist(); return j;
     }
     st.runs = j.runs || []; st.runsState = 'ok'; st.runsErr = ''; st.runsStale = !!j.stale; repaintHist();
     return j;
@@ -244,7 +244,7 @@ FF.pages = FF.pages || {};
     } catch (e) { err = (e && e.message) || 'Fail'; }
     st.busy = false; st.job = null;
     if (lost) {   // server restart — server checkpoint se resume karega, hum usse jud jaayenge
-      paintLabel(got, total, false, t0, '🔄 server restart hua — bache hue resume ho rahe hain');
+      paintLabel(got, total, false, t0, '🔄 The server restarted — resuming the remaining ones');
       await new Promise((r) => setTimeout(r, 3000));
       const j = await refreshRuns();
       if (j && j.active) { await joinActive(j.active, true); return; }
@@ -253,7 +253,7 @@ FF.pages = FF.pages || {};
     if (err) U.toast && U.toast(`NPCI: ${err}`, 'warn');
     paintLabel(got, total, true, t0); paintBusy(); repaintOut();
     await refreshRuns();
-    if (!err && !st.stop && U.toast) U.toast(`NPCI check ho gaya — ${U.fmt(st.rows.length)} / ${U.fmt(st.total)}`, 'ok');
+    if (!err && !st.stop && U.toast) U.toast(`NPCI check done — ${U.fmt(st.rows.length)} / ${U.fmt(st.total)}`, 'ok');
   }
   /** Server ka chalta job: pehle uske run ke ab tak ke rows (saved + live) lao, phir follow. */
   async function joinActive(a, keepRows) {
@@ -268,12 +268,12 @@ FF.pages = FF.pages || {};
     } catch { if (st.runId !== a.runId) { st.rows = []; st.total = a.total; } st.runId = a.runId; }
     st.busy = false;
     repaintOut();
-    if (a.resumed && U.toast) U.toast(`NPCI: pichhla adhoora check wahin se resume hua (${U.fmt(a.total)} baaki)`, 'ok');
+    if (a.resumed && U.toast) U.toast(`NPCI: pichhla adhoora check wahin se resume hua (${U.fmt(a.total)} remaining)`, 'ok');
     await follow(a.id, a.total, { runId: a.runId, keepTotal: true });
   }
   async function run(root, items, opts = {}) {
     const out = root.querySelector('[data-np-out]');
-    if (st.busy) { U.toast && U.toast('Ek check abhi chal raha hai', 'warn'); return; }
+    if (st.busy) { U.toast && U.toast('A check is running right now', 'warn'); return; }
     if (!items.length) { out.innerHTML = '<p class="np-err">Enter Tag ID / VRN / Chassis.</p>'; return; }
     if (items.length > MAX) { items = items.slice(0, MAX); U.toast && U.toast(`Pehle ${MAX} hi check honge`, 'warn'); }
     const again = !!opts.retry;
@@ -288,13 +288,13 @@ FF.pages = FF.pages || {};
     await follow(j.id, j.total || items.length, { runId: st.runId, keepTotal: again });
   }
   async function resumeRun(id) {
-    if (st.busy) { U.toast && U.toast('Ek check abhi chal raha hai', 'warn'); return; }
+    if (st.busy) { U.toast && U.toast('A check is running right now', 'warn'); return; }
     try {
       const j = await FF.auth.api('/api/npci/job', 'POST', { resume: id });
-      if (!j.id) { U.toast && U.toast('Is run me kuch baaki nahi', 'ok'); await refreshRuns(); return; }
+      if (!j.id) { U.toast && U.toast('Nothing is left in this run', 'ok'); await refreshRuns(); return; }
       st.stop = false;
       await joinActive({ id: j.id, runId: j.runId, total: j.total }, false);
-    } catch (e) { U.toast && U.toast((e && e.message) || 'Resume nahi hua', 'err'); }
+    } catch (e) { U.toast && U.toast((e && e.message) || 'Did not resume', 'err'); }
   }
   /** Page khulne par: server par chalta hua job ho (ya adhoora tha aur server ne resume kiya) to usse jud jao, aur pichhli 5 runs laao. */
   async function attach() {
@@ -310,10 +310,10 @@ FF.pages = FF.pages || {};
       const rows = (r.rows || []).map((x) => ({ ...x, records: x.records || [] }));
       const name = h ? new Date(h.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(/[,:]/g, '') : '';
       if (then) { await download(then, null, { rows, total: r.total, name }); return; }
-      if (st.busy) { U.toast && U.toast('Abhi ek check chal raha hai — ye run sirf download (CSV / Excel) se dekho', 'warn'); return; }
+      if (st.busy) { U.toast && U.toast('A check is running right now — view this run only via download (CSV / Excel)', 'warn'); return; }
       st.rows = rows; st.total = r.total; st.runId = r.id; st.filter = ''; st.label = '';
       repaintOut(); paintBusy(); const o = $q('[data-np-out]'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (e) { U.toast && U.toast((e && e.message) || 'Run nahi khula', 'err'); }
+    } catch (e) { U.toast && U.toast((e && e.message) || 'The run did not open', 'err'); }
   }
 
   // 🕘 Pichhli 5 checks + chalta check (server par save — browser band ho, reload ho, server restart ho, dusre device se bhi dikhti hain)
@@ -321,19 +321,19 @@ FF.pages = FF.pages || {};
     const a = st.runs || [];
     const head = (n) => `<b>🕘 ${n ? `Pichhli ${n} checks` : 'Pichhli checks'}</b> <span class="dim small">(server par save — chalta check bhi har 10s; reload / dusra device / server restart par bhi rahenge)</span>`;
     if (!a.length) {
-      const body = st.runsState === 'loading' ? '<p class="dim small" style="margin:8px 0 0">⏳ History load ho rahi hai… (server abhi restart hua ho to Google Sheet se aane me ~30s lag sakte hain)</p>'
-        : st.runsState === 'err' ? `<p class="np-err small" style="margin:8px 0 0">⚠ History load nahi hui: ${U.esc(st.runsErr || '')} <button type="button" class="btn small" data-np-hreload>↻ Retry</button></p>`
-        : st.runsState === 'ok' ? '<p class="dim small" style="margin:8px 0 0">Abhi koi saved check nahi — Check dabate hi yahan aa jayega.</p>' : '';
+      const body = st.runsState === 'loading' ? '<p class="dim small" style="margin:8px 0 0">⏳ Loading history… (if the server just restarted it can take ~30s to come from Google Sheet)</p>'
+        : st.runsState === 'err' ? `<p class="np-err small" style="margin:8px 0 0">⚠ History did not load: ${U.esc(st.runsErr || '')} <button type="button" class="btn small" data-np-hreload>↻ Retry</button></p>`
+        : st.runsState === 'ok' ? '<p class="dim small" style="margin:8px 0 0">No saved check yet — it will appear here as soon as you press Check.</p>' : '';
       return body ? `<section class="card"><div class="card-body">${head(0)}${body}</div></section>` : '';
     }
     const when = (t) => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
     const dur = (ms) => { const x = Math.round((ms || 0) / 1000); return x >= 60 ? `${Math.floor(x / 60)}m ${x % 60}s` : `${x}s`; };
     const top = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `<span class="np-pill gray" style="margin:1px 3px 1px 0">${U.esc(k)} <b>${U.fmt(n)}</b></span>`).join('');
     const done = a.filter((h) => !h.running).length;
-    return `<section class="card"><div class="card-body">${head(done)}${st.runsStale ? '<div class="dim small">⚠ Google Sheet wali purani history abhi nahi aayi — peeche dobara try ho raha hai (purani history mitayi nahi jaati).</div>' : ''}
-      <div class="np-scroll" style="margin-top:8px;max-height:none"><table class="np-tbl"><thead><tr><th>Kab</th><th>Input</th><th>Check hue</th><th>Time</th><th>NPCI me mile</th><th>Nahi mile</th><th>VRN updated</th><th>Not updated</th><th>Status</th><th>Download</th></tr></thead><tbody>${a.map((h) => {
+    return `<section class="card"><div class="card-body">${head(done)}${st.runsStale ? '<div class="dim small">⚠ The older history from Google Sheet has not arrived yet — retrying in the background (old history is not deleted).</div>' : ''}
+      <div class="np-scroll" style="margin-top:8px;max-height:none"><table class="np-tbl"><thead><tr><th>Kab</th><th>Input</th><th>Check hue</th><th>Time</th><th>Found in NPCI</th><th>Nahi mile</th><th>VRN updated</th><th>Not updated</th><th>Status</th><th>Download</th></tr></thead><tbody>${a.map((h) => {
       const m = h.sum || {}; const k = m.kind || {}; const left = h.left || Math.max(0, (h.total || 0) - (h.checked || 0));
-      const state = h.running ? `<br><span class="np-pill violet">⏳ chal raha — ${U.fmt(left)} baaki</span>`
+      const state = h.running ? `<br><span class="np-pill violet">⏳ running — ${U.fmt(left)} remaining</span>`
         : h.interrupted ? `<br><span class="np-pill amber">⚠ adhoora (server restart)</span>`
         : h.stopped ? '<br><span class="dim small">⏹ beech me roka</span>' : '';
       const canResume = !h.running && left > 0 && (h.interrupted || h.stopped);
@@ -352,7 +352,7 @@ FF.pages = FF.pages || {};
             <label class="btn">⬆ File chuno<input type="file" accept=".csv,.txt,text/csv,text/plain" data-np-file hidden></label><span class="dim small" data-np-fname></span></div>
         </div>
         <div class="np-prog" data-np-prog ${st.busy || st.label ? '' : 'hidden'}><i style="width:0"></i></div><small class="dim" data-np-plab>${U.esc(st.label || '')}</small>
-        <p class="dim small" style="margin:8px 0 0">Tag ID = 19-24 akshar (34161F…) · Barcode = sirf digits (Tag ID apne aap StockDataa se) · VRN = 10 akshar tak · baaki = Chassis. <b>VRN update</b>: Tag ID / Chassis diya ho aur NPCI ka REGNUMBER 1-10 akshar ka ho = <b>Updated</b>, warna <b>Not updated</b>.</p>
+        <p class="dim small" style="margin:8px 0 0">Tag ID = 19-24 akshar (34161F…) · Barcode = sirf digits (Tag ID apne aap StockDataa se) · VRN = 10 akshar tak · remaining = Chassis. <b>VRN update</b>: Tag ID / Chassis diya ho aur NPCI ka REGNUMBER 1-10 akshar ka ho = <b>Updated</b>, warna <b>Not updated</b>.</p>
       </div></section>
       <section class="card"><div class="card-body" data-np-out>${resultHtml()}</div></section><div data-np-hist>${histHtml()}</div></div>`;
     const ta = root.querySelector('[data-np-ta]'), cnt = root.querySelector('[data-np-count]');
@@ -371,13 +371,13 @@ FF.pages = FF.pages || {};
     });
     root.addEventListener('click', (e) => {
       if (e.target.closest('[data-np-go]')) { run(root, splitInputs(ta.value)); return; }
-      if (e.target.closest('[data-np-stop]')) { st.stop = true; const b = e.target.closest('[data-np-stop]'); b.disabled = true; b.textContent = '⏹ Ruk raha…'; if (st.job) FF.auth.api(`/api/npci/job/${st.job}/stop`, 'POST', {}).catch(() => {}); return; }
+      if (e.target.closest('[data-np-stop]')) { st.stop = true; const b = e.target.closest('[data-np-stop]'); b.disabled = true; b.textContent = '⏹ Stopping…'; if (st.job) FF.auth.api(`/api/npci/job/${st.job}/stop`, 'POST', {}).catch(() => {}); return; }
       const op = e.target.closest('[data-np-open]'); if (op) { openRun(op.dataset.npOpen); return; }
       const rs = e.target.closest('[data-np-resume]'); if (rs) { rs.disabled = true; resumeRun(rs.dataset.npResume); return; }
       if (e.target.closest('[data-np-hreload]')) { refreshRuns(); return; }
       const hd = e.target.closest('[data-np-hdl]'); if (hd) { const [k, id] = hd.dataset.npHdl.split(':'); hd.disabled = true; openRun(id, k).finally(() => { hd.disabled = false; }); return; }
       if (e.target.closest('[data-np-retry]')) { if (!st.busy) run(root, st.rows.filter(isRetry).map((r) => r.input), { retry: true }); return; }
-      if (e.target.closest('[data-np-clear]')) { if (st.busy) { U.toast && U.toast('Check chal raha hai — pehle Ruko dabao', 'warn'); return; } ta.value = ''; st.rows = []; st.filter = ''; st.runId = ''; st.label = ''; paintBusy(); recount(); root.querySelector('[data-np-out]').innerHTML = resultHtml(); return; }
+      if (e.target.closest('[data-np-clear]')) { if (st.busy) { U.toast && U.toast('A check is running — press Stop first', 'warn'); return; } ta.value = ''; st.rows = []; st.filter = ''; st.runId = ''; st.label = ''; paintBusy(); recount(); root.querySelector('[data-np-out]').innerHTML = resultHtml(); return; }
       const f = e.target.closest('[data-np-f]');
       if (f) { const k = f.dataset.npF; st.filter = st.filter === k ? '' : k; root.querySelector('[data-np-out]').innerHTML = resultHtml(); return; }
       const dl = e.target.closest('[data-np-dl]'); if (dl) { download(dl.dataset.npDl, dl); return; }

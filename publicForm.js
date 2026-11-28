@@ -196,7 +196,7 @@ window.FF = window.FF || {};
     if (liveShare.banner) { liveShare.banner.remove(); liveShare.banner = null; }
   }
 
-  /** Is URL par public form chalana hai? (clean path ya purana hash wala link) */
+  /** Is URL par public form chalana hai? (clean path ya old hash wala link) */
   function active() {
     try {
       const path = String(location.pathname || '').replace(/\/+$/, '').toLowerCase();

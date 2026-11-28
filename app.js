@@ -144,10 +144,10 @@ window.FF = window.FF || {};
   const GROUP_ICON = { 'Reports': '📊', 'Management': '🧭', 'First Forward': '🟦', 'GV Partner': '🟩', 'Cross Channel': '🔗', 'Workspace': '🗂️', 'Account': '👤', 'Wow Zone': '🎉' };
   // ── 🧹 v3.62 · RETIRED PAGES ────────────────────────────────────────────────────────────────────
   // Ye pages app se hata di gayi hain (client request: sirf kaam ki cheezein — site halki aur phone
-  // par smooth). Modules disk par hain (koi purana code crash na ho), par:
+  // par smooth). Modules disk par hain (koi old code crash na ho), par:
   //   • PAGES/lazy GROUPS me nahi → koi download/parse nahi,
-  //   • purana bookmark / WhatsApp link / notification link khule to yahan se redirect ho jaata hai.
-  // Naya page add karna ho to sirf upar PAGES me line daalo — yahan kuch nahi chhedna padta.
+  //   • old bookmark / WhatsApp link / notification link khule to yahan se redirect ho jaata hai.
+  // Naya page add karna ho to sirf upar PAGES me line daalo — yahan nothing chhedna padta.
   const RETIRED_PAGES = {
     controlTower: 'home', executive: 'home', tv: 'home',
     ffCommission: 'home', gvCommission: 'gvDashboard',
@@ -155,10 +155,10 @@ window.FF = window.FF || {};
     savedViews: 'home', reportStudio: 'home', followups: 'home',
     arena: 'home', fame: 'home', warRoom: 'home', activity: 'home', network: 'home',
     radar: 'home', reportCards: 'home', sprints: 'home',
-    // v242 — site halki: ye pages / sheet tabs sidebar se hata diye (purana link khule to Home)
+    // v242 — site halki: ye pages / sheet tabs sidebar se hata diye (old link khule to Home)
     rangeReport: 'home', teamMap: 'home', masterStock: 'home', newAgents: 'home',
     fastagChampions: 'performance', unusual: 'home', dualChannel: 'home', gvPayout: 'gvDashboard',   // v3.125.579 — pages hata di gayi
-    // v3.80 — GV vs First Forward page hata diya (purana link khule to Dashboard)
+    // v3.80 — GV vs First Forward page hata diya (old link khule to Dashboard)
     compare: 'dashboard'
   };
   const HIDDEN_SHEETS = new Set(['StockDataa', 'REPORT', 'GV Master', 'GV REPORT', 'Tag Assignment']);
@@ -490,12 +490,12 @@ window.FF = window.FF || {};
   try { document.documentElement.dataset.theme = themeMode(); } catch {}
 
   // Filter badalne par kabhi kabhi nayi hash purani jaisi hi hoti hai (jaise "This month" jab pehle
-  // se month hi tha). Us case me location.hash event nahi aata aur page purana hi rehta tha — isliye
+  // se month hi tha). Us case me location.hash event nahi aata aur page old hi rehta tha — isliye
   // jab hash same ho to ye override memory me rakha jaata hai aur page khud dobara render hota hai.
   let paramOverride = null;
   // ⚡ v3.23 — page id resolve kabhi bhi FF.pages registry par depend NAHI karega. Lazy modules
   // (settings, wow, insights, gvpages …) apna FF.pages[name] tab register karte hain jab wo load
-  // hon — isliye purana `if (!FF.pages[page]) → firstAllowedPage()` har lazy page ko pehle click
+  // hon — isliye old `if (!FF.pages[page]) → firstAllowedPage()` har lazy page ko pehle click
   // par chup-chaap Home par bhej deta tha, aur uske baad wahi link dobara click karne par hash
   // same hone se kuch hota hi nahi tha ("panel ke option khulte hi nahi"). Ab PAGES registry
   // (app.js ka pageDef) bhi valid maana jaata hai — module aage se load ho jayega (lazy.ensure).
@@ -510,7 +510,7 @@ window.FF = window.FF || {};
   function resolvePage(id) {
     if (!id) return firstAllowedPage();
     if (PAGE_ALIAS[id]) return PAGE_ALIAS[id];
-    // 🧹 v3.62 — hata di gayi page par purana link (bookmark / WhatsApp / notification) aaye to
+    // 🧹 v3.62 — hata di gayi page par old link (bookmark / WhatsApp / notification) aaye to
     // yahin safe page resolve ho jaata hai — koi adhoora render ya blank screen nahi.
     const retired = retiredTarget(id);
     if (retired) return FF.auth.can && !FF.auth.can(retired) ? firstAllowedPage() : retired;
@@ -546,7 +546,7 @@ window.FF = window.FF || {};
     const next = buildHash(page, params || {});
     if (location.hash === next) {
       // Same URL — hashchange nahi aayega. Params memory me rakh kar page ko khud refresh karo,
-      // warna filter badalne par kuch hota hi nahi dikhta (purana bug).
+      // warna filter badalne par kuch hota hi nahi dikhta (old bug).
       paramOverride = { hash: next, page, params: { ...(params || {}) } };
       renderCurrent();
       return;
@@ -926,7 +926,7 @@ window.FF = window.FF || {};
     if (FF.masterSearch && FF.masterSearch.mountTopbar) FF.masterSearch.mountTopbar(true);
   }
   // 🛟 v201 — search bar watchdog: agar masterSearch module ek baar load fail ho gaya (deploy ke beech refresh, network blip,
-  //    purana service-worker cache) to bar us session me kabhi wapas nahi aata tha. Ab bar gayab ho to module dobara
+  //    old service-worker cache) to bar us session me kabhi wapas nahi aata tha. Ab bar gayab ho to module dobara
   //    load hota hai aur bar turant mount hota hai (route change / tab wapas aane / online hone par + har 6s check).
   let searchWatchStarted = false;
   function ensureSearchTopbar() {
@@ -1027,7 +1027,7 @@ window.FF = window.FF || {};
     } catch (_) { /* private mode */ }
     return Promise.resolve(true);
   }
-  /** 🔔 Bell / alert center — module abhi load nahi hua to load karke kholo (click kabhi dead nahi hota). */
+  /** 🔔 Bell / alert center — module abhi did not load to load karke kholo (click kabhi dead nahi hota). */
   function openNotifications(force) {
     if (FF.notifications) { if (FF.notifications.openCenter && force === 'center') FF.notifications.openCenter(); else FF.notifications.toggle(true); return Promise.resolve(); }
     return ensureShell(['notifications', 'liveView']).then(() => {
@@ -1040,7 +1040,7 @@ window.FF = window.FF || {};
       const on = (a.dataset.page === current.page || a.dataset.twin === current.page) && (current.page !== 'sheet' || a.dataset.name === current.params.name);
       a.classList.toggle('active', on);
     });
-    // Lazy loading: page module abhi load nahi hua ho to bhi title sidebar registry se aa jaye.
+    // Lazy loading: page module abhi did not load ho to bhi title sidebar registry se aa jaye.
     const def = pageDef(current.page);
     let title = current.page === 'sheet' ? (current.params.name || 'Sheet') : (FF.pages[current.page] && FF.pages[current.page].title) || (def && def.label) || '';
     const mode = lang();
@@ -1126,7 +1126,7 @@ window.FF = window.FF || {};
       if (location.hash !== '#/home') { try { history.replaceState(null, '', '#/home'); } catch { location.hash = '#/home'; } }
       return renderCurrent(ctx);
     }
-    // 🧹 v3.62 — hata di gayi page (bookmark / purana link / notification link) → seedha safe page.
+    // 🧹 v3.62 — hata di gayi page (bookmark / old link / notification link) → seedha safe page.
     const retired = retiredTarget(page);
     if (retired) {
       const dest = retired === 'home' || (FF.auth.can && FF.auth.can(retired)) ? retired : 'home';
@@ -1789,7 +1789,7 @@ window.FF = window.FF || {};
     style.textContent = [...ccRules.values()].join('\n');
   }
 
-  // ⚡ v3.125.88 — bahut lambi tables (300+ rows) pehle 150 rows dikhati hain, baaki "Aur dikhao" se —
+  // ⚡ v3.125.88 — bahut lambi tables (300+ rows) pehle 150 rows dikhati hain, remaining "Show more" se —
   // poori 700-1000 rows ek saath layout/paint karne se page atakta tha. CSV / search ke liye rows DOM me hi rehti hain.
   function foldLongTables(root) {
     root.querySelectorAll('table').forEach((table) => {
@@ -1803,7 +1803,7 @@ window.FF = window.FF || {};
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn small table-fold-more';
       const left = () => [...rows].filter((r) => r.hidden).length;
-      const label = () => { const n = left(); btn.textContent = n ? `⬇ More ${Math.min(300, n).toLocaleString('en-IN')} show rows (${n.toLocaleString('en-IN')} baaki)` : ''; btn.hidden = !n; };
+      const label = () => { const n = left(); btn.textContent = n ? `⬇ More ${Math.min(300, n).toLocaleString('en-IN')} show rows (${n.toLocaleString('en-IN')} remaining)` : ''; btn.hidden = !n; };
       btn.addEventListener('click', () => { let k = 0; for (const r of rows) { if (r.hidden) { r.hidden = false; if (++k >= 300) break; } } label(); });
       label();
       const host = table.closest('.table-wrap') || table;
@@ -1995,7 +1995,7 @@ window.FF = window.FF || {};
     window.addEventListener('ff:data-loaded', () => updateStatus());
     // ⚡ Panel links instant: hover/tap karte hi us page ka lazy module prefetch ho jaata hai
     //    (pehla click bina ruke khulta hai), aur ACTIVE link dobara click karne par page refresh
-    //    hota hai — pehle hash same hone par kuch nahi hota tha ("click par khulta hi nahi").
+    //    hota hai — pehle hash same hone par nothing hota tha ("click par khulta hi nahi").
     // 🌙 v3.125.537 — saath me us page ka STORE DATA bhi warm: hover/tap par hi rows load hone
     //    lagti hain, to click karte hi Stock / Issuance / profile ka data turant dikhta hai.
     //    (store.loadKey job-dedupe karta hai — dobara hover par duplicate Google query nahi jaati.)
@@ -2041,7 +2041,7 @@ window.FF = window.FF || {};
           pop.appendChild(el.closest('.theme-wrap') || el);
         });
         moreBtn.after(pop);
-        // 🧹 v229 — topbar me sirf roz ke buttons (↻ · 🔔 · user); baaki saare (jo modules baad me jodte hain — 📅 🔊 ▦ 🎯 ☆ …) bhi ⋯ me
+        // 🧹 v229 — topbar me sirf roz ke buttons (↻ · 🔔 · user); remaining saare (jo modules baad me jodte hain — 📅 🔊 ▦ 🎯 ☆ …) bhi ⋯ me
         const KEEP = (el) => el === moreBtn || el === pop || el.id === 'pwa-install' || el.id === 'top-refresh' || (el.classList && (el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
         const tidy = () => {
           [...topActions.children].forEach((el) => {
@@ -2171,7 +2171,7 @@ window.FF = window.FF || {};
     U.$('#drawer-close').addEventListener('click', closeDrawer);
     U.$('#drawer-backdrop').addEventListener('click', closeDrawer);
     // 🔔 Bell ka apna handler notifications.js me hai, jo ab first paint ke BAAD load hota hai.
-    // Pehle 1-2 second me bell dabane par kuch nahi hota tha — isliye ye fallback: module lao, phir kholo.
+    // Pehle 1-2 second me bell dabane par nothing hota tha — isliye ye fallback: module lao, phir kholo.
     // (Module load hone ke baad ye handler no-op reh jaata hai, kyunki FF.notifications set ho jaata hai.)
     const bellBtn = U.$('#notification-btn');
     if (bellBtn && !bellBtn.__ffFallbackWired) {
@@ -2259,7 +2259,7 @@ window.FF = window.FF || {};
       // (card se unrelated, MTD-inferred) drawer jeet jaata tha: "card ka data drawer me nahi dikhta".
       const kpi = e.target.closest('.kpi, [data-kpi]');
       // 🩹 v3.78 — `<button class="btn" data-kpi="…">` (jaise "Tag-level stock" / "Tag-Level Rows") khud kpi hai: pehle
-      // `closest('button:not(.kpi)')` use khud match karke click dabata tha → button dabane par kuch nahi khulta tha.
+      // `closest('button:not(.kpi)')` use khud match karke click dabata tha → button dabane par nothing khulta tha.
       // Card ke ANDAR ke alag button/link (CSV, share, link…) par abhi bhi drawer nahi khulta.
       const innerCtl = kpi ? e.target.closest('a,button:not(.kpi)') : null;
       const kpiIsButton = !!innerCtl && innerCtl === kpi && innerCtl.tagName === 'BUTTON';
@@ -2326,7 +2326,7 @@ window.FF = window.FF || {};
   // 🧘 v3.125.328 — background data aane par page ko BEECH ME refresh nahi karte (user ka filter / search / scroll / typing ud jaata tha).
   //    User kuch kar raha ho (60s me click/type/scroll, input focus, modal khula) to sirf "🔄 Naya data aaya" chip dikhta hai;
   //    user idle hote hi ya chip dabane par refresh. Manual ↻ hamesha turant.
-  let lastTouch = 0, softPending = false;   // 0 = boot par user ne kuch nahi chhua → pehla render turant
+  let lastTouch = 0, softPending = false;   // 0 = boot par user ne nothing chhua → pehla render turant
   ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'scroll'].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true, capture: true }));
   function userBusy() {
     if (document.hidden) return false;
@@ -2649,7 +2649,7 @@ window.FF = window.FF || {};
     bootSetMessage('Workspace ready ✓', 'Your dashboard data is loaded.');
     await releaseWorkspaceBoot();
 
-    // v3.125.88 — inme se kisi ka error baaki boot (search bar, bell, KPI drawer) ko rok deta tha.
+    // v3.125.88 — inme se kisi ka error remaining boot (search bar, bell, KPI drawer) ko rok deta tha.
     try { maybeOnboarding(); } catch (err) { console.warn('onboarding', err && err.message); }
     // Directly show the rendered Home/workspace after the boot animation. Do not add a second
     // welcome/waiting overlay here — it made users wait twice before seeing the dashboard.
@@ -2697,7 +2697,7 @@ window.FF = window.FF || {};
       if (conn && (conn.saveData || /^(slow-)?2g$/.test(String(conn.effectiveType || '')))) return; // data-saver/2G par auto-sync band
       syncNow({ auto: true });
     }, 10 * 60 * 1000);   // 📉 v3.74: 5 → 10 min (aur data na badla ho to sirf 2 KB check)
-    // 🔄 Tab wapas kholte hi (90s se purana data ho to) instant light sync — "sheet ka data
+    // 🔄 Tab wapas kholte hi (90s se old data ho to) instant light sync — "sheet ka data
     //    turant update nahi hota" wali complaint ka fix. Background me chalta hai, page re-render hota hai.
     document.removeEventListener('visibilitychange', onVisibleSync);
     document.addEventListener('visibilitychange', onVisibleSync);

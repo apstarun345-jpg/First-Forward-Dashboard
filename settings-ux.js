@@ -83,7 +83,7 @@ window.FF = window.FF || {};
     $$('.perm-group', boxes).forEach((g) => {
       const name = ($('small', g) || {}).textContent || ''; const hit = PG.find(([re]) => re.test(name.trim())) || [0, '🔹', '#64748b'];
       g.style.setProperty('--pg', hit[2]);
-      const gh = D.createElement('div'); gh.className = 'pmx-gh'; gh.innerHTML = `<span>${hit[1]}</span><b>${esc(name)}</b><em></em><button type="button" data-g="all" title="Is group ke sab on">Sab</button><button type="button" data-g="none" title="Is group ke sab off">Koi nahi</button>`;
+      const gh = D.createElement('div'); gh.className = 'pmx-gh'; gh.innerHTML = `<span>${hit[1]}</span><b>${esc(name)}</b><em></em><button type="button" data-g="all" title="Is group ke sab on">Sab</button><button type="button" data-g="none" title="Is group ke sab off">None</button>`;
       g.insertBefore(gh, g.firstChild);
       $$('label.check', g).forEach((l) => {
         const cb = $('input', l); if (!cb) return; const { title, hint } = splitLabel(l.textContent, name.trim());

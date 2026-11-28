@@ -135,10 +135,10 @@ window.FF = window.FF || {};
       (prog.total ? '<span class="left">⏳ Bachhe <b>' + num(Math.max(0, prog.total - prog.done)) + '</b></span>' : '') +
       '<span>⏱ ' + fmtDur(elapsed) + (remain ? ' · ETA ~' + fmtDur(remain) : '') + '</span>' +
       (rate > 0.03 ? '<span>⚡ ' + rate.toFixed(1) + '/s</span>' : '') + '</div>');
-    if (prog.sheet && prog.sheet.enabled) parts.push('<div class="fm-prog-sheet">📗 Sheet me <b>done</b> likha: <b>' + num(prog.sheet.written) + '</b> row' + (prog.sheet.pending ? ' · ' + num(prog.sheet.pending) + ' likhna baaki' : '') + (prog.sheet.error ? ' · ⚠ ' + esc(prog.sheet.error) : '') + '</div>');
+    if (prog.sheet && prog.sheet.enabled) parts.push('<div class="fm-prog-sheet">📗 Sheet me <b>done</b> likha: <b>' + num(prog.sheet.written) + '</b> row' + (prog.sheet.pending ? ' · ' + num(prog.sheet.pending) + ' still to write' : '') + (prog.sheet.error ? ' · ⚠ ' + esc(prog.sheet.error) : '') + '</div>');
     if (prog.detail) parts.push('<div class="fm-prog-note">' + esc(prog.detail) + '</div>');
     if (prog.failed && prog.reasons && prog.reasons.length) parts.push('<div class="fm-prog-why">⚠ Fail ki wajah: ' + prog.reasons.slice(0, 3).map(([k, v]) => '<b>' + esc(k) + '</b> ×' + num(v)).join(' · ') + '</div>');
-    if (prog.rateSec) parts.push('<div class="fm-prog-note warn">⏳ Google rate limit — ' + fmtDur(prog.rateSec) + ' me apne aap retry hoga (purana cache data dikh raha hai).</div>');
+    if (prog.rateSec) parts.push('<div class="fm-prog-note warn">⏳ Google rate limit — ' + fmtDur(prog.rateSec) + ' will retry automatically (old cached data is showing).</div>');
     if (prog.note) parts.push('<div class="fm-prog-note">' + esc(prog.note) + '</div>');
     if (prog.retry) parts.push('<div class="btn-row fm-prog-retry"><button class="btn small" id="fm-retry" type="button">🔁 ' + esc(prog.retry) + '</button></div>');
     host.innerHTML = parts.join('');
@@ -182,11 +182,11 @@ window.FF = window.FF || {};
     stopProgTimer();
     renderProgress();
   }
-  /** Rate limit (Google 429) abhi active hai? — heavy scans is dauran rok dete hain. */
+  /** Rate limit (Google 429) active now hai? — heavy scans is dauran rok dete hain. */
   const rateLimitActive = () => !!(FF.data && typeof FF.data.rateLimitStatus === 'function' && FF.data.rateLimitStatus().active);
   const rateLimitSecs = () => (FF.data && typeof FF.data.rateLimitStatus === 'function' ? FF.data.rateLimitStatus().blockedSec : 0);
   function rateLimitError() {
-    const e = new Error('Google Sheets ne rate limit kar diya (429 Too Many Requests). ' + (rateLimitSecs() ? '~' + rateLimitSecs() + 's me retry hoga. ' : '') + 'Server ka StockDataa index ready hone par lookup turant ho jaayega — thodi der baad "🔁 Dobara try" dabayein.');
+    const e = new Error('Google Sheets ne rate limit kar diya (429 Too Many Requests). ' + (rateLimitSecs() ? '~' + rateLimitSecs() + 's me retry hoga. ' : '') + 'The lookup will be instant once the server StockDataa index is ready — press "🔁 Try again" in a while.');
     e.rateLimited = true;
     return e;
   }
@@ -220,7 +220,7 @@ window.FF = window.FF || {};
   async function readZipEntry(buffer, wanted) {
     const v = new DataView(buffer); let eocd = -1;
     for (let i = Math.max(0, buffer.byteLength - 65557); i <= buffer.byteLength - 22; i++) if (v.getUint32(i, true) === 0x06054b50) eocd = i;
-    if (eocd < 0) throw new Error('XLSX ZIP index nahi mila.');
+    if (eocd < 0) throw new Error('The XLSX ZIP index was not found.');
     const count = v.getUint16(eocd + 10, true), start = v.getUint32(eocd + 16, true);
     let p = start; const decoder = new TextDecoder();
     for (let i = 0; i < count; i++) {
@@ -232,7 +232,7 @@ window.FF = window.FF || {};
         const startData = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
         const bytes = new Uint8Array(buffer, startData, size);
         if (method === 0) return decoder.decode(bytes);
-        if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('Is browser me XLSX compression supported nahi. File ko CSV me save karke upload karein.');
+        if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('XLSX compression is not supported in this browser. Save the file as CSV and upload it.');
         return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
       }
       p += 46 + nameLen + extraLen + commentLen;
@@ -268,7 +268,7 @@ window.FF = window.FF || {};
       }
     }
     const sheetXml = await readZipEntry(buffer, target);
-    if (!sheetXml) throw new Error('XLSX ki first worksheet nahi mili.');
+    if (!sheetXml) throw new Error('The first worksheet of the XLSX was not found.');
     const sharedXml = await readZipEntry(buffer, 'xl/sharedStrings.xml'), shared = [];
     if (sharedXml) { const re = /<si\b[^>]*>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(sharedXml))) shared.push([...m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((x) => xmlText(x[1])).join('')); }
     return xlsxMatrix(sheetXml, shared);
@@ -453,7 +453,7 @@ window.FF = window.FF || {};
     const unique = [...new Set(values.map(clean).filter(Boolean))];
     if (!unique.length) return [];
     const schema = await stockSchema(), fieldIndex = schema.index[fieldName], field = schema.letters[fieldIndex] || cols()[fieldName];
-    if (!field) throw new Error('StockDataa me ' + fieldName + ' column resolve nahi hua.');
+    if (!field) throw new Error('StockDataa me ' + fieldName + ' the column could not be resolved.');
 
     const index = fieldName === 'tagId' ? stockByTagId : stockByBarcode;
     const matchesValue = (row, value) => idKey(fieldName === 'tagId' ? row.tagId : row.barcode) === idKey(value);
@@ -519,7 +519,7 @@ window.FF = window.FF || {};
                   else {
                     const first = failures[0];
                     reject(new Error(isLookupTimeout(first)
-                      ? 'StockDataa lookup timeout. Network/source slow hai; same lookup cache se dobara try karein.'
+                      ? 'StockDataa lookup timed out. The network/source is slow; retry the same lookup from the cache.'
                       : 'StockDataa lookup failed: ' + String(first && (first.message || first) || 'Google Sheets query error')));
                   }
                 }
@@ -564,7 +564,7 @@ window.FF = window.FF || {};
         const rows = stockRows(table, schema);
         const pageFingerprint = rows.map((row) => idKey(row.stockRowId) || (idKey(row.tagId) + '|' + idKey(row.barcode))).join(',');
         if (pageRows.length && pageFingerprint && pageFingerprint === previousPageFingerprint) {
-          throw new Error('StockDataa barcode pagination ne same page repeat kiya; lookup ko rok diya gaya.');
+          throw new Error('StockDataa barcode pagination repeated the same page; the lookup was stopped.');
         }
         if (pageRows.length) previousPageFingerprint = pageFingerprint;
         for (const row of rows) {
@@ -588,11 +588,11 @@ window.FF = window.FF || {};
           if (!unresolved().length) break;
           if (count < PAGE_SIZE) { advanceTo = starts[i] + count; break; }
         }
-        if (advanceTo <= offset && !finished && unresolved().length) throw new Error('StockDataa barcode scan offset aage nahi badha.');
+        if (advanceTo <= offset && !finished && unresolved().length) throw new Error('The StockDataa barcode scan offset did not advance.');
         offset = advanceTo;
       }
       if (offset >= HARD_CAP && unresolved().length) {
-        throw new Error('StockDataa mein 250,000 rows scan ho chuki hain. Exact match ke liye chhoti barcode range dein.');
+        throw new Error('250,000 rows of StockDataa have been scanned. Give a smaller barcode range for an exact match.');
       }
     }
     return [...found.values()];
@@ -682,7 +682,7 @@ window.FF = window.FF || {};
       const rows = stockRows(table, schema);
       const fingerprint = rows.map((row) => idKey(row.stockRowId) || (idKey(row.tagId) + '|' + idKey(row.barcode))).join(',');
       if (pageRows.length && fingerprint && fingerprint === previousPageFingerprint) {
-        throw new Error('StockDataa paging ne same page repeat kiya; lookup ko rok diya gaya.');
+        throw new Error('StockDataa paging repeated the same page; the lookup was stopped.');
       }
       if (pageRows.length) previousPageFingerprint = fingerprint;
       for (const row of rows) {
@@ -706,11 +706,11 @@ window.FF = window.FF || {};
         if (matched.size > MAX_RESULTS) break;
         if (count < PAGE_SIZE) { advanceTo = starts[i] + count; break; }
       }
-      if (advanceTo <= offset && !finished) throw new Error('StockDataa range scan offset aage nahi badha.');
+      if (advanceTo <= offset && !finished) throw new Error('The StockDataa range scan offset did not advance.');
       offset = advanceTo;
     }
     if (offset >= HARD_CAP && matched.size === 0) {
-      throw new Error('StockDataa mein 250,000 rows scan ho chuki hain. Barcode range / source verify karein.');
+      throw new Error('250,000 rows of StockDataa have been scanned. Verify the barcode range / source.');
     }
     const result = [...matched.values()];
     // Cache only complete scans; never cache a partially scanned range as complete.
@@ -790,10 +790,10 @@ window.FF = window.FF || {};
       text = '⏳ Google rate limit' + (ix.cooldownSec ? ' · ' + ix.cooldownSec + 's' : '') + (rows ? ' · index ' + num(rows) + ' rows' : '');
     } else if (ix.building || (build.pages && !ix.ready)) {
       cls = 'badge amber';
-      text = '⏳ StockDataa index ban raha hai… ' + num(build.rows || rows) + ' rows' + (build.pages ? ' · ' + num(build.pages) + ' pages' : '');
+      text = '⏳ The StockDataa index is being built… ' + num(build.rows || rows) + ' rows' + (build.pages ? ' · ' + num(build.pages) + ' pages' : '');
     } else if (ix.ready) {
       cls = 'badge green';
-      text = '✅ StockDataa index ready · ' + num(rows) + ' rows' + (ix.ageSec != null ? ' · ' + fmtDur(ix.ageSec) + ' purana' : '');
+      text = '✅ StockDataa index ready · ' + num(rows) + ' rows' + (ix.ageSec != null ? ' · ' + fmtDur(ix.ageSec) + ' old' : '');
     } else if (ix.error) {
       cls = 'badge amber';
       text = '⚠️ StockDataa index: ' + String(ix.error).slice(0, 90);
@@ -821,7 +821,7 @@ window.FF = window.FF || {};
     if (progTimers.index && typeof clearInterval === 'function') clearInterval(progTimers.index);
     progTimers.index = null;
   }
-  /** Jab tak index ready na ho (ya kaam chal raha ho) har 2.5 s, warna 20 s me ek nazar. */
+  /** Jab tak index ready na ho (ya kaam running ho) har 2.5 s, warna 20 s me ek nazar. */
   function startIndexWatch() {
     stopIndexWatch();
     refreshIndexStatus(false);
@@ -849,7 +849,7 @@ window.FF = window.FF || {};
       const disabled = !r.stock || !r.tagId || !r.serialNo || !r.vcType || !r.agentId || String(r.status || '').startsWith('Duplicate') || r.mapped;
       return '<tr><td><input type="checkbox" data-fm-select="' + i + '"' + (r.selected ? ' checked' : '') + (disabled ? ' disabled' : '') + '></td><td>' + esc(r.sheetRow ? r.sheetRow : '') + '</td><td>' + esc(dashBar(r.barcode)) + '</td><td>' + esc(r.tagId) + '</td><td>' + esc(r.serialNo) + '</td><td>' + esc(r.vcType) + '</td><td>' + esc(r.stockAgentId) + '</td><td><input class="input fm-agent-edit" data-fm-agent="' + i + '" value="' + esc(r.agentId) + '" placeholder="Agent ID"' + (r.mapped ? ' disabled' : '') + '></td><td>' + esc(r.stockAgentName) + '</td><td>' + esc(r.tlName) + '</td><td><span class="badge ' + (r.mapped ? 'green' : (disabled ? 'amber' : 'gray')) + '">' + esc(r.apiStatus || r.status) + '</span><small class="dim fm-status-msg">' + esc(r.message) + '</small></td><td><button class="btn small" data-fm-remove="' + i + '"' + (state.busy ? ' disabled' : '') + '>Remove</button></td></tr>';
     }).join('');
-    const more = state.rows.length > limit ? '<div class="btn-row" style="margin-top:8px"><span class="dim small">Pehli ' + U.fmt(limit) + ' / ' + U.fmt(state.rows.length) + ' rows dikh rahi hain (mapping + CSV me sab rows shamil hain).</span><button class="btn small" id="fm-more">Aur dikhao</button></div>' : '';
+    const more = state.rows.length > limit ? '<div class="btn-row" style="margin-top:8px"><span class="dim small">Pehli ' + U.fmt(limit) + ' / ' + U.fmt(state.rows.length) + ' rows shown (all rows are included in the mapping + CSV).</span><button class="btn small" id="fm-more">Show more</button></div>' : '';
     host.innerHTML = '<div class="table-wrap"><table class="tbl compact"><thead><tr><th><input type="checkbox" id="fm-select-all" aria-label="Select ready rows"></th><th>Sheet row</th><th>Barcode</th><th>Tag ID</th><th>Serial No</th><th>VC Type</th><th>Stock Agent ID</th><th>Agent ID to map</th><th>Agent name</th><th>TL</th><th>Mapping status</th><th></th></tr></thead><tbody>' + body + '</tbody></table></div>' + more;
     syncSteps();
   }
@@ -896,10 +896,10 @@ window.FF = window.FF || {};
     const foot = '<tr class="fm-rep-total"><td colspan="3"><b>TOTAL</b></td>' + m.classList.map((c) => '<td class="num"><b>' + num(tot.cls.get(c) || 0) + '</b></td>').join('') + '<td class="num"><b>' + num(tot.found) + '</b></td><td class="num"><b>' + num(tot.notFound) + '</b></td><td class="num"><b>' + num(m.agents.reduce((n, a) => n + a.mapped, 0)) + '</b></td></tr>';
     const nfRows = m.notFound.slice(0, 300).map((r) => '<tr><td>' + esc(dashBar(r.request || r.barcode || r.tagId)) + '</td><td><b>' + esc(rowAgent(r)) + '</b></td><td>' + esc(r.sheetRow || '') + '</td></tr>').join('');
     const cmRows = m.cannotMap.slice(0, 300).map((r) => '<tr><td>' + esc(dashBar(r.barcode || r.request)) + '</td><td>' + esc(r.tagId) + '</td><td>' + esc(r.vcType) + '</td><td><b>' + esc(rowAgent(r)) + '</b></td><td>' + esc(r.sheetRow || '') + '</td><td>' + esc(reasonOf(r)) + '</td></tr>').join('');
-    return '<section class="card fm-report" id="fm-report"><div class="card-head"><div><h3>📊 Mapping report</h3><p class="dim small">Agent ID ke hisaab se class-wise barcode count · jo nahi mile unki list · jo map nahi ho sakte unki alag sheet.</p></div><div class="head-actions"><button class="btn small primary" id="fm-report-xlsx" type="button">⬇ Report Excel (3 sheets)</button><button class="btn small" id="fm-report-csv" type="button">⬇ Cannot-map CSV</button></div></div><div class="card-body">' +
+    return '<section class="card fm-report" id="fm-report"><div class="card-head"><div><h3>📊 Mapping report</h3><p class="dim small">Class-wise barcode count per Agent ID · a list of those not found · a separate sheet of those that cannot be mapped.</p></div><div class="head-actions"><button class="btn small primary" id="fm-report-xlsx" type="button">⬇ Report Excel (3 sheets)</button><button class="btn small" id="fm-report-csv" type="button">⬇ Cannot-map CSV</button></div></div><div class="card-body">' +
       '<div class="fm-rep-grid"><div class="fm-rep-main"><h4>Agent × Class</h4><div class="table-wrap"><table class="tbl compact fm-rep-tbl"><thead><tr><th>Agent ID</th><th>Agent</th><th>TL</th>' + th + '<th class="num">Total found</th><th class="num">Not found</th><th class="num">Mapped</th></tr></thead><tbody>' + body + foot + '</tbody></table></div></div>' +
-      '<div class="fm-rep-side"><h4>❌ Nahi mile <span class="badge ' + (m.notFound.length ? 'red' : 'green') + '">' + num(m.notFound.length) + '</span></h4>' + (m.notFound.length ? '<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Barcode / Tag</th><th>Agent ID</th><th>Sheet row</th></tr></thead><tbody>' + nfRows + '</tbody></table></div>' + (m.notFound.length > 300 ? '<small class="dim">Pehli 300 dikh rahi hain — Excel me sab hain.</small>' : '') : '<p class="dim small">Sab barcode StockDataa me mile ✅</p>') + '</div></div>' +
-      '<h4 style="margin-top:14px">🚫 Mapping nahi ho sakti <span class="badge ' + (m.cannotMap.length ? 'amber' : 'green') + '">' + num(m.cannotMap.length) + '</span></h4>' + (m.cannotMap.length ? '<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Agent ID</th><th>Sheet row</th><th>Reason</th></tr></thead><tbody>' + cmRows + '</tbody></table></div>' + (m.cannotMap.length > 300 ? '<small class="dim">Pehli 300 dikh rahi hain — Excel me sab hain.</small>' : '') : '<p class="dim small">Koi row blocked nahi ✅</p>') +
+      '<div class="fm-rep-side"><h4>❌ Not found <span class="badge ' + (m.notFound.length ? 'red' : 'green') + '">' + num(m.notFound.length) + '</span></h4>' + (m.notFound.length ? '<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Barcode / Tag</th><th>Agent ID</th><th>Sheet row</th></tr></thead><tbody>' + nfRows + '</tbody></table></div>' + (m.notFound.length > 300 ? '<small class="dim">The first 300 are shown — all are in the Excel.</small>' : '') : '<p class="dim small">All barcodes were found in StockDataa ✅</p>') + '</div></div>' +
+      '<h4 style="margin-top:14px">🚫 Cannot be mapped <span class="badge ' + (m.cannotMap.length ? 'amber' : 'green') + '">' + num(m.cannotMap.length) + '</span></h4>' + (m.cannotMap.length ? '<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Agent ID</th><th>Sheet row</th><th>Reason</th></tr></thead><tbody>' + cmRows + '</tbody></table></div>' + (m.cannotMap.length > 300 ? '<small class="dim">The first 300 are shown — all are in the Excel.</small>' : '') : '<p class="dim small">No rows are blocked ✅</p>') +
       '</div></section>';
   }
   function reportSheets() {
@@ -914,7 +914,7 @@ window.FF = window.FF || {};
     return { summary: { name: 'Agent x Class', header: sumHeader, rows: sumRows }, notFound: { name: 'Not Found', header: nfHeader, rows: nfRows }, cannot: { name: 'Cannot Map', header: cmHeader, rows: cmRows } };
   }
   function reportDownload(kind) {
-    if (!state.rows.length) { setStatus('Pehle lookup chalao — tabhi report banegi.', 'warn'); return; }
+    if (!state.rows.length) { setStatus('Run the lookup first — only then will the report be created.', 'warn'); return; }
     const sh = reportSheets();
     if (kind === 'csv') { saveCsvFile('fastag-cannot-map-' + U.stamp() + '.csv', sh.cannot.header, sh.cannot.rows); return; }
     if (FF.xlsx && FF.xlsx.download) { FF.xlsx.download('fastag-mapping-report-' + U.stamp() + '.xlsx', [sh.summary, sh.notFound, sh.cannot]); return; }
@@ -942,7 +942,7 @@ window.FF = window.FF || {};
     return json;
   }
   /** v3.72 — server lookup chhote chunks me: screen par live count badhta rehta hai aur ek chunk
-   *  fail hone par baaki kaam bhi nahi girta (index warm hone par retry turant hota hai). */
+   *  fail hone par remaining kaam bhi nahi girta (index warm hone par retry turant hota hai). */
   async function serverLookupChunks(waiting, fresh, onTick) {
     const chunks = [];
     for (let i = 0; i < waiting.length; i += LOOKUP_CHUNK) chunks.push({ start: i, items: waiting.slice(i, i + LOOKUP_CHUNK) });
@@ -989,19 +989,19 @@ window.FF = window.FF || {};
       U.$('#fm-identifier', state.root).value = '';
     }
     if (typedFirst && typedLast && typedRangeAgent) {
-      if (compareBarcode(typedFirst, typedLast) > 0) { setStatus('First barcode, last barcode se bada nahi ho sakta.', 'warn'); return false; }
+      if (compareBarcode(typedFirst, typedLast) > 0) { setStatus('The first barcode cannot be larger than the last barcode.', 'warn'); return false; }
       state.items.push({ id: nextId++, type: 'range', first: typedFirst, last: typedLast, agentId: typedRangeAgent, source: 'Manual range', selected: true });
       U.$('#fm-first', state.root).value = ''; U.$('#fm-last', state.root).value = '';
     }
     if (!state.items.length) {
-      if (typedFirst || typedLast || typedRangeAgent) { setStatus('Barcode range ke liye First barcode, Last barcode aur target Agent ID teeno required hain.', 'warn'); return false; }
-      if (typedValue || typedAgent) { setStatus('Barcode/Tag ID aur target Agent ID dono required hain.', 'warn'); return false; }
-      setStatus('Pehle file upload karein ya barcode / Tag ID add karein.', 'warn'); return false;
+      if (typedFirst || typedLast || typedRangeAgent) { setStatus('For a barcode range, First barcode, Last barcode and the target Agent ID are all required.', 'warn'); return false; }
+      if (typedValue || typedAgent) { setStatus('Both the Barcode/Tag ID and the target Agent ID are required.', 'warn'); return false; }
+      setStatus('First upload a file or add a barcode / Tag ID.', 'warn'); return false;
     }
     const waiting = state.items.splice(0);
-    if (waiting.length > MAX_INPUTS) { state.items.unshift.apply(state.items, waiting); setStatus('Ek baar me maximum ' + MAX_INPUTS + ' input selectors allowed hain.', 'warn'); return false; }
-    state.busy = true; setStatus('StockDataa se matching details lookup ho rahi hain…', 'info');
-    progressStart('lookup', '🔎 StockDataa lookup', waiting.length, 'Server ke StockDataa index se exact match dhoondha ja raha hai…');
+    if (waiting.length > MAX_INPUTS) { state.items.unshift.apply(state.items, waiting); setStatus('Ek baar me maximum ' + MAX_INPUTS + ' input selectors are allowed.', 'warn'); return false; }
+    state.busy = true; setStatus('Looking up the matching details from StockDataa…', 'info');
+    progressStart('lookup', '🔎 StockDataa lookup', waiting.length, 'Looking for an exact match in the server StockDataa index…');
     const rowsBefore = state.rows.length;
     const old = U.$('#fm-lookup', state.root), mapBtn = U.$('#fm-map', state.root); if (old) old.disabled = true; if (mapBtn) mapBtn.disabled = true;
     try {
@@ -1018,7 +1018,7 @@ window.FF = window.FF || {};
           if (r.error) item._lookupError = r.error; else item._srvRows = r.rows || [];
         });
       } else {
-        progressSet({ detail: 'Server index available nahi — client fallback scan chal raha hai (thodi der lag sakti hai)…' });
+        progressSet({ detail: 'The server index is not available — the client fallback scan is running (it may take a while)…' });
       }
       const barcodes = srv ? [] : waiting.flatMap((x) => x.type === 'range' ? [] : [x.barcode || x.serialNo].filter(Boolean));
       const tagIds = srv ? [] : waiting.flatMap((x) => x.tagId ? [x.tagId] : []);
@@ -1075,15 +1075,15 @@ window.FF = window.FF || {};
       const good = state.rows.filter((r) => r.stock && r.tagId && r.serialNo && r.vcType && r.agentId && !r.status.startsWith('Duplicate') && !r.mapped).length;
       const notFound = state.rows.slice(rowsBefore).filter((r) => r.status === 'Not found in StockDataa').length;
       progressSet({ done: waiting.length, total: waiting.length, ok: state.rows.slice(rowsBefore).filter((r) => r.stock && r.tagId).length, failed: notFound + state.rows.slice(rowsBefore).filter((r) => r.status === 'Lookup error').length });
-      progressEnd('Lookup complete — ' + num(good) + ' row ready to map' + (notFound ? ' · ' + num(notFound) + ' StockDataa me nahi mili' : '') + '. Ab Agent ID / VC type review karke "🚀 Map ready rows" dabayein.');
-      setStatus('Lookup complete: ' + good + ' row ready. Mapping se pehle Agent ID aur VC type review karein.', good ? 'success' : 'warn');
+      progressEnd('Lookup complete — ' + num(good) + ' row ready to map' + (notFound ? ' · ' + num(notFound) + ' Not found in StockDataa' : '') + '. Ab Agent ID / VC type review karke "🚀 Map ready rows" dabayein.');
+      setStatus('Lookup complete: ' + good + ' row ready. Review the Agent ID and VC type before mapping.', good ? 'success' : 'warn');
       return true;
     } catch (err) {
       // Query fail hone par queue wapas daal do — nahi to user dubara Lookup dabaye to
       // "Pehle file upload karein" dikhega aur retry me hi inputs gayab ho jaate the.
       if (state.rows.length === rowsBefore) state.items = waiting.concat(state.items);
-      progressFail((err.message || String(err)) + (state.items.length ? ' · Inputs queue me wapas aa gaye.' : ''), 'Dobara try karo', 'lookup');
-      setStatus('Lookup fail: ' + (err.message || err) + (state.items.length ? ' Inputs queue me wapas aa gaye — dobara Lookup dabayein.' : ''), 'error');
+      progressFail((err.message || String(err)) + (state.items.length ? ' · The inputs are back in the queue.' : ''), 'Try again', 'lookup');
+      setStatus('Lookup fail: ' + (err.message || err) + (state.items.length ? ' The inputs are back in the queue — press Lookup again.' : ''), 'error');
       return false;
     }
     finally { state.busy = false; if (old) old.disabled = false; if (mapBtn) mapBtn.disabled = !state.configured; syncSteps(); }
@@ -1093,7 +1093,7 @@ window.FF = window.FF || {};
     const value = clean(U.$('#fm-identifier', state.root).value).replace(/(\d)-(?=\d)/g, '$1');
     const kind = U.$('#fm-kind', state.root).value;
     const agentId = clean(U.$('#fm-agent-id', state.root).value);
-    if (!value || !agentId) { setStatus('Barcode/Tag ID aur target Agent ID dono required hain.', 'warn'); return; }
+    if (!value || !agentId) { setStatus('Both the Barcode/Tag ID and the target Agent ID are required.', 'warn'); return; }
     const previous = new Map(state.rows.map((r) => [r.id, r.selected]));
     const oldIds = new Set(state.rows.map((r) => r.id));
     state.items.push({ id: nextId++, type: kind, barcode: kind === 'barcode' ? value : '', tagId: kind === 'tagId' ? value : '', agentId, source: 'Quick Map', selected: true });
@@ -1113,17 +1113,17 @@ window.FF = window.FF || {};
       const failed = added.find((r) => !r.stock || !Object.keys(r.stock || {}).length || r.status === 'Not found in StockDataa') || added[0];
       if (failed && (!failed.stock || !Object.keys(failed.stock || {}).length || failed.status === 'Not found in StockDataa')) {
         setStatus('Quick Map: ' + (kind === 'tagId' ? 'Tag ID' : 'Barcode') + ' "' + value +
-          '" ka exact StockDataa match nahi mila. Fresh lookup aur fallback scan chala; value, StockDataa tab aur barcode column verify karein. Queue me input bacha hai—Lookup StockDataa se retry kar sakte hain.', 'warn');
+          '" has no exact StockDataa match. A fresh lookup and fallback scan ran; verify the value, the StockDataa tab and the barcode column. The input is still in the queue — you can retry Lookup StockDataa.', 'warn');
       } else if (failed && failed.stock) {
         const missing = [];
         if (!failed.tagId) missing.push('TAG_ID (column C)');
         if (!failed.serialNo) missing.push('BARCODE / Serial No (column D)');
         if (!failed.vcType) missing.push('TAG_CLASS / VC Type (column E)');
         if (!failed.agentId) missing.push('target Agent ID');
-        setStatus('StockDataa row mil gayi, par required mapping field blank/invalid hai: ' + (missing.join(', ') || failed.status) +
-          '. Table me row check karein; external mapping call nahi ki gayi.', 'warn');
+        setStatus('The StockDataa row was found, but a required mapping field is blank/invalid: ' + (missing.join(', ') || failed.status) +
+          '. Check the row in the table; no external mapping call was made.', 'warn');
       } else {
-        setStatus('Quick Map ko ready row nahi mili. Neeche lookup status aur row detail check karein; mapping request send nahi hui.', 'warn');
+        setStatus('Quick Map found no ready row. Check the lookup status and row detail below; no mapping request was sent.', 'warn');
       }
       return;
     }
@@ -1144,15 +1144,15 @@ window.FF = window.FF || {};
   const jobHeaders = { 'Content-Type': 'application/json', 'X-Requested-With': 'FF-Dashboard' };
   function buildByTag() { track.byTag = new Map(); state.rows.forEach((r) => { if (r && r.tagId && !track.byTag.has(String(r.tagId))) track.byTag.set(String(r.tagId), r); }); }
   async function mapReady() {
-    if (!state.configured) { setStatus('Mapping API secret configured nahi hai. Render me GV_TAG_MAPPING_SECRET set karein; lookup/CSV abhi bhi use kar sakte hain.', 'warn'); return; }
-    if (state.busy || track.id) { setStatus('Ek mapping pehle se chal rahi hai — upar progress dekhein.', 'warn'); return; }
+    if (!state.configured) { setStatus('The Mapping API secret is not configured. Set GV_TAG_MAPPING_SECRET in Render; you can still use lookup/CSV.', 'warn'); return; }
+    if (state.busy || track.id) { setStatus('A mapping is already running — see the progress above.', 'warn'); return; }
     const ready = state.rows.filter((r) => r.selected && r.stock && r.tagId && r.serialNo && r.vcType && r.agentId && !r.status.startsWith('Duplicate') && !r.mapped);
-    if (!ready.length) { setStatus('Koi selected, complete row ready nahi hai. Pehle lookup karein aur Agent ID verify karein.', 'warn'); return; }
-    if (!confirm('StockDataa se verify ki gayi ' + ready.length + ' mapping(s) external API par bhejni hain?\n\nMapping server par background me chalegi — beech me page badal sakte ho, refresh bhi kar sakte ho.')) return;
+    if (!ready.length) { setStatus('No selected, complete row is ready. Run the lookup first and verify the Agent ID.', 'warn'); return; }
+    if (!confirm('Verified from StockDataa ' + ready.length + ' send mapping(s) to the external API?\n\nMapping will run in the background on the server — you can switch pages or refresh in between.')) return;
     const payload = { rows: ready.map((r) => ({ tagId: r.tagId, serialNo: r.serialNo, vcType: normalizeVcType(r.vcType), agentId: r.agentId, sheetRow: r.sheetRow || 0 })) };
     const ctx = state.sheetCtx;
     if (ctx && ctx.colDone) {
-      // Sheet row tabhi "done" jab uske SAARE tags map hon — server ko batao kitne map hone baaki hain; baaki rows (lookup fail / not ready) wali row block rehti hai.
+      // Sheet row tabhi "done" jab uske SAARE tags map hon — server ko batao kitne map hone remaining hain; remaining rows (lookup fail / not ready) wali row block rehti hai.
       const total = new Map(), okc = new Map(), inJob = new Map();
       state.rows.forEach((r) => { if (!r.sheetRow || String(r.status || '').startsWith('Duplicate skipped')) return; total.set(r.sheetRow, (total.get(r.sheetRow) || 0) + 1); if (r.mapped) okc.set(r.sheetRow, (okc.get(r.sheetRow) || 0) + 1); });
       ready.forEach((r) => { if (r.sheetRow) inJob.set(r.sheetRow, (inJob.get(r.sheetRow) || 0) + 1); });
@@ -1164,7 +1164,7 @@ window.FF = window.FF || {};
     await startJob(payload, ready);
   }
   async function startJob(payload, readyRows) {
-    state.busy = true; setStatus('Mapping job server par shuru ho rahi hai…', 'info');
+    state.busy = true; setStatus('The mapping job is starting on the server…', 'info');
     const mapBtn = U.$('#fm-map', state.root); if (mapBtn) mapBtn.disabled = true;
     readyRows && readyRows.forEach((r) => { r.apiStatus = ''; r.message = ''; r.retryable = false; });
     let res, json = {};
@@ -1173,16 +1173,16 @@ window.FF = window.FF || {};
       try { json = await res.json(); } catch (_) { json = {}; }
     } catch (err) {
       state.busy = false; if (mapBtn) mapBtn.disabled = !state.configured;
-      progressFail('Mapping shuru nahi ho payi (internet / server): ' + ((err && err.message) || err), 'Dobara try karo', payload.retryOf ? 'job' : 'map');
-      setStatus('Mapping shuru nahi ho payi: ' + ((err && err.message) || err), 'error');
+      progressFail('The mapping could not start (internet / server): ' + ((err && err.message) || err), 'Try again', payload.retryOf ? 'job' : 'map');
+      setStatus('The mapping could not start: ' + ((err && err.message) || err), 'error');
       return;
     }
-    if (res.status === 409 && json.runningId) { state.busy = false; setStatus('Pehli mapping abhi chal rahi hai — uska progress dikha raha hu.', 'warn'); trackJob(json.runningId, true); return; }
+    if (res.status === 409 && json.runningId) { state.busy = false; setStatus('The first mapping is still running — showing its progress.', 'warn'); trackJob(json.runningId, true); return; }
     if (!res.ok || !json.ok || !json.id) {
       state.busy = false; if (mapBtn) mapBtn.disabled = !state.configured;
       const msg = json.error || ('HTTP ' + res.status);
-      progressFail('Mapping shuru nahi ho payi: ' + msg, res.status === 401 || res.status === 403 ? '' : 'Dobara try karo', payload.retryOf ? 'job' : 'map');
-      setStatus('Mapping shuru nahi ho payi: ' + msg, 'error');
+      progressFail('The mapping could not start: ' + msg, res.status === 401 || res.status === 403 ? '' : 'Try again', payload.retryOf ? 'job' : 'map');
+      setStatus('The mapping could not start: ' + msg, 'error');
       return;
     }
     if (readyRows) buildByTag();
@@ -1197,7 +1197,7 @@ window.FF = window.FF || {};
     if (!state.rows.length) buildByTag(); else if (!track.byTag.size) buildByTag();
     state.busy = true;
     lsSet(JOB_KEY, JSON.stringify({ id, at: Date.now() })); lsSet(JOB_DONE_KEY, null);
-    if (prog.phase !== 'map' || prog.endedAt || resumed) progressStart('map', '🚀 Mapping chal rahi hai', 0, 'Server par background me chal rahi hai — page badal sakte ho.');
+    if (prog.phase !== 'map' || prog.endedAt || resumed) progressStart('map', '🚀 Mapping in progress', 0, 'Running in the background on the server — you can switch pages.');
     updatePill();
     pollJob();
   }
@@ -1208,19 +1208,19 @@ window.FF = window.FF || {};
     let json = null;
     try {
       const res = await fetch(API_JOB + '?id=' + encodeURIComponent(track.id) + '&from=' + track.next, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'FF-Dashboard' } });
-      if (res.status === 401 || res.status === 403) { track.fails = 99; throw new Error('Login expire — page refresh karke login karein (mapping server par chalti rahegi).'); }
+      if (res.status === 401 || res.status === 403) { track.fails = 99; throw new Error('Login expired — refresh the page and log in again (the mapping keeps running on the server).'); }
       json = await res.json();
       track.fails = 0;
     } catch (err) {
       track.fails++;
-      progressSet({ note: '📡 Server se progress nahi mil raha (' + ((err && err.message) || 'network') + ') — mapping server par chal rahi hai, dobara try ho raha hai…' });
+      progressSet({ note: '📡 No progress is coming from the server (' + ((err && err.message) || 'network') + ') — mapping is running on the server, retrying…' });
       if (track.fails >= 99) { stopTracking(); progressFail(String(err.message || err), '', ''); return; }
       schedulePoll(Math.min(8000, 1500 * track.fails)); return;
     }
     if (!json || json.gone || json.ok === false) {
       const gone = track.id; stopTracking(true);
-      progressFail('Server restart / purani job expire ho gayi, isliye live progress nahi mil sakta. Jo rows map ho chuki thi wo table / sheet me hain — baaki ko dobara map karo.', state.rows.some((r) => !r.mapped && r.selected) ? 'Baaki rows dobara map karo' : '', 'map');
-      setStatus('Mapping job ' + gone + ' server par nahi mili (restart ho gaya hoga).', 'warn');
+      progressFail('The server restarted / the old job expired, so live progress is not available. Rows that were already mapped are in the table / sheet — map the rest again.', state.rows.some((r) => !r.mapped && r.selected) ? 'Map the remaining rows again' : '', 'map');
+      setStatus('Mapping job ' + gone + ' not found on the server (it probably restarted).', 'warn');
       return;
     }
     applySnapshot(json);
@@ -1238,7 +1238,7 @@ window.FF = window.FF || {};
     track.next = s.next != null ? s.next : track.next;
     const offset = (Number(s.serverNow) || Date.now()) - (Number(s.startedAt) || Date.now());
     const done = Math.max(0, (s.total || 0) - (s.left || 0));
-    Object.assign(prog, { phase: 'map', total: s.total || 0, done, ok: s.okCount || 0, failed: s.failed || 0, retrying: s.retrying || 0, startedAt: Date.now() - offset, title: s.status === 'done' ? (prog.title || 'Mapping') : '🚀 Mapping chal rahi hai', detail: s.note || '', sheet: s.sheet || null, reasons: s.reasons || null, lastError: s.lastError || '', speed: s.speed || null });
+    Object.assign(prog, { phase: 'map', total: s.total || 0, done, ok: s.okCount || 0, failed: s.failed || 0, retrying: s.retrying || 0, startedAt: Date.now() - offset, title: s.status === 'done' ? (prog.title || 'Mapping') : '🚀 Mapping in progress', detail: s.note || '', sheet: s.sheet || null, reasons: s.reasons || null, lastError: s.lastError || '', speed: s.speed || null });
     if (s.status !== 'done') prog.endedAt = 0;
     renderProgress(); updatePill();
     setStatus('Progress ' + done + '/' + s.total + ' · Success ' + (s.okCount || 0) + ' · Failed ' + (s.failed || 0), 'info');
@@ -1258,25 +1258,25 @@ window.FF = window.FF || {};
     if (s.sheet && s.sheet.enabled) {
       sheetNote = ' · Sheet me "' + ((state.sheetCtx && state.sheetCtx.doneText) || 'done') + '" likha: ' + num(s.sheet.written) + ' row';
       if ((s.sheet.pending || s.sheet.error) && state.sheetCtx) {
-        try { const w = await markSheetDone(); if (w) sheetNote += ' (+' + w + ' browser se)'; } catch (err) { sheetNote += ' · ⚠ Sheet me done nahi likha ja saka: ' + (err.message || err); }
+        try { const w = await markSheetDone(); if (w) sheetNote += ' (+' + w + ' browser se)'; } catch (err) { sheetNote += ' · ⚠ Could not write done to the sheet: ' + (err.message || err); }
       }
     }
     const reasons = (s.reasons || []).map(([k, v]) => k + ' ×' + v).join(' · ');
     progressSet({ done: s.total, ok, failed, retrying: 0 });
-    const msg = (s.cancelled ? '⏹ Roki gayi — ' : (failed ? '⚠️ Mapping complete — ' : '✅ Mapping complete — ')) + num(ok) + ' mapped, ' + num(failed) + ' failed' + (reasons && failed ? ' · Wajah: ' + reasons : '') + sheetNote + '. Full CSV download kar sakte hain.';
+    const msg = (s.cancelled ? '⏹ Stopped — ' : (failed ? '⚠️ Mapping complete — ' : '✅ Mapping complete — ')) + num(ok) + ' mapped, ' + num(failed) + ' failed' + (reasons && failed ? ' · Wajah: ' + reasons : '') + sheetNote + '. You can download the full CSV.';
     progressEnd(msg);
     stopTracking(true);
     lsSet(JOB_DONE_KEY, JSON.stringify({ id: s.id, ok, failed, total: s.total, at: Date.now() }));
-    if (failed) { prog.retry = 'Failed ' + num(failed) + ' rows dobara map karo'; prog.retryAction = 'job'; renderProgress(); }
+    if (failed) { prog.retry = 'Retry mapping ' + num(failed) + ' failed rows'; prog.retryAction = 'job'; renderProgress(); }
     updatePill();
-    setStatus('Mapping complete. Success: ' + ok + ' · Failed: ' + failed + sheetNote + '. Full CSV download kar sakte hain.', failed ? 'warn' : 'success');
+    setStatus('Mapping complete. Success: ' + ok + ' · Failed: ' + failed + sheetNote + '. You can download the full CSV.', failed ? 'warn' : 'success');
     renderTable();
   }
-  /** Failed rows ko server-side dobara map karo (page refresh ke baad bhi chalta hai). */
+  /** Failed rows ko server-side dobara map (page refresh ke baad bhi chalta hai). */
   async function retryFailedJob() {
     if (!track.lastId) { return mapReady(); }
     state.rows.forEach((r) => { if (!r.mapped && r.apiStatus) { r.apiStatus = ''; r.message = ''; } });
-    progressStart('map', '🔁 Failed rows dobara', 0, 'Server par dobara shuru ho raha hai…');
+    progressStart('map', '🔁 Failed rows again', 0, 'Restarting on the server…');
     await startJob({ retryOf: track.lastId }, null);
   }
   /** Pichhli (khatam) mapping ka summary + failed-retry button — tab dobara kholne par bhi dikhe. */
@@ -1285,12 +1285,12 @@ window.FF = window.FF || {};
     let d = null; try { d = JSON.parse(lsGet(JOB_DONE_KEY) || 'null'); } catch (_) { d = null; }
     if (!d || !d.id) return;
     track.lastId = d.id;
-    Object.assign(prog, { phase: 'map', title: 'Pichhli mapping ka result', total: d.total || 0, done: d.total || 0, ok: d.ok || 0, failed: d.failed || 0, retrying: 0, startedAt: d.at, endedAt: d.at, detail: '', note: d.failed ? 'Failed rows server par bachi hain — neeche button se dobara map karo (6 ghante tak).' : '', retry: d.failed ? 'Failed ' + num(d.failed) + ' rows dobara map karo' : '', retryAction: d.failed ? 'job' : '' });
+    Object.assign(prog, { phase: 'map', title: 'Previous mapping result', total: d.total || 0, done: d.total || 0, ok: d.ok || 0, failed: d.failed || 0, retrying: 0, startedAt: d.at, endedAt: d.at, detail: '', note: d.failed ? 'Failed rows are kept on the server — map them again with the button below (for 6 hours).' : '', retry: d.failed ? 'Failed ' + num(d.failed) + ' map the rows again' : '', retryAction: d.failed ? 'job' : '' });
     renderProgress();
   }
   async function stopJob() {
     if (!track.id) return;
-    try { await fetch(API_JOB + '/cancel', { method: 'POST', credentials: 'same-origin', headers: jobHeaders, body: JSON.stringify({ id: track.id }) }); progressSet({ note: '⏹ Rok rahe hain — chal rahi calls khatam hone par job band ho jayegi…' }); } catch (_) { /* poll se pata chalega */ }
+    try { await fetch(API_JOB + '/cancel', { method: 'POST', credentials: 'same-origin', headers: jobHeaders, body: JSON.stringify({ id: track.id }) }); progressSet({ note: '⏹ Stopping — the job will stop once the running calls finish…' }); } catch (_) { /* poll se pata chalega */ }
   }
   // ── 📌 Floating pill: mapping chalte waqt kisi bhi page par upar dikhta hai ──────────────────────
   function pillEl(create) {
@@ -1318,12 +1318,12 @@ window.FF = window.FF || {};
     if (track.id && !mounted) {
       const p = prog, pct = pctOf(p.done, p.total);
       el.className = 'fm-pill run'; el.hidden = false;
-      el.innerHTML = '<div class="fm-pill-top"><span class="fm-prog-live"></span><b>🔗 Mapping chal rahi hai</b><span class="fm-pill-pct">' + pct + '%</span><button type="button" id="fm-pill-stop" title="Roko">⏹</button></div>' +
+      el.innerHTML = '<div class="fm-pill-top"><span class="fm-prog-live"></span><b>🔗 Mapping in progress</b><span class="fm-pill-pct">' + pct + '%</span><button type="button" id="fm-pill-stop" title="Roko">⏹</button></div>' +
         '<div class="fm-prog-track fm-prog-track2"><i class="g" style="width:' + pctOf(p.ok, p.total) + '%"></i><i class="r" style="width:' + pctOf(p.failed, p.total) + '%"></i></div>' +
         '<div class="fm-pill-nums"><span>' + num(p.done) + ' / ' + num(p.total) + '</span><span class="ok">✅ ' + num(p.ok) + '</span><span class="bad">❌ ' + num(p.failed) + '</span><span class="tap">Dekhne ke liye dabao ›</span></div>';
     } else if (!track.id && done && !mounted) {
       el.className = 'fm-pill ' + (done.failed ? 'warn' : 'good'); el.hidden = false;
-      el.innerHTML = '<div class="fm-pill-top"><b>' + (done.failed ? '⚠️ Mapping complete' : '✅ Mapping complete') + '</b><span class="fm-pill-nums"><span class="ok">✅ ' + num(done.ok) + '</span><span class="bad">❌ ' + num(done.failed) + '</span></span><span class="tap">Kholo ›</span><button type="button" id="fm-pill-x" title="Band karo">✕</button></div>';
+      el.innerHTML = '<div class="fm-pill-top"><b>' + (done.failed ? '⚠️ Mapping complete' : '✅ Mapping complete') + '</b><span class="fm-pill-nums"><span class="ok">✅ ' + num(done.ok) + '</span><span class="bad">❌ ' + num(done.failed) + '</span></span><span class="tap">Open ›</span><button type="button" id="fm-pill-x" title="Close">✕</button></div>';
     } else { el.hidden = true; el.innerHTML = ''; }
   }
   /** Module load hote hi (page refresh / login ke baad) chalti job ko wapas pakad lo. */
@@ -1379,16 +1379,16 @@ window.FF = window.FF || {};
     const host = U.$('#fm-pending', state.root); if (!host) return;
     if (!state.sheetCtx || !state.rows.some((r) => r.sheetRow)) { host.innerHTML = ''; return; }
     const m = pendingModel();
-    if (!m.rows.length) { host.innerHTML = '<div class="empty-state">✅ Sheet me ab koi pending mapping nahi bachi.</div>'; return; }
+    if (!m.rows.length) { host.innerHTML = '<div class="empty-state">✅ No pending mapping is left in the sheet.</div>'; return; }
     const open = state.pendOpen || (state.pendOpen = new Set());
-    const clsBtns = (a) => [...a.cls.values()].map((c) => '<button class="btn small" data-fm-pm-ac="' + esc(a.agentId + '\u0001' + c.cls) + '"' + (c.ready ? '' : ' disabled') + ' title="Sirf is agent ki ' + esc(c.cls) + ' class map karo">' + esc(c.cls) + ' · ' + c.ready + '/' + c.total + '</button>').join(' ');
+    const clsBtns = (a) => [...a.cls.values()].map((c) => '<button class="btn small" data-fm-pm-ac="' + esc(a.agentId + '\u0001' + c.cls) + '"' + (c.ready ? '' : ' disabled') + ' title="Sirf is agent ki ' + esc(c.cls) + ' class map">' + esc(c.cls) + ' · ' + c.ready + '/' + c.total + '</button>').join(' ');
     const agentRows = m.agents.map((a) => {
       const isOpen = open.has(a.agentId);
-      const detail = isOpen ? '<tr><td colspan="6"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Sheet row</th><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Status</th><th></th></tr></thead><tbody>' + a.rows.slice(0, 200).map((r) => '<tr><td>' + esc(r.sheetRow) + '</td><td>' + esc(dashBar(r.barcode || r.serialNo)) + '</td><td>' + esc(r.tagId) + '</td><td>' + esc(r.vcType) + '</td><td>' + esc(r.status) + '</td><td><button class="btn small" data-fm-pm-one="' + esc(r.id) + '"' + (rowReady(r) ? '' : ' disabled') + '>Map yeh</button></td></tr>').join('') + '</tbody></table></div>' + (a.rows.length > 200 ? '<small class="dim">Pehli 200 / ' + a.rows.length + ' rows dikh rahi hain — "Map agent" me sab shamil hain.</small>' : '') + '</td></tr>' : '';
+      const detail = isOpen ? '<tr><td colspan="6"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Sheet row</th><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Status</th><th></th></tr></thead><tbody>' + a.rows.slice(0, 200).map((r) => '<tr><td>' + esc(r.sheetRow) + '</td><td>' + esc(dashBar(r.barcode || r.serialNo)) + '</td><td>' + esc(r.tagId) + '</td><td>' + esc(r.vcType) + '</td><td>' + esc(r.status) + '</td><td><button class="btn small" data-fm-pm-one="' + esc(r.id) + '"' + (rowReady(r) ? '' : ' disabled') + '>Map yeh</button></td></tr>').join('') + '</tbody></table></div>' + (a.rows.length > 200 ? '<small class="dim">Pehli 200 / ' + a.rows.length + ' rows shown — all are included in "Map agent".</small>' : '') + '</td></tr>' : '';
       return '<tr><td><b>' + esc(a.agentId) + '</b><br><small class="dim">' + esc(a.name) + (a.tl ? ' · ' + esc(a.tl) : '') + '</small></td><td class="num">' + U.fmt(a.rows.length) + '</td><td class="num">' + U.fmt(a.ready) + '</td><td class="num">' + U.fmt(a.blocked) + '</td><td>' + clsBtns(a) + '</td><td><button class="btn small" data-fm-pm-toggle="' + esc(a.agentId) + '">' + (isOpen ? 'Chhupao' : 'Rows') + '</button> <button class="btn small primary" data-fm-pm-agent="' + esc(a.agentId) + '"' + (a.ready ? '' : ' disabled') + '>Map agent (' + a.ready + ')</button></td></tr>' + detail;
     }).join('');
-    const classChips = m.classes.map((c) => '<button class="btn small" data-fm-pm-class="' + esc(c.cls) + '"' + (c.ready ? '' : ' disabled') + '>' + esc(c.cls) + ' · ' + c.ready + '/' + c.total + ' map karo</button>').join(' ');
-    host.innerHTML = '<section class="card" style="margin-bottom:12px"><div class="card-head"><div><h3>🔎 Sheet me pending mapping</h3><p class="dim small">' + U.fmt(m.rows.length) + ' pending tag · ' + U.fmt(m.ready) + ' abhi map ho sakte hain · ' + U.fmt(m.rows.length - m.ready) + ' blocked (stock me nahi / class / agent missing) · ' + U.fmt(m.agents.length) + ' agent</p></div><div class="head-actions"><button class="btn primary" data-fm-pm-all="1"' + (m.ready ? '' : ' disabled') + '>🚀 Sab ek saath map karo (' + U.fmt(m.ready) + ')</button></div></div><div class="card-body"><p class="small"><b>Class wise:</b> ' + classChips + '</p><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent ID</th><th class="num">Pending</th><th class="num">Ready</th><th class="num">Blocked</th><th>Class wise (ready/total)</th><th></th></tr></thead><tbody>' + agentRows + '</tbody></table></div></div></section>';
+    const classChips = m.classes.map((c) => '<button class="btn small" data-fm-pm-class="' + esc(c.cls) + '"' + (c.ready ? '' : ' disabled') + '>' + esc(c.cls) + ' · ' + c.ready + '/' + c.total + ' map</button>').join(' ');
+    host.innerHTML = '<section class="card" style="margin-bottom:12px"><div class="card-head"><div><h3>🔎 Sheet me pending mapping</h3><p class="dim small">' + U.fmt(m.rows.length) + ' pending tag · ' + U.fmt(m.ready) + ' can be mapped now · ' + U.fmt(m.rows.length - m.ready) + ' blocked (not in stock / class / agent missing) · ' + U.fmt(m.agents.length) + ' agent</p></div><div class="head-actions"><button class="btn primary" data-fm-pm-all="1"' + (m.ready ? '' : ' disabled') + '>🚀 Map all together (' + U.fmt(m.ready) + ')</button></div></div><div class="card-body"><p class="small"><b>Class wise:</b> ' + classChips + '</p><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent ID</th><th class="num">Pending</th><th class="num">Ready</th><th class="num">Blocked</th><th>Class wise (ready/total)</th><th></th></tr></thead><tbody>' + agentRows + '</tbody></table></div></div></section>';
   }
   /** Chuni hui pending rows hi select karke mapping (mapReady confirm maangta hai). */
   async function mapPending(filter) {
@@ -1413,7 +1413,7 @@ window.FF = window.FF || {};
     state.items = state.items.filter((i) => !i.sheetRow); state.rows = state.rows.filter((r) => !r.sheetRow);
     await sheetRun(false);
     const m = pendingModel();
-    if (m.rows.length) setStatus(U.fmt(m.rows.length) + ' pending mapping mili (' + U.fmt(m.agents.length) + ' agent, ' + U.fmt(m.ready) + ' ready). Neeche agent/class wise map karein ya sab ek saath.', 'success');
+    if (m.rows.length) setStatus(U.fmt(m.rows.length) + ' pending mappings found (' + U.fmt(m.agents.length) + ' agent, ' + U.fmt(m.ready) + ' ready). Map them below agent/class-wise or all at once.', 'success');
   }
   /** Done column ka cell "done" maana jaaye: khaali nahi ho aur "pending / fail / error / no" jaisa na ho (Done, DONE ✔, done 12/10, mapped, ok … sab). */
   function isDoneCell(val, doneText) {
@@ -1432,15 +1432,15 @@ window.FF = window.FF || {};
     const link = gs('link'), tab = gs('tab'), mode = gs('mode') || 'range';
     const startRow = Math.max(1, Number(gs('start')) || 2), doneText = gs('donetext') || 'done';
     const colFirst = gs('first').toUpperCase(), colLast = gs('last').toUpperCase(), colBarcode = gs('barcode').toUpperCase(), colAgent = gs('agent').toUpperCase(), colDone = gs('done').toUpperCase();
-    if (!link || !tab) { setStatus('Google Sheet ka link aur tab name dono dein.', 'warn'); return; }
+    if (!link || !tab) { setStatus('Provide both the Google Sheet link and the tab name.', 'warn'); return; }
     if (!colLetterOk(colAgent)) { setStatus('Agent ID column letter dein (jaise C).', 'warn'); return; }
-    if (mode === 'range' && (!colLetterOk(colFirst) || !colLetterOk(colLast))) { setStatus('First barcode aur Last barcode column letters dein (jaise A aur B).', 'warn'); return; }
+    if (mode === 'range' && (!colLetterOk(colFirst) || !colLetterOk(colLast))) { setStatus('Enter the First barcode and Last barcode column letters (e.g. A and B).', 'warn'); return; }
     if (mode !== 'range' && !colLetterOk(colBarcode)) { setStatus('Barcode / Tag ID column letter dein.', 'warn'); return; }
-    if (colDone && !colLetterOk(colDone)) { setStatus('Done column letter galat hai (jaise D).', 'warn'); return; }
+    if (colDone && !colLetterOk(colDone)) { setStatus('The Done column letter is invalid (e.g. D).', 'warn'); return; }
     saveSheetCfg();
     const columns = (mode === 'range' ? [colFirst, colLast] : [colBarcode]).concat([colAgent]).concat(colDone ? [colDone] : []);
-    state.busy = true; setStatus('Google Sheet se rows padh raha hoon…', 'info');
-    progressStart('sheet', '📗 Google Sheet read', 0, 'Apps Script se rows aa rahi hain (sheet: ' + tab + ')…');
+    state.busy = true; setStatus('Reading rows from Google Sheet…', 'info');
+    progressStart('sheet', '📗 Google Sheet read', 0, 'Rows are coming from Apps Script (sheet: ' + tab + ')…');
     let items = [], skippedDone = 0, invalid = 0, blank = 0;
     try {
       const res = await fetch(API_SHEET_READ, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'FF-Dashboard' }, body: JSON.stringify({ sheet: link, tab, startRow, columns }) });
@@ -1464,25 +1464,25 @@ window.FF = window.FF || {};
       });
     } catch (err) {
       state.busy = false;
-      progressFail('Google Sheet read fail: ' + (err.message || err) + ' · Sheet shared hai? Apps Script me naya Code.gs deploy hai?', 'Sheet dobara load karo', 'sheet');
+      progressFail('Google Sheet read fail: ' + (err.message || err) + ' · Is the sheet shared? Is the new Code.gs deployed in Apps Script?', 'Reload the sheet', 'sheet');
       setStatus('Google Sheet read fail: ' + (err.message || err), 'error');
       return;
     }
     state.busy = false;
     if (!items.length) {
-      progressEnd('Sheet me map karne layak naya row nahi mila' + (skippedDone ? ' (' + skippedDone + ' row pehle se "' + doneText + '" hain)' : '') + (invalid ? ' · ' + invalid + ' row me barcode/Agent ID blank' : '') + '.');
-      setStatus('Sheet me map karne layak naya row nahi mila' + (skippedDone ? ' (' + skippedDone + ' row pehle se "' + doneText + '" hain)' : '') + (invalid ? ' · ' + invalid + ' row me barcode/Agent ID blank' : '') + '.', 'warn');
+      progressEnd('No new row to map was found in the sheet' + (skippedDone ? ' (' + skippedDone + ' row already "' + doneText + '" hain)' : '') + (invalid ? ' · ' + invalid + ' row me barcode/Agent ID blank' : '') + '.');
+      setStatus('No new row to map was found in the sheet' + (skippedDone ? ' (' + skippedDone + ' row already "' + doneText + '" hain)' : '') + (invalid ? ' · ' + invalid + ' row me barcode/Agent ID blank' : '') + '.', 'warn');
       return;
     }
-    if (items.length > MAX_INPUTS) { setStatus('Ek baar me maximum ' + MAX_INPUTS + ' sheet rows. Start row badal kar baaki alag run karein (abhi ' + items.length + ' mili).', 'warn'); return; }
+    if (items.length > MAX_INPUTS) { setStatus('Ek baar me maximum ' + MAX_INPUTS + ' sheet rows. Change the start row and run the rest separately (now ' + items.length + ' mili).', 'warn'); return; }
     state.sheetCtx = { link, tab, colDone, doneText, marked: new Set(), auto: !!auto };
     state.items.push.apply(state.items, items);
-    const note = items.length + ' sheet rows queue me' + (skippedDone ? ' · ' + skippedDone + ' pehle se done skip' : '') + (invalid ? ' · ' + invalid + ' invalid skip' : '') + '.';
-    progressSet({ total: items.length, detail: note + ' StockDataa lookup chal raha hai…' });
-    setStatus(note + ' StockDataa lookup chal raha hai…', 'info');
+    const note = items.length + ' sheet rows queue me' + (skippedDone ? ' · ' + skippedDone + ' skip already done' : '') + (invalid ? ' · ' + invalid + ' invalid skip' : '') + '.';
+    progressSet({ total: items.length, detail: note + ' StockDataa lookup in progress…' });
+    setStatus(note + ' StockDataa lookup in progress…', 'info');
     const ok = await lookup();
     if (ok === false) return;
-    if (!auto) { setStatus(note + ' Lookup complete — review karke "🚀 Map ready rows" dabayein; mapping ke baad done sheet me likh diya jayega.', 'success'); return; }
+    if (!auto) { setStatus(note + ' Lookup complete — review and press "🚀 Map ready rows"; after mapping, done will be written to the sheet.', 'success'); return; }
     state.rows.forEach((r) => { r.selected = !!(r.sheetRow && rowReady(r)); });
     renderTable();
     await mapReady();
@@ -1541,7 +1541,7 @@ window.FF = window.FF || {};
   }
   function render(root) {
     state.root = root;
-    root.innerHTML = '<div class="page-head"><div><h1>🧭 FASTag Mapping</h1><p class="sub">GV Partner · StockDataa se Tag ID, Serial/Barcode, VC Type aur Agent details fetch karke securely map karein.</p></div><div class="head-actions"><span id="fm-index-status" class="badge gray">StockDataa index status…</span><button class="btn small" id="fm-index-refresh" title="StockDataa index dobara banao (ape ke aap 5 min me refresh hota rehta hai)">🔄 Index refresh</button><span id="fm-api-status" class="badge amber">Mapping API status checking…</span></div></div>' +
+    root.innerHTML = '<div class="page-head"><div><h1>🧭 FASTag Mapping</h1><p class="sub">GV Partner · fetch the Tag ID, Serial/Barcode, VC Type and Agent details from StockDataa and map securely.</p></div><div class="head-actions"><span id="fm-index-status" class="badge gray">StockDataa index status…</span><button class="btn small" id="fm-index-refresh" title="StockDataa index dobara banao (ape ke aap 5 min me refresh hota rehta hai)">🔄 Index refresh</button><span id="fm-api-status" class="badge amber">Mapping API status checking…</span></div></div>' +
       // v3.79 — 4-step flow: 1 Add tags (tabs) → 2 Lookup → 3 Review → 4 Map. All input IDs are unchanged.
       '<div id="fm-progress" class="fm-progress" hidden></div>' +
       '<ol class="fm-steps" id="fm-steps" aria-label="Mapping steps">' +
@@ -1559,15 +1559,15 @@ window.FF = window.FF || {};
         '</div><div class="card-body">' +
         '<div class="fm-pane" data-fm-pane="single"><div class="grid g-3 fm-fields"><div><label>Lookup by</label><select id="fm-kind" class="input"><option value="barcode">Barcode / Serial No</option><option value="tagId">Tag ID</option></select></div><div><label>Barcode / Tag ID</label><input class="input" id="fm-identifier" placeholder="Barcode ya Tag ID enter karein"></div><div><label>Target Agent ID (required)</label><input class="input" id="fm-agent-id" placeholder="Jis Agent ID se map karna hai"></div></div><div class="btn-row"><button class="btn" id="fm-add-single">Add to queue</button><button class="btn primary" id="fm-quick-map">⚡ Quick map</button></div></div>' +
         '<div class="fm-pane" data-fm-pane="range" hidden><div class="grid g-3"><div><label>First barcode</label><input class="input" id="fm-first" placeholder="Start barcode"></div><div><label>Last barcode</label><input class="input" id="fm-last" placeholder="End barcode"></div><div><label>Target Agent ID (required)</label><input class="input" id="fm-range-agent" placeholder="Jis Agent ID se map karna hai"></div></div><button class="btn" id="fm-add-range">Add range</button></div>' +
-        '<div class="fm-pane" data-fm-pane="file" hidden><div class="btn-row fm-templates"><button class="btn small" id="fm-template">⬇ 4-column API template</button><button class="btn small" id="fm-range-template">⬇ Range input template</button><button class="btn small" id="fm-bc-template-xlsx">⬇ Alag-alag barcode · Excel</button><button class="btn small" id="fm-bc-template">⬇ Alag-alag barcode · CSV</button></div><p class="dim small">API template: tagId, serialNo, vcType, agentId. Range template: firstBarcode, lastBarcode, agentId. <b>Alag-alag barcode template:</b> A column me barcode, B column me Agent ID (header: barcode, agentId) — har barcode StockDataa me dhoondh kar uske Agent ID se map hoga; header na ho tab bhi A=barcode, B=Agent ID mana jata hai. Range upload mein barcode series StockDataa se expand hogi; TAG_ID, BARCODE aur TAG_CLASS auto-fill honge.</p><input class="input" id="fm-file" type="file" accept=".csv,.tsv,.txt,.xlsx"><div id="fm-file-note" class="dim small">No file selected.</div><button class="btn primary" id="fm-upload-add">Add file rows</button></div>' +
-        '<div class="fm-pane" data-fm-pane="sheet" hidden><p class="dim small">Sheet ka link, tab aur columns chuno — rows padhkar StockDataa se match hongi, map hongi, aur jo row poori map ho jaye uske <b>Done</b> column me "done" likh diya jayega. Pehle se "done" wali rows skip hoti hain.</p>' +
+        '<div class="fm-pane" data-fm-pane="file" hidden><div class="btn-row fm-templates"><button class="btn small" id="fm-template">⬇ 4-column API template</button><button class="btn small" id="fm-range-template">⬇ Range input template</button><button class="btn small" id="fm-bc-template-xlsx">⬇ Alag-alag barcode · Excel</button><button class="btn small" id="fm-bc-template">⬇ Alag-alag barcode · CSV</button></div><p class="dim small">API template: tagId, serialNo, vcType, agentId. Range template: firstBarcode, lastBarcode, agentId. <b>Alag-alag barcode template:</b> Barcode in column A, Agent ID in column B (header: barcode, agentId) — each barcode is looked up in StockDataa and mapped to its Agent ID; even without a header, A=barcode, B=Agent ID is assumed. In a range upload the barcode series is expanded from StockDataa; TAG_ID, BARCODE and TAG_CLASS are filled in automatically.</p><input class="input" id="fm-file" type="file" accept=".csv,.tsv,.txt,.xlsx"><div id="fm-file-note" class="dim small">No file selected.</div><button class="btn primary" id="fm-upload-add">Add file rows</button></div>' +
+        '<div class="fm-pane" data-fm-pane="sheet" hidden><p class="dim small">Choose the sheet link, tab and columns — rows are read, matched against StockDataa and mapped, and for every row that is fully mapped <b>Done</b> "done" will be written in the column. Rows already marked "done" are skipped.</p>' +
         '<div class="grid g-3"><div><label>Google Sheet link / ID</label><input class="input" id="fm-gs-link" placeholder="https://docs.google.com/spreadsheets/d/…"></div><div><label>Tab name</label><input class="input" id="fm-gs-tab" placeholder="Sheet1"></div><div><label>Data kis row se shuru (header ke baad)</label><input class="input" id="fm-gs-start" type="number" min="1" value="2"></div></div>' +
         '<div class="grid g-3"><div><label>Mapping type</label><select class="input" id="fm-gs-mode"><option value="range">Barcode range (First + Last)</option><option value="barcode">Alag-alag Barcode</option><option value="tagId">Alag-alag Tag ID</option></select></div>' +
         '<div id="fm-gs-first-wrap"><label>First barcode column</label><input class="input" id="fm-gs-first" maxlength="3" placeholder="A" value="A"></div><div id="fm-gs-last-wrap"><label>Last barcode column</label><input class="input" id="fm-gs-last" maxlength="3" placeholder="B" value="B"></div><div id="fm-gs-barcode-wrap" style="display:none"><label>Barcode / Tag ID column</label><input class="input" id="fm-gs-barcode" maxlength="3" placeholder="A" value="A"></div></div>' +
-        '<div class="grid g-3"><div><label>Agent ID column</label><input class="input" id="fm-gs-agent" maxlength="3" placeholder="C" value="C"></div><div><label>Done likhne wala column</label><input class="input" id="fm-gs-done" maxlength="3" placeholder="D" value="D"></div><div><label>Done me kya likhna hai</label><input class="input" id="fm-gs-donetext" placeholder="done" value="done"></div></div>' +
-        '<div class="btn-row"><button class="btn primary" id="fm-gs-pending">🔎 Pending mapping dhundo (Agent + Class wise)</button><button class="btn" id="fm-gs-load">📥 Sheet se load + lookup</button><button class="btn primary" id="fm-gs-auto">⚡ Turant map karo + done likho</button></div><p class="dim small">Pehli baar: Apps Script me naya <code>Code.gs</code> (v3.71) paste karke New version deploy karein, aur sheet ko us Google account ke saath Editor share karein jisse Apps Script chalta hai.</p></div>' +
+        '<div class="grid g-3"><div><label>Agent ID column</label><input class="input" id="fm-gs-agent" maxlength="3" placeholder="C" value="C"></div><div><label>The column to write Done in</label><input class="input" id="fm-gs-done" maxlength="3" placeholder="D" value="D"></div><div><label>What to write for Done</label><input class="input" id="fm-gs-donetext" placeholder="done" value="done"></div></div>' +
+        '<div class="btn-row"><button class="btn primary" id="fm-gs-pending">🔎 Pending mapping dhundo (Agent + Class wise)</button><button class="btn" id="fm-gs-load">📥 Sheet se load + lookup</button><button class="btn primary" id="fm-gs-auto">⚡ Map instantly + write done</button></div><p class="dim small">First time: in Apps Script, the new <code>Code.gs</code> (v3.71), paste it and deploy a New version, and share the sheet as Editor with the Google account that runs Apps Script.</p></div>' +
       '</div></section>' +
-      '<section class="card fm-queue-card"><div class="card-head"><div><h3><span class="fm-step-no">2–4</span> Lookup, review &amp; map</h3><p class="dim small">Lookup ke baad preview/review karein. Target Agent ID edit kar sakte hain; API call sirf selected complete rows par hoga.</p></div><div class="head-actions"><button class="btn" id="fm-lookup">🔎 Lookup StockDataa</button><button class="btn primary" id="fm-map" disabled>🚀 Map ready rows</button><button class="btn" id="fm-api-csv">⬇ API CSV · 4 columns</button><button class="btn" id="fm-csv">⬇ Full details CSV</button><button class="btn" id="fm-clear">Clear</button></div></div><div class="card-body"><div id="fm-message" class="notice info">API status checking…</div><div id="fm-summary"></div><div id="fm-pending"></div><div id="fm-results"><div class="empty-state">Add tags in step 1, then click “Lookup StockDataa”.</div></div></div></section>';
+      '<section class="card fm-queue-card"><div class="card-head"><div><h3><span class="fm-step-no">2–4</span> Lookup, review &amp; map</h3><p class="dim small">Preview/review after the lookup. You can edit the target Agent ID; the API call is made only for selected complete rows.</p></div><div class="head-actions"><button class="btn" id="fm-lookup">🔎 Lookup StockDataa</button><button class="btn primary" id="fm-map" disabled>🚀 Map ready rows</button><button class="btn" id="fm-api-csv">⬇ API CSV · 4 columns</button><button class="btn" id="fm-csv">⬇ Full details CSV</button><button class="btn" id="fm-clear">Clear</button></div></div><div class="card-body"><div id="fm-message" class="notice info">API status checking…</div><div id="fm-summary"></div><div id="fm-pending"></div><div id="fm-results"><div class="empty-state">Add tags in step 1, then click “Lookup StockDataa”.</div></div></div></section>';
     // Mapping job chal rahi ho to tab badalne par queue/rows/progress mat mitao — wahi dikhao.
     if (!track.id) { state.items = []; state.rows = []; state.busy = false; state.sheetCtx = null; }
     state.showLimit = SHOW_STEP;
@@ -1580,9 +1580,9 @@ window.FF = window.FF || {};
       if (status) { status.className = 'badge ' + (state.configured ? 'green' : 'amber'); status.textContent = state.configured ? 'Mapping API configured' : 'API secret missing in Render'; }
       const mapButton = U.$('#fm-map', root); if (mapButton) mapButton.disabled = !state.configured || !!track.id;
       if (j && j.index) { state.index = Object.assign({}, j.index, { cooldownSec: j.cooldownSec }); state.indexAt = Date.now(); state.rateLimited = !!j.rateLimited; renderIndexChip(); }
-      setStatus(state.configured ? 'Ready. Upload file ya manual barcode / Tag ID add karein.' : 'API key configure nahi hai. Render environment me GV_TAG_MAPPING_SECRET set karne ke baad mapping enabled hogi; secret browser/GitHub me save nahi hota.', state.configured ? 'success' : 'warn');
-    }).catch(() => { if (status) status.textContent = 'API status unavailable'; setStatus('API status verify nahi ho paya. Login/session aur server status check karein.', 'warn'); });
-    // 🗂️ Index pehle se ban chuka hai ya ban raha hai — yeh live dikhta rehta hai (aur garam na ho to
+      setStatus(state.configured ? 'Ready. Upload file ya manual barcode / Tag ID add karein.' : 'The API key is not configured. Mapping will be enabled once GV_TAG_MAPPING_SECRET is set in the Render environment; the secret is never saved in the browser/GitHub.', state.configured ? 'success' : 'warn');
+    }).catch(() => { if (status) status.textContent = 'API status unavailable'; setStatus('The API status could not be verified. Check the login/session and server status.', 'warn'); });
+    // 🗂️ Index pehle se ban chubelongs to ya ban raha hai — yeh live dikhta rehta hai (aur garam na ho to
     // abhi bana lo, taaki pehla lookup Google ke intezaar me na atke).
     // ⌨️ v3.78 — barcode type karte hi suggestions (Master Search ke barcode index se). Pick → barcode box me bhar jata hai,
     // aur status me agent / TL / class dikhta hai. Target Agent ID khud nahi bharta (wo naya agent hai).
@@ -1675,24 +1675,24 @@ window.FF = window.FF || {};
         if (action === 'sheet') return sheetRun(false);
         if (action === 'map') return mapReady();
         if (action === 'job') return retryFailedJob();
-        if (!state.items.length) { setStatus('Queue khaali hai — pehle file / sheet se rows load karein.', 'warn'); return; }
+        if (!state.items.length) { setStatus('The queue is empty — first load rows from a file / sheet.', 'warn'); return; }
         return lookup();
       }
       if (target.id === 'fm-index-refresh') {
-        if (state.busy) { setStatus('Ek kaam chal raha hai — ruk kar index refresh karein.', 'warn'); return; }
-        setStatus('StockDataa index dobara ban raha hai (peeche-pardey) — status upar badge me live dikhega.', 'info');
+        if (state.busy) { setStatus('A job is running — wait, then refresh the index.', 'warn'); return; }
+        setStatus('The StockDataa index is being rebuilt (in the background) — the status shows live in the badge above.', 'info');
         return refreshIndexStatus(true);
       }
       if (target.id === 'fm-upload-add') {
         const file = U.$('#fm-file', root).files[0];
-        if (!file) { setStatus('Pehle file choose karein.', 'warn'); return; }
+        if (!file) { setStatus('Choose a file first.', 'warn'); return; }
         try {
           let matrix;
           if (/\.xlsx$/i.test(file.name)) matrix = await parseXlsx(file);
           else { const text = await file.text(); const delimiter = file.name.toLowerCase().endsWith('.tsv') ? '\t' : (text.split(/\r?\n/)[0].includes('\t') && !text.split(/\r?\n/)[0].includes(',') ? '\t' : ','); matrix = parseCsv(text, delimiter); }
           const parsed = parsedItems(matrix, file.name);
           const items = parsed.items;
-          if (!items.length) { setStatus('Valid input nahi mila. Har row me Tag ID ya Serial No/Barcode aur Agent ID required hai.', 'warn'); return; }
+          if (!items.length) { setStatus('No valid input found. Every row needs a Tag ID or Serial No/Barcode and an Agent ID.', 'warn'); return; }
           if (state.items.length + items.length > MAX_INPUTS) { setStatus('Maximum ' + MAX_INPUTS + ' input selectors allowed.', 'warn'); return; }
           state.items.push.apply(state.items, items); U.$('#fm-file-note', root).textContent = file.name + ' · ' + items.length + ' input rows added' + (parsed.invalid ? ' · ' + parsed.invalid + ' invalid rows skipped' : '') + '.';
           setStatus(items.length + ' input rows queue me add hue' + (parsed.invalid ? '; ' + parsed.invalid + ' rows skip hue (identifier/Agent ID missing).' : '') + '. Lookup button dabayein.', parsed.invalid ? 'warn' : 'success');
@@ -1707,15 +1707,15 @@ window.FF = window.FF || {};
       if (target.id === 'fm-quick-map') return quickMap();
       if (target.id === 'fm-add-single') {
         const value = clean(U.$('#fm-identifier', root).value).replace(/(\d)-(?=\d)/g, '$1'), kind = U.$('#fm-kind', root).value, agentId = clean(U.$('#fm-agent-id', root).value);
-        if (!value || !agentId) { setStatus('Barcode/Tag ID aur target Agent ID dono required hain.', 'warn'); return; }
+        if (!value || !agentId) { setStatus('Both the Barcode/Tag ID and the target Agent ID are required.', 'warn'); return; }
         state.items.push({ id: nextId++, type: kind, barcode: kind === 'barcode' ? value : '', serialNo: kind === 'barcode' ? value : '', tagId: kind === 'tagId' ? value : '', agentId, source: 'Manual', selected: true });
         U.$('#fm-identifier', root).value = ''; setStatus('Manual selector added. Lookup karein.', 'success'); return;
       }
       if (target.id === 'fm-add-range') {
         const first = clean(U.$('#fm-first', root).value), last = clean(U.$('#fm-last', root).value);
         const rangeAgent = clean(U.$('#fm-range-agent', root).value);
-        if (!first || !last || !rangeAgent) { setStatus('First barcode, Last barcode aur target Agent ID teeno required hain.', 'warn'); return; }
-        if (compareBarcode(first, last) > 0) { setStatus('First barcode, last barcode se bada nahi ho sakta.', 'warn'); return; }
+        if (!first || !last || !rangeAgent) { setStatus('First barcode, Last barcode and the target Agent ID are all required.', 'warn'); return; }
+        if (compareBarcode(first, last) > 0) { setStatus('The first barcode cannot be larger than the last barcode.', 'warn'); return; }
         state.items.push({ id: nextId++, type: 'range', first, last, agentId: rangeAgent, source: 'Manual range', selected: true });
         U.$('#fm-first', root).value = ''; U.$('#fm-last', root).value = ''; setStatus('Barcode range added. Lookup karein.', 'success'); return;
       }
@@ -1724,7 +1724,7 @@ window.FF = window.FF || {};
       if (target.id === 'fm-csv') return downloadCsv();
       if (target.id === 'fm-report-xlsx') return reportDownload('xlsx');
       if (target.id === 'fm-report-csv') return reportDownload('csv');
-      if (target.id === 'fm-clear') { if (state.busy) return; state.items = []; state.rows = []; state.sheetCtx = null; state.showLimit = SHOW_STEP; renderTable(); setStatus('Queue clear ho gayi.', 'info'); return; }
+      if (target.id === 'fm-clear') { if (state.busy) return; state.items = []; state.rows = []; state.sheetCtx = null; state.showLimit = SHOW_STEP; renderTable(); setStatus('The queue is cleared.', 'info'); return; }
       if (target.id === 'fm-select-all') { const checks = state.root.querySelectorAll('[data-fm-select]'); checks.forEach((cb) => { const r = state.rows[Number(cb.dataset.fmSelect)]; if (r && !cb.disabled) r.selected = target.checked; }); renderTable(); return; }
       if (target.hasAttribute('data-fm-remove')) { const idx = Number(target.dataset.fmRemove); if (!state.busy && Number.isInteger(idx)) { state.rows.splice(idx, 1); renderTable(); } }
     });
@@ -1745,7 +1745,7 @@ window.FF = window.FF || {};
     restoreSheetCfg(root);
     renderTable();
   }
-  // normalizeVcType bhi expose hai — tests + doosre pages (bulk tag status) same rule use karein.
+  // normalizeVcType bhi expois from — tests + doosre pages (bulk tag status) same rule use karein.
   resumeFromStorage();
   FF.pages.fastagMapping = { title: 'FASTag Mapping', render, normalizeVcType };
 })(window.FF);

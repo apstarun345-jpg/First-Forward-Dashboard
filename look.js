@@ -65,19 +65,19 @@ window.FF = window.FF || {};
     const fonts = Object.entries(FONTS).map(([id, f]) => `<button type="button" class="lk-chip lk-font${cfg.font === id ? ' on' : ''}" data-lk="font" data-v="${id}" style="${f.stack ? 'font-family:' + f.stack : ''}">${f.label}</button>`).join('');
     const sw = ACCENTS.map((a) => `<button type="button" class="lk-sw${cfg.accent.toLowerCase() === a ? ' on' : ''}" data-lk="accent" data-v="${a}" style="background:${a}" aria-label="${a}"></button>`).join('');
     return `<div class="lk">
-      <h4>🎨 Accent colour</h4><div class="lk-row">${sw}<input type="color" class="lk-color" id="lk-color" value="${cfg.accent || '#6366f1'}" title="Apna colour"><button type="button" class="lk-chip${!cfg.accent ? ' on' : ''}" data-lk="accent" data-v="">Theme ka</button></div>
+      <h4>🎨 Accent colour</h4><div class="lk-row">${sw}<input type="color" class="lk-color" id="lk-color" value="${cfg.accent || '#6366f1'}" title="Your colour"><button type="button" class="lk-chip${!cfg.accent ? ' on' : ''}" data-lk="accent" data-v="">Theme ka</button></div>
       <h4>🔤 Font</h4><div class="lk-row">${fonts}</div>
       <h4>◼️ Corners</h4><div class="lk-row">${chip('radius', 'sharp', 'Sharp')}${chip('radius', 'soft', 'Soft')}${chip('radius', 'round', 'Round')}</div>
       <h4>🧭 Sidebar</h4><div class="lk-row">${chip('side', 'default', 'Default')}${chip('side', 'light', 'Light')}${chip('side', 'float', 'Floating')}</div>
       <h4>🖼️ Background</h4><div class="lk-row">${chip('bg', 'none', 'Plain')}${chip('bg', 'mesh', 'Gradient mesh')}${chip('bg', 'dots', 'Dot grid')}</div>
-      <h4>✨ Cards & text</h4>${tog('l26', '2026 look', 'Naya saaf look — gradient sidebar, soft cards (fast, blur nahi)')}${tog('line', 'Line icons', 'Menu me ek jaise line icons (emoji ki jagah)')}${tog('glass', 'Glass cards', 'Blur wale transparent cards (purane phone par slow ho sakta hai)')}${tog('gb', 'Gradient borders', 'Alert / record / profile pe chamakti border')}${tog('ico', 'Icon badges', 'Menu aur KPI icons gradient badge me')}${tog('ghead', 'Gradient headings', 'Bade titles par colour gradient')}${tog('ring', 'Avatar ring', 'Photo ke around ghoomti ring')}
-      <h4>📊 Charts</h4>${tog('cround', 'Rounded bars', 'Bars ke kone gol')}${tog('cgrad', 'Bar shine', 'Bars par halki chamak')}${tog('csmooth', 'Smooth lines', 'Line charts curve me')}${tog('hl', 'Hover highlight', 'Ek bar par jao to baaki halke')}
-      <h4>🌙 Auto</h4>${tog('autoDark', 'Auto dark (7pm–6am)', 'Raat ko apne aap dark, subah light')}${tog('fav', 'Tab icon me count', 'Browser tab ke icon par aaj ke tags')}
+      <h4>✨ Cards & text</h4>${tog('l26', '2026 look', 'A new clean look — gradient sidebar, soft cards (fast, no blur)')}${tog('line', 'Line icons', 'Menu me ek jaise line icons (emoji ki jagah)')}${tog('glass', 'Glass cards', 'Blurred transparent cards (can be slow on older phones)')}${tog('gb', 'Gradient borders', 'Alert / record / profile pe chamakti border')}${tog('ico', 'Icon badges', 'Menu and KPI icons in gradient badges')}${tog('ghead', 'Gradient headings', 'Bade titles par colour gradient')}${tog('ring', 'Avatar ring', 'Photo ke around ghoomti ring')}
+      <h4>📊 Charts</h4>${tog('cround', 'Rounded bars', 'Bars ke kone gol')}${tog('cgrad', 'Bar shine', 'Bars par halki chamak')}${tog('csmooth', 'Smooth lines', 'Line charts curve me')}${tog('hl', 'Hover highlight', 'Ek bar par jao to remaining halke')}
+      <h4>🌙 Auto</h4>${tog('autoDark', 'Auto dark (7pm–6am)', 'Automatically dark at night, light in the morning')}${tog('fav', 'Tab icon me count', 'Browser tab ke icon par aaj ke tags')}
       <div class="lk-row"><button type="button" class="btn" id="lk-reset">↺ Sab default karo</button></div></div>`;
   }
   function open() {
     if (!FF.app || !FF.app.openDrawer) return;
-    const body = FF.app.openDrawer({ kicker: '🎨 Look studio', title: 'Site ka look', sub: 'Badlaav turant dikhta hai · sirf is browser me save hota hai', body: panel() });
+    const body = FF.app.openDrawer({ kicker: '🎨 Look studio', title: 'Site ka look', sub: 'Changes show instantly · saved only in this browser', body: panel() });
     const host = body && body.querySelector ? body : D.getElementById('drawer-body'); if (!host) return;
     const act = D.getElementById('drawer-actions'); if (act) act.innerHTML = '';   // CSV/PDF yahan kaam ke nahi
     const repaint = () => { host.innerHTML = panel(); };

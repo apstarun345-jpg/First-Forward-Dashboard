@@ -148,7 +148,7 @@ window.FF = window.FF || {};
       left(110, 700 + i * 44, `${medals[i]} ${a.name} (${a.ch})`, 28, '700', '#ffffff');
       right(970, 700 + i * 44, U.fmt(a.n), 30, '800', '#4ade80');
     });
-    if (!stats.top3.length) left(110, 700, '— agent data load nahi hua', 26, '600', 'rgba(255,255,255,.5)');
+    if (!stats.top3.length) left(110, 700, '— agent data did not load', 26, '600', 'rgba(255,255,255,.5)');
     // Risk list
     left(110, 862, '🚨 Stock Risks (<7 din cover)', 28, '800', '#f87171');
     if (stats.riskList.length) {
@@ -156,10 +156,10 @@ window.FF = window.FF || {};
         left(110, 902 + i * 34, `• ${r.name}`, 24, '600', 'rgba(255,255,255,.85)');
         right(970, 902 + i * 34, `${U.fmt(r.cover, true)} din`, 24, '800', '#f87171');
       });
-    } else left(110, 902, '• Koi critical TL nahi — sab badhiya! 🎉', 24, '600', '#4ade80');
+    } else left(110, 902, '• No critical TL — all good! 🎉', 24, '600', '#4ade80');
     // Expected today strip
     ctx.fillStyle = 'rgba(250,204,21,.12)'; ctx.fillRect(90, H - 128, W - 180, 62);
-    center(H - 88, stats.expect != null ? `🎯 Aaj ka expected (GV, same-weekday run-rate): ${U.fmt(stats.expect)} tags` : '🎯 Aaj ka expected: history abhi kam hai', 26, '800', '#fde68a');
+    center(H - 88, stats.expect != null ? `🎯 Aaj ka expected (GV, same-weekday run-rate): ${U.fmt(stats.expect)} tags` : '🎯 Today expected: history is still short', 26, '800', '#fde68a');
     center(H - 44, `${FF.config.brand || 'Apna Payment'} · Dashboard`, 22, '600', 'rgba(255,255,255,.55)');
     return cv.toDataURL('image/png');
   }
@@ -181,7 +181,7 @@ window.FF = window.FF || {};
   /** Full flow — data collect → PNG → download + WhatsApp share. */
   async function generate(rootEl) {
     const btn = rootEl && rootEl.querySelector ? rootEl.querySelector('#home-morning-card') : null;
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Card ban raha hai…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Building the card…'; }
     try {
       await Promise.allSettled([S.need('daily'), G.need ? G.need('master') : Promise.resolve()]);
       const stats = {
@@ -197,7 +197,7 @@ window.FF = window.FF || {};
       }
       const text = waText(stats);
       const wa = `https://wa.me/?text=${encodeURIComponent(text)}`;
-      U.toast('📲 Card download ho gaya — ab WhatsApp me attach karo', 'ok');
+      U.toast('📲 Card downloaded — now attach it in WhatsApp', 'ok');
       try { window.open(wa, '_blank', 'noopener'); } catch { /* popup blocked */ }
     } catch (err) {
       U.toast('Card banate waqt error: ' + (err && err.message ? err.message : err), 'err');

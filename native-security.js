@@ -56,26 +56,26 @@ window.FF = window.FF || {};
   }
   async function writeConfig(record) {
     const db = await openDb();
-    if (!db) throw new Error('Secure browser storage available nahi hai. Browser storage enable karke retry karein.');
+    if (!db) throw new Error('Secure browser storage is not available. Enable browser storage and retry.');
     return new Promise((resolve, reject) => {
       try {
         const tx = db.transaction(STORE, 'readwrite');
         tx.objectStore(STORE).put(record);
         tx.oncomplete = () => resolve(true);
-        tx.onerror = () => reject(tx.error || new Error('Device lock save nahi hua.'));
-        tx.onabort = () => reject(tx.error || new Error('Device lock save cancel ho gaya.'));
+        tx.onerror = () => reject(tx.error || new Error('The device lock was not saved.'));
+        tx.onabort = () => reject(tx.error || new Error('Saving the device lock was cancelled.'));
       } catch (err) { reject(err); }
     });
   }
   async function deleteConfig(username) {
     const db = await openDb();
-    if (!db) throw new Error('Device storage open nahi ho pa raha.');
+    if (!db) throw new Error('Device storage cannot be opened.');
     return new Promise((resolve, reject) => {
       try {
         const tx = db.transaction(STORE, 'readwrite');
         tx.objectStore(STORE).delete(String(username || '').trim().toLowerCase());
         tx.oncomplete = () => resolve(true);
-        tx.onerror = () => reject(tx.error || new Error('Device lock disable nahi hua.'));
+        tx.onerror = () => reject(tx.error || new Error('The device lock was not disabled.'));
       } catch (err) { reject(err); }
     });
   }
@@ -122,49 +122,49 @@ window.FF = window.FF || {};
   function validateClientData(raw, expectedType, challenge) {
     let data;
     try { data = JSON.parse(new TextDecoder().decode(raw)); }
-    catch (_) { throw new Error('Device verification response invalid hai.'); }
-    if (data.type !== expectedType) throw new Error('Device verification type match nahi hua.');
-    if (data.challenge !== base64url(challenge)) throw new Error('Security challenge match nahi hua. Dobara try karein.');
-    if (data.origin !== location.origin || data.crossOrigin === true) throw new Error('Device verification origin match nahi hua.');
+    catch (_) { throw new Error('The device verification response is invalid.'); }
+    if (data.type !== expectedType) throw new Error('The device verification type did not match.');
+    if (data.challenge !== base64url(challenge)) throw new Error('The security challenge did not match. Try again.');
+    if (data.origin !== location.origin || data.crossOrigin === true) throw new Error('The device verification origin did not match.');
     return data;
   }
   function derToP1363(signature) {
     const input = toBytes(signature);
     if (input.length === 64) return input;
-    if (input.length < 8 || input[0] !== 0x30) throw new Error('Device signature format unsupported hai.');
+    if (input.length < 8 || input[0] !== 0x30) throw new Error('The device signature format is unsupported.');
     let at = 1;
     const readLength = () => {
       const first = input[at++];
       if (first < 0x80) return first;
       const count = first & 0x7f;
-      if (!count || count > 2 || at + count > input.length) throw new Error('Device signature length invalid hai.');
+      if (!count || count > 2 || at + count > input.length) throw new Error('The device signature length is invalid.');
       let length = 0;
       for (let i = 0; i < count; i++) length = length * 256 + input[at++];
       return length;
     };
     const sequenceLength = readLength();
-    if (at + sequenceLength !== input.length || input[at++] !== 0x02) throw new Error('Device signature sequence invalid hai.');
+    if (at + sequenceLength !== input.length || input[at++] !== 0x02) throw new Error('The device signature sequence is invalid.');
     const readInteger = () => {
       const length = readLength();
       let value = input.slice(at, at + length); at += length;
       while (value.length > 32 && value[0] === 0) value = value.slice(1);
-      if (!value.length || value.length > 32) throw new Error('Device signature integer invalid hai.');
+      if (!value.length || value.length > 32) throw new Error('The device signature integer is invalid.');
       const result = new Uint8Array(32);
       result.set(value, 32 - value.length);
       return result;
     };
     const r = readInteger();
-    if (input[at++] !== 0x02) throw new Error('Device signature second integer missing hai.');
+    if (input[at++] !== 0x02) throw new Error('The second integer of the device signature is missing.');
     const s = readInteger();
-    if (at !== input.length) throw new Error('Device signature trailing data invalid hai.');
+    if (at !== input.length) throw new Error('The device signature trailing data is invalid.');
     return concatBytes(r, s);
   }
   async function createDeviceCredential(user) {
     if (!(await platformAuthenticatorAvailable())) {
-      throw new Error('Is phone/browser me platform biometric authenticator available nahi hai. Updated Chrome/Safari aur HTTPS use karein.');
+      throw new Error('No platform biometric authenticator is available on this phone/browser. Use an updated Chrome/Safari and HTTPS.');
     }
     const username = usernameOf(user);
-    if (!username) throw new Error('Signed-in account identify nahi hua.');
+    if (!username) throw new Error('The signed-in account was not identified.');
     const challenge = randomBytes(32);
     let credential;
     try {
@@ -178,19 +178,19 @@ window.FF = window.FF || {};
         timeout: 60000
       } });
     } catch (err) {
-      if (err && err.name === 'NotAllowedError') throw new Error('Biometric setup cancel hua ya device screen lock available nahi hai.');
+      if (err && err.name === 'NotAllowedError') throw new Error('Biometric setup was cancelled or no device screen lock is available.');
       throw err;
     }
     if (!credential || !credential.response || typeof credential.response.getPublicKey !== 'function') {
-      throw new Error('Browser local public key expose nahi karta. Updated Android Chrome / iOS Safari try karein.');
+      throw new Error('The browser does not expose the local public key. Try an updated Android Chrome / iOS Safari.');
     }
     if (credential.authenticatorAttachment && credential.authenticatorAttachment !== 'platform') {
-      throw new Error('Phone ka built-in biometric authenticator select karein, external security key nahi.');
+      throw new Error('Select the phone built-in biometric authenticator, not an external security key.');
     }
     validateClientData(credential.response.clientDataJSON, 'webauthn.create', challenge);
     const publicKey = credential.response.getPublicKey();
     const algorithm = credential.response.getPublicKeyAlgorithm();
-    if (!publicKey || algorithm !== -7) throw new Error('Device ne supported P-256 / ES256 key nahi diya.');
+    if (!publicKey || algorithm !== -7) throw new Error('The device did not provide a supported P-256 / ES256 key.');
     await crypto.subtle.importKey('spki', publicKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
     const record = {
       username: username,
@@ -207,8 +207,8 @@ window.FF = window.FF || {};
     return record;
   }
   async function verifyDeviceCredential(config) {
-    if (!config || !config.enabled || config.algorithm !== 'ES256') throw new Error('Device lock configuration missing hai.');
-    if (!window.isSecureContext || !navigator.credentials || !crypto.subtle) throw new Error('Secure device verification available nahi hai.');
+    if (!config || !config.enabled || config.algorithm !== 'ES256') throw new Error('The device lock configuration is missing.');
+    if (!window.isSecureContext || !navigator.credentials || !crypto.subtle) throw new Error('Secure device verification is not available.');
     const challenge = randomBytes(32);
     let credential;
     try {
@@ -220,25 +220,25 @@ window.FF = window.FF || {};
         timeout: 60000
       } });
     } catch (err) {
-      if (err && err.name === 'NotAllowedError') throw new Error('Unlock cancel hua. Fingerprint / Face ID ya device PIN se dobara try karein.');
+      if (err && err.name === 'NotAllowedError') throw new Error('Unlock was cancelled. Try again with fingerprint / Face ID or the device PIN.');
       throw err;
     }
-    if (!credential || !credential.response) throw new Error('Device verification response nahi mila.');
-    if (!equalBytes(credential.rawId, unbase64url(config.credentialId))) throw new Error('Ye device credential registered account se match nahi karti.');
+    if (!credential || !credential.response) throw new Error('No device verification response received.');
+    if (!equalBytes(credential.rawId, unbase64url(config.credentialId))) throw new Error('This device credential does not match the registered account.');
     const response = credential.response;
     validateClientData(response.clientDataJSON, 'webauthn.get', challenge);
     const authData = toBytes(response.authenticatorData);
-    if (authData.length < 37) throw new Error('Authenticator data incomplete hai.');
+    if (authData.length < 37) throw new Error('The authenticator data is incomplete.');
     const expectedRpHash = await digest(new TextEncoder().encode(config.rpId));
-    if (!equalBytes(authData.slice(0, 32), expectedRpHash)) throw new Error('Credential app domain se match nahi karti.');
+    if (!equalBytes(authData.slice(0, 32), expectedRpHash)) throw new Error('The credential does not match the app domain.');
     const flags = authData[32];
-    if (!(flags & 0x01)) throw new Error('Device presence confirm nahi hui.');
-    if (!(flags & 0x04)) throw new Error('Device ne biometric / screen-lock verification confirm nahi ki.');
+    if (!(flags & 0x01)) throw new Error('Device presence was not confirmed.');
+    if (!(flags & 0x04)) throw new Error('The device did not confirm biometric / screen-lock verification.');
     const publicKey = await crypto.subtle.importKey('spki', unbase64url(config.publicKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
     const clientHash = await digest(response.clientDataJSON);
     const signedData = concatBytes(authData, clientHash);
     const valid = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey, derToP1363(response.signature), signedData);
-    if (!valid) throw new Error('Device signature verify nahi hui. Password se login karke biometric setup dobara karein.');
+    if (!valid) throw new Error('The device signature was not verified. Log in with your password and set up biometrics again.');
     config.lastUsedAt = new Date().toISOString();
     writeConfig(config).catch(() => {});
     return true;
@@ -284,7 +284,7 @@ window.FF = window.FF || {};
     unlockButton.addEventListener('click', async () => {
       unlockButton.disabled = true;
       unlockButton.textContent = 'Verifying…';
-      message.textContent = 'Phone authenticator se verification ho rahi hai…';
+      message.textContent = 'Verifying with the phone authenticator…';
       try {
         await verifyDeviceCredential(config);
         state.locked = false;
@@ -295,7 +295,7 @@ window.FF = window.FF || {};
         if (navigator.vibrate) navigator.vibrate(12);
         finishUnlock();
       } catch (err) {
-        message.textContent = String(err && err.message || 'Unlock nahi hua. Dobara try karein.');
+        message.textContent = String(err && err.message || 'Unlock failed. Try again.');
         unlockButton.disabled = false;
         unlockButton.textContent = 'Unlock with device';
       }
@@ -303,15 +303,15 @@ window.FF = window.FF || {};
     $('[data-nsec-password]', el).addEventListener('click', async () => {
       const button = $('[data-nsec-password]', el);
       if (navigator.onLine === false) {
-        message.textContent = 'Password sign-in ke liye internet connect karein. Offline me sirf device unlock available hai.';
+        message.textContent = 'Connect to the internet for password sign-in. Offline, only device unlock is available.';
         return;
       }
       button.disabled = true;
-      message.textContent = 'Secure password sign-in khol rahe hain…';
+      message.textContent = 'Opening secure password sign-in…';
       try {
         await FF.auth.logout();
       } catch (err) {
-        message.textContent = String(err && err.message || 'Password sign-in open nahi hua.');
+        message.textContent = String(err && err.message || 'Password sign-in did not open.');
         button.disabled = false;
       }
     });
@@ -448,7 +448,7 @@ window.FF = window.FF || {};
           state.config = null;
           await redraw('');
           if (FF.util && FF.util.toast) FF.util.toast('Device lock disabled on this browser.', 'ok');
-        } catch (err) { await redraw(String(err && err.message || 'Device lock disable nahi hua.')); }
+        } catch (err) { await redraw(String(err && err.message || 'The device lock was not disabled.')); }
       }
     });
     overlay.addEventListener('change', async (event) => {
@@ -461,7 +461,7 @@ window.FF = window.FF || {};
         await writeConfig(config);
         state.config = config;
         if (FF.util && FF.util.toast) FF.util.toast('Auto-lock timing saved ✓', 'ok');
-      } catch (err) { await redraw(String(err && err.message || 'Auto-lock timing save nahi hua.')); }
+      } catch (err) { await redraw(String(err && err.message || 'The auto-lock timing was not saved.')); }
     });
     const grip = $('.nsec-grab', overlay);
     const card = $('.nsec-panel-card', overlay);
@@ -506,12 +506,12 @@ window.FF = window.FF || {};
       const verb = String(method || 'GET').toUpperCase();
       const readOnly = verb === 'GET' || (verb === 'POST' && readOnlyPost.test(String(path || '')));
       if (navigator.onLine === false && !readOnly) {
-        const error = new Error('Offline read-only mode: internet reconnect hone tak request ya update submit nahi hogi.');
+        const error = new Error('Offline read-only mode: requests or updates will not be submitted until the internet reconnects.');
         error.name = 'OfflineWriteBlockedError';
         error.offline = true;
         if (Date.now() - state.lastOfflineToast > 4000) {
           state.lastOfflineToast = Date.now();
-          if (FF.util && FF.util.toast) FF.util.toast('📴 Offline mode: saved reports dekh sakte hain; requests aur updates reconnect hone tak band hain.', 'warn');
+          if (FF.util && FF.util.toast) FF.util.toast('📴 Offline mode: you can view saved reports; requests and updates are off until you reconnect.', 'warn');
         }
         return Promise.reject(error);
       }
@@ -550,7 +550,7 @@ window.FF = window.FF || {};
       if (!user) return false;
       const config = await readConfig(usernameOf(user));
       if (!config || !config.enabled) {
-        if (FF.util && FF.util.toast) FF.util.toast('Pehle Device security enable karein.', 'warn');
+        if (FF.util && FF.util.toast) FF.util.toast('Enable Device security first.', 'warn');
         return false;
       }
       state.config = config;

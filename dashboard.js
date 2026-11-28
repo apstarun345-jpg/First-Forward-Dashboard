@@ -20,7 +20,7 @@ FF.pages = FF.pages || {};
   // ---- 🧮 multi-sheet Excel bundle: poora workspace ek file me ----
   async function exportBundle(btn) {
     if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
-    btn.disabled = true; const label = btn.textContent; btn.textContent = '⏳ Bundle ban raha hai…';
+    btn.disabled = true; const label = btn.textContent; btn.textContent = '⏳ Building the bundle…';
     try {
       const daily = await S.need('daily');
       const [stock, stockAgents, report] = await Promise.all([
@@ -66,17 +66,17 @@ FF.pages = FF.pages || {};
     const shareOn = !FF.config.feat || FF.config.feat('share') !== false;
     const voiceOn = !FF.config.feat || FF.config.feat('voiceSummary') !== false;
     root.innerHTML = `<div class="page-head"><div><h1>📊 Dashboard</h1><p class="sub">Summary · EIR issuance + StockDataa inventory · VC4 vs Commercial</p></div>
-      <div class="head-actions">${shareOn ? '<button class="btn" id="db-wa" title="Current numbers WhatsApp par bhejo">📤 WhatsApp</button>' : ''}${voiceOn ? '<button class="btn" id="db-voice" title="Aaj ke numbers Hindi me bol kar sunao (browser TTS) — dobara click = band">🔊 Suno</button>' : ''}<button class="btn" id="db-bundle" title="Monthly + Daily + Stock + REPORT + GV — sab ek xlsx me">⬇ Excel bundle</button><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
+      <div class="head-actions">${shareOn ? '<button class="btn" id="db-wa" title="Current numbers Send on WhatsApp">📤 WhatsApp</button>' : ''}${voiceOn ? '<button class="btn" id="db-voice" title="Aaj ke numbers Hindi me bol kar sunao (browser TTS) — dobara click = band">🔊 Suno</button>' : ''}<button class="btn" id="db-bundle" title="Monthly + Daily + Stock + REPORT + GV — sab ek xlsx me">⬇ Excel bundle</button><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
       <div id="db-targetbar"></div>
-      <div id="db-body">${U.spinner('Data loading… (pehli baar 5-10 sec lag sakte hain)')}</div>`;
+      <div id="db-body">${U.spinner('Data loading… (the first time it can take 5-10 sec)')}</div>`;
     const bundleBtn = U.$('#db-bundle', root);
     if (bundleBtn) bundleBtn.addEventListener('click', () => exportBundle(bundleBtn));
     // 🗣️ Voice summary (features.voiceSummary) — speechSynthesis, koi server call nahi
     const voiceBtn = U.$('#db-voice', root);
     if (voiceBtn) voiceBtn.addEventListener('click', () => {
-      if (!('speechSynthesis' in window)) return U.toast('Is browser/OS me voice supported nahi hai', 'err');
+      if (!('speechSynthesis' in window)) return U.toast('Voice is not supported in this browser/OS', 'err');
       if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); voiceBtn.classList.remove('on'); return; }
-      if (!voiceText) return U.toast('Data abhi load ho raha hai — thodi der baad', 'warn');
+      if (!voiceText) return U.toast('Data is loading — in a while', 'warn');
       const u = new SpeechSynthesisUtterance(voiceText);
       const vs = window.speechSynthesis.getVoices() || [];
       const v = vs.find((x) => /^hi/i.test(x.lang)) || vs.find((x) => /en-IN/i.test(x.lang)) || vs.find((x) => /^en/i.test(x.lang));
@@ -111,18 +111,18 @@ FF.pages = FF.pages || {};
         const daysInMonth = new Date(ist.getFullYear(), ist.getMonth() + 1, 0).getDate();
         const expected = totalTarget * (day / daysInMonth);
         const pct = totalTarget > 0 ? Math.round((achieved / totalTarget) * 100) : 0;
-        const pace = achieved >= expected ? '🟢 pace theek hai' : achieved >= expected * 0.6 ? '🟡 thoda peeche hai' : '🔴 40%+ peeche';
+        const pace = achieved >= expected ? '🟢 pace is fine' : achieved >= expected * 0.6 ? '🟡 slightly behind' : '🔴 40%+ peeche';
         const daysLeft = daysInMonth - day;
         const needPerDay = daysLeft > 0 && achieved < totalTarget ? Math.ceil((totalTarget - achieved) / daysLeft) : 0;
         const fill = Math.max(2, Math.min(100, pct));
         const tone = achieved >= expected ? 'ok' : achieved >= expected * 0.6 ? 'mid' : 'bad';
         const box = U.$('#db-targetbar', root);
         if (box) {
-          box.innerHTML = `<a class="target-bar ${tone}" href="#/targets" title="Targets page — agent-wise target do / progress dekho">
+          box.innerHTML = `<a class="target-bar ${tone}" href="#/targets" title="Targets page — set agent-wise targets / view progress">
             <span class="tb-ico">🎯</span>
             <span class="tb-main"><span class="tb-line"><b>Target ${U.labelYM ? U.labelYM(ym) : ym}</b> · <b>${U.fmt(achieved)}</b> / ${U.fmt(totalTarget)} (${pct}%) · day ${day}/${daysInMonth} <span class="tb-status">${pace}</span></span>
             <span class="tb-track"><span class="tb-fill" style="width:${fill}%"></span></span></span>
-            <span class="tb-right dim small">${needPerDay ? `≈ ${U.fmt(needPerDay)}/din chahiye · ` : ''}${daysLeft} din baaki →</span></a>`;
+            <span class="tb-right dim small">${needPerDay ? `≈ ${U.fmt(needPerDay)}/day needed · ` : ''}${daysLeft} days left →</span></a>`;
         }
       } catch { /* target bar optional */ }
     })();
@@ -148,7 +148,7 @@ FF.pages = FF.pages || {};
 
     const monthsList = M.months(daily);
     const latest = M.latestDate(daily);
-    if (!latest) { body.innerHTML = U.errorBox(new Error('EIR sheet me koi ISSUE_DATE nahi mili.')); return; }
+    if (!latest) { body.innerHTML = U.errorBox(new Error('No ISSUE_DATE was found in the EIR sheet.')); return; }
     const cur = U.ymKey(latest);
     const last = U.prevMonthKey(cur);
     const curS = M.summary(daily, cur);
@@ -201,10 +201,10 @@ FF.pages = FF.pages || {};
       kpi('g6', `Projected Month-End · ${cm}`, '🎯', U.fmt(curS.projected), `${U.deltaHtml(U.growth(curS.projected, lastFull.total))} vs ${lm} full (${U.fmt(lastFull.total)})`, null, sparkOf(monthlyTotals)),
       kpi('g7', 'Replacements · MTD', '🔁', U.fmt(curS.replacement), `${U.fmtPct(U.pctOf(curS.replacement, curS.total))} of total · ${U.deltaHtml(U.growth(curS.replacement, lastMtd.replacement))} vs ${lm}`, null, sparkOf(replSeries)),
       kpi('g8', 'Chassis / Wrong VRN · MTD', '🧩', `${U.fmt(curS.chassis)} <small>/ ${U.fmt(curS.wrongVrn)}</small>`, `Chassis ${U.fmtPct(U.pctOf(curS.chassis, curS.total))} · Wrong VRN ${U.fmtPct(U.pctOf(curS.wrongVrn, curS.total), 2)}`),
-      kpi('g9', 'Stock in Field', '📦', stock ? U.fmt(stockTotal) : '—', stock ? `VC4 <b>${U.fmt(stockVc4)}</b> · Commercial <b>${U.fmt(stockComm)}</b> · ${curS.avgPerDay ? `${U.fmt(stockTotal / curS.avgPerDay)} days cover` : ''}` : 'StockDataa load nahi hua'),
-      kpi('g10', 'Active Agents · MTD', '🧑‍💼', agents ? U.fmt(activeCur) : '—', agents ? `FF <b>${U.fmt(ffAgents)}</b> · GV <b>${U.fmt(gvAgents)}</b> · ${U.deltaHtml(U.growth(activeCur, activeLast), { decimals: 0 })} vs ${lm} (${U.fmt(activeLast)})` : 'Agent data load nahi hua'),
+      kpi('g9', 'Stock in Field', '📦', stock ? U.fmt(stockTotal) : '—', stock ? `VC4 <b>${U.fmt(stockVc4)}</b> · Commercial <b>${U.fmt(stockComm)}</b> · ${curS.avgPerDay ? `${U.fmt(stockTotal / curS.avgPerDay)} days cover` : ''}` : 'StockDataa did not load'),
+      kpi('g10', 'Active Agents · MTD', '🧑‍💼', agents ? U.fmt(activeCur) : '—', agents ? `FF <b>${U.fmt(ffAgents)}</b> · GV <b>${U.fmt(gvAgents)}</b> · ${U.deltaHtml(U.growth(activeCur, activeLast), { decimals: 0 })} vs ${lm} (${U.fmt(activeLast)})` : 'Agent data did not load'),
       kpi('g11', 'GV Partner Share · MTD', '🤝', U.fmtPct(U.pctOf(curS.gv, curS.total), 0), `GV <b>${U.fmt(curS.gv)}</b> · First Forward <b>${U.fmt(curS.ff)}</b>`),
-      kpi('g12', 'Activated / Hotlisted · MTD', '✅', status ? `${U.fmtPct(U.pctOf(activated, statusTotal), 0)} <small>/ ${U.fmtPct(U.pctOf(hotlisted, statusTotal))}</small>` : '—', status ? `Activated <b>${U.fmt(activated)}</b> · Hotlisted <b>${U.fmt(hotlisted)}</b>` : 'Status data load nahi hua')
+      kpi('g12', 'Activated / Hotlisted · MTD', '✅', status ? `${U.fmtPct(U.pctOf(activated, statusTotal), 0)} <small>/ ${U.fmtPct(U.pctOf(hotlisted, statusTotal))}</small>` : '—', status ? `Activated <b>${U.fmt(activated)}</b> · Hotlisted <b>${U.fmt(hotlisted)}</b>` : 'Status data did not load')
     ];
 
     // 🗓 Same-day-last-week (Features → weekCompare): latest data din vs usi weekday ka pichhla haf
@@ -320,7 +320,7 @@ FF.pages = FF.pages || {};
       lowStockKey = `${cur}|${critical.slice(0, 25).map((c) => `${c.name}:${Math.round(c.cover)}`).join(',')}`;
       let dismissed = ''; try { dismissed = localStorage.getItem('ff_lowstock_dismissed') || ''; } catch {}
       if (critical.length && dismissed !== lowStockKey) {
-        lowStockHtml = `<section class="card low-stock"><div class="card-head"><h3>🚨 Low VC4 stock alert <span class="dim">· ${critical.length} agents ka cover ${t.coverRed} din se kam</span></h3><div class="card-right"><a class="btn small primary" href="#/stock">📦 Stock page →</a><button class="btn small" id="ls-dismiss" title="Data change hone par alert wapas aayega">✕ Dismiss</button></div></div>
+        lowStockHtml = `<section class="card low-stock"><div class="card-head"><h3>🚨 Low VC4 stock alert <span class="dim">· ${critical.length} agents ka cover ${t.coverRed} din se kam</span></h3><div class="card-right"><a class="btn small primary" href="#/stock">📦 Stock page →</a><button class="btn small" id="ls-dismiss" title="The alert will return when the data changes">✕ Dismiss</button></div></div>
         <div class="card-body"><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th>TL</th><th class="num">VC4 stock</th><th class="num">MTD issued</th><th class="num">Cover (din)</th></tr></thead><tbody>${critical.slice(0, 8).map((c) => `<tr class="clickable" data-ls-agent="${esc(c.name)}"><td><b>${esc(c.name)}</b></td><td>${esc(FF.config.isExcludedTl(c.tl) ? FF.config.directLabel({ tlName: c.tl }, 'ff') : c.tl)}</td><td class="num">${U.fmt(c.vc4)}</td><td class="num">${U.fmt(c.iss)}</td><td class="num"><span class="badge red">🔴 ${U.fmt(c.cover, 1)}</span></td></tr>`).join('')}</tbody></table></div>
         <p class="dim small">Cover = VC4 stock ÷ avg daily issuance (MTD). In agents ko dispatch priority do — row click karke agent ka stock dekho. ${critical.length > 8 ? `(+${critical.length - 8} aur)` : ''}</p></div></section>`;
       }

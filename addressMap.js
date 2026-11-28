@@ -3,7 +3,7 @@
    • 📍 Meri location (live) + "Mere paas" — sabse nazdeek agents km ke saath
    • Cluster (rang = active / inactive), ek hi pincode ke kai agents → spiderfy
    • Filters: status · channel · TL · search (pincode / naam / mobile / ID) → flyTo
-   • Side list = map me jo dikh raha hai; popup me 📞 Call · 💬 WhatsApp · 🧭 Raasta · 📋 Copy
+   • Side list = map me jo dikh raha hai; popup me 📞 Call · 💬 WhatsApp · 🧭 Route · 📋 Copy
    Data: /api/address-book?geo=1 (pincode → lat/lng) + agentsOverview (active status). */
 window.FF = window.FF || {};
 (function (FF) {
@@ -14,14 +14,14 @@ window.FF = window.FF || {};
   function needLeaflet() {
     if (window.L && window.L.markerClusterGroup) return Promise.resolve(window.L);
     if (leafletP) return leafletP;
-    const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Map library load nahi hui')); document.head.appendChild(s); });
+    const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('The map library did not load')); document.head.appendChild(s); });
     if (!document.getElementById('ff-leaflet-css')) { const l = document.createElement('link'); l.id = 'ff-leaflet-css'; l.rel = 'stylesheet'; l.href = `./vendor-leaflet.css${assetV('vendor-leaflet')}`; document.head.appendChild(l); }
     leafletP = js(`./vendor-leaflet.js${assetV('vendor-leaflet')}`).then(() => js(`./vendor-leaflet-cluster.js${assetV('vendor-leaflet-cluster')}`)).then(() => window.L).catch((e) => { leafletP = null; throw e; });
     return leafletP;
   }
   const inIndia = (g) => !!g && g[0] >= 6 && g[0] <= 37.5 && g[1] >= 68 && g[1] <= 98;
   const km = (a, b) => { const R = 6371, r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
-  const ST = { active: ['Active', '#16a34a', '🟢'], in1: ['Inactive · is mahine', '#f59e0b', '🟠'], in2: ['Inactive · 2 mahine', '#ef4444', '🔴'], none: ['Status nahi', '#64748b', '⚪'] };
+  const ST = { active: ['Active', '#16a34a', '🟢'], in1: ['Inactive · this month', '#f59e0b', '🟠'], in2: ['Inactive · 2 months', '#ef4444', '🔴'], none: ['No status', '#64748b', '⚪'] };
   const ALL_STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'The Dadra and Nagar Haveli and Daman and Diu', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
   const shortSt = (x) => (x === 'The Dadra and Nagar Haveli and Daman and Diu' ? 'Dadra NH & Daman Diu' : x === 'Andaman and Nicobar Islands' ? 'Andaman & Nicobar' : String(x || '—'));
   const fmtKm = (d) => (d < 1 ? `${Math.round(d * 1000)} m` : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`);
@@ -38,12 +38,12 @@ window.FF = window.FF || {};
           <select id="amx-ch" class="input"><option value="all">Sab channel</option><option value="ff">🟦 FF</option><option value="gv">🟩 GV</option></select>
           <select id="amx-tl" class="input"><option value="">Sab TL</option></select>
           <button class="amx-btn loc" id="amx-me" title="Meri current location">📍 Meri location</button>
-          <button class="amx-btn" id="amx-side" title="List dikhao / chhupao">☰ List</button>
-          <button class="amx-btn" id="amx-fs" title="Badi screen / wapas">⛶</button>
-          <button class="amx-btn close" id="amx-x" title="Band karo (Esc)">✕</button>
+          <button class="amx-btn" id="amx-side" title="Show / hide the list">☰ List</button>
+          <button class="amx-btn" id="amx-fs" title="Large screen / back">⛶</button>
+          <button class="amx-btn close" id="amx-x" title="Close (Esc)">✕</button>
         </div></div>
       <div class="amx-chips" id="amx-chips"></div>
-      <div class="amx-body"><div id="amx-map" class="amx-map"><div class="amx-loading">${U.spinner ? U.spinner('Map + agents load ho rahe hain…') : 'Load…'}</div></div>
+      <div class="amx-body"><div id="amx-map" class="amx-map"><div class="amx-loading">${U.spinner ? U.spinner('Map + agents loading…') : 'Load…'}</div></div>
         <aside class="amx-side" id="amx-panel"><div class="amx-sh"><div class="amx-tabs"><button class="on" data-tab="view">👁 Map me</button><button data-tab="state">🏳 States</button><button data-tab="near">📍 Paas</button><button data-tab="bad">⚠ Galat pin</button></div><small id="amx-cnt" class="dim"></small></div><div class="amx-list" id="amx-list"></div></aside></div>`;
     (o.host || document.body).appendChild(ov);
     if (!o.host) document.documentElement.classList.add('amx-lock');
@@ -81,7 +81,7 @@ window.FF = window.FF || {};
     L.control.layers(layers, null, { position: 'topright', collapsed: false }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     const fitBtn = L.control({ position: 'bottomright' });
-    fitBtn.onAdd = () => { const b = L.DomUtil.create('button', 'amx-fab'); b.title = 'Sab agents dikhao'; b.innerHTML = '⌖'; L.DomEvent.on(b, 'click', (e) => { L.DomEvent.stop(e); fitAll(); }); return b; };
+    fitBtn.onAdd = () => { const b = L.DomUtil.create('button', 'amx-fab'); b.title = 'Show all agents'; b.innerHTML = '⌖'; L.DomEvent.on(b, 'click', (e) => { L.DomEvent.stop(e); fitAll(); }); return b; };
     fitBtn.addTo(map);
 
     const tls = [...new Set(rows.map((r) => r.tl).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -96,7 +96,7 @@ window.FF = window.FF || {};
         <div class="amx-pr"><span class="amx-st" style="--c:${s[1]}">${s[2]} ${s[0]}</span>${r.last ? ` <small>· last ${esc(r.last)}</small>` : ''}</div>
         ${r.id ? `<div class="amx-pr"><small>ID</small> <b>${esc(r.id)}</b></div>` : ''}${r.tl ? `<div class="amx-pr"><small>TL</small> ${esc(r.tl)}</div>` : ''}
         <div class="amx-pr addr">📍 ${esc(r.address || '')} <b>${esc(r.pincode || '')}</b>${r.g ? `<br><small>${esc(r.g[2] || '')}, ${esc(r.g[3] || '')}${dist}</small>` : ''}</div>
-        <div class="amx-pa">${mob ? `<a class="c" href="tel:${mob}">📞 Call</a><a class="w" target="_blank" rel="noopener" href="https://wa.me/91${mob}">💬 WhatsApp</a>` : ''}${r.g ? `<a class="d" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1${me ? `&origin=${me[0]},${me[1]}` : ''}&destination=${encodeURIComponent(`${r.address || ''} ${r.pincode || ''}`.trim() || `${r.g[0]},${r.g[1]}`)}">🧭 Raasta</a>` : ''}<button type="button" class="p" data-amx-copy="${esc(`${r.name}\n${mob}\n${r.address || ''}${r.pincode && !String(r.address || '').includes(r.pincode) ? ' ' + r.pincode : ''}`)}">📋 Copy</button></div></div>`;
+        <div class="amx-pa">${mob ? `<a class="c" href="tel:${mob}">📞 Call</a><a class="w" target="_blank" rel="noopener" href="https://wa.me/91${mob}">💬 WhatsApp</a>` : ''}${r.g ? `<a class="d" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1${me ? `&origin=${me[0]},${me[1]}` : ''}&destination=${encodeURIComponent(`${r.address || ''} ${r.pincode || ''}`.trim() || `${r.g[0]},${r.g[1]}`)}">🧭 Route</a>` : ''}<button type="button" class="p" data-amx-copy="${esc(`${r.name}\n${mob}\n${r.address || ''}${r.pincode && !String(r.address || '').includes(r.pincode) ? ' ' + r.pincode : ''}`)}">📋 Copy</button></div></div>`;
     };
     const tone = (sts) => (sts.includes('active') ? 'green' : sts.includes('in1') ? 'amber' : sts.includes('in2') ? 'red' : 'gray');
     let markers = new Map();
@@ -117,7 +117,7 @@ window.FF = window.FF || {};
       map.addLayer(cluster);
       const all = filtered(), n = { all: 0, active: 0, inactive: 0, none: 0 };
       rows.filter((r) => (!$('#amx-tl').value || r.tl === $('#amx-tl').value) && ($('#amx-ch').value === 'all' || r.channel === $('#amx-ch').value)).forEach((r) => { n.all++; if (r.st === 'active') n.active++; else if (r.st === 'in1' || r.st === 'in2') n.inactive++; else n.none++; });
-      $('#amx-chips').innerHTML = [['all', `Sab ${n.all}`, ''], ['active', `🟢 Active ${n.active}`, 'g'], ['inactive', `🔴 Inactive ${n.inactive}`, 'r'], ['none', `⚪ Status nahi ${n.none}`, 'n']].map(([k, l, c]) => `<button type="button" class="amx-chip ${c}${want === k ? ' on' : ''}" data-want="${k}">${l}</button>`).join('') + `<span class="amx-legend"><i style="--c:#16a34a"></i>Active <i style="--c:#f59e0b"></i>This month inactive <i style="--c:#ef4444"></i>2 mahine <i style="--c:#64748b"></i>Status nahi · <b>🟦</b> FF <b>🟩</b> GV ring</span>`;
+      $('#amx-chips').innerHTML = [['all', `Sab ${n.all}`, ''], ['active', `🟢 Active ${n.active}`, 'g'], ['inactive', `🔴 Inactive ${n.inactive}`, 'r'], ['none', `⚪ No status ${n.none}`, 'n']].map(([k, l, c]) => `<button type="button" class="amx-chip ${c}${want === k ? ' on' : ''}" data-want="${k}">${l}</button>`).join('') + `<span class="amx-legend"><i style="--c:#16a34a"></i>Active <i style="--c:#f59e0b"></i>This month inactive <i style="--c:#ef4444"></i>2 months <i style="--c:#64748b"></i>No status · <b>🟦</b> FF <b>🟩</b> GV ring</span>`;
       $('#amx-sub').textContent = `${U.fmt(list.length)} agents map par · ${new Set(list.map((r) => r.g[3])).size} / ${ALL_STATES.length} states · ${U.fmt(new Set(list.map((r) => r.pincode)).size)} pincode${all.length - list.length ? ` · ${all.length - list.length} ka pincode galat` : ''}`;
       if (fit) fitAll();
       paintList();
@@ -127,12 +127,12 @@ window.FF = window.FF || {};
     function paintList() {
       const host = $('#amx-list'); let list = [];
       if (tab === 'view') { const b = map.getBounds(); list = filtered().filter((r) => r.g && b.contains([r.g[0], r.g[1]])); if (me) list.sort((a, b2) => km(me, a.g) - km(me, b2.g)); else list.sort((a, b2) => String(a.name).localeCompare(String(b2.name))); }
-      else if (tab === 'near') { if (!me) { host.innerHTML = '<div class="amx-empty">📍 Pehle <b>Meri location</b> dabao — phir sabse paas wale agents km ke saath yahan aayenge.</div>'; $('#amx-cnt').textContent = ''; return; } list = filtered().filter((r) => r.g).sort((a, b2) => km(me, a.g) - km(me, b2.g)).slice(0, 60); }
+      else if (tab === 'near') { if (!me) { host.innerHTML = '<div class="amx-empty">📍 First <b>Meri location</b> press — then the nearest agents will appear here with km.</div>'; $('#amx-cnt').textContent = ''; return; } list = filtered().filter((r) => r.g).sort((a, b2) => km(me, a.g) - km(me, b2.g)).slice(0, 60); }
       else if (tab === 'state') { paintStates(host); return; }
       else list = filtered().filter((r) => !r.g);
       $('#amx-cnt').textContent = `${U.fmt(list.length)} agents`;
-      host.innerHTML = list.slice(0, 250).map((r, i) => { const s = ST[r.st] || ST.none; return `<div class="amx-li ${r.channel}" data-li="${i}"><i class="dot" style="--c:${s[1]}"></i><div><b>${esc(r.name)}</b><small>${esc(r.id || '')}${r.tl ? ` · ${esc(r.tl)}` : ''}</small><small>📍 ${r.g ? `${esc(r.g[2] || '')} · ${esc(r.pincode)}` : `pin: <b class="bad">${esc(r.pincode || 'khaali')}</b>`}${me && r.g ? ` · <b class="km">${fmtKm(km(me, r.g))}</b>` : ''}</small></div></div>`; }).join('') || '<div class="amx-empty">Is jagah koi agent nahi — zoom out karo.</div>';
-      host.querySelectorAll('[data-li]').forEach((el) => { el.onclick = () => { const r = list[Number(el.dataset.li)]; if (r && r.g) focus(r); else if (r) U.toast('Is agent ka pincode map me nahi — Agents Address me pincode theek karo', 'warn'); }; });
+      host.innerHTML = list.slice(0, 250).map((r, i) => { const s = ST[r.st] || ST.none; return `<div class="amx-li ${r.channel}" data-li="${i}"><i class="dot" style="--c:${s[1]}"></i><div><b>${esc(r.name)}</b><small>${esc(r.id || '')}${r.tl ? ` · ${esc(r.tl)}` : ''}</small><small>📍 ${r.g ? `${esc(r.g[2] || '')} · ${esc(r.pincode)}` : `pin: <b class="bad">${esc(r.pincode || 'khaali')}</b>`}${me && r.g ? ` · <b class="km">${fmtKm(km(me, r.g))}</b>` : ''}</small></div></div>`; }).join('') || '<div class="amx-empty">No agents at this place — zoom out.</div>';
+      host.querySelectorAll('[data-li]').forEach((el) => { el.onclick = () => { const r = list[Number(el.dataset.li)]; if (r && r.g) focus(r); else if (r) U.toast('This agent pincode is not on the map — fix the pincode in Agents Address', 'warn'); }; });
     }
     // 🏳 v3.125.383 — State-wise: kis state me kitne agents (FF/GV, active/inactive, districts) + jin states me none; state click → districts
     let stSel = '';
@@ -150,7 +150,7 @@ window.FF = window.FF || {};
         $('#amx-cnt').textContent = `${shortSt(stSel)} · ${o ? o.n : 0} agents · ${ds.length} district`;
         host.innerHTML = `<button type="button" class="amx-back" data-stback>← Sab states</button>
           <div class="amx-stsum"><span>🟦 FF <b>${o ? o.ff : 0}</b></span><span>🟩 GV <b>${o ? o.gv : 0}</b></span><span>🟢 Active <b>${o ? o.a : 0}</b></span><span>🔴 Inactive <b>${o ? o.i : 0}</b></span></div>
-          ${ds.map(([dn, dd], i) => `<div class="amx-st-row" data-dist="${i}"><div class="amx-st-n"><b>${esc(dn)}</b><small>${dd.n} agents${dd.a ? ` · 🟢 ${dd.a}` : ''}</small></div><div class="amx-st-bar"><i style="width:${Math.round(dd.n * 100 / Math.max(1, ds[0][1].n))}%"></i></div></div>`).join('') || '<div class="amx-empty">Is state me agent nahi.</div>'}`;
+          ${ds.map(([dn, dd], i) => `<div class="amx-st-row" data-dist="${i}"><div class="amx-st-n"><b>${esc(dn)}</b><small>${dd.n} agents${dd.a ? ` · 🟢 ${dd.a}` : ''}</small></div><div class="amx-st-bar"><i style="width:${Math.round(dd.n * 100 / Math.max(1, ds[0][1].n))}%"></i></div></div>`).join('') || '<div class="amx-empty">No agents in this state.</div>'}`;
         host.querySelectorAll('[data-dist]').forEach((el) => { el.onclick = () => { const dd = ds[Number(el.dataset.dist)][1]; map.fitBounds(dd.pts, { padding: [50, 50], maxZoom: 12 }); }; });
         host.querySelector('[data-stback]').onclick = () => { stSel = ''; paintStates(host); fitAll(); };
         return;
@@ -173,7 +173,7 @@ window.FF = window.FF || {};
       const q = $('#amx-q').value.trim().toLowerCase(); if (!q) return;
       const dg = q.replace(/\D/g, '');
       const hit = filtered().filter((r) => r.g && (r.pincode === dg || String(r.name).toLowerCase().includes(q) || (dg.length >= 5 && String(r.mobile).includes(dg)) || String(r.id).toLowerCase() === q));
-      if (!hit.length) { U.toast('Map par nahi mila (pincode galat ho sakta hai)', 'warn'); return; }
+      if (!hit.length) { U.toast('Not found on the map (the pincode may be wrong)', 'warn'); return; }
       if (hit.length === 1) focus(hit[0]); else map.fitBounds(hit.map((r) => [r.g[0], r.g[1]]), { padding: [60, 60], maxZoom: 13 });
     };
     $('#amx-go').onclick = search;
@@ -181,19 +181,19 @@ window.FF = window.FF || {};
 
     // ---- 📍 meri location (live) ---------------------------------------------------------------
     $('#amx-me').onclick = () => {
-      if (!navigator.geolocation) { U.toast('Is device me location nahi chalti', 'err'); return; }
+      if (!navigator.geolocation) { U.toast('Location does not work on this device', 'err'); return; }
       const b = $('#amx-me'); b.classList.add('busy'); b.textContent = '⏳ Location…';
       let first = true;
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       watchId = navigator.geolocation.watchPosition((p) => {
         me = [p.coords.latitude, p.coords.longitude];
         const acc = Math.max(10, p.coords.accuracy || 50);
-        if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: 'amx-me', html: '<i></i>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map).bindTooltip('📍 Aap yahan ho'); meCircle = L.circle(me, { radius: acc, color: '#2563eb', weight: 1, fillOpacity: 0.12 }).addTo(map); }
+        if (!meMarker) { meMarker = L.marker(me, { icon: L.divIcon({ className: 'amx-me', html: '<i></i>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map).bindTooltip('📍 You are here'); meCircle = L.circle(me, { radius: acc, color: '#2563eb', weight: 1, fillOpacity: 0.12 }).addTo(map); }
         else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(acc); }
         b.classList.remove('busy'); b.classList.add('on'); b.textContent = '📍 Live';
         if (first) { first = false; map.flyTo(me, 11); tab = 'near'; ov.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'near')); ov.classList.remove('noside'); }
         paintList();
-      }, (err) => { b.classList.remove('busy'); b.textContent = '📍 Meri location'; U.toast(err && err.code === 1 ? 'Location ki permission nahi di — browser me Allow karo' : 'Location nahi mili — GPS / internet check karo', 'err'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+      }, (err) => { b.classList.remove('busy'); b.textContent = '📍 Meri location'; U.toast(err && err.code === 1 ? 'No location permission was given — allow it in the browser' : 'Location not found — check GPS / internet', 'err'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
     };
     draw(false);
     const settle = () => { map.invalidateSize(); fitAll(); };

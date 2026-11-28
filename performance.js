@@ -398,11 +398,11 @@ FF.pages = FF.pages || {};
     }
     let idx = -1;
     for (let i = 0; i < Math.min(rows.length, 8); i++) if (rows[i].some((cell) => /agent profile/i.test(cell))) { idx = i; break; }
-    if (idx < 0) throw new Error('REPORT tab ka header (Agent Profile Details…) nahi mila — sheet structure badal gayi?');
+    if (idx < 0) throw new Error('The REPORT tab header (Agent Profile Details…) was not found — did the sheet structure change?');
     resolveSchema(rows[idx], rows[idx + 1] || []);
     state.agents = buildAgents(rows, idx + 2);
     attachBins(state.agents, classBinsIndex()); // EIR 4-way bins (VC4/VC20/VC5+) per agent
-    if (!state.agents.length) throw new Error('REPORT me koi agent row nahi mili.');
+    if (!state.agents.length) throw new Error('No agent row was found in REPORT.');
     state.allTlGroups = buildTlGroups(state.agents, false);
     state.sourceTable = table;
     state.loadedAt = Date.now();
@@ -586,7 +586,7 @@ FF.pages = FF.pages || {};
   }
   function tableHtml(columns, list, s, rowAttr) {
     return `<table class="tbl sticky-first"><thead><tr>${columns.map((c) => `<th class="sortable ${c.num ? 'num' : ''} ${s.key === c.key ? 'sorted' : ''}" data-sort="${c.key}"><span>${esc(c.label)}</span>${s.key === c.key ? `<i>${s.dir === 'asc' ? '▲' : '▼'}</i>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${list.length ? list.map((item) => `<tr ${rowAttr(item)}>${columns.map((c) => `<td class="${c.num ? 'num' : ''}">${c.render(item)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${columns.length}" class="empty">Koi match nahi. Filters clear karke dekho.</td></tr>`}</tbody></table>`;
+      <tbody>${list.length ? list.map((item) => `<tr ${rowAttr(item)}>${columns.map((c) => `<td class="${c.num ? 'num' : ''}">${c.render(item)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${columns.length}" class="empty">No match. Clear the filters and check.</td></tr>`}</tbody></table>`;
   }
 
   // ---- share texts ----------------------------------------------------------------------
@@ -631,7 +631,7 @@ FF.pages = FF.pages || {};
       item.detail.set(detail, (item.detail.get(detail) || 0) + n);
       byClass.set(cls, item);
     }
-    if (!byClass.size) return `<div class="dsec"><h4>🏅 Today’s class-wise tags · ${esc(today)}</h4><p class="dim small">Aaj is agent ke liye EIR me koi tag row nahi mili.</p></div>`;
+    if (!byClass.size) return `<div class="dsec"><h4>🏅 Today’s class-wise tags · ${esc(today)}</h4><p class="dim small">No tag row was found in EIR for this agent today.</p></div>`;
     const rowsHtml = [...byClass.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).map(([cls, v]) => `<tr><td><b>${esc(cls)}</b></td><td class="num"><b>${fmt(v.total)}</b></td><td class="num">${fmt(v.issuance)}</td><td class="num">${fmt(v.replacement)}</td><td>${[...v.detail.entries()].sort((a, b) => b[1] - a[1]).map(([label, n]) => `<span class="today-tag-detail">${esc(label)} · <b>${fmt(n)}</b></span>`).join(' ')}</td></tr>`).join('');
     return `<div class="dsec"><h4>🏅 Today’s class-wise tags · ${esc(today)} <span class="count green">${fmt(U.sum([...byClass.values()], (r) => r.total))}</span></h4><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Tags</th><th class="num">Issuance</th><th class="num">Replacement</th><th>Tag / VRN type</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></div>`;
   }
@@ -689,11 +689,11 @@ FF.pages = FF.pages || {};
   function stockOutDate(stock, rate) {
     if (!(rate > 0) || !(stock > 0)) return null;
     const days = stock / rate;
-    if (!Number.isFinite(days) || days > 400) return null;             // 400 din+ = "kitne mahine", date bekaar
+    if (!Number.isFinite(days) || days > 400) return null;             // 400 din+ = "kitne months", date bekaar
     const d = new Date(); d.setDate(d.getDate() + Math.floor(days));
     return { days, date: d, key: U.dateKey(d), label: `${U.dateKey(d)} (${U.weekday(d)})`, far: days > 60 };
   }
-  /** 📉 "Growth kahan se aa raha hai" — VC4 vs Commercial vs Total + aage kitna aur. */
+  /** 📉 "Where is the growth coming from" — VC4 vs Commercial vs Total + aage kitna aur. */
   function growthBreakdownHtml(rows, title) {
     if (!rows || !rows.length) return '';
     const body = rows.map((r) => `<tr><td><b>${esc(r.label)}</b></td><td class="num">${fmt(r.last)}</td><td class="num"><b>${fmt(r.cur)}</b></td><td class="num">${U.pctHtml(U.growth(r.cur, r.last), { decimals: 0 })}</td><td class="num">${r.growth === null || r.growth === undefined ? '<span class="dim">—</span>' : U.pctHtml(r.growth, { decimals: 0 })}</td><td class="num"><b>${fmt(r.expected)}</b></td><td class="num">${r.share === null || r.share === undefined ? '—' : U.fmtPct(r.share, 0)}</td></tr>`).join('');
@@ -725,10 +725,10 @@ FF.pages = FF.pages || {};
     }).sort((x, y) => (y.sv + y.sc) - (x.sv + x.sc));
     const totV = U.sum(rows, (r) => r.sv), totC = U.sum(rows, (r) => r.sc);
     const need = rows.filter((r) => r.sv + r.sc > 0);
-    const out = [`*🚚 ${group.tlName || group.tlKey} — dispatch ready (${fmt(days)} din)*`, `Data till ${b.shortLabel} · run-rate = issue ÷ ${b.days} din (aaj ka data kal aata hai)`, ''];
+    const out = [`*🚚 ${group.tlName || group.tlKey} — dispatch ready (${fmt(days)} din)*`, `Data till ${b.shortLabel} · run-rate = issue ÷ ${b.days} days (today data arrives tomorrow)`, ''];
     out.push('Agent | VC4 sug | Comm sug | Total | Stock | Stock khatam');
     need.forEach((r) => out.push(`${r.a.name} | ${fmt(r.sv)} | ${fmt(r.sc)} | ${fmt(r.sv + r.sc)} | ${fmt(r.a.stockTotal)} | ${r.so ? r.so.key : '—'}`));
-    out.push('', `*TL total: VC4 ${fmt(totV)} · Comm ${fmt(totC)} · All ${fmt(totV + totC)}*`, `${fmt(need.length)} of ${fmt(rows.length)} agents ko dispatch chahiye`);
+    out.push('', `*TL total: VC4 ${fmt(totV)} · Comm ${fmt(totC)} · All ${fmt(totV + totC)}*`, `${fmt(need.length)} of ${fmt(rows.length)} agents need dispatch`);
     return out.join('\n');
   }
   /** 🚚📦 Dispatch-ready — TL ke har agent ka sug qty + stock + cover + stock-khatam date. */
@@ -749,11 +749,11 @@ FF.pages = FF.pages || {};
       <td class="num">${fmt(r.a.stockVc4)}</td><td class="num">${fmt(r.a.stockNvc4)}</td>
       <td class="num"><b class="sug-chip">${fmt(r.sugV)}</b></td><td class="num"><b class="sug-chip">${fmt(r.sugC)}</b></td>
       <td class="num"><b>${fmt(r.sug)}</b></td>
-      <td class="num">${r.so ? `<span class="badge ${r.so.far ? 'amber' : r.so.days < 7 ? 'red' : 'green'}">${r.so.far ? `${fmt(r.so.days / 30, true)} mahine` : esc(r.so.label)}</span>` : '<span class="dim">—</span>'}</td></tr>`;
-    const txt = [`*🚚 ${esc(group.tlName || group.tlKey)} — dispatch ready (${fmt(days)} din)*`, `Basis: data till ${b.shortLabel} · run-rate = issue ÷ ${b.days} din (aaj ka data kal aata hai)`, '', `Agent | VC4 sug | Comm sug | Total | Stock | Cover-out`];
+      <td class="num">${r.so ? `<span class="badge ${r.so.far ? 'amber' : r.so.days < 7 ? 'red' : 'green'}">${r.so.far ? `${fmt(r.so.days / 30, true)} months` : esc(r.so.label)}</span>` : '<span class="dim">—</span>'}</td></tr>`;
+    const txt = [`*🚚 ${esc(group.tlName || group.tlKey)} — dispatch ready (${fmt(days)} din)*`, `Basis: data till ${b.shortLabel} · run-rate = issue ÷ ${b.days} days (today data arrives tomorrow)`, '', `Agent | VC4 sug | Comm sug | Total | Stock | Cover-out`];
     rows.filter((r) => r.sug > 0).forEach((r) => txt.push(`${r.a.name} | ${fmt(r.sugV)} | ${fmt(r.sugC)} | ${fmt(r.sug)} | ${fmt(r.a.stockTotal)} | ${r.so ? r.so.key : '—'}`));
     txt.push('', `TL total: VC4 ${fmt(totV)} · Comm ${fmt(totC)} · All ${fmt(totV + totC)}`);
-    return `<div class="dsec"><h4>🚚📦 Dispatch ready · ${fmt(days)} din <span class="count green">${fmt(needy.length)}/${fmt(rows.length)} agents ko chahiye</span></h4>
+    return `<div class="dsec"><h4>🚚📦 Dispatch ready · ${fmt(days)} din <span class="count green">${fmt(needy.length)}/${fmt(rows.length)} agents need</span></h4>
       <p class="dim small">Har agent ka apna stock minus karke nikalte hain. "Stock khatam" = us agent ka cover khatam hone ki date.</p>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th>Priority</th><th class="num">VC4/day</th><th class="num">Comm/day</th><th class="num">VC4 stock</th><th class="num">Comm stock</th><th class="num">Sug. VC4</th><th class="num">Sug. Comm</th><th class="num">Total</th><th class="num">Stock khatam</th></tr></thead><tbody>${rows.map(line).join('')}</tbody><tfoot><tr class="row-total"><td colspan="6">TL total</td><td class="num">${fmt(totV)}</td><td class="num">${fmt(totC)}</td><td class="num">${fmt(totV + totC)}</td><td></td></tr></tfoot></table></div>
       <div class="dgrid" style="margin-top:8px">
@@ -773,7 +773,7 @@ FF.pages = FF.pages || {};
     }).filter((x) => x.gGrowth !== null && x.gGrowth < 0)
       .sort((a, c) => a.gGrowth - c.gGrowth)
       .slice(0, 12);
-    if (!list.length) return '<div class="dsec"><h4>📉 De-growth TLs</h4><p class="dim small">Kisi bhi TL ka expected month-end pichle month se peeche nahi gir raha 🎉</p></div>';
+    if (!list.length) return '<div class="dsec"><h4>📉 De-growth TLs</h4><p class="dim small">No TL expected month-end is falling behind last month 🎉</p></div>';
     return `<div class="dsec"><h4>📉 De-growth TLs <span class="count red">${fmt(list.length)}</span></h4><p class="dim small">Expected month-end (data till ${esc(b.shortLabel)}) vs ${esc(state.months.last)}.</p>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL</th><th class="num">${esc(state.months.last)}</th><th class="num">${esc(state.months.cur)} MTD</th><th class="num">Expected</th><th class="num">Growth</th><th class="num">Gap</th><th class="num">Stock</th><th></th></tr></thead><tbody>
       ${list.map((x) => `<tr class="clickable" data-tl="${esc(x.g.tlKey)}"><td><b>${esc(x.g.tlName || x.g.tlKey)}</b><small class="cell-sub">${fmt(x.g.agentCount)} agents</small></td><td class="num">${fmt(x.g.tlLastTotal)}</td><td class="num">${fmt(x.g.tlCurTotal)}</td><td class="num"><b>${fmt(x.exp)}</b></td><td class="num">${U.pctHtml(x.gGrowth, { decimals: 0 })}</td><td class="num">${U.deltaHtml(-x.gap, { decimals: 0 })}</td><td class="num">${fmt(x.g.tlStockTotal)}</td><td><button class="btn tiny" data-tl="${esc(x.g.tlKey)}">🔎</button></td></tr>`).join('')}
@@ -790,11 +790,11 @@ FF.pages = FF.pages || {};
     const agSpec = `agent=${encodeURIComponent(agent.name)}&agentId=${encodeURIComponent(agent.agentId || '')}`;
     // Issuance totals, class split and drill-down all share the EIR-authoritative aggregate now.
     // REPORT is retained only for operational fields and its percentage/status metadata.
-    const eirNote = `Issuance total aur class split dono <b>EIR</b> ke same authoritative ledger se hain · operational run-rate basis ${esc(b.shortLabel || b.label)} tak hai.`;
+    const eirNote = `Both the issuance total and the class split <b>EIR</b> come from the same authoritative ledger · operational run-rate basis ${esc(b.shortLabel || b.label)} lasts until.`;
     const summary = `<div class="dsec"><div class="dkpis">
         <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${agSpec}&title=${encodeURIComponent(`${agent.name} · ${state.months.cur} MTD`)}" title="Click to drill down into ${esc(agent.name)} ${esc(state.months.cur)} MTD"><small>${esc(state.months.cur)} MTD</small><b>${fmt(agent.curTotal)}</b><span>VC4 ${fmt(agent.curVc4)} · Comm ${fmt(agent.curNvc4)} · till ${esc(b.shortLabel || b.label)}</span></div>
         <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=month&ym=${esc(ymLast)}&${agSpec}&title=${encodeURIComponent(`${agent.name} · ${state.months.last}`)}" title="Click to drill down into ${esc(agent.name)} ${esc(state.months.last)}"><small>${esc(state.months.last)}</small><b>${fmt(agent.lastTotal)}</b><span>VC4 ${fmt(agent.lastVc4)} · Comm ${fmt(agent.lastNvc4)}</span></div>
-        <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${agSpec}&title=${encodeURIComponent(`${agent.name} · Growth`)}" title="Click to drill down into ${esc(agent.name)} Growth"><small>Growth</small><b>${trend(agent.growth)}</b><span>till ${esc(b.shortLabel || b.label)} · aaj ka data kal aata hai</span></div>
+        <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${agSpec}&title=${encodeURIComponent(`${agent.name} · Growth`)}" title="Click to drill down into ${esc(agent.name)} Growth"><small>Growth</small><b>${trend(agent.growth)}</b><span>till ${esc(b.shortLabel || b.label)} · today data arrives tomorrow</span></div>
         <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${agSpec}&title=${encodeURIComponent(`${agent.name} · Expected month-end`)}" title="Click to drill down into ${esc(agent.name)} Expected month-end"><small>Expected month-end</small><b>${fmt(projT1)}</b><span>sheet ${fmt(agent.curProjected)} · ${fmt(agent.avgTotal, true)}/day (÷ ${fmt(b.days)} din)</span></div>
         <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=stock&${agSpec}&title=${encodeURIComponent(`${agent.name} · Stock`)}" title="Click to drill down into ${esc(agent.name)} Stock"><small>Stock</small><b>${fmt(agent.stockTotal)}</b><span>VC4 ${fmt(agent.stockVc4)} · ${fmt(agent.agentStockDays)} days</span></div>
       </div><div class="badge-row">${badge(agent.agentStatus)}${badge(agent.lastActive)}${agent.agentPriority ? `<span class="dim small">Priority</span>${badge(agent.agentPriority)}` : ''}${agent.biometric ? `<span class="dim small">Device</span>${badge(agent.biometric)}` : ''}</div></div>`;
@@ -802,7 +802,7 @@ FF.pages = FF.pages || {};
       ? vsCommercialCard(`⚖️ Class split · ${esc(cs.lastLabel)} → ${esc(cs.curLabel)} (till ${cs.day})`, { vc4: cs.curS.VC4, vc20: cs.curS.VC20, vc5p: cs.curS['VC5+'], comm: cs.curS.VC20 + cs.curS['VC5+'], total: cs.curS.total }, { vc4: cs.lastS.VC4, vc20: cs.lastS.VC20, vc5p: cs.lastS['VC5+'], comm: cs.lastS.VC20 + cs.lastS['VC5+'], total: cs.lastS.total }, { cur: cs.curLabel, last: cs.lastLabel }, `Replacement (EIR): ${esc(cs.curLabel)} <b>${fmt(cs.curS.repl)}</b> · ${esc(cs.lastLabel)} ${fmt(cs.lastS.repl)}<br>${eirNote}`)
       : vsCommercialCard(`⚖️ VC4 vs Commercial · ${esc(state.months.last)} → ${esc(state.months.cur)}`, { vc4: agent.curVc4, comm: agent.curNvc4, total: agent.curTotal }, { vc4: agent.lastVc4, comm: agent.lastNvc4, total: agent.lastTotal });
     const classCard = dailyClassBreakdown(agent);
-    const growthCard = growthBreakdownHtml(agentGrowthRows(agent, b), `Growth kahan se aa raha hai · ${agent.name}`);
+    const growthCard = growthBreakdownHtml(agentGrowthRows(agent, b), `Where is the growth coming from · ${agent.name}`);
     const stockClasses = ['stockVc4', 'stockC1', 'stockC2', 'stockC3', 'stockC4', 'stockC5'].map((k) => ({ label: state.columns[k].label, value: agent[k] || 0 })).filter((x) => x.value > 0);
     const stockCard = `<div class="dsec"><h4>📦 Stock in hand · ${fmt(agent.stockTotal)} <small class="dim">(VC4 ${fmt(agent.stockVc4)} · Commercial ${fmt(agent.stockNvc4)})</small></h4>${stockClasses.length ? C.bars({ labels: stockClasses.map((x) => x.label), height: 130, series: [{ name: 'Stock', values: stockClasses.map((x) => x.value), color: '#14b8a6' }] }) : '<div class="dim">No stock</div>'}<div class="dgrid" style="margin-top:8px">${row('Stock days (VC4)', `<b>${fmt(agent.agentStockDays)}</b>`)}${row('Priority', badge(agent.agentPriority))}${row('Daily avg', `<b>${fmt(agent.agentAvg, true)}</b>`)}</div></div>`;
     const sections = state.sections.filter((s) => !['profile', 'stock'].includes(s.key)).map((section) => {
@@ -832,8 +832,8 @@ FF.pages = FF.pages || {};
     const tlSpec = `tl=${encodeURIComponent(tlNameVal)}`;
     // Issuance totals, class split and drill-down all share the EIR-authoritative aggregate now.
     // REPORT is retained only for operational fields and its percentage/status metadata.
-    const eirNote = `Issuance total aur class split dono <b>EIR</b> ke same authoritative ledger se hain · operational run-rate basis ${esc(b.shortLabel || b.label)} tak hai.`;
-    const growthKpi = `<div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${tlSpec}&title=${encodeURIComponent(`TL ${tlNameVal} · Growth`)}" title="Click to drill down into TL ${esc(tlNameVal)} Growth"><small>Growth</small><b>${trend(group.tlGrowth)}</b><span>till ${esc(b.shortLabel || b.label)} · aaj ka data kal aata hai</span></div>`;
+    const eirNote = `Both the issuance total and the class split <b>EIR</b> come from the same authoritative ledger · operational run-rate basis ${esc(b.shortLabel || b.label)} lasts until.`;
+    const growthKpi = `<div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${tlSpec}&title=${encodeURIComponent(`TL ${tlNameVal} · Growth`)}" title="Click to drill down into TL ${esc(tlNameVal)} Growth"><small>Growth</small><b>${trend(group.tlGrowth)}</b><span>till ${esc(b.shortLabel || b.label)} · today data arrives tomorrow</span></div>`;
     const body = `<div class="dsec"><div class="dkpis">
         <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=mtd&ym=${esc(ymCur)}&${tlSpec}&title=${encodeURIComponent(`TL ${tlNameVal} · ${state.months.cur} MTD`)}" title="Click to drill down into TL ${esc(tlNameVal)} ${esc(state.months.cur)} MTD"><small>${esc(state.months.cur)} MTD</small><b>${fmt(group.tlCurTotal)}</b><span>VC4 ${fmt(group.tlCurVc4)} · Comm ${fmt(group.tlCurNvc4)} · till ${esc(b.shortLabel || b.label)}</span></div>
         <div class="dkpi kpi-clickable" data-kpi="src=ff&scope=month&ym=${esc(ymLast)}&${tlSpec}&title=${encodeURIComponent(`TL ${tlNameVal} · ${state.months.last}`)}" title="Click to drill down into TL ${esc(tlNameVal)} ${esc(state.months.last)}"><small>${esc(state.months.last)}</small><b>${fmt(group.tlLastTotal)}</b><span>VC4 ${fmt(group.tlLastVc4)} · Comm ${fmt(group.tlLastNvc4)}</span></div>
@@ -845,7 +845,7 @@ FF.pages = FF.pages || {};
       ${cs
         ? vsCommercialCard(`⚖️ Class split · ${esc(cs.lastLabel)} → ${esc(cs.curLabel)} (till ${cs.day})`, { vc4: cs.curS.VC4, vc20: cs.curS.VC20, vc5p: cs.curS['VC5+'], comm: cs.curS.VC20 + cs.curS['VC5+'], total: cs.curS.total }, { vc4: cs.lastS.VC4, vc20: cs.lastS.VC20, vc5p: cs.lastS['VC5+'], comm: cs.lastS.VC20 + cs.lastS['VC5+'], total: cs.lastS.total }, { cur: cs.curLabel, last: cs.lastLabel }, `Replacement (EIR): ${esc(cs.curLabel)} <b>${fmt(cs.curS.repl)}</b> · ${esc(cs.lastLabel)} ${fmt(cs.lastS.repl)}<br>${eirNote}`)
         : vsCommercialCard(`⚖️ VC4 vs Commercial · ${esc(state.months.last)} → ${esc(state.months.cur)}`, { vc4: group.tlCurVc4 || 0, comm: group.tlCurNvc4 || 0, total: group.tlCurTotal || 0 }, { vc4: group.tlLastVc4 || 0, comm: group.tlLastNvc4 || 0, total: group.tlLastTotal || 0 })}
-      ${growthBreakdownHtml(tlGrowthRows(group, b), `Growth kahan se aa raha hai · ${group.tlName || group.tlKey}`)}
+      ${growthBreakdownHtml(tlGrowthRows(group, b), `Where is the growth coming from · ${group.tlName || group.tlKey}`)}
       ${dispatchReadyHtml(group)}
       <div class="dsec"><h4>📅 Last 7 days (agents) · ${fmt(group.weekTotal)}</h4>${C.bars({ labels: state.dayLabels, height: 130, series: [{ name: 'Issued', values: group.week, color: '#ec4899' }] })}</div>
       <div class="dsec"><h4>📦 Stock & dispatch</h4><div class="dgrid">${row('Stock VC4', `<b>${fmt(group.tlStockVc4)}</b>`)}${row('Stock Commercial', `<b>${fmt(group.tlStockNvc4)}</b>`)}${row('Stock total', `<b>${fmt(group.tlStockTotal)}</b>`)}${row('VC4 stock days', `<b>${fmt(group.tlVc4Days)}</b>`)}${row('Alert (VC4)', badge(group.tlStockAlert))}${row('Priority (VC4)', badge(group.tlPriority))}${row('Comm stock days', `<b>${fmt(group.tlNvc4Days)}</b>`)}${row('Alert (Comm)', badge(group.tlCommAlert))}${row('Priority (Comm)', badge(group.tlCommPriority))}</div></div>
@@ -922,14 +922,14 @@ FF.pages = FF.pages || {};
     return `<section class="card badges-card"><div class="card-head"><h3>🏅 Weekly badges <span class="dim">· last 7 days</span></h3>
       <div class="card-right dim small">🥇 agent + TL podium · image ek click me</div></div>
       <div class="card-body badge-grid">
-        <div><h4 class="badge-h">🧑‍💼 Agents</h4>${topA.length ? topA.map((a, i) => row(a, i, 'agent')).join('') : '<p class="dim small">koi data nahi</p>'}</div>
-        <div><h4 class="badge-h">👥 TLs</h4>${topT.length ? topT.map((g, i) => row(g, i, 'tl')).join('') : '<p class="dim small">koi data nahi</p>'}</div>
+        <div><h4 class="badge-h">🧑‍💼 Agents</h4>${topA.length ? topA.map((a, i) => row(a, i, 'agent')).join('') : '<p class="dim small">koi no data</p>'}</div>
+        <div><h4 class="badge-h">👥 TLs</h4>${topT.length ? topT.map((g, i) => row(g, i, 'tl')).join('') : '<p class="dim small">koi no data</p>'}</div>
       </div></section>`;
   }
   function shareRankCard(idx, kind) {
     const list = badgeList(kind);
     const g = list[idx];
-    if (!g) return U.toast('Rank card data nahi mila', 'err');
+    if (!g) return U.toast('No data found for the rank card', 'err');
     const name = kind === 'tl' ? (g.tlName || g.tlKey) : g.name;
     const total = g.weekTotal || 0;
     const st = streakOf(g.week);
@@ -981,9 +981,9 @@ FF.pages = FF.pages || {};
     x.font = '500 18px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.75)';
     x.fillText(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) + ' · keep going 💪', 52, 664);
     cv.toBlob((blob) => {
-      if (!blob) return U.toast('Image nahi bani', 'err');
+      if (!blob) return U.toast('The image was not created', 'err');
       U.downloadBlob(`rank-card-${U.slug(name)}-w${U.stamp()}.png`, blob);
-      U.toast('🎴 Rank card ready — WhatsApp status me daalo', 'ok');
+      U.toast('🎴 Rank card ready — post it to WhatsApp status', 'ok');
       if (FF.notifications && FF.notifications.logClick) FF.notifications.logClick('Rank card', `${name} · #${idx + 1}`);
     }, 'image/png');
   }
@@ -1193,17 +1193,17 @@ FF.pages = FF.pages || {};
     const dp = dispatchPlanRows();
     const coverTd = (c) => (c == null ? '<span class="dim">—</span>' : `<span class="count ${c < 7 ? 'red' : c < 15 ? 'amber' : ''}">${fmt(c)}</span>`);
     const dispatchCard = dp.enabled
-      ? `<div class="dispatch-filter-bar"><span><b>Dispatch eligibility:</b> FF direct rule — TL Name <b>${esc((FF.config.directRules().ffTlNames || ['APS']).join(', '))}</b> = Direct Agent · stock dispatch nahi, par <b>High/Medium priority ko 🏷️ TAG chahiye</b> (alag option) · <a href="#/directAgents">rule dekho</a></span><div class="dispatch-scope" role="group" aria-label="Dispatch eligibility filter"><button class="btn small ${state.dispatchScope === 'eligible' ? 'primary' : ''}" data-dispatch-scope="eligible">📦 Need stock <b>${fmt(dp.counts.eligible)}</b></button><button class="btn small direct-filter ${state.dispatchScope === 'tag' ? 'primary' : ''}" data-dispatch-scope="tag" title="Direct (APS) agents jinki priority High/Medium hai — unhe tags chahiye">🏷️ Direct · High/Medium · Tag required <b>${fmt(dp.counts.tag)}</b></button><button class="btn small direct-filter ${state.dispatchScope === 'direct' ? 'primary' : ''}" data-dispatch-scope="direct">🚫 Direct Agents · all <b>${fmt(dp.counts.direct)}</b></button><button class="btn small ${state.dispatchScope === 'all' ? 'primary' : ''}" data-dispatch-scope="all">All priority <b>${fmt(dp.counts.all)}</b></button></div></div><section class="card dispatch-plan"><div class="card-head"><h3>🎯 Suggested dispatch plan · High + Medium priority <span class="count amber">${fmt(dp.rows.length)}</span></h3><div class="card-right dim">target cover ${dp.days} din · <b>stock ke baad</b> = run-rate × ${dp.days} − stock · <b>bina stock</b> = avg × ${dp.days}${FF.auth.can('export') ? ` <button class="btn small" data-action="export" data-name="suggested-dispatch-${state.dispatchScope}">⬇ CSV</button>` : ''}</div></div>${dp.rows.length ? `<div class="table-wrap tall"><table class="tbl"><thead><tr><th>Agent</th><th>TL / class</th><th>Priority</th><th>Dispatch status</th><th class="num">Last month VC4</th><th class="num">This month VC4</th><th class="num">VC4 stock</th><th class="num">Run-rate VC4/day<br><small class="dim">÷ (aaj − 1) din</small></th><th class="num">Cover (din)</th><th class="num">Suggested qty 🎯<br><small class="dim">stock − · w/o stock</small></th></tr></thead><tbody>${dp.rows.map(({ a, sug, gross, cover, daily, direct }) => `<tr data-agent="${a.__row}" class="clickable ${direct ? 'dispatch-direct' : ''}"><td>${cellMain(a.name, a.agentId)}</td><td>${cellMain(direct ? FF.config.directLabel(a, 'ff') : tlLabel(a), direct ? 'TL Name APS · direct · tags only' : '')}</td><td>${badge(a.agentPriority)}</td><td>${direct ? '<span class="tag warn">🏷️ Tag required</span>' : '<span class="tag warn">Dispatch required</span>'}</td><td class="num">${fmt(a.lastVc4)}</td><td class="num">${fmt(a.curVc4)}</td><td class="num">${fmt(a.stockVc4)}</td><td class="num">${fmt(daily, true)}</td><td class="num">${coverTd(cover)}</td><td class="num">${direct ? `<b class="sug-chip direct">🏷️ ${fmt(sug)} tags</b>${U.suggestMode() === 'both' ? `<span class="sug-wo">w/o stock <b>${fmt(gross)}</b></span>` : ''}` : U.sugCell(sug, gross)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="card-body empty">${state.dispatchScope === 'direct' || state.dispatchScope === 'tag' ? 'Is filter me koi High/Medium Direct Agent nahi hai.' : 'Current filters me kisi priority agent ko dispatch stock ki zarurat nahi.'}</div>`}<div class="card-body dim small">🏷️ Direct/APS agents ko stock dispatch nahi, par High/Medium priority ho to <b>tags chahiye</b> (suggested tags dikhte hain). 🎯 <b>Stock ke baad</b> = run-rate × ${dp.days} din − stock (run-rate = issue ÷ (aaj − 1) din — aaj ka data kal aata hai) · <b>Bina stock ghataye</b> = run-rate × ${dp.days} din · cover = VC4 stock ÷ run-rate · 🔴 cover &lt; 7 · 🟠 &lt; 15 din · Kitne din / kaise dikhana hai → <a href="#/settings">⚙️ Settings</a></div></section>`
+      ? `<div class="dispatch-filter-bar"><span><b>Dispatch eligibility:</b> FF direct rule — TL Name <b>${esc((FF.config.directRules().ffTlNames || ['APS']).join(', '))}</b> = Direct Agent · no stock dispatch, but <b>High/Medium priority needs a 🏷️ TAG</b> (alag option) · <a href="#/directAgents">view the rule</a></span><div class="dispatch-scope" role="group" aria-label="Dispatch eligibility filter"><button class="btn small ${state.dispatchScope === 'eligible' ? 'primary' : ''}" data-dispatch-scope="eligible">📦 Need stock <b>${fmt(dp.counts.eligible)}</b></button><button class="btn small direct-filter ${state.dispatchScope === 'tag' ? 'primary' : ''}" data-dispatch-scope="tag" title="Direct (APS) agents jinki priority High/Medium hai — unhe tags needed">🏷️ Direct · High/Medium · Tag required <b>${fmt(dp.counts.tag)}</b></button><button class="btn small direct-filter ${state.dispatchScope === 'direct' ? 'primary' : ''}" data-dispatch-scope="direct">🚫 Direct Agents · all <b>${fmt(dp.counts.direct)}</b></button><button class="btn small ${state.dispatchScope === 'all' ? 'primary' : ''}" data-dispatch-scope="all">All priority <b>${fmt(dp.counts.all)}</b></button></div></div><section class="card dispatch-plan"><div class="card-head"><h3>🎯 Suggested dispatch plan · High + Medium priority <span class="count amber">${fmt(dp.rows.length)}</span></h3><div class="card-right dim">target cover ${dp.days} din · <b>stock ke baad</b> = run-rate × ${dp.days} − stock · <b>bina stock</b> = avg × ${dp.days}${FF.auth.can('export') ? ` <button class="btn small" data-action="export" data-name="suggested-dispatch-${state.dispatchScope}">⬇ CSV</button>` : ''}</div></div>${dp.rows.length ? `<div class="table-wrap tall"><table class="tbl"><thead><tr><th>Agent</th><th>TL / class</th><th>Priority</th><th>Dispatch status</th><th class="num">Last month VC4</th><th class="num">This month VC4</th><th class="num">VC4 stock</th><th class="num">Run-rate VC4/day<br><small class="dim">÷ (aaj − 1) din</small></th><th class="num">Cover (din)</th><th class="num">Suggested qty 🎯<br><small class="dim">stock − · w/o stock</small></th></tr></thead><tbody>${dp.rows.map(({ a, sug, gross, cover, daily, direct }) => `<tr data-agent="${a.__row}" class="clickable ${direct ? 'dispatch-direct' : ''}"><td>${cellMain(a.name, a.agentId)}</td><td>${cellMain(direct ? FF.config.directLabel(a, 'ff') : tlLabel(a), direct ? 'TL Name APS · direct · tags only' : '')}</td><td>${badge(a.agentPriority)}</td><td>${direct ? '<span class="tag warn">🏷️ Tag required</span>' : '<span class="tag warn">Dispatch required</span>'}</td><td class="num">${fmt(a.lastVc4)}</td><td class="num">${fmt(a.curVc4)}</td><td class="num">${fmt(a.stockVc4)}</td><td class="num">${fmt(daily, true)}</td><td class="num">${coverTd(cover)}</td><td class="num">${direct ? `<b class="sug-chip direct">🏷️ ${fmt(sug)} tags</b>${U.suggestMode() === 'both' ? `<span class="sug-wo">w/o stock <b>${fmt(gross)}</b></span>` : ''}` : U.sugCell(sug, gross)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="card-body empty">${state.dispatchScope === 'direct' || state.dispatchScope === 'tag' ? 'There is no High/Medium Direct Agent in this filter.' : 'No priority agent in the current filters needs dispatch stock.'}</div>`}<div class="card-body dim small">🏷️ No stock dispatch to Direct/APS agents, but if High/Medium priority <b>tags needed</b> (suggested tags dikhte hain). 🎯 <b>Stock ke baad</b> = run-rate × ${dp.days} din − stock (run-rate = issue ÷ (aaj − 1) din — today data arrives tomorrow) · <b>Bina stock ghataye</b> = run-rate × ${dp.days} days · cover = VC4 stock ÷ run-rate · 🔴 cover &lt; 7 · 🟠 &lt; 15 days · How many days / how to display → <a href="#/settings">⚙️ Settings</a></div></section>`
       : '';
     const tlRows = (list, extra) => list.slice(0, cap).map((g) => `<tr data-tl="${esc(g.tlKey)}" class="clickable"><td>${cellMain(g.tlName || g.tlKey, g.tlId)}</td><td class="num">${fmt(g.tlStockVc4)} <small class="dim">/ ${fmt(g.tlStockNvc4)}</small></td><td class="num">${fmt(g.tlAvgTotal, true)}</td><td class="num"><b>${fmt(g.tlVc4Days)}</b></td><td class="num">${fmt(g.tlNvc4Days)}</td><td>${badge(g.tlStockAlert)}</td><td>${badge(g.tlCommAlert)}</td><td>${badge(extra(g))}</td></tr>`).join('');
     const agentRows = (list, valueFn) => list.slice(0, cap).map((a) => `<tr data-agent="${a.__row}" class="clickable"><td>${cellMain(a.name, a.agentId)}</td><td>${cellMain(tlLabel(a), a.tlMobile && !/^na$/i.test(a.tlMobile) && canContacts() ? a.tlMobile : '')}</td><td class="num">${fmt(a.lastTotal)}</td><td class="num">${fmt(a.curTotal)}</td><td class="num"><b>${valueFn(a)}</b></td><td>${badge(a.lastActive)}</td><td>${badge(a.agentStatus)}</td></tr>`).join('');
     const tlHead = (x) => `<thead><tr><th>TL</th><th class="num">Stock VC4 / Comm</th><th class="num">Avg/day</th><th class="num">VC4 days</th><th class="num">Comm days</th><th>Alert (VC4)</th><th>Alert (Comm)</th><th>${x}</th></tr></thead>`;
     const agentHead = (x) => `<thead><tr><th>Agent</th><th>TL</th><th class="num">${esc(state.months.last.slice(0, 3))}</th><th class="num">${esc(state.months.cur.slice(0, 3))}</th><th class="num">${x}</th><th>Last active</th><th>Status</th></tr></thead>`;
-    const card = (title, count, tone, body, sub, name) => `<section class="card"><div class="card-head"><h3>${title} <span class="count ${tone}">${fmt(count)}</span></h3><div class="card-right dim">${sub || ''}${count && FF.auth.can('export') ? ` <button class="btn small" data-action="export" data-name="${name}">⬇ CSV</button>` : ''}</div></div>${count ? `<div class="table-wrap tall">${body}</div>` : '<div class="card-body empty">Sab theek hai — koi entry nahi.</div>'}</section>`;
+    const card = (title, count, tone, body, sub, name) => `<section class="card"><div class="card-head"><h3>${title} <span class="count ${tone}">${fmt(count)}</span></h3><div class="card-right dim">${sub || ''}${count && FF.auth.can('export') ? ` <button class="btn small" data-action="export" data-name="${name}">⬇ CSV</button>` : ''}</div></div>${count ? `<div class="table-wrap tall">${body}</div>` : '<div class="card-body empty">All good — no entries.</div>'}</section>`;
     el.innerHTML = `<div id="pf-watch"></div>
       <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">🧰 More alert lists · dispatch plan · TL stock risk · over-stocked TLs · wrong VRN</summary>
       ${dispatchCard}
-      ${card('🚨 Dispatch needed · TL stock risk', b.lowStock.length, 'red', `<table class="tbl">${tlHead('Priority')}<tbody>${tlRows(b.lowStock, (g) => g.tlPriority)}</tbody></table>`, 'Active TLs jinka VC4 (ya Commercial) stock alert risk dikha raha hai', 'tl-stock-risk')}
+      ${card('🚨 Dispatch needed · TL stock risk', b.lowStock.length, 'red', `<table class="tbl">${tlHead('Priority')}<tbody>${tlRows(b.lowStock, (g) => g.tlPriority)}</tbody></table>`, 'Active TLs whose VC4 (or Commercial) stock shows an alert risk', 'tl-stock-risk')}
       ${card('🧊 Over-stocked TLs', b.overStock.length, 'amber', `<table class="tbl">${tlHead('TL status')}<tbody>${tlRows(b.overStock, (g) => g.tlStatus)}</tbody></table>`, 'Stock zaroorat se zyada — dispatch hold', 'tl-over-stock')}
       ${card('🔖 Wrong VRN entries', b.wrongVrn.length, 'amber', `<table class="tbl">${agentHead('Wrong VRN')}<tbody>${agentRows(b.wrongVrn, (a) => fmt(a.wrongVrn))}</tbody></table>`, 'Is month wrong vehicle numbers wale agents', 'wrong-vrn-agents')}
       </details>`;
@@ -1225,7 +1225,7 @@ FF.pages = FF.pages || {};
     if (params.view && ['overview', 'agents', 'tls', 'stock', 'alerts'].includes(params.view)) state.view = params.view;
     if (params.tl !== undefined) state.filters.tl = params.tl;
     if (params.q !== undefined) state.filters.q = '';
-    root.innerHTML = `<div class="page-head"><div><h1>🏆 Performance</h1><p class="sub" id="pf-sub">EIR issuance + REPORT operational fields load ho rahe hain…</p></div>
+    root.innerHTML = `<div class="page-head"><div><h1>🏆 Performance</h1><p class="sub" id="pf-sub">EIR issuance + REPORT operational fields loading…</p></div>
       <div class="head-actions">${FF.auth.can('share') ? '<button class="btn" data-act="share">📲 WhatsApp summary</button><button class="btn" data-act="mail">✉️ Email summary</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button>${FF.auth.can('sheet:REPORT') ? '<a class="btn" href="#/sheet/REPORT">Full REPORT sheet →</a>' : ''}</div></div>
       <div id="pf-body">${U.spinner('EIR + REPORT loading data…')}</div>`;
     try {
@@ -1242,11 +1242,11 @@ FF.pages = FF.pages || {};
     U.$('#pf-sub', root).textContent = `${state.months.cur} · EIR-authoritative issuance + REPORT operations · ${state.agents.length} agents · ${state.allTlGroups.length} TLs · loaded ${U.timeLabel(state.loadedAt)}`;
     const tlOpts = () => [...state.allTlGroups].sort((a, b) => (a.tlName || '').localeCompare(b.tlName || ''));
     const directAgentCount = state.agents.filter((a) => a.tlExcluded).length;
-    body.innerHTML = `<div class="card controls finder"><div class="finder-row"><div class="finder-input"><span class="finder-ico">🔎</span><input class="input" id="pf-find" placeholder="Quick find: agent / TL naam type karo → click karte hi poora profile (charts, VC4 vs Commercial, last vs current)…"></div><span class="ctrl-note dim">Enter = pehla match · list se click karo</span></div></div>
+    body.innerHTML = `<div class="card controls finder"><div class="finder-row"><div class="finder-input"><span class="finder-ico">🔎</span><input class="input" id="pf-find" placeholder="Quick find: type an agent / TL name → click to open the full profile (charts, VC4 vs Commercial, last vs current)…"></div><span class="ctrl-note dim">Enter = pehla match · list se click karo</span></div></div>
       <div id="pf-kpis"></div>
       <div class="card controls"><div class="seg" id="pf-tabs">${[['overview', '🏠 Overview'], ['agents', '🧑‍💼 Agents'], ['tls', '👥 TLs'], ['stock', '📦 Stock Report'], ['alerts', '🚨 Alerts']].map(([k, l]) => `<button class="seg-btn ${state.view === k ? 'on' : ''}" data-view="${k}">${l}</button>`).join('')}</div>
         <div class="ctrl-row"><input class="input" id="pf-q" placeholder="Filter list: agent / ID / TL / mobile…" value="${esc(state.filters.q)}">
-          <label>TL <button type="button" class="btn small" id="pf-tl" title="Ek se zyada TL chuno (multiple select)">👥 All TLs</button></label>
+          <label>TL <button type="button" class="btn small" id="pf-tl" title="Choose more than one TL (multiple select)">👥 All TLs</button></label>
           <label>Stock alert <select id="pf-alert"><option value="">All</option>${countBy(state.agents, (a) => a.tlStockAlert || '(blank)').map(([v, c]) => `<option value="${esc(v)}" ${v === state.filters.alert ? 'selected' : ''}>${esc(v)} · ${c}</option>`).join('')}</select></label>
           <label class="check"><input type="checkbox" id="pf-hidezero" ${state.filters.hideZero ? 'checked' : ''}> Hide 0-issuance</label>
           <button class="btn small" id="pf-clear">✕ Clear</button></div>
@@ -1272,7 +1272,7 @@ FF.pages = FF.pages || {};
       if (it.kind === 'tl') openTl(it.key); else openAgent(it.row);
     };
     const findInput = U.$('#pf-find', body);
-    U.suggest(findInput, { items: findItems, max: 14, onPick: pickFind, onEnter: (q) => { if (q && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Performance Find', q); const all = findItems(); const hit = all.find((i) => norm(i.label) === norm(q)) || all.find((i) => norm(i.label).includes(norm(q))); if (hit) pickFind(hit); else U.toast('Koi agent / TL match nahi hua', 'err'); } });
+    U.suggest(findInput, { items: findItems, max: 14, onPick: pickFind, onEnter: (q) => { if (q && FF.notifications && FF.notifications.logSearch) FF.notifications.logSearch('Performance Find', q); const all = findItems(); const hit = all.find((i) => norm(i.label) === norm(q)) || all.find((i) => norm(i.label).includes(norm(q))); if (hit) pickFind(hit); else U.toast('No agent / TL matched', 'err'); } });
     if (params.q) { findInput.value = params.q; const all = findItems(); const hit = all.find((i) => norm(i.label) === norm(params.q)) || all.find((i) => norm(i.label).includes(norm(params.q))); if (hit) setTimeout(() => pickFind(hit), 50); }
     U.$('#pf-q', body).addEventListener('input', U.debounce((e) => {
       state.filters.q = e.target.value;
@@ -1298,7 +1298,7 @@ FF.pages = FF.pages || {};
       const tab = e.target.closest('#pf-tabs .seg-btn');
       if (tab) { state.view = tab.dataset.view; history.replaceState(null, '', `#/performance?view=${state.view}`); draw(); return; }
       const shareWa = e.target.closest('[data-pf-share-wa]');
-      if (shareWa) { const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareWa.dataset.pfShareWa); if (g) { const t = dispatchReadyText(g); const link = U.waLink(t, FF.config.contacts.teamWhatsapp); if (link) window.open(link, '_blank', 'noopener'); U.toast('WhatsApp khul raha hai'); } return; }
+      if (shareWa) { const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareWa.dataset.pfShareWa); if (g) { const t = dispatchReadyText(g); const link = U.waLink(t, FF.config.contacts.teamWhatsapp); if (link) window.open(link, '_blank', 'noopener'); U.toast('Opening WhatsApp'); } return; }
       const shareCsv = e.target.closest('[data-pf-share-csv]');
       if (shareCsv) {
         if (!FF.auth.can('export')) return U.toast('No download permission', 'err');
@@ -1375,7 +1375,7 @@ FF.pages = FF.pages || {};
     if (kind === 'mail') { location.href = U.mailLink(`${FF.config.brand} · Performance summary`, text, FF.config.contacts.teamEmail); return; }
     await U.copyText(text);
     window.open(U.waLink(text, FF.config.contacts.teamWhatsapp), '_blank', 'noopener');
-    U.toast('Summary copied — WhatsApp khul raha hai');
+    U.toast('Summary copied — opening WhatsApp');
   }
 
   /** Settings diagnostics hook. Data mismatches are deliberately returned as source findings,
@@ -1395,27 +1395,27 @@ FF.pages = FF.pages || {};
         id: 'ff-authoritative-issuance-mismatch', severity: 'high', category: 'Data source', safe: false,
         page: 'Performance', selector: 'FF EIR daily + REPORT issuance totals',
         context: `${idx.cur} · EIR ${fmt(exactTotal)} vs REPORT ${fmt(reportTotal)}`,
-        explanation: `Performance ke duplicated REPORT issuance columns ${fmt(reportTotal)} dikha rahe the, lekin EIR ke authoritative FF ledger me ${fmt(exactTotal)} tags hain.`,
-        suggestion: 'EIR daily/class aggregate ko source rakho; REPORT snapshot ya uski mapping refresh/repair karo. Browser me is finding ko Fix karna safe nahi hai.'
+        explanation: `Performance ke duplicated REPORT issuance columns ${fmt(reportTotal)} were showing, but in the authoritative EIR FF ledger ${fmt(exactTotal)} tags.`,
+        suggestion: 'Keep the EIR daily/class aggregate as the source; refresh/repair the REPORT snapshot or its mapping. It is not safe to Fix this finding in the browser.'
       });
     }
     if (exactTotal > 0 && classTotal > 0 && classTotal !== exactTotal) {
       findings.push({
         id: 'ff-class-daily-mismatch', severity: 'high', category: 'Data source', safe: false,
         page: 'Performance', selector: 'FF EIR agentClass vs daily', context: `${idx.cur} · class ${fmt(classTotal)} vs daily ${fmt(exactTotal)}`,
-        explanation: 'EIR ke do grouped views ek hi month ke liye alag total de rahe hain.',
-        suggestion: 'Google Sheet EIR query/mapping, duplicate tag IDs, ya date/type grouping ko source par investigate karo; UI-only fix nahi lagaya gaya.'
+        explanation: 'Two grouped EIR views are giving different totals for the same month.',
+        suggestion: 'Investigate the Google Sheet EIR query/mapping, duplicate tag IDs, or date/type grouping at the source; no UI-only fix was applied.'
       });
     }
     const errors = S.state && S.state.errors ? S.state.errors : {};
     Object.entries(errors).filter(([, err]) => err).forEach(([key, err]) => findings.push({
       id: `ff-dataset-${key}`, severity: 'high', category: 'Data source', safe: false, page: 'Data loading', selector: `FF.store.${key}`,
-      context: `${key} dataset`, explanation: `Dataset load nahi hua: ${err.message || err}`, suggestion: 'Refresh karke Google Sheet/proxy connection aur column mapping check karo.'
+      context: `${key} dataset`, explanation: `Dataset did not load: ${err.message || err}`, suggestion: 'Refresh and check the Google Sheet/proxy connection and column mapping.'
     }));
-    if (!latest) findings.push({ id: 'ff-no-latest-date', severity: 'medium', category: 'Stale data', safe: false, page: 'Performance', selector: 'EIR date column', context: 'No valid FF EIR date', explanation: 'EIR me valid latest issuance date nahi mili.', suggestion: 'Settings → Sheets & tabs / Data source me EIR date column aur date values verify karo.' });
+    if (!latest) findings.push({ id: 'ff-no-latest-date', severity: 'medium', category: 'Stale data', safe: false, page: 'Performance', selector: 'EIR date column', context: 'No valid FF EIR date', explanation: 'No valid latest issuance date was found in EIR.', suggestion: 'Verify the EIR date column and date values in Settings → Sheets & tabs / Data source.' });
     else {
       const age = Math.max(0, Math.floor((Date.now() - latest.getTime()) / 86400000));
-      if (age > 2) findings.push({ id: 'ff-stale-snapshot', severity: age > 7 ? 'high' : 'medium', category: 'Stale data', safe: false, page: 'Performance', selector: 'FF EIR latest date', context: `${U.labelDate(latest, true)} · ${age} din purana`, explanation: 'Latest FF issuance snapshot expected freshness window se bahar hai.', suggestion: 'Refresh karo; agar date source me nayi entry hai to EIR date mapping check karo.' });
+      if (age > 2) findings.push({ id: 'ff-stale-snapshot', severity: age > 7 ? 'high' : 'medium', category: 'Stale data', safe: false, page: 'Performance', selector: 'FF EIR latest date', context: `${U.labelDate(latest, true)} · ${age} din old`, explanation: 'The latest FF issuance snapshot is outside the expected freshness window.', suggestion: 'Refresh; if the source has a new date entry, check the EIR date mapping.' });
     }
     return { findings, authoritative: { ym: idx && idx.cur, exactTotal, reportTotal, classTotal, latest: latest ? U.dateKey(latest) : '' }, scannedAt: Date.now() };
   }
@@ -1465,7 +1465,7 @@ FF.pages = FF.pages || {};
     document.addEventListener('click', (e) => {
       if (!e.target || !e.target.closest || !e.target.closest('#drawer')) return;
       const shareWa = e.target.closest('[data-pf-share-wa]');
-      if (shareWa) { const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareWa.dataset.pfShareWa); if (g) { const t = dispatchReadyText(g); const link = U.waLink(t, FF.config.contacts.teamWhatsapp); if (link) window.open(link, '_blank', 'noopener'); U.toast('WhatsApp khul raha hai'); } return; }
+      if (shareWa) { const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareWa.dataset.pfShareWa); if (g) { const t = dispatchReadyText(g); const link = U.waLink(t, FF.config.contacts.teamWhatsapp); if (link) window.open(link, '_blank', 'noopener'); U.toast('Opening WhatsApp'); } return; }
       const shareCsv = e.target.closest('[data-pf-share-csv]');
       if (shareCsv) {
         if (!FF.auth.can('export')) return U.toast('No download permission', 'err');

@@ -34,7 +34,7 @@ window.FF = window.FF || {};
       .map((x) => String(x || '').trim()).filter((x) => x && !/^APS\d/i.test(x) && x.length >= 3);
     return [...new Set(L)].slice(0, 12);
   }
-  // 💰 v3.125.234 — SNAPSHOT: payout mahine me ek baar aata hai → Home par "Payout refresh" se ek baar poora data
+  // 💰 v3.125.234 — SNAPSHOT: payout months me ek baar aata hai → Home par "Payout refresh" se ek baar poora data
   // (APN + FNF, last 7 months) browser me padh kar compact + masked snapshot server par save. Search par instant (browser me match).
   let core = null, snap = null, snapP = null;
   const loadCore = async () => core || (core = await import('./payout-core.js'));
@@ -55,15 +55,15 @@ window.FF = window.FF || {};
       if (r && r.status !== 429 && r.status < 500) break;
       await new Promise((ok) => setTimeout(ok, 4000 * (k + 1)));
     }
-    if (!r) throw new Error('Network nahi mila');
+    if (!r) throw new Error('Network not found');
     if (r.status === 304) return { same: true };
     if (r.status === 202) {           // server abhi snapshot load kar raha hai → thoda ruk kar dobara
-      if ((netSnap.tries = (netSnap.tries || 0) + 1) > 12) throw new Error('Payout data server par load ho raha hai — thodi der me dobara kholo');
+      if ((netSnap.tries = (netSnap.tries || 0) + 1) > 12) throw new Error('Payout data is loading on the server — reopen in a while');
       await new Promise((ok) => setTimeout(ok, 5000));
       return netSnap(etag);
     }
     netSnap.tries = 0;
-    if (!r.ok) throw new Error(r.status === 429 ? 'Server abhi busy hai (429) — thodi der me khud dobara try hoga' : `HTTP ${r.status}`);
+    if (!r.ok) throw new Error(r.status === 429 ? 'The server is busy (429) — it will retry automatically in a while' : `HTTP ${r.status}`);
     const j = await r.json();
     return { j: j && j.months ? j : { empty: true }, etag: r.headers.get('ETag') || '' };
   }
@@ -99,7 +99,7 @@ window.FF = window.FF || {};
   }
   async function fetchPayout(spec) {
     const S = await getSnap();
-    if (S.empty) {   // snapshot abhi nahi bana → purana live tarika (sirf matching rows)
+    if (S.empty) {   // snapshot abhi nahi bana → old live tarika (sirf matching rows)
       const q = new URLSearchParams({ ids: (spec.ids || []).join(','), name: spec.name || '', months: '7' });
       const key = q.toString(), c = cache.get(key);
       if (c && Date.now() - c.at < 10 * 60e3) return c.p;
@@ -114,12 +114,12 @@ window.FF = window.FF || {};
     });
     return { ok: true, company: COMPANY, months, snapAt: S.at, snapBy: S.by };
   }
-  /** Home → "💰 Payout refresh": har mahine ka APN + FNF tab padho → parse → mask → compact → gzip → server. */
+  /** Home → "💰 Payout refresh": har months ka APN + FNF tab padho → parse → mask → compact → gzip → server. */
   async function refresh(onStep) {
     await loadCore();
     const step = (t) => { try { onStep && onStep(t); } catch { /* ui */ } };
     const now = new Date(Date.now() + 5.5 * 3600e3);
-    const tabs = core.monthTabs(now.toISOString().slice(0, 7), 8);   // 7 mahine data — sabse purane ka bhi growth (pichhla mahina) mile
+    const tabs = core.monthTabs(now.toISOString().slice(0, 7), 8);   // 7 months data — sabse purane ka bhi growth (last month) mile
     const thin = (rows) => rows.map((r) => { const o = {}; for (const [k, v] of Object.entries(r)) { if (v === 0 || v === '') continue; o[k] = k === 'pan' ? core.maskPan(v) : (k === 'account' ? core.maskAcc(v) : v); } return o; });
     const readTab = async (kind, tab) => {
       let r;
@@ -131,19 +131,19 @@ window.FF = window.FF || {};
       if (!r) throw new Error('Network error');
       if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch { /* */ } throw new Error(e || `HTTP ${r.status}`); }
       const j = await r.json();
-      if (!j.ok) { if (/nahi mila/i.test(j.error || '')) return null; throw new Error(j.error || 'sheet read fail'); }
+      if (!j.ok) { if (/not found/i.test(j.error || '')) return null; throw new Error(j.error || 'sheet read fail'); }
       const g = core.parseGrid(j.values || [], kind);
       return { rows: thin(g.rows) };
     };
     const months = [];
     for (const m of tabs) {
-      step(`⏳ ${m.label} — APN + FNF padh raha hu…`);
+      step(`⏳ ${m.label} — Reading APN + FNF…`);
       const [apn, fnf] = await Promise.all([readTab('apn', m.tab), readTab('fnf', m.tab)]);
-      if (!apn && !fnf) { step(`— ${m.label}: sheet me tab nahi hai`); continue; }
+      if (!apn && !fnf) { step(`— ${m.label}: the tab is not in the sheet`); continue; }
       months.push({ tab: m.tab, ym: m.ym, label: m.label, apn: apn || { rows: [] }, fnf: fnf || { rows: [] } });
       step(`✅ ${m.label}: ${apn ? apn.rows.length : 0} agents · ${fnf ? fnf.rows.length : 0} payees`);
     }
-    if (!months.length) throw new Error('Koi bhi mahine ka tab nahi mila');
+    if (!months.length) throw new Error('Koi bhi months ka tab not found');
     const json = JSON.stringify({ v: 1, at: Date.now(), by: (FF.auth.user && FF.auth.user.name) || '', months });
     step('⏳ Saving…');
     const gz = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
@@ -168,7 +168,7 @@ window.FF = window.FF || {};
     const months = (d.months || []).filter((m) => m.data).slice(0, 6);
     if (!months.length) {
       const e1 = (d.months || []).find((m) => m.err);
-      body.innerHTML = `<span class="dim small">${e1 ? `⚠️ Payout sheet abhi load nahi hui: ${esc(e1.err)}` : 'Is agent / TL ki payout APN / FNF sheet me nahi mili (last 6 months).'}</span>`;
+      body.innerHTML = `<span class="dim small">${e1 ? `⚠️ Payout sheet abhi load nahi hui: ${esc(e1.err)}` : 'No payout was found for this agent / TL in the APN / FNF sheet (last 6 months).'}</span>`;
       return;
     }
     const rows = months.map((m) => {
@@ -212,7 +212,7 @@ window.FF = window.FF || {};
       <div class="ps-mlist">${months.map((m, i) => `<label class="ps-m"><input type="checkbox" value="${esc(m.tab)}"${i === 0 ? ' checked' : ''}> ${esc(m.label)} <small class="dim">${inr(m.data.role === 'payee' && m.data.fnf ? m.data.fnf.final : m.data.totals.final, 0)} · ${esc((m.status && m.status.label) || '')}</small></label>`).join('')}</div>
       <div class="ps-quick"><button type="button" class="btn sm" data-ps-all>Select all</button><button type="button" class="btn sm" data-ps-none>Clear</button><button type="button" class="btn sm" data-ps-last3>Last 3 months</button></div>
       <div class="ps-mode"><b class="small">File</b><label><input type="radio" name="psfmt" value="pdf" checked> 📄 PDF payslip</label><label><input type="radio" name="psfmt" value="xlsx"> 📊 Excel (APN sheet format, rangeen)</label><label><input type="radio" name="psfmt" value="both"> Dono — PDF + Excel</label></div>
-      <div class="ps-mode"><b class="small">Months</b><label><input type="radio" name="psmode" value="combined" checked> Ek file — saare chune hue mahine (summary ke saath)</label><label><input type="radio" name="psmode" value="separate"> Har mahine ki alag file</label></div>
+      <div class="ps-mode"><b class="small">Months</b><label><input type="radio" name="psmode" value="combined" checked> Ek file — saare chune hue months (summary ke saath)</label><label><input type="radio" name="psmode" value="separate"> Every month ki alag file</label></div>
       <div class="ops-tw-f"><button type="button" class="btn" data-ps-view>👁 View (bina download)</button> <button type="button" class="btn primary" data-ps-go>⬇ Download</button></div>
       <small>PAN & bank account masked (Excel me account details nahi). Figures exactly as in the APN payout sheet and FNF payment sheet.</small></div>`;
     ov.hidden = false;
@@ -228,7 +228,7 @@ window.FF = window.FF || {};
         const sel = months.filter((m) => pick.has(m.tab));
         if (!sel.length) { vw.textContent = 'Select at least one month'; setTimeout(() => { vw.textContent = '👁 View (bina download)'; }, 1800); return; }
         const fmt = (ov.querySelector('input[name=psfmt]:checked') || {}).value || 'pdf';
-        vw.disabled = true; vw.textContent = '⏳ Bana raha hoon…';
+        vw.disabled = true; vw.textContent = '⏳ Building…';
         try { await view(spec, sel, fmt, d.company, all); }
         catch (err) { vw.textContent = `⚠️ ${(err && err.message) || err}`; }
         setTimeout(() => { vw.disabled = false; vw.textContent = '👁 View (bina download)'; }, 1200);
@@ -363,7 +363,7 @@ window.FF = window.FF || {};
     ['Balance', C.net, [['opening', 'TL / agent opening balance', 'r'], ['final', 'Final amount (without opening)', 'r'], ['final_open', 'Final amount (with opening)', 'r'], ['payee_sum', 'TL + agents sum (w/o opening)', 'r']]]
   ];
 
-  /** 📈 Chalu (running) mahina: MTD + run-rate se expected month-end, pichhle poore mahine se growth. */
+  /** 📈 Chalu (running) mahina: MTD + run-rate se expected month-end, pichhle poore months se growth. */
   function curRows(cm) {
     if (!cm || !cm.ym || !cm.cur || (!num(cm.cur.total) && !num(cm.prev && cm.prev.total))) return null;   // profile abhi poora load nahi
     const f = cm.days / Math.max(1, cm.elapsed);
@@ -404,7 +404,7 @@ window.FF = window.FF || {};
       ['Generated on', `${nowIst()} IST`], ['Financial year', `FY 20${fyOf(m)}`]
     ]);
     // ---- tags
-    // ---- 📈 Growth: pichhla mahina vs ye mahina (class-wise)
+    // ---- 📈 Growth: last month vs ye mahina (class-wise)
     {
       const pt = prev && prev.data ? prev.data.totals || {} : null;
       const pl = prev ? monTag(prev) : (() => { const [yy, mo] = m.ym.split('-').map(Number); return monTag({ ym: `${mo === 1 ? yy - 1 : yy}-${String(mo === 1 ? 12 : mo - 1).padStart(2, '0')}` }); })();
@@ -632,7 +632,7 @@ window.FF = window.FF || {};
   }
   async function downloadExcel(spec, sel, mode, all) {
     if (!FF.xlsx && FF.lazy && FF.lazy.inject) await FF.lazy.inject('xlsx');
-    if (!FF.xlsx) throw new Error('Excel module load nahi hua');
+    if (!FF.xlsx) throw new Error('Excel module did not load');
     const xname = (ms) => fileName(ms, spec).replace(/\.pdf$/, '.xlsx');
     if (mode === 'separate') {
       for (const m of sel) { saveAs(FF.xlsx.build([xlSummary([m], spec, all), xlMonthSheet(m)]), xname([m])); await new Promise((r) => setTimeout(r, 700)); }
@@ -740,7 +740,7 @@ window.FF = window.FF || {};
     { key: 'other', label: 'Other', icon: '•', color: '#475569', test: () => true }
   ];
   const pstOf = (remark) => PST.find((x) => x.test(String(remark || '').trim())) || PST[PST.length - 1];
-  /** Latest (ya diye) mahine ke FNF rows → status-wise counts. */
+  /** Latest (ya diye) months ke FNF rows → status-wise counts. */
   async function payStatus(tab) {
     const S = await getSnap();
     if (!S || S.empty || !S.months || !S.months.length) return null;
@@ -761,7 +761,7 @@ window.FF = window.FF || {};
   const CSV_COLS = [['payeeId', 'Payee ID'], ['tlName', 'TL / Payee name'], ['agentName', 'Agent name'], ['opening', 'Opening'], ['gross', 'Gross payout'], ['tds', 'TDS'], ['gst', 'GST'], ['after_tds', 'Payout after TDS'], ['final', 'Final payout'], ['closing', 'Closing balance'], ['releasing', 'Releasing amount'], ['remark', 'Remark'], ['utr', 'Payment UTR'], ['bank', 'Bank'], ['ifsc', 'IFSC'], ['account', 'Account (masked)'], ['invoice', 'Invoice']];
   async function openPayStatus(key, tab) {
     let d = await payStatus(tab);
-    if (!d) { if (FF.util && FF.util.toast) FF.util.toast('Payout data load nahi hua — Home par 💰 Payout refresh dabao', 'warn'); return; }
+    if (!d) { if (FF.util && FF.util.toast) FF.util.toast('Payout data did not load — Home par 💰 Payout refresh dabao', 'warn'); return; }
     let ov = document.getElementById('ps-status');
     if (!ov) { ov = document.createElement('div'); ov.id = 'ps-status'; ov.className = 'ops-ov'; document.body.appendChild(ov); }
     const st = { key, q: '' };
@@ -782,7 +782,7 @@ window.FF = window.FF || {};
         <div class="ps-st-tabs">${tabs.map((x) => `<button type="button" class="ps-st-tab${x.key === st.key ? ' on' : ''}" data-pst-tab="${x.key}" style="--pc:${x.color}">${x.icon} ${esc(x.label)} <b>${x.n}</b></button>`).join('')}</div>
         <div class="ps-st-sum"><span>Final payout <b>${inr(sum('final'), 0)}</b></span><span>Releasing <b>${inr(sum('releasing'), 0)}</b></span><span>Gross <b>${inr(sum('gross'), 0)}</b></span><span>Closing <b>${inr(sum('closing'), 0)}</b></span></div>
         <div class="ps-st-scroll"><table class="ps-st-tbl"><thead><tr><th>#</th><th>Payee ID</th><th>TL / Payee</th><th class="num">Opening</th><th class="num">Gross</th><th class="num">TDS</th><th class="num">Final payout</th><th class="num">Closing</th><th class="num">Releasing</th><th>Remark</th><th>UTR</th></tr></thead><tbody>
-        ${rows.map((r, i) => { const s2 = pstOf(r.remark); return `<tr><td class="dim">${i + 1}</td><td><a href="#/masterSearch?q=${encodeURIComponent(r.tlName || r.agentName || r.payeeId)}&id=${encodeURIComponent(r.payeeId)}&ch=ff" data-pst-go>${esc(r.payeeId)}</a></td><td><b>${esc(r.tlName || r.agentName || '')}</b>${r.agentName && r.agentName !== r.tlName ? `<br><small class="dim">${esc(r.agentName)}</small>` : ''}</td><td class="num">${inr(r.opening, 0)}</td><td class="num">${inr(r.gross, 0)}</td><td class="num neg">${inr(Math.abs(num(r.tds)), 0)}</td><td class="num fin">${inr(r.final, 0)}</td><td class="num">${inr(r.closing, 0)}</td><td class="num rel">${inr(r.releasing, 0)}</td><td><span class="ps-st-chip" style="--pc:${s2.color}">${esc(r.remark || '—')}</span></td><td class="dim">${esc(r.utr || '')}</td></tr>`; }).join('') || '<tr><td colspan="11" class="dim">Koi payee nahi</td></tr>'}
+        ${rows.map((r, i) => { const s2 = pstOf(r.remark); return `<tr><td class="dim">${i + 1}</td><td><a href="#/masterSearch?q=${encodeURIComponent(r.tlName || r.agentName || r.payeeId)}&id=${encodeURIComponent(r.payeeId)}&ch=ff" data-pst-go>${esc(r.payeeId)}</a></td><td><b>${esc(r.tlName || r.agentName || '')}</b>${r.agentName && r.agentName !== r.tlName ? `<br><small class="dim">${esc(r.agentName)}</small>` : ''}</td><td class="num">${inr(r.opening, 0)}</td><td class="num">${inr(r.gross, 0)}</td><td class="num neg">${inr(Math.abs(num(r.tds)), 0)}</td><td class="num fin">${inr(r.final, 0)}</td><td class="num">${inr(r.closing, 0)}</td><td class="num rel">${inr(r.releasing, 0)}</td><td><span class="ps-st-chip" style="--pc:${s2.color}">${esc(r.remark || '—')}</span></td><td class="dim">${esc(r.utr || '')}</td></tr>`; }).join('') || '<tr><td colspan="11" class="dim">No payee</td></tr>'}
         </tbody><tfoot><tr><td></td><td>Total</td><td>${rows.length} payees</td><td class="num">${inr(sum('opening'), 0)}</td><td class="num">${inr(sum('gross'), 0)}</td><td class="num">${inr(Math.abs(sum('tds')), 0)}</td><td class="num">${inr(sum('final'), 0)}</td><td class="num">${inr(sum('closing'), 0)}</td><td class="num">${inr(sum('releasing'), 0)}</td><td></td><td></td></tr></tfoot></table></div></div>`;
     };
     paint(); ov.hidden = false;
@@ -800,7 +800,7 @@ window.FF = window.FF || {};
     ov.onchange = async (e) => { if (e.target.matches('[data-pst-month]')) { d = await payStatus(e.target.value); paint(); } };
   }
 
-  /** 🏦 v3.125.413 — Profile section ke liye: snapshot se (instant) masked bank details + har mahine "max rate" (max_n tags · po_max ₹). */
+  /** 🏦 v3.125.413 — Profile section ke liye: snapshot se (instant) masked bank details + har months "max rate" (max_n tags · po_max ₹). */
   async function infoFor(spec) {
     if (!canSee()) return null;
     const S = await getSnap(); if (!S || S.empty) return null;

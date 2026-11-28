@@ -192,7 +192,7 @@ FF.pages = FF.pages || {};
       <div class="cmp-rule-ev"><span class="dim small">Send when:</span><label class="check"><input type="checkbox" data-r="onNew" ${r.onNew !== false ? 'checked' : ''}> New complaint</label><label class="check"><input type="checkbox" data-r="onDeduct" ${r.onDeduct !== false ? 'checked' : ''}> Bank deducted</label><label class="check"><input type="checkbox" data-r="remind" ${r.remind !== false ? 'checked' : ''}> Reminder</label><label class="check"><input type="checkbox" data-r="attach" ${r.attach !== false ? 'checked' : ''}> 📎 Attach the mail’s screenshots / files</label></div></div>`;
   }
   // 🟩/🟦 v3.125.21 — Channel default mail: GV Master agents / FF agents ki har complaint ek fixed email par.
-  const CH_RULES = [['gv', '🟩 GV Master agents ki complaints', 'Agent GV Master se mila (✓ GV Master)'], ['ff', '🟦 FF (First Forward) agents ki complaints', 'Baaki sab — agent GV Master me nahi']];
+  const CH_RULES = [['gv', '🟩 GV Master agents ki complaints', 'Agent found from GV Master (✓ GV Master)'], ['ff', '🟦 FF (First Forward) agents ki complaints', 'Baaki sab — agent GV Master me nahi']];
   function channelSection(m) {
     return `<div class="cmp-chdef"><h4>📮 Channel default mail — GV Master / FF</h4>
       <p class="dim small">Complaint aate hi (aur bank deduction / reminder par) neeche di gayi email par apne aap mail jayegi. Email likho → ON → <b>💾 Save</b>.</p>
@@ -266,7 +266,7 @@ FF.pages = FF.pages || {};
       return { id: row.dataset.id || `ch-${row.dataset.chrule}`, channel: row.dataset.chrule, since: Number(row.dataset.since) || undefined, enabled: g('enabled').checked, all: true, tls: [], agents: [], to: g('to').value.trim(), onNew: g('onNew').checked, onDeduct: g('onDeduct').checked, remind: g('remind').checked, attach: g('attach').checked };
     }).filter((r) => r.to || r.enabled);
     d.mail.rules = [...chRules, ...d.mail.rules];
-    // Channel mail ON + email diya → master "Mail alerts ON" bhi on (warna kuch nahi jaata)
+    // Channel mail ON + email diya → master "Mail alerts ON" bhi on (warna nothing jaata)
     if (chRules.some((r) => r.enabled && r.to)) { d.mail.enabled = true; const me = q('[data-f="mailEnabled"]'); if (me) me.checked = true; }
     d.mail.templates = d.mail.templates || {};
     p.querySelectorAll('[data-t]').forEach((el) => { d.mail.templates[el.dataset.t] = el.value; });

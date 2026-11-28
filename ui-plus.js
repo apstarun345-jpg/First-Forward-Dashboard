@@ -67,14 +67,14 @@
     if (t) {
       e.preventDefault(); e.stopPropagation();
       const ok = await copy(t.getAttribute('data-copy'));
-      if (ok) { t.classList.add('done'); setTimeout(() => t.classList.remove('done'), 900); toast('📋 Copy ho gaya: ' + String(t.getAttribute('data-copy')).slice(0, 40), 'ok'); }
+      if (ok) { t.classList.add('done'); setTimeout(() => t.classList.remove('done'), 900); toast('📋 Copied: ' + String(t.getAttribute('data-copy')).slice(0, 40), 'ok'); }
       else toast('Copy failed — manually select karke copy karein', 'warn');
       return;
     }
     const td = e.target.closest && e.target.closest('.gs-drawer-table td.mono');
     if (td) {
       const v = (td.textContent || '').trim();
-      if (v.length >= 8 && !/\s/.test(v) && await copy(v)) toast('📋 Copy ho gaya: ' + v.slice(0, 40), 'ok');
+      if (v.length >= 8 && !/\s/.test(v) && await copy(v)) toast('📋 Copied: ' + v.slice(0, 40), 'ok');
     }
   }, true);
   // Mark copyable cells (for cursor) as drawers open

@@ -1,7 +1,7 @@
 /* 🆕 NEW AGENTS & TL CHANGES (v3.14) — FF + GV dono ke liye alag tables:
      1. 🆕 Naye agents      — jinki pehli issuance is period me shuru hui (pehle kabhi issuance nahi thi)
      2. 🔀 TL changes       — agent ka TL badal gaya (A → B)
-     3. ❌ TL hata / ➕ TL mila — pehle TL tha, ab nahi (Direct/APS) · pehle Direct tha, ab TL hai
+     3. ❌ TL hata / ➕ Got a TL — pehle TL tha, ab nahi (Direct/APS) · pehle Direct tha, ab TL hai
    Row par click → poori profile (FF.masterProfile drawer: mobile, TL, stock, priority, suggested, class-wise issuance, charts).
 
    Data (koi naya sheet call nahi): FF → FF.store 'agents' (EIR month × agent × TL) · GV → FF.gv 'master' (date-wise).
@@ -25,13 +25,13 @@ FF.pages = FF.pages || {};
     make('na.new', (r) => r.isNew, 'New agents');
     make('na.changed', (r) => r.ev && r.ev.kind === 'changed', 'TL badla');
     make('na.removed', (r) => r.ev && r.ev.kind === 'removed', 'TL hata (ab Direct)');
-    make('na.added', (r) => r.ev && r.ev.kind === 'added', 'TL mila');
+    make('na.added', (r) => r.ev && r.ev.kind === 'added', 'Got a TL');
   }
   const U = FF.util;
   const esc = U.esc, clean = U.clean;
   const norm = (s) => clean(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   const PLACEHOLDER = /^(—|-|–|na|n\/a|nan|null|none|undefined|0)$/i;
-  const TYPES = { new: '🆕 Naya agent', changed: '🔀 TL badla', removed: '❌ TL hata (ab Direct)', added: '➕ TL mila (pehle Direct)' };
+  const TYPES = { new: '🆕 New agent', changed: '🔀 TL badla', removed: '❌ TL hata (ab Direct)', added: '➕ Got a TL (was Direct earlier)' };
   const monthLabel = (ym) => { try { return U.labelYM(ym); } catch { return String(ym || ''); } };
   const shiftYm = (ym, back) => { let k = ym; for (let i = 0; i < back; i++) k = U.prevMonthKey(k); return k; };
 
@@ -168,13 +168,13 @@ FF.pages = FF.pages || {};
   const rowAttrs = (r) => `class="clickable" data-na-open="${esc(r.ch)}|${esc(r.name)}|${esc(r.id)}"`;
 
   function newTable(list) {
-    if (!list.length) return '<div class="empty-state compact">Is period me koi naya agent nahi mila.</div>';
+    if (!list.length) return '<div class="empty-state compact">No new agent found in this period.</div>';
     return `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th>Agent</th><th>Channel</th><th>Mobile</th><th>Pehli issuance</th><th>TL</th><th class="num">Is month</th><th class="num">Last month</th><th class="num">Total issued</th><th class="num">Stock</th><th>Priority</th><th>Suggested</th><th>Status</th></tr></thead><tbody>
       ${list.slice(0, 300).map((r) => { const d = detailCells(r); return `<tr ${rowAttrs(r)}><td><b>${esc(r.name)}</b><small class="cell-sub">${esc(r.id)}</small></td><td>${chBadge(r.ch)}</td><td>${esc(d.mobile)}</td><td>${esc(fmtDate(r.firstDate, r.firstYm))}</td><td>${tlText(r.curTl)}</td><td class="num">${U.fmt(r.curN)}</td><td class="num">${U.fmt(r.lastN)}</td><td class="num">${U.fmt(r.totalN)}</td><td class="num">${d.stock}</td><td>${d.prio}</td><td>${d.sug}</td><td>${d.status}</td></tr>`; }).join('')}
       </tbody></table></div>`;
   }
   function changeTable(list) {
-    if (!list.length) return '<div class="empty-state compact">Is period me kisi agent ka TL nahi badla.</div>';
+    if (!list.length) return '<div class="empty-state compact">No agent TL changed in this period.</div>';
     return `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th>Agent</th><th>Channel</th><th>Type</th><th>Pehle ka TL</th><th>Ab ka TL</th><th>Kab (month)</th><th>Mobile</th><th class="num">Is month</th><th class="num">Last month</th><th class="num">Stock</th><th>Priority</th><th>Suggested</th></tr></thead><tbody>
       ${list.slice(0, 300).map((r) => { const d = detailCells(r); const e = r.ev; return `<tr ${rowAttrs(r)}><td><b>${esc(r.name)}</b><small class="cell-sub">${esc(r.id)}</small></td><td>${chBadge(r.ch)}</td><td><span class="tag ${e.kind === 'removed' ? 'warn' : 'ok'}">${esc(TYPES[e.kind])}</span></td><td>${tlText(e.from)}</td><td>${tlText(e.to)}</td><td>${esc(monthLabel(e.ym))}</td><td>${esc(d.mobile)}</td><td class="num">${U.fmt(r.curN)}</td><td class="num">${U.fmt(r.lastN)}</td><td class="num">${d.stock}</td><td>${d.prio}</td><td>${d.sug}</td></tr>`; }).join('')}
       </tbody></table></div>`;
@@ -193,7 +193,7 @@ FF.pages = FF.pages || {};
     const chSel = ['ff', 'gv'].includes(p.ch) ? p.ch : 'all';
     const typeSel = ['new', 'changed', 'removed', 'added'].includes(p.type) ? p.type : 'all';
     const q = clean(p.q || '').toLowerCase();
-    root.innerHTML = U.spinner('Naye agents aur TL changes nikaal rahe hain…');
+    root.innerHTML = U.spinner('Fetching new agents and TL changes…');
     let data;
     try {
       data = await collect(months);
@@ -222,20 +222,20 @@ FF.pages = FF.pages || {};
       <div class="head-actions"><button class="btn small" id="na-refresh">↻ Refresh</button></div></div>
       ${data.errors.length ? `<div class="alert warn">${data.errors.map(esc).join(' · ')}</div>` : ''}
       <div class="metric-grid">
-        ${naKpi(kpi('🆕 Naye agents', U.fmt(nNewFf + nNewGv), `${U.fmt(nNewFf)} FF · ${U.fmt(nNewGv)} GV · ${esc(monthLabel(cutoff))} se`, 'g9', '🆕'), 'na.new')}
+        ${naKpi(kpi('🆕 Naye agents', U.fmt(nNewFf + nNewGv), `${U.fmt(nNewFf)} FF · ${U.fmt(nNewGv)} GV · since ${esc(monthLabel(cutoff))}`, 'g9', '🆕'), 'na.new')}
         ${naKpi(kpi('🔀 TL badla', U.fmt(kind('changed')), `${U.fmt(cnt('ff', (r) => r.ev && r.ev.kind === 'changed'))} FF · ${U.fmt(cnt('gv', (r) => r.ev && r.ev.kind === 'changed'))} GV`, 'g4', '🔀'), 'na.changed')}
-        ${naKpi(kpi('❌ TL hata (ab Direct)', U.fmt(kind('removed')), 'Pehle TL tha, ab koi TL nahi', 'g7', '❌'), 'na.removed')}
-        ${naKpi(kpi('➕ TL mila', U.fmt(kind('added')), 'Pehle Direct tha, ab TL ke saath', 'g3', '➕'), 'na.added')}
+        ${naKpi(kpi('❌ TL hata (ab Direct)', U.fmt(kind('removed')), 'Had a TL earlier, now no TL', 'g7', '❌'), 'na.removed')}
+        ${naKpi(kpi('➕ Got a TL', U.fmt(kind('added')), 'Was Direct earlier, now with a TL', 'g3', '➕'), 'na.added')}
       </div>
-      <section class="card"><div class="card-head"><h3>📈 Naye agents · pichhle 6 mahine</h3></div><div class="card-body">${chart}<p class="dim small">Har agent ka pehla issuance-month. Data-start month ke agents count nahi hote (unki pehle ki history available nahi).</p></div></section>
+      <section class="card"><div class="card-head"><h3>📈 Naye agents · pichhle 6 months</h3></div><div class="card-body">${chart}<p class="dim small">Har agent ka pehla issuance-month. Data-start month ke agents count nahi hote (unki pehle ki history available nahi).</p></div></section>
       <section class="card"><div class="card-body">
         <div class="dispatch-filter-bar"><span><b>Channel:</b></span><div class="btn-row">${filterBtn('ch', '', 'Dono', chSel === 'all' ? '' : chSel)}${filterBtn('ch', 'ff', '🟦 First Forward', chSel)}${filterBtn('ch', 'gv', '🟩 GV Partner', chSel)}</div></div>
         <div class="dispatch-filter-bar"><span><b>Type:</b></span><div class="btn-row">${filterBtn('type', '', 'Sab', typeSel === 'all' ? '' : typeSel)}${['new', 'changed', 'removed', 'added'].map((k) => filterBtn('type', k, TYPES[k], typeSel)).join('')}</div></div>
-        <div class="dispatch-filter-bar"><span><b>Period:</b></span><div class="btn-row">${[1, 2, 3, 6].map((m) => filterBtn('months', String(m), m === 1 ? 'Is month' : `Pichhle ${m} mahine`, String(months))).join('')}</div></div>
+        <div class="dispatch-filter-bar"><span><b>Period:</b></span><div class="btn-row">${[1, 2, 3, 6].map((m) => filterBtn('months', String(m), m === 1 ? 'Is month' : `Pichhle ${m} months`, String(months))).join('')}</div></div>
         <form id="na-search" class="ins-search" style="margin-top:10px"><input class="input" name="q" value="${esc(p.q || '')}" placeholder="Agent, ID ya TL naam…"><button class="btn">Search</button></form>
       </div></section>
       ${showNew ? `<section class="card"><div class="card-head"><h3>🆕 Naye agents — FF + GV <span class="dim">${U.fmt(newRows.length)}</span></h3><div class="card-right">${FF.auth.can('export') ? '<button class="btn small" id="na-csv-new">⬇ CSV</button>' : ''}</div></div><div class="card-body">${newTable(newRows)}<p class="dim small">Pehli issuance ${esc(monthLabel(cutoff))} ya uske baad. Click → poori profile.</p></div></section>` : ''}
-      ${typeSel === 'new' ? '' : `<section class="card"><div class="card-head"><h3>🔀 TL changes · TL hata / mila <span class="dim">${U.fmt(evList.length)}</span></h3><div class="card-right">${FF.auth.can('export') ? '<button class="btn small" id="na-csv-ev">⬇ CSV</button>' : ''}</div></div><div class="card-body">${changeTable(evList)}<p class="dim small">Kisi agent ka TL do consecutive active months me alag ho to yahan aata hai (latest change). ❌ = pehle TL tha ab Direct/APS/khaali.</p></div></section>`}`;
+      ${typeSel === 'new' ? '' : `<section class="card"><div class="card-head"><h3>🔀 TL changes · TL removed / assigned <span class="dim">${U.fmt(evList.length)}</span></h3><div class="card-right">${FF.auth.can('export') ? '<button class="btn small" id="na-csv-ev">⬇ CSV</button>' : ''}</div></div><div class="card-body">${changeTable(evList)}<p class="dim small">It appears here if an agent TL differs across two consecutive active months (latest change). ❌ = had a TL earlier, now Direct/APS/empty.</p></div></section>`}`;
     if (C && C.mount) { try { C.mount(root); } catch { /* ignore */ } }
     root.querySelectorAll('[data-na-param]').forEach((b) => b.addEventListener('click', () => FF.app.updateParams({ [b.dataset.naParam]: b.dataset.value })));
     const form = U.$('#na-search', root);

@@ -137,7 +137,7 @@ FF.pages = FF.pages || {};
     const cell = (c, r) => { const v = c.v ? c.v(r) : r[c.k]; const t = c.f ? c.f(v, r) : (c.n ? n0(v) : esc(v == null ? '' : v)); return `<td class="${c.n ? 'n' : ''}">${t}</td>`; };
     const foot = opts.total ? `<tfoot><tr>${cols.map((c, i) => `<td class="${c.n ? 'n' : ''}">${i === 0 ? 'Total' : (c.tot ? (c.f ? c.f(c.tot(list), null) : n0(c.tot(list))) : '')}</td>`).join('')}</tr></tfoot>` : '';
     return `<div class="gar-wrap"><table class="gar"><thead><tr>${cols.map((c) => `<th data-gar-sort="${tab}|${c.k}">${esc(c.label)}${arrow(c)}</th>`).join('')}</tr></thead>
-      <tbody>${shown.map((r) => `<tr>${cols.map((c) => cell(c, r)).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="dim">Koi record nahi.</td></tr>`}</tbody>${foot}</table></div>
+      <tbody>${shown.map((r) => `<tr>${cols.map((c) => cell(c, r)).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="dim">No records.</td></tr>`}</tbody>${foot}</table></div>
       ${list.length > shown.length ? `<div style="margin:8px 0"><button class="btn" data-gar="more">⬇ Show more (${shown.length}/${list.length})</button></div>` : `<p class="dim small">${n0(list.length)} rows</p>`}`;
   }
   const colsAgg = (first) => first.concat([
@@ -298,15 +298,15 @@ FF.pages = FF.pages || {};
     const base = filtered();
     const list = boxed(base);
     let note = '';
-    if (st.meta && st.meta.errors && st.meta.errors.length) note += `<div class="gar-note">⚠️ ${st.meta.errors.length} din ka data GV API ne baar-baar try karne par bhi nahi diya: ${esc(st.meta.errors.map((e) => e.day).join(', '))} <button class="btn small" data-gar="retry">↻ Sirf ye din dobara lao</button></div>`;
-    if (st.meta && st.meta.truncated) note += '<div class="gar-note">⚠️ Ek baar me max 45 din (aakhri din kat gaye). Date range chhoti karo.</div>';
+    if (st.meta && st.meta.errors && st.meta.errors.length) note += `<div class="gar-note">⚠️ ${st.meta.errors.length} days of data were not given by the GV API even after repeated tries: ${esc(st.meta.errors.map((e) => e.day).join(', '))} <button class="btn small" data-gar="retry">↻ Fetch only these days again</button></div>`;
+    if (st.meta && st.meta.truncated) note += '<div class="gar-note">⚠️ Max 45 days at a time (the last days were cut off). Shorten the date range.</div>';
     if (st.meta && st.meta.stats) {
       const x = st.meta.stats, bad = st.rows.filter((r) => !CLS.includes(r.cls)).length, noC = st.rows.filter((r) => r.commission == null).length, direct = st.rows.filter((r) => !r.supId && !r.supName).length;
       note += `<div class="gar-ok" style="background:#eff6ff;color:#1e3a8a">ℹ️ Date filter = <b>date_added 00:00:00 – 23:59:59 (IST)</b>. API ne ${n0(x.fetched)} records diye → ${n0(x.dupes)} repeat hataye · ${n0(x.outside)} doosre din ke alag kiye · ${n0(st.rows.length)} bache.${x.noDate ? ` ⚠️ ${n0(x.noDate)} me date_added nahi tha.` : ''}${bad ? ` ⚠️ ${n0(bad)} ki class pehchaan nahi hui.` : ''}${noC ? ` · ${n0(noC)} me commission khaali.` : ''}${direct ? ` · ${n0(direct)} bina TL (direct).` : ''}</div>`;
     }
     if (multiInfo.tokens.length) {
       const nf = multiInfo.tokens.filter((t) => !multiInfo.found.has(t));
-      note += `<div class="${nf.length ? 'gar-nf' : 'gar-ok'}">🔎 Multi-search: ${multiInfo.found.size}/${multiInfo.tokens.length} mile${nf.length ? ` · ❌ nahi mile (${nf.length}): ${esc(nf.slice(0, 60).join(', '))}${nf.length > 60 ? '…' : ''}` : ' ✓'}</div>`;
+      note += `<div class="${nf.length ? 'gar-nf' : 'gar-ok'}">🔎 Multi-search: ${multiInfo.found.size}/${multiInfo.tokens.length} mile${nf.length ? ` · ❌ no mile (${nf.length}): ${esc(nf.slice(0, 60).join(', '))}${nf.length > 60 ? '…' : ''}` : ' ✓'}</div>`;
     }
     host.innerHTML = `${note}<div class="gar-tabs">${[['summary', '📊 Summary'], ['agents', '👤 Agents'], ['tls', '🧑‍💼 TLs'], ['days', '📅 Day-wise'], ['hours', '🕐 Hour-wise'], ['comm', '💸 Commission'], ['rec', '📋 All records']].map(([k, l]) => `<button data-gar-tab="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}
       <span style="margin-left:auto" class="dim small">${n0(list.length)} / ${n0(st.rows.length)} records</span></div>${boxBar(list)}${VIEWS[st.tab](st.tab === 'summary' ? base : list)}`;
@@ -335,7 +335,7 @@ FF.pages = FF.pages || {};
     const out = U.$('#gar-out', root); const seen = new Set(st.rows.map((r) => r.k || (r.tag + '|' + r.id + '|' + r.sno)));
     const still = [];
     for (const day of days) {
-      out.innerHTML = U.spinner(`${day} dobara la raha hoon…`);
+      out.innerHTML = U.spinner(`${day} fetching again…`);
       try { const d = await retryDay(day); mergeRows(st.rows, seen, (d.rows || []).filter((r) => r.day >= st.from && r.day <= st.to)); (d.errors || []).filter((e) => e.day === day).forEach((e) => still.push(e)); } catch (err) { still.push({ day, error: String(err.message || err) }); }
     }
     st.rows.sort((x, y) => (x.added < y.added ? -1 : x.added > y.added ? 1 : 0));
@@ -347,7 +347,7 @@ FF.pages = FF.pages || {};
     const total = Math.max(1, Math.round((Date.parse(`${st.to}T00:00:00Z`) - Date.parse(`${st.from}T00:00:00Z`)) / 864e5) + 1);
     const rows = [], seen = new Set(), errors = [], stats = { fetched: 0, dupes: 0, outside: 0, noDate: 0 };
     let doneDays = 0;
-    const progress = () => { out.innerHTML = U.spinner(`GV API se data aa raha hai… ${doneDays}/${total} din · ${n0(rows.length)} records`) + '<div style="text-align:center;margin-top:6px"><button class="btn small" data-gar="stop">⏹ Roko (jitna aaya utna dikhao)</button></div>'; };
+    const progress = () => { out.innerHTML = U.spinner(`Data is loading from the GV API… ${doneDays}/${total} din · ${n0(rows.length)} records`) + '<div style="text-align:center;margin-top:6px"><button class="btn small" data-gar="stop">⏹ Stop (show whatever has arrived)</button></div>'; };
     progress();
     try {
       for (let from = st.from; from <= st.to && !st.abort; from = addDays(from, CHUNK)) {
@@ -355,9 +355,9 @@ FF.pages = FF.pages || {};
         let d = null, lastErr = null;
         for (let a = 0; a < 3 && !d; a++) {   // poora chunk fail (timeout / 502) ho to bhi 3 baar
           if (a) await new Promise((r) => setTimeout(r, 2500 * a));
-          try { d = await FF.auth.api(`/api/gv-api-report?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`); if (!d || d.ok === false) { lastErr = new Error((d && d.error) || 'GV API report load nahi hua'); d = null; } } catch (err) { lastErr = err; }
+          try { d = await FF.auth.api(`/api/gv-api-report?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`); if (!d || d.ok === false) { lastErr = new Error((d && d.error) || 'GV API report did not load'); d = null; } } catch (err) { lastErr = err; }
         }
-        if (!d) throw lastErr || new Error('GV API report load nahi hua');
+        if (!d) throw lastErr || new Error('GV API report did not load');
         mergeRows(rows, seen, d.rows || []);
         (d.errors || []).forEach((e) => errors.push(e));
         Object.keys(stats).forEach((k) => { stats[k] += (d.stats && d.stats[k]) || 0; });
@@ -373,7 +373,7 @@ FF.pages = FF.pages || {};
         await new Promise((r) => setTimeout(r, 1500 * round));
         for (const day of failed) {
           if (st.abort || !root.isConnected) break;
-          out.innerHTML = U.spinner(`Kuch din dobara la raha hoon (round ${round}/3)… ${day} · ${n0(rows.length)} records`);
+          out.innerHTML = U.spinner(`Fetching some days again (round ${round}/3)… ${day} · ${n0(rows.length)} records`);
           const one = await retryDay(day, stats).catch((err) => ({ err }));
           if (one.err) { errors.push({ day, error: String(one.err.message || one.err) }); continue; }
           mergeRows(rows, seen, (one.rows || []).filter((r) => r.day >= st.from && r.day <= st.to));
@@ -391,19 +391,19 @@ FF.pages = FF.pages || {};
   // 🔎 Multi-search: date range se bahar bhi — API me peeche tak (din-din) dhundo, jab tak sab mil na jaayein
   async function searchApi(root) {
     const tokens = [...new Set(String(st.f.multi || '').split(/[\s,;|]+/).map((t) => norm(t)).filter(Boolean))];
-    if (!tokens.length) { U.toast ? U.toast('Pehle multi-search box me VRN / tag / barcode daalo.') : alert('Pehle multi-search box me VRN / tag / barcode daalo.'); return; }
+    if (!tokens.length) { U.toast ? U.toast('Enter a VRN / tag / barcode in the multi-search box first.') : alert('Enter a VRN / tag / barcode in the multi-search box first.'); return; }
     const out = U.$('#gar-out', root); st.abort = false; st.loading = true;
     const days = Number(U.$('#gar-sdays', root).value) || 365;
     const found = new Set(), rows = [], seen = new Set(), errors = [];
     const q = encodeURIComponent(tokens.slice(0, 200).join(','));
     let scanned = 0, to = today(), hitDay = '';
-    const prog = () => { out.innerHTML = U.spinner(`API me dhundh raha hoon… ${scanned}/${days} din peeche · ${found.size}/${tokens.length} mile`) + '<div style="text-align:center;margin-top:6px"><button class="btn small" data-gar="stop">⏹ Roko</button></div>'; };
+    const prog = () => { out.innerHTML = U.spinner(`Searching in the API… ${scanned}/${days} din peeche · ${found.size}/${tokens.length} mile`) + '<div style="text-align:center;margin-top:6px"><button class="btn small" data-gar="stop">⏹ Roko</button></div>'; };
     prog();
     try {
       while (scanned < days && !st.abort && found.size < tokens.length) {
         const from = addDays(to, -(CHUNK - 1));
         const d = await FF.auth.api(`/api/gv-api-report?from=${from}&to=${to}&q=${q}`);
-        if (!d || d.ok === false) throw new Error((d && d.error) || 'API search nahi chala');
+        if (!d || d.ok === false) throw new Error((d && d.error) || 'The API search did not run');
         mergeRows(rows, seen, d.rows || []);
         (d.errors || []).forEach((e) => errors.push(e));
         for (const r of d.rows || []) { const keys = [norm(r.vno), norm(r.tag), norm(r.sno), norm(r.id), norm(r.name)]; tokens.forEach((t) => { if (keys.some((k) => k && (k === t || (t.length >= 6 && k.includes(t))))) found.add(t); }); }
@@ -453,7 +453,7 @@ FF.pages = FF.pages || {};
       <label class="gar-lbl">🔎 Multiple search — VRN · Tag ID · Barcode/SNO · Agent ID · Customer (ek ya bahut saare, space / comma / new line se alag)</label>
       <textarea class="input gar-multi" data-gar-f="multi" placeholder="MH12AB1234&#10;34161FA820…&#10;barcode…">${esc(st.f.multi)}</textarea>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><button class="btn primary small" data-gar="search">🛰️ API se dhundo (date range se bahar bhi)</button><select class="input" id="gar-sdays" style="max-width:190px"><option value="30">peeche 30 din</option><option value="90">peeche 90 din</option><option value="180">peeche 180 din</option><option value="365" selected>peeche 365 din</option><option value="730">peeche 730 din</option></select><span class="dim small">Box ke VRN/tag/barcode ko API me din-din peeche dhundta hai, sab milte hi ruk jaata hai.</span></div>
-      <div id="gar-out" style="margin-top:8px">${U.spinner('GV API se data aa raha hai…')}</div>`;
+      <div id="gar-out" style="margin-top:8px">${U.spinner('Data is loading from the GV API…')}</div>`;
     fillSelects(root);
     const redo = U.debounce ? U.debounce(() => { st.shown = PAGE; paint(root); }, 200) : () => { st.shown = PAGE; paint(root); };
     root.oninput = (e) => {

@@ -49,7 +49,7 @@ FF.pages = FF.pages || {};
     return `<div class="class-defs" role="note">
       <span><b>VC4</b> = 4-wheeler (car/jeep/van · payable)</span>
       <span><b>VC20</b> = vehicle class 20 commercial</span>
-      <span><b>VC5+</b> = baaki commercial classes (VC5/6/7/12/15/16…)</span>
+      <span><b>VC5+</b> = remaining commercial classes (VC5/6/7/12/15/16…)</span>
       <span><b>All Commercial / NVC4</b> = VC20 + VC5+</span>
     </div>`;
   }
@@ -78,7 +78,7 @@ FF.pages = FF.pages || {};
         </div>
         <div class="chip-row" id="rr-presets">${presets().map((p) => `<button class="chip ${p.from === view.from && p.to === view.to ? 'on' : ''}" data-preset-from="${p.from}" data-preset-to="${p.to}">${p.label}</button>`).join('')}<button class="chip" id="rr-all">🗓 Poora data</button></div>
       </div>
-      <div id="rr-body">${U.spinner('FF + GV range report ban raha hai…')}</div>`;
+      <div id="rr-body">${U.spinner('Building the FF + GV range report…')}</div>`;
     const body = U.$('#rr-body', root);
 
     let R = null;
@@ -95,7 +95,7 @@ FF.pages = FF.pages || {};
     const kpi = (cls, title, value, icon, foot) => `<div class="kpi ${cls}"${RANGE_SPEC[title] ? ` data-kpi="${esc(`${RANGE_SPEC[title]}&scope=range&from=${view.from}&to=${view.to}`)}"` : ''}><div class="kpi-top"><span class="kpi-title">${title}</span><span class="kpi-icon">${icon}</span></div><div class="kpi-value">${value}</div><div class="kpi-foot">${foot || ''}</div></div>`;
     const ff = R.ff, gv = R.gv;
     const issueWarning = R.issues.length ? `<div class="warn-box">⚠️ ${R.issues.map(esc).join('<br>')}</div>` : '';
-    body.innerHTML = `<p class="dim small">Range: <b>${esc(U.labelDateKey(view.from, true))}</b> → <b>${esc(U.labelDateKey(view.to, true))}</b> · ${U.fmt(days)} din${view.weekly ? ' · weekly chart (range lambi hai)' : ''}</p>
+    body.innerHTML = `<p class="dim small">Range: <b>${esc(U.labelDateKey(view.from, true))}</b> → <b>${esc(U.labelDateKey(view.to, true))}</b> · ${U.fmt(days)} din${view.weekly ? ' · weekly chart (the range is long)' : ''}</p>
       ${issueWarning}
       <div class="kpi-grid">
         ${kpi('g1', 'First Forward tags', U.fmt(ff.total), '🟦', `${U.fmt(ff.issuance)} issuance · ${U.fmt(ff.replacement)} replacement · avg ${U.fmt(Math.round(ff.total / Math.max(1, ff.activeDays)))}/active day`)}
@@ -112,17 +112,17 @@ FF.pages = FF.pages || {};
         days ? C.lines({ labels: R.labels, tipLabels: R.tipLabels, height: 260, series: [
           { name: 'First Forward', values: R.ffSeries },
           { name: 'GV Partner', values: R.gvSeries, color: '#10b981' }
-        ] }) : '<div class="empty-state">Is range me koi data nahi mila.</div>')}
+        ] }) : '<div class="empty-state">Is range me no data found.</div>')}
       <div class="grid g-2">
-        ${card(`🟦 First Forward agents <span class="dim">· top ${Math.min(100, R.ffAgents.length)}</span>`, peopleTable(R.ffAgents, R.ffPeopleOk ? 'First Forward agent data nahi mila.' : 'First Forward agent query load nahi hui — Fresh data se retry karo.'))}
-        ${card(`🟩 GV agents <span class="dim">· top ${Math.min(100, R.gvAgents.length)}</span>`, peopleTable(R.gvAgents, 'GV agent data nahi mila.'))}
+        ${card(`🟦 First Forward agents <span class="dim">· top ${Math.min(100, R.ffAgents.length)}</span>`, peopleTable(R.ffAgents, R.ffPeopleOk ? 'No First Forward agent data found.' : 'The First Forward agent query did not load — retry with Fresh data.'))}
+        ${card(`🟩 GV agents <span class="dim">· top ${Math.min(100, R.gvAgents.length)}</span>`, peopleTable(R.gvAgents, 'No GV agent data found.'))}
       </div>
       <div class="grid g-2">
-        ${card('🟦 First Forward TL-wise <span class="dim">· range me</span>', tlTable(R.ffTls, R.ffPeopleOk ? 'First Forward TL data not found.' : 'First Forward TL query load nahi hui.'))}
+        ${card('🟦 First Forward TL-wise <span class="dim">· range me</span>', tlTable(R.ffTls, R.ffPeopleOk ? 'First Forward TL data not found.' : 'The First Forward TL query did not load.'))}
         ${card('🟩 GV TL-wise <span class="dim">· range me</span>', tlTable(R.gvTls, 'GV TL data not found.'))}
       </div>
       ${card(`🟦 First Forward exact class split <span class="dim">· range me</span>`,
-        R.ffCls.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Class</th><th>Group</th><th class="num">Issuance</th><th class="num">Replacement</th><th class="num">Total</th></tr></thead><tbody>${R.ffCls.map((c) => `<tr><td><b>${esc(c.cls)}</b></td><td>${esc(c.group)}</td><td class="num">${U.fmt(c.issuance)}</td><td class="num">${U.fmt(c.replacement)}</td><td class="num"><b>${U.fmt(c.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty-state">FF data nahi mila.</div>',
+        R.ffCls.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Class</th><th>Group</th><th class="num">Issuance</th><th class="num">Replacement</th><th class="num">Total</th></tr></thead><tbody>${R.ffCls.map((c) => `<tr><td><b>${esc(c.cls)}</b></td><td>${esc(c.group)}</td><td class="num">${U.fmt(c.issuance)}</td><td class="num">${U.fmt(c.replacement)}</td><td class="num"><b>${U.fmt(c.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty-state">FF data not found.</div>',
         `<button class="btn small" id="rr-print">🖨 Print / PDF</button>`)}
       <p class="dim small">FF + GV issuance = EIR (master ID 5845036 se GV classify; FF me GV rows excluded) · sab counts selected dates ke exact hain. Commission operational GV Master column se aata hai, issuance counts se nahi.</p>`;
     C.mount(body);
@@ -182,9 +182,9 @@ FF.pages = FF.pages || {};
     const master = masterR.status === 'fulfilled' ? G.rows() : []; // operational commission only
     const ffPeople = ffPeopleR.status === 'fulfilled' ? ffPeopleR.value : [];
     const issues = [];
-    if (dailyR.status === 'rejected') issues.push(`First Forward totals load nahi hue: ${dailyR.reason && dailyR.reason.message || 'retry'}`);
-    if (masterR.status === 'rejected') issues.push(`GV Master load nahi hua: ${masterR.reason && masterR.reason.message || 'retry'}`);
-    if (ffPeopleR.status === 'rejected') issues.push(`First Forward agent/TL split load nahi hua: ${ffPeopleR.reason && ffPeopleR.reason.message || 'retry'}`);
+    if (dailyR.status === 'rejected') issues.push(`First Forward totals did not load: ${dailyR.reason && dailyR.reason.message || 'retry'}`);
+    if (masterR.status === 'rejected') issues.push(`GV Master did not load: ${masterR.reason && masterR.reason.message || 'retry'}`);
+    if (ffPeopleR.status === 'rejected') issues.push(`First Forward agent/TL split did not load: ${ffPeopleR.reason && ffPeopleR.reason.message || 'retry'}`);
     const from = view.from, to = view.to;
     const fromD = U.fromDateKey(from), toEnd = new Date(U.fromDateKey(to).getTime() + 86399e3);
     const days = Math.round((U.fromDateKey(to) - fromD) / 86400e3) + 1;

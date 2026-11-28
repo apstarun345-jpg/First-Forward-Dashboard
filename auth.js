@@ -349,7 +349,7 @@ window.FF = window.FF || {};
     const ticket = String(data.ticket || '');
     const el = screen(`<div class="auth-card pro-card" style="max-width:430px">
       <div class="auth-head">${logoHtml('lg')}<div><div class="auth-title">🔐 Verification code</div>
-      <div class="auth-sub">${esc(data.hint || 'Email par 6-digit code bheja gaya')}</div></div></div>
+      <div class="auth-sub">${esc(data.hint || 'A 6-digit code was sent to the email')}</div></div></div>
       <div class="auth-msg${msg ? (msg.kind === 'ok' ? '' : ' err') : ''}" id="auth-msg">${msg ? esc(msg.text) : ''}</div>
       <form id="otp-form" class="auth-fields" autocomplete="one-time-code">
         <label class="auth-label">OTP (6 digits)</label>
@@ -464,7 +464,7 @@ window.FF = window.FF || {};
           const wait = Math.min(5000, 1200 + attempt * 1400);
           const stage = (err.data && err.data.stage) ? String(err.data.stage).replace(/^storage:/, 'secure storage: ') : 'secure workspace startup';
           screen('<div class="auth-shell single"><div class="auth-panel"><div class="auth-card"><h2>Workspace starting…</h2><p class="dim">' +
-            esc(stage) + ' chal raha hai. Secure storage ready hote hi workspace automatically open ho jayega.</p><button class="btn primary" onclick="location.reload()">Retry now</button></div></div></div>');
+            esc(stage) + ' is running. The workspace will open automatically as soon as secure storage is ready.</p><button class="btn primary" onclick="location.reload()">Retry now</button></div></div></div>');
           await new Promise((resolve) => setTimeout(resolve, wait));
           continue;
         }
@@ -482,7 +482,7 @@ window.FF = window.FF || {};
     state.user = null;
     stopViewAs(); // 👁 preview session ke saath chala jaye
     try { localStorage.removeItem('ff_user'); } catch { /* ignore */ }
-    try { if (FF.data && FF.data.snapshots) FF.data.snapshots.clear(); } catch { /* ignore */ }   // shared device: agla user purana data na dekhe
+    try { if (FF.data && FF.data.snapshots) FF.data.snapshots.clear(); } catch { /* ignore */ }   // shared device: agla user old data na dekhe
     if (FF.notifications && FF.notifications.stop) FF.notifications.stop();
     if (FF.liveAssist && FF.liveAssist.stop) FF.liveAssist.stop();
     U.toast('Logged out ✓', 'ok');

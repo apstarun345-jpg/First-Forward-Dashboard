@@ -12,12 +12,12 @@
 
   // ------------------------------------------------------------------ reports
   const REPORTS = [
-    { id: 'issuance', ic: '🏷️', t: 'Issuance (FF + GV)', d: 'Aaj / MTD / pichhle mahine ke barabar din / projected', pages: ['home', 'dashboard', 'compare', 'tagIssued', 'trend'] },
-    { id: 'stock', ic: '📦', t: 'Stock · class-wise', d: 'VC4, VC5, VC6, VC7, VC12, VC16 — FF aur GV', pages: ['stock', 'gvStock', 'compare'] },
-    { id: 'priority', ic: '🚚', t: 'Dispatch priority', d: 'High / Medium priority agents (FF + GV) — jinhe tag chahiye', pages: ['dispatchPlanner', 'performance', 'gvPerformance', 'targets'] },
-    { id: 'inactive', ic: '😴', t: 'Inactive agents (FF + GV)', d: '7+ din se issuance nahi — naam ke saath', pages: ['performance', 'gvPerformance', 'agentsOverview'] },
+    { id: 'issuance', ic: '🏷️', t: 'Issuance (FF + GV)', d: 'Today / MTD / equivalent days of last month / projected', pages: ['home', 'dashboard', 'compare', 'tagIssued', 'trend'] },
+    { id: 'stock', ic: '📦', t: 'Stock · class-wise', d: 'VC4, VC5, VC6, VC7, VC12, VC16 — FF and GV', pages: ['stock', 'gvStock', 'compare'] },
+    { id: 'priority', ic: '🚚', t: 'Dispatch priority', d: 'High / Medium priority agents (FF + GV) — jinhe tags needed', pages: ['dispatchPlanner', 'performance', 'gvPerformance', 'targets'] },
+    { id: 'inactive', ic: '😴', t: 'Inactive agents (FF + GV)', d: 'No issuance for 7+ days — with names', pages: ['performance', 'gvPerformance', 'agentsOverview'] },
     { id: 'direct', ic: '🧍', t: 'Direct agents', d: 'Bina TL ke agents: MTD, inactive, priority', pages: ['directAgents'] },
-    { id: 'degrowth', ic: '📉', t: 'De-growth agents', d: 'Pichhle mahine se sabse zyada gire agents', pages: ['performance', 'gvPerformance'] },
+    { id: 'degrowth', ic: '📉', t: 'De-growth agents', d: 'Agents with the biggest drop from last month', pages: ['performance', 'gvPerformance'] },
     { id: 'top', ic: '🏆', t: 'Top agents (MTD)', d: 'This month ke top 10 FF + GV', pages: ['performance', 'gvPerformance', 'champions'] }
   ];
   const head = (t) => `<b>${t}</b>`;
@@ -49,14 +49,14 @@
         if (cur) {
           const last = Ut.prevMonthKey(cur), day = latest.getDate(), s = M.summary(daily, cur), l = M.summary(daily, last, day);
           const today = daily.filter((r) => { const d = r.date || r.d; const dd = d instanceof Date ? d : Ut.parseDate(d); return dd && Ut.dateKey(dd) === Ut.dateKey(latest); }).reduce((t, r) => t + (Number(r.n) || 1), 0);
-          out.push(`🟦 <b>First Forward</b> · ${Ut.labelDateKey ? Ut.labelDateKey(Ut.dateKey(latest)) : ''}\nAakhri din: <b>${fmt(today)}</b> · MTD: <b>${fmt(s.total)}</b> (pichhle mahine same din tak ${fmt(l.total)})\nProjected: ${fmt(s.projected)}`);
+          out.push(`🟦 <b>First Forward</b> · ${Ut.labelDateKey ? Ut.labelDateKey(Ut.dateKey(latest)) : ''}\nAakhri din: <b>${fmt(today)}</b> · MTD: <b>${fmt(s.total)}</b> (up to the same day last month ${fmt(l.total)})\nProjected: ${fmt(s.projected)}`);
         }
       } catch (e) { /* FF skip */ }
       try {
         if (G && G.enabled && G.enabled()) {
           await G.need('master');
           const latest = G.latestDate(), cur = latest ? Ut.ymKey(latest) : null;
-          if (cur) { const s = G.summary(cur), l = G.summary(Ut.prevMonthKey(cur), latest.getDate()); out.push(`🟩 <b>GV Partner</b>\nMTD: <b>${fmt(s.total)}</b> (pichhle mahine same din tak ${fmt(l.total)})\nProjected: ${fmt(s.projected)}`); }
+          if (cur) { const s = G.summary(cur), l = G.summary(Ut.prevMonthKey(cur), latest.getDate()); out.push(`🟩 <b>GV Partner</b>\nMTD: <b>${fmt(s.total)}</b> (up to the same day last month ${fmt(l.total)})\nProjected: ${fmt(s.projected)}`); }
         }
       } catch (e) { /* GV skip */ }
       return out.length ? { title: '🏷️ Issuance', text: out.join('\n\n') } : null;
@@ -83,7 +83,7 @@
       for (const [ch, lab] of [['ff', '🟦 FF'], ['gv', '🟩 GV']]) {
         const rows = (await watch(ch)).filter((r) => r.inact >= 7 && r.stock > 0 && !own(r)).sort((a, b) => b.stock - a.stock);
         if (!rows.length) continue;
-        out.push(`${lab} · 7+ din inactive: <b>${rows.length}</b> agents\n${lines(rows, (r) => `${esc(nm(r))} — ${r.inact >= 99 ? 'is mahine 0' : r.inact + 'd'} · stock ${fmt(r.stock)}`, 12)}${rows.length > 12 ? `\n… +${rows.length - 12} aur` : ''}`);
+        out.push(`${lab} · 7+ din inactive: <b>${rows.length}</b> agents\n${lines(rows, (r) => `${esc(nm(r))} — ${r.inact >= 99 ? 'this month 0' : r.inact + 'd'} · stock ${fmt(r.stock)}`, 12)}${rows.length > 12 ? `\n… +${rows.length - 12} aur` : ''}`);
       }
       return out.length ? { title: '😴 Inactive agents', text: out.join('\n\n') } : null;
     },
@@ -126,10 +126,10 @@
   }
   const toMsg = (r) => `${head(esc(r.title))}\n${r.text}`;
 
-  /** Reports ko abhi Telegram par bhejo (server sirf bhejta hai). */
+  /** Reports ko abhi Send on Telegram (server sirf bhejta hai). */
   async function sendNow(ids, note) {
     const rep = await buildMany(ids);
-    if (!rep.length) return { ok: false, error: 'Report ke liye data abhi nahi mila — thodi der baad try karo' };
+    if (!rep.length) return { ok: false, error: 'No data for the report yet — try again in a while' };
     try { const r = await api('/api/telegram/send', 'POST', { items: rep.map((x) => ({ id: x.id, title: x.title, text: toMsg(x) })) }); return { ok: !!(r && r.ok), sent: rep.length, error: r && r.error }; } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   }
   /** Schedule ke liye taaza snapshot server ko do (browser band hone par bhi server ye hi bhejta hai). */
@@ -144,16 +144,16 @@
   // ------------------------------------------------------------------ Settings tab
   async function mount(host) {
     if (!host) return;
-    host.innerHTML = '<div class="dim">✈️ Telegram settings load ho rahe hain…</div>';
+    host.innerHTML = '<div class="dim">✈️ Telegram settings loading…</div>';
     let st;
-    try { st = await api('/api/telegram/config', 'GET'); } catch (e) { host.innerHTML = `<div class="empty-state">Telegram settings load nahi hui — thodi der baad dobara kholo.</div>`; return; }
+    try { st = await api('/api/telegram/config', 'GET'); } catch (e) { host.innerHTML = `<div class="empty-state">Telegram settings did not load — reopen in a while.</div>`; return; }
     const cfg = st.cfg || {}, auto = st.auto || { enabled: false, routes: {} }, labels = st.routeLabels || {};
     const sel = new Set(cfg.reports || []);
     const hrs = [1, 2, 3, 4, 6, 8, 12];
     host.innerHTML = `
       <div class="card" style="padding:14px">
         <h3 style="margin:0 0 6px">✈️ Telegram</h3>
-        <div class="dim small">${st.configured ? '✅ Bot connected' : '⚠️ Render me TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID set nahi hain'} · <b>bina admin allow ke koi alert / report nahi jati</b>. Neeche pehle auto alerts allow karo, reports abhi ya schedule se bhejo.</div>
+        <div class="dim small">${st.configured ? '✅ Bot connected' : '⚠️ TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are not set in Render'} · <b>bina admin allow ke koi alert / report nahi jati</b>. Neeche pehle auto alerts allow karo, reports abhi ya schedule se bhejo.</div>
         <h4 style="margin:14px 0 6px">🔐 Auto alerts — admin allow</h4>
         <label class="card" style="padding:10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="tg-auto-on" ${auto.enabled ? 'checked' : ''}><span><b>Auto alerts allow karo</b> <span class="dim small">(band = koi bhi site-alert Telegram par nahi jayegi)</span></span></label>
         <div class="grid g-2" style="gap:8px;margin-top:8px">${Object.entries(labels).map(([k, l]) => `<label class="card" style="padding:8px 10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" data-tg-route="${k}" ${auto.routes && auto.routes[k] ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
@@ -161,7 +161,7 @@
         <div class="btn-row" style="margin:10px 0"><button class="btn" data-tg="test">🧪 Test message</button><button class="btn primary" data-tg="sendsel">📤 Selected abhi bhejo</button><button class="btn" data-tg="sendall">📤 Sab abhi bhejo</button></div>
         <div id="tg-msg" class="dim small" style="min-height:18px"></div>
         <h4 style="margin:14px 0 6px">📋 Kaun si report</h4>
-        <div class="grid g-2" style="gap:8px">${REPORTS.map((r) => `<label class="card" style="padding:10px;display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tg-rep="${r.id}" ${sel.has(r.id) ? 'checked' : ''}><span><b>${r.ic} ${esc(r.t)}</b><br><span class="dim small">${esc(r.d)}</span><br><button type="button" class="btn small" data-tg-one="${r.id}" style="margin-top:6px">✈️ Abhi bhejo</button></span></label>`).join('')}</div>
+        <div class="grid g-2" style="gap:8px">${REPORTS.map((r) => `<label class="card" style="padding:10px;display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tg-rep="${r.id}" ${sel.has(r.id) ? 'checked' : ''}><span><b>${r.ic} ${esc(r.t)}</b><br><span class="dim small">${esc(r.d)}</span><br><button type="button" class="btn small" data-tg-one="${r.id}" style="margin-top:6px">✈️ Send now</button></span></label>`).join('')}</div>
         <h4 style="margin:14px 0 6px">⏰ Schedule</h4>
         <div class="ctrl-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <label>Mode <select class="input" id="tg-mode"><option value="off" ${cfg.mode === 'off' ? 'selected' : ''}>Band</option><option value="daily" ${cfg.mode === 'daily' ? 'selected' : ''}>Roz ek baar</option><option value="hourly" ${cfg.mode === 'hourly' ? 'selected' : ''}>Har kuch ghante</option></select></label>
@@ -170,7 +170,7 @@
           <label>Se <input class="input" type="time" id="tg-from" value="${esc(cfg.from || '09:00')}"> Tak <input class="input" type="time" id="tg-to" value="${esc(cfg.to || '21:00')}"></label>
           <button class="btn primary" data-tg="save">💾 Save</button>
         </div>
-        <div class="dim small" style="margin-top:8px">Schedule ki report wahi data bhejti hai jo site ne aakhri baar (admin ke khulne par) taaza kiya. ${st.snapAt ? `Aakhri snapshot: ${esc(new Date(st.snapAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : 'Abhi snapshot nahi bana — "Save" dabane par ban jayega.'} ${st.lastSent ? `Aakhri schedule send: ${esc(new Date(st.lastSent).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : ''}</div>
+        <div class="dim small" style="margin-top:8px">Schedule ki report wahi data bhejti hai jo site ne aakhri baar (admin ke khulne par) taaza kiya. ${st.snapAt ? `Aakhri snapshot: ${esc(new Date(st.snapAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : 'No snapshot yet — it will be created when you press "Save".'} ${st.lastSent ? `Aakhri schedule send: ${esc(new Date(st.lastSent).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : ''}</div>
       </div>`;
     const msg = (t, bad) => { const m = host.querySelector('#tg-msg'); if (m) { m.textContent = t; m.style.color = bad ? '#b91c1c' : '#15803d'; } };
     const picked = () => [...host.querySelectorAll('[data-tg-rep]:checked')].map((x) => x.dataset.tgRep);
@@ -178,17 +178,17 @@
       const b = e.target.closest('button[data-tg],button[data-tg-one]'); if (!b) return;
       b.disabled = true;
       try {
-        if (b.dataset.tg === 'test') { msg('Bhej raha hu…'); const r = await api('/api/notifications/telegram/test', 'POST', {}); msg(r && r.ok ? '✅ Test message chala gaya' : `❌ ${(r && r.results && r.results[0] && r.results[0].error) || 'fail'}`, !(r && r.ok)); }
+        if (b.dataset.tg === 'test') { msg('Sending…'); const r = await api('/api/notifications/telegram/test', 'POST', {}); msg(r && r.ok ? '✅ Test message sent' : `❌ ${(r && r.results && r.results[0] && r.results[0].error) || 'fail'}`, !(r && r.ok)); }
         else if (b.dataset.tg === 'sendsel' || b.dataset.tg === 'sendall' || b.dataset.tgOne) {
           const ids = b.dataset.tgOne ? [b.dataset.tgOne] : b.dataset.tg === 'sendall' ? REPORTS.map((r) => r.id) : picked();
-          if (!ids.length) { msg('Pehle koi report chuno', true); return; }
-          msg('Report bana kar bhej raha hu…'); const r = await sendNow(ids); msg(r.ok ? `✅ ${r.sent} report bhej di` : `❌ ${r.error || 'nahi gayi'}`, !r.ok);
+          if (!ids.length) { msg('Choose a report first', true); return; }
+          msg('Building and sending the report…'); const r = await sendNow(ids); msg(r.ok ? `✅ ${r.sent} report sent` : `❌ ${r.error || 'nahi gayi'}`, !r.ok);
         } else if (b.dataset.tg === 'saveauto') {
           const routes = {}; host.querySelectorAll('[data-tg-route]').forEach((x) => { routes[x.dataset.tgRoute] = x.checked; });
-          await api('/api/telegram/auto', 'POST', { enabled: host.querySelector('#tg-auto-on').checked, routes }); msg('✅ Auto alerts setting save ho gayi');
+          await api('/api/telegram/auto', 'POST', { enabled: host.querySelector('#tg-auto-on').checked, routes }); msg('✅ Auto alerts setting saved');
         } else if (b.dataset.tg === 'save') {
           const body = { reports: picked(), mode: host.querySelector('#tg-mode').value, time: host.querySelector('#tg-time').value, everyHours: Number(host.querySelector('#tg-every').value), from: host.querySelector('#tg-from').value, to: host.querySelector('#tg-to').value };
-          await api('/api/telegram/config', 'POST', body); msg('Save ho gaya — taaza snapshot bana raha hu…'); const n = body.reports.length ? await pushSnapshots(body.reports) : 0; msg(`✅ Save ho gaya${n ? ` · ${n} report ka snapshot ready` : ''}`);
+          await api('/api/telegram/config', 'POST', body); msg('Saved — creating a fresh snapshot…'); const n = body.reports.length ? await pushSnapshots(body.reports) : 0; msg(`✅ Saved${n ? ` · ${n} report ka snapshot ready` : ''}`);
         }
       } catch (err) { msg(`❌ ${String((err && err.message) || err)}`, true); } finally { b.disabled = false; }
     });
@@ -202,7 +202,7 @@
   function ensurePill() {
     if (!isAdmin()) { if (pill) pill.hidden = true; return; }
     if (!pill) {
-      pill = document.createElement('button'); pill.type = 'button'; pill.id = 'tg-pill'; pill.title = 'Telegram par bhejo'; pill.textContent = '✈️';
+      pill = document.createElement('button'); pill.type = 'button'; pill.id = 'tg-pill'; pill.title = 'Send on Telegram'; pill.textContent = '✈️';
       pill.style.cssText = 'position:fixed;left:14px;bottom:70px;z-index:900;width:38px;height:38px;border-radius:50%;border:1px solid #bae6fd;background:#e0f2fe;font-size:18px;cursor:pointer;box-shadow:0 4px 14px rgba(2,132,199,.25)';
       pill.addEventListener('click', toggleMenu); document.body.appendChild(pill);
     }
@@ -214,10 +214,10 @@
     const list = [...here.map((id) => REPORTS.find((r) => r.id === id)), ...REPORTS.filter((r) => !here.includes(r.id))].filter(Boolean);
     menu = document.createElement('div');
     menu.style.cssText = 'position:fixed;left:14px;bottom:116px;z-index:901;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.18);padding:8px;width:min(300px,86vw);max-height:60vh;overflow:auto;font-size:13px';
-    menu.innerHTML = `<div style="font-weight:800;padding:4px 6px">✈️ Telegram par bhejo</div>${list.map((r) => `<button type="button" class="btn small" data-tgp="${r.id}" style="display:block;width:100%;text-align:left;margin:3px 0">${r.ic} ${esc(r.t)}${here.includes(r.id) ? ' ⭐' : ''}</button>`).join('')}<div id="tg-pill-msg" class="dim small" style="padding:4px 6px"></div>`;
+    menu.innerHTML = `<div style="font-weight:800;padding:4px 6px">✈️ Send on Telegram</div>${list.map((r) => `<button type="button" class="btn small" data-tgp="${r.id}" style="display:block;width:100%;text-align:left;margin:3px 0">${r.ic} ${esc(r.t)}${here.includes(r.id) ? ' ⭐' : ''}</button>`).join('')}<div id="tg-pill-msg" class="dim small" style="padding:4px 6px"></div>`;
     menu.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-tgp]'); if (!b) return; const m = menu.querySelector('#tg-pill-msg'); b.disabled = true; m.textContent = 'Bhej raha hu…';
-      const r = await sendNow([b.dataset.tgp]); m.textContent = r.ok ? '✅ Bhej diya' : `❌ ${r.error || 'nahi gayi'}`; b.disabled = false;
+      const b = e.target.closest('[data-tgp]'); if (!b) return; const m = menu.querySelector('#tg-pill-msg'); b.disabled = true; m.textContent = 'Sending…';
+      const r = await sendNow([b.dataset.tgp]); m.textContent = r.ok ? '✅ Sent' : `❌ ${r.error || 'nahi gayi'}`; b.disabled = false;
     });
     document.body.appendChild(menu);
   }

@@ -45,7 +45,7 @@ test('dispatch email settings validate recipients, data sections and IST schedul
   assert.deepEqual(v.sections, ['summary', 'agents']);
   assert.throws(() => normalizeDispatchEmail({ ...DEFAULT_DISPATCH_EMAIL, recipients: 'not-an-email' }), /valid email/i);
   assert.throws(() => normalizeDispatchEmail({ ...DEFAULT_DISPATCH_EMAIL, sections: [] }), /at least|kam se kam/i);
-  assert.throws(() => normalizeDispatchEmail({ ...DEFAULT_DISPATCH_EMAIL, day: 31 }), /1 se 28/i);
+  assert.throws(() => normalizeDispatchEmail({ ...DEFAULT_DISPATCH_EMAIL, day: 31 }), /between 1 and 28/i);
 });
 
 test('source priority wording normalizes only known labels and preserves unknown sheet text', () => {

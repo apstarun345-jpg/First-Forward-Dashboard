@@ -2,7 +2,7 @@
    Sirf html.mobile-ui par (ui-boot.js lagata hai) — desktop layout bilkul nahi badalta.
 
    Kya karta hai:
-   • App bar: ☰ · title · 🔍 · 🔔 · ⋮ — baaki saare topbar buttons (bhasha, theme, a11y, focus,
+   • App bar: ☰ · title · 🔍 · 🔔 · ⋮ — remaining saare topbar buttons (bhasha, theme, a11y, focus,
      refresh, saved views, office bell, voice, install…) ⋮ ke bottom sheet me. Asli buttons hi click
      hote hain, isliye har feature pehle jaisa kaam karta hai (koi logic duplicate nahi).
    • Search: poori screen ka search bar (← back ke saath), Master Search ke suggestions neeche.
@@ -173,7 +173,7 @@ window.FF = window.FF || {};
       try { FF.masterSearch.mountTopbar(); } catch { /* fall through */ }
     }
     if (enterSearchMode()) return;
-    // Cold start: search module abhi load nahi hua — purana button lazy-load karta hai, phir hum mode on karte hain.
+    // Cold start: search module abhi did not load — old button lazy-load karta hai, phir hum mode on karte hain.
     const btn = $('#global-search-btn');
     if (btn) btn.click();
     let tries = 0;
@@ -189,7 +189,7 @@ window.FF = window.FF || {};
   }
 
   // ------------------------------------------------------------------------------------------
-  // Android BACK button — khule overlays pehle band hon
+  // Android BACK button — khule overlays ago band hon
   // ------------------------------------------------------------------------------------------
   const OVERLAYS = [
     { open: () => !!sheetState, close: () => closeSheet() },
@@ -259,7 +259,7 @@ window.FF = window.FF || {};
     e.stopPropagation();
     vibrate(6);
     if (nav.sentinel) {
-      // Sidebar/sheet khula hai: pehle use band karo (sentinel hatao), phir tab kholo.
+      // Sidebar/sheet is open: pehle use band karo (sentinel hatao), phir tab kholo.
       nav.sentinel = false;
       const o = anyOverlay();
       if (o) { try { o.close(); } catch { /* ignore */ } }

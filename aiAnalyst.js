@@ -1,7 +1,7 @@
 /* 🧠 AI Business Analyst (v3.125.599 — naya, table-first) — sirf TL aur Direct agents dikhte hain, TL ke agents kabhi alag nahi.
    • TL ka number = TL ka khud ka kaam + uski poori team ka total (issuance, stock, replacement/chassis/wrong VRN). Direct agent alag.
    • Tables: Growth / De-growth / High de-growth · Quality (replacement, chassis, wrong VRN) · Inactive 7+ din (poora group ruka ho) · Stock jyada, issuance kam.
-   • FF = EIR (master ID ≠ 5845036) · GV = GV Master sheet — dono kabhi mix nahi hote. Basis: current month ka run-rate vs pichhla poora mahina. */
+   • FF = EIR (master ID ≠ 5845036) · GV = GV Master sheet — dono kabhi mix nahi hote. Basis: current month ka run-rate vs the whole of last month. */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {
@@ -88,7 +88,7 @@ FF.pages = FF.pages || {};
     people.forEach((p) => { if (!p.direct && clean(p.tl) && norm(p.tl) !== norm(p.name)) names.add(norm(p.tl)); });
     people.forEach((p) => { if (p.direct && names.has(norm(p.name))) { p.direct = false; p.tl = p.name; p.promoted = true; } });
   }
-  /** people + watch rows → stock / inactive days / dormant (stock hai par pichhle 2 mahine kuch nahi) */
+  /** people + watch rows → stock / inactive days / dormant (stock hai par pichhle 2 months nothing) */
   function enrich(people, watch) {
     if (!watch) return { people, hasStock: false };
     const byId = new Map(), byName = new Map(), used = new Set();
@@ -104,7 +104,7 @@ FF.pages = FF.pages || {};
     });
     return { people: out, hasStock: true };
   }
-  /** risk: stock hai par kaam nahi — zero (is mahine 0) / inactive (7+ din) / down (proj ≥30% kam) */
+  /** risk: stock hai par kaam nahi — zero (this month 0) / inactive (7+ din) / down (proj ≥30% kam) */
   function riskOf(r, enabled) {
     if (!enabled || !(r.stock > 0)) return '';
     if (r.cur === 0) return 'zero';
@@ -113,7 +113,7 @@ FF.pages = FF.pages || {};
     return '';
   }
   const RISK_TXT = { zero: 'This month 0', inactive: '7+ din inactive', down: 'Kaafi down' };
-  const riskTxt = (r) => (r.risk === 'inactive' ? `${r.inact} din inactive` : r.risk === 'down' ? `Down ${Math.abs(Math.round(r.growth || 0))}%` : r.dormant ? 'Koi issuance nahi' : RISK_TXT[r.risk] || '');
+  const riskTxt = (r) => (r.risk === 'inactive' ? `${r.inact} din inactive` : r.risk === 'down' ? `Down ${Math.abs(Math.round(r.growth || 0))}%` : r.dormant ? 'No issuance' : RISK_TXT[r.risk] || '');
   function stockViews(rows, day, enabled) {
     rows.forEach((r) => { r.risk = riskOf(r, enabled); });
     const sum = (l) => l.reduce((t, r) => t + (r.stock || 0), 0);
@@ -174,8 +174,8 @@ FF.pages = FF.pages || {};
     const isFfRow = (r) => (r.masterId !== undefined ? clean(r.masterId).replace(/\.0+$/, '') !== gvIdNorm : r.channel !== 'GV Partner');
     const eirOnly = dailyAll ? (M.eirOnlyDaily ? M.eirOnlyDaily(dailyAll) : dailyAll) : null;
     const ffDaily = dailyAll ? dailyAll.filter(isFfRow) : null;
-    if (!dailyAll) out.errors.push('First Forward EIR data load nahi hua');
-    if (masterR.status !== 'fulfilled') out.errors.push('GV Master data load nahi hua');
+    if (!dailyAll) out.errors.push('First Forward EIR data did not load');
+    if (masterR.status !== 'fulfilled') out.errors.push('GV Master data did not load');
     const gvOk = masterR.status === 'fulfilled';
     const agents = agentsR.status === 'fulfilled' ? agentsR.value : [];
     const gvIdx = gvOk ? gvMasterIndex() : { byYm: new Map(), latest: null, months: [] };
@@ -210,7 +210,7 @@ FF.pages = FF.pages || {};
       if (/chassis/i.test(vt)) qAdd(qualMap.gv, k, 'chassis', 1);
       if (/wrong/i.test(vt)) qAdd(qualMap.gv, k, 'wrong', 1);
     });
-    // 📅 weekday pattern: har agent ke last ~3 mahine (cur, last, m2) ke tags weekday-wise (0=Sun..6=Sat)
+    // 📅 weekday pattern: har agent ke last ~3 months (cur, last, m2) ke tags weekday-wise (0=Sun..6=Sat)
     const wdMap = { ff: new Map(), gv: new Map() };
     const wdAdd = (m, k, date) => { if (!date || !date.getDay) return; let o = m.get(k); if (!o) m.set(k, o = [0, 0, 0, 0, 0, 0, 0]); o[date.getDay()]++; };
     const wdAddN = (m, k, date, n) => { if (!date || !date.getDay) return; let o = m.get(k); if (!o) m.set(k, o = [0, 0, 0, 0, 0, 0, 0]); o[date.getDay()] += n; };
@@ -273,7 +273,7 @@ FF.pages = FF.pages || {};
         replShare: cur.total ? (cur.replacement / cur.total) * 100 : 0, wrongShare: whole && cur.total ? (cur.wrongVrn / cur.total) * 100 : 0 };
     };
     out.channels.ff = build('ff'); out.channels.gv = build('gv');
-    // EIR hisaab: total = master ID 5845036 wali rows + baaki (FF) — sirf proof ke liye
+    // EIR hisaab: total = master ID 5845036 wali rows + remaining (FF) — sirf proof ke liye
     try { if (eirOnly) { let t = 0, g = 0, f = 0; eirOnly.forEach((r) => { if (r.ym !== out.cur) return; t += r.n; if (isFfRow(r)) f += r.n; else g += r.n; }); out.eir = { total: t, ff: f, gvId: g }; } } catch { /* ignore */ }
     // EIR reconciliation: poore EIR ledger me master-ID ke hisaab se FF/GV split (sirf proof ke liye)
     return out;
@@ -281,12 +281,12 @@ FF.pages = FF.pages || {};
 
   // ---------------------------------------------------------------- v3.125.599 — nayi Analyst: sirf TL aur Direct agents, sab table me
   // TL = TL ka khud ka kaam + uski team ka total (agents alag se kabhi nahi dikhte). Direct agent = apna.
-  // Inactive = TL ke poore group (TL + agents) me 7+ din no issuance — ek agent inactive ho to TL inactive nahi gina jaata.
+  // Inactive = TL ke poore group (TL + agents) me 7+ din no issuance — ek agent inactive ho to TL innot active gina jaata.
   const DEG = -5, HIGH = -30, GROW = 5, COVER_HIGH = 30, MIN_STOCK = 10;
   const ST = {
     growth: { label: 'Growth', icon: '🟢', rank: 6 }, new: { label: 'Naya', icon: '✨', rank: 7 }, stable: { label: 'Stable', icon: '🔵', rank: 5 },
     degrowth: { label: 'De-growth', icon: '🟠', rank: 4 }, high: { label: 'High de-growth', icon: '🔴', rank: 3 },
-    inact1: { label: 'This month inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 mahine', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3 mahine', icon: '🪦', rank: 0 }
+    inact1: { label: 'This month inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 months', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3 months', icon: '🪦', rank: 0 }
   };
   function statusOf(cur, last, proj, m2, m3) {
     if (!cur) { if (last > 0) return { k: 'inact1', g: -100 }; if (m2 > 0) return { k: 'inact2', g: null }; if (m3 > 0) return { k: 'inact3', g: null }; return { k: 'stable', g: null }; }
@@ -349,7 +349,7 @@ FF.pages = FF.pages || {};
     if (!m) try { m = (FF.agentMobiles && FF.agentMobiles.of && FF.agentMobiles.of({ id: e.id, name: e.name })) || ''; } catch { /* optional */ }
     m = clean(m); return /^na$/i.test(m) ? '' : m;
   }
-  const mobCell = (e) => { const m = mobOf(e); return m ? `<a class="ax-mob" href="tel:${esc(m)}" title="Call ${esc(e.name)}">📞 ${esc(m)}</a>` : `<button type="button" class="ax-addmob" data-addmob="1" data-id="${esc(e.id || '')}" data-name="${esc(e.name)}" data-ch="${esc(e.ch || '')}" title="Number nahi mila — yahan bharo">＋ add</button>`; };
+  const mobCell = (e) => { const m = mobOf(e); return m ? `<a class="ax-mob" href="tel:${esc(m)}" title="Call ${esc(e.name)}">📞 ${esc(m)}</a>` : `<button type="button" class="ax-addmob" data-addmob="1" data-id="${esc(e.id || '')}" data-name="${esc(e.name)}" data-ch="${esc(e.ch || '')}" title="Number not found — yahan bharo">＋ add</button>`; };
   const C_MOB = () => (canMob() ? [{ k: 'mob', h: '📞 Mobile', t: (e) => mobOf(e), c: (e) => mobCell(e), cls: 'c' }] : []);
   const TBL = {};   // har table ka poora (filtered + sorted) data CSV ke liye
   const WD = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
@@ -381,7 +381,7 @@ FF.pages = FF.pages || {};
     const shown = st.all ? sorted : sorted.slice(0, limit || 15);
     const head = cols.map((c) => `<th class="${c.cls || ''} ${c.v ? 'ax-sortable' : ''} ${sc && sc.k === c.k ? 'on ' + (st.dir === 'asc' ? 'asc' : 'desc') : ''}" ${c.v ? `data-sort="${id}|${c.k}"` : ''}>${c.h}</th>`).join('');
     const body = shown.map((e, i) => `<tr>${cols.map((c) => `<td class="${c.cls || ''}">${c.k === '#' ? i + 1 : c.c(e, ctx)}</td>`).join('')}</tr>`).join('');
-    const more = sorted.length > (limit || 15) ? `<button type="button" class="ax-more" data-more="${id}">${st.all ? '▲ Kam dikhao' : `▼ Sab ${sorted.length} dikhao`}</button>` : '';
+    const more = sorted.length > (limit || 15) ? `<button type="button" class="ax-more" data-more="${id}">${st.all ? '▲ Show less' : `▼ Sab ${sorted.length} dikhao`}</button>` : '';
     return `<div class="ax-scroll"><table class="ax-table"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="ax-empty">Is filter me none 🎉</td></tr>`}</tbody></table></div>${more}`;
   }
   const C_ID = { k: 'id', h: 'ID', v: (e) => String(e.id || ''), t: (e) => e.id || '', c: (e) => (e.id ? `<span class="ax-id">${esc(e.id)}</span>` : '<span class="dim">—</span>'), cls: 'c' };
@@ -396,32 +396,32 @@ FF.pages = FF.pages || {};
     const maxCur = Math.max(1, ...list.map((e) => e.cur));
     const cnt = (k) => act.filter((e) => e.st === k).length;
     const tot = (f) => list.reduce((t, e) => t + f(e), 0);
-    const act = list.filter((e) => e.cur > 0 || e.last > 0 || e.m2 > 0 || e.m3 > 0);   // pichhle 4 mahine me kabhi kaam kiya (sirf stock wale dormant alag)
+    const act = list.filter((e) => e.cur > 0 || e.last > 0 || e.m2 > 0 || e.m3 > 0);   // pichhle 4 months me kabhi kaam kiya (sirf stock wale dormant alag)
     const inactN = cnt0(act, 'inact1') + cnt0(act, 'inact2') + cnt0(act, 'inact3');
     const inactiveL = hasStockAll ? list.filter((e) => e.inact !== null && e.inact >= 7 && (ui.old || e.inact < 99)) : [];
     const stockL = hasStockAll ? list.filter((e) => e.stock >= MIN_STOCK && e.cover >= COVER_HIGH) : [];
     const kpis = [
-      ['k1', '📈', 'This month (projection)', fmt(tot((e) => e.proj)), `pichhla mahina ${fmt(tot((e) => e.last))} · ${(() => { const g = pct(tot((e) => e.proj), tot((e) => e.last)); return g === null ? 'new' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(0) + '%'; })()}`],
+      ['k1', '📈', 'This month (projection)', fmt(tot((e) => e.proj)), `last month ${fmt(tot((e) => e.last))} · ${(() => { const g = pct(tot((e) => e.proj), tot((e) => e.last)); return g === null ? 'new' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(0) + '%'; })()}`],
       ['k2', '🟢', 'Growth', cnt('growth') + cnt('new'), 'TL / Direct badh rahe'],
       ['k3', '🟠', 'De-growth', cnt('degrowth'), '5% se 30% tak gire'],
-      ['k4', '🔴', 'High de-growth', cnt('high'), '30%+ gire (abhi chal rahe)'],
-      ['k7', '⏸️', 'Issuance band (0)', inactN, `is mahine ${cnt('inact1')} · 2 mahine ${cnt('inact2')} · 3 mahine ${cnt('inact3')}`],
-      ['k5', '🕒', 'Inactive 7+ din', hasStockAll ? inactiveL.length : '—', hasStockAll ? 'poora group ruka hua' : 'sirf current month'],
-      ['k6', '📦', 'Stock jyada, issuance kam', hasStockAll ? stockL.length : '—', hasStockAll ? `${fmt(stockL.reduce((t, e) => t + e.stock, 0))} tags phase hue` : 'stock data nahi']
+      ['k4', '🔴', 'High de-growth', cnt('high'), 'Down 30%+ (currently running)'],
+      ['k7', '⏸️', 'Issuance band (0)', inactN, `this month ${cnt('inact1')} · 2 months ${cnt('inact2')} · 3 months ${cnt('inact3')}`],
+      ['k5', '🕒', 'Inactive 7+ din', hasStockAll ? inactiveL.length : '—', hasStockAll ? 'poora group ruka hua' : 'current month only'],
+      ['k6', '📦', 'Stock jyada, issuance kam', hasStockAll ? stockL.length : '—', hasStockAll ? `${fmt(stockL.reduce((t, e) => t + e.stock, 0))} tags phase hue` : 'stock no data']
     ];
     const kHtml = `<div class="ax-kpis">${kpis.map(([c, i, t, v, s]) => `<div class="ax-kpi ${c}"><div class="ax-kpi-i">${i}</div><div><small>${t}</small><b>${v}</b><em>${s}</em></div></div>`).join('')}</div>`;
 
     // 1) Growth
     const gSt = ui.gst || 'all';
     const gList = act.filter((e) => gSt === 'all' || e.st === gSt || (gSt === 'growth' && e.st === 'new'));
-    const gChips = [['all', 'Sab', act.length], ['growth', '🟢 Growth', cnt('growth') + cnt('new')], ['stable', '🔵 Stable', cnt('stable')], ['degrowth', '🟠 De-growth', cnt('degrowth')], ['high', '🔴 High de-growth', cnt('high')], ['inact1', '⏸️ Inactive — is mahine', cnt('inact1')], ['inact2', '💤 Inactive 2 mahine', cnt('inact2')], ['inact3', '🪦 Inactive 3 mahine', cnt('inact3')]]
+    const gChips = [['all', 'Sab', act.length], ['growth', '🟢 Growth', cnt('growth') + cnt('new')], ['stable', '🔵 Stable', cnt('stable')], ['degrowth', '🟠 De-growth', cnt('degrowth')], ['high', '🔴 High de-growth', cnt('high')], ['inact1', '⏸️ Inactive — this month', cnt('inact1')], ['inact2', '💤 Inactive 2 months', cnt('inact2')], ['inact3', '🪦 Inactive 3 months', cnt('inact3')]]
       .map(([k, l, n]) => `<button type="button" class="ax-fchip ${gSt === k ? 'on' : ''}" data-gst="${k}">${l} <b>${n}</b></button>`).join('');
     const gCols = [{ k: '#', h: '#', cls: 'c' }, C_NAME, C_ID, ...C_MOB(), { k: 'agents', h: 'Agents', v: (e) => e.agents, c: (e) => (e.type === 'tl' ? e.agents : '—'), cls: 'r' },
-      C_NUM('m3', U.labelYM(a.m3), (e) => e.m3), C_NUM('m2', U.labelYM(a.m2), (e) => e.m2), C_NUM('last', 'Pichhla mahina', (e) => e.last), C_NUM('cur', 'Ab tak', (e) => e.cur), { k: 'proj', h: 'Projection', v: (e) => e.proj, c: (e) => `<b>${fmt(e.proj)}</b>`, cls: 'r' },
+      C_NUM('m3', U.labelYM(a.m3), (e) => e.m3), C_NUM('m2', U.labelYM(a.m2), (e) => e.m2), C_NUM('last', 'Last month', (e) => e.last), C_NUM('cur', 'Ab tak', (e) => e.cur), { k: 'proj', h: 'Projection', v: (e) => e.proj, c: (e) => `<b>${fmt(e.proj)}</b>`, cls: 'r' },
       { k: 'delta', h: 'Farak', v: (e) => e.delta, c: (e) => `<span class="ax-d ${tone(e.delta)}">${sgn(e.delta)}</span>`, cls: 'r' },
       { k: 'g', h: 'Growth %', v: (e) => (e.g === null ? (e.st === 'new' ? 1e6 : 0) : e.g), c: (e) => `<span class="ax-gcell ${e.st}">${gTxt(e)}</span>`, cls: 'r' },
       { k: 'st', h: 'Status', v: (e) => ST[e.st].rank, c: (e) => stChip(e.st), cls: 'c' }];
-    const s1 = `<section class="ax-sec s-growth"><header><button type="button" class="ax-csvb" data-csv="g">⬇ CSV</button><h3>📈 Growth · De-growth</h3><p>TL = TL + uski poori team ka total · Direct agent alag · "Inactive" = jinka issuance 0 hai (is mahine / 2 / 3 mahine se)</p></header><div class="ax-filters">${gChips}</div>${tableHtml('g', gCols, gList, ui.t.g, null, 20)}</section>`;
+    const s1 = `<section class="ax-sec s-growth"><header><button type="button" class="ax-csvb" data-csv="g">⬇ CSV</button><h3>📈 Growth · De-growth</h3><p>TL = total of the TL + their whole team · Direct agents separate · "Inactive" = those with 0 issuance (this month / 2 / 3 months)</p></header><div class="ax-filters">${gChips}</div>${tableHtml('g', gCols, gList, ui.t.g, null, 20)}</section>`;
 
     // 2) Quality
     const qMax = (f) => Math.max(1, ...list.map(f));
@@ -438,18 +438,18 @@ FF.pages = FF.pages || {};
     // 3) Inactive
     const iCols = [{ k: '#', h: '#', cls: 'c' }, C_NAME, C_ID, ...C_MOB(), { k: 'agents', h: 'Agents', v: (e) => e.agents, c: (e) => (e.type === 'tl' ? e.agents : '—'), cls: 'r' },
       { k: 'inact', h: 'Inactive', v: (e) => e.inact, c: (e) => `<span class="ax-days ${e.inact >= 30 ? 'hot' : e.inact >= 14 ? 'warm' : ''}">${inactTxt(e.inact)}</span>`, cls: 'c' },
-      C_NUM('stock', '📦 Stock', (e) => e.stock), C_NUM('last', 'Pichhla mahina', (e) => e.last), C_NUM('cur', 'This month', (e) => e.cur)];
-    const s3 = `<section class="ax-sec s-inactive"><header><button type="button" class="ax-csvb" data-csv="i">⬇ CSV</button><h3>⏸️ Inactive — 7+ din se no issuance</h3><p>Poora group (TL + uske agents) ruka ho tabhi gina jaata hai · pichhle 2 mahine me jo chal rahe the</p></header>${hasStockAll ? `<div class="ax-filters"><button type="button" class="ax-fchip ${ui.old ? 'on' : ''}" data-old="1">60+ din purane (dormant) bhi dikhao</button></div>` : ''}${hasStockAll ? tableHtml('i', iCols, inactiveL, ui.t.i, null, 15) : '<div class="ax-note">Inactive din sirf current month me aur stock data load hone par dikhte hain.</div>'}</section>`;
+      C_NUM('stock', '📦 Stock', (e) => e.stock), C_NUM('last', 'Last month', (e) => e.last), C_NUM('cur', 'This month', (e) => e.cur)];
+    const s3 = `<section class="ax-sec s-inactive"><header><button type="button" class="ax-csvb" data-csv="i">⬇ CSV</button><h3>⏸️ Inactive — 7+ din se no issuance</h3><p>Counted only when the whole group (TL + their agents) has stopped · those that were running in the last 2 months</p></header>${hasStockAll ? `<div class="ax-filters"><button type="button" class="ax-fchip ${ui.old ? 'on' : ''}" data-old="1">60+ din purane (dormant) bhi dikhao</button></div>` : ''}${hasStockAll ? tableHtml('i', iCols, inactiveL, ui.t.i, null, 15) : '<div class="ax-note">Inactive din current month only me aur stock data load hone par dikhte hain.</div>'}</section>`;
 
     // 4) Stock vs issuance
     const mxS = Math.max(1, ...stockL.map((e) => e.stock));
     const sCols = [{ k: '#', h: '#', cls: 'c' }, C_NAME, C_ID, ...C_MOB(),
       { k: 'stock', h: '📦 Stock', v: (e) => e.stock, c: (e) => `<div class="ax-qc"><b>${fmt(e.stock)}</b>${bar(e.stock, mxS, 'amber')}</div>`, cls: 'q' },
       C_NUM('cur', 'This month issuance', (e) => e.cur), { k: 'avg', h: 'Roz ka average', v: (e) => e.avg, c: (e) => e.avg.toFixed(1), cls: 'r' },
-      { k: 'cover', h: 'Stock kitne din ka', v: (e) => (e.cover === Infinity ? 1e9 : e.cover), c: (e) => `<span class="ax-days ${e.cover >= 90 ? 'hot' : 'warm'}">${coverTxt(e.cover)}</span>`, cls: 'c' },
+      { k: 'cover', h: 'Stock lasts how many days', v: (e) => (e.cover === Infinity ? 1e9 : e.cover), c: (e) => `<span class="ax-days ${e.cover >= 90 ? 'hot' : 'warm'}">${coverTxt(e.cover)}</span>`, cls: 'c' },
       { k: 'inact', h: 'Inactive', v: (e) => (e.inact === null ? -1 : e.inact), c: (e) => inactTxt(e.inact), cls: 'c' }];
-    const s4 = `<section class="ax-sec s-stock"><header><button type="button" class="ax-csvb" data-csv="s">⬇ CSV</button><h3>📦 Stock jyada · issuance kam</h3><p>Stock ${COVER_HIGH}+ din ka (roz ke average se) · kam se kam ${MIN_STOCK} tags ka stock — stock hai par kaam nahi</p></header>${hasStockAll ? tableHtml('s', sCols, stockL, ui.t.s, null, 15) : '<div class="ax-note">Stock data load nahi hua.</div>'}</section>`;
-    // 5) Weekday pattern — kis din kitne tags (roz ka average, pichhle ~3 mahine)
+    const s4 = `<section class="ax-sec s-stock"><header><button type="button" class="ax-csvb" data-csv="s">⬇ CSV</button><h3>📦 Stock jyada · issuance kam</h3><p>Stock ${COVER_HIGH}+ din ka (roz ke average se) · kam se kam ${MIN_STOCK} tags of stock — has stock but no activity</p></header>${hasStockAll ? tableHtml('s', sCols, stockL, ui.t.s, null, 15) : '<div class="ax-note">Stock data did not load.</div>'}</section>`;
+    // 5) Weekday pattern — kis din kitne tags (roz ka average, pichhle ~3 months)
     const wL = act.filter((e) => e.wd.some((x) => x > 0));
     const tAvg = WD.map(([d]) => wL.reduce((t, e) => t + wdAvg(e, d), 0));
     const tMax = Math.max(1, ...tAvg), tMean = tAvg.reduce((x, y) => x + y, 0) / 7 || 1;
@@ -461,12 +461,12 @@ FF.pages = FF.pages || {};
       { k: 'best', h: '🔥 Best din', v: (e) => Math.max(...WD.map(([d]) => wdAvg(e, d))), t: (e) => WD.reduce((b, x) => (wdAvg(e, x[0]) > wdAvg(e, b[0]) ? x : b))[1], c: (e) => `<span class="ax-days hot2">${WD.reduce((b, x) => (wdAvg(e, x[0]) > wdAvg(e, b[0]) ? x : b))[1]}</span>`, cls: 'c' },
       { k: 'weak', h: '🧊 Weak din', t: (e) => WD.reduce((b, x) => (wdAvg(e, x[0]) < wdAvg(e, b[0]) ? x : b))[1], c: (e) => `<span class="ax-days">${WD.reduce((b, x) => (wdAvg(e, x[0]) < wdAvg(e, b[0]) ? x : b))[1]}</span>`, cls: 'c' },
       { k: 'tot', h: 'Hafte ka avg', v: (e) => WD.reduce((t, [d]) => t + wdAvg(e, d), 0), t: (e) => WD.reduce((t, [d]) => t + wdAvg(e, d), 0).toFixed(1), c: (e) => `<b>${WD.reduce((t, [d]) => t + wdAvg(e, d), 0).toFixed(1)}</b>`, cls: 'r' }];
-    const s5 = `<section class="ax-sec s-weekday"><header><button type="button" class="ax-csvb" data-csv="w">⬇ CSV</button><h3>📅 Weekday pattern — kis din kitne tags</h3><p>Roz ka average tags (pichhle ~3 mahine ka data) · 🔥 sabse strong din, 🧊 sabse weak din</p></header>${wCards}${tableHtml('w', wCols, wL, ui.t.w, null, 15)}</section>`;
+    const s5 = `<section class="ax-sec s-weekday"><header><button type="button" class="ax-csvb" data-csv="w">⬇ CSV</button><h3>📅 Weekday pattern — tags per day</h3><p>Daily average tags (data of the last ~3 months) · 🔥 strongest day, 🧊 weakest day</p></header>${wCards}${tableHtml('w', wCols, wL, ui.t.w, null, 15)}</section>`;
     return { kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, list, inactiveL, stockL };
   }
 
   function csvOf(list) {
-    const h = ['Channel', 'Type', 'Naam', 'Agents', 'Pichhla mahina', 'Ab tak', 'Projection', 'Growth %', 'Status', 'Stock', 'Inactive din', 'Cover din', 'Replacement', 'Chassis', 'Wrong VRN'];
+    const h = ['Channel', 'Type', 'Naam', 'Agents', 'Last month', 'Ab tak', 'Projection', 'Growth %', 'Status', 'Stock', 'Inactive din', 'Cover din', 'Replacement', 'Chassis', 'Wrong VRN'];
     return [h, list.map((e) => [e.ch.toUpperCase(), e.type === 'tl' ? 'TL' : 'Direct', e.name, e.agents, e.last, e.cur, Math.round(e.proj), e.g === null ? '' : Math.round(e.g), ST[e.st].label, e.stock, e.inact === null ? '' : e.inact, e.cover === Infinity ? '' : Math.round(e.cover), e.repl, e.chassis, e.wrong])];
   }
   /** row click → us naam ki poori profile / search */
@@ -478,13 +478,13 @@ FF.pages = FF.pages || {};
     const ui = loadUi();
     if (['ff', 'gv'].includes(p.ch)) ui.ch = p.ch;
     if (['tl', 'direct'].includes(p.seg)) ui.seg = p.seg;
-    root.innerHTML = `<div class="ax-hero"><div class="ax-hero-t"><span class="ax-hero-ico">🧠</span><div><h1>AI Business Analyst</h1><p>TL aur Direct agents ka seedha scorecard — growth, quality, inactive aur stock</p></div></div><div class="ax-hero-a" id="ax-actions"></div></div><div id="ax-body">${U.spinner('Analyst poora data padh raha hai…')}</div>`;
+    root.innerHTML = `<div class="ax-hero"><div class="ax-hero-t"><span class="ax-hero-ico">🧠</span><div><h1>AI Business Analyst</h1><p>A direct scorecard of TLs and Direct agents — growth, quality, inactive and stock</p></div></div><div class="ax-hero-a" id="ax-actions"></div></div><div id="ax-body">${U.spinner('Analyst poora data padh raha hai…')}</div>`;
     const body = U.$('#ax-body', root);
     const key = String(p.month || '');
     let firstPaint = true, redraw = null, mobTried = false;
     const paint = (a) => {
     if (!root.isConnected) return;
-    if (a.empty) { body.innerHTML = '<div class="empty-state">Abhi analysis ke liye data nahi mila.</div>'; return; }
+    if (a.empty) { body.innerHTML = '<div class="empty-state">No data found for analysis right now.</div>'; return; }
     const top = firstPaint ? keepTop : (scroller(root) || {}).scrollTop || 0; firstPaint = false;
     const ent = entitiesOf(a);
     const monthOpts = a.months.slice().reverse().map((m) => `<option value="${m}" ${m === a.cur ? 'selected' : ''}>${esc(U.labelYM(m, true))}</option>`).join('');
@@ -493,12 +493,12 @@ FF.pages = FF.pages || {};
     body.innerHTML = `${a.errors.length ? `<div class="alert warn">${a.errors.map(esc).join(' · ')}</div>` : ''}
       <div class="ax-bar-top">
         <div class="ax-seg" id="ax-ch">${[['all', '🌐 GV + FF'], ['gv', '🟩 GV Partner'], ['ff', '🟦 First Forward']].map(([k, l]) => `<button type="button" data-ch="${k}">${l}</button>`).join('')}</div>
-        <div class="ax-seg" id="ax-seg">${[['all', '👥🧍 TL + Direct'], ['tl', '👥 Sirf TL'], ['direct', '🧍 Sirf Direct']].map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join('')}</div>
+        <div class="ax-seg" id="ax-seg">${[['all', '👥🧍 TL + Direct'], ['tl', '👥 TL only'], ['direct', '🧍 Direct only']].map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join('')}</div>
         <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 TL / agent ka naam…">
         <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))} tak</span>
       </div>
       <div id="ax-main"></div>
-      <p class="foot-note">Projection = ab tak ÷ din × mahine ke din. Growth ≥ +5%, Stable −5% se +5%, De-growth −5% se −30%, High de-growth −30% se neeche (ya is mahine 0). TL ka number = TL + uski poori team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
+      <p class="foot-note">Projection = ab tak ÷ din × months ke din. Growth ≥ +5%, Stable −5% se +5%, De-growth −5% se −30%, High de-growth −30% se neeche (ya this month 0). TL ka number = TL + uski poori team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
     let cur = null;
     const draw = () => {
       saveUi(ui);
@@ -515,7 +515,7 @@ FF.pages = FF.pages || {};
       const am = t.closest('[data-addmob]');
       if (am) {
         const v = window.prompt(`${am.dataset.name} (${am.dataset.id || 'ID nahi'}) ka 10 digit mobile number:`, '');
-        if (v && v.trim()) { am.disabled = true; Promise.resolve(FF.agentMobiles.set({ id: am.dataset.id, name: am.dataset.name, ch: am.dataset.ch }, v.trim())).then(() => { U.toast('📞 Number save ho gaya', 'ok'); if (redraw) redraw(); }).catch((err) => { am.disabled = false; U.toast((err && err.message) || 'Save nahi hua', 'warn'); }); }
+        if (v && v.trim()) { am.disabled = true; Promise.resolve(FF.agentMobiles.set({ id: am.dataset.id, name: am.dataset.name, ch: am.dataset.ch }, v.trim())).then(() => { U.toast('📞 Number saved', 'ok'); if (redraw) redraw(); }).catch((err) => { am.disabled = false; U.toast((err && err.message) || 'Not saved', 'warn'); }); }
         return;
       }
       const dr = t.closest('[data-drill]'); if (dr) { openDrill(dr.dataset.drill); return; }
