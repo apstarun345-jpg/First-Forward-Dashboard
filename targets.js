@@ -196,7 +196,7 @@ FF.pages = FF.pages || {};
 
   // ---- excel --------------------------------------------------------------------------------------
   function exportExcel() {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const rows = filteredRows();
     const header = ['Source', 'Agent', 'TL', 'Overall target', 'VC4 target', 'VC20 target', 'VC5+ target', `${U.labelYM(view.ym)} issuance`, 'Last month', 'VC4 (4-wheeler payable)', 'VC20', 'VC5+', 'All Commercial (VC20+VC5+)', 'VC4 %', 'Growth %', 'Overall progress %', 'Status'];
     const body = rows.map((r) => {
@@ -424,7 +424,7 @@ FF.pages = FF.pages || {};
       inner.innerHTML = `${kpis}
         ${chipsBlock}
         ${card(`🎯 Target table <span class="dim">· ${U.fmt(rows.length)} agents · ${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}${isCurMonth ? ' (MTD)' : ''}</span>`,
-        rows.length ? `${ctlRow}<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th><label class="check"><input type="checkbox" id="tg-all" ${rows.length && rows.every((r) => selected.has(r.key)) ? 'checked' : ''}></label></th>${sth('name', 'Agent / TL')}<th>Source</th>${sth('last', 'Last month', 'num')}${sth('cur', esc(U.labelYM(view.ym)), 'num')}${sth('vc4', 'VC4', 'num')}${sth('vc20', 'VC20', 'num')}${sth('vc5p', 'VC5+', 'num')}${sth('comm', 'All Comm', 'num', 'All Commercial = VC20 + VC5+ (NVC4)')}${sth('growth', 'Growth', 'num')}${sth('target', 'Overall target', 'num')}<th class="num">VC4 target</th><th class="num">VC20 target</th><th class="num">VC5+ target</th>${sth('progress', 'Progress')}<th>Goal · Save</th></tr></thead><tbody>${rows.slice(0, view.show || 150).map(rowHtml).join('')}</tbody></table></div>${rows.length > (view.show || 150) ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" data-tg-more>⬇ Aur ${U.fmt(Math.min(250, rows.length - (view.show || 150)))} rows dikhao (${U.fmt(rows.length - (view.show || 150))} baaki)</button></div>` : ''}` : `${ctlRow}<div class="empty-state">Koi agent match nahi hua — filter badlo.</div>`,
+        rows.length ? `${ctlRow}<div class="table-wrap tall"><table class="tbl sticky-first"><thead><tr><th><label class="check"><input type="checkbox" id="tg-all" ${rows.length && rows.every((r) => selected.has(r.key)) ? 'checked' : ''}></label></th>${sth('name', 'Agent / TL')}<th>Source</th>${sth('last', 'Last month', 'num')}${sth('cur', esc(U.labelYM(view.ym)), 'num')}${sth('vc4', 'VC4', 'num')}${sth('vc20', 'VC20', 'num')}${sth('vc5p', 'VC5+', 'num')}${sth('comm', 'All Comm', 'num', 'All Commercial = VC20 + VC5+ (NVC4)')}${sth('growth', 'Growth', 'num')}${sth('target', 'Overall target', 'num')}<th class="num">VC4 target</th><th class="num">VC20 target</th><th class="num">VC5+ target</th>${sth('progress', 'Progress')}<th>Goal · Save</th></tr></thead><tbody>${rows.slice(0, view.show || 150).map(rowHtml).join('')}</tbody></table></div>${rows.length > (view.show || 150) ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" data-tg-more>⬇ More ${U.fmt(Math.min(250, rows.length - (view.show || 150)))} show rows (${U.fmt(rows.length - (view.show || 150))} baaki)</button></div>` : ''}` : `${ctlRow}<div class="empty-state">Koi agent match nahi hua — filter badlo.</div>`,
         `<button class="btn small" id="tg-select-page">☑ Visible select</button><button class="btn small" id="tg-clear-sel">✕ Selection clear</button><button class="btn small primary" id="tg-save" ${FF.auth.isAdmin() ? '' : 'disabled title="Admin only"'}>💾 Save targets</button><button class="btn small" id="tg-xlsx">⬇ Excel</button>`)}
         <p class="dim small"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b>. Overall aur class-wise targets month <b>${esc(U.labelYM(view.ym, true))}</b> ke liye settings me save hote hain (Google Sheet storage backup ke saath). Existing progress bar overall target use karta hai; Home par VC4 / VC20 / VC5+ achievement inke separate targets se niklega. ${FF.auth.isAdmin() ? '' : '<b>Save sirf admin kar sakta hai.</b>'}</p>`;
       const cnt = U.$('#tg-sel-count', body);
@@ -597,7 +597,7 @@ FF.pages = FF.pages || {};
     }).join(' ');
 
     const excel = () => {
-      if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+      if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
       const sum = {
         name: 'Summary', filterRows: 7, header: ['Metric', 'Value'],
         rows: [
@@ -729,7 +729,7 @@ FF.pages = FF.pages || {};
         return;
       }
       if (e.target.closest('#tl-xlsx')) {
-        if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+        if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
         let r = list; if (view.source !== 'all') r = r.filter((x) => x.source === view.source);
         const groups = new Map();
         for (const x of r) {

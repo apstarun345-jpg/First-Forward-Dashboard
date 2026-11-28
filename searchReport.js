@@ -119,7 +119,7 @@ window.FF = window.FF || {};
     return `${base}&${scopeOf(pr)}${extra || ''}`;
   };
   const cellHtml = (value, spec, title) => (spec
-    ? `<td class="num sr-drill" data-kpi="${esc(spec)}" role="button" tabindex="0" title="${esc(title || 'Detail kholo')}">${fmt(value)}</td>`
+    ? `<td class="num sr-drill" data-kpi="${esc(spec)}" role="button" tabindex="0" title="${esc(title || 'Open details')}">${fmt(value)}</td>`
     : `<td class="num">${fmt(value)}</td>`);
   const sumCell = (a, b) => `<td class="num sr-sum"><b>${fmt(num(a) + num(b))}</b></td>`;
   const missCell = '<td class="num dim" title="Is channel me ye naam nahi mila">—</td>';

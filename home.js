@@ -304,12 +304,12 @@ FF.pages = FF.pages || {};
     const channelSplit = (group) => allowed.map((ch) => `${ch === 'ff' ? 'FF' : 'GV'} ${U.fmt(totals.byChannel[ch][group])}`).join(' · ');
     const summary = EXPLORER_CLASSES.map((group) => `<div class="home-exp-stat"><span>${group}</span><b>${U.fmt(totals.byClass[group])}</b><small>${channelSplit(group)}</small></div>`).join('');
     const emptyMessage = !matched.length
-      ? '<div class="home-exp-empty">Is date / filter selection ke liye koi issuance nahi mila.</div>'
-      : '<div class="home-exp-empty">Filtered rows me valid issuance date nahi mili; date-wise bars nahi ban sake.</div>';
+      ? '<div class="home-exp-empty">No issuance found for this date / filter selection.</div>'
+      : '<div class="home-exp-empty">No valid issuance date found in the filtered rows; date-wise bars could not be built.</div>';
     const chartNote = daily.capped
-      ? 'Date range 366 days se lamba hai; chart me latest 366 daily bars dikhte hain.'
+      ? 'The date range is longer than 366 days; the chart shows the latest 366 daily bars.'
       : `${U.fmt(daily.keys.length)} daily bars · ${U.fmt(daily.total)} dated tags`;
-    const undatedNote = daily.undated ? ` · ${U.fmt(daily.undated)} rows bina date ke chart me nahi dikhte` : '';
+    const undatedNote = daily.undated ? ` · ${U.fmt(daily.undated)} rows without a date do not show in the chart` : '';
     return `<section class="card home-exp-card"><div class="card-head"><div><h3>📊 Issuance mix · date-wise</h3><span class="dim small">FF + GV · ${esc(rangeLabel)} · ${U.fmt(totals.total)} tags</span></div><div class="card-right"><button type="button" class="btn small" data-home-exp-reset title="Current month ke default filters lagao">↺ Reset</button></div></div>
       <div class="card-body home-exp-body">
         <div class="home-exp-controls">
@@ -464,7 +464,7 @@ FF.pages = FF.pages || {};
     const pace = live.pace;
     const expected = live.expected;
     const sourceNote = live.source === 'master'
-      ? 'GV Master sheet (live, abhi load hua)'
+      ? 'GV Master sheet (live, just loaded)'
       : `GV Master sheet (live${live.stale ? ' · stale fallback' : live.cached ? ' · recent cache' : ''}, server feed)`;
     // Expected Today = pichhle 4 same-weekday ka average → drawer wahi 4 din (aaj ke weekday wale) dikhata hai, aaj ki rows nahi.
     const expectedTodaySpec = () => {
@@ -499,7 +499,7 @@ FF.pages = FF.pages || {};
         `src=gv&scope=day&date=${tk}`)
     ];
     const errorNote = live.error
-      ? `<p class="hm-warn">⚠️ GV live feed error: ${esc(live.error)}. Connection / sheet mapping check karo; GV Master refresh hote hi snapshot update hoga.</p>`
+      ? `<p class="hm-warn">⚠️ GV live feed error: ${esc(live.error)}. Check the connection / sheet mapping; the snapshot will update as soon as GV Master refreshes.</p>`
       : '';
     const zeroNote = live.total === 0 && !live.error
       ? `<p class="hm-warn">⚠️ Aaj ki rows abhi GV Master sheet me nahi aayi (ya sirf naye tags bank feed me pending hain) — sheet me aate hi ye number apne aap update ho jayega. ↻ Refresh bhi daba sakte ho.</p>`
@@ -507,7 +507,7 @@ FF.pages = FF.pages || {};
     return card(`🟩 GV · Aaj ka live <span class="dim">· ${esc(U.labelDate(TODAY(), true))} (${esc(U.weekday(TODAY()))}) · ${esc(sourceNote)}</span>`,
       `<div class="kpi-grid mini gv-aaj-grid" data-countup="off">${cards.join('')}</div>
        ${errorNote}${zeroNote}
-       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% ho jaata hai → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — din badhne ke saath pace ka weight badhta hai. Accuracy = pichhle din yahi model isi waqt par kitna sahi tha` : `pichhle 4 same-weekday ka average (pichhla mahina bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
+       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% ho jaata hai → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `pichhle 4 same-weekday ka average (pichhla mahina bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
       `<a class="btn small" href="#/gvDashboard">🚀 GV Dashboard →</a>`);
   }
 
@@ -653,13 +653,13 @@ FF.pages = FF.pages || {};
   }
   function targetAchievementHtml(summary, ym) {
     const metric = (cls, title, icon, row) => kpi(cls, title, icon, row.pct === null ? '—' : `${Math.round(row.pct)}%`,
-      row.target > 0 ? `Target <b>${U.fmt(row.target)}</b> · Issued <b>${U.fmt(row.issued)}</b><br>Remaining <b>${U.fmt(row.remaining)}</b>` : 'Class-wise target set nahi hai');
+      row.target > 0 ? `Target <b>${U.fmt(row.target)}</b> · Issued <b>${U.fmt(row.issued)}</b><br>Remaining <b>${U.fmt(row.remaining)}</b>` : 'Class-wise target is not set');
     if (!summary || !summary.configured) return card('🎯 Target Achievement · VC4 / VC20 / VC5+',
-      '<div class="hm-target-empty"><b>Class-wise targets abhi set nahi hain.</b><p>Agent Targets page par VC4, VC20 aur VC5+ ke targets save karo. Purana overall target alag se preserve rahega.</p><a class="btn small primary" href="#/targets">🎯 Set class-wise targets</a></div>', '');
+      '<div class="hm-target-empty"><b>Class-wise targets are not set yet.</b><p>Save the VC4, VC20 and VC5+ targets on the Agent Targets page. The old overall target is preserved separately.</p><a class="btn small primary" href="#/targets">🎯 Set class-wise targets</a></div>', '');
     const cards = TARGET_CLASSES.map((c) => metric(c.color, `${c.label} Achievement`, c.icon, summary.classes[c.key])).join('');
     const total = { target: summary.totalTarget, issued: summary.totalIssued, remaining: summary.totalRemaining, pct: summary.totalPct };
     return card(`🎯 Target Achievement <span class="dim">· ${esc(U.labelYM(ym, true))}</span>`,
-      `<div class="kpi-grid mini hm-target-grid">${cards}${metric('g1', 'Total Achievement', '🏆', total)}</div><p class="dim small hm-target-note">Issued count sirf un agents ka hai jinke us class ke liye target set hain. Actual class counts existing EIR / GV Master data se calculate hote hain; extra target API call nahi hoti.</p>`,
+      `<div class="kpi-grid mini hm-target-grid">${cards}${metric('g1', 'Total Achievement', '🏆', total)}</div><p class="dim small hm-target-note">The issued count covers only agents who have a target set for that class. Actual class counts are calculated from existing EIR / GV Master data; extra target API call nahi hoti.</p>`,
       '<a class="btn small" href="#/targets">⚙️ Manage targets →</a>');
   }
 
@@ -677,7 +677,7 @@ FF.pages = FF.pages || {};
     const cover = stockRate > 0 ? (stockTotal / stockRate) : null;
     const fresh = liveState && liveState.stale ? '⚠️ Live snapshot stale' : liveState && liveState.error ? '⚠️ Live feed needs check' : '🟢 Live feed healthy';
     const coverText = cover == null ? '—' : U.fmt(cover, true) + ' days';
-    return card('🧭 Management Pulse <span class="dim">· existing data se · extra API call nahi</span>',
+    return card('🧭 Management Pulse <span class="dim">· from existing data · no extra API call</span>',
       '<div class="hm-pulse-grid">' +
       '<div class="hm-pulse-item"><span>🟢 Live today</span><b>' + U.fmt(live) + '</b><small>' + esc(fresh) + '</small></div>' +
       '<div class="hm-pulse-item"><span>🎯 Month expected</span><b>' + U.fmt(expected) + '</b><small>' + reportDay + '/' + dim + ' reported days · current day excluded</small></div>' +
@@ -719,17 +719,17 @@ FF.pages = FF.pages || {};
     try { nFf = sq._rows.ffRows().length; nGv = sq._rows.gvRows().length; } catch { /* data not ready */ }
     // FF + GV dono aane tak (ya ~30 sec baad jo mile) — warna sirf ek channel ka "Top" galat dikhta hai
     const have = !!(top && top.rows && top.rows.length) && ((nFf > 0 && nGv > 0) || !!force);
-    const hb = (rows, items) => (rows && rows.length ? C.hbars({ items, valueLabel: 'This month', compareLabel: 'Last month' }) : '<p class="dim small">Data load ho raha hai…</p>');
-    const topCard = card('🏆 Top agents · is mahine', have ? hb(top.rows, top.rows.map((r) => ({ label: r.name, sub: `${r.ch}${r.tl ? ' · ' + r.tl : ''}`, value: r.cur, compare: r.last }))) : '<p class="dim small">Agents data load ho raha hai…</p>', `<button class="btn small" data-mh-sq="top|all">Poori list</button>`);
-    const tlCard = card('👥 Top TL teams', tl && tl.rows && tl.rows.length ? hb(tl.rows, tl.rows.map((r) => ({ label: r.name, sub: `${U.fmt(r.agents)} agents`, value: r.cur, compare: r.last }))) : '<p class="dim small">TL data load ho raha hai…</p>', `<button class="btn small" data-mh-sq="toptl|all">Poori list</button>`);
+    const hb = (rows, items) => (rows && rows.length ? C.hbars({ items, valueLabel: 'This month', compareLabel: 'Last month' }) : '<p class="dim small">Data loading…</p>');
+    const topCard = card('🏆 Top agents · this month', have ? hb(top.rows, top.rows.map((r) => ({ label: r.name, sub: `${r.ch}${r.tl ? ' · ' + r.tl : ''}`, value: r.cur, compare: r.last }))) : '<p class="dim small">Agents loading data…</p>', `<button class="btn small" data-mh-sq="top|all">Poori list</button>`);
+    const tlCard = card('👥 Top TL teams', tl && tl.rows && tl.rows.length ? hb(tl.rows, tl.rows.map((r) => ({ label: r.name, sub: `${U.fmt(r.agents)} agents`, value: r.cur, compare: r.last }))) : '<p class="dim small">TL loading data…</p>', `<button class="btn small" data-mh-sq="toptl|all">Poori list</button>`);
     const cnt = (id, f) => { if (!have) return null; const a = ans(id, 100000); return a && a.rows ? (f ? a.rows.filter(f).length : a.rows.length) : null; };
     const items = [
-      ['😴', 'Is mahine ek bhi tag nahi', cnt('inactive|all'), 'inactive|all', 'warn'],
+      ['😴', 'No tag this month', cnt('inactive|all'), 'inactive|all', 'warn'],
       ['📉', 'De-growth agents', cnt('degrowth|all'), 'degrowth|all', 'down'],
       ['⛽', 'Stock 5 din se kam', cnt('lowcover|all'), 'lowcover|all', 'down'],
-      ['🚚', 'Dispatch chahiye', cnt('dispatch|all'), 'dispatch|all', 'warn'],
+      ['🚚', 'Needs dispatch', cnt('dispatch|all'), 'dispatch|all', 'warn'],
       ['🪦', 'Stock pada, issuance zero', cnt('deadstock|all'), 'deadstock|all', 'warn'],
-      ['🐢', 'Stock hai, speed kam', cnt('lowissue|all'), 'lowissue|all', 'warn']
+      ['🐢', 'Stock is available, speed is low', cnt('lowissue|all'), 'lowissue|all', 'warn']
     ];
     const att = `<div class="mh-attn">${items.map(([ic, t, n, id, tone]) => `<button type="button" class="mh-attn-row ${tone}" data-mh-sq="${id}"><span class="mh-attn-ic">${ic}</span><span class="mh-attn-t">${esc(t)}</span><b>${n == null ? '…' : U.fmt(n)}</b><span class="mh-attn-go">→</span></button>`).join('')}</div>`;
     return { html: `<div class="mh-panels">${topCard}${tlCard}${card('🔔 Dhyan do', att, '')}</div>`, ready: have && nFf > 0 && nGv > 0 };
@@ -804,7 +804,7 @@ FF.pages = FF.pages || {};
     const gvDonut = C.donut({ items: clsItems(gv), subtitle: 'GV stock' });
     const topList = (rows, cls) => {
       const list = (rows || []).slice(0, 5);
-      if (!list.length) return '<p class="dim small">Koi stock row nahi mili.</p>';
+      if (!list.length) return '<p class="dim small">No stock rows found.</p>';
       return `<div class="hm-toplist">${list.map((r, i) => `<div class="hm-toprow"><span class="rank${i < 3 ? ' medal m' + (i + 1) : ''}">${i < 3 ? '🥇🥈🥉'.slice(i * 2, i * 2 + 2) : i + 1}</span><b>${esc(r.name)}</b><span class="tag ${cls}">${cls === 'gv' ? 'GV' : 'FF'}</span><strong>${U.fmt(r.n)}</strong></div>`).join('')}</div>`;
     };
     return `<div class="hs-badge-row"><span id="hm-stock-badge" class="hs-badge" hidden></span></div><div class="kpi-grid mini hm-stock-grid">
@@ -964,8 +964,8 @@ FF.pages = FF.pages || {};
         const daily = S.get && S.get('daily');
         const last = Array.isArray(daily) && M.latestDate ? M.latestDate(daily) : null;
         return last ? { d: last, hasTime: false } : null;
-      }, 'Sabse naya issue date (EIR)');
-      add('ff-stock', '🟦', 'First Forward', 'StockDataa', async () => maxOf(cfgS.sheet, [cfgS.bcAllocatedAt, cfgS.agentAllocatedAt].filter(Boolean)), 'Sabse nayi tag / agent allocation');
+      }, 'Latest issue date (EIR)');
+      add('ff-stock', '🟦', 'First Forward', 'StockDataa', async () => maxOf(cfgS.sheet, [cfgS.bcAllocatedAt, cfgS.agentAllocatedAt].filter(Boolean)), 'Latest tag / agent allocation');
       add('gv-master', '🟩', 'GV Partner', 'GV Master', async () => {
         const G = FF.gv;
         try { if (G && G.need) await G.need('master'); } catch { /* sheet load fail */ }
@@ -981,14 +981,14 @@ FF.pages = FF.pages || {};
         if (!best) return null;
         const dt = new Date(best.date.getFullYear(), best.date.getMonth(), best.date.getDate(), 0, 0, best.sec || 0);
         return { d: dt, hasTime: best.sec != null };
-      }, 'Sabse naya issuance (date + time column)');
+      }, 'Latest issuance (date + time column)');
       add('gv-assign', '🟩', 'GV Partner', 'Tag Assignment', async () => {
         const G = FF.gv; if (G && G.ensureAssignmentMap) { try { await G.ensureAssignmentMap({}); } catch { /* optional */ } }
         const labels = (G && G.labels && G.labels.assignment) || [];
         const idx = labels.findIndex((l) => /allocat|assign.*(date|time|at)|updated|modified|(^|[^a-z])(date|time)([^a-z]|$)/i.test(String(l || '')));
         if (idx < 0) return { none: true };
         return maxOf('Tag Assignment', [FF.util.colLetter(idx)]);
-      }, 'Sabse nayi allocation / date column');
+      }, 'Latest allocation / date column');
       const res = await Promise.all(out.map(async (x) => {
         let v = null, err = '';
         try { v = await x.run(); } catch (e) { err = String((e && e.message) || e); }
@@ -1102,7 +1102,7 @@ FF.pages = FF.pages || {};
       const li = stale.map((r) => `<li><b>${esc(r.icon)} ${esc(r.tab)}</b> <span class="dim">(${esc(r.title)})</span> — last data: <b>${esc(fmtDT(r.value))}</b> · <span class="fresh-pill bad">${esc(ago(r.value))}</span></li>`).join('');
       return `<div class="fresh-alert" role="alert" data-fresh-sig="${esc(sig)}"><div class="fresh-alert-ic">⚠️</div>
         <div class="fresh-alert-body"><b>${stale.length === 1 ? 'Ek sheet' : stale.length + ' sheets'} me naya data nahi aaya</b><ul>${li}</ul><small class="dim">Apps Script import chala ya nahi check karo — dashboard abhi purana data dikha raha hai.</small></div>
-        <div class="fresh-alert-act"><button class="btn small" data-fresh-refresh>↻ Dobara check</button><button class="btn small" data-fresh-dismiss title="1 ghante ke liye chhupao">✕</button></div></div>`;
+        <div class="fresh-alert-act"><button class="btn small" data-fresh-refresh>↻ Retry check</button><button class="btn small" data-fresh-dismiss title="1 ghante ke liye chhupao">✕</button></div></div>`;
     }
     let alertToasted = '';
     function paintAlert(root, list, final) {
@@ -1110,7 +1110,7 @@ FF.pages = FF.pages || {};
       const html = alertHtml(list);
       slot.innerHTML = html;
       const sig = staleSig(list);
-      if (final && html && alertToasted !== sig) { alertToasted = sig; try { U.toast('⚠️ Kisi sheet me naya data nahi aaya — Home ke upar dekho', 'warn'); } catch { /* ignore */ } }
+      if (final && html && alertToasted !== sig) { alertToasted = sig; try { U.toast('⚠️ No new data arrived in any sheet — see the top of Home', 'warn'); } catch { /* ignore */ } }
     }
     function dismiss(root) {
       const el = U.$('.fresh-alert', root);
@@ -1119,7 +1119,7 @@ FF.pages = FF.pages || {};
     }
     async function mount(root, force) {
       const host = U.$('#home-freshness', root);   // section hide ho tab bhi alert ke liye check chalta hai
-      const skeleton = [['ff-eir', '🟦', 'First Forward', 'EIR', 'Sabse naya issue date (EIR)'], ['ff-stock', '🟦', 'First Forward', 'StockDataa', 'Sabse nayi tag / agent allocation'], ['gv-master', '🟩', 'GV Partner', 'GV Master', 'Sabse naya issuance (date + time column)'], ['gv-assign', '🟩', 'GV Partner', 'Tag Assignment', 'Sabse nayi allocation / date column']].map(([key, icon, title, tab, note]) => ({ key, icon, title, tab, note, value: null }));
+      const skeleton = [['ff-eir', '🟦', 'First Forward', 'EIR', 'Latest issue date (EIR)'], ['ff-stock', '🟦', 'First Forward', 'StockDataa', 'Latest tag / agent allocation'], ['gv-master', '🟩', 'GV Partner', 'GV Master', 'Latest issuance (date + time column)'], ['gv-assign', '🟩', 'GV Partner', 'Tag Assignment', 'Latest allocation / date column']].map(([key, icon, title, tab, note]) => ({ key, icon, title, tab, note, value: null }));
       const paint = (list, loading, final) => { if (host && host.isConnected) host.innerHTML = html(list, loading); if (final) paintAlert(root, list, final); };
       if (!force && memo && Date.now() - memoAt < 90000) { paint(memo, false, true); return; }
       paint(memo || skeleton, true, false);
@@ -1131,25 +1131,25 @@ FF.pages = FF.pages || {};
   FF.homeFreshness = freshness;
 
   // ---- 🗺️ Stock mapping: StockDataa ka poora stock → FF / GV / GV+FF / Office (server index se) ----
-  const SMAP_BUCKETS = [['ff', '🟦 First Forward', 'FF agents ke IDs me map', 'smap-ff'], ['gv', '🟩 GV Partner', 'sirf GV IDs me map', 'smap-gv'], ['both', '🟪 GV + FF', 'dono IDs me map', 'smap-both'], ['office', '🟧 Office stock', 'kisi ID me map nahi', 'smap-office']];
+  const SMAP_BUCKETS = [['ff', '🟦 First Forward', 'FF agents ke IDs me map', 'smap-ff'], ['gv', '🟩 GV Partner', 'mapped to GV IDs only', 'smap-gv'], ['both', '🟪 GV + FF', 'dono IDs me map', 'smap-both'], ['office', '🟧 Office stock', 'not mapped to any ID', 'smap-office']];
   const smapPct = (v, t) => (t ? Math.round((v / t) * 1000) / 10 : 0);
   function stockMapHtml(data) {
     const m = data && data.map;
-    if (!m || !m.rows || !m.rows.length) return `<section class="card smap"><div class="card-head"><h3>🗺️ Stock mapping</h3></div><div class="card-body"><div class="empty">Mapping data abhi available nahi — StockDataa index ban raha hai ya sheet khali hai.</div></div></section>`;
+    if (!m || !m.rows || !m.rows.length) return `<section class="card smap"><div class="card-head"><h3>🗺️ Stock mapping</h3></div><div class="card-body"><div class="empty">Mapping data is not available yet — the StockDataa index is being built or the sheet is empty.</div></div></section>`;
     const T = m.total, fmt = (n) => U.fmt(n);
     const tiles = SMAP_BUCKETS.map(([k, label, sub, cls]) => `<button type="button" class="smap-tile ${cls}" data-smap-b="${k}" title="Click → ${esc(label)} ke tags"><span class="smap-tl">${label}</span><b>${fmt(T[k])}</b><em>${smapPct(T[k], T.total)}% · ${sub}</em></button>`).join('')
-      + `<button type="button" class="smap-tile smap-total" data-smap-b="all" title="Click → saare tags"><span class="smap-tl">📦 Grand total</span><b>${fmt(T.total)}</b><em>StockDataa ke saare tags</em></button>`;
+      + `<button type="button" class="smap-tile smap-total" data-smap-b="all" title="Click → saare tags"><span class="smap-tl">📦 Grand total</span><b>${fmt(T.total)}</b><em>All StockDataa tags</em></button>`;
     const bar = SMAP_BUCKETS.map(([k, label, , cls]) => (T[k] ? `<i class="${cls}" style="flex:${T[k]}" title="${esc(label)} ${fmt(T[k])} (${smapPct(T[k], T.total)}%)"></i>` : '')).join('');
     const rows = m.rows.map((r) => `<tr><td><b>${esc(String(r.cls).replace(/^VC/, ''))}</b></td><td>${esc(r.type || '')}</td>${SMAP_BUCKETS.map(([k, , , cls]) => `<td class="num"><button type="button" class="smap-cell ${cls}" data-smap-b="${k}" data-smap-c="${esc(r.cls)}" title="${esc(r.cls)} · click → tags">${fmt(r[k])}</button></td>`).join('')}<td class="num"><button type="button" class="smap-cell smap-total" data-smap-b="all" data-smap-c="${esc(r.cls)}" title="${esc(r.cls)} · saare tags">${fmt(r.total)}</button></td></tr>`).join('');
     const foot = `<tr class="smap-foot"><td colspan="2"><b>Grand total</b></td>${SMAP_BUCKETS.map(([k]) => `<td class="num"><button type="button" class="smap-link" data-smap-b="${k}">${fmt(T[k])}</button></td>`).join('')}<td class="num"><button type="button" class="smap-link" data-smap-b="all">${fmt(T.total)}</button></td></tr>`;
     const g = m.gv || {};
     const gvMissing = (data && data.gvOnly && Number.isFinite(data.gvOnly.total)) ? data.gvOnly.total : (g.notInStockData || 0);
     const tl = (m.topTl || []).slice(0, 6).map((t) => `<span class="chip">${esc(t.tl)} <b>${fmt(t.ff)}</b>${t.both ? ` <small class="dim">(${fmt(t.both)} GV+FF)</small>` : ''}</span>`).join('');
-    const warn = data.errors ? `<p class="dim small">⚠️ Sheet read adhura (${esc(Object.keys(data.errors).join(', '))}) — numbers purane/adhure ho sakte hain.</p>` : '';
-    return `<section class="card smap"><div class="card-head"><div><h3>🗺️ Stock mapping · FF vs GV vs Office</h3><span class="dim small">StockDataa ka har tag Tag ID / Barcode se GV Tag Assignment se milaya gaya · GV "not assigned" count nahi</span></div><div class="card-right"><button class="btn small" data-smap-refresh title="Index dobara padho">↻ Refresh</button></div></div>
+    const warn = data.errors ? `<p class="dim small">⚠️ Sheet read adhura (${esc(Object.keys(data.errors).join(', '))}) — numbers may be old / incomplete.</p>` : '';
+    return `<section class="card smap"><div class="card-head"><div><h3>🗺️ Stock mapping · FF vs GV vs Office</h3><span class="dim small">StockDataa ka har tag Tag ID / Barcode se GV Tag Assignment se milaya gaya · GV "not assigned" count nahi</span></div><div class="card-right"><button class="btn small" data-smap-refresh title="Reload the index">↻ Refresh</button></div></div>
       <div class="card-body">${warn}<div class="smap-tiles">${tiles}</div><div class="smap-bar" aria-hidden="true">${bar}</div>
       <div class="table-wrap"><table class="tbl compact smap-tbl"><thead><tr><th>Class</th><th>Tag type</th>${SMAP_BUCKETS.map(([, l, , cls]) => `<th class="num ${cls}-h">${l}</th>`).join('')}<th class="num">Grand total</th></tr></thead><tbody>${rows}${foot}</tbody></table></div>
-      <div class="smap-notes"><span>🟩 GV Tag Assignment: <b>${fmt(g.assigned || 0)}</b> in-stock assigned · <b>${fmt(g.notAssigned || 0)}</b> not assigned${g.outStatus ? ` · <b>${fmt(g.outStatus)}</b> issued/out` : ''} (count nahi)</span>${gvMissing ? `<span>🔎 GV in-stock par FF StockDataa me barcode nahi: <button type="button" class="smap-link" data-smap-b="gvonly"><b>${fmt(gvMissing)}</b></button></span>` : ''}<span class="dim">Office = StockDataa me hai par na FF agent ID me, na GV me</span></div>
+      <div class="smap-notes"><span>🟩 GV Tag Assignment: <b>${fmt(g.assigned || 0)}</b> in-stock assigned · <b>${fmt(g.notAssigned || 0)}</b> not assigned${g.outStatus ? ` · <b>${fmt(g.outStatus)}</b> issued/out` : ''} (count nahi)</span>${gvMissing ? `<span>🔎 GV in-stock but barcode not in FF StockDataa: <button type="button" class="smap-link" data-smap-b="gvonly"><b>${fmt(gvMissing)}</b></button></span>` : ''}<span class="dim">Office = StockDataa me hai par na FF agent ID me, na GV me</span></div>
       ${tl ? `<div class="chip-row smap-tls"><span class="dim small">Top FF TLs (mapped):</span> ${tl}</div>` : ''}</div></section>`;
   }
   /** Office stock limit se niche wali classes (Settings → Stock mapping warning). */
@@ -1164,15 +1164,15 @@ FF.pages = FF.pages || {};
   function stockWarnHtml(list) {
     if (!list.length) return '';
     const chips = list.map((w) => `<button type="button" class="smap-warn-chip" data-smap-b="office" data-smap-c="${esc(w.cls)}" title="Office stock ke tags dekho"><b>${esc(w.cls)}</b> ${esc(w.type || '')} · <b>${U.fmt(w.office)}</b> <small>/ limit ${U.fmt(w.limit)}</small></button>`).join('');
-    return `<section class="smap-warn" role="alert"><div class="smap-warn-head"><b>⚠️ Office stock kam hai</b><span class="dim small">${list.length} class limit se niche · click = tags dekho / download</span>${FF.auth.can && FF.auth.can('settings') ? '<a class="btn small" href="#/settings">⚙ Limit</a>' : ''}</div><div class="smap-warn-chips">${chips}</div></section>`;
+    return `<section class="smap-warn" role="alert"><div class="smap-warn-head"><b>⚠️ Office stock is low</b><span class="dim small">${list.length} below the class limit · click = view / download tags</span>${FF.auth.can && FF.auth.can('settings') ? '<a class="btn small" href="#/settings">⚙ Limit</a>' : ''}</div><div class="smap-warn-chips">${chips}</div></section>`;
   }
   const SMAP_LABEL = { gvonly: '🔎 GV tags · not in FF stock', ff: '🟦 First Forward', gv: '🟩 GV Partner', both: '🟪 GV + FF', office: '🟧 Office stock', all: '📦 All stock' };
   async function openStockMapDrawer(bucket, cls) {
     if (!FF.app || !FF.app.openDrawer) return;
     const title = `${SMAP_LABEL[bucket] || bucket}${cls ? ` · ${cls}` : ''}`;
     const qs = (extra) => `bucket=${encodeURIComponent(bucket)}${cls ? `&cls=${encodeURIComponent(cls)}` : ''}${extra || ''}`;
-    const sub = bucket === 'gvonly' ? 'GV Tag Assignment (in-stock) tags jinka barcode FF StockDataa me nahi hai' : 'StockDataa tags · FF / GV mapping';
-    const body = FF.app.openDrawer({ kicker: '🗺️ Stock mapping', title, sub, body: U.spinner('Tags load ho rahe hain…'), wide: true });
+    const sub = bucket === 'gvonly' ? 'GV Tag Assignment (in-stock) tags whose barcode is not in FF StockDataa' : 'StockDataa tags · FF / GV mapping';
+    const body = FF.app.openDrawer({ kicker: '🗺️ Stock mapping', title, sub, body: U.spinner('Loading tags…'), wide: true });
     const host = body && body.querySelector ? body : U.$('#drawer-body');
     const state = { q: '', rows: [], total: 0 };
     const fetchPage = async (offset, limit, all) => {
@@ -1181,26 +1181,26 @@ FF.pages = FF.pages || {};
         if (d && d.pending) { await new Promise((r) => setTimeout(r, 2500)); continue; }
         return d;
       }
-      throw new Error('Server index abhi ready nahi — thodi der baad try karo');
+      throw new Error('The server index is not ready yet — try again in a while');
     };
     const paint = () => {
       const canExp = FF.auth.can('export');
       host.innerHTML = `<div class="btn-row smap-dr-bar"><input class="input" id="smap-q" placeholder="Search tag / barcode / agent / TL…" value="${esc(state.q)}">${canExp ? `<button class="btn small primary" id="smap-xlsx">⬇ Excel (all)</button><a class="btn small" id="smap-csv" href="/api/stock-map/csv?${qs(state.q ? `&q=${encodeURIComponent(state.q)}` : '')}" download>⬇ CSV</a>` : ''}<a class="btn small" href="#/stock">📦 Stock page</a><span class="dim small">${U.fmt(state.total)} tags · pehle ${U.fmt(state.rows.length)} dikh rahe</span></div>
-        <div class="table-wrap kd-scroll tall"><table class="tbl compact"><thead><tr><th>#</th><th>Tag ID</th><th>Barcode</th><th>Class</th><th>Bucket</th><th>FF agent</th><th>FF TL</th><th>GV agent</th><th>GV TL</th><th class="num">Age</th>${bucket === 'gvonly' ? '<th>Remark</th>' : ''}</tr></thead><tbody>${state.rows.map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.tagId)}</td><td class="mono">${esc(r.barcode)}</td><td>${esc(r.cls)}</td><td>${esc(r.bucket)}</td><td>${esc(r.ffAgent)}${r.ffAgentId ? ` <small class="dim">${esc(r.ffAgentId)}</small>` : ''}</td><td>${esc(r.ffTl)}</td><td>${esc(r.gvAgent)}${r.gvAgentId ? ` <small class="dim">${esc(r.gvAgentId)}</small>` : ''}</td><td>${esc(r.gvTl)}</td><td class="num">${r.age === '' ? '—' : esc(r.age)}</td>${bucket === 'gvonly' ? `<td><span class="badge ${r.remark === 'Not In FF Stock' ? 'red' : 'amber'}">${esc(r.remark || '')}</span></td>` : ''}</tr>`).join('') || `<tr><td colspan="${bucket === 'gvonly' ? 11 : 10}" class="empty">Koi tag nahi.</td></tr>`}</tbody></table></div>
-        ${state.rows.length < state.total ? '<div class="btn-row"><button class="btn small" id="smap-more">⬇ Aur dikhao</button></div>' : ''}`;
+        <div class="table-wrap kd-scroll tall"><table class="tbl compact"><thead><tr><th>#</th><th>Tag ID</th><th>Barcode</th><th>Class</th><th>Bucket</th><th>FF agent</th><th>FF TL</th><th>GV agent</th><th>GV TL</th><th class="num">Age</th>${bucket === 'gvonly' ? '<th>Remark</th>' : ''}</tr></thead><tbody>${state.rows.map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.tagId)}</td><td class="mono">${esc(r.barcode)}</td><td>${esc(r.cls)}</td><td>${esc(r.bucket)}</td><td>${esc(r.ffAgent)}${r.ffAgentId ? ` <small class="dim">${esc(r.ffAgentId)}</small>` : ''}</td><td>${esc(r.ffTl)}</td><td>${esc(r.gvAgent)}${r.gvAgentId ? ` <small class="dim">${esc(r.gvAgentId)}</small>` : ''}</td><td>${esc(r.gvTl)}</td><td class="num">${r.age === '' ? '—' : esc(r.age)}</td>${bucket === 'gvonly' ? `<td><span class="badge ${r.remark === 'Not In FF Stock' ? 'red' : 'amber'}">${esc(r.remark || '')}</span></td>` : ''}</tr>`).join('') || `<tr><td colspan="${bucket === 'gvonly' ? 11 : 10}" class="empty">No tags.</td></tr>`}</tbody></table></div>
+        ${state.rows.length < state.total ? '<div class="btn-row"><button class="btn small" id="smap-more">⬇ Show more</button></div>' : ''}`;
       const q = host.querySelector('#smap-q');
       let tm = null;
       if (q) q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { state.q = q.value.trim(); load(); }, 350); });
       const more = host.querySelector('#smap-more');
-      if (more) more.addEventListener('click', async () => { more.disabled = true; try { const d = await fetchPage(state.rows.length, 300); state.rows = state.rows.concat(d.rows || []); state.total = d.total; paint(); } catch (e) { U.toast(e.message || 'Load nahi hua', 'err'); more.disabled = false; } });
+      if (more) more.addEventListener('click', async () => { more.disabled = true; try { const d = await fetchPage(state.rows.length, 300); state.rows = state.rows.concat(d.rows || []); state.total = d.total; paint(); } catch (e) { U.toast(e.message || 'Did not load', 'err'); more.disabled = false; } });
       const x = host.querySelector('#smap-xlsx');
       if (x) x.addEventListener('click', async () => {
-        x.disabled = true; const old = x.textContent; x.textContent = 'Excel ban raha hai…';
+        x.disabled = true; const old = x.textContent; x.textContent = 'Building Excel…';
         try {
           const d = await fetchPage(0, 1000, true);
           const rows = (d.rows || []).map((r) => [r.tagId, r.barcode, r.cls, r.type, r.bucket, r.ffAgent, r.ffAgentId, r.ffTl, r.gvAgent, r.gvAgentId, r.gvTl, r.age].concat(bucket === 'gvonly' ? [r.remark || ''] : []));
           FF.xlsx.download(`stock-map-${bucket}${cls ? `-${cls}` : ''}-${U.stamp()}.xlsx`, [{ name: 'Tags', header: ['Tag ID', 'Barcode', 'Class', 'Tag type', 'Bucket', 'FF agent', 'FF agent ID', 'FF TL', 'GV agent', 'GV agent ID', 'GV TL', 'Age (days)'].concat(bucket === 'gvonly' ? ['Remark'] : []), rows }]);
-        } catch (e) { U.toast(e.message || 'Excel nahi bana', 'err'); }
+        } catch (e) { U.toast(e.message || 'Excel was not created', 'err'); }
         x.disabled = false; x.textContent = old;
       });
     };
@@ -1221,7 +1221,7 @@ FF.pages = FF.pages || {};
         const data = await FF.auth.api(first ? '/api/stock-map?fresh=1' : '/api/stock-map');
         first = false;
         if (!(data && data.pending)) return data;
-        if (Date.now() - began > 4 * 60e3) throw new Error('Server abhi bhi stock index bana raha hai — thodi der baad Refresh karo');
+        if (Date.now() - began > 4 * 60e3) throw new Error('The server is still building the stock index — Refresh in a while');
         await new Promise((r) => setTimeout(r, Math.min(8000, Math.max(1000, Number(data.retryAfterMs) || 3000))));
       }
     })().finally(() => { if (stockMapInflight === p) stockMapInflight = null; });
@@ -1235,8 +1235,8 @@ FF.pages = FF.pages || {};
     const assigned = g.assigned ?? g.total, unassigned = g.unassigned || 0;
     chip._gvOnlyData = g;
     chip.querySelector('.kpi-value').textContent = U.fmt(g.total);
-    chip.title = `GV Tag Assignment (in-stock) me hai par FF StockDataa me barcode nahi hai — GV Assigned: ${U.fmt(assigned)} · GV Not Assigned: ${U.fmt(unassigned)}`;
-    chip.querySelector('.kpi-foot').innerHTML = g.rows.length ? g.rows.map((r) => `${esc(r.cls)} <b>${U.fmt(r.n)}</b>`).join(' · ') : 'Sab GV tags FF stock me hain';
+    chip.title = `In GV Tag Assignment (in-stock) but the barcode is not in FF StockDataa — GV Assigned: ${U.fmt(assigned)} · GV Not Assigned: ${U.fmt(unassigned)}`;
+    chip.querySelector('.kpi-foot').innerHTML = g.rows.length ? g.rows.map((r) => `${esc(r.cls)} <b>${U.fmt(r.n)}</b>`).join(' · ') : 'All GV tags are in FF stock';
     const actions = chip.querySelector('.hm-gvonly-actions');
     if (actions) actions.hidden = false;
     if (!chip._gvOnlyBound) {
@@ -1257,7 +1257,7 @@ FF.pages = FF.pages || {};
       if (d && d.pending) { await new Promise((r) => setTimeout(r, 3000)); continue; }
       return d;
     }
-    throw new Error('Dispatch data abhi ready nahi — thodi der baad try karo');
+    throw new Error('Dispatch data is not ready yet — try again in a while');
   }
   async function mountOffDisp(host) {
     const chip = host && host.querySelector('#hm-offdisp');
@@ -1267,8 +1267,8 @@ FF.pages = FF.pages || {};
       if (!chip.isConnected) return;
       chip.querySelector('.kpi-value').textContent = U.fmt(d.total);
       const cls = Object.entries(d.byCls || {}).sort((a, b) => b[1] - a[1]);
-      chip.querySelector('.kpi-foot').innerHTML = d.total ? `${cls.map(([c, n]) => `${esc(c)} <b>${U.fmt(n)}</b>`).join(' · ')}<br><small>Office stock rows: ${U.fmt(d.officeTotal)}</small>` : 'Koi nahi — office stock sahi hai';
-      chip.title = 'StockDataa me agent blank / Not assigned hai, par FF ya GV dispatch sheet me dispatch ho chuka';
+      chip.querySelector('.kpi-foot').innerHTML = d.total ? `${cls.map(([c, n]) => `${esc(c)} <b>${U.fmt(n)}</b>`).join(' · ')}<br><small>Office stock rows: ${U.fmt(d.officeTotal)}</small>` : 'None — office stock is fine';
+      chip.title = 'The agent is blank / Not assigned in StockDataa, but it has already been dispatched in the FF or GV dispatch sheet';
       const actions = chip.querySelector('.hm-gvonly-actions'); if (actions) actions.hidden = false;
       if (!chip._odBound) {
         chip._odBound = true;
@@ -1279,13 +1279,13 @@ FF.pages = FF.pages || {};
         chip.querySelector('[data-od-list]').addEventListener('click', open);
       }
     } catch {
-      if (chip.isConnected) { chip.querySelector('.kpi-value').textContent = '—'; chip.querySelector('.kpi-foot').textContent = 'Ready nahi — thodi der baad refresh karo'; }
+      if (chip.isConnected) { chip.querySelector('.kpi-value').textContent = '—'; chip.querySelector('.kpi-foot').textContent = 'Not ready — refresh in a while'; }
     }
   }
   function openOffDispDrawer(sum) {
     if (!FF.app || !FF.app.openDrawer) return;
     const canExp = FF.auth.can('export');
-    const body = FF.app.openDrawer({ kicker: '🚚 Stock check', title: 'Dispatched · still in office stock', sub: `StockDataa me agent blank / Not assigned — par dispatch sheet (FF / GV) me dispatch ho chuka · ${U.fmt(sum.total)} barcodes`, body: U.spinner('List load ho rahi hai…'), wide: true });
+    const body = FF.app.openDrawer({ kicker: '🚚 Stock check', title: 'Dispatched · still in office stock', sub: `StockDataa me agent blank / Not assigned — par dispatch sheet (FF / GV) me dispatch ho chuka · ${U.fmt(sum.total)} barcodes`, body: U.spinner('Loading the list…'), wide: true });
     const host = body && body.querySelector ? body : U.$('#drawer-body');
     if (!host) return;
     const st = { q: '', cls: '', days: 0, done: false, ch: '' };
@@ -1299,10 +1299,10 @@ FF.pages = FF.pages || {};
       const csvQs = `csv=1${st.ch ? `&ch=${st.ch}` : ''}${st.days ? `&days=${st.days}` : ''}${st.done ? '&status=done' : ''}${st.cls ? `&cls=${encodeURIComponent(st.cls)}` : ''}${st.q ? `&q=${encodeURIComponent(st.q)}` : ''}`;
       const cc = d.chCounts || { FF: 0, GV: 0 };
       const chBtns = `<button class="btn small${!st.ch ? ' primary' : ''}" data-od-ch="">Total ${U.fmt((cc.FF || 0) + (cc.GV || 0))}</button><button class="btn small${st.ch === 'FF' ? ' primary' : ''}" data-od-ch="FF">🟦 FF ${U.fmt(cc.FF || 0)}</button><button class="btn small${st.ch === 'GV' ? ' primary' : ''}" data-od-ch="GV">🟩 GV ${U.fmt(cc.GV || 0)}</button>`;
-      const flt = chBtns + `<button class="btn small${st.days === 30 ? ' primary' : ''}" data-od-d="30">📅 Last 30 din</button><button class="btn small${st.done ? ' primary' : ''}" data-od-done="1">✅ Sirf Issued/Done</button>`;
+      const flt = chBtns + `<button class="btn small${st.days === 30 ? ' primary' : ''}" data-od-d="30">📅 Last 30 din</button><button class="btn small${st.done ? ' primary' : ''}" data-od-done="1">✅ Issued/Done only</button>`;
       host.innerHTML = `<div class="btn-row"><input class="input" id="od-q" placeholder="Barcode / Tag ID / agent…" value="${esc(st.q)}">${flt}${clsBtns}${st.cls ? '<button class="btn small" data-od-c="">✕ All</button>' : ''}${canExp ? `<a class="btn small primary" href="/api/office-dispatched?${csvQs}" download>⬇ CSV (${U.fmt(d.filtered)})</a>` : ''}<button class="btn small" id="od-copy">📋 Copy barcodes</button></div>
-        <div class="table-wrap kd-scroll tall"><table class="tbl compact"><thead><tr><th>#</th><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Channel</th><th>Dispatch date</th><th>Dispatched to</th><th>Sheet agent</th></tr></thead><tbody>${rows.slice(0, CH).map(rowHtml).join('') || '<tr><td colspan="8" class="empty">Koi barcode nahi</td></tr>'}</tbody></table></div>
-        <p class="dim small" id="od-count">Total <b>${U.fmt(rows.length)}</b> barcodes${rows.length > CH ? ` · <span id="od-shown">${U.fmt(Math.min(CH, rows.length))}</span> dikh rahe — neeche scroll karo, baaki aate jayenge` : ''}</p>`;
+        <div class="table-wrap kd-scroll tall"><table class="tbl compact"><thead><tr><th>#</th><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Channel</th><th>Dispatch date</th><th>Dispatched to</th><th>Sheet agent</th></tr></thead><tbody>${rows.slice(0, CH).map(rowHtml).join('') || '<tr><td colspan="8" class="empty">No barcodes</td></tr>'}</tbody></table></div>
+        <p class="dim small" id="od-count">Total <b>${U.fmt(rows.length)}</b> barcodes${rows.length > CH ? ` · <span id="od-shown">${U.fmt(Math.min(CH, rows.length))}</span> showing — scroll down, the rest will keep loading` : ''}</p>`;
       const sc = host.querySelector('.kd-scroll'), tb = host.querySelector('tbody'); let shown = Math.min(CH, rows.length);
       if (sc && tb && rows.length > CH) {
         const more = () => { if (shown >= rows.length) return; const to = Math.min(rows.length, shown + CH); tb.insertAdjacentHTML('beforeend', rows.slice(shown, to).map((r, k) => rowHtml(r, shown + k)).join('')); shown = to; const el = host.querySelector('#od-shown'); if (el) el.textContent = U.fmt(shown); };
@@ -1314,7 +1314,7 @@ FF.pages = FF.pages || {};
       host.querySelectorAll('[data-od-d]').forEach((b) => b.addEventListener('click', () => { st.days = st.days === 30 ? 0 : 30; load().catch(() => {}); }));
       host.querySelectorAll('[data-od-done]').forEach((b) => b.addEventListener('click', () => { st.done = !st.done; load().catch(() => {}); }));
       host.querySelectorAll('[data-od-c]').forEach((b) => b.addEventListener('click', () => { st.cls = b.dataset.odC; load().catch(() => {}); }));
-      host.querySelector('#od-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(rows.map((r) => fb(r.barcode)).join('\n')); U.toast(`${U.fmt(rows.length)} barcodes copy ho gaye`); } catch { U.toast('Copy nahi hua', 'err'); } });
+      host.querySelector('#od-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(rows.map((r) => fb(r.barcode)).join('\n')); U.toast(`${U.fmt(rows.length)} barcodes copy ho gaye`); } catch { U.toast('Copy failed', 'err'); } });
     };
     load().catch((err) => { host.innerHTML = `<div class="card-body">${esc(err.message || err)}</div>`; });
   }
@@ -1326,7 +1326,7 @@ FF.pages = FF.pages || {};
       const data = await fetchStockMapReady(false);
       paintGvOnlyChip(chip, data);
     } catch {
-      if (chip.isConnected) { chip.querySelector('.kpi-value').textContent = '—'; chip.querySelector('.kpi-foot').textContent = 'Stock index ready nahi — refresh karo'; }
+      if (chip.isConnected) { chip.querySelector('.kpi-value').textContent = '—'; chip.querySelector('.kpi-foot').textContent = 'The stock index is not ready — refresh'; }
     }
   }
   function openGvOnlyDrawer(g) {
@@ -1334,21 +1334,21 @@ FF.pages = FF.pages || {};
     const canExp = FF.auth.can('export');
     const assigned = g.assigned ?? g.total, unassigned = g.unassigned || 0;
     const rows = g.rows.map((r) => `<tr><td><b>${esc(r.cls)}</b></td><td>${esc(r.type)}</td><td class="num"><button type="button" class="smap-cell smap-gv" data-gvo-c="${esc(r.cls)}" title="${esc(r.cls)} tags dekho">${U.fmt(r.n)}</button></td></tr>`).join('');
-    const body = FF.app.openDrawer({ kicker: '🔎 Stock check', title: 'GV tags · not in FF stock', sub: `GV Tag Assignment (in-stock) me hain par FF StockDataa me barcode nahi hai — Total: ${U.fmt(g.total)} · GV Assigned: ${U.fmt(assigned)} · GV Not Assigned: ${U.fmt(unassigned)}`, wide: false,
+    const body = FF.app.openDrawer({ kicker: '🔎 Stock check', title: 'GV tags · not in FF stock', sub: `In GV Tag Assignment (in-stock) but the barcode is not in FF StockDataa — Total: ${U.fmt(g.total)} · GV Assigned: ${U.fmt(assigned)} · GV Not Assigned: ${U.fmt(unassigned)}`, wide: false,
       body: `<div class="btn-row">${canExp ? '<button class="btn small primary" id="gvo-xlsx">⬇ Excel (all)</button><a class="btn small" href="/api/stock-map/csv?bucket=gvonly" download>⬇ CSV</a>' : ''}<button class="btn small" data-gvo-c="">📋 Saare tags</button></div>
-        <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th>Tag type</th><th class="num">Tags</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty">Koi tag nahi — sab GV tags FF stock me hain.</td></tr>'}<tr class="smap-foot"><td colspan="2"><b>Total</b></td><td class="num"><button type="button" class="smap-link" data-gvo-c="">${U.fmt(g.total)}</button></td></tr></tbody></table></div>` });
+        <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th>Tag type</th><th class="num">Tags</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty">No tags — all GV tags are in FF stock.</td></tr>'}<tr class="smap-foot"><td colspan="2"><b>Total</b></td><td class="num"><button type="button" class="smap-link" data-gvo-c="">${U.fmt(g.total)}</button></td></tr></tbody></table></div>` });
     const host = body && body.querySelector ? body : U.$('#drawer-body');
     if (!host) return;
     host.addEventListener('click', (e) => { const t = e.target.closest('[data-gvo-c]'); if (t) openStockMapDrawer('gvonly', t.dataset.gvoC || ''); });
     const x = host.querySelector('#gvo-xlsx');
     if (x) x.addEventListener('click', async () => {
-      x.disabled = true; const old = x.textContent; x.textContent = 'Excel ban raha hai…';
+      x.disabled = true; const old = x.textContent; x.textContent = 'Building Excel…';
       try {
         const d = await FF.auth.api('/api/stock-map/tags?bucket=gvonly&all=1');
         const out = (d.rows || []).map((r) => [r.tagId, r.barcode, r.cls, r.type, r.gvAgent, r.gvAgentId, r.gvTl, r.age, r.remark || '']);
         const sum = g.rows.map((r) => [r.cls, r.type, r.n]).concat([['GV Assigned', '', assigned], ['GV Not Assigned', '', unassigned], ['Total (not in FF barcode)', '', g.total]]);
         FF.xlsx.download(`gv-tags-not-in-ff-stock-${U.stamp()}.xlsx`, [{ name: 'Class-wise', header: ['Class', 'Tag type', 'Tags'], rows: sum }, { name: 'Tags', header: ['Tag ID', 'Barcode', 'Class', 'Tag type', 'GV agent', 'GV agent ID', 'GV TL', 'Age (days)', 'Remark'], rows: out }]);
-      } catch (err) { U.toast(err.message || 'Excel nahi bana', 'err'); }
+      } catch (err) { U.toast(err.message || 'Excel was not created', 'err'); }
       x.disabled = false; x.textContent = old;
     });
   }
@@ -1361,7 +1361,7 @@ FF.pages = FF.pages || {};
       if (!iso) return '<span class="dim">—</span>';
       const d = new Date(iso); if (Number.isNaN(d.getTime())) return '<span class="dim">—</span>';
       const mins = Math.round((Date.now() - d.getTime()) / 60e3);
-      const ago = mins < 1 ? 'abhi' : mins < 60 ? `${mins} min pehle` : mins < 48 * 60 ? `${Math.round(mins / 60)} ghante pehle` : `${Math.round(mins / 1440)} din pehle`;
+      const ago = mins < 1 ? 'abhi' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} hours ago` : `${Math.round(mins / 1440)} days ago`;
       return `<b>${esc(d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</b> <small class="dim">${ago}</small>`;
     };
     const paint = (v) => {
@@ -1369,7 +1369,7 @@ FF.pages = FF.pages || {};
         ...(v.sheets || []).map((x) => `<tr><td>📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small></td><td>${t(x.changedAt)}</td><td class="num">${x.rows == null ? '—' : U.fmt(x.rows)}</td><td>${t(x.checkedAt)}</td></tr>`),
         ...(v.derived || []).map((x) => `<tr><td>⚙️ ${esc(x.name)} <small class="dim">${esc(x.basis || '')}</small></td><td>${x.building ? '⏳ ban raha hai…' : x.basis === 'har 10 min' ? '<span class="dim">live · har 10 min</span>' : t(x.at)}</td><td class="num">—</td><td>—</td></tr>`)
       ].join('');
-      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ Site par kis time ka data hai</h3><span class="dim small">EIR · StockDataa · Tag Assignment din me ek baar badalte hain — server har ${esc(String(v.checkEveryMin || 10))} min rows ginta hai, naya data aate hi site khud update · baaki din wahi saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
+      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from</h3><span class="dim small">EIR · StockDataa · Tag Assignment din me ek baar badalte hain — server har ${esc(String(v.checkEveryMin || 10))} min rows ginta hai, naya data aate hi site khud update · baaki din wahi saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
         <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>Site par is time ka (naya data aaya)</th><th class="num">Rows</th><th>Aakhri check</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
       const b = el.querySelector('[data-dv-reload]'); if (b) b.addEventListener('click', () => load(true));
     };
@@ -1437,7 +1437,7 @@ FF.pages = FF.pages || {};
       ['home-stock', '📦 Stock'],
       ['home-stock-map', '🗺️ Stock mapping (FF · GV · Office)'],
       ['home-freshness', '🕒 Sheets last update'],
-      ['home-data-versions', '🕒 Site par kis time ka data hai'],
+      ['home-data-versions', '🕒 What time is the data on the site from'],
       ['home-datainfo', '🕒 Data loaded · Sync']
     ];
     const ids = SECTIONS.map((x) => x[0]);
@@ -1560,7 +1560,7 @@ FF.pages = FF.pages || {};
       st.textContent = '.home-booting{position:relative;max-height:70vh;overflow:hidden}.home-booting>:not(.home-hero):not(#home-boot-msg){position:absolute!important;left:0;right:0;visibility:hidden!important;pointer-events:none}#home-boot-msg{display:none}.home-booting #home-boot-msg{display:flex;align-items:center;justify-content:center;gap:10px;padding:46px 12px;color:var(--muted,#64748b);font-weight:600}.home-revealed>:not(.home-hero){animation:homeIn .28s ease both}@keyframes homeIn{from{opacity:0}to{opacity:1}}';
       document.head.appendChild(st);
     }
-    const msg = document.createElement('div'); msg.id = 'home-boot-msg'; msg.innerHTML = '<span class="spinner"></span> Home ka poora data ek saath aa raha hai…';
+    const msg = document.createElement('div'); msg.id = 'home-boot-msg'; msg.innerHTML = '<span class="spinner"></span> The full Home data is loading together…';
     root.appendChild(msg);
     let done = false;
     const reveal = () => {
@@ -1599,13 +1599,13 @@ FF.pages = FF.pages || {};
       <div id="home-focus" class="home-focus" hidden></div>
       <div id="home-stats"></div>
       <div id="home-summary"></div>
-      <div id="home-gv-live">${U.spinner('GV aaj ka live data aaya ja raha hai…')}</div>
+      <div id="home-gv-live">${U.spinner('Loading GV live data for today…')}</div>
       <div id="home-month">${U.spinner('Building month KPI cards from the EIR sheet…')}</div>
       <div id="home-overview"></div>
       <div id="home-target-alerts"></div>
       <div id="home-assign"></div>
       <div id="home-todo"></div>
-      <div id="home-target-achievement">${U.spinner('Class-wise target achievement calculate ho raha hai…')}</div>
+      <div id="home-target-achievement">${U.spinner('Calculating class-wise target achievement…')}</div>
       <div id="home-pulse"></div>
       <div id="home-charts">${U.spinner('Charts…')}</div>
       <div id="home-stock">${U.spinner('Stock (StockDataa + Tag Assignment)…')}</div>
@@ -1638,10 +1638,10 @@ FF.pages = FF.pages || {};
       box.innerHTML = `<section class="card ps-home"><div class="card-body"><div class="ps-home-row"><div><b>💰 Payout data (APN + FNF)</b><br><small class="dim">Last update: ${when}</small></div><button type="button" class="btn sm primary" data-ps-refresh>🔄 Payout refresh</button></div><div class="ps-home-log small dim"></div></div></section>`;
       box.addEventListener('click', async (ev) => {
         const b = ev.target.closest && ev.target.closest('[data-ps-refresh]'); if (!b || b.disabled) return;
-        const log = U.$('.ps-home-log', box); b.disabled = true; b.textContent = '⏳ Refresh ho raha hai…'; log.innerHTML = '';
+        const log = U.$('.ps-home-log', box); b.disabled = true; b.textContent = '⏳ Refreshing…'; log.innerHTML = '';
         try {
           const out = await FF.payslip.refresh((t) => { log.innerHTML += `<div>${esc(t)}</div>`; });
-          log.innerHTML += `<div><b>✅ Ho gaya — ${out.months} mahine, ${out.kb} KB${out.durable ? ' (sheet backup ho raha hai)' : ''}. Ab search par payout turant dikhega.</b></div>`;
+          log.innerHTML += `<div><b>✅ Done — ${out.months} mahine, ${out.kb} KB${out.durable ? ' (sheet backup ho raha hai)' : ''}. Payout will now show instantly on search.</b></div>`;
           b.textContent = '✅ Updated';
         } catch (err) { log.innerHTML += `<div>⚠️ ${esc((err && err.message) || err)}</div>`; b.textContent = '🔄 Payout refresh'; }
         b.disabled = false;
@@ -1667,12 +1667,12 @@ FF.pages = FF.pages || {};
       const chips = [];
       const add = (el, icon, text, tone) => { if (el) chips.push({ el, icon, text, tone }); };
       const filled = (id) => { const el = U.$('#' + id, root); return el && el.textContent.trim() ? el : null; };
-      add(filled('home-fresh-alert'), '⏰', 'Data purana hai', 'bad');
+      add(filled('home-fresh-alert'), '⏰', 'The data is old', 'bad');
       add(filled('home-stock-warn'), '📦', 'Stock warning', 'bad');
       root.querySelectorAll('#home-todo .todo-item.warn').forEach((a) => add(a, '⏳', a.querySelector('.todo-tx') ? a.querySelector('.todo-tx').textContent.trim() : 'Pending', 'warn'));
       const ta = U.$('#home-target-alerts', root);
       if (ta && ta.querySelector('.card, .ta-item, li')) add(ta, '🎯', 'Target updates', 'info');
-      if (!chips.length) { host.innerHTML = '<span class="hf-title">🎯 Aaj ka focus</span><span class="hf-chip ok">✅ Sab theek — koi pending warning nahi</span>'; host.hidden = false; return; }
+      if (!chips.length) { host.innerHTML = '<span class="hf-title">🎯 Aaj ka focus</span><span class="hf-chip ok">✅ All good — no pending warnings</span>'; host.hidden = false; return; }
       host.innerHTML = '<span class="hf-title">🎯 Aaj ka focus</span>' + chips.slice(0, 6).map((c, i) => `<button type="button" class="hf-chip ${c.tone}" data-hf="${i}">${c.icon} ${esc(c.text.slice(0, 60))}</button>`).join('');
       host.hidden = false;
       host.querySelectorAll('[data-hf]').forEach((b) => b.addEventListener('click', () => { const c = chips[+b.dataset.hf]; if (c && c.el.isConnected) c.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
@@ -1693,7 +1693,7 @@ FF.pages = FF.pages || {};
           if (info && info.toDispatch) items.push(link('#/tagRequest', '🚚', `approved — dispatch pending`, info.toDispatch, 'warn'));
           if (info && info.sheetFail) items.push(link('#/tagRequest', '📗', `Google Sheet entry failed — resend`, info.sheetFail, 'warn'));
         }
-        if (FF.auth.can('newIds') && newIdsN != null) items.push(newIdsN ? link('#/newIds', '🆕', `new agent${newIdsN === 1 ? '' : 's'} — Sheet4 me entry baaki`, newIdsN, 'warn') : link('#/newIds', '✅', 'No new agents pending for Sheet4', null, 'ok'));
+        if (FF.auth.can('newIds') && newIdsN != null) items.push(newIdsN ? link('#/newIds', '🆕', `new agent${newIdsN === 1 ? '' : 's'} — Entry pending in Sheet4`, newIdsN, 'warn') : link('#/newIds', '✅', 'No new agents pending for Sheet4', null, 'ok'));
         if (FF.auth.can('stock')) items.push(link('#/stock', '📦', 'Check low-stock agents', null));
         if (FF.auth.can('performance')) items.push(link('#/performance', '🏁', 'Agent performance', null));
         if (FF.auth.can('fastagMapping')) items.push(link('#/fastagMapping', '🔗', 'FASTag Mapping — map & report', null));
@@ -1774,7 +1774,7 @@ FF.pages = FF.pages || {};
     let liveState = {
       total: 0, vc4: 0, vc20: 0, vc5p: 0, replacement: 0, chassis: 0, wrongVrn: 0, highest: null,
       expected: null, pace: null, cached: false, stale: false,
-      error: canGv ? 'GV aaj ka live data aa raha hai…' : '',
+      error: canGv ? 'Loading GV live data for today…' : '',
       source: 'feed', liveToday: false
     };
     // v3.125.517 — har deploy/restart par server cache khaali hota hai aur live feed ~45-60 s tak 0/error deta tha ("GV live bigad gaya").
@@ -1906,10 +1906,10 @@ FF.pages = FF.pages || {};
       ui.stockAlerts = alerts;
       try { const sk = `ff_stk_snd_${tk}`; if (alerts.length && !localStorage.getItem(sk)) { localStorage.setItem(sk, '1'); if (FF.motion && FF.motion.chime) FF.motion.chime('alert'); } } catch { /* optional */ }
       const al = alerts[0];
-      const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Zaroori alert</span><b>${esc(al.label)} stock sirf ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock theek hai</b><small>Koi class 5 din se kam nahi</small></div>`;
+      const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock sirf ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
-        <div class="hs-box"><span class="hs-k">🏷️ Aaj ke tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Aaj ke tags" role="button" tabindex="0" title="Aaj ke saare tags ki list" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs kal poora din (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
-        <div class="hs-box"><span class="hs-k">🏆 Aaj ke top 3 agent · GV</span>${top.length ? top.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" title="${esc(a.nm)} ka poora profile (Master Search)"><span class="medal m${i + 1}">${'🥇🥈🥉'.slice(i * 2, i * 2 + 2)}</span><span class="hs-ag-n">${esc(a.nm)}${a.tl ? ` <small class="hs-ag-tl">· TL ${esc(a.tl)}</small>` : ''}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small>Abhi data nahi</small>'}</div>
+        <div class="hs-box"><span class="hs-k">🏷️ Aaj ke tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Aaj ke tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs kal poora din (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
+        <div class="hs-box"><span class="hs-k">🏆 Aaj ke top 3 agent · GV</span>${top.length ? top.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" title="${esc(a.nm)} ka poora profile (Master Search)"><span class="medal m${i + 1}">${'🥇🥈🥉'.slice(i * 2, i * 2 + 2)}</span><span class="hs-ag-n">${esc(a.nm)}${a.tl ? ` <small class="hs-ag-tl">· TL ${esc(a.tl)}</small>` : ''}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small>No data yet</small>'}</div>
         ${alertHtml}</div>`;
       if (!mount.__hsAgBound) {
         mount.__hsAgBound = true;
@@ -1963,7 +1963,7 @@ FF.pages = FF.pages || {};
       if (!kycMount || !kycMount.isConnected || !ui.ready) return;
       kycLoad();
       if (!kycData.ready) { kycMount.innerHTML = ''; return; }
-      if (kycData.error) { kycMount.innerHTML = `<div class="kpi hm-kyc-cls g4"><div class="kpi-top"><span class="kpi-title">🪪 FASTag KYC ratio</span></div><div class="kpi-foot">KYC data load nahi hua: ${esc(kycData.error)}</div></div>`; return; }
+      if (kycData.error) { kycMount.innerHTML = `<div class="kpi hm-kyc-cls g4"><div class="kpi-top"><span class="kpi-title">🪪 FASTag KYC ratio</span></div><div class="kpi-foot">KYC data did not load: ${esc(kycData.error)}</div></div>`; return; }
       const cx = ui.ctx, cur = cx.curKey, last = cx.prevKey;
       const pct = (p) => (p === null ? '—' : `${p.toFixed(1)}%`);
       const pick = (ym, grp) => (r) => r.ym === ym && (!grp || r.group === grp);
@@ -1983,8 +1983,8 @@ FF.pages = FF.pages || {};
       if (!targetAchievementMount || !targetAchievementMount.isConnected) return;
       const targets = ((FF.auth.settings && FF.auth.settings.targets) || []).filter((t) => t && t.ym === currentTargetYm && classTargetsConfigured(t) && ((targetSource(t) === 'ff' && canFf) || (targetSource(t) === 'gv' && canGv)));
       if (!targets.length) { targetAchievementMount.innerHTML = targetAchievementHtml({ configured: false }, currentTargetYm); return; }
-      if (!targetAchievementData.ready) { targetAchievementMount.innerHTML = U.spinner('Saved class-wise targets ke against issuance calculate ho raha hai…'); return; }
-      if (targetAchievementData.error) { targetAchievementMount.innerHTML = card('🎯 Target Achievement · VC4 / VC20 / VC5+', `<div class="hm-target-empty">Class-wise issuance load nahi ho paaya: ${esc(targetAchievementData.error)}<br><a class="btn small" href="#/targets">Targets check karo</a></div>`, ''); return; }
+      if (!targetAchievementData.ready) { targetAchievementMount.innerHTML = U.spinner('Calculating issuance against the saved class-wise targets…'); return; }
+      if (targetAchievementData.error) { targetAchievementMount.innerHTML = card('🎯 Target Achievement · VC4 / VC20 / VC5+', `<div class="hm-target-empty">Class-wise issuance could not be loaded: ${esc(targetAchievementData.error)}<br><a class="btn small" href="#/targets">Check targets</a></div>`, ''); return; }
       const summary = targetAchievementSummary(targets, currentTargetYm, targetAchievementData.ffRows, targetAchievementData.gvRows, [canFf ? 'ff' : '', canGv ? 'gv' : ''].filter(Boolean));
       targetAchievementMount.innerHTML = targetAchievementHtml(summary, currentTargetYm);
     }
@@ -2056,7 +2056,7 @@ FF.pages = FF.pages || {};
         const fromInput = U.$('#home-exp-from', chartMount), toInput = U.$('#home-exp-to', chartMount);
         const from = validExplorerDate(fromInput && fromInput.value), to = validExplorerDate(toInput && toInput.value);
         if (from && to && from > to) {
-          U.toast('From date, To date se pehle chuniye', 'warn');
+          U.toast('Select the From date before the To date', 'warn');
           if (fromInput) fromInput.value = explorerFilters.from;
           if (toInput) toInput.value = explorerFilters.to;
           return;
@@ -2179,7 +2179,7 @@ FF.pages = FF.pages || {};
       }
       const snap = G.gvToday();
       if (!snap || !snap.loaded) {
-        if (!liveFromFeed && canGv) liveState = { ...liveState, error: 'GV Master snapshot load nahi hua.' };
+        if (!liveFromFeed && canGv) liveState = { ...liveState, error: 'The GV Master snapshot did not load.' };
         paintLive();
         return;
       }

@@ -7,7 +7,7 @@
      • Dono me      : "Stock vs need" chart — ALL classes (VC4 · VC5 · VC6 … share bar + bullet rows) aur TL me agent-wise
                       bullet bars (bar = stock, tick = N-din ka need). ⬇ Total stock CSV (agent × class) + 🏷️ tag-level drill-down.
    Rules (same as "Suggested dispatch"): need = run-rate/day × suggestDays; required = need − stock (per class);
-   high stock = stock ≥ 2× need (issuance stock ke hisab se nahi); dead stock = stock hai par is month koi issuance nahi.
+   high stock = stock ≥ 2× need (issuance stock ke hisab se nahi); dead stock = stock hai par is month no issuance.
    Numbers profile ke agent rows (REPORT + stock + issuance) se hi aate hain — alag source nahi. UI English. */
 window.FF = window.FF || {};
 (function (FF) {

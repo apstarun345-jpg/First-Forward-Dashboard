@@ -201,7 +201,7 @@ window.FF = window.FF || {};
       });
     }
     if (cache && Date.now() - cache.at < 60e3) { el.innerHTML = cache.html; payMount(el); cmpMount(el); return; }
-    el.innerHTML = shell('<div class="sc-chip"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="dim small">load ho raha hai…</span></div></div>', '', 'data load ho raha hai…');
+    el.innerHTML = shell('<div class="sc-chip"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="dim small">loading…</span></div></div>', '', 'loading data…');
     try { await Promise.allSettled([G && G.need && G.need('master'), S && S.need && S.need('daily')]); } catch { /* ignore */ }
     const alerts = alertsHtml(alertsAll());
     const counts = await dispatchCounts();
@@ -210,7 +210,7 @@ window.FF = window.FF || {};
     if (el.isConnected) { el.innerHTML = html; payMount(el); cmpMount(el); }
   }
   /** 💰 v3.125.254 — FNF payout status chips (Hold / Account details missing / Processing / Negative / Paid …).
-   *  Sirf admin / payout permission. Click = rangeen table + CSV (payslip.js). */
+   *  Admin only / payout permission. Click = rangeen table + CSV (payslip.js). */
   async function payMount(el) {
     try {
       if (!(FF.auth && (FF.auth.isAdmin() || FF.auth.can('payout')))) return;

@@ -205,7 +205,7 @@ window.FF = window.FF || {};
   /** v3.28 compat: tag list ab server par hai — sync list khaali (fetchTags use karo). */
   function tagsOlder() { return []; }
   function bucketName(age) {
-    if (age === null || age === undefined || age === '') return 'Date nahi';
+    if (age === null || age === undefined || age === '') return 'No date';
     if (age >= 180) return '6+ mahine';
     if (age >= 150) return '5-6 mahine';
     if (age >= 90) return '3-5 mahine';
@@ -223,7 +223,7 @@ window.FF = window.FF || {};
       { label: '3-5 mahine', n: Math.max(0, c(3) - c(5)), tone: 'warn' },
       { label: '5-6 mahine', n: Math.max(0, c(5) - c(6)), tone: 'old' },
       { label: '6+ mahine', n: c(6), tone: 'bad' },
-      { label: 'Date nahi', n: unk, tone: 'unk' }
+      { label: 'No date', n: unk, tone: 'unk' }
     ];
   }
 
@@ -299,7 +299,7 @@ window.FF = window.FF || {};
   function tableHtml(node, ch) {
     const head = `<tr><th>Group</th><th class="num">Total</th>`
       + THRESH.map((t) => `<th class="num age-th">${esc(t.label)}<button type="button" class="age-csv" data-age-csv="${t.months}" data-age-chx="${ch || ''}" title="CSV: ${esc(t.label)} purane tags">⬇ CSV</button></th>`).join('')
-      + `<th class="num">Sabse purana</th><th class="num">Avg umr</th><th class="num" title="Allocation date sheet me nahi mili">Date nahi</th></tr>`;
+      + `<th class="num">Sabse purana</th><th class="num">Avg umr</th><th class="num" title="Allocation date sheet me nahi mili">No date</th></tr>`;
     const body = GROUP_ORDER.map((g) => {
       const tot = (node && node.total[g]) || 0;
       const old = (node && node.oldest[g]) || 0, avg = (node && node.avg[g]) || 0, unk = (node && node.unknown[g]) || 0;
@@ -352,14 +352,14 @@ window.FF = window.FF || {};
     return `${fmt(nodeTotal(node))} tags · ≥ 3 mahine <b>${fmt(both(3))}</b> · ≥ 6 mahine <b class="${both(6) ? 'age-red' : ''}">${fmt(both(6))}</b>${old ? ` · sabse purana ${fmt(old)} din` : ''}`;
   }
   async function detailHtml(scope, months, g, chx, unknown) {
-    const t = TH_BY_MONTH.get(Number(months)) || { label: unknown ? 'Date nahi' : 'Sab' };
+    const t = TH_BY_MONTH.get(Number(months)) || { label: unknown ? 'No date' : 'Sab' };
     const sc = chx ? { ...scope, ch: chx } : scope;
     const res = await fetchTags(sc, unknown ? 0 : months, g, 40, unknown);
     const list = res.rows;
     const title = unknown ? `Date-nahi wale ${g ? GROUP_LABEL[g] : ''} tags` : `${esc(t.label)} purane ${g ? GROUP_LABEL[g] : 'saare'} tags`;
     return `<div class="age-list-head"><b>${title}: ${fmt(res.total)}</b>`
       + `<span class="btn-row"><button type="button" class="btn small" data-age-csv="${unknown ? 0 : months}" data-age-group="${g || ''}" data-age-chx="${chx || ''}" ${unknown ? 'data-age-unknown="1"' : ''}>⬇ CSV (${fmt(res.total)})</button>`
-      + `<button type="button" class="btn small" data-age-close>✕ Band karo</button></span></div>`
+      + `<button type="button" class="btn small" data-age-close>✕ Close</button></span></div>`
       + (list.length ? `<div class="kd-scroll" style="max-height:260px"><table class="kd-tbl"><thead><tr><th>Tag ID</th><th>Barcode / serial</th><th>Class</th><th>Agent</th><th>TL</th><th>Allocated</th><th class="num">Age</th></tr></thead><tbody>`
         + list.map((x) => `<tr><td class="mono">${esc(x.tagId)}</td><td class="mono dim">${esc(U.barcode ? U.barcode(x.barcode) : x.barcode)}</td><td>${esc(x.cls)}</td><td>${esc(x.agent || '—')}${x.agentId ? ` <small class="dim">${esc(x.agentId)}</small>` : ''}${x.ch === 'gv' ? ' <small class="badge green">GV</small>' : ''}</td><td class="dim">${esc(x.tl || '—')}</td><td>${esc(x.date || '—')}${x.source === 'bc' ? ' <small class="dim" title="Agent date khaali — BC Allocated At">BC</small>' : x.source === 'stockdataa' ? ' <small class="dim" title="StockDataa se match">SD</small>' : ''}</td><td class="num">${x.age === null || x.age === undefined ? '—' : `<b>${fmt(x.age)}</b> din`}</td></tr>`).join('')
         + `</tbody></table></div>${res.total > list.length ? `<p class="dim small">Sabse purane ${list.length} dikh rahe hain — poori list CSV me ⬇</p>` : ''}`

@@ -42,7 +42,7 @@ FF.pages = FF.pages || {};
   }
   async function runSearch() {
     const ta = state.root.querySelector('[data-nid-sq]'); if (ta) state.sq = ta.value;
-    if (!state.sq.trim()) { state.serr = 'ID ya naam daalo.'; return paint(); }
+    if (!state.sq.trim()) { state.serr = 'Enter an ID or name.'; return paint(); }
     state.sbusy = true; state.serr = ''; paint();
     try { state.sres = await FF.auth.api('/api/agent-master-search', 'POST', { terms: state.sq.split(/[\n,;\t]+/).map((x) => x.trim()).filter(Boolean) }); }
     catch (e) { state.serr = e && e.message ? e.message : 'Search fail'; }
@@ -70,8 +70,8 @@ FF.pages = FF.pages || {};
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
         <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(99,102,241,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.count)}</div><div style="font-size:13px;color:#475569;margin-top:2px">🆕 New agents (Sheet4 me nahi)</div></div>
         <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(99,102,241,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.tags)}</div><div style="font-size:13px;color:#475569;margin-top:2px">Total tags issued</div></div>
-        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(99,102,241,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.activeThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">Is mahine active${s.curYm ? ` (${esc(ymLabel(s.curYm))})` : ''}</div></div>
-        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(99,102,241,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.newThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">Is mahine pehli baar</div></div>
+        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(99,102,241,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.activeThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">This month active${s.curYm ? ` (${esc(ymLabel(s.curYm))})` : ''}</div></div>
+        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(99,102,241,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.newThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">This month pehli baar</div></div>
       </div>
       <div class="card"><div class="card-body">
         <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
@@ -96,7 +96,7 @@ FF.pages = FF.pages || {};
         await new Promise((r) => setTimeout(r, 3000));
       }
       if (!state.data) state.err = 'Abhi load ho raha hai — thodi der baad Refresh dabao.';
-    } catch (e) { state.err = e && e.message ? e.message : 'Load nahi hua'; }
+    } catch (e) { state.err = e && e.message ? e.message : 'Did not load'; }
     state.busy = false; paint();
   }
   function render(root) {
@@ -112,7 +112,7 @@ FF.pages = FF.pages || {};
       if (e.target.closest('[data-nid-search]')) { runSearch(); return; }
       if (e.target.closest('[data-nid-sxlsx]')) { searchXlsx(); return; }
       if (e.target.closest('[data-nid-xlsx]')) exportXlsx();
-      if (e.target.closest('[data-nid-refresh]')) { const mount = root.querySelector('[data-nid-body]'); if (mount) mount.insertAdjacentHTML('afterbegin', '<p class="dim small">⏳ Refresh ho raha hai…</p>'); load(true); }
+      if (e.target.closest('[data-nid-refresh]')) { const mount = root.querySelector('[data-nid-body]'); if (mount) mount.insertAdjacentHTML('afterbegin', '<p class="dim small">⏳ Refreshing…</p>'); load(true); }
     });
     load(false);
   }

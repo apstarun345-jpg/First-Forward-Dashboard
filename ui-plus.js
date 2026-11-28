@@ -68,7 +68,7 @@
       e.preventDefault(); e.stopPropagation();
       const ok = await copy(t.getAttribute('data-copy'));
       if (ok) { t.classList.add('done'); setTimeout(() => t.classList.remove('done'), 900); toast('📋 Copy ho gaya: ' + String(t.getAttribute('data-copy')).slice(0, 40), 'ok'); }
-      else toast('Copy nahi hua — manually select karke copy karein', 'warn');
+      else toast('Copy failed — manually select karke copy karein', 'warn');
       return;
     }
     const td = e.target.closest && e.target.closest('.gs-drawer-table td.mono');

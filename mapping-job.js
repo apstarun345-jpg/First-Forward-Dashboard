@@ -28,7 +28,7 @@ export function createMappingJobs(deps) {
       vcType: normalizeVcType(row.vcType), agentId: clip(row.agentId, 100).trim()
     };
     if (!data.tagId || !data.serialNo || !data.vcType || !data.agentId) return { success: false, status: 'Validation failed', message: 'tagId, serialNo, vcType aur agentId sab required hain.' };
-    if ([data.tagId, data.serialNo, data.vcType, data.agentId].some((v) => /[,\r\n]/.test(v))) return { success: false, status: 'Invalid characters', message: 'Mapping values me comma ya newline allowed nahi.' };
+    if ([data.tagId, data.serialNo, data.vcType, data.agentId].some((v) => /[,\r\n]/.test(v))) return { success: false, status: 'Invalid characters', message: 'Commas or newlines are not allowed in mapping values.' };
     const apiUrl = getApiUrl(), secret = getSecret();
     let lastMessage = 'API unavailable', lastCode = 0, ambiguous = job.ambiguous.has(data.tagId);
     for (let attempt = 0; attempt < T.attempts; attempt++) {
@@ -54,7 +54,7 @@ export function createMappingJobs(deps) {
         if (success) { gate.good(); return { success: true, httpCode: response.status, status: 'Success', message }; }
         if (ambiguous && (response.status === 409 || /already|exist|duplicate|mapped/i.test(message))) {
           gate.good();
-          return { success: true, httpCode: response.status, status: 'Success', message: 'Pehle se mapped (retry me confirm hua) — ' + message.slice(0, 120) };
+          return { success: true, httpCode: response.status, status: 'Success', message: 'Already mapped (confirmed on retry) — ' + message.slice(0, 120) };
         }
         // v3.125.548 — bank bolta hai "Tag already exists with this tag ID and serial number" (404/409): tag pehle se mapped hai — ye failure nahi, dobara map ki zaroorat nahi.
         if (/already\s+exist|already\s+mapped|duplicate/i.test(message)) {

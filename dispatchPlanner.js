@@ -234,7 +234,7 @@ FF.pages = FF.pages || {};
     const other = mix.unmapped > 0
       ? `<span class="dp2-class-chip other" title="In rows ka sheet total class columns se zyada hai — baaki classes / unmapped"><small>Other</small><b>${fmt(mix.unmapped)}</b><em>unmapped stock</em></span>`
       : '';
-    return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other || '<span class="dim small">Is filter par stock 0 hai.</span>'}</div></div>`;
+    return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other || '<span class="dim small">Is filter par stock is 0.</span>'}</div></div>`;
   }
 
   /** Sab agents (FF EIR + GV REPORT operational fields) ek hi shape me. */
@@ -407,7 +407,7 @@ FF.pages = FF.pages || {};
   };
   const growthChip = (g) => (g == null ? '' : `<small class="dp2-gr ${g >= 0 ? 'up' : 'down'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g).toFixed(0)}%</small>`);
   // 📞 v3.125.306 — agent ka mobile (FF + GV): Sheet4 agent master / REPORT ka apna / 10-digit ID / GV REPORT
-  // (masterProfile.mobileFor) → server mobile directory (Agent Details sheet + Address book + requests). Sirf admin / "contacts".
+  // (masterProfile.mobileFor) → server mobile directory (Agent Details sheet + Address book + requests). Admin only / "contacts".
   const canMob = () => { try { return !!(FF.auth && (FF.auth.isAdmin() || FF.auth.can('contacts'))); } catch { return false; } };
   const okMob = (m) => { const v = clean(m); return v && !/^na$/i.test(v) ? v : ''; };
   function mobileOf(r) {
@@ -468,7 +468,7 @@ FF.pages = FF.pages || {};
     const foot = list.length ? `<tfoot><tr class="row-total"><td></td><td></td><td colspan="${view === 'tls' ? 1 : 1}">Total · ${fmt(list.length)} ${label}</td><td class="num">${view === 'tls' ? fmt(U.sum(list, (r) => r.agents)) : ''}</td>${view !== 'tls' && canMob() ? '<td></td>' : ''}<td></td><td class="num">${fmt(t.last)}</td><td class="num">${fmt(t.cur)}</td><td class="num">${fmt(t.rate, true)}</td><td class="num">${fmt(t.required)}</td><td class="num">${fmt(t.stock)}</td><td></td><td class="num dp2-hot1">${fmt(t.net)}</td><td class="num dp2-hot2">${fmt(t.netA)}</td><td class="num dp2-hot2">${fmt(t.netB)}</td><td class="num">${coverCell(t.coverA)}</td><td class="num">${coverCell(t.coverB)}</td><td></td></tr></tfoot>` : '';
     const body = shown.map((r, i) => rowHtml(r, i, view)).join('') || `<tr><td colspan="${view !== 'tls' && canMob() ? 18 : 17}"><div class="empty-state">Is filter par koi ${label === 'TLs' ? 'TL' : 'agent'} nahi mila<br><span class="dim small">Filters clear karke dekho</span></div></td></tr>`;
     return `<div class="table-wrap dp2-wrap"><table class="dp2-table">${head(view)}<tbody>${body}</tbody>${foot}</table></div>
-      ${list.length > shown.length ? `<div class="dp2-more"><button class="btn small" data-dp-more="1">⬇ Aur dikhao (${fmt(list.length - shown.length)} baaki)</button><span class="dim small">Showing ${fmt(shown.length)} / ${fmt(list.length)} · sort karne par poori list sort hoti hai</span></div>` : ''}`;
+      ${list.length > shown.length ? `<div class="dp2-more"><button class="btn small" data-dp-more="1">⬇ Show more (${fmt(list.length - shown.length)} baaki)</button><span class="dim small">Showing ${fmt(shown.length)} / ${fmt(list.length)} · sort karne par poori list sort hoti hai</span></div>` : ''}`;
   }
 
   // ---- KPI cards ----------------------------------------------------------------------------------------
@@ -493,7 +493,7 @@ FF.pages = FF.pages || {};
     type: { label: 'Type', icon: '👥', all: '👥 All', opts: [['managed', '🧑‍💼 TL-managed', ''], ['direct', '🚫 Direct agents', 'violet']] },
     prio: { label: 'Priority', icon: '🎚️', all: 'All', opts: [['High', '🔴 High', 'red'], ['Medium', '🟠 Medium', 'amber'], ['Low', '🟢 Low', 'green'], ['other', '📄 Other / source', 'gray']] },
     basis: { label: 'Tags', icon: '🏷️', all: '🏷️ All tags', opts: [['vc4', 'VC4', ''], ['comm', '🚛 Commercial', '']], single: true },
-    need: { label: 'Need', icon: '🚚', all: 'All', opts: [['need', '🚚 Dispatch chahiye', ''], ['low', '🚨 Cover < 7 din', 'red'], ['zero', '0 stock', '']] }
+    need: { label: 'Need', icon: '🚚', all: 'All', opts: [['need', '🚚 Needs dispatch', ''], ['low', '🚨 Cover < 7 din', 'red'], ['zero', '0 stock', '']] }
   };
   function chipsHtml(all) {
     const grp = (dim) => {
@@ -544,7 +544,7 @@ FF.pages = FF.pages || {};
   const TBL_HEAD = ['', 'Count', 'This month', 'Run-rate/day', 'Required', 'Stock', 'WITH stock', 'W/O stock', 'Cover'];
   const aggRow = (label, list) => { const t = agg(list); return `<tr><td><b>${label}</b></td><td class="num">${fmt(t.count)}</td><td class="num">${fmt(t.cur)}</td><td class="num">${fmt(t.rate, true)}</td><td class="num">${fmt(t.required)}</td><td class="num">${fmt(t.stock)}</td><td class="num"><b class="sug-chip">${fmt(t.net)}</b></td><td class="num"><b class="sug-chip wo">${fmt(t.gross)}</b></td><td class="num">${coverCell(t.cover)}</td></tr>`; };
   const aggTable = (title, groups) => `<section class="mp-sec"><h4>${title}</h4><div class="table-wrap"><table class="tbl compact"><thead><tr>${TBL_HEAD.map((h, i) => `<th class="${i ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${groups.map(([l, list]) => aggRow(l, list)).join('')}</tbody></table></div></section>`;
-  const topTable = (title, list, cols) => `<section class="mp-sec"><h4>${title}</h4><div class="table-wrap tall"><table class="tbl compact"><thead><tr><th>Name</th><th>Prio</th>${cols.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr class="clickable" data-dp-open="${r.uid}"><td><b>${esc(r.name)}</b><small class="cell-sub">${CH[r.ch].short}${r.direct ? ' · direct' : r.tl ? ` · ${esc(r.tl)}` : ''}</small></td><td>${prioBadge(r.priority)}</td>${cols.map((c) => `<td class="num">${c[1](r)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="9" class="empty">Koi row nahi</td></tr>'}</tbody></table></div></section>`;
+  const topTable = (title, list, cols) => `<section class="mp-sec"><h4>${title}</h4><div class="table-wrap tall"><table class="tbl compact"><thead><tr><th>Name</th><th>Prio</th>${cols.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr class="clickable" data-dp-open="${r.uid}"><td><b>${esc(r.name)}</b><small class="cell-sub">${CH[r.ch].short}${r.direct ? ' · direct' : r.tl ? ` · ${esc(r.tl)}` : ''}</small></td><td>${prioBadge(r.priority)}</td>${cols.map((c) => `<td class="num">${c[1](r)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="9" class="empty">No rows</td></tr>'}</tbody></table></div></section>`;
 
   function openDrawer(opts) {
     if (!FF.app || !FF.app.openDrawer) return null;
@@ -718,7 +718,7 @@ FF.pages = FF.pages || {};
         <div class="dp2-hero-actions">${canSchedule ? '<button class="btn small" id="dp2-mail-jump">📧 Mail schedule</button>' : ''}<button class="btn small" id="dp2-csv">⬇ CSV</button><button class="btn small" id="dp2-xlsx">⬇ Excel</button><button class="btn small" id="dp2-wa">📲 WhatsApp</button><button class="btn small primary" data-action="refresh">↻ Refresh</button></div>
       </section>
       ${mailScheduleHtml}
-      <div id="dp2-body">${U.spinner('GV + FF REPORT load ho raha hai…')}</div></div>`;
+      <div id="dp2-body">${U.spinner('GV + FF REPORT loading…')}</div></div>`;
     await loadSources();
     if (!root.isConnected) return null;
 

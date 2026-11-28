@@ -1,6 +1,6 @@
 /* 💰 v3.125.230 — Payout box (Master Search) + professional payslip PDF.
  * Data: GET /api/payout?ids=&name= → APN sheet (agent-wise payable, class-wise) + FNF sheet (released amount, remark, UTR).
- * Sirf admin / "See payout & download payslips" permission. PAN aur bank account server se hi masked aate hain.
+ * Admin only / "See payout & download payslips" permission. PAN aur bank account server se hi masked aate hain.
  * PDF: FF.pdf (canvas → PDF, bina CDN) · A4 portrait · company header "APNAPAYMENT SERVICES PRIVATE LIMITED".
  */
 window.FF = window.FF || {};
@@ -145,7 +145,7 @@ window.FF = window.FF || {};
     }
     if (!months.length) throw new Error('Koi bhi mahine ka tab nahi mila');
     const json = JSON.stringify({ v: 1, at: Date.now(), by: (FF.auth.user && FF.auth.user.name) || '', months });
-    step('⏳ Save ho raha hai…');
+    step('⏳ Saving…');
     const gz = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
     const res = await fetch('/api/payout/snapshot', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' }, body: gz });
     let out = {}; try { out = await res.json(); } catch { /* */ }
@@ -677,7 +677,7 @@ window.FF = window.FF || {};
         .ps-xv-wrap{overflow:auto;background:#fff;border-radius:8px;max-height:70vh}.ps-xv{border-collapse:collapse;font-size:12px;white-space:nowrap}.ps-xv th,.ps-xv td{border:1px solid #e2e8f0;padding:5px 8px}.ps-xv thead th{position:sticky;top:0;z-index:1}`;
       document.head.appendChild(st);
     }
-    ov.innerHTML = `<div class="psv-box"><div class="psv-h"><b>${esc(title)}</b><button type="button" class="btn small primary" data-psv-dl>⬇ Download</button><button type="button" class="btn small" data-psv-x>✕ Band karo</button></div><div class="psv-b"></div></div>`;
+    ov.innerHTML = `<div class="psv-box"><div class="psv-h"><b>${esc(title)}</b><button type="button" class="btn small primary" data-psv-dl>⬇ Download</button><button type="button" class="btn small" data-psv-x>✕ Close</button></div><div class="psv-b"></div></div>`;
     const b = ov.querySelector('.psv-b');
     if (typeof html === 'string') b.innerHTML = html; else b.appendChild(html);
     ov.hidden = false;
@@ -699,7 +699,7 @@ window.FF = window.FF || {};
       return;
     }
     if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf').catch(() => {});
-    if (!FF.pdf || !FF.pdf.page) throw new Error('PDF module load nahi hua — page refresh karo');
+    if (!FF.pdf || !FF.pdf.page) throw new Error('PDF module did not load — refresh the page');
     const prevOf = (m) => { const [y, mo] = m.ym.split('-').map(Number); const pd = new Date(Date.UTC(y, mo - 2, 1)); const pym = `${pd.getUTCFullYear()}-${String(pd.getUTCMonth() + 1).padStart(2, '0')}`; return (all || sel).find((x) => x.ym === pym && x.data) || null; };
     const P = pager(company || COMPANY);
     if (sel.length > 1) drawSummary(P, sel, spec);
@@ -712,7 +712,7 @@ window.FF = window.FF || {};
   async function download(spec, sel, mode, company, all) {
     const prevOf = (m) => { const [y, mo] = m.ym.split('-').map(Number); const pd = new Date(Date.UTC(y, mo - 2, 1)); const pym = `${pd.getUTCFullYear()}-${String(pd.getUTCMonth() + 1).padStart(2, '0')}`; return (all || sel).find((x) => x.ym === pym && x.data) || null; };
     if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf').catch(() => {});
-    if (!FF.pdf || !FF.pdf.page) throw new Error('PDF module load nahi hua — page refresh karo');
+    if (!FF.pdf || !FF.pdf.page) throw new Error('PDF module did not load — refresh the page');
     const foot = `${company || COMPANY} · Confidential — for the named payee only`;
     if (mode === 'separate') {
       for (const m of sel) {

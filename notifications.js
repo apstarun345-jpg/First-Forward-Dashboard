@@ -533,8 +533,8 @@ window.FF = window.FF || {};
 
     const typeOptions = [{ key: 'all', label: 'All types' }, ...NOTIFY_TYPES.filter((t) => t.admin || t.user).map((t) => ({ key: t.key, label: t.label }))];
     const filtered = state.items.slice().reverse().filter((item) => {
-      // ℹ️ "APP_STORAGE_HISTORY me purani saves hain" normal informational noise hai — recovery
-      // issue na ho to ise bell/feed me mat dikhao (purani saved notifications bhi yahin suppress hoti hain).
+      // ℹ️ "APP_STORAGE_HISTORY me older saves hain" normal informational noise hai — recovery
+      // issue na ho to ise bell/feed me mat dikhao (older saved notifications bhi yahin suppress hoti hain).
       if (item && item.meta && item.meta.source === 'recovery-hint') return false;
       return (state.filterType === 'all' || item.type === state.filterType) && (!state.filterUnread || itemUnread(item));
     });
@@ -1127,7 +1127,7 @@ window.FF = window.FF || {};
         e.preventDefault(); e.stopPropagation();
         digTest.disabled = true;
         const label = digTest.textContent;
-        digTest.textContent = '⏳ Ban raha hai…';
+        digTest.textContent = '⏳ Building…';
         FF.auth.api('/api/notifications/digest', 'POST', {}).then((out) => {
           if (out && out.ok && out.item) { U.toast('🌅 Digest bhej diya — bell list + phone panel dono par', 'ok'); poll(false); }
           else U.toast('Digest nahi ban paya — pehle ek baar data sync (↻) karke dobara try karo', 'warn');

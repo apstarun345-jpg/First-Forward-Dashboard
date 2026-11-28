@@ -88,7 +88,7 @@ FF.pages = FF.pages || {};
     } catch (err) {
       const m = String((err && err.message) || err);
       const msg = /abort|timeout|timed out/i.test(m) ? 'EIR sheet abhi slow hai (Google ne der ki)' : m;
-      open(`<p class="dim">❌ ${esc(msg)}</p><p><button class="btn small primary" data-mc-open="${esc(id)}">↻ Dobara try karo</button></p>`);
+      open(`<p class="dim">❌ ${esc(msg)}</p><p><button class="btn small primary" data-mc-open="${esc(id)}">↻ Retry try karo</button></p>`);
     }
   }
   document.addEventListener('click', (e) => {
@@ -146,7 +146,7 @@ FF.pages = FF.pages || {};
           <tbody>${rows.slice(0, state.shown).map((r, i) => `<tr class="${state.sel.has(r.id) ? 'mc-on' : ''}"><td class="mc-chk"><input type="checkbox" data-mc-pick="${esc(r.id)}" ${state.sel.has(r.id) ? 'checked' : ''}></td><td class="dim">${i + 1}</td><td class="mono">${esc(r.id)}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '<span class="dim">·</span>'}</td>`).join('')}<td class="num"><button type="button" class="mc-total" data-mc-open="${esc(r.id)}" title="Tags dekho">${U.fmt(r.total)}</button></td><td>${r.agentName ? esc(r.agentName) : '<span class="dim">—</span>'}${r.agents > 1 ? ` <small class="mc-more" title="Is customer ke tags ${r.agents} agents ne issue kiye">+${r.agents - 1}</small>` : ''}</td><td class="mono">${esc(r.agentId || '—')}</td><td>${r.tlName ? esc(r.tlName) : '<span class="dim">—</span>'}</td><td>${chBadge(r.channel)}</td><td class="small dim">${esc(r.source)}</td></tr>`).join('')}</tbody>
           <tfoot><tr class="mcu-foot"><td></td><td></td><td>Total <small class="dim">click = CSV</small></td>${totals.map((t, i) => `<td class="num">${t ? `<button type="button" class="mc-ftot" data-mc-ym="${esc(months[i])}" title="${esc(ymLabel(months[i]))} ke saare tags — CSV">${U.fmt(t)}</button>` : '0'}</td>`).join('')}<td class="num"><button type="button" class="mc-ftot all" data-mc-ym="" title="Saare tags — CSV">${U.fmt(U.sum(rows, (r) => r.total))}</button></td><td colspan="5"></td></tr></tfoot>
         </table></div>
-        ${rows.length > state.shown ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-mc-more>⬇ Aur ${U.fmt(Math.min(PAGE, rows.length - state.shown))} dikhao (${U.fmt(rows.length - state.shown)} baaki)</button></div>` : ''}
+        ${rows.length > state.shown ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-mc-more>⬇ More ${U.fmt(Math.min(PAGE, rows.length - state.shown))} dikhao (${U.fmt(rows.length - state.shown)} baaki)</button></div>` : ''}
         <p class="dim small" style="margin-top:8px">Total par click = us customer ke saare EIR tags. Agent: EIR ka issuing agent (sabse zyada tags wala); naam khaali ho to GV Master (Tag ID / VRN) se.</p>
       </div></div>`;
     if (FF.app && FF.app.enhanceTables) { /* custom sort chahiye — global enhancer nahi */ }
@@ -162,7 +162,7 @@ FF.pages = FF.pages || {};
         await new Promise((r) => setTimeout(r, 3000));
       }
       if (!state.data) state.err = 'Abhi ban raha hai — thodi der baad 🔄 Refresh dabao.';
-    } catch (e) { state.err = (e && e.message) || 'Load nahi hua'; }
+    } catch (e) { state.err = (e && e.message) || 'Did not load'; }
     state.busy = false; paint();
   }
   function render(root) {

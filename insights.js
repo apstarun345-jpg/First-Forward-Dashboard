@@ -109,7 +109,7 @@ FF.pages = FF.pages || {};
           <div class="detail-stats">${stats.map((s) => `<span class="ins-pill">${esc(s)}</span>`).join('')}<span class="ins-pill">${U.fmt(detailRows.length)} total rows</span><span class="ins-pill" data-shown-pill></span></div>
           <div class="detail-toolbar"><input type="search" data-filter placeholder="Is table me search karo — naam, ID, TL, number…"><button class="btn small" data-csv>⬇ CSV</button></div>
           <div class="table-wrap"><table class="data-table ins-table"><thead><tr>${detailHeaders.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody data-body>${bodyFor(detailRows)}</tbody></table></div>
-          <div class="detail-more" data-more hidden><button class="btn small" data-more-btn>⬇ Aur 500 dikhao</button> <button class="btn small" data-all-btn>Sab dikhao</button></div>
+          <div class="detail-more" data-more hidden><button class="btn small" data-more-btn>⬇ More 500 dikhao</button> <button class="btn small" data-all-btn>Show all</button></div>
           <div class="detail-empty" data-none hidden>Is search se koi row nahi mili — filter hata ke dekho.</div>`;
         root.append(dialog);
         const filter = dialog.querySelector('[data-filter]');
@@ -967,7 +967,7 @@ FF.pages = FF.pages || {};
       <div><small>₹ / tag (avg)</small><b>${money(perTag, 2)}</b></div>
       <div><small>Share</small><b>${share.toFixed(1)}%</b></div>
     </div></div>`;
-    if (!rows.length) return `<div class="class-board tone-${def.tone}">${head}<div class="board-body">${empty(`${def.title} · koi row nahi`, 'Selected period / network filter me is class ka koi issuance nahi hai.')}</div></div>`;
+    if (!rows.length) return `<div class="class-board tone-${def.tone}">${head}<div class="board-body">${empty(`${def.title} · koi row nahi`, 'Selected period / network filter me is class ka no issuance hai.')}</div></div>`;
     const body = agents.map((r, i) => {
       const rowClass = r.issuances >= 3 && r.perTag <= 0 ? ' class="dup-row"' : '';
       return `<tr${rowClass}><td>${i + 1}</td><td><b class="agent-link" data-agent360="${esc(r.agentLabel || r.label)}" data-agent360-id="${esc(r.id || '')}" title="Agent 360 kholo">${esc(r.agentLabel || r.label)}</b>${directAgent(r) ? `<small>Direct agent</small>` : ''}</td><td>${esc(r.id || '—')}</td><td>${esc(tlLabelOf(r, 'gv'))}</td><td class="num"><span class="tag-count">${U.fmt(r.issuances)}</span></td><td class="num">${money(r.amount, 2)}</td><td class="num"><b>${money(r.commission, 2)}</b></td><td class="num">${money(r.perTag, 2)}</td><td class="num">${r.effectiveRate.toFixed(2)}%</td><td class="num">${commission ? ((r.commission / commission) * 100).toFixed(1) : '0.0'}%</td></tr>`;

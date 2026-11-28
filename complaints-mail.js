@@ -303,7 +303,7 @@ export function createComplaintsService({ getStore, getConfig, lookupAgent, enri
   async function fetchWindow(from, to) {
     const c = cfg();
     const store = getStore();
-    if (!store) throw new Error('Apps Script connect nahi hai (APPS_SCRIPT_URL / SECRET) — Gmail se complaints padhne ke liye zaroori.');
+    if (!store) throw new Error('Apps Script is not connected (APPS_SCRIPT_URL / SECRET) — Gmail se complaints padhne ke liye zaroori.');
     const query = buildQuery(c.subjects, from, to);
     let n = 0;
     for (let start = 0; start < 1000; start += 100) {

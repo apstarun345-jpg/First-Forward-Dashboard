@@ -41,7 +41,7 @@ window.FF = window.FF || {};
           if (input && document.activeElement === input) draw(input.value);
         });
       }
-      return [{ group: '🤖 Jawab', icon: '⏳', label: 'Data load ho raha hai…', sub: 'dobara type karo', answer: null }];
+      return [{ group: '🤖 Jawab', icon: '⏳', label: 'Data loading…', sub: 'dobara type karo', answer: null }];
     }
     const pad = (x) => String(x).padStart(2, '0');
     const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -198,7 +198,7 @@ window.FF = window.FF || {};
       mk('Kal (pichhla din) report', `Kal · ${yest}`, yest, yest);
       mk('Is hafte ka report', `Som → Aaj · ${weekStart} → ${today}`, weekStart, today);
       mk('Pichhle hafte ka report', `${lastWeekStart} → ${lastWeekEnd}`, lastWeekStart, lastWeekEnd);
-      mk('Is mahine ka report', `1 → Aaj · ${monthStart} → ${today}`, monthStart, today);
+      mk('This month ka report', `1 → Aaj · ${monthStart} → ${today}`, monthStart, today);
       mk('Pichhle mahine ka report', `${prevStart} → ${prevEnd}`, prevStart, prevEnd);
     }
     // 🕘 Recent notifications (data → drawer/redirect)
@@ -287,7 +287,7 @@ window.FF = window.FF || {};
     if (!it) return;
     close();
     if (it.calc !== undefined && it.calc !== null) { U.copyText(String(it.calc)).then(() => U.toast(`Copied: ${it.calc}`, 'ok')).catch(() => {}); return; }
-    if (it.answer) { U.copyText(String(it.answer)).then(() => U.toast('📋 Jawab copy ho gaya', 'ok')).catch(() => {}); return; }
+    if (it.answer) { U.copyText(String(it.answer)).then(() => U.toast('📋 Jawab copied', 'ok')).catch(() => {}); return; }
     if (it.notif) { if (FF.liveView && FF.liveView.openNotification) FF.liveView.openNotification(it.notif); return; }
     if (it.master !== undefined) {
       if (!FF.masterSearch) return;

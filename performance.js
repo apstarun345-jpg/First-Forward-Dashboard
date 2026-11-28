@@ -1151,7 +1151,7 @@ FF.pages = FF.pages || {};
     el.__tlSorted = tlSorted;
   }
   function exportStockReport(kind) {
-    if (!FF.auth.can('export')) return U.toast('Download permission nahi hai', 'err');
+    if (!FF.auth.can('export')) return U.toast('No download permission', 'err');
     const cols = STOCK_COLUMNS(), tlCols = STOCK_TL_COLUMNS();
     const plain = (c, item) => { const v = c.sortValue(item); return v === null || v === undefined ? '' : (typeof v === 'string' ? stripEmoji(v) || v : v); };
     const agents = sortList(stockReportRows(), cols, state.sort.stock);
@@ -1227,7 +1227,7 @@ FF.pages = FF.pages || {};
     if (params.q !== undefined) state.filters.q = '';
     root.innerHTML = `<div class="page-head"><div><h1>🏆 Performance</h1><p class="sub" id="pf-sub">EIR issuance + REPORT operational fields load ho rahe hain…</p></div>
       <div class="head-actions">${FF.auth.can('share') ? '<button class="btn" data-act="share">📲 WhatsApp summary</button><button class="btn" data-act="mail">✉️ Email summary</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button>${FF.auth.can('sheet:REPORT') ? '<a class="btn" href="#/sheet/REPORT">Full REPORT sheet →</a>' : ''}</div></div>
-      <div id="pf-body">${U.spinner('EIR + REPORT data load ho raha hai…')}</div>`;
+      <div id="pf-body">${U.spinner('EIR + REPORT loading data…')}</div>`;
     try {
       await ensureLoaded();
       await Promise.allSettled([S.need('agentClass'), S.need('daily'), S.need('agentDailyClass')]);
@@ -1301,7 +1301,7 @@ FF.pages = FF.pages || {};
       if (shareWa) { const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareWa.dataset.pfShareWa); if (g) { const t = dispatchReadyText(g); const link = U.waLink(t, FF.config.contacts.teamWhatsapp); if (link) window.open(link, '_blank', 'noopener'); U.toast('WhatsApp khul raha hai'); } return; }
       const shareCsv = e.target.closest('[data-pf-share-csv]');
       if (shareCsv) {
-        if (!FF.auth.can('export')) return U.toast('Download permission nahi hai', 'err');
+        if (!FF.auth.can('export')) return U.toast('No download permission', 'err');
         const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareCsv.dataset.pfShareCsv);
         if (!g) return;
         const bs = basis(), days = U.suggestDays();
@@ -1316,7 +1316,7 @@ FF.pages = FF.pages || {};
         return;
       }
       const rcEl = e.target.closest('[data-rc]');
-      if (rcEl) { if (!FF.auth.can('export')) return U.toast('Download permission nahi hai', 'err'); shareRankCard(Number(rcEl.dataset.rc), rcEl.dataset.rcKind || 'agent'); return; }
+      if (rcEl) { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); shareRankCard(Number(rcEl.dataset.rc), rcEl.dataset.rcKind || 'agent'); return; }
       const dispatchScope = e.target.closest('[data-dispatch-scope]');
       if (dispatchScope) { state.dispatchScope = dispatchScope.dataset.dispatchScope; draw(); return; }
       const agentEl = e.target.closest('[data-agent]');
@@ -1337,7 +1337,7 @@ FF.pages = FF.pages || {};
       if (!act) return;
       if (act.dataset.act === 'page') { state.page = Number(act.dataset.page); draw(); viewEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       if (act.dataset.act === 'export-agents' || act.dataset.act === 'export-agents-xlsx') {
-        if (!FF.auth.can('export')) return U.toast('Download permission nahi hai', 'err');
+        if (!FF.auth.can('export')) return U.toast('No download permission', 'err');
         const cols = state.sections.flatMap((s) => s.cols);
         const header = cols.map((c) => `${c.label}${c.unknown ? ` (${c.letter})` : ''}`);
         const authoritativeExportKeys = new Set(['lastVc4', 'lastNvc4', 'lastTotal', 'curVc4', 'curNvc4', 'curTotal', 'curProjected', 'avgVc4', 'avgNvc4', 'avgTotal']);
@@ -1350,7 +1350,7 @@ FF.pages = FF.pages || {};
         if (act.dataset.act === 'export-agents') U.downloadCsv(`agents-report-${U.stamp()}.csv`, header, rows); else FF.xlsx.download(`agents-report-${U.stamp()}.xlsx`, [{ name: 'Agents', header, rows }, { name: 'TLs', header: TL_COLUMNS().map((c) => c.label), rows: state.tlGroups.map((g) => TL_COLUMNS().map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; })) }]);
         U.toast('Agents export ready', 'ok');
       }
-      if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('Download permission nahi hai', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`tl-summary-${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
+      if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`tl-summary-${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
       if (act.dataset.act === 'export-stock-xlsx') exportStockReport('xlsx');
       if (act.dataset.act === 'export-stock-csv') exportStockReport('csv');
       if (act.dataset.act === 'share') shareSummary('wa');
@@ -1370,7 +1370,7 @@ FF.pages = FF.pages || {};
       `*Top TLs (${state.months.cur})*`, ...topTls.map((g, i) => `${i + 1}. ${g.tlName || g.tlKey} – ${fmt(g.tlCurTotal || 0)}`), '', '*Top Agents*', ...topAgents.map((a, i) => `${i + 1}. ${a.name} – ${fmt(a.curTotal)}`), sig()].filter((l) => l !== null).join('\n');
   }
   async function shareSummary(kind) {
-    if (!FF.auth.can('share')) return U.toast('Share permission nahi hai', 'err');
+    if (!FF.auth.can('share')) return U.toast('No share permission', 'err');
     const text = summaryText();
     if (kind === 'mail') { location.href = U.mailLink(`${FF.config.brand} · Performance summary`, text, FF.config.contacts.teamEmail); return; }
     await U.copyText(text);
@@ -1468,7 +1468,7 @@ FF.pages = FF.pages || {};
       if (shareWa) { const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareWa.dataset.pfShareWa); if (g) { const t = dispatchReadyText(g); const link = U.waLink(t, FF.config.contacts.teamWhatsapp); if (link) window.open(link, '_blank', 'noopener'); U.toast('WhatsApp khul raha hai'); } return; }
       const shareCsv = e.target.closest('[data-pf-share-csv]');
       if (shareCsv) {
-        if (!FF.auth.can('export')) return U.toast('Download permission nahi hai', 'err');
+        if (!FF.auth.can('export')) return U.toast('No download permission', 'err');
         const g = state.allTlGroups.find((x) => (x.tlName || x.tlKey) === shareCsv.dataset.pfShareCsv);
         if (!g) return;
         const bs = basis(), days = U.suggestDays();

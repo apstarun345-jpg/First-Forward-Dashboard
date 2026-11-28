@@ -216,8 +216,8 @@ test('render-time gates source me hain — refresh / ageing drawer / click handl
   assert.match(src, /\['pdf', 'excel', 'csv'\]\.includes\(k\) && !can\('export'\)/, 'click handler export guard');
   assert.doesNotMatch(src, /data-as-act="json"|data-as-act='json'|function reportJson/, 'JSON action code removed');
   assert.match(src, /\['share', 'wa', 'copy'\]\.includes\(k\) && !can\('share'\)/, 'click handler share guard');
-  assert.match(src, /if \(!can\('share'\)\) \{ U\.toast\('Share permission nahi hai'/, 'per-agent WA guard');
-  assert.match(src, /if \(!can\('export'\)\) \{ U\.toast\('Download permission nahi hai'/, 'Team Pack guard');
+  assert.match(src, /if \(!can\('share'\)\) \{ U\.toast\('No share permission'/, 'per-agent WA guard');
+  assert.match(src, /if \(!can\('export'\)\) \{ U\.toast\('No download permission'/, 'Team Pack guard');
   assert.match(src, /canContacts\(\) && MP\(\) && MP\(\)\.mobileFor/, 'WA link me mobile sirf contacts ke saath');
 });
 

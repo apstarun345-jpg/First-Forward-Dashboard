@@ -12,7 +12,7 @@ test('Tag Request: phone card view + swipe approve/dispatch (admin, cards only)'
   assert.match(tr, /applyCardMode\(\);\n    updateSelUi\(\)/, 'card mode re-applied on every table render');
   assert.match(tr, /dx > 90 \? 'approved' : dx < -90 \? 'dispatched' : ''/);
   assert.match(tr, /if \(!isAdmin\(\) \|\| !wrap\.classList\.contains\('tr-cards'\)/);
-  assert.match(tr, /Pehle Approve karo/);
+  assert.match(tr, /Approve first/);
   assert.match(css, /\.tr-req-wrap\.tr-cards tr\.tr-req-row \{ display: grid/);
   assert.match(css, /td\.tr-m \{ display: none; \}/, 'heavy stock/issuance cells hidden until opened');
 });

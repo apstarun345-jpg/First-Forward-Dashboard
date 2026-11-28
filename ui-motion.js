@@ -123,7 +123,7 @@ window.FF = window.FF || {};
     const d = String(el.value || '').replace(/\D/g, ''); let msg = '';
     if (d) {
       if (kind === 'mob' && !(d.length === 10 || (d.length === 12 && d.startsWith('91')))) msg = `Mobile 10 digit ka hona chahiye (abhi ${d.length})`;
-      if (kind === 'pin' && d.length !== 6) msg = `Pincode 6 digit ka hona chahiye (abhi ${d.length})`;
+      if (kind === 'pin' && d.length !== 6) msg = `Pincode must be 6 digits (abhi ${d.length})`;
     }
     let note = el.nextElementSibling && el.nextElementSibling.classList && el.nextElementSibling.classList.contains('ux-ferr') ? el.nextElementSibling : null;
     el.classList.toggle('ux-bad', !!msg);
@@ -151,7 +151,7 @@ window.FF = window.FF || {};
   }
   function toast(m) { try { FF.util.toast(m, 'ok'); } catch { /* optional */ } }
   function lines() { const rs = rowsSel(); const head = rs.length ? headOf(rs[0]) : []; return { head, rows: rs.map(cellsOf) }; }
-  function actCopy() { const { head, rows } = lines(); const txt = [head, ...rows].filter((r) => r.length).map((r) => r.join('\t')).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('📋 ' + rows.length + ' rows copy ho gayi'), () => toast('Copy nahi hua')); }
+  function actCopy() { const { head, rows } = lines(); const txt = [head, ...rows].filter((r) => r.length).map((r) => r.join('\t')).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('📋 ' + rows.length + ' rows copy ho gayi'), () => toast('Copy failed')); }
   function actCsv() {
     const { head, rows } = lines(); const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     const csv = '﻿' + [head, ...rows].filter((r) => r.length).map((r) => r.map(q).join(',')).join('\r\n');
@@ -305,7 +305,7 @@ window.FF = window.FF || {};
         const nm = tr.getAttribute('data-agent'); const a = acBuild().get(nm); if (!a) return; acHide();
         const ranked = [...acBuild().entries()].sort((x, y) => y[1].mtd - x[1].mtd); const rk = ranked.findIndex((x) => x[0] === nm) + 1;
         const r = tr.getBoundingClientRect(); acEl = D.createElement('div'); acEl.className = 'ux-ac';
-        acEl.innerHTML = `<b>${FF.util.esc(nm)}</b><div><span>Aaj</span><strong>${FF.util.fmt(a.td)}</strong></div><div><span>Is mahine</span><strong>${FF.util.fmt(a.mtd)}</strong></div><div><span>Rank (GV)</span><strong>#${rk}</strong></div>`;
+        acEl.innerHTML = `<b>${FF.util.esc(nm)}</b><div><span>Aaj</span><strong>${FF.util.fmt(a.td)}</strong></div><div><span>This month</span><strong>${FF.util.fmt(a.mtd)}</strong></div><div><span>Rank (GV)</span><strong>#${rk}</strong></div>`;
         D.body.appendChild(acEl); const w = acEl.offsetWidth; acEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + 24)) + 'px'; acEl.style.top = Math.min(innerHeight - acEl.offsetHeight - 8, r.bottom + 4) + 'px';
       }, 500);
     }, { passive: true });

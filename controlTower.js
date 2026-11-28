@@ -168,7 +168,7 @@ FF.pages = FF.pages || {};
   async function start(root) {
     clearInterval(state.timer);
     state.root = root;
-    root.innerHTML = U.spinner('Operations Control Tower load ho raha hai…');
+    root.innerHTML = U.spinner('Operations Control Tower loading…');
     await load(false);
     state.timer = setInterval(() => {
       if (document.visibilityState === 'visible' && state.root && state.root.isConnected) load(false);

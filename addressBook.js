@@ -197,7 +197,7 @@ FF.pages = FF.pages || {};
         <input id="ab-ms" class="input small" placeholder="🔎 pincode / naam / mobile — map par jao" style="min-width:230px">
         <span class="dim small">${U.fmt(placed.length)} agents · ${U.fmt(pts.length)} pincode</span></div>
       <div class="ab-legend small"><span><i class="ab-dot green static"></i> Active</span><span><i class="ab-dot amber static"></i> Inactive is mahine</span><span><i class="ab-dot red static"></i> Inactive 2 mahine</span><span><i class="ab-dot gray static"></i> Status nahi</span><span class="dim">· number = us jagah ke agents (zoom karo to alag ho jate hain)</span></div>
-      <div class="ab-mapwrap"><div class="osm-map" id="ab-osm"><div class="osm-controls"><button type="button" data-mz="in">＋</button><button type="button" data-mz="out">−</button><button type="button" data-mfit="1" title="Sab dikhao">⌖</button></div><div class="osm-tiles"></div><div class="osm-pins"></div><div class="osm-attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · pincode location approx</div></div>
+      <div class="ab-mapwrap"><div class="osm-map" id="ab-osm"><div class="osm-controls"><button type="button" data-mz="in">＋</button><button type="button" data-mz="out">−</button><button type="button" data-mfit="1" title="Show all">⌖</button></div><div class="osm-tiles"></div><div class="osm-pins"></div><div class="osm-attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · pincode location approx</div></div>
         <div class="ab-side"><div class="ab-sh"><b>🟢 Active agents (${actList.length})</b> <small class="dim">click → map par</small></div>${actList.slice(0, 300).map((r, i) => `<div class="ab-srow" data-si="${i}"><b>${esc(r.name)}</b> <small class="dim">${esc(r.id)}</small><div class="small">📍 ${esc(r.g[2])}, ${esc(r.g[3])} · ${esc(r.pincode)}</div><div class="small dim">last: ${esc((r.a && r.a.lastActive) || '—')}</div></div>`).join('') || '<div class="dim small" style="padding:10px">Is filter me active agent nahi.</div>'}</div></div>
       <div class="ab-states small">${stateList.slice(0, 14).map((s) => `<button type="button" class="btn small" data-state="${esc(s.s)}">${esc(s.s)} <b>${s.n}</b>${s.a ? ` · 🟢${s.a}` : ''}</button>`).join(' ')}</div>
       ${bad.length ? `<details class="ab-bad small"><summary>⚠ ${bad.length} agents ka pincode map me nahi aaya (khaali / galat) — fix karo</summary>${bad.slice(0, 80).map((r) => `<div>${esc(r.name)} · ${esc(r.mobile)} · pin: <b>${esc(r.pincode || 'khaali')}</b></div>`).join('')}</details>` : ''}
@@ -382,10 +382,10 @@ FF.pages = FF.pages || {};
     g('af-save').onclick = async () => {
       const body = { name: g('af-name').value, mobile: g('af-mobile').value, id: g('af-id').value, pincode: g('af-pin').value, channel: g('af-ch').value, tl: g('af-tl').value, address: g('af-addr').value };
       if (e) body.key = e.key;
-      if (!body.name.trim()) { hint('Name likho.', 'bad-t'); return; }
+      if (!body.name.trim()) { hint('Enter a name.', 'bad-t'); return; }
       if (body.mobile.replace(/\D/g, '').length < 10) { hint('Mobile 10 digit ka likho.', 'bad-t'); return; }
-      if (body.address.trim().length < 5) { hint('Address likho.', 'bad-t'); return; }
-      const b = g('af-save'); b.disabled = true; b.textContent = 'Save ho raha hai…';
+      if (body.address.trim().length < 5) { hint('Enter the address.', 'bad-t'); return; }
+      const b = g('af-save'); b.disabled = true; b.textContent = 'Saving…';
       try {
         let out;
         try { out = await FF.auth.api('/api/address-book/save', 'POST', body); }
@@ -431,7 +431,7 @@ FF.pages = FF.pages || {};
     U.$('#ab-ow', box).onchange = (e) => { st.overwrite = e.target.checked; };
     U.$('#ab-cancel', box).onclick = () => { st.preview = null; paintPreview(root); };
     U.$('#ab-commit', box).onclick = async (e) => {
-      const btn = e.target; btn.disabled = true; btn.textContent = 'Save ho raha hai…';
+      const btn = e.target; btn.disabled = true; btn.textContent = 'Saving…';
       try {
         const out = await FF.auth.api('/api/address-book/commit', 'POST', { previewId: pv.previewId, overwrite: st.overwrite });
         st.preview = null;
@@ -464,8 +464,8 @@ FF.pages = FF.pages || {};
       </div></section>
       <section class="card abx-upcard" id="ab-up"${can('addressUpload') ? '' : ' hidden'}><div class="card-head"><h3>⬆ Address upload <small class="dim">(kisi bhi format me)</small></h3></div><div class="card-body">
         <label class="abx-drop" id="ab-drop"><input type="file" id="ab-file" accept=".pdf,.xlsx,.xlsm,.csv,.tsv,.txt,.text,.md,*/*" hidden><span class="abx-dico">📂</span><b>File yahan chhodo ya click karke chuno</b><small>PDF · Excel (.xlsx) · CSV · text — columns ya upar-niche likha text (Name / Mo / Address / Pin). ID, TL aur channel mobile se apne aap. Pehle preview, phir save.</small><span class="abx-types"><i>PDF</i><i>XLSX</i><i>CSV</i><i>TXT</i></span></label>
-        <div style="margin-top:8px"><button class="btn small" id="ab-paste-t">📋 Text paste karo</button></div>
-        <div id="ab-paste" hidden style="margin-top:8px"><textarea id="ab-pt" class="input" rows="6" placeholder="Yahan address text paste karo…"></textarea><button class="btn" id="ab-pgo">Preview</button></div>
+        <div style="margin-top:8px"><button class="btn small" id="ab-paste-t">📋 Text paste</button></div>
+        <div id="ab-paste" hidden style="margin-top:8px"><textarea id="ab-pt" class="input" rows="6" placeholder="Yahan address text paste…"></textarea><button class="btn" id="ab-pgo">Preview</button></div>
         <div id="ab-preview"></div>
       </div></section>
       <style>.ab-hero{border-radius:18px;padding:20px 24px;margin-bottom:14px;color:#fff;background:linear-gradient(120deg,#4f46e5 0%,#0ea5e9 45%,#10b981 100%);box-shadow:0 8px 24px rgba(79,70,229,.25)}.ab-hero h1{margin:0 0 4px;font-size:30px;color:#fff!important;text-shadow:0 2px 6px rgba(0,0,0,.25)}.ab-hero p{margin:0;opacity:.95}.ab-hero b{color:#fef08a}

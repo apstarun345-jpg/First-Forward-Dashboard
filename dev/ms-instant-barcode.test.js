@@ -140,7 +140,7 @@ test('topbar barcode Enter opens immediately and auto-paints the response, witho
   input.value = BAR; input.fire('input'); input.fire('keydown', { key: 'Enter' });
   assert.equal(calls.length, 1);
   const panel = doc.querySelector('#ms-panel'), body = panel.querySelector('.ms-panel-body');
-  assert.match(body.innerHTML, /barcode dhoondha/);
+  assert.match(body.innerHTML, /searching for the barcode/);
   assert.equal(navigations.length, 0, 'do not lazy-load profile/report pages for a barcode');
   response.resolve({ ok: true, rows: [hit()] }); await tick();
   assert.match(body.innerHTML, /Ravi Kumar/); assert.match(body.innerHTML, /34161FA820328EE84F0CE500/);
@@ -158,7 +158,7 @@ test('page/deep-link barcode lookup paints without awaiting light index and igno
   FF.pages.masterSearch.render(root, { q: BAR });
   assert.equal(calls.length, 1); assert.equal(FF.masterSearch.ready, false);
   const input = root.querySelector('#msp-q'), out = root.querySelector('#msp-out');
-  assert.match(out.innerHTML, /barcode dhoondha/);
+  assert.match(out.innerHTML, /searching for the barcode/);
   input.value = NEXT; input.fire('input'); input.fire('keydown', { key: 'Enter' });
   assert.equal(calls.length, 2, 'new Enter dispatches immediately');
   first.resolve({ ok: true, rows: [hit(BAR, 'Old Holder')] }); await tick();

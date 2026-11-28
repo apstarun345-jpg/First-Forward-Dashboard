@@ -154,13 +154,13 @@ export class AppsScriptStore {
     return { snapshots: limit > 0 ? all.slice(0, limit) : all, total: all.length, truncated };
   }
 
-  /** Ek purani save ka DECRYPTED data (sirf server ke paas key hai). */
+  /** Ek older save ka DECRYPTED data (sirf server ke paas key hai). */
   async snapshotData(at, kinds = null) {
     const { entries } = await this.history();
     const all = this.groupSnapshots(entries);
     const key = String(at || '').trim();
     const snap = all.find((s) => s.at === key) || all.find((s) => String(s.at).startsWith(key.slice(0, 19)));
-    if (!snap) throw new Error('Ye purani save sheet history me nahi mili (ho sakta hai APP_STORAGE_HISTORY tab se hat gayi ho).');
+    if (!snap) throw new Error('Ye older save sheet history me nahi mili (ho sakta hai APP_STORAGE_HISTORY tab se hat gayi ho).');
     const want = snap.entries.filter((e) => !kinds || kinds.includes(e.kind));
     if (!want.length) throw new Error('Is save me users/settings ka koi record nahi hai.');
     const { entries: detailed, truncated } = await this.history({ rows: want.map((e) => e.row), withData: true });

@@ -41,7 +41,7 @@
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
 
-/* v3.125.522 — click se pehle hi page ka code prefetch: nav/link par pointer aate hi FF.lazy.ensure(page). Click par page turant ready. */
+/* v3.125.522 — click se already page ka code prefetch: nav/link par pointer aate hi FF.lazy.ensure(page). Click par page turant ready. */
 (function () {
   'use strict';
   const seen = new Set();

@@ -1,5 +1,5 @@
 /* ✈️ v3.125.577 — Telegram Hub: reports banao (browser ke full data se), turant bhejo, schedule karo (daily / ghante-wise),
-   aur har page par chhota ✈️ button. Server sirf bhejta + schedule chalata hai (/api/telegram/*). Sirf admin. */
+   aur har page par chhota ✈️ button. Server sirf bhejta + schedule chalata hai (/api/telegram/*). Admin only. */
 (function () {
   'use strict';
   const FF = (window.FF = window.FF || {});
@@ -18,7 +18,7 @@
     { id: 'inactive', ic: '😴', t: 'Inactive agents (FF + GV)', d: '7+ din se issuance nahi — naam ke saath', pages: ['performance', 'gvPerformance', 'agentsOverview'] },
     { id: 'direct', ic: '🧍', t: 'Direct agents', d: 'Bina TL ke agents: MTD, inactive, priority', pages: ['directAgents'] },
     { id: 'degrowth', ic: '📉', t: 'De-growth agents', d: 'Pichhle mahine se sabse zyada gire agents', pages: ['performance', 'gvPerformance'] },
-    { id: 'top', ic: '🏆', t: 'Top agents (MTD)', d: 'Is mahine ke top 10 FF + GV', pages: ['performance', 'gvPerformance', 'champions'] }
+    { id: 'top', ic: '🏆', t: 'Top agents (MTD)', d: 'This month ke top 10 FF + GV', pages: ['performance', 'gvPerformance', 'champions'] }
   ];
   const head = (t) => `<b>${t}</b>`;
   const stamp = () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });

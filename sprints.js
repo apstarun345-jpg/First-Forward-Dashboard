@@ -196,7 +196,7 @@ FF.pages = FF.pages || {};
   }
 
   async function render(root) {
-    root.innerHTML = `<div class="page-head"><div><h1>⏰ Hourly Sprints</h1><p class="sub">Har ghanta ek race…</p></div></div>${U.spinner('GV Master load ho raha hai…')}`;
+    root.innerHTML = `<div class="page-head"><div><h1>⏰ Hourly Sprints</h1><p class="sub">Har ghanta ek race…</p></div></div>${U.spinner('GV Master loading…')}`;
     try { await G.need('master'); await Promise.allSettled([S.need('daily'), S.need('agentDailyClass')]); } catch (err) { root.innerHTML = U.errorBox(err, 'data-action="refresh"'); return; }
     if (!root.isConnected) return;
     const d = sprintData();

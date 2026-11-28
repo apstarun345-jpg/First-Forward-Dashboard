@@ -297,7 +297,7 @@ window.FF = window.FF || {};
     let out;
     try {
       out = await api('/api/live-assist/request', 'POST', { user: username, mode });
-    } catch (err) { toast('Request nahi gayi: ' + ((err && err.message) || ''), 'err'); return; }
+    } catch (err) { toast('Request was not sent: ' + ((err && err.message) || ''), 'err'); return; }
     const s = out.session;
     if (st.session && st.session.id === s.id && st.session.status === 'active') { openAdminPanel(s, true); return; }
     if (st.session && st.session.status === 'active') { toast('Ek live session pehle se chalu hai — pehle use end karo.', 'warn'); return; }
@@ -344,7 +344,7 @@ window.FF = window.FF || {};
       tries++;
       let out;
       try { out = await api(`/api/live-assist/${encodeURIComponent(s.id)}`); }
-      catch (err) { if (err && err.status === 404) { finishAdminPanel('Session nahi mila.'); return; } st.pollTimer = setTimeout(tick, 2000); return; }
+      catch (err) { if (err && err.status === 404) { finishAdminPanel('Session not found.'); return; } st.pollTimer = setTimeout(tick, 2000); return; }
       if (!st.session || st.session.id !== s.id) return;
       const sess = out.session;
       if (sess.status === 'active') { setAdminPanelState('connecting'); startAdminMedia(sess); return; }

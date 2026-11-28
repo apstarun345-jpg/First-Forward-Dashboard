@@ -27,7 +27,7 @@
   function paint(newCode) {
     $('cnt').textContent = st.rows.length + ' scan';
     const L = $('list');
-    if (!st.rows.length) { L.innerHTML = '<div class="sp-dim">Abhi koi scan nahi — upar se scan karo.</div>'; return; }
+    if (!st.rows.length) { L.innerHTML = '<div class="sp-dim">No scans yet — scan from above.</div>'; return; }
     L.innerHTML = st.rows.slice(0, 300).map((r) => `<div class="sp-it${r.code === newCode ? ' new' : ''}"><div><span class="sp-ic">${esc(r.code)}</span><small>${esc(tm(r.at))}${r.pending ? ' · ⏳ bhej rahe…' : ''}</small></div><button class="sp-x" data-del="${esc(r.code)}" title="Hatao">✕</button></div>`).join('');
   }
   async function load() {
@@ -35,7 +35,7 @@
       const j = await api('GET', '/api/public/scan?name=' + encodeURIComponent(st.name));
       st.rows = [...st.pend.map((c) => ({ code: c, at: new Date().toISOString(), pending: true })), ...j.rows]; st.seen = new Set(st.rows.map((r) => r.code));
       paint();
-    } catch (e) { note('List load nahi hui: ' + e.message, 'bad'); }
+    } catch (e) { note('The list did not load: ' + e.message, 'bad'); }
   }
   const savePend = () => { try { localStorage.setItem(PEND_KEY, JSON.stringify({ n: st.name, p: st.pend })); } catch { /* */ } };
   async function send(code) {
@@ -43,20 +43,20 @@
       const j = await api('POST', '/api/public/scan', { name: st.name, code });
       st.pend = st.pend.filter((c) => c !== code); savePend();
       const row = st.rows.find((r) => r.code === code); if (row) { row.pending = false; if (j.at) row.at = j.at; }
-      if (j.dup && !j.mine) { st.rows = st.rows.filter((r) => r.code !== code); st.seen.delete(code); note(`⚠️ Ye barcode pehle hi ${j.by} ne scan kar diya (${tm(j.at)})`, 'bad'); beep('dup'); }
+      if (j.dup && !j.mine) { st.rows = st.rows.filter((r) => r.code !== code); st.seen.delete(code); note(`⚠️ Ye barcode already ${j.by} ne scan kar diya (${tm(j.at)})`, 'bad'); beep('dup'); }
       paint();
     } catch (e) {
       if (e.status === 400) { st.pend = st.pend.filter((c) => c !== code); st.rows = st.rows.filter((r) => r.code !== code); st.seen.delete(code); savePend(); note(e.message, 'bad'); paint(); return; }
-      if (!st.pend.includes(code)) st.pend.push(code); savePend(); note('Net slow — list me hai, apne aap dobara bhejega', 'bad'); setTimeout(flushPend, 5000);
+      if (!st.pend.includes(code)) st.pend.push(code); savePend(); note('Network slow — it is in the list and will be resent automatically', 'bad'); setTimeout(flushPend, 5000);
     }
   }
   function flushPend() { st.pend.slice().forEach((c) => send(c)); }
   function add(code) {
-    if (st.seen.has(code)) { note('Ye barcode list me pehle se hai', 'bad'); beep('dup'); const el = document.querySelector('.sp-it'); return false; }
+    if (st.seen.has(code)) { note('This barcode is already in the list', 'bad'); beep('dup'); const el = document.querySelector('.sp-it'); return false; }
     st.seen.add(code); st.rows.unshift({ code, at: new Date().toISOString(), pending: true }); paint(code); beep('ok'); try { navigator.vibrate && navigator.vibrate(30); } catch { /* */ }
     note('✅ ' + code + ' save', 'ok'); send(code); check(code); return true;
   }
-  /* ⛔ galat barcode alert: issued / stock me nahi */
+  /* ⛔ galat barcode alert: not in issued / stock */
   async function check(code) {
     for (let i = 0; i < 4; i++) {
       try {
@@ -69,20 +69,20 @@
   function alertBox(code, x) {
     let el = $('alert'); if (!el) { el = document.createElement('div'); el.id = 'alert'; el.className = 'sp-alert'; el.onclick = () => { el.hidden = true; }; document.body.appendChild(el); }
     const iss = x.k === 'iss'; el.className = 'sp-alert ' + (iss ? 'red' : 'amber');
-    el.innerHTML = '<b>' + (iss ? '⛔ ISSUED — ye tag pehle hi lag chuka hai' : '⚠️ Stock me nahi mila') + '</b><span>' + esc(code) + (iss && x.agent ? ' · ' + esc(x.agent) : '') + '</span><small>Hatane ke liye tap karo</small>';
+    el.innerHTML = '<b>' + (iss ? '⛔ ISSUED — this tag has already been issued' : '⚠️ Not found in stock') + '</b><span>' + esc(code) + (iss && x.agent ? ' · ' + esc(x.agent) : '') + '</span><small>Tap to remove</small>';
     el.hidden = false; clearTimeout(alertBox.t); alertBox.t = setTimeout(() => { el.hidden = true; }, 7000);
     beep('bad'); setTimeout(() => beep('bad'), 260); try { navigator.vibrate && navigator.vibrate([220, 90, 220, 90, 220]); } catch { /* */ }
   }
   /* ---- confirm popup (camera) ---- */
   function askConfirm(code) {
     st.hold = true; st.code = code;
-    $('ccode').textContent = code; $('cdup').textContent = st.seen.has(code) ? '⚠️ Ye barcode list me pehle se hai' : '';
+    $('ccode').textContent = code; $('cdup').textContent = st.seen.has(code) ? '⚠️ This barcode is already in the list' : '';
     $('conf').hidden = false; try { navigator.vibrate && navigator.vibrate(40); } catch { /* */ } $('yes').focus({ preventScroll: true });
   }
   function closeConfirm(save) {
     $('conf').hidden = true; const c = st.code; st.code = ''; st.hold = false;
     if (save && c) { st.last = { k: c, at: Date.now() }; add(c); } else st.last = { k: '', at: 0 };
-    $('msg').textContent = st.cam.on ? 'Agla barcode scan karo' : '';
+    $('msg').textContent = st.cam.on ? 'Scan the next barcode' : '';
   }
   function onRaw(raw) {
     if (st.hold) return; const c = valid(raw); if (!c) return;
@@ -92,15 +92,15 @@
   /* ---- camera ---- */
   function loadZ() {
     if (window.ZXing) return Promise.resolve(window.ZXing);
-    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/zxing.min.js?v=1'; s.onload = () => (window.ZXing ? ok(window.ZXing) : no(new Error('lib'))); s.onerror = () => no(new Error('Scanner library load nahi hui')); document.head.appendChild(s); });
+    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/zxing.min.js?v=1'; s.onload = () => (window.ZXing ? ok(window.ZXing) : no(new Error('lib'))); s.onerror = () => no(new Error('Scanner library did not load')); document.head.appendChild(s); });
   }
   async function camStart() {
     if (st.cam.on) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Is browser me camera nahi (HTTPS chahiye)'); return; }
-    $('camBox').hidden = false; $('cam').textContent = '⏹ Camera band karo'; $('msg').textContent = 'Camera khul raha hai…';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('No camera in this browser (HTTPS required)'); return; }
+    $('camBox').hidden = false; $('cam').textContent = '⏹ Stop camera'; $('msg').textContent = 'Opening camera…';
     const v = $('vid');
     try { st.cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false }); }
-    catch (e) { camStop(); toast(e && e.name === 'NotAllowedError' ? 'Camera allow nahi hua — address bar ke 🔒 se Allow karo' : 'Camera start nahi hua'); return; }
+    catch (e) { camStop(); toast(e && e.name === 'NotAllowedError' ? 'Camera was not allowed — tap 🔒 in the address bar and allow it' : 'Camera did not start'); return; }
     st.cam.on = true; v.srcObject = st.cam.stream; try { await v.play(); } catch { /* */ }
     try { const t = st.cam.stream.getVideoTracks()[0], caps = t.getCapabilities ? t.getCapabilities() : {}; $('tor').hidden = !caps.torch; if (caps.focusMode && caps.focusMode.includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); st.cam.zmax = caps.zoom ? Math.min(4, caps.zoom.max || 1) : 1; st.cam.zoom = 1; $('zm').hidden = st.cam.zmax <= 1; $('zm').textContent = '🔍 1x'; } catch { /* */ }
     $('msg').textContent = 'Barcode ko frame ke beech me rakho';
@@ -119,7 +119,7 @@
       try {
         const Z = await loadZ(); const h = new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.CODABAR]); h.set(Z.DecodeHintType.TRY_HARDER, true);
         st.cam.reader = new Z.BrowserMultiFormatReader(h, 60); st.cam.reader.decodeFromStream(st.cam.stream, v, (r) => { if (r && st.cam.on) onRaw(r.getText()); });
-      } catch (e) { camStop(); toast('Scanner start nahi hua'); }
+      } catch (e) { camStop(); toast('Scanner did not start'); }
     }
   }
   function camStop() {
@@ -138,25 +138,25 @@
     try { st.sound = localStorage.getItem(SND_KEY) !== '0'; } catch { /* */ } $('snd').textContent = st.sound ? '🔊' : '🔇';
     let saved = ''; try { saved = localStorage.getItem(NAME_KEY) || ''; } catch { /* */ }
     $('nm').value = saved;
-    const go = () => { const n = $('nm').value.replace(/\s+/g, ' ').trim(); if (n.length < 2) { $('gerr').textContent = 'Naam likhna zaroori hai (kam se kam 2 akshar).'; return; } enter(n); };
+    const go = () => { const n = $('nm').value.replace(/\s+/g, ' ').trim(); if (n.length < 2) { $('gerr').textContent = 'A name is required (at least 2 characters).'; return; } enter(n); };
     $('go').onclick = go; $('nm').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     if (saved.trim().length >= 2) enter(saved.trim());
     $('who').onclick = () => { camStop(); $('app').hidden = true; $('who').hidden = true; $('gate').hidden = false; $('nm').focus(); };
     $('cam').onclick = () => (st.cam.on ? camStop() : camStart());
     $('snd').onclick = () => { st.sound = !st.sound; $('snd').textContent = st.sound ? '🔊' : '🔇'; try { localStorage.setItem(SND_KEY, st.sound ? '1' : '0'); } catch { /* */ } };
-    $('zm').onclick = async () => { try { const steps = [1, 2, 3, 4].filter((z) => z <= st.cam.zmax); st.cam.zoom = steps[(steps.indexOf(st.cam.zoom) + 1) % steps.length] || 1; await st.cam.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: st.cam.zoom }] }); $('zm').textContent = '🔍 ' + st.cam.zoom + 'x'; } catch { toast('Zoom nahi chala'); } };
-    $('tor').onclick = async () => { try { st.cam.torch = !st.cam.torch; await st.cam.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: st.cam.torch }] }); } catch { toast('Torch nahi chala'); } };
+    $('zm').onclick = async () => { try { const steps = [1, 2, 3, 4].filter((z) => z <= st.cam.zmax); st.cam.zoom = steps[(steps.indexOf(st.cam.zoom) + 1) % steps.length] || 1; await st.cam.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: st.cam.zoom }] }); $('zm').textContent = '🔍 ' + st.cam.zoom + 'x'; } catch { toast('Zoom did not work'); } };
+    $('tor').onclick = async () => { try { st.cam.torch = !st.cam.torch; await st.cam.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: st.cam.torch }] }); } catch { toast('Torch did not turn on'); } };
     $('yes').onclick = () => closeConfirm(true); $('no').onclick = () => closeConfirm(false);
     document.addEventListener('keydown', (e) => { if (!st.hold) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeConfirm(true); } else if (e.key === 'Escape') closeConfirm(false); });
     $('kb').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return; e.preventDefault();
       const raw = $('kb').value; $('kb').value = ''; if (!raw.trim()) return;
-      raw.split(/[\n,;\s]+/).filter(Boolean).forEach((x) => { const c = valid(x); if (c) add(c); else { note('Ye 16-digit FASTag barcode nahi hai', 'bad'); beep('bad'); } });
+      raw.split(/[\n,;\s]+/).filter(Boolean).forEach((x) => { const c = valid(x); if (c) add(c); else { note('This is not a 16-digit FASTag barcode', 'bad'); beep('bad'); } });
     });
     $('rf').onclick = load;
     $('list').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-del]'); if (!b) return; const c = b.dataset.del;
-      if (!window.confirm(c + ' list se hatana hai?')) return;
+      if (!window.confirm(c + ' Remove from the list?')) return;
       try { await api('DELETE', '/api/public/scan', { name: st.name, code: c }); st.rows = st.rows.filter((r) => r.code !== c); st.seen.delete(c); paint(); } catch (er) { toast(er.message); }
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) camStop(); });

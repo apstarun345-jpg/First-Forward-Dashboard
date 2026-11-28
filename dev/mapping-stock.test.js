@@ -61,7 +61,7 @@ test('range validation: first > last and oversized ranges return an error, not a
   const rows = Array.from({ length: 50 }, (_, i) => mk(i + 1));
   const { store } = makeStock(rows);
   const bad = await store.lookup([{ type: 'range', first: '9', last: '1' }]);
-  assert.match(bad.results[0].error, /bada/);
+  assert.match(bad.results[0].error, /larger than the last/);
   const small = createMappingStock({ getConfig: () => ({ sheetId: 'x', sheet: 'S', letters: L }), maxPerRange: 5,
     loadPages: async (_a, _b, _c, _d, onPage) => onPage(rows.map(gvizRow), (l) => LETTERS.indexOf(l)) });
   const big = await small.lookup([{ type: 'range', first: String(8900000000000001), last: String(8900000000000050) }]);

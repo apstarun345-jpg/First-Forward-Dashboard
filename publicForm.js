@@ -150,7 +150,7 @@ window.FF = window.FF || {};
     }
     if (status) {
       status.classList.toggle('is-live', !!liveShare.enabled);
-      status.textContent = liveShare.enabled ? '● LIVE SHARING ON · Admin ko page activity dikh rahi hai' : 'Live sharing OFF · Aap jab chahein enable kar sakte hain';
+      status.textContent = liveShare.enabled ? '● LIVE SHARING ON · The admin can see your page activity' : 'Live sharing OFF · You can enable it whenever you like';
     }
   }
   async function startLiveShare() {
@@ -160,7 +160,7 @@ window.FF = window.FF || {};
       const out = await api('/api/public/live-presence/start', 'POST', { consent: true });
       liveShare.sessionId = String(out.sessionId || '');
       liveShare.token = String(out.token || '');
-      if (!liveShare.sessionId || !liveShare.token) throw new Error('Live sharing session start nahi hua.');
+      if (!liveShare.sessionId || !liveShare.token) throw new Error('Live sharing session did not start.');
       liveShare.enabled = true;
       liveShare.lastInteraction = Date.now();
       liveShare.events = [];
@@ -171,9 +171,9 @@ window.FF = window.FF || {};
       liveShare.heartbeat = setInterval(() => sendLivePresence(true), 3000);
       liveShare.busy = false; syncLiveShareBanner();
       await sendLivePresence(true);
-      if (FF.util && FF.util.toast) FF.util.toast('Live page sharing ON — aap kabhi bhi Stop kar sakte hain.', 'ok');
+      if (FF.util && FF.util.toast) FF.util.toast('Live page sharing ON — you can stop it any time.', 'ok');
     } catch (err) {
-      if (FF.util && FF.util.toast) FF.util.toast('Live sharing start nahi hua: ' + (err.message || 'Network error'), 'err');
+      if (FF.util && FF.util.toast) FF.util.toast('Live sharing did not start: ' + (err.message || 'Network error'), 'err');
     } finally { liveShare.busy = false; syncLiveShareBanner(); }
   }
   async function stopLiveShare() {
@@ -186,7 +186,7 @@ window.FF = window.FF || {};
     try { if (credentials.sessionId && credentials.token) await api('/api/public/live-presence/stop', 'POST', credentials); } catch { /* session can already have expired */ }
     liveShare.sessionId = ''; liveShare.token = '';
     persistLiveShare();
-    if (FF.util && FF.util.toast) FF.util.toast('Live sharing band kar di gayi.', 'ok');
+    if (FF.util && FF.util.toast) FF.util.toast('Live sharing was stopped.', 'ok');
     liveShare.busy = false; syncLiveShareBanner();
   }
   function installLiveShareBanner(main, root) {
@@ -286,15 +286,15 @@ window.FF = window.FF || {};
       cfg = (out && out.config) || {};
       state.config = cfg; state.at = Date.now();
     } catch (err) {
-      if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('⚠️ Form load nahi hua', esc(err.message || 'Server se baat nahi hui.'),
-        '<button class="btn primary" onclick="location.reload()">↻ Dobara koshish karo</button>')}</div>`;
+      if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('⚠️ The form did not load', esc(err.message || 'Could not reach the server.'),
+        '<button class="btn primary" onclick="location.reload()">↻ Retry</button>')}</div>`;
       return false;
     }
     try { if (cfg.data && FF.config.apply) FF.config.apply(cfg.data); } catch { /* data mapping optional */ }   // admin wali column mapping (EIR / tabs / GV)
     if (cfg.brand) { const b = U.$('#brand-name'); if (b) b.textContent = cfg.brand; }
     if (cfg.enabled === false) {
-      if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('🔒 Ye form abhi band hai',
-        'Admin ne employee link filhaal OFF kar rakha hai. Apne manager se naya link maango.')}</div>`;
+      if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('🔒 This form is closed right now',
+        'The admin has turned the employee link OFF for now. Ask your manager for a new link.')}</div>`;
       return false;
     }
     startPublicVisit();
@@ -302,8 +302,8 @@ window.FF = window.FF || {};
       await moduleP;
     } catch { /* neeche check */ }
     if (!FF.pages || !FF.pages.tagRequest) {
-      if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('⚠️ Form module load nahi hua',
-        'Internet check karke dobara try karo.', '<button class="btn primary" onclick="location.reload()">↻ Retry</button>')}</div>`;
+      if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('⚠️ The form module did not load',
+        'Check your internet and try again.', '<button class="btn primary" onclick="location.reload()">↻ Retry</button>')}</div>`;
       return false;
     }
     const root = document.createElement('div');
@@ -316,7 +316,7 @@ window.FF = window.FF || {};
       if (!isLiveMirror()) installLiveShareBanner(main, root);
     } catch (err) {
       console.error(err);
-      root.innerHTML = messageCard('⚠️ Form render nahi hua', esc(err.message || ''));
+      root.innerHTML = messageCard('⚠️ The form did not render', esc(err.message || ''));
     }
     return true;
   }

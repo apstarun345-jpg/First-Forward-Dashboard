@@ -14,7 +14,7 @@ FF.pages = FF.pages || {};
   async function render(root, params = {}) {
     root.innerHTML = `<div class="page-head"><div><h1>📊 GV vs First Forward · Charts</h1><p class="sub">Chart-only view · issuance mix, daily trend, replacements, exceptions and agent rankings</p></div><div class="head-actions"><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
       <div class="card controls"><div class="ctrl-row ti-range-controls"><label>📅 From <input class="input" type="date" id="cx-from" max="${todayKey()}"></label><label>To <input class="input" type="date" id="cx-to" max="${todayKey()}"></label><button class="btn" id="cx-week">Last 7 days</button><button class="btn" id="cx-month">Last 30 days</button></div></div>
-      <div id="cx-output">${U.spinner('Charts ke liye latest data load ho raha hai…')}</div>`;
+      <div id="cx-output">${U.spinner('Charts ke liye latest loading data…')}</div>`;
     const output = U.$('#cx-output', root), fromEl = U.$('#cx-from', root), toEl = U.$('#cx-to', root);
     const results = await Promise.allSettled([S.need('daily'), S.need('agents'), G.need('master')]);
     if (!root.isConnected) return;

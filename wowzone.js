@@ -399,7 +399,7 @@ FF.pages = FF.pages || {};
         <p>${esc(f.detail)}</p>
         <div class="radar-samples">${(f.samples || []).slice(0, 6).map((s) => `<code>${esc(s)}</code>`).join('')}</div>
         ${(f.samples || []).length > 6 ? `<p class="dim small">+${U.fmt(f.samples.length - 6)} aur · CSV me poori list</p>` : ''}
-        <div class="btn-row" style="margin-top:10px"><a class="btn small" href="${esc(f.route || '#/home')}">🔎 Kholo</a>${f.samples && f.samples.length ? `<button class="btn small" data-radar-samples="${esc(f.id)}">📋 Samples</button>` : ''}</div>
+        <div class="btn-row" style="margin-top:10px"><a class="btn small" href="${esc(f.route || '#/home')}">🔎 Open</a>${f.samples && f.samples.length ? `<button class="btn small" data-radar-samples="${esc(f.id)}">📋 Samples</button>` : ''}</div>
       </article>`).join('')}</div>`
         : `<div class="empty-state">✅ Koi anomaly nahi mili<br><small class="dim">Spike, crash, wrong-VRN burst, stale sheet — sab normal range me hai.</small></div>`}
       <p class="foot-note">Rule engine: month-over-month spike/crash, pehli baar active agent, personal best, wrong-VRN aur chassis burst, GV high-priority zero stock, sheet staleness (2+ din) aur weekly pace break.</p>`;
@@ -523,7 +523,7 @@ FF.pages = FF.pages || {};
       `${data ? '<button class="btn" id="rc-print">🖨 Print / PDF</button><button class="btn" id="rc-png">📷 PNG</button><button class="btn" id="rc-csv">⬇ CSV</button>' : ''}`) + `
       <section class="card"><div class="card-body">
         <div class="ctrl-row">
-          <label>Agent <span class="finder-input small"><input class="input" id="rc-find" value="${esc(q)}" placeholder="Naam ya ID type karo → select"></span></label>
+          <label>Agent <span class="finder-input small"><input class="input" id="rc-find" value="${esc(q)}" placeholder="Type a name or ID → select"></span></label>
           ${data ? `<select class="input" data-param="month" style="width:160px">${U.uniq((agents || []).filter((a) => normName(a.name) === normName(data.name)).map((a) => a.ym)).sort().reverse().map((m) => `<option value="${m}" ${m === data.month ? 'selected' : ''}>${U.labelYM(m, true)}</option>`).join('')}</select>` : ''}
           <span class="ctrl-note">${U.fmt(names.length)} agents me se select karo</span>
         </div></div></section>

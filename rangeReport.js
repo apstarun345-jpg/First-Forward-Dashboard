@@ -33,8 +33,8 @@ FF.pages = FF.pages || {};
     return [
       { id: 'today', label: 'Aaj', from: todayKey(), to: todayKey() },
       { id: '7', label: 'Last 7 din', from: back(7), to: todayKey() },
-      { id: 'month', label: 'Is mahine', from: monthStart(now), to: todayKey() },
-      { id: 'lastmonth', label: 'Pichla mahina', from: U.dateKey(lastM), to: U.dateKey(lastEnd) },
+      { id: 'month', label: 'This month', from: monthStart(now), to: todayKey() },
+      { id: 'lastmonth', label: 'Last month', from: U.dateKey(lastM), to: U.dateKey(lastEnd) },
       { id: '30', label: 'Last 30 din', from: back(30), to: todayKey() }
     ];
   }
@@ -118,8 +118,8 @@ FF.pages = FF.pages || {};
         ${card(`🟩 GV agents <span class="dim">· top ${Math.min(100, R.gvAgents.length)}</span>`, peopleTable(R.gvAgents, 'GV agent data nahi mila.'))}
       </div>
       <div class="grid g-2">
-        ${card('🟦 First Forward TL-wise <span class="dim">· range me</span>', tlTable(R.ffTls, R.ffPeopleOk ? 'First Forward TL data nahi mila.' : 'First Forward TL query load nahi hui.'))}
-        ${card('🟩 GV TL-wise <span class="dim">· range me</span>', tlTable(R.gvTls, 'GV TL data nahi mila.'))}
+        ${card('🟦 First Forward TL-wise <span class="dim">· range me</span>', tlTable(R.ffTls, R.ffPeopleOk ? 'First Forward TL data not found.' : 'First Forward TL query load nahi hui.'))}
+        ${card('🟩 GV TL-wise <span class="dim">· range me</span>', tlTable(R.gvTls, 'GV TL data not found.'))}
       </div>
       ${card(`🟦 First Forward exact class split <span class="dim">· range me</span>`,
         R.ffCls.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Class</th><th>Group</th><th class="num">Issuance</th><th class="num">Replacement</th><th class="num">Total</th></tr></thead><tbody>${R.ffCls.map((c) => `<tr><td><b>${esc(c.cls)}</b></td><td>${esc(c.group)}</td><td class="num">${U.fmt(c.issuance)}</td><td class="num">${U.fmt(c.replacement)}</td><td class="num"><b>${U.fmt(c.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty-state">FF data nahi mila.</div>',
@@ -265,7 +265,7 @@ FF.pages = FF.pages || {};
 
   // ---- excel ----------------------------------------------------------------------------------------
   function exportExcel(R) {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const { ff, gv } = R;
     const summary = { name: 'Summary', filterRows: 7, header: ['Metric', 'Value'], rows: [
       ['Report', `${FF.config.brand} · Custom range report`], ['Range', `${U.labelDateKey(view.from, true)} → ${U.labelDateKey(view.to, true)} (${R.days} din)`],

@@ -78,7 +78,7 @@ test('dashboard side: secret-guarded webhook + info endpoint + Home row + notifi
   const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(srv, /p === '\/api\/push\/toll-import' && method === 'POST'/);
   assert.match(srv, /Toll import webhook unauthorized/);
-  assert.match(srv, /Toll Tags import ho gaya/);
+  assert.match(srv, /Toll Tags imported/);
   assert.match(srv, /p === '\/api\/toll-import-info'/);
   const home = fs.readFileSync(new URL('../home.js', import.meta.url), 'utf8');
   assert.match(home, /key: 'toll-tags'/);

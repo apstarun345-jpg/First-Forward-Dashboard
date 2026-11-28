@@ -18,7 +18,7 @@
 
   // ---- 📊 Class × type breakdown (kitna update hua — chassis / replace / wrong VRN) --------------
   // Notification ke drawer me sirf class totals hi nahi, type-wise bhi dikhna chahiye. Ye detail
-  // EIR ke "daily" dataset se aati hai — wo boot par pehle hi load ho jaata hai (store me cached),
+  // EIR ke "daily" dataset se aati hai — wo boot par already load ho jaata hai (store me cached),
   // isliye drawer khulne par extra Google query nahi jaati.
   const breakdownCache = new Map();
   const CLASS_ORDER_ALL = [...CLASS_ORDER];
@@ -244,7 +244,7 @@
           <div class="live-cursor" id="lv-cursor" hidden><svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 2l7 19 2.6-7.6L20 11z" fill="#ef4444" stroke="#fff" stroke-width="1.5"/></svg><span id="lv-cursor-name"></span></div>
           <div class="live-blank" id="lv-blank" hidden></div>
         </div></div>
-        <aside class="live-side"><div class="live-intent" id="lv-intent"><p class="dim small">Intent load ho raha hai…</p></div><h4>Live actions <span class="live-instant" id="lv-instant">—</span></h4><ol class="live-events" id="lv-events"><li class="dim">Waiting for activity…</li></ol>
+        <aside class="live-side"><div class="live-intent" id="lv-intent"><p class="dim small">Intent loading…</p></div><h4>Live actions <span class="live-instant" id="lv-instant">—</span></h4><ol class="live-events" id="lv-events"><li class="dim">Waiting for activity…</li></ol>
           <div class="live-data-clock" id="lv-data-clock"></div>
           <p class="dim small">Mirror aapke (admin) data se render hota hai; cursor, scroll, page aur clicks user ke browser se live aate hain. Typed text / passwords share nahi hote. Speed 0.5s par sabse instant view milta hai.</p></aside>
       </div></div>`);

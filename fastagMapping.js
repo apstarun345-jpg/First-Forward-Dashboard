@@ -438,7 +438,7 @@ window.FF = window.FF || {};
       if (!m) throw err;
       const missingIdx = m[1].toUpperCase().charCodeAt(0) - 65; // 0-based column index
       if (missingIdx < 1) throw err; // column A hi gayab — sheet/data galat hai
-      // Ye letter bheji gayi query ke select me tha? (Concurrent sibling query cap pehle hi
+      // Ye letter bheji gayi query ke select me tha? (Concurrent sibling query cap already
       // chhota sakti hai — apne tq me letter tha to bhi rebuild karke retry sahi hai.)
       const selectPart = (String(tq).match(/^select\s+([A-Z](?:\s*,\s*[A-Z])*)\s+where\s/i) || [])[1] || '';
       const inSelect = new RegExp('(?:^|,)\\s*' + m[1] + '\\s*(?:,|$)', 'i').test(selectPart);
@@ -613,7 +613,7 @@ window.FF = window.FF || {};
     };
     from = normalizeBoundary(from);
     to = normalizeBoundary(to);
-    if (compareBarcode(from, to) > 0) throw new Error('First barcode last se bada hai.');
+    if (compareBarcode(from, to) > 0) throw new Error('The first barcode is larger than the last.');
     const cacheKey = idKey(from) + '|' + idKey(to);
     if (stockRangeCache.has(cacheKey)) return stockRangeCache.get(cacheKey).slice();
     if (idKey(from) === idKey(to)) {
@@ -1050,7 +1050,7 @@ window.FF = window.FF || {};
         let candidates = [];
         if (item._srvRows) candidates = item._srvRows;
         else if (item.type === 'range') {
-          if (compareBarcode(item.first, item.last) > 0) { state.rows.push({ id: nextId++, source: item.source, request: item.first + ' – ' + item.last, selected: false, status: 'Invalid barcode range', message: 'First barcode last se bada hai.', stock: {}, agentId: '', sheetRow: item.sheetRow }); continue; }
+          if (compareBarcode(item.first, item.last) > 0) { state.rows.push({ id: nextId++, source: item.source, request: item.first + ' – ' + item.last, selected: false, status: 'Invalid barcode range', message: 'The first barcode is larger than the last.', stock: {}, agentId: '', sheetRow: item.sheetRow }); continue; }
           candidates = (item._rangeRows || []).filter((r) => compareBarcode(r.barcode, item.first) >= 0 && compareBarcode(r.barcode, item.last) <= 0);
         } else {
           const tagMatches = item.tagId ? byTag.filter((r) => idKey(r.tagId) === idKey(item.tagId)) : [];
@@ -1567,7 +1567,7 @@ window.FF = window.FF || {};
         '<div class="grid g-3"><div><label>Agent ID column</label><input class="input" id="fm-gs-agent" maxlength="3" placeholder="C" value="C"></div><div><label>Done likhne wala column</label><input class="input" id="fm-gs-done" maxlength="3" placeholder="D" value="D"></div><div><label>Done me kya likhna hai</label><input class="input" id="fm-gs-donetext" placeholder="done" value="done"></div></div>' +
         '<div class="btn-row"><button class="btn primary" id="fm-gs-pending">🔎 Pending mapping dhundo (Agent + Class wise)</button><button class="btn" id="fm-gs-load">📥 Sheet se load + lookup</button><button class="btn primary" id="fm-gs-auto">⚡ Turant map karo + done likho</button></div><p class="dim small">Pehli baar: Apps Script me naya <code>Code.gs</code> (v3.71) paste karke New version deploy karein, aur sheet ko us Google account ke saath Editor share karein jisse Apps Script chalta hai.</p></div>' +
       '</div></section>' +
-      '<section class="card fm-queue-card"><div class="card-head"><div><h3><span class="fm-step-no">2–4</span> Lookup, review &amp; map</h3><p class="dim small">Lookup ke baad preview/review karein. Target Agent ID edit kar sakte hain; API call sirf selected complete rows par hoga.</p></div><div class="head-actions"><button class="btn" id="fm-lookup">🔎 Lookup StockDataa</button><button class="btn primary" id="fm-map" disabled>🚀 Map ready rows</button><button class="btn" id="fm-api-csv">⬇ API CSV · 4 columns</button><button class="btn" id="fm-csv">⬇ Full details CSV</button><button class="btn" id="fm-clear">Clear</button></div></div><div class="card-body"><div id="fm-message" class="notice info">API status check ho raha hai…</div><div id="fm-summary"></div><div id="fm-pending"></div><div id="fm-results"><div class="empty-state">Add tags in step 1, then click “Lookup StockDataa”.</div></div></div></section>';
+      '<section class="card fm-queue-card"><div class="card-head"><div><h3><span class="fm-step-no">2–4</span> Lookup, review &amp; map</h3><p class="dim small">Lookup ke baad preview/review karein. Target Agent ID edit kar sakte hain; API call sirf selected complete rows par hoga.</p></div><div class="head-actions"><button class="btn" id="fm-lookup">🔎 Lookup StockDataa</button><button class="btn primary" id="fm-map" disabled>🚀 Map ready rows</button><button class="btn" id="fm-api-csv">⬇ API CSV · 4 columns</button><button class="btn" id="fm-csv">⬇ Full details CSV</button><button class="btn" id="fm-clear">Clear</button></div></div><div class="card-body"><div id="fm-message" class="notice info">API status checking…</div><div id="fm-summary"></div><div id="fm-pending"></div><div id="fm-results"><div class="empty-state">Add tags in step 1, then click “Lookup StockDataa”.</div></div></div></section>';
     // Mapping job chal rahi ho to tab badalne par queue/rows/progress mat mitao — wahi dikhao.
     if (!track.id) { state.items = []; state.rows = []; state.busy = false; state.sheetCtx = null; }
     state.showLimit = SHOW_STEP;

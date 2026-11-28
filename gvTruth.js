@@ -627,7 +627,7 @@ window.FF = window.FF || {};
     }
     const base = scope === 'last' ? p.ledger.rows.last : scope === 'last2' ? (p.ledger.rows.last2 || []) : scope === 'today' ? p.ledger.rows.today : p.ledger.rows.cur;
     const rows = cls ? base.filter((r) => (U.clean(r.cls) || 'NA').toUpperCase() === cls) : base;
-    const label = scope === 'last' ? `Last month (${p.lastYm})` : scope === 'last2' ? `Month before (${p.last2Ym || ''})` : scope === 'today' ? `Today (${todayKey()})` : `Is mahine (${p.ym})`;
+    const label = scope === 'last' ? `Last month (${p.lastYm})` : scope === 'last2' ? `Month before (${p.last2Ym || ''})` : scope === 'today' ? `Today (${todayKey()})` : `This month (${p.ym})`;
     const total = rows.reduce((n, r) => n + (Number(r.n) || 1), 0);
     return {
       title: `🏷️ ${label} · ${who}${cls ? ` · ${cls}` : ''}`, source: 'GV Master (GV Partner sheet)',

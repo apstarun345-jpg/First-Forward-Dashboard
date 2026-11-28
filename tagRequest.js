@@ -53,7 +53,7 @@ FF.pages = FF.pages || {};
     rejected: { label: '⛔ Rejected', tone: 'red' }
   };
   const STATUS_KEYS = ['pending', 'approved', 'dispatched', 'rejected'];
-  const PAGE_ROWS = 150; // requests table — pehle itni rows, phir "⬇ Aur dikhao" (mobile par fast)
+  const PAGE_ROWS = 150; // requests table — pehle itni rows, phir "⬇ Show more" (mobile par fast)
   const EMPLOYEE_STATUS_PAGE_SIZE = 10;
   const EMPLOYEE_STATUS_FILTERS = [
     { key: 'all', label: '📋 All requests', count: 'totalRequests' },
@@ -698,14 +698,14 @@ FF.pages = FF.pages || {};
   }
   function needBadgeHtml(dr) {
     const v = needOf(dr), d = NEED[v.key];
-    const sub = v.key === 'none' ? 'koi issuance nahi' : `${v.cover === null ? 'cover —' : `cover ${fmt(v.cover, 1)} din`} · need ${fmt(v.need)}${v.bumped ? ' · 📈 growth' : ''}`;
+    const sub = v.key === 'none' ? 'no issuance' : `${v.cover === null ? 'cover —' : `cover ${fmt(v.cover, 1)} din`} · need ${fmt(v.need)}${v.bumped ? ' · 📈 growth' : ''}`;
     return `<div class="tr-need" data-tr-need="${v.key}" title="Dispatch priority = stock kitne din chalega (stock ÷ run-rate), growth ≥25% par ek level upar. Need = suggested after stock."><span class="badge ${d.tone}">${d.label}</span><small class="tr-m-sub">${esc(sub)}</small></div>`;
   }
   function needFilterHtml(all) {
     const counts = { all: all.length };
     NEED_KEYS.forEach((k) => { counts[k] = 0; });
     all.forEach((dr) => { counts[needOf(dr).key]++; });
-    return `<label class="tr-need-filter" data-tr-need-wrap><b>🔥 Dispatch priority</b><select class="input" data-tr-need-filter aria-label="Dispatch priority filter"><option value="all">Sab (${fmt(counts.all)})</option>${NEED_KEYS.map((k) => `<option value="${k}" ${state.filter.need === k ? 'selected' : ''}>${esc(NEED[k].label)} (${fmt(counts[k])})</option>`).join('')}</select><span class="tr-need-sort" title="Urgent → High → Medium → Low order me upar"><input type="checkbox" data-tr-need-sort ${state.sortNeed ? 'checked' : ''}> Priority pehle</span></label>`;
+    return `<label class="tr-need-filter" data-tr-need-wrap><b>🔥 Dispatch priority</b><select class="input" data-tr-need-filter aria-label="Dispatch priority filter"><option value="all">Sab (${fmt(counts.all)})</option>${NEED_KEYS.map((k) => `<option value="${k}" ${state.filter.need === k ? 'selected' : ''}>${esc(NEED[k].label)} (${fmt(counts[k])})</option>`).join('')}</select><span class="tr-need-sort" title="Urgent → High → Medium → Low order me upar"><input type="checkbox" data-tr-need-sort ${state.sortNeed ? 'checked' : ''}> Priority first</span></label>`;
   }
   /** TL-wise phir agent-wise sort (preview result ke liye). */
   const tlSortKey = (t) => (!t || t === '—' ? 'zzzz' : norm(t));
@@ -735,16 +735,16 @@ FF.pages = FF.pages || {};
     for (const row of state.rows) {
       if (!String(row.agentId || row.name || '').trim()) continue;             // khaali row chhod do
       const rec = findAgent(row.name || row.agentId, row.channel);
-      if (!rec) { problems.push(`"${row.name || row.agentId}" data me nahi mila — ID/naam check karo (sheet me row honi chahiye).`); continue; }
+      if (!rec) { problems.push(`"${row.name || row.agentId}" not found in data — check the ID/name (the row must exist in the sheet).`); continue; }
       const qty = row.q || {};
       const active = CLASS_LIST.filter((c) => {
         const v = String(qty[c] === undefined ? '' : qty[c]).trim();
         return v !== '' && Number.isFinite(Number(v)) && Number(v) > 0;
       });
       const anyListed = CLASS_LIST.some((c) => (row.classes || []).includes(c));
-      if (!active.length && !useSuggestion && !anyListed) { problems.push(`${rec.name} — kam se kam ek class me qty daalo (0 ya khaali = skip).`); continue; }
+      if (!active.length && !useSuggestion && !anyListed) { problems.push(`${rec.name} — enter qty in at least one class (0 or empty = skip).`); continue; }
       const classesToUse = active.length ? active : (useSuggestion || anyListed ? CLASS_LIST.filter((c) => (row.classes || []).includes(c)) : []);
-      if (!classesToUse.length) { problems.push(`${rec.name} — kam se kam ek Tag Class chuno.`); continue; }
+      if (!classesToUse.length) { problems.push(`${rec.name} — select at least one Tag Class.`); continue; }
       if (!out.some((x) => x.agentKey === (rec.key || `${rec.channel}|${norm(rec.name)}`))) serial++;
       for (const c of classesToUse) {
         const d = classData(rec, c);
@@ -1050,15 +1050,15 @@ body.colorful .from-hdr { color: #166534; }
   /** Chuni requests → PDF download (print popup ki zaroorat nahi). */
   async function downloadPdf(requests, opts) {
     const items = uniqueRequests(requests).map(labelItem);
-    if (!items.length) { U.toast('Pehle ☑ requests select karo', 'warn'); return false; }
+    if (!items.length) { U.toast('Select ☑ requests first', 'warn'); return false; }
     try { if (FF.lazy && FF.lazy.need) await FF.lazy.need('pdf'); } catch { /* ignore */ }
-    if (!FF.pdf) { U.toast('PDF module load nahi hua — page refresh karo', 'err'); return false; }
+    if (!FF.pdf) { U.toast('PDF module did not load — refresh the page', 'err'); return false; }
     const blob = labelsPdf(items, opts || { size: 10.5, rows: 5 });
-    if (!blob) { U.toast('PDF nahi bana', 'err'); return false; }
+    if (!blob) { U.toast('PDF was not created', 'err'); return false; }
     const name = items.length === 1 ? `dispatch-label-${items[0].id.slice(-8)}.pdf` : `dispatch-labels-${items.length}-${new Date().toISOString().slice(0, 10)}.pdf`;
     FF.pdf.download(blob, name);
-    U.toast(`📄 PDF download ho gayi — ${items.length} label${items.length === 1 ? '' : 's'}`, 'ok');
-    if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ FROM address Settings → 📲 Contacts me bharo — label par wahi aata hai', 'info');
+    U.toast(`📄 PDF downloaded — ${items.length} label${items.length === 1 ? '' : 's'}`, 'ok');
+    if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ Fill the FROM address in Settings → 📲 Contacts — it is the one printed on the label', 'info');
     return true;
   }
   /** Ek request ka label HTML (purana export — smoke/tests isi ko use karte hain). Ab 1 request = 1 label. */
@@ -1108,14 +1108,14 @@ body.colorful .from-hdr { color: #166534; }
   function openPrint(requests, opts) {
     const uniq = uniqueRequests(requests);
     const items = uniq.map(labelItem);
-    if (!items.length) { U.toast('Pehle ☑ requests select karo', 'warn'); return; }
+    if (!items.length) { U.toast('Select ☑ requests first', 'warn'); return; }
     const w = window.open('', '_blank', 'width=1000,height=800');
-    if (!w || !w.document) { U.toast('Popup block ho gaya — 📄 PDF download button use karo ya browser me popups allow karo', 'warn'); return; }
+    if (!w || !w.document) { U.toast('Popup was blocked — use the 📄 PDF download button or allow popups in the browser', 'warn'); return; }
     const cfg = { size: 10.5, rows: 5, colorful: true, ...(opts || {}) };
     w.document.open(); w.document.write(labelsHtml(items, cfg)); w.document.close();
     wireLabelWindow(w, uniq, cfg);
     try { w.focus(); } catch { /* ignore */ }
-    if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ FROM address Settings → 📲 Contacts me bharo — label par wahi aata hai', 'info');
+    if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ Fill the FROM address in Settings → 📲 Contacts — it is the one printed on the label', 'info');
   }
 
   // ---- 🔁 duplicate warning (submit se pehle) ----------------------------------------------------
@@ -1231,7 +1231,7 @@ body.colorful .from-hdr { color: #166534; }
   function scPaint() {
     const L = scQ('[data-sc-list]'); if (!L) return;
     const c = scQ('[data-sc-count]'); if (c) { const n = SC.items.length, k = { iss: 0, st: 0, bc: 0, nf: 0 }; SC.items.forEach((x) => { if (x.info) k[x.info.k]++; }); c.textContent = `${n} scan · ✅ ${k.iss} · 📦 ${k.st} · 🏢 ${k.bc} · ❓ ${k.nf}`; }
-    L.innerHTML = SC.items.length ? SC.items.slice(0, 150).map(scCard).join('') : '<div class="empty-state compact">📷 Scan karo — barcode ka poora data yahan turant dikhega</div>';
+    L.innerHTML = SC.items.length ? SC.items.slice(0, 150).map(scCard).join('') : '<div class="empty-state compact">📷 Scan — the full barcode data will show here instantly</div>';
   }
   function scNote(t, bad) { const n = scQ('[data-sc-note]'); if (n) { n.textContent = t || ''; n.style.color = bad ? '#b91c1c' : '#047857'; } }
   async function scFlush() {
@@ -1240,23 +1240,23 @@ body.colorful .from-hdr { color: #166534; }
       const part = batch.slice(i, i + 12);
       try {
         const j = await scApi('POST', '/api/public/scan-info', { codes: part });
-        part.forEach((c) => { const it = SC.map.get(c); if (it) { const had = !!it.info; it.info = (j.info || {})[c] || null; if (it.info && it.info.recheck && (SC.tries.get('rc' + c) || 0) < 4) { SC.tries.set('rc' + c, (SC.tries.get('rc' + c) || 0) + 1); setTimeout(() => scQueue(c), 2000); } it.err = it.info ? '' : 'Data nahi mila'; if (it.info && !had && (Date.now() - Date.parse(it.at)) < 60e3) { scAlert(it); try { window.dispatchEvent(new CustomEvent('ff-scan', { detail: { kind: it.info.k, code: it.code, agent: it.info.agent, dispatch: !!it.info.dispatch } })); } catch { /* */ } } } });
+        part.forEach((c) => { const it = SC.map.get(c); if (it) { const had = !!it.info; it.info = (j.info || {})[c] || null; if (it.info && it.info.recheck && (SC.tries.get('rc' + c) || 0) < 4) { SC.tries.set('rc' + c, (SC.tries.get('rc' + c) || 0) + 1); setTimeout(() => scQueue(c), 2000); } it.err = it.info ? '' : 'No data found'; if (it.info && !had && (Date.now() - Date.parse(it.at)) < 60e3) { scAlert(it); try { window.dispatchEvent(new CustomEvent('ff-scan', { detail: { kind: it.info.k, code: it.code, agent: it.info.agent, dispatch: !!it.info.dispatch } })); } catch { /* */ } } } });
       } catch (e) {
         const off = !navigator.onLine || (!e.status && !e.pending);
-        part.forEach((c) => { const it = SC.map.get(c); if (!it) return; if (off) { it.err = '📴 Offline — net aate hi data aa jayega'; SC.q.push(c); return; } const n = (SC.tries.get(c) || 0) + 1; SC.tries.set(c, n); if (n <= 40 && (e.pending || e.status === 429 || e.status >= 500 || !e.status || e.status === 400)) { it.err = ''; SC.q.push(c); } else it.err = 'Dobara scan karo'; });
+        part.forEach((c) => { const it = SC.map.get(c); if (!it) return; if (off) { it.err = '📴 Offline — data will arrive as soon as you are back online'; SC.q.push(c); return; } const n = (SC.tries.get(c) || 0) + 1; SC.tries.set(c, n); if (n <= 40 && (e.pending || e.status === 429 || e.status >= 500 || !e.status || e.status === 400)) { it.err = ''; SC.q.push(c); } else it.err = 'Scan again'; });
         if (SC.q.length && !SC.t && !off) SC.t = setTimeout(scFlush, Math.min(9000, 1500 + 700 * Math.max(...part.map((c) => SC.tries.get(c) || 0))));
       }
       scPaint();
     }
   }
-  /** ⛔ Galat barcode alert: Issued (pehle hi lag chuka) ya stock me nahi — bada laal banner + alag awaaz + vibration. */
+  /** ⛔ Galat barcode alert: Issued (already lag chuka) ya stock me nahi — bada laal banner + alag awaaz + vibration. */
   function scAlert(it) {
     const i = it.info; if (!i || (i.k !== 'iss' && i.k !== 'nf')) return;
     let el = document.getElementById('trs-alert');
     if (!el) { el = document.createElement('div'); el.id = 'trs-alert'; el.className = 'trs-alert'; el.addEventListener('click', () => { el.hidden = true; }); document.body.appendChild(el); }
     const iss = i.k === 'iss';
     el.className = 'trs-alert ' + (iss ? 'red' : 'amber');
-    el.innerHTML = `<b>${iss ? '⛔ ISSUED — ye tag pehle hi lag chuka hai' : '⚠️ Stock me nahi mila'}</b><span>${esc(it.code)}${iss && i.agent ? ' · ' + esc(i.agent) : ''}${iss && i.date ? ' · ' + esc(i.date) : ''}</span><small>Hatane ke liye tap karo</small>`;
+    el.innerHTML = `<b>${iss ? '⛔ ISSUED — this tag has already been issued' : '⚠️ Not found in stock'}</b><span>${esc(it.code)}${iss && i.agent ? ' · ' + esc(i.agent) : ''}${iss && i.date ? ' · ' + esc(i.date) : ''}</span><small>Tap to remove</small>`;
     el.hidden = false; clearTimeout(SC.alertT); SC.alertT = setTimeout(() => { el.hidden = true; }, 7000);
     if (SC.sound) { scBeep('bad'); setTimeout(() => scBeep('bad'), 260); }
     try { navigator.vibrate && navigator.vibrate([220, 90, 220, 90, 220]); } catch { /* */ }
@@ -1268,7 +1268,7 @@ body.colorful .from-hdr { color: #166534; }
       for (const o of SC.outbox.slice()) {
         try {
           const j = await scApi('POST', '/api/public/scan', { name: o.name, code: o.code, at: o.at, retry: true });
-          if (j.dup && !j.mine) scNote(`⚠️ ${o.code} pehle hi ${j.by} ne scan kiya tha`, true);
+          if (j.dup && !j.mine) scNote(`⚠️ ${o.code} already ${j.by} ne scan kiya tha`, true);
           SC.outbox = SC.outbox.filter((x) => x.code !== o.code); scOutSave();
         } catch (e) { if (e.status === 400) { SC.outbox = SC.outbox.filter((x) => x.code !== o.code); scOutSave(); continue; } break; }
       }
@@ -1279,21 +1279,21 @@ body.colorful .from-hdr { color: #166534; }
     return scOutFlush();
   }
   function scAdd(code) {
-    if (!navigator.onLine) scNote('📴 Offline — scan phone me jama ho rahe hain, net aate hi bhej denge', true);
-    if (SC.map.has(code)) { const it = SC.map.get(code); SC.items = [it, ...SC.items.filter((x) => x !== it)]; it.fresh = true; scBeep('dup'); scNote('Ye barcode abhi scan ho chuka hai — upar le aaya', true); scPaint(); return false; }
+    if (!navigator.onLine) scNote('📴 Offline — scans are queued on the phone and will be sent when online', true);
+    if (SC.map.has(code)) { const it = SC.map.get(code); SC.items = [it, ...SC.items.filter((x) => x !== it)]; it.fresh = true; scBeep('dup'); scNote('This barcode was just scanned — moved to the top', true); scPaint(); return false; }
     const it = { code, at: new Date().toISOString(), info: null, err: '', fresh: true };
     SC.map.set(code, it); SC.items.unshift(it); scBeep('ok'); try { navigator.vibrate && navigator.vibrate(30); } catch { /* */ }
     scNote('✅ ' + code + ' scan hua', false); scPaint(); scQueue(code); scSend(code); setTimeout(() => { it.fresh = false; }, 1500); return true;
   }
   function scConfirmOpen(code) {
     SC.hold = true; SC.code = code; const b = scQ('[data-sc-conf]'); if (!b) return;
-    b.querySelector('[data-sc-ccode]').textContent = code; b.querySelector('[data-sc-cdup]').textContent = SC.map.has(code) ? '⚠️ Ye barcode list me pehle se hai' : '';
+    b.querySelector('[data-sc-ccode]').textContent = code; b.querySelector('[data-sc-cdup]').textContent = SC.map.has(code) ? '⚠️ This barcode is already in the list' : '';
     b.hidden = false; try { navigator.vibrate && navigator.vibrate(40); } catch { /* */ } const y = b.querySelector('[data-sc-yes]'); if (y) y.focus({ preventScroll: true });
   }
   function scConfirmClose(save) {
     const b = scQ('[data-sc-conf]'); if (b) b.hidden = true; const c = SC.code; SC.code = ''; SC.hold = false;
     if (save && c) { SC.last = { k: c, at: Date.now() }; scAdd(c); } else SC.last = { k: '', at: 0 };
-    const m = scQ('[data-sc-msg]'); if (m) m.textContent = SC.on ? 'Agla barcode scan karo' : '';
+    const m = scQ('[data-sc-msg]'); if (m) m.textContent = SC.on ? 'Scan the next barcode' : '';
   }
   function scOnRaw(raw) {
     if (SC.hold) return; const c = scValid(raw); if (!c) return;
@@ -1362,11 +1362,11 @@ body.colorful .from-hdr { color: #166534; }
     const parts = SC.rv.map((c) => {
       const rows = c.cands.map((x, k) => {
         const i = x.info, tone = i ? scTone[i.k] || '#64748b' : '#94a3b8';
-        const st = i ? `<span class="trs-badge" style="background:${tone}">${esc(i.label || '')}</span>` : (x.err ? `<span class="trs-note bad">${esc(x.err)}</span>` : '<span class="trs-chk"><span class="trs-spin"></span> check ho raha hai</span>');
+        const st = i ? `<span class="trs-badge" style="background:${tone}">${esc(i.label || '')}</span>` : (x.err ? `<span class="trs-note bad">${esc(x.err)}</span>` : '<span class="trs-chk"><span class="trs-spin"></span> checking</span>');
         return `<tr class="${i && (i.k === 'iss' || i.k === 'nf') ? 'bad' : i ? 'ok' : ''}"><td class="c"><input type="checkbox" data-rv-ck="${c.id}|${k}"${x.on ? ' checked' : ''}></td><td class="c">${k + 1}</td><td><input class="input mono" data-rv-code="${c.id}|${k}" value="${esc(x.code)}" inputmode="numeric" autocomplete="off" aria-label="Barcode number"></td><td class="c">${x.how === 'text' ? '🔤 number' : '▮▮ barcode'}</td><td class="c">${st}</td><td class="c">${i && i.cls ? `<span class="trs-cls">${esc(i.cls)}</span>` : '—'}</td><td class="c">${i && i.agent ? esc(i.agent) : '—'}</td><td class="c">${x.thumb ? `<img class="trs-thumb" src="${x.thumb}" alt="">` : '—'}</td></tr>`;
       }).join('');
       const n = c.cands.filter((x) => x.on && scValid(x.code)).length;
-      return { id: c.id, n: c.cands.length, busy: !!c.busy, html: `<div class="trs-rv" data-rv="${c.id}"><div class="trs-rvhead"><img src="${esc(c.url)}" alt="" class="trs-rvimg"><div><b>${esc(c.name)}</b><div class="dim small">${c.busy ? '🔎 Photo padh raha hu… ' + esc(c.step || '') : c.cands.length ? `${c.cands.length} barcode mile` : '❌ Is photo me barcode nahi mila — photo paas / seedhi lo, ya 16 digit type karo'}</div></div><button class="btn small" data-rv-del="${c.id}" title="Hatao">✖</button></div>${c.cands.length ? `<div class="trs-rvwrap"><table class="trs-rvtbl"><thead><tr><th>✔</th><th>#</th><th>Barcode</th><th>Padha</th><th>Status</th><th>Class</th><th>Agent</th><th>Photo</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${c.cands.length && !c.busy ? `<div class="btn-row"><button class="btn primary" data-rv-ok="${c.id}"${n ? '' : ' disabled'}>✅ Confirm · ${n} add karo</button>${scSwapBtns(c)}</div>` : ''}</div>` };
+      return { id: c.id, n: c.cands.length, busy: !!c.busy, html: `<div class="trs-rv" data-rv="${c.id}"><div class="trs-rvhead"><img src="${esc(c.url)}" alt="" class="trs-rvimg"><div><b>${esc(c.name)}</b><div class="dim small">${c.busy ? '🔎 Reading photo…  ' + esc(c.step || '') : c.cands.length ? `${c.cands.length} barcode mile` : '❌ No barcode found in this photo — retake it closer and straight, or type the 16 digits'}</div></div><button class="btn small" data-rv-del="${c.id}" title="Hatao">✖</button></div>${c.cands.length ? `<div class="trs-rvwrap"><table class="trs-rvtbl"><thead><tr><th>✔</th><th>#</th><th>Barcode</th><th>Padha</th><th>Status</th><th>Class</th><th>Agent</th><th>Photo</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${c.cands.length && !c.busy ? `<div class="btn-row"><button class="btn primary" data-rv-ok="${c.id}"${n ? '' : ' disabled'}>✅ Confirm · ${n} add karo</button>${scSwapBtns(c)}</div>` : ''}</div>` };
     });
     // v3.125.549 — flicker band: poora innerHTML dobara nahi; sirf jo cell badli wahi update (thumb / input / focus bachte hain)
     const sig = parts.map((q) => q.id + ':' + q.n + ':' + q.busy).join(',');
@@ -1422,13 +1422,13 @@ body.colorful .from-hdr { color: #166534; }
       const inf = (j && j.info) || {}; let pick = x.code;
       if (x.how === 'text' && inf[x.code] && inf[x.code].k === 'nf') { const alt = list.find((c2) => inf[c2] && inf[c2].k !== 'nf'); if (alt) pick = alt; }   // OCR ne ek digit galat padha ho to sahi wala chuno
       x.code = pick; const nInfo = inf[pick] || null;
-      if (nInfo) { x.info = nInfo; x.err = ''; } else if (!x.info) x.err = 'Data nahi mila';   // v551: purana status kabhi wapas "check ho raha hai" nahi hota
+      if (nInfo) { x.info = nInfo; x.err = ''; } else if (!x.info) x.err = 'No data found';   // v551: purana status kabhi wapas "checking" nahi hota
       x.rc = (x.rc || 0) + 1;
       if (nInfo && nInfo.recheck && x.rc < 8 && card && SC.rv.includes(card)) setTimeout(() => scRvCheck(card, x), 2500 + 500 * x.rc);
     } catch (e) {
       x.tries = (x.tries || 0) + 1; x.err = '';
       if (x.tries <= 30 && card && SC.rv.includes(card)) { setTimeout(() => scRvCheck(card, x), Math.min(9000, 1200 + 600 * x.tries)); }
-      else x.err = 'Check nahi ho paya — add karke dekh sakte ho';
+      else x.err = 'Could not be checked — you can add it and see';
     }
     scRvPaint();
   }
@@ -1471,9 +1471,9 @@ body.colorful .from-hdr { color: #166534; }
         if (card.cands.some((x) => x.code === code)) return;
         const x = { code, how, on: true, info: null, err: '', alts: [] }; card.cands.push(x); scBeep('ok'); try { navigator.vibrate && navigator.vibrate(30); } catch { /* */ }
         scRvPaint(); setTimeout(() => scRvCheck(card, x), 0);
-      } }).then((res) => { (res.unread || []).forEach((u) => { if (u.thumb) card.cands.push({ code: '', how: 'manual', on: false, info: null, err: '✍️ number padh nahi paya — thumbnail dekh kar 16 digit likho', alts: [], thumb: u.thumb, manual: true }); }); res.forEach((r) => { const x = card.cands.find((c2) => c2.code === r.code); if (x && r.thumb) { x.thumb = r.thumb; scRvPaint(); } if (x && r.alts && r.alts.length) { x.alts = r.alts; if (x.info && x.info.k === 'nf') { x.info = null; scRvCheck(card, x); } } }); });
+      } }).then((res) => { (res.unread || []).forEach((u) => { if (u.thumb) card.cands.push({ code: '', how: 'manual', on: false, info: null, err: '✍️ could not read the number — look at the thumbnail and type the 16 digits', alts: [], thumb: u.thumb, manual: true }); }); res.forEach((r) => { const x = card.cands.find((c2) => c2.code === r.code); if (x && r.thumb) { x.thumb = r.thumb; scRvPaint(); } if (x && r.alts && r.alts.length) { x.alts = r.alts; if (x.info && x.info.k === 'nf') { x.info = null; scRvCheck(card, x); } } }); });
       // AI ke number milao: local OCR ke kamzor (text) number se ≤3 digit ka farak ho to AI wala sahi maano; naya ho to jodo
-      card.step = '🤖 AI se bhi padh raha hu…'; scRvPaint();
+      card.step = '🤖 Also reading with AI…'; scRvPaint();
       const ai = (await aiP).map((c) => scValid(c)).filter(Boolean);
       if (ai.length) {
         const before = card.cands.length;
@@ -1512,16 +1512,16 @@ body.colorful .from-hdr { color: #166534; }
     });
     host.addEventListener('change', (e) => {
       const ck = e.target.closest('[data-rv-ck]'); if (ck) { const [id, k] = ck.dataset.rvCk.split('|'); const c = find(id); if (c && c.cands[k]) { c.cands[k].on = ck.checked; scRvPaint(); } return; }
-      const ci = e.target.closest('[data-rv-code]'); if (ci) { const [id, k] = ci.dataset.rvCode.split('|'); const c = find(id), x = c && c.cands[k]; if (!x) return; const v = scValid(ci.value); if (!v) { x.err = '16 digit ka barcode chahiye'; x.info = null; x.on = false; scRvPaint(); return; } x.code = v; x.info = null; x.err = ''; x.alts = []; x.how = 'text'; x.on = true; scRvPaint(); scRvCheck(c, x); }
+      const ci = e.target.closest('[data-rv-code]'); if (ci) { const [id, k] = ci.dataset.rvCode.split('|'); const c = find(id), x = c && c.cands[k]; if (!x) return; const v = scValid(ci.value); if (!v) { x.err = 'A 16-digit barcode is required'; x.info = null; x.on = false; scRvPaint(); return; } x.code = v; x.info = null; x.err = ''; x.alts = []; x.how = 'text'; x.on = true; scRvPaint(); scRvCheck(c, x); }
     });
   }
   async function scCamStart() {
     if (SC.on) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { U.toast('Is browser me camera nahi (HTTPS chahiye)', 'warn'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { U.toast('No camera in this browser (HTTPS required)', 'warn'); return; }
     const box = scQ('[data-sc-cam]'), v = scQ('[data-sc-video]'), btn = scQ('[data-sc-act="cam"]'), msg = scQ('[data-sc-msg]'); if (!box || !v) return;
-    box.hidden = false; if (btn) btn.textContent = '⏹ Camera band karo'; if (msg) msg.textContent = 'Camera khul raha hai…';
+    box.hidden = false; if (btn) btn.textContent = '⏹ Stop camera'; if (msg) msg.textContent = 'Opening camera…';
     try { SC.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false }); }
-    catch (e) { scCamStop(); U.toast(e && e.name === 'NotAllowedError' ? 'Camera allow nahi hua — address bar ke 🔒 se Allow karo' : 'Camera start nahi hua', 'warn'); return; }
+    catch (e) { scCamStop(); U.toast(e && e.name === 'NotAllowedError' ? 'Camera was not allowed — tap 🔒 in the address bar and allow it' : 'Camera did not start', 'warn'); return; }
     SC.on = true; v.srcObject = SC.stream; try { await v.play(); } catch { /* */ }
     try {
       const tr = SC.stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {}; const tb = scQ('[data-sc-act="torch"]'); if (tb) tb.hidden = !caps.torch;
@@ -1539,7 +1539,7 @@ body.colorful .from-hdr { color: #166534; }
       tick();
     } else {
       try { const Z = await scLoadZ(); const h = new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.CODABAR]); h.set(Z.DecodeHintType.TRY_HARDER, true); SC.reader = new Z.BrowserMultiFormatReader(h, 60); SC.reader.decodeFromStream(SC.stream, v, (r) => { if (r && SC.on) scOnRaw(r.getText()); }); }
-      catch { scCamStop(); U.toast('Scanner start nahi hua', 'warn'); }
+      catch { scCamStop(); U.toast('Scanner did not start', 'warn'); }
     }
   }
   function scCamStop() {
@@ -1563,8 +1563,8 @@ body.colorful .from-hdr { color: #166534; }
     const body = bodyEl(); if (!body) return;
     const nm = clean(state.employee.name);
     if (nm.length < 2) {
-      body.innerHTML = `<section class="card"><div class="card-body"><h3 style="margin:0 0 6px">👤 Pehle apna naam likho</h3><p class="dim small">Naam ke bina scan nahi hota — admin ko dikhta hai ki kisne scan kiya.</p><div class="btn-row"><input class="input" data-sc-name placeholder="Employee name" maxlength="60" style="max-width:300px"><button class="btn primary" data-sc-act="setname">Aage badho →</button></div></div></section>`;
-      const go = () => { const v = clean((body.querySelector('[data-sc-name]') || {}).value); if (v.length < 2) { U.toast('Naam kam se kam 2 akshar ka likho', 'warn'); return; } state.employee.name = v; try { localStorage.setItem(PUB_EMPLOYEE_KEY, JSON.stringify({ name: v, office: state.employee.office })); } catch { /* */ } renderScanView(); };
+      body.innerHTML = `<section class="card"><div class="card-body"><h3 style="margin:0 0 6px">👤 Enter your name first</h3><p class="dim small">Scanning needs a name — the admin can see who scanned.</p><div class="btn-row"><input class="input" data-sc-name placeholder="Employee name" maxlength="60" style="max-width:300px"><button class="btn primary" data-sc-act="setname">Aage badho →</button></div></div></section>`;
+      const go = () => { const v = clean((body.querySelector('[data-sc-name]') || {}).value); if (v.length < 2) { U.toast('Enter a name of at least 2 characters', 'warn'); return; } state.employee.name = v; try { localStorage.setItem(PUB_EMPLOYEE_KEY, JSON.stringify({ name: v, office: state.employee.office })); } catch { /* */ } renderScanView(); };
       body.querySelector('[data-sc-act="setname"]').onclick = go; const inp = body.querySelector('[data-sc-name]'); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); inp.focus(); return;
     }
     try { SC.sound = localStorage.getItem('ff_tr_scan_snd') !== '0'; } catch { /* */ }
@@ -1587,12 +1587,12 @@ body.colorful .from-hdr { color: #166534; }
       ['dragover', 'drop'].forEach((ev) => root.addEventListener(ev, (e) => { if (!e.dataTransfer || !e.dataTransfer.types || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); if (ev === 'drop') scImages(Array.from(e.dataTransfer.files)); })); }
     scRvEvents(root); scRvPaint(); try { scLoadVision().then((V) => V.warm()).catch(() => {}); } catch { /* */ }
     root.querySelector('[data-sc-act="sound"]').onclick = (e) => { SC.sound = !SC.sound; e.currentTarget.textContent = SC.sound ? '🔊' : '🔇'; try { localStorage.setItem('ff_tr_scan_snd', SC.sound ? '1' : '0'); } catch { /* */ } };
-    root.querySelector('[data-sc-act="zoom"]').onclick = async (e) => { try { const steps = [1, 2, 3, 4].filter((z) => z <= SC.zmax); const i = steps.indexOf(SC.zoom); SC.zoom = steps[(i + 1) % steps.length] || 1; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: SC.zoom }] }); e.currentTarget.textContent = '🔍 ' + SC.zoom + 'x'; } catch { U.toast('Zoom is device par nahi chala', 'warn'); } };
-    root.querySelector('[data-sc-act="torch"]').onclick = async () => { try { SC.torch = !SC.torch; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: SC.torch }] }); } catch { U.toast('Torch nahi chala', 'warn'); } };
+    root.querySelector('[data-sc-act="zoom"]').onclick = async (e) => { try { const steps = [1, 2, 3, 4].filter((z) => z <= SC.zmax); const i = steps.indexOf(SC.zoom); SC.zoom = steps[(i + 1) % steps.length] || 1; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: SC.zoom }] }); e.currentTarget.textContent = '🔍 ' + SC.zoom + 'x'; } catch { U.toast('Zoom is not supported on this device', 'warn'); } };
+    root.querySelector('[data-sc-act="torch"]').onclick = async () => { try { SC.torch = !SC.torch; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: SC.torch }] }); } catch { U.toast('Torch did not turn on', 'warn'); } };
     root.querySelector('[data-sc-yes]').onclick = () => scConfirmClose(true); root.querySelector('[data-sc-no]').onclick = () => scConfirmClose(false);
     root.querySelector('[data-sc-in]').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return; e.preventDefault(); const el = e.currentTarget, raw = el.value; el.value = ''; if (!raw.trim()) return;
-      raw.split(/[\n,;\s]+/).filter(Boolean).forEach((x) => { const c = scValidLoose(x); if (c) scAdd(c); else { scNote('Ye 16-digit FASTag barcode nahi hai', true); scBeep('bad'); } });
+      raw.split(/[\n,;\s]+/).filter(Boolean).forEach((x) => { const c = scValidLoose(x); if (c) scAdd(c); else { scNote('This is not a 16-digit FASTag barcode', true); scBeep('bad'); } });
     });
     root.querySelector('[data-sc-list]').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-sc-del]'); if (!b) return; const c = b.dataset.scDel;
@@ -1604,7 +1604,7 @@ body.colorful .from-hdr { color: #166534; }
     scPaint(); scLoadMine();
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('online', () => { scNote('✅ Net wapas aaya — jama scan bhej rahe hain', false); scOutFlush(); if (SC.q.length) scFlush(); });
+    window.addEventListener('online', () => { scNote('✅ Back online — sending queued scans', false); scOutFlush(); if (SC.q.length) scFlush(); });
     window.addEventListener('offline', () => scNote('📴 Offline — scan phone me jama honge', true));
     { const iv = setInterval(() => { if (SC.outbox.length) scOutFlush(); }, 15000); if (iv && iv.unref) iv.unref(); }
   }
@@ -1666,7 +1666,7 @@ body.colorful .from-hdr { color: #166534; }
       const cfg = state.publicCfg || {};
       const brand = cfg.brand || 'First Forward';
       const logo = cfg.logo ? `<img class="tr-public-logo" src="${esc(cfg.logo)}" alt="${esc(brand)}">` : `<span class="tr-public-logo mono">${esc(String(brand).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())}</span>`;
-      const intro = cfg.intro || 'Employee form — login ki zaroorat nahi. Upar apna naam likho, phir har agent ka naam, mobile, address, pincode aur class-wise qty bharo. Admin ko request turant mil jaayegi.';
+      const intro = cfg.intro || 'Employee form — no login needed. Enter your name above, then each agent name, mobile, address, pincode and class-wise qty. The admin receives the request instantly.';
       return `<div class="page-head tr-public-head tr-hero"><div class="tr-hero-main">
           <div class="tr-public-brand">${logo}<div><b>${esc(brand)}</b><small>${esc(cfg.tagline || 'Dashboard')}</small></div></div>
           <p class="tr-hero-kicker">${esc(cfg.title || 'IDFC Agents Tag Request')}</p>
@@ -1677,7 +1677,7 @@ body.colorful .from-hdr { color: #166534; }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Employees ko bhejne wala form link copy karo (bina login khulta hai)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Sheet se taaza agents + stock padh kar snapshot dobara save karo (FF + GV)">↻ Force refresh agents</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Sheet se taaza agents + stock padh kar snapshot dobara save karo (FF + GV)">↻ Force refresh agents</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {
@@ -1690,17 +1690,17 @@ body.colorful .from-hdr { color: #166534; }
     const reload = root.querySelector('[data-tr-act="reload"]');
     if (reload) reload.addEventListener('click', () => {
       state.exact = null;
-      U.toast('Agents refresh ho rahe hain…', 'info');
-      Promise.all([buildIndex(true, 'force'), loadExactStock()]).then(() => { U.toast('Taaza data se agents list ban gayi aur save ho gayi', 'ok'); onIndexReady(); });
+      U.toast('Refreshing agents…', 'info');
+      Promise.all([buildIndex(true, 'force'), loadExactStock()]).then(() => { U.toast('The agents list was built from fresh data and saved', 'ok'); onIndexReady(); });
     });
     const share = root.querySelector('[data-tr-act="share"]');
     if (share) share.addEventListener('click', () => {
       const link = shareLink();
-      const msg = `🏷️ Tag Request form — agent ki tag request yahan lagao (aapka naam + agent ka naam, mobile, address, pincode, class-wise qty):\n${link}`;
+      const msg = `🏷️ Tag Request form — raise the agent tag request here (your name + agent name, mobile, address, pincode, class-wise qty):\n${link}`;
       if (FF.app && FF.app.openDrawer) {
         FF.app.openDrawer({
           kicker: '🔗 Employee link', title: 'Tag Request form link (bina login)',
-          sub: 'Ye link employees ko bhejo — kholte hi form khul jayega. Login/signup ki zaroorat NAHI.',
+          sub: 'Send this link to employees — the form opens right away. No login/signup needed.',
           body: `<div class="kd-sec">
             <label class="field" style="display:block"><span class="dim small">Link (copy karke bhejo)</span>
               <input class="input" id="tr-share-link" readonly style="width:100%" value="${esc(link)}"></label>
@@ -1712,14 +1712,14 @@ body.colorful .from-hdr { color: #166534; }
             </div></div>`
         });
         const c = U.$('#tr-share-copy');
-        if (c) c.addEventListener('click', () => U.copyText(link).then((ok) => U.toast(ok ? '📋 Link copy ho gaya' : 'Copy nahi hua', ok ? 'ok' : 'err')));
+        if (c) c.addEventListener('click', () => U.copyText(link).then((ok) => U.toast(ok ? '📋 Link copied' : 'Copy failed', ok ? 'ok' : 'err')));
         const w = U.$('#tr-share-wa');
         if (w) w.addEventListener('click', () => { if (FF.app.shareWhatsApp) FF.app.shareWhatsApp(msg); else window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank'); });
         const inp = U.$('#tr-share-link');
         if (inp) inp.addEventListener('click', () => { try { inp.select(); } catch { /* ignore */ } });
         return;
       }
-      U.copyText(link).then((ok) => U.toast(ok ? '🔗 Link copy ho gaya — employees ko bhej do' : 'Copy nahi hua', ok ? 'ok' : 'warn'));
+      U.copyText(link).then((ok) => U.toast(ok ? '🔗 Link copied — send it to employees' : 'Copy failed', ok ? 'ok' : 'warn'));
     });
   }
   /** Index (sheet data) aa gaya → jo view khula hai usme numbers bhar do (focus nahi tootna chahiye). */
@@ -1745,12 +1745,12 @@ body.colorful .from-hdr { color: #166534; }
       <div class="card-body">
         <div class="tr-emp-grid">
           <label class="field"><span class="dim small">Employee name *</span>
-            <input class="input${err ? ' tr-bad' : ''}" data-tr-emp="name" value="${esc(e.name || '')}" placeholder="Apna poora naam likho (e.g. Ramesh Yadav)" autocomplete="name" maxlength="80"></label>
+            <input class="input${err ? ' tr-bad' : ''}" data-tr-emp="name" value="${esc(e.name || '')}" placeholder="Enter your full name (e.g. Ramesh Yadav)" autocomplete="name" maxlength="80"></label>
           ${cfg.askOffice ? `<label class="field"><span class="dim small">Branch / Office</span>
             <input class="input" data-tr-emp="office" value="${esc(e.office || '')}" placeholder="e.g. Jaipur office" maxlength="80"></label>` : ''}
         </div>
         ${err ? `<p class="tr-err-line">⚠️ ${esc(err)}</p>` : ''}
-        <p class="dim small" style="margin:8px 0 0">🧑 Agent ne aapse tag maange? Upar <b>📦 Sabhi agents ka stock</b> kholo — naam likhte hi har agent ka <b>stock · pichhle mahine · is mahine (MTD)</b> dikh jayega. Neeche <b>har agent</b> ka naam, mobile, full address, pincode aur class-wise qty bharo — "➕ Add new agent" se aur agents jodo.</p>
+        <p class="dim small" style="margin:8px 0 0">🧑 Agent ne aapse tag maange? Upar <b>📦 Stock of all agents</b> kholo — naam likhte hi har agent ka <b>stock · pichhle mahine · is mahine (MTD)</b> dikh jayega. Neeche <b>har agent</b> ka naam, mobile, full address, pincode aur class-wise qty bharo — "➕ Add new agent" se aur agents jodo.</p>
       </div></section>`;
   }
   /** Search dropdown ke liye items — TL + AGENTS dono (TL pehle, taaki sirf agent hi na dikhein). */
@@ -1792,7 +1792,7 @@ body.colorful .from-hdr { color: #166534; }
   function suggestHtml(items) {
     if (!items.length) return `<div class="tr-suggest-empty">${state.index ? 'Koi match nahi mila — naya agent hai to naam likh kar aage badho' : 'Agent list load ho rahi hai…'}</div>`;
     return items.map((it, i) => it.kind === 'tl'
-      ? `<button type="button" class="tr-suggest-item tl ${i === 0 ? 'hot' : ''}" data-tr-pick="tl:${esc(norm(it.channel) + '|' + norm(it.name))}"><span class="tr-suggest-name">🧑‍💼 ${esc(it.name)}</span><small class="dim">TL · ${esc(it.agents)} agents · ${it.channel === 'gv' ? 'GV' : 'FF'} — TL select karo → poora data dikhega</small>${stockLine(it)}</button>`
+      ? `<button type="button" class="tr-suggest-item tl ${i === 0 ? 'hot' : ''}" data-tr-pick="tl:${esc(norm(it.channel) + '|' + norm(it.name))}"><span class="tr-suggest-name">🧑‍💼 ${esc(it.name)}</span><small class="dim">TL · ${esc(it.agents)} agents · ${it.channel === 'gv' ? 'GV' : 'FF'} — Select a TL → full data will show</small>${stockLine(it)}</button>`
       : `<button type="button" class="tr-suggest-item ${i === 0 ? 'hot' : ''}" data-tr-pick="agent:${esc(it.channel)}:${esc(it.agentId || '')}:${esc(norm(it.name))}"><span class="tr-suggest-name">${esc(it.name)}${it.agentId ? ` <small class="dim">#${esc(it.rawId || it.agentId)}</small>` : ''}</span><small class="dim">${it.tlName ? `TL ${esc(it.tlName)} · ` : ''}${it.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</small>${stockLine(it)}</button>`).join('');
   }
   /** Agent ke neeche ka status line — pakka match / "kya ye hai?" / naya agent. */
@@ -1802,11 +1802,11 @@ body.colorful .from-hdr { color: #166534; }
     if (rec && rec.isTl) return `<span class="badge purple">👥 TL</span> <span class="badge green">${rec.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</span> <b>${esc(rec.name)}</b> · ${fmt(rec.agents ? rec.agents.size : 0)} agents <small class="dim">— TL ke naam par request · dispatch name neeche bharo</small>`;
     if (rec) return `<span class="badge green">${rec.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</span> <b>${esc(rec.name)}</b>${rec.agentId ? ` · ID <b>${esc(rec.rawId || rec.agentId)}</b>` : ''}${rec.tlName ? ` · TL <b>${tlLink(rec.tlName)}</b>` : ''}${filter}`;
     const q = String(row.name || row.agentId || '').trim();
-    if (!q) return (state.index ? '<span class="dim small">Naam / ID likhna shuru karo — agents + TL dropdown me aayenge; chunte hi ID + TL bhar jayega</span>' : '<span class="dim small">⏳ agent list load ho rahi hai…</span>') + filter;
-    if (!state.index) return '<span class="dim small">⏳ agent list load ho rahi hai…</span>' + filter;
+    if (!q) return (state.index ? '<span class="dim small">Start typing a name / ID — agents + TLs appear in the dropdown; picking one fills the ID + TL</span>' : '<span class="dim small">⏳ loading agent list…</span>') + filter;
+    if (!state.index) return '<span class="dim small">⏳ loading agent list…</span>' + filter;
     const guess = findAgent(q, row.channel);
-    if (guess) return `<span class="badge amber">exact match nahi</span> <button type="button" class="chip tr-guess" data-tr-guess="agent:${esc(guess.channel)}:${esc(guess.agentId || '')}:${esc(norm(guess.name))}">Kya ye agent hai? <b>${esc(guess.name)}</b>${guess.agentId ? ` #${esc(guess.agentId)}` : ''} ✓</button>${filter}`;
-    return `<span class="badge amber">🆕 data me nahi mila</span> <span class="dim small">naya agent? request phir bhi jayegi — admin verify karega</span>${filter}`;
+    if (guess) return `<span class="badge amber">not an exact match</span> <button type="button" class="chip tr-guess" data-tr-guess="agent:${esc(guess.channel)}:${esc(guess.agentId || '')}:${esc(norm(guess.name))}">Is this the agent? <b>${esc(guess.name)}</b>${guess.agentId ? ` #${esc(guess.agentId)}` : ''} ✓</button>${filter}`;
+    return `<span class="badge amber">🆕 not found in data</span> <span class="dim small">new agent? The request will still go — the admin will verify</span>${filter}`;
   }
   /** Har class ka stock + last month + current MTD — zero values bhi dikhayein, koi class chupni nahi chahiye. */
   function hintText(rec, c) {
@@ -1871,7 +1871,7 @@ body.colorful .from-hdr { color: #166534; }
     const body = rows.map(([label, r]) => `<tr${label === 'Total' ? ' class="row-total"' : ''}><td><b>${esc(label)}</b></td><td class="num">${fmt(r.stock)}</td><td class="num">${fmt(r.last)}</td><td class="num">${fmt(r.cur)}</td><td class="num"><b class="sug-chip">${fmt(r.net)}</b></td><td class="num"><b class="sug-chip wo">${fmt(r.gross)}</b></td></tr>`).join('');
     return `<div class="tr-class-tbl">
       <div class="tr-class-head"><b>${esc(o.title || '📊 Class-wise')}</b><span class="dim small">Stock · Last month · Current MTD · 🎯 suggested qty (stock ke baad / bina stock ghataye)${o.note ? ` · ${esc(o.note)}` : ''}</span></div>
-      <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Stock</th><th class="num">Last month</th><th class="num">Current MTD</th><th class="num" title="Run-rate × target din − stock">🎯 After stock</th><th class="num" title="Run-rate × target din (stock ghata kar nahi)">W/o stock</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Stock</th><th class="num">Last month</th><th class="num">Current MTD</th><th class="num" title="Run-rate × target din − stock">🎯 After stock</th><th class="num" title="Run-rate × target days (without deducting stock)">W/o stock</th></tr></thead><tbody>${body}</tbody></table></div>
     </div>`;
   }
   /** 👥 TL select hote hi uska poora data — stock · last · current (🚗/🚚) + TL ke saare agents. */
@@ -1893,13 +1893,13 @@ body.colorful .from-hdr { color: #166534; }
     return `<div class="tr-tl-panel">
       <div class="tr-tl-head"><b>👥 ${esc(rec.name)}</b> <span class="badge ${rec.channel === 'gv' ? 'green' : 'blue'}">${rec.channel === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} TL</span> <span class="dim small">· TL + ${fmt(agents.length)} agents ka jod${self ? ' (TL ki apni row alag)' : ''}</span></div>
       ${personBoxesHtml(rec, { agents: agents.length, self: !!self })}
-      <details class="tr-tl-agents"><summary>👥 ${esc(rec.name)} ke agents (${fmt(agents.length)})${self ? ' + TL ka apna stock' : ''} — click karke agent chuno</summary>
-        <p class="dim small" style="margin:4px 0">${self ? 'Hisaab: TL ka total = agents ka jod + TL ke paas (apni row alag dikhi hai, do baar nahi judti).' : 'Har agent ka apna stock · last month · MTD — jod upar ke boxes ke barabar.'}</p>
-        <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th class="num">Stock</th><th class="num">Last</th><th class="num">MTD</th></tr></thead><tbody>${list.map(agentRow).join('') || '<tr><td colspan="4" class="dim">Agents nahi mile</td></tr>'}</tbody>${foot}</table></div>
+      <details class="tr-tl-agents"><summary>👥 ${esc(rec.name)} ke agents (${fmt(agents.length)})${self ? ' + TL own stock' : ''} — click karke agent chuno</summary>
+        <p class="dim small" style="margin:4px 0">${self ? 'Calculation: TL total = sum of agents + TL own (own row is shown separately, not counted twice).' : 'Each agent own stock · last month · MTD — the sum matches the boxes above.'}</p>
+        <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th class="num">Stock</th><th class="num">Last</th><th class="num">MTD</th></tr></thead><tbody>${list.map(agentRow).join('') || '<tr><td colspan="4" class="dim">No agents found</td></tr>'}</tbody>${foot}</table></div>
       </details></div>`;
   }
   // ---- 📦 "sabhi agents ka stock" board — employee link par bhi (v3.38) ---------------------------
-  const SB_STEP = 40;                       // ek baar me itni rows, phir "⬇ Aur dikhao"
+  const SB_STEP = 40;                       // ek baar me itni rows, phir "⬇ Show more"
   /** Search + channel filter ke baad ki agent list (MTD → stock → naam order me). */
   function stockBoardRows() {
     const idx = state.index;
@@ -1925,10 +1925,10 @@ body.colorful .from-hdr { color: #166534; }
   }
   function stockBoardTableHtml() {
     const idx = state.index;
-    if (!idx) return `<div class="tr-sb-empty dim small">⏳ Sheet ka data load ho raha hai — agent list aate hi stock yahan dikh jayega.</div>`;
+    if (!idx) return `<div class="tr-sb-empty dim small">⏳ Loading sheet data — stock will show here as soon as the agent list arrives.</div>`;
     const all = stockBoardRows();
     const shown = all.slice(0, state.stockBoard.limit);
-    if (!all.length) return `<div class="tr-sb-empty dim small">Is search / filter me koi agent nahi mila.</div>`;
+    if (!all.length) return `<div class="tr-sb-empty dim small">No agent found for this search / filter.</div>`;
     const tot = (list, key) => list.reduce((s, a) => s + num(key.split('.').reduce((o, k) => (o == null ? o : o[k]), a)), 0);
     const body = shown.map((a) => `<tr class="tr-sb-row" data-tr-sb-pick="agent:${esc(a.channel)}:${esc(a.agentId || '')}:${esc(norm(a.name))}" title="${esc(a.name)} ko form me jodo">
         <td class="tr-sb-name"><b>${esc(a.name)}</b>${a.agentId ? ` <small class="dim">#${esc(a.rawId || a.agentId)}</small>` : ''}<small class="dim">${a.tlName ? `TL ${tlLink(a.tlName)}` : 'Direct'}</small></td>
@@ -1941,11 +1941,11 @@ body.colorful .from-hdr { color: #166534; }
         <td class="num">${num(a.cur) > 0 && num(a.stock) > 0 ? `<span class="dim small">${fmt(Math.round((num(a.stock) / num(a.cur)) * 10) / 10, 1)} din</span>` : '<span class="dim small">—</span>'}</td>
       </tr>`).join('');
     return `<div class="table-wrap tall tr-sb-wrap"><table class="tbl compact tr-sb-tbl">
-      <thead><tr><th>Agent</th><th>Channel</th><th class="num" title="VC4 + VC20 (car/jeep)">VC4/VC20</th><th class="num" title="VC5+ (commercial)">VC5+</th><th class="num">Stock total</th><th class="num">Last month</th><th class="num">MTD</th><th class="num" title="stock ÷ is mahine ka average per din">Cover</th></tr></thead>
+      <thead><tr><th>Agent</th><th>Channel</th><th class="num" title="VC4 + VC20 (car/jeep)">VC4/VC20</th><th class="num" title="VC5+ (commercial)">VC5+</th><th class="num">Stock total</th><th class="num">Last month</th><th class="num">MTD</th><th class="num" title="stock ÷ this month average per day">Cover</th></tr></thead>
       <tbody>${body}</tbody>
       <tfoot><tr class="row-total"><td><b>${fmt(all.length)} agents</b></td><td></td><td class="num"><b>${fmt(tot(all, 'core.stock'))}</b></td><td class="num"><b>${fmt(tot(all, 'comm.stock'))}</b></td><td class="num"><b>${fmt(tot(all, 'stock'))}</b></td><td class="num"><b>${fmt(tot(all, 'last'))}</b></td><td class="num"><b>${fmt(tot(all, 'cur'))}</b></td><td></td></tr></tfoot>
     </table></div>
-    ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-sb-more>⬇ Aur dikhao (${fmt(all.length - shown.length)} baaki)</button></div>` : ''}`;
+    ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-sb-more>⬇ Show more (${fmt(all.length - shown.length)} left)</button></div>` : ''}`;
   }
   /** Board ka shell — collapsed `<details>` taaki form upar hi rahe (employee link par bhi).
    *  `cfgOverride` sirf tests ke liye (asli flow `formCfg()` se aata hai). */
@@ -1955,16 +1955,16 @@ body.colorful .from-hdr { color: #166534; }
     const n = state.index && state.index.list ? state.index.list.length : 0;
     return `<section class="card tr-stock-card" id="tr-stock-card">
       <details class="tr-sb">
-        <summary><span class="tr-sb-sum"><b>📦 Sabhi agents ka stock · issuance</b>
-          <small class="dim">${n ? `${fmt(n)} agents · stock · pichhle mahine · is mahine (MTD) — search karo, row par click karo to agent seedha form me jud jaata hai` : 'data load ho raha hai…'}</small></span>
+        <summary><span class="tr-sb-sum"><b>📦 Stock of all agents · issuance</b>
+          <small class="dim">${n ? `${fmt(n)} agents · stock · last month · this month (MTD) — search, click a row to add the agent straight to the form` : 'loading data…'}</small></span>
           <span class="tr-sb-count" data-tr-sb-count>${fmt(n)}</span></summary>
         <div class="card-body">
           <div class="tr-sb-tools">
-            <input class="input tr-sb-search" data-tr-sb-search type="search" placeholder="🔎 Agent / ID / TL likho — sabka stock turant" value="${esc(state.stockBoard.q)}" autocomplete="off">
+            <input class="input tr-sb-search" data-tr-sb-search type="search" placeholder="🔎 Type Agent / ID / TL — stock of everyone instantly" value="${esc(state.stockBoard.q)}" autocomplete="off">
             <div class="tr-sb-chips" data-tr-sb-chips>${stockBoardChipsHtml()}</div>
           </div>
           <div data-tr-sb-body>${stockBoardTableHtml()}</div>
-          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ is mahine ka average per din · ye numbers sheet ke live data se hain (FF kal tak · GV aaj tak).</p>
+          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · ye numbers sheet ke live data se hain (FF kal tak · GV aaj tak).</p>
         </div>
       </details></section>`;
   }
@@ -1983,7 +1983,7 @@ body.colorful .from-hdr { color: #166534; }
   function pickFromBoard(val) {
     const row = state.rows.find((r) => !rowHasContent(r)) || null;
     if (row) { if (applyPick(row, val)) { renderForm(); const card = rootEl.querySelector(`[data-tr-row="${row.id}"]`); if (card) { const q = card.querySelector('.tr-qty'); if (q && q.focus) q.focus(); } } return; }
-    if (state.rows.length >= 40) { U.toast('Ek baar me max 40 agents — pehle submit karo', 'warn'); return; }
+    if (state.rows.length >= 40) { U.toast('Maximum 40 agents at a time — submit first', 'warn'); return; }
     const fresh = newRow();
     if (applyPick(fresh, val)) { state.rows.push(fresh); renderForm(); const cards = rootEl.querySelectorAll('.tr-agent-card'); const last = cards[cards.length - 1]; if (last) { const q = last.querySelector('.tr-qty'); if (q && q.focus) q.focus(); } }
   }
@@ -2108,7 +2108,7 @@ body.colorful .from-hdr { color: #166534; }
     const total = isFastag() ? rowTotal(row) : 0;
     const errs = state.errs[row.id] || {};
     const errList = Object.values(errs).filter(Boolean);
-    const qtyRows = CLASS_LIST.map((c) => `<label class="tr-qty-row" data-tr-row-cls="${c.toLowerCase()}" title="${esc(CLASS_LABEL[c])} — kitni tags chahiye (0 ya khaali = nahi chahiye)">
+    const qtyRows = CLASS_LIST.map((c) => `<label class="tr-qty-row" data-tr-row-cls="${c.toLowerCase()}" title="${esc(CLASS_LABEL[c])} — how many tags are needed (0 or empty = not needed)">
         <span class="tr-qty-cls"><span class="badge-vc ${c.toLowerCase()}">${c}</span><small>${esc(CLASS_DESC(c))}</small></span>
         <div class="tr-qty-right">
           <div class="tr-qty-quick" data-tr-cls="${c}">
@@ -2123,22 +2123,22 @@ body.colorful .from-hdr { color: #166534; }
       <div class="tr-agent-head">
         <span class="tr-agent-num">🧑 Agent ${i + 1}</span>
         <span class="tr-agent-total"><b data-tr-agent-total>${fmt(total)}</b> ${isFastag() ? "tags" : "FASTags"}</span>
-        ${state.rows.length > 1 ? `<button type="button" class="btn small" data-tr-del="${row.id}" title="Is agent ko form se hatao">✕ Hatao</button>` : ''}
+        ${state.rows.length > 1 ? `<button type="button" class="btn small" data-tr-del="${row.id}" title="Is agent ko form se hatao">✕ Remove</button>` : ''}
       </div>
       <div class="tr-agent-grid">
         <div class="tr-agent-info">
           <label class="field"><span class="dim small">Agent ID / Naam *</span>
             <div class="tr-search-wrap">
-              <input class="input tr-agent${badCls(row.id, 'agent')}" data-tr-field="agent" value="${esc(rec ? rec.name : (row.name || row.agentId))}" placeholder="Agent ID / Naam search karo…" autocomplete="off">
+              <input class="input tr-agent${badCls(row.id, 'agent')}" data-tr-field="agent" value="${esc(rec ? rec.name : (row.name || row.agentId))}" placeholder="Search Agent ID / Name…" autocomplete="off">
               <div class="tr-suggest" data-tr-suggest hidden></div>
             </div></label>
           <div class="tr-row-meta">${agentMetaHtml(row)}</div>
           <div class="tr-tl-slot">${tlPanelHtml(row)}</div>
           <div class="tr-contact-grid">
             <label class="field tr-span-all"><span class="dim small">🚚 Dispatch name${row.isTl ? ' *' : ''}</span>
-              <input class="input${badCls(row.id, 'dispatchName')}" data-tr-a="dispatchName" maxlength="120" placeholder="Jis naam par dispatch karna hai (khaali = agent ka naam)" autocomplete="off" value="${esc(row.dispatchName)}"></label>
+              <input class="input${badCls(row.id, 'dispatchName')}" data-tr-a="dispatchName" maxlength="120" placeholder="Name to dispatch to (empty = agent name)" autocomplete="off" value="${esc(row.dispatchName)}"></label>
             ${row.isTl ? `<label class="field tr-span-all"><span class="dim small">🔗 FASTag Mapping Name / ID * <small class="dim">(zaroori — TL ke FASTag jis agent naam/ID par map hain; sheet me TL ke agent name ki jagah yahi jayega)</small></span>
-              <div class="tr-search-wrap"><input class="input${badCls(row.id, 'mapName')}" data-tr-map maxlength="140" placeholder="Agent ID ya naam likho — dropdown se chuno" autocomplete="off" value="${esc(mapText(row))}"><div class="tr-suggest" data-tr-map-suggest hidden></div></div></label>` : ''}
+              <div class="tr-search-wrap"><input class="input${badCls(row.id, 'mapName')}" data-tr-map maxlength="140" placeholder="Type the Agent ID or name — pick from the dropdown" autocomplete="off" value="${esc(mapText(row))}"><div class="tr-suggest" data-tr-map-suggest hidden></div></div></label>` : ''}
             <label class="field"><span class="dim small">📱 Mobile number${askMobile ? ' *' : ''}</span>
               <input class="input${badCls(row.id, 'mobile')}" data-tr-a="mobile" inputmode="tel" maxlength="16" placeholder="10 digit mobile" autocomplete="off" value="${esc(row.mobile)}"></label>
             <label class="field"><span class="dim small">📮 Pincode${askAddress ? ' *' : ''}</span>
@@ -2153,7 +2153,7 @@ body.colorful .from-hdr { color: #166534; }
               <input class="input mono" data-tr-a="lastBarcode" inputmode="numeric" maxlength="30" placeholder="608116-011-0558331" autocomplete="off" value="${esc(row.lastBarcode || '')}"></label>
             <div class="tr-span-all tr-bc-range-box" data-tr-bc-box="${row.id}">${barcodeRangeHtml(row)}</div></div>` : ''}
           <div class="tr-contact-slot" data-tr-suggest-slot>${contactSuggestHtml(row)}</div>
-          ${row.fromBook ? '<p class="dim small tr-book-note">📇 Pichli request / Address book se purana mobile-address auto-fill hua — submit se pehle ek baar check kar lo.</p>' : ''}
+          ${row.fromBook ? '<p class="dim small tr-book-note">📇 Old mobile-address was auto-filled from the previous request / Address book — please check it once before submitting.</p>' : ''}
           ${errList.length ? `<ul class="tr-err-list">${errList.map((m) => `<li>⚠️ ${esc(m)}</li>`).join('')}</ul>` : ''}
           <div class="tr-agent-summary-below-address">${agentGroupSummaryHtml(rec)}</div>
         </div>
@@ -2191,28 +2191,28 @@ body.colorful .from-hdr { color: #166534; }
       ${employeeCardHtml()}
       ${stockBoardHtml()}
       <section class="card tr-agents-card"><div class="card-head"><h3>🧑‍🤝‍🧑 Agent request <span class="count" data-tr-agents>${fmt(state.rows.length)} agent${state.rows.length === 1 ? '' : 's'}</span></h3>
-        <div class="card-right dim">Har agent: naam · mobile · address · pincode · ${isFastag() ? 'class-wise FASTag qty (0/khaali = nahi chahiye)' : 'item details'} · total <b data-tr-total>${fmt(isFastag() ? grandTotal() : 0)}</b> tags</div></div>
+        <div class="card-right dim">Har agent: naam · mobile · address · pincode · ${isFastag() ? 'class-wise FASTag qty (0/empty = not needed)' : 'item details'} · total <b data-tr-total>${fmt(isFastag() ? grandTotal() : 0)}</b> tags</div></div>
         <div class="card-body">
           <div class="tr-rows">${state.rows.map(agentCardHtml).join('')}</div>
           <div class="tr-add-row"><button type="button" class="btn tr-add-btn" data-tr-act="add">➕ Add new agent</button>
             <span class="dim small">Ek aur agent ki request? Naya block khul jayega.</span></div>
           <div class="tr-form-extra">
             ${cfg.askCourier === false ? '' : `<label class="field"><span class="dim small">🚚 Courier (optional — label par chhapta hai)</span>
-              <select class="input" data-tr-field="courier"><option value="" ${state.courier ? '' : 'selected'}>🚚 courier chuno…</option>${courierOptions().map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(state.courier || '').toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
+              <select class="input" data-tr-field="courier"><option value="" ${state.courier ? '' : 'selected'}>🚚 select courier…</option>${courierOptions().map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(state.courier || '').toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
             <div class="field tr-items-field"><span class="dim small">📦 Items <small>(select one or more)</small></span>
               <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
             ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — fill in the class-wise quantity for each agent below${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
             ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device ka serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device ka naam" maxlength="120"></label>` : ''}
             ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="Kya material hai? Jaise printer, cable, scanner..." maxlength="200"></label>` : ''}
             ${cfg.askNote === false ? '' : `<label class="field tr-note-field"><span class="dim small">Note (optional — admin ke liye)</span>
-              <input class="input" data-tr-field="note" value="${esc(state.note)}" placeholder="e.g. urgent — kal dispatch chahiye" maxlength="300"></label>`}
+              <input class="input" data-tr-field="note" value="${esc(state.note)}" placeholder="e.g. urgent — need dispatch tomorrow" maxlength="300"></label>`}
           </div>
         </div></section>
       ${dupWarningHtml()}
       <div class="tr-submit-bar">
         <div class="tr-submit-sum"><b data-tr-total2>${fmt(isFastag() ? grandTotal() : 0)}</b> ${isFastag() ? "tags" : "FASTags"} · <b data-tr-filled>${fmt(filledCount())}</b> agent</div>
         <button type="button" class="btn" data-tr-act="clear">🧹 Clear</button>
-        <button type="button" class="btn primary tr-send-btn" data-tr-act="send" ${busy ? 'disabled' : ''}>${busy ? '⏳ Bhej rahe hain…' : '📤 Request submit karo'}</button>
+        <button type="button" class="btn primary tr-send-btn" data-tr-act="send" ${busy ? 'disabled' : ''}>${busy ? '⏳ Sending…' : '📤 Submit request'}</button>
       </div>
       <p class="dim small">🔎 On submit, the system checks the agent's <b>stock</b>, <b>last month</b> and <b>current month</b> issuance (VC4+VC20 · VC5+ separately) from the sheet and sends it to the admin. Each agent's request is created separately — check the status in the <b>🔎 Status</b> tab with the agent's mobile number.</p>`;
     rootEl.querySelectorAll('.tr-agent-card').forEach(bindAgentCard);
@@ -2249,10 +2249,10 @@ body.colorful .from-hdr { color: #166534; }
             const day = Math.max(1, new Date().getDate()), avg = num(rec.cur) > 0 ? num(rec.cur) / day : num(rec.last) > 0 ? num(rec.last) / 30 : 0, stock = num(rec.stock);
             const d0 = avg > 0 ? stock / avg : null, d1 = avg > 0 ? (stock + req) / avg : null;
             let msg = '', tone = '';
-            if (avg > 0 && d0 >= 20) { tone = '#b45309'; msg = `⚠️ ${esc(rec.name)} ke paas pehle se ${fmt(stock)} tags (~${fmt(Math.round(d0))} din ka). ${fmt(req)} aur milke ~${fmt(Math.round(d1))} din — zyada ho sakta hai.`; }
-            else if (avg > 0 && d1 > 45) { tone = '#b45309'; msg = `⚠️ Stock ${fmt(stock)} + ${fmt(req)} = ~${fmt(Math.round(d1))} din ka — itna zyada chahiye?`; }
-            else if (stock === 0 && avg > 0) { tone = '#b91c1c'; msg = `🔴 ${esc(rec.name)} ka stock 0 hai (roz ~${fmt(Math.round(avg))} issue) — bhejna sahi hai.`; }
-            else if (avg > 0 && d0 < 5) { tone = '#b91c1c'; msg = `🟠 Stock sirf ~${fmt(Math.round(d0 * 10) / 10, 1)} din ka bacha hai — bhejna sahi hai.`; }
+            if (avg > 0 && d0 >= 20) { tone = '#b45309'; msg = `⚠️ ${esc(rec.name)} already has ${fmt(stock)} tags (~${fmt(Math.round(d0))} days). With ${fmt(req)} more it will be ~${fmt(Math.round(d1))} days — may be too much.`; }
+            else if (avg > 0 && d1 > 45) { tone = '#b45309'; msg = `⚠️ Stock ${fmt(stock)} + ${fmt(req)} = ~${fmt(Math.round(d1))} days worth — is this much needed?`; }
+            else if (stock === 0 && avg > 0) { tone = '#b91c1c'; msg = `🔴 ${esc(rec.name)} ka stock is 0 (~${fmt(Math.round(avg))} issued daily) — sending is right.`; }
+            else if (avg > 0 && d0 < 5) { tone = '#b91c1c'; msg = `🟠 Stock is only ~${fmt(Math.round(d0 * 10) / 10, 1)} days worth — sending is right.`; }
             if (msg) { sw.innerHTML = msg; sw.style.cssText = `margin-top:6px;padding:6px 10px;border-radius:8px;background:#fffbeb;color:${tone};font-weight:700`; sw.hidden = false; } else { sw.hidden = true; sw.textContent = ''; }
           }
         }
@@ -2389,16 +2389,16 @@ body.colorful .from-hdr { color: #166534; }
           <b>${esc(o.name || (rec && rec.name) || row.name || '')}</b>${o.agentId ? `<span class="dim small">#${esc(o.agentId)}</span>` : ''}
           ${o.tl ? `<span class="dim small">· TL ${esc(o.tl)}</span>` : ''}
           <span style="font-size:10.5px;font-weight:800;color:#fff;background:${MCOL[o.match] || '#64748b'};border-radius:999px;padding:1px 8px">${esc(o.match === 'Naam' ? 'Naam match' : o.match === 'Mobile' ? 'Mobile match' : 'ID match')}</span>
-          ${o.isDefault ? '<span style="font-size:10.5px;font-weight:800;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:1px 8px">⭐ Default — apne aap fill</span>' : ''}
+          ${o.isDefault ? '<span style="font-size:10.5px;font-weight:800;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:1px 8px">⭐ Default — auto-filled</span>' : ''}
         </div>
         <div style="margin:6px 0 0 24px;font-size:13px;line-height:1.45;word-break:break-word">
-          ${o.mobile ? `<div>📱 <b>${esc(o.mobile)}</b></div>` : '<div class="dim small">📱 mobile nahi mila</div>'}
+          ${o.mobile ? `<div>📱 <b>${esc(o.mobile)}</b></div>` : '<div class="dim small">📱 mobile not found</div>'}
           ${o.address ? `<div>🏠 ${esc(o.address)}</div>` : ''}${o.pincode ? `<div>📮 <b>${esc(o.pincode)}</b></div>` : ''}
           <div class="dim small">${esc(o.source || '')}${o.at ? ' · ' + esc(when(o.at)) : ''}</div>
         </div></label>`).join('');
     ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--card,#fff);color:inherit;border-radius:16px;padding:16px;max-width:560px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.35)">
-      <h3 style="margin:0 0 2px">📍 ${options.length > 1 ? `${options.length} address mile — konsa bharna hai?` : 'Address mila — sahi hai?'}</h3>
-      <p class="dim small" style="margin:0 0 10px">Google sheet (Agents Address) + pichli requests me naam / ID / mobile se dhunda. ${options.length > 1 ? 'Naam same hai par address ya mobile alag — apna sahi wala chuno.' : ''} ⭐ wala pehle se selected hai.</p>
+      <h3 style="margin:0 0 2px">📍 ${options.length > 1 ? `${options.length} addresses found — which one should be filled?` : 'Address found — is it correct?'}</h3>
+      <p class="dim small" style="margin:0 0 10px">Google sheet (Agents Address) + pichli requests me naam / ID / mobile se dhunda. ${options.length > 1 ? 'Same name but different address or mobile — choose the right one.' : ''} ⭐ wala pehle se selected hai.</p>
       <div data-ca-list>${cards}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap">
         <button type="button" class="btn" data-ca="no">Nahi, khud bharunga</button>
@@ -2491,14 +2491,14 @@ body.colorful .from-hdr { color: #166534; }
           const [ch, nameKey] = val.slice(wantMap ? 6 : 3).split('|');
           const g = idx_tl(ch, nameKey);
           close();
-          if (!g) { U.toast('TL data nahi mila', 'warn'); return; }
+          if (!g) { U.toast('TL data not found', 'warn'); return; }
           row.isTl = true; row.tlFilter = ''; row.agentId = ''; row.name = g.name; row.tl = g.name; row.channel = g.channel;
           // Agent/TL change means contact belongs to the previous selection — clear it immediately.
           row.mobile = ''; row.dispatchName = ''; row.address = ''; row.pincode = ''; row.mapName = ''; row.mapId = ''; row.mapText = null;
           row.fromBook = false; row.contactManual = false; row.addressSource = '';
           if (state.errs[row.id]) delete state.errs[row.id].agent;
           rerenderCard(wantMap ? '[data-tr-map]' : '[data-tr-a="dispatchName"]');
-          U.toast(`👥 TL ${g.name} ka poora data neeche hai — dispatch name bharo ya uska koi agent chuno`, 'info');
+          U.toast(`👥 TL ${g.name} full data is below — enter a dispatch name or choose one of its agents`, 'info');
           return;
         }
         close();
@@ -2552,7 +2552,7 @@ body.colorful .from-hdr { color: #166534; }
         else if (e.key === 'Escape') close();
       });
     }
-    // "Kya ye agent hai?" chip + TL filter clear (meta line dobara banti hai — delegation)
+    // "Is this the agent?" chip + TL filter clear (meta line dobara banti hai — delegation)
     card.addEventListener('click', (e) => {
       // 📇 Purana address chip — ek click me purana mobile · address · pincode bhar do.
       const fillOld = e.target.closest ? e.target.closest('[data-tr-fill-old]') : null;
@@ -2565,7 +2565,7 @@ body.colorful .from-hdr { color: #166534; }
         row.fromBook = true; row.contactManual = true; row.addressSource = s.source === 'Address' ? 'Address' : 'Request';
         ['mobile', 'address', 'pincode'].forEach((f) => { if (state.errs[row.id]) delete state.errs[row.id][f]; });
         rerenderCard('[data-tr-a="address"]');
-        U.toast('📇 Purana address bhar diya — submit se pehle ek baar check kar lo', 'ok');
+        U.toast('📇 Old address was filled in — please check it once before submitting', 'ok');
         return;
       }
       const guess = e.target.closest ? e.target.closest('[data-tr-guess]') : null;
@@ -2773,7 +2773,7 @@ body.colorful .from-hdr { color: #166534; }
     }));
     const act = (name, fn) => { const b = root.querySelector(`[data-tr-act="${name}"]`); if (b) b.addEventListener('click', fn); };
     act('add', () => {
-      if (state.rows.length >= 40) { U.toast('Ek baar me max 40 agents — baaki agli request me bhejo', 'warn'); return; }
+      if (state.rows.length >= 40) { U.toast('Maximum 40 agents at a time — send the rest in the next request', 'warn'); return; }
       state.rows.push(newRow());
       renderForm();
       const cards = rootEl.querySelectorAll('.tr-agent-card');
@@ -2785,7 +2785,7 @@ body.colorful .from-hdr { color: #166534; }
       }
     });
     act('clear', () => {
-      if (filledCount() && !window.confirm('Poora form khaali kar dein? (employee naam bana rahega)')) return;
+      if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
       clearDraft(); state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
@@ -2843,39 +2843,39 @@ body.colorful .from-hdr { color: #166534; }
     const errs = {};
     let first = null;
     const mark = (rowId, field, msg) => { (errs[rowId] = errs[rowId] || {})[field] = msg; if (!first) first = { rowId, field }; };
-    if (clean(state.employee.name).length < 2) mark('employee', 'name', 'Employee name zaroori hai (kam se kam 2 akshar)');
+    if (clean(state.employee.name).length < 2) mark('employee', 'name', 'Employee name is required (at least 2 characters)');
     if (hasItem('Biomatric Device')) {
-      if (clean(state.serialNumber).length < 2) mark('item', 'serialNumber', 'Biometric device ka serial number likho');
-      if (clean(state.deviceName).length < 2) mark('item', 'deviceName', 'Device name likho');
+      if (clean(state.serialNumber).length < 2) mark('item', 'serialNumber', 'Enter the biometric device serial number');
+      if (clean(state.deviceName).length < 2) mark('item', 'deviceName', 'Enter the device name');
     }
-    if (hasItem('Matarial') && clean(state.materialDescription).length < 2) mark('item', 'materialDescription', 'Material ka naam / details likho');
+    if (hasItem('Matarial') && clean(state.materialDescription).length < 2) mark('item', 'materialDescription', 'Enter the material name / details');
     if (!isFastag() && !state.rows.some((r) => String(r.name || r.agentId || '').trim() || digits(r.mobile) || clean(r.address))) mark(state.rows[0].id, 'agent', 'Device / material request ke liye agent ya delivery details bharein');
     const filled = state.rows.filter(rowHasContent);
     if (!filled.length) mark(state.rows[0].id, 'agent', isFastag() ? 'Kam se kam ek agent ka naam + qty bharo' : 'Device / material request ke liye agent ya delivery details bharein');
     const seen = new Map();
     filled.forEach((row) => {
       const n = state.rows.indexOf(row) + 1;
-      if (String(row.name || row.agentId || '').trim().length < 2) mark(row.id, 'agent', 'Agent ka naam / ID likho (dropdown se chuno)');
-      if (row.isTl && clean(row.dispatchName).length < 2) mark(row.id, 'dispatchName', 'TL ke naam par request hai — Dispatch name (jisko tag bhejna hai) zaroori hai');
-      if (row.isTl) { const m = resolveMap(row); if (!m.name && !m.id) mark(row.id, 'mapName', 'TL ke liye FASTag Mapping Name / ID chuno ya likho'); }
+      if (String(row.name || row.agentId || '').trim().length < 2) mark(row.id, 'agent', 'Enter the agent name / ID (pick from the dropdown)');
+      if (row.isTl && clean(row.dispatchName).length < 2) mark(row.id, 'dispatchName', 'The request is in the TL name — Dispatch name (who the tags are sent to) is required');
+      if (row.isTl) { const m = resolveMap(row); if (!m.name && !m.id) mark(row.id, 'mapName', 'Select or enter the FASTag Mapping Name / ID for the TL'); }
       const mob = digits(row.mobile);
       const staffForm = isAdmin() && !isPublic();   // admin ke liye mobile / address / pincode optional
-      if (((!staffForm && cfg.askMobile !== false) || mob) && (mob.length < 10 || mob.length > 13)) mark(row.id, 'mobile', 'Agent ka 10 digit mobile number daalo');
+      if (((!staffForm && cfg.askMobile !== false) || mob) && (mob.length < 10 || mob.length > 13)) mark(row.id, 'mobile', 'Enter the agent 10-digit mobile number');
       if (cfg.askAddress !== false && !staffForm) {
-        if (clean(row.address).length < 8) mark(row.id, 'address', 'Agent ka full address likho (house / street / area / city)');
-        if (!/^\d{6}$/.test(digits(row.pincode))) mark(row.id, 'pincode', '6 digit pincode daalo');
-      } else if (row.pincode && !/^\d{6}$/.test(digits(row.pincode))) mark(row.id, 'pincode', 'Pincode 6 digit ka hona chahiye');
-      if (onlyFastag() && !rowTotal(row)) mark(row.id, 'qty', 'Kam se kam ek class me qty daalo');
+        if (clean(row.address).length < 8) mark(row.id, 'address', 'Enter the agent full address (house / street / area / city)');
+        if (!/^\d{6}$/.test(digits(row.pincode))) mark(row.id, 'pincode', 'Enter a 6-digit pincode');
+      } else if (row.pincode && !/^\d{6}$/.test(digits(row.pincode))) mark(row.id, 'pincode', 'Pincode must be 6 digits');
+      if (onlyFastag() && !rowTotal(row)) mark(row.id, 'qty', 'Enter qty in at least one class');
       const rec = exactAgent(row);
       const key = rec ? (rec.key || `${rec.channel}|${norm(rec.name)}`) : `?|${norm(row.name || row.agentId)}`;
       if (isFastag() && String(row.name || row.agentId || '').trim()) {
-        if (seen.has(key)) mark(row.id, 'agent', `Ye agent upar (Agent ${seen.get(key)}) me pehle se hai — wahi qty badha do`);
+        if (seen.has(key)) mark(row.id, 'agent', `This agent is already above (Agent ${seen.get(key)}) — increase the qty there`);
         else seen.set(key, n);
       }
     });
     const classRows = isFastag() ? filled.reduce((s, r) => s + CLASS_LIST.filter((c) => num(r.q[c]) > 0).length, 0) : 0;
     const maxRows = Math.min(150, Math.max(5, Number(cfg.maxRows) || 60));
-    if (classRows > maxRows && !first) mark(filled[filled.length - 1].id, 'qty', `Ek baar me max ${maxRows} class-rows — kuch agents agli request me bhejo`);
+    if (classRows > maxRows && !first) mark(filled[filled.length - 1].id, 'qty', `Maximum ${maxRows} class-rows at a time — send some agents in the next request`);
     state.errs = errs;
     return first;
   }
@@ -3072,20 +3072,20 @@ body.colorful .from-hdr { color: #166534; }
   function isTransientErr(e) { const m = String((e && (e.message || e.error)) || e || ''); const st = Number(e && (e.status || e.code)) || 0; return st === 429 || st >= 500 || /429|50\d|busy|timeout|timed out|fetch|network|failed to|abort|offline|load failed/i.test(m); }
   function friendlyErr(e) {
     const m = String((e && (e.message || e.error)) || e || '').trim(); const st = Number(e && (e.status || e.code)) || 0;
-    if (st === 429 || /429/.test(m)) return 'Server abhi busy hai — 10 second baad "Dobara koshish" dabao. (Aapki details safe hain)';
-    if (st === 401 || st === 403 || /unauthor|forbidden|login|session/i.test(m)) return 'Login / permission ka issue — page refresh karke dobara login karo, phir bhejo.';
-    if (st >= 500 || /50\d/.test(m)) return 'Server me temporary dikkat — thodi der baad dobara koshish karo. (Details safe hain)';
-    if (/fetch|network|offline|failed to|load failed|abort|timeout|timed out/i.test(m) || !m) return 'Internet / network problem — connection check karke dobara koshish karo. (Details safe hain)';
+    if (st === 429 || /429/.test(m)) return 'Server is busy right now — press "Retry" after 10 seconds. (Your details are safe)';
+    if (st === 401 || st === 403 || /unauthor|forbidden|login|session/i.test(m)) return 'Login / permission issue — refresh the page, log in again, then send.';
+    if (st >= 500 || /50\d/.test(m)) return 'Temporary server problem — try again in a little while. (Your details are safe)';
+    if (/fetch|network|offline|failed to|load failed|abort|timeout|timed out/i.test(m) || !m) return 'Internet / network problem — check your connection and try again. (Your details are safe)';
     return m;
   }
   async function submit() {
     if (state.busy) return;
-    if (!isPublic() && !(FF.auth && FF.auth.can && FF.auth.can('tagRequest'))) { U.toast('Is page ka access nahi hai', 'err'); return; }
+    if (!isPublic() && !(FF.auth && FF.auth.can && FF.auth.can('tagRequest'))) { U.toast('You do not have access to this page', 'err'); return; }
     const first = validateForm();
     if (first) {
       renderForm();
       const n = Object.values(state.errs).reduce((s, e) => s + Object.keys(e || {}).length, 0);
-      U.toast(`⚠️ ${n} jagah details adhoori hain — laal box dekho`, 'err');
+      U.toast(`⚠️ ${n} places have incomplete details — check the red boxes`, 'err');
       const card = first.rowId === 'employee' ? rootEl.querySelector('#tr-employee-card') : first.rowId === 'item' ? rootEl.querySelector('.tr-form-extra') : rootEl.querySelector(`[data-tr-row="${first.rowId}"]`);
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const sel = first.rowId === 'employee' ? '[data-tr-emp="name"]' : first.rowId === 'item' ? `[data-tr-field="${first.field}"]` : first.field === 'agent' ? '.tr-agent' : first.field === 'qty' ? '.tr-qty' : `[data-tr-a="${first.field}"]`;
@@ -3131,7 +3131,7 @@ body.colorful .from-hdr { color: #166534; }
       let out, lastE = null;
       for (let at = 0; at < 5; at++) {
         try { out = await api(path, 'POST', payload); lastE = null; break; }
-        catch (e) { lastE = e; if (!isTransientErr(e) || at === 4) break; setBtn(`📤 Sending… (dobara koshish ${at + 1}/4)`); await new Promise((r) => setTimeout(r, 1200 * (at + 1))); }
+        catch (e) { lastE = e; if (!isTransientErr(e) || at === 4) break; setBtn(`📤 Sending… (retrying ${at + 1}/4)`); await new Promise((r) => setTimeout(r, 1200 * (at + 1))); }
       }
       if (lastE) throw lastE;
       state.submitKey = ''; // success means the next intentional request gets a fresh key
@@ -3151,22 +3151,22 @@ body.colorful .from-hdr { color: #166534; }
           warnings: (out && out.warnings) || [], employee: payload.employee.name
         };
         state.view = 'done';
-        U.toast(`📤 ${reqs.length} agent ki request bhej di gayi`, 'ok');
+        U.toast(`📤 ${reqs.length} agent request(s) sent`, 'ok');
       } else {
         state.requestsAt = 0;
         state.view = 'requests';
         state.filter = { status: 'all', q: '' };
-        U.toast(`📤 ${reqs.length || 1} agent ki tag request admin ko chali gayi — status yahin dikhega`, 'ok');
+        U.toast(`📤 ${reqs.length || 1} agent tag request(s) went to the admin — the status will show here`, 'ok');
       }
       renderRoot();
       popSuccess(payload, out);
     } catch (err) {
       state.busy = '';
       const why = friendlyErr(err);
-      U.toast('Request nahi gayi: ' + why, 'err');
+      U.toast('Request was not sent: ' + why, 'err');
       popError(why, () => submit());
       const b = rootEl.querySelector('[data-tr-act="send"]');
-      if (b) { b.disabled = false; b.textContent = '📤 Request submit karo'; }
+      if (b) { b.disabled = false; b.textContent = '📤 Submit request'; }
     }
   }
 
@@ -3188,14 +3188,14 @@ body.colorful .from-hdr { color: #166534; }
       </tbody></table></div>` : ''}
       <div class="btn-row" style="margin-top:12px;justify-content:center">
         <button class="btn primary" data-tr-act="again">➕ Naya request banao</button>
-        <button class="btn" data-tr-act="check-status">🔎 Status dekho</button>
+        <button class="btn" data-tr-act="check-status">🔎 View status</button>
         <button class="btn" data-tr-act="copy-summary" title="Copy a short summary to share">📋 Copy summary</button>
         <button class="btn" data-tr-act="wa-summary">💬 WhatsApp</button>
       </div>
-      ${dup ? `<div class="notice amber" style="margin-top:10px">🔁 Note: ${fmt(dup.count || 0)} agent ki request pehle se active thi — admin ko 🔁 mark ke saath dikhegi, taaki duplicate dispatch na ho.</div>` : ''}
+      ${dup ? `<div class="notice amber" style="margin-top:10px">🔁 Note: ${fmt(dup.count || 0)} agent already had an active request — the admin will see it with a 🔁 mark so there is no duplicate dispatch.</div>` : ''}
       <p class="dim small" style="margin-top:10px">Status ke stage: ⏳ Pending → ✅ Approved → 🚚 Dispatched (ya ⛔ Rejected). Admin status badalte hi Status tab me dikh jaata hai.</p>
     </div></section>`;
-    body.querySelectorAll('[data-tr-copy-id]').forEach((b) => b.addEventListener('click', () => U.copyText(b.dataset.trCopyId).then((ok) => U.toast(ok ? '📋 Request ID copy ho gayi' : 'Copy nahi hua', ok ? 'ok' : 'warn'))));
+    body.querySelectorAll('[data-tr-copy-id]').forEach((b) => b.addEventListener('click', () => U.copyText(b.dataset.trCopyId).then((ok) => U.toast(ok ? '📋 Request ID copied' : 'Copy failed', ok ? 'ok' : 'warn'))));
     const act = (name, fn) => { const b = body.querySelector(`[data-tr-act="${name}"]`); if (b) b.addEventListener('click', fn); };
     act('again', () => { state.done = null; state.view = 'form'; renderRoot(); });
     const summaryText = () => [`Tag request sent${d.employee ? ' by ' + d.employee : ''}`, ...reqs.map((r) => `• ${r.agentName || 'Agent'} — ${(r.classes || []).map((c) => `${c.cls}×${c.qty}`).join(', ')} (${fmt(r.total)} tags) · ID ${r.id}`), `Total: ${fmt(batch.total || reqs.reduce((s, r) => s + num(r.total), 0))} tags`].join('\n');
@@ -3236,7 +3236,7 @@ body.colorful .from-hdr { color: #166534; }
       ${s.courier ? `<div class="small" style="margin-top:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span>🚚 Courier: <b>${esc(s.courier)}</b>${s.status === 'dispatched' ? '' : ' <span class="dim">(dispatch par isi se jayega)</span>'}</span>${trackBtn}</div>` : ''}
       <div class="dim small">📅 ${esc(longDate(s.at))} · ${esc(ago(s.at))} · 📦 Items: <b>${esc(itemLabel(s.itemName))}</b>${s.employeeName ? ` · 👤 employee: ${esc(s.employeeName)}` : (s.byName ? ` · 👤 entry: ${esc(s.byName)}` : '')} ${s.no ? '' : ` · <span class="mono">${esc(s.id)}</span>`}${s.sheetSynced ? ' · 📗 sheet entry' : ''}</div>
       ${s.adminNote ? `<div class="notice green" style="margin-top:8px">💬 Admin note: ${esc(s.adminNote)}</div>` : ''}
-      ${isPublic() && (s.classes || []).length ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${(s.status || 'pending') === 'pending' ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}" title="Pending request ki quantity badlo">✏️ Edit</button>` : ''}<button type="button" class="btn small" data-tr-again="${esc(s.id)}" title="Fill the form again with this request's agent and quantities">🔁 Request again</button></div>
+      ${isPublic() && (s.classes || []).length ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${(s.status || 'pending') === 'pending' ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}" title="Change the quantity of the pending request">✏️ Edit</button>` : ''}<button type="button" class="btn small" data-tr-again="${esc(s.id)}" title="Fill the form again with this request's agent and quantities">🔁 Request again</button></div>
       <div class="tr-edit-host" data-tr-edit-host="${esc(s.id)}"></div>` : ''}
     </div>`;
   }
@@ -3326,13 +3326,13 @@ body.colorful .from-hdr { color: #166534; }
     if (!isPublic()) return '';   // shared employee link: token optional, all link requests are visible
     const refresh = '<button class="btn small" data-tr-emp-refresh>↻ Refresh</button>';
     if (!state.employeeSummary) {
-      return `<div class="tr-es-head">${compact ? '<div></div>' : '<div><b>👤 Meri requests</b><small class="dim">Aapki bheji hui requests ka status yahan dikhega.</small></div>'}${refresh}</div><div class="dim small">Request history load ho rahi hai…</div>`;
+      return `<div class="tr-es-head">${compact ? '<div></div>' : '<div><b>👤 Meri requests</b><small class="dim">Aapki bheji hui requests ka status yahan dikhega.</small></div>'}${refresh}</div><div class="dim small">Loading request history…</div>`;
     }
     const summary = state.employeeSummary;
     const history = employeeStatusHistoryHtml(summary, state.employeeHistoryFilter, state.employeeHistoryPage);
     state.employeeHistoryFilter = history.filter;
     state.employeeHistoryPage = history.page;
-    return `<div class="tr-es-head">${compact ? '<div></div>' : '<div><b>👤 Meri sabhi requests</b><small class="dim">All / status par click karke request dekhein.</small></div>'}${refresh}</div>
+    return `<div class="tr-es-head">${compact ? '<div></div>' : '<div><b>👤 All my requests</b><small class="dim">All / status par click karke request dekhein.</small></div>'}${refresh}</div>
       <div class="tr-es-tags"><span>🏷️ Requested tags <b>${fmt(summary.requestedTags || 0)}</b></span><span>✅ Approved tags <b>${fmt(summary.approvedTags || 0)}</b></span></div>
       ${history.html}`;
   }
@@ -3343,7 +3343,7 @@ body.colorful .from-hdr { color: #166534; }
   /** Form tab ke collapsed panel ki summary line — counts band panel me bhi dikhte hain, taaki employee ko
    *  pata chale ki uski kitni request kis status me hai (ek click me poori list). */
   function employeeHistoryChipsHtml(summary) {
-    if (!summary) return '<span class="tr-emp-chips-loading dim">load ho raha hai…</span>';
+    if (!summary) return '<span class="tr-emp-chips-loading dim">loading…</span>';
     return EMPLOYEE_STATUS_FILTERS.map((item) =>
       `<span class="tr-emp-chip tr-emp-chip-${item.key}">${item.label} <b>${fmt(employeeStatusCount(summary, item.key))}</b></span>`).join('');
   }
@@ -3395,11 +3395,11 @@ body.colorful .from-hdr { color: #166534; }
         const btn = ev.currentTarget, msg = host.querySelector('[data-tr-edit-msg]');
         const classQty = {};
         host.querySelectorAll('[data-tr-edit-cls]').forEach((inp) => { const v = String(inp.value || '').trim(); if (v !== '' || have.has(inp.dataset.trEditCls)) classQty[inp.dataset.trEditCls] = Math.max(0, Math.round(num(v))); });
-        if (!Object.values(classQty).some((v) => v > 0)) { msg.textContent = 'Kam se kam ek class me quantity daalo.'; return; }
-        btn.disabled = true; msg.textContent = 'Save ho raha hai…';
+        if (!Object.values(classQty).some((v) => v > 0)) { msg.textContent = 'Enter quantity in at least one class.'; return; }
+        btn.disabled = true; msg.textContent = 'Saving…';
         try {
           await publicApi('/api/public/tag-request/edit', 'POST', { id, classQty, editedBy: (state.employee && state.employee.name) || '' });
-          U.toast('✅ Request update ho gayi', 'ok');
+          U.toast('✅ Request updated', 'ok');
           state.employeeSummary = null;
           await loadEmployeeSummary(true);
           repaint();
@@ -3450,7 +3450,7 @@ body.colorful .from-hdr { color: #166534; }
     if (!state.employeeSummary) {
       body.innerHTML = `<section class="card tr-employee-summary">
         <div class="card-head"><h3>👤 Meri requests</h3><button class="btn small" data-tr-emp-refresh>↻ Refresh</button></div>
-        <div class="card-body"><div class="dim">Request history load ho rahi hai…</div></div>
+        <div class="card-body"><div class="dim">Loading request history…</div></div>
       </section>`;
       bindEmployeeHistory(body, renderPublicEmployeeRequests);
       loadEmployeeSummary().then(() => { if (rootEl && rootEl.isConnected && state.view === 'requests') renderPublicEmployeeRequests(); });
@@ -3484,12 +3484,12 @@ body.colorful .from-hdr { color: #166534; }
         ${employeeSummaryHtml()}
         <div class="tr-status-row">
           <input class="input" id="tr-status-id" inputmode="tel" autocomplete="off" placeholder="Agent mobile (10 digit) ya Request ID" value="${esc(st.q || '')}">
-          <button class="btn primary" data-tr-act="find" ${st.busy ? 'disabled' : ''}>${st.busy ? '⏳ Dhoondh rahe hain…' : '🔎 Status dekho'}</button>
+          <button class="btn primary" data-tr-act="find" ${st.busy ? 'disabled' : ''}>${st.busy ? '⏳ Searching…' : '🔎 View status'}</button>
         </div>
         ${st.err ? `<div class="notice amber" style="margin-top:10px">⚠️ ${esc(st.err)}</div>` : ''}
         ${list ? (list.length
-          ? `<p class="dim small" style="margin:12px 0 6px">${fmt(list.length)} request mili${st.searched ? ` · ${esc(st.searched)}` : ''} (nayi upar)</p><div class="tr-st-list">${list.map(statusCardHtml).join('')}</div>`
-          : `<div class="tr-status-out" style="margin-top:12px">Is number se koi request nahi mili. Wahi mobile number daalo jo request lagate waqt agent ke liye diya tha — ya Request ID try karo.</div>`) : ''}
+          ? `<p class="dim small" style="margin:12px 0 6px">${fmt(list.length)} requests found${st.searched ? ` · ${esc(st.searched)}` : ''} (newest first)</p><div class="tr-st-list">${list.map(statusCardHtml).join('')}</div>`
+          : `<div class="tr-status-out" style="margin-top:12px">No request found for this number. Enter the same mobile number you gave for the agent while raising the request — or try the Request ID.</div>`) : ''}
       </div></section>`;
     // 👤 Meri requests ke controls — wahi shared binder jo Form tab ka panel use karta hai.
     bindEmployeeHistory(body, renderStatus);
@@ -3505,12 +3505,12 @@ body.colorful .from-hdr { color: #166534; }
       let path = '';
       if (d.length >= 10 && d.length <= 13 && /^[\d+\s-]+$/.test(q)) path = `/api/public/tag-request/status?mobile=${encodeURIComponent(d)}`;
       else if (/^\d{1,7}$/.test(cleanId) || /^tagreq/i.test(cleanId) || cleanId.length >= 4) path = `/api/public/tag-request/status?id=${encodeURIComponent(cleanId)}`;
-      if (!path) { st.err = 'Agent ka 10 digit mobile number ya Request number daalo.'; st.list = null; renderStatus(); return; }
+      if (!path) { st.err = 'Enter the agent 10-digit mobile number or the Request number.'; st.list = null; renderStatus(); return; }
       st.busy = true; st.err = ''; renderStatus();
       publicApi(path).then((out) => {
         st.list = out && Array.isArray(out.requests) ? out.requests : (out && out.request ? [out.request] : []);
         st.searched = out && out.mobile ? `📱 ${out.mobile}` : '';
-      }).catch((err) => { st.list = null; st.err = (err && err.message) || 'Status nahi mila'; })
+      }).catch((err) => { st.list = null; st.err = (err && err.message) || 'Status not found'; })
         .finally(() => { st.busy = false; renderStatus(); });
     };
     const btn = body.querySelector('[data-tr-act="find"]');
@@ -3596,9 +3596,9 @@ body.colorful .from-hdr { color: #166534; }
     return { ...g, days: basisDays(dr.agent.channel), ym, src: 'rows' };
   }
   const SRC_TITLE = {
-    live: 'Live sheet data (abhi ka)',
-    snap: 'Submit ke waqt ka snapshot (live data me agent nahi mila)',
-    rows: 'Sirf requested classes ka data (purani request)'
+    live: 'Live sheet data (current)',
+    snap: 'Snapshot from submit time (agent not found in live data)',
+    rows: 'Data of requested classes only (older request)'
   };
   /** Aligned label : value lines (VC4+VC20 / VC5+ …) — emoji nahi, seedha class text. */
   const grpLines = (items) => `<div class="tr-grp">${items.map(([k, v]) => `<span class="tr-grp-k">${esc(k)}</span><span class="tr-grp-v">${v}</span>`).join('')}</div>`;
@@ -3674,7 +3674,7 @@ body.colorful .from-hdr { color: #166534; }
       let html = list.join('');
       if (other > 0) {
         const left = extraClasses(field).filter(([c]) => !used.has(c)).map(([c, v]) => `${c} ${fmt(v)}`).join(' · ');
-        html += `<span title="${esc(left ? `TVC mapping me nahi: ${left}` : 'VC5+ (commercial) — class-wise split report me nahi aaya, isliye total yahan dikh raha hai')}"><b>${left ? 'Other' : 'VC5+'}</b> <strong>${fmt(other)}</strong></span>`;
+        html += `<span title="${esc(left ? `TVC mapping me nahi: ${left}` : 'VC5+ (commercial) — class-wise split is not in the report, so the total is shown here')}"><b>${left ? 'Other' : 'VC5+'}</b> <strong>${fmt(other)}</strong></span>`;
       }
       return html;
     };
@@ -3689,7 +3689,7 @@ body.colorful .from-hdr { color: #166534; }
     if (isAdmin()) keys.push('suggest');
     // Agent sheet me nahi mila + koi snapshot nahi → "0" galat lagta (stock 0?) — "—" dikhao
     if (m.src === 'rows' && !n.total.stock && !n.total.last && !n.total.cur) {
-      const title = dr.agent.unmatched ? 'Agent sheet data me nahi mila (naya agent?) — stock/issuance data nahi' : 'Is request ke saath data nahi aaya';
+      const title = dr.agent.unmatched ? 'Agent not found in sheet data (new agent?) — no stock/issuance data' : 'No data came with this request';
       return keys.map((k) => `<td class="num tr-m tr-m-none${k === 'suggest' ? ' tr-c-suggest' : ''}" data-tr-m="${k}" title="${esc(title)}">${k === 'stock' ? '<i class="tr-src rows"></i>' : ''}—</td>`).join('');
     }
     const dot = `<i class="tr-src ${m.src}" title="${esc(SRC_TITLE[m.src] || '')}${m.src !== 'live' && m.ym ? ` · ${esc(U.labelYM(m.ym))}` : ''}${m.exactStock ? ' · exact stock (StockDataa)' : ''}"></i>`;
@@ -3759,14 +3759,14 @@ body.colorful .from-hdr { color: #166534; }
     // ⏱ v221 — admin ko dikhe ki pending request kitne time se ruki hai (4h+ amber, 24h+ red)
     const waitH = isAdmin() && (r.status || 'pending') === 'pending' && r.at ? (Date.now() - new Date(r.at).getTime()) / 3600000 : 0;
     const wait = waitH >= 1 ? ` <span class="badge ${waitH >= 24 ? 'red' : waitH >= 4 ? 'amber' : 'gray'}" title="Waiting for approval since ${esc(ago(r.at))}">⏱ ${waitH >= 48 ? Math.floor(waitH / 24) + 'd' : waitH >= 24 ? '1d' : Math.floor(waitH) + 'h'}</span>` : '';
-    const top = `<span class="badge ${v.tone}">${v.label}</span>${wait}${sheet}${dup ? ` <span class="badge amber" title="Pehle se active request: ${esc((r.dupOf || []).join(', '))}">🔁 dup</span>` : ''}`;
+    const top = `<span class="badge ${v.tone}">${v.label}</span>${wait}${sheet}${dup ? ` <span class="badge amber" title="Already active request: ${esc((r.dupOf || []).join(', '))}">🔁 dup</span>` : ''}`;
     if (!isAdmin()) return `<div class="tr-st-cell">${top}${r.adminNote ? `<small class="dim tr-note" title="${esc(r.adminNote)}">💬 ${esc(String(r.adminNote).slice(0, 60))}</small>` : ''}</div>`;
     const status = r.status || 'pending';
     return `<div class="tr-st-cell">${top}
       ${status === 'pending' ? `<button class="btn small primary tr-approve" data-tr-op="approve" data-key="${esc(dr.key)}">✅ Approve</button>` : ''}
-      <select class="input tr-status-sel" data-tr-status data-key="${esc(dr.key)}" aria-label="Status badlo">${STATUS_KEYS.map((k) => `<option value="${k}" ${k === status ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}</select>
-      <select class="input tr-courier-sel" data-tr-courier data-key="${esc(dr.key)}" aria-label="Courier chuno" title="🚚 Courier — label par yahi naam chhapta hai">${courierPickOptions(r.courier).map((c) => `<option value="${esc(c)}" ${String(r.courier || '').toLowerCase() === c.toLowerCase() ? 'selected' : ''}>${c ? `🚚 ${esc(c)}` : '🚚 courier chuno'}</option>`).join('')}</select>
-      <div class="tr-bc-box" title="First / Last barcode — Google Sheet me column dropdown se chun sakte ho"><input class="input mono small" data-tr-bc="firstBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 First barcode" value="${esc(r.firstBarcode || '')}" style="width:100%;margin-top:4px"><input class="input mono small" data-tr-bc="lastBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 Last barcode" value="${esc(r.lastBarcode || '')}" style="width:100%;margin-top:4px"></div>
+      <select class="input tr-status-sel" data-tr-status data-key="${esc(dr.key)}" aria-label="Change status">${STATUS_KEYS.map((k) => `<option value="${k}" ${k === status ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}</select>
+      <select class="input tr-courier-sel" data-tr-courier data-key="${esc(dr.key)}" aria-label="Select courier" title="🚚 Courier — this name is printed on the label">${courierPickOptions(r.courier).map((c) => `<option value="${esc(c)}" ${String(r.courier || '').toLowerCase() === c.toLowerCase() ? 'selected' : ''}>${c ? `🚚 ${esc(c)}` : '🚚 select courier'}</option>`).join('')}</select>
+      <div class="tr-bc-box" title="First / Last barcode — you can choose the column from the dropdown in Google Sheet"><input class="input mono small" data-tr-bc="firstBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 First barcode" value="${esc(r.firstBarcode || '')}" style="width:100%;margin-top:4px"><input class="input mono small" data-tr-bc="lastBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 Last barcode" value="${esc(r.lastBarcode || '')}" style="width:100%;margin-top:4px"></div>
       ${r.adminNote ? `<small class="dim tr-note" title="${esc(r.adminNote)}">💬 ${esc(String(r.adminNote).slice(0, 60))}</small>` : ''}</div>`;
   }
   function actionsCellHtml(dr) {
@@ -3777,7 +3777,7 @@ body.colorful .from-hdr { color: #166534; }
     }
     return `<div class="tr-acts">
       ${canEditReq(r) ? `<button class="btn small" data-tr-op="edit" data-key="${k}" title="Class-wise qty badlo">✏️ Edit</button>` : ''}
-      <button class="btn small" data-tr-op="print1" data-key="${k}" title="Sirf is request ka label print (Colorful / B&W)">🖨️</button>
+      <button class="btn small" data-tr-op="print1" data-key="${k}" title="Print the label of this request only (Colorful / B&W)">🖨️</button>
       <button class="btn small" data-tr-op="color1" data-key="${k}" title="Colorful Label Print / PDF">🎨</button>
       <button class="btn small" data-tr-op="pdf1" data-key="${k}" title="Is request ka label PDF download">📄</button>
       <button class="btn small" data-tr-op="copy" data-key="${k}" title="Label text copy (WhatsApp ke liye)">📋</button>
@@ -3851,32 +3851,32 @@ body.colorful .from-hdr { color: #166534; }
   const rcHostHtml = (sel, html) => { const host = rootEl && rootEl.querySelector(sel); if (host) host.innerHTML = html; };
   function recoveryCardHtml() {
     const st = state.recovery;
-    const head = '<div class="card-head"><h3>⏪ Tag Requests wapas lao</h3><div class="card-right dim">Pehle <b>abhi ka storage record</b>, phir Google Sheet ke <b>APP_STORAGE_HISTORY</b> tab ki purani encrypted saves</div></div>';
+    const head = '<div class="card-head"><h3>⏪ Restore Tag Requests</h3><div class="card-right dim">Pehle <b>the current storage record</b>, phir Google Sheet ke <b>APP_STORAGE_HISTORY</b> tab older encrypted saves</div></div>';
     if (st.busy) return `<section class="card tr-rc-card">${head}<div class="card-body">${U.spinner('Recovery sources check ho rahe hain…')}</div></section>`;
-    if (st.err) return `<section class="card tr-rc-card">${head}<div class="card-body"><div class="notice amber">⚠️ ${esc(st.err)}</div><div class="btn-row"><button class="btn" data-tr-act="recover">↻ Dobara koshish</button><button class="btn" data-tr-rc="close">✕ Band karo</button></div></div></section>`;
+    if (st.err) return `<section class="card tr-rc-card">${head}<div class="card-body"><div class="notice amber">⚠️ ${esc(st.err)}</div><div class="btn-row"><button class="btn" data-tr-act="recover">↻ Retry</button><button class="btn" data-tr-rc="close">✕ Close</button></div></div></section>`;
     const d = st.data || {};
     const saves = Array.isArray(d.saves) ? d.saves : [];
     const store = d.storage && typeof d.storage === 'object' ? d.storage : null;
     const sampleHtml = (list) => (list || []).slice(0, 5).map((x) => `${x.agent || '—'}${x.employee ? ` · ${x.employee}` : ''}${x.total ? ` · ${x.total} tags` : ''}${x.at ? ` · ${esc(timeLabelShort(x.at))}` : ''}`).join(' | ');
     const storeHtml = !store ? ''
-      : store.error ? `<div class="notice amber">Storage record check nahi hua: ${esc(store.error)}</div>`
+      : store.error ? `<div class="notice amber">Storage record could not be checked: ${esc(store.error)}</div>`
         : store.missing
-          ? `<div class="ok-box" style="margin-bottom:10px"><b>✅ Sabse aasan raasta:</b> abhi ka storage record (Google Sheet APP_STORAGE) me <b>${fmt(store.found)}</b> request hai — inme <b>${fmt(store.missing)}</b> aisi hain jo is list me nahi dikh rahi${store.addresses ? ` (+${fmt(store.addresses)} agent addresses)` : ''}. <div class="btn-row" style="margin-top:6px"><button class="btn primary" data-tr-rc="restore-storage">⏪ Storage se wapas lao (${fmt(store.missing)})</button></div><p class="dim small" style="margin:6px 0 0">${esc(sampleHtml(store.samples))}</p></div>`
-          : `<div class="notice amber" style="margin-bottom:10px">Abhi ke storage record me sab requests maujood hain (${fmt(store.found)}) — kuch missing nahi.</div>`;
+          ? `<div class="ok-box" style="margin-bottom:10px"><b>✅ Easiest way:</b> the current storage record (Google Sheet APP_STORAGE) <b>${fmt(store.found)}</b> requests — <b>${fmt(store.missing)}</b> of them are not showing in this list${store.addresses ? ` (+${fmt(store.addresses)} agent addresses)` : ''}. <div class="btn-row" style="margin-top:6px"><button class="btn primary" data-tr-rc="restore-storage">⏪ Restore from storage (${fmt(store.missing)})</button></div><p class="dim small" style="margin:6px 0 0">${esc(sampleHtml(store.samples))}</p></div>`
+          : `<div class="notice amber" style="margin-bottom:10px">All requests are present in the current storage record (${fmt(store.found)}) — nothing is missing.</div>`;
     const rows = saves.map((s) => `<tr>
       <td><b>${esc(longDate(s.at))}</b><small class="dim">${esc(timeLabelShort(s.at))}</small></td>
       <td>${fmt(s.found)}${s.addresses ? `<small class="dim"> + ${fmt(s.addresses)} addr</small>` : ''}</td>
-      <td>${s.unavailable ? `<span class="badge amber" title="${esc(s.unavailable)}">padha nahi ja saka</span>` : s.missing ? `<span class="badge red">${fmt(s.missing)} missing</span>` : '<span class="badge green">sab maujood</span>'}</td>
+      <td>${s.unavailable ? `<span class="badge amber" title="${esc(s.unavailable)}">could not be read</span>` : s.missing ? `<span class="badge red">${fmt(s.missing)} missing</span>` : '<span class="badge green">all present</span>'}</td>
       <td class="small">${esc(sampleHtml(s.samples)) || '<span class="dim">—</span>'}</td>
-      <td><button class="btn small ${s.missing ? 'primary' : ''}" data-tr-rc="restore" data-at="${esc(s.at)}" ${(!s.missing || s.unavailable) ? 'disabled' : ''}>⏪ Wapas lao</button></td></tr>`).join('');
+      <td><button class="btn small ${s.missing ? 'primary' : ''}" data-tr-rc="restore" data-at="${esc(s.at)}" ${(!s.missing || s.unavailable) ? 'disabled' : ''}>⏪ Restore</button></td></tr>`).join('');
     return `<section class="card tr-rc-card">${head}<div class="card-body">
       <div class="notice amber" style="margin-bottom:10px">Sirf <b>missing</b> requests ID-wise judengi — kuch delete nahi hota, maujooda requests/status waisi hi rehti hain. Abhi list me: <b>${fmt((d.live && d.live.total) || 0)}</b> request.</div>
       ${storeHtml}
       <p class="dim small" style="margin:4px 0">Purani saves (history) — inme se bhi wapas laa sakte ho:</p>
-      ${saves.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Kab save hui</th><th>Us save me</th><th>Status</th><th>Requests</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : `<p class="dim small">Sheet history me notify record wali koi purani save nahi mili — is case me storage record hi asli source hai.</p>`}
+      ${saves.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>When saved</th><th>Us save me</th><th>Status</th><th>Requests</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<p class="dim small">No older save with notify records found in sheet history — in this case the storage record is the real source.</p>`}
       ${d.hint ? `<p class="dim small" style="margin-top:8px">${esc(d.hint)}</p>` : ''}
-      <div class="btn-row" style="margin-top:10px"><button class="btn" data-tr-act="recover">↻ Dobara dhoondho</button><button class="btn" data-tr-rc="close">✕ Band karo</button></div>
+      <div class="btn-row" style="margin-top:10px"><button class="btn" data-tr-act="recover">↻ Retry dhoondho</button><button class="btn" data-tr-rc="close">✕ Close</button></div>
     </div></section>`;
   }
   async function openRecovery() {
@@ -3884,30 +3884,30 @@ body.colorful .from-hdr { color: #166534; }
     st.open = true; st.busy = true; st.err = '';
     rcHostHtml('[data-tr-rc-host]', recoveryCardHtml());
     try { st.data = await FF.auth.api('/api/tag-requests/recovery'); st.err = ''; }
-    catch (err) { st.data = null; st.err = (err && err.message) || 'Recovery load nahi hui'; }
+    catch (err) { st.data = null; st.err = (err && err.message) || 'Recovery did not load'; }
     st.busy = false;
     rcHostHtml('[data-tr-rc-host]', recoveryCardHtml());
   }
   async function restoreFromSave(at, btn, source) {
-    const asked = source === 'storage' ? 'Abhi ke storage record se missing tag requests wapas laani hain? (kuch delete nahi hoga)' : 'Purani save se missing tag requests wapas laani hain? (kuch delete nahi hoga)';
+    const asked = source === 'storage' ? 'Restore missing tag requests from the current storage record? (nothing will be deleted)' : 'Restore missing tag requests from the older save? (nothing will be deleted)';
     if (!window.confirm(asked)) return;
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Wapas laa rahe hain…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Restoring…'; }
     try {
       const out = await FF.auth.api('/api/tag-requests/recovery/restore', 'POST', source === 'storage' ? { source: 'storage' } : { at });
-      U.toast(out.added ? `⏪ ${out.added} request wapas aa gayi${out.addresses ? ` + ${out.addresses} agent address` : ''}` : 'Is save me koi nayi request nahi mili', out.added ? 'ok' : 'info');
+      U.toast(out.added ? `⏪ ${out.added} request(s) restored${out.addresses ? ` + ${out.addresses} agent address` : ''}` : 'No new request found in this save', out.added ? 'ok' : 'info');
       await loadRequests(true);
       renderReqTable();
       if (out.added) openRecovery();
     } catch (err) {
       U.toast('Recovery fail: ' + ((err && err.message) || ''), 'err');
-      if (btn) { btn.disabled = false; btn.textContent = '⏪ Wapas lao'; }
+      if (btn) { btn.disabled = false; btn.textContent = '⏪ Restore'; }
     }
   }
   function notifyCheckCardHtml() {
     const st = state.notifyCheck;
-    const head = '<div class="card-head"><h3>🔔 Tag Request notification check</h3><div class="card-right dim">Nayi request aane par admin ko 🔔 feed aur mobile push milta hai ya nahi</div></div>';
-    if (st.busy) return `<section class="card tr-nc-card">${head}<div class="card-body">${U.spinner('Notification pipeline check ho raha hai…')}</div></section>`;
-    if (st.err) return `<section class="card tr-nc-card">${head}<div class="card-body"><div class="notice amber">⚠️ ${esc(st.err)}</div><div class="btn-row"><button class="btn" data-tr-act="notify-check">↻ Dobara</button><button class="btn" data-tr-rc="close-nc">✕ Band karo</button></div></div></section>`;
+    const head = '<div class="card-head"><h3>🔔 Tag Request notification check</h3><div class="card-right dim">Whether the admin gets a 🔔 feed item and mobile push when a new request arrives</div></div>';
+    if (st.busy) return `<section class="card tr-nc-card">${head}<div class="card-body">${U.spinner('Notification pipeline checking…')}</div></section>`;
+    if (st.err) return `<section class="card tr-nc-card">${head}<div class="card-body"><div class="notice amber">⚠️ ${esc(st.err)}</div><div class="btn-row"><button class="btn" data-tr-act="notify-check">↻ Retry</button><button class="btn" data-tr-rc="close-nc">✕ Close</button></div></div></section>`;
     const d = st.data || {};
     const ok = d.verdict === 'ok';
     const route = d.route || {};
@@ -3916,16 +3916,16 @@ body.colorful .from-hdr { color: #166534; }
     const items = Array.isArray(d.recent) ? d.recent : [];
     const line = (label, value, good) => `<div class="dim small"><b>${label}:</b> <span class="badge ${good === false ? 'red' : good === true ? 'green' : 'gray'}">${esc(value)}</span></div>`;
     return `<section class="card tr-nc-card">${head}<div class="card-body">
-      <div class="${ok ? 'ok-box' : 'warn-box'}">${ok ? '✅ Notification pipeline theek hai — nayi request par admin ko feed item aur (subscribed phone par) OS notification dono milte hain.' : `⚠️ ${fmt((d.problems || []).length)} dhyan dene wali baat ${(d.problems || []).length ? '(neeche list)' : ''}`}</div>
+      <div class="${ok ? 'ok-box' : 'warn-box'}">${ok ? '✅ Notification pipeline is healthy — on a new request the admin gets a feed item and (on a subscribed phone) an OS notification.' : `⚠️ ${fmt((d.problems || []).length)} worth noting ${(d.problems || []).length ? '(neeche list)' : ''}`}</div>
       ${line('Route (Settings → 🔔 Notification routes)', `tagRequest → ${route.value || '?'}`, route.ok)}
-      ${line('Server push', push.enabled ? `ON · ${fmt(push.devices || 0)} device · scheme ${push.scheme || '—'}${push.durable ? ' · keys durable' : ' · ⚠️ keys temporary'}` : 'OFF — sirf in-app 🔔 feed (mobile OS panel nahi)', push.enabled)}
+      ${line('Server push', push.enabled ? `ON · ${fmt(push.devices || 0)} device · scheme ${push.scheme || '—'}${push.durable ? ' · keys durable' : ' · ⚠️ keys temporary'}` : 'OFF — in-app 🔔 feed only (no mobile OS panel)', push.enabled)}
       ${push.selfTest && !push.selfTest.ok ? `<div class="dim small"><b>VAPID self-test:</b> <span class="badge red">${esc(push.selfTest.error || 'fail')}</span></div>` : ''}
       ${admins.map((a) => `<div class="dim small"><b>${esc(a.username)}</b> — master ${a.enabled ? 'ON' : '<span class="badge red">OFF</span>'} · 🏷️ request type ${a.request ? 'ON' : '<span class="badge red">OFF</span>'} · push ${a.push ? 'ON' : '<span class="badge amber">OFF</span>'} · devices <b>${fmt(a.devices)}</b>${a.lastOk ? ` · last push ✓ ${esc(timeLabelShort(a.lastOk.at))}` : ''}${a.lastError ? ` · <span class="badge amber" title="${esc(a.lastError.error || '')}">last error ${esc(String(a.lastError.status || ''))}</span>` : ''}</div>`).join('')}
       <p class="dim small" style="margin:8px 0 4px">Recent tag-request notifications (🔔 feed se):</p>
-      ${items.length ? `<ul class="dim small" style="margin:0 0 4px 16px">${items.map((i) => `<li><b>${esc(i.title || '')}</b> · ${esc(ago(i.at))}${i.routeKey ? ` · route ${esc(i.routeKey)}` : ''}</li>`).join('')}</ul>` : '<p class="dim small">Feed me abhi koi tag-request notification nahi hai — nayi request aane par yahan turant dikhega.</p>'}
+      ${items.length ? `<ul class="dim small" style="margin:0 0 4px 16px">${items.map((i) => `<li><b>${esc(i.title || '')}</b> · ${esc(ago(i.at))}${i.routeKey ? ` · route ${esc(i.routeKey)}` : ''}</li>`).join('')}</ul>` : '<p class="dim small">No tag-request notification in the feed yet — it will appear here instantly when a new request arrives.</p>'}
       ${(d.problems || []).length ? `<ul class="dim small" style="margin:6px 0 0 16px">${d.problems.map((p) => `<li>⚠️ ${esc(p)}</li>`).join('')}</ul>` : ''}
       <p class="dim small" style="margin-top:8px">Test push: Settings → 👤 My account → 📲 Push diagnostics → 🛰 Server push test.</p>
-      <div class="btn-row" style="margin-top:6px"><button class="btn" data-tr-act="notify-check">↻ Dobara check karo</button><button class="btn" data-tr-rc="close-nc">✕ Band karo</button></div>
+      <div class="btn-row" style="margin-top:6px"><button class="btn" data-tr-act="notify-check">↻ Retry check karo</button><button class="btn" data-tr-rc="close-nc">✕ Close</button></div>
     </div></section>`;
   }
   async function openNotifyCheck() {
@@ -3933,7 +3933,7 @@ body.colorful .from-hdr { color: #166534; }
     st.open = true; st.busy = true; st.err = '';
     rcHostHtml('[data-tr-nc-host]', notifyCheckCardHtml());
     try { st.data = await FF.auth.api('/api/tag-requests/notify-check'); st.err = ''; }
-    catch (err) { st.data = null; st.err = (err && err.message) || 'Notification check load nahi hua'; }
+    catch (err) { st.data = null; st.err = (err && err.message) || 'Notification check did not load'; }
     st.busy = false;
     rcHostHtml('[data-tr-nc-host]', notifyCheckCardHtml());
   }
@@ -3942,7 +3942,7 @@ body.colorful .from-hdr { color: #166534; }
     const lm = U.labelYM(ymLast());
     return `<section class="card tr-req-card" id="tr-req-card">
       <div class="card-head"><h3>📥 Tag Requests <span class="count" data-tr-count>${fmt(state.dview.length)}</span></h3>
-        <div class="card-right dim">${isAdmin() ? 'Har agent ki request ek row me — ☑ select karke 🖨️ print / ✅ approve · qty ✏️ wahin edit' : 'Aapki bheji hui requests aur unka status'}</div></div>
+        <div class="card-right dim">${isAdmin() ? 'Har agent ki request ek row me — ☑ select karke 🖨️ print / ✅ approve · qty ✏️ wahin edit' : 'Your submitted requests and their status'}</div></div>
       <div class="tr-req-toolbar">
         <div class="tr-req-actions">
           <label class="tr-selall"><input type="checkbox" data-tr-selall aria-label="Saari dikhti rows select"> <span>Select all</span></label>
@@ -3962,7 +3962,7 @@ body.colorful .from-hdr { color: #166534; }
           ${isAdmin() ? '<button type="button" class="btn" data-tr-bulk="sheet" disabled title="Send the selected approved requests to the Google Sheet (only those not yet entered)">📗 Sheet entry</button>' : ''}
           <button type="button" class="btn" data-tr-bulk="csv" title="Selected (ya saari dikhti) rows ka CSV">⬇ CSV</button>
           <button type="button" class="btn small" data-tr-bulk="none" hidden>✕ Selection hatao</button>
-          ${isAdmin() ? '<button type="button" class="btn small" data-tr-act="recover" title="Google Sheet ki purani saves (APP_STORAGE_HISTORY) se gayab ho chuki tag requests wapas laao — kuch delete nahi hota">⏪ Wapas lao</button>' : ''}
+          ${isAdmin() ? '<button type="button" class="btn small" data-tr-act="recover" title="Google Sheet ki older saves (APP_STORAGE_HISTORY) se gayab ho chuki tag requests wapas laao — kuch delete nahi hota">⏪ Restore</button>' : ''}
           ${isAdmin() ? '<button type="button" class="btn small" data-tr-act="notify-check" title="Nayi request par notification ban raha hai ya nahi — route · prefs · mobile push ki jaanch">🔔 Notification check</button>' : ''}
         </div>
         <div class="tr-req-filter">
@@ -3970,12 +3970,12 @@ body.colorful .from-hdr { color: #166534; }
           ${isAdmin() ? `<label class="tr-date-filter"><b>From</b><input class="input" type="date" data-tr-date="fromDate" aria-label="From date" value="${esc(state.filter.fromDate || '')}"></label><label class="tr-date-filter"><b>To</b><input class="input" type="date" data-tr-date="toDate" aria-label="To date" value="${esc(state.filter.toDate || '')}"></label><button type="button" class="btn small" data-tr-act="date-clear">Clear dates</button>` : ''}
           ${isAdmin() ? needFilterHtml(displayRows(state.requests)) : ''}
           <input class="input tr-req-search" data-tr-search type="search" placeholder="🔎 Agent / employee / mobile / PIN / ID" value="${esc(state.filter.q)}">
-          <button type="button" class="btn" data-tr-act="req-refresh" title="Nayi requests laao">↻</button>
+          <button type="button" class="btn" data-tr-act="req-refresh" title="Load new requests">↻</button>
         </div>
       </div>
       <div class="tr-status-bar"><div class="tr-chips" data-tr-chips>${chipsHtml(displayRows(state.requests))}</div>
         <span class="tr-view-btns"><button type="button" class="btn small tr-card-toggle" data-tr-act="card-toggle" title="Phone ke liye card view / poori table">▦ Cards</button>
-        <button type="button" class="btn small tr-detail-toggle" data-tr-act="card-details" title="Cards me stock aur issuance numbers dikhao / chhupao">📊 Stock &amp; issuance</button></span></div>
+        <button type="button" class="btn small tr-detail-toggle" data-tr-act="card-details" title="Show / hide stock and issuance numbers in cards">📊 Stock &amp; issuance</button></span></div>
       <div data-tr-rc-banner></div>
       <div data-tr-rc-host></div>
       <div data-tr-nc-host></div>
@@ -4015,7 +4015,7 @@ body.colorful .from-hdr { color: #166534; }
             <th class="num tr-th-growth">Growth<small class="tr-th-sub">exp vs last</small></th>
           </tr>
         </thead>
-        <tbody data-tr-tbody><tr><td colspan="${requestColumnCount()}">${U.spinner('Requests load ho rahi hain…')}</td></tr></tbody>
+        <tbody data-tr-tbody><tr><td colspan="${requestColumnCount()}">${U.spinner('Loading requests…')}</td></tr></tbody>
       </table></div>
       <div class="tr-req-foot dim small" data-tr-foot></div>
       <p class="dim small tr-legend">VC4 + VC20 = car/jeep · VC5+ = commercial · Run rate = current MTD ÷ din (FF: kal tak, GV: aaj tak) · Expected = run rate × mahine ke din · Growth = expected vs last month · <i class="tr-src live"></i> live data · <i class="tr-src snap"></i> submit ke waqt ka snapshot · Approve ke baad ☑ select → 🖨️ Print selected = har request ka label sirf ek baar.</p>
@@ -4049,14 +4049,14 @@ body.colorful .from-hdr { color: #166534; }
       <span class="tr-foot-chip tags">🏷️ <b>${fmt(tags)}</b> approved${asked !== tags ? ` <small>(agent ne ${fmt(asked)} maanga)</small>` : ''}</span>
       <span class="tr-foot-chip stock">📦 stock <b>${fmt(stock)}</b></span>
       ${isAdmin() ? `<span class="tr-foot-chip sug">🎯 suggestion <b>${fmt(sugNet)}</b> after stock · <b>${fmt(sugGross)}</b> without stock deduction</span>` : ''}
-      ${state.dview.length > shown.length ? `<button type="button" class="btn small" data-tr-act="more">⬇ Aur dikhao (${fmt(state.dview.length - shown.length)} baaki)</button>` : ''}`;
+      ${state.dview.length > shown.length ? `<button type="button" class="btn small" data-tr-act="more">⬇ Show more (${fmt(state.dview.length - shown.length)} left)</button>` : ''}`;
   }
   /** ⏪ Deploy overlap me gayab hui requests ka banner (boot scan ka summary — auto kuch nahi hota). */
   function recoveryBannerHtml() {
     const info = state.recoveryInfo;
     if (!isAdmin() || !info || !info.missing) return '';
-    const src = info.storageMissing ? 'abhi ke storage record' : 'purani save';
-    return `<div class="warn-box" style="margin:0 0 10px">⏪ <b>${fmt(info.missing)} tag request wapas laayi ja sakti hai</b> — ye ${src} me maujood hai par is list me nahi dikh rahi (${info.found ? `${fmt(info.found)} us save me` : ''}${info.at ? ` · ${esc(longDate(info.at))}` : ''}). Kuch bhi apne aap nahi badla. <button type="button" class="btn small primary" data-tr-act="recover">⏪ Wapas lao…</button></div>`;
+    const src = info.storageMissing ? 'the current storage record' : 'older save';
+    return `<div class="warn-box" style="margin:0 0 10px">⏪ <b>${fmt(info.missing)} tag requests can be restored</b> — present in ${src} but not showing in this list (${info.found ? `${fmt(info.found)} us save me` : ''}${info.at ? ` · ${esc(longDate(info.at))}` : ''}). Nothing was changed automatically. <button type="button" class="btn small primary" data-tr-act="recover">⏪ Restore…</button></div>`;
   }
   // ---- 📱 Card view (phone) + swipe actions --------------------------------------------------------
   const cardsOn = () => {
@@ -4107,7 +4107,7 @@ body.colorful .from-hdr { color: #166534; }
       if (!dr) return;
       const cur = dr.req.status || 'pending';
       if (cur === go) { U.toast(`Already ${STATUS[go].label}`, 'info'); return; }
-      if (go === 'dispatched' && cur !== 'approved') { U.toast('Pehle Approve karo (right swipe), phir Dispatch (left swipe)', 'info'); return; }
+      if (go === 'dispatched' && cur !== 'approved') { U.toast('Approve first (swipe right), then Dispatch (swipe left)', 'info'); return; }
       setStatus(dr, go);
     }, { passive: true });
     tbody.addEventListener('touchcancel', reset, { passive: true });
@@ -4128,9 +4128,9 @@ body.colorful .from-hdr { color: #166534; }
     const tbody = card.querySelector('[data-tr-tbody]');
     const shown = state.dview.slice(0, state.limit);
     if (tbody) {
-      if (state.reqError && !state.requests.length) tbody.innerHTML = `<tr><td colspan="${requestColumnCount()}" class="empty">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-tr-act="req-refresh">↻ Retry</button></td></tr>`;
-      else if (!all.length) tbody.innerHTML = `<tr><td colspan="${requestColumnCount()}" class="empty">Abhi koi tag request nahi hai. 📝 Form bharo → 📤 submit.<br><small class="dim">Employee link se aayi requests bhi yahin dikhengi (🌐 badge ke saath).</small></td></tr>`;
-      else if (!shown.length) tbody.innerHTML = `<tr><td colspan="${requestColumnCount()}" class="empty">🔎 Is filter / search me koi request nahi. <button type="button" class="btn small" data-tr-chip="all">Sab dikhao</button></td></tr>`;
+      if (state.reqError && !state.requests.length) tbody.innerHTML = `<tr><td colspan="${requestColumnCount()}" class="empty">⚠️ Requests did not load: ${esc(state.reqError)} <button class="btn small" data-tr-act="req-refresh">↻ Retry</button></td></tr>`;
+      else if (!all.length) tbody.innerHTML = `<tr><td colspan="${requestColumnCount()}" class="empty">No tag requests yet. 📝 Fill the form → 📤 Submit.<br><small class="dim">Requests from the employee link also appear here (with a 🌐 badge).</small></td></tr>`;
+      else if (!shown.length) tbody.innerHTML = `<tr><td colspan="${requestColumnCount()}" class="empty">🔎 No requests for this filter / search. <button type="button" class="btn small" data-tr-chip="all">Show all</button></td></tr>`;
       else { tbody.innerHTML = shown.map(reqRowHtml).join(''); try { if (FF.newAgentTag) FF.newAgentTag.paint(tbody); } catch { /* ignore */ } }
     }
     const channels = card.querySelector('.tr-channel-filter');
@@ -4326,11 +4326,11 @@ body.colorful .from-hdr { color: #166534; }
     if (Object.keys(classQty).length) { payload.classQty = classQty; if (dr.agentKey) payload.agentKey = dr.agentKey; if (Object.keys(extraData).length) payload.classData = extraData; }
     if (isAdmin() && clean(ed.note) !== clean(dr.req.adminNote)) payload.adminNote = clean(ed.note);
     if (hasItem('Biomatric Device', dr.req.itemName)) {
-      if (clean(ed.serialNumber).length < 2) { U.toast('Serial number likho', 'err'); return; }
-      if (clean(ed.deviceName).length < 2) { U.toast('Device name likho', 'err'); return; }
+      if (clean(ed.serialNumber).length < 2) { U.toast('Enter the serial number', 'err'); return; }
+      if (clean(ed.deviceName).length < 2) { U.toast('Enter the device name', 'err'); return; }
     }
     ['serialNumber', 'deviceName', 'materialDescription'].forEach((k) => { if (clean(ed[k]) !== clean(dr.req[k])) payload[k] = clean(ed[k]); });
-    if (!Object.keys(payload).length) { state.edit = null; renderReqTable(); U.toast('Kuch badla nahi', 'info'); return; }
+    if (!Object.keys(payload).length) { state.edit = null; renderReqTable(); U.toast('Nothing changed', 'info'); return; }
     const btn = rootEl.querySelector('.tr-editing [data-tr-op="save"]');
     if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
     const savePromise = putRequest(dr.req, payload);
@@ -4338,7 +4338,7 @@ body.colorful .from-hdr { color: #166534; }
     state.edit = null;
     renderReqTable();
     savePromise.then(() => {
-      U.toast(`💾 ${dr.agent.name} — qty update ho gayi`, 'ok');
+      U.toast(`💾 ${dr.agent.name} — qty updated`, 'ok');
     }).catch((err) => {
       U.toast('Save fail: ' + ((err && err.message) || ''), 'err');
       renderReqTable();
@@ -4442,9 +4442,9 @@ body.colorful .from-hdr { color: #166534; }
   }
   const bulkApprove = () => bulkSetStatus('approved');
   function exportCsv() {
-    if (FF.auth && FF.auth.can && !FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (FF.auth && FF.auth.can && !FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const rows = state.sel.size ? displayRows(state.requests).filter((dr) => state.sel.has(dr.key)) : state.dview;
-    if (!rows.length) { U.toast('Koi row nahi', 'warn'); return; }
+    if (!rows.length) { U.toast('No rows', 'warn'); return; }
     const header = ['Date', 'Request ID', 'Status', ...(isAdmin() ? ['Dispatch priority', 'Cover (days)'] : []), 'Employee', 'Office', 'Agent', 'Agent ID', 'TL', 'Channel', 'Mobile', 'Address', 'Pincode',
       'Stock total', 'Stock VC4+VC20', 'Stock VC5+', `Last month (${U.labelYM(ymLast())})`, 'Current MTD', 'Run rate / day', 'Expected month-end', 'Growth %',
       ...(isAdmin() ? ['Suggested after stock', 'Suggested without stock deduction'] : []),
@@ -4498,7 +4498,7 @@ body.colorful .from-hdr { color: #166534; }
       if (act && act.dataset.trAct === 'date-clear') { state.filter.fromDate = ''; state.filter.toDate = ''; state.limit = PAGE_ROWS; renderReqTable(); return; }
       if (act && act.dataset.trAct === 'card-toggle') { try { localStorage.setItem('ff_tr_cards2', cardsOn() ? '0' : '1'); } catch { /* private mode */ } applyCardMode(); return; }
       if (act && act.dataset.trAct === 'card-details') { try { localStorage.setItem('ff_tr_cards_detail', cardsDetail() ? '0' : '1'); } catch { /* private mode */ } applyCardMode(); return; }
-      if (act && act.dataset.trAct === 'req-refresh') { loadRequests(true).then(() => { renderReqTable(); U.toast('↻ Requests taaza', 'ok'); }); return; }
+      if (act && act.dataset.trAct === 'req-refresh') { loadRequests(true).then(() => { renderReqTable(); U.toast('↻ Refresh requests', 'ok'); }); return; }
       if (act && act.dataset.trAct === 'more') { state.limit += PAGE_ROWS; renderReqTable(); return; }
       if (act && act.dataset.trAct === 'recover') { openRecovery(); return; }
       if (act && act.dataset.trAct === 'notify-check') { openNotifyCheck(); return; }
@@ -4523,12 +4523,12 @@ body.colorful .from-hdr { color: #166534; }
       else if (op === 'print1') openPrint([dr.req], { colorful: false });
       else if (op === 'color1') openPrint([dr.req], { colorful: true });
       else if (op === 'pdf1') downloadPdf([dr.req], { colorful: true });
-      else if (op === 'copy') U.copyText(labelText(dr.req)).then((ok) => U.toast(ok ? '📋 Label text copy ho gaya' : 'Copy nahi hua', ok ? 'ok' : 'warn'));
+      else if (op === 'copy') U.copyText(labelText(dr.req)).then((ok) => U.toast(ok ? '📋 Label text copied' : 'Copy failed', ok ? 'ok' : 'warn'));
       else if (op === 'push') {
         if (dr.req.sheetSyncHold && !window.confirm('The last sheet entry for this request was unconfirmed (Google was slow). Check the sheet first — send again only if the row is missing. Send now?')) return;
         opEl.disabled = true;
         FF.auth.api('/api/tag-request-sheet/push', 'POST', { id: dr.req.id })
-          .then((out) => { if (out && out.pending) { U.toast('📗 Queued — the sheet entry goes automatically (retries on its own)', 'ok'); [6000, 20000, 60000].forEach((ms) => setTimeout(() => { try { loadRequests(true); } catch { /* ignore */ } }, ms)); opEl.disabled = false; return; } U.toast(`📗 Sheet me ${out.added} rows add ho gayi (tab: ${out.tab || ''})`, 'ok'); dr.req.sheetSync = { at: new Date().toISOString(), event: 'manual', added: out.added, tab: out.tab }; renderReqTable(); })
+          .then((out) => { if (out && out.pending) { U.toast('📗 Queued — the sheet entry goes automatically (retries on its own)', 'ok'); [6000, 20000, 60000].forEach((ms) => setTimeout(() => { try { loadRequests(true); } catch { /* ignore */ } }, ms)); opEl.disabled = false; return; } U.toast(`📗 Sheet me ${out.added} rows added (tab: ${out.tab || ''})`, 'ok'); dr.req.sheetSync = { at: new Date().toISOString(), event: 'manual', added: out.added, tab: out.tab }; renderReqTable(); })
           .catch((err) => { U.toast('Sheet push fail: ' + ((err && err.message) || ''), 'err'); opEl.disabled = false; });
       } else if (op === 'del') {
         if (!window.confirm(`${dr.agent.name} ki request delete karein? (${fmt(dr.req.total)} tags${dr.siblings > 1 ? ` · poori request ${dr.siblings} agents ki` : ''})`)) return;
@@ -4538,7 +4538,7 @@ body.colorful .from-hdr { color: #166534; }
         state.sel.forEach((key) => { if (String(key).startsWith(dr.req.id + '::')) state.sel.delete(key); });
         renderReqTable();
         FF.auth.api(`/api/tag-requests/${encodeURIComponent(dr.req.id)}`, 'DELETE').then(() => {
-          U.toast('🗑 Request delete ho gayi', 'ok');
+          U.toast('🗑 Request deleted', 'ok');
         }).catch((err) => {
           state.requests = oldRequests;
           renderReqTable();
@@ -4577,7 +4577,7 @@ body.colorful .from-hdr { color: #166534; }
         const dr = findDr(t.dataset.key); if (!dr) return;
         const f = t.dataset.trBc, val = String(t.value || '').replace(/[^\d-]/g, '');
         if (val === String(dr.req[f] || '')) return;
-        putRequest(dr.req, { [f]: val }).then(() => U.toast(val ? `🔢 ${f === 'firstBarcode' ? 'First' : 'Last'} barcode save` : '🔢 Barcode hata diya', 'ok')).catch((err) => { U.toast('Barcode save nahi hua: ' + ((err && err.message) || ''), 'err'); renderReqTable(); });
+        putRequest(dr.req, { [f]: val }).then(() => U.toast(val ? `🔢 ${f === 'firstBarcode' ? 'First' : 'Last'} barcode save` : '🔢 Barcode hata diya', 'ok')).catch((err) => { U.toast('Barcode was not saved: ' + ((err && err.message) || ''), 'err'); renderReqTable(); });
         return;
       }
       if (t.matches && t.matches('[data-tr-courier]')) {
@@ -4594,7 +4594,7 @@ body.colorful .from-hdr { color: #166534; }
           U.toast('Items: ' + itemLabel(val), 'ok');
           renderReqTable();
         }).catch((err) => {
-          U.toast('Item Name save nahi hua: ' + ((err && err.message) || ''), 'err');
+          U.toast('Item Name was not saved: ' + ((err && err.message) || ''), 'err');
           renderReqTable();
         });
         return;
@@ -4612,7 +4612,7 @@ body.colorful .from-hdr { color: #166534; }
         p.then(() => {
           U.toast(val ? `🚚 Courier: ${val}` : '🚚 Courier hata diya', 'ok');
         }).catch((err) => {
-          U.toast('Courier save nahi hua: ' + ((err && err.message) || ''), 'err');
+          U.toast('Courier was not saved: ' + ((err && err.message) || ''), 'err');
           renderReqTable();
         });
       }
@@ -4658,7 +4658,7 @@ body.colorful .from-hdr { color: #166534; }
       state.sheet.publicForm = out.publicForm || null;
       if (state.sheet.publicForm) state.formCfg = { ...(state.formCfg || {}), ...state.sheet.publicForm };
       return state.sheet.config;
-    }).catch((err) => { state.sheet.hint = (err && err.message) || 'Config load nahi hui'; return null; });
+    }).catch((err) => { state.sheet.hint = (err && err.message) || 'Config did not load'; return null; });
   }
   function renderSettings() {
     const body = bodyEl();
@@ -4670,7 +4670,7 @@ body.colorful .from-hdr { color: #166534; }
     const s = state.sheet;
     const isGvTab = s.ch === 'gv' && !!s.gvConfig;
     const cfg = isGvTab ? s.gvConfig : s.config;
-    if (!cfg) return '<section class="card" id="tr-sheet-card"><div class="card-body dim small">📗 Google Sheet sync load ho raha hai…</div></section>';
+    if (!cfg) return '<section class="card" id="tr-sheet-card"><div class="card-body dim small">📗 Loading Google Sheet sync…</div></section>';
     // API response is expected to return fields, but render a complete list even if an
     // older backend/deploy responds without TAG_SHEET_FIELDS.
     const FALLBACK_SHEET_FIELDS = {
@@ -4702,19 +4702,19 @@ body.colorful .from-hdr { color: #166534; }
     const mappedCount = orderedCols.filter((k) => letterOf(k)).length;
     const targetId = sheetIdOfLink(cfg.sheetLink) || cfg.spreadsheetId || '';
     const noAgentCols = !['agentMobile', 'agentAddress', 'agentPincode'].some((k) => configuredCols.includes(k));
-    const chTabs = `<div class="seg" id="tr-sheet-ch" style="margin-bottom:10px"><button class="seg-btn ${isGvTab ? '' : 'on'}" data-tr-sheet-ch="ff">🟦 First Forward</button><button class="seg-btn ${isGvTab ? 'on' : ''}" data-tr-sheet-ch="gv">🟩 GV Partner${s.gvConfig && s.gvConfig.separate ? '' : ' <span class="dim small">(FF wali sheet)</span>'}</button></div>`;
+    const chTabs = `<div class="seg" id="tr-sheet-ch" style="margin-bottom:10px"><button class="seg-btn ${isGvTab ? '' : 'on'}" data-tr-sheet-ch="ff">🟦 First Forward</button><button class="seg-btn ${isGvTab ? 'on' : ''}" data-tr-sheet-ch="gv">🟩 GV Partner${s.gvConfig && s.gvConfig.separate ? '' : ' <span class="dim small">(The FF sheet)</span>'}</button></div>`;
     const gvOff = isGvTab && !cfg.separate;
-    const gvSwitch = isGvTab ? `<label class="tr-col-opt" style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" data-tr-sheet="separate" ${cfg.separate ? 'checked' : ''}> <b>GV ke liye alag sheet / tab / columns use karo</b></label>${gvOff ? '<div class="notice" style="margin-bottom:10px">ℹ️ Abhi <b>GV ki requests bhi First Forward wali sheet me</b> ja rahi hain. Upar tick karke Save karo, phir GV ki apni sheet-link, tab aur column letters set karo.</div>' : ''}` : '';
+    const gvSwitch = isGvTab ? `<label class="tr-col-opt" style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" data-tr-sheet="separate" ${cfg.separate ? 'checked' : ''}> <b>Use a separate sheet / tab / columns for GV</b></label>${gvOff ? '<div class="notice" style="margin-bottom:10px">ℹ️ Abhi <b>GV ki requests bhi First Forward wali sheet me</b> ja rahi hain. Upar tick karke Save karo, phir GV ki apni sheet-link, tab aur column letters set karo.</div>' : ''}` : '';
     const label = isGvTab ? 'GV' : 'FF';
-    const badge = isGvTab && !cfg.separate ? '<span class="badge">FF wali sheet</span>' : `<span class="badge ${cfg.enabled ? 'green' : ''}">${cfg.enabled ? 'ON' : 'OFF'}</span>`;
+    const badge = isGvTab && !cfg.separate ? '<span class="badge">The FF sheet</span>' : `<span class="badge ${cfg.enabled ? 'green' : ''}">${cfg.enabled ? 'ON' : 'OFF'}</span>`;
     return `<section class="card" id="tr-sheet-card"><div class="card-head"><h3>📗 Google Sheet me direct entry · ${label} ${badge}</h3>
       <div class="card-right dim">Admin — tag requests ko seedha apni Google Sheet me likho</div></div>
       <div class="card-body">
         ${chTabs}${gvSwitch}
         ${gvOff ? `<div class="btn-row"><button class="btn primary" data-tr-sheet-act="save">💾 Save settings</button></div>` : ''}
         <div ${gvOff ? 'hidden' : ''} data-tr-sheet-body>
-        ${s.connected ? '' : `<div class="notice amber" style="margin-bottom:10px">⚠️ ${esc(s.hint || 'Apps Script connect nahi hai — pehle sheet storage setup karo.')}</div>`}
-        ${noAgentCols ? '<div class="notice amber" style="margin-bottom:10px">ℹ️ v3.30: delivery ab <b>agent</b> ke address par hoti hai — neeche <b>Agent mobile / Agent address / Agent pincode</b> columns tick karke save karo (naye columns sheet me aakhir me judte hain).</div>' : ''}
+        ${s.connected ? '' : `<div class="notice amber" style="margin-bottom:10px">⚠️ ${esc(s.hint || 'Apps Script is not connected — pehle sheet storage setup karo.')}</div>`}
+        ${noAgentCols ? '<div class="notice amber" style="margin-bottom:10px">ℹ️ v3.30: delivery now goes to the <b>agent</b> address — below, the <b>Agent mobile / Agent address / Agent pincode</b> tick the columns and save (new columns are added at the end of the sheet).</div>' : ''}
         <div class="tr-sheet-grid">
           <label class="field"><span class="dim small">Alag Google Sheet ka link (khaali = jis sheet me Apps Script hai usi me entry)</span>
             <input class="input" data-tr-sheet="sheetLink" value="${esc(cfg.sheetLink || '')}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
@@ -4744,18 +4744,18 @@ body.colorful .from-hdr { color: #166534; }
           <p class="dim small"><b data-tr-colmap-count>${mappedCount}</b> fields mapped · entries are written only into these columns on the next free row; your other columns are not touched. Needs Apps Script <b>Code.gs v3.74</b>.</p></div>
         <div class="btn-row" style="margin-top:10px">
           <button class="btn primary" data-tr-sheet-act="save">💾 Save settings</button>
-          <button class="btn" data-tr-sheet-act="toggle">${cfg.enabled ? '⏸ Sync OFF karo' : '▶️ Sync ON karo'}</button>
-          <button class="btn" data-tr-sheet-act="test">🔌 Sheet check karo</button>
-          ${cfg.sheetLink ? `<a class="btn" href="${esc(cfg.sheetLink)}" target="_blank" rel="noopener">↗ Sheet kholo</a>` : ''}
+          <button class="btn" data-tr-sheet-act="toggle">${cfg.enabled ? '⏸ Turn sync OFF' : '▶️ Turn sync ON'}</button>
+          <button class="btn" data-tr-sheet-act="test">🔌 Check sheet</button>
+          ${cfg.sheetLink ? `<a class="btn" href="${esc(cfg.sheetLink)}" target="_blank" rel="noopener">↗ Open sheet</a>` : ''}
         </div>
-        <p class="dim small" style="margin-top:8px">${targetId ? `🎯 Entries <b>is sheet</b> me jaayengi (ID …${esc(String(targetId).slice(-8))} · tab <b>${esc(cfg.tab || '')}</b>). Us sheet par Apps Script wale Google account ka <b>Editor</b> access hona chahiye — Sheet → Share.` : 'Entries is waqt usi sheet me hoti hain jisme Apps Script bana hai (Settings → Backup). Kahin aur bhejna ho to upar <b>alag sheet ka link</b> paste karo.'} Tab na ho to ban jaata hai; pehli entry par header row apne aap likhi jaati hai. Default me <b>ek agent ki saari class rows ek saath</b> jaati hain, phir <b>1 blank row</b> aur phir next agent — isse multiple agents clearly separate rehte hain. Google Sheet me entry <b>sirf admin ke Approved karne par</b> hoti hai — Pending, Dispatched aur Rejected par koi nayi row nahi banti. Approved request ki entry ek hi baar hogi; dobara status badalne ya manual button dabane se duplicate entry roki jayegi. <b>🚚 Courier</b> column me label wala courier naam bhi likha jaata hai.</p>
+        <p class="dim small" style="margin-top:8px">${targetId ? `🎯 Entries <b>is sheet</b> me jaayengi (ID …${esc(String(targetId).slice(-8))} · tab <b>${esc(cfg.tab || '')}</b>). Us sheet par Apps Script wale Google account ka <b>Editor</b> needs access — Sheet → Share.` : 'Entries are currently written to the same sheet that hosts the Apps Script (Settings → Backup). To send them elsewhere, use the options above <b>alag sheet ka link</b> paste.'} Tab na ho to ban jaata hai; pehli entry par header row apne aap likhi jaati hai. Default me <b>ek agent ki saari class rows ek saath</b> jaati hain, phir <b>1 blank row</b> aur phir next agent — isse multiple agents clearly separate rehte hain. Google Sheet me entry <b>sirf admin ke Approved karne par</b> hoti hai — Pending, Dispatched aur Rejected par koi nayi row nahi banti. Approved request ki entry ek hi baar hogi; dobara status badalne ya manual button dabane se duplicate entry roki jayegi. <b>🚚 Courier</b> column me label wala courier naam bhi likha jaata hai.</p>
         </div>
       </div></section>`;
   }
   /** Employee link (bina login) ka admin control: ON/OFF, fields, title, link copy. */
   function publicCardHtml() {
     const pub = state.sheet.publicForm;
-    if (!pub) return '<section class="card" id="tr-public-card"><div class="card-body dim small">🌐 Employee link settings load ho rahi hain…</div></section>';
+    if (!pub) return '<section class="card" id="tr-public-card"><div class="card-body dim small">🌐 Loading employee link settings…</div></section>';
     const link = shareLink();
     const open = pub.enabled !== false;
     return `<section class="card" id="tr-public-card"><div class="card-head"><h3>🌐 Employee link (bina login) <span class="badge ${open ? 'green' : ''}">${open ? 'ON' : 'OFF'}</span></h3>
@@ -4770,7 +4770,7 @@ body.colorful .from-hdr { color: #166534; }
           <label class="field"><span class="dim small">Form ka title (employee ko dikhta hai)</span>
             <input class="input" data-tr-pub="title" value="${esc(pub.title || '')}" placeholder="IDFC Agents Tag Request"></label>
           <label class="field"><span class="dim small">Upar ka message (optional)</span>
-            <input class="input" data-tr-pub="intro" value="${esc(pub.intro || '')}" placeholder="Naam likho → agent ka block bharo → submit"></label>
+            <input class="input" data-tr-pub="intro" value="${esc(pub.intro || '')}" placeholder="Enter name → fill the agent block → submit"></label>
           <label class="field"><span class="dim small">🔁 Repeat popup — kitne din ke andar same agent ki request par (0 = band)</span>
             <input class="input" type="number" min="0" max="60" data-tr-pub="repeatDays" value="${esc(String(pub.repeatDays != null ? pub.repeatDays : 7))}"></label>
           <label class="field"><span class="dim small">Agent ke fields aur check</span>
@@ -4779,7 +4779,7 @@ body.colorful .from-hdr { color: #166534; }
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="askAddress" ${pub.askAddress !== false ? 'checked' : ''}> Agent full address + pincode (zaroori)</label>
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="askOffice" ${pub.askOffice ? 'checked' : ''}> Employee branch/office (optional)</label>
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="showCheck" ${pub.showCheck !== false ? 'checked' : ''}> Class ke aage stock/MTD hint dikhao</label>
-              <label class="tr-col-opt"><input type="checkbox" data-tr-pub="showStock" ${pub.showStock !== false ? 'checked' : ''}> "📦 Sabhi agents ka stock" board dikhao</label>
+              <label class="tr-col-opt"><input type="checkbox" data-tr-pub="showStock" ${pub.showStock !== false ? 'checked' : ''}> "📦 Stock of all agents" board dikhao</label>
               <label class="tr-col-opt"><input type="checkbox" data-tr-pub="askCourier" ${pub.askCourier !== false ? 'checked' : ''}> 🚚 Courier select (Delhivery / DTDC…) — label par chhapta hai</label>
             </span></label>
           <label class="field"><span class="dim small">🚚 Courier ke naam (comma se alag — form ke dropdown me yahi dikhenge)</span>
@@ -4787,7 +4787,7 @@ body.colorful .from-hdr { color: #166534; }
         </div>
         <div class="btn-row" style="margin-top:10px">
           <button class="btn primary" data-tr-pub-act="save">💾 Save</button>
-          <button class="btn" data-tr-pub-act="toggle">${open ? '⏸ Link OFF karo' : '▶️ Link ON karo'}</button>
+          <button class="btn" data-tr-pub-act="toggle">${open ? '⏸ Turn link OFF' : '▶️ Turn link ON'}</button>
         </div>
         <p class="dim small" style="margin-top:8px">🔐 Employee ko sirf yehi form dikhta hai (📝 Form + 🔎 Status) — dashboard ka koi doosra page nahi. Employee apne link/browser ki request history me <b>All / Pending / Approved / Dispatched / Rejected</b> filters aur 10-per-page Previous/Next dekh sakta hai. Har agent ki request <b>🌐 link</b> badge ke saath 📥 Tag Requests me alag row me aati hai. Agent / employee status <b>agent ke mobile number</b> (ya Request ID) se bhi dekh sakte hain — status summary me address nahi dikhta. Login form par bhi yahi mandatory fields lagti hain.</p>
       </div></section>`;
@@ -4847,10 +4847,10 @@ body.colorful .from-hdr { color: #166534; }
       act('save', () => save(null));
       act('toggle', () => {
         const next = !(state.sheet.publicForm && state.sheet.publicForm.enabled !== false);
-        save({ enabled: next }, next ? '▶️ Employee link ON — employees ko link bhej sakte ho' : '⏸ Employee link OFF — ab link kholne par "band hai" dikhega');
+        save({ enabled: next }, next ? '▶️ Employee link ON — you can send the link to employees' : '⏸ Employee link OFF — opening the link will now show "closed"');
       });
-      act('copy', (e) => U.copyText(e.target.dataset.link || shareLink()).then((ok) => U.toast(ok ? '📋 Employee link copy ho gaya' : 'Copy nahi hua', ok ? 'ok' : 'warn')));
-      act('wa', (e) => { const l = e.target.dataset.link || shareLink(); const msg = `🏷️ Tag Request form — agent ki tag request yahan lagao (aapka naam + agent ka naam, mobile, address, pincode, qty):\n${l}`; if (FF.app && FF.app.shareWhatsApp) FF.app.shareWhatsApp(msg); else window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank'); });
+      act('copy', (e) => U.copyText(e.target.dataset.link || shareLink()).then((ok) => U.toast(ok ? '📋 Employee link copied' : 'Copy failed', ok ? 'ok' : 'warn')));
+      act('wa', (e) => { const l = e.target.dataset.link || shareLink(); const msg = `🏷️ Tag Request form — raise the agent tag request here (your name + agent name, mobile, address, pincode, qty):\n${l}`; if (FF.app && FF.app.shareWhatsApp) FF.app.shareWhatsApp(msg); else window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank'); });
       const inp = card.querySelector('#tr-public-link');
       if (inp) inp.addEventListener('click', () => { try { inp.select(); } catch { /* ignore */ } });
     }
@@ -4948,7 +4948,7 @@ body.colorful .from-hdr { color: #166534; }
             if (out.gvConfig) state.sheet.gvConfig = out.gvConfig;
             state.sheet.connected = !!out.connected;
             const on = !!curCfg().enabled;
-            U.toast(on ? '▶️ Google Sheet sync ON — sirf Approved request ek baar entry hogi' : '⏸ Sheet sync OFF', on ? 'ok' : 'warn');
+            U.toast(on ? '▶️ Google Sheet sync ON — only Approved requests are entered, once' : '⏸ Sheet sync OFF', on ? 'ok' : 'warn');
             if (replaceCard('#tr-sheet-card', sheetCardHtml())) attach();
           })
           .catch((err) => U.toast('Toggle fail: ' + ((err && err.message) || ''), 'err'));
@@ -4963,7 +4963,7 @@ body.colorful .from-hdr { color: #166534; }
             U.toast(`🔌 Connected ✓ — ${where}${out.note ? ' · ' + out.note : ''}`, out.targetExists === false ? 'warn' : 'ok');
           })
           .catch((err) => U.toast('Sheet check fail: ' + ((err && err.message) || ''), 'err'))
-          .finally(() => { if (btn) { btn.disabled = false; btn.textContent = '🔌 Sheet check karo'; } });
+          .finally(() => { if (btn) { btn.disabled = false; btn.textContent = '🔌 Check sheet'; } });
       });
     }
   }
@@ -4990,11 +4990,11 @@ body.colorful .from-hdr { color: #166534; }
     root.innerHTML = `${headHtml()}<div id="tr-body"></div>`;
     bindCommon(root);
     if (!root.__trDraft) { root.__trDraft = true; ['input', 'change', 'click'].forEach((ev) => root.addEventListener(ev, saveDraftSoon)); }
-    if (draftBack && U.toast) U.toast('📝 Pichla adhoora form wapas aa gaya (auto-saved draft)', 'info');
+    if (draftBack && U.toast) U.toast('📝 Your previous unfinished form is back (auto-saved draft)', 'info');
     const qp = (params && params.agent) ? String(params.agent) : '';
     if (qp && !state.rows.some((r) => r.name || r.agentId)) state.rows = [newRow({ agentId: /^\d+$/.test(qp) ? qp : '', name: /^\d+$/.test(qp) ? '' : qp })];
     renderRoot();
-    // 🔔 Bell me "⏪ Wapas lao" wali notification par click → seedha recovery card khul jaye.
+    // 🔔 Bell me "⏪ Restore" wali notification par click → seedha recovery card khul jaye.
     if (!state.publicMode && state.view === 'requests' && params && params.recover && isAdmin() && !state.recovery.open) openRecovery();
     if (!state.publicMode) {
       loadFormCfg().then(() => {

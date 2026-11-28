@@ -23,7 +23,7 @@ FF.pages = FF.pages || {};
     root.innerHTML = `<div class="page-head"><div><h1>⚖️ GV vs First Forward</h1><p class="sub">Dono sources ka comparison — GV Partner (GV Master · Tag Assignment · GV REPORT) vs First Forward (EIR · StockDataa · REPORT). FF side me GV master ID <b>${esc(FF.config.eir.gvMasterId || '5845036')}</b> pehle exclude hota hai.</p></div>
       <div class="head-actions"><a class="btn" href="#/gvDashboard">🚀 GV dashboard</a><a class="btn" href="#/dashboard">📊 FF dashboard</a><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
       <div class="card controls" id="cmp-controls"><span class="dim small">📅 Month range load ho rahi hai…</span></div>
-      <div id="cmp-body">${U.spinner('Dono sources ka data load ho raha hai…')}</div>`;
+      <div id="cmp-body">${U.spinner('Dono sources ka loading data…')}</div>`;
     const body = U.$('#cmp-body', root);
     if (!FF.auth.user) return;
 

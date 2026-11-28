@@ -148,7 +148,7 @@ export function createMappingStock({ getConfig, loadPages, normalizeVcType = (v)
     if (type === 'range') {
       const from = clean(item.first).replace(/[,\s-]/g, ''), to = clean(item.last).replace(/[,\s-]/g, '');
       if (!from || !to) return { rows: [], error: 'First / Last barcode required.' };
-      if (compareBarcode(from, to) > 0) return { rows: [], error: 'First barcode last se bada hai.' };
+      if (compareBarcode(from, to) > 0) return { rows: [], error: 'The first barcode is larger than the last.' };
       let idxs = [];
       if (isDigits(from) && isDigits(to)) {
         const lo = lowerBound(ix.sorted, stripZeros(from)), hi = upperBound(ix.sorted, stripZeros(to));

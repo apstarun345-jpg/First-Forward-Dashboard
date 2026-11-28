@@ -454,7 +454,7 @@ FF.pages = FF.pages || {};
     // me load karo (topbar search khulte hi register bhi taiyaar ho jata hai).
     const ready = (name) => (typeof FF[name] !== 'undefined' ? Promise.resolve() : (FF.lazy && FF.lazy.inject ? FF.lazy.inject(name) : Promise.resolve()));
     ready('masterProfile').then(() => {
-      // Har dataset aate hi dropdown / kundli refresh (pehle sab ke khatam hone tak "REPORT load ho raha hai…" rehta tha).
+      // Har dataset aate hi dropdown / kundli refresh (pehle sab ke khatam hone tak "REPORT loading…" rehta tha).
       if (FF.masterProfile && FF.masterProfile.onData && !state.mpSub) state.mpSub = FF.masterProfile.onData(emit);
       if (FF.masterProfile && FF.masterProfile.warm) return FF.masterProfile.warm();
     }).then(emit).catch(() => {});
@@ -505,11 +505,11 @@ FF.pages = FF.pages || {};
     },
     subText(p) { return this.isGv(p) && this.data ? (this.entry(p.sub || p.id, /tl$/.test(String(p.kind || ''))) ? `💸 ${this.text(p.sub || p.id, /tl$/.test(String(p.kind || '')))}` : '') : ''; },
     inner(id, isTl, mode) {
-      if (!this.data) return mode === 'val' ? '…' : mode === 'sub' ? 'load ho raha hai…' : '💸 …';
+      if (!this.data) return mode === 'val' ? '…' : mode === 'sub' ? 'loading…' : '💸 …';
       const e = this.entry(id, isTl), d = this.data;
       if (mode === 'val') return e ? this.money(e.amount) : '<span class="dim">—</span>';
       if (mode === 'sub') {
-        if (!e) return `${esc(d.label || 'VC4')} · is ID ka commission record nahi mila`;
+        if (!e) return `${esc(d.label || 'VC4')} · no commission record found for this ID`;
         const bits = [`${esc(d.label || 'VC4')} max · latest commission`];
         if (isTl && e.n) bits.push(`${U.fmt(e.n)} agents · ${this.money(e.min)} – ${this.money(e.amount)}`);
         if (e.date) bits.push(`as of ${esc(e.date)}`);
@@ -1051,7 +1051,7 @@ FF.pages = FF.pages || {};
     const items = qs.length ? qs.concat(base.filter((it) => !it.none)) : base;
     if (!chipFilter) return items;
     const kept = items.filter((it) => it.q || chipMatch(it, chipFilter));
-    return kept.length ? kept : [{ kind: 'cls', kindLabel: 'Filter', label: 'Is filter me kuch nahi mila', sub: 'Upar se "All" chip dabao', value: clean(q), none: true }];
+    return kept.length ? kept : [{ kind: 'cls', kindLabel: 'Filter', label: 'Nothing found for this filter', sub: 'Upar se "All" chip dabao', value: clean(q), none: true }];
   }
   function suggestItemsRaw(q) {
     const query = clean(q);
@@ -1185,21 +1185,21 @@ FF.pages = FF.pages || {};
         kind: 'cls', kindLabel: 'Barcode',
         label: U.barcode(t.key),
         sub: [((f && f.tagId) || (g && g.tagId)) && normBar((f && f.tagId) || (g && g.tagId)) !== t.key ? `Tag ${(f && f.tagId) || (g && g.tagId)}` : '',
-          f ? (f.issued ? `✅ Issued · FF ${f.agentName || f.agentId}${f.vrn ? ' · ' + f.vrn : ''}${f.allocated ? ' · ' + f.allocated : ''}` : clean(f.agentName) ? `FF ${f.agentName}${f.tlName ? ' (TL ' + f.tlName + ')' : ''}` : 'FF stock · agent assign nahi') : 'FF not mapped',
-          g ? (g.issued ? `✅ Issued · GV ${g.agentName || g.agentId}${g.vrn ? ' · ' + g.vrn : ''}${g.allocated ? ' · ' + g.allocated : ''}` : clean(g.agentName) ? `GV ${g.agentName}${g.tlName ? ' (TL ' + g.tlName + ')' : ''}` : 'GV stock · agent assign nahi') : 'GV not mapped',
+          f ? (f.issued ? `✅ Issued · FF ${f.agentName || f.agentId}${f.vrn ? ' · ' + f.vrn : ''}${f.allocated ? ' · ' + f.allocated : ''}` : clean(f.agentName) ? `FF ${f.agentName}${f.tlName ? ' (TL ' + f.tlName + ')' : ''}` : 'FF stock · agent not assigned') : 'FF not mapped',
+          g ? (g.issued ? `✅ Issued · GV ${g.agentName || g.agentId}${g.vrn ? ' · ' + g.vrn : ''}${g.allocated ? ' · ' + g.allocated : ''}` : clean(g.agentName) ? `GV ${g.agentName}${g.tlName ? ' (TL ' + g.tlName + ')' : ''}` : 'GV stock · agent not assigned') : 'GV not mapped',
           (f && f.cls) || (g && g.cls) || ''].filter(Boolean).join(' · '),
         keywords: `${t.key} ${query}`,
         value: t.key, barcode: t.key, where: tagWhere(t)
       });
     });
-    if (!items.length && !state.light && !r.livePending) items.push({ kind: 'cls', kindLabel: 'Search', label: `“${query}” search ho raha hai…`, sub: 'index ban raha hai (agents + TLs + IDs)', value: query, none: true });
-    if (!items.length && r.livePending) items.push({ kind: 'cls', kindLabel: 'Barcode', label: `“${query}” dhoondh raha hu…`, sub: 'barcode / tag search', value: query, none: true });
-    if (!items.length && query.length >= 2) items.push({ kind: 'cls', kindLabel: 'Search', label: `“${query}” ke liye kuch nahi mila`, sub: 'Doosra naam / ID / barcode try karo', value: query, none: true });
+    if (!items.length && !state.light && !r.livePending) items.push({ kind: 'cls', kindLabel: 'Search', label: `“${query}” searching…`, sub: 'building the index (agents + TLs + IDs)', value: query, none: true });
+    if (!items.length && r.livePending) items.push({ kind: 'cls', kindLabel: 'Barcode', label: `“${query}” searching…`, sub: 'barcode / tag search', value: query, none: true });
+    if (!items.length && query.length >= 2) items.push({ kind: 'cls', kindLabel: 'Search', label: `“${query}” nothing found`, sub: 'Try another name / ID / barcode', value: query, none: true });
     return items;
   }
   // ---------------------------------------------------------------- results panel (kundli)
   const classPills = (map) => [...(map || new Map()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-    .map(([c, n]) => `<span class="ms-pill">${esc(c)} <b>${U.fmt(n)}</b></span>`).join('') || '<span class="dim small">class data nahi</span>';
+    .map(([c, n]) => `<span class="ms-pill">${esc(c)} <b>${U.fmt(n)}</b></span>`).join('') || '<span class="dim small">no class data</span>';
 
   /** Issued tag ki detail — VRN · customer · status (GV Master / EIR se). */
   function issuedDetail(f, g) {
@@ -1251,7 +1251,7 @@ FF.pages = FF.pages || {};
       if (!(MP() && MP().supports(p))) return '';
       // Data aa chuka hai par is naam ki REPORT row nahi → "load ho raha hai" hamesha nahi (misleading) — saaf message.
       const loaded = !!(MP().isLoaded && MP().isLoaded());
-      return `<div class="ms-kundli-stats ms-prof"><div><small>Stock / priority</small><b class="dim">${loaded ? 'REPORT me is naam ki row nahi mili' : 'REPORT load ho raha hai…'}</b></div></div>`;
+      return `<div class="ms-kundli-stats ms-prof"><div><small>Stock / priority</small><b class="dim">${loaded ? 'REPORT me is naam ki row nahi mili' : 'REPORT loading…'}</b></div></div>`;
     }
     const isTlKind = /tl$/.test(p.kind);
     const contacts = !FF.auth || FF.auth.can('contacts');
@@ -1288,8 +1288,8 @@ FF.pages = FF.pages || {};
       <div><small>Priority</small><b>${esc(q1.priority || '—')}</b></div>
       ${isTlKind
         ? `<div><small>Stock split (own + agents)</small><b>${splitChips ? 'click karo 👇' : tlStockDetail || U.fmt(q1.stock.total)}</b>${splitChips ? `<em>${splitChips}</em>` : ''}</div>
-      <div${` class=\"ms-stat-click\" data-kpi=\"${esc(peopleSpec)}\" title=\"In agents ki poori list\"`}><small>Agents</small><b>${U.fmt(q1.agentCount)}${q1.selfAgent ? ' + TL' : ''}</b>${q1.selfAgent ? `<em>TL ka apna stock alag</em>` : ''}</div>`
-        : `<div${q1.tlStock && q1.tlStock.has ? ` class=\"ms-stat-click\" data-kpi=\"${esc(tlStockBaseSpec)}\" title=\"TL stock ki detail\"` : ''}><small>TL ke under stock</small><b>${q1.tlStock && q1.tlStock.has && !p.direct ? U.fmt(q1.tlStock.total) : '—'}</b>${p.direct ? '<em>Direct — koi TL nahi</em>' : (splitChips || tlStockDetail ? `<em>${splitChips || tlStockDetail}</em>` : '')}</div>
+      <div${` class=\"ms-stat-click\" data-kpi=\"${esc(peopleSpec)}\" title=\"In agents ki poori list\"`}><small>Agents</small><b>${U.fmt(q1.agentCount)}${q1.selfAgent ? ' + TL' : ''}</b>${q1.selfAgent ? `<em>TL own stock separately</em>` : ''}</div>`
+        : `<div${q1.tlStock && q1.tlStock.has ? ` class=\"ms-stat-click\" data-kpi=\"${esc(tlStockBaseSpec)}\" title=\"TL stock ki detail\"` : ''}><small>TL ke under stock</small><b>${q1.tlStock && q1.tlStock.has && !p.direct ? U.fmt(q1.tlStock.total) : '—'}</b>${p.direct ? '<em>Direct — no TL</em>' : (splitChips || tlStockDetail ? `<em>${splitChips || tlStockDetail}</em>` : '')}</div>
       <div><small>TL</small><b>${esc((q1.tl && q1.tl.name) ? tlText(q1.tl.name, q1.ch) : (p.direct ? (p.directLabel || 'Direct') : '—'))}</b></div>`}
       ${sugStats}
       <div><small>Run-rate / day <em>(÷ ${U.fmt(q1.calc.total.elapsed)} din)</em></small><b>${U.fmt(q1.calc.total.rate, true)}</b></div>
@@ -1371,7 +1371,7 @@ FF.pages = FF.pages || {};
     if (!group) return;
     card.insertAdjacentHTML('afterend', '<div class="ms-card-inline"><div class="ms-profile-slot"></div></div>');
     sr.render(card.nextElementSibling.querySelector('.ms-profile-slot'), group);
-    btn.classList.add('active'); btn.textContent = '🔽 Report band karo';
+    btn.classList.add('active'); btn.textContent = '🔽 Close report';
   }
   function personKundli(p) {
     const tl = p.direct ? (p.directLabel || 'Direct Agent') : [...p.tlSet].slice(0, 4).map((n) => tlText(n, p.kind === 'gv-agent' ? 'gv' : 'ff')).join(', ');
@@ -1483,12 +1483,12 @@ FF.pages = FF.pages || {};
   }
 
   function resultsHtml(res) {
-    if (!res.matched && res.livePending) return U.spinner(`“${res.q}” — barcode dhoondha ja raha hai…`);
-    if (!res.matched && res.liveFailed) return '<div class="ms-empty"><b>Barcode lookup abhi complete nahi hua.</b><p>Connection check karke dobara Enter dabao.</p></div>';
+    if (!res.matched && res.livePending) return U.spinner(`“${res.q}” — searching for the barcode…`);
+    if (!res.matched && res.liveFailed) return '<div class="ms-empty"><b>The barcode lookup is not complete yet.</b><p>Check your connection and press Enter again.</p></div>';
     if (!res.matched) {
-      return `<div class="ms-empty"><b>“${esc(res.q)}” ke liye kuch nahi mila</b>
+      return `<div class="ms-empty"><b>“${esc(res.q)}” nothing found</b>
         <p>Naam, TL, agent ID, TL ID, GV ID, barcode ya tag ID se search karo. Spelling ya ID ke kuch digits bhi kaafi hain.</p>
-        ${res.heavy || res.livePending === false ? '' : '<p class="dim small">Barcode ke 4+ digits likho, live search chalega.</p>'}</div>`;
+        ${res.heavy || res.livePending === false ? '' : '<p class="dim small">Enter 4+ digits of the barcode — live search will run.</p>'}</div>`;
     }
     lastPeople = res.people || [];
     const parts = [];
@@ -1517,12 +1517,12 @@ FF.pages = FF.pages || {};
             <td>${dash(g.gvName)}${realName(g.gvId) ? `<small>${esc(g.gvId)}</small>` : ''}</td><td><span class="badge ${st.gv.tone}">${esc(st.gv.text)}</span></td>
             <td><span class="tg-cls">${esc(f.cls || g.cls || '—')}</span></td><td class="tg-nowrap">${esc(f.allocated || g.allocated || '—')}</td><td class="tg-nowrap">${issuedDetail(f, g)}</td>${dispCellsHtml(t.key)}</tr>`;
       }).join('')}
-        </tbody></table></div>${res.tags.length > 60 ? `<p class="dim small">Pehle 60 rows dikhe — CSV me poori list.</p>` : ''}</section>`);
+        </tbody></table></div>${res.tags.length > 60 ? `<p class="dim small">First 60 rows shown — the full list is in the CSV.</p>` : ''}</section>`);
     }
     if (res.ids.length) {
       parts.push(`<section class="ms-section"><h3>🆔 ID matches <span class="dim small">${U.fmt(res.ids.length)}</span></h3>
         <div class="table-wrap"><table class="tbl compact"><thead><tr><th>ID</th><th>Naam</th><th>Role</th><th>TL</th><th></th></tr></thead><tbody>
-        ${res.ids.slice(0, 40).map((v) => `<tr><td><b>${esc(v.id)}</b></td><td>${esc(v.name || '—')}</td><td>${esc(KIND_LABEL[v.kind] || v.kind)}${v.via ? ` <small class="dim">· ${esc(v.via)}</small>` : ''}</td><td>${esc(tlText(v.tl, v.kind && v.kind.startsWith('gv') ? 'gv' : 'ff') || '—')}</td><td><button class="btn tiny" data-ms-again="${esc(v.name || v.id)}">🔎 Kholo</button></td></tr>`).join('')}
+        ${res.ids.slice(0, 40).map((v) => `<tr><td><b>${esc(v.id)}</b></td><td>${esc(v.name || '—')}</td><td>${esc(KIND_LABEL[v.kind] || v.kind)}${v.via ? ` <small class="dim">· ${esc(v.via)}</small>` : ''}</td><td>${esc(tlText(v.tl, v.kind && v.kind.startsWith('gv') ? 'gv' : 'ff') || '—')}</td><td><button class="btn tiny" data-ms-again="${esc(v.name || v.id)}">🔎 Open</button></td></tr>`).join('')}
         </tbody></table></div></section>`);
     }
     return parts.join('');
@@ -1603,7 +1603,7 @@ FF.pages = FF.pages || {};
         if (U.downloadYield) await U.downloadYield();
         try {
           if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');
-          if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua');
+          if (!FF.pdf || !FF.pdf.doc) throw new Error('The PDF module did not load');
           U.setButtonBusy(pdfBtn, true, 'PDF…');
           const rows = [];
           res.tags.forEach((tt) => { const f = tt.ff[0] || {}, g = tt.gv[0] || {}; const st = tagStatus(tt); rows.push(['Tag', U.barcode(tt.key), f.agentName || g.agentName || '', f.tlName || g.tlName || '', f.cls || g.cls || '', st.t, 1]); });
@@ -1656,7 +1656,7 @@ FF.pages = FF.pages || {};
     // A selected suggestion is authoritative: route using the selected person's canonical name,
     // not the stale/free-typed query text. This prevents URL q=one-name + id=another-person mismatches.
     const name = clean(p.name || q);
-    if (name.length < 2) { U.toast('Kam se kam 2 letter / digit type karo', 'warn'); return false; }
+    if (name.length < 2) { U.toast('Type at least 2 letters / digits', 'warn'); return false; }
     const kind = clean(p.kind);
     const id = clean(p.id || p.sub);
     const ch = /^gv-/i.test(kind) ? 'gv' : /^ff-/i.test(kind) ? 'ff' : '';
@@ -1693,10 +1693,10 @@ FF.pages = FF.pages || {};
           <span class="ms-ico" aria-hidden="true">🔎</span>
           <input id="master-search-input" class="input" type="search" placeholder="Search agent, TL, ID, barcode… ya sawaal (inactive, top 10, dispatch need)" autocomplete="off"
             aria-label="Global search across First Forward and GV agents, TLs, IDs, barcodes and tag IDs">
-          <button class="ms-clear" id="master-search-clear" type="button" title="Search clear karo" aria-label="Search clear karo" hidden>✕</button>
+          <button class="ms-clear" id="master-search-clear" type="button" title="Clear search" aria-label="Clear search" hidden>✕</button>
           <kbd class="ms-kbd">/</kbd>
         </div>
-        <button class="ms-range-btn" id="master-search-range" type="button" title="📅 Date range (from → to) report kholo" aria-label="Date range search">📅</button>
+        <button class="ms-range-btn" id="master-search-range" type="button" title="📅 Open the Date range (from → to) report" aria-label="Date range search">📅</button>
       </div>
       <div class="ms-range-pop" id="ms-range-pop" hidden>
         <b>📅 Range report — from se to tak</b>
@@ -1823,8 +1823,8 @@ FF.pages = FF.pages || {};
       const presets = [
         { label: 'Aaj', from: dk(today), to: dk(today) },
         { label: 'Last 7 din', from: back(7), to: dk(today) },
-        { label: 'Is mahine', from: dk(new Date(today.getFullYear(), today.getMonth(), 1)), to: dk(today) },
-        { label: 'Pichla mahina', from: dk(new Date(today.getFullYear(), today.getMonth() - 1, 1)), to: dk(new Date(today.getFullYear(), today.getMonth(), 0)) },
+        { label: 'This month', from: dk(new Date(today.getFullYear(), today.getMonth(), 1)), to: dk(today) },
+        { label: 'Last month', from: dk(new Date(today.getFullYear(), today.getMonth() - 1, 1)), to: dk(new Date(today.getFullYear(), today.getMonth(), 0)) },
         { label: 'Last 30 din', from: back(30), to: dk(today) }
       ];
       const chipsBox = U.$('#ms-range-chips', pop);
@@ -1842,7 +1842,7 @@ FF.pages = FF.pages || {};
         if (chip) { fromI.value = chip.dataset.msrFrom; toI.value = chip.dataset.msrTo; return; }
         if (e.target.closest('#ms-range-go')) {
           let f = fromI.value, t = toI.value;
-          if (!f || !t) { U.toast('From aur To dono dates chuno', 'warn'); return; }
+          if (!f || !t) { U.toast('Select both the From and To dates', 'warn'); return; }
           if (f > t) { const x = f; f = t; t = x; }
           pop.hidden = true;
           if (FF.app && FF.app.navigate) FF.app.navigate('rangeReport', { from: f, to: t });
@@ -1924,7 +1924,7 @@ FF.pages = FF.pages || {};
       <div class="card msp-search-card"><div class="card-body">
         <div class="msp-search">
           <span class="msp-ico" aria-hidden="true">🔎</span>
-          <input id="msp-q" class="input" type="search" value="${esc(asked)}" placeholder="Naam / ID / mobile / barcode likho… phir Enter dabao" autocomplete="off" aria-label="Master search">
+          <input id="msp-q" class="input" type="search" value="${esc(asked)}" placeholder="Type a name / ID / mobile / barcode… then press Enter" autocomplete="off" aria-label="Master search">
           <button class="btn primary" data-msp-go>Search</button>
         </div>
         <div class="msp-filters">
@@ -1937,7 +1937,7 @@ FF.pages = FF.pages || {};
         <div class="msp-chips" id="msp-quick"></div>
       </div></div>
       <div class="msp-bcr-link"><a class="btn small" href="#/barcodeChecker">🔢 Barcode Checker — range / multiple barcodes →</a></div>
-      <div id="msp-out">${asked && asked.length >= 2 && !/^\d{8,}$/.test(asked.replace(/\D/g, '')) ? profileShell(asked) : '<div class="card"><div class="card-body empty">👆 <b>Naam ya ID type karo</b> — yahan us insaan ka poora FF + GV data aa jayega.</div></div>'}</div>
+      <div id="msp-out">${asked && asked.length >= 2 && !/^\d{8,}$/.test(asked.replace(/\D/g, '')) ? profileShell(asked) : '<div class="card"><div class="card-body empty">👆 <b>Type a name or ID</b> — the full FF + GV data of that person will appear here.</div></div>'}</div>
       <div id="msp-trend"></div>
     </div>`;
 
@@ -1975,7 +1975,7 @@ FF.pages = FF.pages || {};
       const list = [...byName.values()].slice(0, 10);
       quick.innerHTML = list.length
         ? `<span class="dim small">⚡ Open instantly:</span>${list.map(({ p, chs, tl }) => `<button type="button" class="msp-chip" data-msp-name="${esc(p.name)}" data-msp-person="${esc(p.kind + '|' + normId(p.sub || p.id || ''))}">${tl ? '👥' : '🧑‍💼'} ${esc(p.name)} <small>${chs.has('ff') ? '🟦' : ''}${chs.has('gv') ? '🟩' : ''}</small></button>`).join('')}`
-        : '<span class="dim small">Index ban raha hai — 2 second me suggestions aa jayenge.</span>';
+        : '<span class="dim small">Building the index — suggestions will appear in 2 seconds.</span>';
     }
     paintQuick();
 
@@ -2070,14 +2070,14 @@ FF.pages = FF.pages || {};
         <thead><tr><th>Date</th><th class="num">VC4</th><th class="num">VC20</th><th class="num">VC5+</th><th class="num">Total</th><th class="num">Cumulative</th></tr></thead>
         <tbody>${days.map((d) => { cum += d.total; return `<tr><td><b>${esc(U.labelDateKey(`${ym}-${U.pad2(d.day)}`, true))}</b></td><td class="num">${U.fmt(d.vc4)}</td><td class="num">${U.fmt(d.vc20)}</td><td class="num">${U.fmt(d.vc5p)}</td><td class="num"><b>${U.fmt(d.total)}</b></td><td class="num dim">${U.fmt(cum)}</td></tr>`; }).join('')}</tbody>
         <tfoot><tr class="row-total"><td>${U.fmt(days.length)} din</td><td class="num">${U.fmt(tot('vc4'))}</td><td class="num">${U.fmt(tot('vc20'))}</td><td class="num">${U.fmt(tot('vc5p'))}</td><td class="num">${U.fmt(tot('total'))}</td><td class="num dim">—</td></tr></tfoot></table></div>`
-        : `<div class="empty-state">📅 Is ${trend.q ? `naam (<b>${esc(trend.q)}</b>)` : 'filter'} ke liye ${U.labelYM(ym, true)} me koi issuance nahi mili — doosra mahina / channel try karo.</div>`;
+        : `<div class="empty-state">📅 Is ${trend.q ? `naam (<b>${esc(trend.q)}</b>)` : 'filter'} ke liye ${U.labelYM(ym, true)} no issuance found — try another month / channel.</div>`;
       return `<div class="card msp-trend-card"><div class="card-head"><div>
           <h3>📅 Date-wise issuance trend <span class="dim small">· agent ya TL</span></h3>
           <p class="dim small">Naam likho → roz ka issuance (VC4 · VC20 · VC5+). FF ka aaj ka data kal aata hai aur GV ki aaj ki row bhi is trend me nahi dikhti — aaj ki date kabhi nahi.</p></div>
         <div class="card-right dim small">${trend.q ? `${trend.kind === 'tl' ? '👥' : '👤'} ${esc(trend.q)}${trend.channel ? ` · ${trend.channel === 'gv' ? '🟩 GV' : '🟦 FF'}` : ''}` : `Sab (${trend.channel ? (trend.channel === 'gv' ? '🟩 GV' : '🟦 FF') : 'FF + GV'} · kul ${U.fmt(trendDaily().length)} rows)`}</div></div>
         <div class="card-body">
           <div class="msp-trend-controls">
-            <span class="msp-trend-find"><input class="input" id="msp-trend-q" type="search" placeholder="🔎 Agent / TL naam likho (khaali = sab)" value="${esc(trend.q)}" autocomplete="off" aria-label="Date-wise trend ke liye agent ya TL"></span>
+            <span class="msp-trend-find"><input class="input" id="msp-trend-q" type="search" placeholder="🔎 Enter Agent / TL name (empty = all)" value="${esc(trend.q)}" autocomplete="off" aria-label="Date-wise trend ke liye agent ya TL"></span>
             <span class="msp-trend-kind"><button type="button" class="chip${trend.kind === 'agent' ? ' on' : ''}" data-msp-tkind="agent">🧑‍💼 Agent</button><button type="button" class="chip${trend.kind === 'tl' ? ' on' : ''}" data-msp-tkind="tl">👥 TL (poori team)</button></span>
             <span class="msp-trend-ch"><button type="button" class="chip${trend.channel === '' ? ' on' : ''}" data-msp-tch="">Dono</button><button type="button" class="chip${trend.channel === 'ff' ? ' on' : ''}" data-msp-tch="ff">🟦 FF</button><button type="button" class="chip${trend.channel === 'gv' ? ' on' : ''}" data-msp-tch="gv">🟩 GV</button></span>
             <label class="msp-trend-month">Mahina <select class="input" id="msp-trend-ym">${(months.length ? months : [ym]).map((m) => `<option value="${esc(m)}" ${m === ym ? 'selected' : ''}>${esc(U.labelYM(m, true))}</option>`).join('')}</select></label>
@@ -2141,7 +2141,7 @@ FF.pages = FF.pages || {};
     const prioChip = (p) => (p ? `<span class="badge ${/high/i.test(p) ? 'red' : /medium/i.test(p) ? 'amber' : 'green'}">${esc(p)}</span>` : '<span class="dim">—</span>');
     const sugPair = (net, gross) => `<span class="sug-pair sug-pair-tight"><span class="sug-result net" title="Required − stock"><small>After stock</small><b class="sug-chip">${U.fmt(net)}</b></span><span class="sug-result gross" title="Run-rate × din, stock ghata kar nahi"><small>W/o stock</small><b class="sug-chip wo">${U.fmt(gross)}</b></span></span>`;
     const ymLabel = (ym) => { try { return ym ? U.labelYM(ym, true) : ''; } catch { return String(ym || ''); } };
-    /** 🕒 Latest issuance (n>0) — din + us din ka sabse late time + qty + kitne din pehle. {key,time,qty,days} ya null. */
+    /** 🕒 Latest issuance (n>0) — din + us din ka sabse late time + qty + kitne days ago. {key,time,qty,days} ya null. */
     function lastActInfo(who, isTl, ch) {
       try {
         let rows = [];
@@ -2173,11 +2173,11 @@ FF.pages = FF.pages || {};
         return { key: best, time: t12, qty, days };
       } catch { return null; }
     }
-    /** 🕒 Last active — date + time + kitne din pehle (card ke header me). */
+    /** 🕒 Last active — date + time + kitne days ago (card ke header me). */
     function lastActiveHtml(pr, isTl, ch) {
       const li = lastActInfo(pr, isTl, ch);
       if (!li) return ' · <span class="badge amber" title="Is naam ka koi issuance data nahi mila">🕒 Last active: —</span>';
-      const ago = li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} din pehle`;
+      const ago = li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} days ago`;
       const cls = li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red';
       return ` · <span class="badge ${cls}" title="Latest issuance wala din (${esc(U.fmt(li.qty))} tags)">🕒 Last active: ${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''} · ${ago}</span>`;
     }
@@ -2221,7 +2221,7 @@ FF.pages = FF.pages || {};
       const who = isTl ? `tl=${encodeURIComponent(pr.name)}${pr.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.id)}` : ''}` : `agent=${encodeURIComponent(pr.name)}${pr.id ? `&agentId=${encodeURIComponent(pr.id)}` : ''}`;
       const spec = (scope, ym) => `src=${ch}&scope=${scope}${ym ? `&ym=${encodeURIComponent(ym)}` : ''}&${who}`;
       const peopleSpec = `src=${ch}&scope=people&tl=${encodeURIComponent(pr.name)}${pr.id ? `&tlId=${encodeURIComponent(pr.id)}` : ''}&self=0&sort=stock`;
-      const box = (cls, label, value, sub, kpi, attrs) => `<div class="mp-kpi msp-kpi ${cls}${kpi || attrs ? ' kpi-clickable' : ''}"${attrs ? ` ${attrs} role="button" tabindex="0" title="Click for details"` : (kpi ? ` data-kpi="${esc(kpi)}" role="button" tabindex="0" title="Detail kholo"` : '')}><small>${label}</small><b>${value}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+      const box = (cls, label, value, sub, kpi, attrs) => `<div class="mp-kpi msp-kpi ${cls}${kpi || attrs ? ' kpi-clickable' : ''}"${attrs ? ` ${attrs} role="button" tabindex="0" title="Click for details"` : (kpi ? ` data-kpi="${esc(kpi)}" role="button" tabindex="0" title="Open details"` : '')}><small>${label}</small><b>${value}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
       // Class-wise plan: two groups — VC4 / VC20 (combined) and VC5+ — each with its own run-rate and stock.
       const days = num(c.days) || num(d.days) || 25, elapsed = Math.max(1, num(c.elapsed) || 1);
       const lastDays = (() => { try { return U.daysInMonth(m.last) || 30; } catch { return 30; } })();
@@ -2312,7 +2312,7 @@ FF.pages = FF.pages || {};
       })();
       // Expected month-end, class-wise: this-month class mix ko expected total par scale karo (total hamesha match).
       const expGrid = (() => {
-        const cm = clsSums(pr.classes, 'cur', true);
+        const cm = clsSumsFor(pr, 'cur', m.cur);
         const sum = Object.values(cm).reduce((a2, b2) => a2 + b2, 0);
         if (!sum || !expTotal) return '';
         const o = {}; let used = 0, big = null;
@@ -2373,7 +2373,7 @@ FF.pages = FF.pages || {};
             const [hh, mi, ss] = lastT.split(':').map(Number);
             const ist = new Date(Date.now() + 5.5 * 3600e3), nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
             const ago = nowMin - (hh * 60 + mi);
-            const agoTxt = ago >= 0 ? (ago < 1 ? 'abhi' : ago < 60 ? `${ago} min pehle` : `${Math.floor(ago / 60)} ghante ${ago % 60} min pehle`) : '';
+            const agoTxt = ago >= 0 ? (ago < 1 ? 'abhi' : ago < 60 ? `${ago} min ago` : `${Math.floor(ago / 60)} ghante ${ago % 60} min ago`) : '';
             const h12 = ((hh + 11) % 12) + 1;
             lastTag = `<span class="msp-lasttag">🕒 Last tag: <b>${String(h12).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(ss || 0).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}</b>${agoTxt ? ` <small>(${agoTxt})</small>` : ''}</span>`;
           }
@@ -2427,10 +2427,10 @@ FF.pages = FF.pages || {};
       const dSum = (k) => dl.reduce((n, x) => n + x[k], 0);
       const dFinal = (n) => `<span class="msp-dt-pill ${n ? 'red' : 'green'}">${U.fmt(n)}</span>`;
       const sugBody = `<div class="msp-dtable-wrap"><table class="msp-dtable"><thead><tr><th>Class</th><th>Need</th><th>Stock</th><th>Final</th></tr></thead><tbody>
-        ${dl.map((x) => `<tr${x.need || x.stock ? '' : ' class="zero"'}><td><span class="msp-dt-cls cg-tag cg-${((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase()}">${esc(x.label)}</span></td><td title="${esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} din${x.basis ? ' (pichhle mahine ka run-rate)' : ''}`)}">${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}</td><td>${U.fmt(x.stock)}</td><td>${dFinal(x.dispatch)}</td></tr>`).join('')}
+        ${dl.map((x) => `<tr${x.need || x.stock ? '' : ' class="zero"'}><td><span class="msp-dt-cls cg-tag cg-${((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase()}">${esc(x.label)}</span></td><td title="${esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} din${x.basis ? ' (last month run-rate)' : ''}`)}">${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}</td><td>${U.fmt(x.stock)}</td><td>${dFinal(x.dispatch)}</td></tr>`).join('')}
         <tr class="tot"><td>Total</td><td>${U.fmt(dSum('need'))}</td><td>${U.fmt(dSum('stock'))}</td><td>${dFinal(dSum('dispatch'))}</td></tr></tbody></table></div>`;
       const sug = box('k4', `🎯 Dispatch · ${U.fmt(sDays)} din`, sugBody,
-        `Need = run-rate/day × ${U.fmt(sDays)} din (Settings) · Final = Need − Stock${dl.some((x) => x.basis) ? ' · * pichhle mahine ka run-rate' : ''} · month-end expected ${U.fmt(expA + expB)}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}`, spec('mtd', m.cur));
+        `Need = run-rate/day × ${U.fmt(sDays)} din (Settings) · Final = Need − Stock${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''} · month-end expected ${U.fmt(expA + expB)}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}`, spec('mtd', m.cur));
     /** 📈 Growth card: comparable MTD growth + expected month-end growth vs previous full month. */
     const growthNum = (pr.growthNum !== null && pr.growthNum !== undefined && Number.isFinite(Number(pr.growthNum))) ? Number(pr.growthNum) : null;
     const projectedGrowthNum = (p1 && p1.projectedGrowth !== null && p1.projectedGrowth !== undefined && Number.isFinite(Number(p1.projectedGrowth)))
@@ -2478,7 +2478,7 @@ FF.pages = FF.pages || {};
     };
     const growthHtml = growthNum === null ? '<span class="dim">—</span>' : U.pctHtml(growthNum, { decimals: 1 });
       const notFound = pr.found === false
-        ? `<p class="dim small msp-kpi-note">⚠️ ${ch === 'gv' ? 'GV REPORT' : 'REPORT'} tab me is ${isTl ? 'TL' : 'agent'} ki row nahi mili — stock / priority sheet se nahi aa paaye (naam ki spelling check karo); issuance tag-ledger (EIR) se hai.</p>` : '';
+        ? `<p class="dim small msp-kpi-note">⚠️ ${ch === 'gv' ? 'GV REPORT' : 'REPORT'} tab me is ${isTl ? 'TL' : 'agent'} row not found — stock / priority did not come from the sheet (check the name spelling); issuance is from the tag ledger (EIR).</p>` : '';
       // 🍩 v3.91 — class-wise donuts (last month · this month · stock) summary ke niche; har legend/segment clickable → kpi drill (rows + CSV).
       const donutBlock = (() => {
         const rows = Array.isArray(pr.classes) ? pr.classes : [];
@@ -2514,10 +2514,10 @@ FF.pages = FF.pages || {};
           ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · apna'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Run-rate ${U.fmt(c.rate, true)}/day ke hisaab se">⏳ ~${U.fmt(Math.round(c.cover))} din</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}`, spec('stock'))}
           ${isTl
     ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
-    : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — koi TL nahi')}` : 'TL ka stock nahi mila'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
+    : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
           ${dayChip}
-          ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${clsOr(clsSums(pr.classes, 'cur', true), CLS7, t.curTotal, curMix)}${vc3Strip(clsSums(pr.classes, 'cur', true))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
-          ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), clsOr(clsSums(pr.classes, 'last', true), CLS7, t.lastTotal, lastMix) + vc3Strip(clsSums(pr.classes, 'last', true)), spec('month', m.last))}
+          ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${clsOr(clsSumsFor(pr, 'cur', m.cur), CLS7, t.curTotal, curMix)}${vc3Strip(clsSumsFor(pr, 'cur', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
+          ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), clsOr(clsSumsFor(pr, 'last', m.last), CLS7, t.lastTotal, lastMix) + vc3Strip(clsSumsFor(pr, 'last', m.last)), spec('month', m.last))}
           ${last2Box}
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
@@ -2527,11 +2527,11 @@ FF.pages = FF.pages || {};
           ${dispBoxHtml(pr, isTl, ch)}
           ${kycBoxHtml(pr, isTl, ch)}
           ${issBoxHtml(pr, isTl, ch)}
-          ${payBoxHtml(pr, isTl, ch, { ym: m.cur, last: m.last, cur: clsSums(pr.classes, 'cur', true), prev: clsSums(pr.classes, 'last', true), elapsed, days: m.cur ? U.daysInMonth(m.cur) : 30, mtd: growthNum, exp: projectedGrowthNum })}
+          ${payBoxHtml(pr, isTl, ch, { ym: m.cur, last: m.last, cur: clsSumsFor(pr, 'cur', m.cur), prev: clsSumsFor(pr, 'last', m.last), elapsed, days: m.cur ? U.daysInMonth(m.cur) : 30, mtd: growthNum, exp: projectedGrowthNum })}
           ${ch === 'gv' ? GVC.boxHtml(pr, isTl) : ''}
         </div>${notFound}</div></section>${donutBlock}`;
     }
-    const kpiLoadingHtml = (name, ch) => `<section class="card msp-kpi-card" data-msp-kpi-ch="${ch}"><div class="card-body">${U.spinner(`${esc(name)} ka ${ch === 'gv' ? '🟩 GV' : '🟦 FF'} stock · issuance · priority · suggested load ho raha hai…`)}</div></section>`;
+    const kpiLoadingHtml = (name, ch) => `<section class="card msp-kpi-card" data-msp-kpi-ch="${ch}"><div class="card-body">${U.spinner(`${esc(name)} ka ${ch === 'gv' ? '🟩 GV' : '🟦 FF'} stock · issuance · priority · suggested loading…`)}</div></section>`;
     /** Group (FF + GV) ke har channel ka KPI card — pehle quick (memory wala data), phir poora profile aate hi upgrade. */
     // 🧾 v3.125.372 — Profile ke neeche: Tag Requests · Complaints · Notes (+ share). Data /api/master/agent-extras se (har ek apni permission se).
     const EX_CACHE = new Map();
@@ -2554,18 +2554,18 @@ FF.pages = FF.pages || {};
         const R = d && d.requests, C = d && d.complaints, N = d && d.notes;
         if (!R && !C && !N) { host.innerHTML = ''; return; }
         const reqPan = R ? `<div class="msp-ex-pan req"><div class="msp-ex-h"><b>🏷️ Tag Requests</b><span>${U.fmt(R.total)} · ${U.fmt(R.tags)} tags</span></div>
-          <div class="msp-ex-chips">${Object.keys(R.byStatus || {}).map((k) => `<span class="badge ${(EX_ST[k] || ['gray'])[0]}">${esc((EX_ST[k] || [0, k])[1])} ${R.byStatus[k]}</span>`).join('') || '<span class="dim small">Koi request nahi</span>'}</div>
+          <div class="msp-ex-chips">${Object.keys(R.byStatus || {}).map((k) => `<span class="badge ${(EX_ST[k] || ['gray'])[0]}">${esc((EX_ST[k] || [0, k])[1])} ${R.byStatus[k]}</span>`).join('') || '<span class="dim small">No requests</span>'}</div>
           <div class="msp-ex-list">${R.rows.map((r) => { const st = EX_ST[r.status] || ['gray', r.status]; return `<div class="msp-ex-row"><div><b>#${esc(r.id)}</b> <span class="dim">${esc(exDate(r.at))}</span> <span class="badge ${st[0]}">${esc(st[1])}</span>${r.sheet ? ' <span class="badge green" title="Google Sheet me entry ho gayi">📗</span>' : r.sheetErr ? ' <span class="badge red" title="Sheet entry fail">📗!</span>' : ''}${r.courier ? ` <span class="badge blue">🚚 ${esc(r.courier)}</span>` : ''}</div>
             <div class="msp-ex-sub">${r.classes.map((c) => `<span class="vc"><i>${esc(c.cls)}</i><b>${U.fmt(c.qty)}</b></span>`).join('')}<span class="msp-ex-tot">Total ${U.fmt(r.total)}</span></div></div>`; }).join('')}</div>
-          ${R.total > R.rows.length ? `<p class="dim small">Pehli ${R.rows.length} dikhi — baaki Tag Request page me.</p>` : ''}</div>` : '';
+          ${R.total > R.rows.length ? `<p class="dim small">Pehli ${R.rows.length} shown — the rest are on the Tag Request page.</p>` : ''}</div>` : '';
         const cmpPan = C ? `<div class="msp-ex-pan cmp"><div class="msp-ex-h"><b>📣 Complaints</b><span>${U.fmt(C.total)} · <em>${U.fmt(C.open)} open</em></span></div>
           <div class="msp-ex-list">${C.rows.length ? C.rows.map((r) => `<div class="msp-ex-row"><div><b>${esc(r.caseNo)}</b> <span class="dim">${esc(exDate(r.date))}</span> <span class="badge ${/solved|closed|resolved/i.test(r.status) ? 'green' : 'amber'}">${esc(r.status || 'Open')}</span>${r.deducted ? ` <span class="badge red">₹${U.fmt(r.deducted)} deduct</span>` : ''}</div>
-            <div class="msp-ex-sub"><span class="dim">${esc([r.vrn, r.tagId].filter(Boolean).join(' · '))}</span>${r.description ? ` <span>${esc(r.description)}</span>` : ''}</div></div>`).join('') : `<p class="dim small">${C.error ? 'Complaints abhi load nahi hui — Complaints page ek baar kholo.' : '✅ Is agent ki koi complaint nahi mili.'}</p>`}</div></div>` : '';
+            <div class="msp-ex-sub"><span class="dim">${esc([r.vrn, r.tagId].filter(Boolean).join(' · '))}</span>${r.description ? ` <span>${esc(r.description)}</span>` : ''}</div></div>`).join('') : `<p class="dim small">${C.error ? 'Complaints are not loaded yet — open the Complaints page once.' : '✅ No complaints found for this agent.'}</p>`}</div></div>` : '';
         const canNote = !!N;
         const notePan = N ? `<div class="msp-ex-pan note"><div class="msp-ex-h"><b>📝 Notes / Follow-up</b><span>${U.fmt(N.total)}</span></div>
-          <div class="msp-ex-list">${N.rows.length ? N.rows.map((n) => `<div class="msp-ex-row"><div>${esc(n.text)}</div><div class="msp-ex-sub"><span class="badge ${n.status === 'done' ? 'green' : n.status === 'waiting' ? 'blue' : 'amber'}">${esc(n.status)}</span>${n.priority === 'high' ? ' <span class="badge red">High</span>' : ''}${n.dueAt ? ` <span class="dim">⏰ ${esc(exDate(n.dueAt))}</span>` : ''} <span class="dim">${esc(n.createdBy)} · ${esc(exDate(n.updatedAt))}</span></div></div>`).join('') : '<p class="dim small">Abhi koi note nahi.</p>'}</div>
-          <div class="msp-ex-add"><input class="input" data-ex-text placeholder="Naya note — jaise: kal call karna hai" maxlength="400"><input class="input" type="date" data-ex-due title="Reminder date (optional)"><button type="button" class="btn small primary" data-ex-save>➕ Save</button></div></div>` : '';
-        host.innerHTML = `<section class="card msp-ex-card"><div class="card-head"><h3>🧾 Requests · Complaints · Notes</h3><div class="card-right"><button type="button" class="btn small" data-ex-share="wa" title="Is profile ka chhota summary WhatsApp par bhejo">🟢 WhatsApp</button> <button type="button" class="btn small" data-ex-share="copy" title="Summary copy karo">📋 Copy</button></div></div>
+          <div class="msp-ex-list">${N.rows.length ? N.rows.map((n) => `<div class="msp-ex-row"><div>${esc(n.text)}</div><div class="msp-ex-sub"><span class="badge ${n.status === 'done' ? 'green' : n.status === 'waiting' ? 'blue' : 'amber'}">${esc(n.status)}</span>${n.priority === 'high' ? ' <span class="badge red">High</span>' : ''}${n.dueAt ? ` <span class="dim">⏰ ${esc(exDate(n.dueAt))}</span>` : ''} <span class="dim">${esc(n.createdBy)} · ${esc(exDate(n.updatedAt))}</span></div></div>`).join('') : '<p class="dim small">No notes yet.</p>'}</div>
+          <div class="msp-ex-add"><input class="input" data-ex-text placeholder="New note — e.g. call tomorrow" maxlength="400"><input class="input" type="date" data-ex-due title="Reminder date (optional)"><button type="button" class="btn small primary" data-ex-save>➕ Save</button></div></div>` : '';
+        host.innerHTML = `<section class="card msp-ex-card"><div class="card-head"><h3>🧾 Requests · Complaints · Notes</h3><div class="card-right"><button type="button" class="btn small" data-ex-share="wa" title="Send a short summary of this profile on WhatsApp">🟢 WhatsApp</button> <button type="button" class="btn small" data-ex-share="copy" title="Copy summary">📋 Copy</button></div></div>
           <div class="card-body"><div class="msp-ex-grid">${reqPan}${cmpPan}${notePan}</div></div></section>`;
         const summary = () => {
           const L = [`*${g.name}*${id ? ` (${id})` : ''}`];
@@ -2581,17 +2581,17 @@ FF.pages = FF.pages || {};
         host.querySelectorAll('[data-ex-share]').forEach((b) => { b.onclick = () => {
           const t = summary();
           if (b.dataset.exShare === 'wa') { window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener'); return; }
-          (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = '✅ Copied'; setTimeout(() => { b.textContent = '📋 Copy'; }, 1500); }).catch(() => U.toast('Copy nahi hua', 'warn'));
+          (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = '✅ Copied'; setTimeout(() => { b.textContent = '📋 Copy'; }, 1500); }).catch(() => U.toast('Copy failed', 'warn'));
         }; });
         const sv = host.querySelector('[data-ex-save]');
         if (sv && canNote) sv.onclick = async () => {
           const txt = (host.querySelector('[data-ex-text]') || {}).value || '', due = (host.querySelector('[data-ex-due]') || {}).value || '';
-          if (!txt.trim()) { U.toast('Note likho', 'warn'); return; }
+          if (!txt.trim()) { U.toast('Write a note', 'warn'); return; }
           sv.disabled = true;
           try {
             await FF.auth.api('/api/workspace/notes', 'POST', { entityType: pp.kind && /tl$/.test(String(pp.kind)) ? 'tl' : 'agent', entityName: g.name, entityKey: g.name, channel: g.ff && g.gv ? 'both' : g.gv ? 'gv' : 'ff', text: txt.trim(), dueAt: due ? `${due}T09:00:00+05:30` : undefined });
-            U.toast('📝 Note save ho gaya', 'ok'); EX_CACHE.clear(); paintExtras(g, host, true);
-          } catch (err) { U.toast('Note save nahi hua: ' + ((err && err.message) || ''), 'err'); sv.disabled = false; }
+            U.toast('📝 Note saved', 'ok'); EX_CACHE.clear(); paintExtras(g, host, true);
+          } catch (err) { U.toast('The note was not saved: ' + ((err && err.message) || ''), 'err'); sv.disabled = false; }
         };
       }).catch(() => { if (host.isConnected) host.innerHTML = ''; });
     }
@@ -2639,7 +2639,7 @@ FF.pages = FF.pages || {};
           paintRank(c, pr);
           prefetchReport(c, pr);
         } catch (err) {
-          html[c] = `<section class="card msp-kpi-card" data-msp-kpi-ch="${c}"><div class="card-body dim small">⚠️ ${c === 'gv' ? 'GV' : 'FF'} profile nahi bana: ${esc((err && err.message) || err)}</div></section>`;
+          html[c] = `<section class="card msp-kpi-card" data-msp-kpi-ch="${c}"><div class="card-body dim small">⚠️ ${c === 'gv' ? 'GV' : 'FF'} the profile could not be created: ${esc((err && err.message) || err)}</div></section>`;
         }
         paint();
       }));
@@ -2682,12 +2682,12 @@ FF.pages = FF.pages || {};
       const heroNewTags = (vg) => ['ff', 'gv'].map((c) => { const p = vg[c]; return p && !isTlP(p) ? `<span class="new-agent-slot" data-new-agent="${c}|${esc(p.sub || '')}|${esc(String(p.name || '').replace(/\|/g, ' '))}">${FF.newAgentTag ? FF.newAgentTag.html(c, p.sub, p.name) : ''}</span>` : ''; }).join('');
       const bits = `${pill(viewGroup.ff, 'ff', '🟦 First Forward')}${pill(viewGroup.gv, 'gv', '🟩 GV Partner')}`;
       const chips = groups.length > 1
-        ? `<div class="msp-matches"><span class="dim small">${U.fmt(groups.length)} log mile — click karo:</span>${groups.slice(0, 12).map((gp, i) => `<button type="button" class="msp-chip${gp === g ? ' on' : ''}" data-msp-g="${i}">${esc(gp.name)}${gp.ff && gp.gv ? ' ⚖' : gp.gv ? ' 🟩' : ' 🟦'}</button>`).join('')}</div>`
+        ? `<div class="msp-matches"><span class="dim small">${U.fmt(groups.length)} people found — click:</span>${groups.slice(0, 12).map((gp, i) => `<button type="button" class="msp-chip${gp === g ? ' on' : ''}" data-msp-g="${i}">${esc(gp.name)}${gp.ff && gp.gv ? ' ⚖' : gp.gv ? ' 🟩' : ' 🟦'}</button>`).join('')}</div>`
         : '';
       const teamCards = linkedTeams.map((team) => {
         const chLabel = team.channel === 'gv' ? '🟩 GV Partner' : '🟦 First Forward';
         const id = team.person.sub ? ` · TL ID ${esc(team.person.sub)}` : '';
-        return `<section class="card msp-team-card"><div class="card-head"><div><h3>👥 ${esc(team.person.name)} · ${chLabel} TL team${id}</h3><p class="dim small">All agents ka stock + issuance; TL ka apna issuance aur stock alag row me.</p></div></div><div class="card-body"><div class="msp-report" data-msp-team="${team.channel}"></div></div></section>`;
+        return `<section class="card msp-team-card"><div class="card-head"><div><h3>👥 ${esc(team.person.name)} · ${chLabel} TL team${id}</h3><p class="dim small">Stock + issuance of all agents; the TL own issuance and stock in a separate row.</p></div></div><div class="card-body"><div class="msp-report" data-msp-team="${team.channel}"></div></div></section>`;
       }).join('');
       out.classList.remove('msp-in'); void out.offsetWidth; out.classList.add('msp-in');
       out.innerHTML = `${channelChoiceHtml(g, selected)}${chips}
@@ -2757,7 +2757,7 @@ FF.pages = FF.pages || {};
         if (!r.length) {
           const canAdd = FF.auth && FF.auth.can && FF.auth.can('addressUpload');
           addBuf.push({ pp, ch, q, key: `${ch}|${aNorm((q && q.id) || pp.sub || '')}|${String((q && q.mobile) || '').replace(/\D/g, '').slice(-10)}|${aNorm(pp.name)}` });
-          return `<div class="msp-det-addr"><small class="dim">📍 Address nahi mila</small>${canAdd ? ` <button type="button" class="btn small ab-addbtn" data-addr-add="${addBuf.length - 1}">➕ Address</button>` : ''}</div>`;
+          return `<div class="msp-det-addr"><small class="dim">📍 Address not found</small>${canAdd ? ` <button type="button" class="btn small ab-addbtn" data-addr-add="${addBuf.length - 1}">➕ Address</button>` : ''}</div>`;
         }
         const row = r.find((x) => x.src === 'Tag request') || r[0];
         const withPin = `${row.address || ''}${row.pincode && !String(row.address || '').includes(row.pincode) ? `${row.address ? ', ' : ''}${row.pincode}` : ''}`.trim();
@@ -2801,7 +2801,7 @@ FF.pages = FF.pages || {};
             ${tlKind ? '' : (pp.direct || !tlName ? f('TL name', pp.direct ? (pp.directLabel || 'Direct') : tlName) : `<div class="msp-det-f"><small>TL name</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Master Search me kholo">${esc(tlName)} ↗</button></b></div>`)}
             ${tlKind ? '' : (pp.direct ? f('Agent ID', id, true) : f('TL ID', tlId, true))}
             ${tlKind ? '' : `<div class="msp-det-f"><small>${pp.direct ? 'Agent mobile' : 'TL mobile'}</small><b>${mob(pp.direct ? (q && q.mobile) : tlMob)}</b></div>`}
-            ${q && q.status ? `<div class="msp-det-f"><small>Status</small><b>${esc(q.status)}</b>${prInfo.growth}</div>` : (prInfo.growth ? `<div class="msp-det-f"><small>Growth</small>${prInfo.growth}</div>` : '')}${(() => { const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch); if (!li) return q && q.lastActive ? f('Last active', q.lastActive) : ''; const tone = li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red'; return `<div class="msp-det-f msp-det-act ${tone}"><small>🕒 Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}</b><em>${li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} din pehle`}${li.days >= 15 ? ' · ⚠️ inactive' : ''} · ${esc(U.fmt(li.qty))} tags</em></div>`; })()}
+            ${q && q.status ? `<div class="msp-det-f"><small>Status</small><b>${esc(q.status)}</b>${prInfo.growth}</div>` : (prInfo.growth ? `<div class="msp-det-f"><small>Growth</small>${prInfo.growth}</div>` : '')}${(() => { const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch); if (!li) return q && q.lastActive ? f('Last active', q.lastActive) : ''; const tone = li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red'; return `<div class="msp-det-f msp-det-act ${tone}"><small>🕒 Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}</b><em>${li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} days ago`}${li.days >= 15 ? ' · ⚠️ inactive' : ''} · ${esc(U.fmt(li.qty))} tags</em></div>`; })()}
             ${pp.last ? f('Last allocation', pp.last) : ''}
           </div>${addrBlock(pp, ch, q)}</div>`;
         };
@@ -2811,7 +2811,7 @@ FF.pages = FF.pages || {};
         host.querySelectorAll('[data-addr-add]').forEach((b) => { b.onclick = async () => {
           const it = addBuf[Number(b.dataset.addrAdd)]; if (!it) return;
           try { if (!FF.addressBook && FF.lazy) await FF.lazy.inject('addressBook'); } catch { /* ignore */ }
-          if (!FF.addressBook) { U.toast('Address form load nahi hua — Agents Address page se add karo', 'warn'); return; }
+          if (!FF.addressBook) { U.toast('The address form did not load — add it from the Agents Address page', 'warn'); return; }
           const q0 = it.q || {};
           FF.addressBook.add({ name: it.pp.name, mobile: String(q0.mobile || '').replace(/\D/g, '').slice(-10), id: q0.id || it.pp.sub || '', channel: it.ch, tl: q0.tlName || '', onSaved: () => { ADDR_CACHE.delete(it.key); paintDet(); } });
         }; });
@@ -2826,7 +2826,7 @@ FF.pages = FF.pages || {};
       const sr = SR();
       if (sr && host) sr.render(host, viewGroup);
       else if (host && FF.masterProfile && FF.masterProfile.renderInto && person) FF.masterProfile.renderInto(host, person);
-      else if (host) host.innerHTML = '<div class="card"><div class="card-body empty">Report module load nahi hua — page reload karo.</div></div>';
+      else if (host) host.innerHTML = '<div class="card"><div class="card-body empty">The report module did not load — reload the page.</div></div>';
       linkedTeams.forEach((team) => {
         const teamHost = out.querySelector(`[data-msp-team="${team.channel}"]`);
         if (sr && teamHost) sr.render(teamHost, team.group);
@@ -2865,7 +2865,7 @@ FF.pages = FF.pages || {};
       const open = !opts || opts.open !== false;
       const q = clean(query);
       if (trendEl) trendEl.hidden = false;     // empty / list states keep the date-wise finder; openGroup hides it (profile has its own chart)
-      if (q.length < 2) { out.innerHTML = '<div class="card"><div class="card-body empty">Kam se kam 2 letter / digit type karo.</div></div>'; return; }
+      if (q.length < 2) { out.innerHTML = '<div class="card"><div class="card-body empty">Type at least 2 letters / digits.</div></div>'; return; }
       // Dispatch lookup synchronously on Enter; barcode results must not wait for agent/TL sheets.
       const immediate = search(q);
       if (isBarcodeQuery(q) || (immediate.tags.length && !immediate.people.length && !immediate.ids.length)) {
@@ -2879,7 +2879,7 @@ FF.pages = FF.pages || {};
       await nextPaint();
       if (seq !== runSeq || !out.isConnected) return;
       paintState(); paintQuick();
-      if (!state.light) { out.innerHTML = '<div class="card"><div class="card-body empty">Search index load nahi hua — internet check karke “🔄 Index refresh” dabao.</div></div>'; return; }
+      if (!state.light) { out.innerHTML = '<div class="card"><div class="card-body empty">The search index did not load — check your internet and press “🔄 Index refresh”.</div></div>'; return; }
       if (seq !== runSeq || !out.isConnected) return;
       const res = search(q);
       // Exact URL/selection ID wins over same-name duplicates. Requested channel is authoritative.
@@ -2916,7 +2916,7 @@ FF.pages = FF.pages || {};
       // v3.125.17 — Index abhi aadha (kuch sheets late / Google 429) aur kuch nahi mila → "nahi mila" mat dikhao;
       // index pura hote hi khud dobara search (deep link ?q=…&id=… bhi seedha profile khole).
       if (!groups.length && state.light && state.light.partial && !(opts && opts.final) && !res.tags.length && !res.livePending) {
-        out.innerHTML = U.spinner(`“${q}” — data aa raha hai, profile khul raha hai…`);
+        out.innerHTML = U.spinner(`“${q}” — loading data, opening the profile…`);
         const off = onIndexReady(() => {
           if (seq !== runSeq) { off(); return; }
           // Har late sheet aate hi check: match mil gaya ya index pura → dobara run (pura FF REPORT ka wait nahi).
@@ -2952,7 +2952,7 @@ FF.pages = FF.pages || {};
         showTagResults(res, seq);
         return;
       }
-      out.innerHTML = `<div class="card"><div class="card-body empty">“${esc(q)}” ke liye kuch nahi mila — doosra naam / ID / mobile try karo${chFilter ? ' (ya channel filter hatao)' : ''}.</div></div>`;
+      out.innerHTML = `<div class="card"><div class="card-body empty">“${esc(q)}” nothing found — try another name / ID / mobile${chFilter ? ' (ya channel filter hatao)' : ''}.</div></div>`;
     }
 
     async function runSelectedPerson(person) {
@@ -3040,8 +3040,8 @@ FF.pages = FF.pages || {};
     const pageClick = (e) => {
       if (e.target.closest('[data-msp-go]')) { if (input) run(input.value); return; }
       if (e.target.closest('[data-msp-refresh]')) {
-        invalidate(); out.innerHTML = U.spinner('Index dobara ban raha hai…');
-        buildLight().then(() => { paintState(); paintQuick(); if (current) openGroup(current); else out.innerHTML = '<div class="card"><div class="card-body empty">Index ready ✓ — naam type karo.</div></div>'; }).catch(() => {});
+        invalidate(); out.innerHTML = U.spinner('Rebuilding the index…');
+        buildLight().then(() => { paintState(); paintQuick(); if (current) openGroup(current); else out.innerHTML = '<div class="card"><div class="card-body empty">Index ready ✓ — type a name.</div></div>'; }).catch(() => {});
         return;
       }
       const ch = e.target.closest('[data-msp-ch]');
@@ -3093,11 +3093,11 @@ FF.pages = FF.pages || {};
   // ===== ⬇ v214 — Stock ageing box + Full report (Stock pivot · Issuance pivot · Ageing · tag rows) =====
   const REPORT_CTX = { name: '', prs: {}, cache: new Map() };
   const AGE_BUCKETS = [
-    { k: 'a0', label: '0–1 mahina', min: 0, max: 29, tone: 'ok' },
-    { k: 'a1', label: '1–3 mahine', min: 30, max: 89, tone: 'ok2' },
-    { k: 'a3', label: '3–5 mahine', min: 90, max: 149, tone: 'warn' },
-    { k: 'a5', label: '5–6 mahine', min: 150, max: 179, tone: 'warn2' },
-    { k: 'a6', label: '6 mahine +', min: 180, max: 1e9, tone: 'bad' }
+    { k: 'a0', label: '0–1 month', min: 0, max: 29, tone: 'ok' },
+    { k: 'a1', label: '1–3 months', min: 30, max: 89, tone: 'ok2' },
+    { k: 'a3', label: '3–5 months', min: 90, max: 149, tone: 'warn' },
+    { k: 'a5', label: '5–6 months', min: 150, max: 179, tone: 'warn2' },
+    { k: 'a6', label: '6 months +', min: 180, max: 1e9, tone: 'bad' }
   ];
   const bucketOfAge = (age) => (age === null || age === undefined || age === '' || !Number.isFinite(Number(age)) ? null : AGE_BUCKETS.find((b) => Number(age) >= b.min && Number(age) <= b.max) || null);
   function ageScopeOfPr(pr, isTl, ch) {
@@ -3127,6 +3127,29 @@ FF.pages = FF.pages || {};
     const o = {};
     (Array.isArray(list) ? list : []).forEach((x) => { const n = Math.max(0, Number(x && x[field]) || 0); if (!n) return; const k = clsKeyOf(x.cls, keep20); o[k] = (o[k] || 0) + n; });
     return o;
+  }
+  /** v3.125.628 — When the report only has a lump "Commercial" (VC20 + VC5+ …), split it into TVC classes using the agent's real tag rows (Master). */
+  function clsSumsFor(pr, field, ym) {
+    const map = clsSums(pr && pr.classes, field, true);
+    if (!(Number(map.Other) > 0) || !ym || !pr) return map;
+    let rows = null;
+    try { rows = FF.gv && FF.gv.get ? FF.gv.get('master') : null; if (rows && !Array.isArray(rows)) rows = rows.rows; } catch { rows = null; }
+    if (!Array.isArray(rows) || !rows.length) return map;
+    const ids = new Set([pr.id, pr.name].filter(Boolean).map((v) => String(v).trim().toUpperCase()));
+    const cnt = {};
+    rows.forEach((r) => {
+      if (r.ym !== ym) return;
+      if (!(ids.has(String(r.agentId || '').trim().toUpperCase()) || ids.has(String(r.gvUniqueId || '').trim().toUpperCase()) || ids.has(String(r.agentName || '').trim().toUpperCase()))) return;
+      const k = clsKeyOf(r.cls, true);
+      if (k !== 'VC4' && k !== 'Other') cnt[k] = (cnt[k] || 0) + 1;
+    });
+    const sum = Object.values(cnt).reduce((a, b) => a + b, 0);
+    if (!sum) return map;
+    const out = { ...map };
+    Object.keys(cnt).forEach((k) => { out[k] = (out[k] || 0) + cnt[k]; });
+    out.Other = Math.max(0, map.Other - sum);
+    if (!out.Other) delete out.Other;
+    return out;
   }
   // v3.125.201 — Issued/Last month cards: VC4 · VC20 · VC5+ ka highlighted count (VC5+ = VC5…VC16)
   function vc3Strip(map) {
@@ -3161,7 +3184,7 @@ FF.pages = FF.pages || {};
   };
   const dispDate = (k) => { try { return U.labelDateKey ? U.labelDateKey(k) : k; } catch { return k; } };
   const dispAgo = (k) => {
-    try { if (!/^\d{4}-\d{2}-\d{2}/.test(String(k || ''))) return 'sheet me date nahi'; const d = U.fromDateKey(k), n = Math.round((new Date().setHours(0, 0, 0, 0) - d.getTime()) / 864e5); return !Number.isFinite(n) ? '' : n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; } catch { return ''; }
+    try { if (!/^\d{4}-\d{2}-\d{2}/.test(String(k || ''))) return 'no date in the sheet'; const d = U.fromDateKey(k), n = Math.round((new Date().setHours(0, 0, 0, 0) - d.getTime()) / 864e5); return !Number.isFinite(n) ? '' : n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; } catch { return ''; }
   };
   function dispSpecOf(pr, isTl, ch) {
     const names = [pr.name], ids = [pr.id].filter(Boolean);
@@ -3289,7 +3312,7 @@ FF.pages = FF.pages || {};
           if (!(res && res.pending)) break;
           await new Promise((ok) => setTimeout(ok, 4000));
         }
-        if (!res || res.pending) throw new Error('Stock index abhi ban raha hai');
+        if (!res || res.pending) throw new Error('The stock index is being built');
         const rows = (res.rows || []).map((x) => ({ ...x, k: x.status === 'stock' ? 'st' : 'iss' }));
         // v3.125.495 — Tag IDs abhi peeche bhar rahe hain: list turant dikhao, par aaj ke liye save mat karo; 12 s baad dobara lena
         if (res.partial) { setTimeout(() => dspStCache.delete(key), 12e3); return rows; }
@@ -3315,7 +3338,7 @@ FF.pages = FF.pages || {};
       if (list[i].st) {
         box.__dspRows[i] = { lazy: true, r: list[i] };
         dtbFill(box, i, list[i].stCls || null, list[i].st);
-        // v3.125.493 — last dispatch ki barcode list peeche se pehle hi le lo (server cache + localStorage) → click par instant
+        // v3.125.493 — last dispatch ki barcode list peeche se already le lo (server cache + localStorage) → click par instant
         if (i === 0) setTimeout(() => { if (box.isConnected) dspStatusOf(list[0]).then((rows) => { if (box.__dspRows && box.__dspRows[0]) box.__dspRows[0] = { rows, r: list[0] }; }).catch(() => {}); }, 1200);
         continue;
       }
@@ -3331,7 +3354,7 @@ FF.pages = FF.pages || {};
   function openDspStatus(box, idx, kind, clsF) {
     const pack = box.__dspRows && box.__dspRows[idx]; if (!pack) return;
     if (pack.lazy) {   // count server se aaya tha — barcode list ab lao
-      if (FF.app && FF.app.openDrawer) FF.app.openDrawer({ kicker: 'Dispatch', title: 'Barcode list', body: U.spinner('Barcodes la rahe hain…'), wide: true, loading: true });
+      if (FF.app && FF.app.openDrawer) FF.app.openDrawer({ kicker: 'Dispatch', title: 'Barcode list', body: U.spinner('Fetching barcodes…'), wide: true, loading: true });
       dspStatusOf(pack.r).then((rows) => { box.__dspRows[idx] = { rows, r: pack.r }; openDspStatus(box, idx, kind, clsF); }).catch((err) => { if (FF.app && FF.app.openDrawer) FF.app.openDrawer({ kicker: 'Dispatch', title: 'Barcode list', body: U.errorBox(err), wide: true, replace: true }); });
       return;
     }
@@ -3354,7 +3377,7 @@ FF.pages = FF.pages || {};
     const cnt = { gv: 0, eir: 0, pend: 0, none: 0 };
     rows.forEach((x) => { if (dspKind(x.k) !== 'issued') return; const sv = srcOf(x); if (sv) cnt[sv[0]]++; else cnt.none++; });
     const issuedN = cnt.gv + cnt.eir + cnt.pend + cnt.none;
-    const summary = issuedN ? `<div class="dsx-sum"><span class="dsx-chip gv">🟩 GV Master <b>${U.fmt(cnt.gv)}</b></span><span class="dsx-chip eir">🟦 EIR <b>${U.fmt(cnt.eir)}</b></span><span class="dsx-chip pend">⏳ Pending <b>${U.fmt(cnt.pend)}</b></span><span class="dsx-chip none">❔ Data nahi <b>${U.fmt(cnt.none)}</b></span></div>` : '';
+    const summary = issuedN ? `<div class="dsx-sum"><span class="dsx-chip gv">🟩 GV Master <b>${U.fmt(cnt.gv)}</b></span><span class="dsx-chip eir">🟦 EIR <b>${U.fmt(cnt.eir)}</b></span><span class="dsx-chip pend">⏳ Pending <b>${U.fmt(cnt.pend)}</b></span><span class="dsx-chip none">❔ No data <b>${U.fmt(cnt.none)}</b></span></div>` : '';
     const rowHtml = (x) => {
       const kind = dspKind(x.k), sv = srcOf(x);
       const cl = String(x.cls || '').toUpperCase().replace(/\s+/g, '');
@@ -3370,7 +3393,7 @@ FF.pages = FF.pages || {};
         <td class="dsx-note">${esc(x.note || '')}</td><td class="dsx-rg">${esc(x.range || '')}</td></tr>`;
     };
     const body = `<div class="btn-row" style="margin-bottom:8px">${tabs}<button type="button" class="btn small" data-dsp-csv>⬇ CSV</button></div>${summary}
-      <div class="table-wrap dsx-wrap"><table class="tbl compact dsx-tbl"><thead><tr>${['Barcode', 'Status', 'Tag ID', 'Class', 'Agent', 'TL', 'Date · Time', 'VRN', 'Source', 'Note', 'Dispatch range'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(rowHtml).join('') || '<tr><td colspan="11" class="dim">Koi barcode nahi</td></tr>'}</tbody></table></div>`;
+      <div class="table-wrap dsx-wrap"><table class="tbl compact dsx-tbl"><thead><tr>${['Barcode', 'Status', 'Tag ID', 'Class', 'Agent', 'TL', 'Date · Time', 'VRN', 'Source', 'Note', 'Dispatch range'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(rowHtml).join('') || '<tr><td colspan="11" class="dim">No barcodes</td></tr>'}</tbody></table></div>`;
     if (!FF.app || !FF.app.openDrawer) return;
     FF.app.openDrawer({ kicker: `${sc.ch === 'gv' ? 'GV' : 'FF'} dispatch · ${dispDateY(pack.r.date)}`, title: `${sc.title || ''} · ${lab}`, sub: `${U.fmt(pack.r.total)} tags dispatch · ${U.fmt(rows.length)} ${lab.replace(/^\W+\s*/, '').toLowerCase()}`, body, wide: true });
     const dr = document.getElementById('drawer-body');
@@ -3397,7 +3420,7 @@ FF.pages = FF.pages || {};
         if (saved) return;   // saved dikh raha hai — error se mat bigaado
         const sub = box.querySelector('.msp-disp-sub'), main = box.querySelector('.msp-disp-main');
         box.__dispDone = false;
-        if (autoRetryBox(box, '__dispDone', fillDispBoxes, host)) { if (sub) sub.textContent = 'Thoda busy hai — khud dobara load ho raha hai…'; return; }
+        if (autoRetryBox(box, '__dispDone', fillDispBoxes, host)) { if (sub) sub.textContent = 'A bit busy — reloading automatically…'; return; }
         if (main) main.textContent = '—'; if (sub) sub.textContent = String((err && err.message) || err);
       });
     });
@@ -3480,7 +3503,7 @@ FF.pages = FF.pages || {};
     const chip = (cls, k, v) => `<span class="msp-iss-chip ${cls}"><i>${k}</i><b>${U.fmt(v)}</b></span>`;
     body.innerHTML = `<div class="msp-iss-head"><div class="msp-iss-tabs">${tabs}</div><div class="msp-iss-chips">${chip('vc4', 'VC4', sum('vc4'))}${chip('vc20', 'VC20', sum('vc20'))}${chip('vc5p', 'VC5+', sum('vc5p'))}${chip('rep', '🔁 Replace', sum('rep'))}${chip('chs', '🔧 Chassis', sum('chs'))}${chip('tot', `Total · ${active} din`, sum('total'))}</div></div>
       ${rrTable}
-      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">${esc(mName(ym))} ${y} me koi issuance nahi.</div>`}`;
+      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">${esc(mName(ym))} ${y} me no issuance.</div>`}`;
     void m;
   }
   function fillIssBoxes(host) {
@@ -3545,7 +3568,7 @@ FF.pages = FF.pages || {};
     if (!c.total && !l.total) {
       main.textContent = '—';
       const gvNote = rows && rows.issued !== undefined ? ` (GV Master me ${U.fmt(rows.issued)} tag issued · EIR me KYC mila ${U.fmt(rows.matched || 0)})` : '';
-      sub.innerHTML = `<span class="dim small">Is agent / TL ke liye EIR me KYC data nahi mila${esc(gvNote)}</span>`; return;
+      sub.innerHTML = `<span class="dim small">No KYC data found in EIR for this agent / TL${esc(gvNote)}</span>`; return;
     }
     // v3.125.22 — monthly overall % nahi; sirf VC4 / VC20 / VC5+ vertical: Total · KYC · %.
     main.innerHTML = '';
@@ -3571,7 +3594,7 @@ FF.pages = FF.pages || {};
         if (!box.isConnected) return;
         const main = box.querySelector('.msp-kyc-main'), sub = box.querySelector('.msp-disp-sub');
         box.__kycDone = false;
-        if (autoRetryBox(box, '__kycDone', fillKycBoxes, host)) { if (sub) sub.innerHTML = '<span class="dim small">Thoda busy hai — khud dobara load ho raha hai…</span>'; return; }
+        if (autoRetryBox(box, '__kycDone', fillKycBoxes, host)) { if (sub) sub.innerHTML = '<span class="dim small">A bit busy — reloading automatically…</span>'; return; }
         if (main) main.textContent = '—'; if (sub) sub.textContent = String((err && err.message) || err);
       });
     });
@@ -3600,13 +3623,13 @@ FF.pages = FF.pages || {};
         let sc; try { sc = JSON.parse(box.dataset.mspAge); } catch { return; }
         const node = FF.stockAge.nodeFor(sc);
         if (!node) {
-          if (FF.stockAge.error && autoRetryBox(box, '__ageNo', () => fillAgeBoxes(host), host)) { list.innerHTML = '<span class="dim small">Thoda busy hai — khud dobara load ho raha hai…</span>'; return; }
+          if (FF.stockAge.error && autoRetryBox(box, '__ageNo', () => fillAgeBoxes(host), host)) { list.innerHTML = '<span class="dim small">A bit busy — reloading automatically…</span>'; return; }
           list.innerHTML = `<span class="dim small">${FF.stockAge.error ? esc(FF.stockAge.error) : 'Ageing data nahi mila'}</span>`; return;
         }
         const a = ageSplit(node);
         const max = Math.max(1, ...a.n);
         list.innerHTML = AGE_BUCKETS.map((b, i) => `<button type="button" class="msp-age-row ${b.tone}" data-msp-age-b="${i}" title="${esc(b.label)} wale tags dekho"><span>${b.label}</span><i style="--w:${Math.round((a.n[i] / max) * 100)}%"></i><b>${U.fmt(a.n[i])}</b></button>`).join('')
-          + (a.unk ? `<span class="dim small msp-age-unk">Date nahi: ${U.fmt(a.unk)}</span>` : '');
+          + (a.unk ? `<span class="dim small msp-age-unk">No date: ${U.fmt(a.unk)}</span>` : '');
       });
     }).catch(() => {});
   }
@@ -3619,19 +3642,19 @@ FF.pages = FF.pages || {};
     }
     return REPORT_CTX.cache.get(key);
   }
-  const ageRowCells = (x) => [x.ch === 'gv' ? 'GV Partner' : 'First Forward', x.tagId, U.barcode ? U.barcode(x.barcode) : x.barcode, x.cls, x.agent, x.agentId || '', x.tl, x.date, x.age === null || x.age === undefined ? '' : x.age, (bucketOfAge(x.age) || { label: 'Date nahi' }).label];
+  const ageRowCells = (x) => [x.ch === 'gv' ? 'GV Partner' : 'First Forward', x.tagId, U.barcode ? U.barcode(x.barcode) : x.barcode, x.cls, x.agent, x.agentId || '', x.tl, x.date, x.age === null || x.age === undefined ? '' : x.age, (bucketOfAge(x.age) || { label: 'No date' }).label];
   const AGE_HEAD = ['Channel', 'Tag ID', 'Barcode / serial', 'Class', 'Agent', 'Agent ID', 'TL', 'Allocated date', 'Age (days)', 'Age bucket'];
   async function openAgeBucket(box, idx) {
     let sc; try { sc = JSON.parse(box.dataset.mspAge); } catch { return; }
     const b = AGE_BUCKETS[idx];
-    FF.app.openDrawer({ kicker: 'Stock ageing', title: `${sc.title} · ${b.label}`, body: U.spinner('Tags la rahe hain…'), wide: true, loading: true, age: false });
+    FF.app.openDrawer({ kicker: 'Stock ageing', title: `${sc.title} · ${b.label}`, body: U.spinner('Fetching tags…'), wide: true, loading: true, age: false });
     try {
       const rows = (await stockTagsFor(sc)).filter((x) => bucketOfAge(x.age) === b);
       const show = rows.slice(0, 500);
       const byAgent = new Map(); rows.forEach((x) => byAgent.set(x.agent || '—', (byAgent.get(x.agent || '—') || 0) + 1));
       const top = [...byAgent.entries()].sort((p, q) => q[1] - p[1]).slice(0, 12).map(([k, v]) => `<span class="kd-chip">${esc(k)} <b>${U.fmt(v)}</b></span>`).join('');
       const body = `<p class="dim small">${U.fmt(rows.length)} tags · ${esc(b.label)} purane (allocation date se)${rows.length > show.length ? ' · pehli 500 dikh rahi — sab ke liye ⬇ Excel' : ''}</p>${top ? `<div class="kd-chips">${top}</div>` : ''}
-        <div class="table-wrap"><table class="tbl compact"><thead><tr>${AGE_HEAD.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${show.map((x) => `<tr>${ageRowCells(x).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${AGE_HEAD.length}" class="empty">Is bucket me koi tag nahi 🎉</td></tr>`}</tbody></table></div>`;
+        <div class="table-wrap"><table class="tbl compact"><thead><tr>${AGE_HEAD.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${show.map((x) => `<tr>${ageRowCells(x).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${AGE_HEAD.length}" class="empty">No tags in this bucket 🎉</td></tr>`}</tbody></table></div>`;
       const dl = FF.auth.can('export') ? '<button class="btn small" data-msp-age-xlsx>⬇ Excel</button>' : '';
       FF.app.openDrawer({ kicker: 'Stock ageing', title: `${sc.title} · ${b.label}`, sub: `${U.fmt(rows.length)} tags`, body, wide: true, actions: dl, age: false, replace: true });
       const btn = document.querySelector('#drawer-actions [data-msp-age-xlsx]');
@@ -3642,9 +3665,9 @@ FF.pages = FF.pages || {};
   }
   async function downloadAgeAll(box) {
     let sc; try { sc = JSON.parse(box.dataset.mspAge); } catch { return; }
-    U.toast('⬇ Stock ageing Excel ban raha hai…', 'info');
+    U.toast('⬇ Building the Stock ageing Excel…', 'info');
     const rows = await stockTagsFor(sc);
-    const piv = pivot(rows, (x) => x.agent || '—', (x) => (bucketOfAge(x.age) || { label: 'Date nahi' }).label, [...AGE_BUCKETS.map((b) => b.label), 'Date nahi']);
+    const piv = pivot(rows, (x) => x.agent || '—', (x) => (bucketOfAge(x.age) || { label: 'No date' }).label, [...AGE_BUCKETS.map((b) => b.label), 'No date']);
     FF.xlsx.download(`stock-age-${U.slug(sc.title)}-${U.stamp()}.xlsx`, [
       { name: 'Ageing pivot', header: ['Agent', ...piv.cols, 'Total'], rows: piv.rows },
       { name: 'Stock tags', header: AGE_HEAD, rows: rows.map(ageRowCells) }
@@ -3698,14 +3721,14 @@ FF.pages = FF.pages || {};
     // Capture the clicked profile before any await; navigation must not change an export in flight.
     const profiles = { ...REPORT_CTX.prs }, reportName = REPORT_CTX.name;
     const chans = ['ff', 'gv'].filter((c) => profiles[c]);
-    if (!chans.length) { U.toast('Profile abhi load ho raha hai — 2 sec baad try karo', 'warn'); return; }
+    if (!chans.length) { U.toast('The profile is still loading — try again in 2 sec', 'warn'); return; }
     const old = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Ban raha hai…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Building…'; }
     try {
       const needStock = !parts || parts.includes('stock');
       if (FF.lazy && FF.lazy.shellNeed) await FF.lazy.shellNeed(needStock ? ['kpiDetail', 'stockAge'] : ['kpiDetail']);
       const sets = await Promise.all(chans.map((c) => reportData(c, profiles[c], needStock).then((d) => ({ ch: c, pr: profiles[c], d }))));
-      if (needStock && sets.some((x) => x.d.stock && x.d.stock.timedOut)) U.toast('Stock data server par abhi ban raha hai — report bina stock list ke; 2-3 min baad dobara lo', 'warn');
+      if (needStock && sets.some((x) => x.d.stock && x.d.stock.timedOut)) U.toast('Stock data is still being built on the server — the report is without the stock list; fetch it again in 2-3 min', 'warn');
       const sheets = [];
       const two = sets.length > 1;
       const sfx = (ch) => (two ? (ch === 'gv' ? ' GV' : ' FF') : '');
@@ -3720,8 +3743,8 @@ FF.pages = FF.pages || {};
         const L = (ym) => (U.labelYM ? U.labelYM(ym) : ym);
         // 1) Stock + pivot — ageing buckets are added to the stock pivot automatically.
         const sp = pivot(d.stock, (x) => x.agent || '—', (x) => x.cls || 'NA');
-        const ageCols = [...AGE_BUCKETS.map((b) => b.label), 'Date nahi'];
-        const ap = pivot(d.stock, (x) => x.agent || '—', (x) => (bucketOfAge(x.age) || { label: 'Date nahi' }).label, ageCols);
+        const ageCols = [...AGE_BUCKETS.map((b) => b.label), 'No date'];
+        const ap = pivot(d.stock, (x) => x.agent || '—', (x) => (bucketOfAge(x.age) || { label: 'No date' }).label, ageCols);
         const ageMap = new Map(ap.rows.map((r) => [r[0], r.slice(1, 1 + ageCols.length)]));
         if (want('stock')) sheets.push({ name: `Stock pivot${sfx(ch)}`, header: ['Agent', ...sp.cols, 'Total', ...ageCols.map((c) => `Age · ${c}`)], rows: sp.rows.map((r) => [...r, ...(ageMap.get(r[0]) || ageCols.map(() => 0))]) });
         if (want('stock')) sheets.push({ name: `Stock${sfx(ch)}`, header: AGE_HEAD, rows: d.stock.map(ageRowCells) });
@@ -3735,9 +3758,9 @@ FF.pages = FF.pages || {};
       });
       sheets.unshift({ name: 'Summary', header: ['Field', 'Value'], rows: summary });
       FF.xlsx.download(`${U.slug(reportName)}-${!parts ? 'full-report' : parts.join('-')}-${U.stamp()}.xlsx`, sheets);
-      U.toast(parts ? '✅ Report download ho gayi' : '✅ Full report download ho gayi', 'ok');
+      U.toast(parts ? '✅ Report downloaded' : '✅ Full report downloaded', 'ok');
     } catch (err) {
-      U.toast('Report nahi bani: ' + ((err && err.message) || err), 'err');
+      U.toast('The report was not created: ' + ((err && err.message) || err), 'err');
     } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
   }
   // ===== 📈 Growth drill — what is driving growth up / down (agent-wise for a TL, class-wise always) =====
@@ -3766,7 +3789,7 @@ FF.pages = FF.pages || {};
   const GROWTH_ST = { new: '<span class="msp-hl blue">🆕 New</span>', stopped: '<span class="msp-hl red">⏹ Stopped</span>', up: '<span class="msp-hl green">▲ Existing · up</span>', down: '<span class="msp-hl amber">▼ Existing · down</span>', flat: '<span class="msp-hl">= Existing · same</span>' };
   async function openGrowth(ch) {
     const pr = REPORT_CTX.prs[ch];
-    if (!pr) { U.toast('Profile abhi load ho raha hai — 2 sec baad try karo', 'warn'); return; }
+    if (!pr) { U.toast('The profile is still loading — try again in 2 sec', 'warn'); return; }
     const isTl = /tl$/.test(String(pr.kind || ''));
     FF.app.openDrawer({ kicker: 'Growth drivers', title: pr.name, body: U.spinner('Loading growth data…'), wide: true, loading: true, age: false });
     try {
@@ -3820,7 +3843,7 @@ FF.pages = FF.pages || {};
       document.querySelectorAll('.msp-rep-menu').forEach((m) => m.remove());
       if (open) return;
       const m = document.createElement('div'); m.className = 'msp-rep-menu';
-      m.innerHTML = '<button type="button" data-msp-rep-part="all">📦 Full report (sab kuch)</button><button type="button" data-msp-rep-part="stock">📊 Stock + pivot (ageing auto)</button><button type="button" data-msp-rep-part="cur">📅 Current month issuance + pivot</button><button type="button" data-msp-rep-part="last">📆 Last month issuance + pivot</button><button type="button" data-msp-rep-part="stock,cur">📊📅 Stock + Current month</button>';
+      m.innerHTML = '<button type="button" data-msp-rep-part="all">📦 Full report (everything)</button><button type="button" data-msp-rep-part="stock">📊 Stock + pivot (ageing auto)</button><button type="button" data-msp-rep-part="cur">📅 Current month issuance + pivot</button><button type="button" data-msp-rep-part="last">📆 Last month issuance + pivot</button><button type="button" data-msp-rep-part="stock,cur">📊📅 Stock + Current month</button>';
       rep.insertAdjacentElement('afterend', m);
       return;
     }

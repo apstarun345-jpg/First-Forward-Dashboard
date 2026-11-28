@@ -138,7 +138,7 @@ FF.pages = FF.pages || {};
     const foot = opts.total ? `<tfoot><tr>${cols.map((c, i) => `<td class="${c.n ? 'n' : ''}">${i === 0 ? 'Total' : (c.tot ? (c.f ? c.f(c.tot(list), null) : n0(c.tot(list))) : '')}</td>`).join('')}</tr></tfoot>` : '';
     return `<div class="gar-wrap"><table class="gar"><thead><tr>${cols.map((c) => `<th data-gar-sort="${tab}|${c.k}">${esc(c.label)}${arrow(c)}</th>`).join('')}</tr></thead>
       <tbody>${shown.map((r) => `<tr>${cols.map((c) => cell(c, r)).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="dim">Koi record nahi.</td></tr>`}</tbody>${foot}</table></div>
-      ${list.length > shown.length ? `<div style="margin:8px 0"><button class="btn" data-gar="more">⬇ Aur dikhao (${shown.length}/${list.length})</button></div>` : `<p class="dim small">${n0(list.length)} rows</p>`}`;
+      ${list.length > shown.length ? `<div style="margin:8px 0"><button class="btn" data-gar="more">⬇ Show more (${shown.length}/${list.length})</button></div>` : `<p class="dim small">${n0(list.length)} rows</p>`}`;
   }
   const colsAgg = (first) => first.concat([
     { k: 'VC4', label: 'VC4', n: 1, tot: (l) => l.reduce((a, x) => a + x.VC4, 0) }, { k: 'VC20', label: 'VC20', n: 1, tot: (l) => l.reduce((a, x) => a + x.VC20, 0) }, { k: 'VC5+', label: 'VC5+', n: 1, tot: (l) => l.reduce((a, x) => a + x['VC5+'], 0) },
@@ -273,7 +273,7 @@ FF.pages = FF.pages || {};
     try {
       if (btn) btn.disabled = true;
       if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');
-      if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua — page refresh karo');
+      if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module did not load — refresh the page');
       const keys = PDF_KEYS[tab];
       const byK = new Map(cols.map((c) => [c.k, c]));
       const cell = (k, r) => { const c = byK.get(k); const v = c ? plain(c, r) : r[k]; if (MONEY_K.has(k)) return v == null || v === '' ? '–' : money(v); if (typeof v === 'number') return n0(v); return String(v == null ? '' : v).slice(0, k === 'added' ? 16 : 60); };
@@ -289,7 +289,7 @@ FF.pages = FF.pages || {};
       doc.table(keys.map(([, h, w, n]) => ({ h, w, align: n ? 'right' : 'left' })), out.map((r) => keys.map(([k]) => cell(k, r))), { headColor: '#4338ca' });
       FF.pdf.download(doc.finish(), name);
       if (U.toast) U.toast('PDF downloaded ✓', 'ok');
-    } catch (err) { if (U.toast) U.toast((err && err.message) || 'PDF nahi bana', 'err'); } finally { if (btn) btn.disabled = false; }
+    } catch (err) { if (U.toast) U.toast((err && err.message) || 'PDF was not created', 'err'); } finally { if (btn) btn.disabled = false; }
   }
 
   // ---- paint --------------------------------------------------------------------------------------

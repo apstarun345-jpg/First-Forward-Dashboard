@@ -38,7 +38,7 @@ window.FF = window.FF || {};
     const d = (e && e.detail) || {}; sc.n++;
     if (d.kind === 'iss' || d.kind === 'nf') {
       sc.bad++;
-      push({ key: `wow:bad:${Date.now()}`, grp: 'wow-scan', mood: 'sad', icon: d.kind === 'iss' ? '⛔' : '❓', title: d.kind === 'iss' ? 'Ye tag pehle hi issue ho chuka hai' : 'Ye barcode stock me nahi mila', head: d.code || '', big: d.kind === 'iss' ? '⛔' : '❓', rows: [{ name: 'Barcode', val: d.code || '', sub: d.agent || '', tone: 'down' }], say: d.kind === 'iss' ? 'अरे! यह टैग पहले ही इश्यू हो चुका है।' : 'यह बारकोड स्टॉक में नहीं मिला।' });
+      push({ key: `wow:bad:${Date.now()}`, grp: 'wow-scan', mood: 'sad', icon: d.kind === 'iss' ? '⛔' : '❓', title: d.kind === 'iss' ? 'Ye tag already issue ho chuka hai' : 'Ye barcode stock me nahi mila', head: d.code || '', big: d.kind === 'iss' ? '⛔' : '❓', rows: [{ name: 'Barcode', val: d.code || '', sub: d.agent || '', tone: 'down' }], say: d.kind === 'iss' ? 'अरे! यह टैग पहले ही इश्यू हो चुका है।' : 'यह बारकोड स्टॉक में नहीं मिला।' });
     } else if (sc.n > 0 && sc.n % 25 === 0) {
       push({ key: `wow:ms:${sc.n}:${Date.now()}`, grp: 'wow-scan', mood: 'excited', icon: '🎉', title: `${sc.n} scan ho gaye!`, head: sc.bad ? `${sc.bad} galat the` : 'ek bhi galat nahi', big: String(sc.n), rows: [{ name: 'Scan', val: String(sc.n), sub: sc.bad ? `${sc.bad} galat` : 'sab sahi', tone: 'up' }], say: `शाबाश! ${sc.n} स्कैन हो गए।` });
       try { if (FF.ux && FF.ux.confetti) FF.ux.confetti(); } catch { /* optional */ }
@@ -52,7 +52,7 @@ window.FF = window.FF || {};
       const m = /MTD ([\d,]+)/.exec(D.title), t = /([\d,]+) tags today/.exec(D.title);
       const name = String(FF.auth.user.name || FF.auth.user.username || '').split(' ')[0];
       localStorage.setItem(k, today);
-      push({ key: `wow:greet:${today}`, grp: 'wow-greet', mood: 'happy', icon: '☀️', title: `Good morning${name ? ' ' + name : ''}!`, head: m ? `Is mahine ab tak ${m[1]} tags` : 'Aaj ka din shandar banate hain', big: t ? t[1] : '☀️', rows: [{ name: 'Aaj ke tags', val: t ? t[1] : '—', sub: 'abhi tak', tone: 'up' }, { name: 'Is mahine (MTD)', val: m ? m[1] : '—', sub: '', tone: 'up' }], say: `सुप्रभात ${name}! ${m ? 'इस महीने अब तक ' + m[1] + ' टैग्स हो चुके हैं।' : 'आज का दिन शानदार बनाते हैं।'}` });
+      push({ key: `wow:greet:${today}`, grp: 'wow-greet', mood: 'happy', icon: '☀️', title: `Good morning${name ? ' ' + name : ''}!`, head: m ? `This month so far ${m[1]} tags` : 'Aaj ka din shandar banate hain', big: t ? t[1] : '☀️', rows: [{ name: 'Aaj ke tags', val: t ? t[1] : '—', sub: 'abhi tak', tone: 'up' }, { name: 'This month (MTD)', val: m ? m[1] : '—', sub: '', tone: 'up' }], say: `सुप्रभात ${name}! ${m ? 'इस महीने अब तक ' + m[1] + ' टैग्स हो चुके हैं।' : 'आज का दिन शानदार बनाते हैं।'}` });
     } catch { /* optional */ }
   }
 

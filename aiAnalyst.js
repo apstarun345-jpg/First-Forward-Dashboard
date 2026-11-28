@@ -112,7 +112,7 @@ FF.pages = FF.pages || {};
     if (r.last > 0 && r.delta <= -5 && r.proj <= r.last * 0.7) return 'down';
     return '';
   }
-  const RISK_TXT = { zero: 'Is mahine 0', inactive: '7+ din inactive', down: 'Kaafi down' };
+  const RISK_TXT = { zero: 'This month 0', inactive: '7+ din inactive', down: 'Kaafi down' };
   const riskTxt = (r) => (r.risk === 'inactive' ? `${r.inact} din inactive` : r.risk === 'down' ? `Down ${Math.abs(Math.round(r.growth || 0))}%` : r.dormant ? 'Koi issuance nahi' : RISK_TXT[r.risk] || '');
   function stockViews(rows, day, enabled) {
     rows.forEach((r) => { r.risk = riskOf(r, enabled); });
@@ -281,12 +281,12 @@ FF.pages = FF.pages || {};
 
   // ---------------------------------------------------------------- v3.125.599 — nayi Analyst: sirf TL aur Direct agents, sab table me
   // TL = TL ka khud ka kaam + uski team ka total (agents alag se kabhi nahi dikhte). Direct agent = apna.
-  // Inactive = TL ke poore group (TL + agents) me 7+ din koi issuance nahi — ek agent inactive ho to TL inactive nahi gina jaata.
+  // Inactive = TL ke poore group (TL + agents) me 7+ din no issuance — ek agent inactive ho to TL inactive nahi gina jaata.
   const DEG = -5, HIGH = -30, GROW = 5, COVER_HIGH = 30, MIN_STOCK = 10;
   const ST = {
     growth: { label: 'Growth', icon: '🟢', rank: 6 }, new: { label: 'Naya', icon: '✨', rank: 7 }, stable: { label: 'Stable', icon: '🔵', rank: 5 },
     degrowth: { label: 'De-growth', icon: '🟠', rank: 4 }, high: { label: 'High de-growth', icon: '🔴', rank: 3 },
-    inact1: { label: 'Is mahine inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 mahine', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3 mahine', icon: '🪦', rank: 0 }
+    inact1: { label: 'This month inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 mahine', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3 mahine', icon: '🪦', rank: 0 }
   };
   function statusOf(cur, last, proj, m2, m3) {
     if (!cur) { if (last > 0) return { k: 'inact1', g: -100 }; if (m2 > 0) return { k: 'inact2', g: null }; if (m3 > 0) return { k: 'inact3', g: null }; return { k: 'stable', g: null }; }
@@ -382,7 +382,7 @@ FF.pages = FF.pages || {};
     const head = cols.map((c) => `<th class="${c.cls || ''} ${c.v ? 'ax-sortable' : ''} ${sc && sc.k === c.k ? 'on ' + (st.dir === 'asc' ? 'asc' : 'desc') : ''}" ${c.v ? `data-sort="${id}|${c.k}"` : ''}>${c.h}</th>`).join('');
     const body = shown.map((e, i) => `<tr>${cols.map((c) => `<td class="${c.cls || ''}">${c.k === '#' ? i + 1 : c.c(e, ctx)}</td>`).join('')}</tr>`).join('');
     const more = sorted.length > (limit || 15) ? `<button type="button" class="ax-more" data-more="${id}">${st.all ? '▲ Kam dikhao' : `▼ Sab ${sorted.length} dikhao`}</button>` : '';
-    return `<div class="ax-scroll"><table class="ax-table"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="ax-empty">Is filter me koi nahi 🎉</td></tr>`}</tbody></table></div>${more}`;
+    return `<div class="ax-scroll"><table class="ax-table"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="ax-empty">Is filter me none 🎉</td></tr>`}</tbody></table></div>${more}`;
   }
   const C_ID = { k: 'id', h: 'ID', v: (e) => String(e.id || ''), t: (e) => e.id || '', c: (e) => (e.id ? `<span class="ax-id">${esc(e.id)}</span>` : '<span class="dim">—</span>'), cls: 'c' };
   const C_NAME = { k: 'name', h: 'Naam', v: (e) => e.name.toLowerCase(), t: (e) => e.name, c: (e) => nameCell(e), cls: 'l' };
@@ -401,7 +401,7 @@ FF.pages = FF.pages || {};
     const inactiveL = hasStockAll ? list.filter((e) => e.inact !== null && e.inact >= 7 && (ui.old || e.inact < 99)) : [];
     const stockL = hasStockAll ? list.filter((e) => e.stock >= MIN_STOCK && e.cover >= COVER_HIGH) : [];
     const kpis = [
-      ['k1', '📈', 'Is mahine (projection)', fmt(tot((e) => e.proj)), `pichhla mahina ${fmt(tot((e) => e.last))} · ${(() => { const g = pct(tot((e) => e.proj), tot((e) => e.last)); return g === null ? 'new' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(0) + '%'; })()}`],
+      ['k1', '📈', 'This month (projection)', fmt(tot((e) => e.proj)), `pichhla mahina ${fmt(tot((e) => e.last))} · ${(() => { const g = pct(tot((e) => e.proj), tot((e) => e.last)); return g === null ? 'new' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(0) + '%'; })()}`],
       ['k2', '🟢', 'Growth', cnt('growth') + cnt('new'), 'TL / Direct badh rahe'],
       ['k3', '🟠', 'De-growth', cnt('degrowth'), '5% se 30% tak gire'],
       ['k4', '🔴', 'High de-growth', cnt('high'), '30%+ gire (abhi chal rahe)'],
@@ -433,19 +433,19 @@ FF.pages = FF.pages || {};
       { k: 'wrong', h: '❌ Wrong VRN', v: (e) => e.wrong, c: (e) => qCell(e, (x) => x.wrong, mxW, 'rose'), cls: 'q' }];
     const qL = list.filter((e) => e.cur > 0);
     const qPick = [['repl', '♻️ Replacement'], ['chassis', '🚗 Chassis'], ['wrong', '❌ Wrong VRN']].map(([k, l]) => `<button type="button" class="ax-fchip ${ui.t.q.sort === k ? 'on' : ''}" data-qsort="${k}">${l} ↓</button>`).join('');
-    const s2 = `<section class="ax-sec s-quality"><header><button type="button" class="ax-csvb" data-csv="q">⬇ CSV</button><h3>🧪 Quality — kiske Replacement · Chassis · Wrong VRN jyada</h3><p>Is mahine ke tags me se (count + % of total)</p></header><div class="ax-filters">${qPick}</div>${tableHtml('q', qCols, qL, ui.t.q, null, 15)}</section>`;
+    const s2 = `<section class="ax-sec s-quality"><header><button type="button" class="ax-csvb" data-csv="q">⬇ CSV</button><h3>🧪 Quality — kiske Replacement · Chassis · Wrong VRN jyada</h3><p>This month ke tags me se (count + % of total)</p></header><div class="ax-filters">${qPick}</div>${tableHtml('q', qCols, qL, ui.t.q, null, 15)}</section>`;
 
     // 3) Inactive
     const iCols = [{ k: '#', h: '#', cls: 'c' }, C_NAME, C_ID, ...C_MOB(), { k: 'agents', h: 'Agents', v: (e) => e.agents, c: (e) => (e.type === 'tl' ? e.agents : '—'), cls: 'r' },
       { k: 'inact', h: 'Inactive', v: (e) => e.inact, c: (e) => `<span class="ax-days ${e.inact >= 30 ? 'hot' : e.inact >= 14 ? 'warm' : ''}">${inactTxt(e.inact)}</span>`, cls: 'c' },
-      C_NUM('stock', '📦 Stock', (e) => e.stock), C_NUM('last', 'Pichhla mahina', (e) => e.last), C_NUM('cur', 'Is mahine', (e) => e.cur)];
-    const s3 = `<section class="ax-sec s-inactive"><header><button type="button" class="ax-csvb" data-csv="i">⬇ CSV</button><h3>⏸️ Inactive — 7+ din se koi issuance nahi</h3><p>Poora group (TL + uske agents) ruka ho tabhi gina jaata hai · pichhle 2 mahine me jo chal rahe the</p></header>${hasStockAll ? `<div class="ax-filters"><button type="button" class="ax-fchip ${ui.old ? 'on' : ''}" data-old="1">60+ din purane (dormant) bhi dikhao</button></div>` : ''}${hasStockAll ? tableHtml('i', iCols, inactiveL, ui.t.i, null, 15) : '<div class="ax-note">Inactive din sirf current month me aur stock data load hone par dikhte hain.</div>'}</section>`;
+      C_NUM('stock', '📦 Stock', (e) => e.stock), C_NUM('last', 'Pichhla mahina', (e) => e.last), C_NUM('cur', 'This month', (e) => e.cur)];
+    const s3 = `<section class="ax-sec s-inactive"><header><button type="button" class="ax-csvb" data-csv="i">⬇ CSV</button><h3>⏸️ Inactive — 7+ din se no issuance</h3><p>Poora group (TL + uske agents) ruka ho tabhi gina jaata hai · pichhle 2 mahine me jo chal rahe the</p></header>${hasStockAll ? `<div class="ax-filters"><button type="button" class="ax-fchip ${ui.old ? 'on' : ''}" data-old="1">60+ din purane (dormant) bhi dikhao</button></div>` : ''}${hasStockAll ? tableHtml('i', iCols, inactiveL, ui.t.i, null, 15) : '<div class="ax-note">Inactive din sirf current month me aur stock data load hone par dikhte hain.</div>'}</section>`;
 
     // 4) Stock vs issuance
     const mxS = Math.max(1, ...stockL.map((e) => e.stock));
     const sCols = [{ k: '#', h: '#', cls: 'c' }, C_NAME, C_ID, ...C_MOB(),
       { k: 'stock', h: '📦 Stock', v: (e) => e.stock, c: (e) => `<div class="ax-qc"><b>${fmt(e.stock)}</b>${bar(e.stock, mxS, 'amber')}</div>`, cls: 'q' },
-      C_NUM('cur', 'Is mahine issuance', (e) => e.cur), { k: 'avg', h: 'Roz ka average', v: (e) => e.avg, c: (e) => e.avg.toFixed(1), cls: 'r' },
+      C_NUM('cur', 'This month issuance', (e) => e.cur), { k: 'avg', h: 'Roz ka average', v: (e) => e.avg, c: (e) => e.avg.toFixed(1), cls: 'r' },
       { k: 'cover', h: 'Stock kitne din ka', v: (e) => (e.cover === Infinity ? 1e9 : e.cover), c: (e) => `<span class="ax-days ${e.cover >= 90 ? 'hot' : 'warm'}">${coverTxt(e.cover)}</span>`, cls: 'c' },
       { k: 'inact', h: 'Inactive', v: (e) => (e.inact === null ? -1 : e.inact), c: (e) => inactTxt(e.inact), cls: 'c' }];
     const s4 = `<section class="ax-sec s-stock"><header><button type="button" class="ax-csvb" data-csv="s">⬇ CSV</button><h3>📦 Stock jyada · issuance kam</h3><p>Stock ${COVER_HIGH}+ din ka (roz ke average se) · kam se kam ${MIN_STOCK} tags ka stock — stock hai par kaam nahi</p></header>${hasStockAll ? tableHtml('s', sCols, stockL, ui.t.s, null, 15) : '<div class="ax-note">Stock data load nahi hua.</div>'}</section>`;

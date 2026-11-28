@@ -116,7 +116,7 @@ FF.pages = FF.pages || {};
   function readImage(file, maxSide, opts) {
     const o = opts || {};
     return new Promise((resolve, reject) => {
-      if (!/^image\//.test(file.type)) return reject(new Error('Sirf image file (PNG / JPG / WEBP / SVG)'));
+      if (!/^image\//.test(file.type)) return reject(new Error('Image files only (PNG / JPG / WEBP / SVG)'));
       if (file.type === 'image/svg+xml') { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); return; }
       const img = new Image();
       const url = URL.createObjectURL(file);
@@ -166,7 +166,7 @@ FF.pages = FF.pages || {};
         }
         resolve(data);
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load nahi hui')); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('The image did not load')); };
       img.src = url;
     });
   }
@@ -787,7 +787,7 @@ FF.pages = FF.pages || {};
   }
   function stockMapAlertSection() {
     const s = settings;
-    return section('🗺️ Stock mapping · Office stock warning', `<p class="dim small">Home page ke <b>Stock mapping</b> me <b>Office stock</b> (kisi ID me map nahi) ki class-wise limit set karo. Kisi class ka Office stock limit se <b>kam</b> hua to Home ke sabse upar warning dikhti rahegi. Khaali = us class ka alert nahi.</p><div class="form-grid">
+    return section('🗺️ Stock mapping · Office stock warning', `<p class="dim small">Home page ke <b>Stock mapping</b> me <b>Office stock</b> (not mapped to any ID) ki class-wise limit set karo. Kisi class ka Office stock limit se <b>kam</b> hua to Home ke sabse upar warning dikhti rahegi. Khaali = us class ka alert nahi.</p><div class="form-grid">
         <label class="check"><input type="checkbox" data-path="stockMapAlert.enabled" ${(settings.stockMapAlert || {}).enabled !== false ? 'checked' : ''}> <b>Office stock warning ON</b></label>
         ${[['VC4', 'Car / Jeep / Van'], ['VC5', 'Light Commercial'], ['VC6', 'Three Axle Commercial'], ['VC7', 'Bus / Truck'], ['VC12', '4 to 6 axle'], ['VC16', 'Heavy Construction'], ['VC20', 'Light Goods']].map(([c, n]) => field(`${c} · ${n} — minimum Office stock`, numI(`stockMapAlert.limits.${c}`, ((settings.stockMapAlert || {}).limits || {})[c], 'min="0" placeholder="no alert"'))).join('')}
       </div>${saveBar('stockMapAlert')}`);
@@ -1124,9 +1124,9 @@ FF.pages = FF.pages || {};
     const sec = storageSecret();
     const steps = `<ol class="setup-steps">
         <li><b>Google Sheet kholo</b> — ek <u>naya private</u> Google Sheet banao (recommended) ya main sheet → menu <b>Extensions → Apps Script</b>.</li>
-        <li><b>Code paste karo</b> — <button class="btn small primary" id="st-copy-code">📋 Copy Code.gs</button> (aapka secret isme pehle se daal diya hai) → Apps Script me purana code hata ke paste karo → 💾 Save.</li>
+        <li><b>Code paste</b> — <button class="btn small primary" id="st-copy-code">📋 Copy Code.gs</button> (aapka secret isme pehle se daal diya hai) → Apps Script me purana code hata ke paste → 💾 Save.</li>
         <li><b>Deploy</b> — <b>Deploy → New deployment</b> → type <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → Deploy → permissions Allow → <b>Web app URL</b> copy karo (…/exec).</li>
-        <li><b>Test + data copy</b> — URL neeche paste karo → <b>Test connection</b> → phir <b>Copy current data to Sheet</b> (current users/settings sheet me chale jaayenge).</li>
+        <li><b>Test + data copy</b> — URL neeche paste → <b>Test connection</b> → phir <b>Copy current data to Sheet</b> (current users/settings sheet me chale jaayenge).</li>
         <li><b>Render me 2 variables</b> — Render dashboard → service → <b>Environment</b> → add karo (button se copy): <code>APPS_SCRIPT_URL</code> aur <code>APPS_SCRIPT_SECRET</code> → <b>Save, rebuild and deploy</b>. Bas! Ab kabhi reset nahi hoga.</li>
       </ol>
       <div class="form-grid"><label class="fld"><span>Apps Script Web app URL</span><input class="input" id="st-url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(sessionStorage.getItem('ff_storage_url') || '')}"></label>
@@ -1158,16 +1158,16 @@ FF.pages = FF.pages || {};
   }
   let rcSnapshots = [];
   function recoveryListHtml(list, current) {
-    if (!list.length) return '<p class="dim small">Is sheet me koi purani save nahi mili. (Naya Code.gs deploy karne ke baad aage ki saves yahan aayengi — dekhein RECOVERY.md.)</p>';
+    if (!list.length) return '<p class="dim small">Is sheet me koi older save nahi mili. (Naya Code.gs deploy karne ke baad aage ki saves yahan aayengi — dekhein RECOVERY.md.)</p>';
     const rows = list.map((s) => `<tr>
       <td><b>${esc(U.timeLabel(new Date(s.at).getTime()))}</b><div class="dim small">${esc(new Date(s.at).toLocaleString('hi-IN'))}</div></td>
       <td>${s.locked ? '<span class="delta down">locked</span>' : `${esc(s.users ?? '—')} users${s.admins ? ` · ${esc(s.admins)} admin` : ''}`}</td>
       <td class="small">${s.locked ? esc(s.reason || 'isse alag secret se encrypted') : esc((s.usernames || []).slice(0, 12).join(', '))}${(s.usernames || []).length > 12 ? ' …' : ''}</td>
       <td class="small">${esc(s.appName || '—')}</td>
-      <td><button class="btn small primary" data-restore="${esc(s.at)}" ${s.locked ? 'disabled' : ''}>⏪ Wapas lao</button></td>
+      <td><button class="btn small primary" data-restore="${esc(s.at)}" ${s.locked ? 'disabled' : ''}>⏪ Restore</button></td>
     </tr>`).join('');
     return `<p class="dim small">Abhi site par loaded: <b>${esc(current.users || 0)} users</b>${current.appName ? ` · ${esc(current.appName)}` : ''}</p>
-      <div style="overflow:auto"><table class="tbl"><thead><tr><th>Kab save hui</th><th>Users</th><th>Usernames</th><th>App name</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <div style="overflow:auto"><table class="tbl"><thead><tr><th>When saved</th><th>Users</th><th>Usernames</th><th>App name</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function recoveryTab() {
     const cloud = !!(storage && (storage.backend === 'appsscript' || storage.backend === 'sheets'));
@@ -1177,11 +1177,11 @@ FF.pages = FF.pages || {};
       : (rec && rec.error ? `<div class="warn-box">⚠️ <b>Recovery abhi taiyaar nahi hai</b> — ${esc(rec.error)}</div>`
         : (rec && rec.pending ? '<p class="dim small">Purani saves ki talash abhi chal rahi hai — thodi der me page reload karke dekh lo.</p>' : ''));
     return section('⏪ Purana data wapas lao (Recovery)', `${hint}
-      <p class="dim small">Ek baar Google Sheet me save hui settings / users / passwords <code>APP_STORAGE_HISTORY</code> tab me encrypted backup ban kar maujood rehti hain — chahe sheet me ab sirf 1 user kyon na dikhe. Yahan se koi bhi purani save chun kar wapas layein. <b>Jab tak aap “Wapas lao” nahi dabate, kuch bhi badalta nahi</b>, aur har restore se pehle abhi ka data bhi history me save ho jaata hai (to aage wapas bhi ja sakte hain).</p>
+      <p class="dim small">Ek baar Google Sheet me save hui settings / users / passwords <code>APP_STORAGE_HISTORY</code> tab me encrypted backup ban kar maujood rehti hain — chahe sheet me ab sirf 1 user kyon na dikhe. Yahan se koi bhi older save chun kar wapas layein. <b>Jab tak aap “Wapas lao” nahi dabate, kuch bhi badalta nahi</b>, aur har restore se pehle abhi ka data bhi history me save ho jaata hai (to aage wapas bhi ja sakte hain).</p>
       ${cloud
         ? `<div class="btn-row"><button class="btn primary" id="rc-scan">🔄 Purani saves dhoondho</button></div><div id="rc-list"></div>${recoveryOpts('rc')}`
         : `<div class="warn-box">Ye recovery tab tabhi chalti hai jab storage Google Sheet ho. Abhi backend: <code>${esc((storage && storage.backend) || 'files')}</code> — upar ☁️ storage connect karo.</div>`}
-      <div class="ok-box" style="margin-top:12px"><b>🏷️ Tag Requests recovery</b> — employee link / form se aayi requests gayab lag rahi hain? Ye users/settings wali recovery se alag hai (requests <code>notify</code> record me rehti hain). Yahan se <b>abhi ka storage record</b> aur purani saves dono check karo — jo request missing hai wahi ID-wise judegi, kuch delete nahi hota.
+      <div class="ok-box" style="margin-top:12px"><b>🏷️ Tag Requests recovery</b> — employee link / form se aayi requests gayab lag rahi hain? Ye users/settings wali recovery se alag hai (requests <code>notify</code> record me rehti hain). Yahan se <b>the current storage record</b> aur older saves dono check karo — jo request missing hai wahi ID-wise judegi, kuch delete nahi hota.
         <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="rc-tag-scan">🔎 Tag Requests wapas dhoondho</button></div>
         <div id="rc-tag-list"></div>
       </div>
@@ -1551,7 +1551,7 @@ FF.pages = FF.pages || {};
       ['tagRequest', '🏷️ Tag Request (employee link / form)', 'Nayi tag request aane par admin ko + employee ko confirmation'],
       ['personalLink', '🔗 Personal link activity', 'Login, search, page open and downloads on personal links']
     ];
-    const routeOptions = (value) => [['admin', '👑 Sirf admin'], ['users', '👥 Sirf users'], ['both', '📢 Admin + users'], ['off', '⛔ Kisi ko nahi']]
+    const routeOptions = (value) => [['admin', '👑 Admin only'], ['users', '👥 Sirf users'], ['both', '📢 Admin + users'], ['off', '⛔ Kisi ko nahi']]
       .map(([v, label]) => `<option value="${v}" ${value === v ? 'selected' : ''}>${label}</option>`).join('');
     const routesCard = section('🔔 Notification audience <span class="dim">(admin decide kare: kisko kya jaye)</span>', `
       <p class="dim small">Har automated event ka bell + browser/mobile push audience select karo. <b>Users</b> = sab approved non-admin users jinke account me notification access aur unka personal master switch ON hai. Login/password/security events privacy ke liye hamesha personal/admin hi rehte hain.</p>
@@ -1593,7 +1593,7 @@ FF.pages = FF.pages || {};
       <p class="dim small">Number blank ho to WhatsApp apna contact picker kholta hai. Contacts tab ka team number fallback me use hota hai.</p>${saveBar('feat-wa')}`);
     const provOpt = (v, label) => `<option value="${v}" ${(em.provider || 'auto') === v ? 'selected' : ''}>${label}</option>`;
     const emailCard = section('📧 Email <span class="dim">(OTP · digest · report · certificates)</span>', `
-      <div class="mail-status" id="em-status"><span class="dim small">Email status load ho raha hai…</span></div>
+      <div class="mail-status" id="em-status"><span class="dim small">Email status loading…</span></div>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailDigest" ${f.emailDigest ? 'checked' : ''}> <b>Digest email se bhi bhejo</b> <small class="dim">(push ke saath-saath subah ka summary email par)</small></label>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.weeklyEmail" ${f.weeklyEmail === true ? 'checked' : ''}> <b>📬 Weekly auto-digest email (admin on/off)</b> <small class="dim">— har Monday, pichhle Mon–Sun ka FF/GV summary + stock. Hour → ⬇️ neeche</small></label>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailReport" ${f.emailReport === true ? 'checked' : ''}> <b>📊 Roz ka scheduled report email (HTML + CSV)</b> <small class="dim">— last-14-din table, CSV attach. Hour → ⬇️ neeche</small></label>
@@ -1622,7 +1622,7 @@ FF.pages = FF.pages || {};
       <div class="save-bar"><button class="btn primary" data-save="feat-email">💾 Save</button><button class="btn" id="em-test">📧 Test email bhejo</button><button class="btn" id="em-diag">🩺 Diagnose</button><span class="dim small" id="save-msg-feat-email"></span></div>
       <div id="em-diag-out" class="mail-diag" hidden></div>
       <div class="mail-help">
-        <p class="dim small"><b>🟢 Sabse aasaan (Render free par bhi):</b> Google Apps Script relay. Storage wala hi script use hota hai — <code>google-apps-script/Code.gs</code> ka naya code paste karo → ▶ Run <code>authorizeMail</code> (Allow) → Deploy → Manage deployments → Edit → <b>New version</b>. Provider = Auto/Apps Script, <b>To</b> bharo, Test dabao. Gmail limit ≈ 100 mail/din.</p>
+        <p class="dim small"><b>🟢 Sabse aasaan (Render free par bhi):</b> Google Apps Script relay. Storage wala hi script use hota hai — <code>google-apps-script/Code.gs</code> ka naya code paste → ▶ Run <code>authorizeMail</code> (Allow) → Deploy → Manage deployments → Edit → <b>New version</b>. Provider = Auto/Apps Script, <b>To</b> bharo, Test dabao. Gmail limit ≈ 100 mail/din.</p>
         <p class="dim small"><b>📮 SMTP:</b> Gmail → host <code>smtp.gmail.com</code>, port <b>587</b> + TLS unchecked, ya <b>465</b> + TLS checked; App Password (2-Step Verification ON). <b>Render free plan SMTP block karta hai (26 Sep 2025 se)</b> — Diagnose bata dega ki port khula hai ya nahi. “Test email” pehle durable save confirm karta hai, phir bhejta hai.</p>
       </div>`);
     const announceCard = section('📢 Announcement <span class="dim">(sab users ko ek message)</span>', `
@@ -1644,7 +1644,7 @@ FF.pages = FF.pages || {};
         <input class="input" id="sc-text" placeholder='Message — e.g. "{today} tags today (MTD {mtd}) — everyone, complete your target!"' style="min-width:280px" maxlength="240">
         <select class="input" id="sc-kind" style="width:auto"><option value="daily">Roz</option><option value="weekly">Har hafte</option><option value="monthly">Har mahine</option></select>
         <select class="input" id="sc-when" style="width:auto"></select>
-        <select class="input" id="sc-target" style="width:auto"><option value="admin">Sirf admin</option><option value="broadcast">Sab users</option></select>
+        <select class="input" id="sc-target" style="width:auto"><option value="admin">Admin only</option><option value="broadcast">Sab users</option></select>
         <button class="btn primary" id="sc-add">➕ Schedule add</button>
       </div>
       <div id="sched-list">${schedListHtml((settings && settings.schedules) || [])}</div>
@@ -1827,7 +1827,7 @@ FF.pages = FF.pages || {};
         </div>
         <p class="dim small" style="margin-top:8px">Tap <b>📡</b> on a link to see its live activity and watch the visitor's screen live. Audience can be changed in Features → Notification audience.</p>
       </div>
-      <div class="u-live-strip" id="pl-live-strip"><span class="dim small">📡 Live status load ho raha hai…</span></div>
+      <div class="u-live-strip" id="pl-live-strip"><span class="dim small">📡 Live status loading…</span></div>
       ${links.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Source</th><th>Kind</th><th>Naam</th><th>🔐 Auth (ID · Mobile)</th><th>🎛️ Allowed Sections</th><th>Link</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       ${links.map((l) => {
         const secs = Array.isArray(l.sections) ? l.sections : defSecs;
@@ -1941,7 +1941,7 @@ FF.pages = FF.pages || {};
     [sourceEl, kindEl].forEach((el) => el.addEventListener('change', () => { nameEl.value = ''; if (pidEl) pidEl.value = ''; if (mobEl) mobEl.value = ''; nameEl.focus(); }));
 
     const ptCopy = U.$('#pt-copy', body);
-    if (ptCopy) ptCopy.addEventListener('click', async () => { const ok = await U.copyText(`${origin}/portal`).catch(() => false); U.toast(ok === false ? 'Copy nahi hua — link select karke copy karo' : '📋 Common login link copy ho gaya ✓', ok === false ? 'err' : 'ok'); });
+    if (ptCopy) ptCopy.addEventListener('click', async () => { const ok = await U.copyText(`${origin}/portal`).catch(() => false); U.toast(ok === false ? 'Copy failed — link select karke copy karo' : '📋 Common login link copied ✓', ok === false ? 'err' : 'ok'); });
 
     // 👥 Custom team link — TLs + agents from GV and/or First Forward
     const chanTag = (src) => (src === 'gv' ? '🟩 GV' : '🟦 FF');
@@ -2022,7 +2022,7 @@ FF.pages = FF.pages || {};
           const out = await A.api('/api/personal-links', 'POST', { source, kind, name, personId, mobile, sections });
           const url = `${origin}/p/${out.link.token}`;
           await U.copyText(url).catch(() => false);
-          U.toast('🔗 Link ban gaya aur copy ho gaya ✓', 'ok');
+          U.toast('🔗 Link ban gaya aur copied ✓', 'ok');
           await draw();
         } catch (err) { U.toast(err.message, 'err'); if (msg) msg.textContent = err.message; }
       }, 'Link save ho raha hai…');
@@ -2122,7 +2122,7 @@ FF.pages = FF.pages || {};
       if (plStrip) {
         plStrip.innerHTML = on.length
           ? `<b>📡 Viewing now (${on.length})</b> ${on.map((x) => `<button type="button" class="u-live-chip" data-pl-watch-now="${esc(x.sessionId)}" title="${esc([x.ip, x.ua].filter(Boolean).join(' · '))}">● ${esc(x.name || 'Link')} <small>${esc((x.state || {}).tab || 'overview')}${(x.state || {}).q ? ` · 🔍 ${esc(x.state.q)}` : ''} · since ${esc(plAgo(x.startedAt))}</small></button>`).join('')}`
-          : '<span class="dim small">📡 Abhi kisi personal link par koi nahi — jaise hi koi kholega yahan live dikhega (login, search, tab sab).</span>';
+          : '<span class="dim small">📡 Abhi kisi personal link par none — jaise hi koi kholega yahan live dikhega (login, search, tab sab).</span>';
         plStrip.querySelectorAll('[data-pl-watch-now]').forEach((b) => b.addEventListener('click', () => plLiveOpen(b.dataset.plWatchNow)));
       }
     };
@@ -2170,7 +2170,7 @@ FF.pages = FF.pages || {};
     }));
     U.$$('.pl-copy', body).forEach((b) => b.addEventListener('click', () => {
       const url = `${origin}/p/${b.dataset.token}`;
-      U.copyText(url).then(() => U.toast('📋 Link copy ho gaya', 'ok')).catch(() => { window.prompt('Copy karo:', url); });
+      U.copyText(url).then(() => U.toast('📋 Link copied', 'ok')).catch(() => { window.prompt('Copy karo:', url); });
     }));
     U.$$('.pl-wa', body).forEach((b) => b.addEventListener('click', () => {
       const url = `${origin}/p/${b.dataset.token}`;
@@ -2760,7 +2760,7 @@ FF.pages = FF.pages || {};
   }
 
   function systemHealthCard() {
-    return section('🟢 Live System Health', '<p class="dim small">Live API response, durable storage, mobile push aur stock-age status. Refresh par fresh check hota hai; ye sheet data ko modify nahi karta.</p><div class="btn-row"><button class="btn primary" id="sys-health-refresh">↻ Check live health</button><span class="dim small" id="sys-health-checked">Not checked yet</span></div><div id="sys-health-out"><p class="dim small">Health check load ho raha hai…</p></div>', 'Fast check · read-only · no settings or Google Sheet writes.');
+    return section('🟢 Live System Health', '<p class="dim small">Live API response, durable storage, mobile push aur stock-age status. Refresh par fresh check hota hai; ye sheet data ko modify nahi karta.</p><div class="btn-row"><button class="btn primary" id="sys-health-refresh">↻ Check live health</button><span class="dim small" id="sys-health-checked">Not checked yet</span></div><div id="sys-health-out"><p class="dim small">Health check loading…</p></div>', 'Fast check · read-only · no settings or Google Sheet writes.');
   }
   async function loadSystemHealth(body) {
     const out = U.$('#sys-health-out', body), note = U.$('#sys-health-checked', body), btn = U.$('#sys-health-refresh', body);
@@ -2788,7 +2788,7 @@ FF.pages = FF.pages || {};
     const sec = (ms) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
     const tone = (ms) => (ms > 6000 ? 'red' : ms > 2500 ? 'amber' : 'green');
     const when = (t) => U.timeLabel ? U.timeLabel(t) : new Date(t).toLocaleTimeString();
-    const pages = (j.pages || []).slice(0, 40).map((p) => `<tr><td><b>${esc(p.page === '__boot' ? '🚀 Site khulna (pehla paint)' : p.page)}</b> <small class="dim">${p.app ? '📱 app' : '🌐 web'}</small></td><td class="num">${U.fmt(p.n)}</td><td class="num"><span class="badge ${tone(p.avg)}">${sec(p.avg)}</span></td><td class="num"><span class="badge ${tone(p.p90)}">${sec(p.p90)}</span></td><td class="num">${sec(p.max)}</td><td class="num">${U.fmt(p.slow)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Abhi data nahi — pages kholte hi aayega</td></tr>';
+    const pages = (j.pages || []).slice(0, 40).map((p) => `<tr><td><b>${esc(p.page === '__boot' ? '🚀 Site khulna (pehla paint)' : p.page)}</b> <small class="dim">${p.app ? '📱 app' : '🌐 web'}</small></td><td class="num">${U.fmt(p.n)}</td><td class="num"><span class="badge ${tone(p.avg)}">${sec(p.avg)}</span></td><td class="num"><span class="badge ${tone(p.p90)}">${sec(p.p90)}</span></td><td class="num">${sec(p.max)}</td><td class="num">${U.fmt(p.slow)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No data yet — pages kholte hi aayega</td></tr>';
     const errs = (j.errors || []).slice(0, 40).map((e) => `<tr><td>${esc(when(e.at))}</td><td><b>${esc(e.msg)}</b><br><small class="dim mono">${esc(e.src)}${e.line ? ':' + e.line : ''}</small></td><td>${esc(e.page)}</td><td class="num">${U.fmt(e.n)}</td><td>${esc(e.who)} ${e.app ? '📱' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">✅ Koi JS error nahi aaya</td></tr>';
     const sv = j.server || {}, gs = sv.gvizSnap || {};
     host.innerHTML = `<p class="dim small">Server restart (${esc(when(j.since))}) ke baad se · cache ${U.fmt(sv.cacheEntries)} queries (${sv.cacheMB} MB) · Sheet snapshot: ${gs.loaded ? `${U.fmt(gs.loaded)} boot par wapas` : '—'}${gs.savedAt ? ` · aakhri save ${esc(when(gs.savedAt))} (${U.fmt(gs.saved)})` : ''}</p>
@@ -3077,7 +3077,7 @@ FF.pages = FF.pages || {};
           items: () => {
             const q = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
             const list = cmCache[ch] || [];
-            if (!list.length) { peopleOf(ch).then((l) => { cmCache[ch] = l; }).catch(() => {}); return [{ kind: 'cls', kindLabel: 'Load', label: 'List load ho rahi hai…', none: true, value: '' }]; }
+            if (!list.length) { peopleOf(ch).then((l) => { cmCache[ch] = l; }).catch(() => {}); return [{ kind: 'cls', kindLabel: 'Load', label: 'Loading the list…', none: true, value: '' }]; }
             const hits = list.filter((p) => String(p.name || '').toUpperCase().includes(q) || String(p.sub || '').toUpperCase().includes(q)).slice(0, 12);
             return hits.length ? hits.map((p) => ({ kind: ch, kindLabel: /tl$/.test(p.kind) ? `${ch.toUpperCase()} TL` : `${ch.toUpperCase()} Agent`, label: p.name, sub: p.sub ? `ID ${p.sub}` : '', value: p.name, person: p }))
               : [{ kind: 'cls', kindLabel: '—', label: 'Kuch nahi mila', none: true, value: '' }];
@@ -3107,7 +3107,7 @@ FF.pages = FF.pages || {};
       const cmScan = U.$('#cm-scan', body);
       if (cmScan) cmScan.addEventListener('click', async () => {
         const outEl = U.$('#cm-scan-out', body);
-        outEl.innerHTML = 'Index load ho raha hai…';
+        outEl.innerHTML = 'Index loading…';
         try {
           if (!FF.masterSearch && FF.lazy && FF.lazy.need) await FF.lazy.need('masterSearch');
           await FF.masterSearch.buildLight();
@@ -3336,7 +3336,7 @@ FF.pages = FF.pages || {};
         if (!bulkRows || !bulkRows.length) return;
         const tsv = bulkRows.map((r) => r.join('\t')).join('\n');
         const ok = await U.copyText(tsv);
-        U.toast(ok ? 'Copy ho gaya ✓ — ab Google Sheet me Ctrl+V se paste karo' : 'Copy fail — browser permission check karo', ok ? 'ok' : 'err');
+        U.toast(ok ? 'Copy ho gaya ✓ — ab Google Sheet me Ctrl+V se paste' : 'Copy fail — browser permission check karo', ok ? 'ok' : 'err');
       });
       const bulkDl = U.$('#bulk-dl', body);
       if (bulkDl) bulkDl.addEventListener('click', () => {
@@ -3462,7 +3462,7 @@ FF.pages = FF.pages || {};
       const gvMapCheck = U.$('#gv-map-check', body);
       if (gvMapCheck) gvMapCheck.addEventListener('click', async () => {
         const msg = U.$('#gv-map-msg', body);
-        if (msg) msg.textContent = 'GV data load ho raha hai…';
+        if (msg) msg.textContent = 'GV loading data…';
         const jobs = [];
         try {
           if (FF.gv) {
@@ -3493,7 +3493,7 @@ FF.pages = FF.pages || {};
       const stVals = () => { const url = (U.$('#st-url', body)?.value || '').trim(); const secret = (U.$('#st-secret', body)?.value || '').trim(); sessionStorage.setItem('ff_storage_url', url); sessionStorage.setItem('ff_storage_secret', secret); return { url, secret }; };
       const copyCode = U.$('#st-copy-code', body);
       if (copyCode) copyCode.addEventListener('click', async () => {
-        try { const out = await A.api('/api/storage/apps-script'); const { secret } = stVals(); await U.copyText(out.code.replace("PASTE_A_LONG_RANDOM_SECRET_HERE", secret)); U.toast('Code.gs copied ✓ — Apps Script me paste karo', 'ok'); } catch (err) { U.toast(err.message, 'err'); }
+        try { const out = await A.api('/api/storage/apps-script'); const { secret } = stVals(); await U.copyText(out.code.replace("PASTE_A_LONG_RANDOM_SECRET_HERE", secret)); U.toast('Code.gs copied ✓ — Apps Script me paste', 'ok'); } catch (err) { U.toast(err.message, 'err'); }
       });
       const stTest = U.$('#st-test', body);
       if (stTest) stTest.addEventListener('click', async () => {
@@ -3514,8 +3514,8 @@ FF.pages = FF.pages || {};
           stMsg.innerHTML = `✅ ${out.users} users + settings Google Sheet me copy ho gaye. Ab Step 5: Render me APPS_SCRIPT_URL aur APPS_SCRIPT_SECRET add karke deploy karo.`; U.toast('Data copied to Google Sheet ✓', 'ok'); } catch (err) { stMsg.innerHTML = `<span class="delta down">❌ ${esc(err.message)}</span>`; }
       });
       const stEnv = U.$('#st-copy-env', body);
-      if (stEnv) stEnv.addEventListener('click', async () => { const v = stVals(); if (!v.url) return U.toast('Pehle Web app URL paste karo', 'err'); await U.copyText(`APPS_SCRIPT_URL=${v.url}\nAPPS_SCRIPT_SECRET=${v.secret}`); U.toast('Env values copied ✓ — Render → Environment me paste karo', 'ok'); });
-      // ⏪ Recovery — purani saves / purani sheet / backup file / disk
+      if (stEnv) stEnv.addEventListener('click', async () => { const v = stVals(); if (!v.url) return U.toast('Pehle Web app URL paste', 'err'); await U.copyText(`APPS_SCRIPT_URL=${v.url}\nAPPS_SCRIPT_SECRET=${v.secret}`); U.toast('Env values copied ✓ — Render → Environment me paste', 'ok'); });
+      // ⏪ Recovery — older saves / purani sheet / backup file / disk
       const rcMsg = (sel, html) => { const el = U.$(sel, body); if (el) el.innerHTML = html; };
       const rcScan = U.$('#rc-scan', body);
       if (rcScan) rcScan.addEventListener('click', async () => {
@@ -3532,7 +3532,7 @@ FF.pages = FF.pages || {};
       async function rcRestore(at, btn) {
         const snap = (rcSnapshots || []).find((s) => s.at === at) || {};
         const modeText = { merge: 'Merge (sirf missing users)', update: 'Merge + purane passwords', replace: 'Replace (puri list)' }[recoveryValues(body, 'rc').usersMode] || 'Merge';
-        if (!confirm(`${new Date(at).toLocaleString('hi-IN')} ki purani save wapas layein?\n\nUs save me: ${snap.users ?? '?'} users${snap.appName ? ` · ${snap.appName}` : ''}\nMode: ${modeText}\n\nAbhi ka data pehle history me backup ho jaayega — chahein to baad me wapas bhi ja sakte hain.`)) return;
+        if (!confirm(`${new Date(at).toLocaleString('hi-IN')} ki older save wapas layein?\n\nUs save me: ${snap.users ?? '?'} users${snap.appName ? ` · ${snap.appName}` : ''}\nMode: ${modeText}\n\nAbhi ka data alreadystory me backup ho jaayega — chahein to baad me wapas bhi ja sakte hain.`)) return;
         await U.withButtonBusy(btn, async () => {
           try {
             const out = await A.api('/api/storage/history/restore', 'POST', { at, ...recoveryValues(body, 'rc') });
@@ -3547,27 +3547,27 @@ FF.pages = FF.pages || {};
         const saves = (d && Array.isArray(d.saves)) ? d.saves : [];
         const sample = (list) => (list || []).slice(0, 4).map((x) => `${x.agent || '—'}${x.employee ? ` · ${x.employee}` : ''}${x.total ? ` · ${x.total} tags` : ''}`).join(' | ');
         const storeBox = !store ? ''
-          : store.error ? `<div class="warn-box">Storage record check nahi hua: ${esc(store.error)}</div>`
+          : store.error ? `<div class="warn-box">Storage record could not be checked: ${esc(store.error)}</div>`
             : store.missing
-              ? `<div class="ok-box"><b>✅ Sabse aasan:</b> abhi ke storage record me ${esc(store.found)} request hai — <b>${esc(store.missing)} missing</b>${store.addresses ? ` (+${esc(store.addresses)} agent addresses)` : ''}.<div class="btn-row" style="margin-top:6px"><button class="btn primary" data-trc-storage="1">⏪ Storage se wapas lao (${esc(store.missing)})</button></div><div class="dim small" style="margin-top:4px">${esc(sample(store.samples))}</div></div>`
-              : `<div class="dim small">Abhi ke storage record me sab ${esc(store.found)} requests maujood hain — kuch missing nahi.</div>`;
+              ? `<div class="ok-box"><b>✅ Sabse aasan:</b> the current storage record me ${esc(store.found)} request hai — <b>${esc(store.missing)} missing</b>${store.addresses ? ` (+${esc(store.addresses)} agent addresses)` : ''}.<div class="btn-row" style="margin-top:6px"><button class="btn primary" data-trc-storage="1">⏪ Restore from storage (${esc(store.missing)})</button></div><div class="dim small" style="margin-top:4px">${esc(sample(store.samples))}</div></div>`
+              : `<div class="dim small">In the current storage record sab ${esc(store.found)} requests maujood hain — nothing is missing.</div>`;
         const rows = saves.map((x) => `<tr>
           <td>${esc(new Date(x.at).toLocaleString('hi-IN'))}</td>
           <td>${esc(x.found)}${x.addresses ? ` <span class="dim small">+${esc(x.addresses)} addr</span>` : ''}</td>
-          <td>${x.unavailable ? `<span class="delta down" title="${esc(x.unavailable)}">padha nahi ja saka</span>` : x.missing ? `<span class="delta down">${esc(x.missing)} missing</span>` : '<span class="delta up">sab maujood</span>'}</td>
+          <td>${x.unavailable ? `<span class="delta down" title="${esc(x.unavailable)}">could not be read</span>` : x.missing ? `<span class="delta down">${esc(x.missing)} missing</span>` : '<span class="delta up">all present</span>'}</td>
           <td class="small">${esc(sample(x.samples)) || '—'}</td>
-          <td><button class="btn small" data-trc-at="${esc(x.at)}" ${x.unavailable ? 'disabled' : ''}>⏪ Wapas lao</button></td>
+          <td><button class="btn small" data-trc-at="${esc(x.at)}" ${x.unavailable ? 'disabled' : ''}>⏪ Restore</button></td>
         </tr>`).join('');
         return `<p class="dim small" style="margin-top:8px">Abhi list me <b>${esc(live)}</b> request. ${d && d.hint ? esc(d.hint) : ''}</p>${storeBox}
-          ${saves.length ? `<div style="overflow:auto;margin-top:8px"><table class="tbl"><thead><tr><th>Kab save hui</th><th>Us save me</th><th>Status</th><th>Requests</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">History me notify record wali koi purani save nahi mili — storage record hi asli source hai.</p>'}`;
+          ${saves.length ? `<div style="overflow:auto;margin-top:8px"><table class="tbl"><thead><tr><th>When saved</th><th>Us save me</th><th>Status</th><th>Requests</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">History me notify record wali koi older save nahi mili — storage record hi asli source hai.</p>'}`;
       }
       async function tagRecover(payload, btn) {
-        const msg = payload.source === 'storage' ? 'Abhi ke storage record se missing tag requests wapas laani hain? (kuch delete nahi hoga)' : `${payload.at ? new Date(payload.at).toLocaleString('hi-IN') + ' ki purani save' : 'Purani save'} se missing tag requests wapas laani hain? (kuch delete nahi hoga)`;
+        const msg = payload.source === 'storage' ? 'Restore missing tag requests from the current storage record? (nothing will be deleted)' : `${payload.at ? new Date(payload.at).toLocaleString('hi-IN') + ' ki older save' : 'Purani save'} se missing tag requests wapas laani hain? (kuch delete nahi hoga)`;
         if (!confirm(msg)) return;
         await U.withButtonBusy(btn, async () => {
           try {
             const out = await A.api('/api/tag-requests/recovery/restore', 'POST', payload);
-            U.toast(out.added ? `⏪ ${out.added} request wapas aa gayi${out.addresses ? ` + ${out.addresses} addresses` : ''}` : 'Is save me koi nayi request nahi mili', out.added ? 'ok' : 'info');
+            U.toast(out.added ? `⏪ ${out.added} request(s) restored${out.addresses ? ` + ${out.addresses} addresses` : ''}` : 'No new request found in this save', out.added ? 'ok' : 'info');
             rcMsg('#rc-tag-list', `<div class="ok-box">✅ ${esc(out.added)} request wapas aa gayi${out.addresses ? ` + ${esc(out.addresses)} agent address` : ''} — ab total <b>${esc(out.total)}</b>. ${out.added ? '🏷️ Tag Request → 📥 Tag Requests me check kar lo.' : ''}</div>`);
             scanTagRecovery();
           } catch (err) { U.toast(err.message, 'err'); }
@@ -3604,7 +3604,7 @@ FF.pages = FF.pages || {};
       if (rcPull) rcPull.addEventListener('click', async () => {
         const v = { url: (U.$('#rc-url', body) || {}).value || '', secret: (U.$('#rc-secret', body) || {}).value || '' };
         if (!v.url || !v.secret) return U.toast('Pehle purani sheet ka URL + secret daalo', 'err');
-        if (!confirm('Purani sheet ka users + settings is site me laayein?\n\nAbhi ka data pehle history me backup ho jaayega.')) return;
+        if (!confirm('Purani sheet ka users + settings is site me laayein?\n\nAbhi ka data alreadystory me backup ho jaayega.')) return;
         await U.withButtonBusy(rcPull, async () => {
           try {
             const out = await A.api('/api/storage/pull', 'POST', { ...v, mode: 'import', ...recoveryValues(body, 'rcp') });
@@ -3628,7 +3628,7 @@ FF.pages = FF.pages || {};
         try {
           const payload = JSON.parse(await f.text());
           const p = { users: Array.isArray(payload.users) ? payload.users.length : 0, appName: payload.settings && payload.settings.appName };
-          if (!confirm(`Backup file: ${p.users} users${p.appName ? ` · ${p.appName}` : ''}\n\nIsse restore karein? (Abhi ka data pehle history me backup hoga.)`)) return;
+          if (!confirm(`Backup file: ${p.users} users${p.appName ? ` · ${p.appName}` : ''}\n\nIsse restore karein? (Abhi ka data alreadystory me backup hoga.)`)) return;
           const out = await A.api('/api/storage/import', 'POST', { payload, ...recoveryValues(body, 'rcf') });
           U.toast(`Restore ✓ — ${out.restored.usersAdded} naye users`, 'ok');
           rcMsg('#rc-file-msg', `<div class="ok-box">✅ Backup se ${esc(out.restored.usersAdded)} naye users add${out.restored.usersUpdated ? `, ${esc(out.restored.usersUpdated)} update` : ''} — settings ${out.restored.settingsRestored ? 'restore ✓' : 'skip'}. <b>Page reload (↻)</b> kar lo.</div>`);

@@ -894,7 +894,7 @@ FF.pages = FF.pages || {};
     const age = r.age;
     const p = r.p;
     if (!age || !FF.app || !FF.app.openDrawer) {
-      U.toast('Stock ageing data load ho raha hai…', 'info');
+      U.toast('Stock ageing loading data…', 'info');
       return;
     }
     const chLabel = r.ch === 'gv' ? 'GV Partner' : 'First Forward';
@@ -1049,7 +1049,7 @@ FF.pages = FF.pages || {};
     const st = r.ageState || 'idle';
     if (st === 'unavailable') return '<div class="card-body empty dim">Stock ageing is page par available nahi hai.</div>';
     if (st === 'loading' || st === 'idle') return `<div class="card-body as-age-state" role="status">${U.loader ? U.loader('', { size: 'sm' }) : ''} <span>🧓 Stock ageing load ho rahi hai${U.ellipsis ? U.ellipsis() : '…'} <small class="dim">(upar ka summary ready hai)</small></span></div>`;
-    if (st === 'building') return '<div class="card-body as-age-state">⏳ Server stock ageing ka index bana raha hai (pehli baar poora StockDataa padhna padta hai, 1–2 min). Upar ka summary ready hai — <button type="button" class="btn small" data-as-age-retry>↻ Dobara check karo</button></div>';
+    if (st === 'building') return '<div class="card-body as-age-state">⏳ Server stock ageing ka index bana raha hai (pehli baar poora StockDataa padhna padta hai, 1–2 min). Upar ka summary ready hai — <button type="button" class="btn small" data-as-age-retry>↻ Retry check karo</button></div>';
     return '<div class="card-body as-age-state">⚠️ Stock ageing abhi load nahi hui — upar ka summary sahi hai. <button type="button" class="btn small" data-as-age-retry>↻ Retry</button></div>';
   }
   /** 🧑‍💼 Team Agents card — TL ki APNI row sabse upar alag (agents ke jod me nahi) aur neeche
@@ -1067,7 +1067,7 @@ FF.pages = FF.pages || {};
     const sum = (k) => fmt(S.sum(k));
     const packBtns = can('export') ? `<span class="as-pack-btns"><button class="btn small" data-as-pack="xlsx" title="Poore team ki ek Excel workbook (Summary + har agent ki sheet)">👥 Team Pack Excel</button><button class="btn small primary" data-as-pack="pdf" title="Poore team ki ek combined PDF (TL + har agent ka page)">👥 Team Pack PDF</button></span>` : '';
     return `<div class="card" style="margin-top:14px">
-        <div class="card-head"><h3>🧑‍💼 Team Agents (${fmt(S.agents.length)})${S.self ? ' · TL ka apna stock alag row me' : ''} — click any agent to open their summary</h3>${packBtns}</div>
+        <div class="card-head"><h3>🧑‍💼 Team Agents (${fmt(S.agents.length)})${S.self ? ' · TL own stock separately row me' : ''} — click any agent to open their summary</h3>${packBtns}</div>
         <p class="dim small" style="margin:0 14px 6px">Agents ka jod + TL ke paas (own) = TL total — TL ki row agents ke jod me dobara nahi judti. Kisi bhi stock number par click → wahin ki detail.</p>
         <div class="table-wrap"><table class="tbl compact">
           <thead><tr><th>Agent</th><th>ID</th><th class="num">${esc(p.lastYm || 'Last')}</th><th class="num">${esc(p.curYm || 'MTD')}</th><th class="num">VC4</th><th class="num">Comm</th><th class="num">Growth</th><th class="num">Stock</th><th>Status</th><th>Inactive Duration</th><th></th></tr></thead>
@@ -1504,7 +1504,7 @@ FF.pages = FF.pages || {};
       root.__asSummaryClick = async (e) => {
         const waBtn = e.target.closest('[data-as-wa]');
         if (waBtn && state.report) {
-          if (!can('share')) { U.toast('Share permission nahi hai', 'err'); return; }
+          if (!can('share')) { U.toast('No share permission', 'err'); return; }
           const [wName, wId, wCur, wLast, wStock, activityStatusValue, inactiveDuration] = (waBtn.dataset.asWa || '').split('|');
           const a = { name: wName, id: wId, curTotal: Number(wCur) || 0, lastTotal: Number(wLast) || 0, stockTotal: Number(wStock) || 0, growth: U.growth(Number(wCur) || 0, Number(wLast) || 0), activityStatus: activityStatusValue, inactiveDuration };
           const mob = canContacts() && MP() && MP().mobileFor ? MP().mobileFor(wName, wId, '') : '';
@@ -1523,7 +1523,7 @@ FF.pages = FF.pages || {};
         }
         const packBtn = e.target.closest('[data-as-pack]');
         if (packBtn && state.report && state.report.isTl) {
-          if (!can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+          if (!can('export')) { U.toast('No download permission', 'err'); return; }
           if (packBtn.disabled) return;
           const kind = packBtn.dataset.asPack;
           packBtn.disabled = true;
@@ -1536,7 +1536,7 @@ FF.pages = FF.pages || {};
             const okCount = pack.filter((x) => x.rep).length;
             const fname = `${state.report.ch}-team-pack-${U.slug(state.report.p.name)}-${U.stamp()}`;
             if (kind === 'pdf') {
-              if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua — page refresh karo');
+              if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module did not load — refresh the page');
               FF.pdf.download(teamPackPdf(state.report, pack), `${fname}.pdf`);
               U.toast(`Team Pack PDF ✓ (${okCount} agents, 1 combined file)`, 'ok');
             } else {
@@ -1586,8 +1586,8 @@ FF.pages = FF.pages || {};
           const r = state.report, fname = `${r.ch}-${r.isTl ? 'tl' : 'agent'}-${U.slug(r.p.name)}-${U.stamp()}`;
           const k = act.dataset.asAct;
           // 🔐 v3.35 — render-time hide ke baad bhi yahan check (defense in depth, same toast strings)
-          if (['pdf', 'excel', 'csv'].includes(k) && !can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
-          if (['share', 'wa', 'copy'].includes(k) && !can('share')) { U.toast('Share permission nahi hai', 'err'); return; }          if (k === 'pdf' && U.downloadStart) U.downloadStart(`${fname}.pdf`, 'Preparing PDF…');
+          if (['pdf', 'excel', 'csv'].includes(k) && !can('export')) { U.toast('No download permission', 'err'); return; }
+          if (['share', 'wa', 'copy'].includes(k) && !can('share')) { U.toast('No share permission', 'err'); return; }          if (k === 'pdf' && U.downloadStart) U.downloadStart(`${fname}.pdf`, 'Preparing PDF…');
           if (k === 'pdf' && U.downloadYield) await U.downloadYield();
 
           act.disabled = true;
@@ -1595,7 +1595,7 @@ FF.pages = FF.pages || {};
             await new Promise((res) => setTimeout(res, 30)); // busy paint
             if (k === 'pdf' || k === 'share') {
               if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf').catch(() => {});
-              if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua — page refresh karo');
+              if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module did not load — refresh the page');
               const bytes = makePdf(r);
               if (k === 'share') await FF.pdf.share(bytes, `${fname}.pdf`, `${r.p.name} — Summary`, reportText(r));
               else FF.pdf.download(bytes, `${fname}.pdf`);
@@ -1631,7 +1631,7 @@ FF.pages = FF.pages || {};
       const asked = params && (params.name || params.q);
       if (asked && !matchPeople(state.list, asked)[0]) U.toast(`“${asked}” ${chLabel} me nahi mila — ${isGv ? 'FF' : 'GV'} se dekho ya naam check karo`, 'warn');
       if (initial) await pick(initial);
-      else body.innerHTML = '<div class="card"><div class="card-body empty">Koi agent / TL data nahi mila.</div></div>';
+      else body.innerHTML = '<div class="card"><div class="card-body empty">Koi agent / TL data not found.</div></div>';
     }
     // ⚠️ Shell har page ko { title, render } object ke roop me call karta hai (app.js → FF.pages[page].render).
     // Pehle yahan bare function return ho raha tha → "FF.pages[page].render is not a function" crash.

@@ -219,7 +219,7 @@ window.FF = window.FF || {};
       const hit = NAV_MAP.find((n) => n.keys.some((k) => q.includes(k)));
       if (hit) {
         if (FF.auth && typeof FF.auth.can === 'function' && !FF.auth.can(hit.page)) {
-          return ans(`${hit.label} ka access aapke account me nahi hai 🔒 — admin se permission maango (Settings → Access matrix).`, `Your account does not have access to ${hit.label} 🔒 — ask an admin (Settings → Access matrix).`);
+          return ans(`${hit.label} ka access aapke account me nahi hai 🔒 — admin se ask for permission (Settings → Access matrix).`, `Your account does not have access to ${hit.label} 🔒 — ask an admin (Settings → Access matrix).`);
         }
         if (FF.app && typeof FF.app.navigate === 'function') {
           FF.app.navigate(hit.page, {});

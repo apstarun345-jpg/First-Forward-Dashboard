@@ -96,7 +96,7 @@
   }
 
   // ================================================================ ROOT CAUSE (same days)
-  /** scope: {ch?:'ff'|'gv', tl?:string, agentKey?:string}. Is mahine 1..d vs pichhle mahine 1..d (same days). */
+  /** scope: {ch?:'ff'|'gv', tl?:string, agentKey?:string}. This month 1..d vs pichhle mahine 1..d (same days). */
   function rootCause(scope) {
     const S = series(); if (!S) return null;
     const sc = scope || {}, A = agentMap();
@@ -130,7 +130,7 @@
     lines.push(`VC4: ${fmt(tot.cur.vc4)} vs ${fmt(tot.prev.vc4)} (${sgn(g4)}) · Commercial (VC20+VC5+): ${fmt(tot.cur.com)} vs ${fmt(tot.prev.com)} (${sgn(gc)})`);
     lines.push(`Active agents: ${fmt(activeCur)} vs ${fmt(activePrev)} — ${fmt(lost.length)} agent is baar band (pichhle mahine inke ${fmt(lostTags)} tags the)`);
     lines.push(`Kaam ke din: ${workC.size} vs ${workP.size}`);
-    if (stockOut.length) lines.push(`Stock ki kami: ${stockOut.length} band / giraawat wale agents ke paas stock 0 hai`);
+    if (stockOut.length) lines.push(`Stock ki kami: ${stockOut.length} band / giraawat wale agents ke paas stock is 0`);
     // sabse bada kaaran
     const drivers = [];
     if (lostTags > 0 && tot.prev.n > tot.cur.n) drivers.push({ w: lostTags, t: `${lost.length} agents ka band hona (${fmt(lostTags)} tags ka nuksaan)` });
@@ -272,7 +272,7 @@
       }
       // data refresh nahi hua
       const ageD = Math.round((Date.parse(istToday()) - Date.parse(S.last)) / 864e5);
-      if (ageD >= 2) push({ id: `stale:${S.last}`, sev: 'critical', type: 'stale', title: 'Data purana hai', text: `Issuance data ${dLbl(S.last)} tak hi hai (${ageD} din purana) — sheet refresh / import check karo`, act: 'data' });
+      if (ageD >= 2) push({ id: `stale:${S.last}`, sev: 'critical', type: 'stale', title: 'The data is old', text: `Issuance data ${dLbl(S.last)} tak hi hai (${ageD} din purana) — sheet refresh / import check karo`, act: 'data' });
       // de-growth (same days)
       for (const x of (rootCause() || { dropped: [] }).dropped.slice(0, 15)) push({ id: `degrow:${x.key}`, sev: 'warning', type: 'degrowth', a: { name: x.name, id: x.a && x.a.id, ch: x.ch, tl: x.a && x.a.tl }, ag: x.a, title: 'Growth giri', text: `${x.name}: same ${S.d} din ${fmt(x.cur)} vs ${fmt(x.prev)} (${sgn(pct(x.cur, x.prev))})`, act: 'call' });
     }
@@ -311,7 +311,7 @@
   const mobOf = (a) => { try { return (a && FF.agentMobiles && FF.agentMobiles.of({ id: a.id, name: a.name })) || ''; } catch { return ''; } };
   const waText = (x) => {
     const a = x.ag || {};
-    if (x.type === 'growth') return `Namaste ${x.a.name} ji 🙏 Is mahine aapne ${fmt(a.cur)} FASTag lagaye — bahut badhiya! Aise hi aage badhte rahiye. — ApnaPayment`;
+    if (x.type === 'growth') return `Namaste ${x.a.name} ji 🙏 This month aapne ${fmt(a.cur)} FASTag lagaye — bahut badhiya! Aise hi aage badhte rahiye. — ApnaPayment`;
     if (x.type === 'nostock' || x.type === 'lowcover') return `Namaste ${x.a.name} ji 🙏 Aapka FASTag stock khatam hone wala hai (abhi ${fmt(a.stock)}). Kitne tags chahiye, class-wise bata dijiye, turant bhej dete hain. — ApnaPayment`;
     return `Namaste ${x.a.name} ji 🙏 Aapke paas ${fmt(a.stock || 0)} FASTag stock hai par is mahine issuance kam hai. Koi dikkat ho to batayein, hum madad karenge. — ApnaPayment`;
   };
@@ -377,7 +377,7 @@
     if (kind === 'fresh') return go('#/home');
     if (kind === 'copy') { try { navigator.clipboard.writeText(waText(x)); } catch { /* ignore */ } return toast('📋 Copy ho gaya'); }
     if (kind === 'follow') { const f = addFollow(x); return toast(`📌 Follow-up bana · ${dLbl(new Date(Date.parse(f.due) + 5.5 * 3600e3).toISOString().slice(0, 10))} ${new Date(f.due).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} ko yaad dilaunga`); }
-    if (kind === 'fdone') { const f = closeFollow(id); return toast(f ? `✅ Ho gaya${measure(f) ? ' · ' + measure(f) : ''}` : 'Mila nahi'); }
+    if (kind === 'fdone') { const f = closeFollow(id); return toast(f ? `✅ Done${measure(f) ? ' · ' + measure(f) : ''}` : 'Mila nahi'); }
     if (kind === 'fsnooze') { const L = follows(); const f = L.find((z) => z.id === id); if (f) { f.due = new Date(Date.now() + 24 * 3600e3).toISOString(); LS.set(K.follow, L); } return toast('⏰ 24 ghante baad phir yaad dilaunga'); }
     return null;
   }
@@ -397,7 +397,7 @@
     const m = measure(f);
     return { key: `ops:follow:${f.id}:${istToday()}`, mood: 'alert', icon: '📌', title: 'Follow-up pending', view: 'html',
       head: `${f.agent ? f.agent.name : 'Kaam'} — ${f.action === 'wa' ? 'WhatsApp' : f.action === 'dispatch' ? 'dispatch' : 'call'} (${dLbl(f.at.slice(0, 10))} ko bana). ${m}`,
-      html: `<div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Ho gaya</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ 24 ghante baad</button></div>`,
+      html: `<div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ 24 ghante baad</button></div>`,
       say: `${f.agent ? f.agent.name : ''} ka follow-up abhi baaki hai.` };
   }
   function itRootCause() {
@@ -412,7 +412,7 @@
     if (I.drop && I.drop.growth != null && I.drop.growth < 0) rows.push({ name: `📉 Sabse zyada giri: ${I.drop.tl}`, sub: `same din ${sgn(I.drop.growth)} · ${I.drop.rec}`, val: sgn(I.drop.growth), tone: 'down' });
     if (I.inactive && I.inactive.inactive) rows.push({ name: `😴 Sabse zyada inactive: ${I.inactive.tl}`, sub: `${I.inactive.inactive}/${I.inactive.agents} agents band · dead stock ${fmt(I.inactive.dead)}`, val: fmt(I.inactive.inactive), tone: 'down' });
     if (I.dead && I.dead.dead) rows.push({ name: `🪦 Dead stock: ${I.dead.tl}`, sub: `${fmt(I.dead.dead)} tags band agents ke paas`, val: fmt(I.dead.dead), tone: 'warn' });
-    if (I.dispatch && I.dispatch.need) rows.push({ name: `🚚 Dispatch chahiye: ${I.dispatch.tl}`, sub: `${fmt(I.dispatch.need)} tags (${I.dispatch.low} agents ka stock < 5 din)`, val: fmt(I.dispatch.need), tone: 'warn' });
+    if (I.dispatch && I.dispatch.need) rows.push({ name: `🚚 Needs dispatch: ${I.dispatch.tl}`, sub: `${fmt(I.dispatch.need)} tags (${I.dispatch.low} agents ka stock < 5 din)`, val: fmt(I.dispatch.need), tone: 'warn' });
     if (I.best) rows.push({ name: `🏅 Best managed: ${I.best.tl}`, sub: `${I.best.activeRate}% active · growth ${sgn(I.best.growth)}`, val: `${I.best.score}`, tone: 'up' });
     if (!rows.length) return null;
     return { key: `ops:tl:${istToday()}:${rows.length}`, mood: 'info', icon: '🧭', title: 'TL intelligence', view: 'list', head: 'TL-wise haal aur kya karna hai', rows, q: 'toptl|all',
@@ -471,7 +471,7 @@
   }
   function openTower() {
     const T = towerData();
-    const ago = (iso) => { if (!iso) return '—'; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'abhi' : m < 60 ? `${m} min pehle` : `${Math.round(m / 60)} ghante pehle`; };
+    const ago = (iso) => { if (!iso) return '—'; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'abhi' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} hours ago`; };
     const fage = (d) => { if (!d) return '<span class="ops-bad">data nahi</span>'; const n = Math.round((Date.parse(istToday()) - Date.parse(d)) / 864e5); return `${dLbl(d)} <span class="${n >= 2 ? 'ops-bad' : 'ops-ok'}">(${n === 0 ? 'aaj' : n + ' din'})</span>`; };
     const row = (k, v) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`;
     const html = `<div class="ops-tower"><div class="ops-tw-h"><b>🛰 Robot Control Tower</b><button type="button" class="ops-x" data-ops-close>✕</button></div>
@@ -497,7 +497,7 @@
     const L = follows().filter((f) => f.status === 'open').slice(0, 8);
     const it = { key: `ops:flist:${Date.now()}`, fun: true, mood: 'info', icon: '📌', title: `Follow-ups (${L.length} open)`, view: 'html', stay: 20000,
       head: L.length ? 'Jo kaam baaki hain:' : 'Koi follow-up baaki nahi 👍',
-      html: L.map((f) => `<div class="ops-fl"><b>${esc(f.agent ? f.agent.name : '—')}</b> <small>${esc(f.action)} · due ${dLbl(f.due.slice(0, 10))}${Date.parse(f.due) < Date.now() ? ' <span class="ops-bad">overdue</span>' : ''}</small><div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Ho gaya</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ 24 ghante baad</button></div></div>`).join('') };
+      html: L.map((f) => `<div class="ops-fl"><b>${esc(f.agent ? f.agent.name : '—')}</b> <small>${esc(f.action)} · due ${dLbl(f.due.slice(0, 10))}${Date.parse(f.due) < Date.now() ? ' <span class="ops-bad">overdue</span>' : ''}</small><div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ 24 ghante baad</button></div></div>`).join('') };
     if (FF.mascot && FF.mascot._show) FF.mascot._show(it);
   }
 
@@ -514,7 +514,7 @@
     barcodeChecker() { return { key: `bc:${istToday()}`, icon: '🔢', title: 'Barcode Checker', mood: 'curious', head: 'Range daalo (pehla → aakhri barcode) — har barcode ka status: issued / stock / Not Assigned. Dispatch ke baad "Not Assigned" zaroor check karo.' }; },
     fastagMapping() { return { key: `fm:${istToday()}`, icon: '🗺️', title: 'FASTag Mapping', mood: 'curious', head: 'Mapping sheet ka data purana ho to pehle refresh karo — galat TL mapping se TL report galat aati hai.' }; },
     complaints() { return { key: `cp:${istToday()}`, icon: '📮', title: 'Complaints', mood: 'curious', head: 'Jis agent ki complaint zyada hai uski issuance bhi check karo — aksar wahi agents inactive hote hain.' }; },
-    bulkTagStatus() { return { key: `ts:${istToday()}`, icon: '🏷️', title: 'Tag Status', mood: 'curious', head: 'Bahut saare VRN / Tag ID / barcode ek saath paste karo — sabka status ek list me.' }; }
+    bulkTagStatus() { return { key: `ts:${istToday()}`, icon: '🏷️', title: 'Tag Status', mood: 'curious', head: 'Bahut saare VRN / Tag ID / barcode ek saath paste — sabka status ek list me.' }; }
   };
   PAGE.ffAgentSummary = PAGE.tlScorecard; PAGE.gvAgentSummary = PAGE.tlScorecard; delete PAGE.tlScorecard;
   PAGE.dataQuality = () => { const D = dq.issues; if (!D) return null; const hi = D.filter((x) => x.severity === 'high'); return { key: `dq:${D.length}:${hi.length}`, icon: '🕵️', title: 'Data Quality', mood: hi.length ? 'alert' : 'happy', head: D.length ? `${D.length} data problems mile (${hi.length} high). Sabse bada: ${D[0].title} — ${fmt(D[0].count)} rows.` : 'Saare data checks pass ✅' }; };
@@ -547,7 +547,7 @@
     if (/(stock|maal)/.test(t)) return { ...base, title: `${a.name} — stock`, view: 'text', head: `${fmt(a.stock)} tags stock · roz ~${r1(a.rate)} → ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} din ka.`, say: `${a.name} के पास ${fmt(a.stock)} टैग्स हैं।` };
     if (/(mobile|number|call|phone)/.test(t)) { const m = mobOf(a); return { ...base, title: `${a.name} — mobile`, view: 'text', head: m ? `📞 ${m}` : 'Mobile nahi mila (Address tab / Agent Details me nahi).', say: m ? `नंबर है ${m.split('').join(' ')}` : 'नंबर नहीं मिला।' }; }
     if (/(growth|kyu|kyon|kyun|kaaran|reason)/.test(t)) { const R = rootCause({ agentKey: a.key }); if (R) return { ...base, title: `${a.name} — kyun?`, view: 'list', head: R.lines[0], rows: R.lines.slice(1, 4).map((x) => ({ name: x, val: '' })), say: R.lines[0] }; }
-    if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `Is mahine ${fmt(a.cur)} tags (pichhla mahina ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${a.name} ने इस महीने ${fmt(a.cur)} टैग्स किए।` };
+    if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `This month ${fmt(a.cur)} tags (pichhla mahina ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${a.name} ने इस महीने ${fmt(a.cur)} टैग्स किए।` };
     return null;
   }
 

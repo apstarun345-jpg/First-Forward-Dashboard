@@ -22,10 +22,10 @@ FF.pages = FF.pages || {};
     if (!isFinite(ms)) return '—';
     const m = Math.floor(ms / 60000);
     if (m < 1) return 'abhi abhi';
-    if (m < 60) return `${m} min pehle`;
+    if (m < 60) return `${m} min ago`;
     const h = Math.floor(m / 60);
-    if (h < 24) return `${h} ghante pehle`;
-    return `${Math.floor(h / 24)} din pehle`;
+    if (h < 24) return `${h} hours ago`;
+    return `${Math.floor(h / 24)} days ago`;
   };
   const mapsUrl = (lat, lng) => `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
 

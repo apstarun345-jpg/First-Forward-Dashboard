@@ -303,7 +303,7 @@ window.FF = window.FF || {};
       sheetTotals: null,
       sources: [
         { name: '🧾 GV Master (issuance ledger)', role: 'FINAL', tone: 'ledger', note: 'Column A = agent ID, I = TAG_ID, E = VRN barcode, F = class, P = date.', values: [
-          { label: `Is mahine (${ym})`, value: lt.cur.total }, { label: `Last month (${lastYm})`, value: lt.last.total },
+          { label: `This month (${ym})`, value: lt.cur.total }, { label: `Last month (${lastYm})`, value: lt.last.total },
           { label: 'Aaj', value: lt.today.total }, { label: 'Total rows', value: lt.rows.all.length }] },
         { name: '📦 Tag Assignment (stock)', role: 'FINAL stock', tone: 'stock', note: 'Ek row = ek tag; status out-of-stock ho to stock me nahi ginta.', values: [
           { label: 'Stock in hand', value: st.total }, { label: 'VC4', value: st.vc4 }, { label: 'Commercial', value: st.comm }] }
@@ -351,7 +351,7 @@ window.FF = window.FF || {};
       ageing: null, ageState: 'idle', totals: { cur: t.curTotal, last: t.lastTotal, stock: t.stockTotal, growth },
       sources: [
         { name: '🧾 EIR ledger (issuance)', role: 'FINAL', tone: 'ledger', values: [
-          { label: `Is mahine (${p.curYm || 'MTD'})`, value: t.curTotal }, { label: `Last month (${p.lastYm || '—'})`, value: t.lastTotal }] },
+          { label: `This month (${p.curYm || 'MTD'})`, value: t.curTotal }, { label: `Last month (${p.lastYm || '—'})`, value: t.lastTotal }] },
         { name: '📦 StockDataa (stock)', role: 'FINAL stock', tone: 'stock', values: [
           { label: 'Stock in hand', value: t.stockTotal }, { label: 'VC4', value: t.stockVc4 }, { label: 'Commercial', value: t.stockComm }] },
         { name: '📑 REPORT sheet', role: 'CROSS-CHECK', tone: 'sheet', note: 'Agent performance sheet — final nahi, sirf verify karne ke liye.', values: [
@@ -378,7 +378,7 @@ window.FF = window.FF || {};
   function closeDrawer() { const h = drawerHost(); h.innerHTML = ''; state.drill = null; }
   function tableHtml(columns, rows, flags) {
     return `<div class="table-wrap gs-drawer-table"><table class="tbl compact"><thead><tr>${columns.map((c, i) => `<th${i ? ' class="num"' : ''}>${esc(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r, ri) => `<tr class="${flags && flags[ri] ? 'gs-out' : ''}">${r.map((c, i) => `<td${i ? ' class="mono"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="empty">Koi row nahi mili.</td></tr>`}</tbody></table></div>`;
+      <tbody>${rows.map((r, ri) => `<tr class="${flags && flags[ri] ? 'gs-out' : ''}">${r.map((c, i) => `<td${i ? ' class="mono"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="empty">No rows mili.</td></tr>`}</tbody></table></div>`;
   }
   async function openDrill(spec) {
     const v = state.view;
@@ -540,7 +540,7 @@ window.FF = window.FF || {};
     return lines.join('\n');
   }
   function viewPdf(v) {
-    if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua');
+    if (!FF.pdf || !FF.pdf.doc) throw new Error('The PDF module did not load');
     const label = v.ch === 'gv' ? 'GV Partner' : 'First Forward';
     const role = v.kind === 'tl' ? 'Team Leader' : 'Agent';
     const doc = FF.pdf.doc({
@@ -712,7 +712,7 @@ window.FF = window.FF || {};
           </div>
           <div class="gs-quick"><span class="dim small">⚡ Turant kholo:</span><div id="gs-sug" class="gs-sug"></div></div>
         </div></div>
-        <div id="gs-body">${U.spinner(`${label} ka data load ho raha hai…`)}</div>
+        <div id="gs-body">${U.spinner(`${label} ka loading data…`)}</div>
         <section class="card ib-card" id="gs-issue-board"></section>
       </div>`;
       const body = U.$('#gs-body', root), qEl = U.$('#gs-q', root), drop = U.$('#gs-drop', root), sug = U.$('#gs-sug', root);
@@ -882,7 +882,7 @@ window.FF = window.FF || {};
               if (U.downloadYield) await U.downloadYield();
               try {
                 if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');
-                if (!FF.pdf || !FF.pdf.doc || typeof FF.pdf.download !== 'function') throw new Error('PDF module load nahi hua');
+                if (!FF.pdf || !FF.pdf.doc || typeof FF.pdf.download !== 'function') throw new Error('The PDF module did not load');
                 const blob = viewPdf(S.view);
                 if (!blob) throw new Error('PDF data nahi bana');
                 FF.pdf.download(blob, filename);
@@ -905,7 +905,7 @@ window.FF = window.FF || {};
       if (hit) await pick(hit);
       else if (!asked && S.list[0]) await pick(S.list[0]);
       else if (asked) body.innerHTML = `<div class="card"><div class="card-body empty">“${esc(asked)}” abhi list me nahi mila — ${label} ka poora data background me load ho raha hai; milte hi khul jayega.</div></div>`;
-      else body.innerHTML = '<div class="card"><div class="card-body empty">Koi Agent / TL data nahi mila — GV sheet me data hai? Settings → Data source check karein.</div></div>';
+      else body.innerHTML = '<div class="card"><div class="card-body empty">Koi Agent / TL data not found — GV sheet me data hai? Settings → Data source check karein.</div></div>';
     }
     return { title: 'Agent / TL Summary', render };
   }

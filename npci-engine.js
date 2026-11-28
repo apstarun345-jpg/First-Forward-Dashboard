@@ -360,7 +360,7 @@ export function createNpciEngine(opts = {}) {
       base.resumes = (base.resumes || 0) + 1;
       if (!list.length) { base.running = false; base.left = 0; delete base.items; await persist(owner, { sheet: true }); return { id: null, total: 0, runId: base.id, nothing: true }; }
     }
-    if (!list.length) { const e = new Error('Tag ID / VRN / Chassis daalo.'); e.status = 400; throw e; }
+    if (!list.length) { const e = new Error('Enter Tag ID / VRN / Chassis.'); e.status = 400; throw e; }
     if (base) { runId = base.id; baseMs = base.ms || 0; }
     const job = { id, runId, owner, items: list, rows: [], done: false, stop: false, started: Date.now(), touched: Date.now(), baseMs, mergeInto: base ? base.id : '', resumed: !!resume, lastSheet: 0 };
     jobs.set(id, job);

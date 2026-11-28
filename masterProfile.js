@@ -475,7 +475,7 @@ window.FF = window.FF || {};
   // ------------------------------------------------------------------ loading
   let warmPromise = null;
   // 🔔 Progressive data: har dataset ke aate hi caches reset + subscribers (master search dropdown / kundli) ko khabar.
-  // Pehle sab datasets ke khatam hone ka intezaar hota tha — ek slow GV query poore master search ko "REPORT load ho raha hai…"
+  // Pehle sab datasets ke khatam hone ka intezaar hota tha — ek slow GV query poore master search ko "REPORT loading…"
   // par roke rakhti thi, jabki REPORT (stock) kab ka aa chuka hota tha.
   const dataListeners = new Set();
   let notifyTimer = 0, loadedOnce = false;
@@ -2163,7 +2163,7 @@ window.FF = window.FF || {};
           const ab = el.querySelector('[data-aadd]');
           if (ab) ab.onclick = async () => {
             try { if (!FF.addressBook && FF.lazy) await FF.lazy.inject('addressBook'); } catch { /* ignore */ }
-            if (!FF.addressBook) { U.toast('Address form load nahi hua — Agents Address page se add karo', 'warn'); return; }
+            if (!FF.addressBook) { U.toast('The address form did not load — add it from the Agents Address page', 'warn'); return; }
             FF.addressBook.add({ name: aname, mobile: String(amob || '').replace(/\D/g, '').slice(-10), id: aid, channel: ach, onSaved: () => { ADDR_MEM.delete(key); el.innerHTML = '<small class="dim">📍 address save ho gaya — dobara dhundh rahe…</small>'; addrFetch(ach, aid, aname, amob).then((rr) => { ADDR_MEM.set(key, rr); paint(rr); }).catch(() => {}); } });
           };
           return;
@@ -2583,7 +2583,7 @@ window.FF = window.FF || {};
     const kpis = `<div class="mp-kpis">
       ${pr.ch === 'gv' ? todayKpiHtml(pr, isTl) : ''}
       ${kpi(isTl ? 'TL stock (total)' : 'Agent Stock', fmt(s.total), `${isTl && ownAgentsChips ? `${ownAgentsChips} · ` : ''}VC4 ${fmt(s.vc4)} · Commercial ${fmt(s.comm)}`, 'k1', stockSpec)}
-      ${isTl ? '' : kpi('TL stock', ts.has ? fmt(ts.total) : '—', ts.has ? `${ownAgentsChips ? `${ownAgentsChips} · ` : ''}VC4 ${fmt(ts.vc4)} · Comm ${fmt(ts.comm)}` : (pr.direct ? 'Direct — koi TL nahi' : ''), 'k2', tlStockSpec)}
+      ${isTl ? '' : kpi('TL stock', ts.has ? fmt(ts.total) : '—', ts.has ? `${ownAgentsChips ? `${ownAgentsChips} · ` : ''}VC4 ${fmt(ts.vc4)} · Comm ${fmt(ts.comm)}` : (pr.direct ? 'Direct — no TL' : ''), 'k2', tlStockSpec)}
       ${kpi('Dispatch priority', prioChip(pr.priority), (pr.calc && pr.calc.total.cover != null ? `Cover ${fmt(pr.calc.total.cover, true)} din (all tags)` : (d.cover != null ? `Cover ${fmt(d.cover, true)} din` : '')) + (isTl ? ` · <span class="mp-linkish">agents ki list 👉</span>` : ''), 'k3', isTl ? peopleSpec : stockSpec)}
       ${pr.direct
         ? kpi(`🏷️ Suggested tags · ${fmt(d.days)} din`, sg.vc4, `${esc(pr.directLabel || 'Direct agent')} · class-wise · ${fmt(sg.directPlan.totalNet)} tags after stock`, 'k7', curSpec)
@@ -2750,7 +2750,7 @@ window.FF = window.FF || {};
     });
     const E = tlExport(pr);
     if (E.list.length) {
-      doc.section(`Team Agents (${fmt(E.rows.length)})${E.selfA ? ' · TL ka apna stock alag row me' : ''}`, E.line);
+      doc.section(`Team Agents (${fmt(E.rows.length)})${E.selfA ? ' · TL own stock separately row me' : ''}`, E.line);
       doc.table({
         headers: ['Agent', 'ID', 'Priority', 'Last Month', 'Current (MTD)', 'VC4 Stock', 'Comm Stock', 'Total Stock'],
         align: ['left', 'left', 'left', 'right', 'right', 'right', 'right', 'right'],
@@ -3151,7 +3151,7 @@ window.FF = window.FF || {};
         <tbody>${list.map(rowHtml).join('')}</tbody>
         ${foot}
       </table></div>
-      ${list.length > limit ? `<div class="mppt-more-row"><button type="button" class="btn small" data-mppt-more>🔽 Aur ${fmt(Math.min(300, list.length - limit))} rows dikhao (${fmt(list.length - limit)} bache)</button></div>` : ''}
+      ${list.length > limit ? `<div class="mppt-more-row"><button type="button" class="btn small" data-mppt-more>🔽 Aur ${fmt(Math.min(300, list.length - limit))} show rows (${fmt(list.length - limit)} bache)</button></div>` : ''}
     </div>`;
   }
 

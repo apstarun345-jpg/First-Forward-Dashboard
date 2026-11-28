@@ -32,7 +32,7 @@ window.FF = window.FF || {};
     const ov = document.createElement('div');
     ov.id = 'amx'; ov.className = o.host ? 'amx inline' : 'amx fs';
     ov.innerHTML = `<div class="amx-top">
-        <div class="amx-title">🗺 <b>Agents Map</b> <small id="amx-sub">load ho raha hai…</small></div>
+        <div class="amx-title">🗺 <b>Agents Map</b> <small id="amx-sub">loading…</small></div>
         <div class="amx-search"><input id="amx-q" class="input" placeholder="🔎 Pincode / naam / mobile / ID — Enter"><button class="amx-btn" id="amx-go">Jao</button></div>
         <div class="amx-tb">
           <select id="amx-ch" class="input"><option value="all">Sab channel</option><option value="ff">🟦 FF</option><option value="gv">🟩 GV</option></select>
@@ -117,7 +117,7 @@ window.FF = window.FF || {};
       map.addLayer(cluster);
       const all = filtered(), n = { all: 0, active: 0, inactive: 0, none: 0 };
       rows.filter((r) => (!$('#amx-tl').value || r.tl === $('#amx-tl').value) && ($('#amx-ch').value === 'all' || r.channel === $('#amx-ch').value)).forEach((r) => { n.all++; if (r.st === 'active') n.active++; else if (r.st === 'in1' || r.st === 'in2') n.inactive++; else n.none++; });
-      $('#amx-chips').innerHTML = [['all', `Sab ${n.all}`, ''], ['active', `🟢 Active ${n.active}`, 'g'], ['inactive', `🔴 Inactive ${n.inactive}`, 'r'], ['none', `⚪ Status nahi ${n.none}`, 'n']].map(([k, l, c]) => `<button type="button" class="amx-chip ${c}${want === k ? ' on' : ''}" data-want="${k}">${l}</button>`).join('') + `<span class="amx-legend"><i style="--c:#16a34a"></i>Active <i style="--c:#f59e0b"></i>Is mahine inactive <i style="--c:#ef4444"></i>2 mahine <i style="--c:#64748b"></i>Status nahi · <b>🟦</b> FF <b>🟩</b> GV ring</span>`;
+      $('#amx-chips').innerHTML = [['all', `Sab ${n.all}`, ''], ['active', `🟢 Active ${n.active}`, 'g'], ['inactive', `🔴 Inactive ${n.inactive}`, 'r'], ['none', `⚪ Status nahi ${n.none}`, 'n']].map(([k, l, c]) => `<button type="button" class="amx-chip ${c}${want === k ? ' on' : ''}" data-want="${k}">${l}</button>`).join('') + `<span class="amx-legend"><i style="--c:#16a34a"></i>Active <i style="--c:#f59e0b"></i>This month inactive <i style="--c:#ef4444"></i>2 mahine <i style="--c:#64748b"></i>Status nahi · <b>🟦</b> FF <b>🟩</b> GV ring</span>`;
       $('#amx-sub').textContent = `${U.fmt(list.length)} agents map par · ${new Set(list.map((r) => r.g[3])).size} / ${ALL_STATES.length} states · ${U.fmt(new Set(list.map((r) => r.pincode)).size)} pincode${all.length - list.length ? ` · ${all.length - list.length} ka pincode galat` : ''}`;
       if (fit) fitAll();
       paintList();
@@ -134,7 +134,7 @@ window.FF = window.FF || {};
       host.innerHTML = list.slice(0, 250).map((r, i) => { const s = ST[r.st] || ST.none; return `<div class="amx-li ${r.channel}" data-li="${i}"><i class="dot" style="--c:${s[1]}"></i><div><b>${esc(r.name)}</b><small>${esc(r.id || '')}${r.tl ? ` · ${esc(r.tl)}` : ''}</small><small>📍 ${r.g ? `${esc(r.g[2] || '')} · ${esc(r.pincode)}` : `pin: <b class="bad">${esc(r.pincode || 'khaali')}</b>`}${me && r.g ? ` · <b class="km">${fmtKm(km(me, r.g))}</b>` : ''}</small></div></div>`; }).join('') || '<div class="amx-empty">Is jagah koi agent nahi — zoom out karo.</div>';
       host.querySelectorAll('[data-li]').forEach((el) => { el.onclick = () => { const r = list[Number(el.dataset.li)]; if (r && r.g) focus(r); else if (r) U.toast('Is agent ka pincode map me nahi — Agents Address me pincode theek karo', 'warn'); }; });
     }
-    // 🏳 v3.125.383 — State-wise: kis state me kitne agents (FF/GV, active/inactive, districts) + jin states me koi nahi; state click → districts
+    // 🏳 v3.125.383 — State-wise: kis state me kitne agents (FF/GV, active/inactive, districts) + jin states me none; state click → districts
     let stSel = '';
     function stateAgg() {
       const m = new Map(ALL_STATES.map((x) => [x, { s: x, n: 0, ff: 0, gv: 0, a: 0, i: 0, d: new Map(), pts: [] }]));
@@ -155,10 +155,10 @@ window.FF = window.FF || {};
         host.querySelector('[data-stback]').onclick = () => { stSel = ''; paintStates(host); fitAll(); };
         return;
       }
-      $('#amx-cnt').textContent = `${has.length} states me agents · ${none.length} me koi nahi`;
-      host.innerHTML = `<div class="amx-stsum big"><span class="ok">✅ <b>${has.length}</b> states me agents</span><span class="no">❌ <b>${none.length}</b> me koi nahi</span></div>
+      $('#amx-cnt').textContent = `${has.length} states with agents · ${none.length} without agents`;
+      host.innerHTML = `<div class="amx-stsum big"><span class="ok">✅ <b>${has.length}</b> states with agents</span><span class="no">❌ <b>${none.length}</b> without agents</span></div>
         ${has.map((x) => `<div class="amx-st-row" data-st="${esc(x.s)}"><div class="amx-st-n"><b>${esc(shortSt(x.s))}</b><small>🟦 ${x.ff} · 🟩 ${x.gv} · 🟢 ${x.a} active${x.i ? ` · 🔴 ${x.i}` : ''} · ${x.d.size} district</small></div><div class="amx-st-c">${x.n}</div><div class="amx-st-bar"><i style="width:${Math.round(x.n * 100 / max)}%"></i></div></div>`).join('')}
-        ${none.length ? `<div class="amx-st-h">❌ In states me koi agent nahi (${none.length})</div><div class="amx-none">${none.map((x) => `<span>${esc(shortSt(x.s))}</span>`).join('')}</div>` : ''}`;
+        ${none.length ? `<div class="amx-st-h">❌ States with no agents (${none.length})</div><div class="amx-none">${none.map((x) => `<span>${esc(shortSt(x.s))}</span>`).join('')}</div>` : ''}`;
       host.querySelectorAll('[data-st]').forEach((el) => { el.onclick = () => { const o = agg.find((x) => x.s === el.dataset.st); if (!o) return; stSel = o.s; map.fitBounds(o.pts, { padding: [40, 40], maxZoom: 10 }); paintStates(host); }; });
     }
     map.on('moveend', () => { if (tab === 'view') paintList(); });

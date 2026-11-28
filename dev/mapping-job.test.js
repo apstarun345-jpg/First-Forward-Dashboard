@@ -33,7 +33,7 @@ test('transient failures retried in-attempt and in rounds; real conflict fails o
   assert.equal(snap.okCount, 4); assert.equal(snap.failed, 1);
   assert.equal(seen.get(key(4)), 1, 'permanent conflict not hammered');
   assert.ok(snap.round >= 1, 'a retry round ran');
-  assert.ok(snap.events.some((e) => e.k === 'T3' && e.s === 1 && /Pehle se mapped/.test(e.m)));
+  assert.ok(snap.events.some((e) => e.k === 'T3' && e.s === 1 && /Already mapped/.test(e.m)));
   assert.match(snap.reasons[0][0], /Conflict/);
 });
 

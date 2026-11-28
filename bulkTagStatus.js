@@ -943,7 +943,7 @@ window.FF = window.FF || {};
       audit.detailRows = matching.map((row) => audit.detailHeaders.map((h, i) => rowText(row, i, audit.eirCols)));
       audit.detailLoading = false;
       if (queryTruncated) audit.warnings.push('Is date ki detailed query 2,50,000 row limit tak pahunch gayi; export/details partial ho sakte hain.');
-      if (!audit.detailRows.length) audit.warnings.push('Summary mein tags mile the, lekin detailed query mein exact match verify nahi hua. EIR row format/date type check karein.');
+      if (!audit.detailRows.length) audit.warnings.push('Summary mein tags mile the, lekin detailed query mein exact match not verified. EIR row format/date type check karein.');
       renderAudit(root);
     } catch (err) {
       audit.detailLoading = false;
@@ -960,7 +960,7 @@ window.FF = window.FF || {};
     const exportButton = root.querySelector('#bts-audit-export');
     if (exportButton) exportButton.disabled = !audit.groups.length;
     { const pg = audit.prog || {}, ageMin = audit.checkedAt ? Math.max(0, Math.round((Date.now() - new Date(audit.checkedAt).getTime()) / 60e3)) : 0;
-      paintAuditProgress(root, audit.loading ? ((audit.loaded ? '🔄 Background me naya scan chal raha hai (neeche ' + ageMin + ' min purana result) · ' : '') + (pg.label || 'EIR audit scan chal raha hai…')) : (audit.loaded && ageMin >= 1 ? '✅ ' + ageMin + ' min pehle ka scan' : ''), audit.loading ? (pg.pct || 3) : (audit.loaded ? 100 : 0)); }
+      paintAuditProgress(root, audit.loading ? ((audit.loaded ? '🔄 Background me naya scan chal raha hai (neeche ' + ageMin + ' min purana result) · ' : '') + (pg.label || 'EIR audit scan chal raha hai…')) : (audit.loaded && ageMin >= 1 ? '✅ ' + ageMin + ' min ago ka scan' : ''), audit.loading ? (pg.pct || 3) : (audit.loaded ? 100 : 0)); }
     if (!summaryHost) return;
     if (audit.error) {
       summaryHost.innerHTML = '<div class="bts-audit-error"><b>Audit scan nahi ho paya</b><p>' + esc(audit.error) + '</p><small>Exact EIR heading TAG_ISSUING_AGENT_ID, Tag ID aur date column verify karein.</small></div>';
@@ -985,7 +985,7 @@ window.FF = window.FF || {};
     }
     detailHost.hidden = false;
     if (audit.detailLoading) {
-      detailHost.innerHTML = '<div class="bts-empty"><span class="bts-spin"></span><b>' + esc(g.label) + ' ka detail load ho raha hai…</b><small>EIR se matching full rows read ki ja rahi hain.</small></div>';
+      detailHost.innerHTML = '<div class="bts-empty"><span class="bts-spin"></span><b>' + esc(g.label) + ' ka detail loading…</b><small>EIR se matching full rows read ki ja rahi hain.</small></div>';
       return;
     }
     const start = audit.detailPage * AUDIT_DETAIL_PAGE_SIZE;

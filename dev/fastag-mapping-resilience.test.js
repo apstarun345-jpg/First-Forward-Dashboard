@@ -76,7 +76,7 @@ test('transient failures (429 Retry-After, 502, timeout-then-already-mapped) are
     assert.equal(r[0].success, true, '429 twice then ok → success');
     assert.equal(r[1].success, true, '502 then ok → success');
     assert.equal(r[2].success, true, '503 (ambiguous) then "already mapped" → counted as success');
-    assert.match(r[2].message, /Pehle se mapped/);
+    assert.match(r[2].message, /Already mapped/);
     assert.equal(r[3].success, false, 'real conflict stays failed');
     assert.equal(r[3].retryable, false, 'conflict is not retryable');
     assert.equal(api.seen.get(key(4)), 1, 'permanent failure is not hammered');

@@ -8,5 +8,5 @@ const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 test('v621: re-approving a request never clears the sheet marker (no duplicate sheet entry)', () => {
   assert.doesNotMatch(srv, /delete row\.sheetApprovalSync/);
   assert.match(srv, /prev !== 'approved'\) toSheet\.push\(row\)/);
-  assert.match(srv, /Duplicate entry rok di gayi/);   // central guard in pushTagRequestsToSheet
+  assert.match(srv, /duplicate entry was blocked/i);   // central guard in pushTagRequestsToSheet
 });

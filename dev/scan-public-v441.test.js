@@ -7,7 +7,7 @@ const html = fs.readFileSync(new URL('../scan.html', import.meta.url), 'utf8');
 const bcc = fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8');
 test('server: public scan API + admin log + /scan route', () => {
   assert.match(srv, /p === '\/api\/public\/scan' && method === 'POST'/);
-  assert.match(srv, /Employee name zaroori hai/);
+  assert.match(srv, /Employee name is required/);
   assert.match(srv, /p === '\/api\/scan-log' && method === 'GET'/);
   assert.match(srv, /url\.pathname === '\/scan'/);
   assert.match(srv, /camera=\(self\)/);
@@ -15,7 +15,7 @@ test('server: public scan API + admin log + /scan route', () => {
 test('public page: name gate, 1D only, confirm popup', () => {
   assert.match(html, /id="gate"/); assert.match(html, /scan-public\.js/);
   assert.match(pub, /code_128/); assert.doesNotMatch(pub, /qr_code/);
-  assert.match(pub, /closeConfirm/); assert.match(pub, /Naam likhna zaroori/);
+  assert.match(pub, /closeConfirm/); assert.match(pub, /A name is required/);
 });
 test('barcode checker: Employee scans tab', () => {
   assert.match(bcc, /data-bcc-tab="emp"/); assert.match(bcc, /\/api\/scan-log/); assert.match(bcc, /Employee scan link/);
@@ -34,7 +34,7 @@ test('Tag Request: Barcode Scan tab + public scan-info', () => {
   assert.doesNotMatch(tr.slice(tr.indexOf('function scCamStart'), tr.indexOf('function scCamStop')), /qr_code/);
 });
 test('v445: wrong-barcode alert, offline outbox, camera zoom, admin dashboard + history', () => {
-  assert.match(tr, /function scAlert/); assert.match(tr, /ISSUED — ye tag pehle hi lag chuka hai/);
+  assert.match(tr, /function scAlert/); assert.match(tr, /ISSUED — this tag has already been issued/);
   assert.match(tr, /ff_tr_scan_out/); assert.match(tr, /addEventListener\('online'/); assert.match(tr, /data-sc-act="zoom"/);
   assert.match(pub, /alertBox/); assert.match(pub, /id="zm"|\$\('zm'\)/);
   assert.match(bcc, /function empDash/); assert.match(bcc, /function empHist/); assert.match(bcc, /data-emp-hist/);

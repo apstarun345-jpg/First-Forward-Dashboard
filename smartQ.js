@@ -80,7 +80,7 @@ window.FF = window.FF || {};
   add({ key: 'degrowth', title: 'De-growth agents', kw: 'de growth degrowth girawat kam ghat decline falling low', n: true, tone: 'down',
     run: (rows, n) => rows.filter((r) => r.de && r.cur > 0).sort((a, b) => (a.growth ?? 1e9) - (b.growth ?? 1e9) || b.last - a.last).slice(0, n),
     cols: ['name', 'id', 'tl', 'last', 'cur', 'proj', 'growth', 'stock'], note: 'Is speed se month-end last month se neeche rahega (is month issuance chal rahi hai)' });
-  add({ key: 'lowissue', title: 'Stock hai, speed kam', kw: 'low issuance stock hai speed kam slow dheemi stock zyada issue kam', n: true, tone: 'down',
+  add({ key: 'lowissue', title: 'Stock is available, speed is low', kw: 'low issuance stock hai speed kam slow dheemi stock zyada issue kam', n: true, tone: 'down',
     run: (rows, n) => rows.filter((r) => r.stock >= 20 && r.cur > 0).map((r) => ({ ...r, ratio: Math.round((r.cur / r.stock) * 100) })).filter((r) => r.ratio < 50).sort((a, b) => a.ratio - b.ratio || b.stock - a.stock).slice(0, n),
     cols: ['name', 'id', 'tl', 'stock', 'last', 'cur', 'ratio'], note: 'Stock ≥ 20 par is month issuance stock ka 50% se bhi kam' });
   add({ key: 'dispatchDirect', title: 'Dispatch need · Direct agents', kw: 'dispatch need direct agents tag bhejne chahiye aps no tl', n: true, tone: 'warn',

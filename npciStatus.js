@@ -156,7 +156,7 @@ FF.pages = FF.pages || {};
     try {
       if (btn) btn.disabled = true;
       if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');
-      if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua');
+      if (!FF.pdf || !FF.pdf.doc) throw new Error('The PDF module did not load');
       const s = src ? summary(src.rows, src.total) : summary();
       const doc = FF.pdf.doc({ title: 'NPCI Status', subtitle: `${U.fmt(s.total)} input · ${new Date().toLocaleString('en-IN')}`, right: 'ApnaPayment' });
       doc.kpis([{ label: 'Total input', value: U.fmt(s.total), sub: `Tag ${s.kind['Tag ID']}${s.kind.Barcode ? ` · Barcode ${s.kind.Barcode}` : ''} · VRN ${s.kind.VRN} · Chassis ${s.kind.Chassis}` }, { label: 'NPCI me mile', value: U.fmt(s.found) },
@@ -168,7 +168,7 @@ FF.pages = FF.pages || {};
       doc.table([{ h: 'Input', w: 2.4 }, { h: 'Type', w: 0.9 }, { h: 'REGNUMBER', w: 1.6 }, { h: 'cch', w: 0.6 }, { h: 'Activation', w: 1.1 }, { h: 'Close', w: 1 }, { h: 'Card stage', w: 1.2 }, { h: 'npci_ExcCode', w: 1.4 }, { h: 'VRN', w: 1 }],
         rows.slice(0, MAXP).map((r) => [r.input, r.kind, r.REGNUMBER || '', r.cch || '', r.activationDt || '', r.closeDt || '', r.tagDetails_cardStage || '', r.npci_ExcCode || '', r.vrnUpd]), { headColor: '#1e293b' });
       FF.pdf.download(doc.finish(), `${nm}.pdf`);
-    } catch (err) { U.toast && U.toast(err.message || 'PDF nahi bana', 'err'); } finally { if (btn) btn.disabled = false; }
+    } catch (err) { U.toast && U.toast(err.message || 'PDF was not created', 'err'); } finally { if (btn) btn.disabled = false; }
   }
 
   // ---------------------------------------------------------------- run
@@ -185,7 +185,7 @@ FF.pages = FF.pages || {};
   function paintLabel(n, total, done, t0, extra) {
     const s0 = summary(); const sec = (Date.now() - t0) / 1000; const rate = n && sec > 2 ? n / sec : 0;
     const left = Math.max(0, total - n); const eta = !done && rate ? Math.round(left / rate) : 0;
-    st.label = `${done ? (st.stop ? '⏹ Ruk gaya' : '✅ Ho gaya') : '⏳'} ${U.fmt(st.rows.length)} / ${U.fmt(st.total || total)} check hue · ✅ ${U.fmt(s0.found)} mile · ❌ ${U.fmt(s0.notFound)} nahi mile${s0.retry ? ` · ⚠ ${U.fmt(s0.retry)} fail` : ''}${rate && !done ? ` · ⚡ ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}/s` : ''}${eta ? ` · ~${eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta}s`} baaki` : ''}${extra ? ` · ${extra}` : ''}${done ? '' : ' — dusre page par jao / reload karo, chalta rahega'}`;
+    st.label = `${done ? (st.stop ? '⏹ Ruk gaya' : '✅ Done') : '⏳'} ${U.fmt(st.rows.length)} / ${U.fmt(st.total || total)} check hue · ✅ ${U.fmt(s0.found)} mile · ❌ ${U.fmt(s0.notFound)} nahi mile${s0.retry ? ` · ⚠ ${U.fmt(s0.retry)} fail` : ''}${rate && !done ? ` · ⚡ ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}/s` : ''}${eta ? ` · ~${eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta}s`} baaki` : ''}${extra ? ` · ${extra}` : ''}${done ? '' : ' — dusre page par jao / reload karo, chalta rahega'}`;
     const lab = $q('[data-np-plab]'), prog = $q('[data-np-prog]'); if (!lab) return;
     lab.textContent = st.label;
     const bar = prog && prog.querySelector('i'); if (bar) bar.style.width = `${Math.round((st.rows.length / Math.max(1, st.total || total)) * 100)}%`;
@@ -274,7 +274,7 @@ FF.pages = FF.pages || {};
   async function run(root, items, opts = {}) {
     const out = root.querySelector('[data-np-out]');
     if (st.busy) { U.toast && U.toast('Ek check abhi chal raha hai', 'warn'); return; }
-    if (!items.length) { out.innerHTML = '<p class="np-err">Tag ID / VRN / Chassis daalo.</p>'; return; }
+    if (!items.length) { out.innerHTML = '<p class="np-err">Enter Tag ID / VRN / Chassis.</p>'; return; }
     if (items.length > MAX) { items = items.slice(0, MAX); U.toast && U.toast(`Pehle ${MAX} hi check honge`, 'warn'); }
     const again = !!opts.retry;
     st.filter = ''; st.stop = false;
@@ -322,7 +322,7 @@ FF.pages = FF.pages || {};
     const head = (n) => `<b>🕘 ${n ? `Pichhli ${n} checks` : 'Pichhli checks'}</b> <span class="dim small">(server par save — chalta check bhi har 10s; reload / dusra device / server restart par bhi rahenge)</span>`;
     if (!a.length) {
       const body = st.runsState === 'loading' ? '<p class="dim small" style="margin:8px 0 0">⏳ History load ho rahi hai… (server abhi restart hua ho to Google Sheet se aane me ~30s lag sakte hain)</p>'
-        : st.runsState === 'err' ? `<p class="np-err small" style="margin:8px 0 0">⚠ History load nahi hui: ${U.esc(st.runsErr || '')} <button type="button" class="btn small" data-np-hreload>↻ Dobara</button></p>`
+        : st.runsState === 'err' ? `<p class="np-err small" style="margin:8px 0 0">⚠ History load nahi hui: ${U.esc(st.runsErr || '')} <button type="button" class="btn small" data-np-hreload>↻ Retry</button></p>`
         : st.runsState === 'ok' ? '<p class="dim small" style="margin:8px 0 0">Abhi koi saved check nahi — Check dabate hi yahan aa jayega.</p>' : '';
       return body ? `<section class="card"><div class="card-body">${head(0)}${body}</div></section>` : '';
     }

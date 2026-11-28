@@ -1,6 +1,6 @@
 /* 🔢 Barcode Checker (v216) — Management me alag page.
    • Range tab: first + last barcode daalte hi range ke har barcode ka status (auto-check).
-   • Multiple tab: kai barcodes paste karo (line / comma / space) → har barcode kis agent ke paas map hai.
+   • Multiple tab: kai barcodes paste (line / comma / space) → har barcode kis agent ke paas map hai.
    Status: ✅ Issued (EIR) · 📦 Agent stock · 🏢 Master / BC stock · ❓ Not found.
    Stock = server ka StockDataa index (/api/barcode-range, /api/barcode-lookup — sirf wahi rows aati hain).
    Issued = EIR me Tag ID se (stock me na mile to Tag ID aas-paas ke stock tags se anumaan: har barcode +0x20).
@@ -19,10 +19,10 @@ FF.pages = FF.pages || {};
   const strip0 = (d) => String(d || '').replace(/^0+(?=\d)/, '');
   function expandRange(a, b) {
     const da = bcDigits(a), db = bcDigits(b);
-    if (da.length < 4 || db.length < 4) throw new Error('Pura barcode daalo (digits chahiye)');
+    if (da.length < 4 || db.length < 4) throw new Error('Enter the full barcode (digits required)');
     const A = BigInt(da), B = BigInt(db);
-    if (B < A) throw new Error('First barcode last se bada hai');
-    if (B - A >= BigInt(MAX)) throw new Error(`Range me ${(B - A + 1n).toString()} barcodes hain — max ${MAX.toLocaleString('en-IN')}. Chhota karo.`);
+    if (B < A) throw new Error('The first barcode is larger than the last');
+    if (B - A >= BigInt(MAX)) throw new Error(`Range me ${(B - A + 1n).toString()} barcodes — max ${MAX.toLocaleString('en-IN')}. Make smaller.`);
     const width = Math.max(da.length, db.length);
     const tpl = String(a).trim();
     const fmt = (n) => { const d = n.toString().padStart(width, '0'); let k = 0; return /\D/.test(tpl) && da.length === width ? tpl.replace(/\d/g, () => d[k++] || '') : d; };
@@ -104,7 +104,7 @@ FF.pages = FF.pages || {};
   const copyText = (rows, mode) => rows.map((r) => (mode === 'bc' ? r.barcode : mode === 'tag' ? (r.tagId || '') : [r.barcode, r.tagId || '', statusPlain(r)].join('\t'))).filter((x) => x !== '').join('\n');
   async function copyOut(text, what) {
     const ok = U.copyText ? await U.copyText(text) : false;
-    if (U.toast) U.toast(ok ? `📋 ${what} copy ho gaya` : 'Copy nahi hua — browser permission check karein', ok ? 'ok' : 'error');
+    if (U.toast) U.toast(ok ? `📋 ${what} copied` : 'Copy failed — browser permission check karein', ok ? 'ok' : 'error');
     return ok;
   }
   const dLabel = (iso) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) && U.labelDateKey ? U.labelDateKey(iso, true) : (iso || ''));
@@ -132,10 +132,10 @@ FF.pages = FF.pages || {};
     if (st) {
       const gvA = st.gvAgent || '', mapIn = st.mapIn || '';
       const ffMapped = !!st.agent, gvMapped = mapIn === 'gv' || mapIn === 'both';
-      const where = !mapIn ? '' : mapIn === 'both' ? 'FF + GV dono me map' : mapIn === 'ff' ? 'FF StockDataa me map · GV Tag Assignment me nahi' : mapIn === 'gv' ? `GV Tag Assignment me map${gvA ? ' (' + gvA + (st.gvAgentId ? ' · ' + st.gvAgentId : '') + ')' : ''} · FF me agent nahi` : 'Na FF me agent, na GV Tag Assignment me map (office stock)';
-      return { barcode: label, k: ffMapped || gvMapped ? 'st' : 'bc', tagId: tag, cls: st.cls, agent: st.agent || (gvMapped ? gvA : '') || '', office: ffMapped || gvMapped ? '' : (st.inventory || 'Office stock'), agentId: st.agentId || (gvMapped ? st.gvAgentId || '' : ''), tl: st.tl || (gvMapped ? st.gvTl || '' : ''), date: st.agentAt || st.bcAt || '', vrn: '', note: where || (ffMapped ? '' : 'Agent ko allocate nahi') };
+      const where = !mapIn ? '' : mapIn === 'both' ? 'FF + GV dono me map' : mapIn === 'ff' ? 'Mapped in FF StockDataa · not in GV Tag Assignment' : mapIn === 'gv' ? `GV Tag Assignment me map${gvA ? ' (' + gvA + (st.gvAgentId ? ' · ' + st.gvAgentId : '') + ')' : ''} · No agent in FF` : 'Na FF me agent, na GV Tag Assignment me map (office stock)';
+      return { barcode: label, k: ffMapped || gvMapped ? 'st' : 'bc', tagId: tag, cls: st.cls, agent: st.agent || (gvMapped ? gvA : '') || '', office: ffMapped || gvMapped ? '' : (st.inventory || 'Office stock'), agentId: st.agentId || (gvMapped ? st.gvAgentId || '' : ''), tl: st.tl || (gvMapped ? st.gvTl || '' : ''), date: st.agentAt || st.bcAt || '', vrn: '', note: where || (ffMapped ? '' : 'Not allocated to an agent') };
     }
-    return { barcode: label, k: 'nf', tagId: tag, cls: '', agent: '', agentId: '', tl: '', date: '', vrn: '', note: tag ? 'Na stock me, na EIR me (tag ID anumaanit)' : 'Stock me nahi mila · tag ID ka andaza nahi laga' };
+    return { barcode: label, k: 'nf', tagId: tag, cls: '', agent: '', agentId: '', tl: '', date: '', vrn: '', note: tag ? 'Na stock me, na EIR me (tag ID anumaanit)' : 'Not found in stock · could not estimate the tag ID' };
   }
 
   // ---- 🔎 checks --------------------------------------------------------------------------------------
@@ -214,7 +214,7 @@ FF.pages = FF.pages || {};
     const eir = fe.map;
     regEir.forEach((v, k) => { if (!eir.has(k)) eir.set(k, v); });
     const rows = build(eir);
-    if (fe.pending.length) { const pset = new Set(fe.pending); rows.forEach((r) => { if (r._x && r._x.tag && pset.has(r._x.tag) && r.k !== 'iss') { r.eirPending = true; r.note = (r.note || '') + ' · ⏳ Issued-check baaki (apne aap dobara try hoga)'; } }); eirRetry(rows, fe.pending, 0); }
+    if (fe.pending.length) { const pset = new Set(fe.pending); rows.forEach((r) => { if (r._x && r._x.tag && pset.has(r._x.tag) && r.k !== 'iss') { r.eirPending = true; r.note = (r.note || '') + ' · ⏳ Issued-check pending (will retry automatically)'; } }); eirRetry(rows, fe.pending, 0); }
     return rows;
   }
 
@@ -232,13 +232,13 @@ FF.pages = FF.pages || {};
   function dispNote() {
     const m = state.dispMeta;
     if (!m) return '';
-    if (m.error) return `<p class="dim small">⚠️ Dispatch ledger load nahi hui: ${esc(m.error)}</p>`;
+    if (m.error) return `<p class="dim small">⚠️ The dispatch ledger did not load: ${esc(m.error)}</p>`;
     const errs = Object.entries(m.errors || {});
     const src = (m.sources || []).map((s) => `${s.ok ? '✅' : '❌'} ${esc(s.label)}`).join(' · ');
     if (!errs.length && src) return `<p class="dim small">📒 Dispatch ledger: ${src}</p>`;
     return errs.length ? `<p class="dim small">⚠️ Dispatch ledger — ${src ? src + ' · ' : ''}${errs.map(([, v]) => esc(v)).join(' · ')}</p>` : '';
   }
-  const rowsHtml = (show) => show.map((r) => `<tr class="bcc-${r.k}${r._new && Date.now() - r._new < 1600 ? ' bcc-new' : ''}${r._dup && Date.now() - r._dup < 1600 ? ' bcc-dupflash' : ''}" data-bcc-i="${r._i}"><td class="bcc-cp"><button type="button" class="bcc-rowcopy" data-bcc-row title="Copy Barcode + Tag ID + Status">📋</button></td>${cells(r).map((v, i) => `<td class="bcc-c${i}${i === 0 || i === 1 ? ' mono bcc-cell' : ''}"${i === 0 || i === 1 ? ` data-bcc-cell="${i === 0 ? 'bc' : 'tag'}" title="Click = copy"` : ''}>${i === 2 ? (r.pending ? '<span class="wow-sk"></span>' : `<span class="badge ${STATUS[r.k].tone}">${esc(v)}</span>`) : (r.pending && i > 2 && i < 11 ? '<span class="wow-sk" style="width:48px"></span>' : (i === 7 && v ? `<span class="bcc-office">🏢 ${esc(v)}</span>` : (i === 3 && v ? `<span class="bcc-cls cls-${esc(String(v).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${esc(v)}</span>` : esc(v))))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${HEAD.length + 1}" class="empty">Is filter me kuch nahi</td></tr>`;
+  const rowsHtml = (show) => show.map((r) => `<tr class="bcc-${r.k}${r._new && Date.now() - r._new < 1600 ? ' bcc-new' : ''}${r._dup && Date.now() - r._dup < 1600 ? ' bcc-dupflash' : ''}" data-bcc-i="${r._i}"><td class="bcc-cp"><button type="button" class="bcc-rowcopy" data-bcc-row title="Copy Barcode + Tag ID + Status">📋</button></td>${cells(r).map((v, i) => `<td class="bcc-c${i}${i === 0 || i === 1 ? ' mono bcc-cell' : ''}"${i === 0 || i === 1 ? ` data-bcc-cell="${i === 0 ? 'bc' : 'tag'}" title="Click = copy"` : ''}>${i === 2 ? (r.pending ? '<span class="wow-sk"></span>' : `<span class="badge ${STATUS[r.k].tone}">${esc(v)}</span>`) : (r.pending && i > 2 && i < 11 ? '<span class="wow-sk" style="width:48px"></span>' : (i === 7 && v ? `<span class="bcc-office">🏢 ${esc(v)}</span>` : (i === 3 && v ? `<span class="bcc-cls cls-${esc(String(v).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${esc(v)}</span>` : esc(v))))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${HEAD.length + 1}" class="empty">Nothing for this filter</td></tr>`;
   const noteHtml = (vis, show) => `${U.fmt(vis.length)} rows${vis.length > show.length ? ` · pehli ${U.fmt(show.length)} dikh rahi — sab ke liye Copy / Excel` : ''}`;
   function resultsHtml() {
     const rows = state.rows;
@@ -254,7 +254,7 @@ FF.pages = FF.pages || {};
     return `<div class="bcc-chips">${chip('all', '🔢 Sab', rows.length, '')}${Object.entries(STATUS).map(([k, v]) => chip(k, v.label, cnt(k), v.tone)).join('')}</div>
       <div class="bcc-tools"><input class="input" data-bcc-q placeholder="🔎 Barcode / tag / agent / TL / VRN…" value="${esc(state.q)}">
         ${state.agent ? `<button type="button" class="chip on" data-bcc-agent="">🧑‍💼 ${esc(state.agent)} ✕</button>` : ''}
-        <button type="button" class="btn small" data-bcc-copy="bc" title="Sirf barcode numbers">📋 Barcodes</button><button type="button" class="btn small" data-bcc-copy="tag" title="Sirf Tag IDs">📋 Tag IDs</button><button type="button" class="btn small" data-bcc-csv="vis" title="CSV download">⬇ CSV</button>
+        <button type="button" class="btn small" data-bcc-copy="bc" title="Barcode numbers only">📋 Barcodes</button><button type="button" class="btn small" data-bcc-copy="tag" title="Tag IDs only">📋 Tag IDs</button><button type="button" class="btn small" data-bcc-csv="vis" title="CSV download">⬇ CSV</button>
         <button type="button" class="btn small primary" data-bcc-copy="both" title="Barcode + Tag ID + Status (tab-separated — Sheets/Excel me seedha paste)">📋 Copy Barcode + Tag ID + Status (<span data-bcc-n>${U.fmt(vis.length)}</span>)</button><button type="button" class="btn small" data-bcc-copy="bc">📋 Barcodes</button><button type="button" class="btn small" data-bcc-copy="tag">📋 Tag IDs</button>
         ${canX ? `<button type="button" class="btn small" data-bcc-xlsx="vis">⬇ Excel (filtered <span data-bcc-n>${U.fmt(vis.length)}</span>)</button><button type="button" class="btn small" data-bcc-xlsx="all">⬇ Excel (sab)</button>` : ''}</div>
       ${agents.length ? `<details class="bcc-agents" ${agents.length <= 12 ? 'open' : ''}><summary><b>🧑‍💼 Agent-wise · ${U.fmt(agents.length)}</b> <span class="dim small">(naam par click = filter)</span></summary>
@@ -337,7 +337,7 @@ FF.pages = FF.pages || {};
           <div class="btn-row"><button class="btn primary" type="submit">🔎 Check</button><span class="dim small" data-bcc-count></span></div>
         </form>
         <div class="bcc-photo" data-bcc-form="photo" ${state.tab === 'photo' ? '' : 'hidden'}>
-          <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Photos chuno (kai ek saath)</button><button type="button" class="btn small" data-ph="clear">🗑 Saaf</button><span class="dim small" data-ph-note>Photo yahan drag-drop karo ya Ctrl+V paste karo — ek photo ke saare barcode nikalenge</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
+          <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Photos chuno (kai ek saath)</button><button type="button" class="btn small" data-ph="clear">🗑 Saaf</button><span class="dim small" data-ph-note>Photo yahan drag-drop karo ya Ctrl+V paste — ek photo ke saare barcode nikalenge</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
           <div class="bcc-ph-drop" data-ph-drop tabindex="0">⬇ Photos yahan chhodo / paste (Ctrl+V)</div>
           <div class="bcc-ph-list" data-ph-list></div>
         </div>
@@ -509,7 +509,7 @@ FF.pages = FF.pages || {};
     const root = state.root, host = root && root.querySelector('[data-ph-list]'); if (!host) return;
     const all = ph.items.flatMap((it) => it.cands.filter((c) => c.on && phValid(c.code)));
     const uniq = new Set(all.map((c) => phValid(c.code)));
-    host.innerHTML = ph.items.map((it) => `<div class="bcc-ph-card" data-ph-id="${it.id}"><div class="bcc-ph-head"><img src="${esc(it.url)}" alt="" class="bcc-ph-img"><div><b>${esc(it.name)}</b><div class="dim small">${it.busy ? '🔎 Padh raha hu… ' + esc(it.step || '') : it.cands.length ? `${it.cands.length} barcode mile` : '❌ barcode nahi mila — photo paas / seedhi lo ya neeche number type karo'}</div></div><button type="button" class="btn small" data-ph-del="${it.id}">✖</button></div>${it.cands.map((c, k) => `<div class="bcc-ph-row"><input type="checkbox" data-ph-ck="${it.id}|${k}"${c.on ? ' checked' : ''}><input class="input mono" data-ph-code="${it.id}|${k}" value="${esc(c.code)}" inputmode="numeric" autocomplete="off"><small class="dim">${c.how === 'text' ? '🔤 number padha' : '▮▮ barcode'}</small>${c.thumb ? `<img class="bcc-ph-thumb" src="${c.thumb}" alt="">` : ''}</div>`).join('')}</div>`).join('') + (ph.items.length ? `<div class="btn-row"><button type="button" class="btn primary" data-ph="check">🔎 ${uniq.size} barcode check karo</button><button type="button" class="btn small" data-ph="addtxt" title="Photo me jo na mile wo number yahan jodo">➕ Number jodo</button><span class="dim small">Galat padha ho to number badlo / untick karo — phir "check karo"</span></div>` : '');
+    host.innerHTML = ph.items.map((it) => `<div class="bcc-ph-card" data-ph-id="${it.id}"><div class="bcc-ph-head"><img src="${esc(it.url)}" alt="" class="bcc-ph-img"><div><b>${esc(it.name)}</b><div class="dim small">${it.busy ? '🔎 Reading…  ' + esc(it.step || '') : it.cands.length ? `${it.cands.length} barcode mile` : '❌ barcode not found — retake the photo closer and straight, or type the number below'}</div></div><button type="button" class="btn small" data-ph-del="${it.id}">✖</button></div>${it.cands.map((c, k) => `<div class="bcc-ph-row"><input type="checkbox" data-ph-ck="${it.id}|${k}"${c.on ? ' checked' : ''}><input class="input mono" data-ph-code="${it.id}|${k}" value="${esc(c.code)}" inputmode="numeric" autocomplete="off"><small class="dim">${c.how === 'text' ? '🔤 number padha' : '▮▮ barcode'}</small>${c.thumb ? `<img class="bcc-ph-thumb" src="${c.thumb}" alt="">` : ''}</div>`).join('')}</div>`).join('') + (ph.items.length ? `<div class="btn-row"><button type="button" class="btn primary" data-ph="check">🔎 ${uniq.size} check barcodes</button><button type="button" class="btn small" data-ph="addtxt" title="Photo me jo na mile wo number yahan jodo">➕ Number jodo</button><span class="dim small">If it was read wrongly, edit the number / untick it — then press "Check"</span></div>` : '');
   }
   async function phResolve(it, c) {   // OCR ne ek digit galat padha ho to alt me se jo stock / register me mile wo chuno
     const list = [c.code, ...(c.alts || [])].map(phValid).filter((v, i, a) => v && a.indexOf(v) === i); if (list.length < 2) return;
@@ -582,17 +582,17 @@ FF.pages = FF.pages || {};
     const v = !got ? 'nf' : got === scan.want ? 'ok' : 'bad';
     if (r._vm === v && r._vmWant === scan.want) return;
     r._vm = v; r._vmWant = scan.want;
-    r.note = (v === 'ok' ? `✅ Class sahi (${got})` : v === 'bad' ? `❌ Galat class: ${got} hai, ${scan.want} chahiye` : `⚠️ Class nahi mili — ${scan.want} verify nahi hua`) + (r.note ? ' · ' + String(r.note).replace(/^(✅|❌|⚠️) [^·]*· /, '') : '');
+    r.note = (v === 'ok' ? `✅ Class sahi (${got})` : v === 'bad' ? `❌ Galat class: ${got} hai, ${scan.want} chahiye` : `⚠️ Class not found — ${scan.want} not verified`) + (r.note ? ' · ' + String(r.note).replace(/^(✅|❌|⚠️) [^·]*· /, '') : '');
     const key = scanKey(r.barcode);
     if (scan.vmDone.get(key) !== scan.want) { scan.vmDone.set(key, scan.want); scanBeep(v === 'ok' ? 'ok' : 'dup'); vmFlash(v, r.barcode, got); }
   }
   function vmFlash(v, code, got) {
     const host = state.root && state.root.querySelector('[data-vm-flash]'); if (!host) return;
     host.className = `bcc-vm-flash on ${v}`;
-    host.innerHTML = v === 'ok' ? `✅ <b>${esc(code)}</b> · ${esc(got)} — sahi` : v === 'bad' ? `❌ <b>${esc(code)}</b> · ye <b>${esc(got)}</b> hai (${esc(scan.want)} nahi)` : `⚠️ <b>${esc(code)}</b> · class nahi mili`;
+    host.innerHTML = v === 'ok' ? `✅ <b>${esc(code)}</b> · ${esc(got)} — sahi` : v === 'bad' ? `❌ <b>${esc(code)}</b> · ye <b>${esc(got)}</b> hai (${esc(scan.want)} nahi)` : `⚠️ <b>${esc(code)}</b> · class not found`;
     clearTimeout(host._t); host._t = setTimeout(() => { host.className = 'bcc-vm-flash'; }, v === 'ok' ? 1400 : 3500);
   }
-  const pendingRow = (label) => { const r = makeRow(label, null, '', false, null); r.note = '⏳ check ho raha hai…'; r.pending = true; r.dDate = r.dName = ''; r._new = Date.now(); return r; };
+  const pendingRow = (label) => { const r = makeRow(label, null, '', false, null); r.note = '⏳ checking…'; r.pending = true; r.dDate = r.dName = ''; r._new = Date.now(); return r; };
   function scanBeep(kind) {
     try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 35 : [30, 40, 30]); } catch { /* optional */ }
     if (!scan.sound) return;
@@ -611,7 +611,7 @@ FF.pages = FF.pages || {};
     const el = state.root && state.root.querySelector('[data-scan-count]'); if (!el) return;
     const rows = scan.order.map((k) => scan.map.get(k)), c = (k) => rows.filter((r) => r.k === k).length;
     const vm = scan.want ? ` · 🎯 ${esc(scan.want)}: <b class="bcc-vm-ok">✔ ${U.fmt(rows.filter((r) => r._vm === 'ok').length)}</b> · <b class="bcc-vm-bad">✘ ${U.fmt(rows.filter((r) => r._vm === 'bad').length)}</b> · ⚠ ${U.fmt(rows.filter((r) => r._vm === 'nf').length)}` : '';
-    el.innerHTML = rows.length ? `<b>${U.fmt(rows.length)}</b> scan · ✅ ${U.fmt(c('iss'))} · 📦 ${U.fmt(c('st'))} · 🏢 ${U.fmt(c('bc'))} · ❓ ${U.fmt(c('nf'))}${vm}` : '<span class="dim">Abhi koi scan nahi</span>';
+    el.innerHTML = rows.length ? `<b>${U.fmt(rows.length)}</b> scan · ✅ ${U.fmt(c('iss'))} · 📦 ${U.fmt(c('st'))} · 🏢 ${U.fmt(c('bc'))} · ❓ ${U.fmt(c('nf'))}${vm}` : '<span class="dim">No scans yet</span>';
   }
   function scanPaint() {
     if (scan.paintRaf) return;
@@ -622,7 +622,7 @@ FF.pages = FF.pages || {};
       rows.forEach((r, i) => { r._i = i; vmJudge(r); });
       state.rows = rows.length ? rows : null; state.title = 'scanned-list'; state.lastKey = 'scan'; state.dispMeta = state.dispMeta || null;
       if (rows.length) { if (state.q || state.agent || state.filter !== 'all') paintTable(); else paintResults(); }
-      else { const out = state.root.querySelector('[data-bcc-out]'); if (out) out.innerHTML = '<div class="empty-state compact">📷 Scan karo — har barcode yahan jodta jayega</div>'; }
+      else { const out = state.root.querySelector('[data-bcc-out]'); if (out) out.innerHTML = '<div class="empty-state compact">📷 Scan — every barcode will be added here</div>'; }
       scanCount();
     });
   }
@@ -637,7 +637,7 @@ FF.pages = FF.pages || {};
   }
   const scanOk = (c) => /^[\d-]+$/.test(String(c || '').trim()) && /^\d{12,20}$/.test(String(c || '').replace(/\D/g, ''));
   function scanAdd(code) {
-    if (!scanOk(code)) { U.toast && U.toast('Ye FASTag barcode nahi hai — skip', 'warn'); return false; }
+    if (!scanOk(code)) { U.toast && U.toast('This is not a FASTag barcode — skipped', 'warn'); return false; }
     const k = scanKey(code), ex = scan.map.get(k);
     if (ex) { ex._dup = Date.now(); scanBeep('dup'); scanPaint(); return false; }
     scan.order.push(k); scan.map.set(k, pendingRow(code)); scan.queue.push(code);
@@ -651,7 +651,7 @@ FF.pages = FF.pages || {};
   function scanText(text) {
     const list = parseMulti(text); let n = 0, d = 0;
     list.forEach((c) => { if (scanAdd(c)) n++; else d++; });
-    if (!list.length && String(text || '').trim() && U.toast) U.toast('Ye barcode jaisa nahi laga', 'warn');
+    if (!list.length && String(text || '').trim() && U.toast) U.toast('This does not look like a barcode', 'warn');
     return { n, d };
   }
   async function scanFlush() {
@@ -667,16 +667,16 @@ FF.pages = FF.pages || {};
     } catch (err) {
       const msg = String((err && err.message) || err);
       if (/429|50[234]|rate|busy|pending|timeout|fetch/i.test(msg)) {
-        const left = batch.filter((c) => { const o = scan.map.get(scanKey(c)); if (!o) return false; o._try = (o._try || 0) + 1; o.note = '⏳ server busy — dobara try (' + o._try + ')'; return o._try <= 5; });
+        const left = batch.filter((c) => { const o = scan.map.get(scanKey(c)); if (!o) return false; o._try = (o._try || 0) + 1; o.note = '⏳ server busy — retrying (' + o._try + ')'; return o._try <= 5; });
         scanPaint();
         if (left.length) { scan.queue.push(...left); clearTimeout(scan.t); scan.t = setTimeout(scanFlush, 2500 * Math.min(4, left.length ? (scan.map.get(scanKey(left[0]))._try || 1) : 1)); return; }
       }
-      batch.forEach((c) => { const o = scan.map.get(scanKey(c)); if (o) { o.note = '⚠️ check nahi hua: ' + String((err && err.message) || err).slice(0, 80); o.k = 'nf'; } });
+      batch.forEach((c) => { const o = scan.map.get(scanKey(c)); if (o) { o.note = '⚠️ not checked: ' + String((err && err.message) || err).slice(0, 80); o.k = 'nf'; } });
       scanPaint();
     }
   }
   function scanClear() {
-    if (scan.order.length > 3 && !window.confirm(`${scan.order.length} scanned barcodes ki list saaf karni hai?`)) return;
+    if (scan.order.length > 3 && !window.confirm(`${scan.order.length} Clear the scanned barcodes list?`)) return;
     scan.order = []; scan.map.clear(); scan.queue = []; scan.vmDone.clear(); state.rows = null; try { localStorage.removeItem(SCAN_KEY); } catch { /* optional */ }
     scanPaint(); scanCount();
   }
@@ -688,10 +688,10 @@ FF.pages = FF.pages || {};
   // ---- 👥 Employee scans: public /scan link se employees ke scan (naam ke saath) — live ----
   const emp = { rows: [], by: {}, stats: {}, today: 0, open: new Set(), cache: new Map(), name: '', q: '', timer: 0, busy: false, total: 0, seen: 0 };
   const empTime = (iso) => { try { return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch { return ''; } };
-  const agoTxt = (iso) => { const m = Math.round((Date.now() - (Date.parse(iso) || 0)) / 60e3); return !iso ? '—' : m < 1 ? 'abhi' : m < 60 ? m + ' min pehle' : m < 1440 ? Math.round(m / 60) + ' ghante pehle' : Math.round(m / 1440) + ' din pehle'; };
+  const agoTxt = (iso) => { const m = Math.round((Date.now() - (Date.parse(iso) || 0)) / 60e3); return !iso ? '—' : m < 1 ? 'abhi' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
   /** 📜 Ek barcode ka itihaas: pehla scan kisne/kab, uske baad dobara koshish, aur uska abhi ka status. */
   function empHist(r, c) {
-    const hits = (r.hits || []).map((h) => `<li>🔁 <b>${esc(h.name)}</b> ne dobara scan kiya — ${esc(empTime(h.at))} <span class="dim">(${esc(agoTxt(h.at))})</span></li>`).join('');
+    const hits = (r.hits || []).map((h) => `<li>🔁 <b>${esc(h.name)}</b> scanned again — ${esc(empTime(h.at))} <span class="dim">(${esc(agoTxt(h.at))})</span></li>`).join('');
     return `<div class="bcc-emp-h"><b>📜 ${esc(r.code)} ka itihaas</b><ul><li>✅ Pehla scan: <b>${esc(r.name)}</b> — ${esc(empTime(r.at))} <span class="dim">(${esc(agoTxt(r.at))})</span></li>${hits}</ul>${c ? `<div class="dim small">Abhi ka status: ${esc(STATUS[c.k].label)}${c.agent ? ' · ' + esc(c.agent) : ''}${c.dName && c.dName !== SEARCHING ? ' · dispatch: ' + esc(c.dName) : ''}</div>` : ''}${r.dups > (r.hits || []).length ? `<div class="dim small">Kul ${r.dups} dobara koshish (sirf pichhli 10 dikh rahi hain)</div>` : ''}</div>`;
   }
   /** 📊 Live dashboard: aaj ke scan, abhi kaun active, per-employee speed + galat scan. */
@@ -706,7 +706,7 @@ FF.pages = FF.pages || {};
       const o = emp.stats[n], w = wrong[n] || { iss: 0, nf: 0 }, live = o.m5 > 0;
       return `<tr data-emp-name="${esc(n)}" class="clickable"><td>${live ? '🟢' : '⚪'} <b>${esc(n)}</b></td><td class="num"><b>${U.fmt(o.today)}</b></td><td class="num">${U.fmt(o.h1)}</td><td class="num">${U.fmt(o.total)}</td><td>${esc(agoTxt(o.last))}</td><td class="num">${o.dupTries ? '🔁 ' + o.dupTries : '—'}</td><td class="num">${w.iss ? '⛔ ' + w.iss : '—'}</td><td class="num">${w.nf ? '❓ ' + w.nf : '—'}</td></tr>`;
     }).join('');
-    box.innerHTML = `<div class="bcc-emp-cards">${card('Aaj ke scan', U.fmt(emp.today), 'IST aaj', 'blue')}${card('Abhi active', U.fmt(active.length), active.slice(0, 3).join(', ') || 'koi nahi (5 min)', active.length ? 'green' : '')}${card('Kul scan', U.fmt(emp.total), U.fmt(names.length) + ' employee')}${card('🔁 Duplicate koshish', U.fmt(dupAll), 'pehle se scan hue', dupAll ? 'amber' : '')}${card('⛔ Galat scan', U.fmt(wrongAll), 'issued / stock me nahi', wrongAll ? 'red' : '')}</div>
+    box.innerHTML = `<div class="bcc-emp-cards">${card('Aaj ke scan', U.fmt(emp.today), 'IST aaj', 'blue')}${card('Active now', U.fmt(active.length), active.slice(0, 3).join(', ') || 'none (5 min)', active.length ? 'green' : '')}${card('Kul scan', U.fmt(emp.total), U.fmt(names.length) + ' employee')}${card('🔁 Duplicate koshish', U.fmt(dupAll), 'already scanned', dupAll ? 'amber' : '')}${card('⛔ Galat scan', U.fmt(wrongAll), 'not in issued / stock', wrongAll ? 'red' : '')}</div>
       <details class="bcc-emp-det" open><summary>👥 Employee-wise live</summary><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Employee</th><th class="num">Aaj</th><th class="num">1 ghanta</th><th class="num">Kul</th><th>Last scan</th><th class="num">Duplicate</th><th class="num">Issued</th><th class="num">Not found</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
   // 📸 v3.125.610 — photo se padhe (confirm se pehle) barcode seedhe table me, poore data ke saath; confirm hone par pakke ho jate hain
@@ -724,8 +724,8 @@ FF.pages = FF.pages || {};
       const c = emp.cache.get(r.code), fresh = r._f && Date.now() - r._f < 4000;
       const st = c ? `<span class="badge ${STATUS[c.k].tone}">${esc(STATUS[c.k].label || STATUS[c.k].text || c.k)}</span>` : '<span class="dim">⏳</span>';
       const hist = emp.open.has(r.code) ? `<tr class="bcc-emp-hist"><td colspan="10">${empHist(r, c)}</td></tr>` : '';
-      return `<tr class="${c ? 'bcc-' + c.k : ''}${fresh ? ' bcc-new' : ''}"><td>${esc(empTime(r.at))}</td><td><b>${esc(r.name)}</b>${r.pre ? ' <span class="badge amber" title="Photo se padha — employee ke confirm ka wait">📸 review</span>' : ''}</td><td class="mono bcc-cell" data-emp-hist="${esc(r.code)}" title="Click = itihaas (kisne kab scan kiya)">${esc(r.code)}${r.dups ? ` <span class="badge amber" title="${r.dups} baar dobara scan hua">🔁 ${r.dups}</span>` : ''}</td><td class="mono">${esc(c ? c.tagId : '')}</td><td>${st}</td><td>${esc(c ? c.cls : '')}</td><td>${esc(c ? c.agent : '')}</td><td>${esc(c ? c.agentId : '')}</td><td>${esc(c ? c.tl : '')}</td><td>${esc(c ? c.office || '' : '')}</td><td>${esc(c ? c.date || '' : '')}</td><td>${esc(c ? c.vrn || '' : '')}</td><td>${esc(c ? c.note || '' : '')}</td><td>${esc(c && c.dDate && c.dDate !== SEARCHING ? c.dDate : '')}</td><td>${esc(c && c.dName && c.dName !== SEARCHING ? c.dName : '')}</td></tr>${hist}`;
-    }).join('') || '<tr><td colspan="14" class="empty">Abhi kisi employee ne scan nahi kiya</td></tr>';
+      return `<tr class="${c ? 'bcc-' + c.k : ''}${fresh ? ' bcc-new' : ''}"><td>${esc(empTime(r.at))}</td><td><b>${esc(r.name)}</b>${r.pre ? ' <span class="badge amber" title="Photo se padha — employee ke confirm ka wait">📸 review</span>' : ''}</td><td class="mono bcc-cell" data-emp-hist="${esc(r.code)}" title="Click = itihaas (kisne kab scan kiya)">${esc(r.code)}${r.dups ? ` <span class="badge amber" title="${r.dups} times scanned again">🔁 ${r.dups}</span>` : ''}</td><td class="mono">${esc(c ? c.tagId : '')}</td><td>${st}</td><td>${esc(c ? c.cls : '')}</td><td>${esc(c ? c.agent : '')}</td><td>${esc(c ? c.agentId : '')}</td><td>${esc(c ? c.tl : '')}</td><td>${esc(c ? c.office || '' : '')}</td><td>${esc(c ? c.date || '' : '')}</td><td>${esc(c ? c.vrn || '' : '')}</td><td>${esc(c ? c.note || '' : '')}</td><td>${esc(c && c.dDate && c.dDate !== SEARCHING ? c.dDate : '')}</td><td>${esc(c && c.dName && c.dName !== SEARCHING ? c.dName : '')}</td></tr>${hist}`;
+    }).join('') || '<tr><td colspan="14" class="empty">No employee has scanned yet</td></tr>';
     empDash(root);
     const cnt = root.querySelector('[data-emp-count]'); if (cnt) cnt.textContent = `${U.fmt(list.length)} scan · ${U.fmt(Object.keys(emp.by).length)} employee`;
     const ch = root.querySelector('[data-emp-chips]');
@@ -829,13 +829,13 @@ FF.pages = FF.pages || {};
   // ---- 📷 camera --------------------------------------------------------------------------------------
   const camMsg = (t) => { const m = state.root && state.root.querySelector('[data-scan-msg]'); if (m) m.textContent = t || ''; };
   function camBtn(on) {
-    const b = state.root && state.root.querySelector('[data-scan="cam"]'); if (b) { b.textContent = on ? '⏹ Camera band karo' : '📷 Camera scan shuru'; b.classList.toggle('danger', !!on); }
+    const b = state.root && state.root.querySelector('[data-scan="cam"]'); if (b) { b.textContent = on ? '⏹ Stop camera' : '📷 Camera scan shuru'; b.classList.toggle('danger', !!on); }
     const box = state.root && state.root.querySelector('[data-scan-cam]'); if (box) box.hidden = !on;
     const tb = state.root && state.root.querySelector('[data-scan="torch"]'); if (tb && !on) tb.hidden = true;
   }
   function loadZxing() {
     if (window.ZXing) return Promise.resolve(window.ZXing);
-    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/zxing.min.js?v=1'; s.onload = () => (window.ZXing ? ok(window.ZXing) : no(new Error('ZXing load nahi hua'))); s.onerror = () => no(new Error('Scanner library load nahi hui')); document.head.appendChild(s); });
+    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/zxing.min.js?v=1'; s.onload = () => (window.ZXing ? ok(window.ZXing) : no(new Error('ZXing did not load'))); s.onerror = () => no(new Error('Scanner library did not load')); document.head.appendChild(s); });
   }
   // Camera sirf poora 16-digit FASTag barcode (608116-039-0598684) maanta hai; QR / adhura / galat padha hua ignore.
   // Padhne ke baad confirm popup: sahi hai to Save (Enter / Space), warna Dobara.
@@ -847,7 +847,7 @@ FF.pages = FF.pages || {};
     if (save && scanPend.code) { scan.last = { k: scanKey(scanPend.code), at: Date.now() }; scanAdd(scanPend.code); }
     scanPend.code = ''; scanPend.open = false;
     if (!save) scan.last = { k: '', at: 0 };
-    camMsg(scanCam.on ? 'Agla barcode scan karo' : '');
+    camMsg(scanCam.on ? 'Scan the next barcode' : '');
   }
   function camOnRaw(raw) {
     if (scanPend.open) return;
@@ -858,18 +858,18 @@ FF.pages = FF.pages || {};
     scanPend.code = c; scanPend.open = true;
     const dup = scan.map.has(k);
     box.querySelector('[data-scan-code]').textContent = c;
-    box.querySelector('[data-scan-dupnote]').textContent = dup ? '⚠️ Ye barcode list me pehle se hai' : '';
+    box.querySelector('[data-scan-dupnote]').textContent = dup ? '⚠️ This barcode is already in the list' : '';
     box.hidden = false; try { navigator.vibrate && navigator.vibrate(40); } catch { /* optional */ }
     const ok = box.querySelector('[data-scan-yes]'); if (ok) ok.focus({ preventScroll: true });
   }
   async function camStart() {
     if (scanCam.on) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { U.toast && U.toast('Is browser / app me camera available nahi (HTTPS + permission chahiye)', 'error'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { U.toast && U.toast('Camera is not available in this browser / app (HTTPS + permission required)', 'error'); return; }
     const video = state.root && state.root.querySelector('.bcc-cam video'); if (!video) return;
-    camBtn(true); camMsg('Camera khul raha hai…');
+    camBtn(true); camMsg('Opening camera…');
     try {
       scanCam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false });
-    } catch (err) { camBtn(false); camMsg(''); const nm = err && err.name; U.toast && U.toast(nm === 'NotAllowedError' ? 'Camera allow nahi hua — address bar ke 🔒 / camera icon se Allow karke dobara dabao' : nm === 'NotFoundError' ? 'Camera nahi mila is device me' : nm === 'NotReadableError' ? 'Camera doosri app me use ho raha hai — band karke dobara try karo' : 'Camera start nahi hua (' + (nm || 'error') + ')', 'error'); return; }
+    } catch (err) { camBtn(false); camMsg(''); const nm = err && err.name; U.toast && U.toast(nm === 'NotAllowedError' ? 'Camera was not allowed — tap the 🔒 / camera icon in the address bar, allow it and try again' : nm === 'NotFoundError' ? 'No camera found on this device' : nm === 'NotReadableError' ? 'The camera is in use by another app — close it and try again' : 'Camera did not start (' + (nm || 'error') + ')', 'error'); return; }
     scanCam.on = true;
     video.srcObject = scanCam.stream; try { await video.play(); } catch { /* autoplay */ }
     try { const tr = scanCam.stream.getVideoTracks()[0]; const caps = tr && tr.getCapabilities ? tr.getCapabilities() : {}; const tb = state.root.querySelector('[data-scan="torch"]'); if (tb) tb.hidden = !caps.torch; } catch { /* optional */ }
@@ -902,7 +902,7 @@ FF.pages = FF.pages || {};
         const hints = new Map(); hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.CODABAR]); hints.set(Z.DecodeHintType.TRY_HARDER, true);
         scanCam.reader = new Z.BrowserMultiFormatReader(hints, 120);
         scanCam.reader.decodeFromStream(scanCam.stream, video, (res) => { if (res && scanCam.on) camOnRaw(res.getText()); });
-      } catch (err) { camStop(); U.toast && U.toast('Scanner start nahi hua: ' + String((err && err.message) || err), 'error'); }
+      } catch (err) { camStop(); U.toast && U.toast('Scanner did not start: ' + String((err && err.message) || err), 'error'); }
     }
   }
   function camStop() {
@@ -916,7 +916,7 @@ FF.pages = FF.pages || {};
     if (was) camBtn(false); camMsg('');
   }
   async function camTorch() {
-    try { const tr = scanCam.stream && scanCam.stream.getVideoTracks()[0]; if (!tr) return; scanCam.torch = !scanCam.torch; await tr.applyConstraints({ advanced: [{ torch: scanCam.torch }] }); } catch { U.toast && U.toast('Torch is device par nahi chala', 'warn'); }
+    try { const tr = scanCam.stream && scanCam.stream.getVideoTracks()[0]; if (!tr) return; scanCam.torch = !scanCam.torch; await tr.applyConstraints({ advanced: [{ torch: scanCam.torch }] }); } catch { U.toast && U.toast('The torch is not supported on this device', 'warn'); }
   }
   try {
     window.addEventListener('hashchange', () => { if (!/barcodeChecker/i.test(location.hash)) camStop(); });

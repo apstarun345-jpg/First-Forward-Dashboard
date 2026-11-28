@@ -160,7 +160,7 @@ FF.pages = FF.pages || {};
 
   // ---- excel export ---------------------------------------------------------------------------
   async function exportExcel(P, sel, pivot, btn) {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = '⏳ StockDataa rows la rahe hain…';
     try {
@@ -184,7 +184,7 @@ FF.pages = FF.pages || {};
 
   // ---- print / PDF report ------------------------------------------------------------------------
   function printStockReport(P, sel, pivot) {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const esc = U.esc;
     const scopeLabel = sel.scope === 'agent' ? `Agent: ${sel.value}` : sel.scope === 'tl' ? `TL: ${sel.value}` : `Class: ${sel.value}`;
     const src = sel.scope === 'agent' ? P.agents.find((a) => norm(a.name) === norm(sel.value))
@@ -289,7 +289,7 @@ FF.pages = FF.pages || {};
         ${card('🏬 Top TLs by stock <span class="dim">(APS excluded)</span>', C.hbars({ items: topTls, valueLabel: 'Stock' }))}
       </div>
       ${!FF.config.feat || FF.config.feat('stockTrend') !== false ? `<div id="st-trend-card">${card('📉 Stock trend <span class="dim">(server snapshots · last 30 din)</span>', `<div id="st-trend"><div class="dim small">History load ho rahi hai…</div></div>`, `<span class="dim small" id="st-trend-cover"></span>`)}</div>` : ''}
-      ${!FF.config.feat || FF.config.feat('recon') !== false ? `<div id="st-recon-card">${card('🧾 FF stock balance <span class="dim">(is mahine · implied movement)</span>', `<div id="st-recon"><div class="dim small">Reconciliation load ho raha hai…</div></div>`, '<span class="dim small">Is mahine ka implied movement (issued + net stock change)</span>')}</div>` : ''}
+      ${!FF.config.feat || FF.config.feat('recon') !== false ? `<div id="st-recon-card">${card('🧾 FF stock balance <span class="dim">(is mahine · implied movement)</span>', `<div id="st-recon"><div class="dim small">Reconciliation loading…</div></div>`, '<span class="dim small">This month ka implied movement (issued + net stock change)</span>')}</div>` : ''}
       ${!FF.config.feat || FF.config.feat('agedStock') !== false ? `<div id="st-aged-card">${card('🧓 Stock ageing · kitna stock kitna purana <span class="dim">(StockDataa <b>Agent Allocated At</b> se · 1 / 3 / 5 / 6+ mahine · VC4+VC20 alag, VC5+ alag · month ke saath ⬇ CSV)</span>', `<div id="st-aged"><div class="dim small">Stock ageing load ho rahi hai…</div></div>`, `<span class="dim small" id="st-aged-note"></span>`)}</div>` : ''}
       ${!FF.config.feat || FF.config.feat('tlCover') !== false ? card(`📈 TL-wise cover <span class="dim">(sabse kam cover upar · VC4 stock ÷ avg daily issuance MTD)</span>`, `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL</th><th class="num">VC4 stock</th><th class="num">MTD issued</th><th class="num">Avg / din</th><th>Cover</th></tr></thead><tbody>${(() => {
         const sorted = [...tls].sort((a, b) => (a.cover === null ? 1 : b.cover === null ? -1 : a.cover - b.cover)).slice(0, 14);

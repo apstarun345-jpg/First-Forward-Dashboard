@@ -274,7 +274,7 @@
     if (copyBtn) copyBtn.addEventListener('click', async () => {
       const tsv = [PAYOUT_HEADERS.join('\t'), ...recon.rows.map((r) => payoutRowToArray(r).join('\t'))].join('\n');
       const ok = await U.copyText(tsv);
-      U.toast(ok ? 'Payout table copy ho gayi — Google Sheet me paste karo' : 'Copy nahi hui — CSV download karo', ok ? 'ok' : 'warn');
+      U.toast(ok ? 'Payout table copy ho gayi — Google Sheet me paste' : 'Copy nahi hui — CSV download karo', ok ? 'ok' : 'warn');
     });
   }
   function statusPillSafe(text) {
@@ -490,7 +490,7 @@
     if (linkBtn) linkBtn.addEventListener('click', async () => {
       const url = `${location.origin}${location.pathname}#/dualChannel?q=${encodeURIComponent(displayName)}`;
       const ok = await U.copyText(url);
-      U.toast(ok ? 'Link copy ho gaya' : 'Copy nahi hui', ok ? 'ok' : 'warn');
+      U.toast(ok ? 'Link copied' : 'Copy nahi hui', ok ? 'ok' : 'warn');
     });
     return { displayName, ffAgent, gvRow, risk, blocks, rows: csvRows };
   }
@@ -624,7 +624,7 @@
       { name: 'Critical only', header: D_HEADERS, rows: rows.filter((r) => r.risk === 'Critical').map(toArray) }
     ]));
     const copyBtn = U.$('#dp-copy', root);
-    if (copyBtn) copyBtn.addEventListener('click', async () => { const ok = await U.copyText(planText()); U.toast(ok ? 'Plan copy ho gaya' : 'Copy nahi hui', ok ? 'ok' : 'warn'); });
+    if (copyBtn) copyBtn.addEventListener('click', async () => { const ok = await U.copyText(planText()); U.toast(ok ? 'Plan copied' : 'Copy nahi hui', ok ? 'ok' : 'warn'); });
     const wa = U.$('#dp-wa', root);
     if (wa) wa.addEventListener('click', () => FF.app.shareWhatsApp(planText()));
     const printBtn = U.$('#dp-print', root);

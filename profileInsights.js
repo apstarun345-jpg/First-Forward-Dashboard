@@ -429,7 +429,7 @@ window.FF = window.FF || {};
       const an = analyze(pr); if (!an.ready && !an.rowCount) return '';
       const lastTotal = an.monthTot.last.t;
       const full = lastTotal > 0 ? ((an.projected - lastTotal) / lastTotal) * 100 : null;
-      const html = chip(an.growth, `same ${an.cutDay} days`, 'Is mahine ke pehle din vs pichhle mahine ke utne hi din') + chip(full, 'full month', `Projected ${fmt(an.projected)} vs pichhla poora mahina ${fmt(lastTotal)}`);
+      const html = chip(an.growth, `same ${an.cutDay} days`, 'This month ke pehle din vs pichhle mahine ke utne hi din') + chip(full, 'full month', `Projected ${fmt(an.projected)} vs pichhla poora mahina ${fmt(lastTotal)}`);
       return html ? `<span class="pf-gcs">${html}</span>` : '';
     } catch { return ''; }
   }

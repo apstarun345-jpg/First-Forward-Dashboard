@@ -39,7 +39,7 @@ FF.pages = FF.pages || {};
   async function renderDashboard(root, params, ctx) {
     const fresh = !!(ctx && ctx.fresh);
     root.innerHTML = head('🚀', 'GV Partner Dashboard', 'GV Master issuance · Tag Assignment stock · GV REPORT performance — alag GV section', '')
-      + `<div id="gvd-body">${U.spinner('GV data load ho raha hai… (GV Master + Tag Assignment + GV REPORT)')}</div>`;
+      + `<div id="gvd-body">${U.spinner('GV loading data… (GV Master + Tag Assignment + GV REPORT)')}</div>`;
     const body = U.$('#gvd-body', root);
     const [eirR, masterR, reportR, agentClassR] = await Promise.allSettled([S.need('daily'), G.need('master'), G.need('report'), S.need('agentClass')]);
     if (!root.isConnected) return;
@@ -342,7 +342,7 @@ FF.pages = FF.pages || {};
     else if (p.agent) { stockSel = { tl: '', agent: p.agent }; stockView = 'agent'; }
     else { stockView = 'overview'; stockSel = { tl: '', agent: '' }; }
     root.innerHTML = head('📦', 'GV Stock', 'Tag Assignment sheet — GV partner ka stock in field (class-wise: VC4, VC5, VC6, VC7, VC12, VC16)', `<a class="btn" href="#/gvPerformance">🏆 GV performance →</a>`)
-      + `<div id="gvs-controls"></div><div id="gvs-body">${U.spinner('GV stock load ho raha hai…')}</div>`;
+      + `<div id="gvs-controls"></div><div id="gvs-body">${U.spinner('GV stock loading…')}</div>`;
     const body = U.$('#gvs-body', root), controls = U.$('#gvs-controls', root);
     try { await Promise.all(['stockClass', 'stockTl', 'stockTlClass', 'stockAgent', 'stockAgentClass'].map((key) => G.need(key)).concat([S.need('daily'), S.need('agents'), S.need('agentClass'), G.need('report')])); } catch (err) { body.innerHTML = U.errorBox(err, 'data-action="refresh"'); return; }
     if (!root.isConnected) return;
@@ -463,7 +463,7 @@ FF.pages = FF.pages || {};
     body.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-gv-rows]');
       if (!b) return;
-      if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+      if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
       const a = FF.config.gv.assignment;
       const name = b.dataset.name;
       const kind = b.dataset.gvRows;
@@ -763,7 +763,7 @@ FF.pages = FF.pages || {};
     if (p.view && ['overview', 'agents', 'tls', 'alerts'].includes(p.view)) perf.view = p.view;
     const reportActions = `<a class="btn" href="#/gvStockReport">📋 GV Stock Report</a>${FF.auth.can('share') ? '<button class="btn" data-gvp-action="wa">🟢 WhatsApp report</button><button class="btn" data-gvp-action="mail">✉️ Email</button>' : ''}${FF.auth.can('export') ? '<button class="btn" data-gvp-action="xlsx">⬇ Excel</button><button class="btn" data-gvp-action="csv">CSV</button>' : ''}`;
     root.innerHTML = head('🏆', 'GV Performance', 'GV REPORT — GV partner agents & TLs (stock · last month · current month · runrate)', reportActions)
-      + `<div id="gvp-body">${U.spinner('GV REPORT load ho raha hai…')}</div>`;
+      + `<div id="gvp-body">${U.spinner('GV REPORT loading…')}</div>`;
     const body = U.$('#gvp-body', root);
     try { await Promise.all([G.need('report'), S.need('daily'), S.need('agents'), S.need('agentClass'), S.need('agentDailyClass')]); } catch (err) { body.innerHTML = U.errorBox(err, 'data-action="refresh"'); return; }
     if (!root.isConnected) return;
@@ -965,7 +965,7 @@ FF.pages = FF.pages || {};
     if (p.dispatch !== undefined) stockReportState.dispatch = p.dispatch;
     const topActions = `<a class="btn" href="#/gvStock">📦 GV Stock</a><a class="btn" href="#/gvPerformance">🏆 Performance</a>${FF.auth.can('share') ? '<button class="btn" data-gvsr-action="wa">🟢 WhatsApp</button><button class="btn" data-gvsr-action="mail">✉️ Email</button>' : ''}${FF.auth.can('export') ? '<button class="btn" data-gvsr-action="xlsx">⬇ Excel</button><button class="btn" data-gvsr-action="csv">CSV</button>' : ''}`;
     root.innerHTML = head('📋', 'GV Stock Report', 'GV REPORT agent inventory + Tag Assignment reconciliation · dispatch-ready analysis', topActions)
-      + `<div id="gvsr-body">${U.spinner('GV stock report load ho raha hai…')}</div>`;
+      + `<div id="gvsr-body">${U.spinner('GV stock report loading…')}</div>`;
     const body = U.$('#gvsr-body', root);
     try { await Promise.all(['report', 'stockClass', 'stockTl', 'stockAgent', 'stockAgentClass'].map((key) => G.need(key))); }
     catch (err) { body.innerHTML = U.errorBox(err, 'data-action="refresh"'); return; }

@@ -113,7 +113,7 @@ let resetAgentMobiles = null;   // 📞 settings save par mobile directory cache
 let agentMobileLookup = null;   // (id, name) → mobile from the trusted directory (ID first, then unique name)
 let agentMobileLoader = null;   // 📞 v3.125.306 — mobile directory loader (handleApi me set) — scheduled dispatch email bhi mobile bhare
 if (REQUIRE_DURABLE_CLOUD && STORAGE_BACKEND !== 'appsscript') {
-  throw new Error('Production storage guard: Render par APPS_SCRIPT_URL + APPS_SCRIPT_SECRET wala Google Sheet storage required hai. Temporary file/default storage intentionally disabled.');
+  throw new Error('Production storage guard: Google Sheet storage with APPS_SCRIPT_URL + APPS_SCRIPT_SECRET is required on Render. Temporary file/default storage is intentionally disabled.');
 }
 const FRAME_PROTECTION = process.env.FRAME_PROTECTION === '1';
 const SESSION_DAYS = Math.max(1, Number(process.env.SESSION_DAYS || 30));
@@ -172,7 +172,7 @@ export const PAGE_PERMISSIONS = [
   { key: 'barcodeChecker', label: 'Management · Barcode Checker (range / multiple barcodes)', group: 'Management' },
   { key: 'complaints', label: 'Management · Agents Complaints Summary (bank POS complaint mails → status table)', group: 'Management' },
   { key: 'tagInHand', label: 'Management · Tag In Hand (bank mail attachments → month table · GV lookup · bulk mail)', group: 'Management' },
-  { key: 'newIds', label: 'Management · New IDs (EIR me hain par Agent master Sheet4 me nahi)', group: 'Management' },
+  { key: 'newIds', label: 'Management · New IDs (in EIR but not in Agent master Sheet4)', group: 'Management' },
   { key: 'bulkTagStatus', label: 'Management · Bulk Tag Status (VRN / Tag ID / Barcode → GV / FF / stock lookup)', group: 'Management' },
   { key: 'targets', label: 'Targets · agent-wise monthly targets', group: 'Pages' },
   { key: 'dashboard', label: 'First Forward · Dashboard', group: 'First Forward' },
@@ -193,8 +193,8 @@ export const PAGE_PERMISSIONS = [
   { key: 'multiCustomer', label: 'Cross-channel · Multiple Customer ID (EIR customer × month · issuing agent)', group: 'Cross Channel' },
   { key: 'aiAnalyst', label: 'Management · AI Business Analyst (GV + FF review)', group: 'Management' },
   { key: 'addressBook', label: 'Management · Agents Address (page access)', group: 'Management' },
-  { key: 'addressFF', label: 'Management · Agents Address — First Forward addresses dekh sakta hai', group: 'Management' },
-  { key: 'addressGV', label: 'Management · Agents Address — GV Partner addresses dekh sakta hai', group: 'Management' },
+  { key: 'addressFF', label: 'Management · Agents Address — can view First Forward addresses', group: 'Management' },
+  { key: 'addressGV', label: 'Management · Agents Address — can view GV Partner addresses', group: 'Management' },
   { key: 'addressUpload', label: 'Management · Agents Address — file upload / import', group: 'Management' },
   { key: 'npci', label: 'Cross-channel · NPCI Status (Tag ID / VRN / Chassis)', group: 'Cross Channel' },
   { key: 'ffAgentSummary', label: 'First Forward · Agent / TL Summary (share / PDF)', group: 'First Forward' },
@@ -525,7 +525,7 @@ async function notifyGuardRun() {
     } catch { /* notification optional */ }
   } else if (shrunk) {
     const lost = notifyTagBaseline - count;
-    if (lost > 5) { db.notify.lastTagReqCheckLost = lost; console.warn(`🛡️ notify guard: ${lost} tag request kam thi par storage me bhi nahi mili — ⏪ Wapas lao se history check karo.`); }
+    if (lost > 5) { db.notify.lastTagReqCheckLost = lost; console.warn(`🛡️ notify guard: ${lost} a tag request was missing and not found in storage either — check the history with ⏪ Restore.`); }
   }
   notifyTagBaseline = tagReqCount();
 }
@@ -615,9 +615,9 @@ function cleanColumnMapping(raw, key) {
     .trim();
   if (!text) return '';
   if (/^[A-Za-z]{1,3}$/.test(text)) return text.toUpperCase();
-  if (text.length > 80) throw new HttpError(400, `${key}: column letter (jaise BZ) ya heading ka naam 80 characters tak likho.`);
-  if (!/[A-Za-z0-9]/.test(text)) throw new HttpError(400, `${key}: column letter (e.g. BZ) ya REPORT heading ka naam likho.`);
-  if (!/^[\w\s%₹/().#&+:'",\-@*]+$/u.test(text)) throw new HttpError(400, `${key}: heading ke naam me sirf normal characters use karo (letters, digits, %, ₹, /, ( ), -, .).`);
+  if (text.length > 80) throw new HttpError(400, `${key}: enter the column letter (e.g. BZ) or the heading name, up to 80 characters.`);
+  if (!/[A-Za-z0-9]/.test(text)) throw new HttpError(400, `${key}: enter the column letter (e.g. BZ) or the REPORT heading name.`);
+  if (!/^[\w\s%₹/().#&+:'",\-@*]+$/u.test(text)) throw new HttpError(400, `${key}: use only normal characters in the heading name (letters, digits, %, ₹, /, ( ), -, .).`);
   return text;
 }
 /** Settings payload: bina login (ya non-admin) ke email SMTP secrets kabhi mat bhejo. */
@@ -759,7 +759,7 @@ async function tgPump() {
     }
   } finally { tgBusy = false; }
 }
-const TG_ROUTE_LABELS = { tagRequest: '🏷️ Tag request (naya / status)', lowStock: '📉 Low stock alert', zeroDay: '🟡 Zero-issuance din', agentAnomaly: '🚨 Agent anomaly', tlAnomaly: '🚨 TL anomaly', smartAlert: '🧠 Smart alert', midMonth: '📅 Mid-month report', dailyDigest: '🗞️ Daily digest', monthlyReport: '📊 Monthly report', backupReminder: '💾 Backup reminder' };
+const TG_ROUTE_LABELS = { tagRequest: '🏷️ Tag request (new / status)', lowStock: '📉 Low stock alert', zeroDay: '🟡 Zero-issuance din', agentAnomaly: '🚨 Agent anomaly', tlAnomaly: '🚨 TL anomaly', smartAlert: '🧠 Smart alert', midMonth: '📅 Mid-month report', dailyDigest: '🗞️ Daily digest', monthlyReport: '📊 Monthly report', backupReminder: '💾 Backup reminder' };
 function tgAutoAllowed(rk) { try { const a = tgStore().tgAuto; return !!(a && a.enabled === true && a.routes && a.routes[rk] === true); } catch { return false; } }
 function telegramNotify(item, force) {
   try {
@@ -791,7 +791,7 @@ function tgStore() {
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
   const c = tgCfg();
-  if (!c.token || !c.chats.length) return { ok: false, error: 'Render me TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID set nahi hai' };
+  if (!c.token || !c.chats.length) return { ok: false, error: 'TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is not set in Render' };
   const plain = String(text || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   let err = '';
   for (const chat of c.chats) {
@@ -1079,7 +1079,7 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
   if (!url0 || !secret0) {
     await Promise.race([counts, new Promise((r) => setTimeout(r, 9000))]);
     assignImport();
-    out.unavailableAS = 'Apps Script connect nahi hai';
+    out.unavailableAS = 'Apps Script is not connected';
     items.forEach((it) => { out.tabs[it.key] = { tab: it.tab, changedMs: it.gvizMs || 0, gvizOnly: true, importAt: it.importAt || '', importFrom: it.importFrom || '' }; });
     return out;
   }
@@ -1096,7 +1096,7 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
       (r.tabs || []).forEach((t) => { const it = mine.find((i) => i.tab === t.tab); if (it) { if (!t.error) t.changedMs = trackSheetRows(`${src}|${t.tab}`, t); out.tabs[it.key] = t; } });
     } catch (err) {
       const m = String((err && err.message) || err);
-      out.files[src] = { error: /unknown action/i.test(m) ? 'Apps Script purana hai — google-apps-script/Code.gs (v3.73) dobara paste karke New version deploy karein.' : m.slice(0, 220) };
+      out.files[src] = { error: /unknown action/i.test(m) ? 'Apps Script is outdated — paste google-apps-script/Code.gs (v3.73) again and deploy a New version.' : m.slice(0, 220) };
     }
   }));
   // 🛡️ v3.125.463 — pehle gviz + import-log (tez). Sab items ka exact import time mil gaya to Apps Script ka intezaar nahi (wo peeche chalta rahega)
@@ -1139,7 +1139,7 @@ function visitorNameFor(ip, given) {
 function notifyVisitorOpened(entry, who, ip, late) {
   try {
     recordNotification({ type: 'activity', title: who ? `👤 ${who} ne Tag Request form open kiya` : '🔗 Employee Tag Request link opened',
-      body: who ? `${who} abhi Employee Tag Request form par hai${late ? ' (naam form me likha)' : ''}. Admin Notifications → Employee link activity me status dekho.` : 'A visitor opened the public Employee Tag Request link. Open Admin Notifications → Employee link activity to see status and page preview.',
+      body: who ? `${who} is on the Employee Tag Request form right now${late ? ' (naam form me likha)' : ''}. Check the status in Admin Notifications → Employee link activity.` : 'A visitor opened the public Employee Tag Request link. Open Admin Notifications → Employee link activity to see status and page preview.',
       target: 'admin', routeKey: 'tagRequest', meta: { publicSessionId: entry.sessionId, publicLink: true, employeeName: who || '', ip: ip || '', link: '#/tagRequest?view=requests' } });
   } catch { /* notification must not block public form */ }
 }
@@ -1771,7 +1771,7 @@ const memTimer = setInterval(() => {
     if (after < MEM_HARD_MB) return;
   }
   if (mb >= MEM_HARD_MB) {
-    console.error(`🛡️ memory guard: RSS ${mb} MB (${memBreakdown()}) ≥ ${MEM_HARD_MB} MB — clean restart (OOM / 502 se bachne ke liye). Data durable storage me hai.`);
+    console.error(`🛡️ memory guard: RSS ${mb} MB (${memBreakdown()}) ≥ ${MEM_HARD_MB} MB — clean restart (to avoid OOM / 502). Data is in durable storage.`);
     // pending durable saves (settings / personal links) restart me kho na jaayein — max 8 s flush, phir exit
     Promise.race([ (sheetsStore && sheetsStore.drain ? sheetsStore.drain() : Promise.resolve()).catch(() => {}), new Promise((r) => setTimeout(r, 8000)) ]).finally(() => process.exit(1));
   } else if ((heap >= MEM_HEAP_SOFT_MB || mb >= MEM_SOFT_MB + 40) && Date.now() - memGuard.lastSoftAt > 120000) {
@@ -2221,7 +2221,7 @@ async function gvApiReport(from, to, settings, tokens) {
   tokens = Array.isArray(tokens) ? tokens : [];
   const nrm = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const secret = process.env.GV_API_SECRET;
-  if (!secret) throw new HttpError(400, 'GV_API_SECRET Render env var set nahi hai.');
+  if (!secret) throw new HttpError(400, 'The GV_API_SECRET Render env var is not set.');
   const days = [];
   // ±1 din extra fetch: API kabhi pichhle din ke records report_date me de deti hai — final filter date_added (00:00:00–23:59:59) par hota hai.
   const fromX = new Date(`${from}T00:00:00Z`); fromX.setUTCDate(fromX.getUTCDate() - 1);
@@ -2924,7 +2924,7 @@ function vapidPublicPoint(keyObject) {
   const jwk = keyObject.export({ format: 'jwk' });
   const x = Buffer.from(String(jwk.x || ''), 'base64url');
   const y = Buffer.from(String(jwk.y || ''), 'base64url');
-  if (jwk.kty !== 'EC' || jwk.crv !== 'P-256' || x.length !== 32 || y.length !== 32) throw new Error('VAPID keypair P-256 (prime256v1) nahi hai');
+  if (jwk.kty !== 'EC' || jwk.crv !== 'P-256' || x.length !== 32 || y.length !== 32) throw new Error('The VAPID keypair is not P-256 (prime256v1)');
   return Buffer.concat([Buffer.from([4]), x, y]).toString('base64url');
 }
 /** Private key dono roop me accept karo: hamara internal PKCS8 DER, YA web-push tool
@@ -3004,7 +3004,7 @@ async function loadVapid() {
       // Healed (65-byte raw point) copy file me bhi wapas likho — warna har boot par heal hota rahega.
       if (j.publicKey !== vapidKeys.publicKey) writeVapidFile();
       // Boot block mat karo: Apps Script store 'notify' writes ko 4s batch karta hai aur us timer ko
-      // unref kar deta hai — await karne par server listen se pehle hi process exit ho jaata tha.
+      // unref kar deta hai — await karne par server listen se already process exit ho jaata tha.
       void saveVapidDurable();
       return;
     }
@@ -3059,17 +3059,17 @@ function classifyPushFailure(status, error) {
  * trial karne ki zaroorat nahi. /api/health me bhi dikhta hai.
  */
 function vapidSelfTest() {
-  if (!vapidKeys) return { ok: false, error: 'VAPID keys load nahi hui' };
+  if (!vapidKeys) return { ok: false, error: 'The VAPID keys did not load' };
   const endpoint = 'https://fcm.googleapis.com/fcm/send/selftest';
   try {
     const bytes = Buffer.from(vapidKeys.publicKey, 'base64url');
     if (bytes.length !== 65 || bytes[0] !== 4) throw new Error(`public key ${bytes.length} bytes ki hai — browser/push service 65-byte raw point (0x04||X||Y) maangte hain`);
     const [h, p, s] = vapidJwt(endpoint).split('.');
     const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: bytes.subarray(1, 33).toString('base64url'), y: bytes.subarray(33, 65).toString('base64url') }, format: 'jwk' });
-    if (!crypto.verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url'))) throw new Error('JWT apni hi public key se verify nahi hua (keypair corrupt)');
+    if (!crypto.verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url'))) throw new Error('The JWT did not verify against its own public key (keypair corrupt)');
     const claims = JSON.parse(Buffer.from(p, 'base64url').toString());
-    if (claims.aud !== 'https://fcm.googleapis.com') throw new Error('JWT ka aud claim push service origin nahi hai');
-    if (!/^(mailto:|https:)/.test(claims.sub)) throw new Error(`JWT ka sub claim mailto:/https: hona chahiye, mila: ${claims.sub}`);
+    if (claims.aud !== 'https://fcm.googleapis.com') throw new Error('The JWT aud claim is not the push service origin');
+    if (!/^(mailto:|https:)/.test(claims.sub)) throw new Error(`The JWT sub claim must be mailto:/https:, got: ${claims.sub}`);
     if (/localhost|\.local$/i.test(claims.sub)) throw new Error(`sub claim "${claims.sub}" localhost jaisa hai — FCM/Apple ise 403 BadJwtToken dete hain (VAPID_SUBJECT env set karo)`);
     const headers = vapidHeaders(endpoint, pushAuthScheme);
     if (pushAuthScheme === 'legacy' && !headers['Crypto-Key']) throw new Error('legacy scheme me Crypto-Key header missing');
@@ -3265,7 +3265,7 @@ function tagBackupRestore() {
   const merged = mergeMissingTagRequests(missing, { addressBook: bk.addressBook });
   if (merged.added.length) {
     try {
-      recordNotification({ type: 'settings', title: `🛡️ ${merged.added.length} tag request(s) backup se wapas aayi`, body: `Live list me kam thi — doosri backup copy se id-wise merge ki gayi (${merged.added.map(tagReqKeyOf).slice(0, 8).map((id) => `#${id}`).join(', ')}). Kuch delete nahi hua.`, target: 'admin', meta: { source: 'tagdata-backup', link: '#/tagRequest?view=requests' } });
+      recordNotification({ type: 'settings', title: `🛡️ ${merged.added.length} tag request(s) restored from backup`, body: `Missing from the live list — merged id-wise from another backup copy (${merged.added.map(tagReqKeyOf).slice(0, 8).map((id) => `#${id}`).join(', ')}). Kuch delete nahi hua.`, target: 'admin', meta: { source: 'tagdata-backup', link: '#/tagRequest?view=requests' } });
     } catch { /* optional */ }
   }
   console.warn(`🛡️ tag data backup: ${merged.added.length} request + ${merged.addresses} address wapas merge.`);
@@ -3299,7 +3299,7 @@ async function tagReqStorageWorkspace() {
  */
 async function tagReqHistorySaves({ limit = 6, includeValues = false } = {}) {
   if (!sheetsStore || typeof sheetsStore.history !== 'function' || typeof sheetsStore.groupSnapshots !== 'function') {
-    throw new HttpError(400, 'Tag Request recovery sirf Google Sheet storage (Apps Script backend) ke saath chalti hai — Settings → ☁️ Storage & backup → ⏪ Purana data wapas lao dekho.');
+    throw new HttpError(400, 'Tag Request recovery works only with Google Sheet storage (Apps Script backend) — see Settings → ☁️ Storage & backup → ⏪ Restore old data.');
   }
   const hist = await sheetsStore.history();
   const all = sheetsStore.groupSnapshots(hist.entries || []);
@@ -3329,7 +3329,7 @@ async function tagReqHistorySaves({ limit = 6, includeValues = false } = {}) {
         firstErr = firstErr || (/decrypt/i.test(err.message) ? 'isse alag secret se encrypt hua tha (decrypt nahi hua)' : String(err.message || err));
       }
     }
-    if (!bestWs) { out.unavailable = firstErr || 'notify record padha nahi ja saka'; saves.push(out); continue; }
+    if (!bestWs) { out.unavailable = firstErr || 'notify record could not be read'; saves.push(out); continue; }
     const missing = tagReqMissing(live, bestList);
     out.found = bestList.length;
     out.missing = missing.length;
@@ -3426,7 +3426,7 @@ async function pushRequest(sub, body, scheme) {
 }
 async function deliverPush(sub, data) {
   if (!vapidKeys) return { ok: false, status: 0, error: 'VAPID keys not loaded', kind: 'config' };
-  // Subscription kis VAPID key se bani thi? Key rotate ho gayi ho to request bhejne se pehle hi
+  // Subscription kis VAPID key se bani thi? Key rotate ho gayi ho to request bhejne se already
   // bata do — push service ka 403 guess karne ki zaroorat nahi (device khud re-subscribe karega).
   if (sub.vapid && sub.vapid !== vapidKeys.publicKey) {
     return { ok: false, status: 0, error: 'subscription purani VAPID key se bani hai (key rotate hui) — device re-subscribe karega', kind: 'mismatch' };
@@ -3469,11 +3469,11 @@ function handlePushResult(sub, result, extra) {
   const transient = kind === 'transient' || !!result.transient;
   const dead = !transient && (kind === 'mismatch' || PUSH_DEAD_STATUS.has(result.status));
   const config = !transient && !dead;
-  const verdict = dead ? 'subscription drop (device re-subscribe karega)' : config ? 'SERVER CONFIG problem — subscription rakhi gayi' : 'transient, subscription kept';
+  const verdict = dead ? 'subscription drop (device re-subscribe karega)' : config ? 'SERVER CONFIG problem — subscription kept' : 'transient, subscription kept';
   console.warn(`push delivery failed: status ${result.status || 'network'} · ${host} · ${sub.username || '?'}${extra && extra.type ? ` · ${extra.type}` : ''} · scheme ${result.scheme || pushAuthScheme} · ${result.error || ''} — ${verdict}`);
   logPushEvent({ username: sub.username, host, status: result.status, ok: false, error: String(result.error || '').slice(0, 200), dead, config, scheme: result.scheme || pushAuthScheme, ...extra });
   if (config) {
-    pushConfigError = { status: result.status, error: String(result.error || '').slice(0, 300), host, at: new Date().toISOString(), hint: 'Push service ne VAPID auth reject ki. /api/health ka push.selfTest dekho; zaroorat ho to VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env set karo.' };
+    pushConfigError = { status: result.status, error: String(result.error || '').slice(0, 300), host, at: new Date().toISOString(), hint: 'The push service rejected VAPID auth. Check push.selfTest in /api/health; if needed, set the VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars.' };
     if (!db.notify || typeof db.notify !== 'object') db.notify = { items: [], watch: {}, push: [] };
     db.notify.pushHealth = pushConfigError;
   } else if (pushConfigError && db.notify) {
@@ -3503,8 +3503,8 @@ function pruneStalePushSubs() {
 function pushHealth() {
   const selfTest = vapidSelfTest();
   const warnings = [];
-  if (!vapidKeys) warnings.push('VAPID keypair load nahi hui — mobile push band hai.');
-  else if (!vapidDurable) warnings.push('VAPID keys sirf temporary container disk par hain — deploy/restart par phone push toot jaayenge. VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env set karo.');
+  if (!vapidKeys) warnings.push('The VAPID keypair did not load — mobile push is off.');
+  else if (!vapidDurable) warnings.push('The VAPID keys exist only on the temporary container disk — phone push will break on deploy/restart. Set the VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars.');
   if (!selfTest.ok) warnings.push(`VAPID self-test fail: ${selfTest.error}`);
   if (pushConfigError) warnings.push(`Push service ne delivery reject ki (${pushConfigError.status}): ${pushConfigError.error}`);
   return {
@@ -3752,7 +3752,7 @@ function digestPayload({ dateKey, ff, gv, daily, stock }) {
       lines.push(`VC4 cover ≈ ${Math.round(cover)} din ${emo}`);
     }
   }
-  if (!lines.length) lines.push('Abhi tak koi fresh sheet data nahi mila — sheet update hote hi kal ye digest sahi numbers dikhayega.');
+  if (!lines.length) lines.push('No fresh sheet data yet — this digest will show correct numbers tomorrow once the sheet updates.');
   return { summary, lines, latest: { ff: ff || null, gv: gv || null }, stock: stock || null };
 }
 /** Current stock total + class split from one inventory tab (one gviz group-by query). */
@@ -3788,7 +3788,7 @@ const registryTabParams = (ar) => (/^\d+$/.test(String(ar.gid ?? '')) ? { gid: S
 const idNorm = (v) => String(v === null || v === undefined ? '' : v).replace(/\.0+$/, '').replace(/\s+/g, '').toUpperCase();
 async function buildNewIds() {
   const s = db.settings || {}, e = s.eir || {}, ar = s.agentRegistry || {};
-  if (!registryTabOk(ar)) throw new Error('Settings → Agent master (Sheet4) ka link / gid (ya tab name) set karo.');
+  if (!registryTabOk(ar)) throw new Error('Set the link / gid (or tab name) of the Agent master (Sheet4) in Settings.');
   const idCol = colLetter(ar.idCol, 'A'), legacyCol = colLetter(ar.legacyCol, ''), cols = [...new Set([idCol, legacyCol].filter(Boolean))];
   const regQ = new URLSearchParams({ id: ar.sheetId, ...registryTabParams(ar), headers: '1', tq: `select ${cols.join(', ')} limit 60000` });
   const eirSheet = s.eirSheet || e.sheet || 'EIR';
@@ -3846,7 +3846,7 @@ const colIndex = (l) => String(l || '').toUpperCase().split('').reduce((n, ch) =
 /** Sheet4 mobile cell → clean 10-digit (or ''). */
 const regMobile = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, '').slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : ''; };
 async function registryRowsViaCsv(ar, L) {
-  if (!/^\d+$/.test(String(ar.gid ?? ''))) throw new Error('gid nahi — tab name se gviz');
+  if (!/^\d+$/.test(String(ar.gid ?? ''))) throw new Error('no gid — gviz by tab name');
   const url = `${GVIZ_BASE}/spreadsheets/d/${String(ar.sheetId).replace(/[^A-Za-z0-9_-]/g, '')}/export?format=csv&gid=${encodeURIComponent(String(ar.gid))}`;
   const out = await fetchUpstream(url);
   if (out.status < 200 || out.status >= 300 || /^\s*<(!doctype|html)/i.test(out.body)) throw new Error(`CSV export HTTP ${out.status}`);
@@ -3856,7 +3856,7 @@ async function registryRowsViaCsv(ar, L) {
 }
 async function loadRegistryFull(fresh) {
   const ar = (db.settings || {}).agentRegistry || {};
-  if (!registryTabOk(ar)) throw new Error('Settings → Agent master (Sheet4) ka link / gid (ya tab name) set karo.');
+  if (!registryTabOk(ar)) throw new Error('Set the link / gid (or tab name) of the Agent master (Sheet4) in Settings.');
   const L = [colLetter(ar.idCol, 'A'), colLetter(ar.legacyCol, 'B'), colLetter(ar.nameCol, 'C'), colLetter(ar.tlIdCol, 'D'), colLetter(ar.tlNameCol, 'E'), colLetter(ar.assistCol, 'M'), colLetter(ar.mobCol, 'H')];
   const key = JSON.stringify([ar.sheetId, ar.gid, ar.tab, L]);
   if (!fresh && regFullState.rows && regFullState.key === key && Date.now() - regFullState.at < 10 * 60e3) return regFullState.rows;
@@ -3929,7 +3929,7 @@ async function mcPages(sheetId, sheet, select, where, onRows, label) {
 async function buildMultiCustomer() {
   const s = db.settings || {}, e = s.eir || {};
   const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
-  if (!sheetId) throw new Error('Main sheet set nahi hai.');
+  if (!sheetId) throw new Error('Main sheet is not set.');
   const sheet = s.eirSheet || e.sheet || 'EIR';
   const C = mcCols();
   const gvMasterId = String(e.gvMasterId || '5845036');
@@ -4128,9 +4128,9 @@ async function scanInfoServer(codes) {
     else if (st) {
       const gvA = st.gvAgent || '', mapIn = st.mapIn || '';
       const ffMapped = !!st.agent, gvMapped = mapIn === 'gv' || mapIn === 'both';
-      const where = !mapIn ? '' : mapIn === 'both' ? 'FF + GV dono me map' : mapIn === 'ff' ? 'FF StockDataa me map' : mapIn === 'gv' ? `GV Tag Assignment me map${gvA ? ' (' + gvA + ')' : ''}` : 'Office stock (kisi agent me map nahi)';
+      const where = !mapIn ? '' : mapIn === 'both' ? 'FF + GV dono me map' : mapIn === 'ff' ? 'FF StockDataa me map' : mapIn === 'gv' ? `GV Tag Assignment me map${gvA ? ' (' + gvA + ')' : ''}` : 'Office stock (not mapped to any agent)';
       info = { k: ffMapped || gvMapped ? 'st' : 'bc', label: ffMapped || gvMapped ? '📦 Agent stock' : '🏢 Master / BC stock', cls: st.cls, agent: st.agent || (gvMapped ? gvA : '') || st.inventory || '', agentId: st.agentId || (gvMapped ? st.gvAgentId || '' : ''), tl: st.tl || (gvMapped ? st.gvTl || '' : ''), date: st.agentAt || st.bcAt || '', ch: mapIn === 'both' ? 'FF+GV' : mapIn === 'gv' ? 'GV' : mapIn === 'ff' ? 'FF' : '', note: where };
-    } else info = { k: 'nf', label: '❓ Not found', cls: '', agent: '', agentId: '', tl: '', date: '', ch: '', note: 'Stock aur EIR dono me nahi mila' };
+    } else info = { k: 'nf', label: '❓ Not found', cls: '', agent: '', agentId: '', tl: '', date: '', ch: '', note: 'Not found in either Stock or EIR' };
     info.tagId = tagOf[i] || '';
     const d = disp && disp[i];
     if (d) { const parts = []; ['ff', 'gv'].forEach((ch) => (d[ch] || []).slice(0, 1).forEach((e) => parts.push(`${parts.length || (d.ff && d.ff.length && d.gv && d.gv.length) ? ch.toUpperCase() + ' · ' : ''}${e.date ? String(e.date).slice(0, 10) : ''} ${e.agent || ''}${e.agentId ? ' (' + e.agentId + ')' : ''}`.trim()))); info.dispatch = parts.join(' | '); } else info.dispatch = '';
@@ -4237,8 +4237,8 @@ async function withLedgerLetters(src, fn) {
 }
 const ledgerErrText = (src, err) => {
   const msg = String((err && err.message) || err);
-  return /\b40[13]\b/.test(msg) ? `${src.label}: sheet PRIVATE hai (Google ${/401/.test(msg) ? 401 : 403}) — Share → General access → "Anyone with the link" → Viewer karo`
-    : /\b404\b/.test(msg) ? `${src.label}: sheet / gid nahi mila (404) — link check karo`
+  return /\b40[13]\b/.test(msg) ? `${src.label}: sheet PRIVATE hai (Google ${/401/.test(msg) ? 401 : 403}) — Set Share → General access → "Anyone with the link" → Viewer`
+    : /\b404\b/.test(msg) ? `${src.label}: sheet / gid not found (404) — check the link`
     : /429|rate|limit/i.test(msg) ? `${src.label}: Google Sheets rate-limit (429) — thodi der baad khud retry hoga`
     : `${src.label}: ${msg.slice(0, 160)}`;
 };
@@ -4937,7 +4937,7 @@ async function stockSnapSave(gz) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
   const b64 = gz.toString('base64');
   const parts = []; for (let i = 0; i < b64.length; i += SNAP_CHUNK) parts.push(b64.slice(i, i + SNAP_CHUNK));
-  if (parts.length > 600) { console.warn(`stock snapshot: ${Math.round(b64.length / 1048576)} MB — sheet ke liye bada, sirf /tmp`); return; }
+  if (parts.length > 600) { console.warn(`stock snapshot: ${Math.round(b64.length / 1048576)} MB — too large for the sheet, /tmp only`); return; }
   const prevN = stockSnapLastParts;
   // pehle data rows (20 ek call me), phir header — beech me crash ho to purana header naye adhure data ko point na kare
   try {
@@ -5094,7 +5094,7 @@ const mappingJobs = createMappingJobs({
   sheetIdFrom,
   makeSheetStore: () => {
     const url0 = (process.env.APPS_SCRIPT_URL || '').trim(), secret0 = (process.env.APPS_SCRIPT_SECRET || '').trim();
-    if (!url0 || !secret0) throw new Error('Apps Script connect nahi hai (APPS_SCRIPT_URL / SECRET).');
+    if (!url0 || !secret0) throw new Error('Apps Script is not connected (APPS_SCRIPT_URL / SECRET).');
     const store = new AppsScriptStore({ url: url0, secret: secret0 });
     store.timeoutMs = 55000; store.attempts = 2; store.label = 'Google Sheet';
     return store;
@@ -5209,7 +5209,7 @@ async function tihLoadBook(force) {
   tihBookState.promise = (async () => {
     const ar = (db.settings || {}).agentRegistry || {};
     const sid = String(ar.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
-    if (!sid) throw new Error('Agent master sheet link set nahi');
+    if (!sid) throw new Error('Agent master sheet link is not set');
     const csv = async (gid) => {
       const out = await fetchUpstream(`${GVIZ_BASE}/spreadsheets/d/${sid}/export?format=csv&gid=${encodeURIComponent(String(gid))}`);
       if (out.status < 200 || out.status >= 300 || /^\s*<(!doctype|html)/i.test(out.body)) throw new Error(`CSV HTTP ${out.status}`);
@@ -5302,7 +5302,7 @@ async function complaintsMailTick() {
     const plan = planComplaintMails({ rows, cfg, state: st, now: Date.now() });
     if (!plan.length) return;
     const base = { ...(db.settings.email || {}) };
-    if (!resolveProviders({ ...base, to: 'x@x.x' }).length) { complaintsMailRun.lastErr = 'Email provider configure nahi — Settings → Features → Email.'; return; }
+    if (!resolveProviders({ ...base, to: 'x@x.x' }).length) { complaintsMailRun.lastErr = 'Email provider is not configured — Settings → Features → Email.'; return; }
     for (const m of plan) {
       try {
         let attachments = [], attachNote = '';
@@ -5410,12 +5410,12 @@ const mappingStock = (() => {
   }
   function resolve(ix, item) {
     const node = ffNode(ix);
-    if (!node) return { rows: [], error: 'StockDataa index abhi ready nahi.' };
+    if (!node) return { rows: [], error: 'The StockDataa index is not ready yet.' };
     const type = item.type === 'range' || (item.first && item.last) ? 'range' : (item.tagId ? 'tagId' : 'barcode');
     if (type === 'range') {
       const from = String(item.first || '').trim(), to = String(item.last || '').trim();
       if (!from || !to) return { rows: [], error: 'First / Last barcode required.' };
-      if (compareBarcode(from, to) > 0) return { rows: [], error: 'First barcode last se bada hai.' };
+      if (compareBarcode(from, to) > 0) return { rows: [], error: 'The first barcode is larger than the last.' };
       const a = parseBarcode(from), b = parseBarcode(to);
       const sidx = stockSerialIndex(ix);
       let rows = [];
@@ -5446,7 +5446,7 @@ const mappingStock = (() => {
     let ix = await stockAgeIndex(!!fresh);
     // FF scan fail (Google rate limit etc.) aur koi purani copy nahi → saaf error (0 rows "nahi mila" jaisa galat nahi)
     if (ffFailed(ix) && !fresh) ix = await stockAgeIndex(true);   // koi copy hi nahi → banao (gviz layer khud cooldown ka intezaar karti hai)
-    if (ffFailed(ix)) { const e = new Error(`StockDataa index nahi bana: ${String(ix.errors.ff).slice(0, 200)}`); e.status = 502; throw e; }
+    if (ffFailed(ix)) { const e = new Error(`The StockDataa index was not built: ${String(ix.errors.ff).slice(0, 200)}`); e.status = 502; throw e; }
     const out = items.map((item, index) => ({ index, ...resolve(ix, item) }));
     return { results: out, meta: { rows: ix && ix.ff ? rowCount(ix.ff) : 0, ageSec: stockAgeState.at ? Math.round((Date.now() - stockAgeState.at) / 1000) : null, refreshed: !!fresh } };
   }
@@ -5469,7 +5469,7 @@ async function buildOfficeDispatched() {
   // StockDataa ke saare rows pehle se stock index me (memory / snapshot) — Google par naya heavy query nahi.
   officeDispState.phase = 'stock'; officeDispState.t0 = Date.now();
   const sidx = await stockAgeIndexWithin(60e3, false);
-  if (!sidx || !sidx.ff || (sidx.errors && sidx.errors.ff)) throw new Error('StockDataa index abhi ready nahi — thodi der baad try karo');
+  if (!sidx || !sidx.ff || (sidx.errors && sidx.errors.ff)) throw new Error('The StockDataa index is not ready yet — try again in a while');
   // Site jise "Office stock" kehti hai wahi: StockDataa me agent blank / Not assigned AUR GV Tag Assignment me bhi kisi agent par nahi
   // (sirf agent-blank lene par GV ko diye tags bhi office me gin jaate the — GV tags FF StockDataa me blank agent ke saath hote hain).
   const office = [];
@@ -5481,7 +5481,7 @@ async function buildOfficeDispatched() {
   officeDispState.officeRows = office.length;
   officeDispState.phase = 'ledger'; console.log(`🟧 office-dispatched: StockDataa office rows ${office.length} (${Math.round((Date.now() - officeDispState.t0) / 1000)}s) — ledger index…`);
   const index = await ledgerIndex(false);
-  if (!index) throw new Error('Dispatch ledger abhi ready nahi — thodi der baad try karo');
+  if (!index) throw new Error('The dispatch ledger is not ready yet — try again in a while');
   const rows = [];
   // 🛡️ v3.125.408 — sheet ki galat/adhoori rows (end < start, alag prefix, 10 lakh wali range, qty se bahut badi range, pending/cancel/return)
   // pehle poore stock ko "dispatched" dikha deti thi. Sirf wahi range jo QNT se match karti ho (±5) aur exact (approx nahi) maani jaati hai.
@@ -5890,8 +5890,8 @@ function robotInsights(rows) {
   push(`rr:${last}`, `⚡ Run-rate ${rbFmt(rate)}/din · andaaza ${rbFmt(exp)}`, [
     `VC4 ${rbFmt(all.vc4 / Math.max(1, lastDay))}/din · VC20 ${rbFmt(all.vc20 / Math.max(1, lastDay))}/din · VC5+ ${rbFmt(all.vc5 / Math.max(1, lastDay))}/din`,
     `FF ${rbFmt(tot.ff.cur / Math.max(1, lastDay))}/din · GV ${rbFmt(tot.gv.cur / Math.max(1, lastDay))}/din`,
-    `Is mahine ab tak ${rbFmt(all.cur)} · andaaza ${rbFmt(exp)}${g !== null ? ` (last month ${rbFmt(prevFull)}, ${rbPct(g)})` : ''}`,
-    prevSame ? `Pichle mahine ${lastDay} tareekh tak ${rbFmt(prevSame)} the — ${rbPct(((all.cur - prevSame) / prevSame) * 100)}` : ''
+    `This month so far ${rbFmt(all.cur)} · andaaza ${rbFmt(exp)}${g !== null ? ` (last month ${rbFmt(prevFull)}, ${rbPct(g)})` : ''}`,
+    prevSame ? `Last month ${lastDay} tareekh tak ${rbFmt(prevSame)} the — ${rbPct(((all.cur - prevSame) / prevSame) * 100)}` : ''
   ]);
   // 3) high growth / de-growth agents (pichle mahine ke isi din tak se)
   // 🔎 v3.125.149 — kyon hua? (wajah): kitne din kaam kiya, kaunsi class badli, kab se band
@@ -5905,7 +5905,7 @@ function robotInsights(rows) {
     if (dl && Math.abs(dl[1]) >= 5) why.push(`${dl[0]} ${dl[1] > 0 ? '+' : ''}${rbFmt(dl[1])} (sabse bada farak)`);
     const ds = [...a.days.keys()].filter((d) => a.days.get(d) > 0).sort(), ld = ds[ds.length - 1];
     if (ld && ld < last) { const gap = Math.round((Date.parse(last) - Date.parse(ld)) / 864e5); if (gap >= 2) why.push(`${gap} din se 0 (aakhri ${rbLbl(ld)})`); }
-    try { const st = stockAgeState.index && stockAgeState.index[a.ch]; if (st && st.agents) { for (const n of st.agents.values()) if (String(n.n || '').trim().toUpperCase() === a.name.trim().toUpperCase()) { const t = (n.t[0] || 0) + (n.t[1] || 0); if (t === 0) why.push('stock 0 hai'); else if (a.cur && t / (a.cur / Math.max(1, lastDay)) < 3) why.push(`stock kam (${t})`); break; } } } catch { /* ignore */ }
+    try { const st = stockAgeState.index && stockAgeState.index[a.ch]; if (st && st.agents) { for (const n of st.agents.values()) if (String(n.n || '').trim().toUpperCase() === a.name.trim().toUpperCase()) { const t = (n.t[0] || 0) + (n.t[1] || 0); if (t === 0) why.push('stock is 0'); else if (a.cur && t / (a.cur / Math.max(1, lastDay)) < 3) why.push(`stock kam (${t})`); break; } } } catch { /* ignore */ }
     return why.length ? `   🔎 ${why.slice(0, 3).join(' · ')}` : '';
   };
   const gr = A.filter((a) => a.prevSame >= 10 && a.cur >= 5).map((a) => ({ a, g: ((a.cur - a.prevSame) / a.prevSame) * 100 }));
@@ -5936,7 +5936,7 @@ function robotInsights(rows) {
   const bestCur = curDays.sort((x, y) => y[1] - x[1])[0];
   if (bestCur && bestCur[0] === last && curDays.length > 2) {
     const allBest = Math.max(...[...site.entries()].filter(([d]) => d !== last).map(([, v]) => v), 0);
-    push(`best:${last}`, site.get(last) > allBest ? `🏅 Record din! ${rbFmt(site.get(last))} tags` : `📅 Is mahine ka best din: ${rbLbl(last)}`, [`${rbLbl(last)} ko ${rbFmt(site.get(last))} tags${site.get(last) > allBest ? ` — pichla best ${rbFmt(allBest)}` : ''}`]);
+    push(`best:${last}`, site.get(last) > allBest ? `🏅 Record din! ${rbFmt(site.get(last))} tags` : `📅 Best day of this month: ${rbLbl(last)}`, [`${rbLbl(last)} ko ${rbFmt(site.get(last))} tags${site.get(last) > allBest ? ` — pichla best ${rbFmt(allBest)}` : ''}`]);
   }
   // 7) agent record (apna best din) + milestones + comeback + naya agent
   const rec = [], mile = [], back = [], fresh = [];
@@ -5957,7 +5957,7 @@ function robotInsights(rows) {
   if (ina.length && lastDay >= 3) push(`inactive:${last}`, `😴 ${ina.length} agents is month 0 par`, ina.slice(0, 5).map((x) => line(x, `last month ${rbFmt(x.prev)}`)), '#/performance');
   // 9) site milestone
   const SM = [1000, 2000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000].filter((x) => all.cur >= x).pop();
-  if (SM) push(`smile:${cur}:${SM}`, `🎯 Is mahine ${rbFmt(SM)} tags paar!`, [`Ab tak ${rbFmt(all.cur)} · FF ${rbFmt(tot.ff.cur)} · GV ${rbFmt(tot.gv.cur)}`]);
+  if (SM) push(`smile:${cur}:${SM}`, `🎯 This month ${rbFmt(SM)} tags paar!`, [`Ab tak ${rbFmt(all.cur)} · FF ${rbFmt(tot.ff.cur)} · GV ${rbFmt(tot.gv.cur)}`]);
   // 10) FF vs GV (roz ek)
   push(`ffgv:${last}`, `⚔️ FF ${rbFmt(tot.ff.cur)} vs GV ${rbFmt(tot.gv.cur)}`, [`VC4: FF ${rbFmt(tot.ff.vc4)} / GV ${rbFmt(tot.gv.vc4)}`, `VC20: FF ${rbFmt(tot.ff.vc20)} / GV ${rbFmt(tot.gv.vc20)}`, `VC5+: FF ${rbFmt(tot.ff.vc5)} / GV ${rbFmt(tot.gv.vc5)}`]);
   // ================= v3.125.140 — 100+ roz: spotlight, stock, class-wise, hafta, TL-wise =================
@@ -5977,14 +5977,14 @@ function robotInsights(rows) {
   spot.forEach((a, i) => {
     const st = stockOf(a), r = rateOf(a), g = a.prevSame ? ((a.cur - a.prevSame) / a.prevSame) * 100 : null;
     push(`spot:${last}:${a.ch}:${a.name}`, `👤 #${i + 1} ${a.name}${tlOf(a)} · ${chS(a.ch)}`, [
-      `Is mahine ${rbFmt(a.cur)} tags — VC4 ${rbFmt(a.vc4)} · VC20 ${rbFmt(a.vc20)} · VC5+ ${rbFmt(a.vc5)}`,
+      `This month ${rbFmt(a.cur)} tags — VC4 ${rbFmt(a.vc4)} · VC20 ${rbFmt(a.vc20)} · VC5+ ${rbFmt(a.vc5)}`,
       `Run-rate ${r.toFixed(1)}/din · andaaza ${rbFmt(r * dim)}${g !== null ? ` · last month isi din tak ${rbFmt(a.prevSame)} (${rbPct(g)})` : ''}`,
       st ? `📦 Stock ${rbFmt(st.t)} (VC4/20 ${rbFmt(st.core)} · VC5+ ${rbFmt(st.comm)})${r > 0 ? ` · ~${Math.round(st.t / r)} din ka` : ''}${st.old ? ` · sabse purana ${st.old} din` : ''}` : '',
       `${rbLbl(last)} ko ${rbFmt(a.days.get(last) || 0)} · aakhri tag ${rbLbl(lastTag(a))}`,
       g !== null && Math.abs(g) >= 20 ? whyOf(a).trim() : '',
       (() => { // 💡 sujhaav
         if (st && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} tag bhejo — stock ${Math.max(0, Math.round(st.t / r))} din me khatam`;
-        if (st && st.t === 0 && a.cur) return `💡 Stock 0 — turant dispatch karo (roz ~${rbFmt(r)})`;
+        if (st && st.t === 0 && a.cur) return `💡 Stock is 0 — dispatch immediately (about daily ~${rbFmt(r)})`;
         if (g !== null && g <= -30) return `💡 ${rbPct(g)} neeche — call karke wajah poochho`;
         if (g !== null && g >= 50) return '💡 Zabardast growth — shabaashi do, stock ready rakho';
         return '';
@@ -6012,7 +6012,7 @@ function robotInsights(rows) {
     const big = withSt.slice().sort((x, y) => y.st.t - x.st.t).slice(0, 5);
     if (big.length) push(`stbig:${last}`, `📦 Sabse zyada stock: ${big[0].a.name} (${rbFmt(big[0].st.t)})`, big.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · is month ${rbFmt(x.a.cur)}`)), '#/stock');
     const cover = withSt.filter((x) => rateOf(x.a) >= 1).map((x) => ({ ...x, d: x.st.t / rateOf(x.a) })).filter((x) => x.d < 5).sort((x, y) => x.d - y.d).slice(0, 8);
-    if (cover.length) push(`stlow:${last}`, `⛽ Stock khatam hone wala: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} din)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · roz ${rateOf(x.a).toFixed(1)} · ~${x.d.toFixed(1)} din`)), '#/stock');
+    if (cover.length) push(`stlow:${last}`, `⛽ Stock about to run out: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} din)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · roz ${rateOf(x.a).toFixed(1)} · ~${x.d.toFixed(1)} din`)), '#/stock');
     const zero = A.filter((a) => a.cur >= 10 && (stockOf(a) || { t: -1 }).t === 0).sort((x, y) => y.cur - x.cur).slice(0, 8);
     if (zero.length) push(`stzero:${last}`, `🚫 Issue kar rahe, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `is month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
     const dead = withSt.filter((x) => x.st.t >= 20 && !x.a.cur).sort((x, y) => y.st.t - x.st.t).slice(0, 8);
@@ -6020,7 +6020,7 @@ function robotInsights(rows) {
     const old = withSt.filter((x) => x.st.old >= 60).sort((x, y) => y.st.old - x.st.old).slice(0, 8);
     if (old.length) push(`stold:${last}`, `⏳ Purana stock: ${old[0].a.name} (${old[0].st.old} din)`, old.map((x) => line(x.a, `sabse purana ${x.st.old} din · stock ${rbFmt(x.st.t)}`)), '#/stock');
     const lowUse = withSt.filter((x) => x.st.t >= 30 && x.a.cur > 0 && x.a.cur / x.st.t < 0.1).sort((x, y) => x.a.cur / x.st.t - y.a.cur / y.st.t).slice(0, 8);
-    if (lowUse.length) push(`stslow:${last}`, `🐢 Stock hai, issuance kam: ${lowUse[0].a.name}`, lowUse.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · is month sirf ${rbFmt(x.a.cur)}`)), '#/stock');
+    if (lowUse.length) push(`stslow:${last}`, `🐢 Stock is available, issuance is low: ${lowUse[0].a.name}`, lowUse.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · is month sirf ${rbFmt(x.a.cur)}`)), '#/stock');
     const tlSt = [...tlAgents.entries()].map(([k, L]) => ({ k, name: L[0].tl, ch: L[0].ch, st: L.reduce((m, a) => m + ((stockOf(a) || {}).t || 0), 0), cur: L.reduce((m, a) => m + a.cur, 0) })).filter((x) => x.st).sort((x, y) => y.st - x.st).slice(0, 6);
     if (tlSt.length) push(`sttl:${last}`, `🏬 TL ka stock: ${tlSt[0].name} (${rbFmt(tlSt[0].st)})`, tlSt.map((x) => `• TL ${x.name} · ${chS(x.ch)} — stock ${rbFmt(x.st)} · is month ${rbFmt(x.cur)}`), '#/stock');
   }
@@ -6035,7 +6035,7 @@ function robotInsights(rows) {
   const sumRange = (from, to, ch) => { let n = 0; for (const a of A) if (!ch || a.ch === ch) for (const [d, v] of a.days) if (d > from && d <= to) n += v; return n; };
   const addD = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
   const w1 = sumRange(addD(last, -7), last), w0 = sumRange(addD(last, -14), addD(last, -7));
-  if (w0) push(`week:${last}`, `📆 Pichle 7 din: ${rbFmt(w1)} tags (${rbPct(((w1 - w0) / w0) * 100)})`, [`Usse pehle 7 din: ${rbFmt(w0)}`, `FF ${rbFmt(sumRange(addD(last, -7), last, 'ff'))} · GV ${rbFmt(sumRange(addD(last, -7), last, 'gv'))}`]);
+  if (w0) push(`week:${last}`, `📆 Pichle 7 din: ${rbFmt(w1)} tags (${rbPct(((w1 - w0) / w0) * 100)})`, [`The 7 days before that: ${rbFmt(w0)}`, `FF ${rbFmt(sumRange(addD(last, -7), last, 'ff'))} · GV ${rbFmt(sumRange(addD(last, -7), last, 'gv'))}`]);
   const wk = A.map((a) => { let x = 0, y = 0; for (const [d, v] of a.days) { if (d > addD(last, -7) && d <= last) x += v; else if (d > addD(last, -14) && d <= addD(last, -7)) y += v; } return { a, x, y }; });
   const wUp = wk.filter((z) => z.y >= 5).map((z) => ({ ...z, g: ((z.x - z.y) / z.y) * 100 })).sort((p2, q2) => q2.g - p2.g).slice(0, 5);
   if (wUp.length && wUp[0].g > 0) push(`wkup:${last}`, `📈 Is hafte sabse tez: ${wUp[0].a.name} ${rbPct(wUp[0].g)}`, wUp.map((z) => line(z.a, `${rbFmt(z.y)} → ${rbFmt(z.x)} (${rbPct(z.g)})`)));
@@ -6051,7 +6051,7 @@ function robotInsights(rows) {
   push(`mix:${last}`, `🧮 Class mix: VC4 ${Math.round((all.vc4 / Math.max(1, all.cur)) * 100)}% · VC20 ${Math.round((all.vc20 / Math.max(1, all.cur)) * 100)}% · VC5+ ${Math.round((all.vc5 / Math.max(1, all.cur)) * 100)}%`, [`Commercial (VC20 + VC5+) hissa ${Math.round(shareNow * 100)}%`, `FF: VC4 ${rbFmt(tot.ff.vc4)} · VC20 ${rbFmt(tot.ff.vc20)} · VC5+ ${rbFmt(tot.ff.vc5)}`, `GV: VC4 ${rbFmt(tot.gv.vc4)} · VC20 ${rbFmt(tot.gv.vc20)} · VC5+ ${rbFmt(tot.gv.vc5)}`]);
   // (H) 🎯 andaaza: last month paar karne ke liye roz kitne chahiye
   const left = dim - lastDay;
-  if (prevFull && left > 0) { const need = Math.max(0, prevFull - all.cur); push(`need:${last}`, need ? `🎯 Last month (${rbFmt(prevFull)}) paar karne ko roz ${rbFmt(need / left)} chahiye` : '🎯 Last month ka total paar ho gaya!', [`Abhi ${rbFmt(all.cur)} · ${left} din baaki · abhi ka run-rate ${rbFmt(rate)}/din`]); }
+  if (prevFull && left > 0) { const need = Math.max(0, prevFull - all.cur); push(`need:${last}`, need ? `🎯 Last month (${rbFmt(prevFull)}) paar karne ko roz ${rbFmt(need / left)} chahiye` : '🎯 Crossed last month total!', [`Abhi ${rbFmt(all.cur)} · ${left} din baaki · abhi ka run-rate ${rbFmt(rate)}/din`]); }
   // (J) 🚨 gadbad pakdo — achanak 0 · achanak bahut zyada · TL ki poori team giri
   const prevDays = (a, n) => { const ds = [...a.days.keys()].filter((d) => d < last).sort().slice(-n); return ds.length ? ds.reduce((m, d) => m + a.days.get(d), 0) / n : 0; };
   const drop0 = A.filter((a) => !(a.days.get(last)) && prevDays(a, 7) >= 8).sort((x, y) => prevDays(y, 7) - prevDays(x, 7)).slice(0, 8);
@@ -6195,7 +6195,7 @@ function robotRemindersDue() {
   for (const r of due) {
     const subs = pushSubs().filter((x) => x.username === r.user);
     const u = findUser(r.user); const prefs = u ? normalizeNotifyPrefs(u.notifyPrefs) : DEFAULT_NOTIFY_PREFS;
-    const data = { id: r.id, title: '🤖 ⏰ Yaad dila raha hoon', body: r.text, tag: `ff-robot-rem-${r.id}`, type: 'info', link: '#/', sound: prefs.sound !== false, tone: prefs.tone, at: now, voice: '', speak: false, user: r.user, badge: unreadCountFor(u), lang: 'hi-IN', actions: [{ action: 'open', title: '🤖 Open' }, { action: 'dismiss', title: '✅ Ho gaya' }], persist: true, robot: true };
+    const data = { id: r.id, title: '🤖 ⏰ Reminder', body: r.text, tag: `ff-robot-rem-${r.id}`, type: 'info', link: '#/', sound: prefs.sound !== false, tone: prefs.tone, at: now, voice: '', speak: false, user: r.user, badge: unreadCountFor(u), lang: 'hi-IN', actions: [{ action: 'open', title: '🤖 Open' }, { action: 'dismiss', title: '✅ Done' }], persist: true, robot: true };
     Promise.all(subs.map(async (sub) => handlePushResult(sub, await deliverPush(sub, data), { type: 'robot', id: r.id }))).catch(() => {});
     console.log(`🤖 reminder → ${r.user}: ${r.text}`);
   }
@@ -6375,7 +6375,7 @@ async function maybeMidMonthAlert() {
       // 40%+ peeche = achieved expected pace ka 60% se kam.
       if (expected > 0 && achieved < expected * keep) {
         behind = true;
-        body = `${monthLabel} (day ${day}/${daysInMonth}): FF+GV ${achieved.toLocaleString('en-IN')} tags vs target ${totalTarget.toLocaleString('en-IN')} ka expected pace ${Math.round(expected).toLocaleString('en-IN')} — sirf ${pct}% (lagbhag ${100 - pct}% peeche). Targets page par agents ko push karo.`;
+        body = `${monthLabel} (day ${day}/${daysInMonth}): FF+GV ${achieved.toLocaleString('en-IN')} tags vs target ${totalTarget.toLocaleString('en-IN')} ka expected pace ${Math.round(expected).toLocaleString('en-IN')} — sirf ${pct}% (lagbhag ${100 - pct}% behind). Push the agents from the Targets page.`;
       }
     } else {
       // Target set nahi hai → pichhle mahine isi tarikh tak ka actual = benchmark.
@@ -6385,7 +6385,7 @@ async function maybeMidMonthAlert() {
       for (const [d, v] of Object.entries(daily)) if (d.startsWith(prevYm) && Number(d.slice(8, 10)) <= day && v) prevSame += (Number(v.ff) || 0) + (Number(v.gv) || 0);
       if (prevSame > 0 && achieved < prevSame * keep) {
         behind = true;
-        body = `${monthLabel}: FF+GV ${achieved.toLocaleString('en-IN')} tags — pichhle mahine isi tarikh tak ${prevSame.toLocaleString('en-IN')} the (lagbhag ${100 - Math.round((achieved / prevSame) * 100)}% peeche). Target set karo (Targets page) ya pace badhao.`;
+        body = `${monthLabel}: FF+GV ${achieved.toLocaleString('en-IN')} tags — pichhle mahine isi tarikh tak ${prevSame.toLocaleString('en-IN')} the (lagbhag ${100 - Math.round((achieved / prevSame) * 100)}% behind). Set a target (Targets page) or increase the pace.`;
       }
     }
     if (!behind) return null;
@@ -6417,7 +6417,7 @@ function maybeInactiveUsers() {
     persist('notify').catch(() => {});
     if (!stale.length) return null;
     const list = stale.sort((a, b) => (b.days === null ? 999 : b.days) - (a.days === null ? 999 : a.days)).slice(0, 12)
-      .map((u) => `${u.name} ${u.days === null ? '(kabhi login nahi kiya)' : `(${u.days} din)`}`);
+      .map((u) => `${u.name} ${u.days === null ? '(never logged in)' : `(${u.days} din)`}`);
     return recordNotification({
       type: 'info',
       title: `💤 Inactive users · ${stale.length} user(s) inactive for ${maxDays}+ days`,
@@ -6449,7 +6449,7 @@ async function maybeSmartActionCenter(force = false) {
         if (daily[k]) { sum += (Number(daily[k].ff) || 0) + (Number(daily[k].gv) || 0); n++; }
       }
       const avg = n ? sum / n : 0;
-      if (avg >= (Number(F.smartMinPrevAvg) || 5)) issues.push({ key: 'zero-issuance', severity: 'critical', link: '#/tagIssued', text: 'Aaj abhi tak 0 issuance; recent avg ≈ ' + Math.round(avg) + '/din.' });
+      if (avg >= (Number(F.smartMinPrevAvg) || 5)) issues.push({ key: 'zero-issuance', severity: 'critical', link: '#/tagIssued', text: '0 issuance so far today; recent avg ≈ ' + Math.round(avg) + '/din.' });
     }
     const targets = Array.isArray(db.settings.targets) ? db.settings.targets : [];
     const target = targets.filter((t) => t && t.ym === ym && Number(t.target) > 0).reduce((s, t) => s + Number(t.target), 0);
@@ -6466,7 +6466,7 @@ async function maybeSmartActionCenter(force = false) {
     const orange = Number((db.settings.thresholds || {}).coverOrange) || 15;
     if (cover > 0 && cover < orange) issues.push({ key: 'vc4-cover', severity: cover < red ? 'critical' : 'action', link: '#/stock', text: 'VC4 stock cover ≈ ' + Math.round(cover) + ' din (' + (cover < red ? 'red' : 'orange') + ' zone).' });
     const pending = workspaceStore().tagRequests.filter((r) => String(r && r.status || 'pending').toLowerCase() === 'pending').length;
-    if (pending >= 3) issues.push({ key: 'pending-requests', severity: 'action', link: '#/tagRequest?view=requests', text: pending + ' Tag Requests pending hain.' });
+    if (pending >= 3) issues.push({ key: 'pending-requests', severity: 'action', link: '#/tagRequest?view=requests', text: pending + ' Tag Requests are pending.' });
     if (!issues.length) {
       if (w.smartAlertActive) { w.smartAlertActive = false; w.smartAlertKeys = []; w.smartAlertPriority = ''; persist('notify').catch(() => {}); }
       return null;
@@ -6547,10 +6547,10 @@ async function maybeZeroDayAlert() {
     const base = `Pichhle ${prevDays} active din ka avg ≈ ${Math.round(prevAvg)}/din.`;
     return recordNotification({
       type: 'alert',
-      title: isZero ? `⚠️ Aaj abhi tak 0 issuance (${dateKey.slice(8, 10)} ${MON_SHORT[Number(dateKey.slice(5, 7)) - 1]})` : `⚠️ Sharp drop · aaj sirf ${todayFf} tags (avg ${Math.round(prevAvg)})`,
+      title: isZero ? `⚠️ 0 issuance so far today (${dateKey.slice(8, 10)} ${MON_SHORT[Number(dateKey.slice(5, 7)) - 1]})` : `⚠️ Sharp drop · today only ${todayFf} tags (avg ${Math.round(prevAvg)})`,
       body: isZero
-        ? `${base} Sheet me aaj ka koi ISSUE_DATE nahi mila — EIR sheet update hui ya nahi, ek baar dekh lo.`
-        : `${base} Aaj ${Math.round(100 - (todayFf / prevAvg) * 100)}% kam (${dropPct}%+ gira threshold). Trend page par day-wise dekho.`,
+        ? `${base} No ISSUE_DATE for today found in the sheet — please check whether the EIR sheet has been updated.`
+        : `${base} Aaj ${Math.round(100 - (todayFf / prevAvg) * 100)}% kam (${dropPct}%+ below the threshold). See the day-wise view on the Trend page.`,
       target: 'admin',
       routeKey: 'zeroDay',
       meta: { link: '#/trend', date: dateKey, prevAvg: Math.round(prevAvg), today: todayFf || 0 }
@@ -6588,7 +6588,7 @@ function maybeBackupReminder() {
 function emailCfgOrThrow(force) {
   const cfg = db.settings.email || {};
   if (!mailConfigured(cfg) || !cfg.to) {
-    if (force) throw new Error('Email provider / To set nahi — Settings → 🎛 Features → Email configure karo');
+    if (force) throw new Error('Email provider / To is not set — configure Settings → 🎛 Features → Email');
     return null;
   }
   return cfg;
@@ -6649,7 +6649,7 @@ async function sendWeeklyEmail(force = false) {
     'Day-wise:',
     ...w.rows.map((r) => `  ${r.date}: FF ${r.ff} · GV ${r.gv} · ${r.total}`),
     '',
-    `Dashboard: (is app me kholo)`
+    `Dashboard: (open in this app)`
   ].filter((l) => l !== '').join('\n');
   await sendMail(cfg, subject, text);
   db.notify.watch.weeklyEmailKey = weekKey;
@@ -7069,17 +7069,17 @@ async function sendDispatchPlanEmail(force = false, input = null) {
     if (Date.now() - dispatchEmailFailAt < 10 * 60e3) return null;   // fail hua tha → 10 min baad dobara (har minute sheet load nahi)
   }
   const recipients = splitRecipients(schedule.recipients);
-  if (!recipients.length) { if (force) throw new Error('Dispatch email recipients add karo.'); return null; }
+  if (!recipients.length) { if (force) throw new Error('Add dispatch email recipients.'); return null; }
   const emailCfg = db.settings.email || {};
   const mailCfg = { ...emailCfg, to: recipients.join(',') };
-  if (!resolveProviders(mailCfg).length) { if (force) throw new Error('Email provider configure nahi — Settings → Features → Email me provider set karo.'); return null; }
+  if (!resolveProviders(mailCfg).length) { if (force) throw new Error('Email provider is not configured — set a provider in Settings → Features → Email.'); return null; }
   if (!force) dispatchEmailBusy = true;
   try {
     const sourceAgents = await loadDispatchAgents(schedule.channel);
-    if (!sourceAgents.length) throw new Error('Selected channel ke REPORT sheet me koi dispatch row nahi mili.');
+    if (!sourceAgents.length) throw new Error('No dispatch rows found in the REPORT sheet of the selected channel.');
     await fillDispatchMobiles(sourceAgents);
     const plan = buildDispatchPlan(sourceAgents, schedule, { settings: db.settings, days: Number(feats().suggestDays) || 15, now: ist, ...dispatchBasisOptions(sourceAgents) });
-    if (!plan.summary.agents && !plan.summary.tls) throw new Error('Selected filters ke liye dispatch data nahi mila.');
+    if (!plan.summary.agents && !plan.summary.tls) throw new Error('No dispatch data found for the selected filters.');
     const email = dispatchEmailContent(plan, schedule, db.settings.brand || 'Dashboard', dateKey);
     const result = await sendMail(mailCfg, email.subject, email.text, { html: email.html, attachments: email.attachments });
     if (!force) {
@@ -7124,7 +7124,7 @@ async function maybeSmartNotification(force = false) {
       reasons.push(`Aaj ${total} tags — expected pace ~${Math.round(expectedToday)}, lagbhag ${Math.round(100 - (total / expectedToday) * 100)}% peeche`);
     }
     const zeroAfter = Math.max(9, Number(F.smartZeroAfterHour) || 12);
-    if (hour >= zeroAfter && total === 0 && prevAvg >= minAvg) reasons.push(`Aaj abhi tak 0 issuance (pichhle 7 din avg ~${Math.round(prevAvg)}/din)`);
+    if (hour >= zeroAfter && total === 0 && prevAvg >= minAvg) reasons.push(`0 issuance so far today (last 7-day avg ~${Math.round(prevAvg)}/din)`);
     if (monthTarget > 0 && hour >= 13) {
       const expectedMtd = monthTarget * (day / daysInMonth);
       const actualMtd = Object.entries(daily).filter(([d]) => d.startsWith(ym)).reduce((sum,[,v]) => sum + (Number(v && v.ff)||0) + (Number(v && v.gv)||0), 0);
@@ -7210,7 +7210,7 @@ async function maybeAgentAnomaly(force = false) {
           out.agent = recordNotification({
             type: 'alert',
             title: `📉 Agent anomaly · ${suspects.length} agent ${pct}%+ down (${dateKey.slice(8, 10)} ${MON_SHORT[Number(dateKey.slice(5, 7)) - 1]})`,
-            body: top.map((x) => `${x.name} (${x.today} vs avg ${x.avg})`).join(', ') + (suspects.length > top.length ? ` …+${suspects.length - top.length}` : '') + `. Aaj ke numbers vs pichhle 7 din ka avg — Performance page par dekho.`,
+            body: top.map((x) => `${x.name} (${x.today} vs avg ${x.avg})`).join(', ') + (suspects.length > top.length ? ` …+${suspects.length - top.length}` : '') + `. Today numbers vs the last 7-day average — see the Performance page.`,
             target: 'admin',
             routeKey: 'agentAnomaly',
             meta: { link: '#/performance', date: dateKey, count: suspects.length, pct }
@@ -7229,7 +7229,7 @@ async function maybeAgentAnomaly(force = false) {
           out.tl = recordNotification({
             type: 'alert',
             title: `🏆 TL anomaly · ${suspects.length} TL ${pct}%+ down (${dateKey.slice(8, 10)} ${MON_SHORT[Number(dateKey.slice(5, 7)) - 1]})`,
-            body: top.map((x) => `${x.name} (${x.today} vs avg ${x.avg})`).join(', ') + (suspects.length > top.length ? ` …+${suspects.length - top.length}` : '') + `. Team issuance vs pichhle 7 din ka avg — Performance → TLs me dekho.`,
+            body: top.map((x) => `${x.name} (${x.today} vs avg ${x.avg})`).join(', ') + (suspects.length > top.length ? ` …+${suspects.length - top.length}` : '') + `. Team issuance vs the last 7-day average — see Performance → TLs.`,
             target: 'admin',
             routeKey: 'tlAnomaly',
             meta: { link: '#/performance?view=tls', date: dateKey, count: suspects.length, pct }
@@ -7351,7 +7351,7 @@ async function maybeChampionEmail(force = false) {
     const F = feats();
     if (!force && F.championEmail !== true) return null;
     const cfg = db.settings.email || {};
-    if (!mailConfigured(cfg) || !cfg.to) { if (force) throw new Error('Email provider/To set nahi — Features → Email configure karo'); return null; }
+    if (!mailConfigured(cfg) || !cfg.to) { if (force) throw new Error('Email provider/To is not set — configure Features → Email'); return null; }
     if (!force) {
       const ist = istNow();
       if (ist.getUTCHours() < (Number(F.championHour) || 10)) return null;
@@ -7360,7 +7360,7 @@ async function maybeChampionEmail(force = false) {
       if (db.notify.watch.championMonth === prevYm) return null;
     }
     const { month, list } = await championsList(F.championTop);
-    if (!list.length) { if (force) throw new Error('Pichhle mahine ka data nahi mila'); return null; }
+    if (!list.length) { if (force) throw new Error('No data found for last month'); return null; }
     const monthLabel = U_labelYmSafe(month);
     const html = championHtml(monthLabel, list);
     const text = `🏆 ${monthLabel} champions — ` + list.map((c, i) => `${i + 1}. ${c.name} (${c.total})`).join(' · ');
@@ -7433,7 +7433,7 @@ async function maybeFollowup(force = false) {
     const item = recordNotification({
       type: 'info',
       title: `⏰ Follow-up · ${list.length} agent(s) silent for ${days}+ days`,
-      body: top.map((x) => `${x.name} (${x.days} din)`).join(', ') + (list.length > top.length ? ` …+${list.length - top.length}` : '') + `. In tak pahuncho — pichhla issuance ${days}+ din pehle.`,
+      body: top.map((x) => `${x.name} (${x.days} din)`).join(', ') + (list.length > top.length ? ` …+${list.length - top.length}` : '') + `. In tak pahuncho — pichhla issuance ${days}+ days ago.`,
       target: 'broadcast',
       routeKey: 'followup',
       meta: { link: '#/performance?view=alerts', days, count: list.length }
@@ -7766,9 +7766,9 @@ async function checkDailyVersions(reason) {
         }
       } catch { /* agli baar */ }
     }
-    if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR naya data'), 30e3);
+    if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR new data'), 30e3);
     if (changed.length) {
-      console.log(`🗓️ daily data aaya (${reason || 'check'}): ${changed.map((t) => `${t.label} → ${dailyVer.get(t.key).rows} rows (${dailyVer.get(t.key).sig})`).join(', ')}`);
+      console.log(`🗓️ daily data arrived (${reason || 'check'}): ${changed.map((t) => `${t.label} → ${dailyVer.get(t.key).rows} rows (${dailyVer.get(t.key).sig})`).join(', ')}`);
       // us tab ki cached queries peeche se naye data se bhar do (pehla user purana na dekhe)
       const keys = new Set(changed.map((t) => t.key));
       const urls = [...cache.keys()].filter((u) => keys.has(dailyKeyOfUrl(u))).slice(0, 40);
@@ -7853,7 +7853,7 @@ async function eirRawFetchSpan(a, b, cfg) {
         if (k < 3) await new Promise((res) => setTimeout(res, err && err.rateLimited ? Math.max(15e3, Number(err.retryAfterMs) || 0) : 5e3 * (k + 1)));
       }
     }
-    if (!r) throw lastErr || new Error('EIR rows nahi aayi');
+    if (!r) throw lastErr || new Error('No EIR rows came');
     const byDay = new Map();
     for (let d = a; d <= b; d = addDayKey(d, 1)) byDay.set(d, []);
     for (const row of r.rows || []) {
@@ -7932,7 +7932,7 @@ async function eirRawSnapLoad() {
   if (n) console.log(`💾 EIR raw: ${n} din Google Sheet snapshot se wapas (restart ke baad turant)`);
   return n;
 }
-/** Subah / naya EIR data aane par: is mahine + pichhle mahine ke din pehle se cache me (dheere, 2 ek saath). */
+/** Subah / naya EIR data aane par: is mahine + pichhle mahine ke days ago se cache me (dheere, 2 ek saath). */
 function eirRawPrewarm(reason) {
   if (eirRawPrewarming) return eirRawPrewarming;
   const today = istTodayKey(), to = addDayKey(today, -1);
@@ -8134,7 +8134,7 @@ async function dspStatusCompute(ch, ranges, onLate) {
     const out = [];
     const fmtBc = (d) => (d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : d);
     if (!index || !index[ch] || typeof index[ch].find !== 'function') {
-      // Stock index abhi ban raha hai → seedha sheet se (GV: Tag Assignment range query · FF: StockDataa mapping index)
+      // The stock index is being built → seedha sheet se (GV: Tag Assignment range query · FF: StockDataa mapping index)
       for (const rg of ranges) {
         const a = String((rg && rg.first) || '').replace(/\D/g, ''), b = String((rg && rg.last) || '').replace(/\D/g, '');
         if (a.length < 6 || b.length < 6) continue;
@@ -8149,7 +8149,7 @@ async function dspStatusCompute(ch, ranges, onLate) {
           const qp = new URLSearchParams({ id: String(st.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), tq: `select ${L.cls}, ${L.tag}, ${L.ser}, ${L.stat}, ${L.aid}, ${L.an}, ${L.tl} where ${L.ser} >= '${f1}' and ${L.ser} <= '${f2}' limit 3000` });
           if (/^\d+$/.test(String(A.gid || ''))) qp.set('gid', String(A.gid)); else qp.set('sheet', A.tab || 'Tag Assignment');
           // v3.125.109 — index ban raha ho tab Google se seedha range query (stock scan ke saath) = 429; pending lautao
-          if (stockAgeState.promise) return { ok: true, pending: true, retryAfterMs: 5000, message: 'Stock data naya ban raha hai…' };
+          if (stockAgeState.promise) return { ok: true, pending: true, retryAfterMs: 5000, message: 'Stock data is being rebuilt…' };
           const t = await gvizPageServerInner(qp, 'Tag Assignment');
           t.rows.forEach((r) => { const ser = idCellText(r, 2).replace(/\D/g, ''); if (ser) found.set(ser, { cls: idCellText(r, 0), tagId: idCellText(r, 1), status: idCellText(r, 3), agentId: idCellText(r, 4), agent: idCellText(r, 5).trim(), tl: idCellText(r, 6).trim() }); });
         } else {
@@ -8164,7 +8164,7 @@ async function dspStatusCompute(ch, ranges, onLate) {
           if (!f) { out.push({ barcode: fmtBc(d), status: 'issued', note: `${ch.toUpperCase()} stock list me nahi (issue / bahar)`, range: label }); continue; }
           const inStock = ch === 'gv' ? !/issu|activ|sold|used|black|hotlist|close/i.test(f.status || '') : true;
           out.push({ barcode: fmtBc(d), status: inStock ? 'stock' : 'issued', tagId: f.tagId || '', cls: f.cls || '', agent: /not assigned/i.test(f.agentId || '') ? '' : (f.agent || ''), agentId: /not assigned/i.test(f.agentId || '') ? '' : (f.agentId || ''), tl: f.tl || '',
-            note: ch === 'gv' ? `Tag Assignment · ${f.status || ''}` : (f.agent ? 'StockDataa · agent ke paas' : 'StockDataa · office'), range: label });
+            note: ch === 'gv' ? `Tag Assignment · ${f.status || ''}` : (f.agent ? 'StockDataa · with the agent' : 'StockDataa · office'), range: label });
         }
       }
       const full1 = await dspEnrichBounded(out, ranges, onLate);
@@ -8184,7 +8184,7 @@ async function dspStatusCompute(ch, ranges, onLate) {
         if (!hit) { out.push({ barcode: pretty, status: 'issued', note: `${ch.toUpperCase()} stock list me nahi (issue / bahar)`, range: label }); continue; }
         const inStock = ch === 'gv' ? !!hit[11] : true;
         out.push({ barcode: pretty, status: inStock ? 'stock' : 'issued', tagId: hit[0] || '', cls: hit[2] || '', agent: hit[4] || '', agentId: hit[5] || '', tl: hit[6] || '',
-          note: ch === 'gv' ? (inStock ? 'Tag Assignment · In stock' : 'Tag Assignment · issued') : (hit[4] ? 'StockDataa · agent ke paas' : 'StockDataa · office'), range: label });
+          note: ch === 'gv' ? (inStock ? 'Tag Assignment · In stock' : 'Tag Assignment · issued') : (hit[4] ? 'StockDataa · with the agent' : 'StockDataa · office'), range: label });
         if (out.length > 6000) break;
       }
     }
@@ -8288,9 +8288,9 @@ async function issuedEnrichRows(rows, ranges) {
   for (const r of miss) {
     const rec = issuedStore.get(r.barcode);
     if (rec) { applyResolved(r, rec); if (rec.dv) r.note = `${r.src === 'gv' ? 'GV Master' : 'EIR'} · issued (Tag ID barcode se match)`; continue; }
-    if (r.__derived) { r.tagId = r.__derived; r.src = 'pending'; r.note = 'Tag ID barcode se nikala · EIR / GV Master me entry nahi mili'; delete r.__derived; continue; }
+    if (r.__derived) { r.tagId = r.__derived; r.src = 'pending'; r.note = 'Tag ID derived from the barcode · no entry found in EIR / GV Master'; delete r.__derived; continue; }
     const pd = issuedStore.getPending(r.barcode);
-    if (pd) { r.tagId = pd.t; r.cls = r.cls || pd.c; r.note = 'Tag ID mila · GV Master / EIR me entry abhi nahi aayi (raat ko dobara check)'; r.src = 'pending'; }
+    if (pd) { r.tagId = pd.t; r.cls = r.cls || pd.c; r.note = 'Tag ID found · the entry has not yet arrived in GV Master / EIR (re-checked at night)'; r.src = 'pending'; }
     else r.note = `${String(r.note || '').replace(/ stock list me nahi.*$/, '').trim() || 'FF'} · stock se nikal chuka — Tag ID register me nahi (naya register aaj raat se bharna shuru)`.trim();
   }
   miss.forEach((r) => { delete r.__derived; });
@@ -8326,19 +8326,19 @@ async function handleGviz(req, res, params) {
     }
     if (status >= 200 && status < 300 && goodGvizBody(body)) { perfNote(params, 'MISS', ms); return sendCached(req, res, remember(url, body, status), 'MISS'); }
     if (hit) { perfNote(params, 'STALE', ms); return sendCached(req, res, hit, 'STALE'); }
-    if (!(status >= 200 && status < 300)) { perfNote(params, 'MISS', ms); return sendJson(res, 502, { error: `Google Sheets responded ${status}. Sheet public ("Anyone with the link") hai?` }); }
+    if (!(status >= 200 && status < 300)) { perfNote(params, 'MISS', ms); return sendJson(res, 502, { error: `Google Sheets responded ${status}. Is the sheet public ("Anyone with the link")?` }); }
     // 200 par bhi kabhi HTML aata hai (Google ka "Too Many Requests" / login page) — wahi HTML
     // pehle screen par dikh jaata tha. Ab saaf JSON error hi jaata hai.
     if (/^\s*<|<\/html>/i.test(String(body || ''))) {
       perfNote(params, 'MISS', ms);
-      return sendJson(res, 502, { error: rateLimitPage(body) ? gvizLimitMessage() : 'Google ne HTML page bheja (JSON nahi). Sheet public hai ya login maang raha hai — check karein.' });
+      return sendJson(res, 502, { error: rateLimitPage(body) ? gvizLimitMessage() : 'Google returned an HTML page (not JSON). The sheet is either not public or asking for login — please check.' });
     }
     perfNote(params, 'MISS', ms);
     return sendMaybeCompressed(req, res, 200, 'text/plain; charset=utf-8', body, { 'Cache-Control': 'no-store', 'X-Cache': 'MISS', 'X-FF-Source': 'proxy' });
   } catch (error) {
     perfNote(params, 'MISS', Date.now() - started);
     if (hit) return sendCached(req, res, hit, 'STALE');
-    return sendJson(res, 502, { error: `Google Sheet se data nahi mila: ${error.name === 'AbortError' ? 'timeout' : error.message}` });
+    return sendJson(res, 502, { error: `No data found in Google Sheet: ${error.name === 'AbortError' ? 'timeout' : error.message}` });
   }
 }
 /**
@@ -8356,13 +8356,13 @@ async function handlePublicGviz(req, res, params) {
   const sheet = String(params.get('sheet') || '');
   const gid = String(params.get('gid') || '');
   const tab = tabs.find((t) => (sheet && (t.tab === sheet || t.id === sheet)) || (gid && String(t.gid || '') === gid));
-  if (!tab || !PUBLIC_GVIZ_KINDS.has(tab.kind)) return sendJson(res, 403, { error: 'Ye query public form ke liye allowed nahi hai.' });
+  if (!tab || !PUBLIC_GVIZ_KINDS.has(tab.kind)) return sendJson(res, 403, { error: 'This query is not allowed for the public form.' });
   const tq = String(params.get('tq') || '');
   if (tab.kind === 'issuance' && !isAggregateQuery(tq)) {
-    return sendJson(res, 403, { error: 'Public link se issuance ka sirf aggregated (group by) data milta hai.' });
+    return sendJson(res, 403, { error: 'The public link returns only aggregated (group by) issuance data.' });
   }
   const id = String(params.get('id') || '').trim();
-  if (id && ![db.settings.sheetId, db.settings.gvSheetId].filter(Boolean).includes(id)) return sendJson(res, 403, { error: 'Ye sheet public form ke liye allowed nahi hai.' });
+  if (id && ![db.settings.sheetId, db.settings.gvSheetId].filter(Boolean).includes(id)) return sendJson(res, 403, { error: 'This sheet is not allowed for the public form.' });
   const clean = new URLSearchParams();
   for (const k of ['sheet', 'gid', 'tq', 'range', 'limit', 'offset', 'headers']) {
     const v = params.get(k);
@@ -8375,7 +8375,7 @@ async function handlePublicGviz(req, res, params) {
   // form baar-baar dobara maangta tha → limit bhar jati → "Sabhi agents ka stock" kabhi load hi nahi hota tha
   // (poora office ek hi IP se aata hai to sab ke liye band).
   let cachedHit = false; try { cachedHit = cache.has(upstreamUrl(clean)); } catch { cachedHit = false; }
-  if (!publicRateOk(`gviz${cachedHit ? 'c' : ''}:${ip}`, cachedHit ? 3000 : 300, 10 * 60e3)) return sendJson(res, 429, { error: 'Bahut zyada requests — thodi der baad try karo.' });
+  if (!publicRateOk(`gviz${cachedHit ? 'c' : ''}:${ip}`, cachedHit ? 3000 : 300, 10 * 60e3)) return sendJson(res, 429, { error: 'Too many requests — try again in a while.' });
   return handleGviz(req, res, clean);
 }
 
@@ -8439,7 +8439,7 @@ async function maybeRequireOtp(u, loginId, ip) {
     if (otps.size > 50) { for (const [k, v] of otps) if (v.exp < Date.now()) otps.delete(k); }
     // ⚡ Mail ka intezaar nahi — OTP screen turant, email peeche se.
     sendMail({ ...cfg, to: u.email }, `🔐 Login OTP ${code} · ${db.settings.brand || 'Dashboard'}`,
-      `Aapka login code: ${code}\n\nYe code 10 min ke liye hai. login ID "${loginId}" · IP ${ip}.\nAgar ye aap nahi the to turant password badal do.`).catch((err) => console.warn('OTP mail:', err && err.message));
+      `Aapka login code: ${code}\n\nYe code 10 min ke liye hai. login ID "${loginId}" · IP ${ip}.\nIf this was not you, change your password immediately.`).catch((err) => console.warn('OTP mail:', err && err.message));
     logAudit(u, 'otp_sent', { target: loginId, ip, note: 'naye IP par OTP email bheja' });
     return { ticket, hint: `Code ${u.email} par bheja gaya (10 min valid)` };
   } catch (err) {
@@ -8514,12 +8514,12 @@ function controlTowerMetricDelta(current, previous) {
 }
 function controlTowerActions({ feed, ffStock, gvStock, notifications, pendingSignups, pendingRequests }) {
   const actions = [];
-  if (pendingSignups > 0) actions.push({ severity: 'critical', icon: '🆕', title: `${pendingSignups} account approval pending`, detail: 'New signup ko review / approve karo.', link: '#/settings?tab=users' });
-  if (pendingRequests > 0) actions.push({ severity: 'critical', icon: '🏷️', title: `${pendingRequests} tag request pending`, detail: 'Tag Request queue me approval / dispatch action pending hai.', link: '#/tagRequest' });
+  if (pendingSignups > 0) actions.push({ severity: 'critical', icon: '🆕', title: `${pendingSignups} account approval pending`, detail: 'Review / approve the new signup.', link: '#/settings?tab=users' });
+  if (pendingRequests > 0) actions.push({ severity: 'critical', icon: '🏷️', title: `${pendingRequests} tag request pending`, detail: 'An approval / dispatch action is pending in the Tag Request queue.', link: '#/tagRequest' });
   const gv = feed && feed.gv, ff = feed && feed.ff;
-  if (!gv) actions.push({ severity: 'critical', icon: '🟩', title: 'GV live data unavailable', detail: (feed && feed.gvError) || 'GV Master se aaj ka snapshot nahi mila.', link: '#/gvDashboard' });
-  else if (gv.stale) actions.push({ severity: 'high', icon: '⏱️', title: 'GV live snapshot stale', detail: 'Latest GV snapshot cache/stale fallback se aa raha hai.', link: '#/home' });
-  if (!ff) actions.push({ severity: 'high', icon: '🟦', title: 'FF today feed unavailable', detail: (feed && feed.ffError) || 'EIR today feed nahi mila.', link: '#/dashboard' });
+  if (!gv) actions.push({ severity: 'critical', icon: '🟩', title: 'GV live data unavailable', detail: (feed && feed.gvError) || 'Today snapshot not found in GV Master.', link: '#/gvDashboard' });
+  else if (gv.stale) actions.push({ severity: 'high', icon: '⏱️', title: 'GV live snapshot stale', detail: 'The latest GV snapshot is coming from the cache / stale fallback.', link: '#/home' });
+  if (!ff) actions.push({ severity: 'high', icon: '🟦', title: 'FF today feed unavailable', detail: (feed && feed.ffError) || 'EIR today feed not found.', link: '#/dashboard' });
   const alerts = (notifications || []).filter((x) => ['alert'].includes(x.type)).slice(-6).reverse();
   alerts.forEach((x) => actions.push({ severity: 'high', icon: '🚨', title: x.title, detail: x.body, link: (x.meta && x.meta.link) || '#/home' }));
   const rateFromSeries = (series) => {
@@ -8528,7 +8528,7 @@ function controlTowerActions({ feed, ffStock, gvStock, notifications, pendingSig
   };
   if (ffStock) { const rate = rateFromSeries(ff && ff.series); const cover = rate > 0 ? ffStock.total / rate : null; if (cover !== null && cover < 7) actions.push({ severity:'high', icon:'📦', title:'FF stock cover below 7 days', detail:`FF stock ${ffStock.total} · approx cover ${cover.toFixed(1)} days.`, link:'#/stock' }); }
   if (gvStock) { const rate = rateFromSeries(gv && gv.series); const cover = rate > 0 ? gvStock.total / rate : null; if (cover !== null && cover < 7) actions.push({ severity:'high', icon:'📦', title:'GV stock cover below 7 days', detail:`GV stock ${gvStock.total} · approx cover ${cover.toFixed(1)} days.`, link:'#/gvStock' }); }
-  if (feed && feed.gv && feed.gv.total === 0) actions.push({ severity: 'high', icon: '0️⃣', title: 'GV Today = 0', detail: 'Server ko aaj ki GV Master rows nahi mili; Control Tower ne isse exception ke roop me flag kiya hai.', link: '#/gvDashboard' });
+  if (feed && feed.gv && feed.gv.total === 0) actions.push({ severity: 'high', icon: '0️⃣', title: 'GV Today = 0', detail: 'The server did not receive today GV Master rows; Control Tower has flagged this as an exception.', link: '#/gvDashboard' });
   const rank = { critical: 4, high: 3, medium: 2, info: 1 };
   return actions.sort((a,b)=>(rank[b.severity]||1)-(rank[a.severity]||1)).slice(0, 20);
 }
@@ -8595,7 +8595,7 @@ async function controlTowerSnapshot(user, force) {
 // ---------------------------------------------------------------------------------------------
 const RECOVERY_KINDS = ['users', 'settings', 'sessions', 'resets'];
 const RECOVERY_USER_FIELDS = ['name', 'email', 'mobile', 'avatar', 'role', 'permissions', 'password', 'approved', 'mustChangePassword', 'notifyPrefs', 'notifyAccess', 'createdAt', 'lastLoginAt', 'loginHistory'];
-let recoveryHintInfo = null; // boot par mili purani saves ki jankari (health + settings me dikhti hai)
+let recoveryHintInfo = null; // boot par mili older saves ki jankari (health + settings me dikhti hai)
 
 /** 🔐 Panel-permission migration (v3.8.2): har sidebar option ka apna permission key ban gaya
  *  (rangeReport, tv, teamMap, stockReport, gvStockReport, reportStudio, charts, voiceAssistant).
@@ -8700,13 +8700,13 @@ async function restoreStoredIntoDb(data = {}, { usersMode = 'merge', withSetting
   out.source = source;
   return out;
 }
-/** Boot ke baad ek baar: sheet history me purani saves hain to admin ko batao (auto-restore kabhi nahi). */
+/** Boot ke baad ek baar: sheet history me older saves hain to admin ko batao (auto-restore kabhi nahi). */
 async function recoveryHint() {
   if (!CLOUD_BACKEND || !sheetsStore || typeof sheetsStore.snapshots !== 'function') return null;
   try {
     const { snapshots } = await sheetsStore.snapshots({ limit: 50 });
     recoveryHintInfo = { available: snapshots.length, newestAt: snapshots[0] ? snapshots[0].at : null, oldestAt: snapshots.length ? snapshots[snapshots.length - 1].at : null };
-    // 🏷️ v3.50 — tag requests recovery check: purani save me zyada requests hain to admin ko
+    // 🏷️ v3.50 — tag requests recovery check: older save me zyada requests hain to admin ko
     // seedha batao (users/settings wali recovery me `notify` shamil nahi hai — alag raasta chahiye).
     await tagReqRecoveryHint();
     if (!snapshots.length) return recoveryHintInfo;
@@ -8720,7 +8720,7 @@ async function recoveryHint() {
     // Chup-chaap fail na ho — admin ko Settings me seedha karan dikhe.
     console.warn('recovery hint:', err.message);
     const reason = /unknown action|HTML page|invalid response/i.test(err.message)
-      ? 'Sheet ke Apps Script me naya Code.gs deploy nahi hua hai (history action missing). Upar “📋 Copy Code.gs” dabao → Apps Script me paste karo → Deploy → Manage deployments → Edit (✏️) → Version: New version → Deploy.'
+      ? 'Sheet ke Apps Script me naya Code.gs deploy nahi hua hai (history action missing). Upar “📋 Copy Code.gs” dabao → Apps Script me paste → Deploy → Manage deployments → Edit (✏️) → Version: New version → Deploy.'
       : err.message;
     recoveryHintInfo = { available: null, error: reason };
     tagReqRecoveryInfo = { at: null, missing: 0, found: 0, saves: 0, checkedAt: new Date().toISOString(), error: reason };
@@ -8736,7 +8736,7 @@ async function recoveryHint() {
 }
 /**
  * Boot par ek nazar: history ki sabse nayi save me `tagRequests` zyada hain to admin ko notification
- * (kuch bhi auto-restore nahi hota — ek click wala raasta `#/tagRequest?view=requests → ⏪ Wapas lao`).
+ * (kuch bhi auto-restore nahi hota — ek click wala raasta `#/tagRequest?view=requests → ⏪ Restore`).
  */
 async function tagReqRecoveryHint() {
   // Boot par recoveryHint() isse call karta hai; dobara schedule hone par 10 min tak cache hi kaafi hai.
@@ -8820,12 +8820,12 @@ async function handleApi(req, res, url) {
   if (p === '/api/jarvis/helper/tasks' || p === '/api/jarvis/helper/done') {
     const want = String(process.env.JARVIS_HELPER_TOKEN || ''), got = String(req.headers['x-jarvis-token'] || '');
     const okTok = want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
-    if (!okTok) throw new HttpError(401, 'Helper token galat / set nahi hai');
+    if (!okTok) throw new HttpError(401, 'The helper token is wrong / not set');
     const w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
     if (p.endsWith('/tasks') && method === 'GET') return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.filter((t) => t.status === 'pending').slice(0, 10) });
     if (p.endsWith('/done') && method === 'POST') {
       const b = await readBody(req), t = w.jarvis.tasks.find((x) => x.id === String(b.id || ''));
-      if (!t) throw new HttpError(404, 'Task nahi mila');
+      if (!t) throw new HttpError(404, 'Task not found');
       t.status = ['done', 'failed', 'needs_login', 'needs_recipe'].includes(b.status) ? b.status : 'done';
       t.note = String(b.note || '').slice(0, 300); t.file = String(b.file || '').slice(0, 200); t.doneAt = new Date().toISOString();
       persist('notify').catch(() => {});
@@ -8944,7 +8944,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/gv-api-report' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (user.role !== 'admin') throw new HttpError(403, 'GV API Report sirf admin ke liye hai.');
+    if (user.role !== 'admin') throw new HttpError(403, 'GV API Report is for admins only.');
     const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
     const today = dateKeyNow();
     let from = url.searchParams.get('from'), to = url.searchParams.get('to');
@@ -8997,12 +8997,12 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { user: publicUser(user), settings: user ? settingsFor(user) : publicSettings(), permissions: permissionsFor(db.settings), tabs: db.settings.tabs, ...(user && user.role === 'admin' ? { storage: storageStatus(), pendingSignups: db.users.filter((u) => !u.approved).length } : {}) });
   }
   if (p === '/api/auth/signup' && method === 'POST') {
-    if (db.settings.allowSignup === false && db.users.length) throw new HttpError(403, 'Sign up band hai — admin se account maango.');
+    if (db.settings.allowSignup === false && db.users.length) throw new HttpError(403, 'Sign up is closed — ask the admin for an account.');
     const body = await readBody(req);
     const username = normUser(body.username);
     if (username.length < 3) throw new HttpError(400, 'Username kam se kam 3 characters (a-z, 0-9, . _ -) ka ho.');
     if (!validPassword(body.password)) throw new HttpError(400, 'Password kam se kam 6 characters ka ho.');
-    if (findUser(username)) throw new HttpError(409, 'Ye username pehle se hai. Login karo ya dusra username lo.');
+    if (findUser(username)) throw new HttpError(409, 'This username already exists. Log in or choose another username.');
     const first = db.users.length === 0;
     const u = { username, name: String(body.name || '').trim().slice(0, 80) || username, email: String(body.email || '').trim().slice(0, 120), mobile: String(body.mobile || '').replace(/[^\d+]/g, '').slice(0, 16), role: first ? 'admin' : 'user', approved: first, permissions: first ? allPermKeysNow() : [], password: hashPassword(body.password), createdAt: new Date().toISOString(), lastLoginAt: null };
     db.users.push(u);
@@ -9018,7 +9018,7 @@ async function handleApi(req, res, url) {
     // control karta hai) + new user ko welcome notification
     recordNotification({ type: 'signup', title: '🆕 New signup', body: `${u.name || username} created an account (${u.email || u.mobile || 'no contact'}). Approval pending.`, target: 'admin', meta: { username, name: u.name, email: u.email, mobile: u.mobile, link: '#/settings?tab=users' } });
     recordNotification({ type: 'user', title: 'Account created ✓', body: 'Your account has been created. You can log in once an admin approves it.', target: `user:${username}` });
-    return sendJson(res, 200, { ok: true, pending: true, message: 'Account ban gaya. Admin approve karega, phir login kar paoge.' });
+    return sendJson(res, 200, { ok: true, pending: true, message: 'Account created. The admin will approve it, then you can log in.' });
   }
   if (p === '/api/auth/login' && method === 'POST') {
     const ip = clientIp(req);
@@ -9044,7 +9044,7 @@ async function handleApi(req, res, url) {
     clearLoginFailures(attemptKey);
     // 🔐 OTP (2FA): naye IP par email code possible ho to login yahin rok do.
     const otp = await maybeRequireOtp(u, loginId, ip);
-    if (otp) return sendJson(res, 428, { error: 'OTP bheja gaya — email check karo', otpRequired: true, ticket: otp.ticket, hint: otp.hint });
+    if (otp) return sendJson(res, 428, { error: 'OTP sent — check your email', otpRequired: true, ticket: otp.ticket, hint: otp.hint });
     return finalizeLogin(req, res, u, loginId, ip);
   }
   // 📱 OTP verify (abhi login nahi hua) — code sahi to wahi finalizeLogin (session + history + alerts).
@@ -9052,10 +9052,10 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const ticket = String(body.ticket || '');
     const rec = otps.get(ticket);
-    if (!rec || rec.exp < Date.now()) { if (rec) otps.delete(ticket); throw new HttpError(400, 'OTP expire ho gaya — dobara login karo.'); }
+    if (!rec || rec.exp < Date.now()) { if (rec) otps.delete(ticket); throw new HttpError(400, 'OTP expired — log in again.'); }
     rec.tries = (rec.tries || 0) + 1;
-    if (rec.tries > 5) { otps.delete(ticket); throw new HttpError(429, 'Bohot galat tries — dobara login karo.'); }
-    if (String(body.code || '').trim() !== rec.code) { logAudit(null, 'otp_fail', { actor: rec.username, target: rec.loginId, ip: rec.ip }); throw new HttpError(401, 'Galat OTP — dobara try karo.'); }
+    if (rec.tries > 5) { otps.delete(ticket); throw new HttpError(429, 'Too many wrong attempts — log in again.'); }
+    if (String(body.code || '').trim() !== rec.code) { logAudit(null, 'otp_fail', { actor: rec.username, target: rec.loginId, ip: rec.ip }); throw new HttpError(401, 'Wrong OTP — try again.'); }
     otps.delete(ticket);
     const u = findUser(rec.username);
     if (!u || !u.approved) throw new HttpError(401, 'Account unavailable.');
@@ -9174,7 +9174,7 @@ async function handleApi(req, res, url) {
           return { rows: o.rows, L: lt };
         });
         const sample = rows.map((r) => ledgerEntry(r, L, src, 0)).filter(Boolean).map((e) => ({ date: e.date, agent: e.agent, first: e.first, last: e.last }));
-        out.push({ id: src.id, label: src.label, ok: sample.length > 0, sample, error: sample.length ? '' : 'Rows mili par First/Last barcode column samajh nahi aaya — layout (FF/GV) ya tab check karo' });
+        out.push({ id: src.id, label: src.label, ok: sample.length > 0, sample, error: sample.length ? '' : 'Rows found but the First/Last barcode column could not be identified — check the layout (FF/GV) or tab' });
       } catch (err) { out.push({ id: src.id, label: src.label, ok: false, sample: [], error: ledgerErrText(src, err) }); }
     }
     return sendJson(res, 200, { ok: true, sources: out }, { 'Cache-Control': 'no-store' });
@@ -9183,7 +9183,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const body = await readBody(req);
     const list = (Array.isArray(body && body.barcodes) ? body.barcodes : []).map((x) => String(x || '').trim().slice(0, 60)).filter(Boolean).slice(0, 5000);
-    if (!list.length) throw new HttpError(400, 'Barcodes chahiye.');
+    if (!list.length) throw new HttpError(400, 'Barcodes are required.');
     if (ledgerSources().length) {
       try {
         if (ledgerState.index && Date.now() - ledgerState.at < 30 * 3600e3) {   // ⚡ v424 — poora index ready ho to wahi (ms me)
@@ -9236,9 +9236,9 @@ async function handleApi(req, res, url) {
   // ⚡ v3.125.101 — Home → "Force refresh": server ka poora sheet cache + stock index + dispatch data dobara
   if (p === '/api/data/force-refresh' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (user.role !== 'admin' && !(user.permissions || []).includes('refresh')) throw new HttpError(403, 'Force refresh ki permission nahi hai.');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('refresh')) throw new HttpError(403, 'You do not have permission to force refresh.');
     const wait = 2 * 60e3 - (Date.now() - forceRefreshAt);
-    if (wait > 0) return sendJson(res, 200, { ok: true, already: true, waitSec: Math.ceil(wait / 1000), message: 'Abhi-abhi force refresh hua hai — thodi der baad.' });
+    if (wait > 0) return sendJson(res, 200, { ok: true, already: true, waitSec: Math.ceil(wait / 1000), message: 'A force refresh just happened — try again shortly.' });
     forceRefreshAt = Date.now();
     console.log(`⚡ force refresh by ${user.username}`);
     dailyVer.clear();
@@ -9260,7 +9260,7 @@ async function handleApi(req, res, url) {
     if (method === 'POST') {
       const body = await readBody(req);
       const at = Number(body.at), text = String(body.text || '').trim().slice(0, 300);
-      if (!at || at < Date.now() - 60e3 || !text) return sendJson(res, 400, { error: 'time / text sahi nahi' });
+      if (!at || at < Date.now() - 60e3 || !text) return sendJson(res, 400, { error: 'the time / text is invalid' });
       if (L.filter((r) => r.user === user.username).length >= 50) return sendJson(res, 400, { error: 'max 50 reminders' });
       const it = { id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, user: user.username, at, text };
       L.push(it); persist('notify').catch(() => {});
@@ -9283,7 +9283,7 @@ async function handleApi(req, res, url) {
     const key = String(body.key || '').slice(0, 200);
     const title = String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 90);
     const text = String(body.body || '').trim().slice(0, 600);
-    if (!key || !title) return sendJson(res, 400, { error: 'key/title chahiye' });
+    if (!key || !title) return sendJson(res, 400, { error: 'key/title are required' });
     if (!vapidKeys) return sendJson(res, 200, { ok: false, reason: 'push-off' });
     const st = robotPushState.get(user.username) || { last: 0, sent: new Map() };
     const now = Date.now();
@@ -9427,7 +9427,7 @@ async function handleApi(req, res, url) {
   // 📨 Agents Complaints Summary — cache se (background me Gmail se refresh hota rehta hai)
   if (p === '/api/complaints' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (!complaintsAllowed(user)) throw new HttpError(403, 'Complaints access nahi hai.');
+    if (!complaintsAllowed(user)) throw new HttpError(403, 'No access to Complaints.');
     const q = url.searchParams;
     const dk = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
     const from = dk(q.get('from')), to = dk(q.get('to'));
@@ -9444,7 +9444,7 @@ async function handleApi(req, res, url) {
   if (p.startsWith('/api/tih') && (p === '/api/tih' || p.startsWith('/api/tih/'))) {
     if (!user) throw new HttpError(401, 'Login required');
     const tihOk = user.role === 'admin' || (user.permissions || []).includes('tagInHand');
-    if (!tihOk) throw new HttpError(403, 'Tag In Hand access nahi hai.');
+    if (!tihOk) throw new HttpError(403, 'No access to Tag In Hand.');
     const admin = user.role === 'admin';
     if (p === '/api/tih' && method === 'GET') {
       loadRegistryFull(false).catch(() => {});
@@ -9497,8 +9497,8 @@ async function handleApi(req, res, url) {
       const mode = ['all', 'gv', 'ff', 'tl', 'agent'].includes(body.mode) ? body.mode : 'all';
       const keys = Array.isArray(body.keys) ? new Set(body.keys.map(String)) : null;
       const to = String(body.to || '').trim();
-      if (to) { const bad = tihInvalidEmails(to); if (bad.length || /[,;]/.test(to)) throw new HttpError(400, 'Custom email sahi nahi.'); }
-      if (!days.length && !month && !keys) throw new HttpError(400, 'Date chuno.');
+      if (to) { const bad = tihInvalidEmails(to); if (bad.length || /[,;]/.test(to)) throw new HttpError(400, 'The custom email is not valid.'); }
+      if (!days.length && !month && !keys) throw new HttpError(400, 'Select a date.');
       const cfg = normalizeTihCfg((db.settings || {}).tih);
       await Promise.race([Promise.all([loadRegistryFull(false).catch(() => null), tihLoadBook(false).catch(() => null)]), new Promise((r) => setTimeout(r, 6000))]);
       const v = await tihSvc.view();
@@ -9510,7 +9510,7 @@ async function handleApi(req, res, url) {
       const base = { ...(db.settings.email || {}) };
       if (cfg.from) base.from = cfg.from;
       const fromEmail = (/<([^>]+)>/.exec(cfg.from || '') || [])[1] || (/^[^\s@<>]+@[^\s@<>]+$/.test(cfg.from || '') ? cfg.from : '');
-      if (!resolveProviders({ ...base, to: 'x@x.x' }).length) throw new HttpError(400, 'Email provider configure nahi — Settings → Features → Email.');
+      if (!resolveProviders({ ...base, to: 'x@x.x' }).length) throw new HttpError(400, 'Email provider is not configured — Settings → Features → Email.');
       const results = [];
       for (const g of plan.groups) {
         const m = tihBuildMail({ kind: g.kind, name: g.name, days: g.days, rows: g.rows, cfg });
@@ -9523,7 +9523,7 @@ async function handleApi(req, res, url) {
           results.push({ label: g.label, to: g.to, n: g.rows.length, ok: false, error: em.slice(0, 160) });
           if (/too many times|quota|limit exceeded|rate limit/i.test(em)) {   // daily mail quota khatam — baaki par bhi fail hogi, rok do
             const left = plan.groups.length - results.length;
-            results.push({ label: `⛔ Mail quota khatam${left > 0 ? ` — baaki ${left} mail nahi bheji` : ''}. Quota kal reset hoti hai (Google: ~12:30 PM IST); ya Settings → Features → Email me Resend / Brevo / SMTP lagao.`, to: '', n: 0, ok: false, error: '' });
+            results.push({ label: `⛔ Mail quota khatam${left > 0 ? ` — baaki ${left} mail nahi bheji` : ''}. The quota resets tomorrow (Google: ~12:30 PM IST); or set up Resend / Brevo / SMTP in Settings → Features → Email.`, to: '', n: 0, ok: false, error: '' });
             break;
           }
         }
@@ -9534,7 +9534,7 @@ async function handleApi(req, res, url) {
   // 📨 v3.125.456 — Home · Smart Notification Center: sirf cache se (Gmail nahi chhoota) — nayi complaints, bank deduction, GV mail status
   if (p === '/api/complaints/live' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (!complaintsAllowed(user)) throw new HttpError(403, 'Complaints access nahi hai.');
+    if (!complaintsAllowed(user)) throw new HttpError(403, 'No access to Complaints.');
     const nowMs = Date.now(), H48 = 48 * 3600e3;
     const istDay = (ms) => new Date(ms + 19800e3).toISOString().slice(0, 10);
     const todayIst = istDay(nowMs), monthFrom = `${todayIst.slice(0, 7)}-01`;
@@ -9633,24 +9633,24 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/complaints/refresh' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (!complaintsAllowed(user)) throw new HttpError(403, 'Complaints access nahi hai.');
+    if (!complaintsAllowed(user)) throw new HttpError(403, 'No access to Complaints.');
     try { await complaintsSvc.sync({ full: true }); } catch (err) { return sendJson(res, 200, { ok: false, error: String((err && err.message) || err), meta: complaintsSvc.meta() }); }
     return sendJson(res, 200, { ok: true, meta: complaintsSvc.meta() }, { 'Cache-Control': 'no-store' });
   }
   // 👥 Multiple Customer ID (Cross Channel)
   if (p === '/api/multi-customer' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'Multiple Customer ID ka access nahi hai.');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'No access to Multiple Customer ID.');
     const fresh = url.searchParams.get('fresh') === '1';
     if (!fresh && !mcState.promise && !mcState.data && mcState.error && Date.now() - mcState.errorAt < 60000) throw new HttpError(502, `Multiple Customer ID: ${mcState.error}`);
     let timer; const wait = new Promise((r) => { timer = setTimeout(() => r(null), 8000); });
-    let data; try { data = await Promise.race([multiCustomerData(fresh), wait]); } catch (err) { throw new HttpError(502, `Multiple Customer ID load nahi hua: ${String((err && err.message) || err).slice(0, 200)}`); } finally { clearTimeout(timer); }
+    let data; try { data = await Promise.race([multiCustomerData(fresh), wait]); } catch (err) { throw new HttpError(502, `Multiple Customer ID did not load: ${String((err && err.message) || err).slice(0, 200)}`); } finally { clearTimeout(timer); }
     if (!data) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 4000, progress: mcState.progress || '' });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...data }), { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/multi-customer/tags' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'Multiple Customer ID ka access nahi hai.');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'No access to Multiple Customer ID.');
     const body = await readBody(req);
     const ids = Array.isArray(body && body.ids) ? body.ids : [body && body.id];
     const rows = await multiCustomerTags(ids);
@@ -9661,7 +9661,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const fresh = url.searchParams.get('fresh') === '1';
     let timer; const wait = new Promise((r) => { timer = setTimeout(() => r(null), 40000); });
-    let data; try { data = await Promise.race([newIdsData(fresh), wait]); } catch (err) { throw new HttpError(502, `New IDs load nahi hua: ${String((err && err.message) || err).slice(0, 200)}`); } finally { clearTimeout(timer); }
+    let data; try { data = await Promise.race([newIdsData(fresh), wait]); } catch (err) { throw new HttpError(502, `New IDs did not load: ${String((err && err.message) || err).slice(0, 200)}`); } finally { clearTimeout(timer); }
     if (!data) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 3000 });
     if (url.searchParams.get('summary') === '1') return sendJson(res, 200, { ok: true, summary: data.summary, at: data.at }, { 'Cache-Control': 'no-store' });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...data }), { 'Cache-Control': 'no-store' });
@@ -9670,7 +9670,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/agent-aliases' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const fresh = url.searchParams.get('fresh') === '1';
-    let rows; try { rows = await loadRegistryFull(fresh); } catch (err) { throw new HttpError(502, `Sheet4 load nahi hua: ${String((err && err.message) || err).slice(0, 200)}`); }
+    let rows; try { rows = await loadRegistryFull(fresh); } catch (err) { throw new HttpError(502, `Sheet4 did not load: ${String((err && err.message) || err).slice(0, 200)}`); }
     const list = rows.filter((r) => r.assistId || r.id || r.newId).map((r) => ({ a: r.newId, b: r.id, m: r.assistId, n: r.name, tid: r.tlId, tn: r.tlName, mo: r.mobile || '' }));
     return sendJson(res, 200, { ok: true, at: new Date(regFullState.at || Date.now()).toISOString(), total: rows.length, assistants: rows.filter((r) => r.assistId).length, rows: list }, { 'Cache-Control': 'private, max-age=120' });
   }
@@ -9678,14 +9678,14 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const body = await readBody(req);
     const terms = (Array.isArray(body.terms) ? body.terms : String(body.terms || '').split(/[\n,;\t]+/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 500);
-    if (!terms.length) throw new HttpError(400, 'ID ya naam daalo.');
-    let rows; try { rows = await loadRegistryFull(!!body.fresh); } catch (err) { throw new HttpError(502, `Sheet4 load nahi hua: ${String((err && err.message) || err).slice(0, 200)}`); }
+    if (!terms.length) throw new HttpError(400, 'Enter an ID or name.');
+    let rows; try { rows = await loadRegistryFull(!!body.fresh); } catch (err) { throw new HttpError(502, `Sheet4 did not load: ${String((err && err.message) || err).slice(0, 200)}`); }
     return sendJson(res, 200, { ok: true, total: rows.length, results: searchRegistry(rows, terms) }, { 'Cache-Control': 'no-store' });
   }
   // 🗺️ Stock mapping summary (home page): StockDataa tags → FF / GV / GV+FF / Office (same index, naya scan nahi).
   if (p === '/api/office-dispatched' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    if (user.role !== 'admin') { const pm = new Set(user.permissions || []); if (!(pm.has('sheet:StockDataa') || pm.has('masterSearch'))) throw new HttpError(403, 'StockDataa permission chahiye'); }
+    if (user.role !== 'admin') { const pm = new Set(user.permissions || []); if (!(pm.has('sheet:StockDataa') || pm.has('masterSearch'))) throw new HttpError(403, 'StockDataa permission is required'); }
     let timer; const wait = new Promise((r) => { timer = setTimeout(() => r(null), 25000); });
     let d; try { d = await Promise.race([officeDispatched(url.searchParams.get('fresh') === '1'), wait]); } finally { clearTimeout(timer); }
     if (!d) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 3000, phase: officeDispState.phase, pages: officeDispState.pages, officeRows: officeDispState.officeRows, err: officeDispState.err }, { 'Cache-Control': 'no-store' });
@@ -9846,9 +9846,9 @@ async function handleApi(req, res, url) {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return sendJson(res, 200, { ok: false, reason: 'no_key' });
     const b = await readBody(req), q = String(b.q || '').slice(0, 800).trim();
-    if (!q) throw new HttpError(400, 'Sawaal khaali hai');
+    if (!q) throw new HttpError(400, 'The question is empty');
     const facts = String(b.facts || '').slice(0, 4000);
-    const sys = 'Tum JARVIS ho — ApnaPayment (FASTag) ke owner Tarun ka assistant. Hinglish me 2-4 line ka jawab. Sirf neeche diye facts se bolo; data na ho to bolo "ye mere paas nahi hai", number mat banao.\n\nFACTS:\n' + (facts || '(koi nahi)');
+    const sys = 'Tum JARVIS ho — ApnaPayment (FASTag) ke owner Tarun ka assistant. Hinglish me 2-4 line ka jawab. Sirf neeche diye facts se bolo; data na ho to bolo "ye mere paas nahi hai", number mat banao.\n\nFACTS:\n' + (facts || '(none)');
     const contents = [...(Array.isArray(b.history) ? b.history : []).slice(-6).map((m) => ({ role: m && m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String((m && m.content) || '').slice(0, 800) }] })), { role: 'user', parts: [{ text: q }] }];
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25e3);
     try {
@@ -9884,7 +9884,7 @@ async function handleApi(req, res, url) {
     const b = await readBody(req), w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
     if (b.done) { const t = w.jarvis.tasks.find((x) => x.id === String(b.done)); if (t) { t.status = 'done'; t.doneAt = new Date().toISOString(); } }
     else {
-      const text = String(b.text || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'Task khaali hai');
+      const text = String(b.text || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'The task is empty');
       w.jarvis.tasks.push({ id: 'jt' + Date.now().toString(36), text, status: 'pending', by: user.username || '', at: new Date().toISOString() });
       w.jarvis.tasks = w.jarvis.tasks.slice(-200);
     }
@@ -9913,7 +9913,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/telegram/send' && method === 'POST') {
     requireAdmin(user);
     const b = await readBody(req), items = (Array.isArray(b.items) ? b.items : []).slice(0, 10);
-    if (!items.length) throw new HttpError(400, 'Koi report nahi mili');
+    if (!items.length) throw new HttpError(400, 'No report found');
     let fail = '';
     for (const it of items) { const r = await tgSendNow(String((it && it.text) || '')); if (!r.ok) { fail = r.error; break; } await new Promise((ok) => setTimeout(ok, 500)); }
     logAudit(user, 'telegram_send', { ip: clientIp(req), note: `${items.length} reports${fail ? ' · ' + fail : ''}`.slice(0, 150) });
@@ -9922,11 +9922,11 @@ async function handleApi(req, res, url) {
   if (p === '/api/notifications/telegram/test' && method === 'POST') {
     requireAdmin(user);
     const c = tgCfg();
-    if (!c.token || !c.chats.length) throw new HttpError(400, 'Telegram set nahi hai — Render env me TELEGRAM_BOT_TOKEN aur TELEGRAM_CHAT_ID daalo');
+    if (!c.token || !c.chats.length) throw new HttpError(400, 'Telegram is not set — add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the Render env');
     const results = [];
     for (const chat of c.chats) {
       try {
-        const r = await fetch(`https://api.telegram.org/bot${c.token}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text: '✅ Telegram test · First Forward Dashboard\nDashboard ke important alerts ab yahan aayenge.', disable_web_page_preview: true }) });
+        const r = await fetch(`https://api.telegram.org/bot${c.token}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text: '✅ Telegram test · First Forward Dashboard\nImportant dashboard alerts will now arrive here.', disable_web_page_preview: true }) });
         const j = await r.json().catch(() => ({}));
         results.push({ chat: String(chat).replace(/.(?=.{3})/g, '•'), ok: !!j.ok, error: j.ok ? '' : String(j.description || r.status) });
       } catch (e) { results.push({ chat: String(chat).replace(/.(?=.{3})/g, '•'), ok: false, error: String(e && e.message || e).slice(0, 100) }); }
@@ -9939,7 +9939,7 @@ async function handleApi(req, res, url) {
     const cfg = db.settings.email || {};
     resetMailMemo(); // test hamesha taaza try kare (pehle ka "SMTP blocked" yaad na rakhe)
     try {
-      const out = await sendMail(cfg, `✅ Test email · ${db.settings.brand || 'Dashboard'}`, `Ye test email hai — email configuration sahi chal rahi hai (transport: ${resolveProviders(cfg)[0] || '—'}).\n\nDigest isi tarah subah (${feats().digestHour || 8} IST) push ke saath email par bhi aayega (features.emailDigest ON ho to).\n${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`);
+      const out = await sendMail(cfg, `✅ Test email · ${db.settings.brand || 'Dashboard'}`, `This is a test email — the email configuration is working (transport: ${resolveProviders(cfg)[0] || '—'}).\n\nDigest isi tarah subah (${feats().digestHour || 8} IST) push ke saath email par bhi aayega (features.emailDigest ON ho to).\n${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`);
       logAudit(user, 'email_test', { ip: clientIp(req), note: `${out.provider}${cfg.host && out.provider === 'smtp' ? ` · ${cfg.host}` : ''}` });
       return sendJson(res, 200, { ok: true, provider: out.provider, tried: out.tried });
     } catch (err) {
@@ -9962,7 +9962,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     try {
       const out = await sendWeeklyEmail(true);
-      return sendJson(res, 200, { ok: !!out, detail: out || 'kuch data nahi mila' });
+      return sendJson(res, 200, { ok: !!out, detail: out || 'no data found' });
     } catch (err) { throw new HttpError(502, `Weekly email fail: ${err.message}`); }
   }
   // 📧 Roz ka scheduled report email (HTML + CSV) — force.
@@ -9987,7 +9987,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const body = await readBody(req);
     const text = String(body.text || '').trim().slice(0, 500);
-    if (!text) throw new HttpError(400, 'Announcement khali hai.');
+    if (!text) throw new HttpError(400, 'The announcement is empty.');
     const item = recordNotification({
       type: 'info',
       title: `📢 Announcement · ${user.name || user.username}`,
@@ -10135,16 +10135,16 @@ async function handleApi(req, res, url) {
     const kindForSrc = body.kind === 'group' ? 'group' : 'x';
     const source = kindForSrc === 'group' ? plSrc(body.source) : (body.source === 'gv' ? 'gv' : 'ff');
     const name = String(body.name || '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 80);
-    if (!name) throw new HttpError(400, kind === 'group' ? 'Group / team ka naam likho.' : 'Agent/TL ka exact naam likho.');
+    if (!name) throw new HttpError(400, kind === 'group' ? 'Enter the group / team name.' : 'Enter the exact Agent/TL name.');
     const members = kind === 'group' ? normPlMembers(body.members) : [];
     const tls = kind === 'group' ? normPlTls(body.tls) : [];
     const tlLabel = kind === 'group' ? String(body.tlLabel || '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 80) : '';
-    if (kind === 'group' && !members.length && !tls.length) throw new HttpError(400, 'Kam se kam ek TL ya agent chuno.');
-    if (feats().personalLinks === false) throw new HttpError(403, 'Personal links feature band hai — Features tab se ON karo.');
+    if (kind === 'group' && !members.length && !tls.length) throw new HttpError(400, 'Select at least one TL or agent.');
+    if (feats().personalLinks === false) throw new HttpError(403, 'The personal links feature is off — turn it ON from the Features tab.');
     const personId = String(body.personId || '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 40);
     const mobile = String(body.mobile || '').replace(/\D/g, '').slice(-10);
-    if (personId.length < 2) throw new HttpError(400, `Admin ko pehle exact ${kind === 'tl' ? 'TL ID' : (kind === 'group' ? 'Team ID (koi bhi code)' : 'Agent ID')} configure karni hogi.`);
-    if (mobile.length !== 10) throw new HttpError(400, 'Personal link ke liye registered 10-digit mobile configure karo.');
+    if (personId.length < 2) throw new HttpError(400, `The admin must first set the exact ${kind === 'tl' ? 'TL ID' : (kind === 'group' ? 'Team ID (koi bhi code)' : 'Agent ID')} configure karni hogi.`);
+    if (mobile.length !== 10) throw new HttpError(400, 'Configure the registered 10-digit mobile for the personal link.');
     const def = plDefaults();
     const sections = Array.isArray(body.sections) ? normPlSections(body.sections) : def.sections;
     const duplicate = (db.settings.personalLinks || []).find((l) => (l.kind === 'group' ? plSrc(l.source) : (l.source === 'gv' ? 'gv' : 'ff')) === source && l.kind === kind && String(l.name).toLowerCase() === name.toLowerCase() && l.enabled !== false);
@@ -10183,7 +10183,7 @@ async function handleApi(req, res, url) {
     const id = decodeURIComponent(plAssign[1]);
     const links = Array.isArray(db.settings.personalLinks) ? db.settings.personalLinks : [];
     const link = links.find((l) => l.id === id);
-    if (!link) throw new HttpError(404, 'Link nahi mila.');
+    if (!link) throw new HttpError(404, 'Link not found.');
     if (!isTeamLink(link)) throw new HttpError(400, 'Work can only be assigned to a team link (TL / group).');
     const body = await readBody(req);
     const keyOf = (a) => `${a.src === 'gv' ? 'gv' : 'ff'}|${plNormName(a.name)}`;
@@ -10208,7 +10208,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const id = decodeURIComponent(plItem[1]);
     const link = (db.settings.personalLinks || []).find((l) => l.id === id);
-    if (!link) throw new HttpError(404, 'Link nahi mila.');
+    if (!link) throw new HttpError(404, 'Link not found.');
     const body = await readBody(req);
     const personId = body.personId !== undefined
       ? String(body.personId || '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 40)
@@ -10217,7 +10217,7 @@ async function handleApi(req, res, url) {
       ? String(body.mobile || '').replace(/\D/g, '').slice(-10)
       : String(link.mobile || '').replace(/\D/g, '').slice(-10);
     if (personId.length < 2) throw new HttpError(400, `Exact ${link.kind === 'tl' ? 'TL ID' : (link.kind === 'group' ? 'Team ID' : 'Agent ID')} zaroori hai.`);
-    if (mobile.length !== 10) throw new HttpError(400, 'Registered mobile number 10 digit ka hona chahiye.');
+    if (mobile.length !== 10) throw new HttpError(400, 'The registered mobile number must be 10 digits.');
     const credentialsChanged = String(link.personId || '') !== personId || String(link.mobile || '').replace(/\D/g, '').slice(-10) !== mobile;
     link.personId = personId;
     link.mobile = mobile;
@@ -10225,7 +10225,7 @@ async function handleApi(req, res, url) {
     if (link.kind === 'group') {
       const nextMembers = Array.isArray(body.members) ? normPlMembers(body.members) : normPlMembers(link.members);
       const nextTls = Array.isArray(body.tls) ? normPlTls(body.tls) : normPlTls(link.tls);
-      if (!nextMembers.length && !nextTls.length) throw new HttpError(400, 'Kam se kam ek TL ya agent chahiye.');
+      if (!nextMembers.length && !nextTls.length) throw new HttpError(400, 'At least one TL or agent is required.');
       link.members = nextMembers; link.tls = nextTls;
       if (body.source !== undefined) link.source = plSrc(body.source);
       if (body.tlLabel !== undefined) link.tlLabel = String(body.tlLabel || '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 80);
@@ -10243,7 +10243,7 @@ async function handleApi(req, res, url) {
     const before = (db.settings.personalLinks || []).length;
     const target = (db.settings.personalLinks || []).find((l) => l.id === id);
     db.settings.personalLinks = (db.settings.personalLinks || []).filter((l) => l.id !== id);
-    if (db.settings.personalLinks.length === before) throw new HttpError(404, 'Link nahi mila.');
+    if (db.settings.personalLinks.length === before) throw new HttpError(404, 'Link not found.');
     revokePersonalLinkSessions(target.id);
     await persist('settings');
     logAudit(user, 'link_revoke', { target: id, ip: clientIp(req) });
@@ -10254,7 +10254,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const id = decodeURIComponent(plToggle[1]);
     const link = (db.settings.personalLinks || []).find((l) => l.id === id);
-    if (!link) throw new HttpError(404, 'Link nahi mila.');
+    if (!link) throw new HttpError(404, 'Link not found.');
     const body = await readBody(req);
     link.enabled = body.enabled !== false;
     if (!link.enabled) revokePersonalLinkSessions(link.id);
@@ -10266,17 +10266,17 @@ async function handleApi(req, res, url) {
   const schFire = p.match(/^\/api\/schedules\/([^/]+)\/fire$/);
   if (schFire && method === 'POST') {
     requireAdmin(user);
-    if (feats().customAlerts === false) throw new HttpError(403, '🗓 Custom alerts band hain — Features tab se ON karo.');
+    if (feats().customAlerts === false) throw new HttpError(403, '🗓 Custom alerts are off — turn them ON from the Features tab.');
     const id = decodeURIComponent(schFire[1]);
     const sched = (Array.isArray(db.settings.schedules) ? db.settings.schedules : []).find((s) => s && s.id === id);
-    if (!sched) throw new HttpError(404, 'Schedule nahi mila.');
+    if (!sched) throw new HttpError(404, 'Schedule not found.');
     const item = await schedulesTick(sched);
     return sendJson(res, 200, { ok: !!item, item: item || null });
   }
   // 🥇 Champion certificate email — force
   if (p === '/api/notifications/champion-email' && method === 'POST') {
     requireAdmin(user);
-    if (feats().championEmail !== true) throw new HttpError(403, '🥇 Champion email feature ON nahi — Features tab se ON karo.');
+    if (feats().championEmail !== true) throw new HttpError(403, '🥇 The Champion email feature is not ON — turn it ON from the Features tab.');
     try {
       const out = await maybeChampionEmail(true);
       return sendJson(res, 200, { ok: !!out, month: out && out.month, top: out ? out.list.map((c) => `${c.name}:${c.total}`) : [] });
@@ -10287,7 +10287,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const out = await followupList();
     if (url.searchParams.get('fire') === '1') {
-      if (feats().followupTracker === false) throw new HttpError(403, '⏰ Follow-up tracker band hai — Features tab se ON karo.');
+      if (feats().followupTracker === false) throw new HttpError(403, '⏰ The Follow-up tracker is off — turn it ON from the Features tab.');
       const item = await maybeFollowup(true); return sendJson(res, 200, { ...out, fired: !!item });
     }
     return sendJson(res, 200, out);
@@ -10336,7 +10336,7 @@ async function handleApi(req, res, url) {
     pushTestLast.set(user.username, now);
     const mine = pushSubs().filter((s) => s.username === user.username);
     if (!mine.length) {
-      return sendJson(res, 200, { ok: false, delivered: 0, failed: 0, results: [], hint: 'Is account par koi push device register nahi hai. Bell panel me "📲 Mobile notifications on karo" dabao (mobile par PWA install karke).' });
+      return sendJson(res, 200, { ok: false, delivered: 0, failed: 0, results: [], hint: 'No push device is registered on this account. Tap "📲 Turn on mobile notifications" in the bell panel (after installing the PWA on mobile).' });
     }
     const prefs = normalizeNotifyPrefs(user.notifyPrefs);
     const wantVoice = prefs.voice !== false && prefs.sound !== false;
@@ -10347,7 +10347,7 @@ async function handleApi(req, res, url) {
         body: `${user.name || user.username} — ye test alert hai. Phone ke notification panel me dikhna chahiye (app band ho tab bhi).`,
         tag: 'ff-test', link: '#/home', sound: true, tone: prefs.tone, persist: false,
         // 🔊 Ye line app band hone ke baad bhi queue me rehti hai aur app khulte hi boli jaati hai.
-        voice: wantVoice ? 'Test alert. App band hone ke baad bhi text notification aata hai, aur ye awaaz app khulte hi sunai deti hai.' : '',
+        voice: wantVoice ? 'Test alert. A text notification arrives even after the app is closed, and this sound plays as soon as the app is open.' : '',
         speak: wantVoice, user: s.username, badge: unreadCountFor(user), lang: 'hi-IN'
       });
       handlePushResult(s, result, { type: 'test' });
@@ -10364,13 +10364,13 @@ async function handleApi(req, res, url) {
     const supplied = String(body.secret || req.headers['x-app-script-secret'] || '').trim();
     if (!expected || supplied !== expected) throw new HttpError(401, 'Sheet push webhook unauthorized.');
     const sourceId = String(body.spreadsheetId || '').trim();
-    if (sourceId && !/^[A-Za-z0-9_-]+$/.test(sourceId)) throw new HttpError(400, 'Spreadsheet ID invalid hai.');
+    if (sourceId && !/^[A-Za-z0-9_-]+$/.test(sourceId)) throw new HttpError(400, 'The spreadsheet ID is invalid.');
     const configuredId = String(db.settings.gvSheetId || '').trim();
-    if (!configuredId) throw new HttpError(503, 'GV Master spreadsheet configure nahi hai.');
-    if (sourceId && sourceId !== configuredId) throw new HttpError(403, 'Ye webhook configured GV spreadsheet se nahi aaya.');
+    if (!configuredId) throw new HttpError(503, 'GV Master spreadsheet is not configured.');
+    if (sourceId && sourceId !== configuredId) throw new HttpError(403, 'This webhook did not come from the configured GV spreadsheet.');
     const expectedTab = String((db.settings.gv && db.settings.gv.master && db.settings.gv.master.tab) || 'GV Master').trim();
     const sheet = String(body.sheet || '').trim();
-    if (!sheet) throw new HttpError(400, 'GV sheet name missing hai.');
+    if (!sheet) throw new HttpError(400, 'GV sheet name is missing.');
     if (sheet !== expectedTab) return sendJson(res, 200, { ok: true, ignored: true, reason: 'sheet not watched' });
     const result = await checkReports(true, ['gv']);
     return sendJson(res, 200, { ok: true, checked: result.checked || [], changed: result.changed || [], watcher: reportWatcherState.gv });
@@ -10392,7 +10392,7 @@ async function handleApi(req, res, url) {
     const fmtN = (v) => Number(v).toLocaleString('en-IN');
     const dLabel = rd ? new Date(rd + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : 'latest';
     recordNotification({
-      type: 'report', title: '🛣️ Toll Tags import ho gaya',
+      type: 'report', title: '🛣️ Toll Tags imported',
       body: `${dLabel} report · ${fmtN(info.txns)} toll txns · ${fmtN(info.newTags)} nayi tags, ${fmtN(info.updatedTags)} purani tags me toll add · sheet me total ${fmtN(info.totalTags)} tags · ₹${fmtN(info.amount)}`,
       target: 'admin', meta: { link: '#/home', source: 'toll-import' }
     });
@@ -10436,7 +10436,7 @@ async function handleApi(req, res, url) {
     if (!expected || supplied !== expected) throw new HttpError(401, 'Toll daily webhook unauthorized.');
     const header = Array.isArray(body.header) ? body.header.slice(0, 80).map((v) => String(v == null ? '' : v).slice(0, 40)) : [];
     const rows = Array.isArray(body.rows) ? body.rows.slice(-800).map((r) => (Array.isArray(r) ? r.slice(0, header.length).map((v) => (typeof v === 'number' ? v : String(v == null ? '' : v).slice(0, 40))) : null)).filter(Boolean) : [];
-    if (!header.length || !rows.length) throw new HttpError(400, 'header/rows chahiye.');
+    if (!header.length || !rows.length) throw new HttpError(400, 'header/rows are required.');
     db.settings.tollDaily = { header, rows, at: Date.now() };
     persist('settings').catch(() => {});
     return sendJson(res, 200, { ok: true, rows: rows.length });
@@ -10454,7 +10454,7 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && user.notifyAccess === false) throw new HttpError(403, 'Notifications access disabled by admin.');
     const body = await readBody(req);
     const sub = body.subscription;
-    if (!sub || !String(sub.endpoint || '').startsWith('http') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) throw new HttpError(400, 'Subscription invalid hai.');
+    if (!sub || !String(sub.endpoint || '').startsWith('http') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) throw new HttpError(400, 'The subscription is invalid.');
     const arr = pushSubs();
     const clean = { username: user.username, endpoint: String(sub.endpoint).slice(0, 600), keys: { p256dh: String(sub.keys.p256dh).slice(0, 200), auth: String(sub.keys.auth).slice(0, 100) }, at: new Date().toISOString(), vapid: vapidKeys ? vapidKeys.publicKey : '' };
     // Same device (same p256dh key) ka purana endpoint replace karo — warna dead subscriptions
@@ -10686,7 +10686,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const before = row.status;
     if (body.status !== undefined) {
-      if (!['open', 'waiting', 'done'].includes(body.status)) throw new HttpError(400, 'Status invalid hai.');
+      if (!['open', 'waiting', 'done'].includes(body.status)) throw new HttpError(400, 'The status is invalid.');
       row.status = body.status;
     }
     if (body.text !== undefined) { const text = shortText(body.text, 4000); if (!text) throw new HttpError(400, 'Note khali nahi ho sakta.'); row.text = text; }
@@ -10790,14 +10790,14 @@ async function handleApi(req, res, url) {
       const hasQty = rowsIn.some((x) => Math.round(Number(x && x.approved) || 0) > 0);
       const itemName = normItemName(rl.itemName);
       if (!agent.name && !agent.agentId && !agent.mobile && !hasQty) return; // poora khaali block — chhod do
-      if (agent.name.length < 2 && !agent.agentId) throw new HttpError(400, `Agent ${i + 1}: agent ka naam / ID zaroori hai.`);
-      if (agent.kind === 'tl' && !agent.mapName && !agent.mapId) throw new HttpError(400, `${label}: TL ke liye FASTag Mapping Name / ID zaroori hai.`);
+      if (agent.name.length < 2 && !agent.agentId) throw new HttpError(400, `Agent ${i + 1}: the agent name / ID is required.`);
+      if (agent.kind === 'tl' && !agent.mapName && !agent.mapId) throw new HttpError(400, `${label}: FASTag Mapping Name / ID is required for the TL.`);
       const mob = tagDigits(agent.mobile);
-      if ((rl.askMobile || mob) && (mob.length < 10 || mob.length > 13)) throw new HttpError(400, `${label}: agent ka mobile number zaroori hai (10 digit).`);
+      if ((rl.askMobile || mob) && (mob.length < 10 || mob.length > 13)) throw new HttpError(400, `${label}: the agent mobile number is required (10 digits).`);
       if (rl.askAddress) {
-        if (agent.address.length < 8) throw new HttpError(400, `${label}: agent ka full address zaroori hai (kam se kam 8 characters — house/street/area).`);
-        if (!/^\d{6}$/.test(agent.pincode)) throw new HttpError(400, `${label}: pincode zaroori hai (6 digit).`);
-      } else if (agent.pincode && !/^\d{6}$/.test(agent.pincode)) throw new HttpError(400, `${label}: pincode 6 digit ka hona chahiye.`);
+        if (agent.address.length < 8) throw new HttpError(400, `${label}: the agent full address is required (at least 8 characters — house/street/area).`);
+        if (!/^\d{6}$/.test(agent.pincode)) throw new HttpError(400, `${label}: pincode is required (6 digits).`);
+      } else if (agent.pincode && !/^\d{6}$/.test(agent.pincode)) throw new HttpError(400, `${label}: pincode must be 6 digits.`);
       const byCls = new Map();
       tagRequestRows(rowsIn.map((x) => ({ ...(x || {}), agentId: agent.agentId, agentName: agent.name, tl: agent.tl, channel: agent.channel }))).forEach((x) => {
         if (!/^VC\d{1,2}$/.test(x.cls) || x.approved <= 0) return;
@@ -10809,7 +10809,7 @@ async function handleApi(req, res, url) {
       const rows = [...byCls.values()];
       if (!rows.length && itemName === 'FASTag') throw new HttpError(400, `${label}: kam se kam ek class me qty daalo.`);
       const total = rows.reduce((s, x) => s + x.approved, 0);
-      if (total > 100000) throw new HttpError(400, `${label}: quantity bahut zyada hai — dobara check karo.`);
+      if (total > 100000) throw new HttpError(400, `${label}: quantity is too high — please check again.`);
       drafts.push({ agent, rows, total, metrics: tagRequestMetrics(a.metrics) });
     });
     return drafts;
@@ -10932,7 +10932,7 @@ async function handleApi(req, res, url) {
     if (submissionId) {
       const prior = (workspaceStore().tagRequests || []).filter((r) => r && r.submissionId === submissionId);
       if (prior.length) {
-        if (prior.some((r) => r.submissionFingerprint !== submissionFingerprint)) throw new HttpError(409, 'Is submit key par pehle alag details bheji gayi thi. Form reload karke nayi request shuru karein.');
+        if (prior.some((r) => r.submissionFingerprint !== submissionFingerprint)) throw new HttpError(409, 'Different details were sent earlier with this submit key. Reload the form and start a new request.');
         const batch = prior[0].batch;
         const created = prior.filter((r) => r.batch === batch);
         return { batch, created, total: created.reduce((s, r) => s + (Number(r.total) || 0), 0), rows: created.reduce((s, r) => s + (r.rows || []).length, 0), dupCount: created.filter((r) => r.dupCount).length, idempotentReplay: true };
@@ -11238,7 +11238,7 @@ async function handleApi(req, res, url) {
         hr = r; cols = { ids, mobile: mob, name: nm, first: nm < 0 ? fn : -1, last: nm < 0 ? ln : -1, headers: { ids: ids.map((i) => V[r][i]), mobile: V[r][mob], name: nm >= 0 ? V[r][nm] : [fn, ln].filter((i) => i >= 0).map((i) => V[r][i]).join(' + ') } };
       }
     }
-    if (!cols) throw new Error('header me ID / Mobile column nahi mila');
+    if (!cols) throw new Error('no ID / Mobile column found in the header');
     const L = (i) => { let n = i + 1, t = ''; while (n > 0) { const m = (n - 1) % 26; t = String.fromCharCode(65 + m) + t; n = Math.floor((n - 1) / 26); } return t; };
     const want = [...cols.ids, cols.mobile, cols.name, cols.first, cols.last].filter((i) => i >= 0);
     const letters = [...new Set(want)].map(L);
@@ -11248,7 +11248,7 @@ async function handleApi(req, res, url) {
     try { out = await store.call('readcols', { spreadsheetId, tab, startRow: hr + 2, columns: letters }, { timeoutMs: 150e3, attempts: 2 }); }
     catch (err) {
       if (!/unknown action/i.test(String(err && err.message || err))) throw err;
-      if (process.memoryUsage().rss / 1048576 > 380) throw new Error('Code.gs v3.78 deploy karo (bada mobile tab bina lock ke padhne ke liye)');
+      if (process.memoryUsage().rss / 1048576 > 380) throw new Error('Deploy Code.gs v3.78 (to read the large mobile tab without a lock)');
       out = await store.call('readrange', { spreadsheetId, tab, startRow: hr + 2, columns: letters }, { timeoutMs: 120e3, attempts: 2 });
     }
     const at = (row, i) => (i < 0 ? '' : row[letters.indexOf(L(i))]);
@@ -11368,7 +11368,7 @@ async function handleApi(req, res, url) {
     }
     return '';
   }
-  // 💰 v3.125.230 — IDFC payout: APN sheet (agent-wise payable) + FNF sheet (payment release / remark). Sirf admin / "payout" permission.
+  // 💰 v3.125.230 — IDFC payout: APN sheet (agent-wise payable) + FNF sheet (payment release / remark). Admin only / "payout" permission.
   const PAYOUT_SHEETS = { apn: String(process.env.APN_PAYOUT_SHEET_ID || '1QyiXewYroY4ppqm2JFKfDmYybh5Un299kEG5mio2z00').trim(), fnf: String(process.env.FNF_PAYOUT_SHEET_ID || '1eZMV79IYrBvTfR5me2IFSbsENp3GzmhWTfB2JNGqjeU').trim() };
   const PAYOUT_SNAP_FILE = path.join(DATA_DIR, 'payout-snapshot.json.gz'), PAYOUT_SNAP_TAB = 'CACHE_PAYOUT';
   const payoutSnap = (globalThis.__ffPayoutSnap ||= { data: null, tried: false, loading: null });
@@ -11421,7 +11421,7 @@ async function handleApi(req, res, url) {
   /** 💰 Sirf matching rows (Apps Script readmatch, lock-free) → [head..., rows...] — Render ki memory par bojh nahi. */
   async function payoutMatchRows(kind, tab, keys) {
     const store = sheetSyncStore();
-    if (!store) throw new HttpError(503, 'Google Sheet connection (Apps Script) set nahi hai.');
+    if (!store) throw new HttpError(503, 'Google Sheet connection (Apps Script) is not set.');
     const k = `${kind}|${tab}|${[...keys].sort().join(',')}`;
     const c = payoutHits.get(k);
     if (c && Date.now() - c.at < (c.miss ? 60 * 60e3 : 2 * 3600e3)) return c;
@@ -11442,9 +11442,9 @@ async function handleApi(req, res, url) {
   // fallback: purana Apps Script (readmatch nahi) → 8-8 column ke tukde, poora tab. Memory bhari — isliye sirf 3 tab cache.
   async function payoutGrid(kind, tab) {
     const store = sheetSyncStore();
-    if (!store) throw new HttpError(503, 'Google Sheet connection (Apps Script) set nahi hai.');
+    if (!store) throw new HttpError(503, 'Google Sheet connection (Apps Script) is not set.');
     const rss = process.memoryUsage().rss / 1048576;
-    if (rss > 380) throw new HttpError(503, 'Server memory busy — Apps Script (Code.gs v3.77) ka naya version deploy karo, phir payout turant aayega.');
+    if (rss > 380) throw new HttpError(503, 'Server memory is busy — deploy the new version of Apps Script (Code.gs v3.77), then payout will arrive instantly.');
     const spreadsheetId = PAYOUT_SHEETS[kind];
     const grid = [];
     const maxCol = kind === 'apn' ? 72 : 48;
@@ -11497,7 +11497,7 @@ async function handleApi(req, res, url) {
       }
       // Purana Apps Script: poora tab padhna bahut dheema (har tukda lock leta hai) + server memory bhar deta hai.
       // Isliye sirf env PAYOUT_FULL_FALLBACK=1 par; warna saaf message.
-      if (process.env.PAYOUT_FULL_FALLBACK !== '1') return { data: null, err: 'Apps Script (Code.gs v3.77) ka naya version deploy karna baaki hai — uske baad payout turant aayega.' };
+      if (process.env.PAYOUT_FULL_FALLBACK !== '1') return { data: null, err: 'A new version of Apps Script (Code.gs v3.77) still needs to be deployed — payout will then arrive instantly.' };
       const f = await payoutTabFull(kind, tab);
       if (f.miss) continue;
       return f;
@@ -11834,7 +11834,7 @@ async function handleApi(req, res, url) {
     const mem = addressBookMemoryEntries();
     const pending = Object.values(mem).filter((e) => e && e.pendingSync && e.key);
     Object.assign(addrSync, { running: true, total: pending.length, done: 0, failed: 0, error: '', at: new Date().toISOString(), log: '' });
-    if (!store) { addrSync.running = false; addrSync.error = 'Google Sheet (Apps Script) connected nahi — data site me safe hai, sheet jodte hi sync hoga.'; return addrSync; }
+    if (!store) { addrSync.running = false; addrSync.error = 'Google Sheet (Apps Script) is not connected — data is safe on the site and will sync once the sheet is connected.'; return addrSync; }
     try {
       for (let i = 0; i < pending.length; i += 50) {
         const chunk = pending.slice(i, i + 50);
@@ -11897,7 +11897,7 @@ async function handleApi(req, res, url) {
             const rows = []; vals.forEach((r, i) => { if (list.includes(String((r && r[0]) || '').trim())) rows.push(i + 1); });
             for (const col of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) await store.call('writecells', { tab: ADDRESS_BOOK_TAB, column: col, writes: rows.map((row) => ({ row, value: '' })) }, { timeoutMs: 90e3, attempts: 2 });
             sheetDeleted = true; sheetNote = 'purana Code.gs: rows khaali ki gayi (naya Code.gs deploy karo to poori row delete hogi)';
-          } catch (e2) { sheetNote = `Sheet row hata nahi payi: ${String(e2 && e2.message || e2).slice(0, 100)} (site se hat gayi, log me save hai)`; }
+          } catch (e2) { sheetNote = `The sheet row could not be removed: ${String(e2 && e2.message || e2).slice(0, 100)} (site se hat gayi, log me save hai)`; }
         }
       }
     }
@@ -12147,17 +12147,17 @@ async function handleApi(req, res, url) {
     // Central guard protects against stale paths/buttons: only an approval or approved manual retry.
     const validEvent = event === 'status:approved' || event === 'manual';
     if (!validEvent) {
-      if (throwOnFail) throw new HttpError(400, 'Google Sheet entry sirf Approved status par hoti hai.');
+      if (throwOnFail) throw new HttpError(400, 'Google Sheet entries are made only on Approved status.');
       return null;
     }
     const notApproved = reqs.find((r) => !r || r.status !== 'approved');
     if (notApproved) {
-      if (throwOnFail) throw new HttpError(400, 'Pehle Tag Request ko Approved karo; Pending/Dispatched request sheet me nahi likhi ja sakti.');
+      if (throwOnFail) throw new HttpError(400, 'Approve the Tag Request first; a Pending/Dispatched request cannot be written to the sheet.');
       return null;
     }
     const anyOn = reqs.some((r) => tagReqChannels(r).some((ch) => tagSheetCfgFor(ch).enabled));
     if (!anyOn || !sheetSyncStore()) {
-      if (throwOnFail) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script connect nahi hai — pehle Settings → Backup me APPS_SCRIPT_URL/SECRET configure karo (ya sheet storage setup).' : 'Sheet sync OFF hai — pehle Tag Request page par 📗 Google Sheet sync ON karo.');
+      if (throwOnFail) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script is not connected — first configure APPS_SCRIPT_URL/SECRET in Settings → Backup (or the sheet storage setup).' : 'Sheet sync is OFF — first turn 📗 Google Sheet sync ON on the Tag Request page.');
       return null;
     }
     const alreadySynced = reqs.find((r) =>
@@ -12165,7 +12165,7 @@ async function handleApi(req, res, url) {
       (r.sheetSync && r.sheetSync.at && !r.sheetSync.error)
     );
     if (alreadySynced) {
-      if (throwOnFail) throw new HttpError(409, 'Ye request pehle hi Google Sheet me sync ho chuki hai. Duplicate entry rok di gayi.');
+      if (throwOnFail) throw new HttpError(409, 'This request has already been synced to Google Sheet. The duplicate entry was blocked.');
       return null;
     }
     const gvSep = !!tagSheetConfigGv().separate;
@@ -12209,7 +12209,7 @@ async function handleApi(req, res, url) {
     const view = (r) => (gvSep ? { ...r, rows: (Array.isArray(r.rows) ? r.rows : []).filter((x) => tagRowChannel(x, r) === ch) } : r);
 
     if (!cfg.enabled || !store) {
-      if (throwOnFail) throw new HttpError(400, !store ? 'Apps Script connect nahi hai — pehle Settings → Backup me APPS_SCRIPT_URL/SECRET configure karo (ya sheet storage setup).' : 'Sheet sync OFF hai — pehle Tag Request page par 📗 Google Sheet sync ON karo.');
+      if (throwOnFail) throw new HttpError(400, !store ? 'Apps Script is not connected — first configure APPS_SCRIPT_URL/SECRET in Settings → Backup (or the sheet storage setup).' : 'Sheet sync is OFF — first turn 📗 Google Sheet sync ON on the Tag Request page.');
       return null;
     }
     try { tagSheetAddrMap = await addressBookMap(); } catch { tagSheetAddrMap = null; }
@@ -12239,7 +12239,7 @@ async function handleApi(req, res, url) {
       const previousLastKey = tagRequestAgentKey(previous);
       if (currentFirstKey && previousLastKey && currentFirstKey !== previousLastKey) rows.unshift(header.map(() => ''));
     }
-    if (!rows.length) { if (throwOnFail) throw new HttpError(400, 'Sheet ke liye koi row nahi bani.'); return null; }
+    if (!rows.length) { if (throwOnFail) throw new HttpError(400, 'No row was created for the sheet.'); return null; }
     const tabName = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests';
     // v3.27 — sheetLink me ID diya ho to entry US ALAG SHEET me jaati hai (Apps Script openById
     // karta hai). Link khaali ho to purana behaviour: script jis sheet se bandha hai usi me.
@@ -12282,7 +12282,7 @@ async function handleApi(req, res, url) {
     // Purana Code.gs deploy (v3.25) spreadsheetId ignore karta hai — tab wo chup-chaap APP_STORAGE
     // wali sheet me likh deta. Isliye response ke URL se verify karo ki entry SAHI sheet me gayi.
     if (targetId && out && out.url && !String(out.url).includes(targetId)) {
-      const msg = `Entry galat sheet me gayi (${out.spreadsheet || 'Apps Script wali sheet'}) — Render par naya google-apps-script/Code.gs (v3.27) deploy karo, phir dobara bhejo.`;
+      const msg = `The entry went to the wrong sheet (${out.spreadsheet || 'Apps Script wali sheet'}) — Deploy the new google-apps-script/Code.gs (v3.27) on Render, then send again.`;
       const at = new Date().toISOString();
       reqs.forEach((r) => { r.sheetSync = { at, event, error: msg.slice(0, 160), tab: tabName }; });
       if (throwOnFail) throw new HttpError(502, msg);
@@ -12354,10 +12354,10 @@ async function handleApi(req, res, url) {
         if (stuck.length && now - (globalThis.__tagSheetStuckAlertAt || 0) > 6 * 3600e3) {
           globalThis.__tagSheetStuckAlertAt = now;
           const why = String((stuck.find((r) => r.sheetSync && r.sheetSync.error) || {}).sheetSync?.error || '').slice(0, 120);
-          recordNotification({ type: 'alert', title: `📗 ${stuck.length} request ki Google Sheet entry atki hai`, body: `Approved request(s) sheet me nahi gayi${why ? ` — ${why}` : ''}. Tag Request → 📗 Sheet entry se dobara bhejo ya Link & Sheet settings check karo.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest', stuck: stuck.length } });
+          recordNotification({ type: 'alert', title: `📗 ${stuck.length} request ki Google Sheet entry atki hai`, body: `Approved request(s) did not reach the sheet${why ? ` — ${why}` : ''}. Resend from Tag Request → 📗 Sheet entry, or check the Link & Sheet settings.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest', stuck: stuck.length } });
           persist('notify').catch(() => {});
         }
-        if (rows.length) { console.log(`tag-request sheet sweep: ${rows.length} approved request(s) bina sheet entry — bhej rahe hain`); syncApprovedToSheet(rows); }
+        if (rows.length) { console.log(`tag-request sheet sweep: ${rows.length} approved request(s) without a sheet entry — sending`); syncApprovedToSheet(rows); }
       } catch (err) { console.warn('tag-request sheet sweep:', err && err.message); }
     };
     const t1 = setTimeout(sweep, 60e3); if (t1.unref) t1.unref();
@@ -12415,7 +12415,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/tag-requests' && method === 'GET') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
-    // ⏪ v3.50 — boot scan me purani save ke missing requests mile the? UI banner ko batao.
+    // ⏪ v3.50 — boot scan me older save ke missing requests mile the? UI banner ko batao.
     const all = workspaceStore().tagRequests || [];
     const recovery = user.role === 'admin' && tagReqRecoveryInfo && tagReqRecoveryInfo.missing > 0
       ? { missing: tagReqRecoveryInfo.missing, found: tagReqRecoveryInfo.found, at: tagReqRecoveryInfo.at, checkedAt: tagReqRecoveryInfo.checkedAt }
@@ -12446,7 +12446,7 @@ async function handleApi(req, res, url) {
       const pcfg = publicTagFormConfig(); // wahi mandatory fields jo employee link par hain (ek jaisa form)
       const isAdm = user.role === 'admin';   // admin ke liye mobile · address · pincode optional; baaki users + public link par config ke hisaab se mandatory
       const drafts = tagAgentDrafts(body.agents, { askMobile: !isAdm && pcfg.askMobile !== false, askAddress: !isAdm && pcfg.askAddress !== false, itemName: body.itemName });
-      if (!drafts.length) throw new HttpError(400, 'Kam se kam ek agent chahiye (naam + class qty).');
+      if (!drafts.length) throw new HttpError(400, 'At least one agent is required (name + class qty).');
       const emp = body.employee && typeof body.employee === 'object' ? body.employee : {};
       const employee = { name: shortText(emp.name, 80) || user.name || user.username, ...(shortText(emp.office || emp.branch, 80) ? { office: shortText(emp.office || emp.branch, 80) } : {}) };
       drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
@@ -12469,9 +12469,9 @@ async function handleApi(req, res, url) {
       return sendJson(res, 201, { ok: true, request: tagRequestClientView(out.created[0]), requests: out.created.map(tagRequestClientView), batch: { id: out.batch, total: out.total, agents: n, rows: out.rows } });
     }
     const rows = tagRequestRows(body.rows);
-    if (!rows.length) throw new HttpError(400, 'Kam se kam ek row chahiye (agent + tag class).');
+    if (!rows.length) throw new HttpError(400, 'At least one row is required (agent + tag class).');
     const total = rows.reduce((s, r) => s + r.approved, 0);
-    if (!total) throw new HttpError(400, 'Approved qty 0 hai — kuch quantity daalo.');
+    if (!total) throw new HttpError(400, 'Approved qty is 0 — enter some quantity.');
     const now = new Date().toISOString();
     const row = {
       id: nextTagReqId(), at: now, by: user.username, byName: user.name || user.username,
@@ -12504,12 +12504,12 @@ async function handleApi(req, res, url) {
   }
   // ⚡ Bulk status: ek call me kai requests, ek hi storage save (pehle har request ka alag save → 20 requests ≈ 1 minute).
   if (p === '/api/tag-requests/bulk-status' && method === 'POST') {
-    if (user.role !== 'admin') throw new HttpError(403, 'Status sirf admin badal sakta hai.');
+    if (user.role !== 'admin') throw new HttpError(403, 'Only the admin can change the status.');
     const body = await readBody(req);
     const status = String(body.status || '');
-    if (!['pending', 'approved', 'dispatched', 'rejected'].includes(status)) throw new HttpError(400, 'Status invalid hai.');
+    if (!['pending', 'approved', 'dispatched', 'rejected'].includes(status)) throw new HttpError(400, 'The status is invalid.');
     const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map((x) => String(x || '').slice(0, 40)).filter(Boolean))].slice(0, 200);
-    if (!ids.length) throw new HttpError(400, 'Kam se kam ek request chuno.');
+    if (!ids.length) throw new HttpError(400, 'Select at least one request.');
     const w = workspaceStore();
     const byId = new Map((w.tagRequests || []).map((r) => [r.id, r]));
     const now = new Date().toISOString();
@@ -12542,13 +12542,13 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
     const w = workspaceStore();
     const row = (w.tagRequests || []).find((r) => r.id === tagReqPath[1]);
-    if (!row) throw new HttpError(404, 'Tag request nahi mili.');
+    if (!row) throw new HttpError(404, 'Tag request not found.');
     const owner = row.by === user.username;
-    if (user.role !== 'admin' && !(owner && row.status === 'pending')) throw new HttpError(403, 'Sirf admin (ya pending request ka owner) ise update kar sakta hai.');
+    if (user.role !== 'admin' && !(owner && row.status === 'pending')) throw new HttpError(403, 'Only the admin (or the owner of a pending request) can update this.');
     const body = await readBody(req);
     // Pehle validate, phir badlo — invalid status par aadhi-adhuri edit memory me na reh jaaye.
-    if (body.status !== undefined && !['pending', 'approved', 'dispatched', 'rejected'].includes(body.status)) throw new HttpError(400, 'Status invalid hai.');
-    if (body.status !== undefined && body.status !== row.status && user.role !== 'admin') throw new HttpError(403, 'Status sirf admin badal sakta hai.');
+    if (body.status !== undefined && !['pending', 'approved', 'dispatched', 'rejected'].includes(body.status)) throw new HttpError(400, 'The status is invalid.');
+    if (body.status !== undefined && body.status !== row.status && user.role !== 'admin') throw new HttpError(403, 'Only the admin can change the status.');
     if (body.rows !== undefined) {
       const next = tagRequestRows(body.rows);
       if (next.length) {
@@ -12587,13 +12587,13 @@ async function handleApi(req, res, url) {
         }
       }
       const nextTotal = next.reduce((s, r) => s + (Number(r.approved) || 0), 0);
-      if (nextTotal > 100000) throw new HttpError(400, 'Quantity bahut zyada hai — dobara check karo.');
+      if (nextTotal > 100000) throw new HttpError(400, 'Quantity is too high — please check again.');
       row.rows = next;
       row.total = nextTotal;
     }
     const prevStatus = row.status;
     if (body.status !== undefined) {
-      if (!['pending', 'approved', 'dispatched', 'rejected'].includes(body.status)) throw new HttpError(400, 'Status invalid hai.');
+      if (!['pending', 'approved', 'dispatched', 'rejected'].includes(body.status)) throw new HttpError(400, 'The status is invalid.');
       row.status = body.status;
     }
     if (body.adminNote !== undefined) row.adminNote = shortText(body.adminNote, 300);
@@ -12633,8 +12633,8 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
     const w = workspaceStore();
     const i = (w.tagRequests || []).findIndex((r) => r.id === tagReqPath[1]);
-    if (i < 0) throw new HttpError(404, 'Tag request nahi mili.');
-    if (user.role !== 'admin' && w.tagRequests[i].by !== user.username) throw new HttpError(403, 'Sirf apni request delete kar sakte ho.');
+    if (i < 0) throw new HttpError(404, 'Tag request not found.');
+    if (user.role !== 'admin' && w.tagRequests[i].by !== user.username) throw new HttpError(403, 'You can delete only your own request.');
     w.tagRequests.splice(i, 1);
     tagReqMarkDeleted(tagReqPath[1]);
     tagReqBaselineSync(); // explicit delete — 🛡️ guard ise wapas na laaye
@@ -12645,14 +12645,14 @@ async function handleApi(req, res, url) {
 
   // ---- ⏪ v3.50 — Tag Requests recovery: sheet history se gayab ho chuki requests wapas lao ------
   // (users/settings recovery `RECOVERY_KINDS` me `notify` nahi hai — isliye tag requests ke liye
-  //  alag raasta: APP_STORAGE_HISTORY ki purani saves me notify record padho aur id-wise MERGE karo.)
+  //  alag raasta: APP_STORAGE_HISTORY ki older saves me notify record padho aur id-wise MERGE karo.)
   if (p === '/api/tag-requests/recovery' && method === 'GET') {
     requireAdmin(user);
     const limit = Math.min(10, Math.max(1, Number(url.searchParams.get('limit') || 6)));
     try {
       const out = await tagReqHistorySaves({ limit });
       const live = workspaceStore().tagRequests || [];
-      // 🛡️ Sabse pehle "abhi ke storage record" ki jaanch — agar in-memory list se zyada requests
+      // 🛡️ Sabse pehle "the current storage record" ki jaanch — agar in-memory list se zyada requests
       // wahan hain (deploy overlap ka asli case) to wahi sabse aasan recovery hai.
       let storage = null;
       try {
@@ -12673,26 +12673,26 @@ async function handleApi(req, res, url) {
         saves: out.saves.length, checkedAt: new Date().toISOString()
       };
       const hint = big
-        ? `Abhi ke storage record me ${big} request aisi hai jo is list me nahi — “Storage se wapas lao” sabse fast hai.`
+        ? `In the current storage record ${big} request aisi hai jo is list me nahi — “Storage se wapas lao” sabse fast hai.`
         : best
-          ? `Sabse nayi purani save (${new Date(best.at).toLocaleString('en-IN')}) me ${best.missing} request missing hai (list me nahi) — “⏪ Wapas lao” dabao, storage/history se ID-wise jud jaayegi.`
-          : (out.saves.length ? 'Sheet history ki in saves me har request abhi list me hi hai — kuch missing nahi.' : 'History me notify record wali koi save nahi mili — is case me storage record hi asli source hai.');
+          ? `Newest older save (${new Date(best.at).toLocaleString('en-IN')}) me ${best.missing} request missing hai (list me nahi) — “⏪ Restore” dabao, storage/history se ID-wise jud jaayegi.`
+          : (out.saves.length ? 'Every request in these sheet history saves is already in the list — nothing is missing.' : 'No save with notify records found in history — in this case the storage record is the real source.');
       return sendJson(res, 200, { ok: true, live: { total: live.length, ids: live.map(tagReqKeyOf).slice(-20) }, storage, saves: out.saves, total: out.total, truncated: out.truncated, best: best ? best.at : null, hint });
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(502, `Sheet history read nahi ho payi: ${err.message}`);
+      throw new HttpError(502, `Sheet history could not be read: ${err.message}`);
     }
   }
   // 🛰️ v3.125.303 — NPCI Status (Cross Channel): saara engine ./npci-engine.js me (rate gate, jobs, pichhli 5 + chalta run save, auto-resume).
   const npciPerm = (u) => u && (u.role === 'admin' || (Array.isArray(u.permissions) && u.permissions.includes('npci')));
   const npci = npciEngine();
   if (p.startsWith('/api/npci/')) {
-    if (!npciPerm(user)) throw new HttpError(user ? 403 : 401, 'NPCI Status ki permission nahi hai.');
+    if (!npciPerm(user)) throw new HttpError(user ? 403 : 401, 'You do not have permission for NPCI Status.');
     const isAdmin = user.role === 'admin';
     if (p === '/api/npci/check' && method === 'POST') {
       const body = await readBody(req);
       const items = [...new Set((Array.isArray(body.items) ? body.items : String(body.items || '').split(/[\s,;]+/)).map(npciCleanItem).filter((x) => x.length >= 4 && x.length <= 30))].slice(0, 25);
-      if (!items.length) throw new HttpError(400, 'Tag ID / VRN / Chassis daalo.');
+      if (!items.length) throw new HttpError(400, 'Enter Tag ID / VRN / Chassis.');
       const rows = await Promise.all(items.map((it) => npci.checkOne(it)));
       return sendJson(res, 200, { ok: true, rows, at: new Date().toISOString() });
     }
@@ -12702,7 +12702,7 @@ async function handleApi(req, res, url) {
     const mr = /^\/api\/npci\/runs\/([a-f0-9]{16})$/.exec(p);
     if (mr && method === 'GET') {
       const run = await npci.getRun(user.username, mr[1]);
-      if (!run) throw new HttpError(404, 'Ye run ab save nahi hai (sirf pichhle 5 rehte hain).');
+      if (!run) throw new HttpError(404, 'This run is no longer saved (only the last 5 are kept).');
       return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, run }), { 'Cache-Control': 'no-store' });
     }
     if (p === '/api/npci/job' && method === 'POST') {
@@ -12716,9 +12716,9 @@ async function handleApi(req, res, url) {
     }
     const mj = /^\/api\/npci\/job\/([a-f0-9]{16})(\/stop)?$/.exec(p);
     if (mj) {
-      if (mj[2]) { if (!npci.stopJob(mj[1], user.username, isAdmin)) throw new HttpError(404, 'Job nahi mila.'); return sendJson(res, 200, { ok: true }); }
+      if (mj[2]) { if (!npci.stopJob(mj[1], user.username, isAdmin)) throw new HttpError(404, 'Job not found.'); return sendJson(res, 200, { ok: true }); }
       const st = npci.jobStatus(mj[1], user.username, isAdmin, Number(url.searchParams.get('from')) || 0);
-      if (!st) throw new HttpError(404, 'Job nahi mila (server restart hua hoga) — page bache hue apne aap resume karega.');
+      if (!st) throw new HttpError(404, 'Job not found (the server probably restarted) — the page will resume the rest automatically.');
       return sendJson(res, 200, st);
     }
   }
@@ -12728,17 +12728,17 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, ...ledgerPackInfo, indexReady: !!ledgerState.index, indexAt: ledgerState.at, building: !!ledgerState.promise, errors: ledgerState.errors, counts: ledgerState.counts });
   }
   if (p === '/api/eir-raw/status' && method === 'GET') {
-    if (!user) throw new HttpError(401, 'Login karo.');
+    if (!user) throw new HttpError(401, 'Log in.');
     const cfg = eirRawCfg(), today = istTodayKey(); const saved = [];
     for (let d = addDayKey(today, -62); d < today; d = addDayKey(d, 1)) if (eirRawRead(d, cfg)) saved.push(d);
     return sendJson(res, 200, { ok: true, savedDays: saved.length, first: saved[0] || '', last: saved[saved.length - 1] || '', prewarming: !!eirRawPrewarming, lastError: eirRawLastErr, cols: cfg.cols });
   }
   if (p === '/api/eir-raw' && method === 'GET') {
-    if (!user) throw new HttpError(401, 'Login karo.');
+    if (!user) throw new HttpError(401, 'Log in.');
     const from = String(url.searchParams.get('from') || ''), to = String(url.searchParams.get('to') || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new HttpError(400, 'from / to (YYYY-MM-DD) chahiye.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new HttpError(400, 'from / to (YYYY-MM-DD) are required.');
     const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5) + 1;
-    if (days > 124) throw new HttpError(400, 'Ek baar me 4 mahine tak.');
+    if (days > 124) throw new HttpError(400, 'Up to 4 months at a time.');
     const t0 = Date.now();
     // ⚡ v3.125.584 — agent / TL ki report: server par hi filter (poore 2 mahine ke sab agents ka data browser ko nahi bhejte)
     const wantTok = String(url.searchParams.get('tl') || url.searchParams.get('agent') || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length >= 3).sort((a, b) => b.length - a.length)[0] || '';
@@ -12757,7 +12757,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, rows: eirFilter(f.rows), cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
     }
     const r = await eirRawRows(from, to);
-    if (r.errors.length && !r.rows.length) throw new HttpError(502, `Google Sheet se rows nahi aayi: ${r.errors[0]}`);
+    if (r.errors.length && !r.rows.length) throw new HttpError(502, `No rows came from Google Sheet: ${r.errors[0]}`);
     return sendJson(res, 200, { ok: true, rows: eirFilter(r.rows), cachedDays: r.cachedDays, fetchedDays: r.fetchedDays, errors: r.errors, ms: Date.now() - t0 });
   }
   // 💰 v3.125.234 — Payout SNAPSHOT: mahine me ek baar Home se "Payout refresh" → browser poori APN/FNF tabs padhta hai
@@ -12765,12 +12765,12 @@ async function handleApi(req, res, url) {
   // Search par sab instant: client snapshot ek baar laata hai (ETag), phir matching browser me.
   const payoutPerm = (u) => u && (u.role === 'admin' || (Array.isArray(u.permissions) && u.permissions.includes('payout')));
   if (p === '/api/payout/raw' && method === 'GET') {
-    if (!payoutPerm(user)) throw new HttpError(user ? 403 : 401, 'Payout refresh ki permission nahi hai.');
+    if (!payoutPerm(user)) throw new HttpError(user ? 403 : 401, 'You do not have permission to refresh payout.');
     const kind = url.searchParams.get('kind') === 'fnf' ? 'fnf' : 'apn';
     const tab = String(url.searchParams.get('tab') || '').slice(0, 40);
-    if (!/^[A-Za-z]{3,9} \d{2}$/.test(tab)) throw new HttpError(400, 'tab galat hai.');
+    if (!/^[A-Za-z]{3,9} \d{2}$/.test(tab)) throw new HttpError(400, 'the tab is invalid.');
     const aurl = (process.env.APPS_SCRIPT_URL || '').trim(), secret = (process.env.APPS_SCRIPT_SECRET || '').trim();
-    if (!aurl || !secret) throw new HttpError(503, 'Apps Script set nahi hai.');
+    if (!aurl || !secret) throw new HttpError(503, 'Apps Script is not set.');
     const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 150e3);
     try {
       const r = await fetch(aurl, { method: 'POST', redirect: 'follow', signal: ac.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -12785,7 +12785,7 @@ async function handleApi(req, res, url) {
     return;
   }
   if (p === '/api/payout/snapshot' && method === 'GET') {
-    if (!payoutPerm(user)) throw new HttpError(user ? 403 : 401, 'Payout dekhne ki permission nahi hai.');
+    if (!payoutPerm(user)) throw new HttpError(user ? 403 : 401, 'You do not have permission to view payout.');
     // Kabhi latakna nahi: memory me nahi hai to background me load shuru karo, client 202 par thodi der me dobara poochhe.
     const pend = payoutSnap.data ? null : payoutSnapGet();
     const snap = payoutSnap.data || (pend ? await Promise.race([pend, new Promise((r) => setTimeout(() => r(undefined), 6000))]) : null);
@@ -12796,13 +12796,13 @@ async function handleApi(req, res, url) {
     return res.end(snap.buf);
   }
   if (p === '/api/payout/snapshot' && method === 'PUT') {
-    if (!payoutPerm(user)) throw new HttpError(user ? 403 : 401, 'Payout refresh ki permission nahi hai.');
+    if (!payoutPerm(user)) throw new HttpError(user ? 403 : 401, 'You do not have permission to refresh payout.');
     const chunks = []; let size = 0;
-    await new Promise((ok, no) => { req.on('data', (c) => { size += c.length; if (size > 12 * 1024 * 1024) { no(new HttpError(413, 'Snapshot bahut bada hai.')); req.destroy(); return; } chunks.push(c); }); req.on('end', ok); req.on('error', no); });
+    await new Promise((ok, no) => { req.on('data', (c) => { size += c.length; if (size > 12 * 1024 * 1024) { no(new HttpError(413, 'The snapshot is too large.')); req.destroy(); return; } chunks.push(c); }); req.on('end', ok); req.on('error', no); });
     const buf = Buffer.concat(chunks);
     let head;
     try { const j = JSON.parse(zlib.gunzipSync(buf).toString('utf8')); head = { months: (j.months || []).map((m) => m.tab), at: j.at }; if (!head.months.length) throw new Error('empty'); }
-    catch { throw new HttpError(400, 'Snapshot data galat hai.'); }
+    catch { throw new HttpError(400, 'The snapshot data is invalid.'); }
     const snap = { buf, at: Date.now(), by: user.name || user.email || '', etag: `"po-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`, months: head.months };
     payoutSnap.data = snap; payoutSnap.tried = true;
     try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(PAYOUT_SNAP_FILE, buf); writeFileSync(`${PAYOUT_SNAP_FILE}.meta`, JSON.stringify({ at: snap.at, by: snap.by, etag: snap.etag, months: snap.months })); } catch { /* disk optional */ }
@@ -12812,10 +12812,10 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/payout' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required.');
-    if (user.role !== 'admin' && !(Array.isArray(user.permissions) && user.permissions.includes('payout'))) throw new HttpError(403, 'Payout dekhne ki permission nahi hai.');
+    if (user.role !== 'admin' && !(Array.isArray(user.permissions) && user.permissions.includes('payout'))) throw new HttpError(403, 'You do not have permission to view payout.');
     const ids = String(url.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20);
     const name = String(url.searchParams.get('name') || '').slice(0, 120);
-    if (!ids.length && !name) throw new HttpError(400, 'ids ya name chahiye.');
+    if (!ids.length && !name) throw new HttpError(400, 'ids or a name are required.');
     const months = await payoutFor({ ids, name }, Number(url.searchParams.get('months')) || 7);
     res.setHeader('Cache-Control', 'private, no-store');
     return sendJson(res, 200, { ok: true, company: 'APNAPAYMENT SERVICES PRIVATE LIMITED', months, readtab: PO.readtab, at: new Date().toISOString() });
@@ -12858,7 +12858,7 @@ async function handleApi(req, res, url) {
     const chans = addrChannels(user);
     const syncInfo = () => ({ running: addrSync.running, total: addrSync.total, done: addrSync.done, failed: addrSync.failed, error: addrSync.error, at: addrSync.at, log: addrSync.log, pending: Object.values(addressBookMemoryEntries()).filter((e) => e && e.pendingSync).length });
     if (p === '/api/address-book' && method === 'GET') {
-      if (!chans.length) throw new HttpError(403, 'Agents Address dekhne ki permission nahi hai.');
+      if (!chans.length) throw new HttpError(403, 'You do not have permission to view Agents Address.');
       const want = String(url.searchParams.get('channel') || 'all').toLowerCase();
       const allowed = want === 'ff' || want === 'gv' ? chans.filter((c) => c === want) : chans;
       // 🔁 v3.125.327 — same term (naam / mobile / ID) kitni bhi baar likho, ek hi ginega (91xxxxxxxxxx = xxxxxxxxxx)
@@ -12898,10 +12898,10 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, kpi, skpi, kf, termStats, total: hit.length, all: view.length, multiCount: new Set(view.filter((x) => x.gsize > 1).map((x) => x.gkey)).size, counts, channels: chans, canUpload: addrCanUpload(user), rows, pins, sync: syncInfo(), cache: { at: addressBookRuntime.at ? new Date(addressBookRuntime.at).toISOString() : '', everyHours: 8 } });
     }
     if (p === '/api/address-book/status' && method === 'GET') {
-      if (!chans.length) throw new HttpError(403, 'Permission nahi hai.');
+      if (!chans.length) throw new HttpError(403, 'No permission.');
       return sendJson(res, 200, { ok: true, sync: syncInfo() });
     }
-    if (!addrCanUpload(user)) throw new HttpError(403, 'Address upload karne ki permission nahi hai (admin se "Address upload" access mango).');
+    if (!addrCanUpload(user)) throw new HttpError(403, 'You do not have permission to upload addresses (ask the admin for "Address upload" access).');
     // ➕ v3.125.320 — Naya address (search me na mile to) / purana edit: popup se.
     if (p === '/api/address-book/lookup' && method === 'GET') {
       const mob = last10(url.searchParams.get('mobile')), aid = String(url.searchParams.get('id') || '').trim(), pin = tagDigits(url.searchParams.get('pincode')).slice(0, 6);
@@ -12929,18 +12929,18 @@ async function handleApi(req, res, url) {
       let pincode = tagDigits(body.pincode).slice(0, 6);
       const agentId = shortText(String(body.id || '').trim(), 60), tl = shortText(String(body.tl || '').trim(), 120);
       const channel = body.channel === 'gv' ? 'gv' : body.channel === 'ff' ? 'ff' : '';
-      if (!name) throw new HttpError(400, 'Name likho.');
-      if (!/^[6-9]\d{9}$/.test(mobile)) throw new HttpError(400, 'Mobile number 10 digit ka sahi likho (6-9 se shuru).');
-      if (address.length < 5) throw new HttpError(400, 'Address likho.');
+      if (!name) throw new HttpError(400, 'Enter a name.');
+      if (!/^[6-9]\d{9}$/.test(mobile)) throw new HttpError(400, 'Enter a valid 10-digit mobile number (starting with 6-9).');
+      if (address.length < 5) throw new HttpError(400, 'Enter the address.');
       if (!pincode) { const pm = address.match(/(?<!\d)[1-9]\d{5}(?!\d)/g); if (pm) pincode = pm[pm.length - 1]; }
-      if (pincode && !/^[1-9]\d{5}$/.test(pincode)) throw new HttpError(400, 'Pincode 6 digit ka hona chahiye.');
-      if (channel && !chans.includes(channel)) throw new HttpError(403, `${channel.toUpperCase()} channel ka address jodne ki permission nahi hai.`);
+      if (pincode && !/^[1-9]\d{5}$/.test(pincode)) throw new HttpError(400, 'Pincode must be 6 digits.');
+      if (channel && !chans.includes(channel)) throw new HttpError(403, `${channel.toUpperCase()} you do not have permission to add addresses for this channel.`);
       const by = user.name || user.username || '';
       if (body.key) {
         const key = String(body.key).slice(0, 200);
         const ex = (await addressBookView()).find((x) => x.key === key);
-        if (!ex) throw new HttpError(404, 'Ye address ab nahi mila — page refresh karo.');
-        if (!chans.includes(ex.channel)) throw new HttpError(403, 'Is channel ki permission nahi hai.');
+        if (!ex) throw new HttpError(404, 'This address was not found now — refresh the page.');
+        if (!chans.includes(ex.channel)) throw new HttpError(403, 'You do not have permission for this channel.');
         // ✏️ v3.125.376 — Tag request wala address bhi edit: us agent ki saari requests ka agent mobile/address/pincode/TL update (wahi layer sabse upar hai).
         if (ex.src === 'Tag request') {
           let n = 0;
@@ -12950,7 +12950,7 @@ async function handleApi(req, res, url) {
             r.agent = { ...r.agent, name: name || r.agent.name, mobile, address, ...(pincode ? { pincode } : {}), ...(tl ? { tl } : {}), ...(agentId ? { agentId } : {}) };
             n++;
           }
-          if (!n) throw new HttpError(404, 'Is address ki tag request nahi mili — page refresh karo.');
+          if (!n) throw new HttpError(404, 'No tag request found for this address — refresh the page.');
         }
         rememberAddressBook([{ key, agentId: agentId || ex.id, agent: name, channel: channel || ex.channel, mobile, address, pincode, tl: tl || ex.tl, updatedAt: new Date().toISOString(), pendingSync: true, importedFrom: 'Manual edit' }]);
         /* v3.125.325: local change memory-overlay se dikhta hai — sheet dobara nahi padhte */
@@ -12964,18 +12964,18 @@ async function handleApi(req, res, url) {
       const [entry] = (agentId && channel && tl)
         ? [{ name, mobile, address, pincode, id: agentId, tl, channel, resolved: 'Manual' }]
         : await enrichAddressEntries([{ name, mobile, address, pincode, id: agentId, tl, channel }]);
-      if (entry.channel && !chans.includes(entry.channel)) throw new HttpError(403, `${entry.channel.toUpperCase()} channel ka address jodne ki permission nahi hai.`);
+      if (entry.channel && !chans.includes(entry.channel)) throw new HttpError(403, `${entry.channel.toUpperCase()} you do not have permission to add addresses for this channel.`);
       const out = await commitAddressImport([entry], { file: 'Manual add', by, overwrite: false });
       return sendJson(res, 200, { ok: true, mode: 'add', ...out, matched: entry.resolved || '', channel: entry.channel || 'ff', id: entry.id || '', tl: entry.tl || '', sync: syncInfo() });
     }
     if (p === '/api/address-book/preview' && method === 'POST') {
       const MAXB = 40 * 1024 * 1024;
-      const raw = await new Promise((resolve, reject) => { const chunks = []; let size = 0; req.on('data', (c) => { size += c.length; if (size > MAXB) { reject(new HttpError(413, 'File bahut badi hai (max 40 MB).')); req.destroy(); return; } chunks.push(c); }); req.on('end', () => resolve(Buffer.concat(chunks))); req.on('error', reject); });
-      if (!raw.length) throw new HttpError(400, 'File khaali hai.');
+      const raw = await new Promise((resolve, reject) => { const chunks = []; let size = 0; req.on('data', (c) => { size += c.length; if (size > MAXB) { reject(new HttpError(413, 'The file is too large (max 40 MB).')); req.destroy(); return; } chunks.push(c); }); req.on('end', () => resolve(Buffer.concat(chunks))); req.on('error', reject); });
+      if (!raw.length) throw new HttpError(400, 'The file is empty.');
       let fname = 'upload'; try { fname = decodeURIComponent(String(req.headers['x-file-name'] || 'upload')).slice(0, 120); } catch { fname = 'upload'; }
       let parsed;
-      try { parsed = parseAnyFile(fname, raw); } catch (err) { throw new HttpError(422, `File padh nahi paya: ${String(err && err.message || err).slice(0, 160)}`); }
-      if (!parsed.entries.length) throw new HttpError(422, 'Is file me koi Name / Mobile / Address nahi mila.');
+      try { parsed = parseAnyFile(fname, raw); } catch (err) { throw new HttpError(422, `Could not read the file: ${String(err && err.message || err).slice(0, 160)}`); }
+      if (!parsed.entries.length) throw new HttpError(422, 'No Name / Mobile / Address found in this file.');
       const entries = await enrichAddressEntries(parsed.entries.slice(0, 20000));
       const id = crypto.randomBytes(8).toString('hex');
       addrPreviews.set(id, { at: Date.now(), entries, file: fname, by: user.name || user.username || '' });
@@ -12987,8 +12987,8 @@ async function handleApi(req, res, url) {
     if (p === '/api/address-book/commit' && method === 'POST') {
       const body = await readBody(req);
       const pv = addrPreviews.get(String(body.previewId || ''));
-      if (!pv) throw new HttpError(410, 'Preview purana ho gaya — file dobara upload karo.');
-      if (addrSync.running) throw new HttpError(409, 'Pichla sync abhi chal raha hai — thodi der baad try karo.');
+      if (!pv) throw new HttpError(410, 'The preview is outdated — upload the file again.');
+      if (addrSync.running) throw new HttpError(409, 'The previous sync is still running — try again in a while.');
       const out = await commitAddressImport(pv.entries, { file: pv.file, by: pv.by, overwrite: body.overwrite === true });
       addrPreviews.delete(String(body.previewId));
       return sendJson(res, 200, { ok: true, ...out, sync: syncInfo() });
@@ -12996,7 +12996,7 @@ async function handleApi(req, res, url) {
     if (p === '/api/address-book/delete' && method === 'POST') {
       const body = await readBody(req);
       const keys = (Array.isArray(body.keys) ? body.keys : []).map((k) => String(k || '').slice(0, 200)).filter(Boolean).slice(0, 300);
-      if (!keys.length) throw new HttpError(400, 'Kuch select nahi kiya.');
+      if (!keys.length) throw new HttpError(400, 'Nothing selected.');
       const out = await deleteAddressKeys(keys, user.name || user.username || '');
       return sendJson(res, 200, { ok: true, ...out });
     }
@@ -13010,7 +13010,7 @@ async function handleApi(req, res, url) {
       const gkey = String(body.gkey || '').slice(0, 60);
       if (body.mode === 'both') { addressDismissMap()[gkey] = new Date().toISOString(); try { await persist('notify'); } catch { /* retry */ } return sendJson(res, 200, { ok: true }); }
       const drop = (Array.isArray(body.drop) ? body.drop : []).map((k) => String(k || '').slice(0, 200)).filter(Boolean).slice(0, 50);
-      if (!drop.length) throw new HttpError(400, 'Kuch delete karne ko nahi diya.');
+      if (!drop.length) throw new HttpError(400, 'Nothing was provided to delete.');
       // ⚡ v3.125.322: turant jawab — site se abhi hide, Sheet delete/log background me.
       deleteAddressKeys(drop, user.name || user.username || '').catch((err) => console.warn('address resolve delete:', err && err.message));
       return sendJson(res, 200, { ok: true, deleted: drop.length, background: true });
@@ -13029,12 +13029,12 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/agent-mobiles/set' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required.');
-    if (user.role !== 'admin' && !(Array.isArray(user.permissions) && user.permissions.includes('contacts'))) throw new HttpError(403, 'Mobile number bharne ki permission nahi hai.');
+    if (user.role !== 'admin' && !(Array.isArray(user.permissions) && user.permissions.includes('contacts'))) throw new HttpError(403, 'You do not have permission to fill mobile numbers.');
     const body = await readBody(req);
     const id = shortText(String(body.id || '').trim().toUpperCase(), 40), name = shortText(String(body.name || '').replace(/\s+/g, ' ').trim(), 120);
     const mobile = last10(body.mobile);
-    if (!id && !name) throw new HttpError(400, 'ID ya naam chahiye.');
-    if (!/^[6-9]\d{9}$/.test(mobile)) throw new HttpError(400, 'Mobile number 10 digit ka sahi likho (6-9 se shuru).');
+    if (!id && !name) throw new HttpError(400, 'An ID or name is required.');
+    if (!/^[6-9]\d{9}$/.test(mobile)) throw new HttpError(400, 'Enter a valid 10-digit mobile number (starting with 6-9).');
     const ws = workspaceStore(); ws.manualMobiles = ws.manualMobiles || {};
     ws.manualMobiles[id || name.toLowerCase()] = { id, name, mobile, channel: body.channel === 'ff' ? 'ff' : body.channel === 'gv' ? 'gv' : '', by: user.name || user.username || '', at: new Date().toISOString() };
     try { if (typeof resetAgentMobiles === 'function') resetAgentMobiles(); } catch { /* optional */ }
@@ -13043,7 +13043,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/agent-mobiles' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required.');
-    if (user.role !== 'admin' && !(Array.isArray(user.permissions) && user.permissions.includes('contacts'))) throw new HttpError(403, 'Mobile numbers dekhne ki permission nahi hai.');
+    if (user.role !== 'admin' && !(Array.isArray(user.permissions) && user.permissions.includes('contacts'))) throw new HttpError(403, 'You do not have permission to view mobile numbers.');
     const { byMobile: _bm, ...d } = await agentMobileData(url.searchParams.get('fresh') === '1' && user.role === 'admin');
     res.setHeader('Cache-Control', 'private, max-age=600');
     return sendJson(res, 200, d);
@@ -13089,7 +13089,7 @@ async function handleApi(req, res, url) {
         agent: { id: shortText(x.agentId, 40), agentId: shortText(x.agentId, 40), name, mobile: mob, address: addr, pincode: pin, channel: ch, tl: tlName },
         ...(x.courier ? { courier: shortText(x.courier, 40) } : {}),
         itemName: x.deviceName ? 'Device' : 'FASTag', ...(x.deviceName ? { deviceName: shortText(x.deviceName, 80) } : {}), ...(x.serialNumber ? { serialNumber: shortText(x.serialNumber, 80) } : {}),
-        status: 'approved', note: 'Sheet se wapas import', adminNote: '', importKey, source: 'sheet-import',
+        status: 'approved', note: 'Import back from sheet', adminNote: '', importKey, source: 'sheet-import',
         rows: rows.map((r) => ({ agentId: shortText(x.agentId, 40), agentName: name, tl: tlName, channel: ch, cls: r.cls, last: (r.cls === 'VC4' && Number(x.last)) || 0, cur: (r.cls === 'VC4' && Number(x.cur)) || 0, stock: (r.cls === 'VC4' && Number(x.stock)) || 0, cover: null, priority: '', growth: 0, sugNet: 0, sugGross: 0, approved: r.approved, remark: '', requested: r.approved })),
         total: rows.reduce((s2, r) => s2 + r.approved, 0), updatedAt: nowIso, updatedBy: user.username,
         sheetSync: { at: nowIso }, sheetApprovalSync: { at: nowIso }
@@ -13107,34 +13107,34 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const at = String((body && body.at) || '').trim();
     const source = String((body && body.source) || (at ? 'history' : 'storage')).trim();
-    if (!at && !(body && body.auto === true) && source !== 'storage') throw new HttpError(400, 'Kaunsi purani save se wapas laana hai (at) nahi bataya.');
+    if (!at && !(body && body.auto === true) && source !== 'storage') throw new HttpError(400, 'The older save (at) to restore from was not specified.');
     const withAddressBook = !body || body.withAddressBook !== false;
     try {
       let save = null;
       if (source === 'storage') {
         // Deploy overlap ka sabse aam case: storage record me requests zyada, in-memory list me kam.
         const stored = await tagReqStorageWorkspace();
-        if (!stored) throw new HttpError(400, 'Storage record khaali hai — history se try karo (“Purani saves dhoondho”).');
+        if (!stored) throw new HttpError(400, 'The storage record is empty — try the history (“Find older saves”).');
         const list = (Array.isArray(stored.tagRequests) ? stored.tagRequests : []).filter(tagReqValid);
         save = { at: new Date().toISOString(), storage: true, workspace: stored, found: list.length, missing: tagReqMissing(workspaceStore().tagRequests || [], list).length };
-        if (!save.missing) throw new HttpError(400, 'Storage record me bhi koi extra request nahi hai — “Purani saves dhoondho” se history check karo.');
+        if (!save.missing) throw new HttpError(400, 'There is no extra request in the storage record either — check the history with “Find older saves”.');
       } else {
         const out = await tagReqHistorySaves({ limit: 10, includeValues: true });
         save = at
           ? (out.saves.find((s) => String(s.at) === at) || out.saves.find((s) => String(s.at).startsWith(at.slice(0, 19))))
           : (out.saves.find((s) => s.missing > 0) || null);
-        if (!save) throw new HttpError(404, at ? 'Ye save sheet history me nahi mili — list dobara load karo.' : 'History me aisi koi save nahi mili jisme missing requests hon.');
-        if (save.unavailable) throw new HttpError(400, `Is save ko padha nahi ja saka: ${save.unavailable}`);
+        if (!save) throw new HttpError(404, at ? 'This save was not found in the sheet history — reload the list.' : 'No save in history contains the missing requests.');
+        if (save.unavailable) throw new HttpError(400, `Is save ko could not be read: ${save.unavailable}`);
       }
       const ws = save.workspace || {};
       const merged = mergeMissingTagRequests(ws.tagRequests || [], { addressBook: withAddressBook ? ws.addressBook : null });
       await persist('notify');
       try {
         recordNotification({
-          type: 'settings', title: merged.added.length ? `⏪ ${merged.added.length} tag request wapas aayi` : '⏪ Tag Requests recovery',
+          type: 'settings', title: merged.added.length ? `⏪ ${merged.added.length} tag request restored` : '⏪ Tag Requests recovery',
           body: merged.added.length
             ? `${user.name || user.username} ne ${new Date(save.at).toLocaleString('en-IN')} wali save se ${merged.added.length} request(s) wapas layi${merged.addresses ? ` + ${merged.addresses} agent address` : ''} — ab total ${merged.total}.`
-            : `Is save me koi nayi request nahi mili — sab pehle se list me hain (total ${merged.total}).`,
+            : `No new request found in this save — all are already in the list (total ${merged.total}).`,
           target: 'admin', meta: { source: 'tagreq-recovery', at: save.at, ids: merged.added.map(tagReqKeyOf).slice(0, 20), link: '#/tagRequest?view=requests' }
         });
       } catch { /* notification optional */ }
@@ -13167,22 +13167,22 @@ async function handleApi(req, res, url) {
     }));
     const health = pushHealth();
     const problems = [];
-    if (route === 'off') problems.push('Settings → 🔔 Notification routes me “tagRequest” OFF hai — nayi request ka koi notification nahi banega. Ise admin/both karo.');
+    if (route === 'off') problems.push('"tagRequest" is OFF in Settings → 🔔 Notification routes — no notification will be created for new requests. Set it to admin/both.');
     admins.forEach((a) => {
-      if (a.enabled === false) problems.push(`${a.username}: notifications ka master switch OFF hai (🔔 panel me ON karo).`);
-      if (a.request === false) problems.push(`${a.username}: “🏷️ Tag Request” type ka preference OFF hai — Settings → 🔔 Notifications → Tag Request ON karo.`);
-      if (a.push === false) problems.push(`${a.username}: mobile push preference OFF hai — phone ke OS panel me alert nahi aayega (in-app feed aayega).`);
-      if (health.enabled && a.devices === 0) problems.push(`${a.username}: is account par koi push device register nahi hai — phone par app khol kar 🔔 panel se notifications ON karo.`);
+      if (a.enabled === false) problems.push(`${a.username}: the notifications master switch is OFF (turn it ON in the 🔔 panel).`);
+      if (a.request === false) problems.push(`${a.username}: The “🏷️ Tag Request” type preference is OFF — turn Tag Request ON in Settings → 🔔 Notifications.`);
+      if (a.push === false) problems.push(`${a.username}: the mobile push preference is OFF — no alert in the phone OS panel (the in-app feed will still show).`);
+      if (health.enabled && a.devices === 0) problems.push(`${a.username}: no push device is registered on this account — open the app on the phone and turn notifications ON from the 🔔 panel.`);
       if (a.devices > 0 && a.vapidCurrent === 0) problems.push(`${a.username}: purani VAPID key wali subscription hai — phone par app ek baar kholte hi apne aap refresh ho jayegi.`);
     });
-    if (!health.enabled) problems.push('Mobile push server par off hai (VAPID keys nahi) — in-app 🔔 feed chalega, OS panel nahi.');
+    if (!health.enabled) problems.push('Mobile push is off on the server (no VAPID keys) — the in-app 🔔 feed works, the OS panel does not.');
     if (health.configError) problems.push(`Push service ne delivery reject ki (${health.configError.status}): ${health.configError.error}`);
     if (health.warning) problems.push(health.warning);
-    if (!recent.length) problems.push('Feed me abhi koi tag-request notification nahi hai — jab nayi request aayegi tab yahan dikhega (aur 🔔 bell me bhi).');
+    if (!recent.length) problems.push('No tag-request notification in the feed yet — it will appear here when a new request arrives (and in the 🔔 bell too).');
     const recovery = tagReqRecoveryInfo && tagReqRecoveryInfo.missing > 0
       ? { missing: tagReqRecoveryInfo.missing, at: tagReqRecoveryInfo.at, storageMissing: tagReqRecoveryInfo.storageMissing || 0, historyMissing: tagReqRecoveryInfo.historyMissing || 0, checkedAt: tagReqRecoveryInfo.checkedAt }
       : null;
-    if (recovery) problems.push(`${recovery.missing} tag request purani save/storage me maujood hai jo is list me nahi — 🏷️ Tag Request → ⏪ Wapas lao dabao (kuch delete nahi hoga).`);
+    if (recovery) problems.push(`${recovery.missing} a tag request exists in an older save/storage but not in this list — press 🏷️ Tag Request → ⏪ Restore (nothing will be deleted).`);
     const lastLost = Number(db.notify && db.notify.lastTagReqCheckLost) || 0;
     return sendJson(res, 200, {
       ok: true, at: new Date().toISOString(), route: { key: 'tagRequest', value: route, ok: route !== 'off' },
@@ -13268,7 +13268,7 @@ async function handleApi(req, res, url) {
   // ---- public employee-link visits (presence + admin notification; no screen telemetry) --------
   if (p === '/api/public/tag-request/visit' && method === 'POST') {
     const cfg = publicTagFormConfig();
-    if (cfg.enabled === false) throw new HttpError(403, 'Tag Request form abhi band hai.');
+    if (cfg.enabled === false) throw new HttpError(403, 'The Tag Request form is closed right now.');
     const body = await readBody(req);
     const ip = clientIp(req);
     if (!publicRateOk(`public-link-visit:${ip}`, 60, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada link visits. Thodi der baad try karein.');
@@ -13302,11 +13302,11 @@ async function handleApi(req, res, url) {
   // ---- optional public Tag Request live sharing (explicit employee opt-in) ---------------------
   if (p === '/api/public/live-presence/start' && method === 'POST') {
     const cfg = publicTagFormConfig();
-    if (cfg.enabled === false) throw new HttpError(403, 'Tag Request form abhi band hai.');
+    if (cfg.enabled === false) throw new HttpError(403, 'The Tag Request form is closed right now.');
     const body = await readBody(req);
-    if (body.consent !== true) throw new HttpError(400, 'Live sharing start karne ke liye consent zaroori hai.');
+    if (body.consent !== true) throw new HttpError(400, 'Consent is required to start live sharing.');
     const ip = clientIp(req);
-    if (!publicRateOk(`live-share-start:${ip}`, 8, 60 * 60e3)) throw new HttpError(429, 'Bahut saare live-share sessions start hue hain. Kuch der baad try karein.');
+    if (!publicRateOk(`live-share-start:${ip}`, 8, 60 * 60e3)) throw new HttpError(429, 'Too many live-share sessions have started. Try again in a while.');
     const now = Date.now();
     prunePublicLiveSessions(now);
     const sessionId = crypto.randomBytes(18).toString('base64url');
@@ -13329,9 +13329,9 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const id = String(body.sessionId || '').slice(0, 100);
     const entry = publicLiveSessions.get(id);
-    if (!entry || !body.token || String(body.token) !== entry.token) throw new HttpError(401, 'Live sharing session expire ho gayi. Dobara start karein.');
+    if (!entry || !body.token || String(body.token) !== entry.token) throw new HttpError(401, 'The live sharing session expired. Start it again.');
     const now = Date.now();
-    if (now - Number(entry.startedAt || now) > 8 * 60 * 60e3) { publicLiveSessions.delete(id); throw new HttpError(401, 'Live sharing session expire ho gayi.'); }
+    if (now - Number(entry.startedAt || now) > 8 * 60 * 60e3) { publicLiveSessions.delete(id); throw new HttpError(401, 'The live sharing session expired.'); }
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
     const cleanLive = (v, max = 100) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').slice(0, max);
     if (Object.prototype.hasOwnProperty.call(body, 'pointer')) entry.pointer = body.pointer && typeof body.pointer === 'object' ? { x: clamp(body.pointer.x, 0, 100), y: clamp(body.pointer.y, 0, 100) } : null;
@@ -13383,7 +13383,7 @@ async function handleApi(req, res, url) {
     a.t = setTimeout(() => {
       scanNotifyAcc.delete(name);
       try {
-        const body = `${a.n} barcode scan hue (${a.codes.join(', ')}${a.n > a.codes.length ? ' …' : ''}). Barcode Checker → 👥 Employee scans me poori list dekho (5 din tak rehti hai).`;
+        const body = `${a.n} barcode scan hue (${a.codes.join(', ')}${a.n > a.codes.length ? ' …' : ''}). See the full list in Barcode Checker → 👥 Employee scans (kept for 5 days).`;
         recordNotification({ type: 'activity', title: `📷 ${name} ne ${a.n} barcode scan kiye`, body, target: 'admin', routeKey: 'tagRequest', meta: { employeeName: name, count: a.n, link: '#/barcodeChecker?tab=emp' } });
         if (typeof robotBrain !== 'undefined') robotBrain.queue.unshift({ prio: true, key: `srv:empscan:${name}:${Date.now()}`, title: `🤖 📷 ${name} ne ${a.n} barcode scan kiye`, body, link: '#/barcodeChecker?tab=emp' });
       } catch { /* notification scan ko kabhi nahi rokta */ }
@@ -13395,7 +13395,7 @@ async function handleApi(req, res, url) {
   const scanSse = (globalThis.__scanSse = globalThis.__scanSse || new Set());
   const scanPush = (type, data) => { const msg = `data: ${JSON.stringify({ type, ...data })}\n\n`; scanSse.forEach((r) => { try { r.write(msg); } catch { scanSse.delete(r); } }); };
   if (p === '/api/scan-stream' && method === 'GET') {
-    if (!user || (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker'))) throw new HttpError(403, 'Access nahi hai.');
+    if (!user || (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker'))) throw new HttpError(403, 'No access.');
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 2000\n\n: connected\n\n');
     scanSse.add(res);
@@ -13406,11 +13406,11 @@ async function handleApi(req, res, url) {
   if (p === '/api/public/scan' && method === 'POST') {
     const body = await readBody(req);
     const name = cleanVisitorName(body.name);
-    if (!name) throw new HttpError(400, 'Employee name zaroori hai (kam se kam 2 characters).');
+    if (!name) throw new HttpError(400, 'Employee name is required (at least 2 characters).');
     const code = scanCodeOf(body.code);
-    if (!code) throw new HttpError(400, 'Poora 16-digit FASTag barcode chahiye.');
+    if (!code) throw new HttpError(400, 'A full 16-digit FASTag barcode is required.');
     const ip = clientIp(req);
-    if (!publicRateOk(`scan:${ip}`, 900, 10 * 60e3)) throw new HttpError(429, 'Bahut tez scan — thoda ruk kar try karo.');
+    if (!publicRateOk(`scan:${ip}`, 900, 10 * 60e3)) throw new HttpError(429, 'Scanning too fast — wait a moment and try again.');
     const log = scanLogStore();
     const key = code.replace(/\D/g, '');
     // 📴 offline queue se aaya scan apne asli time ke saath (max 7 din purana, future nahi)
@@ -13434,8 +13434,8 @@ async function handleApi(req, res, url) {
   const scanPrev = (globalThis.__scanPrev = globalThis.__scanPrev || new Map());
   if (p === '/api/public/scan-preview' && method === 'POST') {
     const body = await readBody(req);
-    const name = cleanVisitorName(body.name); if (!name) throw new HttpError(400, 'Employee name zaroori hai.');
-    if (!publicRateOk(`scanprev:${clientIp(req)}`, 600, 10 * 60e3)) throw new HttpError(429, 'Bahut tez — thoda ruk kar try karo.');
+    const name = cleanVisitorName(body.name); if (!name) throw new HttpError(400, 'Employee name is required.');
+    if (!publicRateOk(`scanprev:${clientIp(req)}`, 600, 10 * 60e3)) throw new HttpError(429, 'Too fast — wait a moment and try again.');
     const codes = [...new Set((Array.isArray(body.codes) ? body.codes : []).map(scanCodeOf).filter(Boolean))].slice(0, 200);
     const k = scanNameKey(name);
     if (!codes.length) scanPrev.delete(k); else scanPrev.set(k, { name, codes, at: new Date().toISOString(), t: Date.now() });
@@ -13447,13 +13447,13 @@ async function handleApi(req, res, url) {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return sendJson(res, 200, { ok: false, reason: 'no_key', codes: [] });
     const body = await readBody(req);
-    if (!cleanVisitorName(body.name)) throw new HttpError(400, 'Employee name zaroori hai.');
-    if (!publicRateOk(`scanocr:${clientIp(req)}`, 40, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada photo — thoda ruk kar try karo.');
+    if (!cleanVisitorName(body.name)) throw new HttpError(400, 'Employee name is required.');
+    if (!publicRateOk(`scanocr:${clientIp(req)}`, 40, 10 * 60e3)) throw new HttpError(429, 'Too many photos — wait a moment and try again.');
     const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
-    if (!m || m[2].length > 5.5e6) throw new HttpError(400, 'Photo sahi nahi / bahut badi.');
-    const prompt = 'Is photo me FASTag (IDFC FIRST Bank) ke kai stickers hain. Har sticker par ek barcode ke neeche 16 digit ka number chhapa hai, format 6-3-7 digit jaise 608116-021-0357262. '
-      + 'Photo ke SAARE stickers ke number padho (upar se neeche, baayen se daayen), koi sticker mat chhodo, ek hi number do baar mat likho. Jo digit dhundhla ho uska best guess likho. '
-      + 'Sirf JSON array do, jaise ["608116-021-0357262","608116-021-0357261"]. Koi aur text nahi.';
+    if (!m || m[2].length > 5.5e6) throw new HttpError(400, 'The photo is invalid / too large.');
+    const prompt = 'This photo has several FASTag (IDFC FIRST Bank) stickers. Each sticker has a 16-digit number printed under a barcode, in 6-3-7 digit format like 608116-021-0357262. '
+      + 'Read the numbers of ALL stickers in the photo (top to bottom, left to right), do not skip any sticker, and do not write the same number twice. For a blurry digit, give your best guess. '
+      + 'Return only a JSON array, such as ["608116-021-0357262","608116-021-0357261"]. No other text.';
     const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'].filter(Boolean);
     const errs = [];
     for (const model of models) {
@@ -13476,15 +13476,15 @@ async function handleApi(req, res, url) {
   if (p === '/api/public/scan-info' && method === 'POST') {
     const body = await readBody(req);
     const codes = [...new Set((Array.isArray(body && body.codes) ? body.codes : []).map(scanCodeOf).filter(Boolean))].slice(0, 12);
-    if (!codes.length) throw new HttpError(400, 'Poora 16-digit barcode chahiye.');
+    if (!codes.length) throw new HttpError(400, 'A full 16-digit barcode is required.');
     const ip = clientIp(req);
-    if (!publicRateOk(`scaninfo:${ip}`, 1500, 10 * 60e3)) throw new HttpError(429, 'Bahut tez scan — thoda ruk kar try karo.');
+    if (!publicRateOk(`scaninfo:${ip}`, 1500, 10 * 60e3)) throw new HttpError(429, 'Scanning too fast — wait a moment and try again.');
     try { return sendJson(res, 200, { ok: true, info: await scanInfoServer(codes) }, { 'Cache-Control': 'no-store' }); }
-    catch (err) { return sendJson(res, 503, { ok: false, pending: true, error: 'Data abhi load ho raha hai — thodi der me dobara try hoga.' }, { 'Cache-Control': 'no-store' }); }
+    catch (err) { return sendJson(res, 503, { ok: false, pending: true, error: 'Data is still loading — it will retry shortly.' }, { 'Cache-Control': 'no-store' }); }
   }
   if (p === '/api/public/scan' && method === 'GET') {
     const name = cleanVisitorName(url.searchParams.get('name'));
-    if (!name) throw new HttpError(400, 'Employee name zaroori hai.');
+    if (!name) throw new HttpError(400, 'Employee name is required.');
     const who = scanNameKey(name);
     const rows = scanLogStore().filter((r) => scanNameKey(r.name) === who).slice(-500).reverse().map((r) => ({ code: r.code, at: r.at }));
     return sendJson(res, 200, { ok: true, name, total: rows.length, rows });
@@ -13492,14 +13492,14 @@ async function handleApi(req, res, url) {
   if (p === '/api/public/scan' && method === 'DELETE') {
     const body = await readBody(req).catch(() => ({}));
     const name = cleanVisitorName(body.name), code = scanCodeOf(body.code);
-    if (!name || !code) throw new HttpError(400, 'Naam aur barcode chahiye.');
+    if (!name || !code) throw new HttpError(400, 'Name and barcode are required.');
     const log = scanLogStore(), key = code.replace(/\D/g, '');
     const i = log.findIndex((r) => r.k === key && scanNameKey(r.name) === scanNameKey(name));
     if (i >= 0) { log.splice(i, 1); scanPersistSoon(); scanPush('del', { code }); }
     return sendJson(res, 200, { ok: true, removed: i >= 0 });
   }
   if (p === '/api/scan-log' && method === 'GET') {
-    if (!user || (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker'))) throw new HttpError(403, 'Access nahi hai.');
+    if (!user || (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker'))) throw new HttpError(403, 'No access.');
     scanPrune(); const all = scanLogStore();
     const nowMs = Date.now(), dayStart = Math.floor((nowMs + 19800e3) / 86400e3) * 86400e3 - 19800e3;   // IST din ki shuruaat
     const lim = Math.min(3000, Math.max(1, Number(new URL(req.url, 'http://x').searchParams.get('limit')) || 3000));   // v3.125.453 — ticker sirf 12 rows maangta hai
@@ -13517,7 +13517,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, previews, total: all.length, today: Object.values(stats).reduce((a, o) => a + o.today, 0), now: nowMs, byName, stats, rows });
   }
   if (p === '/api/scan-log' && method === 'DELETE') {
-    if (!user || user.role !== 'admin') throw new HttpError(403, 'Sirf admin.');
+    if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only.');
     const body = await readBody(req).catch(() => ({}));
     const log = scanLogStore(); const before = log.length;
     if (body.all === true) log.length = 0;
@@ -13535,24 +13535,24 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
-    if (cfg.enabled === false) throw new HttpError(403, 'Ye form abhi band hai — apne manager se naya link maango.');
+    if (cfg.enabled === false) throw new HttpError(403, 'This form is closed right now — ask your manager for a new link.');
     const body = await readBody(req);
     const emp = body.employee && typeof body.employee === 'object' ? body.employee : body;
     const employeeName = shortText(emp.name || emp.employeeName || body.employeeName, 80);
-    if (employeeName.length < 2) throw new HttpError(400, 'Employee name zaroori hai (kam se kam 2 characters).');
+    if (employeeName.length < 2) throw new HttpError(400, 'Employee name is required (at least 2 characters).');
     // 🧑‍🤝‍🧑 v3.30 — naya form: upar sirf employee ka naam (office wala), neeche har AGENT ka block
     // (naam · mobile · full address · pincode · class-wise qty). Har agent = alag request (ek batch).
     if (Array.isArray(body.agents) && body.agents.length) {
       const office = shortText(emp.office || emp.branch, 80);
       const drafts = tagAgentDrafts(body.agents, { askMobile: cfg.askMobile !== false, askAddress: cfg.askAddress !== false, itemName: body.itemName });
-      if (!drafts.length) throw new HttpError(400, 'Kam se kam ek agent chahiye (naam + mobile + class qty).');
+      if (!drafts.length) throw new HttpError(400, 'At least one agent is required (name + mobile + class qty).');
       const maxRows = Math.min(150, Math.max(5, Number(cfg.maxRows) || 60));
       const rowCount = drafts.reduce((s, d) => s + d.rows.length, 0);
       if (rowCount > maxRows) throw new HttpError(400, `Ek baar me max ${maxRows} class-rows allowed hain — kuch agents agli request me bhejo.`);
       const grand = drafts.reduce((s, d) => s + d.total, 0);
-      if (grand > 100000) throw new HttpError(400, 'Quantity bahut zyada hai — dobara check karo.');
+      if (grand > 100000) throw new HttpError(400, 'Quantity is too high — please check again.');
       const ip = clientIp(req);
-      if (!publicRateOk(`tag:${ip}`, 15, 60 * 60e3)) throw new HttpError(429, 'Is device se bahut requests aa gayi hain — kuch der baad try karo.');
+      if (!publicRateOk(`tag:${ip}`, 15, 60 * 60e3)) throw new HttpError(429, 'Too many requests from this device — try again in a while.');
       drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
       const note = shortText(body.note, 300);
       const employeeToken = publicEmployeeToken(body.employeeToken);
@@ -13609,7 +13609,7 @@ async function handleApi(req, res, url) {
         requests: out.created.map(tagBatchSummary),
         warnings: dupReqs.length ? [{
           code: 'duplicate', count: dupReqs.length,
-          message: `${dupReqs.length} agent ki request pehle se active hai (same agent + class) — admin ko 🔁 mark ke saath dikhegi.`,
+          message: `${dupReqs.length} the agent already has an active request (same agent + class) — the admin will see it with a 🔁 mark.`,
           requests: dupIds.map((id) => ({ id }))
         }] : []
       });
@@ -13620,19 +13620,19 @@ async function handleApi(req, res, url) {
     const address = shortText(emp.address || emp.fullAddress || body.address, 300);
     const pincode = String(emp.pincode || emp.pin || body.pincode || '').replace(/[^\d]/g, '').slice(0, 6);
     const city = shortText(emp.city, 60);
-    if (cfg.askMobile !== false && String(mobile).replace(/\D/g, '').length < 10) throw new HttpError(400, 'Mobile number zaroori hai (10 digit).');
+    if (cfg.askMobile !== false && String(mobile).replace(/\D/g, '').length < 10) throw new HttpError(400, 'Mobile number is required (10 digits).');
     if (cfg.askAddress !== false) {
-      if (address.replace(/\s+/g, ' ').trim().length < 8) throw new HttpError(400, 'Full address zaroori hai (kam se kam 8 characters — house/street/area).');
-      if (!/^\d{6}$/.test(pincode)) throw new HttpError(400, 'Pincode zaroori hai (6 digit).');
+      if (address.replace(/\s+/g, ' ').trim().length < 8) throw new HttpError(400, 'Full address is required (at least 8 characters — house/street/area).');
+      if (!/^\d{6}$/.test(pincode)) throw new HttpError(400, 'Pincode is required (6 digits).');
     }
     const rows = tagRequestRows(body.rows);
-    if (!rows.length) throw new HttpError(400, 'Kam se kam ek row chahiye (agent + tag class + qty).');
+    if (!rows.length) throw new HttpError(400, 'At least one row is required (agent + tag class + qty).');
     if (rows.length > Math.min(150, Math.max(5, Number(cfg.maxRows) || 60))) throw new HttpError(400, `Ek request me max ${Math.min(150, Math.max(5, Number(cfg.maxRows) || 60))} rows allowed hain.`);
     const total = rows.reduce((s, x) => s + x.approved, 0);
-    if (!total) throw new HttpError(400, 'Quantity 0 hai — kisi class me qty daalo.');
-    if (total > 100000) throw new HttpError(400, 'Quantity bahut zyada hai — dobara check karo.');
+    if (!total) throw new HttpError(400, 'Quantity is 0 — enter a qty in some class.');
+    if (total > 100000) throw new HttpError(400, 'Quantity is too high — please check again.');
     const ip = clientIp(req);
-    if (!publicRateOk(`tag:${ip}`, 15, 60 * 60e3)) throw new HttpError(429, 'Is device se bahut requests aa gayi hain — kuch der baad try karo.');
+    if (!publicRateOk(`tag:${ip}`, 15, 60 * 60e3)) throw new HttpError(429, 'Too many requests from this device — try again in a while.');
     // 🔁 Duplicate: same employee ki active request me same agent × class pehle se hai?
     const dupes = publicTagDupes(employeeName, rows);
     const employeeToken = publicEmployeeToken(body.employeeToken);
@@ -13684,12 +13684,12 @@ async function handleApi(req, res, url) {
     // v3.30 — naya form: agent-wise (kisi bhi employee ne wahi agent + class daala ho to warning).
     if (Array.isArray(body.agents) && body.agents.length) {
       const ip = clientIp(req);
-      if (!publicRateOk(`tagcheck:${ip}`, 90, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada checks — thodi der baad try karo.');
+      if (!publicRateOk(`tagcheck:${ip}`, 90, 10 * 60e3)) throw new HttpError(429, 'Too many checks — try again in a while.');
       return sendJson(res, 200, { ok: true, mode: 'agent', name: employeeName, checked: Math.min(40, body.agents.length), duplicates: tagAgentDupes(body.agents) });
     }
-    if (employeeName.length < 2) throw new HttpError(400, 'Naam likho (kam se kam 2 characters) — phir purani request check karenge.');
+    if (employeeName.length < 2) throw new HttpError(400, 'Enter a name (at least 2 characters) — then we will check the earlier request.');
     const ip = clientIp(req);
-    if (!publicRateOk(`tagcheck:${ip}`, 90, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada checks — thodi der baad try karo.');
+    if (!publicRateOk(`tagcheck:${ip}`, 90, 10 * 60e3)) throw new HttpError(429, 'Too many checks — try again in a while.');
     const rows = Array.isArray(body.rows) ? body.rows.slice(0, 150) : [];
     const dupes = publicTagDupes(employeeName, rows);
     return sendJson(res, 200, { ok: true, name: employeeName, checked: rows.length, duplicates: dupes });
@@ -13744,15 +13744,15 @@ async function handleApi(req, res, url) {
   // Approved / dispatched / rejected par lock. Sheet sync sirf Approved par hota hai, isliye yahan koi sheet row nahi badalti.
   if (p === '/api/public/tag-request/edit' && method === 'POST') {
     const ip = clientIp(req);
-    if (!publicRateOk(`tagedit:${ip}`, 40, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada edits — thodi der baad try karo.');
+    if (!publicRateOk(`tagedit:${ip}`, 40, 10 * 60e3)) throw new HttpError(429, 'Too many edits — try again in a while.');
     const body = await readBody(req);
     const id = shortText(body && body.id, 60);
     const w = workspaceStore();
     const row = (w.tagRequests || []).find((r) => r && r.id === id);
-    if (!row || row.source !== 'public-link') throw new HttpError(404, 'Request nahi mili.');
-    if (String(row.status || 'pending').toLowerCase() !== 'pending') throw new HttpError(409, 'Ye request ab pending nahi hai — admin ne aage badha di, edit nahi ho sakti.');
+    if (!row || row.source !== 'public-link') throw new HttpError(404, 'Request not found.');
+    if (String(row.status || 'pending').toLowerCase() !== 'pending') throw new HttpError(409, 'This request is no longer pending — the admin has moved it forward, so it cannot be edited.');
     const cq = body && body.classQty && typeof body.classQty === 'object' && !Array.isArray(body.classQty) ? body.classQty : null;
-    if (!cq) throw new HttpError(400, 'Quantity bhejo.');
+    if (!cq) throw new HttpError(400, 'Send the quantity.');
     const next = (row.rows || []).map((x) => ({ ...x }));
     const tpl = next[0] || {};
     const ag = row.agent || {};
@@ -13769,7 +13769,7 @@ async function handleApi(req, res, url) {
       }
     }
     const kept = next.filter((x) => (Number(x.approved) || 0) > 0);
-    if (!kept.length) throw new HttpError(400, 'Kam se kam ek class me quantity chahiye.');
+    if (!kept.length) throw new HttpError(400, 'Quantity is required in at least one class.');
     const before = `${(row.rows || []).map((x) => `${x.cls}×${x.approved}`).join(', ')}`;
     row.rows = kept;
     row.total = kept.reduce((n, x) => n + (Number(x.approved) || 0), 0);
@@ -13786,7 +13786,7 @@ async function handleApi(req, res, url) {
     // 🌐 Shared public Employee Link: token is optional/backwards-compatible only.
     // Visibility is intentionally ALL public-link requests, regardless of browser/device.
     const token = String(url.searchParams.get('token') || '').trim();
-    const ip = clientIp(req); if (!publicRateOk(`tagemp:${ip}`, 60, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada status checks — thodi der baad try karo.');
+    const ip = clientIp(req); if (!publicRateOk(`tagemp:${ip}`, 60, 10 * 60e3)) throw new HttpError(429, 'Too many status checks — try again in a while.');
     return sendJson(res, 200, { ok:true, shared:true, ...employeeStatusSummary(token) });
   }
   if (p === '/api/public/pincode' && method === 'GET') {
@@ -13800,7 +13800,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/tag-request/contact' && method === 'GET') {
     if (!user || (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest'))) throw new HttpError(403, 'Tag Request access disabled.');
     const ip = clientIp(req);
-    if (!publicRateOk(`tagcontact:${user.username}:${ip}`, 120, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada contact lookups — thodi der baad try karo.');
+    if (!publicRateOk(`tagcontact:${user.username}:${ip}`, 120, 10 * 60e3)) throw new HttpError(429, 'Too many contact lookups — try again in a while.');
     const agentId = shortText(url.searchParams.get('agentId') || '', 40);
     const agentName = shortText(url.searchParams.get('agentName') || '', 120);
     const channel = String(url.searchParams.get('channel') || '').toLowerCase() === 'gv' ? 'gv' : 'ff';
@@ -13811,7 +13811,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/public/tag-request/contact' && method === 'GET') {
     const ip = clientIp(req);
-    if (!publicRateOk(`tagcontact:${ip}`, 120, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada contact lookups — thodi der baad try karo.');
+    if (!publicRateOk(`tagcontact:${ip}`, 120, 10 * 60e3)) throw new HttpError(429, 'Too many contact lookups — try again in a while.');
     const agentId = shortText(url.searchParams.get('agentId') || '', 40);
     const agentName = shortText(url.searchParams.get('agentName') || '', 120);
     const channel = String(url.searchParams.get('channel') || '').toLowerCase() === 'gv' ? 'gv' : 'ff';
@@ -13826,9 +13826,9 @@ async function handleApi(req, res, url) {
     const mobileRaw = String(url.searchParams.get('mobile') || '').trim();
     if (mobileRaw) {
       const m = tagDigits(mobileRaw);
-      if (m.length < 10 || m.length > 13) throw new HttpError(400, 'Agent ka 10 digit mobile number daalo (jo request lagate waqt diya tha).');
+      if (m.length < 10 || m.length > 13) throw new HttpError(400, 'Enter the agent 10-digit mobile number (jo request lagate waqt diya tha).');
       const ip = clientIp(req);
-      if (!publicRateOk(`tagstatus:${ip}`, 60, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada search — thodi der baad try karo.');
+      if (!publicRateOk(`tagstatus:${ip}`, 60, 10 * 60e3)) throw new HttpError(429, 'Too many searches — try again in a while.');
       const last10 = m.slice(-10);
       const list = (workspaceStore().tagRequests || []).filter((r) => {
         if (!r) return false;
@@ -13839,9 +13839,9 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list });
     }
     const id = shortText(url.searchParams.get('id'), 60);
-    if (!id) throw new HttpError(400, 'Agent ka mobile number ya Request ID daalo.');
+    if (!id) throw new HttpError(400, 'Enter the agent mobile number or the Request ID.');
     const row = publicTagFind(id);
-    if (!row) throw new HttpError(404, 'Is ID ki koi request nahi mili — ID check karo.');
+    if (!row) throw new HttpError(404, 'No request found for this ID — check the ID.');
     const view = tagStatusView(row);
     return sendJson(res, 200, {
       ok: true,
@@ -13862,19 +13862,19 @@ async function handleApi(req, res, url) {
   if (p === '/api/public/portal-login' && method === 'POST') {
     if (feats().personalLinks === false) throw new HttpError(404, 'This feature has been turned off by the admin.');
     const ip = clientIp(req);
-    if (!publicRateOk(`plportal:${ip}`, 30, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada attempts — thodi der baad try karo.');
+    if (!publicRateOk(`plportal:${ip}`, 30, 10 * 60e3)) throw new HttpError(429, 'Too many attempts — try again in a while.');
     const body = await readBody(req);
     const normId = (v) => String(v || '').trim().toUpperCase().replace(/[\s#-]+/g, '');
     const rawId = normId(body.personId);
     const rawMob = String(body.password || body.mobile || '').replace(/\D/g, '').slice(-10);
-    if (rawId.length < 2) throw new HttpError(400, 'Apna ID daalo.');
-    if (rawMob.length !== 10) throw new HttpError(400, 'Password (registered 10-digit mobile) daalo.');
+    if (rawId.length < 2) throw new HttpError(400, 'Enter your ID.');
+    if (rawMob.length !== 10) throw new HttpError(400, 'Enter the password (registered 10-digit mobile).');
     const all = Array.isArray(db.settings.personalLinks) ? db.settings.personalLinks : [];
     let hits = all.filter((l) => l && l.enabled !== false && normId(l.personId) === rawId && String(l.mobile || '').replace(/\D/g, '').slice(-10) === rawMob);
-    if (!hits.length) throw new HttpError(403, 'ID ya password match nahi hua — sahi ID aur registered mobile daalo.');
+    if (!hits.length) throw new HttpError(403, 'ID or password did not match — enter the correct ID and registered mobile.');
     if (body.linkId) hits = hits.filter((l) => l.id === String(body.linkId));
     if (hits.length > 1) return sendJson(res, 200, { ok: true, choices: hits.slice(0, 8).map((l) => ({ id: l.id, name: l.name, kind: l.kind, source: l.kind === 'group' ? plSrc(l.source) : (l.source === 'gv' ? 'gv' : 'ff') })) }, { 'Cache-Control': 'no-store' });
-    if (!hits.length) throw new HttpError(403, 'Link nahi mila.');
+    if (!hits.length) throw new HttpError(403, 'Link not found.');
     const link = hits[0];
     const session = createPersonalLinkSession(req, link);
     try { const wl = { ...link, source: link.kind === 'group' ? plSrc(link.source) : (link.source === 'gv' ? 'gv' : 'ff') }; personalDailyRows(wl).catch(() => {}); if (isTeamLink(wl)) personalTeamAgents(wl).catch(() => {}); } catch { /* best-effort */ }
@@ -13882,23 +13882,23 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/public/personal-link/verify' && method === 'POST') {
     const ip = clientIp(req);
-    if (!publicRateOk(`plauth:${ip}`, 40, 10 * 60e3)) throw new HttpError(429, 'Bahut zyada attempts — thodi der baad try karo.');
+    if (!publicRateOk(`plauth:${ip}`, 40, 10 * 60e3)) throw new HttpError(429, 'Too many attempts — try again in a while.');
     const body = await readBody(req);
     const token = String(body.token || '').trim();
     const rawId = String(body.personId || '').trim();
     const rawMob = String(body.mobile || '').replace(/\D/g, '').slice(-10);
     const savedLink = (Array.isArray(db.settings.personalLinks) ? db.settings.personalLinks : []).find((l) => l.token === token);
-    if (!savedLink || savedLink.enabled === false) throw new HttpError(404, 'Link invalid ya band hai.');
+    if (!savedLink || savedLink.enabled === false) throw new HttpError(404, 'The link is invalid or closed.');
     const cfgId = String(savedLink.personId || '').trim();
     const cfgMob = String(savedLink.mobile || '').replace(/\D/g, '').slice(-10);
     if (cfgId.length < 2 || cfgMob.length !== 10) throw new HttpError(409, 'Admin ne is link ke liye ID aur registered 10-digit mobile abhi configure nahi kiya hai.');
     if (rawId.length < 2) throw new HttpError(400, `${savedLink.kind === 'tl' ? 'TL ID' : 'Agent ID'} daalo.`);
-    if (rawMob.length !== 10) throw new HttpError(400, '10 digit mobile number daalo.');
+    if (rawMob.length !== 10) throw new HttpError(400, 'Enter a 10-digit mobile number.');
 
     // Exact normalized ID + exact registered mobile; no name-as-ID or partial-ID fallback.
     const normId = (s) => String(s || '').trim().toUpperCase().replace(/[\s#-]+/g, '');
-    if (normId(cfgId) !== normId(rawId)) { plRecordActivity(savedLink, req, 'login_failed', `Wrong ${savedLink.kind === 'tl' ? 'TL' : 'Agent'} ID entered`, {}, plCleanSid(body.sid)); throw new HttpError(403, `${savedLink.kind === 'tl' ? 'TL ID' : 'Agent ID'} match nahi hua — sahi ID daalo.`); }
-    if (cfgMob !== rawMob) { plRecordActivity(savedLink, req, 'login_failed', 'Wrong mobile number entered', {}, plCleanSid(body.sid)); throw new HttpError(403, 'Mobile number match nahi hua — registered 10-digit mobile number daalo.'); }
+    if (normId(cfgId) !== normId(rawId)) { plRecordActivity(savedLink, req, 'login_failed', `Wrong ${savedLink.kind === 'tl' ? 'TL' : 'Agent'} ID entered`, {}, plCleanSid(body.sid)); throw new HttpError(403, `${savedLink.kind === 'tl' ? 'TL ID' : 'Agent ID'} did not match — enter the correct ID.`); }
+    if (cfgMob !== rawMob) { plRecordActivity(savedLink, req, 'login_failed', 'Wrong mobile number entered', {}, plCleanSid(body.sid)); throw new HttpError(403, 'Mobile number did not match — enter the registered 10-digit mobile number.'); }
 
     const session = createPersonalLinkSession(req, savedLink);
     plRecordActivity(savedLink, req, 'login', 'Logged in with ID + mobile', {}, plCleanSid(body.sid));
@@ -14033,7 +14033,7 @@ async function handleApi(req, res, url) {
       ok: true, config: cfg, gvConfig: tagSheetConfigGv(), fields: TAG_SHEET_FIELDS,
       connected: !!sheetSyncStore(), storageBackend: STORAGE_BACKEND,
       publicForm: publicTagView(), publicPath: '/tag-request', targetId: sheetIdFromLink(cfg.sheetLink) || cfg.spreadsheetId || '',
-      hint: sheetSyncStore() ? '' : 'APPS_SCRIPT_URL + APPS_SCRIPT_SECRET (Render → Environment) configure karo — Apps Script se hi sheet me entry hoti hai. Setup: STORAGE_SETUP.md / Settings → Backup.'
+      hint: sheetSyncStore() ? '' : 'Configure APPS_SCRIPT_URL + APPS_SCRIPT_SECRET (Render → Environment) — sheet entries are written through Apps Script. Setup: STORAGE_SETUP.md / Settings → Backup.'
     });
   }
   function applyTagSheetCfg(cfg, c, defTab) {
@@ -14044,7 +14044,7 @@ async function handleApi(req, res, url) {
       if (!cfg.sheetLink) cfg.spreadsheetId = '';
       else {
         const id = sheetIdFromLink(cfg.sheetLink);
-        if (!id) throw new HttpError(400, 'Sheet link samajh nahi aaya — poora link (https://docs.google.com/spreadsheets/d/…) ya sheet ID paste karo.');
+        if (!id) throw new HttpError(400, 'Could not understand the sheet link — paste the full link (https://docs.google.com/spreadsheets/d/…) or sheet ID.');
         cfg.spreadsheetId = id;
       }
     }
@@ -14116,7 +14116,7 @@ async function handleApi(req, res, url) {
     logAudit(user, body.gv ? 'tag_sheet_config_gv' : 'tag_sheet_config', { note: `enabled ${cfg.enabled} · tab ${cfg.tab} · target ${cfg.spreadsheetId || 'script-sheet'} · ${cfg.columns.length} cols${cfg.columnMap ? ' (by letter)' : ''} · ${cfg.rowMode}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: cfg, gvConfig: tagSheetConfigGv(), connected: !!sheetSyncStore(), publicForm: publicTagView(), targetId: cfg.spreadsheetId || '' });
   }
-  // ⏪ Tag sheet config recovery: purani saves me se sirf "Google Sheet me direct entry" ki setting wapas lao (baaki data nahi chhuta).
+  // ⏪ Tag sheet config recovery: older saves me se sirf "Google Sheet me direct entry" ki setting wapas lao (baaki data nahi chhuta).
   if (p === '/api/tag-request-sheet/history' && method === 'GET') {
     requireAdmin(user);
     const r = await tagReqHistorySaves({ limit: 10, includeValues: true });
@@ -14129,7 +14129,7 @@ async function handleApi(req, res, url) {
     const r = await tagReqHistorySaves({ limit: 10, includeValues: true });
     const hit = (r.saves || []).find((x) => String(x.at) === String(body.at || ''));
     const old = hit && hit.workspace && hit.workspace.tagRequestSheet;
-    if (!old || typeof old !== 'object') throw new HttpError(404, 'Is save me tag sheet config nahi mili.');
+    if (!old || typeof old !== 'object') throw new HttpError(404, 'No tag sheet config found in this save.');
     const w = workspaceStore();
     w.tagRequestSheet = JSON.parse(JSON.stringify(old));
     tagSheetConfig();
@@ -14142,13 +14142,13 @@ async function handleApi(req, res, url) {
   if (p === '/api/tag-request-sheet/test' && method === 'POST') {
     requireAdmin(user);
     const store = sheetSyncStore();
-    if (!store) throw new HttpError(400, 'Apps Script connect nahi hai — Render me APPS_SCRIPT_URL + APPS_SCRIPT_SECRET set karo (Storage setup guide: STORAGE_SETUP.md).');
+    if (!store) throw new HttpError(400, 'Apps Script is not connected — set APPS_SCRIPT_URL + APPS_SCRIPT_SECRET in Render (Storage setup guide: STORAGE_SETUP.md).');
     const body = await readBody(req);
     const cfg = body.channel === 'gv' ? tagSheetConfigGv() : tagSheetConfig();
     const link = body.sheetLink !== undefined ? String(body.sheetLink || '').trim() : cfg.sheetLink;
     const targetId = sheetIdFromLink(link) || (body.spreadsheetId ? sheetIdFromLink(body.spreadsheetId) : '') || cfg.spreadsheetId || '';
     const tab = String(body.tab || cfg.tab || 'Tag Requests').trim().slice(0, 80) || 'Tag Requests';
-    if (link && !targetId) throw new HttpError(400, 'Sheet link samajh nahi aaya — poora Google Sheet link ya sheet ID paste karo.');
+    if (link && !targetId) throw new HttpError(400, 'Could not understand the sheet link — paste the full Google Sheet link or sheet ID.');
     // 1) Script zinda hai? (ping)  → 2) target sheet + tab reachable hai? ('sheettest' action)
     let ping;
     try { ping = await store.call('ping'); }
@@ -14162,10 +14162,10 @@ async function handleApi(req, res, url) {
       if (!/unknown action/i.test(String(err.message))) throw new HttpError(502, `Sheet check fail: ${err.message}`);
     }
     const notes = [];
-    if (!target) notes.push('Apps Script me purana Code.gs deploy hai — alag sheet me entry ke liye naya google-apps-script/Code.gs (v3.27) paste karke "New version" deploy karo.');
-    else if (targetId && target.spreadsheetId && target.spreadsheetId !== targetId) notes.push('Apps Script ne kisi doosri sheet ka jawab diya — sheet ka ID check karo.');
+    if (!target) notes.push('An old Code.gs is deployed in Apps Script — to write to a different sheet, paste the new google-apps-script/Code.gs (v3.27) and deploy a "New version".');
+    else if (targetId && target.spreadsheetId && target.spreadsheetId !== targetId) notes.push('Apps Script answered for a different sheet — check the sheet ID.');
     if (target && targetId && !target.exists) notes.push(`Target sheet me "${tab}" tab abhi nahi hai — pehli entry par apne aap ban jayega.`);
-    if (targetId) notes.push('Dhyan rakho: us sheet par Apps Script wale Google account ka edit access hona chahiye (Sheet → Share).');
+    if (targetId) notes.push('Note: the Google account running Apps Script needs edit access to that sheet (Sheet → Share).');
     return sendJson(res, 200, {
       ok: true, connected: true, codeVersion,
       tab: target ? target.tab || tab : (ping.tab || 'APP_STORAGE'),
@@ -14183,7 +14183,7 @@ async function handleApi(req, res, url) {
     const rows = (w.tagRequests || []).filter((r) => ids.has(r.id) && r.status === 'approved' && !isSheetSynced(r));
     if (!rows.length) return sendJson(res, 200, { ok: true, added: 0, requests: 0, note: 'Nothing to send — all selected approved requests are already in the sheet.' });
     // v3.125.624 — turant jawab: queue me daalo (serialized + auto-retry), sheet par bhejna peeche chalta hai.
-    if (!sheetSyncStore() || !tagSheetAnyEnabled()) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script connect nahi hai — Settings → Backup me set karo.' : 'Sheet sync OFF hai — Tag Request page par Google Sheet sync ON karo.');
+    if (!sheetSyncStore() || !tagSheetAnyEnabled()) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script is not connected — set it in Settings → Backup.' : 'Sheet sync is OFF — turn Google Sheet sync ON on the Tag Request page.');
     rows.forEach((r) => { if (r.sheetSync && r.sheetSync.error) r.sheetSync = undefined; });
     syncApprovedToSheet(rows, 'manual');
     logAudit(user, 'tag_sheet_push', { target: `${rows.length} requests`, note: 'queued', ip: clientIp(req) });
@@ -14194,10 +14194,10 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const w = workspaceStore();
     const row = (w.tagRequests || []).find((r) => r.id === String(body.id || ''));
-    if (!row) throw new HttpError(404, 'Tag request nahi mili.');
-    if (!sheetSyncStore() || !tagSheetAnyEnabled()) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script connect nahi hai — Settings → Backup me set karo.' : 'Sheet sync OFF hai — Tag Request page par Google Sheet sync ON karo.');
-    if (row.status !== 'approved') throw new HttpError(400, 'Pehle Tag Request ko Approved karo.');
-    if (isSheetSynced(row)) return sendJson(res, 200, { ok: true, added: 0, note: 'Pehle se sheet me hai.' });
+    if (!row) throw new HttpError(404, 'Tag request not found.');
+    if (!sheetSyncStore() || !tagSheetAnyEnabled()) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script is not connected — set it in Settings → Backup.' : 'Sheet sync is OFF — turn Google Sheet sync ON on the Tag Request page.');
+    if (row.status !== 'approved') throw new HttpError(400, 'Approve the Tag Request first.');
+    if (isSheetSynced(row)) return sendJson(res, 200, { ok: true, added: 0, note: 'Already in the sheet.' });
     if (row.sheetSync && row.sheetSync.error) row.sheetSync = undefined;
     syncApprovedToSheet([row], 'manual');
     logAudit(user, 'tag_sheet_push', { target: row.id, note: 'queued', ip: clientIp(req) });
@@ -14265,7 +14265,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const username = normUser(body.user);
     const target = findUser(username);
-    if (!target) throw new HttpError(404, 'User nahi mila.');
+    if (!target) throw new HttpError(404, 'User not found.');
     const mode = body.mode === 'video' ? 'video' : 'audio';
     laPrune();
     const st = liveAssistStore();
@@ -14298,13 +14298,13 @@ async function handleApi(req, res, url) {
   if (laSigPath && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
     const s = laFind(laSigPath[1]);
-    if (!s) throw new HttpError(404, 'Session nahi mila.');
+    if (!s) throw new HttpError(404, 'Session not found.');
     const side = laParty(s, user);
-    if (!side) throw new HttpError(403, 'Is session ke hissa nahi ho.');
+    if (!side) throw new HttpError(403, 'You are not part of this session.');
     if (s.status !== 'active') throw new HttpError(400, `Session "${s.status}" hai — signalling band.`);
     const body = await readBody(req);
-    if (!['sdp', 'ice'].includes(body.kind) || !body.data || typeof body.data !== 'object') throw new HttpError(400, 'Signal invalid hai.');
-    if (JSON.stringify(body.data).length > 40000) throw new HttpError(400, 'Signal bahut bada hai.');
+    if (!['sdp', 'ice'].includes(body.kind) || !body.data || typeof body.data !== 'object') throw new HttpError(400, 'The signal is invalid.');
+    if (JSON.stringify(body.data).length > 40000) throw new HttpError(400, 'The signal is too large.');
     s.seq = Number(s.seq) + 1;
     if (!Array.isArray(s.signals)) s.signals = [];
     s.signals.push({ seq: s.seq, kind: body.kind, data: body.data, from: side, at: new Date().toISOString() });
@@ -14315,9 +14315,9 @@ async function handleApi(req, res, url) {
   if (laSigPath && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const s = laFind(laSigPath[1]);
-    if (!s) throw new HttpError(404, 'Session nahi mila.');
+    if (!s) throw new HttpError(404, 'Session not found.');
     const side = laParty(s, user);
-    if (!side) throw new HttpError(403, 'Is session ke hissa nahi ho.');
+    if (!side) throw new HttpError(403, 'You are not part of this session.');
     const since = Number(url.searchParams.get('since')) || 0;
     const fresh = (s.signals || []).filter((m) => m.seq > since && m.from !== side)
       .map((m) => ({ seq: m.seq, kind: m.kind, data: m.data, at: m.at }));
@@ -14328,19 +14328,19 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     laPrune();
     const s = laFind(laActPath[1]);
-    if (!s) throw new HttpError(404, 'Session nahi mila.');
+    if (!s) throw new HttpError(404, 'Session not found.');
     const side = laParty(s, user);
-    if (!side) throw new HttpError(403, 'Is session ke hissa nahi ho.');
+    if (!side) throw new HttpError(403, 'You are not part of this session.');
     const action = laActPath[2];
     const now = new Date().toISOString();
     if (action === 'accept') {
-      if (side !== 'user') throw new HttpError(403, 'Sirf jiske liye request hai wahi allow kar sakta hai.');
+      if (side !== 'user') throw new HttpError(403, 'Only the person the request is for can allow.');
       if (s.status !== 'requested') throw new HttpError(400, `Session "${s.status}" hai — ab allow nahi ho sakta.`);
       s.status = 'active'; s.acceptedAt = now;
       try { recordNotification({ type: 'assist', title: '🎙️ Live Assist allowed', body: `${s.userName} allowed — live session started (${s.mode}).`, target: 'admin', meta: { sessionId: s.id } }); } catch { /* optional */ }
       logAudit(user, 'live_assist_accept', { target: s.id, note: s.mode, ip: clientIp(req) });
     } else if (action === 'decline') {
-      if (side !== 'user') throw new HttpError(403, 'Sirf jinke liye request hai wahi decline kar sakte hain.');
+      if (side !== 'user') throw new HttpError(403, 'Only the person the request is for can decline.');
       if (s.status !== 'requested') throw new HttpError(400, `Session "${s.status}" hai.`);
       s.status = 'declined'; s.endedAt = now; s.reason = 'user-declined';
       try { recordNotification({ type: 'assist', title: '🎙️ Live Assist declined', body: `${s.userName} declined the request.`, target: 'admin', meta: { sessionId: s.id } }); } catch { /* optional */ }
@@ -14359,8 +14359,8 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     laPrune();
     const s = laFind(laOnePath[1]);
-    if (!s) throw new HttpError(404, 'Session nahi mila.');
-    if (!laParty(s, user)) throw new HttpError(403, 'Is session ke hissa nahi ho.');
+    if (!s) throw new HttpError(404, 'Session not found.');
+    if (!laParty(s, user)) throw new HttpError(403, 'You are not part of this session.');
     return sendJson(res, 200, { ok: true, session: laView(s) });
   }
 
@@ -14389,7 +14389,7 @@ async function handleApi(req, res, url) {
       const out = await mappingStock.lookup(safe, { fresh: !!(body && body.fresh) });
       return sendJson(res, 200, { ok: true, ...out });
     } catch (err) {
-      throw new HttpError(502, 'StockDataa index nahi ban paya: ' + String((err && err.message) || err).slice(0, 240));
+      throw new HttpError(502, 'The StockDataa index could not be built: ' + String((err && err.message) || err).slice(0, 240));
     }
   }
   // 🔢 v216 — Barcode Checker (multi): har barcode ka StockDataa row; na mile to aas-paas (±40) ke stock rows
@@ -14398,7 +14398,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const body = await readBody(req);
     const list = (Array.isArray(body && body.barcodes) ? body.barcodes : []).map((x) => String(x || '').trim().slice(0, 60)).filter(Boolean).slice(0, 5000);
-    if (!list.length) throw new HttpError(400, 'Barcodes chahiye.');
+    if (!list.length) throw new HttpError(400, 'Barcodes are required.');
     const slim = (x) => ({ tagId: x.tagId, barcode: x.barcode, cls: x.vcType, tagType: x.tagType, inventory: x.inventoryName, bcAt: x.barcodeAllocatedAt, agentId: x.stockAgentId, agent: x.stockAgentName, agentAt: x.agentAllocatedAt, tl: x.tlName, ...gvMapInfo({ tagId: x.tagId, barcode: x.barcode, cls: x.vcType, agent: x.stockAgentName, agentId: x.stockAgentId, tl: x.tlName }) });
     try {
       const out = await mappingStock.lookup(list.map((b) => ({ type: 'barcode', barcode: b })), { fresh: !!(body && body.fresh) });
@@ -14410,7 +14410,7 @@ async function handleApi(req, res, url) {
       }
       return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, results, meta: out.meta }), { 'Cache-Control': 'no-store' });
     } catch (err) {
-      throw new HttpError(502, 'StockDataa index nahi ban paya: ' + String((err && err.message) || err).slice(0, 240));
+      throw new HttpError(502, 'The StockDataa index could not be built: ' + String((err && err.message) || err).slice(0, 240));
     }
   }
   // ⚡ v3.125.535 — Barcode Checker: Issued (EIR) check SERVER se (cache + Google busy handle) — browser seedha Google ko nahi marta, isliye 429 nahi.
@@ -14430,7 +14430,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const body = await readBody(req);
     const first = String((body && body.first) || '').slice(0, 60), last = String((body && body.last) || '').slice(0, 60);
-    if (!first || !last) throw new HttpError(400, 'First aur last barcode dono chahiye.');
+    if (!first || !last) throw new HttpError(400, 'Both the first and last barcode are required.');
     try {
       const out = await mappingStock.lookup([{ type: 'range', first, last }], { fresh: !!(body && body.fresh) });
       const r = (out.results && out.results[0]) || {};
@@ -14439,7 +14439,7 @@ async function handleApi(req, res, url) {
       return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, rows, meta: out.meta }), { 'Cache-Control': 'no-store' });
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(502, 'StockDataa index nahi ban paya: ' + String((err && err.message) || err).slice(0, 240));
+      throw new HttpError(502, 'The StockDataa index could not be built: ' + String((err && err.message) || err).slice(0, 240));
     }
   }
   if (p === '/api/fastag-mapping/index-status' && method === 'GET') {
@@ -14493,7 +14493,7 @@ async function handleApi(req, res, url) {
   if ((p === '/api/fastag-mapping/sheet/read' || p === '/api/fastag-mapping/sheet/mark') && method === 'POST') {
     requireAdmin(user);
     const url0 = (process.env.APPS_SCRIPT_URL || '').trim(), secret0 = (process.env.APPS_SCRIPT_SECRET || '').trim();
-    if (!url0 || !secret0) throw new HttpError(400, 'Apps Script connect nahi hai — Render me APPS_SCRIPT_URL + APPS_SCRIPT_SECRET set karein.');
+    if (!url0 || !secret0) throw new HttpError(400, 'Apps Script is not connected — set APPS_SCRIPT_URL + APPS_SCRIPT_SECRET in Render.');
     const body = await readBody(req);
     const spreadsheetId = sheetIdFrom(body && body.sheet);
     if (!spreadsheetId) throw new HttpError(400, 'Google Sheet ka valid link ya ID dein.');
@@ -14504,7 +14504,7 @@ async function handleApi(req, res, url) {
     store.timeoutMs = 55000; store.attempts = 2; store.label = 'Google Sheet';
     const hint = (err) => {
       const m = String((err && err.message) || err);
-      if (/unknown action/i.test(m)) return 'Apps Script purana hai — google-apps-script/Code.gs (v3.71) dobara paste karke Deploy → Manage deployments → Edit → New version → Deploy karein.';
+      if (/unknown action/i.test(m)) return 'Apps Script is outdated — paste google-apps-script/Code.gs (v3.71) again and Deploy → Manage deployments → Edit → New version → Deploy.';
       return m.slice(0, 300);
     };
     if (p.endsWith('/read')) {
@@ -14532,11 +14532,11 @@ async function handleApi(req, res, url) {
   if (p === '/api/fastag-mapping/map' && method === 'POST') {
     requireAdmin(user);
     const secret = String(process.env.GV_TAG_MAPPING_SECRET || '').trim();
-    if (!secret) throw new HttpError(503, 'Mapping API configured nahi hai. Render environment me GV_TAG_MAPPING_SECRET set karein.');
+    if (!secret) throw new HttpError(503, 'The Mapping API is not configured. Set GV_TAG_MAPPING_SECRET in the Render environment.');
     const body = await readBody(req);
     const rows = Array.isArray(body && body.rows) ? body.rows : [];
     if (!rows.length) throw new HttpError(400, 'Mapping rows required.');
-    if (rows.length > 100) throw new HttpError(413, 'Ek API batch me maximum 100 mapping rows allowed hain.');
+    if (rows.length > 100) throw new HttpError(413, 'A maximum of 100 mapping rows is allowed per API batch.');
     const apiUrl = process.env.FF_MAPPING_API_URL || 'https://www.apnapayment.com/api/agent/inventory/update';
     // ⚡ v193 — Adaptive speed: saare requests ka milkar ek shared gate. Upstream theek ho to speed dheere-dheere badhti hai,
     // 429 / timeout / 5xx par aadhi ho jaati hai + Retry-After tak sab ruk jaate hain (har request apne-apne 10 workers se
@@ -14556,12 +14556,12 @@ async function handleApi(req, res, url) {
         return { index, success: false, status: 'Validation failed', message: 'tagId, serialNo, vcType aur agentId sab required hain.' };
       }
       if ([data.tagId, data.serialNo, data.vcType, data.agentId].some((v) => /[,\r\n]/.test(v))) {
-        return { index, success: false, status: 'Invalid characters', message: 'Mapping values me comma ya newline allowed nahi.' };
+        return { index, success: false, status: 'Invalid characters', message: 'Commas or newlines are not allowed in mapping values.' };
       }
       let lastMessage = 'API unavailable', lastCode = 0, ambiguous = false;
       const MAX_ATTEMPTS = 5;
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        if (Date.now() > deadline) return { index, success: false, httpCode: lastCode, status: 'Deferred', message: 'Server busy tha — ye row auto-retry me dobara bheji jaayegi.', retryable: true };
+        if (Date.now() > deadline) return { index, success: false, httpCode: lastCode, status: 'Deferred', message: 'The server was busy — this row will be resent by auto-retry.', retryable: true };
         await gate.acquire();
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 20000);
@@ -14584,7 +14584,7 @@ async function handleApi(req, res, url) {
           // Pichhli koshish beech me ruk gayi thi (timeout/5xx) — ho sakta hai mapping lag chuki ho. Ab "already mapped" aaye to success maano.
           if (ambiguous && (response.status === 409 || /already|exist|duplicate|mapped/i.test(message))) {
             gate.good();
-            return { index, success: true, httpCode: response.status, status: 'Success', message: 'Pehle se mapped (retry me confirm hua) — ' + message.slice(0, 120) };
+            return { index, success: true, httpCode: response.status, status: 'Success', message: 'Already mapped (confirmed on retry) — ' + message.slice(0, 120) };
           }
           lastMessage = message;
           const transient = [408, 425, 429, 500, 502, 503, 504].includes(response.status);
@@ -14628,7 +14628,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/fastag-mapping/job' && method === 'POST') {
     requireAdmin(user);
-    if (!String(process.env.GV_TAG_MAPPING_SECRET || '').trim()) throw new HttpError(503, 'Mapping API configured nahi hai. Render environment me GV_TAG_MAPPING_SECRET set karein.');
+    if (!String(process.env.GV_TAG_MAPPING_SECRET || '').trim()) throw new HttpError(503, 'The Mapping API is not configured. Set GV_TAG_MAPPING_SECRET in the Render environment.');
     const body = await readBody(req);
     let sheet = null;
     if (body && body.sheet && body.sheet.link) {
@@ -14649,7 +14649,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const body = await readBody(req);
     const job = mappingJobs.find(body && body.id, user.username);
-    if (!job) throw new HttpError(404, 'Job nahi mili.');
+    if (!job) throw new HttpError(404, 'Job not found.');
     mappingJobs.cancel(job);
     return sendJson(res, 200, { ok: true });
   }
@@ -14679,7 +14679,7 @@ async function handleApi(req, res, url) {
       const ping = await probe.ping();
       const existing = await probe.read();
       if (p === '/api/storage/test') return sendJson(res, 200, { ok: true, spreadsheet: ping.spreadsheet || '', hasData: !!existing, users: existing && Array.isArray(existing.users) ? existing.users.length : 0 });
-      if (existing && !body.force) throw new HttpError(409, `Is sheet me pehle se data hai (${Array.isArray(existing.users) ? existing.users.length : 0} users). Wahi data use hoga — migrate ki zaroorat nahi.`);
+      if (existing && !body.force) throw new HttpError(409, `This sheet already has data (${Array.isArray(existing.users) ? existing.users.length : 0} users). Wahi data use hoga — migrate ki zaroorat nahi.`);
       const saves = Object.keys(FILES).map((kind) => probe.save(kind, db[kind]));
       await probe.flush();
       await Promise.all(saves);
@@ -14696,7 +14696,7 @@ async function handleApi(req, res, url) {
   // ---- ⏪ Recovery (v3.48): purani settings / users / passwords wapas lana ---------------------
   const recoveryMode = (body) => ({ usersMode: body.usersMode, withSettings: body.withSettings !== false, withSessions: body.withSessions !== false, withResets: body.withResets === true, source: body.source });
   const cloudStore = () => {
-    if (!sheetsStore || typeof sheetsStore.snapshots !== 'function') throw new HttpError(400, 'Ye recovery sirf Google Sheet storage (appsscript backend) ke saath kaam karti hai. Settings → ☁️ Storage & backup me storage connect karo.');
+    if (!sheetsStore || typeof sheetsStore.snapshots !== 'function') throw new HttpError(400, 'This recovery works only with Google Sheet storage (Apps Script backend). Connect storage in Settings → ☁️ Storage & backup.');
     return sheetsStore;
   };
   // 🔗 Personal links recovery: settings rollback / restart me kho gaye links sheet history (APP_STORAGE_HISTORY) se wapas.
@@ -14756,7 +14756,7 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { ok: true, applied: add.length, current: (db.settings.personalLinks || []).length, restored: add.map((l) => ({ id: l.id, name: l.name })) });
   }
-  // 1) Sheet history (APP_STORAGE_HISTORY) — purani saves ki list + unka preview
+  // 1) Sheet history (APP_STORAGE_HISTORY) — older saves ki list + unka preview
   if (p === '/api/storage/history' && method === 'GET') {
     requireAdmin(user);
     const store = cloudStore();
@@ -14794,13 +14794,13 @@ async function handleApi(req, res, url) {
       if (err instanceof HttpError) throw err;
       // Sabse aam wajah: Apps Script me abhi PURANA Code.gs deployed hai (usme 'history' action hi nahi).
       if (/unknown action|HTML page|invalid response/i.test(err.message)) {
-        throw new HttpError(400, 'Is sheet ke Apps Script me naya Code.gs deploy nahi hua hai (history action missing). Upar "📋 Copy Code.gs" dabao → Apps Script me paste → Deploy → Manage deployments → Edit → Version: New version → Deploy. Uske baad phir se "Purani saves dhoondho" dabao.');
+        throw new HttpError(400, 'The new Code.gs is not deployed in this sheet Apps Script (history action missing). Tap "📋 Copy Code.gs" above → paste in Apps Script → Deploy → Manage deployments → Edit → Version: New version → Deploy. Uske baad phir se "Purani saves dhoondho" dabao.');
       }
-      throw new HttpError(502, `Sheet history read nahi ho payi: ${err.message}`);
+      throw new HttpError(502, `Sheet history could not be read: ${err.message}`);
     }
   }
-  // 2) Sheet history se ek purani save wapas lao
-  // 🛟 v3.125.104 — notify record ki purani save se jo ABHI nahi hai wo wapas jodo (kuch delete / overwrite nahi):
+  // 2) Sheet history se ek older save wapas lao
+  // 🛟 v3.125.104 — notify record ki older save se jo ABHI nahi hai wo wapas jodo (kuch delete / overwrite nahi):
   // push devices, VAPID (agar abhi koi device nahi), workspace (views, notes, tag requests…), watch flags, notifications.
   if (p === '/api/storage/history/restore-notify' && method === 'POST') {
     requireAdmin(user);
@@ -14816,7 +14816,7 @@ async function handleApi(req, res, url) {
     const cur = db.notify, report = {};
     const idOf = (x) => (x && typeof x === 'object' ? (x.id || x.endpoint || x.key || x.at || JSON.stringify(x).slice(0, 200)) : String(x));
     const unionArr = (a, b) => { const have = new Set((a || []).map(idOf)); const add = (b || []).filter((x) => !have.has(idOf(x))); return { arr: [...(a || []), ...add], added: add.length }; };
-    // push devices + VAPID: abhi koi device nahi aur purani save me VAPID hai → wahi VAPID wapas (purane subscriptions phir chalenge)
+    // push devices + VAPID: abhi koi device nahi aur older save me VAPID hai → wahi VAPID wapas (purane subscriptions phir chalenge)
     const curPush = Array.isArray(cur.push) ? cur.push : [];
     if (!curPush.length && old.vapid && old.vapid.publicKey && old.vapid.privateKey) {
       try { applyVapid(old.vapid.publicKey, old.vapid.privateKey); cur.vapid = old.vapid; vapidSource = 'durable'; vapidDurable = true; writeVapidFile(); report.vapid = 'restored'; } catch (err) { report.vapid = `skip: ${err.message}`; }
@@ -14850,7 +14850,7 @@ async function handleApi(req, res, url) {
     const store = cloudStore();
     const body = await readBody(req);
     const at = String((body && body.at) || '').trim();
-    if (!at) throw new HttpError(400, 'Kaunsi save wapas laani hai (at) nahi bataya.');
+    if (!at) throw new HttpError(400, 'The save (at) to restore was not specified.');
     // 🏷️ v3.50 — usi save se tag requests bhi merge kar lo (notify record) — delete kuch nahi hota.
     const withTagRequests = !body || body.withTagRequests !== false;
     try {
@@ -14881,7 +14881,7 @@ async function handleApi(req, res, url) {
     catch (err) { throw new HttpError(400, err.message); }
     try {
       const data = await probe.read();
-      if (!data) throw new HttpError(404, 'Us sheet ka APP_STORAGE khaali hai — usme koi saved users/settings nahi mile.');
+      if (!data) throw new HttpError(404, 'The APP_STORAGE of that sheet is empty — no saved users/settings were found.');
       const summary = storedSummary(data);
       if (body.mode !== 'import') return sendJson(res, 200, { ok: true, preview: summary, current: currentSummary(), spreadsheet: (await probe.ping().catch(() => ({}))).spreadsheet || '' });
       const result = await restoreStoredIntoDb(data, { ...recoveryMode(body), source: 'other-sheet' });
@@ -14896,7 +14896,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, restored: result, summary, tagRequests: tags, current: currentSummary() });
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(502, `Us sheet se data nahi mila: ${err.message}`);
+      throw new HttpError(502, `No data found in that sheet: ${err.message}`);
     }
   }
   // 4) Server disk / app folder me purani JSON files dhoondo
@@ -14928,7 +14928,7 @@ async function handleApi(req, res, url) {
     let origin = 'file';
     if (body && body.dir) {
       const dir = recoveryDiskDirs().find((d) => d === String(body.dir));
-      if (!dir) throw new HttpError(400, 'Sirf server ke data folder se import allowed hai.');
+      if (!dir) throw new HttpError(400, 'Import is allowed only from the server data folder.');
       data = {};
       for (const [kind, name] of Object.entries(RECOVERY_FILES)) {
         try { data[kind] = JSON.parse(await fs.readFile(path.join(dir, name), 'utf8')); } catch { /* missing file */ }
@@ -14936,9 +14936,9 @@ async function handleApi(req, res, url) {
       origin = `disk:${dir}`;
     } else {
       const payload = (body && (body.payload || body.backup)) || null;
-      if (!payload || typeof payload !== 'object') throw new HttpError(400, 'Backup JSON nahi mila.');
+      if (!payload || typeof payload !== 'object') throw new HttpError(400, 'Backup JSON not found.');
       data = payload.users || payload.settings ? payload : (payload.data || null);
-      if (!data || (!Array.isArray(data.users) && typeof data.settings !== 'object')) throw new HttpError(400, 'Ye file dashboard backup jaisi nahi lagti — users ya settings nahi mile.');
+      if (!data || (!Array.isArray(data.users) && typeof data.settings !== 'object')) throw new HttpError(400, 'This file does not look like a dashboard backup — no users or settings found.');
     }
     const summary = storedSummary(data);
     const result = await restoreStoredIntoDb(data, { ...recoveryMode(body), source: origin });
@@ -14962,12 +14962,12 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin') SETTINGS_ADMIN_ONLY_KEYS.forEach((k) => { delete patch[k]; });   // 🔐 secrets / users sirf admin
     delete patch.updatedAt; delete patch.updatedBy;
     for (const key of ['logo', 'pwaIcon192', 'pwaIcon512', 'pwaIcon64', 'loginImage']) {
-      if (patch[key] && !/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/.test(patch[key])) throw new HttpError(400, `${key}: sirf PNG/JPG/WEBP/SVG image (data URL) allowed.`);
+      if (patch[key] && !/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/.test(patch[key])) throw new HttpError(400, `${key}: only PNG/JPG/WEBP/SVG images (data URL) are allowed.`);
       if (patch[key] && patch[key].length > 2.5 * 1024 * 1024) throw new HttpError(400, `${key}: image 1.8 MB se chhoti rakho.`);
     }
     if (patch.excludeTls !== undefined && !Array.isArray(patch.excludeTls)) patch.excludeTls = String(patch.excludeTls).split(',').map((s) => s.trim()).filter(Boolean);
     if (patch.tabs !== undefined) {
-      if (!Array.isArray(patch.tabs)) throw new HttpError(400, 'tabs array hona chahiye');
+      if (!Array.isArray(patch.tabs)) throw new HttpError(400, 'tabs must be an array');
       patch.tabs = patch.tabs.filter((t) => t && t.id).map((t) => ({
         id: String(t.id).slice(0, 60), group: String(t.group || 'First Forward').slice(0, 40), source: t.source === 'gv' ? 'gv' : 'main',
         kind: String(t.kind || 'sheet').slice(0, 30), icon: String(t.icon || '📄').slice(0, 8), label: String(t.label || t.id).slice(0, 80),
@@ -14982,19 +14982,19 @@ async function handleApi(req, res, url) {
       }));
     }
     if (patch.notificationRoutes !== undefined) {
-      if (!patch.notificationRoutes || typeof patch.notificationRoutes !== 'object' || Array.isArray(patch.notificationRoutes)) throw new HttpError(400, 'notificationRoutes object hona chahiye');
+      if (!patch.notificationRoutes || typeof patch.notificationRoutes !== 'object' || Array.isArray(patch.notificationRoutes)) throw new HttpError(400, 'notificationRoutes must be an object');
       patch.notificationRoutes = Object.fromEntries(Object.entries(patch.notificationRoutes)
         .filter(([key, value]) => Object.hasOwn(DEFAULT_NOTIFICATION_ROUTES, key) && NOTIFICATION_AUDIENCES.has(value)));
     }
     if (patch.ffCommission !== undefined) {
-      if (!patch.ffCommission || typeof patch.ffCommission !== 'object' || Array.isArray(patch.ffCommission)) throw new HttpError(400, 'ffCommission mapping object hona chahiye.');
+      if (!patch.ffCommission || typeof patch.ffCommission !== 'object' || Array.isArray(patch.ffCommission)) throw new HttpError(400, 'ffCommission mapping must be an object.');
       for (const key of ['rateCol', 'earnedCol', 'categoryCol', 'dateCol']) {
         if (patch.ffCommission[key] === undefined) continue;
         patch.ffCommission[key] = cleanColumnMapping(patch.ffCommission[key], key);
       }
     }
     if (patch.ffPayout !== undefined) {
-      if (!patch.ffPayout || typeof patch.ffPayout !== 'object' || Array.isArray(patch.ffPayout)) throw new HttpError(400, 'ffPayout mapping object hona chahiye.');
+      if (!patch.ffPayout || typeof patch.ffPayout !== 'object' || Array.isArray(patch.ffPayout)) throw new HttpError(400, 'ffPayout mapping must be an object.');
       if (patch.ffPayout.sheet !== undefined) patch.ffPayout.sheet = String(patch.ffPayout.sheet || '').trim().slice(0, 80);
       if (patch.ffPayout.gid !== undefined) patch.ffPayout.gid = String(patch.ffPayout.gid || '').trim().slice(0, 30);
       for (const key of ['labelCol', 'classCol', 'rateCol', 'penaltyCol', 'noteCol']) {
@@ -15003,12 +15003,12 @@ async function handleApi(req, res, url) {
       }
     }
     if (patch.commissionSlabs !== undefined) {
-      if (!patch.commissionSlabs || typeof patch.commissionSlabs !== 'object' || Array.isArray(patch.commissionSlabs)) throw new HttpError(400, 'commissionSlabs object hona chahiye.');
+      if (!patch.commissionSlabs || typeof patch.commissionSlabs !== 'object' || Array.isArray(patch.commissionSlabs)) throw new HttpError(400, 'commissionSlabs must be an object.');
       if (patch.commissionSlabs.enabled !== undefined) patch.commissionSlabs.enabled = patch.commissionSlabs.enabled === true || patch.commissionSlabs.enabled === 'true';
-      if (patch.commissionSlabs.model !== undefined && !['agentTier', 'marginal'].includes(patch.commissionSlabs.model)) throw new HttpError(400, 'Commission slab model agentTier ya marginal hona chahiye.');
+      if (patch.commissionSlabs.model !== undefined && !['agentTier', 'marginal'].includes(patch.commissionSlabs.model)) throw new HttpError(400, 'The commission slab model must be agentTier or marginal.');
       if (patch.commissionSlabs.channels !== undefined) {
         const bands = [{ min: 1, max: 50 }, { min: 51, max: 100 }, { min: 101, max: 150 }, { min: 151, max: 250 }, { min: 251, max: null }];
-        if (!patch.commissionSlabs.channels || typeof patch.commissionSlabs.channels !== 'object' || Array.isArray(patch.commissionSlabs.channels)) throw new HttpError(400, 'commissionSlabs.channels object hona chahiye.');
+        if (!patch.commissionSlabs.channels || typeof patch.commissionSlabs.channels !== 'object' || Array.isArray(patch.commissionSlabs.channels)) throw new HttpError(400, 'commissionSlabs.channels must be an object.');
         for (const channel of ['ff', 'gv']) {
           const input = patch.commissionSlabs.channels[channel];
           if (input === undefined) continue;
@@ -15016,7 +15016,7 @@ async function handleApi(req, res, url) {
           patch.commissionSlabs.channels[channel] = bands.map((band, i) => {
             const raw = input[i] && input[i].rate;
             const rate = raw === '' || raw === null || raw === undefined ? '' : Number(raw);
-            if (rate !== '' && (!Number.isFinite(rate) || rate < 0 || rate > 1000000)) throw new HttpError(400, `${channel} slab ${i + 1}: ₹ rate 0 se 1000000 ke beech hona chahiye.`);
+            if (rate !== '' && (!Number.isFinite(rate) || rate < 0 || rate > 1000000)) throw new HttpError(400, `${channel} slab ${i + 1}: the ₹ rate must be between 0 and 1000000.`);
             return { ...band, rate: rate === '' ? '' : Math.round(rate * 10000) / 10000 };
           });
         }
@@ -15026,12 +15026,12 @@ async function handleApi(req, res, url) {
     // (it keeps the row unresolved instead of silently changing the payout).
     if (patch.gvAgentCommission !== undefined) {
       const cfg = patch.gvAgentCommission;
-      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'gvAgentCommission object hona chahiye.');
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'gvAgentCommission must be an object.');
       const D = DEFAULT_SETTINGS.gvAgentCommission;
       const col = (k) => {
         const raw = String(cfg[k] === undefined ? D[k] : cfg[k]).trim().toUpperCase();
         if ((k === 'tlFallbackCol' || k === 'classFallbackCol') && !raw) return '';
-        if (!/^[A-Z]{1,3}$/.test(raw)) throw new HttpError(400, `${k}: column letter chahiye (jaise A, L, M).`);
+        if (!/^[A-Z]{1,3}$/.test(raw)) throw new HttpError(400, `${k}: a column letter is required (e.g. A, L, M).`);
         return raw;
       };
       const txt = (k, max) => String(cfg[k] === undefined ? D[k] : cfg[k]).trim().slice(0, max);
@@ -15049,14 +15049,14 @@ async function handleApi(req, res, url) {
     }
     if (patch.mobileSources !== undefined) {
       const m = patch.mobileSources;
-      if (!m || typeof m !== 'object' || Array.isArray(m)) throw new HttpError(400, 'mobileSources object hona chahiye.');
+      if (!m || typeof m !== 'object' || Array.isArray(m)) throw new HttpError(400, 'mobileSources must be an object.');
       const one = (x, d) => ({ sheetLink: String((x && x.sheetLink) ?? d.sheetLink).trim().slice(0, 400), tab: String((x && x.tab) ?? d.tab).trim().slice(0, 100) || d.tab });
       patch.mobileSources = { ff: one(m.ff, DEFAULT_SETTINGS.mobileSources.ff), gv: one(m.gv, DEFAULT_SETTINGS.mobileSources.gv) };
       try { if (typeof resetAgentMobiles === 'function') resetAgentMobiles(); } catch { /* optional */ }
     }
     if (patch.crossMerge !== undefined) {
       const c = patch.crossMerge;
-      if (!c || typeof c !== 'object' || Array.isArray(c)) throw new HttpError(400, 'crossMerge object hona chahiye.');
+      if (!c || typeof c !== 'object' || Array.isArray(c)) throw new HttpError(400, 'crossMerge must be an object.');
       const t = (v) => String(v == null ? '' : v).trim().slice(0, 80);
       patch.crossMerge = {
         enabled: c.enabled !== false, autoName: false,
@@ -15065,7 +15065,7 @@ async function handleApi(req, res, url) {
       };
     }
     if (patch.tvcGroups !== undefined) {
-      if (!Array.isArray(patch.tvcGroups)) throw new HttpError(400, 'tvcGroups list hona chahiye.');
+      if (!Array.isArray(patch.tvcGroups)) throw new HttpError(400, 'tvcGroups must be a list.');
       const seen = new Set();
       patch.tvcGroups = patch.tvcGroups.slice(0, 40).map((g) => {
         const tvc = String((g && g.tvc) || '').replace(/\D/g, '').slice(0, 3);
@@ -15077,14 +15077,14 @@ async function handleApi(req, res, url) {
     }
     if (patch.gvLiveEverySec !== undefined) {
       const v = Math.round(Number(patch.gvLiveEverySec));
-      if (!GV_LIVE_ALLOWED.includes(v)) throw new HttpError(400, 'GV live refresh: 1, 2, 5, 10, 15 ya 30 min chuno.');
+      if (!GV_LIVE_ALLOWED.includes(v)) throw new HttpError(400, 'GV live refresh: choose 1, 2, 5, 10, 15 or 30 min.');
       patch.gvLiveEverySec = v;
     }
     if (patch.gvClassCch !== undefined) {
       const cfg = patch.gvClassCch;
-      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'gvClassCch object hona chahiye.');
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'gvClassCch must be an object.');
       cfg.enabled = cfg.enabled !== false && cfg.enabled !== 'false'; cfg.source = 'cch';
-      if (!cfg.groups || typeof cfg.groups !== 'object' || Array.isArray(cfg.groups)) throw new HttpError(400, 'gvClassCch.groups object hona chahiye.');
+      if (!cfg.groups || typeof cfg.groups !== 'object' || Array.isArray(cfg.groups)) throw new HttpError(400, 'gvClassCch.groups must be an object.');
       const cleanedGroups = {};
       for (const group of ['VC4', 'VC20', 'VC5']) {
         const raw = cfg.groups[group] === undefined ? [] : cfg.groups[group];
@@ -15096,24 +15096,24 @@ async function handleApi(req, res, url) {
     if (patch.gvCommissionRates !== undefined) {
       const allowed = ['VC4', 'VC20', 'VC5', 'VC6', 'VC7', 'VC12'];
       const cfg = patch.gvCommissionRates;
-      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'gvCommissionRates object hona chahiye.');
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'gvCommissionRates must be an object.');
       if (cfg.enabled !== undefined) cfg.enabled = cfg.enabled === true || cfg.enabled === 'true';
       if (cfg.currentMonthOnly !== undefined) cfg.currentMonthOnly = cfg.currentMonthOnly !== false && cfg.currentMonthOnly !== 'false';
       if (cfg.classes !== undefined) {
-        if (!cfg.classes || typeof cfg.classes !== 'object' || Array.isArray(cfg.classes)) throw new HttpError(400, 'gvCommissionRates.classes object hona chahiye.');
+        if (!cfg.classes || typeof cfg.classes !== 'object' || Array.isArray(cfg.classes)) throw new HttpError(400, 'gvCommissionRates.classes must be an object.');
         const cleaned = {};
         for (const cls of allowed) {
           if (cfg.classes[cls] === undefined) continue;
           const item = cfg.classes[cls];
-          if (!item || typeof item !== 'object' || Array.isArray(item)) throw new HttpError(400, `${cls} commission setting object hona chahiye.`);
+          if (!item || typeof item !== 'object' || Array.isArray(item)) throw new HttpError(400, `${cls} the commission setting must be an object.`);
           const source = item.source === undefined ? undefined : String(item.source || '').trim().toLowerCase();
-          if (source !== undefined && !['master', 'manual'].includes(source)) throw new HttpError(400, `${cls}: source master ya manual hona chahiye.`);
+          if (source !== undefined && !['master', 'manual'].includes(source)) throw new HttpError(400, `${cls}: the source must be master or manual.`);
           const raw = item.rate;
           let rate = raw;
           if (raw === null || raw === undefined || raw === '') rate = '';
           else {
             rate = Number(raw);
-            if (!Number.isFinite(rate) || rate < 0 || rate > 1000000) throw new HttpError(400, `${cls}: ₹ rate 0 se 1000000 ke beech hona chahiye.`);
+            if (!Number.isFinite(rate) || rate < 0 || rate > 1000000) throw new HttpError(400, `${cls}: the ₹ rate must be between 0 and 1000000.`);
             rate = Math.round(rate * 10000) / 10000;
           }
           cleaned[cls] = { ...(source === undefined ? {} : { source }), rate };
@@ -15127,11 +15127,11 @@ async function handleApi(req, res, url) {
       const clampNum = (obj, key, min, max, label) => {
         if (obj[key] === undefined) return;
         const raw = obj[key] === '' ? null : Number(obj[key]);
-        if (raw !== null && !Number.isFinite(raw)) throw new HttpError(400, `${label}: number chahiye.`);
+        if (raw !== null && !Number.isFinite(raw)) throw new HttpError(400, `${label}: a number is required.`);
         obj[key] = raw === null ? obj[key] : Math.max(min, Math.min(max, raw));
       };
       if (patch.commissionAlerts !== undefined) {
-        if (!patch.commissionAlerts || typeof patch.commissionAlerts !== 'object' || Array.isArray(patch.commissionAlerts)) throw new HttpError(400, 'commissionAlerts object hona chahiye.');
+        if (!patch.commissionAlerts || typeof patch.commissionAlerts !== 'object' || Array.isArray(patch.commissionAlerts)) throw new HttpError(400, 'commissionAlerts must be an object.');
         if (patch.commissionAlerts.enabled !== undefined) patch.commissionAlerts.enabled = patch.commissionAlerts.enabled === true || patch.commissionAlerts.enabled === 'true';
         clampNum(patch.commissionAlerts, 'outlierPct', 1, 200, 'commissionAlerts.outlierPct');
         clampNum(patch.commissionAlerts, 'gvGapPct', 1, 100, 'commissionAlerts.gvGapPct');
@@ -15140,7 +15140,7 @@ async function handleApi(req, res, url) {
         clampNum(patch.commissionAlerts, 'zeroEarnedMin', 0, 10000, 'commissionAlerts.zeroEarnedMin');
       }
       if (patch.dispatch !== undefined) {
-        if (!patch.dispatch || typeof patch.dispatch !== 'object' || Array.isArray(patch.dispatch)) throw new HttpError(400, 'dispatch object hona chahiye.');
+        if (!patch.dispatch || typeof patch.dispatch !== 'object' || Array.isArray(patch.dispatch)) throw new HttpError(400, 'dispatch must be an object.');
         clampNum(patch.dispatch, 'tagsPerBox', 1, 1000, 'dispatch.tagsPerBox');
         clampNum(patch.dispatch, 'horizon', 1, 90, 'dispatch.horizon');
         clampNum(patch.dispatch, 'minNeed', 0, 100000, 'dispatch.minNeed');
@@ -15149,12 +15149,12 @@ async function handleApi(req, res, url) {
     }
     if (patch.stockLedger !== undefined) {
       const sl = patch.stockLedger;
-      if (!sl || typeof sl !== 'object' || Array.isArray(sl)) throw new HttpError(400, 'stockLedger object hona chahiye.');
+      if (!sl || typeof sl !== 'object' || Array.isArray(sl)) throw new HttpError(400, 'stockLedger must be an object.');
       for (const [k, v] of Object.entries(sl)) {
         if (!/^[a-z0-9]{2,8}$/i.test(k) || !v || typeof v !== 'object') { delete sl[k]; continue; }
         if (v.enabled !== undefined) v.enabled = v.enabled === true || v.enabled === 'true';
         if (v.sheetId !== undefined) { v.sheetId = sheetIdFrom(v.sheetId) || String(v.sheetId).trim(); if (v.sheetId && !/^[A-Za-z0-9_-]{20,}$/.test(v.sheetId)) throw new HttpError(400, `${k}: Google Sheet ka valid link / ID dein.`); }
-        if (v.gid !== undefined) { v.gid = String(v.gid).trim(); if (v.gid !== '' && !/^\d{1,12}$/.test(v.gid)) throw new HttpError(400, `${k}: gid sirf number hota hai (URL me gid=...).`); }
+        if (v.gid !== undefined) { v.gid = String(v.gid).trim(); if (v.gid !== '' && !/^\d{1,12}$/.test(v.gid)) throw new HttpError(400, `${k}: gid is a number only (gid= in the URL...).`); }
         if (v.tab !== undefined) v.tab = String(v.tab).trim().slice(0, 100);
         if (v.layout !== undefined) v.layout = String(v.layout) === 'gv' ? 'gv' : 'ff';
         if (v.label !== undefined) v.label = String(v.label).slice(0, 60);
@@ -15163,26 +15163,26 @@ async function handleApi(req, res, url) {
     }
     if (patch.agentRegistry !== undefined) {
       const ar = patch.agentRegistry;
-      if (!ar || typeof ar !== 'object' || Array.isArray(ar)) throw new HttpError(400, 'agentRegistry object hona chahiye.');
+      if (!ar || typeof ar !== 'object' || Array.isArray(ar)) throw new HttpError(400, 'agentRegistry must be an object.');
       if (ar.enabled !== undefined) ar.enabled = ar.enabled === true || ar.enabled === 'true';
       if (ar.sheetId !== undefined) { ar.sheetId = sheetIdFromLink(ar.sheetId) || String(ar.sheetId).trim(); if (ar.sheetId && !/^[A-Za-z0-9_-]{20,}$/.test(ar.sheetId)) throw new HttpError(400, 'Agent master: Google Sheet ka valid link / ID dein.'); }
       if (ar.tab !== undefined) ar.tab = String(ar.tab).trim().slice(0, 100);
-      if (ar.gid !== undefined) { ar.gid = String(ar.gid).trim(); if (!(ar.gid === '' && ar.tab) && !/^\d{1,12}$/.test(ar.gid)) throw new HttpError(400, 'Agent master: gid sirf number hota hai (URL me gid=...) — ya Tab name daalo.'); }
-      for (const k of ['idCol', 'legacyCol', 'nameCol', 'tlIdCol', 'tlNameCol', 'assistCol', 'mobCol']) if (ar[k] !== undefined) { ar[k] = String(ar[k]).trim().toUpperCase(); if (ar[k] !== '' && !/^[A-Z]{1,3}$/.test(ar[k])) throw new HttpError(400, `Agent master: ${k} column letter hona chahiye (jaise A).`); }
+      if (ar.gid !== undefined) { ar.gid = String(ar.gid).trim(); if (!(ar.gid === '' && ar.tab) && !/^\d{1,12}$/.test(ar.gid)) throw new HttpError(400, 'Agent master: gid is a number only (gid=... in the URL) — or enter the Tab name.'); }
+      for (const k of ['idCol', 'legacyCol', 'nameCol', 'tlIdCol', 'tlNameCol', 'assistCol', 'mobCol']) if (ar[k] !== undefined) { ar[k] = String(ar[k]).trim().toUpperCase(); if (ar[k] !== '' && !/^[A-Z]{1,3}$/.test(ar[k])) throw new HttpError(400, `Agent master: ${k} it must be a column letter (e.g. A).`); }
       if (ar.label !== undefined) ar.label = String(ar.label).slice(0, 60);
     }
     if (patch.vrnRules !== undefined) {
       const vr = patch.vrnRules;
-      if (!vr || typeof vr !== 'object' || Array.isArray(vr)) throw new HttpError(400, 'vrnRules object hona chahiye.');
+      if (!vr || typeof vr !== 'object' || Array.isArray(vr)) throw new HttpError(400, 'vrnRules must be an object.');
       if (vr.enabled !== undefined) vr.enabled = vr.enabled === true || vr.enabled === 'true';
       if (vr.bands !== undefined) {
         const list = Array.isArray(vr.bands) ? vr.bands : (vr.bands && typeof vr.bands === 'object' ? Object.keys(vr.bands).sort((x, y) => Number(x) - Number(y)).map((k) => vr.bands[k]) : null);
-        if (!list) throw new HttpError(400, 'vrnRules.bands list hona chahiye.');
+        if (!list) throw new HttpError(400, 'vrnRules.bands must be a list.');
         const clean = [];
         for (const band of list) {
           if (!band || band.min === '' || band.min === null || band.min === undefined) continue;
           const min = Number(band.min), max = band.max === '' || band.max === null || band.max === undefined ? 999 : Number(band.max);
-          if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min || max > 999) throw new HttpError(400, `VRN length ${band.min}–${band.max}: 1 se 999 ke beech, aur "from" ≤ "to" hona chahiye.`);
+          if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min || max > 999) throw new HttpError(400, `VRN length ${band.min}–${band.max}: must be between 1 and 999, and "from" ≤ "to".`);
           const status = ['wrong', 'chassis', 'valid'].includes(band.status) ? band.status : 'wrong';
           clean.push({ min, max, status });
         }
@@ -15193,7 +15193,7 @@ async function handleApi(req, res, url) {
     }
     if (patch.kpiColors !== undefined) {
       const kc = patch.kpiColors;
-      if (!kc || typeof kc !== 'object' || Array.isArray(kc)) throw new HttpError(400, 'kpiColors object hona chahiye.');
+      if (!kc || typeof kc !== 'object' || Array.isArray(kc)) throw new HttpError(400, 'kpiColors must be an object.');
       const hex = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toLowerCase() : '';
       const clean = {};
       for (const key of Object.keys(kc)) {
@@ -15205,7 +15205,7 @@ async function handleApi(req, res, url) {
       patch.kpiColors = clean;
     }
     if (patch.complaints !== undefined) {
-      if (!patch.complaints || typeof patch.complaints !== 'object' || Array.isArray(patch.complaints)) throw new HttpError(400, 'complaints object hona chahiye.');
+      if (!patch.complaints || typeof patch.complaints !== 'object' || Array.isArray(patch.complaints)) throw new HttpError(400, 'complaints must be an object.');
       const base = { ...DEFAULT_COMPLAINTS_CFG, ...((db.settings || {}).complaints || {}) };
       for (const r of ((patch.complaints.mail || {}).rules || [])) {
         const bad = complaintsInvalidEmails(r && r.to);
@@ -15219,23 +15219,23 @@ async function handleApi(req, res, url) {
     }
     if (patch.stockMapAlert !== undefined) {
       const sm = patch.stockMapAlert;
-      if (!sm || typeof sm !== 'object' || Array.isArray(sm)) throw new HttpError(400, 'stockMapAlert object hona chahiye.');
+      if (!sm || typeof sm !== 'object' || Array.isArray(sm)) throw new HttpError(400, 'stockMapAlert must be an object.');
       if (sm.enabled !== undefined) sm.enabled = sm.enabled === true || sm.enabled === 'true';
       if (sm.limits !== undefined) {
-        if (!sm.limits || typeof sm.limits !== 'object' || Array.isArray(sm.limits)) throw new HttpError(400, 'stockMapAlert.limits object hona chahiye.');
+        if (!sm.limits || typeof sm.limits !== 'object' || Array.isArray(sm.limits)) throw new HttpError(400, 'stockMapAlert.limits must be an object.');
         const clean = {};
         for (const cls of ['VC4', 'VC5', 'VC6', 'VC7', 'VC12', 'VC16', 'VC20']) {
           const raw = sm.limits[cls];
           if (raw === undefined || raw === null || raw === '') { clean[cls] = ''; continue; }
           const n = Number(raw);
-          if (!Number.isFinite(n) || n < 0 || n > 10000000) throw new HttpError(400, `${cls}: limit 0 se 10000000 ke beech number chahiye.`);
+          if (!Number.isFinite(n) || n < 0 || n > 10000000) throw new HttpError(400, `${cls}: the limit must be a number between 0 and 10000000.`);
           clean[cls] = Math.round(n);
         }
         sm.limits = clean;
       }
     }
     if (patch.email !== undefined) {
-      if (!patch.email || typeof patch.email !== 'object' || Array.isArray(patch.email)) throw new HttpError(400, 'email object hona chahiye.');
+      if (!patch.email || typeof patch.email !== 'object' || Array.isArray(patch.email)) throw new HttpError(400, 'email must be an object.');
       if (patch.email.provider !== undefined) {
         patch.email.provider = String(patch.email.provider || 'auto').trim().toLowerCase();
         if (!MAIL_PROVIDERS.includes(patch.email.provider)) throw new HttpError(400, `email.provider inme se ek ho: ${MAIL_PROVIDERS.join(' / ')}`);
@@ -15249,22 +15249,22 @@ async function handleApi(req, res, url) {
       catch (err) { throw new HttpError(400, err.message); }
     }
     if (patch.stockMovement !== undefined) {
-      if (!patch.stockMovement || typeof patch.stockMovement !== 'object' || Array.isArray(patch.stockMovement)) throw new HttpError(400, 'stockMovement mapping object hona chahiye.');
+      if (!patch.stockMovement || typeof patch.stockMovement !== 'object' || Array.isArray(patch.stockMovement)) throw new HttpError(400, 'stockMovement mapping must be an object.');
       if (patch.stockMovement.sheet !== undefined) patch.stockMovement.sheet = String(patch.stockMovement.sheet || '').trim().slice(0, 80);
       for (const key of ['date', 'channel', 'type', 'quantity', 'cls', 'from', 'to', 'reference', 'note']) {
         if (patch.stockMovement[key] === undefined) continue;
         const col = String(patch.stockMovement[key] || '').trim().toUpperCase();
-        if (col && !/^[A-Z]{1,3}$/.test(col)) throw new HttpError(400, `stockMovement.${key}: valid column letter chahiye.`);
+        if (col && !/^[A-Z]{1,3}$/.test(col)) throw new HttpError(400, `stockMovement.${key}: a valid column letter is required.`);
         patch.stockMovement[key] = col;
       }
       cache.clear();
     }
     if (patch.gv !== undefined) {
-      if (!patch.gv || typeof patch.gv !== 'object' || Array.isArray(patch.gv)) throw new HttpError(400, 'gv mapping object hona chahiye.');
+      if (!patch.gv || typeof patch.gv !== 'object' || Array.isArray(patch.gv)) throw new HttpError(400, 'gv mapping must be an object.');
       const allocation = patch.gv.assignment && patch.gv.assignment.allocatedAt;
       if (allocation !== undefined) {
         const col = String(allocation || '').trim().toUpperCase();
-        if (col && !/^[A-Z]{1,3}$/.test(col)) throw new HttpError(400, 'gv.assignment.allocatedAt: valid column letter chahiye (e.g. N).');
+        if (col && !/^[A-Z]{1,3}$/.test(col)) throw new HttpError(400, 'gv.assignment.allocatedAt: a valid column letter is required (e.g. N).');
         patch.gv.assignment.allocatedAt = col;
       }
       cache.clear();
@@ -15297,7 +15297,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const username = normUser(body.username);
     if (username.length < 3) throw new HttpError(400, 'Username kam se kam 3 characters ka ho.');
-    if (findUser(username)) throw new HttpError(409, 'Username pehle se hai.');
+    if (findUser(username)) throw new HttpError(409, 'The username already exists.');
     if (!validPassword(body.password)) throw new HttpError(400, 'Password kam se kam 6 characters ka ho.');
     const allow = allPermKeysNow();
     const perms = Array.isArray(body.permissions) ? body.permissions.filter((k) => allow.includes(k)) : DEFAULT_USER_PERMS.slice();
@@ -15328,7 +15328,7 @@ async function handleApi(req, res, url) {
   if (rc && method === 'POST') {
     requireAdmin(user);
     const target = findUser(decodeURIComponent(rc[1]));
-    if (!target) throw new HttpError(404, 'User nahi mila');
+    if (!target) throw new HttpError(404, 'User not found');
     const code = String(crypto.randomInt(100000, 999999));
     const expires = new Date(Date.now() + 30 * 60e3).toISOString();
     let row = db.resets.filter((r) => r.username === target.username && !r.resolved).pop();
@@ -15341,18 +15341,18 @@ async function handleApi(req, res, url) {
   if (um) {
     requireAdmin(user);
     const target = findUser(decodeURIComponent(um[1]));
-    if (!target) throw new HttpError(404, 'User nahi mila');
+    if (!target) throw new HttpError(404, 'User not found');
     if (method === 'PUT') {
       const body = await readBody(req);
       const beforeUser = userSnapshot(target);
       const admins = db.users.filter((u) => u.role === 'admin' && u.approved).length;
       if (body.role !== undefined) {
         const role = body.role === 'admin' ? 'admin' : 'user';
-        if (target.role === 'admin' && role !== 'admin' && admins <= 1) throw new HttpError(400, 'Kam se kam ek admin rehna chahiye.');
+        if (target.role === 'admin' && role !== 'admin' && admins <= 1) throw new HttpError(400, 'At least one admin must remain.');
         target.role = role;
       }
       if (body.approved !== undefined) {
-        if (target.role === 'admin' && !body.approved && admins <= 1) throw new HttpError(400, 'Aakhri admin ko disable nahi kar sakte.');
+        if (target.role === 'admin' && !body.approved && admins <= 1) throw new HttpError(400, 'The last admin cannot be disabled.');
         target.approved = !!body.approved;
       }
       if (Array.isArray(body.permissions)) { const allow = allPermKeysNow(); target.permissions = body.permissions.filter((k) => allow.includes(k)); }
@@ -15377,8 +15377,8 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, user: publicUser(target) });
     }
     if (method === 'DELETE') {
-      if (target.username === user.username) throw new HttpError(400, 'Apna hi account delete nahi kar sakte.');
-      if (target.role === 'admin' && db.users.filter((u) => u.role === 'admin').length <= 1) throw new HttpError(400, 'Aakhri admin ko delete nahi kar sakte.');
+      if (target.username === user.username) throw new HttpError(400, 'You cannot delete your own account.');
+      if (target.role === 'admin' && db.users.filter((u) => u.role === 'admin').length <= 1) throw new HttpError(400, 'The last admin cannot be deleted.');
       db.users = db.users.filter((u) => u !== target);
       for (const [k, s] of Object.entries(db.sessions)) if (s.username === target.username) delete db.sessions[k];
       await persist('users'); await persist('sessions');
@@ -16491,7 +16491,7 @@ async function gvAgentCommission(force) {
   const cfg = { ...DEFAULT_SETTINGS.gvAgentCommission, ...(settings.gvAgentCommission || {}) };
   if (cfg.enabled === false) return { ok: true, enabled: false };
   const id = gvcSheetId(cfg, settings);
-  if (!id) return { ok: false, error: 'GV sheet link / ID set nahi hai.' };
+  if (!id) return { ok: false, error: 'GV sheet link / ID is not set.' };
   const key = JSON.stringify([id, cfg]);
   const ttl = 10 * 60e3;
   const same = gvcCache.key === key && gvcCache.body;
@@ -18646,11 +18646,11 @@ const server = http.createServer(async (req, res) => {
       const wd = setTimeout(() => {
         if (res.headersSent || res.writableEnded) return;
         try {
-          const body = JSON.stringify({ ok: false, pending: true, busy: true, retryAfterMs: 3000, error: 'Server abhi busy hai — dobara try ho raha hai…' });
+          const body = JSON.stringify({ ok: false, pending: true, busy: true, retryAfterMs: 3000, error: 'The server is busy right now — retrying…' });
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '3', 'Cache-Control': 'no-store' });
           res.end(body);
           res.writeHead = () => res; res.write = () => true; res.end = () => res;   // peeche se aane wala jawab ignore
-          console.warn(`⏱️ 504-guard: ${req.method} ${url.pathname} 45s se zyada — 503 retry bheja`);
+          console.warn(`⏱️ 504-guard: ${req.method} ${url.pathname} over 45s — sent a 503 retry`);
         } catch { /* socket gone */ }
       }, 45e3);
       if (wd.unref) wd.unref();
@@ -18714,7 +18714,7 @@ const server = http.createServer(async (req, res) => {
         <h2>Apni Report Kholo</h2>
         <p class="dim">Apna <b>ID</b> aur <b>password</b> (registered 10-digit mobile) daalo — sirf aapki apni report khulegi.</p>
         <form class="pb-auth-form" id="pt-form" autocomplete="off">
-          <label class="pb-fld"><span>🪪 Agent / TL ID *</span><input class="pb-inp" id="pt-id" required maxlength="40" autocomplete="username" placeholder="Apna ID"></label>
+          <label class="pb-fld"><span>🪪 Agent / TL ID *</span><input class="pb-inp" id="pt-id" required maxlength="40" autocomplete="username" placeholder="Your ID"></label>
           <label class="pb-fld"><span>🔑 Password (registered mobile) *</span><input class="pb-inp" id="pt-pw" type="password" inputmode="numeric" required maxlength="14" autocomplete="current-password" placeholder="10-digit mobile"></label>
           <div class="pb-auth-err" id="pt-err" hidden></div>
           <div id="pt-choices" style="display:grid;gap:8px"></div>
@@ -18723,7 +18723,7 @@ const server = http.createServer(async (req, res) => {
         <p class="dim" style="font-size:11.5px;margin-top:10px">🔒 ID + password sahi hone par hi data bheja jaata hai.</p>
       </section>
       <script src="/portal.js"></script>`;
-      return sendHtml(res, 200, personalShell({ title: 'Personal Report Login', heading: '🔐 Personal Report Login', sub: 'ID + password se apni report kholo · read-only', requireAuth: false, authorized: true, body: loginBody }), { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+      return sendHtml(res, 200, personalShell({ title: 'Personal Report Login', heading: '🔐 Personal Report Login', sub: 'Open your report with ID + password · read-only', requireAuth: false, authorized: true, body: loginBody }), { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' });
     }
     if (url.pathname.startsWith('/p/')) {
       try { return await servePersonalPage(req, res, url.pathname.slice(3)); } catch (err) { console.error(err); return sendText(res, 500, 'Server error'); }
@@ -18872,7 +18872,7 @@ async function start() {
     // Google Sheet (via Apps Script web app) is authoritative. Never start with defaults if it can't be read.
     sheetsStore = appsScriptStoreFromEnv();
     // 🔁 Pehla save timeout ho aur background retry baad me chal jaye → "Save not confirmed" banner turant hat jaye (pehle agle manual save tak atka rehta tha).
-    sheetsStore.onSaved = (kinds) => { for (const k of kinds) { if (storageFailures.delete(k)) console.log(`✅ ${k} Google Sheet me save ho gaya (retry) — warning hata di`); } };
+    sheetsStore.onSaved = (kinds) => { for (const k of kinds) { if (storageFailures.delete(k)) console.log(`✅ ${k} Saved to Google Sheet (retry) — warning cleared`); } };
     // AppsScriptStore.call() already performs bounded retry/backoff. Do NOT wrap read() in
     // another retry loop here — the old 5 × (4 internal attempts × 30s) could hold Render in
     // "Service is starting" for several minutes and trigger unhealthy/restart loops.
@@ -19027,7 +19027,7 @@ async function start() {
   await loadVapid(); // durable keys load hone ke baad hi push bhejo — warna subscriptions 403 khaati hain
   const selfTest = vapidSelfTest();
   if (selfTest.ok) console.log(`📲 Push ready — VAPID ${vapidSource}${vapidDurable ? ' (durable ✓)' : ' (⚠️ TEMPORARY — deploy par tootegi)'}, auth scheme "${pushAuthScheme}", subject ${VAPID_SUBJECT}, ${pushSubs().length} device registered.`);
-  else console.error(`🔴 Push self-test FAIL: ${selfTest.error} — phone par notifications nahi aayengi jab tak ye theek nahi hota.`);
+  else console.error(`🔴 Push self-test FAIL: ${selfTest.error} — notifications will not reach the phone until this is fixed.`);
   pruneStalePushSubs();
   ensureVapidDurable();
   appReady = true;
@@ -19151,7 +19151,7 @@ async function start() {
     setInterval(() => entityWatchTick().catch(() => {}), 180e3).unref();
     // ⏰ v3.125.305 — Dispatch plan email exact HH:MM par: har minute sasta check (data tabhi load hota hai jab time ho)
     setInterval(() => { sendDispatchPlanEmail(false).catch((err) => console.warn('dispatch email:', String((err && err.message) || err).slice(0, 160))); }, 60e3).unref();
-    // ⏪ v3.48: sheet history me purani saves hain to admin ko batao (khud kuch restore nahi karta).
+    // ⏪ v3.48: sheet history me older saves hain to admin ko batao (khud kuch restore nahi karta).
     if (CLOUD_BACKEND) setTimeout(() => recoveryHint().catch(() => {}), 20000).unref?.();
     // 🧓 Stock ageing index pehle se bana lo (pehla user 1-2 min intezaar na kare). Render par default ON; STOCK_AGE_WARM=0 se band.
     const warmStockAge = process.env.STOCK_AGE_WARM ? process.env.STOCK_AGE_WARM !== '0' : !!process.env.RENDER;

@@ -19,7 +19,7 @@ FF.pages = FF.pages || {};
 
   // ---- 🧮 multi-sheet Excel bundle: poora workspace ek file me ----
   async function exportBundle(btn) {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = '⏳ Bundle ban raha hai…';
     try {
       const daily = await S.need('daily');
@@ -68,7 +68,7 @@ FF.pages = FF.pages || {};
     root.innerHTML = `<div class="page-head"><div><h1>📊 Dashboard</h1><p class="sub">Summary · EIR issuance + StockDataa inventory · VC4 vs Commercial</p></div>
       <div class="head-actions">${shareOn ? '<button class="btn" id="db-wa" title="Current numbers WhatsApp par bhejo">📤 WhatsApp</button>' : ''}${voiceOn ? '<button class="btn" id="db-voice" title="Aaj ke numbers Hindi me bol kar sunao (browser TTS) — dobara click = band">🔊 Suno</button>' : ''}<button class="btn" id="db-bundle" title="Monthly + Daily + Stock + REPORT + GV — sab ek xlsx me">⬇ Excel bundle</button><button class="btn primary" data-action="refresh">↻ Refresh</button></div></div>
       <div id="db-targetbar"></div>
-      <div id="db-body">${U.spinner('Data load ho raha hai… (pehli baar 5-10 sec lag sakte hain)')}</div>`;
+      <div id="db-body">${U.spinner('Data loading… (pehli baar 5-10 sec lag sakte hain)')}</div>`;
     const bundleBtn = U.$('#db-bundle', root);
     if (bundleBtn) bundleBtn.addEventListener('click', () => exportBundle(bundleBtn));
     // 🗣️ Voice summary (features.voiceSummary) — speechSynthesis, koi server call nahi

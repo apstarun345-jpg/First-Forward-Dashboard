@@ -598,7 +598,7 @@ FF.pages = FF.pages || {};
     const head = isMonth ? 'Last month vs This month' : 'Previous period vs Now';
     return `<section class="card tix-drv" id="ti-drv"><div class="card-head"><h3>📊 ${head} · who drove the change</h3>
       <div class="card-right"><span class="badge gray">${esc(prevL)}</span> → <span class="badge indigo">${esc(rangeLabel(m.from, m.to, true))}</span></div></div>
-      <div class="card-body" id="ti-drv-body">${U.spinner('Agent / TL data load ho raha hai…')}</div></section>`;
+      <div class="card-body" id="ti-drv-body">${U.spinner('Agent / TL loading data…')}</div></section>`;
   }
 
   function driversHtml(m, rows) {
@@ -1076,7 +1076,7 @@ FF.pages = FF.pages || {};
         </div>
         <div class="tix-rangeinfo" id="ti-info"></div>
       </div>
-      <div id="ti-body">${U.spinner('Data load ho raha hai…')}</div>`;
+      <div id="ti-body">${U.spinner('Data loading…')}</div>`;
 
     const body = U.$('#ti-body', root), fromInput = U.$('#ti-from', root), toInput = U.$('#ti-date', root), info = U.$('#ti-info', root), presetBox = U.$('#ti-presets', root);
 

@@ -109,15 +109,15 @@ window.FF = window.FF || {};
     // inka module (lazy GROUPS) download bhi nahi hota. Purana bookmark/WhatsApp/notification link
     // khule to RETIRED_PAGES use safe page par redirect kar deta hai.
     { id: 'home', icon: '🏠', label: 'Home', desc: 'Highlights · GV & FF charts', perm: 'home', group: 'Management' },
-    { id: 'aiAnalyst', icon: '🧠', label: 'AI Business Analyst', desc: 'GV + FF poora review · growth kiski wajah se · kaun down · ab kya karein', perm: 'aiAnalyst', group: 'Management' },
+    { id: 'aiAnalyst', icon: '🧠', label: 'AI Business Analyst', desc: 'GV + FF full review · what is driving growth · who is down · what to do next', perm: 'aiAnalyst', group: 'Management' },
     { id: 'addressBook', icon: '📍', label: 'Agents Address', desc: 'Agent ka address · mobile · pincode · TL — FF/GV filter · multi search · file upload', perm: 'addressBook', group: 'Management' },
     { id: 'tagIssued', icon: '🏷️', label: 'GV & FF Tag Issued', desc: 'Date-wise detailed issuance · VC4 vs Commercial', perm: 'tagIssued', group: 'Management' },
     { id: 'targets', icon: '🎯', label: 'Agent Targets', desc: 'Shortlist · target · progress · Excel', perm: 'targets', group: 'Management' },
     { id: 'tagRequest', icon: '🏷️', label: 'Tag Request', desc: 'IDFC agents · employee + har agent ka mobile/address/pincode + class-wise qty → admin table (select · print · approve)', perm: 'tagRequest', group: 'Management' },
-    { id: 'masterSearch', icon: '🔎', label: 'Master Search', desc: 'GV + FF · naam / ID / mobile → seedha poora profile (koi list nahi)', perm: 'masterSearch', group: 'Management' },
+    { id: 'masterSearch', icon: '🔎', label: 'Master Search', desc: 'GV + FF · name / ID / mobile → straight to the full profile (no list)', perm: 'masterSearch', group: 'Management' },
     { id: 'complaints', icon: '📨', label: 'Agents Complaints Summary', desc: 'Bank POS-complaint mails (Gmail) → case · VRN · tag · agent · TL · status (Pending / Solved by you / Bank) · date filters', perm: 'complaints', group: 'Management' },
     { id: 'tagInHand', icon: '🏷️', label: 'Tag In Hand', desc: 'Bank mail attachment (Tag In Hand Dated…) → month-wise table · FF/GV · TL · remark · bulk mail', perm: 'tagInHand', group: 'Management' },
-    { id: 'newIds', icon: '🆕', label: 'New IDs', desc: 'EIR me hain par Agent master (Sheet4) me nahi — name, ID, assistant, month-wise issuance', perm: 'newIds', group: 'Management' },
+    { id: 'newIds', icon: '🆕', label: 'New IDs', desc: 'In EIR but not in Agent master (Sheet4) — name, ID, assistant, month-wise issuance', perm: 'newIds', group: 'Management' },
     { id: 'barcodeChecker', icon: '🔢', label: 'Barcode Checker', desc: 'Barcode range / multiple barcodes → issued · in which agent\'s stock · missing', perm: 'barcodeChecker', group: 'Management' },
     { id: 'bulkTagStatus', icon: '🔍', label: 'Bulk Tag Status', desc: 'Bulk VRN / Tag ID / Barcode → GV issued, FF issued ya stock status', perm: 'bulkTagStatus', group: 'Management' },
     { id: 'dashboard', icon: '📊', label: 'Dashboard', desc: 'FF + GV · KPIs & charts', perm: 'dashboard', group: 'Reports', twin: 'gvDashboard' },
@@ -252,8 +252,8 @@ window.FF = window.FF || {};
     const state = readLocalJson('ff_a11y', { largeText: false, highContrast: false, reducedMotion: false });
     const pref = U.loaderPref ? U.loaderPref() : 'mix';
     const styles = ['mix', ...(U.LOADER_STYLES || [])];
-    const loaderPick = U.loader ? `<div class="a11y-loader"><label>🌀 Loader style <select class="select small" data-a11y-loader>${styles.map((k) => `<option value="${k}" ${k === pref ? 'selected' : ''}>${esc((U.LOADER_LABELS || {})[k] || k)}</option>`).join('')}</select></label><div class="a11y-loader-preview" data-a11y-loader-preview>${pref === 'mix' ? U.LOADER_STYLES.map((k) => U.loader(k, { size: 'md' })).join('') : U.loader(pref, { size: 'lg' })}</div><small class="dim">Loader hamesha chalta hai — Mac/Windows me "Reduce motion" ON ho tab bhi, taaki pata chale data aa raha hai (atka nahi hai).</small></div>` : '';
-    const panel = U.h(`<div class="a11y-panel" id="a11y-panel" role="dialog" aria-label="Accessibility mode"><div class="a11y-head"><b>Accessibility mode</b><button class="icon-btn small" data-a11y-close aria-label="Close">✕</button></div><p class="dim small">Readable, keyboard-friendly controls — settings persist on this device.</p><label><input type="checkbox" data-a11y="largeText" ${state.largeText ? 'checked' : ''}> Larger text</label><label><input type="checkbox" data-a11y="highContrast" ${state.highContrast ? 'checked' : ''}> High contrast + stronger borders</label><label><input type="checkbox" data-a11y="reducedMotion" ${state.reducedMotion ? 'checked' : ''}> Reduce motion (decorations band · loader chalta rahega)</label>${loaderPick}<button class="btn small" data-a11y-reset>Reset accessibility</button></div>`);
+    const loaderPick = U.loader ? `<div class="a11y-loader"><label>🌀 Loader style <select class="select small" data-a11y-loader>${styles.map((k) => `<option value="${k}" ${k === pref ? 'selected' : ''}>${esc((U.LOADER_LABELS || {})[k] || k)}</option>`).join('')}</select></label><div class="a11y-loader-preview" data-a11y-loader-preview>${pref === 'mix' ? U.LOADER_STYLES.map((k) => U.loader(k, { size: 'md' })).join('') : U.loader(pref, { size: 'lg' })}</div><small class="dim">The loader always runs — even when "Reduce motion" is ON on Mac/Windows, so you can tell data is loading (not stuck).</small></div>` : '';
+    const panel = U.h(`<div class="a11y-panel" id="a11y-panel" role="dialog" aria-label="Accessibility mode"><div class="a11y-head"><b>Accessibility mode</b><button class="icon-btn small" data-a11y-close aria-label="Close">✕</button></div><p class="dim small">Readable, keyboard-friendly controls — settings persist on this device.</p><label><input type="checkbox" data-a11y="largeText" ${state.largeText ? 'checked' : ''}> Larger text</label><label><input type="checkbox" data-a11y="highContrast" ${state.highContrast ? 'checked' : ''}> High contrast + stronger borders</label><label><input type="checkbox" data-a11y="reducedMotion" ${state.reducedMotion ? 'checked' : ''}> Reduce motion (decorations off · loader keeps running)</label>${loaderPick}<button class="btn small" data-a11y-reset>Reset accessibility</button></div>`);
     document.body.appendChild(panel);
     const apply = (key, value) => { state[key] = value; writeLocalJson('ff_a11y', { ...state }); document.documentElement.classList.toggle(A11Y_CLASS[key], value); };
     panel.querySelectorAll('[data-a11y]').forEach((el) => el.addEventListener('change', () => apply(el.dataset.a11y, el.checked)));
@@ -262,7 +262,7 @@ window.FF = window.FF || {};
       try { localStorage.setItem('ff_loader_style', pick.value); } catch { /* private mode */ }
       const box = panel.querySelector('[data-a11y-loader-preview]');
       if (box) box.innerHTML = pick.value === 'mix' ? U.LOADER_STYLES.map((k) => U.loader(k, { size: 'md' })).join('') : U.loader(pick.value, { size: 'lg' });
-      U.toast(pick.value === 'mix' ? '🌀 Loader: har baar naya style' : `🌀 Loader style: ${(U.LOADER_LABELS || {})[pick.value] || pick.value}`, 'ok');
+      U.toast(pick.value === 'mix' ? '🌀 Loader: a new style every time' : `🌀 Loader style: ${(U.LOADER_LABELS || {})[pick.value] || pick.value}`, 'ok');
     });
     panel.querySelector('[data-a11y-close]').addEventListener('click', () => panel.remove());
     panel.querySelector('[data-a11y-reset]').addEventListener('click', () => { writeLocalJson('ff_a11y', { largeText: false, highContrast: false, reducedMotion: false }); Object.values(A11Y_CLASS).forEach((c) => document.documentElement.classList.remove(c)); try { localStorage.removeItem('ff_loader_style'); } catch { /* */ } panel.remove(); });
@@ -359,10 +359,10 @@ window.FF = window.FF || {};
       '✕ Clear': '✕ साफ़ करें',
       '☑ Visible select': '☑ दिख रहे चुनें',
       '✕ Selection clear': '✕ चयन हटाएँ',
-      '📴 Offline — last loaded data dikh raha hai': '📴 ऑफलाइन — आखिरी लोड हुआ डेटा दिख रहा है'
+      '📴 Offline — showing the last loaded data': '📴 ऑफलाइन — आखिरी लोड हुआ डेटा दिख रहा है'
     },
     en: {
-      '📴 Offline — last loaded data dikh raha hai': '📴 Offline — showing last loaded data'
+      '📴 Offline — showing the last loaded data': '📴 Offline — showing last loaded data'
     }
   };
   const LANGS = [['en', '🇬🇧 English'], ['hi', '🇮🇳 हिंदी']];   // English is the default; Hinglish option removed
@@ -373,7 +373,7 @@ window.FF = window.FF || {};
     renderSidebar();
     renderTopUser();
     applyThemeMode();
-    const msg = v === 'hi' ? 'भाषा बदल गई — पूरी साइट हिंदी में है ✓' : v === 'en' ? 'Language changed — whole site is now in English ✓' : 'Language changed — poori site Hinglish me hai ✓';
+    const msg = v === 'hi' ? 'भाषा बदल गई — पूरी साइट हिंदी में है ✓' : v === 'en' ? 'Language changed — whole site is now in English ✓' : 'Language changed — the whole site is in English ✓';
     U.toast(msg, 'ok');
     renderCurrent();                                  // page dobara render (source Hinglish se)
     if (FF.i18n) FF.i18n.translateTitle(v);
@@ -482,7 +482,7 @@ window.FF = window.FF || {};
         const cardEl = el.closest ? el.closest('.card') : null;
         const h = cardEl && cardEl.querySelector ? cardEl.querySelector('.card-head h3') : null;
         FF.charts.download(cid, U.slug((h && h.textContent ? h.textContent : 'chart').replace(/[^\w\s-]/g, '').trim() || 'chart'));
-        U.toast('Chart PNG download ho raha hai ✓', 'ok');
+        U.toast('Chart PNG is downloading ✓', 'ok');
       });
       el.appendChild(btn);
     });
@@ -653,7 +653,7 @@ window.FF = window.FF || {};
       if (FF.config.feat && FF.config.feat('updateToast') === false) return;
       versionShown = true;
       if (U.$('#update-toast')) return;
-      const el = U.h(`<div class="update-toast" id="update-toast" role="status"><span>🔄 Naya version aaya (${U.esc(v)})</span><button class="btn small primary" id="update-reload">Reload</button><button class="btn small" id="update-later">Baad me</button></div>`);
+      const el = U.h(`<div class="update-toast" id="update-toast" role="status"><span>🔄 A new version is available (${U.esc(v)})</span><button class="btn small primary" id="update-reload">Reload</button><button class="btn small" id="update-later">Baad me</button></div>`);
       document.body.appendChild(el);
       U.$('#update-reload', el).addEventListener('click', () => location.reload());
       U.$('#update-later', el).addEventListener('click', () => el.remove());
@@ -735,7 +735,7 @@ window.FF = window.FF || {};
     pwaInstalled = true;
     deferredPrompt = null;
     updateInstallBtn();
-    U.toast('App installed ✓ — ab home screen se kholo', 'ok');
+    U.toast('App installed ✓ — now open it from the home screen', 'ok');
   });
   function updateInstallBtn() {
     const btn = U.$('#pwa-install');
@@ -751,8 +751,8 @@ window.FF = window.FF || {};
     if (!deferredPrompt) {
       const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
       U.toast(ios
-        ? 'App banane ke liye Safari Share ↗ → Add to Home Screen dabao, phir home-screen icon se kholo.'
-        : 'Chrome me ⋮ → Install app / Add to Home screen dabao. Install ke baad home-screen icon se kholo — tab URL bar nahi dikhega.', 'info');
+        ? 'To install the app, tap Safari Share ↗ → Add to Home Screen, then open it from the home-screen icon.'
+        : 'In Chrome tap ⋮ → Install app / Add to Home screen. After installing, open it from the home-screen icon — the URL bar will not show.', 'info');
       return;
     }
     deferredPrompt.prompt();
@@ -823,7 +823,7 @@ window.FF = window.FF || {};
   }
   function readAvatar(file, maxSide) {
     return new Promise((resolve, reject) => {
-      if (!/^image\//.test(file.type)) return reject(new Error('Sirf image file (PNG / JPG / WEBP)'));
+      if (!/^image\//.test(file.type)) return reject(new Error('Image files only (PNG / JPG / WEBP)'));
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
@@ -850,7 +850,7 @@ window.FF = window.FF || {};
         }
         resolve(data);
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load nahi hui')); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('The image did not load')); };
       img.src = url;
     });
   }
@@ -971,7 +971,7 @@ window.FF = window.FF || {};
     const old = U.$('#ff-keys-sheet'); if (old) { old.remove(); return; }
     const sound = (() => { try { return localStorage.getItem('ff_sound') === '1'; } catch { return false; } })();
     const rows = [
-      ['/', 'Search kholo (agent · TL · ID · barcode)'], ['Ctrl / ⌘ + K', 'Command palette'], ['?', 'Ye list'],
+      ['/', 'Open search (agent · TL · ID · barcode)'], ['Ctrl / ⌘ + K', 'Command palette'], ['?', 'Ye list'],
       ['Esc', 'Popup / dropdown band'], ['G phir H', 'Home'], ['G phir R', 'Tag Request'], ['G phir S', 'Stock']
     ];
     const el = U.h(`<div class="ff-keys-sheet" id="ff-keys-sheet" role="dialog" aria-label="Keyboard shortcuts"><div class="ff-keys-card"><div class="ff-keys-head"><b>⌨️ Shortcuts</b><button type="button" class="icon-btn small" data-keys-close aria-label="Close">✕</button></div>
@@ -1074,7 +1074,7 @@ window.FF = window.FF || {};
     const old = U.$('#viewas-banner');
     if (!v) { if (old) old.remove(); }
     else if (!old) {
-      const el = U.h(`<div class="viewas-banner" id="viewas-banner" role="alert"><span>👁 <b>Preview mode</b> — <b>${esc(v.name)}</b> (@${esc(v.username)}) ke rights se dekh rahe ho · ye sirf view hai, data aapke admin session se aayega</span><button class="btn small primary" id="viewas-exit">↩️ Exit preview</button></div>`);
+      const el = U.h(`<div class="viewas-banner" id="viewas-banner" role="alert"><span>👁 <b>Preview mode</b> — <b>${esc(v.name)}</b> (@${esc(v.username)}) you are viewing with the rights of · this is view-only, the data comes from your admin session</span><button class="btn small primary" id="viewas-exit">↩️ Exit preview</button></div>`);
       document.body.appendChild(el);
       U.$('#viewas-exit', el).addEventListener('click', () => {
         if (FF.auth.stopViewAs) FF.auth.stopViewAs();
@@ -1130,7 +1130,7 @@ window.FF = window.FF || {};
     const retired = retiredTarget(page);
     if (retired) {
       const dest = retired === 'home' || (FF.auth.can && FF.auth.can(retired)) ? retired : 'home';
-      if (retiredNotice(page)) U.toast('🧹 Ye page ab dashboard me nahi hai — simple version me hata di gayi hai.', 'info');
+      if (retiredNotice(page)) U.toast('🧹 This page is no longer in the dashboard — removed in the simple version.', 'info');
       current = { page: dest, params: {}, token: current.token + 1 };
       if (location.hash !== `#/${dest}`) { try { history.replaceState(null, '', `#/${dest}`); } catch { location.hash = `#/${dest}`; } }
       return renderCurrent(ctx);
@@ -1160,7 +1160,7 @@ window.FF = window.FF || {};
       if (token === current.token && !root.childNodes.length) root.innerHTML = pageLoaderHtml(page === 'sheet' ? params.name : (FF.pages[page] && FF.pages[page].title) || page);
     }, 40);   // v3.125.502 — skeleton 120 ms ki jagah 40 ms me: click par turant kuch dikhe (fast page par bhi chalega, content aate hi overwrite)
     if (!allowed(page, params)) {
-      root.innerHTML = `<div class="empty-state">🔒 Is page ka access aapke account me nahi hai.<br><small class="dim">Admin se "${esc(pagePerm(page, params) || page)}" permission maango (Settings → Access matrix).</small></div>`;
+      root.innerHTML = `<div class="empty-state">🔒 Your account does not have access to this page.<br><small class="dim">Admin se "${esc(pagePerm(page, params) || page)}" ask for permission (Settings → Access matrix).</small></div>`;
       main.setAttribute('aria-busy', 'false');
       routeProgress(false, token);
       return;
@@ -1174,7 +1174,7 @@ window.FF = window.FF || {};
         await FF.lazy.ensure(page);
       }
       if (!FF.pages[page] && FF.lazy && FF.lazy.ensureAll) await FF.lazy.ensureAll();
-      if (!FF.pages[page]) throw new Error(`Page module load nahi hua (${page}). Internet check karke ↻ dabaiye.`);
+      if (!FF.pages[page]) throw new Error(`The page module did not load (${page}). Internet check karke ↻ dabaiye.`);
       // Fallback: agar kisi module ne galti se bare function register kiya ho (bina .render ke) to bhi chala lo.
       const mod = FF.pages[page];
       // v3.125.503 — click ka jawab pehle: sidebar highlight + page shell/skeleton screen par aaye, uske BAAD bhaari render shuru ho
@@ -1183,7 +1183,7 @@ window.FF = window.FF || {};
       if (token !== current.token) return;
       if (typeof mod.render === 'function') await mod.render(root, params, ctx || {});
       else if (typeof mod === 'function') await mod(root, params, ctx || {});
-      else throw new Error(`Page render nahi ho paya (${page}).`);
+      else throw new Error(`The page could not be rendered (${page}).`);
       if (token === current.token) { shortSubtitle(root, page); if (chSw) prefetchTwin(page); }
     } catch (err) {
       console.error(err);
@@ -1388,8 +1388,8 @@ window.FF = window.FF || {};
     const t = FF.store.loadedAt || (gv && gv.loadedAt);
     const errs = Object.keys(st.errors || {}).length + (gv ? Object.keys(gv.errors).length : 0);
     el.innerHTML = offline
-      ? '<span class="dot warn"></span> 📴 Offline — last loaded data dikh raha hai'
-      : (t ? `<span class="dot ${errs ? 'warn' : 'live'}\"></span> Data ${U.timeLabel(t)}${errs ? ` · ${errs} failed${(st.retrying || (gv && gv.retrying)) ? ' — 🔁 auto-retry chal raha hai…' : ''}` : ''}${pre && pre.done ? ' · all sheets ready ✓' : ''}` : '<span class="dot"></span> Ready');
+      ? '<span class="dot warn"></span> 📴 Offline — showing the last loaded data'
+      : (t ? `<span class="dot ${errs ? 'warn' : 'live'}\"></span> Data ${U.timeLabel(t)}${errs ? ` · ${errs} failed${(st.retrying || (gv && gv.retrying)) ? ' — 🔁 auto-retry in progress…' : ''}` : ''}${pre && pre.done ? ' · all sheets ready ✓' : ''}` : '<span class="dot"></span> Ready');
     const btn = U.$('#top-refresh'); if (btn) btn.classList.remove('spin');
     const statusEl = U.$('#status'); if (statusEl) { statusEl.title = 'Click: Data Freshness Center'; statusEl.style.cursor = 'pointer'; }
   }
@@ -1398,7 +1398,7 @@ window.FF = window.FF || {};
     if (refreshing) return;
     refreshing = true;
     const fresh = FF.auth.can('refresh');
-    U.toast(fresh ? 'Google Sheet se fresh data la rahe hain…' : 'Data reload ho raha hai…');
+    U.toast(fresh ? 'Fetching fresh data from Google Sheet…' : 'Data reloading…');
     const btn = U.$('#top-refresh'); if (btn) btn.classList.add('spin');
     try {
       if (FF.pages.performance && FF.pages.performance.reset) FF.pages.performance.reset();
@@ -1424,10 +1424,10 @@ window.FF = window.FF || {};
   /** ⚡ v3.125.101 — poora data dobara: server cache + stock index + dispatch, browser ke saved sheets bhi saaf. */
   async function forceRefresh() {
     if (refreshing) return;
-    U.toast('⚡ Force refresh — saari sheets dobara aa rahi hain (1-2 min)…');
+    U.toast('⚡ Force refresh — reloading all sheets (1-2 min)…');
     try {
       const r = await FF.auth.api('/api/data/force-refresh', 'POST', {});
-      if (r && r.already) U.toast(r.message || 'Abhi-abhi refresh hua hai', 'warn');
+      if (r && r.already) U.toast(r.message || 'Just refreshed', 'warn');
     } catch (err) { U.toast(`Server refresh: ${err.message || err}`, 'warn'); }
     try { if (FF.data && FF.data.snapshots && FF.data.snapshots.clear) await FF.data.snapshots.clear(); } catch { /* optional */ }
     try { if (FF.data && FF.data.clearCache) FF.data.clearCache(); } catch { /* optional */ }
@@ -1525,7 +1525,7 @@ window.FF = window.FF || {};
     return { title, kicker, sub, kpis, tables };
   }
   function exportDrawerCsv() {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const d = extractDrawerData();
     const out = [[d.title, d.kicker, d.sub]];
     if (d.kpis.length) {
@@ -1539,13 +1539,13 @@ window.FF = window.FF || {};
     U.toast('Drawer CSV downloaded ✓', 'ok');
   }
   async function exportDrawerPdf(btn) {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const drawerPdfName = `${U.slug(d.title || 'drawer')}-${U.stamp()}.pdf`;
     if (U.downloadStart) U.downloadStart(drawerPdfName, 'Preparing PDF…');
     if (U.downloadYield) await U.downloadYield();
     try {
       if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');
-      if (!FF.pdf || !FF.pdf.doc) throw new Error('PDF module load nahi hua');
+      if (!FF.pdf || !FF.pdf.doc) throw new Error('The PDF module did not load');
       if (btn) U.setButtonBusy(btn, true, 'PDF…');
       const d = extractDrawerData();
       // v3.34 — structured API (kpis + table) se multi-page PDF; finish() ab Blob deta hai.
@@ -1621,31 +1621,31 @@ window.FF = window.FF || {};
   }
 
   function exportCard(btn) {
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const card = btn.closest('.card') || document;
     const table = card.querySelector('table');
-    if (!table) { U.toast('Is card me table nahi hai', 'err'); return; }
+    if (!table) { U.toast('There is no table in this card', 'err'); return; }
     const rows = U.tableToRows(table);
     U.downloadCsv(`${btn.dataset.name || 'export'}-${U.stamp()}.csv`, rows[0] || [], rows.slice(1));
     U.toast('CSV downloaded');
   }
   async function share(el) {
-    if (!FF.auth.can('share')) { U.toast('Share permission nahi hai', 'err'); return; }
+    if (!FF.auth.can('share')) { U.toast('No share permission', 'err'); return; }
     const text = el.dataset.text || '';
     const kind = el.dataset.share;
     if (kind === 'copy') { await U.copyText(text); U.toast('Copied ✓', 'ok'); return; }
     if (kind === 'mail') { location.href = U.mailLink(el.dataset.subject || FF.config.appName, text, el.dataset.to || FF.config.contacts.teamEmail); return; }
-    if (FF.config.feat && FF.config.feat('share') === false) { U.toast('WhatsApp share band hai — Settings → 🎛 Features se ON karo', 'warn'); return; }
+    if (FF.config.feat && FF.config.feat('share') === false) { U.toast('WhatsApp share is off — turn it ON from Settings → 🎛 Features', 'warn'); return; }
     await U.copyText(text);
     window.open(U.waLink(text, el.dataset.phone || ''), '_blank', 'noopener');
-    U.toast('Message copied — WhatsApp khul raha hai');
+    U.toast('Message copied — opening WhatsApp');
   }
 
   // ---- location permission on app open — banner + auto ----
   function ensureLocBanner() {
     let el = U.$('#loc-banner');
     if (el) return el;
-    el = U.h('<div id="loc-banner" class="loc-banner" hidden><span>📍 Location access chahiye — field tracking ke liye allow karo</span><button class="btn small primary" id="loc-allow">Allow</button><button class="btn small" id="loc-dismiss">✕</button></div>');
+    el = U.h('<div id="loc-banner" class="loc-banner" hidden><span>📍 Location access is needed — allow it for field tracking</span><button class="btn small primary" id="loc-allow">Allow</button><button class="btn small" id="loc-dismiss">✕</button></div>');
     document.body.appendChild(el);
     U.$('#loc-allow', el).addEventListener('click', () => { el.hidden = true; shareLocationSilently(); });
     U.$('#loc-dismiss', el).addEventListener('click', () => { el.hidden = true; localStorage.setItem('ff_loc_prompt', String(Date.now())); });
@@ -1689,7 +1689,7 @@ window.FF = window.FF || {};
       console.warn('Geolocation error', err.message);
       localStorage.setItem('ff_loc_prompt', String(Date.now()));
       const b = U.$('#loc-banner'); if (b) b.hidden = true;
-      if (err.code === 1) U.toast('Location denied — Settings → My account se baad me share kar sakte ho', 'warn');
+      if (err.code === 1) U.toast('Location denied — you can share it later from Settings → My account', 'warn');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 });
   }
 
@@ -1803,7 +1803,7 @@ window.FF = window.FF || {};
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn small table-fold-more';
       const left = () => [...rows].filter((r) => r.hidden).length;
-      const label = () => { const n = left(); btn.textContent = n ? `⬇ Aur ${Math.min(300, n).toLocaleString('en-IN')} rows dikhao (${n.toLocaleString('en-IN')} baaki)` : ''; btn.hidden = !n; };
+      const label = () => { const n = left(); btn.textContent = n ? `⬇ More ${Math.min(300, n).toLocaleString('en-IN')} show rows (${n.toLocaleString('en-IN')} baaki)` : ''; btn.hidden = !n; };
       btn.addEventListener('click', () => { let k = 0; for (const r of rows) { if (r.hidden) { r.hidden = false; if (++k >= 300) break; } } label(); });
       label();
       const host = table.closest('.table-wrap') || table;
@@ -1846,7 +1846,7 @@ window.FF = window.FF || {};
       });
       toolbar.querySelector('[data-table-columns]').addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
       toolbar.querySelector('[data-table-export]').addEventListener('click', () => {
-        if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+        if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
         const rows = U.tableToRows(table); const sec = (() => { try { const box = table.closest('section, .card, .kd-sec, .kd-block'); const h = box && box.querySelector('h2, h3, h4, .card-head'); return String((h && h.textContent) || '').replace(/[^\w\s+&()-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); } catch { return ''; } })(); U.downloadCsv(`${sec || current.page || 'table'} - ${U.stamp()}.csv`, rows[0] || [], rows.slice(1)); U.toast('Table CSV downloaded ✓', 'ok');
       });
       const colBtn = toolbar.querySelector('[data-table-columns]');
@@ -1987,7 +1987,7 @@ window.FF = window.FF || {};
     if (focusBtn) focusBtn.addEventListener('click', () => { const on = updateFocusMode(); U.toast(on ? '🎯 Focus mode ON — distraction-free view' : 'Focus mode OFF', 'ok'); });
     const a11yBtn = U.$('#a11y-btn');
     if (a11yBtn) a11yBtn.addEventListener('click', (e) => { e.stopPropagation(); renderA11yPanel(); });
-    window.addEventListener('online', () => { updateStatus(); renderGlobalFilters(); U.toast('🌐 Internet wapas aa gaya — ↻ se fresh data lao', 'ok'); });
+    window.addEventListener('online', () => { updateStatus(); renderGlobalFilters(); U.toast('🌐 Internet is back — tap ↻ to load fresh data', 'ok'); });
     window.addEventListener('offline', () => { updateStatus(); U.toast('📴 Offline ho — last loaded data dikhega', 'warn'); });
     U.$('#side-backdrop').addEventListener('click', closeSidebar);
     U.$('#top-refresh').addEventListener('click', refresh);
@@ -2113,7 +2113,7 @@ window.FF = window.FF || {};
         list.innerHTML = views.length ? views.map((v, i) => {
           const route = String(v.hash || '').replace(/^#\/?/, '').replace(/\?.*$/, '').replace(/\//g, ' · ');
           return `<article class="ff-saved-view-row"><button type="button" class="ff-saved-view-open" data-sv-open="${i}"><b>${U.esc(v.name)}</b><small>${U.esc(route || 'Home')}</small><span>Open view →</span></button><button type="button" class="icon-btn ff-saved-view-delete" data-sv-delete="${i}" aria-label="Delete ${U.esc(v.name)}" title="Delete saved view">🗑</button></article>`;
-        }).join('') : '<p class="ff-saved-view-empty">Abhi koi saved view nahi hai. Upar current report ko naam dekar save karein.</p>';
+        }).join('') : '<p class="ff-saved-view-empty">No saved views yet. Give the current report a name above and save it.</p>';
       };
       renderList();
       const form = U.$('#ff-saved-view-form');
@@ -2134,7 +2134,7 @@ window.FF = window.FF || {};
           U.toast(existing >= 0 ? 'Saved view updated ✓' : 'View saved ✓', 'ok');
           renderList();
           input.value = '';
-        } catch { U.toast('View save nahi hua — browser storage available nahi hai', 'err'); }
+        } catch { U.toast('The view was not saved — browser storage is not available', 'err'); }
       });
       overlay.addEventListener('click', (event) => {
         const close = event.target.closest('[data-sv-close]');
@@ -2142,7 +2142,7 @@ window.FF = window.FF || {};
         const open = event.target.closest('[data-sv-open]');
         if (open) {
           const view = readSavedViews()[Number(open.dataset.svOpen)];
-          if (!view || !/^#\//.test(view.hash)) { U.toast('Saved route invalid hai; view dobara save karein', 'warn'); return; }
+          if (!view || !/^#\//.test(view.hash)) { U.toast('The saved route is invalid; save the view again', 'warn'); return; }
           overlay.remove();
           if (window.location.hash === view.hash) renderCurrent();
           else window.location.hash = view.hash;
@@ -2155,7 +2155,7 @@ window.FF = window.FF || {};
           if (Number.isInteger(index) && index >= 0 && index < views.length) {
             views.splice(index, 1);
             try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views)); renderList(); }
-            catch { U.toast('Saved view delete nahi hua', 'err'); }
+            catch { U.toast('The saved view was not deleted', 'err'); }
           }
         }
       });
@@ -2215,7 +2215,7 @@ window.FF = window.FF || {};
           if (FF.palette && typeof FF.palette.toggle === 'function') FF.palette.toggle();
           else if (FF.masterSearch && typeof FF.masterSearch.openSearchPage === 'function') FF.masterSearch.openSearchPage('');
           else navigate('masterSearch');
-        }).catch(() => U.toast('Search module load nahi hua — reload karke dobara try karein', 'warn'));
+        }).catch(() => U.toast('The search module did not load — reload and try again', 'warn'));
       });
     }
     document.addEventListener('keydown', (e) => {
@@ -2265,7 +2265,7 @@ window.FF = window.FF || {};
       const kpiIsButton = !!innerCtl && innerCtl === kpi && innerCtl.tagName === 'BUTTON';
       if (kpi && kpi.dataset.adminOnly === '1' && !(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) {
         e.preventDefault(); e.stopPropagation();
-        if (U.toast) U.toast('Is box ki detailed rows sirf admin dekh sakta hai.', 'err');
+        if (U.toast) U.toast('Only the admin can see the detailed rows of this box.', 'err');
         return;
       }
       if (kpi && (!innerCtl || kpiIsButton) && !kpi.closest('[data-kpi-self]')) {
@@ -2343,7 +2343,7 @@ window.FF = window.FF || {};
     if (!show) { if (el) el.remove(); return; }
     return;   // v3.125.352 — "Naya data aaya" chip ab nahi dikhta; user idle hote hi page chup-chaap refresh ho jaata hai
     if (el) return;
-    el = U.h('<button type="button" id="bg-fresh" class="btn primary" style="position:fixed;left:16px;bottom:16px;z-index:9000;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.3)">🔄 Naya data aaya — refresh</button>');
+    el = U.h('<button type="button" id="bg-fresh" class="btn primary" style="position:fixed;left:16px;bottom:16px;z-index:9000;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.3)">🔄 New data arrived — refresh</button>');
     el.addEventListener('click', () => { softPending = false; softChip(false); renderCurrent({ bgUpdated: true }); });
     document.body.appendChild(el);
   }
@@ -2429,7 +2429,7 @@ window.FF = window.FF || {};
     const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
     const signed = (n) => `${n >= 0 ? '+' : ''}${U.fmt(n)}`;
     const body = hi
-      ? `Aaj ka total ${U.fmt(total)} tags ho gaya (${signed(delta)} · FF ${signed(dFf)}, GV ${signed(dGv)}) — Google Sheet se fresh data aa gaya.`
+      ? `Aaj ka total ${U.fmt(total)} tags done (${signed(delta)} · FF ${signed(dFf)}, GV ${signed(dGv)}) — Fresh data arrived from Google Sheet.`
       : `Today's total is now ${U.fmt(total)} tags (${signed(delta)} · FF ${signed(dFf)}, GV ${signed(dGv)}) — fresh data loaded from Google Sheet.`;
     const voiceText = hi
       ? `Data update! Aaj ke ${U.fmt(total)} tags ho gaye — ${signed(delta)} naye.`
@@ -2556,7 +2556,7 @@ window.FF = window.FF || {};
   function storageBanner(storage) {
     const old = U.$('#storage-banner'); if (old) old.remove();
     if (!storage || (storage.durable !== false && !storage.warning && !storage.error)) return;
-    const el = U.h(`<div class="storage-banner" id="storage-banner" role="alert"><span>⚠️ <b>Settings aur user details permanent save nahi ho rahe</b> — ${U.esc(storage.error || 'Render restart / deploy par sab default ho jaayega.')} </span><a class="btn small primary" href="#/settings?tab=backup">☁️ Google Sheet storage setup karo</a><button class="btn small ghost" aria-label="Hide" data-hide-banner>✕</button></div>`);
+    const el = U.h(`<div class="storage-banner" id="storage-banner" role="alert"><span>⚠️ <b>Settings and user details are not being saved permanently</b> — ${U.esc(storage.error || 'Render restart / deploy par sab default ho jaayega.')} </span><a class="btn small primary" href="#/settings?tab=backup">☁️ Set up Google Sheet storage</a><button class="btn small ghost" aria-label="Hide" data-hide-banner>✕</button></div>`);
     el.querySelector('[data-hide-banner]').addEventListener('click', () => el.remove());
     const main = U.$('#main');
     if (main && main.parentNode) main.parentNode.insertBefore(el, main); else document.body.prepend(el);
@@ -2565,7 +2565,7 @@ window.FF = window.FF || {};
   function pushBanner(push) {
     const old = U.$('#push-banner'); if (old) old.remove();
     if (!push || push.enabled === false || !push.warning) return;
-    const el = U.h(`<div class="storage-banner" id="push-banner" role="alert"><span>📲 <b>Mobile push notifications toot sakte hain</b> — ${U.esc(push.warning)} </span><a class="btn small primary" href="#/settings?tab=account">🩺 Push diagnostics</a><button class="btn small ghost" aria-label="Hide" data-hide-push-banner>✕</button></div>`);
+    const el = U.h(`<div class="storage-banner" id="push-banner" role="alert"><span>📲 <b>Mobile push notifications may break</b> — ${U.esc(push.warning)} </span><a class="btn small primary" href="#/settings?tab=account">🩺 Push diagnostics</a><button class="btn small ghost" aria-label="Hide" data-hide-push-banner>✕</button></div>`);
     el.querySelector('[data-hide-push-banner]').addEventListener('click', () => el.remove());
     const main = U.$('#main');
     if (main && main.parentNode) main.parentNode.insertBefore(el, main); else document.body.prepend(el);
@@ -2727,18 +2727,18 @@ window.FF = window.FF || {};
   // ---- ⌨️ command palette (Ctrl/⌘+K) helpers — FF.palette inhe call karta hai ----
   function exportCurrentCsv(kind) {
     const table = U.$('#main table');
-    if (!table) { U.toast('Is page par koi table nahi hai', 'warn'); return; }
-    if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+    if (!table) { U.toast('There is no table on this page', 'warn'); return; }
+    if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const rows = U.tableToRows(table);
     const head0 = rows[0] || [];
     const body = rows.slice(1);
     if (kind === 'xlsx' && FF.xlsx) {
       FF.xlsx.download(`${U.slug((current.page || 'view'))}-${U.stamp()}.xlsx`, [{ name: 'View', header: head0, rows: body }]);
-      U.toast('Excel download ho raha hai ✓', 'ok');
+      U.toast('Excel is downloading ✓', 'ok');
       return;
     }
     U.downloadCsv(`${U.slug(current.page || 'view')}-${U.stamp()}.csv`, head0, body);
-    U.toast('CSV download ho raha hai ✓', 'ok');
+    U.toast('CSV is downloading ✓', 'ok');
   }
   function toggleLangQuick() {
     const order = ['en', 'hi'];
@@ -2757,17 +2757,17 @@ window.FF = window.FF || {};
         el.hidden = !!online;
         el.textContent = online ? '' : '📴 Offline · cached snapshot only';
         el.className = `offline-state${online ? '' : ' is-offline'}`;
-        el.title = online ? '' : 'Connection wapas aane par data refresh hoga. Request automatic repeat nahi hogi.';
+        el.title = online ? '' : 'Data will refresh when the connection returns. The request will not repeat automatically.';
       }
       try { updateStatus(); } catch {}
     };
     window.addEventListener('offline', () => {
       paintConnectivity(false);
-      if (FF.util && FF.util.toast) FF.util.toast('Internet disconnected — cached data available. Request automatic submit nahi hogi.', 'warn');
+      if (FF.util && FF.util.toast) FF.util.toast('Internet disconnected — cached data is available. The request will not be submitted automatically.', 'warn');
     });
     window.addEventListener('online', () => {
       paintConnectivity(true);
-      if (FF.util && FF.util.toast) FF.util.toast('Internet wapas aa gaya. Dashboard data refresh ho raha hai…', 'ok');
+      if (FF.util && FF.util.toast) FF.util.toast('Internet is back. Refreshing dashboard data…', 'ok');
       if (FF.auth && FF.auth.user && document.visibilityState === 'visible') {
         Promise.resolve().then(() => syncNow({ auto: true })).catch(() => {}).finally(() => {
           try { updateStatus(); } catch {}

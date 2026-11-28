@@ -50,7 +50,7 @@ test('full-screen map opens with clustered pins, filters and geolocation', { ski
   // states tab
   doc.querySelector('[data-tab="state"]').click();
   const stx = doc.getElementById('amx-list').textContent;
-  assert.match(stx, /2 states me agents/); assert.match(stx, /34 me koi nahi/); assert.match(stx, /Kerala/);
+  assert.match(stx, /2 states with agents/); assert.match(stx, /34 without agents/); assert.match(stx, /Kerala/);
   doc.querySelector('[data-st="Chhattisgarh"]').click();
   assert.match(doc.getElementById('amx-list').textContent, /Korba/);
   // bad pincode tab

@@ -10,7 +10,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let el = null, rotN = 0, news = [], scans = [], timer = 0, rot = 0, denyFeed = false, denyScan = false, lastKey = '';
 
-  const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'abhi' : m < 60 ? `${m} min pehle` : `${Math.round(m / 60)} ghante pehle`; };
+  const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'abhi' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} hours ago`; };
   function items() {
     const sc = scans.map((s) => ({ html: `📷 <b>${esc(s.name)}</b> ne barcode scan kiya · ${esc(ago(s.t))}`, fresh: Date.now() - s.t < 3 * 60e3 }));
     const nw = news.map((n) => ({ html: n }));

@@ -111,7 +111,7 @@ FF.pages = FF.pages || {};
       current = { cols, rows: dataRows, labels, headerRows };
       const sortable = true;
       const bodyHtml = dataRows.map((r) => `<tr>${cols.map((c, i) => cellHtml(D.cellText(r[i], c), c)).join('')}</tr>`).join('');
-      grid.innerHTML = `<table class="tbl grid sticky-first"><thead>${headerHtml(labels, headerRows, cols, state, sortable)}</thead><tbody>${bodyHtml || `<tr><td colspan="${cols.length}" class="empty">Koi row nahi mili${state.q ? ` for "${esc(state.q)}"` : ''}.</td></tr>`}</tbody></table>`;
+      grid.innerHTML = `<table class="tbl grid sticky-first"><thead>${headerHtml(labels, headerRows, cols, state, sortable)}</thead><tbody>${bodyHtml || `<tr><td colspan="${cols.length}" class="empty">No rows mili${state.q ? ` for "${esc(state.q)}"` : ''}.</td></tr>`}</tbody></table>`;
       const pages = Math.max(1, Math.ceil(totalRows / state.pageSize));
       pagerEl.innerHTML = `<button class="btn small" data-pg="prev" ${state.page <= 0 ? 'disabled' : ''}>‹ Prev</button><span>Page <input class="pg-input" type="number" min="1" max="${pages}" value="${state.page + 1}"> / ${U.fmt(pages)}</span><button class="btn small" data-pg="next" ${state.page >= pages - 1 ? 'disabled' : ''}>Next ›</button><select data-pg="size">${[50, 100, 250, 500].map((n) => `<option value="${n}" ${n === state.pageSize ? 'selected' : ''}>${n}/page</option>`).join('')}</select>`;
       info.textContent = `${U.fmt(totalRows)} rows · ${cols.length} columns`;
@@ -146,7 +146,7 @@ FF.pages = FF.pages || {};
       modeEl.textContent = `Full sheet loaded · search/sort instant`;
     }
     async function loadPaged() {
-      grid.innerHTML = U.spinner(`Page ${state.page + 1} load ho raha hai…`);
+      grid.innerHTML = U.spinner(`Page ${state.page + 1} loading…`);
       try {
         const probe = state.probeCols || (await D.query(sheetTab, 'select * limit 1', { fresh, range })).cols;
         state.probeCols = probe;
@@ -180,7 +180,7 @@ FF.pages = FF.pages || {};
         state.probeCols = firstT.cols;
         if (firstT.headers === 0) state.headerRows = detectHeaderRows(firstT.rows, firstT.cols);
         renderTable(firstT, state.headerRows ? firstT.rows.slice(state.headerRows.length) : firstT.rows, firstT.rows.length);
-        modeEl.textContent = 'First page ready · sheet size check ho raha hai…';
+        modeEl.textContent = 'First page ready · sheet size checking…';
         const countT = await D.query(sheetTab, 'select count(A)', { fresh, range }).catch(() => null);
         if (!root.isConnected) return;
         const total = countT && countT.rows[0] ? D.cellNumber(countT.rows[0][0]) : null;
@@ -246,7 +246,7 @@ FF.pages = FF.pages || {};
     root.addEventListener('click', (e) => {
       const ex = e.target.closest('[data-action="export-visible"], [data-action="export-visible-xlsx"]');
       if (ex) {
-        if (!FF.auth.can('export')) { U.toast('Download permission nahi hai', 'err'); return; }
+        if (!FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
         const header = current.cols.map((c, i) => c.label || (current.headerRows[current.headerRows.length - 1] || [])[i] || c.id);
         const rows = current.rows.map((r) => current.cols.map((c, i) => D.cellText(r[i], c)));
         if (ex.dataset.action === 'export-visible') U.downloadCsv(`${tabId}-page${state.page + 1}.csv`, header, rows);
