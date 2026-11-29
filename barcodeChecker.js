@@ -116,11 +116,17 @@ FF.pages = FF.pages || {};
         const hit = map.get(String(r.barcode).replace(/\D/g, '').replace(/^0+/, ''));
         r.dDate = r.dName = '—';
         if (!hit) return;
-        const parts = [];
-        ['ff', 'gv'].forEach((ch) => (hit[ch] || []).slice(0, 1).forEach((e) => parts.push({ ch, e, more: (hit[ch + 'Count'] || 1) - 1 })));
-        if (!parts.length) return;
-        r.dDate = parts.map((x) => `${parts.length > 1 ? x.ch.toUpperCase() + ' ' : ''}${dLabel(x.e.date) || '—'}`).join(' | ');
-        r.dName = parts.map((x) => `${parts.length > 1 ? x.ch.toUpperCase() + ' · ' : ''}${x.e.agent || '—'}${x.e.agentId ? ` (${x.e.agentId})` : ''}${x.e.approx ? ' ~' : ''}${x.more > 0 ? ` +${x.more}` : ''}`).join(' | ');
+        // Every dispatch of this barcode (a series can be given to more than one agent), oldest first, numbered.
+        const all = [];
+        ['ff', 'gv'].forEach((ch) => (hit[ch] || []).forEach((e2) => all.push({ ch, e: e2 })));
+        if (!all.length) return;
+        all.sort((x, y) => String(x.e.date || '9999').localeCompare(String(y.e.date || '9999')) || (x.e.row || 0) - (y.e.row || 0));
+        const multi = all.length > 1, bothCh = new Set(all.map((x) => x.ch)).size > 1;
+        const hidden = Math.max(0, (hit.ffCount || 0) + (hit.gvCount || 0) - all.length);
+        const pre = (i) => (multi ? `${i + 1}) ` : '');
+        r.dDate = all.map((x, i) => `${pre(i)}${dLabel(x.e.date) || '—'}${bothCh ? ' · ' + x.ch.toUpperCase() : ''}`).join('\n');
+        r.dName = all.map((x, i) => `${pre(i)}${bothCh ? x.ch.toUpperCase() + ' · ' : ''}${x.e.agent || '—'}${x.e.agentId ? ` (${x.e.agentId})` : ''}${x.e.approx ? ' ~' : ''}`).join('\n') + (hidden ? `\n+${hidden} more` : '');
+        r.dMulti = all.length;
       });
       state.dispMeta = meta;
     } catch (err) { rows.forEach((r) => { r.dDate = r.dName = ''; }); state.dispMeta = { error: String((err && err.message) || err) }; }
