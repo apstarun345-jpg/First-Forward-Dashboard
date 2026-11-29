@@ -1803,7 +1803,7 @@ body.colorful .from-hdr { color: #166534; }
     return (n.rows || []).filter((r) => (n.channel === 'both' || r.ch === n.channel) && prio.has(r.priority))
       .sort((x, y) => (x.priority === y.priority ? 0 : x.priority === 'High' ? -1 : 1) || (x.cover == null ? 999 : x.cover) - (y.cover == null ? 999 : y.cover) || y.mtd - x.mtd);
   }
-  const needKey = (r) => `agent:${r.ch}:${digits(r.id)}:${norm(r.name)}`;
+  const needKey = (r) => (r.kind === 'tl' ? `tl:${r.ch}|${norm(r.name)}` : `agent:${r.ch}:${digits(r.id)}:${norm(r.name)}`);
   function needsCounts() {
     const c = { High: 0, Medium: 0 }, ch = state.needs.channel;
     (state.needs.rows || []).forEach((r) => { if (ch === 'both' || r.ch === ch) c[r.priority]++; });
@@ -1817,14 +1817,14 @@ body.colorful .from-hdr { color: #166534; }
     const pchip = (k, label) => `<button type="button" class="chip ${n.prio.includes(k) ? 'on' : ''}" data-tr-nd-p="${k}">${label} <span class="count">${fmt(cnt[k])}</span></button>`;
     const body = shown.map((r) => {
       const key = needKey(r), on = n.sel.includes(key), tl = r.kind === 'tl';
-      return `<tr class="tr-nd-row"><td>${tl ? '' : `<input type="checkbox" data-tr-nd-sel="${esc(key)}" ${on ? 'checked' : ''} aria-label="Select ${esc(r.name)}">`}</td>
+      return `<tr class="tr-nd-row"><td><input type="checkbox" data-tr-nd-sel="${esc(key)}" ${on ? 'checked' : ''} aria-label="Select ${esc(r.name)}"></td>
         <td class="tr-sb-name"><b>${esc(r.name)}</b><small class="dim">${tl ? `TL · ${fmt(r.agents)} agents` : 'Direct agent'}</small></td>
         <td class="mono">${esc(r.id || '—')}</td>
         <td><span class="badge ${r.ch === 'gv' ? 'green' : 'blue'}">${r.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</span></td>
         <td><span class="badge ${r.priority === 'High' ? 'red' : 'amber'}">${r.priority === 'High' ? '🔴 High' : '🟡 Medium'}</span></td>
         <td class="num"><b>${fmt(r.stock)}</b></td>
         <td class="num">${r.cover == null ? '—' : fmt(r.cover, 1) + ' d'}</td><td class="num"><b>${fmt(r.need)}</b></td>
-        <td>${tl ? '' : `<button type="button" class="btn small" data-tr-nd-add="${esc(key)}">➕ Add</button>`}</td></tr>`;
+        <td><button type="button" class="btn small" data-tr-nd-add="${esc(key)}">➕ Add</button></td></tr>`;
     }).join('');
     const when = n.at ? new Date(n.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '';
     return `<section class="card tr-nd"><div class="card-head"><h3>🔥 Tag Needs Agents</h3><div class="card-right dim">Direct agents and TLs with High / Medium priority · from the Dispatch Planner${when ? ` · updated ${esc(when)}` : ''}</div></div>
@@ -1844,6 +1844,18 @@ body.colorful .from-hdr { color: #166534; }
   function addNeedAgents(keys, withQty) {
     let added = 0;
     keys.forEach((val) => {
+      if (val.startsWith('tl:')) {   // a TL row: add the TL itself (the employee then enters a dispatch name or picks one of its agents)
+        const [ch, nameKey] = val.slice(3).split('|');
+        const g = idx_tl(ch, nameKey);
+        if (!g || state.rows.some((r) => r.isTl && r.channel === g.channel && norm(r.name) === norm(g.name))) return;
+        let trow = state.rows.find((r) => !rowHasContent(r));
+        const tfresh = !trow; if (tfresh) { if (state.rows.length >= 40) return; trow = newRow(); }
+        Object.assign(trow, { isTl: true, tlFilter: '', agentId: '', name: g.name, tl: g.name, channel: g.channel });
+        try { CLASS_LIST.forEach((c) => { const d = classData(g, c); if (withQty && d.sugNet > 0) trow.q[c] = String(d.sugNet); }); } catch { /* optional */ }
+        if (tfresh) state.rows.push(trow);
+        added++;
+        return;
+      }
       const rec = state.index && state.index.byKey.get(`${val.split(':')[1]}|${val.split(':')[3]}`);
       if (!rec || state.rows.some((r) => r.channel === rec.channel && norm(r.name) === norm(rec.name))) return;
       let row = state.rows.find((r) => !rowHasContent(r));
@@ -1865,7 +1877,7 @@ body.colorful .from-hdr { color: #166534; }
     body.querySelectorAll('[data-tr-nd-p]').forEach((b) => { b.onclick = () => { const k = b.dataset.trNdP; n.prio = n.prio.includes(k) ? n.prio.filter((x) => x !== k) : [...n.prio, k]; n.limit = 50; re(); }; });
     body.querySelectorAll('[data-tr-nd-sel]').forEach((c) => { c.onchange = () => { const k = c.dataset.trNdSel; n.sel = c.checked ? [...new Set([...n.sel, k])] : n.sel.filter((x) => x !== k); re(); }; });
     const more = body.querySelector('[data-tr-nd-more]'); if (more) more.onclick = () => { n.limit += 50; re(); };
-    const sa = body.querySelector('[data-tr-nd-all]'); if (sa) sa.onclick = () => { n.sel = [...new Set([...n.sel, ...needsRows().slice(0, n.limit).filter((r) => r.kind !== 'tl').map(needKey)])]; re(); };
+    const sa = body.querySelector('[data-tr-nd-all]'); if (sa) sa.onclick = () => { n.sel = [...new Set([...n.sel, ...needsRows().slice(0, n.limit).map(needKey)])]; re(); };
     const go = (keys, qty) => { const k = addNeedAgents(keys, qty); if (!k) { U.toast('Already in your request', 'warn'); return; } n.sel = n.sel.filter((x) => !keys.includes(x)); state.view = 'form'; renderRoot(); U.toast(`${k} agent${k === 1 ? '' : 's'} added to your request`, 'ok'); };
     body.querySelectorAll('[data-tr-nd-add]').forEach((b) => { b.onclick = () => go([b.dataset.trNdAdd], true); });
     const bulk = body.querySelector('[data-tr-nd-bulk]'); if (bulk) bulk.onclick = () => go(n.sel.slice(), true);
@@ -3265,7 +3277,7 @@ body.colorful .from-hdr { color: #166534; }
         @media print { .no-print { display: none !important; } body { margin: 10mm; } }
       </style>
       </head><body>
-      <div class="no-print" style="margin-bottom:16px;text-align:right"><button onclick="window.print()" style="padding:8px 16px;background:#4f46e5;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">🖨️ Print Voucher</button></div>
+      <div class="no-print" style="margin-bottom:16px;text-align:right"><button data-print style="padding:8px 16px;background:#4f46e5;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">🖨️ Print Voucher</button></div>
       <div class="hdr">
         <div>
           <div class="logo">FIRST FORWARD <span>DASHBOARD</span></div>
@@ -3289,9 +3301,10 @@ body.colorful .from-hdr { color: #166534; }
         <div class="sig-line">Warehouse / Dispatcher</div>
         <div class="sig-line">Agent / Receiver Signature</div>
       </div>
-      <script>setTimeout(() => window.print(), 400);<\/script>
       </body></html>`);
     slipWin.document.close();
+    // CSP blocks inline handlers / scripts, so print is wired from here.
+    try { const pb = slipWin.document.querySelector('[data-print]'); if (pb) pb.addEventListener('click', () => slipWin.print()); setTimeout(() => { try { slipWin.print(); } catch { /* closed */ } }, 400); } catch { /* optional */ }
   }
   function popError(msg, retry) {
     const ov = sendPop(); ov.dataset.busy = '0';

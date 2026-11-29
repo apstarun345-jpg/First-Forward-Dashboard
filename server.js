@@ -610,7 +610,10 @@ function deepMerge(base, patch) {
   if (Array.isArray(base) || Array.isArray(patch)) return patch === undefined ? base : patch;
   if (base && typeof base === 'object' && patch && typeof patch === 'object') {
     const out = { ...base };
-    for (const [k, v] of Object.entries(patch)) out[k] = deepMerge(base[k], v);
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;   // never let a settings key change the prototype
+      out[k] = deepMerge(base[k], v);
+    }
     return out;
   }
   return patch === undefined ? base : patch;
@@ -1519,7 +1522,15 @@ async function bootstrapAdmin() {
 const attempts = new Map();
 const otps = new Map(); // 📱 pending login OTP tickets (ticket → {username, code, exp, tries, ip, loginId})
 const forgotHits = new Map();
-function clientIp(req) { return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?'; }
+// X-Forwarded-For can be forged by the caller. TRUSTED_PROXY_HOPS = how many trusted proxies sit in front of this server
+// (Render: check once with your host); the client IP is then counted from the RIGHT, where only trusted proxies write.
+// Unset / 0 keeps the previous behaviour (first entry).
+const TRUSTED_PROXY_HOPS = Math.max(0, Math.min(5, Number(process.env.TRUSTED_PROXY_HOPS) || 0));
+function clientIp(req) {
+  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (parts.length) return (TRUSTED_PROXY_HOPS ? parts[Math.max(0, parts.length - TRUSTED_PROXY_HOPS)] : parts[0]) || req.socket.remoteAddress || '?';
+  return req.socket.remoteAddress || '?';
+}
 function loginAttemptKey(ip, loginId) {
   const id = String(loginId || '').trim().toLowerCase();
   return String(ip) + '|' + (id || '(empty)');
@@ -1545,6 +1556,7 @@ function clearLoginFailures(key) { attempts.delete(key); }
 // is restored into the CURRENT user record; settings/sessions/other data are untouched.
 // This runs only after a normal password check fails and only on the Apps Script cloud backend.
 const TAG_SHEET_FALLBACK_ID = String(process.env.TAG_SHEET_ID || '1SbDSje9DKXi5vzBWI4TWITPoPfH_OsOzab_p6CpRI5A').trim();
+if (!process.env.TAG_SHEET_ID) console.warn('⚠️ TAG_SHEET_ID is not set — Tag Request falls back to the built-in default spreadsheet. Set TAG_SHEET_ID in the environment.');
 const pwHistoryCache = { at: 0, data: null, failAt: 0 };
 async function recoverPasswordFromHistory(loginId, password, currentUser) {
   if (!sheetsStore || STORAGE_BACKEND !== 'appsscript' || !currentUser || !password) return false;

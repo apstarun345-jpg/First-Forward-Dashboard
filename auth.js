@@ -464,12 +464,12 @@ window.FF = window.FF || {};
           const wait = Math.min(5000, 1200 + attempt * 1400);
           const stage = (err.data && err.data.stage) ? String(err.data.stage).replace(/^storage:/, 'secure storage: ') : 'secure workspace startup';
           screen('<div class="auth-shell single"><div class="auth-panel"><div class="auth-card"><h2>Workspace starting…</h2><p class="dim">' +
-            esc(stage) + ' is running. The workspace will open automatically as soon as secure storage is ready.</p><button class="btn primary" onclick="location.reload()">Retry now</button></div></div></div>');
+            esc(stage) + ' is running. The workspace will open automatically as soon as secure storage is ready.</p><button class="btn primary" data-ff-act="reload">Retry now</button></div></div></div>');
           await new Promise((resolve) => setTimeout(resolve, wait));
           continue;
         }
         console.error(err);
-        screen('<div class="auth-shell single"><div class="auth-panel"><div class="auth-card"><h2>Unable to connect to server</h2><p class="dim">' + esc(err.message) + '</p><button class="btn primary" onclick="location.reload()">Retry</button></div></div></div>');
+        screen('<div class="auth-shell single"><div class="auth-panel"><div class="auth-card"><h2>Unable to connect to server</h2><p class="dim">' + esc(err.message) + '</p><button class="btn primary" data-ff-act="reload">Retry</button></div></div></div>');
         return false;
       }
     }

@@ -88,7 +88,7 @@ FF.pages = FF.pages || {};
   const unitNum = (value, unit) => `${value}${unit ? ` <small>${esc(unit)}</small>` : ''}`;
   const csvButton = (id, text) => `<button class="btn" id="${id}">⬇ ${esc(text || 'CSV')}</button>`;
   const exportButtons = (base) => `${csvButton(`${base}-csv`, 'CSV')}<button class="btn" id="${base}-xlsx">⬇ Excel</button>`;
-  const printButton = '<button class="btn" onclick="window.print()">🖨 PDF / Print</button>';
+  const printButton = '<button class="btn" data-ff-act="print">🖨 PDF / Print</button>';
   function bindMetricDetails(root, title, headers, rows, detailSets) {
     root.querySelectorAll('.ins-metrics .ins-metric').forEach((el) => {
       el.dataset.metricDetail = el.querySelector('small')?.textContent || 'Metric';

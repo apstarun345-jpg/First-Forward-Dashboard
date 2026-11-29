@@ -1790,3 +1790,17 @@ window.FF = window.FF || {};
 
 // v3.125.537 — koi bhi <form> bina action ke kabhi page ko POST na kare ("Method not allowed" page). Handlers apna kaam karte hain.
 try { document.addEventListener('submit', (e) => { const f = e.target; if (f && f.tagName === 'FORM' && !f.getAttribute('action')) e.preventDefault(); }, false); } catch (_) {}
+
+// One delegated handler for the few buttons that used inline onclick (blocked by the strict CSP).
+(function () {
+  if (typeof document === 'undefined' || window.__ffActBound) return;
+  window.__ffActBound = true;
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('[data-ff-act]');
+    if (!t) return;
+    var a = t.getAttribute('data-ff-act');
+    if (a === 'print') { e.preventDefault(); window.print(); }
+    else if (a === 'reload') { e.preventDefault(); location.reload(); }
+    else if (a === 'stop') { e.stopPropagation(); }
+  }, true);
+})();

@@ -184,7 +184,7 @@ test('GV agent board: TL ke SAARE agents ka issuance + stock, own alag, own + ag
   assert.equal(agentsStock, s.tlRow.stock.total, 'agents + own = TL total stock');
   assert.equal(sumOf(s.team.agents, 'curTotal') + (s.team.own ? s.team.own.curTotal : 0), s.tlRow.cur.total, 'agents + own = TL MTD');
   assert.match(s.matrixBlock, /Agent × Class stock matrix/, 'agent × class matrix');
-  assert.match(s.dispatchBlock, /Kis agent ko kitna dispatch chahiye/);
+  assert.match(s.dispatchBlock, /How much dispatch each agent needs/);
 });
 
 test('GV TL board: TL ke apne KPIs + agents table + matrix (agent drawer jaisa format)', () => {

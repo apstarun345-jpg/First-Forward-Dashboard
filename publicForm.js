@@ -287,7 +287,7 @@ window.FF = window.FF || {};
       state.config = cfg; state.at = Date.now();
     } catch (err) {
       if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('⚠️ The form did not load', esc(err.message || 'Could not reach the server.'),
-        '<button class="btn primary" onclick="location.reload()">↻ Retry</button>')}</div>`;
+        '<button class="btn primary" data-ff-act="reload">↻ Retry</button>')}</div>`;
       return false;
     }
     try { if (cfg.data && FF.config.apply) FF.config.apply(cfg.data); } catch { /* data mapping optional */ }
@@ -308,7 +308,7 @@ window.FF = window.FF || {};
     } catch { /* neeche check */ }
     if (!FF.pages || !FF.pages.tagRequest) {
       if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('⚠️ The form module did not load',
-        'Check your internet and try again.', '<button class="btn primary" onclick="location.reload()">↻ Retry</button>')}</div>`;
+        'Check your internet and try again.', '<button class="btn primary" data-ff-act="reload">↻ Retry</button>')}</div>`;
       return false;
     }
     const root = document.createElement('div');
