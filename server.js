@@ -5750,19 +5750,28 @@ async function ledgerPackNightly() {
 // 🔥 Tag Needs list — durable copy (CACHE_TAGNEEDS) so it survives deploys / restarts; loaded lazily on the first public read.
 const TAG_NEEDS_TAB = 'CACHE_TAGNEEDS';
 let tagNeedsLoading = null;
+const tagNeedsInfo = { saved: false, saveAt: 0, saveErr: '', loaded: false, loadAt: 0, loadErr: '', tries: 0 };
 async function tagNeedsSave() {
   if (!tagNeedsSnap) return false;
-  const ok = await durSave(TAG_NEEDS_TAB, 'tagneeds', { rows: tagNeedsSnap.rows }, { at: tagNeedsSnap.at, rv: tagNeedsSnap.rv || 0, by: tagNeedsSnap.by || '' });
-  if (!ok) console.warn('tag needs durable save failed', profilePack.err || '');
-  return ok;
+  const snap = tagNeedsSnap;
+  for (let i = 0; i < 3; i++) {
+    const ok = await durSave(TAG_NEEDS_TAB, 'tagneeds', { rows: snap.rows }, { at: snap.at, rv: snap.rv || 0, by: snap.by || '' });
+    if (ok) { tagNeedsInfo.saved = true; tagNeedsInfo.saveAt = Date.now(); tagNeedsInfo.saveErr = ''; return true; }
+    tagNeedsInfo.saved = false; tagNeedsInfo.saveErr = profilePack.err || 'save failed';
+    console.warn('tag needs durable save failed (try ' + (i + 1) + ')', tagNeedsInfo.saveErr);
+    await new Promise((r) => setTimeout(r, 4000 * (i + 1)));
+  }
+  return false;
 }
 function tagNeedsEnsure() {
   if (tagNeedsSnap) return Promise.resolve(tagNeedsSnap);
   if (!tagNeedsLoading) {
+    tagNeedsInfo.tries++;
     tagNeedsLoading = durLoad(TAG_NEEDS_TAB, 'tagneeds').then((r) => {
-      if (r && r.obj && Array.isArray(r.obj.rows) && !tagNeedsSnap) tagNeedsSnap = { at: Number(r.head.at) || 0, by: r.head.by || '', rv: Number(r.head.rv) || 0, rows: r.obj.rows };
+      if (r && r.obj && Array.isArray(r.obj.rows) && !tagNeedsSnap) { tagNeedsSnap = { at: Number(r.head.at) || 0, by: r.head.by || '', rv: Number(r.head.rv) || 0, rows: r.obj.rows }; tagNeedsInfo.loaded = true; tagNeedsInfo.saved = true; tagNeedsInfo.loadAt = Date.now(); tagNeedsInfo.loadErr = ''; console.log('tag needs restored from durable store: ' + r.obj.rows.length + ' rows'); }
+      else if (!tagNeedsSnap) tagNeedsInfo.loadErr = profilePack.err || 'no saved list';
       return tagNeedsSnap;
-    }).catch(() => null).finally(() => { setTimeout(() => { tagNeedsLoading = null; }, 30e3).unref?.(); });
+    }).catch((e) => { tagNeedsInfo.loadErr = String((e && e.message) || e).slice(0, 120); return null; }).finally(() => { setTimeout(() => { tagNeedsLoading = null; }, 5e3).unref?.(); });
   }
   return tagNeedsLoading;
 }
@@ -12577,9 +12586,9 @@ async function handleApi(req, res, url) {
     if (!rows || !body.ready) throw new HttpError(400, 'Priority list incomplete — not saved.');
     tagNeedsSnap = { at: Date.now(), by: user.name || user.username || '', rv: Math.max(0, Math.round(Number(body.rv) || 0)), rows };
     // Render's free disk is wiped on every deploy/restart → keep a durable copy in the Google-Sheets-backed store (same mechanism as the dispatch ledger pack).
-    tagNeedsSave().catch(() => {});
+    const durOk = await Promise.race([tagNeedsSave().catch(() => false), new Promise((r) => setTimeout(() => r(null), 20e3))]);
     try { mkdirSync(DATA_DIR, { recursive: true }); const tmp = `${TAG_NEEDS_FILE}.tmp`; writeFileSync(tmp, JSON.stringify(tagNeedsSnap)); renameSync(tmp, TAG_NEEDS_FILE); } catch (err) { console.warn('tag needs snapshot save:', err && err.message); }
-    return sendJson(res, 200, { ok: true, at: tagNeedsSnap.at, n: rows.length });
+    return sendJson(res, 200, { ok: true, at: tagNeedsSnap.at, n: rows.length, durable: durOk === true, durableErr: durOk === true ? '' : tagNeedsInfo.saveErr });
   }
   if (p === '/api/tag-requests' && method === 'POST') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
@@ -13684,7 +13693,7 @@ async function handleApi(req, res, url) {
     const ip = clientIp(req);
     if (!publicRateOk(`tagneeds:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
     const ns = await Promise.race([tagNeedsEnsure(), new Promise((r) => setTimeout(() => r(tagNeedsSnap), 8000))]);
-    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? ns.rows : [] });
+    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? ns.rows : [], store: { saved: tagNeedsInfo.saved, loaded: tagNeedsInfo.loaded, err: (tagNeedsInfo.saveErr || tagNeedsInfo.loadErr || '').slice(0, 100) } });
   }
   if (p === '/api/public/push/vapid' && method === 'GET') {
     return sendJson(res, 200, { publicKey: vapidKeys ? vapidKeys.publicKey : '' });
@@ -19251,7 +19260,9 @@ async function start() {
     setInterval(() => { officeDispatchedNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:30 ke baad ek baar
     setTimeout(() => dspWarmTick(), 150e3).unref?.();   // 📦 v3.125.493 sab last-dispatch barcode lists ago se
     setInterval(() => dspWarmTick(), 5 * 60e3).unref();
-    setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 30e3).unref?.();   // Tag Needs list back from the durable store after a restart
+    setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 15e3).unref?.();
+    { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
+    setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
     setTimeout(() => { ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}); }, 120e3).unref?.();   // snapshot na ho to ek baar abhi bana lo
     setTimeout(() => { profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); profilePackNightly(); }).catch(() => {}); }, 45e3).unref?.();   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
     setInterval(() => { profilePackNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
