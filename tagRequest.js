@@ -672,7 +672,7 @@ FF.pages = FF.pages || {};
     return { core, comm, total, days, ym };
   }
   /** 🔥 v192 — Dispatch priority (agent ki NEED): stock kitne din chalega (cover) + issuance run-rate + growth se nikalti hai.
-   *  Urgent: stock 0 ya <3 din · High: <7 din · Medium: <15 din · Low: remaining · growth ≥25% ho to ek level upar. */
+   *  Urgent: <3 days · High: <7 days · Medium: <15 days · Low: rest (same as Dispatch Planner). */
   const NEED = {
     urgent: { label: '🔥 Urgent', tone: 'red', rank: 0 },
     high: { label: '🔴 High', tone: 'amber', rank: 1 },
@@ -682,17 +682,18 @@ FF.pages = FF.pages || {};
   };
   const NEED_KEYS = ['urgent', 'high', 'medium', 'low', 'none'];
   const NEED_ORDER = ['urgent', 'high', 'medium', 'low'];
+  /** Same rule as the Dispatch Planner (so Home, Planner and Tag Request always agree):
+   *  run-rate = MTD ÷ channel days; cover = stock ÷ run-rate, taken as the LOWER of VC4/VC20 and VC5+ (VC5+ only when it has stock);
+   *  Planner "High" = Urgent (<3 days) + High (<red threshold); Medium < orange threshold; otherwise Low. */
   function needFromNumbers(n) {
     const t = n.total;
-    const monthly = t.last / 30;                      // pichhle months ka per-day (agar this month abhi issuance kam ho)
-    const rate = Math.max(t.rate, monthly);
-    if (!(rate > 0) && !(t.exp > 0)) return { key: 'none', cover: null, rate: 0, need: 0, bumped: false };
-    const cover = rate > 0 ? t.stock / rate : null;
-    let idx = t.stock <= 0 ? 0 : cover === null ? 3 : cover < 3 ? 0 : cover < 7 ? 1 : cover < 15 ? 2 : 3;
-    const g = t.growth;
-    let bumped = false;
-    if (idx > 0 && ((g === null && t.exp > 0) || (g !== null && g >= 25))) { idx -= 1; bumped = true; }
-    return { key: NEED_ORDER[idx], cover, rate, need: t.suggest.net, bumped };
+    if (!(t.rate > 0)) return { key: 'none', cover: null, rate: 0, need: 0, bumped: false };
+    const th = (FF.config && FF.config.thresholds) || {};
+    const red = th.coverRed || 7, org = th.coverOrange || 15;
+    const covers = [n.core, n.comm].filter((g) => g.rate > 0 && (g !== n.comm || g.stock > 0)).map((g) => g.stock / g.rate);
+    const cover = covers.length ? Math.min(...covers) : t.stock / t.rate;
+    const idx = cover < Math.min(3, red) ? 0 : cover < red ? 1 : cover < org ? 2 : 3;
+    return { key: NEED_ORDER[idx], cover, rate: t.rate, need: t.suggest.net, bumped: false };
   }
   const needCache = new WeakMap();
   function needOf(dr) {
@@ -709,7 +710,7 @@ FF.pages = FF.pages || {};
   function needBadgeHtml(dr) {
     const v = needOf(dr), d = NEED[v.key];
     const sub = v.key === 'none' ? 'no issuance' : `${v.cover === null ? 'cover —' : `cover ${fmt(v.cover, 1)} din`} · need ${fmt(v.need)}${v.bumped ? ' · 📈 growth' : ''}`;
-    return `<div class="tr-need" data-tr-need="${v.key}" title="Dispatch priority = stock kitne din chalega (stock ÷ run-rate), growth ≥25% par ek level upar. Need = suggested after stock."><span class="badge ${d.tone}">${d.label}</span><small class="tr-m-sub">${esc(sub)}</small></div>`;
+    return `<div class="tr-need" data-tr-need="${v.key}" title="Dispatch priority = stock cover (stock ÷ run-rate), same rule as Dispatch Planner. Need = suggested after stock."><span class="badge ${d.tone}">${d.label}</span><small class="tr-m-sub">${esc(sub)}</small></div>`;
   }
   function needFilterHtml(all) {
     const counts = { all: all.length };
