@@ -1503,14 +1503,15 @@ FF.pages = FF.pages || {};
         <div class="ms-kundli-grid">${res.people.slice(0, 24).map(personKundli).join('')}</div></section>`);
     }
     if (res.tags.length) {
-      parts.push(`<section class="ms-section"><h3>🏷️ Tags / barcodes <span class="dim small">${U.fmt(res.tags.length)} match</span></h3>
+      const bcTid = res.tags.slice(0, 60).map((t) => { const f = t.ff[0] || {}, g = t.gv[0] || {}; return `${U.barcode(t.key)}\t${(f.tagId || g.tagId) || ''}`; }).join('\n');
+      parts.push(`<section class="ms-section"><h3>🏷️ Tags / barcodes <span class="dim small">${U.fmt(res.tags.length)} match</span> <button type="button" class="cp-btn" data-copy="${esc(bcTid)}" title="Copy barcode + Tag ID" aria-label="Copy barcode and Tag ID">📋 Copy barcode + Tag ID</button></h3>
         <div class="table-wrap tg-wrap"><table class="tbl compact tg-tbl"><thead><tr><th>Barcode / serial</th><th>Tag ID</th><th>FF holder</th><th>FF TL</th><th>FF mapping</th><th>GV holder</th><th>GV TL</th><th>GV unique</th><th>GV mapping</th><th>Class</th><th>Allocated / Issued</th><th>Issued details</th><th>Dispatch date</th><th>Dispatched to</th></tr></thead><tbody>
         ${res.tags.slice(0, 60).map((t) => {
         const f = t.ff[0] || {}, g = t.gv[0] || {};
         const st = tagStatus(t);
         const dash = (v) => { const x = realName(v); return x ? esc(x) : '<span class="dim">—</span>'; };
         const rowCls = st.office ? 'tg-office' : (st.ff.tone === 'green' || st.gv.tone === 'green') ? 'tg-mapped' : 'tg-stock';
-        return `<tr class="${rowCls}"><td class="tg-bar"><b>${esc(U.barcode(t.key))}</b><button type="button" class="cp-btn" data-copy="${esc(U.barcode(t.key))}" title="Copy barcode" aria-label="Copy barcode">📋</button></td><td class="tg-tid">${esc((f.tagId || g.tagId) || '—')}${(f.tagId || g.tagId) ? `<button type="button" class="cp-btn" data-copy="${esc(f.tagId || g.tagId)}" title="Copy Tag ID" aria-label="Copy Tag ID">📋</button>` : ''}</td>
+        return `<tr class="${rowCls}"><td class="tg-bar"><b>${esc(U.barcode(t.key))}</b></td><td class="tg-tid">${esc((f.tagId || g.tagId) || '—')}</td>
             <td>${dash(f.agentName)}${realName(f.agentId) ? `<small>${esc(f.agentId)}</small>` : ''}</td><td>${dash(tlText(f.tlName, 'ff'))}</td>
             <td><span class="badge ${st.ff.tone}">${esc(st.ff.text)}</span></td>
             <td>${dash(g.agentName)}${realName(g.agentId) ? `<small>${esc(g.agentId)}</small>` : ''}</td><td>${dash(tlText(g.tlName, 'gv'))}</td>
