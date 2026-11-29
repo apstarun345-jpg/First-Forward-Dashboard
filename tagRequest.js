@@ -64,7 +64,7 @@ FF.pages = FF.pages || {};
   ];
 
   const state = {
-    view: 'form', rows: [], note: '', result: null, problems: [], busy: '', submitKey: '',
+    view: 'form', step: 1, rows: [], note: '', result: null, problems: [], busy: '', submitKey: '',
     index: null, indexPromise: null, exact: null, exactPromise: null,
     // 📝 form
     employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: 'FASTag', serialNumber: '', deviceName: '', materialDescription: '',
@@ -1740,7 +1740,7 @@ body.colorful .from-hdr { color: #166534; }
     const err = errOf('employee', 'name');
     const ok = clean(e.name).length >= 2;
     return `<section class="card tr-employee ${ok ? '' : 'tr-employee-todo'}" id="tr-employee-card">
-      <div class="card-head"><h3>👤 Employee details <span class="badge red">zaroori</span></h3>
+      <div class="card-head"><h3>👤 Employee details <span class="badge red">required</span></h3>
         <div class="card-right dim">Office employee — the person raising this request</div></div>
       <div class="card-body">
         <div class="tr-emp-grid">
@@ -1750,7 +1750,7 @@ body.colorful .from-hdr { color: #166534; }
             <input class="input" data-tr-emp="office" value="${esc(e.office || '')}" placeholder="e.g. Jaipur office" maxlength="80"></label>` : ''}
         </div>
         ${err ? `<p class="tr-err-line">⚠️ ${esc(err)}</p>` : ''}
-        <p class="dim small" style="margin:8px 0 0">🧑 Did an agent ask you for tags? Open <b>📦 Stock of all agents</b> above — as soon as you type a name, each agent <b>stock · pichhle months · this month (MTD)</b> will show. Below, <b>har agent</b> enter the name, mobile, full address, pincode and class-wise qty — add more agents with "➕ Add new agent".</p>
+        <p class="dim small" style="margin:8px 0 0">Next you will add the agents who need tags — name, mobile, full address, pincode and class-wise quantity. You can add as many agents as you need.</p>
       </div></section>`;
   }
   /** Search dropdown ke liye items — TL + AGENTS dono (TL pehle, taaki sirf agent hi na dikhein). */
@@ -2175,46 +2175,94 @@ body.colorful .from-hdr { color: #166534; }
   }
   const grandTotal = () => state.rows.reduce((s, r) => s + rowTotal(r), 0);
   const filledCount = () => state.rows.filter(rowHasContent).length;
+  const WIZ_LABELS = ['Employee', 'Agents', 'Review'];
+  function wizHeadHtml(step) {
+    const seg = WIZ_LABELS.map((l, i) => {
+      const n = i + 1, st = n < step ? 'done' : n === step ? 'active' : '';
+      return `<button type="button" class="tr-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''}><span class="tr-step-bar"></span><span class="tr-step-lbl"><span class="tr-step-dot">${n < step ? '✓' : n}</span>${l}</span></button>`;
+    }).join('');
+    return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-count">Step <b>${step}</b> of 3 · ${WIZ_LABELS[step - 1]}</div><div class="tr-wiz-steps">${seg}</div></div>`;
+  }
+  function reviewHtml() {
+    const rows = state.rows.filter(rowHasContent);
+    const items = clean(String(state.itemName || ''));
+    const stat = (k, v) => `<div class="tr-rv-stat"><small>${k}</small><b>${v}</b></div>`;
+    const agents = rows.map((r) => {
+      const meta = [digits(r.mobile) ? digits(r.mobile) : '', clean(r.address), digits(r.pincode)].filter(Boolean).join(' · ');
+      const chips = isFastag() ? CLASS_LIST.filter((c) => num(r.q[c]) > 0).map((c) => `<span class="badge-vc ${c.toLowerCase()}">${c} × ${fmt(num(r.q[c]))}</span>`).join('') : '';
+      return `<div class="tr-rv-agent"><div class="tr-rv-top"><b>${esc(clean(r.name || r.agentId) || 'Agent')}</b><span class="tr-rv-tot">${isFastag() ? fmt(rowTotal(r)) + ' tags' : ''}</span><button type="button" class="btn small" data-tr-goto="2">Edit</button></div>${meta ? `<small class="dim">${esc(meta)}</small>` : ''}${chips ? `<div class="tr-rv-qty">${chips}</div>` : ''}</div>`;
+    }).join('');
+    return `<section class="card tr-review"><div class="card-head"><h3>✅ Check your request</h3><div class="card-right"><button type="button" class="btn small" data-tr-goto="1">Edit details</button></div></div>
+      <div class="card-body"><div class="tr-rv-sum">${stat('Requested by', esc(clean(state.employee.name) || '—'))}${stat('Agents', fmt(rows.length))}${isFastag() ? stat('Total tags', fmt(grandTotal())) : stat('Items', esc(items || '—'))}</div>
+      ${agents || '<p class="dim">No agent added yet — go back and add at least one agent.</p>'}</div></section>`;
+  }
+  function goStep(n, scroll = true) {
+    state.step = Math.min(3, Math.max(1, n));
+    renderForm();
+    if (scroll) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* optional */ } }
+  }
+  /** Step gate: Next only moves on when this step's fields are valid (errors show in red). */
+  function stepGate(from) {
+    validateForm();
+    const keep = {};
+    Object.keys(state.errs || {}).forEach((k) => {
+      const mine = from === 1 ? (k === 'employee' || k === 'item') : (k !== 'employee' && k !== 'item');
+      if (mine) keep[k] = state.errs[k];
+    });
+    state.errs = keep;
+    return Object.keys(keep).length === 0;
+  }
   function renderForm() {
     const body = bodyEl();
     if (!body) return;
     const cfg = formCfg();
     const busy = state.busy === 'send';
+    const step = Math.min(3, Math.max(1, Number(state.step) || 1));
     body.innerHTML = `
-      <div class="tr-form-stepper" role="navigation" aria-label="Form progress">
-        <div class="tr-step active" data-step="1"><span class="tr-step-dot">1</span><span class="tr-step-lbl">👤 Employee</span></div>
-        <div class="tr-step-line"></div>
-        <div class="tr-step" data-step="2"><span class="tr-step-dot">2</span><span class="tr-step-lbl">🧑 Agent & Tags</span></div>
-        <div class="tr-step-line"></div>
-        <div class="tr-step" data-step="3"><span class="tr-step-dot">3</span><span class="tr-step-lbl">🚚 Address & Courier</span></div>
+      ${wizHeadHtml(step)}
+      <div class="tr-wiz s${step}" data-tr-wiz>
+        <div class="tr-wiz-pane" data-tr-step="1">
+          ${employeeCardHtml()}
+          <section class="card tr-items-card" id="tr-items-card"><div class="card-head"><h3>📦 What do you need?</h3><div class="card-right dim">Select one or more items</div></div>
+            <div class="card-body"><div class="tr-form-extra">
+              <div class="field tr-items-field">
+                <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
+              ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — you will enter the class-wise quantity for each agent in the next step${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
+              ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device name" maxlength="120"></label>` : ''}
+              ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="What is the material? E.g. printer, cable, scanner..." maxlength="200"></label>` : ''}
+            </div></div></section>
+        </div>
+        <div class="tr-wiz-pane" data-tr-step="2">
+          ${stockBoardHtml()}
+          <section class="card tr-agents-card"><div class="card-head"><h3>🧑‍🤝‍🧑 Agent request <span class="count" data-tr-agents>${fmt(state.rows.length)} agent${state.rows.length === 1 ? '' : 's'}</span></h3>
+            <div class="card-right dim">Name · mobile · address · pincode · ${isFastag() ? 'class-wise FASTag qty (0 or empty = not needed)' : 'item details'} · total <b data-tr-total>${fmt(isFastag() ? grandTotal() : 0)}</b> tags</div></div>
+            <div class="card-body">
+              <div class="tr-rows">${state.rows.map(agentCardHtml).join('')}</div>
+              <div class="tr-add-row"><button type="button" class="btn tr-add-btn" data-tr-act="add">➕ Add new agent</button>
+                <span class="dim small">Another agent needs tags? A new block will open.</span></div>
+            </div></section>
+        </div>
+        <div class="tr-wiz-pane" data-tr-step="3">
+          ${reviewHtml()}
+          <section class="card tr-ship-card"><div class="card-head"><h3>🚚 Delivery options</h3><div class="card-right dim">Optional</div></div>
+            <div class="card-body"><div class="tr-form-extra">
+              ${cfg.askCourier === false ? '' : `<label class="field"><span class="dim small">🚚 Courier (optional — printed on the label)</span>
+                <select class="input" data-tr-field="courier"><option value="" ${state.courier ? '' : 'selected'}>🚚 Select courier…</option>${courierOptions().map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(state.courier || '').toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
+              ${cfg.askNote === false ? '' : `<label class="field tr-note-field"><span class="dim small">Note (optional — for the admin)</span>
+                <input class="input" data-tr-field="note" value="${esc(state.note)}" placeholder="e.g. urgent — need dispatch tomorrow" maxlength="300"></label>`}
+            </div></div></section>
+          <p class="dim small tr-wiz-hint">🔎 On submit, the system checks each agent's <b>stock</b>, <b>last month</b> and <b>current month</b> issuance from the sheet and sends the request to the admin. Each agent's request is created separately — track it in the <b>🔎 Status</b> tab with the agent's mobile number.</p>
+        </div>
       </div>
-      ${employeeCardHtml()}
-      ${stockBoardHtml()}
-      <section class="card tr-agents-card"><div class="card-head"><h3>🧑‍🤝‍🧑 Agent request <span class="count" data-tr-agents>${fmt(state.rows.length)} agent${state.rows.length === 1 ? '' : 's'}</span></h3>
-        <div class="card-right dim">Har agent: naam · mobile · address · pincode · ${isFastag() ? 'class-wise FASTag qty (0/empty = not needed)' : 'item details'} · total <b data-tr-total>${fmt(isFastag() ? grandTotal() : 0)}</b> tags</div></div>
-        <div class="card-body">
-          <div class="tr-rows">${state.rows.map(agentCardHtml).join('')}</div>
-          <div class="tr-add-row"><button type="button" class="btn tr-add-btn" data-tr-act="add">➕ Add new agent</button>
-            <span class="dim small">Another agent request? A new block will open.</span></div>
-          <div class="tr-form-extra">
-            ${cfg.askCourier === false ? '' : `<label class="field"><span class="dim small">🚚 Courier (optional — printed on the label)</span>
-              <select class="input" data-tr-field="courier"><option value="" ${state.courier ? '' : 'selected'}>🚚 select courier…</option>${courierOptions().map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(state.courier || '').toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
-            <div class="field tr-items-field"><span class="dim small">📦 Items <small>(select one or more)</small></span>
-              <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
-            ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — fill in the class-wise quantity for each agent below${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
-            ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device ka serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device ka naam" maxlength="120"></label>` : ''}
-            ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="What is the material? E.g. printer, cable, scanner..." maxlength="200"></label>` : ''}
-            ${cfg.askNote === false ? '' : `<label class="field tr-note-field"><span class="dim small">Note (optional — for the admin)</span>
-              <input class="input" data-tr-field="note" value="${esc(state.note)}" placeholder="e.g. urgent — need dispatch tomorrow" maxlength="300"></label>`}
-          </div>
-        </div></section>
       ${dupWarningHtml()}
-      <div class="tr-submit-bar">
-        <div class="tr-submit-sum"><b data-tr-total2>${fmt(isFastag() ? grandTotal() : 0)}</b> ${isFastag() ? "tags" : "FASTags"} · <b data-tr-filled>${fmt(filledCount())}</b> agent</div>
-        <button type="button" class="btn" data-tr-act="clear">🧹 Clear</button>
-        <button type="button" class="btn primary tr-send-btn" data-tr-act="send" ${busy ? 'disabled' : ''}>${busy ? '⏳ Sending…' : '📤 Submit request'}</button>
-      </div>
-      <p class="dim small">🔎 On submit, the system checks the agent's <b>stock</b>, <b>last month</b> and <b>current month</b> issuance (VC4+VC20 · VC5+ separately) from the sheet and sends it to the admin. Each agent's request is created separately — check the status in the <b>🔎 Status</b> tab with the agent's mobile number.</p>`;
+      <div class="tr-submit-bar tr-wiz-bar">
+        ${step > 1 ? '<button type="button" class="btn tr-wiz-back" data-tr-act="back">← Back</button>' : ''}
+        <div class="tr-submit-sum"><b data-tr-total2>${fmt(isFastag() ? grandTotal() : 0)}</b> ${isFastag() ? 'tags' : 'FASTags'} · <b data-tr-filled>${fmt(filledCount())}</b> agent</div>
+        ${step < 3
+          ? `<button type="button" class="btn primary tr-wiz-next" data-tr-act="next">Next: ${step === 1 ? 'Add agents' : 'Review'} →</button>`
+          : `<button type="button" class="btn" data-tr-act="clear">🧹 Clear</button>
+        <button type="button" class="btn primary tr-send-btn" data-tr-act="send" ${busy ? 'disabled' : ''}>${busy ? '⏳ Sending…' : '📤 Submit request'}</button>`}
+      </div>`;
     rootEl.querySelectorAll('.tr-agent-card').forEach(bindAgentCard);
     bindStockBoard(rootEl);
     bindFormGlobal();
@@ -2265,24 +2313,7 @@ body.colorful .from-hdr { color: #166534; }
     rootEl.querySelectorAll('[data-tr-filled]').forEach((el) => { el.textContent = fmt(filledCount()); });
     updateStepper();
   }
-  function updateStepper() {
-    const step1 = rootEl.querySelector('.tr-step[data-step="1"]');
-    const step2 = rootEl.querySelector('.tr-step[data-step="2"]');
-    const step3 = rootEl.querySelector('.tr-step[data-step="3"]');
-    if (!step1 || !step2 || !step3) return;
-    const empDone = !!clean(state.employee && state.employee.name);
-    const agentsDone = state.rows.some((r) => clean(r.name) && (rowTotal(r) > 0 || (state.itemName && state.itemName !== 'fastag')));
-    const addrDone = state.rows.some((r) => clean(r.pincode).length === 6 && clean(r.address).length >= 5);
-
-    step1.classList.toggle('done', empDone);
-    step1.classList.toggle('active', !empDone);
-
-    step2.classList.toggle('done', agentsDone);
-    step2.classList.toggle('active', empDone && !agentsDone);
-
-    step3.classList.toggle('done', addrDone);
-    step3.classList.toggle('active', agentsDone && !addrDone);
-  }
+  function updateStepper() { /* step header is re-rendered by renderForm / goStep */ }
   /** Field theek hone par uska error turant hatao (poora re-render nahi). */
   function clearErr(card, rowId, field) {
     if (!state.errs[rowId] || !state.errs[rowId][field]) return;
@@ -2786,10 +2817,23 @@ body.colorful .from-hdr { color: #166534; }
     });
     act('clear', () => {
       if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
-      clearDraft(); state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
+      clearDraft(); state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
     act('send', () => submit());
+    act('next', () => {
+      const from = Math.min(3, Math.max(1, Number(state.step) || 1));
+      if (!stepGate(from)) {
+        renderForm();
+        U.toast(from === 1 ? '⚠️ Please complete the details marked in red' : '⚠️ Some agent details are incomplete — check the red boxes', 'err');
+        const bad = rootEl.querySelector('.tr-bad, .tr-has-err');
+        if (bad && bad.scrollIntoView) bad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      goStep(from + 1);
+    });
+    act('back', () => goStep((Number(state.step) || 1) - 1));
+    root.querySelectorAll('[data-tr-goto]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.trGoto); if (n && n <= 3) goStep(n); }));
     act('dup-force', () => {
       if (!state.dup.ok || !state.dup.reason) { U.toast('Tick the checkbox and select a reason first', 'warn'); return; }
       const why = (DUP_REASONS.find((r) => r[0] === state.dup.reason) || [])[1] || state.dup.reason;
@@ -2980,7 +3024,7 @@ body.colorful .from-hdr { color: #166534; }
       <h3>Request sent to admin!</h3><p class="trp-sub">${esc(when)} · ${esc(String(ags.length))} request${ags.length === 1 ? '' : 's'} created${extra ? `<br>${extra}` : ''}</p>${cards}
       <div class="trp-btns"><button class="btn primary" data-trp="close">Done</button><button class="btn" data-trp="print">🖨️ Print Slip</button><button class="btn" data-trp="again">➕ New request</button></div></div>`;
     ov.querySelector('[data-trp="close"]').onclick = () => ov.remove();
-    ov.querySelector('[data-trp="again"]').onclick = () => { ov.remove(); state.done = null; state.view = 'form'; renderRoot(); };
+    ov.querySelector('[data-trp="again"]').onclick = () => { ov.remove(); state.done = null; state.step = 1; state.view = 'form'; renderRoot(); };
     ov.querySelector('[data-trp="print"]').onclick = () => printReceiptSlip(payload, reqs);
   }
   function printReceiptSlip(payload, reqs) {
@@ -3083,10 +3127,11 @@ body.colorful .from-hdr { color: #166534; }
     if (!isPublic() && !(FF.auth && FF.auth.can && FF.auth.can('tagRequest'))) { U.toast('You do not have access to this page', 'err'); return; }
     const first = validateForm();
     if (first) {
+      state.step = (first.rowId === 'employee' || first.rowId === 'item') ? 1 : 2;
       renderForm();
       const n = Object.values(state.errs).reduce((s, e) => s + Object.keys(e || {}).length, 0);
       U.toast(`⚠️ ${n} places have incomplete details — check the red boxes`, 'err');
-      const card = first.rowId === 'employee' ? rootEl.querySelector('#tr-employee-card') : first.rowId === 'item' ? rootEl.querySelector('.tr-form-extra') : rootEl.querySelector(`[data-tr-row="${first.rowId}"]`);
+      const card = first.rowId === 'employee' ? rootEl.querySelector('#tr-employee-card') : first.rowId === 'item' ? rootEl.querySelector('#tr-items-card') : rootEl.querySelector(`[data-tr-row="${first.rowId}"]`);
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const sel = first.rowId === 'employee' ? '[data-tr-emp="name"]' : first.rowId === 'item' ? `[data-tr-field="${first.field}"]` : first.field === 'agent' ? '.tr-agent' : first.field === 'qty' ? '.tr-qty' : `[data-tr-a="${first.field}"]`;
       const inp = card ? card.querySelector(sel) : null;
@@ -3145,7 +3190,7 @@ body.colorful .from-hdr { color: #166534; }
         saveEmployee(); state.employeeSummary = null;
         state.employeeHistoryFilter = 'all'; state.employeeHistoryPage = 1;
         state.employeeHistoryOpen = true; // 👤 Meri requests khula rahe — nayi request wahi turant dikhe
-        state.done = {
+        state.step = 1; state.done = {
           batch: (out && out.batch) || { total: payload.agents.reduce((s, a) => s + a.rows.reduce((x, r) => x + r.approved, 0), 0), agents: reqs.length },
           requests: reqs.map((r) => ({ id: r.id, agentName: r.agentName || (r.agent && r.agent.name) || '', mobile: r.mobile || (r.agent && r.agent.mobile) || '', total: r.total, classes: r.classes || [] })),
           warnings: (out && out.warnings) || [], employee: payload.employee.name
@@ -3197,7 +3242,7 @@ body.colorful .from-hdr { color: #166534; }
     </div></section>`;
     body.querySelectorAll('[data-tr-copy-id]').forEach((b) => b.addEventListener('click', () => U.copyText(b.dataset.trCopyId).then((ok) => U.toast(ok ? '📋 Request ID copied' : 'Copy failed', ok ? 'ok' : 'warn'))));
     const act = (name, fn) => { const b = body.querySelector(`[data-tr-act="${name}"]`); if (b) b.addEventListener('click', fn); };
-    act('again', () => { state.done = null; state.view = 'form'; renderRoot(); });
+    act('again', () => { state.done = null; state.step = 1; state.view = 'form'; renderRoot(); });
     const summaryText = () => [`Tag request sent${d.employee ? ' by ' + d.employee : ''}`, ...reqs.map((r) => `• ${r.agentName || 'Agent'} — ${(r.classes || []).map((c) => `${c.cls}×${c.qty}`).join(', ')} (${fmt(r.total)} tags) · ID ${r.id}`), `Total: ${fmt(batch.total || reqs.reduce((s, r) => s + num(r.total), 0))} tags`].join('\n');
     act('copy-summary', () => U.copyText(summaryText()).then((ok) => U.toast(ok ? '📋 Summary copied' : 'Copy failed', ok ? 'ok' : 'warn')));
     act('wa-summary', () => { const t = summaryText(); if (FF.app && FF.app.shareWhatsApp) FF.app.shareWhatsApp(t); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener'); });
@@ -3266,7 +3311,7 @@ body.colorful .from-hdr { color: #166534; }
     });
     state.rows = rows.slice(0, 20);
     state.errs = {}; state.dupAcked = {}; state.dup = { list: [], force: false, busy: false };
-    state.view = 'form'; state.done = null;
+    state.step = 1; state.view = 'form'; state.done = null;
     renderRoot();
     state.rows.forEach((r) => suggestHistoricalContact(r));
     U.toast(`🔁 Form filled from ${s.id} — please check quantities and address`, 'ok');
