@@ -415,13 +415,13 @@ html.mobile-ui .tr-req-tbl .tr-c-suggest .tr-grp { font-size: 16px; }
 .tr-wiz-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
 .tr-form-stepper .tr-wz-step { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; color: #c9d6e6; font-size: 12.5px; font-weight: 650; padding: 0 2px; }
 .tr-form-stepper .tr-wz-step:disabled { cursor: default; }
-.tr-form-stepper .tr-wz-step + .tr-wz-step::before { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 3px; border-radius: 2px; background: #2b4468; z-index: 0; }
-.tr-form-stepper .tr-wz-step.active::before, .tr-form-stepper .tr-wz-step.done::before { background: #4ade9f; }
+.tr-form-stepper .tr-wz-step + .tr-wz-step::before { content: ""; position: absolute; top: 14px; right: 50%; width: 100%; height: 4px; border-radius: 2px; background: #2b4468; z-index: 0; }
+.tr-form-stepper .tr-wz-step.active::before, .tr-form-stepper .tr-wz-step.done::before { background: #15803d; }
 .tr-form-stepper .tr-wz-dot { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; background: #2b4468; color: #e5edf7; display: grid; place-items: center; font-weight: 800; font-size: 14px; border: 2px solid #3b5a85; }
 .tr-form-stepper .tr-wz-lbl { display: block; color: #c9d6e6; line-height: 1.2; }
-.tr-form-stepper .tr-wz-step.active .tr-wz-dot { background: #38bdf8; color: #0b1f3a; border-color: #bae6fd; box-shadow: 0 0 0 5px rgba(56, 189, 248, .25); }
+.tr-form-stepper .tr-wz-step.active .tr-wz-dot { background: #15803d; color: #ffffff; border-color: #86efac; box-shadow: 0 0 0 5px rgba(21, 128, 61, .4); }
 .tr-form-stepper .tr-wz-step.active .tr-wz-lbl { color: #ffffff; font-weight: 800; }
-.tr-form-stepper .tr-wz-step.done .tr-wz-dot { background: #4ade9f; color: #0b1f3a; border-color: #bbf7d0; }
+.tr-form-stepper .tr-wz-step.done .tr-wz-dot { background: #15803d; color: #ffffff; border-color: #86efac; }
 .tr-form-stepper .tr-wz-step.done .tr-wz-lbl { color: #d7fbe8; }
 .tr-wiz .tr-wiz-pane { display: none; }
 .tr-wiz.s1 [data-tr-step="1"], .tr-wiz.s2 [data-tr-step="2"], .tr-wiz.s3 [data-tr-step="3"] { display: block; animation: trWizIn .22s ease; }
