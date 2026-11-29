@@ -1510,7 +1510,7 @@ FF.pages = FF.pages || {};
         const st = tagStatus(t);
         const dash = (v) => { const x = realName(v); return x ? esc(x) : '<span class="dim">—</span>'; };
         const rowCls = st.office ? 'tg-office' : (st.ff.tone === 'green' || st.gv.tone === 'green') ? 'tg-mapped' : 'tg-stock';
-        return `<tr class="${rowCls}"><td class="tg-bar"><b>${esc(U.barcode(t.key))}</b></td><td class="tg-tid">${esc((f.tagId || g.tagId) || '—')}</td>
+        return `<tr class="${rowCls}"><td class="tg-bar"><b>${esc(U.barcode(t.key))}</b><button type="button" class="cp-btn" data-copy="${esc(U.barcode(t.key))}" title="Copy barcode" aria-label="Copy barcode">📋</button></td><td class="tg-tid">${esc((f.tagId || g.tagId) || '—')}${(f.tagId || g.tagId) ? `<button type="button" class="cp-btn" data-copy="${esc(f.tagId || g.tagId)}" title="Copy Tag ID" aria-label="Copy Tag ID">📋</button>` : ''}</td>
             <td>${dash(f.agentName)}${realName(f.agentId) ? `<small>${esc(f.agentId)}</small>` : ''}</td><td>${dash(tlText(f.tlName, 'ff'))}</td>
             <td><span class="badge ${st.ff.tone}">${esc(st.ff.text)}</span></td>
             <td>${dash(g.agentName)}${realName(g.agentId) ? `<small>${esc(g.agentId)}</small>` : ''}</td><td>${dash(tlText(g.tlName, 'gv'))}</td>
