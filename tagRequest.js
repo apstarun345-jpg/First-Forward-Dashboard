@@ -1760,6 +1760,9 @@ body.colorful .from-hdr { color: #166534; }
     await Promise.allSettled(jobs);
     const agents = P.collectAgents();
     if (!agents.length) return null;
+    // Never save a list built while a stock sheet was empty (every agent would look like zero stock).
+    const hasStock = (ch) => agents.some((a) => a.ch === ch && num(a.stock && a.stock.total) > 0);
+    if ((agents.some((a) => a.ch === 'ff') && !hasStock('ff')) || (agents.some((a) => a.ch === 'gv') && !hasStock('gv'))) return null;
     const direct = agents.filter((a) => a.direct).map((r) => P.withCalc(r, 'total'));
     const tls = (P.collectTls ? P.collectTls(agents) : []).filter((t) => !t.direct).map((r) => P.withCalc(r, 'total'));
     const out = [];

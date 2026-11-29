@@ -19,3 +19,8 @@ test('needs list comes from the Dispatch Planner (Direct agents + TLs only) and 
 test('smart center never leaves Home empty', () => {
   assert.ok(/lastHtml/.test(sc) && /homeEl\(\)/.test(sc));
 });
+test('stock failures are never painted as zero', () => {
+  const home = readFileSync(path.join(root, 'home.js'), 'utf8');
+  assert.ok(/stockBad/.test(home) && /data-hm-stock-retry/.test(home));
+  assert.ok(/hasStock/.test(sc) && /hasStock/.test(js));
+});

@@ -139,6 +139,9 @@ window.FF = window.FF || {};
       await Promise.allSettled(jobs);
       // Only Direct agents + TLs (TL ke agents alag se nahi ginte)
       const agents = P.collectAgents();
+      // Stock sheets not loaded yet (cold start / failed read) → every agent looks like zero stock = fake High. Report "not ready" instead.
+      const hasStock = (ch) => agents.some((a) => a.ch === ch && Number(a.stock && a.stock.total) > 0);
+      if (!agents.length || (agents.some((a) => a.ch === 'ff') && !hasStock('ff')) || (agents.some((a) => a.ch === 'gv') && !hasStock('gv'))) return null;
       const direct = agents.filter((a) => a.direct).map((r) => P.withCalc(r, 'total'));
       const tls = (P.collectTls ? P.collectTls(agents) : []).filter((t) => !t.direct).map((r) => P.withCalc(r, 'total'));
       const z = () => ({ High: 0, Medium: 0 });
@@ -188,6 +191,7 @@ window.FF = window.FF || {};
   const bound = new WeakSet();
   let cache = null;   // {at, html} — Home baar-baar paint kare to dobara calculate nahi
   let lastHtml = '';  // last good paint — Home repaint hone par turant dikhta hai (kabhi khaali nahi)
+  let retries = 0;    // auto-retry while stock data is not ready
   let seq = 0;        // sirf latest mount result likhta hai
   const homeEl = () => document.getElementById('home-smart');
   /** Home ke #home-smart me mount (har paint par dobara safe). */
@@ -212,9 +216,13 @@ window.FF = window.FF || {};
       try { await Promise.allSettled([G && G.need && G.need('master'), S && S.need && S.need('daily')]); } catch { /* ignore */ }
       const alerts = alertsHtml(alertsAll());
       const counts = await dispatchCounts();
-      html = shell(counts ? dispatchHtml(counts) : '', alerts, 'GV + FF · live');
-      if (counts) cache = { at: Date.now(), html };
-      lastHtml = html;
+      const waiting = '<div class="sc-chip"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="dim small">⏳ Waiting for stock data — retrying automatically…</span></div></div>';
+      html = shell(counts ? dispatchHtml(counts) : waiting, alerts, 'GV + FF · live');
+      if (counts) { cache = { at: Date.now(), html }; lastHtml = html; retries = 0; }
+      else if (retries < 6) {
+        retries++; cache = null;
+        const t = setTimeout(() => { const e = homeEl(); if (e) mount(e); }, 10e3 * retries); if (t && t.unref) t.unref();
+      }
     } catch {
       html = lastHtml || shell('', '<div class="sc-ok">Smart notifications could not load — reopen Home to retry</div>', '');
     }

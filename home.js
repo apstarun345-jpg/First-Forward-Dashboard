@@ -2257,8 +2257,22 @@ FF.pages = FF.pages || {};
       byCls: clsTotals(gvStockRows),
       rows: []
     };
-    stageT('stockHtml', () => { stockMount.innerHTML = stockHtml(ffStock, gvStock, sf); });
-    ui.stock = { ff: ffStock, gv: gvStock }; await brk(); if (!root.isConnected) return;
+    // A failed / half-loaded stock sheet must never be painted as "0" (that also made Dispatch Priority look wrong).
+    const stockBad = (canFf && (!stockR || !(ffStock.total > 0))) || (canGv && (!gvStockR || !(gvStock.total > 0)));
+    if (stockBad) {
+      stageT('stockHtml', () => {
+        stockMount.innerHTML = `<div class="card hm-stock-wait"><div class="card-body"><b>⏳ Stock data is loading…</b> <span class="dim small">The stock sheet did not answer yet. Retrying automatically.</span> <button type="button" class="btn small" data-hm-stock-retry>Retry now</button></div></div>`;
+        const go = () => { try { if (FF.store && FF.store.retryNow) FF.store.retryNow(); } catch { /* optional */ } try { (FF.app.softRender || FF.app.renderCurrent)(); } catch { /* optional */ } };
+        const btn = stockMount.querySelector('[data-hm-stock-retry]'); if (btn) btn.onclick = go;
+        const tries = (ui.stockTries = (ui.stockTries || 0) + 1);
+        if (tries <= 6) { clearTimeout(ui.stockTimer); ui.stockTimer = setTimeout(() => { if (root.isConnected) go(); }, Math.min(45e3, 6e3 * tries)); }
+      });
+      ui.stock = null; await brk(); if (!root.isConnected) return;
+    } else {
+      ui.stockTries = 0;
+      stageT('stockHtml', () => { stockMount.innerHTML = stockHtml(ffStock, gvStock, sf); });
+      ui.stock = { ff: ffStock, gv: gvStock }; await brk(); if (!root.isConnected) return;
+    }
     stageT('paintSummary', () => { try { paintSummary(); } catch { /* optional */ } });
     await brk(); if (!root.isConnected) return;
     stageT('mountGvOnly+OffDisp', () => { mountGvOnly(stockMount); mountOffDisp(stockMount); });
