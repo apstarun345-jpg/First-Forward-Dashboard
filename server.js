@@ -3625,6 +3625,84 @@ const PUSH_ACTIONS = {
 /** Fan-out a notification to every subscribed device that is actually allowed to see it.
  * A unique notification tag is deliberately used per notification ID — type-only tags caused
  * consecutive Tag Issued/report alerts to replace each other in the Android notification shade. */
+// ⚡ v3.125.632 — Agents snapshot is compressed ONCE per snapshot (not per request) and served with an ETag,
+// so the employee form loads the agent list in a single small round-trip (304 when nothing changed).
+const tagAgentsWire = { at: -1, raw: null, gz: null, br: null, etag: '' };
+function sendTagAgentsSnapshot(req, res) {
+  const at = tagAgentsSnap ? tagAgentsSnap.at : 0;
+  if (tagAgentsWire.at !== at || !tagAgentsWire.raw) {
+    const raw = Buffer.from(JSON.stringify(tagAgentsSnap ? { ok: true, at, n: tagAgentsSnap.recs.length, recs: tagAgentsSnap.recs } : { ok: true, at: 0, n: 0, recs: [] }));
+    Object.assign(tagAgentsWire, { at, raw, gz: null, br: null, etag: `W/"tag-agents-${at}-${raw.length}"` });
+  }
+  const base = { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Accept-Encoding', ETag: tagAgentsWire.etag, 'Cache-Control': 'public, max-age=60, stale-while-revalidate=900' };
+  if (String(req.headers['if-none-match'] || '') === tagAgentsWire.etag) { res.writeHead(304, headers(base)); res.end(); return; }
+  let body = tagAgentsWire.raw, enc = '';
+  try {
+    if (accepts(req, 'br')) { tagAgentsWire.br = tagAgentsWire.br || zlib.brotliCompressSync(tagAgentsWire.raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_LGWIN]: BR_LGWIN } }); body = tagAgentsWire.br; enc = 'br'; }
+    else if (accepts(req, 'gzip')) { tagAgentsWire.gz = tagAgentsWire.gz || zlib.gzipSync(tagAgentsWire.raw, { level: 6 }); body = tagAgentsWire.gz; enc = 'gzip'; }
+  } catch { body = tagAgentsWire.raw; enc = ''; }
+  res.writeHead(200, headers({ ...base, ...(enc ? { 'Content-Encoding': enc } : {}), 'Content-Length': body.length }));
+  res.end(body);
+}
+// 🔔 v3.125.632 — Employee (no login) web push: after submitting, an employee can opt in to be told when the admin
+// approves / dispatches / rejects their request. Subscriptions are stored per request id (db.notify.tagPush).
+function tagPushSubs() {
+  if (!db.notify || typeof db.notify !== 'object') db.notify = { items: [], watch: {}, push: [] };
+  if (!Array.isArray(db.notify.tagPush)) db.notify.tagPush = [];
+  return db.notify.tagPush;
+}
+const TAGPUSH_TEXT = {
+  approved: ['✅ Tag request approved', 'Your tag request has been approved. It will be dispatched soon.'],
+  dispatched: ['🚚 Tags dispatched', 'Your tags are on the way.'],
+  rejected: ['⛔ Tag request rejected', 'Your tag request was rejected. Open the status page for details.']
+};
+async function notifyEmployeeTagPush(row) {
+  try {
+    const text = TAGPUSH_TEXT[row && row.status];
+    if (!text || !vapidKeys) return 0;
+    const subs = tagPushSubs().filter((s) => Array.isArray(s.ids) && s.ids.includes(row.id));
+    if (!subs.length) return 0;
+    const who = row.agent && row.agent.name ? `${row.agent.name} · ` : '';
+    const mobile = String((row.agent && row.agent.mobile) || '').replace(/\D/g, '').slice(-10);
+    const detail = row.status === 'dispatched' && (row.courier || row.adminNote) ? ` ${[row.courier, row.adminNote].filter(Boolean).join(' · ')}`.slice(0, 120) : '';
+    const data = { id: `tp_${row.id}_${row.status}`, title: text[0], body: `${who}${row.total} tags. ${text[1]}${detail}`.slice(0, 280), tag: `ff-tagreq-${row.id}`, type: 'request', link: `/tag-request?view=status${mobile ? `&q=${mobile}` : ''}`, sound: true, speak: false, persist: true, actions: [{ action: 'open', title: 'View status' }], at: Date.now() };
+    let sent = 0; const dead = new Set();
+    await Promise.all(subs.map(async (s) => {
+      const r = await deliverPush(s, data);
+      if (r && r.ok) sent++; else if (r && (PUSH_DEAD_STATUS.has(r.status) || r.kind === 'mismatch')) dead.add(s.endpoint);
+    }));
+    if (dead.size) { db.notify.tagPush = tagPushSubs().filter((s) => !dead.has(s.endpoint)); persist('notify').catch(() => {}); }
+    return sent;
+  } catch (err) { console.warn('employee tag push:', err && err.message); return 0; }
+}
+// 🤖 v3.125.632 — Pending-request reminder (robot + app + web push to admins): a request still Pending after 3 h is
+// announced once; the agents snapshot watchdog warns once a day when the nightly data is more than 30 h old.
+const TAG_PENDING_REMIND_MS = 3 * 3600e3;
+function tagRequestWatchdog() {
+  try {
+    const w = workspaceStore();
+    const now = Date.now();
+    if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {};
+    const reminded = db.notify.watch.tagPendingReminded && typeof db.notify.watch.tagPendingReminded === 'object' ? db.notify.watch.tagPendingReminded : (db.notify.watch.tagPendingReminded = {});
+    const late = (w.tagRequests || []).filter((r) => r && r.status === 'pending' && !reminded[r.id] && now - (Date.parse(r.at) || now) > TAG_PENDING_REMIND_MS && now - (Date.parse(r.at) || now) < 7 * 86400e3);
+    if (late.length) {
+      late.forEach((r) => { reminded[r.id] = now; });
+      Object.keys(reminded).forEach((k) => { if (now - reminded[k] > 14 * 86400e3) delete reminded[k]; });
+      const tags = late.reduce((s, r) => s + (Number(r.total) || 0), 0);
+      const names = [...new Set(late.map((r) => (r.agent && r.agent.name) || '').filter(Boolean))].slice(0, 4).join(', ');
+      recordNotification({ type: 'alert', title: `⏰ ${late.length} tag request${late.length === 1 ? '' : 's'} waiting for approval`, body: `${tags} tags are still Pending after 3+ hours${names ? ` — ${names}` : ''}.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest?view=requests' } });
+      persist('notify').catch(() => {});
+    }
+    const day = dateKeyNow();
+    if (tagAgentsSnap && now - Number(tagAgentsSnap.at || 0) > 30 * 3600e3 && db.notify.watch.tagSnapWarn !== day && istNow().getUTCHours() >= 7) {
+      db.notify.watch.tagSnapWarn = day;
+      recordNotification({ type: 'alert', title: '📦 Agent data snapshot is old', body: `The employee form is serving agent stock from ${Math.round((now - Number(tagAgentsSnap.at)) / 3600e3)} hours ago. Open the dashboard once to refresh it.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest' } });
+      persist('notify').catch(() => {});
+    }
+  } catch (err) { console.warn('tag watchdog:', err && err.message); }
+}
+setInterval(tagRequestWatchdog, 15 * 60e3).unref();
+setTimeout(tagRequestWatchdog, 90e3).unref();
 function pushFanout(item) {
   if (!vapidKeys || !item) return;
   const subs = pushSubs().filter((s) => {
@@ -12626,6 +12704,7 @@ async function handleApi(req, res, url) {
         });
       } catch { /* optional */ }
     }
+    if (body.status !== undefined && row.status !== prevStatus) notifyEmployeeTagPush(row);
     logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, request: row });
   }
@@ -13531,7 +13610,27 @@ async function handleApi(req, res, url) {
   if (p === '/api/public/tag-request/agents' && method === 'GET') {
     const ip = clientIp(req);
     if (!publicRateOk(`tagagents:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
-    return sendJson(res, 200, tagAgentsSnap ? { ok: true, at: tagAgentsSnap.at, n: tagAgentsSnap.recs.length, recs: tagAgentsSnap.recs } : { ok: true, at: 0, n: 0, recs: [] });
+    return sendTagAgentsSnapshot(req, res);
+  }
+  if (p === '/api/public/push/vapid' && method === 'GET') {
+    return sendJson(res, 200, { publicKey: vapidKeys ? vapidKeys.publicKey : '' });
+  }
+  if (p === '/api/public/tag-request/push-subscribe' && method === 'POST') {
+    const ip = clientIp(req);
+    if (!publicRateOk(`tagpush:${ip}`, 20, 10 * 60e3)) throw new HttpError(429, 'Too many attempts — try again in a few minutes.');
+    const body = await readBody(req);
+    const sub = body.subscription;
+    if (!sub || !String(sub.endpoint || '').startsWith('https://') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) throw new HttpError(400, 'The subscription is invalid.');
+    const known = new Set((workspaceStore().tagRequests || []).map((r) => r.id));
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map((x) => String(x).slice(0, 80)).filter((x) => known.has(x)).slice(0, 40);
+    if (!ids.length) throw new HttpError(400, 'No matching request found.');
+    const arr = tagPushSubs();
+    const rec = { endpoint: String(sub.endpoint).slice(0, 600), keys: { p256dh: String(sub.keys.p256dh).slice(0, 200), auth: String(sub.keys.auth).slice(0, 100) }, ids, vapid: vapidKeys ? vapidKeys.publicKey : '', at: new Date().toISOString() };
+    const i = arr.findIndex((x) => x.endpoint === rec.endpoint);
+    if (i >= 0) { rec.ids = [...new Set([...(arr[i].ids || []), ...ids])].slice(-60); arr[i] = rec; } else arr.push(rec);
+    if (arr.length > 500) arr.splice(0, arr.length - 500);
+    await persist('notify');
+    return sendJson(res, 200, { ok: true, requests: rec.ids.length });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();

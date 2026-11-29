@@ -106,6 +106,7 @@ FF.pages = FF.pages || {};
       if (d.courier) state.courier = d.courier;
       if (d.itemName) state.itemName = d.itemName;
       if (d.note) state.note = d.note;
+      state.draftAt = Number(d.at) || Date.now();
       return draftHasContent();
     } catch { return false; }
   }
@@ -349,7 +350,9 @@ FF.pages = FF.pages || {};
   }
   async function loadSnapshot() {
     try {
-      const out = await publicApi('/api/public/tag-request/agents');
+      // Plain fetch (no no-store): the server sends an ETag + compressed body, so repeat opens are a 304.
+      const res = await fetch('/api/public/tag-request/agents', { credentials: 'same-origin' });
+      const out = res.ok ? await res.json() : null;
       if (!out || !Array.isArray(out.recs) || out.recs.length < 50) return null;
       return { at: Number(out.at) || 0, recs: out.recs };
     } catch { return null; }
@@ -2112,11 +2115,11 @@ body.colorful .from-hdr { color: #166534; }
         <span class="tr-qty-cls"><span class="badge-vc ${c.toLowerCase()}">${c}</span><small>${esc(CLASS_DESC(c))}</small></span>
         <div class="tr-qty-right">
           <div class="tr-qty-quick" data-tr-cls="${c}">
-            <button type="button" class="btn btn-xs tr-qadd" data-q="3" title="Add 3 to ${c}">+3</button>
-            <button type="button" class="btn btn-xs tr-qadd" data-q="5" title="Add 5 to ${c}">+5</button>
+            <button type="button" class="btn btn-xs tr-qadd" data-q="10" title="Add 10 to ${c}">+10</button>
             <button type="button" class="btn btn-xs tr-qadd" data-q="25" title="Add 25 to ${c}">+25</button>
+            <button type="button" class="btn btn-xs tr-qadd" data-q="50" title="Add 50 to ${c}">+50</button>
           </div>
-          <input class="input tr-qty" data-tr-cls="${c}" inputmode="numeric" placeholder="0" maxlength="5" value="${esc(row.q[c])}" aria-label="${c} qty">
+          <div class="tr-stepper"><button type="button" class="tr-qstep" data-d="-5" aria-label="Decrease ${c} by 5">−</button><input class="input tr-qty" data-tr-cls="${c}" inputmode="numeric" placeholder="0" maxlength="5" value="${esc(row.q[c])}" aria-label="${c} qty"><button type="button" class="tr-qstep" data-d="5" aria-label="Increase ${c} by 5">+</button></div>
         </div>
       </label>`).join('');
     return `<div class="tr-agent-card${errList.length ? ' tr-has-err' : ''}" data-tr-row="${row.id}">
@@ -2160,9 +2163,10 @@ body.colorful .from-hdr { color: #166534; }
         <div class="tr-qty-list${badCls(row.id, 'qty')}" role="group" aria-label="Class-wise qty" style="${isFastag() ? '' : 'display:none'}">
           <div class="tr-qty-head"><span>Tag class</span><span>Qty</span></div>
           <div class="tr-qty-batch">
-            <span class="dim small">⚡ Quick All:</span>
-            <button type="button" class="btn btn-xs tr-qall" data-q="3">+3</button>
+            <button type="button" class="btn btn-xs primary tr-qsug" ${rec ? 'title="Fill every class with the suggested quantity (based on stock and daily run-rate)"' : 'disabled title="Pick an agent from the list first"'}>🎯 Use suggested</button>
+            <span class="dim small">⚡ All classes:</span>
             <button type="button" class="btn btn-xs tr-qall" data-q="5">+5</button>
+            <button type="button" class="btn btn-xs tr-qall" data-q="10">+10</button>
             <button type="button" class="btn btn-xs tr-qall" data-q="25">+25</button>
             <button type="button" class="btn btn-xs tr-qclear">Clear</button>
           </div>
@@ -2182,6 +2186,11 @@ body.colorful .from-hdr { color: #166534; }
       return `<button type="button" class="tr-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''}><span class="tr-step-bar"></span><span class="tr-step-lbl"><span class="tr-step-dot">${n < step ? '✓' : n}</span>${l}</span></button>`;
     }).join('');
     return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-count">Step <b>${step}</b> of 3 · ${WIZ_LABELS[step - 1]}</div><div class="tr-wiz-steps">${seg}</div></div>`;
+  }
+  function draftBannerHtml(step) {
+    if (!state.draftAt || step === 3) return '';
+    const when = new Date(state.draftAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return `<div class="tr-draft-banner" role="status"><span>📝 <b>Draft restored</b> — your unfinished form from ${esc(when)} is back.</span><span class="tr-draft-actions"><button type="button" class="btn small" data-tr-act="draft-keep">Keep</button><button type="button" class="btn small" data-tr-act="draft-fresh">Start fresh</button></span></div>`;
   }
   function reviewHtml() {
     const rows = state.rows.filter(rowHasContent);
@@ -2220,6 +2229,7 @@ body.colorful .from-hdr { color: #166534; }
     const step = Math.min(3, Math.max(1, Number(state.step) || 1));
     body.innerHTML = `
       ${wizHeadHtml(step)}
+      ${draftBannerHtml(step)}
       <div class="tr-wiz s${step}" data-tr-wiz>
         <div class="tr-wiz-pane" data-tr-step="1">
           ${employeeCardHtml()}
@@ -2723,6 +2733,33 @@ body.colorful .from-hdr { color: #166534; }
       if (rowTotal(row) > 0) clearErr(card, row.id, 'qty');
       updateTotals(card, row);
     }));
+    card.querySelectorAll('.tr-qstep').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const inp = b.parentElement && b.parentElement.querySelector('.tr-qty');
+      if (!inp) return;
+      const cls = inp.dataset.trCls;
+      const next = String(Math.max(0, Math.min(99999, (Number(inp.value) || 0) + (Number(b.dataset.d) || 0))));
+      inp.value = next === '0' ? '' : next;
+      row.q[cls] = inp.value;
+      if (rowTotal(row) > 0) clearErr(card, row.id, 'qty');
+      updateTotals(card, row);
+    }));
+    card.querySelectorAll('.tr-qsug').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const rec = exactAgent(row);
+      if (!rec) { U.toast('Pick an agent from the list first', 'warn'); return; }
+      let sum = 0;
+      CLASS_LIST.forEach((cls) => {
+        const qinp = card.querySelector(`.tr-qty[data-tr-cls="${cls}"]`);
+        const n = Math.max(0, Math.round(num(classData(rec, cls).sugNet)));
+        sum += n;
+        if (qinp) { qinp.value = n ? String(n) : ''; }
+        row.q[cls] = n ? String(n) : '';
+      });
+      if (sum > 0) clearErr(card, row.id, 'qty');
+      updateTotals(card, row);
+      U.toast(sum > 0 ? `🎯 Suggested quantity applied — ${fmt(sum)} tags` : 'No suggestion — this agent already has enough stock', sum > 0 ? 'ok' : 'info');
+    }));
     card.querySelectorAll('.tr-qclear').forEach((b) => b.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
       CLASS_LIST.forEach((cls) => {
@@ -2817,7 +2854,7 @@ body.colorful .from-hdr { color: #166534; }
     });
     act('clear', () => {
       if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
-      clearDraft(); state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
+      clearDraft(); state.draftAt = 0; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
     act('send', () => submit());
@@ -2833,6 +2870,12 @@ body.colorful .from-hdr { color: #166534; }
       goStep(from + 1);
     });
     act('back', () => goStep((Number(state.step) || 1) - 1));
+    act('draft-keep', () => { state.draftAt = 0; renderForm(); });
+    act('draft-fresh', () => {
+      clearDraft(); state.draftAt = 0; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {};
+      state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = '';
+      renderForm(); U.toast('Started a fresh form', 'ok');
+    });
     root.querySelectorAll('[data-tr-goto]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.trGoto); if (n && n <= 3) goStep(n); }));
     act('dup-force', () => {
       if (!state.dup.ok || !state.dup.reason) { U.toast('Tick the checkbox and select a reason first', 'warn'); return; }
@@ -3190,7 +3233,7 @@ body.colorful .from-hdr { color: #166534; }
         saveEmployee(); state.employeeSummary = null;
         state.employeeHistoryFilter = 'all'; state.employeeHistoryPage = 1;
         state.employeeHistoryOpen = true; // 👤 Meri requests khula rahe — nayi request wahi turant dikhe
-        state.step = 1; state.done = {
+        state.step = 1; state.draftAt = 0; state.done = {
           batch: (out && out.batch) || { total: payload.agents.reduce((s, a) => s + a.rows.reduce((x, r) => x + r.approved, 0), 0), agents: reqs.length },
           requests: reqs.map((r) => ({ id: r.id, agentName: r.agentName || (r.agent && r.agent.name) || '', mobile: r.mobile || (r.agent && r.agent.mobile) || '', total: r.total, classes: r.classes || [] })),
           warnings: (out && out.warnings) || [], employee: payload.employee.name
@@ -3216,6 +3259,20 @@ body.colorful .from-hdr { color: #166534; }
   }
 
   // ---- 🌐 public: done + status --------------------------------------------------------------------
+  const b64ToU8 = (b64) => { const pad = '='.repeat((4 - (b64.length % 4)) % 4); const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map((c) => c.charCodeAt(0))); };
+  /** 🔔 Employee link: browser / phone push for this request's status changes (no login). */
+  async function enableEmployeePush(ids) {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') throw new Error('This browser does not support notifications.');
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Notifications are blocked — allow them in your browser settings.');
+    const v = await publicApi('/api/public/push/vapid');
+    if (!v || !v.publicKey) throw new Error('Notifications are not set up on the server yet.');
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(v.publicKey) });
+    await publicApi('/api/public/tag-request/push-subscribe', 'POST', { subscription: sub.toJSON ? sub.toJSON() : sub, ids });
+    return true;
+  }
   function renderDone() {
     const d = state.done || {};
     const body = bodyEl();
@@ -3223,10 +3280,18 @@ body.colorful .from-hdr { color: #166534; }
     const reqs = d.requests || [];
     const batch = d.batch || {};
     const dup = (d.warnings || []).find((x) => x && x.code === 'duplicate');
+    const ids = reqs.map((r) => r.no || r.id).filter(Boolean);
+    const tl = [['Submitted', 'Your request reached the admin', 'done'], ['Pending approval', 'The admin is reviewing it', 'now'], ['Approved', 'Quantities confirmed', ''], ['Dispatched', 'Courier and tracking appear in Status', '']]
+      .map(([t, sub, st]) => `<li class="tr-tl-step ${st}"><span class="tr-tl-dot"></span><div><b>${t}</b><small>${sub}</small></div></li>`).join('');
+    const canPush = isPublic() && typeof Notification !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && reqs.length;
+    const pushOn = canPush && Notification.permission === 'granted' && state.pushIds && state.pushIds.has(reqs[0].id);
     body.innerHTML = `<section class="card tr-done"><div class="card-body">
       <div class="tr-done-icon">✅</div>
       <h2 style="margin:6px 0">Request sent!</h2>
-      <p class="dim" style="margin:0 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b> request (${fmt(batch.total || 0)} tags) has reached the admin. All your requests will show on <b>📝 Form</b> under <b>👤 My requests</b> (All / Pending / Approved / Dispatched / Rejected) — or check them in the <b>🔎 Status</b> tab using the <b>agent mobile number</b>.</p>
+      <div class="tr-done-id"><small>${ids.length === 1 ? 'Request ID' : 'Request IDs'}</small><b class="mono">${esc(ids.slice(0, 3).join(' · ') || '—')}${ids.length > 3 ? ` +${ids.length - 3}` : ''}</b>${ids.length ? `<button class="btn small" data-tr-copy-id="${esc(ids.join(', '))}">📋 Copy</button>` : ''}</div>
+      <p class="dim" style="margin:8px 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b> request (${fmt(batch.total || 0)} tags) has reached the admin. Track it any time in the <b>🔎 Status</b> tab with the <b>agent mobile number</b>.</p>
+      <ul class="tr-tl">${tl}</ul>
+      ${canPush ? `<div class="tr-notify-box"><button class="btn ${pushOn ? '' : 'primary'}" data-tr-act="notify-me" ${pushOn ? 'disabled' : ''}>${pushOn ? '🔔 Notifications are ON for this request' : '🔔 Notify me when approved or dispatched'}</button><small class="dim">You will get a phone / browser notification — no login needed.</small></div>` : ''}
       ${reqs.length ? `<div class="table-wrap"><table class="tbl tr-done-tbl"><thead><tr><th>Agent</th><th>Mobile</th><th>Classes</th><th class="num">Tags</th><th>Request ID</th></tr></thead><tbody>
         ${reqs.map((r) => `<tr><td><b>${esc(r.agentName || '—')}</b></td><td>${esc(r.mobile || '—')}</td><td class="small">${esc((r.classes || []).map((c) => `${c.cls}×${c.qty}`).join(' · '))}</td><td class="num"><b>${fmt(r.total)}</b></td>
           <td><span class="mono small">${esc(r.no || r.id)}</span> <button class="btn small" data-tr-copy-id="${esc(r.no || r.id)}" title="Request number copy">📋</button></td></tr>`).join('')}
@@ -3243,6 +3308,19 @@ body.colorful .from-hdr { color: #166534; }
     body.querySelectorAll('[data-tr-copy-id]').forEach((b) => b.addEventListener('click', () => U.copyText(b.dataset.trCopyId).then((ok) => U.toast(ok ? '📋 Request ID copied' : 'Copy failed', ok ? 'ok' : 'warn'))));
     const act = (name, fn) => { const b = body.querySelector(`[data-tr-act="${name}"]`); if (b) b.addEventListener('click', fn); };
     act('again', () => { state.done = null; state.step = 1; state.view = 'form'; renderRoot(); });
+    act('notify-me', async () => {
+      const btn = body.querySelector('[data-tr-act="notify-me"]');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Turning on…'; }
+      try {
+        await enableEmployeePush(reqs.map((r) => r.id).filter(Boolean));
+        state.pushIds = state.pushIds || new Set(); reqs.forEach((r) => state.pushIds.add(r.id));
+        U.toast('🔔 You will be notified when the admin updates this request', 'ok');
+        if (btn) btn.textContent = '🔔 Notifications are ON for this request';
+      } catch (err) {
+        U.toast((err && err.message) || 'Could not turn on notifications', 'warn');
+        if (btn) { btn.disabled = false; btn.textContent = '🔔 Notify me when approved or dispatched'; }
+      }
+    });
     const summaryText = () => [`Tag request sent${d.employee ? ' by ' + d.employee : ''}`, ...reqs.map((r) => `• ${r.agentName || 'Agent'} — ${(r.classes || []).map((c) => `${c.cls}×${c.qty}`).join(', ')} (${fmt(r.total)} tags) · ID ${r.id}`), `Total: ${fmt(batch.total || reqs.reduce((s, r) => s + num(r.total), 0))} tags`].join('\n');
     act('copy-summary', () => U.copyText(summaryText()).then((ok) => U.toast(ok ? '📋 Summary copied' : 'Copy failed', ok ? 'ok' : 'warn')));
     act('wa-summary', () => { const t = summaryText(); if (FF.app && FF.app.shareWhatsApp) FF.app.shareWhatsApp(t); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener'); });
@@ -5035,7 +5113,6 @@ body.colorful .from-hdr { color: #166534; }
     root.innerHTML = `${headHtml()}<div id="tr-body"></div>`;
     bindCommon(root);
     if (!root.__trDraft) { root.__trDraft = true; ['input', 'change', 'click'].forEach((ev) => root.addEventListener(ev, saveDraftSoon)); }
-    if (draftBack && U.toast) U.toast('📝 Your previous unfinished form is back (auto-saved draft)', 'info');
     const qp = (params && params.agent) ? String(params.agent) : '';
     if (qp && !state.rows.some((r) => r.name || r.agentId)) state.rows = [newRow({ agentId: /^\d+$/.test(qp) ? qp : '', name: /^\d+$/.test(qp) ? '' : qp })];
     renderRoot();
@@ -5133,6 +5210,15 @@ body.colorful .from-hdr { color: #166534; }
       problems: state.problems.slice(0, 5)
     }),
     // Doosre pages / assistant se seedha "tag request banao" — agent pre-filled form.
+    /** Admin session, idle: if the shared agent snapshot is stale, rebuild it once so the employee link loads instantly. */
+    warmSnapshot: async () => {
+      try {
+        if (isPublic() || !isAdmin()) return;
+        const snap = await loadSnapshot();
+        if (snap && !snapStale(snap.at)) return;
+        await buildIndex(true, true);
+      } catch { /* optional */ }
+    },
     open: (agent) => { if (agent) state.rows = [newRow({ agentId: /^\d+$/.test(String(agent)) ? String(agent) : '', name: /^\d+$/.test(String(agent)) ? '' : String(agent) })]; state.view = 'form'; }
   };
 })(window.FF);

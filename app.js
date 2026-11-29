@@ -2684,6 +2684,8 @@ window.FF = window.FF || {};
     }
     // Location prompt + PWA
     setTimeout(requestLocationOnOpen, 2000);
+    // 📦 Agents snapshot for the employee Tag Request link: refresh it quietly (admin sessions only, once stale).
+    setTimeout(() => { try { if (FF.auth && FF.auth.user && FF.auth.user.role === 'admin' && FF.lazy && FF.lazy.ensure) FF.lazy.ensure('tagRequest').then(() => FF.pages.tagRequest && FF.pages.tagRequest.warmSnapshot && FF.pages.tagRequest.warmSnapshot()).catch(() => {}); } catch { /* optional */ } }, 45000);
     updateInstallBtn();
     // ⚡ Auto background sync — ab har 5 min (pehle 15 min tha) + turant jab:
     //    • tab wapas visible ho (user lautaa),  • office bell ko naye tags dikhein (30s poll),
