@@ -3702,7 +3702,7 @@ FF.pages = FF.pages || {};
     const sc = ageScopeOfPr(pr, r.isTl, ch);
     // v3.125.117 — stock only jab report me chahiye; aur server ka stock data ban raha ho to 25 s se zyada intezaar nahi
     // (pehle "Current month issuance" bhi stock ke liye atak jaati thi — button "Building…" par)
-    const stockP = (needStock && FF.stockAge) ? Promise.race([stockTagsFor(sc).catch(() => []), new Promise((res) => setTimeout(() => res(Object.assign([], { timedOut: true })), 25000))]) : Promise.resolve([]);
+    const stockP = (needStock && FF.stockAge) ? Promise.race([stockTagsFor(sc).catch(() => []), new Promise((res) => setTimeout(() => res(Object.assign([], { timedOut: true })), 60000))]) : Promise.resolve([]);
     const job = Promise.all([
       stockP,
       (FF.kpiDetail && FF.kpiDetail.rawRowsFor ? FF.kpiDetail.rawRowsFor(r.spec, { from: r.from, to: r.to }) : Promise.resolve([])).catch(() => [])

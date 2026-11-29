@@ -8037,13 +8037,13 @@ async function eirRawSnapSave() {
   try {
     const cfg = eirRawCfg(), today = istTodayKey();
     const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to = addDayKey(today, -1);
-    const build = (f) => { const days = {}; let n = 0, rows = 0; for (let d = f; d <= to; d = addDayKey(d, 1)) { const e = eirRawRead(d, cfg); if (e && Array.isArray(e.rows)) { days[d] = e.rows; n++; rows += e.rows.length; } } return { days, n, rows }; };
+    const build = (f) => { const days = {}, sigs = {}; let n = 0, rows = 0; for (let d = f; d <= to; d = addDayKey(d, 1)) { const e = eirRawRead(d, cfg); if (e && Array.isArray(e.rows)) { days[d] = e.rows; if (e.sig) sigs[d] = e.sig; n++; rows += e.rows.length; } } return { days, sigs, n, rows }; };
     let b = build(from);
     if (!b.n) return false;
     const sig = `${cfg.colSig}|${b.n}|${b.rows}`;
     if (sig === eirSnap.sig) return false;
-    let ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days }, { at: Date.now(), n: b.n });
-    if (!ok) { b = build(`${today.slice(0, 7)}-01`); if (b.n) ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days }, { at: Date.now(), n: b.n }); }   // bada ho to sirf this month ka
+    let ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days, sigs: b.sigs }, { at: Date.now(), n: b.n });
+    if (!ok) { b = build(`${today.slice(0, 7)}-01`); if (b.n) ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days, sigs: b.sigs }, { at: Date.now(), n: b.n }); }   // bada ho to sirf this month ka
     if (ok) { eirSnap.sig = sig; eirSnap.savedAt = Date.now(); eirSnap.days = b.n; eirSnap.err = ''; console.log(`💾 EIR raw snapshot sheet me: ${b.n} din · ${b.rows} rows`); }
     else { eirSnap.err = profilePack.err || 'save failed'; console.warn('💾 EIR raw snapshot save FAIL:', eirSnap.err); }
     return ok;
@@ -8057,7 +8057,7 @@ async function eirRawSnapLoad() {
   try { mkdirSync(EIR_RAW_DIR, { recursive: true }); } catch { /* optional */ }
   for (const [day, rows] of Object.entries(r.obj.days)) {
     if (day >= today || !Array.isArray(rows) || eirRawRead(day, cfg)) continue;
-    const ent = { day, rows, sig: '', at, colSig: cfg.colSig };
+    const ent = { day, rows, sig: (r.obj.sigs && r.obj.sigs[day]) || '', at, colSig: cfg.colSig };   // v3.125.655 — saved signature restored: the last 3 days stay valid after a restart
     try { writeFileSync(path.join(EIR_RAW_DIR, `${day}.json.gz`), zlib.gzipSync(Buffer.from(JSON.stringify(ent)))); n++; } catch { /* disk optional */ }
     await new Promise((res) => setImmediate(res));
   }
@@ -19299,9 +19299,10 @@ async function start() {
         try { const ist = new Date(Date.now() + 5.5 * 3600e3), day = istTodayKey(); const nightly = ist.getUTCHours() >= 2 && ist.getUTCMinutes() >= 0 && addrNightDay !== day && (ist.getUTCHours() > 2 || ist.getUTCMinutes() >= 20); if (nightly) { addrNightDay = day; addrWarm(true); } else addrWarm(false); } catch { /* optional */ }
       }, 20 * 60e3).unref();
     }
-    setTimeout(() => { eirRawSnapLoad().catch(() => {}); }, 20e3).unref?.();   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
+    setTimeout(() => { eirRawSnapLoad().catch(() => {}).finally(() => setTimeout(() => eirRawPrewarm('after restore'), 20e3).unref?.()); }, 20e3).unref?.();   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
     setTimeout(() => eirRawPrewarm('boot'), 240e3).unref?.();   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
-    setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();   // jo din fail / missing hain wahi dobara (remaining disk se)
+    setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();
+    { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     setTimeout(() => { if (!issuedStore.meta().lastRun) ibSnapLoad().catch(() => {}); }, 25e3).unref();   // 💾 deploy ke baad register sheet se wapas
