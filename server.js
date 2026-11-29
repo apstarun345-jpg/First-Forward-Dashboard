@@ -11635,6 +11635,11 @@ async function handleApi(req, res, url) {
     return { ok: true, local: true, queued: true, synced: false, count: fresh.length };
   }
   async function lookupAgentAddress(q) {
+    // 🆔 The GV master ID is ApnaPayment's own account, not an agent — looking it up returns the company's address and name.
+    try {
+      const masterD = String((db.settings && db.settings.eir && db.settings.eir.gvMasterId) || '5845036').replace(/\D/g, '');
+      if (q && masterD && String(q.agentId || '').replace(/\D/g, '') === masterD) q = { ...q, agentId: '' };
+    } catch { /* optional */ }
     let r = await lookupAgentAddressRaw(q);
     // 📍 v3.125.322 — exact key na mile (ID APS… vs digits / naam thoda alag) to Agents Address list me ID / naam / mobile se dhundo.
     if (!r || !r.address) {
@@ -11663,7 +11668,9 @@ async function handleApi(req, res, url) {
    *  Same naam ke multiple agents ya alag address/mobile ho to sab dikhte hain; ek ko default (⭐) mark karte hain. */
   async function lookupAgentAddressOptions({ agentId, agentName, channel }) {
     const ch = String(channel || '').toLowerCase() === 'gv' ? 'gv' : 'ff';
-    const idD = tagDigits(agentId || ''), nk = tagNameKey(agentName || '');
+    const masterD = String((db.settings && db.settings.eir && db.settings.eir.gvMasterId) || '5845036').replace(/\D/g, '');
+    const idD0 = tagDigits(agentId || ''), nk = tagNameKey(agentName || '');
+    const idD = idD0 && idD0 === masterD ? '' : idD0;   // GV master ID = ApnaPayment's own account, not an agent
     if (!idD && !nk) return [];
     const dm = directoryMobile(agentId, agentName, ch);
     const m10 = last10(dm || '');

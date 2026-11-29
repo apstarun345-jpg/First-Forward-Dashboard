@@ -321,8 +321,12 @@ FF.pages = FF.pages || {};
   const unsix = (a) => { const o = {}; CLASS_LIST.forEach((c, i) => { o[c] = num(a && a[i]); }); return o; };
   const packRec = (r) => [r.key, r.channel, r.name, r.agentId || '', r.rawId || '', r.tlName || '', r.priority || '', r.growth === null || r.growth === undefined || !Number.isFinite(Number(r.growth)) ? null : Number(r.growth),
     six(r.stock), six(r.cur), six(r.last), [r.grp.core.stock, r.grp.core.cur, r.grp.core.last, r.grp.comm.stock, r.grp.comm.cur, r.grp.comm.last].map(num), r.direct ? 1 : 0];
+  /** 🆔 The GV master ID (ApnaPayment's own account) is not an agent ID — never show it or use it to look up contacts. */
+  const masterIdDigits = () => { try { return String((FF.config && FF.config.eir && FF.config.eir.gvMasterId) || '5845036').replace(/\D/g, ''); } catch { return '5845036'; } };
+  const isMasterId = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return !!d && d === masterIdDigits(); };
+  const noMaster = (v) => (isMasterId(v) ? '' : v);
   const unpackRec = (a) => ({
-    key: a[0], channel: a[1], name: a[2], agentId: a[3], rawId: a[4], tlName: a[5], priority: a[6], growth: a[7],
+    key: a[0], channel: a[1], name: a[2], agentId: noMaster(a[3]), rawId: noMaster(a[4]), tlName: a[5], priority: a[6], growth: a[7],
     stock: unsix(a[8]), cur: unsix(a[9]), last: unsix(a[10]), eirCur: {}, eirLast: {}, direct: !!a[12],
     grp: { core: { stock: num(a[11][0]), cur: num(a[11][1]), last: num(a[11][2]) }, comm: { stock: num(a[11][3]), cur: num(a[11][4]), last: num(a[11][5]) } }
   });
@@ -412,6 +416,8 @@ FF.pages = FF.pages || {};
       };
       const DATEISH = /^\d{1,2}[ -][A-Za-z]{3}[ -]\d{4}$|^\d{4}-\d{2}-\d{2}|^Date\(|^\d{1,2}:\d{2}|\b1899\b/;
       const put = (channel, name, id, tlName, patch) => {
+        // 🆔 A row carrying the GV master ID (ApnaPayment's own account) is not a real agent ID. Drop the ID and never let it overwrite a real agent's stock.
+        if (isMasterId(id)) { id = ''; const ex = byKey.get(`${channel}|${norm(name)}`); if (ex) return ex; }
         if (DATEISH.test(String(tlName || '').trim())) tlName = '';
         // 🆔 v3.125.248 — ek hi naam ke do agent (jaise 2× "SURAJ KUMAR", alag ID) pehle ek me mil jaate the → doosra
         // list se gayab. Ab naam same par ID alag ho to alag record (key = naam#ID).
@@ -2478,7 +2484,7 @@ body.colorful .from-hdr { color: #166534; }
      checkRepeatOnPick(row);
      const rec = exactAgent(row); if (!rec) return;
      try {
-       const qs = new URLSearchParams({ agentId: rec.rawId || rec.agentId || '', agentName: rec.name || '', channel: rec.channel || 'ff', all: '1' });
+       const qs = new URLSearchParams({ agentId: noMaster(rec.rawId || rec.agentId || ''), agentName: rec.name || '', channel: rec.channel || 'ff', all: '1' });
        const path = isPublic() ? '/api/public/tag-request/contact?' + qs.toString() : '/api/tag-request/contact?' + qs.toString();
        const out = isPublic() ? await publicApi(path) : await FF.auth.api(path);
        const contact = out && out.contact;

@@ -32,3 +32,8 @@ test('v635 employee link receives the admin suggestion settings', () => {
   assert.match(read('server.js'), /suggestDays: Math\.min\(90/);
   assert.match(read('publicForm.js'), /f\.suggestDays = Number\(cfg\.suggestDays\)/);
 });
+test('v637 GV master ID is never shown or used for contact lookup', () => {
+  assert.match(read('tagRequest.js'), /const noMaster = /);
+  assert.match(read('tagRequest.js'), /agentId: noMaster\(rec\.rawId/);
+  assert.match(read('server.js'), /GV master ID = ApnaPayment's own account/);
+});
