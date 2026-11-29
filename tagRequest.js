@@ -82,7 +82,7 @@ FF.pages = FF.pages || {};
     sel: new Set(), filter: { status: 'all', channel: 'both', q: '', fromDate: '', toDate: '', need: 'all' }, sortNeed: false, edit: null, limit: PAGE_ROWS, dview: [],
     // 📦 "sabhi agents ka stock" board — employee link par bhi (search + channel filter + paging)
     stockBoard: { q: '', channel: 'both', limit: 40 },
-    needs: { channel: 'both', prio: ['High', 'Medium'], limit: 50, sel: [], rows: null, at: 0, loading: false },
+    needs: { channel: 'both', prio: ['High', 'Medium'], limit: 50, sel: [], rows: null, at: 0, loading: false, fetched: 0 },
     sheet: { loaded: false, busy: false, ch: 'ff', gvConfig: null, config: null, fields: null, connected: false, hint: '', publicForm: null }
   };
   // ---- Draft auto-save: browser band / refresh / signal chala jaye to bhara hua form wapas milta hai ----
@@ -1778,7 +1778,7 @@ body.colorful .from-hdr { color: #166534; }
       const j = await res.json().catch(() => null);
       if (j && j.ok) { n.rows = j.rows || []; n.at = Number(j.at) || 0; }
     } catch { /* offline */ }
-    n.loading = false;
+    n.loading = false; n.fetched = Date.now();
     if (n.rows == null) n.rows = [];
     if (rootEl && rootEl.isConnected && state.view === 'needs') renderNeeds();
     // Admin session: keep the shared list fresh (once it is older than 6 hours), then repaint.
@@ -1853,7 +1853,7 @@ body.colorful .from-hdr { color: #166534; }
   function renderNeeds() {
     const body = bodyEl(); if (!body) return;
     if (!state.index) { initIndex(); }
-    if (state.needs.rows == null && !state.needs.loading) loadNeeds();
+    if (!state.needs.loading && Date.now() - state.needs.fetched > 45e3) loadNeeds();
     body.innerHTML = needsHtml();
     const n = state.needs, re = () => renderNeeds();
     body.querySelectorAll('[data-tr-nd-ch]').forEach((b) => { b.onclick = () => { n.channel = b.dataset.trNdCh; n.limit = 50; re(); }; });
