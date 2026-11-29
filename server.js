@@ -19382,6 +19382,8 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {
       await Promise.allSettled([...writeQueue.values()]);
+      // v3.125.653 — deploy se pehle warm Google cache ka snapshot save: naya instance turant warm start kare (pehle har push ke baad 30-60 s cold)
+      try { await Promise.race([gvizSnapSave().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]); } catch { /* best effort */ }
       // v3.125.211 — deploy par pending Sheet save (settings / notify) beech me na mare: drain poora hone tak ruko (max ~22s).
       await Promise.race([drainP, new Promise((r) => setTimeout(r, 22000))]);
       process.exit(0);
