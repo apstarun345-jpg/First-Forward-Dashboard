@@ -5712,7 +5712,7 @@ async function durSave(tab, kind, obj, meta, retried) {
     await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes });
     return true;
   } catch (err) {
-    if (!retried && /not found/i.test(String((err && err.message) || err))) {
+    if (!retried && /not found|nahi mila|does not exist|no such/i.test(String((err && err.message) || err))) {
       try { if (await durEnsureTab(tab)) return durSave(tab, kind, obj, meta, true); } catch (e2) { profilePack.err = `create ${tab}: ` + String((e2 && e2.message) || e2).slice(0, 120); return false; }
     }
     profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
