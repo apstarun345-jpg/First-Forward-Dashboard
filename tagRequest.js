@@ -2183,9 +2183,9 @@ body.colorful .from-hdr { color: #166534; }
   function wizHeadHtml(step) {
     const seg = WIZ_LABELS.map((l, i) => {
       const n = i + 1, st = n < step ? 'done' : n === step ? 'active' : '';
-      return `<button type="button" class="tr-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''}><span class="tr-step-bar"></span><span class="tr-step-lbl"><span class="tr-step-dot">${n < step ? '✓' : n}</span>${l}</span></button>`;
+      return `<button type="button" class="tr-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''} aria-current="${n === step ? 'step' : 'false'}"><span class="tr-step-dot">${n < step ? '✓' : n}</span><span class="tr-step-lbl">${l}</span></button>`;
     }).join('');
-    return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-count">Step <b>${step}</b> of 3 · ${WIZ_LABELS[step - 1]}</div><div class="tr-wiz-steps">${seg}</div></div>`;
+    return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-top"><span>Step <b>${step}</b> of 3 · <b>${WIZ_LABELS[step - 1]}</b></span><span class="tr-wiz-pct">${Math.round(((step - 1) / 3) * 100)}% done</span></div><div class="tr-wiz-steps">${seg}</div></div>`;
   }
   function draftBannerHtml(step) {
     if (!state.draftAt || step === 3) return '';
