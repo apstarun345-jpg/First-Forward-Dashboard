@@ -1746,6 +1746,7 @@ body.colorful .from-hdr { color: #166534; }
 
   // ---- 🔥 Tag Needs Agents — agents ranked by dispatch priority (same NEED logic as the admin badges) --------
   const NEEDS_URL = '/api/public/tag-request/needs';
+  const NEEDS_RV = 2;   // bump when the list rules change — admin sessions then rebuild the saved list at once
   /** Dispatch Planner rows → Direct agents + TLs (not TL-managed agents) with High / Medium priority. Admin session only. */
   async function buildNeedsFromPlanner() {
     const L = FF.lazy;
@@ -1764,6 +1765,7 @@ body.colorful .from-hdr { color: #166534; }
     const out = [];
     const put = (r, kind) => {
       if (r.priority !== 'High' && r.priority !== 'Medium') return;
+      if (P.isIssuing && !P.isIssuing(r)) return;   // not really issuing tags → no alert
       out.push({ ch: r.ch === 'gv' ? 'gv' : 'ff', kind, name: r.name, id: kind === 'agent' ? r.id : (r.id || ''), agents: r.agents || 0, priority: r.priority, stock: num(r.stock && r.stock.total), cover: r.cover, need: num(r.net), mtd: num(r.cur && r.cur.total) });
     };
     direct.forEach((r) => put(r, 'agent')); tls.forEach((r) => put(r, 'tl'));
@@ -1776,17 +1778,17 @@ body.colorful .from-hdr { color: #166534; }
     try {
       const res = await fetch(NEEDS_URL, { credentials: 'same-origin' });
       const j = await res.json().catch(() => null);
-      if (j && j.ok) { n.rows = j.rows || []; n.at = Number(j.at) || 0; }
+      if (j && j.ok) { n.rows = j.rows || []; n.at = Number(j.at) || 0; n.rv = Number(j.rv) || 0; }
     } catch { /* offline */ }
     n.loading = false; n.fetched = Date.now();
     if (n.rows == null) n.rows = [];
     if (rootEl && rootEl.isConnected && state.view === 'needs') renderNeeds();
     // Admin session: keep the shared list fresh (once it is older than 6 hours), then repaint.
-    if (!isPublic() && isAdmin() && (force || !n.at || Date.now() - n.at > 6 * 3600e3)) {
+    if (!isPublic() && isAdmin() && (force || !n.at || (n.rv || 0) < NEEDS_RV || Date.now() - n.at > 6 * 3600e3)) {
       try {
         const rows = await buildNeedsFromPlanner();
         if (rows) {
-          const res2 = await fetch('/api/tag-request/needs-snapshot', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows, ready: true }) });
+          const res2 = await fetch('/api/tag-request/needs-snapshot', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows, ready: true, rv: NEEDS_RV }) });
           const j2 = await res2.json().catch(() => null);
           if (j2 && j2.ok) { n.rows = rows; n.at = j2.at; if (rootEl && rootEl.isConnected && state.view === 'needs') renderNeeds(); }
         }

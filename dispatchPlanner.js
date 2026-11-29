@@ -1039,8 +1039,12 @@ FF.pages = FF.pages || {};
     return { agents: agents.length, tls: allTls.length };
   }
 
+  /** An agent / TL that is really issuing tags: run-rate (or last month's daily average) of at least 0.4 tags/day.
+   *  Rows below this are noise (e.g. 3 tags in a month) and are not worth a High / Medium alert. */
+  const MIN_ACTIVE_RATE = 0.4;
+  const isIssuing = (r) => Math.max(Number(r && r.rate) || 0, (Number(r && r.last && r.last.total) || 0) / 30) >= MIN_ACTIVE_RATE;
   FF.dispatchPlanner = {
-    collectAgents, collectTls, withCalc, agg, state, prioOf, passes, sortRows, columns, tableHtml, chipsHtml, kpiHtml,
+    isIssuing, MIN_ACTIVE_RATE, collectAgents, collectTls, withCalc, agg, state, prioOf, passes, sortRows, columns, tableHtml, chipsHtml, kpiHtml,
     stockClassCell, stockClassText, classStockSummary, classMixHtml, csvHead: CSV_HEAD, csvRow,
     // v3.18 — multiple selection
     filterOptions, channelLabel, FILTER_OPTIONS,

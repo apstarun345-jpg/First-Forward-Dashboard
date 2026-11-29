@@ -12543,7 +12543,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const rows = cleanTagNeedRows(body.rows);
     if (!rows || !body.ready) throw new HttpError(400, 'Priority list incomplete — not saved.');
-    tagNeedsSnap = { at: Date.now(), by: user.name || user.username || '', rows };
+    tagNeedsSnap = { at: Date.now(), by: user.name || user.username || '', rv: Math.max(0, Math.round(Number(body.rv) || 0)), rows };
     // Render's free disk is wiped on every deploy/restart, so the list is also kept in the persistent store (db.notify → Google Sheets).
     try { db.notify.tagNeeds = tagNeedsSnap; persist('notify', { force: true }).catch((e) => console.warn('tag needs persist:', e && e.message)); } catch { /* optional */ }
     try { mkdirSync(DATA_DIR, { recursive: true }); const tmp = `${TAG_NEEDS_FILE}.tmp`; writeFileSync(tmp, JSON.stringify(tagNeedsSnap)); renameSync(tmp, TAG_NEEDS_FILE); } catch (err) { console.warn('tag needs snapshot save:', err && err.message); }
@@ -13652,7 +13652,7 @@ async function handleApi(req, res, url) {
     const ip = clientIp(req);
     if (!publicRateOk(`tagneeds:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
     const ns = tagNeedsSnap || (db.notify && db.notify.tagNeeds && Array.isArray(db.notify.tagNeeds.rows) ? db.notify.tagNeeds : null);
-    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rows: ns ? ns.rows : [] });
+    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? ns.rows : [] });
   }
   if (p === '/api/public/push/vapid' && method === 'GET') {
     return sendJson(res, 200, { publicKey: vapidKeys ? vapidKeys.publicKey : '' });

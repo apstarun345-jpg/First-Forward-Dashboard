@@ -143,7 +143,7 @@ window.FF = window.FF || {};
       const tls = (P.collectTls ? P.collectTls(agents) : []).filter((t) => !t.direct).map((r) => P.withCalc(r, 'total'));
       const z = () => ({ High: 0, Medium: 0 });
       const c = { gv: { direct: z(), tl: z() }, ff: { direct: z(), tl: z() } };
-      const put = (list, kind) => list.forEach((r) => { const k = r.ch === 'gv' ? 'gv' : 'ff'; if (c[k][kind][r.priority] !== undefined) c[k][kind][r.priority]++; });
+      const put = (list, kind) => list.filter((r) => !P.isIssuing || P.isIssuing(r)).forEach((r) => { const k = r.ch === 'gv' ? 'gv' : 'ff'; if (c[k][kind][r.priority] !== undefined) c[k][kind][r.priority]++; });
       put(direct, 'direct'); put(tls, 'tl');
       return c;
     } catch { return null; }
