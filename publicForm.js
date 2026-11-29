@@ -290,7 +290,12 @@ window.FF = window.FF || {};
         '<button class="btn primary" onclick="location.reload()">↻ Retry</button>')}</div>`;
       return false;
     }
-    try { if (cfg.data && FF.config.apply) FF.config.apply(cfg.data); } catch { /* data mapping optional */ }   // admin wali column mapping (EIR / tabs / GV)
+    try { if (cfg.data && FF.config.apply) FF.config.apply(cfg.data); } catch { /* data mapping optional */ }
+    try {   // 🎯 suggested qty uses the admin's Settings (days / display mode), not the built-in default of 15
+      const f = FF.config.features = FF.config.features || {};
+      if (Number(cfg.suggestDays) > 0) f.suggestDays = Number(cfg.suggestDays);
+      if (cfg.suggestMode) f.suggestMode = cfg.suggestMode;
+    } catch { /* optional */ }   // admin wali column mapping (EIR / tabs / GV)
     if (cfg.brand) { const b = U.$('#brand-name'); if (b) b.textContent = cfg.brand; }
     if (cfg.enabled === false) {
       if (main) main.innerHTML = `<div class="tr-public-wrap">${messageCard('🔒 This form is closed right now',

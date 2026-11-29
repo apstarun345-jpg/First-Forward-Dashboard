@@ -28,3 +28,7 @@ test('v632 agents snapshot is served compressed once with an ETag', () => {
 test('v632 no purple or pink in the Tag Request stylesheet', () => {
   assert.doesNotMatch(read('styles-tagRequest.css'), /#7c3aed|#db2777|#6366f1|#ede9fe|#fce7f3/i);
 });
+test('v635 employee link receives the admin suggestion settings', () => {
+  assert.match(read('server.js'), /suggestDays: Math\.min\(90/);
+  assert.match(read('publicForm.js'), /f\.suggestDays = Number\(cfg\.suggestDays\)/);
+});

@@ -13289,6 +13289,9 @@ async function handleApi(req, res, url) {
       askAddress: cfg.askAddress !== false,
       askCourier: cfg.askCourier !== false,
       repeatDays: repeatDaysOf(cfg),
+      // 🎯 Employee link has no login, so it cannot read Settings — send the admin's suggestion settings with the public config.
+      suggestDays: Math.min(90, Math.max(3, Number(feats().suggestDays) || 15)),
+      suggestMode: ['net', 'gross'].includes(feats().suggestMode) ? feats().suggestMode : 'both',
       couriers: courierList(cfg),
       maxRows: Math.min(150, Math.max(5, Number(cfg.maxRows) || 60)),
       title: shortText(cfg.title, 120) || 'IDFC Agents Tag Request',
