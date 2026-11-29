@@ -82,6 +82,7 @@ FF.pages = FF.pages || {};
     sel: new Set(), filter: { status: 'all', channel: 'both', q: '', fromDate: '', toDate: '', need: 'all' }, sortNeed: false, edit: null, limit: PAGE_ROWS, dview: [],
     // 📦 "sabhi agents ka stock" board — employee link par bhi (search + channel filter + paging)
     stockBoard: { q: '', channel: 'both', limit: 40 },
+    needs: { q: '', channel: 'both', prio: ['urgent', 'high', 'medium'], sort: 'priority', limit: 50, sel: [] },
     sheet: { loaded: false, busy: false, ch: 'ff', gvConfig: null, config: null, fields: null, connected: false, hint: '', publicForm: null }
   };
   // ---- Draft auto-save: browser band / refresh / signal chala jaye to bhara hua form wapas milta hai ----
@@ -1635,10 +1636,12 @@ body.colorful .from-hdr { color: #166534; }
       if (state.view === 'done' && state.done) return renderDone();
       if (state.view === 'requests') return renderPublicEmployeeRequests();
       if (state.view === 'status') return renderStatus();
+      if (state.view === 'needs') return renderNeeds();
       if (state.view === 'scan') return renderScanView();
       return renderForm();
     }
     if (state.view === 'requests') return renderRequests();
+    if (state.view === 'needs') return renderNeeds();
     if (state.view === 'settings' && isAdmin()) return renderSettings();
     return renderForm();
   }
@@ -1651,8 +1654,8 @@ body.colorful .from-hdr { color: #166534; }
     const v = state.view === 'done' ? 'form' : state.view;
     const tab = (id, label) => `<button class="seg-btn ${v === id ? 'on' : ''}" data-tr-view="${id}">${label}</button>`;
     // 🌐 Employee link: sirf Form + Status (Result tab hata diya — system check submit ke saath hota hai)
-    if (isPublic()) return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('requests', '👤 Meri requests')}${tab('status', '🔎 Status')}${tab('scan', '📷 Barcode Scan')}</div>`;
-    return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('requests', isAdmin() ? '📥 Tag Requests' : '📥 Meri requests')}${isAdmin() ? tab('settings', '⚙️ Link & Sheet') : ''}</div>`;
+    if (isPublic()) return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('needs', '🔥 Tag Needs Agents')}${tab('requests', '👤 Meri requests')}${tab('status', '🔎 Status')}${tab('scan', '📷 Barcode Scan')}</div>`;
+    return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('needs', '🔥 Tag Needs Agents')}${tab('requests', isAdmin() ? '📥 Tag Requests' : '📥 Meri requests')}${isAdmin() ? tab('settings', '⚙️ Link & Sheet') : ''}</div>`;
   };
   /** 🎨 v222 — public hero: "Hello, <name>" + Pending / Approved / Dispatched tiles (summary aane par bharte hain). */
   function heroTitle() {
@@ -1736,6 +1739,113 @@ body.colorful .from-hdr { color: #166534; }
     if (!rootEl || !rootEl.isConnected) return;
     if (state.view === 'form') refreshFormMeta();
     else if (state.view === 'requests') refreshMetrics();
+    else if (state.view === 'needs') renderNeeds();
+  }
+
+
+  // ---- 🔥 Tag Needs Agents — agents ranked by dispatch priority (same NEED logic as the admin badges) --------
+  function recNeed(rec) {
+    try { return needFromNumbers(metricNumbers(groupMetrics(rec))); } catch { return { key: 'none', cover: null, rate: 0, need: 0, bumped: false }; }
+  }
+  function needsRows() {
+    const idx = state.index, n = state.needs;
+    if (!idx || !idx.list) return [];
+    const q = norm(n.q), dq = digits(n.q);
+    const prio = new Set(n.prio);
+    const rows = [];
+    idx.list.forEach((a) => {
+      if (a.isTl) return;
+      if (n.channel !== 'both' && a.channel !== n.channel) return;
+      if (q && !(norm(a.name).includes(q) || (dq && digits(a.agentId).includes(dq)) || norm(a.tlName).includes(q))) return;
+      const v = recNeed(a);
+      if (!prio.has(v.key)) return;
+      rows.push({ rec: a, v });
+    });
+    const by = n.sort;
+    rows.sort((x, y) => {
+      if (by === 'need') return num(y.v.need) - num(x.v.need);
+      if (by === 'stock') return num(x.rec.stock) - num(y.rec.stock);
+      if (by === 'mtd') return num(y.rec.cur) - num(x.rec.cur);
+      if (by === 'name') return norm(x.rec.name).localeCompare(norm(y.rec.name));
+      return NEED[x.v.key].rank - NEED[y.v.key].rank || (x.v.cover == null ? 999 : x.v.cover) - (y.v.cover == null ? 999 : y.v.cover) || num(y.rec.cur) - num(x.rec.cur);
+    });
+    return rows;
+  }
+  const needPick = (a) => `agent:${a.channel}:${a.agentId || ''}:${norm(a.name)}`;
+  function needsCountsHtml() {
+    const idx = state.index; const c = { urgent: 0, high: 0, medium: 0, low: 0 }; const ch = state.needs.channel;
+    if (idx && idx.list) idx.list.forEach((a) => { if (a.isTl || (ch !== 'both' && a.channel !== ch)) return; const k = recNeed(a).key; if (c[k] !== undefined) c[k]++; });
+    return c;
+  }
+  function needsHtml() {
+    const n = state.needs, idx = state.index;
+    if (!idx) return '<section class="card"><div class="card-body dim">⏳ Loading agent data…</div></section>';
+    const all = needsRows(), shown = all.slice(0, n.limit), cnt = needsCountsHtml();
+    const chip = (k, label) => `<button type="button" class="chip ${n.channel === k ? 'on' : ''}" data-tr-nd-ch="${k}">${label}</button>`;
+    const pchip = (k) => `<button type="button" class="chip ${n.prio.includes(k) ? 'on' : ''}" data-tr-nd-p="${k}">${NEED[k].label} <span class="count">${fmt(cnt[k])}</span></button>`;
+    const body = shown.map(({ rec: a, v }) => {
+      const key = needPick(a), on = n.sel.includes(key);
+      return `<tr class="tr-nd-row"><td><input type="checkbox" data-tr-nd-sel="${esc(key)}" ${on ? 'checked' : ''} aria-label="Select ${esc(a.name)}"></td>
+        <td class="tr-sb-name"><b>${esc(a.name)}</b>${a.agentId ? ` <small class="dim">#${esc(a.rawId || a.agentId)}</small>` : ''}<small class="dim">${a.tlName ? `TL ${esc(a.tlName)}` : 'Direct'}</small></td>
+        <td><span class="badge ${a.channel === 'gv' ? 'green' : 'blue'}">${a.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</span></td>
+        <td><span class="badge ${NEED[v.key].tone}">${NEED[v.key].label}</span>${v.bumped ? ' <small title="Growth 25%+">📈</small>' : ''}</td>
+        <td class="num"><b>${fmt(num(a.stock))}</b></td><td class="num">${fmt(num(a.cur))}</td>
+        <td class="num">${v.cover == null ? '—' : fmt(v.cover, 1) + ' d'}</td><td class="num"><b>${fmt(num(v.need))}</b></td>
+        <td><button type="button" class="btn small" data-tr-nd-add="${esc(key)}">➕ Add</button></td></tr>`;
+    }).join('');
+    const sortOpt = (k, l) => `<option value="${k}" ${n.sort === k ? 'selected' : ''}>${l}</option>`;
+    return `<section class="card tr-nd"><div class="card-head"><h3>🔥 Tag Needs Agents</h3><div class="card-right dim">Agents ranked by dispatch priority · updated with the latest agent snapshot</div></div>
+      <div class="card-body">
+        <div class="tr-nd-bar"><div class="chips">${chip('both', 'All')}${chip('gv', '🟩 GV')}${chip('ff', '🟦 FF')}</div>
+          <div class="chips">${NEED_ORDER.map(pchip).join('')}</div></div>
+        <div class="tr-nd-bar"><input class="input" data-tr-nd-q placeholder="Search agent / ID / TL…" value="${esc(n.q)}">
+          <select class="input" data-tr-nd-sort aria-label="Sort">${sortOpt('priority', 'Sort: Priority')}${sortOpt('need', 'Sort: Suggested qty')}${sortOpt('stock', 'Sort: Lowest stock')}${sortOpt('mtd', 'Sort: Highest MTD')}${sortOpt('name', 'Sort: Name')}</select></div>
+        <div class="tr-nd-bar tr-nd-act"><b>${fmt(all.length)} agents</b>
+          <button type="button" class="btn small" data-tr-nd-all>Select shown</button><button type="button" class="btn small primary" data-tr-nd-bulk ${n.sel.length ? '' : 'disabled'}>➕ Add ${n.sel.length || ''} selected + suggested qty</button>
+          <button type="button" class="btn small" data-tr-nd-copy>📋 Copy list</button><button type="button" class="btn small" data-tr-nd-csv>⬇ CSV</button></div>
+        ${all.length ? `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th></th><th>Agent</th><th>Channel</th><th>Priority</th><th class="num">Stock</th><th class="num">MTD</th><th class="num">Cover</th><th class="num" title="Run-rate × target days − stock">Suggested</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
+        ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-nd-more>⬇ Show more (${fmt(all.length - shown.length)} left)</button></div>` : ''}` : '<p class="dim small">No agent matches these filters.</p>'}
+      </div></section>`;
+  }
+  function needsText(rows) {
+    return rows.map(({ rec: a, v }) => `${a.channel === 'gv' ? 'GV' : 'FF'} | ${NEED[v.key].label.replace(/^\S+\s/, '')} | ${a.name}${a.agentId ? ' #' + (a.rawId || a.agentId) : ''} | stock ${num(a.stock)} | suggested ${num(v.need)}`).join('\n');
+  }
+  function addNeedAgents(keys, withQty) {
+    let added = 0;
+    keys.forEach((val) => {
+      const rec = state.index && state.index.byKey.get(`${val.split(':')[1]}|${val.split(':')[3]}`);
+      if (!rec || state.rows.some((r) => r.channel === rec.channel && norm(r.name) === norm(rec.name))) return;
+      let row = state.rows.find((r) => !rowHasContent(r));
+      const fresh = !row; if (fresh) { if (state.rows.length >= 40) return; row = newRow(); }
+      if (!applyPick(row, val)) return;
+      if (withQty) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugNet > 0) row.q[c] = String(d.sugNet); });
+      if (fresh) state.rows.push(row);
+      added++;
+    });
+    return added;
+  }
+  function renderNeeds() {
+    const body = bodyEl(); if (!body) return;
+    if (!state.index) { initIndex(); }
+    const keep = body.querySelector('[data-tr-nd-q]') === document.activeElement;
+    body.innerHTML = needsHtml();
+    const n = state.needs, re = () => renderNeeds();
+    body.querySelectorAll('[data-tr-nd-ch]').forEach((b) => { b.onclick = () => { n.channel = b.dataset.trNdCh; n.limit = 50; re(); }; });
+    body.querySelectorAll('[data-tr-nd-p]').forEach((b) => { b.onclick = () => { const k = b.dataset.trNdP; n.prio = n.prio.includes(k) ? n.prio.filter((x) => x !== k) : [...n.prio, k]; n.limit = 50; re(); }; });
+    const q = body.querySelector('[data-tr-nd-q]'); if (q) { q.oninput = () => { n.q = q.value; clearTimeout(renderNeeds.t); renderNeeds.t = setTimeout(re, 250); }; if (keep) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+    const so = body.querySelector('[data-tr-nd-sort]'); if (so) so.onchange = () => { n.sort = so.value; re(); };
+    body.querySelectorAll('[data-tr-nd-sel]').forEach((c) => { c.onchange = () => { const k = c.dataset.trNdSel; n.sel = c.checked ? [...new Set([...n.sel, k])] : n.sel.filter((x) => x !== k); re(); }; });
+    const more = body.querySelector('[data-tr-nd-more]'); if (more) more.onclick = () => { n.limit += 50; re(); };
+    const sa = body.querySelector('[data-tr-nd-all]'); if (sa) sa.onclick = () => { n.sel = [...new Set([...n.sel, ...needsRows().slice(0, n.limit).map((r) => needPick(r.rec))])]; re(); };
+    const go = (keys, qty) => { const k = addNeedAgents(keys, qty); if (!k) { U.toast('Already in your request', 'warn'); return; } n.sel = n.sel.filter((x) => !keys.includes(x)); state.view = 'form'; renderRoot(); U.toast(`${k} agent${k === 1 ? '' : 's'} added to your request`, 'ok'); };
+    body.querySelectorAll('[data-tr-nd-add]').forEach((b) => { b.onclick = () => go([b.dataset.trNdAdd], true); });
+    const bulk = body.querySelector('[data-tr-nd-bulk]'); if (bulk) bulk.onclick = () => go(n.sel.slice(), true);
+    const cp = body.querySelector('[data-tr-nd-copy]'); if (cp) cp.onclick = () => U.copyText(needsText(needsRows())).then((ok) => U.toast(ok ? '📋 List copied' : 'Copy failed', ok ? 'ok' : 'err'));
+    const cs = body.querySelector('[data-tr-nd-csv]'); if (cs) cs.onclick = () => {
+      const rows = needsRows(); const cell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const out = ['Channel,Priority,Agent,Agent ID,TL,Stock,MTD,Cover days,Suggested'].concat(rows.map(({ rec: a, v }) => [a.channel.toUpperCase(), NEED[v.key].label.replace(/^\S+\s/, ''), a.name, a.rawId || a.agentId, a.tlName, num(a.stock), num(a.cur), v.cover == null ? '' : v.cover.toFixed(1), num(v.need)].map(cell).join(','))).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = 'tag-needs-agents.csv'; document.body.appendChild(a); a.click(); a.remove();
+    };
   }
 
   // ---- 📝 form ----------------------------------------------------------------------------------------

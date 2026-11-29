@@ -187,6 +187,9 @@ window.FF = window.FF || {};
 
   const bound = new WeakSet();
   let cache = null;   // {at, html} — Home baar-baar paint kare to dobara calculate nahi
+  let lastHtml = '';  // last good paint — Home repaint hone par turant dikhta hai (kabhi khaali nahi)
+  let seq = 0;        // sirf latest mount result likhta hai
+  const homeEl = () => document.getElementById('home-smart');
   /** Home ke #home-smart me mount (har paint par dobara safe). */
   async function mount(el) {
     if (!el) return;
@@ -200,14 +203,24 @@ window.FF = window.FF || {};
         cache = null;
       });
     }
+    const my = ++seq;
     if (cache && Date.now() - cache.at < 60e3) { el.innerHTML = cache.html; payMount(el); cmpMount(el); return; }
-    el.innerHTML = shell('<div class="sc-chip"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="dim small">loading…</span></div></div>', '', 'loading data…');
-    try { await Promise.allSettled([G && G.need && G.need('master'), S && S.need && S.need('daily')]); } catch { /* ignore */ }
-    const alerts = alertsHtml(alertsAll());
-    const counts = await dispatchCounts();
-    const html = shell(counts ? dispatchHtml(counts) : '', alerts, 'GV + FF · live');
-    if (counts) cache = { at: Date.now(), html };
-    if (el.isConnected) { el.innerHTML = html; payMount(el); cmpMount(el); }
+    el.innerHTML = lastHtml || shell('<div class="sc-chip"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="dim small">loading…</span></div></div>', '', 'loading data…');
+    if (lastHtml) { payMount(el); cmpMount(el); }
+    let html = '';
+    try {
+      try { await Promise.allSettled([G && G.need && G.need('master'), S && S.need && S.need('daily')]); } catch { /* ignore */ }
+      const alerts = alertsHtml(alertsAll());
+      const counts = await dispatchCounts();
+      html = shell(counts ? dispatchHtml(counts) : '', alerts, 'GV + FF · live');
+      if (counts) cache = { at: Date.now(), html };
+      lastHtml = html;
+    } catch {
+      html = lastHtml || shell('', '<div class="sc-ok">Smart notifications could not load — reopen Home to retry</div>', '');
+    }
+    if (my !== seq) return;                       // naya mount chal raha hai — wahi likhega
+    const tgt = el.isConnected ? el : homeEl();   // Home repaint ho gaya ho to naye node par likho
+    if (tgt) { tgt.innerHTML = html; payMount(tgt); cmpMount(tgt); }
   }
   /** 💰 v3.125.254 — FNF payout status chips (Hold / Account details missing / Processing / Negative / Paid …).
    *  Admin only / payout permission. Click = rangeen table + CSV (payslip.js). */
