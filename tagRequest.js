@@ -82,7 +82,7 @@ FF.pages = FF.pages || {};
     sel: new Set(), filter: { status: 'all', channel: 'both', q: '', fromDate: '', toDate: '', need: 'all' }, sortNeed: false, edit: null, limit: PAGE_ROWS, dview: [],
     // 📦 "sabhi agents ka stock" board — employee link par bhi (search + channel filter + paging)
     stockBoard: { q: '', channel: 'both', limit: 40 },
-    needs: { channel: 'both', prio: ['High', 'Medium'], limit: 50, sel: [] },
+    needs: { channel: 'both', prio: ['High', 'Medium'], limit: 50, sel: [], rows: null, at: 0, loading: false },
     sheet: { loaded: false, busy: false, ch: 'ff', gvConfig: null, config: null, fields: null, connected: false, hint: '', publicForm: null }
   };
   // ---- Draft auto-save: browser band / refresh / signal chala jaye to bhara hua form wapas milta hai ----
@@ -1745,65 +1745,96 @@ body.colorful .from-hdr { color: #166534; }
 
 
   // ---- 🔥 Tag Needs Agents — agents ranked by dispatch priority (same NEED logic as the admin badges) --------
-  function recNeed(a) {
+  const NEEDS_URL = '/api/public/tag-request/needs';
+  /** Dispatch Planner rows → Direct agents + TLs (not TL-managed agents) with High / Medium priority. Admin session only. */
+  async function buildNeedsFromPlanner() {
+    const L = FF.lazy;
+    if (L && L.ensure && !(FF.dispatchPlanner && FF.pages.performance)) { try { await L.ensure('dispatchPlan'); } catch { /* optional */ } }
+    const P = FF.dispatchPlanner; if (!P || !P.collectAgents || !P.withCalc) return null;
+    const S = FF.store, G = FF.gv;
+    const jobs = [];
+    if (FF.pages.performance && FF.pages.performance.ensureLoaded) jobs.push(FF.pages.performance.ensureLoaded());
+    if (S && S.need) { jobs.push(S.need('daily')); jobs.push(S.need('agentClass')); }
+    if (G && G.need) jobs.push(G.need('report'));
+    await Promise.allSettled(jobs);
+    const agents = P.collectAgents();
+    if (!agents.length) return null;
+    const direct = agents.filter((a) => a.direct).map((r) => P.withCalc(r, 'total'));
+    const tls = (P.collectTls ? P.collectTls(agents) : []).filter((t) => !t.direct).map((r) => P.withCalc(r, 'total'));
+    const out = [];
+    const put = (r, kind) => {
+      if (r.priority !== 'High' && r.priority !== 'Medium') return;
+      out.push({ ch: r.ch === 'gv' ? 'gv' : 'ff', kind, name: r.name, id: kind === 'agent' ? r.id : (r.id || ''), agents: r.agents || 0, priority: r.priority, stock: num(r.stock && r.stock.total), cover: r.cover, need: num(r.net), mtd: num(r.cur && r.cur.total) });
+    };
+    direct.forEach((r) => put(r, 'agent')); tls.forEach((r) => put(r, 'tl'));
+    return out;
+  }
+  async function loadNeeds(force) {
+    const n = state.needs;
+    if (n.loading) return;
+    n.loading = true;
     try {
-      const rec = (state.index && state.index.byKey.get(a.key)) || a;
-      return needFromNumbers(metricNumbers(groupMetrics(rec)));
-    } catch { return { key: 'none', cover: null, rate: 0, need: 0, bumped: false }; }
+      const res = await fetch(NEEDS_URL, { credentials: 'same-origin' });
+      const j = await res.json().catch(() => null);
+      if (j && j.ok) { n.rows = j.rows || []; n.at = Number(j.at) || 0; }
+    } catch { /* offline */ }
+    n.loading = false;
+    if (n.rows == null) n.rows = [];
+    if (rootEl && rootEl.isConnected && state.view === 'needs') renderNeeds();
+    // Admin session: keep the shared list fresh (once it is older than 6 hours), then repaint.
+    if (!isPublic() && isAdmin() && (force || !n.at || Date.now() - n.at > 6 * 3600e3)) {
+      try {
+        const rows = await buildNeedsFromPlanner();
+        if (rows) {
+          const res2 = await fetch('/api/tag-request/needs-snapshot', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows, ready: true }) });
+          const j2 = await res2.json().catch(() => null);
+          if (j2 && j2.ok) { n.rows = rows; n.at = j2.at; if (rootEl && rootEl.isConnected && state.view === 'needs') renderNeeds(); }
+        }
+      } catch { /* optional */ }
+    }
   }
-  /** Home / Planner tiers: High = Urgent + High, Medium. */
-  const tierOf = (key) => (key === 'urgent' || key === 'high' ? 'High' : key === 'medium' ? 'Medium' : '');
   function needsRows() {
-    const idx = state.index, n = state.needs;
-    if (!idx || !idx.list) return [];
-    const prio = new Set(n.prio);
-    const rows = [];
-    idx.list.forEach((a) => {
-      if (a.isTl) return;
-      if (n.channel !== 'both' && a.channel !== n.channel) return;
-      const v = recNeed(a), tier = tierOf(v.key);
-      if (!tier || !prio.has(tier)) return;
-      rows.push({ rec: a, v, tier });
-    });
-    rows.sort((x, y) => (x.tier === y.tier ? 0 : x.tier === 'High' ? -1 : 1) || (x.v.cover == null ? 999 : x.v.cover) - (y.v.cover == null ? 999 : y.v.cover) || num(y.rec.cur) - num(x.rec.cur));
-    return rows;
+    const n = state.needs, prio = new Set(n.prio);
+    return (n.rows || []).filter((r) => (n.channel === 'both' || r.ch === n.channel) && prio.has(r.priority))
+      .sort((x, y) => (x.priority === y.priority ? 0 : x.priority === 'High' ? -1 : 1) || (x.cover == null ? 999 : x.cover) - (y.cover == null ? 999 : y.cover) || y.mtd - x.mtd);
   }
-  const needPick = (a) => `agent:${a.channel}:${a.agentId || ''}:${norm(a.name)}`;
+  const needKey = (r) => `agent:${r.ch}:${digits(r.id)}:${norm(r.name)}`;
   function needsCounts() {
-    const idx = state.index; const c = { High: 0, Medium: 0 }; const ch = state.needs.channel;
-    if (idx && idx.list) idx.list.forEach((a) => { if (a.isTl || (ch !== 'both' && a.channel !== ch)) return; const t = tierOf(recNeed(a).key); if (t) c[t]++; });
+    const c = { High: 0, Medium: 0 }, ch = state.needs.channel;
+    (state.needs.rows || []).forEach((r) => { if (ch === 'both' || r.ch === ch) c[r.priority]++; });
     return c;
   }
   function needsHtml() {
-    const n = state.needs, idx = state.index;
-    if (!idx) return '<section class="card"><div class="card-body dim">⏳ Loading agent data…</div></section>';
+    const n = state.needs;
+    if (n.rows == null) return '<section class="card"><div class="card-body dim">⏳ Loading priority list…</div></section>';
     const all = needsRows(), shown = all.slice(0, n.limit), cnt = needsCounts();
     const chip = (k, label) => `<button type="button" class="chip ${n.channel === k ? 'on' : ''}" data-tr-nd-ch="${k}">${label}</button>`;
     const pchip = (k, label) => `<button type="button" class="chip ${n.prio.includes(k) ? 'on' : ''}" data-tr-nd-p="${k}">${label} <span class="count">${fmt(cnt[k])}</span></button>`;
-    const body = shown.map(({ rec: a, v, tier }) => {
-      const key = needPick(a), on = n.sel.includes(key);
-      return `<tr class="tr-nd-row"><td><input type="checkbox" data-tr-nd-sel="${esc(key)}" ${on ? 'checked' : ''} aria-label="Select ${esc(a.name)}"></td>
-        <td class="tr-sb-name"><b>${esc(a.name)}</b><small class="dim">${a.tlName ? `TL ${esc(a.tlName)}` : 'Direct'}</small></td>
-        <td class="mono">${esc(a.rawId || a.agentId || '—')}</td>
-        <td><span class="badge ${a.channel === 'gv' ? 'green' : 'blue'}">${a.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</span></td>
-        <td><span class="badge ${tier === 'High' ? 'red' : 'amber'}">${tier === 'High' ? '🔴 High' : '🟡 Medium'}</span></td>
-        <td class="num"><b>${fmt(num(a.stock))}</b></td>
-        <td class="num">${v.cover == null ? '—' : fmt(v.cover, 1) + ' d'}</td><td class="num"><b>${fmt(num(v.need))}</b></td>
-        <td><button type="button" class="btn small" data-tr-nd-add="${esc(key)}">➕ Add</button></td></tr>`;
+    const body = shown.map((r) => {
+      const key = needKey(r), on = n.sel.includes(key), tl = r.kind === 'tl';
+      return `<tr class="tr-nd-row"><td>${tl ? '' : `<input type="checkbox" data-tr-nd-sel="${esc(key)}" ${on ? 'checked' : ''} aria-label="Select ${esc(r.name)}">`}</td>
+        <td class="tr-sb-name"><b>${esc(r.name)}</b><small class="dim">${tl ? `TL · ${fmt(r.agents)} agents` : 'Direct agent'}</small></td>
+        <td class="mono">${esc(r.id || '—')}</td>
+        <td><span class="badge ${r.ch === 'gv' ? 'green' : 'blue'}">${r.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</span></td>
+        <td><span class="badge ${r.priority === 'High' ? 'red' : 'amber'}">${r.priority === 'High' ? '🔴 High' : '🟡 Medium'}</span></td>
+        <td class="num"><b>${fmt(r.stock)}</b></td>
+        <td class="num">${r.cover == null ? '—' : fmt(r.cover, 1) + ' d'}</td><td class="num"><b>${fmt(r.need)}</b></td>
+        <td>${tl ? '' : `<button type="button" class="btn small" data-tr-nd-add="${esc(key)}">➕ Add</button>`}</td></tr>`;
     }).join('');
-    return `<section class="card tr-nd"><div class="card-head"><h3>🔥 Tag Needs Agents</h3><div class="card-right dim">High and Medium dispatch-priority agents · same rule as the Dispatch Planner</div></div>
+    const when = n.at ? new Date(n.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '';
+    return `<section class="card tr-nd"><div class="card-head"><h3>🔥 Tag Needs Agents</h3><div class="card-right dim">Direct agents and TLs with High / Medium priority · from the Dispatch Planner${when ? ` · updated ${esc(when)}` : ''}</div></div>
       <div class="card-body">
         <div class="tr-nd-bar"><div class="chips">${chip('both', 'All')}${chip('gv', '🟩 GV')}${chip('ff', '🟦 FF')}</div>
           <div class="chips">${pchip('High', '🔴 High')}${pchip('Medium', '🟡 Medium')}</div></div>
-        <div class="tr-nd-bar tr-nd-act"><b>${fmt(all.length)} agents</b>
+        <div class="tr-nd-bar tr-nd-act"><b>${fmt(all.length)} rows</b>
           <button type="button" class="btn small" data-tr-nd-all>Select shown</button><button type="button" class="btn small primary" data-tr-nd-bulk ${n.sel.length ? '' : 'disabled'}>➕ Add ${n.sel.length || ''} selected + suggested qty</button>
           <button type="button" class="btn small" data-tr-nd-copy>📋 Copy list</button><button type="button" class="btn small" data-tr-nd-csv>⬇ CSV</button></div>
-        ${all.length ? `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th></th><th>Agent name</th><th>Agent ID</th><th>Channel</th><th>Priority</th><th class="num">Stock</th><th class="num">Cover</th><th class="num" title="Run-rate × target days − stock">Suggested</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
-        ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-nd-more>⬇ Show more (${fmt(all.length - shown.length)} left)</button></div>` : ''}` : '<p class="dim small">No High / Medium priority agents for this filter.</p>'}
+        ${all.length ? `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th></th><th>Name</th><th>ID</th><th>Channel</th><th>Priority</th><th class="num">Stock</th><th class="num">Cover</th><th class="num" title="Run-rate × target days − stock">Suggested</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
+        ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-nd-more>⬇ Show more (${fmt(all.length - shown.length)} left)</button></div>` : ''}` : `<p class="dim small">${(n.rows || []).length ? 'No High / Medium rows for this filter.' : 'The priority list is not ready yet — it is refreshed when an admin opens the dashboard.'}</p>`}
       </div></section>`;
   }
   function needsText(rows) {
-    return rows.map(({ rec: a, v, tier }) => `${a.channel === 'gv' ? 'GV' : 'FF'} | ${tier} | ${a.name} | ID ${a.rawId || a.agentId || '-'} | stock ${num(a.stock)} | suggested ${num(v.need)}`).join('\n');
+    return rows.map((r) => `${r.ch === 'gv' ? 'GV' : 'FF'} | ${r.priority} | ${r.name} | ID ${r.id || '-'}${r.kind === 'tl' ? ' | TL' : ''} | stock ${fmt(r.stock)} | suggested ${fmt(r.need)}`).join('\n');
   }
   function addNeedAgents(keys, withQty) {
     let added = 0;
@@ -1822,20 +1853,21 @@ body.colorful .from-hdr { color: #166534; }
   function renderNeeds() {
     const body = bodyEl(); if (!body) return;
     if (!state.index) { initIndex(); }
+    if (state.needs.rows == null && !state.needs.loading) loadNeeds();
     body.innerHTML = needsHtml();
     const n = state.needs, re = () => renderNeeds();
     body.querySelectorAll('[data-tr-nd-ch]').forEach((b) => { b.onclick = () => { n.channel = b.dataset.trNdCh; n.limit = 50; re(); }; });
     body.querySelectorAll('[data-tr-nd-p]').forEach((b) => { b.onclick = () => { const k = b.dataset.trNdP; n.prio = n.prio.includes(k) ? n.prio.filter((x) => x !== k) : [...n.prio, k]; n.limit = 50; re(); }; });
     body.querySelectorAll('[data-tr-nd-sel]').forEach((c) => { c.onchange = () => { const k = c.dataset.trNdSel; n.sel = c.checked ? [...new Set([...n.sel, k])] : n.sel.filter((x) => x !== k); re(); }; });
     const more = body.querySelector('[data-tr-nd-more]'); if (more) more.onclick = () => { n.limit += 50; re(); };
-    const sa = body.querySelector('[data-tr-nd-all]'); if (sa) sa.onclick = () => { n.sel = [...new Set([...n.sel, ...needsRows().slice(0, n.limit).map((r) => needPick(r.rec))])]; re(); };
+    const sa = body.querySelector('[data-tr-nd-all]'); if (sa) sa.onclick = () => { n.sel = [...new Set([...n.sel, ...needsRows().slice(0, n.limit).filter((r) => r.kind !== 'tl').map(needKey)])]; re(); };
     const go = (keys, qty) => { const k = addNeedAgents(keys, qty); if (!k) { U.toast('Already in your request', 'warn'); return; } n.sel = n.sel.filter((x) => !keys.includes(x)); state.view = 'form'; renderRoot(); U.toast(`${k} agent${k === 1 ? '' : 's'} added to your request`, 'ok'); };
     body.querySelectorAll('[data-tr-nd-add]').forEach((b) => { b.onclick = () => go([b.dataset.trNdAdd], true); });
     const bulk = body.querySelector('[data-tr-nd-bulk]'); if (bulk) bulk.onclick = () => go(n.sel.slice(), true);
     const cp = body.querySelector('[data-tr-nd-copy]'); if (cp) cp.onclick = () => U.copyText(needsText(needsRows())).then((ok) => U.toast(ok ? '📋 List copied' : 'Copy failed', ok ? 'ok' : 'err'));
     const cs = body.querySelector('[data-tr-nd-csv]'); if (cs) cs.onclick = () => {
       const rows = needsRows(); const cell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-      const out = ['Channel,Priority,Agent,Agent ID,TL,Stock,MTD,Cover days,Suggested'].concat(rows.map(({ rec: a, v, tier }) => [a.channel.toUpperCase(), tier, a.name, a.rawId || a.agentId, a.tlName, num(a.stock), num(a.cur), v.cover == null ? '' : v.cover.toFixed(1), num(v.need)].map(cell).join(','))).join('\n');
+      const out = ['Channel,Type,Priority,Name,ID,Agents,Stock,MTD,Cover days,Suggested'].concat(rows.map((r) => [r.ch.toUpperCase(), r.kind === 'tl' ? 'TL' : 'Direct agent', r.priority, r.name, r.id, r.kind === 'tl' ? r.agents : '', r.stock, r.mtd, r.cover == null ? '' : r.cover, r.need].map(cell).join(','))).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = 'tag-needs-agents.csv'; document.body.appendChild(a); a.click(); a.remove();
     };
   }
@@ -5322,6 +5354,7 @@ body.colorful .from-hdr { color: #166534; }
     warmSnapshot: async () => {
       try {
         if (isPublic() || !isAdmin()) return;
+        loadNeeds(false);   // refresh the shared High/Medium priority list (Direct agents + TLs) from the Dispatch Planner
         const snap = await loadSnapshot();
         if (snap && !snapStale(snap.at)) return;
         await buildIndex(true, true);

@@ -511,3 +511,7 @@ html[data-theme="dark"] .tr-qstep { background: #12263f; color: #7dd3fc; -webkit
 .tr-nd-act b { margin-right: auto; }
 .tr-nd-row td { vertical-align: middle; }
 @media (max-width: 640px) { .tr-nd-bar .btn { flex: 1 1 45%; } }
+/* Tag Needs Agents — plain navy header (no multi-colour table headers) */
+.tr-nd .tbl thead tr, .tr-nd .tbl thead th, .tr-nd .tbl thead th:nth-child(n) {
+  background: #0f2a4a !important; background-image: none !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; border-color: #0f2a4a !important;
+}

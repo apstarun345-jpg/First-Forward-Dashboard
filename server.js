@@ -128,6 +128,20 @@ const MAX_BODY = 6 * 1024 * 1024; // settings may carry two base64 images
 /** 🏷️ Tag Request — agents (FF + GV) ka daily snapshot: form turant khule, 9 baje ke baad pehla login-user / admin refresh karke save kare. */
 const TAG_AGENTS_FILE = path.join(DATA_DIR, 'tag-agents-snapshot.json');
 let tagAgentsSnap = null;
+// Dispatch-priority list (Direct agents + TLs, High/Medium) built from the Dispatch Planner by an admin session; served to the employee link.
+const TAG_NEEDS_FILE = path.join(DATA_DIR, 'tag-needs-snapshot.json');
+let tagNeedsSnap = null;
+try { if (existsSync(TAG_NEEDS_FILE)) { const j = JSON.parse(readFileSync(TAG_NEEDS_FILE, 'utf8')); if (j && Array.isArray(j.rows)) tagNeedsSnap = j; } } catch { tagNeedsSnap = null; }
+function cleanTagNeedRows(rows) {
+  if (!Array.isArray(rows)) return null;
+  const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const nn = (v) => { const x = Number(v); return Number.isFinite(x) ? Math.round(x * 10) / 10 : 0; };
+  return rows.slice(0, 3000).map((r) => ({
+    ch: r && r.ch === 'gv' ? 'gv' : 'ff', kind: r && r.kind === 'tl' ? 'tl' : 'agent', name: str(r && r.name, 120), id: str(r && r.id, 40),
+    agents: Math.max(0, Math.round(nn(r && r.agents))), priority: r && r.priority === 'High' ? 'High' : 'Medium',
+    stock: nn(r && r.stock), cover: r && r.cover != null && Number.isFinite(Number(r.cover)) ? nn(r.cover) : null, need: Math.max(0, Math.round(nn(r && r.need))), mtd: nn(r && r.mtd)
+  })).filter((r) => r.name);
+}
 try { if (existsSync(TAG_AGENTS_FILE)) { const j = JSON.parse(readFileSync(TAG_AGENTS_FILE, 'utf8')); if (j && Array.isArray(j.recs)) tagAgentsSnap = j; } } catch { tagAgentsSnap = null; }
 function cleanTagAgentRecs(list) {
   if (!Array.isArray(list) || list.length > 12000) return null;
@@ -12523,6 +12537,16 @@ async function handleApi(req, res, url) {
     logAudit(user, 'tag_agents_snapshot', { note: `${recs.length} agents${force ? ' (force)' : ''}`, ip });
     return sendJson(res, 200, { ok: true, at: snap.at, n: recs.length });
   }
+  if (p === '/api/tag-request/needs-snapshot' && method === 'POST') {
+    if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
+    if (!publicRateOk(`tagneedssave:${user.username}:${clientIp(req)}`, 20, 10 * 60e3)) throw new HttpError(429, 'Too many refreshes — wait a few minutes.');
+    const body = await readBody(req);
+    const rows = cleanTagNeedRows(body.rows);
+    if (!rows || !body.ready) throw new HttpError(400, 'Priority list incomplete — not saved.');
+    tagNeedsSnap = { at: Date.now(), by: user.name || user.username || '', rows };
+    try { mkdirSync(DATA_DIR, { recursive: true }); const tmp = `${TAG_NEEDS_FILE}.tmp`; writeFileSync(tmp, JSON.stringify(tagNeedsSnap)); renameSync(tmp, TAG_NEEDS_FILE); } catch (err) { console.warn('tag needs snapshot save:', err && err.message); }
+    return sendJson(res, 200, { ok: true, at: tagNeedsSnap.at, n: rows.length });
+  }
   if (p === '/api/tag-requests' && method === 'POST') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
     const body = await readBody(req);
@@ -13621,6 +13645,11 @@ async function handleApi(req, res, url) {
     const ip = clientIp(req);
     if (!publicRateOk(`tagagents:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
     return sendTagAgentsSnapshot(req, res);
+  }
+  if (p === '/api/public/tag-request/needs' && method === 'GET') {
+    const ip = clientIp(req);
+    if (!publicRateOk(`tagneeds:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
+    return sendJson(res, 200, { ok: true, at: tagNeedsSnap ? tagNeedsSnap.at : 0, rows: tagNeedsSnap ? tagNeedsSnap.rows : [] });
   }
   if (p === '/api/public/push/vapid' && method === 'GET') {
     return sendJson(res, 200, { publicKey: vapidKeys ? vapidKeys.publicKey : '' });
