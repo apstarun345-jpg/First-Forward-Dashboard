@@ -2212,73 +2212,92 @@ FF.pages = FF.pages || {};
       paintLive();
     });
 
-    const daily = await dailyP;
-    if (!root.isConnected) return;
-    const st = streams(daily || [], liveRows, liveSourceReady);
-    const ctx = monthContext(st.rows);
-    const sf = { rows: st.rows, ff: st.ff, gv: st.gv };
-    const sc = M.summary(st.rows, ctx.curKey);
-    ui.ready = true; ui.daily = M.eirOnlyDaily(daily || []); ui.sf = sf; homeRows = { rows: sf.rows, at: Date.now(), get ctx() { return ui.ctx; } }; ui.ctx = ctx; ui.sc = sc; ui.liveToday = st.gvLiveAdded;
     // v3.125.506 — har bhaari paint alag task me: pehla card turant dikhe, click par poora ~0.2 s ek saath screen na ruke.
     const brk = () => new Promise((r) => setTimeout(r, 0));
     const stageT = (name, fn) => { const t0 = performance.now(); try { fn(); } finally { try { (window.__homeStages = window.__homeStages || []).push([name, Math.round(performance.now() - t0)]); } catch { /* diag only */ } } };
-    await brk(); if (!root.isConnected) return;
-    stageT('paintMonth', paintMonth);
-    await brk(); if (!root.isConnected) return;
-    stageT('paintLive', paintLive);   // Expected Today ab EIR weekdays se
-    await brk(); if (!root.isConnected) return;
-    stageT('paintTargetAchievement', paintTargetAchievement);
-    await brk(); if (!root.isConnected) return;
-    stageT('paintPulse', () => paintPulse());
-    await brk(); if (!root.isConnected) return;
-    stageT('paintCharts', paintCharts);
-    await brk(); if (!root.isConnected) return;
-    homeReveal();   // upar ka poora data ready → ek saath dikhao; stock neeche chupchap patch hota hai
+    // ⚡ Home reveal on the FAST path: GV live + hero + Today's work / Smart Notification Center
+    //    show instantly on refresh/open. The heavy 30-day history (dailyP) and stock patch in below —
+    //    the whole dashboard is never held behind the slow history (pehle dailyP pe reveal rukta tha,
+    //    isliye refresh par poora Home dikhne me dheer der lagti thi / sections khaali reh jaate the).
+    let sf = null;
+    let dailyReadyResolve;
+    const dailyReady = new Promise((resolve) => { dailyReadyResolve = resolve; });
+    Promise.allSettled([liveP, feedP]).then(() => { if (root.isConnected) homeReveal(); }).catch(() => {});
+    // History-dependent sections (month KPIs · charts · expected-today · summary) paint when the
+    //    30-day history resolves — after the fast reveal, so they patch in without blocking the page.
+    (async () => {
+      try {
+        const daily = await dailyP;
+        if (!root.isConnected) { dailyReadyResolve(); return; }
+        const st = streams(daily || [], liveRows, liveSourceReady);
+        const ctx = monthContext(st.rows);
+        sf = { rows: st.rows, ff: st.ff, gv: st.gv };
+        const sc = M.summary(st.rows, ctx.curKey);
+        ui.ready = true; ui.daily = M.eirOnlyDaily(daily || []); ui.sf = sf; homeRows = { rows: sf.rows, at: Date.now(), get ctx() { return ui.ctx; } }; ui.ctx = ctx; ui.sc = sc; ui.liveToday = st.gvLiveAdded;
+        await brk(); if (!root.isConnected) { dailyReadyResolve(); return; }
+        stageT('paintMonth', paintMonth);
+        await brk(); if (!root.isConnected) return;
+        stageT('paintLive', paintLive);   // Expected Today ab EIR weekdays se
+        await brk(); if (!root.isConnected) return;
+        stageT('paintTargetAchievement', paintTargetAchievement);
+        await brk(); if (!root.isConnected) return;
+        stageT('paintPulse', () => paintPulse());
+        await brk(); if (!root.isConnected) return;
+        stageT('paintCharts', paintCharts);
+        await brk(); if (!root.isConnected) return;
+        homeReveal();   // history ready → month/charts bhar chuke (reveal idempotent hai)
+      } catch { /* history optional — fast reveal ke baad patch hota rehta hai */ } finally { dailyReadyResolve(); }
+    })();
     // ---- 📦 Stock (FF = StockDataa · GV = Tag Assignment) ----------------------------------------
-    const [stockR, gvStockR] = await Promise.all([stockP, gvStockP]);
-    if (!root.isConnected || !stockMount) { homeReveal(); return; }
-    const ffStockRows = stockR ? (F() ? F().stock(stockR, { src: 'ff' }) : stockR) : [];
-    const ffStock = {
-      total: sumN(ffStockRows),
-      vc4: sumN(ffStockRows.filter((r) => r.group === 'VC4')),
-      comm: sumN(ffStockRows.filter((r) => r.group !== 'VC4')),
-      byCls: clsTotals(ffStockRows),
-      rows: (() => {
-        const byTl = new Map();
-        for (const r of ffStockRows) byTl.set(r.tlName || '—', (byTl.get(r.tlName || '—') || 0) + (Number(r.n) || 0));
-        return [...byTl.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
-      })()
-    };
-    const gvStockRows = gvStockR || [];
-    const gvStock = {
-      total: sumN(gvStockRows),
-      vc4: sumN(gvStockRows.filter((r) => r.group === 'VC4')),
-      comm: sumN(gvStockRows.filter((r) => r.group !== 'VC4')),
-      byCls: clsTotals(gvStockRows),
-      rows: []
-    };
-    // A failed / half-loaded stock sheet must never be painted as "0" (that also made Dispatch Priority look wrong).
-    const stockBad = (canFf && (!stockR || !(ffStock.total > 0))) || (canGv && (!gvStockR || !(gvStock.total > 0)));
-    if (stockBad) {
-      stageT('stockHtml', () => {
-        stockMount.innerHTML = `<div class="card hm-stock-wait"><div class="card-body"><b>⏳ Stock data is loading…</b> <span class="dim small">The stock sheet did not answer yet. Retrying automatically.</span> <button type="button" class="btn small" data-hm-stock-retry>Retry now</button></div></div>`;
-        const go = () => { try { if (FF.store && FF.store.retryNow) FF.store.retryNow(); } catch { /* optional */ } try { (FF.app.softRender || FF.app.renderCurrent)(); } catch { /* optional */ } };
-        const btn = stockMount.querySelector('[data-hm-stock-retry]'); if (btn) btn.onclick = go;
-        const tries = (ui.stockTries = (ui.stockTries || 0) + 1);
-        if (tries <= 6) { clearTimeout(ui.stockTimer); ui.stockTimer = setTimeout(() => { if (root.isConnected) go(); }, Math.min(45e3, 6e3 * tries)); }
-      });
-      ui.stock = null; await brk(); if (!root.isConnected) return;
-    } else {
-      ui.stockTries = 0;
-      stageT('stockHtml', () => { stockMount.innerHTML = stockHtml(ffStock, gvStock, sf); });
-      ui.stock = { ff: ffStock, gv: gvStock }; await brk(); if (!root.isConnected) return;
-    }
-    stageT('paintSummary', () => { try { paintSummary(); } catch { /* optional */ } });
-    await brk(); if (!root.isConnected) return;
-    stageT('mountGvOnly+OffDisp', () => { mountGvOnly(stockMount); mountOffDisp(stockMount); });
-    await brk(); if (!root.isConnected) return;
-    stageT('paintPulse2', () => paintPulse({ total: ffStock.total + gvStock.total }));
-    homeReveal();
+    (async () => {
+      try {
+        const [stockR, gvStockR] = await Promise.all([stockP, gvStockP]);
+        await dailyReady;   // stock "cover din" ke liye issuance rate (sf) chahiye — daily se milne par paint
+        if (!root.isConnected || !stockMount) { homeReveal(); return; }
+        const ffStockRows = stockR ? (F() ? F().stock(stockR, { src: 'ff' }) : stockR) : [];
+        const ffStock = {
+          total: sumN(ffStockRows),
+          vc4: sumN(ffStockRows.filter((r) => r.group === 'VC4')),
+          comm: sumN(ffStockRows.filter((r) => r.group !== 'VC4')),
+          byCls: clsTotals(ffStockRows),
+          rows: (() => {
+            const byTl = new Map();
+            for (const r of ffStockRows) byTl.set(r.tlName || '—', (byTl.get(r.tlName || '—') || 0) + (Number(r.n) || 0));
+            return [...byTl.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
+          })()
+        };
+        const gvStockRows = gvStockR || [];
+        const gvStock = {
+          total: sumN(gvStockRows),
+          vc4: sumN(gvStockRows.filter((r) => r.group === 'VC4')),
+          comm: sumN(gvStockRows.filter((r) => r.group !== 'VC4')),
+          byCls: clsTotals(gvStockRows),
+          rows: []
+        };
+        // A failed / half-loaded stock sheet must never be painted as "0" (that also made Dispatch Priority look wrong).
+        const stockBad = (canFf && (!stockR || !(ffStock.total > 0))) || (canGv && (!gvStockR || !(gvStock.total > 0)));
+        if (stockBad) {
+          stageT('stockHtml', () => {
+            stockMount.innerHTML = `<div class="card hm-stock-wait"><div class="card-body"><b>⏳ Stock data is loading…</b> <span class="dim small">The stock sheet did not answer yet. Retrying automatically.</span> <button type="button" class="btn small" data-hm-stock-retry>Retry now</button></div></div>`;
+            const go = () => { try { if (FF.store && FF.store.retryNow) FF.store.retryNow(); } catch { /* optional */ } try { (FF.app.softRender || FF.app.renderCurrent)(); } catch { /* optional */ } };
+            const btn = stockMount.querySelector('[data-hm-stock-retry]'); if (btn) btn.onclick = go;
+            const tries = (ui.stockTries = (ui.stockTries || 0) + 1);
+            if (tries <= 6) { clearTimeout(ui.stockTimer); ui.stockTimer = setTimeout(() => { if (root.isConnected) go(); }, Math.min(45e3, 6e3 * tries)); }
+          });
+          ui.stock = null; await brk(); if (!root.isConnected) return;
+        } else {
+          ui.stockTries = 0;
+          stageT('stockHtml', () => { stockMount.innerHTML = stockHtml(ffStock, gvStock, sf || { ff: [], gv: [] }); });
+          ui.stock = { ff: ffStock, gv: gvStock }; await brk(); if (!root.isConnected) return;
+        }
+        stageT('paintSummary', () => { try { paintSummary(); } catch { /* optional */ } });
+        await brk(); if (!root.isConnected) return;
+        stageT('mountGvOnly+OffDisp', () => { mountGvOnly(stockMount); mountOffDisp(stockMount); });
+        await brk(); if (!root.isConnected) return;
+        stageT('paintPulse2', () => paintPulse({ total: ffStock.total + gvStock.total }));
+        homeReveal();
+      } catch { /* stock optional — patch-in */ }
+    })();
     // GV agent-wise stock (agar permission/load ho to) — top holders
     const gvStockAgentP = canGv ? G.need('stockAgent', { only: true }).catch(() => null) : Promise.resolve(null);
     gvStockAgentP.then((rows) => {
@@ -2313,13 +2332,18 @@ FF.pages = FF.pages || {};
     // chalata tha = scroll/paint ke waqt lagatar main-thread kaam (scroll leg ka ek bada karan).
     // Interval ke andar `root.isConnected` check hi kaafi hai — kaam wahi, cost zero.
 
-    // ⚡ v3.73 — boot gate (client request): "Opening your workspace" animation hatne se pehle Home
-    // ke SAARE sections (GV live · month KPIs · target achievement · charts · stock) apne real
-    // numbers paint kar chuke hone chahiye — Home par spinner-filled screen nahi, poora data instant.
-    // Saare handlers upar paint karte hain; yahan sirf unke settle hone ka intezaar hai (4.2s soft
-    // cap — uske baad bhi background paint chalta rehta hai, par renderCurrent block nahi rehta).
+    // ⚡ v3.73 — boot gate (client request): "Opening your workspace" animation ke andar Home ka
+    // CORE data (GV live · today feed · stock · GV master) ready ho, phir splash hat jaye. Baaki
+    // sections (30-din history · month KPIs · charts · target achievement) fast reveal ke baad
+    // background me apne aap bharte hain — splash inki intezaar nahi karta (pehle sabke liye rukta
+    // tha, to slow history par splash 3.9s safety cap tak khaali/semi-loaded Home dikhta tha).
+    // Yahan sirf core promises ke settle hone ka intezaar hai (1.8s soft cap — uske baad bhi
+    // background paint chalta rehta hai, par renderCurrent block nahi rehta).
     if (renderCtx && renderCtx.bootGate) {
-      const pending = [liveP, feedP, dailyP, stockP, gvStockP, gvMasterP, targetAchievementDataP, gvStockAgentP];
+      // Splash closes on the CORE visible data (GV live · today feed · stock · GV master). The
+      // heavy 30-day history (dailyP) and target achievement patch in after — never hold the splash
+      // behind the slow history (waise splash 3.9s safety cap par khaali/semi-loaded Home dikhta tha).
+      const pending = [liveP, feedP, stockP, gvStockP, gvMasterP];
       await Promise.race([
         Promise.allSettled(pending),
         new Promise((resolve) => setTimeout(resolve, 1800))

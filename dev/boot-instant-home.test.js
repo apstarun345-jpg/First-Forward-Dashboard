@@ -43,17 +43,28 @@ test('⚡ return visitor par data warm-up auth check ke parallel me', async () =
   assert.ok(warmAt < authAt, 'warm-up /api/auth/me ke saath parallel chalta hai (splash window me data bhi load)');
 });
 
-test('🏠 Home bootGate: splash hatne se pehle saare sections ke data ka intezaar', async () => {
+test('🏠 Home bootGate: splash CORE data par hi close, history/stock patch-in (instant Home)', async () => {
   const home = await read('home.js');
   assert.match(home, /async function render\(root, params, renderCtx\)/, 'render ko boot context milta hai');
+  // Fast-path reveal: GV live + today feed ready hone par Home turant reveal (Smart Notification
+  // Center ke saath) — slow 30-din history ka intezaar nahi karta.
+  assert.match(home, /Promise\.allSettled\(\[liveP, feedP\]\)\.then\(\(\) => \{ if \(root\.isConnected\) homeReveal\(\);? \}/, 'fast-path reveal (liveP+feedP) Home reveal karta hai history ka intezaar nahi');
   const gateAt = home.indexOf('if (renderCtx && renderCtx.bootGate)');
   assert.ok(gateAt > 0, 'bootGate await block hai');
   const gate = home.slice(gateAt, gateAt + 900);
-  assert.match(gate, /Promise\.allSettled\(pending\)/, 'saare data promises settle hone ka intezaar');
+  assert.match(gate, /Promise\.allSettled\(pending\)/, 'core data promises settle hone ka intezaar');
   assert.match(gate, /setTimeout\(resolve, 1800\)/, 'soft cap — hung fetch renderCurrent ko hamesha ke liye block nahi karta');
-  for (const p of ['liveP', 'feedP', 'dailyP', 'stockP', 'gvStockP', 'gvMasterP', 'targetAchievementDataP', 'gvStockAgentP']) {
-    assert.ok(gate.includes(p), `bootGate await list me ${p}`);
+  // Splash CORE visible data par close hota hai — slow history (dailyP) aur target achievement
+  // splash ko nahi rokte (waise refresh par splash 3.9s safety cap tak khaali/semi-loaded Home dikhta tha).
+  const pendingMatch = gate.match(/const pending = \[([^\]]*)\]/);
+  assert.ok(pendingMatch, 'pending list mila');
+  const pendingList = pendingMatch[1];
+  for (const p of ['liveP', 'feedP', 'stockP', 'gvStockP', 'gvMasterP']) {
+    assert.ok(pendingList.includes(p), `bootGate core await list me ${p}`);
   }
+  assert.ok(!pendingList.includes('dailyP'), 'dailyP (slow 30-din history) splash ko rokne me nahi — fast reveal ke baad patch-in');
+  assert.ok(!pendingList.includes('targetAchievementDataP'), 'target achievement splash ko rokne me nahi — patch-in');
+  assert.ok(!pendingList.includes('gvStockAgentP'), 'gvStockAgentP splash ko rokne me nahi — patch-in');
 });
 
 test('🌐 public /tag-request: module download config fetch ke parallel me (site loading fast)', async () => {
