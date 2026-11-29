@@ -12884,7 +12884,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Log in.');
     const cfg = eirRawCfg(), today = istTodayKey(); const saved = [];
     for (let d = addDayKey(today, -62); d < today; d = addDayKey(d, 1)) if (eirRawRead(d, cfg)) saved.push(d);
-    return sendJson(res, 200, { ok: true, savedDays: saved.length, first: saved[0] || '', last: saved[saved.length - 1] || '', prewarming: !!eirRawPrewarming, lastError: eirRawLastErr, cols: cfg.cols });
+    return sendJson(res, 200, { ok: true, savedDays: saved.length, first: saved[0] || '', last: saved[saved.length - 1] || '', prewarming: !!eirRawPrewarming, lastError: eirRawLastErr, snap: { ...eirSnap, durErr: profilePack.err || '' }, cols: cfg.cols });
   }
   if (p === '/api/eir-raw' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Log in.');
