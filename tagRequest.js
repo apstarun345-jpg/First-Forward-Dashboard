@@ -2183,7 +2183,7 @@ body.colorful .from-hdr { color: #166534; }
   function wizHeadHtml(step) {
     const seg = WIZ_LABELS.map((l, i) => {
       const n = i + 1, st = n < step ? 'done' : n === step ? 'active' : '';
-      return `<button type="button" class="tr-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''} aria-current="${n === step ? 'step' : 'false'}"><span class="tr-step-dot">${n < step ? '✓' : n}</span><span class="tr-step-lbl">${l}</span></button>`;
+      return `<button type="button" class="tr-wz-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''} aria-current="${n === step ? 'step' : 'false'}"><span class="tr-wz-dot">${n < step ? '✓' : n}</span><span class="tr-wz-lbl">${l}</span></button>`;
     }).join('');
     return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-top"><span>Step <b>${step}</b> of 3 · <b>${WIZ_LABELS[step - 1]}</b></span><span class="tr-wiz-pct">${Math.round(((step - 1) / 3) * 100)}% done</span></div><div class="tr-wiz-steps">${seg}</div></div>`;
   }
@@ -3288,7 +3288,7 @@ body.colorful .from-hdr { color: #166534; }
     body.innerHTML = `<section class="card tr-done"><div class="card-body">
       <div class="tr-done-icon">✅</div>
       <h2 style="margin:6px 0">Request sent!</h2>
-      <div class="tr-done-id"><small>${ids.length === 1 ? 'Request ID' : 'Request IDs'}</small><b class="mono">${esc(ids.slice(0, 3).join(' · ') || '—')}${ids.length > 3 ? ` +${ids.length - 3}` : ''}</b>${ids.length ? `<button class="btn small" data-tr-copy-id="${esc(ids.join(', '))}">📋 Copy</button>` : ''}</div>
+      <div class="tr-done-rid"><small>${ids.length === 1 ? 'Request ID' : 'Request IDs'}</small><b class="mono">${esc(ids.slice(0, 3).join(' · ') || '—')}${ids.length > 3 ? ` +${ids.length - 3}` : ''}</b>${ids.length ? `<button class="btn small" data-tr-copy-id="${esc(ids.join(', '))}">📋 Copy</button>` : ''}</div>
       <p class="dim" style="margin:8px 0 12px">${esc(d.employee || state.employee.name || '')} — <b>${fmt(reqs.length || batch.agents || 0)} agent</b> request (${fmt(batch.total || 0)} tags) has reached the admin. Track it any time in the <b>🔎 Status</b> tab with the <b>agent mobile number</b>.</p>
       <ul class="tr-tl">${tl}</ul>
       ${canPush ? `<div class="tr-notify-box"><button class="btn ${pushOn ? '' : 'primary'}" data-tr-act="notify-me" ${pushOn ? 'disabled' : ''}>${pushOn ? '🔔 Notifications are ON for this request' : '🔔 Notify me when approved or dispatched'}</button><small class="dim">You will get a phone / browser notification — no login needed.</small></div>` : ''}

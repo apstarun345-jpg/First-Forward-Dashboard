@@ -99,7 +99,7 @@ test('Tag Request form has progress stepper, quick quantity shortcuts, and pinco
 
   // Progress stepper
   assert.match(tr, /tr-form-stepper/);
-  assert.match(tr, /tr-step/);
+  assert.match(tr, /tr-wz-step|tr-step/);
   assert.match(tr, /updateStepper/);
 
   // Quick quantity buttons

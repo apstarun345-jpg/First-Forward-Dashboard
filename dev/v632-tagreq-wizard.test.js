@@ -15,7 +15,7 @@ test('v632 wizard: 3 steps, step gate, sticky Next bar, draft banner', () => {
 });
 test('v632 success screen + employee push wiring', () => {
   const tr = read('tagRequest.js'), srv = read('server.js');
-  assert.match(tr, /tr-done-id/); assert.match(tr, /enableEmployeePush/);
+  assert.match(tr, /tr-done-rid/); assert.match(tr, /enableEmployeePush/);
   assert.match(srv, /\/api\/public\/tag-request\/push-subscribe/);
   assert.match(srv, /notifyEmployeeTagPush\(row\)/);
   assert.match(srv, /function tagRequestWatchdog/);
