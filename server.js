@@ -8050,6 +8050,7 @@ function cacheFresh(url, hit) {
 //    isliye har din ki rows ek baar disk par save (gz) — phir click par turant. Naya EIR data aaye (daily signature
 //    badle) to sirf aakhri 3 din dobara; subah prewarm this month + pichhle months ko pehle se bhar deta hai.
 const EIR_RAW_DIR = path.join(DATA_DIR, 'eir-raw');
+const EIR_RAW_META = new Map();         // v3.125.668 — day → { colSig, sig, at } (no rows): validity check without parsing the file again
 const EIR_RAW_MEM = new Map();          // day → { rows, sig, at }  (chhota LRU)
 const EIR_RAW_MEM_MAX = 8;            // remaining disk se (memory guard)
 const EIR_RAW_INFLIGHT = new Map();     // span key → promise
@@ -8078,6 +8079,11 @@ function eirRawValid(day, ent, cfg) {
   const sig = dailySig(cfg.sigKey);
   return sig ? ent.sig === sig : Date.now() - ent.at < 3 * 3600e3;   // kal / parso: naya EIR data aaya to dobara
 }
+function eirRawHas(day, cfg) {
+  const mt = EIR_RAW_META.get(day);
+  if (mt) return eirRawValid(day, mt, cfg);
+  return !!eirRawRead(day, cfg);
+}
 function eirRawRead(day, cfg) {
   const m = EIR_RAW_MEM.get(day);
   if (m && eirRawValid(day, m, cfg)) return m;
@@ -8085,6 +8091,7 @@ function eirRawRead(day, cfg) {
     const f = path.join(EIR_RAW_DIR, `${day}.json.gz`);
     if (!existsSync(f)) return null;
     const ent = JSON.parse(zlib.gunzipSync(readFileSync(f)).toString('utf8'));
+    EIR_RAW_META.set(day, { colSig: ent.colSig, sig: ent.sig, at: ent.at });
     if (!eirRawValid(day, ent, cfg)) return null;
     EIR_RAW_MEM.set(day, ent); if (EIR_RAW_MEM.size > EIR_RAW_MEM_MAX) EIR_RAW_MEM.delete(EIR_RAW_MEM.keys().next().value);
     return ent;
@@ -8121,6 +8128,7 @@ async function eirRawFetchSpan(a, b, cfg) {
     try { mkdirSync(EIR_RAW_DIR, { recursive: true }); } catch { /* optional */ }
     for (const [day, rows] of byDay) {
       const ent = { day, rows, sig, at, colSig: cfg.colSig };
+      EIR_RAW_META.set(day, { colSig: ent.colSig, sig, at });
       EIR_RAW_MEM.set(day, ent); if (EIR_RAW_MEM.size > EIR_RAW_MEM_MAX) EIR_RAW_MEM.delete(EIR_RAW_MEM.keys().next().value);
       if (day < today) {
         try { writeFileSync(path.join(EIR_RAW_DIR, `${day}.json.gz`), zlib.gzipSync(Buffer.from(JSON.stringify(ent)))); } catch { /* disk optional */ }
@@ -8135,7 +8143,12 @@ async function eirRawFetchSpan(a, b, cfg) {
 async function eirRawRows(from, to, opts = {}) {
   const cfg = eirRawCfg();
   const out = new Map(); const missing = [];
-  for (let d = from; d <= to; d = addDayKey(d, 1)) { const ent = eirRawRead(d, cfg); if (ent) { if (!opts.noCollect) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); } else missing.push(d); }
+  let nRead = 0;
+  for (let d = from; d <= to; d = addDayKey(d, 1)) {
+    if (opts.noCollect) { if (eirRawHas(d, cfg)) out.set(d, null); else missing.push(d); continue; }
+    if (++nRead % 4 === 0) await new Promise((r) => setImmediate(r));   // v3.125.668 — let other requests run (the loop used to block the server for 10-40 s)
+    const ent = eirRawRead(d, cfg); if (ent) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); else missing.push(d);
+  }
   if (opts.cacheOnly) {   // v3.125.527 — sirf saved din (network nahi): turant jawab, missing din background me
     const rows = []; for (let d = to; d >= from; d = addDayKey(d, -1)) { const r = out.get(d); if (r) for (let i = 0; i < r.length; i++) rows.push(r[i]); }
     return { rows, cachedDays: out.size, fetchedDays: 0, missingDays: missing.length, errors: [] };
@@ -8183,6 +8196,7 @@ async function eirRawSnapSave() {
     return ok;
   } catch (err) { eirSnap.err = String((err && err.message) || err).slice(0, 120); return false; }
 }
+const EIR_FAST_MEMO = new Map(), EIR_FAST_INFLIGHT = new Map();
 let eirSnapLoadingP = null;   // v3.125.667 — requests wait for the restore instead of falling back to the slow Google path
 function eirRawSnapLoad() { if (!eirSnapLoadingP) eirSnapLoadingP = eirRawSnapLoadInner().finally(() => { setTimeout(() => { eirSnapLoadingP = null; }, 1000).unref?.(); }); return eirSnapLoadingP; }
 async function eirRawSnapLoadInner() {
@@ -13070,21 +13084,31 @@ async function handleApi(req, res, url) {
       });
     };
     if (url.searchParams.get('fast') === '1') {
+      // v3.125.668 — same person + range: one computation shared by all callers, remembered 5 min (complete answers only)
+      const memoKey = `${from}|${to}|${wantTok}|${wantId}|${dailySig(eirRawCfg().sigKey)}`;
+      const memo = EIR_FAST_MEMO.get(memoKey);
+      if (memo && Date.now() - memo.at < 5 * 60e3) return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', memo.body, { 'Cache-Control': 'no-store', 'X-Cache': 'HIT' });
+      if (EIR_FAST_INFLIGHT.has(memoKey)) { const body = await EIR_FAST_INFLIGHT.get(memoKey); return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store', 'X-Cache': 'SHARED' }); }
+      let doneBody; const shared = new Promise((r) => { doneBody = r; }); EIR_FAST_INFLIGHT.set(memoKey, shared);
+      const finish = (obj) => { const body = JSON.stringify(obj); if (!obj.partial && body.length < 4e6 && rssMB() < 400) { EIR_FAST_MEMO.set(memoKey, { at: Date.now(), body }); if (EIR_FAST_MEMO.size > 12) EIR_FAST_MEMO.delete(EIR_FAST_MEMO.keys().next().value); } EIR_FAST_INFLIGHT.delete(memoKey); doneBody(body); return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store' }); };
+      try {
       let f = await eirRawRows(from, to, { cacheOnly: true, noCollect: true });
       // v3.125.667 — saved days missing right after a restart: restore them from the sheet snapshot first (max 40 s), then answer
       if (f.missingDays > 1) { try { await Promise.race([eirSnapLoadingP || (eirSnap.loadedAt && Date.now() - eirSnap.loadedAt < 10 * 60e3 ? Promise.resolve() : eirRawSnapLoad()), new Promise((r) => setTimeout(r, 40000))]); } catch { /* answer with what is saved */ } }
       f = await eirRawRows(from, to, { cacheOnly: true, filter: eirFilter });
-      // v3.125.657 — only TODAY missing (it is live and cached for 5 min): fetch just that one day (up to 25 s) so the report is complete instead of "partial"
-      if (f.missingDays === 1 && to >= istTodayKey() && !gvizCooldownActive()) {
-        const yest = addDayKey(istTodayKey(), -1);
+      // v3.125.657/668 — only TODAY missing (live, cached 5 min): fetch just today (max 25 s) and put it in front of the saved days
+      const today = istTodayKey();
+      if (f.missingDays === 1 && to >= today && from <= today && !gvizCooldownActive() && !eirRawHas(today, eirRawCfg())) {
+        const yest = addDayKey(today, -1);
         const older = from <= yest ? await eirRawRows(from, yest, { cacheOnly: true, noCollect: true }) : { missingDays: 0 };
         if (!older.missingDays) {
-          const full = await Promise.race([eirRawRows(from, to, { filter: eirFilter }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 25000))]);
-          if (full && !(full.errors && full.errors.length)) return sendJson(res, 200, { ok: true, rows: full.rows, cachedDays: full.cachedDays, fetchedDays: full.fetchedDays, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
+          const t = await Promise.race([eirRawRows(today, today, { filter: eirFilter }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 25000))]);
+          if (t && !(t.errors && t.errors.length)) return finish({ ok: true, rows: [...t.rows, ...f.rows], cachedDays: f.cachedDays, fetchedDays: 1, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
         }
       }
-      if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining din peeche se bharo
-      return sendJson(res, 200, { ok: true, rows: f.rows, cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
+      if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining days filled in the background
+      return finish({ ok: true, rows: f.rows, cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
+      } catch (err) { EIR_FAST_INFLIGHT.delete(memoKey); doneBody(JSON.stringify({ ok: false, rows: [], partial: true, missingDays: 1, error: String((err && err.message) || err).slice(0, 200) })); throw err; }
     }
     const r = await eirRawRows(from, to, { filter: eirFilter });
     if (r.errors.length && !r.rows.length) throw new HttpError(502, `No rows came from Google Sheet: ${r.errors[0]}`);
