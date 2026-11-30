@@ -680,7 +680,7 @@ FF.pages = FF.pages || {};
       lines.push('', `*🧑‍💼 Team Agents (${fmt(S.agents.length)}):*`);
       S.list.forEach((a) => {
         const activity = a.activityStatus || 'Inactive';
-        lines.push(`${a.isSelf ? '👤' : '•'} ${a.name}${a.id ? ` (${a.id})` : ''}${a.isSelf ? ' — TL ka apna stock' : ''}: Last ${fmt(a.lastTotal)} · MTD *${fmt(a.curTotal)}* · Stock ${fmt(a.stockTotal)} · Status: ${activity}${a.inactiveDuration ? ` · ${a.inactiveDuration}` : ''}`);
+        lines.push(`${a.isSelf ? '👤' : '•'} ${a.name}${a.id ? ` (${a.id})` : ''}${a.isSelf ? ' — TL own stock' : ''}: Last ${fmt(a.lastTotal)} · MTD *${fmt(a.curTotal)}* · Stock ${fmt(a.stockTotal)} · Status: ${activity}${a.inactiveDuration ? ` · ${a.inactiveDuration}` : ''}`);
       });
       lines.push(`*∑ Agents total (${fmt(S.agents.length)} Agents): Last ${fmt(sumLast)} · MTD ${fmt(sumCur)} (VC4 ${fmt(sumVc4)} · Comm ${fmt(sumComm)}) · Stock ${fmt(S.has ? S.ag.total : sumStock)}*`);
       if (S.has) lines.push(`*∑ ${S.text}*`);

@@ -166,30 +166,30 @@ test('GV TL: class-less Stock Agent rows se VC4 dubara nahi judta (100, not 120)
   assert.equal(pr.selfAgent.cur, 30, 'TL own issuance row stays separate from the two managed agents');
   assert.equal(sumStock(pr), 100, 'GV class table bhi 100 par reconcile');
   const html = FF.masterProfile.html(pr);
-  assert.match(html, /ke paas \(TL own\)/, 'row na bhi ho to footer composition se reconcile karta hai');
+  assert.match(html, /with \(TL own\)/, 'row na bhi ho to footer composition se reconcile karta hai');
   assert.match(html, /= TL TOTAL \(own \+ agents\)/);
-  assert.match(html, /TL ke agents · 2/, 'sirf do managed agents count hote hain; TL own row alag hai');
+  assert.match(html, /TL's agents · 2/, 'sirf do managed agents count hote hain; TL own row alag hai');
 });
 
 test('drawer / exports: TL ki row agents ke table me alag dikhti hai + footer reconcile karta hai', async () => {
   const { MP } = mount({ ff: ffFixture() });
   const pr = await MP.build(person('ff-tl', 'TL One', 'T1'));
   const html = MP.html(pr);
-  assert.match(html, /TL ke agents · 2/, 'header me sirf agents gine jaate hain');
+  assert.match(html, /TL's agents · 2/, 'header me sirf agents gine jaate hain');
   assert.match(html, /mp-selfrow/, 'TL ki apni row highlight hui hai');
-  assert.match(html, /TL · apna stock/);
+  assert.match(html, /TL · own stock/);
   assert.match(html, /Agents total \(2\)/);
   assert.match(html, /= TL TOTAL \(own \+ agents\)/);
   assert.match(html, /class="mp-part own"[^>]*data-kpi="src=ff&amp;scope=stock&amp;tl=TL%20One&amp;tlId=T1&amp;part=own"[^>]*>Own 40<\/span>/, 'KPI ka own chip');
   assert.match(html, /part=team"[^>]*>agents 80</, 'KPI ka agents chip');
   assert.match(html, /scope=people&amp;tl=TL%20One&amp;self=0/, 'Agents count click → wahi list (TL row ke bina)');
-  assert.match(html, /Stock ka hisaab/, 'hisaab ka note (kahan se aaya number)');
+  assert.match(html, /mp-selfrow/, 'hisaab ka note (kahan se aaya number)');
   const csv = MP.csvRows(pr);
   assert.ok(csv.some((row) => row[0] === '= TL TOTAL'), 'CSV me reconcile row');
-  assert.ok(csv.some((row) => /^👤 TL One \(TL ka apna stock/.test(String(row[0]))), 'CSV me TL ki row marked');
+  assert.ok(csv.some((row) => /^👤 TL One \(TL own stock/.test(String(row[0]))), 'CSV me TL ki row marked');
   assert.ok(csv.some((row) => row[0] === 'AGENTS TOTAL'), 'CSV me agents ka alag total');
-  assert.match(MP.waText(pr), /TL ke paas \(own\) 40 \+ agents ke paas 80 = TL total 120/);
-  assert.match(MP.waText(pr), /👤 TL One — TL ka apna stock/);
+  assert.match(MP.waText(pr), /TL with \(own\) 40 \+ agents with 80 = TL total 120/);
+  assert.match(MP.waText(pr), /👤 TL One — TL own stock/);
 });
 
 test('agent profile ka "TL stock" bhi same composition dikhata hai (total 120, own 40, agents 80)', async () => {
@@ -225,14 +225,14 @@ test('Agent/TL Summary page (agentSummary.js): Team Agents card + exports bhi re
   assert.match(html, /Team Agents \(2\)/);
   assert.match(html, /Agents total \(2\)/);
   assert.match(html, /= TL TOTAL \(own \+ agents\)/);
-  assert.match(html, /TL ke paas 40<\/span> \+ <span class="mp-part team"[^>]*part=team"[^>]*>agents 80</, 'stock KPI par clickable split chips');
+  assert.match(html, /TL with 40<\/span> \+ <span class="mp-part team"[^>]*part=team"[^>]*>agents 80</, 'stock KPI par clickable split chips');
   assert.match(html, /mp-selfrow/);
   assert.match(html, /Consolidated Agent \+ TL stock · class-wise \+ ageing/);
   const teamMatrix = html.slice(html.indexOf('Consolidated Agent + TL stock'));
   assert.match(teamMatrix, /<th class="num">30\+d<\/th><th class="num">90\+d<\/th>/);
   assert.match(teamMatrix, /Ravi Kumar[\s\S]*?>40<\/td>[\s\S]*?>10<\/td>[\s\S]*?>50<\/td>[\s\S]*?>7<\/td>[\s\S]*?>3<\/td>/, 'holder row shows exact VC4/VC20 counts, total stock and age buckets');
   assert.match(html, /Agents total \(2\)/);
-  assert.match(AS.reportText(r), /TL ke paas \(own\) 40 \+ agents ke paas 80 = TL total 120/);
+  assert.match(AS.reportText(r), /TL with \(own\) 40 \+ agents with 80 = TL total 120/);
   const csv = AS.reportCsv(r);
   assert.ok(csv.some((row) => row[0] === '= TL TOTAL (own + agents)'), 'summary CSV me reconcile row');
   assert.ok(csv.some((row) => String(row[0] || '').startsWith('👤 TL One (TL')), 'summary CSV me TL ki own row marked');

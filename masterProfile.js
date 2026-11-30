@@ -2394,7 +2394,7 @@ window.FF = window.FF || {};
         sugVc4: combinedSug.vc4, sugComm: combinedSug.comm,
         sugVc4Gross: combinedSug.vc4Gross, sugCommGross: combinedSug.commGross
       }, 'row-total', tlSpec);
-    return `<section class="mp-sec" data-mp-sec="agents"><h4>🧑‍💼 TL ke agents · ${fmt(rows.length)}${selfA ? ' <span class="dim small">+ TL (apna stock alag)</span>' : ''}</h4><p class="dim small">Har number par click → agent ki detail (stock / last month / is month → class → din → tag-barcode). Sug. = avg/day × ${d.days} din · <b>stock ke baad</b> (net)${sugMode() === 'both' ? ' · <span class="sug-wo-inline">w/o stock = without stock ghataye (gross)</span>' : ''} · <span class="mp-linkish" data-kpi="${esc(`src=${pr.ch}&scope=people&tl=${encodeURIComponent(pr.name)}&self=0&sort=stock`)}" role="button" tabindex="0" title="Poora agents list">Poori list 👉</span></p><div class="table-wrap tall"><table class="tbl compact mp-agents-tbl"><thead>${head}</thead><tbody>${selfA ? rowHtml(selfA) : ''}${rows.map(rowHtml).join('')}</tbody><tfoot>${agentsFoot}${ownFoot}${totFoot}</tfoot></table></div>${note}${agentClassMatrix(pr)}</section>`;
+    return `<section class="mp-sec" data-mp-sec="agents"><h4>🧑‍💼 TL's agents · ${fmt(rows.length)}${selfA ? ' <span class="dim small">+ TL (apna stock alag)</span>' : ''}</h4><p class="dim small">Har number par click → agent ki detail (stock / last month / is month → class → din → tag-barcode). Sug. = avg/day × ${d.days} din · <b>stock ke baad</b> (net)${sugMode() === 'both' ? ' · <span class="sug-wo-inline">w/o stock = without stock ghataye (gross)</span>' : ''} · <span class="mp-linkish" data-kpi="${esc(`src=${pr.ch}&scope=people&tl=${encodeURIComponent(pr.name)}&self=0&sort=stock`)}" role="button" tabindex="0" title="Poora agents list">Poori list 👉</span></p><div class="table-wrap tall"><table class="tbl compact mp-agents-tbl"><thead>${head}</thead><tbody>${selfA ? rowHtml(selfA) : ''}${rows.map(rowHtml).join('')}</tbody><tfoot>${agentsFoot}${ownFoot}${totFoot}</tfoot></table></div>${note}${agentClassMatrix(pr)}</section>`;
   }
 
   /** 🎯 Group table ke liye bins — GV me sheet-first (pr.groupBins), FF me tag-ledger (pr.classBins). */
@@ -2720,7 +2720,7 @@ window.FF = window.FF || {};
     const E = tlExport(pr);
     if (E.list.length) {
       lines.push('', `*Team Agents (${U.fmt(E.rows.length)}):*`);
-      E.list.slice(0, 22).forEach((a) => lines.push(`${a.isSelf ? '👤' : '•'} ${a.name}${a.isSelf ? ' — TL ka apna stock' : ''}: Last ${U.fmt(a.last)} · MTD ${U.fmt(a.cur)} · Stock ${U.fmt(a.stockTotal)}`));
+      E.list.slice(0, 22).forEach((a) => lines.push(`${a.isSelf ? '👤' : '•'} ${a.name}${a.isSelf ? ' — TL own stock' : ''}: Last ${U.fmt(a.last)} · MTD ${U.fmt(a.cur)} · Stock ${U.fmt(a.stockTotal)}`));
       lines.push(`*Agents total: Last ${U.fmt(E.sum('last'))} · MTD ${U.fmt(E.sum('cur'))} · Stock ${U.fmt(E.ag.total)}*`);
       lines.push(`*${E.line}*`);
     }
