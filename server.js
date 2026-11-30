@@ -5716,7 +5716,7 @@ async function odSnapLoad() {
 // pehle 2-3 min har query Google par 45s+. Ab sabse garam queries ka gzip cache har 30 min Google Sheet (CACHE_GVIZ) me save
 // aur restored at boot — restart ke baad bhi data turant (stale), naya peeche se (stale-while-revalidate).
 const clientHealth = { since: Date.now(), errors: [], pages: new Map() };
-const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 2.5 * 1048576, GVIZ_SNAP_AGE = 26 * 3600e3;   // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
+const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 6.5 * 1048576, GVIZ_SNAP_AGE = 26 * 3600e3;   // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
 const gvizSnap = { savedAt: 0, loadedAt: 0, loaded: 0, saved: 0, sig: '', err: '' };
 async function gvizSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') { console.log('💾 gviz snapshot: no Sheet storage'); return false; }
@@ -8095,7 +8095,7 @@ async function eirRawFetchSpan(a, b, cfg) {
 async function eirRawRows(from, to, opts = {}) {
   const cfg = eirRawCfg();
   const out = new Map(); const missing = [];
-  for (let d = from; d <= to; d = addDayKey(d, 1)) { const ent = eirRawRead(d, cfg); if (ent) { if (!opts.noCollect) out.set(d, ent.rows); } else missing.push(d); }
+  for (let d = from; d <= to; d = addDayKey(d, 1)) { const ent = eirRawRead(d, cfg); if (ent) { if (!opts.noCollect) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); } else missing.push(d); }
   if (opts.cacheOnly) {   // v3.125.527 — sirf saved din (network nahi): turant jawab, missing din background me
     const rows = []; for (let d = to; d >= from; d = addDayKey(d, -1)) { const r = out.get(d); if (r) for (let i = 0; i < r.length; i++) rows.push(r[i]); }
     return { rows, cachedDays: out.size, fetchedDays: 0, missingDays: missing.length, errors: [] };
@@ -8103,7 +8103,7 @@ async function eirRawRows(from, to, opts = {}) {
   const spans = [];
   for (const d of missing) { const last = spans[spans.length - 1]; if (last && addDayKey(last[1], 1) === d && last[2] < (opts.spanDays || 8)) { last[1] = d; last[2]++; } else spans.push([d, d, 1]); }
   let next = 0; const errors = [];
-  const worker = async () => { while (next < spans.length) { const [a, b] = spans[next++]; try { const m = await eirRawFetchSpan(a, b, cfg); if (!opts.noCollect) for (const [d, rows] of m) out.set(d, rows); } catch (err) { errors.push(`${a}…${b}: ${err.message || err}`); } } };
+  const worker = async () => { while (next < spans.length) { const [a, b] = spans[next++]; try { const m = await eirRawFetchSpan(a, b, cfg); if (!opts.noCollect) for (const [d, rows] of m) out.set(d, opts.filter ? opts.filter(rows) : rows); } catch (err) { errors.push(`${a}…${b}: ${err.message || err}`); } } };
   await Promise.all(Array.from({ length: Math.min(opts.parallel || 3, spans.length) }, worker));
   const rows = []; for (let d = to; d >= from; d = addDayKey(d, -1)) { const r = out.get(d); if (r) for (const x of r) rows.push(x); }
   if (errors.length) eirRawLastErr = { at: new Date().toISOString(), errors: errors.slice(0, 5) };
@@ -8116,16 +8116,28 @@ const EIR_SNAP_TAB = 'CACHE_EIRRAW';
 const eirSnap = { savedAt: 0, loadedAt: 0, sig: '', loaded: 0, days: 0, err: '' };
 async function eirRawSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  if (rssMB() > 330) return false;   // v3.125.659 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
   try {
     const cfg = eirRawCfg(), today = istTodayKey();
     const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to = addDayKey(today, -1);
-    const build = (f) => { const days = {}, sigs = {}; let n = 0, rows = 0; for (let d = f; d <= to; d = addDayKey(d, 1)) { const e = eirRawRead(d, cfg); if (e && Array.isArray(e.rows)) { days[d] = e.rows; if (e.sig) sigs[d] = e.sig; n++; rows += e.rows.length; } } return { days, sigs, n, rows }; };
-    let b = build(from);
+    // one day at a time: parse → gzip → keep only the small compressed text (the old code held every day's rows + one huge JSON string = memory spike)
+    const build = async (f) => {
+      const gz = {}, sigs = {}; let n = 0, rows = 0, bytes = 0;
+      for (let d = to; d >= f; d = addDayKey(d, -1)) {
+        const e = eirRawRead(d, cfg);
+        if (!e || !Array.isArray(e.rows)) continue;
+        const b64 = zlib.gzipSync(Buffer.from(JSON.stringify(e.rows)), { level: 6 }).toString('base64');
+        if (bytes + b64.length > 11.5e6) break;   // durable store limit — keep the newest days
+        bytes += b64.length; gz[d] = b64; if (e.sig) sigs[d] = e.sig; n++; rows += e.rows.length;
+        await new Promise((r) => setImmediate(r));
+      }
+      return { gz, sigs, n, rows };
+    };
+    const b = await build(from);
     if (!b.n) return false;
     const sig = `${cfg.colSig}|${b.n}|${b.rows}`;
     if (sig === eirSnap.sig) return false;
-    let ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days, sigs: b.sigs }, { at: Date.now(), n: b.n });
-    if (!ok) { b = build(`${today.slice(0, 7)}-01`); if (b.n) ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, days: b.days, sigs: b.sigs }, { at: Date.now(), n: b.n }); }   // bada ho to sirf this month ka
+    const ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, gz: b.gz, sigs: b.sigs }, { at: Date.now(), n: b.n });
     if (ok) { eirSnap.sig = sig; eirSnap.savedAt = Date.now(); eirSnap.days = b.n; eirSnap.err = ''; console.log(`💾 EIR raw snapshot sheet me: ${b.n} din · ${b.rows} rows`); }
     else { eirSnap.err = profilePack.err || 'save failed'; console.warn('💾 EIR raw snapshot save FAIL:', eirSnap.err); }
     return ok;
@@ -8133,13 +8145,17 @@ async function eirRawSnapSave() {
 }
 async function eirRawSnapLoad() {
   const r = await durLoad(EIR_SNAP_TAB, 'eirraw');
-  if (!r || !r.obj || !r.obj.days) return 0;
+  if (!r || !r.obj || !(r.obj.gz || r.obj.days)) return 0;
   const cfg = eirRawCfg(); if (r.obj.colSig !== cfg.colSig) return 0;
   const at = Number(r.head && r.head.at) || Date.now(), today = istTodayKey(); let n = 0;
   try { mkdirSync(EIR_RAW_DIR, { recursive: true }); } catch { /* optional */ }
-  for (const [day, rows] of Object.entries(r.obj.days)) {
-    if (day >= today || !Array.isArray(rows) || eirRawRead(day, cfg)) continue;
-    const ent = { day, rows, sig: (r.obj.sigs && r.obj.sigs[day]) || '', at, colSig: cfg.colSig };   // v3.125.655 — saved signature restored: the last 3 days stay valid after a restart
+  const keys = Object.keys(r.obj.gz || r.obj.days);
+  for (const day of keys) {
+    if (day >= today || eirRawRead(day, cfg)) continue;
+    let rows = null;
+    try { rows = r.obj.gz ? JSON.parse(zlib.gunzipSync(Buffer.from(r.obj.gz[day], 'base64')).toString('utf8')) : r.obj.days[day]; } catch { rows = null; }
+    if (!Array.isArray(rows)) continue;
+    const ent = { day, rows, sig: (r.obj.sigs && r.obj.sigs[day]) || '', at, colSig: cfg.colSig };   // saved signature restored: the last 3 days stay valid after a restart
     try { writeFileSync(path.join(EIR_RAW_DIR, `${day}.json.gz`), zlib.gzipSync(Buffer.from(JSON.stringify(ent)))); n++; } catch { /* disk optional */ }
     await new Promise((res) => setImmediate(res));
   }
@@ -8150,6 +8166,7 @@ async function eirRawSnapLoad() {
 /** Subah / naya EIR data aane par: this month + pichhle months ke days ago se cache me (dheere, 2 ek saath). */
 function eirRawPrewarm(reason) {
   if (eirRawPrewarming) return eirRawPrewarming;
+  if (rssMB() > 330) { setTimeout(() => eirRawPrewarm(reason + ' (retry)'), 5 * 60e3).unref?.(); return null; }   // memory is high: wait
   const today = istTodayKey(), to = addDayKey(today, -1);
   const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
   eirRawPrewarming = eirRawRows(from, to, { parallel: 1, noCollect: true, spanDays: 8 })
@@ -12999,22 +13016,22 @@ async function handleApi(req, res, url) {
       });
     };
     if (url.searchParams.get('fast') === '1') {
-      let f = await eirRawRows(from, to, { cacheOnly: true });
+      let f = await eirRawRows(from, to, { cacheOnly: true, filter: eirFilter });
       // v3.125.657 — only TODAY missing (it is live and cached for 5 min): fetch just that one day (up to 25 s) so the report is complete instead of "partial"
       if (f.missingDays === 1 && to >= istTodayKey() && !gvizCooldownActive()) {
         const yest = addDayKey(istTodayKey(), -1);
-        const older = from <= yest ? await eirRawRows(from, yest, { cacheOnly: true }) : { missingDays: 0 };
+        const older = from <= yest ? await eirRawRows(from, yest, { cacheOnly: true, noCollect: true }) : { missingDays: 0 };
         if (!older.missingDays) {
-          const full = await Promise.race([eirRawRows(from, to).catch(() => null), new Promise((r) => setTimeout(() => r(null), 25000))]);
-          if (full && !(full.errors && full.errors.length)) return sendJson(res, 200, { ok: true, rows: eirFilter(full.rows), cachedDays: full.cachedDays, fetchedDays: full.fetchedDays, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
+          const full = await Promise.race([eirRawRows(from, to, { filter: eirFilter }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 25000))]);
+          if (full && !(full.errors && full.errors.length)) return sendJson(res, 200, { ok: true, rows: full.rows, cachedDays: full.cachedDays, fetchedDays: full.fetchedDays, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
         }
       }
       if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining din peeche se bharo
-      return sendJson(res, 200, { ok: true, rows: eirFilter(f.rows), cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
+      return sendJson(res, 200, { ok: true, rows: f.rows, cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
     }
-    const r = await eirRawRows(from, to);
+    const r = await eirRawRows(from, to, { filter: eirFilter });
     if (r.errors.length && !r.rows.length) throw new HttpError(502, `No rows came from Google Sheet: ${r.errors[0]}`);
-    return sendJson(res, 200, { ok: true, rows: eirFilter(r.rows), cachedDays: r.cachedDays, fetchedDays: r.fetchedDays, errors: r.errors, ms: Date.now() - t0 });
+    return sendJson(res, 200, { ok: true, rows: r.rows, cachedDays: r.cachedDays, fetchedDays: r.fetchedDays, errors: r.errors, ms: Date.now() - t0 });
   }
   // 💰 v3.125.234 — Payout SNAPSHOT: months me ek baar Home se "Payout refresh" → browser poori APN/FNF tabs padhta hai
   // (server sirf raw stream aage bhejta hai, parse nahi karta = memory safe), compact + masked snapshot banakar yahan PUT karta hai.

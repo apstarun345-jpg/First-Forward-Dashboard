@@ -2245,6 +2245,14 @@ FF.pages = FF.pages || {};
         const sc = M.summary(st.rows, ctx.curKey);
         ui.ready = true; ui.daily = M.eirOnlyDaily(daily || []); ui.sf = sf; homeRows = { rows: sf.rows, at: Date.now(), get ctx() { return ui.ctx; } }; ui.ctx = ctx; ui.sc = sc; ui.liveToday = st.gvLiveAdded;
         await brk(); if (!root.isConnected) { dailyReadyResolve(); return; }
+        // v3.125.659 — an empty EIR history (server restarting / Google still answering) must never be painted as "0": keep the cards as they are, show a note, retry automatically
+        if (!Array.isArray(daily) || !daily.length) {
+          if (!root.querySelector('.hm-daily-wait')) root.insertAdjacentHTML('afterbegin', '<div class="card hm-daily-wait"><div class="card-body"><b>⏳ EIR data is loading…</b> <span class="dim small">Month cards will appear as soon as the sheet answers. Retrying automatically.</span></div></div>');
+          const tries = (ui.dailyTries = (ui.dailyTries || 0) + 1);
+          if (tries <= 8) { clearTimeout(ui.dailyTimer); ui.dailyTimer = setTimeout(() => { if (root.isConnected) { try { if (FF.store && FF.store.retryNow) FF.store.retryNow(); } catch { /* optional */ } try { (FF.app.softRender || FF.app.renderCurrent)(); } catch { /* optional */ } } }, Math.min(45e3, 8e3 * tries)); }
+          return;
+        }
+        ui.dailyTries = 0; { const w = root.querySelector('.hm-daily-wait'); if (w) w.remove(); }
         stageT('paintMonth', paintMonth);
         await brk(); if (!root.isConnected) return;
         stageT('paintLive', paintLive);   // Expected Today ab EIR weekdays se
