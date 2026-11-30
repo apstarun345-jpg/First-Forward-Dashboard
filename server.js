@@ -1787,6 +1787,23 @@ function memBreakdown() {
   const mb = (n) => Math.round((n || 0) / 1048576);
   return `rss ${mb(m.rss)} · heap ${mb(m.heapUsed)}/${mb(m.heapTotal)} · external ${mb(m.external)} · buffers ${mb(m.arrayBuffers)} · cache ${Math.round(cache.bytes / 1048576)} MB/${cache.size}`;
 }
+
+// 🧯 v3.125.661 — BOOT QUEUE (free plan, 512 MB): after a restart ~20 heavy warm-up jobs used to start within 3 minutes and
+// overlap → memory spike → Render "exceeded its memory limit" restart → loop. Now they run ONE at a time, only while memory is low.
+const bootQueue = []; let bootBusy = false;
+const bootSleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); });
+function bootQ(delay, name, fn) { const t = setTimeout(() => { bootQueue.push({ name, fn }); bootPump(); }, delay); t.unref?.(); }
+async function bootPump() {
+  if (bootBusy) return; bootBusy = true;
+  try {
+    while (bootQueue.length) {
+      for (let w = 0; w < 36 && rssMB() > 330; w++) { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } await bootSleep(5000); }
+      const j = bootQueue.shift();
+      try { await Promise.race([Promise.resolve().then(j.fn), bootSleep(120e3)]); } catch (err) { console.warn(`boot job ${j.name}:`, String((err && err.message) || err).slice(0, 120)); }
+      await bootSleep(3000);
+    }
+  } finally { bootBusy = false; }
+}
 const memTimer = setInterval(() => {
   const mb = rssMB(), heap = heapMB();
   if (mb > memGuard.peakMB) memGuard.peakMB = mb;
@@ -19346,14 +19363,14 @@ async function start() {
     // GV Master is a live source: check every 15s (its shared feed cache caps Google reads at 30s).
     // FF remains at 150s, so the faster GV alert cadence does not multiply EIR queries.
     setInterval(() => checkReports(false).catch(() => {}), 30e3).unref();
-    setTimeout(() => gvAgentCommission().catch(() => {}), 120e3).unref?.();   // boot ke turant baad user ke sheet-loads ko Google/CPU/memory milne do
+    bootQ(120e3, 'gvCommission', () => gvAgentCommission().catch(() => {}));   // boot ke turant baad user ke sheet-loads ko Google/CPU/memory milne do
     setInterval(() => gvAgentCommission().catch(() => {}), 10 * 60e3).unref();
     // 📨 Complaints: har 30s check — settings ka refreshMin poora hote hi Gmail se current month refresh
     setTimeout(() => { loadRegistryFull(false).catch(() => {}); complaintsSvc.tick(); }, 20e3).unref();
     setInterval(() => { complaintsSvc.tick(); complaintsMailTick().catch(() => {}); }, 30e3).unref();
-    setTimeout(() => tihSvc.sync().catch(() => {}), 90e3).unref();
+    bootQ(90e3, 'tihSync', () => tihSvc.sync().catch(() => {}));
     setInterval(() => tihSvc.sync().catch(() => {}), 30 * 60e3).unref();
-    setTimeout(() => warmPersonalLinks().catch(() => {}), 150e3).unref?.();
+    bootQ(150e3, 'personalLinks', () => warmPersonalLinks().catch(() => {}));
     setInterval(() => warmPersonalLinks().catch(() => {}), 10 * 60e3).unref();   // 10 min = gviz cache TTL (5 min par har link ke 3-4 queries dobara jaate the)
     setTimeout(() => maybeMonthlyReport(), 8000);
     // ⚡ v3.125.45 — Master Search ka 'Last dispatch' box: ledger aggregate boot par hi + har 25 min (user kabhi intezaar na kare)
@@ -19371,32 +19388,32 @@ async function start() {
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
-    setTimeout(() => { gvizSnapLoad().catch(() => {}); }, 8e3).unref?.();
+    bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
     setInterval(() => { cacheSaveDisk().catch(() => {}); }, 10 * 60e3).unref();
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
-    setTimeout(() => { hotWarm('boot').catch(() => {}); }, 30e3).unref?.();
+    bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
-    setTimeout(() => { loadTagAgentsDurable().then(() => tagAgentsNightly()).catch(() => {}); }, 30e3).unref?.();
+    bootQ(30e3, 'tagAgents', () => loadTagAgentsDurable().then(() => tagAgentsNightly()).catch(() => {}));
     setInterval(tagAgentsNightly, 60e3).unref();
     setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chubelongs to to boot par abhi save
     setInterval(() => { nightlyGvizSave('tick').catch(() => {}); }, 10 * 60e3).unref();   // 🌙 roz IST 01:05 ke baad ek baar
-    setTimeout(() => { officeDispatched(false).then(() => officeDispatchedNightly()).catch(() => {}); }, 150e3).unref?.();   // 🟧 snapshot sheet se turant; aaj ka nahi bana to raat wali rebuild
+    bootQ(150e3, 'officeDispatched', () => officeDispatched(false).then(() => officeDispatchedNightly()).catch(() => {}));   // 🟧 snapshot sheet se turant; aaj ka nahi bana to raat wali rebuild
     setInterval(() => { officeDispatchedNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:30 ke baad ek baar
-    setTimeout(() => dspWarmTick(), 150e3).unref?.();   // 📦 v3.125.493 sab last-dispatch barcode lists ago se
+    bootQ(150e3, 'dspWarm', () => dspWarmTick());   // 📦 v3.125.493 sab last-dispatch barcode lists ago se
     setInterval(() => dspWarmTick(), 5 * 60e3).unref();
     setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 15e3).unref?.();
     { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
     setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
-    setTimeout(() => { ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}); }, 120e3).unref?.();   // snapshot na ho to ek baar abhi bana lo
-    setTimeout(() => { profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); profilePackNightly(); }).catch(() => {}); }, 45e3).unref?.();   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
+    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}));   // snapshot na ho to ek baar abhi bana lo
+    bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
     setInterval(() => { profilePackNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
     setInterval(() => { hotSaveMaybe(false); }, 30 * 60e3).unref();
     setTimeout(() => { hotSaveMaybe(false); }, 12 * 60e3).unref?.();
     // 🗓️ v3.125.101 — daily sheets (EIR / StockDataa / Tag Assignment) me naya data aaya? har 10 min check
     setTimeout(() => checkDailyVersions('boot').catch(() => {}), 40e3).unref?.();
-    setTimeout(() => { try { if (ledgerSources().length) ledgerDirect(['608116-039-0000001']).catch(() => {}); } catch { /* optional */ } }, 180e3).unref?.();   // ⚡ v425 — dispatch ledger ka pehla (cold) query boot par hi
+    bootQ(180e3, 'ledgerDirect', () => { try { if (ledgerSources().length) return ledgerDirect(['608116-039-0000001']).catch(() => {}); } catch { /* optional */ } });   // ⚡ v425 — dispatch ledger ka pehla (cold) query boot par hi
     {   // 🔥 v3.125.543 — bhaari pages (Tag In Hand / Multiple Customer ID / New IDs / GV API / Today) deploy ke baadalready warm — ek-ek karke (free plan CPU na dabe)
       let warmBusy = false;
       const warmHeavy = async (tag) => {
@@ -19411,33 +19428,33 @@ async function start() {
           await step('gv-api', () => gvApiReport(d, d, db.settings || {}, []));
         } finally { warmBusy = false; }
       };
-      setTimeout(() => { mcPackLoad().catch(() => {}); }, 20e3).unref?.();
-      setTimeout(() => { tihSvc.view().catch(() => {}); }, 25e3).unref?.();
-      setTimeout(() => { try { mappingStock.ensure({}).catch(() => {}); } catch { /* optional */ } }, 15e3).unref?.();   // scan-info / Barcode Checker: StockDataa index boot par ready   // Tag In Hand data boot par memory me
-      setTimeout(() => { warmHeavy('boot'); }, 50e3).unref?.();
+      bootQ(20e3, 'mcPack', () => mcPackLoad().catch(() => {}));
+      bootQ(25e3, 'tihView', () => tihSvc.view().catch(() => {}));
+      bootQ(15e3, 'mappingStock', () => { try { return mappingStock.ensure({}).catch(() => {}); } catch { /* optional */ } });   // scan-info / Barcode Checker: StockDataa index boot par ready   // Tag In Hand data boot par memory me
+      bootQ(50e3, 'warmHeavy', () => warmHeavy('boot'));
       setInterval(() => { warmHeavy('tick'); }, 25 * 60e3).unref();
     }
     {   // 📍 v3.125.536 — Agents Address: boot par garam, har 20 min tazaa, roz IST 02:20 ke baad Sheet se force refresh
       let addrNightDay = '';
       const addrWarm = (force) => fetch(`http://127.0.0.1:${PORT}/api/addr-warm?t=${profilePack.token}${force ? '&force=1' : ''}`, { signal: AbortSignal.timeout(120e3) }).then((r) => r.ok).catch(() => false);
-      setTimeout(() => { addrWarm(false); }, 35e3).unref?.();
+      bootQ(35e3, 'addrWarm', () => addrWarm(false));
       setInterval(() => {
         try { const ist = new Date(Date.now() + 5.5 * 3600e3), day = istTodayKey(); const nightly = ist.getUTCHours() >= 2 && ist.getUTCMinutes() >= 0 && addrNightDay !== day && (ist.getUTCHours() > 2 || ist.getUTCMinutes() >= 20); if (nightly) { addrNightDay = day; addrWarm(true); } else addrWarm(false); } catch { /* optional */ }
       }, 20 * 60e3).unref();
     }
-    setTimeout(() => { eirRawSnapLoad().catch(() => {}).finally(() => setTimeout(() => eirRawPrewarm('after restore'), 20e3).unref?.()); }, 20e3).unref?.();   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
-    setTimeout(() => eirRawPrewarm('boot'), 240e3).unref?.();   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
+    bootQ(20e3, 'eirRawSnap', () => eirRawSnapLoad().catch(() => {}).finally(() => bootQ(5e3, 'eirRawPrewarm', () => eirRawPrewarm('after restore'))));   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
+    bootQ(240e3, 'eirRawBoot', () => eirRawPrewarm('boot'));   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
     setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
-    setTimeout(() => { if (!issuedStore.meta().lastRun) ibSnapLoad().catch(() => {}); }, 25e3).unref();   // 💾 deploy ke baad register sheet se wapas
-    setTimeout(() => { if (!issuedStore.meta().lastRun) issuedBarcodesRun('first-boot').catch(() => {}); }, 5 * 60e3).unref();
+    bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
+    bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
     setInterval(() => {
       try { const ist = new Date(Date.now() + 5.5 * 3600e3); if (ist.getUTCHours() >= 3 && issuedStore.meta().lastRunDay !== istTodayKey()) issuedBarcodesRun('nightly').catch(() => {}); } catch { /* ignore */ }
     }, 10 * 60e3).unref();
     // 🤖 robot brain (server): dashboard band ho tab bhi admins ko push — boot ke 3 min baad, phir har 30 min; push 45 sec me ek
-    setTimeout(() => robotBrainRun('boot').catch(() => {}), 180e3).unref?.();
+    bootQ(180e3, 'robotBrain', () => robotBrainRun('boot').catch(() => {}));
     setInterval(() => robotBrainRun('tick').catch(() => {}), 15 * 60e3).unref();
     setInterval(() => { try { robotFlush(); } catch { /* ignore */ } }, 45e3).unref();
     let ledgerDailyDone = '';
@@ -19471,7 +19488,7 @@ async function start() {
     const snapP = stockSnapLoad();
     // v3.125.443 — snapshot se index aate hi lookup index (barcode scan / checker) bhi garam: pehla scan 10 s nahi lagata
     Promise.resolve(snapP).then((ok) => { if (ok) setTimeout(() => { try { const st = mappingStock.status(); if (!st.ready && !st.building) mappingStock.ensure({ fresh: false }).catch(() => {}); } catch { /* optional */ } }, 4000).unref?.(); }).catch(() => {});
-    if (warmStockAge) setTimeout(() => { Promise.resolve(snapP).then((ok) => { if (!ok) stockAgeIndex(false).catch((err) => console.warn('stock ageing warm-up:', err.message)); }); }, 45e3).unref();   // pehle user ke Home loads (EIR/StockDataa) ke baad
+    if (warmStockAge) bootQ(45e3, 'stockAge', () => Promise.resolve(snapP).then((ok) => { if (!ok) return stockAgeIndex(false).catch((err) => console.warn('stock ageing warm-up:', err.message)); }));   // pehle user ke Home loads (EIR/StockDataa) ke baad
     // 🔗 FASTag Mapping ka StockDataa lookup index bhialready warm rakho — pehla Quick Map instant ho.
     // v3.72: boot ke 25 s ke bajaye 6 s baad shuru, aur fail (jaise Google rate limit) hone par
     // 30 s / 2 min / 5 min ke gaps me dobara — pehla user "sheet load nahi ho rahi" me na atke.
