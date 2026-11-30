@@ -1257,7 +1257,27 @@ window.FF = window.FF || {};
       <tbody>${show.map((r) => `<tr>${r.map((v, i) => `<td>${cell(v, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${header.length}" class="empty">No rows found.</td></tr>`}</tbody></table></div></section>`;
   }
   /** FF StockDataa / GV Tag Assignment ki tag-level rows (spec ke agent/tl/cls filter ke saath). */
+  // ⚡ v3.125.665 — INSTANT stock rows: the server keeps every in-stock tag (StockDataa + GV Tag Assignment) in its saved stock index
+  //    (the same index the "Stock ageing" section uses). Read from it first; the slow live Google query is only the fallback.
+  const STOCK_ROWS_MEMO = new Map();
+  async function stockRowsFromIndex(kind, spec) {
+    if (!FF.stockAge || typeof FF.stockAge.fetchTags !== 'function') return null;
+    const ch = kind === 'gv-stock' ? 'gv' : 'ff';
+    const sc = ageScopeOf({ ...spec, channel: ch, src: ch });
+    const memoKey = JSON.stringify([ch, sc.kind, sc.key, sc.keys || [], spec.cls || '']);
+    const hit = STOCK_ROWS_MEMO.get(memoKey);
+    if (hit && Date.now() - hit.at < 5 * 60e3) return hit.out;
+    const got = await Promise.race([FF.stockAge.fetchTags({ ...sc, ch }, 0, '', 150000), new Promise((r) => setTimeout(() => r(null), 20000))]);
+    if (!got || !Array.isArray(got.rows)) return null;
+    const want = spec.cls ? classKey(spec.cls) : '';
+    const rows = got.rows.filter((r) => !want || classKey(r.cls) === want)
+      .map((r) => [r.tagId || '', r.barcode || '', r.cls || '', r.date || '', r.agent || '', r.agentId || '', r.tl || '', r.age === null || r.age === undefined ? '' : String(r.age), ch === 'gv' ? 'GV Partner' : 'First Forward']);
+    const out = { header: ['Tag ID', 'Barcode / serial', 'Class', 'Allocated date', 'Agent', 'Agent ID', 'TL', 'Age (days)', 'Channel'], rows, title: ch === 'gv' ? 'GV stock (saved stock index)' : 'FF stock (saved stock index)', fromIndex: true };
+    STOCK_ROWS_MEMO.set(memoKey, { at: Date.now(), out });
+    return out;
+  }
   async function loadStockSheetRows(kind, spec) {
+    try { const fast = await stockRowsFromIndex(kind, spec); if (fast) return fast; } catch (err) { console.warn('stock rows index → Google fallback', err); }
     const D = FF.data;
     const A = FF.config.gv.assignment || {};
     const S = FF.config.stock;
@@ -1285,11 +1305,11 @@ window.FF = window.FF || {};
   }
   async function stockSheetRowsSection(host, kind, spec) {
     if (!host) return;
-    host.innerHTML = U.spinner('Tag-level rows are coming from Google Sheet…');
+    host.innerHTML = U.spinner('Loading tag-level rows…');
     try {
       const out = await loadStockSheetRows(kind, spec);
       state.sheetRows = out;
-      host.innerHTML = sheetRowsHtml(out.title, out.header, out.rows, `Google Sheet se live · ${out.excludedOut ? `${U.fmt(out.excludedOut)} out-of-stock rows excluded` : 'in-stock rows only'}`);
+      host.innerHTML = sheetRowsHtml(out.title, out.header, out.rows, out.fromIndex ? 'Instant from the saved stock index (refreshed from the sheets automatically) · in-stock rows only' : `Live from the Google Sheet · ${out.excludedOut ? `${U.fmt(out.excludedOut)} out-of-stock rows excluded` : 'in-stock rows only'}`);
     } catch (err) {
       host.innerHTML = U.errorBox(err);
     }
