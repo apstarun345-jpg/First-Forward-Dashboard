@@ -16,6 +16,8 @@ window.FF = window.FF || {};
     stockTypes: { label: 'StockDataa · agent × type', load: (o) => M.loadStockAgentTypes(o) },
     report: { label: 'REPORT sheet', load: (o) => D.query(FF.config.report.sheet, '', { ...o, gid: FF.config.report.gid }) }
   };
+  const REQUIRE_ROWS = ['daily', 'agents', 'stock', 'stockAgents'];
+  const isEmptyData = (v) => v === null || v === undefined || (Array.isArray(v) ? !v.length : (v && Array.isArray(v.rows) ? !v.rows.length : false));
   const state = { data: {}, errors: {}, retrying: false, loading: false, loadedAt: null, progress: { done: 0, total: 0 }, promise: null, listeners: new Set() };
 
   function emit(event, detail) { state.listeners.forEach((fn) => { try { fn(event, detail); } catch (e) { console.error(e); } }); }
@@ -38,6 +40,13 @@ window.FF = window.FF || {};
     const moved = () => version === generation && fp !== cfgFp();
     const p = Promise.resolve().then(() => DATASETS[key].load({ fresh })).then((value) => {
       if (moved()) return loadKey(key, fresh);
+      // 🛡️ v3.125.666 — an EMPTY answer for core data (EIR issuance / StockDataa stock) is never accepted as success:
+      //    it is what a slow or failed sheet looks like. Keep the last good data on screen and retry until real rows arrive.
+      if (REQUIRE_ROWS.includes(key) && isEmptyData(value)) {
+        const err = new Error(`${DATASETS[key].label}: the sheet returned no rows yet — retrying`); err.empty = true;
+        if (state.data[key] !== undefined && !isEmptyData(state.data[key])) { state.errors[key] = err; if (!state.retrying) setTimeout(() => { if (version === generation && !state.retrying && state.errors[key]) scheduleRetry(version, 0); }, 0); return state.data[key]; }
+        throw err;
+      }
       if (version === generation) { state.data[key] = value; builtWith[key] = fp; delete state.errors[key]; }
       return value;
     }, (err) => {
@@ -100,7 +109,7 @@ window.FF = window.FF || {};
     const browser = typeof document !== 'undefined' && typeof window !== 'undefined' && !!window.addEventListener;
     if (!failed.length || version !== generation || (!browser && round >= RETRY_DELAYS.length)) { state.retrying = false; return; }
     // After the fast backoff, keep healing every 90s (visible tab only) instead of giving up.
-    const wait = round < RETRY_DELAYS.length ? RETRY_DELAYS[round] : 90000;
+    const wait = round < RETRY_DELAYS.length ? RETRY_DELAYS[round] : 30000;   // v3.125.666 — keep healing every 30 s until success
     state.retrying = true; state.retryRound = round + 1;
     emit('retry', { keys: failed, round: round + 1 });
     retryTimer = setTimeout(async () => {
@@ -108,7 +117,8 @@ window.FF = window.FF || {};
       if (typeof document !== 'undefined' && document.hidden && round >= RETRY_DELAYS.length) { scheduleRetry(version, round); return; }
       const list = Object.keys(state.errors).filter((k) => DATASETS[k]);
       list.forEach((k) => { delete state.errors[k]; });
-      await runQueue(list, true);
+      // v3.125.666 — retry through the server cache (it keeps healing in the background); fresh=1 forced a slow direct Google read every time
+      await runQueue(list, false);
       if (version !== generation) return;
       const left = Object.keys(state.errors).length;
       state.loadedAt = Date.now();

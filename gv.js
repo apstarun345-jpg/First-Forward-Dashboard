@@ -311,14 +311,14 @@ window.FF = window.FF || {};
     const browser = typeof document !== 'undefined' && typeof window !== 'undefined' && !!window.addEventListener;
     if (!failed.length || version !== generation || (!browser && round >= RETRY_DELAYS.length)) { state.retrying = false; return; }
     // After the fast backoff, keep healing every 90s (visible tab only) instead of giving up.
-    const wait = round < RETRY_DELAYS.length ? RETRY_DELAYS[round] : 90000;
+    const wait = round < RETRY_DELAYS.length ? RETRY_DELAYS[round] : 30000;   // v3.125.666 — heal every 30 s until success
     state.retrying = true;
     retryTimer = setTimeout(async () => {
       if (version !== generation) return;
       if (typeof document !== 'undefined' && document.hidden && round >= RETRY_DELAYS.length) { scheduleRetry(version, round); return; }
       const list = Object.keys(state.errors).filter((k) => DATASETS[k] && !no403(k));
       list.forEach((k) => { delete state.errors[k]; });
-      await runQueue(list, true);
+      await runQueue(list, false);   // v3.125.666 — through the server cache (stale-while-revalidate), not a forced direct Google read
       if (version !== generation) return;
       state.loadedAt = Date.now();
       if (!Object.keys(state.errors).length) {

@@ -5753,7 +5753,8 @@ async function odSnapLoad() {
 // pehle 2-3 min har query Google par 45s+. Ab sabse garam queries ka gzip cache har 30 min Google Sheet (CACHE_GVIZ) me save
 // aur restored at boot — restart ke baad bhi data turant (stale), naya peeche se (stale-while-revalidate).
 const clientHealth = { since: Date.now(), errors: [], pages: new Map() };
-const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 6.5 * 1048576, GVIZ_SNAP_AGE = 26 * 3600e3;   // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
+const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 6.5 * 1048576, GVIZ_SNAP_AGE = 7 * 24 * 3600e3;   // v3.125.666 — 26h → 7 days: an older answer is shown instantly and refreshed behind (never a cold empty screen after a deploy)
+   // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
 const gvizSnap = { savedAt: 0, loadedAt: 0, loaded: 0, saved: 0, sig: '', err: '' };
 async function gvizSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') { console.log('💾 gviz snapshot: no Sheet storage'); return false; }
@@ -8566,6 +8567,21 @@ async function issuedEnrichRows(rows, ranges) {
   }
   miss.forEach((r) => { delete r.__derived; });
 }
+// 🛡️ v3.125.666 — HEAL: a query that failed with nothing cached keeps retrying on the server (30 s → 10 min backoff, up to 6 h)
+//    until Google answers; the browser's own retry then gets it instantly from the cache.
+const gvizHealing = new Map();
+function gvizHeal(url) {
+  if (gvizHealing.has(url) || gvizHealing.size > 60) return;
+  const st = { tries: 0, since: Date.now() }; gvizHealing.set(url, st);
+  const step = async () => {
+    if (cache.has(url) || Date.now() - st.since > 6 * 3600e3) { gvizHealing.delete(url); return; }
+    st.tries++;
+    try { if (rssMB() < 420 && !gvizCooldownActive()) await refreshCache(url); } catch { /* next try */ }
+    if (cache.has(url)) { gvizHealing.delete(url); console.log(`🩹 sheet query healed after ${st.tries} tries`); return; }
+    const t = setTimeout(step, Math.min(10 * 60e3, 30e3 * st.tries)); t.unref?.();
+  };
+  const t = setTimeout(step, 30e3); t.unref?.();
+}
 async function handleGviz(req, res, params) {
   const fresh = params.get('fresh') === '1';
   const url = upstreamUrl(params);
@@ -8590,6 +8606,7 @@ async function handleGviz(req, res, params) {
       // Google ka HTML "Too Many Requests" page kabhi client tak nahi jaata — saaf JSON error.
       perfNote(params, 'LIMIT', ms);
       if (hit) return sendCached(req, res, hit, 'STALE');
+      gvizHeal(url);
       const waitMs = Math.max(1000, Number(retryAfterMs) || gvizCooldownLeft());
       return sendJson(res, 429,
         { error: gvizLimitMessage(waitMs), retryAfterSec: Math.max(1, Math.ceil(waitMs / 1000)), rateLimited: true },
@@ -8597,7 +8614,7 @@ async function handleGviz(req, res, params) {
     }
     if (status >= 200 && status < 300 && goodGvizBody(body)) { perfNote(params, 'MISS', ms); return sendCached(req, res, remember(url, body, status), 'MISS'); }
     if (hit) { perfNote(params, 'STALE', ms); return sendCached(req, res, hit, 'STALE'); }
-    if (!(status >= 200 && status < 300)) { perfNote(params, 'MISS', ms); return sendJson(res, 502, { error: `Google Sheets responded ${status}. Is the sheet public ("Anyone with the link")?` }); }
+    if (!(status >= 200 && status < 300)) { gvizHeal(url); perfNote(params, 'MISS', ms); return sendJson(res, 502, { error: `Google Sheets responded ${status}. Is the sheet public ("Anyone with the link")?` }); }
     // 200 par bhi kabhi HTML aata hai (Google ka "Too Many Requests" / login page) — wahi HTML
     // pehle screen par dikh jaata tha. Ab saaf JSON error hi jaata hai.
     if (/^\s*<|<\/html>/i.test(String(body || ''))) {
@@ -8607,6 +8624,7 @@ async function handleGviz(req, res, params) {
     perfNote(params, 'MISS', ms);
     return sendMaybeCompressed(req, res, 200, 'text/plain; charset=utf-8', body, { 'Cache-Control': 'no-store', 'X-Cache': 'MISS', 'X-FF-Source': 'proxy' });
   } catch (error) {
+    gvizHeal(url);
     perfNote(params, 'MISS', Date.now() - started);
     if (hit) return sendCached(req, res, hit, 'STALE');
     return sendJson(res, 502, { error: `No data found in Google Sheet: ${error.name === 'AbortError' ? 'timeout' : error.message}` });
