@@ -5774,8 +5774,10 @@ async function durSave(tab, kind, obj, meta, retried) {
     const parts = []; for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
     if (!parts.length || parts.length > 300) return false;
     const head = JSON.stringify({ v: 1, kind, n: parts.length, ...meta });
-    const writes = [{ row: 1, value: head }, ...parts.map((v, i) => ({ row: i + 2, value: v })), ...Array.from({ length: 5 }, (_, j) => ({ row: parts.length + 2 + j, value: '' }))];
-    await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes });
+    // v3.125.660 — big snapshots (EIR raw / Google query cache, several MB) timed out as ONE Apps Script call → write in batches of 40 chunks, header row last
+    const body2 = [...parts.map((v, i) => ({ row: i + 2, value: v })), ...Array.from({ length: 5 }, (_, j) => ({ row: parts.length + 2 + j, value: '' }))];
+    for (let i = 0; i < body2.length; i += 40) await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: body2.slice(i, i + 40) }, { timeoutMs: 90e3, attempts: 2 });
+    await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: [{ row: 1, value: head }] }, { timeoutMs: 60e3, attempts: 2 });
     return true;
   } catch (err) {
     if (!retried && /not found|nahi mila|does not exist|no such/i.test(String((err && err.message) || err))) {
