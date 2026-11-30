@@ -1030,6 +1030,16 @@ FF.pages = FF.pages || {};
       // 🛡️ v3.125.464 — gviz (browser) dheema ho to server ka pakka jawab uske liye nahi rukta (pehle yahi "checking…" par atka rehta tha)
       const g = await Promise.race([gP, new Promise((r) => setTimeout(() => r([]), s.list ? 2500 : 20000))]);
       const list = mergeList(s.list || null, g, s.err || '');
+      // v3.125.657 — EIR: when the live read fails, show when the server last saw new EIR rows (never a bare "Could not read this sheet")
+      try {
+        const e = list.find((x) => x.key === 'ff-eir');
+        if (e && !e.value) {
+          const v = await FF.auth.api('/api/data/versions');
+          const t = ((v && v.sheets) || []).find((x) => x.name === 'EIR');
+          const at = t && (t.changedAt || t.checkedAt);
+          if (at) { e.value = { d: new Date(at), hasTime: true, col: 'new rows', lastKnown: true }; e.pending = false; e.noCol = false; e.approx = true; }
+        }
+      } catch { /* optional */ }
       if (s.list) saveGood(s.list);
       // 🛣️ v3.125.355 — Toll Tags (daily mail import) ka asli import time — webhook se (/api/toll-import-info)
       try {

@@ -7885,14 +7885,30 @@ async function checkDailyVersions(reason) {
           const cells = (r.rows && r.rows[0] && r.rows[0].c) || [];
           return cells.map((c) => (c ? String(c.f != null ? c.f : c.v) : ''));
         };
-        let vals;
-        try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); }   // column galat ho to old tareeka
+        let vals, metaLatest = '';
+        // v3.125.657 — EIR is huge: the Google "count + max" query takes 40-65 s and often fails, so the version never updated and Home said
+        // "Could not read this sheet". Apps Script reads the last row in seconds → use it first for EIR (Google query stays as the fallback).
+        if (t.label === 'EIR' && (process.env.APPS_SCRIPT_URL || '').trim() && (process.env.APPS_SCRIPT_SECRET || '').trim()) {
+          try {
+            const st = new AppsScriptStore({ url: process.env.APPS_SCRIPT_URL.trim(), secret: process.env.APPS_SCRIPT_SECRET.trim() });
+            st.timeoutMs = 40000; st.attempts = 2; st.label = 'EIR version';
+            const mr = await st.call('sheetmeta', { spreadsheetId: t.id, tabs: [{ tab: t.tab, keyCol: 'A', sigCols: [] }] });
+            const tt = (mr.tabs || [])[0];
+            if (tt && !tt.error && tt.lastRow) {
+              const dl = String(colLetter((db.settings.eir || {}).date, 'AA')).toUpperCase(); let di = 0; for (const ch of dl) di = di * 26 + (ch.charCodeAt(0) - 64);
+              const dc = (tt.cells || []).find((c) => c.col === di);
+              metaLatest = dc ? String(dc.v) : '';
+              vals = [String(tt.totalRows || tt.lastRow), metaLatest];
+            }
+          } catch { /* Google query below */ }
+        }
+        if (!vals) { try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); } }   // column galat ho to old tareeka
         const n = Number(String(vals[0] || '').replace(/[^\d.]/g, ''));
         if (!Number.isFinite(n) || !vals[0]) continue;
         // v3.125.103 — pichhla version settings me saved (restart ke baad bhi "kab aaya" sahi + beech ka badlav pakda jaaye)
         const saved = (db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key]) || null;
         const sig = vals.join('|'), prev = dailyVer.get(t.key) || (saved ? { sig: saved.sig, changedAt: saved.changedAt } : null);
-        dailyVer.set(t.key, { sig, changedAt: prev && prev.sig === sig ? (prev.changedAt || Date.now()) : Date.now(), checkedAt: Date.now(), rows: n, label: t.label });
+        dailyVer.set(t.key, { sig, changedAt: prev && prev.sig === sig ? (prev.changedAt || Date.now()) : Date.now(), checkedAt: Date.now(), rows: n, label: t.label, latest: metaLatest || '' });
         if (prev && prev.sig !== sig) changed.push(t);
         if (!saved || saved.sig !== sig) {
           try { db.settings.dailyVer = { ...(db.settings.dailyVer || {}), [t.key]: { sig, changedAt: dailyVer.get(t.key).changedAt } }; persist('settings').catch(() => {}); } catch { /* optional */ }
@@ -9349,7 +9365,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/data/versions' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const iso = (ms) => (ms ? new Date(ms).toISOString() : '');
-    const tabs = dailyTabs().map((t) => { const v = dailyVer.get(t.key) || {}; return { name: t.label, tab: t.tab, rows: v.rows ?? null, changedAt: iso(v.changedAt), checkedAt: iso(v.checkedAt), sig: v.sig || '' }; });
+    const tabs = dailyTabs().map((t) => { const v = dailyVer.get(t.key) || {}; const sv = (db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key]) || {}; return { name: t.label, tab: t.tab, rows: v.rows ?? null, changedAt: iso(v.changedAt || sv.changedAt), checkedAt: iso(v.checkedAt), sig: v.sig || sv.sig || '', latest: v.latest || '' }; });
     const sigOf = (label) => (tabs.find((t) => t.name === label) || {}).sig || '';
     const stockAt = stockAgeState.index ? (stockAgeState.at || 0) : 0;
     const out = {
