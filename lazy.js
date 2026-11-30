@@ -59,7 +59,7 @@ window.FF = window.FF || {};
   // pehle har page open karne par background me 1 MB+ JS parse hota tha.
   const GROUPS = {
     home: ['home'],
-    tagRequest: ['pdf', 'performance', 'tagRequest'],   // performance = FF REPORT (stock / priority) — employee link par bhi
+    tagRequest: ['tagRequest'],   // saved snapshot first; PDF loads only on export, REPORT parser only for explicit builds
     masterSearch: [...PROFILE_DEPS, 'searchReport', 'masterSearch'],
     bulkTagStatus: ['bulkTagStatus'],
     barcodeChecker: ['barcodeChecker'],

@@ -6,6 +6,8 @@
 // Durable storage: local JSON files OR encrypted APP_STORAGE tab in the same Google spreadsheet.
 // Run locally:  npm start   (PORT defaults to 8080; Render sets PORT automatically)
 import http from 'node:http';
+import { buildTagSnapshot } from './tag-snapshot-builder.js';
+import { nightlyWindow, nightlyDue } from './nightly-window.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -125,7 +127,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // repair the existing matching account once, without creating a duplicate account.
 const ADMIN_FORCE_RESET = process.env.ADMIN_FORCE_RESET === '1';
 const MAX_BODY = 6 * 1024 * 1024; // settings may carry two base64 images
-/** 🏷️ Tag Request — agents (FF + GV) ka daily snapshot: form turant khule, 9 baje ke baad pehla login-user / admin refresh karke save kare. */
+/** 🏷️ Tag Request — agents (FF + GV) ka daily snapshot: form turant khule; server syncs once nightly at 02:00 IST. */
 const TAG_AGENTS_FILE = path.join(DATA_DIR, 'tag-agents-snapshot.json');
 let tagAgentsSnap = null;
 // Dispatch-priority list (Direct agents + TLs, High/Medium) built from the Dispatch Planner by an admin session; served to the employee link.
@@ -165,7 +167,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -3670,6 +3672,70 @@ function sendTagAgentsSnapshot(req, res) {
   res.writeHead(200, headers({ ...base, ...(enc ? { 'Content-Encoding': enc } : {}), 'Content-Length': body.length }));
   res.end(body);
 }
+// Tag Request report data is shared by all browsers; requests/statuses themselves remain live.
+const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0 };
+let tagSyncPromise = null;
+let tagSnapshotLoadPromise = null;
+const TAG_AGENTS_TAB = 'CACHE_TAGAGENTS';
+async function persistTagAgents(snap) {
+  // Save before publishing, so a failed sync never replaces the last good in-memory snapshot.
+  if (CLOUD_BACKEND && !await durSave(TAG_AGENTS_TAB, 'tagagents', snap, { at: snap.at })) throw new Error('Agent snapshot durable save failed');
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(`${TAG_AGENTS_FILE}.tmp`, JSON.stringify(snap));
+  await fs.rename(`${TAG_AGENTS_FILE}.tmp`, TAG_AGENTS_FILE);
+}
+async function loadTagAgentsDurable() {
+  if (!tagSnapshotLoadPromise) tagSnapshotLoadPromise = (async () => {
+    const r = await durLoad(TAG_AGENTS_TAB, 'tagagents');
+    const j = r && r.obj, recs = j && cleanTagAgentRecs(j.recs);
+    if (recs && recs.length >= 50 && Number(j.at) > Number(tagAgentsSnap && tagAgentsSnap.at || 0)) {
+      tagAgentsSnap = { ...j, recs };
+    }
+  })();
+  return tagSnapshotLoadPromise;
+}
+function tagSourceKey(settings) {
+  return JSON.stringify(['sheetId', 'gvSheetId', 'tabs', 'eir', 'gv', 'reportGid', 'eirSheet', 'stockSheet', 'stockGid', 'excludeTls', 'direct', 'directPlaceholderTls', 'thresholds', 'tvcGroups', 'gvClassCch', 'vrnRules'].map((k) => settings[k]));
+}
+function syncTagAgents(manual = false) {
+  if (tagSyncPromise) return tagSyncPromise;
+  tagSync.running = true; tagSync.error = ''; tagSync.attemptedWindow = nightlyWindow();
+  tagSyncPromise = (async () => {
+    await loadTagAgentsDurable();
+    if (!manual && tagAgentsSnap && Number(tagAgentsSnap.at) >= nightlyWindow()) return;
+    const started = Date.now(), settings = JSON.parse(JSON.stringify(db.settings)), config = tagSourceKey(settings);
+    const snap = await buildTagSnapshot(settings, async (params) => {
+      const url = upstreamUrl(params), hit = cache.get(url);
+      // A query already read during this night's server warm-up need not hit Google again.
+      if (hit && hit.at >= (manual ? started : nightlyWindow())) return hit.body;
+      const fresh = await refreshCache(url);
+      if (!fresh) throw new Error('Sheet read failed — last successful snapshot kept');
+      return fresh.body;
+    });
+    if (config !== tagSourceKey(db.settings)) throw new Error('Settings changed during sync — previous snapshot kept');
+    const recs = cleanTagAgentRecs(snap.recs), previous = tagAgentsSnap && tagAgentsSnap.recs.length || 0;
+    if (!recs || recs.length < 50 || (previous && recs.length < previous * 0.6)) throw new Error('Agent snapshot incomplete — previous snapshot kept');
+    const next = { at: snap.at, by: manual ? 'admin:sync' : 'nightly:02:00 IST', recs };
+    await persistTagAgents(next);
+    tagAgentsSnap = next; tagSync.at = next.at;
+    if (Array.isArray(snap.needs)) {
+      tagNeedsSnap = { at: next.at, by: next.by, rv: 2, rows: cleanTagNeedRows(snap.needs) };
+      try {
+        await fs.writeFile(`${TAG_NEEDS_FILE}.tmp`, JSON.stringify(tagNeedsSnap));
+        await fs.rename(`${TAG_NEEDS_FILE}.tmp`, TAG_NEEDS_FILE);
+      } catch (e) { console.warn('tag needs disk save:', e.message); }
+      if (CLOUD_BACKEND) void tagNeedsSave().catch(() => {});
+    }
+  })().catch((e) => {
+    tagSync.error = String(e.message || e).slice(0, 240);
+    console.warn('tag agents nightly sync:', tagSync.error);
+  }).finally(() => { tagSync.running = false; tagSyncPromise = null; });
+  return tagSyncPromise;
+}
+function tagAgentsNightly() {
+  if (tagSync.running || !nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow)) return;
+  void syncTagAgents(false);
+}
 // 🔔 v3.125.632 — Employee (no login) web push: after submitting, an employee can opt in to be told when the admin
 // approves / dispatches / rejects their request. Subscriptions are stored per request id (db.notify.tagPush).
 function tagPushSubs() {
@@ -3722,7 +3788,7 @@ function tagRequestWatchdog() {
     const day = dateKeyNow();
     if (tagAgentsSnap && now - Number(tagAgentsSnap.at || 0) > 30 * 3600e3 && db.notify.watch.tagSnapWarn !== day && istNow().getUTCHours() >= 7) {
       db.notify.watch.tagSnapWarn = day;
-      recordNotification({ type: 'alert', title: '📦 Agent data snapshot is old', body: `The employee form is serving agent stock from ${Math.round((now - Number(tagAgentsSnap.at)) / 3600e3)} hours ago. Open the dashboard once to refresh it.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest' } });
+      recordNotification({ type: 'alert', title: '📦 Agent data snapshot is old', body: `The employee form is serving agent stock from ${Math.round((now - Number(tagAgentsSnap.at)) / 3600e3)} hours ago. Nightly sync may have failed. Use Tag Request → Abhi sync karo and check the sync error.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest' } });
       persist('notify').catch(() => {});
     }
   } catch (err) { console.warn('tag watchdog:', err && err.message); }
@@ -12578,8 +12644,20 @@ async function handleApi(req, res, url) {
       : null;
     return sendJson(res, 200, { ok: true, requests: visibleTagRequests(user), admin: user.role === 'admin', total: all.length, recovery });
   }
+  if (p === '/api/tag-request/sync' && (method === 'GET' || method === 'POST')) {
+    requireAdmin(user);
+    if (method === 'POST') {
+      if (!tagSync.running && tagSync.at && Date.now() - tagSync.at < 2 * 60e3) {
+        return sendJson(res, 200, { ok: true, running: false, at: tagSync.at, error: '', message: 'Synced recently' }, { 'Cache-Control': 'no-store' });
+      }
+      if (!publicRateOk(`tagsync:${user.username}`, 6, 10 * 60e3)) throw new HttpError(429, 'Too many syncs — wait a few minutes.');
+      void syncTagAgents(true);
+    }
+    return sendJson(res, 200, { ok: true, running: tagSync.running, at: tagAgentsSnap && tagAgentsSnap.at || 0, error: tagSync.error, schedule: '02:00 IST' }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/tag-request/agents-snapshot' && method === 'POST') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
+    if (tagSync.running) throw new HttpError(409, 'Server sync is running — please wait.');
     const ip = clientIp(req);
     if (!publicRateOk(`tagagentssave:${user.username}:${ip}`, 12, 10 * 60e3)) throw new HttpError(429, 'Too many refreshes — wait a few minutes.');
     const body = await readBody(req);
@@ -12589,8 +12667,8 @@ async function handleApi(req, res, url) {
     const prevN = tagAgentsSnap ? tagAgentsSnap.recs.length : 0;
     if (!force && prevN && recs.length < prevN * 0.6) return sendJson(res, 200, { ok: false, kept: true, reason: 'smaller', n: prevN, at: tagAgentsSnap.at });
     const snap = { at: Date.now(), by: user.name || user.username || '', recs };
+    await persistTagAgents(snap);
     tagAgentsSnap = snap;
-    try { mkdirSync(DATA_DIR, { recursive: true }); const tmp = `${TAG_AGENTS_FILE}.tmp`; writeFileSync(tmp, JSON.stringify(snap)); renameSync(tmp, TAG_AGENTS_FILE); } catch (err) { console.warn('tag agents snapshot save:', err && err.message); }
     logAudit(user, 'tag_agents_snapshot', { note: `${recs.length} agents${force ? ' (force)' : ''}`, ip });
     return sendJson(res, 200, { ok: true, at: snap.at, n: recs.length });
   }
@@ -19229,6 +19307,7 @@ async function start() {
   pruneStalePushSubs();
   ensureVapidDurable();
   appReady = true;
+  void loadTagAgentsDurable().catch(() => {});
   bootState.stage = 'ready';
   bootState.error = null;
   notifyImpSig = notifyImportantSig();   // v3.125.100 — boot par storage wala notify hi baseline (warna pehla save fail hone par lazy mode kabhi chalu nahi hota)
@@ -19270,6 +19349,9 @@ async function start() {
     setInterval(() => { cacheSaveDisk().catch(() => {}); }, 10 * 60e3).unref();
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
     setTimeout(() => { hotWarm('boot').catch(() => {}); }, 30e3).unref?.();
+    // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
+    setTimeout(() => { loadTagAgentsDurable().then(() => tagAgentsNightly()).catch(() => {}); }, 30e3).unref?.();
+    setInterval(tagAgentsNightly, 60e3).unref();
     setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chubelongs to to boot par abhi save
     setInterval(() => { nightlyGvizSave('tick').catch(() => {}); }, 10 * 60e3).unref();   // 🌙 roz IST 01:05 ke baad ek baar
     setTimeout(() => { officeDispatched(false).then(() => officeDispatchedNightly()).catch(() => {}); }, 150e3).unref?.();   // 🟧 snapshot sheet se turant; aaj ka nahi bana to raat wali rebuild

@@ -23,7 +23,8 @@ test('v632 success screen + employee push wiring', () => {
 test('v632 agents snapshot is served compressed once with an ETag', () => {
   const srv = read('server.js');
   assert.match(srv, /function sendTagAgentsSnapshot/); assert.match(srv, /ETag: tagAgentsWire\.etag/);
-  assert.match(read('app.js'), /warmSnapshot/);
+  assert.doesNotMatch(read('app.js'), /\.warmSnapshot\(/, 'admin tabs no longer own snapshot rebuilds');
+  assert.match(srv, /setInterval\(tagAgentsNightly, 60e3\)/, 'server schedules the nightly rebuild');
 });
 test('v632 no purple or pink in the Tag Request stylesheet', () => {
   assert.doesNotMatch(read('styles-tagRequest.css'), /#7c3aed|#db2777|#6366f1|#ede9fe|#fce7f3/i);

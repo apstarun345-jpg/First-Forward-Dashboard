@@ -53,7 +53,7 @@ FF.pages = FF.pages || {};
     rejected: { label: '⛔ Rejected', tone: 'red' }
   };
   const STATUS_KEYS = ['pending', 'approved', 'dispatched', 'rejected'];
-  const PAGE_ROWS = 150; // requests table — pehle itni rows, phir "⬇ Show more" (mobile par fast)
+  const PAGE_ROWS = 40; // requests table — small initial batch; Show more keeps all records accessible
   const EMPLOYEE_STATUS_PAGE_SIZE = 10;
   const EMPLOYEE_STATUS_FILTERS = [
     { key: 'all', label: '📋 All requests', count: 'totalRequests' },
@@ -315,9 +315,7 @@ FF.pages = FF.pages || {};
     const cur = basisYm(ch);
     return { cur, last: U.prevMonthKey(cur) };
   }
-  // ---- ⚡ v3.125.349 — agents ka daily snapshot (FF + GV): form turant khule; 9 baje ke baad pehla login user / admin refresh karta hai ----
-  const nineIst = () => { const d = new Date(Date.now() + 19800e3); d.setUTCHours(9, 0, 0, 0); let t = d.getTime() - 19800e3; if (Date.now() < t) t -= 86400e3; return t; };
-  const snapStale = (at) => !at || Number(at) < nineIst();
+  // ---- Shared FF + GV snapshot: server-owned nightly sync, read-only during navigation ----
   const six = (m) => CLASS_LIST.map((c) => num(m && m[c]));
   const unsix = (a) => { const o = {}; CLASS_LIST.forEach((c, i) => { o[c] = num(a && a[i]); }); return o; };
   const packRec = (r) => [r.key, r.channel, r.name, r.agentId || '', r.rawId || '', r.tlName || '', r.priority || '', r.growth === null || r.growth === undefined || !Number.isFinite(Number(r.growth)) ? null : Number(r.growth),
@@ -353,10 +351,10 @@ FF.pages = FF.pages || {};
     const list = [...byKey.values()].map((r) => { const t = recTotals(r); return { key: r.key, channel: r.channel, name: r.name, agentId: r.agentId, rawId: r.rawId || r.agentId, tlName: r.tlName, priority: r.priority, stock: t.stock, last: t.last, cur: t.cur, core: t.core, comm: t.comm }; });
     return { at, byKey, tls, list, cur: idxMonths.ff.cur, last: idxMonths.ff.last, months: idxMonths, fromSnap: true };
   }
-  async function loadSnapshot() {
+  async function loadSnapshot(force) {
     try {
       // Plain fetch (no no-store): the server sends an ETag + compressed body, so repeat opens are a 304.
-      const res = await fetch('/api/public/tag-request/agents', { credentials: 'same-origin' });
+      const res = await fetch('/api/public/tag-request/agents', { credentials: 'same-origin', ...(force ? { cache: 'no-cache' } : {}) });
       const out = res.ok ? await res.json() : null;
       if (!out || !Array.isArray(out.recs) || out.recs.length < 50) return null;
       return { at: Number(out.at) || 0, recs: out.recs };
@@ -370,12 +368,34 @@ FF.pages = FF.pages || {};
     const res = await fetch('/api/tag-request/agents-snapshot', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body });
     return res.json().catch(() => null);
   }
-  /** Form khulte hi: pehle snapshot (turant), phir zarurat ho to (9 baje ke baad ki pehli baar / snapshot nahi) taaza build + save. */
-  async function initIndex() {
-    const snap = await loadSnapshot();
-    if (snap && !state.index) { state.index = indexFromRecs(snap.recs, snap.at); onIndexReady(); }
-    if (isPublic()) { if (!snap) buildIndex().then(() => onIndexReady()).catch(() => {}); return; }
-    if (!snap || snapStale(snap.at)) buildIndex(true, true).then(() => onIndexReady()).catch(() => {});
+  /** Normal navigation reads only the saved server snapshot, never Google Sheets. */
+  let snapshotPromise = null, snapshotRetry = null, snapshotMisses = 0, syncError = '';
+  async function initIndex(force) {
+    if (snapshotPromise) return snapshotPromise;
+    clearTimeout(snapshotRetry);
+    snapshotPromise = loadSnapshot(force).then((snap) => {
+      if (snap && (force || !state.index || snap.at > state.index.at)) {
+        state.index = indexFromRecs(snap.recs, snap.at);
+        state.exact = null;
+        onIndexReady();
+      }
+      if (snap) snapshotMisses = 0;
+      else if (!state.index && rootEl && rootEl.isConnected && ++snapshotMisses < 24) {
+        snapshotRetry = setTimeout(() => { if (rootEl && rootEl.isConnected) initIndex(true).catch(() => {}); }, 5000);
+      }
+      updateSyncLabel();
+      return state.index;
+    }).finally(() => { snapshotPromise = null; });
+    return snapshotPromise;
+  }
+  function updateSyncLabel() {
+    const label = rootEl && rootEl.querySelector('[data-tr-sync]');
+    if (!label) return;
+    const at = state.index && state.index.at;
+    label.textContent = at ? `Last synced: ${new Date(at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · nightly 2 AM IST`
+      : 'Agent snapshot is not ready yet. Requests can still be submitted; admin can use Abhi sync karo.';
+    if (at && Date.now() - at > 30 * 3600e3) label.textContent += ' · ⚠️ OLD snapshot';
+    if (syncError) label.textContent += ` · Last sync failed: ${syncError}`;
   }
   /** Poora index — REPORT (FF) + GV REPORT (GV) + EIR class-month. Ek baar banta hai, 60s cache. `upload` = banne ke baad server snapshot save (login user). */
   async function buildIndex(force, upload) {
@@ -522,9 +542,9 @@ FF.pages = FF.pages || {};
     if (state.exactPromise) return state.exactPromise;
     const S = FF.store;
     state.exactPromise = Promise.all([
-      S && S.need ? S.need('stockAgents').catch(() => []) : Promise.resolve([]),
+      S && S.need ? S.need('stockAgents', { only: true }).catch(() => []) : Promise.resolve([]),
       FF.gv && FF.gv.need && FF.auth && FF.auth.can && (FF.auth.can('gvStock') || isAdmin())
-        ? FF.gv.need('stockAgentClass').then(() => (FF.gv.get('stockAgentClass') || [])).catch(() => []) : Promise.resolve([])
+        ? FF.gv.need('stockAgentClass', { only: true }).then(() => (FF.gv.get('stockAgentClass') || [])).catch(() => []) : Promise.resolve([])
     ]).then(([ff, gv]) => {
       const m = new Map();
       const add = (key, row) => { const e = m.get(key) || { core: 0, comm: 0, cls: {} }; e[groupOf(row.cls, row.group)] += num(row.n); const k = String(row.cls || '').toUpperCase(); if (k) e.cls[k] = num(e.cls[k]) + num(row.n); m.set(key, e); };
@@ -1320,7 +1340,7 @@ body.colorful .from-hdr { color: #166534; }
   const scLoadVision = () => (window.FF && FF.scanVision ? Promise.resolve(FF.scanVision) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'scanVision.js?v=571'; s.onload = () => (FF.scanVision ? ok(FF.scanVision) : no(new Error('vision'))); s.onerror = () => no(new Error('vision')); document.head.appendChild(s); }));
 
   (function trRvStyle() {
-    if (document.getElementById('trs-rv-style')) return;
+    if (typeof document === 'undefined' || document.getElementById('trs-rv-style')) return;
     const st = document.createElement('style'); st.id = 'trs-rv-style';
     st.textContent = `.trs-rvwrap{overflow:auto;border:1px solid #c7d2fe;border-radius:14px;box-shadow:0 6px 18px rgba(79,70,229,.10);margin:8px 0}
 .trs-rvtbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
@@ -1690,7 +1710,7 @@ body.colorful .from-hdr { color: #166534; }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Sheet se taaza agents + stock padh kar snapshot dobara save karo (FF + GV)">↻ Force refresh agents</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Sheet se taaza agents + stock padh kar snapshot dobara save karo (FF + GV)">↻ Abhi sync karo</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {
@@ -1701,10 +1721,19 @@ body.colorful .from-hdr { color: #166534; }
       renderRoot();
     }));
     const reload = root.querySelector('[data-tr-act="reload"]');
-    if (reload) reload.addEventListener('click', () => {
-      state.exact = null;
-      U.toast('Refreshing agents…', 'info');
-      Promise.all([buildIndex(true, 'force'), loadExactStock()]).then(() => { U.toast('The agents list was built from fresh data and saved', 'ok'); onIndexReady(); });
+    if (reload) reload.addEventListener('click', async () => {
+      reload.disabled = true; syncError = ''; updateSyncLabel();
+      try {
+        let out = await FF.auth.api('/api/tag-request/sync', 'POST', {});
+        for (let i = 0; out.running && i < 90 && root.isConnected; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          out = await FF.auth.api('/api/tag-request/sync');
+        }
+        if (out.error) throw new Error(out.error);
+        await initIndex(true);
+        U.toast(out.running ? 'Sync is still running on the server — reopen shortly' : 'Agent snapshot synced and saved', 'info');
+      } catch (e) { syncError = e.message; updateSyncLabel(); U.toast('Sync failed: ' + e.message, 'err'); }
+      finally { reload.disabled = false; }
     });
     const share = root.querySelector('[data-tr-act="share"]');
     if (share) share.addEventListener('click', () => {
@@ -1754,9 +1783,9 @@ body.colorful .from-hdr { color: #166534; }
     const P = FF.dispatchPlanner; if (!P || !P.collectAgents || !P.withCalc) return null;
     const S = FF.store, G = FF.gv;
     const jobs = [];
-    if (FF.pages.performance && FF.pages.performance.ensureLoaded) jobs.push(FF.pages.performance.ensureLoaded());
-    if (S && S.need) { jobs.push(S.need('daily')); jobs.push(S.need('agentClass')); }
-    if (G && G.need) jobs.push(G.need('report'));
+    if (FF.pages.performance && FF.pages.performance.ensureLoaded) jobs.push(FF.pages.performance.ensureLoaded({ light: true }));
+    if (S && S.need) { jobs.push(S.need('daily', { only: true })); jobs.push(S.need('agentClass', { only: true })); }
+    if (G && G.need) jobs.push(G.need('report', { only: true }));
     await Promise.allSettled(jobs);
     const agents = P.collectAgents();
     if (!agents.length) return null;
@@ -1786,8 +1815,8 @@ body.colorful .from-hdr { color: #166534; }
     n.loading = false; n.fetched = Date.now();
     if (n.rows == null) n.rows = [];
     if (rootEl && rootEl.isConnected && state.view === 'needs') renderNeeds();
-    // Admin session: keep the shared list fresh (once it is older than 6 hours), then repaint.
-    if (!isPublic() && isAdmin() && (force || !n.at || (n.rv || 0) < NEEDS_RV || Date.now() - n.at > 6 * 3600e3)) {
+    // Normal reads use the server snapshot; only an explicit legacy force may build in-browser.
+    if (!isPublic() && isAdmin() && force) {
       try {
         const rows = await buildNeedsFromPlanner();
         if (rows) {
@@ -1835,7 +1864,7 @@ body.colorful .from-hdr { color: #166534; }
           <button type="button" class="btn small" data-tr-nd-all>Select shown</button><button type="button" class="btn small primary" data-tr-nd-bulk ${n.sel.length ? '' : 'disabled'}>➕ Add ${n.sel.length || ''} selected + suggested qty</button>
           <button type="button" class="btn small" data-tr-nd-copy>📋 Copy list</button><button type="button" class="btn small" data-tr-nd-csv>⬇ CSV</button></div>
         ${all.length ? `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th></th><th>Name</th><th>ID</th><th>Channel</th><th>Priority</th><th class="num">Stock</th><th class="num">Cover</th><th class="num" title="Run-rate × target days − stock">Suggested</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
-        ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-nd-more>⬇ Show more (${fmt(all.length - shown.length)} left)</button></div>` : ''}` : `<p class="dim small">${(n.rows || []).length ? 'No High / Medium rows for this filter.' : 'The priority list is not ready yet — it is refreshed when an admin opens the dashboard.'}</p>`}
+        ${all.length > shown.length ? `<div class="tr-sb-foot-in"><button type="button" class="btn small" data-tr-nd-more>⬇ Show more (${fmt(all.length - shown.length)} left)</button></div>` : ''}` : `<p class="dim small">${(n.rows || []).length ? 'No High / Medium rows for this filter.' : 'The priority list is not ready yet — the server prepares it during nightly sync.'}</p>`}
       </div></section>`;
   }
   function needsText(rows) {
@@ -1928,20 +1957,24 @@ body.colorful .from-hdr { color: #166534; }
     } catch { /* aliases optional */ }
     return [...out].filter((x) => x && x.length >= 3);
   }
+  const suggestionKeys = new WeakMap();
   function suggestItems(query, row) {
     const idx = state.index;
     if (!idx) return [];
     const q = norm(query);
     const dq = digits(query);
     const fam = dq.length >= 4 ? idFamily(String(query).trim()) : [];
-    const agents = (idx.list || []).filter((a) => {
-      if (row.tlFilter && norm(a.tlName) !== norm(row.tlFilter)) return false;
-      if (!q) return true;
-      return norm(a.name).includes(q) || (dq && digits(a.agentId).includes(dq)) || (fam.length > 1 && fam.includes(digits(a.agentId))) || norm(a.tlName).includes(q);
-    }).slice(0, 24).map((a) => ({
-      kind: 'agent', name: a.name, agentId: a.agentId, rawId: a.rawId, tlName: a.tlName, channel: a.channel,
-      stock: num(a.stock), last: num(a.last), cur: num(a.cur)
-    }));
+    const agents = [];
+    const tlFilter = norm(row.tlFilter);
+    for (const a of idx.list || []) {
+      let k = suggestionKeys.get(a);
+      if (!k) { k = { name: norm(a.name), tl: norm(a.tlName), id: digits(a.agentId) }; suggestionKeys.set(a, k); }
+      if (tlFilter && k.tl !== tlFilter) continue;
+      if (q && !(k.name.includes(q) || (dq && k.id.includes(dq)) || (fam.length > 1 && fam.includes(k.id)) || k.tl.includes(q))) continue;
+      agents.push({ kind: 'agent', name: a.name, agentId: a.agentId, rawId: a.rawId, tlName: a.tlName, channel: a.channel,
+        stock: num(a.stock), last: num(a.last), cur: num(a.cur) });
+      if (agents.length >= 24) break;
+    }
     const tls = row.tlFilter ? [] : [...idx.tls.values()].filter((t) => !q || norm(t.name).includes(q))
       .sort((a, b) => (norm(a.name).startsWith(q) ? 0 : 1) - (norm(b.name).startsWith(q) ? 0 : 1) || norm(a.name).localeCompare(norm(b.name))).slice(0, 10)
       .map((t) => { const m = recTotals(t); return { kind: 'tl', name: t.name, channel: t.channel, agents: t.agents ? t.agents.size : 0, stock: m.stock, last: m.last, cur: m.cur }; });
@@ -2124,7 +2157,7 @@ body.colorful .from-hdr { color: #166534; }
             <div class="tr-sb-chips" data-tr-sb-chips>${stockBoardChipsHtml()}</div>
           </div>
           <div data-tr-sb-body>${stockBoardTableHtml()}</div>
-          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · these numbers come from the live data of the sheet (FF until yesterday · GV until today).</p>
+          <p class="dim small" style="margin:8px 0 0">VC4 + VC20 = car/jeep · VC5+ = commercial · <b>Cover</b> = stock ÷ this month average per day · these numbers come from the last successful nightly snapshot (see Last synced above).</p>
         </div>
       </details></section>`;
   }
@@ -2680,8 +2713,8 @@ body.colorful .from-hdr { color: #166534; }
     const inp = card.querySelector('.tr-agent');
     const box = card.querySelector('[data-tr-suggest]');
     if (inp && box) {
-      let hot = 0;
-      const close = () => { box.hidden = true; };
+      let hot = 0, searchTimer;
+      const close = () => { clearTimeout(searchTimer); box.hidden = true; };
       const markHot = () => { box.querySelectorAll('.tr-suggest-item').forEach((el, i) => el.classList.toggle('hot', i === hot)); };
       const pick = (val) => {
         if (val.startsWith('tl:') || val.startsWith('tlmap:')) {
@@ -2733,10 +2766,15 @@ body.colorful .from-hdr { color: #166534; }
         // Naya/ adhura naam = purane agent ka address suggestion ab maayne ka nahi.
         if (row.suggest) { row.suggest = null; const cs = card.querySelector('[data-tr-suggest-slot]'); if (cs) cs.innerHTML = ''; }
         clearErr(card, row.id, 'agent');
-        const meta = card.querySelector('.tr-row-meta');
-        if (meta) meta.innerHTML = agentMetaHtml(row);
-        updateHints(card, row);
-        show();
+        clearTimeout(searchTimer);
+        box.hidden = true;
+        searchTimer = setTimeout(() => {
+          if (rootEl && !card.isConnected) return;
+          const meta = card.querySelector('.tr-row-meta');
+          if (meta) meta.innerHTML = agentMetaHtml(row);
+          updateHints(card, row);
+          if (document.activeElement === inp) show();
+        }, 140);
       });
       inp.addEventListener('focus', show);
       inp.addEventListener('blur', () => setTimeout(close, 150));
@@ -3344,7 +3382,7 @@ body.colorful .from-hdr { color: #166534; }
     const setBtn = (t) => { if (btn) { btn.disabled = true; btn.textContent = t; } };
     setBtn('📤 Sending…');
     // Snapshot sirf tab wait karo jab index abhi tak load hi na hua ho (max 1.2 s) — warna turant bhejo
-    if (!state.index) { try { await withTimeout(buildIndex(), 1200); } catch { /* snapshot optional */ } }
+    if (!state.index) { try { await withTimeout(initIndex(), 1200); } catch { /* snapshot optional */ } }
     const payload = buildPayload();
     popSending(payload);
     // Same key across network retries prevents one tap from creating two batches.
@@ -3532,7 +3570,7 @@ body.colorful .from-hdr { color: #166534; }
       const g = groups.get(name) || {}; g[cls] = String(q); groups.set(name, g);
     });
     if (!groups.size) { U.toast('No class-wise quantities found in this request', 'warn'); return; }
-    try { await withTimeout(buildIndex(), 4000); } catch { /* index optional */ }
+    try { await withTimeout(initIndex(), 4000); } catch { /* index optional */ }
     const rows = [];
     groups.forEach((q, name) => {
       const row = newRow({ name });
@@ -3803,14 +3841,17 @@ body.colorful .from-hdr { color: #166534; }
   }
 
   // ---- 📥 requests table (admin / apni) — har agent ki request EK ROW me ------------------------------
+  let requestsPromise = null;
   function loadRequests(force) {
     if (!force && state.reqLoaded && Date.now() - state.requestsAt < 30e3) return Promise.resolve(state.requests);
-    return FF.auth.api('/api/tag-requests').then((out) => {
+    if (requestsPromise) return requestsPromise;
+    requestsPromise = FF.auth.api('/api/tag-requests').then((out) => {
       state.requests = Array.isArray(out && out.requests) ? out.requests : [];
       state.recoveryInfo = out && out.recovery ? out.recovery : null;
       state.requestsAt = Date.now(); state.reqLoaded = true; state.reqError = '';
       return state.requests;
-    }).catch((err) => { console.warn('tag requests:', err && err.message); state.reqError = (err && err.message) || 'load fail'; state.reqLoaded = true; return state.requests; });
+    }).catch((err) => { console.warn('tag requests:', err && err.message); state.reqError = (err && err.message) || 'load fail'; state.reqLoaded = true; return state.requests; }).finally(() => { requestsPromise = null; });
+    return requestsPromise;
   }
   const statusOf = (r) => STATUS[r.status] || STATUS.pending;
   /** Server (tagAgentKeyOf) ke saath bilkul same — purani multi-agent request me ek agent ki rows. */
@@ -3877,8 +3918,8 @@ body.colorful .from-hdr { color: #166534; }
     return { ...g, days: basisDays(dr.agent.channel), ym, src: 'rows' };
   }
   const SRC_TITLE = {
-    live: 'Live sheet data (current)',
-    snap: 'Snapshot from submit time (agent not found in live data)',
+    live: 'Saved nightly sheet snapshot (see Last synced above)',
+    snap: 'Snapshot from submit time (agent not found in nightly snapshot)',
     rows: 'Data of requested classes only (older request)'
   };
   /** Aligned label : value lines (VC4+VC20 / VC5+ …) — emoji nahi, seedha class text. */
@@ -4299,7 +4340,7 @@ body.colorful .from-hdr { color: #166534; }
         <tbody data-tr-tbody><tr><td colspan="${requestColumnCount()}">${U.spinner('Loading requests…')}</td></tr></tbody>
       </table></div>
       <div class="tr-req-foot dim small" data-tr-foot></div>
-      <p class="dim small tr-legend">VC4 + VC20 = car/jeep · VC5+ = commercial · Run rate = current MTD ÷ din (FF: kal tak, GV: aaj tak) · Expected = run rate × months ke din · Growth = expected vs last month · <i class="tr-src live"></i> live data · <i class="tr-src snap"></i> submit ke waqt ka snapshot · Approve ke baad ☑ select → 🖨️ Print selected = har request ka label sirf ek baar.</p>
+      <p class="dim small tr-legend">VC4 + VC20 = car/jeep · VC5+ = commercial · Run rate = current MTD ÷ din (FF: kal tak, GV: aaj tak) · Expected = run rate × months ke din · Growth = expected vs last month · <i class="tr-src live"></i> nightly snapshot · <i class="tr-src snap"></i> submit ke waqt ka snapshot · Approve ke baad ☑ select → 🖨️ Print selected = har request ka label sirf ek baar.</p>
     </section>`;
   }
   function renderRequests() {
@@ -4312,9 +4353,8 @@ body.colorful .from-hdr { color: #166534; }
     if (state.recovery.open) rcHostHtml('[data-tr-rc-host]', recoveryCardHtml());
     if (state.notifyCheck.open) rcHostHtml('[data-tr-nc-host]', notifyCheckCardHtml());
     if (state.reqLoaded) renderReqTable();
-    loadRequests(true).then(() => { if (state.view === 'requests') renderReqTable(); });
-    buildIndex().then(() => { if (state.view === 'requests') refreshMetrics(); }).catch(() => {});
-    if (isAdmin()) loadExactStock().then((m) => { if (m && state.view === 'requests') refreshMetrics(); }).catch(() => {});
+    loadRequests(false).then(() => { if (state.view === 'requests') renderReqTable(); });
+    initIndex().catch(() => {});
   }
   /** Footer ke colourful total chips — rows · approved tags · stock · suggestion (admin). */
   function reqFootHtml() {
@@ -4456,6 +4496,7 @@ body.colorful .from-hdr { color: #166534; }
     const card = rootEl && rootEl.querySelector('#tr-req-card');
     if (!card) return;
     const n = state.sel.size;
+    const selected = n ? selectedRequests() : [];
     const visible = state.dview.slice(0, state.limit);
     const visSel = visible.filter((dr) => state.sel.has(dr.key)).length;
     const lbl = card.querySelector('[data-tr-selcount]');
@@ -4463,17 +4504,17 @@ body.colorful .from-hdr { color: #166534; }
     const all = card.querySelector('[data-tr-selall]');
     if (all) { all.checked = !!visible.length && visSel === visible.length; all.indeterminate = visSel > 0 && visSel < visible.length; }
     const pr = card.querySelector('[data-tr-bulk="print"]');
-    if (pr) { pr.disabled = !n; pr.textContent = n ? `🖨️ Print selected (${fmt(selectedRequests().length)})` : '🖨️ Print selected'; }
+    if (pr) { pr.disabled = !n; pr.textContent = n ? `🖨️ Print selected (${fmt(selected.length)})` : '🖨️ Print selected'; }
     const cp = card.querySelector('[data-tr-bulk="color-print"]');
-    if (cp) { cp.disabled = !n; cp.textContent = n ? `🎨 Colorful Label (${fmt(selectedRequests().length)})` : '🎨 Colorful Label'; }
+    if (cp) { cp.disabled = !n; cp.textContent = n ? `🎨 Colorful Label (${fmt(selected.length)})` : '🎨 Colorful Label'; }
     const pf = card.querySelector('[data-tr-bulk="pdf"]');
-    if (pf) { pf.disabled = !n; pf.textContent = n ? `📄 Download PDF (${fmt(selectedRequests().length)})` : '📄 Download PDF'; }
+    if (pf) { pf.disabled = !n; pf.textContent = n ? `📄 Download PDF (${fmt(selected.length)})` : '📄 Download PDF'; }
     const ap = card.querySelector('[data-tr-bulk="approve"]');
-    if (ap) { const p = selectedRequests().filter((r) => (r.status || 'pending') === 'pending').length; ap.disabled = !p; ap.textContent = p ? `✅ Approve selected (${fmt(p)})` : '✅ Approve selected'; }
+    if (ap) { const p = selected.filter((r) => (r.status || 'pending') === 'pending').length; ap.disabled = !p; ap.textContent = p ? `✅ Approve selected (${fmt(p)})` : '✅ Approve selected'; }
     const dp = card.querySelector('[data-tr-bulk="dispatch"]');
-    if (dp) { const p = selectedRequests().filter((r) => (r.status || 'pending') !== 'dispatched').length; dp.disabled = !p; dp.textContent = p ? `🚚 Dispatch selected (${fmt(p)})` : '🚚 Dispatch selected'; }
+    if (dp) { const p = selected.filter((r) => (r.status || 'pending') !== 'dispatched').length; dp.disabled = !p; dp.textContent = p ? `🚚 Dispatch selected (${fmt(p)})` : '🚚 Dispatch selected'; }
     const sh = card.querySelector('[data-tr-bulk="sheet"]');
-    if (sh) { const p = selectedRequests().filter((r) => r.status === 'approved' && !(r.sheetApprovalSync && r.sheetApprovalSync.at) && !(r.sheetSync && r.sheetSync.at && !r.sheetSync.error)).length; sh.disabled = !p; sh.textContent = p ? `📗 Sheet entry (${fmt(p)})` : '📗 Sheet entry'; }
+    if (sh) { const p = selected.filter((r) => r.status === 'approved' && !(r.sheetApprovalSync && r.sheetApprovalSync.at) && !(r.sheetSync && r.sheetSync.at && !r.sheetSync.error)).length; sh.disabled = !p; sh.textContent = p ? `📗 Sheet entry (${fmt(p)})` : '📗 Sheet entry'; }
     const sel = card.querySelector('[data-tr-bulk-status]');
     if (sel) sel.disabled = !n;
     const apply = card.querySelector('[data-tr-bulk="apply-status"]');
@@ -5268,7 +5309,7 @@ body.colorful .from-hdr { color: #166534; }
     if (state.publicMode && params && params.mobile) { state.status = { q: String(params.mobile), list: null, busy: false, err: '', searched: '' }; state.view = 'status'; }
     if (!views.includes(state.view) || (state.view === 'settings' && !isAdmin()) || (state.view === 'done' && !state.done)) state.view = 'form';
     const draftBack = !(params && params.agent) && restoreDraft();
-    root.innerHTML = `${headHtml()}<div id="tr-body"></div>`;
+    root.innerHTML = `${headHtml()}<p class="dim small" data-tr-sync aria-live="polite"></p><div id="tr-body"></div>`;
     bindCommon(root);
     if (!root.__trDraft) { root.__trDraft = true; ['input', 'change', 'click'].forEach((ev) => root.addEventListener(ev, saveDraftSoon)); }
     const qp = (params && params.agent) ? String(params.agent) : '';
@@ -5284,6 +5325,7 @@ body.colorful .from-hdr { color: #166534; }
       });
     }
     initIndex();
+    if (isAdmin()) FF.auth.api('/api/tag-request/sync').then((out) => { syncError = out.error || ''; updateSyncLabel(); }).catch(() => {});
   }
 
   /**
@@ -5336,7 +5378,7 @@ body.colorful .from-hdr { color: #166534; }
       return html;
     },
     // 🧪 Tests: requests → table rows (har agent ek row) + row HTML + submit payload.
-    _test: { openPrint, labelsPdf,
+    _test: { openPrint, labelsPdf, initIndex, loadRequests,
       displayRows, reqRowHtml: (dr) => reqRowHtml(dr), metricCellsHtml, metricNumbers, hintText, agentGroupSummaryHtml, channelFilterHtml, requestsShellHtml, agentKeyOf, labelItem, contactOf,
       employeeStatusPage, employeeStatusFiltersHtml, employeeStatusHistoryHtml,
       employeeHistoryInnerHtml, employeeHistoryChipsHtml, employeeHistoryPanelHtml, contactSuggestHtml,
@@ -5368,15 +5410,27 @@ body.colorful .from-hdr { color: #166534; }
       problems: state.problems.slice(0, 5)
     }),
     // Doosre pages / assistant se seedha "tag request banao" — agent pre-filled form.
-    /** Admin session, idle: if the shared agent snapshot is stale, rebuild it once so the employee link loads instantly. */
-    warmSnapshot: async () => {
-      try {
-        if (isPublic() || !isAdmin()) return;
-        loadNeeds(false);   // refresh the shared High/Medium priority list (Direct agents + TLs) from the Dispatch Planner
-        const snap = await loadSnapshot();
-        if (snap && !snapStale(snap.at)) return;
-        await buildIndex(true, true);
-      } catch { /* optional */ }
+    /** Compatibility hook: nightly work no longer depends on an admin browser. */
+    warmSnapshot: async () => { /* Nightly rebuild is server-owned, never tied to an admin browser. */ },
+    // Server-only headless builder reuses exactly the same class/identity/issuance rules.
+    buildSnapshot: async () => {
+      state.publicMode = true;
+      const idx = await buildIndex(true);
+      if (idx.error || !FF.pages.performance.agents().length || !Array.isArray(FF.store.get('agentClass')) || !Array.isArray(FF.store.get('daily')) || FF.store.error('agentClass') || FF.store.error('daily') || FF.gv.error('report')) throw new Error('Incomplete source data — previous snapshot kept');
+      if (FF.config.gvSheetId && !(FF.gv.get('report') || []).length) throw new Error('GV report empty — previous snapshot kept');
+      // Preserve the admin's inventory reconciliation, but do it once on the server at night.
+      state.publicMode = false;
+      let exact;
+      try { exact = await loadExactStock(); } finally { state.publicMode = true; }
+      if (!Array.isArray(FF.store.get('stockAgents')) || FF.store.error('stockAgents') || FF.gv.error('stockAgentClass')) throw new Error('Incomplete inventory data — previous snapshot kept');
+      if (exact) idx.byKey.forEach((rec) => {
+        const e = exact.get(`${rec.channel}|id:${rec.agentId}`) || exact.get(`${rec.channel}|n:${norm(rec.name)}`);
+        if (!e) return;
+        CLASS_LIST.forEach((c) => { rec.stock[c] = num(e.cls[c]); });
+        rec.grp.core.stock = e.core; rec.grp.comm.stock = e.comm;
+      });
+      const needs = FF.dispatchPlanner ? await buildNeedsFromPlanner() : null;
+      return { at: idx.at, recs: [...idx.byKey.values()].map(packRec), needs };
     },
     open: (agent) => { if (agent) state.rows = [newRow({ agentId: /^\d+$/.test(String(agent)) ? String(agent) : '', name: /^\d+$/.test(String(agent)) ? '' : String(agent) })]; state.view = 'form'; }
   };
