@@ -12921,7 +12921,16 @@ async function handleApi(req, res, url) {
       });
     };
     if (url.searchParams.get('fast') === '1') {
-      const f = await eirRawRows(from, to, { cacheOnly: true });
+      let f = await eirRawRows(from, to, { cacheOnly: true });
+      // v3.125.657 — only TODAY missing (it is live and cached for 5 min): fetch just that one day (up to 25 s) so the report is complete instead of "partial"
+      if (f.missingDays === 1 && to >= istTodayKey() && !gvizCooldownActive()) {
+        const yest = addDayKey(istTodayKey(), -1);
+        const older = from <= yest ? await eirRawRows(from, yest, { cacheOnly: true }) : { missingDays: 0 };
+        if (!older.missingDays) {
+          const full = await Promise.race([eirRawRows(from, to).catch(() => null), new Promise((r) => setTimeout(() => r(null), 25000))]);
+          if (full && !(full.errors && full.errors.length)) return sendJson(res, 200, { ok: true, rows: eirFilter(full.rows), cachedDays: full.cachedDays, fetchedDays: full.fetchedDays, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
+        }
+      }
       if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining din peeche se bharo
       return sendJson(res, 200, { ok: true, rows: eirFilter(f.rows), cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
     }
