@@ -26,5 +26,7 @@ jobs:
         run: npm run check
       - name: Run targeted Tag Request idempotency regression
         run: node --test dev/tag-request-idempotency.test.js
+      - name: Run recovery and background safety regressions
+        run: node --test --test-force-exit --test-timeout=60000 dev/background-safety.test.js dev/recovery-health-check.test.js dev/storage-recovery.test.js
       - name: Run full regression suite
         run: npm test

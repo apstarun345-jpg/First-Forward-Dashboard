@@ -172,7 +172,9 @@ test('class-wise stock summary: unmapped rows + TL aggregation + empty state', (
   const tl = DP.classStockSummary([{ kind: 'tl', ch: 'ff', stockClassAvailable: true, stockClasses: { VC4: 2 }, stock: { total: 99 } }]);
   assert.equal(tl.unmapped, 0, 'TL sheet total alag hota hai — unmapped bucket nahi');
   const none = DP.classMixHtml([{ kind: 'agent', ch: 'ff', stockClassAvailable: false, stock: { total: 0 } }]);
-  assert.match(none, /class columns nahi/);
+  // Current UI is English; keep checking the actual missing-mapping explanation.
+  assert.match(none, /no class columns in the source sheet/);
+  assert.match(none, /VC4 · VC5 · VC6 · VC7 · VC12 · VC16/);
 });
 
 test('v3.125.256 — VC4/VC20 aur VC5+ ka alag cover: kisi ek group me kam cover ho to bhi High priority', () => {
