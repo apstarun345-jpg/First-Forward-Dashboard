@@ -8198,10 +8198,10 @@ async function eirRawSnapSave() {
 }
 const EIR_FAST_MEMO = new Map(), EIR_FAST_INFLIGHT = new Map();
 let eirSnapLoadingP = null;   // v3.125.667 — requests wait for the restore instead of falling back to the slow Google path
-function eirRawSnapLoad() { if (!eirSnapLoadingP) eirSnapLoadingP = eirRawSnapLoadInner().finally(() => { setTimeout(() => { eirSnapLoadingP = null; }, 1000).unref?.(); }); return eirSnapLoadingP; }
+function eirRawSnapLoad() { if (!eirSnapLoadingP) { eirSnap.loadStartedAt = Date.now(); eirSnapLoadingP = eirRawSnapLoadInner().catch((err) => { eirSnap.loadErr = String((err && err.message) || err).slice(0, 120); return 0; }).finally(() => { setTimeout(() => { eirSnapLoadingP = null; }, 1000).unref?.(); }); } return eirSnapLoadingP; }
 async function eirRawSnapLoadInner() {
   const r = await durLoad(EIR_SNAP_TAB, 'eirraw');
-  if (!r || !r.obj || !(r.obj.gz || r.obj.days)) return 0;
+  if (!r || !r.obj || !(r.obj.gz || r.obj.days)) { eirSnap.loadErr = profilePack.err || 'no snapshot'; return 0; }
   const cfg = eirRawCfg(); if (r.obj.colSig !== cfg.colSig) return 0;
   const at = Number(r.head && r.head.at) || Date.now(), today = istTodayKey(); let n = 0;
   try { mkdirSync(EIR_RAW_DIR, { recursive: true }); } catch { /* optional */ }
@@ -19516,7 +19516,7 @@ async function start() {
         try { const ist = new Date(Date.now() + 5.5 * 3600e3), day = istTodayKey(); const nightly = ist.getUTCHours() >= 2 && ist.getUTCMinutes() >= 0 && addrNightDay !== day && (ist.getUTCHours() > 2 || ist.getUTCMinutes() >= 20); if (nightly) { addrNightDay = day; addrWarm(true); } else addrWarm(false); } catch { /* optional */ }
       }, 20 * 60e3).unref();
     }
-    bootQ(20e3, 'eirRawSnap', () => eirRawSnapLoad().catch(() => {}).finally(() => bootQ(5e3, 'eirRawPrewarm', () => eirRawPrewarm('after restore'))));   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
+    { const t = setTimeout(() => { eirRawSnapLoad().catch(() => {}).finally(() => bootQ(5e3, 'eirRawPrewarm', () => eirRawPrewarm('after restore'))); }, 5e3); t.unref?.(); }   // v3.125.669 — FIRST, outside the boot queue (it waited behind heavy jobs for minutes and Full report fell back to Google)   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
     bootQ(240e3, 'eirRawBoot', () => eirRawPrewarm('boot'));   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
     setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
