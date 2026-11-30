@@ -989,12 +989,25 @@ window.FF = window.FF || {};
         try {
           // v3.125.527 — pehle sirf saved din (turant); poora ho to wahi, nahi to neeche poora load
           try {
-            const ac0 = new AbortController(); const t0m = setTimeout(() => ac0.abort(), 12000);
+            const ac0 = new AbortController(); const t0m = setTimeout(() => ac0.abort(), 70000);
             const r0 = await fetch(`/api/eir-raw?fast=1&from=${encodeURIComponent(p.from)}&to=${encodeURIComponent(p.to)}${who}`, { credentials: 'same-origin', cache: 'no-store', signal: ac0.signal });
             clearTimeout(t0m);
             const j0 = r0.ok ? await r0.json().catch(() => null) : null;
             if (j0 && Array.isArray(j0.rows) && !j0.partial) j = j0;
           } catch { /* poora load neeche */ }
+          // v3.125.667 — saved days still being restored (right after a server restart): ask the saved copy again for up to ~60 s
+          //    instead of falling straight to the slow full Google read (that took minutes and showed "Building…")
+          for (let k = 0; !j && k < 8; k++) {
+            prog('⏳ Saved rows are being restored on the server… a few seconds');
+            await new Promise((r) => setTimeout(r, 6000));
+            try {
+              const ac1 = new AbortController(); const t1m = setTimeout(() => ac1.abort(), 50000);
+              const r1 = await fetch(`/api/eir-raw?fast=1&from=${encodeURIComponent(p.from)}&to=${encodeURIComponent(p.to)}${who}`, { credentials: 'same-origin', cache: 'no-store', signal: ac1.signal });
+              clearTimeout(t1m);
+              const j1 = r1.ok ? await r1.json().catch(() => null) : null;
+              if (j1 && Array.isArray(j1.rows) && !j1.partial) j = j1;
+            } catch { /* next try */ }
+          }
           if (!j) {
           const res = await fetch(`/api/eir-raw?from=${encodeURIComponent(p.from)}&to=${encodeURIComponent(p.to)}${who}`, { credentials: 'same-origin', cache: 'no-store', signal: ac.signal });
           j = await res.json().catch(() => null);

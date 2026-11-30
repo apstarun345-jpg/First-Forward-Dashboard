@@ -8183,7 +8183,9 @@ async function eirRawSnapSave() {
     return ok;
   } catch (err) { eirSnap.err = String((err && err.message) || err).slice(0, 120); return false; }
 }
-async function eirRawSnapLoad() {
+let eirSnapLoadingP = null;   // v3.125.667 — requests wait for the restore instead of falling back to the slow Google path
+function eirRawSnapLoad() { if (!eirSnapLoadingP) eirSnapLoadingP = eirRawSnapLoadInner().finally(() => { setTimeout(() => { eirSnapLoadingP = null; }, 1000).unref?.(); }); return eirSnapLoadingP; }
+async function eirRawSnapLoadInner() {
   const r = await durLoad(EIR_SNAP_TAB, 'eirraw');
   if (!r || !r.obj || !(r.obj.gz || r.obj.days)) return 0;
   const cfg = eirRawCfg(); if (r.obj.colSig !== cfg.colSig) return 0;
@@ -13068,7 +13070,10 @@ async function handleApi(req, res, url) {
       });
     };
     if (url.searchParams.get('fast') === '1') {
-      let f = await eirRawRows(from, to, { cacheOnly: true, filter: eirFilter });
+      let f = await eirRawRows(from, to, { cacheOnly: true, noCollect: true });
+      // v3.125.667 — saved days missing right after a restart: restore them from the sheet snapshot first (max 40 s), then answer
+      if (f.missingDays > 1) { try { await Promise.race([eirSnapLoadingP || (eirSnap.loadedAt && Date.now() - eirSnap.loadedAt < 10 * 60e3 ? Promise.resolve() : eirRawSnapLoad()), new Promise((r) => setTimeout(r, 40000))]); } catch { /* answer with what is saved */ } }
+      f = await eirRawRows(from, to, { cacheOnly: true, filter: eirFilter });
       // v3.125.657 — only TODAY missing (it is live and cached for 5 min): fetch just that one day (up to 25 s) so the report is complete instead of "partial"
       if (f.missingDays === 1 && to >= istTodayKey() && !gvizCooldownActive()) {
         const yest = addDayKey(istTodayKey(), -1);
