@@ -1001,7 +1001,7 @@ FF.pages = FF.pages || {};
     // (purani date) dikhana galat hai → pichhla pakka time (last known) dikhao, wo bhi na ho to "checking".
     const IMPORT_KEYS = ['ff-stock', 'gv-assign'], GOOD_KEY = 'ff_fresh_good';
     const loadGood = () => { try { return JSON.parse(localStorage.getItem(GOOD_KEY) || '{}') || {}; } catch { return {}; } };
-    const saveGood = (list) => { try { const o = loadGood(); (list || []).forEach((r) => { if (IMPORT_KEYS.includes(r.key) && r.value && r.value.imported) o[r.key] = { t: r.value.d.getTime(), col: r.value.col || 'import log' }; }); localStorage.setItem(GOOD_KEY, JSON.stringify(o)); } catch { /* ignore */ } };
+    const saveGood = (list) => { try { const o = loadGood(); (list || []).forEach((r) => { if (r.value && r.value.d && !r.value.lastKnown) o[r.key] = { t: r.value.d.getTime(), col: r.value.col || 'import log', imported: !!r.value.imported }; }); localStorage.setItem(GOOD_KEY, JSON.stringify(o)); } catch { /* ignore */ } };
     /** Server (Apps Script last-row) + poore column ka MAX (gviz) — jo bhi LATER ho wahi "last update".
      *  Last row hamesha sabse naya nahi hoti (unsorted / backfilled rows), column max kabhi galat nahi hota. */
     function mergeList(server, g, svErr) {
@@ -1014,6 +1014,7 @@ FF.pages = FF.pages || {};
         const fromCol = !!(best && gv && gv.value && best === gv.value);
         const out = { ...base, value, colMax: fromCol, approx: !sv, svErr: sv ? '' : svErr };
         if (gv) { out.tab = out.tab || gv.tab; out.note = out.note || gv.note; out.noCol = !value && !!gv.noCol; if (!out.err) out.err = gv.err || ''; }
+        if (!out.value && !IMPORT_KEYS.includes(key)) { const gd = loadGood()[key]; if (gd) { out.value = { d: new Date(gd.t), hasTime: true, col: gd.col, imported: !!gd.imported, lastKnown: true }; out.approx = true; } else out.pending = true; }
         if (!sv && IMPORT_KEYS.includes(key)) {
           const gd = loadGood()[key];
           out.value = gd ? { d: new Date(gd.t), hasTime: true, col: gd.col, imported: true, lastKnown: true } : null;
@@ -1040,7 +1041,7 @@ FF.pages = FF.pages || {};
           if (at) { e.value = { d: new Date(at), hasTime: true, col: 'new rows', lastKnown: true }; e.pending = false; e.noCol = false; e.approx = true; }
         }
       } catch { /* optional */ }
-      if (s.list) saveGood(s.list);
+      saveGood(list);
       // 🛣️ v3.125.355 — Toll Tags (daily mail import) ka asli import time — webhook se (/api/toll-import-info)
       try {
         const r = await FF.auth.api('/api/toll-import-info');
@@ -1089,7 +1090,7 @@ FF.pages = FF.pages || {};
         if (r.file && r.file.updated) tips.push(`Sheet file last edit: ${fmtDT(r.file.updated)}${r.file.by ? ` · ${r.file.by}` : ''}`);
         if (r.value && r.value.imported) tips.push('Source: import log');
         const tn = r.value ? tone(r.value) : '';
-        const status = !r.value ? (loading ? '' : ((r.noCol || r.tracking || r.pending) ? '' : '<span class="fresh-status bad">✕ Could not read this sheet</span>'))
+        const status = !r.value ? (loading ? '' : ((r.noCol || r.tracking) ? '' : '<span class="fresh-status warn">⏳ Checking the sheet… the time appears as soon as it answers</span>'))
           : tn === 'ok' ? `<span class="fresh-status ok">✓ Up to date — ${esc(ago(r.value))}</span>`
             : tn === 'warn' ? `<span class="fresh-status warn">⚠ A bit old — ${esc(ago(r.value))}</span>`
               : `<span class="fresh-status bad">⚠ Old data — ${esc(ago(r.value))}. Check the import.</span>`;

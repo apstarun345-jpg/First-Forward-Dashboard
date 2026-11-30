@@ -968,6 +968,31 @@ function normItemName(v) {
   const out = TAG_ITEM_NAMES.filter((n) => parts.some((x) => x.toLowerCase() === n.toLowerCase()));
   return out.length ? out.join(' + ') : 'FASTag';
 }
+const sheetFreshBg = new Set();
+// v3.125.662 — per-sheet last-good freshness, saved in settings (survives restarts): a sheet that answers slowly or not at all keeps its last known time
+function freshRemember(out) {
+  try {
+    const st = db.settings.freshLast = db.settings.freshLast || {}; let dirty = false;
+    for (const [k, t] of Object.entries((out && out.tabs) || {})) {
+      if (!t || t.error) continue;
+      const v = { importAt: t.importAt || '', importFrom: t.importFrom || '', changedMs: Number(t.changedMs) || 0, trackedMs: Number(t.trackedMs) || 0, lastRow: t.lastRow || 0, at: Date.now() };
+      if (!v.importAt && !v.changedMs && !v.trackedMs) continue;
+      const o = st[k];
+      if (!o || o.importAt !== v.importAt || o.changedMs !== v.changedMs || o.trackedMs !== v.trackedMs) { st[k] = v; dirty = true; }
+    }
+    if (dirty) persist('settings').catch(() => {});
+  } catch { /* optional */ }
+}
+function fillFromLast(out, items) {
+  const st = (db.settings && db.settings.freshLast) || {};
+  out.tabs = out.tabs || {};
+  for (const it of items) {
+    const t = out.tabs[it.key], l = st[it.key];
+    if (!l) continue;
+    const empty = !t || t.error || (!t.importAt && !t.changedMs && !t.trackedMs);
+    if (empty) out.tabs[it.key] = { ...(t || {}), tab: it.tab, error: '', importAt: l.importAt, importFrom: l.importFrom, changedMs: l.changedMs, trackedMs: l.trackedMs, lastRow: (t && t.lastRow) || l.lastRow, lastKnown: true };
+  }
+}
 const sheetFreshGood = new Map();    // v3.125.463 — last-good freshness (import-log wala) — fail par yahi dikhta hai
 const sheetFreshCache = new Map();   // v178 — /api/sheet-freshness 60s cache
 // 🕒 v209 — row-count tracker: sheet me nayi rows aayi (chahe purani date ki ho) to "changedMs" = tab badalne ka time.
@@ -14796,14 +14821,26 @@ async function handleApi(req, res, url) {
     const hit = sheetFreshCache.get(cacheKey);
     if (hit && Date.now() - hit.at < 60e3 && !body.fresh) return sendJson(res, 200, { ...hit.out, cached: true });
     sheetFreshLastItems = items;
+    // v3.125.662 — INSTANT: a saved answer is returned at once and refreshed in the background (the live check takes 10-40 s and sometimes fails)
+    const lastGood = sheetFreshGood.get(cacheKey);
+    if (lastGood && !body.fresh) {
+      if (!sheetFreshBg.has(cacheKey) && Date.now() - lastGood.at > 60e3) {
+        sheetFreshBg.add(cacheKey);
+        computeSheetFreshness(items, url0, secret0, idOf).then((o) => { freshRemember(o); fillFromLast(o, items); sheetFreshGood.set(cacheKey, { at: Date.now(), out: o }); }).catch(() => {}).finally(() => sheetFreshBg.delete(cacheKey));
+      }
+      const o = JSON.parse(JSON.stringify(lastGood.out)); fillFromLast(o, items);
+      return sendJson(res, 200, { ...o, cached: true });
+    }
     // 🛡️ v3.125.463 — fail ho ya import-log na mile to pichhla pakka (last-good) data do; kabhi khaali / galat andaza nahi
     let out;
     try { out = await computeSheetFreshness(items, url0, secret0, idOf); }
     catch (err) {
       const lg = sheetFreshGood.get(cacheKey);
+      if (!lg) { const o = { ok: true, tabs: {}, files: {} }; fillFromLast(o, items); if (Object.keys(o.tabs).length) return sendJson(res, 200, { ...o, stale: true }); }
       if (lg) return sendJson(res, 200, { ...lg.out, stale: true, staleAt: lg.at });
       throw err;
     }
+    freshRemember(out); fillFromLast(out, items);
     const goodNow = items.every((i) => out.tabs[i.key] && out.tabs[i.key].importAt);
     const prev = sheetFreshGood.get(cacheKey);
     if (prev && prev.out && prev.out.tabs) items.forEach((i) => { const t = out.tabs[i.key]; if (t && !t.importAt && prev.out.tabs[i.key] && prev.out.tabs[i.key].importAt) { t.importAt = prev.out.tabs[i.key].importAt; t.importFrom = prev.out.tabs[i.key].importFrom || 'IMPORT_LOG'; t.fromLastGood = true; } });
