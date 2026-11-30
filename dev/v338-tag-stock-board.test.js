@@ -71,7 +71,7 @@ test('📦 stock board — sabhi agents ka stock · last · MTD + channel filter
   TR._test.setStockBoard({ q: '', channel: 'both', limit: 40 });
   const shell = TR._test.stockBoardHtml();
   assert.match(shell, /id="tr-stock-card"/);
-  assert.match(shell, /📦 Sabhi agents ka stock/);
+  assert.match(shell, /📦 Stock of all agents/);
   assert.match(shell, /data-tr-sb-search/);
   assert.match(shell, /data-tr-sb-ch="ff"/);
   assert.match(shell, /data-tr-sb-ch="gv"/);
@@ -97,7 +97,7 @@ test('📦 stock board — sabhi agents ka stock · last · MTD + channel filter
 
   // paging
   TR._test.setStockBoard({ q: '', limit: 2 });
-  assert.match(TR._test.stockBoardTableHtml(), /⬇ Aur dikhao \(1 baaki\)/);
+  assert.match(TR._test.stockBoardTableHtml(), /⬇ Show more \(1 left\)/);
   TR._test.setIndex(null);
   TR._test.setStockBoard({ q: '', channel: 'both', limit: 40 });
 });

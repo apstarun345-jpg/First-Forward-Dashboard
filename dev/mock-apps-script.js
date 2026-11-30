@@ -4,6 +4,7 @@ import http from 'node:http';
 
 export function startMockAppsScript({ secret, spreadsheet = 'Mock Sheet' } = {}) {
   const records = {};
+  const snapshotCells = new Map();
   const history = []; // ⏪ APP_STORAGE_HISTORY — har overwrite se pehle purana encrypted record (row = index + 2)
   const results = new Map();
   const calls = [];
@@ -72,6 +73,16 @@ export function startMockAppsScript({ secret, spreadsheet = 'Mock Sheet' } = {})
           out = { ok: true, tab, added: rows.length, atRow, spreadsheet, spreadsheetId: targetId, url: `https://docs.google.com/spreadsheets/d/${targetId}/edit` };
         }
       }
+      else if (body.action === 'writecells') {
+        const key = `${body.spreadsheetId || ''}|${body.tab}`;
+        const rows = snapshotCells.get(key) || [];
+        for (const w of body.writes || []) rows[Number(w.row) - 1] = [w.value];
+        snapshotCells.set(key, rows); out = { ok: true };
+      }
+      else if (body.action === 'readrange') {
+        const rows = snapshotCells.get(`${body.spreadsheetId || ''}|${body.tab}`) || [];
+        out = { ok: true, rows: rows.slice(Math.max(0, Number(body.startRow || 1) - 1)) };
+      }
       else if (body.action === 'sheetmeta') {
         const now = new Date(); const pad = (n) => String(n).padStart(2, '0');
         const f = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -89,6 +100,6 @@ export function startMockAppsScript({ secret, spreadsheet = 'Mock Sheet' } = {})
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     const { port } = server.address();
-    resolve({ url: `http://127.0.0.1:${port}/macros/s/mock/exec`, records, history, calls, mails, appends, failWrites(n) { failNext = n; }, close: () => new Promise((r) => server.close(r)) });
+    resolve({ url: `http://127.0.0.1:${port}/macros/s/mock/exec`, records, history, calls, mails, appends, snapshotCells, failWrites(n) { failNext = n; }, close: () => new Promise((r) => server.close(r)) });
   }));
 }

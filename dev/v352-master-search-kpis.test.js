@@ -36,7 +36,7 @@ test('🧩 performance.js ab Master Search / Tag Request / public form par bhi l
   const deps = /const PROFILE_DEPS = \[([^\]]+)\]/.exec(lazy);
   assert.ok(deps && /'performance'/.test(deps[1]) && /'agentBoard'/.test(deps[1]), 'PROFILE_DEPS me agentBoard + performance');
   const tagGroup = /tagRequest:\s*\[([^\]]+)\]/.exec(lazy);
-  assert.ok(tagGroup && /'performance'/.test(tagGroup[1]), 'tagRequest group me performance');
+  assert.ok(tagGroup && /'tagRequest'/.test(tagGroup[1]) && !/'performance'/.test(tagGroup[1]), 'Tag Request uses saved snapshot; REPORT parser loads only for explicit builds');
   const warm = /const WARM = \[([^\]]+)\]/.exec(lazy);
   assert.ok(warm && /'performance'/.test(warm[1]), 'WARM me performance');
 
