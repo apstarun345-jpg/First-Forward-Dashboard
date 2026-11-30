@@ -99,7 +99,7 @@ export class AppsScriptStore {
           }
           throw new Error(`${this.label || 'Apps Script storage'}: ${errStr}`);
         }
-        this.lastError = null;
+        if (!opts.diagnostic) this.lastError = null;
         return json;
       } catch (err) {
         lastErr = err.name === 'AbortError' ? Object.assign(new Error(`${this.label || 'Apps Script storage'} timeout`), { retry: true }) : err;
@@ -114,15 +114,15 @@ export class AppsScriptStore {
         await this.wait((busy ? 2000 : 500) * 2 ** attempt + Math.floor(Math.random() * 300));
       } finally { clearTimeout(timer); }
     }
-    this.lastError = lastErr ? lastErr.message : 'Apps Script storage failed';
+    if (!opts.diagnostic) this.lastError = lastErr ? lastErr.message : 'Apps Script storage failed';
     throw lastErr;
   }
 
   async ping() { return this.call('ping'); }
 
   /** ⏪ APP_STORAGE_HISTORY ke encrypted records. `rows` + `withData` se ciphertext bhi mangwa sakte hain. */
-  async history({ rows = null, withData = false } = {}) {
-    const out = await this.call('history', { ...(rows && rows.length ? { rows: rows.slice(0, 40) } : {}), ...(withData ? { withData: true } : {}) });
+  async history({ rows = null, withData = false } = {}, callOptions = {}) {
+    const out = await this.call('history', { ...(rows && rows.length ? { rows: rows.slice(0, 40) } : {}), ...(withData ? { withData: true } : {}) }, callOptions);
     return { entries: (out.entries || []).filter((e) => APPS_SCRIPT_KINDS.includes(e.kind)), truncated: !!out.truncated };
   }
 
@@ -148,8 +148,8 @@ export class AppsScriptStore {
   }
 
   /** Purani saves ki list (nayi pehle). */
-  async snapshots({ limit = 0 } = {}) {
-    const { entries, truncated } = await this.history();
+  async snapshots({ limit = 0, callOptions = {} } = {}) {
+    const { entries, truncated } = await this.history({}, callOptions);
     const all = this.groupSnapshots(entries);
     return { snapshots: limit > 0 ? all.slice(0, limit) : all, total: all.length, truncated };
   }

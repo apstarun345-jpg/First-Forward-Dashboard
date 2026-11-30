@@ -8,6 +8,8 @@
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue } from './nightly-window.js';
+import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
+import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -167,7 +169,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -1815,20 +1817,12 @@ function memBreakdown() {
 
 // 🧯 v3.125.661 — BOOT QUEUE (free plan, 512 MB): after a restart ~20 heavy warm-up jobs used to start within 3 minutes and
 // overlap → memory spike → Render "exceeded its memory limit" restart → loop. Now they run ONE at a time, only while memory is low.
-const bootQueue = []; let bootBusy = false;
-const bootSleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); });
-function bootQ(delay, name, fn) { const t = setTimeout(() => { bootQueue.push({ name, fn }); bootPump(); }, delay); t.unref?.(); }
-async function bootPump() {
-  if (bootBusy) return; bootBusy = true;
-  try {
-    while (bootQueue.length) {
-      for (let w = 0; w < 36 && rssMB() > 330; w++) { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } await bootSleep(5000); }
-      const j = bootQueue.shift();
-      try { await Promise.race([Promise.resolve().then(j.fn), bootSleep(120e3)]); } catch (err) { console.warn(`boot job ${j.name}:`, String((err && err.message) || err).slice(0, 120)); }
-      await bootSleep(3000);
-    }
-  } finally { bootBusy = false; }
-}
+const bootQueue = createBackgroundQueue({ canRun: () => {
+  if (rssMB() <= 330) return true;
+  try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+  return rssMB() <= 330;
+} });
+function bootQ(delay, name, fn) { const t = setTimeout(() => { bootQueue.enqueue(name, fn); }, delay); t.unref?.(); }
 const memTimer = setInterval(() => {
   const mb = rssMB(), heap = heapMB();
   if (mb > memGuard.peakMB) memGuard.peakMB = mb;
@@ -3775,8 +3769,9 @@ function syncTagAgents(manual = false) {
   return tagSyncPromise;
 }
 function tagAgentsNightly() {
-  if (tagSync.running || !nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow)) return;
-  void syncTagAgents(false);
+  if (tagSync.running) return tagSyncPromise;
+  if (!nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow)) return;
+  return syncTagAgents(false);
 }
 // 🔔 v3.125.632 — Employee (no login) web push: after submitting, an employee can opt in to be told when the admin
 // approves / dispatches / rejects their request. Subscriptions are stored per request id (db.notify.tagPush).
@@ -5927,12 +5922,12 @@ async function profilePackWarm() {
   } catch (err) { console.warn('🧑‍💼 profile pack warm:', String((err && err.message) || err).slice(0, 160)); return false; }
 }
 function profilePackNightly() {
-  if (profilePack.promise) return;
+  if (profilePack.promise) return profilePack.promise.catch(() => {});
   if (rssMB() > 360) return;   // memory ooncha → 10 min baad dobara
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   if (profilePack.addr && profilePack.day === istDay()) return;
   if (profilePack.addr && mins < 165) return;   // snapshot hai aur abhi 02:45 se pehle → old chalega
-  profilePackWarm().catch(() => {});
+  return profilePackWarm().catch(() => {});
 }
 function officeDispatchedBuild() {
   if (!officeDispState.promise) {
@@ -5952,13 +5947,13 @@ function officeDispatched(fresh) {
 }
 /** Roz raat: aaj ka build nahi hua aur IST 02:30 ho gaya → ek baar banao + save. */
 function officeDispatchedNightly() {
-  if (officeDispState.promise) return;
+  if (officeDispState.promise) return officeDispState.promise.catch(() => {});
   if (rssMB() > 360) return;   // memory ooncha → 10 min baad dobara (restart / 502 se bachne ke liye)
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   const d = officeDispState.data;
   if (d && d.builtDay === istDay()) return;
   if (d && mins < 150) return;   // snapshot hai aur abhi 02:30 se pehle → old chalega
-  officeDispatchedBuild().catch(() => {});
+  return officeDispatchedBuild().catch(() => {});
 }
 async function stockSnapshot() {
   const s = db.settings, cfg = s.stock || {};
@@ -8528,8 +8523,8 @@ async function dspWarmAll(reason) {
 function dspWarmTick() {
   const idx = stockAgeState.index; if (!idx) return;
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), hr = ist.getUTCHours();
-  if ((idx.at || 0) !== DSP_WARM.idxAt) { dspWarmAll('stock index new').then(() => { DSP_WARM.day = day; }); return; }
-  if (hr >= 8 && DSP_WARM.day !== day) { DSP_WARM.day = day; dspWarmAll('subah 8 baje'); }
+  if ((idx.at || 0) !== DSP_WARM.idxAt) return dspWarmAll('stock index new').then(() => { DSP_WARM.day = day; });
+  if (hr >= 8 && DSP_WARM.day !== day) { DSP_WARM.day = day; return dspWarmAll('subah 8 baje'); }
 }
 /** Pehle se bana lo (fire-and-forget) — user click kare tab tak ready. */
 function dspPrewarm(ch, dates) {
@@ -8976,39 +8971,29 @@ async function restoreStoredIntoDb(data = {}, { usersMode = 'merge', withSetting
   out.source = source;
   return out;
 }
-/** Boot ke baad ek baar: sheet history me older saves hain to admin ko batao (auto-restore kabhi nahi). */
-async function recoveryHint() {
-  if (!CLOUD_BACKEND || !sheetsStore || typeof sheetsStore.snapshots !== 'function') return null;
-  try {
-    const { snapshots } = await sheetsStore.snapshots({ limit: 50 });
-    recoveryHintInfo = { available: snapshots.length, newestAt: snapshots[0] ? snapshots[0].at : null, oldestAt: snapshots.length ? snapshots[snapshots.length - 1].at : null };
-    // 🏷️ v3.50 — tag requests recovery check: older save me zyada requests hain to admin ko
-    // seedha batao (users/settings wali recovery me `notify` shamil nahi hai — alag raasta chahiye).
-    await tagReqRecoveryHint();
-    if (!snapshots.length) return recoveryHintInfo;
-    const stale = db.users.length <= 1;
-    // ℹ️ History backups normal hain — sirf history maujood hone par notification mat bhejo.
-    // Notification tjust arrivedgi jab actual recovery problem / missing data detect ho.
-    // Old `recovery-hint` notifications are hidden client-side as well, so the bell stays clean.
-    return recoveryHintInfo;
-  } catch (err) {
-    // Sabse aam wajah: Apps Script me PURANA Code.gs deployed hai (usme 'history' action hi nahi).
-    // Chup-chaap fail na ho — admin ko Settings me seedha karan dikhe.
+/** Read-only history health: retry transient failures without touching live storage/data paths. */
+const recoveryMonitor = createRecoveryMonitor({
+  read: () => sheetsStore.snapshots({ limit: 50, callOptions: { attempts: 1, timeoutMs: 30000, diagnostic: true } }),
+  onStatus: (state) => { recoveryHintInfo = state; },
+  describeError: (err) => /unknown action|HTML page|invalid response/i.test(String(err.message || err))
+    ? 'Check the Code.gs web-app deployment (history action missing or invalid response). Deploy the current Code.gs as a new version, then retry the history check.'
+    : String(err.message || err),
+  onSuccess: () => tagReqRecoveryHint(),
+  onError: (err) => {
     console.warn('recovery hint:', err.message);
-    const reason = /unknown action|HTML page|invalid response/i.test(err.message)
-      ? 'The new Code.gs is not deployed in the sheet Apps Script (history action missing). Press “📋 Copy Code.gs” above → paste in Apps Script → Deploy → Manage deployments → Edit (✏️) → Version: New version → Deploy.'
-      : err.message;
-    recoveryHintInfo = { available: null, error: reason };
-    tagReqRecoveryInfo = { at: null, missing: 0, found: 0, saves: 0, checkedAt: new Date().toISOString(), error: reason };
-    if (db.users.length <= 1) {
+    // A timeout is NOT evidence that Code.gs is missing. Keep actual deployment failures actionable.
+    if (!transientRecoveryError(err) && db.users.length <= 1) {
       recordNotification({
-        type: 'settings', title: '⏪ Recovery not ready — deploy Code.gs',
-        body: `A new Code.gs is needed in Apps Script to look up older saves. ${reason}`,
+        type: 'settings', title: '⏪ Recovery history check failed',
+        body: `Current saved data was not changed. Check the Apps Script deployment and try Find older saves. ${String(err.message || err).slice(0, 250)}`,
         target: 'admin', meta: { source: 'recovery-hint-error' }
       });
     }
-    return recoveryHintInfo;
   }
+});
+function recoveryHint() {
+  if (!CLOUD_BACKEND || !sheetsStore || typeof sheetsStore.snapshots !== 'function') return Promise.resolve(null);
+  return recoveryMonitor.check();
 }
 /**
  * Boot par ek nazar: history ki sabse nayi save me `tagRequests` zyada hain to admin ko notification
@@ -9199,6 +9184,11 @@ async function handleApi(req, res, url) {
     const pct = (a, q2) => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q2 * b.length))]; };
     const pages = [...clientHealth.pages.values()].map((o) => ({ page: o.page, app: o.app, n: o.n, avg: Math.round(o.sum / o.n), p90: pct(o.recent, 0.9), max: o.max, slow: o.slow, last: o.last, at: o.at })).sort((a, b) => b.p90 - a.p90);
     return sendJson(res, 200, { ok: true, since: clientHealth.since, errors: clientHealth.errors.slice(0, 80).map(({ key, ...r }) => r), pages, server: { gvizSnap, cacheEntries: cache.size, cacheMB: Math.round(cache.bytes / 1048576 * 10) / 10 } });
+  }
+  if (p === '/api/storage/history/check' && method === 'POST') {
+    requireAdmin(user);
+    if (!CLOUD_BACKEND || !sheetsStore || typeof sheetsStore.snapshots !== 'function') throw new HttpError(400, 'History checks require Apps Script storage.');
+    return sendJson(res, 200, { ok: true, recoverable: await recoveryHint() });
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
@@ -19444,7 +19434,7 @@ async function start() {
     { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
     setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
     bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}));   // snapshot na ho to ek baar abhi bana lo
-    bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
+    bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); return profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
     setInterval(() => { profilePackNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
     setInterval(() => { hotSaveMaybe(false); }, 30 * 60e3).unref();
     setTimeout(() => { hotSaveMaybe(false); }, 12 * 60e3).unref?.();
@@ -19455,7 +19445,7 @@ async function start() {
       let warmBusy = false;
       const warmHeavy = async (tag) => {
         if (warmBusy) return; warmBusy = true;
-        const step = async (name, fn) => { try { await Promise.race([Promise.resolve().then(fn), new Promise((r) => setTimeout(r, 90e3))]); } catch (err) { console.warn(`warm ${name}:`, String((err && err.message) || err).slice(0, 100)); } await new Promise((r) => setTimeout(r, 4000)); };
+        const step = async (name, fn) => { try { await waitForBackgroundJob(fn, { name: `warm ${name}`, warnAfterMs: 90e3 }); } catch (err) { console.warn(`warm ${name}:`, String((err && err.message) || err).slice(0, 100)); } await new Promise((r) => setTimeout(r, 4000)); };
         try {
           await step('today', () => todayFeed(false));
           if (ledgerSources().length) await step('ledger', () => ledgerIndex(false));

@@ -1176,7 +1176,8 @@ FF.pages = FF.pages || {};
       ? `<div class="ok-box">⏪ Is sheet me <b>${esc(rec.available)}</b> older encrypted save(s) found${rec.newestAt ? ` (sabse nayi: ${esc(U.timeLabel(new Date(rec.newestAt).getTime()))})` : ''} — neeche <b>Find older saves</b> dabao.</div>`
       : (rec && rec.error ? `<div class="warn-box">⚠️ <b>Recovery is not ready yet</b> — ${esc(rec.error)}</div>`
         : (rec && rec.pending ? '<p class="dim small">The search for older saves is still running — reload the page in a while and check.</p>' : ''));
-    return section('⏪ Restore old data (Recovery)', `${hint}
+    const historyHealth = rec ? `<div class="dim small">History check only — current saves are tracked separately.${rec.lastSuccessAt ? ` Last successful check: ${esc(U.timeLabel(new Date(rec.lastSuccessAt).getTime()))}.` : ''}${rec.stale ? ' Showing the last successful history result.' : ''}${rec.pending ? ' Checking history…' : ''}${rec.nextRetryAt ? ` Automatic retry: ${esc(U.timeLabel(new Date(rec.nextRetryAt).getTime()))}.` : ''}</div>${rec.available && rec.error ? `<div class="warn-box">History refresh failed: ${esc(rec.error)}. Last successful result is kept.</div>` : ''}` : '';
+    return section('⏪ Restore old data (Recovery)', `${hint}${historyHealth}${cloud && rec && rec.error ? '<button class="btn small" id="rc-check">Retry history health check</button>' : ''}
       <p class="dim small">Ek baar Google Sheet me save hui settings / users / passwords <code>APP_STORAGE_HISTORY</code> tab as an encrypted backup — even if the sheet now shows only 1 user. Choose any older save from here and restore it. <b>Nothing changes until you press “Restore”</b>, and before every restore the current data is also saved in history (so you can go forward again).</p>
       ${cloud
         ? `<div class="btn-row"><button class="btn primary" id="rc-scan">🔄 Find older saves</button></div><div id="rc-list"></div>${recoveryOpts('rc')}`
@@ -3517,6 +3518,16 @@ FF.pages = FF.pages || {};
       if (stEnv) stEnv.addEventListener('click', async () => { const v = stVals(); if (!v.url) return U.toast('First paste the Web app URL', 'err'); await U.copyText(`APPS_SCRIPT_URL=${v.url}\nAPPS_SCRIPT_SECRET=${v.secret}`); U.toast('Env values copied ✓ — Render → Environment me paste', 'ok'); });
       // ⏪ Recovery — older saves / purani sheet / backup file / disk
       const rcMsg = (sel, html) => { const el = U.$(sel, body); if (el) el.innerHTML = html; };
+      const rcCheck = U.$('#rc-check', body);
+      if (rcCheck) rcCheck.addEventListener('click', async () => {
+        await U.withButtonBusy(rcCheck, async () => {
+          try {
+            const out = await A.api('/api/storage/history/check', 'POST');
+            storage = { ...(storage || {}), recoverable: out.recoverable };
+            await draw();
+          } catch (err) { U.toast(err.message, 'err'); }
+        }, 'Checking history…');
+      });
       const rcScan = U.$('#rc-scan', body);
       if (rcScan) rcScan.addEventListener('click', async () => {
         await U.withButtonBusy(rcScan, async () => {
