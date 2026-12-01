@@ -9057,3 +9057,8 @@ html[data-theme="dark"] .msp-kpi.msp-disp-box .dtb td.d { color: #a5b4fc; }
 .mh-t10-barc { width: 140px; }
 .mh-t10-bar-o { display: block; height: 8px; background: #eef2f7; border-radius: 6px; overflow: hidden; }
 .mh-t10-bar-o i { display: block; height: 100%; background: #2563eb; border-radius: 6px; }
+/* v3.125.686 — Top 25 table: navy header and dark links (never purple / pink) */
+.mh-t10-tbl thead th { background: #1e3a8a !important; color: #fff !important; }
+.mh-t10-tbl a, .mh-t10-tbl a b { color: #0f172a !important; }
+.mh-t10-tbl a:hover b { color: #1d4ed8 !important; }
+.mh-t10-tbl tbody td:nth-child(5) { background: #eff6ff; }

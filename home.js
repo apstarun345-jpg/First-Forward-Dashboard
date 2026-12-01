@@ -711,7 +711,7 @@ FF.pages = FF.pages || {};
       ${stat('t4', '⚡', 'Run-rate / day', U.fmt(rate, true), pctChip(g(rate, prevRate)), `${U.labelYM(prevKey, true)} avg: ${U.fmt(prevRate, true)} per day<span class="mh-rr"><b class="ff">FF ${U.fmt(chRate('First Forward'), true)}</b><b class="gv">GV ${U.fmt(chRate('GV Partner'), true)}</b> /day</span>`, '')}
     </div>`;
   }
-  // 🏆 v3.125.685 — ONE "Top 10" table: TLs or Direct agents · All classes or Commercial (VC20 + VC5+) · Both / FF / GV
+  // 🏆 v3.125.685/686 — ONE "Top 25" table (class: all / VC4 / VC20 / VC5+ / commercial): TLs or Direct agents · All classes or Commercial (VC20 + VC5+) · Both / FF / GV
   const T10 = { who: 'tl', cls: 'all', ch: 'both' };
   function top10Rows() {
     const sq = FF.smartQ; if (!sq || !sq._rows) return null;
@@ -728,24 +728,25 @@ FF.pages = FF.pages || {};
       });
       list = [...m.values()];
     } else list = base.filter((r) => r.direct).map((r) => ({ ...r }));
-    list.forEach((r) => { r.comm = r.vc20 + r.vc5; r.val = T10.cls === 'comm' ? r.comm : r.cur; });
-    return list.filter((r) => r.val > 0).sort((a, b) => b.val - a.val).slice(0, 10);
+    list.forEach((r) => { r.comm = r.vc20 + r.vc5; r.val = ({ comm: r.comm, vc4: r.vc4, vc20: r.vc20, vc5: r.vc5 })[T10.cls] ?? r.cur; });
+    return list.filter((r) => r.val > 0).sort((a, b) => b.val - a.val).slice(0, 25);   // v3.125.686 — top 25
   }
   function top10Html(have) {
     const rows = have ? top10Rows() : null;
     const seg = (k, v, label) => `<button type="button" class="mh-t10-b${T10[k] === v ? ' on' : ''}" data-mh-t10="${k}:${v}">${label}</button>`;
-    const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span></div>`;
-    const title = `🏆 Top 10 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${T10.cls === 'comm' ? 'commercial (VC20 + VC5+)' : 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()} · this month`;
+    const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'vc4', 'VC4')}${seg('cls', 'vc20', 'VC20')}${seg('cls', 'vc5', 'VC5+')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span></div>`;
+    const CLS_L = { all: 'all classes', vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'commercial (VC20 + VC5+)' };
+    const title = `🏆 Top 25 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${CLS_L[T10.cls] || 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()} · this month`;
     let body;
     if (!rows) body = '<p class="dim small">Loading the data…</p>';
     else if (!rows.length) body = '<p class="dim small">No issuance this month for this selection yet.</p>';
     else {
       const max = Math.max(...rows.map((r) => r.val), 1);
       const g = (a, b) => (b > 0 ? Math.round((a / b - 1) * 100) : null);
-      body = `<div class="table-wrap"><table class="tbl compact mh-t10-tbl"><thead><tr><th>#</th><th>${T10.who === 'tl' ? 'TL' : 'Agent'}</th><th>Ch</th><th class="num">${T10.who === 'tl' ? 'Agents' : 'ID'}</th><th class="num">${T10.cls === 'comm' ? 'Commercial' : 'This month'}</th>${T10.cls === 'comm' ? '<th class="num">All classes</th>' : '<th class="num">Last month</th>'}<th class="num">VC4</th><th class="num">VC20</th><th class="num">VC5+</th><th></th></tr></thead><tbody>${rows.map((r, i) => {
+      body = `<div class="table-wrap"><table class="tbl compact mh-t10-tbl"><thead><tr><th>#</th><th>${T10.who === 'tl' ? 'TL' : 'Agent'}</th><th>Ch</th><th class="num">${T10.who === 'tl' ? 'Agents' : 'ID'}</th><th class="num">${T10.cls === 'all' ? 'This month' : esc(({ vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'Commercial' })[T10.cls])}</th>${T10.cls === 'all' ? '<th class="num">Last month</th>' : '<th class="num">All classes</th>'}<th class="num">VC4</th><th class="num">VC20</th><th class="num">VC5+</th><th></th></tr></thead><tbody>${rows.map((r, i) => {
         const href = `#/masterSearch?q=${encodeURIComponent(r.name)}${r.id ? `&id=${encodeURIComponent(r.id)}` : ''}&ch=${r.ch === 'GV' ? 'gv' : 'ff'}&k=${T10.who === 'tl' ? 'tl' : 'agent'}`;
-        const gr = T10.cls === 'comm' ? null : g(r.cur, r.last);
-        return `<tr><td class="num">${i + 1}</td><td><a href="${href}"><b>${esc(r.name)}</b></a>${T10.who === 'tl' ? ` <small class="dim">${U.fmt(r.active)} active</small>` : ''}</td><td><span class="mh-t10-ch ${r.ch === 'GV' ? 'gv' : 'ff'}">${r.ch}</span></td><td class="num">${T10.who === 'tl' ? U.fmt(r.agents) : `<small class="mono">${esc(r.id || '—')}</small>`}</td><td class="num"><b>${U.fmt(r.val)}</b></td><td class="num">${T10.cls === 'comm' ? U.fmt(r.cur) : `${U.fmt(r.last)} ${pctChip(gr)}`}</td><td class="num">${U.fmt(r.vc4)}</td><td class="num">${U.fmt(r.vc20)}</td><td class="num">${U.fmt(r.vc5)}</td><td class="mh-t10-barc"><span class="mh-t10-bar-o"><i style="width:${Math.round(r.val * 100 / max)}%"></i></span></td></tr>`;
+        const gr = T10.cls === 'all' ? g(r.cur, r.last) : null;
+        return `<tr><td class="num">${i + 1}</td><td><a href="${href}"><b>${esc(r.name)}</b></a>${T10.who === 'tl' ? ` <small class="dim">${U.fmt(r.active)} active</small>` : ''}</td><td><span class="mh-t10-ch ${r.ch === 'GV' ? 'gv' : 'ff'}">${r.ch}</span></td><td class="num">${T10.who === 'tl' ? U.fmt(r.agents) : `<small class="mono">${esc(r.id || '—')}</small>`}</td><td class="num"><b>${U.fmt(r.val)}</b></td><td class="num">${T10.cls === 'all' ? `${U.fmt(r.last)} ${pctChip(gr)}` : U.fmt(r.cur)}</td><td class="num">${U.fmt(r.vc4)}</td><td class="num">${U.fmt(r.vc20)}</td><td class="num">${U.fmt(r.vc5)}</td><td class="mh-t10-barc"><span class="mh-t10-bar-o"><i style="width:${Math.round(r.val * 100 / max)}%"></i></span></td></tr>`;
       }).join('')}</tbody></table></div>`;
     }
     return card(esc(title), head + body, '');
