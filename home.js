@@ -1406,7 +1406,7 @@ FF.pages = FF.pages || {};
       const c = host.querySelector('[data-it-csv]');
       if (c) c.addEventListener('click', () => {
         const rows = [...b.hours.map((n, h) => ['Hour', hl(h), n, pct(n, timed)]), ...b.days.map((n, i) => ['Weekday', DAYS[i], n, pct(n, tot)])];
-        U.downloadCsv(`issue-time-pattern-${IT_STATE.ch}-${d.from}-${d.to}.csv`, ['Type', 'Slot', 'Tags', 'Share'], rows);
+        U.downloadCsv(`When are tags issued · last 30 days · ${({ all: 'All', ff: 'FF', gv: 'GV' })[IT_STATE.ch] || 'All'} · ${d.from} to ${d.to}.csv`, ['Type', 'Slot', 'Tags', 'Share'], rows);
       });
     };
     paint();

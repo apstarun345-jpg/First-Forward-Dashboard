@@ -763,10 +763,21 @@ window.FF = window.FF || {};
         const t = (document.getElementById('drawer-title') || {}).textContent || '';
         if (t.trim()) return t.trim();
       }
+      // v3.125.678 — the section the user clicked in (e.g. "When are tags issued · last 30 days"), not the page greeting
+      if (lastDlClick.el && Date.now() - lastDlClick.at < 8000 && lastDlClick.el.isConnected) {
+        const box = lastDlClick.el.closest('section, .card, .pb-card, .dv-card');
+        const hh = box && box.querySelector('h3, h2, .card-title');
+        const txt = hh ? String(hh.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        if (txt && !GREETING_RE.test(txt)) return txt;
+      }
       const h = document.querySelector('.page-head h1, .page h1');
-      return h ? String(h.textContent || '').trim() : '';
+      const ht = h ? String(h.textContent || '').trim() : '';
+      return GREETING_RE.test(ht) ? '' : ht;   // never "Good afternoon, <name>" in a file name
     } catch { return ''; }
   }
+  const GREETING_RE = /^\W*(good\s+(morning|afternoon|evening|night)|welcome|hello|hi)\b/i;
+  const lastDlClick = { el: null, at: 0 };
+  try { document.addEventListener('click', (e) => { const t = e.target && e.target.closest ? e.target.closest('button, a') : null; if (t) { lastDlClick.el = t; lastDlClick.at = Date.now(); } }, true); } catch { /* no DOM */ }
   const fileSafe = (v) => String(v || '').replace(/[\\/:*?"<>|#%{}~\u0000-\u001f]+/g, ' ').replace(/\s*·\s*/g, ' - ').replace(/\s+/g, ' ').trim();
   function niceFileName(filename) {
     const raw = String(filename || 'download');
@@ -775,7 +786,7 @@ window.FF = window.FF || {};
     // purane slug naam (kpi-tags-…, home-2026-…) ko padhne layak: dash → space sirf jab koi space na ho
     if (!/\s/.test(base)) base = base.replace(/(?<=[A-Za-z])-(?=[A-Za-z])/g, ' ');
     const ctxRaw = downloadContext();
-    const ctx = fileSafe(String(ctxRaw).replace(/\s*·\s*(GV|FF)\s+(agent|TL)\s*$/i, ''));
+    const ctx = fileSafe(String(ctxRaw).replace(/\s*·\s*(GV|FF)\s+(agent|TL)\s*$/i, '').replace(/^[^\p{L}\p{N}]+/u, ''));   // v3.125.678 — no leading emoji
     const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const key = norm(ctx).slice(0, 14);
     if (ctx && key && !norm(base).includes(key)) base = `${ctx} - ${base}`;
