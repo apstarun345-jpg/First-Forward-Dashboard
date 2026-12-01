@@ -1775,9 +1775,9 @@ body.colorful .from-hdr { color: #166534; }
 
   // ---- 🔥 Tag Needs Agents — agents ranked by dispatch priority (same NEED logic as the admin badges) --------
   const NEEDS_URL = '/api/public/tag-request/needs';
-  const NEEDS_RV = 2;   // bump when the list rules change — admin sessions then rebuild the saved list at once
+  const NEEDS_RV = 3;   // v3.125.681 — rebuild lists saved with half-loaded stock   // bump when the list rules change — admin sessions then rebuild the saved list at once
   /** Dispatch Planner rows → Direct agents + TLs (not TL-managed agents) with High / Medium priority. Admin session only. */
-  async function buildNeedsFromPlanner() {
+  async function buildNeedsFromPlanner(exactIn) {
     const L = FF.lazy;
     if (L && L.ensure && !(FF.dispatchPlanner && FF.pages.performance)) { try { await L.ensure('dispatchPlan'); } catch { /* optional */ } }
     const P = FF.dispatchPlanner; if (!P || !P.collectAgents || !P.withCalc) return null;
@@ -1789,9 +1789,23 @@ body.colorful .from-hdr { color: #166534; }
     await Promise.allSettled(jobs);
     const agents = P.collectAgents();
     if (!agents.length) return null;
+    // v3.125.681 — use the EXACT inventory stock (StockDataa for FF, Tag Assignment for GV) — the same numbers Master Search and the
+    // stock pages show. The planner's own GV stock comes from the GV report and can be missing (1 Dec: 398 in stock, list said 0).
+    const exact = exactIn || state.exact || null;
+    if (exact && typeof exact.get === 'function') agents.forEach((a) => {
+      const e = exact.get(`${a.ch}|id:${a.id}`) || exact.get(`${a.ch}|n:${norm(a.name)}`);
+      if (e) a.stock = { vc4: num(e.core), comm: num(e.comm), total: num(e.core) + num(e.comm) };
+    });
     // Never save a list built while a stock sheet was empty (every agent would look like zero stock).
     const hasStock = (ch) => agents.some((a) => a.ch === ch && num(a.stock && a.stock.total) > 0);
     if ((agents.some((a) => a.ch === 'ff') && !hasStock('ff')) || (agents.some((a) => a.ch === 'gv') && !hasStock('gv'))) return null;
+    // v3.125.681 — a HALF-loaded stock sheet is as bad as an empty one (1 Dec: GV agents with 300+ stock were saved as 0).
+    // Agents issuing well this month rarely hold zero stock: if more than 25% of them show 0, the stock is not complete yet → do not save.
+    for (const ch of ['ff', 'gv']) {
+      const active = agents.filter((a) => a.ch === ch && num(a.cur && a.cur.total) >= 30);
+      const zero = active.filter((a) => num(a.stock && a.stock.total) <= 0).length;
+      if (active.length >= 8 && zero / active.length > 0.25) { console.warn(`Tag Needs: ${ch} stock looks incomplete (${zero}/${active.length} active agents at 0) — not saved`); return null; }
+    }
     const direct = agents.filter((a) => a.direct).map((r) => P.withCalc(r, 'total'));
     const tls = (P.collectTls ? P.collectTls(agents) : []).filter((t) => !t.direct).map((r) => P.withCalc(r, 'total'));
     const out = [];
@@ -5429,7 +5443,7 @@ body.colorful .from-hdr { color: #166534; }
         CLASS_LIST.forEach((c) => { rec.stock[c] = num(e.cls[c]); });
         rec.grp.core.stock = e.core; rec.grp.comm.stock = e.comm;
       });
-      const needs = FF.dispatchPlanner ? await buildNeedsFromPlanner() : null;
+      const needs = FF.dispatchPlanner ? await buildNeedsFromPlanner(exact) : null;
       return { at: idx.at, recs: [...idx.byKey.values()].map(packRec), needs };
     },
     open: (agent) => { if (agent) state.rows = [newRow({ agentId: /^\d+$/.test(String(agent)) ? String(agent) : '', name: /^\d+$/.test(String(agent)) ? '' : String(agent) })]; state.view = 'form'; }
