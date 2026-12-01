@@ -853,7 +853,15 @@ FF.pages = FF.pages || {};
         let y = +m[3]; if (y < 100) y += 2000;
         let hh = +(m[4] || 0); const ap = (m[7] || '').toLowerCase();
         if (ap === 'pm' && hh < 12) hh += 12; if (ap === 'am' && hh === 12) hh = 0;
-        return fromParts(y, mo, m[1], hh, m[5], m[6], m[4] !== undefined);
+        const a = fromParts(y, mo, m[1], hh, m[5], m[6], m[4] !== undefined);
+        // v3.125.672 — "1/12/2026" can be 1 Dec (Indian D/M) or 12 Jan (US M/D, how Apps Script writes some logs). When both
+        // readings are valid, take the one that is not in the future and is closest to now (a log time is never months ahead/behind by accident).
+        if (/^\d+$/.test(m[2]) && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2]) {
+          const b = fromParts(y, +m[1] - 1, m[2], hh, m[5], m[6], m[4] !== undefined);
+          const now = Date.now(), score = (x) => (!x ? Infinity : (x.d.getTime() > now + 36e5 ? 1e15 : 0) + Math.abs(now - x.d.getTime()));
+          return score(b) < score(a) ? b : a;
+        }
+        return a;
       }
       return null;
     }
