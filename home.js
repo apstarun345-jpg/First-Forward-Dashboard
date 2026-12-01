@@ -1396,7 +1396,7 @@ FF.pages = FF.pages || {};
     let pollT = null;
     const savedCell = (sv) => {
       if (!sv) return '<span class="dim">—</span>';
-      if (sv.saving) return '<span class="dv-save wait">⏳ Saving now…</span>';
+      if (sv.saving || sv.progress) return `<span class="dv-save wait">⏳ Saving now…${sv.progress ? ` ${esc(sv.progress)}` : ''}</span>`;
       if (sv.ok) { const when = sv.savedAt || sv.restoredAt; return `<span class="dv-save ok">✅ Saved</span> <small class="dim">${when ? esc(new Date(when).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${sv.detail ? ` · ${esc(sv.detail)}` : ''}${!sv.savedAt && sv.restoredAt ? ' · restored' : ''}</small>`; }
       return `<span class="dv-save bad">⚠ Not saved yet</span> <small class="dim">auto-retry every 10 min${sv.err ? ` · ${esc(String(sv.err).slice(0, 60))}` : ''}</small>`;
     };
@@ -1419,7 +1419,7 @@ FF.pages = FF.pages || {};
         setTimeout(() => load(true), 4000);
       }));
       clearTimeout(pollT);
-      if (all.some((x) => !x.ok || x.saving)) pollT = setTimeout(() => { if (el.isConnected) load(true); }, 20000);   // keep the status live until everything is saved
+      if (all.some((x) => !x.ok || x.saving || x.progress)) pollT = setTimeout(() => { if (el.isConnected) load(true); }, 8000);   // keep the status live until everything is saved
     };
     const load = (fresh) => FF.data.versions(fresh).then((v) => { if (el.isConnected && v) paint(v); }).catch(() => { if (el.isConnected) el.innerHTML = ''; });
     load(false);

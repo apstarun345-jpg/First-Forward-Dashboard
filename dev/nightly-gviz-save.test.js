@@ -35,7 +35,7 @@ test('nightly save: force warm + Sheet snapshot + disk save, single-flight with 
 
 test('restore ages 26h: disk cache + gviz Sheet snapshot + save-side entry filter', () => {
   assert.match(S, /CACHE_DISK_MAX_AGE_MS = 26 \* 3600e3/, 'disk cache restore/save window 26h');
-  assert.match(S, /GVIZ_SNAP_AGE = 26 \* 3600e3/, 'Sheet snapshot restore window 12h → 26h');
+  assert.match(S, /GVIZ_SNAP_AGE = 7 \* 24 \* 3600e3/, 'Sheet snapshot restore window 7 days (v3.125.666)');
   // save-side filter bhi 26h — warna raat ki entries save hi nahi hoti
   assert.match(S, /now - e\.at > GVIZ_SNAP_AGE\) continue/, 'gvizSnapSave entry filter GVIZ_SNAP_AGE par');
   // freshness semantics wahi: daily tab signature + 26h, baaki cacheMs

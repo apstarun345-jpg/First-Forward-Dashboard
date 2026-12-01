@@ -977,7 +977,8 @@ function savedStatus() {
   const now = Date.now(), fresh = (t) => t && now - t < SAVE_OK_MS;
   const row = (key, name, savedAt, loadedAt, err, extra) => {
     const at = Math.max(savedAt || 0, loadedAt || 0);
-    return { key, name, ok: !!fresh(at), savedAt: savedAt ? new Date(savedAt).toISOString() : '', restoredAt: loadedAt ? new Date(loadedAt).toISOString() : '', err: err || '', saving: !!forceSaving.get(key), ...extra };
+    const pg = durProgress.get(SAVE_TAB_OF[key]);
+    return { key, name, ok: !!fresh(at), progress: pg ? `${pg.done}/${pg.total}` : '', savedAt: savedAt ? new Date(savedAt).toISOString() : '', restoredAt: loadedAt ? new Date(loadedAt).toISOString() : '', err: err || '', saving: !!forceSaving.get(key), ...extra };
   };
   return [
     row('eir', 'EIR issuance days (Full report, issuance lists)', eirSnap.savedAt, eirSnap.loadedAt && eirSnap.loaded ? eirSnap.loadedAt : 0, eirSnap.err, { detail: `${eirSnap.days || eirSnap.loaded || 0} days` }),
@@ -988,10 +989,11 @@ function savedStatus() {
   ];
 }
 const forceSaving = new Map();
+const SAVE_TAB_OF = { eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
 function forceSave(key) {
   if (forceSaving.get(key)) return forceSaving.get(key);
   const run = {
-    eir: async () => { await eirRawPrewarm('force save'); eirSnap.sig = ''; return eirRawSnapSave(); },
+    eir: async () => { eirSnap.sig = ''; const ok = await eirRawSnapSave(); if (!ok) { await eirRawPrewarm('force save'); eirSnap.sig = ''; return eirRawSnapSave(); } return ok; },   // v3.125.676 — save what is saved on disk first (seconds), fetch missing days only if needed
     stock: async () => stockAgeIndex(true).then(() => true),
     ledger: async () => ledgerPackSaveOnly(),
     gviz: async () => { gvizSnap.sig = ''; return gvizSnapSave(); },
@@ -5818,7 +5820,7 @@ async function gvizSnapSave() {
     rows.push([url, e.at, e.status, e.ver || '', e.etag || '', e.rawLen || 0, e.gz.toString('base64')]);
   }
   if (!rows.length) { console.log(`💾 gviz snapshot: no entry worth saving (cache ${cache.size})`); return false; }
-  const sig = rows.map((r) => `${r[0].length}:${r[1]}`).join('|');
+  const sig = rows.map((r) => `${r[0].length}:${r[3] || ''}:${r[4] || ''}:${r[5] || ''}:${r[6].length}`).join('|');   // v3.125.676 — content, not refresh time (it re-saved 6 MB every 30 min with no change)
   if (sig === gvizSnap.sig) return false;   // kuch naya nahi
   const ok = await durSave(GVIZ_SNAP_TAB, 'gviz', rows, { at: now });
   if (ok) { gvizSnap.sig = sig; gvizSnap.savedAt = now; gvizSnap.saved = rows.length; console.log(`💾 gviz snapshot sheet me: ${rows.length} queries · ${Math.round(bytes / 1024)} KB`); }
@@ -5853,6 +5855,7 @@ async function durEnsureTab(tab) {
 // v3.125.675 — ONE durable save at a time: several saves together (ledger + query cache + EIR days) fought for the Apps Script
 //    lock and failed with "busy, retry". Now they queue; a "busy" save waits and tries again (up to 5 times) instead of failing.
 let durChain = Promise.resolve();
+const durLastHash = new Map(), durProgress = new Map();   // v3.125.676 — skip identical saves · live progress for the data table
 function durSave(tab, kind, obj, meta, retried) {
   const run = durChain.then(async () => {
     for (let k = 0; k < 5; k++) {
@@ -5869,19 +5872,29 @@ async function durSaveOnce(tab, kind, obj, meta, retried) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   try {
     const body = zlib.gzipSync(Buffer.from(JSON.stringify(obj)), { level: 9 }).toString('base64');
+    // v3.125.676 — identical to what is already saved → nothing to write (a Force save of unchanged data is instant)
+    const hash = crypto.createHash('sha1').update(body).digest('hex');
+    if (durLastHash.get(tab) === hash) { durProgress.delete(tab); return true; }
     const parts = []; for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
-    if (!parts.length || parts.length > 300) return false;
+    if (!parts.length) return false;
+    if (parts.length > 700) { profilePack.err = `save ${tab}: too large (${Math.round(body.length / 1048576)} MB)`; return false; }
     const head = JSON.stringify({ v: 1, kind, n: parts.length, ...meta });
-    // v3.125.660 — big snapshots (EIR raw / Google query cache, several MB) timed out as ONE Apps Script call → write in batches of 40 chunks, header row last
+    // v3.125.660/676 — written in batches (120 chunks ≈ 5 MB per Apps Script call; 40 before = 3× more round trips), header row last
     const body2 = [...parts.map((v, i) => ({ row: i + 2, value: v })), ...Array.from({ length: 5 }, (_, j) => ({ row: parts.length + 2 + j, value: '' }))];
-    for (let i = 0; i < body2.length; i += 40) await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: body2.slice(i, i + 40) }, { timeoutMs: 90e3, attempts: 4 });
+    const BATCH = 120, total = Math.ceil(body2.length / BATCH) + 1;
+    durProgress.set(tab, { done: 0, total, at: Date.now() });
+    for (let i = 0, k = 0; i < body2.length; i += BATCH, k++) {
+      await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: body2.slice(i, i + BATCH) }, { timeoutMs: 150e3, attempts: 4 });
+      durProgress.set(tab, { done: k + 1, total, at: Date.now() });
+    }
     await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: [{ row: 1, value: head }] }, { timeoutMs: 60e3, attempts: 4 });
+    durLastHash.set(tab, hash); durProgress.delete(tab); profilePack.err = '';
     return true;
   } catch (err) {
     if (!retried && /not found|nahi mila|does not exist|no such/i.test(String((err && err.message) || err))) {
       try { if (await durEnsureTab(tab)) return durSaveOnce(tab, kind, obj, meta, true); } catch (e2) { profilePack.err = `create ${tab}: ` + String((e2 && e2.message) || e2).slice(0, 120); return false; }
     }
-    profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
+    durProgress.delete(tab); profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
   }
 }
 async function durLoad(tab, kind) {
@@ -8242,7 +8255,7 @@ const EIR_SNAP_TAB = 'CACHE_EIRRAW';
 const eirSnap = { savedAt: 0, loadedAt: 0, sig: '', loaded: 0, days: 0, err: '' };
 async function eirRawSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
-  if (rssMB() > 330) return false;   // v3.125.659 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
+  if (rssMB() > 420) { eirSnap.err = 'memory high — retrying soon'; return false; }   // v3.125.659/676 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
   try {
     const cfg = eirRawCfg(), today = istTodayKey();
     const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to = addDayKey(today, -1);
