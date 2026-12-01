@@ -509,7 +509,7 @@ FF.pages = FF.pages || {};
   // ---- 🖼️ Photo upload (v3.125.532) — photo(s) → saare barcode (barcode + neeche likha number OCR) → ek saath check:
   //      Tag ID / status / class / agent / TL / kisme map / dispatch (kisko, kab). Copy (barcode / tag ID / sab) + CSV + Excel.
   const ph = { items: [], seq: 0, timer: 0 };
-  const phVision = () => (FF.scanVision ? Promise.resolve(FF.scanVision) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'scanVision.js?v=535'; s.onload = () => (FF.scanVision ? ok(FF.scanVision) : no(new Error('vision'))); s.onerror = () => no(new Error('vision')); document.head.appendChild(s); }));
+  const phVision = () => (FF.scanVision ? Promise.resolve(FF.scanVision) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'scanVision.js?v=571'; s.onload = () => (FF.scanVision ? ok(FF.scanVision) : no(new Error('vision'))); s.onerror = () => no(new Error('vision')); document.head.appendChild(s); }));
   const phValid = (v) => { const d = bcDigits(v); return d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : ''; };
   function phPaint() {
     const root = state.root, host = root && root.querySelector('[data-ph-list]'); if (!host) return;
@@ -535,12 +535,49 @@ FF.pages = FF.pages || {};
         let bmp = null; try { bmp = await createImageBitmap(file); } catch { /* */ }
         if (!bmp) bmp = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('img')); im.src = it.url; });
         const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
-        const res = await V.read(bmp, w, h, { budgetMs: 25000, onFound: (code, how) => { if (!it.cands.some((c) => c.code === code)) { it.cands.push({ code, how, on: true, alts: [], thumb: '' }); phPaint(); } } });
-        for (const r of res) { const c = it.cands.find((x) => x.code === r.code); if (c) { c.alts = r.alts || []; c.thumb = r.thumb || ''; } }
-        for (const c of it.cands) if (c.how === 'text' && c.alts.length) await phResolve(it, c);
+        // v3.125.680 — SAME reading as the Tag Request photo scan: newer engine, 40 s budget, fixes from the engine + AI reading of the photo
+        const aiP = phAiRead(bmp, w, h);
+        const res = await V.read(bmp, w, h, { budgetMs: 40000,
+          onFixed: (o, n) => { const x = it.cands.find((c2) => c2.code === o); if (x && !it.cands.some((c2) => c2.code === n)) { x.alts = [o, ...(x.alts || [])]; x.code = n; phPaint(); } },
+          onFound: (code, how) => { if (!it.cands.some((c) => c.code === code)) { it.cands.push({ code, how, on: true, alts: [], thumb: '' }); phPaint(); } } });
+        for (const r of (Array.isArray(res) ? res : (res && res.found) || [])) { const c = it.cands.find((x) => x.code === r.code); if (c) { c.alts = r.alts || c.alts || []; c.thumb = r.thumb || c.thumb || ''; } }
+        it.step = '🤖 Also reading with AI…'; phPaint();
+        const ai = (await aiP).map((c) => phValid(c)).filter(Boolean);
+        ai.forEach((code) => {
+          if (it.cands.some((x) => x.code === code)) return;
+          const near = it.cands.find((x) => x.code && x.how === 'text' && !x.ai && phHam(bcDigits(x.code), bcDigits(code)) <= 3);
+          if (near) { near.alts = [near.code, ...(near.alts || [])]; near.code = code; near.ai = true; return; }
+          it.cands.push({ code, how: 'text', on: true, alts: [], thumb: '', ai: true });
+        });
+        it.step = '';
+        for (const c of it.cands) if (c.how === 'text' && c.alts.length && !c.ai) await phResolve(it, c);
       } catch (e) { it.err = String((e && e.message) || e); }
       it.busy = false; phPaint(); phCheckSoon(400);
     }
+  }
+  const phHam = (a, b) => { if (a.length !== b.length) return 99; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+  /** Same AI photo read as the Tag Request scan: whole photo + two overlapping halves (bigger), majority vote of near-equal numbers. */
+  async function phAiRead(bmp, w, h) {
+    const who = (FF.auth && FF.auth.user && (FF.auth.user.name || FF.auth.user.username)) || 'Admin';
+    const one = async (sx, sy, sw, sh) => {
+      try {
+        const S = Math.min(2.2, 2400 / Math.max(sw, sh)), c = document.createElement('canvas'); c.width = Math.round(sw * S); c.height = Math.round(sh * S);
+        c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        const r = await fetch('/api/public/scan-ocr', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: who, image: c.toDataURL('image/jpeg', 0.9) }) });
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        return (j && j.ok && Array.isArray(j.codes)) ? j.codes.map((x) => phValid(x)).filter(Boolean) : [];
+      } catch { return []; }
+    };
+    const tall = h >= w * 1.3;
+    const parts = [one(0, 0, w, h)];
+    if (tall) parts.push(one(0, 0, w, Math.round(h * 0.56)), one(0, Math.round(h * 0.44), w, h - Math.round(h * 0.44)));
+    else parts.push(one(0, 0, Math.round(w * 0.56), h), one(Math.round(w * 0.44), 0, w - Math.round(w * 0.44), h));
+    const lists = await Promise.all(parts);
+    const vote = new Map(); lists.forEach((lst, li) => new Set(lst).forEach((c) => vote.set(c, (vote.get(c) || 0) + (li ? 1.2 : 1))));
+    const together = (a, b) => lists.some((l) => l.includes(a) && l.includes(b));
+    const keep = [];
+    [...vote.keys()].sort((a, b) => vote.get(b) - vote.get(a)).forEach((c) => { if (!keep.some((k) => phHam(bcDigits(k), bcDigits(c)) <= 2 && !together(k, c))) keep.push(c); });
+    return keep;
   }
   function phCheckSoon(ms) { clearTimeout(ph.timer); ph.timer = setTimeout(phCheck, ms || 300); }
   function phCheck() {
