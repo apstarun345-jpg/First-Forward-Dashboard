@@ -1152,8 +1152,12 @@ window.FF = window.FF || {};
     routeProgress(true, token);
     // ⚡ v236 — FF ↔ GV switch turant (page render se pehle, root ke bahar) → click par koi jump/lag nahi
     const chSw = channelSwitchEl(page);
+    // v3.125.679 — a BACKGROUND refresh (new data arrived) keeps the reader where they are; only a real page change goes to the top
+    const keepScroll = !!(ctx && ctx.bgUpdated);
+    const keepY = keepScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0, keepMain = keepScroll ? (main.scrollTop || 0) : 0;
+    if (keepScroll && main.offsetHeight) main.style.minHeight = `${main.offsetHeight}px`;   // no collapse while the page rebuilds
     if (chSw) main.replaceChildren(chSw, root); else main.replaceChildren(root);
-    main.scrollTop = 0; window.scrollTo(0, 0);
+    if (keepScroll) { main.scrollTop = keepMain; window.scrollTo(0, keepY); } else { main.style.minHeight = ''; main.scrollTop = 0; window.scrollTo(0, 0); }
     // Slow page render ho to blank screen ("hang") ki jagah animated skeleton — page ka apna content
     // aate hi wo skeleton overwrite kar deta hai (root me content aa chuka ho to loader lagta hi nahi).
     const loaderTimer = setTimeout(() => {
@@ -1193,6 +1197,7 @@ window.FF = window.FF || {};
     routeProgress(false, token);
     if (token === current.token) {
       main.setAttribute('aria-busy', 'false'); updateStatus(); translateDom(root); applySavedTweaks(root);
+      if (keepScroll) { const back = () => { main.scrollTop = keepMain; window.scrollTo(0, keepY); }; back(); requestAnimationFrame(back); setTimeout(() => { back(); main.style.minHeight = ''; }, 600); }
       try { FF.telemetry && FF.telemetry.page(page, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - routeT0); } catch { /* optional */ }
       // ⚡ Paint-first: non-essential chart/table decoration is idle-deferred.
       // Data fetching/query/cache/export paths are untouched, so downloads stay identical.

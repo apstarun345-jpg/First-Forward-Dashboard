@@ -1428,7 +1428,7 @@ FF.pages = FF.pages || {};
     const SAVE_OF = { EIR: 'eir', StockDataa: 'stock', 'Tag Assignment': 'stock', 'GV Master': 'gviz' };
     const DER_SAVE = (name) => (/Issue time/i.test(name) ? 'issuetime' : /ageing/i.test(name) ? 'stock' : /dispatch/i.test(name) ? 'ledger' : /KYC/i.test(name) ? 'gviz' : /GV Master/i.test(name) ? 'gviz' : '');
     const isAdmin = !!(FF.auth && FF.auth.user && FF.auth.user.role === 'admin');
-    let pollT = null;
+    let pollT = null, lastHtml = '';
     const savedCell = (sv) => {
       if (!sv) return '<span class="dim">—</span>';
       if (sv.saving || sv.progress) return `<span class="dv-save wait">⏳ Saving now…${sv.progress ? ` ${esc(sv.progress)}` : ''}</span>`;
@@ -1445,19 +1445,28 @@ FF.pages = FF.pages || {};
         ...((saved.tagneeds) ? [line('🔥 Tag Needs Agents <small class="dim">list</small>', '<span class="dim">—</span>', '—', '—', 'tagneeds')] : [])
       ].join('');
       const all = (v.saved || []), okN = all.filter((x) => x.ok).length;
-      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from · saved on the server</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server counts rows every ${esc(String(v.checkEveryMin || 10))} min and the site updates by itself as soon as new data arrives. <b>Saved on server</b> = kept in the durable store, so it shows instantly after any deploy or restart. Not saved → the server retries every 10 min until it is.</span></div><div class="btn-row"><span class="dv-save ${okN === all.length ? 'ok' : 'bad'}">${okN === all.length ? '✅' : '⚠'} ${okN}/${all.length} saved</span><button type="button" class="btn small" data-dv-reload>↻ Check again</button></div></div>
-        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section><div class="it-host"></div>`;
-      mountIssueTime(el.querySelector('.it-host'));
-      const b = el.querySelector('[data-dv-reload]'); if (b) b.addEventListener('click', () => load(true));
-      el.querySelectorAll('[data-dv-force]').forEach((f) => f.addEventListener('click', async () => {
+      // v3.125.679 — build the frame ONCE (table + issue-time card); later refreshes replace only the table and only when something
+      // changed — the old full repaint every 8 s shrank the page for a moment and made the scroll jump back up
+      if (!el.querySelector('.dv-main')) { el.innerHTML = '<div class="dv-main"></div><div class="it-host"></div>'; mountIssueTime(el.querySelector('.it-host')); }
+      const main = el.querySelector('.dv-main');
+      const html = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from · saved on the server</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server counts rows every ${esc(String(v.checkEveryMin || 10))} min and the site updates by itself as soon as new data arrives. <b>Saved on server</b> = kept in the durable store, so it shows instantly after any deploy or restart. Not saved → the server retries every 10 min until it is.</span></div><div class="btn-row"><span class="dv-save ${okN === all.length ? 'ok' : 'bad'}">${okN === all.length ? '✅' : '⚠'} ${okN}/${all.length} saved</span><button type="button" class="btn small" data-dv-reload>↻ Check again</button></div></div>
+        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+      if (html !== lastHtml) {
+        const h0 = main.offsetHeight; if (h0) main.style.minHeight = `${h0}px`;   // keep the height while swapping → no scroll jump
+        main.innerHTML = html; lastHtml = html;
+        requestAnimationFrame(() => { main.style.minHeight = ''; });
+      }
+      const b = main.querySelector('[data-dv-reload]'); if (b && !b.dataset.bound) { b.dataset.bound = '1'; b.addEventListener('click', () => load(true)); }
+      main.querySelectorAll('[data-dv-force]:not([data-bound])').forEach((f) => { f.dataset.bound = '1'; f.addEventListener('click', async () => {
         f.disabled = true; f.textContent = '⏳ Saving…';
         try { await FF.auth.api('/api/data/force-save', 'POST', { key: f.dataset.dvForce }); U.toast('Saving started — the status updates here by itself'); } catch (err) { U.toast(err.message || 'Could not start the save', 'err'); }
         setTimeout(() => load(true), 4000);
-      }));
+      }); });
       clearTimeout(pollT);
-      if (all.some((x) => !x.ok || x.saving || x.progress)) pollT = setTimeout(() => { if (el.isConnected) load(true); }, 8000);   // keep the status live until everything is saved
+      if (all.some((x) => x.saving || x.progress)) pollT = setTimeout(() => { if (el.isConnected) load(true); }, 8000);   // saving → live progress
+      else if (all.some((x) => !x.ok)) pollT = setTimeout(() => { if (el.isConnected) load(true); }, 60000);   // waiting for the auto-retry → calm refresh   // keep the status live until everything is saved
     };
-    const load = (fresh) => FF.data.versions(fresh).then((v) => { if (el.isConnected && v) paint(v); }).catch(() => { if (el.isConnected) el.innerHTML = ''; });
+    const load = (fresh) => FF.data.versions(fresh).then((v) => { if (el.isConnected && v) paint(v); }).catch(() => { if (el.isConnected && !el.querySelector('.dv-main')) el.innerHTML = ''; });   // a failed refresh keeps what is shown (no jump)
     load(false);
   }
   async function mountAssignCard(el) {
