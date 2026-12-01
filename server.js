@@ -5447,6 +5447,15 @@ function complaintsLookupAgent({ agentId, agentName }) {
   return hit ? { found: true, tlName: hit.tlName || '', tlId: hit.tlId || '', newId: hit.newId || '', id: hit.id || '', name: hit.name || '' } : null;
 }
 /** 🔎 Complaint ke Tag ID / VRN se GV Master me asli agent (ID + naam) + TL nikalo. Bank mail me agent APNA PAYMENT (master ID) hota hai. */
+// v3.125.684 — restored: removed with the Unusual Activity page (v3.125.579) but still used by the complaints GV lookup
+//    ("uaGvizTable is not defined" → GV agents of master-ID 5845036 complaints were never resolved)
+async function uaGvizTable(params) {
+  const out = await fetchUpstreamCached(upstreamUrl(params));
+  if (out.status < 200 || out.status >= 300) throw new Error(`Google responded ${out.status}`);
+  const table = parseGvizServer(out.body);
+  const ids = (table.cols || []).map((c) => String(c.id || '').toUpperCase());
+  return { rows: table.rows || [], at: (L) => ids.indexOf(String(L).toUpperCase()), cached: !!out.cached };
+}
 async function complaintsGvIssuers(items) {
   const st = db.settings || {};
   const out = new Map();
