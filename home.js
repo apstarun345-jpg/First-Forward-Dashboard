@@ -717,6 +717,18 @@ FF.pages = FF.pages || {};
     const sq = FF.smartQ; if (!sq || !sq._rows) return null;
     let ff = [], gv = [];
     try { ff = sq._rows.ffRows(); gv = sq._rows.gvRows(); } catch { return null; }
+    // v3.125.687 — GV REPORT has no VC20 column (VC20 tags were in nobody's class): count VC20 per GV agent from GV Master (class of every tag)
+    if (gv.length && T10.ch !== 'ff') {
+      const master = FF.gv && FF.gv.get ? FF.gv.get('master') : null;
+      if (Array.isArray(master) && master.length) {
+        const ym = U.ymKey(U.reportDate ? U.reportDate() : new Date(Date.now() - 864e5)), by = new Map();
+        for (const m of master) if (m.ym === ym && String(m.cls || '').toUpperCase() === 'VC20') { const k = String(m.agentId || '').toUpperCase(); by.set(k, (by.get(k) || 0) + 1); }
+        gv = gv.map((r) => { const v = by.get(String(r.id || '').toUpperCase()); return v ? { ...r, vc20: v } : r; });
+      } else if (FF.gv && FF.gv.need && !T10.masterAsked) {
+        T10.masterAsked = true;
+        FF.gv.need('master').then(() => { const h = document.querySelector('[data-mh-t10-host]'); if (h) h.innerHTML = top10Html(true); }).catch(() => {});
+      }
+    }
     const base = T10.ch === 'ff' ? ff : T10.ch === 'gv' ? gv : [...ff, ...gv];
     let list;
     if (T10.who === 'tl') {
@@ -733,7 +745,7 @@ FF.pages = FF.pages || {};
   }
   function top10Html(have) {
     const rows = have ? top10Rows() : null;
-    const seg = (k, v, label) => `<button type="button" class="mh-t10-b${T10[k] === v ? ' on' : ''}" data-mh-t10="${k}:${v}">${label}</button>`;
+    const seg = (k, v, label) => `<button type="button" class="mh-t10-b${T10[k] === v ? ' on' : ''}" data-mh-t10="${k}:${v}" data-vc="off">${label}</button>`;   // data-vc=off → no class-colour chip on the switch
     const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'vc4', 'VC4')}${seg('cls', 'vc20', 'VC20')}${seg('cls', 'vc5', 'VC5+')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span></div>`;
     const CLS_L = { all: 'all classes', vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'commercial (VC20 + VC5+)' };
     const title = `🏆 Top 25 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${CLS_L[T10.cls] || 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()} · this month`;
