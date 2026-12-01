@@ -5180,7 +5180,8 @@ function stockSnapRecorder() {
   };
 }
 const stockSnapVerSig = () => { try { return dailyTabs().filter((t) => t.label !== 'EIR').map((t) => dailySig(t.key)).join('|'); } catch { return ''; } };
-async function stockSnapSave(gz) {
+function stockSnapSave(gz) { const run = durChain.then(() => stockSnapSaveInner(gz)); durChain = run.catch(() => false); return run; }   // v3.125.675 — queued with the other durable saves
+async function stockSnapSaveInner(gz) {
   const meta = { v: 2, kind: 'stock', at: Date.now(), key: stockAgeKey(), ver: stockSnapVerSig(), bytes: gz.length };
   try { writeFileSync(STOCK_SNAP_FILE, gz); writeFileSync(`${STOCK_SNAP_FILE}.json`, JSON.stringify(meta)); } catch { /* optional */ }
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
@@ -5849,7 +5850,22 @@ async function durEnsureTab(tab) {
   console.log(`🆕 snapshot tab bana: ${tab}`);
   return true;
 }
-async function durSave(tab, kind, obj, meta, retried) {
+// v3.125.675 — ONE durable save at a time: several saves together (ledger + query cache + EIR days) fought for the Apps Script
+//    lock and failed with "busy, retry". Now they queue; a "busy" save waits and tries again (up to 5 times) instead of failing.
+let durChain = Promise.resolve();
+function durSave(tab, kind, obj, meta, retried) {
+  const run = durChain.then(async () => {
+    for (let k = 0; k < 5; k++) {
+      const ok = await durSaveOnce(tab, kind, obj, meta, retried);
+      if (ok || !/busy|timeout|lock/i.test(String(profilePack.err || ''))) return ok;
+      await new Promise((r) => setTimeout(r, 15000 * (k + 1)));
+    }
+    return false;
+  });
+  durChain = run.catch(() => false);
+  return run;
+}
+async function durSaveOnce(tab, kind, obj, meta, retried) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   try {
     const body = zlib.gzipSync(Buffer.from(JSON.stringify(obj)), { level: 9 }).toString('base64');
@@ -5858,12 +5874,12 @@ async function durSave(tab, kind, obj, meta, retried) {
     const head = JSON.stringify({ v: 1, kind, n: parts.length, ...meta });
     // v3.125.660 — big snapshots (EIR raw / Google query cache, several MB) timed out as ONE Apps Script call → write in batches of 40 chunks, header row last
     const body2 = [...parts.map((v, i) => ({ row: i + 2, value: v })), ...Array.from({ length: 5 }, (_, j) => ({ row: parts.length + 2 + j, value: '' }))];
-    for (let i = 0; i < body2.length; i += 40) await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: body2.slice(i, i + 40) }, { timeoutMs: 90e3, attempts: 2 });
-    await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: [{ row: 1, value: head }] }, { timeoutMs: 60e3, attempts: 2 });
+    for (let i = 0; i < body2.length; i += 40) await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: body2.slice(i, i + 40) }, { timeoutMs: 90e3, attempts: 4 });
+    await sheetsStore.call('writecells', { spreadsheetId: '', tab, column: 'A', writes: [{ row: 1, value: head }] }, { timeoutMs: 60e3, attempts: 4 });
     return true;
   } catch (err) {
     if (!retried && /not found|nahi mila|does not exist|no such/i.test(String((err && err.message) || err))) {
-      try { if (await durEnsureTab(tab)) return durSave(tab, kind, obj, meta, true); } catch (e2) { profilePack.err = `create ${tab}: ` + String((e2 && e2.message) || e2).slice(0, 120); return false; }
+      try { if (await durEnsureTab(tab)) return durSaveOnce(tab, kind, obj, meta, true); } catch (e2) { profilePack.err = `create ${tab}: ` + String((e2 && e2.message) || e2).slice(0, 120); return false; }
     }
     profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
   }
@@ -17441,7 +17457,17 @@ async function servePersonalPage(req, res, rawToken) {
         for (const [d, n] of m) { if (d.startsWith(ym)) mtdA += n; else if (d.startsWith(prevYm)) lastA += n; }
         if (mtdA || lastA) agentRows.push({ name, mtd: mtdA, last: lastA, total: mtdA + lastA });
       }
-      const list = agentRows.sort((a, b) => b.mtd - a.mtd || b.last - a.last).slice(0, 80);
+      // v3.125.675 — EVERY agent of the team: no 80 cap any more, and agents who only hold stock (no issuance last/this month) are listed too
+      try {
+        const idx = stockAgeState.index;
+        if (idx && (link.kind === 'tl' || link.kind === 'group')) {
+          const src = link.source === 'gv' ? 'gv' : 'ff';
+          const m = link.kind === 'tl' ? personalClassStockByAgent(idx, src, 'tl', link.name) : personalClassStockByAgent(idx, src, 'group', personalMemberNames(link));
+          const have = new Set(agentRows.map((r) => plNormName(r.name)));
+          for (const nm of m.keys()) if (nm && !have.has(plNormName(nm))) { have.add(plNormName(nm)); agentRows.push({ name: nm, mtd: 0, last: 0, total: 0 }); }
+        }
+      } catch { /* stock index not ready: issuing agents only */ }
+      const list = agentRows.sort((a, b) => b.mtd - a.mtd || b.last - a.last);
       const sum = (k) => list.reduce((a, r) => a + r[k], 0);
       teamTable = list.length ? `<section class="pb-card"><div class="pb-card-head"><h3>👥 Team · agent-wise issuance (${list.length} agents)</h3>${expBtns('pl-tbl-team', `${link.name} - Team Agent-wise Issuance`)}</div><div class="pl-aglist" data-ag-id="pl-tbl-team" data-ag-names="${escHtml(JSON.stringify(list.map((x) => x.name)))}"></div></section>` : '';
     }
