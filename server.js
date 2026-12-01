@@ -978,18 +978,19 @@ function savedStatus() {
   const row = (key, name, savedAt, loadedAt, err, extra) => {
     const at = Math.max(savedAt || 0, loadedAt || 0);
     const pg = durProgress.get(SAVE_TAB_OF[key]);
-    return { key, name, ok: !!fresh(at), progress: pg ? `${pg.done}/${pg.total}` : '', savedAt: savedAt ? new Date(savedAt).toISOString() : '', restoredAt: loadedAt ? new Date(loadedAt).toISOString() : '', err: err || '', saving: !!forceSaving.get(key), ...extra };
+    return { key, name, ok: !!at, old: !!at && !fresh(at), progress: pg ? `${pg.done}/${pg.total}` : '', savedAt: savedAt ? new Date(savedAt).toISOString() : '', restoredAt: loadedAt ? new Date(loadedAt).toISOString() : '', err: err || '', saving: !!forceSaving.get(key), ...extra };
   };
   return [
     row('eir', 'EIR issuance days (Full report, issuance lists)', eirSnap.savedAt, eirSnap.loadedAt && eirSnap.loaded ? eirSnap.loadedAt : 0, eirSnap.err, { detail: `${eirSnap.days || eirSnap.loaded || 0} days` }),
     row('stock', 'Stock index (StockDataa + Tag Assignment, stock ageing)', stockSnapInfo.savedAt, stockSnapInfo.loadedAt, stockSnapInfo.err, { detail: stockSnapInfo.bytes ? `${Math.round(stockSnapInfo.bytes / 1024)} KB` : '' }),
     row('ledger', 'Last dispatch (dispatch ledger)', ledgerPackInfo.saved ? ledgerPackInfo.at : 0, ledgerPackInfo.loadedAt || 0, ledgerPackInfo.err, { detail: ledgerPackInfo.rows ? `${ledgerPackInfo.rows} rows` : '' }),
     row('gviz', 'Sheet answers (KYC, GV Master, totals)', gvizSnap.savedAt, gvizSnap.loadedAt && gvizSnap.loaded ? gvizSnap.loadedAt : 0, gvizSnap.err, { detail: `${gvizSnap.saved || gvizSnap.loaded || 0} queries` }),
+    row('issuetime', 'Issue time pattern (24 h / 7 days)', issueTime.savedAt, issueTime.loadedAt, issueTime.err, { detail: issueTime.data ? `${issueTime.data.from} → ${issueTime.data.to}` : '' }),
     row('tagneeds', 'Tag Needs Agents list', tagNeedsInfo.saved ? (tagNeedsInfo.saveAt || tagNeedsInfo.loadAt) : 0, tagNeedsInfo.loaded ? tagNeedsInfo.loadAt : 0, tagNeedsInfo.saveErr || '', {})
   ];
 }
 const forceSaving = new Map();
-const SAVE_TAB_OF = { eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
+const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
 function forceSave(key) {
   if (forceSaving.get(key)) return forceSaving.get(key);
   const run = {
@@ -997,7 +998,8 @@ function forceSave(key) {
     stock: async () => stockAgeIndex(true).then(() => true),
     ledger: async () => ledgerPackSaveOnly(),
     gviz: async () => { gvizSnap.sig = ''; return gvizSnapSave(); },
-    tagneeds: async () => tagNeedsSave()
+    tagneeds: async () => tagNeedsSave(),
+    issuetime: async () => issueTimeBuild()
   }[key];
   if (!run) return Promise.resolve(false);
   const p = Promise.resolve().then(run).catch((err) => { console.warn(`force save ${key}:`, String((err && err.message) || err).slice(0, 120)); return false; }).finally(() => forceSaving.delete(key));
@@ -1013,6 +1015,71 @@ async function autoSaveMissing() {
     await forceSave(r.key);
     if (rssMB() > 380) break;
   }
+}
+// ⏰ v3.125.677 — ISSUE TIME PATTERN (last 30 days of EIR): which hour of the day and which weekday tags are issued most.
+//    Built ONCE a night from the ISSUE_TIME column (no per-visit hits), saved in the durable store (CACHE_ISSUETIME).
+const ISSUE_TIME_TAB = 'CACHE_ISSUETIME';
+const issueTime = { at: 0, data: null, err: '', building: null, savedAt: 0, loadedAt: 0 };
+function issueHourOf(cell) {
+  if (!cell) return -1;
+  const v = cell.v, f = cell.f;
+  if (Array.isArray(v)) return Number(v[0]);
+  const t = String(v == null ? '' : v);
+  let m = t.match(/^Date\(\d+,\d+,\d+,(\d{1,2})/); if (m) return Number(m[1]);
+  for (const x of [t, String(f || '')]) {
+    m = x.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?/);
+    if (m) { let h = Number(m[1]); const ap = (m[3] || '').toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; return h; }
+  }
+  const n = Number(t); if (Number.isFinite(n) && n >= 0 && n < 1) return Math.floor(n * 24);   // sheet serial time
+  return -1;
+}
+async function issueTimeBuild() {
+  if (issueTime.building) return issueTime.building;
+  issueTime.building = (async () => {
+    try {
+      let e = db.settings.eir || {};
+      let timeCol = colLetter(e.time, '');
+      if (!timeCol) { try { await eirAutoDetect({ auto: true }); } catch { /* below */ } e = db.settings.eir || {}; timeCol = colLetter(e.time, ''); }
+      if (!timeCol) throw new Error('ISSUE_TIME column not found in EIR (Settings → EIR columns)');
+      const dateCol = colLetter(e.date, 'AA'), tagCol = colLetter(e.tagId, 'A'), masterCol = colLetter(e.masterId, 'AU');
+      const gvId = String(e.gvMasterId || '5845036').trim().replace(/\.0+$/, '');
+      const to = addDayKey(istTodayKey(), -1), from = addDayKey(to, -29);
+      const tq = `select ${dateCol}, ${timeCol}, ${masterCol} where ${tagCol} is not null and ${dateCol} >= date '${from}' and ${dateCol} <= date '${to}'`;
+      const params = new URLSearchParams({ id: cleanId(db.settings.sheetId) || DEFAULT_SHEET_ID, sheet: db.settings.eirSheet || 'EIR', tq });
+      const out = await fetchUpstreamCached(upstreamUrl(params), { timeoutMs: 180000, staleMs: 0 });
+      if (out.status < 200 || out.status >= 300) throw new Error(`EIR read failed (${out.status})`);
+      const table = parseGvizServer(out.body);
+      const mk = () => ({ hours: Array(24).fill(0), days: Array(7).fill(0), grid: Array.from({ length: 7 }, () => Array(24).fill(0)), total: 0, noTime: 0 });
+      const res = { all: mk(), ff: mk(), gv: mk() };
+      for (const row of table.rows || []) {
+        const dk = serverDate(serverCell(row, 0)); if (!dk) continue;
+        const [y, m, d] = dk.split('-').map(Number);
+        const wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;   // 0 = Monday
+        const h = issueHourOf(row.c && row.c[1]);
+        const isGv = String(serverCell(row, 2)).trim().replace(/\.0+$/, '') === gvId;
+        for (const b of [res.all, isGv ? res.gv : res.ff]) {
+          b.total++; b.days[wd]++;
+          if (h >= 0 && h < 24) { b.hours[h]++; b.grid[wd][h]++; } else b.noTime++;
+        }
+      }
+      if (!res.all.total) throw new Error('No EIR rows in the last 30 days');
+      issueTime.data = { from, to, timeCol, ...res };
+      issueTime.at = Date.now(); issueTime.err = '';
+      const ok = await durSave(ISSUE_TIME_TAB, 'issuetime', issueTime.data, { at: issueTime.at });
+      if (ok) issueTime.savedAt = Date.now();
+      console.log(`⏰ issue time pattern: ${res.all.total} tags · ${from}..${to} · saved ${ok}`);
+      return true;
+    } catch (err) { issueTime.err = String((err && err.message) || err).slice(0, 160); console.warn('issue time pattern:', issueTime.err); return false; }
+    finally { setTimeout(() => { issueTime.building = null; }, 1000).unref?.(); }
+  })();
+  return issueTime.building;
+}
+async function issueTimeLoad() {
+  if (issueTime.data) return true;
+  const r = await durLoad(ISSUE_TIME_TAB, 'issuetime');
+  if (!r || !r.obj || !r.obj.all) return false;
+  issueTime.data = r.obj; issueTime.at = Number(r.head && r.head.at) || Date.now(); issueTime.loadedAt = issueTime.at;
+  return true;
 }
 const sheetFreshBg = new Set();
 // v3.125.662 — per-sheet last-good freshness, saved in settings (survives restarts): a sheet that answers slowly or not at all keeps its last known time
@@ -5970,7 +6037,7 @@ async function ledgerPackLoad() {
   if (!r || !r.obj || r.head.key !== ledgerPackKey() || ledgerState.index) return false;
   ledgerState.index = { ff: buildLedgerIndex(r.obj.ff || []), gv: buildLedgerIndex(r.obj.gv || []) };
   ledgerState.key = r.head.key; ledgerState.at = Number(r.head.at) || Date.now(); ledgerState.errors = {};
-  ledgerPackInfo.loadedAt = ledgerState.at;
+  ledgerPackInfo.loadedAt = ledgerState.at; ledgerPackInfo.saved = true; ledgerPackInfo.at = ledgerState.at;   // v3.125.677 — restored = it IS saved
   for (const src of ledgerSources()) ledgerState.good[src.id] = { ch: src.ch, rows: (r.obj[src.ch] || []), at: ledgerState.at };
   return true;
 }
@@ -9599,11 +9666,17 @@ async function handleApi(req, res, url) {
   // 📦 Last dispatch of an agent / TL — every ledger row (IDFC Stock Sheet FF / GV Stock Sheet) addressed to that person:
   // which date the tags went out and how many of each class. Same ledger as the Barcode Checker.
   // 🗓️ v3.125.103 — site par kis time ka data hai (Home table + browser caches ka version)
+  if (p === '/api/issue-time-stats' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (!issueTime.data) { await Promise.race([issueTimeLoad().catch(() => false), new Promise((r) => setTimeout(r, 15000))]); }
+    if (!issueTime.data && !issueTime.building) issueTimeBuild().catch(() => {});
+    return sendJson(res, 200, { ok: true, at: issueTime.at ? new Date(issueTime.at).toISOString() : '', building: !!issueTime.building, err: issueTime.err, data: issueTime.data }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/data/force-save' && method === 'POST') {
     if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
     const body = await readBody(req).catch(() => ({}));
     const key = String((body && body.key) || '');
-    if (!['eir', 'stock', 'ledger', 'gviz', 'tagneeds'].includes(key)) throw new HttpError(400, 'Unknown data');
+    if (!['eir', 'stock', 'ledger', 'gviz', 'tagneeds', 'issuetime'].includes(key)) throw new HttpError(400, 'Unknown data');
     forceSave(key).catch(() => {});
     return sendJson(res, 200, { ok: true, started: true, key }, { 'Cache-Control': 'no-store' });
   }
@@ -9620,7 +9693,8 @@ async function handleApi(req, res, url) {
         { name: 'Stock ageing · dispatch issued/stock', basis: 'StockDataa + Tag Assignment', at: iso(stockAt), building: !!stockAgeState.promise },
         { name: 'Last dispatch (dispatch ledger)', basis: 'Dispatch sheets · daily at 1 am', at: iso(ledgerAggState.data ? ledgerAggState.at : 0), building: !!ledgerAggState.promise },
         { name: 'KYC ratio', basis: 'EIR', at: (tabs.find((t) => t.name === 'EIR') || {}).changedAt || '' },
-        { name: "GV Master (today's live)", basis: 'every 10 min', at: '' }
+        { name: "GV Master (today's live)", basis: 'every 10 min', at: '' },
+        { name: 'Issue time pattern (24 h / 7 days)', basis: 'EIR · ISSUE_TIME · nightly', at: iso(issueTime.at), building: !!issueTime.building }
       ],
       saved: savedStatus(),
       // browser caches isi se invalid hote hain (data badla to naya, warna din bhar same)
@@ -19631,6 +19705,9 @@ async function start() {
     bootQ(240e3, 'eirRawBoot', () => eirRawPrewarm('boot'));   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
     setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();
     setInterval(() => { autoSaveMissing().catch(() => {}); }, 10 * 60e3).unref();   // v3.125.674 — not saved yet → retry every 10 min until saved
+    { const t = setTimeout(() => { autoSaveMissing().catch(() => {}); }, 4 * 60e3); t.unref?.(); }   // v3.125.677 — first check soon after start
+    bootQ(60e3, 'issueTime', () => issueTimeLoad().then((ok) => { if (!ok || Date.now() - issueTime.at > 30 * 3600e3) return issueTimeBuild(); }).catch(() => {}));
+    { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; issueTimeBuild().catch(() => {}); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).

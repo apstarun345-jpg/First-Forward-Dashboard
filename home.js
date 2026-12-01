@@ -1379,6 +1379,41 @@ FF.pages = FF.pages || {};
   }
 
   // 📌 Admin: work assigned to team links (from GV & FF Agents Summary) + how many of those agents have a target set.
+  /** ⏰ v3.125.677 — When are tags issued: last 30 days of EIR (ISSUE_TIME), hour of day + weekday. Built once a night on the server. */
+  const IT_STATE = { ch: 'all', data: null, at: '', p: null };
+  function mountIssueTime(host) {
+    if (!host || !FF.auth || typeof FF.auth.api !== 'function') return;
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const hl = (h) => { const a = h % 12 || 12, b = (h + 1) % 12 || 12; return `${a}${h < 12 ? 'am' : 'pm'} – ${b}${h + 1 < 12 || h + 1 === 24 ? 'am' : 'pm'}`; };
+    const paint = () => {
+      const d = IT_STATE.data;
+      if (!d) { host.innerHTML = `<section class="card it-card"><div class="card-body dim">⏰ The issue-time pattern is being built on the server (once a night, from the EIR ISSUE_TIME column)…</div></section>`; return; }
+      const b = d[IT_STATE.ch] || d.all, tot = b.total || 0;
+      const maxH = Math.max(...b.hours), maxD = Math.max(...b.days);
+      const timed = b.hours.reduce((x, y) => x + y, 0);
+      const pct = (n, of) => (of ? `${(n * 100 / of).toFixed(1)}%` : '—');
+      const bar = (n, max) => `<span class="it-bar"><i style="width:${max ? Math.round(n * 100 / max) : 0}%"></i></span>`;
+      const hRows = b.hours.map((n, h) => `<tr class="${n === maxH && n ? 'it-peak' : ''}"><td>${esc(hl(h))}</td><td class="num">${U.fmt(n)}</td><td class="num">${pct(n, timed)}</td><td>${bar(n, maxH)}</td></tr>`).join('');
+      const dRows = b.days.map((n, i) => `<tr class="${n === maxD && n ? 'it-peak' : ''}"><td>${DAYS[i]}</td><td class="num">${U.fmt(n)}</td><td class="num">${pct(n, tot)}</td><td class="num">${U.fmt(Math.round(n / 4.3))}</td><td>${bar(n, maxD)}</td></tr>`).join('');
+      const peakH = b.hours.indexOf(maxH), peakD = b.days.indexOf(maxD);
+      const chBtn = (k, l) => `<button type="button" class="btn small${IT_STATE.ch === k ? ' primary' : ''}" data-it-ch="${k}">${l}</button>`;
+      const at = IT_STATE.at ? new Date(IT_STATE.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+      host.innerHTML = `<section class="card it-card"><div class="card-head"><div><h3>⏰ When are tags issued · last 30 days</h3><span class="dim small">EIR ${esc(d.from)} → ${esc(d.to)} · ISSUE_TIME column (${esc(d.timeCol || '')}) · built once a night and saved on the server (updated ${esc(at)}) · ${U.fmt(tot)} tags${b.noTime ? ` · ${U.fmt(b.noTime)} without a time` : ''}</span></div><div class="btn-row">${chBtn('all', 'All')}${chBtn('ff', '🟦 FF')}${chBtn('gv', '🟩 GV')}${FF.auth.can && FF.auth.can('export') ? '<button type="button" class="btn small" data-it-csv>⬇ CSV</button>' : ''}</div></div>
+        <div class="it-sum"><span>🕘 Busiest hour: <b>${maxH ? esc(hl(peakH)) : '—'}</b> (${pct(maxH, timed)})</span><span>📅 Busiest day: <b>${maxD ? DAYS[peakD] : '—'}</b> (${pct(maxD, tot)})</span></div>
+        <div class="it-grid"><div class="table-wrap"><table class="tbl compact it-tbl"><thead><tr><th>Hour (24 h)</th><th class="num">Tags</th><th class="num">Share</th><th></th></tr></thead><tbody>${hRows}</tbody></table></div>
+        <div class="table-wrap"><table class="tbl compact it-tbl"><thead><tr><th>Weekday</th><th class="num">Tags</th><th class="num">Share</th><th class="num">Avg / day</th><th></th></tr></thead><tbody>${dRows}</tbody></table></div></div></section>`;
+      host.querySelectorAll('[data-it-ch]').forEach((x) => x.addEventListener('click', () => { IT_STATE.ch = x.dataset.itCh; paint(); }));
+      const c = host.querySelector('[data-it-csv]');
+      if (c) c.addEventListener('click', () => {
+        const rows = [...b.hours.map((n, h) => ['Hour', hl(h), n, pct(n, timed)]), ...b.days.map((n, i) => ['Weekday', DAYS[i], n, pct(n, tot)])];
+        U.downloadCsv(`issue-time-pattern-${IT_STATE.ch}-${d.from}-${d.to}.csv`, ['Type', 'Slot', 'Tags', 'Share'], rows);
+      });
+    };
+    paint();
+    if (IT_STATE.data) return;
+    if (!IT_STATE.p) IT_STATE.p = FF.auth.api('/api/issue-time-stats').then((r) => { if (r && r.data) { IT_STATE.data = r.data; IT_STATE.at = r.at; } return r; }).catch(() => null).finally(() => { if (!IT_STATE.data) IT_STATE.p = null; });
+    IT_STATE.p.then(() => { if (host.isConnected) paint(); });
+  }
   /** 🗓️ v3.125.103 — "Site par kis time ka data": har sheet / bana hua data kab update hua (server se). */
   function mountDataVersions(el) {
     if (!el || !FF.data || !FF.data.versions) return;
@@ -1391,13 +1426,13 @@ FF.pages = FF.pages || {};
     };
     // v3.125.674 — one table: when new data arrived + is it SAVED on the server (instant after any deploy/restart) + force save per row
     const SAVE_OF = { EIR: 'eir', StockDataa: 'stock', 'Tag Assignment': 'stock', 'GV Master': 'gviz' };
-    const DER_SAVE = (name) => (/ageing/i.test(name) ? 'stock' : /dispatch/i.test(name) ? 'ledger' : /KYC/i.test(name) ? 'gviz' : /GV Master/i.test(name) ? 'gviz' : '');
+    const DER_SAVE = (name) => (/Issue time/i.test(name) ? 'issuetime' : /ageing/i.test(name) ? 'stock' : /dispatch/i.test(name) ? 'ledger' : /KYC/i.test(name) ? 'gviz' : /GV Master/i.test(name) ? 'gviz' : '');
     const isAdmin = !!(FF.auth && FF.auth.user && FF.auth.user.role === 'admin');
     let pollT = null;
     const savedCell = (sv) => {
       if (!sv) return '<span class="dim">—</span>';
       if (sv.saving || sv.progress) return `<span class="dv-save wait">⏳ Saving now…${sv.progress ? ` ${esc(sv.progress)}` : ''}</span>`;
-      if (sv.ok) { const when = sv.savedAt || sv.restoredAt; return `<span class="dv-save ok">✅ Saved</span> <small class="dim">${when ? esc(new Date(when).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${sv.detail ? ` · ${esc(sv.detail)}` : ''}${!sv.savedAt && sv.restoredAt ? ' · restored' : ''}</small>`; }
+      if (sv.ok) { const when = sv.savedAt || sv.restoredAt; return `<span class="dv-save ok">✅ Saved${sv.old ? ' (older than 36 h)' : ''}</span> <small class="dim">${when ? esc(new Date(when).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${sv.detail ? ` · ${esc(sv.detail)}` : ''}${!sv.savedAt && sv.restoredAt ? ' · restored' : ''}</small>`; }
       return `<span class="dv-save bad">⚠ Not saved yet</span> <small class="dim">auto-retry every 10 min${sv.err ? ` · ${esc(String(sv.err).slice(0, 60))}` : ''}</small>`;
     };
     const btn = (key, sv) => (isAdmin && key ? `<button type="button" class="btn small${sv && !sv.ok ? ' primary' : ''}" data-dv-force="${esc(key)}" ${sv && sv.saving ? 'disabled' : ''}>💾 Force save</button>` : '<span class="dim">—</span>');
@@ -1411,7 +1446,8 @@ FF.pages = FF.pages || {};
       ].join('');
       const all = (v.saved || []), okN = all.filter((x) => x.ok).length;
       el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from · saved on the server</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server counts rows every ${esc(String(v.checkEveryMin || 10))} min and the site updates by itself as soon as new data arrives. <b>Saved on server</b> = kept in the durable store, so it shows instantly after any deploy or restart. Not saved → the server retries every 10 min until it is.</span></div><div class="btn-row"><span class="dv-save ${okN === all.length ? 'ok' : 'bad'}">${okN === all.length ? '✅' : '⚠'} ${okN}/${all.length} saved</span><button type="button" class="btn small" data-dv-reload>↻ Check again</button></div></div>
-        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section><div class="it-host"></div>`;
+      mountIssueTime(el.querySelector('.it-host'));
       const b = el.querySelector('[data-dv-reload]'); if (b) b.addEventListener('click', () => load(true));
       el.querySelectorAll('[data-dv-force]').forEach((f) => f.addEventListener('click', async () => {
         f.disabled = true; f.textContent = '⏳ Saving…';

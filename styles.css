@@ -9029,3 +9029,13 @@ html[data-theme="dark"] .msp-kpi.msp-disp-box .dtb td.d { color: #a5b4fc; }
 .dv-save.ok { background: #e7f8ee; color: #0f6b3a; }
 .dv-save.bad { background: #fff6dd; color: #8a5a00; }
 .dv-save.wait { background: #e8f1ff; color: #1d4ed8; }
+
+/* v3.125.677 — issue time pattern (no purple / pink) */
+.it-card { margin-top: 14px; }
+.it-sum { display: flex; flex-wrap: wrap; gap: 18px; padding: 4px 16px 10px; font-size: 13.5px; }
+.it-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; padding: 0 12px 12px; }
+@media (max-width: 900px) { .it-grid { grid-template-columns: 1fr; } }
+.it-bar { display: inline-block; width: 140px; height: 9px; background: #eef2f7; border-radius: 6px; overflow: hidden; vertical-align: middle; }
+.it-bar i { display: block; height: 100%; background: #2563eb; border-radius: 6px; }
+.it-tbl tr.it-peak td { background: #e7f8ee; font-weight: 700; }
+.it-tbl tr.it-peak .it-bar i { background: #16a34a; }
