@@ -970,6 +970,48 @@ function normItemName(v) {
   const out = TAG_ITEM_NAMES.filter((n) => parts.some((x) => x.toLowerCase() === n.toLowerCase()));
   return out.length ? out.join(' + ') : 'FASTag';
 }
+// 💾 v3.125.674 — SAVED ON SERVER: is each prepared dataset stored in the durable Google-Sheet store (so it shows instantly after
+//    any deploy / restart)? Not saved → retried automatically every 10 min until it is; admins can also force a save per row.
+const SAVE_OK_MS = 36 * 3600e3;
+function savedStatus() {
+  const now = Date.now(), fresh = (t) => t && now - t < SAVE_OK_MS;
+  const row = (key, name, savedAt, loadedAt, err, extra) => {
+    const at = Math.max(savedAt || 0, loadedAt || 0);
+    return { key, name, ok: !!fresh(at), savedAt: savedAt ? new Date(savedAt).toISOString() : '', restoredAt: loadedAt ? new Date(loadedAt).toISOString() : '', err: err || '', saving: !!forceSaving.get(key), ...extra };
+  };
+  return [
+    row('eir', 'EIR issuance days (Full report, issuance lists)', eirSnap.savedAt, eirSnap.loadedAt && eirSnap.loaded ? eirSnap.loadedAt : 0, eirSnap.err, { detail: `${eirSnap.days || eirSnap.loaded || 0} days` }),
+    row('stock', 'Stock index (StockDataa + Tag Assignment, stock ageing)', stockSnapInfo.savedAt, stockSnapInfo.loadedAt, stockSnapInfo.err, { detail: stockSnapInfo.bytes ? `${Math.round(stockSnapInfo.bytes / 1024)} KB` : '' }),
+    row('ledger', 'Last dispatch (dispatch ledger)', ledgerPackInfo.saved ? ledgerPackInfo.at : 0, ledgerPackInfo.loadedAt || 0, ledgerPackInfo.err, { detail: ledgerPackInfo.rows ? `${ledgerPackInfo.rows} rows` : '' }),
+    row('gviz', 'Sheet answers (KYC, GV Master, totals)', gvizSnap.savedAt, gvizSnap.loadedAt && gvizSnap.loaded ? gvizSnap.loadedAt : 0, gvizSnap.err, { detail: `${gvizSnap.saved || gvizSnap.loaded || 0} queries` }),
+    row('tagneeds', 'Tag Needs Agents list', tagNeedsInfo.saved ? (tagNeedsInfo.saveAt || tagNeedsInfo.loadAt) : 0, tagNeedsInfo.loaded ? tagNeedsInfo.loadAt : 0, tagNeedsInfo.saveErr || '', {})
+  ];
+}
+const forceSaving = new Map();
+function forceSave(key) {
+  if (forceSaving.get(key)) return forceSaving.get(key);
+  const run = {
+    eir: async () => { await eirRawPrewarm('force save'); eirSnap.sig = ''; return eirRawSnapSave(); },
+    stock: async () => stockAgeIndex(true).then(() => true),
+    ledger: async () => ledgerPackSaveOnly(),
+    gviz: async () => { gvizSnap.sig = ''; return gvizSnapSave(); },
+    tagneeds: async () => tagNeedsSave()
+  }[key];
+  if (!run) return Promise.resolve(false);
+  const p = Promise.resolve().then(run).catch((err) => { console.warn(`force save ${key}:`, String((err && err.message) || err).slice(0, 120)); return false; }).finally(() => forceSaving.delete(key));
+  forceSaving.set(key, p);
+  return p;
+}
+async function autoSaveMissing() {
+  if (rssMB() > 380) return;
+  for (const r of savedStatus()) {
+    if (r.ok || r.saving) continue;
+    if (r.key === 'stock' && (!stockAgeState.index || rssMB() > 300)) continue;   // a stock rebuild is heavy: only with low memory
+    if (r.key === 'tagneeds' && !tagNeedsSnap) continue;
+    await forceSave(r.key);
+    if (rssMB() > 380) break;
+  }
+}
 const sheetFreshBg = new Set();
 // v3.125.662 — per-sheet last-good freshness, saved in settings (survives restarts): a sheet that answers slowly or not at all keeps its last known time
 function freshRemember(out) {
@@ -5154,11 +5196,12 @@ async function stockSnapSave(gz) {
     }
     const extra = []; for (let r = parts.length + 2; r < Math.max(prevN, parts.length) + 2 + 3; r++) extra.push({ row: r, value: '' });
     await sheetsStore.call('writecells', { spreadsheetId: '', tab: STOCK_SNAP_TAB, column: 'A', writes: [{ row: 1, value: JSON.stringify({ ...meta, n: parts.length }) }, ...extra] });
-    stockSnapLastParts = parts.length;
+    stockSnapLastParts = parts.length; stockSnapInfo.savedAt = Date.now(); stockSnapInfo.err = ''; stockSnapInfo.bytes = gz.length;
     console.log(`stock snapshot: saved (${parts.length} chunk, ${Math.round(gz.length / 1024)} KB gzip)`);
-  } catch (err) { console.warn('stock snapshot save:', String(err && err.message || err).slice(0, 200)); }
+  } catch (err) { stockSnapInfo.err = String(err && err.message || err).slice(0, 120); console.warn('stock snapshot save:', String(err && err.message || err).slice(0, 200)); }
 }
 let stockSnapLastParts = 0, stockSnapLoading = null;
+const stockSnapInfo = { savedAt: 0, loadedAt: 0, err: '', bytes: 0 };   // v3.125.674 — shown in Home → data table (Saved on server)
 /** Snapshot (pehle /tmp, phir sheet) se index banao. true = index ready. */
 function stockSnapLoad() {
   if (!STOCK_SNAP_ON) return Promise.resolve(false);
@@ -5184,6 +5227,7 @@ function stockSnapLoad() {
       }
     }
     if (!gz || !meta || meta.kind !== 'stock' || meta.v !== 2 || meta.key !== stockAgeKey() || Date.now() - meta.at > DAILY_MAX_MS) return false;
+    stockSnapInfo.loadedAt = Number(meta.at) || Date.now();
     if (stockAgeState.index) return true;
     const s = db.settings || {};
     const [y, m, d] = dateKeyNow().split('-').map(Number);
@@ -5853,6 +5897,16 @@ async function ledgerPackNightly() {
   return ok;
 }
 
+/** v3.125.674 — save the ledger that is ALREADY in memory (no new sheet read) */
+async function ledgerPackSaveOnly() {
+  if (!ledgerState.index) return ledgerPackNightly();
+  const obj = { ff: [], gv: [] };
+  for (const src of ledgerSources()) { const g = ledgerState.good[src.id]; if (g && g.rows && obj[src.ch]) for (const e of g.rows) obj[src.ch].push(e); }
+  if (!(obj.ff.length + obj.gv.length)) return ledgerPackNightly();
+  const ok = await durSave(LEDGER_SNAP_TAB, 'ledger', obj, { at: ledgerState.at || Date.now(), key: ledgerPackKey(), day: istTodayKey() });
+  ledgerPackInfo.saved = !!ok; ledgerPackInfo.step = ok ? 'saved' : 'save-failed'; ledgerPackInfo.at = Date.now(); ledgerPackInfo.err = ok ? '' : (profilePack.err || 'save failed');
+  return ok;
+}
 // 🔥 Tag Needs list — durable copy (CACHE_TAGNEEDS) so it survives deploys / restarts; loaded lazily on the first public read.
 const TAG_NEEDS_TAB = 'CACHE_TAGNEEDS';
 let tagNeedsLoading = null;
@@ -5887,6 +5941,7 @@ async function ledgerPackLoad() {
   if (!r || !r.obj || r.head.key !== ledgerPackKey() || ledgerState.index) return false;
   ledgerState.index = { ff: buildLedgerIndex(r.obj.ff || []), gv: buildLedgerIndex(r.obj.gv || []) };
   ledgerState.key = r.head.key; ledgerState.at = Number(r.head.at) || Date.now(); ledgerState.errors = {};
+  ledgerPackInfo.loadedAt = ledgerState.at;
   for (const src of ledgerSources()) ledgerState.good[src.id] = { ch: src.ch, rows: (r.obj[src.ch] || []), at: ledgerState.at };
   return true;
 }
@@ -9515,6 +9570,14 @@ async function handleApi(req, res, url) {
   // 📦 Last dispatch of an agent / TL — every ledger row (IDFC Stock Sheet FF / GV Stock Sheet) addressed to that person:
   // which date the tags went out and how many of each class. Same ledger as the Barcode Checker.
   // 🗓️ v3.125.103 — site par kis time ka data hai (Home table + browser caches ka version)
+  if (p === '/api/data/force-save' && method === 'POST') {
+    if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
+    const body = await readBody(req).catch(() => ({}));
+    const key = String((body && body.key) || '');
+    if (!['eir', 'stock', 'ledger', 'gviz', 'tagneeds'].includes(key)) throw new HttpError(400, 'Unknown data');
+    forceSave(key).catch(() => {});
+    return sendJson(res, 200, { ok: true, started: true, key }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/data/versions' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const iso = (ms) => (ms ? new Date(ms).toISOString() : '');
@@ -9526,10 +9589,11 @@ async function handleApi(req, res, url) {
       sheets: tabs,
       derived: [
         { name: 'Stock ageing · dispatch issued/stock', basis: 'StockDataa + Tag Assignment', at: iso(stockAt), building: !!stockAgeState.promise },
-        { name: 'Last dispatch (dispatch ledger)', basis: 'Dispatch sheets · roz raat 1 baje', at: iso(ledgerAggState.data ? ledgerAggState.at : 0), building: !!ledgerAggState.promise },
+        { name: 'Last dispatch (dispatch ledger)', basis: 'Dispatch sheets · daily at 1 am', at: iso(ledgerAggState.data ? ledgerAggState.at : 0), building: !!ledgerAggState.promise },
         { name: 'KYC ratio', basis: 'EIR', at: (tabs.find((t) => t.name === 'EIR') || {}).changedAt || '' },
-        { name: 'GV Master (aaj ka live)', basis: 'har 10 min', at: '' }
+        { name: "GV Master (today's live)", basis: 'every 10 min', at: '' }
       ],
+      saved: savedStatus(),
       // browser caches isi se invalid hote hain (data badla to naya, warna din bhar same)
       v: { eir: `${sigOf('EIR')}|${forceRefreshAt}`, stock: `${stockAt}|${forceRefreshAt}`, dispatch: `${ledgerAggState.at || 0}|${forceRefreshAt}` }
     };
@@ -19527,6 +19591,7 @@ async function start() {
     { const t = setTimeout(() => { eirRawSnapLoad().catch(() => {}).finally(() => bootQ(5e3, 'eirRawPrewarm', () => eirRawPrewarm('after restore'))); }, 5e3); t.unref?.(); }   // v3.125.669 — FIRST, outside the boot queue (it waited behind heavy jobs for minutes and Full report fell back to Google)   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
     bootQ(240e3, 'eirRawBoot', () => eirRawPrewarm('boot'));   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
     setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();
+    setInterval(() => { autoSaveMissing().catch(() => {}); }, 10 * 60e3).unref();   // v3.125.674 — not saved yet → retry every 10 min until saved
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).

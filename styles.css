@@ -9023,3 +9023,9 @@ html[data-theme="dark"] .msp-kpi.msp-disp-box .dtb td.d { color: #a5b4fc; }
 .sheet-status-badge.wait { background: #fff6dd; color: #8a5a00; border: 1px solid #f1d27a; }
 .sheet-status-badge[hidden] { display: none; }
 @media (max-width: 720px) { .sheet-status-badge { right: 12px; bottom: 76px; max-width: calc(100vw - 24px); } }
+
+/* v3.125.674 — "Saved on server" status in the data table */
+.dv-save { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+.dv-save.ok { background: #e7f8ee; color: #0f6b3a; }
+.dv-save.bad { background: #fff6dd; color: #8a5a00; }
+.dv-save.wait { background: #e8f1ff; color: #1d4ed8; }

@@ -11,7 +11,7 @@ test('gviz cache survives restarts via Sheet snapshot (free plan has no disk)', 
   assert.match(S, /async function gvizSnapLoad\(\)/);
   assert.match(S, /durSave\(GVIZ_SNAP_TAB, 'gviz'/);
   assert.match(S, /static fromGz\(o\)/);
-  assert.match(S, /setTimeout\(\(\) => \{ gvizSnapLoad\(\)/);
+  assert.match(S, /bootQ\([^,]+, 'gvizSnapLoad', \(\) => gvizSnapLoad\(\)/);
 });
 test('packed gzip entries round-trip through base64 snapshot rows', () => {
   const body = 'google.visualization.Query.setResponse(' + JSON.stringify({ rows: Array.from({ length: 500 }, (_, i) => i) }) + ');';

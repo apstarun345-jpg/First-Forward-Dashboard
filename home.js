@@ -1389,14 +1389,37 @@ FF.pages = FF.pages || {};
       const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} hours ago` : `${Math.round(mins / 1440)} days ago`;
       return `<b>${esc(d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</b> <small class="dim">${ago}</small>`;
     };
+    // v3.125.674 — one table: when new data arrived + is it SAVED on the server (instant after any deploy/restart) + force save per row
+    const SAVE_OF = { EIR: 'eir', StockDataa: 'stock', 'Tag Assignment': 'stock', 'GV Master': 'gviz' };
+    const DER_SAVE = (name) => (/ageing/i.test(name) ? 'stock' : /dispatch/i.test(name) ? 'ledger' : /KYC/i.test(name) ? 'gviz' : /GV Master/i.test(name) ? 'gviz' : '');
+    const isAdmin = !!(FF.auth && FF.auth.user && FF.auth.user.role === 'admin');
+    let pollT = null;
+    const savedCell = (sv) => {
+      if (!sv) return '<span class="dim">—</span>';
+      if (sv.saving) return '<span class="dv-save wait">⏳ Saving now…</span>';
+      if (sv.ok) { const when = sv.savedAt || sv.restoredAt; return `<span class="dv-save ok">✅ Saved</span> <small class="dim">${when ? esc(new Date(when).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${sv.detail ? ` · ${esc(sv.detail)}` : ''}${!sv.savedAt && sv.restoredAt ? ' · restored' : ''}</small>`; }
+      return `<span class="dv-save bad">⚠ Not saved yet</span> <small class="dim">auto-retry every 10 min${sv.err ? ` · ${esc(String(sv.err).slice(0, 60))}` : ''}</small>`;
+    };
+    const btn = (key, sv) => (isAdmin && key ? `<button type="button" class="btn small${sv && !sv.ok ? ' primary' : ''}" data-dv-force="${esc(key)}" ${sv && sv.saving ? 'disabled' : ''}>💾 Force save</button>` : '<span class="dim">—</span>');
     const paint = (v) => {
+      const saved = {}; (v.saved || []).forEach((x) => { saved[x.key] = x; });
+      const line = (label, arrived, rowsN, checked, key) => { const sv = key ? saved[key] : null; return `<tr><td>${label}</td><td>${arrived}</td><td class="num">${rowsN}</td><td>${checked}</td><td>${savedCell(sv)}</td><td>${btn(key, sv)}</td></tr>`; };
       const rows = [
-        ...(v.sheets || []).map((x) => `<tr><td>📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small></td><td>${t(x.changedAt)}</td><td class="num">${x.rows == null ? '—' : U.fmt(x.rows)}</td><td>${t(x.checkedAt)}</td></tr>`),
-        ...(v.derived || []).map((x) => `<tr><td>⚙️ ${esc(x.name)} <small class="dim">${esc(x.basis || '')}</small></td><td>${x.building ? '⏳ ban raha hai…' : x.basis === 'har 10 min' ? '<span class="dim">live · har 10 min</span>' : t(x.at)}</td><td class="num">—</td><td>—</td></tr>`)
+        ...(v.sheets || []).map((x) => line(`📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small>`, t(x.changedAt), x.rows == null ? '—' : U.fmt(x.rows), t(x.checkedAt), SAVE_OF[x.name] || '')),
+        ...(v.derived || []).map((x) => line(`⚙️ ${esc(x.name)} <small class="dim">${esc(x.basis || '')}</small>`, x.building ? '⏳ Building…' : /every 10 min|har 10 min/.test(x.basis || '') ? '<span class="dim">live · every 10 min</span>' : t(x.at), '—', '—', DER_SAVE(x.name))),
+        ...((saved.tagneeds) ? [line('🔥 Tag Needs Agents <small class="dim">list</small>', '<span class="dim">—</span>', '—', '—', 'tagneeds')] : [])
       ].join('');
-      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server every ${esc(String(v.checkEveryMin || 10))} min rows are counted, the site updates by itself as soon as new data arrives · the remaining days use the same saved data${v.forceRefreshAt ? ` · last ⚡ force refresh ${t(v.forceRefreshAt)}` : ''}</span></div><div class="card-right"><button class="btn small" data-dv-reload>↻</button></div></div>
-        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>The data on the site at this time (new data arrived)</th><th class="num">Rows</th><th>Aakhri check</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+      const all = (v.saved || []), okN = all.filter((x) => x.ok).length;
+      el.innerHTML = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from · saved on the server</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server counts rows every ${esc(String(v.checkEveryMin || 10))} min and the site updates by itself as soon as new data arrives. <b>Saved on server</b> = kept in the durable store, so it shows instantly after any deploy or restart. Not saved → the server retries every 10 min until it is.</span></div><div class="btn-row"><span class="dv-save ${okN === all.length ? 'ok' : 'bad'}">${okN === all.length ? '✅' : '⚠'} ${okN}/${all.length} saved</span><button type="button" class="btn small" data-dv-reload>↻ Check again</button></div></div>
+        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
       const b = el.querySelector('[data-dv-reload]'); if (b) b.addEventListener('click', () => load(true));
+      el.querySelectorAll('[data-dv-force]').forEach((f) => f.addEventListener('click', async () => {
+        f.disabled = true; f.textContent = '⏳ Saving…';
+        try { await FF.auth.api('/api/data/force-save', 'POST', { key: f.dataset.dvForce }); U.toast('Saving started — the status updates here by itself'); } catch (err) { U.toast(err.message || 'Could not start the save', 'err'); }
+        setTimeout(() => load(true), 4000);
+      }));
+      clearTimeout(pollT);
+      if (all.some((x) => !x.ok || x.saving)) pollT = setTimeout(() => { if (el.isConnected) load(true); }, 20000);   // keep the status live until everything is saved
     };
     const load = (fresh) => FF.data.versions(fresh).then((v) => { if (el.isConnected && v) paint(v); }).catch(() => { if (el.isConnected) el.innerHTML = ''; });
     load(false);
