@@ -3849,6 +3849,10 @@ function syncTagAgents(manual = false) {
   tagSync.running = true; tagSync.error = ''; tagSync.attemptedWindow = nightlyWindow();
   tagSyncPromise = (async () => {
     await loadTagAgentsDurable();
+    // v3.125.682 — this sync loads the whole site model in a VM (~150 MB): it crashed the 512 MB server (OOM) when memory was already high.
+    //    Wait for memory to settle (max 3 min); still high → skip now, the next run retries.
+    for (let w = 0; w < 18 && rssMB() > 280; w++) { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } await new Promise((r) => setTimeout(r, 10000)); }
+    if (rssMB() > 280) throw new Error('Server memory is high — sync postponed, it retries automatically');
     if (!manual && tagAgentsSnap && Number(tagAgentsSnap.at) >= nightlyWindow()) return;
     const started = Date.now(), settings = JSON.parse(JSON.stringify(db.settings)), config = tagSourceKey(settings);
     const snap = await buildTagSnapshot(settings, async (params) => {
@@ -6007,6 +6011,45 @@ async function ledgerPackSaveOnly() {
 const TAG_NEEDS_TAB = 'CACHE_TAGNEEDS';
 let tagNeedsLoading = null;
 const tagNeedsInfo = { saved: false, saveAt: 0, saveErr: '', loaded: false, loadAt: 0, loadErr: '', tries: 0 };
+// 🔥 v3.125.682 — Tag Needs rows always show the EXACT stock from the saved stock index (StockDataa / Tag Assignment), and cover,
+//    priority and suggested qty are recomputed from it. A list built while a stock sheet was half-loaded (GV agents with 398 in
+//    stock listed as 0) is corrected at once, without the heavy nightly rebuild. Cached per (list, stock index) version.
+let tagNeedsLiveMemo = { key: '', rows: null };
+function tagNeedsLiveStock(ns) {
+  const rows = (ns && ns.rows) || [];
+  const idx = stockAgeState.index;
+  if (!idx || !rows.length) return rows;
+  const key = `${ns.at}|${stockAgeState.at}|${rows.length}`;
+  if (tagNeedsLiveMemo.key === key && tagNeedsLiveMemo.rows) return tagNeedsLiveMemo.rows;
+  const th = (db.settings && db.settings.thresholds) || {};
+  const red = Number(th.coverRed) || 7, orange = Number(th.coverOrange) || 15;
+  const today = istTodayKey(), dom = Number(today.slice(8, 10));
+  const el = dom > 1 ? dom - 1 : new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 0)).getUTCDate();   // EIR arrives a day late
+  const stockOf = (r) => {
+    try {
+      const ch = r.ch === 'gv' ? 'gv' : 'ff';
+      if (r.kind === 'tl') return stockAgeTags(idx, { ch, kind: 'tl', key: r.name, limit: 1 }).total;
+      let t = r.id ? stockAgeTags(idx, { ch, kind: 'agent', key: r.id, limit: 1 }).total : 0;
+      if (!t && r.name) t = stockAgeTags(idx, { ch, kind: 'agent', key: r.name, limit: 1 }).total;
+      return t;
+    } catch { return null; }
+  };
+  const out = [];
+  for (const r of rows) {
+    const s = stockOf(r);
+    if (s == null || s === Number(r.stock)) { out.push(r); continue; }
+    const oldStock = Number(r.stock) || 0, cover0 = Number(r.cover) || 0;
+    const rate = oldStock > 0 && cover0 > 0 ? oldStock / cover0 : (Number(r.mtd) || 0) / el;
+    if (!(rate > 0)) { out.push({ ...r, stock: s }); continue; }
+    const required = (Number(r.need) || 0) + oldStock;
+    const cover = Math.round((s / rate) * 10) / 10;
+    const priority = cover < red ? 'High' : cover < orange ? 'Medium' : '';
+    if (!priority) continue;   // enough stock after all → not a "needs tags" row
+    out.push({ ...r, stock: s, cover, need: Math.max(0, Math.round(required - s)), priority, stockFixed: true });
+  }
+  tagNeedsLiveMemo = { key, rows: out };
+  return out;
+}
 async function tagNeedsSave() {
   if (!tagNeedsSnap) return false;
   const snap = tagNeedsSnap;
@@ -14063,7 +14106,7 @@ async function handleApi(req, res, url) {
     const ip = clientIp(req);
     if (!publicRateOk(`tagneeds:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
     const ns = await Promise.race([tagNeedsEnsure(), new Promise((r) => setTimeout(() => r(tagNeedsSnap), 8000))]);
-    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? ns.rows : [], store: { saved: tagNeedsInfo.saved, loaded: tagNeedsInfo.loaded, err: (tagNeedsInfo.saveErr || tagNeedsInfo.loadErr || '').slice(0, 100) } });
+    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? tagNeedsLiveStock(ns) : [], stockAt: stockAgeState.at ? new Date(stockAgeState.at).toISOString() : '', store: { saved: tagNeedsInfo.saved, loaded: tagNeedsInfo.loaded, err: (tagNeedsInfo.saveErr || tagNeedsInfo.loadErr || '').slice(0, 100) } });
   }
   if (p === '/api/public/push/vapid' && method === 'GET') {
     return sendJson(res, 200, { publicKey: vapidKeys ? vapidKeys.publicKey : '' });
