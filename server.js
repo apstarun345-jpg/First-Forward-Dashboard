@@ -6015,9 +6015,9 @@ const tagNeedsInfo = { saved: false, saveAt: 0, saveErr: '', loaded: false, load
 //    priority and suggested qty are recomputed from it. A list built while a stock sheet was half-loaded (GV agents with 398 in
 //    stock listed as 0) is corrected at once, without the heavy nightly rebuild. Cached per (list, stock index) version.
 let tagNeedsLiveMemo = { key: '', rows: null };
-function tagNeedsLiveStock(ns) {
+function tagNeedsLiveStock(ns, idxIn) {
   const rows = (ns && ns.rows) || [];
-  const idx = stockAgeState.index;
+  const idx = idxIn || stockAgeState.index;
   if (!idx || !rows.length) return rows;
   const key = `${ns.at}|${stockAgeState.at}|${rows.length}`;
   if (tagNeedsLiveMemo.key === key && tagNeedsLiveMemo.rows) return tagNeedsLiveMemo.rows;
@@ -14106,7 +14106,7 @@ async function handleApi(req, res, url) {
     const ip = clientIp(req);
     if (!publicRateOk(`tagneeds:${ip}`, 60, 60e3)) throw new HttpError(429, 'Too many requests — wait a minute.');
     const ns = await Promise.race([tagNeedsEnsure(), new Promise((r) => setTimeout(() => r(tagNeedsSnap), 8000))]);
-    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? tagNeedsLiveStock(ns) : [], stockAt: stockAgeState.at ? new Date(stockAgeState.at).toISOString() : '', store: { saved: tagNeedsInfo.saved, loaded: tagNeedsInfo.loaded, err: (tagNeedsInfo.saveErr || tagNeedsInfo.loadErr || '').slice(0, 100) } });
+    return sendJson(res, 200, { ok: true, at: ns ? ns.at : 0, rv: ns ? Number(ns.rv) || 0 : 0, rows: ns ? tagNeedsLiveStock(ns, await stockAgeIndexWithin(8000, false).catch(() => null)) : [], stockAt: stockAgeState.at ? new Date(stockAgeState.at).toISOString() : '', store: { saved: tagNeedsInfo.saved, loaded: tagNeedsInfo.loaded, err: (tagNeedsInfo.saveErr || tagNeedsInfo.loadErr || '').slice(0, 100) } });
   }
   if (p === '/api/public/push/vapid' && method === 'GET') {
     return sendJson(res, 200, { publicKey: vapidKeys ? vapidKeys.publicKey : '' });
