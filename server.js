@@ -16920,13 +16920,14 @@ async function warmPersonalLinks() {
         // Memory guard (Render free = 512 MB): pre-build report pages only for links used in the last 5 days, at most 4 links,
         // and never while RSS is already high — the data warm above stays for everyone.
         const lastUse = (() => { try { return Number(plLinkStats(link.id).lastActivity || 0); } catch { return 0; } })();
-        if (Date.now() - lastUse > 5 * 86400e3 || plPrebuilt >= 4 || process.memoryUsage().rss > 380 * 1048576) continue;
+        if (Date.now() - lastUse > 3 * 86400e3 || plPrebuilt >= 3 || process.memoryUsage().rss > 330 * 1048576) continue;   // v3.125.671 — lighter: links used in the last 3 days, max 3, only while memory is low
         plPrebuilt++;
         const baseForWarm = { ...link, source: link.kind === 'group' ? plSrc(link.source) : (link.source === 'gv' ? 'gv' : 'ff') };
         const chs = plLinkChannels(baseForWarm);
                 for (const ch of ['all']) { await plWarmOne(link, ch).catch(() => {}); }
       } catch { /* ek link fail ho to remaining chalte rahein */ }
       await new Promise((r) => setTimeout(r, 2500));
+      if (process.memoryUsage().rss > 400 * 1048576) break;   // v3.125.671 — stop warming when memory is high
     }
   } finally { plWarmRunning = false; }
 }
@@ -16946,9 +16947,12 @@ async function plWarmOne(link, ch) {
 // pick up its result (even when stock was still indexing) instead of each starting a second slow build.
 const plBuilding = new Map(), plRecentBuilt = new Map();
 const PL_BUILD_WAIT_MS = 4 * 60e3, PL_RECENT_MS = 90e3;
+// 🪶 v3.125.671 — personal pages are kept GZIP-compressed in memory (5-10× smaller); unpacked only when someone opens the link
+const plPack = (val) => ({ at: Date.now(), z: zlib.gzipSync(Buffer.from(JSON.stringify(val)), { level: 6 }) });
+const plUnpack = (ent) => { try { return { ...JSON.parse(zlib.gunzipSync(ent.z).toString('utf8')), at: ent.at }; } catch { return null; } };
 function plCachePut(key, val) {
-  plPageCache.set(key, { ...val, at: Date.now() });
-  if (plPageCache.size > 40) { const old = [...plPageCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 15); old.forEach(([k]) => plPageCache.delete(k)); }
+  plPageCache.set(key, plPack(val));
+  if (plPageCache.size > 25) { const old = [...plPageCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 8); old.forEach(([k]) => plPageCache.delete(k)); }
 }
 /** EIR history within this link's selected scope, not an employment or joining-date registry.
  * Keep channels separate and de-duplicate overlapping TL/member parts by name, as elsewhere in the portal. */
@@ -17116,7 +17120,8 @@ async function servePersonalPage(req, res, rawToken) {
   if (!wantFresh) {
     // ⚡ Instant open: a built report up to PL_PAGE_STALE_MS old is served immediately; if it is older than PL_CACHE_MS
     // a background rebuild (same code path, synthetic request) refreshes it for the next open.
-    const hit = plPageCache.get(cacheKey);
+    const hitZ = plPageCache.get(cacheKey);
+    const hit = hitZ ? plUnpack(hitZ) : null;
     if (hit) {
       const age = Date.now() - hit.at;
       if (age < PL_PAGE_STALE_MS) {
@@ -17127,8 +17132,9 @@ async function servePersonalPage(req, res, rawToken) {
     }
   }
   if (!wantFresh) {
-    const rb = plRecentBuilt.get(cacheKey);
-    if (rb && Date.now() - rb.at < PL_RECENT_MS) return replyPage(rb);
+    const rbZ = plRecentBuilt.get(cacheKey);
+    const rb = rbZ && Date.now() - rbZ.at < PL_RECENT_MS ? plUnpack(rbZ) : null;
+    if (rb) return replyPage(rb);
     const b = plBuilding.get(cacheKey);
     if (wantPartial && b && Date.now() - b < PL_BUILD_WAIT_MS) return sendJson(res, 202, { ok: false, loading: true, building: true }, noStore);
   }
@@ -17799,8 +17805,8 @@ async function servePersonalPage(req, res, rawToken) {
       </div>`;
     const pageVals = { title: `${link.name} · Performance`, heading: `👋 Welcome Back, <b>${escHtml(link.name)}</b>`, sub: `${chView === 'all' && (link.source === 'both' || linkChannels.length > 1) ? 'GV Partner + First Forward' : (link.source === 'gv' ? 'GV Partner' : 'First Forward')} · ${link.kind === 'tl' ? 'Team Leader' : (link.kind === 'group' ? `Custom team · ${(link.tls || []).length ? `${link.tls.length} TL${link.tls.length > 1 ? 's' : ''} + ` : ''}${personalMemberNames(link).length} agents` : 'Agent')}${tlName ? ` · ${link.kind === 'tl' ? '' : 'TL '}<b>${escHtml(tlName)}</b>` : ''} · personal view · read-only`, inner: innerHtml };
     if (JSON.stringify(savedLink) === linkSnapshot && savedLink.enabled !== false && (db.settings.personalLinks || []).includes(savedLink)) plCachePut(cacheKey, pageVals);
-    plRecentBuilt.set(cacheKey, { ...pageVals, at: Date.now() });
-    if (plRecentBuilt.size > 80) plRecentBuilt.delete(plRecentBuilt.keys().next().value);
+    plRecentBuilt.set(cacheKey, plPack(pageVals));
+    if (plRecentBuilt.size > 20) plRecentBuilt.delete(plRecentBuilt.keys().next().value);
     return replyPage({ ...pageVals, at: Date.now() });
   } catch (err) {
     console.warn('personal page:', err.message);
