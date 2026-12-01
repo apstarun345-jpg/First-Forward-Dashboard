@@ -15,6 +15,7 @@ globalThis.document = { documentElement: { dataset: {}, style: { setProperty() {
 ['config', 'util'].forEach((f) => require(path.join(ROOT, `${f}.js`)));
 const FF = globalThis.FF;
 const U = FF.util;
+FF.config.ffIssuanceLagDays = 0;   // tests use the calendar month (no 1-day report lag)
 U.runRateDays = () => 10;   // 10 days of data this month
 const now = new Date();
 const cur = U.ymKey(now), last = U.prevMonthKey(cur), p2 = U.prevMonthKey(last), p3 = U.prevMonthKey(p2);

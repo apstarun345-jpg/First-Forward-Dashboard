@@ -125,7 +125,7 @@ window.FF = window.FF || {};
       if (!left) {
         state.retrying = false;
         emit('refresh', { healed: list });
-        try { if (FF.app && (FF.app.softRender || FF.app.renderCurrent)) (FF.app.softRender || FF.app.renderCurrent)(); if (FF.util && FF.util.toast) FF.util.toast('✅ Fail hui sheets auto-retry se load ho gayi', 'ok'); } catch { /* ignore */ }
+        try { if (FF.app && (FF.app.softRender || FF.app.renderCurrent)) (FF.app.softRender || FF.app.renderCurrent)(); /* v3.125.670 — silent heal: no toast (it read like an error); the Home badge shows the sheet status */ } catch { /* ignore */ }
         emit('done');
       } else scheduleRetry(version, round + 1);
     }, wait);

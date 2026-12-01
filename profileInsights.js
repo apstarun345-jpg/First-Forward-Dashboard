@@ -66,9 +66,11 @@ window.FF = window.FF || {};
     const isTl = /tl$/.test(pr.kind || '');
     const rows = (FF.masterProfile && FF.masterProfile.insightRows ? FF.masterProfile.insightRows(pr) : []) || [];
     const now = new Date();
-    const curYm = U.ymKey(now), lastYm = U.prevMonthKey(curYm), prev2Ym = U.prevMonthKey(lastYm);
+    // v3.125.670 — the report month (EIR arrives a day late: on the 1st the previous month is still "this month"), not the calendar month
+    const curYm = (pr.months && pr.months.cur) || U.reportYm(now), lastYm = U.prevMonthKey(curYm), prev2Ym = U.prevMonthKey(lastYm);
     const dim = U.daysInMonth(curYm), dimLast = U.daysInMonth(lastYm);
     let elapsed = Number(U.runRateDays(undefined, ch)) || now.getDate();
+    if (curYm !== U.ymKey(now) && elapsed < 2) elapsed = dim;   // previous month shown: the whole month has passed
     elapsed = Math.max(1, Math.min(dim, elapsed));
 
     // --- roster (agents under the TL, excluding the TL's own row)

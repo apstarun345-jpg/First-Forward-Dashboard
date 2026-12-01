@@ -3703,12 +3703,20 @@ FF.pages = FF.pages || {};
     // v3.125.117 — stock only jab report me chahiye; aur server ka stock data ban raha ho to 25 s se zyada intezaar nahi
     // (pehle "Current month issuance" bhi stock ke liye atak jaati thi — button "Building…" par)
     const stockP = (needStock && FF.stockAge) ? Promise.race([stockTagsFor(sc).catch(() => []), new Promise((res) => setTimeout(() => res(Object.assign([], { timedOut: true })), 60000))]) : Promise.resolve([]);
-    const job = Promise.all([
-      stockP,
-      (FF.kpiDetail && FF.kpiDetail.rawRowsFor ? FF.kpiDetail.rawRowsFor(r.spec, { from: r.from, to: r.to }) : Promise.resolve([])).catch(() => [])
-    ]).then(([stock, issue]) => ({ ...r, stock, issue, sc }));
+    // v3.125.670 — issuance is retried (3 tries) instead of silently becoming an EMPTY list; a failed / partial result is never cached
+    const issueP = (async () => {
+      if (!(FF.kpiDetail && FF.kpiDetail.rawRowsFor)) return [];
+      let lastErr = null;
+      for (let k = 0; k < 3; k++) {
+        try { const rows = await FF.kpiDetail.rawRowsFor(r.spec, { from: r.from, to: r.to }); if (Array.isArray(rows)) return rows; } catch (err) { lastErr = err; }
+        await new Promise((res) => setTimeout(res, 4000 * (k + 1)));
+      }
+      return Object.assign([], { failed: true, error: String((lastErr && lastErr.message) || lastErr || 'issuance did not load') });
+    })();
+    const stockP2 = stockP.then((s) => (s && s.timedOut && needStock && FF.stockAge ? Promise.race([stockTagsFor(sc).catch(() => s), new Promise((res) => setTimeout(() => res(s), 45000))]) : s));
+    const job = Promise.all([stockP2, issueP]).then(([stock, issue]) => ({ ...r, stock, issue, sc }));
     REPORT_CTX.cache.set(key, job);
-    job.then((d) => { if (d && d.stock && d.stock.timedOut) REPORT_CTX.cache.delete(key); }, () => REPORT_CTX.cache.delete(key));   // adhura (stock ban raha tha) cache mat rakho
+    job.then((d) => { if (d && ((d.stock && d.stock.timedOut) || (d.issue && d.issue.failed))) REPORT_CTX.cache.delete(key); }, () => REPORT_CTX.cache.delete(key));   // adhura (stock ban raha tha) cache mat rakho
     setTimeout(() => REPORT_CTX.cache.delete(key), 10 * 60e3);
     return job;
   }
@@ -3729,6 +3737,7 @@ FF.pages = FF.pages || {};
       const needStock = !parts || parts.includes('stock');
       if (FF.lazy && FF.lazy.shellNeed) await FF.lazy.shellNeed(needStock ? ['kpiDetail', 'stockAge'] : ['kpiDetail']);
       const sets = await Promise.all(chans.map((c) => reportData(c, profiles[c], needStock).then((d) => ({ ch: c, pr: profiles[c], d }))));
+      if (sets.some((x) => x.d.issue && x.d.issue.failed)) U.toast('Issuance rows could not be read yet — the report has the stock part only. Try again in a minute.', 'warn');
       if (needStock && sets.some((x) => x.d.stock && x.d.stock.timedOut)) U.toast('Stock data is still being built on the server — the report is without the stock list; fetch it again in 2-3 min', 'warn');
       const sheets = [];
       const two = sets.length > 1;
