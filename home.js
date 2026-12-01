@@ -1008,7 +1008,8 @@ FF.pages = FF.pages || {};
     // 🛡️ v3.125.463 — StockDataa / Tag Assignment ka asli time sirf import-log se aata hai. Server na mile to gviz ka allocation-date
     // (purani date) dikhana galat hai → pichhla pakka time (last known) dikhao, wo bhi na ho to "checking".
     const IMPORT_KEYS = ['ff-stock', 'gv-assign'], GOOD_KEY = 'ff_fresh_good';
-    const loadGood = () => { try { return JSON.parse(localStorage.getItem(GOOD_KEY) || '{}') || {}; } catch { return {}; } };
+    // v3.125.673 — a saved time in the future or older than 60 days is a misread date (e.g. 12 Jan for 1 Dec): never reuse it
+    const loadGood = () => { try { const o = JSON.parse(localStorage.getItem(GOOD_KEY) || '{}') || {}; const now = Date.now(); Object.keys(o).forEach((k) => { const t = Number(o[k] && o[k].t) || 0; if (!t || t > now + 36e5 || now - t > 60 * 86400e3) delete o[k]; }); return o; } catch { return {}; } };
     const saveGood = (list) => { try { const o = loadGood(); (list || []).forEach((r) => { if (r.value && r.value.d && !r.value.lastKnown) o[r.key] = { t: r.value.d.getTime(), col: r.value.col || 'import log', imported: !!r.value.imported }; }); localStorage.setItem(GOOD_KEY, JSON.stringify(o)); } catch { /* ignore */ } };
     /** Server (Apps Script last-row) + poore column ka MAX (gviz) — jo bhi LATER ho wahi "last update".
      *  Last row hamesha sabse naya nahi hoti (unsorted / backfilled rows), column max kabhi galat nahi hota. */
@@ -1039,15 +1040,20 @@ FF.pages = FF.pages || {};
       // 🛡️ v3.125.464 — gviz (browser) dheema ho to server ka pakka jawab uske liye nahi rukta (pehle yahi "checking…" par atka rehta tha)
       const g = await Promise.race([gP, new Promise((r) => setTimeout(() => r([]), s.list ? 2500 : 20000))]);
       const list = mergeList(s.list || null, g, s.err || '');
-      // v3.125.657 — EIR: when the live read fails, show when the server last saw new EIR rows (never a bare "Could not read this sheet")
+      // v3.125.673 — every sheet: the server's version check (Apps Script last row / change tracker) also knows when NEW rows arrived.
+      //    If that is newer than what the card shows (or the card has nothing), show it — the card never lags behind the data on the site.
       try {
-        const e = list.find((x) => x.key === 'ff-eir');
-        if (e && !e.value) {
-          const v = await FF.auth.api('/api/data/versions');
-          const t = ((v && v.sheets) || []).find((x) => x.name === 'EIR');
-          const at = t && (t.changedAt || t.checkedAt);
-          if (at) { e.value = { d: new Date(at), hasTime: true, col: 'new rows', lastKnown: true }; e.pending = false; e.noCol = false; e.approx = true; }
-        }
+        const v = await FF.auth.api('/api/data/versions');
+        const byName = { 'ff-eir': 'EIR', 'ff-stock': 'StockDataa', 'gv-master': 'GV Master', 'gv-assign': 'Tag Assignment' };
+        const now = Date.now();
+        list.forEach((e) => {
+          const t = ((v && v.sheets) || []).find((x) => x.name === byName[e.key]);
+          const at = t && Date.parse(t.changedAt || '');
+          if (!at || at > now + 36e5) return;
+          const shown = e.value && e.value.d ? e.value.d.getTime() : 0;
+          const bad = shown && (shown > now + 36e5 || now - shown > 60 * 86400e3);
+          if (!shown || bad || at > shown + 60e3) { e.value = { d: new Date(at), hasTime: true, col: 'new rows', tracked: true }; e.pending = false; e.noCol = false; e.approx = false; }
+        });
       } catch { /* optional */ }
       saveGood(list);
       // 🛣️ v3.125.355 — Toll Tags (daily mail import) ka asli import time — webhook se (/api/toll-import-info)

@@ -8014,10 +8014,12 @@ async function checkDailyVersions(reason) {
         // v3.125.103 — pichhla version settings me saved (restart ke baad bhi "kab aaya" sahi + beech ka badlav pakda jaaye)
         const saved = (db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key]) || null;
         const sig = vals.join('|'), prev = dailyVer.get(t.key) || (saved ? { sig: saved.sig, changedAt: saved.changedAt } : null);
-        dailyVer.set(t.key, { sig, changedAt: prev && prev.sig === sig ? (prev.changedAt || Date.now()) : Date.now(), checkedAt: Date.now(), rows: n, label: t.label, latest: metaLatest || '' });
-        if (prev && prev.sig !== sig) changed.push(t);
-        if (!saved || saved.sig !== sig) {
-          try { db.settings.dailyVer = { ...(db.settings.dailyVer || {}), [t.key]: { sig, changedAt: dailyVer.get(t.key).changedAt } }; persist('settings').catch(() => {}); } catch { /* optional */ }
+        // v3.125.673 — EIR is read two ways (Apps Script last row / Google count+max) with different text; only a new ROW COUNT means new data
+        const same = prev && (prev.sig === sig || (t.label === 'EIR' && String(prev.sig || '').split('|')[0] === String(vals[0])));
+        dailyVer.set(t.key, { sig: same && t.label === 'EIR' ? prev.sig : sig, changedAt: same ? (prev.changedAt || Date.now()) : Date.now(), checkedAt: Date.now(), rows: n, label: t.label, latest: metaLatest || '' });
+        if (prev && !same) changed.push(t);
+        if (!saved || saved.sig !== dailyVer.get(t.key).sig) {
+          try { db.settings.dailyVer = { ...(db.settings.dailyVer || {}), [t.key]: { sig: dailyVer.get(t.key).sig, changedAt: dailyVer.get(t.key).changedAt } }; persist('settings').catch(() => {}); } catch { /* optional */ }
         }
       } catch { /* agli baar */ }
     }
