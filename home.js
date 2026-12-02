@@ -2184,7 +2184,8 @@ FF.pages = FF.pages || {};
           const Lk = ffLook.get(String(r.agentId || '').toUpperCase());
           const nm = String((Lk && Lk.name) || r.agentName || r.agentId || '').trim(); if (!nm) continue;
           const tl = String(r.tlName || (Lk && Lk.tl) || '').trim();
-          const dir = Lk ? !!Lk.direct : isDirectTl(tl);
+          const exTl = new Set(((FF.config && (FF.config.excludeTls || (FF.config.features && FF.config.features.excludeTls))) || []).map((x) => String(x).trim().toLowerCase()));
+          const dir = (Lk && Lk.direct) || isDirectTl(tl) || exTl.has(tl.toLowerCase());   // FF direct = agents under an excluded TL (e.g. APS)
           if (dir) bumpTo(ffDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, n);
           else bumpTo(ffTl, tl, { nm: tl, id: '' }, n);
         }
