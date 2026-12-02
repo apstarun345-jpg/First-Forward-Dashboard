@@ -2150,6 +2150,11 @@ FF.pages = FF.pages || {};
     // 🧩 Merge fix: yeh teen painter main me call hote the par define nahi the (Home render
     //    ReferenceError: paintMonth is not defined → poore KPI cards gayab). Base v3.47 se wapas.
     // 🗞️ v3.125.415 — "Aaj ka summary" strip + stock alert (class stock < 5 din ka cover → red)
+    /** v3.125.698 — one summary box: top 5 direct agents | top 5 TLs, every name opens Master Search */
+    function hsTopBox(title, ch, dirs, tls, note) {
+      const list = (rows, kind) => (rows.length ? rows.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" data-hs-ch="${ch}" data-hs-k="${kind}" title="Open ${esc(a.nm)} in Master Search"><span class="hs-rank r${i + 1}">${i + 1}</span><span class="hs-ag-n">${esc(a.nm)}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small class="dim">No data yet</small>');
+      return `<div class="hs-box hs-top5"><span class="hs-k">🏆 ${esc(title)} · top 5</span><div class="hs-top5-cols"><div><div class="hs-sub">Direct agents</div>${list(dirs, 'agent')}</div><div><div class="hs-sub">TLs</div>${list(tls, 'tl')}</div></div><small class="dim hs-note">${note}</small></div>`;
+    }
     function paintSummary() {
       const mount = U.$('#home-summary', root); if (!mount || !mount.isConnected || !ui.ready || !ui.sf) return;
       const rows = ui.sf.rows || [], tk = todayK();
@@ -2157,7 +2162,34 @@ FF.pages = FF.pages || {};
       let t = 0, y = 0; const ag = new Map();
       for (const r of rows) { const n = Number(r.n) || 0; if (r.key === tk) t += n; else if (r.key === yk) y += n; }
       try { for (const r of (G && G.rows ? G.rows() : [])) { if (!r.date || dayKey(r.date) !== tk) continue; const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue; const ak = String(r.agentId || nm).trim().toUpperCase(); const cur = ag.get(ak) || { nm, id: String(r.agentId || '').trim(), tl: '', v: 0 }; cur.v += Number(r.n) || 1; if (!cur.tl) cur.tl = String(r.tlName || '').trim(); ag.set(ak, cur); } } catch { /* gv optional */ }
-      const top = [...ag.values()].sort((a, b) => b.v - a.v).slice(0, 3);
+      // 🏆 v3.125.698 — GV today and FF yesterday: top 5 direct agents + top 5 TLs (replaces the top-3 list and the stock box)
+      const gvDir = new Map(), gvTl = new Map(), ffDir = new Map(), ffTl = new Map();
+      const bumpTo = (map, key, o, n) => { const k = String(key || '').toUpperCase(); if (!k) return; const c = map.get(k) || { ...o, v: 0 }; c.v += n; map.set(k, c); };
+      const isDirectTl = (tl) => !tl || /^(direct|tl direct|—|-|null|n\/a)$/i.test(String(tl).trim());
+      try {
+        for (const r of (G && G.rows ? G.rows() : [])) {
+          if (!r.date || dayKey(r.date) !== tk) continue;
+          const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue;
+          const tl = String(r.tlName || '').trim(), dir = r.directAgent === true || isDirectTl(tl);
+          if (dir) bumpTo(gvDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, Number(r.n) || 1);
+          else bumpTo(gvTl, tl, { nm: tl, id: '' }, Number(r.n) || 1);
+        }
+      } catch { /* gv optional */ }
+      try {
+        let ffLook = new Map();
+        try { (FF.smartQ && FF.smartQ._rows ? FF.smartQ._rows.ffRows() : []).forEach((x) => ffLook.set(String(x.id || '').toUpperCase(), x)); } catch { ffLook = new Map(); }
+        for (const r of (ui.daily || [])) {
+          if (r.key !== yk || r.channel === 'GV Partner') continue;
+          const n = Number(r.n) || 0; if (!n) continue;
+          const Lk = ffLook.get(String(r.agentId || '').toUpperCase());
+          const nm = String((Lk && Lk.name) || r.agentName || r.agentId || '').trim(); if (!nm) continue;
+          const tl = String(r.tlName || (Lk && Lk.tl) || '').trim();
+          const dir = Lk ? !!Lk.direct : isDirectTl(tl);
+          if (dir) bumpTo(ffDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, n);
+          else bumpTo(ffTl, tl, { nm: tl, id: '' }, n);
+        }
+      } catch { /* ff optional */ }
+      const top5 = (m) => [...m.values()].sort((a, b) => b.v - a.v).slice(0, 5);
       const diff = t - y, pct = y ? Math.round((diff / y) * 100) : null;
       // stock cover: pichhle 14 din ki roz ki rate se
       const alerts = [];
@@ -2176,16 +2208,16 @@ FF.pages = FF.pages || {};
       const al = alerts[0];
       const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
-        <div class="hs-box"><span class="hs-k">🏷️ Aaj ke tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Aaj ke tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs kal poora din (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
-        <div class="hs-box"><span class="hs-k">🏆 Aaj ke top 3 agent · GV</span>${top.length ? top.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" title="${esc(a.nm)} ka poora profile (Master Search)"><span class="medal m${i + 1}">${'🥇🥈🥉'.slice(i * 2, i * 2 + 2)}</span><span class="hs-ag-n">${esc(a.nm)}${a.tl ? ` <small class="hs-ag-tl">· TL ${esc(a.tl)}</small>` : ''}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small>No data yet</small>'}</div>
-        ${alertHtml}</div>`;
+        <div class="hs-box"><span class="hs-k">🏷️ Today’s tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
+        ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), 'Live from GV Master')}
+        ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(yk)}`)}</div>`;
       if (!mount.__hsAgBound) {
         mount.__hsAgBound = true;
         const openAg = (e) => {
           const el = e.target.closest && e.target.closest('.hs-ag-open'); if (!el) return;
           if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault();
-          try { FF.app.navigate('masterSearch', { q: el.dataset.hsQ || '', id: el.dataset.hsId || '', ch: 'gv' }); } catch { location.hash = '#/masterSearch'; }
+          try { FF.app.navigate('masterSearch', { q: el.dataset.hsQ || '', id: el.dataset.hsId || '', ch: el.dataset.hsCh || 'gv', ...(el.dataset.hsK === 'tl' ? { k: 'tl' } : {}) }); } catch { location.hash = '#/masterSearch'; }
         };
         mount.addEventListener('click', openAg); mount.addEventListener('keydown', openAg);
       }

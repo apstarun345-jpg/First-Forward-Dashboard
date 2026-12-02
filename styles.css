@@ -9066,3 +9066,15 @@ html body .mh-t10-tbl thead th, html body .mh-t10-tbl thead th:nth-child(n) { ba
 
 .mh-t10-tbl th.mh-t10-sort { cursor: pointer; user-select: none; }
 .mh-t10-tbl th.mh-t10-sort:hover, .mh-t10-tbl th.mh-t10-sort.on { color: #fde68a !important; }
+
+/* v3.125.698 — Home summary: GV today / FF yesterday top 5 (direct agents | TLs) */
+.hs-top5 .hs-top5-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-top: 6px; }
+.hs-top5 .hs-sub { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #1e3a8a; margin-bottom: 4px; padding-bottom: 3px; border-bottom: 1px solid #dbe3ee; }
+.hs-top5 .hs-ag { font-size: 12.5px; padding: 2px 4px; min-width: 0; }
+.hs-top5 .hs-ag .hs-ag-n { flex: 1 1 auto; }
+.hs-top5 .hs-rank { flex: 0 0 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 800; background: #e2e8f0; color: #334155; }
+.hs-top5 .hs-rank.r1 { background: #f59e0b; color: #fff; }
+.hs-top5 .hs-rank.r2 { background: #94a3b8; color: #fff; }
+.hs-top5 .hs-rank.r3 { background: #b45309; color: #fff; }
+.hs-top5 .hs-note { display: block; margin-top: 6px; font-size: 11px; }
+@media (max-width: 700px) { .hs-top5 .hs-top5-cols { grid-template-columns: 1fr; } }
