@@ -9063,3 +9063,6 @@ html body .mh-t10-tbl thead th, html body .mh-t10-tbl thead th:nth-child(n) { ba
 .mh-t10-tbl a, .mh-t10-tbl a b { color: #0f172a !important; }
 .mh-t10-tbl a:hover b { color: #1d4ed8 !important; }
 .mh-t10-tbl tbody td:nth-child(5) { background: #eff6ff; }
+
+.mh-t10-tbl th.mh-t10-sort { cursor: pointer; user-select: none; }
+.mh-t10-tbl th.mh-t10-sort:hover, .mh-t10-tbl th.mh-t10-sort.on { color: #fde68a !important; }

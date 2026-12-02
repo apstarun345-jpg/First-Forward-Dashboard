@@ -712,7 +712,37 @@ FF.pages = FF.pages || {};
     </div>`;
   }
   // 🏆 v3.125.685/686 — ONE "Top 25" table (class: all / VC4 / VC20 / VC5+ / commercial): TLs or Direct agents · All classes or Commercial (VC20 + VC5+) · Both / FF / GV
-  const T10 = { who: 'tl', cls: 'all', ch: 'both' };
+  const T10 = { who: 'tl', cls: 'all', ch: 'both', kind: 'all', sort: '', dir: -1, daily: null };
+  /** v3.125.690 — replacement / chassis tags per agent this month, split VC4 / VC20 / VC5+ (from the EIR daily rows + GV live today) */
+  function t10KindMap(kind) {
+    const daily = T10.daily || [], ym = U.ymKey(U.reportDate ? U.reportDate() : new Date(Date.now() - 864e5)), out = new Map();
+    const add = (ch, id, group, n) => {
+      const k = `${ch}|${String(id || '').toUpperCase()}`;
+      let o = out.get(k); if (!o) { o = { vc4: 0, vc20: 0, vc5: 0, tot: 0 }; out.set(k, o); }
+      if (group === 'VC4') o.vc4 += n; else if (group === 'VC20') o.vc20 += n; else o.vc5 += n;
+      o.tot += n;
+    };
+    // GV: straight from GV Master (live, every tag has class + status + VRN / tag type)
+    const master = FF.gv && FF.gv.get ? FF.gv.get('master') : null, haveGv = Array.isArray(master) && master.length;
+    if (haveGv) {
+      for (const m of master) {
+        if (m.ym !== ym) continue;
+        const hit = kind === 'repl' ? /replacement/i.test(`${m.status || ''} ${m.tagType || ''}`)
+          : ((FF.config.vrnStatus && FF.config.vrnStatus(m.vrn)) === 'chassis' || /chassis/i.test(m.tagType || ''));
+        if (!hit) continue;
+        const c = String(m.cls || '').toUpperCase().replace(/\s+/g, '');
+        add('GV', m.agentId, /^(VC)?4$/.test(c) ? 'VC4' : /^(VC)?20$/.test(c) ? 'VC20' : 'VC5+', 1);
+      }
+    }
+    for (const r of daily) {
+      if (r.ym !== ym) continue;
+      if (haveGv && r.channel === 'GV Partner') continue;
+      const hit = kind === 'repl' ? r.type === 'REPLACEMENT' : /chassis/i.test(r.vrnType || '');
+      if (!hit) continue;
+      add(r.channel === 'GV Partner' ? 'GV' : 'FF', r.agentId, r.group, Number(r.n) || 0);
+    }
+    return out;
+  }
   function top10Rows() {
     const sq = FF.smartQ; if (!sq || !sq._rows) return null;
     let ff = [], gv = [];
@@ -729,26 +759,30 @@ FF.pages = FF.pages || {};
         FF.gv.need('master').then(() => { const h = document.querySelector('[data-mh-t10-host]'); if (h) h.innerHTML = top10Html(true); }).catch(() => {});
       }
     }
-    const base = T10.ch === 'ff' ? ff : T10.ch === 'gv' ? gv : [...ff, ...gv];
+    let base = T10.ch === 'ff' ? ff : T10.ch === 'gv' ? gv : [...ff, ...gv];
+    if (T10.kind !== 'all') {   // replacement / chassis view: class columns count only those tags
+      const km = t10KindMap(T10.kind), z = { vc4: 0, vc20: 0, vc5: 0, tot: 0 };
+      base = base.map((r) => { const o = km.get(`${r.ch}|${String(r.id || '').toUpperCase()}`) || z; return { ...r, allCur: r.cur, cur: o.tot, vc4: o.vc4, vc20: o.vc20, vc5: o.vc5 }; });
+    }
     let list;
     if (T10.who === 'tl') {
       const m = new Map();
       base.filter((r) => r.tl && !r.direct).forEach((r) => {
         const k = `${r.ch}|${r.tl.toLowerCase()}`; let o = m.get(k);
-        if (!o) { o = { ch: r.ch, name: r.tl, id: '', agents: 0, active: 0, cur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; m.set(k, o); }
-        o.agents++; if (r.cur > 0) o.active++; o.cur += r.cur; o.last += r.last; o.vc4 += r.vc4; o.vc20 += r.vc20; o.vc5 += r.vc5;
+        if (!o) { o = { ch: r.ch, name: r.tl, id: '', agents: 0, active: 0, cur: 0, allCur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; m.set(k, o); }
+        o.agents++; if ((r.allCur != null ? r.allCur : r.cur) > 0) o.active++; o.cur += r.cur; o.allCur += (r.allCur != null ? r.allCur : r.cur); o.last += r.last; o.vc4 += r.vc4; o.vc20 += r.vc20; o.vc5 += r.vc5;
       });
       list = [...m.values()];
     } else list = base.filter((r) => r.direct).map((r) => ({ ...r }));
     list.forEach((r) => { r.comm = r.vc20 + r.vc5; r.val = ({ comm: r.comm, vc4: r.vc4, vc20: r.vc20, vc5: r.vc5 })[T10.cls] ?? r.cur; });
-    return list.filter((r) => r.val > 0).sort((a, b) => b.val - a.val).slice(0, 25);   // v3.125.686 — top 25
+    return list.filter((r) => r.val > 0).sort((a, b) => b.val - a.val).slice(0, 25);   // v3.125.686 — top 25 (by the selected value; header sort re-orders these 25)
   }
   function top10Html(have) {
     const rows = have ? top10Rows() : null;
     const seg = (k, v, label) => `<button type="button" class="mh-t10-b${T10[k] === v ? ' on' : ''}" data-mh-t10="${k}:${v}" data-vc="off">${label}</button>`;   // data-vc=off → no class-colour chip on the switch
-    const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'vc4', 'VC4')}${seg('cls', 'vc20', 'VC20')}${seg('cls', 'vc5', 'VC5+')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span></div>`;
+    const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'vc4', 'VC4')}${seg('cls', 'vc20', 'VC20')}${seg('cls', 'vc5', 'VC5+')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span><span class="mh-t10-g">${seg('kind', 'all', 'All tags')}${seg('kind', 'repl', '🔁 Replacement')}${seg('kind', 'chassis', '🚚 Chassis')}</span></div>`;
     const CLS_L = { all: 'all classes', vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'commercial (VC20 + VC5+)' };
-    const title = `🏆 Top 25 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${CLS_L[T10.cls] || 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()} · this month`;
+    const title = `🏆 Top 25 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${CLS_L[T10.cls] || 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()}${T10.kind === 'repl' ? ' · replacement tags' : T10.kind === 'chassis' ? ' · chassis tags' : ''} · this month`;
     let body;
     if (!rows) body = '<p class="dim small">Loading the data…</p>';
     else if (!rows.length) body = '<p class="dim small">No issuance this month for this selection yet.</p>';
@@ -761,17 +795,42 @@ FF.pages = FF.pages || {};
       // GV Master is live (today included), FF/EIR runs a day behind → each channel uses its own elapsed days
       const nowD = new Date(), dayGv = U.ymKey(nowD) === ymR ? Math.max(1, nowD.getDate() - 1 + (nowD.getHours() * 60 + nowD.getMinutes()) / 1440) : dayR;
       const expOf = (cur, ch) => Math.round((cur / (ch === 'GV' ? dayGv : dayR)) * dimR);
-      body = `<div class="table-wrap"><table class="tbl compact mh-t10-tbl"><thead><tr><th>#</th><th>${T10.who === 'tl' ? 'TL' : 'Agent'}</th><th>Ch</th><th class="num">${T10.who === 'tl' ? 'Agents' : 'ID'}</th><th class="num">${T10.cls === 'all' ? 'This month' : esc(({ vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'Commercial' })[T10.cls])}</th>${T10.cls === 'all' ? `<th class="num" title="Expected month-end at today's pace (${dayR} of ${dimR} days)">Expected</th><th class="num" title="Expected month-end vs last full month">Last month · growth</th>` : '<th class="num">All classes</th>'}<th class="num">VC4</th><th class="num">VC20</th><th class="num">VC5+</th><th></th></tr></thead><tbody>${rows.map((r, i) => {
-        const href = `#/masterSearch?q=${encodeURIComponent(r.name)}${r.id ? `&id=${encodeURIComponent(r.id)}` : ''}&ch=${r.ch === 'GV' ? 'gv' : 'ff'}&k=${T10.who === 'tl' ? 'tl' : 'agent'}`;
-        const ex = expOf(r.cur, r.ch), gr = T10.cls === 'all' ? g(ex, r.last) : null;
-        return `<tr><td class="num">${i + 1}</td><td><a href="${href}"><b>${esc(r.name)}</b></a>${T10.who === 'tl' ? ` <small class="dim">${U.fmt(r.active)} active</small>` : ''}</td><td><span class="mh-t10-ch ${r.ch === 'GV' ? 'gv' : 'ff'}">${r.ch}</span></td><td class="num">${T10.who === 'tl' ? U.fmt(r.agents) : `<small class="mono">${esc(r.id || '—')}</small>`}</td><td class="num"><b>${U.fmt(r.val)}</b></td>${T10.cls === 'all' ? `<td class="num">${U.fmt(ex)}</td><td class="num">${U.fmt(r.last)} ${pctChip(gr)}</td>` : `<td class="num">${U.fmt(r.cur)}</td>`}<td class="num">${U.fmt(r.vc4)}</td><td class="num">${U.fmt(r.vc20)}</td><td class="num">${U.fmt(r.vc5)}</td><td class="mh-t10-barc"><span class="mh-t10-bar-o"><i style="width:${Math.round(r.val * 100 / max)}%"></i></span></td></tr>`;
-      }).join('')}</tbody></table></div>`;
+      const KL = T10.kind === 'repl' ? 'Replacement' : T10.kind === 'chassis' ? 'Chassis' : '';
+      const showGrowth = T10.cls === 'all' && T10.kind === 'all';
+      rows.forEach((r) => { r.ex = expOf(r.cur, r.ch); r.gr = showGrowth ? g(r.ex, r.last) : null; r.share = r.allCur ? Math.round((r.cur * 100) / r.allCur) : null; });
+      const cols = [
+        { k: 'name', l: T10.who === 'tl' ? 'TL' : 'Agent', s: 1 },
+        { k: 'ch', l: 'Ch', s: 1 },
+        { k: T10.who === 'tl' ? 'agents' : 'id', l: T10.who === 'tl' ? 'Agents' : 'ID', n: 1, s: 1 },
+        { k: 'val', l: T10.cls === 'all' ? (KL || 'This month') : `${({ vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'Commercial' })[T10.cls]}${KL ? ` · ${KL}` : ''}`, n: 1, s: 1 },
+        ...(showGrowth ? [{ k: 'ex', l: 'Expected', n: 1, s: 1, t: `Expected month-end at today's pace (${dayR} of ${dimR} days)` }, { k: 'gr', l: 'Last month · growth', n: 1, s: 1, t: 'Expected month-end vs last full month' }]
+          : KL ? [{ k: 'allCur', l: 'All tags', n: 1, s: 1 }, { k: 'share', l: `${KL} %`, n: 1, s: 1, t: `${KL} tags as a share of all tags this month` }]
+          : [{ k: 'cur', l: 'All classes', n: 1, s: 1 }]),
+        { k: 'vc4', l: KL ? `VC4 · ${KL}` : 'VC4', n: 1, s: 1 }, { k: 'vc20', l: KL ? `VC20 · ${KL}` : 'VC20', n: 1, s: 1 }, { k: 'vc5', l: KL ? `VC5+ · ${KL}` : 'VC5+', n: 1, s: 1 }
+      ];
+      if (T10.sort && cols.some((c) => c.k === T10.sort)) {
+        const k = T10.sort, d = T10.dir;
+        rows.sort((a, b) => { const x = a[k], y = b[k]; if (typeof x === 'string' || typeof y === 'string') return String(x || '').localeCompare(String(y || '')) * d; return ((Number(x) || (x === 0 ? 0 : -1e12)) - (Number(y) || (y === 0 ? 0 : -1e12))) * d; });
+      }
+      const th = (c) => `<th class="${c.n ? 'num ' : ''}mh-t10-sort${T10.sort === c.k ? ' on' : ''}" data-mh-t10-sort="${c.k}"${c.t ? ` title="${esc(c.t)}"` : ''}>${esc(c.l)}${T10.sort === c.k ? (T10.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+      const cell = (r, c) => {
+        if (c.k === 'name') { const href = `#/masterSearch?q=${encodeURIComponent(r.name)}${r.id ? `&id=${encodeURIComponent(r.id)}` : ''}&ch=${r.ch === 'GV' ? 'gv' : 'ff'}&k=${T10.who === 'tl' ? 'tl' : 'agent'}`; return `<td><a href="${href}"><b>${esc(r.name)}</b></a>${T10.who === 'tl' ? ` <small class="dim">${U.fmt(r.active)} active</small>` : ''}</td>`; }
+        if (c.k === 'ch') return `<td><span class="mh-t10-ch ${r.ch === 'GV' ? 'gv' : 'ff'}">${r.ch}</span></td>`;
+        if (c.k === 'id') return `<td class="num"><small class="mono">${esc(r.id || '—')}</small></td>`;
+        if (c.k === 'val') return `<td class="num"><b>${U.fmt(r.val)}</b></td>`;
+        if (c.k === 'gr') return `<td class="num">${U.fmt(r.last)} ${pctChip(r.gr)}</td>`;
+        if (c.k === 'share') return `<td class="num">${r.share == null ? '—' : `${r.share}%`}</td>`;
+        return `<td class="num">${U.fmt(r[c.k] || 0)}</td>`;
+      };
+      body = `<div class="table-wrap"><table class="tbl compact mh-t10-tbl"><thead><tr><th>#</th>${cols.map(th).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr><td class="num">${i + 1}</td>${cols.map((c) => cell(r, c)).join('')}<td class="mh-t10-barc"><span class="mh-t10-bar-o"><i style="width:${Math.round(r.val * 100 / max)}%"></i></span></td></tr>`).join('')}</tbody></table></div>${KL ? `<p class="dim small">${KL} tags: FF from the EIR report, GV from GV Master (live). Click any column heading to sort.</p>` : '<p class="dim small">Click any column heading to sort.</p>'}`;
     }
     return card(esc(title), head + body, '');
   }
   if (typeof document !== 'undefined' && !window.__mhT10Bound) {
     window.__mhT10Bound = true;
     document.addEventListener('click', (ev) => {
+      const sh = ev.target.closest && ev.target.closest('[data-mh-t10-sort]');
+      if (sh) { const k = sh.dataset.mhT10Sort; if (T10.sort === k) T10.dir = -T10.dir; else { T10.sort = k; T10.dir = (k === 'name' || k === 'ch' || k === 'id') ? 1 : -1; } const host = sh.closest('[data-mh-t10-host]'); if (host) host.innerHTML = top10Html(true); return; }
       const b = ev.target.closest && ev.target.closest('[data-mh-t10]'); if (!b) return;
       ev.preventDefault();
       const [k, v] = b.dataset.mhT10.split(':'); T10[k] = v;
@@ -2175,7 +2234,7 @@ FF.pages = FF.pages || {};
       if (!ov || !ov.isConnected || !ui.ready) return;
       ovEnsure();
       let stats = '', charts = '';
-      try { stats = overviewStats(ui); charts = monthCharts(ui.ctx, ui.sf, ui.sc, ui.sf.rows, { weekdayBars: ui.wdBars }); } catch (e) { stats = ''; charts = `<p class="dim small">Overview: ${esc(e && e.message || 'data')}</p>`; }
+      try { T10.daily = ui.daily || (ui.sf && ui.sf.rows) || null; stats = overviewStats(ui); charts = monthCharts(ui.ctx, ui.sf, ui.sc, ui.sf.rows, { weekdayBars: ui.wdBars }); } catch (e) { stats = ''; charts = `<p class="dim small">Overview: ${esc(e && e.message || 'data')}</p>`; }
       let pn = { html: '', ready: true };
       try { pn = overviewPanels(ovTries >= 5); } catch { pn = { html: '', ready: true }; }
       const sh = U.$('#home-stats', root); if (sh) sh.innerHTML = stats;
