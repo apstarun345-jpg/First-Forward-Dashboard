@@ -6016,6 +6016,90 @@ async function ledgerPackSaveOnly() {
   ledgerPackInfo.saved = !!ok; ledgerPackInfo.step = ok ? 'saved' : 'save-failed'; ledgerPackInfo.at = Date.now(); ledgerPackInfo.err = ok ? '' : (profilePack.err || 'save failed');
   return ok;
 }
+// 🛡️ v3.125.692 — TAG REQUEST "Google Sheet direct entry" settings: a THIRD durable copy (CACHE_TAGSHEETCFG), separate from
+//    notify + settings. On a restart where notify/settings came back stale or empty, the server used to rebuild the DEFAULT config
+//    (sync OFF, columns A…R) and then saved that default over the real one. Now: the newest config that was really saved by an
+//    admin (has updatedAt) always wins — from this copy, the settings backup or the storage history. A default is never kept.
+const TAGCFG_TAB = 'CACHE_TAGSHEETCFG';
+const tagCfgDur = { loaded: false, ff: null, gv: null, tries: 0, at: 0, err: '', recovered: '' };
+const tagCfgTime = (c) => (c && typeof c === 'object' && c.updatedAt ? Date.parse(c.updatedAt) || 0 : 0);
+/** Put the newest admin-saved config into the live workspace. Returns true when something changed. */
+function tagCfgApplyDurable(w) {
+  let changed = false;
+  const pick = (key, cand) => {
+    if (!cand || !tagCfgTime(cand)) return;
+    const cur = w[key] && typeof w[key] === 'object' ? w[key] : null;
+    if (!cur || tagCfgTime(cand) > tagCfgTime(cur)) { w[key] = JSON.parse(JSON.stringify(cand)); changed = true; }
+  };
+  pick('tagRequestSheet', tagCfgDur.ff);
+  pick('tagRequestSheetGv', tagCfgDur.gv);
+  return changed;
+}
+/** Save the current admin-saved configs to the durable tab (only real saves; a default is never written). */
+function tagCfgDurSave() {
+  const w = workspaceStore();
+  const ff = tagCfgTime(w.tagRequestSheet) ? w.tagRequestSheet : tagCfgDur.ff;
+  const gv = tagCfgTime(w.tagRequestSheetGv) ? w.tagRequestSheetGv : tagCfgDur.gv;
+  if (!ff && !gv) return Promise.resolve(false);
+  tagCfgDur.ff = ff ? JSON.parse(JSON.stringify(ff)) : null;
+  tagCfgDur.gv = gv ? JSON.parse(JSON.stringify(gv)) : null;
+  return durSave(TAGCFG_TAB, 'tagsheetcfg', { ff: tagCfgDur.ff, gv: tagCfgDur.gv }, { at: Date.now() })
+    .then((ok) => { if (!ok) tagCfgDur.err = profilePack.err || 'save failed'; return ok; }).catch(() => false);
+}
+/** First run only (no durable copy yet): find the newest admin-saved config in the storage history (settings + notify records). */
+async function tagCfgFromHistory() {
+  if (!sheetsStore || typeof sheetsStore.history !== 'function' || typeof sheetsStore.decode !== 'function') return null;
+  const hist = await sheetsStore.history();
+  const entries = (hist.entries || []).filter((e) => e.kind === 'settings' || e.kind === 'notify')
+    .sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0)).slice(0, 48);
+  let best = { ff: null, gv: null };
+  for (let i = 0; i < entries.length; i += 4) {   // small batches — notify records are large (512 MB plan)
+    const part = entries.slice(i, i + 4);
+    let det;
+    try { det = await sheetsStore.history({ rows: part.map((e) => e.row), withData: true }); } catch { continue; }
+    for (const d of det.entries || []) {
+      if (!d.data) continue;
+      let v; try { v = sheetsStore.decode(d.kind, { v: d.version, data: d.data }); } catch { continue; }
+      const ff = d.kind === 'settings' ? v && v.__tagSheetBackup : tagReqWorkspaceOf(v).tagRequestSheet;
+      const gv = d.kind === 'settings' ? v && v.__tagSheetBackupGv : tagReqWorkspaceOf(v).tagRequestSheetGv;
+      if (tagCfgTime(ff) > tagCfgTime(best.ff)) best.ff = ff;
+      if (tagCfgTime(gv) > tagCfgTime(best.gv)) best.gv = gv;
+    }
+  }
+  return best.ff || best.gv ? best : null;
+}
+async function tagCfgBoot() {
+  tagCfgDur.tries++;
+  if (/^load CACHE_TAGSHEETCFG/.test(String(profilePack.err || ''))) profilePack.err = '';
+  const r = await durLoad(TAGCFG_TAB, 'tagsheetcfg');
+  const w = workspaceStore();
+  if (r && r.obj) {
+    tagCfgDur.ff = r.obj.ff || null; tagCfgDur.gv = r.obj.gv || null;
+  } else if (/load CACHE_TAGSHEETCFG/.test(String(profilePack.err || '')) && !/not found|nahi mila|does not exist|no such|null/i.test(String(profilePack.err || ''))) {
+    tagCfgDur.err = profilePack.err;
+    if (tagCfgDur.tries < 40) { const t = setTimeout(() => tagCfgBoot().catch(() => {}), 60e3); t.unref?.(); }   // storage busy → keep trying
+    return false;
+  } else {
+    // no durable copy yet → settings backup + storage history (recovers a config that a restart replaced with the default)
+    const cand = { ff: db.settings && db.settings.__tagSheetBackup, gv: db.settings && db.settings.__tagSheetBackupGv };
+    try {
+      const h = await tagCfgFromHistory();
+      if (h && tagCfgTime(h.ff) > tagCfgTime(cand.ff)) cand.ff = h.ff;
+      if (h && tagCfgTime(h.gv) > tagCfgTime(cand.gv)) cand.gv = h.gv;
+    } catch (err) { console.warn('🛡️ tag sheet config: history scan failed —', err.message); }
+    tagCfgDur.ff = tagCfgTime(cand.ff) ? cand.ff : null; tagCfgDur.gv = tagCfgTime(cand.gv) ? cand.gv : null;
+  }
+  tagCfgDur.loaded = true; tagCfgDur.at = Date.now(); tagCfgDur.err = '';
+  if (tagCfgApplyDurable(w)) {
+    tagCfgDur.recovered = new Date().toISOString();
+    if (tagCfgTime(w.tagRequestSheet)) db.settings.__tagSheetBackup = JSON.parse(JSON.stringify(w.tagRequestSheet));
+    if (tagCfgTime(w.tagRequestSheetGv)) db.settings.__tagSheetBackupGv = JSON.parse(JSON.stringify(w.tagRequestSheetGv));
+    console.warn(`♻️ Tag Request sheet settings restored (sync ${w.tagRequestSheet && w.tagRequestSheet.enabled ? 'ON' : 'OFF'}, saved ${w.tagRequestSheet && w.tagRequestSheet.updatedAt}).`);
+    await Promise.all([persist('notify').catch(() => {}), persist('settings').catch(() => {})]);
+  }
+  await tagCfgDurSave();
+  return true;
+}
 // 🔥 Tag Needs list — durable copy (CACHE_TAGNEEDS) so it survives deploys / restarts; loaded lazily on the first public read.
 const TAG_NEEDS_TAB = 'CACHE_TAGNEEDS';
 let tagNeedsLoading = null;
@@ -11526,6 +11610,7 @@ async function handleApi(req, res, url) {
   const TAG_SHEET_DEFAULT_COLUMNS = ['agent', 'agentId', 'date', 'time', 'tl', 'channel', 'cls', 'agentMobile', 'agentAddress', 'agentPincode', 'stock', 'last', 'cur', 'growth', 'approved', 'courier', 'itemName', 'status'];
   const tagSheetConfig = () => {
     const w = workspaceStore();
+    tagCfgApplyDurable(w);   // 🛡️ v3.125.692 — newest admin-saved copy always wins (never a rebuilt default)
     // 🛡️ v3.125.211 — notify record har kuch second me overwrite hota hai (history jaldi ghoom jaati hai) aur deploy/Sheet-busy par purani/default copy
     // load ho sakti hai. Isliye config ki ek doosri copy `settings` me rakhte hain; notify me config default/purani mile to wahi se wapas.
     const bk = db.settings && db.settings.__tagSheetBackup;
@@ -11586,6 +11671,7 @@ async function handleApi(req, res, url) {
   // 🟩 v3.125.369 — GV ke liye ALAG sheet/tab/column-map. `separate` OFF = GV rows bhi FF wali (upar wali) config se jaati hain.
   const tagSheetConfigGv = () => {
     const w = workspaceStore();
+    tagCfgApplyDurable(w);
     const bk = db.settings && db.settings.__tagSheetBackupGv;
     if (bk && typeof bk === 'object' && bk.updatedAt) {
       const cur = w.tagRequestSheetGv && typeof w.tagRequestSheetGv === 'object' ? w.tagRequestSheetGv : null;
@@ -14717,6 +14803,7 @@ async function handleApi(req, res, url) {
     }
     if (mainPatch) { cfg.updatedAt = new Date().toISOString(); cfg.updatedBy = user.username; db.settings.__tagSheetBackup = JSON.parse(JSON.stringify(cfg)); }
     await Promise.all([persist('notify'), persist('settings')]);
+    tagCfgDurSave();   // 🛡️ third durable copy (survives a stale notify/settings load after a restart)
     logAudit(user, body.gv ? 'tag_sheet_config_gv' : 'tag_sheet_config', { note: `enabled ${cfg.enabled} · tab ${cfg.tab} · target ${cfg.spreadsheetId || 'script-sheet'} · ${cfg.columns.length} cols${cfg.columnMap ? ' (by letter)' : ''} · ${cfg.rowMode}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: cfg, gvConfig: tagSheetConfigGv(), connected: !!sheetSyncStore(), publicForm: publicTagView(), targetId: cfg.spreadsheetId || '' });
   }
@@ -14740,6 +14827,7 @@ async function handleApi(req, res, url) {
     w.tagRequestSheet.restoredAt = new Date().toISOString(); w.tagRequestSheet.restoredFrom = String(hit.at); w.tagRequestSheet.updatedAt = w.tagRequestSheet.restoredAt;
     db.settings.__tagSheetBackup = JSON.parse(JSON.stringify(w.tagRequestSheet));
     await Promise.all([persist('notify'), persist('settings')]);
+    tagCfgDurSave();
     logAudit(user, 'tag_sheet_config_restored', { note: `from ${hit.at}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: w.tagRequestSheet });
   }
@@ -19699,6 +19787,7 @@ async function start() {
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
+    { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
