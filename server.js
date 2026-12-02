@@ -553,6 +553,7 @@ const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || 5 * 
 let notifyImpSig = '', notifyLazyTimer = null;
 const notifyImportantSig = () => { try { const n = db.notify || {}; return JSON.stringify([n.workspace || null, n.push || null, n.watch || null]); } catch { return ''; } };
 function persist(kind, opts) {
+  if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgVaultTrack(); } catch { /* never block a save */ } }
   if (kind === 'notify' && sheetsStore && !(opts && opts.force) && notifyImpSig && notifyImportantSig() === notifyImpSig) {
     if (!notifyLazyTimer) {
       notifyLazyTimer = setTimeout(() => { notifyLazyTimer = null; persist('notify', { force: true }).catch(() => {}); }, NOTIFY_LAZY_MS);
@@ -6015,6 +6016,103 @@ async function ledgerPackSaveOnly() {
   const ok = await durSave(LEDGER_SNAP_TAB, 'ledger', obj, { at: ledgerState.at || Date.now(), key: ledgerPackKey(), day: istTodayKey() });
   ledgerPackInfo.saved = !!ok; ledgerPackInfo.step = ok ? 'saved' : 'save-failed'; ledgerPackInfo.at = Date.now(); ledgerPackInfo.err = ok ? '' : (profilePack.err || 'save failed');
   return ok;
+}
+// 🛡️ v3.125.694 — CONFIG VAULT: every admin setting (Settings page keys, users, and the workspace configs below) also lives in
+//    its own ENCRYPTED durable tab (CACHE_CONFIGVAULT). After a restart the notify / settings / users records sometimes come
+//    back as an older copy (a save that was still pending when the process stopped, or a second process writing an old copy).
+//    The vault records every change at the moment it is saved; on boot, any tracked value that differs from the vault is put
+//    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
+const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
+const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy']);
+const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
+const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
+let cfgVaultTimer = null;
+function cfgVaultEntries() {
+  const out = [];
+  const st = db.settings && typeof db.settings === 'object' ? db.settings : {};
+  for (const k of Object.keys(st)) if (!CFG_VAULT_SKIP.has(k)) out.push(['settings', k, st[k]]);
+  const w = db.notify && db.notify.workspace && typeof db.notify.workspace === 'object' ? db.notify.workspace : {};
+  for (const k of CFG_VAULT_WS) if (w[k] !== undefined) out.push(['workspace', k, w[k]]);
+  if (Array.isArray(db.users) && db.users.length) out.push(['users', '*', db.users]);
+  return out;
+}
+/** Called on every persist: record what changed (only after the vault has been loaded — never from a stale boot state). */
+function cfgVaultTrack() {
+  if (!cfgVault.loaded || !sheetsStore) return;
+  let changed = false;
+  const live = cfgVaultEntries();
+  const liveIds = new Set(live.map(([sec, k]) => `${sec}|${k}`));
+  for (const sec of ['settings', 'workspace']) {   // a key the admin removed is removed from the vault too (never resurrected)
+    for (const k of Object.keys(cfgVault.data[sec])) if (!liveIds.has(`${sec}|${k}`)) { delete cfgVault.data[sec][k]; cfgVault.str.delete(`${sec}|${k}`); changed = true; }
+  }
+  for (const [sec, k, v] of live) {
+    let js; try { js = JSON.stringify(v); } catch { continue; }
+    const id = `${sec}|${k}`;
+    if (cfgVault.str.get(id) === js) continue;
+    cfgVault.str.set(id, js);
+    const rec = { at: Date.now(), v: JSON.parse(js) };
+    if (sec === 'users') cfgVault.data.users = rec; else cfgVault.data[sec][k] = rec;
+    changed = true;
+  }
+  if (changed && !cfgVaultTimer) { cfgVaultTimer = setTimeout(() => { cfgVaultTimer = null; cfgVaultSave().catch(() => {}); }, 3000); cfgVaultTimer.unref?.(); }
+}
+async function cfgVaultSave() {
+  if (!sheetsStore || typeof sheetsStore.encode !== 'function') return false;
+  const sealed = sheetsStore.encode('settings', cfgVault.data);   // AES-GCM, same key as APP_STORAGE (it holds secrets)
+  const ok = await durSave(CFG_VAULT_TAB, 'cfgvault', { enc: sealed }, { at: Date.now() });
+  if (ok) cfgVault.at = Date.now(); else cfgVault.err = profilePack.err || 'save failed';
+  return ok;
+}
+async function cfgVaultBoot() {
+  cfgVault.tries++;
+  if (/^load CACHE_CONFIGVAULT/.test(String(profilePack.err || ''))) profilePack.err = '';
+  const r = await durLoad(CFG_VAULT_TAB, 'cfgvault');
+  const loadErr = /^load CACHE_CONFIGVAULT/.test(String(profilePack.err || '')) && !/not found|nahi mila|does not exist|no such/i.test(String(profilePack.err || ''));
+  if (!r && loadErr) {
+    cfgVault.err = profilePack.err;
+    if (cfgVault.tries < 60) { const t = setTimeout(() => cfgVaultBoot().catch(() => {}), 45e3); t.unref?.(); }   // storage busy → keep trying; nothing is tracked meanwhile
+    return false;
+  }
+  const dirty = new Set(), restored = [];
+  if (r && r.obj && r.obj.enc) {
+    let data = null;
+    try { data = sheetsStore.decode('settings', r.obj.enc); } catch (err) { cfgVault.err = err.message; }
+    if (data && typeof data === 'object') {
+      cfgVault.data = { settings: data.settings || {}, workspace: data.workspace || {}, users: data.users || null };
+      const st = db.settings || (db.settings = {});
+      for (const [k, rec] of Object.entries(cfgVault.data.settings)) {
+        if (!rec || CFG_VAULT_SKIP.has(k)) continue;
+        if (JSON.stringify(st[k]) !== JSON.stringify(rec.v)) { st[k] = JSON.parse(JSON.stringify(rec.v)); dirty.add('settings'); restored.push(`settings.${k}`); }
+      }
+      const w = workspaceStore();
+      for (const [k, rec] of Object.entries(cfgVault.data.workspace)) {
+        if (!rec || !CFG_VAULT_WS.includes(k)) continue;
+        if (JSON.stringify(w[k]) !== JSON.stringify(rec.v)) { w[k] = JSON.parse(JSON.stringify(rec.v)); dirty.add('notify'); restored.push(`workspace.${k}`); }
+      }
+      const u = cfgVault.data.users;
+      if (u && Array.isArray(u.v) && u.v.length && JSON.stringify(db.users) !== JSON.stringify(u.v)) {
+        // users: keep anyone the live list has that the vault does not (never drop an account), take the vault copy for the rest
+        const byName = new Map(u.v.map((x) => [String(x.username || '').toLowerCase(), x]));
+        for (const x of db.users || []) { const key = String(x.username || '').toLowerCase(); if (!byName.has(key)) byName.set(key, x); }
+        db.users = [...byName.values()]; dirty.add('users'); restored.push('users');
+      }
+    }
+  }
+  // baseline = what is live now (after any restore)
+  cfgVault.str.clear();
+  for (const [sec, k, v] of cfgVaultEntries()) { try { cfgVault.str.set(`${sec}|${k}`, JSON.stringify(v)); } catch { /* skip */ } }
+  cfgVault.loaded = true; cfgVault.err = ''; cfgVault.restored = restored;
+  if (restored.length) {
+    console.warn(`♻️ config vault: ${restored.length} setting(s) were older after the restart and were put back — ${restored.slice(0, 12).join(', ')}`);
+    for (const k of dirty) await persist(k).catch(() => {});
+  }
+  // record anything new since the last vault save (first run: the whole current config)
+  for (const [sec, k, v] of cfgVaultEntries()) {
+    const have = sec === 'users' ? cfgVault.data.users : cfgVault.data[sec][k];
+    if (!have) { const rec = { at: Date.now(), v: JSON.parse(JSON.stringify(v)) }; if (sec === 'users') cfgVault.data.users = rec; else cfgVault.data[sec][k] = rec; }
+  }
+  await cfgVaultSave();
+  return true;
 }
 // 🛡️ v3.125.692 — TAG REQUEST "Google Sheet direct entry" settings: a THIRD durable copy (CACHE_TAGSHEETCFG), separate from
 //    notify + settings. On a restart where notify/settings came back stale or empty, the server used to rebuild the DEFAULT config
@@ -19787,7 +19885,8 @@ async function start() {
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
-    { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
+    { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
+    { const t = setTimeout(() => { cfgVaultBoot().catch((e) => console.warn('config vault boot:', e.message)); }, 6e3); t.unref?.(); }   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
