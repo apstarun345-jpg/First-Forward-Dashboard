@@ -736,7 +736,7 @@ FF.pages = FF.pages || {};
       let o = out.get(k);
       // TL = the TL at issue time (same rule as the rest of the site), so a TL's past month matches Master Search
       const rowTl = rowTl0;
-      if (!o) { const L = look.get(`${ch}|${String(id || '').toUpperCase()}`); o = { ch, id, name: (L && L.name) || name || id, tl: rowTl || (L && L.tl) || '', direct: rowTl ? false : (L ? L.direct : true), cur: 0, allCur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; out.set(k, o); }
+      if (!o) { const L = look.get(`${ch}|${String(id || '').toUpperCase()}`); o = { ch, id, name: (L && L.name) || name || id, tl: rowTl || (dir ? '' : (L && L.tl) || ''), direct: rowTl ? false : (dir ? true : (L ? L.direct : true)), cur: 0, allCur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; out.set(k, o); }
       if (m === prev) { o.last += 1; return; }
       o.allCur += 1;
       if (!isKind) return;
@@ -754,7 +754,8 @@ FF.pages = FF.pages || {};
       const gvCh = r.channel === 'GV Partner'; if (gvCh && haveGv) continue;
       const hit = kind === 'all' ? true : kind === 'repl' ? r.type === 'REPLACEMENT' : /chassis/i.test(r.vrnType || '');
       const n = Number(r.n) || 0;
-      for (let i = 0; i < n; i++) add(gvCh ? 'GV' : 'FF', r.agentId, r.agentName, r.tlName, r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+', r.ym, hit);
+      const noTl = !r.tlName || /^(direct|—|-|null)$/i.test(String(r.tlName).trim());
+      for (let i = 0; i < n; i++) add(gvCh ? 'GV' : 'FF', r.agentId, r.agentName, r.tlName, r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+', r.ym, hit, noTl);
     }
     return [...out.values()];
   }
