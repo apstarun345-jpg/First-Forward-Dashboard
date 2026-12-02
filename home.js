@@ -729,10 +729,14 @@ FF.pages = FF.pages || {};
   function t10MonthRows(ym, ff, gv) {
     const prev = t10PrevYm(ym), kind = T10.kind, out = new Map();
     const look = new Map(); [...ff, ...gv].forEach((r) => look.set(`${r.ch}|${String(r.id || '').toUpperCase()}`, r));
-    const add = (ch, id, name, tl, group, m, isKind) => {
-      const k = `${ch}|${String(id || '').toUpperCase()}`; if (!id) return;
+    const add = (ch, id, name, tl, group, m, isKind, dir) => {
+      if (!id) return;
+      const rowTl0 = tl && !/^(direct|—|-|null)$/i.test(String(tl).trim()) && !dir ? String(tl).trim() : '';
+      const k = `${ch}|${String(id || '').toUpperCase()}|${rowTl0.toLowerCase()}`;   // one row per agent per TL at issue time
       let o = out.get(k);
-      if (!o) { const L = look.get(k); o = { ch, id, name: (L && L.name) || name || id, tl: (L && L.tl) || (tl && !/^direct$/i.test(tl) ? tl : ''), direct: L ? L.direct : !tl || /^direct$/i.test(tl), cur: 0, allCur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; out.set(k, o); }
+      // TL = the TL at issue time (same rule as the rest of the site), so a TL's past month matches Master Search
+      const rowTl = rowTl0;
+      if (!o) { const L = look.get(`${ch}|${String(id || '').toUpperCase()}`); o = { ch, id, name: (L && L.name) || name || id, tl: rowTl || (L && L.tl) || '', direct: rowTl ? false : (L ? L.direct : true), cur: 0, allCur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; out.set(k, o); }
       if (m === prev) { o.last += 1; return; }
       o.allCur += 1;
       if (!isKind) return;
@@ -743,7 +747,7 @@ FF.pages = FF.pages || {};
     if (haveGv) for (const m of master) {
       if (m.ym !== ym && m.ym !== prev) continue;
       const hit = kind === 'all' ? true : kind === 'repl' ? /replacement/i.test(`${m.status || ''} ${m.tagType || ''}`) : t10IsChassis(m);
-      add('GV', m.agentId, m.agentName, m.tlName, t10Grp(m.cls), m.ym, hit);
+      add('GV', m.agentId, m.agentName, m.tlName, t10Grp(m.cls), m.ym, hit, m.directAgent === true);
     }
     for (const r of T10.daily || []) {
       if (r.ym !== ym && r.ym !== prev) continue;
