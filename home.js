@@ -712,7 +712,48 @@ FF.pages = FF.pages || {};
     </div>`;
   }
   // 🏆 v3.125.685/686 — ONE "Top 25" table (class: all / VC4 / VC20 / VC5+ / commercial): TLs or Direct agents · All classes or Commercial (VC20 + VC5+) · Both / FF / GV
-  const T10 = { who: 'tl', cls: 'all', ch: 'both', kind: 'all', sort: '', dir: -1, daily: null };
+  const T10 = { who: 'tl', cls: 'all', ch: 'both', kind: 'all', sort: '', dir: -1, daily: null, month: '' };
+  const t10Ym = () => U.ymKey(U.reportDate ? U.reportDate() : new Date(Date.now() - 864e5));
+  const t10PrevYm = (ym) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return U.ymKey(d); };
+  const t10Grp = (c) => { c = String(c || '').toUpperCase().replace(/\s+/g, ''); return /^(VC)?4$/.test(c) ? 'VC4' : /^(VC)?20$/.test(c) ? 'VC20' : 'VC5+'; };
+  const t10IsChassis = (m) => /chassis/i.test(`${(FF.config.vrnStatus && FF.config.vrnStatus(m.vrn)) || ''} ${m.tagType || ''}`);
+  /** v3.125.695 — months the browser already has tag-level data for (EIR daily + GV Master), newest first, excluding the current month */
+  function t10Months() {
+    const cur = t10Ym(), cnt = new Map(), bump = (ym, n) => { if (ym && ym < cur) cnt.set(ym, (cnt.get(ym) || 0) + n); };
+    for (const r of T10.daily || []) bump(r.ym, Number(r.n) || 0);
+    const master = FF.gv && FF.gv.get ? FF.gv.get('master') : null;
+    if (Array.isArray(master)) for (const m of master) bump(m.ym, 1);
+    return [...cnt.entries()].filter(([, n]) => n >= 1000).map(([ym]) => ym).sort().reverse().slice(0, 3);   // only months with full data
+  }
+  /** v3.125.695 — rows for a PAST month, built from tag-level data (FF: EIR daily · GV: GV Master), same shape as smartQ rows */
+  function t10MonthRows(ym, ff, gv) {
+    const prev = t10PrevYm(ym), kind = T10.kind, out = new Map();
+    const look = new Map(); [...ff, ...gv].forEach((r) => look.set(`${r.ch}|${String(r.id || '').toUpperCase()}`, r));
+    const add = (ch, id, name, tl, group, m, isKind) => {
+      const k = `${ch}|${String(id || '').toUpperCase()}`; if (!id) return;
+      let o = out.get(k);
+      if (!o) { const L = look.get(k); o = { ch, id, name: (L && L.name) || name || id, tl: (L && L.tl) || (tl && !/^direct$/i.test(tl) ? tl : ''), direct: L ? L.direct : !tl || /^direct$/i.test(tl), cur: 0, allCur: 0, last: 0, vc4: 0, vc20: 0, vc5: 0 }; out.set(k, o); }
+      if (m === prev) { o.last += 1; return; }
+      o.allCur += 1;
+      if (!isKind) return;
+      o.cur += 1;
+      if (group === 'VC4') o.vc4 += 1; else if (group === 'VC20') o.vc20 += 1; else o.vc5 += 1;
+    };
+    const master = FF.gv && FF.gv.get ? FF.gv.get('master') : null, haveGv = Array.isArray(master) && master.length;
+    if (haveGv) for (const m of master) {
+      if (m.ym !== ym && m.ym !== prev) continue;
+      const hit = kind === 'all' ? true : kind === 'repl' ? /replacement/i.test(`${m.status || ''} ${m.tagType || ''}`) : t10IsChassis(m);
+      add('GV', m.agentId, m.agentName, m.tlName, t10Grp(m.cls), m.ym, hit);
+    }
+    for (const r of T10.daily || []) {
+      if (r.ym !== ym && r.ym !== prev) continue;
+      const gvCh = r.channel === 'GV Partner'; if (gvCh && haveGv) continue;
+      const hit = kind === 'all' ? true : kind === 'repl' ? r.type === 'REPLACEMENT' : /chassis/i.test(r.vrnType || '');
+      const n = Number(r.n) || 0;
+      for (let i = 0; i < n; i++) add(gvCh ? 'GV' : 'FF', r.agentId, r.agentName, r.tlName, r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+', r.ym, hit);
+    }
+    return [...out.values()];
+  }
   /** v3.125.690 — replacement / chassis tags per agent this month, split VC4 / VC20 / VC5+ (from the EIR daily rows + GV live today) */
   function t10KindMap(kind) {
     const daily = T10.daily || [], ym = U.ymKey(U.reportDate ? U.reportDate() : new Date(Date.now() - 864e5)), out = new Map();
@@ -760,7 +801,9 @@ FF.pages = FF.pages || {};
       }
     }
     let base = T10.ch === 'ff' ? ff : T10.ch === 'gv' ? gv : [...ff, ...gv];
-    if (T10.kind !== 'all') {   // replacement / chassis view: class columns count only those tags
+    if (T10.month) {   // past month: everything from tag-level data
+      base = t10MonthRows(T10.month, ff, gv).filter((r) => T10.ch === 'both' || r.ch === T10.ch.toUpperCase());
+    } else if (T10.kind !== 'all') {   // replacement / chassis view: class columns count only those tags
       const km = t10KindMap(T10.kind), z = { vc4: 0, vc20: 0, vc5: 0, tot: 0 };
       base = base.map((r) => { const o = km.get(`${r.ch}|${String(r.id || '').toUpperCase()}`) || z; return { ...r, allCur: r.cur, cur: o.tot, vc4: o.vc4, vc20: o.vc20, vc5: o.vc5 }; });
     }
@@ -780,12 +823,12 @@ FF.pages = FF.pages || {};
   function top10Html(have) {
     const rows = have ? top10Rows() : null;
     const seg = (k, v, label) => `<button type="button" class="mh-t10-b${T10[k] === v ? ' on' : ''}" data-mh-t10="${k}:${v}" data-vc="off">${label}</button>`;   // data-vc=off → no class-colour chip on the switch
-    const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'vc4', 'VC4')}${seg('cls', 'vc20', 'VC20')}${seg('cls', 'vc5', 'VC5+')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span><span class="mh-t10-g">${seg('kind', 'all', 'All tags')}${seg('kind', 'repl', '🔁 Replacement')}${seg('kind', 'chassis', '🚚 Chassis')}</span></div>`;
+    const head = `<div class="mh-t10-bar"><span class="mh-t10-g">${seg('who', 'tl', '👥 TLs')}${seg('who', 'direct', '🧍 Direct agents')}</span><span class="mh-t10-g">${seg('cls', 'all', 'All classes')}${seg('cls', 'vc4', 'VC4')}${seg('cls', 'vc20', 'VC20')}${seg('cls', 'vc5', 'VC5+')}${seg('cls', 'comm', '🚛 Commercial')}</span><span class="mh-t10-g">${seg('ch', 'both', 'Both')}${seg('ch', 'ff', '🟦 FF')}${seg('ch', 'gv', '🟩 GV')}</span><span class="mh-t10-g">${seg('kind', 'all', 'All tags')}${seg('kind', 'repl', '🔁 Replacement')}${seg('kind', 'chassis', '🚚 Chassis')}</span><span class="mh-t10-g">${seg('month', '', '📅 This month')}${t10Months().map((ym) => seg('month', ym, esc(U.labelYM(ym, true)))).join('')}</span></div>`;
     const CLS_L = { all: 'all classes', vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'commercial (VC20 + VC5+)' };
-    const title = `🏆 Top 25 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${CLS_L[T10.cls] || 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()}${T10.kind === 'repl' ? ' · replacement tags' : T10.kind === 'chassis' ? ' · chassis tags' : ''} · this month`;
+    const title = `🏆 Top 25 ${T10.who === 'tl' ? 'TLs' : 'direct agents'} · ${CLS_L[T10.cls] || 'all classes'} · ${T10.ch === 'both' ? 'GV + FF' : T10.ch.toUpperCase()}${T10.kind === 'repl' ? ' · replacement tags' : T10.kind === 'chassis' ? ' · chassis tags' : ''} · ${T10.month ? U.labelYM(T10.month, true) : 'this month'}`;
     let body;
     if (!rows) body = '<p class="dim small">Loading the data…</p>';
-    else if (!rows.length) body = '<p class="dim small">No issuance this month for this selection yet.</p>';
+    else if (!rows.length) body = `<p class="dim small">No issuance ${T10.month ? `in ${esc(U.labelYM(T10.month, true))}` : 'this month'} for this selection yet.</p>`;
     else {
       const max = Math.max(...rows.map((r) => r.val), 1);
       const g = (a, b) => (b > 0 ? Math.round((a / b - 1) * 100) : null);
@@ -797,13 +840,15 @@ FF.pages = FF.pages || {};
       const expOf = (cur, ch) => Math.round((cur / (ch === 'GV' ? dayGv : dayR)) * dimR);
       const KL = T10.kind === 'repl' ? 'Replacement' : T10.kind === 'chassis' ? 'Chassis' : '';
       const showGrowth = T10.cls === 'all' && T10.kind === 'all';
-      rows.forEach((r) => { r.ex = expOf(r.cur, r.ch); r.gr = showGrowth ? g(r.ex, r.last) : null; r.share = r.allCur ? Math.round((r.cur * 100) / r.allCur) : null; });
+      const past = !!T10.month;   // a finished month: no forecast, plain month vs the month before
+      rows.forEach((r) => { r.ex = past ? r.cur : expOf(r.cur, r.ch); r.gr = showGrowth ? g(r.ex, r.last) : null; r.share = r.allCur ? Math.round((r.cur * 100) / r.allCur) : null; });
       const cols = [
         { k: 'name', l: T10.who === 'tl' ? 'TL' : 'Agent', s: 1 },
         { k: 'ch', l: 'Ch', s: 1 },
         { k: T10.who === 'tl' ? 'agents' : 'id', l: T10.who === 'tl' ? 'Agents' : 'ID', n: 1, s: 1 },
-        { k: 'val', l: T10.cls === 'all' ? (KL || 'This month') : `${({ vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'Commercial' })[T10.cls]}${KL ? ` · ${KL}` : ''}`, n: 1, s: 1 },
-        ...(showGrowth ? [{ k: 'ex', l: 'Expected', n: 1, s: 1, t: `Expected month-end at today's pace (${dayR} of ${dimR} days)` }, { k: 'gr', l: 'Last month · growth', n: 1, s: 1, t: 'Expected month-end vs last full month' }]
+        { k: 'val', l: T10.cls === 'all' ? (KL || (T10.month ? U.labelYM(T10.month, true) : 'This month')) : `${({ vc4: 'VC4', vc20: 'VC20', vc5: 'VC5+', comm: 'Commercial' })[T10.cls]}${KL ? ` · ${KL}` : ''}`, n: 1, s: 1 },
+        ...(showGrowth && past ? [{ k: 'gr', l: `${U.labelYM(t10PrevYm(T10.month), true)} · growth`, n: 1, s: 1, t: 'This month vs the month before' }]
+          : showGrowth ? [{ k: 'ex', l: 'Expected', n: 1, s: 1, t: `Expected month-end at today's pace (${dayR} of ${dimR} days)` }, { k: 'gr', l: 'Last month · growth', n: 1, s: 1, t: 'Expected month-end vs last full month' }]
           : KL ? [{ k: 'allCur', l: 'All tags', n: 1, s: 1 }, { k: 'share', l: `${KL} %`, n: 1, s: 1, t: `${KL} tags as a share of all tags this month` }]
           : [{ k: 'cur', l: 'All classes', n: 1, s: 1 }]),
         { k: 'vc4', l: KL ? `VC4 · ${KL}` : 'VC4', n: 1, s: 1 }, { k: 'vc20', l: KL ? `VC20 · ${KL}` : 'VC20', n: 1, s: 1 }, { k: 'vc5', l: KL ? `VC5+ · ${KL}` : 'VC5+', n: 1, s: 1 }
