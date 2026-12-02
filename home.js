@@ -728,7 +728,7 @@ FF.pages = FF.pages || {};
       for (const m of master) {
         if (m.ym !== ym) continue;
         const hit = kind === 'repl' ? /replacement/i.test(`${m.status || ''} ${m.tagType || ''}`)
-          : ((FF.config.vrnStatus && FF.config.vrnStatus(m.vrn)) === 'chassis' || /chassis/i.test(m.tagType || ''));
+          : /chassis/i.test(`${(FF.config.vrnStatus && FF.config.vrnStatus(m.vrn)) || ''} ${m.tagType || ''}`);
         if (!hit) continue;
         const c = String(m.cls || '').toUpperCase().replace(/\s+/g, '');
         add('GV', m.agentId, /^(VC)?4$/.test(c) ? 'VC4' : /^(VC)?20$/.test(c) ? 'VC20' : 'VC5+', 1);
