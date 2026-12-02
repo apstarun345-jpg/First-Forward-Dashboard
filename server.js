@@ -14802,8 +14802,8 @@ async function handleApi(req, res, url) {
       if (pc.maxRows !== undefined) pcfg.maxRows = Math.min(150, Math.max(5, Number(pc.maxRows) || 60));
     }
     if (mainPatch) { cfg.updatedAt = new Date().toISOString(); cfg.updatedBy = user.username; db.settings.__tagSheetBackup = JSON.parse(JSON.stringify(cfg)); }
+    tagCfgDurSave();   // 🛡️ third durable copy FIRST (own tab, queued + retried) — a busy notify/settings save must not skip it
     await Promise.all([persist('notify'), persist('settings')]);
-    tagCfgDurSave();   // 🛡️ third durable copy (survives a stale notify/settings load after a restart)
     logAudit(user, body.gv ? 'tag_sheet_config_gv' : 'tag_sheet_config', { note: `enabled ${cfg.enabled} · tab ${cfg.tab} · target ${cfg.spreadsheetId || 'script-sheet'} · ${cfg.columns.length} cols${cfg.columnMap ? ' (by letter)' : ''} · ${cfg.rowMode}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: cfg, gvConfig: tagSheetConfigGv(), connected: !!sheetSyncStore(), publicForm: publicTagView(), targetId: cfg.spreadsheetId || '' });
   }
@@ -14826,8 +14826,8 @@ async function handleApi(req, res, url) {
     tagSheetConfig();
     w.tagRequestSheet.restoredAt = new Date().toISOString(); w.tagRequestSheet.restoredFrom = String(hit.at); w.tagRequestSheet.updatedAt = w.tagRequestSheet.restoredAt;
     db.settings.__tagSheetBackup = JSON.parse(JSON.stringify(w.tagRequestSheet));
-    await Promise.all([persist('notify'), persist('settings')]);
     tagCfgDurSave();
+    await Promise.all([persist('notify'), persist('settings')]);
     logAudit(user, 'tag_sheet_config_restored', { note: `from ${hit.at}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: w.tagRequestSheet });
   }
