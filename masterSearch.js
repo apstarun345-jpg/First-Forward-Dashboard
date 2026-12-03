@@ -2343,7 +2343,7 @@ FF.pages = FF.pages || {};
         const tot = rows.reduce((a2, r) => a2 + (Number(r.n) || 1), 0);
         return { ym2, tot, map: clsSums(rows.map((r) => ({ cls: r.cls || r.group, n: Number(r.n) || 1 })), 'n', true) };
       })();
-      const last2Box = last2.ym2 ? box('k8 k8b', `📅 ${esc(ymLabel(last2.ym2))}`, U.fmt(last2.tot), rcBlock(last2.map, rcSums(rcRows, { ym: last2.ym2 })), spec('month', last2.ym2)) : '';
+      const last2Box = last2.ym2 ? box('k8 k8b', `📅 ${esc(ymLabel(last2.ym2))}`, U.fmt(last2.tot), rcBlock(last2.map, rcSums(rcRows, { ym: last2.ym2 }), spec('month', last2.ym2)), spec('month', last2.ym2)) : '';
       const dayChip = (() => {
         try {
           const nk = normName(pr.name), pid = normName(pr.id || '');
@@ -2382,7 +2382,7 @@ FF.pages = FF.pages || {};
             const h12 = ((hh + 11) % 12) + 1;
             lastTag = `<span class="msp-lasttag">🕒 Last tag: <b>${String(h12).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(ss || 0).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}</b>${agoTxt ? ` <small>(${agoTxt})</small>` : ''}</span>`;
           }
-          return box('k13', `${icon} ${label} · ${esc(U.labelDateKey ? U.labelDateKey(key) : key)}`, U.fmt(total), `${rcBlock(rcMap(clsSums(byCls, 'n', true), vals, total), rcSums(rcRows, { key }))}${lastTag}<span class="msp-mini-tail">${esc(tail)}</span>`, `${spec('day', '')}&date=${encodeURIComponent(key)}`);
+          return box('k13', `${icon} ${label} · ${esc(U.labelDateKey ? U.labelDateKey(key) : key)}`, U.fmt(total), `${rcBlock(rcMap(clsSums(byCls, 'n', true), vals, total), rcSums(rcRows, { key }), `${spec('day', '')}&date=${encodeURIComponent(key)}`)}${lastTag}<span class="msp-mini-tail">${esc(tail)}</span>`, `${spec('day', '')}&date=${encodeURIComponent(key)}`);
         } catch { return ''; }
       })();
       const wd = workedDays(pr, isTl, ch, m.cur);
@@ -2521,13 +2521,13 @@ FF.pages = FF.pages || {};
     ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
     : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
           ${dayChip}
-          ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
-          ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), rcBlock(rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal), rcSums(rcRows, { ym: m.last })), spec('month', m.last))}
+          ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }), spec('mtd', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
+          ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), rcBlock(rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal), rcSums(rcRows, { ym: m.last }), spec('month', m.last)), spec('month', m.last))}
           ${last2Box}
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
-          ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
+          ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
           ${ageBoxHtml(pr, isTl, ch)}
           ${dispBoxHtml(pr, isTl, ch)}
           ${kycBoxHtml(pr, isTl, ch)}
@@ -3204,18 +3204,28 @@ FF.pages = FF.pages || {};
   }
   let RC_SEQ = 0;
   /** The approved box body: 3 NPCI tiles (click = class detail: Issued · Replacement · Chassis), then Replacement and Chassis rows. */
-  function rcBlock(map, rc) {
+  /** TVC label → every class code that belongs to it (cch), for the drill-down cls= filter */
+  function rcClsList(k) {
+    if (k === 'VC20') return ['VC20'];
+    const g = ((FF.config && FF.config.tvcGroups) || []).find((x) => `VC${x.tvc}` === k);
+    const set = new Set([k, ...((g && g.cch) || []).map((c) => normCls(c)).filter((c) => c && c !== 'VC20')]);
+    return [...set];
+  }
+  function rcBlock(map, rc, base) {
     map = map || {}; rc = rc || { rep: {}, cha: {} };
+    const kpi = (cls, f) => (base ? ` data-kpi="${esc(`${base}${cls && cls.length ? `&cls=${encodeURIComponent(cls.join(','))}` : ''}${f ? `&f=${f}` : ''}`)}" role="button" tabindex="0"` : '');
+    const grpCls = (grp) => (grp === 'VC5+' ? [...RC_SUBS, ...Object.keys(map).filter((k) => RC_GRP(k) === 'VC5+' && !RC_SUBS.includes(k) && k !== 'Other')].flatMap(rcClsList) : rcClsList(grp));
     const n = (o, k) => Math.max(0, Number(o && o[k]) || 0);
     const g = (o, grp) => (grp === 'VC5+' ? Object.keys(o || {}).reduce((a, k) => (RC_GRP(k) === 'VC5+' ? a + n(o, k) : a), 0) : n(o, grp));
     const tot = (o) => Object.keys(o || {}).reduce((a, k) => a + n(o, k), 0);
     const id = `rc${++RC_SEQ}`;
     const detail = (grp) => {
       const ks = grp === 'VC5+' ? [...RC_SUBS, ...Object.keys(map).filter((k) => RC_GRP(k) === 'VC5+' && !RC_SUBS.includes(k) && k !== 'Other'), ...(n(map, 'Other') || n(rc.rep, 'Other') || n(rc.cha, 'Other') ? ['Other'] : [])] : [grp];
-      return `<div class="rc-ex" data-rc-panel="${grp}" hidden><table><thead><tr><th>Class</th><th>Issued</th><th>Replacement</th><th>Chassis</th></tr></thead><tbody>${ks.map((k) => { const a = n(map, k), r = n(rc.rep, k), c = n(rc.cha, k); return `<tr class="${a || r || c ? '' : 'z'}"><td><span class="rc-chip" data-vc="${k.toLowerCase()}">${esc(k)}</span></td><td>${U.fmt(a)}</td><td>${U.fmt(r)}</td><td>${U.fmt(c)}</td></tr>`; }).join('')}</tbody></table></div>`;
+      return `<div class="rc-ex" data-rc-panel="${grp}" hidden><div class="rc-open"${kpi(grpCls(grp), '')}>Open all ${esc(grp)} rows ↗</div><table><thead><tr><th>Class</th><th>Issued</th><th>Replacement</th><th>Chassis</th></tr></thead><tbody>${ks.map((k) => { const a = n(map, k), r = n(rc.rep, k), c = n(rc.cha, k); const cl = k === 'Other' ? null : rcClsList(k);
+        return `<tr class="${a || r || c ? '' : 'z'}"><td${kpi(cl, '')} title="Open all ${esc(k)} rows"><span class="rc-chip" data-vc="${k.toLowerCase()}">${esc(k)}</span> <span class="rc-go">↗</span></td><td${kpi(cl, '')} title="Open ${esc(k)} issued rows">${U.fmt(a)}</td><td${kpi(cl, 'repl')} title="Open ${esc(k)} replacement rows">${U.fmt(r)}</td><td${kpi(cl, 'chassis')} title="Open ${esc(k)} chassis rows">${U.fmt(c)}</td></tr>`; }).join('')}</tbody></table></div>`;
     };
-    const row = (lab, icon, o, cls) => `<div class="rc-lab">${icon} ${lab}</div><div class="rc-row">${['VC4', 'VC20', 'VC5+'].map((k) => `<span class="rc-s" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}"><small>${k}</small><b>${U.fmt(g(o, k))}</b></span>`).join('')}<span class="rc-s rc-t ${cls}"><small>Total</small><b>${U.fmt(tot(o))}</b></span></div>`;
-    return `<div class="rc" id="${id}"><div class="rc-tiles">${['VC4', 'VC20', 'VC5+'].map((k) => `<button type="button" class="rc-tile" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}" data-rc-k="${k}" aria-expanded="false" title="Show ${k} class detail"><small>${k} <span class="rc-car">▾</span></small><b>${U.fmt(g(map, k))}</b></button>`).join('')}</div>${['VC4', 'VC20', 'VC5+'].map(detail).join('')}${row('Replacement', '🔁', rc.rep, 'rep')}${row('Chassis', '🚚', rc.cha, 'cha')}</div>`;
+    const row = (lab, icon, o, cls, f) => `<div class="rc-lab">${icon} ${lab}</div><div class="rc-row">${['VC4', 'VC20', 'VC5+'].map((k) => `<span class="rc-s" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}"${kpi(grpCls(k), f)} title="Open ${k} ${lab.toLowerCase()} rows"><small>${k}</small><b>${U.fmt(g(o, k))}</b></span>`).join('')}<span class="rc-s rc-t ${cls}"${kpi(null, f)} title="Open all ${lab.toLowerCase()} rows"><small>Total</small><b>${U.fmt(tot(o))}</b></span></div>`;
+    return `<div class="rc" id="${id}"><div class="rc-tiles">${['VC4', 'VC20', 'VC5+'].map((k) => `<button type="button" class="rc-tile" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}" data-rc-k="${k}" aria-expanded="false" title="Show ${k} class detail"><small>${k} <span class="rc-car">▾</span></small><b>${U.fmt(g(map, k))}</b></button>`).join('')}</div>${['VC4', 'VC20', 'VC5+'].map(detail).join('')}${row('Replacement', '🔁', rc.rep, 'rep', 'repl')}${row('Chassis', '🚚', rc.cha, 'cha', 'chassis')}${base ? '<div class="rc-hint">Tap a class to see its detail · tap any number to open its rows</div>' : ''}</div>`;
   }
   // one delegated click handler for every rc block on the page
   if (typeof document !== 'undefined' && !window.__rcBound) {

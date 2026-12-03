@@ -9126,3 +9126,22 @@ html[data-theme="dark"] .rc-s[data-g="vc4"] { background: #2e1065; color: #ddd6f
 html body .msp-vcs .vc.v4, html body .msp-vc3 .a { background: #7c3aed !important; background-image: none !important; color: #fff !important; }
 html body .msp-vcs .vc.v20, html body .msp-vc3 .b { background: #0d9488 !important; background-image: none !important; color: #fff !important; }
 html body .msp-vcs .vc.v5, html body .msp-vc3 .c { background: #f97316 !important; background-image: none !important; color: #fff !important; }
+/* v3.125.701 — labels inside the NPCI tiles were inheriting the box's grey small-text colour and vanished */
+html body .msp-kpi .rc-tile, html body .msp-kpi .rc-tile small, html body .msp-kpi .rc-tile b { color: #fff !important; opacity: 1 !important; }
+html body .msp-kpi .rc-tile small { text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+html body .msp-kpi .rc-s.rc-t, html body .msp-kpi .rc-s.rc-t small, html body .msp-kpi .rc-s.rc-t b { color: #fff !important; opacity: 1 !important; }
+html body .msp-kpi .rc-s[data-g="vc4"] small, html body .msp-kpi .rc-s[data-g="vc4"] b { color: #4c1d95 !important; opacity: 1 !important; }
+html body .msp-kpi .rc-s[data-g="vc20"] small, html body .msp-kpi .rc-s[data-g="vc20"] b { color: #134e4a !important; opacity: 1 !important; }
+html body .msp-kpi .rc-s[data-g="v5"] small, html body .msp-kpi .rc-s[data-g="v5"] b { color: #7c2d12 !important; opacity: 1 !important; }
+html[data-theme="dark"] body .msp-kpi .rc-s[data-g="vc4"] small, html[data-theme="dark"] body .msp-kpi .rc-s[data-g="vc4"] b { color: #ddd6fe !important; }
+html[data-theme="dark"] body .msp-kpi .rc-s[data-g="vc20"] small, html[data-theme="dark"] body .msp-kpi .rc-s[data-g="vc20"] b { color: #99f6e4 !important; }
+html[data-theme="dark"] body .msp-kpi .rc-s[data-g="v5"] small, html[data-theme="dark"] body .msp-kpi .rc-s[data-g="v5"] b { color: #fed7aa !important; }
+html body .msp-kpi .rc-s[data-kpi], html body .msp-kpi .rc-ex td[data-kpi], html body .msp-kpi .rc-open { cursor: pointer; }
+html body .msp-kpi .rc-s[data-kpi]:hover { outline: 2px solid #0f172a; outline-offset: -2px; }
+html body .msp-kpi .rc-ex td[data-kpi]:hover { background: #e2e8f0; }
+.rc-open { font-size: 12px; font-weight: 800; color: #1e3a8a; padding: 2px 2px 4px; }
+.rc-open:hover { text-decoration: underline; }
+.rc-go { font-size: 11px; color: #64748b; }
+.rc-hint { font-size: 10.5px; color: #64748b; margin-top: 6px; }
+html body .msp-kpi .rc-ex th, html body .msp-kpi .rc-ex td { color: #0f172a; }
+html[data-theme="dark"] body .msp-kpi .rc-ex th, html[data-theme="dark"] body .msp-kpi .rc-ex td { color: #e2e8f0; }
