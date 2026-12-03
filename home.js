@@ -2212,6 +2212,15 @@ FF.pages = FF.pages || {};
         <div class="hs-box"><span class="hs-k">🏷️ Today’s tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
         ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), 'Live from GV Master')}
         ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(yk)}`)}</div>`;
+      // 📱 v3.125.704 — Android home-screen widget: hand today's numbers to the app (does nothing in a browser)
+      try {
+        if (FF.nativeApp && FF.nativeApp.widget) {
+          const sum = (m) => [...m.values()].reduce((a, b) => a + b.v, 0);
+          const gvT = sum(gvDir) + sum(gvTl), ffY = sum(ffDir) + sum(ffTl);
+          const best = top5(new Map([...gvDir, ...gvTl]))[0];
+          FF.nativeApp.widget({ today: t, yest: y, gvToday: gvT, ffYest: ffY, top: best ? `${best.nm} · ${best.v}` : '', at: Date.now() });
+        }
+      } catch { /* optional */ }
       if (!mount.__hsAgBound) {
         mount.__hsAgBound = true;
         const openAg = (e) => {

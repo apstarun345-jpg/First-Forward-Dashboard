@@ -54,6 +54,16 @@ window.FF = window.FF || {};
     handleHref(a.href, a.getAttribute('download') || '');
   }, true);
 
+  // 📱 home-screen widget: store the latest numbers natively (throttled; the widget shows them with the time)
+  let wLast = '';
+  FF.nativeApp.widget = function widget(d) {
+    const W = P.WidgetBridge || (Cap.registerPlugin ? Cap.registerPlugin('WidgetBridge') : null);
+    if (!W || !W.save) return;
+    const key = JSON.stringify({ ...d, at: 0 });
+    if (key === wLast) return; wLast = key;
+    W.save({ data: JSON.stringify(d) }).catch(() => { /* older app build without the widget */ });
+  };
+
   // native barcode scanner (ML Kit)
   FF.nativeApp.scan = async function scan() {
     const S = P.BarcodeScanner;
