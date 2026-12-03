@@ -299,7 +299,7 @@ window.FF = window.FF || {};
   function tableHtml(node, ch) {
     const head = `<tr><th>Group</th><th class="num">Total</th>`
       + THRESH.map((t) => `<th class="num age-th">${esc(t.label)}<button type="button" class="age-csv" data-age-csv="${t.months}" data-age-chx="${ch || ''}" title="CSV: ${esc(t.label)} purane tags">⬇ CSV</button></th>`).join('')
-      + `<th class="num">Sabse old</th><th class="num">Avg umr</th><th class="num" title="Allocation date sheet me nahi mili">No date</th></tr>`;
+      + `<th class="num">Oldest</th><th class="num">Avg age</th><th class="num" title="Allocation date sheet me nahi mili">No date</th></tr>`;
     const body = GROUP_ORDER.map((g) => {
       const tot = (node && node.total[g]) || 0;
       const old = (node && node.oldest[g]) || 0, avg = (node && node.avg[g]) || 0, unk = (node && node.unknown[g]) || 0;
@@ -308,7 +308,7 @@ window.FF = window.FF || {};
         + `<td class="num dim">${old ? `${fmt(old)} din` : '—'}</td><td class="num dim">${avg ? `${fmt(avg)} din` : '—'}</td><td class="num">${unk ? `<button type="button" class="age-n gray" data-age-unknown="1" data-age-group="${g}" data-age-chx="${ch || ''}" title="Tags whose allocation date was not found">${fmt(unk)}</button>` : '<span class="dim">0</span>'}</td></tr>`;
     }).join('');
     const both = (m) => count(node, 'core', m) + count(node, 'comm', m);
-    const extra = `<tr class="age-total"><td><b>Dono group</b></td><td class="num"><b>${fmt(nodeTotal(node))}</b></td>`
+    const extra = `<tr class="age-total"><td><b>Both groups</b></td><td class="num"><b>${fmt(nodeTotal(node))}</b></td>`
       + THRESH.map((t) => `<td class="num">${fmt(both(t.months))}</td>`).join('')
       + `<td class="num dim">${fmt(Math.max(node.oldest.core, node.oldest.comm))} din</td><td></td><td class="num">${fmt(nodeUnknown(node))}</td></tr>`;
     return `${mixBar(node)}<div class="table-wrap"><table class="tbl compact age-tbl"><thead>${head}</thead><tbody>${body}${extra}</tbody></table></div>`;

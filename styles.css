@@ -9145,3 +9145,16 @@ html body .msp-kpi .rc-ex td[data-kpi]:hover { background: #e2e8f0; }
 .rc-hint { font-size: 10.5px; color: #64748b; margin-top: 6px; }
 html body .msp-kpi .rc-ex th, html body .msp-kpi .rc-ex td { color: #0f172a; }
 html[data-theme="dark"] body .msp-kpi .rc-ex th, html[data-theme="dark"] body .msp-kpi .rc-ex td { color: #e2e8f0; }
+/* v3.125.702 — stock ageing table header (drawer + pages): white text on the navy header, readable CSV buttons */
+html body .age-tbl thead th, html body .age-tbl thead th * { color: #fff !important; -webkit-text-fill-color: #fff; opacity: 1 !important; }
+html body .age-tbl thead th { background: #1e3a8a !important; background-image: none !important; }
+html body .age-tbl thead .age-csv { display: block; margin: 3px auto 0; background: rgba(255,255,255,.18) !important; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; padding: 1px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+html body .age-tbl thead .age-csv:hover { background: rgba(255,255,255,.32) !important; }
+/* KPI detail: secondary tables tucked away */
+.kd-more { margin: 14px 0; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.kd-more > summary { cursor: pointer; padding: 10px 14px; font-weight: 800; color: #1e3a8a; list-style: none; }
+.kd-more > summary::-webkit-details-marker { display: none; }
+.kd-more[open] > summary { border-bottom: 1px solid #e2e8f0; }
+.kd-more > :not(summary) { margin-left: 12px; margin-right: 12px; }
+html[data-theme="dark"] .kd-more { background: #0f172a; border-color: #334155; }
+html[data-theme="dark"] .kd-more > summary { color: #bfdbfe; }
