@@ -9078,3 +9078,51 @@ html body .mh-t10-tbl thead th, html body .mh-t10-tbl thead th:nth-child(n) { ba
 .hs-top5 .hs-rank.r3 { background: #b45309; color: #fff; }
 .hs-top5 .hs-note { display: block; margin-top: 6px; font-size: 11px; }
 @media (max-width: 700px) { .hs-top5 .hs-top5-cols { grid-template-columns: 1fr; } }
+
+/* 🎨 v3.125.700 — Master Search boxes: NPCI FASTag colours (VC4 violet · VC20 teal · VC5+ orange · VC5 orange · VC6 yellow ·
+   VC7 green · VC12 pink · VC16 black), expandable class tiles, Replacement and Chassis rows. */
+html body .msp-uni .msp-kpi { border-top-width: 4px; border-top-style: solid; background: var(--card, #fff); background-image: none; }
+html body .msp-uni .msp-kpi.k1 { border-top-color: #7c3aed; }
+html body .msp-uni .msp-kpi.k2 { border-top-color: #1e3a8a; }
+html body .msp-uni .msp-kpi.k13 { border-top-color: #f97316; }
+html body .msp-uni .msp-kpi.k6 { border-top-color: #7c3aed; }
+html body .msp-uni .msp-kpi.k8 { border-top-color: #0d9488; }
+html body .msp-uni .msp-kpi.k8b { border-top-color: #16a34a; }
+html body .msp-uni .msp-kpi.k10 { border-top-color: #eab308; }
+html body .msp-uni .msp-kpi.k3 { border-top-color: #f97316; }
+html body .msp-uni .msp-kpi.k0 { border-top-color: #16a34a; }
+html body .msp-uni .msp-kpi.k4, html body .msp-uni .msp-kpi.k12 { border-top-color: #0d9488; }
+html body .msp-uni .msp-kpi.k11, html body .msp-uni .msp-kpi.k9 { border-top-color: #1e3a8a; }
+.rc { margin-top: 6px; }
+.rc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.rc-tile { border: 2px solid transparent; border-radius: 10px; padding: 6px 4px; color: #fff; text-align: center; cursor: pointer; font: inherit; line-height: 1.15; }
+.rc-tile small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .03em; opacity: .95; }
+.rc-tile b { font-size: 20px; font-weight: 800; }
+.rc-tile[data-g="vc4"] { background: #7c3aed; } .rc-tile[data-g="vc20"] { background: #0d9488; } .rc-tile[data-g="v5"] { background: #f97316; }
+.rc-tile[aria-expanded="true"] { border-color: #0f172a; box-shadow: 0 0 0 2px #fff inset; }
+.rc-tile[aria-expanded="true"] .rc-car { display: inline-block; transform: rotate(180deg); }
+.rc-ex { margin-top: 6px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 6px; background: #f8fafc; }
+.rc-ex table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rc-ex th { text-align: right; font-weight: 700; color: #475569; padding: 3px 4px; }
+.rc-ex th:first-child, .rc-ex td:first-child { text-align: left; }
+.rc-ex td { text-align: right; padding: 3px 4px; border-top: 1px solid #e2e8f0; font-weight: 600; }
+.rc-ex tr.z { opacity: .45; }
+.rc-chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; color: #fff; background: #64748b; }
+.rc-chip[data-vc="vc4"] { background: #7c3aed; } .rc-chip[data-vc="vc20"] { background: #0d9488; } .rc-chip[data-vc="vc5"] { background: #f97316; }
+.rc-chip[data-vc="vc6"] { background: #eab308; color: #422006; } .rc-chip[data-vc="vc7"] { background: #16a34a; } .rc-chip[data-vc="vc12"] { background: #ec4899; }
+.rc-chip[data-vc="vc16"] { background: #1f2937; color: #f9fafb; } .rc-chip[data-vc="vc15"] { background: #2563eb; }
+.rc-lab { font-size: 11px; font-weight: 800; color: #475569; margin: 8px 0 3px; }
+.rc-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.rc-s { border-radius: 8px; padding: 3px 2px; text-align: center; line-height: 1.15; }
+.rc-s small { display: block; font-size: 10.5px; font-weight: 700; }
+.rc-s b { font-size: 14px; font-weight: 800; }
+.rc-s[data-g="vc4"] { background: #ede9fe; color: #4c1d95; } .rc-s[data-g="vc20"] { background: #ccfbf1; color: #134e4a; } .rc-s[data-g="v5"] { background: #ffedd5; color: #7c2d12; }
+.rc-s.rc-t.rep { background: #1e3a8a; color: #fff; } .rc-s.rc-t.cha { background: #9a3412; color: #fff; }
+html[data-theme="dark"] .rc-ex { background: #0f172a; border-color: #334155; }
+html[data-theme="dark"] .rc-ex td { border-color: #334155; }
+html[data-theme="dark"] .rc-lab, html[data-theme="dark"] .rc-ex th { color: #cbd5e1; }
+html[data-theme="dark"] .rc-s[data-g="vc4"] { background: #2e1065; color: #ddd6fe; } html[data-theme="dark"] .rc-s[data-g="vc20"] { background: #042f2e; color: #99f6e4; } html[data-theme="dark"] .rc-s[data-g="v5"] { background: #431407; color: #fed7aa; }
+/* the older VC4 / VC20 / VC5+ tiles inside the other boxes follow the same NPCI colours */
+html body .msp-vcs .vc.v4, html body .msp-vc3 .a { background: #7c3aed !important; background-image: none !important; color: #fff !important; }
+html body .msp-vcs .vc.v20, html body .msp-vc3 .b { background: #0d9488 !important; background-image: none !important; color: #fff !important; }
+html body .msp-vcs .vc.v5, html body .msp-vc3 .c { background: #f97316 !important; background-image: none !important; color: #fff !important; }

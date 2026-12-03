@@ -2204,6 +2204,8 @@ FF.pages = FF.pages || {};
       if (!pr) return '';
       const isTl = /tl$/.test(String(pr.kind || '')), ch = pr.ch || chOfP(pr);
       const s = pr.stock || {}, t = pr.totals || {}, d = pr.dispatch || {}, ts = pr.tlStock || {}, m = pr.months || {};
+      const rcRows = rcRowsFor(pr, ch, isTl);   // 🎨 v3.125.700 — replacement / chassis per class
+      const rcMap = (map, binsObj, total) => { const sum = Object.values(map || {}).reduce((a, b) => a + (Number(b) || 0), 0); if (sum || !(Number(total) > 0)) return map || {}; const b = binsObj || {}; return { VC4: Number(b.VC4) || 0, VC20: Number(b.VC20) || 0, 'VC5+': Number(b['VC5+']) || 0 }; };
       const c = (pr.calc && pr.calc.total) || {};
       const p1 = pr.projT1 || null;
       // 🚦 Priority = stock cover (din) se — sheet ki priority sirf cover na ho tab fallback.
@@ -2312,6 +2314,7 @@ FF.pages = FF.pages || {};
         return o;
       })();
       // Expected month-end, class-wise: this-month class mix ko expected total par scale karo (total hamesha match).
+      let expMap = {};
       const expGrid = (() => {
         const cm = clsSumsFor(pr, 'cur', m.cur);
         const sum = Object.values(cm).reduce((a2, b2) => a2 + b2, 0);
@@ -2319,6 +2322,7 @@ FF.pages = FF.pages || {};
         const o = {}; let used = 0, big = null;
         Object.keys(cm).forEach((k) => { o[k] = Math.round(expTotal * cm[k] / sum); used += o[k]; if (!big || cm[k] > cm[big]) big = k; });
         o[big] += expTotal - used;
+        expMap = o;
         return clsGrid(o, CLS7);
       })();
       // v3.125.95/96 — pichhle se last month (Nov → Sep): box + growth dono me
@@ -2339,7 +2343,7 @@ FF.pages = FF.pages || {};
         const tot = rows.reduce((a2, r) => a2 + (Number(r.n) || 1), 0);
         return { ym2, tot, map: clsSums(rows.map((r) => ({ cls: r.cls || r.group, n: Number(r.n) || 1 })), 'n', true) };
       })();
-      const last2Box = last2.ym2 ? box('k8 k8b', `📅 ${esc(ymLabel(last2.ym2))}`, U.fmt(last2.tot), clsOr(last2.map, CLS7, last2.tot, '') + vc3Strip(last2.map), spec('month', last2.ym2)) : '';
+      const last2Box = last2.ym2 ? box('k8 k8b', `📅 ${esc(ymLabel(last2.ym2))}`, U.fmt(last2.tot), rcBlock(last2.map, rcSums(rcRows, { ym: last2.ym2 })), spec('month', last2.ym2)) : '';
       const dayChip = (() => {
         try {
           const nk = normName(pr.name), pid = normName(pr.id || '');
@@ -2378,7 +2382,7 @@ FF.pages = FF.pages || {};
             const h12 = ((hh + 11) % 12) + 1;
             lastTag = `<span class="msp-lasttag">🕒 Last tag: <b>${String(h12).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(ss || 0).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}</b>${agoTxt ? ` <small>(${agoTxt})</small>` : ''}</span>`;
           }
-          return box('k13', `${icon} ${label} · ${esc(U.labelDateKey ? U.labelDateKey(key) : key)}`, U.fmt(total), `${grid}${vc3Strip(vals)}${lastTag}<span class="msp-mini-tail">${esc(tail)}</span>`, `${spec('day', '')}&date=${encodeURIComponent(key)}`);
+          return box('k13', `${icon} ${label} · ${esc(U.labelDateKey ? U.labelDateKey(key) : key)}`, U.fmt(total), `${rcBlock(rcMap(clsSums(byCls, 'n', true), vals, total), rcSums(rcRows, { key }))}${lastTag}<span class="msp-mini-tail">${esc(tail)}</span>`, `${spec('day', '')}&date=${encodeURIComponent(key)}`);
         } catch { return ''; }
       })();
       const wd = workedDays(pr, isTl, ch, m.cur);
@@ -2517,13 +2521,13 @@ FF.pages = FF.pages || {};
     ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
     : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
           ${dayChip}
-          ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${clsOr(clsSumsFor(pr, 'cur', m.cur), CLS7, t.curTotal, curMix)}${vc3Strip(clsSumsFor(pr, 'cur', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
-          ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), clsOr(clsSumsFor(pr, 'last', m.last), CLS7, t.lastTotal, lastMix) + vc3Strip(clsSumsFor(pr, 'last', m.last)), spec('month', m.last))}
+          ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
+          ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), rcBlock(rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal), rcSums(rcRows, { ym: m.last })), spec('month', m.last))}
           ${last2Box}
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
-          ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${expGrid || (expTotal ? vcTiles(expSplit) : clsGrid({}, CLS7, true))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
+          ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
           ${ageBoxHtml(pr, isTl, ch)}
           ${dispBoxHtml(pr, isTl, ch)}
           ${kycBoxHtml(pr, isTl, ch)}
@@ -3159,6 +3163,72 @@ FF.pages = FF.pages || {};
     const v4 = n('VC4'), v20 = n('VC20');
     const v5p = Object.keys(map).reduce((a, k) => (k === 'VC4' || k === 'VC20' ? a : a + n(k)), 0);
     return `<div class="msp-vc3"><span class="a"><small>VC4</small><b>${U.fmt(v4)}</b></span><span class="b"><small>VC20</small><b>${U.fmt(v20)}</b></span><span class="c"><small>VC5+</small><b>${U.fmt(v5p)}</b></span></div>`;
+  }
+  // 🎨 v3.125.700 — NPCI-coloured class tiles (VC4 / VC20 / VC5+) that expand on click, + Replacement and Chassis rows
+  const RC_SUBS = ['VC5', 'VC6', 'VC7', 'VC12', 'VC16'];
+  const RC_GRP = (k) => (k === 'VC4' ? 'VC4' : k === 'VC20' ? 'VC20' : 'VC5+');
+  /** Person's tag rows (FF: EIR daily · GV: issuance rows) → { cls, n, ym, key, rep, cha } */
+  function rcRowsFor(pr, ch, isTl) {
+    const pid = normId(pr && (pr.id || pr.sub) || ''), pn = normName(pr && pr.name);
+    const out = [];
+    const isRep = (r) => String(r.type || '').toUpperCase() === 'REPLACEMENT' || /replacement/i.test(String(r.status || ''));
+    const isCha = (r) => /chassis/i.test(`${r.vrnType || ''} ${r.tagType || ''} ${(r.vrn && FF.config && FF.config.vrnStatus) ? FF.config.vrnStatus(r.vrn) : ''}`);
+    try {
+      if (ch === 'gv') {
+        ((FF.gv && FF.gv.issuanceRows && FF.gv.issuanceRows()) || []).forEach((r) => {
+          const hit = isTl ? ((pid && (normId(r.tlId) === pid || normId(r.gvTlId) === pid || normId(r.agentId) === pid)) || (!pid && normName(r.tlName) === pn))
+            : (pid ? normId(r.agentId) === pid : normName(r.agentName) === pn);
+          if (hit) out.push({ cls: clsKeyOf(r.cls || r.group, true), n: Number(r.n) || 1, ym: r.ym, key: String(r.key || (r.date ? U.dateKey(r.date) : '')), rep: isRep(r), cha: isCha(r) });
+        });
+      } else {
+        ((FF.store && FF.store.get && FF.store.get('daily')) || []).forEach((r) => {
+          if (r.channel === 'GV Partner') return;
+          const hit = isTl ? normName(r.tlName) === pn : (normName(r.agentName) === pn || (pid && normId(r.agentId) === pid));
+          if (hit) out.push({ cls: clsKeyOf(r.cls || r.group, true), n: Number(r.n) || 0, ym: r.ym, key: String(r.key || ''), rep: isRep(r), cha: isCha(r) });
+        });
+      }
+    } catch { /* optional data */ }
+    return out;
+  }
+  /** rows → { rep: {cls:n}, cha: {cls:n} } for one month (ym) or one day (key); scale > 0 = projected (expected box) */
+  function rcSums(rows, filt, scale) {
+    const rep = {}, cha = {};
+    (rows || []).forEach((r) => {
+      if (filt.ym && r.ym !== filt.ym) return;
+      if (filt.key && r.key !== filt.key) return;
+      if (r.rep) rep[r.cls] = (rep[r.cls] || 0) + r.n;
+      if (r.cha) cha[r.cls] = (cha[r.cls] || 0) + r.n;
+    });
+    if (scale && scale > 0) [rep, cha].forEach((o) => Object.keys(o).forEach((k) => { o[k] = Math.round(o[k] * scale); }));
+    return { rep, cha };
+  }
+  let RC_SEQ = 0;
+  /** The approved box body: 3 NPCI tiles (click = class detail: Issued · Replacement · Chassis), then Replacement and Chassis rows. */
+  function rcBlock(map, rc) {
+    map = map || {}; rc = rc || { rep: {}, cha: {} };
+    const n = (o, k) => Math.max(0, Number(o && o[k]) || 0);
+    const g = (o, grp) => (grp === 'VC5+' ? Object.keys(o || {}).reduce((a, k) => (RC_GRP(k) === 'VC5+' ? a + n(o, k) : a), 0) : n(o, grp));
+    const tot = (o) => Object.keys(o || {}).reduce((a, k) => a + n(o, k), 0);
+    const id = `rc${++RC_SEQ}`;
+    const detail = (grp) => {
+      const ks = grp === 'VC5+' ? [...RC_SUBS, ...Object.keys(map).filter((k) => RC_GRP(k) === 'VC5+' && !RC_SUBS.includes(k) && k !== 'Other'), ...(n(map, 'Other') || n(rc.rep, 'Other') || n(rc.cha, 'Other') ? ['Other'] : [])] : [grp];
+      return `<div class="rc-ex" data-rc-panel="${grp}" hidden><table><thead><tr><th>Class</th><th>Issued</th><th>Replacement</th><th>Chassis</th></tr></thead><tbody>${ks.map((k) => { const a = n(map, k), r = n(rc.rep, k), c = n(rc.cha, k); return `<tr class="${a || r || c ? '' : 'z'}"><td><span class="rc-chip" data-vc="${k.toLowerCase()}">${esc(k)}</span></td><td>${U.fmt(a)}</td><td>${U.fmt(r)}</td><td>${U.fmt(c)}</td></tr>`; }).join('')}</tbody></table></div>`;
+    };
+    const row = (lab, icon, o, cls) => `<div class="rc-lab">${icon} ${lab}</div><div class="rc-row">${['VC4', 'VC20', 'VC5+'].map((k) => `<span class="rc-s" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}"><small>${k}</small><b>${U.fmt(g(o, k))}</b></span>`).join('')}<span class="rc-s rc-t ${cls}"><small>Total</small><b>${U.fmt(tot(o))}</b></span></div>`;
+    return `<div class="rc" id="${id}"><div class="rc-tiles">${['VC4', 'VC20', 'VC5+'].map((k) => `<button type="button" class="rc-tile" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}" data-rc-k="${k}" aria-expanded="false" title="Show ${k} class detail"><small>${k} <span class="rc-car">▾</span></small><b>${U.fmt(g(map, k))}</b></button>`).join('')}</div>${['VC4', 'VC20', 'VC5+'].map(detail).join('')}${row('Replacement', '🔁', rc.rep, 'rep')}${row('Chassis', '🚚', rc.cha, 'cha')}</div>`;
+  }
+  // one delegated click handler for every rc block on the page
+  if (typeof document !== 'undefined' && !window.__rcBound) {
+    window.__rcBound = true;
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest && e.target.closest('.rc-tile'); if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      const box = b.closest('.rc'); if (!box) return;
+      const k = b.dataset.rcK, open = b.getAttribute('aria-expanded') !== 'true';
+      box.querySelectorAll('.rc-tile').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+      box.querySelectorAll('[data-rc-panel]').forEach((p) => { p.hidden = true; });
+      if (open) { b.setAttribute('aria-expanded', 'true'); const p = box.querySelector(`[data-rc-panel="${CSS.escape(k)}"]`); if (p) p.hidden = false; }
+    }, true);
   }
   const clsKnown = (map, keys) => keys.some((k) => Number(map && map[k]) > 0);
   function clsGrid(map, keys, force) {

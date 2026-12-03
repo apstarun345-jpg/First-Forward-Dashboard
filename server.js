@@ -8985,9 +8985,43 @@ function gvizHeal(url) {
   };
   const t = setTimeout(step, 30e3); t.unref?.();
 }
+// ⚡ v3.125.700 — SHARED FIRST-LOAD BUNDLE: every user (not only the admin, whose browser keeps its own copy) gets the
+//    saved answers of all sheet queries the dashboard uses, in ONE request of already-compressed bytes. On the free plan the
+//    server has 0.15 CPU: 20–30 separate sheet requests from a new laptop queued behind each other and took minutes.
+const GVIZ_QS = new Map();   // upstream url → the client's query string (without fresh/prio)
+const BUNDLE = { at: 0, buf: null, building: null, n: 0 };
+async function gvizBundleBuild() {
+  const items = [];
+  const now = Date.now();
+  for (const [url, qs] of GVIZ_QS) {
+    const e = cache.get(url);
+    if (!e || !(e.status >= 200 && e.status < 300) && e.status !== undefined) continue;
+    const h = HOT.get(url);
+    if (!h || h.at < now - 36 * 3600e3) continue;   // only queries really used in the last day and a half
+    let gz = e.gz;
+    if (!gz && typeof e.body === 'string') {
+      if (!e.bundleGz) e.bundleGz = await new Promise((ok) => zlib.gzip(e.body, { level: 1 }, (err, out) => ok(err ? null : out)));
+      gz = e.bundleGz;
+    }
+    if (!gz) continue;
+    items.push({ q: qs, at: e.at, gz: Buffer.from(gz).toString('base64') });
+    if (items.length % 8 === 0) await new Promise((r) => setImmediate(r));   // stay polite to the event loop
+  }
+  const json = JSON.stringify({ v: 1, at: now, items });
+  BUNDLE.buf = await new Promise((ok) => zlib.gzip(json, { level: 1 }, (err, out) => ok(err ? null : out)));
+  BUNDLE.at = now; BUNDLE.n = items.length;
+  return BUNDLE.buf;
+}
+async function gvizBundleGet() {
+  if (BUNDLE.buf && Date.now() - BUNDLE.at < 3 * 60e3) return BUNDLE.buf;
+  if (!BUNDLE.building) BUNDLE.building = gvizBundleBuild().catch(() => BUNDLE.buf).finally(() => { BUNDLE.building = null; });
+  if (BUNDLE.buf) return BUNDLE.buf;   // serve the previous bundle at once; the new one is on its way
+  return BUNDLE.building;
+}
 async function handleGviz(req, res, params) {
   const fresh = params.get('fresh') === '1';
   const url = upstreamUrl(params);
+  try { const sp = new URLSearchParams(params); sp.delete('fresh'); sp.delete('prio'); sp.delete('_'); GVIZ_QS.set(url, sp.toString()); if (GVIZ_QS.size > 600) GVIZ_QS.delete(GVIZ_QS.keys().next().value); } catch { /* bundle hint only */ }
   if (params.get('prio') === '1') {
     GVIZ_PRIORITY_URLS.add(url);
     if (GVIZ_PRIORITY_URLS.size > 300) GVIZ_PRIORITY_URLS.delete(GVIZ_PRIORITY_URLS.values().next().value);
@@ -15460,6 +15494,12 @@ async function handleApi(req, res, url) {
   if (p === '/api/gviz' && method === 'GET') {
     return handleGviz(req, res, url.searchParams);
   }
+  if (p === '/api/gviz/bundle' && method === 'GET') {
+    const buf = await gvizBundleGet();
+    if (!buf) return sendJson(res, 200, { v: 1, at: 0, items: [] });
+    res.writeHead(200, headers({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Content-Length': buf.length, 'Cache-Control': 'private, no-store', 'X-FF-Bundle': String(BUNDLE.n) }));
+    return res.end(buf);
+  }
   // 🌐 Public form ka data (koi login nahi, par scoped + throttled — upar ka comment dekho).
   if (p === '/api/public/gviz' && method === 'GET') {
     return handlePublicGviz(req, res, url.searchParams);
@@ -19886,7 +19926,8 @@ async function start() {
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
-    { const t = setTimeout(() => { cfgVaultBoot().catch((e) => console.warn('config vault boot:', e.message)); }, 6e3); t.unref?.(); }   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
+    { const t = setTimeout(() => { cfgVaultBoot().catch((e) => console.warn('config vault boot:', e.message)); }, 6e3); t.unref?.(); }
+    { const t = setInterval(() => { if (Date.now() - BUNDLE.at > 4 * 60e3 && !BUNDLE.building) { BUNDLE.building = gvizBundleBuild().catch(() => BUNDLE.buf).finally(() => { BUNDLE.building = null; }); } }, 5 * 60e3); t.unref?.(); }   // ⚡ v3.125.700 — first-load bundle kept ready   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();

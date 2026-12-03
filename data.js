@@ -74,6 +74,37 @@ window.FF = window.FF || {};
     },
     async clear() { try { const db = await PSNAP.open(); if (db) db.transaction('q', 'readwrite').objectStore('q').clear(); } catch { /* ignore */ } }
   };
+  /** ⚡ v3.125.700 — SHARED BUNDLE: the server's saved answers for every sheet query the dashboard uses, in one request.
+   *  A user with no copy in this browser (new laptop, cleared browser, another person) gets the data at once from it
+   *  instead of 20–30 separate sheet requests; the live refresh still follows in the background. */
+  const BUNDLE = {
+    map: null, promise: null, at: 0,
+    norm(u) { try { const sp = new URL(u, location.origin).searchParams; sp.delete('fresh'); sp.delete('prio'); sp.delete('_'); return sp.toString(); } catch { return ''; } },
+    load() {
+      if (BUNDLE.promise) return BUNDLE.promise;
+      if (!(FF.auth && FF.auth.user) || typeof DecompressionStream === 'undefined') return Promise.resolve(null);
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = setTimeout(() => { try { ctl && ctl.abort(); } catch { /* ignore */ } }, 20000);
+      BUNDLE.promise = fetch('/api/gviz/bundle', { credentials: 'same-origin', headers: { 'X-Requested-With': 'FF-Dashboard' }, signal: ctl ? ctl.signal : undefined })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => { const m = new Map(); (j && j.items || []).forEach((it) => m.set(it.q, it)); BUNDLE.map = m; BUNDLE.at = (j && j.at) || 0; return m; })
+        .catch(() => { BUNDLE.map = new Map(); return BUNDLE.map; })
+        .finally(() => clearTimeout(t));
+      return BUNDLE.promise;
+    },
+    async table(proxyUrl) {
+      if (!proxyUrl) return null;
+      const m = await BUNDLE.load(); if (!m || !m.size) return null;
+      const it = m.get(BUNDLE.norm(proxyUrl)); if (!it || !it.gz) return null;
+      m.delete(BUNDLE.norm(proxyUrl));   // used once — afterwards the normal cache / live refresh owns it
+      try {
+        const bin = Uint8Array.from(atob(it.gz), (c) => c.charCodeAt(0));
+        const text = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        const tb = parseGviz(text); tb.source = 'bundle'; tb.stale = true; tb.snapAt = it.at;
+        return tb;
+      } catch { return null; }
+    }
+  };
   // Tiny live endpoints are shared across pages/preloader so multiple renders don't hit Google twice.
   const todayCache = { at: 0, value: null, promise: null };
   const gvTodayCache = { at: 0, value: null, promise: null };
@@ -401,6 +432,14 @@ window.FF = window.FF || {};
           }));
           const table = snap.table; table.stale = true; table.snapAt = snap.t;
           return table;
+        }
+        // ⚡ v3.125.700 — no copy in this browser yet → the server's shared bundle, live refresh in the background
+        const fromBundle = await BUNDLE.table(proxyUrl);
+        if (fromBundle) {
+          const net = netStart();
+          PSNAP.track(net.then((tbl) => { cache.set(key, { t: Date.now(), promise: Promise.resolve(tbl), pending: false }); PSNAP.put(pk, tbl); return tbl; }));
+          PSNAP.put(pk, fromBundle);
+          return fromBundle;
         }
         const tbl = await netStart();
         PSNAP.put(pk, tbl);
