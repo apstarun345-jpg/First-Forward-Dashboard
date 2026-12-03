@@ -12,7 +12,7 @@
   } catch { /* storage blocked — normal splash is fine */ }
   try {
     const media = (query) => !!(window.matchMedia && window.matchMedia(query).matches);
-    const standalone = media('(display-mode: standalone)') || navigator.standalone === true || /FFDashboardApp/.test(navigator.userAgent || '');   // 📱 Android app (Capacitor)
+    const standalone = media('(display-mode: standalone)') || navigator.standalone === true;
     const touch = Number(navigator.maxTouchPoints || 0) > 0 || media('(pointer: coarse)') || ('ontouchstart' in window);
     const userAgent = String(navigator.userAgent || '');
     const mobilePlatform = !!(navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod/i.test(userAgent);

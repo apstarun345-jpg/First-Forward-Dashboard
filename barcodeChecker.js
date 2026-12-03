@@ -907,17 +907,6 @@ FF.pages = FF.pages || {};
   }
   async function camStart() {
     if (scanCam.on) return;
-    // 📱 inside the Android app: the phone's native ML Kit scanner (one barcode per scan, repeat until the user cancels)
-    if (FF.nativeApp && FF.nativeApp.isApp && typeof FF.nativeApp.scan === 'function') {
-      for (let i = 0; i < 500; i++) {
-        const codes = await FF.nativeApp.scan();
-        if (!codes || !codes.length) break;
-        codes.forEach((c) => camOnRaw(c));
-        await new Promise((r) => setTimeout(r, 350));
-        if (scanPend && scanPend.open) break;   // a confirm box is waiting for the user
-      }
-      return;
-    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { U.toast && U.toast('Camera is not available in this browser / app (HTTPS + permission required)', 'error'); return; }
     const video = state.root && state.root.querySelector('.bcc-cam video'); if (!video) return;
     camBtn(true); camMsg('Opening camera…');
