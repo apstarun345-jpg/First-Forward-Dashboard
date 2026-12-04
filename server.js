@@ -21,6 +21,7 @@ import { once } from 'node:events';
 import path from 'node:path';
 import { en } from './enText.js';
 import * as payoutCore from './payout-core.js';
+import { createGvTagApi } from './gv-tag-api.js';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
@@ -2031,6 +2032,8 @@ function upstreamUrl(params) {
   return `${GVIZ_BASE}/spreadsheets/d/${sheetId}/gviz/tq?${p.toString()}`;
 }
 async function fetchUpstream(url, opts) {
+  // 📦 v3.125.706 — Tag Assignment (GV stock) queries come from the live API table, not Google (null → Google as before)
+  try { const loc = gvTagApi.answer(url); if (loc) return loc; } catch { /* Google below */ }
   await gvizAcquire(gvizPriority(url));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(5000, Number(opts && opts.timeoutMs) || UPSTREAM_TIMEOUT_MS));
@@ -5253,7 +5256,7 @@ function stockSnapRecorder() {
     finish() { return new Promise((resolve, reject) => { if (dead) return reject(new Error('dropped')); gz.on('end', () => resolve(Buffer.concat(bufs))); gz.end(); }); }
   };
 }
-const stockSnapVerSig = () => { try { return dailyTabs().filter((t) => t.label !== 'EIR').map((t) => dailySig(t.key)).join('|'); } catch { return ''; } };
+const stockSnapVerSig = () => { try { return dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTagIdxSig ? gvTagIdxSig : dailySig(t.key))).join('|'); } catch { return ''; } };
 function stockSnapSave(gz) { const run = durChain.then(() => stockSnapSaveInner(gz)); durChain = run.catch(() => false); return run; }   // v3.125.675 — queued with the other durable saves
 async function stockSnapSaveInner(gz) {
   const meta = { v: 2, kind: 'stock', at: Date.now(), key: stockAgeKey(), ver: stockSnapVerSig(), bytes: gz.length };
@@ -5341,7 +5344,7 @@ const stockAgeKey = () => JSON.stringify([db.settings.sheetId, db.settings.gvShe
 function startStockAgeBuild(key) {
   if (stockAgeState.promise && stockAgeState.key === key) return stockAgeState.promise;
   stockAgeState.key = key;
-  try { stockAgeState.verSig = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => dailySig(t.key)).join('|'); } catch { /* optional */ }
+  try { stockAgeState.verSig = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTagIdxSig ? gvTagIdxSig : dailySig(t.key))).join('|'); } catch { /* optional */ }
   stockAgeState.startedAt = Date.now();
   // 🧠 v3.125.109 — old index + naya scan saath = 470 MB+ → memory guard restart → boot par phir rebuild (6 Nov loop).
   // Memory zyada ho to scan se pehle old index chhod do (beech me requests "pending"; fail par /tmp snapshot wapas).
@@ -5678,7 +5681,7 @@ async function stockAgeIndex(fresh) {
   if (have && !fresh) {
     const partial = !!(have.errors && Object.keys(have.errors).length);
     // v3.125.101 — stock sheets ka version pata ho to sirf badalne par (max 26 h); warna old 30-min TTL
-    const vs = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => dailySig(t.key)).join('|');
+    const vs = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTagIdxSig ? gvTagIdxSig : dailySig(t.key))).join('|');   // 📦 GV API: index follows at most every 20 min
     const verKnown = vs && !vs.split('|').some((x) => !x);
     if (verKnown && String(stockAgeState.verSig || '').split('|').some((x) => !x)) stockAgeState.verSig = vs;   // index version pata hone se pehle bana tha — dobara mat banao
     const due = ((verKnown ? (stockAgeState.verSig !== vs || Date.now() - stockAgeState.at >= DAILY_MAX_MS) : Date.now() - stockAgeState.at >= (stockAgeState.verSig ? DAILY_MAX_MS : STOCK_AGE_TTL)) && Date.now() >= (stockAgeState.retryAt || 0)) || (partial && Date.now() >= stockAgeState.retryAt) || stockAgeState.at < forceRefreshAt;
@@ -8327,6 +8330,38 @@ function perfNote(params, cacheTag, ms) {
 const DAILY_MAX_MS = 26 * 3600e3;
 const dailyVer = new Map();           // `${sheetId}|${tab}` → { sig, changedAt, checkedAt }
 let dailyCheckRunning = null, forceRefreshAt = 0;
+// 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
+// rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
+let gvTagIndexAt = 0, gvTagIdxSig = '', gvTagIdxTimer = null;
+function gvTagIndexBump() {
+  gvTagIdxTimer = null; gvTagIndexAt = Date.now();
+  const t = dailyTabs().find((x) => x.label === 'Tag Assignment');
+  if (t && dailySig(t.key)) gvTagIdxSig = dailySig(t.key);
+  try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ }
+}
+const gvTagApi = createGvTagApi({
+  target: () => {
+    const s = db.settings || {}, A = (s.gv && s.gv.assignment) || {};
+    const id = String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
+    return id ? { id, tab: A.tab || 'Tag Assignment', gid: /^\d+$/.test(String(A.gid || '')) ? String(A.gid) : '' } : null;
+  },
+  onChange: (st, reason) => {
+    console.log(`📦 GV stock API: ${st.n} rows (${Math.round(st.ms / 1000)} s, ${reason})`);
+    setTimeout(() => { gvTagApplied().catch((e) => console.warn('GV stock API apply:', e.message)); }, 1000);
+  }
+});
+async function gvTagApplied() {
+  const t = dailyTabs().find((x) => x.label === 'Tag Assignment');
+  const sig = gvTagApi.signature();
+  if (!t || !sig) return;
+  const now = Date.now(), prev = dailyVer.get(t.key);
+  dailyVer.set(t.key, { sig: sig.join('|'), changedAt: now, checkedAt: now, rows: Number(sig[0]), label: t.label, latest: '' });
+  const urls = [...cache.keys()].filter((u) => dailyKeyOfUrl(u) === t.key);
+  for (const u of urls) { await refreshCache(u); await yieldLoop(); }
+  const wait = 20 * 60e3 - (now - gvTagIndexAt);
+  if (wait <= 0) gvTagIndexBump();
+  else if (!gvTagIdxTimer) { gvTagIdxTimer = setTimeout(gvTagIndexBump, wait); gvTagIdxTimer.unref?.(); }
+}
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
 function dailyTabs() {
   const s = db.settings || {};
@@ -8393,6 +8428,7 @@ async function checkDailyVersions(reason) {
             }
           } catch { /* Google query below */ }
         }
+        if (!vals && t.label === 'Tag Assignment') vals = gvTagApi.signature();   // 📦 API table: row count + content hash (catches agent moves too)
         if (!vals) { try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); } }   // column galat ho to old tareeka
         const n = Number(String(vals[0] || '').replace(/[^\d.]/g, ''));
         if (!Number.isFinite(n) || !vals[0]) continue;
@@ -9647,7 +9683,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
@@ -19991,6 +20027,8 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; issueTimeBuild().catch(() => {}); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
+    setTimeout(() => gvTagApi.refresh('boot').catch(() => {}), 25e3).unref?.();
+    setInterval(() => gvTagApi.refresh('5 min').catch(() => {}), 5 * 60e3).unref();
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
