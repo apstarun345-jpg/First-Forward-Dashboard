@@ -9158,3 +9158,24 @@ html body .age-tbl thead .age-csv:hover { background: rgba(255,255,255,.32) !imp
 .kd-more > :not(summary) { margin-left: 12px; margin-right: 12px; }
 html[data-theme="dark"] .kd-more { background: #0f172a; border-color: #334155; }
 html[data-theme="dark"] .kd-more > summary { color: #bfdbfe; }
+
+/* 🧩 v3.125.716 — TL summary segment tiles (inside the Stock + Agents boxes; compact so the boxes do not grow) */
+.msp-seg { display: grid; gap: 4px; margin-top: 6px; }
+.msp-seg-st { display: grid; gap: 3px; padding: 4px 5px; border-radius: 8px; background: rgba(15, 23, 42, .035); }
+.msp-seg-h { all: unset; cursor: pointer; font-size: 11.5px; color: #334155; line-height: 1.3; }
+.msp-seg-h b { color: #0f172a; }
+.msp-seg-h:hover { color: #1d4ed8; text-decoration: underline; }
+.msp-seg-cls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+.msp-seg-c, .msp-seg-a { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 2px 5px; border-radius: 6px; background: #fff; border: 1px solid #e2e8f0; border-left: 3px solid var(--npci-c, #94a3b8); min-width: 0; }
+.msp-seg-c small, .msp-seg-a small { font-size: 9.5px; font-weight: 700; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: .02em; }
+.msp-seg-c b, .msp-seg-a b { font-size: 12.5px; color: #0f172a; line-height: 1.15; }
+.msp-seg-c:hover, .msp-seg-a:hover { border-color: #2563eb; box-shadow: 0 1px 4px rgba(37, 99, 235, .18); }
+.msp-seg-c[data-vc="vc4"] { --npci-c: var(--npci-4, #7c3aed); } .msp-seg-c[data-vc="vc5"] { --npci-c: var(--npci-5, #f97316); }
+.msp-seg-c[data-vc="vc6"] { --npci-c: var(--npci-6, #eab308); } .msp-seg-c[data-vc="vc7"] { --npci-c: var(--npci-7, #16a34a); }
+.msp-seg-c[data-vc="vc12"] { --npci-c: var(--npci-12, #db2777); } .msp-seg-c.tot { --npci-c: #1e3a8a; background: #eff6ff; }
+.msp-seg-ag { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.msp-seg-a.k-active { --npci-c: #16a34a; } .msp-seg-a.k-inMonth { --npci-c: #f59e0b; } .msp-seg-a.k-in2 { --npci-c: #dc2626; }
+.msp-seg-a.k-in3 { --npci-c: #334155; } .msp-seg-a.k-holders { --npci-c: #0284c7; } .msp-seg-a.k-noStock { --npci-c: #94a3b8; } .msp-seg-a.k-noMtd { --npci-c: #64748b; }
+.msp-seg-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.msp-seg-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+@media (max-width: 640px) { .msp-seg-cls { grid-template-columns: repeat(3, minmax(0, 1fr)); } .msp-seg-ag { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

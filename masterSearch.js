@@ -2394,7 +2394,10 @@ FF.pages = FF.pages || {};
       const teamStockHolders = teamRows.filter((a) => num(a.stockTotal) > 0).length;
       const teamTop3 = teamRows.filter((a) => num(a.cur) > 0)
         .slice().sort((a, b) => num(b.cur) - num(a.cur)).slice(0, 3);
-      const agentSummarySub = teamRows.length
+      const segX = isTl && teamRows.length ? teamSegments(pr, ch, m) : null;
+      const agentSummarySub = segX
+        ? `${segAgentsHtml(segX)}${teamTop3.length ? `<span class="msp-agent-top">🏆 Top: ${teamTop3.map((a) => `${esc(a.name)} ${U.fmt(a.cur)}`).join(' · ')}</span>` : ''}<span class="msp-mini-tail">Click a number → agents · click the box → full list</span>`
+        : teamRows.length
         ? `<span class="msp-agent-stats"><span class="msp-agent-stat good">🟢 Active MTD ${U.fmt(teamActive)}</span><span class="msp-agent-stat muted">⚪ No MTD issuance ${U.fmt(teamNoMtd)}</span><span class="msp-agent-stat stock">📦 Stock holders ${U.fmt(teamStockHolders)}</span></span>${teamTop3.length ? `<span class="msp-agent-top">🏆 Top: ${teamTop3.map((a) => `${esc(a.name)} ${U.fmt(a.cur)}`).join(' · ')}</span>` : ''}<span class="msp-mini-tail">Click → complete agent list with stock and issuance</span>`
         : 'click → agents list (with stock · issuance)';
       const tlName = (pr.tl && pr.tl.name) || '';
@@ -2516,7 +2519,7 @@ FF.pages = FF.pages || {};
           <p class="dim small">${isTl ? 'TL + all agents combined' : `This agent only${tlName && !pr.direct ? ` · TL ${esc(tlName)}` : ''}`}${pr.partial ? ' · <span class="badge amber">⏳ loading…</span>' : ''}</p></div>
           <div class="card-right">${ch === 'gv' ? GVC.chip({ kind: isTl ? 'gv_tl' : 'gv_agent', sub: pr.id, id: pr.id, channel: 'gv' }) : ''}${prioChip(worst === 'None' ? prioEff : worst)}</div></div>
         <div class="card-body"><div class="mp-kpis msp-kpis msp-uni">
-          ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · apna'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Run-rate ${U.fmt(c.rate, true)}/day ke hisaab se">⏳ ~${U.fmt(Math.round(c.cover))} din</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}`, spec('stock'))}
+          ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · apna'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Run-rate ${U.fmt(c.rate, true)}/day ke hisaab se">⏳ ~${U.fmt(Math.round(c.cover))} din</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}${segX ? segStockHtml(segX) : ''}`, spec('stock'))}
           ${isTl
     ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
     : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
@@ -3238,6 +3241,106 @@ FF.pages = FF.pages || {};
       box.querySelectorAll('.rc-tile').forEach((x) => x.setAttribute('aria-expanded', 'false'));
       box.querySelectorAll('[data-rc-panel]').forEach((p) => { p.hidden = true; });
       if (open) { b.setAttribute('aria-expanded', 'true'); const p = box.querySelector(`[data-rc-panel="${CSS.escape(k)}"]`); if (p) p.hidden = false; }
+    }, true);
+  }
+  /* 🧩 v3.125.716 — TL summary: small clickable segment tiles inside the 📦 Stock and 🧑‍💼 Agents boxes.
+     Stock: inactive-agents stock / active-agents stock, class-wise (VC4 · VC5 · VC6 · VC7 · VC12 · Total).
+     Agents: Active MTD · Inactive this month · Inactive 2 months · Inactive 3+ months · Stock holders · No stock · All no MTD.
+     Every number opens the agent list (with stock + issuance); stock ones also download the tag-level stock rows. */
+  const SEG = new Map(); let segSeq = 0;
+  const SEG_CLS = ['VC4', 'VC5', 'VC6', 'VC7', 'VC12'];
+  const segClsOf = (k) => { const t = String(k || '').toUpperCase().replace(/\s+/g, ''); return /^\d+$/.test(t) ? `VC${t}` : t; };
+  function teamSegments(pr, ch, m) {
+    const team = (Array.isArray(pr.agents) ? pr.agents : []).filter((a) => a && !a.isSelf);
+    const nId = (v) => String(v || '').trim().toUpperCase().replace(/^0+/, '');
+    const nNm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    // last month with issuance, per agent (from the month-wise issuance the page already has)
+    const lastYm = new Map();
+    const note = (id, nm, ym, n) => { if (!ym || !(Number(n) > 0)) return; for (const k of [id ? `#${nId(id)}` : '', nm ? `n:${nNm(nm)}` : ''].filter(Boolean)) { if (!lastYm.has(k) || lastYm.get(k) < ym) lastYm.set(k, ym); } };
+    try {
+      if (ch === 'gv') ((FF.gv && FF.gv.issuanceRows && FF.gv.issuanceRows()) || []).forEach((r) => note(r.agentId, r.agentName, r.ym, r.n == null ? 1 : r.n));
+      else ((FF.store && FF.store.get && FF.store.get('agentClass')) || []).forEach((r) => { if (r.channel !== 'GV Partner') note(r.agentId, r.name, r.ym, r.n); });
+    } catch { /* optional */ }
+    const cur = m.cur || U.reportYm(), last = m.last || U.prevMonthKey(cur), last2 = U.prevMonthKey(last);
+    const lastOf = (a) => { const x = (a.id && lastYm.get(`#${nId(a.id)}`)) || lastYm.get(`n:${nNm(a.name)}`) || ''; return x; };
+    const N = (v) => Number(v) || 0;
+    const rows = team.map((a) => {
+      const cs = {}; let tot = 0;
+      Object.entries(a.classStock || {}).forEach(([k, v]) => { const c = segClsOf(k), n = N(v); if (!n) return; cs[c] = (cs[c] || 0) + n; tot += n; });
+      const stockTotal = N(a.stockTotal) || tot;
+      const ly = N(a.cur) > 0 ? cur : N(a.last) > 0 ? last : lastOf(a);
+      return { a, cs, stockTotal, cur: N(a.cur), last: N(a.last), ly };
+    });
+    const g = {
+      active: rows.filter((r) => r.cur > 0),
+      inMonth: rows.filter((r) => !r.cur && r.last > 0),
+      in2: rows.filter((r) => !r.cur && !r.last && r.ly === last2),
+      in3: rows.filter((r) => !r.cur && !r.last && r.ly !== last2),
+      holders: rows.filter((r) => r.stockTotal > 0),
+      noStock: rows.filter((r) => !r.stockTotal),
+      noMtd: rows.filter((r) => !r.cur)
+    };
+    const token = `s${++segSeq}`;
+    SEG.set(token, { ch, tl: pr.name, tlId: pr.id || '', stockTlId: pr.stockTlId || pr.id || '', g, months: { cur, last, last2 } });
+    if (SEG.size > 40) SEG.delete(SEG.keys().next().value);
+    return { token, g };
+  }
+  const segStock = (list) => { const o = { total: 0 }; SEG_CLS.forEach((c) => { o[c] = 0; }); list.forEach((r) => { o.total += r.stockTotal; SEG_CLS.forEach((c) => { o[c] += r.cs[c] || 0; }); }); return o; };
+  function segStockHtml(seg) {
+    const line = (key, icon, label) => {
+      const list = seg.g[key], st = segStock(list);
+      return `<div class="msp-seg-st"><button type="button" class="msp-seg-h" data-mseg="${seg.token}|${key}|stock" title="Agents + their stock · tag download">${icon} ${label} <b>${U.fmt(list.length)}</b> agents · <b>${U.fmt(st.total)}</b> tags</button><div class="msp-seg-cls">${SEG_CLS.map((c) => `<button type="button" class="msp-seg-c" data-vc="${c.toLowerCase()}" data-mseg="${seg.token}|${key}|stock|${c}" title="${label} · ${c} stock"><small>${c}</small><b>${U.fmt(st[c])}</b></button>`).join('')}<button type="button" class="msp-seg-c tot" data-mseg="${seg.token}|${key}|stock" title="${label} · all stock"><small>Total</small><b>${U.fmt(st.total)}</b></button></div></div>`;
+    };
+    return `<div class="msp-seg">${line('noMtd', '😴', 'Inactive agents')}${line('active', '🟢', 'Active agents')}</div>`;
+  }
+  const SEG_LABEL = { active: '🟢 Active MTD', inMonth: '🟠 Inactive this month', in2: '🔴 Inactive 2 months', in3: '⚫ Inactive 3+ months', holders: '📦 Stock holders', noStock: '🚫 No stock', noMtd: '⚪ All no MTD' };
+  function segAgentsHtml(seg) {
+    return `<div class="msp-seg msp-seg-ag">${Object.keys(SEG_LABEL).map((k) => `<button type="button" class="msp-seg-a k-${k}" data-mseg="${seg.token}|${k}" title="${SEG_LABEL[k].replace(/^\S+\s/, '')} · click = agent list"><small>${SEG_LABEL[k]}</small><b>${U.fmt(seg.g[k].length)}</b></button>`).join('')}</div>`;
+  }
+  async function openSeg(token, key, mode, cls) {
+    const seg = SEG.get(token); if (!seg || !FF.app || !FF.app.openDrawer) return;
+    let list = seg.g[key] || [];
+    if (mode === 'stock') list = list.filter((r) => r.stockTotal > 0 && (!cls || (r.cs[cls] || 0) > 0));
+    const label = (mode === 'stock' ? { noMtd: '😴 Inactive agents', active: '🟢 Active agents' }[key] || SEG_LABEL[key] : SEG_LABEL[key]) + (mode === 'stock' ? ` · stock${cls ? ` ${cls}` : ''}` : '');
+    const ymL = (ym) => { try { return ym ? U.labelYM(ym, true) : '—'; } catch { return ym || '—'; } };
+    const head = ['Agent', 'Agent ID', `MTD ${ymL(seg.months.cur)}`, `Last month ${ymL(seg.months.last)}`, 'Last active month', ...SEG_CLS, 'Other', 'Stock total'];
+    const data = list.slice().sort((a, b) => b.stockTotal - a.stockTotal || b.cur - a.cur).map((r) => { const known = SEG_CLS.reduce((t, c) => t + (r.cs[c] || 0), 0); return [r.a.name, r.a.id || '', r.cur, r.last, r.ly || '', ...SEG_CLS.map((c) => r.cs[c] || 0), Math.max(0, r.stockTotal - known), r.stockTotal]; });
+    const st = segStock(list);
+    const chips = `<div class="msp-seg-sum">${SEG_CLS.map((c) => `<span class="badge-vc ${c.toLowerCase()}">${c} ${U.fmt(st[c])}</span>`).join(' ')} <b>Total ${U.fmt(st.total)}</b> · ${U.fmt(list.length)} agents</div>`;
+    const table = data.length ? `<div class="table-wrap"><table class="table"><thead><tr>${head.map((h, i) => `<th${i >= 2 && i !== 4 ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((r) => `<tr>${r.map((v, i) => `<td${i >= 2 && i !== 4 ? ' class="num"' : ''}>${i >= 2 && i !== 4 ? U.fmt(v) : esc(i === 4 ? ymL(v) : v)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr class="row-total"><td colspan="2"><b>Total</b></td><td class="num"><b>${U.fmt(list.reduce((t, r) => t + r.cur, 0))}</b></td><td class="num"><b>${U.fmt(list.reduce((t, r) => t + r.last, 0))}</b></td><td></td>${SEG_CLS.map((c) => `<td class="num"><b>${U.fmt(st[c])}</b></td>`).join('')}<td class="num"><b>${U.fmt(Math.max(0, st.total - SEG_CLS.reduce((t, c) => t + st[c], 0)))}</b></td><td class="num"><b>${U.fmt(st.total)}</b></td></tr></tfoot></table></div>` : '<div class="empty">No agents in this group</div>';
+    const btns = `<div class="msp-seg-btns"><button type="button" class="btn small" data-seg-csv="1">⬇ Agent list CSV</button>${mode === 'stock' || key === 'holders' ? `<button type="button" class="btn small primary" data-seg-tags="1">⬇ Tag-level stock CSV${cls ? ` (${cls})` : ''}</button>` : ''}<span class="dim small" data-seg-msg></span></div>`;
+    const fname = (x) => `${U.slug(seg.tl || 'tl')}-${U.slug(label.replace(/^\W+/, ''))}-${x}-${U.stamp()}.csv`;
+    FF.app.openDrawer({ kicker: `${seg.ch === 'gv' ? 'GV Partner' : 'First Forward'} · TL ${esc(seg.tl)}`, title: label, sub: `${U.fmt(list.length)} agents (TL own stock not included)`, body: `${chips}${btns}${table}`, wide: true });
+    const lastOf = (sel) => { const all = document.querySelectorAll(sel); return all.length ? all[all.length - 1] : null; };
+    const csvBtn = lastOf('[data-seg-csv]'), root = (csvBtn && csvBtn.closest('.msp-seg-btns')) || document; if (csvBtn) csvBtn.onclick = () => U.downloadCsv(fname('agents'), head, data.map((r) => r.map((v, i) => (i === 4 ? ymL(v) : v))));
+    const tagBtn = lastOf('[data-seg-tags]');
+    if (tagBtn) tagBtn.onclick = async () => {
+      const msg = root.querySelector('[data-seg-msg]'); tagBtn.disabled = true; if (msg) msg.textContent = 'Loading tag rows…';
+      try {
+        const kind = seg.ch === 'gv' ? 'gv-stock' : 'ff-stock';
+        const got = await FF.kpiDetail.stockRows(kind, { src: seg.ch, scope: 'stock', tl: seg.tl, tlName: seg.tl, tlId: seg.ch === 'gv' ? seg.stockTlId : '' });
+        if (!got || !Array.isArray(got.rows)) throw new Error('No stock rows');
+        const h = got.header.map((x) => String(x || ''));
+        const iId = h.findIndex((x) => /agent[_ ]?id/i.test(x)), iNm = h.findIndex((x) => /agent[_ ]?name|^agent$/i.test(x)), iCls = h.findIndex((x) => /class/i.test(x));
+        const ids = new Set(list.map((r) => String(r.a.id || '').trim().toUpperCase()).filter(Boolean)), names = new Set(list.map((r) => String(r.a.name || '').trim().toLowerCase()));
+        const rows = got.rows.filter((row) => {
+          const id = iId >= 0 ? String(row[iId] || '').trim().toUpperCase() : '', nm = iNm >= 0 ? String(row[iNm] || '').trim().toLowerCase() : '';
+          if (!((id && ids.has(id)) || (nm && names.has(nm)))) return false;
+          return !cls || iCls < 0 || segClsOf(row[iCls]) === cls;
+        });
+        U.downloadCsv(fname('tags'), h, rows);
+        if (msg) msg.textContent = `${U.fmt(rows.length)} tag rows downloaded`;
+      } catch (err) { if (msg) msg.textContent = `Could not load the tag rows: ${String(err && err.message || err).slice(0, 80)}`; }
+      finally { tagBtn.disabled = false; }
+    };
+  }
+  if (typeof document !== 'undefined' && !window.__msegBound) {
+    window.__msegBound = true;
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest && e.target.closest('[data-mseg]'); if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      const [token, key, mode, cls] = String(b.dataset.mseg || '').split('|');
+      openSeg(token, key, mode || '', cls || '').catch((err) => console.warn('segment', err));
     }, true);
   }
   const clsKnown = (map, keys) => keys.some((k) => Number(map && map[k]) > 0);

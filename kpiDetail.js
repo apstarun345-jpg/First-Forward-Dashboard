@@ -1928,5 +1928,5 @@ ${reconciliationNote}
 
   /** ⬇ v214 — Master Search full report: kisi bhi spec + period ki tag-level issuance rows (drawer state ko chhede bina). */
   function rawRowsFor(spec, p) { return loadRaw({ ...spec, _pre: true }, p); }
-  FF.kpiDetail = { open, rawRowsFor, RAW_HEAD, specFrom, registerList, normYm, resetHistory, _infer: inferSpec, _rowMatchesSpec: rowMatchesSpec, _stockDetail: stockDetail, _peopleDetail: peopleDetail, _issuanceDetail: issuanceDetail, _agentDetail: agentDetail, _limits: SOFT };
+  FF.kpiDetail = { open, rawRowsFor, stockRows: (kind, spec) => loadStockSheetRows(kind, spec), RAW_HEAD, specFrom, registerList, normYm, resetHistory, _infer: inferSpec, _rowMatchesSpec: rowMatchesSpec, _stockDetail: stockDetail, _peopleDetail: peopleDetail, _issuanceDetail: issuanceDetail, _agentDetail: agentDetail, _limits: SOFT };
 })(window.FF);
