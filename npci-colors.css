@@ -42,3 +42,7 @@ html body .ua-kpi-card .kpi-icon { color: var(--ua-accent, #4f46e5) !important; 
 /* v3.125.411 — table cell VC16 (kaala): text safed (pehle dark text kaale par chhup jata tha) */
 html body td.npci-cell[data-vc="vc16"], html body th.npci-cell[data-vc="vc16"] { color: #f9fafb !important; background-color: #1f2937; background-image: none; }
 html[data-theme="dark"] body td.npci-cell[data-vc="vc16"], html[data-theme="dark"] body th.npci-cell[data-vc="vc16"] { color: #e5e7eb !important; background-color: #000; }
+
+/* v3.125.709 — KPI detail tag-level rows: class cell = NPCI chip + NPCI colour bar */
+html body .kd-tbl td.kd-cls-td { box-shadow: inset 4px 0 0 var(--npci-c, transparent); }
+html body .kd-tbl td.kd-cls-td .badge-vc { font-size: 11px; }

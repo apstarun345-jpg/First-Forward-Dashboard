@@ -13,6 +13,12 @@
 
 const HEADERS = ['VEHICLE_CLASS', 'TAG_ID', 'SERIAL_NUMBER', 'TAG_STATUS', 'AGENT_ID', 'AGENT_NAME', 'SUPERVISOR_ID', 'SUPERVISOR_NAME'];
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+// Columns after H are not row data in the sheet (I–L = a separate VLOOKUP helper list; the old "GV unique ID/name" mapping points
+// there, M does not even exist) → answered as empty columns, so EVERY Tag Assignment query can come from the API.
+const SHEET_EXTRA = ['ID', 'Name', 'TL ID', 'TL Name'];
+const letterIdx = (L) => { let n = 0; for (const ch of L) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+const idxLetter = (i) => { let s = ''; i += 1; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+const headOf = (i) => (i < 8 ? HEADERS[i] : (SHEET_EXTRA[i - 8] || ''));
 const INTERN = [true, false, false, true, true, true, true, true];   // columns with many repeats → one shared string
 const MAX_LATE_MS = 25 * 60e3;         // older than (refresh gap + this) → stop answering, Google takes over
 const MIN_RATIO = 0.5;
@@ -157,9 +163,9 @@ function createGvTagApi(opts) {
     const expect = (t) => { if (!peek() || peek().t !== t) throw new Unsupported(`expected ${t}`); return next(); };
     const col = () => {
       const t = next(); if (!t || t.t !== 'id') throw new Unsupported('column');
-      const L = t.v.toUpperCase(); const ix = LETTERS.indexOf(L);
-      if (ix < 0) throw new Unsupported(`column ${L}`);       // I–L and others → Google
-      return ix;
+      const L = t.v.toUpperCase();
+      if (!/^[A-Z]{1,2}$/.test(L)) throw new Unsupported(`column ${L}`);
+      return letterIdx(L);
     };
     // expression item: col | fn(col)
     const item = () => {
@@ -174,10 +180,10 @@ function createGvTagApi(opts) {
     const ast = { select: null, where: null, group: null, order: null, limit: null, offset: 0, labels: new Map() };
     if (isKw('select')) {
       p++;
-      if (peek() && peek().t === '*') throw new Unsupported('select *');
-      ast.select = [item()];
-      while (peek() && peek().t === ',') { p++; ast.select.push(item()); }
-    } else throw new Unsupported('no select');
+      if (peek() && peek().t === '*') { p++; ast.select = LETTERS.map((_, c) => ({ fn: '', c, agg: false })); }
+      else ast.select = [item()];
+      while (ast.select.length && peek() && peek().t === ',') { p++; ast.select.push(item()); }
+    } else ast.select = LETTERS.map((_, c) => ({ fn: '', c, agg: false }));   // no select = the whole tab (A–H)
     const operand = () => {
       const t = peek();
       if (!t) throw new Unsupported('operand');
@@ -225,14 +231,14 @@ function createGvTagApi(opts) {
     return ast;
   }
   const likeRe = (s) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')}$`, 's');
-  function compileWhere(e, cols) {
+  function compileWhere(e, colArr) {
     if (!e) return null;
-    if (e.and) { const a = compileWhere(e.and[0], cols), b = compileWhere(e.and[1], cols); return (r) => a(r) && b(r); }
-    if (e.or) { const a = compileWhere(e.or[0], cols), b = compileWhere(e.or[1], cols); return (r) => a(r) || b(r); }
-    if (e.not) { const a = compileWhere(e.not, cols); return (r) => !a(r); }
+    if (e.and) { const a = compileWhere(e.and[0], colArr), b = compileWhere(e.and[1], colArr); return (r) => a(r) && b(r); }
+    if (e.or) { const a = compileWhere(e.or[0], colArr), b = compileWhere(e.or[1], colArr); return (r) => a(r) || b(r); }
+    if (e.not) { const a = compileWhere(e.not, colArr); return (r) => !a(r); }
     const val = (x) => {
       if ('lit' in x) { const v = x.lit; return () => v; }
-      const arr = cols[x.c];
+      const arr = colArr(x.c);
       if (x.fn === 'lower') return (r) => { const v = arr[r]; return v === '' ? null : v.toLowerCase(); };
       if (x.fn === 'upper') return (r) => { const v = arr[r]; return v === '' ? null : v.toUpperCase(); };
       return (r) => { const v = arr[r]; return v === '' ? null : v; };
@@ -253,13 +259,14 @@ function createGvTagApi(opts) {
   const cmpStr = (x, y) => (x === y ? 0 : x === null ? -1 : y === null ? 1 : x < y ? -1 : 1);
 
   function run(ast) {
-    const st = state.store, cols = st.cols, n = st.n;
-    const w = compileWhere(ast.where, cols);
+    const st = state.store, n = st.n;
+    const colArr = (c) => (c < 8 ? st.cols[c] : (st.empty || (st.empty = new Array(n).fill(''))));
+    const w = compileWhere(ast.where, colArr);
     const sel = ast.select;
-    const label = (it) => ast.labels.get(`${it.fn}|${it.c}`) ?? (it.fn ? (it.agg ? `${it.fn} ${HEADERS[it.c]}` : `${it.fn}(${HEADERS[it.c]})`) : HEADERS[it.c]);
-    const colsOut = sel.map((it) => ({ id: it.fn ? `${it.fn}-${LETTERS[it.c]}` : LETTERS[it.c], label: label(it), type: it.fn === 'count' ? 'number' : 'string' }));
+    const label = (it) => ast.labels.get(`${it.fn}|${it.c}`) ?? (it.fn ? (it.agg ? `${it.fn} ${headOf(it.c)}` : `${it.fn}(${headOf(it.c)})`) : headOf(it.c));
+    const colsOut = sel.map((it) => ({ id: it.fn ? `${it.fn}-${idxLetter(it.c)}` : idxLetter(it.c), label: label(it), type: it.fn === 'count' ? 'number' : 'string' }));
     const cell = (v) => (v === null || v === '' ? null : { v });
-    const plain = (it, r) => { const v = cols[it.c][r]; if (v === '') return null; return it.fn === 'lower' ? v.toLowerCase() : it.fn === 'upper' ? v.toUpperCase() : v; };
+    const plain = (it, r) => { const v = colArr(it.c)[r]; if (v === '') return null; return it.fn === 'lower' ? v.toLowerCase() : it.fn === 'upper' ? v.toUpperCase() : v; };
     let rows;
     const hasAgg = sel.some((x) => x.agg);
     if (ast.group || hasAgg) {
@@ -269,12 +276,12 @@ function createGvTagApi(opts) {
       const groups = new Map();
       for (let r = 0; r < n; r++) {
         if (w && !w(r)) continue;
-        const keyVals = g.map((c) => cols[c][r]);
+        const keyVals = g.map((c) => colArr(c)[r]);
         const k = keyVals.join('\u0001');
         let gr = groups.get(k);
         if (!gr) { gr = { keyVals, acc: aggs.map((a) => (a.fn === 'count' ? 0 : null)) }; groups.set(k, gr); }
         for (let i = 0; i < aggs.length; i++) {
-          const v = cols[aggs[i].c][r]; if (v === '') continue;
+          const v = colArr(aggs[i].c)[r]; if (v === '') continue;
           const fn = aggs[i].fn;
           if (fn === 'count') gr.acc[i]++;
           else if (fn === 'max') { if (gr.acc[i] === null || v > gr.acc[i]) gr.acc[i] = v; }

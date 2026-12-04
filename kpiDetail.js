@@ -1266,11 +1266,18 @@ ${reconciliationNote}
     const bcCols = [];
     header.forEach((h, i) => { if (/barcode|serial/i.test(String(h || ''))) bcCols.push(i); });
     const show = rows.slice(0, 800);
-    const cell = (v, i) => esc(bcCols.includes(i) ? U.barcode(v) : (v || ''));
+    // 🎨 v3.125.709 — class column in NPCI FASTag colours (VC4 violet · VC5 orange · VC6 yellow · VC7 green · VC12 pink · VC16 black …)
+    const clsCols = [];
+    header.forEach((h, i) => { if (/^(vehicle[_ ]?class|class|cls|vclass|tag[_ ]?class)$/i.test(String(h || '').trim())) clsCols.push(i); });
+    const vcKey = (v) => { const t = String(v || '').toUpperCase().replace(/\s+/g, ''); const m = /^(?:VC|CLASS)?(4|5\+|5|6|7|12|15|16|20)$/.exec(t); return m ? (m[1] === '5+' ? 'vc5p' : `vc${m[1]}`) : ''; };
+    const cell = (v, i) => {
+      if (clsCols.includes(i)) { const k = vcKey(v); if (k) return `<span class="badge-vc ${k}" data-vc="${k}">${esc(/^\d/.test(String(v)) ? `VC${v}` : v)}</span>`; }
+      return esc(bcCols.includes(i) ? U.barcode(v) : (v || ''));
+    };
     return `<section class="kd-sec"><h4>📄 ${esc(title)} — <span class="dim">${U.fmt(rows.length)} rows (${esc(note)})</span></h4>
       <div class="btn-row">${FF.auth.can('export') ? '<button class="btn small" data-kd-sheetrows-xlsx>⬇ Excel (all rows)</button><button class="btn small" data-kd-sheetrows-csv>⬇ CSV</button>' : ''}<span class="dim small">These rows come directly from the sheet tab${rows.length > show.length ? ` · pehli ${U.fmt(show.length)} shown` : ''}.</span></div>
       <div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${show.map((r) => `<tr>${r.map((v, i) => `<td>${cell(v, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${header.length}" class="empty">No rows found.</td></tr>`}</tbody></table></div></section>`;
+      <tbody>${show.map((r) => `<tr>${r.map((v, i) => `<td${clsCols.includes(i) && vcKey(v) ? ` class="kd-cls-td" style="--npci-c:var(--npci-${vcKey(v).slice(2)})"` : ''}>${cell(v, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${header.length}" class="empty">No rows found.</td></tr>`}</tbody></table></div></section>`;
   }
   /** FF StockDataa / GV Tag Assignment ki tag-level rows (spec ke agent/tl/cls filter ke saath). */
   // ⚡ v3.125.665 — INSTANT stock rows: the server keeps every in-stock tag (StockDataa + GV Tag Assignment) in its saved stock index
