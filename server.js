@@ -5291,7 +5291,7 @@ function stockSnapRecorder() {
     finish() { return new Promise((resolve, reject) => { if (dead) return reject(new Error('dropped')); gz.on('end', () => resolve(Buffer.concat(bufs))); gz.end(); }); }
   };
 }
-const stockSnapVerSig = () => { try { return dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTagIdxSig ? gvTagIdxSig : dailySig(t.key))).join('|'); } catch { return ''; } };
+const stockSnapVerSig = () => { try { return dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTaApiOn() ? 'api' : dailySig(t.key))).join('|'); } catch { return ''; } };
 function stockSnapSave(gz) { const run = durChain.then(() => stockSnapSaveInner(gz)); durChain = run.catch(() => false); return run; }   // v3.125.675 — queued with the other durable saves
 async function stockSnapSaveInner(gz) {
   const meta = { v: 2, kind: 'stock', at: Date.now(), key: stockAgeKey(), ver: stockSnapVerSig(), bytes: gz.length };
@@ -5379,7 +5379,7 @@ const stockAgeKey = () => JSON.stringify([db.settings.sheetId, db.settings.gvShe
 function startStockAgeBuild(key) {
   if (stockAgeState.promise && stockAgeState.key === key) return stockAgeState.promise;
   stockAgeState.key = key;
-  try { stockAgeState.verSig = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTagIdxSig ? gvTagIdxSig : dailySig(t.key))).join('|'); } catch { /* optional */ }
+  try { stockAgeState.verSig = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTaApiOn() ? 'api' : dailySig(t.key))).join('|'); } catch { /* optional */ }
   stockAgeState.startedAt = Date.now();
   // 🧠 v3.125.109 — old index + naya scan saath = 470 MB+ → memory guard restart → boot par phir rebuild (6 Nov loop).
   // Memory zyada ho to scan se pehle old index chhod do (beech me requests "pending"; fail par /tmp snapshot wapas).
@@ -5716,7 +5716,7 @@ async function stockAgeIndex(fresh) {
   if (have && !fresh) {
     const partial = !!(have.errors && Object.keys(have.errors).length);
     // v3.125.101 — stock sheets ka version pata ho to sirf badalne par (max 26 h); warna old 30-min TTL
-    const vs = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTagIdxSig ? gvTagIdxSig : dailySig(t.key))).join('|');   // 📦 GV API: index follows at most every 20 min
+    const vs = dailyTabs().filter((t) => t.label !== 'EIR').map((t) => (t.label === 'Tag Assignment' && gvTaApiOn() ? 'api' : dailySig(t.key))).join('|');   // 📦 GV API on: GV stock moves do NOT rebuild the index (that rebuild re-reads FF StockDataa and crashed the server); see gvTagIndexBump
     const verKnown = vs && !vs.split('|').some((x) => !x);
     if (verKnown && String(stockAgeState.verSig || '').split('|').some((x) => !x)) stockAgeState.verSig = vs;   // index version pata hone se pehle bana tha — dobara mat banao
     const due = ((verKnown ? (stockAgeState.verSig !== vs || Date.now() - stockAgeState.at >= DAILY_MAX_MS) : Date.now() - stockAgeState.at >= (stockAgeState.verSig ? DAILY_MAX_MS : STOCK_AGE_TTL)) && Date.now() >= (stockAgeState.retryAt || 0)) || (partial && Date.now() >= stockAgeState.retryAt) || stockAgeState.at < forceRefreshAt;
@@ -8368,12 +8368,16 @@ let dailyCheckRunning = null, forceRefreshAt = 0;
 // 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
 // rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
 const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600];
-let gvTagIndexAt = 0, gvTagIdxSig = '', gvTagIdxTimer = null;
+let gvTagIndexAt = Date.now();
+// 📦 v3.125.713 — the stock index (Barcode Checker, stock ageing, Tag Needs) used to be REBUILT every time the GV stock API brought new data —
+// right after every restart too. That rebuild re-reads all of FF StockDataa from Google: heap 76 → 255 MB → memory crash → restart → again.
+// Now GV stock moves never mark the index stale; it is refreshed at most every 3 hours, only while memory is low.
+function gvTaApiOn() { try { return !!gvTagApi.status().enabled; } catch { return false; } }
 function gvTagIndexBump() {
-  gvTagIdxTimer = null; gvTagIndexAt = Date.now();
-  const t = dailyTabs().find((x) => x.label === 'Tag Assignment');
-  if (t && dailySig(t.key)) gvTagIdxSig = dailySig(t.key);
-  try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ }
+  if (Date.now() - gvTagIndexAt < 3 * 3600e3) return;
+  if (rssMB() > 320 || bootSafeMode() || stockAgeState.promise) return;   // later, when memory is low
+  gvTagIndexAt = Date.now();
+  try { stockAgeIndex(true).catch(() => {}); } catch { /* optional */ }
 }
 const gvTagApi = createGvTagApi({
   everyMs: () => { const v = Number(db && db.settings && db.settings.gvStockApiEverySec); return (GV_STOCK_API_ALLOWED.includes(v) ? v : 1800) * 1000; },
@@ -8441,7 +8445,7 @@ function makeFfMirror(label) {
       get: () => { const all = db.settings.mirrorShapes || (db.settings.mirrorShapes = {}); return all[label] || (all[label] = {}); },
       save: () => ffShapesSave()
     },
-    canBuild: () => rssMB() < 400 && !bootSafeMode(),
+    canBuild: () => rssMB() < 320 && process.uptime() > 600 && !bootSafeMode(),
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
   });
 }
@@ -8449,7 +8453,7 @@ const FF_MIRRORS = { EIR: makeFfMirror('EIR'), StockDataa: makeFfMirror('StockDa
 const ffMirrors = () => (process.env.FF_INSTANT_COPY === 'off' ? [] : Object.values(FF_MIRRORS));
 function ffMirrorVerifyLater(url, body) {
   if (process.env.FF_INSTANT_COPY === 'off') return;
-  setImmediate(() => { if (rssMB() > 420) return; for (const m of Object.values(FF_MIRRORS)) m.verify(url, body, parseGvizServer); });
+  setImmediate(() => { if (rssMB() > 350) return; for (const m of Object.values(FF_MIRRORS)) m.verify(url, body, parseGvizServer); });
 }
 let ffMirrorBusy = false;
 async function ffMirrorTick(reason) {
@@ -8459,7 +8463,7 @@ async function ffMirrorTick(reason) {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
       if (m.current()) continue;
-      if (rssMB() >= 400) { console.warn(`⚡ ${label} copy waiting: memory ${rssMB()} MB`); break; }
+      if (rssMB() >= 320 || process.uptime() < 600 || bootSafeMode()) break;   // only when the server is calm
       await m.build(reason);
       try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
     }
@@ -8473,9 +8477,7 @@ async function gvTagApplied() {
   dailyVer.set(t.key, { sig: sig.join('|'), changedAt: now, checkedAt: now, rows: Number(sig[0]), label: t.label, latest: '' });
   const urls = [...cache.keys()].filter((u) => dailyKeyOfUrl(u) === t.key);
   for (const u of urls) { await refreshCache(u); await yieldLoop(); }
-  const wait = 20 * 60e3 - (now - gvTagIndexAt);
-  if (wait <= 0) gvTagIndexBump();
-  else if (!gvTagIdxTimer) { gvTagIdxTimer = setTimeout(gvTagIndexBump, wait); gvTagIdxTimer.unref?.(); }
+  gvTagIndexBump();
 }
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
 function dailyTabs() {
@@ -20182,10 +20184,10 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; issueTimeBuild().catch(() => {}); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
-    setTimeout(() => gvTagApi.refresh('boot').catch(() => {}), 25e3).unref?.();
+    setTimeout(() => { if (rssMB() < 350) gvTagApi.refresh('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { ffMirrorTick('check').catch(() => {}); }, 5 * 60e3).unref();
-    setInterval(() => { try { const j = gvTagApi.tick(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if (process.uptime() < 240 || rssMB() > 380 || bootSafeMode()) return; const j = gvTagApi.tick(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
