@@ -3294,8 +3294,9 @@ FF.pages = FF.pages || {};
     return `<div class="msp-seg">${line('noMtd', '😴', 'Inactive agents')}${line('active', '🟢', 'Active agents')}</div>`;
   }
   const SEG_LABEL = { active: '🟢 Active MTD', inMonth: '🟠 Inactive this month', in2: '🔴 Inactive 2 months', in3: '⚫ Inactive 3+ months', holders: '📦 Stock holders', noStock: '🚫 No stock', noMtd: '⚪ All no MTD' };
+  const SEG_SHORT = { active: '🟢 Active MTD', inMonth: '🟠 Inactive 1M', in2: '🔴 Inactive 2M', in3: '⚫ Inactive 3M+', holders: '📦 Stock', noStock: '🚫 No stock', noMtd: '⚪ No MTD' };
   function segAgentsHtml(seg) {
-    return `<div class="msp-seg msp-seg-ag">${Object.keys(SEG_LABEL).map((k) => `<button type="button" class="msp-seg-a k-${k}" data-mseg="${seg.token}|${k}" title="${SEG_LABEL[k].replace(/^\S+\s/, '')} · click = agent list"><small>${SEG_LABEL[k]}</small><b>${U.fmt(seg.g[k].length)}</b></button>`).join('')}</div>`;
+    return `<div class="msp-seg msp-seg-ag">${Object.keys(SEG_LABEL).map((k) => `<button type="button" class="msp-seg-a k-${k}" data-mseg="${seg.token}|${k}" title="${SEG_LABEL[k].replace(/^\S+\s/, '')} · click = agent list"><small>${SEG_SHORT[k]}</small><b>${U.fmt(seg.g[k].length)}</b></button>`).join('')}</div>`;
   }
   async function openSeg(token, key, mode, cls) {
     const seg = SEG.get(token); if (!seg || !FF.app || !FF.app.openDrawer) return;
@@ -3310,7 +3311,7 @@ FF.pages = FF.pages || {};
     const table = data.length ? `<div class="table-wrap"><table class="table"><thead><tr>${head.map((h, i) => `<th${i >= 2 && i !== 4 ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((r) => `<tr>${r.map((v, i) => `<td${i >= 2 && i !== 4 ? ' class="num"' : ''}>${i >= 2 && i !== 4 ? U.fmt(v) : esc(i === 4 ? ymL(v) : v)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr class="row-total"><td colspan="2"><b>Total</b></td><td class="num"><b>${U.fmt(list.reduce((t, r) => t + r.cur, 0))}</b></td><td class="num"><b>${U.fmt(list.reduce((t, r) => t + r.last, 0))}</b></td><td></td>${SEG_CLS.map((c) => `<td class="num"><b>${U.fmt(st[c])}</b></td>`).join('')}<td class="num"><b>${U.fmt(Math.max(0, st.total - SEG_CLS.reduce((t, c) => t + st[c], 0)))}</b></td><td class="num"><b>${U.fmt(st.total)}</b></td></tr></tfoot></table></div>` : '<div class="empty">No agents in this group</div>';
     const btns = `<div class="msp-seg-btns"><button type="button" class="btn small" data-seg-csv="1">⬇ Agent list CSV</button>${mode === 'stock' || key === 'holders' ? `<button type="button" class="btn small primary" data-seg-tags="1">⬇ Tag-level stock CSV${cls ? ` (${cls})` : ''}</button>` : ''}<span class="dim small" data-seg-msg></span></div>`;
     const fname = (x) => `${U.slug(seg.tl || 'tl')}-${U.slug(label.replace(/^\W+/, ''))}-${x}-${U.stamp()}.csv`;
-    FF.app.openDrawer({ kicker: `${seg.ch === 'gv' ? 'GV Partner' : 'First Forward'} · TL ${esc(seg.tl)}`, title: label, sub: `${U.fmt(list.length)} agents (TL own stock not included)`, body: `${chips}${btns}${table}`, wide: true });
+    FF.app.openDrawer({ kicker: `${seg.ch === 'gv' ? 'GV Partner' : 'First Forward'} · TL ${esc(seg.tl)}`, title: label, sub: `${U.fmt(list.length)} agents (TL own stock not included)`, body: `${chips}${btns}${table}`, wide: true, age: false });
     const lastOf = (sel) => { const all = document.querySelectorAll(sel); return all.length ? all[all.length - 1] : null; };
     const csvBtn = lastOf('[data-seg-csv]'), root = (csvBtn && csvBtn.closest('.msp-seg-btns')) || document; if (csvBtn) csvBtn.onclick = () => U.downloadCsv(fname('agents'), head, data.map((r) => r.map((v, i) => (i === 4 ? ymL(v) : v))));
     const tagBtn = lastOf('[data-seg-tags]');
