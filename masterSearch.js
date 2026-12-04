@@ -2394,7 +2394,7 @@ FF.pages = FF.pages || {};
       const teamStockHolders = teamRows.filter((a) => num(a.stockTotal) > 0).length;
       const teamTop3 = teamRows.filter((a) => num(a.cur) > 0)
         .slice().sort((a, b) => num(b.cur) - num(a.cur)).slice(0, 3);
-      const segX = isTl && teamRows.length ? teamSegments(pr, ch, m) : null;
+      const segX = isTl ? teamSegments(pr, ch, m, t) : null;
       const agentSummarySub = segX
         ? `${segAgentsHtml(segX)}${teamTop3.length ? `<span class="msp-agent-top">🏆 Top: ${teamTop3.map((a) => `${esc(a.name)} ${U.fmt(a.cur)}`).join(' · ')}</span>` : ''}<span class="msp-mini-tail">Click a number → agents · click the box → full list</span>`
         : teamRows.length
@@ -3250,8 +3250,12 @@ FF.pages = FF.pages || {};
   const SEG = new Map(); let segSeq = 0;
   const SEG_CLS = ['VC4', 'VC5', 'VC6', 'VC7', 'VC12'];
   const segClsOf = (k) => { const t = String(k || '').toUpperCase().replace(/\s+/g, ''); return /^\d+$/.test(t) ? `VC${t}` : t; };
-  function teamSegments(pr, ch, m) {
+  function teamSegments(pr, ch, m, tt) {
+    // v3.125.719 — the TL is counted too (own issuance + own stock): an active TL is "Active", its own stock is in the stock rows
     const team = (Array.isArray(pr.agents) ? pr.agents : []).filter((a) => a && !a.isSelf);
+    const self = pr.selfAgent || null;
+    if (self) team.unshift({ ...self, isTl: true });
+    else if (Number(pr.totals && pr.totals.curTotal) >= 0 && pr.tlStock && pr.tlStock.own) team.unshift({ name: pr.name, id: pr.id, isTl: true, cur: 0, last: 0, classStock: {}, stockTotal: Number(pr.tlStock.own.total) || 0 });
     const nId = (v) => String(v || '').trim().toUpperCase().replace(/^0+/, '');
     const nNm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
     // last month with issuance, per agent (from the month-wise issuance the page already has)
@@ -3264,6 +3268,15 @@ FF.pages = FF.pages || {};
     const cur = m.cur || U.reportYm(), last = m.last || U.prevMonthKey(cur), last2 = U.prevMonthKey(last);
     const lastOf = (a) => { const x = (a.id && lastYm.get(`#${nId(a.id)}`)) || lastYm.get(`n:${nNm(a.name)}`) || ''; return x; };
     const N = (v) => Number(v) || 0;
+    const N0 = (v) => Number(v) || 0;
+    const tlRow = team.find((a) => a.isTl);
+    if (tlRow) {
+      const agentsCur = team.filter((a) => !a.isTl).reduce((t, a) => t + N0(a.cur), 0), agentsLast = team.filter((a) => !a.isTl).reduce((t, a) => t + N0(a.last), 0);
+      // TL's own issuance = the TL total shown on the page (TL + agents) minus what the agents issued
+      const T = tt || pr.totals || {}, tCur = N0(T.curTotal), tLast = N0(T.lastTotal);
+      if (!N0(tlRow.cur) && tCur > agentsCur) tlRow.cur = tCur - agentsCur;
+      if (!N0(tlRow.last) && tLast > agentsLast) tlRow.last = tLast - agentsLast;
+    }
     const rows = team.map((a) => {
       const cs = {}; let tot = 0;
       Object.entries(a.classStock || {}).forEach(([k, v]) => { const c = segClsOf(k), n = N(v); if (!n) return; cs[c] = (cs[c] || 0) + n; tot += n; });
@@ -3305,13 +3318,13 @@ FF.pages = FF.pages || {};
     const label = (mode === 'stock' ? { noMtd: '😴 Inactive agents', active: '🟢 Active agents' }[key] || SEG_LABEL[key] : SEG_LABEL[key]) + (mode === 'stock' ? ` · stock${cls ? ` ${cls}` : ''}` : '');
     const ymL = (ym) => { try { return ym ? U.labelYM(ym, true) : '—'; } catch { return ym || '—'; } };
     const head = ['Agent', 'Agent ID', `MTD ${ymL(seg.months.cur)}`, `Last month ${ymL(seg.months.last)}`, 'Last active month', ...SEG_CLS, 'Other', 'Stock total'];
-    const data = list.slice().sort((a, b) => b.stockTotal - a.stockTotal || b.cur - a.cur).map((r) => { const known = SEG_CLS.reduce((t, c) => t + (r.cs[c] || 0), 0); return [r.a.name, r.a.id || '', r.cur, r.last, r.ly || '', ...SEG_CLS.map((c) => r.cs[c] || 0), Math.max(0, r.stockTotal - known), r.stockTotal]; });
+    const data = list.slice().sort((a, b) => (b.a.isTl ? 1 : 0) - (a.a.isTl ? 1 : 0) || b.stockTotal - a.stockTotal || b.cur - a.cur).map((r) => { const known = SEG_CLS.reduce((t, c) => t + (r.cs[c] || 0), 0); return [r.a.isTl ? `${r.a.name} (TL)` : r.a.name, r.a.id || '', r.cur, r.last, r.ly || '', ...SEG_CLS.map((c) => r.cs[c] || 0), Math.max(0, r.stockTotal - known), r.stockTotal]; });
     const st = segStock(list);
     const chips = `<div class="msp-seg-sum">${SEG_CLS.map((c) => `<span class="badge-vc ${c.toLowerCase()}">${c} ${U.fmt(st[c])}</span>`).join(' ')} <b>Total ${U.fmt(st.total)}</b> · ${U.fmt(list.length)} agents</div>`;
     const table = data.length ? `<div class="table-wrap"><table class="table"><thead><tr>${head.map((h, i) => `<th${i >= 2 && i !== 4 ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((r) => `<tr>${r.map((v, i) => `<td${i >= 2 && i !== 4 ? ' class="num"' : ''}>${i >= 2 && i !== 4 ? U.fmt(v) : esc(i === 4 ? ymL(v) : v)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr class="row-total"><td colspan="2"><b>Total</b></td><td class="num"><b>${U.fmt(list.reduce((t, r) => t + r.cur, 0))}</b></td><td class="num"><b>${U.fmt(list.reduce((t, r) => t + r.last, 0))}</b></td><td></td>${SEG_CLS.map((c) => `<td class="num"><b>${U.fmt(st[c])}</b></td>`).join('')}<td class="num"><b>${U.fmt(Math.max(0, st.total - SEG_CLS.reduce((t, c) => t + st[c], 0)))}</b></td><td class="num"><b>${U.fmt(st.total)}</b></td></tr></tfoot></table></div>` : '<div class="empty">No agents in this group</div>';
     const btns = `<div class="msp-seg-btns"><button type="button" class="btn small" data-seg-csv="1">⬇ Agent list CSV</button>${mode === 'stock' || key === 'holders' ? `<button type="button" class="btn small primary" data-seg-tags="1">⬇ Tag-level stock CSV${cls ? ` (${cls})` : ''}</button>` : ''}<span class="dim small" data-seg-msg></span></div>`;
     const fname = (x) => `${U.slug(seg.tl || 'tl')}-${U.slug(label.replace(/^\W+/, ''))}-${x}-${U.stamp()}.csv`;
-    FF.app.openDrawer({ kicker: `${seg.ch === 'gv' ? 'GV Partner' : 'First Forward'} · TL ${esc(seg.tl)}`, title: label, sub: `${U.fmt(list.length)} agents (TL own stock not included)`, body: `${chips}${btns}${table}`, wide: true, age: false });
+    FF.app.openDrawer({ kicker: `${seg.ch === 'gv' ? 'GV Partner' : 'First Forward'} · TL ${esc(seg.tl)}`, title: label, sub: `${U.fmt(list.length)} incl. the TL (own issuance + own stock)`, body: `${chips}${btns}${table}`, wide: true, age: false });
     const lastOf = (sel) => { const all = document.querySelectorAll(sel); return all.length ? all[all.length - 1] : null; };
     const csvBtn = lastOf('[data-seg-csv]'), root = (csvBtn && csvBtn.closest('.msp-seg-btns')) || document; if (csvBtn) csvBtn.onclick = () => U.downloadCsv(fname('agents'), head, data.map((r) => r.map((v, i) => (i === 4 ? ymL(v) : v))));
     const tagBtn = lastOf('[data-seg-tags]');
@@ -3324,9 +3337,11 @@ FF.pages = FF.pages || {};
         const h = got.header.map((x) => String(x || ''));
         const iId = h.findIndex((x) => /agent[_ ]?id/i.test(x)), iNm = h.findIndex((x) => /agent[_ ]?name|^agent$/i.test(x)), iCls = h.findIndex((x) => /class/i.test(x));
         const ids = new Set(list.map((r) => String(r.a.id || '').trim().toUpperCase()).filter(Boolean)), names = new Set(list.map((r) => String(r.a.name || '').trim().toLowerCase()));
+        const tlIn = list.some((r) => r.a.isTl), iTlId = h.findIndex((x) => /supervisor[_ ]?id|tl[_ ]?id/i.test(x));
         const rows = got.rows.filter((row) => {
           const id = iId >= 0 ? String(row[iId] || '').trim().toUpperCase() : '', nm = iNm >= 0 ? String(row[iNm] || '').trim().toLowerCase() : '';
           if (!((id && ids.has(id)) || (nm && names.has(nm)))) return false;
+          if (!tlIn && iTlId >= 0 && id && String(row[iTlId] || '').trim().toUpperCase() === id) return false;
           return !cls || iCls < 0 || segClsOf(row[iCls]) === cls;
         });
         U.downloadCsv(fname('tags'), h, rows);
