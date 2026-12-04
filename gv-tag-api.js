@@ -14,7 +14,7 @@
 const HEADERS = ['VEHICLE_CLASS', 'TAG_ID', 'SERIAL_NUMBER', 'TAG_STATUS', 'AGENT_ID', 'AGENT_NAME', 'SUPERVISOR_ID', 'SUPERVISOR_NAME'];
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const INTERN = [true, false, false, true, true, true, true, true];   // columns with many repeats → one shared string
-const MAX_AGE_MS = 25 * 60e3;          // older than this → stop answering, Google takes over
+const MAX_LATE_MS = 25 * 60e3;         // older than (refresh gap + this) → stop answering, Google takes over
 const MIN_RATIO = 0.5;
 
 class Unsupported extends Error {}
@@ -118,7 +118,14 @@ function createGvTagApi(opts) {
     return state.running;
   }
 
-  const active = () => !!(state.store && Date.now() - state.store.at < MAX_AGE_MS);
+  const everyMs = () => { const v = typeof o.everyMs === 'function' ? Number(o.everyMs()) : 0; return v > 0 ? v : 30 * 60e3; };
+  const active = () => !!(state.store && Date.now() - state.store.at < everyMs() + MAX_LATE_MS);
+  /** Called every minute: fetch again once the configured gap (Settings → GV stock API) has passed. */
+  const tick = () => {
+    if (!state.lastTryAt) return refresh('first');
+    const gap = state.lastErr ? Math.min(everyMs(), 5 * 60e3) : everyMs();   // a failed read is retried after 5 min
+    return Date.now() - state.lastTryAt >= gap ? refresh(`every ${Math.round(everyMs() / 60e3)} min`) : null;
+  };
 
   /* ---------- Google Visualization query subset ---------- */
   const KW = new Set(['select', 'where', 'group', 'by', 'order', 'limit', 'offset', 'label', 'format', 'options', 'pivot', 'and', 'or', 'not', 'is', 'null', 'contains', 'starts', 'ends', 'with', 'matches', 'like', 'asc', 'desc', 'true', 'false']);
@@ -323,13 +330,13 @@ function createGvTagApi(opts) {
   function status() {
     const s = state.store;
     return {
-      enabled: enabled(), active: active(), rows: s ? s.n : 0, ageSec: s ? Math.round((Date.now() - s.at) / 1000) : null,
+      enabled: enabled(), active: active(), everyMin: Math.round(everyMs() / 60e3), rows: s ? s.n : 0, ageSec: s ? Math.round((Date.now() - s.at) / 1000) : null,
       fetchSec: s ? Math.round(s.ms / 1000) : null, served: state.served, toGoogle: state.fallbacks, lastToGoogle: state.lastFallback, error: state.lastErr
     };
   }
   const signature = () => (active() ? [String(state.store.n), state.store.hash] : null);
 
-  return { refresh, answer, active, status, signature, _parse: parse, _run: run, _state: state };
+  return { refresh, tick, answer, active, status, signature, _parse: parse, _run: run, _state: state };
 }
 
 export { createGvTagApi };

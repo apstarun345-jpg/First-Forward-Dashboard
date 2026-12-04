@@ -1294,6 +1294,12 @@ FF.pages = FF.pages || {};
           ${field('Refresh gap', `<select class="input" data-path="gvLiveEverySec">${[[60, '1 min (default)'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']].map(([v, l]) => `<option value="${v}" ${Number(settings.gvLiveEverySec || 60) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'After saving, both the server and Home will run at this gap')}
         </div>
         ${saveBar('gvLiveEverySec')}`)}
+      ${section('📦 GV stock API — kitni der me aaye', `
+        <p class="dim small">GV ka <b>stock (Tag Assignment API se)</b> how often the server fetches it again. Every page that shows GV stock uses it. A bigger gap = less load on the API and the server; the API takes about 1–2 min per read.</p>
+        <div class="form-grid">
+          ${field('Refresh gap', `<select class="input" data-path="gvStockApiEverySec">${[[300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min (default)'], [3600, '60 min']].map(([v, l]) => `<option value="${v}" ${Number(settings.gvStockApiEverySec || 1800) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'After saving, the server uses this gap from the next minute')}
+        </div>
+        ${saveBar('gvStockApiEverySec')}`)}
       ${section('🎯 GV CCH → Class mapping <span class="dim">(Admin controls)</span>', `
         <p class="dim small">GV Master ke <b>CCH / CCH_CLASS (Column G)</b> ke exact values ko yahan vehicle group me map. <b>VC5</b> ka matlab site ka Commercial bucket <b>VC5+</b> . For a blank group the existing VCLASS/CLASS fallback is used.</p>
         <div class="form-grid">

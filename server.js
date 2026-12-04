@@ -332,6 +332,7 @@ const DEFAULT_SETTINGS = {
     }
   },
   gvClassCch: { enabled: true, source: 'cch', groups: { VC4: [], VC20: [], VC5: [] } },
+  gvStockApiEverySec: 1800,   // 📦 GV stock (Tag Assignment API) kitni der me naya aaye: 300 / 600 / 900 / 1800 / 3600 sec (Settings → GV)
   gvLiveEverySec: 1800,   // 🟩 GV live (aaj ka) data GV API se kitni der me aaye (default 30 min): 60 / 120 / 300 / 600 / 900 / 1800 sec (Settings → GV)
   tvcGroups: [{ tvc: '4', cch: ['VC4', 'VC20'] }, { tvc: '5', cch: ['VC5', 'VC9'] }, { tvc: '6', cch: ['VC8', 'VC11'] }, { tvc: '7', cch: ['VC7', 'VC10'] }, { tvc: '12', cch: ['VC12', 'VC13', 'VC14'] }, { tvc: '16', cch: ['VC16', 'VC17'] }],   // v3.87 — TVC → CCH classes (Tag Request class grid)
   // v3.90 — GV agent / TL commission box (Master search + profile): sheet link, tab, columns sab Settings se badal sakte ho.
@@ -8332,6 +8333,7 @@ const dailyVer = new Map();           // `${sheetId}|${tab}` → { sig, changedA
 let dailyCheckRunning = null, forceRefreshAt = 0;
 // 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
 // rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
+const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600];
 let gvTagIndexAt = 0, gvTagIdxSig = '', gvTagIdxTimer = null;
 function gvTagIndexBump() {
   gvTagIdxTimer = null; gvTagIndexAt = Date.now();
@@ -8340,6 +8342,7 @@ function gvTagIndexBump() {
   try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ }
 }
 const gvTagApi = createGvTagApi({
+  everyMs: () => { const v = Number(db && db.settings && db.settings.gvStockApiEverySec); return (GV_STOCK_API_ALLOWED.includes(v) ? v : 1800) * 1000; },
   target: () => {
     const s = db.settings || {}, A = (s.gv && s.gv.assignment) || {};
     const id = String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -15953,6 +15956,11 @@ async function handleApi(req, res, url) {
         return { tvc, cch };
       }).filter((g) => g.tvc && g.cch.length && !seen.has(g.tvc) && seen.add(g.tvc));
     }
+    if (patch.gvStockApiEverySec !== undefined) {
+      const v = Math.round(Number(patch.gvStockApiEverySec));
+      if (!GV_STOCK_API_ALLOWED.includes(v)) throw new HttpError(400, 'GV stock API refresh: choose 5, 10, 15, 30 or 60 min.');
+      patch.gvStockApiEverySec = v;
+    }
     if (patch.gvLiveEverySec !== undefined) {
       const v = Math.round(Number(patch.gvLiveEverySec));
       if (!GV_LIVE_ALLOWED.includes(v)) throw new HttpError(400, 'GV live refresh: choose 1, 2, 5, 10, 15 or 30 min.');
@@ -20028,7 +20036,7 @@ async function start() {
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     setTimeout(() => gvTagApi.refresh('boot').catch(() => {}), 25e3).unref?.();
-    setInterval(() => gvTagApi.refresh('5 min').catch(() => {}), 5 * 60e3).unref();
+    setInterval(() => { try { const j = gvTagApi.tick(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
