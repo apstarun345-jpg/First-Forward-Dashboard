@@ -22,6 +22,7 @@ import path from 'node:path';
 import { en } from './enText.js';
 import * as payoutCore from './payout-core.js';
 import { createGvTagApi } from './gv-tag-api.js';
+import { createSheetMirror } from './sheet-mirror.js';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
@@ -1917,6 +1918,7 @@ function softTrim(opts) {
     try { if (typeof plGvMemo !== 'undefined' && plGvMemo.clear) plGvMemo.clear(); } catch { /* ignore */ }
     try { if (typeof plGvMemoInflight !== 'undefined' && plGvMemoInflight.clear) plGvMemoInflight.clear(); } catch { /* ignore */ }
     try { if (typeof comboSplitMemo !== 'undefined' && comboSplitMemo.clear) comboSplitMemo.clear(); } catch { /* ignore */ }
+    try { if (rssMB() >= MEM_CACHE_TRIM_MB && typeof FF_MIRRORS !== 'undefined') Object.values(FF_MIRRORS).forEach((m) => m.drop('memory high')); } catch { /* ignore */ }
     try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ }
     return true;
   }
@@ -2053,6 +2055,19 @@ function upstreamUrl(params) {
 async function fetchUpstream(url, opts) {
   // 📦 v3.125.706 — Tag Assignment (GV stock) queries come from the live API table, not Google (null → Google as before)
   try { const loc = gvTagApi.answer(url); if (loc) return loc; } catch { /* Google below */ }
+  // ⚡ v3.125.711 — FF EIR / StockDataa: proven query shapes come from the server copy (instant)
+  try { for (const m of ffMirrors()) { const loc = m.answer(url); if (loc) return loc; } } catch { /* Google below */ }
+  try {
+    const out = await fetchUpstreamGoogle(url, opts);
+    if (out && (out.rateLimited || out.status >= 500)) { for (const m of ffMirrors()) { const loc = m.rescue(url); if (loc) return loc; } }
+    return out;
+  } catch (err) {
+    // Google failed / too slow → a current server copy answers instead of an error
+    try { for (const m of ffMirrors()) { const loc = m.rescue(url); if (loc) { console.warn(`⚡ Google failed (${String(err && err.message || err).slice(0, 60)}) — answered from the server copy`); return loc; } } } catch { /* below */ }
+    throw err;
+  }
+}
+async function fetchUpstreamGoogle(url, opts) {
   await gvizAcquire(gvizPriority(url));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(5000, Number(opts && opts.timeoutMs) || UPSTREAM_TIMEOUT_MS));
@@ -2068,6 +2083,7 @@ async function fetchUpstream(url, opts) {
       return { status: 429, body, rateLimited: true, retryAfterMs };
     }
     if (response.ok) gvizGate.rateLimited = 0;   // safal read → streak reset
+    if (response.ok) ffMirrorVerifyLater(url, body);
     return { status: response.status, body };
   } finally { clearTimeout(timer); gvizRelease(); }
 }
@@ -6045,7 +6061,7 @@ async function ledgerPackSaveOnly() {
 //    The vault records every change at the moment it is saved; on boot, any tracked value that differs from the vault is put
 //    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
 const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
-const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy']);
+const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy']);
 const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
 let cfgVaultTimer = null;
@@ -8371,6 +8387,84 @@ const gvTagApi = createGvTagApi({
     setTimeout(() => { gvTagApplied().catch((e) => console.warn('GV stock API apply:', e.message)); }, 1000);
   }
 });
+// ⚡ v3.125.711 — FF INSTANT COPIES (EIR + StockDataa): read straight from the sheet with Apps Script (getValues, seconds — no Google
+// query engine), kept dictionary-encoded on the server, answer every PROVEN query shape at once. See sheet-mirror.js.
+let ffMirrorAS = null;
+function ffMirrorStore() {
+  if (ffMirrorAS) return ffMirrorAS;
+  const url0 = String(process.env.APPS_SCRIPT_URL || '').trim(), secret0 = String(process.env.APPS_SCRIPT_SECRET || '').trim();
+  if (!url0 || !secret0) return null;
+  ffMirrorAS = new AppsScriptStore({ url: url0, secret: secret0 });
+  ffMirrorAS.timeoutMs = 170000; ffMirrorAS.attempts = 2; ffMirrorAS.label = 'FF instant copy';
+  return ffMirrorAS;
+}
+const ffTabOf = (label) => { try { return dailyTabs().find((x) => x.label === label) || null; } catch { return null; } };
+function ffMirrorWanted(label) {
+  const s = db.settings || {}, saved = ((s.mirrorWant || {})[label]) || [];
+  const base = label === 'EIR' ? Object.entries({ ...(DEFAULT_SETTINGS.eir || {}), ...(s.eir || {}) }).filter(([k]) => !['gvMasterId', 'gvChannelTl'].includes(k)).map(([, v]) => v)
+    : ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', ...Object.values({ ...(DEFAULT_SETTINGS.stock || {}), ...(s.stock || {}) })];
+  return [...new Set([...base, ...saved].map((x) => String(x || '').toUpperCase()).filter((x) => /^[A-Z]{1,2}$/.test(x)))].slice(0, 40);
+}
+let ffShapesTimer = null;
+function ffShapesSave() { clearTimeout(ffShapesTimer); ffShapesTimer = setTimeout(() => { persist('settings').catch(() => {}); }, 60e3); ffShapesTimer.unref?.(); }
+function makeFfMirror(label) {
+  let headers = 1;
+  return createSheetMirror({
+    name: label,
+    target: () => { const t = ffTabOf(label); return t ? { id: t.id, tab: t.tab, gid: t.gid || '' } : null; },
+    sig: () => { const t = ffTabOf(label); return t ? dailySig(t.key) : ''; },
+    wantedCols: () => ffMirrorWanted(label),
+    probe: async () => {
+      const t = ffTabOf(label); if (!t) throw new Error(`${label} tab not configured`);
+      const saved = ((db.settings.mirrorProbe || {})[label]) || null;
+      if (saved && Date.now() - (saved.at || 0) < 20 * 3600e3) { headers = saved.parsedNumHeaders || 1; return saved; }
+      try {
+        const qp = new URLSearchParams({ id: t.id, tq: 'select * limit 1' }); if (t.gid) qp.set('gid', t.gid); else qp.set('sheet', t.tab);
+        const out = await fetchUpstreamGoogle(upstreamUrl(qp), { timeoutMs: 120000 });
+        if (out.status < 200 || out.status >= 300) throw new Error(`Google ${out.status}`);
+        const start = out.body.indexOf('{'), end = out.body.lastIndexOf('}');
+        const json = JSON.parse(out.body.slice(start, end + 1));
+        const table = json.table || {};
+        const pr = { at: Date.now(), parsedNumHeaders: Number(table.parsedNumHeaders) || 1, cols: (table.cols || []).map((c) => ({ id: c.id, label: c.label || '', type: c.type })) };
+        db.settings.mirrorProbe = { ...(db.settings.mirrorProbe || {}), [label]: pr }; ffShapesSave();
+        headers = pr.parsedNumHeaders; return pr;
+      } catch (err) { if (saved) { headers = saved.parsedNumHeaders || 1; return saved; } throw err; }
+    },
+    readCols: async (letters) => {
+      const t = ffTabOf(label), st = ffMirrorStore();
+      if (!st) throw new Error('Apps Script is not connected');
+      const out = await st.call('readrange', { spreadsheetId: t.id, tab: t.tab, startRow: headers + 1, columns: letters }, { timeoutMs: 170000, attempts: 2 });
+      if (!out || !Array.isArray(out.rows)) throw new Error('Apps Script read returned no rows');
+      return out.rows;
+    },
+    shapes: {
+      get: () => { const all = db.settings.mirrorShapes || (db.settings.mirrorShapes = {}); return all[label] || (all[label] = {}); },
+      save: () => ffShapesSave()
+    },
+    canBuild: () => rssMB() < 400 && !bootSafeMode(),
+    onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
+  });
+}
+const FF_MIRRORS = { EIR: makeFfMirror('EIR'), StockDataa: makeFfMirror('StockDataa') };
+const ffMirrors = () => (process.env.FF_INSTANT_COPY === 'off' ? [] : Object.values(FF_MIRRORS));
+function ffMirrorVerifyLater(url, body) {
+  if (process.env.FF_INSTANT_COPY === 'off') return;
+  setImmediate(() => { if (rssMB() > 420) return; for (const m of Object.values(FF_MIRRORS)) m.verify(url, body, parseGvizServer); });
+}
+let ffMirrorBusy = false;
+async function ffMirrorTick(reason) {
+  if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
+  ffMirrorBusy = true;
+  try {
+    for (const [label, m] of Object.entries(FF_MIRRORS)) {
+      const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
+      if (m.current()) continue;
+      if (rssMB() >= 400) { console.warn(`⚡ ${label} copy waiting: memory ${rssMB()} MB`); break; }
+      await m.build(reason);
+      try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+    }
+  } finally { ffMirrorBusy = false; }
+}
 async function gvTagApplied() {
   const t = dailyTabs().find((x) => x.label === 'Tag Assignment');
   const sig = gvTagApi.signature();
@@ -8466,6 +8560,7 @@ async function checkDailyVersions(reason) {
       } catch { /* agli baar */ }
     }
     if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR new data'), 30e3);
+    if (changed.some((t) => t.label === 'EIR' || t.label === 'StockDataa')) setTimeout(() => { ffMirrorTick('new data').catch(() => {}); }, 5e3);
     if (changed.length) {
       console.log(`🗓️ daily data arrived (${reason || 'check'}): ${changed.map((t) => `${t.label} → ${dailyVer.get(t.key).rows} rows (${dailyVer.get(t.key).sig})`).join(', ')}`);
       // us tab ki cached queries peeche se naye data se bhar do (pehla user old na dekhe)
@@ -9704,7 +9799,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status() }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
@@ -10006,9 +10101,18 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, started: true, key }, { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/data/versions' && method === 'GET') {
+    // ⚡ v3.125.711 — is this sheet served INSTANTLY from a server copy right now?
+    const instantOf = (label) => {
+      try {
+        if (label === 'Tag Assignment') { const g = gvTagApi.status(); return { kind: 'GV stock API', ready: !!g.active, rows: g.rows, at: g.ageSec != null ? new Date(Date.now() - g.ageSec * 1000).toISOString() : '', building: false, error: g.error || '', note: `every ${g.everyMin} min` }; }
+        const m = FF_MIRRORS[label]; if (!m) return null;
+        const x = m.status();
+        return { kind: 'server copy', ready: x.ready, rows: x.rows, at: x.builtAt, building: x.building, error: x.error, note: `${x.shapesOk} query types proven${x.shapesBad ? ` · ${x.shapesBad} stay on Google` : ''}` };
+      } catch { return null; }
+    };
     if (!user) throw new HttpError(401, 'Login required');
     const iso = (ms) => (ms ? new Date(ms).toISOString() : '');
-    const tabs = dailyTabs().map((t) => { const v = dailyVer.get(t.key) || {}; const sv = (db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key]) || {}; return { name: t.label, tab: t.tab, rows: v.rows ?? null, changedAt: iso(v.changedAt || sv.changedAt), checkedAt: iso(v.checkedAt), sig: v.sig || sv.sig || '', latest: v.latest || '' }; });
+    const tabs = dailyTabs().map((t) => { const v = dailyVer.get(t.key) || {}; const sv = (db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key]) || {}; return { name: t.label, tab: t.tab, rows: v.rows ?? null, changedAt: iso(v.changedAt || sv.changedAt), checkedAt: iso(v.checkedAt), sig: v.sig || sv.sig || '', latest: v.latest || '', instant: instantOf(t.label) }; });
     const sigOf = (label) => (tabs.find((t) => t.name === label) || {}).sig || '';
     const stockAt = stockAgeState.index ? (stockAgeState.at || 0) : 0;
     const out = {
@@ -20068,6 +20172,8 @@ async function start() {
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     setTimeout(() => gvTagApi.refresh('boot').catch(() => {}), 25e3).unref?.();
+    bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
+    setInterval(() => { ffMirrorTick('check').catch(() => {}); }, 5 * 60e3).unref();
     setInterval(() => { try { const j = gvTagApi.tick(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas

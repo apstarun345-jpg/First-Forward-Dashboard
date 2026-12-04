@@ -1613,9 +1613,17 @@ FF.pages = FF.pages || {};
     const btn = (key, sv) => (isAdmin && key ? `<button type="button" class="btn small${sv && !sv.ok ? ' primary' : ''}" data-dv-force="${esc(key)}" ${sv && sv.saving ? 'disabled' : ''}>💾 Force save</button>` : '<span class="dim">—</span>');
     const paint = (v) => {
       const saved = {}; (v.saved || []).forEach((x) => { saved[x.key] = x; });
-      const line = (label, arrived, rowsN, checked, key) => { const sv = key ? saved[key] : null; return `<tr><td>${label}</td><td>${arrived}</td><td class="num">${rowsN}</td><td>${checked}</td><td>${savedCell(sv)}</td><td>${btn(key, sv)}</td></tr>`; };
+      // ⚡ v3.125.711 — "Instant ready" = this sheet is answered from a server copy that belongs to the sheet's CURRENT data
+      const instantCell = (x) => {
+        if (!x) return '<span class="dim">—</span>';
+        const when = x.at ? esc(new Date(x.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) : '';
+        if (x.ready) return `<span class="dv-save ok">⚡ Instant ready</span> <small class="dim">${x.rows != null ? `${U.fmt(x.rows)} rows · ` : ''}${when}${x.note ? ` · ${esc(x.note)}` : ''}</small>`;
+        if (x.building) return '<span class="dv-save wait">⏳ Preparing instant copy…</span>';
+        return `<span class="dv-save bad">⏳ Not instant yet</span> <small class="dim">${x.error ? esc(String(x.error).slice(0, 70)) : 'from Google for now · retries every 5 min'}</small>`;
+      };
+      const line = (label, arrived, rowsN, checked, key, inst) => { const sv = key ? saved[key] : null; return `<tr><td>${label}</td><td>${arrived}</td><td class="num">${rowsN}</td><td>${checked}</td><td>${inst === undefined ? '<span class="dim">—</span>' : instantCell(inst)}</td><td>${savedCell(sv)}</td><td>${btn(key, sv)}</td></tr>`; };
       const rows = [
-        ...(v.sheets || []).map((x) => line(`📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small>`, t(x.changedAt), x.rows == null ? '—' : U.fmt(x.rows), t(x.checkedAt), SAVE_OF[x.name] || '')),
+        ...(v.sheets || []).map((x) => line(`📗 <b>${esc(x.name)}</b> <small class="dim">sheet</small>`, t(x.changedAt), x.rows == null ? '—' : U.fmt(x.rows), t(x.checkedAt), SAVE_OF[x.name] || '', x.instant || null)),
         ...(v.derived || []).map((x) => line(`⚙️ ${esc(x.name)} <small class="dim">${esc(x.basis || '')}</small>`, x.building ? '⏳ Building…' : /every 10 min|har 10 min/.test(x.basis || '') ? '<span class="dim">live · every 10 min</span>' : t(x.at), '—', '—', DER_SAVE(x.name))),
         ...((saved.tagneeds) ? [line('🔥 Tag Needs Agents <small class="dim">list</small>', '<span class="dim">—</span>', '—', '—', 'tagneeds')] : [])
       ].join('');
@@ -1624,8 +1632,8 @@ FF.pages = FF.pages || {};
       // changed — the old full repaint every 8 s shrank the page for a moment and made the scroll jump back up
       if (!el.querySelector('.dv-main')) { el.innerHTML = '<div class="dv-main"></div><div class="it-host"></div>'; mountIssueTime(el.querySelector('.it-host')); }
       const main = el.querySelector('.dv-main');
-      const html = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from · saved on the server</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server counts rows every ${esc(String(v.checkEveryMin || 10))} min and the site updates by itself as soon as new data arrives. <b>Saved on server</b> = kept in the durable store, so it shows instantly after any deploy or restart. Not saved → the server retries every 10 min until it is.</span></div><div class="btn-row"><span class="dv-save ${okN === all.length ? 'ok' : 'bad'}">${okN === all.length ? '✅' : '⚠'} ${okN}/${all.length} saved</span><button type="button" class="btn small" data-dv-reload>↻ Check again</button></div></div>
-        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+      const html = `<section class="card dv-card"><div class="card-head"><div><h3>🗓️ What time is the data on the site from · saved on the server</h3><span class="dim small">EIR · StockDataa · Tag Assignment change once a day — the server counts rows every ${esc(String(v.checkEveryMin || 10))} min and the site updates by itself as soon as new data arrives. <b>⚡ Instant</b> = pages get this sheet's data from a server copy of its current data (no Google wait); a query type is used only after it matched Google once. <b>Saved on server</b> = kept in the durable store, so it shows instantly after any deploy or restart. Not saved → the server retries every 10 min until it is.</span></div><div class="btn-row"><span class="dv-save ${okN === all.length ? 'ok' : 'bad'}">${okN === all.length ? '✅' : '⚠'} ${okN}/${all.length} saved</span><button type="button" class="btn small" data-dv-reload>↻ Check again</button></div></div>
+        <div class="table-wrap"><table class="tbl compact dv-tbl"><thead><tr><th>Data</th><th>New data arrived</th><th class="num">Rows</th><th>Last check</th><th>⚡ Instant</th><th>Saved on server</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
       if (html !== lastHtml) {
         const h0 = main.offsetHeight; if (h0) main.style.minHeight = `${h0}px`;   // keep the height while swapping → no scroll jump
         main.innerHTML = html; lastHtml = html;
