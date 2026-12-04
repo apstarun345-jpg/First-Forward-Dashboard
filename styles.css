@@ -9179,3 +9179,10 @@ html[data-theme="dark"] .kd-more > summary { color: #bfdbfe; }
 .msp-seg-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .msp-seg-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 @media (max-width: 640px) { .msp-seg-cls { grid-template-columns: repeat(3, minmax(0, 1fr)); } .msp-seg-ag { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* v3.125.717 — the box's own .mp-kpi b / small rules made the segment numbers big + on their own lines; keep the tiles compact */
+html body .mp-kpi .msp-seg b { display: block; font-size: 12.5px; font-weight: 800; margin: 0; line-height: 1.15; text-align: left; }
+html body .mp-kpi .msp-seg small { display: block; font-size: 9.5px; margin: 0; text-align: left; justify-content: flex-start; text-transform: none; }
+html body .mp-kpi .msp-seg-h { display: block; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .mp-kpi .msp-seg-h b { display: inline; font-size: 11.5px; margin: 0; }
+html body .mp-kpi .msp-seg-st { padding: 3px 4px; gap: 2px; }
+html body .mp-kpi .msp-seg { margin-top: 4px; gap: 3px; }
