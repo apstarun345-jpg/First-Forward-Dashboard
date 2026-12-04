@@ -13167,9 +13167,20 @@ async function handleApi(req, res, url) {
         throw new Error(msg);
       }
     }
-    const requestKey = 'trs|' + reqs.map((r) => `${r.id}:${(r.rows || []).map((x) => `${x.cls}${Number(x.approved) || 0}`).join('')}`).sort().join(',') + '|' + ch + (event === 'manual' ? '|m' + Math.floor(Date.now() / 6e5) : '');
-    let out;
-    try {
+    const baseKey = 'trs|' + reqs.map((r) => `${r.id}:${(r.rows || []).map((x) => `${x.cls}${Number(x.approved) || 0}`).join('')}`).sort().join(',') + '|' + ch;
+    let requestKey = baseKey;
+    // 🛡️ v3.125.712 — manual "📗 Sheet entry" after a FAILED auto push: the auto push may have written the rows even though it reported
+    // a failure (Google slow). The manual click used a DIFFERENT key, so the script could not see that → double entry.
+    // Now: first ask the script whether the auto push's key was already written; if yes → mark synced, write nothing.
+    let out = null;
+    if (event === 'manual') {
+      let seen = null;
+      if (store.__idem) { try { const st = await store.call('appendstatus', { requestKey: baseKey }, { attempts: 3, timeoutMs: 40e3 }); seen = !!(st && st.exists); } catch { seen = null; } }
+      if (seen !== true && reqs.some((r) => r.sheetSync && r.sheetSync.error)) { const v = await verifyTagRowsInSheet(targetId, tabName, positions, rows).catch(() => null); if (v === true) seen = true; }
+      if (seen === true) out = { tab: tabName, added: 0, verified: true, already: true };
+      else requestKey = `${baseKey}|m${Math.floor(Date.now() / 6e5)}`;
+    }
+    if (!out) try {
       // v3.125.626 — Code.gs v3.82+: stable requestKey → script khud duplicate rok deta hai, isliye retry bhi safe. Purane script par blind retry band.
       out = await store.call('appendrows', { tab: tabName, header, rows, requestKey, ...(positions ? { positions } : {}), ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 4, timeoutMs: 90e3, noRetryAmbiguous: !store.__idem });
     } catch (err) {
