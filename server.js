@@ -13150,6 +13150,38 @@ async function handleApi(req, res, url) {
     }
     if (!rows.length) { if (throwOnFail) throw new HttpError(400, 'No row was created for the sheet.'); return null; }
     const tabName = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests';
+    // 🛡️ v3.125.715 — NEVER the same row twice: read the sheet first; a row with the same date + agent ID + class + qty that is
+    // already in the sheet is not written again (a push can repeat after a server restart / slow Google, from any path).
+    let dupSkipped = 0;
+    try {
+      const hi = (re) => header.findIndex((h) => re.test(String(h || '')));
+      const iDate = hi(/^date$/i), iId = hi(/agent\s*id/i), iCls = hi(/class/i), iQty = hi(/qty|quantity/i);
+      if (positions && iDate >= 0 && iId >= 0 && iCls >= 0 && iQty >= 0) {
+        const colL = (n) => { let x = Number(n) + 1, o = ''; while (x > 0) { const m = (x - 1) % 26; o = String.fromCharCode(65 + m) + o; x = Math.floor((x - 1) / 26); } return o; };
+        const letters = [iDate, iId, iCls, iQty].map((i) => colL(positions[i]));
+        const got = await store.call('readrange', { tab: tabName, startRow: 2, columns: letters, ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 2, timeoutMs: 60e3 });
+        const norm = (v) => String(v == null ? '' : v).trim().toUpperCase().replace(/\.0+$/, '');
+        const keyOf = (d, id, c, q) => [d, id, c, q].map(norm).join('|');
+        const have = new Set((got && Array.isArray(got.rows) ? got.rows : []).filter((r) => norm(r[0]) && norm(r[1])).map((r) => keyOf(r[0], r[1], r[2], r[3])));
+        const isBlank = (r) => !r.some((c) => String(c == null ? '' : c).trim());
+        const kept = rows.filter((r) => { if (isBlank(r)) return true; const dup = have.has(keyOf(r[iDate], r[iId], r[iCls], r[iQty])); if (dup) dupSkipped++; return !dup; });
+        if (dupSkipped) {
+          // tidy spacers: no blank at the end, never two blanks in a row; keep one leading blank only if the original had one
+          const lead = isBlank(rows[0]);
+          const tidy = []; kept.forEach((r) => { if (isBlank(r) && (!tidy.length || isBlank(tidy[tidy.length - 1]))) return; tidy.push(r); });
+          while (tidy.length && isBlank(tidy[tidy.length - 1])) tidy.pop();
+          if (lead && tidy.length && !isBlank(tidy[0])) tidy.unshift(rows[0]);
+          rows.length = 0; rows.push(...tidy);
+          console.warn(`📗 tag sheet: ${dupSkipped} row(s) already in "${tabName}" — not written again`);
+        }
+      }
+    } catch (err) { console.warn('tag sheet duplicate check:', String(err && err.message || err).slice(0, 100)); }
+    if (dupSkipped && !rows.some((r) => r.some((c) => String(c == null ? '' : c).trim()))) {
+      // everything was already there → mark as synced, write nothing
+      const at = new Date().toISOString();
+      reqs.forEach((r) => { r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [ch]: true }; const pending = tagReqChannels(r).filter((c) => !r.sheetPartsDone[c] && tagSheetCfgFor(c).enabled); if (pending.length) return; r.sheetSync = { at, event, added: 0, tab: tabName, targetId, channel: ch, already: true }; delete r.sheetSyncHold; r.sheetApprovalSync = { ...r.sheetSync, event: 'approved' }; });
+      return { tab: tabName, added: 0, already: true };
+    }
     // v3.27 — sheetLink me ID diya ho to entry US ALAG SHEET me jaati hai (Apps Script openById
     // karta hai). Link khaali ho to old behaviour: script jis sheet se bandha hai usi me.
     if (positions) {
