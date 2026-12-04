@@ -1292,7 +1292,28 @@ ${reconciliationNote}
     STOCK_ROWS_MEMO.set(memoKey, { at: Date.now(), out });
     return out;
   }
+  // 📦 v3.125.708 — GV rows straight from the Tag Assignment API table on the server (instant + latest). Only columns A–H that
+  //    the API has; the class filter runs here (the sheet stores "VC4", not "4").
+  async function gvRowsFromApi(spec) {
+    const D = FF.data, A = FF.config.gv.assignment || {};
+    const okCol = (L) => /^[A-H]$/i.test(String(L || ''));
+    const cols = [...new Set([A.cls, A.tagId, A.serial, A.status, A.agentId, A.agentName, A.tlId, A.tlName].filter(okCol))];
+    if (cols.length < 4) return null;
+    const agent = U.clean(spec.agent), agentIdWanted = U.clean(spec.agentId);
+    const where = [];
+    if (agentIdWanted && okCol(A.agentId)) where.push(`${A.agentId} = ${D.lit(agentIdWanted)}`);
+    else if (agent && okCol(A.agentName)) where.push(`lower(${A.agentName}) = ${D.lit(agent.toLowerCase())}`);
+    if (spec.tlId && okCol(A.tlId)) where.push(`${A.tlId} = ${D.lit(spec.tlId)}`);
+    else if ((spec.tl || spec.tlName) && okCol(A.tlName)) where.push(`${A.tlName} = ${D.lit(spec.tl || spec.tlName)}`);
+    const t = await D.query(A.tab || 'Tag Assignment', `select ${cols.join(', ')}${where.length ? ` where ${where.join(' and ')}` : ''} limit 50000`, { headers: 1 });
+    const rawRows = D.textRows(t), si = cols.indexOf(A.status), ci = cols.indexOf(A.cls);
+    const want = spec.cls ? classKey(spec.cls) : '';
+    const isOut = (row) => si >= 0 && FF.gv && FF.gv.stockStatusKind && FF.gv.stockStatusKind(row[si]) === 'out';
+    const rows = rawRows.filter((row) => !isOut(row) && (!want || ci < 0 || classKey(row[ci]) === want));
+    return { header: t.cols.map((c) => c.label || c.id), rows, excludedOut: rawRows.filter(isOut).length, title: 'GV stock (Tag Assignment API · live)', fromApi: true };
+  }
   async function loadStockSheetRows(kind, spec) {
+    if (kind === 'gv-stock') { try { const api = await gvRowsFromApi(spec); if (api) return api; } catch (err) { console.warn('GV rows API → index fallback', err); } }
     try { const fast = await stockRowsFromIndex(kind, spec); if (fast) return fast; } catch (err) { console.warn('stock rows index → Google fallback', err); }
     const D = FF.data;
     const A = FF.config.gv.assignment || {};
@@ -1325,7 +1346,7 @@ ${reconciliationNote}
     try {
       const out = await loadStockSheetRows(kind, spec);
       state.sheetRows = out;
-      host.innerHTML = sheetRowsHtml(out.title, out.header, out.rows, out.fromIndex ? 'Instant from the saved stock index (refreshed from the sheets automatically) · in-stock rows only' : `Live from the Google Sheet · ${out.excludedOut ? `${U.fmt(out.excludedOut)} out-of-stock rows excluded` : 'in-stock rows only'}`);
+      host.innerHTML = sheetRowsHtml(out.title, out.header, out.rows, out.fromApi ? 'Live from the GV stock API · in-stock rows only' : out.fromIndex ? 'Instant from the saved stock index (refreshed from the sheets automatically) · in-stock rows only' : `Live from the Google Sheet · ${out.excludedOut ? `${U.fmt(out.excludedOut)} out-of-stock rows excluded` : 'in-stock rows only'}`);
     } catch (err) {
       host.innerHTML = U.errorBox(err);
     }
