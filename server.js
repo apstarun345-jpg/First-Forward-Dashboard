@@ -1936,7 +1936,22 @@ const bootQueue = createBackgroundQueue({ canRun: () => {
   try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
   return rssMB() <= 330;
 } });
-function bootQ(delay, name, fn) { const t = setTimeout(() => { bootQueue.enqueue(name, fn); }, delay); t.unref?.(); }
+function bootQ(delay, name, fn) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn); }, delay); t.unref?.(); }
+// 🔎 v3.125.710 — WHO uses the memory: open API requests + the running boot job + Google reads in flight, written to the log on every
+// memory warning and on every sudden heap jump (the crashes happened between two log lines, with no clue what was running).
+const ACTIVE_REQ = new Map(); let activeReqSeq = 0;
+function activeSummary() {
+  const now = Date.now();
+  const reqs = [...ACTIVE_REQ.values()].map((r) => `${r.p}${r.q ? `?${r.q}` : ''} ${Math.round((now - r.at) / 1000)}s`).slice(0, 8);
+  let boot = ''; try { boot = bootQueue.status().active || ''; } catch { /* optional */ }
+  let up = []; try { up = [...inflight.keys()].map((u) => { try { const x = new URL(u); return `${x.searchParams.get('sheet') || x.searchParams.get('gid') || ''}: ${String(x.searchParams.get('tq') || 'full tab').slice(0, 70)}`; } catch { return String(u).slice(0, 60); } }).slice(0, 5); } catch { /* optional */ }
+  return `requests [${reqs.join(' | ') || '—'}] · boot job [${boot || '—'}] · Google reads [${up.join(' | ') || '—'}]`;
+}
+// 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
+// optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
+const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
+const bootLoop = { at: Date.now(), safeUntil: 0 };
+const bootSafeMode = () => Date.now() < bootLoop.safeUntil;
 const memTimer = setInterval(() => {
   const mb = rssMB(), heap = heapMB();
   if (mb > memGuard.peakMB) memGuard.peakMB = mb;
@@ -1945,18 +1960,21 @@ const memTimer = setInterval(() => {
     memGuard.lastGcAt = Date.now();
     try { softTrim({ cacheAlways: true }); } catch { /* ignore */ }
     const after = rssMB();
-    console.warn(`🛡️ memory guard: RSS ${mb} MB → ${after} MB after GC + cache trim (${memBreakdown()}).`);
+    console.warn(`🛡️ memory guard: RSS ${mb} MB → ${after} MB after GC + cache trim (${memBreakdown()}) · ${activeSummary()}`);
     if (after < MEM_HARD_MB) return;
   }
   if (mb >= MEM_HARD_MB) {
-    console.error(`🛡️ memory guard: RSS ${mb} MB (${memBreakdown()}) ≥ ${MEM_HARD_MB} MB — clean restart (to avoid OOM / 502). Data is in durable storage.`);
+    console.error(`🛡️ memory guard: RSS ${mb} MB (${memBreakdown()}) ≥ ${MEM_HARD_MB} MB — clean restart (to avoid OOM / 502). Data is in durable storage. · ${activeSummary()}`);
     // pending durable saves (settings / personal links) restart me kho na jaayein — max 8 s flush, phir exit
     Promise.race([ (sheetsStore && sheetsStore.drain ? sheetsStore.drain() : Promise.resolve()).catch(() => {}), new Promise((r) => setTimeout(r, 8000)) ]).finally(() => process.exit(1));
   } else if ((heap >= MEM_HEAP_SOFT_MB || mb >= MEM_SOFT_MB + 40) && Date.now() - memGuard.lastSoftAt > 120000) {
     memGuard.lastSoftAt = Date.now(); memGuard.softCount++;
     const trimmed = softTrim();
-    console.warn(`🛡️ memory guard: ${trimmed ? 'gc + half of the gviz cache trimmed' : 'gc only (cache kept)'} — ${memBreakdown()}.`);
+    console.warn(`🛡️ memory guard: ${trimmed ? 'gc + half of the gviz cache trimmed' : 'gc only (cache kept)'} — ${memBreakdown()} · ${activeSummary()}`);
   }
+  // sudden jump (≥ 60 MB heap in 10 s) → log who is running right now
+  if (memGuard.lastHeap && heap - memGuard.lastHeap >= 60) console.warn(`📈 heap jump ${memGuard.lastHeap} → ${heap} MB (rss ${mb}) · ${activeSummary()}`);
+  memGuard.lastHeap = heap;
 }, 10000);
 if (memTimer.unref) memTimer.unref();
 const inflight = new Map(); // url → Promise
@@ -6027,7 +6045,7 @@ async function ledgerPackSaveOnly() {
 //    The vault records every change at the moment it is saved; on boot, any tracked value that differs from the vault is put
 //    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
 const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
-const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy']);
+const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy']);
 const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
 let cfgVaultTimer = null;
@@ -19542,6 +19560,13 @@ function bootResponse(res, status = 503) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname.startsWith('/api/')) {
+      const rid = ++activeReqSeq;
+      let q = ''; try { const sp = url.searchParams; q = sp.get('tq') ? `${sp.get('sheet') || sp.get('gid') || ''}:${String(sp.get('tq')).slice(0, 60)}` : ''; } catch { /* optional */ }
+      ACTIVE_REQ.set(rid, { p: url.pathname, q, at: Date.now() });
+      const done = () => ACTIVE_REQ.delete(rid);
+      res.on('close', done); res.on('finish', done);
+    }
     // 🛡️ v3.125.424 — 504 guard: koi /api/ jawab 45s me shuru na kare to proxy ke 504 se pehle hum 503 + retry hint de dete hain
     // (client FF.auth.api 503 par apne aap dobara try karta hai; server ka kaam peeche chalta rehta hai aur cache bharta hai).
     if (url.pathname.startsWith('/api/')) {
@@ -19972,6 +19997,13 @@ async function start() {
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
     { const t = setTimeout(() => { cfgVaultBoot().catch((e) => console.warn('config vault boot:', e.message)); }, 6e3); t.unref?.(); }
     { const t = setInterval(() => { if (Date.now() - BUNDLE.at > 4 * 60e3 && !BUNDLE.building) { BUNDLE.building = gvizBundleBuild().catch(() => BUNDLE.buf).finally(() => { BUNDLE.building = null; }); } }, 5 * 60e3); t.unref?.(); }   // ⚡ v3.125.700 — first-load bundle kept ready   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
+    // 🧯 v3.125.710 — crash-loop breaker: remember recent starts in the durable settings
+    try {
+      const now = Date.now(), recent = (Array.isArray(db.settings.bootTimes) ? db.settings.bootTimes : []).filter((t) => now - t < 30 * 60e3);
+      recent.push(now);
+      if (recent.length >= 3) { bootLoop.safeUntil = now + 20 * 60e3; console.warn(`🧯 safe mode for 20 min: ${recent.length} starts in the last 30 min — optional warm-up jobs skipped`); }
+      db.settings.bootTimes = recent.slice(-6); persist('settings').catch(() => {});
+    } catch { /* optional */ }
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
