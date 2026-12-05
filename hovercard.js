@@ -51,7 +51,17 @@
 
   /* ---------- find a name under the mouse ---------- */
   const HOOK = 'a[href*="masterSearch?q="],[data-tr-tlgo],[data-agent],[data-tl],[data-ms-tl-name],[data-mp-agent],[data-hc-name]';
+  // v3.125.724 — ONLY on the Tag Request page, ONLY on TL names (owner's choice); everything else is left alone.
+  const onTagRequest = () => /^#\/tagRequest/.test(location.hash || '');
   function hintOf(el) {
+    if (!onTagRequest() || !el || !el.closest) return null;
+    const tlA = el.closest('[data-tr-tlgo]');
+    if (!tlA) return null;
+    const nm = String(tlA.getAttribute('data-tr-tlgo') || tlA.textContent || '').trim();
+    if (!nm || nm.length > 60 || /^\d+$/.test(nm)) return null;
+    return { el: tlA, name: nm, id: '', ch: '', k: 'tl' };
+  }
+  function hintOfAnywhere(el) {   // kept for later (not used)
     if (!el || !el.closest || el.closest('.hc-card,input,textarea,select,.sidebar,nav,.topbar,.ms-panel,[data-hc-off]')) return null;
     const hook = el.closest(HOOK);
     if (hook) {
@@ -217,6 +227,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(false); });
 
   // admins: load the people index quietly once the page has settled, so plain-text names are recognised too
-  setTimeout(() => { if (isAdmin() && !touch()) needDeps().then(() => index()).catch(() => {}); }, 8000);
+  setTimeout(() => { if (isAdmin() && !touch() && onTagRequest()) needDeps().then(() => index()).catch(() => {}); }, 8000);
   FF.hoverCard = { _resolve: resolve, _hint: hintOf, _data: cardData, show: (name, opt) => show({ el: (opt && opt.el) || document.body, name, ...(opt || {}) }), hide };
 })(window.FF);
