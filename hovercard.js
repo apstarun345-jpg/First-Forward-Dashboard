@@ -73,11 +73,17 @@
   }
 
   /* ---------- profile → card data ---------- */
+  const FULL = new Map();   // full profiles (with class-wise stock), 5 min
   function profileOf(person) {
     const MP = FF.masterProfile; if (!MP) return null;
-    try { const q = MP.quick && MP.quick(person); if (q && q.found !== false && q.totals) return q; } catch { /* below */ }
-    try { const b = MP.buildNow && MP.buildNow(person); if (b) return b; } catch { /* below */ }
-    return null;
+    const hasCls = (x) => x && ((Array.isArray(x.classes) && x.classes.some((c) => Number(c.stock) > 0)) || (x.classStock && Object.keys(x.classStock).length));
+    const key = `${person.kind}|${person.name}|${person.sub || ''}`;
+    const hit = FULL.get(key); if (hit && Date.now() - hit.at < 5 * 60e3) return hit.pr;
+    let q = null;
+    try { q = MP.quick && MP.quick(person); } catch { q = null; }
+    if (q && q.found !== false && q.totals && hasCls(q)) return q;
+    try { const b = MP.buildNow && MP.buildNow(person); if (b && b.totals) { FULL.set(key, { at: Date.now(), pr: b }); if (FULL.size > 80) FULL.delete(FULL.keys().next().value); return b; } } catch { /* below */ }
+    return q && q.found !== false && q.totals ? q : null;
   }
   function cardData(person, pr) {
     const t = pr.totals || {}, s = pr.stock || {};
