@@ -460,11 +460,11 @@ FF.pages = FF.pages || {};
   }
   // ---------------------------------------------------------------- cards
   /** Flip clock for "Aaj Total (GV live)": only the digits that changed since the last render flip; a +N badge pops on increase. */
-  let flipPrev = null;
-  function flipHtml(n) {
+  const flipPrevs = {};
+  function flipHtml(n, key = 'gv') {
     const v = Math.max(0, Number(n) || 0);
     const str = U.fmt(v);
-    const prev = flipPrev;
+    const prev = flipPrevs[key] || null;
     const delta = prev != null ? v - prev.n : 0;
     const ps = prev ? prev.s : '';
     const chars = str.split('');
@@ -474,7 +474,7 @@ FF.pages = FF.pages || {};
       const changed = prev == null || ps[i + off] !== ch;
       return `<span class="ff-d${changed ? ' ff-flip' : ''}" style="--i:${i}">${ch}</span>`;
     }).join('');
-    flipPrev = { n: v, s: str };
+    flipPrevs[key] = { n: v, s: str };
     return `<span class="ff-flipclock" aria-label="${esc(str)}">${html}</span>${delta > 0 ? `<span class="ff-plus">+${U.fmt(delta)}</span>` : ''}`;
   }
   function gvLiveHtml(live) {
@@ -2235,7 +2235,7 @@ FF.pages = FF.pages || {};
       const al = alerts[0];
       const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
-        <div class="hs-box"><span class="hs-k">🏷️ Today’s tags</span><b class="kpi-value" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${U.fmt(t)}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
+        <div class="hs-box"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
         ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), 'Live from GV Master')}
         ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(yk)}`)}</div>`;
       if (!mount.__hsAgBound) {
