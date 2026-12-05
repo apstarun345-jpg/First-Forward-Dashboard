@@ -9186,3 +9186,43 @@ html body .mp-kpi .msp-seg-h { display: block; text-align: left; white-space: no
 html body .mp-kpi .msp-seg-h b { display: inline; font-size: 11.5px; margin: 0; }
 html body .mp-kpi .msp-seg-st { padding: 3px 4px; gap: 2px; }
 html body .mp-kpi .msp-seg { margin-top: 4px; gap: 3px; }
+
+/* 🪪 v3.125.720 — admin hover card on agent / TL names (Option D: bounce-in, count-up, rising NPCI class bars) */
+.hc-card { position: fixed; left: -9999px; top: 0; z-index: 10050; width: 340px; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid #dbe3ef; box-shadow: 0 18px 40px rgba(15, 23, 42, .22), 0 3px 10px rgba(15, 23, 42, .10); visibility: hidden; opacity: 0; transform: translateY(8px) scale(.92); transform-origin: top left; transition: opacity .22s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1), visibility 0s linear .3s; font-size: 12.5px; color: #0f172a; pointer-events: none; }
+.hc-card.up { transform-origin: bottom left; transform: translateY(-8px) scale(.92); }
+.hc-card.on { visibility: visible; opacity: 1; transform: none; transition: opacity .22s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1); pointer-events: auto; }
+.hc-hd { display: flex; align-items: center; gap: 9px; padding: 10px 12px; color: #fff; background: #1e3a8a; }
+.hc-hd.gv { background: #15803d; }
+.hc-av { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; background: rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; animation: hcSpin .6s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes hcSpin { from { transform: rotate(-90deg) scale(.4); } to { transform: none; } }
+.hc-who { flex: 1; min-width: 0; }
+.hc-who b { display: block; font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hc-who small { display: block; font-size: 11px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hc-st { font-size: 11px; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, .16); padding: 3px 8px; border-radius: 999px; }
+.hc-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #cbd5e1; }
+.hc-dot.on { background: #4ade80; animation: hcPulse 1.4s infinite; }
+@keyframes hcPulse { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .7); } 100% { box-shadow: 0 0 0 9px rgba(74, 222, 128, 0); } }
+.hc-bd { padding: 10px 12px 11px; }
+.hc-k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.hc-k > div { border-radius: 9px; padding: 6px 8px; position: relative; }
+.hc-k small { display: block; font-size: 10.5px; font-weight: 700; opacity: .85; }
+.hc-k b { display: block; font-size: 19px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.hc-k .k1 { background: #e0f2fe; color: #075985; } .hc-k .k2 { background: #dcfce7; color: #166534; } .hc-k .k3 { background: #fef3c7; color: #92400e; }
+.hc-g { position: absolute; top: 5px; right: 6px; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 6px; }
+.hc-g.up { background: #16a34a; color: #fff; } .hc-g.dn { background: #dc2626; color: #fff; }
+.hc-cls { display: flex; gap: 5px; margin: 9px 0 2px; }
+.hc-cls > div { flex: 1; text-align: center; font-size: 10.5px; color: #475569; }
+.hc-cls span { display: block; font-weight: 700; } .hc-cls b { display: block; font-size: 12px; color: #0f172a; }
+.hc-cb { height: 44px; display: flex; align-items: flex-end; justify-content: center; }
+.hc-cb i { width: 72%; height: 0; border-radius: 5px 5px 0 0; transition: height .7s cubic-bezier(.22, 1, .36, 1); }
+.hc-card.on .hc-cb i { height: var(--h); }
+.hc-none { font-size: 11.5px; color: #64748b; margin: 8px 0 2px; }
+.hc-foot { font-size: 11.5px; color: #475569; margin-top: 7px; }
+.hc-acts { display: flex; gap: 6px; margin-top: 9px; }
+.hc-acts button { flex: 1; font-size: 11.5px; font-weight: 700; padding: 5px 6px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e3a8a; cursor: pointer; }
+.hc-acts button:hover { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+.hc-skel { height: 16px; border-radius: 6px; margin: 6px 0; background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 37%, #eef2f7 63%); background-size: 400% 100%; animation: hcSk 1.2s infinite; }
+@keyframes hcSk { from { background-position: 100% 0; } to { background-position: 0 0; } }
+html[data-theme="dark"] .hc-card, body.dark .hc-card { background: #0f172a; color: #e2e8f0; border-color: #1e293b; }
+html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
+@media (prefers-reduced-motion: reduce) { .hc-card, .hc-cb i, .hc-av { transition: none !important; animation: none !important; } }
