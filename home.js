@@ -459,6 +459,24 @@ FF.pages = FF.pages || {};
     return parts.join(' · ');
   }
   // ---------------------------------------------------------------- cards
+  /** Flip clock for "Aaj Total (GV live)": only the digits that changed since the last render flip; a +N badge pops on increase. */
+  let flipPrev = null;
+  function flipHtml(n) {
+    const v = Math.max(0, Number(n) || 0);
+    const str = U.fmt(v);
+    const prev = flipPrev;
+    const delta = prev != null ? v - prev.n : 0;
+    const ps = prev ? prev.s : '';
+    const chars = str.split('');
+    const off = ps.length - chars.length;
+    const html = chars.map((ch, i) => {
+      if (!/\d/.test(ch)) return `<span class="ff-sep">${esc(ch)}</span>`;
+      const changed = prev == null || ps[i + off] !== ch;
+      return `<span class="ff-d${changed ? ' ff-flip' : ''}" style="--i:${i}">${ch}</span>`;
+    }).join('');
+    flipPrev = { n: v, s: str };
+    return `<span class="ff-flipclock" aria-label="${esc(str)}">${html}</span>${delta > 0 ? `<span class="ff-plus">+${U.fmt(delta)}</span>` : ''}`;
+  }
   function gvLiveHtml(live) {
     const tk = todayK();
     const pace = live.pace;
@@ -474,9 +492,9 @@ FF.pages = FF.pages || {};
       return `src=gv&scope=range&from=${ks ? ks[0] : dayKey(from)}&to=${dayKey(to)}&dow=${t.getDay()}&view=weekday&eir=1`;
     };
     const cards = [
-      kpi('g11', 'Aaj Total (GV live)', '🏷️', U.fmt(live.total),
+      kpi('g11 ff-live', 'Aaj Total (GV live)', '<span class="ff-livedot" aria-hidden="true"></span>🏷️', flipHtml(live.total),
         live.forecast ? `expected <b>${U.fmt(expected)}</b> · remaining ~${U.fmt(Math.max(0, (expected || 0) - (live.total || 0)))}` : `${expected != null ? `expected <b>${U.fmt(expected)}</b> · ` : ''}pace ${pace != null ? U.fmt(pace) : '—'} day-end`,
-        `src=gv&scope=day&date=${tk}`),
+        `src=gv&scope=day&date=${tk}`, `${U.fmt(live.total)} tags today`),
       kpi('g3', 'VC4', '🚗', U.fmt(live.vc4), live.total ? `${U.fmtPct(U.pctOf(live.vc4, live.total), 0)} share` : '—', `src=gv&scope=day&date=${tk}&f=vc4`),
       kpi('g8', 'VC20', '🛻', U.fmt(live.vc20), live.total ? `${U.fmtPct(U.pctOf(live.vc20, live.total), 0)} share` : '—', `src=gv&scope=day&date=${tk}&f=vc20`),
       kpi('g6', 'VC5+', '🚚', U.fmt(live.vc5p), live.total ? `${U.fmtPct(U.pctOf(live.vc5p, live.total), 0)} share` : '—', `src=gv&scope=day&date=${tk}&f=vc5p`),
