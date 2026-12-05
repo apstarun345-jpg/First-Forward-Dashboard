@@ -4680,13 +4680,29 @@ body.colorful .from-hdr { color: #166534; }
       renderReqTable();
     });
   }
+  // 🛡️ v3.125.723 — the server says whether a status change reached the durable store. If not (Google storage slow), re-check twice:
+  // a server restart in between could bring the old status back — then say so loudly instead of showing a stale "Approved".
+  function verifyStatusLater(ids, status) {
+    const want = new Set(ids.map(String));
+    [45000, 120000].forEach((ms, i) => setTimeout(async () => {
+      try {
+        const d = await FF.auth.api('/api/tag-requests');
+        const lost = ((d && d.requests) || []).filter((x) => want.has(String(x.id)) && x.status !== status);
+        if (lost.length) {
+          lost.forEach((x) => replaceRequest(x)); renderReqTable();
+          U.toast(`⚠️ ${lost.length} request(s) are back to "${lost[0].status}" after a server restart (${lost.map((x) => '#' + x.id).join(', ')}). Set them to ${status} again.`, 'err');
+        } else if (i === 1) { /* confirmed */ }
+      } catch { /* next check */ }
+    }, ms));
+  }
   function setStatus(dr, status, btn) {
     if (btn) { btn.disabled = true; }
     // ⚡ Single change = instant: row flips right away (optimistic), the save runs in the background; on failure it is restored.
     const p = putRequest(dr.req, { status });
     renderReqTable();
-    p.then(() => {
+    p.then((out) => {
       U.toast(`${STATUS[status] ? STATUS[status].label : status} — ${dr.agent.name}`, 'ok');
+      if (out && out.durable === false) { U.toast('⏳ Saving to the server storage is slow — the status will be re-checked in a minute.', 'warn'); verifyStatusLater([dr.req.id], status); }
       if (U.feedback) U.feedback('ok');
     }).catch((err) => {
       U.toast('Status update fail: ' + ((err && err.message) || ''), 'err');
@@ -4764,6 +4780,7 @@ body.colorful .from-hdr { color: #166534; }
           if (!f && local.before && local.before.id) replaceRequest(local.before);
         });
         ok += fresh.size; fail += chunk.length - fresh.size;
+        if (out && out.durable === false) { U.toast('⏳ Saving to the server storage is slow — the status will be re-checked in a minute.', 'warn'); verifyStatusLater([...fresh.keys()], status); }
       } catch (err) {
         chunk.forEach(({ r, local }) => { if (reqMutationSeq.get(r.id) === local.token) { reqMutationSeq.delete(r.id); if (local.before && local.before.id) replaceRequest(local.before); } });
         fail += chunk.length;
@@ -4865,7 +4882,12 @@ body.colorful .from-hdr { color: #166534; }
         opEl.disabled = true;
         FF.auth.api('/api/tag-request-sheet/push', 'POST', { id: dr.req.id })
           .then((out) => { if (out && out.pending) { U.toast('📗 Queued — the sheet entry goes automatically (retries on its own)', 'ok'); [6000, 20000, 60000].forEach((ms) => setTimeout(() => { try { loadRequests(true); } catch { /* ignore */ } }, ms)); opEl.disabled = false; return; } U.toast(`📗 Sheet me ${out.added} rows added (tab: ${out.tab || ''})`, 'ok'); dr.req.sheetSync = { at: new Date().toISOString(), event: 'manual', added: out.added, tab: out.tab }; renderReqTable(); })
-          .catch((err) => { U.toast('Sheet push fail: ' + ((err && err.message) || ''), 'err'); opEl.disabled = false; });
+          .catch((err) => {
+            const m = String((err && err.message) || '');
+            if (/Approve the Tag Request first/i.test(m)) { U.toast('Sheet push fail: on the server this request is not Approved (the approval was lost in a server restart). Set it to Approved again — the sheet entry then goes by itself.', 'err'); try { loadRequests(true); } catch { /* ignore */ } }
+            else U.toast('Sheet push fail: ' + m, 'err');
+            opEl.disabled = false;
+          });
       } else if (op === 'del') {
         if (!window.confirm(`${dr.agent.name} request — delete it? (${fmt(dr.req.total)} tags${dr.siblings > 1 ? ` · poori request ${dr.siblings} agents ki` : ''})`)) return;
         // ⚡ Delete bhi optimistic — row turant hat jaaye; server fail ho to exact list restore.

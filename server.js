@@ -13478,6 +13478,14 @@ async function handleApi(req, res, url) {
     logAudit(user, 'tag_request_created', { target: row.id, note: `${rows.length} rows · ${total} tags`, ip: clientIp(req) });
     return sendJson(res, 201, { ok: true, request: row });
   }
+  // 🛡️ v3.125.723 — a status change must reach the durable store BEFORE the reply. With 8 s the reply often came first; a memory
+  // restart a minute later then brought the old (Pending) copy back and the approval was silently lost (#8178 on 05 Dec).
+  // Now we wait up to 40 s and tell the screen whether it was really saved (durable:false → the screen re-checks and warns).
+  async function tagSaveDurable() {
+    let ok = false;
+    await Promise.race([persist('notify').then(() => { ok = true; }).catch(() => {}), new Promise((r) => { const t = setTimeout(r, 40000); if (t.unref) t.unref(); })]);
+    return ok;
+  }
   // ⚡ Bulk status: ek call me kai requests, ek hi storage save (pehle har request ka alag save → 20 requests ≈ 1 minute).
   if (p === '/api/tag-requests/bulk-status' && method === 'POST') {
     if (user.role !== 'admin') throw new HttpError(403, 'Only the admin can change the status.');
@@ -13499,7 +13507,7 @@ async function handleApi(req, res, url) {
       // v3.125.621 — re-approval (pending → approved dobara) par sheet marker NAHI hatate: entry pehle ja chuki ho to not again likhte (duplicate band). Marker na ho (kabhi gayi hi nahi) to bhejte hain.
       if (status === 'approved' && prev !== 'approved') toSheet.push(row);
     }
-    if (updated.length) await Promise.race([persist('notify').catch(() => {}), new Promise((r) => { const t = setTimeout(r, 8000); if (t.unref) t.unref(); })]);
+    const durable = updated.length ? await tagSaveDurable() : true;
     // 📗 Sheet sync sirf pehli baar Approved par (PUT wala rule) — background me ek-ek karke.
     if (toSheet.length && tagSheetAnyEnabled()) syncApprovedToSheet(toSheet);
     // Requester ko ek notification (apni requests ke count ke saath), har request ka alag nahi.
@@ -13511,7 +13519,7 @@ async function handleApi(req, res, url) {
       }
     } catch { /* optional */ }
     logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), ip: clientIp(req) });
-    return sendJson(res, 200, { ok: true, status, requests: updated, missing });
+    return sendJson(res, 200, { ok: true, status, requests: updated, missing, durable });
   }
   const tagReqPath = p.match(/^\/api\/tag-requests\/([^/]+)$/);
   if (tagReqPath && method === 'PUT') {
@@ -13585,7 +13593,7 @@ async function handleApi(req, res, url) {
     for (const [k, n] of [['serialNumber', 100], ['deviceName', 120], ['materialDescription', 200]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
     // v3.125.624 — status bhi durable save hone ke baad hi reply (max 8 s): deploy/restart beech me aaye to approve wapas pending na ho.
-    await Promise.race([persist('notify').catch(() => {}), new Promise((r) => { const t = setTimeout(r, 8000); if (t.unref) t.unref(); })]);
+    const durable = await tagSaveDurable();
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
     // Pending submit, Dispatched, Rejected, and later status changes never append another row.
     if (body.status === 'approved' && prevStatus !== 'approved' && tagSheetAnyEnabled()) {
@@ -13604,7 +13612,7 @@ async function handleApi(req, res, url) {
     }
     if (body.status !== undefined && row.status !== prevStatus) notifyEmployeeTagPush(row);
     logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, ip: clientIp(req) });
-    return sendJson(res, 200, { ok: true, request: row });
+    return sendJson(res, 200, { ok: true, request: row, durable });
   }
   if (tagReqPath && method === 'DELETE') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
