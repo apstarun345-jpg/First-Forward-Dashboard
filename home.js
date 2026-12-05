@@ -2181,6 +2181,93 @@ FF.pages = FF.pages || {};
       const list = (rows, kind) => (rows.length ? rows.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" data-hs-ch="${ch}" data-hs-k="${kind}" title="Open ${esc(a.nm)} in Master Search"><span class="hs-rank r${i + 1}">${i + 1}</span><span class="hs-ag-n">${esc(a.nm)}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small class="dim">No data yet</small>');
       return `<div class="hs-box hs-top5"><span class="hs-k">🏆 ${esc(title)} · top 5</span><div class="hs-top5-cols"><div><div class="hs-sub">Direct agents</div>${list(dirs, 'agent')}</div><div><div class="hs-sub">TLs</div>${list(tls, 'tl')}</div></div><small class="dim hs-note">${note}</small></div>`;
     }
+    // 🟢 v3.125.727 — Today's tags box: live activity (last 5 GV tags, click to expand) + milestone bar/strip
+    const LF = { open: '', seen: null };
+    const MS_STEPS = (t) => { const a = [250, 500, 750, 1000]; let m = 1500; while (m <= Math.max(1500, t + 500)) { a.push(m); m += 500; } return a; };
+    function lfMinutes(time) {
+      const m = String(time || '').trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?/i); if (!m) return null;
+      let h = Number(m[1]); const mi = Number(m[2]); const ap = (m[4] || '').toLowerCase();
+      if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0;
+      return h * 60 + mi;
+    }
+    function lfClock(mins) { if (mins == null) return '—'; const h = Math.floor(mins / 60), m = mins % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }
+    function lfAgo(mins) {
+      if (mins == null) return 'today';
+      const now = new Date(); const d = now.getHours() * 60 + now.getMinutes() - mins;
+      if (d <= 0) return 'now'; if (d < 60) return `${d} min`; return `${Math.floor(d / 60)}h ${d % 60}m`;
+    }
+    const lfIni = (nm) => String(nm || '?').replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+    const LF_AV = ['#dbeafe|#1e3a8a', '#dcfce7|#166534', '#fef3c7|#92400e', '#ffedd5|#9a3412', '#e0f2fe|#075985'];
+    function lfRows() {
+      let rs = [];
+      try { rs = (G && G.masterTodayRows) ? G.masterTodayRows() : []; } catch { rs = []; }
+      const withIdx = rs.map((r, i) => ({ r, i, mins: lfMinutes(r.time) }));
+      withIdx.sort((a, b) => ((b.mins ?? -1) - (a.mins ?? -1)) || (b.i - a.i));
+      return withIdx.slice(0, 5);
+    }
+    function lfTotals(list) {
+      const want = new Map(); list.forEach(({ r }) => { const k = String(r.agentId || r.agentName || '').toUpperCase(); if (k) want.set(k, { today: 0, commToday: 0, mtd: 0, commMtd: 0 }); });
+      if (!want.size) return want;
+      const tk = todayK(), ym = tk.slice(0, 7);
+      try {
+        for (const r of (G && G.masterTodayRows ? G.masterTodayRows() : [])) { const o = want.get(String(r.agentId || r.agentName || '').toUpperCase()); if (o) { o.today += 1; o.commToday += Number(r.commission) || 0; } }
+        for (const r of (G && G.rows ? G.rows() : [])) {
+          if (!r.date) continue; const k = dayKey(r.date); if (k.slice(0, 7) !== ym || k === tk) continue;
+          const o = want.get(String(r.agentId || r.agentName || '').toUpperCase()); if (o) { o.mtd += 1; o.commMtd += Number(r.commission) || 0; }
+        }
+        want.forEach((o) => { o.mtd += o.today; o.commMtd += o.commToday; });
+      } catch { /* totals optional */ }
+      return want;
+    }
+    function lfHtml() {
+      const list = lfRows();
+      if (!list.length) return '<div class="lf-empty">Live GV tags will appear here as soon as GV Master or the GV API sends today\'s rows.</div>';
+      const tot = lfTotals(list);
+      const first = !LF.seen; const seen = LF.seen || new Set(); const nowSeen = new Set();
+      const html = list.map(({ r, i, mins }, n) => {
+        const key = `${r.serial || r.tagId || r.vrn || i}|${r.agentId}|${r.time}`; nowSeen.add(key);
+        const fresh = !first && !seen.has(key);
+        const open = LF.open === key;
+        const av = LF_AV[n % LF_AV.length].split('|');
+        const cls = r.cls || r.group || '—';
+        const t = tot.get(String(r.agentId || r.agentName || '').toUpperCase()) || { today: 0, mtd: 0, commMtd: 0 };
+        const barcode = r.serial || r.tagId || '—';
+        const ch = esc(String(cls));
+        return `<div class="lf-item${open ? ' open' : ''}">
+          <button type="button" class="lf-row${fresh ? ' fresh' : ''}" data-lf="${esc(key)}" aria-expanded="${open}">
+            <span class="lf-av" style="background:${av[0]};color:${av[1]}">${esc(lfIni(r.agentName || r.agentId))}</span>
+            <span class="lf-nm"><b>${esc(r.agentName || r.agentId || '—')}</b><small>TL · ${esc(r.directAgent || !r.tlName ? 'Direct' : r.tlName)}</small></span>
+            <span class="lf-cls npci-chip" data-vc="${esc(String(cls).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${ch}</span>
+            <span class="lf-ago">${esc(lfAgo(mins))}</span><span class="lf-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
+          </button>
+          ${open ? `<div class="lf-det">
+            <div class="lf-kv"><div><small>Class</small><b>${ch}${r.group && r.group !== cls ? ` · ${esc(r.group)}` : ''}</b></div><div><small>Issued at</small><b>${esc(mins != null ? lfClock(mins) : (r.time || '—'))}</b></div><div><small>Barcode</small><b class="mono">${esc(barcode)}</b></div>
+            <div><small>Vehicle no.</small><b>${esc(r.vrn || '—')}</b></div><div><small>Commission</small><b class="ok">₹${U.fmt(Number(r.commission) || 0)}</b></div><div><small>Type</small><b>${esc(r.type === 'REPLACEMENT' ? 'Replacement' : 'Issuance')}${r.tagType && r.tagType !== 'Other' ? ` · ${esc(r.tagType)}` : ''}</b></div></div>
+            <div class="lf-tot"><div class="t1"><b>${U.fmt(t.today)}</b><small>Today</small></div><div class="t2"><b>${U.fmt(t.mtd)}</b><small>MTD</small></div><div class="t3"><b>₹${U.fmt(Math.round(t.commMtd))}</b><small>Comm. MTD</small></div><div class="t4"><b>${esc(r.agentId || '—')}</b><small>Agent ID</small></div></div>
+            <div class="lf-act"><button type="button" class="btn small primary" data-lf-go="profile" data-q="${esc(r.agentName || '')}" data-id="${esc(r.agentId || '')}">Open profile</button><button type="button" class="btn small" data-lf-go="rows" data-q="${esc(r.agentName || '')}" data-id="${esc(r.agentId || '')}">Today's rows</button>${barcode !== '—' ? `<button type="button" class="btn small" data-lf-go="copy" data-bc="${esc(barcode)}">Copy barcode</button>` : ''}</div>
+          </div>` : ''}
+        </div>`;
+      }).join('');
+      LF.seen = nowSeen;
+      return html;
+    }
+    function msHtml(t) {
+      const steps = MS_STEPS(t); const next = steps.find((m) => m > t) || steps[steps.length - 1]; const prevM = [...steps].reverse().find((m) => m <= t) || 0;
+      const pct = Math.max(0, Math.min(100, Math.round(((t - prevM) / Math.max(1, next - prevM)) * 100)));
+      const chips = steps.slice(0, 4 + Math.max(0, steps.indexOf(next) - 3)).slice(-4).map((m) => `<span class="${t >= m ? 'done' : ''}">${U.fmt(m)}${t >= m ? ' ✓' : ''}</span>`).join('');
+      return `<div class="ms-bar"><div class="ms-top"><span>Next milestone ${U.fmt(next)}</span><span>${U.fmt(t)} / ${U.fmt(next)}</span></div><div class="ms-track"><i style="width:${pct}%"></i></div><div class="ms-chips">${chips}</div></div>`;
+    }
+    function msCelebrate(mount, t) {
+      try {
+        const tk = todayK(); const hit = MS_STEPS(t).filter((m) => t >= m).pop(); if (!hit) return;
+        const k = `ff_ms_${tk}_${hit}`; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1');
+        const el = document.createElement('div'); el.className = 'ms-strip'; el.setAttribute('role', 'status');
+        el.innerHTML = `<span class="ms-cup" aria-hidden="true">🏆</span><div><b>${U.fmt(hit)} tags today!</b><small>Milestone crossed · next ${U.fmt(MS_STEPS(t).find((m) => m > t) || hit + 500)}</small></div><button type="button" class="ms-x" aria-label="Close">×</button>`;
+        mount.prepend(el); el.querySelector('.ms-x').onclick = () => el.remove();
+        setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 6500);
+        if (FF.motion && FF.motion.confetti) FF.motion.confetti();
+      } catch { /* optional */ }
+    }
     function paintSummary() {
       const mount = U.$('#home-summary', root); if (!mount || !mount.isConnected || !ui.ready || !ui.sf) return;
       const rows = ui.sf.rows || [], tk = todayK();
@@ -2218,6 +2305,7 @@ FF.pages = FF.pages || {};
       } catch { /* ff optional */ }
       const top5 = (m) => [...m.values()].sort((a, b) => b.v - a.v).slice(0, 5);
       const diff = t - y, pct = y ? Math.round((diff / y) * 100) : null;
+      const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows) { if (r.key !== tk) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
       // stock cover: pichhle 14 din ki roz ki rate se
       const alerts = [];
       const st = ui.stock;
@@ -2235,9 +2323,31 @@ FF.pages = FF.pages || {};
       const al = alerts[0];
       const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
-        <div class="hs-box"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small></div>
+        <div class="hs-box hs-today"><div class="hs-today-l"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small>${msHtml(t)}<div class="hs-split"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div>
         ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), 'Live from GV Master')}
         ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(yk)}`)}</div>`;
+      msCelebrate(mount, t);
+      if (!mount.__lfBound) {
+        mount.__lfBound = true;
+        mount.addEventListener('click', (e) => {
+          const row = e.target.closest && e.target.closest('[data-lf]');
+          if (row) {
+            e.preventDefault(); e.stopPropagation();
+            LF.open = LF.open === row.dataset.lf ? '' : row.dataset.lf;
+            const box = mount.querySelector('.lf-list'); if (box) box.innerHTML = lfHtml();
+            return;
+          }
+          const go = e.target.closest && e.target.closest('[data-lf-go]'); if (!go) return;
+          e.preventDefault(); e.stopPropagation();
+          const k = go.dataset.lfGo;
+          if (k === 'copy') { try { navigator.clipboard.writeText(go.dataset.bc || ''); if (U.toast) U.toast('Barcode copied'); } catch { /* clipboard optional */ } return; }
+          if (k === 'profile') { try { FF.app.navigate('masterSearch', { q: go.dataset.q || '', id: go.dataset.id || '', ch: 'gv' }); } catch { location.hash = '#/masterSearch'; } return; }
+          if (k === 'rows') {
+            const spec = `src=gv&scope=day&date=${todayK()}&agent=${encodeURIComponent(go.dataset.q || '')}${go.dataset.id ? `&agentId=${encodeURIComponent(go.dataset.id)}` : ''}`;
+            const tmp = document.createElement('div'); tmp.setAttribute('data-kpi', spec); tmp.setAttribute('data-kpi-title', `${go.dataset.q || 'Agent'} · today`); tmp.hidden = true; mount.appendChild(tmp); tmp.click(); tmp.remove();
+          }
+        });
+      }
       if (!mount.__hsAgBound) {
         mount.__hsAgBound = true;
         const openAg = (e) => {
