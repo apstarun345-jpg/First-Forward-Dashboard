@@ -153,3 +153,6 @@ html[data-theme="dark"] .lf-row,html.dark .lf-row{background:rgba(255,255,255,.0
 html[data-theme="dark"] .lf-det,html.dark .lf-det{background:rgba(255,255,255,.06)}
 html[data-theme="dark"] .lf-kv>div,html.dark .lf-kv>div{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)}
 html[data-theme="dark"] .lf-kv b,html.dark .lf-kv b{color:#f1f5f9}
+html body .hs-today .lf-head a{color:#1d4ed8!important}
+html body .hs-today .lf-act .btn.primary{background:#1e3a8a!important;border-color:#1e3a8a!important;color:#fff!important;background-image:none!important}
+html body .hs-today .lf-act .btn.primary:hover{background:#1d4ed8!important}
