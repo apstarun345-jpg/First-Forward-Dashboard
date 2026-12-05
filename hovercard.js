@@ -141,7 +141,7 @@
         <div class="k2"><small>🏷️ MTD</small><b data-hc-n="${d.cur}">0</b>${gTxt}</div>
         <div class="k3"><small>📅 Last month</small><b data-hc-n="${d.last}">0</b></div>
       </div>
-      ${keys.length ? `<div class="hc-cls">${keys.map((k, i) => `<div><div class="hc-cb"><i style="background:${VC[k]};--h:${Math.max(6, Math.round((d.cls[k] / max) * 100))}%;transition-delay:${i * 70}ms"></i></div><span>${k}</span><b>${fmt(d.cls[k])}</b></div>`).join('')}</div>` : '<div class="hc-none">No class-wise stock</div>'}
+      ${keys.length ? `<div class="hc-cls">${keys.map((k, i) => `<div><div class="hc-cb"><i style="background:${VC[k]};--h:${Math.max(14, Math.round(Math.sqrt(d.cls[k] / max) * 100))}%;transition-delay:${i * 70}ms"></i></div><span>${k}</span><b>${fmt(d.cls[k])}</b></div>`).join('')}</div>` : '<div class="hc-none">No class-wise stock</div>'}
       <div class="hc-foot">${d.isTl ? `👥 ${fmt(d.agents)} agents + TL · ${fmt(d.activeAgents)} active · ` : ''}${d.stockDays !== null ? `⏳ stock ~${fmt(d.stockDays)} days · ` : ''}⚡ ${d.rate ? (Math.round(d.rate * 10) / 10) : 0}/day</div>
       <div class="hc-acts"><button type="button" data-hc-act="open">🔎 Open profile</button><button type="button" data-hc-act="copy">📋 Copy ID</button></div>
     </div>`;
