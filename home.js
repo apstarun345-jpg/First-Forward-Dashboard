@@ -2073,6 +2073,7 @@ FF.pages = FF.pages || {};
     };
     // v3.125.517 — har deploy/restart par server cache khaali hota hai aur live feed ~45-60 s tak 0/error deta tha ("GV live bigad gaya").
     // Ab aakhri sahi aaj-ka snapshot browser me rakha jata hai; feed aane tak wahi (stale) dikhta hai, 0 nahi.
+    let liveDropSkips = 0;
     const LIVE_LAST_KEY = 'ff_gv_live_last';
     const liveSaneNums = (x) => { const T = Number(x && x.total); return Number.isFinite(T) && T >= 0 && [x.vc4, x.vc20, x.vc5p, x.replacement, x.chassis].every((v) => (Number(v) || 0) <= T) && ((Number(x.vc4) || 0) + (Number(x.vc20) || 0) + (Number(x.vc5p) || 0)) <= T * 1.02 + 1; };
     function liveSaveLast(s) {
@@ -2543,6 +2544,11 @@ FF.pages = FF.pages || {};
       if (liveState.source === 'master' && (quick.gv.stale || (!refreshing && Number(quick.gv.total) < liveState.total))) return;
       // A service worker / config race may briefly give a snapshot from another CCH map. Retry twice;
       // after that paint it anyway (totals are right) — the GV Master snapshot below re-splits classes.
+      // 🛡️ v3.125.732 — today's count never goes down. After a server restart the feed briefly answers 0 / a partial count:
+      //    keep the last good number on screen and retry instead of flashing 0.
+      { const nT = Number(quick.gv.total) || 0, have = Number(liveState.total) || 0;
+        if (have > 0 && nT < have * 0.95 && liveDropSkips < 6) { liveDropSkips++; liveState = { ...liveState, stale: true }; retryLive('GV live is catching up after a server restart'); return; }
+        liveDropSkips = 0; }
       if (!feedMatchesCurrentClassMap(quick.gv) && liveTry < 2) { retryLive('GV class mapping is updating'); return; }
       liveFromFeed = { ...quick.gv, cached: !!(quick.gv.cached || quick.cached), stale: !!quick.gv.stale };
       feedLiveRows = liveRowsFromFeed(liveFromFeed);

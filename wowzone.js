@@ -761,6 +761,7 @@ FF.pages = FF.pages || {};
           return [...m.entries()].sort((a, b) => b[1] - a[1])[0];
         })();
         const total = ffToday + gvToday;
+        if (!total && last && /^\S+ [1-9]/.test(last) && new Date().getHours() >= 9) return;   // data still loading after a restart — keep the last good title, never flash 0
         const dot = document.hidden ? '⚪' : total ? '🟢' : '🟡';
         const title = `${dot} ${U.fmt(total)} tags today${top ? ` · ${top[0]}` : ''} · MTD ${U.fmt(mtd)} · ${base}`;
         if (title !== last) { last = title; document.title = title; }
