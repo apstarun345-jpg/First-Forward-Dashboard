@@ -9113,6 +9113,8 @@ async function dspWarmAll(reason) {
   finally { DSP_WARM.running = false; }
 }
 function dspWarmTick() {
+  // 🧯 v3.125.735 — on the 512 MB plan this pre-build pushed the heap from ~130 to ~280 MB and restarted the server; lists now build on click.
+  if (process.env.DSP_WARM !== '1') return;
   const idx = stockAgeState.index; if (!idx) return;
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), hr = ist.getUTCHours();
   if ((idx.at || 0) !== DSP_WARM.idxAt) return dspWarmAll('stock index new').then(() => { DSP_WARM.day = day; });
