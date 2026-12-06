@@ -1944,11 +1944,14 @@ function bootQ(delay, name, fn) { if (bootSafeMode() && BOOT_OPTIONAL.has(name))
 const ACTIVE_REQ = new Map(); let activeReqSeq = 0;
 // 🔎 v3.125.731 — background job tracker: heap-jump / memory-guard logs name the background work running at that moment
 const BG_ACTIVE = new Map();
+const BG_RECENT = new Map();   // name → ended at (jobs that finished in the last 12 s)
+const REQ_RECENT = new Map();  // path → { ended, ms } (requests over 1 s that finished in the last 12 s)
 function bgWrap(name, fn) {
   if (typeof fn !== 'function' || fn.__bg) return fn;
   const w = function (...a) {
     BG_ACTIVE.set(name, (BG_ACTIVE.get(name) || 0) + 1);
-    const done = () => { const n = (BG_ACTIVE.get(name) || 1) - 1; if (n <= 0) BG_ACTIVE.delete(name); else BG_ACTIVE.set(name, n); };
+    const t0 = Date.now();
+    const done = () => { const n = (BG_ACTIVE.get(name) || 1) - 1; if (n <= 0) BG_ACTIVE.delete(name); else BG_ACTIVE.set(name, n); if (Date.now() - t0 > 300) BG_RECENT.set(name, Date.now()); };
     let r; try { r = fn.apply(this, a); } catch (e) { done(); throw e; }
     if (r && typeof r.then === 'function') { r.then(done, done); return r; }
     done(); return r;
@@ -1961,7 +1964,10 @@ function activeSummary() {
   let boot = ''; try { boot = bootQueue.status().active || ''; } catch { /* optional */ }
   let up = []; try { up = [...inflight.keys()].map((u) => { try { const x = new URL(u); return `${x.searchParams.get('sheet') || x.searchParams.get('gid') || ''}: ${String(x.searchParams.get('tq') || 'full tab').slice(0, 70)}`; } catch { return String(u).slice(0, 60); } }).slice(0, 5); } catch { /* optional */ }
   const bgl = [...BG_ACTIVE.keys()].slice(0, 8);
-  return `requests [${reqs.join(' | ') || '—'}] · boot job [${boot || '—'}] · background [${bgl.join(', ') || '—'}] · Google reads [${up.join(' | ') || '—'}]`;
+  for (const [k, t] of BG_RECENT) if (now - t > 12e3) BG_RECENT.delete(k);
+  for (const [k, v] of REQ_RECENT) if (now - v.ended > 12e3) REQ_RECENT.delete(k);
+  const recent = [...[...BG_RECENT.keys()].filter((k) => !BG_ACTIVE.has(k)), ...[...REQ_RECENT.entries()].map(([k, v]) => `${k} ${Math.round(v.ms / 100) / 10}s`)].slice(0, 8);
+  return `requests [${reqs.join(' | ') || '—'}] · boot job [${boot || '—'}] · background [${bgl.join(', ') || '—'}] · just finished [${recent.join(', ') || '—'}] · Google reads [${up.join(' | ') || '—'}]`;
 }
 // 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
@@ -19735,7 +19741,7 @@ const server = http.createServer(async (req, res) => {
       const rid = ++activeReqSeq;
       let q = ''; try { const sp = url.searchParams; q = sp.get('tq') ? `${sp.get('sheet') || sp.get('gid') || ''}:${String(sp.get('tq')).slice(0, 60)}` : ''; } catch { /* optional */ }
       ACTIVE_REQ.set(rid, { p: url.pathname, q, at: Date.now() });
-      const done = () => ACTIVE_REQ.delete(rid);
+      const done = () => { const a = ACTIVE_REQ.get(rid); ACTIVE_REQ.delete(rid); if (a && Date.now() - a.at > 1000) REQ_RECENT.set(`${a.p}${a.q ? `?${String(a.q).slice(0, 40)}` : ''}`, { ended: Date.now(), ms: Date.now() - a.at }); };
       res.on('close', done); res.on('finish', done);
     }
     // 🛡️ v3.125.424 — 504 guard: koi /api/ jawab 45s me shuru na kare to proxy ke 504 se pehle hum 503 + retry hint de dete hain
@@ -19859,7 +19865,7 @@ server.listen(PORT, '0.0.0.0', () => {
 }
 // 🟩 GV live today: server har ~40 sec me khud refresh rakhta hai — deploy/restart ke baad pehla visitor Google ka wait na kare.
 {
-  const gvWarm = () => { if (BG_ACTIVE.has('gvWarm')) return; BG_ACTIVE.set('gvWarm', 1); setTimeout(() => BG_ACTIVE.delete('gvWarm'), 15e3); try { if (db && db.settings) gvTodayFeed(false, { revalidate: true }).catch(() => {}); } catch { /* boot */ } };
+  const gvWarm = () => { try { if (db && db.settings) gvTodayFeed(false, { revalidate: true }).catch(() => {}); } catch { /* boot */ } };
   const gvWarmBoot = setTimeout(gvWarm, 6e3);
   const gvWarmLoop = setInterval(gvWarm, 20e3);   // har 20s dekhta hai; asli API call tabhi jab cache gvLiveMs() se old ho
   if (gvWarmBoot.unref) gvWarmBoot.unref();
@@ -20146,7 +20152,7 @@ async function start() {
     setTimeout(() => { loadRegistryFull(false).catch(() => {}); complaintsSvc.tick(); }, 20e3).unref();
     setInterval(() => { complaintsSvc.tick(); complaintsMailTick().catch(() => {}); }, 30e3).unref();
     bootQ(90e3, 'tihSync', () => tihSvc.sync().catch(() => {}));
-    setInterval(() => tihSvc.sync().catch(() => {}), 30 * 60e3).unref();
+    setInterval(() => bgWrap('tihSync', () => tihSvc.sync())().catch(() => {}), 30 * 60e3).unref();
     bootQ(150e3, 'personalLinks', () => warmPersonalLinks().catch(() => {}));
     setInterval(() => warmPersonalLinks().catch(() => {}), 10 * 60e3).unref();   // 10 min = gviz cache TTL (5 min par har link ke 3-4 queries dobara jaate the)
     setTimeout(() => maybeMonthlyReport(), 8000);
@@ -20241,7 +20247,7 @@ async function start() {
     setTimeout(() => { if (rssMB() < 400) gvTagApi.refresh('boot').catch(() => {}); }, 150e3).unref?.();   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { ffMirrorTick('check').catch(() => {}); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 150 || rssMB() > 400) return; const j = gvTagApi.tick(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if (process.uptime() < 150 || rssMB() > 400) return; const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
