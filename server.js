@@ -13678,7 +13678,7 @@ async function handleApi(req, res, url) {
       const body = await readBody(req);
       const items = [...new Set((Array.isArray(body.items) ? body.items : String(body.items || '').split(/[\s,;]+/)).map(npciCleanItem).filter((x) => x.length >= 4 && x.length <= 30))].slice(0, 25);
       if (!items.length) throw new HttpError(400, 'Enter Tag ID / VRN / Chassis.');
-      const rows = await Promise.all(items.map((it) => npci.checkOne(it)));
+      const rows = await Promise.all(items.map((it) => npci.checkCached(it)));
       return sendJson(res, 200, { ok: true, rows, at: new Date().toISOString() });
     }
     if (p === '/api/npci/runs' && method === 'GET') {

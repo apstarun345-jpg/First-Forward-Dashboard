@@ -81,7 +81,7 @@ export function readRateHeaders(get) {
 export function createRateGate(init = {}) {
   const g = {
     rate: Number(init.rate) > 0 ? Number(init.rate) : 4, ceil: Number(init.ceil) > 0 ? Number(init.ceil) : 0,
-    minRate: 0.4, maxRate: Number(init.maxRate) > 0 ? Number(init.maxRate) : 40, maxConcCap: Number(init.maxConc) > 0 ? Number(init.maxConc) : 40,
+    minRate: 0.05, maxRate: Number(init.maxRate) > 0 ? Number(init.maxRate) : 40, maxConcCap: Number(init.maxConc) > 0 ? Number(init.maxConc) : 40,
     concCap: Number(init.concCap) > 0 ? Number(init.concCap) : 0, hardCeil: 0, probeAt: -1,
     next: 0, pauseUntil: 0, inflight: 0, active: 0, waitQ: [], lat: Number(init.lat) > 0 ? Number(init.lat) : 0,
     diag: [], lastHdr: null, n429: 0, calls: 0, errs: 0, okRun: 0, streak429: 0, cut: 0, inEpisode: false, fixed: false, fixedConc: 0, hdr: null, hdrSeen: null
@@ -447,7 +447,8 @@ export function createNpciEngine(opts = {}) {
     if (ent.stale && Date.now() - (ent.staleAt || 0) > 45e3) syncFromSheet(owner).catch(() => {});
     let resumed = null;
     if (autoResume && !actJ) {
-      const cand = ent.runs.find((x) => x.running && !x.stopped && x.left > 0 && (x.items || []).length && (x.resumes || 0) < 6 && Date.now() - (x.updated || x.at) < 24 * 3600e3);
+      const userStopped = (id) => [...jobs.values()].some((j) => j.runId === id && j.stop);
+      const cand = ent.runs.find((x) => x.running && !x.stopped && !userStopped(x.id) && x.left > 0 && (x.items || []).length && (x.resumes || 0) < 6 && Date.now() - (x.updated || x.at) < 24 * 3600e3);
       if (cand) {
         try { const j = await startJob({ owner, resume: cand.id }); if (j.id) resumed = { id: j.id, runId: j.runId, total: j.total, checked: 0, mergeInto: cand.id, resumed: true }; } catch (err) { log.warn('NPCI auto-resume:', String((err && err.message) || err).slice(0, 160)); }
       }
@@ -464,5 +465,13 @@ export function createNpciEngine(opts = {}) {
     return { ...rest, rows, checked: rows.length, running: true, jobId: act.id, sum: npciSummary(rows, r.total) };
   }
 
-  return { gate, jobs, mem, checkOne, startJob, jobStatus, stopJob, listRuns, getRun, ensure, upsert, persist, _union: union, _kill: () => { dead = true; for (const j of jobs.values()) j.stop = true; }, _flush: async (owner) => { await (diskChain.get(owner) || Promise.resolve()); } };
+  /** Quick lookups (page "Check" box): same 5-min cache as jobs, so a repeat check is instant and costs no API call. */
+  async function checkCached(raw) {
+    const v = cleanItem(raw); const hit = cache.get(v);
+    if (hit && Date.now() - hit.at < 5 * 60e3) return { ...hit.r, cached: true };
+    const r = await checkOne(v);
+    if (r && !r.retry) { cache.set(v, { at: Date.now(), r }); if (cache.size > 8000) cache.delete(cache.keys().next().value); }
+    return r;
+  }
+  return { gate, jobs, mem, checkOne, checkCached, startJob, jobStatus, stopJob, listRuns, getRun, ensure, upsert, persist, _union: union, _kill: () => { dead = true; for (const j of jobs.values()) j.stop = true; }, _flush: async (owner) => { await (diskChain.get(owner) || Promise.resolve()); } };
 }
