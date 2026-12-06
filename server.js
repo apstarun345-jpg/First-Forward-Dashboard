@@ -1942,12 +1942,26 @@ function bootQ(delay, name, fn) { if (bootSafeMode() && BOOT_OPTIONAL.has(name))
 // 🔎 v3.125.710 — WHO uses the memory: open API requests + the running boot job + Google reads in flight, written to the log on every
 // memory warning and on every sudden heap jump (the crashes happened between two log lines, with no clue what was running).
 const ACTIVE_REQ = new Map(); let activeReqSeq = 0;
+// 🔎 v3.125.731 — background job tracker: heap-jump / memory-guard logs name the background work running at that moment
+const BG_ACTIVE = new Map();
+function bgWrap(name, fn) {
+  if (typeof fn !== 'function' || fn.__bg) return fn;
+  const w = function (...a) {
+    BG_ACTIVE.set(name, (BG_ACTIVE.get(name) || 0) + 1);
+    const done = () => { const n = (BG_ACTIVE.get(name) || 1) - 1; if (n <= 0) BG_ACTIVE.delete(name); else BG_ACTIVE.set(name, n); };
+    let r; try { r = fn.apply(this, a); } catch (e) { done(); throw e; }
+    if (r && typeof r.then === 'function') { r.then(done, done); return r; }
+    done(); return r;
+  };
+  w.__bg = true; return w;
+}
 function activeSummary() {
   const now = Date.now();
   const reqs = [...ACTIVE_REQ.values()].map((r) => `${r.p}${r.q ? `?${r.q}` : ''} ${Math.round((now - r.at) / 1000)}s`).slice(0, 8);
   let boot = ''; try { boot = bootQueue.status().active || ''; } catch { /* optional */ }
   let up = []; try { up = [...inflight.keys()].map((u) => { try { const x = new URL(u); return `${x.searchParams.get('sheet') || x.searchParams.get('gid') || ''}: ${String(x.searchParams.get('tq') || 'full tab').slice(0, 70)}`; } catch { return String(u).slice(0, 60); } }).slice(0, 5); } catch { /* optional */ }
-  return `requests [${reqs.join(' | ') || '—'}] · boot job [${boot || '—'}] · Google reads [${up.join(' | ') || '—'}]`;
+  const bgl = [...BG_ACTIVE.keys()].slice(0, 8);
+  return `requests [${reqs.join(' | ') || '—'}] · boot job [${boot || '—'}] · background [${bgl.join(', ') || '—'}] · Google reads [${up.join(' | ') || '—'}]`;
 }
 // 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
@@ -19845,7 +19859,7 @@ server.listen(PORT, '0.0.0.0', () => {
 }
 // 🟩 GV live today: server har ~40 sec me khud refresh rakhta hai — deploy/restart ke baad pehla visitor Google ka wait na kare.
 {
-  const gvWarm = () => { try { if (db && db.settings) gvTodayFeed(false, { revalidate: true }).catch(() => {}); } catch { /* boot */ } };
+  const gvWarm = () => { if (BG_ACTIVE.has('gvWarm')) return; BG_ACTIVE.set('gvWarm', 1); setTimeout(() => BG_ACTIVE.delete('gvWarm'), 15e3); try { if (db && db.settings) gvTodayFeed(false, { revalidate: true }).catch(() => {}); } catch { /* boot */ } };
   const gvWarmBoot = setTimeout(gvWarm, 6e3);
   const gvWarmLoop = setInterval(gvWarm, 20e3);   // har 20s dekhta hai; asli API call tabhi jab cache gvLiveMs() se old ho
   if (gvWarmBoot.unref) gvWarmBoot.unref();
@@ -20316,3 +20330,38 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     setTimeout(() => process.exit(1), 26000).unref();
   });
 }
+
+// 🔎 v3.125.731 — wrap background jobs so memory logs can name them
+try {
+  gvAgentCommission = bgWrap('gvAgentCommission', gvAgentCommission);
+  warmPersonalLinks = bgWrap('warmPersonalLinks', warmPersonalLinks);
+  gvizBundleBuild = bgWrap('gvizBundleBuild', gvizBundleBuild);
+  ffMirrorTick = bgWrap('ffMirrorTick', ffMirrorTick);
+  robotBrainRun = bgWrap('robotBrainRun', robotBrainRun);
+  checkReports = bgWrap('checkReports', checkReports);
+  eirAutoDetect = bgWrap('eirAutoDetect', eirAutoDetect);
+  checkDailyVersions = bgWrap('checkDailyVersions', checkDailyVersions);
+  entityWatchTick = bgWrap('entityWatchTick', entityWatchTick);
+  tagBackupGuard = bgWrap('tagBackupGuard', tagBackupGuard);
+  cacheSaveDisk = bgWrap('cacheSaveDisk', cacheSaveDisk);
+  gvizSnapSave = bgWrap('gvizSnapSave', gvizSnapSave);
+  hotSaveMaybe = bgWrap('hotSaveMaybe', hotSaveMaybe);
+  dspWarmTick = bgWrap('dspWarmTick', dspWarmTick);
+  runScheduledChecks = bgWrap('runScheduledChecks', runScheduledChecks);
+  tgScheduleTick = bgWrap('tgScheduleTick', tgScheduleTick);
+  sendDispatchPlanEmail = bgWrap('sendDispatchPlanEmail', sendDispatchPlanEmail);
+  tagAgentsNightly = bgWrap('tagAgentsNightly', tagAgentsNightly);
+  autoSaveMissing = bgWrap('autoSaveMissing', autoSaveMissing);
+  eirRawPrewarm = bgWrap('eirRawPrewarm', eirRawPrewarm);
+  gvDupLoad = bgWrap('gvDupLoad', gvDupLoad);
+  tagRequestWatchdog = bgWrap('tagRequestWatchdog', tagRequestWatchdog);
+  nightlyGvizSave = bgWrap('nightlyGvizSave', nightlyGvizSave);
+  profilePackNightly = bgWrap('profilePackNightly', profilePackNightly);
+  officeDispatchedNightly = bgWrap('officeDispatchedNightly', officeDispatchedNightly);
+  tagNeedsEnsure = bgWrap('tagNeedsEnsure', tagNeedsEnsure);
+  maybeMonthlyReport = bgWrap('maybeMonthlyReport', maybeMonthlyReport);
+  complaintsMailTick = bgWrap('complaintsMailTick', complaintsMailTick);
+  ledgerPackNightly = bgWrap('ledgerPackNightly', ledgerPackNightly);
+  gvTagIndexBump = bgWrap('gvTagIndexBump', gvTagIndexBump);
+  gvTodayFeed = bgWrap('gvTodayFeed', gvTodayFeed);
+} catch (e) { console.warn('bgWrap:', e && e.message); }
