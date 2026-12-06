@@ -91,7 +91,7 @@ window.FF = window.FF || {};
     // --- fold rows into per-agent stats + per-day series
     const days = Array.from({ length: dim }, (_, i) => ({ day: i + 1, key: `${curYm}-${U.pad2(i + 1)}`, VC4: 0, VC20: 0, 'VC5+': 0, t: 0, last: 0 }));
     const lastByDay = Array.from({ length: dimLast + 1 }, () => 0);
-    const monthTot = { cur: blank(), last: blank(), lastMtd: 0 };
+    const monthTot = { cur: blank(), curMtd: blank(), last: blank(), lastMtd: 0 };
     const cutDay = Math.min(elapsed, dimLast);   // same calendar days of last month (like the profile's own growth %)
     for (const r of rows) {
       const g = GROUPS.includes(r.group) ? r.group : 'VC5+';
@@ -101,6 +101,8 @@ window.FF = window.FF || {};
       if (r.ym === curYm) {
         a.cur[g] += r.n; a.cur.t += r.n; a.daysCur.add(r.key);
         monthTot.cur[g] += r.n; monthTot.cur.t += r.n;
+        // v3.125.738 — growth + run-rate use only the counted days (1…elapsed); today's live tags are not compared with a day less of last month
+        if (Number(r.key.slice(8, 10)) <= elapsed) { a.curMtd = (a.curMtd || 0) + r.n; monthTot.curMtd[g] += r.n; monthTot.curMtd.t += r.n; }
         const d = days[Number(r.key.slice(8, 10)) - 1];
         if (d) { d[g] += r.n; d.t += r.n; }
       } else if (r.ym === lastYm) {
@@ -120,8 +122,8 @@ window.FF = window.FF || {};
     const todayKey = U.dateKey(now);
     const daysAgo = (key) => key ? Math.max(0, Math.round((U.fromDateKey(todayKey) - U.fromDateKey(key)) / 864e5)) : null;
     agents.forEach((a) => {
-      a.rate = a.cur.t / elapsed;
-      a.growth = a.lastMtd > 0 ? ((a.cur.t - a.lastMtd) / a.lastMtd) * 100 : null;
+      a.rate = (a.curMtd || 0) / elapsed;
+      a.growth = a.lastMtd > 0 ? (((a.curMtd || 0) - a.lastMtd) / a.lastMtd) * 100 : null;
       a.bucket = a.cur.t > 0 ? 'active' : a.last.t > 0 ? 'in0' : a.p2 > 0 ? 'in2' : 'in3';
       a.ago = daysAgo(a.lastKey);
       a.activeDays = a.daysCur.size;
@@ -130,12 +132,13 @@ window.FF = window.FF || {};
     const counts = {};
     BOXES.forEach((b) => { counts[b.id] = team.filter(b.pick).length; });
     const total = monthTot.cur.t, lastTotal = monthTot.last.t;
-    const rate = { VC4: monthTot.cur.VC4 / elapsed, VC20: monthTot.cur.VC20 / elapsed, 'VC5+': monthTot.cur['VC5+'] / elapsed, t: total / elapsed };
+    const mtd = monthTot.curMtd;
+    const rate = { VC4: mtd.VC4 / elapsed, VC20: mtd.VC20 / elapsed, 'VC5+': mtd['VC5+'] / elapsed, t: mtd.t / elapsed };
     const lastRate = lastTotal / dimLast;
     const best = days.reduce((m, d) => (d.t > (m ? m.t : 0) ? d : m), null);
     const out = {
       ch, isTl, curYm, lastYm, dim, dimLast, elapsed, cutDay, days, team, counts, monthTot, rate, lastRate,
-      growth: monthTot.lastMtd > 0 ? ((total - monthTot.lastMtd) / monthTot.lastMtd) * 100 : null,
+      growth: monthTot.lastMtd > 0 ? ((mtd.t - monthTot.lastMtd) / monthTot.lastMtd) * 100 : null,
       projected: Math.round(rate.t * dim), best, activeDays: days.filter((d) => d.t > 0).length,
       rowCount: rows.length, ready: dataReady(pr), me: isTl ? null : agents[0] || null
     };
