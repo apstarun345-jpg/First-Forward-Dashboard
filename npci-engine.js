@@ -84,7 +84,7 @@ export function createRateGate(init = {}) {
     minRate: 0.4, maxRate: Number(init.maxRate) > 0 ? Number(init.maxRate) : 40, maxConcCap: Number(init.maxConc) > 0 ? Number(init.maxConc) : 40,
     concCap: Number(init.concCap) > 0 ? Number(init.concCap) : 0, hardCeil: 0, probeAt: -1,
     next: 0, pauseUntil: 0, inflight: 0, active: 0, waitQ: [], lat: Number(init.lat) > 0 ? Number(init.lat) : 0,
-    n429: 0, calls: 0, errs: 0, okRun: 0, streak429: 0, cut: 0, inEpisode: false, fixed: false, fixedConc: 0, hdr: null, hdrSeen: null
+    diag: [], lastHdr: null, n429: 0, calls: 0, errs: 0, okRun: 0, streak429: 0, cut: 0, inEpisode: false, fixed: false, fixedConc: 0, hdr: null, hdrSeen: null
   };
   // ek saath kitni: rate × latency (+25% + 1), seekhi hui concurrency chhat se upar nahi.
   g.maxConc = () => {
@@ -151,7 +151,7 @@ export function createRateGate(init = {}) {
     if (pause) { g.pauseUntil = Math.max(g.pauseUntil, now + pause); g.next = Math.max(g.next, g.pauseUntil); }
   };
   g.onErr = (startedAt) => { g.errs++; if (!g.fixed && !(startedAt && startedAt < g.cut)) { g.rate = Math.max(g.minRate, g.rate * 0.9); g.cut = Date.now(); } };
-  g.stats = () => ({ rate: Math.round(g.rate * 100) / 100, ceil: Math.round(g.ceil * 100) / 100, conc: g.maxConc(), concCap: g.concCap, inflight: g.inflight, lat: g.lat, n429: g.n429, calls: g.calls, gap: Math.round(1000 / g.rate), hdr: g.hdrSeen });
+  g.stats = () => ({ rate: Math.round(g.rate * 100) / 100, ceil: Math.round(g.ceil * 100) / 100, conc: g.maxConc(), concCap: g.concCap, inflight: g.inflight, lat: g.lat, n429: g.n429, calls: g.calls, gap: Math.round(1000 / g.rate), hdr: g.hdrSeen, lastHdr: g.lastHdr, diag: g.diag });
   return g;
 }
 
@@ -198,6 +198,8 @@ export function createNpciEngine(opts = {}) {
         const hget = r.headers && typeof r.headers.get === 'function' ? (k) => r.headers.get(k) : null;
         const rh = hget ? readRateHeaders(hget) : null;
         gate.onHeaders(rh);
+        if (r.status !== 200) { const hh = {}; try { r.headers.forEach((v, k) => { if (!/cookie|set-cookie/i.test(k)) hh[k] = String(v).slice(0, 120); }); } catch { /* optional */ } gate.diag.unshift({ at: Date.now(), status: r.status, ms: Date.now() - t0, body: String(txt).slice(0, 300), headers: hh, inflight: gate.active, rate: Math.round(gate.rate * 100) / 100 }); gate.diag.length = Math.min(gate.diag.length, 8); }
+        else if (rh) gate.lastHdr = { ...rh, at: Date.now() };
         if (r.status === 429) { rl++; gate.on429((rh && rh.retryAfterSec) || 0, t0); lastErr = 'HTTP 429 — API ne "bahut zyada requests" kaha (rate limit)'; continue; }
         if (r.status >= 500 || /^\s*</.test(txt)) { tries++; gate.onErr(t0); lastErr = `HTTP ${r.status} — ${/^\s*</.test(txt) ? 'HTML aaya (server ne JSON nahi diya)' : 'API server error'}`; continue; }
         gate.onOk(Date.now() - t0);
@@ -422,7 +424,7 @@ export function createNpciEngine(opts = {}) {
     if (!job || (job.owner !== owner && !isAdmin)) return null;
     job.touched = Date.now();
     const st = gate.stats();
-    return { ok: true, runId: job.runId, total: job.items.length, checked: job.rows.length, done: job.done, stopped: job.stop, n429: st.n429, jobN429: job.g0 ? st.n429 - job.g0.n429 : 0, concCap: st.concCap, gap: st.gap, conc: st.conc, rate: st.rate, lat: st.lat, rows: job.rows.slice(Math.max(0, from)), ms: (job.ended || Date.now()) - job.started };
+    return { ok: true, runId: job.runId, total: job.items.length, checked: job.rows.length, done: job.done, stopped: job.stop, n429: st.n429, jobN429: job.g0 ? st.n429 - job.g0.n429 : 0, concCap: st.concCap, gap: st.gap, conc: st.conc, rate: st.rate, lat: st.lat, ...(isAdmin ? { diag: st.diag, lastHdr: st.lastHdr, ceil: st.ceil } : {}), rows: job.rows.slice(Math.max(0, from)), ms: (job.ended || Date.now()) - job.started };
   }
   function stopJob(id, owner, isAdmin) { const job = jobs.get(id); if (!job || (job.owner !== owner && !isAdmin)) return false; job.stop = true; job.touched = Date.now(); return true; }
 
