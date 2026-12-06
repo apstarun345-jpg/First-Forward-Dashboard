@@ -515,7 +515,10 @@ async function notifyGuardRun() {
   const shrunk = count < notifyTagBaseline;
   const forced = tagReqForceVerify;
   const due = Date.now() - notifyVerifyAt > NOTIFY_VERIFY_MS;
-  let needRead = shrunk || forced || due || !notifyLastWriteAt;
+  // 🧯 v3.125.737 — the full storage read is ~20 MB and pushed the heap up ~160 MB every 3 min. Read it only when the cheap history
+  //    probe below shows someone else saved notify after us (or the list shrank / a check was asked for).
+  void due;
+  let needRead = shrunk || forced || !notifyLastWriteAt;
   // Sasta check (sirf metadata, ciphertext nahi): hamare aakhri save ke BAAD kisi doosre process ne
   // notify record likha hai? Uska data hamare snapshot me nahi hai — save se pehle merge karna hoga.
   // Throttled: har save par Apps Script call na ho (notify save bahut baar chalta hai).
