@@ -19757,7 +19757,7 @@ const server = http.createServer(async (req, res) => {
       const rid = ++activeReqSeq;
       let q = ''; try { const sp = url.searchParams; q = sp.get('tq') ? `${sp.get('sheet') || sp.get('gid') || ''}:${String(sp.get('tq')).slice(0, 60)}` : ''; } catch { /* optional */ }
       ACTIVE_REQ.set(rid, { p: url.pathname, q, at: Date.now() });
-      const done = () => { const a = ACTIVE_REQ.get(rid); ACTIVE_REQ.delete(rid); if (a && Date.now() - a.at > 1000) REQ_RECENT.set(`${a.p}${a.q ? `?${String(a.q).slice(0, 40)}` : ''}`, { ended: Date.now(), ms: Date.now() - a.at }); };
+      const done = () => { const a = ACTIVE_REQ.get(rid); ACTIVE_REQ.delete(rid); if (a && Date.now() - a.at > 300) REQ_RECENT.set(`${a.p}${a.q ? `?${String(a.q).slice(0, 40)}` : ''}`, { ended: Date.now(), ms: Date.now() - a.at }); };
       res.on('close', done); res.on('finish', done);
     }
     // 🛡️ v3.125.424 — 504 guard: koi /api/ jawab 45s me shuru na kare to proxy ke 504 se pehle hum 503 + retry hint de dete hain
@@ -20387,3 +20387,9 @@ try {
   gvTagIndexBump = bgWrap('gvTagIndexBump', gvTagIndexBump);
   gvTodayFeed = bgWrap('gvTodayFeed', gvTodayFeed);
 } catch (e) { console.warn('bgWrap:', e && e.message); }
+// 🔎 v3.125.736 — also name storage (Apps Script) calls and durable saves in the memory logs
+try {
+  persist = bgWrap('persist', persist);
+  const origCall = AppsScriptStore.prototype.call;
+  AppsScriptStore.prototype.call = function (action, ...rest) { return bgWrap(`store:${action}`, origCall).call(this, action, ...rest); };
+} catch (e) { console.warn('bgWrap store:', e && e.message); }
