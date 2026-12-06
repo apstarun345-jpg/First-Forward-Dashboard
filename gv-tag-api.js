@@ -133,6 +133,8 @@ function createGvTagApi(opts) {
     return Date.now() - state.lastTryAt >= gap ? refresh(`every ${Math.round(everyMs() / 60e3)} min`) : null;
   };
 
+  const due = () => { if (!state.lastTryAt) return true; const gap = state.lastErr ? Math.min(everyMs(), 5 * 60e3) : everyMs(); return Date.now() - state.lastTryAt >= gap; };
+
   /* ---------- Google Visualization query subset ---------- */
   const KW = new Set(['select', 'where', 'group', 'by', 'order', 'limit', 'offset', 'label', 'format', 'options', 'pivot', 'and', 'or', 'not', 'is', 'null', 'contains', 'starts', 'ends', 'with', 'matches', 'like', 'asc', 'desc', 'true', 'false']);
   function tokenize(q) {
@@ -343,7 +345,7 @@ function createGvTagApi(opts) {
   }
   const signature = () => (active() ? [String(state.store.n), state.store.hash] : null);
 
-  return { refresh, tick, answer, active, status, signature, _parse: parse, _run: run, _state: state };
+  return { refresh, tick, due, answer, active, status, signature, _parse: parse, _run: run, _state: state };
 }
 
 export { createGvTagApi };

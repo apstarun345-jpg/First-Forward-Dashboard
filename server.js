@@ -1048,13 +1048,16 @@ async function issueTimeBuild() {
       const dateCol = colLetter(e.date, 'AA'), tagCol = colLetter(e.tagId, 'A'), masterCol = colLetter(e.masterId, 'AU');
       const gvId = String(e.gvMasterId || '5845036').trim().replace(/\.0+$/, '');
       const to = addDayKey(istTodayKey(), -1), from = addDayKey(to, -29);
-      const tq = `select ${dateCol}, ${timeCol}, ${masterCol} where ${tagCol} is not null and ${dateCol} >= date '${from}' and ${dateCol} <= date '${to}'`;
-      const params = new URLSearchParams({ id: cleanId(db.settings.sheetId) || DEFAULT_SHEET_ID, sheet: db.settings.eirSheet || 'EIR', tq });
-      const out = await fetchUpstreamCached(upstreamUrl(params), { timeoutMs: 180000, staleMs: 0 });
-      if (out.status < 200 || out.status >= 300) throw new Error(`EIR read failed (${out.status})`);
-      const table = parseGvizServer(out.body);
       const mk = () => ({ hours: Array(24).fill(0), days: Array(7).fill(0), grid: Array.from({ length: 7 }, () => Array(24).fill(0)), total: 0, noTime: 0 });
       const res = { all: mk(), ff: mk(), gv: mk() };
+      // 🧯 v3.125.734 — read 30 days in 5-day slices (one big raw read pushed the heap up ~170 MB and restarted the server)
+      for (let a = from; a <= to; a = addDayKey(a, 5)) {
+      const b = addDayKey(a, 4) < to ? addDayKey(a, 4) : to;
+      const tq = `select ${dateCol}, ${timeCol}, ${masterCol} where ${tagCol} is not null and ${dateCol} >= date '${a}' and ${dateCol} <= date '${b}'`;
+      const params = new URLSearchParams({ id: cleanId(db.settings.sheetId) || DEFAULT_SHEET_ID, sheet: db.settings.eirSheet || 'EIR', tq });
+      const out = await fetchUpstream(upstreamUrl(params), { timeoutMs: 180000 });
+      if (out.status < 200 || out.status >= 300) throw new Error(`EIR read failed (${out.status})`);
+      let table = parseGvizServer(out.body);
       for (const row of table.rows || []) {
         const dk = serverDate(serverCell(row, 0)); if (!dk) continue;
         const [y, m, d] = dk.split('-').map(Number);
@@ -1065,6 +1068,9 @@ async function issueTimeBuild() {
           b.total++; b.days[wd]++;
           if (h >= 0 && h < 24) { b.hours[h]++; b.grid[wd][h]++; } else b.noTime++;
         }
+      }
+      table = null;
+      await new Promise((r) => setTimeout(r, 300));
       }
       if (!res.all.total) throw new Error('No EIR rows in the last 30 days');
       issueTime.data = { from, to, timeCol, ...res };
@@ -1934,10 +1940,18 @@ function memBreakdown() {
 // 🧯 v3.125.661 — BOOT QUEUE (free plan, 512 MB): after a restart ~20 heavy warm-up jobs used to start within 3 minutes and
 // overlap → memory spike → Render "exceeded its memory limit" restart → loop. Now they run ONE at a time, only while memory is low.
 const bootQueue = createBackgroundQueue({ canRun: () => {
-  if (rssMB() <= 330) return true;
+  if (rssMB() <= 330 && heapMB() <= 150) return true;
   try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
-  return rssMB() <= 330;
+  return rssMB() <= 330 && heapMB() <= 150;
 } });
+/** 🧯 v3.125.734 — periodic heavy work goes through the same one-at-a-time, memory-gated queue as the boot jobs
+ *  (two big Google reads at once pushed the heap from ~120 to ~280 MB and the server restarted every few minutes). */
+function bgQ(name, fn) {
+  return bootQueue.enqueue(name, async () => {
+    try { await fn(); }
+    finally { try { if (typeof globalThis.gc === 'function' && heapMB() > 120) globalThis.gc(); } catch { /* optional */ } }
+  });
+}
 function bootQ(delay, name, fn) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn); }, delay); t.unref?.(); }
 // 🔎 v3.125.710 — WHO uses the memory: open API requests + the running boot job + Google reads in flight, written to the log on every
 // memory warning and on every sudden heap jump (the crashes happened between two log lines, with no clue what was running).
@@ -19860,7 +19874,7 @@ server.listen(PORT, '0.0.0.0', () => {
 // 👥 v3.125.485 — GV same-naam registry boot ke 20s baad + har 6 ghante
 {
   const t0 = setTimeout(() => { gvDupLoad(true).catch(() => {}); }, 180e3);   // cold boot ke bojh ke baad
-  const t1 = setInterval(() => { gvDupLoad(true).catch(() => {}); }, 6 * 3600e3);
+  const t1 = setInterval(() => { bgQ('gvDup', () => gvDupLoad(true).catch(() => {})); }, 6 * 3600e3);
   if (t0.unref) t0.unref(); if (t1.unref) t1.unref();
 }
 // 🟩 GV live today: server har ~40 sec me khud refresh rakhta hai — deploy/restart ke baad pehla visitor Google ka wait na kare.
@@ -20147,14 +20161,14 @@ async function start() {
     // FF remains at 150s, so the faster GV alert cadence does not multiply EIR queries.
     setInterval(() => checkReports(false).catch(() => {}), 30e3).unref();
     bootQ(120e3, 'gvCommission', () => gvAgentCommission().catch(() => {}));   // boot ke turant baad user ke sheet-loads ko Google/CPU/memory milne do
-    setInterval(() => gvAgentCommission().catch(() => {}), 10 * 60e3).unref();
+    setInterval(() => bgQ('gvCommission', () => gvAgentCommission().catch(() => {})), 10 * 60e3).unref();
     // 📨 Complaints: har 30s check — settings ka refreshMin poora hote hi Gmail se current month refresh
     setTimeout(() => { loadRegistryFull(false).catch(() => {}); complaintsSvc.tick(); }, 20e3).unref();
     setInterval(() => { complaintsSvc.tick(); complaintsMailTick().catch(() => {}); }, 30e3).unref();
     bootQ(90e3, 'tihSync', () => tihSvc.sync().catch(() => {}));
-    setInterval(() => bgWrap('tihSync', () => tihSvc.sync())().catch(() => {}), 30 * 60e3).unref();
+    setInterval(() => bgQ('tihSync', () => bgWrap('tihSync', () => tihSvc.sync())().catch(() => {})), 30 * 60e3).unref();
     bootQ(150e3, 'personalLinks', () => warmPersonalLinks().catch(() => {}));
-    setInterval(() => warmPersonalLinks().catch(() => {}), 10 * 60e3).unref();   // 10 min = gviz cache TTL (5 min par har link ke 3-4 queries dobara jaate the)
+    setInterval(() => bgQ('personalLinks', () => warmPersonalLinks().catch(() => {})), 10 * 60e3).unref();   // 10 min = gviz cache TTL (5 min par har link ke 3-4 queries dobara jaate the)
     setTimeout(() => maybeMonthlyReport(), 8000);
     // ⚡ v3.125.45 — Master Search ka 'Last dispatch' box: ledger aggregate boot par hi + har 25 min (user kabhi intezaar na kare)
     // v3.125.83 — boot par disk cache (warna 5 s me sheet se, priority), phir roz raat 1 baje IST ek baar refresh.
@@ -20173,7 +20187,7 @@ async function start() {
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
     { const t = setTimeout(() => { cfgVaultBoot().catch((e) => console.warn('config vault boot:', e.message)); }, 6e3); t.unref?.(); }
-    { const t = setInterval(() => { if (Date.now() - BUNDLE.at > 4 * 60e3 && !BUNDLE.building) { BUNDLE.building = gvizBundleBuild().catch(() => BUNDLE.buf).finally(() => { BUNDLE.building = null; }); } }, 5 * 60e3); t.unref?.(); }   // ⚡ v3.125.700 — first-load bundle kept ready   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
+    { const t = setInterval(() => { if (Date.now() - BUNDLE.at > 4 * 60e3 && !BUNDLE.building) { bgQ('bundle', () => { BUNDLE.building = gvizBundleBuild().catch(() => BUNDLE.buf).finally(() => { BUNDLE.building = null; }); return BUNDLE.building; }); } }, 5 * 60e3); t.unref?.(); }   // ⚡ v3.125.700 — first-load bundle kept ready   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
     // 🧯 v3.125.710 — crash-loop breaker: remember recent starts in the durable settings
     try {
       const now = Date.now(), recent = (Array.isArray(db.settings.bootTimes) ? db.settings.bootTimes : []).filter((t) => now - t < 30 * 60e3);
@@ -20182,27 +20196,27 @@ async function start() {
       db.settings.bootTimes = recent.slice(-6); persist('settings').catch(() => {});
     } catch { /* optional */ }
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
-    setInterval(() => { gvizSnapSave().catch(() => {}); }, 30 * 60e3).unref();
+    setInterval(() => { bgQ('gvizSnapSave', () => gvizSnapSave().catch(() => {})); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
-    setInterval(() => { cacheSaveDisk().catch(() => {}); }, 10 * 60e3).unref();
+    setInterval(() => { bgQ('cacheSaveDisk', () => cacheSaveDisk().catch(() => {})); }, 10 * 60e3).unref();
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
     bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
     bootQ(30e3, 'tagAgents', () => loadTagAgentsDurable().then(() => tagAgentsNightly()).catch(() => {}));
     setInterval(tagAgentsNightly, 60e3).unref();
     setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chubelongs to to boot par abhi save
-    setInterval(() => { nightlyGvizSave('tick').catch(() => {}); }, 10 * 60e3).unref();   // 🌙 roz IST 01:05 ke baad ek baar
+    setInterval(() => { bgQ('nightlyGvizSave', () => nightlyGvizSave('tick').catch(() => {})); }, 10 * 60e3).unref();   // 🌙 roz IST 01:05 ke baad ek baar
     bootQ(150e3, 'officeDispatched', () => officeDispatched(false).then(() => officeDispatchedNightly()).catch(() => {}));   // 🟧 snapshot sheet se turant; aaj ka nahi bana to raat wali rebuild
-    setInterval(() => { officeDispatchedNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:30 ke baad ek baar
+    setInterval(() => { bgQ('officeDispatchedNightly', () => officeDispatchedNightly()); }, 10 * 60e3).unref();   // 🌙 roz IST 02:30 ke baad ek baar
     bootQ(150e3, 'dspWarm', () => dspWarmTick());   // 📦 v3.125.493 sab last-dispatch barcode lists ago se
-    setInterval(() => dspWarmTick(), 5 * 60e3).unref();
+    setInterval(() => bgQ('dspWarm', () => dspWarmTick()), 5 * 60e3).unref();
     setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 15e3).unref?.();
     { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
     setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
     bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}));   // snapshot na ho to ek baar abhi bana lo
     bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); return profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
-    setInterval(() => { profilePackNightly(); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
-    setInterval(() => { hotSaveMaybe(false); }, 30 * 60e3).unref();
+    setInterval(() => { bgQ('profilePackNightly', () => profilePackNightly()); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
+    setInterval(() => { bgQ('hotSave', () => hotSaveMaybe(false)); }, 30 * 60e3).unref();
     setTimeout(() => { hotSaveMaybe(false); }, 12 * 60e3).unref?.();
     // 🗓️ v3.125.101 — daily sheets (EIR / StockDataa / Tag Assignment) me naya data aaya? har 10 min check
     setTimeout(() => checkDailyVersions('boot').catch(() => {}), 40e3).unref?.();
@@ -20225,7 +20239,7 @@ async function start() {
       bootQ(25e3, 'tihView', () => tihSvc.view().catch(() => {}));
       bootQ(15e3, 'mappingStock', () => { try { return mappingStock.ensure({}).catch(() => {}); } catch { /* optional */ } });   // scan-info / Barcode Checker: StockDataa index boot par ready   // Tag In Hand data boot par memory me
       bootQ(50e3, 'warmHeavy', () => warmHeavy('boot'));
-      setInterval(() => { warmHeavy('tick'); }, 25 * 60e3).unref();
+      setInterval(() => { bgQ('warmHeavy', () => warmHeavy('tick')); }, 25 * 60e3).unref();
     }
     {   // 📍 v3.125.536 — Agents Address: boot par garam, har 20 min tazaa, roz IST 02:20 ke baad Sheet se force refresh
       let addrNightDay = '';
@@ -20237,17 +20251,17 @@ async function start() {
     }
     { const t = setTimeout(() => { eirRawSnapLoad().catch(() => {}).finally(() => bootQ(5e3, 'eirRawPrewarm', () => eirRawPrewarm('after restore'))); }, 5e3); t.unref?.(); }   // v3.125.669 — FIRST, outside the boot queue (it waited behind heavy jobs for minutes and Full report fell back to Google)   // 💾 v3.125.527 — deploy ke baad EIR raw din Sheet snapshot se turant
     bootQ(240e3, 'eirRawBoot', () => eirRawPrewarm('boot'));   // 🗂️ v3.125.291 — EIR din-wise raw cache pehle se
-    setInterval(() => eirRawPrewarm('30 min'), 30 * 60e3).unref();
-    setInterval(() => { autoSaveMissing().catch(() => {}); }, 10 * 60e3).unref();   // v3.125.674 — not saved yet → retry every 10 min until saved
+    setInterval(() => bgQ('eirRawPrewarm', () => eirRawPrewarm('30 min')), 30 * 60e3).unref();
+    setInterval(() => { bgQ('autoSaveMissing', () => autoSaveMissing().catch(() => {})); }, 10 * 60e3).unref();   // v3.125.674 — not saved yet → retry every 10 min until saved
     { const t = setTimeout(() => { autoSaveMissing().catch(() => {}); }, 4 * 60e3); t.unref?.(); }   // v3.125.677 — first check soon after start
     bootQ(60e3, 'issueTime', () => issueTimeLoad().then((ok) => { if (!ok || Date.now() - issueTime.at > 30 * 3600e3) return issueTimeBuild(); }).catch(() => {}));
-    { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; issueTimeBuild().catch(() => {}); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
-    { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; eirRawPrewarm('morning'); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
+    { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
+    { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     setTimeout(() => { if (rssMB() < 400) gvTagApi.refresh('boot').catch(() => {}); }, 150e3).unref?.();   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
-    setInterval(() => { ffMirrorTick('check').catch(() => {}); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 150 || rssMB() > 400) return; const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); if (j) j.catch(() => {}); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {})); }, 5 * 60e3).unref();
+    setInterval(() => { try { if (process.uptime() < 150 || rssMB() > 400) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
@@ -20256,7 +20270,7 @@ async function start() {
     }, 10 * 60e3).unref();
     // 🤖 robot brain (server): dashboard band ho tab bhi admins ko push — boot ke 3 min baad, phir har 30 min; push 45 sec me ek
     bootQ(180e3, 'robotBrain', () => robotBrainRun('boot').catch(() => {}));
-    setInterval(() => robotBrainRun('tick').catch(() => {}), 15 * 60e3).unref();
+    setInterval(() => bgQ('robotBrain', () => robotBrainRun('tick').catch(() => {})), 15 * 60e3).unref();
     setInterval(() => { try { robotFlush(); } catch { /* ignore */ } }, 45e3).unref();
     let ledgerDailyDone = '';
     setInterval(() => {
