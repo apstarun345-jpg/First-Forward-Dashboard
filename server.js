@@ -12669,8 +12669,12 @@ async function handleApi(req, res, url) {
     const rows = new Map();
     const layer = (k, e, src) => { const old = rows.get(k) || {}; const m = { ...old, key: k, src: old.src && src === 'Address' ? old.src : src }; ['agentId', 'agent', 'channel', 'mobile', 'address', 'pincode', 'tl', 'updatedAt'].forEach((f) => { m[f] = pickTxt(e[f], old[f]); }); if (e.src) m.src = e.src; rows.set(k, m); };
     for (const [k, e] of map) if (e) layer(k, e, 'Address');
-    for (const [k, e] of Object.entries(addressBookMemoryEntries())) if (e) layer(k, e, 'Address');
-    for (const r of (workspaceStore().tagRequests || [])) { const e = addressEntryFromRequest(r); if (e) { const old = rows.get(e.key) || {}; const m = { ...old, key: e.key, src: 'Tag request' }; ['agentId', 'agent', 'channel', 'mobile', 'address', 'pincode', 'tl', 'updatedAt'].forEach((f) => { m[f] = pickTxt(e[f], old[f]); }); rows.set(e.key, m); } }
+    for (const [k, e] of Object.entries(addressBookMemoryEntries())) if (e) { layer(k, e, 'Address'); if (/manual|paste/i.test(String(e.importedFrom || ''))) rows.get(k).manualAt = String(e.updatedAt || ''); }
+    for (const r of (workspaceStore().tagRequests || [])) { const e = addressEntryFromRequest(r); if (e) { const old = rows.get(e.key) || {};
+      // v3.125.743 — an address typed / pasted on this page after the request was made wins over the request's older copy
+      const reqAt = String((r && (r.updatedAt || r.at)) || '');
+      const manualWins = old.manualAt && (!reqAt || old.manualAt > reqAt);
+      const m = { ...old, key: e.key, src: manualWins ? (old.src || 'Address') : 'Tag request' }; ['agentId', 'agent', 'channel', 'mobile', 'address', 'pincode', 'tl', 'updatedAt'].forEach((f) => { m[f] = manualWins ? pickTxt(old[f], e[f]) : pickTxt(e[f], old[f]); }); rows.set(e.key, m); } }
     const dead = addressDeletedMap();
     for (const k of [...rows.keys()]) if (dead[k]) rows.delete(k);
     const out = [], groups = new Map();
@@ -12732,6 +12736,16 @@ async function handleApi(req, res, url) {
     });
   }
   /** Parsed entries → memory (durable + gzip backup) + Address tab (background chunks). Kabhi purani value nahi mitati (overwrite sirf admin ke kehne par, non-empty se). */
+  /** v3.125.743 — after a fast save: find agent ID / TL / channel from mobile & name in the background and fill only the blanks. */
+  function addrEnrichLater(entries, by, chans) {
+    setTimeout(async () => {
+      try {
+        const done = await enrichAddressEntries(entries.map((e) => ({ name: e.name, mobile: e.mobile, address: e.address, pincode: e.pincode, id: e.id, tl: e.tl, channel: e.channel })));
+        const use = done.filter((e) => e && (!e.channel || chans.includes(e.channel)) && (e.id || e.tl));
+        if (use.length) await commitAddressImport(use, { file: 'Manual add (agent found)', by, overwrite: false });
+      } catch (err) { console.warn('address enrich later:', err && err.message); }
+    }, 300);
+  }
   async function commitAddressImport(entries, meta) {
     const mem = addressBookMemoryEntries();
     const view = await addressBookView();
@@ -12744,15 +12758,22 @@ async function handleApi(req, res, url) {
       const m = last10(e.mobile);
       const exList = m ? (byMob.get(m) || []) : [];
       let ex = exList.find((x) => addrCompatible(x.address, e.address)) || null;
-      let asVersion = false;
+      let asVersion = false, diffMob = false;
       if (!ex && exList.length && !meta.overwrite) { ex = exList[0]; asVersion = true; }   // alag address → naya version (search me popup se chuno)
       const channel = e.channel || (ex && ex.channel) || 'ff';
       if (!e.channel && !(ex && ex.channel) && !e.id) stats.unknownChannel++;
       const agentId = pickTxt(ex && ex.id, e.id);
       let key = ex ? ex.key : addressBookKey({ channel, agentId, agentName: e.name });
+      // v3.125.743 — same name / ID but a DIFFERENT mobile (and no row with this mobile yet): keep both. Before, the old mobile
+      //    stayed and the new one was dropped, so the just-saved address could not be found by its mobile.
+      if (!ex && m && !meta.overwrite) {
+        const same = view.find((x) => x.key === key) || (mem[key] ? { ...mem[key], key, id: mem[key].agentId, name: mem[key].agent } : null);
+        const sm = same ? last10(same.mobile) : '';
+        if (same && sm && sm !== m) { ex = same; asVersion = true; diffMob = true; }
+      }
       if (asVersion) key = `${ex.key}|v${Date.now().toString(36)}${stats.versions}`;
       const old = asVersion ? {} : { ...(mem[key] || {}) };
-      const exv = asVersion ? { id: ex.id, name: ex.name, mobile: ex.mobile, tl: ex.tl, channel: ex.channel } : (ex || {});
+      const exv = asVersion ? { id: ex.id, name: ex.name, mobile: diffMob ? '' : ex.mobile, tl: ex.tl, channel: ex.channel } : (ex || {});
       const prior = { agentId: pickTxt(old.agentId, exv.id), agent: pickTxt(old.agent, exv.name), mobile: pickTxt(old.mobile, exv.mobile), address: pickTxt(old.address, exv.address), pincode: pickTxt(old.pincode, exv.pincode), tl: pickTxt(old.tl, exv.tl) };
       const inc = { agentId, agent: e.name, mobile: m, address: shortText(String(e.address || '').replace(/\s+/g, ' '), 400), pincode: tagDigits(e.pincode).slice(0, 6), tl: shortText(e.tl, 120) };
       const next = {}; let changed = false, filledAny = false, replacedAny = false;
@@ -14007,12 +14028,33 @@ async function handleApi(req, res, url) {
         return sendJson(res, 200, { ok: true, mode: 'edit', sync: syncInfo() });
       }
       // ⚡ v3.125.509 — ID + channel + TL already bhare hain to enrich skip (REPORT sheets padhna 45s guard cross karta tha → "Server busy").
-      const [entry] = (agentId && channel && tl)
-        ? [{ name, mobile, address, pincode, id: agentId, tl, channel, resolved: 'Manual' }]
-        : await enrichAddressEntries([{ name, mobile, address, pincode, id: agentId, tl, channel }]);
-      if (entry.channel && !chans.includes(entry.channel)) throw new HttpError(403, `${entry.channel.toUpperCase()} you do not have permission to add addresses for this channel.`);
-      const out = await commitAddressImport([entry], { file: 'Manual add', by, overwrite: false });
-      return sendJson(res, 200, { ok: true, mode: 'add', ...out, matched: entry.resolved || '', channel: entry.channel || 'ff', id: entry.id || '', tl: entry.tl || '', sync: syncInfo() });
+      // ⚡ v3.125.743 — save at once (memory + backup + sheet queue); finding the agent's ID / TL / channel runs after the answer
+      const guessCh = channel || (/^(?:APS|WL)\d/i.test(agentId) ? 'gv' : (chans.length === 1 ? chans[0] : 'ff'));
+      if (!chans.includes(guessCh)) throw new HttpError(403, `${guessCh.toUpperCase()} you do not have permission to add addresses for this channel.`);
+      const out = await commitAddressImport([{ name, mobile, address, pincode, id: agentId, tl, channel: guessCh }], { file: 'Manual add', by, overwrite: false });
+      if (!(agentId && channel && tl)) addrEnrichLater([{ name, mobile, address, pincode, id: agentId, tl, channel }], by, chans);
+      return sendJson(res, 200, { ok: true, mode: 'add', ...out, channel: guessCh, id: agentId, tl, sync: syncInfo() });
+    }
+    // 📋 v3.125.743 — many addresses pasted at once → saved together in one go
+    if (p === '/api/address-book/save-many' && method === 'POST') {
+      const body = await readBody(req);
+      const list = (Array.isArray(body && body.rows) ? body.rows : []).slice(0, 500);
+      const by = user.name || user.username || '';
+      const ok = [], bad = [];
+      for (const r of list) {
+        const name = shortText(String(r.name || '').replace(/\s+/g, ' ').trim(), 120), mobile = last10(r.mobile);
+        const address = shortText(String(r.address || '').replace(/\s+/g, ' ').trim(), 400);
+        let pincode = tagDigits(r.pincode).slice(0, 6); if (!pincode) { const pm = address.match(/(?<!\d)[1-9]\d{5}(?!\d)/g); if (pm) pincode = pm[pm.length - 1]; }
+        const agentId = shortText(String(r.id || '').trim(), 60), tl = shortText(String(r.tl || '').trim(), 120);
+        const ch = r.channel === 'gv' ? 'gv' : r.channel === 'ff' ? 'ff' : (/^(?:APS|WL)\d/i.test(agentId) ? 'gv' : (chans.length === 1 ? chans[0] : 'ff'));
+        const why = !name ? 'name missing' : !/^[6-9]\d{9}$/.test(mobile) ? 'mobile wrong' : address.length < 5 ? 'address missing' : (pincode && !/^[1-9]\d{5}$/.test(pincode)) ? 'pincode wrong' : !chans.includes(ch) ? `no ${ch.toUpperCase()} permission` : '';
+        if (why) { bad.push({ name: name || r.name || '', mobile: r.mobile || '', why }); continue; }
+        ok.push({ name, mobile, address, pincode, id: agentId, tl, channel: ch, _rawCh: r.channel || '' });
+      }
+      const out = ok.length ? await commitAddressImport(ok, { file: 'Paste (many)', by, overwrite: false }) : { saved: 0 };
+      const needEnrich = ok.filter((e) => !(e.id && e._rawCh && e.tl)).map((e) => ({ ...e, channel: e._rawCh }));
+      if (needEnrich.length) addrEnrichLater(needEnrich, by, chans);
+      return sendJson(res, 200, { ok: true, ...out, good: ok.length, bad, sync: syncInfo() });
     }
     if (p === '/api/address-book/preview' && method === 'POST') {
       const MAXB = 40 * 1024 * 1024;

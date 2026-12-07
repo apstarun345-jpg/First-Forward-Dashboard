@@ -319,6 +319,28 @@ FF.pages = FF.pages || {};
       ${miss.length ? `<div class="ab-miss">${miss.slice(0, 60).map((x) => `<span class="ab-mchip">❌ <b>${esc(x.t)}</b>${addB(x)}</span>`).join('')}${miss.length > 60 ? `<span class="dim small"> +${miss.length - 60} aur</span>` : ''}</div>` : ''}
       ${got.length ? `<details class="ab-found"><summary class="dim small">✅ ${got.length} found — view</summary><div class="ab-miss">${got.slice(0, 80).map((x) => `<span class="ab-mchip ok">✅ ${esc(x.t)} <small class="dim">(${x.n})</small></span>`).join('')}</div></details>` : ''}</div>`;
   }
+  const looksName = (l) => /^[A-Za-z][A-Za-z .']{1,58}$/.test(l) && l.split(/\s+/).length <= 5 && !/\b(?:village|vill|post|po|dist|district|tehsil|road|rd|nagar|colony|near|ward|house|h\.?\s*no|street|toll|plaza|state|city|gali|mohalla|chowk|block|sector)\b/i.test(l);
+  const MOB_RE = /(?:\+?91[\s-]*|\b0)?[6-9](?:[\s-]*\d){9}(?!\d)/;
+  /** 📋 v3.125.743 — one paste with many people → one text per person (blank lines, or a new mobile number starts the next person). */
+  function splitContacts(text) {
+    const raw = String(text || '').replace(/\r/g, '').trim(); if (!raw) return [];
+    const blocks = raw.split(/\n\s*\n+/).map((b) => b.trim()).filter(Boolean);
+    if (blocks.length > 1) return blocks;
+    const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    if (lines.filter((l) => MOB_RE.test(l)).length <= 1) return [raw];
+    const groups = []; let cur = [], hasMob = false;
+    for (const l of lines) {
+      const m = MOB_RE.test(l);
+      if (m && hasMob) {
+        let carry = [];
+        if (cur.length >= 2 && looksName(cur[cur.length - 1]) && !MOB_RE.test(cur[cur.length - 1])) carry = [cur.pop()];
+        groups.push(cur); cur = carry; hasMob = false;
+      }
+      cur.push(l); if (m) hasMob = true;
+    }
+    if (cur.length) groups.push(cur);
+    return groups.map((g) => g.join('\n'));
+  }
   /** 📋 Free text → { name, mobile, pincode, id, address }. Labels ("Name -", "Mobile Number:", "Address with Pincode -") optional. */
   function parseContact(text) {
     const out = { name: '', mobile: '', pincode: '', id: '', address: '', badMobile: '' };
@@ -337,7 +359,6 @@ FF.pages = FF.pages || {};
       rest.push(l);
     }
     let body = rest.join('\n');
-    const looksName = (l) => /^[A-Za-z][A-Za-z .']{1,58}$/.test(l) && l.split(/\s+/).length <= 5 && !/\b(?:village|vill|post|po|dist|district|tehsil|road|rd|nagar|colony|near|ward|house|h\.?\s*no|street|toll|plaza|state|city|gali|mohalla|chowk|block|sector)\b/i.test(l);
     // mobile: 10 digits starting 6-9, with optional +91 / 91 / 0 and spaces or dashes
     const mm = body.match(/(?:\+?91[\s-]*|\b0)?([6-9](?:[\s-]*\d){9})(?!\d)/);
     if (mm) {
@@ -370,6 +391,8 @@ FF.pages = FF.pages || {};
       <p class="dim small">${e ? 'Badlav site + Google Sheet dono me save honge.' : 'On save it goes to the site and to the Address tab of Google Sheet. As soon as you enter the Mobile / ID, the remaining details fill in automatically.'}</p>
       <label class="af-paste"><b>📋 Paste all details</b> <small class="dim">name, mobile, address, pincode — any order, any format (WhatsApp message, label, one line). It splits and fills the boxes below.</small>
         <textarea class="input" id="af-paste" rows="3" placeholder="KUMAR MANEESH&#10;9305048169&#10;Village Badauri, post Kalyanpur, District Fatehpur (U.P.) 212664"></textarea><span id="af-pchk" class="af-pchk"></span></label>
+      <div id="af-multi" hidden></div>
+      <div id="af-single">
       <div class="ab-form">
         <label>Name *<input class="input" id="af-name" value="${esc(pre.name || '')}" autocomplete="off"></label>
         <label>Mobile * <input class="input" id="af-mobile" inputmode="numeric" maxlength="14" value="${esc(pre.mobile || '')}" autocomplete="off"></label>
@@ -380,7 +403,7 @@ FF.pages = FF.pages || {};
         <label class="af-wide">Address * <textarea class="input" id="af-addr" rows="3">${esc(pre.address || '')}</textarea></label>
       </div>
       <div id="af-hint" class="small" style="margin:6px 0"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="af-cancel" type="button">Cancel</button><button class="btn primary" id="af-save" type="button">💾 Save</button></div></div>`;
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="af-cancel" type="button">Cancel</button><button class="btn primary" id="af-save" type="button">💾 Save</button></div></div></div>`;
     document.body.appendChild(ov);
     const g = (id) => ov.querySelector('#' + id), close = () => ov.remove();
     g('af-cancel').onclick = close;
@@ -420,7 +443,10 @@ FF.pages = FF.pages || {};
     g('af-addr').addEventListener('blur', () => { if (g('af-pin').value.trim()) return; const m = g('af-addr').value.match(/(?<!\d)[1-9]\d{5}(?!\d)/g); if (m) { g('af-pin').value = m[m.length - 1]; geo(); } });
     // 📋 v3.125.742 — one box: paste name + mobile + address + pincode together → split, check and fill instantly
     const doPaste = () => {
-      const raw = g('af-paste').value; if (!raw.trim()) { g('af-pchk').innerHTML = ''; return; }
+      const raw = g('af-paste').value; if (!raw.trim()) { g('af-pchk').innerHTML = ''; showMulti(null); return; }
+      const parts = e ? [raw] : splitContacts(raw);
+      if (parts.length > 1) { g('af-pchk').innerHTML = ''; showMulti(parts.map(parseContact)); return; }
+      showMulti(null);
       const r = parseContact(raw);
       if (r.name) g('af-name').value = r.name;
       if (r.mobile) g('af-mobile').value = r.mobile;
@@ -433,6 +459,38 @@ FF.pages = FF.pages || {};
       lastQ = ''; if (r.mobile) lookup('mobile'); else if (r.id) lookup('id');
       geo();
     };
+    // 📋 many people in one paste → small summary boxes + one editable row each + "Save all"
+    let many = null;
+    const rowState = (r) => {
+      const mob = String(r.mobile || '').replace(/\D/g, '').slice(-10), pin = String(r.pincode || '').replace(/\D/g, '');
+      const okM = /^[6-9]\d{9}$/.test(mob), okP = /^[1-9]\d{5}$/.test(pin), okA = String(r.address || '').trim().length >= 8, okN = String(r.name || '').trim().length >= 2;
+      return { okM, okP, okA, okN, ready: okM && okA && okN, complete: okM && okA && okN && okP };
+    };
+    const paintMulti = () => {
+      const box = g('af-multi'); if (!many) return;
+      const sts = many.map(rowState);
+      const k = (cls, n, t) => `<div class="af-k ${cls}"><b>${n}</b><span>${t}</span></div>`;
+      const ready = sts.filter((x) => x.ready).length;
+      box.innerHTML = `<div class="af-ks">${k('t', many.length, 'Addresses found')}${k('ok', sts.filter((x) => x.complete).length, 'Complete')}${k('warn', sts.filter((x) => !x.okP).length, 'No pincode')}${k('bad', sts.filter((x) => !x.okM).length, 'No / wrong mobile')}${k('bad', sts.filter((x) => !x.okN).length, 'No name')}${k('bad', sts.filter((x) => !x.okA).length, 'No address')}${k('go', ready, 'Ready to save')}</div>
+        <div class="af-mt"><table class="tbl compact"><thead><tr><th>#</th><th>Name</th><th>Mobile</th><th>Pincode</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${many.map((r, i) => { const x = sts[i];
+          const st2 = x.complete ? '<span class="af-chip ok">✓ complete</span>' : x.ready ? '<span class="af-chip warn">✓ ready · no pincode</span>' : `<span class="af-chip bad">✗ ${!x.okN ? 'name' : !x.okM ? 'mobile' : 'address'}</span>`;
+          return `<tr><td>${i + 1}</td><td><input class="input" data-mi="${i}|name" value="${esc(r.name)}"></td><td><input class="input${x.okM ? '' : ' af-badin'}" data-mi="${i}|mobile" value="${esc(r.mobile || r.badMobile || '')}" inputmode="numeric"></td><td><input class="input${x.okP ? '' : ' af-badin'}" data-mi="${i}|pincode" value="${esc(r.pincode)}" inputmode="numeric" maxlength="6"></td><td><textarea class="input" rows="2" data-mi="${i}|address">${esc(r.address)}</textarea></td><td>${st2}</td><td><button type="button" class="btn small" data-mdel="${i}" aria-label="Remove">✕</button></td></tr>`; }).join('')}</tbody></table></div>
+        <div class="af-mbar"><span class="dim small">Fix anything red, then save. Rows not ready are skipped.</span><button class="btn" id="af-mcancel" type="button">Cancel</button><button class="btn primary" id="af-msave" type="button"${ready ? '' : ' disabled'}>💾 Save ${ready} address${ready === 1 ? '' : 'es'}</button></div>`;
+      box.querySelectorAll('[data-mi]').forEach((el) => el.addEventListener('change', () => { const [i, f] = el.dataset.mi.split('|'); many[Number(i)][f] = el.value; paintMulti(); }));
+      box.querySelectorAll('[data-mdel]').forEach((el) => el.addEventListener('click', () => { many.splice(Number(el.dataset.mdel), 1); if (!many.length) { showMulti(null); return; } paintMulti(); }));
+      box.querySelector('#af-mcancel').onclick = close;
+      box.querySelector('#af-msave').onclick = () => {
+        const rows = many.filter((r) => rowState(r).ready).map((r) => ({ name: r.name, mobile: r.mobile, pincode: r.pincode, address: r.address, id: r.id || '' }));
+        close();
+        bgSave('/api/address-book/save-many', { rows }, rows.length, (out) => `✅ ${out.good || rows.length} addresses saved${out.bad && out.bad.length ? ` · ${out.bad.length} skipped (${out.bad.slice(0, 3).map((b) => `${b.name || b.mobile}: ${b.why}`).join(', ')})` : ''}`);
+      };
+    };
+    const showMulti = (list) => {
+      many = list && list.length > 1 ? list : null;
+      g('af-multi').hidden = !many; g('af-single').hidden = !!many;
+      ov.querySelector('.ab-md').classList.toggle('af-wide-md', !!many);
+      if (many) paintMulti(); else g('af-multi').innerHTML = '';
+    };
     g('af-paste').addEventListener('input', doPaste);
     g('af-paste').addEventListener('paste', () => setTimeout(doPaste, 0));
     if (pre.pincode) geo();
@@ -444,26 +502,27 @@ FF.pages = FF.pages || {};
       if (!body.name.trim()) { hint('Enter a name.', 'bad-t'); return; }
       if (body.mobile.replace(/\D/g, '').length < 10) { hint('Enter a 10-digit mobile.', 'bad-t'); return; }
       if (body.address.trim().length < 5) { hint('Enter the address.', 'bad-t'); return; }
-      const b = g('af-save'); b.disabled = true; b.textContent = 'Saving…';
-      try {
-        let out;
-        try { out = await FF.auth.api('/api/address-book/save', 'POST', body); }
-        catch (err) {
-          // 🛡️ v3.125.509 — 503 "Server busy" par ek baar apne aap retry (save idempotent hai — same mobile+address dobara = unchanged, duplicate nahi banta)
-          if (Number(err && err.status) === 503) {
-            hint('⏳ The server is busy right now — retrying in 4 seconds…', 'dim');
-            b.textContent = 'Retrying…';
-            await new Promise((r) => setTimeout(r, 4000));
-            out = await FF.auth.api('/api/address-book/save', 'POST', body);
-          } else throw err;
-        }
-        close();
-        const msg = out.mode === 'edit' ? '✅ Address updated' : out.versions ? '⚠ This mobile already had a different address — the new version was saved (search and choose the right one)' : out.unchanged ? 'ℹ This address was already saved' : '✅ Address saved';
-        U.toast(`${msg}${out.sync && out.sync.running ? ' · Sheet sync is running…' : ''}`, 'ok');
-        load(root);
-        if (o && typeof o.onSaved === 'function') { try { o.onSaved(out, body); } catch { /* optional */ } }
-      } catch (err) { b.disabled = false; b.textContent = '💾 Save'; hint(esc(err.message || err), 'bad-t'); }
+      close();
+      bgSave('/api/address-book/save', body, 1, (out) => (out.mode === 'edit' ? '✅ Address updated' : out.versions ? '⚠ This mobile already had a different address — saved as a new version' : out.unchanged ? 'ℹ This address was already saved' : '✅ Address saved'), (out) => { if (o && typeof o.onSaved === 'function') { try { o.onSaved(out, body); } catch { /* optional */ } } });
     };
+    /** ⚡ v3.125.743 — popup closes at once; the save runs in the background with retries, then the list reloads. */
+    function bgSave(path, payload, n, okMsg, after) {
+      U.toast(`💾 Saving ${n > 1 ? `${n} addresses` : 'address'}…`, 'info');
+      const tryOnce = async (left) => {
+        try {
+          const out = await FF.auth.api(path, 'POST', payload);
+          U.toast(okMsg(out || {}), 'ok');
+          if (payload && payload.mobile && !payload.key) { st.q = String(payload.mobile).replace(/\D/g, '').slice(-10); const ta = U.$('#ab-q', root) || root.querySelector('textarea'); if (ta) ta.value = st.q; }
+          load(root);
+          if (after) after(out || {});
+        } catch (err) {
+          const code = Number(err && err.status);
+          if (left > 0 && (!code || code >= 500 || code === 429)) { setTimeout(() => tryOnce(left - 1), 3000); return; }
+          U.toast(`❌ Not saved: ${err && err.message ? err.message : err}`, 'err');
+        }
+      };
+      tryOnce(3);
+    }
   }
   function watchSync(root) {
     clearInterval(st.poll);
@@ -573,7 +632,7 @@ FF.pages = FF.pages || {};
 .abx-types{display:flex;gap:6px}.abx-types i{font-style:normal;font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;color:#fff;background:#ef4444}.abx-types i:nth-child(2){background:#16a34a}.abx-types i:nth-child(3){background:#0ea5e9}.abx-types i:nth-child(4){background:#64748b}
 .abx-hright{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.abx-heromap{border:0;cursor:pointer;border-radius:14px;padding:10px 16px;font-weight:800;font-size:14px;color:#1e1b4b;background:linear-gradient(135deg,#fde047,#facc15);box-shadow:0 6px 16px rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:flex-start}.abx-heromap small{font-size:10px;font-weight:700;opacity:.75}.abx-heromap:hover{transform:translateY(-1px)}.abx-mapbtn{background:linear-gradient(135deg,#f59e0b,#ef4444)!important;color:#fff!important;border:0!important;font-weight:800}
 @media(max-width:700px){.abx-hero{padding:18px!important}.abx-htxt h1{font-size:24px!important}.abx-hs{min-width:70px;padding:8px 10px}}</style>
-      <style>.ab-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.ab-search{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px}.ab-search textarea{flex:1;min-width:240px}.ab-fields{position:relative}.ab-fields summary{cursor:pointer;list-style:none}.ab-fbox{position:absolute;z-index:20;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 12px;display:grid;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);min-width:170px}.ab-bar{margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ab-addr{min-width:260px;max-width:480px;white-space:normal}.nowrap{white-space:nowrap}.ab-pv{border:1px dashed var(--line,#ccc);border-radius:12px;padding:12px;margin-top:12px}.ab-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.ab-flag td{background:rgba(255,193,7,.12)}.ab-conf td{background:rgba(255,152,0,.10)}.ab-terms{border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:rgba(0,0,0,.02)}.ab-miss{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ab-mchip{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid rgba(220,38,38,.35);background:rgba(220,38,38,.06)}.ab-mchip.ok{border-color:rgba(22,163,74,.35);background:rgba(22,163,74,.06)}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}.af-paste{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px;border:1.5px dashed #60a5fa;border-radius:12px;background:rgba(37,99,235,.05);font-size:12px}.af-paste textarea{min-height:64px}.af-pchk{display:flex;gap:6px;flex-wrap:wrap}.af-chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}.af-chip.ok{background:#dcfce7;color:#166534}.af-chip.bad{background:#fee2e2;color:#991b1b}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ab-legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}.ab-dot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;background:var(--c,#64748b);color:#fff;font:700 11px/1 system-ui;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:3;text-decoration:none!important}.ab-dot.green{--c:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.28),0 1px 4px rgba(0,0,0,.4)}.ab-dot.amber{--c:#f59e0b}.ab-dot.red{--c:#ef4444}.ab-dot.gray{--c:#64748b}.ab-dot.static{position:static;display:inline-block;width:12px;height:12px;transform:none;vertical-align:middle}.ab-lbl{position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(255,255,255,.94);color:#064e3b;padding:1px 5px;border-radius:5px;font:600 10px/1.3 system-ui;font-style:normal;box-shadow:0 1px 3px rgba(0,0,0,.25)}.ab-mapwrap{display:grid;grid-template-columns:1fr 300px;gap:10px}@media(max-width:900px){.ab-mapwrap{grid-template-columns:1fr}}.ab-side{max-height:clamp(340px,55vh,540px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:12px}.ab-sh{padding:8px;position:sticky;top:0;background:var(--card,#fff);border-bottom:1px solid var(--line,#ddd)}.ab-srow{padding:7px 8px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.ab-srow:hover{background:rgba(22,163,74,.10)}.ab-states{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ab-bad{margin:6px 0}.ab-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-mapbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-pick{margin:8px 0;padding:8px}.ab-cnt{position:absolute;top:-10px;left:6px;background:#111;color:#fff;border-radius:9px;font-size:10px;padding:0 5px;line-height:15px}.osm-pin.ab-x{}.ab-act{margin:6px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.btn.danger{color:#b91c1c;border-color:#fca5a5}.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.ab-card{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px;display:grid;gap:6px}</style>`;
+      <style>.ab-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.ab-search{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px}.ab-search textarea{flex:1;min-width:240px}.ab-fields{position:relative}.ab-fields summary{cursor:pointer;list-style:none}.ab-fbox{position:absolute;z-index:20;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 12px;display:grid;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);min-width:170px}.ab-bar{margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ab-addr{min-width:260px;max-width:480px;white-space:normal}.nowrap{white-space:nowrap}.ab-pv{border:1px dashed var(--line,#ccc);border-radius:12px;padding:12px;margin-top:12px}.ab-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.ab-flag td{background:rgba(255,193,7,.12)}.ab-conf td{background:rgba(255,152,0,.10)}.ab-terms{border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:rgba(0,0,0,.02)}.ab-miss{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ab-mchip{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid rgba(220,38,38,.35);background:rgba(220,38,38,.06)}.ab-mchip.ok{border-color:rgba(22,163,74,.35);background:rgba(22,163,74,.06)}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}.af-paste{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px;border:1.5px dashed #60a5fa;border-radius:12px;background:rgba(37,99,235,.05);font-size:12px}.af-paste textarea{min-height:64px}.af-pchk{display:flex;gap:6px;flex-wrap:wrap}.af-chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}.af-chip.ok{background:#dcfce7;color:#166534}.af-chip.bad{background:#fee2e2;color:#991b1b}.af-wide-md{max-width:1100px!important}.af-ks{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}.af-k{min-width:96px;border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;background:#f1f5f9}.af-k b{font-size:18px}.af-k span{font-size:11px;font-weight:600}.af-k.t{background:#dbeafe;color:#1e3a8a}.af-k.ok{background:#dcfce7;color:#166534}.af-k.warn{background:#fef3c7;color:#92400e}.af-k.bad{background:#fee2e2;color:#991b1b}.af-k.go{background:#1e3a8a;color:#fff}.af-mt{max-height:46vh;overflow:auto}.af-mt input,.af-mt textarea{min-width:110px;font-size:12px}.af-mt td:nth-child(5) textarea{min-width:260px}.af-badin{border-color:#ef4444!important;background:#fef2f2!important}.af-chip.warn{background:#fef3c7;color:#92400e}.af-mbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}.af-mbar .dim{margin-right:auto}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ab-legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}.ab-dot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;background:var(--c,#64748b);color:#fff;font:700 11px/1 system-ui;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:3;text-decoration:none!important}.ab-dot.green{--c:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.28),0 1px 4px rgba(0,0,0,.4)}.ab-dot.amber{--c:#f59e0b}.ab-dot.red{--c:#ef4444}.ab-dot.gray{--c:#64748b}.ab-dot.static{position:static;display:inline-block;width:12px;height:12px;transform:none;vertical-align:middle}.ab-lbl{position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(255,255,255,.94);color:#064e3b;padding:1px 5px;border-radius:5px;font:600 10px/1.3 system-ui;font-style:normal;box-shadow:0 1px 3px rgba(0,0,0,.25)}.ab-mapwrap{display:grid;grid-template-columns:1fr 300px;gap:10px}@media(max-width:900px){.ab-mapwrap{grid-template-columns:1fr}}.ab-side{max-height:clamp(340px,55vh,540px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:12px}.ab-sh{padding:8px;position:sticky;top:0;background:var(--card,#fff);border-bottom:1px solid var(--line,#ddd)}.ab-srow{padding:7px 8px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.ab-srow:hover{background:rgba(22,163,74,.10)}.ab-states{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ab-bad{margin:6px 0}.ab-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-mapbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-pick{margin:8px 0;padding:8px}.ab-cnt{position:absolute;top:-10px;left:6px;background:#111;color:#fff;border-radius:9px;font-size:10px;padding:0 5px;line-height:15px}.osm-pin.ab-x{}.ab-act{margin:6px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.btn.danger{color:#b91c1c;border-color:#fca5a5}.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.ab-card{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px;display:grid;gap:6px}</style>`;
     const flLabel = () => { U.$('#ab-fl', root).textContent = st.fields.map((k) => (FIELDS.find((f) => f[0] === k) || [k, k])[1]).join(' · ') || 'nothing'; };
     flLabel();
     root.querySelectorAll('[data-f]').forEach((cb) => { cb.onchange = () => { st.fields = [...root.querySelectorAll('[data-f]')].filter((x) => x.checked).map((x) => x.dataset.f); if (!st.fields.length) { cb.checked = true; st.fields = [cb.dataset.f]; } flLabel(); if (st.q.trim()) load(root); }; });
@@ -597,7 +656,7 @@ FF.pages = FF.pages || {};
   /** ➕ Dusre pages (Master Search / Master Profile) se "Add address" popup — save → site + Google Sheet. */
   function ensureModalCss() {
     if (document.getElementById('ab-modal-css')) return;
-    const css = '.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}.af-paste{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px;border:1.5px dashed #60a5fa;border-radius:12px;background:rgba(37,99,235,.05);font-size:12px}.af-paste textarea{min-height:64px}.af-pchk{display:flex;gap:6px;flex-wrap:wrap}.af-chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}.af-chip.ok{background:#dcfce7;color:#166534}.af-chip.bad{background:#fee2e2;color:#991b1b}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-addbtn{background:linear-gradient(135deg,#f97316,#ec4899)!important;color:#fff!important;border:0!important;font-weight:700;border-radius:999px!important;padding:5px 14px!important;box-shadow:0 3px 10px rgba(236,72,153,.35)}';
+    const css = '.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}.af-paste{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px;border:1.5px dashed #60a5fa;border-radius:12px;background:rgba(37,99,235,.05);font-size:12px}.af-paste textarea{min-height:64px}.af-pchk{display:flex;gap:6px;flex-wrap:wrap}.af-chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}.af-chip.ok{background:#dcfce7;color:#166534}.af-chip.bad{background:#fee2e2;color:#991b1b}.af-wide-md{max-width:1100px!important}.af-ks{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}.af-k{min-width:96px;border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;background:#f1f5f9}.af-k b{font-size:18px}.af-k span{font-size:11px;font-weight:600}.af-k.t{background:#dbeafe;color:#1e3a8a}.af-k.ok{background:#dcfce7;color:#166534}.af-k.warn{background:#fef3c7;color:#92400e}.af-k.bad{background:#fee2e2;color:#991b1b}.af-k.go{background:#1e3a8a;color:#fff}.af-mt{max-height:46vh;overflow:auto}.af-mt input,.af-mt textarea{min-width:110px;font-size:12px}.af-mt td:nth-child(5) textarea{min-width:260px}.af-badin{border-color:#ef4444!important;background:#fef2f2!important}.af-chip.warn{background:#fef3c7;color:#92400e}.af-mbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}.af-mbar .dim{margin-right:auto}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-addbtn{background:linear-gradient(135deg,#f97316,#ec4899)!important;color:#fff!important;border:0!important;font-weight:700;border-radius:999px!important;padding:5px 14px!important;box-shadow:0 3px 10px rgba(236,72,153,.35)}';
     const el = document.createElement('style'); el.id = 'ab-modal-css'; el.textContent = css; document.head.appendChild(el);
   }
   FF.addressBook = { add(o) { ensureModalCss(); addModal(document.body, o || {}); } };
