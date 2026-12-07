@@ -321,9 +321,16 @@ FF.pages = FF.pages || {};
   }
   const looksName = (l) => /^[A-Za-z][A-Za-z .']{1,58}$/.test(l) && l.split(/\s+/).length <= 5 && !/\b(?:village|vill|post|po|dist|district|tehsil|road|rd|nagar|colony|near|ward|house|h\.?\s*no|street|toll|plaza|state|city|gali|mohalla|chowk|block|sector)\b/i.test(l);
   const MOB_RE = /(?:\+?91[\s-]*|\b0)?[6-9](?:[\s-]*\d){9}(?!\d)/;
+  /** v3.125.744 — labels glued in one line ("PIN Code: 123001 , Name: Sonu" / "411057Name:") → each label on its own line. */
+  const LABEL_RE = /\s*[,;|]?\s*\b(name|naam|full\s*name|agent\s*name|mobile(?:\s*(?:no|number|num))?\.?|mob(?:ile)?\.?\s*no\.?|mob\.?|phone(?:\s*no\.?)?|contact(?:\s*no\.?)?|whats\s*app(?:\s*no\.?)?|address(?:\s*with\s*pin\s*code)?|addr|pin\s*code|pincode|pin|zip|agent\s*id|id)\s*[:：]/gi;
+  const unglue = (text) => String(text || '').replace(/\r/g, '').replace(/(\d)(?=(?:name|mobile|address|pin\s*code|pincode)\s*[:：])/gi, '$1 ')
+    .replace(LABEL_RE, (m, lab, off) => (off === 0 ? '' : '\n') + lab + ': ').replace(/\n\s*\n(?=\S+\s*:)/g, '\n');
   /** 📋 v3.125.743 — one paste with many people → one text per person (blank lines, or a new mobile number starts the next person). */
   function splitContacts(text) {
-    const raw = String(text || '').replace(/\r/g, '').trim(); if (!raw) return [];
+    const raw = unglue(text).trim(); if (!raw) return [];
+    // "Name:" label 2+ times → every "Name:" starts the next person
+    const nameAt = raw.split('\n').map((l, i) => (/^(?:name|naam|full\s*name|agent\s*name)\s*:/i.test(l.trim()) ? i : -1)).filter((i) => i >= 0);
+    if (nameAt.length > 1) { const ls = raw.split('\n'); const out = []; nameAt.forEach((st0, k) => { const st = k === 0 ? 0 : st0; out.push(ls.slice(st, nameAt[k + 1] != null ? nameAt[k + 1] : ls.length).join('\n').trim()); }); return out.filter(Boolean); }
     const blocks = raw.split(/\n\s*\n+/).map((b) => b.trim()).filter(Boolean);
     if (blocks.length > 1) return blocks;
     const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
@@ -344,7 +351,7 @@ FF.pages = FF.pages || {};
   /** 📋 Free text → { name, mobile, pincode, id, address }. Labels ("Name -", "Mobile Number:", "Address with Pincode -") optional. */
   function parseContact(text) {
     const out = { name: '', mobile: '', pincode: '', id: '', address: '', badMobile: '' };
-    let t = String(text || '').replace(/\r/g, '').replace(/[​-‏]/g, '').replace(/[ \t]+/g, ' ');
+    let t = unglue(text).replace(/[​-‏]/g, '').replace(/[ \t]+/g, ' ');
     const LBL = { name: /^(?:agent\s*)?(?:full\s*)?name|^naam/i, mobile: /^(?:mobile|mob|phone|ph|contact|whatsapp|number|mo\.?)(?:\s*(?:no|number|num))?\.?/i, pin: /^(?:pin\s*code|pincode|pin|zip)/i, id: /^(?:agent\s*)?id(?:\s*code)?/i, addr: /^(?:full\s*)?(?:address|addr|add|adress|pata)(?:\s*with\s*pin\s*code)?/i };
     const lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     const rest = [];
@@ -365,6 +372,10 @@ FF.pages = FF.pages || {};
       out.mobile = mm[1].replace(/\D/g, '');
       if (!out.name) { const pre = body.slice(0, mm.index).split('\n').pop().replace(/[\s,;:\-–]+$/g, '').trim(); if (pre && looksName(pre)) { out.name = pre; body = body.replace(pre, ' '); } }
       body = body.replace(mm[0], ' ');
+      // second / third number ("97138 08281 / 93293 60071") → kept aside, never in the address
+      const more = []; let mm2; const re2 = new RegExp(MOB_RE.source, 'g');
+      while ((mm2 = re2.exec(body))) more.push(mm2[0].replace(/\D/g, '').slice(-10));
+      if (more.length) { out.mobile2 = more.join(', '); body = body.replace(re2, ' ').replace(/(^|\n)[\s/,|&]+/g, '$1').replace(/[\s/,|&]+(\n|$)/g, '$1'); }
     }
     else { const any = body.match(/\b\d[\d\s-]{7,13}\d\b/); if (any && !/^[1-9]\d{5}$/.test(any[0].replace(/\D/g, ''))) out.badMobile = any[0].replace(/\D/g, ''); }
     // agent ID: APS123 / WL123 / long 15–18 digit ID
@@ -455,7 +466,7 @@ FF.pages = FF.pages || {};
       if (r.pincode) g('af-pin').value = r.pincode;
       const chip = (ok, txt) => `<span class="af-chip ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(txt)}</span>`;
       g('af-pchk').innerHTML = [chip(!!r.name, r.name ? 'Name' : 'Name not found'), chip(!!r.mobile, r.mobile ? `Mobile ${r.mobile}` : (r.badMobile ? `Mobile wrong: ${r.badMobile}` : 'Mobile not found')),
-        chip(!!r.pincode, r.pincode ? `Pincode ${r.pincode}` : 'Pincode not found'), chip(r.address.length >= 8, r.address.length >= 8 ? 'Address' : 'Address too short'), r.id ? chip(true, `ID ${r.id}`) : ''].join(' ');
+        r.mobile2 ? chip(true, `2nd mobile ${r.mobile2}`) : '', chip(!!r.pincode, r.pincode ? `Pincode ${r.pincode}` : 'Pincode not found'), chip(r.address.length >= 8, r.address.length >= 8 ? 'Address' : 'Address too short'), r.id ? chip(true, `ID ${r.id}`) : ''].join(' ');
       lastQ = ''; if (r.mobile) lookup('mobile'); else if (r.id) lookup('id');
       geo();
     };
@@ -474,7 +485,7 @@ FF.pages = FF.pages || {};
       box.innerHTML = `<div class="af-ks">${k('t', many.length, 'Addresses found')}${k('ok', sts.filter((x) => x.complete).length, 'Complete')}${k('warn', sts.filter((x) => !x.okP).length, 'No pincode')}${k('bad', sts.filter((x) => !x.okM).length, 'No / wrong mobile')}${k('bad', sts.filter((x) => !x.okN).length, 'No name')}${k('bad', sts.filter((x) => !x.okA).length, 'No address')}${k('go', ready, 'Ready to save')}</div>
         <div class="af-mt"><table class="tbl compact"><thead><tr><th>#</th><th>Name</th><th>Mobile</th><th>Pincode</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${many.map((r, i) => { const x = sts[i];
           const st2 = x.complete ? '<span class="af-chip ok">✓ complete</span>' : x.ready ? '<span class="af-chip warn">✓ ready · no pincode</span>' : `<span class="af-chip bad">✗ ${!x.okN ? 'name' : !x.okM ? 'mobile' : 'address'}</span>`;
-          return `<tr><td>${i + 1}</td><td><input class="input" data-mi="${i}|name" value="${esc(r.name)}"></td><td><input class="input${x.okM ? '' : ' af-badin'}" data-mi="${i}|mobile" value="${esc(r.mobile || r.badMobile || '')}" inputmode="numeric"></td><td><input class="input${x.okP ? '' : ' af-badin'}" data-mi="${i}|pincode" value="${esc(r.pincode)}" inputmode="numeric" maxlength="6"></td><td><textarea class="input" rows="2" data-mi="${i}|address">${esc(r.address)}</textarea></td><td>${st2}</td><td><button type="button" class="btn small" data-mdel="${i}" aria-label="Remove">✕</button></td></tr>`; }).join('')}</tbody></table></div>
+          return `<tr><td>${i + 1}</td><td><input class="input" data-mi="${i}|name" value="${esc(r.name)}"></td><td><input class="input${x.okM ? '' : ' af-badin'}" data-mi="${i}|mobile" value="${esc(r.mobile || r.badMobile || '')}" inputmode="numeric">${r.mobile2 ? `<small class="dim" title="Second number in the paste">also ${esc(r.mobile2)}</small>` : ''}</td><td><input class="input${x.okP ? '' : ' af-badin'}" data-mi="${i}|pincode" value="${esc(r.pincode)}" inputmode="numeric" maxlength="6"></td><td><textarea class="input" rows="2" data-mi="${i}|address">${esc(r.address)}</textarea></td><td>${st2}</td><td><button type="button" class="btn small" data-mdel="${i}" aria-label="Remove">✕</button></td></tr>`; }).join('')}</tbody></table></div>
         <div class="af-mbar"><span class="dim small">Fix anything red, then save. Rows not ready are skipped.</span><button class="btn" id="af-mcancel" type="button">Cancel</button><button class="btn primary" id="af-msave" type="button"${ready ? '' : ' disabled'}>💾 Save ${ready} address${ready === 1 ? '' : 'es'}</button></div>`;
       box.querySelectorAll('[data-mi]').forEach((el) => el.addEventListener('change', () => { const [i, f] = el.dataset.mi.split('|'); many[Number(i)][f] = el.value; paintMulti(); }));
       box.querySelectorAll('[data-mdel]').forEach((el) => el.addEventListener('click', () => { many.splice(Number(el.dataset.mdel), 1); if (!many.length) { showMulti(null); return; } paintMulti(); }));
