@@ -385,6 +385,20 @@ FF.pages = FF.pages || {};
     if (!out.pincode && pins) out.pincode = pins[pins.length - 1];
     const blines = body.split(/\n+/).map((l) => l.replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, '').trim()).filter(Boolean);
     if (!out.name) { const i = blines.findIndex(looksName); if (i >= 0) { out.name = blines[i]; blines.splice(i, 1); } }
+    // v3.125.745 — name inside a single line ("GULZAR HUSSAIN Sardargaon Madartoli, Nagaon, Assam 782440"): try the text after the
+    //    pincode, then a short first comma part, then a leading run of CAPITAL words followed by a non-capital word
+    if (!out.name && blines.length) {
+      const cut = (i, txt) => { out.name = txt.trim(); blines[i] = blines[i].replace(txt, ' ').replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, '').replace(/\s{2,}/g, ' '); if (!blines[i]) blines.splice(i, 1); };
+      for (let i = 0; i < blines.length && !out.name; i++) {
+        const l = blines[i];
+        const pm = l.match(/(?<!\d)[1-9]\d{5}(?!\d)/);
+        if (pm) { const after = l.slice(pm.index + 6).replace(/^[\s,;:\-–]+/, '').trim(); if (after && looksName(after)) { cut(i, after); break; } }
+        const first = l.split(',')[0].trim();
+        if (l.includes(',') && first.split(/\s+/).length <= 3 && looksName(first)) { cut(i, first); break; }
+        const caps = l.match(/^((?:(?:Dr|Mr|Mrs|Ms|Smt|Shri)\.?\s+)?[A-Z][A-Z.']+(?:\s+[A-Z][A-Z.']+){1,3})(?=\s+[A-Z]?[a-z])/);
+        if (caps && looksName(caps[1])) { cut(i, caps[1]); break; }
+      }
+    }
     if (!out.address) out.address = blines.join(', ');
     out.address = out.address.replace(/\s*,\s*,+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '').slice(0, 300);
     if (out.pincode && out.address && !out.address.includes(out.pincode)) out.address = `${out.address} ${out.pincode}`.trim();
