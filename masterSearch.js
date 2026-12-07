@@ -2337,7 +2337,7 @@ FF.pages = FF.pages || {};
               ? ((pid && (normId(r.tlId) === pid || normId(r.gvTlId) === pid || normId(r.agentId) === pid)) || (!pid && normName(r.tlName) === pn))
               : (pid ? normId(r.agentId) === pid : normName(r.agentName) === pn)));
           } else {
-            rows = ((FF.store && FF.store.get && FF.store.get('agentClass')) || []).filter((r) => r.ym === ym2 && r.channel !== 'GV Partner' && (isTl ? normName(r.tlName) === pn : normName(r.name) === pn));
+            rows = ((FF.store && FF.store.get && FF.store.get('agentClass')) || []).filter((r) => r.ym === ym2 && r.channel !== 'GV Partner' && (isTl ? (normName(r.tlName) === pn || (/^(APS|NA|-|)$/i.test(String(r.tlName || '').trim()) && normName(r.name) === pn)) : normName(r.name) === pn));
           }
         } catch { rows = []; }
         const tot = rows.reduce((a2, r) => a2 + (Number(r.n) || 1), 0);
@@ -3186,7 +3186,7 @@ FF.pages = FF.pages || {};
       } else {
         ((FF.store && FF.store.get && FF.store.get('daily')) || []).forEach((r) => {
           if (r.channel === 'GV Partner') return;
-          const hit = isTl ? normName(r.tlName) === pn : (normName(r.agentName) === pn || (pid && normId(r.agentId) === pid));
+          const hit = isTl ? (normName(r.tlName) === pn || (/^(APS|NA|-|)$/i.test(String(r.tlName || '').trim()) && normName(r.agentName || r.name) === pn)) : (normName(r.agentName) === pn || (pid && normId(r.agentId) === pid));
           if (hit) out.push({ cls: clsKeyOf(r.cls || r.group, true), n: Number(r.n) || 0, ym: r.ym, key: String(r.key || ''), rep: isRep(r), cha: isCha(r) });
         });
       }

@@ -1549,7 +1549,11 @@ window.FF = window.FF || {};
     const ac = rowsOf('agentClass'), agRows = rowsOf('agents'), stk = rowsOf('stockAgents');
     // FF reporting always uses the real calendar month pair; EIR may lag by one day, but month identity must not.
     const curYm = U.reportYm(), lastYm = U.prevMonthKey(curYm);
-    const teamClassRows = ac.filter((r) => norm(r.tlName) === n && (!r.channel || /first/i.test(r.channel)));
+    // v3.125.741 — a TL's OWN issuance sits in EIR under TL name "APS" / "NA" (direct), with the TL's own name as the agent.
+    //    Name-only matching dropped it: Yesterday showed 4 tags while "Issued this month" / last month showed 0. Count it in the TL totals.
+    const ffCh = (r) => !r.channel || /first/i.test(r.channel);
+    const selfIss = (r) => /^(APS|NA|-|)$/i.test(String(r.tlName || '').trim()) && (norm(r.name || r.agentName) === n || (tlId && clean(r.tlId) === clean(tlId) && norm(r.name || r.agentName) === n));
+    const teamClassRows = ac.filter((r) => ffCh(r) && (norm(r.tlName) === n || selfIss(r)));
     const out = {
       kind: 'ff-tl', channel: 'First Forward', ch: 'ff', name: p.name, id: tlId, found: !!underTl.length,
       mobile: (src && src.tlMobile && !/^na$/i.test(src.tlMobile)) ? src.tlMobile : '', tl: { name: p.name, id: tlId, mobile: (src && src.tlMobile) || '' },
@@ -1577,7 +1581,7 @@ window.FF = window.FF || {};
       const exactTotals = groupSummary(out.classes);
       Object.assign(out.totals, { curVc4: exactTotals.vc4.cur, curComm: exactTotals.comm.cur, curTotal: exactTotals.total.cur, lastVc4: exactTotals.vc4.last, lastComm: exactTotals.comm.last, lastTotal: exactTotals.total.last });
     }
-    out.trend = trendOf(agRows, (r) => norm(r.tlName) === n && (!r.channel || /first/i.test(r.channel)), (r) => r.ym);
+    out.trend = trendOf(agRows, (r) => ffCh(r) && (norm(r.tlName) === n || selfIss(r)), (r) => r.ym);
     out.week = underTl.reduce((acc, a) => acc.map((v, i) => v + num((a.week || [])[i])), [0, 0, 0, 0, 0, 0, 0]);
     out.weekLabels = safeCall(() => P.dayLabels && P.dayLabels(), []) || [];
     return out;
@@ -3172,8 +3176,10 @@ window.FF = window.FF || {};
       if (isTl) {
         for (const r of (rowsOf('daily') || [])) {
           if (!r || /gv|green/i.test(String(r.channel || ''))) continue;
-          if (norm(r.tlName || r.tl) !== nameKey) continue;
           const rtl = clean(r.tlId).replace(/\.0+$/, '').toUpperCase();
+          // v3.125.741 — the TL's own direct issuance: TL name "APS"/"NA", agent = the TL (same name, same ID column)
+          const own = /^(APS|NA|-|)$/i.test(String(r.tlName || '').trim()) && norm(r.agentName || r.name) === nameKey && (!idKey || !rtl || rtl === idKey);
+          if (!own && norm(r.tlName || r.tl) !== nameKey) continue;
           if (idKey && rtl && rtl !== idKey) continue;
           raw.push(r);
         }
