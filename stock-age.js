@@ -317,6 +317,21 @@ export function compactRaw(c) {
       return out;
     }
   });
+  /** 🔎 v3.125.739 — barcodes (digits) within `maxD` different digits of `digits` (same length): fixes a misread photo number. */
+  Object.defineProperty(c, 'near', {
+    configurable: true, enumerable: false,
+    value(digits, maxD = 2, limit = 40) {
+      const out = []; const L = digits.length; if (L < 8) return out;
+      for (let i = 0; i < count && out.length < limit; i++) {
+        const st = kStarts[i];
+        if (keys.charCodeAt(st + L) !== 32) continue;   // barcode field must be the same length
+        let d = 0;
+        for (let j = 0; j < L && d <= maxD; j++) if (keys.charCodeAt(st + j) !== digits.charCodeAt(j)) d++;
+        if (d <= maxD) out.push({ barcode: keys.slice(st, st + L), d });
+      }
+      return out;
+    }
+  });
   /** Har row par fn(row, i) — sirf ek row parse hoti hai (snapshot export ke liye; .raw cold rehta hai). */
   Object.defineProperty(c, 'each', { configurable: true, enumerable: false, value(fn, from = 0, to = count) { for (let i = from; i < Math.min(to, count); i++) fn(rowAt(i), i); return count; } });
   Object.defineProperty(c, 'at', { configurable: true, enumerable: false, value: (i) => (i >= 0 && i < count ? rowAt(i) : null) });

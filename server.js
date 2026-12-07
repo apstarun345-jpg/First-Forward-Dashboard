@@ -37,7 +37,7 @@ import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails } from './complaints-mail.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
-import { createStockAgeBuilder, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
+import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
 import { parseAnyFile, cleanAddressText } from './address-import.js';
@@ -15471,6 +15471,28 @@ async function handleApi(req, res, url) {
   }
   // 🔢 v216 — Barcode Checker (multi): har barcode ka StockDataa row; na mile to aas-paas (±40) ke stock rows
   // (client unse Tag ID ka andaza laga kar EIR me issued check karta hai).
+  // 🔎 v3.125.739 — photo reading check: is each read number a real barcode (stock / issued)? If not, which real barcodes
+  //    are 1–2 digits away (a misread digit). Barcode Checker uses it to fix OCR mistakes and drop duplicates.
+  if (p === '/api/barcode-near' && method === 'POST') {
+    if (!user) throw new HttpError(401, 'Login required');
+    const body = await readBody(req);
+    const codes = (Array.isArray(body && body.codes) ? body.codes : []).map((x) => String(x || '').replace(/\D/g, '').replace(/^0+/, '')).filter((d) => d.length >= 10).slice(0, 300);
+    const maxD = Math.max(1, Math.min(3, Number(body && body.maxD) || 2));
+    void stockAgeIndex(false).catch(() => {});
+    const index = stockAgeState.index;
+    let issued = null; try { issued = new Set(issuedStore.codes().map((x) => String(x).replace(/\D/g, '').replace(/^0+/, ''))); } catch { issued = new Set(); }
+    const nodes = index ? [['ff', index.ff], ['gv', index.gv]].filter(([, n]) => n && typeof n.find === 'function') : [];
+    const results = codes.map((d) => {
+      let exact = issued.has(d) ? 'issued' : '';
+      for (const [ch, n] of nodes) { if (exact) break; if ((n.find(d, 3) || []).some((r) => saNormBarcode(r[1]) === d)) exact = ch; }
+      if (exact) return { code: d, exact, near: [] };
+      const near = new Map();
+      for (const [ch, n] of nodes) if (typeof n.near === 'function') n.near(d, maxD, 40).forEach((x) => { if (!near.has(x.barcode)) near.set(x.barcode, { barcode: x.barcode, d: x.d, src: ch }); });
+      if (near.size < 40) for (const b of issued) { if (b.length !== d.length) continue; let k = 0; for (let j = 0; j < d.length && k <= maxD; j++) if (b[j] !== d[j]) k++; if (k <= maxD && !near.has(b)) near.set(b, { barcode: b, d: k, src: 'issued' }); }
+      return { code: d, exact: '', near: [...near.values()].sort((a, b) => a.d - b.d).slice(0, 40) };
+    });
+    return sendJson(res, 200, { ok: true, ready: !!index, results });
+  }
   if (p === '/api/barcode-lookup' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
     const body = await readBody(req);

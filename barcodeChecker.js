@@ -509,13 +509,13 @@ FF.pages = FF.pages || {};
   // ---- 🖼️ Photo upload (v3.125.532) — photo(s) → saare barcode (barcode + neeche likha number OCR) → ek saath check:
   //      Tag ID / status / class / agent / TL / kisme map / dispatch (kisko, kab). Copy (barcode / tag ID / sab) + CSV + Excel.
   const ph = { items: [], seq: 0, timer: 0 };
-  const phVision = () => (FF.scanVision ? Promise.resolve(FF.scanVision) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'scanVision.js?v=571'; s.onload = () => (FF.scanVision ? ok(FF.scanVision) : no(new Error('vision'))); s.onerror = () => no(new Error('vision')); document.head.appendChild(s); }));
+  const phVision = () => (FF.scanVision ? Promise.resolve(FF.scanVision) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'scanVision.js?v=739'; s.onload = () => (FF.scanVision ? ok(FF.scanVision) : no(new Error('vision'))); s.onerror = () => no(new Error('vision')); document.head.appendChild(s); }));
   const phValid = (v) => { const d = bcDigits(v); return d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : ''; };
   function phPaint() {
     const root = state.root, host = root && root.querySelector('[data-ph-list]'); if (!host) return;
     const all = ph.items.flatMap((it) => it.cands.filter((c) => c.on && phValid(c.code)));
     const uniq = new Set(all.map((c) => phValid(c.code)));
-    host.innerHTML = ph.items.map((it) => `<div class="bcc-ph-card" data-ph-id="${it.id}"><div class="bcc-ph-head"><img src="${esc(it.url)}" alt="" class="bcc-ph-img"><div><b>${esc(it.name)}</b><div class="dim small">${it.busy ? '🔎 Reading…  ' + esc(it.step || '') : it.cands.length ? `${it.cands.length} barcodes found` : '❌ barcode not found — retake the photo closer and straight, or type the number below'}</div></div><button type="button" class="btn small" data-ph-del="${it.id}">✖</button></div>${it.cands.map((c, k) => `<div class="bcc-ph-row"><input type="checkbox" data-ph-ck="${it.id}|${k}"${c.on ? ' checked' : ''}><input class="input mono" data-ph-code="${it.id}|${k}" value="${esc(c.code)}" inputmode="numeric" autocomplete="off"><small class="dim">${c.how === 'text' ? '🔤 number padha' : '▮▮ barcode'}</small>${c.thumb ? `<img class="bcc-ph-thumb" src="${c.thumb}" alt="">` : ''}</div>`).join('')}</div>`).join('') + (ph.items.length ? `<div class="btn-row"><button type="button" class="btn primary" data-ph="check">🔎 ${uniq.size} check barcodes</button><button type="button" class="btn small" data-ph="addtxt" title="Photo me jo na mile wo number yahan jodo">➕ Number jodo</button><span class="dim small">If it was read wrongly, edit the number / untick it — then press "Check"</span></div>` : '');
+    host.innerHTML = ph.items.map((it) => `<div class="bcc-ph-card" data-ph-id="${it.id}"><div class="bcc-ph-head"><img src="${esc(it.url)}" alt="" class="bcc-ph-img"><div><b>${esc(it.name)}</b><div class="dim small">${it.busy ? '🔎 Reading…  ' + esc(it.step || '') : it.cands.length ? `${it.cands.filter((c) => c.on).length} tags found${it.cands.some((c) => !c.on) ? ` · ${it.cands.filter((c) => !c.on).length} wrong / duplicate reads unticked` : ''}` : '❌ barcode not found — retake the photo closer and straight, or type the number below'}</div></div><button type="button" class="btn small" data-ph-del="${it.id}">✖</button></div>${it.cands.map((c, k) => `<div class="bcc-ph-row"><input type="checkbox" data-ph-ck="${it.id}|${k}"${c.on ? ' checked' : ''}><input class="input mono" data-ph-code="${it.id}|${k}" value="${esc(c.code)}" inputmode="numeric" autocomplete="off"><small class="dim">${c.how === 'text' ? '🔤 number read' : '▮▮ barcode'}</small>${c.ok ? '<small class="bcc-ph-ok">✓ in stock</small>' : ''}${c.note ? `<small class="bcc-ph-note${c.on ? '' : ' off'}">${esc(c.note)}</small>` : ''}${c.thumb ? `<img class="bcc-ph-thumb" src="${c.thumb}" alt="">` : ''}</div>`).join('')}</div>`).join('') + (ph.items.length ? `<div class="btn-row"><button type="button" class="btn primary" data-ph="check">🔎 ${uniq.size} check barcodes</button><button type="button" class="btn small" data-ph="addtxt" title="Photo me jo na mile wo number yahan jodo">➕ Number jodo</button><span class="dim small">If it was read wrongly, edit the number / untick it — then press "Check"</span></div>` : '');
   }
   async function phResolve(it, c) {   // OCR ne ek digit galat padha ho to alt me se jo stock / register me mile wo chuno
     const list = [c.code, ...(c.alts || [])].map(phValid).filter((v, i, a) => v && a.indexOf(v) === i); if (list.length < 2) return;
@@ -540,7 +540,7 @@ FF.pages = FF.pages || {};
         const res = await V.read(bmp, w, h, { budgetMs: 40000,
           onFixed: (o, n) => { const x = it.cands.find((c2) => c2.code === o); if (x && !it.cands.some((c2) => c2.code === n)) { x.alts = [o, ...(x.alts || [])]; x.code = n; phPaint(); } },
           onFound: (code, how) => { if (!it.cands.some((c) => c.code === code)) { it.cands.push({ code, how, on: true, alts: [], thumb: '' }); phPaint(); } } });
-        for (const r of (Array.isArray(res) ? res : (res && res.found) || [])) { const c = it.cands.find((x) => x.code === r.code); if (c) { c.alts = r.alts || c.alts || []; c.thumb = r.thumb || c.thumb || ''; } }
+        for (const r of (Array.isArray(res) ? res : (res && res.found) || [])) { const c = it.cands.find((x) => x.code === r.code); if (c) { c.alts = r.alts || c.alts || []; c.thumb = r.thumb || c.thumb || ''; if (r.cx != null) { c.cx = r.cx; c.cy = r.cy; c.rw = r.rw || 0; } } }
         it.step = '🤖 Also reading with AI…'; phPaint();
         const ai = (await aiP).map((c) => phValid(c)).filter(Boolean);
         ai.forEach((code) => {
@@ -551,9 +551,49 @@ FF.pages = FF.pages || {};
         });
         it.step = '';
         for (const c of it.cands) if (c.how === 'text' && c.alts.length && !c.ai) await phResolve(it, c);
+        it.step = '✅ Matching with stock…'; phPaint();
+        await phVerify(it);
+        it.step = '';
       } catch (e) { it.err = String((e && e.message) || e); }
       it.busy = false; phPaint(); phCheckSoon(400);
     }
+  }
+  // 🔎 v3.125.739 — every read number is matched with the real barcodes (stock + issued). A misread digit is fixed to the closest real
+  //    barcode (digits that look alike — 8/9, 6/8, 4/6, 1/7 … — count less), two reads of the same tag (same spot in the photo or the
+  //    same real barcode) are merged, and a number that matches nothing is unticked with a note.
+  const PH_LOOK = new Set(['08', '06', '09', '17', '14', '27', '38', '39', '35', '49', '46', '56', '58', '68', '89', '69', '23', '03', '13']);
+  const phCost = (a, b) => { if (a.length !== b.length) return 99; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n += PH_LOOK.has([a[i], b[i]].sort().join('')) ? 0.45 : 1; return n; };
+  async function phVerify(it) {
+    const live = it.cands.filter((c) => c.on && phValid(c.code)); if (!live.length) return;
+    let res = null;
+    try { res = await FF.auth.api('/api/barcode-near', 'POST', { codes: live.map((c) => bcDigits(c.code)), maxD: 3 }); } catch { return; }
+    if (!res || !res.ready || !Array.isArray(res.results)) return;
+    const byCode = new Map(res.results.map((r) => [r.code, r]));
+    const exactSet = new Set(res.results.filter((r) => r.exact).map((r) => r.code));
+    for (const c of live) {
+      const d = bcDigits(c.code), r = byCode.get(d); if (!r) continue;
+      if (r.exact) { c.ok = true; continue; }
+      const altSet = new Set((c.alts || []).map(bcDigits));
+      const ranked = (r.near || []).map((x) => ({ ...x, cost: phCost(d, x.barcode) - (altSet.has(x.barcode) ? 0.6 : 0) })).sort((a, b) => a.cost - b.cost);
+      const best = ranked[0], second = ranked[1];
+      const takenBy = best && live.find((o) => o !== c && bcDigits(o.code) === best.barcode);
+      if (best && takenBy && best.cost <= 2.6) { c.on = false; c.note = `same tag as ${phValid(best.barcode)} (read twice)`; continue; }
+      if (best && best.cost <= 1.6 && (!second || second.cost - best.cost >= 0.5)) {
+        c.alts = [c.code, ...(c.alts || [])]; c.code = phValid(best.barcode); c.ok = true; c.note = `fixed from ${phValid(d)}`; continue;
+      }
+      c.on = false; c.note = ranked.length ? `not in stock — maybe ${ranked.slice(0, 3).map((x) => phValid(x.barcode)).join(' / ')}` : 'not found in stock or issued — tick to check anyway';
+    }
+    // same spot in the photo = same tag: keep the one that matched stock
+    const placed = it.cands.filter((c) => c.on && c.cx != null);
+    placed.forEach((a) => placed.forEach((b) => {
+      if (a === b || !a.on || !b.on) return;
+      const lim = 0.45 * Math.max(a.rw || 0, b.rw || 0, 60);
+      if (Math.hypot(a.cx - b.cx, a.cy - b.cy) < lim) { const drop = a.ok && !b.ok ? b : b.ok && !a.ok ? a : (a.how === 'barcode' ? b : a); drop.on = false; drop.note = `same spot as ${phValid((drop === a ? b : a).code)}`; }
+    }));
+    // exact duplicates after the fixes
+    const seen = new Set();
+    it.cands.forEach((c) => { if (!c.on) return; const k = phValid(c.code); if (seen.has(k)) { c.on = false; c.note = 'duplicate'; } else seen.add(k); });
+    void exactSet;
   }
   const phHam = (a, b) => { if (a.length !== b.length) return 99; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
   /** Same AI photo read as the Tag Request scan: whole photo + two overlapping halves (bigger), majority vote of near-equal numbers. */

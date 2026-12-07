@@ -53,7 +53,7 @@ export function createIssuedStore({ dir, now = () => Date.now() }) {
   const loadPrev = () => readGz(prevFile);
   const savePrev = (obj) => { try { writeGz(prevFile, obj); } catch { /* optional */ } };
   return {
-    load, save, get, getPending, setResolved, addPending, dropOldPending, loadPrev, savePrev,
+    load, save, get, getPending, codes: () => Object.keys(st.resolved), setResolved, addPending, dropOldPending, loadPrev, savePrev,
     meta: (patch) => { if (patch) { Object.assign(st, patch); saveSoon(); } return { lastRun: st.lastRun, lastRunDay: st.lastRunDay, lastStats: st.lastStats, resolved: Object.keys(st.resolved).length, pending: Object.keys(st.pending).length, snapAt: st.snapAt }; },
     pendingList: () => Object.entries(st.pending).map(([bc, p]) => ({ bc, ...p })),
     flush: () => { if (timer) { clearTimeout(timer); timer = null; } if (dirty) save(); }

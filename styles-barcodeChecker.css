@@ -50,3 +50,7 @@ html body .bcc-tbl tbody tr:hover td { filter: brightness(.97) saturate(1.2); }
 
 /* Dispatch date / Dispatched to — one line per dispatch when a barcode went to more than one agent */
 html body .bcc-tbl td.bcc-c11, html body .bcc-tbl td.bcc-c12 { white-space: pre-line; line-height: 1.45; }
+/* v3.125.739 — photo reads matched with stock */
+.bcc-ph-ok { color: #15803d; font-weight: 700; font-size: 11.5px; }
+.bcc-ph-note { color: #b45309; font-size: 11.5px; font-weight: 600; }
+.bcc-ph-note.off { color: #b91c1c; }

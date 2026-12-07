@@ -333,7 +333,7 @@
       if (!bestC) {   // ek digit se na bane to do digit (jaise 0820086 → 0620066)
         for (let i = 0; i < tail.length; i++) for (const ci of (CONF[tail[i]] || '')) for (let j = i + 1; j < tail.length; j++) for (const cj of (CONF[tail[j]] || '')) { const c2 = tail.slice(0, i) + ci + tail.slice(i + 1, j) + cj + tail.slice(j + 1), d = near(Number(c2)); if (d <= 12 && d < bd && !found.has(f.code.slice(0, 11) + c2)) { bd = d; bestC = c2; } }
       }
-      if (bestC) { const old = f.code; found.delete(old); const nc = old.slice(0, 11) + bestC; found.set(nc, { code: nc, how: 'text', votes: f.votes, conf: f.conf, thumb: f.thumb, alts: [old, ...(f.alts || [])] }); try { add && add.onFix && add.onFix(old, nc); } catch { /* */ } }
+      if (bestC) { const old = f.code; found.delete(old); const nc = old.slice(0, 11) + bestC; found.set(nc, { code: nc, how: 'text', votes: f.votes, conf: f.conf, thumb: f.thumb, cx: f.cx, cy: f.cy, rw: f.rw, alts: [old, ...(f.alts || [])] }); try { add && add.onFix && add.onFix(old, nc); } catch { /* */ } }
     });
   }
   /** OCR ke aam confuse (6↔8, 0↔8, 1↔7…): ek digit badal ke bane number — server check me jo sahi nikle wahi chunna */
@@ -368,7 +368,7 @@
       let hit = false; try { r.da = refineAngle(work, r); } catch { r.da = 0; }
       for (const [da, sc, md] of [[0, 1, ''], [0, 1.7, 'e'], [0.05, 1.3, ''], [-0.05, 1.3, '']]) {
         let c = cropRegion(work, r, (r.da || 0) + da, sc, 'bars'); if (md) c = enhance(c, md);
-        try { const rs = await zbarScan(c); if (rs.length) { rs.forEach((q) => { add(q.code, 'barcode', null); const f2 = found.get(q.code); if (f2 && !f2.thumb) f2.thumb = thumbOf(work, r); }); hit = true; r._ok = true; break; } } catch { break; }
+        try { const rs = await zbarScan(c); if (rs.length) { rs.forEach((q) => { add(q.code, 'barcode', null); const f2 = found.get(q.code); if (f2 && !f2.thumb) f2.thumb = thumbOf(work, r); f2.cx = r.cx; f2.cy = r.cy; f2.rw = r.w; }); hit = true; r._ok = true; break; } } catch { break; }
       }
       if (!hit) ocrJobs.push(r);
       await tick();
@@ -384,7 +384,7 @@
         try {
           const wv = await wideVote(work, r, ocr, known, left);
           if (!wv.length) retryJobs.push(r);
-          if (wv.length) { r._ok = true; const top = wv[0][0]; add(top, 'text'); const f0 = found.get(top); if (f0) { f0.conf = wv[0][1]; f0.alts = wv.slice(1, 9).map((x) => x[0]); f0.thumb = thumbOf(work, r, r.da); } return; }
+          if (wv.length) { r._ok = true; const top = wv[0][0]; add(top, 'text'); const f0 = found.get(top); if (f0) { f0.conf = wv[0][1]; f0.alts = wv.slice(1, 9).map((x) => x[0]); f0.thumb = thumbOf(work, r, r.da); f0.cx = r.cx; f0.cy = r.cy; f0.rw = r.w; } return; }
         } catch { /* old tareeka neeche */ }
         const votes = new Map(); let flip = false, tried = 0, da0 = 0;
         // v3.125.533 — pehle angle theek karo, number ki patti alag kaato (seedhi + ulti), OCR line mode
@@ -427,7 +427,7 @@
           const g1 = ranked[0][0].slice(0, 6), mix = `${g1}-${pos((x) => x.g2, 3)}-${pos((x) => x.g3, 7)}`;
           if (!ranked.some((x) => x[0] === mix)) ranked.unshift([mix, 1]); else ranked.sort((a, b) => (a[0] === mix ? -1 : b[0] === mix ? 1 : b[1] - a[1]));
         }
-        if (ranked[0]) { r._ok = true; add(ranked[0][0], 'text'); const f = found.get(ranked[0][0]); if (f) { f.alts = ranked.slice(1).map((x) => x[0]).filter((c) => known.includes(c.slice(0, 6))); f.thumb = thumbOf(work, r, r.da); } }
+        if (ranked[0]) { r._ok = true; add(ranked[0][0], 'text'); const f = found.get(ranked[0][0]); if (f) { f.alts = ranked.slice(1).map((x) => x[0]).filter((c) => known.includes(c.slice(0, 6))); f.thumb = thumbOf(work, r, r.da); f.cx = r.cx; f.cy = r.cy; f.rw = r.w; } }
       };
       if (ocr) {
         const pool = await ocrPool(ocr).catch(() => [ocr]); let qi = 0;
@@ -438,7 +438,7 @@
         const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0], f1 = fv.find((f) => f.code.startsWith(top)), ctx = { g1: f1.code.slice(0, 6), g2: f1.code.slice(7, 10), g3: f1.code.slice(11) };
         for (const r of retryJobs) {
           if (left() < 900) break;
-          try { const wv = await wideVote(work, r, ocr, known, left, ctx); if (wv.length && !found.has(wv[0][0])) { r._ok = true; add(wv[0][0], 'text'); const f0 = found.get(wv[0][0]); if (f0) { f0.conf = wv[0][1]; f0.alts = wv.slice(1, 9).map((x) => x[0]); f0.thumb = thumbOf(work, r, r.da); } } } catch { /* */ }
+          try { const wv = await wideVote(work, r, ocr, known, left, ctx); if (wv.length && !found.has(wv[0][0])) { r._ok = true; add(wv[0][0], 'text'); const f0 = found.get(wv[0][0]); if (f0) { f0.conf = wv[0][1]; f0.alts = wv.slice(1, 9).map((x) => x[0]); f0.thumb = thumbOf(work, r, r.da); f0.cx = r.cx; f0.cy = r.cy; f0.rw = r.w; } } } catch { /* */ }
         }
       }
       try { seriesFix(found, { onFix: (o, n) => { try { opt.onFixed && opt.onFixed(o, n); } catch { /* ui */ } } }); } catch { /* */ }
