@@ -570,18 +570,25 @@ FF.pages = FF.pages || {};
     if (!res || !res.ready || !Array.isArray(res.results)) return;
     const byCode = new Map(res.results.map((r) => [r.code, r]));
     const exactSet = new Set(res.results.filter((r) => r.exact).map((r) => r.code));
+    // numbers read right (in stock) — a fix is trusted only if it lands in the same series (bundles are sequential)
+    const exactNums = live.filter((c) => exactSet.has(bcDigits(c.code))).map((c) => bcDigits(c.code));
+    const seriesDist = (b) => { let m = Infinity; for (const e of exactNums) if (e.slice(0, 9) === b.slice(0, 9)) m = Math.min(m, Math.abs(Number(e.slice(9)) - Number(b.slice(9)))); return m; };
     for (const c of live) {
       const d = bcDigits(c.code), r = byCode.get(d); if (!r) continue;
       if (r.exact) { c.ok = true; continue; }
       const altSet = new Set((c.alts || []).map(bcDigits));
-      const ranked = (r.near || []).map((x) => ({ ...x, cost: phCost(d, x.barcode) - (altSet.has(x.barcode) ? 0.6 : 0) })).sort((a, b) => a.cost - b.cost);
-      const best = ranked[0], second = ranked[1];
-      const dup = ranked.find((x) => x.cost <= 2.2 && live.some((o) => o !== c && o.on && bcDigits(o.code) === x.barcode));
-      if (dup && (!best || dup.cost - best.cost < 0.9)) { c.on = false; c.note = `same tag as ${phValid(dup.barcode)} (read twice)`; continue; }
-      if (best && best.cost <= 1.6 && (!second || second.cost - best.cost >= 0.5)) {
+      const inList = (b) => live.some((o) => o !== c && o.on && bcDigits(o.code) === b);
+      const ranked = (r.near || []).map((x) => { const cost = phCost(d, x.barcode), nd = seriesDist(x.barcode), ser = nd <= 300;
+        return { ...x, cost, nd, ser, listed: inList(x.barcode), score: cost - (altSet.has(x.barcode) ? 0.5 : 0) - (ser ? 0.4 : 0) }; })
+        .sort((a, b) => a.score - b.score || a.nd - b.nd);
+      const fresh = ranked.filter((x) => !x.listed);
+      const best = fresh[0], second = fresh[1];
+      const dup = ranked.find((x) => x.listed && x.cost <= 2.0);
+      if (dup && !(best && best.ser && best.cost <= 0.45)) { c.on = false; c.note = `same tag as ${phValid(dup.barcode)} (read twice)`; continue; }
+      if (best && best.score <= 1.2 && (!second || second.score - best.score >= 0.3 || (best.ser && best.nd < second.nd))) {
         c.alts = [c.code, ...(c.alts || [])]; c.code = phValid(best.barcode); c.ok = true; c.note = `fixed from ${phValid(d)}`; continue;
       }
-      c.on = false; c.note = ranked.length ? `not in stock — maybe ${ranked.slice(0, 3).map((x) => phValid(x.barcode)).join(' / ')}` : 'not found in stock or issued — tick to check anyway';
+      c.on = false; c.note = fresh.length ? `not in stock — maybe ${fresh.slice(0, 3).map((x) => phValid(x.barcode)).join(' / ')}` : 'not found in stock or issued — tick to check anyway';
     }
     // same spot in the photo = same tag: keep the one that matched stock
     const placed = it.cands.filter((c) => c.on && c.cx != null);
