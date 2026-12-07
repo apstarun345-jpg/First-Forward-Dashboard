@@ -18,7 +18,7 @@ FF.pages = FF.pages || {};
   /** ⚡ v3.125.536 — instant: pichla saved data turant dikhta hai; naya peeche se. 429 / busy par chupchap dobara try (error box nahi). */
   async function load(root) {
     const box = U.$('#ab-results', root);
-    if (!box) return;
+    if (!box || box.closest('[hidden]')) { if (root.__abReload) root.__abReload(); return; }
     st.busy = true;
     const snap = isDefault() ? snapGet() : null;
     if (!st.data && snap) { st.data = snap.d; st.fromSnap = snap.at; paint(root); }
@@ -537,8 +537,9 @@ FF.pages = FF.pages || {};
         try {
           const out = await FF.auth.api(path, 'POST', payload);
           U.toast(okMsg(out || {}), 'ok');
-          if (payload && payload.mobile && !payload.key) { st.q = String(payload.mobile).replace(/\D/g, '').slice(-10); const ta = U.$('#ab-q', root) || root.querySelector('textarea'); if (ta) ta.value = st.q; }
+          if (payload && payload.mobile && !payload.key) { st.q = String(payload.mobile).replace(/\D/g, '').slice(-10); const ta = U.$('#ab-q', root); if (ta) ta.value = st.q; }
           load(root);
+          if (root.__abReload) root.__abReload(payload && payload.mobile && !payload.key ? st.q : (payload && payload.rows ? '' : null));
           if (after) after(out || {});
         } catch (err) {
           const code = Number(err && err.status);
@@ -594,9 +595,94 @@ FF.pages = FF.pages || {};
     } catch (err) { box.innerHTML = U.errorBox(err); }
   }
 
+  // ⚡ v3.125.746 — new look: slim header · one instant search · filter chips · fast list (50 at a time) · side panel.
+  //    All addresses load once (and are kept in the browser), so search and filters run on the device — no server call per key.
+  const NV = { all: null, q: '', chip: 'all', shown: 50, sel: '', t: 0 };
+  const NV_KEY = 'ff_ab_all_v1';
+  const nvSnap = () => { try { const j = JSON.parse(localStorage.getItem(NV_KEY) || 'null'); return j && Array.isArray(j.rows) ? j : null; } catch { return null; } };
+  async function nvLoad(root, quiet) {
+    if (!NV.all) { const sn = nvSnap(); if (sn) { NV.all = sn; nvPaint(root); } }
+    if (!NV.all && !quiet) { const l = U.$('#abn-list', root); if (l) l.innerHTML = '<div class="abn-empty">Loading addresses…</div>'; }
+    for (let i = 0; i < 4; i++) {
+      try {
+        const d = await apiJson('/api/address-book?channel=all&limit=5000');
+        NV.all = { rows: d.rows || [], counts: d.counts || {}, kpi: d.kpi || {}, sync: d.sync || {}, canUpload: !!d.canUpload, at: Date.now() };
+        try { localStorage.setItem(NV_KEY, JSON.stringify(NV.all)); } catch { /* quota */ }
+        nvPaint(root); return;
+      } catch (err) { if (!/429|50\d|busy|timeout|fetch|network|load/i.test(String((err && err.message) || err))) break; await sleep(1500 * (i + 1)); }
+    }
+    if (!NV.all) { const l = U.$('#abn-list', root); if (l) l.innerHTML = '<div class="abn-empty">Could not load — tap ↻ to try again.</div>'; }
+  }
+  const nvDig = (v) => String(v || '').replace(/\D/g, '');
+  const nvHay = (r) => r._h || (r._h = [r.name, r.mobile, r.pincode, r.id, r.tl, r.address].join(' ').toLowerCase());
+  const nvState = (r) => ({ mob: /^[6-9]\d{9}$/.test(nvDig(r.mobile).slice(-10)), pin: /^[1-9]\d{5}$/.test(String(r.pincode || '')), addr: String(r.address || '').trim().length >= 8 });
+  const NV_CHIPS = [['all', 'All'], ['ff', 'FF'], ['gv', 'GV'], ['new', 'New'], ['done', 'Complete'], ['nomob', 'No mobile'], ['nopin', 'No pincode'], ['multi', '2+ addresses'], ['tag', 'From Tag request']];
+  const nvChipOk = (k, r) => { const x = nvState(r); return k === 'all' || (k === 'ff' && r.channel !== 'gv') || (k === 'gv' && r.channel === 'gv') || (k === 'new' && isNew(r)) || (k === 'done' && x.mob && x.pin && x.addr) || (k === 'nomob' && !x.mob) || (k === 'nopin' && !x.pin) || (k === 'multi' && r.gsize > 1) || (k === 'tag' && r.src === 'Tag request'); };
+  function nvSearch() {
+    const rows = (NV.all && NV.all.rows) || [];
+    const terms = NV.q.split(/[\n,;]+/).map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (!terms.length) return rows;
+    return rows.filter((r) => terms.some((t) => { const d = nvDig(t); if (d.length >= 5 && d.length === t.replace(/[\s+-]/g, '').length) { const tail = d.length >= 10 ? d.slice(-10) : d; return nvDig(r.mobile).includes(tail) || String(r.pincode) === d || nvDig(r.id).includes(d); } return nvHay(r).includes(t); }));
+  }
+  function nvPaint(root) {
+    const t0 = performance.now();
+    const base = nvSearch();
+    const list = base.filter((r) => nvChipOk(NV.chip, r));
+    const k = (NV.all && NV.all.kpi) || {}, c = (NV.all && NV.all.counts) || {};
+    const pc = k.total ? Math.round((k.complete || 0) * 100 / k.total) : 0;
+    const hs = U.$('#abn-stats', root);
+    if (hs) hs.innerHTML = `<span class="abn-st"><b>${U.fmt(k.total || 0)}</b><i>Total</i></span><span class="abn-st ff"><b>${U.fmt(c.ff || 0)}</b><i>FF</i></span><span class="abn-st gv"><b>${U.fmt(c.gv || 0)}</b><i>GV</i></span><span class="abn-st ok"><b>${pc}%</b><i>Complete</i></span>`;
+    const cp = U.$('#abn-chips', root);
+    if (cp) cp.innerHTML = NV_CHIPS.map(([key, label]) => { const n = base.filter((r) => nvChipOk(key, r)).length; return `<button type="button" class="abn-chip${NV.chip === key ? ' on' : ''}${['nomob', 'nopin', 'multi'].includes(key) && n ? ' warn' : ''}" data-chip="${key}">${label} <b>${U.fmt(n)}</b></button>`; }).join('');
+    const sy = (NV.all && NV.all.sync) || {};
+    const sub = U.$('#abn-sub', root);
+    if (sub) sub.textContent = sy.running ? `Sheet sync ${sy.done}/${sy.total}…` : sy.pending ? `${sy.pending} waiting to reach Google Sheet (safe on the site)` : `Saved on site + Google Sheet${NV.all && NV.all.at ? ` · updated ${new Date(NV.all.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}`;
+    const box = U.$('#abn-list', root); if (!box) return;
+    if (!list.length) {
+      const q1 = NV.q.trim();
+      box.innerHTML = `<div class="abn-empty">${q1 ? `Nothing found for <b>${esc(q1)}</b>.` : 'No addresses in this filter.'}${q1 ? ` <button type="button" class="abn-link" id="abn-addq">+ Add this address</button>` : ''}</div>`;
+      const aq = U.$('#abn-addq', box); if (aq) aq.onclick = () => addModal(root, prefillOf(q1.split(/[\n,;]+/)[0].trim()));
+      nvSide(root, null); U.$('#abn-count', root).textContent = '0 found'; return;
+    }
+    const show = list.slice(0, NV.shown);
+    box.innerHTML = show.map((r) => { const x = nvState(r);
+      const stt = !x.mob ? ['bad', 'No mobile'] : r.gsize > 1 ? ['warn', `${r.gsize} addresses`] : !x.pin ? ['warn', 'No pincode'] : isNew(r) ? ['new', 'New'] : ['ok', 'Complete'];
+      return `<div class="abn-row${NV.sel === r.key ? ' sel' : ''}" role="button" tabindex="0" data-k="${esc(r.key)}"><span class="abn-ch ${r.channel === 'gv' ? 'gv' : 'ff'}">${r.channel === 'gv' ? 'GV' : 'FF'}</span><span class="abn-nm"><b>${esc(r.name || '—')}</b><small>${esc(r.tl ? `TL ${r.tl}` : r.id ? `ID ${r.id}` : r.src || '')}</small></span><span class="abn-mob">${esc(r.mobile || '—')}</span><span class="abn-ad">${esc(r.address || '—')}</span><span class="abn-pin">${esc(r.pincode || '—')}</span><span class="abn-stt ${stt[0]}">${stt[1]}</span></div>`; }).join('')
+      + (list.length > show.length ? `<button type="button" class="abn-more" id="abn-more">Show more · ${U.fmt(list.length - show.length)} left</button>` : '');
+    const more = U.$('#abn-more', box);
+    if (more) { more.onclick = () => { NV.shown += 100; nvPaint(root); }; try { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); NV.shown += 100; nvPaint(root); } }); io.observe(more); } catch { /* button stays */ } }
+    if (!NV.sel || !list.some((r) => r.key === NV.sel)) NV.sel = list[0].key;
+    box.querySelectorAll('.abn-row').forEach((el) => { if (el.dataset.k === NV.sel) el.classList.add('sel'); else el.classList.remove('sel'); });
+    nvSide(root, list.find((r) => r.key === NV.sel));
+    U.$('#abn-count', root).textContent = `${U.fmt(list.length)} found · ${((performance.now() - t0) / 1000).toFixed(2)} s`;
+  }
+  function nvSide(root, r) {
+    const sd = U.$('#abn-side', root); if (!sd) return;
+    if (!r) { sd.innerHTML = '<div class="abn-empty">Pick an address to see it here.</div>'; return; }
+    const label = `${r.name || ''}\n${r.mobile || ''}\n${r.address || ''}${r.pincode && !String(r.address || '').includes(r.pincode) ? ' ' + r.pincode : ''}`.trim();
+    const ini = String(r.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    const mob = nvDig(r.mobile).slice(-10);
+    sd.innerHTML = `<div class="abn-sh"><span class="abn-av">${esc(ini)}</span><div><b>${esc(r.name || '—')}</b><small>${r.channel === 'gv' ? 'GV' : 'FF'}${r.id ? ` · ID ${esc(r.id)}` : ''}${r.tl ? ` · TL ${esc(r.tl)}` : ''}</small></div></div>
+      <div class="abn-label"><small>DISPATCH LABEL</small><pre>${esc(label)}</pre></div>
+      <div class="abn-acts"><button type="button" class="abn-b pri" id="abn-copy">Copy label</button>${mob.length === 10 ? `<a class="abn-b wa" href="https://wa.me/91${mob}?text=${encodeURIComponent(label)}" target="_blank" rel="noopener">WhatsApp</a>` : '<span class="abn-b off">No mobile</span>'}<button type="button" class="abn-b" id="abn-edit">Edit</button><button type="button" class="abn-b" id="abn-prof">Open profile</button>${r.pincode ? '<button type="button" class="abn-b" id="abn-map">Show on map</button>' : ''}${mob.length === 10 ? `<a class="abn-b" href="tel:${mob}">Call</a>` : ''}</div>
+      ${r.gsize > 1 ? `<div class="abn-warn">This mobile has ${r.gsize} different addresses — open "Classic view" → 2+ addresses to choose the right one.</div>` : ''}
+      <div class="abn-meta">From ${esc(r.src || 'Address')}${r.updatedAt ? ` · saved ${esc(new Date(r.updatedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }))}` : ''} · in Google Sheet ✓</div>`;
+    U.$('#abn-copy', sd).onclick = () => { try { navigator.clipboard.writeText(label); U.toast('Label copied', 'ok'); } catch { /* optional */ } };
+    U.$('#abn-edit', sd).onclick = () => addModal(root, { edit: r });
+    U.$('#abn-prof', sd).onclick = () => { location.hash = `#/masterSearch?q=${encodeURIComponent(r.name || '')}${r.id ? `&id=${encodeURIComponent(r.id)}` : ''}&ch=${r.channel === 'gv' ? 'gv' : 'ff'}`; };
+    const mp = U.$('#abn-map', sd); if (mp) mp.onclick = openFullMap;
+  }
   function render(root) {
     const can = FF.auth.can;
-    root.innerHTML = `<div class="ab-hero abx-hero"><div class="abx-htxt"><span class="abx-badge">📍 Management · Agents</span><h1>Agents Address</h1><p>Agent address · mobile · pincode · TL — first <b>tag request</b> the address of, then <b>Address tab</b>. Ek saath kai search, khaali cheezein yahin bharo.</p></div><div class="abx-hright"><div class="abx-hstats" id="ab-herostats"></div><button type="button" class="abx-heromap" id="ab-heromap">🗺 View the map <small>📍 meri location · satellite · paas ke agents</small></button></div></div>
+    NV.shown = 50;
+    root.innerHTML = `<header class="abn-head"><div class="abn-title"><span class="abn-logo">AD</span><div><h1>Agents Address</h1><small id="abn-sub">Saved on site + Google Sheet</small></div></div>
+        <div class="abn-stats" id="abn-stats"></div>
+        <div class="abn-hbtns"><button type="button" class="abn-hb map" id="abn-mapb">Map</button><button type="button" class="abn-hb pri" id="abn-new">+ New / Paste</button>${can('addressUpload') ? '<button type="button" class="abn-hb" id="abn-upb">Upload file</button>' : ''}<button type="button" class="abn-hb" id="abn-classic">Classic view</button><button type="button" class="abn-hb icon" id="abn-ref" aria-label="Refresh" title="Refresh from Google Sheet">↻</button></div></header>
+      <section class="abn-card abn-search"><label class="abn-q"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="abn-q" type="search" autocomplete="off" placeholder="Type name, mobile, pincode, ID or TL — results appear as you type (comma for many)" aria-label="Search addresses"><span id="abn-count" class="abn-count"></span></label>
+        <div class="abn-chips" id="abn-chips"></div></section>
+      <div class="abn-body"><section class="abn-card abn-tbl"><div class="abn-th"><span>CH</span><span>NAME · TL</span><span>MOBILE</span><span>ADDRESS</span><span>PIN</span><span>STATUS</span></div><div id="abn-list"><div class="abn-empty">Loading addresses…</div></div></section>
+        <aside class="abn-card abn-side" id="abn-side"></aside></div>
+      <div id="ab-classic" hidden>
       <section class="card abx-scard"><div class="card-body">
         <div class="abx-top"><div id="ab-tabs" class="ab-tabs abx-tabs"></div><div class="abx-fields"><span class="abx-fl">🔎 Kisme dhundhe:</span>${FIELDS.map(([k, l]) => `<label class="abx-pill"><input type="checkbox" data-f="${k}"${st.fields.includes(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}<span id="ab-fl" hidden></span></div></div>
         <div class="ab-search abx-search">
@@ -604,8 +690,8 @@ FF.pages = FF.pages || {};
           <div class="ab-sbtns"><button class="btn primary ab-gobtn" id="ab-go">🔎 Search</button><button class="btn abx-clr" id="ab-clear">✖ Clear</button></div>
         </div>
         <div id="ab-results"></div>
-      </div></section>
-      <section class="card abx-upcard" id="ab-up"${can('addressUpload') ? '' : ' hidden'}><div class="card-head"><h3>⬆ Address upload <small class="dim">(kisi bhi format me)</small></h3></div><div class="card-body">
+      </div></section></div><span id="ab-herostats" hidden></span>
+      <section class="card abx-upcard" id="ab-up" hidden><div class="card-head"><h3>⬆ Address upload <small class="dim">(kisi bhi format me)</small></h3></div><div class="card-body">
         <label class="abx-drop" id="ab-drop"><input type="file" id="ab-file" accept=".pdf,.xlsx,.xlsm,.csv,.tsv,.txt,.text,.md,*/*" hidden><span class="abx-dico">📂</span><b>Drop the file here or click to choose</b><small>PDF · Excel (.xlsx) · CSV · text — columns or text written line by line (Name / Mo / Address / Pin). ID, TL and channel are filled automatically from the mobile. Preview first, then save.</small><span class="abx-types"><i>PDF</i><i>XLSX</i><i>CSV</i><i>TXT</i></span></label>
         <div style="margin-top:8px"><button class="btn small" id="ab-paste-t">📋 Text paste</button></div>
         <div id="ab-paste" hidden style="margin-top:8px"><textarea id="ab-pt" class="input" rows="6" placeholder="Yahan address text paste…"></textarea><button class="btn" id="ab-pgo">Preview</button></div>
@@ -656,6 +742,22 @@ FF.pages = FF.pages || {};
 .abx-drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:24px;border-radius:18px;border:2.5px dashed #818cf8;background:linear-gradient(135deg,#eef2ff,#ecfeff);cursor:pointer;transition:.15s}.abx-drop:hover,.abx-drop.over{border-color:#0ea5e9;background:linear-gradient(135deg,#e0f2fe,#dcfce7);transform:translateY(-1px)}.abx-dico{font-size:34px}.abx-drop b{font-size:15px;color:#3730a3}.abx-drop small{color:#64748b;max-width:620px}
 .abx-types{display:flex;gap:6px}.abx-types i{font-style:normal;font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;color:#fff;background:#ef4444}.abx-types i:nth-child(2){background:#16a34a}.abx-types i:nth-child(3){background:#0ea5e9}.abx-types i:nth-child(4){background:#64748b}
 .abx-hright{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.abx-heromap{border:0;cursor:pointer;border-radius:14px;padding:10px 16px;font-weight:800;font-size:14px;color:#1e1b4b;background:linear-gradient(135deg,#fde047,#facc15);box-shadow:0 6px 16px rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:flex-start}.abx-heromap small{font-size:10px;font-weight:700;opacity:.75}.abx-heromap:hover{transform:translateY(-1px)}.abx-mapbtn{background:linear-gradient(135deg,#f59e0b,#ef4444)!important;color:#fff!important;border:0!important;font-weight:800}
+.abn-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid #dbe3ef;border-radius:16px;padding:12px 16px;margin-bottom:12px}.abn-title{display:flex;align-items:center;gap:10px}.abn-title h1{margin:0;font-size:20px;font-weight:800;color:#0f172a}.abn-title small{color:#64748b;font-size:12px}.abn-logo{width:40px;height:40px;border-radius:12px;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.abn-stats{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}.abn-st{background:#eff6ff;border-radius:10px;padding:5px 12px;display:flex;flex-direction:column;align-items:center;color:#1e3a8a;min-width:62px}.abn-st b{font-size:17px;line-height:1.2}.abn-st i{font-style:normal;font-size:11px;font-weight:600}.abn-st.gv{background:#f0fdf4;color:#166534}.abn-st.ok{background:#dcfce7;color:#166534}
+.abn-hbtns{display:flex;gap:6px;flex-wrap:wrap}.abn-hb{border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:600;font-size:13px;border-radius:10px;padding:9px 13px;cursor:pointer}.abn-hb.pri{background:#1e3a8a;border-color:#1e3a8a;color:#fff;font-weight:700}.abn-hb.map{background:#f59e0b;border-color:#f59e0b;color:#422006;font-weight:700}.abn-hb.icon{padding:9px 12px}.abn-hb.on{background:#0f172a;color:#fff}
+.abn-card{background:#fff;border:1px solid #dbe3ef;border-radius:16px}.abn-search{padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}.abn-q{display:flex;align-items:center;gap:10px;border:2px solid #2563eb;border-radius:12px;padding:9px 14px;background:#f8fbff}.abn-q input{all:unset;flex:1;font-size:15px;min-width:0}.abn-count{font-size:12px;color:#64748b;white-space:nowrap}
+.abn-chips{display:flex;gap:6px;flex-wrap:wrap}.abn-chip{border:1px solid #dbe3ef;background:#fff;color:#334155;font-size:12px;font-weight:600;border-radius:999px;padding:6px 12px;cursor:pointer}.abn-chip.warn{color:#b45309}.abn-chip.on{background:#1e3a8a;border-color:#1e3a8a;color:#fff}
+.abn-body{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px}.abn-tbl{flex:999 1 620px;min-width:0;overflow:hidden}.abn-side{flex:1 1 300px;max-width:400px;padding:14px;display:flex;flex-direction:column;gap:10px;position:sticky;top:70px}
+.abn-th,.abn-row{display:grid;grid-template-columns:40px minmax(0,1.3fr) 112px minmax(0,2.4fr) 70px 100px;gap:10px;align-items:center;padding:9px 12px}.abn-th{background:#0f172a;color:#e2e8f0;font-size:11px;font-weight:700;letter-spacing:.03em}
+.abn-row{border-bottom:1px solid #eef2f7;cursor:pointer;font-size:13px}.abn-row:hover{background:#f0f7ff}.abn-row.sel{background:#e0ecff}.abn-row:focus-visible{outline:2px solid #2563eb}
+.abn-ch{font-size:11px;font-weight:800;border-radius:6px;padding:3px 0;text-align:center;background:#dbeafe;color:#1e3a8a}.abn-ch.gv{background:#dcfce7;color:#166534}.abn-nm{min-width:0;display:flex;flex-direction:column}.abn-nm b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.abn-nm small{color:#64748b;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abn-mob{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}.abn-ad{color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.abn-pin{font-weight:700;color:#1e3a8a}.abn-stt{font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px;text-align:center}.abn-stt.ok{background:#dcfce7;color:#166534}.abn-stt.warn{background:#fef3c7;color:#92400e}.abn-stt.bad{background:#fee2e2;color:#991b1b}.abn-stt.new{background:#e0f2fe;color:#075985}
+.abn-more{display:block;width:100%;border:0;background:#f8fafc;color:#1e3a8a;font-weight:700;padding:12px;cursor:pointer}.abn-empty{padding:26px;text-align:center;color:#64748b;font-size:14px}.abn-link{border:0;background:none;color:#1d4ed8;font-weight:700;cursor:pointer}
+.abn-sh{display:flex;gap:10px;align-items:center}.abn-sh b{font-size:16px;display:block}.abn-sh small{color:#64748b;font-size:12px}.abn-av{width:42px;height:42px;border-radius:50%;background:#dbeafe;color:#1e3a8a;display:flex;align-items:center;justify-content:center;font-weight:800;flex:0 0 42px}
+.abn-label{background:#f8fafc;border-radius:12px;padding:10px 12px}.abn-label small{font-size:10.5px;font-weight:700;color:#64748b}.abn-label pre{margin:4px 0 0;font:600 13px/1.55 inherit;white-space:pre-wrap;color:#0f172a;font-family:inherit}
+.abn-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.abn-b{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:9px;font-size:13px;font-weight:600;text-align:center;cursor:pointer;text-decoration:none}.abn-b.pri{background:#1e3a8a;border-color:#1e3a8a;color:#fff;font-weight:700}.abn-b.wa{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700}.abn-b.off{color:#94a3b8}
+.abn-warn{background:#fef3c7;color:#92400e;border-radius:10px;padding:8px 10px;font-size:12px}.abn-meta{font-size:12px;color:#475569}
+@media(max-width:760px){.abn-th{display:none}.abn-row{grid-template-columns:40px minmax(0,1fr) auto;grid-template-areas:"ch nm stt" "ch mob pin" "ch ad ad"}.abn-ch{grid-area:ch}.abn-nm{grid-area:nm}.abn-mob{grid-area:mob}.abn-ad{grid-area:ad;white-space:normal}.abn-pin{grid-area:pin}.abn-stt{grid-area:stt}.abn-side{position:static;max-width:none}}
 @media(max-width:700px){.abx-hero{padding:18px!important}.abx-htxt h1{font-size:24px!important}.abx-hs{min-width:70px;padding:8px 10px}}</style>
       <style>.ab-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.ab-search{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px}.ab-search textarea{flex:1;min-width:240px}.ab-fields{position:relative}.ab-fields summary{cursor:pointer;list-style:none}.ab-fbox{position:absolute;z-index:20;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 12px;display:grid;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);min-width:170px}.ab-bar{margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ab-addr{min-width:260px;max-width:480px;white-space:normal}.nowrap{white-space:nowrap}.ab-pv{border:1px dashed var(--line,#ccc);border-radius:12px;padding:12px;margin-top:12px}.ab-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.ab-flag td{background:rgba(255,193,7,.12)}.ab-conf td{background:rgba(255,152,0,.10)}.ab-terms{border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:rgba(0,0,0,.02)}.ab-miss{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ab-mchip{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid rgba(220,38,38,.35);background:rgba(220,38,38,.06)}.ab-mchip.ok{border-color:rgba(22,163,74,.35);background:rgba(22,163,74,.06)}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}.af-paste{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px;border:1.5px dashed #60a5fa;border-radius:12px;background:rgba(37,99,235,.05);font-size:12px}.af-paste textarea{min-height:64px}.af-pchk{display:flex;gap:6px;flex-wrap:wrap}.af-chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}.af-chip.ok{background:#dcfce7;color:#166534}.af-chip.bad{background:#fee2e2;color:#991b1b}.af-wide-md{max-width:1100px!important}.af-ks{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}.af-k{min-width:96px;border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;background:#f1f5f9}.af-k b{font-size:18px}.af-k span{font-size:11px;font-weight:600}.af-k.t{background:#dbeafe;color:#1e3a8a}.af-k.ok{background:#dcfce7;color:#166534}.af-k.warn{background:#fef3c7;color:#92400e}.af-k.bad{background:#fee2e2;color:#991b1b}.af-k.go{background:#1e3a8a;color:#fff}.af-mt{max-height:46vh;overflow:auto}.af-mt input,.af-mt textarea{min-width:110px;font-size:12px}.af-mt td:nth-child(5) textarea{min-width:260px}.af-badin{border-color:#ef4444!important;background:#fef2f2!important}.af-chip.warn{background:#fef3c7;color:#92400e}.af-mbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}.af-mbar .dim{margin-right:auto}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ab-legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}.ab-dot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;background:var(--c,#64748b);color:#fff;font:700 11px/1 system-ui;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:3;text-decoration:none!important}.ab-dot.green{--c:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.28),0 1px 4px rgba(0,0,0,.4)}.ab-dot.amber{--c:#f59e0b}.ab-dot.red{--c:#ef4444}.ab-dot.gray{--c:#64748b}.ab-dot.static{position:static;display:inline-block;width:12px;height:12px;transform:none;vertical-align:middle}.ab-lbl{position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(255,255,255,.94);color:#064e3b;padding:1px 5px;border-radius:5px;font:600 10px/1.3 system-ui;font-style:normal;box-shadow:0 1px 3px rgba(0,0,0,.25)}.ab-mapwrap{display:grid;grid-template-columns:1fr 300px;gap:10px}@media(max-width:900px){.ab-mapwrap{grid-template-columns:1fr}}.ab-side{max-height:clamp(340px,55vh,540px);overflow:auto;border:1px solid var(--line,#ddd);border-radius:12px}.ab-sh{padding:8px;position:sticky;top:0;background:var(--card,#fff);border-bottom:1px solid var(--line,#ddd)}.ab-srow{padding:7px 8px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.ab-srow:hover{background:rgba(22,163,74,.10)}.ab-states{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ab-bad{margin:6px 0}.ab-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-mapbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}.ab-pick{margin:8px 0;padding:8px}.ab-cnt{position:absolute;top:-10px;left:6px;background:#111;color:#fff;border-radius:9px;font-size:10px;padding:0 5px;line-height:15px}.osm-pin.ab-x{}.ab-act{margin:6px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.btn.danger{color:#b91c1c;border-color:#fca5a5}.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.ab-card{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px;display:grid;gap:6px}</style>`;
     const flLabel = () => { U.$('#ab-fl', root).textContent = st.fields.map((k) => (FIELDS.find((f) => f[0] === k) || [k, k])[1]).join(' · ') || 'nothing'; };
@@ -676,7 +778,22 @@ FF.pages = FF.pages || {};
     if (pt) pt.onclick = () => { U.$('#ab-paste', root).hidden = !U.$('#ab-paste', root).hidden; };
     const pg = U.$('#ab-pgo', root);
     if (pg) pg.onclick = () => { const t = U.$('#ab-pt', root).value.trim(); if (t) upload(root, null, t); };
-    load(root);
+    // ⚡ new view wiring
+    const nq = U.$('#abn-q', root);
+    nq.value = NV.q;
+    nq.addEventListener('input', () => { clearTimeout(NV.t); NV.t = setTimeout(() => { NV.q = nq.value; NV.shown = 50; nvPaint(root); }, 60); });
+    U.$('#abn-chips', root).addEventListener('click', (e) => { const b = e.target.closest('[data-chip]'); if (!b) return; NV.chip = NV.chip === b.dataset.chip && b.dataset.chip !== 'all' ? 'all' : b.dataset.chip; NV.shown = 50; nvPaint(root); });
+    const lst = U.$('#abn-list', root);
+    const pick = (el) => { NV.sel = el.dataset.k; lst.querySelectorAll('.abn-row.sel').forEach((x) => x.classList.remove('sel')); el.classList.add('sel'); nvSide(root, ((NV.all && NV.all.rows) || []).find((r) => r.key === NV.sel)); };
+    lst.addEventListener('click', (e) => { const el = e.target.closest('.abn-row'); if (el) pick(el); });
+    lst.addEventListener('keydown', (e) => { const el = e.target.closest('.abn-row'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(el); } });
+    U.$('#abn-new', root).onclick = () => addModal(root, {});
+    U.$('#abn-mapb', root).onclick = openFullMap;
+    U.$('#abn-ref', root).onclick = async () => { try { await FF.auth.api('/api/address-book/refresh', 'POST', {}); } catch { /* optional */ } NV.all = null; nvLoad(root); };
+    const upb = U.$('#abn-upb', root); if (upb) upb.onclick = () => { const up = U.$('#ab-up', root); up.hidden = !up.hidden; upb.classList.toggle('on', !up.hidden); if (!up.hidden) up.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    U.$('#abn-classic', root).onclick = (e) => { const cl = U.$('#ab-classic', root); cl.hidden = !cl.hidden; e.currentTarget.classList.toggle('on', !cl.hidden); e.currentTarget.textContent = cl.hidden ? 'Classic view' : 'Hide classic view'; if (!cl.hidden) { load(root); cl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+    root.__abReload = (q) => { if (q != null) { NV.q = String(q); const x = U.$('#abn-q', root); if (x) x.value = NV.q; } nvLoad(root, true); };
+    nvLoad(root);
   }
   /** ➕ Dusre pages (Master Search / Master Profile) se "Add address" popup — save → site + Google Sheet. */
   function ensureModalCss() {
