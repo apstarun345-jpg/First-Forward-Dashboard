@@ -15487,9 +15487,11 @@ async function handleApi(req, res, url) {
       for (const [ch, n] of nodes) { if (exact) break; if ((n.find(d, 3) || []).some((r) => saNormBarcode(r[1]) === d)) exact = ch; }
       if (exact) return { code: d, exact, near: [] };
       const near = new Map();
-      for (const [ch, n] of nodes) if (typeof n.near === 'function') n.near(d, maxD, 40).forEach((x) => { if (!near.has(x.barcode)) near.set(x.barcode, { barcode: x.barcode, d: x.d, src: ch }); });
-      if (near.size < 40) for (const b of issued) { if (b.length !== d.length) continue; let k = 0; for (let j = 0; j < d.length && k <= maxD; j++) if (b[j] !== d[j]) k++; if (k <= maxD && !near.has(b)) near.set(b, { barcode: b, d: k, src: 'issued' }); }
-      return { code: d, exact: '', near: [...near.values()].sort((a, b) => a.d - b.d).slice(0, 40) };
+      for (const [ch, n] of nodes) if (typeof n.near === 'function') n.near(d, maxD, 5000).forEach((x) => { if (!near.has(x.barcode)) near.set(x.barcode, { barcode: x.barcode, d: x.d, src: ch }); });
+      for (const b of issued) { if (b.length !== d.length) continue; let k = 0; for (let j = 0; j < d.length && k <= maxD; j++) if (b[j] !== d[j]) k++; if (k <= maxD && !near.has(b)) near.set(b, { barcode: b, d: k, src: 'issued' }); }
+      const LOOK = new Set(['08', '06', '09', '17', '14', '27', '38', '39', '35', '49', '46', '56', '58', '68', '89', '69', '23', '03', '13']);
+      const cost = (b) => { let n = 0; for (let j = 0; j < d.length; j++) if (b[j] !== d[j]) n += LOOK.has([b[j], d[j]].sort().join('')) ? 0.45 : 1; return n; };
+      return { code: d, exact: '', near: [...near.values()].map((x) => ({ ...x, cost: Math.round(cost(x.barcode) * 100) / 100 })).sort((a, b) => a.cost - b.cost || a.d - b.d).slice(0, 40) };
     });
     return sendJson(res, 200, { ok: true, ready: !!index, results });
   }

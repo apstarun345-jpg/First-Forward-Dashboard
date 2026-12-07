@@ -576,8 +576,8 @@ FF.pages = FF.pages || {};
       const altSet = new Set((c.alts || []).map(bcDigits));
       const ranked = (r.near || []).map((x) => ({ ...x, cost: phCost(d, x.barcode) - (altSet.has(x.barcode) ? 0.6 : 0) })).sort((a, b) => a.cost - b.cost);
       const best = ranked[0], second = ranked[1];
-      const takenBy = best && live.find((o) => o !== c && bcDigits(o.code) === best.barcode);
-      if (best && takenBy && best.cost <= 2.6) { c.on = false; c.note = `same tag as ${phValid(best.barcode)} (read twice)`; continue; }
+      const dup = ranked.find((x) => x.cost <= 2.2 && live.some((o) => o !== c && o.on && bcDigits(o.code) === x.barcode));
+      if (dup && (!best || dup.cost - best.cost < 0.9)) { c.on = false; c.note = `same tag as ${phValid(dup.barcode)} (read twice)`; continue; }
       if (best && best.cost <= 1.6 && (!second || second.cost - best.cost >= 0.5)) {
         c.alts = [c.code, ...(c.alts || [])]; c.code = phValid(best.barcode); c.ok = true; c.note = `fixed from ${phValid(d)}`; continue;
       }
