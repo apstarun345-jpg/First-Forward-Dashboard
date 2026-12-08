@@ -40,7 +40,7 @@ FF.pages = FF.pages || {};
       for (let d = date(from), end = date(to); d <= end && dates.length < 181; d = addDays(d, 1)) dates.push(U.dateKey(d));
       const countFor = (rows, key) => rows.reduce((n, r) => n + (dayKey(r) === key ? (r.n === undefined ? 1 : r.n) : 0), 0);
       const trend = C.lines({ labels: dates.map((x) => x.slice(5)), tipLabels: dates.map((x) => U.labelDate(date(x), true)), height: 260, series: [
-        { name: 'First Forward', values: dates.map((x) => countFor(ffRows, x)), color: '#6366f1' },
+        { name: 'First Forward', values: dates.map((x) => countFor(ffRows, x)), color: '#2563eb' },
         { name: 'GV Partner', values: dates.map((x) => countFor(gvRows, x)), color: '#0d9488' }
       ] });
       const summary = (rows, gv = false) => {
@@ -56,11 +56,11 @@ FF.pages = FF.pages || {};
       };
       const ff = summary(ffRows), gv = summary(gvRows, true);
       const classChart = C.bars({ labels: ['VC4','VC20','VC5+','Commercial'], height: 250, series: [
-        { name: 'First Forward', values: [ff.vc4,ff.vc20,ff.vc5p,ff.comm], color: '#6366f1' },
+        { name: 'First Forward', values: [ff.vc4,ff.vc20,ff.vc5p,ff.comm], color: '#2563eb' },
         { name: 'GV Partner', values: [gv.vc4,gv.vc20,gv.vc5p,gv.comm], color: '#0d9488' }
       ], legendAlways: true });
       const opsChart = C.bars({ labels: ['Issuance','Replacement','Chassis','Wrong VRN'], height: 230, series: [
-        { name: 'First Forward', values: [ff.issuance,ff.replacement,ff.chassis,ff.wrongVrn], color: '#6366f1' },
+        { name: 'First Forward', values: [ff.issuance,ff.replacement,ff.chassis,ff.wrongVrn], color: '#2563eb' },
         { name: 'GV Partner', values: [gv.issuance,gv.replacement,gv.chassis,0], color: '#0d9488' }
       ], legendAlways: true });
       const people = new Map(), teams = new Map();
@@ -77,7 +77,7 @@ FF.pages = FF.pages || {};
       const ffAgents = new Map();
       agentData.forEach((a) => { if (a.channel === 'First Forward' && months.has(a.ym)) ffAgents.set(a.name,(ffAgents.get(a.name)||0)+a.n); });
       const topFf = U.topEntries(ffAgents, 12).map(([name,n],i)=>({ label:name,value:n,color:C.PALETTE[i%C.PALETTE.length] }));
-      const totalsDonut = C.donut({ items: [{ label: 'First Forward', value: ff.total, color: '#6366f1' }, { label: 'GV Partner', value: gv.total, color: '#0d9488' }], subtitle: `${U.labelDate(date(from),true)} to ${U.labelDate(date(to),true)}` });
+      const totalsDonut = C.donut({ items: [{ label: 'First Forward', value: ff.total, color: '#2563eb' }, { label: 'GV Partner', value: gv.total, color: '#0d9488' }], subtitle: `${U.labelDate(date(from),true)} to ${U.labelDate(date(to),true)}` });
       const tooLong = dates.length >= 181 ? '<p class="dim small">The daily chart shows the first 180 days.</p>' : '';
       // v3.8.3: colorful clickable KPI strip — click karo to daily FF-vs-GV table khulti hai.
       const rangeDays = Math.max(1, dates.length);

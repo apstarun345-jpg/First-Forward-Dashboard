@@ -11,7 +11,7 @@
 .ps-legend i.v-dead { background: #94a3b8; }
 .ps-block { margin: 10px 0 4px; min-width: 0; }
 .ps-row { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) minmax(120px, 200px); align-items: center; gap: 10px; padding: 5px 6px; border-radius: 10px; min-width: 0; }
-.ps-row.clickable:hover { background: color-mix(in srgb, var(--brand, #6366f1) 8%, transparent); }
+.ps-row.clickable:hover { background: color-mix(in srgb, var(--brand, #2563eb) 8%, transparent); }
 .ps-track { position: relative; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 13%, transparent); }
 .ps-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: #10b981; display: block; text-decoration: none; }
 .ps-row.v-high .ps-fill { background: #f59e0b; }
@@ -24,7 +24,7 @@
 .ps-row .ps-val { grid-area: val; }
 .ps-row .ps-track { grid-area: track; }
 }
-.ps-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 2px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand, #6366f1) 8%, var(--card)), var(--card) 70%); }
+.ps-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 2px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand, #2563eb) 8%, var(--card)), var(--card) 70%); }
 .ps-health { margin: 0 0 12px; }
 .ps-health-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; gap: 2px; background: color-mix(in srgb, var(--muted) 14%, transparent); }
 .ps-health i.v-ok { background: #10b981; }
@@ -39,7 +39,7 @@
 .ps-cls-donut .donut-leg-label { overflow: visible; text-overflow: clip; max-width: none; }
 .ps-colchart { min-width: 0; }
 .ps-legend-cols { margin: 0 0 4px; }
-.ps-legend i.s-stock { background: #6366f1; }
+.ps-legend i.s-stock { background: #2563eb; }
 .ps-legend i.s-cur { background: #14b8a6; }
 .ps-legend i.s-need { background: #f59e0b; }
 .ps-chart-wrap { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }

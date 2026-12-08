@@ -5,7 +5,7 @@
 .app-boot{
   background:
     radial-gradient(circle at 50% 42%, rgba(37,99,235,.30) 0, transparent 28%),
-    radial-gradient(circle at 18% 20%, rgba(236,72,153,.22) 0, transparent 25%),
+    radial-gradient(circle at 18% 20%, rgba(245,158,11,.22) 0, transparent 25%),
     radial-gradient(circle at 82% 78%, rgba(34,211,238,.18) 0, transparent 26%),
     linear-gradient(145deg,#050816 0%,#0b1020 48%,#12051b 100%) !important;
   z-index:99999 !important;
@@ -52,9 +52,9 @@
   width:10px !important;
   height:10px !important;
   box-shadow:
-    0 -118px 0 #60a5fa,0 118px 0 #f472b6,
+    0 -118px 0 #60a5fa,0 118px 0 #fbbf24,
     108px 0 0 #facc15,-108px 0 0 #34d399,
-    76px 76px 0 #fb7185,-76px 76px 0 #a78bfa,
+    76px 76px 0 #fb7185,-76px 76px 0 #38bdf8,
     76px -76px 0 #22d3ee,-76px -76px 0 #fde047,
     0 -62px 0 #fff,0 62px 0 #fff,
     62px 0 0 #fff,-62px 0 0 #fff !important;
@@ -66,7 +66,7 @@
   position:relative;
   z-index:3;
 }
-.boot-progress{position:relative !important;box-shadow:0 0 10px rgba(96,165,250,.26),0 0 26px rgba(236,72,153,.12) !important;}
+.boot-progress{position:relative !important;box-shadow:0 0 10px rgba(96,165,250,.26),0 0 26px rgba(245,158,11,.12) !important;}
 .app-boot img{
   width:min(250px,72vw) !important;
   filter:drop-shadow(0 0 16px rgba(96,165,250,.35)) drop-shadow(0 16px 38px rgba(0,0,0,.35)) !important;
@@ -88,7 +88,7 @@
 }
 .boot-progress::after{
   width:42% !important;
-  background:linear-gradient(90deg,#22d3ee,#60a5fa,#f472b6,#facc15) !important;
+  background:linear-gradient(90deg,#22d3ee,#60a5fa,#fbbf24,#facc15) !important;
   box-shadow:0 0 12px rgba(96,165,250,.65);
   animation:premiumBootSlide 1.05s ease-in-out infinite !important;
 }

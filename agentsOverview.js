@@ -280,14 +280,14 @@ FF.pages = FF.pages || {};
 .aov-card h3{margin:0 0 2px;font-size:16px}.aov-card .aov-sub{color:var(--muted,#6b7280);font-size:12px;margin-bottom:10px}
 .aov-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .aov-chip{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:8px 12px;min-width:112px;background:var(--bg-soft,#f8fafc);cursor:pointer;text-align:left;font:inherit;color:inherit}
-.aov-chip:hover{border-color:#6366f1;box-shadow:0 2px 8px rgba(99,102,241,.18)}
+.aov-chip:hover{border-color:#2563eb;box-shadow:0 2px 8px rgba(37,99,235,.18)}
 .aov-chip small{display:block;color:var(--muted,#6b7280);font-size:11px}.aov-chip b{font-size:20px;display:block;line-height:1.2}.aov-chip i{font-style:normal;font-size:11px;color:var(--muted,#6b7280)}
 .aov-chip.good b{color:#059669}.aov-chip.warn b{color:#d97706}.aov-chip.bad b{color:#dc2626}
 .aov-sec{margin:12px 0 4px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#6b7280)}
 .aov-bar{display:flex;height:10px;border-radius:99px;overflow:hidden;background:#e5e7eb;margin:6px 0 2px}.aov-bar span{display:block}
 .aov-leg{font-size:11px;color:var(--muted,#6b7280)}
 .aov-asg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.aov-asg-bar .input{min-width:150px;max-width:260px}
-.aov-sortable{cursor:pointer;user-select:none}.aov-sel{background:rgba(99,102,241,.08)}.aov-asg-msg{margin:8px 0;font-size:13px}`;
+.aov-sortable{cursor:pointer;user-select:none}.aov-sel{background:rgba(37,99,235,.08)}.aov-asg-msg{margin:8px 0;font-size:13px}`;
   const chip = (ch, b, label, s, tone, foot) => `<button type="button" class="aov-chip ${tone || ''}" ${kp(ch, b)} title="Click — full list"><small>${label}</small><b>${fmt(s.n)}</b><i>${fmt(s.stock)} tags${foot ? ` · ${foot}` : ''}</i></button>`;
   function card(ch) {
     const s = stat(ch), who = ch === 'both' ? '🔗 GV + FF · Combined' : `${CH[ch].icon} ${CH[ch].label}`;

@@ -1,7 +1,7 @@
 /* v3.125.394 — Settings: colourful design system (tabs · cards · users · permissions · quick-jump). Sirf .page-settings par. */
-.page-settings { --sx-1: #2563eb; --sx-2: #059669; --sx-3: #7c3aed; --sx-4: #ec4899; --sx-5: #f97316; --sx-6: #0891b2; }
+.page-settings { --sx-1: #2563eb; --sx-2: #059669; --sx-3: #0f766e; --sx-4: #f59e0b; --sx-5: #f97316; --sx-6: #0891b2; }
 /* hero */
-.page-settings .page-head { padding: 16px 20px; border-radius: 18px; color: #fff; background: linear-gradient(120deg, #4f46e5, #7c3aed 45%, #ec4899); box-shadow: 0 14px 30px -12px rgba(79,70,229,.55); position: relative; overflow: hidden; }
+.page-settings .page-head { padding: 16px 20px; border-radius: 18px; color: #fff; background: linear-gradient(120deg, #1d4ed8, #0f766e 45%, #f59e0b); box-shadow: 0 14px 30px -12px rgba(29,78,216,.55); position: relative; overflow: hidden; }
 .page-settings .page-head::after { content: '⚙️'; position: absolute; right: 18px; top: -6px; font-size: 86px; opacity: .16; transform: rotate(14deg); }
 .page-settings .page-head h1, .page-settings .page-head .sub { color: #fff !important; text-shadow: 0 2px 8px rgba(0,0,0,.25); }
 /* tabs = colourful groups */
@@ -31,17 +31,17 @@
 .page-settings .user-card.pending { --uc: #f59e0b; } .page-settings .user-card[data-role="admin"] { --uc: #ca8a04; }
 .pmx-chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .pmx-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; background: color-mix(in srgb, var(--k, #64748b) 14%, transparent); color: var(--k, #64748b); border: 1px solid color-mix(in srgb, var(--k, #64748b) 32%, transparent); }
-.pmx-chip.ok { --k: #16a34a; } .pmx-chip.bad { --k: #dc2626; } .pmx-chip.warn { --k: #d97706; } .pmx-chip.info { --k: #2563eb; } .pmx-chip.vio { --k: #7c3aed; }
+.pmx-chip.ok { --k: #16a34a; } .pmx-chip.bad { --k: #dc2626; } .pmx-chip.warn { --k: #d97706; } .pmx-chip.info { --k: #2563eb; } .pmx-chip.vio { --k: #0f766e; }
 /* permissions panel */
 .page-settings details.user-perms > summary { font-weight: 800; cursor: pointer; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--sx-3) 10%, transparent); color: var(--sx-3); }
 .pmx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--sx-3) 6%, var(--card, #fff)); border: 1px dashed color-mix(in srgb, var(--sx-3) 35%, transparent); }
 .pmx-meter { flex: 1 1 160px; height: 10px; border-radius: 99px; background: rgba(148,163,184,.25); overflow: hidden; min-width: 120px; }
-.pmx-meter i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #22c55e, #06b6d4, #6366f1); transition: width .45s cubic-bezier(.2,.8,.2,1); }
+.pmx-meter i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #22c55e, #06b6d4, #2563eb); transition: width .45s cubic-bezier(.2,.8,.2,1); }
 .pmx-count { font-size: 15px; min-width: 62px; text-align: right; }
 .pmx-q { flex: 1 1 220px; border-radius: 12px; padding: 8px 12px; border: 1.5px solid color-mix(in srgb, var(--sx-3) 30%, transparent); background: var(--card, #fff); }
 .pmx-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.pmx-acts button { cursor: pointer; border: 1px solid color-mix(in srgb, var(--k, #7c3aed) 40%, transparent); background: color-mix(in srgb, var(--k, #7c3aed) 10%, var(--card, #fff)); color: var(--k, #7c3aed); font-weight: 800; font-size: 12px; padding: 5px 11px; border-radius: 999px; transition: transform .15s ease; }
-.pmx-acts button:hover { transform: translateY(-2px); } .pmx-acts button.on { background: var(--k, #7c3aed); color: #fff; }
+.pmx-acts button { cursor: pointer; border: 1px solid color-mix(in srgb, var(--k, #0f766e) 40%, transparent); background: color-mix(in srgb, var(--k, #0f766e) 10%, var(--card, #fff)); color: var(--k, #0f766e); font-weight: 800; font-size: 12px; padding: 5px 11px; border-radius: 999px; transition: transform .15s ease; }
+.pmx-acts button:hover { transform: translateY(-2px); } .pmx-acts button.on { background: var(--k, #0f766e); color: #fff; }
 .page-settings .perm-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
 .page-settings .perm-group { --pg: #64748b; border-radius: 16px; padding: 0 0 8px; background: var(--card, #fff); border: 1px solid color-mix(in srgb, var(--pg) 28%, transparent); box-shadow: 0 8px 18px -14px color-mix(in srgb, var(--pg) 70%, transparent); overflow: hidden; }
 .pmx-gh { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--pg) 18%, transparent), transparent); border-bottom: 1px solid color-mix(in srgb, var(--pg) 22%, transparent); }

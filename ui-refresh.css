@@ -9,16 +9,16 @@
 /* =====================================================================================
    1) KPI palette — har gN ke 3 rang: gehra (title wala kona) → beech → halka
    ===================================================================================== */
-.g1  { --k1: #4338ca; --k2: #6366f1; --k3: #8b5cf6; --kglow: rgba(99, 102, 241, .55); }
-.g2  { --k1: #be185d; --k2: #ec4899; --k3: #f43f5e; --kglow: rgba(236, 72, 153, .50); }
-.g3  { --k1: #0369a1; --k2: #0ea5e9; --k3: #6366f1; --kglow: rgba(14, 165, 233, .50); }
+.g1  { --k1: #1e40af; --k2: #2563eb; --k3: #0ea5e9; --kglow: rgba(37,99,235, .55); }
+.g2  { --k1: #b45309; --k2: #f59e0b; --k3: #f43f5e; --kglow: rgba(245,158,11, .50); }
+.g3  { --k1: #0369a1; --k2: #0ea5e9; --k3: #2563eb; --kglow: rgba(14, 165, 233, .50); }
 .g4  { --k1: #c2410c; --k2: #f97316; --k3: #f59e0b; --kglow: rgba(249, 115, 22, .50); }
 .g5  { --k1: #047857; --k2: #10b981; --k3: #14b8a6; --kglow: rgba(16, 185, 129, .48); }
-.g6  { --k1: #6d28d9; --k2: #8b5cf6; --k3: #d946ef; --kglow: rgba(139, 92, 246, .52); }
+.g6  { --k1: #1e3a8a; --k2: #0ea5e9; --k3: #0d9488; --kglow: rgba(14,165,233, .52); }
 .g7  { --k1: #b91c1c; --k2: #ef4444; --k3: #f97316; --kglow: rgba(239, 68, 68, .50); }
 .g8  { --k1: #1d4ed8; --k2: #3b82f6; --k3: #06b6d4; --kglow: rgba(59, 130, 246, .50); }
 .g9  { --k1: #0f766e; --k2: #14b8a6; --k3: #22c55e; --kglow: rgba(20, 184, 166, .48); }
-.g10 { --k1: #7e22ce; --k2: #a855f7; --k3: #ec4899; --kglow: rgba(168, 85, 247, .52); }
+.g10 { --k1: #115e59; --k2: #0d9488; --k3: #f59e0b; --kglow: rgba(13,148,136, .52); }
 .g11 { --k1: #1e40af; --k2: #2563eb; --k3: #0ea5e9; --kglow: rgba(37, 99, 235, .50); }
 .g12 { --k1: #15803d; --k2: #22c55e; --k3: #84cc16; --kglow: rgba(34, 197, 94, .46); }
 .g13 { --k1: #be123c; --k2: #f43f5e; --k3: #fb923c; --kglow: rgba(244, 63, 94, .50); }
@@ -29,17 +29,17 @@
 .gs-kpi.gs-kpi[class*="g"] {
   background:
     radial-gradient(120% 120% at 0% 0%, rgba(255, 255, 255, .20) 0, rgba(255, 255, 255, 0) 45%),
-    linear-gradient(140deg, var(--k1, #4338ca) 0%, var(--k2, #6366f1) 55%, var(--k3, #8b5cf6) 100%) !important;
+    linear-gradient(140deg, var(--k1, #1e40af) 0%, var(--k2, #2563eb) 55%, var(--k3, #0ea5e9) 100%) !important;
 }
 .kpi {
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, .16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 14px 26px -16px var(--kglow, rgba(79, 70, 229, .5)), 0 2px 6px -2px rgba(15, 23, 42, .16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 14px 26px -16px var(--kglow, rgba(29,78,216, .5)), 0 2px 6px -2px rgba(15, 23, 42, .16);
   transition: transform .18s ease, box-shadow .18s ease;
   isolation: isolate;
 }
 @media (hover: hover) {
-  .kpi:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 20px 34px -16px var(--kglow, rgba(79, 70, 229, .6)), 0 4px 10px -4px rgba(15, 23, 42, .2); }
+  .kpi:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 20px 34px -16px var(--kglow, rgba(29,78,216, .6)), 0 4px 10px -4px rgba(15, 23, 42, .2); }
 }
 /* Sajawat: ek halka ring + ek bada narm gola (pehle do bhaari gole the) */
 .kpi::after {
@@ -110,11 +110,11 @@ html[data-theme="dark"] .dkpi { background: linear-gradient(135deg, #16203a, #12
 html[data-theme="dark"] .count.red { background: rgba(239, 68, 68, .18); color: #fca5a5; }
 html[data-theme="dark"] .count.amber { background: rgba(245, 158, 11, .18); color: #fcd34d; }
 html[data-theme="dark"] .sev-pill.medium { background: rgba(245, 158, 11, .16); color: #fcd34d; }
-html[data-theme="dark"] .kd-badge.ff { background: rgba(129, 140, 248, .18); color: #c7d2fe; }
+html[data-theme="dark"] .kd-badge.ff { background: rgba(129, 140, 248, .18); color: #bfdbfe; }
 html[data-theme="dark"] .bts-kpi b, html[data-theme="dark"] .bts-kpi { color: var(--ink); }
 html[data-theme="dark"] .bts-upload-box { background: #16203a; color: var(--ink); border-color: #2a3757; }
 html[data-theme="dark"] .home-avatar.mono-logo { color: var(--brand); }
-html[data-theme="dark"] .home-greeting .home-name { -webkit-text-fill-color: #6d28d9; }
+html[data-theme="dark"] .home-greeting .home-name { -webkit-text-fill-color: #1e3a8a; }
 html[data-theme="dark"] .main .page-head h1 { -webkit-text-fill-color: currentColor; background: none; color: var(--ink); }
 
 /* Tag Request jaan-boojh kar dark mode me bhi light rehta hai (v3.66). Pehle sirf canvas light hota tha,
@@ -146,7 +146,7 @@ html.mobile-ui .main input[type="checkbox"], html.mobile-ui .main input[type="ra
 @media (prefers-reduced-motion: reduce) and (min-width: 99999px) { .kpi, .kpi:hover { transition: none; transform: none; } }
 html[data-theme="dark"] .main:has(.page-tagRequest) .seg { background: #eef2f8; border-color: #d9e1ee; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .seg > * { color: #334155; }
-html[data-theme="dark"] .main:has(.page-tagRequest) .seg .seg-btn.on { background: #fff !important; color: #4338ca !important; box-shadow: 0 2px 8px rgba(15, 23, 42, .1) !important; }
+html[data-theme="dark"] .main:has(.page-tagRequest) .seg .seg-btn.on { background: #fff !important; color: #1e40af !important; box-shadow: 0 2px 8px rgba(15, 23, 42, .1) !important; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .seg .seg-btn:not(.on) { background: transparent !important; color: #475569 !important; }
 
 /* Phone: mobile-fix ka 24px "mini-foot" (jaise "12 active days") card ke number se bhi bada dikhta tha */
@@ -163,23 +163,23 @@ html.mobile-ui .main .page-head .head-actions:has(> .seg) { flex-wrap: wrap !imp
 
 /* Tag Request (dark mode me light page) ke andar dark-mode wale halke rang → light page ke gehre rang */
 html[data-theme="dark"] .main:has(.page-tagRequest) .tr-sb-total b { color: #0369a1; }
-html[data-theme="dark"] .main:has(.page-tagRequest) .tr-sb-mtd b { color: #6d28d9; }
+html[data-theme="dark"] .main:has(.page-tagRequest) .tr-sb-mtd b { color: #1e3a8a; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .tr-sb-count { color: #0369a1; background: #e0f2fe; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .badge.blue { color: #1d4ed8; background: #dbeafe; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .badge.green { color: #15803d; background: #dcfce7; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .badge.amber { color: #b45309; background: #fef3c7; }
 html[data-theme="dark"] .main:has(.page-tagRequest) .chip { background: #fff; color: #1e293b; border-color: #d9e1ee; }
-html[data-theme="dark"] .main:has(.page-tagRequest) .chip.on, html[data-theme="dark"] .main:has(.page-tagRequest) .chip.active { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+html[data-theme="dark"] .main:has(.page-tagRequest) .chip.on, html[data-theme="dark"] .main:has(.page-tagRequest) .chip.active { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
 /* Bulk Tag Status + Settings ke light dabbe dark mode me */
 html[data-theme="dark"] .bts-sample { background: #16203a; border-color: #2a3757; color: var(--ink); }
 html[data-theme="dark"] .bts-file-info { color: var(--muted); }
 html[data-theme="dark"] .location-status { background: #16203a; color: var(--ink); border-color: #2a3757; }
 /* Dispatch Planner KPI numbers (amber / sky) safed par halke the — rang wahi, thoda gehra */
-html:not([data-theme="dark"]) .dp2-kpi > b { color: color-mix(in srgb, var(--kc, #6366f1) 72%, #0f172a); }
+html:not([data-theme="dark"]) .dp2-kpi > b { color: color-mix(in srgb, var(--kc, #2563eb) 72%, #0f172a); }
 
 /* Selected chip ka count: .chip.on ab halka indigo hai (styles.css:892) par count abhi bhi safed tha → gayab */
-.chip.on .count { background: rgba(67, 56, 202, .14); color: #3730a3; }
-html[data-theme="dark"] .chip.on .count { background: rgba(255, 255, 255, .18); color: #e0e7ff; }
+.chip.on .count { background: rgba(30,64,175, .14); color: #1e3a8a; }
+html[data-theme="dark"] .chip.on .count { background: rgba(255, 255, 255, .18); color: #dbeafe; }
 .as-chswitch .chip.on .count, .home-master-search.v2 .hms-chips .chip.on .count { background: rgba(255, 255, 255, .22); color: #fff; }
 
 /* Rangeen KPI card ke andar sparkline safed — laal line laal card par (ya hari hari par) gayab ho jaati thi.

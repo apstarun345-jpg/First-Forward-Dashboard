@@ -21,7 +21,7 @@ FF.config = {
   developerName: 'Tarun Kumawat',
   showFooter: true,
   loginAnimation: true,
-  theme: { sidebarBg: '#1e1b4b', sidebarBg2: '#4c1d95', sidebarText: '#e0e7ff', accent: '#6366f1', accent2: '#a855f7', gvAccent: '#0d9488' },
+  theme: { sidebarBg: '#0f172a', sidebarBg2: '#0f172a', sidebarText: '#dbeafe', accent: '#2563eb', accent2: '#0d9488', gvAccent: '#0d9488' },
   sheetId: '1ZHzmu7xtXl7trZDOXUbFmclJGffy98U4kz2QBSKsfwc',
   gvSheetId: '1LkYX746lGZQKhl5ueoKe3kYOo4SNtu47p5-jkVNUiBA',
 

@@ -258,7 +258,7 @@ FF.pages = FF.pages || {};
     const topAgents = U.topEntries(agCur, topN).map(([key, v], i) => { const a = agMeta.get(key); return { label: a.name, sub: `${a.channel === 'GV Partner' ? 'GV · ' : ''}${excl(a.tlName) ? FF.config.directLabel({ tlName: a.tlName, channel: a.channel }, a.channel === 'GV Partner' ? 'gv' : 'ff') : a.tlName}`, value: v, color: a.channel === 'GV Partner' ? C.COLORS['GV Partner'] : C.PALETTE[i % C.PALETTE.length], attr: `data-link="#/performance?q=${encodeURIComponent(a.name)}"` }; });
     // VC4 vs Commercial comparison (MTD vs last month same period / full)
     const cmpRow = (label, a, b) => `<tr><td>${label}</td><td class="num"><b>${U.fmt(a)}</b></td><td class="num">${U.fmt(b)}</td><td class="num">${U.deltaHtml(U.growth(a, b), { decimals: 0 })}</td></tr>`;
-    const vc4Comm = `<div class="grid g-2" style="margin-bottom:0"><div>${C.bars({ labels: ['VC4', 'VC20', 'VC5+', 'Commercial'], height: 200, series: [{ name: `${lm} (same period)`, values: [lastMtd.vc4, lastMtd.vc20, lastMtd.vc5p, lastMtd.comm], color: '#c7d2fe' }, { name: `${cm} MTD`, values: [curS.vc4, curS.vc20, curS.vc5p, curS.comm], color: '#6366f1' }], legendAlways: true })}</div>
+    const vc4Comm = `<div class="grid g-2" style="margin-bottom:0"><div>${C.bars({ labels: ['VC4', 'VC20', 'VC5+', 'Commercial'], height: 200, series: [{ name: `${lm} (same period)`, values: [lastMtd.vc4, lastMtd.vc20, lastMtd.vc5p, lastMtd.comm], color: '#bfdbfe' }, { name: `${cm} MTD`, values: [curS.vc4, curS.vc20, curS.vc5p, curS.comm], color: '#2563eb' }], legendAlways: true })}</div>
       <table class="tbl compact"><thead><tr><th></th><th class="num">${cm} MTD</th><th class="num">${lm} same period</th><th class="num">Growth</th></tr></thead><tbody>${cmpRow('VC4', curS.vc4, lastMtd.vc4)}${cmpRow('VC20', curS.vc20, lastMtd.vc20)}${cmpRow('VC5+', curS.vc5p, lastMtd.vc5p)}${cmpRow('<b>Commercial (VC20 + VC5+)</b>', curS.comm, lastMtd.comm)}${cmpRow('<b>Total</b>', curS.total, lastMtd.total)}<tr><td>VC4 share</td><td class="num">${U.fmtPct(U.pctOf(curS.vc4, curS.total), 0)}</td><td class="num">${U.fmtPct(U.pctOf(lastMtd.vc4, lastMtd.total), 0)}</td><td></td></tr>${stock ? `<tr><td>Stock in field</td><td class="num">VC4 <b>${U.fmt(stockVc4)}</b></td><td class="num">Comm <b>${U.fmt(stockComm)}</b></td><td class="num dim">${curS.activeDays ? `${U.fmt(stockVc4 / (curS.vc4 / curS.activeDays))} / ${curS.comm ? U.fmt(stockComm / (curS.comm / curS.activeDays)) : '—'} days` : ''}</td></tr>` : ''}</tbody></table></div>`;
 
     let stockByClass = '', stockTls = '';
@@ -278,7 +278,7 @@ FF.pages = FF.pages || {};
     const wdSum = new Array(7).fill(0), wdDays = Array.from({ length: 7 }, () => new Set());
     for (const r of daily) { if (r.d < cutoff) continue; wdSum[r.d.getDay()] += r.n; wdDays[r.d.getDay()].add(r.key); }
     const wdOrder = [1, 2, 3, 4, 5, 6, 0];
-    const weekdayChart = C.bars({ labels: wdOrder.map((i) => U.DAYS[i]), height: 190, series: [{ name: 'Avg / day', values: wdOrder.map((i) => (wdDays[i].size ? Math.round(wdSum[i] / wdDays[i].size) : 0)), color: '#8b5cf6' }] });
+    const weekdayChart = C.bars({ labels: wdOrder.map((i) => U.DAYS[i]), height: 190, series: [{ name: 'Avg / day', values: wdOrder.map((i) => (wdDays[i].size ? Math.round(wdSum[i] / wdDays[i].size) : 0)), color: '#0ea5e9' }] });
 
     // last 14 days table
     const recent = [];

@@ -794,7 +794,7 @@ FF.pages = FF.pages || {};
     });
     doc.kpis([
       { label: `This Month (${p.curYm || 'MTD'})`, value: fmt(t.curTotal), sub: `VC4 ${fmt(t.curVc4)} · Comm ${fmt(t.curComm)}`, color: '#2563eb' },
-      { label: `Last Month (${p.lastYm || 'Prev'})`, value: fmt(t.lastTotal), sub: `VC4 ${fmt(t.lastVc4)} · Comm ${fmt(t.lastComm)}`, color: '#7c3aed' },
+      { label: `Last Month (${p.lastYm || 'Prev'})`, value: fmt(t.lastTotal), sub: `VC4 ${fmt(t.lastVc4)} · Comm ${fmt(t.lastComm)}`, color: '#0f766e' },
       { label: 'Growth / Expected', value: t.growth === null || t.growth === undefined ? '—' : `${t.growth >= 0 ? '+' : ''}${t.growth.toFixed(0)}%`, sub: `Expected ${fmt(p.expected)} · ${fmt(p.runRate, true)}/d`, color: (t.growth || 0) >= 0 ? '#16a34a' : '#dc2626' },
       { label: 'Stock in Hand', value: fmt(t.stockTotal), sub: `${r.isTl && p.tlStock && p.tlStock.own && p.tlStock.agents ? `Own ${fmt(p.tlStock.own.total)} + agents ${fmt(p.tlStock.agents.total)} · ` : ''}VC4 ${fmt(t.stockVc4)} · Comm ${fmt(t.stockComm)}`, color: '#0891b2' },
       { label: '30+d Old Stock', value: age ? fmt(age.old30) : '—', sub: age ? `90+d: ${fmt(age.old60)} · 180+d: ${fmt((age.buckets[4] && age.buckets[4].n) || 0)}` : 'Ageing', color: age && age.old60 ? '#dc2626' : '#d97706' }
@@ -853,8 +853,8 @@ FF.pages = FF.pages || {};
           labels: cls.map((x) => x.cls),
           height: 190,
           series: [
-            { name: p.lastYm || 'Last Month', values: cls.map((x) => x.last || 0), color: '#c7d2fe' },
-            { name: p.curYm || 'This Month (MTD)', values: cls.map((x) => x.cur || 0), color: '#4f46e5' }
+            { name: p.lastYm || 'Last Month', values: cls.map((x) => x.last || 0), color: '#bfdbfe' },
+            { name: p.curYm || 'This Month (MTD)', values: cls.map((x) => x.cur || 0), color: '#1d4ed8' }
           ],
           showValues: true,
           onClickAttr: (i) => `data-kpi="${esc(`${curSpec}&cls=${encodeURIComponent(cls[i].cls)}`)}"`
@@ -979,7 +979,7 @@ FF.pages = FF.pages || {};
     const doc = FF.pdf.doc({ title: `${chLabel} · Team Pack — ${p.name}`, subtitle: `${ok}/${(p.agents || []).length} agents · TL summary + each agent own page`, right: `${new Date().toLocaleDateString('en-IN')}` });
     doc.kpis([
       { label: `Team MTD (${p.curYm || ''})`, value: fmt(t.curTotal), sub: `VC4 ${fmt(t.curVc4)} · Comm ${fmt(t.curComm)}`, color: '#2563eb' },
-      { label: 'Last Month', value: fmt(t.lastTotal), sub: `${fmt(p.agents.length)} agents`, color: '#7c3aed' },
+      { label: 'Last Month', value: fmt(t.lastTotal), sub: `${fmt(p.agents.length)} agents`, color: '#0f766e' },
       { label: 'Growth', value: t.growth == null ? '—' : `${t.growth >= 0 ? '+' : ''}${t.growth.toFixed(0)}%`, sub: `Expected ${fmt(p.expected)}`, color: (t.growth || 0) >= 0 ? '#16a34a' : '#dc2626' },
       { label: 'Stock in Hand', value: fmt(t.stockTotal), sub: `${p.tlStock && p.tlStock.own && p.tlStock.agents ? `Own ${fmt(p.tlStock.own.total)} + agents ${fmt(p.tlStock.agents.total)}${age ? ' · ' : ''}` : ''}${age ? `30+d ${fmt(age.old30)} · 90+d ${fmt(age.old60)}` : ''}`, color: '#0891b2' }
     ]);
@@ -999,7 +999,7 @@ FF.pages = FF.pages || {};
       doc.section(`${agent.name}${agent.id ? ` · ID ${agent.id}` : ''} · ${agent.activityStatus || 'Inactive'}${agent.inactiveDuration ? ` · ${agent.inactiveDuration}` : ''}`);
       doc.kpis([
         { label: 'MTD', value: fmt(at.curTotal), sub: `VC4 ${fmt(at.curVc4)} · Comm ${fmt(at.curComm)}`, color: '#2563eb' },
-        { label: 'Last Month', value: fmt(at.lastTotal), color: '#7c3aed' },
+        { label: 'Last Month', value: fmt(at.lastTotal), color: '#0f766e' },
         { label: 'Growth', value: at.growth == null ? '—' : `${at.growth >= 0 ? '+' : ''}${at.growth.toFixed(0)}%`, color: (at.growth || 0) >= 0 ? '#16a34a' : '#dc2626' },
         { label: 'Stock', value: fmt(at.stockTotal), color: '#0891b2' }
       ]);

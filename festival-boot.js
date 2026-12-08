@@ -19,7 +19,7 @@
       // aurora — 3 bade blurred orbs, dheere ghoomte (sirf transform)
       '.boot-fx .orb{position:absolute;width:62vmax;height:62vmax;border-radius:50%;filter:blur(60px);opacity:.55;will-change:transform}',
       '.boot-fx .o1{left:-18vmax;top:-22vmax;background:radial-gradient(circle,#38bdf8 0,rgba(56,189,248,0) 65%);animation:bfx1 9s ease-in-out infinite alternate}',
-      '.boot-fx .o2{right:-20vmax;top:-10vmax;background:radial-gradient(circle,#a78bfa 0,rgba(167,139,250,0) 65%);animation:bfx2 11s ease-in-out infinite alternate}',
+      '.boot-fx .o2{right:-20vmax;top:-10vmax;background:radial-gradient(circle,#38bdf8 0,rgba(167,139,250,0) 65%);animation:bfx2 11s ease-in-out infinite alternate}',
       '.boot-fx .o3{left:10vmax;bottom:-30vmax;background:radial-gradient(circle,#34d399 0,rgba(52,211,153,0) 65%);animation:bfx3 10s ease-in-out infinite alternate}',
       '@keyframes bfx1{to{transform:translate3d(14vmax,10vmax,0) scale(1.15)}}',
       '@keyframes bfx2{to{transform:translate3d(-12vmax,14vmax,0) scale(.9)}}',

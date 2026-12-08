@@ -24,7 +24,7 @@ window.FF = window.FF || {};
   const MAX_ROWS = 12;
   const classes = (n) => `${fmt(n)} ${n === 1 ? 'class' : 'classes'}`;
   const REB_ROWS = 10;
-  const CLS_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316', '#64748b', '#84cc16'];
+  const CLS_COLORS = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#0d9488', '#14b8a6', '#f97316', '#64748b', '#84cc16'];
   const clsRank = (c) => { const m = /^VC(\d+)/i.exec(String(c)); return m ? Number(m[1]) : 1000; };
   const clsSort = (a, b) => clsRank(a) - clsRank(b) || String(a).localeCompare(String(b), undefined, { numeric: true });
 
@@ -291,7 +291,7 @@ window.FF = window.FF || {};
     return rows;
   }
 
-  const SERIES = { stock: '#6366f1', cur: '#14b8a6', need: '#f59e0b' };
+  const SERIES = { stock: '#2563eb', cur: '#14b8a6', need: '#f59e0b' };
   function niceMax(v) {
     if (v <= 4) return 4;
     const p = Math.pow(10, Math.floor(Math.log10(v)));

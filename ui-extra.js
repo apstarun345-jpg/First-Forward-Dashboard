@@ -18,7 +18,7 @@ window.FF = window.FF || {};
 .ux-sticky{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 62px);transform:translate(-50%,-140%);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .2s ease;z-index:900;display:flex;gap:6px;padding:6px 8px;border-radius:14px;background:var(--card,#fff);box-shadow:0 8px 24px rgba(15,23,42,.18);transition:transform .28s cubic-bezier(.2,.8,.2,1);max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}
 .ux-sticky.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 .ux-sticky a{display:flex;flex-direction:column;min-width:78px;padding:3px 9px;border-radius:10px;text-decoration:none;color:inherit;white-space:nowrap}
-.ux-sticky a:hover{background:rgba(99,102,241,.08)}
+.ux-sticky a:hover{background:rgba(37,99,235,.08)}
 .ux-sticky small{font-size:10.5px;opacity:.7;font-weight:600;max-width:110px;overflow:hidden;text-overflow:ellipsis}.ux-sticky b{font-size:15px}
 .ux-fbtn{display:none}
 html.mobile-ui .ux-fbtn{display:inline-flex;align-items:center;gap:6px;margin:6px 0}

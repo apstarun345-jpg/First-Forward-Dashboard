@@ -221,7 +221,7 @@ FF.pages = FF.pages || {};
         </div>
         <div class="grid g-2">
           ${card('⚖️ Class split <span class="dim">· stock vs MTD issued</span>', `${classTable(binsFromByClass(agent.byClass), agent.issBins, P.elapsed)}${classDefine}<div class="dim small" style="margin-top:6px">Stock days = stock ÷ avg daily issuance (MTD)</div>`)}
-          ${card('🍩 Class share', C.donut({ items: P.classes.map((c) => ({ label: c, value: agent.byClass.get(c) || 0, color: isVc4(c) ? '#6366f1' : undefined })), subtitle: 'tags' }))}
+          ${card('🍩 Class share', C.donut({ items: P.classes.map((c) => ({ label: c, value: agent.byClass.get(c) || 0, color: isVc4(c) ? '#2563eb' : undefined })), subtitle: 'tags' }))}
         </div>
         ${card(`🧮 Pivot · Class × Tag type <span class="dim">(${esc(agent.name)})</span>`, pivotTable(pv), `<button class="btn small primary" id="st-xlsx">⬇ Excel (Summary + StockDataa rows)</button><button class="btn small" data-action="export" data-name="stock-${U.slug(agent.name)}">⬇ CSV</button>`)}
         <div class="share-row"><button class="btn" data-share="wa" data-text="${esc(text)}">📲 WhatsApp</button><button class="btn" data-share="mail" data-subject="Stock report · ${esc(agent.name)}" data-text="${esc(text)}">✉️ Email</button><button class="btn" data-share="copy" data-text="${esc(text)}">📋 Copy summary</button><button class="btn" data-print>🖨 PDF / Print</button><a class="btn" href="#/performance?q=${encodeURIComponent(agent.name)}">🏆 Performance →</a><a class="btn" href="#/trend?agent=${encodeURIComponent(agent.name)}">📈 Trend →</a></div>`;
@@ -354,7 +354,7 @@ FF.pages = FF.pages || {};
             tipLabels: pts.map((p) => p.date),
             height: 210,
             series: [
-              { name: 'Total stock', values: pts.map((p) => p.total), color: '#6366f1' },
+              { name: 'Total stock', values: pts.map((p) => p.total), color: '#2563eb' },
               { name: 'VC4', values: pts.map((p) => p.vc4), color: '#10b981', area: false }
             ]
           });

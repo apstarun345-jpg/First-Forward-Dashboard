@@ -11,8 +11,8 @@ html.native-shell {
   --n-on-surface: var(--ink, #0f172a);
   --n-muted: var(--muted, #64748b);
   --n-line: var(--line, #e6e8f2);
-  --n-accent: var(--brand, #4f46e5);
-  --n-accent-soft: color-mix(in srgb, var(--brand, #4f46e5) 14%, transparent);
+  --n-accent: var(--brand, #1d4ed8);
+  --n-accent-soft: color-mix(in srgb, var(--brand, #1d4ed8) 14%, transparent);
   --n-press: color-mix(in srgb, var(--ink, #0f172a) 9%, transparent);
   --n-scrim: rgba(15, 23, 42, .45);
   --n-ease: cubic-bezier(.2, 0, 0, 1);
@@ -180,7 +180,7 @@ html.native-shell.mobile-ui .loc-banner:not([hidden]) {
 }
 html.native-shell.mobile-ui .loc-banner:not([hidden]) > span { flex: 1 1 auto !important; min-width: 0 !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; }
 html.native-shell.mobile-ui .loc-banner:not([hidden]) .btn { flex: 0 0 auto !important; min-height: 36px !important; height: 36px !important; padding: 0 12px !important; font-size: 14px !important; border-radius: 18px !important; margin: 0 !important; }
-html.native-shell.mobile-ui .loc-banner:not([hidden]) #loc-allow { background: transparent !important; color: #a5b4fc !important; border: 0 !important; box-shadow: none !important; font-weight: 700 !important; }
+html.native-shell.mobile-ui .loc-banner:not([hidden]) #loc-allow { background: transparent !important; color: #93c5fd !important; border: 0 !important; box-shadow: none !important; font-weight: 700 !important; }
 html.native-shell.mobile-ui .loc-banner:not([hidden]) #loc-dismiss { width: 36px !important; padding: 0 !important; background: transparent !important; color: #cbd5e1 !important; border: 0 !important; box-shadow: none !important; }
 html.native-shell.mobile-ui body:has(.loc-banner:not([hidden])) #ask-fab { bottom: calc(var(--n-nav-h) + var(--n-safe-bottom) + 72px) !important; }
 html.native-shell.mobile-ui #toast { bottom: calc(var(--n-nav-h) + var(--n-safe-bottom) + 16px) !important; left: 16px !important; right: 16px !important; transform: none !important; border-radius: 10px !important; z-index: 1600 !important; }
@@ -340,7 +340,7 @@ html.native-shell .nptr-ico { display: grid; place-items: center; }
 /* Dark mode: gradient text / white avatar jo dark me gayab ho jaate the */
 html.native-shell.mobile-ui[data-theme="dark"] .main .page-head h1 { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--ink) !important; }
 html.native-shell.mobile-ui[data-theme="dark"] .home-avatar.mono-logo { color: var(--brand) !important; }
-html.native-shell.mobile-ui[data-theme="dark"] .home-greeting .home-name { -webkit-text-fill-color: #6d28d9 !important; }
+html.native-shell.mobile-ui[data-theme="dark"] .home-greeting .home-name { -webkit-text-fill-color: #1e3a8a !important; }
 /* Page canvas theme ke saath — mobile-fix ka fixed #f6f8fc dark mode me title ko safed-par-safed kar deta tha */
 html.native-shell.mobile-ui, html.native-shell.mobile-ui body, html.native-shell.mobile-ui .content { background: var(--bg) !important; }
 

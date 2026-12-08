@@ -1,12 +1,12 @@
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#eef2ff;color:#0f172a;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#eff6ff;color:#0f172a;-webkit-tap-highlight-color:transparent}
 .sp{max-width:560px;margin:0 auto;padding:12px 12px 40px}
-.sp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;background:linear-gradient(135deg,#1e3a8a,#4f46e5);color:#fff;border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.sp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#fff;border-radius:16px;padding:14px 16px;margin-bottom:12px}
 .sp-t{font-size:18px;font-weight:800}.sp-who{background:rgba(255,255,255,.18);padding:5px 10px;border-radius:99px;font-size:13px;font-weight:700;cursor:pointer}
 .sp-card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 2px 14px rgba(15,23,42,.07)}
 .sp-card h2{margin:0 0 4px;font-size:18px}.sp-dim{color:#64748b;font-size:13px;margin:0 0 10px}
-.sp-inp{width:100%;font-size:17px;padding:13px 12px;border:2px solid #cbd5e1;border-radius:12px;outline:none}.sp-inp:focus{border-color:#4f46e5}
+.sp-inp{width:100%;font-size:17px;padding:13px 12px;border:2px solid #cbd5e1;border-radius:12px;outline:none}.sp-inp:focus{border-color:#1d4ed8}
 .sp-btn{font:inherit;font-weight:700;border:2px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:12px;padding:11px 14px;cursor:pointer}
-.sp-btn.pri{background:#4f46e5;border-color:#4f46e5;color:#fff}.sp-btn.big{flex:1;font-size:16px;padding:14px}.sp-btn.sm{padding:6px 10px}
+.sp-btn.pri{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.sp-btn.big{flex:1;font-size:16px;padding:14px}.sp-btn.sm{padding:6px 10px}
 #gate .sp-btn{width:100%;margin-top:10px;padding:14px}
 .sp-row{display:flex;gap:8px}.sp-err{color:#b91c1c;font-weight:600;margin-top:8px;min-height:18px}
 .sp-cam{position:relative;margin-top:10px;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:70vh}

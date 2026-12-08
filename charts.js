@@ -4,14 +4,14 @@ window.FF = window.FF || {};
   'use strict';
   const U = FF.util;
   const esc = U.esc;
-  const PALETTE = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#f97316', '#14b8a6', '#ef4444', '#84cc16', '#06b6d4', '#d946ef', '#64748b'];
+  const PALETTE = ['#2563eb', '#f59e0b', '#f59e0b', '#10b981', '#0ea5e9', '#0ea5e9', '#f97316', '#14b8a6', '#ef4444', '#84cc16', '#06b6d4', '#0d9488', '#64748b'];
   const COLORS = {
     VC4: '#7c3aed', VC20: '#0d9488', 'VC5+': '#f97316', NVC4: '#f97316', Commercial: '#f97316',
     ISSUANCE: '#10b981', REPLACEMENT: '#f97316',
-    'First Forward': '#7c3aed', 'GV Partner': '#0d9488',
-    current: '#6366f1', last: '#ec4899',
+    'First Forward': '#0f766e', 'GV Partner': '#0d9488',
+    current: '#2563eb', last: '#f59e0b',
     ACTIVATED: '#10b981', HOTLISTED: '#ef4444', 'LOW BALANCE': '#f59e0b', ISSUED: '#0ea5e9',
-    'With Max': '#6366f1', 'Without max': '#0ea5e9', Chassis: '#f59e0b', 'Wrong VRN': '#ef4444'
+    'With Max': '#2563eb', 'Without max': '#0ea5e9', Chassis: '#f59e0b', 'Wrong VRN': '#ef4444'
   };
   // 🎨 Theme packs: chart colours follow the pack (`--chart-pal` in themes.css). Mutates PALETTE/COLORS in place,
   // because other modules hold references (C.PALETTE[i]).
@@ -297,7 +297,7 @@ window.FF = window.FF || {};
   function spark(values, colorHex) {
     const max = Math.max(1, ...values);
     const w = 6, gap = 1.5, hgt = 22;
-    return `<svg class="spark" viewBox="0 0 ${values.length * (w + gap)} ${hgt}" width="${values.length * (w + gap)}" height="${hgt}">${values.map((v, i) => `<rect x="${i * (w + gap)}" y="${(hgt - Math.max(1.5, (v / max) * hgt)).toFixed(1)}" width="${w}" height="${Math.max(1.5, (v / max) * hgt).toFixed(1)}" rx="1.2" fill="${colorHex || '#6366f1'}" opacity="${i === values.length - 1 ? 1 : 0.55}"></rect>`).join('')}</svg>`;
+    return `<svg class="spark" viewBox="0 0 ${values.length * (w + gap)} ${hgt}" width="${values.length * (w + gap)}" height="${hgt}">${values.map((v, i) => `<rect x="${i * (w + gap)}" y="${(hgt - Math.max(1.5, (v / max) * hgt)).toFixed(1)}" width="${w}" height="${Math.max(1.5, (v / max) * hgt).toFixed(1)}" rx="1.2" fill="${colorHex || '#2563eb'}" opacity="${i === values.length - 1 ? 1 : 0.55}"></rect>`).join('')}</svg>`;
   }
 
   // ---- PNG export (canvas re-render, white background, 2x for crisp sharing) --------------------

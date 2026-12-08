@@ -112,7 +112,7 @@ window.FF = window.FF || {};
     cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#1e3a8a'); grad.addColorStop(0.5, '#312e81'); grad.addColorStop(1, '#0f172a');
+    grad.addColorStop(0, '#1e3a8a'); grad.addColorStop(0.5, '#1e3a8a'); grad.addColorStop(1, '#0f172a');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
     for (let i = 0; i < 30; i++) {
       ctx.fillStyle = `rgba(255,255,255,${0.03 + Math.random() * 0.05})`;
@@ -140,7 +140,7 @@ window.FF = window.FF || {};
     ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(90, 436, W - 180, 150);
     left(110, 476, `MTD (${U.labelYM(stats.mtd.ym)})`, 28, '800', '#facc15');
     row(522, 'Issued so far', `${U.fmt(stats.mtd.total)}  ·  FF ${U.fmt(stats.mtd.ffTotal)} | GV ${U.fmt(stats.mtd.gvTotal)}`);
-    row(566, 'Month-end projection', `${U.fmt(stats.mtd.projected)}  ·  din ${stats.mtd.daysElapsed}/${stats.mtd.daysInMonth}`, '#a5b4fc');
+    row(566, 'Month-end projection', `${U.fmt(stats.mtd.projected)}  ·  din ${stats.mtd.daysElapsed}/${stats.mtd.daysInMonth}`, '#93c5fd');
     // Top-3 agents
     left(110, 656, '🏆 Top Agents (MTD)', 30, '800', '#facc15');
     const medals = ['🥇', '🥈', '🥉'];

@@ -4,7 +4,9 @@ window.FF = window.FF || {};
   'use strict';
   const KEY = 'ff_look', D = document, H = D.documentElement;
   const DEF = { accent: '', radius: 'soft', font: 'system', side: 'default', bg: 'none', glass: false, gb: true, ico: false, ghead: false, cround: true, cgrad: true, csmooth: false, hl: true, ring: true, autoDark: false, fav: true, line: true, l26: true };
-  const ACCENTS = ['#6366f1', '#0ea5e9', '#0d9488', '#16a34a', '#f59e0b', '#ea580c', '#e11d48', '#9333ea'];
+  const ACCENTS = ['#1e3a8a', '#2563eb', '#0ea5e9', '#0d9488', '#16a34a', '#f59e0b', '#ea580c', '#dc2626'];
+  // 🚫 v3.125.749 — no purple / pink on the site: a saved purple-ish accent is shown as navy (the saved setting itself is kept).
+  const noPurple = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 40) return hex; let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; h = (h * 60 + 360) % 360; return h >= 245 && h <= 345 ? '#1e3a8a' : hex; };
   const FONTS = {
     system: { label: 'Default', stack: '' },
     inter: { label: 'Inter', stack: 'Inter, "Segoe UI", system-ui, sans-serif', files: [[400, 'inter-latin-400-normal'], [600, 'inter-latin-600-normal'], [800, 'inter-latin-800-normal']] },
@@ -32,7 +34,7 @@ window.FF = window.FF || {};
     if (c.side === 'light') cl.add('ff-side-light'); else if (c.side === 'float') cl.add('ff-side-float');
     if (c.bg === 'mesh' || (c.glass && c.bg === 'none')) cl.add('ff-bg-mesh'); else if (c.bg === 'dots') cl.add('ff-bg-dots');
     [['glass', 'ff-glass'], ['gb', 'ff-gb'], ['ico', 'ff-ico'], ['ghead', 'ff-ghead'], ['cround', 'ff-c-round'], ['cgrad', 'ff-c-grad'], ['csmooth', 'ff-c-smooth'], ['hl', 'ff-hl'], ['ring', 'ff-ring'], ['line', 'ff-line-ico'], ['l26', 'ff-look26']].forEach(([k, n]) => { if (c[k]) cl.add(n); });
-    if (/^#[0-9a-f]{6}$/i.test(c.accent)) { H.style.setProperty('--brand', c.accent); H.style.setProperty('--brand-2', `color-mix(in srgb, ${c.accent} 55%, #ec4899)`); H.style.setProperty('--brand2', `color-mix(in srgb, ${c.accent} 55%, #ec4899)`); }
+    if (/^#[0-9a-f]{6}$/i.test(c.accent)) { const ac = noPurple(c.accent); H.style.setProperty('--brand', ac); H.style.setProperty('--brand-2', `color-mix(in srgb, ${ac} 55%, #0d9488)`); H.style.setProperty('--brand2', `color-mix(in srgb, ${ac} 55%, #0d9488)`); }
     else { ['--brand', '--brand-2', '--brand2'].forEach((p) => H.style.removeProperty(p)); }
     const f = FONTS[c.font] || FONTS.system;
     if (f.stack) { ensureFont(c.font); cl.add('ff-font-custom'); H.style.setProperty('--ff-font', f.stack); } else H.style.removeProperty('--ff-font');
@@ -52,7 +54,7 @@ window.FF = window.FF || {};
     const m = /(\d[\d,]*)\s+tags/i.exec(D.title || ''); if (!m) { if (force && origFav) link.href = origFav; return; }
     const n = m[1].replace(/,/g, ''); const txt = Number(n) >= 1000 ? (Number(n) / 1000).toFixed(1).replace('.0', '') + 'k' : n;
     try {
-      const cv = D.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const brand = getComputedStyle(H).getPropertyValue('--brand').trim() || '#6366f1';
+      const cv = D.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const brand = getComputedStyle(H).getPropertyValue('--brand').trim() || '#2563eb';
       x.fillStyle = brand; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${txt.length > 3 ? 24 : txt.length > 2 ? 28 : 34}px sans-serif`; x.fillText(txt, 32, 34);
       link.type = 'image/png'; link.href = cv.toDataURL('image/png');
     } catch { /* canvas blocked */ }
@@ -65,7 +67,7 @@ window.FF = window.FF || {};
     const fonts = Object.entries(FONTS).map(([id, f]) => `<button type="button" class="lk-chip lk-font${cfg.font === id ? ' on' : ''}" data-lk="font" data-v="${id}" style="${f.stack ? 'font-family:' + f.stack : ''}">${f.label}</button>`).join('');
     const sw = ACCENTS.map((a) => `<button type="button" class="lk-sw${cfg.accent.toLowerCase() === a ? ' on' : ''}" data-lk="accent" data-v="${a}" style="background:${a}" aria-label="${a}"></button>`).join('');
     return `<div class="lk">
-      <h4>🎨 Accent colour</h4><div class="lk-row">${sw}<input type="color" class="lk-color" id="lk-color" value="${cfg.accent || '#6366f1'}" title="Your colour"><button type="button" class="lk-chip${!cfg.accent ? ' on' : ''}" data-lk="accent" data-v="">Theme ka</button></div>
+      <h4>🎨 Accent colour</h4><div class="lk-row">${sw}<input type="color" class="lk-color" id="lk-color" value="${cfg.accent || '#2563eb'}" title="Your colour"><button type="button" class="lk-chip${!cfg.accent ? ' on' : ''}" data-lk="accent" data-v="">Theme ka</button></div>
       <h4>🔤 Font</h4><div class="lk-row">${fonts}</div>
       <h4>◼️ Corners</h4><div class="lk-row">${chip('radius', 'sharp', 'Sharp')}${chip('radius', 'soft', 'Soft')}${chip('radius', 'round', 'Round')}</div>
       <h4>🧭 Sidebar</h4><div class="lk-row">${chip('side', 'default', 'Default')}${chip('side', 'light', 'Light')}${chip('side', 'float', 'Floating')}</div>

@@ -2393,22 +2393,22 @@
     });
   }
   // 💬 v3.125.164 — JARVIS Voice: ChatGPT / Google Assistant jaisa baat-cheet screen (live bolna, typing jawab, orb animation)
-  const GV_CSS = `#gems-voice{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:rgba(10,14,30,.99);color:#eef2ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:gvIn .22s ease}
+  const GV_CSS = `#gems-voice{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:rgba(10,14,30,.99);color:#eff6ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:gvIn .22s ease}
 @media(min-width:760px){#gems-voice{inset:auto 18px 18px auto;width:420px;height:min(680px,86vh);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}}
 @keyframes gvIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 #gems-voice .gv-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
 #gems-voice .gv-h b{font-size:16px;flex:1}#gems-voice .gv-x{background:none;border:0;color:#cbd5ff;font-size:22px;cursor:pointer;padding:4px 8px}
 #gems-voice .gv-orb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab4ff,#5b6cff 60%,#2b2f8f);box-shadow:0 0 0 0 rgba(120,140,255,.6);flex:none}
 #gems-voice[data-s=listen] .gv-orb{animation:gvPulse 1.3s infinite}
-#gems-voice[data-s=think] .gv-orb{animation:gvSpin 1s linear infinite;background:conic-gradient(#8ab4ff,#5b6cff,#c084fc,#8ab4ff)}
+#gems-voice[data-s=think] .gv-orb{animation:gvSpin 1s linear infinite;background:conic-gradient(#8ab4ff,#5b6cff,#5eead4,#8ab4ff)}
 #gems-voice[data-s=speak] .gv-orb{animation:gvBeat .5s ease-in-out infinite alternate}
 @keyframes gvPulse{0%{box-shadow:0 0 0 0 rgba(120,140,255,.65)}100%{box-shadow:0 0 0 22px rgba(120,140,255,0)}}
 @keyframes gvSpin{to{transform:rotate(360deg)}}@keyframes gvBeat{from{transform:scale(.88)}to{transform:scale(1.18)}}
-#gems-voice .gv-wave-wrap{display:none;padding:8px 16px 2px;justify-content:center;align-items:center;background:linear-gradient(180deg,rgba(99,102,241,.12),transparent)}
+#gems-voice .gv-wave-wrap{display:none;padding:8px 16px 2px;justify-content:center;align-items:center;background:linear-gradient(180deg,rgba(37,99,235,.12),transparent)}
 #gems-voice[data-s=listen] .gv-wave-wrap,#gems-voice[data-s=speak] .gv-wave-wrap{display:flex}
 #gems-voice .gv-wave{display:flex;align-items:center;gap:4px;height:32px}
-#gems-voice .gv-wave i{width:4px;height:12px;border-radius:4px;background:linear-gradient(180deg,#38bdf8,#818cf8,#ec4899);animation:gvWaveBounce 1.1s ease-in-out infinite alternate}
-#gems-voice[data-s=listen] .gv-wave i{background:linear-gradient(180deg,#22c55e,#06b6d4,#6366f1);animation-duration:.75s}
+#gems-voice .gv-wave i{width:4px;height:12px;border-radius:4px;background:linear-gradient(180deg,#38bdf8,#60a5fa,#f59e0b);animation:gvWaveBounce 1.1s ease-in-out infinite alternate}
+#gems-voice[data-s=listen] .gv-wave i{background:linear-gradient(180deg,#22c55e,#06b6d4,#2563eb);animation-duration:.75s}
 #gems-voice .gv-wave i.wv-1{animation-delay:0.05s}#gems-voice .gv-wave i.wv-2{animation-delay:0.18s}#gems-voice .gv-wave i.wv-3{animation-delay:0.32s}#gems-voice .gv-wave i.wv-4{animation-delay:0.12s}
 #gems-voice .gv-wave i.wv-5{animation-delay:0.25s}#gems-voice .gv-wave i.wv-6{animation-delay:0.42s}#gems-voice .gv-wave i.wv-7{animation-delay:0.15s}#gems-voice .gv-wave i.wv-8{animation-delay:0.35s}
 #gems-voice .gv-wave i.wv-9{animation-delay:0.22s}#gems-voice .gv-wave i.wv-10{animation-delay:0.48s}#gems-voice .gv-wave i.wv-11{animation-delay:0.28s}#gems-voice .gv-wave i.wv-12{animation-delay:0.1s}
@@ -2426,13 +2426,13 @@
 #gems-voice .gv-r{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
 #gems-voice .gv-r span:last-child{font-weight:700;color:#c7d2ff}#gems-voice .gv-foot{margin-top:6px;opacity:.75;font-size:12.5px}
 #gems-voice table{width:100%;border-collapse:collapse;font-size:13px}#gems-voice td,#gems-voice th{padding:3px 5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
-#gems-voice .gv-bar{display:grid;grid-template-columns:minmax(64px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}#gems-voice .gv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gems-voice .gv-bar i{height:9px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden}#gems-voice .gv-bar b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#5b6cff,#a78bfa);animation:gvGrow .6s ease}#gems-voice .gv-bar em{font-style:normal;font-weight:700;color:#c7d2ff}@keyframes gvGrow{from{width:0}}
+#gems-voice .gv-bar{display:grid;grid-template-columns:minmax(64px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}#gems-voice .gv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gems-voice .gv-bar i{height:9px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden}#gems-voice .gv-bar b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#5b6cff,#38bdf8);animation:gvGrow .6s ease}#gems-voice .gv-bar em{font-style:normal;font-weight:700;color:#c7d2ff}@keyframes gvGrow{from{width:0}}
 #gems-voice .gv-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#gems-voice .gv-sug button{background:rgba(120,140,255,.16);border:1px solid rgba(140,160,255,.35);color:#dbe3ff;border-radius:16px;padding:5px 10px;font-size:12.5px;cursor:pointer}
 #gems-voice .gv-f{display:flex;gap:8px;padding:10px 12px 14px;align-items:center;border-top:1px solid rgba(255,255,255,.08)}
 #gems-voice .gv-f input{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:22px;padding:10px 14px;font-size:15px;outline:none}
 #gems-voice .gv-mic{width:46px;height:46px;border-radius:50%;border:0;background:#5b6cff;color:#fff;font-size:20px;cursor:pointer;flex:none}
 #gems-voice[data-s=listen] .gv-mic{background:#e11d48;animation:gvPulse 1.3s infinite}
-#gems-fab{position:fixed;left:12px;bottom:92px;z-index:2147482000;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,#5b6cff,#8b5cf6);color:#fff;font-size:22px;box-shadow:0 6px 18px rgba(60,70,200,.45);cursor:pointer}
+#gems-fab{position:fixed;left:12px;bottom:92px;z-index:2147482000;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,#5b6cff,#0ea5e9);color:#fff;font-size:22px;box-shadow:0 6px 18px rgba(60,70,200,.45);cursor:pointer}
 @media(min-width:760px){#gems-fab{bottom:20px;left:20px;width:44px;height:44px}}`;
   let gvEl = null, gvRec = null, gvOpen = false, gvGen = 0;
   const gvSet = (st) => { if (gvEl) gvEl.dataset.s = st; };
@@ -3052,7 +3052,7 @@
       const doc = (el && el.ownerDocument) || document;
       const layer = doc.createElement('div');
       layer.className = 'mc-party'; layer.setAttribute('aria-hidden', 'true');
-      const COL = ['#f43f5e', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#06b6d4', '#facc15'];
+      const COL = ['#f43f5e', '#f59e0b', '#22c55e', '#3b82f6', '#0d9488', '#06b6d4', '#facc15'];
       const EMO = ['🎉', '🏆', '⭐', '🎊', '💯'];
       for (let i = 0; i < 90; i++) {
         const b = doc.createElement('i');

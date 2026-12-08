@@ -35,7 +35,7 @@ html.ff-no-anim ::view-transition-group(*), html.ff-no-anim ::view-transition-ol
   }
   html:not(.ff-no-anim) .main::before {   /* upar patli scroll-progress line */
     content: ""; position: fixed; left: 0; top: 0; height: 3px; width: 100%; z-index: 60; pointer-events: none;
-    background: linear-gradient(90deg, #6366f1, #0d9488, #f59e0b); transform-origin: 0 50%;
+    background: linear-gradient(90deg, #2563eb, #0d9488, #f59e0b); transform-origin: 0 50%;
     animation: ux2-prog linear both; animation-timeline: scroll(root block);
   }
 }
@@ -48,13 +48,13 @@ html.ff-no-anim ::view-transition-group(*), html.ff-no-anim ::view-transition-ol
 @keyframes ux2-spin { to { --ux2-a: 360deg; } }
 @supports (background: conic-gradient(from 1turn at 50% 50%, red, blue)) {
   html:not(.ff-no-anim) .btn.primary:not(:disabled) {
-    background: linear-gradient(var(--ux2-a), #6366f1, #0d9488, #4f46e5, #6366f1); background-size: 100% 100%;
+    background: linear-gradient(var(--ux2-a), #2563eb, #0d9488, #1d4ed8, #2563eb); background-size: 100% 100%;
     animation: ux2-spin 9s linear infinite;
   }
   html:not(.ff-no-anim) .topbar { position: sticky; }
   html:not(.ff-no-anim) .topbar::before {
     content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; opacity: .75;
-    background: linear-gradient(var(--ux2-a), #6366f1, #ec4899, #f59e0b, #10b981, #6366f1); background-size: 300% 100%;
+    background: linear-gradient(var(--ux2-a), #2563eb, #f59e0b, #f59e0b, #10b981, #2563eb); background-size: 300% 100%;
     animation: ux2-spin 12s linear infinite, ux2-slide 8s linear infinite;
   }
 }
@@ -64,9 +64,9 @@ html.ff-no-anim ::view-transition-group(*), html.ff-no-anim ::view-transition-ol
 /* (7) undo toast */
 .ux2-undo { position: fixed; left: 18px; bottom: 18px; z-index: 9999; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; background: #111827; color: #fff;
   font-size: 13px; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); animation: ux2-in .28s cubic-bezier(.2, .8, .2, 1) both; max-width: min(92vw, 420px); }
-.ux2-undo button { all: unset; cursor: pointer; font-weight: 700; color: #a5b4fc; padding: 4px 8px; border-radius: 8px; }
+.ux2-undo button { all: unset; cursor: pointer; font-weight: 700; color: #93c5fd; padding: 4px 8px; border-radius: 8px; }
 .ux2-undo button:hover, .ux2-undo button:focus-visible { background: rgba(255, 255, 255, .12); outline: none; }
 .ux2-undo kbd { font: 600 10px/1 inherit; opacity: .6; border: 1px solid rgba(255, 255, 255, .3); border-radius: 4px; padding: 2px 4px; }
-.ux2-undo i { position: absolute; left: 0; bottom: 0; height: 3px; background: #6366f1; border-radius: 0 0 12px 12px; animation: ux2-bar linear forwards; }
+.ux2-undo i { position: absolute; left: 0; bottom: 0; height: 3px; background: #2563eb; border-radius: 0 0 12px 12px; animation: ux2-bar linear forwards; }
 @keyframes ux2-bar { from { width: 100%; } to { width: 0; } }
 @media print {   .ux2-undo, .main::before, .topbar::before { display: none !important; } }

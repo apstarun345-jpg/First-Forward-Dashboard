@@ -10,7 +10,7 @@
 #notification-pop .np-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 16px 18px; color: #fff;
-  background: linear-gradient(135deg, #1e3a8a 0%, #4338ca 55%, #0ea5e9 130%);
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 55%, #0ea5e9 130%);
 }
 #notification-pop .np-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 #notification-pop .np-bell {
@@ -27,7 +27,7 @@
 }
 #notification-pop .np-head .btn:hover { background: rgba(255, 255, 255, .24); }
 #notification-pop .np-head .btn.primary { background: #fff; color: #1e3a8a; border-color: #fff; }
-#notification-pop .np-head .btn.primary:hover { background: #eef2ff; }
+#notification-pop .np-head .btn.primary:hover { background: #eff6ff; }
 #notification-pop .np-head .btn:disabled { opacity: .55; cursor: default; }
 
 /* Toolbar: All / Unread segmented + type select */
@@ -80,17 +80,17 @@
   padding: 10px 12px; cursor: pointer; transition: background .15s, border-color .15s;
 }
 #notification-pop .np-list .notification-item:hover { background: #f8fafc; border-color: #cbd5e1; }
-#notification-pop .np-list .notification-item.unread { background: #f5f8ff; border-color: #c7d2fe; }
-#notification-pop .np-list .notification-item.active { border-color: #818cf8; }
+#notification-pop .np-list .notification-item.unread { background: #f5f8ff; border-color: #bfdbfe; }
+#notification-pop .np-list .notification-item.active { border-color: #60a5fa; }
 #notification-pop .np-list .notification-item b { display: block; font-size: 13.5px; line-height: 1.3; color: #0f172a; }
 #notification-pop .np-list .notification-item p {
   margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: #475569;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 #notification-pop .np-list .notification-item small { display: block; margin-top: 5px; font-size: 11px; color: #64748b; }
-#notification-pop .np-list .notification-item small strong { color: #4338ca; font-weight: 800; letter-spacing: .03em; }
-#notification-pop .np-list .notification-item small u { text-decoration: none; color: #4338ca; font-weight: 600; }
-#notification-pop .np-list .notification-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #eef2ff; }
+#notification-pop .np-list .notification-item small strong { color: #1e40af; font-weight: 800; letter-spacing: .03em; }
+#notification-pop .np-list .notification-item small u { text-decoration: none; color: #1e40af; font-weight: 600; }
+#notification-pop .np-list .notification-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #eff6ff; }
 #notification-pop .np-list .notification-empty {
   padding: 28px 16px; text-align: center; color: #64748b; font-size: 13px; border: 1px dashed #cbd5e1; border-radius: 12px;
 }
@@ -141,10 +141,10 @@ html[data-theme="dark"] #notification-pop .notify-groups { border-color: #1e293b
 html[data-theme="dark"] #notification-pop .notify-group { background: #111c33; border-color: #334155; color: #cbd5e1; }
 html[data-theme="dark"] #notification-pop .notify-group b { color: #e2e8f0; }
 html[data-theme="dark"] #notification-pop .np-list .notification-item { background: #111c33; border-color: #1e293b; }
-html[data-theme="dark"] #notification-pop .np-list .notification-item.unread { background: #13203d; border-color: #312e81; }
+html[data-theme="dark"] #notification-pop .np-list .notification-item.unread { background: #13203d; border-color: #1e3a8a; }
 html[data-theme="dark"] #notification-pop .np-list .notification-item b { color: #e2e8f0; }
 html[data-theme="dark"] #notification-pop .np-list .notification-item p { color: #94a3b8; }
-html[data-theme="dark"] #notification-pop .np-list .notification-icon { background: #1e1b4b; }
+html[data-theme="dark"] #notification-pop .np-list .notification-icon { background: #0f172a; }
 html[data-theme="dark"] #notification-pop .notify-line { background: #13203d; color: #bfdbfe; }
 html[data-theme="dark"] #notification-pop .notify-line.warn { background: #3b1f0b; color: #fed7aa; }
 html[data-theme="dark"] #notification-pop .notify-line.muted { background: #1e293b; color: #94a3b8; }

@@ -66,23 +66,23 @@ FF.pages = FF.pages || {};
   function css() {
     if (document.getElementById('np-css')) return;
     const el = document.createElement('style'); el.id = 'np-css';
-    el.textContent = `.np-hero{display:flex;gap:14px;align-items:center;padding:18px 20px;border-radius:18px;background:linear-gradient(135deg,#1e1b4b,#4338ca 55%,#0ea5e9);color:#fff;margin-bottom:14px}
-.np-hero h2{margin:0;font-size:22px;color:#fff!important}.np-hero p{margin:4px 0 0;opacity:.92;font-size:13px;color:#e0e7ff!important}.np-ico{font-size:34px}
+    el.textContent = `.np-hero{display:flex;gap:14px;align-items:center;padding:18px 20px;border-radius:18px;background:linear-gradient(135deg,#0f172a,#1e40af 55%,#0ea5e9);color:#fff;margin-bottom:14px}
+.np-hero h2{margin:0;font-size:22px;color:#fff!important}.np-hero p{margin:4px 0 0;opacity:.92;font-size:13px;color:#dbeafe!important}.np-ico{font-size:34px}
 .np-in{display:grid;grid-template-columns:2fr 1fr;gap:12px}@media(max-width:820px){.np-in{grid-template-columns:1fr}}
 .np-in textarea{width:100%;min-height:150px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 .np-up{border:2px dashed var(--line,#cbd5e1);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;justify-content:center}
 .np-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.np-prog{height:6px;border-radius:99px;background:rgba(99,102,241,.15);overflow:hidden;margin-top:10px}.np-prog i{display:block;height:100%;background:linear-gradient(90deg,#6366f1,#0ea5e9);transition:width .3s}
+.np-prog{height:6px;border-radius:99px;background:rgba(37,99,235,.15);overflow:hidden;margin-top:10px}.np-prog i{display:block;height:100%;background:linear-gradient(90deg,#2563eb,#0ea5e9);transition:width .3s}
 .np-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
 .np-k{border-radius:14px;padding:12px 14px;color:#fff;cursor:pointer;border:0;text-align:left;font-family:inherit}.np-k b{display:block;font-size:24px;margin-top:2px}.np-k small{opacity:.9}
 .np-k.on{outline:3px solid #facc15;outline-offset:2px}
-.np-k.c1{background:linear-gradient(135deg,#4338ca,#6366f1)}.np-k.c2{background:linear-gradient(135deg,#0369a1,#0ea5e9)}.np-k.c3{background:linear-gradient(135deg,#7c2d12,#ea580c)}.np-k.c4{background:linear-gradient(135deg,#065f46,#10b981)}.np-k.c5{background:linear-gradient(135deg,#9f1239,#e11d48)}.np-k.c6{background:linear-gradient(135deg,#334155,#64748b)}
+.np-k.c1{background:linear-gradient(135deg,#1e40af,#2563eb)}.np-k.c2{background:linear-gradient(135deg,#0369a1,#0ea5e9)}.np-k.c3{background:linear-gradient(135deg,#7c2d12,#ea580c)}.np-k.c4{background:linear-gradient(135deg,#065f46,#10b981)}.np-k.c5{background:linear-gradient(135deg,#9f1239,#e11d48)}.np-k.c6{background:linear-gradient(135deg,#334155,#64748b)}
 .np-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}.np-chip{border:0;border-radius:99px;padding:6px 12px;font-weight:700;cursor:pointer;font-family:inherit}
-.np-chip.green{background:#dcfce7;color:#166534}.np-chip.amber{background:#fef3c7;color:#92400e}.np-chip.red{background:#fee2e2;color:#991b1b}.np-chip.gray{background:#e2e8f0;color:#334155}.np-chip.violet{background:#ede9fe;color:#5b21b6}.np-chip.on{outline:2px solid #4338ca}
+.np-chip.green{background:#dcfce7;color:#166534}.np-chip.amber{background:#fef3c7;color:#92400e}.np-chip.red{background:#fee2e2;color:#991b1b}.np-chip.gray{background:#e2e8f0;color:#334155}.np-chip.violet{background:#e0f2fe;color:#1e3a8a}.np-chip.on{outline:2px solid #1e40af}
 .np-scroll{overflow:auto;max-height:65vh;border:1px solid var(--line,#e2e8f0);border-radius:12px}
 .np-tbl{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}.np-tbl th{position:sticky;top:0;background:#1e293b;color:#fff;padding:8px;text-align:left;z-index:1}.np-tbl td{padding:6px 8px;border-bottom:1px solid var(--line,#eef2f7)}
 .np-tbl tr.old td{opacity:.6}.np-tbl tr.bad td{background:rgba(239,68,68,.07)}
-.np-pill{display:inline-block;border-radius:99px;padding:2px 9px;font-weight:700;font-size:11.5px}.np-pill.green{background:#dcfce7;color:#166534}.np-pill.amber{background:#fef3c7;color:#92400e}.np-pill.red{background:#fee2e2;color:#991b1b}.np-pill.gray{background:#e2e8f0;color:#334155}.np-pill.violet{background:#ede9fe;color:#5b21b6}
+.np-pill{display:inline-block;border-radius:99px;padding:2px 9px;font-weight:700;font-size:11.5px}.np-pill.green{background:#dcfce7;color:#166534}.np-pill.amber{background:#fef3c7;color:#92400e}.np-pill.red{background:#fee2e2;color:#991b1b}.np-pill.gray{background:#e2e8f0;color:#334155}.np-pill.violet{background:#e0f2fe;color:#1e3a8a}
 .np-upd{color:#15803d;font-weight:800}.np-nupd{color:#b91c1c;font-weight:800}.np-err{color:#b91c1c}`;
     document.head.appendChild(el);
   }
@@ -162,7 +162,7 @@ FF.pages = FF.pages || {};
       doc.kpis([{ label: 'Total input', value: U.fmt(s.total), sub: `Tag ${s.kind['Tag ID']}${s.kind.Barcode ? ` · Barcode ${s.kind.Barcode}` : ''} · VRN ${s.kind.VRN} · Chassis ${s.kind.Chassis}` }, { label: 'Found in NPCI', value: U.fmt(s.found) },
         { label: 'VRN updated', value: U.fmt(s.upd), sub: 'Tag ID / Chassis input' }, { label: 'VRN not updated', value: U.fmt(s.notUpd) }, { label: 'Not found / fail', value: U.fmt(s.failed) }], 5);
       doc.section('NPCI status summary', '');
-      doc.table([{ h: 'NPCI status', w: 3 }, { h: 'Count', w: 1, align: 'right' }], Object.entries(s.status).sort((a, b) => b[1] - a[1]).map(([k2, n]) => [k2, U.fmt(n)]), { headColor: '#4338ca' });
+      doc.table([{ h: 'NPCI status', w: 3 }, { h: 'Count', w: 1, align: 'right' }], Object.entries(s.status).sort((a, b) => b[1] - a[1]).map(([k2, n]) => [k2, U.fmt(n)]), { headColor: '#1e40af' });
       const MAXP = 1500;
       doc.section('Results', `${U.fmt(rows.length)} rows${rows.length > MAXP ? ` · PDF me pehli ${MAXP} (poora CSV / Excel me)` : ''}`);
       doc.table([{ h: 'Input', w: 2.4 }, { h: 'Type', w: 0.9 }, { h: 'REGNUMBER', w: 1.6 }, { h: 'cch', w: 0.6 }, { h: 'Activation', w: 1.1 }, { h: 'Close', w: 1 }, { h: 'Card stage', w: 1.2 }, { h: 'npci_ExcCode', w: 1.4 }, { h: 'VRN', w: 1 }],
@@ -337,7 +337,7 @@ FF.pages = FF.pages || {};
         : h.interrupted ? `<br><span class="np-pill amber">⚠ adhoora (server restart)</span>`
         : h.stopped ? '<br><span class="dim small">⏹ beech me roka</span>' : '';
       const canResume = !h.running && left > 0 && (h.interrupted || h.stopped);
-      return `<tr${h.running ? ' style="background:rgba(99,102,241,.07)"' : ''}><td>${when(h.at)}${state}</td><td><b>${U.fmt(h.total)}</b><br><span class="dim small">Tag ${U.fmt(k['Tag ID'] || 0)}${k.Barcode ? ` · Barcode ${U.fmt(k.Barcode)}` : ''} · VRN ${U.fmt(k.VRN || 0)} · Chassis ${U.fmt(k.Chassis || 0)}</span></td><td>${U.fmt(h.checked || 0)}${h.total ? `<br><span class="dim small">${Math.round(((h.checked || 0) / h.total) * 100)}%</span>` : ''}</td><td>${dur(h.ms)}</td><td>${U.fmt(m.found || 0)}</td><td>${U.fmt(m.notFound || 0)}${m.retry ? ` · ⚠ ${U.fmt(m.retry)} fail` : ''}</td><td class="np-upd">${U.fmt(m.upd || 0)}</td><td class="np-nupd">${U.fmt(m.notUpd || 0)}</td><td style="white-space:normal;min-width:260px">${top(m.status)}</td><td style="white-space:nowrap">${canResume ? `<button type="button" class="btn small primary" data-np-resume="${h.id}">▶ Baaki ${U.fmt(left)} resume</button> ` : ''}<button type="button" class="btn small" data-np-open="${h.id}">${h.running ? '👁 Live' : '👁 Kholo'}</button> <button type="button" class="btn small" data-np-hdl="csv:${h.id}">⬇ CSV</button> <button type="button" class="btn small" data-np-hdl="xlsx:${h.id}">📊 Excel</button></td></tr>`; }).join('')}</tbody></table></div></div></section>`;
+      return `<tr${h.running ? ' style="background:rgba(37,99,235,.07)"' : ''}><td>${when(h.at)}${state}</td><td><b>${U.fmt(h.total)}</b><br><span class="dim small">Tag ${U.fmt(k['Tag ID'] || 0)}${k.Barcode ? ` · Barcode ${U.fmt(k.Barcode)}` : ''} · VRN ${U.fmt(k.VRN || 0)} · Chassis ${U.fmt(k.Chassis || 0)}</span></td><td>${U.fmt(h.checked || 0)}${h.total ? `<br><span class="dim small">${Math.round(((h.checked || 0) / h.total) * 100)}%</span>` : ''}</td><td>${dur(h.ms)}</td><td>${U.fmt(m.found || 0)}</td><td>${U.fmt(m.notFound || 0)}${m.retry ? ` · ⚠ ${U.fmt(m.retry)} fail` : ''}</td><td class="np-upd">${U.fmt(m.upd || 0)}</td><td class="np-nupd">${U.fmt(m.notUpd || 0)}</td><td style="white-space:normal;min-width:260px">${top(m.status)}</td><td style="white-space:nowrap">${canResume ? `<button type="button" class="btn small primary" data-np-resume="${h.id}">▶ Baaki ${U.fmt(left)} resume</button> ` : ''}<button type="button" class="btn small" data-np-open="${h.id}">${h.running ? '👁 Live' : '👁 Kholo'}</button> <button type="button" class="btn small" data-np-hdl="csv:${h.id}">⬇ CSV</button> <button type="button" class="btn small" data-np-hdl="xlsx:${h.id}">📊 Excel</button></td></tr>`; }).join('')}</tbody></table></div></div></section>`;
   }
   function render(root) {
     css();

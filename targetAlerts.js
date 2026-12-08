@@ -53,14 +53,14 @@ window.FF = window.FF || {};
   .ta-pct{font-size:11px;font-weight:800;margin-left:8px;color:#15803d}.ta-row.wait .ta-pct{color:#b45309}
   .ta-confetti{position:absolute;left:0;right:0;top:0;height:0;pointer-events:none}
   .ta-confetti i{position:absolute;top:4px;width:7px;height:11px;border-radius:2px;opacity:0;animation:ta-conf 1.9s ease-out forwards}
-  .ta-pill.set{background:#e0e7ff;color:#4338ca}
-  .ta-links{border-color:rgba(99,102,241,.35);border-left-color:#6366f1;background:linear-gradient(90deg,color-mix(in srgb,#6366f1 7%,var(--card,#fff)),var(--card,#fff) 55%)}
-  .ta-links::before{background:linear-gradient(90deg,#6366f1,#22d3ee,#a78bfa,#6366f1);background-size:300% 100%}.ta-links .ta-live{color:#6366f1}
+  .ta-pill.set{background:#dbeafe;color:#1e40af}
+  .ta-links{border-color:rgba(37,99,235,.35);border-left-color:#2563eb;background:linear-gradient(90deg,color-mix(in srgb,#2563eb 7%,var(--card,#fff)),var(--card,#fff) 55%)}
+  .ta-links::before{background:linear-gradient(90deg,#2563eb,#22d3ee,#38bdf8,#2563eb);background-size:300% 100%}.ta-links .ta-live{color:#2563eb}
   .ta-link{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:transparent;padding:9px 8px;border-radius:10px;cursor:pointer;font:inherit;color:inherit;animation:ta-in .45s ease both}
-  .ta-link + .ta-link{border-top:1px dashed rgba(100,116,139,.25)}.ta-link:hover{background:rgba(99,102,241,.08)}
+  .ta-link + .ta-link{border-top:1px dashed rgba(100,116,139,.25)}.ta-link:hover{background:rgba(37,99,235,.08)}
   .ta-lmain{min-width:0}.ta-lmain b{font-weight:800}.ta-lmain small{display:block;color:var(--muted,#64748b);font-size:12px;margin-top:1px}
-  .ta-lpct{font-weight:800;color:#4338ca;font-size:15px}.ta-lgo{font-size:12px;font-weight:700;color:#4f46e5}.ta-link:hover .ta-lgo{text-decoration:underline}
-  .ta-links .ta-bar i{background:linear-gradient(90deg,#6366f1,#22d3ee)}
+  .ta-lpct{font-weight:800;color:#1e40af;font-size:15px}.ta-lgo{font-size:12px;font-weight:700;color:#1d4ed8}.ta-link:hover .ta-lgo{text-decoration:underline}
+  .ta-links .ta-bar i{background:linear-gradient(90deg,#2563eb,#22d3ee)}
   @keyframes ta-flow{to{background-position:300% 0}}
   @keyframes ta-ping{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}80%,100%{box-shadow:0 0 0 8px rgba(22,163,74,0)}}
   @keyframes ta-shimmer{to{background-position:-200% 0}}
@@ -215,7 +215,7 @@ window.FF = window.FF || {};
   function celebrate(host) {
     const box = host.querySelector('.ta-confetti'); if (!box || host.__taCelebrated) return;
     host.__taCelebrated = true;
-    const cols = ['#16a34a', '#facc15', '#22d3ee', '#f472b6', '#6366f1', '#f97316'];
+    const cols = ['#16a34a', '#facc15', '#22d3ee', '#fbbf24', '#2563eb', '#f97316'];
     for (let n = 0; n < 26; n++) {
       const c = document.createElement('i');
       c.style.left = (8 + Math.random() * 84) + '%'; c.style.background = cols[n % cols.length];

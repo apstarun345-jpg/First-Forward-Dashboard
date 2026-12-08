@@ -122,7 +122,7 @@ FF.pages = FF.pages || {};
       const labels = ffS ? ffS.days.map(String) : gvS.days.map(String);
       const upto = latest.getDate();
       const series = [];
-      if (ffS) series.push({ name: 'First Forward', values: ffS.totals.map((v, i) => (i < upto ? v : null)), color: '#6366f1' });
+      if (ffS) series.push({ name: 'First Forward', values: ffS.totals.map((v, i) => (i < upto ? v : null)), color: '#2563eb' });
       if (gvS) series.push({ name: 'GV Partner', values: gvS.totals.map((v, i) => (i < upto ? v : null)), color: '#0d9488' });
       return C.lines({ labels, height: 260, series, tipLabels: labels.map((d) => `Day ${d}`) });
     })();
@@ -131,7 +131,7 @@ FF.pages = FF.pages || {};
       const classes = ['VC4', 'VC20', 'VC5+', 'Commercial', 'Total'];
       const ffVals = classes.map((c) => (c === 'Commercial' ? (ffCur ? ffCur.comm : 0) : c === 'Total' ? (ffCur ? ffCur.total : 0) : (ffCur ? (c === 'VC4' ? ffCur.vc4 : c === 'VC20' ? ffCur.vc20 : ffCur.vc5p) : 0)));
       const gvVals = classes.map((c) => (c === 'Commercial' ? (gvCur ? gvCur.comm : 0) : c === 'Total' ? (gvCur ? gvCur.total : 0) : (gvCur ? (c === 'VC4' ? gvCur.vc4 : c === 'VC20' ? gvCur.vc20 : gvCur.vc5p) : 0)));
-      return C.bars({ labels: classes, height: 230, series: [{ name: 'First Forward', values: ffVals, color: '#6366f1' }, { name: 'GV Partner', values: gvVals, color: '#0d9488' }], legendAlways: true });
+      return C.bars({ labels: classes, height: 230, series: [{ name: 'First Forward', values: ffVals, color: '#2563eb' }, { name: 'GV Partner', values: gvVals, color: '#0d9488' }], legendAlways: true });
     })();
 
     const monthlyCompare = (() => {
@@ -141,7 +141,7 @@ FF.pages = FF.pages || {};
       if (!months.length) return '';
       const ffSums = months.map((m) => (ffDaily ? M.summary(ffDaily, m).total : 0));
       const gvSums = months.map((m) => (masterR.status === 'fulfilled' ? G.summary(m).total : 0));
-      return C.bars({ labels: months.map((m) => U.labelYM(m)), height: 230, series: [{ name: 'First Forward', values: ffSums, color: '#6366f1' }, { name: 'GV Partner', values: gvSums, color: '#0d9488' }], legendAlways: true });
+      return C.bars({ labels: months.map((m) => U.labelYM(m)), height: 230, series: [{ name: 'First Forward', values: ffSums, color: '#2563eb' }, { name: 'GV Partner', values: gvSums, color: '#0d9488' }], legendAlways: true });
     })();
 
     const stockCompare = (() => {
@@ -150,7 +150,7 @@ FF.pages = FF.pages || {};
       const clsNum = (c) => parseInt(String(c).replace(/\D/g, ''), 10) || 999;
       const classes = U.uniq([...ffClasses, ...gvClasses]).sort((a, b) => clsNum(a) - clsNum(b));
       return C.bars({ labels: classes, height: 230, series: [
-        { name: 'First Forward stock', values: classes.map((c) => U.sum(ffStock.filter((r) => r.cls === c), (r) => r.n)), color: '#6366f1' },
+        { name: 'First Forward stock', values: classes.map((c) => U.sum(ffStock.filter((r) => r.cls === c), (r) => r.n)), color: '#2563eb' },
         { name: 'GV stock', values: classes.map((c) => U.sum(gvStockClass.filter((r) => r.cls === c), (r) => r.n)), color: '#0d9488' }
       ], legendAlways: true });
     })();

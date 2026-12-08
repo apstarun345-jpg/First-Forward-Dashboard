@@ -252,7 +252,7 @@ window.FF = window.FF || {};
   // ---------------------------------------------------------------- PDF drawing (v3.125.236 — rangeen, har APN column)
   const W = 210, H = 297, M = 12;
   const NAVY = '#0f2a4a', LINE = '#d6dde8', INK = '#0f172a', MUTE = '#5b6475';
-  const C = { id: '#4f46e5', tags: '#2563eb', kyc: '#0d9488', earn: '#16a34a', ded: '#dc2626', net: '#7c3aed', pay: '#d97706', full: '#475569', agents: '#0891b2', sum: '#4f46e5' };
+  const C = { id: '#1d4ed8', tags: '#2563eb', kyc: '#0d9488', earn: '#16a34a', ded: '#dc2626', net: '#0f766e', pay: '#d97706', full: '#475569', agents: '#0891b2', sum: '#1d4ed8' };
   const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); const r = n >> 16, g = (n >> 8) & 255, b = n & 255; const m = (c) => Math.round(c + (255 - c) * (1 - a)); return `rgb(${m(r)},${m(g)},${m(b)})`; };
   const STATUS_COL = { paid: '#16a34a', proc: '#d97706', hold: '#dc2626', other: '#475569', none: '#64748b' };
   function pager(company) {
@@ -644,13 +644,13 @@ window.FF = window.FF || {};
   // ---------------------------------------------------------------- 👁 View (without download) — v3.125.280
   const XL_CSS = {
     hRed: 'background:#dc2626;color:#fff', hGreen: 'background:#16a34a;color:#fff', hBlue: 'background:#2563eb;color:#fff', hTeal: 'background:#0d9488;color:#fff',
-    hSlate: 'background:#475569;color:#fff', hAmber: 'background:#d97706;color:#fff', hPurple: 'background:#7c3aed;color:#fff',
+    hSlate: 'background:#475569;color:#fff', hAmber: 'background:#d97706;color:#fff', hPurple: 'background:#0f766e;color:#fff',
     zeb: 'background:#f8fafc', zebNum: 'background:#f8fafc', zebAmt: 'background:#f8fafc', rowTotal: 'background:#e5e7eb;font-weight:800', totAmt: 'background:#e5e7eb;font-weight:800',
     inact: 'background:#fef2f2;color:#b91c1c', inactNum: 'background:#fef2f2;color:#b91c1c', inactAmt: 'background:#fef2f2;color:#b91c1c',
     newSt: 'color:#2563eb;font-weight:800', zebNew: 'background:#f8fafc;color:#2563eb;font-weight:800',
     pUp: 'background:#ecfdf5;color:#15803d;font-weight:700', pDown: 'background:#fef2f2;color:#b91c1c;font-weight:700', pFlat: 'color:#64748b',
-    gAmt: 'background:#ecfdf5;color:#15803d', rAmt: 'background:#fef2f2;color:#b91c1c', pAmt: 'background:#ede9fe;color:#5b21b6;font-weight:800',
-    label: 'background:#f5f3ff;font-weight:700', section: 'background:#e0e7ff;font-weight:800', curNum: 'background:#e0e7ff;font-weight:800', flat: 'color:#64748b',
+    gAmt: 'background:#ecfdf5;color:#15803d', rAmt: 'background:#fef2f2;color:#b91c1c', pAmt: 'background:#e0f2fe;color:#1e3a8a;font-weight:800',
+    label: 'background:#f0f9ff;font-weight:700', section: 'background:#dbeafe;font-weight:800', curNum: 'background:#dbeafe;font-weight:800', flat: 'color:#64748b',
     up: 'background:#ecfdf5;color:#15803d', down: 'background:#fef2f2;color:#b91c1c', total: 'background:#fff7ed;color:#c2410c'
   };
   const MONEY_ST = /amt$|Amt$/i, PCT_ST = /^p(Up|Down|Flat)$/;
@@ -673,7 +673,7 @@ window.FF = window.FF || {};
         #ps-view[hidden]{display:none}#ps-view .psv-box{background:var(--card,#fff);border-radius:16px;width:min(1200px,100%);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 60px -20px rgba(0,0,0,.5)}
         #ps-view .psv-h{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line,#e5e7eb)}#ps-view .psv-h b{flex:1}
         #ps-view .psv-b{overflow:auto;padding:14px;background:#e2e8f0}#ps-view .psv-b canvas{display:block;width:min(820px,100%);height:auto;margin:0 auto 14px;background:#fff;box-shadow:0 6px 18px -8px rgba(0,0,0,.4);border-radius:4px}
-        #ps-view .psv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}#ps-view .psv-tabs button{border:0;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;background:#fff}#ps-view .psv-tabs button.on{background:#4f46e5;color:#fff}
+        #ps-view .psv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}#ps-view .psv-tabs button{border:0;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;background:#fff}#ps-view .psv-tabs button.on{background:#1d4ed8;color:#fff}
         .ps-xv-wrap{overflow:auto;background:#fff;border-radius:8px;max-height:70vh}.ps-xv{border-collapse:collapse;font-size:12px;white-space:nowrap}.ps-xv th,.ps-xv td{border:1px solid #e2e8f0;padding:5px 8px}.ps-xv thead th{position:sticky;top:0;z-index:1}`;
       document.head.appendChild(st);
     }
@@ -771,10 +771,10 @@ window.FF = window.FF || {};
       return (q ? base.filter((r) => [r.payeeId, r.tlName, r.agentName, r.nameId, r.remark].join(' ').toLowerCase().includes(q)) : base).slice().sort((a, b) => num(b.releasing || b.final) - num(a.releasing || a.final));
     };
     const paint = () => {
-      const meta = PST.find((x) => x.key === st.key) || { label: 'All', color: '#4f46e5', icon: '📋' };
+      const meta = PST.find((x) => x.key === st.key) || { label: 'All', color: '#1d4ed8', icon: '📋' };
       const rows = rowsOf();
       const sum = (k) => rows.reduce((s, r) => s + num(r[k]), 0);
-      const tabs = [{ key: 'all', label: 'All', icon: '📋', color: '#4f46e5', n: d.total }, ...PST.filter((x) => d.groups[x.key] && d.groups[x.key].length).map((x) => ({ ...x, n: d.groups[x.key].length }))];
+      const tabs = [{ key: 'all', label: 'All', icon: '📋', color: '#1d4ed8', n: d.total }, ...PST.filter((x) => d.groups[x.key] && d.groups[x.key].length).map((x) => ({ ...x, n: d.groups[x.key].length }))];
       ov.innerHTML = `<div class="ops-tower ps-st-box" style="--pc:${meta.color}"><div class="ops-tw-h"><b>${meta.icon} ${esc(meta.label)} · ${esc(d.label)} <small class="dim">(${rows.length} payees)</small></b><button type="button" class="ops-x" data-pst-x>✕</button></div>
         <div class="ps-st-bar"><select class="input" data-pst-month>${d.months.map((m) => `<option value="${esc(m.tab)}"${m.tab === d.tab ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
           <input class="input" data-pst-q placeholder="Search payee / TL / agent / remark…" value="${esc(st.q)}">

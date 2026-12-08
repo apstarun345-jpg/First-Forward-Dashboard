@@ -117,7 +117,7 @@
   const dLabel = (d) => { const dt = new Date(`${d}T00:00:00`); return `${Number(d.slice(8, 10))} ${dt.toLocaleString('en-IN', { month: 'short' })} · ${dt.toLocaleString('en-IN', { weekday: 'short' })}`; };
 
   const TONE = { VC4: '#2563eb', VC20: '#7c3aed', VC5: '#059669', VC6: '#d97706', VC7: '#db2777', VC12: '#dc2626', VC16: '#0891b2' };
-  const PAL = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#db2777', '#dc2626', '#0891b2', '#65a30d', '#9333ea', '#ea580c', '#0d9488', '#be123c', '#4f46e5', '#ca8a04', '#475569'];
+  const PAL = ['#2563eb', '#0f766e', '#059669', '#d97706', '#d97706', '#dc2626', '#0891b2', '#65a30d', '#0f766e', '#ea580c', '#0d9488', '#be123c', '#1d4ed8', '#ca8a04', '#475569'];
   const colorOf = (k, i) => TONE[k] || PAL[i % PAL.length];
   function paint(root) {
     const M = month(state.ym || '', state.cch), dc = (d) => (state.cch ? d.cch : d.cls);

@@ -11,13 +11,13 @@ FF.pages = FF.pages || {};
   const U = FF.util, M = FF.model, S = FF.store, G = FF.gv, C = FF.charts;
   const esc = U.esc;
 
-  const FF_COLOR = '#6366f1', GV_COLOR = '#0d9488';
+  const FF_COLOR = '#2563eb', GV_COLOR = '#0d9488';
   const PRESETS = [
     ['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', 'Last 7 days'], ['last14', 'Last 14 days'],
     ['last30', 'Last 30 days'], ['thisWeek', 'This week'], ['thisMonth', 'This month'], ['lastMonth', 'Last month']
   ];
   const KPIS = [
-    { key: 'total', label: 'Total Issued', short: 'Total', icon: '🏷️', accent: '#6366f1', f: '' },
+    { key: 'total', label: 'Total Issued', short: 'Total', icon: '🏷️', accent: '#2563eb', f: '' },
     { key: 'vc4', label: 'VC4', short: 'VC4', icon: '🚗', accent: '#2563eb', f: 'vc4' },
     { key: 'vc20', label: 'VC20', short: 'VC20', icon: '🚚', accent: '#f59e0b', f: 'vc20' },
     { key: 'vc5p', label: 'VC5+', short: 'VC5+', icon: '🚛', accent: '#ea580c', f: 'vc5p' },
@@ -363,7 +363,7 @@ FF.pages = FF.pages || {};
       const max = Math.max(1, ...keys.flatMap((k) => sets.map((x) => x[k] || 0)));
       return `<div class="tri-bars"><div class="tri-legend">${pl.map((l, i) => `<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join('')}</div>${keys.map((k, ki) => `<div class="tri-row"><span class="tri-lbl">${esc(cmpLabels[ki])}</span><div class="tri-set">${sets.map((x, i) => `<div class="tri-bar"><i style="width:${(((x[k] || 0) / max) * 100).toFixed(1)}%;background:${colors[i]}"></i><b>${U.fmt(x[k] || 0)}</b></div>`).join('')}</div></div>`).join('')}</div>`;
     };
-    const ffCmp = triBars([m.ffPrev2 || {}, ffPrev, ff], ['#c7d2fe', '#818cf8', FF_COLOR]);
+    const ffCmp = triBars([m.ffPrev2 || {}, ffPrev, ff], ['#bfdbfe', '#60a5fa', FF_COLOR]);
     const gvCmp = triBars([m.gvPrev2 || {}, gvPrev, gv], ['#99f6e4', '#2dd4bf', GV_COLOR]);
     const growthBars = C.hbars({ valueLabel: 'Selected', compareLabel: 'Prev', items: KPIS.map((k) => ({
       label: k.short, sub: `FF ${U.fmt(ff[k.key])} · GV ${U.fmt(gv[k.key])}`, value: ff[k.key] + gv[k.key], compare: ffPrev[k.key] + gvPrev[k.key], color: k.accent })) });

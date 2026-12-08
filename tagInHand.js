@@ -8,7 +8,7 @@ FF.pages = FF.pages || {};
   const U = FF.util, esc = U.esc;
   const CSS = `
   .tih{padding:0 0 24px}
-  .tih-hero{margin:0 0 12px;padding:16px 18px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#4f46e5,#7c3aed 45%,#db2777);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 8px 24px rgba(79,70,229,.25)}
+  .tih-hero{margin:0 0 12px;padding:16px 18px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#1d4ed8,#0f766e 45%,#d97706);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 8px 24px rgba(29,78,216,.25)}
   .tih-hero h2{margin:0;font-size:20px}.tih-hero p{margin:2px 0 0;opacity:.9;font-size:12.5px}
   .tih-kpis{display:flex;gap:8px;flex-wrap:wrap}
   .tih-k{background:rgba(255,255,255,.18);backdrop-filter:blur(4px);border-radius:12px;padding:6px 12px;min-width:74px;text-align:center}
@@ -17,35 +17,35 @@ FF.pages = FF.pages || {};
   .tih-bar select,.tih-bar input[type=search],.tih-bar input[type=text]{padding:7px 10px;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:var(--card,#fff);color:inherit;font-size:13px}
   .tih-seg{display:inline-flex;border:1px solid var(--line,#cbd5e1);border-radius:10px;overflow:hidden}
   .tih-seg button{border:0;background:var(--card,#fff);padding:7px 14px;font-weight:700;font-size:13px;cursor:pointer;color:inherit}
-  .tih-seg button.on{color:#fff}.tih-seg button[data-ch="all"].on{background:#4f46e5}.tih-seg button[data-ch="gv"].on{background:#16a34a}.tih-seg button[data-ch="ff"].on{background:#2563eb}
-  .tih-btn{border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;background:#e0e7ff;color:#3730a3}
-  .tih-btn.pri{background:linear-gradient(120deg,#4f46e5,#db2777);color:#fff}.tih-btn.ok{background:#16a34a;color:#fff}.tih-btn:disabled{opacity:.5;cursor:default}
-  .tih-send{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:0 0 10px;border-radius:14px;border:1px dashed #a5b4fc;background:color-mix(in srgb,#6366f1 6%,var(--card,#fff))}
-  .tih-send b{color:#4338ca}
+  .tih-seg button.on{color:#fff}.tih-seg button[data-ch="all"].on{background:#1d4ed8}.tih-seg button[data-ch="gv"].on{background:#16a34a}.tih-seg button[data-ch="ff"].on{background:#2563eb}
+  .tih-btn{border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;background:#dbeafe;color:#1e3a8a}
+  .tih-btn.pri{background:linear-gradient(120deg,#1d4ed8,#d97706);color:#fff}.tih-btn.ok{background:#16a34a;color:#fff}.tih-btn:disabled{opacity:.5;cursor:default}
+  .tih-send{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:0 0 10px;border-radius:14px;border:1px dashed #93c5fd;background:color-mix(in srgb,#2563eb 6%,var(--card,#fff))}
+  .tih-send b{color:#1e40af}
   .tih-wrap{overflow:auto;border-radius:14px;border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);max-height:70vh}
   table.tih-t{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
-  .tih-t th{position:sticky;top:0;z-index:2;background:linear-gradient(120deg,#4338ca,#7c3aed);color:#fff;text-align:left;padding:9px 10px;white-space:nowrap;font-size:12px;cursor:pointer}
+  .tih-t th{position:sticky;top:0;z-index:2;background:linear-gradient(120deg,#1e40af,#0f766e);color:#fff;text-align:left;padding:9px 10px;white-space:nowrap;font-size:12px;cursor:pointer}
   .tih-t td{padding:6px 10px;border-bottom:1px solid var(--line,#e2e8f0);vertical-align:middle}
-  .tih-t tr.d0 td{background:var(--card,#fff)}.tih-t tr.d1 td{background:color-mix(in srgb,#6366f1 5%,var(--card,#fff))}
+  .tih-t tr.d0 td{background:var(--card,#fff)}.tih-t tr.d1 td{background:color-mix(in srgb,#2563eb 5%,var(--card,#fff))}
   .tih-t tr:hover td{background:color-mix(in srgb,#f59e0b 10%,var(--card,#fff))}
   .tih-ch{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:800;font-size:11px}
   .tih-ch.gv{background:#dcfce7;color:#166534}.tih-ch.ff{background:#dbeafe;color:#1e40af}
-  .tih-day{font-weight:800;color:#4338ca;white-space:nowrap}
+  .tih-day{font-weight:800;color:#1e40af;white-space:nowrap}
   .tih-vrn{font-weight:800;letter-spacing:.02em}.tih-tag{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#475569}
   .tih-rs{display:inline-block;padding:2px 8px;border-radius:8px;background:#ffedd5;color:#9a3412;font-size:11.5px;font-weight:700}
   .tih-ag small{display:block;color:var(--muted,#64748b);font-size:11px}
   .tih-src{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;margin-left:4px}
   .tih-src.gv{background:#dcfce7;color:#166534}.tih-src.miss{background:#fee2e2;color:#b91c1c}.tih-src.wait{background:#fef3c7;color:#92400e}
-  .tih-tl{font-weight:700;color:#7c3aed}
+  .tih-tl{font-weight:700;color:#0f766e}
   .tih-in{width:100%;min-width:130px;padding:4px 7px;border:1px solid var(--line,#cbd5e1);border-radius:8px;background:var(--card,#fff);color:inherit;font-size:12px}
   .tih-in.saved{border-color:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.2)}
   .tih-mb{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
   .tih-mb.y{background:#dcfce7;color:#166534}.tih-mb.n{background:#f1f5f9;color:#64748b}
-  .tih-set{margin:0 0 12px;padding:12px 14px;border:1px solid #c7d2fe;border-radius:14px;background:color-mix(in srgb,#6366f1 5%,var(--card,#fff));display:grid;gap:10px}
-  .tih-set label{display:grid;gap:3px;font-size:12px;font-weight:700;color:#4338ca}.tih-set input{padding:7px 10px;border:1px solid var(--line,#cbd5e1);border-radius:8px;background:var(--card,#fff);color:inherit;font-size:13px;font-weight:400}
-  .tih-tpl{display:grid;gap:6px;padding:10px;border:1px dashed #a5b4fc;border-radius:12px}.tih-tpl b{color:#4338ca}
+  .tih-set{margin:0 0 12px;padding:12px 14px;border:1px solid #bfdbfe;border-radius:14px;background:color-mix(in srgb,#2563eb 5%,var(--card,#fff));display:grid;gap:10px}
+  .tih-set label{display:grid;gap:3px;font-size:12px;font-weight:700;color:#1e40af}.tih-set input{padding:7px 10px;border:1px solid var(--line,#cbd5e1);border-radius:8px;background:var(--card,#fff);color:inherit;font-size:13px;font-weight:400}
+  .tih-tpl{display:grid;gap:6px;padding:10px;border:1px dashed #93c5fd;border-radius:12px}.tih-tpl b{color:#1e40af}
   .tih-set textarea{padding:7px 10px;border:1px solid var(--line,#cbd5e1);border-radius:8px;background:var(--card,#fff);color:inherit;font-size:12.5px;font-weight:400;font-family:inherit;width:100%;box-sizing:border-box}
-  .tih-chips{display:inline-flex;gap:4px;flex-wrap:wrap}.tih-chip{border:1px solid #c7d2fe;background:var(--card,#fff);color:#4338ca;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer}.tih-chip.on{background:linear-gradient(120deg,#4f46e5,#db2777);color:#fff;border-color:transparent}
+  .tih-chips{display:inline-flex;gap:4px;flex-wrap:wrap}.tih-chip{border:1px solid #bfdbfe;background:var(--card,#fff);color:#1e40af;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer}.tih-chip.on{background:linear-gradient(120deg,#1d4ed8,#d97706);color:#fff;border-color:transparent}
   .tih-banner{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-weight:700;font-size:13px;white-space:pre-wrap}.tih-banner button{border:0;background:transparent;font-size:16px;cursor:pointer;color:inherit}
   .tih-note{font-size:12px;color:var(--muted,#64748b)}.tih-err{color:#b91c1c;font-weight:700;font-size:12.5px}
   .tih-empty{padding:30px;text-align:center;color:var(--muted,#64748b)}

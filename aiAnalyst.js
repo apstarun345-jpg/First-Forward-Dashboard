@@ -16,7 +16,7 @@ FF.pages = FF.pages || {};
   const pctTxt = (p) => (p === null ? 'new' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(0) + '%');
   const tone = (n) => (n > 0.5 ? 'up' : n < -0.5 ? 'down' : 'flat');
   const GV_ID = () => clean((FF.config.eir && FF.config.eir.gvMasterId) || '5845036');
-  const CH = { ff: { label: 'First Forward', short: 'FF', icon: '🟦', color: '#6366f1' }, gv: { label: 'GV Partner', short: 'GV', icon: '🟩', color: '#0d9488' } };
+  const CH = { ff: { label: 'First Forward', short: 'FF', icon: '🟦', color: '#2563eb' }, gv: { label: 'GV Partner', short: 'GV', icon: '🟩', color: '#0d9488' } };
   const healthOf = (g) => (g === null ? ['Naya', 'flat'] : g >= 5 ? ['Growing', 'up'] : g <= -5 ? ['Declining', 'down'] : ['Stable', 'flat']);
 
   // ---------------------------------------------------------------- analysis core

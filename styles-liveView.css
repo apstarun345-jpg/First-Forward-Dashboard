@@ -10,7 +10,7 @@
 .live-events li.ev-click { border-left: 3px solid #ef4444; }
 .live-events li.ev-page { border-left: 3px solid #22c55e; }
 .live-events li.ev-search { border-left: 3px solid #0ea5e9; }
-.live-events li.ev-kpi { border-left: 3px solid #a78bfa; }
+.live-events li.ev-kpi { border-left: 3px solid #38bdf8; }
 @media (max-width: 860px) {
 .live-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 34vh; }
 .live-side { border-left: 0; border-top: 1px solid #1e293b; }

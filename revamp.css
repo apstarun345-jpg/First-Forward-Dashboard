@@ -27,21 +27,21 @@
 @media (max-width: 900px) { .rail-toggle, .nav-recent { display: none; } }
 /* ---- 3) Profile: cover + tabs ---- */
 .pf { position: relative; border-radius: 20px; overflow: hidden; }
-.pf::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 70px; background: linear-gradient(90deg, var(--brand, #6366f1), var(--brand-2, #ec4899)); opacity: .16; pointer-events: none; }
+.pf::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 70px; background: linear-gradient(90deg, var(--brand, #2563eb), var(--brand-2, #f59e0b)); opacity: .16; pointer-events: none; }
 .pf-tabs { position: sticky; top: 54px; z-index: 6; display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 0 8px; background: transparent; }
 .pf-tabs button { border: 1px solid var(--line, #e2e8f0); background: var(--card, #fff); color: inherit; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all .15s; }
-.pf-tabs button:hover { border-color: var(--brand, #6366f1); }
-.pf-tabs button.on { background: var(--brand, #6366f1); color: #fff; border-color: var(--brand, #6366f1); }
+.pf-tabs button:hover { border-color: var(--brand, #2563eb); }
+.pf-tabs button.on { background: var(--brand, #2563eb); color: #fff; border-color: var(--brand, #2563eb); }
 /* ---- 4) Clean tables (zebra hata, patli lines, sticky head in scroll boxes) ---- */
 .tbl tbody tr:nth-child(even), .ins-table tbody tr:nth-child(even) { background: transparent !important; }
 .tbl tbody td { border-bottom: 1px solid color-mix(in srgb, var(--line, #e2e8f0) 70%, transparent); }
 .tbl thead th { text-transform: none; letter-spacing: .01em; }
-.kd-scroll .tbl thead th, .table-wrap.tall .tbl thead th { position: sticky; top: 0; z-index: 2; background: var(--pk-head, #eef2ff); }
+.kd-scroll .tbl thead th, .table-wrap.tall .tbl thead th { position: sticky; top: 0; z-index: 2; background: var(--pk-head, #eff6ff); }
 /* ---- 5) Login: animated gradient + soft orbs ---- */
-.auth-screen.pro { background-image: linear-gradient(125deg, var(--auth-1, #1e1b4b), var(--auth-2, #312e81), var(--auth-3, #6366f1), var(--auth-2, #312e81)) !important; background-size: 320% 320% !important; animation: uxAuthBg 22s ease infinite; position: relative; overflow: hidden; }
+.auth-screen.pro { background-image: linear-gradient(125deg, var(--auth-1, #0f172a), var(--auth-2, #1e3a8a), var(--auth-3, #2563eb), var(--auth-2, #1e3a8a)) !important; background-size: 320% 320% !important; animation: uxAuthBg 22s ease infinite; position: relative; overflow: hidden; }
 .auth-screen.pro::before, .auth-screen.pro::after { content: ''; position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(70px); opacity: .28; pointer-events: none; animation: uxFloat 9s ease-in-out infinite; }
-.auth-screen.pro::before { background: var(--auth-3, #6366f1); left: -12vmax; top: -14vmax; }
-.auth-screen.pro::after { background: #ec4899; right: -14vmax; bottom: -16vmax; animation-delay: -4s; }
+.auth-screen.pro::before { background: var(--auth-3, #2563eb); left: -12vmax; top: -14vmax; }
+.auth-screen.pro::after { background: #f59e0b; right: -14vmax; bottom: -16vmax; animation-delay: -4s; }
 @keyframes uxAuthBg { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 @media (prefers-reduced-motion: reduce) { .auth-screen.pro, .auth-screen.pro::before, .auth-screen.pro::after { animation: none; } }
 /* ---- 6) Mobile-first compact layout ---- */
@@ -79,7 +79,7 @@ html.mobile-ui #mobile-nav.mobile-nav, .mobile-nav { grid-auto-flow: column !imp
 
 /* v3.125.436 — Barcode Checker: 📷 Scan */
 .bcc-scan-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-.bcc-scan-count { font-size: 13px; margin-left: auto; padding: 4px 10px; border-radius: 999px; background: var(--surface-2, #eef2ff); }
+.bcc-scan-count { font-size: 13px; margin-left: auto; padding: 4px 10px; border-radius: 999px; background: var(--surface-2, #eff6ff); }
 .bcc-cam { position: relative; width: 100%; max-width: 560px; aspect-ratio: 4 / 3; max-height: 46vh; margin: 0 auto 12px; border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
 .bcc-cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bcc-cam-aim { position: absolute; inset: 22% 8%; border: 3px solid rgba(34, 197, 94, .9); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .28); pointer-events: none; }
@@ -134,7 +134,7 @@ html.mobile-ui #mobile-nav.mobile-nav, .mobile-nav { grid-auto-flow: column !imp
 .bcc-emp-det{margin:6px 0}.bcc-emp-det summary{cursor:pointer;font-weight:700;padding:4px 0}
 .bcc-emp-hist td{background:#f8fafc}.bcc-emp-h ul{margin:6px 0 6px 18px;padding:0}
 /* 🎯 v3.125.483 — Barcode Checker class-verify mode */
-.bcc-vm-pick{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;padding:4px 8px;border-radius:999px;background:#eef2ff;color:#3730a3}
+.bcc-vm-pick{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;padding:4px 8px;border-radius:999px;background:#eff6ff;color:#1e3a8a}
 .bcc-vm-pick select{padding:3px 8px;min-height:0;font-weight:800}
 .bcc-vm-ok{color:#15803d}.bcc-vm-bad{color:#dc2626}
 .bcc-vm-flash{flex-basis:100%;max-height:0;overflow:hidden;opacity:0;border-radius:12px;font-size:16px;padding:0 14px;transition:max-height .2s,opacity .2s,padding .2s}
@@ -143,7 +143,7 @@ html.mobile-ui #mobile-nav.mobile-nav, .mobile-nav { grid-auto-flow: column !imp
 .bcc-vm-flash.bad{background:#fee2e2;color:#7f1d1d;box-shadow:inset 0 0 0 3px #ef4444;animation:bccVmShake .35s}
 .bcc-vm-flash.nf{background:#fef3c7;color:#78350f;box-shadow:inset 0 0 0 2px #f59e0b}
 @keyframes bccVmShake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
-html[data-theme="dark"] .bcc-vm-pick{background:#1e1b4b;color:#c7d2fe}
+html[data-theme="dark"] .bcc-vm-pick{background:#0f172a;color:#bfdbfe}
 
 /* 📷 v3.125.531 — Scan: photo review card (kai barcode ek photo se → confirm) */
 .trs-review { display: grid; gap: 10px; margin-top: 10px; }

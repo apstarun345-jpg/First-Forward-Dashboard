@@ -30,10 +30,10 @@ window.FF = window.FF || {};
 .pw-head h3{margin:0}
 .pw-group{margin:10px 0 4px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#64748b)}
 .pw-seg{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
-.pw-card{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#e2e8f0);border-left:4px solid var(--pw-c,#6366f1);background:var(--card,#fff);transition:transform .12s,box-shadow .12s}
+.pw-card{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#e2e8f0);border-left:4px solid var(--pw-c,#2563eb);background:var(--card,#fff);transition:transform .12s,box-shadow .12s}
 .pw-card:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08)}
-.pw-card:focus-visible{outline:2px solid var(--pw-c,#6366f1);outline-offset:2px}
-.pw-card.on{background:color-mix(in srgb,var(--pw-c,#6366f1) 10%,var(--card,#fff));border-color:var(--pw-c,#6366f1);box-shadow:0 0 0 2px color-mix(in srgb,var(--pw-c,#6366f1) 25%,transparent)}
+.pw-card:focus-visible{outline:2px solid var(--pw-c,#2563eb);outline-offset:2px}
+.pw-card.on{background:color-mix(in srgb,var(--pw-c,#2563eb) 10%,var(--card,#fff));border-color:var(--pw-c,#2563eb);box-shadow:0 0 0 2px color-mix(in srgb,var(--pw-c,#2563eb) 25%,transparent)}
 .pw-card small{font-size:11.5px;font-weight:700;color:var(--muted,#64748b)}
 .pw-card b{font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums}
 .pw-card span{font-size:11px;color:var(--muted,#94a3b8)}
@@ -65,7 +65,7 @@ window.FF = window.FF || {};
     const hasData = (r) => r.last > 0 || r.cur > 0;
     return [
       { grp: 'All', items: [
-        { id: 'all', ic: '👥', l: 'All agents', c: '#6366f1', t: () => true },
+        { id: 'all', ic: '👥', l: 'All agents', c: '#2563eb', t: () => true },
         { id: 'attention', ic: '🚨', l: 'Needs attention', c: '#dc2626', hint: 'priority · inactive · zero stock · de-growth', t: (r) => r.pri === 'High' || r.pri === 'Medium' || r.inact >= 3 || r.stock === 0 || (r.g !== null && r.g < 0) || (r.last > 0 && r.cur === 0) }
       ] },
       { grp: 'Growth', items: [
@@ -82,7 +82,7 @@ window.FF = window.FF || {};
         { id: 'in7', ic: '⏳', l: 'Inactive 7+ days', c: '#ea580c', t: (r) => r.inact >= 7 },
         { id: 'in15', ic: '🛑', l: 'Inactive 15+ days', c: '#dc2626', t: (r) => r.inact >= 15 },
         { id: 'noMonth', ic: '😴', l: 'No issuance this month', c: '#b91c1c', hint: 'MTD = 0', t: (r) => r.cur <= 0 },
-        { id: 'quiet', ic: '😶', l: 'Went quiet', c: '#9333ea', hint: 'issued last month, nothing this month', t: (r) => r.last > 0 && r.cur <= 0 },
+        { id: 'quiet', ic: '😶', l: 'Went quiet', c: '#0f766e', hint: 'issued last month, nothing this month', t: (r) => r.last > 0 && r.cur <= 0 },
         { id: 'in2m', ic: '💤', l: 'Inactive 2 months', c: '#475569', hint: 'no issuance last month and this month', t: (r) => r.last <= 0 && r.cur <= 0 }
       ] },
       { grp: 'Priority & stock', items: [
@@ -91,7 +91,7 @@ window.FF = window.FF || {};
         { id: 'pLow', ic: '🟢', l: 'Low priority', c: '#16a34a', t: (r) => r.pri === 'Low' },
         { id: 'dispatch', ic: '🚚', l: 'Needs dispatch', c: '#0d9488', hint: 'High / Medium · not direct', t: (r) => !r.direct && (r.pri === 'High' || r.pri === 'Medium') },
         { id: 'zeroStock', ic: '0️⃣', l: 'Zero stock', c: '#b45309', t: (r) => r.stock === 0 },
-        { id: 'idle', ic: '📦', l: 'Stock lying idle', c: '#7c3aed', hint: 'has stock, no issuance this month', t: (r) => r.stock > 0 && r.cur <= 0 },
+        { id: 'idle', ic: '📦', l: 'Stock lying idle', c: '#0f766e', hint: 'has stock, no issuance this month', t: (r) => r.stock > 0 && r.cur <= 0 },
         { id: 'direct', ic: '🚫', l: 'Direct agents', c: '#64748b', hint: 'no TL', t: (r) => r.direct }
       ] }
     ];

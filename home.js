@@ -266,7 +266,7 @@ FF.pages = FF.pages || {};
     const series = activeChannels.map((ch) => ({
       name: ch === 'ff' ? 'First Forward · FF' : 'GV Partner · GV',
       values: daily.byChannel[ch] || [],
-      color: ch === 'ff' ? '#6366f1' : '#0d9488'
+      color: ch === 'ff' ? '#2563eb' : '#0d9488'
     }));
     const labelEvery = daily.keys.length > 180 ? 21 : daily.keys.length > 90 ? 14 : daily.keys.length > 45 ? 7 : daily.keys.length > 20 ? 3 : 1;
     const plotWidth = Math.max(640, daily.keys.length * 23 + 56);
@@ -723,7 +723,7 @@ FF.pages = FF.pages || {};
     const stat = (tone, icon, title, value, chip, sub, spark) => `<div class="mh-stat ${tone}"><div class="mh-stat-top"><span class="mh-stat-ic">${icon}</span><span class="mh-stat-t">${esc(title)}</span>${chip}</div><div class="mh-stat-v">${value}</div><div class="mh-stat-s">${sub}</div>${spark || ''}</div>`;
     const sp = (arr, col) => (arr.length > 1 ? C.spark(arr.slice(-14), col) : '');
     return `<div class="mh-stats">
-      ${stat('t1', '🏷️', `${U.labelYM(curKey, true)} · MTD`, U.fmt(total), pctChip(g(total, prevSame)), `vs ${U.labelYM(prevKey, true)} 1–${day}: ${U.fmt(prevSame)}`, sp(vals, '#6366f1'))}
+      ${stat('t1', '🏷️', `${U.labelYM(curKey, true)} · MTD`, U.fmt(total), pctChip(g(total, prevSame)), `vs ${U.labelYM(prevKey, true)} 1–${day}: ${U.fmt(prevSame)}`, sp(vals, '#2563eb'))}
       ${stat('t2', '📅', `Last report day · ${dayLbl}`, U.fmt(lastVal), pctChip(g(lastVal, lastPrev)), `previous day: ${U.fmt(lastPrev)}`, sp(vals, '#0ea5e9'))}
       ${stat('t3', '🎯', 'Expected month-end', U.fmt(exp), pctChip(g(exp, prevFull)), `${U.labelYM(prevKey, true)} full: ${U.fmt(prevFull)} · ${U.fmt(rate, true)} per day`, '')}
       ${stat('t4', '⚡', 'Run-rate / day', U.fmt(rate, true), pctChip(g(rate, prevRate)), `${U.labelYM(prevKey, true)} avg: ${U.fmt(prevRate, true)} per day<span class="mh-rr"><b class="ff">FF ${U.fmt(chRate('First Forward'), true)}</b><b class="gv">GV ${U.fmt(chRate('GV Partner'), true)}</b> /day</span>`, '')}
@@ -940,8 +940,8 @@ FF.pages = FF.pages || {};
       labels,
       height: 230,
       series: [
-        { name: `${U.labelYM(curKey)} (this month)`, values: curVals, color: '#6366f1' },
-        { name: `${U.labelYM(prevKey)} (last month)`, values: prevVals, color: '#c7d2fe', dash: true, area: false }
+        { name: `${U.labelYM(curKey)} (this month)`, values: curVals, color: '#2563eb' },
+        { name: `${U.labelYM(prevKey)} (last month)`, values: prevVals, color: '#bfdbfe', dash: true, area: false }
       ]
     });
     const lastSum = M.summary(lastRows, prevKey, observedDay, '');
@@ -949,7 +949,7 @@ FF.pages = FF.pages || {};
       labels: ['VC4', 'VC20', 'VC5+', 'Replacement', 'Chassis'],
       height: 210,
       series: [
-        { name: U.labelYM(curKey), values: [sc.vc4, sc.vc20, sc.vc5p, sc.replacement, sc.chassis], color: '#6366f1' },
+        { name: U.labelYM(curKey), values: [sc.vc4, sc.vc20, sc.vc5p, sc.replacement, sc.chassis], color: '#2563eb' },
         { name: `${U.labelYM(prevKey)} (till day ${observedDay})`, values: [lastSum.vc4, lastSum.vc20, lastSum.vc5p, lastSum.replacement, lastSum.chassis], color: '#0d9488' }
       ],
       legendAlways: true
@@ -987,7 +987,7 @@ FF.pages = FF.pages || {};
       labels: clsLabels,
       height: 190,
       series: [
-        { name: 'First Forward · StockDataa', values: pick(ff, [ff.vc4, ff.comm]), color: '#6366f1' },
+        { name: 'First Forward · StockDataa', values: pick(ff, [ff.vc4, ff.comm]), color: '#2563eb' },
         { name: 'GV Partner · Tag Assignment', values: pick(gv, [gv.vc4, gv.comm]), color: '#0d9488' }
       ],
       legendAlways: true

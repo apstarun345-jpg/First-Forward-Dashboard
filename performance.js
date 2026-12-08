@@ -498,7 +498,7 @@ FF.pages = FF.pages || {};
       : [['VC4', cur.vc4, last.vc4], ['Commercial', cur.comm, last.comm], ['Total', cur.total, last.total]];
     const share = (v, t) => (t ? U.fmtPct((v / t) * 100, 0) : '—');
     const head = rows.map(([l]) => l);
-    return `<div class="dsec"><h4>${title}</h4>${C.bars({ labels: head, height: 150, series: [{ name: lc.last, values: rows.map(([, , b]) => b), color: '#c7d2fe' }, { name: lc.cur, values: rows.map(([, a]) => a), color: '#6366f1' }], legendAlways: true })}
+    return `<div class="dsec"><h4>${title}</h4>${C.bars({ labels: head, height: 150, series: [{ name: lc.last, values: rows.map(([, , b]) => b), color: '#bfdbfe' }, { name: lc.cur, values: rows.map(([, a]) => a), color: '#2563eb' }], legendAlways: true })}
       <table class="tbl compact" style="margin-top:10px"><thead><tr><th></th><th class="num">${esc(lc.cur)}</th><th class="num">${esc(lc.last)}</th><th class="num">Growth</th><th class="num">Share (cur)</th></tr></thead><tbody>${rows.map(([l, a, b]) => `<tr><td><b>${l}</b></td><td class="num"><b>${fmt(a)}</b></td><td class="num">${fmt(b)}</td><td class="num">${U.deltaHtml(U.growth(a, b), { decimals: 0 })}</td><td class="num">${share(a, cur.total)}</td></tr>`).join('')}</tbody></table>${note ? `<div class="dim small" style="margin-top:6px">${note}</div>` : ''}${CLASS_DEFINE}</div>`;
   }
   // EIR agentClass se per-agent 4-way bins (cur + prev month) — classSplit ka bulk version.
@@ -564,7 +564,7 @@ FF.pages = FF.pages || {};
     { key: 'tlProjected', label: 'Projected', num: true, sortValue: (g) => g.tlProjected, render: (g) => fmt(g.tlProjected) },
     { key: 'tlGrowth', label: 'Growth', num: true, sortValue: (g) => g.tlGrowthNum, render: (g) => trend(g.tlGrowth) },
     { key: 'tlStatus', label: 'TL status', sortValue: (g) => g.tlStatus, render: (g) => badge(g.tlStatus) },
-    { key: 'weekTotal', label: '7 days (agents)', sortValue: (g) => g.weekTotal, render: (g) => `<span class="spark-wrap">${C.spark(g.week, '#ec4899')}<b>${fmt(g.weekTotal)}</b></span>` },
+    { key: 'weekTotal', label: '7 days (agents)', sortValue: (g) => g.weekTotal, render: (g) => `<span class="spark-wrap">${C.spark(g.week, '#f59e0b')}<b>${fmt(g.weekTotal)}</b></span>` },
     { key: 'tlStockVc4', label: 'Stock VC4 / Comm', num: true, sortValue: (g) => g.tlStockVc4, render: (g) => `<b>${fmt(g.tlStockVc4)}</b> <small class="dim">/ ${fmt(g.tlStockNvc4)}</small>` },
     { key: 'tlVc4Days', label: 'VC4 stock days', num: true, sortValue: (g) => g.tlVc4Days, render: (g) => fmt(g.tlVc4Days) },
     { key: 'tlPriority', label: 'Priority (VC4)', sortValue: (g) => g.tlPriority, render: (g) => badge(g.tlPriority) },
@@ -807,7 +807,7 @@ FF.pages = FF.pages || {};
     const stockCard = `<div class="dsec"><h4>📦 Stock in hand · ${fmt(agent.stockTotal)} <small class="dim">(VC4 ${fmt(agent.stockVc4)} · Commercial ${fmt(agent.stockNvc4)})</small></h4>${stockClasses.length ? C.bars({ labels: stockClasses.map((x) => x.label), height: 130, series: [{ name: 'Stock', values: stockClasses.map((x) => x.value), color: '#14b8a6' }] }) : '<div class="dim">No stock</div>'}<div class="dgrid" style="margin-top:8px">${row('Stock days (VC4)', `<b>${fmt(agent.agentStockDays)}</b>`)}${row('Priority', badge(agent.agentPriority))}${row('Daily avg', `<b>${fmt(agent.agentAvg, true)}</b>`)}</div></div>`;
     const sections = state.sections.filter((s) => !['profile', 'stock'].includes(s.key)).map((section) => {
       if (section.key === 'week') {
-        return `<div class="dsec"><h4>📅 ${esc(section.title)} · total ${fmt(agent.weekTotal)}</h4>${C.bars({ labels: state.dayLabels, height: 130, series: [{ name: 'Issued', values: agent.week, color: '#6366f1' }] })}<div class="dgrid" style="margin-top:8px">${row(section.cols[0].label, `<b>${fmt(agent.activeDays)}</b>`)}</div></div>`;
+        return `<div class="dsec"><h4>📅 ${esc(section.title)} · total ${fmt(agent.weekTotal)}</h4>${C.bars({ labels: state.dayLabels, height: 130, series: [{ name: 'Issued', values: agent.week, color: '#2563eb' }] })}<div class="dgrid" style="margin-top:8px">${row(section.cols[0].label, `<b>${fmt(agent.activeDays)}</b>`)}</div></div>`;
       }
       return `<details class="dsec collapsible"><summary>${esc(section.title)}</summary><div class="dgrid">${section.cols.map((col) => row(col.label, valueHtml(col, agent), `Sheet column ${col.letter}`)).join('')}</div></details>`;
     }).join('');
@@ -847,7 +847,7 @@ FF.pages = FF.pages || {};
         : vsCommercialCard(`⚖️ VC4 vs Commercial · ${esc(state.months.last)} → ${esc(state.months.cur)}`, { vc4: group.tlCurVc4 || 0, comm: group.tlCurNvc4 || 0, total: group.tlCurTotal || 0 }, { vc4: group.tlLastVc4 || 0, comm: group.tlLastNvc4 || 0, total: group.tlLastTotal || 0 })}
       ${growthBreakdownHtml(tlGrowthRows(group, b), `Where is the growth coming from · ${group.tlName || group.tlKey}`)}
       ${dispatchReadyHtml(group)}
-      <div class="dsec"><h4>📅 Last 7 days (agents) · ${fmt(group.weekTotal)}</h4>${C.bars({ labels: state.dayLabels, height: 130, series: [{ name: 'Issued', values: group.week, color: '#ec4899' }] })}</div>
+      <div class="dsec"><h4>📅 Last 7 days (agents) · ${fmt(group.weekTotal)}</h4>${C.bars({ labels: state.dayLabels, height: 130, series: [{ name: 'Issued', values: group.week, color: '#f59e0b' }] })}</div>
       <div class="dsec"><h4>📦 Stock & dispatch</h4><div class="dgrid">${row('Stock VC4', `<b>${fmt(group.tlStockVc4)}</b>`)}${row('Stock Commercial', `<b>${fmt(group.tlStockNvc4)}</b>`)}${row('Stock total', `<b>${fmt(group.tlStockTotal)}</b>`)}${row('VC4 stock days', `<b>${fmt(group.tlVc4Days)}</b>`)}${row('Alert (VC4)', badge(group.tlStockAlert))}${row('Priority (VC4)', badge(group.tlPriority))}${row('Comm stock days', `<b>${fmt(group.tlNvc4Days)}</b>`)}${row('Alert (Comm)', badge(group.tlCommAlert))}${row('Priority (Comm)', badge(group.tlCommPriority))}</div></div>
       <div class="dsec"><h4>🧑‍💼 Agents (${agents.length})</h4><div class="table-wrap"><table class="tbl compact"><thead><tr><th>Agent</th><th class="num">${esc(state.months.cur.slice(0, 3))}</th><th class="num">VC4</th><th class="num">Comm · V20/V5+</th><th class="num">7d</th><th>Last active</th><th>Status</th><th>Priority</th></tr></thead><tbody>${agents.map((a) => `<tr data-agent="${a.__row}" class="clickable"><td>${cellMain(a.name, a.agentId)}</td><td class="num"><b>${fmt(a.curTotal)}</b></td><td class="num">${fmt(a.curVc4)}</td><td class="num">${fmt(a.curNvc4)}${binSub(a.curBins)}</td><td class="num">${fmt(a.weekTotal)}</td><td>${badge(a.lastActive)}</td><td>${badge(a.agentStatus)}</td><td>${badge(a.agentPriority)}</td></tr>`).join('')}</tbody><tfoot><tr class="row-total"><td><b>Grand Total (${agents.length})</b></td><td class="num"><b>${fmt(U.sum(agents, (a) => a.curTotal))}</b></td><td class="num"><b>${fmt(U.sum(agents, (a) => a.curVc4))}</b></td><td class="num"><b>${fmt(U.sum(agents, (a) => a.curNvc4))}</b></td><td class="num"><b>${fmt(U.sum(agents, (a) => a.weekTotal))}</b></td><td colspan="3"></td></tr></tfoot></table></div></div>`;
     const text = tlText(group);
@@ -1034,9 +1034,9 @@ FF.pages = FF.pages || {};
       ? `<div class="dim small" style="margin-top:8px">📦 Stock (report): VC4 <b>${fmt(k.stockVc4)}</b> · Commercial <b>${fmt(k.stockNvc4)}</b> · Total <b>${fmt(k.stockTotal)}</b> · cover (days) VC4 ${k.curVc4 ? `<b>${fmt(k.stockVc4 / (k.curVc4 / ffDays()))}</b>` : '—'} · Comm ${k.curNvc4 ? `<b>${fmt(k.stockNvc4 / (k.curNvc4 / ffDays()))}</b>` : '—'}</div>${CLASS_DEFINE}`
       : '';
     const vsBody = agg
-      ? `<div class="grid g-2" style="margin-bottom:0"><div>${C.bars({ labels: ['VC4', 'VC20', 'VC5+', 'All Comm'], height: 190, series: [{ name: agg.lastLabel, values: [agg.lastS.VC4, agg.lastS.VC20, agg.lastS['VC5+'], agg.lastS.VC20 + agg.lastS['VC5+']], color: '#c7d2fe' }, { name: `${agg.curLabel} (MTD)`, values: [agg.curS.VC4, agg.curS.VC20, agg.curS['VC5+'], agg.curS.VC20 + agg.curS['VC5+']], color: '#6366f1' }], legendAlways: true })}</div>${aggTable}</div>${aggStock}`
+      ? `<div class="grid g-2" style="margin-bottom:0"><div>${C.bars({ labels: ['VC4', 'VC20', 'VC5+', 'All Comm'], height: 190, series: [{ name: agg.lastLabel, values: [agg.lastS.VC4, agg.lastS.VC20, agg.lastS['VC5+'], agg.lastS.VC20 + agg.lastS['VC5+']], color: '#bfdbfe' }, { name: `${agg.curLabel} (MTD)`, values: [agg.curS.VC4, agg.curS.VC20, agg.curS['VC5+'], agg.curS.VC20 + agg.curS['VC5+']], color: '#2563eb' }], legendAlways: true })}</div>${aggTable}</div>${aggStock}`
       : `<div class="grid g-2" style="margin-bottom:0">
-            <div>${C.bars({ labels: ['VC4', 'Commercial'], height: 190, series: [{ name: state.months.last, values: [k.lastVc4, k.lastNvc4], color: '#c7d2fe' }, { name: `${state.months.cur} (MTD)`, values: [k.curVc4, k.curNvc4], color: '#6366f1' }], legendAlways: true })}</div>
+            <div>${C.bars({ labels: ['VC4', 'Commercial'], height: 190, series: [{ name: state.months.last, values: [k.lastVc4, k.lastNvc4], color: '#bfdbfe' }, { name: `${state.months.cur} (MTD)`, values: [k.curVc4, k.curNvc4], color: '#2563eb' }], legendAlways: true })}</div>
             <table class="tbl compact"><thead><tr><th></th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">Total</th></tr></thead><tbody>
               <tr><td>${esc(state.months.cur)} MTD</td><td class="num"><b>${fmt(k.curVc4)}</b></td><td class="num"><b>${fmt(k.curNvc4)}</b></td><td class="num"><b>${fmt(k.curTotal)}</b></td></tr>
               <tr><td>${esc(state.months.last)}</td><td class="num">${fmt(k.lastVc4)}</td><td class="num">${fmt(k.lastNvc4)}</td><td class="num">${fmt(k.lastTotal)}</td></tr>
@@ -1047,7 +1047,7 @@ FF.pages = FF.pages || {};
             </tbody></table></div>`;
     el.innerHTML = `${badgesHtml}<div class="grid g-2-1">
         <section class="card"><div class="card-head"><h3>${aggTitle}</h3><div class="card-right dim">VC4 share ${aggShare}</div></div><div class="card-body">${vsBody}</div></section>
-        <section class="card"><div class="card-head"><h3>📅 Last 7 days</h3><div class="card-right dim">Total ${fmt(k.weekTotal)} · avg ${fmt(k.weekTotal / 7, true)}/day</div></div><div class="card-body">${C.bars({ labels: state.dayLabels, series: [{ name: 'Issued', values: k.week, color: '#6366f1' }], height: 200 })}</div></section>
+        <section class="card"><div class="card-head"><h3>📅 Last 7 days</h3><div class="card-right dim">Total ${fmt(k.weekTotal)} · avg ${fmt(k.weekTotal / 7, true)}/day</div></div><div class="card-body">${C.bars({ labels: state.dayLabels, series: [{ name: 'Issued', values: k.week, color: '#2563eb' }], height: 200 })}</div></section>
       </div>
       <div class="grid g-2">
         <section class="card"><div class="card-head"><h3>⭐ Top agents · ${esc(state.months.cur)}</h3><div class="card-right dim">ghost bar = ${esc(state.months.last)}</div></div><div class="card-body">${C.hbars({ items: topAgents.map((a, i) => ({ label: a.name + (a.isMaster ? ' (Master)' : ''), sub: `${tlLabel(a)} · VC4 ${fmt(a.curVc4)} · Comm ${fmt(a.curNvc4)}${binSub(a.curBins)}`, value: a.curTotal, compare: a.lastTotal, color: C.PALETTE[i % C.PALETTE.length], attr: `data-agent="${a.__row}"` })), valueLabel: state.months.cur, compareLabel: state.months.last })}</div></section>

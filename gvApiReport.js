@@ -19,11 +19,11 @@ FF.pages = FF.pages || {};
   .gar-chip:hover{transform:translateY(-2px);box-shadow:0 12px 22px -12px rgba(15,23,42,.65)}
   .gar-chip.on{outline:3px solid #facc15;outline-offset:2px}
   .gar-chip.c9{background:linear-gradient(135deg,#b45309,#f97316)}.gar-chip.c10{background:linear-gradient(135deg,#be123c,#e11d48)}
-  .gar-boxbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;padding:9px 12px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#fdf4ff);color:#312e81;font-size:13px;border:1px solid #c7d2fe}
+  .gar-boxbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;padding:9px 12px;border-radius:12px;background:linear-gradient(135deg,#eff6ff,#fdf4ff);color:#1e3a8a;font-size:13px;border:1px solid #bfdbfe}
   .gar-boxbar b{font-weight:800}
   .gar-chip b{display:block;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
   .gar-chip small{display:block;font-weight:600;opacity:.9;font-size:11px}
-  .gar-chip.c1{background:linear-gradient(135deg,#4f46e5,#6366f1)}.gar-chip.c2{background:linear-gradient(135deg,#7c3aed,#a855f7)}
+  .gar-chip.c1{background:linear-gradient(135deg,#1d4ed8,#2563eb)}.gar-chip.c2{background:linear-gradient(135deg,#0f766e,#0d9488)}
   .gar-chip.c3{background:linear-gradient(135deg,#ea580c,#f59e0b)}.gar-chip.c4{background:linear-gradient(135deg,#059669,#10b981)}
   .gar-chip.c5{background:linear-gradient(135deg,#0284c7,#38bdf8)}.gar-chip.c6{background:linear-gradient(135deg,#e11d48,#fb7185)}
   .gar-chip.c7{background:linear-gradient(135deg,#0f766e,#14b8a6)}.gar-chip.c8{background:linear-gradient(135deg,#475569,#64748b)}
@@ -33,15 +33,15 @@ FF.pages = FF.pages || {};
   .gar-multi{width:100%;min-height:74px;font-family:ui-monospace,monospace;font-size:12px}
   .gar-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
   .gar-tabs button{border:0;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer;background:rgba(100,116,139,.16);color:inherit}
-  .gar-tabs button.on{background:#4f46e5;color:#fff}
+  .gar-tabs button.on{background:#1d4ed8;color:#fff}
   .gar-wrap{overflow:auto;border-radius:12px;border:1px solid rgba(148,163,184,.3);max-height:68vh}
   table.gar{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
   table.gar th,table.gar td{padding:7px 9px;white-space:nowrap;border-bottom:1px solid rgba(148,163,184,.2)}
-  table.gar thead th{position:sticky;top:0;z-index:2;background:#4338ca;color:#fff;font-weight:700;text-align:left;cursor:pointer;user-select:none}
+  table.gar thead th{position:sticky;top:0;z-index:2;background:#1e40af;color:#fff;font-weight:700;text-align:left;cursor:pointer;user-select:none}
   table.gar td.n{text-align:right;font-variant-numeric:tabular-nums}
-  table.gar tfoot td{position:sticky;bottom:0;background:#eef2ff;font-weight:800}
-  table.gar tbody tr:hover td{background:rgba(99,102,241,.07)}
-  .gar-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:700;font-size:11.5px;background:#e0e7ff;color:#3730a3}
+  table.gar tfoot td{position:sticky;bottom:0;background:#eff6ff;font-weight:800}
+  table.gar tbody tr:hover td{background:rgba(37,99,235,.07)}
+  .gar-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:700;font-size:11.5px;background:#dbeafe;color:#1e3a8a}
   .gar-pill.g{background:#dcfce7;color:#15803d}.gar-pill.r{background:#fee2e2;color:#b91c1c}.gar-pill.a{background:#ffedd5;color:#c2410c}
   .gar-note{margin:8px 0;padding:8px 12px;border-radius:10px;background:#fff7ed;color:#9a3412;font-size:12.5px}
   .gar-nf{margin:8px 0;padding:8px 12px;border-radius:10px;background:#fef2f2;color:#991b1b;font-size:12.5px;word-break:break-all}
@@ -201,7 +201,7 @@ FF.pages = FF.pages || {};
     rows.forEach((r) => { r.slot = `${r.hr}:00 – ${r.hr}:59`; });
     return `<p class="dim small">Ghante-wise tags (date_added time se, IST) — 00:00:00 se 23:59:59.</p>` + tableHtml('hours', [
       { k: 'slot', label: 'Ghanta', v: (r) => r.hr, f: (v, r) => (r ? esc(r.slot) : '') },
-      { k: 'bar', label: '', v: (r) => r.n, f: (v, r) => (r ? `<div style="min-width:160px;background:#e0e7ff;border-radius:6px"><div style="width:${Math.round(r.n / max * 100)}%;background:linear-gradient(90deg,#4f46e5,#a855f7);height:10px;border-radius:6px"></div></div>` : '') },
+      { k: 'bar', label: '', v: (r) => r.n, f: (v, r) => (r ? `<div style="min-width:160px;background:#dbeafe;border-radius:6px"><div style="width:${Math.round(r.n / max * 100)}%;background:linear-gradient(90deg,#1d4ed8,#0d9488);height:10px;border-radius:6px"></div></div>` : '') },
       { k: 'VC4', label: 'VC4', n: 1 }, { k: 'VC20', label: 'VC20', n: 1 }, { k: 'VC5+', label: 'VC5+', n: 1 },
       { k: 'n', label: 'Total', n: 1, tot: (l) => l.reduce((a, x) => a + x.n, 0) }, { k: 'repl', label: 'Replacement', n: 1 }, { k: 'comm', label: 'Commission', n: 1, f: money, tot: (l) => l.reduce((a, x) => a + x.comm, 0) }
     ], rows, { total: true });
@@ -286,7 +286,7 @@ FF.pages = FF.pages || {};
       ], 4);
       const MAX = 1500, out = rows.slice(0, MAX);
       doc.section(st.box ? BOX[st.box].label : TAB_LABEL[tab], `${n0(rows.length)} rows${rows.length > MAX ? ` · PDF me pehle ${MAX} (poora CSV me)` : ''}`);
-      doc.table(keys.map(([, h, w, n]) => ({ h, w, align: n ? 'right' : 'left' })), out.map((r) => keys.map(([k]) => cell(k, r))), { headColor: '#4338ca' });
+      doc.table(keys.map(([, h, w, n]) => ({ h, w, align: n ? 'right' : 'left' })), out.map((r) => keys.map(([k]) => cell(k, r))), { headColor: '#1e40af' });
       FF.pdf.download(doc.finish(), name);
       if (U.toast) U.toast('PDF downloaded ✓', 'ok');
     } catch (err) { if (U.toast) U.toast((err && err.message) || 'PDF was not created', 'err'); } finally { if (btn) btn.disabled = false; }

@@ -688,7 +688,7 @@ window.FF = window.FF || {};
       '</div>',
       '</div>',
       '<div data-dl-track style="height:4px;background:rgba(255,255,255,.12);border-radius:999px;overflow:hidden;margin-top:13px">',
-      '<div data-dl-bar style="height:100%;width:26%;background:linear-gradient(90deg,#22c55e,#38bdf8,#a78bfa);border-radius:999px"></div>',
+      '<div data-dl-bar style="height:100%;width:26%;background:linear-gradient(90deg,#22c55e,#38bdf8,#38bdf8);border-radius:999px"></div>',
       '</div>'
     ].join('');
     document.body.appendChild(host);
@@ -744,7 +744,7 @@ window.FF = window.FF || {};
         spin.style.borderColor = done ? 'rgba(34,197,94,.20)' : 'rgba(255,255,255,.22)';
       }
       if (bar) {
-        bar.style.background = done ? '#22c55e' : 'linear-gradient(90deg,#22c55e,#38bdf8,#a78bfa)';
+        bar.style.background = done ? '#22c55e' : 'linear-gradient(90deg,#22c55e,#38bdf8,#38bdf8)';
         if (done) bar.style.width = '100%';
       }
       ui.style.display = 'block';
@@ -1387,7 +1387,7 @@ window.FF = window.FF || {};
       .kpi { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; min-width: 130px; }
       .kpi b { display: block; font-size: 16px; } .kpi small { color: #64748b; }
       table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; page-break-inside: auto; }
-      th { background: #4f46e5; color: #fff; text-align: left; }
+      th { background: #1d4ed8; color: #fff; text-align: left; }
       th, td { border: 1px solid #e2e8f0; padding: 5px 8px; font-size: 11.5px; }
       tr { page-break-inside: avoid; } .num { text-align: right; }
       .foot { margin-top: 18px; color: #94a3b8; font-size: 10.5px; border-top: 1px solid #e2e8f0; padding-top: 8px; }

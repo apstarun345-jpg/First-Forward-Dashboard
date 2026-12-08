@@ -4,7 +4,7 @@
   --ds-r-sm: 8px; --ds-r-md: 12px; --ds-r-lg: 18px; --ds-r-pill: 999px;
   --ds-fs-xs: 11.5px; --ds-fs-sm: 12.5px; --ds-fs-md: 14px; --ds-fs-lg: 18px; --ds-fs-xl: 24px; --ds-fs-2xl: 32px;
   --ds-ease: cubic-bezier(.2, .8, .2, 1); --ds-dur-1: .15s; --ds-dur-2: .25s; --ds-dur-3: .4s;
-  --ds-focus: 0 0 0 3px color-mix(in srgb, var(--brand, #6366f1) 38%, transparent);
+  --ds-focus: 0 0 0 3px color-mix(in srgb, var(--brand, #2563eb) 38%, transparent);
   --ds-ok: #059669; --ds-warn: #d97706; --ds-bad: #dc2626; --ds-info: #0284c7;
 }
 /* typography scale */
@@ -17,11 +17,11 @@
 /* numbers line up in columns */
 .kpi-value, .num, td.num, th.num, .hs-box > b, .hm-toprow strong, .hs-ag em, .vcol-val { font-variant-numeric: tabular-nums; }
 /* states: focus / disabled / loading */
-a:focus-visible, button:focus-visible, [role="button"]:focus-visible, summary:focus-visible { outline: 2px solid var(--brand, #6366f1); outline-offset: 2px; border-radius: 8px; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: var(--ds-focus); border-color: var(--brand, #6366f1); }
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible, summary:focus-visible { outline: 2px solid var(--brand, #2563eb); outline-offset: 2px; border-radius: 8px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: var(--ds-focus); border-color: var(--brand, #2563eb); }
 .btn:disabled, .btn[disabled], .btn.is-disabled { opacity: .5; cursor: not-allowed; filter: saturate(.6); box-shadow: none; transform: none; }
 .btn.is-loading { position: relative; color: transparent !important; pointer-events: none; }
-.btn.is-loading::after { content: ''; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border: 2px solid rgba(148,163,184,.5); border-top-color: var(--brand, #6366f1); border-radius: 50%; animation: rot .7s linear infinite; }
+.btn.is-loading::after { content: ''; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border: 2px solid rgba(148,163,184,.5); border-top-color: var(--brand, #2563eb); border-radius: 50%; animation: rot .7s linear infinite; }
 .is-error, input.is-error { border-color: var(--ds-bad) !important; }
 /* accessibility: bigger tap targets on touch screens */
 @media (pointer: coarse) { .btn, select, input:not([type=checkbox]):not([type=radio]), .nav-item { min-height: 40px; } }

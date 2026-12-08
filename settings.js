@@ -792,7 +792,7 @@ FF.pages = FF.pages || {};
         ${[['VC4', 'Car / Jeep / Van'], ['VC5', 'Light Commercial'], ['VC6', 'Three Axle Commercial'], ['VC7', 'Bus / Truck'], ['VC12', '4 to 6 axle'], ['VC16', 'Heavy Construction'], ['VC20', 'Light Goods']].map(([c, n]) => field(`${c} · ${n} — minimum Office stock`, numI(`stockMapAlert.limits.${c}`, ((settings.stockMapAlert || {}).limits || {})[c], 'min="0" placeholder="no alert"'))).join('')}
       </div>${saveBar('stockMapAlert')}`);
   }
-  const KPI_COLOR_CARDS = [['g1', 'Month total (MTD)', '#6366f1', '#8b5cf6'], ['g9', 'Last day', '#14b8a6', '#22c55e'], ['g3', 'VC4', '#0ea5e9', '#6366f1'], ['g8', 'VC20', '#06b6d4', '#3b82f6'], ['g6', 'VC5+', '#8b5cf6', '#d946ef'], ['g12', 'All Commercial', '#22c55e', '#84cc16'], ['g5', 'Replacement', '#10b981', '#14b8a6'], ['g7', 'Chassis', '#f97316', '#ef4444'], ['g-red', 'Wrong VRN', '#dc2626', '#991b1b'], ['g2', 'Expected in month', '#ec4899', '#f43f5e'], ['g13', 'Run Rate · Per Day', '#f59e0b', '#f97316'], ['g4', 'Other card (g4)', '#f59e0b', '#f97316'], ['g10', 'Other card (g10)', '#a855f7', '#ec4899'], ['g11', 'Other card (g11)', '#3b82f6', '#06b6d4']];
+  const KPI_COLOR_CARDS = [['g1', 'Month total (MTD)', '#2563eb', '#0ea5e9'], ['g9', 'Last day', '#14b8a6', '#22c55e'], ['g3', 'VC4', '#0ea5e9', '#2563eb'], ['g8', 'VC20', '#06b6d4', '#3b82f6'], ['g6', 'VC5+', '#0ea5e9', '#0d9488'], ['g12', 'All Commercial', '#22c55e', '#84cc16'], ['g5', 'Replacement', '#10b981', '#14b8a6'], ['g7', 'Chassis', '#f97316', '#ef4444'], ['g-red', 'Wrong VRN', '#dc2626', '#991b1b'], ['g2', 'Expected in month', '#ec4899', '#f43f5e'], ['g13', 'Run Rate · Per Day', '#f59e0b', '#f97316'], ['g4', 'Other card (g4)', '#f59e0b', '#f97316'], ['g10', 'Other card (g10)', '#0d9488', '#ec4899'], ['g11', 'Other card (g11)', '#3b82f6', '#06b6d4']];
   function kpiColorsSection() {
     const kc = settings.kpiColors || {};
     const rows = KPI_COLOR_CARDS.map(([k, label, a, b]) => {
@@ -842,7 +842,7 @@ FF.pages = FF.pages || {};
         <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — with the agent TL name (even when the phone app is closed; the dashboard must be open somewhere)</label>
         <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>When the site is closed / in the background and there is no pop-out</b> → computer ki notification me update (har 1 min max)</label>
       </div>
-      <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#6366f1 5%,transparent)">
+      <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#2563eb 5%,transparent)">
         <b>🗣 Robot ki awaaz</b>
         <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['auto', '✨ Best (automatic)'], ['female', '👩 Ladki'], ['male', '👨 Ladka'], ['kid', '🧒 Bachcha']].map(([k, l]) => `<button type="button" class="btn small ${((c.voice || {}).preset || 'auto') === k ? '' : 'ghost'}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
         <label class="fld"><span>Exact voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Preset ke hisaab se (best)</option></select></label>
@@ -1969,7 +1969,7 @@ FF.pages = FF.pages || {};
       const members = new Map((init.members || []).map((m) => { const src = m.source === 'gv' ? 'gv' : (m.source === 'ff' ? 'ff' : (init.baseSource === 'gv' ? 'gv' : 'ff')); return [`${src}|${m.name}|${String(m.id || '').toUpperCase()}`, { name: m.name, id: m.id || '', source: src }]; }));
       const chips = root.querySelector(ids.chips);
       const draw = () => {
-        const one = (kind, map, key, x) => `<span class="chip on" style="display:inline-flex;gap:6px;align-items:center;${kind === 'tl' ? 'background:#ede9fe;border-color:#c4b5fd;color:#5b21b6' : ''}">${kind === 'tl' ? '👥' : '🧑‍💼'} ${esc(x.name)} <small>${chanTag(x.source)}</small>${x.id ? ` <small class="dim">${esc(x.id)}</small>` : ''}<button type="button" data-rm="${esc(kind)}:${esc(key)}" title="Remove" style="border:0;background:none;cursor:pointer">✕</button></span>`;
+        const one = (kind, map, key, x) => `<span class="chip on" style="display:inline-flex;gap:6px;align-items:center;${kind === 'tl' ? 'background:#e0f2fe;border-color:#93c5fd;color:#1e3a8a' : ''}">${kind === 'tl' ? '👥' : '🧑‍💼'} ${esc(x.name)} <small>${chanTag(x.source)}</small>${x.id ? ` <small class="dim">${esc(x.id)}</small>` : ''}<button type="button" data-rm="${esc(kind)}:${esc(key)}" title="Remove" style="border:0;background:none;cursor:pointer">✕</button></span>`;
         const html = [...tls.entries()].map(([k, x]) => one('tl', tls, k, x)).concat([...members.entries()].map(([k, x]) => one('agent', members, k, x))).join('');
         chips.innerHTML = html || '<span class="dim small">Nothing selected yet</span>';
         chips.querySelectorAll('[data-rm]').forEach((x) => x.addEventListener('click', () => { const [kind, ...rest] = x.dataset.rm.split(':'); (kind === 'tl' ? tls : members).delete(rest.join(':')); draw(); }));
@@ -3719,7 +3719,7 @@ FF.pages = FF.pages || {};
       await draw();
       if (!hit.title) return;
       const card = [...body.querySelectorAll('.card')].find((c) => { const h = c.querySelector('h3'); return h && h.textContent.replace(/\s+/g, ' ').trim() === hit.title; });
-      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '3px solid #6366f1'; card.style.outlineOffset = '2px'; setTimeout(() => { card.style.outline = ''; }, 2500); }
+      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '3px solid #2563eb'; card.style.outlineOffset = '2px'; setTimeout(() => { card.style.outline = ''; }, 2500); }
     };
     if (setSearchBox) {
       let hits = [];
