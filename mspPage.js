@@ -1,0 +1,275 @@
+/* v3.125.757 — Master Search profile: the approved "complete page" layout.
+   The existing profile engine (masterSearch.js) still builds every box and fetches every number; this file only
+   arranges the result into the new order and adds the summary cards from the same data:
+     header (sticky · commission · activity strip) → status + calendar + 3 alerts → team health (TL) →
+     class mix → agent summary boxes → trend (daily chart · month compare · growth drill · last 7 days) →
+     dispatch & KYC → records (address · requests / complaints / notes · timeline).
+   Old extras (pulse strip, long report, team report cards) are hidden on the profile. Nothing is deleted. */
+(function (FF) {
+  'use strict';
+  if (!FF || typeof document === 'undefined' || FF.mspPage) return;
+  const D = document;
+  const U = () => FF.util || {};
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => { try { return (Number(n) || 0).toLocaleString('en-IN'); } catch { return String(n); } };
+  const nId = (v) => String(v || '').trim().toUpperCase().replace(/\.0+$/, '').replace(/[^A-Z0-9]/g, '');
+  const nNm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const onPage = () => /^#\/?masterSearch/.test(location.hash || '');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = (n) => String(n).padStart(2, '0');
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const ymOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const prevYm = (ym) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return ymOf(d); };
+  const dim = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+  const mName = (ym) => { const [y, m] = ym.split('-').map(Number); return `${MON[m - 1]} ${y}`; };
+  const grpOf = (r) => { const g = String(r.group || r.cls || '').toUpperCase().replace(/\s+/g, ''); return g === 'VC4' ? 'VC4' : g === 'VC20' ? 'VC20' : 'VC5+'; };
+  const isRep = (r) => String(r.type || '').toUpperCase() === 'REPLACEMENT' || /replacement/i.test(String(r.status || ''));
+  const isCha = (r) => /chassis/i.test(`${r.vrnType || ''} ${r.tagType || ''}`);
+
+  /* ---------- who is on screen ---------- */
+  function who(out) {
+    const card = out.querySelector('.msp-det-card') || out.querySelector('.msp-kpi-card');
+    const ch = card && card.classList.contains('ff') ? 'ff' : (card && card.classList.contains('gv') ? 'gv' : '');
+    const h = String(location.hash || ''); const q = new URLSearchParams(h.split('?')[1] || '');
+    const name = ((out.querySelector('.msp-hero-id > b') || {}).textContent || q.get('q') || '').trim();
+    const head = (out.querySelector('.msp-det-h') || {}).textContent || '';
+    const isTl = /team leader/i.test(head) || q.get('k') === 'tl';
+    let id = q.get('id') || '';
+    if (!id) out.querySelectorAll('.msp-det-f').forEach((f) => { const k = (f.querySelector('small') || {}).textContent || ''; if (/agent id|tl id/i.test(k)) id = (f.querySelector('b') || {}).textContent || ''; });
+    return { name, id: String(id).trim(), ch: ch || q.get('ch') || 'gv', isTl };
+  }
+  /* ---------- issuance rows of this person (same sources as the boxes) ---------- */
+  function rowsFor(p) {
+    const id = nId(p.id), nm = nNm(p.name);
+    let src = [];
+    try {
+      if (p.ch === 'gv') {
+        src = (FF.gv && FF.gv.issuanceRows && FF.gv.issuanceRows()) || [];
+        return src.filter((r) => p.isTl ? ((id && (nId(r.tlId) === id || nId(r.gvTlId) === id || nId(r.agentId) === id)) || (!id && nNm(r.tlName) === nm)) : ((id && nId(r.agentId) === id) || nNm(r.agentName) === nm));
+      }
+      src = ((FF.store && FF.store.get && FF.store.get('daily')) || []).filter((r) => r.channel !== 'GV Partner');
+      return src.filter((r) => p.isTl ? (nNm(r.tlName) === nm || (id && nId(r.agentId) === id)) : (nNm(r.agentName || r.name) === nm || (id && nId(r.agentId) === id)));
+    } catch { return []; }
+  }
+  function dayKey(r) { if (r.key && /^\d{4}-\d{2}-\d{2}$/.test(r.key)) return r.key; if (r.ym && r.day) return `${r.ym}-${pad(r.day)}`; if (r.date instanceof Date) return keyOf(r.date); return ''; }
+  function stats(rows) {
+    const byDay = new Map(), byYm = new Map();
+    for (const r of rows) {
+      const k = dayKey(r); if (!k) continue; const q = Number(r.n) || 0; if (!q) continue;
+      const g = grpOf(r), ym = k.slice(0, 7);
+      const d = byDay.get(k) || { t: 0, VC4: 0, VC20: 0, 'VC5+': 0 }; d.t += q; d[g] += q; byDay.set(k, d);
+      const m = byYm.get(ym) || { t: 0, VC4: 0, VC20: 0, 'VC5+': 0, rep: 0, cha: 0, days: new Set(), early: {} };
+      m.t += q; m[g] += q; if (isRep(r)) m.rep += q; if (isCha(r)) m.cha += q; m.days.add(k);
+      const dn = Number(k.slice(8, 10)); m.early[dn] = (m.early[dn] || 0) + q;
+      byYm.set(ym, m);
+    }
+    return { byDay, byYm };
+  }
+  const upTo = (m, n) => (m ? Object.entries(m.early).reduce((a, [d, v]) => a + (Number(d) <= n ? v : 0), 0) : 0);
+
+  /* ---------- computed cards ---------- */
+  function statusHtml(p, s, out) {
+    const today = new Date(), ym = ymOf(today), n = today.getDate();
+    let cal = '';
+    for (let d = 1; d <= n; d++) {
+      const k = `${ym}-${pad(d)}`, v = (s.byDay.get(k) || {}).t || 0, isToday = d === n;
+      cal += `<i class="mp-cd${v ? ' on' : ''}${isToday ? ' td' : ''}" title="${d} ${MON[today.getMonth()]}: ${v} tag${v === 1 ? '' : 's'}">${d}</i>`;
+    }
+    const keys = [...s.byDay.keys()].sort(); const last = keys[keys.length - 1];
+    const ago = last ? Math.round((new Date(keyOf(today)) - new Date(last)) / 864e5) : null;
+    const det = out.querySelector('.msp-det-grid');
+    return `<div class="mp-card mp-status" style="--ac:#f59e0b"><div class="mp-ch"><span class="mp-ci">🟡</span><b>Status</b><span class="mp-cm">${last ? `last tag ${esc(Number(last.slice(8, 10)))} ${MON[Number(last.slice(5, 7)) - 1]}${ago !== null ? ` · ${ago === 0 ? 'today' : `${ago} day${ago === 1 ? '' : 's'} ago`}` : ''}` : 'no tags yet'}</span></div>
+      <div class="mp-slot" data-mp-slot="detgrid">${det ? '' : '<span class="dim small">Loading…</span>'}</div>
+      <div class="mp-cal">${cal}</div><div class="mp-ft">${esc(MON[today.getMonth()])} days · blue = tag issued · today outlined</div></div>`;
+  }
+  function alertsHtml(p, s, out) {
+    const today = new Date(), ym = ymOf(today), pym = prevYm(ym), n = Math.max(1, today.getDate() - (p.ch === 'ff' ? 1 : 0));
+    const cur = upTo(s.byYm.get(ym), n), prev = upTo(s.byYm.get(pym), n);
+    const pct = prev ? Math.round((cur - prev) * 100 / prev) : null;
+    const keys = [...s.byDay.keys()].sort(); const last = keys[keys.length - 1];
+    const ago = last ? Math.round((new Date(keyOf(today)) - new Date(last)) / 864e5) : null;
+    const out1 = (ago !== null && ago >= 3) || (pct !== null && pct < 0)
+      ? ['📉', pct !== null && pct < 0 ? 'Slow this month' : `${ago} days without a tag`, `${fmt(cur)} tags in ${n} days vs ${fmt(prev)} last month same days${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct}%)` : ''}`, 'bad', 'wa', 'WhatsApp reminder']
+      : ['📈', 'Doing well', `${fmt(cur)} tags in ${n} days vs ${fmt(prev)} last month same days${pct !== null ? ` (+${pct}%)` : ''}`, 'ok', '', ''];
+    const addrMissing = !!out.querySelector('.msp-det-addr [data-addr-add]') || /address not found/i.test((out.querySelector('.msp-det-addr') || {}).textContent || '');
+    const out2 = addrMissing ? ['📍', 'Address not found', 'needed for the dispatch label', 'warn', 'addr', '+ Add address'] : ['📍', 'Address saved', 'ready for dispatch labels', 'ok', '', ''];
+    const k1 = out.querySelector('.msp-kpi.k1');
+    const stock = k1 ? Number(((k1.querySelector(':scope > b') || {}).textContent || '').replace(/[^\d]/g, '')) || 0 : null;
+    const dm = k1 ? ((k1.textContent || '').match(/~\s*([\d,]+)\s*days/) || [])[1] : '';
+    const days = dm ? Number(dm.replace(/,/g, '')) : null;
+    const out3 = stock === null ? ['📦', 'Stock', 'loading…', 'ok', '', ''] : (days !== null && days < 15) || stock === 0
+      ? ['📦', stock === 0 ? 'No stock' : 'Stock running low', `${fmt(stock)} in hand${days !== null ? ` · ~${fmt(days)} days left` : ''}`, 'bad', 'req', '+ Tag request']
+      : ['📦', 'Stock is fine', `${fmt(stock)} in hand${days !== null ? ` · ~${fmt(days)} days` : ''}`, 'ok', 'stock', 'See stock'];
+    return [out1, out2, out3].map(([ic, t, d, tone, act, lbl]) => `<div class="mp-card mp-alert ${tone}"><div class="mp-al-h"><span>${ic}</span><div><b>${esc(t)}</b><small>${esc(d)}</small></div></div>${act ? `<button type="button" class="btn small" data-mp-act="${act}">${esc(lbl)}</button>` : ''}</div>`).join('');
+  }
+  function compareHtml(p, s) {
+    const today = new Date(), ym = ymOf(today), m1 = prevYm(ym), m2 = prevYm(m1);
+    const n = Math.max(1, today.getDate() - (p.ch === 'ff' ? 1 : 0)), days = dim(ym);
+    const M = (k) => s.byYm.get(k) || { t: 0, VC4: 0, VC20: 0, 'VC5+': 0, rep: 0, cha: 0, days: new Set(), early: {} };
+    const a = M(m2), b = M(m1), c = M(ym), f = days / n;
+    const ex = (v) => Math.round(v * f);
+    const row = (lab, v, hi) => `<tr${hi ? ' class="hi"' : ''}><th>${lab}</th>${v.map((x, i) => `<td class="${i === 2 ? 'cur' : i === 3 ? 'exp' : ''}">${x}</td>`).join('')}</tr>`;
+    return `<div class="mp-card"><div class="mp-ch"><span class="mp-ci">📅</span><b>Month compare</b><span class="mp-cm">same days = 1–${n}</span></div>
+      <div class="mp-tw"><table class="mp-t"><thead><tr><th></th><th>${mName(m2)}</th><th>${mName(m1)}</th><th>${MON[today.getMonth()]} (till ${n})</th><th>${MON[today.getMonth()]} expected</th></tr></thead><tbody>
+      ${row('Total tags', [fmt(a.t), fmt(b.t), fmt(c.t), fmt(ex(c.t))], true)}
+      ${row('VC4', [fmt(a.VC4), fmt(b.VC4), fmt(c.VC4), fmt(ex(c.VC4))])}
+      ${row('VC20', [fmt(a.VC20), fmt(b.VC20), fmt(c.VC20), fmt(ex(c.VC20))])}
+      ${row('VC5+', [fmt(a['VC5+']), fmt(b['VC5+']), fmt(c['VC5+']), fmt(ex(c['VC5+']))])}
+      ${row('🔁 Replacement', [fmt(a.rep), fmt(b.rep), fmt(c.rep), fmt(ex(c.rep))])}
+      ${row('🚚 Chassis', [fmt(a.cha), fmt(b.cha), fmt(c.cha), fmt(ex(c.cha))])}
+      ${row(`First ${n} days`, [fmt(upTo(a, n)), fmt(upTo(b, n)), fmt(upTo(c, n)), '—'])}
+      ${row('Days worked', [`${a.days.size} / ${dim(m2)}`, `${b.days.size} / ${dim(m1)}`, `${c.days.size} / ${n}`, '—'])}
+      </tbody></table></div></div>`;
+  }
+  function drillHtml(p, s) {
+    const today = new Date(), ym = ymOf(today), m1 = prevYm(ym), n = Math.max(1, today.getDate() - (p.ch === 'ff' ? 1 : 0));
+    const cur = {}, prv = {};
+    for (const [k, d] of s.byDay) { const dn = Number(k.slice(8, 10)); if (dn > n) continue; const tgt = k.startsWith(ym) ? cur : k.startsWith(m1) ? prv : null; if (!tgt) continue; ['VC4', 'VC20', 'VC5+'].forEach((g) => { tgt[g] = (tgt[g] || 0) + d[g]; }); }
+    const items = ['VC4', 'VC20', 'VC5+'].map((g) => ({ g, d: (cur[g] || 0) - (prv[g] || 0), c: cur[g] || 0, p: prv[g] || 0 }));
+    const mx = Math.max(1, ...items.map((x) => Math.abs(x.d)));
+    const col = { VC4: '#7c3aed', VC20: '#fdba74', 'VC5+': '#c2410c' };
+    const months = []; let k = ym; for (let i = 0; i < 6; i++) { months.unshift(k); k = prevYm(k); }
+    const mv = months.map((m) => { const x = s.byYm.get(m) || {}; return { m, t: x.t || 0, a: x.VC4 || 0, b: x.VC20 || 0, c: x['VC5+'] || 0 }; });
+    const mm = Math.max(1, ...mv.map((x) => x.t));
+    return `<div class="mp-card"><div class="mp-ch"><span class="mp-ci">📈</span><b>Growth drill</b><span class="mp-cm">vs last month · same ${n} days</span></div>
+      ${items.map((x) => `<div class="mp-dr"><span class="mp-chip" data-g="${x.g === 'VC5+' ? 'v5' : x.g.toLowerCase()}">${x.g}</span><div class="mp-bar"><i style="width:${Math.max(3, Math.abs(x.d) * 100 / mx)}%;background:${x.d >= 0 ? '#16a34a' : '#dc2626'}"></i></div><b class="${x.d >= 0 ? 'up' : 'dn'}">${x.d > 0 ? '+' : ''}${fmt(x.d)}</b><small>${fmt(x.p)} → ${fmt(x.c)}</small></div>`).join('')}
+      <div class="mp-sub">Monthly trend · 6 months</div>
+      <div class="mp-mt">${mv.map((x) => `<div title="${mName(x.m)}: ${x.t} (VC4 ${x.a} · VC20 ${x.b} · VC5+ ${x.c})"><b>${fmt(x.t)}</b><div class="mp-mtb" style="height:${Math.max(3, x.t * 90 / mm)}px">${x.a ? `<i style="flex:${x.a};background:${col.VC4}"></i>` : ''}${x.b ? `<i style="flex:${x.b};background:${col.VC20}"></i>` : ''}${x.c ? `<i style="flex:${x.c};background:${col['VC5+']}"></i>` : ''}</div><small>${MON[Number(x.m.slice(5, 7)) - 1]}</small></div>`).join('')}</div></div>`;
+  }
+  function last7Html(s) {
+    const t = new Date(); const cells = [];
+    for (let i = 6; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i); const v = (s.byDay.get(keyOf(d)) || {}).t || 0; cells.push(`<div class="mp-l7${v ? ' on' : ''}${d.getDay() === 0 ? ' sun' : ''}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${pad(d.getDate())}</small><b>${fmt(v)}</b></div>`); }
+    return `<div class="mp-card"><div class="mp-ch"><span class="mp-ci">🗓️</span><b>Last 7 days</b><span class="mp-cm">tags per day</span></div><div class="mp-l7w">${cells.join('')}</div></div>`;
+  }
+  function timelineHtml(s, out) {
+    const ev = [];
+    [...s.byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 8).forEach(([k, d]) => ev.push({ k, t: `${fmt(d.t)} tag${d.t === 1 ? '' : 's'} issued`, x: ['VC4', 'VC20', 'VC5+'].filter((g) => d[g]).map((g) => `${g} ${d[g]}`).join(' · '), c: '#1e3a8a' }));
+    const box = out.querySelector('[data-msp-disp-box]');
+    const dsp = box && box.__disp && Array.isArray(box.__disp.recent) ? box.__disp.recent : [];
+    dsp.slice(0, 4).forEach((r) => { const dd = r.date ? new Date(r.date) : null; if (!dd || isNaN(dd)) return; ev.push({ k: keyOf(dd), t: `Stock dispatched · ${fmt(r.total)} tags`, x: Array.isArray(r.cls) ? r.cls.map((c) => `${c.cls || c.k || ''} ${c.n || c.qty || ''}`).join(' · ') : '', c: '#0f766e' }); });
+    ev.sort((a, b) => (a.k < b.k ? 1 : -1));
+    const lab = (k) => `${Number(k.slice(8, 10))} ${MON[Number(k.slice(5, 7)) - 1]}`;
+    return `<div class="mp-card"><div class="mp-ch"><span class="mp-ci">🕒</span><b>Timeline</b><span class="mp-cm">newest first</span></div>${ev.length ? `<div class="mp-tl">${ev.slice(0, 10).map((e) => `<div class="mp-te"><i style="background:${e.c}"></i><small>${lab(e.k)}</small><div><b>${esc(e.t)}</b>${e.x ? ` <span>${esc(e.x)}</span>` : ''}</div></div>`).join('')}</div>` : '<p class="dim small">Nothing yet.</p>'}</div>`;
+  }
+
+  /* ---------- layout ---------- */
+  const SECTIONS = [
+    ['status', 'Status', 'activity · address · stock at a glance'],
+    ['team', 'Team health & performance', 'TL team · click a box to see exactly which agents are in it'],
+    ['mix', 'Class mix', 'last month · this month · stock in hand · click = rows'],
+    ['summary', 'Agent summary', 'tap any number to open its rows'],
+    ['trend', 'Trend', 'day by day and month by month'],
+    ['dispatch', 'Dispatch & KYC', 'what was sent and how much is used'],
+    ['records', 'Records', 'address, requests, complaints, notes and history']
+  ];
+  function skeleton(out) {
+    let wrap = out.querySelector(':scope > .mp-new');
+    if (wrap) return wrap;
+    wrap = D.createElement('div'); wrap.className = 'mp-new';
+    wrap.innerHTML = SECTIONS.map(([k, t, s]) => `<section class="mp-sec" data-mp-sec="${k}"><div class="mp-lab"><span></span><b>${t}</b><small>${s}</small></div><div class="mp-body" data-mp-body="${k}"></div></section>`).join('');
+    const hero = out.querySelector(':scope > .msp-hero');
+    if (hero) hero.after(wrap); else out.prepend(wrap);
+    out.classList.add('mp-on');
+    return wrap;
+  }
+  const body = (wrap, k) => wrap.querySelector(`[data-mp-body="${k}"]`);
+  function put(slot, node) { if (!slot || !node || slot.contains(node)) return false; slot.replaceChildren(node); return true; }
+  function area(b, name, cls) { let a = b.querySelector(`:scope > [data-mp-area="${name}"]`); if (!a) { a = D.createElement('div'); a.dataset.mpArea = name; a.className = cls || ''; b.appendChild(a); } return a; }
+
+  let busy = false;
+  function layout(out) {
+    if (busy || !out || !out.isConnected) return;
+    if (!out.querySelector('.msp-hero')) return;
+    busy = true;
+    try {
+      const wrap = skeleton(out);
+      const p = who(out);
+      const rows = rowsFor(p), s = stats(rows);
+      const det = out.querySelector('#msp-det'), kpis = out.querySelector('#msp-kpis'), ext = out.querySelector('#msp-extras'), rank = out.querySelector('#msp-rank');
+      // header: the 6-number activity strip
+      const hero = out.querySelector('.msp-hero');
+      const tiles = det && det.querySelector('.pf-tiles');
+      if (hero && tiles) { let hs = hero.querySelector(':scope > .mp-hstrip'); if (!hs) { hs = D.createElement('div'); hs.className = 'mp-hstrip'; hero.appendChild(hs); } put(hs, tiles); }
+      // status
+      const sb = body(wrap, 'status');
+      const sig = JSON.stringify([p, rows.length, s.byDay.size, !!(det && det.querySelector('.msp-det-addr [data-addr-add]')), (out.querySelector('.msp-kpi.k1 > b') || {}).textContent || '', !!(out.querySelector('[data-msp-disp-box]') || {}).__disp]);
+      if (sb.dataset.sig !== sig) {
+        sb.dataset.sig = sig;
+        const keepGrid = sb.querySelector('.msp-det-grid');
+        sb.innerHTML = `<div class="mp-g-status">${statusHtml(p, s, out)}<div class="mp-alerts">${alertsHtml(p, s, out)}</div></div>`;
+        if (keepGrid) put(sb.querySelector('[data-mp-slot="detgrid"]'), keepGrid);
+        const tb = body(wrap, 'trend');
+        const tc = area(tb, 'calc', 'mp-g2');
+        tc.innerHTML = compareHtml(p, s) + drillHtml(p, s);
+        const t7 = area(tb, 'l7', '');
+        t7.innerHTML = last7Html(s);
+        const rb = body(wrap, 'records');
+        const tl = area(rb, 'timeline', 'mp-rec-tl');
+        tl.innerHTML = timelineHtml(s, out);
+      }
+      const grid = det && det.querySelector('.msp-det-grid');
+      if (grid) put(sb.querySelector('[data-mp-slot="detgrid"]'), grid);
+      // team (TL): the rest of the activity block (team boxes) + ranking
+      const tbd = body(wrap, 'team');
+      const pf = det && det.querySelector('.pf');
+      if (pf && pf.querySelector('.pf-minis, .pi-boxes')) put(area(tbd, 'pf', ''), pf);
+      if (rank && rank.firstElementChild) put(area(tbd, 'rank', ''), rank.firstElementChild);
+      wrap.querySelector('[data-mp-sec="team"]').hidden = !tbd.querySelector('[data-mp-area] > *');
+      // class mix + summary boxes (all channels, in order)
+      if (kpis) {
+        const donuts = [...kpis.querySelectorAll(':scope > .msp-donuts, :scope > .gs-grid3')];
+        const cards = [...kpis.querySelectorAll(':scope > .msp-kpi-card')];
+        const mb = area(body(wrap, 'mix'), 'donuts', 'mp-stack');
+        if (donuts.length) { mb.replaceChildren(...donuts); }
+        const sbx = area(body(wrap, 'summary'), 'cards', 'mp-stack');
+        if (cards.length) {
+          // the boxes that live in other sections now
+          const tr = area(body(wrap, 'trend'), 'iss', 'mp-stack');
+          const dp = area(body(wrap, 'dispatch'), 'boxes', 'mp-g-dsp');
+          const iss = [], dsp = [];
+          cards.forEach((c) => { c.querySelectorAll('.msp-iss-box').forEach((b) => iss.push(b)); c.querySelectorAll('.msp-disp-box').forEach((b) => dsp.push(b)); });
+          if (iss.length) tr.replaceChildren(...iss);
+          if (dsp.length) dp.replaceChildren(...dsp);
+          const calc = body(wrap, 'trend').querySelector('[data-mp-area="calc"]'), l7 = body(wrap, 'trend').querySelector('[data-mp-area="l7"]');
+          if (calc && tr.nextElementSibling !== calc) { body(wrap, 'trend').append(tr, calc, l7 || ''); }
+          sbx.replaceChildren(...cards);
+        }
+        wrap.querySelector('[data-mp-sec="mix"]').hidden = !mb.children.length;
+      }
+      // records: address + requests / complaints / notes + timeline
+      const rb = body(wrap, 'records');
+      const addr = det && det.querySelector('.msp-det-addr');
+      const ra = area(rb, 'addr', 'mp-card mp-addr');
+      if (addr) { ra.innerHTML = '<div class="mp-ch"><span class="mp-ci">📍</span><b>Address</b><span class="mp-cm">used on dispatch labels</span></div>'; ra.appendChild(addr); }
+      if (ext && ext.firstElementChild) put(area(rb, 'ext', 'mp-rec-ext'), ext.firstElementChild);
+      const tlA = rb.querySelector('[data-mp-area="timeline"]');
+      if (tlA) rb.appendChild(tlA);
+      try { if (FF.payslip && FF.payslip.fill) FF.payslip.fill(wrap); } catch { /* optional */ }
+    } catch (err) { console.warn('mspPage:', err && err.message); } finally { busy = false; }
+  }
+
+  // actions on the alert buttons
+  D.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-mp-act]'); if (!b) return;
+    const out = b.closest('.msp-in'); if (!out) return;
+    const a = b.dataset.mpAct;
+    if (a === 'addr') { const x = out.querySelector('[data-addr-add]'); if (x) x.click(); }
+    else if (a === 'stock') { const k1 = out.querySelector('.msp-kpi.k1'); if (k1) k1.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (a === 'req') location.hash = '#/tagRequest';
+    else if (a === 'wa') { const m = ((out.querySelector('.msp-det-grid') || {}).textContent || '').match(/[6-9]\d{9}/); if (m) window.open(`https://wa.me/91${m[0]}`, '_blank', 'noopener'); else if (FF.util && FF.util.toast) FF.util.toast('No mobile number saved for this agent', 'warn'); }
+  });
+
+  // run after every repaint of the profile (debounced)
+  let t = 0;
+  function schedule() { clearTimeout(t); t = setTimeout(() => { if (!onPage()) return; D.querySelectorAll('#main .msp-in').forEach(layout); }, 90); }
+  function boot() {
+    const main = D.getElementById('main'); if (!main) return;
+    new MutationObserver((list) => { if (!onPage() || busy) return; if (list.some((m) => !(m.target.closest && m.target.closest('.mp-new') && !m.target.closest('[data-mp-area="cards"], [data-mp-area="donuts"], [data-mp-area="iss"], [data-mp-area="boxes"], [data-mp-area="ext"], [data-mp-area="pf"], [data-mp-area="rank"], [data-mp-slot]')))) schedule(); }).observe(main, { childList: true, subtree: true });
+    window.addEventListener('hashchange', schedule);
+    try { window.addEventListener('ff:data-fresh', schedule); } catch { /* optional */ }
+    setInterval(() => { if (onPage() && !D.hidden) schedule(); }, 30000);
+    schedule();
+  }
+  if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', boot); else boot();
+  FF.mspPage = { layout, _who: who, _rows: rowsFor };
+})(window.FF = window.FF || {});
