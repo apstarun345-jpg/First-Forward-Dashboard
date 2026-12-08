@@ -1,0 +1,82 @@
+/* v3.125.755 — Master Search profile · new look (approved mockup "same boxes, new look").
+   Only the look changes: every box, number and click stays. Light theme only (dark keeps the old look). */
+html:not([data-theme="dark"]) .msp-in {
+  --mn-line: #e2e8f0; --mn-ink: #0f172a; --mn-mut: #64748b; --mn-navy: #1e3a8a; --mn-teal: #0f766e;
+}
+/* ── profile header (stays on top while scrolling) ── */
+html:not([data-theme="dark"]) .msp-in .msp-hero {
+  position: sticky; top: 64px; z-index: 30; background: linear-gradient(120deg, #f0fdf4, #fff 45%) !important;
+  border: 1px solid var(--mn-line) !important; border-radius: 18px !important; padding: 14px 18px !important;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .08) !important; gap: 14px !important; align-items: center !important;
+}
+html:not([data-theme="dark"]) .msp-in .msp-hero .ms-avatar { width: 58px !important; height: 58px !important; border-radius: 18px !important; font-size: 22px !important; font-weight: 800 !important; color: #fff !important; box-shadow: 0 8px 18px rgba(15, 118, 110, .25); }
+html:not([data-theme="dark"]) .msp-in .msp-hero .ms-avatar.gv { background: linear-gradient(135deg, #16a34a, #0f766e) !important; }
+html:not([data-theme="dark"]) .msp-in .msp-hero .ms-avatar.ff { background: linear-gradient(135deg, #2563eb, #1e3a8a) !important; }
+html:not([data-theme="dark"]) .msp-in .msp-hero-id > b { font-size: 24px !important; letter-spacing: -.01em; color: var(--mn-ink) !important; }
+html:not([data-theme="dark"]) .msp-in .msp-hero .msp-pill { border-radius: 999px !important; font-weight: 700 !important; }
+html:not([data-theme="dark"]) .msp-in .msp-hero-act .btn { border-radius: 10px !important; }
+html:not([data-theme="dark"]) .msp-in .msp-hero-act .btn.primary { background: var(--mn-navy) !important; border-color: var(--mn-navy) !important; color: #fff !important; }
+/* commission inside the header */
+.msp-hero-com { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; border-radius: 14px; background: #f0fdfa; border: 1px solid #99f6e4; min-width: 170px; max-width: 300px; }
+.msp-hero-com small { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mn-teal, #0f766e); }
+.msp-hero-com .gvc-val { font-size: 22px !important; font-weight: 800; color: #0f172a; line-height: 1.1; }
+.msp-hero-com .gvc-sub { font-style: normal; font-size: 11.5px !important; color: #475569; line-height: 1.35; }
+html.sr-msp-com #msp-kpis .gvc-box { display: none !important; }
+@media (max-width: 900px) { html:not([data-theme="dark"]) .msp-in .msp-hero { position: static; } .msp-hero-com { max-width: none; width: 100%; } }
+
+/* ── activity strip + details card ── */
+html:not([data-theme="dark"]) .msp-in .msp-det-card { border-radius: 18px !important; border: 1px solid var(--mn-line) !important; background: #fff !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .04) !important; }
+html:not([data-theme="dark"]) .msp-in .pf { border-radius: 16px !important; border: 1px solid var(--mn-line) !important; background: #fff !important; }
+html:not([data-theme="dark"]) .msp-in .pf-tiles { gap: 0 !important; border-top: 1px solid #eef2f7; }
+html:not([data-theme="dark"]) .msp-in .pf-t { background: #fff !important; border: 0 !important; border-right: 1px solid #eef2f7 !important; border-radius: 0 !important; box-shadow: none !important; padding: 12px 16px !important; }
+html:not([data-theme="dark"]) .msp-in .pf-t:last-child { border-right: 0 !important; }
+html:not([data-theme="dark"]) .msp-in .pf-t b, html:not([data-theme="dark"]) .msp-in .pf-t strong { font-size: 26px !important; font-weight: 800 !important; }
+
+/* ── the agent-summary boxes ── */
+html:not([data-theme="dark"]) .msp-in .msp-kpi-card { border-radius: 20px !important; border: 1px solid var(--mn-line) !important; background: #f8fafc !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni { gap: 14px !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi {
+  background: #fff !important; background-image: none !important; border: 1px solid var(--mn-line) !important; border-top: 3px solid var(--mn-teal) !important;
+  border-radius: 18px !important; padding: 16px 16px 14px !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .04) !important; transition: box-shadow .15s ease, transform .15s ease;
+}
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi:hover { box-shadow: 0 10px 24px rgba(15, 23, 42, .08) !important; transform: translateY(-1px); }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k13, html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k3 { border-top-color: #f97316 !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k2, html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k11 { border-top-color: var(--mn-navy) !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k8b, html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k0 { border-top-color: #16a34a !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k10 { border-top-color: #eab308 !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > small:first-child { font-size: 11.5px !important; letter-spacing: .06em !important; color: #334155 !important; margin-bottom: 4px; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > b { font-size: 32px !important; font-weight: 800 !important; line-height: 1.1; color: var(--mn-ink); font-variant-numeric: tabular-nums; }
+/* VC4 / VC20 / VC5+ tiles: tinted with a coloured top line (NPCI colours kept) */
+html body .msp-in .msp-kpi .rc-tiles { gap: 8px !important; }
+html body .msp-in .msp-kpi .rc-tile { border: 0 !important; border-top: 3px solid transparent !important; border-radius: 12px !important; padding: 8px 6px !important; transition: transform .12s ease; }
+html body .msp-in .msp-kpi .rc-tile:hover { transform: translateY(-2px); }
+html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] { background: #ede9fe !important; border-top-color: #7c3aed !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="vc20"] { background: #ccfbf1 !important; border-top-color: #0d9488 !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="v5"] { background: #ffedd5 !important; border-top-color: #f97316 !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] small, html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] b { color: #5b21b6 !important; text-shadow: none !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="vc20"] small, html body .msp-in .msp-kpi .rc-tile[data-g="vc20"] b { color: #115e59 !important; text-shadow: none !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="v5"] small, html body .msp-in .msp-kpi .rc-tile[data-g="v5"] b { color: #9a3412 !important; text-shadow: none !important; }
+html body .msp-in .msp-kpi .rc-tile[aria-expanded="true"] { box-shadow: 0 0 0 2px #0f172a inset !important; }
+/* Replacement / Chassis rows: a small table look */
+html body .msp-in .msp-kpi .rc-lab { font-size: 11px !important; color: #475569 !important; margin: 10px 0 4px !important; }
+html body .msp-in .msp-kpi .rc-row { gap: 0 !important; border: 1px solid #eef2f7; border-radius: 10px; overflow: hidden; }
+html body .msp-in .msp-kpi .rc-s { border-radius: 0 !important; padding: 5px 2px !important; background: #fff !important; border-right: 1px solid #f1f5f9; }
+html body .msp-in .msp-kpi .rc-s small, html body .msp-in .msp-kpi .rc-s b { color: #0f172a !important; }
+html body .msp-in .msp-kpi .rc-s small { color: #64748b !important; font-size: 10px !important; }
+html body .msp-in .msp-kpi .rc-s.rc-t.rep { background: #1e3a8a !important; } html body .msp-in .msp-kpi .rc-s.rc-t.cha { background: #9a3412 !important; }
+html body .msp-in .msp-kpi .rc-s.rc-t small, html body .msp-in .msp-kpi .rc-s.rc-t b { color: #fff !important; }
+/* stock class tiles (VC4 29 · VC5 2 …) */
+html:not([data-theme="dark"]) .msp-in .msp-kpi .msp-vcs .vc, html:not([data-theme="dark"]) .msp-in .msp-kpi .msp-cls-tile { border-radius: 12px !important; }
+
+/* ── donuts, dispatch, KYC, team health ── */
+html:not([data-theme="dark"]) .msp-in .gs-card, html:not([data-theme="dark"]) .msp-in .msp-ex-card, html:not([data-theme="dark"]) .msp-in .pi-chart-card { border-radius: 18px !important; border: 1px solid var(--mn-line) !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .04) !important; }
+html:not([data-theme="dark"]) .msp-in .msp-disp-box table thead th { background: #0f172a !important; color: #e2e8f0 !important; }
+html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !important; }
+
+/* ── 📊 Daily issuance: every date under its bar (vertical), class colours from the series ── */
+.msp-iss-box .vbars { padding-bottom: 46px !important; }
+.msp-iss-box .vcol-label { writing-mode: vertical-rl; transform: rotate(180deg); height: 42px !important; bottom: -46px !important; overflow: visible !important; visibility: visible !important; white-space: nowrap !important; font-size: 10px !important; line-height: 1 !important; }
+.msp-iss-box .vcol-label.lbl-hide { visibility: visible !important; }
+.msp-iss-chip.vc4 { background: #ede9fe !important; color: #5b21b6 !important; }
+.msp-iss-chip.vc20 { background: #ffedd5 !important; color: #c2410c !important; }
+.msp-iss-chip.vc5p { background: #fed7aa !important; color: #7c2d12 !important; }

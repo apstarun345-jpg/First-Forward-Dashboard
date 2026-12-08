@@ -3678,7 +3678,8 @@ FF.pages = FF.pages || {};
     const chart = FF.charts ? FF.charts.bars({
       labels: days.map((_, i) => String(i + 1)), tipLabels: days.map((_, i) => lab(i)), tips, height: 190, showValues: true, ym,
       // 🌈 v3.125.271 — roz ka bar class ke rang me: VC4 neela · VC20 halka orange · VC5+ gehra orange
-      series: [{ name: 'VC4', values: days.map((d) => d.vc4) }, { name: 'VC20', values: days.map((d) => d.vc20) }, { name: 'VC5+', values: days.map((d) => d.vc5p) }],
+      // v3.125.755 — owner's colours: VC4 NPCI violet · VC20 light orange · VC5+ dark orange
+      series: [{ name: 'VC4', values: days.map((d) => d.vc4), color: '#7c3aed', force: true }, { name: 'VC20', values: days.map((d) => d.vc20), color: '#fdba74', force: true }, { name: 'VC5+', values: days.map((d) => d.vc5p), color: '#c2410c', force: true }],
       legendAlways: true
     }) : '';
     const active = days.filter((d) => d.total > 0).length;

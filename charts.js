@@ -142,7 +142,7 @@ window.FF = window.FF || {};
   /** Vertical (stacked) bars. opts: { labels, series:[{name, values, color}], height, format, showValues, labelEvery, tips } */
   function bars(opts) {
     const { labels } = opts;
-    const series = opts.series.map((s, i) => ({ ...s, color: cc(s.name) || tc(s.color) || color(s.name, i) }));
+    const series = opts.series.map((s, i) => ({ ...s, color: (s.force && s.color) || cc(s.name) || tc(s.color) || color(s.name, i) }));   // s.force = use the given colour as is
     const totals = labels.map((_, i) => U.sum(series, (s) => s.values[i] || 0));
     const max = niceMax(Math.max(...totals, 0));
     const n = labels.length;

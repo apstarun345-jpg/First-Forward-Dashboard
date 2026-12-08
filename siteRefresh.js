@@ -221,6 +221,17 @@
     paintT();
   }
 
+  // ── Master Search · commission shown in the profile header (the box below is hidden, its live value is mirrored) ──
+  function mspCommission() {
+    if (route() !== 'masterSearch') { H.classList.remove('sr-msp-com'); return; }
+    const box = D.querySelector('#msp-kpis .gvc-box'), hero = D.querySelector('.msp-in .msp-hero');
+    if (!box || !hero) { H.classList.remove('sr-msp-com'); return; }
+    let slot = hero.querySelector('.msp-hero-com');
+    if (!slot) { slot = D.createElement('div'); slot.className = 'msp-hero-com'; slot.title = 'GV Master · latest commission (product ID)'; const act = hero.querySelector('.msp-hero-act'); if (act) hero.insertBefore(slot, act); else hero.appendChild(slot); }
+    const html = box.innerHTML;
+    if (slot.__h !== html) { slot.__h = html; slot.innerHTML = html; }
+    H.classList.add('sr-msp-com');
+  }
   // ── 9 · same instant search on every table ─────────────────────
   function tableSearch() {
     if (ORIGINAL.has(route())) return;
@@ -330,13 +341,13 @@
 
   FF.agentPanel = { open: (name, o) => openPanel({ name, id: '', ch: '', k: '', ...(o || {}) }, '') };
 
-  function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); }
+  function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); mspCommission(); }
   function boot() {
     tick(); countVisit();
     let n = 0; const iv = setInterval(() => { tick(); if (++n > 20) clearInterval(iv); }, 1000);
     window.addEventListener('hashchange', () => { countVisit(); setTimeout(tick, 300); });
     const main = D.getElementById('main');
-    if (main) new MutationObserver(() => { clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); }, 250); }).observe(main, { childList: true, subtree: true });
+    if (main) new MutationObserver(() => { clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); mspCommission(); }, 250); }).observe(main, { childList: true, subtree: true });
     setInterval(() => { if (route() === 'home' && !D.hidden) home(); }, 60e3);
   }
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', boot); else boot();
