@@ -192,7 +192,11 @@
       paintBar();
     });
   }
+  // ↩ v3.125.752 — Home and GV & FF Tag Issued are back to their earlier look (owner's choice): the 4-number strip,
+  //   folding bars, compact class cards and table search are switched off on these two pages.
+  const ORIGINAL = new Set(['home', 'tagIssued']);
   function home() {
+    if (ORIGINAL.has('home')) return;
     if (route() !== 'home') return;
     const root = D.querySelector('#main .page-home'); if (!root) return;
     homeKpis(root).catch(() => {});
@@ -201,6 +205,8 @@
 
   // ── 6 · Tag Issued: class cards as a compact chip row ─────────
   function tagIssued() {
+    H.classList.remove('sr-tix-compact');
+    if (ORIGINAL.has('tagIssued')) return;
     if (route() !== 'tagIssued') return;
     const grid = D.querySelector('#main .tix-grid'); if (!grid) return;
     const compact = LS.get('ff_tix_compact', true);
@@ -217,6 +223,7 @@
 
   // ── 9 · same instant search on every table ─────────────────────
   function tableSearch() {
+    if (ORIGINAL.has(route())) return;
     D.querySelectorAll('#main .table-tools').forEach((tb) => {
       if (tb.querySelector('.sr-tf')) return;
       const wrap = tb.closest('.table-wrap'); const table = wrap && wrap.querySelector('table'); if (!table || !table.tBodies[0]) return;
