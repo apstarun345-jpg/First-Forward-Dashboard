@@ -165,14 +165,14 @@
     const f = detFields(out);
     const status = f.status || '';
     const kc = out.querySelector('.msp-kpi-card .card-right');
-    const prio = kc ? ((kc.textContent || '').match(/\b(High|Medium|Low|Urgent)\b/) || [])[1] : '';
+    const prio = kc ? ([...kc.querySelectorAll('.badge')].map((b) => (b.textContent || '').trim()).find((t) => /^(High|Medium|Low|Urgent)$/i.test(t)) || '') : '';
     const gv = out.querySelector('.msp-in .msp-kpi.gvc-box .gvc-val') || out.querySelector('.msp-kpi.gvc-box .gvc-val');
     const com = gv ? (gv.textContent || '').trim() : '';
     const mob = ((f.mobile || f['tl mobile'] || f['agent mobile'] || '').match(/[6-9]\d{9}/) || [])[0] || '';
     const id = f['agent id'] || f['tl id'] || p.id || '';
     const tl = p.isTl ? '' : (f['tl name'] || '');
-    const la = [...out.querySelectorAll('.msp-det-grid > *')].map((x) => x.innerText || x.textContent || '').find((t) => /last activation/i.test(t));
-    const laTxt = la ? la.replace(/last activation/i, '').split(/\n+/).map((x) => x.replace(/^[^A-Za-z0-9]+/, '').trim()).filter(Boolean).join(' · ') : '';
+    const laEl = [...out.querySelectorAll('.msp-det-grid > *')].find((x) => /last activation/i.test(x.textContent || ''));
+    const laTxt = laEl ? [...laEl.children].filter((c) => !/last activation/i.test(c.textContent || '')).map((c) => (c.textContent || '').trim()).filter(Boolean).join(' · ') : '';
     const chip = (t, cls) => (t ? `<span class="mpx-hc ${cls || ''}">${esc(t)}</span>` : '');
     const range = D.getElementById('master-search-range');
     return `<div class="mpx-hn"><b>${esc(p.name)}</b>${chip(p.ch === 'gv' ? 'GV Partner' : 'First Forward', p.ch === 'gv' ? 'gv' : 'ff')}${chip(p.isTl ? 'TL' : 'Agent')}${status ? chip(status.replace(/^[^A-Za-z0-9]+/, ''), /inactive|no mtd/i.test(status) ? 'warn' : 'ok') : ''}${prio ? chip(`Priority ${prio}`, prio === 'High' || prio === 'Urgent' ? 'bad' : 'ok') : ''}${com && !/loading|…/.test(com) ? chip(`💸 ${com} VC4`, 'com') : ''}</div>
