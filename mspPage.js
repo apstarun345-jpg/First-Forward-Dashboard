@@ -92,7 +92,10 @@
       ? ['📉', pct !== null && pct < 0 ? 'Slow this month' : `${ago} days without a tag`, `${fmt(cur)} tags in ${n} days vs ${fmt(prev)} last month same days${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct}%)` : ''}`, 'bad', 'wa', 'WhatsApp reminder']
       : ['📈', 'Doing well', `${fmt(cur)} tags in ${n} days vs ${fmt(prev)} last month same days${pct !== null ? ` (+${pct}%)` : ''}`, 'ok', '', ''];
     const addrMissing = !!out.querySelector('.msp-det-addr [data-addr-add]') || /address not found/i.test((out.querySelector('.msp-det-addr') || {}).textContent || '');
-    const out2 = addrMissing ? ['📍', 'Address not found', 'needed for the dispatch label', 'warn', 'addr', '+ Add address'] : ['📍', 'Address saved', 'ready for dispatch labels', 'ok', '', ''];
+    const addrTxt = ((out.querySelector('.msp-det-addr') || {}).textContent || '');
+    const addrWait = /searching/i.test(addrTxt), addrNone = !out.querySelector('.msp-det-addr');
+    const out2 = addrMissing ? ['📍', 'Address not found', 'needed for the dispatch label', 'warn', 'addr', '+ Add address']
+      : addrWait ? ['📍', 'Checking address…', 'looking in Agents Address', 'ok', '', ''] : addrNone ? ['📍', 'Address', 'see Agents Address', 'ok', 'addrbook', 'Open'] : ['📍', 'Address saved', 'ready for dispatch labels', 'ok', '', ''];
     const k1 = out.querySelector('.msp-kpi.k1');
     const k1b = k1 && k1.querySelector(':scope > b'); const stock = k1b ? Number((((k1b.firstChild && k1b.firstChild.textContent) || k1b.textContent || '').match(/[\d,]+/) || ['0'])[0].replace(/,/g, '')) || 0 : null;
     const dm = k1 ? ((k1.textContent || '').match(/~\s*([\d,]+)\s*days/) || [])[1] : '';
@@ -192,7 +195,7 @@
       if (hero && tiles) { let hs = hero.querySelector(':scope > .mpx-hstrip'); if (!hs) { hs = D.createElement('div'); hs.className = 'mpx-hstrip'; hero.appendChild(hs); } put(hs, tiles); }
       // status
       const sb = body(wrap, 'status');
-      const sig = JSON.stringify([p, rows.length, s.byDay.size, !!(det && det.querySelector('.msp-det-addr [data-addr-add]')), (out.querySelector('.msp-kpi.k1 > b') || {}).textContent || '', !!(out.querySelector('[data-msp-disp-box]') || {}).__disp]);
+      const sig = JSON.stringify([p, rows.length, s.byDay.size, ((out.querySelector('.msp-det-addr') || {}).textContent || '').slice(0, 40), (out.querySelector('.msp-kpi.k1 > b') || {}).textContent || '', !!(out.querySelector('[data-msp-disp-box]') || {}).__disp]);
       if (sb.dataset.sig !== sig) {
         sb.dataset.sig = sig;
         const keepGrid = sb.querySelector('.msp-det-grid');
@@ -256,6 +259,7 @@
     if (a === 'addr') { const x = out.querySelector('[data-addr-add]'); if (x) x.click(); }
     else if (a === 'stock') { const k1 = out.querySelector('.msp-kpi.k1'); if (k1) k1.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (a === 'req') location.hash = '#/tagRequest';
+    else if (a === 'addrbook') location.hash = '#/addressBook';
     else if (a === 'wa') { const m = ((out.querySelector('.msp-det-grid') || {}).textContent || '').match(/[6-9]\d{9}/); if (m) window.open(`https://wa.me/91${m[0]}`, '_blank', 'noopener'); else if (FF.util && FF.util.toast) FF.util.toast('No mobile number saved for this agent', 'warn'); }
   });
 
