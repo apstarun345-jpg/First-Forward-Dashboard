@@ -87,7 +87,9 @@ FF.pages = FF.pages || {};
     const tl = clean(tlName);
     if (kind === 'ff-agent' || kind === 'gv-agent') {
       const info = tlInfoOf(idx, kind, tl);
-      if (info.direct) { p.direct = true; p.directLabel = info.label; }
+      // v3.125.778 — a real TL on any row wins: one blank-TL row must not turn a TL's agent into a "Direct Agent"
+      if (tl && tlInfoOf(idx, 'tl', tl).real && !info.direct) { p.realTl = true; p.direct = false; p.directLabel = ''; }
+      else if (info.direct && !p.realTl) { p.direct = true; p.directLabel = info.label; }
     }
     if (tl && !(p.direct && !tlInfoOf(idx, 'tl', tl).real)) p.tlSet.add(tl);
     const c = clean(cls);
@@ -2814,7 +2816,7 @@ FF.pages = FF.pages || {};
           const actBadge = li ? `<span class="opa-badge act ${tone}"><i></i>${li.days === 0 ? 'Active today' : li.days === 1 ? 'Active yesterday' : `${li.days} days ago`}${li.days >= 15 ? ' · inactive' : ''}</span>` : (q && q.lastActive ? `<span class="opa-badge">Last active ${esc(q.lastActive)}</span>` : '');
           const actTile = li ? `<div class="opa-s msp-det-act ${tone}"><small>🕒 Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}</b><em>${li.days === 0 ? 'today' : li.days === 1 ? 'yesterday' : `${li.days} days ago`} · ${esc(U.fmt(li.qty))} tags</em></div>` : '';
           const growth = prInfo.growth ? `<div class="opa-s opa-g"><small>Growth</small>${prInfo.growth}</div>` : '';
-          const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? (pp.directLabel || 'Direct') : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
+          const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? 'Direct Agent (APS)' : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
           const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>`;
           const newTag = !tlKind ? `<span class="new-agent-slot" data-new-agent="${ch}|${esc(pp.sub || '')}|${esc(String(pp.name || '').replace(/\|/g, ' '))}">${FF.newAgentTag ? FF.newAgentTag.html(ch, pp.sub, pp.name) : ''}</span>` : '';
           return `<div class="msp-det-card opa ${ch}">
