@@ -2727,9 +2727,15 @@ async function gvMasterRawTodayFallback(settings, resolved, day, force) {
   }
   throw lastErr || new Error('GV Master raw today fallback failed');
 }
-async function todayFeed(force) {
+async function todayFeed(force, bg) {
   const ttl = 45e3; // 45s — "live" rehne ke liye chhota TTL, aur Google par load bhi kam
   if (!force && todayFeedCache.body && Date.now() - todayFeedCache.at < ttl) return { ...todayFeedCache.body, cached: true };
+  // ⚡ v3.125.752 — stale-while-revalidate: up to 15 min old feed is returned at once (pages open without waiting ~1.6 s
+  //   for Google); a fresh feed is built in the background and the next poll (45 s) shows it.
+  if (!force && !bg && todayFeedCache.body && Date.now() - todayFeedCache.at < 15 * 60e3) {
+    if (!todayFeedCache.promise) todayFeed(false, true).catch(() => null);
+    return { ...todayFeedCache.body, cached: true, stale: true };
+  }
   if (todayFeedCache.promise) return todayFeedCache.promise;
   const generation = liveFeedGeneration;
   const job = (async () => {
