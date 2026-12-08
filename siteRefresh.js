@@ -232,6 +232,64 @@
     if (slot.__h !== html) { slot.__h = html; slot.innerHTML = html; }
     H.classList.add('sr-msp-com');
   }
+
+  // ── 11 · Master Search: horizontal "Last dispatch" strip, section headings, timeline (v3.125.781) ──
+  function mspLayout() {
+    if (route() !== 'masterSearch') return;
+    const root = D.querySelector('.msp-in'); if (!root) return;
+    const box = root.querySelector('.msp-kpi.msp-disp-box:not(.msp-kyc-box)');
+    if (box) {
+      const sub = box.querySelector('.msp-disp-sub'), tb = sub && sub.querySelector('table.dtb');
+      if (sub && tb && !sub.querySelector('.dh-strip')) {
+        const groups = []; let g = null;
+        tb.querySelectorAll('tbody tr').forEach((tr) => {
+          const dt = tr.querySelector('td.dt');
+          if (dt) { g = { date: (dt.querySelector('b') || {}).textContent || '', ago: (dt.querySelector('small') || {}).textContent || '', rows: [], total: null }; groups.push(g); }
+          if (!g) return;
+          const tds = tr.querySelectorAll('td'); const cells = [...tds].filter((t) => !t.classList.contains('dt'));
+          if (tr.classList.contains('t')) g.total = cells.map((c) => c.textContent.trim());
+          else g.rows.push(cells.map((c) => c.cloneNode(true)));
+        });
+        if (groups.length) {
+          const strip = D.createElement('div'); strip.className = 'dh-strip';
+          groups.forEach((gr) => {
+            const t = gr.total || [];
+            const card = D.createElement('div'); card.className = 'dh-card';
+            card.innerHTML = '<div class="dh-h"><b></b><small></small></div><div class="dh-t"></div><div class="dh-th"><span>Class</span><span>Sent</span><span>Used</span><span>Left</span></div>';
+            card.querySelector('.dh-h b').textContent = gr.date; card.querySelector('.dh-h small').textContent = gr.ago;
+            card.querySelector('.dh-t').innerHTML = t.length ? `<i>${t[1] || ''} sent</i><i class="u">${t[2] || ''} used</i><i class="l">${t[3] || ''} left</i>` : '';
+            gr.rows.forEach((cells) => { const row = D.createElement('div'); row.className = 'dh-r'; cells.forEach((c) => { const sp = D.createElement('span'); while (c.firstChild) sp.appendChild(c.firstChild); sp.className = c.className; row.appendChild(sp); }); card.appendChild(row); });
+            strip.appendChild(card);
+          });
+          sub.insertBefore(strip, sub.firstChild);
+        }
+      }
+    }
+    const grid = root.querySelector('.msp-kpis.msp-uni');
+    if (grid && box && !grid.querySelector('.msp-sec-h')) {
+      const h = D.createElement('div'); h.className = 'msp-sec-h'; h.innerHTML = '<i></i><b>Dispatch &amp; KYC</b><span>what was sent and how much is used</span>';
+      grid.insertBefore(h, box);
+    }
+    const ex = root.querySelector('#msp-extras');
+    if (ex && !ex.querySelector('.msp-sec-h') && ex.querySelector('.msp-ex-grid')) {
+      const h = D.createElement('div'); h.className = 'msp-sec-h'; h.innerHTML = '<i></i><b>Records</b><span>address, requests, complaints and history</span>';
+      ex.insertBefore(h, ex.firstChild);
+    }
+    const eg = root.querySelector('#msp-extras .msp-ex-grid');
+    if (eg && !eg.querySelector('.msp-tl') && box) {
+      const ev = [];
+      box.querySelectorAll('.dh-card').forEach((c) => { const t = c.querySelector('.dh-t'); ev.push({ d: c.querySelector('.dh-h b').textContent, t: 'Stock dispatched', x: t ? (t.querySelector('i') || {}).textContent || '' : '', c: 'disp' }); });
+      const req = eg.querySelector('.msp-ex-pan.req');
+      if (req) req.querySelectorAll('tbody tr').forEach((tr) => { const tds = [...tr.querySelectorAll('td')].map((x) => x.textContent.trim()); if (tds.length >= 2) ev.push({ d: tds[0], t: 'Request', x: tds.slice(1).join(' · '), c: 'req' }); });
+      if (ev.length) {
+        const pan = D.createElement('div'); pan.className = 'msp-ex-pan msp-tl';
+        pan.innerHTML = '<div class="msp-tl-h"><b>Timeline</b><small>dispatch and requests · newest first</small></div><ul></ul>';
+        const ul = pan.querySelector('ul');
+        ev.slice(0, 8).forEach((e) => { const li = D.createElement('li'); li.className = e.c; li.innerHTML = '<span></span><small></small><b></b><em></em>'; li.children[1].textContent = e.d; li.children[2].textContent = e.t; li.children[3].textContent = e.x; ul.appendChild(li); });
+        eg.appendChild(pan);
+      }
+    }
+  }
   // ── 9 · same instant search on every table ─────────────────────
   function tableSearch() {
     if (ORIGINAL.has(route())) return;
@@ -341,13 +399,13 @@
 
   FF.agentPanel = { open: (name, o) => openPanel({ name, id: '', ch: '', k: '', ...(o || {}) }, '') };
 
-  function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); mspCommission(); }
+  function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); mspCommission(); mspLayout(); }
   function boot() {
     tick(); countVisit();
     let n = 0; const iv = setInterval(() => { tick(); if (++n > 20) clearInterval(iv); }, 1000);
     window.addEventListener('hashchange', () => { countVisit(); setTimeout(tick, 300); });
     const main = D.getElementById('main');
-    if (main) new MutationObserver(() => { clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); mspCommission(); }, 250); }).observe(main, { childList: true, subtree: true });
+    if (main) new MutationObserver(() => { clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); mspCommission(); mspLayout(); }, 250); }).observe(main, { childList: true, subtree: true });
     setInterval(() => { if (route() === 'home' && !D.hidden) home(); }, 60e3);
   }
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', boot); else boot();
