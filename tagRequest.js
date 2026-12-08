@@ -2384,12 +2384,15 @@ body.colorful .from-hdr { color: #166534; }
   const grandTotal = () => state.rows.reduce((s, r) => s + rowTotal(r), 0);
   const filledCount = () => state.rows.filter(rowHasContent).length;
   const WIZ_LABELS = ['Employee', 'Agents', 'Review'];
+  // 📄 v3.125.749 — one-page form (default): all three parts visible together; "Step-by-step" switch keeps the old wizard.
+  const onePage = () => { try { return localStorage.getItem('ff_tr_onepage') !== '0'; } catch { return true; } };
   function wizHeadHtml(step) {
+    if (onePage()) return `<div class="tr-one-head"><span><b>1</b> Who &amp; what</span><i>›</i><span><b>2</b> Agents</span><i>›</i><span><b>3</b> Check &amp; send</span><button type="button" class="btn small tr-one-sw" data-tr-onepage="0" title="Show the form one step at a time">Step-by-step view</button></div>`;
     const seg = WIZ_LABELS.map((l, i) => {
       const n = i + 1, st = n < step ? 'done' : n === step ? 'active' : '';
       return `<button type="button" class="tr-wz-step ${st}" data-step="${n}" data-tr-goto="${n}" ${n > step ? 'disabled' : ''} aria-current="${n === step ? 'step' : 'false'}"><span class="tr-wz-dot">${n < step ? '✓' : n}</span><span class="tr-wz-lbl">${l}</span></button>`;
     }).join('');
-    return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-top"><span>Step <b>${step}</b> of 3 · <b>${WIZ_LABELS[step - 1]}</b></span><span class="tr-wiz-pct">${Math.round(((step - 1) / 3) * 100)}% done</span></div><div class="tr-wiz-steps">${seg}</div></div>`;
+    return `<div class="tr-form-stepper" role="navigation" aria-label="Form progress"><div class="tr-wiz-top"><span>Step <b>${step}</b> of 3 · <b>${WIZ_LABELS[step - 1]}</b></span><span class="tr-wiz-pct">${Math.round(((step - 1) / 3) * 100)}% done <button type="button" class="btn small tr-one-sw" data-tr-onepage="1">One-page view</button></span></div><div class="tr-wiz-steps">${seg}</div></div>`;
   }
   function draftBannerHtml(step) {
     if (!state.draftAt || step === 3) return '';
@@ -2410,6 +2413,7 @@ body.colorful .from-hdr { color: #166534; }
       ${agents || '<p class="dim">No agent added yet — go back and add at least one agent.</p>'}</div></section>`;
   }
   function goStep(n, scroll = true) {
+    if (onePage()) { const pane = rootEl && rootEl.querySelector(`[data-tr-step="${Math.min(3, Math.max(1, n))}"]`); if (pane && pane.scrollIntoView) pane.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     state.step = Math.min(3, Math.max(1, n));
     renderForm();
     if (scroll) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* optional */ } }
@@ -2430,11 +2434,12 @@ body.colorful .from-hdr { color: #166534; }
     if (!body) return;
     const cfg = formCfg();
     const busy = state.busy === 'send';
-    const step = Math.min(3, Math.max(1, Number(state.step) || 1));
+    const one = onePage();
+    const step = one ? 3 : Math.min(3, Math.max(1, Number(state.step) || 1));
     body.innerHTML = `
       ${wizHeadHtml(step)}
       ${draftBannerHtml(step)}
-      <div class="tr-wiz s${step}" data-tr-wiz>
+      <div class="tr-wiz s${step}${one ? ' tr-one' : ''}" data-tr-wiz>
         <div class="tr-wiz-pane" data-tr-step="1">
           ${employeeCardHtml()}
           <section class="card tr-items-card" id="tr-items-card"><div class="card-head"><h3>📦 What do you need?</h3><div class="card-right dim">Select one or more items</div></div>
@@ -2457,7 +2462,7 @@ body.colorful .from-hdr { color: #166534; }
             </div></section>
         </div>
         <div class="tr-wiz-pane" data-tr-step="3">
-          ${reviewHtml()}
+          <div data-tr-review>${reviewHtml()}</div>
           <section class="card tr-ship-card"><div class="card-head"><h3>🚚 Delivery options</h3><div class="card-right dim">Optional</div></div>
             <div class="card-body"><div class="tr-form-extra">
               ${cfg.askCourier === false ? '' : `<label class="field"><span class="dim small">🚚 Courier (optional — printed on the label)</span>
@@ -2470,7 +2475,7 @@ body.colorful .from-hdr { color: #166534; }
       </div>
       ${dupWarningHtml()}
       <div class="tr-submit-bar tr-wiz-bar">
-        ${step > 1 ? '<button type="button" class="btn tr-wiz-back" data-tr-act="back">← Back</button>' : ''}
+        ${step > 1 && !one ? '<button type="button" class="btn tr-wiz-back" data-tr-act="back">← Back</button>' : ''}
         <div class="tr-submit-sum"><b data-tr-total2>${fmt(isFastag() ? grandTotal() : 0)}</b> ${isFastag() ? 'tags' : 'FASTags'} · <b data-tr-filled>${fmt(filledCount())}</b> agent</div>
         ${step < 3
           ? `<button type="button" class="btn primary tr-wiz-next" data-tr-act="next">Next: ${step === 1 ? 'Add agents' : 'Review'} →</button>`
@@ -2481,6 +2486,12 @@ body.colorful .from-hdr { color: #166534; }
     bindStockBoard(rootEl);
     bindFormGlobal();
     updateStepper();
+    body.querySelectorAll('[data-tr-onepage]').forEach((b) => { b.onclick = () => { try { localStorage.setItem('ff_tr_onepage', b.dataset.trOnepage); } catch { /* private */ } state.step = 1; renderForm(); }; });
+    if (one && !body.__trRv) {   // review box follows what is typed (no re-render of the inputs)
+      body.__trRv = true;
+      const upd = () => { clearTimeout(body.__trRvT); body.__trRvT = setTimeout(() => { const rv = body.querySelector('[data-tr-review]'); if (rv && onePage()) rv.innerHTML = reviewHtml(); }, 350); };
+      body.addEventListener('input', upd); body.addEventListener('change', upd); body.addEventListener('click', upd);
+    }
   }
   /** Index aane par sirf meta + hints update (typing ke beech focus na toote). */
   function refreshFormMeta() {

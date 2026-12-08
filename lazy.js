@@ -205,7 +205,11 @@ window.FF = window.FF || {};
       }
     } catch { /* optional */ }
     if (dev.saveData) return;                                   // data-saver / 2G → kuch bhi background me mat kheecho
-    const list = dev.coarse ? (dev.lowEnd ? [] : WARM_TOUCH) : WARM;
+    // 📌 v3.125.749 — pinned sidebar pages warm first (Master Search, Address …), then the usual list.
+    let pinned = []; try { pinned = JSON.parse(localStorage.getItem('ff_nav_pins_v1') || 'null') || Object.entries(JSON.parse(localStorage.getItem('ff_nav_visits_v1') || '{}')).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 5); } catch { pinned = []; }
+    pinned = ['masterSearch', ...pinned].filter((k, i, a) => typeof k === 'string' && a.indexOf(k) === i && k !== 'home');
+    const base0 = dev.coarse ? (dev.lowEnd ? [] : WARM_TOUCH) : WARM;
+    const list = dev.coarse && dev.lowEnd ? [] : [...pinned.slice(0, dev.coarse ? 2 : 5), ...base0].filter((k, i, a) => a.indexOf(k) === i);
     if (!list.length) return;
     const startDelay = dev.coarse ? 25000 : 6000;               // phone par pehle data + scroll smooth, phir warm
     const gap = dev.coarse ? 1500 : 350;

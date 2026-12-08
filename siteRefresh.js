@@ -131,11 +131,192 @@
   let navObs = null;
   function watchNav() { const nav = D.getElementById('nav'); if (!nav || navObs) return; navObs = new MutationObserver(() => { clearTimeout(watchNav.t); watchNav.t = setTimeout(sidebar, 120); }); navObs.observe(nav, { childList: true, subtree: true }); }
 
-  function tick() { moveDock(); buildHub(); sidebar(); watchNav(); }
+
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => { try { return (Number(n) || 0).toLocaleString('en-IN'); } catch { return String(n); } };
+  const route = () => (location.hash.match(/^#\/?([^?/]+)/) || [])[1] || 'home';
+  const isAdmin = () => { try { return !!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin()); } catch { return false; } };
+  const can = (k) => { try { return !!(FF.auth && FF.auth.can && FF.auth.can(k)); } catch { return false; } };
+
+  // ── 5 · Home: 4 big numbers + sections that fold open ─────────
+  const FOLD = 'ff_home_fold_v1';
+  const HOME_SEC = { 'home-todo': ["Today's work", false], 'home-robot-feed': ['Robot updates', true], 'home-stats': ['Quick stats', true], 'home-gv-live': ['GV · today live', true], 'home-month': ['This month · KPI cards', true], 'home-overview': ['This month vs last month', true], 'home-target-achievement': ['Target achievement', true], 'home-pulse': ['Management pulse', true], 'home-charts': ['Issuance mix · date-wise', true], 'home-stock': ['Stock · FF vs GV', true], 'home-stock-map': ['Stock mapping', true], 'home-freshness': ['Sheets — last data update', true] };
+  let reqCache = { at: 0, n: null, old: 0, busy: false };
+  async function pendingReq() {
+    if (!can('tagRequest')) return null;
+    if (Date.now() - reqCache.at < 5 * 60e3 || reqCache.busy) return reqCache;
+    reqCache.busy = true;
+    try { const d = await FF.auth.api('/api/tag-requests'); const pend = (d.requests || []).filter((r) => r.status === 'pending'); reqCache = { at: Date.now(), n: pend.length, old: pend.filter((r) => Date.now() - Date.parse(r.at || r.updatedAt || 0) > 864e5).length, busy: false }; } catch { reqCache.busy = false; }
+    return reqCache;
+  }
+  async function homeKpis(root) {
+    let box = D.getElementById('sr-kpis');
+    const hero = root.querySelector(':scope > .home-hero');
+    if (!hero) return;
+    if (!box) { box = D.createElement('div'); box.id = 'sr-kpis'; box.innerHTML = '<div class="sr-k sk"></div><div class="sr-k sk"></div><div class="sr-k sk"></div><div class="sr-k sk"></div>'; }
+    if (box.previousElementSibling !== hero) hero.after(box);
+    let daily = [];
+    try { daily = (FF.store && FF.store.get && FF.store.get('daily')) || []; if (!daily.length && FF.store && FF.store.need) daily = await FF.store.need('daily'); } catch { daily = []; }
+    const U = FF.util || {};
+    const now = new Date(), today = U.dateKey ? U.dateKey(now) : now.toISOString().slice(0, 10);
+    const ym = U.reportYm ? U.reportYm() : today.slice(0, 7);
+    const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1), pym = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
+    const dom = Number(today.slice(8, 10));
+    let ff = 0, gv = 0, mtd = 0, pmtd = 0;
+    (daily || []).forEach((r) => { const n = Number(r.n) || 0; if (r.key === today) { if (r.channel === 'GV Partner') gv += n; else ff += n; } if (r.ym === ym) mtd += n; else if (r.ym === pym && Number(String(r.key || '').slice(8, 10)) <= dom) pmtd += n; });
+    let disp = null; try { const c = FF.smartCenter && FF.smartCenter.dispatchCounts && FF.smartCenter.dispatchCounts(); if (c) disp = { hi: c.gv.direct.High + c.gv.tl.High + c.ff.direct.High + c.ff.tl.High, md: c.gv.direct.Medium + c.gv.tl.Medium + c.ff.direct.Medium + c.ff.tl.Medium }; } catch { disp = null; }
+    const rq = await pendingReq();
+    const g = pmtd ? Math.round((mtd - pmtd) * 100 / pmtd) : null;
+    const card = (cls, label, val, sub, href) => `<${href ? `a href="${href}"` : 'div'} class="sr-k ${cls}"><span class="sr-kl">${label}</span><b class="sr-kv">${val}</b><small>${sub}</small></${href ? 'a' : 'div'}>`;
+    if (!daily.length && !box.dataset.ok) return;   // keep skeleton — never flash 0 while data is coming
+    box.dataset.ok = '1';
+    const html = card('k1', 'Tags today', fmt(ff + gv), `FF ${fmt(ff)} · GV ${fmt(gv)}`, '#/tagIssued')
+      + card('k2', 'This month', fmt(mtd), g === null ? 'month to date' : `<span class="${g >= 0 ? 'up' : 'dn'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g)}%</span> vs last month same days`, '#/tagIssued')
+      + (rq && rq.n != null ? card('k3', 'Requests pending', fmt(rq.n), rq.old ? `${rq.old} waiting over 24 h` : rq.n ? 'waiting for approval' : 'all handled', '#/tagRequest') : card('k3', 'Requests pending', '—', 'no access', ''))
+      + (disp ? card('k4', 'Dispatch due', fmt(disp.hi), `High priority · ${fmt(disp.md)} medium`, can('dispatchPlan') ? '#/dispatchPlan?reset=1&priority=High' : '') : card('k4', 'Dispatch due', '…', 'waiting for stock data', ''));
+    if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
+  }
+  function homeFold(root) {
+    const st = LS.get(FOLD, {});
+    Object.entries(HOME_SEC).forEach(([id, [title, defFold]]) => {
+      const sec = D.getElementById(id); if (!sec || sec.parentNode !== root) return;
+      let bar = sec.previousElementSibling && sec.previousElementSibling.classList.contains('sr-fbar') ? sec.previousElementSibling : null;
+      const has = sec.offsetHeight > 0 || sec.dataset.srf === '1';
+      if (!bar) { bar = D.createElement('button'); bar.type = 'button'; bar.className = 'sr-fbar'; bar.dataset.for = id; sec.before(bar); bar.onclick = () => { const f = sec.dataset.srf !== '1'; sec.dataset.srf = f ? '1' : '0'; const s2 = LS.get(FOLD, {}); s2[id] = f; LS.set(FOLD, s2); paintBar(); if (!f) window.dispatchEvent(new Event('resize')); }; }
+      const folded = st[id] != null ? !!st[id] : defFold;
+      if (!bar.dataset.init) { bar.dataset.init = '1'; sec.dataset.srf = folded ? '1' : '0'; }
+      const h = sec.querySelector('h3, h2');
+      const name = (h ? h.textContent.replace(/\s+/g, ' ').trim() : '') || title;
+      const paintBar = () => { const f = sec.dataset.srf === '1'; bar.classList.toggle('open', !f); bar.setAttribute('aria-expanded', f ? 'false' : 'true'); const hh = `<span class="sr-fc">${f ? '▸' : '▾'}</span><b>${esc(name.slice(0, 70))}</b><span class="sr-fs">${f ? 'Open' : 'Close'}</span>`; if (bar.__h !== hh) { bar.__h = hh; bar.innerHTML = hh; } };
+      const hid = !sec.innerHTML.trim(); if (bar.hidden !== hid) bar.hidden = hid;
+      paintBar();
+    });
+  }
+  function home() {
+    if (route() !== 'home') return;
+    const root = D.querySelector('#main .page-home'); if (!root) return;
+    homeKpis(root).catch(() => {});
+    homeFold(root);
+  }
+
+  // ── 6 · Tag Issued: class cards as a compact chip row ─────────
+  function tagIssued() {
+    if (route() !== 'tagIssued') return;
+    const grid = D.querySelector('#main .tix-grid'); if (!grid) return;
+    const compact = LS.get('ff_tix_compact', true);
+    H.classList.toggle('sr-tix-compact', compact);
+    if (!grid.previousElementSibling || !grid.previousElementSibling.classList.contains('sr-tixbar')) {
+      const b = D.createElement('div'); b.className = 'sr-tixbar';
+      b.innerHTML = '<button type="button" class="btn small" data-sr-tix>Show card details</button>';
+      grid.before(b);
+      b.querySelector('[data-sr-tix]').onclick = () => { const c = !H.classList.contains('sr-tix-compact'); H.classList.toggle('sr-tix-compact', c); LS.set('ff_tix_compact', c); paintT(); };
+    }
+    const paintT = () => { const btn = D.querySelector('[data-sr-tix]'); if (btn) { const t2 = H.classList.contains('sr-tix-compact') ? 'Show card details' : 'Compact cards'; if (btn.textContent !== t2) btn.textContent = t2; } };
+    paintT();
+  }
+
+  // ── 9 · same instant search on every table ─────────────────────
+  function tableSearch() {
+    D.querySelectorAll('#main .table-tools').forEach((tb) => {
+      if (tb.querySelector('.sr-tf')) return;
+      const wrap = tb.closest('.table-wrap'); const table = wrap && wrap.querySelector('table'); if (!table || !table.tBodies[0]) return;
+      const box = D.createElement('label'); box.className = 'sr-tf';
+      box.innerHTML = '<span aria-hidden="true">🔍</span><input type="search" placeholder="Search this table (comma for many)" aria-label="Search this table"><em></em>';
+      const note = tb.querySelector('.table-tools-title');
+      if (note) note.after(box); else tb.prepend(box);
+      const inp = box.querySelector('input'), cnt = box.querySelector('em');
+      let t = 0;
+      const run = () => {
+        const terms = inp.value.split(/[,\n]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+        const rows = [...table.tBodies[0].rows]; let n = 0;
+        rows.forEach((r) => {
+          if (!terms.length) { r.style.removeProperty('display'); if (r.dataset.srUnh) { r.hidden = true; delete r.dataset.srUnh; } return; }
+          const txt = r.__srT || (r.__srT = (r.textContent || '').toLowerCase());
+          const ok = terms.some((x) => txt.includes(x));
+          if (ok) { n++; r.style.removeProperty('display'); if (r.hidden) { r.hidden = false; r.dataset.srUnh = '1'; } } else r.style.display = 'none';
+        });
+        cnt.textContent = terms.length ? `${fmt(n)} of ${fmt(rows.length)}` : '';
+        box.classList.toggle('on', !!terms.length);
+      };
+      inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 80); });
+      new MutationObserver(() => { table.tBodies[0] && [...table.tBodies[0].rows].forEach((r) => { delete r.__srT; }); if (inp.value.trim()) run(); }).observe(table.tBodies[0], { childList: true });
+    });
+  }
+
+  // ── 10 · agent quick panel (admins) ───────────────────────────
+  const HOOK = 'a[href*="masterSearch?q="],[data-agent],[data-tl],[data-ms-tl-name],[data-mp-agent],[data-hc-name]';
+  let panel = null;
+  function addrOf(d) {
+    try {
+      const all = JSON.parse(localStorage.getItem('ff_ab_all_v1') || 'null'); if (!all || !all.rows) return null;
+      const id = String(d.id || '').toUpperCase(), nm = String(d.name || '').toLowerCase().trim();
+      return all.rows.find((r) => id && String(r.id || '').toUpperCase() === id) || all.rows.find((r) => nm && String(r.name || '').toLowerCase().trim() === nm && (r.channel || 'ff') === d.ch) || null;
+    } catch { return null; }
+  }
+  function closePanel() { if (panel) { panel.classList.remove('on'); setTimeout(() => { if (panel && !panel.classList.contains('on')) panel.hidden = true; }, 250); } }
+  async function openPanel(h, href) {
+    if (!panel) {
+      panel = D.createElement('div'); panel.id = 'sr-ap'; panel.hidden = true;
+      panel.innerHTML = '<div class="sr-apb" data-x></div><aside class="sr-aps" role="dialog" aria-label="Agent quick profile"></aside>';
+      D.body.appendChild(panel);
+      panel.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) closePanel(); });
+      D.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && !panel.hidden) closePanel(); });
+      window.addEventListener('hashchange', () => { if (panel && !panel.hidden) closePanel(); });
+    }
+    const side = panel.querySelector('.sr-aps');
+    side.innerHTML = `<div class="sr-aph"><span class="sr-apa">⏳</span><div><b>${esc(h.name)}</b><small>Loading profile…</small></div><button type="button" class="sr-apx" data-x aria-label="Close">✕</button></div><div class="sr-sk"></div><div class="sr-sk"></div><div class="sr-sk"></div>`;
+    panel.hidden = false; void panel.offsetWidth; panel.classList.add('on');
+    const fail = () => { closePanel(); if (href) location.hash = href.replace(/^.*#/, '#'); };
+    try {
+      if ((!FF.masterProfile || !FF.masterSearch) && FF.lazy && FF.lazy.ensure) await FF.lazy.ensure('masterSearch');
+      const HC = FF.hoverCard; if (!HC || !HC._resolve) return fail();
+      const person = HC._resolve(h); if (!person) return fail();
+      let pr = null; const MP = FF.masterProfile;
+      try { pr = (MP.buildNow && MP.buildNow(person)) || (MP.quick && MP.quick(person)); } catch { pr = null; }
+      if ((!pr || !pr.totals) && MP.build) pr = await MP.build(person);
+      if (!pr || !pr.totals) return fail();
+      const d = HC._data(person, pr);
+      const ad = addrOf(d);
+      const mob = String((ad && ad.mobile) || pr.mobile || '').replace(/\D/g, '').slice(-10);
+      const VC = { VC4: '#7c3aed', VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#ec4899', VC15: '#2563eb', VC16: '#1f2937', VC20: '#0d9488' };
+      const keys = Object.keys(VC).filter((k) => d.cls[k] > 0), max = Math.max(1, ...keys.map((k) => d.cls[k]));
+      const g = d.growth;
+      const ini = String(d.name).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      const full = href || `#/masterSearch?q=${encodeURIComponent(d.name)}${d.id ? `&id=${encodeURIComponent(d.id)}` : ''}&ch=${d.ch}`;
+      side.innerHTML = `<div class="sr-aph ${d.ch}"><span class="sr-apa">${esc(ini)}</span><div><b>${esc(d.name)}</b><small>${d.ch === 'gv' ? 'GV' : 'FF'} ${d.isTl ? 'TL' : 'agent'}${d.id ? ` · ${esc(d.id)}` : ''}${!d.isTl && d.tlName ? ` · TL ${esc(d.tlName)}` : ''}</small></div><button type="button" class="sr-apx" data-x aria-label="Close">✕</button></div>
+        <div class="sr-apc"><span class="${d.cur > 0 ? 'ok' : 'off'}">${d.cur > 0 ? 'Active this month' : 'No tags this month'}</span>${ad && ad.pincode ? `<span>📍 ${esc(ad.pincode)}</span>` : ''}${d.isTl ? `<span>👥 ${fmt(d.agents)} agents · ${fmt(d.activeAgents)} active</span>` : ''}</div>
+        <div class="sr-apk"><div><b>${fmt(d.cur)}</b><small>This month</small></div><div><b>${fmt(d.last)}</b><small>Last month</small></div><div class="${g === null ? '' : g >= 0 ? 'up' : 'dn'}"><b>${g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(Math.round(g))}%`}</b><small>Growth</small></div><div class="st"><b>${fmt(d.stock)}</b><small>Stock${d.stockDays !== null ? ` · ~${fmt(d.stockDays)} d` : ''}</small></div></div>
+        <div class="sr-aps-t">Stock by class</div>
+        ${keys.length ? `<div class="sr-apcls">${keys.map((k) => `<div><span>${k}</span><i><em style="width:${Math.max(6, Math.round(d.cls[k] * 100 / max))}%;background:${VC[k]}"></em></i><b>${fmt(d.cls[k])}</b></div>`).join('')}</div>` : '<p class="sr-apn">No class-wise stock.</p>'}
+        <div class="sr-aps-t">Address</div>
+        ${ad ? `<div class="sr-apad"><b>${esc(ad.name || d.name)}</b><br>${esc(ad.mobile || '')}<br>${esc(ad.address || '')} ${esc(ad.pincode || '')}</div>` : '<p class="sr-apn">No address saved yet.</p>'}
+        <div class="sr-aps-t">Speed</div><p class="sr-apn">⚡ ${d.rate ? Math.round(d.rate * 10) / 10 : 0} tags a day${d.stockDays !== null ? ` · stock lasts about ${fmt(d.stockDays)} days` : ''}</p>
+        <div class="sr-apact">${mob.length === 10 ? `<a class="btn sr-wa" href="https://wa.me/91${mob}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="tel:${mob}">Call</a>` : ''}<a class="btn" href="#/tagRequest">Tag request</a><a class="btn sr-pri" href="${esc(full)}">Open full profile</a></div>`;
+    } catch { fail(); }
+  }
+  D.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!isAdmin() || !e.target.closest) return;
+    const el = e.target.closest(HOOK);
+    if (!el || !el.closest('#main') || el.closest('#sr-ap, .hc-card, input, textarea, select, button:not([data-agent]):not([data-tl])')) return;
+    if (/^#\/?masterSearch/.test(location.hash)) return;   // on Master Search itself names open the full profile as before
+    let h = null; const href = el.matches('a') ? el.getAttribute('href') : '';
+    if (href && /masterSearch\?q=/.test(href)) { try { const q = new URLSearchParams(href.split('?')[1] || ''); h = { name: q.get('q') || '', id: q.get('id') || '', ch: q.get('ch') || '', k: q.get('k') || '' }; } catch { h = null; } }
+    if (!h) { const nm = el.getAttribute('data-hc-name') || el.getAttribute('data-ms-tl-name') || el.getAttribute('data-tl') || el.getAttribute('data-agent') || el.getAttribute('data-mp-agent') || el.textContent; h = { name: String(nm || '').trim(), id: el.getAttribute('data-hc-id') || el.getAttribute('data-ms-tl-id') || '', ch: el.getAttribute('data-ms-tl-ch') || '', k: el.matches('[data-tl],[data-ms-tl-name]') ? 'tl' : '' }; }
+    if (!h || !h.name || h.name.length > 60 || /^\d+$/.test(h.name)) return;
+    e.preventDefault(); e.stopPropagation();
+    openPanel(h, href);
+  }, true);
+  FF.agentPanel = { open: (name, o) => openPanel({ name, id: '', ch: '', k: '', ...(o || {}) }, '') };
+
+  function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); }
   function boot() {
     tick(); countVisit();
     let n = 0; const iv = setInterval(() => { tick(); if (++n > 20) clearInterval(iv); }, 1000);
     window.addEventListener('hashchange', () => { countVisit(); setTimeout(tick, 300); });
+    const main = D.getElementById('main');
+    if (main) new MutationObserver(() => { clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); }, 250); }).observe(main, { childList: true, subtree: true });
+    setInterval(() => { if (route() === 'home' && !D.hidden) home(); }, 60e3);
   }
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', boot); else boot();
   FF.siteRefresh = { tick };
