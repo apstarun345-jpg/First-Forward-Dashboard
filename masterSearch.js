@@ -1917,27 +1917,22 @@ FF.pages = FF.pages || {};
       <div class="skel skel-line w80"></div><div class="skel skel-line w60"></div><div class="skel skel-block"></div></div>`;
     const nextPaint = () => new Promise((ok) => { let d = false; const f = () => { if (!d) { d = true; ok(); } }; try { requestAnimationFrame(() => setTimeout(f, 0)); } catch { /* ignore */ } setTimeout(f, 80); });
     root.innerHTML = `<div class="page msp-page">
-      <div class="page-head">
-        <div><h1>🔎 Master Search</h1>
-          <p class="sub">GV + First Forward · <b>naam · agent · TL · ID · mobile · barcode</b> — on an agent search the full details + the full team of the TL (all agents and the TL own stock/issuance) also open.</p></div>
-        <div class="btn-row"><button class="btn small" data-msp-refresh>🔄 Index refresh</button></div>
-      </div>
-      <div class="card msp-search-card"><div class="card-body">
+      <div class="card msp-search-card msp-compact"><div class="card-body">
         <div class="msp-search">
-          <span class="msp-ico" aria-hidden="true">🔎</span>
-          <input id="msp-q" class="input" type="search" value="${esc(asked)}" placeholder="Type a name / ID / mobile / barcode… then press Enter" autocomplete="off" aria-label="Master search">
+          <h1 class="msp-title" title="GV + First Forward · name · agent · TL · ID · mobile · barcode">🔎 Master Search</h1>
+          <input id="msp-q" class="input" type="search" value="${esc(asked)}" placeholder="Name / ID / mobile / barcode… then Enter" autocomplete="off" aria-label="Master search">
           <button class="btn primary" data-msp-go>Search</button>
-        </div>
-        <div class="msp-filters">
-          <span class="dim small">Channel:</span>
-          <button class="chip${chFilter === '' ? ' on' : ''}" data-msp-ch="">🎯 Dono</button>
-          <button class="chip${chFilter === 'ff' ? ' on' : ''}" data-msp-ch="ff">🟦 First Forward</button>
-          <button class="chip${chFilter === 'gv' ? ' on' : ''}" data-msp-ch="gv">🟩 GV Partner</button>
-          <span class="ms-register-state" id="msp-state"></span>
+          <div class="msp-filters">
+            <button class="chip${chFilter === '' ? ' on' : ''}" data-msp-ch="">🎯 Dono</button>
+            <button class="chip${chFilter === 'ff' ? ' on' : ''}" data-msp-ch="ff">🟦 FF</button>
+            <button class="chip${chFilter === 'gv' ? ' on' : ''}" data-msp-ch="gv">🟩 GV</button>
+            <span class="ms-register-state" id="msp-state"></span>
+          </div>
+          <a class="btn small msp-bcr" href="#/barcodeChecker" title="Barcode Checker — range / multiple barcodes">🔢 Barcodes</a>
+          <button class="btn small" data-msp-refresh title="Index refresh">🔄</button>
         </div>
         <div class="msp-chips" id="msp-quick"></div>
       </div></div>
-      <div class="msp-bcr-link"><a class="btn small" href="#/barcodeChecker">🔢 Barcode Checker — range / multiple barcodes →</a></div>
       <div id="msp-out">${asked && asked.length >= 2 && !/^\d{8,}$/.test(asked.replace(/\D/g, '')) ? profileShell(asked) : '<div class="card"><div class="card-body empty">👆 <b>Type a name or ID</b> — the full FF + GV data of that person will appear here.</div></div>'}</div>
       <div id="msp-trend"></div>
     </div>`;
@@ -2760,21 +2755,18 @@ FF.pages = FF.pages || {};
       };
       const addrBlock = (pp, ch, q) => {
         const r = addrLoad(pp, ch, q);
-        if (r === 'loading') return '<div class="msp-det-addr"><small class="dim">📍 Searching for the address…</small></div>';
+        if (r === 'loading') return '<div class="msp-det-addr opa-addr"><span class="opa-pin">📍</span><div class="opa-at"><small class="dim">Checking address…</small></div></div>';
         if (r === 'none') return '';
         if (!r.length) {
           const canAdd = FF.auth && FF.auth.can && FF.auth.can('addressUpload');
           addBuf.push({ pp, ch, q, key: `${ch}|${aNorm((q && q.id) || pp.sub || '')}|${String((q && q.mobile) || '').replace(/\D/g, '').slice(-10)}|${aNorm(pp.name)}` });
-          return `<div class="msp-det-addr"><small class="dim">📍 Address not found</small>${canAdd ? ` <button type="button" class="btn small ab-addbtn" data-addr-add="${addBuf.length - 1}">➕ Address</button>` : ''}</div>`;
+          return `<div class="msp-det-addr opa-addr miss"><span class="opa-pin">📍</span><div class="opa-at"><b>Address not saved</b></div>${canAdd ? `<button type="button" class="btn small ab-addbtn" data-addr-add="${addBuf.length - 1}">➕ Add address</button>` : ''}</div>`;
         }
         const row = r.find((x) => x.src === 'Tag request') || r[0];
         const withPin = `${row.address || ''}${row.pincode && !String(row.address || '').includes(row.pincode) ? `${row.address ? ', ' : ''}${row.pincode}` : ''}`.trim();
         copyBuf.push(`Name - ${row.name}\nMobile Number - ${row.mobile}\nAddress with Pincode - ${withPin}`);
         const i = copyBuf.length - 1;
-        return `<div class="msp-det-addr"><div class="msp-det-ah"><b>📍 Address</b>${r.length > 1 ? ` <small class="dim">(+${r.length - 1} and address — see in Agents Address)</small>` : ''} <button type="button" class="btn small" data-addr-copy="${i}" title="Name · Mobile · Address copy">📋 Copy</button></div>
-          <div class="msp-det-al"><small>Name - </small><b>${esc(row.name)}</b></div>
-          <div class="msp-det-al"><small>Mobile Number - </small><b>${esc(row.mobile)}</b></div>
-          <div class="msp-det-al"><small>Address with Pincode - </small><b>${esc(withPin)}</b></div></div>`;
+        return `<div class="msp-det-addr opa-addr"><span class="opa-pin">📍</span><div class="opa-at"><small>Address${r.length > 1 ? ` · +${r.length - 1} more in Agents Address` : ''}</small><b>${esc(withPin) || '<span class="dim">—</span>'}</b></div><span class="opa-ib">${withPin ? `<a class="opa-b" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(withPin)}" target="_blank" rel="noopener" title="Open in Google Maps">🗺️</a>` : ''}<button type="button" class="opa-b" data-addr-copy="${i}" title="Copy Name · Mobile · Address">📋</button></span></div>`;
       };
       const PI_CACHE = new WeakMap();
       const profileInfoFor = (pp, ch) => {
@@ -2804,14 +2796,39 @@ FF.pages = FF.pages || {};
           const tlId = tlKind ? id : (tl.id || '');
           const tlMob = tlKind ? (q && q.mobile) : tl.mobile;
           const prInfo = profileInfoFor(pp, ch);
-          return `<div class="msp-det-card ${ch}"><div class="msp-det-h">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} · ${tlKind ? 'Team Leader' : 'Agent'}</div>${prInfo.hero}<div class="msp-det-grid">
-            <div class="msp-det-f"><small>${tlKind ? 'TL mobile' : 'Mobile'}</small><b>${mob(q && q.mobile)}</b></div>
-            ${tlKind ? '' : (pp.direct || !tlName ? f('TL name', pp.direct ? (pp.directLabel || 'Direct') : tlName) : `<div class="msp-det-f"><small>TL name</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`)}
-            ${tlKind ? '' : (pp.direct ? f('Agent ID', id, true) : f('TL ID', tlId, true))}
-            ${tlKind ? '' : `<div class="msp-det-f"><small>${pp.direct ? 'Agent mobile' : 'TL mobile'}</small><b>${mob(pp.direct ? (q && q.mobile) : tlMob)}</b></div>`}
-            ${q && q.status ? `<div class="msp-det-f"><small>Status</small><b>${esc(q.status)}</b>${prInfo.growth}</div>` : (prInfo.growth ? `<div class="msp-det-f"><small>Growth</small>${prInfo.growth}</div>` : '')}${(() => { const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch); if (!li) return q && q.lastActive ? f('Last active', q.lastActive) : ''; const tone = li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red'; return `<div class="msp-det-f msp-det-act ${tone}"><small>🕒 Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}</b><em>${li.days === 0 ? 'aaj' : li.days === 1 ? 'kal' : `${li.days} days ago`}${li.days >= 15 ? ' · ⚠️ inactive' : ''} · ${esc(U.fmt(li.qty))} tags</em></div>`; })()}
-            ${pp.last ? f('Last allocation', pp.last) : ''}
-          </div>${addrBlock(pp, ch, q)}</div>`;
+          // v3.125.770 — Option A profile card (owner's pick): identity left, commission + activity right.
+          const digits = (m) => String(m || '').replace(/\D/g, '').slice(-10);
+          const mobTile = (label, m) => {
+            const d = digits(m);
+            if (!contacts) return `<div class="opa-t"><small>${label}</small><b>🔒</b></div>`;
+            if (d.length < 10) return `<div class="opa-t"><small>${label}</small><b class="dim">—</b></div>`;
+            return `<div class="opa-t"><small>${label}</small><div class="opa-tv"><b class="mono">${esc(d.slice(0, 5))} ${esc(d.slice(5))}</b><span class="opa-ib"><a class="opa-b call" href="tel:+91${d}" title="Call">📞</a><a class="opa-b wa" href="https://wa.me/91${d}" target="_blank" rel="noopener" title="WhatsApp">🟢</a><button type="button" class="opa-b" data-copy="${d}" title="Copy mobile">📋</button></span></div></div>`;
+          };
+          const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch);
+          const tone = li ? (li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red') : '';
+          const actBadge = li ? `<span class="opa-badge act ${tone}"><i></i>${li.days === 0 ? 'Active today' : li.days === 1 ? 'Active yesterday' : `${li.days} days ago`}${li.days >= 15 ? ' · inactive' : ''}</span>` : (q && q.lastActive ? `<span class="opa-badge">Last active ${esc(q.lastActive)}</span>` : '');
+          const actTile = li ? `<div class="opa-s msp-det-act ${tone}"><small>🕒 Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}</b><em>${li.days === 0 ? 'today' : li.days === 1 ? 'yesterday' : `${li.days} days ago`} · ${esc(U.fmt(li.qty))} tags</em></div>` : '';
+          const growth = prInfo.growth ? `<div class="opa-s opa-g"><small>Growth</small>${prInfo.growth}</div>` : '';
+          const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? (pp.directLabel || 'Direct') : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
+          const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>`;
+          const newTag = !tlKind ? `<span class="new-agent-slot" data-new-agent="${ch}|${esc(pp.sub || '')}|${esc(String(pp.name || '').replace(/\|/g, ' '))}">${FF.newAgentTag ? FF.newAgentTag.html(ch, pp.sub, pp.name) : ''}</span>` : '';
+          return `<div class="msp-det-card opa ${ch}">
+            <div class="opa-l">
+              <div class="opa-top"><span class="ms-avatar ${ch}">${esc(String(pp.name || '?').slice(0, 1).toUpperCase())}</span>
+                <div class="opa-id"><div class="opa-nm"><b>${esc(pp.name)}</b> <button type="button" class="opa-b" data-copy="${esc(pp.name)}" title="Copy name">📋</button>${newTag}${ch === 'ff' && !tlKind ? `<span data-alias-of="${esc(pp.sub || '')}"></span>` : ''}</div>
+                <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="opa-badge role">${tlKind ? '⭐ Team Leader' : '👤 Agent'}</span>${q && q.status ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}</div></div></div>
+              <div class="opa-tiles">
+                <div class="opa-t"><small>${tlKind ? 'TL ID' : 'Agent ID'}</small><div class="opa-tv"><b class="mono">${id ? esc(id) : '<span class="dim">—</span>'}</b>${id ? `<button type="button" class="opa-b" data-copy="${esc(id)}" title="Copy ID">📋</button>` : ''}</div></div>
+                ${mobTile('Mobile', q && q.mobile)}${tlTiles}${pp.last ? `<div class="opa-t"><small>Last allocation</small><b>${esc(pp.last)}</b></div>` : ''}
+              </div>
+              ${addrBlock(pp, ch, q)}
+            </div>
+            <div class="opa-r">
+              ${ch === 'gv' ? '<div class="msp-hero-com opa-com"></div>' : ''}
+              <div class="opa-stats">${actTile}${growth}</div>
+              <div class="opa-act">${acts}</div>
+            </div>
+          </div>`;
         };
         copyBuf.length = 0; addBuf.length = 0;
         host.innerHTML = [card(viewGroup.ff, 'ff'), card(viewGroup.gv, 'gv')].join('');
@@ -2823,7 +2840,7 @@ FF.pages = FF.pages || {};
           const q0 = it.q || {};
           FF.addressBook.add({ name: it.pp.name, mobile: String(q0.mobile || '').replace(/\D/g, '').slice(-10), id: q0.id || it.pp.sub || '', channel: it.ch, tl: q0.tlName || '', onSaved: () => { ADDR_CACHE.delete(it.key); paintDet(); } });
         }; });
-        host.querySelectorAll('[data-addr-copy]').forEach((b) => { b.onclick = () => { const t = copyBuf[Number(b.dataset.addrCopy)] || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = '✅ Copied'; setTimeout(() => { b.textContent = '📋 Copy'; }, 1200); }).catch(() => { try { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); b.textContent = '✅ Copied'; } catch { /* ignore */ } }); }; });
+        host.querySelectorAll('[data-addr-copy]').forEach((b) => { b.onclick = () => { const t = copyBuf[Number(b.dataset.addrCopy)] || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = '✅'; setTimeout(() => { b.textContent = '📋'; }, 1200); }).catch(() => { try { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); b.textContent = '✅'; } catch { /* ignore */ } }); }; });
       };
       paintDet();
       try { if (MP() && MP().loadFor) [viewGroup.ff, viewGroup.gv].filter(Boolean).forEach((pp) => { if (MP().supports(pp)) MP().loadFor(pp).then(paintDet).catch(() => {}); }); } catch { /* optional */ }
