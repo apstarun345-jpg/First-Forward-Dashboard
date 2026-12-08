@@ -2724,7 +2724,7 @@ FF.pages = FF.pages || {};
         ADDR_CACHE.set(key, 'loading');
         (async () => {
           let rows = [];
-          if (ADDR_PACK.p) { try { await ADDR_PACK.p; const again = addrPackFind(ch, id, mob, pp.name); if (again && again.length) { ADDR_CACHE.set(key, again); if (current === g) paintDet(); return; } } catch { /* fallback below */ } }
+          if (ADDR_PACK.p) { try { await Promise.race([ADDR_PACK.p, new Promise((ok) => setTimeout(ok, 2500))]); const again = addrPackFind(ch, id, mob, pp.name); if (again && again.length) { ADDR_CACHE.set(key, again); if (current === g) paintDet(); return; } } catch { /* fallback below */ } }
           const tries = [];
           if (id) tries.push(['id', id]);
           if (mob.length === 10) tries.push(['mobile', mob]);
