@@ -833,6 +833,7 @@ FF.pages = FF.pages || {};
     return order.map((g) => ({ key: g.key, ff: g.ff, gv: g.gv }));
   }
 
+  const MSP_DET = { paint: null };   // v3.125.776 — latest card painter (an address lookup started by an earlier render still repaints)
   const ADDR_CACHE = new Map();   // v3.125.321 — agent address (Master Search card)
   // 🧑‍💼 v3.125.413 — roz raat server par bana Address pack: ek baar aata hai (ETag), phir har profile ka address browser me turant.
   const ADDR_PACK = { state: 'idle', p: null, ff: null, byId: new Map(), byMob: new Map(), byName: new Map(), at: 0, day: '' };
@@ -2718,13 +2719,13 @@ FF.pages = FF.pages || {};
         if (ADDR_PACK.state === 'idle') addrPackLoad();
         if (fast && !fast.length) {
           ADDR_CACHE.set(key, []);
-          (async () => { try { const tries2 = []; if (id) tries2.push(['id', id]); if (mob.length === 10) tries2.push(['mobile', mob]); for (const [fld, val] of tries2) { const j = await FF.auth.api(`/api/address-book?channel=${ch}&fields=${fld}&q=${encodeURIComponent(val)}&limit=5`); const r = (j.rows || []).filter((x) => (fld === 'id' ? aNorm(x.id) === aNorm(val) : String(x.mobile || '').replace(/\D/g, '').slice(-10) === val)); if (r.length) { ADDR_CACHE.set(key, r); if (current === g) paintDet(); return; } } } catch { /* optional */ } })();
+          (async () => { try { const tries2 = []; if (id) tries2.push(['id', id]); if (mob.length === 10) tries2.push(['mobile', mob]); for (const [fld, val] of tries2) { const j = await FF.auth.api(`/api/address-book?channel=${ch}&fields=${fld}&q=${encodeURIComponent(val)}&limit=5`); const r = (j.rows || []).filter((x) => (fld === 'id' ? aNorm(x.id) === aNorm(val) : String(x.mobile || '').replace(/\D/g, '').slice(-10) === val)); if (r.length) { ADDR_CACHE.set(key, r); if (current === g) paintDet(); else if (MSP_DET.paint) MSP_DET.paint(); return; } } } catch { /* optional */ } })();
           return [];
         }
         ADDR_CACHE.set(key, 'loading');
         (async () => {
           let rows = [];
-          if (ADDR_PACK.p) { try { await Promise.race([ADDR_PACK.p, new Promise((ok) => setTimeout(ok, 2500))]); const again = addrPackFind(ch, id, mob, pp.name); if (again && again.length) { ADDR_CACHE.set(key, again); if (current === g) paintDet(); return; } } catch { /* fallback below */ } }
+          if (ADDR_PACK.p) { try { await Promise.race([ADDR_PACK.p, new Promise((ok) => setTimeout(ok, 2500))]); const again = addrPackFind(ch, id, mob, pp.name); if (again && again.length) { ADDR_CACHE.set(key, again); if (current === g) paintDet(); else if (MSP_DET.paint) MSP_DET.paint(); return; } } catch { /* fallback below */ } }
           const tries = [];
           if (id) tries.push(['id', id]);
           if (mob.length === 10) tries.push(['mobile', mob]);
@@ -2749,7 +2750,7 @@ FF.pages = FF.pages || {};
             } catch { /* optional */ }
           }
           ADDR_CACHE.set(key, rows.length ? rows : (rows.failed ? 'none' : rows));
-          if (current === g) paintDet();
+          if (current === g) paintDet(); else if (MSP_DET.paint) MSP_DET.paint();
         })();
         return 'loading';
       };
@@ -2780,6 +2781,7 @@ FF.pages = FF.pages || {};
         } catch { return none; }
       };
       const paintDet = () => {
+        MSP_DET.paint = () => { if (out.isConnected) paintDet(); };
         const host = out.querySelector('#msp-det');
         if (!host || current !== g) return;
         const contacts = !FF.auth || !FF.auth.can || FF.auth.can('contacts');
