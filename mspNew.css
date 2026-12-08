@@ -149,3 +149,5 @@ html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !impor
 [data-mp-body="records"] { display: grid !important; grid-template-columns: 1fr 1.3fr 1fr; align-items: start; }
 @media (max-width: 1100px) { .mp-g-status, .mp-g2, .mp-g-dsp, [data-mp-body="records"] { grid-template-columns: 1fr !important; } .mp-hstrip .pf-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } .mp-cal { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 html[data-theme="dark"] .mp-card { background: var(--card, #0f172a); border-color: #334155; }
+html.sr-msp-com .msp-in .msp-kpi.gvc-box { display: none !important; }
+html:not([data-theme="dark"]) .mp-new .msp-kpi.msp-iss-box, html:not([data-theme="dark"]) .mp-new .msp-kpi.msp-disp-box { background: #fff !important; background-image: none !important; border: 1px solid #e2e8f0 !important; border-top: 3px solid #0f766e !important; border-radius: 18px !important; padding: 16px !important; }

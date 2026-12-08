@@ -224,7 +224,7 @@
   // ── Master Search · commission shown in the profile header (the box below is hidden, its live value is mirrored) ──
   function mspCommission() {
     if (route() !== 'masterSearch') { H.classList.remove('sr-msp-com'); return; }
-    const box = D.querySelector('#msp-kpis .gvc-box'), hero = D.querySelector('.msp-in .msp-hero');
+    const box = D.querySelector('.msp-in .msp-kpi.gvc-box'), hero = D.querySelector('.msp-in .msp-hero');
     if (!box || !hero) { H.classList.remove('sr-msp-com'); return; }
     let slot = hero.querySelector('.msp-hero-com');
     if (!slot) { slot = D.createElement('div'); slot.className = 'msp-hero-com'; slot.title = 'GV Master · latest commission (product ID)'; const act = hero.querySelector('.msp-hero-act'); if (act) hero.insertBefore(slot, act); else hero.appendChild(slot); }
