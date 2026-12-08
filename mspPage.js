@@ -94,7 +94,7 @@
     const addrMissing = !!out.querySelector('.msp-det-addr [data-addr-add]') || /address not found/i.test((out.querySelector('.msp-det-addr') || {}).textContent || '');
     const out2 = addrMissing ? ['📍', 'Address not found', 'needed for the dispatch label', 'warn', 'addr', '+ Add address'] : ['📍', 'Address saved', 'ready for dispatch labels', 'ok', '', ''];
     const k1 = out.querySelector('.msp-kpi.k1');
-    const stock = k1 ? Number(((k1.querySelector(':scope > b') || {}).textContent || '').replace(/[^\d]/g, '')) || 0 : null;
+    const k1b = k1 && k1.querySelector(':scope > b'); const stock = k1b ? Number((((k1b.firstChild && k1b.firstChild.textContent) || k1b.textContent || '').match(/[\d,]+/) || ['0'])[0].replace(/,/g, '')) || 0 : null;
     const dm = k1 ? ((k1.textContent || '').match(/~\s*([\d,]+)\s*days/) || [])[1] : '';
     const days = dm ? Number(dm.replace(/,/g, '')) : null;
     const out3 = stock === null ? ['📦', 'Stock', 'loading…', 'ok', '', ''] : (days !== null && days < 15) || stock === 0
