@@ -16611,7 +16611,21 @@ async function assetVersions() {
 }
 /** index.html body: har local asset URL par content fingerprint + lazy modules ka version map. */
 async function stampedShellHtml(abs) {
-  const source = await fs.readFile(abs, 'utf8');
+  let source = await fs.readFile(abs, 'utf8');
+  try {
+    const b = process.env.CSS_BUNDLE === '0' ? null : await buildCssBundle(source);
+    if (b) {
+      let first = true;
+      const head = source.indexOf('</head>');
+      const top = source.slice(0, head), rest = source.slice(head);
+      source = top.replace(BUNDLE_LINK_RE, (whole, f) => {
+        if (f === 'styles.css' || !b.files.includes(f)) return whole;
+        if (!first) return '';
+        first = false;
+        return `  <link rel="stylesheet" href="/shell-bundle.css?b=${b.fp}" data-bundle="${b.files.length}">\n`;
+      }) + rest;
+    }
+  } catch (err) { console.warn('css bundle skip:', err && err.message); }
   const versions = await assetVersions();
   const fpOf = new Map();
   for (const m of source.matchAll(SHELL_ASSET_RE)) {
@@ -16651,10 +16665,47 @@ function staticMemoBytes() {
   for (const s of STATIC_MEMO.values()) n += s.raw.length + (s.enc.br ? s.enc.br.length : 0) + (s.enc.gzip ? s.enc.gzip.length : 0);
   return n;
 }
+// ⚡ v3.125.753 — CSS: comments + extra spaces removed when served (strings kept as they are), and the shell
+//   stylesheets that come after styles.css are served as ONE file (/shell-bundle.css). styles.css stays on its own
+//   so page CSS (styles-<page>.css, added by lazy.js right after styles.css) keeps its place in the cascade.
+function minifyCss(src) {
+  let out = '', i = 0; const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    if (c === '"' || c === "'") { let j = i + 1; while (j < n && src[j] !== c) { if (src[j] === '\\') j++; j++; } out += src.slice(i, j + 1); i = j + 1; continue; }
+    if (c === '/' && src[i + 1] === '*') { const j = src.indexOf('*/', i + 2); i = j < 0 ? n : j + 2; continue; }
+    if (c === ' ' || c === '\n' || c === '\t' || c === '\r' || c === '\f') {
+      let j = i; while (j < n && (src[j] === ' ' || src[j] === '\n' || src[j] === '\t' || src[j] === '\r' || src[j] === '\f')) j++;
+      const prev = out[out.length - 1], next = src[j];
+      if (!(prev === undefined || next === undefined || '{};,>'.includes(prev) || '{};,>'.includes(next))) out += ' ';
+      i = j; continue;
+    }
+    out += c; i++;
+  }
+  return out;
+}
+const CSS_BUNDLE = { key: '', fp: '', raw: null, enc: {}, files: [] };
+const BUNDLE_LINK_RE = /[ \t]*<link rel="stylesheet" href="(?!(?:https?:)?\/\/)([\w.-]+\.css)(?:\?v=[\w.-]+)?">\r?\n?/g;
+async function buildCssBundle(source) {
+  const head = source.slice(0, source.indexOf('</head>') > 0 ? source.indexOf('</head>') : source.length);
+  const files = [...head.matchAll(BUNDLE_LINK_RE)].map((m) => m[1]).filter((f) => f !== 'styles.css');
+  if (files.length < 2) return null;
+  const keys = [];
+  for (const f of files) { try { const st = await fs.stat(path.join(__dirname, f)); keys.push(`${f}:${st.size}:${Math.round(st.mtimeMs)}`); } catch { return null; } }
+  const key = keys.join('|');
+  if (CSS_BUNDLE.key === key && CSS_BUNDLE.raw) return CSS_BUNDLE;
+  const parts = [];
+  for (const f of files) parts.push(`/* ${f} */\n` + minifyCss(await fs.readFile(path.join(__dirname, f), 'utf8')));
+  const raw = Buffer.from(parts.join('\n'));
+  Object.assign(CSS_BUNDLE, { key, raw, enc: {}, files, fp: crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 10) });
+  return CSS_BUNDLE;
+}
+
 async function staticSlot(candidate, etag, size) {
   const hit = STATIC_MEMO.get(candidate);
   if (hit && hit.etag === etag) return hit;
-  const raw = await fs.readFile(candidate);
+  let raw = await fs.readFile(candidate);
+  if (/\.css$/i.test(candidate)) { try { raw = Buffer.from(minifyCss(raw.toString('utf8'))); } catch { /* serve as is */ } }
   const slot = { etag, raw, enc: {} };
   if (size > STATIC_MEMO_MAX_FILE) return slot;          // bahut bada file memo me nahi (har baar normal path)
   STATIC_MEMO.delete(candidate);
@@ -16664,6 +16715,20 @@ async function staticSlot(candidate, etag, size) {
 }
 
 async function serveStatic(req, res, pathname, search) {
+  if (pathname === '/shell-bundle.css') {
+    try {
+      const src = await fs.readFile(path.join(__dirname, 'index.html'), 'utf8');
+      const b = await buildCssBundle(src);
+      if (b && b.raw) {
+        const etag = `W/"b-${b.fp}"`;
+        const hdr = { 'Cache-Control': /[?&]b=/.test(String(search || '')) ? 'public, max-age=31536000, immutable' : 'no-cache', ETag: etag, 'X-FF-Cache': 'bundle' };
+        if (String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim()).includes(etag)) { res.writeHead(304, headers(hdr)); return res.end(); }
+        await warmEncoding(req, b.raw, b.enc);
+        return sendMaybeCompressed(req, res, 200, 'text/css; charset=utf-8', b.raw, hdr, b.enc);
+      }
+    } catch { /* fall through */ }
+    return sendText(res, 404, 'Not found');
+  }
   let requested = decodeURIComponent(pathname);
   if (requested === '/' || requested === '') requested = '/index.html';
   const versioned = /[?&]v=/.test(String(search || ''));

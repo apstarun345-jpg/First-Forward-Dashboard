@@ -2665,6 +2665,9 @@ FF.pages = FF.pages || {};
     let sf = null;
     let dailyReadyResolve;
     const dailyReady = new Promise((resolve) => { dailyReadyResolve = resolve; });
+    // ⚡ v3.125.753 — don't hold the page for the slower of the two: show Home as soon as EITHER live source answers
+    //   (or after 1.2 s at most); the other one patches its cards in when it arrives.
+    Promise.race([Promise.any([liveP, feedP]).catch(() => null), new Promise((r) => setTimeout(r, 1200))]).then(() => { if (root.isConnected) homeReveal(); }).catch(() => {});
     Promise.allSettled([liveP, feedP]).then(() => { if (root.isConnected) homeReveal(); }).catch(() => {});
     // History-dependent sections (month KPIs · charts · expected-today · summary) paint when the
     //    30-day history resolves — after the fast reveal, so they patch in without blocking the page.

@@ -476,11 +476,27 @@ window.FF = window.FF || {};
     gvTodayCache.at = 0; gvTodayCache.value = null; gvTodayCache.promise = null;
   }
 
+  // ⚡ v3.125.753 — last good live feed is kept in this browser (per user, same day, ≤ 20 min). On page open it is
+  //   shown at once and the real request runs in the background; when it lands the page quietly redraws.
+  const FEED_KEY = (p) => { try { const u = FF.auth && FF.auth.user && FF.auth.user.username; return u ? `ff_feed_${u}_${p}` : ''; } catch { return ''; } };
+  function feedSaved(p) {
+    try { const k = FEED_KEY(p); if (!k) return null; const j = JSON.parse(localStorage.getItem(k) || 'null'); if (!j || !j.v || Date.now() - j.at > 20 * 60e3 || j.day !== U.dateKey(new Date())) return null; return j; } catch { return null; }
+  }
+  function feedSave(p, v) { try { const k = FEED_KEY(p); if (!k) return; const s = JSON.stringify({ at: Date.now(), day: U.dateKey(new Date()), v }); if (s.length < 400000) localStorage.setItem(k, s); } catch { /* quota */ } }
   function endpointJson(path, cacheState, opts) {
     const o = opts || {};
     const fresh = !!o.fresh, nocache = !!o.nocache;   // nocache = skip the client memo (auto-retry), server cache still used
     const now = Date.now();
     if (!fresh && !nocache && cacheState.value && now - cacheState.at < TODAY_TTL) return Promise.resolve({ ...cacheState.value, cached: true });
+    if (!fresh && !nocache && !cacheState.value && !cacheState.promise && !cacheState.bgDone) {
+      const sv = feedSaved(path);
+      if (sv) {
+        cacheState.bgDone = true;
+        cacheState.value = sv.v; cacheState.at = now - TODAY_TTL + 1500;   // counts as old → the next call asks the server
+        setTimeout(() => { endpointJson(path, cacheState, { nocache: true }).then(() => { try { if (FF.app && (FF.app.softRender || FF.app.renderCurrent)) (FF.app.softRender || FF.app.renderCurrent)(); } catch { /* optional */ } }).catch(() => {}); }, 50);
+        return Promise.resolve({ ...sv.v, cached: true, saved: true });
+      }
+    }
     if (cacheState.promise && !fresh) return cacheState.promise;
     const base = path || '';
     const url = `${base}${fresh ? '?fresh=1' : ''}`;
@@ -493,6 +509,7 @@ window.FF = window.FF || {};
       .then((json) => {
         if (json && json.ok === false) throw new Error(json.error || 'live feed unavailable');
         cacheState.value = json; cacheState.at = Date.now();
+        feedSave(path, json);
         return json;
       })
       .finally(() => { if (timer) clearTimeout(timer); if (cacheState.promise === promise) cacheState.promise = null; });
