@@ -136,7 +136,7 @@ window.FF = window.FF || {};
     return step * exp;
   }
   function legend(series) {
-    return `<div class="legend">${series.map((s, i) => `<span class="legend-item"><i style="background:${cc(s.name) || tc(s.color) || color(s.name, i)}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+    return `<div class="legend">${series.map((s, i) => `<span class="legend-item"><i style="background:${(s.force && s.color) || cc(s.name) || tc(s.color) || color(s.name, i)}"></i>${esc(s.name)}</span>`).join('')}</div>`;
   }
 
   /** Vertical (stacked) bars. opts: { labels, series:[{name, values, color}], height, format, showValues, labelEvery, tips } */
