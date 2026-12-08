@@ -266,3 +266,11 @@ html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) 
 .opa-act { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: auto; }
 @media (max-width: 900px) { .msp-det-card.opa { grid-template-columns: 1fr; } .opa-act { justify-content: flex-start; } }
 html[data-theme="dark"] .opa-t, html[data-theme="dark"] .opa-s, html[data-theme="dark"] .msp-det-addr.opa-addr, html[data-theme="dark"] .opa-b { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.12); color: inherit; }
+/* v3.125.773 — report menu anchors to the new card; address shows name + mobile; report tab bar + "Stock by class" hidden */
+.opa-act { position: relative; }
+.opa-act .msp-rep-menu { top: 100%; right: 0; }
+.opa-am { display: block; font-style: normal; font-size: 12.5px; color: #475569; margin-top: 2px; }
+.opa-am b { font-size: 12.5px; font-weight: 700; color: #0f172a; }
+#msp-report .mp-toolbar, #msp-report [data-mp-sec="stockoverview"] { display: none !important; }
+#msp-report .mp-pane:not([data-mp-pane="overview"]) { display: none !important; }
+#msp-report .mp-pane[data-mp-pane="overview"] { display: block !important; }

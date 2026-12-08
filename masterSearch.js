@@ -2766,7 +2766,7 @@ FF.pages = FF.pages || {};
         const withPin = `${row.address || ''}${row.pincode && !String(row.address || '').includes(row.pincode) ? `${row.address ? ', ' : ''}${row.pincode}` : ''}`.trim();
         copyBuf.push(`Name - ${row.name}\nMobile Number - ${row.mobile}\nAddress with Pincode - ${withPin}`);
         const i = copyBuf.length - 1;
-        return `<div class="msp-det-addr opa-addr"><span class="opa-pin">📍</span><div class="opa-at"><small>Address${r.length > 1 ? ` · +${r.length - 1} more in Agents Address` : ''}</small><b>${esc(withPin) || '<span class="dim">—</span>'}</b></div><span class="opa-ib">${withPin ? `<a class="opa-b" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(withPin)}" target="_blank" rel="noopener" title="Open in Google Maps">🗺️</a>` : ''}<button type="button" class="opa-b" data-addr-copy="${i}" title="Copy Name · Mobile · Address">📋</button></span></div>`;
+        return `<div class="msp-det-addr opa-addr"><span class="opa-pin">📍</span><div class="opa-at"><small>Address${r.length > 1 ? ` · +${r.length - 1} more in Agents Address` : ''}</small><b>${esc(withPin) || '<span class="dim">—</span>'}</b>${row.name || row.mobile ? `<em class="opa-am">${row.name ? `👤 ${esc(row.name)}` : ''}${row.mobile ? `${row.name ? ' · ' : ''}📱 <b class="mono">${esc(String(row.mobile).replace(/\D/g, '').slice(-10))}</b>` : ''}</em>` : ''}</div><span class="opa-ib">${withPin ? `<a class="opa-b" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(withPin)}" target="_blank" rel="noopener" title="Open in Google Maps">🗺️</a>` : ''}<button type="button" class="opa-b" data-addr-copy="${i}" title="Copy Name · Mobile · Address">📋</button></span></div>`;
       };
       const PI_CACHE = new WeakMap();
       const profileInfoFor = (pp, ch) => {
@@ -3916,6 +3916,7 @@ FF.pages = FF.pages || {};
   function reportData(ch, pr, needStock = true) {
     const key = `rep|${ch}|${pr.name}|${pr.id || ''}|${needStock ? 's' : 'n'}`;
     if (REPORT_CTX.cache.has(key)) return REPORT_CTX.cache.get(key);
+    if (!needStock) { const full = REPORT_CTX.cache.get(`rep|${ch}|${pr.name}|${pr.id || ''}|s`); if (full) return full; }   // v3.125.773 — reuse the prefetched full data → instant
     // Keep issuance-only work independent: a prefetched full report may still be waiting
     // up to 25 seconds for stock. The issuance adapter already coalesces its own reads.
     const r = reportSpecs(pr, ch);
