@@ -210,3 +210,8 @@ html:not([data-theme="dark"]) .msp-in .mpx-hero .ms-avatar { width: 64px !import
 html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k12 { background: #fff !important; background-image: none !important; border-top-color: #0f766e !important; }
 html:not([data-theme="dark"]) .msp-in .msp-extras .card, html:not([data-theme="dark"]) .msp-in .msp-pulse { border-radius: 18px !important; border: 1px solid #e2e8f0 !important; background: #fff !important; }
 html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) .msp-in > .msp-kpis-wrap, html:not([data-theme="dark"]) .msp-in > .msp-extras { margin-top: 14px; }
+/* v3.125.768 — removed from Master Search (owner's request): TL "Team health & performance" block,
+   the GV/FF live strip, and the tabbed report under the profile (Team health · Issuance · Stock & dispatch · Agents,
+   incl. the day-wise issuance chart). Full report / Tag-level rows buttons still give all of it as Excel. */
+.msp-in .msp-det-card > .pf:has(.pf-minis) { display: none !important; }
+.msp-in > .msp-pulse, .msp-in > #msp-report, .msp-in > .msp-team-card { display: none !important; }
