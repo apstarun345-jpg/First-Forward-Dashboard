@@ -274,3 +274,36 @@ html[data-theme="dark"] .opa-t, html[data-theme="dark"] .opa-s, html[data-theme=
 #msp-report .mp-toolbar, #msp-report [data-mp-sec="stockoverview"] { display: none !important; }
 #msp-report .mp-pane:not([data-mp-pane="overview"]) { display: none !important; }
 #msp-report .mp-pane[data-mp-pane="overview"] { display: block !important; }
+/* ── v3.125.779 — boxes restyled like the approved mockup: Priority · Growth · Expected · Stock ageing · Dispatch · Records ── */
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi { border-radius: 18px !important; padding: 16px 18px !important; box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.04) !important; }
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > small:first-child { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; text-transform: uppercase; font-weight: 800 !important; }
+/* Priority — tinted rows with a big day count */
+.msp-in .msp-kpi.k3 .msp-cls-line { display: grid !important; grid-template-columns: auto auto 1fr !important; align-items: center; gap: 8px 10px !important; padding: 10px 12px; margin: 8px 0 !important; border-radius: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; text-align: left; }
+.msp-in .msp-kpi.k3 .msp-cls-line .c1 { text-align: left; font-weight: 800; border-radius: 8px; padding: 3px 9px; background: #ede9fe; color: #5b21b6; white-space: nowrap; }
+.msp-in .msp-kpi.k3 .msp-cls-line .c1.npci-chip { background: #ffedd5; color: #9a3412; }
+.msp-in .msp-kpi.k3 .msp-cls-line .c3 { text-align: right !important; }
+.msp-in .msp-kpi.k3 .msp-cov { display: flex !important; flex-direction: row-reverse; align-items: baseline; justify-content: flex-start; gap: 10px; }
+.msp-in .msp-kpi.k3 .msp-cov b { font-size: 24px !important; font-weight: 800; line-height: 1; }
+.msp-in .msp-kpi.k3 .msp-cov i { font-style: normal; font-size: 11.5px; color: #475569; font-weight: 600; }
+.msp-in .msp-kpi.k3 .msp-cls-line:has(.msp-cov.r) { background: #fef2f2; border-color: #fecaca; }
+.msp-in .msp-kpi.k3 .msp-cls-line:has(.msp-cov.o), .msp-in .msp-kpi.k3 .msp-cls-line:has(.msp-cov.a) { background: #fffbeb; border-color: #fde68a; }
+/* Growth — one tinted row per comparison */
+.msp-in .msp-kpi.k0 .msp-g2 { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.msp-in .msp-kpi.k0 .msp-g2-row { display: flex !important; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.msp-in .msp-kpi.k0 .msp-g2-row:has(.pct.neg) { background: #fef2f2; border-color: #fecaca; }
+.msp-in .msp-kpi.k0 .msp-g2-row > small { font-size: 12.5px !important; font-weight: 700; color: #0f172a !important; text-transform: none; letter-spacing: 0; max-width: 55%; text-align: left; }
+.msp-in .msp-kpi.k0 .msp-g2-row .pct { font-size: 22px !important; font-weight: 800; white-space: nowrap; }
+/* Expected — progress feel + softer foot note */
+.msp-in .msp-kpi.k10 > b { font-size: 34px !important; line-height: 1.1; }
+/* Stock ageing — slim bars */
+.msp-in .msp-kpi.k11 .msp-age-row, .msp-in .msp-kpi.k11 [data-msp-age-b] { border-radius: 10px; padding: 5px 8px; }
+.msp-in .msp-kpi.k11 [data-msp-age-b]:hover { background: #f8fafc; }
+.msp-in .msp-kpi.k11 .msp-age-alert, .msp-in .msp-kpi.k11 .msp-age-warn { border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 12px; }
+/* Dispatch + KYC — card feel */
+.msp-in .msp-kpi.msp-disp-box { border-radius: 18px !important; }
+.msp-in .msp-kpi.msp-disp-box table { border-collapse: separate; border-spacing: 0 6px; }
+.msp-in .msp-kpi.msp-disp-box tbody tr { background: #f8fafc; }
+.msp-in .msp-kpi.msp-disp-box tbody td:first-child { border-radius: 10px 0 0 10px; } .msp-in .msp-kpi.msp-disp-box tbody td:last-child { border-radius: 0 10px 10px 0; }
+/* Records — Requests · Complaints · Notes */
+html:not([data-theme="dark"]) .msp-in #msp-extras .card, html:not([data-theme="dark"]) .msp-in #msp-extras .msp-ex-col { border-radius: 18px !important; border: 1px solid #e2e8f0 !important; border-top: 3px solid #1e3a8a !important; background: #fff !important; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+.msp-in #msp-extras table thead th { background: #0f172a !important; color: #e2e8f0 !important; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
