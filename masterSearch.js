@@ -2819,7 +2819,7 @@ FF.pages = FF.pages || {};
             <div class="opa-l">
               <div class="opa-top"><span class="ms-avatar ${ch}">${esc(String(pp.name || '?').slice(0, 1).toUpperCase())}</span>
                 <div class="opa-id"><div class="opa-nm"><b>${esc(pp.name)}</b> <button type="button" class="opa-b" data-copy="${esc(pp.name)}" title="Copy name">📋</button>${newTag}${ch === 'ff' && !tlKind ? `<span data-alias-of="${esc(pp.sub || '')}"></span>` : ''}</div>
-                <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="opa-badge role">${tlKind ? '⭐ Team Leader' : '👤 Agent'}</span>${q && q.status ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}</div></div></div>
+                <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="opa-badge role">${tlKind ? '⭐ Team Leader' : '👤 Agent'}</span>${q && q.status && !li ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}</div></div></div>
               <div class="opa-tiles">
                 <div class="opa-t"><small>${tlKind ? 'TL ID' : 'Agent ID'}</small><div class="opa-tv"><b class="mono">${id ? esc(id) : '<span class="dim">—</span>'}</b>${id ? `<button type="button" class="opa-b" data-copy="${esc(id)}" title="Copy ID">📋</button>` : ''}</div></div>
                 ${mobTile('Mobile', ownMob)}${tlTiles}${pp.last ? `<div class="opa-t"><small>Last allocation</small><b>${esc(pp.last)}</b></div>` : ''}
