@@ -286,7 +286,7 @@
       const tg = area(tbd, 'grid', 'mpx-g-team');
       if (rank && rank.firstElementChild) put(area(tg, 'rank', 'mpx-rank'), rank.firstElementChild);
       const shSec = [...out.querySelectorAll('#msp-report section.mp-sec')].find((x) => /stock health/i.test(((x.querySelector('h4, h3') || {}).textContent || '')));
-      if (shSec) put(area(tg, 'sh', 'mpx-sh'), shSec);
+      if (shSec && p.isTl) put(area(tg, 'sh', 'mpx-sh'), shSec);
       wrap.querySelector('[data-mpx-sec="team"]').hidden = !tbd.querySelector('[data-mpx-area] > *, [data-mpx-area] [data-mpx-area] > *');
       // class mix + summary boxes (all channels, in order)
       if (kpis) {
@@ -356,7 +356,7 @@
     new MutationObserver((list) => { if (!onPage() || busy) return; if (list.some((m) => !(m.target.closest && m.target.closest('.mpx-new') && !m.target.closest('[data-mpx-area="cards"], [data-mpx-area="donuts"], [data-mpx-area="iss"], [data-mpx-area="boxes"], [data-mpx-area="ext"], [data-mpx-area="pf"], [data-mpx-area="rank"], [data-mpx-slot]')))) schedule(); }).observe(main, { childList: true, subtree: true });
     window.addEventListener('hashchange', schedule);
     try { window.addEventListener('ff:data-fresh', schedule); } catch { /* optional */ }
-    setInterval(() => { if (onPage() && !D.hidden) schedule(); }, 30000);
+    setInterval(() => { if (onPage() && !D.hidden) schedule(); }, 12000);
     schedule();
   }
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', boot); else boot();
