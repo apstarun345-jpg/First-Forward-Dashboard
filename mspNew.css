@@ -206,3 +206,7 @@ html:not([data-theme="dark"]) .msp-in .mpx-hero .ms-avatar { width: 64px !import
 .mpx-more { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 14px 16px; }
 .mpx-more > b { margin-right: 6px; }
 @media (max-width: 1200px) { .mpx-g-status5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mpx-new .pf-minis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .mpx-g-team, .mpx-g-l7 { grid-template-columns: 1fr !important; } }
+/* v3.125.767 — original order: last dispatch · KYC · daily chart · payout boxes use the same white card */
+html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k12 { background: #fff !important; background-image: none !important; border-top-color: #0f766e !important; }
+html:not([data-theme="dark"]) .msp-in .msp-extras .card, html:not([data-theme="dark"]) .msp-in .msp-pulse { border-radius: 18px !important; border: 1px solid #e2e8f0 !important; background: #fff !important; }
+html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) .msp-in > .msp-kpis-wrap, html:not([data-theme="dark"]) .msp-in > .msp-extras { margin-top: 14px; }
