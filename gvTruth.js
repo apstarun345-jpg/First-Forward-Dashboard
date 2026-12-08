@@ -278,14 +278,30 @@ window.FF = window.FF || {};
     const assignmentAuthoritative = assignmentLoaded('stockTl') || assignmentLoaded('stockTlClass');
     // 🧮 v3.125.273 — TL ki APNI holder row (agent ID == TL ID) Tag Assignment me kisi aur TL / "Direct" ke neeche ho
     //    (Sumit Dixit APS016090: apne paas 246, sheet ka TL total sirf agents ka 36) → TL total = own + agents.
+    // 🧩 v3.125.782 — Tag Assignment me is TL ke naam par koi row hi nahi (saare agents "Direct"/blank TL tagged) par ledger me
+    //    agent is TL ke neeche hai (Kundan APS05860 → KRISHNA SAHU) → TL stock 0 dikhta tha. Roster = ledger me latest TL.
+    const rosterRows = (() => {
+      if (!tlId || agentRows.length || directRows.length || tlClassRows.length) return [];
+      const latest = new Map();
+      for (const r of ledgerRows()) {
+        const a = idKey(r && r.agentId); if (!a || !r.tlId) continue;
+        const d = String(r.date || ''); const cur = latest.get(a);
+        if (!cur || d >= cur.d) latest.set(a, { d, tl: idKey(r.tlId) });
+      }
+      const out = [];
+      latest.forEach((v, a) => { if (v.tl === idKey(tlId) && a !== idKey(tlId)) lookup(ix.stock.byAgentId, [a]).forEach((x) => out.push(x)); });
+      return out;
+    })();
     const ownOutside = tlId ? lookup(ix.stock.byAgentId, [idKey(tlId)]).filter((r) => !agentRows.includes(r) && idKey(r && r.tlId) !== idKey(tlId)) : [];
     const ownOutsideTotal = sum(ownOutside, (r) => r.n);
-    const exactBase = directRows.length ? sum(directRows, (r) => r.n) : tlClassRows.length ? sum(tlClassRows, (r) => r.n) : null;
+    const exactBase = directRows.length ? sum(directRows, (r) => r.n) : tlClassRows.length ? sum(tlClassRows, (r) => r.n) : rosterRows.length ? sum(rosterRows, (r) => r.n) : null;
     const exactTotal = exactBase === null ? null : exactBase + ownOutsideTotal;
 
     // Agent × class is keyed by holder IDs and TL IDs (not just a shared display name).
     const classRows = stockAgentClassRows();
+    const rosterIdSet = new Set(rosterRows.map((r) => idKey(r.agentId)));
     const scopedClassRows = classRows.filter((r) => {
+      if (rosterIdSet.size) return rosterIdSet.has(idKey(r && r.agentId));
       const rowTlId = clean(r && r.tlId);
       if (tlId) return !!rowTlId && idKey(rowTlId) === idKey(tlId);
       return !!tlName && nameKey(r && r.tlName) === nameKey(tlName);
@@ -310,7 +326,7 @@ window.FF = window.FF || {};
     };
     const ownOutsideClass = ownOutside.length ? classRows.filter((r) => idKey(r && r.agentId) === idKey(tlId) && !scopedClassRows.includes(r)) : [];
     const selfRows = agentRows.filter((r) => sameSelf(r, tlId, tlName)).concat(ownOutside);
-    const members = agentRows.filter((r) => !sameSelf(r, tlId, tlName)
+    const members = (rosterRows.length ? rosterRows : agentRows).filter((r) => !sameSelf(r, tlId, tlName)
       && !(r.directAgent === true || safeDirectAgent(r)));
     const selfClassRows = peopleForClass(selfRows).concat(ownOutsideClass);
     const memberClassRows = peopleForClass(members);
@@ -337,7 +353,7 @@ window.FF = window.FF || {};
       ...split, byStatus, own: ownTotal, agentsTotal,
       ownParts: { ...own, total: ownTotal }, agents: { ...agents, total: agentsTotal },
       agentCount: members.length, source: 'Tag Assignment',
-      authoritative: assignmentAuthoritative || directRows.length > 0 || tlClassRows.length > 0,
+      authoritative: assignmentAuthoritative || directRows.length > 0 || tlClassRows.length > 0 || rosterRows.length > 0,
       nAll: Math.max(total, nAll), excluded: Math.max(0, nAll - total)
     };
   }
