@@ -528,3 +528,7 @@ html[data-theme="dark"] .tr-qstep { background: #12263f; color: #7dd3fc; -webkit
 .tr-wiz.tr-one [data-tr-step="3"] { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow: auto; }
 .tr-wiz.tr-one [data-tr-step="3"] .tr-review { border-top: 4px solid #1e3a8a; }
 @media (max-width: 1100px) { .tr-wiz.tr-one { grid-template-columns: 1fr; } .tr-wiz.tr-one [data-tr-step="3"] { grid-column: 1; grid-row: 3; position: static; max-height: none; } }
+.tr-wiz.tr-one [data-tr-step="3"] .tr-form-extra { display: flex !important; flex-direction: column; gap: 10px; }
+.tr-wiz.tr-one [data-tr-step="3"] .tr-form-extra .field { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.tr-wiz.tr-one [data-tr-step="3"] .tr-form-extra .input, .tr-wiz.tr-one [data-tr-step="3"] .tr-form-extra select { width: 100%; box-sizing: border-box; }
+.tr-wiz.tr-one [data-tr-step="3"] .tr-rv-stat b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }

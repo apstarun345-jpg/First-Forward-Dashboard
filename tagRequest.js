@@ -2410,7 +2410,7 @@ body.colorful .from-hdr { color: #166534; }
     }).join('');
     return `<section class="card tr-review"><div class="card-head"><h3>✅ Check your request</h3><div class="card-right"><button type="button" class="btn small" data-tr-goto="1">Edit details</button></div></div>
       <div class="card-body"><div class="tr-rv-sum">${stat('Requested by', esc(clean(state.employee.name) || '—'))}${stat('Agents', fmt(rows.length))}${isFastag() ? stat('Total tags', fmt(grandTotal())) : stat('Items', esc(items || '—'))}</div>
-      ${agents || '<p class="dim">No agent added yet — go back and add at least one agent.</p>'}</div></section>`;
+      ${agents || `<p class="dim">No agent added yet — ${onePage() ? 'fill at least one agent in the Agent request box' : 'go back and add at least one agent'}.</p>`}</div></section>`;
   }
   function goStep(n, scroll = true) {
     if (onePage()) { const pane = rootEl && rootEl.querySelector(`[data-tr-step="${Math.min(3, Math.max(1, n))}"]`); if (pane && pane.scrollIntoView) pane.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }

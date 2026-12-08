@@ -164,7 +164,7 @@
     const dom = Number(today.slice(8, 10));
     let ff = 0, gv = 0, mtd = 0, pmtd = 0;
     (daily || []).forEach((r) => { const n = Number(r.n) || 0; if (r.key === today) { if (r.channel === 'GV Partner') gv += n; else ff += n; } if (r.ym === ym) mtd += n; else if (r.ym === pym && Number(String(r.key || '').slice(8, 10)) <= dom) pmtd += n; });
-    let disp = null; try { const c = FF.smartCenter && FF.smartCenter.dispatchCounts && FF.smartCenter.dispatchCounts(); if (c) disp = { hi: c.gv.direct.High + c.gv.tl.High + c.ff.direct.High + c.ff.tl.High, md: c.gv.direct.Medium + c.gv.tl.Medium + c.ff.direct.Medium + c.ff.tl.Medium }; } catch { disp = null; }
+    let disp = homeKpis.disp || null; try { const c = !homeKpis.dAt || Date.now() - homeKpis.dAt > 5 * 60e3 ? (homeKpis.dAt = Date.now(), FF.smartCenter && FF.smartCenter.dispatchCounts ? await FF.smartCenter.dispatchCounts() : null) : null; if (c && c.gv && c.ff) disp = { hi: c.gv.direct.High + c.gv.tl.High + c.ff.direct.High + c.ff.tl.High, md: c.gv.direct.Medium + c.gv.tl.Medium + c.ff.direct.Medium + c.ff.tl.Medium }; if (!c) homeKpis.dAt = disp ? homeKpis.dAt : 0; homeKpis.disp = disp; } catch { /* keep last */ }
     const rq = await pendingReq();
     const g = pmtd ? Math.round((mtd - pmtd) * 100 / pmtd) : null;
     const card = (cls, label, val, sub, href) => `<${href ? `a href="${href}"` : 'div'} class="sr-k ${cls}"><span class="sr-kl">${label}</span><b class="sr-kv">${val}</b><small>${sub}</small></${href ? 'a' : 'div'}>`;
@@ -186,7 +186,7 @@
       const folded = st[id] != null ? !!st[id] : defFold;
       if (!bar.dataset.init) { bar.dataset.init = '1'; sec.dataset.srf = folded ? '1' : '0'; }
       const h = sec.querySelector('h3, h2');
-      const name = (h ? h.textContent.replace(/\s+/g, ' ').trim() : '') || title;
+      const name = ((h ? h.textContent.replace(/\s+/g, ' ').trim() : '') || title).split(/ · | — | \(/)[0];
       const paintBar = () => { const f = sec.dataset.srf === '1'; bar.classList.toggle('open', !f); bar.setAttribute('aria-expanded', f ? 'false' : 'true'); const hh = `<span class="sr-fc">${f ? '▸' : '▾'}</span><b>${esc(name.slice(0, 70))}</b><span class="sr-fs">${f ? 'Open' : 'Close'}</span>`; if (bar.__h !== hh) { bar.__h = hh; bar.innerHTML = hh; } };
       const hid = !sec.innerHTML.trim(); if (bar.hidden !== hid) bar.hidden = hid;
       paintBar();
@@ -270,7 +270,9 @@
     try {
       if ((!FF.masterProfile || !FF.masterSearch) && FF.lazy && FF.lazy.ensure) await FF.lazy.ensure('masterSearch');
       const HC = FF.hoverCard; if (!HC || !HC._resolve) return fail();
-      const person = HC._resolve(h); if (!person) return fail();
+      let person = HC._resolve(h);
+      if (!person && FF.masterSearch && FF.masterSearch.buildLight) { try { await FF.masterSearch.buildLight(); } catch { /* below */ } person = HC._resolve(h); }
+      if (!person) return fail();
       let pr = null; const MP = FF.masterProfile;
       try { pr = (MP.buildNow && MP.buildNow(person)) || (MP.quick && MP.quick(person)); } catch { pr = null; }
       if ((!pr || !pr.totals) && MP.build) pr = await MP.build(person);
