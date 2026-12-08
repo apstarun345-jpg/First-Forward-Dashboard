@@ -214,4 +214,5 @@ html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) 
    the GV/FF live strip, and the tabbed report under the profile (Team health · Issuance · Stock & dispatch · Agents,
    incl. the day-wise issuance chart). Full report / Tag-level rows buttons still give all of it as Excel. */
 .msp-in .msp-det-card > .pf:has(.pf-minis) { display: none !important; }
-.msp-in > .msp-pulse, .msp-in > #msp-report, .msp-in > .msp-team-card { display: none !important; }
+.msp-in > .msp-pulse, #msp-report .pi-chart-card { display: none !important; }
+/* v3.125.769 — tabbed report under the profile restored (owner: only the top-profile team block was meant to go). */
