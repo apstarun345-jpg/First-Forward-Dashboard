@@ -4194,7 +4194,7 @@ FF.pages = FF.pages || {};
     reloadCommission() { GVC.data = null; GVC.failAt = 0; return GVC.load(true); },
     get ready() { return !!(state.light); }, get heavyReady() { return !!(state.full && state.full.fullLoaded); },
     get topbarMounted() { return mountedTopbar; },
-    _snap: SNAP,
+    _snap: SNAP, _addr: ADDR_CACHE, _addrPack: ADDR_PACK,
     label: KIND_LABEL
   };
 })(window.FF);
