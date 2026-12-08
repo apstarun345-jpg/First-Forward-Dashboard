@@ -2804,6 +2804,9 @@ FF.pages = FF.pages || {};
             if (d.length < 10) return `<div class="opa-t"><small>${label}</small><b class="dim">—</b></div>`;
             return `<div class="opa-t"><small>${label}</small><div class="opa-tv"><b class="mono">${esc(d.slice(0, 5))} ${esc(d.slice(5))}</b><span class="opa-ib"><a class="opa-b call" href="tel:+91${d}" title="Call">📞</a><a class="opa-b wa" href="https://wa.me/91${d}" target="_blank" rel="noopener" title="WhatsApp">🟢</a><button type="button" class="opa-b" data-copy="${d}" title="Copy mobile">📋</button></span></div></div>`;
           };
+          const ar = addrLoad(pp, ch, q);
+          const arMob = Array.isArray(ar) && ar.length ? ((ar.find((x) => x.src === 'Tag request') || ar[0]).mobile || '') : '';
+          const ownMob = digits(q && q.mobile).length === 10 ? q.mobile : arMob;   // address book mobile when the master sheet has none
           const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch);
           const tone = li ? (li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red') : '';
           const actBadge = li ? `<span class="opa-badge act ${tone}"><i></i>${li.days === 0 ? 'Active today' : li.days === 1 ? 'Active yesterday' : `${li.days} days ago`}${li.days >= 15 ? ' · inactive' : ''}</span>` : (q && q.lastActive ? `<span class="opa-badge">Last active ${esc(q.lastActive)}</span>` : '');
@@ -2819,7 +2822,7 @@ FF.pages = FF.pages || {};
                 <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="opa-badge role">${tlKind ? '⭐ Team Leader' : '👤 Agent'}</span>${q && q.status ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}</div></div></div>
               <div class="opa-tiles">
                 <div class="opa-t"><small>${tlKind ? 'TL ID' : 'Agent ID'}</small><div class="opa-tv"><b class="mono">${id ? esc(id) : '<span class="dim">—</span>'}</b>${id ? `<button type="button" class="opa-b" data-copy="${esc(id)}" title="Copy ID">📋</button>` : ''}</div></div>
-                ${mobTile('Mobile', q && q.mobile)}${tlTiles}${pp.last ? `<div class="opa-t"><small>Last allocation</small><b>${esc(pp.last)}</b></div>` : ''}
+                ${mobTile('Mobile', ownMob)}${tlTiles}${pp.last ? `<div class="opa-t"><small>Last allocation</small><b>${esc(pp.last)}</b></div>` : ''}
               </div>
               ${addrBlock(pp, ch, q)}
             </div>
