@@ -3916,7 +3916,7 @@ FF.pages = FF.pages || {};
   function reportData(ch, pr, needStock = true) {
     const key = `rep|${ch}|${pr.name}|${pr.id || ''}|${needStock ? 's' : 'n'}`;
     if (REPORT_CTX.cache.has(key)) return REPORT_CTX.cache.get(key);
-    if (!needStock) { const full = REPORT_CTX.cache.get(`rep|${ch}|${pr.name}|${pr.id || ''}|s`); if (full) return full; }   // v3.125.773 — reuse the prefetched full data → instant
+    if (!needStock) { const full = REPORT_CTX.cache.get(`rep|${ch}|${pr.name}|${pr.id || ''}|s`); if (full && full.done) return full; }   // v3.125.773/774 — only when it is already ready — reuse the prefetched full data → instant
     // Keep issuance-only work independent: a prefetched full report may still be waiting
     // up to 25 seconds for stock. The issuance adapter already coalesces its own reads.
     const r = reportSpecs(pr, ch);
@@ -3936,6 +3936,7 @@ FF.pages = FF.pages || {};
     })();
     const stockP2 = stockP.then((s) => (s && s.timedOut && needStock && FF.stockAge ? Promise.race([stockTagsFor(sc).catch(() => s), new Promise((res) => setTimeout(() => res(s), 45000))]) : s));
     const job = Promise.all([stockP2, issueP]).then(([stock, issue]) => ({ ...r, stock, issue, sc }));
+    job.then(() => { job.done = true; }, () => {});
     REPORT_CTX.cache.set(key, job);
     job.then((d) => { if (d && ((d.stock && d.stock.timedOut) || (d.issue && d.issue.failed))) REPORT_CTX.cache.delete(key); }, () => REPORT_CTX.cache.delete(key));   // adhura (stock ban raha tha) cache mat rakho
     setTimeout(() => REPORT_CTX.cache.delete(key), 10 * 60e3);
@@ -3943,7 +3944,8 @@ FF.pages = FF.pages || {};
   }
   function prefetchReport(ch, pr) {
     if (!pr || pr.partial || !(FF.auth && FF.auth.can && FF.auth.can('export'))) return;
-    const go = () => { if (FF.kpiDetail && FF.stockAge) reportData(ch, pr).catch(() => {}); else if (FF.lazy && FF.lazy.shellNeed) FF.lazy.shellNeed(['kpiDetail', 'stockAge']).then(() => reportData(ch, pr)).catch(() => {}); };
+    const both = () => { reportData(ch, pr, false).catch(() => {}); reportData(ch, pr).catch(() => {}); };   // v3.125.774 — issuance-only parts ready fast too
+    const go = () => { if (FF.kpiDetail && FF.stockAge) both(); else if (FF.lazy && FF.lazy.shellNeed) FF.lazy.shellNeed(['kpiDetail', 'stockAge']).then(both).catch(() => {}); };
     (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(go, { timeout: 4000 });
   }
   async function downloadFullReport(btn, parts) {
