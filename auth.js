@@ -443,6 +443,40 @@ window.FF = window.FF || {};
     // Render may expose the shell a few seconds before durable storage finishes loading.
     // /api/auth/me returns 503 + booting:true during that window; retry automatically
     // instead of trapping the user on a manual connection error screen.
+    // ⚡ v3.125.754 — return visit on this device: open the workspace at once with the last login answer kept here
+    //   (same user, under 12 h old), and confirm with the server in the background. If the session has ended the
+    //   login screen comes up; if permissions changed, the page redraws with the new ones. Server APIs still check
+    //   the session on every call, so nothing extra is exposed.
+    const ME_KEY = 'ff_me_cache_v1';
+    const saveMe = (me) => { try { if (me && me.user && !viewAs) localStorage.setItem(ME_KEY, JSON.stringify({ at: Date.now(), me })); } catch { /* quota */ } };
+    try {
+      const c = viewAs ? null : JSON.parse(localStorage.getItem(ME_KEY) || 'null');
+      if (c && c.me && c.me.user && Date.now() - Number(c.at || 0) < 12 * 3600e3 && !/[?&]login\b/.test(location.search)) {
+        const me0 = c.me;
+        state.permissions = me0.permissions || [];
+        applySettings(me0.settings);
+        state.user = me0.user; state.ready = true;
+        if (typeof window.__FF_FINISH_BOOT === 'function') window.__FF_FINISH_BOOT();
+        else { const boot = U.$('#app-boot'); if (boot) boot.remove(); }
+        (async () => {
+          for (let k = 0; k < 6; k++) {
+            try {
+              const me = await api('/api/auth/me');
+              if (!me.user || me.user.username !== me0.user.username) { try { localStorage.removeItem(ME_KEY); } catch { /* ignore */ } if (state.user) { location.reload(); } return; }
+              const before = JSON.stringify([state.permissions, state.user && state.user.permissions, state.user && state.user.role]);
+              state.permissions = me.permissions || []; applySettings(me.settings); state.user = me.user; saveMe(me);
+              const after = JSON.stringify([state.permissions, me.user.permissions, me.user.role]);
+              if (before !== after) { try { if (FF.app && FF.app.renderCurrent) FF.app.renderCurrent(); } catch { /* optional */ } }
+              return;
+            } catch (err) {
+              if (err && (err.status === 401 || err.status === 403)) { try { localStorage.removeItem(ME_KEY); } catch { /* ignore */ } onExpired(); return; }
+              await new Promise((r) => setTimeout(r, 2000 * (k + 1)));
+            }
+          }
+        })();
+        return true;
+      }
+    } catch { /* normal flow below */ }
     const maxBootRetries = 2; // Emergency fallback only; normal boot waits server-side.
     for (let attempt = 0; attempt <= maxBootRetries; attempt++) {
       try {
@@ -451,6 +485,7 @@ window.FF = window.FF || {};
         applySettings(me.settings);
         if (viewAs && (!me.user || me.user.role !== 'admin')) stopViewAs();
         if (me.user) {
+          saveMe(me);
           state.user = me.user; state.ready = true;
           if (typeof window.__FF_FINISH_BOOT === 'function') window.__FF_FINISH_BOOT();
           else { const boot = U.$('#app-boot'); if (boot) boot.remove(); }
@@ -481,7 +516,7 @@ window.FF = window.FF || {};
     try { sessionStorage.setItem('ff_skip_workspace_boot_once', '1'); } catch {}
     state.user = null;
     stopViewAs(); // 👁 preview session ke saath chala jaye
-    try { localStorage.removeItem('ff_user'); } catch { /* ignore */ }
+    try { localStorage.removeItem('ff_user'); localStorage.removeItem('ff_me_cache_v1'); } catch { /* ignore */ }
     try { if (FF.data && FF.data.snapshots) FF.data.snapshots.clear(); } catch { /* ignore */ }   // shared device: agla user old data na dekhe
     if (FF.notifications && FF.notifications.stop) FF.notifications.stop();
     if (FF.liveAssist && FF.liveAssist.stop) FF.liveAssist.stop();
@@ -493,6 +528,7 @@ window.FF = window.FF || {};
     requestAnimationFrame(() => { location.replace(location.pathname); });
   }
   function onExpired() {
+    try { localStorage.removeItem('ff_me_cache_v1'); } catch { /* ignore */ }
     if (!state.user) return;
     state.user = null;
     if (FF.preloader) FF.preloader.reset();

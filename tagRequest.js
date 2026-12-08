@@ -192,16 +192,15 @@ FF.pages = FF.pages || {};
   function courierOptions() {
     const cfg = formCfg() || {};
     const list = Array.isArray(cfg.couriers) ? cfg.couriers.map((c) => clean(c)).filter(Boolean) : [];
-    const out = [...new Set([...list, 'Delhivery', 'DTDC'])];
+    // 🔒 'By BUS' is always in the list (cannot be removed from Settings).
+    const out = [...new Set([...list, 'Delhivery', 'DTDC', 'By BUS'])];
     if (state.courier && !out.some((c) => c.toLowerCase() === state.courier.toLowerCase())) out.push(state.courier);
-    return out.slice(0, 12);
+    return out.slice(0, 14);
   }
-  function loadCourier() {
-    try { const saved = clean(localStorage.getItem(COURIER_KEY) || ''); if (saved && !state.courier) state.courier = saved.slice(0, 40); } catch { /* private mode */ }
-  }
-  function saveCourier() {
-    try { if (state.courier) localStorage.setItem(COURIER_KEY, state.courier); else localStorage.removeItem(COURIER_KEY); } catch { /* ignore */ }
-  }
+  // 🚚 v3.125.754 — courier is NOT remembered between requests (owner's choice): every new request starts blank and stays
+  //   blank until someone picks one. The old saved value is wiped once.
+  function loadCourier() { try { localStorage.removeItem(COURIER_KEY); } catch { /* private mode */ } }
+  function saveCourier() { /* intentionally not remembered */ }
   function loadEmployee() {
     try {
       state.employeeToken = String(localStorage.getItem(EMPLOYEE_TOKEN_KEY) || '').trim();
@@ -3074,7 +3073,7 @@ body.colorful .from-hdr { color: #166534; }
     });
     act('clear', () => {
       if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
-      clearDraft(); state.draftAt = 0; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
+      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
     act('send', () => submit());
@@ -3092,7 +3091,7 @@ body.colorful .from-hdr { color: #166534; }
     act('back', () => goStep((Number(state.step) || 1) - 1));
     act('draft-keep', () => { state.draftAt = 0; renderForm(); });
     act('draft-fresh', () => {
-      clearDraft(); state.draftAt = 0; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {};
+      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {};
       state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = '';
       renderForm(); U.toast('Started a fresh form', 'ok');
     });
@@ -3287,7 +3286,7 @@ body.colorful .from-hdr { color: #166534; }
       <h3>Request sent to admin!</h3><p class="trp-sub">${esc(when)} · ${esc(String(ags.length))} request${ags.length === 1 ? '' : 's'} created${extra ? `<br>${extra}` : ''}</p>${cards}
       <div class="trp-btns"><button class="btn primary" data-trp="close">Done</button><button class="btn" data-trp="print">🖨️ Print Slip</button><button class="btn" data-trp="again">➕ New request</button></div></div>`;
     ov.querySelector('[data-trp="close"]').onclick = () => ov.remove();
-    ov.querySelector('[data-trp="again"]').onclick = () => { ov.remove(); state.done = null; state.step = 1; state.view = 'form'; renderRoot(); };
+    ov.querySelector('[data-trp="again"]').onclick = () => { ov.remove(); state.courier = ''; state.done = null; state.step = 1; state.view = 'form'; renderRoot(); };
     ov.querySelector('[data-trp="print"]').onclick = () => printReceiptSlip(payload, reqs);
   }
   function printReceiptSlip(payload, reqs) {
@@ -3454,7 +3453,7 @@ body.colorful .from-hdr { color: #166534; }
         saveEmployee(); state.employeeSummary = null;
         state.employeeHistoryFilter = 'all'; state.employeeHistoryPage = 1;
         state.employeeHistoryOpen = true; // 👤 Meri requests khula rahe — nayi request wahi turant dikhe
-        state.step = 1; state.draftAt = 0; state.done = {
+        state.courier = ''; state.step = 1; state.draftAt = 0; state.done = {
           batch: (out && out.batch) || { total: payload.agents.reduce((s, a) => s + a.rows.reduce((x, r) => x + r.approved, 0), 0), agents: reqs.length },
           requests: reqs.map((r) => ({ id: r.id, agentName: r.agentName || (r.agent && r.agent.name) || '', mobile: r.mobile || (r.agent && r.agent.mobile) || '', total: r.total, classes: r.classes || [] })),
           warnings: (out && out.warnings) || [], employee: payload.employee.name
@@ -3528,7 +3527,7 @@ body.colorful .from-hdr { color: #166534; }
     </div></section>`;
     body.querySelectorAll('[data-tr-copy-id]').forEach((b) => b.addEventListener('click', () => U.copyText(b.dataset.trCopyId).then((ok) => U.toast(ok ? '📋 Request ID copied' : 'Copy failed', ok ? 'ok' : 'warn'))));
     const act = (name, fn) => { const b = body.querySelector(`[data-tr-act="${name}"]`); if (b) b.addEventListener('click', fn); };
-    act('again', () => { state.done = null; state.step = 1; state.view = 'form'; renderRoot(); });
+    act('again', () => { state.courier = ''; state.done = null; state.step = 1; state.view = 'form'; renderRoot(); });
     act('notify-me', async () => {
       const btn = body.querySelector('[data-tr-act="notify-me"]');
       if (btn) { btn.disabled = true; btn.textContent = '⏳ Turning on…'; }
@@ -3610,7 +3609,7 @@ body.colorful .from-hdr { color: #166534; }
     });
     state.rows = rows.slice(0, 20);
     state.errs = {}; state.dupAcked = {}; state.dup = { list: [], force: false, busy: false };
-    state.step = 1; state.view = 'form'; state.done = null;
+    state.courier = ''; state.step = 1; state.view = 'form'; state.done = null;
     renderRoot();
     state.rows.forEach((r) => suggestHistoricalContact(r));
     U.toast(`🔁 Form filled from ${s.id} — please check quantities and address`, 'ok');

@@ -1015,6 +1015,7 @@ function forceSave(key) {
 }
 async function autoSaveMissing() {
   if (rssMB() > 380) return;
+  { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (hr >= 8 && hr < 22 && rssMB() > 300) return; }   // ⚡ v3.125.754 — daytime: only with plenty of memory free
   for (const r of savedStatus()) {
     if (r.ok || r.saving) continue;
     if (r.key === 'stock' && (!stockAgeState.index || rssMB() > 300)) continue;   // a stock rebuild is heavy: only with low memory
@@ -3610,7 +3611,7 @@ const PUBLIC_TAG_DEFAULTS = {
   askAddress: true,          // 🏠 full address + 📮 pincode — dono mandatory (dispatch/delivery ke liye)
   repeatDays: 7,             // 🔁 itne din ke andar same agent ki request = repeat popup (0 = band)
   askCourier: true,          // 🚚 courier naam (Delhivery / DTDC …) — label par bhi chhapta hai
-  couriers: ['Delhivery', 'DTDC'],
+  couriers: ['Delhivery', 'DTDC', 'By BUS'],
   title: 'IDFC Agents Tag Request', intro: '', maxRows: 60
 };
 function repeatDaysOf(cfg) { const n = Math.round(Number(cfg && cfg.repeatDays)); return Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : 7; }
@@ -3618,7 +3619,14 @@ function repeatDaysOf(cfg) { const n = Math.round(Number(cfg && cfg.repeatDays))
 function courierList(cfg) {
   const raw = cfg && Array.isArray(cfg.couriers) ? cfg.couriers : (typeof (cfg && cfg.couriers) === 'string' ? String(cfg.couriers).split(',') : []);
   const list = raw.map((c) => shortText(c, 40)).filter(Boolean);
-  return [...new Set(list)].slice(0, 12);
+  return withLockedCouriers(list);
+}
+// 🔒 v3.125.754 — couriers that can never be removed by a Settings save (owner's request): 'By BUS'.
+const LOCKED_COURIERS = ['By BUS'];
+function withLockedCouriers(list) {
+  const out = [...new Set((list || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 12);
+  LOCKED_COURIERS.forEach((c) => { if (!out.some((x) => x.toLowerCase() === c.toLowerCase())) out.push(c); });
+  return out;
 }
 function publicTagFormConfig() {
   const w = workspaceStore();
@@ -3627,6 +3635,7 @@ function publicTagFormConfig() {
   for (const k of Object.keys(PUBLIC_TAG_DEFAULTS)) if (cfg[k] === undefined) cfg[k] = Array.isArray(PUBLIC_TAG_DEFAULTS[k]) ? [...PUBLIC_TAG_DEFAULTS[k]] : PUBLIC_TAG_DEFAULTS[k];
   if (typeof cfg.couriers === 'string') cfg.couriers = String(cfg.couriers).split(',').map((x) => x.trim()).filter(Boolean);
   if (!Array.isArray(cfg.couriers) || !cfg.couriers.length) cfg.couriers = [...PUBLIC_TAG_DEFAULTS.couriers];
+  cfg.couriers = withLockedCouriers(cfg.couriers);
   return cfg;
 }
 /** Google Sheet link (…/spreadsheets/d/<ID>/edit) ya seedha ID → spreadsheet ID. */
@@ -6394,6 +6403,7 @@ function profilePackNightly() {
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   if (profilePack.addr && profilePack.day === istDay()) return;
   if (profilePack.addr && mins < 165) return;   // snapshot hai aur abhi 02:45 se pehle → old chalega
+  if (profilePack.addr && mins > 8 * 60) return;   // ⚡ v3.125.754 — daytime restart: keep yesterday's snapshot, rebuild at night only
   return profilePackWarm().catch(() => {});
 }
 function officeDispatchedBuild() {
@@ -8335,6 +8345,7 @@ async function nightlyGvizSave(reason) {
     if (nightlyState.day === istDay()) return nightlyState;                 // aaj ka save ho chuka
     const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
     if (mins < 65) return nightlyState;                                     // 01:05 IST se pehle nahi — raat ka data aane do
+    if (mins > 7 * 60) return nightlyState;                                 // ⚡ v3.125.754 — night only (01:05–07:00 IST): its 'done today' mark lives in memory, so after a daytime restart it used to run again and push memory over the limit
     if (rssMB() > 360) return nightlyState;                                 // memory high → agli10-min tick
     if (hotState.running) return nightlyState;                              // boot warm running → ruk ke dobara
     nightlyState.day = istDay();                                            // pehle mark (double-run band)
@@ -15137,7 +15148,7 @@ async function handleApi(req, res, url) {
     if (c.repeatDays !== undefined) cfg.repeatDays = repeatDaysOf(c);
     if (c.couriers !== undefined) {
       const list = (Array.isArray(c.couriers) ? c.couriers : String(c.couriers || '').split(',')).map((x) => shortText(x, 40)).filter(Boolean);
-      cfg.couriers = [...new Set(list)].slice(0, 12);
+      cfg.couriers = withLockedCouriers(list);
     }
     if (c.title !== undefined) cfg.title = shortText(c.title, 120);
     if (c.intro !== undefined) cfg.intro = shortText(c.intro, 400);
@@ -15228,7 +15239,7 @@ async function handleApi(req, res, url) {
       if (pc.repeatDays !== undefined) pcfg.repeatDays = repeatDaysOf(pc);
       if (pc.couriers !== undefined) {
         const list = (Array.isArray(pc.couriers) ? pc.couriers : String(pc.couriers || '').split(',')).map((x) => shortText(x, 40)).filter(Boolean);
-        pcfg.couriers = [...new Set(list)].slice(0, 12);
+        pcfg.couriers = withLockedCouriers(list);
       }
       if (pc.title !== undefined) pcfg.title = shortText(pc.title, 120);
       if (pc.intro !== undefined) pcfg.intro = shortText(pc.intro, 400);
@@ -20355,7 +20366,7 @@ async function start() {
     setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 15e3).unref?.();
     { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
     setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
-    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { if (!ok && !ledgerState.index) return ledgerPackNightly(); }).catch(() => {}));   // snapshot na ho to ek baar abhi bana lo
+    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (!ok && !ledgerState.index && (hr < 8 || hr >= 22)) return ledgerPackNightly(); }).catch(() => {}));   // ⚡ v3.125.754 — no snapshot in the daytime → the ledger builds itself only when a page needs it (no heavy rebuild after every restart)   // snapshot na ho to ek baar abhi bana lo
     bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); return profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
     setInterval(() => { bgQ('profilePackNightly', () => profilePackNightly()); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
     setInterval(() => { bgQ('hotSave', () => hotSaveMaybe(false)); }, 30 * 60e3).unref();

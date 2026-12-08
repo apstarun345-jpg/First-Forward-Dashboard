@@ -316,6 +316,18 @@
     e.preventDefault(); e.stopPropagation();
     openPanel(h, href);
   }, true);
+  // ── speed · open-ahead: resting the mouse on a sidebar link (or touching it) starts loading that page's code ──
+  const pre = new Set();
+  function preload(a) {
+    const r = a && (a.dataset.page || ((a.getAttribute('href') || '').match(/^#\/?([^?/]+)/) || [])[1]);
+    if (!r || pre.has(r) || r === route()) return;
+    pre.add(r);
+    try { if (FF.lazy && FF.lazy.ensure) FF.lazy.ensure(r).catch(() => {}); } catch { /* optional */ }
+  }
+  let preT = 0;
+  D.addEventListener('mouseover', (e) => { const a = e.target.closest && e.target.closest('#sidebar a[href^="#/"], #sr-pins a'); if (!a) return; clearTimeout(preT); preT = setTimeout(() => preload(a), 90); }, { passive: true });
+  D.addEventListener('touchstart', (e) => { const a = e.target.closest && e.target.closest('#sidebar a[href^="#/"], #sr-pins a, .mobile-nav a'); if (a) preload(a); }, { passive: true });
+
   FF.agentPanel = { open: (name, o) => openPanel({ name, id: '', ch: '', k: '', ...(o || {}) }, '') };
 
   function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); }
