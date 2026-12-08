@@ -326,7 +326,7 @@ window.FF = window.FF || {};
     };
     const ownOutsideClass = ownOutside.length ? classRows.filter((r) => idKey(r && r.agentId) === idKey(tlId) && !scopedClassRows.includes(r)) : [];
     const selfRows = agentRows.filter((r) => sameSelf(r, tlId, tlName)).concat(ownOutside);
-    const members = (rosterRows.length ? rosterRows : agentRows).filter((r) => !sameSelf(r, tlId, tlName)
+    const members = rosterRows.length ? rosterRows.filter((r) => !sameSelf(r, tlId, tlName)) : agentRows.filter((r) => !sameSelf(r, tlId, tlName)
       && !(r.directAgent === true || safeDirectAgent(r)));
     const selfClassRows = peopleForClass(selfRows).concat(ownOutsideClass);
     const memberClassRows = peopleForClass(members);
