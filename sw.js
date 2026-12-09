@@ -1,7 +1,7 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313294';
+const CACHE_NAME = 'apnapayment-v313295';
 const DATA_CACHE = 'ff-data-v5';
 const STASH_CACHE = 'ff-push-stash-v1'; // pushsubscriptionchange ke waqt bani subscription yahan rakho
 // A same-origin browser tab and an installed PWA are both WindowClients. Remember the display
@@ -359,7 +359,7 @@ self.addEventListener('fetch', e => {
       if (e.request.mode === 'navigate') {
         const shell = await cache.match('./index.html');
         if (shell) {
-          const first = await Promise.race([netP.catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 1200))]);
+          const first = await Promise.race([netP.catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 3500))]);
           if (first && first !== 'slow') return first;
           e.waitUntil(netP.catch(() => {}));
           return shell;

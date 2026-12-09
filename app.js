@@ -648,8 +648,16 @@ window.FF = window.FF || {};
       const out = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
       const v = out && out.version;
       if (!v || v === 'dev') return;
-      if (!versionSeen) { versionSeen = v; return; }
+      // 🆔 v3.125.795 — pehle "pehla jawab = maan lo" hota tha, isliye purana cached page kabhi naya version nahi pakad pata tha (hard refresh hi chalta tha).
+      // Ab page ka APNA build (index.html ka meta) se compare; alag ho to turant naya version load.
+      const built = (document.querySelector('meta[name="ff-build"]') || {}).content || '';
+      if (!versionSeen) versionSeen = built || v;
       if (v === versionSeen || versionShown) return;
+      if (built && v !== built && !sessionStorage.getItem('ff_reloaded_' + v)) {
+        sessionStorage.setItem('ff_reloaded_' + v, '1');
+        location.reload();
+        return;
+      }
       if (FF.config.feat && FF.config.feat('updateToast') === false) return;
       versionShown = true;
       if (U.$('#update-toast')) return;

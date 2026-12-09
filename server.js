@@ -16818,7 +16818,9 @@ async function stampedShellHtml(abs) {
 /** Stamped shell (5s memo) — ETag body se banta hai, isliye koi bhi asset badla → HTML fresh. */
 async function shellHtml(abs) {
   if (shellMemo.html && Date.now() - shellMemo.at < 5000) return shellMemo;
-  const html = await stampedShellHtml(abs);
+  let html = await stampedShellHtml(abs);
+  // 🆔 v3.125.795 — page ko apna build pata ho (sw.js CACHE_NAME). Purana cached shell khula ho to app use pakad ke reload karta hai.
+  if (SW_VERSION) html = html.replace('<head>', `<head>\n  <meta name="ff-build" content="${SW_VERSION}">`);
   const etag = `W/"${Buffer.byteLength(html).toString(36)}-${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 14)}"`;
   shellMemo = { at: Date.now(), html, etag };
   return shellMemo;
