@@ -135,7 +135,7 @@ window.FF = window.FF || {};
         await new Promise((ok) => setTimeout(ok, 2500 * (k + 1)));
       }
       if (!r) throw new Error('Network error');
-      if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch { /* */ } throw new Error(e || `HTTP ${r.status}`); }
+      if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch { /* */ } if (/not found/i.test(e || '')) return null; throw new Error(e || `HTTP ${r.status}`); }   // v3.125.788 — a tab that does not exist yet (e.g. FNF sheet before its month is prepared) is skipped, not an error
       const j = await r.json();
       if (!j.ok) { if (/not found/i.test(j.error || '')) return null; throw new Error(j.error || 'sheet read fail'); }
       const g = core.parseGrid(j.values || [], kind);
@@ -147,7 +147,7 @@ window.FF = window.FF || {};
       const [apn, fnf] = await Promise.all([readTab('apn', m.tab), readTab('fnf', m.tab)]);
       if (!apn && !fnf) { step(`— ${m.label}: the tab is not in the sheet`); continue; }
       months.push({ tab: m.tab, ym: m.ym, label: m.label, apn: apn || { rows: [] }, fnf: fnf || { rows: [] } });
-      step(`✅ ${m.label}: ${apn ? apn.rows.length : 0} agents · ${fnf ? fnf.rows.length : 0} payees`);
+      step(`✅ ${m.label}: ${apn ? apn.rows.length : 0} agents · ${fnf ? fnf.rows.length : 0} payees${!fnf ? ' (FNF tab not created yet)' : (!apn ? ' (APN tab not created yet)' : '')}`);
     }
     if (!months.length) throw new Error('Koi bhi months ka tab not found');
     const json = JSON.stringify({ v: 1, at: Date.now(), by: (FF.auth.user && FF.auth.user.name) || '', months });
