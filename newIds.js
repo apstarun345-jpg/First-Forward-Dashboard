@@ -33,7 +33,7 @@ FF.pages = FF.pages || {};
       if (r.more) rows.push(`<tr><td></td><td colspan="5" class="dim">+${r.more} and more matches — make the search shorter/exact</td></tr>`);
     });
     return `<div class="card"><div class="card-body">
-      <p class="dim small">Enter several Agent IDs or names together (separated by line / comma). The ID is an exact match (Agent ID, New Agent ID or TL ID); the name uses a "contains" search.</p>
+      <p class="dim small">Enter several Agent IDs or names together (separated by line / comma). The ID is an exact match (Agent ID or New Agent ID; TL ID only when no agent has that ID); the name uses a "contains" search.</p>
       <textarea class="input mono" data-nid-sq rows="4" style="width:100%" placeholder="20354013&#10;6108274&#10;rohit panthi">${esc(state.sq)}</textarea>
       <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn primary" data-nid-search>🔎 Search Sheet4</button>${res ? `<button class="btn" data-nid-sxlsx>⬇️ Excel</button><span class="dim small">${U.fmt(res.results.length)} search · Sheet4 me ${U.fmt(res.total)} rows</span>` : ''}${state.sbusy ? '<span class="dim small">⏳ searching…</span>' : ''}</div>
       ${state.serr ? `<p style="color:#b91c1c">❌ ${esc(state.serr)}</p>` : ''}

@@ -4295,7 +4295,12 @@ function searchRegistry(rows, terms) {
   for (const t of terms) {
     const raw = String(t).trim(); if (!raw) continue;
     const n = idNorm(raw), low = raw.toLowerCase(), isId = /^[A-Za-z]*\d[\dA-Za-z]*$/.test(raw.replace(/\s+/g, ''));
-    const hits = rows.filter((x) => (isId && (idNorm(x.newId) === n || idNorm(x.id) === n || idNorm(x.tlId) === n || idNorm(x.assistId) === n)) || (!isId && String(x.name).toLowerCase().includes(low)));
+    // 🎯 v3.125.786 — an ID that is an agent's own ID returns only that agent (not that person's whole team via TL ID); the TL ID match is only a fallback when no agent has that ID.
+    let hits;
+    if (isId) {
+      hits = rows.filter((x) => idNorm(x.newId) === n || idNorm(x.id) === n || idNorm(x.assistId) === n);
+      if (!hits.length) hits = rows.filter((x) => idNorm(x.tlId) === n);
+    } else hits = rows.filter((x) => String(x.name).toLowerCase().includes(low));
     out.push({ term: raw, matches: hits.slice(0, 50), more: Math.max(0, hits.length - 50) });
   }
   return out;
