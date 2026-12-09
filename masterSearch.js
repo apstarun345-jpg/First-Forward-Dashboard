@@ -2507,8 +2507,17 @@ FF.pages = FF.pages || {};
             attr: `data-kpi="${esc(spec2(scope, ym, o.cls.join(',') || o.label))}" data-kpi-title="${esc(`${title} · ${o.label}`)}" title="${esc(o.label + (o.cls.length ? ' = ' + o.cls.join(' + ') : '') + ' · click = rows')}" style="cursor:pointer"`
           }));
         };
+        const l2d = (typeof last2 !== 'undefined' && last2 && last2.ym2 && last2.tot > 0) ? last2 : null;
+        const mkL2 = () => {
+          const m2 = new Map();
+          Object.entries(l2d.map || {}).forEach(([cls, v]) => { const n = Number(v) || 0; if (n <= 0) return; const b = bucketOf(cls), o = m2.get(b) || { label: b, value: 0, cls: [] }; o.value += n; if (!o.cls.includes(cls)) o.cls.push(cls); m2.set(b, o); });
+          return [...m2.values()].sort((x, y) => y.value - x.value).map((o) => ({
+            label: o.label, value: o.value,
+            attr: `data-kpi="${esc(spec2('month', l2d.ym2, o.cls.join(',') || o.label))}" data-kpi-title="${esc(`Month before last · ${o.label}`)}" title="${esc(o.label + (o.cls.length ? ' = ' + o.cls.join(' + ') : '') + ' · click = rows')}" style="cursor:pointer"`
+          }));
+        };
         const one = (title, items, sub) => `<section class="card gs-card"><div class="card-head"><h3>${title}</h3><span class="dim small">click = rows</span></div><div class="card-body">${items.length ? C.donut({ items, size: 150, subtitle: sub }) : '<div class="empty">No data</div>'}</div></section>`;
-        return `<div class="gs-grid3 msp-donuts">${one(`📅 Last month${mm.last ? ` · ${esc(mm.last)}` : ''}`, mk('last', 'month', mm.last, 'Last month'), 'tags')}${one(`🏷️ This month${mm.cur ? ` · ${esc(mm.cur)}` : ''}`, mk('cur', 'mtd', mm.cur, 'This month'), 'tags')}${one('📦 Stock in hand', mk('stock', 'stock', '', 'Stock in hand'), 'in stock')}</div>`;
+        return `<div class="gs-grid3 msp-donuts${l2d ? ' msp-d4' : ''}">${l2d ? one(`🗓️ Month before last · ${esc(ymLabel(l2d.ym2))}`, mkL2(), 'tags') : ''}${one(`📅 Last month${mm.last ? ` · ${esc(mm.last)}` : ''}`, mk('last', 'month', mm.last, 'Last month'), 'tags')}${one(`🏷️ This month${mm.cur ? ` · ${esc(mm.cur)}` : ''}`, mk('cur', 'mtd', mm.cur, 'This month'), 'tags')}${one('📦 Stock in hand', mk('stock', 'stock', '', 'Stock in hand'), 'in stock')}</div>`;
       })();
       // v3.125.186 — Direct agent ka koi TL nahi: pehle yahan saare "Direct" agents ka joda hua stock (jaise 617) "TL ke under stock" ban kar dikhta tha
       const tsOk = !!(ts && ts.has && !pr.direct);

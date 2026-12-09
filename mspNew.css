@@ -347,3 +347,6 @@ html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: span 1 !import
 .msp-tl ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .msp-tl li { display: grid; grid-template-columns: 10px 62px 1fr; gap: 2px 8px; align-items: baseline; font-size: 12px; } .msp-tl li span { width: 9px; height: 9px; border-radius: 50%; background: #1e3a8a; align-self: center; grid-row: 1 / span 2; }
 .msp-tl li.req span { background: #f59e0b; } .msp-tl li small { color: #64748b; font-size: 11px; } .msp-tl li b { font-weight: 700; } .msp-tl li em { grid-column: 3; font-style: normal; color: #475569; }
+/* v3.125.784 — 4 donuts when the month before last exists */
+.msp-donuts.msp-d4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+@media (max-width: 1100px) { .msp-donuts.msp-d4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
