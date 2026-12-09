@@ -135,9 +135,9 @@ window.FF = window.FF || {};
         await new Promise((ok) => setTimeout(ok, 2500 * (k + 1)));
       }
       if (!r) throw new Error('Network error');
-      if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch { /* */ } if (/not found/i.test(e || '')) return null; throw new Error(e || `HTTP ${r.status}`); }   // v3.125.788 — a tab that does not exist yet (e.g. FNF sheet before its month is prepared) is skipped, not an error
+      if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch { /* */ } if (/not found|nahi mila|does not exist|not in the sheet/i.test(e || '')) return null; throw new Error(e || `HTTP ${r.status}`); }   // v3.125.788 — a tab that does not exist yet (e.g. FNF sheet before its month is prepared) is skipped, not an error
       const j = await r.json();
-      if (!j.ok) { if (/not found/i.test(j.error || '')) return null; throw new Error(j.error || 'sheet read fail'); }
+      if (!j.ok) { if (/not found|nahi mila|does not exist|not in the sheet/i.test(j.error || '')) return null; throw new Error(j.error || 'sheet read fail'); }
       const g = core.parseGrid(j.values || [], kind);
       return { rows: thin(g.rows) };
     };
