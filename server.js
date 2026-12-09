@@ -13177,24 +13177,33 @@ async function handleApi(req, res, url) {
   }
   /** Timeout ke baad: kya ye rows sheet me aa chuki hain? true / false / null (verify nahi ho paya). Google gviz se, aaj ki date + agent + class jaise text cells match. */
   async function verifyTagRowsInSheet(targetId, tabName, positions, rows) {
-    if (!targetId || !Array.isArray(positions) || !rows.length) return null;
-    const colL = (i) => { let n = Number(i) + 1, o = ''; while (n > 0) { const m = (n - 1) % 26; o = String.fromCharCode(65 + m) + o; n = Math.floor((n - 1) / 26); } return o; };
+    // v3.125.792 — the Tag Requests sheet is private, so the old public gviz check always failed with 401 (= "unknown") and never protected anything.
+    // Read the tab through Apps Script instead and look for each row for real.
+    const store = sheetSyncStore();
+    if (!store || !targetId || !Array.isArray(positions) || !rows.length) return null;
     const data = rows.filter((r) => r.some((c) => String(c || '').trim()));
     if (!data.length) return null;
+    let sheet;
+    try { sheet = await store.call('readtab', { spreadsheetId: targetId, tab: tabName, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 }); } catch { return null; }
+    const vals = (sheet && sheet.values) || [];
+    if (!Array.isArray(vals)) return null;
+    const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
+    const isoOf = (v) => { const t = String(v == null ? '' : v).trim(); let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return [`${m[1]}-${m[2]}-${m[3]}`]; m = t.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/); if (!m) return null; const pad = (x) => String(x).padStart(2, '0'); return [`${m[3]}-${pad(m[1])}-${pad(m[2])}`, `${m[3]}-${pad(m[2])}-${pad(m[1])}`]; };
+    const used = new Set();     // ek sheet row ek hi data-row ko match kare (3 same classes ≠ 1 row)
     let found = 0;
-    for (const r of data.slice(0, 4)) {
-      const conds = [];
-      r.forEach((v, i) => { const t = String(v == null ? '' : v).trim(); if (t && t.length <= 60 && /[A-Za-z]/.test(t) && !/['"\\]/.test(t) && conds.length < 4) conds.push(`${colL(positions[i])} = '${t}'`); });
-      if (conds.length < 2) return null;
-      // v3.125.791 — the sheet may hold ISO dates (2026-12-09) as well as d-m-Y; the old check understood only d-m-Y, so verify returned "unknown" and a manual retry wrote the rows a second time.
-      const dateV = r.map((v) => String(v || '').trim()).find((t) => /^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(t) || /^\d{4}-\d{2}-\d{2}$/.test(t));
-      if (!dateV) return null;   // date ke bina purani rows se match ho sakta hai → verify nahi
-      { const i = r.findIndex((v) => String(v || '').trim() === dateV); if (!conds.some((c) => c.startsWith(colL(positions[i]) + ' '))) conds.push(`${colL(positions[i])} = '${dateV}'`); }
-      const qp = new URLSearchParams({ id: targetId, sheet: tabName, tq: `select ${colL(positions[0])} where ${conds.join(' and ')} limit 50` });
-      const out = await gvizPageQuick(qp, tabName);
-      if (out.rows.length) found++;
+    for (const r of data) {
+      const want = [];
+      r.forEach((v, i) => { const t = String(v == null ? '' : v).trim(); if (t) want.push([positions[i], t]); });
+      if (want.length < 2) return null;
+      let hit = -1;
+      for (let ri = 0; ri < vals.length && hit < 0; ri++) {
+        if (used.has(ri)) continue;
+        const row = vals[ri] || [];
+        if (want.every(([c, t]) => { const cell = row[c]; if (norm(cell) === norm(t)) return true; const a = isoOf(t), b = isoOf(cell); return !!(a && b && a.some((x) => b.includes(x))); })) hit = ri;
+      }
+      if (hit >= 0) { used.add(hit); found++; }
     }
-    return found === Math.min(4, data.length) ? true : (found === 0 ? false : null);
+    return found === data.length ? true : (found === 0 ? false : 'partial');
   }
   async function pushTagRequestsToSheetGroup(reqs, event, throwOnFail, cfg, ch, gvSep) {
     const store = sheetSyncStore();
@@ -13294,7 +13303,17 @@ async function handleApi(req, res, url) {
       let seen = null;
       if (store.__idem) { try { const st = await store.call('appendstatus', { requestKey: baseKey }, { attempts: 3, timeoutMs: 40e3 }); seen = !!(st && st.exists); } catch { seen = null; } }
       // v3.125.791 — always look at the sheet before a manual write (not only after a recorded error): if the rows are already there, write nothing.
-      if (seen !== true) { const v = await verifyTagRowsInSheet(targetId, tabName, positions, rows).catch(() => null); if (v === true) seen = true; }
+      if (seen !== true) {
+        const v = await verifyTagRowsInSheet(targetId, tabName, positions, rows).catch(() => null);
+        if (v === true) seen = true;
+        else if (v === 'partial') {   // kuch rows sheet me hain, kuch nahi — poora batch likhne se duplicate banenge → likho mat, saaf error do
+          const msg = 'Some of these rows are already in the sheet — not writing again. Check the sheet, then add only the missing rows by hand.';
+          const at = new Date().toISOString();
+          reqs.forEach((r) => { r.sheetSync = { at, event, error: msg.slice(0, 160), tab: tabName, hold: true }; r.sheetSyncHold = true; });
+          if (throwOnFail) throw new HttpError(409, msg);
+          throw new Error(msg);
+        }
+      }
       if (seen === true) out = { tab: tabName, added: 0, verified: true, already: true };
       else requestKey = `${baseKey}|m${Math.floor(Date.now() / 6e5)}`;
     }
