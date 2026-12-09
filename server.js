@@ -84,8 +84,16 @@ function gvizLimitMessage(ms) {
   const sec = Math.max(1, Math.ceil((ms === undefined ? gvizCooldownLeft() : ms) / 1000));
   return `Google Sheets applied a rate limit (429 Too Many Requests). Cached data is being shown; the next attempt happens automatically in ~${sec} seconds.`;
 }
+// 🧠 v3.125.798 — memory-aware gate: the restarts came from 6–8 big Google answers being read + parsed AT THE SAME TIME
+// (each tens of MB as text, then as objects). When memory is high fewer run together; the rest wait their turn.
+function gvizLimit() {
+  const r = process.memoryUsage().rss / 1048576;
+  return r > 430 ? 1 : r > 390 ? 2 : r > 350 ? 3 : GVIZ_CONCURRENCY;
+}
+function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
+setInterval(gvizPump, 1500).unref();
 async function gvizAcquire(priority) {
-  if (gvizGate.active < GVIZ_CONCURRENCY) { gvizGate.active++; return; }
+  if (gvizGate.active < gvizLimit()) { gvizGate.active++; return; }
   gvizGate.blocked++;
   // ⚡ v3.125.12 — chhoti lookups (barcode live search, limit ≤ 200) bade 10k-row pages ke peeche na atkein.
   await new Promise((resolve) => { if (priority) gvizGate.queue.unshift(resolve); else gvizGate.queue.push(resolve); });
@@ -102,9 +110,8 @@ function gvizPriority(url) {
   } catch { return false; }
 }
 function gvizRelease() {
-  const next = gvizGate.queue.shift();
-  if (next) { next(); return; }   // slot seedha queue ke agle request ko mil gaya
   gvizGate.active = Math.max(0, gvizGate.active - 1);
+  gvizPump();   // next in queue gets the slot only if memory allows
 }
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.RENDER && existsSync('/data') ? '/data' : path.join(__dirname, 'data')));
 // Storage backend: 'appsscript' is chosen automatically when APPS_SCRIPT_URL is configured (recommended on
@@ -8826,7 +8833,7 @@ function eirRawPrewarm(reason) {
   if (rssMB() > 330) { setTimeout(() => eirRawPrewarm(reason + ' (retry)'), 5 * 60e3).unref?.(); return null; }   // memory is high: wait
   const today = istTodayKey(), to = addDayKey(today, -1);
   const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
-  eirRawPrewarming = eirRawRows(from, to, { parallel: 1, noCollect: true, spanDays: 8 })
+  eirRawPrewarming = eirRawRows(from, to, { parallel: 1, noCollect: true, spanDays: 4 })   // v3.125.798 — smaller spans = lower memory peak
     .then((r) => { if (r.fetchedDays) console.log(`🗂️ EIR raw cache (${reason}): ${r.fetchedDays} din missing the${r.errors.length ? ` · ${r.errors.length} span fail: ${r.errors[0].slice(0, 200)}` : ' · sab saved'}`); })
     .then(() => eirRawSnapSave().catch(() => {}))
     .catch(() => {}).finally(() => { eirRawPrewarming = null; });
@@ -9674,6 +9681,7 @@ async function tagReqRecoveryHint() {
   // Boot par recoveryHint() isse call karta hai; dobara schedule hone par 10 min tak cache hi kaafi hai.
   if (tagReqRecoveryInfo && tagReqRecoveryInfo.checkedAt && Date.now() - (Date.parse(tagReqRecoveryInfo.checkedAt) || 0) < 10 * 60e3) return tagReqRecoveryInfo;
   if (tagReqScanBusy) return tagReqRecoveryInfo;
+  if (rssMB() > 330) return tagReqRecoveryInfo;   // v3.125.798 — history read is heavy (~150 MB); skip while memory is high, next check will run it
   tagReqScanBusy = true;
   try {
     // 1) Abhi ka storage record (deploy overlap ka asli case) 2) phir APP_STORAGE_HISTORY.
@@ -13293,7 +13301,7 @@ async function handleApi(req, res, url) {
     const requestKey = `tri|${kind}|${todo.map((r) => r.id).sort().join(',')}`;
     let out = null;
     try {
-      out = await store.call('appendrows', { tab: tabName, header, rows, requestKey, ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 4, timeoutMs: 90e3, noRetryAmbiguous: !store.__idem });
+      out = await store.call('appendrows', { tab: tabName, header, rows, requestKey, blankRowBetweenAgents: false, ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 4, timeoutMs: 90e3, noRetryAmbiguous: !store.__idem });
     } catch (err) {
       if (!err || !err.ambiguous) throw err;
       have = await readIds();                                   // no answer — the rows may be written: look, never blind-retry
