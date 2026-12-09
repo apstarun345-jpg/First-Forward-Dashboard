@@ -276,20 +276,48 @@
       ex.insertBefore(h, ex.firstChild);
     }
     const eg = root.querySelector('#msp-extras .msp-ex-grid');
-    if (eg && !eg.querySelector('.msp-tl') && box) {
-      const ev = [];
-      box.querySelectorAll('.dh-card').forEach((c) => { const t = c.querySelector('.dh-t'); ev.push({ d: c.querySelector('.dh-h b').textContent, t: 'Stock dispatched', x: t ? (t.querySelector('i') || {}).textContent || '' : '', c: 'disp' }); });
-      const req = eg.querySelector('.msp-ex-pan.req');
-      if (req) req.querySelectorAll('tbody tr').forEach((tr) => { const tds = [...tr.querySelectorAll('td')].map((x) => x.textContent.trim()); if (tds.length >= 2) ev.push({ d: tds[0], t: 'Request', x: tds.slice(1).join(' · '), c: 'req' }); });
-      if (ev.length) {
-        const pan = D.createElement('div'); pan.className = 'msp-ex-pan msp-tl';
-        pan.innerHTML = '<div class="msp-tl-h"><b>Timeline</b><small>dispatch and requests · newest first</small></div><ul></ul>';
-        const ul = pan.querySelector('ul');
-        ev.slice(0, 8).forEach((e) => { const li = D.createElement('li'); li.className = e.c; li.innerHTML = '<span></span><small></small><b></b><em></em>'; li.children[1].textContent = e.d; li.children[2].textContent = e.t; li.children[3].textContent = e.x; ul.appendChild(li); });
-        eg.appendChild(pan);
-      }
-    }
+    if (eg && !eg.querySelector('.msp-tl')) mspLive(root, eg, box);
   }
+  const LIVE = { key: '', seq: 0 };
+  const keyOf = (v) => { const t = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10); const d = new Date(t); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dayKey = (off) => { const d = new Date(); d.setDate(d.getDate() - off); return keyOf(d.toISOString().slice(0, 10)) || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const escH = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /** v3.125.785 — Master Search "Live activity": last 5 days of tag issuance (agent, class, VRN, barcode), dispatches and tag requests, scrollable. */
+  function mspLive(root, eg, box) {
+    const who = (root.querySelector('.opa-tiles') || root).textContent.replace(/\s+/g, ' ').slice(0, 60) + '|' + (root.querySelector('.opa-nm') || {}).textContent;
+    const pan = D.createElement('div'); pan.className = 'msp-ex-pan msp-tl msp-live';
+    pan.innerHTML = '<div class="msp-tl-h"><b>Live activity</b><small>last 5 days · tags issued, dispatch and requests · newest first</small></div><div class="msp-live-body"><div class="msp-live-empty">Loading activity…</div></div>';
+    eg.appendChild(pan);
+    const from = dayKey(4), to = dayKey(0), ev = [];
+    if (box) box.querySelectorAll('.dh-card').forEach((c) => { const k = keyOf(c.querySelector('.dh-h b').textContent); if (k >= from && k <= to) ev.push({ k, kind: 'disp', t: 'Stock dispatched', x: [...c.querySelectorAll('.dh-t i')].map((i) => i.textContent).join(' · ') }); });
+    const req = eg.querySelector('.msp-ex-pan.req');
+    if (req) req.querySelectorAll('tbody tr').forEach((tr) => { const tds = [...tr.querySelectorAll('td')].map((x) => x.textContent.trim()); const k = keyOf(tds[0]); if (k && k >= from && k <= to) ev.push({ k, kind: 'req', t: 'Tag request', x: tds.slice(1).join(' · ') }); });
+    const paint = (tags) => {
+      if (!pan.isConnected) return;
+      const all = ev.concat(tags).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
+      const body = pan.querySelector('.msp-live-body');
+      if (!all.length) { body.innerHTML = '<div class="msp-live-empty">No activity in the last 5 days</div>'; return; }
+      let html = '', cur = '';
+      all.forEach((e) => {
+        if (e.k !== cur) { cur = e.k; const n = all.filter((z) => z.k === cur && z.kind === 'tag').length; html += `<div class="ml-day"><b>${escH(new Date(cur + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }))}</b><span>${n ? n + ' tags' : ''}</span></div>`; }
+        if (e.kind === 'tag') html += `<div class="ml-r tag"><span class="ml-c c-${escH(String(e.cls).replace(/\W/g, ''))}">${escH(e.cls)}</span><b>${escH(e.agent)}</b><em>${escH(e.agentId)}</em><span class="ml-v">${escH(e.vrn || '—')}</span><span class="ml-b">${escH(e.bar || e.tag || '')}</span>${e.type ? `<i class="ml-t">${escH(e.type)}</i>` : ''}</div>`;
+        else html += `<div class="ml-r ${e.kind}"><span class="ml-k">${e.kind === 'disp' ? '📦' : '🏷️'}</span><b>${escH(e.t)}</b><span class="ml-x">${escH(e.x)}</span></div>`;
+      });
+      body.innerHTML = html;
+    };
+    paint([]);
+    const K = FF.kpiDetail, card = [...root.querySelectorAll('[data-kpi]')].find((e) => /scope=mtd/.test(e.getAttribute('data-kpi') || ''));
+    if (!K || !K.rawRowsFor || !card) return;
+    let spec; try { spec = K.specFrom(card); } catch { return; }
+    spec.scope = 'range'; spec.from = from; spec.to = to; delete spec.ym; delete spec.cls; delete spec.f;
+    const my = ++LIVE.seq;
+    Promise.resolve(K.rawRowsFor(spec, { from, to })).then((rows) => {
+      if (my !== LIVE.seq) return;
+      const tags = (rows || []).map((r) => ({ k: keyOf(r[0]), kind: 'tag', tag: r[1], vrn: r[2], cls: r[3], type: /replace/i.test(r[4] || '') ? 'Replacement' : '', agent: r[7], agentId: r[8], bar: r[11] })).filter((t) => t.k >= from && t.k <= to);
+      paint(tags);
+    }).catch(() => paint([]));
+  }
+
   // ── 9 · same instant search on every table ─────────────────────
   function tableSearch() {
     if (ORIGINAL.has(route())) return;

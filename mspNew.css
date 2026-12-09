@@ -350,3 +350,17 @@ html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: span 1 !import
 /* v3.125.784 — 4 donuts when the month before last exists */
 .msp-donuts.msp-d4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 @media (max-width: 1100px) { .msp-donuts.msp-d4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+/* ── v3.125.785 — Live activity (last 5 days), scrollable ── */
+.msp-live { grid-column: 1 / -1; }
+.msp-live-body { max-height: 420px; overflow-y: auto; margin-top: 8px; padding-right: 4px; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
+.msp-live-empty { font-size: 12.5px; color: #64748b; padding: 14px 4px; }
+.ml-day { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: #eef2f9; border-radius: 8px; padding: 5px 10px; margin-top: 4px; font-size: 12px; } .ml-day b { font-weight: 800; color: #1e3a8a; } .ml-day span { color: #64748b; font-weight: 700; }
+.ml-r { display: grid; grid-template-columns: 54px minmax(120px, 1.2fr) 92px minmax(150px, 1.2fr) minmax(150px, 1.2fr) auto; gap: 8px; align-items: center; font-size: 12px; padding: 5px 8px; border-radius: 8px; border: 1px solid #eef2f7; background: #fff; }
+.ml-r:hover { background: #f8fafc; }
+.ml-r.disp, .ml-r.req { grid-template-columns: 26px 150px 1fr; background: #f8fafc; } .ml-r.disp b, .ml-r.req b { font-weight: 800; } .ml-x { color: #475569; }
+.ml-r em { font-style: normal; color: #64748b; font-size: 11px; } .ml-r b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-c { font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; text-align: center; background: #dbeafe; color: #1e3a8a; }
+.ml-c.c-VC5, .ml-c.c-VC6, .ml-c.c-VC7 { background: #fef3c7; color: #92400e; } .ml-c.c-VC12 { background: #fce7f3; color: #be185d; } .ml-c.c-VC4 { background: #ede9fe; color: #6d28d9; }
+.ml-v { font-family: ui-monospace, Menlo, monospace; font-weight: 700; } .ml-b { font-family: ui-monospace, Menlo, monospace; color: #475569; }
+.ml-t { font-style: normal; font-size: 10.5px; font-weight: 800; background: #fff7ed; color: #9a3412; border-radius: 999px; padding: 2px 7px; }
+@media (max-width: 900px) { .ml-r { grid-template-columns: 54px 1fr 80px; } .ml-r .ml-b, .ml-r .ml-t { display: none; } }
