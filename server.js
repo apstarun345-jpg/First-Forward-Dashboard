@@ -13186,7 +13186,8 @@ async function handleApi(req, res, url) {
       const conds = [];
       r.forEach((v, i) => { const t = String(v == null ? '' : v).trim(); if (t && t.length <= 60 && /[A-Za-z]/.test(t) && !/['"\\]/.test(t) && conds.length < 4) conds.push(`${colL(positions[i])} = '${t}'`); });
       if (conds.length < 2) return null;
-      const dateV = r.map((v) => String(v || '').trim()).find((t) => /^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(t));
+      // v3.125.791 — the sheet may hold ISO dates (2026-12-09) as well as d-m-Y; the old check understood only d-m-Y, so verify returned "unknown" and a manual retry wrote the rows a second time.
+      const dateV = r.map((v) => String(v || '').trim()).find((t) => /^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(t) || /^\d{4}-\d{2}-\d{2}$/.test(t));
       if (!dateV) return null;   // date ke bina purani rows se match ho sakta hai → verify nahi
       { const i = r.findIndex((v) => String(v || '').trim() === dateV); if (!conds.some((c) => c.startsWith(colL(positions[i]) + ' '))) conds.push(`${colL(positions[i])} = '${dateV}'`); }
       const qp = new URLSearchParams({ id: targetId, sheet: tabName, tq: `select ${colL(positions[0])} where ${conds.join(' and ')} limit 50` });
@@ -13292,7 +13293,8 @@ async function handleApi(req, res, url) {
     if (event === 'manual') {
       let seen = null;
       if (store.__idem) { try { const st = await store.call('appendstatus', { requestKey: baseKey }, { attempts: 3, timeoutMs: 40e3 }); seen = !!(st && st.exists); } catch { seen = null; } }
-      if (seen !== true && reqs.some((r) => r.sheetSync && r.sheetSync.error)) { const v = await verifyTagRowsInSheet(targetId, tabName, positions, rows).catch(() => null); if (v === true) seen = true; }
+      // v3.125.791 — always look at the sheet before a manual write (not only after a recorded error): if the rows are already there, write nothing.
+      if (seen !== true) { const v = await verifyTagRowsInSheet(targetId, tabName, positions, rows).catch(() => null); if (v === true) seen = true; }
       if (seen === true) out = { tab: tabName, added: 0, verified: true, already: true };
       else requestKey = `${baseKey}|m${Math.floor(Date.now() / 6e5)}`;
     }
