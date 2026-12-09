@@ -11884,6 +11884,12 @@ async function handleApi(req, res, url) {
     });
   };
   async function createTagBatch(drafts, ctx) {
+    // 🔢 v3.125.796 — same device serial ek hi active (pending/approved) request me pehle se hai to dobara mat daalo.
+    const sn = String(ctx.serialNumber || '').trim().toUpperCase();
+    if (sn && sn.length >= 2) {
+      const dup = (workspaceStore().tagRequests || []).find((r) => r && ['pending', 'approved'].includes(r.status) && String(r.serialNumber || '').trim().toUpperCase() === sn);
+      if (dup && !ctx.allowSerialDup) throw new HttpError(409, `Serial ${sn} is already in request ${dup.no || dup.id} (${dup.status}). Check it before adding again.`);
+    }
     const submissionId = /^[A-Za-z0-9_-]{16,100}$/.test(String(ctx.submissionId || '')) ? String(ctx.submissionId) : '';
     const submissionFingerprint = submissionId ? crypto.createHash('sha256').update(JSON.stringify({
       by: ctx.by, source: ctx.source || '', employee: ctx.employee || {}, note: ctx.note || '', courier: ctx.courier || '', itemName: ctx.itemName || 'FASTag', bioQty: ctx.bioQty || 0, matQty: ctx.matQty || 0, serialNumber: ctx.serialNumber || '', deviceName: ctx.deviceName || '', materialDescription: ctx.materialDescription || '',
