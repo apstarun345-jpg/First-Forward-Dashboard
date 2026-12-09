@@ -971,6 +971,7 @@ const publicLiveSessions = new Map();
 // 🧺 v231 — Tag Request me ek saath kai items (FASTag + Biomatric Device + Matarial). String " + " se judi rehti hai
 // (purani single values bhi waise hi valid); order hamesha same.
 const TAG_ITEM_NAMES = ['FASTag', 'Biomatric Device', 'Matarial'];
+function tagItemQty(v) { const n = Math.round(Number(v) || 0); return n > 0 ? Math.min(n, 100000) : 0; }
 function normItemName(v) {
   const ALIAS = { material: 'Matarial', 'biometric device': 'Biomatric Device', biometric: 'Biomatric Device' };
   const parts = (Array.isArray(v) ? v : String(v == null ? '' : v).split(/\s*\+\s*/)).map((x) => String(x || '').trim()).map((x) => ALIAS[x.toLowerCase()] || x);
@@ -11885,7 +11886,7 @@ async function handleApi(req, res, url) {
   async function createTagBatch(drafts, ctx) {
     const submissionId = /^[A-Za-z0-9_-]{16,100}$/.test(String(ctx.submissionId || '')) ? String(ctx.submissionId) : '';
     const submissionFingerprint = submissionId ? crypto.createHash('sha256').update(JSON.stringify({
-      by: ctx.by, source: ctx.source || '', employee: ctx.employee || {}, note: ctx.note || '', courier: ctx.courier || '', itemName: ctx.itemName || 'FASTag', serialNumber: ctx.serialNumber || '', deviceName: ctx.deviceName || '', materialDescription: ctx.materialDescription || '',
+      by: ctx.by, source: ctx.source || '', employee: ctx.employee || {}, note: ctx.note || '', courier: ctx.courier || '', itemName: ctx.itemName || 'FASTag', bioQty: ctx.bioQty || 0, matQty: ctx.matQty || 0, serialNumber: ctx.serialNumber || '', deviceName: ctx.deviceName || '', materialDescription: ctx.materialDescription || '',
       agents: drafts.map((d) => ({ agent: { id: d.agent && d.agent.agentId || '', name: d.agent && d.agent.name || '', mobile: d.agent && d.agent.mobile || '', address: d.agent && d.agent.address || '', pincode: d.agent && d.agent.pincode || '', channel: d.agent && d.agent.channel || '' }, rows: (d.rows || []).map((r) => ({ cls: r.cls, requested: r.requested, approved: r.approved })) }))
     })).digest('hex') : '';
     // Idempotency is server-side and durable: a timeout/retry with the same key returns the original batch.
@@ -11909,6 +11910,7 @@ async function handleApi(req, res, url) {
       ...(ctx.courier ? { courier: ctx.courier } : {}),
       ...(d.agent && d.agent.firstBarcode ? { firstBarcode: d.agent.firstBarcode } : {}), ...(d.agent && d.agent.lastBarcode ? { lastBarcode: d.agent.lastBarcode } : {}),
       itemName: normItemName(ctx.itemName),
+      ...(ctx.bioQty ? { bioQty: ctx.bioQty } : {}), ...(ctx.matQty ? { matQty: ctx.matQty } : {}),
       ...(ctx.serialNumber ? { serialNumber: ctx.serialNumber } : {}), ...(ctx.deviceName ? { deviceName: ctx.deviceName } : {}), ...(ctx.materialDescription ? { materialDescription: ctx.materialDescription } : {}),
       ...(ctx.source ? { source: ctx.source, ip: ctx.ip } : {}),
       status: 'pending', note: ctx.note || '', adminNote: '',
@@ -12046,14 +12048,29 @@ async function handleApi(req, res, url) {
     g.onSubmit = false; g.onStatus = true;
     return g;
   };
+  // 📦 v3.125.794 — Biometric Device / Material can go to their OWN tab (own link, or the same sheet as FASTag when the link is empty).
+  const TAG_ITEM_KINDS = { bio: { name: 'Biomatric Device', label: 'Biometric Device', defTab: 'Biometric' }, mat: { name: 'Matarial', label: 'Material', defTab: 'Material' } };
+  const tagItemCfg = (kind) => {
+    const it = ((tagSheetConfig().items || {})[kind]) || {};
+    const link = String(it.sheetLink || '').trim();
+    return { enabled: !!it.enabled, tab: String(it.tab || '').trim().slice(0, 80) || TAG_ITEM_KINDS[kind].defTab, sheetLink: link, spreadsheetId: link ? sheetIdFromLink(link) : '' };
+  };
   /** Kis channel ki request/row kis config se jayegi. */
-  const tagSheetCfgFor = (ch) => { if (ch === 'gv') { const g = tagSheetConfigGv(); if (g.separate) return g; } return tagSheetConfig(); };
+  const tagSheetCfgFor = (ch) => { if (ch === 'bio' || ch === 'mat') return tagItemCfg(ch); if (ch === 'gv') { const g = tagSheetConfigGv(); if (g.separate) return g; } return tagSheetConfig(); };
   const tagRowChannel = (x, req) => {
     const c = String((x && x.channel) || (req && req.agent && req.agent.channel) || '').toLowerCase();
     return c === 'gv' ? 'gv' : 'ff';
   };
   /** Request ke rows kin channels ke hain (GV separate ON ho tabhi 'gv' alag; warna sab 'ff' = ek hi sheet). */
   const tagReqChannels = (req) => {
+    const names = normItemName(req && req.itemName).split(' + ');
+    const kindOf = (n) => Object.keys(TAG_ITEM_KINDS).find((k) => TAG_ITEM_KINDS[k].name === n);
+    const itemKinds = Object.keys(TAG_ITEM_KINDS).filter((k) => names.includes(TAG_ITEM_KINDS[k].name) && tagItemCfg(k).enabled);
+    // Main (FASTag) tab is needed when FASTag is in the request, or an item has no tab of its own (old behaviour).
+    const needMain = names.includes('FASTag') || names.some((n) => n !== 'FASTag' && !itemKinds.includes(kindOf(n)));
+    return [...(needMain ? tagReqFastagChannels(req) : []), ...itemKinds];
+  };
+  const tagReqFastagChannels = (req) => {
     const sep = tagSheetConfigGv().separate;
     if (!sep) return ['ff'];
     const rows = Array.isArray(req && req.rows) ? req.rows : [];
@@ -12061,7 +12078,7 @@ async function handleApi(req, res, url) {
     if (!set.size) set.add(tagRowChannel(null, req));
     return [...set];
   };
-  const tagSheetAnyEnabled = () => !!tagSheetConfig().enabled || (!!tagSheetConfigGv().separate && !!tagSheetConfigGv().enabled);
+  const tagSheetAnyEnabled = () => !!tagSheetConfig().enabled || (!!tagSheetConfigGv().separate && !!tagSheetConfigGv().enabled) || tagItemCfg('bio').enabled || tagItemCfg('mat').enabled;
   /** Is request ka koi channel-part abhi remaining hai aur uski sheet ON hai? (sweeper / retry sirf tabhi) */
   const tagReqNeedsSheet = (req) => tagReqChannels(req).some((ch) => !(req.sheetPartsDone && req.sheetPartsDone[ch]) && tagSheetCfgFor(ch).enabled);
   // 📇 Central Agent Address Book — Address tab in the configured request spreadsheet.
@@ -13160,15 +13177,16 @@ async function handleApi(req, res, url) {
       return null;
     }
     const gvSep = !!tagSheetConfigGv().separate;
-    const groups = { ff: [], gv: [] };
+    const groups = { ff: [], gv: [], bio: [], mat: [] };
     reqs.forEach((r) => tagReqChannels(r).forEach((ch) => { if (event === 'check' || !(r.sheetPartsDone && r.sheetPartsDone[ch])) groups[ch].push(r); }));
     let last = null, firstErr = null;
-    for (const ch of ['ff', 'gv']) {
+    for (const ch of ['ff', 'gv', 'bio', 'mat']) {
       if (!groups[ch].length) continue;
-      const cfg = ch === 'gv' && gvSep ? tagSheetConfigGv() : tagSheetConfig();
+      const isItem = ch === 'bio' || ch === 'mat';
+      const cfg = isItem ? tagItemCfg(ch) : (ch === 'gv' && gvSep ? tagSheetConfigGv() : tagSheetConfig());
       if (!cfg.enabled && event !== 'manual') continue;          // is channel ki sheet OFF — chup-chaap chhodo (doosra channel chalta rahe)
       try {
-        const out = await pushTagRequestsToSheetGroup(groups[ch], event, throwOnFail, cfg, ch, gvSep);
+        const out = isItem ? await pushTagItemGroup(groups[ch], event, throwOnFail, cfg, ch) : await pushTagRequestsToSheetGroup(groups[ch], event, throwOnFail, cfg, ch, gvSep);
         if (out) last = out;
       } catch (err) { if (!firstErr) firstErr = err; }   // ek channel fail ho to doosra phir bhi likha jaye
     }
@@ -13204,6 +13222,81 @@ async function handleApi(req, res, url) {
       if (hit >= 0) { used.add(hit); found++; }
     }
     return found === data.length ? true : (found === 0 ? false : 'partial');
+  }
+  /** 📦 v3.125.794 — Biometric Device / Material → their own tab. One row per request: date, request ID, agent, channel, qty, device/material details.
+   *  Never writes twice: the tab is read first (by Request ID); if the tab cannot be read the push stops and retries later. */
+  async function pushTagItemGroup(reqs, event, throwOnFail, cfg, kind) {
+    const store = sheetSyncStore();
+    if (!cfg.enabled || !store) {
+      if (throwOnFail) throw new HttpError(400, !store ? 'Apps Script is not connected — set it in Settings → Backup.' : `The ${TAG_ITEM_KINDS[kind].label} sheet is OFF — turn it ON in the Tag Request sheet settings first.`);
+      return null;
+    }
+    const main = tagSheetConfig();
+    const targetId = cfg.spreadsheetId || sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+    const tabName = cfg.tab;
+    const K = TAG_ITEM_KINDS[kind];
+    const header = ['Date', 'Request ID', 'Agent', 'Agent ID', 'Channel', 'TL', 'Item', 'Qty', ...(kind === 'bio' ? ['Device Name', 'Serial Number'] : ['Material Details']), 'Agent mobile', 'Agent address', 'Agent pincode', 'Courier', 'Status'];
+    try { tagSheetAddrMap = await addressBookMap(); } catch { tagSheetAddrMap = null; }
+    tagSheetCtx = main;
+    const qtyOf = (r) => { const q = Math.round(Number(kind === 'bio' ? r.bioQty : r.matQty) || 0); return q > 0 ? q : 1; };
+    const rowOf = (r) => {
+      const ag = r.agent || {};
+      const x = { agentId: ag.agentId || '', agentName: ag.name || '', tl: ag.tl || '', channel: ag.channel || 'ff' };
+      const f = (k) => tagSheetFieldValue(k, x, r, event);
+      return [f('date'), r.id, f('agent'), f('agentId'), f('channel'), f('tl'), K.label, qtyOf(r), ...(kind === 'bio' ? [r.deviceName || '', r.serialNumber || ''] : [r.materialDescription || '']), f('agentMobile'), f('agentAddress'), f('agentPincode'), r.courier || '', r.status || ''];
+    };
+    const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const readIds = async () => {
+      let lastE = null;
+      for (let a = 0; a < 4; a++) {
+        try {
+          const t = await store.call('readtab', { spreadsheetId: targetId, tab: tabName, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 });
+          const vals = (t && t.values) || [];
+          const hdr = (vals[0] || []).map((h) => String(h || '').trim().toLowerCase());
+          const ci = hdr.indexOf('request id');
+          const ids = new Set();
+          if (ci >= 0) vals.slice(1).forEach((rw) => { const v = String((rw && rw[ci]) || '').trim(); if (v) ids.add(v); });
+          return ids;
+        } catch (e) {
+          lastE = e;
+          if (/not found|nahi mila|does not exist|not in the sheet/i.test(String(e && e.message || e))) return new Set();   // tab not created yet
+          await sleep(1500 * (a + 1));
+        }
+      }
+      throw Object.assign(new Error(`Could not read the "${tabName}" tab to check for duplicates (${String(lastE && lastE.message || lastE).slice(0, 80)}) — nothing was written; it will retry.`), { retryable: true });
+    };
+    const markDone = (list, out, added) => {
+      const at = new Date().toISOString();
+      list.forEach((r) => {
+        const syncInfo = { at, event, added, tab: (out && out.tab) || tabName, spreadsheet: (out && out.spreadsheet) || '', url: (out && out.url) || '', targetId, channel: kind };
+        r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [kind]: true };
+        const pending = tagReqChannels(r).filter((c) => !r.sheetPartsDone[c] && tagSheetCfgFor(c).enabled);
+        if (pending.length) { r.sheetSync = { at, event, error: `${pending.join('+').toUpperCase()} part remaining`, tab: syncInfo.tab }; return; }
+        r.sheetSync = syncInfo; delete r.sheetSyncHold;
+        r.sheetApprovalSync = { ...syncInfo, event: 'approved' };
+      });
+    };
+    let have = await readIds();
+    const todo = reqs.filter((r) => !have.has(String(r.id)));
+    const already = reqs.filter((r) => have.has(String(r.id)));
+    if (already.length) markDone(already, { tab: tabName }, 0);
+    if (!todo.length) return { tab: tabName, added: 0, already: true };
+    const rows = todo.map(rowOf);
+    const requestKey = `tri|${kind}|${todo.map((r) => r.id).sort().join(',')}`;
+    let out = null;
+    try {
+      out = await store.call('appendrows', { tab: tabName, header, rows, requestKey, ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 4, timeoutMs: 90e3, noRetryAmbiguous: !store.__idem });
+    } catch (err) {
+      if (!err || !err.ambiguous) throw err;
+      have = await readIds();                                   // no answer — the rows may be written: look, never blind-retry
+      const present = todo.filter((r) => have.has(String(r.id)));
+      if (present.length === todo.length) out = { tab: tabName, added: todo.length, verified: true };
+      else if (!present.length) throw err;
+      else { const msg = 'Some rows are already in the sheet — not writing again. Check the sheet.'; todo.forEach((r) => { r.sheetSync = { at: new Date().toISOString(), event, error: msg, tab: tabName, hold: true }; r.sheetSyncHold = true; }); throw new Error(msg); }
+    }
+    if (targetId && out && out.url && !String(out.url).includes(targetId)) throw new Error(`The entry went to the wrong sheet (${out.spreadsheet || 'Apps Script sheet'}) — deploy the new Code.gs, then send again.`);
+    markDone(todo, out, 1);
+    return out;
   }
   async function pushTagRequestsToSheetGroup(reqs, event, throwOnFail, cfg, ch, gvSep) {
     const store = sheetSyncStore();
@@ -13543,7 +13636,7 @@ async function handleApi(req, res, url) {
       const emp = body.employee && typeof body.employee === 'object' ? body.employee : {};
       const employee = { name: shortText(emp.name, 80) || user.name || user.username, ...(shortText(emp.office || emp.branch, 80) ? { office: shortText(emp.office || emp.branch, 80) } : {}) };
       drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
-      const out = await createTagBatch(drafts, { by: user.username, byName: user.name || user.username, employee, note: shortText(body.note, 300), courier: shortText(body.courier, 40), itemName: normItemName(body.itemName), serialNumber: shortText(body.serialNumber, 100), deviceName: shortText(body.deviceName, 120), materialDescription: shortText(body.materialDescription, 200), updatedBy: user.username, submissionId: body.submissionId });
+      const out = await createTagBatch(drafts, { by: user.username, byName: user.name || user.username, employee, note: shortText(body.note, 300), courier: shortText(body.courier, 40), itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty), serialNumber: shortText(body.serialNumber, 100), deviceName: shortText(body.deviceName, 120), materialDescription: shortText(body.materialDescription, 200), updatedBy: user.username, submissionId: body.submissionId });
       const n = out.created.length;
       if (!out.idempotentReplay) try {
         notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
@@ -13708,6 +13801,7 @@ async function handleApi(req, res, url) {
     for (const k of ['firstBarcode', 'lastBarcode']) if (body[k] !== undefined) { const v = tagBarcode(body[k]); if (v) row[k] = v; else delete row[k]; }
     if (body.itemName !== undefined) row.itemName = normItemName(body.itemName);
     for (const [k, n] of [['serialNumber', 100], ['deviceName', 120], ['materialDescription', 200]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
+    for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
     // v3.125.624 — status bhi durable save hone ke baad hi reply (max 8 s): deploy/restart beech me aaye to approve wapas pending na ho.
     const durable = await tagSaveDurable();
@@ -14734,7 +14828,7 @@ async function handleApi(req, res, url) {
         by: `public:${normUser(employeeName) || 'employee'}`, byName: employeeName,
         employee: { name: employeeName, ...(office ? { office } : {}) }, employeeToken,
         courier: shortText(body.courier, 40),
-        itemName: normItemName(body.itemName),
+        itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty),
         serialNumber: shortText(body.serialNumber, 100), deviceName: shortText(body.deviceName, 120), materialDescription: shortText(body.materialDescription, 200),
         source: 'public-link', ip: String(ip || '').slice(0, 45), note, updatedBy: 'public-link', submissionId: body.submissionId
       });
@@ -15227,6 +15321,23 @@ async function handleApi(req, res, url) {
     // Ignore stale browser clients that still send the old onSubmit/onStatus checkboxes.
     cfg.onSubmit = false;
     cfg.onStatus = true;
+    if (c.items && typeof c.items === 'object' && cfg === tagSheetConfig()) {   // v3.125.794 — Biometric / Material tabs
+      cfg.items = cfg.items && typeof cfg.items === 'object' ? cfg.items : {};
+      for (const k of Object.keys(TAG_ITEM_KINDS)) {
+        const i = c.items[k]; if (!i || typeof i !== 'object') continue;
+        const cur = cfg.items[k] = cfg.items[k] || {};
+        if (i.enabled !== undefined) cur.enabled = !!i.enabled;
+        if (i.tab !== undefined) cur.tab = String(i.tab || '').trim().slice(0, 80) || TAG_ITEM_KINDS[k].defTab;
+        if (i.sheetLink !== undefined) {
+          const link = String(i.sheetLink || '').trim().slice(0, 500);
+          if (link && !sheetIdFromLink(link)) throw new HttpError(400, `${TAG_ITEM_KINDS[k].label}: could not understand the sheet link — paste the full link or leave it empty to use the FASTag sheet.`);
+          cur.sheetLink = link;
+        }
+        if (cur.enabled && String(cur.tab).trim().toLowerCase() === String(cfg.tab || 'Tag Requests').trim().toLowerCase() && (!cur.sheetLink || sheetIdFromLink(cur.sheetLink) === (sheetIdFromLink(cfg.sheetLink) || cfg.spreadsheetId || ''))) throw new HttpError(400, `${TAG_ITEM_KINDS[k].label}: the tab name must be different from the FASTag tab ("${cfg.tab}") when it is the same sheet.`);
+      }
+      const a = cfg.items.bio, b = cfg.items.mat;
+      if (a && b && a.enabled && b.enabled && String(a.tab).toLowerCase() === String(b.tab).toLowerCase() && (sheetIdFromLink(a.sheetLink || '') || '') === (sheetIdFromLink(b.sheetLink || '') || '')) throw new HttpError(400, 'Biometric and Material need different tab names when they use the same sheet.');
+    }
     if (c.rowMode !== undefined && ['class', 'agent', 'agent-class-gap', 'request'].includes(c.rowMode)) cfg.rowMode = c.rowMode;
     if (c.dateFormat !== undefined && ['dmy', 'iso'].includes(c.dateFormat)) cfg.dateFormat = c.dateFormat;
     if (c.columnMap && typeof c.columnMap === 'object' && !Array.isArray(c.columnMap)) {

@@ -67,7 +67,7 @@ FF.pages = FF.pages || {};
     view: 'form', step: 1, rows: [], note: '', result: null, problems: [], busy: '', submitKey: '',
     index: null, indexPromise: null, exact: null, exactPromise: null,
     // 📝 form
-    employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: 'FASTag', serialNumber: '', deviceName: '', materialDescription: '',
+    employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: 'FASTag', serialNumber: '', deviceName: '', materialDescription: '', bioQty: '', matQty: '',
     // 🌐 public (bina login)
     publicMode: false, publicCfg: null, done: null,
     status: { q: '', list: null, busy: false, err: '', searched: '' },
@@ -2446,8 +2446,8 @@ body.colorful .from-hdr { color: #166534; }
               <div class="field tr-items-field">
                 <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
               ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — you will enter the class-wise quantity for each agent in the next step${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
-              ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device name" maxlength="120"></label>` : ''}
-              ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="What is the material? E.g. printer, cable, scanner..." maxlength="200"></label>` : ''}
+              ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device name" maxlength="120"></label><label class="field"><span class="dim small">🔢 Quantity (devices) *</span><input class="input${errOf('item', 'bioQty') ? ' tr-bad' : ''}" data-tr-field="bioQty" inputmode="numeric" value="${esc(state.bioQty || '')}" placeholder="How many devices?" maxlength="6"></label>` : ''}
+              ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="What is the material? E.g. printer, cable, scanner..." maxlength="200"></label><label class="field"><span class="dim small">🔢 Quantity (material) *</span><input class="input${errOf('item', 'matQty') ? ' tr-bad' : ''}" data-tr-field="matQty" inputmode="numeric" value="${esc(state.matQty || '')}" placeholder="How many?" maxlength="6"></label>` : ''}
             </div></div></section>
         </div>
         <div class="tr-wiz-pane" data-tr-step="2">
@@ -3035,9 +3035,9 @@ body.colorful .from-hdr { color: #166534; }
       if (!picked.length) { cb.checked = true; U.toast('Select at least one item', 'warn'); return; }
       state.itemName = normalizeItemName(picked); saveDraftSoon(); renderForm();
     }));
-    ['serialNumber', 'deviceName', 'materialDescription'].forEach((key) => {
+    ['serialNumber', 'deviceName', 'materialDescription', 'bioQty', 'matQty'].forEach((key) => {
       const input = root.querySelector(`[data-tr-field="${key}"]`);
-      if (input) input.addEventListener('input', () => { state[key] = input.value; if (clean(input.value).length >= 2 && state.errs.item && state.errs.item[key]) { delete state.errs.item[key]; input.classList.remove('tr-bad'); } });
+      if (input) input.addEventListener('input', () => { if (key === 'bioQty' || key === 'matQty') input.value = input.value.replace(/\D/g, ''); state[key] = input.value; if (clean(input.value).length >= (key.endsWith('Qty') ? 1 : 2) && state.errs.item && state.errs.item[key]) { delete state.errs.item[key]; input.classList.remove('tr-bad'); } });
     });
     const note = root.querySelector('[data-tr-field="note"]');
     if (note) note.addEventListener('input', () => { state.note = note.value; });
@@ -3073,7 +3073,7 @@ body.colorful .from-hdr { color: #166534; }
     });
     act('clear', () => {
       if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
-      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
+      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
     act('send', () => submit());
@@ -3092,7 +3092,7 @@ body.colorful .from-hdr { color: #166534; }
     act('draft-keep', () => { state.draftAt = 0; renderForm(); });
     act('draft-fresh', () => {
       clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {};
-      state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.submitKey = '';
+      state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.submitKey = '';
       renderForm(); U.toast('Started a fresh form', 'ok');
     });
     root.querySelectorAll('[data-tr-goto]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.trGoto); if (n && n <= 3) goStep(n); }));
@@ -3153,7 +3153,9 @@ body.colorful .from-hdr { color: #166534; }
     if (hasItem('Biomatric Device')) {
       if (clean(state.serialNumber).length < 2) mark('item', 'serialNumber', 'Enter the biometric device serial number');
       if (clean(state.deviceName).length < 2) mark('item', 'deviceName', 'Enter the device name');
+      if (!(Number(state.bioQty) >= 1)) mark('item', 'bioQty', 'Enter how many biometric devices are needed');
     }
+    if (hasItem('Matarial') && !(Number(state.matQty) >= 1)) mark('item', 'matQty', 'Enter the material quantity');
     if (hasItem('Matarial') && clean(state.materialDescription).length < 2) mark('item', 'materialDescription', 'Enter the material name / details');
     if (!isFastag() && !state.rows.some((r) => String(r.name || r.agentId || '').trim() || digits(r.mobile) || clean(r.address))) mark(state.rows[0].id, 'agent', 'Device / material request ke liye agent ya delivery details bharein');
     const filled = state.rows.filter(rowHasContent);
@@ -3213,7 +3215,7 @@ body.colorful .from-hdr { color: #166534; }
     const office = clean(state.employee.office);
     const liveShare = isPublic() && FF.publicForm && typeof FF.publicForm.liveShareCredentials === 'function' ? FF.publicForm.liveShareCredentials() : null;
     const publicVisitId = isPublic() && FF.publicForm && typeof FF.publicForm.publicVisitId === 'function' ? FF.publicForm.publicVisitId() : '';
-    return { employee: { name: clean(state.employee.name), ...(office && formCfg().askOffice ? { office } : {}) }, employeeToken: isPublic() ? state.employeeToken : '', ...(publicVisitId ? { publicVisitId } : {}), ...(liveShare ? { liveShare } : {}), note: clean(state.note), courier: clean(state.courier), itemName: normalizeItemName(state.itemName), serialNumber: hasItem('Biomatric Device') ? clean(state.serialNumber || '') : '', deviceName: hasItem('Biomatric Device') ? clean(state.deviceName || '') : '', materialDescription: hasItem('Matarial') ? clean(state.materialDescription || '') : '', agents };
+    return { employee: { name: clean(state.employee.name), ...(office && formCfg().askOffice ? { office } : {}) }, employeeToken: isPublic() ? state.employeeToken : '', ...(publicVisitId ? { publicVisitId } : {}), ...(liveShare ? { liveShare } : {}), note: clean(state.note), courier: clean(state.courier), itemName: normalizeItemName(state.itemName), bioQty: hasItem('Biomatric Device') ? Math.max(0, Math.round(Number(state.bioQty) || 0)) : 0, matQty: hasItem('Matarial') ? Math.max(0, Math.round(Number(state.matQty) || 0)) : 0, serialNumber: hasItem('Biomatric Device') ? clean(state.serialNumber || '') : '', deviceName: hasItem('Biomatric Device') ? clean(state.deviceName || '') : '', materialDescription: hasItem('Matarial') ? clean(state.materialDescription || '') : '', agents };
   }
   const withTimeout = (p, ms) => Promise.race([p, new Promise((resolve) => setTimeout(resolve, ms))]);
   // ---- ✨ Send popup (English): instant "Sending…" → animated success with request details ----------
@@ -4069,7 +4071,7 @@ body.colorful .from-hdr { color: #166534; }
     if (editing && !hasItem('FASTag', dr.req.itemName)) {
       const ed = state.edit;
       const f = (k, label, ph, max) => `<label class="tr-cq-row tr-ed-field"><b>${label}</b><input class="input" data-tr-efield="${k}" maxlength="${max}" placeholder="${ph}" value="${esc(ed[k] || '')}"></label>`;
-      return `<div class="tr-cq tr-cq-edit tr-cq-item">${hasItem('Biomatric Device', dr.req.itemName) ? f('serialNumber', '🔢 Serial', 'Serial number', 100) + f('deviceName', '📟 Device', 'Device name', 120) : ''}${hasItem('Matarial', dr.req.itemName) ? f('materialDescription', '📦 Material', 'Material details', 200) : ''}
+      return `<div class="tr-cq tr-cq-edit tr-cq-item">${hasItem('Biomatric Device', dr.req.itemName) ? f('serialNumber', '🔢 Serial', 'Serial number', 100) + f('deviceName', '📟 Device', 'Device name', 120) + f('bioQty', '🔢 Qty', 'Devices', 6) : ''}${hasItem('Matarial', dr.req.itemName) ? f('materialDescription', '📦 Material', 'Material details', 200) + f('matQty', '🔢 Qty', 'Material qty', 6) : ''}
       ${isAdmin() ? `<input class="input tr-cq-note" data-tr-enote maxlength="300" placeholder="💬 Admin note (optional)" value="${esc(ed.note || '')}">` : ''}</div>`;
     }
     if (editing) {
@@ -4579,6 +4581,7 @@ body.colorful .from-hdr { color: #166534; }
     if (payload.note !== undefined && (next.status || 'pending') === 'pending') next.note = String(payload.note || '');
     for (const k of ['firstBarcode', 'lastBarcode']) if (payload[k] !== undefined) { const v = String(payload[k] || '').replace(/[^\d-]/g, ''); if (v) next[k] = v; else delete next[k]; }
     for (const k of ['serialNumber', 'deviceName', 'materialDescription']) if (payload[k] !== undefined) next[k] = String(payload[k] || '');
+    for (const k of ['bioQty', 'matQty']) if (payload[k] !== undefined) next[k] = Number(payload[k]) || 0;
     if (payload.courier !== undefined) {
       const courier = String(payload.courier || '').trim();
       if (courier) next.courier = courier; else delete next.courier;
@@ -4650,7 +4653,7 @@ body.colorful .from-hdr { color: #166534; }
   function startEdit(dr) {
     const qty = {};
     dr.rows.forEach((x) => { qty[String(x.cls).toUpperCase()] = String(num(x.approved)); });
-    state.edit = { key: dr.key, qty, note: dr.req.adminNote || '', serialNumber: dr.req.serialNumber || '', deviceName: dr.req.deviceName || '', materialDescription: dr.req.materialDescription || '' };
+    state.edit = { key: dr.key, qty, note: dr.req.adminNote || '', serialNumber: dr.req.serialNumber || '', deviceName: dr.req.deviceName || '', bioQty: dr.req.bioQty ? String(dr.req.bioQty) : '', matQty: dr.req.matQty ? String(dr.req.matQty) : '', materialDescription: dr.req.materialDescription || '' };
     renderReqTable();
   }
   function saveEdit() {
@@ -4676,6 +4679,7 @@ body.colorful .from-hdr { color: #166534; }
       if (clean(ed.deviceName).length < 2) { U.toast('Enter the device name', 'err'); return; }
     }
     ['serialNumber', 'deviceName', 'materialDescription'].forEach((k) => { if (clean(ed[k]) !== clean(dr.req[k])) payload[k] = clean(ed[k]); });
+    ['bioQty', 'matQty'].forEach((k) => { if (ed[k] !== undefined && String(ed[k] || '') !== String(dr.req[k] || '')) payload[k] = Math.max(0, Math.round(Number(ed[k]) || 0)); });
     if (!Object.keys(payload).length) { state.edit = null; renderReqTable(); U.toast('Nothing changed', 'info'); return; }
     const btn = rootEl.querySelector('.tr-editing [data-tr-op="save"]');
     if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
@@ -5031,8 +5035,61 @@ body.colorful .from-hdr { color: #166534; }
   function renderSettings() {
     const body = bodyEl();
     if (!body) return;
-    body.innerHTML = publicCardHtml() + sheetCardHtml();
-    bindPublicCard(); bindSheetCard();
+    body.innerHTML = publicCardHtml() + sheetCardHtml() + itemsCardHtml();
+    bindPublicCard(); bindSheetCard(); bindItemsCard();
+  }
+  /** 📦 Biometric / Material → their own sheet tab (own link, or the same sheet as FASTag when the link is empty). */
+  function itemsCardHtml() {
+    const cfg = state.sheet.config;
+    if (!cfg) return '<section class="card" id="tr-items-card"><div class="card-body dim small">📦 Loading Biometric / Material sheet settings…</div></section>';
+    const items = cfg.items || {};
+    const mainTab = cfg.tab || 'Tag Requests';
+    const block = (k, icon, label, defTab) => {
+      const it = items[k] || {};
+      return `<div class="tr-item-sheet" data-tr-item-sheet="${k}" style="border:1px solid var(--border,#d9dee7);border-radius:10px;padding:12px;margin-bottom:10px">
+        <label class="tr-col-opt" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-tr-isheet="enabled" ${it.enabled ? 'checked' : ''}> <b>${icon} ${esc(label)} — write to its own tab</b> <span class="badge ${it.enabled ? 'green' : ''}">${it.enabled ? 'ON' : 'OFF'}</span></label>
+        <div class="tr-sheet-grid">
+          <label class="field"><span class="dim small">Sheet link (empty = the same sheet as FASTag, in its own tab)</span>
+            <input class="input" data-tr-isheet="sheetLink" value="${esc(it.sheetLink || '')}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+          <label class="field"><span class="dim small">Tab name</span>
+            <input class="input" data-tr-isheet="tab" value="${esc(it.tab || defTab)}" placeholder="${esc(defTab)}"></label>
+        </div></div>`;
+    };
+    return `<section class="card" id="tr-items-card"><div class="card-head"><h3>📦 Biometric &amp; Material — separate sheet tabs</h3>
+      <div class="card-right dim">FASTag stays in “${esc(mainTab)}”</div></div>
+      <div class="card-body">
+        <p class="dim small" style="margin-bottom:10px">Each approved Biometric Device / Material request becomes <b>one row</b> in its own tab: Date, Request ID, Agent, Agent ID, <b>Channel</b>, TL, Item, <b>Qty</b>, device / material details, agent contact, courier, status. A request with FASTag <b>and</b> a device goes to both tabs. The tab is read first, so the same request is never written twice.</p>
+        ${block('bio', '🖐️', 'Biometric Device', 'Biometric')}
+        ${block('mat', '📦', 'Material', 'Material')}
+        <div class="btn-row"><button class="btn primary" data-tr-items-act="save">💾 Save</button></div>
+        <p class="dim small" style="margin-top:8px">If Biometric and Material use the same sheet, give them different tab names. The tab is created automatically on the first entry. Needs the same Apps Script already used for FASTag.</p>
+      </div></section>`;
+  }
+  function bindItemsCard() {
+    if (!isAdmin()) return;
+    loadSheetConfig().then(() => {
+      if (state.view !== 'settings' || !state.sheet.config) return;
+      if (replaceCard('#tr-items-card', itemsCardHtml())) wire();
+    });
+    function wire() {
+      const card = rootEl.querySelector('#tr-items-card');
+      const btn = card && card.querySelector('[data-tr-items-act="save"]');
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const items = {};
+        card.querySelectorAll('[data-tr-item-sheet]').forEach((box) => {
+          const q = (n) => box.querySelector(`[data-tr-isheet="${n}"]`) || {};
+          items[box.getAttribute('data-tr-item-sheet')] = { enabled: !!q('enabled').checked, sheetLink: (q('sheetLink').value || '').trim(), tab: (q('tab').value || '').trim() };
+        });
+        btn.disabled = true;
+        FF.auth.api('/api/tag-request-sheet', 'PUT', { items }).then((out) => {
+          if (out && out.config) state.sheet.config = out.config;
+          U.toast('📦 Biometric / Material sheet settings saved ✓', 'ok');
+          if (replaceCard('#tr-items-card', itemsCardHtml())) wire();
+        }).catch((err) => { btn.disabled = false; U.toast((err && err.message) || 'Could not save', 'err'); });
+      });
+    }
+    wire();
   }
   function sheetCardHtml() {
     const s = state.sheet;
