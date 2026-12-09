@@ -167,7 +167,7 @@ window.FF = window.FF || {};
       const now = new Date(Date.now() + 5.5 * 3600e3), cy = now.getUTCFullYear(), cm = now.getUTCMonth() + 1;
       const fy = cm >= 4 ? cy : cy - 1, from = `${fy}-04`, to = `${fy + 1}-03`;
       const sum = (rows, k) => (rows || []).reduce((a, r) => a + (Number(r[k]) || 0), 0);
-      const list = S.months.filter((m) => m.ym >= from && m.ym <= to).map((m) => ({ ym: m.ym, label: m.label, net: sum(m.fnf && m.fnf.rows, 'final'), gross: sum(m.fnf && m.fnf.rows, 'gross') })).sort((a, b) => (a.ym < b.ym ? -1 : 1));
+      const list = S.months.filter((m) => m.ym >= from && m.ym <= to && m.fnf && m.fnf.rows && m.fnf.rows.length).map((m) => ({ ym: m.ym, label: m.label, net: sum(m.fnf && m.fnf.rows, 'final'), gross: sum(m.fnf && m.fnf.rows, 'gross') })).sort((a, b) => (a.ym < b.ym ? -1 : 1));
       return { fy: `${fy}-${String(fy + 1).slice(2)}`, months: list, net: list.reduce((a, m) => a + m.net, 0), gross: list.reduce((a, m) => a + m.gross, 0) };
     } catch { return null; }
   }
