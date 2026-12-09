@@ -87,13 +87,15 @@ function gvizLimitMessage(ms) {
 // 🧠 v3.125.798 — memory-aware gate: the restarts came from 6–8 big Google answers being read + parsed AT THE SAME TIME
 // (each tens of MB as text, then as objects). When memory is high fewer run together; the rest wait their turn.
 function gvizLimit() {
+  // v3.125.800 — v798 throttled from 350 MB, but normal RSS is 330–430 MB → page queries queued past 45 s and the site looked dead.
+  // Now only near the restart line, and interactive (priority) reads are never held back.
   const r = process.memoryUsage().rss / 1048576;
-  return r > 430 ? 1 : r > 390 ? 2 : r > 350 ? 3 : GVIZ_CONCURRENCY;
+  return r > 455 ? 2 : r > 435 ? 3 : GVIZ_CONCURRENCY;
 }
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
 async function gvizAcquire(priority) {
-  if (gvizGate.active < gvizLimit()) { gvizGate.active++; return; }
+  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < GVIZ_CONCURRENCY)) { gvizGate.active++; return; }
   gvizGate.blocked++;
   // ⚡ v3.125.12 — chhoti lookups (barcode live search, limit ≤ 200) bade 10k-row pages ke peeche na atkein.
   await new Promise((resolve) => { if (priority) gvizGate.queue.unshift(resolve); else gvizGate.queue.push(resolve); });
