@@ -13136,7 +13136,7 @@ async function handleApi(req, res, url) {
   async function pushTagRequestsToSheetInner(list, event, throwOnFail) {
     const reqs = (Array.isArray(list) ? list : [list]).filter(Boolean);
     // Central guard protects against stale paths/buttons: only an approval or approved manual retry.
-    const validEvent = event === 'status:approved' || event === 'manual';
+    const validEvent = event === 'status:approved' || event === 'manual' || event === 'check';
     if (!validEvent) {
       if (throwOnFail) throw new HttpError(400, 'Google Sheet entries are made only on Approved status.');
       return null;
@@ -13151,7 +13151,7 @@ async function handleApi(req, res, url) {
       if (throwOnFail) throw new HttpError(400, !sheetSyncStore() ? 'Apps Script is not connected — first configure APPS_SCRIPT_URL/SECRET in Settings → Backup (or the sheet storage setup).' : 'Sheet sync is OFF — first turn 📗 Google Sheet sync ON on the Tag Request page.');
       return null;
     }
-    const alreadySynced = reqs.find((r) =>
+    const alreadySynced = event !== 'check' && reqs.find((r) =>
       (r.sheetApprovalSync && r.sheetApprovalSync.at) ||
       (r.sheetSync && r.sheetSync.at && !r.sheetSync.error)
     );
@@ -13161,7 +13161,7 @@ async function handleApi(req, res, url) {
     }
     const gvSep = !!tagSheetConfigGv().separate;
     const groups = { ff: [], gv: [] };
-    reqs.forEach((r) => tagReqChannels(r).forEach((ch) => { if (!(r.sheetPartsDone && r.sheetPartsDone[ch])) groups[ch].push(r); }));
+    reqs.forEach((r) => tagReqChannels(r).forEach((ch) => { if (event === 'check' || !(r.sheetPartsDone && r.sheetPartsDone[ch])) groups[ch].push(r); }));
     let last = null, firstErr = null;
     for (const ch of ['ff', 'gv']) {
       if (!groups[ch].length) continue;
@@ -13293,6 +13293,7 @@ async function handleApi(req, res, url) {
         throw new Error(msg);
       }
     }
+    if (event === 'check') return { check: await verifyTagRowsInSheet(targetId, tabName, positions, rows), rows: rows.filter((r) => r.some((c) => String(c || '').trim())).length, tab: tabName };   // read-only: write nothing
     const baseKey = 'trs|' + reqs.map((r) => `${r.id}:${(r.rows || []).map((x) => `${x.cls}${Number(x.approved) || 0}`).join('')}`).sort().join(',') + '|' + ch;
     let requestKey = baseKey;
     // 🛡️ v3.125.712 — manual "📗 Sheet entry" after a FAILED auto push: the auto push may have written the rows even though it reported
@@ -15350,6 +15351,14 @@ async function handleApi(req, res, url) {
     syncApprovedToSheet(rows, 'manual');
     logAudit(user, 'tag_sheet_push', { target: `${rows.length} requests`, note: 'queued', ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, pending: true, queued: true, added: 0, requests: rows.length, ids: rows.map((r) => r.id) });
+  }
+  if (p === '/api/tag-request-sheet/check' && method === 'POST') {   // v3.125.792 — read-only: are this request's rows already in the sheet?
+    requireAdmin(user);
+    const body = await readBody(req);
+    const row = (workspaceStore().tagRequests || []).find((r) => r.id === String(body.id || ''));
+    if (!row) throw new HttpError(404, 'Tag request not found.');
+    const out = await pushTagRequestsToSheet([row], 'check', true);
+    return sendJson(res, 200, { ok: true, result: out && out.check, rows: out && out.rows });
   }
   if (p === '/api/tag-request-sheet/push' && method === 'POST') {
     requireAdmin(user);
