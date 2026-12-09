@@ -277,6 +277,38 @@
     }
     const eg = root.querySelector('#msp-extras .msp-ex-grid');
     if (eg && !eg.querySelector('.msp-tl')) mspLive(root, eg, box);
+    if (grid && !root.querySelector('.msp-more')) mspMore(root, grid);
+  }
+  /** ⋯ v3.125.799 — "More" row under the profile: copy summary, WhatsApp, copy link, print, open Tag Requests. */
+  function mspMore(root, grid) {
+    const row = D.createElement('div'); row.className = 'msp-more';
+    row.innerHTML = '<b class="mm-h">⋯ More</b>'
+      + '<button class="btn small" data-mm="copy">📋 Copy summary</button>'
+      + '<button class="btn small" data-mm="wa">💬 WhatsApp</button>'
+      + '<button class="btn small" data-mm="link">🔗 Copy link</button>'
+      + '<button class="btn small" data-mm="print">🖨️ Print</button>'
+      + '<button class="btn small" data-mm="req">🏷️ Tag Requests</button>';
+    const summary = () => {
+      const hp = new URLSearchParams((location.hash.split('?')[1]) || '');
+      const head = [hp.get('q'), hp.get('id'), hp.get('ch') === 'gv' ? 'GV Partner' : (hp.get('ch') ? 'First Forward' : '')].filter(Boolean).join(' · ');
+      const kp = [...root.querySelectorAll('.msp-kpis.msp-uni > .msp-kpi')].slice(0, 12).map((k) => {
+        const l = (k.querySelector('.msp-kpi-l, .k-l, small, .lbl') || {}).textContent || '';
+        const v = (k.querySelector('.msp-kpi-v, .k-v, b, strong') || {}).textContent || '';
+        return (l || v) ? `• ${l.trim()}: ${v.trim()}`.replace(/\s+/g, ' ') : '';
+      }).filter(Boolean);
+      return [`🔎 ${head || document.title}`, ...kp, location.href].join('\n');
+    };
+    const copy = (t, msg) => { try { navigator.clipboard.writeText(t).then(() => FF.util.toast(msg, 'ok'), () => prompt('Copy:', t)); } catch { prompt('Copy:', t); } };
+    row.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mm]'); if (!b) return;
+      const a = b.dataset.mm;
+      if (a === 'copy') copy(summary(), '📋 Summary copied');
+      else if (a === 'wa') window.open(`https://wa.me/?text=${encodeURIComponent(summary().slice(0, 1800))}`, '_blank', 'noopener');
+      else if (a === 'link') copy(location.href, '🔗 Link copied');
+      else if (a === 'print') window.print();
+      else if (a === 'req') location.hash = '#/tagRequest';
+    });
+    grid.parentNode.insertBefore(row, grid.nextSibling);
   }
   const LIVE = { key: '', seq: 0 };
   const keyOf = (v) => { const t = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10); const d = new Date(t); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

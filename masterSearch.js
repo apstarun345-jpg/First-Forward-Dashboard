@@ -3070,6 +3070,24 @@ FF.pages = FF.pages || {};
         });
       } catch { sug = null; }
       if (!sug) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(input.value); } });
+      // 📋 v3.125.799 — paste a whole WhatsApp message / label / address into the search box → the useful key is picked out and searched
+      // (barcode → agent ID (APS / WL) → mobile). One short value is left as it is.
+      input.addEventListener('paste', (e) => {
+        const txt = String((e.clipboardData || window.clipboardData || { getData: () => '' }).getData('text') || '');
+        if (txt.length < 25 && !/\n/.test(txt)) return;
+        const flat = txt.replace(/[\u00a0\t]+/g, ' ');
+        const pick = (re) => { const m = flat.match(re); return m ? m[1].replace(/[\s-]/g, '') : ''; };
+        const bc = pick(/\b(608\d{3}[-\s]?\d{3}[-\s]?\d{7})\b/);
+        const aid = pick(/\b((?:APS|WL|APN)\s?\d{3,})\b/i).toUpperCase();
+        const mob = pick(/(?:\+?91[-\s]?)?\b([6-9]\d{4}[-\s]?\d{5})\b/);
+        const key = bc || aid || mob;
+        if (!key) return;
+        e.preventDefault();
+        input.value = key;
+        U.toast(`📋 From the paste: ${bc ? 'barcode' : aid ? 'agent ID' : 'mobile'} ${key} — searching`, 'ok');
+        try { if (sug && sug.suspend) sug.suspend(); } catch { /* ignore */ }
+        run(key);
+      });
       // Index / REPORT data aate hi khula dropdown refresh (warna "search ho raha hai…" atka rehta).
       let refreshT = 0;
       pageOffs.push(onIndexReady(() => { clearTimeout(refreshT); refreshT = setTimeout(() => { try { if (sug && sug.refresh && input.isConnected && document.activeElement === input && clean(input.value).length >= 2) sug.refresh(); } catch { /* ignore */ } }, 150); }));

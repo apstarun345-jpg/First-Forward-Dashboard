@@ -364,3 +364,7 @@ html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: span 1 !import
 .ml-v { font-family: ui-monospace, Menlo, monospace; font-weight: 700; } .ml-b { font-family: ui-monospace, Menlo, monospace; color: #475569; }
 .ml-t { font-style: normal; font-size: 10.5px; font-weight: 800; background: #fff7ed; color: #9a3412; border-radius: 999px; padding: 2px 7px; }
 @media (max-width: 900px) { .ml-r { grid-template-columns: 54px 1fr 80px; } .ml-r .ml-b, .ml-r .ml-t { display: none; } }
+/* v3.125.799 — Master Search "More" row */
+.msp-more{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 10px;padding:8px 10px;border:1px solid var(--border,#e2e8f0);border-radius:10px;background:var(--card,#fff)}
+.msp-more .mm-h{font-size:12px;color:var(--muted,#64748b);margin-right:4px}
+@media print{.msp-more,.app-footer,#sidebar,.topbar{display:none!important}}
