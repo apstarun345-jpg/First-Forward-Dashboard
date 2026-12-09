@@ -1929,14 +1929,16 @@ FF.pages = FF.pages || {};
       if (!FF.payslip) return;
       const st = await FF.payslip.status();
       const when = st ? `${new Date(st.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}${st.by ? ` · ${esc(st.by)}` : ''} · ${st.months.length} months` : 'not loaded yet — press refresh';
-      box.innerHTML = `<section class="card ps-home"><div class="card-body"><div class="ps-home-row"><div><b>💰 Payout data (APN + FNF)</b><br><small class="dim">Last update: ${when}</small></div><button type="button" class="btn sm primary" data-ps-refresh>🔄 Payout refresh</button></div><div class="ps-home-log small dim"></div></div></section>`;
+      box.innerHTML = `<section class="card ps-home"><div class="card-body"><div class="ps-home-row"><div><b>💰 Payout data (APN + FNF)</b><br><small class="dim">Last update: ${when}</small></div><button type="button" class="btn sm primary" data-ps-refresh>🔄 Payout refresh</button></div><div class="ps-home-fy small"></div><div class="ps-home-log small dim"></div></div></section>`;
+      const paintFy = async () => { const host = U.$('.ps-home-fy', box); if (!host) return; const t = await FF.payslip.fyTotal(); if (!t || !t.months.length) { host.innerHTML = ''; return; } const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN'); host.innerHTML = `<div style="margin-top:8px"><b>FY ${esc(t.fy)} payout (${esc(t.months[0].label.split(' ')[0].slice(0, 3))}–${esc(t.months[t.months.length - 1].label.split(' ')[0].slice(0, 3))})</b> · net payable <b>${inr(t.net)}</b> · gross ${inr(t.gross)}<br><span class="dim">${t.months.map((m) => `${esc(m.label.split(' ')[0].slice(0, 3))} ${inr(m.net)}`).join(' · ')}</span></div>`; };
+      paintFy();
       box.addEventListener('click', async (ev) => {
         const b = ev.target.closest && ev.target.closest('[data-ps-refresh]'); if (!b || b.disabled) return;
         const log = U.$('.ps-home-log', box); b.disabled = true; b.textContent = '⏳ Refreshing…'; log.innerHTML = '';
         try {
           const out = await FF.payslip.refresh((t) => { log.innerHTML += `<div>${esc(t)}</div>`; });
           log.innerHTML += `<div><b>✅ Done — ${out.months} months, ${out.kb} KB${out.durable ? ' (sheet backup ho raha hai)' : ''}. Payout will now show instantly on search.</b></div>`;
-          b.textContent = '✅ Updated';
+          b.textContent = '✅ Updated'; paintFy();
         } catch (err) { log.innerHTML += `<div>⚠️ ${esc((err && err.message) || err)}</div>`; b.textContent = '🔄 Payout refresh'; }
         b.disabled = false;
       });

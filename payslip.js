@@ -119,7 +119,13 @@ window.FF = window.FF || {};
     await loadCore();
     const step = (t) => { try { onStep && onStep(t); } catch { /* ui */ } };
     const now = new Date(Date.now() + 5.5 * 3600e3);
-    const tabs = core.monthTabs(now.toISOString().slice(0, 7), 8);   // 7 months data — sabse purane ka bhi growth (last month) mile
+    // v3.125.787 — payout is made for the LAST month, so start from the previous month (the current month has no payout tab yet)
+    //   and go back at least to the start of the financial year (April) so the FY total is complete.
+    const cy = now.getUTCFullYear(), cm = now.getUTCMonth() + 1;
+    const pm = cm === 1 ? `${cy - 1}-12` : `${cy}-${String(cm - 1).padStart(2, '0')}`;
+    const fyStartY = cm >= 4 ? cy : cy - 1;
+    const sinceApr = (Number(pm.slice(0, 4)) - fyStartY) * 12 + Number(pm.slice(5)) - 4 + 1;
+    const tabs = core.monthTabs(pm, Math.max(8, sinceApr + 1));
     const thin = (rows) => rows.map((r) => { const o = {}; for (const [k, v] of Object.entries(r)) { if (v === 0 || v === '') continue; o[k] = k === 'pan' ? core.maskPan(v) : (k === 'account' ? core.maskAcc(v) : v); } return o; });
     const readTab = async (kind, tab) => {
       let r;
@@ -153,6 +159,17 @@ window.FF = window.FF || {};
     snap = JSON.parse(json); cache.clear();
     await idbPut('snap', { etag: out.etag || '', checked: Date.now(), data: snap });
     return { ...out, months: months.length };
+  }
+  /** Current financial year (Apr–Mar) payout total from the saved snapshot: net payable (FNF "final") and gross, per month. */
+  async function fyTotal() {
+    try {
+      const S = await getSnap(); if (S.empty) return null;
+      const now = new Date(Date.now() + 5.5 * 3600e3), cy = now.getUTCFullYear(), cm = now.getUTCMonth() + 1;
+      const fy = cm >= 4 ? cy : cy - 1, from = `${fy}-04`, to = `${fy + 1}-03`;
+      const sum = (rows, k) => (rows || []).reduce((a, r) => a + (Number(r[k]) || 0), 0);
+      const list = S.months.filter((m) => m.ym >= from && m.ym <= to).map((m) => ({ ym: m.ym, label: m.label, net: sum(m.fnf && m.fnf.rows, 'final'), gross: sum(m.fnf && m.fnf.rows, 'gross') })).sort((a, b) => (a.ym < b.ym ? -1 : 1));
+      return { fy: `${fy}-${String(fy + 1).slice(2)}`, months: list, net: list.reduce((a, m) => a + m.net, 0), gross: list.reduce((a, m) => a + m.gross, 0) };
+    } catch { return null; }
   }
   async function status() { try { const S = await getSnap(); return S.empty ? null : { at: S.at, by: S.by, months: S.months.map((m) => m.label) }; } catch { return null; } }
   const STATUS_CLS = { paid: 'ps-ok', hold: 'ps-bad', proc: 'ps-warn', other: 'ps-mute', none: 'ps-mute' };
@@ -823,5 +840,5 @@ window.FF = window.FF || {};
     }
     return { bank, role, payee, maxes: maxes.slice(0, 3), at: S.at };
   }
-  FF.payslip = { infoFor, canSee, payStatus, payChipHtml, openPayStatus, xlSummary, curRows, boxHtml, fill, openPicker, download, downloadExcel, xlMonthSheet, words, idsOf, refresh, status, getSnap, fileName, payeeNameOf };
+  FF.payslip = { infoFor, canSee, payStatus, payChipHtml, openPayStatus, xlSummary, curRows, boxHtml, fill, openPicker, download, downloadExcel, xlMonthSheet, words, idsOf, refresh, fyTotal, status, getSnap, fileName, payeeNameOf };
 })(window.FF);
