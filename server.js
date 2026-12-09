@@ -13273,6 +13273,7 @@ async function handleApi(req, res, url) {
     };
     const markDone = (list, out, added) => {
       const at = new Date().toISOString();
+      if (event === 'backfill') { list.forEach((r) => { r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [kind]: true }; }); return; }   // old request: only mark this part, keep its sync record
       list.forEach((r) => {
         const syncInfo = { at, event, added, tab: (out && out.tab) || tabName, spreadsheet: (out && out.spreadsheet) || '', url: (out && out.url) || '', targetId, channel: kind };
         r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [kind]: true };
@@ -13283,6 +13284,7 @@ async function handleApi(req, res, url) {
       });
     };
     let have = await readIds();
+    if (event === 'check') return { check: reqs.every((r) => have.has(String(r.id))), rows: reqs.length, tab: tabName };   // read-only
     const todo = reqs.filter((r) => !have.has(String(r.id)));
     const already = reqs.filter((r) => have.has(String(r.id)));
     if (already.length) markDone(already, { tab: tabName }, 0);
@@ -13303,6 +13305,41 @@ async function handleApi(req, res, url) {
     if (targetId && out && out.url && !String(out.url).includes(targetId)) throw new Error(`The entry went to the wrong sheet (${out.spreadsheet || 'Apps Script sheet'}) — deploy the new Code.gs, then send again.`);
     markDone(todo, out, 1);
     return out;
+  }
+  /** 🚚 v3.125.797 — status / courier change → update the same row in the Biometric / Material tab (found by Request ID). Never appends. */
+  let tagItemUpdChain = Promise.resolve();
+  const itemColLetter = (i) => { let n = Number(i) + 1, o = ''; while (n > 0) { const m = (n - 1) % 26; o = String.fromCharCode(65 + m) + o; n = Math.floor((n - 1) / 26); } return o; };
+  function updateTagItemRows(list) {
+    const reqs = (list || []).filter((r) => r && r.sheetPartsDone && (r.sheetPartsDone.bio || r.sheetPartsDone.mat));
+    if (!reqs.length || !sheetSyncStore()) return Promise.resolve();
+    const run = async () => {
+      const store = sheetSyncStore();
+      const main = tagSheetConfig();
+      for (const kind of ['bio', 'mat']) {
+        const cfg = tagItemCfg(kind);
+        const mine = reqs.filter((r) => r.sheetPartsDone[kind]);
+        if (!mine.length || !cfg.enabled) continue;
+        const targetId = cfg.spreadsheetId || sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+        let done = false;
+        for (let a = 0; a < 4 && !done; a++) {
+          try {
+            const t = await store.call('readtab', { spreadsheetId: targetId, tab: cfg.tab, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 });
+            const vals = (t && t.values) || [];
+            const hdr = (vals[0] || []).map((h) => String(h || '').trim().toLowerCase());
+            const ci = hdr.indexOf('request id'), cs = hdr.indexOf('status'), cc = hdr.indexOf('courier');
+            if (ci < 0) { done = true; break; }
+            const rowNo = new Map(); vals.forEach((rw, i) => { if (i) { const v = String((rw && rw[ci]) || '').trim(); if (v) rowNo.set(v, i + 1); } });
+            const ws = [], wc = [];
+            mine.forEach((r) => { const n = rowNo.get(String(r.id)); if (!n) return; if (cs >= 0) ws.push({ row: n, value: r.status || '' }); if (cc >= 0) wc.push({ row: n, value: r.courier || '' }); });
+            if (ws.length) await store.call('writecells', { spreadsheetId: targetId, tab: cfg.tab, column: itemColLetter(cs), writes: ws }, { timeoutMs: 60e3, attempts: 2 });
+            if (wc.length) await store.call('writecells', { spreadsheetId: targetId, tab: cfg.tab, column: itemColLetter(cc), writes: wc }, { timeoutMs: 60e3, attempts: 2 });
+            done = true;
+          } catch (e) { console.warn(`tag item row update (${kind}, try ${a + 1}):`, String(e && e.message || e).slice(0, 100)); await new Promise((ok) => setTimeout(ok, 3000 * (a + 1))); }
+        }
+      }
+    };
+    tagItemUpdChain = tagItemUpdChain.then(run, run).catch(() => {});
+    return tagItemUpdChain;
   }
   async function pushTagRequestsToSheetGroup(reqs, event, throwOnFail, cfg, ch, gvSep) {
     const store = sheetSyncStore();
@@ -13530,6 +13567,75 @@ async function handleApi(req, res, url) {
     };
     const t1 = setTimeout(sweep, 60e3); if (t1.unref) t1.unref();
     const t2 = setInterval(sweep, 60e3); if (t2.unref) t2.unref();
+    // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
+    const daily = async () => {
+      try {
+        const t = new Date(Date.now() + 5.5 * 3600e3), day = t.toISOString().slice(0, 10), h = t.getUTCHours();
+        const st = (db.settings.__tagDaily ||= {});
+        if (h >= 20 && st.summary !== day) {
+          st.summary = day; persist('settings').catch(() => {});
+          const sum = tagDailySummary();
+          recordNotification({ type: 'info', title: sum.title, body: sum.body, target: 'admin' });
+        }
+        if (h >= 21 && st.dupScan !== day && sheetSyncStore()) {
+          st.dupScan = day; persist('settings').catch(() => {});
+          const r = await tagSheetDupScan();
+          if (r.total) recordNotification({ type: 'alert', title: `📗 ${r.total} duplicate row(s) in the Tag Request sheet`, body: r.lines.slice(0, 6).join(' · ').slice(0, 400), target: 'admin' });
+        }
+      } catch (e) { console.warn('tag daily job:', String(e && e.message || e).slice(0, 100)); }
+    };
+    const t3 = setInterval(daily, 5 * 60e3); if (t3.unref) t3.unref();
+  }
+  /** Aaj (IST) ki Tag Request summary — FASTag / Biometric / Material. */
+  function tagDailySummary() {
+    const istDay = (v) => new Date((Date.parse(v || '') || 0) + 5.5 * 3600e3).toISOString().slice(0, 10);
+    const today = istDay(new Date().toISOString());
+    const all = workspaceStore().tagRequests || [];
+    const kinds = (r) => normItemName(r.itemName).split(' + ');
+    const made = all.filter((r) => r && istDay(r.at) === today);
+    const moved = (st) => all.filter((r) => r && r.status === st && istDay(r.updatedAt) === today);
+    const tags = (list) => list.filter((r) => kinds(r).includes('FASTag')).reduce((s, r) => s + (Number(r.total) || 0), 0);
+    const qty = (list, n, k) => list.filter((r) => kinds(r).includes(n)).reduce((s, r) => s + (Number(r[k]) || 1), 0);
+    const line = (label, list) => `${label}: ${list.length} req · ${tags(list)} tags · ${qty(list, 'Biomatric Device', 'bioQty')} device · ${qty(list, 'Matarial', 'matQty')} material`;
+    const pending = all.filter((r) => r && r.status === 'pending').length;
+    const notInSheet = all.filter((r) => r && r.status === 'approved' && !isSheetSynced(r) && tagReqNeedsSheet(r)).length;
+    const body = [line('New', made), line('Approved', moved('approved')), line('Dispatched', moved('dispatched')), `Pending now: ${pending}`, `Not in sheet: ${notInSheet}`].join('\n');
+    return { day: today, title: `🏷️ Tag Requests today (${today})`, body };
+  }
+  /** Sheet tabs me duplicate rows dhoondo (last 14 days): FASTag = date+agent+class+qty, Biometric/Material = Request ID. Kuch delete nahi karta. */
+  async function tagSheetDupScan() {
+    const store = sheetSyncStore();
+    if (!store) return { total: 0, lines: [], note: 'Apps Script not connected' };
+    const main = tagSheetConfig();
+    const mainId = sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+    const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+    const dn = (v) => { const t = String(v == null ? '' : v).trim(); let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; m = t.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/); if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; return ''; };
+    const lines = []; let total = 0; const tabs = [];
+    const scan = async (id, tab, keyCols) => {
+      const t = await store.call('readtab', { spreadsheetId: id, tab, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 });
+      const vals = (t && t.values) || []; const hdr = (vals[0] || []).map((h) => String(h || '').trim().toLowerCase());
+      const idx = keyCols(hdr); if (!idx) return;
+      const seen = new Map();
+      vals.forEach((rw, i) => {
+        if (!i || !rw) return;
+        const d = dn(rw[idx.date]); if (!d || d < since) return;
+        const key = idx.keys.map((c) => String(rw[c] == null ? '' : rw[c]).trim().toUpperCase()).join('|');
+        if (!key.replace(/\|/g, '')) return;
+        const k = d + '|' + key;
+        if (seen.has(k)) { total++; lines.push(`${tab} row ${i + 1} = row ${seen.get(k)} (${String(rw[idx.label] || '').slice(0, 30)})`); } else seen.set(k, i + 1);
+      });
+      tabs.push(tab);
+    };
+    const find = (hdr, re) => hdr.findIndex((h) => re.test(h));
+    try {
+      await scan(mainId, String(main.tab || 'Tag Requests'), (h) => { const date = find(h, /^date$/), ag = find(h, /^agent$|agent name/), id = find(h, /agent\s*id/), cls = find(h, /class/), q = find(h, /qty|quantity/); return date >= 0 && cls >= 0 && q >= 0 ? { date, keys: [id, ag, cls, q].filter((x) => x >= 0), label: ag >= 0 ? ag : id } : null; });
+    } catch (e) { lines.push(`FASTag tab not read: ${String(e && e.message || e).slice(0, 60)}`); }
+    for (const kind of ['bio', 'mat']) {
+      const cfg = tagItemCfg(kind); if (!cfg.enabled) continue;
+      try { await scan(cfg.spreadsheetId || mainId, cfg.tab, (h) => { const date = find(h, /^date$/), rid = find(h, /request id/), ag = find(h, /^agent$/); return date >= 0 && rid >= 0 ? { date, keys: [rid], label: ag >= 0 ? ag : rid } : null; }); }
+      catch (e) { if (!/not found|nahi mila/i.test(String(e && e.message || e))) lines.push(`${cfg.tab} not read`); }
+    }
+    return { total, lines, tabs, since };
   }
   // 🔎 v3.125.372 — Master Search profile ke extra cards: ek agent/TL ki Tag Requests · Complaints · Notes (har ek apni permission se).
   if (p === '/api/master/agent-extras' && method === 'GET') {
@@ -13726,6 +13832,7 @@ async function handleApi(req, res, url) {
     const durable = updated.length ? await tagSaveDurable() : true;
     // 📗 Sheet sync sirf pehli baar Approved par (PUT wala rule) — background me ek-ek karke.
     if (toSheet.length && tagSheetAnyEnabled()) syncApprovedToSheet(toSheet);
+    if (updated.length) updateTagItemRows(updated);
     // Requester ko ek notification (apni requests ke count ke saath), har request ka alag nahi.
     try {
       const perUser = new Map();
@@ -13813,6 +13920,7 @@ async function handleApi(req, res, url) {
     const durable = await tagSaveDurable();
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
     // Pending submit, Dispatched, Rejected, and later status changes never append another row.
+    if ((body.status !== undefined && body.status !== prevStatus) || body.courier !== undefined) updateTagItemRows([row]);
     if (body.status === 'approved' && prevStatus !== 'approved' && tagSheetAnyEnabled()) {
       // v3.125.621 — re-approval par marker nahi hatate: sheet me entry pehle is from to not again jaati (syncApprovedToSheet khud skip karta hai).
       syncApprovedToSheet([row]);
@@ -15481,6 +15589,56 @@ async function handleApi(req, res, url) {
     syncApprovedToSheet(rows, 'manual');
     logAudit(user, 'tag_sheet_push', { target: `${rows.length} requests`, note: 'queued', ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, pending: true, queued: true, added: 0, requests: rows.length, ids: rows.map((r) => r.id) });
+  }
+  // 🩺 v3.125.797 — sheet-sync health: approved requests (last 30 days) that are not in the sheet yet, held, or failed.
+  if (p === '/api/tag-request-sheet/health' && method === 'GET') {
+    requireAdmin(user);
+    const cutoff = Date.now() - 30 * 864e5;
+    const list = (workspaceStore().tagRequests || []).filter((r) => r && r.status === 'approved' && (Date.parse(r.updatedAt || r.at || 0) || 0) > cutoff && !isSheetSynced(r) && tagReqNeedsSheet(r));
+    const items = list.map((r) => ({ id: r.id, no: r.no || null, at: r.at, agent: (r.agent && (r.agent.name || r.agent.agentId)) || '', itemName: normItemName(r.itemName), total: r.total || 0,
+      state: r.sheetSyncHold ? 'held' : (r.sheetSyncStartedAt && Date.now() - Date.parse(r.sheetSyncStartedAt) < 10 * 60e3 ? 'sending' : (r.sheetSync && r.sheetSync.error ? 'failed' : 'waiting')),
+      error: (r.sheetSync && r.sheetSync.error) || '', parts: Object.keys(r.sheetPartsDone || {}).filter((k) => r.sheetPartsDone[k]) }))
+      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    return sendJson(res, 200, { ok: true, count: items.length, items, connected: !!sheetSyncStore(), enabled: tagSheetAnyEnabled() });
+  }
+  if (p === '/api/tag-request-sheet/retry-all' && method === 'POST') {
+    requireAdmin(user);
+    const cutoff = Date.now() - 30 * 864e5;
+    const rows = (workspaceStore().tagRequests || []).filter((r) => r && r.status === 'approved' && (Date.parse(r.updatedAt || r.at || 0) || 0) > cutoff && !isSheetSynced(r) && tagReqNeedsSheet(r));
+    if (!rows.length) return sendJson(res, 200, { ok: true, queued: 0, note: 'Nothing to send — every approved request is already in the sheet.' });
+    rows.forEach((r) => { if (r.sheetSync && r.sheetSync.error) r.sheetSync = undefined; delete r.sheetSyncHold; });
+    syncApprovedToSheet(rows, 'manual');   // manual path looks at the sheet first, so a held request is never written twice
+    logAudit(user, 'tag_sheet_retry_all', { target: `${rows.length} requests`, ip: clientIp(req) });
+    return sendJson(res, 200, { ok: true, queued: rows.length });
+  }
+  // 📦 v3.125.797 — one-time backfill: old Biometric / Material requests → their new tabs (deduped by Request ID).
+  if (p === '/api/tag-request-sheet/backfill-items' && method === 'POST') {
+    requireAdmin(user);
+    const body = await readBody(req);
+    const out = {};
+    for (const kind of ['bio', 'mat']) {
+      const cfg = tagItemCfg(kind);
+      if (!cfg.enabled) { out[kind] = { skipped: 'tab is OFF' }; continue; }
+      const list = (workspaceStore().tagRequests || []).filter((r) => r && ['approved', 'dispatched'].includes(r.status) && normItemName(r.itemName).split(' + ').includes(TAG_ITEM_KINDS[kind].name) && !(r.sheetPartsDone && r.sheetPartsDone[kind]))
+        .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+      if (body.dryRun) { out[kind] = { pending: list.length }; continue; }
+      if (!list.length) { out[kind] = { added: 0 }; continue; }
+      try { const r = await pushTagItemGroup(list, 'backfill', true, cfg, kind); out[kind] = { requests: list.length, added: r && r.already ? 0 : list.length }; }
+      catch (e) { out[kind] = { error: String(e && e.message || e).slice(0, 160) }; }
+    }
+    if (!body.dryRun) { persist('notify').catch(() => {}); logAudit(user, 'tag_sheet_backfill_items', { note: JSON.stringify(out).slice(0, 200), ip: clientIp(req) }); }
+    return sendJson(res, 200, { ok: true, result: out });
+  }
+  if (p === '/api/tag-request-sheet/dup-scan' && method === 'POST') {
+    requireAdmin(user);
+    return sendJson(res, 200, { ok: true, ...(await tagSheetDupScan()) });
+  }
+  if (p === '/api/tag-request-sheet/daily-summary' && method === 'POST') {
+    requireAdmin(user);
+    const body = await readBody(req);
+    const sum = tagDailySummary();
+    if (body.send) recordNotification({ type: 'info', title: sum.title, body: sum.body, target: 'admin' });
+    return sendJson(res, 200, { ok: true, ...sum });
   }
   if (p === '/api/tag-request-sheet/check' && method === 'POST') {   // v3.125.792 — read-only: are this request's rows already in the sheet?
     requireAdmin(user);

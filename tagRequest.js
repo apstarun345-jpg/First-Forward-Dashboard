@@ -5035,10 +5035,54 @@ body.colorful .from-hdr { color: #166534; }
   function renderSettings() {
     const body = bodyEl();
     if (!body) return;
-    body.innerHTML = publicCardHtml() + sheetCardHtml() + itemsCardHtml();
-    bindPublicCard(); bindSheetCard(); bindItemsCard();
+    body.innerHTML = healthCardHtml() + publicCardHtml() + sheetCardHtml() + itemsCardHtml();
+    bindPublicCard(); bindSheetCard(); bindItemsCard(); bindHealthCard();
   }
   /** 📦 Biometric / Material → their own sheet tab (own link, or the same sheet as FASTag when the link is empty). */
+  /** 🩺 Sheet health — approved requests that have not reached the sheet, plus backfill / duplicate check / today's summary. */
+  function healthCardHtml() {
+    if (!isAdmin()) return '';
+    const h = state.sheetHealth;
+    const tag = { held: ['amber', '⏸ held'], failed: ['red', '⚠️ failed'], sending: ['blue', '⏳ sending'], waiting: ['gray', '🕒 waiting'] };
+    const list = !h ? '<div class="dim small">Checking…</div>' : (h.error ? `<div class="notice amber">${esc(h.error)}</div>` : (!h.items.length
+      ? '<div class="notice green">✅ Every approved request (last 30 days) is in the Google Sheet.</div>'
+      : `<div class="tr-health-list" style="max-height:260px;overflow:auto">${h.items.map((x) => { const t = tag[x.state] || tag.waiting; return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#e5e7eb)"><span class="badge ${t[0]}">${t[1]}</span><b>#${esc(x.no || x.id)}</b> ${esc(x.agent)} <span class="dim small">${esc(x.itemName)}${x.total ? ` · ${x.total} tags` : ''}</span>${x.error ? `<span class="dim small" style="margin-left:auto">${esc(x.error)}</span>` : ''}</div>`; }).join('')}</div>`));
+    return `<section class="card" id="tr-health-card"><div class="card-head"><h3>🩺 Google Sheet health ${h && h.items ? `<span class="badge ${h.items.length ? 'amber' : 'green'}">${h.items.length} not in sheet</span>` : ''}</h3>
+      <div class="card-right dim">Approved requests that have not reached the sheet</div></div>
+      <div class="card-body">${list}
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn" data-tr-health="refresh">🔄 Refresh</button>
+          <button class="btn primary" data-tr-health="retry" ${h && h.items && h.items.length ? '' : 'disabled'}>📗 Send all again (safe — sheet is checked first)</button>
+          <button class="btn" data-tr-health="dups">🔍 Check sheet for duplicates</button>
+          <button class="btn" data-tr-health="backfill">📦 Add old Biometric / Material to their tabs</button>
+          <button class="btn" data-tr-health="summary">📊 Today's summary</button>
+        </div>
+        <div class="dim small" data-tr-health-out style="margin-top:8px;white-space:pre-line"></div>
+        <p class="dim small" style="margin-top:6px">Automatic: today's summary at 8 pm and a duplicate check of the sheet at 9 pm (alert only if something is found — nothing is deleted).</p>
+      </div></section>`;
+  }
+  function bindHealthCard() {
+    if (!isAdmin()) return;
+    const load = () => FF.auth.api('/api/tag-request-sheet/health').then((o) => { state.sheetHealth = o; }).catch((e) => { state.sheetHealth = { error: (e && e.message) || 'Could not check', items: [] }; }).then(paint);
+    const paint = () => { if (state.view !== 'settings') return; if (replaceCard('#tr-health-card', healthCardHtml())) wire(); };
+    const out = (t) => { const el = rootEl.querySelector('[data-tr-health-out]'); if (el) el.textContent = t; };
+    function wire() {
+      const card = rootEl.querySelector('#tr-health-card'); if (!card) return;
+      const on = (k, fn) => { const b = card.querySelector(`[data-tr-health="${k}"]`); if (b) b.addEventListener('click', () => { b.disabled = true; Promise.resolve(fn()).catch((e) => out('⚠️ ' + ((e && e.message) || e))).finally(() => { b.disabled = false; }); }); };
+      on('refresh', () => { state.sheetHealth = null; paint(); return load(); });
+      on('retry', () => FF.auth.api('/api/tag-request-sheet/retry-all', 'POST', {}).then((o) => { U.toast(o.queued ? `📗 ${o.queued} request(s) queued for the sheet` : (o.note || 'Nothing to send'), 'ok'); setTimeout(load, 20000); }));
+      on('dups', () => { out('🔍 Reading the sheet tabs…'); return FF.auth.api('/api/tag-request-sheet/dup-scan', 'POST', {}).then((o) => out(o.total ? `⚠️ ${o.total} duplicate row(s) (since ${o.since}):\n${o.lines.join('\n')}` : `✅ No duplicate rows since ${o.since} (${(o.tabs || []).join(', ')}).${o.lines && o.lines.length ? '\n' + o.lines.join('\n') : ''}`)); });
+      on('backfill', () => FF.auth.api('/api/tag-request-sheet/backfill-items', 'POST', { dryRun: true }).then((d) => {
+        const r = d.result || {}; const n = (r.bio && r.bio.pending || 0) + (r.mat && r.mat.pending || 0);
+        if (!n) { out(`✅ Nothing to add.${r.bio && r.bio.skipped ? ' Biometric tab is OFF.' : ''}${r.mat && r.mat.skipped ? ' Material tab is OFF.' : ''}`); return; }
+        if (!confirm(`Add ${n} old request(s) to the Biometric / Material tabs? Rows already there (same Request ID) are skipped.`)) return;
+        out('📦 Adding…');
+        return FF.auth.api('/api/tag-request-sheet/backfill-items', 'POST', {}).then((o) => out('📦 Done: ' + JSON.stringify(o.result)));
+      }));
+      on('summary', () => FF.auth.api('/api/tag-request-sheet/daily-summary', 'POST', {}).then((o) => out(`${o.title}\n${o.body}`)));
+    }
+    wire(); load();
+  }
   function itemsCardHtml() {
     const cfg = state.sheet.config;
     if (!cfg) return '<section class="card" id="tr-items-card"><div class="card-body dim small">📦 Loading Biometric / Material sheet settings…</div></section>';
