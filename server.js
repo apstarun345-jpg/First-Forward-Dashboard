@@ -17107,7 +17107,11 @@ async function buildCssBundle(source) {
   const parts = [];
   for (const f of files) parts.push(`/* ${f} */\n` + minifyCss(await fs.readFile(path.join(__dirname, f), 'utf8')));
   const raw = Buffer.from(parts.join('\n'));
-  Object.assign(CSS_BUNDLE, { key, raw, enc: {}, files, fp: crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 10) });
+  // v3.125.813 — pack once, right here (≈70 ms), so the stylesheet that blocks the first paint never waits for a worker thread.
+  const enc = {};
+  try { enc.br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: BR_QUALITY_MEMO, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }); } catch { /* compressed on demand */ }
+  try { enc.gzip = zlib.gzipSync(raw, { level: 6 }); } catch { /* compressed on demand */ }
+  Object.assign(CSS_BUNDLE, { key, raw, enc, files, fp: crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 10) });
   return CSS_BUNDLE;
 }
 
@@ -19385,7 +19389,9 @@ async function warmEncoding(req, buf, memo) {
       .catch(() => { /* sync fallback neeche sendMaybeCompressed me */ })
       .finally(() => { delete memo.pending[encoding]; });
   }
-  await memo.pending[encoding];
+  // v3.125.813 — never wait on the thread pool for long: if the compression job is queued behind slow work (DNS, Google reads),
+  //   give up after 1.2 s and let sendMaybeCompressed compress on the spot. Before, one stuck job made the page's stylesheet hang for ever.
+  await Promise.race([memo.pending[encoding], new Promise((r) => setTimeout(r, 1200))]);
 }
 function sendMaybeCompressed(req, res, status, contentType, body, extra = {}, memo = null) {
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
