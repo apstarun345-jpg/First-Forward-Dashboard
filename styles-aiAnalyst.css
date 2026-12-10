@@ -140,3 +140,45 @@ html[data-theme="dark"] .ax-days.hot2 { background: #064e3b; color: #6ee7b7; }
 .ax-aph .ax-csvb:hover { background: #fff; color: var(--ac); }
 .ax-apscroll { max-height: 420px; overflow: auto; }
 @media (max-width: 900px) { .ax-arow { grid-template-columns: 1fr; } .ax-aboxes { grid-template-columns: repeat(2, 1fr); } .ax-abox.big { grid-column: 1 / -1; } }
+
+/* ===== v3.125.817 — calm look: KPI strip, split-bar agent cards, tabs, light tinted section headers ===== */
+.ax-kpis { display: flex; flex-wrap: wrap; gap: 0; padding: 0; margin-bottom: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 3px rgba(15, 23, 42, .05); }
+.ax-kpi { flex: 1 1 150px; background: transparent !important; color: var(--ink); border-radius: 0; box-shadow: none; padding: 14px 18px; border-left: 1px solid var(--line); display: block; }
+.ax-kpi:first-child { border-left: 0; }
+.ax-kpi::after, .ax-kpi-i { display: none !important; }
+.ax-kpi small { color: var(--muted); font-size: 11.5px; opacity: 1; }
+.ax-kpi b { font-size: 28px; }
+.ax-kpi em { color: var(--muted); opacity: 1; font-size: 11px; }
+.ax-kpi.k1 b { color: #0f1f4b; } .ax-kpi.k2 b { color: #16a34a; } .ax-kpi.k3 b { color: #d97706; } .ax-kpi.k4 b { color: #dc2626; }
+.ax-kpi.k7 b, .ax-kpi.k5 b { color: #475569; } .ax-kpi.k6 b { color: #2563eb; }
+html[data-theme="dark"] .ax-kpi.k1 b { color: #e2e8f0; }
+/* tabs */
+.ax-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 16px; overflow-x: auto; }
+.ax-tabs button { border: 0; background: transparent; color: var(--muted); font-weight: 700; font-size: 13px; padding: 11px 16px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+.ax-tabs button:hover { color: var(--ink); background: color-mix(in srgb, #2563eb 6%, transparent); }
+.ax-tabs button.on { color: var(--ink); border-bottom-color: #0b1a3d; }
+html[data-theme="dark"] .ax-tabs button.on { border-bottom-color: #93c5fd; }
+/* agents: split-bar cards */
+.ax-agents-t { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 12px; }
+.ax-agents-t b { font-size: 16px; } .ax-agents-t span { font-size: 12px; color: var(--muted); font-weight: 500; }
+.ax-acards { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+.ax-acard { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, .05); min-width: 0; }
+.ax-acard-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ax-adot { width: 8px; height: 8px; border-radius: 50%; background: var(--ac); }
+.ax-acard-s { font-size: 12px; color: var(--muted); margin: 2px 0 0 16px; }
+.ax-anum { all: unset; cursor: pointer; display: block; font-size: 50px; font-weight: 800; line-height: 1.15; color: var(--ac); margin: 8px 0 10px; padding: 0 8px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.ax-anum:hover, .ax-anum.on { background: color-mix(in srgb, var(--ac) 10%, transparent); }
+.ax-asplit { display: flex; gap: 3px; border-radius: 5px; overflow: hidden; margin-bottom: 12px; }
+.ax-asplit span { display: block; height: 10px; min-width: 2px; }
+.ax-aleg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+.ax-aleg-b { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 12.5px; color: var(--muted); }
+.ax-aleg-b i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.ax-aleg-b span { flex: 1; min-width: 0; }
+.ax-aleg-b b { font-size: 14px; color: var(--ink); }
+.ax-aleg-b:hover, .ax-aleg-b.on { background: color-mix(in srgb, #2563eb 9%, transparent); }
+.ax-apanel { margin-top: 16px; }
+/* sections: light tint instead of heavy bar */
+.ax-sec { border-radius: 18px; box-shadow: 0 1px 3px rgba(15, 23, 42, .05); }
+.ax-sec > header { border-top: 0; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--sc, #2563eb) 7%, var(--card)); }
+.ax-sec > header h3 { font-size: 15px; }
+.ax-table th { background: color-mix(in srgb, var(--sc, #2563eb) 5%, var(--card)); }

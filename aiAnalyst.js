@@ -323,18 +323,18 @@ FF.pages = FF.pages || {};
 
   let AX = { key: '', a: null, at: 0 };
   const UIKEY = 'ff-ax-ui-v2';
-  const defUi = () => ({ old: false, ch: 'all', seg: 'all', q: '', gst: 'all', act: '', t: { g: { sort: 'proj', dir: 'desc' }, q: { sort: 'wrong', dir: 'desc' }, i: { sort: 'stock', dir: 'desc' }, s: { sort: 'stock', dir: 'desc' }, w: { sort: 'tot', dir: 'desc' } } });
+  const defUi = () => ({ old: false, ch: 'all', seg: 'all', q: '', gst: 'all', act: '', tab: 'overview', t: { g: { sort: 'proj', dir: 'desc' }, q: { sort: 'wrong', dir: 'desc' }, i: { sort: 'stock', dir: 'desc' }, s: { sort: 'stock', dir: 'desc' }, w: { sort: 'tot', dir: 'desc' } } });
   function loadUi() {
     const u = defUi();
     try {
       const s = JSON.parse(localStorage.getItem(UIKEY) || '{}');
       if (['gv', 'ff'].includes(s.ch)) u.ch = s.ch; if (['tl', 'direct'].includes(s.seg)) u.seg = s.seg;
-      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true;
+      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (['overview', 'growth', 'quality', 'inactive', 'stock', 'weekday'].includes(s.tab)) u.tab = s.tab;
       ['g', 'q', 'i', 's', 'w'].forEach((k) => { const t = s.t && s.t[k]; if (t && typeof t.sort === 'string') u.t[k] = { sort: t.sort.slice(0, 12), dir: t.dir === 'asc' ? 'asc' : 'desc', all: t.all === true }; });
     } catch { /* default */ }
     return u;
   }
-  const saveUi = (u) => { try { localStorage.setItem(UIKEY, JSON.stringify({ ch: u.ch, seg: u.seg, q: u.q, gst: u.gst, old: u.old, t: u.t })); } catch { /* optional */ } };
+  const saveUi = (u) => { try { localStorage.setItem(UIKEY, JSON.stringify({ ch: u.ch, seg: u.seg, q: u.q, gst: u.gst, old: u.old, tab: u.tab, t: u.t })); } catch { /* optional */ } };
   function scroller(el) {
     try { for (let n = el; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } } catch { /* ignore */ }
     return document.scrollingElement || document.documentElement;
@@ -475,7 +475,13 @@ FF.pages = FF.pages || {};
     };
     const aBox = (kind, ch, sg, label, big) => { const n = peopleOf(kind, ch, sg).length, key = `${kind}|${ch}|${sg}`;
       return `<button type="button" class="ax-abox ${AK[kind].c} ${big ? 'big' : ''} ${ui.act === key ? 'on' : ''}" data-act="${key}"><small>${label}</small><b>${n}</b></button>`; };
-    const aRow = (kind) => `<div class="ax-arow ${AK[kind].c}"><div class="ax-ahead"><span>${AK[kind].i}</span><div><b>${AK[kind].l}</b><em>${AK[kind].s}</em></div></div><div class="ax-aboxes">${aBox(kind, 'all', 'all', 'All (GV + FF)', true)}${aBox(kind, 'gv', 'tl', '🟩 GV · TL team')}${aBox(kind, 'gv', 'direct', '🟩 GV · Direct')}${aBox(kind, 'ff', 'tl', '🟦 FF · TL team')}${aBox(kind, 'ff', 'direct', '🟦 FF · Direct')}</div></div>`;
+    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c' }, SEGC = ['#0d9488', '#5eead4', '#2563eb', '#93c5fd'];
+    const aRow = (kind) => { const segs = [['gv', 'tl', '🟩 GV · TL team'], ['gv', 'direct', '🟩 GV · Direct'], ['ff', 'tl', '🟦 FF · TL team'], ['ff', 'direct', '🟦 FF · Direct']];
+      const ns = segs.map(([c, g]) => peopleOf(kind, c, g).length), tot = ns.reduce((t, x) => t + x, 0), key = `${kind}|all|all`;
+      return `<div class="ax-acard ${AK[kind].c}" style="--ac:${AKC[kind]}"><div class="ax-acard-h"><span class="ax-adot"></span><b>${AK[kind].l}</b></div><div class="ax-acard-s">${AK[kind].s}</div>
+        <button type="button" class="ax-anum ${ui.act === key ? 'on' : ''}" data-act="${key}" title="Show all">${tot}</button>
+        <div class="ax-asplit">${ns.map((n, i) => `<span style="width:${tot ? (n / tot) * 100 : 0}%;background:${SEGC[i]}"></span>`).join('')}</div>
+        <div class="ax-aleg">${segs.map(([c, g, l], i) => `<button type="button" class="ax-aleg-b ${ui.act === `${kind}|${c}|${g}` ? 'on' : ''}" data-act="${kind}|${c}|${g}"><i style="background:${SEGC[i]}"></i><span>${l}</span><b>${ns[i]}</b></button>`).join('')}</div></div>`; };
     let aPanel = '';
     if (ui.act) {
       const [k, ch, sg] = ui.act.split('|');
@@ -487,8 +493,8 @@ FF.pages = FF.pages || {};
         aPanel_rows = rows;
       }
     }
-    const aHtml = `<div class="ax-agents"><div class="ax-agents-t">👥 Agents this month — click any box for the list</div>${aRow('active')}${aRow('fresh')}${aRow('react')}${aPanel}</div>`;
-    return { aHtml, kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, list, inactiveL, stockL };
+    const aHtml = `<div class="ax-agents"><div class="ax-agents-t"><b>Agents this month</b><span>Click a number to see the agents</span></div><div class="ax-acards">${aRow('active')}${aRow('fresh')}${aRow('react')}</div>${aPanel}</div>`;
+    return { aHtml, kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, parts: { overview: aHtml + s1, growth: s1, quality: s2, inactive: s3, stock: s4, weekday: s5 }, list, inactiveL, stockL };
   }
 
   function csvOf(list) {
@@ -523,13 +529,15 @@ FF.pages = FF.pages || {};
         <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 TL / agent ka naam…">
         <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))} tak</span>
       </div>
+      <div class="ax-tabs">${[['overview', 'Overview'], ['growth', 'Growth'], ['quality', 'Quality'], ['inactive', 'Inactive'], ['stock', 'Stock'], ['weekday', 'Weekday']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}</div>
       <div id="ax-main"></div>
       <p class="foot-note">Projection = ab tak ÷ din × months ke din. Growth ≥ +5%, Stable −5% se +5%, De-growth −5% se −30%, High de-growth −30% se neeche (ya this month 0). TL ka number = TL + uski poori team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
     let cur = null;
     const draw = () => {
       saveUi(ui);
       cur = sections(a, ent, ui);
-      U.$('#ax-main', root).innerHTML = cur.kHtml + cur.aHtml + cur.html;
+      U.$('#ax-main', root).innerHTML = cur.kHtml + (cur.parts[ui.tab] || cur.parts.overview);
+      body.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
       body.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === ui.ch));
       body.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === ui.seg));
     };
@@ -539,6 +547,7 @@ FF.pages = FF.pages || {};
       const t = e.target;
       const cb = t.closest('[data-csv]'); if (cb) { csvTable(cb.dataset.csv); return; }
       const ab = t.closest('[data-act]'); if (ab) { ui.act = ui.act === ab.dataset.act ? '' : ab.dataset.act; draw(); const pn = root.querySelector('.ax-apanel'); if (pn && ui.act) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+      const tb = t.closest('[data-tab]'); if (tb) { ui.tab = tb.dataset.tab; draw(); return; }
       if (t.closest('[data-actclose]')) { ui.act = ''; draw(); return; }
       if (t.closest('[data-actcsv]')) { const [k, c2, s2] = String(ui.act).split('|'); U.downloadCsv(`agents-${k}-${c2}-${s2}-${U.stamp()}.csv`, ['Channel', 'Type', 'Agent', 'ID', 'TL', U.labelYM(a.m3), U.labelYM(a.m2), 'Last month', 'This month'], aPanel_rows.map((r) => [r.ch.toUpperCase(), r.direct ? 'Direct' : 'TL team', r.name, r.id || '', r.direct ? '' : (r.tl || ''), r.m3, r.m2, r.last, r.cur])); return; }
       const am = t.closest('[data-addmob]');
