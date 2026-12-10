@@ -466,16 +466,17 @@ FF.pages = FF.pages || {};
     // 👥 v3.125.816 — Agents: active / new joined / reactivated — GV & FF × (TL ki team | Direct). Click → list.
     const AK = { active: { l: 'Active agents', i: '✅', c: 'a1', s: 'issued tags this month', f: (p) => p.cur > 0 },
       fresh: { l: 'New joined', i: '🆕', c: 'a2', s: 'first issuance this month (none in the last 3 months)', f: (p) => p.cur > 0 && !p.last && !p.m2 && !p.m3 },
-      react: { l: 'Reactivated', i: '🔄', c: 'a3', s: 'inactive last month → active this month', f: (p) => p.cur > 0 && !p.last && (p.m2 > 0 || p.m3 > 0) } };
+      react: { l: 'Reactivated', i: '🔄', c: 'a3', s: 'inactive last month → active this month', f: (p) => p.cur > 0 && !p.last && (p.m2 > 0 || p.m3 > 0) },
+      inactive: { l: 'Inactive', i: '⏸️', c: 'a4', s: 'issued last month, nothing this month', f: (p) => p.cur === 0 && p.last > 0 } };
     const peopleOf = (kind, ch, sg) => {
       const out = [];
       ['gv', 'ff'].forEach((c) => { if (ch !== 'all' && ch !== c) return; const cc = a.channels[c]; if (!cc || !cc.people) return;
         cc.people.forEach((p) => { if (!AK[kind].f(p)) return; if (sg !== 'all' && (sg === 'direct') !== !!p.direct) return; out.push({ ...p, ch: c }); }); });
-      return out.sort((x, y) => y.cur - x.cur);
+      return out.sort((x, y) => y.cur - x.cur || y.last - x.last);
     };
     const aBox = (kind, ch, sg, label, big) => { const n = peopleOf(kind, ch, sg).length, key = `${kind}|${ch}|${sg}`;
       return `<button type="button" class="ax-abox ${AK[kind].c} ${big ? 'big' : ''} ${ui.act === key ? 'on' : ''}" data-act="${key}"><small>${label}</small><b>${n}</b></button>`; };
-    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c' }, SEGC = ['#0d9488', '#5eead4', '#2563eb', '#93c5fd'];
+    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c', inactive: '#64748b' }, SEGC = ['#0d9488', '#5eead4', '#2563eb', '#93c5fd'];
     const aRow = (kind) => { const segs = [['gv', 'tl', '🟩 GV · TL team'], ['gv', 'direct', '🟩 GV · Direct'], ['ff', 'tl', '🟦 FF · TL team'], ['ff', 'direct', '🟦 FF · Direct']];
       const ns = segs.map(([c, g]) => peopleOf(kind, c, g).length), tot = ns.reduce((t, x) => t + x, 0), key = `${kind}|all|all`;
       return `<div class="ax-acard ${AK[kind].c}" style="--ac:${AKC[kind]}"><div class="ax-acard-h"><span class="ax-adot"></span><b>${AK[kind].l}</b></div><div class="ax-acard-s">${AK[kind].s}</div>
@@ -493,7 +494,7 @@ FF.pages = FF.pages || {};
         aPanel_rows = rows;
       }
     }
-    const aHtml = `<div class="ax-agents"><div class="ax-agents-t"><b>Agents this month</b><span>Click a number to see the agents</span></div><div class="ax-acards">${aRow('active')}${aRow('fresh')}${aRow('react')}</div>${aPanel}</div>`;
+    const aHtml = `<div class="ax-agents"><div class="ax-agents-t"><b>Agents this month</b><span>Click a number to see the agents</span></div><div class="ax-acards">${aRow('active')}${aRow('fresh')}${aRow('react')}${aRow('inactive')}</div>${aPanel}</div>`;
     return { aHtml, kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, parts: { overview: aHtml + s1, growth: s1, quality: s2, inactive: s3, stock: s4, weekday: s5 }, list, inactiveL, stockL };
   }
 

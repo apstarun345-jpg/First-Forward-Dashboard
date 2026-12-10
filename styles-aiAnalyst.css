@@ -133,7 +133,7 @@ html[data-theme="dark"] .ax-days.hot2 { background: #064e3b; color: #6ee7b7; }
 .ax-abox.on { transform: translateY(-2px); }
 .ax-arow.a1 .ax-abox { background: linear-gradient(135deg, #16a34a, #0d9488); }
 .ax-apanel { margin-top: 6px; border: 2px solid var(--ac, #16a34a); border-radius: 18px; background: var(--card); overflow: hidden; --ac: #16a34a; }
-.ax-apanel.a2 { --ac: #2563eb; } .ax-apanel.a3 { --ac: #ea580c; }
+.ax-apanel.a2 { --ac: #2563eb; } .ax-apanel.a3 { --ac: #ea580c; } .ax-apanel.a4 { --ac: #64748b; }
 .ax-aph { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: var(--ac); color: #fff; flex-wrap: wrap; }
 .ax-aph span { display: flex; gap: 8px; }
 .ax-aph .ax-csvb { position: static; color: #fff; background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .6); }
