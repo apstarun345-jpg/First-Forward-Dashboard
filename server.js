@@ -5,6 +5,7 @@
 //  • Dashboard settings (branding, sheet mapping, thresholds, contacts) (/api/settings)
 // Durable storage: local JSON files OR encrypted APP_STORAGE tab in the same Google spreadsheet.
 // Run locally:  npm start   (PORT defaults to 8080; Render sets PORT automatically)
+import { startWatchdog } from './watchdog.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue } from './nightly-window.js';
@@ -2065,6 +2066,7 @@ const memTimer = setInterval(() => {
   memGuard.lastHeap = heap;
 }, 10000);
 if (memTimer.unref) memTimer.unref();
+startWatchdog();   // v3.125.825 — off-loop freeze breaker (see watchdog.js)
 const inflight = new Map(); // url → Promise
 // v3.125.520 — CACHE_SECONDS env set ho to wahi jeetega (saved DB setting ke aage). Pehle saved 600 env ko daba deta tha.
 const CACHE_SECONDS_ENV = process.env.CACHE_SECONDS !== undefined && process.env.CACHE_SECONDS !== '' && Number.isFinite(Number(process.env.CACHE_SECONDS)) ? Math.max(0, Number(process.env.CACHE_SECONDS)) : null;
@@ -5746,15 +5748,21 @@ const tihSvc = createTihService({
 const complaintFilesMemo = new Map();   // threadId → { at, files } (ek complaint ki attachments kai rules ke liye dobara Gmail se nahi)
 async function complaintFilesFor(threadId) {
   const hit = complaintFilesMemo.get(threadId);
-  if (hit && Date.now() - hit.at < 30 * 60e3) return hit.files;
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.files;
   const store = complaintsSvc.getStore ? complaintsSvc.getStore() : null;
   if (!store) throw new Error('Apps Script not connected');
   let out;
   try { out = await store.call('complaintfiles', { threadId }); }
   catch (err) { if (/unknown action|invalid action/i.test(String((err && err.message) || err))) throw new Error('update Code.gs + New version'); throw err; }
   const files = ((out && out.files) || []).map((f) => ({ name: f.name, type: f.type, content: f.b64, base64: true }));
-  complaintFilesMemo.set(threadId, { at: Date.now(), files });
-  if (complaintFilesMemo.size > 60) complaintFilesMemo.delete(complaintFilesMemo.keys().next().value);
+  const bytes = files.reduce((n, f) => n + String(f.content || '').length, 0);
+  if (bytes > 12e6) throw new Error(`attachments too large (${Math.round(bytes / 1e6)} MB) — mail sent without them`);   // v3.125.825: big base64 attachments pushed RSS to the 512 MB limit
+  // v3.125.825: keep at most ~10 MB of attachment text in memory (was 60 threads x any size for 30 min)
+  if (bytes <= 6e6) {
+    complaintFilesMemo.set(threadId, { at: Date.now(), files, bytes });
+    let total = 0; for (const v of complaintFilesMemo.values()) total += v.bytes || 0;
+    for (const k of [...complaintFilesMemo.keys()]) { if (total <= 10e6 && complaintFilesMemo.size <= 20) break; total -= (complaintFilesMemo.get(k).bytes || 0); complaintFilesMemo.delete(k); }
+  }
   return files;
 }
 const complaintsMailRun = { busy: false, lastTry: 0, lastErr: '' };
