@@ -267,7 +267,7 @@ FF.pages = FF.pages || {};
       const mon = out.months.slice(-6).map((ym) => { const x = sum(ym); return { ym, total: x.total, vc4: x.vc4, vc20: x.vc20, vc5p: x.vc5p, comm: x.comm, repl: x.replacement, wrong: x.wrongVrn }; });
       const whole = seg === 'all';
       return { ch, seg, day, latest: chLatest, source: isFf ? 'EIR' : 'GV Master', cur: curS, last: lastS, lastMtd: lastMtdS, proj, projGrowth: lastS.total ? pct(proj, lastS.total) : null, mtdGrowth: whole ? pct(cur.total, lastMtd.total) : null, d,
-        tls: tlRoll(d.rows), conc: concentration(d.rows, curS.total), mo, curSeries, lastSeries, stock, stockRows: stockRows[ch], cover: avg ? stock / avg : 0, avg, mon, noLast: !lastS.total,
+        people: dAll.rows, tls: tlRoll(d.rows), conc: concentration(d.rows, curS.total), mo, curSeries, lastSeries, stock, stockRows: stockRows[ch], cover: avg ? stock / avg : 0, avg, mon, noLast: !lastS.total,
         hasStock: stockOn, sv: sw, split, whole, wdN: wdOcc(chLatest), tlInfo: tlInfo[ch],
         vc4Share: whole && cur.total ? (cur.vc4 / cur.total) * 100 : 0, vc4ShareLast: whole && last.total ? (last.vc4 / last.total) * 100 : 0,
         replShare: cur.total ? (cur.replacement / cur.total) * 100 : 0, wrongShare: whole && cur.total ? (cur.wrongVrn / cur.total) * 100 : 0 };
@@ -323,7 +323,7 @@ FF.pages = FF.pages || {};
 
   let AX = { key: '', a: null, at: 0 };
   const UIKEY = 'ff-ax-ui-v2';
-  const defUi = () => ({ old: false, ch: 'all', seg: 'all', q: '', gst: 'all', t: { g: { sort: 'proj', dir: 'desc' }, q: { sort: 'wrong', dir: 'desc' }, i: { sort: 'stock', dir: 'desc' }, s: { sort: 'stock', dir: 'desc' }, w: { sort: 'tot', dir: 'desc' } } });
+  const defUi = () => ({ old: false, ch: 'all', seg: 'all', q: '', gst: 'all', act: '', t: { g: { sort: 'proj', dir: 'desc' }, q: { sort: 'wrong', dir: 'desc' }, i: { sort: 'stock', dir: 'desc' }, s: { sort: 'stock', dir: 'desc' }, w: { sort: 'tot', dir: 'desc' } } });
   function loadUi() {
     const u = defUi();
     try {
@@ -388,6 +388,7 @@ FF.pages = FF.pages || {};
   const C_NAME = { k: 'name', h: 'Naam', v: (e) => e.name.toLowerCase(), t: (e) => e.name, c: (e) => nameCell(e), cls: 'l' };
   const C_NUM = (k, h, f, extra) => ({ k, h, v: f, c: (e) => fmt(f(e)), cls: 'r', ...(extra || {}) });
 
+  let aPanel_rows = [];
   function sections(a, ent, ui) {
     const chs = ui.ch === 'all' ? ['gv', 'ff'] : [ui.ch];
     let list = ent.filter((e) => chs.includes(e.ch) && (ui.seg === 'all' || e.type === ui.seg));
@@ -462,7 +463,32 @@ FF.pages = FF.pages || {};
       { k: 'weak', h: '🧊 Weak din', t: (e) => WD.reduce((b, x) => (wdAvg(e, x[0]) < wdAvg(e, b[0]) ? x : b))[1], c: (e) => `<span class="ax-days">${WD.reduce((b, x) => (wdAvg(e, x[0]) < wdAvg(e, b[0]) ? x : b))[1]}</span>`, cls: 'c' },
       { k: 'tot', h: 'Hafte ka avg', v: (e) => WD.reduce((t, [d]) => t + wdAvg(e, d), 0), t: (e) => WD.reduce((t, [d]) => t + wdAvg(e, d), 0).toFixed(1), c: (e) => `<b>${WD.reduce((t, [d]) => t + wdAvg(e, d), 0).toFixed(1)}</b>`, cls: 'r' }];
     const s5 = `<section class="ax-sec s-weekday"><header><button type="button" class="ax-csvb" data-csv="w">⬇ CSV</button><h3>📅 Weekday pattern — tags per day</h3><p>Daily average tags (data of the last ~3 months) · 🔥 strongest day, 🧊 weakest day</p></header>${wCards}${tableHtml('w', wCols, wL, ui.t.w, null, 15)}</section>`;
-    return { kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, list, inactiveL, stockL };
+    // 👥 v3.125.816 — Agents: active / new joined / reactivated — GV & FF × (TL ki team | Direct). Click → list.
+    const AK = { active: { l: 'Active agents', i: '✅', c: 'a1', s: 'issued tags this month', f: (p) => p.cur > 0 },
+      fresh: { l: 'New joined', i: '🆕', c: 'a2', s: 'first issuance this month (none in the last 3 months)', f: (p) => p.cur > 0 && !p.last && !p.m2 && !p.m3 },
+      react: { l: 'Reactivated', i: '🔄', c: 'a3', s: 'inactive last month → active this month', f: (p) => p.cur > 0 && !p.last && (p.m2 > 0 || p.m3 > 0) } };
+    const peopleOf = (kind, ch, sg) => {
+      const out = [];
+      ['gv', 'ff'].forEach((c) => { if (ch !== 'all' && ch !== c) return; const cc = a.channels[c]; if (!cc || !cc.people) return;
+        cc.people.forEach((p) => { if (!AK[kind].f(p)) return; if (sg !== 'all' && (sg === 'direct') !== !!p.direct) return; out.push({ ...p, ch: c }); }); });
+      return out.sort((x, y) => y.cur - x.cur);
+    };
+    const aBox = (kind, ch, sg, label, big) => { const n = peopleOf(kind, ch, sg).length, key = `${kind}|${ch}|${sg}`;
+      return `<button type="button" class="ax-abox ${AK[kind].c} ${big ? 'big' : ''} ${ui.act === key ? 'on' : ''}" data-act="${key}"><small>${label}</small><b>${n}</b></button>`; };
+    const aRow = (kind) => `<div class="ax-arow ${AK[kind].c}"><div class="ax-ahead"><span>${AK[kind].i}</span><div><b>${AK[kind].l}</b><em>${AK[kind].s}</em></div></div><div class="ax-aboxes">${aBox(kind, 'all', 'all', 'All (GV + FF)', true)}${aBox(kind, 'gv', 'tl', '🟩 GV · TL team')}${aBox(kind, 'gv', 'direct', '🟩 GV · Direct')}${aBox(kind, 'ff', 'tl', '🟦 FF · TL team')}${aBox(kind, 'ff', 'direct', '🟦 FF · Direct')}</div></div>`;
+    let aPanel = '';
+    if (ui.act) {
+      const [k, ch, sg] = ui.act.split('|');
+      if (AK[k]) {
+        const rows = peopleOf(k, ch, sg);
+        const ttl = `${AK[k].i} ${AK[k].l} — ${ch === 'all' ? 'GV + FF' : ch.toUpperCase()} · ${sg === 'all' ? 'TL team + Direct' : sg === 'tl' ? 'TL team' : 'Direct'} (${rows.length})`;
+        aPanel = `<div class="ax-apanel ${AK[k].c}"><div class="ax-aph"><b>${ttl}</b><span><button type="button" class="ax-csvb" data-actcsv="1">⬇ CSV</button><button type="button" class="ax-csvb" data-actclose="1">✕ Close</button></span></div>
+          <div class="ax-apscroll"><table class="ax-t"><thead><tr><th class="c">#</th><th>Agent</th><th>ID</th><th>TL</th><th class="r">${esc(U.labelYM(a.m3))}</th><th class="r">${esc(U.labelYM(a.m2))}</th><th class="r">Last month</th><th class="r">This month</th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td><button type="button" class="ax-name" data-drill="${esc(r.name)}">${esc(r.name)}</button><span class="ax-b ${r.ch}">${r.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${r.direct ? 'direct' : 'tl'}">${r.direct ? 'Direct' : 'TL team'}</span></td><td class="c">${esc(r.id || '—')}</td><td>${esc(r.direct ? '—' : (r.tl || '—'))}</td><td class="r">${fmt(r.m3)}</td><td class="r">${fmt(r.m2)}</td><td class="r">${fmt(r.last)}</td><td class="r"><b>${fmt(r.cur)}</b></td></tr>`).join('') : '<tr><td colspan="8" class="c">No agents here</td></tr>'}</tbody></table></div></div>`;
+        aPanel_rows = rows;
+      }
+    }
+    const aHtml = `<div class="ax-agents"><div class="ax-agents-t">👥 Agents this month — click any box for the list</div>${aRow('active')}${aRow('fresh')}${aRow('react')}${aPanel}</div>`;
+    return { aHtml, kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, list, inactiveL, stockL };
   }
 
   function csvOf(list) {
@@ -503,7 +529,7 @@ FF.pages = FF.pages || {};
     const draw = () => {
       saveUi(ui);
       cur = sections(a, ent, ui);
-      U.$('#ax-main', root).innerHTML = cur.kHtml + cur.html;
+      U.$('#ax-main', root).innerHTML = cur.kHtml + cur.aHtml + cur.html;
       body.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === ui.ch));
       body.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === ui.seg));
     };
@@ -512,6 +538,9 @@ FF.pages = FF.pages || {};
     root.__axClick = (e) => {
       const t = e.target;
       const cb = t.closest('[data-csv]'); if (cb) { csvTable(cb.dataset.csv); return; }
+      const ab = t.closest('[data-act]'); if (ab) { ui.act = ui.act === ab.dataset.act ? '' : ab.dataset.act; draw(); const pn = root.querySelector('.ax-apanel'); if (pn && ui.act) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+      if (t.closest('[data-actclose]')) { ui.act = ''; draw(); return; }
+      if (t.closest('[data-actcsv]')) { const [k, c2, s2] = String(ui.act).split('|'); U.downloadCsv(`agents-${k}-${c2}-${s2}-${U.stamp()}.csv`, ['Channel', 'Type', 'Agent', 'ID', 'TL', U.labelYM(a.m3), U.labelYM(a.m2), 'Last month', 'This month'], aPanel_rows.map((r) => [r.ch.toUpperCase(), r.direct ? 'Direct' : 'TL team', r.name, r.id || '', r.direct ? '' : (r.tl || ''), r.m3, r.m2, r.last, r.cur])); return; }
       const am = t.closest('[data-addmob]');
       if (am) {
         const v = window.prompt(`${am.dataset.name} (${am.dataset.id || 'ID nahi'}) ka 10 digit mobile number:`, '');
