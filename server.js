@@ -1051,10 +1051,13 @@ function forceSave(key) {
 }
 async function autoSaveMissing() {
   if (rssMB() > 380) return;
+  const hrIst = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(), dayTime = hrIst >= 8 && hrIst < 22;
+  if (dayTime && process.uptime() < 30 * 60) return;   // 🧯 v3.125.833 — never right after a restart in working hours (it froze the site for 276 s)
   { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (hr >= 8 && hr < 22 && rssMB() > 300) return; }   // ⚡ v3.125.754 — daytime: only with plenty of memory free
   for (const r of savedStatus()) {
     if (r.ok || r.saving) continue;
-    if (r.key === 'stock' && (!stockAgeState.index || rssMB() > 300)) continue;   // a stock rebuild is heavy: only with low memory
+    if (r.key === 'stock' && (!stockAgeState.index || rssMB() > 300)) continue;
+    if (dayTime && (r.key === 'stock' || r.key === 'eir' || r.key === 'issuetime')) continue;   // heavy rebuilds: night only   // a stock rebuild is heavy: only with low memory
     if (r.key === 'tagneeds' && !tagNeedsSnap) continue;
     await forceSave(r.key);
     if (rssMB() > 380) break;
@@ -4984,7 +4987,7 @@ function ledgerAggCompact(d) {
 async function ledgerAggSnapSave(d, key) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
   try {
-    const body = zlib.gzipSync(Buffer.from(JSON.stringify({ ...ledgerAggCompact(d), errors: d.errors || {}, counts: d.counts || {} }))).toString('base64');
+    const body = await gzipB64(Buffer.from(JSON.stringify({ ...ledgerAggCompact(d), errors: d.errors || {}, counts: d.counts || {} })));
     const parts = []; for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
     if (parts.length > 400) { console.warn('dispatch snapshot: bahut bada, skip'); return; }
     const head = JSON.stringify({ v: 1, kind: 'ledgerAgg', at: Date.now(), key, n: parts.length });
@@ -6000,13 +6003,16 @@ async function buildOfficeDispatched() {
 // 🌙 v3.125.411 — office-dispatched data ROZ RAAT EK BAAR (IST 02:30 ke baad) banta hai aur Google Sheet (CACHE_OFFDISP) me durable save hota hai.
 // Din me koi bhi dekhe to bana-banaya result turant; sheet par us waqt koi load nahi. fresh=1 sirf manual refresh ke liye.
 const OD_SNAP_TAB = 'CACHE_OFFDISP';
+// 🧯 v3.125.833 — durable-save compression runs in the thread pool. gzipSync level 9 of a multi-MB snapshot blocked the
+//    whole server for 276 s on the 0.15-CPU plan (10 Dec 11:34–11:39, and the 274 s login hang at 09:57).
+const gzipB64 = (buf, level = 6) => new Promise((ok, bad) => zlib.gzip(buf, { level }, (e, b) => (e ? bad(e) : ok(b.toString('base64')))));
 const istDay = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const istHour = () => new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
 async function odSnapSave(d) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function' || !d) return false;
   try {
     const slim = Object.assign({}, d, { rows: d.rows.map((r) => [r.tagId, r.barcode, r.cls, r.agentId, r.agentName, r.ch, r.dispDate, r.dispAgent, r.dispAgentId, r.dispCls, r.row, r.status, r.first, r.last, r.qty]) });
-    const body = zlib.gzipSync(Buffer.from(JSON.stringify(slim)), { level: 9 }).toString('base64');
+    const body = await gzipB64(Buffer.from(JSON.stringify(slim)));
     const parts = []; for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
     if (!parts.length || parts.length > 300) return false;
     const head = JSON.stringify({ v: 1, kind: 'offdisp', at: d.at, day: d.builtDay || istDay(), n: parts.length });
@@ -6107,7 +6113,8 @@ function durSave(tab, kind, obj, meta, retried) {
 async function durSaveOnce(tab, kind, obj, meta, retried) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   try {
-    const body = zlib.gzipSync(Buffer.from(JSON.stringify(obj)), { level: 9 }).toString('base64');
+    const raw = Buffer.from(JSON.stringify(obj)); await new Promise((r) => setImmediate(r));
+    const body = await gzipB64(raw);
     // v3.125.676 — identical to what is already saved → nothing to write (a Force save of unchanged data is instant)
     const hash = crypto.createHash('sha1').update(body).digest('hex');
     if (durLastHash.get(tab) === hash) { durProgress.delete(tab); return true; }
@@ -8847,7 +8854,7 @@ async function eirRawSnapSave() {
       for (let d = to; d >= f; d = addDayKey(d, -1)) {
         const e = eirRawRead(d, cfg);
         if (!e || !Array.isArray(e.rows)) continue;
-        const b64 = zlib.gzipSync(Buffer.from(JSON.stringify(e.rows)), { level: 6 }).toString('base64');
+        const b64 = await gzipB64(Buffer.from(JSON.stringify(e.rows)));
         if (bytes + b64.length > 11.5e6) break;   // durable store limit — keep the newest days
         bytes += b64.length; gz[d] = b64; if (e.sig) sigs[d] = e.sig; n++; rows += e.rows.length;
         await new Promise((r) => setImmediate(r));
