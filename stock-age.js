@@ -632,6 +632,39 @@ export function asOnDayOf(v, today) {
 }
 /** Non-cumulative band: 0 <30d · 1 30-89 · 2 90-149 · 3 150-179 · 4 ≥180. */
 export const bandOf = (age) => (age >= 180 ? 4 : age >= 150 ? 3 : age >= 90 ? 2 : age >= 30 ? 1 : 0);
+/** 📦 Inventory Reconciliation universe (v3.125.825) = the tags in the StockDataa sheet — nothing else.
+ *  FF  → StockDataa rows held by a field agent (master / parked / blank-agent rows are office stock, left out).
+ *  GV  → StockDataa rows whose tag / barcode is ASSIGNED in the GV Tag Assignment sheet (not-assigned and issued GV rows are
+ *        not counted); agent / TL = the GV agent, age = StockDataa allocation date.  A tag held on both sides shows in both. */
+export function heldScan(index, ch, fn) {
+  const c = index && index.ff;
+  if (!c || !index.mapGv) return;
+  const gm = index.mapGv, mo = index.mapOpts || {};
+  const scan = (f) => { if (typeof c.each === 'function') c.each(f); else (c.raw || []).forEach(f); };
+  if (ch === 'ff') { scan((r) => { if (mapBucketOf(r, gm, mo).ffMapped) fn(r); }); return; }
+  scan((r) => {
+    const g = mapBucketOf(r, gm, mo).gvInfo;
+    if (!g) return;
+    const nm = g[0], id = str(g[1]).toUpperCase(), tl = g[2];
+    fn([r[0], r[1], r[2], r[3], nm, id, tl, r[7], id || (nm ? `n:${normName(nm)}` : '__none__'), tl ? normName(tl) : '__direct__', r[10]]);
+  });
+}
+/** Unique held tags (a tag held by both an FF and a GV agent counts once) per band — for the "All" total. */
+export function heldUnique(index, asOn) {
+  const b = [0, 0, 0, 0, 0, 0];
+  const c = index && index.ff;
+  if (!c || !index.mapGv) return b;
+  const shift = index.today - asOnDayOf(asOn, index.today);
+  const scan = (f) => { if (typeof c.each === 'function') c.each(f); else (c.raw || []).forEach(f); };
+  scan((r) => {
+    const m = mapBucketOf(r, index.mapGv, index.mapOpts || {});
+    if (!m.ffMapped && !m.gvInfo) return;
+    let age = r[7];
+    if (age !== null && shift) { age -= shift; if (age < 0) return; }
+    b[age === null ? 5 : bandOf(age)]++;
+  });
+  return b;
+}
 /** Inventory Reconciliation — per-agent band counts as on a date (no tag list; compact). */
 export function reconFor(index, q = {}) {
   const ch = q.ch === 'gv' ? 'gv' : 'ff';
@@ -640,7 +673,7 @@ export function reconFor(index, q = {}) {
   const shift = index.today - asOnDayOf(q.asOn, index.today);
   const parkedOf = (r) => (index.masterDigits && digits(r[5]) === index.masterDigits) || (index.parkedTlNorm && r[9] === index.parkedTlNorm) || r[8] === '__none__';
   const map = new Map();
-  const scan = (fn) => { if (typeof c.each === 'function') c.each(fn); else (c.raw || []).forEach(fn); };
+  const scan = (fn) => { if (q.recon === false) { if (typeof c.each === 'function') c.each(fn); else (c.raw || []).forEach(fn); } else heldScan(index, ch, fn); };
   scan((r) => {
     let age = r[7];
     if (age !== null && shift) { age -= shift; if (age < 0) return; }
@@ -657,9 +690,10 @@ export function tagsFor(index, q = {}) {
   if (!c) return { total: 0, rows: [] };
   const kind = ['agent', 'tl', 'agents', 'all', 'field', 'parked'].includes(q.kind) ? q.kind : 'all';
   const parkedOf = (r) => (index.masterDigits && digits(r[5]) === index.masterDigits) || (index.parkedTlNorm && r[9] === index.parkedTlNorm) || r[8] === '__none__';
-  const keyList = [...(Array.isArray(q.keys) ? q.keys : []), ...(q.key ? [q.key] : [])].slice(0, 400);
+  const keyList = [...(Array.isArray(q.keys) ? q.keys : []), ...(q.key ? [q.key] : [])].slice(0, (q.recon === true || q.recon === '1') ? 1500 : 400);
   const tlList = (Array.isArray(q.tls) ? q.tls : []).slice(0, 100);
-  const agentKeys = kind === 'agent' || kind === 'agents' ? resolveKeys(c, ch, 'agent', keyList) : null;
+  const reconKeys = q.recon === true || q.recon === '1';
+  const agentKeys = kind === 'agent' || kind === 'agents' ? (reconKeys ? new Set(keyList.map(String)) : resolveKeys(c, ch, 'agent', keyList)) : null;
   const tlKeys = kind === 'tl' ? resolveKeys(c, ch, 'tl', keyList) : (tlList.length ? resolveKeys(c, ch, 'tl', tlList) : null);
   const mi = AGE_MONTHS.indexOf(Number(q.months));
   const minAge = mi >= 0 ? AGE_THRESH[mi] : 0;
@@ -669,7 +703,9 @@ export function tagsFor(index, q = {}) {
   const shift = index.today - asOnDayOf(q.asOn, index.today);
   const bandSet = q.bands === undefined || q.bands === null || q.bands === '' ? null : new Set((Array.isArray(q.bands) ? q.bands : String(q.bands).split(',')).map((x) => String(x).trim()));
   const rows = [];
+  const recon = q.recon === true || q.recon === '1';
   const scan = (fn) => {
+    if (recon) { heldScan(index, ch, fn); return; }
     if (typeof c.each === 'function') c.each(fn);
     else (c.raw || []).forEach(fn);
   };

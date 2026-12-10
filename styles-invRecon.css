@@ -78,3 +78,13 @@
 .ir-cb { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 @media (max-width: 700px) { .ir-hero { padding: 16px; } .ir-kpi { flex-basis: 45%; } }
 .ir-iss { color: #0d9488; font-weight: 700; }
+
+/* header title was dark on the midnight-blue hero (a global h1 style won) */
+.ir-hero .ir-hero-t h1, .ir-hero h1 { color: #fff !important; -webkit-text-fill-color: #fff !important; background: none !important; text-shadow: none !important; opacity: 1 !important; font-weight: 800 !important; }
+.ir-hero p { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+.ir-src { display: block; margin-top: 2px; font-size: 11px; color: var(--muted, #64748b); }
+.ir-find { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line, #dbe3ef); background: var(--card, #fff); border-left: 4px solid #0b1d4a; }
+.ir-find-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.ir-find-h span { color: var(--muted, #64748b); font-size: 13px; }
+.ir-find-b { display: flex; gap: 8px; flex-wrap: wrap; }
+.ir-fst { display: block; margin-top: 6px; color: var(--muted, #64748b); min-height: 14px; }

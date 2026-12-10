@@ -38,7 +38,7 @@ import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails } from './complaints-mail.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
-import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
+import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
 import { parseAnyFile, cleanAddressText } from './address-import.js';
@@ -10817,7 +10817,7 @@ async function handleApi(req, res, url) {
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, stockAgePending());
     const asOn = url.searchParams.get('asOn') || '';
-    const body = JSON.stringify({ ok: true, at: new Date(index.at).toISOString(), today: new Date(index.today * 86400e3).toISOString().slice(0, 10), asOn: new Date(stockAgeAsOnDay(asOn, index.today) * 86400e3).toISOString().slice(0, 10), ff: stockAgeRecon(index, { ch: 'ff', asOn }).rows, gv: stockAgeRecon(index, { ch: 'gv', asOn }).rows, errors: index.errors || null });
+    const body = JSON.stringify({ ok: true, at: new Date(index.at).toISOString(), today: new Date(index.today * 86400e3).toISOString().slice(0, 10), asOn: new Date(stockAgeAsOnDay(asOn, index.today) * 86400e3).toISOString().slice(0, 10), ff: stockAgeRecon(index, { ch: 'ff', asOn }).rows, gv: stockAgeRecon(index, { ch: 'gv', asOn }).rows, uniq: stockAgeHeldUnique(index, asOn), errors: index.errors || null });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store' });
   }
   // 🧾 v3.125.822 — tags that left stock since an old report: look them up in the saved Issued register (no Google query, no new store)
@@ -10838,10 +10838,10 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const q = url.searchParams;
     const split = (v) => String(v || '').split('|').map((x) => x.trim()).filter(Boolean);
-    if ((Number(q.get('limit')) || 0) > 5000 && (process.uptime() < 90 || rssMB() > 400)) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });   // big exports wait while the server is booting / short of memory
+    if ((Number(q.get('limit')) || 0) > 5000 && q.get('kind') !== 'agents' && (process.uptime() < 90 || rssMB() > 400)) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });   // big exports wait while the server is booting / short of memory
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });
-    const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', asOn: q.get('asOn') || '', bands: q.get('bands') || '', compact: q.get('compact') === '1', limit: Number(q.get('limit')) || 2000 });
+    const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', asOn: q.get('asOn') || '', bands: q.get('bands') || '', compact: q.get('compact') === '1', recon: q.get('recon') === '1', limit: Number(q.get('limit')) || 2000 });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out }), { 'Cache-Control': 'no-store' });
   }
   // ---- notification preferences (per user: which types show, sound on/off, mobile push) ----

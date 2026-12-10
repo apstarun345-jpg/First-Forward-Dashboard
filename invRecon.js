@@ -154,12 +154,12 @@ FF.pages = FF.pages || {};
 
     // ---- draw ----
     function drawShell() {
-      body.innerHTML = `<div class="ir-note" id="ir-note"></div><div class="ir-tabs" id="ir-tabs"></div><div class="ir-kpis" id="ir-kpis"></div>
+      body.innerHTML = `<div class="ir-note" id="ir-note"></div><div class="ir-tabs" id="ir-tabs"></div><div class="ir-kpis" id="ir-kpis"></div><div class="ir-find" id="ir-find"></div>
         <div class="ir-main"><div class="ir-card ir-tcard"><div id="ir-table"></div></div><div class="ir-card ir-dl" id="ir-panel"></div></div>
         <div class="ir-card ir-cmp" id="ir-cmp"></div>`;
       drawAll();
     }
-    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawTable(); drawPanel(); drawCmp(); }
+    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawFind(); drawTable(); drawPanel(); drawCmp(); }
     function drawNote() {
       const el = U.$('#ir-note', root); if (!el) return;
       const past = S.asOn < S.today;
@@ -176,11 +176,12 @@ FF.pages = FF.pages || {};
     function drawKpis() {
       const el = U.$('#ir-kpis', root); if (!el) return;
       const list = ents().filter(segOk);
-      const sum = (i) => list.reduce((a, e) => a + e.b[i], 0), unk = list.reduce((a, e) => a + e.b[5], 0);
-      const all = list.reduce((a, e) => a + e.total, 0);
+      const U2 = S.seg === 'all' && S.uniq && S.uniq.length === 6 ? S.uniq : null;   // a tag held by both an FF and a GV agent counts once
+      const sum = (i) => (U2 ? U2[i] : list.reduce((a, e) => a + e.b[i], 0)), unk = U2 ? U2[5] : list.reduce((a, e) => a + e.b[5], 0);
+      const all = U2 ? U2.reduce((a, x) => a + x, 0) : list.reduce((a, e) => a + e.total, 0);
       const holders = list.filter((e) => e.total > 0).length;
       const pc = (n) => (all ? Math.round((n * 100) / all) : 0);
-      el.innerHTML = `<div class="ir-kpi"><small>Total tags in stock</small><b>${fmt(all)}</b><em>${fmt(holders)} agents hold stock${unk ? ` · ${fmt(unk)} with no date` : ''}</em></div>`
+      el.innerHTML = `<div class="ir-kpi"><small>Total tags in stock</small><b>${fmt(all)}</b><em>${fmt(holders)} agents hold stock${unk ? ` · ${fmt(unk)} with no date` : ''}</em><em class="ir-src">StockDataa tags only${S.seg === 'all' ? ' · a tag held by FF and GV counts once' : ''}</em></div>`
         + BANDS.slice(1).map((b) => `<div class="ir-kpi"><small>${esc(b.long)}</small><b style="color:${b.c}">${fmt(sum(b.i))}</b><em>${pc(sum(b.i))}% of stock</em></div>`).join('');
     }
     function drawTable() {
@@ -223,6 +224,59 @@ FF.pages = FF.pages || {};
         <button type="button" class="btn primary" id="ir-go" ${n && bandSel().length && pl.agents ? '' : 'disabled'}>⬇ Download ZIP</button><div class="ir-st" id="ir-st"></div></div>`;
     }
 
+    // ---- search → download (TL / agent name typed in the search box) ----
+    const findList = () => {
+      const q = S.q.trim().toLowerCase();
+      if (!q) return [];
+      return ents().filter(segOk).filter((e) => `${e.name} ${e.id} ${e.tl}`.toLowerCase().includes(q) && (S.onlyStock ? selSum(e.b) > 0 : true));
+    };
+    function drawFind() {
+      const el = U.$('#ir-find', root); if (!el) return;
+      const list = findList();
+      if (!S.q.trim() || !list.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
+      el.style.display = '';
+      const tags = list.reduce((a, e) => a + selSum(e.b), 0);
+      const tls = new Set(list.map((e) => norm(e.tl || e.name))).size;
+      el.innerHTML = `<div class="ir-find-h"><b>🔎 “${esc(S.q.trim())}”</b><span>${fmt(list.length)} agents · ${fmt(tags)} tags in the chosen ages${tls > 1 ? ` · ${fmt(tls)} TLs` : ''}</span></div>
+        <div class="ir-find-b"><button type="button" class="btn" data-find="one">⬇ All tags in one CSV</button><button type="button" class="btn" data-find="agents">⬇ Agent-wise CSVs (ZIP)</button><button type="button" class="btn" data-find="pivot">⬇ Pivot — tag count per agent</button><button type="button" class="btn primary" data-find="pack">⬇ Complete pack (ZIP)</button></div><small class="ir-fst" id="ir-fst"></small>`;
+    }
+    async function downloadFind(mode, btn) {
+      const list = findList(); if (!list.length) return;
+      const st = U.$('#ir-fst', root) || { textContent: '' };
+      U.setButtonBusy(btn, true, 'Preparing…');
+      try {
+        const rid = reportId(), stamp = S.asOn, nm = safeName(S.q.trim());
+        const sorted = list.slice().sort((a, b) => String(a.tl || a.name).localeCompare(String(b.tl || b.name)) || String(a.name).localeCompare(String(b.name)));
+        const pivotRows = () => {
+          const rows = sorted.map((e) => sumRow(rid, e));
+          const tot = [0, 0, 0, 0, 0, 0].map((_, i) => sorted.reduce((a, e) => a + (e.b[i] || 0), 0));
+          return [...rows, [rid, S.asOn, '', '', '', 'TOTAL', '', ...tot, tot.reduce((a, x) => a + x, 0)]];
+        };
+        if (mode === 'pivot') { U.downloadCsv(`${nm} pivot ${stamp}.csv`, SUM_HEAD, pivotRows()); st.textContent = `Done ✓ · ${fmt(sorted.length)} agents`; return; }
+        st.textContent = 'Reading tags…';
+        const tagRows = await tagRowsFor(sorted, rid, (t) => { st.textContent = t; });
+        if (mode === 'one') { U.downloadCsv(`${nm} tags ${stamp}.csv`, TAG_HEAD, tagRows.map((t) => t.row)); st.textContent = `Done ✓ · ${fmt(tagRows.length)} tags`; return; }
+        st.textContent = 'Packing…';
+        const files = [], used = new Set();
+        const by = new Map();
+        tagRows.forEach((t) => { const k = t.e.ch + '|' + t.e.key; (by.get(k) || by.set(k, []).get(k)).push(t.row); });
+        sorted.forEach((e) => {
+          const rs = by.get(e.ch + '|' + e.key); if (!rs || !rs.length) return;
+          let f = `${mode === 'pack' ? 'Agent-wise/' : ''}${safeName(`${e.name} ${e.id || ''} ${e.ch.toUpperCase()}`)}`, n = f, i = 2;
+          while (used.has(n)) n = `${f} ${i++}`;
+          used.add(n); files.push({ name: `${n}.csv`, text: csvText(TAG_HEAD, rs) });
+        });
+        if (mode === 'pack') {
+          files.unshift({ name: `All tags.csv`, text: csvText(TAG_HEAD, tagRows.map((t) => t.row)) });
+          files.unshift({ name: `Pivot - tag count per agent.csv`, text: csvText(SUM_HEAD, pivotRows()) });
+        }
+        files.push({ name: '_report-info.txt', text: [`Inventory Reconciliation`, `Report ID : ${rid}`, `Search    : ${S.q.trim()}`, `As on date : ${S.asOn}`, `Tag age   : ${bandSel().map((i) => BANDS[i].long).join(', ')}`, `Agents    : ${sorted.length} · Tags: ${tagRows.length}`, `Source    : StockDataa tags (FF = agent holding the tag, GV = tag assigned in GV Tag Assignment)`].join('\r\n') });
+        U.downloadBlob(`${nm} ${mode === 'pack' ? 'complete pack' : 'agent-wise'} ${stamp}.zip`, await makeZip(files));
+        st.textContent = `Done ✓ · ${fmt(files.length - 1)} files · ${rid}`;
+      } catch (err) { st.textContent = ''; U.toast(String((err && err.message) || err), 'error'); }
+      finally { U.setButtonBusy(btn, false); }
+    }
+
     // ---- loading ----
     async function load(force) {
       const my = ++seq;
@@ -237,7 +291,7 @@ FF.pages = FF.pages || {};
         break;
       }
       S.today = out.today || S.today; S.at = out.at || '';
-      S.data = [...classify('gv', out.gv), ...classify('ff', out.ff)];
+      S.data = [...classify('gv', out.gv), ...classify('ff', out.ff)]; S.uniq = out.uniq || null;
       S.ticked = new Set(); S.show = 60;
       drawShell();
     }
@@ -247,16 +301,22 @@ FF.pages = FF.pages || {};
     const SRC = { bc: 'BC Allocated At', agent: 'Agent Allocated At' };
     const reportId = () => `INV-${S.asOn.replace(/-/g, '')}-${new Date().toISOString().slice(11, 16).replace(':', '')}`;
     const bandOfAge = (a) => (a === null || a === undefined ? -1 : a >= 180 ? 4 : a >= 150 ? 3 : a >= 90 ? 2 : a >= 30 ? 1 : 0);
-    async function fetchTags(ch, bands, asOn) {
-      const p = new URLSearchParams({ ch, kind: 'all', months: '0', group: '', limit: '150000', bands: bands.join(','), asOn: asOn || '', compact: '1' });
-      let out = null;
-      for (let t = 0; t < 40; t++) {   // the server answers `pending` while it boots or is short of memory — wait politely (max ~2 min)
-        out = await FF.auth.api(`/api/stock-age/tags?${p}`);
-        if (!(out && out.pending)) break;
-        await sleep(3000);
-      }
-      if (out && out.pending) throw new Error('The server is busy right now — try again in a minute.');
-      return ((out && out.rows) || []).map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], date: a[3], agent: a[4], agentId: a[5], tl: a[6], age: a[7], source: a[8] }));
+    async function fetchTags(ch, bands, asOn, keys) {
+      const get = async (extra) => {
+        const p = new URLSearchParams({ ch, kind: extra ? 'agents' : 'all', months: '0', group: '', limit: '150000', bands: bands.join(','), asOn: asOn || '', compact: '1', recon: '1', ...(extra ? { keys: extra.join('|') } : {}) });
+        let out = null;
+        for (let t = 0; t < 40; t++) {   // the server answers `pending` while it boots or is short of memory — wait politely (max ~2 min)
+          out = await FF.auth.api(`/api/stock-age/tags?${p}`);
+          if (!(out && out.pending)) break;
+          await sleep(3000);
+        }
+        if (out && out.pending) throw new Error('The server is busy right now — try again in a minute.');
+        return (out && out.rows) || [];
+      };
+      let rows = [];
+      if (keys && keys.length && keys.length <= 1200) { for (let i = 0; i < keys.length; i += 120) rows = rows.concat(await get(keys.slice(i, i + 120))); }   // only the asked agents — small and instant
+      else rows = await get(null);
+      return rows.map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], date: a[3], agent: a[4], agentId: a[5], tl: a[6], age: a[7], source: a[8] }));
     }
     const entKey = (ch, id, name) => `${ch}|${String(id || '').trim()}|${norm(name)}`;
     function lookup() { const m = new Map(); ents().forEach((e) => m.set(entKey(e.ch, e.id, e.name), e)); return m; }
@@ -264,7 +324,7 @@ FF.pages = FF.pages || {};
       const chs = [...new Set(entsSel.map((e) => e.ch))], look = lookup(), want = new Set(entsSel.map((e) => e.ch + '|' + e.key)), out = [];
       for (const ch of chs) {
         st(`Reading ${ch.toUpperCase()} tags…`);
-        const tags = await fetchTags(ch, bandSel(), S.asOn);
+        const tags = await fetchTags(ch, bandSel(), S.asOn, entsSel.filter((e) => e.ch === ch).map((e) => e.key));
         for (const r of tags) {
           const e = look.get(entKey(ch, r.agentId, r.agent));
           if (!e || !want.has(e.ch + '|' + e.key)) continue;
@@ -409,13 +469,14 @@ FF.pages = FF.pages || {};
     root.addEventListener('click', async (ev) => {
       const t = ev.target; const q = (s) => t.closest(s);
       let b;
-      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; drawTabs(); drawKpis(); drawTable(); return; }
+      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; drawTabs(); drawKpis(); drawFind(); drawTable(); return; }
       if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
-      if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
+      if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); drawFind(); return; }
       if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
       if ((b = q('[data-pack]'))) { S.pack = b.dataset.pack; drawPanel(); return; }
       if ((b = q('[data-sort]'))) { const v = b.dataset.sort; S.sort = v === 'name' || v === 't' ? v : Number(v); drawTable(); return; }
       if (q('[data-more]')) { S.show += 60; drawTable(); return; }
+      if ((b = q('[data-find]'))) { downloadFind(b.dataset.find, b); return; }
       if (q('#ir-go')) { download(null); return; }
       if (q('[data-dlticked]')) { download(ents().filter((e) => S.ticked.has(e.ch + '|' + e.key))); return; }
       if ((b = q('[data-one]'))) {
@@ -447,7 +508,7 @@ FF.pages = FF.pages || {};
     root.addEventListener('input', (ev) => {
       if (ev.target.id !== 'ir-q') return;
       clearTimeout(qt); const v = ev.target.value;
-      qt = setTimeout(() => { S.q = v; S.show = 60; const pos = v.length; drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
+      qt = setTimeout(() => { S.q = v; S.show = 60; const pos = v.length; drawFind(); drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
     });
     U.$('#ir-today', root).addEventListener('click', () => { S.asOn = S.today; U.$('#ir-asof', root).value = S.asOn; load(false); });
     U.$('#ir-refresh', root).addEventListener('click', () => load(true));
