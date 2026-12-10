@@ -279,7 +279,7 @@ FF.pages = FF.pages || {};
 
     // ---- loading ----
     async function load(force) {
-      const my = ++seq;
+      const my = ++seq; tagCache.clear(); warmed = false;
       body.innerHTML = U.spinner('Reading stock age…');
       const t0 = Date.now();
       let out = null;
@@ -301,22 +301,36 @@ FF.pages = FF.pages || {};
     const SRC = { bc: 'BC Allocated At', agent: 'Agent Allocated At' };
     const reportId = () => `INV-${S.asOn.replace(/-/g, '')}-${new Date().toISOString().slice(11, 16).replace(':', '')}`;
     const bandOfAge = (a) => (a === null || a === undefined ? -1 : a >= 180 ? 4 : a >= 150 ? 3 : a >= 90 ? 2 : a >= 30 ? 1 : 0);
-    async function fetchTags(ch, bands, asOn, keys) {
-      const get = async (extra) => {
-        const p = new URLSearchParams({ ch, kind: extra ? 'agents' : 'all', months: '0', group: '', limit: '150000', bands: bands.join(','), asOn: asOn || '', compact: '1', recon: '1', ...(extra ? { keys: extra.join('|') } : {}) });
-        let out = null;
-        for (let t = 0; t < 40; t++) {   // the server answers `pending` while it boots or is short of memory — wait politely (max ~2 min)
-          out = await FF.auth.api(`/api/stock-age/tags?${p}`);
-          if (!(out && out.pending)) break;
-          await sleep(3000);
-        }
-        if (out && out.pending) throw new Error('The server is busy right now — try again in a minute.');
-        return (out && out.rows) || [];
-      };
-      let rows = [];
-      if (keys && keys.length && keys.length <= 1200) { for (let i = 0; i < keys.length; i += 120) rows = rows.concat(await get(keys.slice(i, i + 120))); }   // only the asked agents — small and instant
-      else rows = await get(null);
-      return rows.map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], date: a[3], agent: a[4], agentId: a[5], tl: a[6], age: a[7], source: a[8] }));
+    // The whole held-tag list of a channel is fetched ONCE per page visit and kept in the browser (≈ 8-10 MB): every later
+    // download — any TL, agent or group — is then instant and puts no load on the server.
+    const tagCache = new Map();
+    async function rawTags(ch, asOn) {
+      const p = new URLSearchParams({ ch, kind: 'all', months: '0', group: '', limit: '150000', bands: '', asOn: asOn || '', compact: '1', recon: '1' });
+      let out = null;
+      for (let t = 0; t < 40; t++) {   // the server answers `pending` while it boots or is short of memory — wait politely (max ~2 min)
+        out = await FF.auth.api(`/api/stock-age/tags?${p}`);
+        if (!(out && out.pending)) break;
+        await sleep(3000);
+      }
+      if (out && out.pending) throw new Error('The server is busy right now — try again in a minute.');
+      return ((out && out.rows) || []).map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], date: a[3], agent: a[4], agentId: a[5], tl: a[6], age: a[7], source: a[8] }));
+    }
+    function allTags(ch, asOn) {
+      const k = `${ch}|${asOn || ''}`;
+      if (!tagCache.has(k)) {
+        if (tagCache.size > 3) tagCache.clear();
+        tagCache.set(k, rawTags(ch, asOn).catch((e) => { tagCache.delete(k); throw e; }));
+      }
+      return tagCache.get(k);
+    }
+    let warmed = false;
+    async function warmTags() {   // started when the user begins typing in the search box — by the time they press download it is usually ready
+      if (warmed) return; warmed = true;
+      try { for (const ch of ['gv', 'ff']) await allTags(ch, S.asOn); } catch { warmed = false; }
+    }
+    async function fetchTags(ch, bands, asOn) {
+      const rows = await allTags(ch, asOn), bs = new Set(bands);
+      return rows.filter((r) => bs.has(bandOfAge(r.age)));
     }
     const entKey = (ch, id, name) => `${ch}|${String(id || '').trim()}|${norm(name)}`;
     function lookup() { const m = new Map(); ents().forEach((e) => m.set(entKey(e.ch, e.id, e.name), e)); return m; }
@@ -324,7 +338,7 @@ FF.pages = FF.pages || {};
       const chs = [...new Set(entsSel.map((e) => e.ch))], look = lookup(), want = new Set(entsSel.map((e) => e.ch + '|' + e.key)), out = [];
       for (const ch of chs) {
         st(`Reading ${ch.toUpperCase()} tags…`);
-        const tags = await fetchTags(ch, bandSel(), S.asOn, entsSel.filter((e) => e.ch === ch).map((e) => e.key));
+        const tags = await fetchTags(ch, bandSel(), S.asOn);
         for (const r of tags) {
           const e = look.get(entKey(ch, r.agentId, r.agent));
           if (!e || !want.has(e.ch + '|' + e.key)) continue;
@@ -507,7 +521,7 @@ FF.pages = FF.pages || {};
     let qt = 0;
     root.addEventListener('input', (ev) => {
       if (ev.target.id !== 'ir-q') return;
-      clearTimeout(qt); const v = ev.target.value;
+      clearTimeout(qt); const v = ev.target.value; warmTags();
       qt = setTimeout(() => { S.q = v; S.show = 60; const pos = v.length; drawFind(); drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
     });
     U.$('#ir-today', root).addEventListener('click', () => { S.asOn = S.today; U.$('#ir-asof', root).value = S.asOn; load(false); });
