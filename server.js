@@ -1870,25 +1870,12 @@ class PackedEntry {
 }
 class GvizCache extends Map {
   constructor() { super(); this.bytes = 0; }
-  static sizeOf(entry) { return !entry ? 0 : entry.__est ? entry.__est : entry.gz ? entry.gz.length : (typeof entry.body === 'string' ? entry.body.length : 0); }
+  static sizeOf(entry) { return !entry ? 0 : entry.gz ? entry.gz.length : (typeof entry.body === 'string' ? entry.body.length : 0); }
   static pack(entry) {
-    if (!entry || entry.gz || entry.__est || typeof entry.body !== 'string' || entry.body.length < 2048) return entry;
+    if (!entry || entry.gz || typeof entry.body !== 'string' || entry.body.length < 2048) return entry;
     try { return new PackedEntry(entry); } catch { return entry; }
   }
   set(key, entry) {
-    // ⏳ v3.125.810 — a big Google answer (StockDataa / EIR / GV Master full reads) is compressed in the thread pool, not on the main
-    //    thread: gzipSync of several such answers together froze every request for 10+ s after a deploy. Until it is packed the entry
-    //    holds the plain text and counts as ~1/8 of it (its compressed size), so the cache keeps it exactly as before.
-    if (entry && !entry.gz && typeof entry.body === 'string' && entry.body.length > 512 * 1024 && !entry.__est) {
-      const raw = entry.body, meta = { at: entry.at, status: entry.status, ver: entry.ver || '' };
-      const tmp = { ...entry, __est: Math.max(1, Math.ceil(raw.length / 8)) };
-      this.set(key, tmp);
-      zlib.gzip(raw, { level: 6 }, (err, gz) => {
-        if (err || super.get(key) !== tmp) return;          // failed, or replaced meanwhile
-        try { this.set(key, PackedEntry.fromGz({ ...meta, gz, rawLen: Buffer.byteLength(raw), etag: bodyEtag(raw) })); } catch { /* keep plain */ }
-      });
-      return this;
-    }
     entry = GvizCache.pack(entry);
     const old = super.get(key);
     if (old !== undefined) { this.bytes -= GvizCache.sizeOf(old); super.delete(key); }   // delete + set → insertion order = recency
