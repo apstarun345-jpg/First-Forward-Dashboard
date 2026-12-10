@@ -544,3 +544,51 @@ html[data-theme="dark"] .tr-qstep { background: #12263f; color: #7dd3fc; -webkit
 .tr-unit-q input{max-width:110px}
 .tr-unit-x{align-self:center}
 @media (max-width:620px){.tr-unit{grid-template-columns:24px 1fr}.tr-unit .field,.tr-unit-x{grid-column:2}}
+/* ===== v3.125.802 — Tag Request form: calm blue look + live dispatch slip (mockup Option 4) ===== */
+.tr-calm { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.tr-calm-main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.tr-slip { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; }
+.tr-slip-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.08); overflow: hidden; }
+.tr-slip-h { background: #0f1f4b; color: #fff; padding: 13px 16px; display: flex; justify-content: space-between; align-items: center; }
+.tr-slip-h b { font-size: 15px; color: #fff; }
+.tr-slip-st { font-size: 11px; font-weight: 800; letter-spacing: .04em; border-radius: 999px; padding: 3px 10px; background: #fbbf24; color: #0f172a; }
+.tr-slip-st.ok { background: #93c5fd; }
+.tr-slip-b { padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
+.tr-slip-b hr { border: 0; border-top: 1.5px dashed #cbd5e1; margin: 2px 0; width: 100%; }
+.tr-slip-kv, .tr-slip-l, .tr-slip-tot { display: flex; justify-content: space-between; gap: 10px; }
+.tr-slip-kv span { color: #64748b; }
+.tr-slip-kv b { text-align: right; overflow-wrap: anywhere; }
+.tr-slip-l { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 13px; }
+.tr-slip-tot { align-items: baseline; }
+.tr-slip-tot .n { font-size: 24px; color: #1e3a8a; font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+.tr-slip-warn { background: #fef2f2; color: #991b1b; border-radius: 8px; padding: 9px 11px; font-size: 13px; font-weight: 600; }
+.tr-slip-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tr-slip-mini div { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; display: flex; flex-direction: column; }
+.tr-slip-mini small { font-size: 11px; color: #475569; }
+.tr-slip-mini b { font-size: 19px; color: #1e3a8a; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .tr-calm { grid-template-columns: minmax(0, 1fr); } .tr-slip { position: static; order: 2; } }
+@media (max-width: 640px) { .tr-slip-card { display: none; } }
+
+/* calm blue skin, scoped to the form */
+.tr-calm .card { border: 1px solid #e2e8f0 !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(15,23,42,.08) !important; }
+.tr-calm .card-head h3 { color: #0f172a; }
+.tr-calm .btn.primary { background: #1e3a8a !important; border-color: #1e3a8a !important; color: #fff !important; }
+.tr-calm .btn.primary:hover { background: #172554 !important; }
+.tr-calm .input:focus { outline: 2px solid #60a5fa; outline-offset: 1px; border-color: #1e3a8a; }
+.tr-calm .tr-item-chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 12px; padding: 10px 16px; font-weight: 600; }
+.tr-calm .tr-item-chip.on { border: 2px solid #1e3a8a; background: #eff6ff; color: #1e3a8a; }
+.tr-calm .tr-item-chip input { accent-color: #1e3a8a; }
+.tr-calm .tr-units { background: #f8fafc; border-color: #e2e8f0; }
+.tr-calm .tr-unit-n { background: #1e3a8a; }
+.tr-calm .tr-form-stepper .tr-wz-step.active .tr-wz-dot, .tr-calm .tr-form-stepper .tr-wz-step.done .tr-wz-dot { background: #1e3a8a !important; color: #fff !important; border-color: #1e3a8a !important; }
+.tr-calm .tr-form-stepper .tr-wz-step.active, .tr-calm .tr-form-stepper .tr-wz-step.done { color: #1e3a8a !important; }
+.tr-calm .tr-submit-bar { border-radius: 14px !important; }
+html[data-theme="dark"] .tr-slip-card, html[data-theme="dark"] .tr-slip-mini div { background: #15213d; border-color: #2b3a5e; color: #dbe7ff; }
+html[data-theme="dark"] .tr-calm .tr-item-chip.on { background: #1e2f5c; color: #dbe7ff; border-color: #60a5fa; }
+html[data-theme="dark"] .tr-calm .tr-units { background: #111a31; border-color: #2b3a5e; }
+
+/* public link: calm midnight header instead of the gradient */
+body.public-form .tr-hero { background: #0f1f4b !important; box-shadow: 0 1px 3px rgba(15,23,42,.12) !important; border-radius: 16px !important; }
+body.public-form .tr-hero::after { display: none; }
+body.public-form .tr-hero h1 { font-weight: 800; color: #fff !important; }
+body.public-form .tr-hero-kicker { color: #bfdbfe !important; }

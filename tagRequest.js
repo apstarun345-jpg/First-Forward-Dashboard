@@ -2398,6 +2398,34 @@ body.colorful .from-hdr { color: #166534; }
     const when = new Date(state.draftAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     return `<div class="tr-draft-banner" role="status"><span>📝 <b>Draft restored</b> — your unfinished form from ${esc(when)} is back.</span><span class="tr-draft-actions"><button type="button" class="btn small" data-tr-act="draft-keep">Keep</button><button type="button" class="btn small" data-tr-act="draft-fresh">Start fresh</button></span></div>`;
   }
+  /** 🧾 v3.125.802 — live dispatch slip beside the form: who, courier, every line, total pieces. */
+  function slipHtml() {
+    const rows = state.rows.filter(rowHasContent);
+    const lines = [];
+    if (isFastag()) CLASS_LIST.forEach((c) => { const n = state.rows.reduce((a, r) => a + num(r.q && r.q[c]), 0); if (n > 0) lines.push([`FASTag ${c}`, n]); });
+    if (hasItem('Biomatric Device')) { const m = new Map(); state.bioUnits.forEach((u) => { const d = unitVal(u.device) || 'Device'; m.set(d, (m.get(d) || 0) + 1); }); m.forEach((n, d) => lines.push([d, n])); }
+    if (hasItem('Matarial')) state.matUnits.forEach((u) => { const it = unitVal(u.item), n = Number(u.qty) || 0; if (it && n > 0) lines.push([it, n]); });
+    const total = lines.reduce((a, l) => a + l[1], 0);
+    const missingSerial = hasItem('Biomatric Device') && state.bioUnits.some((u) => clean(u.serial || '').length < 2);
+    const ready = clean(state.employee.name).length >= 2 && rows.length && total && !missingSerial;
+    const first = rows[0] ? clean(rows[0].name || rows[0].agentId) : '';
+    const to = !rows.length ? '—' : rows.length === 1 ? (first || '1 agent') : `${first || 'Agent'} +${rows.length - 1}`;
+    const tags = lines.filter((l) => /^FASTag VC/.test(l[0])).reduce((a, l) => a + l[1], 0);
+    const dev = hasItem('Biomatric Device') ? state.bioUnits.length : 0;
+    const mat = hasItem('Matarial') ? state.matUnits.reduce((a, u) => a + (Number(u.qty) || 0), 0) : 0;
+    return `<div class="tr-slip-card"><div class="tr-slip-h"><b>Dispatch slip</b><span class="tr-slip-st ${ready ? 'ok' : ''}">${ready ? 'READY' : 'DRAFT'}</span></div>
+      <div class="tr-slip-b">
+        <div class="tr-slip-kv"><span>From</span><b>${esc(clean(state.employee.name) || '—')}</b></div>
+        <div class="tr-slip-kv"><span>To</span><b>${esc(to)}</b></div>
+        <div class="tr-slip-kv"><span>Courier</span><b>${esc(clean(state.courier) || '—')}</b></div>
+        <hr>
+        ${lines.length ? lines.map((l) => `<div class="tr-slip-l"><span>${esc(l[0])}</span><b>${fmt(l[1])}</b></div>`).join('') : '<div class="dim small">Nothing added yet</div>'}
+        <hr>
+        <div class="tr-slip-tot"><b>Total pieces</b><b class="n">${fmt(total)}</b></div>
+        ${missingSerial ? '<div class="tr-slip-warn">A biometric device still needs its serial number.</div>' : ''}
+      </div></div>
+      <div class="tr-slip-mini"><div><small>FASTag</small><b>${fmt(tags)}</b></div><div><small>Devices</small><b>${fmt(dev)}</b></div><div><small>Material</small><b>${fmt(mat)}</b></div></div>`;
+  }
   function reviewHtml() {
     const rows = state.rows.filter(rowHasContent);
     const items = clean(String(state.itemName || ''));
@@ -2435,7 +2463,7 @@ body.colorful .from-hdr { color: #166534; }
     const busy = state.busy === 'send';
     const one = onePage();
     const step = one ? 3 : Math.min(3, Math.max(1, Number(state.step) || 1));
-    body.innerHTML = `
+    body.innerHTML = `<div class="tr-calm"><div class="tr-calm-main">
       ${wizHeadHtml(step)}
       ${draftBannerHtml(step)}
       <div class="tr-wiz s${step}${one ? ' tr-one' : ''}" data-tr-wiz>
@@ -2480,7 +2508,13 @@ body.colorful .from-hdr { color: #166534; }
           ? `<button type="button" class="btn primary tr-wiz-next" data-tr-act="next">Next: ${step === 1 ? 'Add agents' : 'Review'} →</button>`
           : `<button type="button" class="btn" data-tr-act="clear">🧹 Clear</button>
         <button type="button" class="btn primary tr-send-btn" data-tr-act="send" ${busy ? 'disabled' : ''}>${busy ? '⏳ Sending…' : '📤 Submit request'}</button>`}
-      </div>`;
+      </div></div>
+      <aside class="tr-slip" data-tr-slip aria-label="Dispatch slip">${slipHtml()}</aside></div>`;
+    if (!body.__trSlip) {   // 🧾 v3.125.802 — dispatch slip follows what is typed / picked (no re-render of the inputs)
+      body.__trSlip = true;
+      const upd = () => { clearTimeout(body.__trSlipT); body.__trSlipT = setTimeout(() => { const el = body.querySelector('[data-tr-slip]'); if (el) el.innerHTML = slipHtml(); }, 200); };
+      body.addEventListener('input', upd); body.addEventListener('change', upd); body.addEventListener('click', upd);
+    }
     rootEl.querySelectorAll('.tr-agent-card').forEach(bindAgentCard);
     bindStockBoard(rootEl);
     bindFormGlobal();
