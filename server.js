@@ -10817,8 +10817,11 @@ async function handleApi(req, res, url) {
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, stockAgePending());
     const asOn = url.searchParams.get('asOn') || '';
+    const mk = `recon|${asOn}`, hit = reconMemoGet(index.at, mk);
+    if (hit) return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', hit.buf, { 'Cache-Control': 'no-store' }, hit.memo);
     const body = JSON.stringify({ ok: true, at: new Date(index.at).toISOString(), today: new Date(index.today * 86400e3).toISOString().slice(0, 10), asOn: new Date(stockAgeAsOnDay(asOn, index.today) * 86400e3).toISOString().slice(0, 10), ff: stockAgeRecon(index, { ch: 'ff', asOn }).rows, gv: stockAgeRecon(index, { ch: 'gv', asOn }).rows, uniq: stockAgeHeldUnique(index, asOn), errors: index.errors || null });
-    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store' });
+    const ent = reconMemoPut(index.at, mk, body);
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', ent.buf, { 'Cache-Control': 'no-store' }, ent.memo);
   }
   // 🧾 v3.125.822 — tags that left stock since an old report: look them up in the saved Issued register (no Google query, no new store)
   if (p === '/api/inv-recon/issued' && method === 'POST') {
@@ -10841,7 +10844,11 @@ async function handleApi(req, res, url) {
     if ((Number(q.get('limit')) || 0) > 5000 && q.get('kind') !== 'agents' && (process.uptime() < 90 || rssMB() > 400)) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });   // big exports wait while the server is booting / short of memory
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });
+    const tk = q.get('recon') === '1' ? `tags|${[...q.entries()].sort().map(([a, b]) => `${a}=${b}`).join('&')}` : '';
+    const tHit = tk ? reconMemoGet(index.at, tk) : null;
+    if (tHit) return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', tHit.buf, { 'Cache-Control': 'no-store' }, tHit.memo);
     const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', asOn: q.get('asOn') || '', bands: q.get('bands') || '', compact: q.get('compact') === '1', recon: q.get('recon') === '1', limit: Number(q.get('limit')) || 2000 });
+    if (tk) { const ent = reconMemoPut(index.at, tk, JSON.stringify({ ok: true, ...out })); return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', ent.buf, { 'Cache-Control': 'no-store' }, ent.memo); }
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out }), { 'Cache-Control': 'no-store' });
   }
   // ---- notification preferences (per user: which types show, sound on/off, mobile push) ----
@@ -19434,6 +19441,24 @@ async function warmEncoding(req, buf, memo) {
   // v3.125.813 — never wait on the thread pool for long: if the compression job is queued behind slow work (DNS, Google reads),
   //   give up after 1.2 s and let sendMaybeCompressed compress on the spot. Before, one stuck job made the page's stylesheet hang for ever.
   await Promise.race([memo.pending[encoding], new Promise((r) => setTimeout(r, 1200))]);
+}
+// 🧾 v3.125.833 — Inventory Reconciliation responses are memoized per stock-age index build (+ query), byte-capped.
+//    Every page visit used to re-scan ~1 lakh StockDataa rows 3× and re-compress MBs: 6-9 s of blocked event loop each time.
+const reconMemo = { at: 0, map: new Map(), bytes: 0 };
+const RECON_MEMO_MAX = 24 * 1048576;
+function reconMemoGet(indexAt, key) {
+  if (reconMemo.at !== indexAt) { reconMemo.at = indexAt; reconMemo.map.clear(); reconMemo.bytes = 0; return null; }
+  const e = reconMemo.map.get(key);
+  if (e) { reconMemo.map.delete(key); reconMemo.map.set(key, e); }
+  return e || null;
+}
+function reconMemoPut(indexAt, key, body) {
+  const buf = Buffer.from(body), e = { buf, memo: {} };
+  if (buf.length > RECON_MEMO_MAX / 2) return e;
+  if (reconMemo.at !== indexAt) { reconMemo.at = indexAt; reconMemo.map.clear(); reconMemo.bytes = 0; }
+  reconMemo.map.set(key, e); reconMemo.bytes += buf.length;
+  for (const [k, v] of reconMemo.map) { if (reconMemo.bytes <= RECON_MEMO_MAX) break; reconMemo.map.delete(k); reconMemo.bytes -= v.buf.length; }
+  return e;
 }
 function sendMaybeCompressed(req, res, status, contentType, body, extra = {}, memo = null) {
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));

@@ -708,7 +708,6 @@ FF.pages = FF.pages || {};
       clearTimeout(qt); const v = ev.target.value; warmTags();
       qt = setTimeout(() => { const had = !!S.pick; S.pick = null; S.q = v; S.sugOpen = true; S.sugI = 0; S.show = 60; if (had) drawPanel(); const pos = v.length; drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
     });
-    root.addEventListener('pointerover', (ev) => { if (ev.target.closest && ev.target.closest('#ir-panel')) warmTags(); }, { passive: true });
     root.addEventListener('focusin', (ev) => { if (ev.target.id === 'ir-q') warmTags(); });
     root.addEventListener('keydown', (ev) => {
       if (ev.target.id !== 'ir-q') return;

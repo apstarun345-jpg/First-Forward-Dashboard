@@ -5,7 +5,10 @@
 import { Worker, isMainThread, workerData } from 'node:worker_threads';
 import fs from 'node:fs';
 
-const STALL_MEM_MS = 60e3, STALL_ANY_MS = 120e3, MEM_MB = 470;
+// v3.125.833 — the 120 s 'any stall' rule killed healthy servers on the 0.15-CPU plan (boot work is slow, and a paused
+//   container looks frozen when it resumes): 6 restarts in 22 min on 10 Dec. Now: never in the first 5 min, a stall must be
+//   seen on two checks in a row, and only kill at the memory limit (or a 10-minute freeze).
+const STALL_MEM_MS = 60e3, STALL_ANY_MS = 600e3, MEM_MB = 470, BOOT_GRACE_MS = 300e3;
 
 export function startWatchdog() {
   if (!isMainThread || process.env.WATCHDOG === '0') return null;
@@ -23,10 +26,12 @@ export function startWatchdog() {
 }
 
 if (!isMainThread && workerData && workerData.sab) {
-  const beat = new Float64Array(workerData.sab);
+  const beat = new Float64Array(workerData.sab), born = Date.now();
+  let seen = 0;
   setInterval(() => {
     const stall = Date.now() - beat[0];
-    if (stall < STALL_MEM_MS) return;
+    if (stall < STALL_MEM_MS || Date.now() - born < BOOT_GRACE_MS) { seen = 0; return; }
+    if (++seen < 2) return;   // confirm on the next check: after a container pause the main thread ticks again at once
     const rss = Math.round(process.memoryUsage.rss() / 1048576);
     if (rss >= MEM_MB || stall >= STALL_ANY_MS) {
       try { fs.writeSync(2, `🐕 watchdog: main thread frozen ${Math.round(stall / 1000)}s · rss ${rss} MB — restarting the process\n`); } catch { /* ignore */ }
