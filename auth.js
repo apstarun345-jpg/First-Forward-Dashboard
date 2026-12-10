@@ -339,7 +339,19 @@ window.FF = window.FF || {};
       if (progress) progress.hidden = !anim;
       msgEl.className = 'auth-msg'; msgEl.textContent = '';
       try {
-        const out = await api(mode === 'signup' ? '/api/auth/signup' : '/api/auth/login', 'POST', data);
+        // v3.125.813 — server restart / boot ke dauran login 502/503/504 ya timeout de sakta hai: chupchap dobara try (max ~75 s), user ko "starting" dikhao.
+        let out;
+        for (let tryNo = 0; ; tryNo++) {
+          try { out = await api(mode === 'signup' ? '/api/auth/signup' : '/api/auth/login', 'POST', data); break; }
+          catch (e3) {
+            const st3 = Number(e3 && e3.status) || 0;
+            const transient3 = st3 === 502 || st3 === 503 || st3 === 504 || (!st3 && e3 && (e3.name === 'TypeError' || e3.name === 'AbortError'));
+            if (mode === 'signup' || !transient3 || tryNo >= 3) throw e3;
+            msgEl.className = 'auth-msg'; msgEl.textContent = 'Server is starting up — retrying automatically…';
+            await new Promise((r) => setTimeout(r, 4000 + tryNo * 3000));
+          }
+        }
+        msgEl.textContent = '';
         if (out.pending) {
           btn.disabled = false; btn.classList.remove('busy'); btn.querySelector('.btn-label').textContent = 'Create Account';
           if (progress) progress.hidden = true;
