@@ -290,8 +290,10 @@ FF.pages = FF.pages || {};
         const rid = reportId(), stamp = S.asOn, nm = safeName(S.pick ? S.pick.label : 'Inventory reconciliation');
         const list = pl.list.slice().sort((a, b) => String(a.tl || a.name).localeCompare(String(b.tl || b.name)) || String(a.name).localeCompare(String(b.name)));
         const pivotRows = () => {
-          const rows = list.map((e) => sumRow(rid, e));
-          const tot = [0, 0, 0, 0, 0, 0].map((_, i) => list.reduce((a, e) => a + (e.b[i] || 0), 0));
+          const on = bandSel();   // only the chosen ages are counted, so the pivot total equals the stock table below it
+          const cnt = (e) => [0, 1, 2, 3, 4, 5].map((i) => (on.includes(i) ? e.b[i] || 0 : 0));
+          const rows = list.map((e) => { const x = cnt(e); return [rid, S.asOn, e.ch.toUpperCase(), G_BY[e.g].short, e.direct ? '' : e.tl, e.name, e.id, ...x, x.reduce((a, v) => a + v, 0)]; });
+          const tot = [0, 1, 2, 3, 4, 5].map((i) => rows.reduce((a, r) => a + r[7 + i], 0));
           return [...rows, [rid, S.asOn, '', '', '', 'TOTAL', '', ...tot, tot.reduce((a, x) => a + x, 0)]];
         };
         if (mode === 'pivot') { U.downloadCsv(`${nm} pivot ${stamp}.csv`, SUM_HEAD, pivotRows()); say(`Done ✓ · ${fmt(list.length)} agents`); return; }
