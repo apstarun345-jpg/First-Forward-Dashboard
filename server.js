@@ -13074,8 +13074,10 @@ async function handleApi(req, res, url) {
     }
     return out;
   };
+  /** v3.125.821 — the sheet shows the day the request was APPROVED (when the row is written), not the day it was requested. */
+  const tagSheetWhen = (req) => (req.status === 'approved' || req.status === 'dispatched') ? (req.approvedAt || req.updatedAt || req.at) : req.at;
   const tagSheetFieldValue = (field, x, req, event) => {
-    const d = new Date(req.at || Date.now());
+    const d = new Date(tagSheetWhen(req) || Date.now());
     const ch = x.channel === 'gv' ? 'GV Partner' : 'First Forward';
     switch (field) {
       case 'event': return event || '';
@@ -13902,6 +13904,7 @@ async function handleApi(req, res, url) {
       if (!row) { missing.push(id); continue; }
       const prev = row.status;
       row.status = status; row.updatedAt = now; row.updatedBy = user.username;
+      if (status === 'approved' && prev !== 'approved' && !row.approvedAt) row.approvedAt = now;   // v3.125.821 — the sheet date = the approval (dispatch) date
       updated.push(row);
       // v3.125.621 — re-approval (pending → approved dobara) par sheet marker NAHI hatate: entry pehle ja chuki ho to not again likhte (duplicate band). Marker na ho (kabhi gayi hi nahi) to bhejte hain.
       if (status === 'approved' && prev !== 'approved') toSheet.push(row);
@@ -13993,6 +13996,7 @@ async function handleApi(req, res, url) {
     for (const [k, n] of [['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
     for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
+    if (body.status === 'approved' && prevStatus !== 'approved' && !row.approvedAt) row.approvedAt = row.updatedAt;   // v3.125.821 — the sheet date = the approval (dispatch) date
     // v3.125.624 — status bhi durable save hone ke baad hi reply (max 8 s): deploy/restart beech me aaye to approve wapas pending na ho.
     const durable = await tagSaveDurable();
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
