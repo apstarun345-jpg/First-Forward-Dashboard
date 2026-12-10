@@ -633,7 +633,7 @@ export function asOnDayOf(v, today) {
 /** Non-cumulative band: 0 <30d · 1 30-89 · 2 90-149 · 3 150-179 · 4 ≥180. */
 export const bandOf = (age) => (age >= 180 ? 4 : age >= 150 ? 3 : age >= 90 ? 2 : age >= 30 ? 1 : 0);
 /** 📦 Inventory Reconciliation universe (v3.125.825) = the tags in the StockDataa sheet — nothing else.
- *  FF  → StockDataa rows held by a field agent (master / parked / blank-agent rows are office stock, left out).
+ *  FF  → every StockDataa row (field agents, plus master / office / no-agent stock, flagged `p` in reconFor).
  *  GV  → StockDataa rows whose tag / barcode is ASSIGNED in the GV Tag Assignment sheet (not-assigned and issued GV rows are
  *        not counted); agent / TL = the GV agent, age = StockDataa allocation date.  A tag held on both sides shows in both. */
 export function heldScan(index, ch, fn) {
@@ -641,7 +641,7 @@ export function heldScan(index, ch, fn) {
   if (!c || !index.mapGv) return;
   const gm = index.mapGv, mo = index.mapOpts || {};
   const scan = (f) => { if (typeof c.each === 'function') c.each(f); else (c.raw || []).forEach(f); };
-  if (ch === 'ff') { scan((r) => { if (mapBucketOf(r, gm, mo).ffMapped) fn(r); }); return; }
+  if (ch === 'ff') { scan(fn); return; }   // v3.125.828 — the whole StockDataa sheet (field agents + master / office stock)
   scan((r) => {
     const g = mapBucketOf(r, gm, mo).gvInfo;
     if (!g) return;
@@ -649,7 +649,7 @@ export function heldScan(index, ch, fn) {
     fn([r[0], r[1], r[2], r[3], nm, id, tl, r[7], id || (nm ? `n:${normName(nm)}` : '__none__'), tl ? normName(tl) : '__direct__', r[10]]);
   });
 }
-/** Unique held tags (a tag held by both an FF and a GV agent counts once) per band — for the "All" total. */
+/** Every StockDataa tag once (a tag that a GV agent also holds is not counted twice) per band — the "All" total. */
 export function heldUnique(index, asOn) {
   const b = [0, 0, 0, 0, 0, 0];
   const c = index && index.ff;
@@ -657,8 +657,6 @@ export function heldUnique(index, asOn) {
   const shift = index.today - asOnDayOf(asOn, index.today);
   const scan = (f) => { if (typeof c.each === 'function') c.each(f); else (c.raw || []).forEach(f); };
   scan((r) => {
-    const m = mapBucketOf(r, index.mapGv, index.mapOpts || {});
-    if (!m.ffMapped && !m.gvInfo) return;
     let age = r[7];
     if (age !== null && shift) { age -= shift; if (age < 0) return; }
     b[age === null ? 5 : bandOf(age)]++;

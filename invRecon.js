@@ -25,7 +25,8 @@ FF.pages = FF.pages || {};
     { k: 'gvd', ch: 'gv', direct: true, label: 'GV · Direct agents', short: 'GV Direct', file: 'GV Direct' },
     { k: 'gvt', ch: 'gv', direct: false, label: 'GV · TL teams', short: 'GV TL team', file: 'GV TL team' },
     { k: 'ffd', ch: 'ff', direct: true, label: 'FF · Direct agents', short: 'FF Direct', file: 'FF Direct' },
-    { k: 'fft', ch: 'ff', direct: false, label: 'FF · TL teams', short: 'FF TL team', file: 'FF TL team' }
+    { k: 'fft', ch: 'ff', direct: false, label: 'FF · TL teams', short: 'FF TL team', file: 'FF TL team' },
+    { k: 'ffo', ch: 'ff', direct: true, label: 'Office / master stock (no agent)', short: 'Office stock', file: 'FF Office stock' }
   ];
   const G_BY = Object.fromEntries(GROUPS.map((g) => [g.k, g]));
   const norm = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
@@ -112,16 +113,17 @@ FF.pages = FF.pages || {};
   // ---------------------------------------------------------------- data ----
   /** server rows → entities { ch, g (group key), key, name, id, tl, b[0..5] } (office / parked stock left out). */
   function classify(ch, rows) {
-    const list = (rows || []).filter((r) => !r.p).map((r) => ({ ch, key: r.k, name: r.n, id: r.id || '', tl: r.tl || '', b: r.b, direct: !!(FF.config && FF.config.isDirectAgent && FF.config.isDirectAgent({ tlName: r.tl, name: r.n, agentName: r.n, agentId: r.id }, ch)) }));
+    const isDirect = (r) => !!(FF.config && FF.config.isDirectAgent && FF.config.isDirectAgent({ tlName: r.tl, name: r.n, agentName: r.n, agentId: r.id }, ch));
+    const list = (rows || []).map((r) => ({ ch, key: r.k, raw: r.n, name: r.n || (r.p ? 'No agent (master / BC stock)' : ''), id: r.id || '', tl: r.p ? '' : (r.tl || ''), b: r.b, off: !!r.p, direct: r.p ? true : isDirect(r) }));
     const tlNames = new Set();   // a name that is somebody else's TL is a TL, not a direct agent
-    list.forEach((p) => { if (!p.direct && p.tl && norm(p.tl) !== norm(p.name)) tlNames.add(norm(p.tl)); });
-    list.forEach((p) => { if (p.direct && tlNames.has(norm(p.name))) { p.direct = false; p.tl = p.name; } });
-    list.forEach((p) => { p.g = (ch === 'gv' ? 'gv' : 'ff') + (p.direct ? 'd' : 't'); p.total = p.b.reduce((a, x) => a + x, 0); });
+    list.forEach((p) => { if (!p.off && !p.direct && p.tl && norm(p.tl) !== norm(p.name)) tlNames.add(norm(p.tl)); });
+    list.forEach((p) => { if (!p.off && p.direct && tlNames.has(norm(p.name))) { p.direct = false; p.tl = p.name; } });
+    list.forEach((p) => { p.g = p.off ? 'ffo' : (ch === 'gv' ? 'gv' : 'ff') + (p.direct ? 'd' : 't'); p.total = p.b.reduce((a, x) => a + x, 0); });
     return list;
   }
 
   async function render(root) {
-    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true }, bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: false, data: null, today: istToday(), at: '' };
+    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: false, data: null, today: istToday(), at: '' };
     root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
       <div class="ir-hero-a"><label class="ir-asof">As on <input type="date" id="ir-asof" value="${S.asOn}" max="${S.asOn}"></label><button type="button" class="btn" id="ir-today">Today</button><button type="button" class="btn" id="ir-refresh">↻ Refresh</button></div></div>
       <div id="ir-body">${U.spinner('Reading stock age…')}</div>`;
@@ -144,22 +146,22 @@ FF.pages = FF.pages || {};
       return [...m.values()].map((o) => ({ ...o, total: o.b.reduce((a, x) => a + x, 0) }));
     };
     const tableRows = () => {
-      let list = ents().filter(segOk);
+      let list = S.pick ? pickList() : ents().filter(segOk);
       if (S.view === 'tl') list = tlRows(list);
       const q = S.q.trim().toLowerCase();
-      if (q) list = list.filter((e) => `${e.name} ${e.id} ${e.tl}`.toLowerCase().includes(q));
+      if (q && !S.pick) list = list.filter((e) => `${e.name} ${e.id} ${e.tl}`.toLowerCase().includes(q));
       list = list.filter((e) => (S.onlyStock ? e.total > 0 : true) && selSum(e.b) >= S.min && (S.min === 0 ? true : selSum(e.b) > 0));
       return list.sort((a, b) => (S.sort === 'name' ? String(a.name).localeCompare(b.name) : (S.sort === 't' ? b.total - a.total : (b.b[S.sort] || 0) - (a.b[S.sort] || 0)) || b.total - a.total));
     };
 
     // ---- draw ----
     function drawShell() {
-      body.innerHTML = `<div class="ir-note" id="ir-note"></div><div class="ir-tabs" id="ir-tabs"></div><div class="ir-kpis" id="ir-kpis"></div><div class="ir-find" id="ir-find"></div>
+      body.innerHTML = `<div class="ir-note" id="ir-note"></div><div class="ir-tabs" id="ir-tabs"></div><div class="ir-kpis" id="ir-kpis"></div>
         <div class="ir-main"><div class="ir-card ir-tcard"><div id="ir-table"></div></div><div class="ir-card ir-dl" id="ir-panel"></div></div>
         <div class="ir-card ir-cmp" id="ir-cmp"></div>`;
       drawAll();
     }
-    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawFind(); drawTable(); drawPanel(); drawCmp(); }
+    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawTable(); drawPanel(); drawCmp(); }
     function drawNote() {
       const el = U.$('#ir-note', root); if (!el) return;
       const past = S.asOn < S.today;
@@ -179,9 +181,9 @@ FF.pages = FF.pages || {};
       const U2 = S.seg === 'all' && S.uniq && S.uniq.length === 6 ? S.uniq : null;   // a tag held by both an FF and a GV agent counts once
       const sum = (i) => (U2 ? U2[i] : list.reduce((a, e) => a + e.b[i], 0)), unk = U2 ? U2[5] : list.reduce((a, e) => a + e.b[5], 0);
       const all = U2 ? U2.reduce((a, x) => a + x, 0) : list.reduce((a, e) => a + e.total, 0);
-      const holders = list.filter((e) => e.total > 0).length;
+      const holders = list.filter((e) => e.total > 0 && !e.off).length;
       const pc = (n) => (all ? Math.round((n * 100) / all) : 0);
-      el.innerHTML = `<div class="ir-kpi"><small>Total tags in stock</small><b>${fmt(all)}</b><em>${fmt(holders)} agents hold stock${unk ? ` · ${fmt(unk)} with no date` : ''}</em><em class="ir-src">StockDataa tags only${S.seg === 'all' ? ' · a tag held by FF and GV counts once' : ''}</em></div>`
+      el.innerHTML = `<div class="ir-kpi"><small>Total tags in stock</small><b>${fmt(all)}</b><em>${fmt(holders)} agents hold stock${unk ? ` · ${fmt(unk)} with no date` : ''}</em><em class="ir-src">${S.seg === 'all' ? 'every StockDataa tag, counted once' : 'StockDataa tags'}</em></div>`
         + BANDS.slice(1).map((b) => `<div class="ir-kpi"><small>${esc(b.long)}</small><b style="color:${b.c}">${fmt(sum(b.i))}</b><em>${pc(sum(b.i))}% of stock</em></div>`).join('');
     }
     function drawTable() {
@@ -191,7 +193,7 @@ FF.pages = FF.pages || {};
       const chips = BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.l)}</button>`).join('');
       el.innerHTML = `<div class="ir-ch"><b>${isTl ? 'TL-wise stock' : 'Agent-wise stock'}</b><div class="ir-tools">
           <span class="ir-seg"><button type="button" class="${isTl ? '' : 'on'}" data-view="agent">Agents</button><button type="button" class="${isTl ? 'on' : ''}" data-view="tl">TLs</button></span>
-          <input type="search" id="ir-q" placeholder="Name, ID or TL" value="${esc(S.q)}" aria-label="Search agents">
+          <div class="ir-qw"><input type="search" id="ir-q" autocomplete="off" placeholder="Search TL, agent or ID" value="${esc(S.q)}" aria-label="Search TL or agent" role="combobox" aria-expanded="${S.sugOpen && S.sug.length ? 'true' : 'false'}" aria-controls="ir-sug">${sugHtml()}</div>
           <select id="ir-min" aria-label="Minimum tags">${[0, 5, 10, 20, 50, 100].map((n) => `<option value="${n}" ${S.min === n ? 'selected' : ''}>${n ? `Min ${n} tags` : 'Any number'}</option>`).join('')}</select></div></div>
         <div class="ir-chips"><span>Tag age</span>${chips}<em>${fmt(rows.length)} ${isTl ? 'TLs' : 'agents'}</em></div>
         <div class="ir-scroll"><table class="ir-t"><thead><tr>${isTl ? '' : '<th class="c"><input type="checkbox" id="ir-all" aria-label="Tick all shown"></th>'}<th><button type="button" data-sort="name" class="${S.sort === 'name' ? 'on' : ''}">${isTl ? 'TL' : 'Agent'}</button></th><th>${isTl ? 'Agents' : 'TL'}</th>${th(0, '&lt; 1 m')}${th(1, '1–3 m')}${th(2, '3–5 m')}${th(3, '5–6 m')}${th(4, '6 m +')}${th('t', 'Total')}<th>Age mix</th><th></th></tr></thead><tbody>${shown.length ? shown.map((e, i) => {
@@ -202,7 +204,50 @@ FF.pages = FF.pages || {};
         <div class="ir-cf"><span>${isTl ? '' : `${fmt(S.ticked.size)} ticked`}</span><span>${rows.length > shown.length ? `<button type="button" class="btn small" data-more="1">Show ${fmt(Math.min(60, rows.length - shown.length))} more</button>` : ''}</span>${!isTl && S.ticked.size ? '<button type="button" class="btn small" data-dlticked="1">⬇ Download ticked</button>' : '<span></span>'}</div>`;
       el._rows = shown;
     }
+    // ---- search suggestions + picked TL / agent ----
+    const hl = (t, q) => { const s = String(t || ''), i = q ? s.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(s) : `${esc(s.slice(0, i))}<mark>${esc(s.slice(i, i + q.length))}</mark>${esc(s.slice(i + q.length))}`; };
+    function buildSug() {
+      const q = S.q.trim().toLowerCase();
+      if (S.pick || q.length < 2) return [];
+      const all = ents().filter((e) => e.g !== 'ffo');
+      const tls = new Map();
+      all.forEach((e) => { const nm = e.tl || (e.direct ? '' : e.name); if (!nm || !nm.toLowerCase().includes(q)) return; const k = `${e.ch}|${norm(nm)}`; if (!tls.has(k)) tls.set(k, { type: 'tl', ch: e.ch, name: nm, tl: norm(nm), n: 0, tags: 0 }); });
+      all.forEach((e) => { const nm = e.tl || (e.direct ? '' : e.name); const o = nm && tls.get(`${e.ch}|${norm(nm)}`); if (o) { o.n++; o.tags += selSum(e.b); } });
+      const ags = all.filter((e) => `${e.name} ${e.id}`.toLowerCase().includes(q)).sort((a, b) => b.total - a.total).slice(0, 8)
+        .map((e) => ({ type: 'ag', ch: e.ch, key: e.key, name: e.name, id: e.id, tlName: e.direct ? 'Direct' : e.tl, tags: selSum(e.b) }));
+      return [...[...tls.values()].sort((a, b) => b.tags - a.tags).slice(0, 6), ...ags];
+    }
+    function sugHtml() {
+      S.sug = S.sugOpen ? buildSug() : [];
+      if (!S.sug.length) return '';
+      const q = S.q.trim().toLowerCase();
+      let last = '';
+      return `<div class="ir-sug" id="ir-sug" role="listbox">${S.sug.map((s, i) => {
+        const hd = s.type !== last ? `<div class="ir-sg-h">${s.type === 'tl' ? 'Team leaders' : 'Agents'}</div>` : ''; last = s.type;
+        const left = s.type === 'tl' ? `<b>${hl(s.name, q)}</b><i class="ir-b ${s.ch}">TL · ${s.ch.toUpperCase()}</i>` : `<b>${hl(s.name, q)}</b><small>${hl(s.id, q)}${s.tlName ? ` · ${esc(s.tlName)}` : ''}</small>`;
+        const right = s.type === 'tl' ? `${fmt(s.n)} agents · ${fmt(s.tags)} tags` : `${fmt(s.tags)} tags`;
+        return `${hd}<button type="button" role="option" class="ir-sg ${i === S.sugI ? 'on' : ''}" data-pick="${i}"><span class="ir-sg-l">${left}</span><span class="ir-sg-r">${right}</span></button>`;
+      }).join('')}<div class="ir-sg-f">↑ ↓ to move · Enter to pick · Esc to close</div></div>`;
+    }
+    function pickList() {
+      const p = S.pick; if (!p) return [];
+      if (p.type === 'tl') return ents().filter((e) => e.ch === p.ch && e.g !== 'ffo' && norm(e.tl || (e.direct ? '' : e.name)) === p.tl);
+      return ents().filter((e) => e.ch === p.ch && e.key === p.key);
+    }
+    function doPick(i) {
+      const s = S.sug[i]; if (!s) return;
+      S.pick = s.type === 'tl' ? { type: 'tl', ch: s.ch, tl: s.tl, label: s.name } : { type: 'ag', ch: s.ch, key: s.key, label: s.name };
+      S.q = s.name; S.sugOpen = false; S.show = 60;
+      drawTable(); drawPanel(); warmTags();
+    }
+    function clearPick() { S.pick = null; S.q = ''; S.sugOpen = false; S.show = 60; drawTable(); drawPanel(); }
+
+    // ---- download centre ----
     function planOf() {
+      if (S.pick) {
+        const list = pickList().filter((e) => (S.onlyStock ? selSum(e.b) > 0 : true));
+        return { sel: GROUPS.filter((g) => list.some((e) => e.g === g.k)), list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount: 1 };
+      }
       const sel = GROUPS.filter((g) => S.grp[g.k]);
       const list = ents().filter((e) => S.grp[e.g] && (!S.onlyStock || selSum(e.b) > 0));
       const tlCount = sel.reduce((a, g) => a + (g.direct ? 1 : new Set(list.filter((e) => e.g === g.k).map((e) => norm(e.tl || e.name))).size), 0);
@@ -211,69 +256,69 @@ FF.pages = FF.pages || {};
     function drawPanel() {
       const el = U.$('#ir-panel', root); if (!el) return;
       const pl = planOf(), n = pl.sel.length;
-      const packs = [['one', 'One ZIP', `1 ZIP · one CSV per selected group (${n})`], ['sep', 'Separate ZIPs', `${n} ZIPs · one for each selected group`], ['tl', 'One CSV per TL', `1 ZIP · ${pl.tlCount} CSVs, one for each TL / direct group`]];
-      const files = S.pack === 'one' ? '1 ZIP' : S.pack === 'sep' ? `${n} ZIPs` : `1 ZIP · ${pl.tlCount} CSVs`;
-      el.innerHTML = `<div class="ir-ch"><div><b>Download centre</b><small>Pick what you need, then download</small></div></div><div class="ir-pb">
-        <h4>1 · Who</h4>${GROUPS.map((g) => `<button type="button" class="ir-opt ${S.grp[g.k] ? 'on' : ''}" data-grp="${g.k}"><i>${S.grp[g.k] ? '✓' : ''}</i><span>${esc(g.label)}</span><b>${fmt(ents().filter((e) => e.g === g.k).length)}</b></button>`).join('')}
-        <h4>2 · Tag age</h4><div class="ir-chips2">${BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.long)}</button>`).join('')}</div>
-        <h4>3 · Pack as</h4>${packs.map((p) => `<button type="button" class="ir-opt col ${S.pack === p[0] ? 'on' : ''}" data-pack="${p[0]}"><b>${p[1]}</b><span>${esc(p[2])}</span></button>`).join('')}
-        <h4>4 · Extras</h4><label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>
+      const packs = S.pick
+        ? [['all', 'All tags · one CSV', 'every tag, agent in a column'], ['agents', 'Agent-wise · ZIP', `${fmt(pl.agents)} CSVs, one per agent`], ['pivot', 'Pivot only · CSV', 'tag count per agent by age'], ['both', 'Pivot + stock · one CSV', 'pivot table, then barcode-wise stock', true]]
+        : [['one', 'One ZIP', `1 ZIP · one CSV per selected group (${n})`], ['sep', 'Separate ZIPs', `${n} ZIPs · one for each selected group`], ['tl', 'One CSV per TL', `1 ZIP · ${pl.tlCount} CSVs, one for each TL / direct group`], ['pivot', 'Pivot only · CSV', 'tag count per agent by age'], ['both', 'Pivot + stock · one CSV', 'pivot table, then barcode-wise stock', true]];
+      const cur = S.pick ? S.packSel : S.pack;
+      const isCsv = cur === 'all' || cur === 'pivot' || cur === 'both';
+      const files = isCsv ? '1 CSV' : cur === 'one' ? '1 ZIP' : cur === 'sep' ? `${n} ZIPs` : cur === 'agents' ? `1 ZIP · ${fmt(pl.agents)} CSVs` : `1 ZIP · ${pl.tlCount} CSVs`;
+      const who = S.pick
+        ? `<h4>1 · Selected</h4><div class="ir-pickc"><span><b>${S.pick.type === 'tl' ? 'TL' : 'Agent'}: ${esc(S.pick.label)}</b> · ${esc(S.pick.ch.toUpperCase())}<small>${fmt(pl.agents)} agents · ${fmt(pl.tags)} tags in the chosen ages</small></span><button type="button" class="btn small" data-clearpick="1" aria-label="Clear selection">✕ Clear</button></div>`
+        : `<h4>1 · Who</h4>${GROUPS.map((g) => `<button type="button" class="ir-opt ${S.grp[g.k] ? 'on' : ''}" data-grp="${g.k}"><i>${S.grp[g.k] ? '✓' : ''}</i><span>${esc(g.label)}</span><b>${fmt(ents().filter((e) => e.g === g.k).length)}</b></button>`).join('')}`;
+      const extras = S.pick || cur === 'pivot' || cur === 'both'
+        ? `<h4>4 · Extras</h4><label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>`
+        : `<h4>4 · Extras</h4><label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>
         <label><input type="checkbox" id="ir-x-tags" ${S.tagList ? 'checked' : ''}> Tag-wise list (tag ID, barcode, allocation date, age) — untick for counts only</label>
-        <label><input type="checkbox" id="ir-x-sum" ${S.summary ? 'checked' : ''}> Add summary.csv with totals per agent / TL</label></div>
+        <label><input type="checkbox" id="ir-x-sum" ${S.summary ? 'checked' : ''}> Add summary.csv with totals per agent / TL</label>`;
+      el.innerHTML = `<div class="ir-ch"><div><b>Download centre</b><small>Pick what you need, then download</small></div></div><div class="ir-pb">
+        ${who}
+        <h4>2 · Tag age</h4><div class="ir-chips2">${BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.long)}</button>`).join('')}</div>
+        <h4>3 · Pack as</h4>${packs.map((p) => `<button type="button" class="ir-opt col ${cur === p[0] ? 'on' : ''}" data-pack="${p[0]}"><b>${p[1]}${p[3] ? ' <em class="ir-new">NEW</em>' : ''}</b><span>${esc(p[2])}</span></button>`).join('')}
+        ${extras}</div>
         <div class="ir-df"><div><b>${fmt(pl.agents)}</b> agents · <b>${fmt(pl.tags)}</b> tags · <b>${files}</b></div><small>As on ${esc(prettyDate(S.asOn))}</small>
-        <button type="button" class="btn primary" id="ir-go" ${n && bandSel().length && pl.agents ? '' : 'disabled'}>⬇ Download ZIP</button><div class="ir-st" id="ir-st"></div></div>`;
+        <button type="button" class="btn primary" id="ir-go" ${n && bandSel().length && pl.agents ? '' : 'disabled'}>⬇ Download ${isCsv ? 'CSV' : 'ZIP'}</button><div class="ir-st" id="ir-st"></div></div>`;
     }
-
-    // ---- search → download (TL / agent name typed in the search box) ----
-    const findList = () => {
-      const q = S.q.trim().toLowerCase();
-      if (!q) return [];
-      return ents().filter(segOk).filter((e) => `${e.name} ${e.id} ${e.tl}`.toLowerCase().includes(q) && (S.onlyStock ? selSum(e.b) > 0 : true));
-    };
-    function drawFind() {
-      const el = U.$('#ir-find', root); if (!el) return;
-      const list = findList();
-      if (!S.q.trim() || !list.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
-      el.style.display = '';
-      const tags = list.reduce((a, e) => a + selSum(e.b), 0);
-      const tls = new Set(list.map((e) => norm(e.tl || e.name))).size;
-      el.innerHTML = `<div class="ir-find-h"><b>🔎 “${esc(S.q.trim())}”</b><span>${fmt(list.length)} agents · ${fmt(tags)} tags in the chosen ages${tls > 1 ? ` · ${fmt(tls)} TLs` : ''}</span></div>
-        <div class="ir-find-b"><button type="button" class="btn" data-find="one">⬇ All tags in one CSV</button><button type="button" class="btn" data-find="agents">⬇ Agent-wise CSVs (ZIP)</button><button type="button" class="btn" data-find="pivot">⬇ Pivot — tag count per agent</button><button type="button" class="btn primary" data-find="pack">⬇ Complete pack (ZIP)</button></div><small class="ir-fst" id="ir-fst"></small>`;
-    }
-    async function downloadFind(mode, btn) {
-      const list = findList(); if (!list.length) return;
-      const st = U.$('#ir-fst', root) || { textContent: '' };
+    const csvLine = (arr) => arr.map(csvCell).join(',');
+    /** Pivot (tag count per agent by age) and / or stock list — as ONE csv with two separate tables, or one csv / one zip. */
+    async function downloadSpecial(btn) {
+      const st = U.$('#ir-st', root) || { textContent: '' };
+      const say = (t) => { st.textContent = t; };
+      const pl = planOf(); if (!pl.list.length) { U.toast('Nothing to download for these filters.', 'warn'); return; }
+      const mode = S.pick ? S.packSel : S.pack;
       U.setButtonBusy(btn, true, 'Preparing…');
       try {
-        const rid = reportId(), stamp = S.asOn, nm = safeName(S.q.trim());
-        const sorted = list.slice().sort((a, b) => String(a.tl || a.name).localeCompare(String(b.tl || b.name)) || String(a.name).localeCompare(String(b.name)));
+        const rid = reportId(), stamp = S.asOn, nm = safeName(S.pick ? S.pick.label : 'Inventory reconciliation');
+        const list = pl.list.slice().sort((a, b) => String(a.tl || a.name).localeCompare(String(b.tl || b.name)) || String(a.name).localeCompare(String(b.name)));
         const pivotRows = () => {
-          const rows = sorted.map((e) => sumRow(rid, e));
-          const tot = [0, 0, 0, 0, 0, 0].map((_, i) => sorted.reduce((a, e) => a + (e.b[i] || 0), 0));
+          const rows = list.map((e) => sumRow(rid, e));
+          const tot = [0, 0, 0, 0, 0, 0].map((_, i) => list.reduce((a, e) => a + (e.b[i] || 0), 0));
           return [...rows, [rid, S.asOn, '', '', '', 'TOTAL', '', ...tot, tot.reduce((a, x) => a + x, 0)]];
         };
-        if (mode === 'pivot') { U.downloadCsv(`${nm} pivot ${stamp}.csv`, SUM_HEAD, pivotRows()); st.textContent = `Done ✓ · ${fmt(sorted.length)} agents`; return; }
-        st.textContent = 'Reading tags…';
-        const tagRows = await tagRowsFor(sorted, rid, (t) => { st.textContent = t; });
-        if (mode === 'one') { U.downloadCsv(`${nm} tags ${stamp}.csv`, TAG_HEAD, tagRows.map((t) => t.row)); st.textContent = `Done ✓ · ${fmt(tagRows.length)} tags`; return; }
-        st.textContent = 'Packing…';
-        const files = [], used = new Set();
-        const by = new Map();
+        if (mode === 'pivot') { U.downloadCsv(`${nm} pivot ${stamp}.csv`, SUM_HEAD, pivotRows()); say(`Done ✓ · ${fmt(list.length)} agents`); return; }
+        say('Reading tags…');
+        const tagRows = await tagRowsFor(list, rid, say);
+        if (mode === 'all') { U.downloadCsv(`${nm} tags ${stamp}.csv`, TAG_HEAD, tagRows.map((t) => t.row)); say(`Done ✓ · ${fmt(tagRows.length)} tags`); return; }
+        if (mode === 'both') {
+          say('Packing…');
+          const text = '﻿' + [csvLine(['PIVOT — tag count per agent']), csvLine(SUM_HEAD), ...pivotRows().map(csvLine), '', csvLine(['STOCK — tag and barcode wise']), csvLine(TAG_HEAD), ...tagRows.map((t) => csvLine(t.row))].join('\r\n');
+          U.downloadBlob(`${nm} pivot+stock ${stamp}.csv`, new Blob([text], { type: 'text/csv;charset=utf-8' }));
+          say(`Done ✓ · pivot of ${fmt(list.length)} agents + ${fmt(tagRows.length)} tags · ${rid}`); return;
+        }
+        // 'agents' — one CSV per agent in a ZIP
+        say('Packing…');
+        const files = [], used = new Set(), by = new Map();
         tagRows.forEach((t) => { const k = t.e.ch + '|' + t.e.key; (by.get(k) || by.set(k, []).get(k)).push(t.row); });
-        sorted.forEach((e) => {
+        list.forEach((e) => {
           const rs = by.get(e.ch + '|' + e.key); if (!rs || !rs.length) return;
-          let f = `${mode === 'pack' ? 'Agent-wise/' : ''}${safeName(`${e.name} ${e.id || ''} ${e.ch.toUpperCase()}`)}`, n = f, i = 2;
+          const f = safeName(`${e.name} ${e.id || ''} ${e.ch.toUpperCase()}`); let n = f, i = 2;
           while (used.has(n)) n = `${f} ${i++}`;
           used.add(n); files.push({ name: `${n}.csv`, text: csvText(TAG_HEAD, rs) });
         });
-        if (mode === 'pack') {
-          files.unshift({ name: `All tags.csv`, text: csvText(TAG_HEAD, tagRows.map((t) => t.row)) });
-          files.unshift({ name: `Pivot - tag count per agent.csv`, text: csvText(SUM_HEAD, pivotRows()) });
-        }
-        files.push({ name: '_report-info.txt', text: [`Inventory Reconciliation`, `Report ID : ${rid}`, `Search    : ${S.q.trim()}`, `As on date : ${S.asOn}`, `Tag age   : ${bandSel().map((i) => BANDS[i].long).join(', ')}`, `Agents    : ${sorted.length} · Tags: ${tagRows.length}`, `Source    : StockDataa tags (FF = agent holding the tag, GV = tag assigned in GV Tag Assignment)`].join('\r\n') });
-        U.downloadBlob(`${nm} ${mode === 'pack' ? 'complete pack' : 'agent-wise'} ${stamp}.zip`, await makeZip(files));
-        st.textContent = `Done ✓ · ${fmt(files.length - 1)} files · ${rid}`;
-      } catch (err) { st.textContent = ''; U.toast(String((err && err.message) || err), 'error'); }
+        files.unshift({ name: 'Pivot - tag count per agent.csv', text: csvText(SUM_HEAD, pivotRows()) });
+        files.push({ name: '_report-info.txt', text: [`Inventory Reconciliation`, `Report ID : ${rid}`, `Selection : ${S.pick ? S.pick.label : 'all'}`, `As on date : ${S.asOn}`, `Tag age   : ${bandSel().map((i) => BANDS[i].long).join(', ')}`, `Agents    : ${list.length} · Tags: ${tagRows.length}`].join('\r\n') });
+        U.downloadBlob(`${nm} agent-wise ${stamp}.zip`, await makeZip(files));
+        say(`Done ✓ · ${fmt(files.length - 2)} agent CSVs · ${rid}`);
+      } catch (err) { say(''); U.toast(String((err && err.message) || err), 'error'); }
       finally { U.setButtonBusy(btn, false); }
     }
 
@@ -333,7 +378,7 @@ FF.pages = FF.pages || {};
       return rows.filter((r) => bs.has(bandOfAge(r.age)));
     }
     const entKey = (ch, id, name) => `${ch}|${String(id || '').trim()}|${norm(name)}`;
-    function lookup() { const m = new Map(); ents().forEach((e) => m.set(entKey(e.ch, e.id, e.name), e)); return m; }
+    function lookup() { const m = new Map(); ents().forEach((e) => m.set(entKey(e.ch, e.id, e.raw !== undefined ? e.raw : e.name), e)); return m; }
     async function tagRowsFor(entsSel, rid, st) {
       const chs = [...new Set(entsSel.map((e) => e.ch))], look = lookup(), want = new Set(entsSel.map((e) => e.ch + '|' + e.key)), out = [];
       for (const ch of chs) {
@@ -483,15 +528,17 @@ FF.pages = FF.pages || {};
     root.addEventListener('click', async (ev) => {
       const t = ev.target; const q = (s) => t.closest(s);
       let b;
-      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; drawTabs(); drawKpis(); drawFind(); drawTable(); return; }
+      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; drawTabs(); drawKpis(); drawTable(); return; }
       if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
-      if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); drawFind(); return; }
+      if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
       if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
-      if ((b = q('[data-pack]'))) { S.pack = b.dataset.pack; drawPanel(); return; }
+      if ((b = q('[data-pick]'))) { doPick(Number(b.dataset.pick)); return; }
+      if (q('[data-clearpick]')) { clearPick(); return; }
+      if ((b = q('[data-pack]'))) { if (S.pick) S.packSel = b.dataset.pack; else S.pack = b.dataset.pack; drawPanel(); return; }
+      if (S.sugOpen && !q('.ir-qw')) { S.sugOpen = false; drawTable(); }
       if ((b = q('[data-sort]'))) { const v = b.dataset.sort; S.sort = v === 'name' || v === 't' ? v : Number(v); drawTable(); return; }
       if (q('[data-more]')) { S.show += 60; drawTable(); return; }
-      if ((b = q('[data-find]'))) { downloadFind(b.dataset.find, b); return; }
-      if (q('#ir-go')) { download(null); return; }
+      if (q('#ir-go')) { const md = S.pick ? S.packSel : S.pack; if (S.pick || md === 'pivot' || md === 'both') downloadSpecial(U.$('#ir-go', root)); else download(null); return; }
       if (q('[data-dlticked]')) { download(ents().filter((e) => S.ticked.has(e.ch + '|' + e.key))); return; }
       if ((b = q('[data-one]'))) {
         const e = U.$('#ir-table', root)._rows[Number(b.dataset.one)]; if (!e) return;
@@ -522,7 +569,17 @@ FF.pages = FF.pages || {};
     root.addEventListener('input', (ev) => {
       if (ev.target.id !== 'ir-q') return;
       clearTimeout(qt); const v = ev.target.value; warmTags();
-      qt = setTimeout(() => { S.q = v; S.show = 60; const pos = v.length; drawFind(); drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
+      qt = setTimeout(() => { const had = !!S.pick; S.pick = null; S.q = v; S.sugOpen = true; S.sugI = 0; S.show = 60; if (had) drawPanel(); const pos = v.length; drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
+    });
+    root.addEventListener('keydown', (ev) => {
+      if (ev.target.id !== 'ir-q') return;
+      if (ev.key === 'Escape') { if (S.sugOpen) { S.sugOpen = false; drawTable(); const i = U.$('#ir-q', root); if (i) i.focus(); } return; }
+      if (!S.sugOpen || !S.sug.length) return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault(); S.sugI = (S.sugI + (ev.key === 'ArrowDown' ? 1 : S.sug.length - 1)) % S.sug.length;
+        root.querySelectorAll('.ir-sg').forEach((x, i) => x.classList.toggle('on', i === S.sugI));
+        const cur = U.$('.ir-sg.on', root); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+      } else if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(qt); doPick(S.sugI); }
     });
     U.$('#ir-today', root).addEventListener('click', () => { S.asOn = S.today; U.$('#ir-asof', root).value = S.asOn; load(false); });
     U.$('#ir-refresh', root).addEventListener('click', () => load(true));

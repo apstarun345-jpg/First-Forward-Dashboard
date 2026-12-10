@@ -83,8 +83,23 @@
 .ir-hero .ir-hero-t h1, .ir-hero h1 { color: #fff !important; -webkit-text-fill-color: #fff !important; background: none !important; text-shadow: none !important; opacity: 1 !important; font-weight: 800 !important; }
 .ir-hero p { color: #fff !important; -webkit-text-fill-color: #fff !important; }
 .ir-src { display: block; margin-top: 2px; font-size: 11px; color: var(--muted, #64748b); }
-.ir-find { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line, #dbe3ef); background: var(--card, #fff); border-left: 4px solid #0b1d4a; }
-.ir-find-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
-.ir-find-h span { color: var(--muted, #64748b); font-size: 13px; }
-.ir-find-b { display: flex; gap: 8px; flex-wrap: wrap; }
-.ir-fst { display: block; margin-top: 6px; color: var(--muted, #64748b); min-height: 14px; }
+
+/* v3.125.828 — search dropdown (floats above the table, no text overlap) + selection chip + NEW tag */
+.ir-qw { position: relative; }
+.ir-qw input { width: 260px; max-width: 100%; }
+.ir-sug { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: min(440px, 92vw); max-height: 360px; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 36px rgba(15, 23, 42, .18); padding: 6px; }
+.ir-sg-h { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 4px; }
+.ir-sg { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; color: var(--ink); }
+.ir-sg:hover, .ir-sg.on { background: color-mix(in srgb, #2563eb 10%, var(--card)); }
+.ir-sg-l { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; }
+.ir-sg-l b { overflow: hidden; text-overflow: ellipsis; font-weight: 700; flex: 0 1 auto; }
+.ir-sg-l small, .ir-sg-l i { color: var(--muted); font-size: 11.5px; font-style: normal; overflow: hidden; text-overflow: ellipsis; flex: 0 100 auto; }
+.ir-sg-r { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ir-sg mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 1px; }
+.ir-sg-f { font-size: 11px; color: var(--muted); padding: 6px 10px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
+.ir-pickc { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid #0b1d4a; background: color-mix(in srgb, #2563eb 9%, var(--card)); }
+.ir-pickc span { min-width: 0; }
+.ir-pickc b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ir-pickc small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.ir-new { font-style: normal; font-size: 10px; font-weight: 800; background: #16a34a; color: #fff; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+.ir-tcard { overflow: visible; } .ir-tcard > .ir-ch { border-radius: 18px 18px 0 0; } .ir-tcard .ir-scroll { border-radius: 0 0 18px 18px; }
