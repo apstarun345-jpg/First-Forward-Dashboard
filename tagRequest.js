@@ -93,7 +93,7 @@ FF.pages = FF.pages || {};
   function saveDraftNow() {
     try {
       if (!draftHasContent()) { localStorage.removeItem(draftKey()); return; }
-      localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), rows: state.rows, courier: state.courier || '', itemName: state.itemName || '', note: state.note || '' }));
+      localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), rows: state.rows, itemName: state.itemName || '', note: state.note || '' }));
     } catch { /* storage unavailable */ }
   }
   function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 600); }
@@ -104,7 +104,7 @@ FF.pages = FF.pages || {};
       const d = JSON.parse(localStorage.getItem(draftKey()) || 'null');
       if (!d || !Array.isArray(d.rows) || !d.rows.length || Date.now() - Number(d.at || 0) > DRAFT_TTL) return false;
       state.rows = d.rows.map((r) => newRow({ ...r, q: { ...emptyQty(), ...(r.q || {}) } }));
-      if (d.courier) state.courier = d.courier;
+      // 🚚 v3.125.811 — courier is never restored: it stays blank until the employee picks one.
       if (d.itemName) state.itemName = d.itemName;
       if (d.note) state.note = d.note;
       state.draftAt = Number(d.at) || Date.now();
@@ -2493,7 +2493,7 @@ body.colorful .from-hdr { color: #166534; }
           <section class="card tr-ship-card"><div class="card-head"><h3>🚚 Delivery options</h3><div class="card-right dim">Optional</div></div>
             <div class="card-body"><div class="tr-form-extra">
               ${cfg.askCourier === false ? '' : `<label class="field"><span class="dim small">🚚 Courier (optional — printed on the label)</span>
-                <select class="input" data-tr-field="courier"><option value="" ${state.courier ? '' : 'selected'}>🚚 Select courier…</option>${courierOptions().map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(state.courier || '').toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
+                <select class="input" data-tr-field="courier" autocomplete="off"><option value="" ${state.courier ? '' : 'selected'}>🚚 Select courier…</option>${courierOptions().map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(state.courier || '').toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
               ${cfg.askNote === false ? '' : `<label class="field tr-note-field"><span class="dim small">Note (optional — for the admin)</span>
                 <input class="input" data-tr-field="note" value="${esc(state.note)}" placeholder="e.g. urgent — need dispatch tomorrow" maxlength="300"></label>`}
             </div></div></section>
@@ -5717,4 +5717,3 @@ body.colorful .from-hdr { color: #166534; }
     open: (agent) => { if (agent) state.rows = [newRow({ agentId: /^\d+$/.test(String(agent)) ? String(agent) : '', name: /^\d+$/.test(String(agent)) ? '' : String(agent) })]; state.view = 'form'; }
   };
 })(window.FF);
-const COURIER_KEY = 'ff_tr_courier';   // 🚚 pichhla chuna hua courier — dobara type na karna pade

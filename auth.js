@@ -159,6 +159,7 @@ window.FF = window.FF || {};
   function screen(html) {
     let el = U.$('#auth-screen');
     if (!el) { el = U.h('<div id="auth-screen" class="auth-screen pro"></div>'); document.body.appendChild(el); }
+    el.className = 'auth-screen pro' + (/class="lg-shell/.test(html) ? ' lg-on' : '');
     el.innerHTML = html;
     el.hidden = false;
     if (typeof window.__FF_FINISH_BOOT === 'function') window.__FF_FINISH_BOOT(); else { const boot = U.$('#app-boot'); if (boot) boot.remove(); }
@@ -210,51 +211,60 @@ window.FF = window.FF || {};
     </div>`;
   }
 
+  // v3.125.811 — new login look (mockup "Login page mockup"): midnight-blue brand panel + white card.
+  const lgIc = {
+    user: '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    lock: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    eye: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    phone: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+    mail: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+    arrow: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    info: '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
+    shield: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>'
+  };
+  const lgField = (label, icon, input, extra) => `<label class="lg-label"><span>${label}</span><span class="lg-field">${icon}${input}${extra || ''}</span></label>`;
+  function lgBuild() { try { const m = document.querySelector('meta[name="ff-build"]'); return m ? m.content : ''; } catch { return ''; } }
+  function lgSide() {
+    const c = FF.config;
+    const mark = c.logo ? `<img src="${esc(c.logo)}" alt="">` : 'APN';
+    const b = lgBuild();
+    return `<aside class="lg-side">
+      <div class="lg-brand"><span class="lg-mark">${mark}</span><div><b>ApnaPayment</b><small>First Forward &amp; GV Partner</small></div></div>
+      <div class="lg-pitch">
+        <span class="lg-kicker">FASTAG OPERATIONS DASHBOARD</span>
+        <h1>Every tag, every agent,<br>in one place.</h1>
+        <p>Live issuance, stock, payouts and tag requests for the IDFC FIRST Bank FASTag network.</p>
+        <div class="lg-tiles"><div><b>Live</b><small>Issuance feed</small></div><div><b>Stock</b><small>Agent &amp; TL wise</small></div><div><b>Payout</b><small>Monthly payslips</small></div></div>
+      </div>
+      <div class="lg-sec">${lgIc.shield}<span>Secure login · OTP on new device</span>${b ? `<span class="lg-ver">v${esc(b)}</span>` : ''}</div>
+    </aside>`;
+  }
   function formHtml(mode, msg) {
     const c = FF.config;
     const signupOk = c.allowSignup !== false;
-    return `<div class="auth-shell pro-shell login-only-shell">
-      <div class="auth-panel pro-panel">
-        <div class="auth-card pro-card">
-          <div class="auth-brand-sm pro-brand-sm login-app-brand">
-            <b class="login-app-name">${esc(c.appName)}</b>
-          </div>
-          
-          <div class="pro-login-header">
-            <h3>Secure Login</h3>
-            <p>Access your FASTag operations dashboard. Professional, fast, and secure.</p>
-          </div>
-
-          <div class="seg auth-tabs pro-tabs"><button class="seg-btn ${mode === 'login' ? 'on' : ''}" data-mode="login">Login</button>${signupOk ? `<button class="seg-btn ${mode === 'signup' ? 'on' : ''}" data-mode="signup">Create Account</button>` : ''}</div>
-          
-          <form id="auth-form" autocomplete="on" novalidate class="pro-form">
-            ${mode === 'signup' ? `<label class="pro-label"><span>Full Name</span><input name="name" class="input pro-input" required maxlength="80" placeholder="Enter your full name" autocomplete="name"></label>` : ''}
-            <label class="pro-label"><span>${mode === 'signup' ? 'Username' : 'Username / Mobile Number / Email'}</span><input name="username" class="input pro-input" required ${mode === 'signup' ? 'minlength="3" maxlength="60"' : 'minlength="2" maxlength="120"'} placeholder="${mode === 'signup' ? 'Choose a username' : 'Enter username, mobile number or email'}" autocapitalize="none" autocomplete="username" ${mode !== 'signup' ? 'inputmode="text"' : ''}></label>
-            ${mode === 'signup' ? `<div class="two"><label class="pro-label"><span>Mobile Number</span><input name="mobile" class="input pro-input" inputmode="tel" placeholder="Enter mobile number" autocomplete="tel"></label><label class="pro-label"><span>Email Address</span><input name="email" class="input pro-input" type="email" placeholder="Enter email address" autocomplete="email"></label></div>` : '<div class="pro-hint">💡 You can login with username, mobile number or email + password</div>'}
-            <label class="pro-label"><span>Password</span><span class="pw-wrap"><input name="password" class="input pro-input" type="password" required minlength="6" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" placeholder="Enter password (min 6 characters)"><button type="button" class="pw-eye" data-eye title="Show / Hide password">👁</button></span></label>
-            <div class="auth-row pro-row">
-              <label class="check small"><input type="checkbox" id="auth-remember" checked> <span>Remember me</span></label>
-              <button type="button" class="link-btn pro-link" id="auth-forgot">Forgot password?</button>
+    const su = mode === 'signup';
+    return `<div class="lg-shell">
+      ${lgSide()}
+      <div class="lg-main">
+        <div class="lg-card">
+          <div class="lg-head"><h2>${su ? 'Create account' : 'Welcome back'}</h2><span>${su ? 'Access starts after admin approval' : 'Sign in to your account'}</span></div>
+          ${signupOk ? `<div class="lg-tabs" role="tablist"><button type="button" role="tab" aria-selected="${!su}" class="${su ? '' : 'on'}" data-mode="login">Login</button><button type="button" role="tab" aria-selected="${su}" class="${su ? 'on' : ''}" data-mode="signup">Create account</button></div>` : ''}
+          <form id="auth-form" autocomplete="on" novalidate class="lg-form">
+            ${su ? lgField('Full name', lgIc.user, '<input name="name" required maxlength="80" placeholder="Your full name" autocomplete="name">') : ''}
+            ${lgField(su ? 'Username' : 'Username / Mobile / Email', lgIc.user, `<input name="username" required ${su ? 'minlength="3" maxlength="60"' : 'minlength="2" maxlength="120"'} placeholder="${su ? 'Choose a username' : 'Username, mobile or email'}" autocapitalize="none" autocomplete="username">`)}
+            ${su ? `<div class="lg-two">${lgField('Mobile', lgIc.phone, '<input name="mobile" inputmode="tel" placeholder="Mobile number" autocomplete="tel">')}${lgField('Email', lgIc.mail, '<input name="email" type="email" placeholder="Email address" autocomplete="email">')}</div>` : ''}
+            ${lgField('Password', lgIc.lock, `<input name="password" type="password" required minlength="6" autocomplete="${su ? 'new-password' : 'current-password'}" placeholder="Password (min 6 characters)">`, `<button type="button" class="lg-eye" data-eye aria-label="Show password">${lgIc.eye}</button>`)}
+            <div class="lg-row">
+              <label class="lg-check"><input type="checkbox" id="auth-remember" checked><span>Remember me</span></label>
+              <button type="button" class="lg-link" id="auth-forgot">Forgot password?</button>
             </div>
             <div id="auth-msg" class="auth-msg ${msg && msg.kind ? msg.kind : ''}">${msg ? esc(msg.text) : ''}</div>
-            <button class="btn primary big auth-submit pro-submit" type="submit"><span class="btn-label">${mode === 'signup' ? 'Create Account' : 'Login to Dashboard'}</span></button>
+            <button class="lg-submit" type="submit"><span class="btn-label">${su ? 'Create Account' : 'Login to Dashboard'}</span>${lgIc.arrow}</button>
             <div class="auth-progress" id="auth-progress" hidden><div class="auth-progress-bar"></div></div>
-            
-            <div class="pro-info-box">
-              <b>Dashboard Capabilities:</b>
-              <ul>
-                <li>📊 <b>Issuance Tracking</b> — Daily, MTD, projected, VC4 vs Commercial</li>
-                <li>📦 <b>Inventory Management</b> — Stock in field, days cover, dispatch priority</li>
-                <li>🏆 <b>Performance Analytics</b> — Agent & TL rankings, growth trends</li>
-                <li>🏷️ <b>Date-wise Reports</b> — GV & FF Tag Issued detailed view</li>
-                <li>⚡ <b>Fast & Secure</b> — Background sync, PWA installable, location tracking</li>
-              </ul>
-            </div>
-
-            <p class="dim small pro-note">${mode === 'signup' ? 'New account requires admin approval. You will receive access after verification.' : 'Need access? Contact your administrator for account creation and permissions.'}</p>
+            <div class="lg-note">${lgIc.info}<span>${su ? 'An admin reviews every new account before it can sign in.' : 'Signing in from a new device or IP sends a 6-digit OTP to your email.'}</span></div>
           </form>
         </div>
-        <p class="auth-foot dim small pro-foot">© 2026 ${esc(c.footerText || c.appName || c.brand || 'First Forward Dashboard')} • <strong class="developer-credit">Designed &amp; Developed by Tarun Kumawat</strong><br><span>${esc(c.brand || '')} • Live data from Google Sheets • Secure &amp; Enterprise Ready${state.settings && state.settings.updatedAt ? ` • Updated ${U.timeLabel(new Date(state.settings.updatedAt).getTime())}` : ''}</span></p>
+        <p class="lg-foot">© 2026 ${esc(c.footerText || c.appName || c.brand || 'First Forward Dashboard')} · Designed &amp; Developed by Tarun Kumawat</p>
       </div>
     </div>`;
   }
@@ -288,6 +298,21 @@ window.FF = window.FF || {};
     </div>`;
   }
 
+  // Login done → open the workspace now. If the app shell throws or paints nothing in 12 s, reload once
+  //   (the session cookie is already set, so the reload lands on Home — never back on the login page).
+  function afterLogin(first) {
+    try { const p = FF.app && FF.app.onLogin && FF.app.onLogin(first); if (p && p.catch) p.catch((e) => { console.warn('onLogin', e); safeReload(); }); }
+    catch (e) { console.warn('onLogin', e); safeReload(); return; }
+    setTimeout(() => {
+      const main = document.getElementById('main');
+      const authOpen = document.body.classList.contains('auth-open');
+      if (state.user && !authOpen && main && !main.innerHTML.trim()) safeReload();
+    }, 12000);
+  }
+  function safeReload() {
+    try { const t = Number(sessionStorage.getItem('ff_login_reload') || 0); if (Date.now() - t < 60000) return; sessionStorage.setItem('ff_login_reload', String(Date.now())); } catch { /* ignore */ }
+    location.reload();
+  }
   function showLogin(mode, msg) {
     const el = screen(formHtml(mode || 'login', msg));
     el.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => showLogin(b.dataset.mode)));
@@ -321,13 +346,15 @@ window.FF = window.FF || {};
           showLogin('login', { kind: 'ok', text: out.message || 'Account created — waiting for admin approval.' });
           return;
         }
-        state.user = out.user; state.permissions = out.permissions || state.permissions; applySettings(out.settings);
+        state.user = out.user; state.permissions = out.permissions || state.permissions; loginAt = Date.now();
+        try { applySettings(out.settings); } catch (e2) { console.warn('settings after login', e2); }
+        try { localStorage.setItem('ff_me_cache_v1', JSON.stringify({ at: Date.now(), me: { user: out.user, permissions: out.permissions, settings: out.settings } })); } catch { /* quota */ }
         try {
           if (U.$('#auth-remember', el) && U.$('#auth-remember', el).checked) localStorage.setItem('ff_user', data.username || '');
           else localStorage.removeItem('ff_user');
         } catch { /* username hint is optional; never block a successful login */ }
         hideScreen();
-        FF.app && FF.app.onLogin && FF.app.onLogin(out.first);
+        afterLogin(out.first);
         welcomeToast(state.user, out.first);
         try { dispatchEvent(new CustomEvent('ff-login', { detail: { first: !!out.first, user: state.user } })); } catch { /* non-browser */ }
       } catch (err) {
@@ -347,16 +374,21 @@ window.FF = window.FF || {};
   // 📱 OTP screen — code email par aata hai; sahi ho to wahi login success path chalte hai.
   function showOtp(data, msg) {
     const ticket = String(data.ticket || '');
-    const el = screen(`<div class="auth-card pro-card" style="max-width:430px">
-      <div class="auth-head">${logoHtml('lg')}<div><div class="auth-title">🔐 Verification code</div>
-      <div class="auth-sub">${esc(data.hint || 'A 6-digit code was sent to the email')}</div></div></div>
-      <div class="auth-msg${msg ? (msg.kind === 'ok' ? '' : ' err') : ''}" id="auth-msg">${msg ? esc(msg.text) : ''}</div>
-      <form id="otp-form" class="auth-fields" autocomplete="one-time-code">
-        <label class="auth-label">OTP (6 digits)</label>
-        <input name="code" class="auth-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" required autofocus>
-        <button type="submit" class="btn primary wide" style="margin-top:14px"><span class="btn-label">Verify &amp; Continue</span></button>
-      </form>
-      <div class="auth-foot"><a href="#" id="otp-back">← Back to login</a><span class="auth-hint">The code is valid for 10 min</span></div>
+    const el = screen(`<div class="lg-shell">
+      ${lgSide()}
+      <div class="lg-main">
+        <div class="lg-card">
+          <button type="button" class="lg-link lg-back" id="otp-back">← Back to login</button>
+          <div class="lg-otp-ic">${lgIc.mail}</div>
+          <div class="lg-head lg-center"><h2>Verification code</h2><span>${esc(data.hint || 'A 6-digit code was sent to your email')}</span></div>
+          <div class="auth-msg${msg ? (msg.kind === 'ok' ? '' : ' err') : ''}" id="auth-msg">${msg ? esc(msg.text) : ''}</div>
+          <form id="otp-form" class="lg-form" autocomplete="one-time-code">
+            <label class="lg-label"><span>OTP (6 digits)</span><input name="code" class="lg-otp" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" required autofocus autocomplete="one-time-code"></label>
+            <button type="submit" class="lg-submit"><span class="btn-label">Verify &amp; Continue</span>${lgIc.arrow}</button>
+            <div class="lg-note lg-warn">${lgIc.shield}<span>The code is valid for 10 minutes. Never share it with anyone.</span></div>
+          </form>
+        </div>
+      </div>
     </div>`);
     U.$('#otp-back', el).addEventListener('click', (e) => { e.preventDefault(); showLogin('login'); });
     const form = U.$('#otp-form', el);
@@ -369,9 +401,10 @@ window.FF = window.FF || {};
       msgEl.className = 'auth-msg'; msgEl.textContent = '';
       try {
         const out = await api('/api/auth/otp', 'POST', { ticket, code: new FormData(form).get('code') });
-        state.user = out.user; state.permissions = out.permissions || state.permissions; applySettings(out.settings);
+        state.user = out.user; state.permissions = out.permissions || state.permissions; loginAt = Date.now();
+        try { applySettings(out.settings); } catch (e2) { console.warn('settings after login', e2); }
         hideScreen();
-        FF.app && FF.app.onLogin && FF.app.onLogin(false);
+        afterLogin(false);
         welcomeToast(state.user, false);
         try { dispatchEvent(new CustomEvent('ff-login', { detail: { first: false, user: state.user } })); } catch { /* non-browser */ }
       } catch (err) {
@@ -527,7 +560,23 @@ window.FF = window.FF || {};
     // Use requestAnimationFrame + microtask for a snappy reload (gives the toast a frame to paint).
     requestAnimationFrame(() => { location.replace(location.pathname); });
   }
+  // v3.125.811 — a data call that started BEFORE login (no cookie yet) can come back 401 a few seconds AFTER a
+  //   successful login, when the server is slow. That used to throw the user back to the login page ("stuck until
+  //   refresh"). Now: ignore 401s just after login, and ask the server once before showing the login page.
+  let loginAt = 0, expiryCheck = null;
   function onExpired() {
+    if (!state.user) return;
+    if (Date.now() - loginAt < 20000) return;
+    if (expiryCheck) return;
+    expiryCheck = (async () => {
+      let still = false;
+      try { const me = await apiOnce('/api/auth/me'); still = !!(me && me.user); } catch (err) { still = !(err && (err.status === 401 || err.status === 403)); }
+      expiryCheck = null;
+      if (still) return;
+      reallyExpired();
+    })();
+  }
+  function reallyExpired() {
     try { localStorage.removeItem('ff_me_cache_v1'); } catch { /* ignore */ }
     if (!state.user) return;
     state.user = null;
