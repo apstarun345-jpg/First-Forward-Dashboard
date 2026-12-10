@@ -1860,7 +1860,7 @@ class PackedEntry {
     this.at = o.at; this.status = o.status; this.ver = o.ver || '';
     // ⏳ v3.125.808 — big Google answers (StockDataa / EIR full reads, tens of MB) at level 6 took ~1 s each and 8 together froze
     //    every request for 10+ s after a deploy. Level 1 is ~4× faster; the size difference does not matter for the cache.
-    this.gz = zlib.gzipSync(raw, { level: raw.length > 512 * 1024 ? 1 : 6 });
+    this.gz = zlib.gzipSync(raw, { level: 6 });   // v3.125.809 — back to level 6: level 1 made big answers too large for the cache (12 MB entry limit) → re-fetched again and again → 283 s freeze
     this.rawLen = Buffer.byteLength(raw);
     this.etag = bodyEtag(raw);
   }
