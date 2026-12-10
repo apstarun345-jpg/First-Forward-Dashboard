@@ -692,6 +692,8 @@ export function tagsFor(index, q = {}) {
   const iso = (day) => (day ? new Date(day * DAY_MS).toISOString().slice(0, 10) : '');
   return {
     ch, total: rows.length,
-    rows: rows.slice(0, limit).map((r) => ({ tagId: r[0], barcode: r[1], cls: r[2], date: iso(r[3]), agent: r[4], agentId: r[5], tl: r[6], age: r[7], source: r[10] || '' }))
+    rows: q.compact === true || q.compact === '1'
+      ? rows.slice(0, limit).map((r) => [r[0], r[1], r[2], iso(r[3]), r[4], r[5], r[6], r[7], r[10] || ''])   // lean arrays: ~40% smaller JSON, far less heap
+      : rows.slice(0, limit).map((r) => ({ tagId: r[0], barcode: r[1], cls: r[2], date: iso(r[3]), agent: r[4], agentId: r[5], tl: r[6], age: r[7], source: r[10] || '' }))
   };
 }

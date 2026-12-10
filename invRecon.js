@@ -248,10 +248,15 @@ FF.pages = FF.pages || {};
     const reportId = () => `INV-${S.asOn.replace(/-/g, '')}-${new Date().toISOString().slice(11, 16).replace(':', '')}`;
     const bandOfAge = (a) => (a === null || a === undefined ? -1 : a >= 180 ? 4 : a >= 150 ? 3 : a >= 90 ? 2 : a >= 30 ? 1 : 0);
     async function fetchTags(ch, bands, asOn) {
-      const p = new URLSearchParams({ ch, kind: 'all', months: '0', group: '', limit: '150000', bands: bands.join(','), asOn: asOn || '' });
-      const out = await FF.auth.api(`/api/stock-age/tags?${p}`);
-      if (out && out.pending) throw new Error('The stock ageing index is being built — try again in a while');
-      return (out && out.rows) || [];
+      const p = new URLSearchParams({ ch, kind: 'all', months: '0', group: '', limit: '150000', bands: bands.join(','), asOn: asOn || '', compact: '1' });
+      let out = null;
+      for (let t = 0; t < 40; t++) {   // the server answers `pending` while it boots or is short of memory — wait politely (max ~2 min)
+        out = await FF.auth.api(`/api/stock-age/tags?${p}`);
+        if (!(out && out.pending)) break;
+        await sleep(3000);
+      }
+      if (out && out.pending) throw new Error('The server is busy right now — try again in a minute.');
+      return ((out && out.rows) || []).map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], date: a[3], agent: a[4], agentId: a[5], tl: a[6], age: a[7], source: a[8] }));
     }
     const entKey = (ch, id, name) => `${ch}|${String(id || '').trim()}|${norm(name)}`;
     function lookup() { const m = new Map(); ents().forEach((e) => m.set(entKey(e.ch, e.id, e.name), e)); return m; }

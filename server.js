@@ -10805,6 +10805,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/inv-recon' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     if (user.role !== 'admin' && !(user.permissions || []).includes('invRecon')) throw new HttpError(403, 'Inventory Reconciliation access is disabled.');
+    if (process.uptime() < 90) return sendJson(res, 200, stockAgePending());   // right after a restart: let the boot finish first (the page polls)
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, stockAgePending());
     const asOn = url.searchParams.get('asOn') || '';
@@ -10829,9 +10830,10 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const q = url.searchParams;
     const split = (v) => String(v || '').split('|').map((x) => x.trim()).filter(Boolean);
+    if ((Number(q.get('limit')) || 0) > 5000 && (process.uptime() < 90 || rssMB() > 400)) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });   // big exports wait while the server is booting / short of memory
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });
-    const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', asOn: q.get('asOn') || '', bands: q.get('bands') || '', limit: Number(q.get('limit')) || 2000 });
+    const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', asOn: q.get('asOn') || '', bands: q.get('bands') || '', compact: q.get('compact') === '1', limit: Number(q.get('limit')) || 2000 });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out }), { 'Cache-Control': 'no-store' });
   }
   // ---- notification preferences (per user: which types show, sound on/off, mobile push) ----
