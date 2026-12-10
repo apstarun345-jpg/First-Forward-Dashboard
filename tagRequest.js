@@ -67,7 +67,7 @@ FF.pages = FF.pages || {};
     view: 'form', step: 1, rows: [], note: '', result: null, problems: [], busy: '', submitKey: '',
     index: null, indexPromise: null, exact: null, exactPromise: null,
     // 📝 form
-    employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: 'FASTag', serialNumber: '', deviceName: '', materialDescription: '', bioQty: '', matQty: '',
+    employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: 'FASTag', serialNumber: '', deviceName: '', materialDescription: '', bioQty: '', matQty: '', bioUnits: [{ device: '', serial: '' }], matUnits: [{ item: '', qty: '1' }],
     // 🌐 public (bina login)
     publicMode: false, publicCfg: null, done: null,
     status: { q: '', list: null, busy: false, err: '', searched: '' },
@@ -2446,8 +2446,8 @@ body.colorful .from-hdr { color: #166534; }
               <div class="field tr-items-field">
                 <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
               ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — you will enter the class-wise quantity for each agent in the next step${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
-              ${hasItem('Biomatric Device') ? `<label class="field"><span class="dim small">🔢 Serial Number *</span><input class="input${errOf('item', 'serialNumber') ? ' tr-bad' : ''}" data-tr-field="serialNumber" value="${esc(state.serialNumber || '')}" placeholder="Device serial number" maxlength="100"></label><label class="field"><span class="dim small">🖥️ Device Name *</span><input class="input${errOf('item', 'deviceName') ? ' tr-bad' : ''}" data-tr-field="deviceName" value="${esc(state.deviceName || '')}" placeholder="Biometric device name" maxlength="120"></label><label class="field"><span class="dim small">🔢 Quantity (devices) *</span><input class="input${errOf('item', 'bioQty') ? ' tr-bad' : ''}" data-tr-field="bioQty" inputmode="numeric" value="${esc(state.bioQty || '')}" placeholder="How many devices?" maxlength="6"></label>` : ''}
-              ${hasItem('Matarial') ? `<label class="field tr-span-all"><span class="dim small">📦 Material details *</span><input class="input${errOf('item', 'materialDescription') ? ' tr-bad' : ''}" data-tr-field="materialDescription" value="${esc(state.materialDescription || '')}" placeholder="What is the material? E.g. printer, cable, scanner..." maxlength="200"></label><label class="field"><span class="dim small">🔢 Quantity (material) *</span><input class="input${errOf('item', 'matQty') ? ' tr-bad' : ''}" data-tr-field="matQty" inputmode="numeric" value="${esc(state.matQty || '')}" placeholder="How many?" maxlength="6"></label>` : ''}
+              ${hasItem('Biomatric Device') ? bioUnitsHtml() : ''}
+              ${hasItem('Matarial') ? matUnitsHtml() : ''}
             </div></div></section>
         </div>
         <div class="tr-wiz-pane" data-tr-step="2">
@@ -3035,6 +3035,7 @@ body.colorful .from-hdr { color: #166534; }
       if (!picked.length) { cb.checked = true; U.toast('Select at least one item', 'warn'); return; }
       state.itemName = normalizeItemName(picked); saveDraftSoon(); renderForm();
     }));
+    bindUnits(root);
     ['serialNumber', 'deviceName', 'materialDescription', 'bioQty', 'matQty'].forEach((key) => {
       const input = root.querySelector(`[data-tr-field="${key}"]`);
       if (input) input.addEventListener('input', () => { if (key === 'bioQty' || key === 'matQty') input.value = input.value.replace(/\D/g, ''); state[key] = input.value; if (clean(input.value).length >= (key.endsWith('Qty') ? 1 : 2) && state.errs.item && state.errs.item[key]) { delete state.errs.item[key]; input.classList.remove('tr-bad'); } });
@@ -3073,7 +3074,7 @@ body.colorful .from-hdr { color: #166534; }
     });
     act('clear', () => {
       if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
-      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
+      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.bioUnits = [{ device: '', serial: '' }]; state.matUnits = [{ item: '', qty: '1' }]; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
     act('send', () => submit());
@@ -3092,7 +3093,7 @@ body.colorful .from-hdr { color: #166534; }
     act('draft-keep', () => { state.draftAt = 0; renderForm(); });
     act('draft-fresh', () => {
       clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {};
-      state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.submitKey = '';
+      state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.bioUnits = [{ device: '', serial: '' }]; state.matUnits = [{ item: '', qty: '1' }]; state.submitKey = '';
       renderForm(); U.toast('Started a fresh form', 'ok');
     });
     root.querySelectorAll('[data-tr-goto]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.trGoto); if (n && n <= 3) goStep(n); }));
@@ -3144,6 +3145,71 @@ body.colorful .from-hdr { color: #166534; }
     });
   }
   /** Saari galtiyan ek saath (agent-wise) — pehli galti par scroll + focus. */
+  // 📋 v3.125.801 — Biometric / Material from admin lists, with one detail row per unit.
+  const ITEM_LIST_DEFAULTS = { bio: ['Morpho L1', 'Mantra L1'], mat: ['Umbrella', 'FASTag Banner', 'Bag', 'T-Shirt', 'Gajibo'] };
+  const unitList = (k) => { const l = (formCfg().itemLists || {})[k]; return Array.isArray(l) && l.length ? l : ITEM_LIST_DEFAULTS[k]; };
+  const OTHER = '__other';
+  function pickHtml(kind, i, val, field) {
+    const list = unitList(kind);
+    const isOther = val && !list.includes(val);
+    const bad = errOf('item', `${kind}_${i}_${field}`) ? ' tr-bad' : '';
+    return `<select class="input${bad}" data-tr-unit="${kind}" data-i="${i}" data-f="${field}">
+      <option value="">${kind === 'bio' ? 'Select device…' : 'Select material…'}</option>
+      ${list.map((x) => `<option value="${esc(x)}" ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+      <option value="${OTHER}" ${isOther ? 'selected' : ''}>✏️ Other (type)</option></select>
+      ${isOther || val === OTHER ? `<input class="input${bad}" data-tr-unit="${kind}" data-i="${i}" data-f="${field}" data-other="1" value="${esc(isOther ? val : '')}" placeholder="Type the name" maxlength="60">` : ''}`;
+  }
+  function bioUnitsHtml() {
+    const u = state.bioUnits;
+    return `<div class="tr-units tr-span-all" data-tr-units="bio">
+      <div class="tr-units-h"><b>🖐️ Biometric device</b>
+        <span class="tr-step"><button type="button" class="btn small" data-tr-qty="bio" data-d="-1" ${u.length <= 1 ? 'disabled' : ''}>−</button><b class="tr-step-n">${u.length}</b><button type="button" class="btn small" data-tr-qty="bio" data-d="1">+</button></span>
+        <span class="dim small">${u.length > 1 ? `${u.length} devices — fill device and serial for each` : 'Quantity'}</span></div>
+      ${u.map((x, i) => `<div class="tr-unit"><span class="tr-unit-n">${i + 1}</span>
+        <label class="field"><span class="dim small">Device *</span>${pickHtml('bio', i, x.device, 'device')}</label>
+        <label class="field"><span class="dim small">Serial number *</span><input class="input${errOf('item', `bio_${i}_serial`) ? ' tr-bad' : ''}" data-tr-unit="bio" data-i="${i}" data-f="serial" value="${esc(x.serial || '')}" placeholder="e.g. MSO1300E3-1234567" maxlength="60" autocapitalize="characters"></label></div>`).join('')}
+    </div>`;
+  }
+  function matUnitsHtml() {
+    const u = state.matUnits;
+    const total = u.reduce((a, x) => a + (Number(x.qty) || 0), 0);
+    return `<div class="tr-units tr-span-all" data-tr-units="mat">
+      <div class="tr-units-h"><b>📦 Material</b><span class="dim small">${total ? `Total ${total} item${total > 1 ? 's' : ''}` : 'Pick the item and quantity'}</span></div>
+      ${u.map((x, i) => `<div class="tr-unit"><span class="tr-unit-n">${i + 1}</span>
+        <label class="field"><span class="dim small">Item *</span>${pickHtml('mat', i, x.item, 'item')}</label>
+        <label class="field tr-unit-q"><span class="dim small">Qty *</span><input class="input${errOf('item', `mat_${i}_qty`) ? ' tr-bad' : ''}" data-tr-unit="mat" data-i="${i}" data-f="qty" inputmode="numeric" value="${esc(x.qty || '')}" maxlength="5"></label>
+        ${u.length > 1 ? `<button type="button" class="btn small ghost tr-unit-x" data-tr-unit-del="${i}" title="Remove">✕</button>` : ''}</div>`).join('')}
+      <button type="button" class="btn small" data-tr-mat-add>➕ Add another material</button>
+    </div>`;
+  }
+  function bindUnits(root) {
+    root.querySelectorAll('[data-tr-qty]').forEach((b) => b.addEventListener('click', () => {
+      const d = Number(b.dataset.d);
+      if (d > 0) state.bioUnits.push({ device: (state.bioUnits[state.bioUnits.length - 1] || {}).device || '', serial: '' });
+      else if (state.bioUnits.length > 1) state.bioUnits.pop();
+      renderForm();
+    }));
+    const add = root.querySelector('[data-tr-mat-add]');
+    if (add) add.addEventListener('click', () => { state.matUnits.push({ item: '', qty: '1' }); renderForm(); });
+    root.querySelectorAll('[data-tr-unit-del]').forEach((b) => b.addEventListener('click', () => { state.matUnits.splice(Number(b.dataset.trUnitDel), 1); renderForm(); }));
+    root.querySelectorAll('[data-tr-unit]').forEach((el) => {
+      const kind = el.dataset.trUnit, i = Number(el.dataset.i), f = el.dataset.f;
+      const arr = kind === 'bio' ? state.bioUnits : state.matUnits;
+      const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+      el.addEventListener(ev, () => {
+        let v = el.value;
+        if (f === 'qty') { v = v.replace(/\D/g, ''); el.value = v; }
+        if (f === 'serial') { v = v.toUpperCase(); }
+        if (el.tagName === 'SELECT' && v === OTHER) { arr[i][f] = OTHER; renderForm(); const o = rootEl.querySelector(`[data-tr-unit="${kind}"][data-i="${i}"][data-f="${f}"][data-other]`); if (o) o.focus(); return; }
+        const wasOther = arr[i][f] === OTHER || (arr[i][f] && !unitList(kind).includes(arr[i][f]));
+        arr[i][f] = v;
+        if (el.tagName === 'SELECT' && wasOther) { renderForm(); return; }
+        if (state.errs.item && state.errs.item[`${kind}_${i}_${f}`]) { delete state.errs.item[`${kind}_${i}_${f}`]; el.classList.remove('tr-bad'); }
+        if (kind === 'mat' && f === 'qty') { const h = el.closest('[data-tr-units]'); const t = state.matUnits.reduce((a, x) => a + (Number(x.qty) || 0), 0); const sp = h && h.querySelector('.tr-units-h .dim'); if (sp) sp.textContent = t ? `Total ${t} item${t > 1 ? 's' : ''}` : 'Pick the item and quantity'; }
+      });
+    });
+  }
+  const unitVal = (v) => (v === OTHER ? '' : clean(v || ''));
   function validateForm() {
     const cfg = formCfg();
     const errs = {};
@@ -3151,12 +3217,19 @@ body.colorful .from-hdr { color: #166534; }
     const mark = (rowId, field, msg) => { (errs[rowId] = errs[rowId] || {})[field] = msg; if (!first) first = { rowId, field }; };
     if (clean(state.employee.name).length < 2) mark('employee', 'name', 'Employee name is required (at least 2 characters)');
     if (hasItem('Biomatric Device')) {
-      if (clean(state.serialNumber).length < 2) mark('item', 'serialNumber', 'Enter the biometric device serial number');
-      if (clean(state.deviceName).length < 2) mark('item', 'deviceName', 'Enter the device name');
-      if (!(Number(state.bioQty) >= 1)) mark('item', 'bioQty', 'Enter how many biometric devices are needed');
+      const seen = new Set();
+      state.bioUnits.forEach((x, i) => {
+        if (unitVal(x.device).length < 2) mark('item', `bio_${i}_device`, `Device ${i + 1}: select the device`);
+        const sn = clean(x.serial || '').toUpperCase();
+        if (sn.length < 2) mark('item', `bio_${i}_serial`, `Device ${i + 1}: enter the serial number`);
+        else if (seen.has(sn)) mark('item', `bio_${i}_serial`, `Serial ${sn} is entered twice`);
+        seen.add(sn);
+      });
     }
-    if (hasItem('Matarial') && !(Number(state.matQty) >= 1)) mark('item', 'matQty', 'Enter the material quantity');
-    if (hasItem('Matarial') && clean(state.materialDescription).length < 2) mark('item', 'materialDescription', 'Enter the material name / details');
+    if (hasItem('Matarial')) state.matUnits.forEach((x, i) => {
+      if (unitVal(x.item).length < 2) mark('item', `mat_${i}_item`, `Material ${i + 1}: select the item`);
+      if (!(Number(x.qty) >= 1)) mark('item', `mat_${i}_qty`, `Material ${i + 1}: enter the quantity`);
+    });
     if (!isFastag() && !state.rows.some((r) => String(r.name || r.agentId || '').trim() || digits(r.mobile) || clean(r.address))) mark(state.rows[0].id, 'agent', 'Device / material request ke liye agent ya delivery details bharein');
     const filled = state.rows.filter(rowHasContent);
     if (!filled.length) mark(state.rows[0].id, 'agent', isFastag() ? 'Kam se kam ek agent ka naam + qty bharo' : 'Device / material request ke liye agent ya delivery details bharein');
@@ -3215,7 +3288,7 @@ body.colorful .from-hdr { color: #166534; }
     const office = clean(state.employee.office);
     const liveShare = isPublic() && FF.publicForm && typeof FF.publicForm.liveShareCredentials === 'function' ? FF.publicForm.liveShareCredentials() : null;
     const publicVisitId = isPublic() && FF.publicForm && typeof FF.publicForm.publicVisitId === 'function' ? FF.publicForm.publicVisitId() : '';
-    return { employee: { name: clean(state.employee.name), ...(office && formCfg().askOffice ? { office } : {}) }, employeeToken: isPublic() ? state.employeeToken : '', ...(publicVisitId ? { publicVisitId } : {}), ...(liveShare ? { liveShare } : {}), note: clean(state.note), courier: clean(state.courier), itemName: normalizeItemName(state.itemName), bioQty: hasItem('Biomatric Device') ? Math.max(0, Math.round(Number(state.bioQty) || 0)) : 0, matQty: hasItem('Matarial') ? Math.max(0, Math.round(Number(state.matQty) || 0)) : 0, serialNumber: hasItem('Biomatric Device') ? clean(state.serialNumber || '') : '', deviceName: hasItem('Biomatric Device') ? clean(state.deviceName || '') : '', materialDescription: hasItem('Matarial') ? clean(state.materialDescription || '') : '', agents };
+    return { employee: { name: clean(state.employee.name), ...(office && formCfg().askOffice ? { office } : {}) }, employeeToken: isPublic() ? state.employeeToken : '', ...(publicVisitId ? { publicVisitId } : {}), ...(liveShare ? { liveShare } : {}), note: clean(state.note), courier: clean(state.courier), itemName: normalizeItemName(state.itemName), bioUnits: hasItem('Biomatric Device') ? state.bioUnits.map((x) => ({ device: unitVal(x.device), serial: clean(x.serial || '').toUpperCase() })) : undefined, matUnits: hasItem('Matarial') ? state.matUnits.map((x) => ({ item: unitVal(x.item), qty: Number(x.qty) || 0 })) : undefined, serialNumber: hasItem('Biomatric Device') ? state.bioUnits.map((x) => clean(x.serial || '').toUpperCase()).join(', ') : '', deviceName: hasItem('Biomatric Device') ? clean(state.deviceName || '') : '', materialDescription: hasItem('Matarial') ? clean(state.materialDescription || '') : '', agents };
   }
   const withTimeout = (p, ms) => Promise.race([p, new Promise((resolve) => setTimeout(resolve, ms))]);
   // ---- ✨ Send popup (English): instant "Sending…" → animated success with request details ----------
@@ -5035,8 +5108,8 @@ body.colorful .from-hdr { color: #166534; }
   function renderSettings() {
     const body = bodyEl();
     if (!body) return;
-    body.innerHTML = healthCardHtml() + publicCardHtml() + sheetCardHtml() + itemsCardHtml();
-    bindPublicCard(); bindSheetCard(); bindItemsCard(); bindHealthCard();
+    body.innerHTML = healthCardHtml() + listsCardHtml() + publicCardHtml() + sheetCardHtml() + itemsCardHtml();
+    bindPublicCard(); bindSheetCard(); bindItemsCard(); bindHealthCard(); bindListsCard();
   }
   /** 📦 Biometric / Material → their own sheet tab (own link, or the same sheet as FASTag when the link is empty). */
   /** 🩺 Sheet health — approved requests that have not reached the sheet, plus backfill / duplicate check / today's summary. */
@@ -5060,6 +5133,34 @@ body.colorful .from-hdr { color: #166534; }
         <div class="dim small" data-tr-health-out style="margin-top:8px;white-space:pre-line"></div>
         <p class="dim small" style="margin-top:6px">Automatic: today's summary at 8 pm and a duplicate check of the sheet at 9 pm (alert only if something is found — nothing is deleted).</p>
       </div></section>`;
+  }
+  /** 📋 Admin-managed dropdowns for the request form (Biometric devices / Material items). */
+  function listsCardHtml() {
+    if (!isAdmin()) return '';
+    const l = (k) => unitList(k).join('\n');
+    return `<section class="card" id="tr-lists-card"><div class="card-head"><h3>📋 Device &amp; Material lists</h3><div class="card-right dim">Shown as dropdowns in the request form</div></div>
+      <div class="card-body"><div class="tr-sheet-grid">
+        <label class="field"><span class="dim small">🖐️ Biometric devices — one per line</span><textarea class="input" rows="6" data-tr-list="bio">${esc(l('bio'))}</textarea></label>
+        <label class="field"><span class="dim small">📦 Material items — one per line</span><textarea class="input" rows="6" data-tr-list="mat">${esc(l('mat'))}</textarea></label>
+      </div><div class="btn-row"><button class="btn primary" data-tr-lists-save>💾 Save lists</button></div>
+      <p class="dim small">The form also has “✏️ Other (type)” for anything not in the list.</p></div></section>`;
+  }
+  function bindListsCard() {
+    if (!isAdmin()) return;
+    const paint = () => { if (state.view === 'settings' && replaceCard('#tr-lists-card', listsCardHtml())) wire(); };
+    loadFormCfg().then(paint).catch(() => {});
+    function wire() {
+      const card = rootEl.querySelector('#tr-lists-card'); const btn = card && card.querySelector('[data-tr-lists-save]'); if (!btn) return;
+      btn.addEventListener('click', () => {
+        const val = (k) => card.querySelector(`[data-tr-list="${k}"]`).value.split('\n').map((x) => x.trim()).filter(Boolean);
+        btn.disabled = true;
+        FF.auth.api('/api/tag-request-item-lists', 'PUT', { bio: val('bio'), mat: val('mat') }).then((o) => {
+          state.formCfg = { ...(state.formCfg || {}), itemLists: o.lists };
+          U.toast('📋 Lists saved — the form dropdowns are updated ✓', 'ok'); paint();
+        }).catch((e) => { btn.disabled = false; U.toast((e && e.message) || 'Could not save', 'err'); });
+      });
+    }
+    wire();
   }
   function bindHealthCard() {
     if (!isAdmin()) return;

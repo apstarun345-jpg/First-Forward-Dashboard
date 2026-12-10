@@ -980,6 +980,30 @@ const publicLiveSessions = new Map();
 // 🧺 v231 — Tag Request me ek saath kai items (FASTag + Biomatric Device + Matarial). String " + " se judi rehti hai
 // (purani single values bhi waise hi valid); order hamesha same.
 const TAG_ITEM_NAMES = ['FASTag', 'Biomatric Device', 'Matarial'];
+// 📋 v3.125.801 — admin-managed dropdown lists for Biometric devices and Material items.
+const TAG_ITEM_LIST_DEFAULTS = { bio: ['Morpho L1', 'Mantra L1'], mat: ['Umbrella', 'FASTag Banner', 'Bag', 'T-Shirt', 'Gajibo'] };
+function tagItemLists() {
+  const cur = (db.settings.tagItemLists && typeof db.settings.tagItemLists === 'object') ? db.settings.tagItemLists : {};
+  const pick = (k) => (Array.isArray(cur[k]) ? cur[k] : TAG_ITEM_LIST_DEFAULTS[k]).map((x) => String(x || '').trim()).filter(Boolean);
+  return { bio: pick('bio'), mat: pick('mat') };
+}
+/** Per-unit details from the form → stored units + the old flat fields (sheet / old screens keep working). */
+function normalizeItemUnits(body) {
+  if (!body || typeof body !== 'object') return body;
+  const t = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  const join = (arr) => { const m = new Map(); arr.forEach((x) => m.set(x.k, (m.get(x.k) || 0) + x.n)); return [...m].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', '); };
+  if (Array.isArray(body.bioUnits)) {
+    const u = body.bioUnits.slice(0, 200).map((x) => ({ device: t(x && x.device, 60), serial: t(x && x.serial, 60).toUpperCase() })).filter((x) => x.device || x.serial);
+    if (u.length) { body.bioUnits = u; body.bioQty = u.length; body.deviceName = join(u.map((x) => ({ k: x.device || 'Device', n: 1 }))).slice(0, 400); body.serialNumber = u.map((x) => x.serial).filter(Boolean).join(', ').slice(0, 900); }
+    else delete body.bioUnits;
+  }
+  if (Array.isArray(body.matUnits)) {
+    const u = body.matUnits.slice(0, 100).map((x) => ({ item: t(x && x.item, 60), qty: Math.max(0, Math.min(100000, Math.round(Number(x && x.qty) || 0))) })).filter((x) => x.item && x.qty > 0);
+    if (u.length) { body.matUnits = u; body.matQty = u.reduce((a, x) => a + x.qty, 0); body.materialDescription = join(u.map((x) => ({ k: x.item, n: x.qty }))).slice(0, 400); }
+    else delete body.matUnits;
+  }
+  return body;
+}
 function tagItemQty(v) { const n = Math.round(Number(v) || 0); return n > 0 ? Math.min(n, 100000) : 0; }
 function normItemName(v) {
   const ALIAS = { material: 'Matarial', 'biometric device': 'Biomatric Device', biometric: 'Biomatric Device' };
@@ -11895,10 +11919,16 @@ async function handleApi(req, res, url) {
   };
   async function createTagBatch(drafts, ctx) {
     // 🔢 v3.125.796 — same device serial ek hi active (pending/approved) request me pehle se hai to dobara mat daalo.
-    const sn = String(ctx.serialNumber || '').trim().toUpperCase();
-    if (sn && sn.length >= 2) {
-      const dup = (workspaceStore().tagRequests || []).find((r) => r && ['pending', 'approved'].includes(r.status) && String(r.serialNumber || '').trim().toUpperCase() === sn);
-      if (dup && !ctx.allowSerialDup) throw new HttpError(409, `Serial ${sn} is already in request ${dup.no || dup.id} (${dup.status}). Check it before adding again.`);
+    const serialsOf = (x) => String(x || '').toUpperCase().split(/\s*,\s*/).map((v) => v.trim()).filter((v) => v.length >= 2);
+    const mine = serialsOf(ctx.serialNumber);
+    const seenMine = new Set();
+    for (const sn of mine) { if (seenMine.has(sn)) throw new HttpError(409, `Serial ${sn} is entered twice in this request.`); seenMine.add(sn); }
+    if (mine.length && !ctx.allowSerialDup) {
+      for (const r of (workspaceStore().tagRequests || [])) {
+        if (!r || !['pending', 'approved'].includes(r.status)) continue;
+        const hit = serialsOf(r.serialNumber).find((v) => seenMine.has(v));
+        if (hit) throw new HttpError(409, `Serial ${hit} is already in request ${r.no || r.id} (${r.status}). Check it before adding again.`);
+      }
     }
     const submissionId = /^[A-Za-z0-9_-]{16,100}$/.test(String(ctx.submissionId || '')) ? String(ctx.submissionId) : '';
     const submissionFingerprint = submissionId ? crypto.createHash('sha256').update(JSON.stringify({
@@ -11927,6 +11957,7 @@ async function handleApi(req, res, url) {
       ...(d.agent && d.agent.firstBarcode ? { firstBarcode: d.agent.firstBarcode } : {}), ...(d.agent && d.agent.lastBarcode ? { lastBarcode: d.agent.lastBarcode } : {}),
       itemName: normItemName(ctx.itemName),
       ...(ctx.bioQty ? { bioQty: ctx.bioQty } : {}), ...(ctx.matQty ? { matQty: ctx.matQty } : {}),
+      ...(Array.isArray(ctx.bioUnits) && ctx.bioUnits.length ? { bioUnits: ctx.bioUnits } : {}), ...(Array.isArray(ctx.matUnits) && ctx.matUnits.length ? { matUnits: ctx.matUnits } : {}),
       ...(ctx.serialNumber ? { serialNumber: ctx.serialNumber } : {}), ...(ctx.deviceName ? { deviceName: ctx.deviceName } : {}), ...(ctx.materialDescription ? { materialDescription: ctx.materialDescription } : {}),
       ...(ctx.source ? { source: ctx.source, ip: ctx.ip } : {}),
       status: 'pending', note: ctx.note || '', adminNote: '',
@@ -13748,7 +13779,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/tag-requests' && method === 'POST') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
-    const body = await readBody(req);
+    const body = normalizeItemUnits(await readBody(req));
     // 🧑‍🤝‍🧑 v3.30 — naya form: employee + har agent ka block → har agent ki ALAG request (batch).
     if (Array.isArray(body.agents) && body.agents.length) {
       const pcfg = publicTagFormConfig(); // wahi mandatory fields jo employee link par hain (ek jaisa form)
@@ -13758,7 +13789,7 @@ async function handleApi(req, res, url) {
       const emp = body.employee && typeof body.employee === 'object' ? body.employee : {};
       const employee = { name: shortText(emp.name, 80) || user.name || user.username, ...(shortText(emp.office || emp.branch, 80) ? { office: shortText(emp.office || emp.branch, 80) } : {}) };
       drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
-      const out = await createTagBatch(drafts, { by: user.username, byName: user.name || user.username, employee, note: shortText(body.note, 300), courier: shortText(body.courier, 40), itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty), serialNumber: shortText(body.serialNumber, 100), deviceName: shortText(body.deviceName, 120), materialDescription: shortText(body.materialDescription, 200), updatedBy: user.username, submissionId: body.submissionId });
+      const out = await createTagBatch(drafts, { by: user.username, byName: user.name || user.username, employee, note: shortText(body.note, 300), courier: shortText(body.courier, 40), itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty), bioUnits: body.bioUnits, matUnits: body.matUnits, serialNumber: shortText(body.serialNumber, 900), deviceName: shortText(body.deviceName, 400), materialDescription: shortText(body.materialDescription, 400), updatedBy: user.username, submissionId: body.submissionId });
       const n = out.created.length;
       if (!out.idempotentReplay) try {
         notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
@@ -13923,7 +13954,7 @@ async function handleApi(req, res, url) {
     // 🔢 First / Last barcode — admin dispatch ke waqt bharta hai; Google Sheet me column dropdown se chun sakte hain.
     for (const k of ['firstBarcode', 'lastBarcode']) if (body[k] !== undefined) { const v = tagBarcode(body[k]); if (v) row[k] = v; else delete row[k]; }
     if (body.itemName !== undefined) row.itemName = normItemName(body.itemName);
-    for (const [k, n] of [['serialNumber', 100], ['deviceName', 120], ['materialDescription', 200]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
+    for (const [k, n] of [['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
     for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
     // v3.125.624 — status bhi durable save hone ke baad hi reply (max 8 s): deploy/restart beech me aaye to approve wapas pending na ho.
@@ -14585,6 +14616,7 @@ async function handleApi(req, res, url) {
       tagline: db.settings.tagline || 'Dashboard',
       logo: db.settings.logo || '',
       requireEmployeeName: true,
+      itemLists: tagItemLists(),
       hasSheetSync: !!sheet.enabled,
       // 🌐 v3.125.253 — public form ko bhi admin wali DATA mapping (EIR / tabs / GV REPORT columns) chahiye; pehle
       // config.js ke purane default (EIR TL = BA = time column → "30 Dec 1899" TL) se list bigad jaati thi.
@@ -14928,7 +14960,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
     if (cfg.enabled === false) throw new HttpError(403, 'This form is closed right now — ask your manager for a new link.');
-    const body = await readBody(req);
+    const body = normalizeItemUnits(await readBody(req));
     const emp = body.employee && typeof body.employee === 'object' ? body.employee : body;
     const employeeName = shortText(emp.name || emp.employeeName || body.employeeName, 80);
     if (employeeName.length < 2) throw new HttpError(400, 'Employee name is required (at least 2 characters).');
@@ -14952,8 +14984,8 @@ async function handleApi(req, res, url) {
         by: `public:${normUser(employeeName) || 'employee'}`, byName: employeeName,
         employee: { name: employeeName, ...(office ? { office } : {}) }, employeeToken,
         courier: shortText(body.courier, 40),
-        itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty),
-        serialNumber: shortText(body.serialNumber, 100), deviceName: shortText(body.deviceName, 120), materialDescription: shortText(body.materialDescription, 200),
+        itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty), bioUnits: body.bioUnits, matUnits: body.matUnits,
+        serialNumber: shortText(body.serialNumber, 900), deviceName: shortText(body.deviceName, 400), materialDescription: shortText(body.materialDescription, 400),
         source: 'public-link', ip: String(ip || '').slice(0, 45), note, updatedBy: 'public-link', submissionId: body.submissionId
       });
       // A replay must return the original token, not the fresh unused token generated for this retry.
@@ -15601,6 +15633,16 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, pending: true, queued: true, added: 0, requests: rows.length, ids: rows.map((r) => r.id) });
   }
   // 🩺 v3.125.797 — sheet-sync health: approved requests (last 30 days) that are not in the sheet yet, held, or failed.
+  if (p === '/api/tag-request-item-lists' && method === 'PUT') {   // 📋 v3.125.801 — admin edits the Biometric / Material dropdowns
+    requireAdmin(user);
+    const body = await readBody(req);
+    const clean = (arr) => [...new Set((Array.isArray(arr) ? arr : String(arr || '').split(/\n|,/)).map((x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
+    const cur = tagItemLists();
+    db.settings.tagItemLists = { bio: body.bio !== undefined ? clean(body.bio) : cur.bio, mat: body.mat !== undefined ? clean(body.mat) : cur.mat };
+    await persist('settings');
+    logAudit(user, 'tag_item_lists', { note: JSON.stringify(db.settings.tagItemLists).slice(0, 200), ip: clientIp(req) });
+    return sendJson(res, 200, { ok: true, lists: tagItemLists() });
+  }
   if (p === '/api/tag-request-sheet/health' && method === 'GET') {
     requireAdmin(user);
     const cutoff = Date.now() - 30 * 864e5;
