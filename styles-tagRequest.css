@@ -599,3 +599,15 @@ html body.public-form .page-head.tr-hero .tr-public-brand small, html body.publi
 html body.public-form .page-head.tr-hero .tr-hero-kicker { color: #bfdbfe !important; }
 /* steps bar: solid calm navy instead of the gradient */
 .tr-calm .tr-form-stepper { background: #0f1f4b !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(15,23,42,.12) !important; }
+/* v3.125.804 — slim header on the employee link (one compact band) */
+html body.public-form .page-head.tr-hero { padding: 12px 18px !important; margin-bottom: 10px !important; border-radius: 12px !important; }
+html body.public-form .page-head.tr-hero .tr-hero-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+html body.public-form .page-head.tr-hero .tr-public-brand { margin: 0 !important; }
+html body.public-form .page-head.tr-hero .tr-public-logo { width: 34px !important; height: 34px !important; font-size: 12px !important; }
+html body.public-form .page-head.tr-hero .tr-hero-kicker { margin: 0 !important; font-size: 11px !important; }
+html body.public-form .page-head.tr-hero h1 { margin: 0 !important; font-size: 20px !important; line-height: 1.2 !important; }
+html body.public-form .page-head.tr-hero .sub { display: none !important; }
+html body.public-form .page-head.tr-hero .tr-hero-stats { margin: 0 0 0 auto !important; gap: 8px !important; }
+html body.public-form .page-head.tr-hero .tr-hero-stat { padding: 5px 10px !important; border-radius: 10px !important; }
+html body.public-form .page-head.tr-hero .tr-hero-stat b { font-size: 16px !important; }
+@media (max-width: 640px) { html body.public-form .page-head.tr-hero .tr-hero-stats { margin: 4px 0 0 !important; width: 100%; } }
