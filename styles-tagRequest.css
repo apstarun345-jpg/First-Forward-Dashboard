@@ -611,3 +611,7 @@ html body.public-form .page-head.tr-hero .tr-hero-stats { margin: 0 0 0 auto !im
 html body.public-form .page-head.tr-hero .tr-hero-stat { padding: 5px 10px !important; border-radius: 10px !important; }
 html body.public-form .page-head.tr-hero .tr-hero-stat b { font-size: 16px !important; }
 @media (max-width: 640px) { html body.public-form .page-head.tr-hero .tr-hero-stats { margin: 4px 0 0 !important; width: 100%; } }
+/* v3.125.805 — hero stat boxes: readable white text on navy (theme rules were darkening them) */
+html body.public-form .page-head.tr-hero .tr-hero-stat { background: rgba(255,255,255,.12) !important; border: 1px solid rgba(255,255,255,.22) !important; }
+html body.public-form .page-head.tr-hero .tr-hero-stat small { color: #cbd5e1 !important; -webkit-text-fill-color: #cbd5e1 !important; opacity: 1 !important; }
+html body.public-form .page-head.tr-hero .tr-hero-stat b { color: #fff !important; -webkit-text-fill-color: #fff !important; opacity: 1 !important; }
