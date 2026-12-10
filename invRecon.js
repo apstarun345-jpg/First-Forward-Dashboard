@@ -395,7 +395,7 @@ FF.pages = FF.pages || {};
           return [k.split('|')[0].toUpperCase(), o.tl, o.name, o.id, k.split('|').slice(1).join('|'), o.bc, BANDS[o.b].long, status, g ? g.d : '', g ? g.a : '', g ? g.tl : '', g ? g.s : ''];
         });
         const ids2 = new Set([...ag.keys()]);
-        now.forEach((n, k) => { if (!old.has(k) && ids2.has(n.agentId + '|' + n.agent)) fresh++; });
+        now.forEach((n, k) => { if (!old.has(k) && ids2.has(n.agentId + '|' + n.agent) && asOn && n.date > asOn) fresh++; });
         drawCmp({ ids: [...ids], asOn, total: old.size, still, left, iss, issAfter, pend, other, fresh, by, agents: [...ag.values()].filter((a) => a.left > 0).sort((a, b) => b.left - a.left), leftRows, all: [...ag.values()] });
       } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
     }
