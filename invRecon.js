@@ -270,7 +270,10 @@ FF.pages = FF.pages || {};
         : `<h4>4 · Extras</h4><label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>
         <label><input type="checkbox" id="ir-x-tags" ${S.tagList ? 'checked' : ''}> Tag-wise list (tag ID, barcode, allocation date, age) — untick for counts only</label>
         <label><input type="checkbox" id="ir-x-sum" ${S.summary ? 'checked' : ''}> Add summary.csv with totals per agent / TL</label>`;
-      el.innerHTML = `<div class="ir-ch"><div><b>Download centre</b><small>Pick what you need, then download</small></div></div><div class="ir-pb">
+      const quick = S.pick
+        ? `<button type="button" class="ir-q" data-quick="pick">⚡ Pivot + stock now</button><button type="button" class="ir-q" data-quick="pickpivot">⚡ Pivot only</button>`
+        : `<button type="button" class="ir-q" data-quick="pivotall">⚡ Pivot of everyone</button><button type="button" class="ir-q" data-quick="six">⚡ All 6 m+ tags</button>`;
+      el.innerHTML = `<div class="ir-ch"><div><b>Download centre</b><small>Pick what you need, then download</small></div></div><div class="ir-quick"><span>Quick</span>${quick}</div><div class="ir-pb">
         ${who}
         <h4>2 · Tag age</h4><div class="ir-chips2">${BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.long)}</button>`).join('')}</div>
         <h4>3 · Pack as</h4>${packs.map((p) => `<button type="button" class="ir-opt col ${cur === p[0] ? 'on' : ''}" data-pack="${p[0]}"><b>${p[1]}${p[3] ? ' <em class="ir-new">NEW</em>' : ''}</b><span>${esc(p[2])}</span></button>`).join('')}
@@ -452,18 +455,28 @@ FF.pages = FF.pages || {};
     // ---- compare with an old report ----
     function drawCmp(res) {
       const el = U.$('#ir-cmp', root); if (!el) return;
-      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Reports change as days pass — tags age into the next bucket and some leave stock. Pick an old CSV or ZIP (it stays in your browser) to see exactly what moved.</small></div>
-        <label class="btn" for="ir-file">Choose old report…</label><input type="file" id="ir-file" accept=".csv,.zip,text/csv,application/zip" multiple hidden></div>`;
+      const known = res && res.ids ? `<div class="ir-ok">✓ ${esc(res.ids.join(', ') || 'file')} · as on ${esc(prettyDate(res.asOn) || 'unknown')} · ${fmt(res.total)} tags</div>` : '';
+      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the CSV / ZIP you gave an agent or TL earlier. We show what is still in stock, what left, and why. The file stays in your browser.</small></div>
+        <label class="btn primary" for="ir-file">Upload old report</label><input type="file" id="ir-file" accept=".csv,.zip,text/csv,application/zip" multiple hidden></div>
+        <div class="ir-up"><label class="ir-drop" id="ir-drop" for="ir-file"><span>⬆</span><b>Drop the old report here</b><small>CSV, or a ZIP of CSVs · the Report ID is read from the file</small>${known}</label>
+          <div class="ir-where"><b>Where will you see the result?</b><ol><li><b>Result cards</b> and the <b>agent-wise table</b> open right below, on this page.</li><li><b>Tags that left stock</b> — a CSV with tag, barcode, agent, status now and issue date.</li><li><b>Agent comparison</b> — a CSV with old / still / left / issued for every agent.</li></ol></div></div>`;
       if (!res) { el.innerHTML = head; return; }
       if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
       if (res.err) { el.innerHTML = head + `<div class="ir-pad ir-err">${esc(res.err)}</div>`; return; }
+      const pct = (n) => (res.total ? Math.round((n * 100) / res.total) : 0);
+      const card = (l, v, s, col) => `<div class="ir-rc" style="--c:${col}"><small>${l}</small><b>${fmt(v)}</b><em>${s}</em></div>`;
+      const cards = card('In old report', res.total, `tags in ${esc(res.ids[0] || 'file')}`, '#0b1d4a') + card('Still in stock', res.still, `${pct(res.still)}% still with the agent`, '#16a34a') + card('Left stock', res.left, `${pct(res.left)}% not in stock today`, '#ea580c') + card('Of which Issued', res.iss, res.issAfter ? `${fmt(res.issAfter)} after the report date` : 'issued to customers', '#2563eb') + card('New since report', res.fresh || 0, 'allocated after that date', '#0d9488');
       const rows = BANDS.slice(1).map((b) => { const x = res.by[b.i]; return `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r">${fmt(x.still)}</td><td class="r ir-iss">${fmt(x.iss)}</td><td class="r ir-bad">${fmt(x.left - x.iss)}</td><td class="r">${fmt(x.out)}</td><td class="r">${fmt(x.inn)}</td><td class="r"><b>${fmt(x.now)}</b></td></tr>`; }).join('');
-      const agents = res.agents.slice(0, 25).map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.id)}</small></td><td>${esc(a.tl || '—')}</td><td class="r">${fmt(a.old)}</td><td class="r">${fmt(a.still)}</td><td class="r ir-bad">${fmt(a.left)}</td><td class="r ir-iss">${fmt(a.iss)}</td></tr>`).join('');
-      el.innerHTML = head + `<div class="ir-pad"><p class="ir-sum">Old report <b>${esc(res.ids.join(', ') || 'file')}</b> · as on <b>${esc(prettyDate(res.asOn) || 'unknown')}</b> · <b>${fmt(res.total)}</b> tags. <b>${fmt(res.still)}</b> are still in stock, <b class="ir-iss">${fmt(res.iss)}</b> are marked <b>Issued</b>${res.iss ? ` (${fmt(res.issAfter)} after the report date)` : ''}, ${res.pend ? `<b>${fmt(res.pend)}</b> are being confirmed, ` : ''}and <b class="ir-bad">${fmt(res.other)}</b> left stock without an issue record (returned / moved / transferred). So <b>${fmt(res.still)} + ${fmt(res.iss)} + ${fmt(res.pend + res.other)} = ${fmt(res.total)}</b> — the same total as the old report.${res.fresh ? ` <b>${fmt(res.fresh)}</b> tags were newly allocated to these agents after that date.` : ''}</p>
-        <div class="ir-scroll"><table class="ir-t"><thead><tr><th>Age bucket</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Issued since</th><th class="r">Other left</th><th class="r">Aged into an older bucket</th><th class="r">Came in from a younger bucket</th><th class="r">Now (same agents)</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <p class="ir-hint">Now = still in stock − aged out + aged in${res.fresh ? ' + new allocations (they land in &lt; 1 month)' : ''}. This is why the 6 m+ count grows even when nobody received anything new.</p>
-        ${res.agents.length ? `<h4>Agents with tags that left stock (top ${Math.min(25, res.agents.length)})</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Agent</th><th>TL</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Left stock</th><th class="r">of which Issued</th></tr></thead><tbody>${agents}</tbody></table></div>` : ''}
-        <div class="ir-cb"><button type="button" class="btn" data-cmpcsv="left">⬇ Tags that left stock, with Issued status (${fmt(res.left)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise comparison</button></div></div>`;
+      const agents = res.agents.slice(0, 25).map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.id)}</small></td><td>${esc(a.tl || '—')}</td><td class="r">${fmt(a.old)}</td><td class="r" style="color:#16a34a;font-weight:700">${fmt(a.still)}</td><td class="r" style="color:#ea580c;font-weight:700">${fmt(a.left)}</td><td class="r" style="color:#2563eb;font-weight:700">${fmt(a.iss)}</td></tr>`).join('');
+      const badge = (s) => { const t = String(s || ''); const k = /issued/i.test(t) ? ['ISSUED', '#2563eb'] : /not in|not found/i.test(t) ? ['NOT FOUND', '#dc2626'] : ['MOVED', '#ea580c']; return `<span class="ir-bdg" style="background:${k[1]}">${k[0]}</span>`; };
+      const prev = (res.leftRows || []).slice(0, 8).map((r) => `<tr><td><b>${esc(r[4])}</b></td><td>${esc(r[5])}</td><td>${esc(r[2])}</td><td>${esc(r[7] || '')}</td><td>${esc(r[8] || '—')}</td><td>${badge(r[7])}</td></tr>`).join('');
+      el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} compared with stock on ${esc(prettyDate(S.today))}</h4>
+        <div class="ir-rcs">${cards}</div>
+        <p class="ir-sum">${fmt(res.still)} still in stock + ${fmt(res.iss)} issued${res.pend ? ` + ${fmt(res.pend)} being confirmed` : ''} + ${fmt(res.other)} left without an issue record (returned / moved / transferred) = <b>${fmt(res.total)}</b>, the same total as the old report.</p>
+        <div class="ir-cb"><button type="button" class="btn warn" data-cmpcsv="left">⬇ Tags that left stock · CSV (${fmt(res.left)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent comparison · CSV</button></div>
+        ${res.agents.length ? `<h4>Agents with tags that left stock (top ${Math.min(25, res.agents.length)})</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Agent</th><th>TL</th><th class="r">In old</th><th class="r">Still</th><th class="r">Left</th><th class="r">Issued</th></tr></thead><tbody>${agents}</tbody></table></div>` : ''}
+        ${prev ? `<h4>Tags that left stock (preview)</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Tag ID</th><th>Barcode</th><th>Agent</th><th>Status now</th><th>Issue date</th><th></th></tr></thead><tbody>${prev}</tbody></table></div><p class="ir-hint">… ${fmt(res.left)} tags in the CSV · Status now = Issued / Moved to another agent / Not in StockDataa</p>` : ''}
+        <details class="ir-det"><summary>Age bucket movement (why the 6 m+ count grows)</summary><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Age bucket</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Issued since</th><th class="r">Other left</th><th class="r">Aged into an older bucket</th><th class="r">Came in from a younger bucket</th><th class="r">Now (same agents)</th></tr></thead><tbody>${rows}</tbody></table></div><p class="ir-hint">Now = still in stock − aged out + aged in${res.fresh ? ' + new allocations (they land in &lt; 1 month)' : ''}.</p></details></div>`;
       el._res = res;
     }
     async function compareFiles(files) {
@@ -534,6 +547,14 @@ FF.pages = FF.pages || {};
       if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
       if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
       if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
+      if ((b = q('[data-quick]'))) {
+        const k = b.dataset.quick, go = U.$('#ir-go', root) || b;
+        if (k === 'pick') { S.packSel = 'both'; drawPanel(); downloadSpecial(U.$('#ir-go', root)); return; }
+        if (k === 'pickpivot') { S.packSel = 'pivot'; drawPanel(); downloadSpecial(U.$('#ir-go', root)); return; }
+        if (k === 'pivotall') { GROUPS.forEach((g) => { S.grp[g.k] = g.k !== 'ffo'; }); S.pack = 'pivot'; drawPanel(); downloadSpecial(U.$('#ir-go', root)); return; }
+        if (k === 'six') { [1, 2, 3].forEach((i) => { S.bk[i] = false; }); S.bk[4] = true; GROUPS.forEach((g) => { S.grp[g.k] = g.k !== 'ffo'; }); S.pack = 'both'; drawTable(); drawPanel(); downloadSpecial(U.$('#ir-go', root) || go); return; }
+        return;
+      }
       if ((b = q('[data-pick]'))) { doPick(Number(b.dataset.pick)); return; }
       if (q('[data-clearpick]')) { clearPick(); return; }
       if ((b = q('[data-pack]'))) { if (S.pick) S.packSel = b.dataset.pack; else S.pack = b.dataset.pack; drawPanel(); return; }
@@ -567,12 +588,17 @@ FF.pages = FF.pages || {};
       if (t.dataset && t.dataset.tick) { if (t.checked) S.ticked.add(t.dataset.tick); else S.ticked.delete(t.dataset.tick); const f = U.$('.ir-cf', root); if (f) drawTable(); return; }
       if (t.id === 'ir-file' && t.files && t.files.length) { compareFiles([...t.files]); t.value = ''; }
     });
+    root.addEventListener('dragover', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (d) { ev.preventDefault(); d.classList.add('on'); } });
+    root.addEventListener('dragleave', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (d) d.classList.remove('on'); });
+    root.addEventListener('drop', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (!d) return; ev.preventDefault(); d.classList.remove('on'); const fl = [...((ev.dataTransfer && ev.dataTransfer.files) || [])]; if (fl.length) compareFiles(fl); });
     let qt = 0;
     root.addEventListener('input', (ev) => {
       if (ev.target.id !== 'ir-q') return;
       clearTimeout(qt); const v = ev.target.value; warmTags();
       qt = setTimeout(() => { const had = !!S.pick; S.pick = null; S.q = v; S.sugOpen = true; S.sugI = 0; S.show = 60; if (had) drawPanel(); const pos = v.length; drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
     });
+    root.addEventListener('pointerover', (ev) => { if (ev.target.closest && ev.target.closest('#ir-panel')) warmTags(); }, { passive: true });
+    root.addEventListener('focusin', (ev) => { if (ev.target.id === 'ir-q') warmTags(); });
     root.addEventListener('keydown', (ev) => {
       if (ev.target.id !== 'ir-q') return;
       if (ev.key === 'Escape') { if (S.sugOpen) { S.sugOpen = false; drawTable(); const i = U.$('#ir-q', root); if (i) i.focus(); } return; }
