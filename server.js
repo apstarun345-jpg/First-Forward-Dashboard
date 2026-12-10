@@ -8607,7 +8607,7 @@ async function gvTagApplied() {
   const now = Date.now(), prev = dailyVer.get(t.key);
   dailyVer.set(t.key, { sig: sig.join('|'), changedAt: now, checkedAt: now, rows: Number(sig[0]), label: t.label, latest: '' });
   const urls = [...cache.keys()].filter((u) => dailyKeyOfUrl(u) === t.key);
-  for (const u of urls) { await refreshCache(u); await yieldLoop(); }
+  for (const u of urls) { if (rssMB() > 380) { dailyVer.set(t.key, { ...dailyVer.get(t.key), sig: prev ? prev.sig : '' }); break; } await refreshCache(u); await yieldLoop(); }   // memory high → leave the rest for the next tick
   gvTagIndexBump();
 }
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -20890,10 +20890,10 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
-    setTimeout(() => { if (rssMB() < 400) gvTagApi.refresh('boot').catch(() => {}); }, 150e3).unref?.();   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    setTimeout(() => { if (rssMB() < 320) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {})); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 150 || rssMB() > 400) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
