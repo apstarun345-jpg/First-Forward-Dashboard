@@ -476,7 +476,7 @@ FF.pages = FF.pages || {};
     };
     const aBox = (kind, ch, sg, label, big) => { const n = peopleOf(kind, ch, sg).length, key = `${kind}|${ch}|${sg}`;
       return `<button type="button" class="ax-abox ${AK[kind].c} ${big ? 'big' : ''} ${ui.act === key ? 'on' : ''}" data-act="${key}"><small>${label}</small><b>${n}</b></button>`; };
-    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c', inactive: '#64748b' }, SEGC = ['#0d9488', '#5eead4', '#2563eb', '#93c5fd'];
+    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c', inactive: '#dc2626' }, SEGC = ['#0d9488', '#5eead4', '#2563eb', '#93c5fd'];
     const aRow = (kind) => { const segs = [['gv', 'tl', '🟩 GV · TL team'], ['gv', 'direct', '🟩 GV · Direct'], ['ff', 'tl', '🟦 FF · TL team'], ['ff', 'direct', '🟦 FF · Direct']];
       const ns = segs.map(([c, g]) => peopleOf(kind, c, g).length), tot = ns.reduce((t, x) => t + x, 0), key = `${kind}|all|all`;
       return `<div class="ax-acard ${AK[kind].c}" style="--ac:${AKC[kind]}"><div class="ax-acard-h"><span class="ax-adot"></span><b>${AK[kind].l}</b></div><div class="ax-acard-s">${AK[kind].s}</div>
