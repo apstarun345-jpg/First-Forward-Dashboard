@@ -282,8 +282,7 @@ window.FF = window.FF || {};
       pg = FF.pdf.page(W, H); pages.push(pg);
       const { ctx, px } = pg;
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, px(W), px(H));
-      const gr = ctx.createLinearGradient(0, 0, px(W), 0); gr.addColorStop(0, '#0f2a4a'); gr.addColorStop(1, '#1e3a8a');
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, px(W), px(26));
+      ctx.fillStyle = '#0f1f4b'; ctx.fillRect(0, 0, px(W), px(26));   // v3.125.806 — calm navy band (mockup)
       ctx.fillStyle = '#c9a227'; ctx.fillRect(0, px(26), px(W), px(1.1));
       ctx.fillStyle = '#ffffff'; font(5.6, 800); ctx.fillText(company, px(M), px(11.5));
       font(3, 400); ctx.fillStyle = '#cbd5e1'; ctx.fillText('FASTag Partner Programme · IDFC Commission Payout Statement', px(M), px(17.5));
@@ -295,18 +294,18 @@ window.FF = window.FF || {};
     const text = (s, x, yy, o) => { const t = o || {}; font(t.size || 3.2, t.w || 400); pg.ctx.fillStyle = t.color || INK; pg.ctx.textAlign = t.align || 'left'; pg.ctx.fillText(String(s), pg.px(x), pg.px(yy)); pg.ctx.textAlign = 'left'; };
     const rect = (x, yy, w, h, fill, stroke) => { const { ctx, px } = pg; if (fill) { ctx.fillStyle = fill; ctx.fillRect(px(x), px(yy), px(w), px(h)); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = px(0.25); ctx.strokeRect(px(x), px(yy), px(w), px(h)); } };
     const pill = (s, xr, yy, color) => { font(2.8, 800); const w = pg.ctx.measureText(String(s)).width / pg.k + 5; const { ctx, px } = pg; ctx.fillStyle = tint(color, 0.16); const x = xr - w; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px(x), px(yy - 3.6), px(w), px(5), px(2.5)); else ctx.rect(px(x), px(yy - 3.6), px(w), px(5)); ctx.fill(); text(s, x + w / 2, yy, { size: 2.8, w: 800, color, align: 'center' }); };
-    const section = (t, color, h) => { col = color || C.tags; need((h || 12) + 2); rect(M, y, 1.4, 6.2, col); rect(M + 1.4, y, W - 2 * M - 1.4, 6.2, tint(col, 0.1)); text(t.toUpperCase(), M + 4, y + 4.4, { size: 3.1, w: 800, color: col }); y += 8.5; };
+    const section = (t, color, h) => { col = color || C.tags; need((h || 12) + 2); text(t.toUpperCase(), M, y + 4.2, { size: 3.1, w: 800, color: col }); rect(M, y + 5.6, W - 2 * M, 0.3, tint(col, 0.45)); y += 8; };
     /** cols: [{t, w (mm), a:'l'|'r', c: header color}], rows: [[..]] */
     const table = (cols, rows, o) => {
       const opt = o || {}, rh = opt.rh || 6.2;
-      const head = () => { need(rh * 2); let x = M; cols.forEach((c) => { rect(x, y, c.w, rh, tint(c.c || col, 0.18), LINE); text(c.t, c.a === 'r' ? x + c.w - 2 : x + 2, y + rh * 0.66, { size: 2.75, w: 800, color: c.c || col, align: c.a === 'r' ? 'right' : 'left' }); x += c.w; }); y += rh; };
+      const head = () => { need(rh * 2); let x = M; const hb = opt.headBg || '#0f1f4b'; cols.forEach((c) => { rect(x, y, c.w, rh, hb); text(c.t, c.a === 'r' ? x + c.w - 2 : x + 2, y + rh * 0.66, { size: 2.75, w: 700, color: '#ffffff', align: c.a === 'r' ? 'right' : 'left' }); x += c.w; }); y += rh; };
       head();
       rows.forEach((r, ri) => {
         if (y + rh > H - 18) { newPage(opt.title); head(); }
         const bold = opt.foot && ri === rows.length - 1;
-        rect(M, y, W - 2 * M, rh, bold ? tint(col, 0.14) : (opt.fill && ri % 2 === 0 ? opt.fill : (ri % 2 ? '#f8fafc' : null)), LINE);
+        rect(M, y, W - 2 * M, rh, bold ? '#eff6ff' : (opt.fill && ri % 2 === 0 ? opt.fill : (ri % 2 ? '#f8fafc' : null)), LINE); if (bold) rect(M, y, W - 2 * M, 0.45, '#0f1f4b');
         let x = M;
-        cols.forEach((c, ci) => { const v = r[ci] == null ? '' : String(r[ci]); let s = v; font(3, bold ? 800 : 400); const maxW = pg.px(c.w - 3); while (s.length > 3 && pg.ctx.measureText(s).width > maxW) s = s.slice(0, -2); if (s !== v) s += '…'; const cc = opt.cell ? opt.cell(ri, ci, v) : null; text(s, c.a === 'r' ? x + c.w - 2 : x + 2, y + rh * 0.66, { size: 3, w: cc ? 800 : (bold || ci === 0 ? 700 : 400), color: cc || (bold ? (c.c || col) : (opt.ink || INK)), align: c.a === 'r' ? 'right' : 'left' }); x += c.w; });
+        cols.forEach((c, ci) => { const v = r[ci] == null ? '' : String(r[ci]); let s = v; font(3, bold ? 800 : 400); const maxW = pg.px(c.w - 3); while (s.length > 3 && pg.ctx.measureText(s).width > maxW) s = s.slice(0, -2); if (s !== v) s += '…'; const cc = opt.cell ? opt.cell(ri, ci, v) : null; text(s, c.a === 'r' ? x + c.w - 2 : x + 2, y + rh * 0.66, { size: 3, w: cc ? 800 : (bold || ci === 0 ? 700 : 400), color: cc || (bold ? '#0f1f4b' : (opt.ink || INK)), align: c.a === 'r' ? 'right' : 'left' }); x += c.w; });
         y += rh;
       });
       y += 3;
@@ -398,7 +397,7 @@ window.FF = window.FF || {};
     const gc = {};
     const body = rows.map((r, i) => { const x = gs(r.g); gc[`${i}:4`] = x.c; return [r.lab, int(r.last), int(r.mtd), int(r.exp), x.s]; });
     P.table([{ t: 'Class', w: 40 }, { t: `${pl} full month`, w: 34, a: 'r', c: C.tags }, { t: `${cl} MTD (1–${cm.elapsed})`, w: 36, a: 'r', c: C.tags }, { t: `${cl} expected (run-rate)`, w: 40, a: 'r', c: C.kyc }, { t: 'Expected growth', w: 36, a: 'r', c: C.pay }],
-      body, { foot: true, title, cell: (ri, ci) => gc[`${ri}:${ci}`] || null });
+      body, { foot: true, title, headBg: '#92400e', cell: (ri, ci) => gc[`${ri}:${ci}`] || null });
     const bits = [];
     if (cm.mtd !== null && cm.mtd !== undefined) bits.push(`MTD vs ${pl} same days: ${cm.mtd > 0 ? '+' : ''}${cm.mtd}%`);
     if (cm.exp !== null && cm.exp !== undefined) bits.push(`Dashboard forecast vs ${pl} full month: ${cm.exp > 0 ? '+' : ''}${cm.exp}%`);
@@ -449,11 +448,17 @@ window.FF = window.FF || {};
         ['VC20', int(t.iss_vc20), int(t.rep_vc20), int(t.wv_vc20), int(t.kb_vc20), int(t.ch_vc20), int(t.pay_vc20), one ? rate('rate_vc20') : inr(t.po_vc20)],
         ['Rest class (VC5+)', int(t.iss_rest), int(t.rep_rest), int(t.wv_rest), int(t.kb_rest), int(t.ch_rest), int(t.pay_rest), one ? rate('rate_rest') : inr(t.po_rest)],
         ['Total', int(t.iss_total || (num(t.iss_vc4) + num(t.iss_vc20) + num(t.iss_rest))), int(num(t.rep_vc4) + num(t.rep_vc20) + num(t.rep_rest)), int(num(t.wv_vc4) + num(t.wv_vc20) + num(t.wv_rest)), int(num(t.kb_vc4) + num(t.kb_vc20) + num(t.kb_rest)), int(num(t.ch_vc4) + num(t.ch_vc20) + num(t.ch_rest)), int(t.pay_total), one ? '' : inr(num(t.po_vc4) + num(t.po_vc20) + num(t.po_rest))]],
-      { foot: true, title });
+      { foot: true, title, cell: (ri, ci, v) => ((ci === 3 || ci === 4) && num(String(v).replace(/,/g, '')) > 0 ? C.ded : null) });
     // 💠 VC4 rate with MAX issuance (payout sheet column) — ek agent ka rate, team me jitne alag rate hain wo sab
     const maxRates = [...new Set((d.agents || []).map((a) => num(a.rate_vc4max)).filter((v) => v > 0))];
     const maxRateTxt = one && num(one.rate_vc4max) > 0 ? inr(one.rate_vc4max) : maxRates.length ? maxRates.map((v) => inr(v, 0)).join(' / ') : '—';
     P.kv([['KYC with 500 product', int(t.kyc500_n), C.kyc], ['KYC without 500 product', int(t.kycw500_n), C.kyc], ['MAX count', int(t.max_n), C.kyc], ['MAX payout', inr(t.po_max), C.kyc], ['VC4 rate with MAX issuance', maxRateTxt, C.kyc], ['', '']], 3);
+    // 💰 v3.125.806 — rates (₹ per tag): an agent's own rates, or every different rate in the team (TL)
+    {
+      const rt = (k) => { if (one) return num(one[k]) > 0 ? inr(one[k]) : '—'; const v = [...new Set((d.agents || []).map((a) => num(a[k])).filter((x) => x > 0))].sort((a, b) => a - b); return v.length ? v.slice(0, 4).map((x) => inr(x, 0)).join(' / ') + (v.length > 4 ? ' …' : '') : '—'; };
+      P.section(`Rates (₹ per tag)${one ? '' : ' — all rates used in this team'}`, '#0f766e');
+      P.kv([['VC4 rate', rt('rate_vc4'), '#0f766e'], ['VC20 rate', rt('rate_vc20'), '#0f766e'], ['Rest class rate', rt('rate_rest'), '#0f766e'], ['VC4 rate with MAX', rt('rate_vc4max'), '#0f766e'], ['With 500 product rate', rt('rate_kyc500'), '#0f766e'], ['Without 500 product rate', rt('rate_kycw500'), '#0f766e']], 3);
+    }
     // ---- earnings / deductions side by side
     const earn = [['VC4 payout', t.po_vc4], ['VC20 payout', t.po_vc20], ['Rest class payout', t.po_rest], ['MAX FASTag payout', t.po_max], ['Replacement payout (VC20/VC5)', t.po_rep_a], ['Replacement payout (VC6–VC16)', t.po_rep_b], ['Salary', t.salary], ['Bonus / offer / incentive', t.bonus]].filter(([, v]) => num(v));
     const ded = [['TDS @ 2%', t.tds], ['Wrong VRN penalty', t.pen_wrongvrn], ['Tag closure penalty', t.pen_closure], ['Bank complaint', t.bank_complaint], ['Penalty (scanned tags)', t.pen_scanned], ['Secugen device charges', t.secugen], ['Unaffixed tag penalty', t.pen_unaffixed]].filter(([, v]) => num(v));
@@ -463,9 +468,9 @@ window.FF = window.FF || {};
     P.section('Earnings & deductions', C.earn);
     const n = Math.max(earn.length, ded.length, 1);
     const rows = [];
-    for (let i = 0; i < n; i++) rows.push([earn[i] ? earn[i][0] : '', earn[i] ? inr(earn[i][1]) : '', ded[i] ? ded[i][0] : '', ded[i] ? inr(Math.abs(num(ded[i][1]))) : '']);
-    rows.push(['Gross payout', inr(t.gross), 'Total deductions', inr(totDed)]);
-    P.table([{ t: 'Earnings', w: 58, c: C.earn }, { t: 'Amount', w: 35, a: 'r', c: C.earn }, { t: 'Deductions', w: 58, c: C.ded }, { t: 'Amount', w: 35, a: 'r', c: C.ded }], rows, { foot: true, title });
+    for (let i = 0; i < n; i++) rows.push([earn[i] ? earn[i][0] : '', earn[i] ? (/^Bonus/.test(earn[i][0]) ? '+ ' : '') + inr(earn[i][1]) : '', ded[i] ? ded[i][0] : '', ded[i] ? '− ' + inr(Math.abs(num(ded[i][1]))) : '']);
+    rows.push(['Gross payout', inr(t.gross), 'Total deductions', '− ' + inr(totDed)]);
+    P.table([{ t: 'Earnings', w: 58, c: C.earn }, { t: 'Amount', w: 35, a: 'r', c: C.earn }, { t: 'Deductions', w: 58, c: C.ded }, { t: 'Amount', w: 35, a: 'r', c: C.ded }], rows, { foot: true, title, headBg: '#334155', cell: (ri, ci, v) => { const r = rows[ri] || []; if ((ci === 2 || ci === 3) && r[2]) return C.ded; if ((ci === 0 || ci === 1) && /^Bonus/.test(r[0] || '')) return C.earn; return null; } });
     // ---- net
     const net = num(t.final), open = num(t.opening), withOpen = num(t.final_open) || net + open;
     P.need(30, title);
@@ -527,7 +532,7 @@ window.FF = window.FF || {};
         P.section(`Inactive agents — not counted in payout (${ina.length} agents)`, C.ded);
         P.table([{ t: '#', w: 8, a: 'r' }, { t: 'Agent name', w: 46 }, { t: 'Agent ID', w: 22 }, { t: 'New agent ID', w: 24 }, { t: 'Status', w: 22 }, { t: 'Issued', w: 16, a: 'r' }, { t: 'Payable', w: 18, a: 'r' }, { t: 'Final', w: 30, a: 'r' }],
           ina.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))).map((a, i) => [i + 1, a.name, a.agentId, a.newId, a.status || 'Inactive', int(a.iss_total), int(a.pay_total), inr(a.final, 0)]),
-          { title, rh: 5.6, ink: C.ded, fill: tint(C.ded, 0.06) });
+          { title, rh: 5.6, ink: C.ded, fill: tint(C.ded, 0.06), headBg: '#991b1b' });
         P.text('Inactive agents are listed for reference only — commission is calculated for active agents.', M, P.y, { size: 2.6, color: C.ded }); P.y += 5;
       }
     }

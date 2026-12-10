@@ -2021,6 +2021,17 @@ function activeSummary() {
   const recent = [...[...BG_RECENT.keys()].filter((k) => !BG_ACTIVE.has(k)), ...[...REQ_RECENT.entries()].map(([k, v]) => `${k} ${Math.round(v.ms / 100) / 10}s`)].slice(0, 8);
   return `requests [${reqs.join(' | ') || '—'}] · boot job [${boot || '—'}] · background [${bgl.join(', ') || '—'}] · just finished [${recent.join(', ') || '—'}] · Google reads [${up.join(' | ') || '—'}]`;
 }
+// ⏳ v3.125.806 — EVENT-LOOP STALL LOG: while one piece of code runs synchronously (a big JSON parse, a large sort) NO request is
+// answered — not even a small .js file — so the site "does not open" after a deploy. Log every stall over 1.5 s with what was running.
+{
+  let last = Date.now();
+  const lagT = setInterval(() => {
+    const now = Date.now(), lag = now - last - 500;
+    last = now;
+    if (lag > 1500) console.warn(`⏳ event loop blocked ${(lag / 1000).toFixed(1)}s · up ${Math.round(process.uptime())}s · ${activeSummary()}`);
+  }, 500);
+  if (lagT.unref) lagT.unref();
+}
 // 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
 const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
