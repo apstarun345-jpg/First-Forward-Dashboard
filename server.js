@@ -8825,6 +8825,9 @@ const EIR_SNAP_TAB = 'CACHE_EIRRAW';
 const eirSnap = { savedAt: 0, loadedAt: 0, sig: '', loaded: 0, days: 0, err: '' };
 async function eirRawSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  // v3.125.815 — the OOM kills came right after "EIR raw snapshot sheet me" at boot (it re-saved what had just been restored: 12 MB base64 + JSON copies on top of ~400 MB).
+  //   No save in the first 10 min after start, and only below 360 MB.
+  if (process.uptime() < 600 || rssMB() > 360) { eirSnap.err = 'memory high / just booted — retrying soon'; return false; }
   if (rssMB() > 420) { eirSnap.err = 'memory high — retrying soon'; return false; }   // v3.125.659/676 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
   try {
     const cfg = eirRawCfg(), today = istTodayKey();
