@@ -10811,6 +10811,20 @@ async function handleApi(req, res, url) {
     const body = JSON.stringify({ ok: true, at: new Date(index.at).toISOString(), today: new Date(index.today * 86400e3).toISOString().slice(0, 10), asOn: new Date(stockAgeAsOnDay(asOn, index.today) * 86400e3).toISOString().slice(0, 10), ff: stockAgeRecon(index, { ch: 'ff', asOn }).rows, gv: stockAgeRecon(index, { ch: 'gv', asOn }).rows, errors: index.errors || null });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store' });
   }
+  // 🧾 v3.125.822 — tags that left stock since an old report: look them up in the saved Issued register (no Google query, no new store)
+  if (p === '/api/inv-recon/issued' && method === 'POST') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('invRecon')) throw new HttpError(403, 'Inventory Reconciliation access is disabled.');
+    const b = await readBody(req);
+    const list = (Array.isArray(b && b.barcodes) ? b.barcodes : []).map((x) => String(x || '').replace(/\D/g, '')).filter(Boolean).slice(0, 25000);
+    const found = {}, pending = [];
+    for (const bc of list) {
+      const rg = issuedStore.get(bc);
+      if (rg) found[bc] = { t: rg.t || '', d: rg.d || '', a: rg.a || '', ai: rg.ai || '', tl: rg.tl || '', s: rg.s === 'gv' ? 'GV' : 'FF' };
+      else if (issuedStore.getPending(bc)) pending.push(bc);
+    }
+    return sendJson(res, 200, { ok: true, found, pending, asked: list.length, registerRuns: (issuedStore.meta() || {}).lastRunDay || '' }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/stock-age/tags' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const q = url.searchParams;

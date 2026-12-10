@@ -77,3 +77,4 @@
 .ir-err { color: #dc2626; font-weight: 700; }
 .ir-cb { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 @media (max-width: 700px) { .ir-hero { padding: 16px; } .ir-kpi { flex-basis: 45%; } }
+.ir-iss { color: #0d9488; font-weight: 700; }

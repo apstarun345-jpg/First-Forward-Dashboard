@@ -331,13 +331,13 @@ FF.pages = FF.pages || {};
       if (!res) { el.innerHTML = head; return; }
       if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
       if (res.err) { el.innerHTML = head + `<div class="ir-pad ir-err">${esc(res.err)}</div>`; return; }
-      const rows = BANDS.slice(1).map((b) => { const x = res.by[b.i]; return `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r">${fmt(x.still)}</td><td class="r ir-bad">${fmt(x.left)}</td><td class="r">${fmt(x.out)}</td><td class="r">${fmt(x.inn)}</td><td class="r"><b>${fmt(x.now)}</b></td></tr>`; }).join('');
-      const agents = res.agents.slice(0, 25).map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.id)}</small></td><td>${esc(a.tl || '—')}</td><td class="r">${fmt(a.old)}</td><td class="r">${fmt(a.still)}</td><td class="r ir-bad">${fmt(a.left)}</td></tr>`).join('');
-      el.innerHTML = head + `<div class="ir-pad"><p class="ir-sum">Old report <b>${esc(res.ids.join(', ') || 'file')}</b> · as on <b>${esc(prettyDate(res.asOn) || 'unknown')}</b> · <b>${fmt(res.total)}</b> tags. Of these <b>${fmt(res.still)}</b> are still in stock and <b class="ir-bad">${fmt(res.left)}</b> have left stock (issued, returned or moved) since then.${res.fresh ? ` <b>${fmt(res.fresh)}</b> tags were newly allocated to these agents after that date.` : ''}</p>
-        <div class="ir-scroll"><table class="ir-t"><thead><tr><th>Age bucket</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Left stock since</th><th class="r">Aged into an older bucket</th><th class="r">Came in from a younger bucket</th><th class="r">Now (same agents)</th></tr></thead><tbody>${rows}</tbody></table></div>
+      const rows = BANDS.slice(1).map((b) => { const x = res.by[b.i]; return `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r">${fmt(x.still)}</td><td class="r ir-iss">${fmt(x.iss)}</td><td class="r ir-bad">${fmt(x.left - x.iss)}</td><td class="r">${fmt(x.out)}</td><td class="r">${fmt(x.inn)}</td><td class="r"><b>${fmt(x.now)}</b></td></tr>`; }).join('');
+      const agents = res.agents.slice(0, 25).map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.id)}</small></td><td>${esc(a.tl || '—')}</td><td class="r">${fmt(a.old)}</td><td class="r">${fmt(a.still)}</td><td class="r ir-bad">${fmt(a.left)}</td><td class="r ir-iss">${fmt(a.iss)}</td></tr>`).join('');
+      el.innerHTML = head + `<div class="ir-pad"><p class="ir-sum">Old report <b>${esc(res.ids.join(', ') || 'file')}</b> · as on <b>${esc(prettyDate(res.asOn) || 'unknown')}</b> · <b>${fmt(res.total)}</b> tags. <b>${fmt(res.still)}</b> are still in stock, <b class="ir-iss">${fmt(res.iss)}</b> are marked <b>Issued</b>${res.iss ? ` (${fmt(res.issAfter)} after the report date)` : ''}, ${res.pend ? `<b>${fmt(res.pend)}</b> are being confirmed, ` : ''}and <b class="ir-bad">${fmt(res.other)}</b> left stock without an issue record (returned / moved / transferred). So <b>${fmt(res.still)} + ${fmt(res.iss)} + ${fmt(res.pend + res.other)} = ${fmt(res.total)}</b> — the same total as the old report.${res.fresh ? ` <b>${fmt(res.fresh)}</b> tags were newly allocated to these agents after that date.` : ''}</p>
+        <div class="ir-scroll"><table class="ir-t"><thead><tr><th>Age bucket</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Issued since</th><th class="r">Other left</th><th class="r">Aged into an older bucket</th><th class="r">Came in from a younger bucket</th><th class="r">Now (same agents)</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="ir-hint">Now = still in stock − aged out + aged in${res.fresh ? ' + new allocations (they land in &lt; 1 month)' : ''}. This is why the 6 m+ count grows even when nobody received anything new.</p>
-        ${res.agents.length ? `<h4>Agents with tags that left stock (top ${Math.min(25, res.agents.length)})</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Agent</th><th>TL</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Left stock</th></tr></thead><tbody>${agents}</tbody></table></div>` : ''}
-        <div class="ir-cb"><button type="button" class="btn" data-cmpcsv="left">⬇ Tags that left stock (${fmt(res.left)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise comparison</button></div></div>`;
+        ${res.agents.length ? `<h4>Agents with tags that left stock (top ${Math.min(25, res.agents.length)})</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Agent</th><th>TL</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Left stock</th><th class="r">of which Issued</th></tr></thead><tbody>${agents}</tbody></table></div>` : ''}
+        <div class="ir-cb"><button type="button" class="btn" data-cmpcsv="left">⬇ Tags that left stock, with Issued status (${fmt(res.left)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise comparison</button></div></div>`;
       el._res = res;
     }
     async function compareFiles(files) {
@@ -352,7 +352,7 @@ FF.pages = FF.pages || {};
         for (const sh of sheets) {
           const rows = parseCsv(sh.text); if (rows.length < 2) continue;
           const h = rows[0].map((x) => x.trim().toLowerCase()), ix = (n) => h.indexOf(n);
-          const iTag = ix('tag id'), iBand = ix('age bucket'), iAs = ix('as on'), iRid = ix('report id'), iCh = ix('channel'), iAg = ix('agent'), iAid = ix('agent id'), iTl = ix('tl');
+          const iTag = ix('tag id'), iBand = ix('age bucket'), iAs = ix('as on'), iRid = ix('report id'), iCh = ix('channel'), iAg = ix('agent'), iAid = ix('agent id'), iTl = ix('tl'), iBc = ix('barcode');
           if (iTag < 0 || iBand < 0) continue;
           for (let k = 1; k < rows.length; k++) {
             const r = rows[k]; const tag = (r[iTag] || '').trim(); if (!tag) continue;
@@ -362,26 +362,41 @@ FF.pages = FF.pages || {};
             chs.add(ch); if (bi < minBand) minBand = bi;
             if (iAs >= 0 && r[iAs] && (!asOn || r[iAs] < asOn)) asOn = r[iAs];
             if (iRid >= 0 && r[iRid]) ids.add(r[iRid]);
-            old.set(ch + '|' + tag, { b: bi, name: r[iAg] || '', id: r[iAid] || '', tl: r[iTl] || '' });
+            old.set(ch + '|' + tag, { b: bi, name: r[iAg] || '', id: r[iAid] || '', tl: r[iTl] || '', bc: iBc >= 0 ? String(r[iBc] || '').replace(/\D/g, '') : '' });
           }
         }
         if (!old.size) throw new Error('No tag-wise rows found. Use a CSV or ZIP downloaded from this page with "Tag-wise list" ticked.');
         drawCmp({ busy: 'Checking today\'s stock…' });
         const now = new Map();
         for (const ch of chs) for (const r of await fetchTags(ch, [Math.max(0, minBand), 1, 2, 3, 4].filter((v, i, a) => a.indexOf(v) === i), '')) now.set(ch + '|' + r.tagId, { b: bandOfAge(r.age), date: r.date, agent: r.agent, agentId: r.agentId });
-        const by = BANDS.map(() => ({ old: 0, still: 0, left: 0, out: 0, inn: 0, now: 0 })), ag = new Map(); let still = 0, left = 0, fresh = 0;
-        const leftRows = [];
+        const by = BANDS.map(() => ({ old: 0, still: 0, left: 0, iss: 0, out: 0, inn: 0, now: 0 })), ag = new Map(); let still = 0, left = 0, fresh = 0;
+        const leftList = [];
         old.forEach((o, k) => {
           by[o.b].old++;
-          const key = o.id + '|' + o.name; let a = ag.get(key); if (!a) { a = { name: o.name, id: o.id, tl: o.tl, old: 0, still: 0, left: 0 }; ag.set(key, a); }
+          const key = o.id + '|' + o.name; let a = ag.get(key); if (!a) { a = { name: o.name, id: o.id, tl: o.tl, old: 0, still: 0, left: 0, iss: 0 }; ag.set(key, a); }
           a.old++;
           const n = now.get(k);
-          if (n) { still++; by[o.b].still++; a.still++; if (n.b > o.b) { by[o.b].out++; by[n.b].inn++; } by[n.b].now++; if (n.b === o.b) { /* stays */ } } else { left++; by[o.b].left++; a.left++; leftRows.push([k.split('|')[0].toUpperCase(), o.tl, o.name, o.id, k.split('|').slice(1).join('|'), BANDS[o.b].long]); }
+          if (n) { still++; by[o.b].still++; a.still++; if (n.b > o.b) { by[o.b].out++; by[n.b].inn++; } by[n.b].now++; }
+          else { left++; by[o.b].left++; a.left++; leftList.push({ k, o, a }); }
         });
-        // tags now held by the same agents that were not in the old report = new allocations / transfers in
+        // which of the tags that left stock were ISSUED? (saved Issued register — no new Google query)
+        drawCmp({ busy: `Checking ${fmt(left)} tags that left stock…` });
+        const reg = { found: {}, pending: new Set() };
+        const bcs = leftList.map((x) => x.o.bc).filter(Boolean);
+        for (let i = 0; i < bcs.length; i += 20000) {
+          const out = await FF.auth.api('/api/inv-recon/issued', 'POST', { barcodes: bcs.slice(i, i + 20000) });
+          Object.assign(reg.found, (out && out.found) || {}); ((out && out.pending) || []).forEach((x) => reg.pending.add(x));
+        }
+        let iss = 0, issAfter = 0, pend = 0, other = 0;
+        const leftRows = leftList.map(({ k, o, a }) => {
+          const g = reg.found[o.bc]; let status = 'Left stock — not found as issued (returned / moved / transferred)';
+          if (g) { status = 'Issued'; iss++; a.iss++; by[o.b].iss++; if (!asOn || g.d > asOn) issAfter++; }
+          else if (o.bc && reg.pending.has(o.bc)) { status = 'Left stock — issue being confirmed'; pend++; } else other++;
+          return [k.split('|')[0].toUpperCase(), o.tl, o.name, o.id, k.split('|').slice(1).join('|'), o.bc, BANDS[o.b].long, status, g ? g.d : '', g ? g.a : '', g ? g.tl : '', g ? g.s : ''];
+        });
         const ids2 = new Set([...ag.keys()]);
-        now.forEach((n, k) => { if (!old.has(k) && ids2.has(n.agentId + '|' + n.agent)) { fresh++; } });
-        drawCmp({ ids: [...ids], asOn, total: old.size, still, left, fresh, by, agents: [...ag.values()].filter((a) => a.left > 0).sort((a, b) => b.left - a.left), leftRows, all: [...ag.values()] });
+        now.forEach((n, k) => { if (!old.has(k) && ids2.has(n.agentId + '|' + n.agent)) fresh++; });
+        drawCmp({ ids: [...ids], asOn, total: old.size, still, left, iss, issAfter, pend, other, fresh, by, agents: [...ag.values()].filter((a) => a.left > 0).sort((a, b) => b.left - a.left), leftRows, all: [...ag.values()] });
       } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
     }
 
@@ -406,8 +421,8 @@ FF.pages = FF.pages || {};
       }
       if ((b = q('[data-cmpcsv]'))) {
         const res = U.$('#ir-cmp', root)._res; if (!res) return;
-        if (b.dataset.cmpcsv === 'left') U.downloadCsv(`tags-left-stock-${res.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Age bucket in old report'], res.leftRows);
-        else U.downloadCsv(`agent-comparison-${res.asOn || 'old'}-to-${S.today}.csv`, ['Agent', 'Agent ID', 'TL', 'In old report', 'Still in stock', 'Left stock'], res.all.map((a) => [a.name, a.id, a.tl, a.old, a.still, a.left]));
+        if (b.dataset.cmpcsv === 'left') U.downloadCsv(`tags-left-stock-${res.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Barcode', 'Age bucket in old report', 'Status now', 'Issue date', 'Issued by agent', 'Issued under TL', 'Issued channel'], res.leftRows);
+        else U.downloadCsv(`agent-comparison-${res.asOn || 'old'}-to-${S.today}.csv`, ['Agent', 'Agent ID', 'TL', 'In old report', 'Still in stock', 'Left stock', 'Of which issued'], res.all.map((a) => [a.name, a.id, a.tl, a.old, a.still, a.left, a.iss]));
         return;
       }
       if (q('[data-ir-retry]')) load(true);
