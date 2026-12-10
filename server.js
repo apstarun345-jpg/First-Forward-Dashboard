@@ -37,7 +37,7 @@ import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails } from './complaints-mail.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
-import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
+import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
 import { parseAnyFile, cleanAddressText } from './address-import.js';
@@ -217,6 +217,7 @@ export const PAGE_PERMISSIONS = [
   { key: 'gvApiReport', label: 'GV Partner · GV API Report (direct API · date range · filters · commission)', group: 'GV Partner' },
   { key: 'fastagMapping', label: 'GV Partner · FASTag Mapping (admin-only API mapping)', group: 'GV Partner' },
   { key: 'agentsOverview', label: 'Reports · GV & FF Agents Summary (stock agents · direct/TL · active/inactive)', group: 'Reports' },
+  { key: 'invRecon', label: 'Reports · Inventory Reconciliation (agent / TL tag age · ZIP / CSV download)', group: 'Reports' },
   { key: 'tollDebit', label: 'Reports · Toll Debit (roz ka toll debit · date-wise · class-wise)', group: 'Reports' },
   { key: 'directAgents', label: 'Cross-channel · Direct Agents & TLs (FF APS + GV no-TL rule)', group: 'Cross Channel' },
   { key: 'multiCustomer', label: 'Cross-channel · Multiple Customer ID (EIR customer × month · issuing agent)', group: 'Cross Channel' },
@@ -10800,13 +10801,23 @@ async function handleApi(req, res, url) {
     if (canGv && index.gv && index.gv.find) index.gv.find(needle, limit).forEach((r) => rows.push({ ch: 'gv', tagId: r[0], barcode: r[1], cls: r[2], date: iso(r[3]), agent: r[4], agentId: r[5], tl: r[6], age: r[7], inStock: r[11] }));
     return sendJson(res, 200, { ok: true, at: index.at, pending: !!(index.errors && ((canFf && index.errors.ff) || (canGv && index.errors.gv))), rows });
   }
+  // 🧾 v3.125.820 — Inventory Reconciliation: per-agent age bands as on a date (reads the SAME stock-age index; nothing new is stored)
+  if (p === '/api/inv-recon' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('invRecon')) throw new HttpError(403, 'Inventory Reconciliation access is disabled.');
+    const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
+    if (!index) return sendJson(res, 200, stockAgePending());
+    const asOn = url.searchParams.get('asOn') || '';
+    const body = JSON.stringify({ ok: true, at: new Date(index.at).toISOString(), today: new Date(index.today * 86400e3).toISOString().slice(0, 10), asOn: new Date(stockAgeAsOnDay(asOn, index.today) * 86400e3).toISOString().slice(0, 10), ff: stockAgeRecon(index, { ch: 'ff', asOn }).rows, gv: stockAgeRecon(index, { ch: 'gv', asOn }).rows, errors: index.errors || null });
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/stock-age/tags' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const q = url.searchParams;
     const split = (v) => String(v || '').split('|').map((x) => x.trim()).filter(Boolean);
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false);
     if (!index) return sendJson(res, 200, { ...stockAgePending(), total: 0, rows: [] });
-    const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', limit: Number(q.get('limit')) || 2000 });
+    const out = stockAgeTags(index, { ch: q.get('ch'), kind: q.get('kind'), key: q.get('key') || '', keys: split(q.get('keys')), tls: split(q.get('tls')), months: Number(q.get('months')) || 0, group: q.get('group') || '', unknown: q.get('unknown') === '1', asOn: q.get('asOn') || '', bands: q.get('bands') || '', limit: Number(q.get('limit')) || 2000 });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out }), { 'Cache-Control': 'no-store' });
   }
   // ---- notification preferences (per user: which types show, sound on/off, mobile push) ----

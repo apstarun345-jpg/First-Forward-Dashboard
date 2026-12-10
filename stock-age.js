@@ -623,6 +623,33 @@ function resolveKeys(chIndex, ch, kind, keyList) {
   return out;
 }
 
+/** 'YYYY-MM-DD' → UTC day number, clamped to [today-730, today] (bad / empty → today). */
+export function asOnDayOf(v, today) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+  if (!m) return today;
+  const d = Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS);
+  return Number.isFinite(d) ? Math.min(today, Math.max(today - 730, d)) : today;
+}
+/** Non-cumulative band: 0 <30d · 1 30-89 · 2 90-149 · 3 150-179 · 4 ≥180. */
+export const bandOf = (age) => (age >= 180 ? 4 : age >= 150 ? 3 : age >= 90 ? 2 : age >= 30 ? 1 : 0);
+/** Inventory Reconciliation — per-agent band counts as on a date (no tag list; compact). */
+export function reconFor(index, q = {}) {
+  const ch = q.ch === 'gv' ? 'gv' : 'ff';
+  const c = index[ch];
+  if (!c) return { ch, rows: [] };
+  const shift = index.today - asOnDayOf(q.asOn, index.today);
+  const parkedOf = (r) => (index.masterDigits && digits(r[5]) === index.masterDigits) || (index.parkedTlNorm && r[9] === index.parkedTlNorm) || r[8] === '__none__';
+  const map = new Map();
+  const scan = (fn) => { if (typeof c.each === 'function') c.each(fn); else (c.raw || []).forEach(fn); };
+  scan((r) => {
+    let age = r[7];
+    if (age !== null && shift) { age -= shift; if (age < 0) return; }
+    let o = map.get(r[8]);
+    if (!o) { o = { k: r[8], n: r[4], id: r[5], tl: r[6], p: parkedOf(r) ? 1 : 0, b: [0, 0, 0, 0, 0, 0] }; map.set(r[8], o); }
+    o.b[age === null ? 5 : bandOf(age)]++;
+  });
+  return { ch, rows: [...map.values()] };
+}
 /** Tag-level list (drill / CSV). months: 0 = sab · 1/3/5/6 = utne months se purane · group: 'core'|'comm'|'' · unknown: true = sirf date-nahi. */
 export function tagsFor(index, q = {}) {
   const ch = q.ch === 'gv' ? 'gv' : 'ff';
@@ -638,6 +665,9 @@ export function tagsFor(index, q = {}) {
   const minAge = mi >= 0 ? AGE_THRESH[mi] : 0;
   const g = q.group === 'core' ? 0 : q.group === 'comm' ? 1 : -1;
   const onlyUnknown = q.unknown === true || q.unknown === '1';
+  // 📅 v3.125.820 — as-on date (age = as-on − allocation date) + non-cumulative bands (0 <1m · 1 1-3m · 2 3-5m · 3 5-6m · 4 6m+)
+  const shift = index.today - asOnDayOf(q.asOn, index.today);
+  const bandSet = q.bands === undefined || q.bands === null || q.bands === '' ? null : new Set((Array.isArray(q.bands) ? q.bands : String(q.bands).split(',')).map((x) => String(x).trim()));
   const rows = [];
   const scan = (fn) => {
     if (typeof c.each === 'function') c.each(fn);
@@ -650,9 +680,12 @@ export function tagsFor(index, q = {}) {
     if (kind === 'field' && (ch !== 'ff' || parkedOf(r))) return;
     if (kind === 'parked' && (ch !== 'ff' || !parkedOf(r))) return;
     if (g >= 0 && groupOf(r[2]) !== g) return;
+    let age = r[7];
+    if (age !== null && shift) { age -= shift; if (age < 0) return; }   // allocated after the as-on date → not in stock then
     if (onlyUnknown) { if (r[7] !== null) return; }
-    else if (minAge && (r[7] === null || r[7] < minAge)) return;
-    rows.push(r);
+    else if (minAge && (age === null || age < minAge)) return;
+    if (bandSet) { if (age === null) { if (!bandSet.has('u')) return; } else if (!bandSet.has(String(bandOf(age)))) return; }
+    rows.push(shift && age !== r[7] ? Object.assign(r.slice(), { 7: age }) : r);
   });
   rows.sort((a, b) => (b[7] ?? -1) - (a[7] ?? -1));
   const limit = Math.max(1, Math.min(150000, Number(q.limit) || 2000));

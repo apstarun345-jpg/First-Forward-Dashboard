@@ -1,0 +1,439 @@
+/* 🧾 Inventory Reconciliation (v3.125.820) — GV + FF direct agents & TLs: tags in stock by age (1-3 · 3-5 · 5-6 · 6m+).
+ *
+ *   • Data = the SAME stock-age index the drawers use (/api/inv-recon, /api/stock-age/tags). Nothing new is stored on the server.
+ *   • AS-ON DATE: age = as-on date − allocation date. A report downloaded on 10 Dec can be re-opened on 20 Dec with as-on = 10 Dec
+ *     and shows the same buckets (tags allocated after 10 Dec are hidden). Every CSV carries Report ID + As-on date.
+ *   • Tags that LEFT stock since the report cannot be rebuilt from today's stock — "Compare with an old report" reads the old
+ *     CSV / ZIP in the browser (never uploaded) and shows exactly which tags left, aged into the next bucket, or stayed.
+ *   • CSV / ZIP are built in the browser (instant, no server memory). ZIP = standard zip, deflate when the browser supports it. */
+window.FF = window.FF || {};
+FF.pages = FF.pages || {};
+(function (FF) {
+  'use strict';
+  const U = FF.util;
+  const esc = U.esc;
+  const fmt = (n) => U.fmt(n);
+  const BANDS = [
+    { i: 0, l: '< 1 m', long: 'Under 1 month', c: '#64748b' },
+    { i: 1, l: '1–3 m', long: '1-3 months', c: '#0d9488' },
+    { i: 2, l: '3–5 m', long: '3-5 months', c: '#2563eb' },
+    { i: 3, l: '5–6 m', long: '5-6 months', c: '#ea580c' },
+    { i: 4, l: '6 m +', long: '6+ months', c: '#dc2626' }
+  ];
+  const BAND_BY_LONG = new Map(BANDS.map((b) => [b.long, b.i]));
+  const GROUPS = [
+    { k: 'gvd', ch: 'gv', direct: true, label: 'GV · Direct agents', short: 'GV Direct', file: 'GV Direct' },
+    { k: 'gvt', ch: 'gv', direct: false, label: 'GV · TL teams', short: 'GV TL team', file: 'GV TL team' },
+    { k: 'ffd', ch: 'ff', direct: true, label: 'FF · Direct agents', short: 'FF Direct', file: 'FF Direct' },
+    { k: 'fft', ch: 'ff', direct: false, label: 'FF · TL teams', short: 'FF TL team', file: 'FF TL team' }
+  ];
+  const G_BY = Object.fromEntries(GROUPS.map((g) => [g.k, g]));
+  const norm = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const prettyDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${+m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1]} ${m[1]}` : ''; };
+  const safeName = (s) => String(s || 'file').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'file';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------------------------------------------------------------- CSV / ZIP (browser only) ----
+  const csvCell = (v) => `"${String(v ?? '').replace(/^(6\d{5})(\d{3})(\d{7})$/, '$1-$2-$3').replace(/"/g, '""')}"`;
+  const csvText = (head, rows) => '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  function parseCsv(text) {
+    const t = String(text || '').replace(/^﻿/, '');
+    const out = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (q) { if (ch === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
+      if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cur); cur = ''; }
+      else if (ch === '\n') { row.push(cur.replace(/\r$/, '')); out.push(row); row = []; cur = ''; }
+      else cur += ch;
+    }
+    if (cur || row.length) { row.push(cur.replace(/\r$/, '')); out.push(row); }
+    return out;
+  }
+  let crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) { crcTable = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; } }
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  async function deflateRaw(bytes) {
+    if (typeof CompressionStream === 'undefined') return null;
+    try { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch { return null; }
+  }
+  async function inflateRaw(bytes) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+  /** files: [{ name, text }] → zip Blob */
+  async function makeZip(files) {
+    const enc = new TextEncoder(), parts = [], central = [];
+    const d = new Date(), dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+      let body = data, method = 0;
+      if (data.length > 1024) { const z = await deflateRaw(data); if (z && z.length < data.length) { body = z; method = 8; } }
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, method, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, body.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(lh.buffer, name, body);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, method, true); ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, body.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+      central.push(ch.buffer, name);
+      offset += 30 + name.length + body.length;
+    }
+    const cdSize = central.reduce((a, b) => a + (b.byteLength !== undefined ? b.byteLength : b.length), 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+  /** zip File → [{ name, text }] (only .csv entries) */
+  async function readZip(file) {
+    const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+    let e = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('This is not a valid ZIP file.');
+    const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+    const dec = new TextDecoder(), out = [];
+    for (let k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const name = dec.decode(buf.subarray(p + 46, p + 46 + nl));
+      p += 46 + nl + xl + cl;
+      if (!/\.csv$/i.test(name)) continue;
+      const lnl = dv.getUint16(lo + 26, true), lxl = dv.getUint16(lo + 28, true), start = lo + 30 + lnl + lxl;
+      let data = buf.subarray(start, start + csize);
+      if (method === 8) data = await inflateRaw(data); else if (method !== 0) continue;
+      out.push({ name, text: dec.decode(data) });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- data ----
+  /** server rows → entities { ch, g (group key), key, name, id, tl, b[0..5] } (office / parked stock left out). */
+  function classify(ch, rows) {
+    const list = (rows || []).filter((r) => !r.p).map((r) => ({ ch, key: r.k, name: r.n, id: r.id || '', tl: r.tl || '', b: r.b, direct: !!(FF.config && FF.config.isDirectAgent && FF.config.isDirectAgent({ tlName: r.tl, name: r.n, agentName: r.n, agentId: r.id }, ch)) }));
+    const tlNames = new Set();   // a name that is somebody else's TL is a TL, not a direct agent
+    list.forEach((p) => { if (!p.direct && p.tl && norm(p.tl) !== norm(p.name)) tlNames.add(norm(p.tl)); });
+    list.forEach((p) => { if (p.direct && tlNames.has(norm(p.name))) { p.direct = false; p.tl = p.name; } });
+    list.forEach((p) => { p.g = (ch === 'gv' ? 'gv' : 'ff') + (p.direct ? 'd' : 't'); p.total = p.b.reduce((a, x) => a + x, 0); });
+    return list;
+  }
+
+  async function render(root) {
+    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true }, bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: false, data: null, today: istToday(), at: '' };
+    root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
+      <div class="ir-hero-a"><label class="ir-asof">As on <input type="date" id="ir-asof" value="${S.asOn}" max="${S.asOn}"></label><button type="button" class="btn" id="ir-today">Today</button><button type="button" class="btn" id="ir-refresh">↻ Refresh</button></div></div>
+      <div id="ir-body">${U.spinner('Reading stock age…')}</div>`;
+    const body = U.$('#ir-body', root);
+    let seq = 0;
+
+    // ---- derived ----
+    const ents = () => S.data || [];
+    const segOk = (e) => S.seg === 'all' || e.g === S.seg;
+    const bandSel = () => [1, 2, 3, 4].filter((i) => S.bk[i]);
+    const selSum = (b) => bandSel().reduce((a, i) => a + (b[i] || 0), 0);
+    const tlRows = (list) => {
+      const m = new Map();
+      list.filter((e) => !e.direct).forEach((e) => {
+        const k = `${e.ch}|${norm(e.tl || e.name)}`;
+        let o = m.get(k);
+        if (!o) { o = { ch: e.ch, g: e.g, key: k, name: e.tl || e.name, id: '', tl: e.tl || e.name, n: 0, b: [0, 0, 0, 0, 0, 0], direct: false }; m.set(k, o); }
+        o.n++; e.b.forEach((x, i) => { o.b[i] += x; });
+      });
+      return [...m.values()].map((o) => ({ ...o, total: o.b.reduce((a, x) => a + x, 0) }));
+    };
+    const tableRows = () => {
+      let list = ents().filter(segOk);
+      if (S.view === 'tl') list = tlRows(list);
+      const q = S.q.trim().toLowerCase();
+      if (q) list = list.filter((e) => `${e.name} ${e.id} ${e.tl}`.toLowerCase().includes(q));
+      list = list.filter((e) => (S.onlyStock ? e.total > 0 : true) && selSum(e.b) >= S.min && (S.min === 0 ? true : selSum(e.b) > 0));
+      return list.sort((a, b) => (S.sort === 'name' ? String(a.name).localeCompare(b.name) : (S.sort === 't' ? b.total - a.total : (b.b[S.sort] || 0) - (a.b[S.sort] || 0)) || b.total - a.total));
+    };
+
+    // ---- draw ----
+    function drawShell() {
+      body.innerHTML = `<div class="ir-note" id="ir-note"></div><div class="ir-tabs" id="ir-tabs"></div><div class="ir-kpis" id="ir-kpis"></div>
+        <div class="ir-main"><div class="ir-card ir-tcard"><div id="ir-table"></div></div><div class="ir-card ir-dl" id="ir-panel"></div></div>
+        <div class="ir-card ir-cmp" id="ir-cmp"></div>`;
+      drawAll();
+    }
+    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawTable(); drawPanel(); drawCmp(); }
+    function drawNote() {
+      const el = U.$('#ir-note', root); if (!el) return;
+      const past = S.asOn < S.today;
+      el.className = 'ir-note' + (past ? ' past' : '');
+      el.innerHTML = past
+        ? `📅 Showing stock <b>as on ${esc(prettyDate(S.asOn))}</b> — ages are counted to that date and tags allocated later are hidden. Tags issued or moved <i>after</i> that date are no longer in stock: use <b>Compare with an old report</b> below to see them.`
+        : `📅 Ages are counted to <b>today (${esc(prettyDate(S.today))})</b>. Every download is stamped with its as-on date and a Report ID, so an old report can be re-checked later.`;
+    }
+    function drawTabs() {
+      const el = U.$('#ir-tabs', root); if (!el) return;
+      const cnt = (k) => ents().filter((e) => k === 'all' || e.g === k).length;
+      el.innerHTML = [['all', 'All'], ...GROUPS.map((g) => [g.k, g.short])].map(([k, l]) => `<button type="button" class="${S.seg === k ? 'on' : ''}" data-seg="${k}">${esc(l)} <em>${fmt(cnt(k))}</em></button>`).join('');
+    }
+    function drawKpis() {
+      const el = U.$('#ir-kpis', root); if (!el) return;
+      const list = ents().filter(segOk);
+      const sum = (i) => list.reduce((a, e) => a + e.b[i], 0), unk = list.reduce((a, e) => a + e.b[5], 0);
+      const all = list.reduce((a, e) => a + e.total, 0);
+      const holders = list.filter((e) => e.total > 0).length;
+      const pc = (n) => (all ? Math.round((n * 100) / all) : 0);
+      el.innerHTML = `<div class="ir-kpi"><small>Total tags in stock</small><b>${fmt(all)}</b><em>${fmt(holders)} agents hold stock${unk ? ` · ${fmt(unk)} with no date` : ''}</em></div>`
+        + BANDS.slice(1).map((b) => `<div class="ir-kpi"><small>${esc(b.long)}</small><b style="color:${b.c}">${fmt(sum(b.i))}</b><em>${pc(sum(b.i))}% of stock</em></div>`).join('');
+    }
+    function drawTable() {
+      const el = U.$('#ir-table', root); if (!el) return;
+      const rows = tableRows(), shown = rows.slice(0, S.show), isTl = S.view === 'tl';
+      const th = (i, l) => `<th class="r"><button type="button" data-sort="${i}" class="${S.sort === i ? 'on' : ''}">${l}${S.sort === i ? ' ▼' : ''}</button></th>`;
+      const chips = BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.l)}</button>`).join('');
+      el.innerHTML = `<div class="ir-ch"><b>${isTl ? 'TL-wise stock' : 'Agent-wise stock'}</b><div class="ir-tools">
+          <span class="ir-seg"><button type="button" class="${isTl ? '' : 'on'}" data-view="agent">Agents</button><button type="button" class="${isTl ? 'on' : ''}" data-view="tl">TLs</button></span>
+          <input type="search" id="ir-q" placeholder="Name, ID or TL" value="${esc(S.q)}" aria-label="Search agents">
+          <select id="ir-min" aria-label="Minimum tags">${[0, 5, 10, 20, 50, 100].map((n) => `<option value="${n}" ${S.min === n ? 'selected' : ''}>${n ? `Min ${n} tags` : 'Any number'}</option>`).join('')}</select></div></div>
+        <div class="ir-chips"><span>Tag age</span>${chips}<em>${fmt(rows.length)} ${isTl ? 'TLs' : 'agents'}</em></div>
+        <div class="ir-scroll"><table class="ir-t"><thead><tr>${isTl ? '' : '<th class="c"><input type="checkbox" id="ir-all" aria-label="Tick all shown"></th>'}<th><button type="button" data-sort="name" class="${S.sort === 'name' ? 'on' : ''}">${isTl ? 'TL' : 'Agent'}</button></th><th>${isTl ? 'Agents' : 'TL'}</th>${th(0, '&lt; 1 m')}${th(1, '1–3 m')}${th(2, '3–5 m')}${th(3, '5–6 m')}${th(4, '6 m +')}${th('t', 'Total')}<th>Age mix</th><th></th></tr></thead><tbody>${shown.length ? shown.map((e, i) => {
+        const t = e.total || 1, bar = [1, 2, 3, 4].map((x) => `<span style="width:${(e.b[x] * 100) / t}%;background:${BANDS[x].c}"></span>`).join('');
+        const tag = `<span class="ir-b ${e.ch}">${e.ch.toUpperCase()}</span>${isTl ? '' : `<span class="ir-b ${e.direct ? 'd' : 't'}">${e.direct ? 'Direct' : 'TL'}</span>`}`;
+        return `<tr>${isTl ? '' : `<td class="c"><input type="checkbox" data-tick="${esc(e.ch + '|' + e.key)}" ${S.ticked.has(e.ch + '|' + e.key) ? 'checked' : ''} aria-label="Tick ${esc(e.name)}"></td>`}<td><b>${esc(e.name)}</b> ${tag}${e.id ? `<small>${esc(e.id)}</small>` : ''}</td><td>${isTl ? fmt(e.n) : esc(e.direct ? '—' : e.tl || '—')}</td>${[0, 1, 2, 3, 4].map((x) => `<td class="r" style="color:${BANDS[x].c}">${fmt(e.b[x])}</td>`).join('')}<td class="r"><b>${fmt(e.total)}</b></td><td><div class="ir-bar">${bar}</div></td><td class="r"><button type="button" class="btn small" data-one="${i}">CSV</button></td></tr>`;
+      }).join('') : `<tr><td colspan="11" class="c">No ${isTl ? 'TLs' : 'agents'} match these filters.</td></tr>`}</tbody></table></div>
+        <div class="ir-cf"><span>${isTl ? '' : `${fmt(S.ticked.size)} ticked`}</span><span>${rows.length > shown.length ? `<button type="button" class="btn small" data-more="1">Show ${fmt(Math.min(60, rows.length - shown.length))} more</button>` : ''}</span>${!isTl && S.ticked.size ? '<button type="button" class="btn small" data-dlticked="1">⬇ Download ticked</button>' : '<span></span>'}</div>`;
+      el._rows = shown;
+    }
+    function planOf() {
+      const sel = GROUPS.filter((g) => S.grp[g.k]);
+      const list = ents().filter((e) => S.grp[e.g] && (!S.onlyStock || selSum(e.b) > 0));
+      const tlCount = sel.reduce((a, g) => a + (g.direct ? 1 : new Set(list.filter((e) => e.g === g.k).map((e) => norm(e.tl || e.name))).size), 0);
+      return { sel, list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount };
+    }
+    function drawPanel() {
+      const el = U.$('#ir-panel', root); if (!el) return;
+      const pl = planOf(), n = pl.sel.length;
+      const packs = [['one', 'One ZIP', `1 ZIP · one CSV per selected group (${n})`], ['sep', 'Separate ZIPs', `${n} ZIPs · one for each selected group`], ['tl', 'One CSV per TL', `1 ZIP · ${pl.tlCount} CSVs, one for each TL / direct group`]];
+      const files = S.pack === 'one' ? '1 ZIP' : S.pack === 'sep' ? `${n} ZIPs` : `1 ZIP · ${pl.tlCount} CSVs`;
+      el.innerHTML = `<div class="ir-ch"><div><b>Download centre</b><small>Pick what you need, then download</small></div></div><div class="ir-pb">
+        <h4>1 · Who</h4>${GROUPS.map((g) => `<button type="button" class="ir-opt ${S.grp[g.k] ? 'on' : ''}" data-grp="${g.k}"><i>${S.grp[g.k] ? '✓' : ''}</i><span>${esc(g.label)}</span><b>${fmt(ents().filter((e) => e.g === g.k).length)}</b></button>`).join('')}
+        <h4>2 · Tag age</h4><div class="ir-chips2">${BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.long)}</button>`).join('')}</div>
+        <h4>3 · Pack as</h4>${packs.map((p) => `<button type="button" class="ir-opt col ${S.pack === p[0] ? 'on' : ''}" data-pack="${p[0]}"><b>${p[1]}</b><span>${esc(p[2])}</span></button>`).join('')}
+        <h4>4 · Extras</h4><label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>
+        <label><input type="checkbox" id="ir-x-tags" ${S.tagList ? 'checked' : ''}> Tag-wise list (tag ID, barcode, allocation date, age) — untick for counts only</label>
+        <label><input type="checkbox" id="ir-x-sum" ${S.summary ? 'checked' : ''}> Add summary.csv with totals per agent / TL</label></div>
+        <div class="ir-df"><div><b>${fmt(pl.agents)}</b> agents · <b>${fmt(pl.tags)}</b> tags · <b>${files}</b></div><small>As on ${esc(prettyDate(S.asOn))}</small>
+        <button type="button" class="btn primary" id="ir-go" ${n && bandSel().length && pl.agents ? '' : 'disabled'}>⬇ Download ZIP</button><div class="ir-st" id="ir-st"></div></div>`;
+    }
+
+    // ---- loading ----
+    async function load(force) {
+      const my = ++seq;
+      body.innerHTML = U.spinner('Reading stock age…');
+      const t0 = Date.now();
+      let out = null;
+      for (;;) {
+        try { out = await FF.auth.api(`/api/inv-recon?asOn=${encodeURIComponent(S.asOn)}${force ? '&fresh=1' : ''}`); }
+        catch (err) { if (my === seq && root.isConnected) body.innerHTML = U.errorBox(err, 'data-ir-retry'); return; }
+        if (my !== seq || !root.isConnected) return;
+        if (out && out.pending) { if (Date.now() - t0 > 4 * 60e3) { body.innerHTML = U.errorBox(new Error('Stock index is still being built — try again in a minute.'), 'data-ir-retry'); return; } await sleep(3000); continue; }
+        break;
+      }
+      S.today = out.today || S.today; S.at = out.at || '';
+      S.data = [...classify('gv', out.gv), ...classify('ff', out.ff)];
+      S.ticked = new Set(); S.show = 60;
+      drawShell();
+    }
+
+    // ---- tags → CSV ----
+    const TAG_HEAD = ['Report ID', 'As on', 'Channel', 'Group', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Barcode', 'Class', 'Allocated date', 'Age on as-on date (days)', 'Age bucket', 'Date source'];
+    const SRC = { bc: 'BC Allocated At', agent: 'Agent Allocated At' };
+    const reportId = () => `INV-${S.asOn.replace(/-/g, '')}-${new Date().toISOString().slice(11, 16).replace(':', '')}`;
+    const bandOfAge = (a) => (a === null || a === undefined ? -1 : a >= 180 ? 4 : a >= 150 ? 3 : a >= 90 ? 2 : a >= 30 ? 1 : 0);
+    async function fetchTags(ch, bands, asOn) {
+      const p = new URLSearchParams({ ch, kind: 'all', months: '0', group: '', limit: '150000', bands: bands.join(','), asOn: asOn || '' });
+      const out = await FF.auth.api(`/api/stock-age/tags?${p}`);
+      if (out && out.pending) throw new Error('The stock ageing index is being built — try again in a while');
+      return (out && out.rows) || [];
+    }
+    const entKey = (ch, id, name) => `${ch}|${String(id || '').trim()}|${norm(name)}`;
+    function lookup() { const m = new Map(); ents().forEach((e) => m.set(entKey(e.ch, e.id, e.name), e)); return m; }
+    async function tagRowsFor(entsSel, rid, st) {
+      const chs = [...new Set(entsSel.map((e) => e.ch))], look = lookup(), want = new Set(entsSel.map((e) => e.ch + '|' + e.key)), out = [];
+      for (const ch of chs) {
+        st(`Reading ${ch.toUpperCase()} tags…`);
+        const tags = await fetchTags(ch, bandSel(), S.asOn);
+        for (const r of tags) {
+          const e = look.get(entKey(ch, r.agentId, r.agent));
+          if (!e || !want.has(e.ch + '|' + e.key)) continue;
+          const g = G_BY[e.g];
+          out.push({ e, g, row: [rid, S.asOn, ch.toUpperCase(), g.short, e.direct ? '' : e.tl, e.name, e.id, r.tagId, r.barcode, r.cls, r.date, r.age, BANDS[bandOfAge(r.age)] ? BANDS[bandOfAge(r.age)].long : 'No date', SRC[r.source] || r.source || ''] });
+        }
+      }
+      return out;
+    }
+    const SUM_HEAD = ['Report ID', 'As on', 'Channel', 'Group', 'TL', 'Agent', 'Agent ID', '< 1 month', '1-3 months', '3-5 months', '5-6 months', '6+ months', 'No date', 'Total'];
+    const sumRow = (rid, e) => [rid, S.asOn, e.ch.toUpperCase(), G_BY[e.g].short, e.direct ? '' : e.tl, e.name, e.id, ...e.b, e.total];
+    const infoText = (rid, pl) => [`Inventory Reconciliation`, `Report ID : ${rid}`, `As on date : ${S.asOn} (tag age is counted to this date; tags allocated later are not included)`, `Downloaded : ${new Date().toISOString()}`, `Groups     : ${pl.sel.map((g) => g.label).join(', ')}`, `Tag age    : ${bandSel().map((i) => BANDS[i].long).join(', ')}`, `Agents     : ${pl.agents}`, `Tags       : ${pl.tags}`, '', 'To re-check this report later, open Inventory Reconciliation → Compare with an old report and pick this ZIP or its CSV files.'].join('\r\n');
+
+    function fileSetFor(pl, tagRows, rid) {
+      const files = [];
+      const addGroup = (g, folder) => {
+        const base = folder ? `${safeName(g.file)}/` : '';
+        const inG = pl.list.filter((e) => e.g === g.k);
+        if (S.tagList) {
+          const rows = tagRows.filter((t) => t.g.k === g.k);
+          if (S.pack === 'tl' && !g.direct) {
+            const by = new Map(); rows.forEach((t) => { const k = t.e.tl || t.e.name; (by.get(k) || by.set(k, []).get(k)).push(t.row); });
+            [...by.entries()].sort((a, b) => b[1].length - a[1].length).forEach(([tl, rs]) => files.push({ name: `${base}${safeName(tl)}.csv`, text: csvText(TAG_HEAD, rs) }));
+          } else files.push({ name: `${base}${safeName(g.file)}.csv`, text: csvText(TAG_HEAD, rows.map((t) => t.row)) });
+        } else files.push({ name: `${base}${safeName(g.file)} counts.csv`, text: csvText(SUM_HEAD, inG.map((e) => sumRow(rid, e))) });
+        if (S.summary && S.tagList) files.push({ name: `${base}summary ${safeName(g.file)}.csv`, text: csvText(SUM_HEAD, inG.map((e) => sumRow(rid, e))) });
+      };
+      return { files, addGroup };
+    }
+
+    async function download(entsOnly) {
+      const btn = U.$('#ir-go', root), st = U.$('#ir-st', root) || { textContent: '' };
+      const say = (t) => { st.textContent = t; };
+      const pl = entsOnly ? (() => { const list = entsOnly; const sel = GROUPS.filter((g) => list.some((e) => e.g === g.k)); return { sel, list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount: 0 }; })() : planOf();
+      if (!pl.list.length) { U.toast('Nothing to download for these filters.', 'warn'); return; }
+      if (btn) U.setButtonBusy(btn, true, 'Preparing…');
+      try {
+        const rid = reportId();
+        const tagRows = S.tagList ? await tagRowsFor(pl.list, rid, say) : [];
+        say('Packing…');
+        const stampName = `${S.asOn}`;
+        if (entsOnly && !S.tagList) { U.downloadCsv(`inventory-selected-${stampName}.csv`, SUM_HEAD, pl.list.map((e) => sumRow(rid, e))); say('Done ✓'); return; }
+        if (entsOnly) { U.downloadCsv(`inventory-selected-${stampName}.csv`, TAG_HEAD, tagRows.map((t) => t.row)); say(`Done ✓ · ${fmt(tagRows.length)} tags`); return; }
+        if (S.pack === 'sep') {
+          for (const g of pl.sel) {
+            const fs = fileSetFor({ ...pl, list: pl.list.filter((e) => e.g === g.k) }, tagRows.filter((t) => t.g.k === g.k), rid);
+            fs.addGroup(g, false);
+            fs.files.push({ name: '_report-info.txt', text: infoText(rid, { ...pl, sel: [g] }) });
+            U.downloadBlob(`inventory-${safeName(g.file).replace(/ /g, '-')}-${stampName}.zip`, await makeZip(fs.files));
+            await sleep(450);
+          }
+          say(`Done ✓ · ${pl.sel.length} ZIPs`);
+        } else {
+          const fs = fileSetFor(pl, tagRows, rid);
+          pl.sel.forEach((g) => fs.addGroup(g, S.pack === 'tl'));
+          fs.files.push({ name: '_report-info.txt', text: infoText(rid, pl) });
+          U.downloadBlob(`inventory-reconciliation-${stampName}.zip`, await makeZip(fs.files));
+          say(`Done ✓ · ${fs.files.length - 1} CSV in the ZIP · ${rid}`);
+        }
+      } catch (err) { say(''); U.toast(String((err && err.message) || err), 'error'); }
+      finally { if (btn) U.setButtonBusy(btn, false); }
+    }
+
+    // ---- compare with an old report ----
+    function drawCmp(res) {
+      const el = U.$('#ir-cmp', root); if (!el) return;
+      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Reports change as days pass — tags age into the next bucket and some leave stock. Pick an old CSV or ZIP (it stays in your browser) to see exactly what moved.</small></div>
+        <label class="btn" for="ir-file">Choose old report…</label><input type="file" id="ir-file" accept=".csv,.zip,text/csv,application/zip" multiple hidden></div>`;
+      if (!res) { el.innerHTML = head; return; }
+      if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
+      if (res.err) { el.innerHTML = head + `<div class="ir-pad ir-err">${esc(res.err)}</div>`; return; }
+      const rows = BANDS.slice(1).map((b) => { const x = res.by[b.i]; return `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r">${fmt(x.still)}</td><td class="r ir-bad">${fmt(x.left)}</td><td class="r">${fmt(x.out)}</td><td class="r">${fmt(x.inn)}</td><td class="r"><b>${fmt(x.now)}</b></td></tr>`; }).join('');
+      const agents = res.agents.slice(0, 25).map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.id)}</small></td><td>${esc(a.tl || '—')}</td><td class="r">${fmt(a.old)}</td><td class="r">${fmt(a.still)}</td><td class="r ir-bad">${fmt(a.left)}</td></tr>`).join('');
+      el.innerHTML = head + `<div class="ir-pad"><p class="ir-sum">Old report <b>${esc(res.ids.join(', ') || 'file')}</b> · as on <b>${esc(prettyDate(res.asOn) || 'unknown')}</b> · <b>${fmt(res.total)}</b> tags. Of these <b>${fmt(res.still)}</b> are still in stock and <b class="ir-bad">${fmt(res.left)}</b> have left stock (issued, returned or moved) since then.${res.fresh ? ` <b>${fmt(res.fresh)}</b> tags were newly allocated to these agents after that date.` : ''}</p>
+        <div class="ir-scroll"><table class="ir-t"><thead><tr><th>Age bucket</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Left stock since</th><th class="r">Aged into an older bucket</th><th class="r">Came in from a younger bucket</th><th class="r">Now (same agents)</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="ir-hint">Now = still in stock − aged out + aged in${res.fresh ? ' + new allocations (they land in &lt; 1 month)' : ''}. This is why the 6 m+ count grows even when nobody received anything new.</p>
+        ${res.agents.length ? `<h4>Agents with tags that left stock (top ${Math.min(25, res.agents.length)})</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Agent</th><th>TL</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Left stock</th></tr></thead><tbody>${agents}</tbody></table></div>` : ''}
+        <div class="ir-cb"><button type="button" class="btn" data-cmpcsv="left">⬇ Tags that left stock (${fmt(res.left)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise comparison</button></div></div>`;
+      el._res = res;
+    }
+    async function compareFiles(files) {
+      drawCmp({ busy: 'Reading the old report…' });
+      try {
+        const sheets = [];
+        for (const f of files) {
+          if (/\.zip$/i.test(f.name)) (await readZip(f)).forEach((x) => sheets.push(x)); else sheets.push({ name: f.name, text: await f.text() });
+        }
+        const old = new Map(), ids = new Set(); let asOn = '', minBand = 4;
+        const chs = new Set();
+        for (const sh of sheets) {
+          const rows = parseCsv(sh.text); if (rows.length < 2) continue;
+          const h = rows[0].map((x) => x.trim().toLowerCase()), ix = (n) => h.indexOf(n);
+          const iTag = ix('tag id'), iBand = ix('age bucket'), iAs = ix('as on'), iRid = ix('report id'), iCh = ix('channel'), iAg = ix('agent'), iAid = ix('agent id'), iTl = ix('tl');
+          if (iTag < 0 || iBand < 0) continue;
+          for (let k = 1; k < rows.length; k++) {
+            const r = rows[k]; const tag = (r[iTag] || '').trim(); if (!tag) continue;
+            const bi = BAND_BY_LONG.has(r[iBand]) ? BAND_BY_LONG.get(r[iBand]) : -1;
+            if (bi < 0) continue;
+            const ch = /gv/i.test(r[iCh] || '') ? 'gv' : 'ff';
+            chs.add(ch); if (bi < minBand) minBand = bi;
+            if (iAs >= 0 && r[iAs] && (!asOn || r[iAs] < asOn)) asOn = r[iAs];
+            if (iRid >= 0 && r[iRid]) ids.add(r[iRid]);
+            old.set(ch + '|' + tag, { b: bi, name: r[iAg] || '', id: r[iAid] || '', tl: r[iTl] || '' });
+          }
+        }
+        if (!old.size) throw new Error('No tag-wise rows found. Use a CSV or ZIP downloaded from this page with "Tag-wise list" ticked.');
+        drawCmp({ busy: 'Checking today\'s stock…' });
+        const now = new Map();
+        for (const ch of chs) for (const r of await fetchTags(ch, [Math.max(0, minBand), 1, 2, 3, 4].filter((v, i, a) => a.indexOf(v) === i), '')) now.set(ch + '|' + r.tagId, { b: bandOfAge(r.age), date: r.date, agent: r.agent, agentId: r.agentId });
+        const by = BANDS.map(() => ({ old: 0, still: 0, left: 0, out: 0, inn: 0, now: 0 })), ag = new Map(); let still = 0, left = 0, fresh = 0;
+        const leftRows = [];
+        old.forEach((o, k) => {
+          by[o.b].old++;
+          const key = o.id + '|' + o.name; let a = ag.get(key); if (!a) { a = { name: o.name, id: o.id, tl: o.tl, old: 0, still: 0, left: 0 }; ag.set(key, a); }
+          a.old++;
+          const n = now.get(k);
+          if (n) { still++; by[o.b].still++; a.still++; if (n.b > o.b) { by[o.b].out++; by[n.b].inn++; } by[n.b].now++; if (n.b === o.b) { /* stays */ } } else { left++; by[o.b].left++; a.left++; leftRows.push([k.split('|')[0].toUpperCase(), o.tl, o.name, o.id, k.split('|').slice(1).join('|'), BANDS[o.b].long]); }
+        });
+        // tags now held by the same agents that were not in the old report = new allocations / transfers in
+        const ids2 = new Set([...ag.keys()]);
+        now.forEach((n, k) => { if (!old.has(k) && ids2.has(n.agentId + '|' + n.agent)) { fresh++; } });
+        drawCmp({ ids: [...ids], asOn, total: old.size, still, left, fresh, by, agents: [...ag.values()].filter((a) => a.left > 0).sort((a, b) => b.left - a.left), leftRows, all: [...ag.values()] });
+      } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
+    }
+
+    // ---- events ----
+    root.addEventListener('click', async (ev) => {
+      const t = ev.target; const q = (s) => t.closest(s);
+      let b;
+      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; drawTabs(); drawKpis(); drawTable(); return; }
+      if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
+      if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
+      if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
+      if ((b = q('[data-pack]'))) { S.pack = b.dataset.pack; drawPanel(); return; }
+      if ((b = q('[data-sort]'))) { const v = b.dataset.sort; S.sort = v === 'name' || v === 't' ? v : Number(v); drawTable(); return; }
+      if (q('[data-more]')) { S.show += 60; drawTable(); return; }
+      if (q('#ir-go')) { download(null); return; }
+      if (q('[data-dlticked]')) { download(ents().filter((e) => S.ticked.has(e.ch + '|' + e.key))); return; }
+      if ((b = q('[data-one]'))) {
+        const e = U.$('#ir-table', root)._rows[Number(b.dataset.one)]; if (!e) return;
+        U.setButtonBusy(b, true, 'CSV…');
+        try { await (S.view === 'tl' ? download(ents().filter((x) => !x.direct && x.ch === e.ch && norm(x.tl || x.name) === norm(e.tl))) : download([e])); } finally { U.setButtonBusy(b, false); }
+        return;
+      }
+      if ((b = q('[data-cmpcsv]'))) {
+        const res = U.$('#ir-cmp', root)._res; if (!res) return;
+        if (b.dataset.cmpcsv === 'left') U.downloadCsv(`tags-left-stock-${res.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Age bucket in old report'], res.leftRows);
+        else U.downloadCsv(`agent-comparison-${res.asOn || 'old'}-to-${S.today}.csv`, ['Agent', 'Agent ID', 'TL', 'In old report', 'Still in stock', 'Left stock'], res.all.map((a) => [a.name, a.id, a.tl, a.old, a.still, a.left]));
+        return;
+      }
+      if (q('[data-ir-retry]')) load(true);
+    });
+    root.addEventListener('change', (ev) => {
+      const t = ev.target;
+      if (t.id === 'ir-asof') { if (t.value && t.value <= S.today) { S.asOn = t.value; load(false); } return; }
+      if (t.id === 'ir-min') { S.min = Number(t.value) || 0; drawTable(); return; }
+      if (t.id === 'ir-x-stock') { S.onlyStock = t.checked; drawPanel(); drawTable(); return; }
+      if (t.id === 'ir-x-tags') { S.tagList = t.checked; drawPanel(); return; }
+      if (t.id === 'ir-x-sum') { S.summary = t.checked; drawPanel(); return; }
+      if (t.id === 'ir-all') { (U.$('#ir-table', root)._rows || []).forEach((e) => { const k = e.ch + '|' + e.key; if (t.checked) S.ticked.add(k); else S.ticked.delete(k); }); drawTable(); return; }
+      if (t.dataset && t.dataset.tick) { if (t.checked) S.ticked.add(t.dataset.tick); else S.ticked.delete(t.dataset.tick); const f = U.$('.ir-cf', root); if (f) drawTable(); return; }
+      if (t.id === 'ir-file' && t.files && t.files.length) { compareFiles([...t.files]); t.value = ''; }
+    });
+    let qt = 0;
+    root.addEventListener('input', (ev) => {
+      if (ev.target.id !== 'ir-q') return;
+      clearTimeout(qt); const v = ev.target.value;
+      qt = setTimeout(() => { S.q = v; S.show = 60; const pos = v.length; drawTable(); const i = U.$('#ir-q', root); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch { /* ignore */ } } }, 220);
+    });
+    U.$('#ir-today', root).addEventListener('click', () => { S.asOn = S.today; U.$('#ir-asof', root).value = S.asOn; load(false); });
+    U.$('#ir-refresh', root).addEventListener('click', () => load(true));
+    await load(false);
+  }
+
+  FF.invRecon = { classify, parseCsv, makeZip, readZip, crc32 };
+  FF.pages.invRecon = { title: 'Inventory Reconciliation', render };
+})(window.FF);
