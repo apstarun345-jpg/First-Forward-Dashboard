@@ -54,7 +54,7 @@ const GVIZ_BASE = process.env.GVIZ_BASE || 'https://docs.google.com'; // overrid
 //   • 429 / rate-limit page milte hi ek cooldown lag jaata hai — us dauran old cache serve hota hai
 //     aur nayi requests Google par nahi bheji jaati (warna "Too Many Requests" aur badhta hai).
 //   • Har safal response par counter reset; cooldown apne aap khatam ho jaata hai.
-const GVIZ_CONCURRENCY = Math.max(1, Math.min(24, Number(process.env.GVIZ_CONCURRENCY) || 6));
+const GVIZ_CONCURRENCY = Math.max(1, Math.min(24, Number(process.env.GVIZ_CONCURRENCY) || 4));
 const GVIZ_COOLDOWN_MS = Math.max(0, Number(process.env.GVIZ_COOLDOWN_MS ?? 45e3));
 const GVIZ_MAX_COOLDOWN_MS = Math.max(GVIZ_COOLDOWN_MS, 5 * 60e3);
 const GVIZ_MAX_GATE_WAIT_MS = Math.max(0, Number(process.env.GVIZ_GATE_WAIT_MS ?? 8e3));   // cooldown ka zyada se zyada itna intezaar
@@ -90,7 +90,7 @@ function gvizLimit() {
   // v3.125.800 — v798 throttled from 350 MB, but normal RSS is 330–430 MB → page queries queued past 45 s and the site looked dead.
   // Now only near the restart line, and interactive (priority) reads are never held back.
   const r = process.memoryUsage().rss / 1048576;
-  return r > 455 ? 2 : r > 435 ? 3 : GVIZ_CONCURRENCY;
+  return r > 400 ? 2 : r > 375 ? 3 : GVIZ_CONCURRENCY;   // v3.125.814 — OOM kills (512Mi) every few min: throttle earlier
 }
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
