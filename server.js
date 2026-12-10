@@ -6011,7 +6011,10 @@ async function odSnapLoad() {
     const out = await sheetsStore.call('readrange', { spreadsheetId: '', tab: OD_SNAP_TAB, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 3 });
     const rows = (out && out.rows) || []; const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
     if (!head || head.kind !== 'offdisp') return null;
-    const j = JSON.parse(zlib.gunzipSync(Buffer.from(rows.slice(1, 1 + head.n).map((r) => r[0] || '').join(''), 'base64')).toString('utf8'));
+    const gz = Buffer.from(rows.slice(1, 1 + head.n).map((r) => r[0] || '').join(''), 'base64');
+    const raw = await new Promise((ok, bad) => zlib.gunzip(gz, (e, b) => (e ? bad(e) : ok(b))));   // ⏳ v3.125.807 — off the main thread
+    await new Promise((r) => setImmediate(r));
+    const j = JSON.parse(raw.toString('utf8'));
     j.rows = j.rows.map((a) => ({ tagId: a[0], barcode: a[1], cls: a[2], agentId: a[3], agentName: a[4], ch: a[5], dispDate: a[6], dispAgent: a[7], dispAgentId: a[8], dispCls: a[9], row: a[10], status: a[11], first: a[12], last: a[13], qty: a[14] }));
     j.builtDay = head.day; console.log(`🌙 office-dispatched snapshot restored (${j.rows.length} rows, ${head.day})`);
     return j;
@@ -6051,8 +6054,9 @@ async function gvizSnapSave() {
 async function gvizSnapLoad() {
   const r = await durLoad(GVIZ_SNAP_TAB, 'gviz');
   if (!r || !Array.isArray(r.obj)) return 0;
-  let n = 0;
+  let n = 0, k = 0;
   for (const row of r.obj) {
+    if (++k % 4 === 0) await new Promise((ok) => setImmediate(ok));   // ⏳ v3.125.807 — let waiting requests through
     const [url, at, status, ver, etag, rawLen, b64] = row || [];
     if (!url || !b64 || Date.now() - Number(at) > GVIZ_SNAP_AGE || cache.has(url)) continue;
     try { cache.set(url, PackedEntry.fromGz({ at: Number(at), status, ver, etag, rawLen, gz: Buffer.from(b64, 'base64') })); n++; } catch { /* skip */ }
@@ -6124,7 +6128,12 @@ async function durLoad(tab, kind) {
     const out = await sheetsStore.call('readrange', { spreadsheetId: '', tab, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 3 });
     const rows = (out && out.rows) || []; const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
     if (!head || head.kind !== kind) return null;
-    const obj = JSON.parse(zlib.gunzipSync(Buffer.from(rows.slice(1, 1 + head.n).map((r) => r[0] || '').join(''), 'base64')).toString('utf8'));
+    // ⏳ v3.125.807 — unzip in the thread pool (gunzipSync froze every request for seconds right after a deploy)
+    const gz = Buffer.from(rows.slice(1, 1 + head.n).map((r) => r[0] || '').join(''), 'base64');
+    rows.length = 0;
+    const raw = await new Promise((ok, bad) => zlib.gunzip(gz, (e, b) => (e ? bad(e) : ok(b))));
+    await new Promise((r) => setImmediate(r));
+    const obj = JSON.parse(raw.toString('utf8'));
     return { head, obj };
   } catch (err) { profilePack.err = `load ${tab}: ` + String((err && err.message) || err).slice(0, 120); return null; }
 }
