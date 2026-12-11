@@ -882,6 +882,26 @@ FF.pages = FF.pages || {};
       `Name - ${f.name}`
     ].filter((x) => x !== '' && x !== undefined).join('\n');
   }
+  // 🔤 v3.125.846 — label font choice (remembered on this device): Default (Inter) · Georgia · Roboto Serif
+  const LABEL_FONTS = {
+    inter: { label: 'Default', css: '"Inter", Arial, "Segoe UI", sans-serif' },
+    georgia: { label: 'Georgia', css: 'Georgia, "Times New Roman", serif' },
+    robotoSerif: { label: 'Roboto Serif', css: '"Roboto Serif", Georgia, "Times New Roman", serif' }
+  };
+  const labelFont = (v) => { let k = v; if (!LABEL_FONTS[k]) { try { k = localStorage.getItem('ff_tr_label_font') || 'inter'; } catch { k = 'inter'; } } return LABEL_FONTS[k] ? k : 'inter'; };
+  const saveLabelFont = (k) => { try { localStorage.setItem('ff_tr_label_font', k); } catch { /* private mode */ } };
+  const fontOrigin = () => { try { return (window.location && window.location.origin && window.location.origin !== 'null') ? window.location.origin : ''; } catch { return ''; } };
+  /** Roboto Serif is self-hosted (/fonts) — the PDF canvas can only use it once the browser has loaded it. */
+  async function ensureLabelFont(k) {
+    if (k !== 'robotoSerif' || typeof document === 'undefined' || !document.fonts || !window.FontFace) return;
+    if (!ensureLabelFont.done) {
+      ensureLabelFont.done = Promise.all([[400, '400'], [700, '700'], [800, '800']].map(([w, f]) => {
+        const ff = new FontFace('Roboto Serif', `url(${fontOrigin()}/fonts/roboto-serif-latin-${f}-normal.woff2) format("woff2")`, { weight: String(w) });
+        return ff.load().then((x) => document.fonts.add(x)).catch(() => {});
+      }));
+    }
+    await ensureLabelFont.done;
+  }
   /** Poora printable HTML — har item ka EK label (dobara repeat nahi).
    *  TO (Receiver) UPAR aur FROM (Sender) NEECHE · Structured professional format + Colorful Label option. */
   function labelsHtml(items, opts) {
@@ -891,6 +911,8 @@ FF.pages = FF.pages || {};
     const pt = [9, 10.5, 12, 14].includes(Number(o.size)) ? Number(o.size) : 10.5;
     const rowsPerPage = [3, 4, 5, 6].includes(Number(o.rows)) ? Number(o.rows) : 5;
     const colorful = o.colorful !== false;
+    const fontKey = labelFont(o.font);
+    const fo = fontOrigin();
     const hOf = (n) => ((283 - (n - 1) * 2.5) / n).toFixed(1); // label height (mm)
     // 🏷️ v3.125.845 — new label (same as the Admin inbox mockup): navy head band · DELIVER TO · big PIN + class chips · courier / FROM foot
     const pill = (c) => { const k = String(c.cls || '').toUpperCase(); const tone = k === 'VC4' ? 'p4' : (k === 'VC5' || k === 'VC20') ? 'p5' : 'pc'; return `<span class="pl ${tone}">${esc(c.cls)} × ${fmt(c.qty)}</span>`; };
@@ -913,7 +935,14 @@ FF.pages = FF.pages || {};
 <style>
 @page { size: A4; margin: 6mm; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@font-face { font-family: "Roboto Serif"; font-weight: 400; src: url(${fo}/fonts/roboto-serif-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto Serif"; font-weight: 700; src: url(${fo}/fonts/roboto-serif-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto Serif"; font-weight: 800 900; src: url(${fo}/fonts/roboto-serif-latin-800-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400; src: url(${fo}/fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600 700; src: url(${fo}/fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 800 900; src: url(${fo}/fonts/inter-latin-800-normal.woff2) format("woff2"); }
 body { font-family: "Inter", Arial, "Segoe UI", sans-serif; color: #0f172a; margin: 0; background: #f8fafc; }
+.grid, .lbl { font-family: ${LABEL_FONTS[fontKey].css}; }
 .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border-bottom: 1px solid #cbd5e1; padding: 8px 12px; font-size: 13px; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
 .bar button { border: 1px solid #94a3b8; background: #fff; border-radius: 6px; padding: 5px 11px; cursor: pointer; font-size: 12.5px; font-weight: 600; color: #1e293b; }
 .bar .grp { display: inline-flex; gap: 0; align-items: center; }
@@ -957,6 +986,7 @@ body.colorful .lf { background: #f8fafc; }
   <button id="pbtn" style="font-weight:700">🖨️ Print</button>
   <button id="pdfbtn" style="font-weight:700;background:#16a34a;color:#fff;border-color:#16a34a">📄 Download PDF</button>
   <span>Style: <span class="grp"><button class="th ${colorful ? 'on' : ''}" data-colorful="1">🎨 Colorful Label</button><button class="th ${!colorful ? 'on' : ''}" data-colorful="0">🖨️ Standard B&W</button></span></span>
+  <span>Font: <span class="grp">${Object.entries(LABEL_FONTS).map(([k, v]) => `<button class="ft ${k === fontKey ? 'on' : ''}" data-font="${k}" style="font-family:${esc(v.css)}">${esc(v.label)}</button>`).join('')}</span></span>
   <span>Text size: <span class="grp"><button class="sz" data-sz="9">A−</button><button class="sz" data-sz="10.5">A</button><button class="sz" data-sz="12">A+</button><button class="sz" data-sz="14">A++</button></span></span>
   <span>Per page: <span class="grp"><button class="rp" data-rows="4">8</button><button class="rp" data-rows="5">10</button><button class="rp" data-rows="6">12</button></span></span>
   <span style="color:#666;font-size:12px">📬 TO (Receiver) on top · 📤 FROM (Sender) below · long addresses shrink automatically so nothing is cut · 📄 Download PDF = PDF file.</span></div>
@@ -976,7 +1006,7 @@ body.colorful .lf { background: #f8fafc; }
     const W = 210, H = 297, MG = 6, GAP = 2.5;
     const lw = (W - 2 * MG - GAP) / 2, lh = (283 - (rowsPerPage - 1) * 2.5) / rowsPerPage;
     const perPage = rowsPerPage * 2;
-    const FONT = FF.pdf.FONT;
+    const FONT = labelFont(o.font) === 'inter' ? FF.pdf.FONT : LABEL_FONTS[labelFont(o.font)].css;
     const canvases = [];
     for (let start = 0; start < list.length; start += perPage) {
       const pg = FF.pdf.page(W, H);
@@ -1070,7 +1100,10 @@ body.colorful .lf { background: #f8fafc; }
     if (!items.length) { U.toast('Select ☑ requests first', 'warn'); return false; }
     try { if (FF.lazy && FF.lazy.need) await FF.lazy.need('pdf'); } catch { /* ignore */ }
     if (!FF.pdf) { U.toast('PDF module did not load — refresh the page', 'err'); return false; }
-    const blob = labelsPdf(items, opts || { size: 10.5, rows: 5 });
+    const po = { size: 10.5, rows: 5, ...(opts || {}) };
+    po.font = labelFont(po.font);
+    await ensureLabelFont(po.font);
+    const blob = labelsPdf(items, po);
     if (!blob) { U.toast('PDF was not created', 'err'); return false; }
     const name = items.length === 1 ? `dispatch-label-${items[0].id.slice(-8)}.pdf` : `dispatch-labels-${items.length}-${new Date().toISOString().slice(0, 10)}.pdf`;
     FF.pdf.download(blob, name);
@@ -1092,7 +1125,7 @@ body.colorful .lf { background: #f8fafc; }
   function wireLabelWindow(w, requests, initOpts) {
     const doc = w.document;
     const H = {}; [3, 4, 5, 6].forEach((n) => { H[n] = `${((283 - (n - 1) * 2.5) / n).toFixed(1)}mm`; });
-    const st = { size: (initOpts && initOpts.size) || 10.5, rows: (initOpts && initOpts.rows) || 5, colorful: !initOpts || initOpts.colorful !== false };
+    const st = { size: (initOpts && initOpts.size) || 10.5, rows: (initOpts && initOpts.rows) || 5, colorful: !initOpts || initOpts.colorful !== false, font: labelFont(initOpts && initOpts.font) };
     const each = (sel, fn) => Array.prototype.forEach.call(doc.querySelectorAll(sel), fn);
     // 📐 v231 — auto-fit: jis label ka content (lamba address) box se bahar jaye, sirf usi ka text chhota (min 6pt)
     const over = (el) => el && el.scrollHeight > el.clientHeight + 1;
@@ -1105,7 +1138,14 @@ body.colorful .lf { background: #f8fafc; }
     });
     const fitSoon = () => { fit(); try { w.setTimeout(fit, 250); w.setTimeout(fit, 900); } catch { /* ignore */ } };
     const mark = (sel, attr, v) => each(sel, (b) => b.classList.toggle('on', b.getAttribute(attr) === String(v)));
-    mark('.sz', 'data-sz', st.size); mark('.rp', 'data-rows', st.rows); mark('.th', 'data-colorful', st.colorful ? '1' : '0');
+    mark('.sz', 'data-sz', st.size); mark('.rp', 'data-rows', st.rows); mark('.th', 'data-colorful', st.colorful ? '1' : '0'); mark('.ft', 'data-font', st.font);
+    each('.ft', (b) => b.addEventListener('click', () => {
+      st.font = labelFont(b.getAttribute('data-font')); saveLabelFont(st.font);
+      each('.grid, .lbl', (el) => { el.style.fontFamily = LABEL_FONTS[st.font].css; });
+      mark('.ft', 'data-font', st.font);
+      try { if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitSoon); } catch { /* ignore */ }
+      fitSoon();
+    }));
     each('.sz', (b) => b.addEventListener('click', () => { st.size = Number(b.getAttribute('data-sz')); mark('.sz', 'data-sz', st.size); fitSoon(); }));
     each('.rp', (b) => b.addEventListener('click', () => { st.rows = Number(b.getAttribute('data-rows')); each('.lbl', (l) => { l.style.height = H[st.rows]; }); mark('.rp', 'data-rows', st.rows); fitSoon(); }));
     each('.th', (b) => b.addEventListener('click', () => {
@@ -1119,7 +1159,7 @@ body.colorful .lf { background: #f8fafc; }
     const pb = doc.getElementById('pbtn');
     if (pb) pb.addEventListener('click', () => { try { w.focus(); w.print(); } catch { /* ignore */ } });
     const pdfb = doc.getElementById('pdfbtn');
-    if (pdfb) pdfb.addEventListener('click', () => { downloadPdf(requests, { size: st.size, rows: st.rows, colorful: st.colorful }); });
+    if (pdfb) pdfb.addEventListener('click', () => { downloadPdf(requests, { size: st.size, rows: st.rows, colorful: st.colorful, font: st.font }); });
   }
   /** Print window kholo — har request ek hi baar. */
   function openPrint(requests, opts) {
@@ -1128,7 +1168,7 @@ body.colorful .lf { background: #f8fafc; }
     if (!items.length) { U.toast('Select ☑ requests first', 'warn'); return; }
     const w = window.open('', '_blank', 'width=1000,height=800');
     if (!w || !w.document) { U.toast('Popup was blocked — use the 📄 PDF download button or allow popups in the browser', 'warn'); return; }
-    const cfg = { size: 10.5, rows: 5, colorful: true, ...(opts || {}) };
+    const cfg = { size: 10.5, rows: 5, colorful: true, font: labelFont(), ...(opts || {}) };
     w.document.open(); w.document.write(labelsHtml(items, cfg)); w.document.close();
     wireLabelWindow(w, uniq, cfg);
     try { w.focus(); } catch { /* ignore */ }
