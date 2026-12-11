@@ -15717,7 +15717,7 @@ async function handleApi(req, res, url) {
     if (link && !targetId) throw new HttpError(400, 'Could not understand the sheet link — paste the full Google Sheet link or sheet ID.');
     // 1) Script zinda hai? (ping)  → 2) target sheet + tab reachable hai? ('sheettest' action)
     let ping;
-    try { ping = await store.call('ping'); }
+    try { ping = await store.call('ping'); store.__verStr = String((ping && ping.version) || ''); store.__verAt = Date.now(); }
     catch (err) { throw new HttpError(502, `Apps Script ping fail: ${err.message}`); }
     let target = null, codeVersion = 'v3.25';
     try {
@@ -15733,7 +15733,8 @@ async function handleApi(req, res, url) {
     if (target && targetId && !target.exists) notes.push(`Target sheet me "${tab}" tab does not exist yet — it will be created automatically on the first entry.`);
     if (targetId) notes.push('Note: the Google account running Apps Script needs edit access to that sheet (Sheet → Share).');
     return sendJson(res, 200, {
-      ok: true, connected: true, codeVersion,
+      ok: true, connected: true, codeVersion: String((ping && ping.version) || codeVersion),
+      fastSheetEntry: /^v?(\d+)\.(\d+)/.test(String((ping && ping.version) || '')) && (([, a, b]) => Number(a) > 3 || (Number(a) === 3 && Number(b) >= 90))(String(ping.version).match(/^v?(\d+)\.(\d+)/)),
       tab: target ? target.tab || tab : (ping.tab || 'APP_STORAGE'),
       spreadsheet: target ? target.spreadsheet || '' : (ping.spreadsheet || ''),
       url: target ? target.url || '' : (ping.url || ''),
