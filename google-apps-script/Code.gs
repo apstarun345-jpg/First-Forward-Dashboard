@@ -75,7 +75,7 @@ const CHUNK = 45000; // a Google Sheets cell holds max 50,000 characters
 const KINDS = ['users', 'sessions', 'settings', 'resets', 'notify'];
 const HISTORY_TAB = 'APP_STORAGE_HISTORY';
 const HISTORY_MAX_ROWS = 30; // 30 snapshots tak — sheet size limit se bachao (live data APP_STORAGE me alag rehta hai, history sirf purane backup copies hain)
-const CODE_VERSION = 'v3.82';
+const CODE_VERSION = 'v3.90';
 
 /** Run this ONCE from the Apps Script editor (▶ Run) to grant the "send email" permission. */
 function authorizeMail() { Logger.log('Mail quota left today: ' + MailApp.getRemainingDailyQuota()); }
@@ -439,6 +439,17 @@ function doPost(e) {
     } catch (err) {
       return json_({ ok: false, error: String(err && err.message || err) });
     }
+  }
+  // 📗 v3.90 — TAG REQUEST UPSERT: one call, its OWN lock (never waits behind storage saves), duplicate-proof.
+  // Every data row carries a unique key (request ID + channel + class …) that is kept in a hidden "Entry Key" column.
+  // Rows whose key is already in the tab are skipped, so a retry after a timeout can never write twice.
+  // body: { action:'tagupsert', spreadsheetId, tab, header:[...], positions:[0-based col per header], rows:[[...]], keys:['k' | '' for spacer], fp:[iDate,iId,iCls,iQty] }
+  if (body.action === 'tagupsert') {
+    var tl = LockService.getUserLock();
+    if (!tl.tryLock(25000)) return json_({ ok: false, error: 'busy, retry', retryable: true });
+    try { return json_(tagUpsert_(body)); }
+    catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+    finally { try { tl.releaseLock(); } catch (e) {} }
   }
   if (body.action === 'mail') {
     try {
@@ -1489,4 +1500,80 @@ function appendDone_(key, result) {
     }
   } catch (e) { /* log optional — entry already written */ }
   return json_(result);
+}
+
+
+// ---- v3.90: duplicate-proof Tag Request writer ------------------------------------------------------
+var TAG_KEY_HEAD = 'Entry Key';
+function tagUpsert_(body) {
+  var tabName = String(body.tab || TAG_REQUEST_DEFAULT_TAB).slice(0, 80);
+  if (tabName === TAB && !body.spreadsheetId) throw new Error('APP_STORAGE tab me likhna allowed nahi — koi doosra tab naam do.');
+  var ss = target_(body.spreadsheetId || TAG_REQUEST_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
+  var header = (Array.isArray(body.header) ? body.header : []).map(function (h) { return String(h == null ? '' : h).trim(); });
+  var rows = Array.isArray(body.rows) ? body.rows.slice(0, 500) : [];
+  var keys = Array.isArray(body.keys) ? body.keys.map(function (k) { return String(k || '').slice(0, 200); }) : [];
+  var pos = Array.isArray(body.positions) ? body.positions.map(function (n) { return Math.max(0, Math.min(200, Number(n) || 0)); }) : [];
+  if (!header.length || pos.length !== header.length || keys.length !== rows.length) throw new Error('bad tagupsert body');
+  var maxPos = Math.max.apply(null, pos);
+  // key column: found by its heading in row 1, else the first column after everything in use
+  var lastCol = Math.max(sh.getLastColumn(), maxPos + 1);
+  if (sh.getMaxColumns() < lastCol) sh.insertColumnsAfter(sh.getMaxColumns(), lastCol - sh.getMaxColumns());
+  var row1 = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (v) { return String(v == null ? '' : v).trim(); });
+  var kc = row1.indexOf(TAG_KEY_HEAD);
+  if (kc < 0) {
+    kc = Math.max(lastCol, maxPos + 1);
+    if (sh.getMaxColumns() < kc + 1) sh.insertColumnsAfter(sh.getMaxColumns(), kc + 1 - sh.getMaxColumns());
+    sh.getRange(1, kc + 1).setValue(TAG_KEY_HEAD);
+    try { sh.hideColumns(kc + 1); } catch (e) {}
+  }
+  pos.forEach(function (c, i) { if (header[i] && !(row1[c] || '')) { var hc = sh.getRange(1, c + 1); hc.setValue(header[i]); try { hc.setFontWeight('bold'); } catch (e) {} } });
+  var lastRow = sh.getLastRow();
+  // keys already written
+  var have = {};
+  if (lastRow > 1) sh.getRange(2, kc + 1, lastRow - 1, 1).getValues().forEach(function (r) { var k = String(r[0] || '').trim(); if (k) have[k] = 1; });
+  // rows written before v3.90 have no key: match them by date + agent ID + class + qty in the last 400 rows
+  var fp = Array.isArray(body.fp) && body.fp.length === 4 ? body.fp.map(Number) : null, old = {};
+  var tz = Session.getScriptTimeZone(), pad = function (x) { return ('0' + x).slice(-2); };
+  var norm = function (v) {
+    if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+    var t = String(v == null ? '' : v).trim().toUpperCase().replace(/\.0+$/, '');
+    var m = t.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/); if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);   // dd-mm-yyyy
+    m = t.match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : t;
+  };
+  if (fp && lastRow > 1) {
+    var from = Math.max(2, lastRow - 399), n = lastRow - from + 1;
+    var cols = fp.map(function (i) { return sh.getRange(from, pos[i] + 1, n, 1).getValues(); });
+    for (var r = 0; r < n; r++) { var f = cols.map(function (c) { return norm(c[r][0]); }); if (f[0] && f[1]) old[f.join('|')] = 1; }
+  }
+  var isBlank = function (r) { return !r.some(function (v) { return String(v == null ? '' : v).trim() !== ''; }); };
+  var out = [], outKeys = [], skipped = 0;
+  rows.forEach(function (r, i) {
+    if (isBlank(r)) { out.push(r); outKeys.push(''); return; }
+    var dup = (keys[i] && have[keys[i]]) || (fp && old[fp.map(function (j) { return norm(r[j]); }).join('|')]);
+    if (dup) { skipped++; return; }
+    out.push(r); outKeys.push(keys[i]);
+  });
+  // tidy spacers: none at the end, never two in a row, none at the very top of an empty tab
+  var tidy = [], tk = [];
+  out.forEach(function (r, i) { if (isBlank(r) && (!tidy.length ? lastRow <= 1 : isBlank(tidy[tidy.length - 1]))) return; tidy.push(r); tk.push(outKeys[i]); });
+  while (tidy.length && isBlank(tidy[tidy.length - 1])) { tidy.pop(); tk.pop(); }
+  var added = tidy.filter(function (r) { return !isBlank(r); }).length;
+  if (!added) return { ok: true, tab: tabName, added: 0, skipped: skipped, spreadsheet: ss.getName(), spreadsheetId: ss.getId(), url: ss.getUrl() };
+  // next free row = below the last filled cell of the mapped columns (other columns of the tab are never touched)
+  var lastMapped = 1;
+  if (lastRow > 1) pos.concat([kc]).forEach(function (c) { var v = sh.getRange(1, c + 1, lastRow, 1).getValues(); for (var k = v.length - 1; k >= 1; k--) { if (String(v[k][0] == null ? '' : v[k][0]).trim() !== '') { if (k + 1 > lastMapped) lastMapped = k + 1; break; } } });
+  var startAt = lastMapped + 1;
+  if (sh.getMaxRows() < startAt + tidy.length - 1) sh.insertRowsAfter(sh.getMaxRows(), startAt + tidy.length - 1 - sh.getMaxRows());
+  var order = pos.map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) { return a.c - b.c; });
+  var blocks = [], cur = null;
+  order.forEach(function (o) { if (cur && o.c === cur.last + 1) { cur.items.push(o); cur.last = o.c; } else { cur = { first: o.c, last: o.c, items: [o] }; blocks.push(cur); } });
+  // keys first: if Google stops half-way, a retry still sees these rows as written
+  sh.getRange(startAt, kc + 1, tk.length, 1).setValues(tk.map(function (k) { return [k]; }));
+  blocks.forEach(function (b) {
+    var vals = tidy.map(function (r) { return b.items.map(function (o) { var v = r[o.i]; v = v === undefined || v === null ? '' : v; return typeof v === 'object' ? JSON.stringify(v) : v; }); });
+    sh.getRange(startAt, b.first + 1, vals.length, b.items.length).setValues(vals);
+  });
+  SpreadsheetApp.flush();
+  return { ok: true, tab: tabName, added: added, skipped: skipped, atRow: startAt, spreadsheet: ss.getName(), spreadsheetId: ss.getId(), url: ss.getUrl() };
 }

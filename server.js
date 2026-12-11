@@ -13471,6 +13471,14 @@ async function handleApi(req, res, url) {
     tagItemUpdChain = tagItemUpdChain.then(run, run).catch(() => {});
     return tagItemUpdChain;
   }
+  /** Apps Script version check (ping is lock-free and fast), cached 10 min. */
+  async function tagScriptAtLeast(store, maj, min) {
+    if (!store.__verAt || Date.now() - store.__verAt > 10 * 60e3) {
+      try { const p = await store.call('ping', {}, { attempts: 2, timeoutMs: 20e3 }); store.__verStr = String((p && p.version) || ''); store.__verAt = Date.now(); } catch { return false; }
+    }
+    const v = (String(store.__verStr || '').match(/(\d+)\.(\d+)/) || []).slice(1).map(Number);
+    return v.length === 2 && (v[0] > maj || (v[0] === maj && v[1] >= min));
+  }
   async function pushTagRequestsToSheetGroup(reqs, event, throwOnFail, cfg, ch, gvSep) {
     const store = sheetSyncStore();
     const view = (r) => (gvSep ? { ...r, rows: (Array.isArray(r.rows) ? r.rows : []).filter((x) => tagRowChannel(x, r) === ch) } : r);
@@ -13482,13 +13490,14 @@ async function handleApi(req, res, url) {
     try { tagSheetAddrMap = await addressBookMap(); } catch { tagSheetAddrMap = null; }
     let header = [];
     let positions = null;
-    const rows = [];
+    const rows = [], rowKeys = [];
     const counts = reqs.map((r, ri) => {
       const out = tagSheetRows(view(r), cfg, event);
       header = out.header; positions = out.positions;
       rows.push(...out.rows);
+      out.rows.forEach((_, k) => rowKeys.push(`${r.id}|${ch}|${k + 1}`));   // v3.125.837 — stable per-row key (duplicate-proof upsert)
       // 🧩 Preferred batch layout: one blank spacer between agents.
-      if (cfg.rowMode === 'agent-class-gap' && ri < reqs.length - 1) rows.push(header.map(() => ''));
+      if (cfg.rowMode === 'agent-class-gap' && ri < reqs.length - 1) { rows.push(header.map(() => '')); rowKeys.push(''); }
       return out.rows.length;
     });
     // v3.125.62 — Settings me sheet link na ho to alag "Tag Requests" sheet (purani storage sheet Google size-limit par hai).
@@ -13504,10 +13513,33 @@ async function handleApi(req, res, url) {
         .sort((a, b) => Date.parse(a.sheetSync.at || a.updatedAt || a.at || 0) - Date.parse(b.sheetSync.at || b.updatedAt || b.at || 0))
         .pop();
       const previousLastKey = tagRequestAgentKey(previous);
-      if (currentFirstKey && previousLastKey && currentFirstKey !== previousLastKey) rows.unshift(header.map(() => ''));
+      if (currentFirstKey && previousLastKey && currentFirstKey !== previousLastKey) { rows.unshift(header.map(() => '')); rowKeys.unshift(''); }
     }
     if (!rows.length) { if (throwOnFail) throw new HttpError(400, 'No row was created for the sheet.'); return null; }
     const tabName = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests';
+    // ⚡ v3.125.837 — FAST PATH (Code.gs v3.90+): ONE Apps Script call on its own lock. Every row carries a unique key
+    // (request ID | channel | row no.) kept in a hidden "Entry Key" column; the script skips keys it already has, so a retry
+    // after a timeout can never write twice — no pre-read of the whole tab, no ping/verify round-trips, no "busy" wait behind
+    // login/settings saves. Older scripts keep the old (slower) path below.
+    if (event !== 'check' && positions && rowKeys.length === rows.length && await tagScriptAtLeast(store, 3, 90)) {
+      const hi = (re) => header.findIndex((h) => re.test(String(h || '')));
+      const fpIdx = [hi(/^date$/i), hi(/agent\s*id/i), hi(/class/i), hi(/qty|quantity/i)];
+      const fp = fpIdx.every((i) => i >= 0) ? fpIdx : undefined;
+      const out = await store.call('tagupsert', { tab: tabName, header, positions, rows, keys: rowKeys, ...(fp ? { fp } : {}), ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 5, timeoutMs: 60e3 });
+      if (!out || out.ok === false) throw new Error(String((out && out.error) || 'tag sheet write failed'));
+      if (targetId && out.url && !String(out.url).includes(targetId)) throw new Error('The entry went to the wrong sheet — check the Tag Request sheet link.');
+      if (out.skipped) console.warn(`📗 tag sheet: ${out.skipped} row(s) already in "${tabName}" — not written again`);
+      const at = new Date().toISOString();
+      reqs.forEach((r, i) => {
+        const syncInfo = { at, event, added: counts[i], tab: out.tab || tabName, spreadsheet: out.spreadsheet || '', url: out.url || '', targetId, channel: ch, fast: true };
+        r.sheetPartsDone = { ...(r.sheetPartsDone || {}), [ch]: true };
+        const pending = tagReqChannels(r).filter((c) => !r.sheetPartsDone[c] && tagSheetCfgFor(c).enabled);
+        if (pending.length) { r.sheetSync = { at, event, error: `${pending.join('+').toUpperCase()} part remaining`, tab: out.tab || tabName }; return; }
+        r.sheetSync = syncInfo; delete r.sheetSyncHold;
+        r.sheetApprovalSync = { ...syncInfo, event: 'approved' };
+      });
+      return { ...out, added: out.added };
+    }
     // 🛡️ v3.125.715 — NEVER the same row twice: read the sheet first; a row with the same date + agent ID + class + qty that is
     // already in the sheet is not written again (a push can repeat after a server restart / slow Google, from any path).
     let dupSkipped = 0, dupCheckErr = null;
