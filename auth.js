@@ -340,15 +340,22 @@ window.FF = window.FF || {};
       msgEl.className = 'auth-msg'; msgEl.textContent = '';
       try {
         // v3.125.813 — server restart / boot ke dauran login 502/503/504 ya timeout de sakta hai: chupchap dobara try (max ~75 s), user ko "starting" dikhao.
-        let out;
+        // v3.125.836 — a server restart takes 1–4 min on the free plan: keep the typed details and log in by itself the
+        // moment the server answers again (checked with the tiny /api/version ping every 3 s, up to 5 min), with a live timer.
+        let out; const t0 = Date.now();
+        const serverUp = async () => { try { const r = await fetch('/api/version', { cache: 'no-store' }); return r.ok; } catch { return false; } };
         for (let tryNo = 0; ; tryNo++) {
           try { out = await api(mode === 'signup' ? '/api/auth/signup' : '/api/auth/login', 'POST', data); break; }
           catch (e3) {
             const st3 = Number(e3 && e3.status) || 0;
             const transient3 = st3 === 502 || st3 === 503 || st3 === 504 || (!st3 && e3 && (e3.name === 'TypeError' || e3.name === 'AbortError'));
-            if (mode === 'signup' || !transient3 || tryNo >= 3) throw e3;
-            msgEl.className = 'auth-msg'; msgEl.textContent = 'Server is starting up — retrying automatically…';
-            await new Promise((r) => setTimeout(r, 4000 + tryNo * 3000));
+            if (mode === 'signup' || !transient3 || Date.now() - t0 > 5 * 60e3) throw e3;
+            for (;;) {
+              const secs = Math.round((Date.now() - t0) / 1000);
+              msgEl.className = 'auth-msg'; msgEl.textContent = `Server is restarting — you will be logged in automatically (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')})…`;
+              await new Promise((r) => setTimeout(r, 3000));
+              if (await serverUp() || Date.now() - t0 > 5 * 60e3) break;
+            }
           }
         }
         msgEl.textContent = '';

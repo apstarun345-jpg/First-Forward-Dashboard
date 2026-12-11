@@ -1,0 +1,4 @@
+# v3.125.836 — Login no longer hangs while the server restarts
+
+- **Login logs you in by itself after a restart:** if the server is restarting when you press Login, the page keeps your details, shows "Server is restarting — you will be logged in automatically (0:42)…", checks every 3 seconds and logs you in and opens Home the moment the server is back (up to 5 minutes). Before, it gave up after a few tries and looked stuck on "Authenticating…".
+- **Morning restart loop stopped:** the daily StockDataa update starts a stock-index rebuild that needs more memory than the free plan has. It pushed the server over the memory limit, the server restarted, and the restart started the rebuild again (4 restarts between 8:43 and 9:14 am on 11 Dec). Now, if a rebuild did not finish last time, the next one waits for the night (10 pm – 7 am) and the previous stock data keeps serving during the day. A manual refresh still works.

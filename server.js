@@ -5538,6 +5538,8 @@ function startStockAgeBuild(key) {
     throw err;
   }).finally(() => { if (stockAgeState.promise === job) stockAgeState.promise = null; });
   stockAgeState.promise = job;
+  try { db.settings.stockBuildStart = Date.now(); persist('settings').catch(() => {}); } catch { /* optional */ }
+  { const clear = () => { try { delete db.settings.stockBuildStart; persist('settings').catch(() => {}); } catch { /* optional */ } }; job.then(clear, clear); }   // finished either way (a crash never gets here)
   return job;
 }
 /** Stock ageing index. Stale-while-revalidate: ready index turant milta hai (old ho to background me refresh),
@@ -5825,6 +5827,17 @@ async function complaintsMailTick() {
 }
 function complaintsAllowed(user) { return !!user && (user.role === 'admin' || (user.permissions || []).includes('complaints')); }
 
+// 🧯 v3.125.836 — the morning StockDataa update starts a stock-index rebuild that needs ~170 MB more heap; on the 512 MB
+//    plan it hit the memory guard, the server restarted, and the restart started the rebuild again (4 restarts 08:43–09:14 IST
+//    on 11 Dec — logins hung on "Authenticating…"). The start of a rebuild is remembered in the durable settings and cleared
+//    when it finishes; if the last one never finished, the next one waits for the night (10 pm – 7 am IST) and the old index
+//    keeps serving. An explicit refresh (fresh = true) still runs.
+function stockRebuildAllowed() {
+  const s = Number(db && db.settings && db.settings.stockBuildStart) || 0;
+  if (!s || Date.now() - s > 6 * 3600e3) return true;
+  const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+  return hr >= 22 || hr < 7;
+}
 async function stockAgeIndex(fresh) {
   if (!fresh && !stockAgeState.index && stockSnapLoading) await stockSnapLoading;   // snapshot aa raha hai — double scan nahi
   const key = stockAgeKey();
@@ -5836,7 +5849,7 @@ async function stockAgeIndex(fresh) {
     const verKnown = vs && !vs.split('|').some((x) => !x);
     if (verKnown && String(stockAgeState.verSig || '').split('|').some((x) => !x)) stockAgeState.verSig = vs;   // index version pata hone se pehle bana tha — dobara mat banao
     const due = ((verKnown ? (stockAgeState.verSig !== vs || Date.now() - stockAgeState.at >= DAILY_MAX_MS) : Date.now() - stockAgeState.at >= (stockAgeState.verSig ? DAILY_MAX_MS : STOCK_AGE_TTL)) && Date.now() >= (stockAgeState.retryAt || 0)) || (partial && Date.now() >= stockAgeState.retryAt) || stockAgeState.at < forceRefreshAt;
-    if (due && !stockAgeState.promise) startStockAgeBuild(key).catch(() => {});
+    if (due && !stockAgeState.promise && stockRebuildAllowed()) startStockAgeBuild(key).catch(() => {});
     return have;
   }
   return startStockAgeBuild(key);
