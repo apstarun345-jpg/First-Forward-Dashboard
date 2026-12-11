@@ -15675,6 +15675,26 @@ async function handleApi(req, res, url) {
     logAudit(user, 'tag_sheet_config_restored', { note: `from ${hit.at}`, ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, config: w.tagRequestSheet });
   }
+  // 🧪 v3.125.840 — self-test of the fast, duplicate-proof sheet entry: writes 2 rows to a separate test tab, then sends the
+  //    SAME rows again — the second call must add 0. Never touches the real Tag Requests tab.
+  if (p === '/api/tag-request-sheet/selftest' && method === 'POST') {
+    requireAdmin(user);
+    const store = sheetSyncStore();
+    if (!store) throw new HttpError(400, 'Apps Script is not connected.');
+    const cfg = tagSheetConfig();
+    const targetId = sheetIdFromLink(cfg.sheetLink) || String(cfg.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+    const fast = await tagScriptAtLeast(store, 3, 90);
+    if (!fast) throw new HttpError(400, `Apps Script is on ${store.__verStr || 'an old version'} — deploy Code.gs v3.90 first.`);
+    const tab = 'Sheet Test (safe to delete)', id = `SELFTEST-${Date.now()}`;
+    const header = ['Agent', 'Agent ID', 'Date', 'Class', 'Qty', 'Note'], positions = [0, 1, 2, 3, 4, 5];
+    const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    const rows = [['TEST AGENT', 'TEST01', today, 'VC4', 1, id], ['TEST AGENT', 'TEST01', today, 'VC5', 2, id]];
+    const keys = [`${id}|ff|1`, `${id}|ff|2`];
+    const call = async () => { const t0 = Date.now(); const out = await store.call('tagupsert', { tab, header, positions, rows, keys, ...(targetId ? { spreadsheetId: targetId } : {}) }, { attempts: 5, timeoutMs: 60e3 }); return { ms: Date.now() - t0, added: out.added, skipped: out.skipped, atRow: out.atRow }; };
+    const first = await call();
+    const second = await call();
+    return sendJson(res, 200, { ok: first.added === 2 && second.added === 0, version: store.__verStr, tab, first, second, url: `https://docs.google.com/spreadsheets/d/${targetId}/edit` });
+  }
   if (p === '/api/tag-request-sheet/test' && method === 'POST') {
     requireAdmin(user);
     const store = sheetSyncStore();
