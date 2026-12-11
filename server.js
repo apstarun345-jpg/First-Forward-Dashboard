@@ -13447,6 +13447,57 @@ async function handleApi(req, res, url) {
     tagItemUpdChain = tagItemUpdChain.then(run, run).catch(() => {});
     return tagItemUpdChain;
   }
+  /** 🔁 v3.125.844 — after the sheet entry: courier, first/last barcode and status changes go into the SAME rows of the
+   *  Tag Request tab. Rows are found by their hidden "Entry Key" (request ID | channel | n), so nothing is ever appended. */
+  // (handleApi runs per request, so the queue lives on globalThis — several quick edits become one sheet update)
+  const TMU = (globalThis.__tagMainUpd ||= { map: new Map(), timer: null, chain: Promise.resolve() });
+  function queueTagMainUpdate(list) {
+    (list || []).forEach((r) => { if (r && r.id) TMU.map.set(r.id, r); });
+    if (!TMU.map.size) return;
+    clearTimeout(TMU.timer);
+    const waitSheet = sheetSyncChain;   // this request's approval write (if any) goes first
+    TMU.timer = setTimeout(() => {
+      const reqs = [...TMU.map.values()]; TMU.map.clear();
+      TMU.chain = TMU.chain.then(() => waitSheet).then(() => updateTagMainRows(reqs))
+        .catch((e) => console.warn('tag sheet row update:', String((e && e.message) || e).slice(0, 120)));
+    }, 1500);
+    if (TMU.timer.unref) TMU.timer.unref();
+  }
+  async function updateTagMainRows(reqs) {
+    const store = sheetSyncStore();
+    if (!store || !reqs.length) return;
+    const gvSep = !!tagSheetConfigGv().separate;
+    for (const ch of ['ff', 'gv']) {
+      const cfg = ch === 'gv' && gvSep ? tagSheetConfigGv() : tagSheetConfig();
+      if (!cfg.enabled) continue;
+      const mine = reqs.filter((r) => r.sheetPartsDone && r.sheetPartsDone[ch] && ((r.sheetSync && r.sheetSync.fast) || (r.sheetApprovalSync && r.sheetApprovalSync.fast)));
+      if (!mine.length) continue;
+      const mapped = tagSheetMapped(cfg);
+      const cols = mapped || (cfg.columns || []).filter((c) => TAG_SHEET_FIELDS[c]).map((field, idx) => ({ field, idx }));
+      const want = cols.filter((c) => ['courier', 'firstBarcode', 'lastBarcode', 'status'].includes(c.field));
+      if (!want.length) continue;
+      const targetId = sheetIdFromLink(cfg.sheetLink) || String(cfg.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+      const tab = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests';
+      const opt = targetId ? { spreadsheetId: targetId } : {};
+      const head = await store.call('readtab', { ...opt, tab, maxRows: 1, maxCols: 200 }, { timeoutMs: 45e3, attempts: 2 });
+      const kc = (((head && head.values) || [])[0] || []).findIndex((v) => String(v || '').trim() === 'Entry Key');
+      if (kc < 0) continue;
+      const got = await store.call('readrange', { ...opt, tab, startRow: 2, columns: [itemColLetter(kc)] }, { timeoutMs: 60e3, attempts: 2 });
+      const ids = new Set(mine.map((r) => String(r.id)));
+      const rowsOf = new Map();
+      ((got && got.rows) || []).forEach((rw, i) => {
+        const p = String((rw && rw[0]) || '').split('|');
+        if (p.length >= 3 && p[1] === ch && ids.has(p[0])) { if (!rowsOf.has(p[0])) rowsOf.set(p[0], []); rowsOf.get(p[0]).push(i + 2); }
+      });
+      if (!rowsOf.size) continue;
+      for (const c of want) {
+        const writes = [];
+        mine.forEach((r) => { const v = tagSheetFieldValue(c.field, {}, r, ''); (rowsOf.get(String(r.id)) || []).forEach((row) => writes.push({ row, value: v })); });
+        if (writes.length) await store.call('writecells', { ...opt, tab, column: itemColLetter(c.idx), writes }, { timeoutMs: 60e3, attempts: 2 });
+      }
+      console.log(`📗 tag sheet: updated ${want.map((c) => c.field).join('/')} for ${rowsOf.size} request(s) in "${tab}"`);
+    }
+  }
   /** Apps Script version check (ping is lock-free and fast), cached 10 min. */
   async function tagScriptAtLeast(store, maj, min) {
     if (!store.__verAt || Date.now() - store.__verAt > 10 * 60e3) {
@@ -13970,10 +14021,10 @@ async function handleApi(req, res, url) {
       // v3.125.621 — re-approval (pending → approved dobara) par sheet marker NAHI hatate: entry pehle ja chuki ho to not again likhte (duplicate band). Marker na ho (kabhi gayi hi nahi) to bhejte hain.
       if (status === 'approved' && prev !== 'approved') toSheet.push(row);
     }
-    const durable = updated.length ? await tagSaveDurable() : true;
-    // 📗 Sheet sync sirf pehli baar Approved par (PUT wala rule) — background me ek-ek karke.
+    // ⚡ v3.125.844 — the Google Sheet write starts at once (before the storage wait), so the row is in the sheet in seconds.
     if (toSheet.length && tagSheetAnyEnabled()) syncApprovedToSheet(toSheet);
-    if (updated.length) updateTagItemRows(updated);
+    const durable = updated.length ? await tagSaveDurable() : true;
+    if (updated.length) { updateTagItemRows(updated); queueTagMainUpdate(updated.filter((r) => isSheetSynced(r))); }
     // Requester ko ek notification (apni requests ke count ke saath), har request ka alag nahi.
     try {
       const perUser = new Map();
@@ -14059,14 +14110,17 @@ async function handleApi(req, res, url) {
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
     if (body.status === 'approved' && prevStatus !== 'approved' && !row.approvedAt) row.approvedAt = row.updatedAt;   // v3.125.821 — the sheet date = the approval (dispatch) date
     // v3.125.624 — status bhi durable save hone ke baad hi reply (max 8 s): deploy/restart beech me aaye to approve wapas pending na ho.
-    const durable = await tagSaveDurable();
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
     // Pending submit, Dispatched, Rejected, and later status changes never append another row.
-    if ((body.status !== undefined && body.status !== prevStatus) || body.courier !== undefined) updateTagItemRows([row]);
+    // ⚡ v3.125.844 — started before the storage wait, so the sheet row appears within seconds of the click.
     if (body.status === 'approved' && prevStatus !== 'approved' && tagSheetAnyEnabled()) {
       // v3.125.621 — re-approval par marker nahi hatate: sheet me entry pehle is from to not again jaati (syncApprovedToSheet khud skip karta hai).
       syncApprovedToSheet([row]);
     }
+    const durable = await tagSaveDurable();
+    if ((body.status !== undefined && body.status !== prevStatus) || body.courier !== undefined) updateTagItemRows([row]);
+    // 🔁 v3.125.844 — courier / barcodes / status changed after the sheet entry → the same sheet rows are updated (found by Entry Key, never appended).
+    if (isSheetSynced(row) && (body.courier !== undefined || body.firstBarcode !== undefined || body.lastBarcode !== undefined || (body.status !== undefined && body.status !== prevStatus))) queueTagMainUpdate([row]);
     // Requester ko status update ka notification (admin ne kuch badla to).
     if (user.role === 'admin' && row.by !== user.username) {
       try {
