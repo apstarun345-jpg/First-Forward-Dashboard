@@ -43,10 +43,11 @@ export class AppsScriptStore {
     this.lastError = null;
   }
 
+  get acceptsRaw() { return true; }
   aad(kind) { return Buffer.from(`${VERSION}:${kind}`); }
-  encode(kind, value) {
+  encode(kind, value, raw) {
     if (!APPS_SCRIPT_KINDS.includes(kind)) throw new Error('Unknown storage record.');
-    const plain = Buffer.from(JSON.stringify(value));
+    const plain = Buffer.from(typeof raw === 'string' ? raw : JSON.stringify(value));
     if (plain.length > MAX_BYTES) throw new Error(`${kind} storage exceeds 12 MB. Reduce uploaded images or archive records.`);
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', this.key, iv);
@@ -220,10 +221,11 @@ export class AppsScriptStore {
   }
 
   /** Queue a save. Nearby saves are batched into ONE Apps Script call. Resolves when confirmed. */
-  save(kind, value) {
+  /** v3.125.842 — `raw` (optional): the record already as a JSON string — saves a full stringify of a multi-MB record. */
+  save(kind, value, raw) {
     return new Promise((resolve, reject) => {
       const entry = this.pending.get(kind) || { value: null, waiters: [] };
-      entry.value = value;
+      entry.value = value; entry.raw = typeof raw === 'string' ? raw : undefined;
       entry.waiters.push({ resolve, reject });
       this.pending.set(kind, entry);
       this.schedule(this.slowKinds[kind] ?? this.batchDelay);
@@ -244,7 +246,7 @@ export class AppsScriptStore {
     this.pending.clear();
     const records = {};
     const job = (async () => {
-      for (const [kind, entry] of batch) records[kind] = this.encode(kind, entry.value);
+      for (const [kind, entry] of batch) records[kind] = this.encode(kind, entry.value, entry.raw);
       const out = await this.call('write', { records }, { timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
       this.lastSavedAt = String(out.savedAt || new Date().toISOString());
       try { if (typeof this.onSaved === 'function') this.onSaved([...batch.keys()]); } catch { /* hook optional */ }
@@ -260,7 +262,7 @@ export class AppsScriptStore {
       for (const [kind, entry] of batch) {
         const tries = (entry.retries || 0) + 1;
         if (tries > (this.maxRequeue ?? 60) || this.pending.has(kind)) continue;
-        this.pending.set(kind, { value: entry.value, waiters: [], retries: tries });
+        this.pending.set(kind, { value: entry.value, raw: entry.raw, waiters: [], retries: tries });
         maxTry = Math.max(maxTry, tries);
       }
       if (maxTry) this.schedule(Math.min(120000, (this.requeueDelayMs ?? 15000) * maxTry));

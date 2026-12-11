@@ -1,0 +1,4 @@
+# v3.125.842 — Storage saves no longer freeze the server
+
+- **Main cause of the 10–15 s freezes and the memory restarts fixed:** every save of the dashboard data (tag requests, notifications, workspace — about 10 MB) went through four full passes: pretty-printed JSON, a full copy for the store, a second JSON of that copy, and another full read-back after the save. On the 0.15-CPU plan that blocked every page for 10–15 s and pushed memory up by 100–170 MB each time, which set off the memory guard (about 18 restarts on 11 Dec). Now one compact JSON string is made and handed straight to the store — one pass, about half the memory.
+- Settings and users saves no longer keep the screen waiting more than 8 s for Google; the save carries on in the background and retries on its own (as tag-request saves already did).

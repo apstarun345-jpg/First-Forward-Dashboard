@@ -549,7 +549,7 @@ async function notifyGuardRun() {
   const missed = tagReqMissing(workspaceStore().tagRequests, ws.tagRequests).filter((r) => !tagReqSuppressed(r)); // storage me zyada
   if (missed.length) {
     const merged = mergeMissingTagRequests(missed, { addressBook: ws.addressBook || null });
-    durableSnapshots.set('notify', JSON.stringify(db.notify, null, 2)); // rollback bhi recovery ke baad ka state rakhe
+    durableSnapshots.set('notify', JSON.stringify(db.notify)); // rollback bhi recovery ke baad ka state rakhe
     console.warn(`🛡️ notify guard: ${merged.added.length} tag request merged back from storage (another process had moved ahead).`);
     try {
       recordNotification({
@@ -587,10 +587,15 @@ function persist(kind, opts) {
   const next = chain.then(async () => {
     // 🛡️ notify: save se PEHLE shrink guard — snapshot guard ke baad hi banta hai.
     if (kind === 'notify') await notifyShrinkGuard();
-    const snapshot = JSON.stringify(db[kind], null, 2);
+    // 🧯 v3.125.842 — ONE compact JSON string per save, handed to the store as it is. Before: pretty-printed JSON, then a full
+    //    JSON.parse copy for the store, which stringified it again, and another full parse after the save — 4 passes over
+    //    ~10 MB of notify data, 10–15 s of blocked server and +100–170 MB heap on every save (the memory-guard restarts).
+    const snapshot = JSON.stringify(db[kind]);
+    const impSig = kind === 'notify' ? notifyImportantSig() : '';
     try {
       if (sheetsStore) {
-        await sheetsStore.save(kind, JSON.parse(snapshot));
+        if (sheetsStore.acceptsRaw) await sheetsStore.save(kind, null, snapshot);
+        else await sheetsStore.save(kind, JSON.parse(snapshot));
       } else {
         const tmp = `${file}.tmp`;
         const handle = await fs.open(tmp, 'w', 0o600);
@@ -599,7 +604,7 @@ function persist(kind, opts) {
         await fs.rename(tmp, file);
       }
       durableSnapshots.set(kind, snapshot);
-      if (kind === 'notify') { tagBackupSchedule(); notifyTagBaseline = tagReqCount(); notifyLastWriteAt = Date.now(); try { const sn = JSON.parse(snapshot) || {}; notifyImpSig = JSON.stringify([sn.workspace || null, sn.push || null, sn.watch || null]); } catch { notifyImpSig = ''; } }
+      if (kind === 'notify') { tagBackupSchedule(); notifyTagBaseline = tagReqCount(); notifyLastWriteAt = Date.now(); notifyImpSig = impSig; }
       storageFailures.delete(kind);
     } catch (err) {
       const cause = String(err && err.message || '').slice(0, 300);
@@ -609,7 +614,7 @@ function persist(kind, opts) {
       if (!storageFailures.has(kind)) storageFailAt.set(kind, Date.now());
       storageFailures.set(kind, storageError);
       if (soft.on) { console.warn(`${kind} save is still pending (the store will retry in the background, data is safe in memory):`, err.message); return; }
-      if (JSON.stringify(db[kind], null, 2) === snapshot && durableSnapshots.has(kind)) db[kind] = JSON.parse(durableSnapshots.get(kind));
+      if (JSON.stringify(db[kind]) === snapshot && durableSnapshots.has(kind)) db[kind] = JSON.parse(durableSnapshots.get(kind));
       console.error(storageError, err.message);
       throw new HttpError(503, storageError);
     }
@@ -619,7 +624,8 @@ function persist(kind, opts) {
   writeQueue.set(kind, next);
   // ⚡ v3.125.515 — address/tag-request/workspace (notify) save: Google Sheet dheema ho to user 8 s se zyada nahi rukta, aur save fail
   // dikhane ki jagah queue ho jata hai (AppsScriptStore 60 baar tak backoff ke saath dobara bhejta hai; memory me data safe rehta hai).
-  if (kind === 'notify' && sheetsStore && !(opts && opts.strict)) {
+  // v3.125.842 — settings / users saves too: nobody waits more than SOFT_SAVE_MS for Google; the store keeps retrying.
+  if ((kind === 'notify' || kind === 'settings' || kind === 'users') && sheetsStore && !(opts && opts.strict)) {
     return new Promise((resolve, reject) => {
       const tm = setTimeout(() => { soft.on = true; resolve(); }, SOFT_SAVE_MS);
       next.then(() => { clearTimeout(tm); resolve(); }, (e) => { clearTimeout(tm); reject(e); });
@@ -20784,7 +20790,7 @@ async function start() {
     console.warn('🛟 AUTO_RECOVER_HISTORY applied:', stored.__autoRecoveredHistoryAt);
     await Promise.all(['users', 'settings', 'resets', 'notify'].map((kind) => persist(kind)));
   }
-  for (const kind of Object.keys(FILES)) durableSnapshots.set(kind, JSON.stringify(db[kind], null, 2));
+  for (const kind of Object.keys(FILES)) durableSnapshots.set(kind, JSON.stringify(db[kind]));
   tagReqBaselineSync(); // 🛡️ v3.50 — notify guard ka base: jo tag requests abhi durable hain
   await tagBackupGuard(); // 🛡️ v3.125.215 — live list kam ho to doosri backup copy se wapas
   { const t = setInterval(() => { tagBackupGuard().catch(() => {}); }, 3 * 60e3); if (t.unref) t.unref(); }
