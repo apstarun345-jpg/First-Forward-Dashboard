@@ -284,7 +284,10 @@ window.FF = window.FF || {};
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, px(W), px(H));
       ctx.fillStyle = '#0f1f4b'; ctx.fillRect(0, 0, px(W), px(26));   // v3.125.806 — calm navy band (mockup)
       ctx.fillStyle = '#c9a227'; ctx.fillRect(0, px(26), px(W), px(1.1));
-      ctx.fillStyle = '#ffffff'; font(5.6, 800); ctx.fillText(company, px(M), px(11.5));
+      // v3.125.847 — company name and page title never overlap: the title is measured first, the name shrinks to the space left
+      font(4.4, 800); const tW = ctx.measureText(title || 'PAYSLIP').width / pg.k;
+      let cs = 5.6; font(cs, 800); while (cs > 3.6 && ctx.measureText(company).width / pg.k > W - 2 * M - tW - 6) { cs -= 0.2; font(cs, 800); }
+      ctx.fillStyle = '#ffffff'; ctx.fillText(company, px(M), px(11.5));
       font(3, 400); ctx.fillStyle = '#cbd5e1'; ctx.fillText('FASTag Partner Programme · IDFC Commission Payout Statement', px(M), px(17.5));
       ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff'; font(4.4, 800); ctx.fillText(title || 'PAYSLIP', px(W - M), px(11.5));
       ctx.textAlign = 'left';
@@ -295,18 +298,63 @@ window.FF = window.FF || {};
     const rect = (x, yy, w, h, fill, stroke) => { const { ctx, px } = pg; if (fill) { ctx.fillStyle = fill; ctx.fillRect(px(x), px(yy), px(w), px(h)); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = px(0.25); ctx.strokeRect(px(x), px(yy), px(w), px(h)); } };
     const pill = (s, xr, yy, color) => { font(2.8, 800); const w = pg.ctx.measureText(String(s)).width / pg.k + 5; const { ctx, px } = pg; ctx.fillStyle = tint(color, 0.16); const x = xr - w; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px(x), px(yy - 3.6), px(w), px(5), px(2.5)); else ctx.rect(px(x), px(yy - 3.6), px(w), px(5)); ctx.fill(); text(s, x + w / 2, yy, { size: 2.8, w: 800, color, align: 'center' }); };
     const section = (t, color, h) => { col = color || C.tags; need((h || 12) + 2); text(t.toUpperCase(), M, y + 4.2, { size: 3.1, w: 800, color: col }); rect(M, y + 5.6, W - 2 * M, 0.3, tint(col, 0.45)); y += 8; };
-    /** cols: [{t, w (mm), a:'l'|'r', c: header color}], rows: [[..]] */
+    /** Wrap text to a width (mm) at a font size; at most `max` lines (last one gets "…" if cut). */
+    /** Font size at which the longest single word fits the width (words are never split while the text can still shrink). */
+    const fitWords = (str, wmm, size, weight, min) => {
+      let sz = size; const ws = String(str == null ? '' : str).split(/\s+/).filter(Boolean);
+      const longest = () => { font(sz, weight); return Math.max(0, ...ws.map((w) => pg.ctx.measureText(w).width)); };
+      while (sz > (min || 2.2) && longest() > pg.px(wmm)) sz = Math.round((sz - 0.1) * 100) / 100;
+      return sz;
+    };
+    const linesOf = (str, wmm, size, weight, max) => {
+      font(size, weight);
+      const L = FF.pdf.wrap(pg.ctx, String(str == null ? '' : str), pg.px(wmm));
+      if (L.length <= (max || 3)) return L;
+      const out = L.slice(0, max || 3); let last = out[out.length - 1];
+      while (last.length > 1 && pg.ctx.measureText(last + '…').width > pg.px(wmm)) last = last.slice(0, -1);
+      out[out.length - 1] = last + '…'; return out;
+    };
+    /** cols: [{t, w (mm), a:'l'|'r', c: header color}], rows: [[..]]
+     *  v3.125.847 — nothing is cut any more: long names / headers wrap onto 2–3 lines and the row grows. */
     const table = (cols, rows, o) => {
-      const opt = o || {}, rh = opt.rh || 6.2;
-      const head = () => { need(rh * 2); let x = M; const hb = opt.headBg || '#0f1f4b'; cols.forEach((c) => { rect(x, y, c.w, rh, hb); text(c.t, c.a === 'r' ? x + c.w - 2 : x + 2, y + rh * 0.66, { size: 2.75, w: 700, color: '#ffffff', align: c.a === 'r' ? 'right' : 'left' }); x += c.w; }); y += rh; };
+      const opt = o || {}, rh = opt.rh || 6.2, FS = 3, LH = 3.35;
+      const head = () => {
+        const hs = cols.map((c) => fitWords(c.t, c.w - 3, 2.75, 700, 2));
+        const hl = cols.map((c, ci) => linesOf(c.t, c.w - 3, hs[ci], 700, 3));
+        const hh = Math.max(rh, Math.max(...hl.map((l) => l.length)) * 3.1 + 2.6);
+        need(hh + rh);
+        let x = M; const hb = opt.headBg || '#0f1f4b';
+        cols.forEach((c, ci) => {
+          rect(x, y, c.w, hh, hb);
+          const L = hl[ci], top = y + (hh - L.length * 3.1) / 2 + 2.35;
+          L.forEach((ln, k) => text(ln, c.a === 'r' ? x + c.w - 1.6 : x + 1.6, top + k * 3.1, { size: hs[ci], w: 700, color: '#ffffff', align: c.a === 'r' ? 'right' : 'left' }));
+          x += c.w;
+        });
+        y += hh;
+      };
       head();
       rows.forEach((r, ri) => {
-        if (y + rh > H - 18) { newPage(opt.title); head(); }
         const bold = opt.foot && ri === rows.length - 1;
-        rect(M, y, W - 2 * M, rh, bold ? '#eff6ff' : (opt.fill && ri % 2 === 0 ? opt.fill : (ri % 2 ? '#f8fafc' : null)), LINE); if (bold) rect(M, y, W - 2 * M, 0.45, '#0f1f4b');
+        const cells = cols.map((c, ci) => {
+          const v = r[ci] == null ? '' : String(r[ci]);
+          const cc = opt.cell ? opt.cell(ri, ci, v) : null;
+          const w = cc ? 800 : (bold || ci === 0 ? 700 : 400);
+          // numbers / right-aligned cells stay on one line (shrink a little if needed); text wraps
+          if (c.a === 'r') { let sz = FS; font(sz, w); while (sz > 2.2 && pg.ctx.measureText(v).width > pg.px(c.w - 3)) { sz -= 0.1; font(sz, w); } return { L: [v], sz, w, cc }; }
+          const sz = fitWords(v, c.w - 3, FS, w, 2.3);
+          return { L: linesOf(v, c.w - 3, sz, w, 3), sz, w, cc };
+        });
+        const h = Math.max(rh, Math.max(...cells.map((x) => x.L.length)) * LH + 2.6);
+        if (y + h > H - 18) { newPage(opt.title); head(); }
+        rect(M, y, W - 2 * M, h, bold ? '#eff6ff' : (opt.fill && ri % 2 === 0 ? opt.fill : (ri % 2 ? '#f8fafc' : null)), LINE); if (bold) rect(M, y, W - 2 * M, 0.45, '#0f1f4b');
         let x = M;
-        cols.forEach((c, ci) => { const v = r[ci] == null ? '' : String(r[ci]); let s = v; font(3, bold ? 800 : 400); const maxW = pg.px(c.w - 3); while (s.length > 3 && pg.ctx.measureText(s).width > maxW) s = s.slice(0, -2); if (s !== v) s += '…'; const cc = opt.cell ? opt.cell(ri, ci, v) : null; text(s, c.a === 'r' ? x + c.w - 2 : x + 2, y + rh * 0.66, { size: 3, w: cc ? 800 : (bold || ci === 0 ? 700 : 400), color: cc || (bold ? '#0f1f4b' : (opt.ink || INK)), align: c.a === 'r' ? 'right' : 'left' }); x += c.w; });
-        y += rh;
+        cols.forEach((c, ci) => {
+          const { L, sz, w, cc } = cells[ci];
+          const top = y + (h - L.length * LH) / 2 + LH * 0.74;   // (smaller fonts keep the same line step — rows stay even)
+          L.forEach((ln, k) => text(ln, c.a === 'r' ? x + c.w - 1.6 : x + 1.6, top + k * LH, { size: sz, w, color: cc || (bold ? '#0f1f4b' : (opt.ink || INK)), align: c.a === 'r' ? 'right' : 'left' }));
+          x += c.w;
+        });
+        y += h;
       });
       y += 3;
     };
@@ -321,17 +369,33 @@ window.FF = window.FF || {};
           text(h0.head.toUpperCase(), M + 3, y + 3.7, { size: 2.6, w: 800, color: h0.color || col });
           y += rh - 1; band = 0; continue;
         }
-        need(rh);
+        // v3.125.847 — label + value never overlap: value shrinks a little, and if it still does not fit it goes on its own line(s) under the label
+        const ls = n === 3 ? 2.55 : 2.8, vs = n === 3 ? 2.8 : 3.1;
+        const lay = [];
         for (let j = 0; j < n; j++) {
-          const p = pairs[i + j]; if (!p) continue;
-          const x = M + j * colW;
-          rect(x, y, colW, rh, band % 2 ? '#f8fafc' : null, LINE);
-          if (p[0] === '' && (p[1] === '' || p[1] == null)) continue;
-          text(p[0], x + 2, y + 4.2, { size: n === 3 ? 2.55 : 2.8, color: MUTE, w: 600 });
-          if (p[2] && p[3] === 'pill') pill(p[1], x + colW - 1.5, y + 4.3, p[2]);
-          else text(p[1] == null || p[1] === '' ? '—' : p[1], x + colW - 2, y + 4.2, { size: n === 3 ? 2.8 : 3.1, w: 700, align: 'right', color: p[2] || INK });
+          const p = pairs[i + j];
+          if (!p || (p[0] === '' && (p[1] === '' || p[1] == null))) { lay.push(null); continue; }
+          const val = p[1] == null || p[1] === '' ? '—' : String(p[1]);
+          font(ls, 600); const lw = pg.ctx.measureText(String(p[0])).width / pg.k;
+          if (p[2] && p[3] === 'pill') { font(2.8, 800); if (pg.ctx.measureText(val).width / pg.k + 5 <= colW - lw - 5) { lay.push({ p, val, pill: true }); continue; } }
+          let sz = vs; font(sz, 700);
+          while (sz > vs * 0.82 && pg.ctx.measureText(val).width / pg.k > colW - lw - 6) { sz -= 0.1; font(sz, 700); }
+          if (pg.ctx.measureText(val).width / pg.k <= colW - lw - 6) lay.push({ p, val, sz, one: true });
+          else lay.push({ p, val, sz: vs, L: linesOf(val, colW - 4, vs, 700, 3) });
         }
-        y += rh; band++;
+        const rowH = Math.max(rh, ...lay.filter((x) => x && x.L).map((x) => 5.4 + x.L.length * (vs * 1.18)));
+        need(rowH);
+        for (let j = 0; j < n; j++) {
+          const x = M + j * colW, c = lay[j];
+          rect(x, y, colW, rowH, band % 2 ? '#f8fafc' : null, LINE);
+          if (!c) continue;
+          const { p } = c;
+          text(p[0], x + 2, y + 4.2, { size: ls, color: MUTE, w: 600 });
+          if (c.pill) pill(c.val, x + colW - 1.5, y + 4.3, p[2]);
+          else if (c.one) text(c.val, x + colW - 2, y + 4.2, { size: c.sz, w: 700, align: 'right', color: p[2] || INK });
+          else c.L.forEach((ln, k) => text(ln, x + colW - 2, y + 8.6 + k * vs * 1.18, { size: vs, w: 700, align: 'right', color: p[2] || INK }));
+        }
+        y += rowH; band++;
       }
       y += 3;
     };
@@ -472,16 +536,30 @@ window.FF = window.FF || {};
     rows.push(['Gross payout', inr(t.gross), 'Total deductions', '− ' + inr(totDed)]);
     P.table([{ t: 'Earnings', w: 58, c: C.earn }, { t: 'Amount', w: 35, a: 'r', c: C.earn }, { t: 'Deductions', w: 58, c: C.ded }, { t: 'Amount', w: 35, a: 'r', c: C.ded }], rows, { foot: true, title, headBg: '#334155', cell: (ri, ci, v) => { const r = rows[ri] || []; if ((ci === 2 || ci === 3) && r[2]) return C.ded; if ((ci === 0 || ci === 1) && /^Bonus/.test(r[0] || '')) return C.earn; return null; } });
     // ---- net
-    const net = num(t.final), open = num(t.opening), withOpen = num(t.final_open) || net + open;
-    P.need(30, title);
+    // v3.125.847 — opening balance = last month's closing balance (APN "TL/agents opening balance"). Shown as a sum that adds up:
+    //   net this month + opening (± any other adjustment in the sheet) = net incl. opening (= FNF final payout).
+    const net = num(t.final), open = num(t.opening), withOpen = isPayee ? (num(t.final_open) || net + open) : net;
+    const adjO = Math.round((withOpen - net - open) * 100) / 100;
+    const bh = isPayee && Math.abs(adjO) >= 1 ? 30 : 26;
+    P.need(bh + 6, title);
     const y0 = P.y;
-    P.rect(M, y0, W - 2 * M, 24, tint(C.net, 0.1), C.net); P.rect(M, y0, 1.6, 24, C.net);
+    P.rect(M, y0, W - 2 * M, bh, tint(C.net, 0.1), C.net); P.rect(M, y0, 1.6, bh, C.net);
     P.text('NET PAYABLE (THIS MONTH)', M + 5, y0 + 7, { size: 3, w: 800, color: C.net });
     P.text(inr(net), M + 5, y0 + 15, { size: 6.4, w: 800, color: NAVY });
     P.text(`Rupees ${words(net)} Only`, M + 5, y0 + 20.5, { size: 2.7, color: MUTE });
-    P.text(`Opening balance: ${inr(open)}`, W - M - 4, y0 + 9, { size: 3, w: 600, align: 'right' });
-    P.text(`Net incl. opening: ${inr(withOpen)}`, W - M - 4, y0 + 15.5, { size: 3.4, w: 800, align: 'right', color: C.net });
-    P.y = y0 + 28;
+    const RX = W - M - 4;
+    if (isPayee) {
+      let ly = y0 + 7.5;
+      P.text(`Net payable this month: ${inr(net)}`, RX, ly, { size: 2.9, w: 600, align: 'right' }); ly += 4.6;
+      P.text(`${open < 0 ? '−' : '+'} Opening balance (last month closing): ${inr(Math.abs(open))}`, RX, ly, { size: 2.9, w: 600, align: 'right', color: open < 0 ? C.ded : INK }); ly += 4.6;
+      if (Math.abs(adjO) >= 1) { P.text(`${adjO < 0 ? '−' : '+'} Other adjustment (as per payout sheet): ${inr(Math.abs(adjO))}`, RX, ly, { size: 2.9, w: 600, align: 'right', color: adjO < 0 ? C.ded : INK }); ly += 4.6; }
+      P.rect(RX - 70, ly - 2.6, 70, 0.3, C.net);
+      P.text(`= Net incl. opening: ${inr(withOpen)}`, RX, ly + 2.6, { size: 3.4, w: 800, align: 'right', color: C.net });
+    } else {
+      P.text('Opening balance is kept at payee (TL) level', RX, y0 + 9, { size: 2.9, w: 600, align: 'right', color: MUTE });
+      P.text(`Payee ${d.payeeId}${num(t.payeeOpening) ? ` · opening ${inr(t.payeeOpening)}` : ''}`, RX, y0 + 14.5, { size: 2.9, w: 700, align: 'right' });
+    }
+    P.y = y0 + bh + 4;
     // ---- payment (FNF)
     P.section('Payment details (FNF)', C.pay);
     const st = m.status || { key: 'none', label: '—' }, sc = STATUS_COL[st.key] || MUTE;
@@ -522,7 +600,7 @@ window.FF = window.FF || {};
       if (P.y + 12 + Math.min(act.length + 2, 8) * 5.6 > H - 18) P.newPage(title);
       P.section(`Active agents — payout breakdown (${act.length} agents)`, C.agents);
       const L = act.slice().sort((a, b) => num(b.final) - num(a.final));
-      P.table([{ t: '#', w: 8, a: 'r' }, { t: 'Agent name', w: 24 }, { t: 'Agent ID', w: 18 }, { t: 'Status', w: 11 }, { t: 'Issued', w: 13, a: 'r' }, { t: 'Payable', w: 14, a: 'r' }, { t: 'KYV BL', w: 12, a: 'r', c: C.ded }, { t: 'MAX', w: 11, a: 'r', c: C.kyc }, { t: 'VC4 rate', w: 16, a: 'r', c: C.kyc }, { t: 'VC4 rate (MAX)', w: 17, a: 'r', c: C.kyc }, { t: 'Payout', w: 21, a: 'r', c: C.earn }, { t: 'Final', w: 21, a: 'r', c: C.net }],
+      P.table([{ t: '#', w: 7, a: 'r' }, { t: 'Agent name', w: 40 }, { t: 'Agent ID', w: 17 }, { t: 'Status', w: 13 }, { t: 'Issued', w: 12, a: 'r' }, { t: 'Payable', w: 13, a: 'r' }, { t: 'KYV BL', w: 11, a: 'r', c: C.ded }, { t: 'MAX', w: 9, a: 'r', c: C.kyc }, { t: 'VC4 rate', w: 13, a: 'r', c: C.kyc }, { t: 'VC4 rate (MAX)', w: 14, a: 'r', c: C.kyc }, { t: 'Payout', w: 18.5, a: 'r', c: C.earn }, { t: 'Final', w: 18.5, a: 'r', c: C.net }],
         [...L.map((a, i) => [i + 1, a.name, a.agentId, a.status || '', int(a.iss_total), int(a.pay_total), int(num(a.kb_vc4) + num(a.kb_vc20) + num(a.kb_rest)), int(a.max_n), inr(a.rate_vc4, 0), num(a.rate_vc4max) > 0 ? inr(a.rate_vc4max, 0) : '—', inr(a.po_total, 0), inr(a.final, 0)]),
           (() => { const sm = (k) => L.reduce((x, a) => x + num(a[k]), 0); return ['', 'Total (active)', '', '', int(sm('iss_total')), int(sm('pay_total')), int(sm('kb_vc4') + sm('kb_vc20') + sm('kb_rest')), int(sm('max_n')), '', '', inr(sm('po_total'), 0), inr(sm('final'), 0)]; })()],
         { foot: true, title, rh: 5.6, cell: (ri, ci, v) => (ci === 3 && /^new$/i.test(String(v).trim()) ? '#1d4ed8' : null) });
@@ -544,9 +622,9 @@ window.FF = window.FF || {};
     P.kv([['Payee name', payeeNameOf(d0, spec), C.id], ['Payee ID (APN)', d0.payeeId], ['Name as per PAN', bank.panName], ['PAN', bank.pan], ['Bank', bank.bank], ['Account no.', bank.account], ['Months included', String(sel.length)], ['Generated on', `${nowIst()} IST`]]);
     P.section('Month-wise summary', C.sum);
     let g = 0, td = 0, nt = 0, rl = 0;
-    const rows = sel.map((m) => { const t = m.data.totals, f = m.data.fnf; g += num(t.gross); td += Math.abs(num(t.tds)); nt += num(t.final); const own = m.data.role === 'payee'; rl += f && own ? num(f.releasing) : 0; return [m.label, int(t.pay_total), inr(t.gross), inr(Math.abs(num(t.tds))), inr(t.final), f ? (own ? inr(f.releasing) : 'via TL') : '—', f ? (f.remark || '—') : 'Not in FNF', f && f.utr ? f.utr : '']; });
-    rows.push(['Total', int(sel.reduce((s, m) => s + num(m.data.totals.pay_total), 0)), inr(g), inr(td), inr(nt), inr(rl), '', '']);
-    P.table([{ t: 'Month', w: 27 }, { t: 'Payable tags', w: 20, a: 'r', c: C.tags }, { t: 'Gross', w: 24, a: 'r', c: C.earn }, { t: 'TDS', w: 19, a: 'r', c: C.ded }, { t: 'Net payable', w: 25, a: 'r', c: C.net }, { t: 'Released', w: 24, a: 'r', c: C.earn }, { t: 'Status', w: 19, c: C.pay }, { t: 'UTR', w: 28 }], rows, { foot: true, title: 'PAYOUT SUMMARY' });
+    const rows = sel.map((m) => { const t = m.data.totals, f = m.data.fnf; g += num(t.gross); td += Math.abs(num(t.tds)); nt += num(t.final); const own = m.data.role === 'payee'; rl += f && own ? num(f.releasing) : 0; return [m.label, int(t.pay_total), inr(t.gross), inr(Math.abs(num(t.tds))), inr(t.final), own ? inr(t.opening) : 'TL level', own ? inr(num(t.final_open) || num(t.final) + num(t.opening)) : inr(t.final), f ? (own ? inr(f.releasing) : 'via TL') : '—', f ? (f.remark || '—') : 'Not in FNF', f && f.utr ? f.utr : '']; });
+    rows.push(['Total', int(sel.reduce((s, m) => s + num(m.data.totals.pay_total), 0)), inr(g), inr(td), inr(nt), '', '', inr(rl), '', '']);
+    P.table([{ t: 'Month', w: 19 }, { t: 'Payable tags', w: 13, a: 'r', c: C.tags }, { t: 'Gross', w: 20, a: 'r', c: C.earn }, { t: 'TDS', w: 15, a: 'r', c: C.ded }, { t: 'Net payable', w: 20, a: 'r', c: C.net }, { t: 'Opening', w: 19, a: 'r', c: C.net }, { t: 'Net incl. opening', w: 20, a: 'r', c: C.net }, { t: 'Released', w: 19, a: 'r', c: C.earn }, { t: 'Status', w: 21, c: C.pay }, { t: 'UTR', w: 20 }], rows, { foot: true, title: 'PAYOUT SUMMARY' });
     P.text(`Total net payable for the selected period: ${inr(nt)} (Rupees ${words(nt)} Only)`, M, P.y + 2, { size: 3, w: 700, color: C.net }); P.y += 6;
     P.y += 2; drawCurrent(P, spec, 'PAYOUT SUMMARY');
   }
@@ -578,9 +656,15 @@ window.FF = window.FF || {};
   function xlMonthSheet(m) {
     const d = m.data, cols = xlCols();
     const act = d.agents.filter((a) => !isInact(a)).sort((a, b) => num(b.final) - num(a.final)), ina = d.agents.filter(isInact);
-    const val = (a, c) => (c.t === 's' ? (a[c.k] == null ? '' : String(a[c.k])) : (a[c.k] == null || a[c.k] === '' ? 0 : num(a[c.k])));
+    const agentView = d.role !== 'payee';   // agent statement: the TL's opening is not this agent's money
+    const val = (a, c) => {
+      if (agentView && c.k === 'opening') return 0;
+      if (agentView && c.k === 'final_open') return num(a.final);
+      return c.t === 's' ? (a[c.k] == null ? '' : String(a[c.k])) : (a[c.k] == null || a[c.k] === '' ? 0 : num(a[c.k]));
+    };
     const rows = [...act, ...ina].map((a) => cols.map((c) => val(a, c)));
-    const tot = cols.map((c, i) => (i === 0 ? 'TOTAL' : i === 2 ? `${act.length} active · ${ina.length} inactive` : (c.t === 's' || /^rate_|max_rate/.test(c.k) ? '' : Math.round(act.reduce((x, a) => x + num(a[c.k]), 0) * 100) / 100)));
+    // v3.125.847 — totals over ALL rows (inactive rows carry the TL opening sometimes); "TL + agents sum" is repeated per row → shown once
+    const tot = cols.map((c, i) => (i === 0 ? 'TOTAL' : i === 2 ? `${act.length} active · ${ina.length} inactive` : (c.t === 's' || /^rate_|max_rate/.test(c.k) ? '' : c.k === 'payee_sum' ? num(d.totals && d.totals.payee_sum) : Math.round(d.agents.reduce((x, a) => x + num(val(a, c)), 0) * 100) / 100)));
     rows.push(tot);
     const nAct = act.length, nRows = rows.length;
     return {
@@ -845,5 +929,5 @@ window.FF = window.FF || {};
     }
     return { bank, role, payee, maxes: maxes.slice(0, 3), at: S.at };
   }
-  FF.payslip = { infoFor, canSee, payStatus, payChipHtml, openPayStatus, xlSummary, curRows, boxHtml, fill, openPicker, download, downloadExcel, xlMonthSheet, words, idsOf, refresh, fyTotal, status, getSnap, fileName, payeeNameOf };
+  FF.payslip = { _test: { pager, drawMonth, drawSummary, xlSummary, xlMonthSheet }, infoFor, canSee, payStatus, payChipHtml, openPayStatus, xlSummary, curRows, boxHtml, fill, openPicker, download, downloadExcel, xlMonthSheet, words, idsOf, refresh, fyTotal, status, getSnap, fileName, payeeNameOf };
 })(window.FF);

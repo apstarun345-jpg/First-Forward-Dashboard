@@ -119,6 +119,15 @@ export function matchMonth(apn, fnf, want) {
   if (!role) return null;
   const totals = {};
   SUMS.forEach((k) => { totals[k] = Math.round(agents.reduce((s, r) => s + (Number(r[k]) || 0), 0) * 100) / 100; });
+  // v3.125.847 — "TL + agents sum (w/o opening)" is repeated on every row of a payee: take it once, never add it up.
+  { const r = agents.find((x) => Number(x.payee_sum)); totals.payee_sum = r ? Number(r.payee_sum) : 0; }
+  // The opening balance (= last month's closing) belongs to the PAYEE. In an agent's statement it must not look like the
+  // agent's own money (it sits on one agent row of the TL), so keep it apart as payeeOpening.
+  if (role === 'agent') {
+    const all = A.filter((r) => idNorm(r.payeeId) === idNorm(payeeId));
+    totals.payeeOpening = Math.round(all.reduce((s, r) => s + (Number(r.opening) || 0), 0) * 100) / 100;
+    totals.opening = 0; totals.final_open = totals.final;
+  }
   const f = F.find((r) => idNorm(r.payeeId) === idNorm(payeeId)) || null;
   const head = agents.find((r) => idNorm(r.payeeId) === idNorm(payeeId)) || agents[0] || {};
   return {
