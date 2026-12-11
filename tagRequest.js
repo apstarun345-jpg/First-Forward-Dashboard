@@ -4890,6 +4890,10 @@ body.colorful .from-hdr { color: #166534; }
     renderReqTable();
     ui.set(list.length);
     let ok = 0, fail = 0;
+    // v3.125.841 — the rows already show the new status: close the box at once; the server confirms in the background
+    // (a failure puts the old status back and says so in a toast).
+    ui.label('Saved'); await ui.close();
+    state.sel.clear(); renderReqTable();
     for (let i = 0; i < locals.length; i += 200) {
       const chunk = locals.slice(i, i + 200);
       try {
@@ -4907,10 +4911,8 @@ body.colorful .from-hdr { color: #166534; }
         fail += chunk.length;
       }
     }
-    ui.label(fail ? 'Finishing…' : 'Saved');
-    await ui.close();
-    state.sel.clear();
     renderReqTable();
+    rootEl.querySelectorAll('[data-tr-bulk="approve"],[data-tr-bulk="dispatch"],[data-tr-bulk="apply-status"],[data-tr-bulk-status]').forEach((b) => { b.disabled = false; });
     U.toast(`${STATUS[status].label}: ${ok} updated${fail ? ` · ⚠️ ${fail} failed (restored)` : ''}`, fail ? 'warn' : 'ok');
     if (U.feedback) U.feedback(fail ? 'warn' : 'done');
   }

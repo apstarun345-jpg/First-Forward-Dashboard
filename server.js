@@ -13935,9 +13935,11 @@ async function handleApi(req, res, url) {
   // 🛡️ v3.125.723 — a status change must reach the durable store BEFORE the reply. With 8 s the reply often came first; a memory
   // restart a minute later then brought the old (Pending) copy back and the approval was silently lost (#8178 on 05 Dec).
   // Now we wait up to 40 s and tell the screen whether it was really saved (durable:false → the screen re-checks and warns).
-  async function tagSaveDurable() {
+  // v3.125.841 — wait at most 4 s for the storage save (it keeps going in the background and retries on its own); the
+  //   answer says durable:false and the page re-checks in a minute. Waiting up to 40 s left the "Dispatched · 4 / 4" box stuck.
+  async function tagSaveDurable(maxMs = 4000) {
     let ok = false;
-    await Promise.race([persist('notify').then(() => { ok = true; }).catch(() => {}), new Promise((r) => { const t = setTimeout(r, 40000); if (t.unref) t.unref(); })]);
+    await Promise.race([persist('notify').then(() => { ok = true; }).catch(() => {}), new Promise((r) => { const t = setTimeout(r, maxMs); if (t.unref) t.unref(); })]);
     return ok;
   }
   // ⚡ Bulk status: ek call me kai requests, ek hi storage save (pehle har request ka alag save → 20 requests ≈ 1 minute).
