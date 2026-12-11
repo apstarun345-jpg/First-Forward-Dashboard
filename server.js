@@ -5100,7 +5100,7 @@ const STOCK_AGE_ERROR_RETRY_MS = Math.max(0, Number(process.env.STOCK_AGE_ERROR_
 const STOCK_AGE_PAGE_ROWS = Math.max(1, Number(process.env.STOCK_AGE_PAGE_ROWS) || 15000);
 const SCAN_PAGE_TIMEOUT_MS = Math.max(20000, Number(process.env.SCAN_PAGE_TIMEOUT_MS) || 100000);
 const STOCK_AGE_MAX_PAGES = 60;                   // 60 × 25k = 15 lakh rows — safety cap
-const STOCK_AGE_PAGE_WINDOW = Math.max(1, Math.min(6, Number(process.env.STOCK_AGE_PAGE_WINDOW) || 3));   // ek saath itne pages in-flight
+const STOCK_AGE_PAGE_WINDOW = Math.max(1, Math.min(6, Number(process.env.STOCK_AGE_PAGE_WINDOW) || 2));   // v3.125.842: 3 → 2 (memory peak during the rebuild)   // ek saath itne pages in-flight
 const STOCK_AGE_CHUNK = 4000;                     // itni rows ke baad event loop ko saans (health check / remaining users na atkein)
 // /api/stock-age itne ms se zyada request ko latka kar nahi rakhta: tab `{ pending: true }` deta hai aur build peeche chalta rehta
 // hai — browser poll karta hai (pehle request 45-60 s tak ghoomti thi aur Summary / drawers ka spinner kabhi khatam nahi hota tha).
