@@ -58,10 +58,10 @@ test('🖨️ print selected — har request ka label sirf EK baar, TO = agent k
   assert.equal(count(html, /305001/g), 1);
   assert.equal(count(html, /302019/g), 1, 'purani request = employee ka PIN');
   assert.match(html, /<b class="to-name">Rahul Sharma<\/b><div class="to-mob">☏ 9876500001<\/div>/);
-  assert.match(html, /VC4 × 20 = <b>20 tags<\/b>/, 'approved qty; 0 wali class (VC5) label par nahi');
+  assert.match(html, /VC4 × 20<\/span> = <b>20 tags<\/b>/, 'approved qty; 0 wali class (VC5) label par nahi');
   assert.ok(!/VC5 × 0/.test(html));
   assert.match(html, /Agent: Agent X \+1/, 'purani multi-agent request — employee ke address par, agents line');
-  assert.match(html, /VC4 × 14 · VC7 × 2 = <b>16 tags<\/b>/);
+  assert.match(html, /VC4 × 14<\/span> · <span class="pl pc">VC7 × 2<\/span> = <b>16 tags<\/b>/);
   assert.match(html, /<b>Apna Payment Pvt Ltd<\/b>/);
   assert.doesNotMatch(html, /Plot 12, RIICO|Req #/); // sender: sirf naam
   assert.ok(html.includes('font-size: 12pt'));

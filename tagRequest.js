@@ -843,7 +843,7 @@ FF.pages = FF.pages || {};
     const agents = [...new Set(rows.map((x) => x.agentName).filter(Boolean))];
     const agentName = (r.agent && r.agent.name) || agents[0] || '';
     return {
-      id: String(r.id || ''), date: longDate(r.at), status: r.status || 'pending', to: contactOf(r),
+      id: String(r.id || ''), no: String(r.no || String(r.id || '').slice(-6)), day: dateLabel(r.approvedAt || r.at), date: longDate(r.at), status: r.status || 'pending', to: contactOf(r),
       classes, total: classes.reduce((s, x) => s + x.qty, 0),
       employee: (r.employee && r.employee.name) || r.byName || r.by || '',
       agentName, agentId: (r.agent && r.agent.agentId) || (rows[0] && rows[0].agentId) || '',
@@ -892,15 +892,19 @@ FF.pages = FF.pages || {};
     const rowsPerPage = [3, 4, 5, 6].includes(Number(o.rows)) ? Number(o.rows) : 5;
     const colorful = o.colorful !== false;
     const hOf = (n) => ((283 - (n - 1) * 2.5) / n).toFixed(1); // label height (mm)
-    const fromLine = `<div class="from"><div class="from-hdr"><span class="from-badge">FROM</span></div><div class="from-body"><span class="lbl-k">Name - </span><b>${esc(f.name)}</b></div></div>`;
+    // 🏷️ v3.125.845 — new label (same as the Admin inbox mockup): navy head band · DELIVER TO · big PIN + class chips · courier / FROM foot
+    const pill = (c) => { const k = String(c.cls || '').toUpperCase(); const tone = k === 'VC4' ? 'p4' : (k === 'VC5' || k === 'VC20') ? 'p5' : 'pc'; return `<span class="pl ${tone}">${esc(c.cls)} × ${fmt(c.qty)}</span>`; };
     const cells = list.map((it) => {
       const t = it.to || {};
-      const cls = it.classes.length ? it.classes.map((c) => `${esc(c.cls)} × ${fmt(c.qty)}`).join(' · ') : '—';
+      const cls = it.classes.length ? it.classes.map(pill).join(' · ') : '—';
       const agentLine = agentRef(it) ? `<div class="to-agent">${esc(agentRef(it))}</div>` : '';
-      const courierChip = it.courier ? `<div class="to-courier">🚚 Courier: <b>${esc(it.courier)}</b></div>` : '';
       const itemNameChip = it.addressOnly ? '' : `<div class="to-item-name">📦 Items: <b>${esc(it.itemName || 'FASTag')}</b></div>`;
       const showCls = !it.addressOnly && (it.classes.length || !it.itemName || /FASTag/.test(it.itemName));
-      return `<div class="lbl"><div class="lbl-top-bar"><span class="to-hdr-title">DELIVER TO</span></div><div class="to"><div class="to-row"><span class="lbl-k">Name - </span><b class="to-name">${esc(t.name || '')}</b>${t.mobile ? `<div class="to-mob">☏ ${esc(t.mobile)}</div>` : ''}</div>${t.address ? `<div class="to-addr"><span class="lbl-k">Address - </span>${esc(t.address)}</div>` : ''}${t.pincode ? `<div class="to-pin"><span class="lbl-k">PIN Code - </span>PIN: ${esc(t.pincode)}</div>` : ''}${itemNameChip}${courierChip}${agentLine}</div>${showCls ? `<div class="cls">🏷️ ${cls} = <b>${fmt(it.total)} tags</b></div>` : ''}${fromLine}</div>`;
+      const head = `${esc(f.name)}${it.addressOnly ? '' : ` · ${esc(it.itemName || 'FASTag')}`}`;
+      return `<div class="lbl"><div class="lh"><b>${head}</b><span class="lh-id">#${esc(it.no || '')}</span></div>`
+        + `<div class="to"><div class="k">DELIVER TO</div><b class="to-name">${esc(t.name || '')}</b>${t.mobile ? `<div class="to-mob">☏ ${esc(t.mobile)}</div>` : ''}${t.address ? `<div class="to-addr">${esc(t.address)}</div>` : ''}${agentLine}${it.addressOnly || /FASTag/.test(it.itemName || 'FASTag') ? '' : itemNameChip}</div>`
+        + `<div class="mid">${t.pincode ? `<div class="to-pin">${esc(t.pincode)}</div>` : '<div></div>'}${showCls ? `<div class="cls">${cls} = <b>${fmt(it.total)} tags</b></div>` : ''}</div>`
+        + `<div class="lf"><span class="to-courier">🚚 ${it.courier ? `Courier: <b>${esc(it.courier)}</b>` : 'Courier: —'}</span><span class="lf-from">From: <b>${esc(f.name)}</b>${it.day ? ` · ${esc(it.day)}` : ''}</span></div></div>`;
     }).join('');
     const totalTags = list.reduce((s, it) => s + num(it.total), 0);
     return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -918,42 +922,34 @@ body { font-family: "Inter", Arial, "Segoe UI", sans-serif; color: #0f172a; marg
 .bar .grp button:last-of-type { border-radius: 0 6px 6px 0; }
 .bar button.on { background: #2563eb; color: #fff; border-color: #2563eb; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; padding: 2mm 4mm; background: #fff; }
-.lbl { border: 1.6px solid #1e293b; border-radius: 2.2mm; padding: 2mm 2.8mm; height: ${hOf(rowsPerPage)}mm; overflow: hidden; page-break-inside: avoid; break-inside: avoid; font-size: ${pt}pt; line-height: 1.26; display: flex; flex-direction: column; justify-content: space-between; background: #fff; }
-.lbl-top-bar { display: flex; align-items: center; justify-content: space-between; gap: 4px; border-bottom: 1.2px solid #1e293b; padding-bottom: 0.8mm; margin-bottom: 1mm; font-size: 72%; font-weight: 800; letter-spacing: 0.3px; }
-.lbl-top-bar .tag { background: #111; color: #fff; padding: 0.2mm 1.4mm; border-radius: 1mm; font-size: 95%; font-weight: 900; }
-.lbl-top-bar .to-hdr-title { flex: 1; font-weight: 800; text-transform: uppercase; }
-.lbl-top-bar .lbl-id { font-family: monospace; font-weight: 800; font-size: 105%; background: #f1f5f9; padding: 0.1mm 1.2mm; border-radius: 1mm; border: 1px solid #94a3b8; }
-.lbl-k { font-weight: 700; color: #475569; font-size: 86%; }
-.to { flex: 1; min-height: 0; overflow: hidden; padding: 0.6mm 1.2mm; border-left: 2.5px solid #1e293b; background: #f8fafc; border-radius: 1mm; }
-.to-row { display: block; }
-.to-name { font-size: 115%; font-weight: 900; color: #0f172a; }
-.to-mob { font-weight: 800; margin-top: 0.5mm; color: #0f172a; font-size: 98%; }
-.to-mob::before { content: "Mobile Number - "; font-weight: 700; color: #475569; font-size: 86%; }
-.to-addr { margin-top: 0.5mm; font-size: 90%; color: #1e293b; line-height: 1.22; overflow-wrap: anywhere; word-break: break-word; }
-.to-item-name { font-size: 84%; font-weight: 700; margin-top: 0.5mm; color: #0f172a; }
-.to-name, .to-mob, .to-pin { overflow-wrap: anywhere; }
-.to-pin { font-size: 118%; font-weight: 900; letter-spacing: 0.4px; margin-top: 0.6mm; color: #0f172a; }
+.lbl { border: 1.6px solid #0f172a; border-radius: 2.4mm; height: ${hOf(rowsPerPage)}mm; overflow: hidden; page-break-inside: avoid; break-inside: avoid; font-size: ${pt}pt; line-height: 1.25; display: flex; flex-direction: column; background: #fff; }
+.lh { display: flex; justify-content: space-between; align-items: center; gap: 2mm; padding: 1.2mm 2.8mm; border-bottom: 1.4px solid #0f172a; font-size: 76%; letter-spacing: .2px; }
+.lh b { font-weight: 900; text-transform: uppercase; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lh-id { font-family: monospace; font-weight: 800; }
+.to { flex: 1; min-height: 0; overflow: hidden; padding: 1.2mm 2.8mm 0.4mm; }
+.k { font-size: 64%; font-weight: 900; color: #475569; letter-spacing: .5px; }
+.to-name { display: block; font-size: 128%; font-weight: 900; color: #0f172a; overflow-wrap: anywhere; }
+.to-mob { font-weight: 800; margin-top: 0.3mm; font-size: 98%; }
+.to-addr { margin-top: 0.3mm; font-size: 90%; color: #1e293b; line-height: 1.22; overflow-wrap: anywhere; word-break: break-word; }
 .to-agent { font-size: 78%; font-weight: 700; margin-top: 0.4mm; color: #334155; }
-.to-courier { font-size: 84%; font-weight: 800; margin-top: 0.5mm; color: #7c2d12; }
-body.colorful .to-courier { display: inline-block; background: #ffedd5; border: 1px solid #fdba74; border-radius: 1mm; padding: 0.1mm 1.4mm; }
-.cls { font-size: 80%; font-weight: 700; border: 1px solid #cbd5e1; background: #f1f5f9; border-radius: 1mm; margin-top: 0.9mm; padding: 0.6mm 1.4mm; color: #0f172a; }
-.from { font-size: 68%; color: #1e293b; border-top: 1.2px dashed #64748b; padding-top: 0.8mm; margin-top: 0.9mm; line-height: 1.24; }
-.from-hdr { display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-size: 92%; margin-bottom: 0.3mm; color: #334155; }
-.from-badge { text-transform: uppercase; letter-spacing: 0.3px; }
-.from-addr { color: #334155; margin-top: 0.2mm; }
-.meta { font-size: 56%; color: #475569; margin-top: 0.4mm; text-align: right; }
-/* 🎨 Colorful Courier Label Theme */
-body.colorful .lbl { border: 1.8px solid #2563eb; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); box-shadow: inset 0 0 0 0.4mm #dbeafe; }
-body.colorful .lbl-top-bar { background: linear-gradient(90deg, #1e40af 0%, #2563eb 65%, #0284c7 100%); color: #fff; margin: -2mm -2.8mm 1.1mm -2.8mm; padding: 1.1mm 2.6mm; border-bottom: none; }
-body.colorful .lbl-top-bar .tag { background: #facc15; color: #0f172a; }
-body.colorful .lbl-top-bar .lbl-id { background: rgba(255,255,255,0.2); color: #fff; border-color: rgba(255,255,255,0.4); }
-body.colorful .to { background: #eff6ff; border-left: 3px solid #2563eb; }
-body.colorful .to-name { color: #1e3a8a; }
-body.colorful .to-mob { color: #15803d; }
-body.colorful .to-pin { color: #b91c1c; background: #fee2e2; display: inline-block; padding: 0.1mm 1.5mm; border-radius: 1mm; border: 1px solid #fca5a5; }
-body.colorful .cls { background: linear-gradient(90deg, #fef3c7, #fde68a); border-color: #f59e0b; color: #78350f; }
-body.colorful .from { background: #f0fdf4; border: 1px solid #86efac; border-radius: 1mm; padding: 0.8mm 1.4mm; margin-top: 0.8mm; }
-body.colorful .from-hdr { color: #166534; }
+.to-item-name { font-size: 82%; font-weight: 700; margin-top: 0.4mm; }
+.mid { display: flex; align-items: flex-end; justify-content: space-between; gap: 2mm; padding: 0 2.8mm 1mm; }
+.to-pin { font-size: 190%; font-weight: 900; letter-spacing: 1.2px; line-height: 1; color: #0f172a; }
+.cls { font-size: 78%; font-weight: 700; text-align: right; line-height: 1.6; }
+.cls b { font-size: 118%; font-weight: 900; white-space: nowrap; }
+.pl { display: inline-block; border: 1px solid #0f172a; border-radius: 99px; padding: 0 1.6mm; font-weight: 800; white-space: nowrap; }
+.lf { display: flex; justify-content: space-between; gap: 2mm; border-top: 1.2px dashed #64748b; padding: 0.9mm 2.8mm; font-size: 70%; color: #334155; }
+.lf b { color: #0f172a; }
+.lf-from { text-align: right; }
+/* 🎨 Colorful: navy band + class colours (VC4 teal · VC5/VC20 blue · VC6+ orange) */
+body.colorful .lbl { border-color: #0b1d4a; }
+body.colorful .lh { background: #0b1d4a; color: #fff; border-bottom: 0; }
+body.colorful .k { color: #64748b; }
+body.colorful .to-name { color: #0b1d4a; }
+body.colorful .pl.p4 { background: #ccfbf1; color: #115e59; border-color: #5eead4; }
+body.colorful .pl.p5 { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+body.colorful .pl.pc { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+body.colorful .lf { background: #f8fafc; }
 .empty { padding: 30px; text-align: center; color: #666; }
 @media print { .bar { display: none; } body { margin: 0; background: #fff; } .grid { padding: 0; } }
 </style></head><body class="${colorful ? 'colorful' : ''}">
@@ -995,32 +991,29 @@ body.colorful .from-hdr { color: #166534; }
         const fnt = (pct, w) => { ctx.font = `${w || 400} ${px(ps * MMPT * pct)}px ${FONT}`; };
         const line = (xa, ya, xb, dash, colStr) => { if (dry) return; ctx.save(); ctx.strokeStyle = colStr || (dash ? '#64748b' : '#111'); ctx.lineWidth = px(0.28); ctx.setLineDash(dash ? [px(0.8), px(0.8)] : []); ctx.beginPath(); ctx.moveTo(px(xa), px(ya)); ctx.lineTo(px(xb), px(ya)); ctx.stroke(); ctx.restore(); };
         const fillText = (str, xx, yy) => { if (!dry) ctx.fillText(str, xx, yy); };
+        // 🏷️ v3.125.845 — same layout as the print label: head band · DELIVER TO · PIN + classes · courier / FROM foot
+        const navy = '#0b1d4a';
+        const HB = 5.4;                                  // head band height (mm)
         if (!dry) {
-        // Outer card border & background
-        ctx.save();
-        if (colorful) {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(px(x0), px(y0), px(lw), px(lh));
-          ctx.fillStyle = '#1e40af';
-          ctx.fillRect(px(x0), px(y0), px(lw), px(5.4));
-          ctx.strokeStyle = '#2563eb';
-          ctx.lineWidth = px(0.45);
-        } else {
-          ctx.strokeStyle = '#111';
-          ctx.lineWidth = px(0.4);
-          ctx.setLineDash([px(1.6), px(1.1)]);
+          ctx.save();
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(px(x0), px(y0), px(lw), px(lh));
+          if (colorful) { ctx.fillStyle = navy; ctx.fillRect(px(x0), px(y0), px(lw), px(HB)); }
+          ctx.strokeStyle = colorful ? navy : '#0f172a'; ctx.lineWidth = px(0.45);
+          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px(x0), px(y0), px(lw), px(lh), px(2)); else ctx.rect(px(x0), px(y0), px(lw), px(lh)); ctx.stroke();
+          ctx.restore();
+          if (!colorful) line(x0, y0 + HB, x0 + lw, false);
         }
-        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px(x0), px(y0), px(lw), px(lh), px(1.8)); else ctx.rect(px(x0), px(y0), px(lw), px(lh)); ctx.stroke(); ctx.restore();
-        }
-
         const ix = x0 + 2.8, iw = lw - 5.6;
-        // Top header bar: DELIVER TO
-        ctx.font = `800 ${px(pt * MMPT * 0.68)}px ${FONT}`;
-        ctx.fillStyle = colorful ? '#ffffff' : '#111111';
-        fillText('DELIVER TO', px(ix), px(y0 + 3.8));
-        if (!colorful) line(ix, y0 + 5.2, ix + iw, false);
+        // head: "FROM NAME · ITEM"  ……  #no
+        fnt(0.74, 900); ctx.fillStyle = colorful ? '#ffffff' : '#0f172a';
+        const idTxt = `#${it.no || ''}`;
+        const idW = ctx.measureText(idTxt).width / px(1);
+        let headTxt = `${f.name}${it.addressOnly ? '' : ` · ${it.itemName || 'FASTag'}`}`.toUpperCase();
+        while (headTxt.length > 4 && ctx.measureText(headTxt).width / px(1) > iw - idW - 3) headTxt = headTxt.slice(0, -2);
+        fillText(headTxt, px(ix), px(y0 + 3.7));
+        if (!dry) { ctx.save(); ctx.textAlign = 'right'; ctx.fillText(idTxt, px(ix + iw), px(y0 + 3.7)); ctx.restore(); }
 
-        let y = y0 + 6.2;
+        let y = y0 + HB + 0.6;
         const text = (str, pct, w, color, gapAfter) => {
           fnt(pct, w); ctx.fillStyle = color || '#0f172a';
           const lines = FF.pdf.wrap(ctx, str, px(iw));
@@ -1028,46 +1021,40 @@ body.colorful .from-hdr { color: #166534; }
           lines.forEach((l) => { y += step; fillText(l, px(ix), px(y - step * 0.2)); });
           y += gapAfter || 0;
         };
-
-        // 1. Receiver (DELIVER TO) upar
-        text(`Name - ${t.name || '—'}`, 1.08, 800, colorful ? '#1e3a8a' : '#111', 0.3);
-        if (t.mobile) text(`Mobile Number - ${t.mobile}`, 0.92, 700, colorful ? '#15803d' : '#111', 0.2);
-        if (t.address) text(`Address - ${t.address}`, 0.84, 500, '#1e293b', 0.2);
-        if (t.pincode) text(`PIN Code - ${t.pincode}`, 1.15, 900, colorful ? '#b91c1c' : '#111', 0.3);
-        if (it.itemName) text(`Items - ${it.itemName}`, 0.84, 700, colorful ? '#1e3a8a' : '#111', 0.2);
-        if (it.courier) text(`Courier - ${it.courier}`, 0.95, 800, colorful ? '#c2410c' : '#111', 0.25);
+        text('DELIVER TO', 0.6, 900, '#64748b', 0.1);
+        text(t.name || '—', 1.25, 900, colorful ? navy : '#0f172a', 0.2);
+        if (t.mobile) text(`Mob: ${t.mobile}`, 0.95, 800, '#0f172a', 0.1);
+        if (t.address) text(t.address, 0.86, 500, '#1e293b', 0.1);
         const aref = agentRef(it);
-        if (aref) text(aref, 0.74, 600, '#334155', 0.2);
-
-        // 2. BOTTOM ANCHOR: Class summary + FROM neeche
-        const cls = it.classes.length ? it.classes.map((c) => `${c.cls} × ${fmt(c.qty)}`).join(' · ') : '—';
-        const fromStr1 = `FROM: Name - ${f.name}`; // sirf naam — mobile/address label par nahi
-
-        fnt(0.76, 700);
-        const clsLines = !it.addressOnly && (it.classes.length || !it.itemName || /FASTag/.test(it.itemName)) ? FF.pdf.wrap(ctx, `FASTags: ${cls} = ${fmt(it.total)} tags`, px(iw)).slice(0, 2) : [];
-        fnt(0.64, 700);
-        const fromLines1 = FF.pdf.wrap(ctx, fromStr1, px(iw)).slice(0, 2);
-
-        const sCls = ps * MMPT * 0.76 * 1.22;
-        const sFr1 = ps * MMPT * 0.64 * 1.22;
-        const bottomH = clsLines.length * sCls + fromLines1.length * sFr1 + 3.2;
+        if (aref) text(aref, 0.74, 600, '#334155', 0.1);
+        if (!it.addressOnly && it.itemName && !/FASTag/.test(it.itemName)) text(`Items: ${it.itemName}`, 0.8, 700, '#0f172a', 0.1);
         const topEnd = y;
 
-        let yb = Math.max(y + 0.8, y0 + lh - bottomH - 1.4);
+        // bottom block: PIN (left, big) + classes (right) · dashed line · courier / from
+        const showCls = !it.addressOnly && (it.classes.length || !it.itemName || /FASTag/.test(it.itemName));
+        const clsTxt = showCls ? `${it.classes.length ? it.classes.map((c) => `${c.cls} × ${fmt(c.qty)}`).join(' · ') : '—'} = ${fmt(it.total)} tags` : '';
+        const pinH = t.pincode ? ps * MMPT * 1.9 : 0;
+        fnt(0.76, 800);
+        const pinW = t.pincode ? (() => { fnt(1.9, 900); const w = ctx.measureText(String(t.pincode)).width / px(1); fnt(0.76, 800); return w; })() : 0;
+        const clsLines = clsTxt ? FF.pdf.wrap(ctx, clsTxt, px(Math.max(20, iw - pinW - 3))).slice(0, 3) : [];
+        const sCls = ps * MMPT * 0.76 * 1.3;
+        const midH = Math.max(pinH, clsLines.length * sCls) + 1.8;
+        const footH = ps * MMPT * 0.7 * 1.3 + 1.6;
+        const bottomH = midH + footH;
+        let yb = Math.max(y + 0.6, y0 + lh - bottomH);
+        const midBase = yb + midH - 1.6;
+        if (t.pincode) { fnt(1.9, 900); ctx.fillStyle = '#0f172a'; fillText(String(t.pincode), px(ix), px(midBase)); }
         if (clsLines.length) {
-          if (colorful) {
-            if (!dry) { ctx.save(); ctx.fillStyle = '#fef3c7'; ctx.fillRect(px(ix), px(yb), px(iw), px(clsLines.length * sCls + 1.0)); ctx.restore(); }
-          } else line(ix, yb, ix + iw, true);
-          yb += 0.4;
-          fnt(0.76, 700); ctx.fillStyle = colorful ? '#78350f' : '#111';
-          clsLines.forEach((l) => { yb += sCls; fillText(l, px(ix + 0.8), px(yb - 0.4)); });
-          yb += 0.8;
+          fnt(0.76, 800); ctx.fillStyle = colorful ? '#115e59' : '#0f172a';
+          if (!dry) { ctx.save(); ctx.textAlign = 'right'; clsLines.forEach((l, i) => { ctx.fillText(l, px(ix + iw), px(midBase - (clsLines.length - 1 - i) * sCls)); }); ctx.restore(); }
         }
-        line(ix, yb, ix + iw, true, colorful ? '#16a34a' : '#64748b');
-        yb += 0.5;
-        fnt(0.64, 700); ctx.fillStyle = colorful ? '#166534' : '#1e293b';
-        fromLines1.forEach((l) => { yb += sFr1; fillText(l, px(ix), px(yb - 0.3)); });
-        return { fits: topEnd + 0.8 + bottomH <= lh + y0 - 0.6 && yb <= y0 + lh - 0.6 };
+        yb += midH;
+        line(x0 + 0.6, yb, x0 + lw - 0.6, true, '#64748b');
+        const footBase = yb + footH - 1.0;
+        fnt(0.7, 800); ctx.fillStyle = '#0f172a';
+        fillText(`Courier: ${it.courier || '—'}`, px(ix), px(footBase));
+        if (!dry) { ctx.save(); ctx.textAlign = 'right'; ctx.fillStyle = '#334155'; ctx.fillText(`From: ${f.name}${it.day ? ` · ${it.day}` : ''}`, px(ix + iw), px(footBase)); ctx.restore(); }
+        return { fits: topEnd + 0.6 + bottomH <= y0 + lh + 0.2 };
         };
         let scale = 1;
         while (scale > 0.55 && !drawLabel(scale, true).fits) scale -= 0.05;
@@ -5584,6 +5571,7 @@ body.colorful .from-hdr { color: #166534; }
       const before = state.requests.length;
       loadRequests(true).then(() => { if (ixRoot()) { ixPaint(); if (state.requests.length > before) U.toast(`🆕 ${state.requests.length - before} nayi tag request`, 'info'); } });
     }, 30e3);
+    if (IX.poll && IX.poll.unref) IX.poll.unref();   // never keeps a test process alive
   }
   function ixKeys(e) {
     const root = ixRoot();
