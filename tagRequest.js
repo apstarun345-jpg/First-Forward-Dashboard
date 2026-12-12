@@ -146,7 +146,7 @@ FF.pages = FF.pages || {};
       } catch { /* ignore */ }
     }, true);
   }
-  function newRow(patch) { return { id: rid(), agentId: '', name: '', tl: '', channel: '', tlFilter: '', isTl: false, dispatchName: '', q: emptyQty(), mobile: '', address: '', pincode: '', firstBarcode: '', lastBarcode: '', mapName: '', mapId: '', ...(patch || {}) }; }
+  function newRow(patch) { return { id: rid(), agentId: '', idIn: '', name: '', tl: '', channel: '', tlFilter: '', isTl: false, dispatchName: '', q: emptyQty(), mobile: '', address: '', pincode: '', firstBarcode: '', lastBarcode: '', mapName: '', mapId: '', ...(patch || {}) }; }
   if (!state.rows.length) state.rows = [newRow()];
 
   const norm = (v) => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, ' ');
@@ -2031,6 +2031,30 @@ body.colorful .lf { background: #f8fafc; }
       ? `<button type="button" class="tr-suggest-item tl ${i === 0 ? 'hot' : ''}" data-tr-pick="tl:${esc(norm(it.channel) + '|' + norm(it.name))}"><span class="tr-suggest-name">🧑‍💼 ${esc(it.name)}</span><small class="dim">TL · ${esc(it.agents)} agents · ${it.channel === 'gv' ? 'GV' : 'FF'} — Select a TL → full data will show</small>${stockLine(it)}</button>`
       : `<button type="button" class="tr-suggest-item ${i === 0 ? 'hot' : ''}" data-tr-pick="agent:${esc(it.channel)}:${esc(it.agentId || '')}:${esc(norm(it.name))}"><span class="tr-suggest-name">${esc(it.name)}${it.agentId ? ` <small class="dim">#${esc(it.rawId || it.agentId)}</small>` : ''}</span><small class="dim">${it.tlName ? `TL ${esc(it.tlName)} · ` : ''}${it.channel === 'gv' ? '🟩 GV' : '🟦 FF'}</small>${stockLine(it)}</button>`).join('');
   }
+  /** 🆔 v3.125.853 — agent ki ID data se (GV master ID nahi). Khaali ho to employee se Agent ID maangte hain. */
+  const recIdOf = (rec) => (rec && !rec.isTl ? String(noMaster(rec.agentId || rec.rawId || '') || '').trim() : '');
+  const cleanIdIn = (v) => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 20);
+  /** Agent ID box chahiye? — naam bhara hai, TL nahi hai, aur data me us agent ki ID nahi mili (naya agent ya ID-less record). */
+  function needIdIn(row) {
+    if (!row || row.isTl || !String(row.name || row.agentId || '').trim()) return false;
+    if (!state.index) return false;   // list load hone tak box mat dikhao
+    return !recIdOf(exactAgent(row));
+  }
+  function idFieldHtml(row) {
+    if (!needIdIn(row)) return '';
+    return `<label class="field tr-idin-field"><span class="dim small">🆔 Agent ID * <b class="tr-idin-warn">Enter Agent ID — don't enter User ID / User code</b></span>
+      <input class="input mono${badCls(row.id, 'idIn')}" data-tr-idin maxlength="20" placeholder="Agent ID (e.g. 39893755 / APS011961)" autocomplete="off" value="${esc(row.idIn || '')}">
+      <small class="dim">This agent's ID is not in our data — type the agent's IDFC Agent ID so it goes into the sheet.</small></label>`;
+  }
+  /** Search typing / index load ke baad ID box dikhana-chhupana (box me typing chal rahi ho to chhedo mat). */
+  function syncIdField(card, row) {
+    const slot = card && card.querySelector('[data-tr-id-slot]');
+    if (!slot) return;
+    const need = needIdIn(row) ? '1' : '0';
+    if (slot.dataset.need === need) return;
+    slot.dataset.need = need;
+    slot.innerHTML = idFieldHtml(row);
+  }
   /** Agent ke neeche ka status line — pakka match / "kya ye hai?" / naya agent. */
   function agentMetaHtml(row) {
     const rec = exactAgent(row);
@@ -2042,7 +2066,7 @@ body.colorful .lf { background: #f8fafc; }
     if (!state.index) return '<span class="dim small">⏳ loading agent list…</span>' + filter;
     const guess = findAgent(q, row.channel);
     if (guess) return `<span class="badge amber">not an exact match</span> <button type="button" class="chip tr-guess" data-tr-guess="agent:${esc(guess.channel)}:${esc(guess.agentId || '')}:${esc(norm(guess.name))}">Is this the agent? <b>${esc(guess.name)}</b>${guess.agentId ? ` #${esc(guess.agentId)}` : ''} ✓</button>${filter}`;
-    return `<span class="badge amber">🆕 not found in data</span> <span class="dim small">new agent? The request will still go — the admin will verify</span>${filter}`;
+    return `<span class="badge amber">🆕 not found in data</span> <span class="dim small">new agent? Enter the Agent ID below — the request will still go and the admin will verify</span>${filter}`;
   }
   /** Har class ka stock + last month + current MTD — zero values bhi dikhayein, koi class chupni nahi chahiye. */
   function hintText(rec, c) {
@@ -2371,12 +2395,13 @@ body.colorful .lf { background: #f8fafc; }
       </div>
       <div class="tr-agent-grid">
         <div class="tr-agent-info">
-          <label class="field"><span class="dim small">Agent ID / Naam *</span>
+          <label class="field"><span class="dim small">Agent ID / Naam * <b class="tr-idin-warn">Enter Agent ID — don't enter User ID / User code</b></span>
             <div class="tr-search-wrap">
-              <input class="input tr-agent${badCls(row.id, 'agent')}" data-tr-field="agent" value="${esc(rec ? rec.name : (row.name || row.agentId))}" placeholder="Search Agent ID / Name…" autocomplete="off">
+              <input class="input tr-agent${badCls(row.id, 'agent')}" data-tr-field="agent" value="${esc(rec ? rec.name : (row.name || row.agentId))}" placeholder="Search Agent ID / Name… (not User ID / User code)" autocomplete="off">
               <div class="tr-suggest" data-tr-suggest hidden></div>
             </div></label>
           <div class="tr-row-meta">${agentMetaHtml(row)}</div>
+          <div class="tr-id-slot" data-tr-id-slot data-need="${needIdIn(row) ? '1' : '0'}">${idFieldHtml(row)}</div>
           <div class="tr-tl-slot">${tlPanelHtml(row)}</div>
           <div class="tr-contact-grid">
             <label class="field tr-span-all"><span class="dim small">🚚 Dispatch name${row.isTl ? ' *' : ''}</span>
@@ -2580,7 +2605,7 @@ body.colorful .lf { background: #f8fafc; }
     refreshStockBoard();
   }
   function updateHints(card, row) {
-    const rec = exactAgent(row);
+    syncIdField(card, row);
   }
   function updateTotals(card, row) {
     if (card && row) {
@@ -2938,6 +2963,15 @@ body.colorful .lf { background: #f8fafc; }
       mapInp.addEventListener('blur', () => setTimeout(mapClose, 150));
     }
     // ---- agent contact (mobile · address · pincode) — typing par re-render nahi -------------------
+    card.addEventListener('input', (e) => {   // 🆔 Agent ID box (slot baad me badal sakta hai → delegated)
+      const el = e.target;
+      if (!el || !el.matches || !el.matches('[data-tr-idin]')) return;
+      const c = cleanIdIn(el.value);
+      if (c !== el.value) el.value = c;
+      row.idIn = c;
+      if (c.length >= 3) { el.classList.remove('tr-bad'); if (state.errs[row.id]) delete state.errs[row.id].idIn; }
+      saveDraftSoon();
+    });
     card.querySelectorAll('[data-tr-a]').forEach((el) => el.addEventListener('input', () => {
       const key = el.dataset.trA;
       let v = el.value;
@@ -3309,6 +3343,7 @@ body.colorful .lf { background: #f8fafc; }
     filled.forEach((row) => {
       const n = state.rows.indexOf(row) + 1;
       if (String(row.name || row.agentId || '').trim().length < 2) mark(row.id, 'agent', 'Enter the agent name / ID (pick from the dropdown)');
+      else if (needIdIn(row) && cleanIdIn(row.idIn).length < 3) mark(row.id, 'idIn', "Enter the Agent ID — this agent's ID is not in our data (don't enter User ID / User code)");
       if (row.isTl && clean(row.dispatchName).length < 2) mark(row.id, 'dispatchName', 'The request is in the TL name — Dispatch name (who the tags are sent to) is required');
       if (row.isTl) { const m = resolveMap(row); if (!m.name && !m.id) mark(row.id, 'mapName', 'Select or enter the FASTag Mapping Name / ID for the TL'); }
       const mob = digits(row.mobile);
@@ -3347,7 +3382,8 @@ body.colorful .lf { background: #f8fafc; }
         };
       });
       return {
-        agentId: rec ? rec.agentId || '' : (/^\d{3,}$/.test(String(row.agentId || '')) ? String(row.agentId) : ''),
+        // 🆔 v3.125.853 — data ki ID; na mile (naya / ID-less agent) to employee ki likhi Agent ID
+        agentId: (rec && !rec.isTl && recIdOf(rec) ? rec.agentId || recIdOf(rec) : '') || (row.isTl ? '' : cleanIdIn(row.idIn)) || (!rec && /^\d{3,}$/.test(String(row.agentId || '')) ? String(row.agentId) : ''),
         agentName: rec ? rec.name : clean(row.name || row.agentId),
         dispatchName: clean(row.dispatchName), kind: row.isTl ? 'tl' : 'agent',
         tl: rec ? rec.tlName || '' : '', channel,
@@ -3543,7 +3579,7 @@ body.colorful .lf { background: #f8fafc; }
       U.toast(`⚠️ ${n} places have incomplete details — check the red boxes`, 'err');
       const card = first.rowId === 'employee' ? rootEl.querySelector('#tr-employee-card') : first.rowId === 'item' ? rootEl.querySelector('#tr-items-card') : rootEl.querySelector(`[data-tr-row="${first.rowId}"]`);
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const sel = first.rowId === 'employee' ? '[data-tr-emp="name"]' : first.rowId === 'item' ? `[data-tr-field="${first.field}"]` : first.field === 'agent' ? '.tr-agent' : first.field === 'qty' ? '.tr-qty' : `[data-tr-a="${first.field}"]`;
+      const sel = first.rowId === 'employee' ? '[data-tr-emp="name"]' : first.rowId === 'item' ? `[data-tr-field="${first.field}"]` : first.field === 'agent' ? '.tr-agent' : first.field === 'qty' ? '.tr-qty' : first.field === 'idIn' ? '[data-tr-idin]' : `[data-tr-a="${first.field}"]`;
       const inp = card ? card.querySelector(sel) : null;
       if (inp && inp.focus) setTimeout(() => inp.focus({ preventScroll: true }), 250);
       return;

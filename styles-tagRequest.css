@@ -760,3 +760,10 @@ html[data-theme="dark"] .ix-av { background: #1e3a8a; color: #fff; }
 .ix-htab td { padding: 4px 6px; border-top: 1px solid var(--line, #e2e8f0); }
 .ix-htab .r { text-align: right; }
 .ix-hist small { display: block; margin-top: 4px; }
+/* 🆔 v3.125.853 — Agent ID box (naya / ID-less agent) */
+.tr-idin-warn { color: #b91c1c; font-weight: 700; margin-left: 6px; font-size: 11.5px; }
+.tr-id-slot:empty { display: none; }
+.tr-idin-field { margin: 4px 0 8px; display: block; }
+.tr-idin-field input { border-color: #f59e0b; background: #fffbeb; letter-spacing: .5px; }
+.tr-idin-field input.tr-bad { border-color: #dc2626; background: #fef2f2; }
+.tr-idin-field small { display: block; margin-top: 3px; }
