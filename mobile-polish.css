@@ -1,0 +1,64 @@
+/* mobile-polish.css (v3.125.858) — phone layout fixes, loaded LAST so no later layer can undo them.
+   Every rule is scoped to html.mobile-ui (set by ui-boot.js on phones and the installed app),
+   so the desktop layout does not change. */
+
+/* 1) Agent profile (Master Search) KPI boxes.
+      mspNew.css forced 4 columns with !important on every screen width, which beat the older
+      "1 column under 800px" rule. On a phone each box was about 80px wide, so class lines,
+      numbers and labels were squeezed and wrapped out of line. */
+@media (max-width: 900px) {
+  html.mobile-ui:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni,
+  html.mobile-ui .msp-in .msp-kpis.msp-uni {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 600px) {
+  html.mobile-ui:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni,
+  html.mobile-ui .msp-in .msp-kpis.msp-uni {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* 2) Card grids whose smallest column is wider than a phone screen.
+      repeat(auto-fit, minmax(300–360px, 1fr)) still asks for a 300–360px column when the card is only
+      about 330px wide, so the right edge of every card was cut off (the page hides sideways scroll).
+      min(100%, …) keeps the same layout on wide screens and fits the column to the screen on phones. */
+html.mobile-ui .radar-grid,
+html.mobile-ui .kd-grid,
+html.mobile-ui .msp-det,
+html.mobile-ui .gs-grid3,
+html.mobile-ui .cmp-tpls,
+html.mobile-ui .cmp-pick {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) !important;
+}
+html.mobile-ui .trs-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)) !important; }
+html.mobile-ui .range-config-grid,
+html.mobile-ui .feat-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)) !important; }
+html.mobile-ui .notify-route-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)) !important; }
+html.mobile-ui .dispatch-slip,
+html.mobile-ui .gs-grid2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)) !important; }
+html.mobile-ui .as-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)) !important; }
+html.mobile-ui .msp-in #msp-extras .msp-ex-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) !important; }
+html.mobile-ui .opa-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)) !important; }
+
+/* 3) Trend sparkline rows: label 110px + chart 190px + value 70px = 370px, wider than a phone card.
+      The chart now takes 40% of the row and the label keeps the rest. */
+@media (max-width: 600px) {
+  html.mobile-ui .spark-row {
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 40%) auto !important;
+    gap: 8px !important;
+  }
+}
+
+/* 4) Name hover card: fixed 340px could stick out past the right edge of a 360px phone. */
+html.mobile-ui .hc-card { max-width: calc(100vw - 16px) !important; }
+
+/* 5) General alignment safety on phones: long names and numbers wrap inside their card instead of
+      pushing the card wider than the screen, and grid / flex children may shrink. */
+html.mobile-ui .card-head h3,
+html.mobile-ui .card-head h2,
+html.mobile-ui .page-head h1,
+html.mobile-ui .page-head h2 { min-width: 0; overflow-wrap: break-word; }
+html.mobile-ui .card-head > *,
+html.mobile-ui .card-body > *,
+html.mobile-ui .grid > * { min-width: 0; }
