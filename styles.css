@@ -9226,3 +9226,25 @@ html body .mp-kpi .msp-seg { margin-top: 4px; gap: 3px; }
 html[data-theme="dark"] .hc-card, body.dark .hc-card { background: #0f172a; color: #e2e8f0; border-color: #1e293b; }
 html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
 @media (prefers-reduced-motion: reduce) { .hc-card, .hc-cb i, .hc-av { transition: none !important; animation: none !important; } }
+/* 🟩 v3.125.855 — Today's tags (GV only) vs yesterday's GV + Top 5 yesterday vs day before */
+.hs-gvonly { color: #15803d; font-weight: 800; }
+.hs-vs { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 8px; font-size: 12.5px; color: #334155; }
+.hs-vs-top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-weight: 600; color: #0f172a; }
+.hs-vs-top .hs-left { color: #b45309; }
+.hs-vs-n { font-weight: 500; color: #475569; }
+.hs-vs-track { height: 8px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
+.hs-vs-track i { display: block; height: 100%; background: #1d4ed8; border-radius: 99px; }
+.hs-vs-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: #475569; }
+.hs-vs-foot b { color: #0f172a; }
+.hs-pace { background: #f8fafc; border-radius: 8px; padding: 5px 8px; font-size: 12px; }
+.hs-top5 .hs-top5-h { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.hs-top5 .hs-tot { font-size: 11.5px; color: #475569; }
+.hs-top5 .hs-tot b { color: #0f172a; }
+.hs-top5 .hs-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 46px 46px 58px; gap: 6px; align-items: center; }
+.hs-top5 .hs-sub.hs-row { font-size: 10px; }
+.hs-top5 .hs-row .n { text-align: right; font-style: normal; white-space: nowrap; }
+.hs-top5 .hs-row .p { color: #64748b; font-weight: 500; }
+.hs-top5 .hs-row .hs-ag-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-chg { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 99px; background: #f1f5f9; color: #475569; }
+.hs-chg.up { background: #dcfce7; color: #166534; }
+.hs-chg.dn { background: #fee2e2; color: #b91c1c; }

@@ -2180,9 +2180,14 @@ FF.pages = FF.pages || {};
     //    ReferenceError: paintMonth is not defined → poore KPI cards gayab). Base v3.47 se wapas.
     // 🗞️ v3.125.415 — "Aaj ka summary" strip + stock alert (class stock < 5 din ka cover → red)
     /** v3.125.698 — one summary box: top 5 direct agents | top 5 TLs, every name opens Master Search */
-    function hsTopBox(title, ch, dirs, tls, note) {
-      const list = (rows, kind) => (rows.length ? rows.map((a, i) => `<div class="hs-ag hs-ag-open" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" data-hs-ch="${ch}" data-hs-k="${kind}" title="Open ${esc(a.nm)} in Master Search"><span class="hs-rank r${i + 1}">${i + 1}</span><span class="hs-ag-n">${esc(a.nm)}</span><em>${U.fmt(a.v)}</em></div>`).join('') : '<small class="dim">No data yet</small>');
-      return `<div class="hs-box hs-top5"><span class="hs-k">🏆 ${esc(title)} · top 5</span><div class="hs-top5-cols"><div><div class="hs-sub">Direct agents</div>${list(dirs, 'agent')}</div><div><div class="hs-sub">TLs</div>${list(tls, 'tl')}</div></div><small class="dim hs-note">${note}</small></div>`;
+    // 🏆 v3.125.855 — yesterday vs day before: count · previous · ▲/▼ % per row, and the channel total in the head
+    const hsChg = (v, p) => { if (!p) return v ? '<span class="hs-chg up">new</span>' : '<span class="hs-chg">—</span>'; const pc = Math.round(((v - p) / p) * 100); return `<span class="hs-chg ${pc >= 0 ? 'up' : 'dn'}">${pc >= 0 ? '▲' : '▼'} ${Math.abs(pc)}%</span>`; };
+    function hsTopBox(title, ch, dirs, tls, note, lab, tot) {
+      const L = lab || { v: '', p: '' };
+      const head = (t) => `<div class="hs-sub hs-row"><span></span><span>${t}</span><span class="n">${esc(L.v)}</span><span class="n p">${esc(L.p)}</span><span class="n p">Change</span></div>`;
+      const list = (rows, kind) => (rows.length ? rows.map((a, i) => `<div class="hs-ag hs-ag-open hs-row" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" data-hs-ch="${ch}" data-hs-k="${kind}" title="Open ${esc(a.nm)} in Master Search"><span class="hs-rank r${i + 1}">${i + 1}</span><span class="hs-ag-n">${esc(a.nm)}</span><em class="n">${U.fmt(a.v)}</em><span class="n p">${U.fmt(a.p || 0)}</span><span class="n">${hsChg(a.v, a.p)}</span></div>`).join('') : '<small class="dim">No data yet</small>');
+      const totHtml = tot ? `<span class="hs-tot">${esc(ch.toUpperCase())} total: <b>${U.fmt(tot.v)}</b> vs ${U.fmt(tot.p)} ${hsChg(tot.v, tot.p)}</span>` : '';
+      return `<div class="hs-box hs-top5"><div class="hs-top5-h"><span class="hs-k">🏆 ${esc(title)} · top 5</span>${totHtml}</div><div class="hs-top5-cols"><div>${head('Direct agents')}${list(dirs, 'agent')}</div><div>${head('TLs')}${list(tls, 'tl')}</div></div><small class="dim hs-note">${note}</small></div>`;
     }
     // 🟢 v3.125.727 — Today's tags box: live activity (last 5 GV tags, click to expand) + milestone bar/strip
     const LF = { open: '', seen: null };
@@ -2271,44 +2276,63 @@ FF.pages = FF.pages || {};
         if (FF.motion && FF.motion.confetti) FF.motion.confetti();
       } catch { /* optional */ }
     }
+    const dLab = (d) => { try { return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); } catch { return ''; } };
+    /** 🟩 v3.125.855 — today's GV vs yesterday's GV: % done / remaining, tags left, and the same-time pace. */
+    function gvVsHtml(t, y, ySame) {
+      if (!y) return '<small class="hs-vs dim">No GV tags yesterday to compare</small>';
+      const done = Math.round((t / y) * 100), left = Math.max(0, y - t);
+      const top = t >= y
+        ? `<span class="hs-up">✅ Crossed yesterday's GV (${U.fmt(y)}) · +${U.fmt(t - y)} (${done}%)</span>`
+        : `<span><b>${done}%</b> of yesterday's GV (${U.fmt(y)}) done · <b class="hs-left">${100 - done}% remaining</b></span><span class="hs-vs-n"><b>${U.fmt(left)}</b> more GV tags to match yesterday's GV</span>`;
+      const pace = ySame != null && ySame > 0 ? (() => { const pc = Math.round(((t - ySame) / ySame) * 100); return `<div class="hs-pace">GV at this time yesterday: <b>${U.fmt(ySame)}</b> → today is <b class="${pc >= 0 ? 'hs-up' : 'hs-dn'}">${pc >= 0 ? '▲' : '▼'} ${Math.abs(pc)}%</b> ${pc >= 0 ? 'ahead of' : 'behind'} yesterday's pace</div>`; })() : '';
+      return `<div class="hs-vs"><div class="hs-vs-top">${top}</div><div class="hs-vs-track"><i style="width:${Math.min(100, done)}%"></i></div><div class="hs-vs-foot"><span>Today GV <b>${U.fmt(t)}</b></span><span>Yesterday full day (GV) <b>${U.fmt(y)}</b></span></div>${pace}</div>`;
+    }
     function paintSummary() {
       const mount = U.$('#home-summary', root); if (!mount || !mount.isConnected || !ui.ready || !ui.sf) return;
       const rows = ui.sf.rows || [], tk = todayK();
       const yd = new Date(TODAY()); yd.setDate(yd.getDate() - 1); const yk = dayKey(yd);
+      const y2 = new Date(TODAY()); y2.setDate(y2.getDate() - 2); const y2k = dayKey(y2);
+      // 🟩 v3.125.855 — Today's tags = GV only, compared with yesterday's GV only (FF EIR arrives a day late, so FF+GV vs GV was wrong)
+      const isGv = (r) => r.channel === 'GV Partner';
       let t = 0, y = 0; const ag = new Map();
-      for (const r of rows) { const n = Number(r.n) || 0; if (r.key === tk) t += n; else if (r.key === yk) y += n; }
+      for (const r of rows) { if (!isGv(r)) continue; const n = Number(r.n) || 0; if (r.key === tk) t += n; else if (r.key === yk) y += n; }
+      let ySame = 0, ySameOk = false;   // GV tags yesterday up to this time of day (needs a tag time)
+      try { const nowMin = new Date().getHours() * 60 + new Date().getMinutes(); for (const r of (G && G.rows ? G.rows() : [])) { if (!r.date || dayKey(r.date) !== yk) continue; const m = lfMinutes(r.time); if (m == null) continue; ySameOk = true; if (m <= nowMin) ySame += Number(r.n) || 1; } } catch { /* optional */ }
       try { for (const r of (G && G.rows ? G.rows() : [])) { if (!r.date || dayKey(r.date) !== tk) continue; const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue; const ak = String(r.agentId || nm).trim().toUpperCase(); const cur = ag.get(ak) || { nm, id: String(r.agentId || '').trim(), tl: '', v: 0 }; cur.v += Number(r.n) || 1; if (!cur.tl) cur.tl = String(r.tlName || '').trim(); ag.set(ak, cur); } } catch { /* gv optional */ }
       // 🏆 v3.125.698 — GV today and FF yesterday: top 5 direct agents + top 5 TLs (replaces the top-3 list and the stock box)
       const gvDir = new Map(), gvTl = new Map(), ffDir = new Map(), ffTl = new Map();
-      const bumpTo = (map, key, o, n) => { const k = String(key || '').toUpperCase(); if (!k) return; const c = map.get(k) || { ...o, v: 0 }; c.v += n; map.set(k, c); };
+      const bumpTo = (map, key, o, n, prev) => { const k = String(key || '').toUpperCase(); if (!k) return; const c = map.get(k) || { ...o, v: 0, p: 0 }; if (prev) c.p += n; else c.v += n; map.set(k, c); };
+      const tot = { gv: { v: 0, p: 0 }, ff: { v: 0, p: 0 } };
       const isDirectTl = (tl) => !tl || /^(direct|tl direct|—|-|null|n\/a)$/i.test(String(tl).trim());
       try {
         for (const r of (G && G.rows ? G.rows() : [])) {
-          if (!r.date || dayKey(r.date) !== tk) continue;
+          const dk = r.date ? dayKey(r.date) : ''; if (dk !== yk && dk !== y2k) continue;
+          const prev = dk === y2k, n = Number(r.n) || 1;
+          if (prev) tot.gv.p += n; else tot.gv.v += n;
           const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue;
           const tl = String(r.tlName || '').trim(), dir = r.directAgent === true || isDirectTl(tl);
-          if (dir) bumpTo(gvDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, Number(r.n) || 1);
-          else bumpTo(gvTl, tl, { nm: tl, id: '' }, Number(r.n) || 1);
+          if (dir) bumpTo(gvDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, n, prev);
+          else bumpTo(gvTl, tl, { nm: tl, id: '' }, n, prev);
         }
       } catch { /* gv optional */ }
       try {
         let ffLook = new Map();
         try { (FF.smartQ && FF.smartQ._rows ? FF.smartQ._rows.ffRows() : []).forEach((x) => ffLook.set(String(x.id || '').toUpperCase(), x)); } catch { ffLook = new Map(); }
         for (const r of (ui.daily || [])) {
-          if (r.key !== yk || r.channel === 'GV Partner') continue;
+          if ((r.key !== yk && r.key !== y2k) || r.channel === 'GV Partner') continue;
           const n = Number(r.n) || 0; if (!n) continue;
+          const prev = r.key === y2k; if (prev) tot.ff.p += n; else tot.ff.v += n;
           const Lk = ffLook.get(String(r.agentId || '').toUpperCase());
           const nm = String((Lk && Lk.name) || r.agentName || r.agentId || '').trim(); if (!nm) continue;
           const tl = String(r.tlName || (Lk && Lk.tl) || '').trim();
           const exTl = new Set(((FF.config && (FF.config.excludeTls || (FF.config.features && FF.config.features.excludeTls))) || []).map((x) => String(x).trim().toLowerCase()));
           const dir = (Lk && Lk.direct) || isDirectTl(tl) || exTl.has(tl.toLowerCase());   // FF direct = agents under an excluded TL (e.g. APS)
-          if (dir) bumpTo(ffDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, n);
-          else bumpTo(ffTl, tl, { nm: tl, id: '' }, n);
+          if (dir) bumpTo(ffDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, n, prev);
+          else bumpTo(ffTl, tl, { nm: tl, id: '' }, n, prev);
         }
       } catch { /* ff optional */ }
-      const top5 = (m) => [...m.values()].sort((a, b) => b.v - a.v).slice(0, 5);
-      const diff = t - y, pct = y ? Math.round((diff / y) * 100) : null;
-      const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows) { if (r.key !== tk) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
+      const top5 = (m) => [...m.values()].filter((a) => a.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
+      const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows) { if (r.key !== tk || !isGv(r)) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
       // stock cover: pichhle 14 din ki roz ki rate se
       const alerts = [];
       const st = ui.stock;
@@ -2326,9 +2350,9 @@ FF.pages = FF.pages || {};
       const al = alerts[0];
       const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
-        <div class="hs-box hs-today"><div class="hs-today-l"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=both&scope=day&date=${tk}`)}" data-kpi-title="Today’s tags" role="button" tabindex="0" title="List of all today tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b><small class="${diff >= 0 ? 'hs-up' : 'hs-dn'}">${diff >= 0 ? '▲' : '▼'} ${U.fmt(Math.abs(diff))} vs yesterday full day (${U.fmt(y)})${pct !== null ? ` · ${pct >= 0 ? '+' : ''}${pct}%` : ''}</small>${msHtml(t)}<div class="hs-split"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div>
-        ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), 'Live from GV Master')}
-        ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(yk)}`)}</div>`;
+        <div class="hs-box hs-today"><div class="hs-today-l"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags · <b class="hs-gvonly">GV only</b> <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=gv&scope=day&date=${tk}`)}" data-kpi-title="Today’s GV tags" role="button" tabindex="0" title="List of today's GV tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b>${gvVsHtml(t, y, ySameOk ? ySame : null)}${msHtml(t)}<div class="hs-split"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div>
+        ${hsTopBox('🟩 GV · yesterday', 'gv', top5(gvDir), top5(gvTl), `Live from GV Master · ${esc(dLab(yd))} vs ${esc(dLab(y2))}`, { v: dLab(yd), p: dLab(y2) }, tot.gv)}
+        ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(dLab(yd))} vs ${esc(dLab(y2))}`, { v: dLab(yd), p: dLab(y2) }, tot.ff)}</div>`;
       msCelebrate(mount, t);
       if (!mount.__lfBound) {
         mount.__lfBound = true;
