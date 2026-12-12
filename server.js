@@ -7791,7 +7791,11 @@ async function entityWatchTick(force = false) {
     }
     if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {};
     const ym = dateKeyNow().slice(0, 7), prev = db.notify.watch.entities;
-    const snap = { ym, at: Date.now(), e: {} };
+    // GV stock comes from the Google sheet until the stock API has loaded (about 8 min after a start), then from the API.
+    // When that source changes, the two numbers differ without any real stock movement, so skip GV stock alerts once.
+    const src = gvTagApi.active() ? 'api' : 'sheet';
+    const gvSrcChanged = !!(prev && prev.src !== src);
+    const snap = { ym, at: Date.now(), src, e: {} };
     ents.forEach((e, k) => { snap.e[k] = [e.iss, e.stock, e.vc4]; });
     db.notify.watch.entities = snap;
     if (!prev || !prev.e || prev.ym !== ym) { persist('notify').catch(() => {}); return { baseline: true, entities: ents.size }; }   // pehli baar / naya mahina: sirf base
@@ -7799,7 +7803,7 @@ async function entityWatchTick(force = false) {
     const out = [];
     ents.forEach((e, k) => {
       const o = prev.e[k]; if (!o) return;
-      const dIss = e.iss - (o[0] || 0), dSt = e.stock - (o[1] || 0);
+      const dIss = e.iss - (o[0] || 0), dSt = (gvSrcChanged && e.ch === 'gv') ? 0 : e.stock - (o[1] || 0);
       const parts = [];
       if (dIss > 0) parts.push(`🏷️ +${fmt(dIss)} tags issue (this month ${fmt(e.iss)})`);
       if (dSt !== 0) parts.push(`📦 stock ${dSt > 0 ? '+' : ''}${fmt(dSt)} → ab ${fmt(e.stock)}${e.vc4 !== (o[2] || 0) ? ` (VC4 ${fmt(e.vc4)})` : ''}`);
