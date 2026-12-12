@@ -688,6 +688,9 @@ FF.pages = FF.pages || {};
     };
     const core = part(m && m.core), comm = part(m && m.comm);
     const total = part({ stock: core.stock + comm.stock, last: core.last + comm.last, cur: core.cur + comm.cur });
+    // v3.125.848 — VC5+ stock cannot cover VC4/VC20 demand (and the other way round), so the total suggestion is the SUM of the
+    // two groups, not (total run-rate × days − total stock). Before: VC4 short by 11 but 25 spare VC5+ tags made it look like 0.
+    total.suggest = { net: core.suggest.net + comm.suggest.net, gross: core.suggest.gross + comm.suggest.gross };
     return { core, comm, total, days, ym };
   }
   /** 🔥 v192 — Dispatch priority (agent ki NEED): stock kitne din chalega (cover) + issuance run-rate + growth se nikalti hai.
@@ -2094,7 +2097,8 @@ body.colorful .lf { background: #f8fafc; }
       ['VC4', { stock: num(v4.stock), last: num(v4.last), cur: num(v4.cur), net: num(v4.sugNet), gross: num(v4.sugGross) }],
       ['VC20', { ...v20, net: pair20.net, gross: pair20.gross }],
       ['VC5+', { ...comm, net: pairComm.net, gross: pairComm.gross }],
-      ['Total', { ...total, net: pairTotal.net, gross: pairTotal.gross }]
+      // v3.125.848 — total = sum of the class suggestions (spare stock of one class can't fill another class's need)
+      ['Total', { ...total, net: num(v4.sugNet) + pair20.net + pairComm.net, gross: Math.max(pairTotal.gross, num(v4.sugGross) + pair20.gross + pairComm.gross) }]
     ];
   }
   function classBreakdownHtml(rec, opts) {
