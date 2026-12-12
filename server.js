@@ -8518,9 +8518,9 @@ let dailyCheckRunning = null, forceRefreshAt = 0;
 // 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
 // rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
 const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600, 21600, 43200];
-// 🧯 v3.125.856 — the V8 heap limit is 320 MB (--max-old-space-size=320); RSS alone missed the heap crashes (exit 134).
+// 🧯 v3.125.856 — the V8 heap limit is 400 MB (--max-old-space-size=400, was 320); RSS alone missed the heap crashes (exit 134).
 // A GV stock refresh briefly holds the old and the new table together, so it waits for a calmer heap.
-const GV_API_HEAP_MAX_MB = 230;
+const GV_API_HEAP_MAX_MB = 300;
 let gvTagIndexAt = Date.now();
 // 📦 v3.125.713 — the stock index (Barcode Checker, stock ageing, Tag Needs) used to be REBUILT every time the GV stock API brought new data —
 // right after every restart too. That rebuild re-reads all of FF StockDataa from Google: heap 76 → 255 MB → memory crash → restart → again.
