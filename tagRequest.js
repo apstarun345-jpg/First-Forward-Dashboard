@@ -5279,12 +5279,19 @@ body.colorful .lf { background: #f8fafc; }
     const m = metricsFor(dr), days = Math.max(1, num(m.days) || 1);
     const set = new Set(CLASS_LIST);
     dr.rows.forEach((x) => { const c = String(x.cls || '').toUpperCase(); if (/^VC\d+/.test(c)) set.add(c); });
-    if (rec && (num(rec.stock.VC20) || num(rec.cur.VC20) || num(rec.last.VC20))) set.add('VC20');
+    // v3.125.851 — VC20 has no class column of its own in the snapshot: VC20 = (VC4+VC20 group) − VC4, same as the profile boxes.
+    let v20 = null;
+    if (rec) {
+      const g = groupMetrics(rec), v4 = classData(rec, 'VC4');
+      v20 = { stock: Math.max(0, num(g.core.stock) - num(v4.stock)), last: Math.max(0, num(g.core.last) - num(v4.last)), cur: Math.max(0, num(g.core.cur) - num(v4.cur)) };
+      if (num(rec.stock.VC20) || num(rec.cur.VC20) || num(rec.last.VC20) || v20.stock || v20.cur || v20.last) set.add('VC20');
+    }
     const order = (c) => { const i = ['VC4', 'VC20', 'VC5', 'VC6', 'VC7', 'VC12', 'VC16'].indexOf(c); return i < 0 ? 50 + Number(c.slice(2)) : i; };
     return [...set].sort((a, b) => order(a) - order(b)).map((c) => {
       const x = dr.rows.find((y) => String(y.cls).toUpperCase() === c);
       let stock, last, cur;
       if (rec && CLASS_LIST.includes(c)) { const d = classData(rec, c); stock = d.stock; last = d.last; cur = d.cur; }
+      else if (rec && c === 'VC20' && v20 && !(num(rec.stock.VC20) || num(rec.cur.VC20) || num(rec.last.VC20))) { stock = v20.stock; last = v20.last; cur = v20.cur; }
       else if (rec) { stock = num(rec.stock[c]); last = num(rec.last[c]) || num(rec.cchLast && rec.cchLast[c]); cur = num(rec.cur[c]) || num(rec.cchCur && rec.cchCur[c]); }
       else { stock = num(x && x.stock); last = num(x && x.last); cur = num(x && x.cur); }
       const sug = U.suggestPair(cur / days, stock);
@@ -5322,7 +5329,7 @@ body.colorful .lf { background: #f8fafc; }
         <div class="${nv.cover !== null && nv.cover < 3 ? 'red' : nv.cover !== null && nv.cover < 7 ? 'amber' : ''}"><small>Stock cover</small><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>stock ${fmt(n.total.stock)}</small></div>
         <div><small>Run rate</small><b>${fmt(n.total.rate, 1)}/din</b><small>MTD ${fmt(n.total.cur)} · last ${fmt(n.total.last)}</small></div>
         <div><small>Expected month</small><b>${fmt(n.total.exp)}</b><small class="${n.total.growth === null || n.total.growth > 0 ? 'ix-good' : 'ix-bad'}">${growth}</small></div>
-        <div class="teal"><small>Suggested · ${fmt(U.suggestDays())} din</small><b>${fmt(n.total.suggest.net)}</b><small>w/o stock ${fmt(n.total.suggest.gross)}</small><button type="button" class="ix-fill" data-ix-op="fillall" data-key="${k}" title="Har class me uska suggestion bhar do">🎯 Sab class me bharo</button></div>
+        <div class="teal"><small>Suggested · ${fmt(U.suggestDays())} din</small><b>${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.sug)), 0))}</b><small>w/o stock ${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.gross)), 0))}</small><button type="button" class="ix-fill" data-ix-op="fillall" data-key="${k}" title="Har class me uska suggestion bhar do">🎯 Sab class me bharo</button></div>
       </div>
       <div class="ix-cls-wrap"><table class="ix-cls"><thead><tr><th>Class</th><th>Stock</th><th>${esc(U.labelYM(ymLast()).split(' ')[0] || 'Last')}</th><th>MTD</th><th>/din</th><th>🎯</th><th>✏️ Send</th></tr></thead><tbody>
         ${rows.map((o) => `<tr${num(sendOf(o)) > 0 ? ' class="on"' : ''}><td><b>${esc(o.c)}</b>${o.asked && o.asked !== num(sendOf(o)) ? `<small>req ${fmt(o.asked)}</small>` : ''}</td><td>${fmt(o.stock)}</td><td>${fmt(o.last)}</td><td>${fmt(o.cur)}</td><td>${fmt(o.rate, 1)}</td><td class="ix-sug"><button type="button" class="ix-sugbtn" data-ix-op="usesug" data-cls="${esc(o.c)}" data-val="${o.sug}" title="Use suggestion">${o.sug ? fmt(o.sug) : '—'}</button></td>
