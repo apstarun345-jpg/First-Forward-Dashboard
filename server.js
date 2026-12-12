@@ -344,7 +344,7 @@ const DEFAULT_SETTINGS = {
     }
   },
   gvClassCch: { enabled: true, source: 'cch', groups: { VC4: [], VC20: [], VC5: [] } },
-  gvStockApiEverySec: 1800,   // 📦 GV stock (Tag Assignment API) kitni der me naya aaye: 300 / 600 / 900 / 1800 / 3600 sec (Settings → GV)
+  gvStockApiEverySec: 43200,   // 📦 GV stock (Tag Assignment API) refresh gap: 300 / 600 / 900 / 1800 / 3600 / 21600 / 43200 sec (Settings → GV) — v3.125.856: default 12 h
   gvLiveEverySec: 1800,   // 🟩 GV live (aaj ka) data GV API se kitni der me aaye (default 30 min): 60 / 120 / 300 / 600 / 900 / 1800 sec (Settings → GV)
   tvcGroups: [{ tvc: '4', cch: ['VC4', 'VC20'] }, { tvc: '5', cch: ['VC5', 'VC9'] }, { tvc: '6', cch: ['VC8', 'VC11'] }, { tvc: '7', cch: ['VC7', 'VC10'] }, { tvc: '12', cch: ['VC12', 'VC13', 'VC14'] }, { tvc: '16', cch: ['VC16', 'VC17'] }],   // v3.87 — TVC → CCH classes (Tag Request class grid)
   // v3.90 — GV agent / TL commission box (Master search + profile): sheet link, tab, columns sab Settings se badal sakte ho.
@@ -8546,7 +8546,10 @@ const dailyVer = new Map();           // `${sheetId}|${tab}` → { sig, changedA
 let dailyCheckRunning = null, forceRefreshAt = 0;
 // 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
 // rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
-const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600];
+const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600, 21600, 43200];
+// 🧯 v3.125.856 — the V8 heap limit is 320 MB (--max-old-space-size=320); RSS alone missed the heap crashes (exit 134).
+// A GV stock refresh briefly holds the old and the new table together, so it waits for a calmer heap.
+const GV_API_HEAP_MAX_MB = 230;
 let gvTagIndexAt = Date.now();
 // 📦 v3.125.713 — the stock index (Barcode Checker, stock ageing, Tag Needs) used to be REBUILT every time the GV stock API brought new data —
 // right after every restart too. That rebuild re-reads all of FF StockDataa from Google: heap 76 → 255 MB → memory crash → restart → again.
@@ -8559,7 +8562,7 @@ function gvTagIndexBump() {
   try { stockAgeIndex(true).catch(() => {}); } catch { /* optional */ }
 }
 const gvTagApi = createGvTagApi({
-  everyMs: () => { const v = Number(db && db.settings && db.settings.gvStockApiEverySec); return (GV_STOCK_API_ALLOWED.includes(v) ? v : 1800) * 1000; },
+  everyMs: () => { const v = Number(db && db.settings && db.settings.gvStockApiEverySec); return (GV_STOCK_API_ALLOWED.includes(v) ? v : 43200) * 1000; },
   target: () => {
     const s = db.settings || {}, A = (s.gv && s.gv.assignment) || {};
     const id = String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -8652,10 +8655,17 @@ async function gvTagApplied() {
   const t = dailyTabs().find((x) => x.label === 'Tag Assignment');
   const sig = gvTagApi.signature();
   if (!t || !sig) return;
-  const now = Date.now(), prev = dailyVer.get(t.key);
+  const now = Date.now();
   dailyVer.set(t.key, { sig: sig.join('|'), changedAt: now, checkedAt: now, rows: Number(sig[0]), label: t.label, latest: '' });
-  const urls = [...cache.keys()].filter((u) => dailyKeyOfUrl(u) === t.key);
-  for (const u of urls) { if (rssMB() > 380) { dailyVer.set(t.key, { ...dailyVer.get(t.key), sig: prev ? prev.sig : '' }); break; } await refreshCache(u); await yieldLoop(); }   // memory high → leave the rest for the next tick
+  // 🧯 v3.125.856 — the cached Tag Assignment answers are DROPPED, not rebuilt. Rebuilding every one of them in a row
+  // (113k-row answers, JSON + gzip each) right after every GV stock refresh pushed the heap past its 320 MB limit about a
+  // minute later — "JavaScript heap out of memory" / OOM kill / memory-guard restart, every ~10 min on 12 Dec. The next
+  // request for a dropped query is answered from the in-memory API table at once (no Google call), one query at a time.
+  let dropped = 0;
+  for (const u of [...cache.keys()]) if (dailyKeyOfUrl(u) === t.key) { cache.delete(u); dropped++; }
+  if (dropped) console.log(`📦 GV stock API: ${dropped} cached Tag Assignment answers dropped (rebuilt on next request)`);
+  try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+  await yieldLoop();
   gvTagIndexBump();
 }
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -8747,7 +8757,11 @@ async function checkDailyVersions(reason) {
       // us tab ki cached queries peeche se naye data se bhar do (pehla user old na dekhe)
       const keys = new Set(changed.map((t) => t.key));
       const urls = [...cache.keys()].filter((u) => keys.has(dailyKeyOfUrl(u))).slice(0, 40);
-      for (const u of urls) { await refreshCache(u); await yieldLoop(); }
+      const apiTagKey = gvTagApi.active() ? (changed.find((t) => t.label === 'Tag Assignment') || {}).key : '';
+      for (const u of urls) {
+        if (apiTagKey && dailyKeyOfUrl(u) === apiTagKey) { cache.delete(u); continue; }   // 🧯 v3.125.856 — answered from the API table on next request (see gvTagApplied)
+        await refreshCache(u); await yieldLoop();
+      }
       // stock tab badla → stock index (ageing / dispatch status) naya
       // false = due logic (index ka verSig vs abhi ka) — snapshot pehle se naya ho to dobara scan nahi (restart loop se bachao)
       if (changed.some((t) => t.label !== 'EIR')) { try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ } }
@@ -16840,7 +16854,7 @@ async function handleApi(req, res, url) {
     }
     if (patch.gvStockApiEverySec !== undefined) {
       const v = Math.round(Number(patch.gvStockApiEverySec));
-      if (!GV_STOCK_API_ALLOWED.includes(v)) throw new HttpError(400, 'GV stock API refresh: choose 5, 10, 15, 30 or 60 min.');
+      if (!GV_STOCK_API_ALLOWED.includes(v)) throw new HttpError(400, 'GV stock API refresh: choose 5, 10, 15, 30 or 60 min, 6 or 12 hours.');
       patch.gvStockApiEverySec = v;
     }
     if (patch.gvLiveEverySec !== undefined) {
@@ -20866,6 +20880,8 @@ async function start() {
   db.users = stored.users;
   db.sessions = stored.sessions;
   db.settings = deepMerge(DEFAULT_SETTINGS, stored.settings);
+  // 📦 v3.125.856 — GV stock API refresh moves to every 12 hours once (asked on 12 Dec). Later choices in Settings → GV stay.
+  if (!db.settings.gvStockGap12h) { db.settings.gvStockApiEverySec = 43200; db.settings.gvStockGap12h = 1; setTimeout(() => { persist('settings').catch(() => {}); }, 60e3).unref?.(); }
   db.resets = stored.resets;
   // 🔐 Panel-permission migration (v3.8.2 / v3.37) — existing users ka access lock na ho.
   bootState.stage = 'migrating:permissions';
@@ -21012,10 +21028,10 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
-    setTimeout(() => { if (rssMB() < 320) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {})); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
