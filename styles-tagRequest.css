@@ -750,3 +750,4 @@ button.ix-kpi { cursor: pointer; }
 }
 html[data-theme="dark"] .ix-b { background: #1e293b; color: #dbe4ff; }
 html[data-theme="dark"] .ix-av { background: #1e3a8a; color: #fff; }
+.ix-fill { margin-top: 6px; border: 1px solid var(--ix-teal, #0d9488); background: var(--ix-teal, #0d9488); color: #fff; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }

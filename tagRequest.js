@@ -5183,6 +5183,22 @@ body.colorful .lf { background: #f8fafc; }
     }
     return list;
   }
+  /** v3.125.849 — with a priority filter on, priority is about the AGENT: show each agent once (its most actionable request:
+   *  pending → approved → dispatched → rejected, newest first) and say how many more requests that agent has. */
+  const IX_ST_RANK = { pending: 0, approved: 1, dispatched: 2, rejected: 3 };
+  const ixAgentKey = (dr) => dr.agentKey || `${dr.agent.channel || ''}|${String(dr.agent.agentId || dr.agent.mapId || dr.agent.name || '').trim().toLowerCase()}`;
+  function ixUniqueAgents(list) {
+    list.forEach((dr) => { dr.ixMore = 0; });
+    if (!state.filter.need || state.filter.need === 'all' || IX.allRequests) return list;
+    const best = new Map(), count = new Map();
+    list.forEach((dr) => {
+      const k = ixAgentKey(dr); count.set(k, (count.get(k) || 0) + 1);
+      const b = best.get(k);
+      const better = !b || (IX_ST_RANK[dr.req.status || 'pending'] - IX_ST_RANK[b.req.status || 'pending'] || (Date.parse(b.req.at || 0) - Date.parse(dr.req.at || 0))) < 0;
+      if (better) best.set(k, dr);
+    });
+    return list.filter((dr) => best.get(ixAgentKey(dr)) === dr).map((dr) => { dr.ixMore = (count.get(ixAgentKey(dr)) || 1) - 1; return dr; });
+  }
   function ixCounts(all) {
     const c = { all: all.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     all.forEach((dr) => { c[dr.req.status || 'pending'] = num(c[dr.req.status || 'pending']) + 1; });
@@ -5215,7 +5231,7 @@ body.colorful .lf { background: #f8fafc; }
       : st === 'approved' ? `<button type="button" class="ix-q teal" data-ix-op="dispatch1" data-key="${esc(dr.key)}" title="Dispatch (D)">🚚 Dispatch</button>` : '';
     return `<div class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${esc(dr.key)}" role="row" tabindex="-1">
       <input type="checkbox" data-ix-sel="${esc(dr.key)}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}">
-      <div class="ix-who"><b>${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}
+      <div class="ix-who"><b>${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="Is agent ki aur requests bhi hain">+${dr.ixMore} req</span>` : ''}
         <small>#${esc(r.no || String(r.id || '').slice(-6))} · ${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}${dr.agent.tl ? ` · TL ${esc(dr.agent.tl)}` : ''}${dr.contact.pincode ? ` · 📮 ${esc(dr.contact.pincode)}` : ''} · ${esc(ago(r.at))}</small></div>
       <div class="ix-what">${what}<small>${st === 'pending' || st === 'approved' ? `🎯 ${fmt(nv.need)} suggested` : esc(r.courier ? '🚚 ' + r.courier : '')}</small></div>
       <div class="ix-cover"><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>cover</small></div>
@@ -5273,7 +5289,7 @@ body.colorful .lf { background: #f8fafc; }
         <div class="${nv.cover !== null && nv.cover < 3 ? 'red' : nv.cover !== null && nv.cover < 7 ? 'amber' : ''}"><small>Stock cover</small><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>stock ${fmt(n.total.stock)}</small></div>
         <div><small>Run rate</small><b>${fmt(n.total.rate, 1)}/din</b><small>MTD ${fmt(n.total.cur)} · last ${fmt(n.total.last)}</small></div>
         <div><small>Expected month</small><b>${fmt(n.total.exp)}</b><small class="${n.total.growth === null || n.total.growth > 0 ? 'ix-good' : 'ix-bad'}">${growth}</small></div>
-        <div class="teal"><small>Suggested</small><b>${fmt(n.total.suggest.net)}</b><small>w/o stock ${fmt(n.total.suggest.gross)}</small></div>
+        <div class="teal"><small>Suggested · ${fmt(U.suggestDays())} din</small><b>${fmt(n.total.suggest.net)}</b><small>w/o stock ${fmt(n.total.suggest.gross)}</small><button type="button" class="ix-fill" data-ix-op="fillall" data-key="${k}" title="Har class me uska suggestion bhar do">🎯 Sab class me bharo</button></div>
       </div>
       <div class="ix-cls-wrap"><table class="ix-cls"><thead><tr><th>Class</th><th>Stock</th><th>${esc(U.labelYM(ymLast()).split(' ')[0] || 'Last')}</th><th>MTD</th><th>/din</th><th>🎯</th><th>✏️ Send</th></tr></thead><tbody>
         ${rows.map((o) => `<tr${num(sendOf(o)) > 0 ? ' class="on"' : ''}><td><b>${esc(o.c)}</b>${o.asked && o.asked !== num(sendOf(o)) ? `<small>req ${fmt(o.asked)}</small>` : ''}</td><td>${fmt(o.stock)}</td><td>${fmt(o.last)}</td><td>${fmt(o.cur)}</td><td>${fmt(o.rate, 1)}</td><td class="ix-sug"><button type="button" class="ix-sugbtn" data-ix-op="usesug" data-cls="${esc(o.c)}" data-val="${o.sug}" title="Use suggestion">${o.sug ? fmt(o.sug) : '—'}</button></td>
@@ -5355,7 +5371,7 @@ body.colorful .lf { background: #f8fafc; }
     const nc = { all: all.length }; NEED_KEYS.forEach((key) => { nc[key] = 0; }); all.forEach((dr) => { nc[needOf(dr).key]++; });
     const chip = (attr, v, cur, label) => `<button type="button" class="chip ${cur === v ? 'on' : ''}" ${attr}="${v}">${label}</button>`;
     return `<div><b>Source</b>${chip('data-ix-ch', 'both', f.channel || 'both', `Both ${fmt(cc.both)}`)}${chip('data-ix-ch', 'ff', f.channel, `🟦 FF ${fmt(cc.ff)}`)}${chip('data-ix-ch', 'gv', f.channel, `🟩 GV ${fmt(cc.gv)}`)}</div>
-      <div><b>Priority</b>${chip('data-ix-need', 'all', f.need || 'all', `All ${fmt(nc.all)}`)}${NEED_KEYS.map((key) => chip('data-ix-need', key, f.need, `${NEED[key].label} ${fmt(nc[key])}`)).join('')}<label class="ix-chk"><input type="checkbox" data-ix-sortneed ${state.sortNeed ? 'checked' : ''}> Priority first</label></div>
+      <div><b>Priority</b>${chip('data-ix-need', 'all', f.need || 'all', `All ${fmt(nc.all)}`)}${NEED_KEYS.map((key) => chip('data-ix-need', key, f.need, `${NEED[key].label} ${fmt(nc[key])}`)).join('')}<label class="ix-chk"><input type="checkbox" data-ix-sortneed ${state.sortNeed ? 'checked' : ''}> Priority first</label>${f.need && f.need !== 'all' ? `<label class="ix-chk"><input type="checkbox" data-ix-allreq ${IX.allRequests ? 'checked' : ''}> Har request alag dikhao</label>` : ''}</div>
       <div><b>Date</b><input class="input" type="date" data-ix-date="fromDate" value="${esc(f.fromDate || '')}" aria-label="From date"> – <input class="input" type="date" data-ix-date="toDate" value="${esc(f.toDate || '')}" aria-label="To date"><button type="button" class="btn small" data-ix-act="clearf">Clear filters</button></div>`;
   }
   function ixTabsHtml(c) {
@@ -5368,7 +5384,7 @@ body.colorful .lf { background: #f8fafc; }
     const all = displayRows(state.requests);
     const keys = new Set(all.map((dr) => dr.key));
     [...state.sel].forEach((key) => { if (!keys.has(key)) state.sel.delete(key); });
-    state.dview = ixSorted(filterRows(all));
+    state.dview = ixUniqueAgents(ixSorted(filterRows(all)));
     const c = ixCounts(all);
     const q = (s) => root.querySelector(s);
     q('[data-ix-kpis]').innerHTML = ixKpiHtml(all);
@@ -5742,6 +5758,13 @@ body.colorful .lf { background: #f8fafc; }
           if (inp) inp.value = String(v);
           ixQtyTotals(root);
         }
+        else if (op === 'fillall') {
+          const rs = ixClassRows(dr);
+          IX.draft = { key: dr.key, qty: Object.fromEntries(rs.map((o) => [o.c, String(Math.max(0, Math.round(o.sug)))])) };
+          ixPaintDetail(true);
+          const tot = rs.reduce((a, o) => a + Math.max(0, Math.round(o.sug)), 0);
+          U.toast(`🎯 ${tot} tags class-wise bhare — 💾 Save qty dabao`, 'info');
+        }
         else if (op === 'qtycancel') { IX.draft = null; ixPaintDetail(true); }
         else if (op === 'qtysave') ixSaveQty(dr);
         return;
@@ -5755,6 +5778,7 @@ body.colorful .lf { background: #f8fafc; }
       if (t.matches('[data-ix-sel]')) { if (t.checked) state.sel.add(t.dataset.ixSel); else state.sel.delete(t.dataset.ixSel); ixPaintBar(); return; }
       if (t.matches('[data-ix-selall]')) { state.dview.slice(0, state.limit).forEach((dr) => { if (t.checked) state.sel.add(dr.key); else state.sel.delete(dr.key); }); ixPaintBar(); return; }
       if (t.matches('[data-ix-sortneed]')) { state.sortNeed = !!t.checked; ixPaint(); return; }
+      if (t.matches('[data-ix-allreq]')) { IX.allRequests = !!t.checked; ixPaint(); return; }
       if (t.matches('[data-ix-date]')) { state.filter[t.dataset.ixDate] = t.value || ''; ixPaint(); return; }
       if (t.matches('[data-ix-f]')) {
         const dr = findDr(t.dataset.key); if (!dr) return;
