@@ -14017,6 +14017,7 @@ async function handleApi(req, res, url) {
       const prev = row.status;
       row.status = status; row.updatedAt = now; row.updatedBy = user.username;
       if (status === 'approved' && prev !== 'approved' && !row.approvedAt) row.approvedAt = now;   // v3.125.821 — the sheet date = the approval (dispatch) date
+      if (status === 'dispatched' && prev !== 'dispatched') row.dispatchedAt = now;                 // v3.125.850 — "last dispatch" history in the admin inbox
       updated.push(row);
       // v3.125.621 — re-approval (pending → approved dobara) par sheet marker NAHI hatate: entry pehle ja chuki ho to not again likhte (duplicate band). Marker na ho (kabhi gayi hi nahi) to bhejte hain.
       if (status === 'approved' && prev !== 'approved') toSheet.push(row);
@@ -14109,6 +14110,7 @@ async function handleApi(req, res, url) {
     for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
     if (body.status === 'approved' && prevStatus !== 'approved' && !row.approvedAt) row.approvedAt = row.updatedAt;   // v3.125.821 — the sheet date = the approval (dispatch) date
+    if (body.status === 'dispatched' && prevStatus !== 'dispatched') row.dispatchedAt = row.updatedAt;              // v3.125.850 — last-dispatch history
     // v3.125.624 — status bhi durable save hone ke baad hi reply (max 8 s): deploy/restart beech me aaye to approve wapas pending na ho.
     // 📗 v5: Sheet sync ONLY on the first transition to Approved.
     // Pending submit, Dispatched, Rejected, and later status changes never append another row.

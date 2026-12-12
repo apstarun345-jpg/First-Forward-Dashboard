@@ -5186,7 +5186,7 @@ body.colorful .lf { background: #f8fafc; }
   /** v3.125.849 — with a priority filter on, priority is about the AGENT: show each agent once (its most actionable request:
    *  pending → approved → dispatched → rejected, newest first) and say how many more requests that agent has. */
   const IX_ST_RANK = { pending: 0, approved: 1, dispatched: 2, rejected: 3 };
-  const ixAgentKey = (dr) => dr.agentKey || `${dr.agent.channel || ''}|${String(dr.agent.agentId || dr.agent.mapId || dr.agent.name || '').trim().toLowerCase()}`;
+  const ixAgentKey = (dr) => { const a = dr.agent || {}; const id = String(a.agentId || a.mapId || '').trim(); return `${a.channel === 'gv' ? 'gv' : 'ff'}|${id ? `id:${id}` : `n:${String(a.name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`}`; };
   function ixUniqueAgents(list) {
     list.forEach((dr) => { dr.ixMore = 0; });
     if (!state.filter.need || state.filter.need === 'all' || IX.allRequests) return list;
@@ -5198,6 +5198,39 @@ body.colorful .lf { background: #f8fafc; }
       if (better) best.set(k, dr);
     });
     return list.filter((dr) => best.get(ixAgentKey(dr)) === dr).map((dr) => { dr.ixMore = (count.get(ixAgentKey(dr)) || 1) - 1; return dr; });
+  }
+  // ---- 🕘 v3.125.850 — agent history: earlier requests and when they were dispatched (catch repeat requests) ----
+  const ixDispatchAt = (r) => r.dispatchedAt || (r.status === 'dispatched' ? (r.updatedAt || r.approvedAt || r.at) : '');
+  function ixBuildHistory(all) {
+    const m = new Map();
+    all.forEach((dr) => { const k = ixAgentKey(dr); if (!m.has(k)) m.set(k, []); m.get(k).push(dr); });
+    m.forEach((list) => list.sort((a, b) => (Date.parse(b.req.at || 0) || 0) - (Date.parse(a.req.at || 0) || 0)));
+    IX.hist = m;
+  }
+  const ixDaysAgo = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
+  /** The agent's last dispatch BEFORE this request (null if none). */
+  function ixLastDispatch(dr) {
+    const list = (IX.hist && IX.hist.get(ixAgentKey(dr))) || [];
+    const at = Date.parse(dr.req.at || 0) || Date.now();
+    return list.filter((x) => x !== dr && x.req.status === 'dispatched' && ixDispatchAt(x.req) && (Date.parse(ixDispatchAt(x.req)) || 0) <= Math.max(at, Date.now()) && x.req.id !== dr.req.id)
+      .sort((a, b) => (Date.parse(ixDispatchAt(b.req)) || 0) - (Date.parse(ixDispatchAt(a.req)) || 0))[0] || null;
+  }
+  function ixHistoryHtml(dr) {
+    const list = ((IX.hist && IX.hist.get(ixAgentKey(dr))) || []).filter((x) => x.req.id !== dr.req.id);
+    const last = ixLastDispatch(dr);
+    const d = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
+    const approx = last && !last.req.dispatchedAt;
+    const warn = last && d !== null && d <= 7 && ['pending', 'approved'].includes(dr.req.status || 'pending');
+    const head = last
+      ? `<div class="ix-last ${warn ? 'warn' : ''}">${warn ? '⚠️' : '🚚'} Last dispatch: <b>${d === 0 ? 'aaj' : d === 1 ? 'kal' : `${d} din pehle`}</b> (${esc(dateLabel(ixDispatchAt(last.req)))}${approx ? ' ~' : ''}) · <b>${fmt(ixTags(last))} tags</b>${last.req.courier ? ` · ${esc(last.req.courier)}` : ''}${warn ? ' — <b>itni jaldi dobara request?</b>' : ''}</div>`
+      : '<div class="ix-last">🆕 Is agent ko pehle koi dispatch nahi hua (site par record nahi).</div>';
+    const rows = list.slice(0, 6).map((x) => {
+      const st = statusOf(x.req), da = ixDispatchAt(x.req);
+      return `<tr><td>${esc(dateLabel(x.req.at))}</td><td>#${esc(x.req.no || String(x.req.id || '').slice(-6))}</td><td class="r">${fmt(ixTags(x))}</td><td><span class="badge ${st.tone}">${st.label}</span></td><td>${da ? `${esc(dateLabel(da))}${x.req.dispatchedAt ? '' : ' ~'}` : '—'}</td><td>${esc(x.req.courier || '')}</td></tr>`;
+    }).join('');
+    const totalSent = list.filter((x) => x.req.status === 'dispatched').reduce((a, x) => a + ixTags(x), 0);
+    return `<div class="ix-hist"><h4>🕘 Is agent ki pichhli requests${list.length ? ` · ${fmt(list.length)} · ${fmt(totalSent)} tags dispatched` : ''}</h4>${head}
+      ${rows ? `<table class="ix-htab"><thead><tr><th>Request</th><th>No.</th><th class="r">Tags</th><th>Status</th><th>Dispatched</th><th>Courier</th></tr></thead><tbody>${rows}</tbody></table>${list.length > 6 ? `<small class="dim">+${list.length - 6} aur purani</small>` : ''}${approx || list.some((x) => x.req.status === 'dispatched' && !x.req.dispatchedAt) ? '<small class="dim">~ = purani request, dispatch ki exact date save nahi thi (last update date dikhayi)</small>' : ''}` : ''}</div>`;
   }
   function ixCounts(all) {
     const c = { all: all.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
@@ -5231,7 +5264,7 @@ body.colorful .lf { background: #f8fafc; }
       : st === 'approved' ? `<button type="button" class="ix-q teal" data-ix-op="dispatch1" data-key="${esc(dr.key)}" title="Dispatch (D)">🚚 Dispatch</button>` : '';
     return `<div class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${esc(dr.key)}" role="row" tabindex="-1">
       <input type="checkbox" data-ix-sel="${esc(dr.key)}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}">
-      <div class="ix-who"><b>${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="Is agent ki aur requests bhi hain">+${dr.ixMore} req</span>` : ''}
+      <div class="ix-who"><b>${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="Is agent ki aur requests bhi hain">+${dr.ixMore} req</span>` : ''}${(() => { if (!['pending', 'approved'].includes(st)) return ''; const l = ixLastDispatch(dr); const d = l ? ixDaysAgo(ixDispatchAt(l.req)) : null; return d !== null && d <= 7 ? ` <span class="ix-b bad" title="Last dispatch ${d} din pehle · ${fmt(ixTags(l))} tags">🔁 ${d === 0 ? 'aaj' : `${d}d`} pehle bheja</span>` : ''; })()}
         <small>#${esc(r.no || String(r.id || '').slice(-6))} · ${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}${dr.agent.tl ? ` · TL ${esc(dr.agent.tl)}` : ''}${dr.contact.pincode ? ` · 📮 ${esc(dr.contact.pincode)}` : ''} · ${esc(ago(r.at))}</small></div>
       <div class="ix-what">${what}<small>${st === 'pending' || st === 'approved' ? `🎯 ${fmt(nv.need)} suggested` : esc(r.courier ? '🚚 ' + r.courier : '')}</small></div>
       <div class="ix-cover"><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>cover</small></div>
@@ -5314,6 +5347,7 @@ body.colorful .lf { background: #f8fafc; }
           <div class="ix-items" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name, r.itemName) ? 'on' : ''}"><input type="checkbox" data-ix-item="${esc(name)}" data-key="${k}" ${hasItem(name, r.itemName) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div>
         </div>
       </div>
+      ${ixHistoryHtml(dr)}
       <div class="ix-notes">
         ${e.name || e.office || e.mobile ? `<div><small>👤 Employee: <b>${esc(e.name || '')}</b>${e.office ? ` · ${esc(e.office)}` : ''}${e.mobile ? ` · ☏ ${esc(e.mobile)}` : ''}${r.byName && r.byName !== e.name ? ` · entry ${esc(r.byName)}` : ''}</small></div>` : ''}
         ${r.note ? `<div class="ix-note">💬 "${esc(r.note)}"</div>` : ''}
@@ -5384,6 +5418,7 @@ body.colorful .lf { background: #f8fafc; }
     const all = displayRows(state.requests);
     const keys = new Set(all.map((dr) => dr.key));
     [...state.sel].forEach((key) => { if (!keys.has(key)) state.sel.delete(key); });
+    ixBuildHistory(all);
     state.dview = ixUniqueAgents(ixSorted(filterRows(all)));
     const c = ixCounts(all);
     const q = (s) => root.querySelector(s);
