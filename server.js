@@ -36,7 +36,7 @@ import { personalActivityCalendar } from './personal-calendar.js';
 import { createMappingJobs } from './mapping-job.js';
 import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
-import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails } from './complaints-mail.js';
+import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
@@ -677,6 +677,7 @@ function settingsFor(u) {
   delete s.dispatchEmail; // selected recipients + delivery schedule sirf admin ko
   delete s.__tagSheetBackup; delete s.__tagSheetBackupGv; // tag-sheet config ki backup copy (sheet link) sirf admin ko
   delete s.__tagDataBackup;  // tag requests + address ki gzip backup copy sirf admin ko
+  delete s.complaintMailLedger;   // complaint alert sent record — admin only
   return s;
 }
 /** sw.js ka CACHE_NAME — app version (update-toast ke liye). */
@@ -5785,6 +5786,19 @@ function complaintsMailState() {
   if (!Array.isArray(st.log)) st.log = [];
   return st;
 }
+// 🧾 v3.125.857 — the "already sent" record for complaint alerts. It used to sit in db.notify, which is saved lazily (every
+//    5 min) and is ~10 MB; the server restarted every ~10 min (memory limit) and lost it, so each restart mailed the same cases
+//    again (~25 times for one case on 11–12 Dec). Now it is a small record in settings, saved and confirmed BEFORE a mail goes out.
+//    The mail log stays in notify (losing a log line is harmless).
+function complaintsMailLedger() {
+  if (!db.settings || typeof db.settings !== 'object') db.settings = {};
+  let led = db.settings.complaintMailLedger;
+  if (!led || typeof led !== 'object' || !led.sent || !led.remind) {
+    const old = db.notify && db.notify.complaintMail;   // one-time migration of the old notify record
+    led = db.settings.complaintMailLedger = { ...mergeComplaintMailState(led, old), migratedAt: Date.now() };
+  }
+  return led;
+}
 async function complaintsMailTick() {
   if (complaintsMailRun.busy) return;
   const cfg = normalizeComplaintsCfg((db.settings || {}).complaints);
@@ -5795,12 +5809,25 @@ async function complaintsMailTick() {
   try {
     try { await Promise.race([loadRegistryFull(false), new Promise((r) => setTimeout(r, 4000))]); } catch { /* TL blank rahega */ }
     const st = complaintsMailState();
+    const led = complaintsMailLedger();
     const rows = complaintsSvc.rows({});
-    const plan = planComplaintMails({ rows, cfg, state: st, now: Date.now() });
+    const plan = planComplaintMails({ rows, cfg, state: led, now: Date.now() });
     if (!plan.length) return;
     const base = { ...(db.settings.email || {}) };
     if (!resolveProviders({ ...base, to: 'x@x.x' }).length) { complaintsMailRun.lastErr = 'Email provider is not configured — Settings → Features → Email.'; return; }
-    for (const m of plan) {
+    // Write-ahead: mark every planned mail as sent and wait until storage confirms it. If the save fails, nothing is sent
+    // (a mail that may repeat after a restart is worse than one sent a few minutes later). A crash between this save and
+    // the send can skip one alert; the reminder digest still lists every pending complaint.
+    const undoAll = applyComplaintMarks(led, plan, Date.now());
+    try { await persist('settings', { strict: true }); }
+    catch (err) {
+      undoAll();
+      complaintsMailRun.lastErr = `Alerts held back: the sent record could not be saved (${String((err && err.message) || err).slice(0, 120)}). They go out once it saves.`;
+      return;
+    }
+    let ledgerDirty = false;
+    for (let i = 0; i < plan.length; i++) {
+      const m = plan[i];
       try {
         let attachments = [], attachNote = '';
         if (m.attach && m.threadId && m.kind !== 'remind') {
@@ -5808,24 +5835,26 @@ async function complaintsMailTick() {
           catch (err) { attachNote = ` (attachments skipped: ${String((err && err.message) || err).slice(0, 80)})`; }
         }
         await sendMail({ ...base, to: m.to }, m.subject, m.text, { html: m.html, ...(attachments.length ? { attachments } : {}) });
-        for (const k of m.marks) {
-          if (k.type === 'sent') { st.sent[k.key] = { ...(st.sent[k.key] || {}), [k.f]: Date.now() }; }
-          else st.remind[k.ruleId] = Date.now();
-        }
         st.log.push({ at: Date.now(), kind: m.kind, to: m.to, subject: String(m.subject).slice(0, 120), ok: true, caseNo: m.caseNo || '', count: m.count || 0, ruleId: m.ruleId, files: attachments.length, note: attachNote.trim() });
         complaintsMailRun.lastErr = '';
       } catch (err) {
         const msg = String((err && err.message) || err).slice(0, 200);
         complaintsMailRun.lastErr = msg;
+        // not sent → take back the marks of this mail and of the ones not tried yet, so the next tick tries them again
+        for (const left of plan.slice(i)) for (const k of left.marks) {
+          if (k.type === 'sent' && led.sent[k.key]) { delete led.sent[k.key][k.f]; if (!led.sent[k.key].n && !led.sent[k.key].d) delete led.sent[k.key]; }
+          else if (k.type === 'remind') delete led.remind[k.ruleId];
+        }
+        ledgerDirty = true;
         const lastL = st.log[st.log.length - 1];
         if (lastL && lastL.ok === false && lastL.kind === m.kind && lastL.to === m.to && lastL.caseNo === (m.caseNo || '') && Date.now() - lastL.at < 10 * 60e3) { lastL.at = Date.now(); lastL.tries = (lastL.tries || 1) + 1; lastL.error = msg; }   // same failure: spam nahi, ek line update
         else st.log.push({ at: Date.now(), kind: m.kind, to: m.to, subject: String(m.subject).slice(0, 120), ok: false, error: msg, caseNo: m.caseNo || '', count: m.count || 0, ruleId: m.ruleId });
         break;                                            // provider down — agle tick me dobara
       }
     }
-    // chhota rakho: 40 din se purani sent-entries + log 80 tak
-    const cutoff = Date.now() - 120 * 86400e3;
-    for (const [k, v] of Object.entries(st.sent)) if (Math.max(v.n || 0, v.d || 0) < cutoff) delete st.sent[k];
+    const before = Object.keys(led.sent).length;
+    pruneComplaintMailState(led, Date.now());
+    if (ledgerDirty || Object.keys(led.sent).length !== before) persist('settings').catch(() => {});
     if (st.log.length > 300) st.log = st.log.slice(-300);
     persist('notify').catch(() => {});
   } catch (err) { complaintsMailRun.lastErr = String((err && err.message) || err).slice(0, 200); }
@@ -6209,7 +6238,7 @@ async function ledgerPackSaveOnly() {
 //    The vault records every change at the moment it is saved; on boot, any tracked value that differs from the vault is put
 //    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
 const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
-const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy']);
+const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy', 'complaintMailLedger']);   // complaintMailLedger: an older vault copy must never roll back the sent record (it would re-send alerts)
 const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
 let cfgVaultTimer = null;
@@ -9719,6 +9748,7 @@ async function restoreStoredIntoDb(data = {}, { usersMode = 'merge', withSetting
   if (withSettings && data.settings && typeof data.settings === 'object') {
     const previousSettings = db.settings;
     db.settings = deepMerge(DEFAULT_SETTINGS, data.settings);
+    if (previousSettings && previousSettings.complaintMailLedger) db.settings.complaintMailLedger = { ...mergeComplaintMailState(previousSettings.complaintMailLedger, db.settings.complaintMailLedger), migratedAt: previousSettings.complaintMailLedger.migratedAt || Date.now() };   // a restored backup never rolls back the alert sent record
     if (db.settings && db.settings.delhivery) delete db.settings.delhivery;   // 🧹 v3.125.286 — Delhivery Tracking hata diya: old saved token bhi saaf
     out.settingsRestored = true;
     if (liveFeedSettingsDiffer(previousSettings, db.settings)) invalidateLiveFeedCaches();
@@ -10605,7 +10635,8 @@ async function handleApi(req, res, url) {
       if (!rules.length) return { s: 'norule' };
       const f = kind === 'new' ? 'n' : 'd';
       let at = 0;
-      for (const x of rules) { const v = (mst.sent[`${r.key}|${x.id}`] || {})[f]; if (v && v > at) at = v; }
+      const led = complaintsMailLedger();
+      for (const x of rules) { const v = (led.sent[`${r.key}|${x.id}`] || {})[f]; if (v && v > at) at = v; }
       if (at) return { s: 'sent', at };
       const bad = mst.log.filter((l) => l.caseNo === r.caseNo && l.kind === kind && l.ok === false).pop();
       if (bad) return { s: 'fail', at: bad.at, err: String(bad.error || '').slice(0, 120) };
@@ -16692,6 +16723,7 @@ async function handleApi(req, res, url) {
     const patch = body && typeof body === 'object' ? (body.settings || body) : {};
     if (user.role !== 'admin') SETTINGS_ADMIN_ONLY_KEYS.forEach((k) => { delete patch[k]; });   // 🔐 secrets / users sirf admin
     delete patch.updatedAt; delete patch.updatedBy;
+    delete patch.complaintMailLedger;   // 🧾 server-owned sent record for complaint alerts — never taken from the browser
     for (const key of ['logo', 'pwaIcon192', 'pwaIcon512', 'pwaIcon64', 'loginImage']) {
       if (patch[key] && !/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/.test(patch[key])) throw new HttpError(400, `${key}: only PNG/JPG/WEBP/SVG images (data URL) are allowed.`);
       if (patch[key] && patch[key].length > 2.5 * 1024 * 1024) throw new HttpError(400, `${key}: image 1.8 MB se chhoti rakho.`);
@@ -17005,7 +17037,7 @@ async function handleApi(req, res, url) {
       }
       cache.clear();
     }
-    const next = body.reset ? { ...DEFAULT_SETTINGS, ...(db.settings.__tagSheetBackup ? { __tagSheetBackup: db.settings.__tagSheetBackup } : {}), ...(db.settings.__tagSheetBackupGv ? { __tagSheetBackupGv: db.settings.__tagSheetBackupGv } : {}), ...(db.settings.__tagDataBackup ? { __tagDataBackup: db.settings.__tagDataBackup } : {}) } : deepMerge(db.settings, patch);
+    const next = body.reset ? { ...DEFAULT_SETTINGS, ...(db.settings.__tagSheetBackup ? { __tagSheetBackup: db.settings.__tagSheetBackup } : {}), ...(db.settings.__tagSheetBackupGv ? { __tagSheetBackupGv: db.settings.__tagSheetBackupGv } : {}), ...(db.settings.__tagDataBackup ? { __tagDataBackup: db.settings.__tagDataBackup } : {}), ...(db.settings.complaintMailLedger ? { complaintMailLedger: db.settings.complaintMailLedger } : {}) } : deepMerge(db.settings, patch);
     next.updatedAt = new Date().toISOString(); next.updatedBy = user.username;
     if (next.sheetId !== db.settings.sheetId || next.cacheSeconds !== db.settings.cacheSeconds) cache.clear();
     const previousSettings = db.settings;
