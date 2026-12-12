@@ -877,6 +877,15 @@ async function tgScheduleTick() {
     persist('notify').catch(() => {});
   } catch (err) { console.warn('telegram schedule:', err && err.message); }
 }
+// 🧯 v3.125.857 — one notify save per burst of notifications. Each save is one ~10 MB JSON copy of the notify data, and with the
+// Apps Script store saves run side by side: the entity watch posts up to 31 notifications in one go after a GV stock refresh, so
+// 31 copies at once pushed the server past its memory limit about a minute after every refresh (12 Dec, 6:54 PM and 7:09 PM).
+let notifySaveTimer = null;
+function persistNotifySoon() {
+  if (notifySaveTimer) return;
+  notifySaveTimer = setTimeout(() => { notifySaveTimer = null; persist('notify').catch(() => {}); }, 1500);
+  notifySaveTimer.unref?.();
+}
 function recordNotification({ type = 'info', title, body, target = 'admin', meta = {}, routeKey = '' }) {
   let audience = '';
   if (routeKey && Object.hasOwn(DEFAULT_NOTIFICATION_ROUTES, routeKey)) {
@@ -887,7 +896,7 @@ function recordNotification({ type = 'info', title, body, target = 'admin', meta
   const item = { id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`, type, title: en(String(title || 'Notification')).slice(0, 120), body: en(String(body || '')).slice(0, 800), target, ...(routeKey ? { routeKey, audience } : {}), meta, createdAt: new Date().toISOString() };
   notifyItems().push(item);
   if (notifyItems().length > 250) db.notify.items = notifyItems().slice(-250);   // v3.125.92 — storage chhota (Apps Script slow / size limit)
-  persist('notify');
+  persistNotifySoon();
   pushFanout(item); // 🔔 instant web push — app band ho tab bhi
   if (routeKey) { try { item.routeKey = routeKey; telegramNotify(item); } catch { /* optional */ } }
   return item;
@@ -7835,7 +7844,7 @@ async function entityWatchTick(force = false) {
       });
     }
     if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN}more direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
-    persist('notify').catch(() => {});
+    persistNotifySoon();   // one save with the notifications above
     return { changed: out.length, entities: ents.size };
   } catch (err) { console.warn('entity watch:', String((err && err.message) || err).slice(0, 160)); return null; }
   finally { entityWatchBusy = false; }
@@ -8547,9 +8556,9 @@ let dailyCheckRunning = null, forceRefreshAt = 0;
 // 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
 // rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
 const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600, 21600, 43200];
-// 🧯 v3.125.856 — the V8 heap limit is 320 MB (--max-old-space-size=320); RSS alone missed the heap crashes (exit 134).
+// 🧯 v3.125.856 — the V8 heap limit is 400 MB (--max-old-space-size=400, was 320); RSS alone missed the heap crashes (exit 134).
 // A GV stock refresh briefly holds the old and the new table together, so it waits for a calmer heap.
-const GV_API_HEAP_MAX_MB = 230;
+const GV_API_HEAP_MAX_MB = 300;
 let gvTagIndexAt = Date.now();
 // 📦 v3.125.713 — the stock index (Barcode Checker, stock ageing, Tag Needs) used to be REBUILT every time the GV stock API brought new data —
 // right after every restart too. That rebuild re-reads all of FF StockDataa from Google: heap 76 → 255 MB → memory crash → restart → again.
