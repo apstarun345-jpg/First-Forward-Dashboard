@@ -135,7 +135,7 @@ test('🧾 employee class hints — har class ka stock, last month aur current M
   });
   // v3.52 — ek box-strip (stock · last · MTD · suggested · priority) + EK class table; 🚗/🚚 group rows gayi
   assert.ok(groups.includes('tr-boxes') && !groups.includes('tr-class-tbl'), 'boxes hain, class-wise table hata di');
-  assert.ok(/📦 Stock<\/small><b>31<\/b><em>VC4 12 · VC20 2 · VC5\+ 17/.test(groups), 'stock box: total + class mix');
+  assert.ok(/📦 Stock<\/small><b>31<\/b><em>VC4\/VC20 14 · VC5\+ 17/.test(groups), 'stock box: total + class mix (VC4/VC20 one stock)');
   assert.ok(/Last month[^<]*<\/small><b>40<\/b><em>VC4 20 · VC20 5 · VC5\+ 15/.test(groups), 'last month box');
   assert.ok(/Current MTD[^<]*<\/small><b>14<\/b><em>VC4 5 · VC20 3 · VC5\+ 6/.test(groups), 'MTD box');
   assert.ok(groups.includes('🎯 Suggested qty') && groups.includes('🚦 Priority'), 'suggested + priority boxes');

@@ -88,7 +88,7 @@ test('👥 employee link TL — ek box-strip + ek class table + footer me total 
   TR._test.setIndex(mkIdx(false));
   const panel = TR._test.tlPanelHtml({ isTl: true, name: 'TL One', channel: 'ff' });
   assert.ok(panel.includes('tr-boxes') && !panel.includes('tr-tl-kpis') && !panel.includes('tr-tlk'), 'purane 🚗/🚚 KPI cells nahi');
-  assert.match(panel, /📦 Stock · TL total<\/small><b>14<\/b><em>VC4 8 · VC20 2 · VC5\+ 4/, 'stock box: total 14 + class mix');
+  assert.match(panel, /📦 Stock · TL total<\/small><b>14<\/b><em>VC4\/VC20 10 · VC5\+ 4/, 'stock box: total 14 + class mix (VC4/VC20 one stock)');
   assert.match(panel, /Last month · [A-Z][a-z]+ \d{4}<\/small><b>70<\/b>/, 'last month box');   // month label aaj ki report date se (date-fixture free)
   assert.match(panel, /Current MTD · [A-Z][a-z]+ \d{4}<\/small><b>8<\/b>/, 'MTD box');
   assert.ok(panel.includes('🎯 Suggested qty') && panel.includes('sug-chip wo') && panel.includes('🚦 Priority'), 'suggested (dono) + priority');
@@ -107,7 +107,7 @@ test('🧑‍💼 employee link agent — boxes + ek class table, 🚗/🚚 grou
     grp: { core: { stock: 14, last: 25, cur: 8 }, comm: { stock: 17, last: 15, cur: 6 } }
   });
   assert.ok(!html.includes('tr-qty-group"') && !html.includes('tr-qty-groups'), 'purani group rows nahi');
-  assert.match(html, /📦 Stock<\/small><b>31<\/b><em>VC4 12 · VC20 2 · VC5\+ 17/);
+  assert.match(html, /📦 Stock<\/small><b>31<\/b><em>VC4\/VC20 14 · VC5\+ 17/);
   assert.ok(!html.includes('tr-class-tbl'), 'class table hata di');
   assert.ok(html.includes('🟩 GV'), 'channel chip');
   assert.ok(!/undefined|NaN/.test(html));

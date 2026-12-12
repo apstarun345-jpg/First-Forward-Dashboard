@@ -2060,7 +2060,12 @@ body.colorful .lf { background: #f8fafc; }
     const m = metricNumbers(groupMetrics(rec));
     const rows = classBreakdownRows(rec, groupMetrics(rec));
     const by = Object.fromEntries(rows);
-    const mix = (k) => `VC4 ${fmt(by.VC4[k])} · VC20 ${fmt(by.VC20[k])} · VC5+ ${fmt(by['VC5+'][k])}`;
+    // v3.125.852 — stock: VC4/VC20 is one tag; issuance (last / MTD) keeps VC4 and VC20 apart
+    const gm = groupMetrics(rec), v4c = classData(rec, 'VC4');
+    const split = (k) => ({ v4: num(v4c[k]), v20: Math.max(0, num(gm.core[k]) - num(v4c[k])) });
+    const mix = (k) => (k === 'stock'
+      ? `VC4/VC20 ${fmt(by['VC4/VC20'].stock)} · VC5+ ${fmt(by['VC5+'].stock)}`
+      : `VC4 ${fmt(split(k).v4)} · VC20 ${fmt(split(k).v20)} · VC5+ ${fmt(by['VC5+'][k])}`);
     const t = m.total;
     const prio = priorityFor(coverOf(t.rate, t.stock), rec.priority);
     const prioChip = `<span class="badge ${/high/i.test(prio) ? 'red' : /medium/i.test(prio) ? 'amber' : 'green'}">${esc(prio)}</span>`;
@@ -2071,7 +2076,7 @@ body.colorful .lf { background: #f8fafc; }
       ${box('stock', `📦 Stock${rec.isTl ? ' · TL total' : ''}`, fmt(t.stock), mix('stock'))}
       ${box('last', `📅 Last month${m.ym ? ` · ${esc(U.labelYM(U.prevMonthKey(m.ym), true))}` : ''}`, fmt(t.last), mix('last'))}
       ${box('cur', `▶ Current MTD${m.ym ? ` · ${esc(U.labelYM(m.ym, true))}` : ''}`, fmt(t.cur), `${mix('cur')} · ${fmt(t.rate, true)}/din`)}
-      ${box('sug', '🎯 Suggested qty · all tags', sug, `VC4 ${fmt(by.VC4.net)} / ${fmt(by.VC4.gross)} · VC5+ ${fmt(by['VC5+'].net)} / ${fmt(by['VC5+'].gross)}`)}
+      ${box('sug', '🎯 Suggested qty · all tags', sug, `VC4/VC20 ${fmt(by['VC4/VC20'].net)} / ${fmt(by['VC4/VC20'].gross)} · VC5+ ${fmt(by['VC5+'].net)} / ${fmt(by['VC5+'].gross)}`)}
       ${box('prio', '🚦 Priority', prioChip, `${cover == null ? 'cover —' : `cover ${fmt(cover, true)} din`}${o.agents != null ? ` · 👥 ${fmt(o.agents)} agents${o.self ? ' + TL' : ''}` : ''}${rec.channel === 'gv' ? ' · 🟩 GV' : ' · 🟦 FF'}`)}
     </div>`;
   }
@@ -2093,12 +2098,14 @@ body.colorful .lf { background: #f8fafc; }
     const pairComm = U.suggestPair(comm.cur / days, comm.stock);
     const total = { stock: core.stock + comm.stock, last: core.last + comm.last, cur: core.cur + comm.cur };
     const pairTotal = U.suggestPair(total.cur / days, total.stock);
+    // v3.125.852 — VC4 and VC20 are the same tag: one "VC4/VC20" stock row (group run-rate − group stock)
+    const pairCore = U.suggestPair(core.cur / days, core.stock);
+    void pair20;
     return [
-      ['VC4', { stock: num(v4.stock), last: num(v4.last), cur: num(v4.cur), net: num(v4.sugNet), gross: num(v4.sugGross) }],
-      ['VC20', { ...v20, net: pair20.net, gross: pair20.gross }],
+      ['VC4/VC20', { ...core, net: pairCore.net, gross: pairCore.gross }],
       ['VC5+', { ...comm, net: pairComm.net, gross: pairComm.gross }],
       // v3.125.848 — total = sum of the class suggestions (spare stock of one class can't fill another class's need)
-      ['Total', { ...total, net: num(v4.sugNet) + pair20.net + pairComm.net, gross: Math.max(pairTotal.gross, num(v4.sugGross) + pair20.gross + pairComm.gross) }]
+      ['Total', { ...total, net: pairCore.net + pairComm.net, gross: Math.max(pairTotal.gross, pairCore.gross + pairComm.gross) }]
     ];
   }
   function classBreakdownHtml(rec, opts) {
@@ -5287,7 +5294,7 @@ body.colorful .lf { background: #f8fafc; }
       if (num(rec.stock.VC20) || num(rec.cur.VC20) || num(rec.last.VC20) || v20.stock || v20.cur || v20.last) set.add('VC20');
     }
     const order = (c) => { const i = ['VC4', 'VC20', 'VC5', 'VC6', 'VC7', 'VC12', 'VC16'].indexOf(c); return i < 0 ? 50 + Number(c.slice(2)) : i; };
-    return [...set].sort((a, b) => order(a) - order(b)).map((c) => {
+    const list = [...set].sort((a, b) => order(a) - order(b)).map((c) => {
       const x = dr.rows.find((y) => String(y.cls).toUpperCase() === c);
       let stock, last, cur;
       if (rec && CLASS_LIST.includes(c)) { const d = classData(rec, c); stock = d.stock; last = d.last; cur = d.cur; }
@@ -5298,6 +5305,18 @@ body.colorful .lf { background: #f8fafc; }
       const asked = x ? (x.requested === undefined || x.requested === null ? num(x.approved) : num(x.requested)) : 0;
       return { c, stock, last, cur, rate: cur / days, sug: sug.net, gross: sug.gross, send: x ? num(x.approved) : 0, asked, has: !!x };
     }).filter((o) => o.has || o.stock || o.cur || o.last || o.sug);
+    // v3.125.852 — VC4 and VC20 are the same tag: ONE "VC4/VC20" row (one stock, one suggestion, sent as VC4);
+    // issuance stays visible per class in the small "VC4 · VC20" line under Nov / MTD.
+    const a4 = list.find((o) => o.c === 'VC4'), a20 = list.find((o) => o.c === 'VC20');
+    if (a4 || a20) {
+      const z = { stock: 0, last: 0, cur: 0, send: 0, asked: 0, has: false };
+      const p4 = a4 || z, p20 = a20 || z;
+      const stock = p4.stock + p20.stock, last = p4.last + p20.last, cur = p4.cur + p20.cur;
+      const sg = U.suggestPair(cur / days, stock);
+      const merged = { c: 'VC4', label: 'VC4/VC20', stock, last, cur, rate: cur / days, sug: sg.net, gross: sg.gross, send: p4.send + p20.send, asked: p4.asked + p20.asked, has: p4.has || p20.has, split: { last: [p4.last, p20.last], cur: [p4.cur, p20.cur] }, hasV20: !!(a20 && a20.has) };
+      return [merged, ...list.filter((o) => o !== a4 && o !== a20)];
+    }
+    return list;
   }
   function ixDetailHtml(dr) {
     if (!dr) return `<div class="ix-empty"><div>👈</div><b>Koi request chuno</b><small>Row par click karo — poori detail yahan khulegi.<br>Keys: ↑ ↓ chuno · A approve · D dispatch · X select · / search</small></div>`;
@@ -5332,7 +5351,7 @@ body.colorful .lf { background: #f8fafc; }
         <div class="teal"><small>Suggested · ${fmt(U.suggestDays())} din</small><b>${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.sug)), 0))}</b><small>w/o stock ${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.gross)), 0))}</small><button type="button" class="ix-fill" data-ix-op="fillall" data-key="${k}" title="Har class me uska suggestion bhar do">🎯 Sab class me bharo</button></div>
       </div>
       <div class="ix-cls-wrap"><table class="ix-cls"><thead><tr><th>Class</th><th>Stock</th><th>${esc(U.labelYM(ymLast()).split(' ')[0] || 'Last')}</th><th>MTD</th><th>/din</th><th>🎯</th><th>✏️ Send</th></tr></thead><tbody>
-        ${rows.map((o) => `<tr${num(sendOf(o)) > 0 ? ' class="on"' : ''}><td><b>${esc(o.c)}</b>${o.asked && o.asked !== num(sendOf(o)) ? `<small>req ${fmt(o.asked)}</small>` : ''}</td><td>${fmt(o.stock)}</td><td>${fmt(o.last)}</td><td>${fmt(o.cur)}</td><td>${fmt(o.rate, 1)}</td><td class="ix-sug"><button type="button" class="ix-sugbtn" data-ix-op="usesug" data-cls="${esc(o.c)}" data-val="${o.sug}" title="Use suggestion">${o.sug ? fmt(o.sug) : '—'}</button></td>
+        ${rows.map((o) => `<tr${num(sendOf(o)) > 0 ? ' class="on"' : ''}><td><b>${esc(o.label || o.c)}</b>${o.asked && o.asked !== num(sendOf(o)) ? `<small>req ${fmt(o.asked)}</small>` : ''}</td><td>${fmt(o.stock)}</td><td>${fmt(o.last)}${o.split ? `<small title="VC4 · VC20 issuance">${fmt(o.split.last[0])} · ${fmt(o.split.last[1])}</small>` : ''}</td><td>${fmt(o.cur)}${o.split ? `<small title="VC4 · VC20 issuance">${fmt(o.split.cur[0])} · ${fmt(o.split.cur[1])}</small>` : ''}</td><td>${fmt(o.rate, 1)}</td><td class="ix-sug"><button type="button" class="ix-sugbtn" data-ix-op="usesug" data-cls="${esc(o.c)}" data-val="${o.sug}" title="Use suggestion">${o.sug ? fmt(o.sug) : '—'}</button></td>
           <td><span class="ix-step"><button type="button" data-ix-op="qty" data-cls="${esc(o.c)}" data-d="-5" aria-label="minus 5">−</button><input data-ix-qty="${esc(o.c)}" inputmode="numeric" maxlength="6" value="${esc(sendOf(o))}" aria-label="${esc(o.c)} send qty"><button type="button" data-ix-op="qty" data-cls="${esc(o.c)}" data-d="5" aria-label="plus 5">+</button></span></td></tr>`).join('')}
         <tr class="tot"><td>Total</td><td>${fmt(tot.stock)}</td><td>${fmt(tot.last)}</td><td>${fmt(tot.cur)}</td><td>${fmt(tot.rate, 1)}</td><td>${fmt(tot.sug)}</td><td><b data-ix-tot>${fmt(totSend)}</b></td></tr>
       </tbody></table>
@@ -5545,6 +5564,11 @@ body.colorful .lf { background: #f8fafc; }
         if (!x && rec && CLASS_LIST.includes(c)) { const cd = classData(rec, c); extra[c] = { stock: cd.stock, last: cd.last, cur: cd.cur }; }
       }
     });
+    // VC4/VC20 is one row sent as VC4: an old VC20 qty on the request is folded into it
+    if (classQty.VC4 !== undefined || (d.VC4 !== undefined)) {
+      const x20 = dr.rows.find((y) => String(y.cls).toUpperCase() === 'VC20');
+      if (x20 && num(x20.approved) > 0) { classQty.VC20 = 0; if (classQty.VC4 === undefined) classQty.VC4 = Math.max(0, Math.round(num(d.VC4))); }
+    }
     IX.draft = null;
     if (!Object.keys(classQty).length) { ixPaintDetail(true); return; }
     const payload = { classQty, ...(dr.agentKey ? { agentKey: dr.agentKey } : {}), ...(Object.keys(extra).length ? { classData: extra } : {}) };

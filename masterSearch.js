@@ -2214,7 +2214,9 @@ FF.pages = FF.pages || {};
       // v3.100 — VC4 / VC20 / VC5+ = bold coloured tiles (ek line me), total optional
       const vcTiles = (v, total) => `<div class="msp-vcs">${[['VC4', 'v4'], ['VC20', 'v20'], ['VC5+', 'v5']].map(([k, c]) => `<span class="vc ${c}"><i>${k}</i><b>${U.fmt((v && v[k]) || 0)}</b></span>`).join('')}${total != null ? `<span class="vc tt"><i>Total</i><b>${U.fmt(total)}</b></span>` : ''}</div>`;
       const mix = (b) => (b && (num(b.VC4) || num(b.VC20) || num(b['VC5+'])) ? vcTiles(b) : '');
-      const stockMix = mix(bins.stock) || vcTiles({ VC4: s.vc4, 'VC5+': s.comm });
+      // v3.125.852 — stock: VC4 and VC20 are the same tag → one "VC4/VC20" tile (issuance tiles keep VC4 / VC20 apart)
+      const stockTiles = (b) => `<div class="msp-vcs"><span class="vc v4"><i>VC4/VC20</i><b>${U.fmt(num(b && b.VC4) + num(b && b.VC20))}</b></span><span class="vc v5"><i>VC5+</i><b>${U.fmt(num(b && b['VC5+']))}</b></span></div>`;
+      const stockMix = bins.stock && (num(bins.stock.VC4) || num(bins.stock.VC20) || num(bins.stock['VC5+'])) ? stockTiles(bins.stock) : stockTiles({ VC4: s.vc4, 'VC5+': s.comm });
       // Sheet bins khaali → GV Master / EIR tag ledger (pr.classBins) — isme VC20 alag hota hai (pehle VC20 hamesha 0 dikhta tha).
       const cb = pr.classBins || {};
       const curMix = mix(bins.cur) || mix(cb.cur) || vcTiles({ VC4: t.curVc4, 'VC5+': t.curComm });

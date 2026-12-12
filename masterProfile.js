@@ -2446,12 +2446,16 @@ window.FF = window.FF || {};
     const cell = (value, spec, title) => value === null
       ? '<td class="num dim">—</td>'
       : `<td class="num mp-drill" data-kpi="${esc(spec)}" role="button" tabindex="0" title="${esc(title)}">${fmt(value)}</td>`;
+    // v3.125.852 — VC4 and VC20 are the same tag: issuance stays split, the stock is ONE merged cell "VC4/VC20"
     const rowOf = (group, filter, label) => {
-      const stockValue = ['VC4', 'VC20', 'VC5+'].includes(group) ? num(stock[group]) : null;
+      const stockCell = group === 'VC20' ? ''
+        : group === 'VC4'
+          ? (() => { const v = num(stock.VC4) + num(stock.VC20); return `<td class="num mp-drill mp-stock-merged" rowspan="2" data-kpi="${esc(`${specs.stock}&f=vc4`)}" role="button" tabindex="0" title="VC4/VC20 · stock (same tag) — barcode tak">${fmt(v)}<small class="dim" style="display:block">VC4/VC20</small></td>`; })()
+          : cell(['VC5+'].includes(group) ? num(stock[group]) : null, `${specs.stock}${filter === 'comm' ? '' : `&f=${filter}`}`, `${label || group} · stock (barcode tak)`);
       return `<tr><td><b>${esc(label || group)}</b></td>
         ${cell(val('last', group), `${specs.last}&f=${filter}`, `${label || group} · last month issuance (din → tag)`)}
         ${cell(val('cur', group), `${specs.cur}&f=${filter}`, `${label || group} · current month issuance (din → tag)`)}
-        ${cell(stockValue, `${specs.stock}${filter === 'comm' ? '' : `&f=${filter}`}`, `${label || group} · stock (barcode tak)`)}</tr>`;
+        ${stockCell}</tr>`;
     };
     const rows = [
       rowOf('VC4', 'vc4', 'VC4'),

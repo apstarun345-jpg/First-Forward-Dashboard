@@ -96,19 +96,20 @@ test('class-wise chart: every class (VC4 · VC20 · VC5 …) with stock vs need 
     { cls: 'VC9', cur: 0, last: 0, stock: 0 }           // nothing at all → not drawn
   ] });
   const an = PS.analyze(pr);
-  assert.deepEqual(an.classChart.map((r) => r.label), ['VC4', 'VC20', 'VC5'], 'sorted by stock, empty classes dropped');
-  assert.deepEqual(an.classChart.map((r) => r.verdict), ['high', 'dead', 'required']);
-  assert.equal(an.classChart[0].need, 30); assert.equal(an.classChart[2].diff, -10);
+  // v3.125.852 — VC4 and VC20 are one stock (same tag): merged into "VC4/VC20"
+  assert.deepEqual(an.classChart.map((r) => r.label), ['VC4/VC20', 'VC5'], 'sorted by stock, VC4+VC20 merged, empty classes dropped');
+  assert.deepEqual(an.classChart.map((r) => r.verdict), ['high', 'required']);
+  assert.equal(an.classChart[0].stock, 150); assert.equal(an.classChart[0].need, 30); assert.equal(an.classChart[1].diff, -10);
   const h = PS.html(pr);
   assert.equal((h.match(/<svg class="ps-svg"/g) || []).length, 1, 'real SVG column chart');
-  assert.equal((h.match(/class="ps-col"/g) || []).length, 3 + 3 + 2 - 1, 'stock / issued / need columns only where the value is non-zero');
-  assert.equal((h.match(/class="ps-cls-row"/g) || []).length, 3, 'one table row per class');
+  assert.equal((h.match(/class="ps-col"/g) || []).length, 3 + 3, 'stock / issued / need columns only where the value is non-zero');
+  assert.equal((h.match(/class="ps-cls-row"/g) || []).length, 2, 'one table row per class (VC4/VC20 merged)');
   assert.equal((h.match(/class="ps-share"/g) || []).length, 1, 'stock share (donut when charts are loaded, bar otherwise)');
   assert.equal((h.match(/data-ps-cls=/g) || []).length, 4, 'sort by stock / issuance / most short / class order');
   assert.match(h, /data-ps-geom="42,/);
   const svg = PS._colsSvg(an.classChart);
-  assert.ok(svg.svg.includes('VC4') && svg.svg.includes('VC20') && svg.svg.includes('VC5'));
-  const tip = PS._tipHtml(an.classChart[2], 155, an);
+  assert.ok(svg.svg.includes('VC4/VC20') && svg.svg.includes('VC5'));
+  const tip = PS._tipHtml(an.classChart[1], 155, an);
   assert.match(tip, /VC5/); assert.match(tip, /Short 10/); assert.match(tip, /15 days/);
 });
 
@@ -157,8 +158,9 @@ test('total stock CSV: TL = TL own + every agent × class columns + TOTAL; agent
     dispatch: { days: 15, sugVc4: 7, sugComm: 0, sugVc4Gross: 15, sugCommGross: 0 },
     classes: [{ cls: 'VC20', cur: 0, last: 2, stock: 3 }, { cls: 'VC4', cur: 10, last: 4, stock: 5 }] };
   const a = PS.totalCsv(agent, PS.analyze(agent));
-  assert.deepEqual(a.rows.map((r) => r[2]), ['VC4', 'VC20', '2 classes'], 'classes in VC order, then the total row');
-  assert.equal(a.rows[2][3], 8, 'TOTAL uses the profile stock total');
+  assert.equal(a.rows[0][2], 'VC4/VC20', 'VC4 + VC20 stock is one row');
+  assert.equal(a.rows[0][3], 8, 'merged stock 5 + 3');
+  assert.equal(a.rows[a.rows.length - 1][3], 8, 'TOTAL uses the profile stock total');
 });
 
 test('overview tab card: class chart + Total stock CSV visible without opening the Stock tab', () => {

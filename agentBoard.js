@@ -299,7 +299,12 @@ window.FF = window.FF || {};
     const who = whoAm === 'tl' ? `TL ${r.name}` : r.name;
     const rows = ['VC4', 'VC20', 'VC5+'].map((group) => {
       const f = group === 'VC4' ? 'vc4' : group === 'VC20' ? 'vc20' : 'vc5p';
-      return `<tr><td class="ab-cls"><b>${group}</b></td>${cell(value('last', group), spec('month', f), `${who} · ${group} · last month (din → tag)`)}${cell(value('cur', group), spec('mtd', f), `${who} · ${group} · MTD (din → tag)`)}${cell(stock ? stock[group] : null, spec('stock', f), `${who} · ${group} · stock (barcode tak)`)}</tr>`;
+      // v3.125.852 — VC4/VC20 stock is one merged cell (same tag); issuance stays split
+      const stockCell = group === 'VC20' ? ''
+        : group === 'VC4'
+          ? (stock ? `<td class="num ab-cellclick" rowspan="2"${kpiAttr(spec('stock', 'vc4'), `${who} · VC4/VC20 · stock (same tag)`)}>${fmt(num(stock.VC4) + num(stock.VC20))}<small class="dim" style="display:block">VC4/VC20</small></td>` : '<td class="num dim" rowspan="2">—</td>')
+          : cell(stock ? stock[group] : null, spec('stock', f), `${who} · ${group} · stock (barcode tak)`);
+      return `<tr><td class="ab-cls"><b>${group}</b></td>${cell(value('last', group), spec('month', f), `${who} · ${group} · last month (din → tag)`)}${cell(value('cur', group), spec('mtd', f), `${who} · ${group} · MTD (din → tag)`)}${stockCell}</tr>`;
     }).join('');
     const stockTotal = stock ? num(stock.total) : 0;
     const src = (period) => {

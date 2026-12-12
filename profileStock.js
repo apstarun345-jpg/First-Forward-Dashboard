@@ -135,7 +135,15 @@ window.FF = window.FF || {};
 
   /** Every tag class (VC4 · VC5 · VC6 · … · VC20) with stock, this-month issuance and the N-day need. */
   function classChart(pr, ctx) {
-    const rows = (pr.classes || []).filter((r) => r && (num(r.stock) || num(r.cur) || num(r.last)));
+    // v3.125.852 — VC4 and VC20 merged into one "VC4/VC20" stock row (same tag)
+    const merged = new Map();
+    (pr.classes || []).forEach((r) => {
+      if (!r) return;
+      const k = /^VC(4|20)$/i.test(String(r.cls).trim()) ? 'VC4/VC20' : String(r.cls);
+      const m = merged.get(k) || { cls: k, stock: 0, cur: 0, last: 0 };
+      m.stock += num(r.stock); m.cur += num(r.cur); m.last += num(r.last); merged.set(k, m);
+    });
+    const rows = [...merged.values()].filter((r) => num(r.stock) || num(r.cur) || num(r.last));
     const total = rows.reduce((x, r) => x + num(r.stock), 0);
     return rows.map((r) => {
       const stock = num(r.stock), cur = num(r.cur), rate = cur / ctx.elapsed;
@@ -175,7 +183,8 @@ window.FF = window.FF || {};
     try { bins = FF.masterProfile && FF.masterProfile.groupBinsFor ? FF.masterProfile.groupBinsFor(pr) : null; } catch { bins = null; }
     let items;
     if (bins && bins.stock && bins.cur && (num(bins.stock.total) || num(bins.cur.total) || GROUPS.some((g) => num(bins.stock[g]) || num(bins.cur[g])))) {
-      items = GROUPS.map((g) => ({ label: g, stock: num(bins.stock[g]), cur: num(bins.cur[g]) }));
+      // v3.125.852 — VC4 and VC20 are one stock (same tag)
+      items = [{ label: 'VC4/VC20', stock: num(bins.stock.VC4) + num(bins.stock.VC20), cur: num(bins.cur.VC4) + num(bins.cur.VC20) }, { label: 'VC5+', stock: num(bins.stock['VC5+']), cur: num(bins.cur['VC5+']) }];
     } else {
       const s = pr.stock || {}, t = pr.totals || {};
       items = [{ label: 'VC4', stock: num(s.vc4), cur: num(t.curVc4) }, { label: 'Commercial', stock: num(s.comm), cur: num(t.curComm) }];

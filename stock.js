@@ -51,9 +51,10 @@ FF.pages = FF.pages || {};
   const binsFromByClass = (byClass) => { const b = { VC4: 0, VC20: 0, 'VC5+': 0 }; if (byClass) for (const [c, n] of byClass) { const g = FF.model.classGroup(c); b[g] = (b[g] || 0) + n; } return b; };
   const classDefine = '<div class="dim small" style="margin-top:8px"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b></div>';
   function classTable(stBins, isBins, elapsed) {
-    const st = [stBins.VC4, stBins.VC20, stBins['VC5+'], (stBins.VC20 || 0) + (stBins['VC5+'] || 0)];
-    const is = [isBins.VC4 || 0, isBins.VC20 || 0, isBins['VC5+'] || 0, (isBins.VC20 || 0) + (isBins['VC5+'] || 0)];
-    const heads = ['VC4', 'VC20', 'VC5+', 'All Comm'];
+    // v3.125.852 — VC4 and VC20 use the same tag: stock is ONE number "VC4/VC20" (issuance split stays in the issuance views)
+    const st = [(stBins.VC4 || 0) + (stBins.VC20 || 0), stBins['VC5+'] || 0, (stBins.VC4 || 0) + (stBins.VC20 || 0) + (stBins['VC5+'] || 0)];
+    const is = [(isBins.VC4 || 0) + (isBins.VC20 || 0), isBins['VC5+'] || 0, (isBins.VC4 || 0) + (isBins.VC20 || 0) + (isBins['VC5+'] || 0)];
+    const heads = ['VC4/VC20', 'VC5+', 'All'];
     const per = is.map((v) => (elapsed ? v / elapsed : 0));
     // v3.79 — transposed (class = row) so all four classes fit in the narrow 1/3 card; cover is a compact "84d" chip.
     const t = FF.config.thresholds || {};
@@ -65,7 +66,7 @@ FF.pages = FF.pages || {};
     };
     return `<div class="table-wrap no-tools cls-split" style="margin-top:12px"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Stock</th><th class="num" title="Issued this month">MTD</th><th class="num">/day</th><th class="num" title="Days of stock at the current issuance rate">Cover</th></tr></thead>
       <tbody>
-        ${heads.map((h, i) => `<tr${h === 'All Comm' ? ' class="cls-total" title="VC20 + VC5+"' : ''}><td><b>${h}</b></td><td class="num"><b>${U.fmt(st[i])}</b></td><td class="num">${U.fmt(is[i])}</td><td class="num">${U.fmt(per[i], 1)}</td><td class="num">${cell(i)}</td></tr>`).join('')}
+        ${heads.map((h, i) => `<tr${h === 'All' ? ' class="cls-total" title="VC4/VC20 + VC5+"' : ''}><td><b>${h}</b></td><td class="num"><b>${U.fmt(st[i])}</b></td><td class="num">${U.fmt(is[i])}</td><td class="num">${U.fmt(per[i], 1)}</td><td class="num">${cell(i)}</td></tr>`).join('')}
       </tbody></table></div>`;
   }
   const compareBar = (a, b, la, lb, ca, cb) => {
