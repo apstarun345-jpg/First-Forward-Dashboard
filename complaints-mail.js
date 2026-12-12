@@ -191,6 +191,50 @@ export function planMails({ rows, cfg, state, now = Date.now(), max = 15 }) {
   return out.slice(0, max);
 }
 
+// ---------------------------------------------------------------- 🧾 durable "already sent" ledger
+// v3.125.857 — the sent record used to live only in the big notify blob, which is saved lazily (every 5 min). The server was
+// restarting every ~10 min (memory limit), so the record was lost before it was saved and every restart sent the same alerts
+// again (one case went out ~25 times on 11–12 Dec). The ledger is now small, kept in settings, and saved BEFORE a mail goes out.
+
+/** Union of two sent-states (newest timestamp wins per field). Used to migrate the old notify record into the ledger. */
+export function mergeMailState(a, b) {
+  const out = { sent: {}, remind: {} };
+  for (const s of [a, b]) {
+    if (!s || typeof s !== 'object') continue;
+    for (const [k, v] of Object.entries(s.sent || {})) {
+      if (!v || typeof v !== 'object') continue;
+      const o = out.sent[k] || (out.sent[k] = {});
+      for (const f of ['n', 'd']) if (Number(v[f]) > (o[f] || 0)) o[f] = Number(v[f]);
+    }
+    for (const [k, v] of Object.entries(s.remind || {})) if (Number(v) > (out.remind[k] || 0)) out.remind[k] = Number(v);
+  }
+  return out;
+}
+
+/** Writes the marks of planned mails into the state and returns an undo function (used when a send fails). */
+export function applyMarks(state, mails, ts) {
+  const undo = [];
+  for (const m of mails) for (const k of m.marks || []) {
+    if (k.type === 'sent') {
+      const prev = state.sent[k.key] ? { ...state.sent[k.key] } : null;
+      undo.push(() => { if (prev) state.sent[k.key] = prev; else delete state.sent[k.key]; });
+      state.sent[k.key] = { ...(state.sent[k.key] || {}), [k.f]: ts };
+    } else if (k.type === 'remind') {
+      const prev = state.remind[k.ruleId];
+      undo.push(() => { if (prev) state.remind[k.ruleId] = prev; else delete state.remind[k.ruleId]; });
+      state.remind[k.ruleId] = ts;
+    }
+  }
+  return () => { for (const u of undo.reverse()) u(); };
+}
+
+/** Keeps the ledger small: planMails only looks at the last 35 days, so 45 days of marks is enough. */
+export function pruneMailState(state, now = Date.now(), keepDays = 45) {
+  const cutoff = now - keepDays * 86400e3;
+  for (const [k, v] of Object.entries(state.sent || {})) if (Math.max(v.n || 0, v.d || 0) < cutoff) delete state.sent[k];
+  return state;
+}
+
 const pad = (n) => String(n).padStart(2, '0');
 /** Gmail search `after:/before:` ke liye YYYY/MM/DD (before exclusive → +1 din). */
 const gmailDay = (iso, plus = 0) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + plus); return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}`; };
