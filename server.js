@@ -18,6 +18,7 @@ const BR_LGWIN = Math.min(24, Math.max(10, Number(process.env.BR_LGWIN) || 18));
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, createWriteStream, createReadStream } from 'node:fs';
 import readline from 'node:readline';
+import { cacheEntryLine, cacheEntryFromLine } from './gviz-cache-disk.js';
 import { once } from 'node:events';
 import path from 'node:path';
 import { en } from './enText.js';
@@ -1915,49 +1916,58 @@ const cache = new GvizCache();   // url → { at, body, status }
 // shuru hota tha → sab query ek saath Google par → 429 / 502 / timeout aur site dheemi. Ab har 10 min cache ek
 // gzip NDJSON file me likha jata hai (stream — memory nahi badhti) aur restored at boot padha jata hai. Purani
 // entries "stale" maani jati hain: user ko turant milti hain aur peeche se taaza hoti hain (stale-while-revalidate).
-const CACHE_FILE = path.join(DATA_DIR, 'gviz-cache.ndjson.gz');
+const CACHE_FILE = path.join(DATA_DIR, 'gviz-cache.ndjson.gz');          // old format (unzipped bodies) — still read once, never written
+const CACHE_FILE_V2 = path.join(DATA_DIR, 'gviz-cache.v2.ndjson');      // 💾 v3.125.859 — gzip bytes as base64, no unzip on save or load
 const CACHE_DISK_MAX_AGE_MS = 26 * 3600e3;  // 🌙 v3.125.537 — 26 ghante (daily window): raat ka save subah/din bhar chale; stale-while-revalidate neeche sambhalta hai
 let cacheDiskBusy = false;
 async function cacheSaveDisk() {
   if (cacheDiskBusy || !cache.size || process.env.CACHE_DISK === '0') return 0;
   cacheDiskBusy = true; let n = 0;
-  const tmp = `${CACHE_FILE}.tmp`;
+  const tmp = `${CACHE_FILE_V2}.tmp`;
   try {
-    mkdirSync(path.dirname(CACHE_FILE), { recursive: true });   // 🚑 folder na ho to pehle banao
-    const gz = zlib.createGzip({ level: 1 }), out = createWriteStream(tmp);
+    mkdirSync(path.dirname(CACHE_FILE_V2), { recursive: true });   // 🚑 folder na ho to pehle banao
+    const out = createWriteStream(tmp);   // v3.125.859 — no gzip stream: the lines already hold gzip bytes
     // 🚑 v3.125.183 — stream ka 'error' pakdo. Pehle folder na hone par ENOENT "unhandled error event" ban kar
     // poora server gira deta tha (har 3 min crash → site band).
     let failed = null; const onErr = (e) => { failed = failed || e || new Error('stream error'); };
-    out.on('error', onErr); gz.on('error', onErr);
+    out.on('error', onErr);
     await new Promise((res, rej) => { out.once('open', res); out.once('error', rej); setTimeout(() => rej(new Error('cache file open timeout')), 10000).unref?.(); });
-    gz.pipe(out);
     for (const [url, e] of [...cache.entries()]) {
-      if (!e || typeof e.body !== 'string' || !(e.status >= 200 && e.status < 300) || Date.now() - e.at > CACHE_DISK_MAX_AGE_MS) continue;
+      // 🧯 v3.125.859 — never read e.body here: on a packed entry it unzips the whole answer (tens of MB), and it used to run twice
+      //    per entry plus a JSON copy → +150–250 MB every 10 min → Render out-of-memory restart (12 Dec 16:05 UTC).
+      const line = cacheEntryLine(url, e, Date.now(), CACHE_DISK_MAX_AGE_MS);
+      if (!line) continue;
       if (failed) throw failed;
-      if (!gz.write(`${JSON.stringify({ u: url, at: e.at, s: e.status, v: e.ver || '', b: e.body })}\n`)) await Promise.race([once(gz, 'drain'), new Promise((r) => setTimeout(r, 15000))]);
+      if (!out.write(line)) await Promise.race([once(out, 'drain'), new Promise((r) => setTimeout(r, 15000))]);
       n++;
       await new Promise((r) => setImmediate(r));
     }
-    gz.end(); await new Promise((res, rej) => { out.once('finish', res); out.once('error', rej); if (failed) rej(failed); setTimeout(() => rej(new Error('cache file finish timeout')), 60000).unref?.(); });
+    out.end(); await new Promise((res, rej) => { out.once('finish', res); out.once('error', rej); if (failed) rej(failed); setTimeout(() => rej(new Error('cache file finish timeout')), 60000).unref?.(); });
     if (failed) throw failed;
-    await fs.rename(tmp, CACHE_FILE);
+    await fs.rename(tmp, CACHE_FILE_V2);
+    try { if (existsSync(CACHE_FILE)) await fs.unlink(CACHE_FILE); } catch { /* old file — optional cleanup */ }
   } catch (err) { console.warn('gviz cache save:', err && err.message); try { await Promise.race([fs.unlink(tmp), new Promise((r) => setTimeout(r, 3000))]); } catch { /* nahi tha */ } }
   finally { cacheDiskBusy = false; }
   return n;
 }
 async function cacheLoadDisk() {
-  if (process.env.CACHE_DISK === '0' || !existsSync(CACHE_FILE)) return 0;
-  let n = 0;
+  if (process.env.CACHE_DISK === '0') return 0;
+  const v2 = existsSync(CACHE_FILE_V2);
+  if (!v2 && !existsSync(CACHE_FILE)) return 0;
+  let n = 0, k = 0;
   try {
-    const src = createReadStream(CACHE_FILE), gun = zlib.createGunzip();
-    src.on('error', (e) => gun.destroy(e)); gun.on('error', () => { /* neeche for-await me pakda jata hai / adhoori file */ });
-    const rl = readline.createInterface({ input: src.pipe(gun), crlfDelay: Infinity });
+    const src = createReadStream(v2 ? CACHE_FILE_V2 : CACHE_FILE);
+    let input = src;
+    if (!v2) { const gun = zlib.createGunzip(); src.on('error', (e) => gun.destroy(e)); gun.on('error', () => { /* neeche for-await me pakda jata hai / adhoori file */ }); input = src.pipe(gun); }
+    const rl = readline.createInterface({ input, crlfDelay: Infinity });
     rl.on('error', () => { /* ignore */ });
     for await (const line of rl) {
-      if (!line) continue;
-      let o; try { o = JSON.parse(line); } catch { continue; }
-      if (!o || !o.u || typeof o.b !== 'string' || Date.now() - o.at > CACHE_DISK_MAX_AGE_MS || cache.has(o.u)) continue;
-      cache.set(o.u, { at: o.at, body: o.b, status: o.s || 200, ver: o.v || '' }); n++;
+      if (++k % 4 === 0) await new Promise((ok) => setImmediate(ok));   // let waiting requests through
+      const r = cacheEntryFromLine(line, Date.now(), CACHE_DISK_MAX_AGE_MS);
+      if (!r || cache.has(r.url)) continue;
+      if (r.gz) cache.set(r.url, PackedEntry.fromGz(r.gz));   // v3.125.859 — gzip bytes as they are (no re-compress at boot)
+      else cache.set(r.url, r.plain);
+      n++;
     }
   } catch (err) { console.warn('gviz cache load:', err && err.message); }
   return n;
