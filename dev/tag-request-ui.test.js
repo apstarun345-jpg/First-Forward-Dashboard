@@ -57,16 +57,21 @@ test('🖨️ print selected — har request ka label sirf EK baar, TO = agent k
   assert.equal(count(html, /302015/g), 1, 'Rahul ka PIN sirf ek label par');
   assert.equal(count(html, /305001/g), 1);
   assert.equal(count(html, /302019/g), 1, 'purani request = employee ka PIN');
-  assert.match(html, /<b class="to-name">Rahul Sharma<\/b><div class="to-mob">☏ 9876500001<\/div>/);
-  assert.match(html, /VC4 × 20<\/span> = <b>20 tags<\/b>/, 'approved qty; 0 wali class (VC5) label par nahi');
-  assert.ok(!/VC5 × 0/.test(html));
-  assert.match(html, /Agent: Agent X \+1/, 'purani multi-agent request — employee ke address par, agents line');
-  assert.match(html, /VC4 × 14<\/span> · <span class="pl pc">VC7 × 2<\/span> = <b>16 tags<\/b>/);
+  assert.match(html, /<b class="to-name">Rahul Sharma<\/b>/);
+  assert.match(html, /<span class="k">Mob<\/span><span class="c">:<\/span><span class="v"><b class="to-mob">9876500001<\/b>/, 'Name / Mob / Address aligned rows');
+  assert.match(html, /<th>FASTAG CLASS<\/th><td class="nm">VC4<\/td><\/tr><tr><th>QTY<\/th><td class="q">20<\/td>/, 'horizontal class / qty table; approved qty');
+  assert.ok(!/<td class="nm">VC5<\/td>/.test(html), '0 wali class (VC5) label par nahi');
+  assert.match(html, /<small>PINCODE<\/small><b>302015<\/b>/);
+  assert.match(html, /<b>DELIVER TO<\/b>/);
+  assert.doesNotMatch(html, /#aaa111|lh-id/, 'request number label par nahi');
+  assert.match(html, /<span class="k">Agent<\/span><span class="c">:<\/span><span class="v"><span class="to-agent">Agent X \+1/, 'purani multi-agent request — employee ke address par, agents line');
+  assert.match(html, /<td class="nm">VC4<\/td><td class="nm">VC7<\/td><\/tr><tr><th>QTY<\/th><td class="q">14<\/td><td class="q">2<\/td>/);
+  assert.match(html, /<b>16<\/b><small>TAGS<\/small>/);
+  assert.match(html, /column-count: 2/, 'auto height — labels packed in 2 columns, no fixed height');
   assert.match(html, /<b>Apna Payment Pvt Ltd<\/b>/);
   assert.doesNotMatch(html, /Plot 12, RIICO|Req #/); // sender: sirf naam
   assert.ok(html.includes('font-size: 12pt'));
   assert.ok(html.includes('@page { size: A4'));
-  for (const n of [4, 5, 6]) assert.ok(html.includes(`data-rows="${n}"`), `per page ${n * 2} button`);
   assert.ok(html.includes('data-sz="14"'));
   assert.ok(html.includes('🖨️ Print') && html.includes('id="pdfbtn"') && html.includes('Download PDF'), 'print + direct PDF buttons');
   assert.ok(!/<script>/.test(html), 'inline script CSP se block hota hai — buttons opener se bind');
@@ -415,5 +420,19 @@ test('📍 Agents Address label — addressOnly: TO/FROM hi, item / FASTags qty 
   const html = TR.labelsHtml([r], {});
   assert.equal(count(html, /class="lbl"/g), 1);
   assert.match(html, /Ravi Kumar/); assert.match(html, /110045/);
-  assert.doesNotMatch(html, /class="cls"/); assert.doesNotMatch(html, /class="to-item-name"/);
+  assert.doesNotMatch(html, /class="it"/); assert.doesNotMatch(html, /class="tot"/);
+});
+
+test('🏷️ label v3 — material items, biometric device name (no serial), mixed request', () => {
+  const base = { id: 'tagreq_mat1', at: '2026-12-12T05:00:00.000Z', status: 'approved', agent: { name: 'Irfan Ahmed', mobile: '9797611606', address: 'Champa, Batote', pincode: '182143' }, rows: [] };
+  const mat = TR.labelsHtml([{ ...base, itemName: 'Matarial', matUnits: [{ item: 'Umbrella', qty: 2 }, { item: 'Bag', qty: 1 }] }], {});
+  assert.match(mat, /<th>ITEM<\/th><td class="nm">Umbrella<\/td><td class="nm">Bag<\/td><\/tr><tr><th>QTY<\/th><td class="q">2<\/td><td class="q">1<\/td>/);
+  assert.match(mat, /<b>3<\/b><small>PCS<\/small>/); assert.match(mat, /MATERIAL/);
+  const old = TR.labelsHtml([{ ...base, itemName: 'Matarial', materialDescription: 'T-Shirt × 5, Gajibo × 1' }], {});
+  assert.match(old, /<td class="nm">T-Shirt<\/td><td class="nm">Gajibo<\/td>/, 'old request: materialDescription se item-wise');
+  const bio = TR.labelsHtml([{ ...base, itemName: 'Biomatric Device', bioUnits: [{ device: 'Mantra L1', serial: 'SN-77' }, { device: 'Mantra L1', serial: 'SN-78' }] }], {});
+  assert.match(bio, /<th>DEVICE NAME<\/th><td class="nm">Mantra L1<\/td><\/tr><tr><th>QTY<\/th><td class="q">2<\/td>/);
+  assert.doesNotMatch(bio, /SN-77/, 'serial number label par nahi');
+  const mix = TR.labelsHtml([{ ...base, itemName: 'FASTag + Matarial', rows: [{ cls: 'VC4', requested: 10, approved: 10 }], matUnits: [{ item: 'Banner', qty: 1 }] }], {});
+  assert.match(mix, /<td class="nm">FASTag VC4<\/td><td class="nm">Banner<\/td>/);
 });

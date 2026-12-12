@@ -55,17 +55,16 @@ test('👥 TL naam — class-wise stock / last / MTD (VC4 · VC20 · VC5+) + �
   assert.match(panel, /tr-tl-panel/, 'TL panel render hua');
   // v3.52 — boxes me har number ek hi baar: stock 14 sirf stock-box + table-total me, purane 🚗/🚚 KPI cells nahi
   assert.ok(panel.includes('tr-boxes') && !panel.includes('tr-tl-kpis'), 'unified box strip, purane duplicate KPI cells nahi');
-  assert.ok(/📦 Stock · TL total<\/small><b>14<\/b><em>VC4 4 · VC20 8 · VC5\+ 2/.test(panel), 'stock box = total + class mix');
+  assert.ok(/📦 Stock · TL total<\/small><b>14<\/b><em>VC4\/VC20 12 · VC5\+ 2/.test(panel), 'stock box = total + class mix (VC4/VC20 one figure, v852)');
   assert.ok(panel.includes('🎯 Suggested qty') && panel.includes('🚦 Priority'), 'suggested + priority boxes');
   assert.ok(!/tr-class-tbl/.test(panel), 'class-wise table hata di');
 
   const rows = TR._test.classBreakdownRows(rec);
   const by = (k) => rows.find(([label]) => label === k)[1];
-  assert.deepEqual([by('VC4').stock, by('VC4').last, by('VC4').cur], [4, 60, 40], 'VC4 apni row');
-  assert.deepEqual([by('VC20').stock, by('VC20').last, by('VC20').cur], [8, 30, 60], 'VC20 = core − VC4');
+  assert.deepEqual([by('VC4/VC20').stock, by('VC4/VC20').last, by('VC4/VC20').cur], [12, 90, 100], 'VC4/VC20 one row (v852)');
   assert.deepEqual([by('VC5+').stock, by('VC5+').last, by('VC5+').cur], [2, 10, 4], 'VC5+ = comm group');
   assert.deepEqual([by('Total').stock, by('Total').last, by('Total').cur], [14, 100, 104], 'Total = core + comm');
-  for (const k of ['VC4', 'VC20', 'VC5+', 'Total']) {
+  for (const k of ['VC4/VC20', 'VC5+', 'Total']) {
     assert.ok(Number.isFinite(by(k).net) && Number.isFinite(by(k).gross), `${k}: dono suggested numbers`);
     assert.ok(by(k).gross >= by(k).net, `${k}: w/o stock >= after stock`);
   }
@@ -83,7 +82,7 @@ test('🚚 courier — form payload, label (print) aur admin row me dropdown', (
     total: 5
   };
   const html = TR.labelsHtml([req], { size: 12, rows: 4 });
-  assert.match(html, /🚚 Courier: <b>DTDC<\/b>/, 'label par courier chip');
+  assert.match(html, /Courier: <b>DTDC<\/b>/, 'label par courier');
   assert.ok(TR.labelText(TR._test.labelItem(req)).includes('🚚 Courier: DTDC'), 'plain text label me courier');
   assert.ok(TR.labelText(TR._test.labelItem({ ...req, itemName: 'Matarial' })).includes('Item Name: Material'), 'Item Name plain text label');
 

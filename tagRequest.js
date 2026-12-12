@@ -853,8 +853,34 @@ FF.pages = FF.pages || {};
       agents: agents.length, forTl: !!(r.agent && r.agent.kind === 'tl'), tl: (r.agent && r.agent.tl) || (rows[0] && rows[0].tl !== '—' ? rows[0].tl : '') || '',
       courier: clean(r.courier || ''),         // 🚚 label par courier ka naam
       itemName: r.addressOnly ? '' : itemLabel(r.itemName),  // 📦 printed item(s)
-      addressOnly: !!r.addressOnly   // 📍 Agents Address labels: sirf TO/FROM — item/qty line nahi
+      addressOnly: !!r.addressOnly,  // 📍 Agents Address labels: sirf TO/FROM — item/qty line nahi
+      ...labelLines(r, classes)      // 🏷️ v3.125.854 — item-wise naam + qty (FASTag class · material · device)
     };
+  }
+  /** 🏷️ v3.125.854 — label ki ITEM NAME / QTY table: FASTag classes, material units, biometric devices. */
+  function labelLines(r, classes) {
+    if (r.addressOnly) return { lines: [], unit: '', kind: 'ADDRESS', serials: '' };
+    const lines = [];
+    const names = itemList(r.itemName || 'FASTag');
+    if (names.includes('FASTag') || !names.length) classes.forEach((c) => lines.push({ name: names.length > 1 ? `FASTag ${c.cls}` : String(c.cls), qty: num(c.qty), tag: true }));
+    if (names.includes('Matarial')) {
+      const mu = (Array.isArray(r.matUnits) ? r.matUnits : []).map((u) => ({ name: clean(u.item || u.k || ''), qty: num(u.qty || u.n) })).filter((u) => u.name && u.qty > 0);
+      if (mu.length) mu.forEach((u) => lines.push(u));
+      else if (r.materialDescription) String(r.materialDescription).split(/[,;]\s*/).forEach((part) => { const m = part.match(/^(.*?)\s*[×x*]\s*(\d+)\s*$/i); const nm = clean(m ? m[1] : part); if (nm) lines.push({ name: nm, qty: m ? num(m[2]) : 1 }); });
+      else lines.push({ name: 'Material', qty: num(r.matQty) || 1 });
+    }
+    let serials = '';
+    if (names.includes('Biomatric Device')) {
+      const bu = (Array.isArray(r.bioUnits) ? r.bioUnits : []).filter(Boolean);
+      const by = new Map();
+      bu.forEach((u) => { const d = clean(u.device || '') || clean(r.deviceName || '') || 'Biometric Device'; by.set(d, (by.get(d) || 0) + 1); });
+      if (by.size) by.forEach((n, d) => lines.push({ name: d, qty: n }));
+      else lines.push({ name: clean(r.deviceName || '') || 'Biometric Device', qty: num(r.bioQty) || 1 });
+      serials = clean(bu.map((u) => u.serial).filter(Boolean).join(', ') || r.serialNumber || '');
+    }
+    const onlyTags = lines.length && lines.every((l) => l.tag);
+    const kind = names.length ? names.map((n) => (ITEM_LABEL[n] || n)).join(' + ') : 'FASTag';
+    return { lines, unit: onlyTags ? 'tags' : 'pcs', kind, serials };
   }
   /** Label par agent / TL ka reference line (dispatch name alag ho ya purani employee request ho tab). */
   function agentRef(it) {
@@ -907,31 +933,39 @@ FF.pages = FF.pages || {};
   }
   /** Poora printable HTML — har item ka EK label (dobara repeat nahi).
    *  TO (Receiver) UPAR aur FROM (Sender) NEECHE · Structured professional format + Colorful Label option. */
+  // 🏷️ v3.125.854 — label v3 (mockup "Option B"): DELIVER TO band · aligned Name/Mob/Address · PINCODE + total box ·
+  //    horizontal item table (FASTAG CLASS / DEVICE NAME / ITEM + QTY) · auto height (no empty space, labels packed in 2 columns)
+  const LABEL_TONE = { 'FASTag': '#1d4ed8', 'Material': '#c2410c', 'Biometric Device': '#047857' };
+  const labelTone = (it) => LABEL_TONE[String(it.kind || '').split(' + ')[0]] || '#0b1d4a';
+  const lineHead = (it) => { const k = String(it.kind || ''); return /^FASTag$/.test(k) ? 'FASTAG CLASS' : /^Biometric Device$/.test(k) ? 'DEVICE NAME' : 'ITEM'; };
+  const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+  /** Poora printable HTML — har item ka EK label (dobara repeat nahi). */
   function labelsHtml(items, opts) {
     const o = opts || {};
     const list = (Array.isArray(items) ? items : []).filter(Boolean);
     const f = dispatchFrom();
     const pt = [9, 10.5, 12, 14].includes(Number(o.size)) ? Number(o.size) : 10.5;
-    const rowsPerPage = [3, 4, 5, 6].includes(Number(o.rows)) ? Number(o.rows) : 5;
     const colorful = o.colorful !== false;
     const fontKey = labelFont(o.font);
     const fo = fontOrigin();
-    const hOf = (n) => ((283 - (n - 1) * 2.5) / n).toFixed(1); // label height (mm)
-    // 🏷️ v3.125.845 — new label (same as the Admin inbox mockup): navy head band · DELIVER TO · big PIN + class chips · courier / FROM foot
-    const pill = (c) => { const k = String(c.cls || '').toUpperCase(); const tone = k === 'VC4' ? 'p4' : (k === 'VC5' || k === 'VC20') ? 'p5' : 'pc'; return `<span class="pl ${tone}">${esc(c.cls)} × ${fmt(c.qty)}</span>`; };
     const cells = list.map((it) => {
       const t = it.to || {};
-      const cls = it.classes.length ? it.classes.map(pill).join(' · ') : '—';
-      const agentLine = agentRef(it) ? `<div class="to-agent">${esc(agentRef(it))}</div>` : '';
-      const itemNameChip = it.addressOnly ? '' : `<div class="to-item-name">📦 Items: <b>${esc(it.itemName || 'FASTag')}</b></div>`;
-      const showCls = !it.addressOnly && (it.classes.length || !it.itemName || /FASTag/.test(it.itemName));
-      const head = `${esc(f.name)}${it.addressOnly ? '' : ` · ${esc(it.itemName || 'FASTag')}`}`;
-      return `<div class="lbl"><div class="lh"><b>${head}</b><span class="lh-id">#${esc(it.no || '')}</span></div>`
-        + `<div class="to"><div class="k">DELIVER TO</div><b class="to-name">${esc(t.name || '')}</b>${t.mobile ? `<div class="to-mob">☏ ${esc(t.mobile)}</div>` : ''}${t.address ? `<div class="to-addr">${esc(t.address)}</div>` : ''}${agentLine}${it.addressOnly || /FASTag/.test(it.itemName || 'FASTag') ? '' : itemNameChip}</div>`
-        + `<div class="mid">${t.pincode ? `<div class="to-pin">${esc(t.pincode)}</div>` : '<div></div>'}${showCls ? `<div class="cls">${cls} = <b>${fmt(it.total)} tags</b></div>` : ''}</div>`
-        + `<div class="lf"><span class="to-courier">🚚 ${it.courier ? `Courier: <b>${esc(it.courier)}</b>` : 'Courier: —'}</span><span class="lf-from">From: <b>${esc(f.name)}</b>${it.day ? ` · ${esc(it.day)}` : ''}</span></div></div>`;
+      const tone = labelTone(it);
+      const kv = [['Name', `<b class="to-name">${esc(t.name || '—')}</b>`]];
+      if (t.mobile) kv.push(['Mob', `<b class="to-mob">${esc(t.mobile)}</b>`]);
+      if (t.address) kv.push(['Address', `<span class="to-addr">${esc(t.address)}</span>`]);
+      const aref = agentRef(it);
+      if (aref) { const i = aref.indexOf(':'); kv.push([aref.slice(0, i), `<span class="to-agent">${esc(aref.slice(i + 1).trim())}</span>`]); }
+      const kvHtml = kv.map(([k, v]) => `<span class="k">${esc(k)}</span><span class="c">:</span><span class="v">${v}</span>`).join('');
+      const lines = it.addressOnly ? [] : (it.lines || []);
+      const total = lines.reduce((a, l) => a + num(l.qty), 0);
+      const table = lines.length ? chunk(lines, 6).map((part) => `<table class="it"><tr><th>${lineHead(it)}</th>${part.map((l) => `<td class="nm">${esc(l.name)}</td>`).join('')}</tr><tr><th>QTY</th>${part.map((l) => `<td class="q">${fmt(l.qty)}</td>`).join('')}</tr></table>`).join('') : '';
+      const side = `<div class="side">${t.pincode ? `<div class="pin"><small>PINCODE</small><b>${esc(t.pincode)}</b></div>` : ''}${lines.length ? `<div class="tot"><b>${fmt(total)}</b><small>${esc(String(it.unit || 'tags').toUpperCase())}</small></div>` : ''}</div>`;
+      return `<div class="lbl" style="--tone:${tone}"><div class="lh"><b>DELIVER TO</b><span>${esc(String(it.addressOnly ? 'Address' : (it.kind || 'FASTag')).toUpperCase())}${it.day ? ` · ${esc(it.day)}` : ''}</span></div>`
+        + `<div class="lb"><div class="kv">${kvHtml}</div>${side}</div>${table}`
+        + `<div class="lf"><span class="lf-from">From: <b>${esc(f.name)}</b></span><span class="to-courier">${it.courier ? `Courier: <b>${esc(it.courier)}</b>` : 'Courier: ____________'}</span></div></div>`;
     }).join('');
-    const totalTags = list.reduce((s, it) => s + num(it.total), 0);
+    const totalTags = list.reduce((s0, it) => s0 + num(it.total), 0);
     return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Dispatch labels · ${list.length}</title>
@@ -953,35 +987,33 @@ body { font-family: "Inter", Arial, "Segoe UI", sans-serif; color: #0f172a; marg
 .bar .grp button:first-of-type { border-radius: 6px 0 0 6px; }
 .bar .grp button:last-of-type { border-radius: 0 6px 6px 0; }
 .bar button.on { background: #2563eb; color: #fff; border-color: #2563eb; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; padding: 2mm 4mm; background: #fff; }
-.lbl { border: 1.6px solid #0f172a; border-radius: 2.4mm; height: ${hOf(rowsPerPage)}mm; overflow: hidden; page-break-inside: avoid; break-inside: avoid; font-size: ${pt}pt; line-height: 1.25; display: flex; flex-direction: column; background: #fff; }
-.lh { display: flex; justify-content: space-between; align-items: center; gap: 2mm; padding: 1.2mm 2.8mm; border-bottom: 1.4px solid #0f172a; font-size: 76%; letter-spacing: .2px; }
-.lh b { font-weight: 900; text-transform: uppercase; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.lh-id { font-family: monospace; font-weight: 800; }
-.to { flex: 1; min-height: 0; overflow: hidden; padding: 1.2mm 2.8mm 0.4mm; }
-.k { font-size: 64%; font-weight: 900; color: #475569; letter-spacing: .5px; }
-.to-name { display: block; font-size: 128%; font-weight: 900; color: #0f172a; overflow-wrap: anywhere; }
-.to-mob { font-weight: 800; margin-top: 0.3mm; font-size: 98%; }
-.to-addr { margin-top: 0.3mm; font-size: 90%; color: #1e293b; line-height: 1.22; overflow-wrap: anywhere; word-break: break-word; }
-.to-agent { font-size: 78%; font-weight: 700; margin-top: 0.4mm; color: #334155; }
-.to-item-name { font-size: 82%; font-weight: 700; margin-top: 0.4mm; }
-.mid { display: flex; align-items: flex-end; justify-content: space-between; gap: 2mm; padding: 0 2.8mm 1mm; }
-.to-pin { font-size: 190%; font-weight: 900; letter-spacing: 1.2px; line-height: 1; color: #0f172a; }
-.cls { font-size: 78%; font-weight: 700; text-align: right; line-height: 1.6; }
-.cls b { font-size: 118%; font-weight: 900; white-space: nowrap; }
-.pl { display: inline-block; border: 1px solid #0f172a; border-radius: 99px; padding: 0 1.6mm; font-weight: 800; white-space: nowrap; }
-.lf { display: flex; justify-content: space-between; gap: 2mm; border-top: 1.2px dashed #64748b; padding: 0.9mm 2.8mm; font-size: 70%; color: #334155; }
+.grid { column-count: 2; column-gap: 2.5mm; padding: 2mm 4mm; background: #fff; }
+.lbl { --tone: #0b1d4a; break-inside: avoid; page-break-inside: avoid; display: block; margin: 0 0 2.5mm; border: 1.3px solid #0f172a; border-radius: 1.6mm; overflow: hidden; background: #fff; font-size: ${pt}pt; line-height: 1.3; }
+.lh { display: flex; justify-content: space-between; align-items: center; gap: 2mm; padding: 0.8mm 2.4mm; background: #0f172a; color: #fff; font-size: 74%; font-weight: 700; letter-spacing: .4px; }
+.lh b { font-size: 118%; letter-spacing: 1.4px; font-weight: 900; }
+body.colorful .lh { background: var(--tone); }
+.lb { display: flex; gap: 2mm; padding: 1.4mm 2.4mm 1.2mm; }
+.kv { flex: 1; min-width: 0; display: grid; grid-template-columns: max-content 1.2mm minmax(0, 1fr); column-gap: 1mm; row-gap: 0.3mm; align-items: baseline; }
+.kv .k { font-size: 72%; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: .3px; }
+.kv .c { font-size: 80%; color: #64748b; }
+.to-name { font-size: 122%; font-weight: 900; overflow-wrap: anywhere; }
+.to-mob { font-size: 108%; font-weight: 800; letter-spacing: .3px; }
+.to-addr { font-size: 92%; color: #1e293b; overflow-wrap: anywhere; word-break: break-word; }
+.to-agent { font-size: 86%; font-weight: 700; color: #334155; }
+.side { flex: none; width: 19mm; display: flex; flex-direction: column; gap: 1mm; }
+.pin { border: 1.3px solid #0f172a; border-radius: 1mm; text-align: center; padding: 0.4mm 0; }
+.pin small, .tot small { display: block; font-size: 58%; font-weight: 800; color: #475569; letter-spacing: .4px; }
+.pin b { display: block; font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 118%; font-weight: 800; letter-spacing: .4px; }
+.tot { background: #f1f5f9; border-radius: 1mm; text-align: center; padding: 0.4mm 0; }
+.tot b { display: block; font-size: 128%; font-weight: 900; line-height: 1.1; color: #0f172a; }
+body.colorful .tot b { color: var(--tone); }
+.it { border-collapse: collapse; width: calc(100% - 4.8mm); margin: 0 2.4mm 1.4mm; }
+.it th, .it td { border: 1px solid #cbd5e1; padding: 0.3mm 1mm; text-align: center; }
+.it th { width: 1%; white-space: nowrap; text-align: left; font-size: 64%; font-weight: 800; color: #475569; background: #f1f5f9; letter-spacing: .3px; }
+.it td.nm { font-size: 80%; font-weight: 600; background: #f8fafc; overflow-wrap: anywhere; }
+.it td.q { font-size: 104%; font-weight: 900; }
+.lf { display: flex; justify-content: space-between; gap: 2mm; border-top: 1px dashed #94a3b8; padding: 0.6mm 2.4mm; font-size: 66%; color: #475569; }
 .lf b { color: #0f172a; }
-.lf-from { text-align: right; }
-/* 🎨 Colorful: navy band + class colours (VC4 teal · VC5/VC20 blue · VC6+ orange) */
-body.colorful .lbl { border-color: #0b1d4a; }
-body.colorful .lh { background: #0b1d4a; color: #fff; border-bottom: 0; }
-body.colorful .k { color: #64748b; }
-body.colorful .to-name { color: #0b1d4a; }
-body.colorful .pl.p4 { background: #ccfbf1; color: #115e59; border-color: #5eead4; }
-body.colorful .pl.p5 { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
-body.colorful .pl.pc { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
-body.colorful .lf { background: #f8fafc; }
 .empty { padding: 30px; text-align: center; color: #666; }
 @media print { .bar { display: none; } body { margin: 0; background: #fff; } .grid { padding: 0; } }
 </style></head><body class="${colorful ? 'colorful' : ''}">
@@ -991,110 +1023,120 @@ body.colorful .lf { background: #f8fafc; }
   <span>Style: <span class="grp"><button class="th ${colorful ? 'on' : ''}" data-colorful="1">🎨 Colorful Label</button><button class="th ${!colorful ? 'on' : ''}" data-colorful="0">🖨️ Standard B&W</button></span></span>
   <span>Font: <span class="grp">${Object.entries(LABEL_FONTS).map(([k, v]) => `<button class="ft ${k === fontKey ? 'on' : ''}" data-font="${k}" style="font-family:${esc(v.css)}">${esc(v.label)}</button>`).join('')}</span></span>
   <span>Text size: <span class="grp"><button class="sz" data-sz="9">A−</button><button class="sz" data-sz="10.5">A</button><button class="sz" data-sz="12">A+</button><button class="sz" data-sz="14">A++</button></span></span>
-  <span>Per page: <span class="grp"><button class="rp" data-rows="4">8</button><button class="rp" data-rows="5">10</button><button class="rp" data-rows="6">12</button></span></span>
-  <span style="color:#666;font-size:12px">📬 TO (Receiver) on top · 📤 FROM (Sender) below · long addresses shrink automatically so nothing is cut · 📄 Download PDF = PDF file.</span></div>
+  <span style="color:#666;font-size:12px">📏 Each label is only as tall as its text — no empty space, labels packed 2 per row · 📄 Download PDF = PDF file.</span></div>
 <div class="grid">${cells || '<div class="empty">No request selected.</div>'}</div>
 </body></html>`;
   }
-  /** 📄 Labels → PDF (direct download) — TO (Receiver) UPAR · Class qty · FROM (Sender) NEECHE + Colorful option. */
+  /** 📄 Labels → PDF (direct download) — same v3 label; auto height, packed into 2 columns (shortest column first). */
   function labelsPdf(items, opts) {
     const o = opts || {};
     const list = (Array.isArray(items) ? items : []).filter(Boolean);
     if (!FF.pdf || !list.length) return null;
     const f = dispatchFrom();
-    const pt = [9, 10.5, 12, 14].includes(Number(o.size)) ? Number(o.size) : 10.5;
-    const rowsPerPage = [3, 4, 5, 6].includes(Number(o.rows)) ? Number(o.rows) : 5;
+    const ps = [9, 10.5, 12, 14].includes(Number(o.size)) ? Number(o.size) : 10.5;
     const colorful = o.colorful !== false;
     const MMPT = 25.4 / 72;
     const W = 210, H = 297, MG = 6, GAP = 2.5;
-    const lw = (W - 2 * MG - GAP) / 2, lh = (283 - (rowsPerPage - 1) * 2.5) / rowsPerPage;
-    const perPage = rowsPerPage * 2;
+    const lw = (W - 2 * MG - GAP) / 2;
     const FONT = labelFont(o.font) === 'inter' ? FF.pdf.FONT : LABEL_FONTS[labelFont(o.font)].css;
-    const canvases = [];
-    for (let start = 0; start < list.length; start += perPage) {
-      const pg = FF.pdf.page(W, H);
+    const MONO = 'ui-monospace, Menlo, Consolas, monospace';
+    const em = (pct) => ps * MMPT * pct;       // font size (mm)
+    // draw (or measure, when ctx is null-ish dry) one label at x0,y0 → returns its height (mm)
+    const drawOne = (pg, it, x0, y0, hKnown, dry) => {
       const { ctx, px } = pg;
-      list.slice(start, start + perPage).forEach((it, n) => {
-        const col = n % 2, rowI = Math.floor(n / 2);
-        const x0 = MG + col * (lw + GAP), y0 = MG + rowI * (lh + GAP);
-        const t = it.to || {};
-        // 📐 v231 — auto-fit: lamba address ho to poora label (text) chhota hota hai jab tak sab andar na aa jaye; kuch kat-ta nahi
-        const drawLabel = (scale, dry) => {
-        const ps = pt * scale;
-        const fnt = (pct, w) => { ctx.font = `${w || 400} ${px(ps * MMPT * pct)}px ${FONT}`; };
-        const line = (xa, ya, xb, dash, colStr) => { if (dry) return; ctx.save(); ctx.strokeStyle = colStr || (dash ? '#64748b' : '#111'); ctx.lineWidth = px(0.28); ctx.setLineDash(dash ? [px(0.8), px(0.8)] : []); ctx.beginPath(); ctx.moveTo(px(xa), px(ya)); ctx.lineTo(px(xb), px(ya)); ctx.stroke(); ctx.restore(); };
-        const fillText = (str, xx, yy) => { if (!dry) ctx.fillText(str, xx, yy); };
-        // 🏷️ v3.125.845 — same layout as the print label: head band · DELIVER TO · PIN + classes · courier / FROM foot
-        const navy = '#0b1d4a';
-        const HB = 5.4;                                  // head band height (mm)
-        if (!dry) {
-          ctx.save();
-          ctx.fillStyle = '#ffffff'; ctx.fillRect(px(x0), px(y0), px(lw), px(lh));
-          if (colorful) { ctx.fillStyle = navy; ctx.fillRect(px(x0), px(y0), px(lw), px(HB)); }
-          ctx.strokeStyle = colorful ? navy : '#0f172a'; ctx.lineWidth = px(0.45);
-          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px(x0), px(y0), px(lw), px(lh), px(2)); else ctx.rect(px(x0), px(y0), px(lw), px(lh)); ctx.stroke();
-          ctx.restore();
-          if (!colorful) line(x0, y0 + HB, x0 + lw, false);
-        }
-        const ix = x0 + 2.8, iw = lw - 5.6;
-        // head: "FROM NAME · ITEM"  ……  #no
-        fnt(0.74, 900); ctx.fillStyle = colorful ? '#ffffff' : '#0f172a';
-        const idTxt = `#${it.no || ''}`;
-        const idW = ctx.measureText(idTxt).width / px(1);
-        let headTxt = `${f.name}${it.addressOnly ? '' : ` · ${it.itemName || 'FASTag'}`}`.toUpperCase();
-        while (headTxt.length > 4 && ctx.measureText(headTxt).width / px(1) > iw - idW - 3) headTxt = headTxt.slice(0, -2);
-        fillText(headTxt, px(ix), px(y0 + 3.7));
-        if (!dry) { ctx.save(); ctx.textAlign = 'right'; ctx.fillText(idTxt, px(ix + iw), px(y0 + 3.7)); ctx.restore(); }
-
-        let y = y0 + HB + 0.6;
-        const text = (str, pct, w, color, gapAfter) => {
-          fnt(pct, w); ctx.fillStyle = color || '#0f172a';
-          const lines = FF.pdf.wrap(ctx, str, px(iw));
-          const step = ps * MMPT * pct * 1.24;
-          lines.forEach((l) => { y += step; fillText(l, px(ix), px(y - step * 0.2)); });
-          y += gapAfter || 0;
-        };
-        text('DELIVER TO', 0.6, 900, '#64748b', 0.1);
-        text(t.name || '—', 1.25, 900, colorful ? navy : '#0f172a', 0.2);
-        if (t.mobile) text(`Mob: ${t.mobile}`, 0.95, 800, '#0f172a', 0.1);
-        if (t.address) text(t.address, 0.86, 500, '#1e293b', 0.1);
-        const aref = agentRef(it);
-        if (aref) text(aref, 0.74, 600, '#334155', 0.1);
-        if (!it.addressOnly && it.itemName && !/FASTag/.test(it.itemName)) text(`Items: ${it.itemName}`, 0.8, 700, '#0f172a', 0.1);
-        const topEnd = y;
-
-        // bottom block: PIN (left, big) + classes (right) · dashed line · courier / from
-        const showCls = !it.addressOnly && (it.classes.length || !it.itemName || /FASTag/.test(it.itemName));
-        const clsTxt = showCls ? `${it.classes.length ? it.classes.map((c) => `${c.cls} × ${fmt(c.qty)}`).join(' · ') : '—'} = ${fmt(it.total)} tags` : '';
-        const pinH = t.pincode ? ps * MMPT * 1.9 : 0;
-        fnt(0.76, 800);
-        const pinW = t.pincode ? (() => { fnt(1.9, 900); const w = ctx.measureText(String(t.pincode)).width / px(1); fnt(0.76, 800); return w; })() : 0;
-        const clsLines = clsTxt ? FF.pdf.wrap(ctx, clsTxt, px(Math.max(20, iw - pinW - 3))).slice(0, 3) : [];
-        const sCls = ps * MMPT * 0.76 * 1.3;
-        const midH = Math.max(pinH, clsLines.length * sCls) + 1.8;
-        const footH = ps * MMPT * 0.7 * 1.3 + 1.6;
-        const bottomH = midH + footH;
-        let yb = Math.max(y + 0.6, y0 + lh - bottomH);
-        const midBase = yb + midH - 1.6;
-        if (t.pincode) { fnt(1.9, 900); ctx.fillStyle = '#0f172a'; fillText(String(t.pincode), px(ix), px(midBase)); }
-        if (clsLines.length) {
-          fnt(0.76, 800); ctx.fillStyle = colorful ? '#115e59' : '#0f172a';
-          if (!dry) { ctx.save(); ctx.textAlign = 'right'; clsLines.forEach((l, i) => { ctx.fillText(l, px(ix + iw), px(midBase - (clsLines.length - 1 - i) * sCls)); }); ctx.restore(); }
-        }
-        yb += midH;
-        line(x0 + 0.6, yb, x0 + lw - 0.6, true, '#64748b');
-        const footBase = yb + footH - 1.0;
-        fnt(0.7, 800); ctx.fillStyle = '#0f172a';
-        fillText(`Courier: ${it.courier || '—'}`, px(ix), px(footBase));
-        if (!dry) { ctx.save(); ctx.textAlign = 'right'; ctx.fillStyle = '#334155'; ctx.fillText(`From: ${f.name}${it.day ? ` · ${it.day}` : ''}`, px(ix + iw), px(footBase)); ctx.restore(); }
-        return { fits: topEnd + 0.6 + bottomH <= y0 + lh + 0.2 };
-        };
-        let scale = 1;
-        while (scale > 0.55 && !drawLabel(scale, true).fits) scale -= 0.05;
-        drawLabel(scale, false);
+      const fnt = (pct, w, fam) => { ctx.font = `${w || 400} ${px(em(pct))}px ${fam || FONT}`; };
+      const put = (str, x, y, align) => { if (dry) return; ctx.save(); if (align) ctx.textAlign = align; ctx.fillText(str, px(x), px(y)); ctx.restore(); };
+      const t = it.to || {};
+      const tone = colorful ? labelTone(it) : '#0f172a';
+      const PADX = 2.4, ix = x0 + PADX, iw = lw - 2 * PADX;
+      if (!dry && hKnown) {
+        ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(px(x0), px(y0), px(lw), px(hKnown));
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = px(0.35); ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px(x0), px(y0), px(lw), px(hKnown), px(1.6)); else ctx.rect(px(x0), px(y0), px(lw), px(hKnown));
+        ctx.stroke(); ctx.restore();
+      }
+      // head band
+      const HB = em(0.9) * 1.55 + 0.6;
+      if (!dry) { ctx.save(); ctx.fillStyle = tone; ctx.fillRect(px(x0 + 0.2), px(y0 + 0.2), px(lw - 0.4), px(HB)); ctx.restore(); }
+      ctx.fillStyle = '#fff'; fnt(0.88, 900); put('DELIVER TO', ix, y0 + HB * 0.72);
+      fnt(0.74, 700); put(`${String(it.addressOnly ? 'Address' : (it.kind || 'FASTag')).toUpperCase()}${it.day ? ` · ${it.day}` : ''}`, ix + iw, y0 + HB * 0.72, 'right');
+      // side boxes (pincode + total)
+      const lines = it.addressOnly ? [] : (it.lines || []);
+      const total = lines.reduce((a, l) => a + num(l.qty), 0);
+      const SW = 19, top = y0 + HB + 1.4;
+      let sy = top;
+      if (t.pincode) {
+        const bh = em(0.58) * 1.3 + em(1.18) * 1.25 + 0.8;
+        if (!dry) { ctx.save(); ctx.strokeStyle = '#0f172a'; ctx.lineWidth = px(0.35); ctx.strokeRect(px(ix + iw - SW), px(sy), px(SW), px(bh)); ctx.restore(); }
+        ctx.fillStyle = '#475569'; fnt(0.58, 800); put('PINCODE', ix + iw - SW / 2, sy + em(0.58) * 1.2, 'center');
+        ctx.fillStyle = '#0f172a'; fnt(1.18, 800, MONO); put(String(t.pincode), ix + iw - SW / 2, sy + bh - 0.9, 'center');
+        sy += bh + 1;
+      }
+      if (lines.length) {
+        const bh = em(1.28) * 1.1 + em(0.58) * 1.3 + 0.8;
+        if (!dry) { ctx.save(); ctx.fillStyle = '#f1f5f9'; ctx.fillRect(px(ix + iw - SW), px(sy), px(SW), px(bh)); ctx.restore(); }
+        ctx.fillStyle = tone; fnt(1.28, 900); put(fmt(total), ix + iw - SW / 2, sy + em(1.28) * 1.0 + 0.2, 'center');
+        ctx.fillStyle = '#475569'; fnt(0.58, 800); put(String(it.unit || 'tags').toUpperCase(), ix + iw - SW / 2, sy + bh - 0.6, 'center');
+        sy += bh;
+      }
+      // key : value rows
+      const kv = [['NAME', t.name || '—', 1.22, 900], ...(t.mobile ? [['MOB', t.mobile, 1.08, 800]] : []), ...(t.address ? [['ADDRESS', t.address, 0.92, 400]] : [])];
+      const aref = agentRef(it);
+      if (aref) { const i = aref.indexOf(':'); kv.push([aref.slice(0, i).toUpperCase(), aref.slice(i + 1).trim(), 0.86, 700]); }
+      fnt(0.72, 800); const kW = Math.max(...kv.map(([k]) => ctx.measureText(k).width / px(1))) + 1;
+      const vx = ix + kW + 2.2, vw = Math.max(15, iw - SW - 2 - kW - 2.2);
+      let y = top;
+      kv.forEach(([k, v, pct, w]) => {
+        fnt(pct, w); const ls = FF.pdf.wrap(ctx, String(v), px(vw)); const step = em(pct) * 1.28;
+        const base = y + step * 0.8;
+        ctx.fillStyle = '#475569'; fnt(0.72, 800); put(k, ix, base); ctx.fillStyle = '#64748b'; fnt(0.8, 400); put(':', ix + kW + 0.4, base);
+        ctx.fillStyle = '#0f172a'; fnt(pct, w); ls.forEach((l, i) => put(l, vx, base + i * step));
+        y += ls.length * step + 0.3;
       });
-      canvases.push(pg.canvas);
-    }
+      y = Math.max(y, sy) + 1.2;
+      // horizontal item table (6 per block)
+      if (lines.length) {
+        const rh1 = em(0.8) * 1.45, rh2 = em(1.04) * 1.45;
+        fnt(0.64, 800); const head = lineHead(it); const hw = ctx.measureText(head).width / px(1) + 2;
+        chunk(lines, 6).forEach((part) => {
+          const cw = (iw - hw) / part.length;
+          if (!dry) {
+            ctx.save(); ctx.fillStyle = '#f1f5f9'; ctx.fillRect(px(ix), px(y), px(hw), px(rh1 + rh2)); ctx.fillStyle = '#f8fafc'; ctx.fillRect(px(ix + hw), px(y), px(iw - hw), px(rh1));
+            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = px(0.25); ctx.strokeRect(px(ix), px(y), px(iw), px(rh1 + rh2));
+            ctx.beginPath(); ctx.moveTo(px(ix), px(y + rh1)); ctx.lineTo(px(ix + iw), px(y + rh1));
+            for (let i = 0; i <= part.length - 1; i++) { const xx = ix + hw + i * cw; ctx.moveTo(px(xx), px(y)); ctx.lineTo(px(xx), px(y + rh1 + rh2)); }
+            ctx.stroke(); ctx.restore();
+          }
+          ctx.fillStyle = '#475569'; fnt(0.64, 800); put(head, ix + 1, y + rh1 * 0.7); put('QTY', ix + 1, y + rh1 + rh2 * 0.7);
+          part.forEach((l, i) => {
+            const cx = ix + hw + i * cw + cw / 2;
+            fnt(0.8, 600); let nm = String(l.name); while (nm.length > 2 && ctx.measureText(nm).width / px(1) > cw - 1) nm = nm.slice(0, -1);
+            ctx.fillStyle = '#0f172a'; put(nm, cx, y + rh1 * 0.7, 'center');
+            fnt(1.04, 900); put(fmt(l.qty), cx, y + rh1 + rh2 * 0.72, 'center');
+          });
+          y += rh1 + rh2 + 0.6;
+        });
+        y += 0.6;
+      }
+      // foot
+      const fh = em(0.66) * 1.5 + 0.4;
+      if (!dry) { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = px(0.25); ctx.setLineDash([px(0.8), px(0.8)]); ctx.beginPath(); ctx.moveTo(px(x0 + 0.4), px(y)); ctx.lineTo(px(x0 + lw - 0.4), px(y)); ctx.stroke(); ctx.restore(); }
+      ctx.fillStyle = '#334155'; fnt(0.66, 700); put(`From: ${f.name}`, ix, y + fh * 0.72);
+      put(it.courier ? `Courier: ${it.courier}` : 'Courier: ____________', ix + iw, y + fh * 0.72, 'right');
+      return y + fh - y0;
+    };
+    const canvases = [];
+    let pg = null, col = [MG, MG];
+    const newPage = () => { pg = FF.pdf.page(W, H); canvases.push(pg.canvas); col = [MG, MG]; };
+    newPage();
+    list.forEach((it) => {
+      const h = drawOne(pg, it, 0, 0, 0, true);
+      let c = col[0] <= col[1] ? 0 : 1;
+      if (col[c] + h > H - MG && col[c] > MG) { const o2 = 1 - c; if (col[o2] + h <= H - MG) c = o2; else { newPage(); c = 0; } }
+      const x0 = MG + c * (lw + GAP), y0 = col[c];
+      drawOne(pg, it, x0, y0, h, false);
+      col[c] = y0 + h + GAP;
+    });
     return FF.pdf.build(canvases);
   }
   /** Chuni requests → PDF download (print popup ki zaroorat nahi). */
