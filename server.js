@@ -344,7 +344,7 @@ const DEFAULT_SETTINGS = {
     }
   },
   gvClassCch: { enabled: true, source: 'cch', groups: { VC4: [], VC20: [], VC5: [] } },
-  gvStockApiEverySec: 1800,   // 📦 GV stock (Tag Assignment API) kitni der me naya aaye: 300 / 600 / 900 / 1800 / 3600 sec (Settings → GV)
+  gvStockApiEverySec: 43200,   // 📦 GV stock (Tag Assignment API) refresh gap: 300 / 600 / 900 / 1800 / 3600 / 21600 / 43200 sec (Settings → GV) — v3.125.856: default 12 h
   gvLiveEverySec: 1800,   // 🟩 GV live (aaj ka) data GV API se kitni der me aaye (default 30 min): 60 / 120 / 300 / 600 / 900 / 1800 sec (Settings → GV)
   tvcGroups: [{ tvc: '4', cch: ['VC4', 'VC20'] }, { tvc: '5', cch: ['VC5', 'VC9'] }, { tvc: '6', cch: ['VC8', 'VC11'] }, { tvc: '7', cch: ['VC7', 'VC10'] }, { tvc: '12', cch: ['VC12', 'VC13', 'VC14'] }, { tvc: '16', cch: ['VC16', 'VC17'] }],   // v3.87 — TVC → CCH classes (Tag Request class grid)
   // v3.90 — GV agent / TL commission box (Master search + profile): sheet link, tab, columns sab Settings se badal sakte ho.
@@ -8517,7 +8517,7 @@ const dailyVer = new Map();           // `${sheetId}|${tab}` → { sig, changedA
 let dailyCheckRunning = null, forceRefreshAt = 0;
 // 📦 v3.125.706 — GV stock straight from the Tag Assignment API (every 5 min). New data → the Tag Assignment cached answers are
 // rebuilt at once from the API table; the stock index (which also re-reads FF StockDataa from Google) at most every 20 min.
-const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600];
+const GV_STOCK_API_ALLOWED = [300, 600, 900, 1800, 3600, 21600, 43200];
 // 🧯 v3.125.856 — the V8 heap limit is 320 MB (--max-old-space-size=320); RSS alone missed the heap crashes (exit 134).
 // A GV stock refresh briefly holds the old and the new table together, so it waits for a calmer heap.
 const GV_API_HEAP_MAX_MB = 230;
@@ -8533,7 +8533,7 @@ function gvTagIndexBump() {
   try { stockAgeIndex(true).catch(() => {}); } catch { /* optional */ }
 }
 const gvTagApi = createGvTagApi({
-  everyMs: () => { const v = Number(db && db.settings && db.settings.gvStockApiEverySec); return (GV_STOCK_API_ALLOWED.includes(v) ? v : 1800) * 1000; },
+  everyMs: () => { const v = Number(db && db.settings && db.settings.gvStockApiEverySec); return (GV_STOCK_API_ALLOWED.includes(v) ? v : 43200) * 1000; },
   target: () => {
     const s = db.settings || {}, A = (s.gv && s.gv.assignment) || {};
     const id = String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -16822,7 +16822,7 @@ async function handleApi(req, res, url) {
     }
     if (patch.gvStockApiEverySec !== undefined) {
       const v = Math.round(Number(patch.gvStockApiEverySec));
-      if (!GV_STOCK_API_ALLOWED.includes(v)) throw new HttpError(400, 'GV stock API refresh: choose 5, 10, 15, 30 or 60 min.');
+      if (!GV_STOCK_API_ALLOWED.includes(v)) throw new HttpError(400, 'GV stock API refresh: choose 5, 10, 15, 30 or 60 min, 6 or 12 hours.');
       patch.gvStockApiEverySec = v;
     }
     if (patch.gvLiveEverySec !== undefined) {
@@ -20848,6 +20848,8 @@ async function start() {
   db.users = stored.users;
   db.sessions = stored.sessions;
   db.settings = deepMerge(DEFAULT_SETTINGS, stored.settings);
+  // 📦 v3.125.856 — GV stock API refresh moves to every 12 hours once (asked on 12 Dec). Later choices in Settings → GV stay.
+  if (!db.settings.gvStockGap12h) { db.settings.gvStockApiEverySec = 43200; db.settings.gvStockGap12h = 1; setTimeout(() => { persist('settings').catch(() => {}); }, 60e3).unref?.(); }
   db.resets = stored.resets;
   // 🔐 Panel-permission migration (v3.8.2 / v3.37) — existing users ka access lock na ho.
   bootState.stage = 'migrating:permissions';

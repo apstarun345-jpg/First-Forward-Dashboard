@@ -1297,7 +1297,7 @@ FF.pages = FF.pages || {};
       ${section('📦 GV stock API — kitni der me aaye', `
         <p class="dim small">GV ka <b>stock (Tag Assignment API se)</b> how often the server fetches it again. Every page that shows GV stock uses it. A bigger gap = less load on the API and the server; the API takes about 1–2 min per read.</p>
         <div class="form-grid">
-          ${field('Refresh gap', `<select class="input" data-path="gvStockApiEverySec">${[[300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min (default)'], [3600, '60 min']].map(([v, l]) => `<option value="${v}" ${Number(settings.gvStockApiEverySec || 1800) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'After saving, the server uses this gap from the next minute')}
+          ${field('Refresh gap', `<select class="input" data-path="gvStockApiEverySec">${[[300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min'], [3600, '60 min'], [21600, '6 hours'], [43200, '12 hours (default)']].map(([v, l]) => `<option value="${v}" ${Number(settings.gvStockApiEverySec || 43200) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'After saving, the server uses this gap from the next minute')}
         </div>
         ${saveBar('gvStockApiEverySec')}`)}
       ${section('🎯 GV CCH → Class mapping <span class="dim">(Admin controls)</span>', `

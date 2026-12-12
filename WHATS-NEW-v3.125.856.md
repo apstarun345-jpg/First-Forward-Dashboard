@@ -4,3 +4,4 @@
 - **Fix.** New GV stock data now drops the cached Tag Assignment answers instead of rebuilding them all at once. The next request for one of them is answered from the in-memory GV stock table straight away, one query at a time, with no Google call.
 - **The daily data check** does the same for Tag Assignment while the GV stock API is active.
 - **Heap guard.** A GV stock refresh now also waits while the heap is above 230 MB, not only while the process memory is high, because it briefly holds the old and the new table together.
+- **GV stock refresh every 12 hours.** The GV stock API now refreshes every 12 hours by default, and this deploy moves the current setting to 12 hours once. Settings → GV stock API → Refresh gap adds "6 hours" and "12 hours"; a gap picked there later is kept. The server still reads the API once after each restart.
