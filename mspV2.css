@@ -126,3 +126,7 @@ html[data-theme="dark"] .msp-v2 .v2-t tfoot th, html[data-theme="dark"] .msp-v2 
 .msp-prof.msp-v3 > .msp-team-card .pi-panel,
 .msp-prof.msp-v3 > .msp-team-card [data-mp-sec="insights"] > h4 { display: none !important; }
 .msp-v2 .v2-call thead th:last-child { text-align: right; }
+/* v3.125.882 — Team health box uses the full width; its 7 numbers get room for their labels */
+.msp-v2 .msp-v2-sec > .v2-solo { display: block !important; margin: 0; }
+.msp-v2 .msp-v2-sec > .v2-solo > .msp-kpi { width: 100%; box-sizing: border-box; }
+.msp-v2 .msp-v2-sec[data-v2-sec="team"] .msp-seg-ag { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
