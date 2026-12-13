@@ -1,0 +1,147 @@
+// 🚪 front.js (v3.125.865) — FRONT DOOR on its own thread.
+//
+// Why: on the free plan (0.1 CPU, 512 MB) the main thread is sometimes busy or frozen for minutes (boot warm-up, big
+// Google reads, GC near the memory limit). Static files (index.html, JS, CSS) were served by that same thread, so a HARD
+// refresh (which skips the service worker) showed a blank "loading" page for minutes (13 Dec, 09:35 and 10:05).
+//
+// How: this worker thread owns the public port and proxies every request to the main server on 127.0.0.1. It keeps a copy
+// of the static files in memory:
+//   • fingerprinted files (?v= / ?b=) never change → answered straight from the copy (0 wait, even while the main thread
+//     is frozen or restarting);
+//   • the page itself (index.html / "/") → the main server gets 1.5 s; if it is slower, the last good copy answers;
+//   • /api/… is always passed through (live data, streams too). If the main server cannot be reached, a short 503 with
+//     a retry hint goes back, which the app already handles.
+// The copy is filled right after start (the page and every file it names) and then on use. Total ~3–5 MB.
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+import http from 'node:http';
+
+export function startFront({ publicPort, innerPort }) {
+  if (!isMainThread) return null;
+  try {
+    const w = new Worker(new URL(import.meta.url), { workerData: { publicPort, innerPort }, resourceLimits: { maxOldGenerationSizeMb: 48 } });
+    w.on('error', (err) => { try { console.error('front door error:', err && err.message); } catch { /* ignore */ } });
+    w.on('message', (m) => { try { if (m && m.log) console.log(m.log); } catch { /* ignore */ } });
+    return w;
+  } catch (err) { console.error('front door not started:', err && err.message); return null; }
+}
+
+if (!isMainThread && workerData && workerData.publicPort) {
+  const { publicPort, innerPort } = workerData;
+  const log = (s) => { try { parentPort.postMessage({ log: `🚪 ${s}` }); } catch { /* ignore */ } };
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 64 });
+  const STATIC = new Map();   // key → { status, headers, body, at }
+  let bytes = 0;
+  const MAX_BYTES = 24 * 1048576;
+  const immutable = (url) => /[?&](v|b)=/.test(url) && !url.startsWith('/api/');
+  const isPage = (req, path) => req.method === 'GET' && (path === '/' || path === '/index.html');
+  const encOf = (req) => (/\bgzip\b/.test(String(req.headers['accept-encoding'] || '')) ? 'gzip' : 'id');
+  const keyOf = (url, enc) => `${enc}|${url}`;
+  const remember = (key, status, headers, body) => {
+    if (status !== 200 || headers['set-cookie'] || body.length > 4 * 1048576) return;
+    const old = STATIC.get(key); if (old) bytes -= old.body.length;
+    STATIC.set(key, { status, headers, body, at: Date.now() }); bytes += body.length;
+    while (bytes > MAX_BYTES && STATIC.size) { const k = STATIC.keys().next().value; bytes -= STATIC.get(k).body.length; STATIC.delete(k); }
+  };
+  const send = (res, hit, extra) => {
+    if (res.headersSent) return;
+    res.writeHead(hit.status, { ...hit.headers, ...(extra || {}), 'content-length': hit.body.length });
+    res.end(hit.body);
+  };
+  const hopHeaders = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer']);
+  const cleanHeaders = (h) => { const o = {}; for (const [k, v] of Object.entries(h || {})) if (!hopHeaders.has(k.toLowerCase())) o[k] = v; return o; };
+
+  /** Proxy one request to the main server. opts.capture → buffer the body (static files) instead of streaming. */
+  function proxy(req, res, opts = {}) {
+    return new Promise((resolve) => {
+      const up = http.request({ host: '127.0.0.1', port: innerPort, method: req.method, path: req.url, headers: req.headers, agent }, (ur) => {
+        if (opts.capture) {
+          const chunks = [];
+          ur.on('data', (c) => chunks.push(c));
+          ur.on('end', () => resolve({ status: ur.statusCode, headers: cleanHeaders(ur.headers), body: Buffer.concat(chunks) }));
+          ur.on('error', () => resolve(null));
+          return;
+        }
+        if (!res.headersSent) res.writeHead(ur.statusCode, ur.statusMessage, cleanHeaders(ur.headers));
+        ur.pipe(res);
+        ur.on('end', () => resolve(true)); ur.on('error', () => { try { res.destroy(); } catch { /* ignore */ } resolve(false); });
+      });
+      up.on('error', () => resolve(null));
+      if (opts.timeoutMs) up.setTimeout(opts.timeoutMs, () => { up.destroy(); resolve(null); });
+      if (opts.body) up.end(opts.body); else req.pipe(up);
+      res.on('close', () => { if (!res.writableEnded) up.destroy(); });
+    });
+  }
+  const busy = (res, path) => {
+    if (res.headersSent) return;
+    if (path.startsWith('/api/')) {
+      res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '3', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, pending: true, busy: true, retryAfterMs: 3000, error: 'The server is starting — retrying…' }));
+    } else {
+      res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'retry-after': '3', 'cache-control': 'no-store' });
+      res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Starting…</title><body style="font-family:system-ui;display:grid;place-items:center;height:90vh;color:#0f172a"><div style="text-align:center"><div style="font-size:42px">⏳</div><p>Dashboard is starting — opening in a few seconds…</p></div><script>setTimeout(function(){location.reload()},3000)</script>');
+    }
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const url = req.url || '/';
+    const path = url.split('?')[0];
+    try {
+      // 1) fingerprinted static file → from memory, no wait
+      if (req.method === 'GET' && immutable(url)) {
+        const enc = encOf(req), key = keyOf(url, enc);
+        const hit = STATIC.get(key);
+        if (hit) return send(res, hit);
+        const got = await proxy(req, res, { capture: true, timeoutMs: 60000 });
+        if (!got) return busy(res, path);
+        remember(key, got.status, got.headers, got.body);
+        return send(res, got);
+      }
+      // 2) the page → main server gets 1.5 s, else the last good copy
+      if (isPage(req, path)) {
+        const enc = encOf(req), key = keyOf('/', enc);
+        const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
+        const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 1500))]);
+        if (first && first !== 'slow') {
+          remember(key, first.status, first.headers, first.body);
+          return send(res, first);
+        }
+        const hit = STATIC.get(key);
+        if (hit) { live.then((g) => { if (g) remember(key, g.status, g.headers, g.body); }); return send(res, hit, { 'x-front': 'copy' }); }
+        const late = await live;
+        return late ? send(res, late) : busy(res, path);
+      }
+      // 3) everything else (API, streams, POST) → passed through
+      const ok = await proxy(req, res);
+      if (ok === null) busy(res, path);
+    } catch { busy(res, path); }
+  });
+  server.keepAliveTimeout = 65000; server.headersTimeout = 66000; server.requestTimeout = 0;
+  server.listen(publicPort, '0.0.0.0', () => log(`front door on :${publicPort} → main :${innerPort}`));
+
+  // Warm the copy: the page and every file it names, as soon as the main server answers.
+  const ASSET_RE = /(?:src|href)="\/?((?!\/\/|https?:|data:|#|api\/)[^"]+\?(?:v|b)=[^"]+)"/g;
+  const fetchInner = (p) => new Promise((resolve) => {
+    const rq = http.request({ host: '127.0.0.1', port: innerPort, method: 'GET', path: p, headers: { 'accept-encoding': 'gzip', accept: p === '/' ? 'text/html' : '*/*', 'user-agent': 'front-warm' }, agent }, (ur) => {
+      const chunks = []; ur.on('data', (c) => chunks.push(c)); ur.on('end', () => resolve({ status: ur.statusCode, headers: cleanHeaders(ur.headers), body: Buffer.concat(chunks) })); ur.on('error', () => resolve(null));
+    });
+    rq.on('error', () => resolve(null)); rq.setTimeout(60000, () => { rq.destroy(); resolve(null); }); rq.end();
+  });
+  const gunzip = async (buf) => { const zlib = await import('node:zlib'); try { return zlib.gunzipSync(buf).toString('utf8'); } catch { return buf.toString('utf8'); } };
+  async function warm() {
+    for (let i = 0; i < 60; i++) {
+      const page = await fetchInner('/');
+      if (page && page.status === 200) {
+        remember(keyOf('/', 'gzip'), page.status, page.headers, page.body);
+        const html = String(page.headers['content-encoding'] || '') === 'gzip' ? await gunzip(page.body) : page.body.toString('utf8');
+        const urls = [...new Set([...html.matchAll(ASSET_RE)].map((m) => `/${m[1]}`))];
+        let n = 0;
+        for (const u of urls) { const g = await fetchInner(u); if (g && g.status === 200) { remember(keyOf(u, 'gzip'), g.status, g.headers, g.body); n++; } }
+        log(`static copy ready — page + ${n}/${urls.length} files · ${Math.round(bytes / 1024)} KB`);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  setTimeout(() => { warm().catch(() => {}); }, 1500);
+  setInterval(() => { warm().catch(() => {}); }, 30 * 60e3).unref();   // pick up a changed page after settings / branding edits
+}

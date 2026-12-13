@@ -6,6 +6,7 @@
 // Durable storage: local JSON files OR encrypted APP_STORAGE tab in the same Google spreadsheet.
 // Run locally:  npm start   (PORT defaults to 8080; Render sets PORT automatically)
 import { startWatchdog } from './watchdog.js';
+import { startFront } from './front.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
@@ -6583,7 +6584,7 @@ async function profilePackWarm() {
   console.log('🧑‍💼 profile pack: warm shuru');
   try {
     if (addrViewRef) { await profilePackBuild(addrViewRef); return true; }
-    const r = await fetch(`http://127.0.0.1:${PORT}/api/profile-pack/warm?t=${profilePack.token}`, { signal: AbortSignal.timeout(300e3) });
+    const r = await fetch(`http://127.0.0.1:${FRONT_ON ? INNER_PORT : PORT}/api/profile-pack/warm?t=${profilePack.token}`, { signal: AbortSignal.timeout(300e3) });
     if (!r.ok) console.warn(`🧑‍💼 profile pack warm: HTTP ${r.status}`);
     return r.ok;
   } catch (err) { console.warn('🧑‍💼 profile pack warm:', String((err && err.message) || err).slice(0, 160)); return false; }
@@ -20715,8 +20716,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`First Forward Dashboard socket listening on 0.0.0.0:${PORT} — bootstrapping durable storage…`);
+// 🚪 v3.125.865 — FRONT DOOR: a worker thread owns the public port and serves the page + fingerprinted files from memory, so a
+// (hard) refresh opens at once even while this main thread is busy, frozen or restarting. The main server moves to 127.0.0.1.
+const FRONT_ON = process.env.FRONT_DOOR !== '0';
+const INNER_PORT = Number(process.env.INNER_PORT || (PORT + 1));
+server.listen(FRONT_ON ? INNER_PORT : PORT, FRONT_ON ? '127.0.0.1' : '0.0.0.0', () => {
+  console.log(`First Forward Dashboard socket listening on ${FRONT_ON ? `127.0.0.1:${INNER_PORT} (front door on :${PORT})` : `0.0.0.0:${PORT}`} — bootstrapping durable storage…`);
+  if (FRONT_ON) startFront({ publicPort: PORT, innerPort: INNER_PORT });
 });
 // 🔎 EIR header se column letters khud theek karo (boot ke baad + har 10 min). Admin Settings me band kar sakta hai.
 {
@@ -21096,7 +21102,7 @@ async function start() {
     }
     {   // 📍 v3.125.536 — Agents Address: boot par garam, har 20 min tazaa, roz IST 02:20 ke baad Sheet se force refresh
       let addrNightDay = '';
-      const addrWarm = (force) => fetch(`http://127.0.0.1:${PORT}/api/addr-warm?t=${profilePack.token}${force ? '&force=1' : ''}`, { signal: AbortSignal.timeout(120e3) }).then((r) => r.ok).catch(() => false);
+      const addrWarm = (force) => fetch(`http://127.0.0.1:${FRONT_ON ? INNER_PORT : PORT}/api/addr-warm?t=${profilePack.token}${force ? '&force=1' : ''}`, { signal: AbortSignal.timeout(120e3) }).then((r) => r.ok).catch(() => false);
       bootQ(35e3, 'addrWarm', () => addrWarm(false));
       setInterval(() => {
         try { const ist = new Date(Date.now() + 5.5 * 3600e3), day = istTodayKey(); const nightly = ist.getUTCHours() >= 2 && ist.getUTCMinutes() >= 0 && addrNightDay !== day && (ist.getUTCHours() > 2 || ist.getUTCMinutes() >= 20); if (nightly) { addrNightDay = day; addrWarm(true); } else addrWarm(false); } catch { /* optional */ }
