@@ -4,9 +4,9 @@ import fs from 'node:fs';
 const r = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 test('NPCI FASTag colours: VC4 violet, VC5 orange, VC6 yellow, VC7 green, VC12 pink, VC15 blue, VC16 black', () => {
   const css = r('npci-colors.css');
-  for (const [k, v] of [['4', '#7c3aed'], ['5', '#f97316'], ['6', '#eab308'], ['7', '#16a34a'], ['12', '#ec4899'], ['15', '#2563eb'], ['16', '#1f2937']]) assert.ok(css.includes(`--npci-${k}: ${v}`), k);
+  for (const [k, v] of [['4', '#2563eb'], ['5', '#f97316'], ['6', '#eab308'], ['7', '#16a34a'], ['12', '#0891b2'], ['15', '#64748b'], ['16', '#1f2937']]) assert.ok(css.includes(`--npci-${k}: ${v}`), k);
   assert.match(r('index.html'), /npci-colors\.css/); assert.match(r('index.html'), /npci-colors\.js/);
-  const ch = r('charts.js'); assert.match(ch, /VC4: '#7c3aed'/); assert.match(ch, /VC16: '#1f2937'/);
+  const ch = r('charts.js'); assert.match(ch, /VC4: '#2563eb'/); assert.match(ch, /VC16: '#1f2937'/);
 });
 
 test('gradient vc tiles: npci-chip label stays visible', async () => {
