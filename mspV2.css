@@ -15,6 +15,41 @@
 .msp-v2 .v2-row > .v2-solo { display: block !important; margin: 0; }
 .msp-v2 .v2-row > .v2-solo > .msp-kpi { width: 100%; box-sizing: border-box; }
 
+/* v3.125.880 — whole profile page in mockup order (one channel): tabs on top of the page,
+   then Overview · Team · Issuance · Stock & dispatch · Payout & KYC · Records. The KPI card
+   opens up (display: contents) so its sections and the other cards can be put in order. */
+.msp-prof.msp-v3 { display: flex; flex-direction: column; gap: 14px; }
+.msp-prof.msp-v3 > * { order: 70; min-width: 0; }
+.msp-prof.msp-v3 > .msp-channel-choice, .msp-prof.msp-v3 > .msp-matches { order: 0; }
+.msp-prof.msp-v3 > .msp-hero { order: 1; }
+.msp-prof.msp-v3 > #msp-det { order: 2; }
+.msp-prof.msp-v3 > .v3-tabs { order: 3; }
+.msp-prof.msp-v3 > #msp-kpis,
+.msp-prof.msp-v3 > #msp-kpis > .msp-kpi-card.msp-v2,
+.msp-prof.msp-v3 > #msp-kpis > .msp-kpi-card.msp-v2 > .card-body { display: contents; }
+.msp-prof.msp-v3 > #msp-kpis > .msp-kpi-card:not(.msp-v2) { order: 5; }
+.msp-prof.msp-v3 .msp-kpi-card.msp-v2 > .card-head { order: 4; background: var(--card, #fff); border: 1px solid var(--line, #e3e8f0); border-radius: 16px; }
+.msp-prof.msp-v3 .msp-v2-sec { background: var(--card, #fff); border: 1px solid var(--line, #e3e8f0); border-radius: 18px; padding: 14px 16px 16px; box-shadow: 0 2px 10px rgba(15, 23, 42, .04); }
+.msp-prof.msp-v3 .msp-v2-sec[data-v2-sec="ov"] { order: 10; }
+.msp-prof.msp-v3 > .msp-pulse { order: 11; }
+.msp-prof.msp-v3 .msp-v2-sec[data-v2-sec="team"] { order: 20; }
+.msp-prof.msp-v3 > #msp-rank { order: 21; }
+.msp-prof.msp-v3 > .msp-team-card { order: 22; }
+.msp-prof.msp-v3 .msp-v2-sec[data-v2-sec="iss"] { order: 30; }
+.msp-prof.msp-v3 > #msp-report { order: 31; }
+.msp-prof.msp-v3 .msp-v2-sec[data-v2-sec="stk"] { order: 40; }
+.msp-prof.msp-v3 .msp-v2-sec[data-v2-sec="pay"] { order: 50; }
+.msp-prof.msp-v3 > #msp-extras { order: 60; }
+.msp-prof.msp-v3 > #msp-rank:empty, .msp-prof.msp-v3 > #msp-extras:empty, .msp-prof.msp-v3 > #msp-report:empty, .msp-prof.msp-v3 > #msp-det:empty { display: none; }
+.msp-prof.msp-v3 #msp-rank, .msp-prof.msp-v3 #msp-extras, .msp-prof.msp-v3 #msp-report { scroll-margin-top: 130px; }
+.msp-prof .v3-tabs { position: sticky; top: 64px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border: 1px solid var(--line, #e3e8f0); border-radius: 14px; background: var(--card, #fff); box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
+.msp-prof .v3-tabs .v2-tab { border: 0; background: transparent; color: var(--ink, #1f2a44); font: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 16px; border-radius: 10px; min-height: 40px; cursor: pointer; }
+.msp-prof .v3-tabs .v2-tab:hover { background: rgba(20, 34, 77, .07); }
+.msp-prof .v3-tabs .v2-tab.on { background: #14224d; color: #fff; }
+html[data-theme="dark"] .msp-prof .v3-tabs .v2-tab.on { background: #1e3a8a; }
+@media (max-width: 700px) { .msp-prof .v3-tabs { top: 56px; } .msp-prof .v3-tabs .v2-tab { padding: 8px 12px; } }
+@media print { .msp-prof .v3-tabs { display: none; } }
+
 /* card */
 .msp-v2 .v2-card { background: var(--card, #fff); border: 1px solid var(--line, #e3e8f0); border-radius: 16px; overflow: hidden; min-width: 0; }
 .msp-v2 .v2-ch { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 10px; padding: 11px 16px; background: rgba(37, 99, 235, .06); border-bottom: 1px solid var(--line, #e3e8f0); }
