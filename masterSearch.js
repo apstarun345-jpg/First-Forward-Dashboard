@@ -3199,7 +3199,7 @@ FF.pages = FF.pages || {};
           })();
           const disCell = lastDisp
             ? `<div class="v4-det-f"><small>LAST DISPATCH</small><div class="v4-det-v"><b class="red">${esc(U.labelDateKey(lastDisp.k))}</b><span class="v4-det-x">· ${esc(daysAgoOf(lastDisp.k))} days ago</span></div>${lastDisp.team ? '<span class="v4-det-sub">latest allocation in the team</span>' : ''}</div>`
-            : `<div class="v4-det-f"><small>LAST DISPATCH</small><div class="v4-det-v"><b class="dim">—</b></div></div>`;
+            : `<div class="v4-det-f" data-v4-lastdisp="${esc(JSON.stringify(dispSpecOf({ name: pp.name, id }, tlKind, ch)))}"><small>LAST DISPATCH</small><div class="v4-det-v"><b class="dim">…</b></div><span class="v4-det-sub">checking the stock sheet</span></div>`;
           // 🎯 agent strip: STATUS cell (worked X of Y days) — TL ke liye LAST DISPATCH
           const nowS = new Date(); const ymS = U.ymKey(nowS);
           const elapsedS = Math.max(1, Math.min(U.daysInMonth(ymS), ch === 'gv' ? nowS.getDate() : nowS.getDate() - 1));
@@ -3222,6 +3222,7 @@ FF.pages = FF.pages || {};
         };
         copyBuf.length = 0; addBuf.length = 0;
         host.innerHTML = strip(person, person === viewGroup.gv ? 'gv' : 'ff');
+        try { fillV4LastDisp(host); } catch { /* optional */ }
         // 🦸 hero badges data ke saath refresh (quick → full ke baad)
         try {
           const heroEl = out.querySelector('.v4-hero');
@@ -3854,7 +3855,7 @@ FF.pages = FF.pages || {};
   }
   function v2TodoHtml(items) {
     if (!items || !items.length) return '';
-    return `<div class="v4-card v4-todo"><div class="v4-card-h"><b>What to do now</b><span class="v4-pill new">NEW</span><span>from the numbers on this page</span></div><div class="v4-card-b"><ol>${items.map(([tone, txt], i) => `<li class="t-${tone}"><i>${i + 1}</i>${txt}</li>`).join('')}</ol></div></div>`;
+    return `<div class="v4-card v4-todo"><div class="v4-card-h"><b>What to do now</b><span class="v4-pill new">NEW</span><span>from the numbers on this page</span></div><div class="v4-card-b"><ol>${items.map(([tone, txt], i) => `<li class="t-${tone}"><i>${i + 1}</i><span>${txt}</span></li>`).join('')}</ol></div></div>`;
   }
   // v3.125.881 — "Who to call" mobile: agent row → agent master (aliases / GV) → Agents Address book. The address book
   // can still be loading when the page opens, so the empty cells fill in once it is ready.
@@ -4300,6 +4301,24 @@ FF.pages = FF.pages || {};
     } catch (err) {
       if (body) body.innerHTML = `<tr><td colspan="4" class="dim">${esc(String((err && err.message) || err))}</td></tr>`;
     }
+  }
+  // v3.125.885 — strip ka LAST DISPATCH: index me date na ho (TL ki apni row) to dispatch ledger (Stock sheet) se bharo.
+  function fillV4LastDisp(host) {
+    const el = host && host.querySelector('[data-v4-lastdisp]');
+    if (!el || el.__v4ld) return;
+    el.__v4ld = true;
+    let sc; try { sc = JSON.parse(el.dataset.v4Lastdisp); } catch { return; }
+    const paint = (d) => {
+      if (!el.isConnected) return;
+      const v = el.querySelector('.v4-det-v'), sub = el.querySelector('.v4-det-sub');
+      const k = d && d.last && d.last.date;
+      if (!k) { if (v) v.innerHTML = '<b class="dim">—</b>'; if (sub) sub.textContent = d && d.none ? 'dispatch ledger not set' : 'no dispatch in the stock sheet'; return; }
+      if (v) v.innerHTML = `<b class="red">${esc(dispDateY(k))}</b><span class="v4-det-x">· ${esc(dispAgo(k))}</span>`;
+      if (sub) sub.textContent = d.last.total ? `${U.fmt(d.last.total)} tags sent` : 'from the stock sheet';
+    };
+    const saved = dsBySaved(sc);
+    if (saved) paint(saved);
+    dispFetch(sc).then(paint).catch(() => { if (!saved) paint(null); });
   }
   function fillDispBoxes(host) {
     try { fillV4Dh(host).catch(() => {}); } catch { /* optional */ }
