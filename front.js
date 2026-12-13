@@ -172,7 +172,18 @@ if (!isMainThread && workerData && workerData.publicPort) {
         const late = await live;
         return late ? send(res, late) : busy(res, path);
       }
-      // 3) everything else (API, streams, POST) → passed through
+      // 3) other static files (sw.js, manifest, icons…) → main server gets 1.2 s, else the file from disk (no-cache).
+      //    v3.125.870 — sw.js waited behind a busy main thread, so phones never saw new versions (13 Dec: stuck on v864).
+      if (req.method === 'GET' && !path.startsWith('/api/') && /\.[a-z0-9]{2,12}$/i.test(path)) {
+        const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
+        const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 1200))]);
+        if (first && first !== 'slow') return send(res, first);
+        const disk = fromDisk(path, encOf(req), 'no-cache');
+        if (disk) return send(res, disk);
+        const late = await live;
+        return late ? send(res, late) : busy(res, path);
+      }
+      // 4) everything else (API, streams, POST) → passed through
       const ok = await proxy(req, res);
       if (ok === null) busy(res, path);
     } catch { busy(res, path); }
