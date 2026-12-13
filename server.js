@@ -10,6 +10,7 @@ import { startFront } from './front.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
+import { gvizLimitFor, gvizPriorityMayBypass } from './gviz-gate.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import zlib from 'node:zlib';
@@ -92,13 +93,14 @@ function gvizLimitMessage(ms) {
 function gvizLimit() {
   // v3.125.800 — v798 throttled from 350 MB, but normal RSS is 330–430 MB → page queries queued past 45 s and the site looked dead.
   // Now only near the restart line, and interactive (priority) reads are never held back.
-  const r = process.memoryUsage().rss / 1048576;
-  return r > 400 ? 2 : r > 375 ? 3 : GVIZ_CONCURRENCY;   // v3.125.814 — OOM kills (512Mi) every few min: throttle earlier
+  // v3.125.883 — one read at a time above 440 MB (see gviz-gate.js)
+  return gvizLimitFor(process.memoryUsage().rss / 1048576, GVIZ_CONCURRENCY);
 }
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
 async function gvizAcquire(priority) {
-  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < GVIZ_CONCURRENCY)) { gvizGate.active++; return; }
+  // v3.125.883 — priority reads skip the memory limit only while memory is fine; near the restart line they just go to the front of the queue
+  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < GVIZ_CONCURRENCY && gvizPriorityMayBypass(process.memoryUsage().rss / 1048576))) { gvizGate.active++; return; }
   gvizGate.blocked++;
   // ⚡ v3.125.12 — chhoti lookups (barcode live search, limit ≤ 200) bade 10k-row pages ke peeche na atkein.
   await new Promise((resolve) => { if (priority) gvizGate.queue.unshift(resolve); else gvizGate.queue.push(resolve); });
@@ -183,7 +185,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
