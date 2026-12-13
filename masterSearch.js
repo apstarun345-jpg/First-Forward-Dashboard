@@ -2570,12 +2570,22 @@ FF.pages = FF.pages || {};
         } catch { return ''; }
       })();
       const v2Call = isTl ? v2CallHtml(teamRows, ch) : '';
+      // v3.125.880 — mockup Overview tiles: active agents · idle stock (TL only)
+      const v3TeamTiles = (() => {
+        try {
+          if (!isTl || !teamRows.length) return '';
+          const idle = teamRows.filter((a) => !num(a.cur) && num(a.stockTotal) > 0);
+          const idleStock = idle.reduce((sum, a) => sum + num(a.stockTotal), 0);
+          const stockAll = num(s.total);
+          return `${box('k2', '🟢 Active agents', `${U.fmt(teamActive)} <small class="dim">/ ${U.fmt(teamRows.length)}</small>`, `<span class="msp-mini-tail">${U.fmt(teamNoMtd)} issued nothing this month</span>`, peopleSpec)}${box('k11', '😴 Idle stock', U.fmt(idleStock), `<span class="msp-mini-tail">with ${U.fmt(idle.length)} inactive agents${stockAll ? ` (${Math.round(idleStock * 100 / stockAll)}% of stock)` : ''}</span>`, peopleSpec)}`;
+        } catch { return ''; }
+      })();
       const tsOk = !!(ts && ts.has && !pr.direct);
       return `<section class="card msp-kpi-card msp-v2" data-msp-kpi-ch="${ch}"><div class="card-head"><div>
           <h3>${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} · ${isTl ? 'TL summary' : 'Agent summary'}</h3>
           <p class="dim small">${isTl ? 'TL + all agents combined' : `This agent only${tlName && !pr.direct ? ` · TL ${esc(tlName)}` : ''}`}${pr.partial ? ' · <span class="badge amber">⏳ loading…</span>' : ''}</p></div>
           <div class="card-right">${ch === 'gv' ? GVC.chip({ kind: isTl ? 'gv_tl' : 'gv_agent', sub: pr.id, id: pr.id, channel: 'gv' }) : ''}${prioChip(worst === 'None' ? prioEff : worst)}</div></div>
-        <div class="card-body">${v2TabsHtml(isTl)}
+        <div class="card-body">
         <div class="msp-v2-sec" data-v2-sec="ov"><h4 class="v2-h">Overview</h4>${v2Todo}<div class="mp-kpis msp-kpis msp-uni">
           ${dayChip}
           ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }), spec('mtd', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
@@ -2584,14 +2594,16 @@ FF.pages = FF.pages || {};
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
           ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
           ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · apna'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Run-rate ${U.fmt(c.rate, true)}/day ke hisaab se">⏳ ~${U.fmt(Math.round(c.cover))} din</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}${segX ? segStockHtml(segX) : ''}`, spec('stock'))}
+          ${isTl ? v3TeamTiles : ''}
           ${isTl
-    ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
+    ? ''
     : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
         </div></div>
+        ${isTl ? `<div class="msp-v2-sec" data-v2-sec="team"><h4 class="v2-h">Team · ${U.fmt(pr.agentCount)} agents</h4><div class="mp-kpis msp-kpis msp-uni v2-solo">${box('k2', '🧑‍💼 Team health', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)}</div>${v2Call}</div>` : ''}
         <div class="msp-v2-sec" data-v2-sec="iss"><h4 class="v2-h">Issuance</h4><div class="v2-row">${v2Months}<div class="mp-kpis msp-kpis msp-uni v2-solo">
           ${issBoxHtml(pr, isTl, ch)}
         </div></div>${donutBlock}${v2Classes}</div>
-        <div class="msp-v2-sec" data-v2-sec="stk"><h4 class="v2-h">Stock &amp; dispatch</h4>${v2Call}<div class="mp-kpis msp-kpis msp-uni">
+        <div class="msp-v2-sec" data-v2-sec="stk"><h4 class="v2-h">Stock &amp; dispatch</h4><div class="mp-kpis msp-kpis msp-uni">
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
           ${ageBoxHtml(pr, isTl, ch)}
@@ -2762,18 +2774,19 @@ FF.pages = FF.pages || {};
         return `<section class="card msp-team-card"><div class="card-head"><div><h3>👥 ${esc(team.person.name)} · ${chLabel} TL team${id}</h3><p class="dim small">Stock + issuance of all agents; the TL own issuance and stock in a separate row.</p></div></div><div class="card-body"><div class="msp-report" data-msp-team="${team.channel}"></div></div></section>`;
       }).join('');
       out.classList.remove('msp-in'); void out.offsetWidth; out.classList.add('msp-in');
-      out.innerHTML = `${channelChoiceHtml(g, selected)}${chips}
+      out.innerHTML = `<div class="msp-prof${viewGroup.ff && viewGroup.gv ? '' : ' msp-v3'}">${channelChoiceHtml(g, selected)}${chips}
         <div class="msp-hero">
           <span class="ms-avatar ${viewGroup.gv ? 'gv' : 'ff'}">${esc(String(g.name || '?').slice(0, 1).toUpperCase())}</span>
           <div class="msp-hero-id"><b>${esc(g.name)}</b> <button type="button" class="cp-btn" data-copy="${esc(g.name)}" title="Copy name" aria-label="Copy name">📋</button>${heroNewTags(viewGroup)}<div class="msp-pills">${bits || '<span class="msp-pill">Report</span>'}${viewGroup.ff && !isTlP(viewGroup.ff) ? `<span data-alias-of="${esc(viewGroup.ff.sub || '')}"></span>` : ''}</div></div>
           ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button></div>` : ''}
         </div>
         <div id="msp-det" class="msp-det"></div>
+        ${person ? v2TabsHtml(isTlP(person)) : ''}
         <div id="msp-kpis" class="msp-kpis-wrap">${['ff', 'gv'].filter((c) => viewGroup[c]).map((c) => kpiLoadingHtml(g.name, c)).join('')}</div>
         <div id="msp-extras" class="msp-extras"></div>
         <div id="msp-rank"></div>
         ${gvStripHtml(viewGroup.gv)}${ffStripHtml(viewGroup.ff)}
-        <div class="msp-report" id="msp-report"></div>${teamCards}`;
+        <div class="msp-report" id="msp-report"></div>${teamCards}</div>`;
       // 📍 v3.125.321 — agent / TL ka address (Agents Address book se): Name · Mobile Number · Address with Pincode + copy.
       const copyBuf = [], addBuf = [];
       const aNorm = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -3360,8 +3373,8 @@ FF.pages = FF.pages || {};
   const v2Go = (spec, title) => (spec ? ` data-kpi="${esc(spec)}"${title ? ` data-kpi-title="${esc(title)}"` : ''} role="button" tabindex="0"` : '');
   const v2Pct = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? '<span class="v2-dim">—</span>' : `<b class="${Number(v) >= 0 ? 'v2-up' : 'v2-dn'}">${Number(v) >= 0 ? '▲' : '▼'} ${Math.abs(Number(v)).toFixed(1)}%</b>`);
   function v2TabsHtml(isTl) {
-    const t = [['ov', 'Overview'], ['iss', 'Issuance'], ['stk', 'Stock &amp; dispatch'], ['pay', isTl ? 'Payout &amp; KYC' : 'KYC']];
-    return `<nav class="v2-tabs" aria-label="Profile sections">${t.map(([k, l], i) => `<button type="button" class="v2-tab${i ? '' : ' on'}" data-v2-go="${k}">${l}</button>`).join('')}</nav>`;
+    const t = [['ov', 'Overview'], ...(isTl ? [['team', 'Team']] : []), ['iss', 'Issuance'], ['stk', 'Stock &amp; dispatch'], ['pay', isTl ? 'Payout &amp; KYC' : 'KYC'], ['rec', 'Records']];
+    return `<nav class="v2-tabs v3-tabs" aria-label="Profile sections">${t.map(([k, l], i) => `<button type="button" class="v2-tab${i ? '' : ' on'}" data-v2-go="${k}">${l}</button>`).join('')}</nav>`;
   }
   function v2MonthTable(rows, note) {
     if (!rows || !rows.length) return '';
@@ -3402,9 +3415,12 @@ FF.pages = FF.pages || {};
     window.__v2TabsBound = true;
     document.addEventListener('click', (e) => {
       const b = e.target && e.target.closest && e.target.closest('[data-v2-go]'); if (!b) return;
-      const card = b.closest('.msp-kpi-card'); if (!card) return;
-      const sec = card.querySelector(`.msp-v2-sec[data-v2-sec="${b.dataset.v2Go}"]`); if (!sec) return;
-      card.querySelectorAll('.v2-tab').forEach((x) => x.classList.toggle('on', x === b));
+      const prof = b.closest('.msp-prof') || b.closest('.msp-kpi-card'); if (!prof) return;
+      const k = b.dataset.v2Go;
+      const sec = k === 'rec' ? prof.querySelector('#msp-extras')
+        : (prof.querySelector(`.msp-v2-sec[data-v2-sec="${k}"]`) || (k === 'team' ? prof.querySelector('#msp-rank') : null));
+      if (!sec) return;
+      prof.querySelectorAll('.v2-tab').forEach((x) => x.classList.toggle('on', x === b));
       try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { sec.scrollIntoView(); }
     });
   }
