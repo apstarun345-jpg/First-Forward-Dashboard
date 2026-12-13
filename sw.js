@@ -1,7 +1,7 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313356';
+const CACHE_NAME = 'apnapayment-v313361';
 const DATA_CACHE = 'ff-data-v5';
 const STASH_CACHE = 'ff-push-stash-v1'; // pushsubscriptionchange ke waqt bani subscription yahan rakho
 // A same-origin browser tab and an installed PWA are both WindowClients. Remember the display
@@ -308,11 +308,11 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       const cache = await caches.open(DATA_CACHE);
       const wantsFresh = url.searchParams.get('fresh') === '1';
-      // ⚡ v3.125.587 — server dheere (Render sleep/cold) ho to 1.6s baad cached data turant; network ka jawab peeche cache ko taaza karta rahe.
+      // ⚡ v3.125.587 / v3.125.861 — server dheere (Render sleep/cold/restart) ho to 0.7s baad cached data turant; network ka jawab peeche cache ko taaza karta rahe.
       const netP = fetch(e.request).then(async (response) => { if (response.ok) await cache.put(e.request, response.clone()); return response; });
       const hit = wantsFresh ? null : await cache.match(e.request);
       if (hit) {
-        const first = await Promise.race([netP.catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 1600))]);
+        const first = await Promise.race([netP.catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 700))]);
         if (first && first !== 'slow') return first;
         e.waitUntil(netP.catch(() => {}));
         return hit;
@@ -359,8 +359,8 @@ self.addEventListener('fetch', e => {
       if (e.request.mode === 'navigate') {
         const shell = await cache.match('./index.html');
         if (shell) {
-          const first = await Promise.race([netP.catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 3500))]);
-          if (first && first !== 'slow') return first;
+          // ⚡ v3.125.861 — refresh par turant khule: cached shell SEEDHA (0 wait). Server dheere / restart me ho tab bhi
+          //    page turant dikhta hai; network ka jawab peeche cache taaza karta hai (naya version SW update se aata hai).
           e.waitUntil(netP.catch(() => {}));
           return shell;
         }
