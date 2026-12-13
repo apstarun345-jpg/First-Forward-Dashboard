@@ -70,6 +70,20 @@ if (!isMainThread && workerData && workerData.publicPort) {
       return { status: 200, headers, body };
     } catch { return null; }
   }
+  // The CSS bundle (?b=) = the stylesheets after styles.css in index.html's <head>, in order (same rule as the main server).
+  const BUNDLE_LINK_RE = /[ \t]*<link rel="stylesheet" href="(?!(?:https?:)?\/\/)([\w.-]+\.css)(?:\?v=[\w.-]+)?">\r?\n?/g;
+  function bundleFromDisk(enc) {
+    try {
+      const src = fs.readFileSync(pathMod.join(ROOT, 'index.html'), 'utf8');
+      const head = src.slice(0, src.indexOf('</head>') > 0 ? src.indexOf('</head>') : src.length);
+      const files = [...head.matchAll(BUNDLE_LINK_RE)].map((m) => m[1]).filter((f) => f !== 'styles.css' && !BLOCK_F.has(f));
+      if (files.length < 2) return null;
+      let body = Buffer.from(files.map((f) => `/* ${f} */\n${fs.readFileSync(pathMod.join(ROOT, f), 'utf8')}`).join('\n'));
+      const headers = { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable', 'x-front': 'disk-bundle' };
+      if (enc === 'gzip') { body = zlib.gzipSync(body, { level: 6 }); headers['content-encoding'] = 'gzip'; headers.vary = 'Accept-Encoding'; }
+      return { status: 200, headers, body };
+    } catch { return null; }
+  }
   const hopHeaders = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer']);
   const cleanHeaders = (h) => { const o = {}; for (const [k, v] of Object.entries(h || {})) if (!hopHeaders.has(k.toLowerCase())) o[k] = v; return o; };
 
@@ -117,8 +131,8 @@ if (!isMainThread && workerData && workerData.publicPort) {
         const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
         const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 800))]);
         if (first && first !== 'slow') { remember(key, first.status, first.headers, first.body); return send(res, first); }
-        if (!/[?&]b=/.test(url)) {   // bundles (?b=) are built by the main server; plain files can come from disk
-          const disk = fromDisk(path, enc, 'public, max-age=31536000, immutable');
+        {
+          const disk = path === '/shell-bundle.css' ? bundleFromDisk(enc) : fromDisk(path, enc, 'public, max-age=31536000, immutable');
           if (disk) { live.then((g) => { if (g) remember(key, g.status, g.headers, g.body); }); return send(res, disk); }
         }
         const got = await live;
