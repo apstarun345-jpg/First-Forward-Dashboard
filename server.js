@@ -20722,7 +20722,7 @@ const FRONT_ON = process.env.FRONT_DOOR !== '0';
 const INNER_PORT = Number(process.env.INNER_PORT || (PORT + 1));
 server.listen(FRONT_ON ? INNER_PORT : PORT, FRONT_ON ? '127.0.0.1' : '0.0.0.0', () => {
   console.log(`First Forward Dashboard socket listening on ${FRONT_ON ? `127.0.0.1:${INNER_PORT} (front door on :${PORT})` : `0.0.0.0:${PORT}`} — bootstrapping durable storage…`);
-  if (FRONT_ON) startFront({ publicPort: PORT, innerPort: INNER_PORT });
+  if (FRONT_ON) startFront({ publicPort: PORT, innerPort: INNER_PORT, blockedFiles: [...BLOCKED_FILES], blockedDirs: [...BLOCKED_DIRS] });
 });
 // 🔎 EIR header se column letters khud theek karo (boot ke baad + har 10 min). Admin Settings me band kar sakta hai.
 {

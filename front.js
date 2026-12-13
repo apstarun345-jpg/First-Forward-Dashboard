@@ -14,11 +14,15 @@
 // The copy is filled right after start (the page and every file it names) and then on use. Total ~3–5 MB.
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import http from 'node:http';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import pathMod from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-export function startFront({ publicPort, innerPort }) {
+export function startFront({ publicPort, innerPort, blockedFiles = [], blockedDirs = [] }) {
   if (!isMainThread) return null;
   try {
-    const w = new Worker(new URL(import.meta.url), { workerData: { publicPort, innerPort }, resourceLimits: { maxOldGenerationSizeMb: 48 } });
+    const w = new Worker(new URL(import.meta.url), { workerData: { publicPort, innerPort, blockedFiles, blockedDirs }, resourceLimits: { maxOldGenerationSizeMb: 48 } });
     w.on('error', (err) => { try { console.error('front door error:', err && err.message); } catch { /* ignore */ } });
     w.on('message', (m) => { try { if (m && m.log) console.log(m.log); } catch { /* ignore */ } });
     return w;
@@ -27,6 +31,7 @@ export function startFront({ publicPort, innerPort }) {
 
 if (!isMainThread && workerData && workerData.publicPort) {
   const { publicPort, innerPort } = workerData;
+  const BLOCK_F = new Set([...(workerData.blockedFiles || []), 'front.js', 'watchdog.js', 'sheet-mirror.js']), BLOCK_D = new Set(workerData.blockedDirs || []);
   const log = (s) => { try { parentPort.postMessage({ log: `🚪 ${s}` }); } catch { /* ignore */ } };
   const agent = new http.Agent({ keepAlive: true, maxSockets: 64 });
   const STATIC = new Map();   // key → { status, headers, body, at }
@@ -47,6 +52,24 @@ if (!isMainThread && workerData && workerData.publicPort) {
     res.writeHead(hit.status, { ...hit.headers, ...(extra || {}), 'content-length': hit.body.length });
     res.end(hit.body);
   };
+  // v3.125.866 — right after a deploy the copy is still empty and the main thread is busiest. A fingerprinted file is the
+  // file on disk of THIS deploy, so the front door can read it itself (gzip) when the main server is slow.
+  const ROOT = pathMod.dirname(fileURLToPath(import.meta.url));
+  const TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
+  function fromDisk(path, enc, cache) {
+    try {
+      const rel = decodeURIComponent(path).replace(/^\/+/, '');
+      if (!rel || rel.includes('..') || rel.startsWith('.') || rel.includes('\\')) return null;
+      const parts = rel.split('/'); const base = parts[parts.length - 1];
+      if (BLOCK_F.has(base) || base.startsWith('.') || BLOCK_D.has(parts[0]) || parts.some((x) => x.startsWith('.'))) return null;   // same rules as the main server
+      const ext = pathMod.extname(rel).toLowerCase(); if (!TYPES[ext]) return null;
+      const file = pathMod.join(ROOT, rel); if (!file.startsWith(ROOT + pathMod.sep)) return null;
+      let body = fs.readFileSync(file);
+      const headers = { 'content-type': TYPES[ext], 'cache-control': cache, 'x-front': 'disk' };
+      if (enc === 'gzip' && /^(text|application)\/|svg/.test(TYPES[ext])) { body = zlib.gzipSync(body, { level: 6 }); headers['content-encoding'] = 'gzip'; headers.vary = 'Accept-Encoding'; }
+      return { status: 200, headers, body };
+    } catch { return null; }
+  }
   const hopHeaders = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer']);
   const cleanHeaders = (h) => { const o = {}; for (const [k, v] of Object.entries(h || {})) if (!hopHeaders.has(k.toLowerCase())) o[k] = v; return o; };
 
@@ -91,7 +114,14 @@ if (!isMainThread && workerData && workerData.publicPort) {
         const enc = encOf(req), key = keyOf(url, enc);
         const hit = STATIC.get(key);
         if (hit) return send(res, hit);
-        const got = await proxy(req, res, { capture: true, timeoutMs: 60000 });
+        const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
+        const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 800))]);
+        if (first && first !== 'slow') { remember(key, first.status, first.headers, first.body); return send(res, first); }
+        if (!/[?&]b=/.test(url)) {   // bundles (?b=) are built by the main server; plain files can come from disk
+          const disk = fromDisk(path, enc, 'public, max-age=31536000, immutable');
+          if (disk) { live.then((g) => { if (g) remember(key, g.status, g.headers, g.body); }); return send(res, disk); }
+        }
+        const got = await live;
         if (!got) return busy(res, path);
         remember(key, got.status, got.headers, got.body);
         return send(res, got);
@@ -105,7 +135,7 @@ if (!isMainThread && workerData && workerData.publicPort) {
           remember(key, first.status, first.headers, first.body);
           return send(res, first);
         }
-        const hit = STATIC.get(key);
+        const hit = STATIC.get(key) || fromDisk('/index.html', enc, 'no-cache');   // raw index.html works on its own (plain ?v= links → disk files)
         if (hit) { live.then((g) => { if (g) remember(key, g.status, g.headers, g.body); }); return send(res, hit, { 'x-front': 'copy' }); }
         const late = await live;
         return late ? send(res, late) : busy(res, path);
