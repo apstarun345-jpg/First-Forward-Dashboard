@@ -39,3 +39,22 @@ test('v3: page-level tabs and mockup order', () => {
     assert.ok(css.includes(`${sel}`) && new RegExp(`${sel.replace(/[#\[\]"=]/g, (c) => '\\' + c)}[^{]*\\{ order: ${n}; \\}`).test(css), sel);
   }
 });
+
+test('v3.125.881: live-page fixes', () => {
+  const newCss = fs.readFileSync(path.join(root, 'mspNew.css'), 'utf8');
+  // old name header hidden inside the .msp-prof wrapper too
+  assert.match(newCss, /\.msp-in > \.msp-prof > \.msp-hero:not\(\.msp-shell-hero\)/);
+  // tabs stick under the measured top bar
+  assert.match(css, /\.v3-tabs \{ position: sticky; top: var\(--msp-top, 64px\)/);
+  assert.match(ms, /setProperty\('--msp-top'/);
+  // stock class chips wrap
+  assert.match(css, /\.msp-seg-cls \{ grid-template-columns: repeat\(auto-fill/);
+  // issuance stacks
+  assert.match(ms, /data-v2-sec="iss"><h4 class="v2-h">Issuance<\/h4><div class="v2-row v2-stack">/);
+  // who to call has a visible Call header and a mobile fallback
+  assert.match(ms, /<th scope="col" class="num">Call<\/th>/);
+  assert.match(ms, /function v2Mob\(/);
+  assert.match(ms, /can\('contacts'\)\) return ''/);
+  // old 8-box team health hidden in the team card
+  assert.match(css, /\.msp-team-card \.pi-boxes/);
+});

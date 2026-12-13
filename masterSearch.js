@@ -2600,7 +2600,7 @@ FF.pages = FF.pages || {};
     : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
         </div></div>
         ${isTl ? `<div class="msp-v2-sec" data-v2-sec="team"><h4 class="v2-h">Team · ${U.fmt(pr.agentCount)} agents</h4><div class="mp-kpis msp-kpis msp-uni v2-solo">${box('k2', '🧑‍💼 Team health', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)}</div>${v2Call}</div>` : ''}
-        <div class="msp-v2-sec" data-v2-sec="iss"><h4 class="v2-h">Issuance</h4><div class="v2-row">${v2Months}<div class="mp-kpis msp-kpis msp-uni v2-solo">
+        <div class="msp-v2-sec" data-v2-sec="iss"><h4 class="v2-h">Issuance</h4><div class="v2-row v2-stack">${v2Months}<div class="mp-kpis msp-kpis msp-uni v2-solo">
           ${issBoxHtml(pr, isTl, ch)}
         </div></div>${donutBlock}${v2Classes}</div>
         <div class="msp-v2-sec" data-v2-sec="stk"><h4 class="v2-h">Stock &amp; dispatch</h4><div class="mp-kpis msp-kpis msp-uni">
@@ -2774,6 +2774,15 @@ FF.pages = FF.pages || {};
         return `<section class="card msp-team-card"><div class="card-head"><div><h3>👥 ${esc(team.person.name)} · ${chLabel} TL team${id}</h3><p class="dim small">Stock + issuance of all agents; the TL own issuance and stock in a separate row.</p></div></div><div class="card-body"><div class="msp-report" data-msp-team="${team.channel}"></div></div></section>`;
       }).join('');
       out.classList.remove('msp-in'); void out.offsetWidth; out.classList.add('msp-in');
+      // v3.125.881 — page tabs stick right under the top bar (its height changes with the filter bar / banners)
+      try {
+        let top = 0;
+        document.querySelectorAll('.topbar, .global-filter-bar, .viewas-banner').forEach((el) => {
+          const cs = getComputedStyle(el); if (cs.display === 'none' || !/sticky|fixed/.test(cs.position)) return;
+          top = Math.max(top, (parseFloat(cs.top) || 0) + el.getBoundingClientRect().height);
+        });
+        if (top > 0 && top < 240) out.style.setProperty('--msp-top', `${Math.round(top) + 6}px`);
+      } catch { /* default 64px */ }
       out.innerHTML = `<div class="msp-prof${viewGroup.ff && viewGroup.gv ? '' : ' msp-v3'}">${channelChoiceHtml(g, selected)}${chips}
         <div class="msp-hero">
           <span class="ms-avatar ${viewGroup.gv ? 'gv' : 'ff'}">${esc(String(g.name || '?').slice(0, 1).toUpperCase())}</span>
@@ -3402,14 +3411,33 @@ FF.pages = FF.pages || {};
     if (!items || !items.length) return '';
     return `<div class="v2-card v2-todo"><div class="v2-ch"><b>What to do now</b><small>from the numbers on this page</small></div><ol>${items.map(([tone, txt]) => `<li class="v2-t-${tone}">${txt}</li>`).join('')}</ol></div>`;
   }
+  // v3.125.881 — "Who to call" mobile: agent row → agent master (aliases / GV) → Agents Address book. The address book
+  // can still be loading when the page opens, so the empty cells fill in once it is ready.
+  const v2Ten = (v) => ((String(v || '').replace(/\D/g, '').match(/[6-9]\d{9}$/) || [])[0] || '');
+  const v2CallBtn = (mb) => `<a class="v2-call-btn" href="tel:${mb}" title="Call ${mb}">📞 ${mb}</a>`;
+  function v2Mob(a, ch) {
+    if (FF.auth && FF.auth.can && !FF.auth.can('contacts')) return '';
+    let mb = v2Ten(a.mobile || a.phone || a.mob);
+    if (!mb) { try { mb = v2Ten(MP() && MP().mobileFor ? MP().mobileFor(a.name, a.id, '') : ''); } catch { mb = ''; } }
+    if (!mb) { const r = addrPackFind(ch, a.id || '', '', a.name); if (r && r.length) mb = v2Ten((r.find((x) => v2Ten(x.mobile)) || {}).mobile); }
+    return mb;
+  }
+  function v2FillMobs() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('[data-v2-mob]').forEach((el) => {
+      const [ch, id, ...nm] = String(el.dataset.v2Mob || '').split('|');
+      const mb = v2Mob({ id, name: nm.join('|') }, ch);
+      if (mb) el.outerHTML = v2CallBtn(mb); else el.removeAttribute('data-v2-mob');
+    });
+  }
   function v2CallHtml(agents, ch) {
     const idle = (Array.isArray(agents) ? agents : []).filter((a) => a && a.name && !v2N(a.cur) && v2N(a.stockTotal) > 0)
       .sort((a, b) => v2N(b.stockTotal) - v2N(a.stockTotal));
     if (!idle.length) return '';
     const tot = idle.reduce((s, a) => s + v2N(a.stockTotal), 0);
-    const mob = (a) => ((String(a.mobile || a.phone || a.mob || '').match(/[6-9]\d{9}/) || [])[0] || '');
-    const rows = idle.slice(0, 8).map((a) => { const mb = mob(a); return `<tr><th scope="row"><a href="#/masterSearch?q=${encodeURIComponent(a.name)}${a.id ? `&id=${encodeURIComponent(a.id)}` : ''}&ch=${ch}">${esc(a.name)}</a></th><td class="num"><b>${U.fmt(a.stockTotal)}</b></td><td class="num">${U.fmt(a.last || 0)}</td><td class="num">${mb ? `<a class="v2-call-btn" href="tel:${mb}">Call</a>` : '<span class="v2-dim">—</span>'}</td></tr>`; }).join('');
-    return `<div class="v2-card v2-call"><div class="v2-ch"><b>Who to call · idle stock</b><small>${U.fmt(idle.length)} agents · ${U.fmt(tot)} tags</small></div><div class="v2-scroll"><table class="v2-t"><thead><tr><th scope="col">Agent (no tag this month)</th><th scope="col" class="num">Stock</th><th scope="col" class="num">Last month</th><th scope="col" class="num"><span class="v2-sr">Call</span></th></tr></thead><tbody>${rows}</tbody></table></div><p class="v2-note">Sorted by stock held, so the first call frees the most tags.${idle.length > 8 ? ` Showing 8 of ${U.fmt(idle.length)}; the full list is in the Agents box.` : ''}</p></div>`;
+    const rows = idle.slice(0, 8).map((a) => { const mb = v2Mob(a, ch); return `<tr><th scope="row"><a href="#/masterSearch?q=${encodeURIComponent(a.name)}${a.id ? `&id=${encodeURIComponent(a.id)}` : ''}&ch=${ch}">${esc(a.name)}</a></th><td class="num"><b>${U.fmt(a.stockTotal)}</b></td><td class="num">${U.fmt(a.last || 0)}</td><td class="num">${mb ? v2CallBtn(mb) : `<span class="v2-dim" data-v2-mob="${esc(ch)}|${esc(a.id || '')}|${esc(a.name)}">—</span>`}</td></tr>`; }).join('');
+    if (/data-v2-mob=/.test(rows) && ADDR_PACK.state !== 'ready' && ADDR_PACK.state !== 'failed') { try { addrPackLoad().then(v2FillMobs).catch(() => {}); } catch { /* optional */ } }
+    return `<div class="v2-card v2-call"><div class="v2-ch"><b>Who to call · idle stock</b><small>${U.fmt(idle.length)} agents · ${U.fmt(tot)} tags</small></div><div class="v2-scroll"><table class="v2-t"><thead><tr><th scope="col">Agent (no tag this month)</th><th scope="col" class="num">Stock</th><th scope="col" class="num">Last month</th><th scope="col" class="num">Call</th></tr></thead><tbody>${rows}</tbody></table></div><p class="v2-note">Sorted by stock held, so the first call frees the most tags.${idle.length > 8 ? ` Showing 8 of ${U.fmt(idle.length)}; the full list is in the Agents box.` : ''}</p></div>`;
   }
   if (typeof document !== 'undefined' && !window.__v2TabsBound) {
     window.__v2TabsBound = true;
