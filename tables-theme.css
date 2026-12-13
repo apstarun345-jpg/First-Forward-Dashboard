@@ -1,8 +1,8 @@
 /* 🎨 v3.125.536 — Site-wide TABLE look: dark colourful header + halka colourful border. Sab pages (Barcode Checker, Address, Master Search, Reports …). */
-:root { --tt-line: #bfdbfe; --tt-row: #dbeafe; --tt-zebra: rgba(224, 231, 255, .42); --tt-hover: rgba(165, 180, 252, .32); }
+:root { --tt-line: #bfdbfe; --tt-row: #dbeafe; --tt-zebra: rgba(219, 234, 254, .42); --tt-hover: rgba(147, 197, 253, .32); }
 html body .table-wrap, html body .kd-scroll, html body .tbl-wrap, html body .ins-table-wrap {
   border: 1px solid var(--tt-line) !important; border-radius: 14px !important;
-  box-shadow: 0 6px 18px rgba(29,78,216, .10), 0 0 0 3px rgba(165, 180, 252, .13) !important;
+  box-shadow: 0 6px 18px rgba(29,78,216, .10), 0 0 0 3px rgba(147, 197, 253, .13) !important;
 }
 /* header — dark, colourful (har column ka apna gehra rang) */
 html body table thead th, html body table[class] thead th, html body .tbl th, html body table.tbl thead th, html body .ab-tbl thead th, html body .bcc-tbl thead th {
@@ -21,7 +21,7 @@ html body .tbl th .col-id, html body table thead th small, html body table thead
 html body table thead th a, html body table thead th button { color: inherit; }
 html body table thead th input[type=checkbox] { accent-color: #f59e0b; }
 /* body — halki colourful lines, zebra, hover */
-html body .tbl td, html body .tbl tbody td { border-bottom: 1px solid var(--tt-row); border-right: 1px solid rgba(199, 210, 254, .38); }
+html body .tbl td, html body .tbl tbody td { border-bottom: 1px solid var(--tt-row); border-right: 1px solid rgba(191, 219, 254, .38); }
 html body .tbl tbody td:last-child { border-right: 0; }
 html body .tbl tbody tr:nth-child(even) td { background-color: var(--tt-zebra); }
 html body .tbl tbody tr:hover td { background-color: var(--tt-hover); }

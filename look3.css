@@ -1,0 +1,137 @@
+/* v3.125.886 — Look 3 (picked from the look mockups): midnight sidebar + clean top bar, midnight page header,
+   smart tables. Everything sits under html.ff-look3 (look3.js), so "Classic look" in the More menu turns it all off.
+   Colours: midnight #0b1b3f, brand #1d4ed8, FF #2563eb, GV #0f766e, slate text — no purple or pink. */
+html.ff-look3 { --l3-mid: #0b1b3f; --l3-mid2: #13285a; --l3-brand: #1d4ed8; --l3-ff: #2563eb; --l3-gv: #0f766e; --l3-line: #e2e8f0; --l3-zebra: #f8fafc; --l3-hover: #eff6ff; --l3-ink: #0f172a; --l3-muted: #475569;
+  --tt-line: #e2e8f0; --tt-row: #eef2f7; --tt-zebra: #f8fafc; --tt-hover: #eff6ff; }
+html.ff-look3[data-theme="dark"] { --l3-line: #1e293b; --l3-zebra: rgba(148, 163, 184, .06); --l3-hover: rgba(37, 99, 235, .16); --l3-ink: #e2e8f0; --l3-muted: #94a3b8;
+  --tt-line: #1e293b; --tt-row: rgba(148, 163, 184, .14); --tt-zebra: rgba(148, 163, 184, .06); --tt-hover: rgba(37, 99, 235, .16); }
+
+/* ---------------- 1. Sidebar ---------------- */
+html.ff-look3 body .sidebar { background: var(--l3-mid) !important; background-image: none !important; box-shadow: 4px 0 24px rgba(2, 6, 23, .28) !important; }
+html.ff-look3 body .sidebar .brand-text b, html.ff-look3 body .sidebar .nav-item, html.ff-look3 body .sidebar .nav-item b,
+html.ff-look3 body .sidebar .nav-sec, html.ff-look3 body .sidebar .nav-sec-toggle, html.ff-look3 body .sidebar .nav-sec-toggle span,
+html.ff-look3 body .sidebar .status, html.ff-look3 body .sidebar .user-text b { color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0 !important; opacity: 1 !important; }
+html.ff-look3 body .sidebar .nav-item small, html.ff-look3 body .sidebar .brand-text small, html.ff-look3 body .sidebar .user-text small { color: #94a3b8 !important; -webkit-text-fill-color: #94a3b8 !important; opacity: 1 !important; font-weight: 500 !important; }
+html.ff-look3 body .sidebar .side-foot { border-top-color: rgba(255, 255, 255, .1) !important; }
+html.ff-look3 body .sidebar .nav-item { border-radius: 10px !important; font-weight: 600 !important; position: relative; }
+html.ff-look3 body .sidebar .nav-item:hover { background: rgba(255, 255, 255, .08) !important; }
+html.ff-look3 body .sidebar .nav-item.active { background: var(--l3-brand) !important; box-shadow: 0 6px 16px rgba(29, 78, 216, .35) !important; }
+html.ff-look3 body .sidebar .nav-item.active, html.ff-look3 body .sidebar .nav-item.active b, html.ff-look3 body .sidebar .nav-item.active span,
+html.ff-look3 body .sidebar .nav-item.active small { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+html.ff-look3 body .sidebar .nav-item.active::before { display: none !important; }
+/* line icons for every page (no emoji) */
+html.ff-look3 body .sidebar .nav-ico .ni-emoji { display: none !important; }
+html.ff-look3 body .sidebar .nav-ico .li { display: block !important; width: 18px; height: 18px; }
+html.ff-look3 body .sidebar .nav-ico { position: relative; background: rgba(255, 255, 255, .07) !important; color: #cbd5e1 !important; box-shadow: none !important; border-radius: 9px !important; }
+html.ff-look3 body .sidebar .nav-item:hover .nav-ico { background: rgba(255, 255, 255, .14) !important; color: #fff !important; }
+html.ff-look3 body .sidebar .nav-item.active .nav-ico { background: rgba(255, 255, 255, .18) !important; color: #fff !important; }
+/* group headers */
+html.ff-look3 body .sidebar .nav-sec-toggle { text-transform: uppercase; letter-spacing: .1em; font-size: 11px !important; font-weight: 700 !important; }
+html.ff-look3 body .sidebar .nav-sec-toggle .l3-sec-label { display: inline-flex; align-items: center; gap: 8px; }
+html.ff-look3 body .sidebar .nav-sec-toggle .l3-ico { width: 15px; height: 15px; flex: none; color: #93c5fd; }
+html.ff-look3 body .sidebar .nav-sec-toggle.gv .l3-ico { color: #5eead4; }
+html.ff-look3 body .sidebar .nav-sec-toggle .nav-count { background: rgba(255, 255, 255, .1) !important; color: #cbd5e1 !important; -webkit-text-fill-color: #cbd5e1 !important; }
+/* pinned pages */
+html.ff-look3 .l3-pins { margin: 4px 0 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+html.ff-look3 body .sidebar .l3-pins-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #fbbf24 !important; -webkit-text-fill-color: #fbbf24 !important; }
+html.ff-look3 body .sidebar .l3-pins-head span { color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0 !important; }
+html.ff-look3 .l3-pins-head .l3-ico { width: 14px; height: 14px; fill: currentColor; }
+html.ff-look3 body .sidebar .l3-pins-empty { padding: 2px 10px 4px; font-size: 12px; color: #94a3b8 !important; -webkit-text-fill-color: #94a3b8 !important; }
+html.ff-look3 body .sidebar .nav-item.l3-pinned small { display: none; }
+html.ff-look3 body .sidebar .l3-pin { margin-left: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; color: #94a3b8 !important; -webkit-text-fill-color: currentColor !important; opacity: 0; cursor: pointer; }
+html.ff-look3 body .sidebar .l3-pin .l3-ico { width: 14px; height: 14px; }
+html.ff-look3 body .sidebar .nav-item:hover .l3-pin, html.ff-look3 body .sidebar .l3-pin:focus-visible { opacity: 1; }
+html.ff-look3 body .sidebar .l3-pin.on { opacity: 1; color: #fbbf24 !important; }
+html.ff-look3 body .sidebar .l3-pin.on .l3-ico { fill: currentColor; }
+html.ff-look3 body .sidebar .l3-pin:hover { background: rgba(255, 255, 255, .12); }
+html.ff-look3 body .sidebar .nav-item.active .l3-pin { color: #fff !important; }
+html.ff-look3.mobile-ui body .sidebar .l3-pin { opacity: 1; }
+/* red count badge (pending tag requests) */
+html.ff-look3 body .sidebar .l3-badge { position: absolute; top: -5px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #dc2626 !important; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--l3-mid); }
+html.ff-look3.ff-rail .l3-pins-head span, html.ff-look3.ff-rail .l3-pins-empty, html.ff-look3.ff-rail .l3-pin { display: none !important; }
+
+/* ---------------- 2. Top bar ---------------- */
+html.ff-look3 body .topbar { background: rgba(255, 255, 255, .92) !important; border-bottom: 1px solid var(--l3-line) !important; backdrop-filter: blur(10px); }
+html.ff-look3[data-theme="dark"] body .topbar { background: rgba(11, 27, 63, .92) !important; }
+html.ff-look3 .l3-crumb { font-size: 12px; font-weight: 600; color: var(--l3-muted); white-space: nowrap; }
+html.ff-look3 .l3-crumb::after { content: "/"; margin: 0 8px; color: #94a3b8; }
+html.ff-look3 body .top-title { color: var(--l3-ink) !important; -webkit-text-fill-color: currentColor !important; background: none !important; font-weight: 800 !important; }
+html.ff-look3 .l3-search { display: inline-flex; align-items: center; gap: 8px; height: 38px; min-width: 260px; padding: 0 10px 0 12px; border: 1px solid var(--l3-line); border-radius: 10px; background: #f8fafc; color: #64748b; font: inherit; font-size: 13px; cursor: pointer; margin-right: 4px; }
+html.ff-look3 .l3-search:hover { border-color: #93c5fd; background: #fff; }
+html.ff-look3 .l3-search .l3-ico { width: 16px; height: 16px; flex: none; }
+html.ff-look3 .l3-search span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.ff-look3 .l3-search kbd { font: 600 11px/1 system-ui, sans-serif; padding: 4px 6px; border: 1px solid var(--l3-line); border-radius: 6px; background: #fff; color: #64748b; }
+html.ff-look3[data-theme="dark"] .l3-search, html.ff-look3[data-theme="dark"] .l3-search kbd { background: rgba(148, 163, 184, .08); color: #cbd5e1; }
+html.ff-look3.mobile-ui .l3-search, html.ff-look3.mobile-ui .l3-crumb { display: none !important; }
+/* line icons for refresh, bell and More (the buttons keep their text for screen readers) */
+html.ff-look3:not(.mobile-ui) #top-refresh, html.ff-look3:not(.mobile-ui) #top-more, html.ff-look3:not(.mobile-ui) #notification-btn { font-size: 0 !important; position: relative; color: #334155 !important; }
+html.ff-look3[data-theme="dark"]:not(.mobile-ui) #top-refresh, html.ff-look3[data-theme="dark"]:not(.mobile-ui) #top-more, html.ff-look3[data-theme="dark"]:not(.mobile-ui) #notification-btn { color: #e2e8f0 !important; }
+html.ff-look3:not(.mobile-ui) #top-refresh::before, html.ff-look3:not(.mobile-ui) #top-more::before, html.ff-look3:not(.mobile-ui) #notification-btn::before {
+  content: ""; display: block; width: 18px; height: 18px; margin: auto; background: currentColor; -webkit-mask: var(--l3-m) center / contain no-repeat; mask: var(--l3-m) center / contain no-repeat; }
+html.ff-look3 #top-refresh { --l3-m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4'/%3E%3Cpath d='M21 4v5h-5'/%3E%3C/svg%3E"); }
+html.ff-look3 #notification-btn { --l3-m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/%3E%3Cpath d='M10 21a2 2 0 0 0 4 0'/%3E%3C/svg%3E"); }
+html.ff-look3 #top-more { --l3-m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E"); }
+html.ff-look3 #top-more[aria-expanded="true"] { --l3-m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+html.ff-look3:not(.mobile-ui) #notification-btn .notification-count { font-size: 10px !important; background: #dc2626 !important; color: #fff !important; }
+
+/* ---------------- 3. Midnight page header ---------------- */
+html.ff-look3 body #main .page-head { position: relative; overflow: hidden; align-items: center; padding: 18px 22px !important; border-radius: 16px !important; color: #fff !important;
+  background: var(--l3-mid) !important; background-image: linear-gradient(135deg, var(--l3-mid) 0%, var(--l3-mid2) 100%) !important; box-shadow: 0 10px 26px rgba(11, 27, 63, .22) !important; border: 0 !important; }
+html.ff-look3 body #main .page-head::after { display: none !important; }
+html.ff-look3 body #main .page-head h1 { color: #fff !important; -webkit-text-fill-color: #fff !important; background: none !important; font-weight: 800 !important; letter-spacing: -.02em; margin: 0; }
+html.ff-look3 body #main .page-head .l3-hcrumb { font-size: 12px; font-weight: 600; color: #93c5fd !important; -webkit-text-fill-color: #93c5fd !important; margin-bottom: 4px; letter-spacing: .02em; }
+html.ff-look3 body #main .page-head .sub, html.ff-look3 body #main .page-head .dim, html.ff-look3 body #main .page-head small,
+html.ff-look3 body #main .page-head label, html.ff-look3 body #main .page-head p { color: rgba(226, 232, 240, .86) !important; -webkit-text-fill-color: rgba(226, 232, 240, .86) !important; }
+html.ff-look3 body #main .page-head b, html.ff-look3 body #main .page-head strong { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+html.ff-look3 body #main .page-head a:not(.btn) { color: #bfdbfe !important; -webkit-text-fill-color: #bfdbfe !important; }
+html.ff-look3 body #main .page-head .btn, html.ff-look3 body #main .page-head .icon-btn { background: rgba(255, 255, 255, .12) !important; border: 1px solid rgba(255, 255, 255, .26) !important; color: #fff !important; -webkit-text-fill-color: #fff !important; box-shadow: none !important; }
+html.ff-look3 body #main .page-head .btn:hover, html.ff-look3 body #main .page-head .icon-btn:hover { background: rgba(255, 255, 255, .22) !important; }
+html.ff-look3 body #main .page-head .btn.primary { background: #fff !important; border-color: #fff !important; color: var(--l3-mid) !important; -webkit-text-fill-color: var(--l3-mid) !important; }
+html.ff-look3 body #main .page-head .seg { background: rgba(255, 255, 255, .1) !important; border: 1px solid rgba(255, 255, 255, .2) !important; }
+html.ff-look3 body #main .page-head .seg-btn { background: transparent !important; border-color: transparent !important; color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0 !important; }
+html.ff-look3 body #main .page-head .seg-btn.on { background: #fff !important; color: var(--l3-mid) !important; -webkit-text-fill-color: var(--l3-mid) !important; }
+/* inputs inside the band stay white so typing is easy to read */
+html.ff-look3 body #main .page-head input, html.ff-look3 body #main .page-head select, html.ff-look3 body #main .page-head textarea { background: #fff !important; color: #0f172a !important; -webkit-text-fill-color: #0f172a !important; border-color: rgba(255, 255, 255, .6) !important; }
+html.ff-look3 body #main .page-head .badge, html.ff-look3 body #main .page-head .chip { background: rgba(255, 255, 255, .14) !important; color: #fff !important; -webkit-text-fill-color: #fff !important; border-color: rgba(255, 255, 255, .24) !important; }
+html.ff-look3.mobile-ui body #main .page-head { padding: 14px 16px !important; border-radius: 14px !important; }
+
+/* ---------------- 4. Smart tables ---------------- */
+html.ff-look3 body .table-wrap, html.ff-look3 body .kd-scroll, html.ff-look3 body .tbl-wrap, html.ff-look3 body .ins-table-wrap {
+  border: 1px solid var(--l3-line) !important; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 16px rgba(15, 23, 42, .05) !important; }
+/* one header colour, sticky while scrolling */
+html.ff-look3 body table thead th, html.ff-look3 body table[class] thead th, html.ff-look3 body .tbl th, html.ff-look3 body table.tbl thead th,
+html.ff-look3 body table thead th:nth-child(n), html.ff-look3 body .tbl th:nth-child(n) {
+  background: var(--l3-mid) !important; background-image: none !important; color: #fff !important; -webkit-text-fill-color: #fff !important; text-shadow: none !important;
+  border-bottom: 0 !important; border-right: 1px solid rgba(255, 255, 255, .08) !important; font-weight: 700 !important; position: sticky; top: 0; z-index: 2; }
+html.ff-look3 body table thead th.sorted, html.ff-look3 body .tbl th.sorted, html.ff-look3 body .tbl th.sortable:hover { color: #fde68a !important; -webkit-text-fill-color: #fde68a !important; }
+html.ff-look3 body table thead th.section, html.ff-look3 body .tbl th.section { background: #020617 !important; }
+html.ff-look3 body table thead th small, html.ff-look3 body table thead th .dim { color: rgba(226, 232, 240, .7) !important; -webkit-text-fill-color: rgba(226, 232, 240, .7) !important; }
+/* zebra + hover in slate and light blue */
+html.ff-look3 body .tbl td, html.ff-look3 body .tbl tbody td { border-bottom: 1px solid var(--tt-row) !important; border-right: 0 !important; }
+html.ff-look3 body table tbody tr:nth-child(even) td { background-color: var(--l3-zebra); }
+html.ff-look3 body table tbody tr:hover td { background-color: var(--l3-hover); }
+html.ff-look3 body .tbl tfoot td { background: #f1f5f9 !important; border-top: 2px solid #cbd5e1 !important; font-weight: 700; }
+html.ff-look3[data-theme="dark"] body .tbl tfoot td { background: #0f172a !important; color: #e2e8f0; }
+/* numbers: right-aligned, same width digits */
+html.ff-look3 body table th.l3-num, html.ff-look3 body table td.l3-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+/* up / down chips */
+html.ff-look3 .l3-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: .92em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html.ff-look3 .l3-chip.up { background: #dcfce7; color: #065f46; }
+html.ff-look3 .l3-chip.down { background: #fee2e2; color: #991b1b; }
+html.ff-look3[data-theme="dark"] .l3-chip.up { background: rgba(4, 120, 87, .25); color: #6ee7b7; }
+html.ff-look3[data-theme="dark"] .l3-chip.down { background: rgba(185, 28, 28, .25); color: #fca5a5; }
+/* inline bar on the issued column */
+html.ff-look3 body table td.l3-bar { background-image: linear-gradient(90deg, rgba(37, 99, 235, .16) var(--l3w, 0%), transparent var(--l3w, 0%)) !important; background-repeat: no-repeat !important; background-size: calc(100% - 12px) 6px !important; background-position: 6px calc(100% - 4px) !important; }
+/* phone: rows become cards */
+html.ff-look3.mobile-ui body table.l3-cards { border-collapse: separate !important; border-spacing: 0 !important; width: 100% !important; min-width: 0 !important; }
+html.ff-look3.mobile-ui body table.l3-cards thead { display: none !important; }
+html.ff-look3.mobile-ui body table.l3-cards tbody, html.ff-look3.mobile-ui body table.l3-cards tr { display: block !important; width: 100% !important; }
+html.ff-look3.mobile-ui body table.l3-cards tbody tr { margin: 0 0 10px !important; padding: 6px 12px !important; border: 1px solid var(--l3-line) !important; border-radius: 12px !important; background: var(--card, #fff) !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+html.ff-look3.mobile-ui body table.l3-cards tbody td { display: flex !important; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0 !important; border: 0 !important; border-bottom: 1px dashed var(--l3-line) !important; background-color: transparent !important; text-align: right !important; white-space: normal !important; min-width: 0 !important; position: static !important; }
+html.ff-look3.mobile-ui body table.l3-cards tbody td:last-child { border-bottom: 0 !important; }
+html.ff-look3.mobile-ui body table.l3-cards tbody td:first-child { font-weight: 800; }
+html.ff-look3.mobile-ui body table.l3-cards tbody td[data-label]::before { content: attr(data-label); flex: none; max-width: 48%; text-align: left; font-size: 12px; font-weight: 600; color: var(--l3-muted); }
+html.ff-look3.mobile-ui body table.l3-cards tbody td[data-label=""]::before { display: none; }
+html.ff-look3.mobile-ui body table.l3-cards td.l3-bar { background-size: 0 0 !important; }
+html.ff-look3.mobile-ui body .table-wrap:has(> table.l3-cards), html.ff-look3.mobile-ui body .table-wrap:has(table.l3-cards) { border: 0 !important; box-shadow: none !important; background: transparent !important; overflow: visible !important; }
+@media print { html.ff-look3 body table thead th { position: static; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

@@ -14001,6 +14001,15 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, out);
   }
+  // 🔴 v3.125.886 — sidebar badge (Look 3): how many Tag Requests are still pending. One pass over the in-memory list, no sheet calls.
+  if (p === '/api/nav-badges' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    const out = { ok: true, tagRequest: 0 };
+    if (user.role === 'admin' || (user.permissions || []).includes('tagRequest')) {
+      for (const r of (workspaceStore().tagRequests || [])) if (r && r.status === 'pending' && (user.role === 'admin' || r.by === user.username)) out.tagRequest++;
+    }
+    return sendJson(res, 200, out, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/tag-requests' && method === 'GET') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
     // ⏪ v3.50 — boot scan me older save ke missing requests mile the? UI banner ko batao.
