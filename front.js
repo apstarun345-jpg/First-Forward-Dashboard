@@ -128,6 +128,12 @@ if (!isMainThread && workerData && workerData.publicPort) {
         const enc = encOf(req), key = keyOf(url, enc);
         const hit = STATIC.get(key);
         if (hit) return send(res, hit);
+        // v3.125.868 — a fingerprinted file is the same file as on disk in this deploy: send it straight away (no wait),
+        // and keep the main server's copy for next time.
+        {
+          const disk = path === '/shell-bundle.css' ? bundleFromDisk(enc) : fromDisk(path, enc, 'public, max-age=31536000, immutable');
+          if (disk) { remember(key, disk.status, disk.headers, disk.body); return send(res, disk); }
+        }
         const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
         const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 800))]);
         if (first && first !== 'slow') { remember(key, first.status, first.headers, first.body); return send(res, first); }
@@ -143,6 +149,18 @@ if (!isMainThread && workerData && workerData.publicPort) {
       // 2) the page → main server gets 1.5 s, else the last good copy
       if (isPage(req, path)) {
         const enc = encOf(req), key = keyOf('/', enc);
+        // v3.125.868 — a saved copy of the page answers at once; the main server refreshes it in the background.
+        const saved = STATIC.get(key);
+        if (saved) {
+          const now = Date.now();
+          if (!saved.refreshing || now - saved.refreshing > 15000) {
+            saved.refreshing = now;
+            fetchInner('/').then((g) => { if (g && g.status === 200) remember(keyOf('/', 'gzip'), g.status, g.headers, g.body); }).catch(() => {});
+          }
+          const et = saved.headers.etag;
+          if (et && String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim()).includes(et)) { res.writeHead(304, { etag: et, 'cache-control': 'no-cache', 'x-front': 'copy' }); return res.end(); }
+          return send(res, saved, { 'x-front': 'copy' });
+        }
         const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
         const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 1500))]);
         if (first && first !== 'slow') {
