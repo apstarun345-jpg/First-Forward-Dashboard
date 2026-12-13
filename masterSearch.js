@@ -2790,8 +2790,7 @@ FF.pages = FF.pages || {};
         <div class="msp-v2-sec" data-v2-sec="iss"><h4 class="v2-h">Issuance</h4><div class="v4-row">${isTl ? v2Months : issBoxHtml(pr, isTl, ch)}${v4Days}</div>${donutBlock}${isTl ? '' : v2Classes}</div>
         <div class="msp-v2-sec" data-v2-sec="stk"><h4 class="v2-h">Stock &amp; dispatch</h4>${isTl ? `<div class="v4-row3">${v4Stock}${v4Dp}${v4Dh}</div>` : `<div class="v4-row">${v4Stock}${v4Dp}</div>`}</div>
         <div class="msp-v2-sec" data-v2-sec="pay"><h4 class="v2-h">${isTl ? 'Payout &amp; KYC' : 'KYC'}</h4>${isTl ? `<div class="v4-row">${payCard}${kycCard}${gvcCard}</div>` : `${kycCard}${gvcCard}`}</div>
-        ${v4Reg}${notFound}</div></section>`;
-    }
+        ${v4Reg}${notFound}</div></section>`;    }
     const kpiLoadingHtml = (name, ch) => `<section class="card msp-kpi-card" data-msp-kpi-ch="${ch}"><div class="card-body">${U.spinner(`${esc(name)} ka ${ch === 'gv' ? '🟩 GV' : '🟦 FF'} stock · issuance · priority · suggested loading…`)}</div></section>`;
     /** Group (FF + GV) ke har channel ka KPI card — pehle quick (memory wala data), phir poora profile aate hi upgrade. */
     // 🧾 v3.125.372 — Profile ke neeche: Tag Requests · Complaints · Notes (+ share). Data /api/master/agent-extras se (har ek apni permission se).
@@ -3012,9 +3011,17 @@ FF.pages = FF.pages || {};
         </div>`;
       };
       out.classList.remove('msp-in'); void out.offsetWidth; out.classList.add('msp-in');
+      // v3.125.881/882 — page tabs stick right under the top bar and the LIVE ticker (its height changes with the filter bar / banners)
+      try {
+        let top = 0;
+        document.querySelectorAll('.topbar, .global-filter-bar, .viewas-banner, #ux4-tick').forEach((el) => {
+          const cs = getComputedStyle(el); if (cs.display === 'none' || !/sticky|fixed/.test(cs.position)) return;
+          top = Math.max(top, (parseFloat(cs.top) || 0) + el.getBoundingClientRect().height);
+        });
+        if (top > 0 && top < 240) out.style.setProperty('--msp-top', `${Math.round(top) + 6}px`);
+      } catch { /* default 64px */ }
       out.innerHTML = `<div class="msp-prof v4${V4.scopeOwn && person && isTlP(person) ? ' scope-own' : ''}">
-        ${heroHtml()}
-        <div id="msp-det" class="msp-det"></div>
+        ${heroHtml()}        <div id="msp-det" class="msp-det"></div>
         ${person ? v2TabsHtml(isTlP(person), person) : ''}
         <div id="msp-strip">${v4StripHtml(viewGroup)}</div>
         <div id="msp-kpis" class="msp-kpis-wrap">${['ff', 'gv'].filter((c) => viewGroup[c]).map((c) => kpiLoadingHtml(g.name, c)).join('')}</div>
@@ -3804,12 +3811,31 @@ FF.pages = FF.pages || {};
     if (!items || !items.length) return '';
     return `<div class="v4-card v4-todo"><div class="v4-card-h"><b>What to do now</b><span class="v4-pill new">NEW</span><span>from the numbers on this page</span></div><div class="v4-card-b"><ol>${items.map(([tone, txt], i) => `<li class="t-${tone}"><i>${i + 1}</i>${txt}</li>`).join('')}</ol></div></div>`;
   }
+  // v3.125.881 — "Who to call" mobile: agent row → agent master (aliases / GV) → Agents Address book. The address book
+  // can still be loading when the page opens, so the empty cells fill in once it is ready.
+  const v2Ten = (v) => ((String(v || '').replace(/\D/g, '').match(/[6-9]\d{9}$/) || [])[0] || '');
+  const v2CallBtn = (mb) => `<a class="v2-call-btn" href="tel:${mb}" title="Call ${mb}">📞 ${mb}</a>`;
+  function v2Mob(a, ch) {
+    if (FF.auth && FF.auth.can && !FF.auth.can('contacts')) return '';
+    let mb = v2Ten(a.mobile || a.phone || a.mob);
+    if (!mb) { try { mb = v2Ten(MP() && MP().mobileFor ? MP().mobileFor(a.name, a.id, '') : ''); } catch { mb = ''; } }
+    if (!mb) { const r = addrPackFind(ch, a.id || '', '', a.name); if (r && r.length) mb = v2Ten((r.find((x) => v2Ten(x.mobile)) || {}).mobile); }
+    return mb;
+  }
+  function v2FillMobs() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('[data-v2-mob]').forEach((el) => {
+      const [ch, id, ...nm] = String(el.dataset.v2Mob || '').split('|');
+      const mb = v2Mob({ id, name: nm.join('|') }, ch);
+      if (mb) el.outerHTML = v2CallBtn(mb); else el.removeAttribute('data-v2-mob');
+    });
+  }
   function v2CallHtml(agents, ch) {
     const idle = (Array.isArray(agents) ? agents : []).filter((a) => a && a.name && !v2N(a.cur) && v2N(a.stockTotal) > 0)
       .sort((a, b) => v2N(b.stockTotal) - v2N(a.stockTotal));
     if (!idle.length) return '';
     const tot = idle.reduce((s, a) => s + v2N(a.stockTotal), 0);
-    const mob = (a) => ((String(a.mobile || a.phone || a.mob || '').match(/[6-9]\d{9}/) || [])[0] || '');
+    const mob = (a) => { try { return v2Mob(a, ch) || ''; } catch { return ((String(a.mobile || a.phone || a.mob || '').match(/[6-9]\d{9}/) || [])[0] || ''); } };
     const mtdLab = (() => { try { const d = new Date(); return d.toLocaleString('en-US', { month: 'short' }).toUpperCase(); } catch { return 'MTD'; } })();
     const rows = idle.slice(0, 8).map((a) => {
       const mb = mob(a);
@@ -3817,8 +3843,7 @@ FF.pages = FF.pages || {};
     }).join('');
     return `<div class="v4-card tint-peach"><div class="v4-card-h"><b>Who to call · idle stock</b><span class="v4-pill new">NEW</span><span>${U.fmt(idle.length)} inactive · ${U.fmt(tot)} tags</span></div>
       <div class="v4-card-b flush"><div class="v4-scroll"><table class="v4-tbl"><thead><tr><th>AGENT</th><th class="num">STOCK</th><th class="num">${esc(mtdLab)}</th><th>LAST TAG</th><th><span class="v2-sr">Call</span></th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="v4-card-b"><p class="v4-note">Inactive agents sorted by stock held, so the first call frees the most tags.${idle.length > 8 ? ` Showing 8 of ${U.fmt(idle.length)}; the full list is in the Agents box.` : ''}</p></div></div></div>`;
-  }
+      <div class="v4-card-b"><p class="v4-note">Inactive agents sorted by stock held, so the first call frees the most tags.${idle.length > 8 ? ` Showing 8 of ${U.fmt(idle.length)}; the full list is in the Agents box.` : ''}</p></div></div></div>`;  }
   if (typeof document !== 'undefined' && !window.__v2TabsBound) {
     window.__v2TabsBound = true;
     document.addEventListener('click', (e) => {
