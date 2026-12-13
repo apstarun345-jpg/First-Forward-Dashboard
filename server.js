@@ -20718,7 +20718,8 @@ const server = http.createServer(async (req, res) => {
 
 // 🚪 v3.125.865 — FRONT DOOR: a worker thread owns the public port and serves the page + fingerprinted files from memory, so a
 // (hard) refresh opens at once even while this main thread is busy, frozen or restarting. The main server moves to 127.0.0.1.
-const FRONT_ON = process.env.FRONT_DOOR !== '0';
+// PORT=0 (tests: pick any free port) → no front door; PORT+1 would be port 1 (EACCES) and break CI.
+const FRONT_ON = process.env.FRONT_DOOR !== '0' && PORT !== 0;
 const INNER_PORT = Number(process.env.INNER_PORT || (PORT + 1));
 server.listen(FRONT_ON ? INNER_PORT : PORT, FRONT_ON ? '127.0.0.1' : '0.0.0.0', () => {
   console.log(`First Forward Dashboard socket listening on ${FRONT_ON ? `127.0.0.1:${INNER_PORT} (front door on :${PORT})` : `0.0.0.0:${PORT}`} — bootstrapping durable storage…`);
