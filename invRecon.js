@@ -72,7 +72,7 @@ FF.pages = FF.pages || {};
     for (const f of files) {
       const name = enc.encode(f.name), data = f.data || enc.encode(f.text), crc = crc32(data);
       let body = data, method = 0;
-      if (data.length > 1024) { const z = await deflateRaw(data); if (z && z.length < data.length) { body = z; method = 8; } }
+      if (!f.store && data.length > 1024) { const z = await deflateRaw(data); if (z && z.length < data.length) { body = z; method = 8; } }
       const lh = new DataView(new ArrayBuffer(30));
       lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, method, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
       lh.setUint32(14, crc, true); lh.setUint32(18, body.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
@@ -208,7 +208,7 @@ FF.pages = FF.pages || {};
   }
 
   async function render(root) {
-    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: false, data: null, today: istToday(), at: '' };
+    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
     root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
       <div class="ir-hero-a"><label class="ir-asof">As on <input type="date" id="ir-asof" value="${S.asOn}" max="${S.asOn}"></label><button type="button" class="btn" id="ir-today">Today</button><button type="button" class="btn" id="ir-refresh">↻ Refresh</button></div></div>
       <div id="ir-body">${U.spinner('Reading stock age…')}</div>`;
@@ -331,41 +331,43 @@ FF.pages = FF.pages || {};
     function planOf() {
       if (S.pick) {
         const list = pickList().filter((e) => (S.onlyStock ? selSum(e.b) > 0 : true));
-        return { sel: GROUPS.filter((g) => list.some((e) => e.g === g.k)), list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount: 1 };
+        return { sel: GROUPS.filter((g) => list.some((e) => e.g === g.k)), list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount: 1, splitCount: list.length };
       }
       const sel = GROUPS.filter((g) => S.grp[g.k]);
       const list = ents().filter((e) => S.grp[e.g] && (!S.onlyStock || selSum(e.b) > 0));
       const tlCount = sel.reduce((a, g) => a + (g.direct ? 1 : new Set(list.filter((e) => e.g === g.k).map((e) => norm(e.tl || e.name))).size), 0);
-      return { sel, list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount };
+      const splitCount = sel.reduce((a, g) => a + (g.direct ? list.filter((e) => e.g === g.k).length : new Set(list.filter((e) => e.g === g.k).map((e) => norm(e.tl || e.name))).size), 0);
+      return { sel, list, tags: list.reduce((a, e) => a + selSum(e.b), 0), agents: list.length, tlCount, splitCount };
     }
     function drawPanel() {
       const el = U.$('#ir-panel', root); if (!el) return;
       const pl = planOf(), n = pl.sel.length;
       const packs = S.pick
-        ? [['all', 'All tags · one CSV', 'every tag, agent in a column'], ['agents', 'Agent-wise · ZIP', `${fmt(pl.agents)} CSVs, one per agent`], ['pivot', 'Pivot only · CSV', 'tag count per agent by age'], ['both', 'Pivot + stock · one CSV', 'pivot table, then barcode-wise stock', true]]
-        : [['one', 'One ZIP', `1 ZIP · one CSV per selected group (${n})`], ['sep', 'Separate ZIPs', `${n} ZIPs · one for each selected group`], ['tl', 'One CSV per TL', `1 ZIP · ${pl.tlCount} CSVs, one for each TL / direct group`], ['pivot', 'Pivot only · CSV', 'tag count per agent by age'], ['both', 'Pivot + stock · one CSV', 'pivot table, then barcode-wise stock', true]];
+        ? [['all', 'All tags · one Excel', 'every tag, agent in a column'], ['agents', 'Agent-wise · ZIP', `${fmt(pl.agents)} Excel files, one per agent — each with its own Pivot`], ['pivot', 'Pivot only', 'tag count per agent by age'], ['both', 'Pivot + stock · one Excel', 'Pivot tab, then barcode-wise Stock tab', true]]
+        : [['one', 'One file for selected', `1 Excel · Pivot tab first, then ${S.tagList ? 'one tag tab per group' : 'counts only'}`, 'best'], ['split', 'Agents / TLs separate files · one ZIP', `1 ZIP · ${fmt(pl.splitCount)} Excel files, one per TL and per direct agent — each opens with its own Pivot`, true], ['pivot', 'Pivot only', '1 Excel · tag count per agent by age']];
+      if (!S.pick && !['one', 'split', 'pivot'].includes(S.pack)) S.pack = 'one';
       const cur = S.pick ? S.packSel : S.pack;
       const isCsv = cur === 'all' || cur === 'pivot' || cur === 'both';
-      const files = isCsv ? (S.fmt === 'csv' ? '1 CSV' : '1 Excel') : cur === 'one' ? '1 ZIP' : cur === 'sep' ? `${n} ZIPs` : cur === 'agents' ? `1 ZIP · ${fmt(pl.agents)} CSVs` : `1 ZIP · ${pl.tlCount} CSVs`;
+      const files = isCsv || cur === 'one' ? '1 Excel' : cur === 'split' ? `1 ZIP · ${fmt(pl.splitCount)} Excel` : `1 ZIP · ${fmt(pl.agents)} Excel`;
       const who = S.pick
         ? `<h4>1 · Selected</h4><div class="ir-pickc"><span><b>${S.pick.type === 'tl' ? 'TL' : 'Agent'}: ${esc(S.pick.label)}</b> · ${esc(S.pick.ch.toUpperCase())}<small>${fmt(pl.agents)} agents · ${fmt(pl.tags)} tags in the chosen ages</small></span><button type="button" class="btn small" data-clearpick="1" aria-label="Clear selection">✕ Clear</button></div>`
         : `<h4>1 · Who</h4>${GROUPS.map((g) => `<button type="button" class="ir-opt ${S.grp[g.k] ? 'on' : ''}" data-grp="${g.k}"><i>${S.grp[g.k] ? '✓' : ''}</i><span>${esc(g.label)}</span><b>${fmt(ents().filter((e) => e.g === g.k).length)}</b></button>`).join('')}`;
-      const fmtSel = `<div class="ir-fmt"><span>File type</span><button type="button" class="${S.fmt === 'xlsx' ? 'on' : ''}" data-fmt="xlsx">Excel · coloured, separate tabs</button><button type="button" class="${S.fmt === 'csv' ? 'on' : ''}" data-fmt="csv">CSV</button></div>`;
-      const extras = S.pick || cur === 'pivot' || cur === 'both'
+      const fmtSel = `<div class="ir-fmt"><span>File type</span><span class="on">Excel · coloured, separate tabs</span></div>`;
+      const extras = S.pick || cur === 'both'
         ? `<h4>4 · Extras</h4>${fmtSel}<label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>`
         : `<h4>4 · Extras</h4>${fmtSel}<label><input type="checkbox" id="ir-x-stock" ${S.onlyStock ? 'checked' : ''}> Only agents who hold stock in the chosen ages</label>
         <label><input type="checkbox" id="ir-x-tags" ${S.tagList ? 'checked' : ''}> Tag-wise list (tag ID, barcode, allocation date, age) — untick for counts only</label>
-        <label><input type="checkbox" id="ir-x-sum" ${S.summary ? 'checked' : ''}> Add summary.csv with totals per agent / TL</label>`;
+        <label><input type="checkbox" id="ir-x-sum" ${S.summary ? 'checked' : ''}> Summary tab with totals per TL</label>`;
       const quick = S.pick
         ? `<button type="button" class="ir-q" data-quick="pick">⚡ Pivot + stock now</button><button type="button" class="ir-q" data-quick="pickpivot">⚡ Pivot only</button>`
         : `<button type="button" class="ir-q" data-quick="pivotall">⚡ Pivot of everyone</button><button type="button" class="ir-q" data-quick="six">⚡ All 6 m+ tags</button>`;
       el.innerHTML = `<div class="ir-ch"><div><b>Download centre</b><small>Pick what you need, then download</small></div></div><div class="ir-quick"><span>Quick</span>${quick}</div><div class="ir-pb">
         ${who}
         <h4>2 · Tag age</h4><div class="ir-chips2">${BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.long)}</button>`).join('')}</div>
-        <h4>3 · Pack as</h4>${packs.map((p) => `<button type="button" class="ir-opt col ${cur === p[0] ? 'on' : ''}" data-pack="${p[0]}"><b>${p[1]}${p[3] ? ' <em class="ir-new">NEW</em>' : ''}</b><span>${esc(p[2])}</span></button>`).join('')}
+        <h4>3 · Pack as</h4>${packs.map((p) => `<button type="button" class="ir-opt col ${cur === p[0] ? 'on' : ''}" data-pack="${p[0]}"><b>${p[1]}${p[3] === 'best' ? ' <em class="ir-new ir-best">BEST</em>' : p[3] ? ' <em class="ir-new">NEW</em>' : ''}</b><span>${esc(p[2])}</span></button>`).join('')}
         ${extras}</div>
         <div class="ir-df"><div><b>${fmt(pl.agents)}</b> agents · <b>${fmt(pl.tags)}</b> tags · <b>${files}</b></div><small>As on ${esc(prettyDate(S.asOn))}</small>
-        <button type="button" class="btn primary" id="ir-go" ${n && bandSel().length && pl.agents ? '' : 'disabled'}>⬇ Download ${isCsv ? (S.fmt === 'csv' ? 'CSV' : 'Excel') : 'ZIP'}</button><div class="ir-st" id="ir-st"></div></div>`;
+        <button type="button" class="btn primary" id="ir-go" ${n && bandSel().length && pl.agents ? '' : 'disabled'}>⬇ Download ${isCsv || cur === 'one' ? 'Excel' : 'ZIP'}</button><div class="ir-st" id="ir-st"></div></div>`;
     }
     const csvLine = (arr) => arr.map(csvCell).join(',');
     /** Pivot (tag count per agent by age) and / or stock list — as ONE csv with two separate tables, or one csv / one zip. */
@@ -379,7 +381,7 @@ FF.pages = FF.pages || {};
         const rid = reportId(), stamp = S.asOn, nm = safeName(S.pick ? S.pick.label : 'Inventory reconciliation');
         const list = pl.list.slice().sort((a, b) => String(a.tl || a.name).localeCompare(String(b.tl || b.name)) || String(a.name).localeCompare(String(b.name)));
         const pivotRows = () => pivotRowsOf(rid, list);
-        if (mode === 'pivot') { saveFile(`${nm} pivot ${stamp}`, await tableFile('x', 'pivot', rid, SUM_HEAD, pivotRows())); say(`Done ✓ · ${fmt(list.length)} agents`); return; }
+        if (mode === 'pivot') { const sh = [pivotSheet(rid, pivotRowsOf(rid, pivotOrder(list)))]; if (!S.pick && S.summary) sh.push(summarySheet(rid, list)); saveFile(`${nm} pivot ${stamp}`, { data: await makeXlsxBytes(sh) }); say(`Done ✓ · ${fmt(list.length)} agents`); return; }
         say('Reading tags…');
         const tagRows = await tagRowsFor(list, rid, say);
         if (mode === 'all') { saveFile(`${nm} tags ${stamp}`, await tableFile('x', 'stock', rid, TAG_HEAD, tagRows.map((t) => t.row))); say(`Done ✓ · ${fmt(tagRows.length)} tags`); return; }
@@ -402,9 +404,9 @@ FF.pages = FF.pages || {};
           const rs = by.get(e.ch + '|' + e.key); if (!rs || !rs.length) continue;
           const f = safeName(`${e.name} ${e.id || ''} ${e.ch.toUpperCase()}`); let n = f, i = 2;
           while (used.has(n)) n = `${f} ${i++}`;
-          used.add(n); files.push(await tableFile(n, 'stock', rid, TAG_HEAD, rs));
+          used.add(n); files.push({ name: `${n}.xlsx`, store: true, data: await makeXlsxBytes([pivotSheet(rid, pivotRowsOf(rid, [e])), stockSheet(rid, rs, 'Tags')]) });
         }
-        files.unshift(await tableFile('Pivot - tag count per agent', 'pivot', rid, SUM_HEAD, pivotRows()));
+        files.unshift({ ...(await tableFile('00 Pivot - all agents', 'pivot', rid, SUM_HEAD, pivotRows())), store: true });
         files.push({ name: '_report-info.txt', text: [`Inventory Reconciliation`, `Report ID : ${rid}`, `Selection : ${S.pick ? S.pick.label : 'all'}`, `As on date : ${S.asOn}`, `Tag age   : ${bandSel().map((i) => BANDS[i].long).join(', ')}`, `Agents    : ${list.length} · Tags: ${tagRows.length}`].join('\r\n') });
         U.downloadBlob(`${nm} agent-wise ${stamp}.zip`, await makeZip(files));
         say(`Done ✓ · ${fmt(files.length - 2)} agent files · ${rid}`);
@@ -484,7 +486,7 @@ FF.pages = FF.pages || {};
       return out;
     }
     const SUM_HEAD = ['Report ID', 'As on', 'Channel', 'Group', 'TL', 'Agent', 'Agent ID', '< 1 month', '1-3 months', '3-5 months', '5-6 months', '6+ months', 'No date', 'Total'];
-    const asX = () => S.fmt !== 'csv';
+    const asX = () => true;   // v3.125.873 — Excel only (CSV option removed)
     const TAG_NUM = [11];
     const BAND_H = [X.hGrey, X.hTeal, X.hBlue, X.hOrange, X.hRed, X.hGrey];
     const BAND_N = [X.num, X.nTeal, X.nBlue, X.nOrange, X.nRed, X.num];
@@ -510,24 +512,29 @@ FF.pages = FF.pages || {};
     const sumRow = (rid, e) => [rid, S.asOn, e.ch.toUpperCase(), G_BY[e.g].short, e.direct ? '' : e.tl, e.name, e.id, ...e.b, e.total];
     const infoText = (rid, pl) => [`Inventory Reconciliation`, `Report ID : ${rid}`, `As on date : ${S.asOn} (tag age is counted to this date; tags allocated later are not included)`, `Downloaded : ${new Date().toISOString()}`, `Groups     : ${pl.sel.map((g) => g.label).join(', ')}`, `Tag age    : ${bandSel().map((i) => BANDS[i].long).join(', ')}`, `Agents     : ${pl.agents}`, `Tags       : ${pl.tags}`, '', 'To re-check this report later, open Inventory Reconciliation → Compare with an old report and pick this ZIP or its CSV files.'].join('\r\n');
 
-    function fileSetFor(pl, tagRows, rid) {
-      const files = [], jobs = [];
-      const addGroup = (g, folder) => {
-        const base = folder ? `${safeName(g.file)}/` : '';
-        const inG = pl.list.filter((e) => e.g === g.k);
-        const pivotJob = (name) => jobs.push(async () => files.push(await tableFile(`${base}${name}`, 'pivot', rid, SUM_HEAD, pivotRowsOf(rid, inG))));
-        if (S.tagList) {
-          const rows = tagRows.filter((t) => t.g.k === g.k);
-          if (S.pack === 'tl' && !g.direct) {
-            const by = new Map(); rows.forEach((t) => { const k = t.e.tl || t.e.name; (by.get(k) || by.set(k, []).get(k)).push(t.row); });
-            [...by.entries()].sort((a, b) => b[1].length - a[1].length).forEach(([tl, rs]) => jobs.push(async () => files.push(await tableFile(`${base}${safeName(tl)}`, 'stock', rid, TAG_HEAD, rs))));
-          } else jobs.push(async () => files.push(await tableFile(`${base}${safeName(g.file)}`, 'stock', rid, TAG_HEAD, rows.map((t) => t.row))));
-        } else pivotJob(`${safeName(g.file)} counts`);
-        if (S.summary && S.tagList) pivotJob(`summary ${safeName(g.file)}`);
-      };
-      const run = async () => { for (const j of jobs) await j(); };
-      return { files, addGroup, run };
-    }
+    /** pivot order: group, then the TLs holding the most stock first, then each agent by stock */
+    const pivotOrder = (list) => {
+      const gi = new Map(GROUPS.map((g, i) => [g.k, i])), tlSum = new Map();
+      list.forEach((e) => { const k = `${e.g}|${e.direct ? e.key : norm(e.tl || e.name)}`; tlSum.set(k, (tlSum.get(k) || 0) + selSum(e.b)); });
+      const tk = (e) => `${e.g}|${e.direct ? e.key : norm(e.tl || e.name)}`;
+      return list.slice().sort((a, b) => (gi.get(a.g) - gi.get(b.g)) || (tlSum.get(tk(b)) - tlSum.get(tk(a))) || tk(a).localeCompare(tk(b)) || (selSum(b.b) - selSum(a.b)) || String(a.name).localeCompare(String(b.name)));
+    };
+    /** Summary tab: one row per TL team (its agents added up) and one row per direct group */
+    const summarySheet = (rid, list) => {
+      const m = new Map();
+      list.forEach((e) => {
+        const k = e.direct ? `D|${e.g}` : `T|${e.g}|${norm(e.tl || e.name)}`;
+        let o = m.get(k);
+        if (!o) { o = { ch: e.ch, g: e.g, direct: false, tl: e.direct ? G_BY[e.g].short : (e.tl || e.name), id: '', n: 0, b: [0, 0, 0, 0, 0, 0] }; m.set(k, o); }
+        o.n++; e.b.forEach((x, i) => { o.b[i] += x || 0; });
+      });
+      const objs = [...m.values()].map((o) => ({ ...o, name: `${o.n} agent${o.n === 1 ? '' : 's'}` }));
+      const rows = pivotRowsOf(rid, pivotOrder(objs));
+      const sh = pivotSheet(rid, rows, 'Summary');
+      return { ...sh, title: `SUMMARY — tag count per TL team / direct group · Report ${rid} · as on ${prettyDate(S.asOn)}`, head: SUM_HEAD.map((h) => (h === 'TL' ? 'TL / direct group' : h === 'Agent' ? 'Agents' : h)) };
+    };
+    /** runs async jobs a few at a time (fast, without freezing the page) */
+    const pool = async (jobs, n, onStep) => { let i = 0, done = 0; const w = async () => { while (i < jobs.length) { const j = jobs[i++]; await j(); done++; if (onStep && done % 10 === 0) onStep(done); } }; await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, w)); };
 
     async function download(entsOnly) {
       const btn = U.$('#ir-go', root), st = U.$('#ir-st', root) || { textContent: '' };
@@ -536,28 +543,48 @@ FF.pages = FF.pages || {};
       if (!pl.list.length) { U.toast('Nothing to download for these filters.', 'warn'); return; }
       if (btn) U.setButtonBusy(btn, true, 'Preparing…');
       try {
-        const rid = reportId();
+        const rid = reportId(), stampName = `${S.asOn}`;
         const tagRows = S.tagList ? await tagRowsFor(pl.list, rid, say) : [];
         say('Packing…');
-        const stampName = `${S.asOn}`;
-        if (entsOnly && !S.tagList) { saveFile(`inventory-selected-${stampName}`, await tableFile('x', 'pivot', rid, SUM_HEAD, pivotRowsOf(rid, pl.list))); say('Done ✓'); return; }
-        if (entsOnly) { saveFile(`inventory-selected-${stampName}`, await tableFile('x', 'stock', rid, TAG_HEAD, tagRows.map((t) => t.row))); say(`Done ✓ · ${fmt(tagRows.length)} tags`); return; }
-        if (S.pack === 'sep') {
-          for (const g of pl.sel) {
-            const fs = fileSetFor({ ...pl, list: pl.list.filter((e) => e.g === g.k) }, tagRows.filter((t) => t.g.k === g.k), rid);
-            fs.addGroup(g, false); await fs.run();
-            fs.files.push({ name: '_report-info.txt', text: infoText(rid, { ...pl, sel: [g] }) });
-            U.downloadBlob(`inventory-${safeName(g.file).replace(/ /g, '-')}-${stampName}.zip`, await makeZip(fs.files));
-            await sleep(450);
-          }
-          say(`Done ✓ · ${pl.sel.length} ZIPs`);
-        } else {
-          const fs = fileSetFor(pl, tagRows, rid);
-          pl.sel.forEach((g) => fs.addGroup(g, S.pack === 'tl')); await fs.run();
-          fs.files.push({ name: '_report-info.txt', text: infoText(rid, pl) });
-          U.downloadBlob(`inventory-reconciliation-${stampName}.zip`, await makeZip(fs.files));
-          say(`Done ✓ · ${fs.files.length - 1} ${asX() ? 'Excel' : 'CSV'} file(s) in the ZIP · ${rid}`);
+        if (entsOnly) {
+          const sh = [pivotSheet(rid, pivotRowsOf(rid, pivotOrder(pl.list)))];
+          if (S.tagList) sh.push(stockSheet(rid, tagRows.map((t) => t.row), 'Tags'));
+          saveFile(`inventory-selected-${stampName}`, { data: await makeXlsxBytes(sh) }); say(`Done ✓ · ${fmt(tagRows.length)} tags`); return;
         }
+        const list = pivotOrder(pl.list);
+        const byEnt = new Map(); tagRows.forEach((t) => { const k = t.e.ch + '|' + t.e.key; (byEnt.get(k) || byEnt.set(k, []).get(k)).push(t.row); });
+        const rowsOf = (es) => es.flatMap((e) => byEnt.get(e.ch + '|' + e.key) || []);
+        const topSheets = () => { const sh = [pivotSheet(rid, pivotRowsOf(rid, list))]; if (S.summary) sh.push(summarySheet(rid, list)); return sh; };
+        if (S.pack !== 'split') {
+          // ONE Excel: Pivot, Summary, then one tag tab per selected group
+          const sh = topSheets();
+          if (S.tagList) pl.sel.forEach((g) => { const rs = rowsOf(list.filter((e) => e.g === g.k)); if (rs.length) sh.push(stockSheet(rid, rs, `${g.short} · tags`)); });
+          saveFile(`inventory-reconciliation-${stampName}`, { data: await makeXlsxBytes(sh) });
+          say(`Done ✓ · 1 Excel · ${sh.length} tabs · ${fmt(list.length)} agents · ${fmt(tagRows.length)} tags · ${rid}`);
+          return;
+        }
+        // ZIP: one Excel per TL (his agents) and per direct agent — every file opens with its own Pivot
+        const files = [], jobs = [], used = new Set();
+        const uniq = (base) => { let n = base, i = 2; while (used.has(n.toLowerCase())) n = `${base} ${i++}`; used.add(n.toLowerCase()); return n; };
+        const one = (path, es) => jobs.push(async () => {
+          const sh = [pivotSheet(rid, pivotRowsOf(rid, es))]; if (S.tagList) sh.push(stockSheet(rid, rowsOf(es), 'Tags'));
+          files.push({ name: `${path}.xlsx`, store: true, data: await makeXlsxBytes(sh) });
+        });
+        for (const g of pl.sel) {
+          const inG = list.filter((e) => e.g === g.k), folder = safeName(g.file);
+          if (g.direct) inG.forEach((e) => one(`${folder}/${uniq(safeName(`${e.name} ${e.id || ''}`.trim()))}`, [e]));
+          else {
+            const by = new Map(); inG.forEach((e) => { const k = norm(e.tl || e.name); (by.get(k) || by.set(k, { name: e.tl || e.name, es: [] }).get(k)).es.push(e); });
+            by.forEach((t) => one(`${folder}/${uniq(safeName(t.name))}`, t.es));
+          }
+        }
+        const total = jobs.length;
+        await pool(jobs, 6, (d) => say(`Packing… ${fmt(d)} / ${fmt(total)} files`));
+        files.sort((a, b) => a.name.localeCompare(b.name));
+        files.unshift({ name: '00 Pivot - all.xlsx', store: true, data: await makeXlsxBytes(topSheets()) });
+        files.push({ name: '_report-info.txt', text: infoText(rid, pl) });
+        U.downloadBlob(`inventory-reconciliation-by-TL-${stampName}.zip`, await makeZip(files));
+        say(`Done ✓ · 1 ZIP · ${fmt(total)} Excel files + pivot of everyone · ${rid}`);
       } catch (err) { say(''); U.toast(String((err && err.message) || err), 'error'); }
       finally { if (btn) U.setButtonBusy(btn, false); }
     }
@@ -662,7 +689,7 @@ FF.pages = FF.pages || {};
         if (k === 'pick') { S.packSel = 'both'; drawPanel(); downloadSpecial(U.$('#ir-go', root)); return; }
         if (k === 'pickpivot') { S.packSel = 'pivot'; drawPanel(); downloadSpecial(U.$('#ir-go', root)); return; }
         if (k === 'pivotall') { GROUPS.forEach((g) => { S.grp[g.k] = g.k !== 'ffo'; }); S.pack = 'pivot'; drawPanel(); downloadSpecial(U.$('#ir-go', root)); return; }
-        if (k === 'six') { [1, 2, 3].forEach((i) => { S.bk[i] = false; }); S.bk[4] = true; GROUPS.forEach((g) => { S.grp[g.k] = g.k !== 'ffo'; }); S.pack = 'both'; drawTable(); drawPanel(); downloadSpecial(U.$('#ir-go', root) || go); return; }
+        if (k === 'six') { [1, 2, 3].forEach((i) => { S.bk[i] = false; }); S.bk[4] = true; GROUPS.forEach((g) => { S.grp[g.k] = g.k !== 'ffo'; }); S.pack = 'one'; drawTable(); drawPanel(); downloadSpecial(U.$('#ir-go', root) || go); return; }
         return;
       }
       if ((b = q('[data-fmt]'))) { S.fmt = b.dataset.fmt; drawPanel(); drawTable(); return; }
@@ -672,7 +699,7 @@ FF.pages = FF.pages || {};
       if (S.sugOpen && !q('.ir-qw')) { S.sugOpen = false; drawTable(); }
       if ((b = q('[data-sort]'))) { const v = b.dataset.sort; S.sort = v === 'name' || v === 't' ? v : Number(v); drawTable(); return; }
       if (q('[data-more]')) { S.show += 60; drawTable(); return; }
-      if (q('#ir-go')) { const md = S.pick ? S.packSel : S.pack; if (S.pick || md === 'pivot' || md === 'both') downloadSpecial(U.$('#ir-go', root)); else download(null); return; }
+      if (q('#ir-go')) { const md = S.pick ? S.packSel : S.pack; if (S.pick || md === 'pivot') downloadSpecial(U.$('#ir-go', root)); else download(null); return; }
       if (q('[data-dlticked]')) { download(ents().filter((e) => S.ticked.has(e.ch + '|' + e.key))); return; }
       if ((b = q('[data-one]'))) {
         const e = U.$('#ir-table', root)._rows[Number(b.dataset.one)]; if (!e) return;

@@ -127,3 +127,6 @@
 .ir-fmt > span { font-size: 12px; color: var(--muted); font-weight: 700; }
 .ir-fmt button { all: unset; cursor: pointer; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .ir-fmt button.on { background: #0b1d4a; color: #fff; border-color: #0b1d4a; }
+/* v3.125.873 — Excel only: the file type is a fixed badge, "BEST" tag on the recommended pack */
+.ir-fmt > span.on { font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; background: #0b1d4a; color: #fff; }
+.ir-new.ir-best { background: #fff1e0; color: #9a3412; }
