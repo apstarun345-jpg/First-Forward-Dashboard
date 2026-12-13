@@ -1121,6 +1121,7 @@ window.FF = window.FF || {};
     return true;
   }
 
+  let shownRouteKey = '';
   async function renderCurrent(ctx) {
     if (!FF.auth.user) return;
     if (softPending) { softPending = false; softChip(false); }   // naya render = chip ki zarurat nahi
@@ -1163,7 +1164,11 @@ window.FF = window.FF || {};
     // ⚡ v236 — FF ↔ GV switch turant (page render se pehle, root ke bahar) → click par koi jump/lag nahi
     const chSw = channelSwitchEl(page);
     // v3.125.679 — a BACKGROUND refresh (new data arrived) keeps the reader where they are; only a real page change goes to the top
-    const keepScroll = !!(ctx && ctx.bgUpdated);
+    // v3.125.872 — the SAME page drawn again (boot finishing, theme/lang change, filters) keeps the reader's place;
+    // earlier every boot re-render jumped Home back to the top, so scrolling in the first seconds "did nothing"
+    const routeKey = `${page}|${JSON.stringify(params || {})}`;
+    const keepScroll = !!(ctx && ctx.bgUpdated) || (!(ctx && ctx.toTop) && (shownRouteKey === routeKey || (!shownRouteKey && !!main.querySelector(`:scope > .page-${page}`))) && (window.scrollY || main.scrollTop || 0) > 0);
+    shownRouteKey = routeKey;
     const keepY = keepScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0, keepMain = keepScroll ? (main.scrollTop || 0) : 0;
     if (keepScroll && main.offsetHeight) main.style.minHeight = `${main.offsetHeight}px`;   // no collapse while the page rebuilds
     if (chSw) main.replaceChildren(chSw, root); else main.replaceChildren(root);
@@ -2251,7 +2256,7 @@ window.FF = window.FF || {};
       if (sameLink && (sameLink.getAttribute('href') || '') === location.hash) {
         e.preventDefault();
         toggleUserMenu(false);
-        renderCurrent();
+        renderCurrent({ toTop: true });
         return;
       }
       if (e.target.closest('[data-global-filter-clear]')) {
