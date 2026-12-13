@@ -209,7 +209,8 @@ html:not([data-theme="dark"]) .msp-in .mpx-hero .ms-avatar { width: 64px !import
 /* v3.125.767 — original order: last dispatch · KYC · daily chart · payout boxes use the same white card */
 html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi.k12 { background: #fff !important; background-image: none !important; border-top-color: #0f766e !important; }
 html:not([data-theme="dark"]) .msp-in .msp-extras .card, html:not([data-theme="dark"]) .msp-in .msp-pulse { border-radius: 18px !important; border: 1px solid #e2e8f0 !important; background: #fff !important; }
-html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) .msp-in > .msp-kpis-wrap, html:not([data-theme="dark"]) .msp-in > .msp-extras { margin-top: 14px; }
+html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) .msp-in > .msp-kpis-wrap, html:not([data-theme="dark"]) .msp-in > .msp-extras,
+html:not([data-theme="dark"]) .msp-in > .msp-prof:not(.msp-v3) > .msp-det, html:not([data-theme="dark"]) .msp-in > .msp-prof:not(.msp-v3) > .msp-kpis-wrap, html:not([data-theme="dark"]) .msp-in > .msp-prof:not(.msp-v3) > .msp-extras { margin-top: 14px; }
 /* v3.125.768 — removed from Master Search (owner's request): TL "Team health & performance" block,
    the GV/FF live strip, and the tabbed report under the profile (Team health · Issuance · Stock & dispatch · Agents,
    incl. the day-wise issuance chart). Full report / Tag-level rows buttons still give all of it as Excel. */
@@ -227,8 +228,8 @@ html:not([data-theme="dark"]) .msp-in > .msp-det, html:not([data-theme="dark"]) 
 .msp-compact .msp-filters .chip { padding: 4px 10px !important; font-size: 12px !important; }
 .msp-compact .msp-chips:empty { display: none; }
 .msp-compact .msp-chips { margin-top: 6px; }
-.msp-in > .msp-hero:not(.msp-shell-hero) { display: none !important; }
-.msp-in > #msp-det.msp-det { grid-template-columns: 1fr !important; margin: 0 0 10px !important; gap: 10px !important; }
+.msp-in > .msp-hero:not(.msp-shell-hero), .msp-in > .msp-prof > .msp-hero:not(.msp-shell-hero) { display: none !important; }
+.msp-in > #msp-det.msp-det, .msp-in > .msp-prof > #msp-det.msp-det { grid-template-columns: 1fr !important; margin: 0 0 10px !important; gap: 10px !important; }
 .msp-det-card.opa { display: grid !important; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 18px; padding: 16px 18px !important; border-left: 1px solid var(--border, #e2e8f0) !important; border-top: 4px solid #2563eb !important; border-radius: 18px !important; background: var(--card, #fff) !important; }
 .msp-det-card.opa.gv { border-top-color: #16a34a !important; }
 .opa-l, .opa-r { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
