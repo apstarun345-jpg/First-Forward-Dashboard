@@ -538,6 +538,192 @@ window.FF = window.FF || {};
     byClass.clear();
     for (const [k, v] of byGroup.entries()) byClass.set(k, v);
   }
+  // ===================================================================================================
+  // 🆕 v3.125.875 — KPI detail, new layout for an AGENT and a TL (mockup "KPI details page" · 13 Dec).
+  //    Hero + KPI tiles, quick insights, class mix, issue type, VRN type, month compare, stock,
+  //    daily bars, (TL) agent-wise + agent × date, day-wise, tag list. Every number opens its rows.
+  // ===================================================================================================
+  const K2_CLS = { 'VC4/20': '#6d5ae6', VC4: '#6d5ae6', VC20: '#0d9488', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#db2777', VC16: '#475569' };
+  const k2Color = (label) => K2_CLS[label] || '#64748b';
+  const k2Pct = (v, t) => (t ? `${((v / t) * 100).toFixed(v / t < 0.1 && v ? 1 : 1)}%` : '0%');
+  /** a clickable number: opens the same drawer filtered to exactly these rows */
+  const k2n = (v, drill, extra) => (drill && v ? `<button type="button" class="k2-n${extra ? ` ${extra}` : ''}" data-kd-spec='${specAttr(drill)}' title="Open these ${esc(U.fmt(v))} rows">${U.fmt(v)}</button>` : `<span class="k2-n0${extra ? ` ${extra}` : ''}">${U.fmt(v)}</span>`);
+  const k2Group = (r) => (r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+');
+  function k2Days(p) {
+    const out = []; let d = U.fromDateKey(p.from); const end = U.fromDateKey(p.to);
+    for (let i = 0; i < 62 && d <= end; i++) { out.push(U.dateKey(d)); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); }
+    return out;
+  }
+  function k2Card(title, tone, inner, right) {
+    return `<section class="k2-card"><div class="k2-card-h k2-t-${tone}"><h4>${title}</h4>${right ? `<span>${right}</span>` : ''}</div><div class="k2-card-b">${inner}</div></section>`;
+  }
+  function k2Stock(o) {
+    if (!FF.stockAge || !FF.stockAge.forAgent) return null;
+    const ch = o.isGv ? 'gv' : 'ff';
+    try {
+      const node = o.kind === 'agent' ? FF.stockAge.forAgent([o.id, o.name].filter(Boolean), ch) : FF.stockAge.forTl(o.tlKey || o.name, ch);
+      if (!node) return null;
+      const core = node.total.core || 0, comm = node.total.comm || 0, all = core + comm;
+      const b = (k) => (node.counts.core[k] || 0) + (node.counts.comm[k] || 0);
+      const old = [b(1), b(3), b(5), b(6)], young = Math.max(0, all - old.reduce((a, x) => a + x, 0));
+      return { all, core, comm, buckets: [young, ...old] };
+    } catch { return null; }
+  }
+  function k2Render(o) {
+    const { cur, prev, tot, spec } = o;
+    const T = spec.title || o.name;
+    const isTl = o.kind === 'tl';
+    const days = k2Days(o.p);
+    const activeDays = new Set(cur.map((r) => r.key)).size;
+    const perDay = days.length ? tot / Math.max(1, days.length) : 0;
+    const g = { VC4: 0, VC20: 0, 'VC5+': 0 };
+    cur.forEach((r) => { g[k2Group(r)] += r.n; });
+    const repl = total(cur.filter((r) => r.type === 'REPLACEMENT'));
+    const chassis = total(cur.filter((r) => /chassis/i.test(r.vrnType)));
+    const fresh = o.ledgerTot - repl;
+    const ptot = o.prevTot;
+    const growthP = U.growth(tot, ptot);
+    // agents (TL view)
+    const agents = new Map();
+    if (isTl) {
+      cur.forEach((r) => {
+        const name = r.agentName || r.agentId || 'Unknown';
+        const key = personKey(r.agentId || name);
+        const a = agents.get(key) || { name, id: r.agentId || '', ch: r.channel === 'GV Partner' ? 'gv' : 'ff', n: 0, VC4: 0, VC20: 0, 'VC5+': 0, repl: 0, chassis: 0, days: new Map(), prev: 0 };
+        a.n += r.n; a[k2Group(r)] += r.n; if (r.type === 'REPLACEMENT') a.repl += r.n; if (/chassis/i.test(r.vrnType)) a.chassis += r.n;
+        a.days.set(r.key, (a.days.get(r.key) || 0) + r.n);
+        if (!a.id && r.agentId) a.id = r.agentId;
+        agents.set(key, a);
+      });
+      prev.forEach((r) => { const a = agents.get(personKey(r.agentId || r.agentName || 'Unknown')); if (a) a.prev += r.n; });
+    }
+    const agentList = [...agents.values()].sort((a, b) => b.n - a.n);
+    const stock = k2Stock(o);
+    // ---- header strip (who + period + filter) ----
+    const filt = o.filtLabel ? `<span class="k2-chip k2-chip-f">Filter: <b>${esc(o.filtLabel)}</b><button type="button" class="k2-x" data-kd-spec='${specAttr({ f: '', type: '', cls: '', vrnBucket: '', vrnKind: '', group: '', title: o.baseTitle || T })}' aria-label="Clear filter">✕</button></span>` : '';
+    const chips = [`<span class="k2-chip ${o.isGv ? 'k2-gv' : 'k2-ff'}">${o.isGv ? '🟩 GV Partner' : '🟦 First Forward'}</span>`,
+      isTl ? `<span class="k2-chip">Team Leader${agentList.length ? ` · ${U.fmt(agentList.length)} active agents` : ''}</span>` : `<span class="k2-chip">TL · ${esc(o.tl || 'Direct')}</span>`,
+      o.id ? `<span class="k2-chip">ID ${esc(o.id)}</span>` : '', o.rank > 0 ? `<span class="k2-chip">Rank #${U.fmt(o.rank)}</span>` : '', filt].join('');
+    const head = `<div class="k2-head"><div class="k2-chips">${chips}</div><div class="k2-head-r"><span class="k2-period">${esc(o.periodLabel)}</span>${o.links || ''}</div></div>`;
+    // ---- hero + tiles ----
+    const bar = (parts) => `<div class="k2-bar">${parts.filter((x) => x[1] > 0).map(([c, v]) => `<i style="width:${((v / (tot || 1)) * 100).toFixed(2)}%;background:${c}"></i>`).join('')}</div>`;
+    const hero = `<div class="k2-hero"><span class="k2-k">${esc(isTl ? 'Team tags' : 'Tags issued')} · ${esc(o.periodShort)}</span>
+      <div class="k2-big">${k2n(tot, { f: '', type: '', cls: '', vrnBucket: '', vrnKind: '', title: `${T} · all tags` }, 'k2-n-hero')}<small>tags · ${U.fmt(perDay, true)} / day</small></div>
+      ${bar([['#8b9bff', g.VC4], ['#5eead4', g.VC20], ['#fdba74', g['VC5+']]])}
+      <div class="k2-hero-l"><span>VC4 ${k2Pct(g.VC4, o.ledgerTot)}</span><span>VC20 ${k2Pct(g.VC20, o.ledgerTot)}</span><span>VC5+ ${k2Pct(g['VC5+'], o.ledgerTot)}</span></div>
+      ${ptot || tot ? `<div class="k2-vs">${U.deltaHtml(growthP, { decimals: 0 })} <small>vs ${esc(o.prevLabel)}: <b>${U.fmt(ptot)}</b></small></div>` : ''}</div>`;
+    const tile = (tone, label, v, sub, drill) => `<div class="k2-tile k2-t-${tone}"><span>${esc(label)}</span><b>${k2n(v, drill)}</b><small>${sub}</small></div>`;
+    const tiles = [
+      tile('violet', 'VC4 · payable', g.VC4, `${k2Pct(g.VC4, o.ledgerTot)} of tags`, { f: 'vc4', cls: '', title: `${T} · VC4` }),
+      tile('teal', 'VC20', g.VC20, k2Pct(g.VC20, o.ledgerTot), { f: 'vc20', cls: '', title: `${T} · VC20` }),
+      tile('orange', 'VC5+ · commercial', g['VC5+'], k2Pct(g['VC5+'], o.ledgerTot), { f: 'vc5p', cls: '', title: `${T} · VC5+` }),
+      tile('red', 'Replacement', repl, `${k2Pct(repl, o.ledgerTot)} · chassis ${U.fmt(chassis)}`, { type: 'REPLACEMENT', title: `${T} · Replacement` }),
+      isTl ? `<div class="k2-tile k2-t-green"><span>Active agents</span><b>${U.fmt(agentList.length)}</b><small>worked ${U.fmt(activeDays)} of ${U.fmt(days.length)} days</small></div>`
+        : `<div class="k2-tile k2-t-green"><span>Active days</span><b>${U.fmt(activeDays)}<em> / ${U.fmt(days.length)}</em></b><small>${activeDays ? U.fmt(tot / activeDays, true) : 0} tags / active day</small></div>`
+    ].join('');
+    // ---- insights ----
+    const ins = [];
+    if (ptot) ins.push(['blue', `${o.periodShort} <b>${U.fmt(tot)}</b> vs ${esc(o.prevLabel)} <b>${U.fmt(ptot)}</b> · <b class="${growthP >= 0 ? 'k2-up' : 'k2-down'}">${growthP >= 0 ? '▲' : '▼'} ${Math.abs(growthP || 0).toFixed(1)}%</b>`]);
+    if (o.est) ins.push(['blue', `Month-end est. <b>${U.fmt(o.est)}</b>${o.lastFull ? ` · ${esc(o.lastFull.label)} <b>${U.fmt(o.lastFull.n)}</b>` : ''}`]);
+    ins.push(['orange', `Replacement <b>${U.fmt(repl)}</b> of ${U.fmt(o.ledgerTot)} (${k2Pct(repl, o.ledgerTot)})`]);
+    const idle = days.length - activeDays;
+    if (!isTl && idle > 0) ins.push(['red', `<b>${U.fmt(idle)}</b> day${idle === 1 ? '' : 's'} with no tag`]);
+    if (isTl && agentList.length) ins.push(['blue', `Top agent <b>${esc(agentList[0].name)}</b> = ${k2Pct(agentList[0].n, o.ledgerTot)} of team`]);
+    if (!chassis) ins.push(['green', 'No chassis tags']);
+    if (stock && stock.all) ins.push(['green', `Stock <b>${U.fmt(stock.all)}</b>${perDay ? ` lasts ~${U.fmt(Math.round(stock.all / perDay))} days` : ''}`]);
+    const insights = `<div class="k2-ins">${ins.map(([t, h]) => `<span class="k2-in k2-t-${t}"><i></i>${h}</span>`).join('')}</div>`;
+    // ---- class mix ----
+    const byCls = [...tally(cur, (r) => tvcOf(r.cls)).entries()].sort((a, b) => clsNum(a[0]) - clsNum(b[0]));
+    const clsCard = k2Card('Class mix', 'slate', `${bar(byCls.map(([k, v]) => [k2Color(k), v]))}
+      <table class="k2-t"><thead><tr><th>Class</th><th class="num">Count</th><th class="num">Share</th></tr></thead><tbody>${byCls.map(([k, v]) => `<tr><td><span class="k2-cls" style="--c:${k2Color(k)}">${esc(k)}</span></td><td class="num"><b>${k2n(v, { cls: tvcCls(k), f: '', type: '', vrnBucket: '', title: `${T} · ${k}` })}</b></td><td class="num">${k2Pct(v, o.ledgerTot)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="num">${k2n(o.ledgerTot, { f: '', cls: '', type: '', vrnBucket: '', title: `${T} · all tags` })}</td><td class="num">100%</td></tr></tfoot></table>`, `${U.fmt(o.ledgerTot)} tags`);
+    // ---- issue type + VRN ----
+    const issue = k2Card('Issue type', 'orange', `<div class="k2-trio">
+      <div class="k2-mini k2-t-blue"><span>New</span><b>${k2n(fresh, { type: 'NOT_REPLACEMENT', cls: '', f: '', vrnBucket: '', title: `${T} · New issuance` })}</b><small>${k2Pct(fresh, o.ledgerTot)}</small></div>
+      <div class="k2-mini k2-t-red"><span>Replacement</span><b>${k2n(repl, { type: 'REPLACEMENT', cls: '', f: '', vrnBucket: '', title: `${T} · Replacement` })}</b><small>${k2Pct(repl, o.ledgerTot)}</small></div>
+      <div class="k2-mini ${chassis ? 'k2-t-amber' : 'k2-off'}"><span>Chassis</span><b>${k2n(chassis, { f: 'chassis', cls: '', type: '', vrnBucket: '', title: `${T} · Chassis` })}</b><small>${k2Pct(chassis, o.ledgerTot)}</small></div></div>`);
+    const byVrn = [...tally(cur, (r) => vrnBucket(r.vrnType)).entries()].sort((a, b) => b[1] - a[1]);
+    const vrnTone = (k) => (/replace/i.test(k) ? '#ea580c' : /without/i.test(k) ? '#0f9b7a' : /chassis/i.test(k) ? '#d97706' : /wrong|not given/i.test(k) ? '#dc2626' : '#2563eb');
+    const vrn = byVrn.length ? k2Card('VRN type', 'cyan', `<div class="k2-rows">${byVrn.map(([k, v]) => `<div class="k2-row"><span>${esc(k.replace(/^New \/ VRN \((.*)\)$/, '$1'))}</span><i class="k2-track"><i style="width:${((v / (o.ledgerTot || 1)) * 100).toFixed(1)}%;background:${vrnTone(k)}"></i></i><b>${k2n(v, { vrnBucket: k, cls: '', f: '', type: '', title: `${T} · ${k}` })}</b><small>${k2Pct(v, o.ledgerTot)}</small></div>`).join('')}</div>`) : '';
+    // ---- month compare ----
+    const months = (o.months || []).filter((m) => m.n > 0 || m.current);
+    const maxM = Math.max(1, ...months.map((m) => m.n), o.est || 0);
+    const monthCard = months.length ? k2Card('Month compare', 'blue', `<div class="k2-rows">${months.map((m) => `<div class="k2-row"><span>${esc(m.label)}</span><i class="k2-track"><i style="width:${((m.n / maxM) * 100).toFixed(1)}%;background:${m.current ? '#14224d' : '#94a3c4'}"></i></i><b>${m.current ? k2n(m.n, { f: '', cls: '', type: '', vrnBucket: '', title: `${T} · all tags` }) : k2n(m.n, { scope: 'month', ym: m.ym, from: '', to: '', date: '', f: '', cls: '', type: '', vrnBucket: '', title: `${T} · ${m.label}` })}</b><small></small></div>`).join('')}
+      ${o.est ? `<div class="k2-row k2-est"><span>Month-end est.</span><i class="k2-track k2-hatch"><i style="width:${((o.est / maxM) * 100).toFixed(1)}%"></i></i><b>${U.fmt(o.est)}</b><small></small></div>${o.lastFull ? `<p class="k2-note">At ${U.fmt(perDay, true)} / day the month ends near <b>${U.fmt(o.est)}</b> — <b class="${o.est >= o.lastFull.n ? 'k2-up' : 'k2-down'}">${o.est >= o.lastFull.n ? '+' : ''}${U.fmt(o.est - o.lastFull.n)} vs ${esc(o.lastFull.label)}</b></p>` : ''}` : ''}</div>`) : '';
+    // ---- stock ----
+    const ageLbl = ['0–1 m', '1–3 m', '3–5 m', '5–6 m', '6 m+'], ageCol = ['#94a3c4', '#0f9b7a', '#2563eb', '#ea580c', '#dc2626'];
+    const stockCard = stock ? k2Card(isTl ? 'Team stock' : 'Stock in hand', 'green', `<div class="k2-stock"><b>${k2n(stock.all, { scope: 'stock', f: '', cls: '', type: '', vrnBucket: '', title: `${T} · stock` })}</b><small>tags not issued yet · VC4/VC20 ${U.fmt(stock.core)} · VC5+ ${U.fmt(stock.comm)}</small></div>
+      <div class="k2-bar">${stock.buckets.map((v, i) => (v ? `<i style="width:${((v / (stock.all || 1)) * 100).toFixed(2)}%;background:${ageCol[i]}"></i>` : '')).join('')}</div>
+      <div class="k2-ages">${stock.buckets.map((v, i) => `<span${i === 4 && v ? ' class="k2-down"' : ''}><i style="background:${ageCol[i]}"></i>${ageLbl[i]} <b>${U.fmt(v)}</b></span>`).join('')}</div>`, perDay && stock.all ? `~${U.fmt(Math.round(stock.all / perDay))} days left` : '') : '';
+    // ---- daily bars ----
+    const perDayMap = new Map(); cur.forEach((r) => perDayMap.set(r.key, (perDayMap.get(r.key) || 0) + r.n));
+    const maxD = Math.max(1, ...days.map((k) => perDayMap.get(k) || 0));
+    const dayAttr = (k) => (o.kind === 'agent' ? `data-kd-agent-day="${k}"` : `data-kd-day="${k}"`);
+    const avgLine = o.lastFull && o.lastFull.perDay ? Math.min(100, (o.lastFull.perDay / maxD) * 100) : 0;
+    const chart = days.length > 1 ? k2Card(isTl ? 'Daily issuance · team' : 'Daily issuance', 'blue', `<div class="k2-chart">${avgLine ? `<span class="k2-avg" style="bottom:${avgLine.toFixed(1)}%"><em>${esc(o.lastFull.label)} avg ${U.fmt(o.lastFull.perDay, true)} / day</em></span>` : ''}${days.map((k) => { const v = perDayMap.get(k) || 0; return `<button type="button" class="k2-bar-d${v ? '' : ' k2-zero'}" ${v ? dayAttr(k) : 'disabled'} title="${esc(U.labelDateKey(k))} · ${U.fmt(v)} tags"><b>${v ? U.fmt(v) : ''}</b><i style="height:${v ? Math.max(4, (v / maxD) * 100).toFixed(1) : 3}%"></i><span>${Number(k.slice(8))}</span></button>`; }).join('')}</div>`, 'tap a bar for that day') : '';
+    // ---- TL: agent-wise + agent × date ----
+    let team = '';
+    if (isTl && agentList.length) {
+      const top = agentList.slice(0, 80);
+      const trend = (a) => (a.prev ? `<span class="${a.n >= a.prev ? 'k2-up' : 'k2-down'}">${a.n >= a.prev ? '▲' : '▼'} ${U.fmt(a.prev)}</span>` : '<span class="dim">—</span>');
+      const agentAttr = (a) => `data-kd-agent="${esc(a.name)}" data-kd-agent-id="${esc(a.id)}" data-kd-agent-channel="${a.ch}"`;
+      team += k2Card(`Agent-wise · ${U.fmt(agentList.length)} agents`, 'slate', `<div class="k2-scroll"><table class="k2-t k2-t-wide"><thead><tr><th>Agent</th><th class="num">Tags</th><th class="num">Share</th><th class="num k2-h-violet">VC4</th><th class="num k2-h-teal">VC20</th><th class="num k2-h-orange">VC5+</th><th class="num k2-h-red">Repl.</th><th class="num">Chassis</th><th class="num">Days</th><th class="num">${esc(o.prevShort || 'Prev')}</th></tr></thead><tbody>
+        ${top.map((a) => `<tr class="k2-click" ${agentAttr(a)} title="Open ${esc(a.name)}"><td><b>${esc(a.name)}</b>${a.id ? ` <small class="dim">${esc(a.id)}</small>` : ''}</td><td class="num"><b>${U.fmt(a.n)}</b></td><td class="num">${k2Pct(a.n, o.ledgerTot)}</td><td class="num">${U.fmt(a.VC4)}</td><td class="num">${U.fmt(a.VC20)}</td><td class="num">${U.fmt(a['VC5+'])}</td><td class="num">${U.fmt(a.repl)}</td><td class="num">${U.fmt(a.chassis)}</td><td class="num">${U.fmt(a.days.size)}/${U.fmt(days.length)}</td><td class="num">${trend(a)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>Total · ${U.fmt(agentList.length)} agents</td><td class="num">${U.fmt(o.ledgerTot)}</td><td class="num">100%</td><td class="num">${U.fmt(g.VC4)}</td><td class="num">${U.fmt(g.VC20)}</td><td class="num">${U.fmt(g['VC5+'])}</td><td class="num">${U.fmt(repl)}</td><td class="num">${U.fmt(chassis)}</td><td class="num">${U.fmt(activeDays)}/${U.fmt(days.length)}</td><td class="num">${U.fmt(o.prevLedger || 0)}</td></tr></tfoot></table></div>
+        ${agentList.length > top.length ? `<p class="k2-note">Top ${top.length} shown · all ${agentList.length} in “⬇ Breakdown Excel”.</p>` : '<p class="k2-note">Tap an agent → that agent’s full detail.</p>'}`, esc(o.prevLabel ? `vs ${o.prevLabel}` : ''));
+      if (days.length > 1 && days.length <= 31) {
+        const heat = (v) => { if (!v) return 'k2-h0'; const r = v / maxCell; return r > 0.75 ? 'k2-h4' : r > 0.5 ? 'k2-h3' : r > 0.25 ? 'k2-h2' : 'k2-h1'; };
+        const maxCell = Math.max(1, ...top.map((a) => Math.max(0, ...a.days.values())));
+        team += k2Card('Agent × date issuance', 'blue', `<div class="k2-legend">0 <i class="k2-h0"></i><i class="k2-h1"></i><i class="k2-h2"></i><i class="k2-h3"></i><i class="k2-h4"></i> more · tap a cell for that agent’s day</div>
+          <div class="k2-scroll"><table class="k2-t k2-heat"><thead><tr><th>Agent</th>${days.map((k) => `<th class="num">${Number(k.slice(8))}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+          ${top.slice(0, 40).map((a) => `<tr><td class="k2-click" ${agentAttr(a)}><b>${esc(a.name)}</b></td>${days.map((k) => { const v = a.days.get(k) || 0; return `<td class="num ${heat(v)}">${v ? `<button type="button" data-kd-spec='${specAttr({ agent: a.name, agentId: a.id, channel: a.ch, src: a.ch, scope: 'day', date: k, from: '', to: '', f: '', cls: '', type: '', vrnBucket: '', title: `${a.name} · ${U.labelDateKey(k)}` })}'>${U.fmt(v)}</button>` : ''}</td>`; }).join('')}<td class="num"><b>${U.fmt(a.n)}</b></td></tr>`).join('')}</tbody>
+          <tfoot><tr><td>Team / day</td>${days.map((k) => `<td class="num">${U.fmt(perDayMap.get(k) || 0)}</td>`).join('')}<td class="num">${U.fmt(o.ledgerTot)}</td></tr></tfoot></table></div>${top.length > 40 ? '<p class="k2-note">Top 40 agents shown.</p>' : ''}`, 'darker = more tags · red = no tag');
+      }
+    }
+    // ---- day-wise table (agent) ----
+    const dayRows = days.slice().reverse().filter((k) => perDayMap.get(k));
+    const dayTable = !isTl && dayRows.length ? k2Card(`Day-wise · ${U.fmt(dayRows.length)} active days`, 'grey', `<div class="k2-scroll"><table class="k2-t"><thead><tr><th>Date</th><th>Tags</th><th class="num k2-h-violet">VC4</th><th class="num k2-h-teal">VC20</th><th class="num k2-h-orange">VC5+</th><th class="num k2-h-red">Repl.</th><th class="num">Chassis</th></tr></thead><tbody>
+      ${dayRows.map((k) => { const rs = cur.filter((r) => r.key === k); const n = total(rs); const s = (fn) => U.fmt(total(rs.filter(fn))); return `<tr class="k2-click" ${dayAttr(k)}><td><b>${esc(U.labelDateKey(k))}</b> <small class="dim">${esc(U.weekday(U.fromDateKey(k)))}</small></td><td><span class="k2-dbar"><b>${U.fmt(n)}</b><i style="width:${((n / maxD) * 100).toFixed(1)}%"></i></span></td><td class="num">${s((r) => r.group === 'VC4')}</td><td class="num">${s((r) => r.group === 'VC20')}</td><td class="num">${s((r) => k2Group(r) === 'VC5+')}</td><td class="num">${s((r) => r.type === 'REPLACEMENT')}</td><td class="num">${s((r) => /chassis/i.test(r.vrnType))}</td></tr>`; }).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td>${U.fmt(o.ledgerTot)}</td><td class="num">${U.fmt(g.VC4)}</td><td class="num">${U.fmt(g.VC20)}</td><td class="num">${U.fmt(g['VC5+'])}</td><td class="num">${U.fmt(repl)}</td><td class="num">${U.fmt(chassis)}</td></tr></tfoot></table></div>`, 'tap a day for its tags') : '';
+    const raw = `<section class="k2-card" id="kd-raw"><div class="k2-card-h k2-t-grey"><h4>📄 All ${U.fmt(o.ledgerTot || tot)} tags · tag-level list</h4></div><div class="k2-card-b"><p class="k2-note">One row per tag: Tag ID, VRN, class, type, VRN type, status, agent, TL, channel.</p><div class="btn-row"><button class="btn primary" data-kd-raw>📄 Load all ${U.fmt(o.ledgerTot || tot)} rows</button></div><div id="kd-raw-body"></div></div></section>`;
+    const col1 = [clsCard].join(''), col2 = [issue, vrn].join(''), col3 = [monthCard, stockCard].join('');
+    return `<div class="k2">${head}${o.note ? `<details class="k2-src"><summary>Data source note</summary>${o.note}</details>` : ''}
+      <div class="k2-kpis">${hero}${tiles}</div>${insights}
+      ${o.filtLabel ? raw : ''}
+      ${chart}
+      <div class="k2-cols"><div class="k2-col">${col1}</div><div class="k2-col">${col2}</div><div class="k2-col">${col3}</div></div>
+      ${team}${dayTable}${o.pending || ''}${o.filtLabel ? '' : raw}</div>`;
+  }
+  /** month compare rows + month-end estimate, from all ledger rows of this person */
+  function k2MonthInfo(allRows, p) {
+    const ym = p.from.slice(0, 7);
+    const isMonth = p.from.endsWith('-01') && p.from.slice(0, 7) === p.to.slice(0, 7);
+    if (!isMonth) return { months: [], est: 0, lastFull: null };
+    const m1 = U.prevMonthKey(ym), m2 = U.prevMonthKey(m1);
+    const sumYm = (k) => total(allRows.filter((r) => r.key && r.key.startsWith(k)));
+    const curN = total(allRows.filter((r) => inP(r, p)));
+    const od = Number(p.to.slice(8)) || 1, md = U.daysInMonth(ym);
+    const full = od >= md;
+    const est = full ? 0 : Math.round((curN / od) * md);
+    const n1 = sumYm(m1), n2 = sumYm(m2);
+    const months = [{ ym: m2, label: U.labelYM(m2), n: n2 }, { ym: m1, label: U.labelYM(m1), n: n1 }, { ym, label: `${U.labelYM(ym)}${full ? '' : ` (${od} d)`}`, n: curN, current: true }];
+    return { months, est, lastFull: n1 ? { label: U.labelYM(m1), n: n1, perDay: n1 / U.daysInMonth(m1) } : null };
+  }
+
+  /** active filter on a drill (number click) → one readable label */
+  function k2FilterLabel(spec) {
+    const f = filterOf(spec.f), out = [];
+    if (f) out.push(f.label);
+    if (spec.type === 'REPLACEMENT') out.push('Replacement'); else if (spec.type === 'NOT_REPLACEMENT') out.push('New issuance');
+    if (spec.cls) out.push(String(spec.cls).split(',')[0].replace(/^VC4$/, 'VC4/20'));
+    if (spec.vrnBucket) out.push(String(spec.vrnBucket).replace(/^New \/ VRN \((.*)\)$/, '$1'));
+    if (spec.vrnKind) out.push({ chassis: 'Chassis', wrong: 'Wrong VRN', new: 'New VRN' }[spec.vrnKind] || spec.vrnKind);
+    if (spec.group) out.push(String(spec.group).replace(/^COMM$/i, 'Commercial'));
+    return out.join(' + ');
+  }
+  const k2PeriodShort = (p) => { if (p.from === p.to) return U.labelDateKey(p.from, true); const ym = p.from.slice(0, 7); if (p.from.endsWith('-01') && p.to.slice(0, 7) === ym) return `${U.labelYM(ym)}${Number(p.to.slice(8)) >= U.daysInMonth(ym) ? '' : ' MTD'}`; return `${U.labelDateKey(p.from, true)} → ${U.labelDateKey(p.to, true)}`; };
+  const k2BaseTitle = (spec) => String(spec.title || '').split(' · ')[0];
+
   async function issuanceDetail(spec) {
     let all;
     const wrongRule = String(spec.f || '').split(',').map((x) => x.trim()).includes('wrong') && !spec.agent && !spec.agentId && !spec.tl && !spec.tlId && spec.scope === 'mtd' && String(spec.eir) === '1' && FF.model.loadWrongVrn && FF.config.vrnRules().enabled;
@@ -592,6 +778,17 @@ window.FF = window.FF || {};
         const difference = ledgerTot - report.total;
         reconciliationNote = `<div class="kd-reconciliation"><b>GV REPORT ↔ tag-ledger reconciliation</b><span>GV REPORT TL snapshot: <b>${U.fmt(report.total)}</b> · GV Master / EIR detail: <b>${U.fmt(ledgerTot)}</b> · Difference: <b>${difference > 0 ? '+' : ''}${U.fmt(difference)}</b>.</span><small>${difference ? 'The headline TL card uses the dedicated GV REPORT TL value; class and tag details show the live issuance ledger. A refresh or source-coverage gap can explain the difference.' : 'TL snapshot and tag-level detail currently reconcile.'}</small></div>`;
       }
+    }
+    // 🆕 v3.125.875 — TL → new KPI layout
+    if ((spec.tl || spec.tlId) && !spec.agent && !spec.agentId) {
+      const mine = all.filter((r) => (!filt || filt.fn(r)) && rowMatchesSpec(r, spec));
+      const mi = k2MonthInfo(mine, p);
+      const isGv = spec.src === 'gv' || (cur.length && cur.every((r) => r.channel === 'GV Partner'));
+      const tlName = spec.tl || (sheetCtx && sheetCtx.prof && sheetCtx.prof.name) || cur.reduce((t, r) => t || r.tlName, '') || spec.tlId;
+      const body = k2Render({ kind: 'tl', name: tlName, tlKey: spec.tl || spec.tlId, id: spec.tlId || '', isGv, rank: 0, spec, cur, prev, tot, ledgerTot, prevTot: ptot, prevLedger: ledgerPtot, prevLabel, prevShort: U.labelYM(pp.from.slice(0, 7)),
+        p, periodLabel, periodShort: k2PeriodShort(p), months: mi.months, est: mi.est, lastFull: mi.lastFull, note: reconciliationNote, pending: ffPendingNote(spec), filtLabel: k2FilterLabel(spec), baseTitle: k2BaseTitle(spec),
+        links: `<a class="btn small" href="#/masterSearch?q=${encodeURIComponent(tlName)}&k=tl${isGv ? '&ch=gv' : '&ch=ff'}">🔎 Master profile →</a>` });
+      return { kicker: `KPI detail · ${isGv ? 'GV' : 'FF'} TL`, title: `${tlName} · ${isGv ? 'GV' : 'FF'} TL`, sub: `${esc(periodLabel)} · <b>${U.fmt(tot)}</b> tags${filt ? ` · ${esc(filt.label)}` : ''}`, body, exportable: true };
     }
     const byClass = tally(cur, (r) => tvcOf(r.cls)), byClassPrev = tally(prev, (r) => tvcOf(r.cls));
     const byChannel = tally(cur, (r) => r.channel), byChannelPrev = tally(prev, (r) => r.channel);
@@ -800,18 +997,17 @@ ${reconciliationNote}
       const difference = ledgerTot - sheetCtx.fullTotal;
       reconciliationNote = `<div class="kd-reconciliation"><b>GV REPORT ↔ tag-ledger reconciliation</b><span>GV REPORT agent snapshot: <b>${U.fmt(sheetCtx.fullTotal)}</b> (VC4 <b>${U.fmt(sheetCtx.fullVc4)}</b> · Commercial <b>${U.fmt(sheetCtx.fullComm)}</b>) · GV Master / EIR detail: <b>${U.fmt(ledgerTot)}</b> · Difference: <b>${difference > 0 ? '+' : ''}${U.fmt(difference)}</b>.</span><small>${difference ? 'Headline & summary cards show the GV REPORT sheet value; day-wise & tag-level tables below come from the GV Master / EIR tag ledger.' : 'GV REPORT snapshot and tag-level detail currently reconcile.'}</small></div>`;
     }
-    const body = `<div class="kd-hero"><div><span class="kd-kicker">${esc(channel === 'GV Partner' ? '🟩 GV Partner agent' : '🟦 First Forward agent')}</span><div class="kd-big">${U.fmt(tot)} <small>tags</small></div><div class="kd-sub">${esc(periodLabel)} · TL <b>${esc(tl || '—')}</b>${id ? ` · ID ${esc(id)}` : ''}${rank > 0 ? ` · rank #${rank}` : ''}</div></div>
-      <div class="kd-acts"><a class="btn small" href="#/performance?agent=${encodeURIComponent(name)}">🏆 Performance →</a><a class="btn small" href="#/masterSearch?q=${encodeURIComponent(name)}">🔎 Master profile →</a></div></div>
-      ${reconciliationNote}
-      <div class="kd-stats">${stat('VC4 (payable)', U.fmt(totVc4), pct(totVc4, tot), 'blue', { f: 'vc4', cls: '', title: `${name} · VC4` })}${stat('Commercial', U.fmt(totComm), pct(totComm, tot), 'violet', { f: 'comm', cls: '', title: `${name} · Commercial` })}${stat('Chassis', U.fmt(totChassis), '', 'orange', { f: 'chassis', title: `${name} · Chassis` })}${stat('Replacement', U.fmt(totRepl), '', 'amber', { type: 'REPLACEMENT', title: `${name} · Replacement` })}${stat('Active days', U.fmt(days.length), days.length ? `${U.fmt(Math.round(tot / days.length))}/day` : '', 'green')}</div>
-      <div class="kd-grid">${breakdownTable('Class group', byGroup, null, tot, { head: 'Group', sortCls: true, drill: (key) => ({ f: key === 'VC4' ? 'vc4' : key === 'VC20' ? 'vc20' : 'vc5p', cls: '', type: '', vrnBucket: '' }) })}${breakdownTable('🔁 Type', byType, null, ledgerTot, { head: 'Type', drill: (key) => ({ type: key === 'Replacement' ? 'REPLACEMENT' : 'NOT_REPLACEMENT', cls: '', f: '', vrnBucket: '' }) })}</div>
-      ${breakdownTable('🏷️ Class-wise', byCls, null, tot, { head: 'Class', sortCls: true, drill: (key) => ({ cls: tvcCls(key), f: '', type: '', vrnBucket: '' }) })}
-      ${breakdownTable('🧩 VRN type', byVrn, null, ledgerTot, { head: 'VRN type', drill: (key) => ({ vrnBucket: key, cls: '', f: '', type: '' }) })}
-      <section class="kd-sec"><h4>📅 Day-wise (${days.length} din)</h4><div class="table-wrap kd-scroll"><table class="tbl compact kd-tbl"><thead><tr><th>Date</th><th class="num">Tags</th><th class="num">VC4</th><th class="num">Commercial</th></tr></thead><tbody>${days.slice().reverse().map((k) => { const rs = inRange.filter((r) => r.key === k); const t = total(rs), v = total(rs.filter((r) => r.group === 'VC4')); return `<tr class="clickable" data-kd-agent-day="${k}"><td><b>${esc(U.labelDateKey(k))}</b> <small class="dim">${esc(U.weekday(U.fromDateKey(k)))}</small></td><td class="num"><b>${U.fmt(t)}</b></td><td class="num">${U.fmt(v)}</td><td class="num">${U.fmt(t - v)}</td></tr>`; }).join('')}<tr class="kd-total"><td><b>Grand Total</b></td><td class="num"><b>${U.fmt(ledgerTot)}</b></td><td class="num"><b>${U.fmt(ledgerVc4)}</b></td><td class="num"><b>${U.fmt(ledgerComm)}</b></td></tr></tbody></table></div></section>
-      <section class="kd-sec" id="kd-raw"><h4>📄 All ${U.fmt(ledgerTot || tot)} tags (tag-level list)</h4>
-        <p class="dim small">Har tag ki row: Tag ID, VRN, class, type, VRN type, status, agent, TL, channel.</p>
-        <div class="btn-row"><button class="btn primary" data-kd-raw>📄 Load all ${U.fmt(ledgerTot || tot)} rows</button></div><div id="kd-raw-body"></div></section>`;
-    return { kicker: 'KPI detail · Agent', title: `${name} · ${channel === 'GV Partner' ? 'GV' : 'FF'} agent`, sub: `${esc(periodLabel)} · <b>${U.fmt(tot)}</b> tags`, body, exportable: true, agent: name, period: p, spec };
+    // 🆕 v3.125.875 — agent → new KPI layout
+    {
+      const pp = previousPeriod(p);
+      const prevRows = all.filter((r) => inP(r, pp));
+      const mi = k2MonthInfo(all, p);
+      const isGv = channel === 'GV Partner';
+      const k2body = k2Render({ kind: 'agent', name, id, tl, isGv, rank, spec, cur: inRange, prev: prevRows, tot, ledgerTot, prevTot: total(prevRows), prevLedger: total(prevRows), prevLabel: pp.label, prevShort: U.labelYM(pp.from.slice(0, 7)),
+        p, periodLabel, periodShort: k2PeriodShort(p), months: mi.months, est: mi.est, lastFull: mi.lastFull, note: reconciliationNote, filtLabel: k2FilterLabel(spec), baseTitle: k2BaseTitle(spec),
+        links: `<a class="btn small" href="#/performance?agent=${encodeURIComponent(name)}">🏆 Performance →</a><a class="btn small" href="#/masterSearch?q=${encodeURIComponent(name)}">🔎 Master profile →</a>` });
+      return { kicker: 'KPI detail · Agent', title: `${name} · ${isGv ? 'GV' : 'FF'} agent`, sub: `${esc(periodLabel)} · <b>${U.fmt(tot)}</b> tags`, body: k2body, exportable: true, agent: name, period: p, spec };
+    }
   }
 
   // ---- raw tag-level rows ---------------------------------------------------------------------
