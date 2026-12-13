@@ -120,3 +120,9 @@
   #drawer .k2-bar-d > b { display: none; }
 }
 html[data-theme="dark"] #drawer .k2-card, html.dark #drawer .k2-card { background: #0f172a; border-color: #1e293b; }
+/* the site-wide table theme paints every header navy (!important) — the KPI tables keep the light mockup header */
+html body #drawer .k2 table.k2-t thead th, html body #drawer .k2 table.k2-t thead th:nth-child(n) { background: #f6f8fb !important; background-color: #f6f8fb !important; background-image: none !important; color: #4b5874 !important; border-bottom: 1px solid #e3e8f0 !important; border-right: 0 !important; box-shadow: none !important; text-shadow: none !important; }
+html body #drawer .k2 table.k2-t thead th.k2-h-violet { background-color: #f3f1fe !important; color: #4c3dc4 !important; }
+html body #drawer .k2 table.k2-t thead th.k2-h-teal { background-color: #effcf9 !important; color: #0f766e !important; }
+html body #drawer .k2 table.k2-t thead th.k2-h-orange { background-color: #fff7ed !important; color: #9a3412 !important; }
+html body #drawer .k2 table.k2-t thead th.k2-h-red { background-color: #fef2f2 !important; color: #b91c1c !important; }

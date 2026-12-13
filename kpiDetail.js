@@ -569,6 +569,23 @@ window.FF = window.FF || {};
       return { all, core, comm, buckets: [young, ...old] };
     } catch { return null; }
   }
+  let k2Pending = null;
+  function k2StockCard(stock, perDay, T, isTl) {
+    const ageLbl = ['0–1 m', '1–3 m', '3–5 m', '5–6 m', '6 m+'], ageCol = ['#94a3c4', '#0f9b7a', '#2563eb', '#ea580c', '#dc2626'];
+    return k2Card(isTl ? 'Team stock' : 'Stock in hand', 'green', `<div class="k2-stock"><b>${k2n(stock.all, { scope: 'stock', f: '', cls: '', type: '', vrnBucket: '', title: `${T} · stock` })}</b><small>tags not issued yet · VC4/VC20 ${U.fmt(stock.core)} · VC5+ ${U.fmt(stock.comm)}</small></div>
+      <div class="k2-bar">${stock.buckets.map((v, i) => (v ? `<i style="width:${((v / (stock.all || 1)) * 100).toFixed(2)}%;background:${ageCol[i]}"></i>` : '')).join('')}</div>
+      <div class="k2-ages">${stock.buckets.map((v, i) => `<span${i === 4 && v ? ' class="k2-down"' : ''}><i style="background:${ageCol[i]}"></i>${ageLbl[i]} <b>${U.fmt(v)}</b></span>`).join('')}</div>`, perDay && stock.all ? `~${U.fmt(Math.round(stock.all / perDay))} days left` : '');
+  }
+  /** stock index still loading when the drawer opened → fill the stock card when it is ready */
+  async function k2FillStock() {
+    const job = k2Pending; k2Pending = null;
+    const slot = document.querySelector('#drawer [data-k2-stock]');
+    if (!job || !slot) return;
+    try { await Promise.race([FF.stockAge.ready(), new Promise((r) => setTimeout(r, 30000))]); } catch { /* stock optional */ }
+    if (!slot.isConnected) return;
+    const st = k2Stock(job.o);
+    if (st && st.all) slot.outerHTML = k2StockCard(st, job.perDay, job.T, job.isTl); else slot.remove();
+  }
   function k2Render(o) {
     const { cur, prev, tot, spec } = o;
     const T = spec.title || o.name;
@@ -651,10 +668,8 @@ window.FF = window.FF || {};
     const monthCard = months.length ? k2Card('Month compare', 'blue', `<div class="k2-rows">${months.map((m) => `<div class="k2-row"><span>${esc(m.label)}</span><i class="k2-track"><i style="width:${((m.n / maxM) * 100).toFixed(1)}%;background:${m.current ? '#14224d' : '#94a3c4'}"></i></i><b>${m.current ? k2n(m.n, { f: '', cls: '', type: '', vrnBucket: '', title: `${T} · all tags` }) : k2n(m.n, { scope: 'month', ym: m.ym, from: '', to: '', date: '', f: '', cls: '', type: '', vrnBucket: '', title: `${T} · ${m.label}` })}</b><small></small></div>`).join('')}
       ${o.est ? `<div class="k2-row k2-est"><span>Month-end est.</span><i class="k2-track k2-hatch"><i style="width:${((o.est / maxM) * 100).toFixed(1)}%"></i></i><b>${U.fmt(o.est)}</b><small></small></div>${o.lastFull ? `<p class="k2-note">At ${U.fmt(perDay, true)} / day the month ends near <b>${U.fmt(o.est)}</b> — <b class="${o.est >= o.lastFull.n ? 'k2-up' : 'k2-down'}">${o.est >= o.lastFull.n ? '+' : ''}${U.fmt(o.est - o.lastFull.n)} vs ${esc(o.lastFull.label)}</b></p>` : ''}` : ''}</div>`) : '';
     // ---- stock ----
-    const ageLbl = ['0–1 m', '1–3 m', '3–5 m', '5–6 m', '6 m+'], ageCol = ['#94a3c4', '#0f9b7a', '#2563eb', '#ea580c', '#dc2626'];
-    const stockCard = stock ? k2Card(isTl ? 'Team stock' : 'Stock in hand', 'green', `<div class="k2-stock"><b>${k2n(stock.all, { scope: 'stock', f: '', cls: '', type: '', vrnBucket: '', title: `${T} · stock` })}</b><small>tags not issued yet · VC4/VC20 ${U.fmt(stock.core)} · VC5+ ${U.fmt(stock.comm)}</small></div>
-      <div class="k2-bar">${stock.buckets.map((v, i) => (v ? `<i style="width:${((v / (stock.all || 1)) * 100).toFixed(2)}%;background:${ageCol[i]}"></i>` : '')).join('')}</div>
-      <div class="k2-ages">${stock.buckets.map((v, i) => `<span${i === 4 && v ? ' class="k2-down"' : ''}><i style="background:${ageCol[i]}"></i>${ageLbl[i]} <b>${U.fmt(v)}</b></span>`).join('')}</div>`, perDay && stock.all ? `~${U.fmt(Math.round(stock.all / perDay))} days left` : '') : '';
+    let stockCard = stock ? k2StockCard(stock, perDay, T, isTl) : '';
+    if (!stock && FF.stockAge && FF.stockAge.ready) { k2Pending = { o: { kind: o.kind, id: o.id, name: o.name, tlKey: o.tlKey, isGv: o.isGv }, perDay, T, isTl }; stockCard = `<div data-k2-stock>${k2Card(isTl ? 'Team stock' : 'Stock in hand', 'green', '<p class="k2-note">Reading stock…</p>')}</div>`; }
     // ---- daily bars ----
     const perDayMap = new Map(); cur.forEach((r) => perDayMap.set(r.key, (perDayMap.get(r.key) || 0) + r.n));
     const maxD = Math.max(1, ...days.map((k) => perDayMap.get(k) || 0));
@@ -665,7 +680,7 @@ window.FF = window.FF || {};
     let team = '';
     if (isTl && agentList.length) {
       const top = agentList.slice(0, 80);
-      const trend = (a) => (a.prev ? `<span class="${a.n >= a.prev ? 'k2-up' : 'k2-down'}">${a.n >= a.prev ? '▲' : '▼'} ${U.fmt(a.prev)}</span>` : '<span class="dim">—</span>');
+      const trend = (a) => (a.prev ? `${U.fmt(a.prev)} <b class="${a.n >= a.prev ? 'k2-up' : 'k2-down'}">${a.n >= a.prev ? '▲' : '▼'}</b>` : '<span class="dim">—</span>');
       const agentAttr = (a) => `data-kd-agent="${esc(a.name)}" data-kd-agent-id="${esc(a.id)}" data-kd-agent-channel="${a.ch}"`;
       team += k2Card(`Agent-wise · ${U.fmt(agentList.length)} agents`, 'slate', `<div class="k2-scroll"><table class="k2-t k2-t-wide"><thead><tr><th>Agent</th><th class="num">Tags</th><th class="num">Share</th><th class="num k2-h-violet">VC4</th><th class="num k2-h-teal">VC20</th><th class="num k2-h-orange">VC5+</th><th class="num k2-h-red">Repl.</th><th class="num">Chassis</th><th class="num">Days</th><th class="num">${esc(o.prevShort || 'Prev')}</th></tr></thead><tbody>
         ${top.map((a) => `<tr class="k2-click" ${agentAttr(a)} title="Open ${esc(a.name)}"><td><b>${esc(a.name)}</b>${a.id ? ` <small class="dim">${esc(a.id)}</small>` : ''}</td><td class="num"><b>${U.fmt(a.n)}</b></td><td class="num">${k2Pct(a.n, o.ledgerTot)}</td><td class="num">${U.fmt(a.VC4)}</td><td class="num">${U.fmt(a.VC20)}</td><td class="num">${U.fmt(a['VC5+'])}</td><td class="num">${U.fmt(a.repl)}</td><td class="num">${U.fmt(a.chassis)}</td><td class="num">${U.fmt(a.days.size)}/${U.fmt(days.length)}</td><td class="num">${trend(a)}</td></tr>`).join('')}</tbody>
@@ -1852,6 +1867,7 @@ ${reconciliationNote}
         ? `${view.exportable ? '<button class="btn small" data-kd-summary-xlsx>⬇ Breakdown Excel</button>' : ''}<button class="btn small" data-drawer-csv>⬇ CSV</button><button class="btn small" data-drawer-pdf>📄 PDF</button>`
         : '';
       FF.app.openDrawer({ kicker: view.kicker, title: view.title, sub: view.sub, body: cardInfo + view.body, wide: true, actions: back + exportBtn, age: ageScopeOf(spec), replace: true });
+      if (k2Pending) k2FillStock();
       // 💾 v3.125.526 — saved copy ho to "Full data" list drawer khulte hi dikh jaye (button dabane ki zaroorat nahi)
       if (/data-kd-raw/.test(String(view.body || ''))) setTimeout(() => { const b = document.querySelector('[data-kd-raw]'); if (b && !b.disabled && state.spec) showSavedRaw(state.spec, state.period).then((ok) => { if (ok && b.isConnected) b.remove(); }).catch(() => {}); }, 60);
     } catch (err) {

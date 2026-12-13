@@ -1,7 +1,10 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313375';
+const CACHE_NAME = 'apnapayment-v313376';
+// v3.125.876 — every background job gets a time limit: one hung job (a fetch the server never answers, a push
+// subscribe that never returns) kept this worker "busy" for ever, so a NEW version waited and pages kept old files.
+const keep = (e, p, ms = 20000) => { try { e.waitUntil(Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))])); } catch { /* event already done */ } };
 const DATA_CACHE = 'ff-data-v5';
 const STASH_CACHE = 'ff-push-stash-v1'; // pushsubscriptionchange ke waqt bani subscription yahan rakho
 // A same-origin browser tab and an installed PWA are both WindowClients. Remember the display
@@ -58,7 +61,8 @@ self.addEventListener('install', e => {
       try {
         if ((u === './' || u === './index.html') && shellHtml) { await cache.put(u, new Response(shellHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); return; }
         if (/[?&](v|b)=/.test(u)) { const old = await caches.match(u); if (old) { await cache.put(u, old); return; } }
-        if (typeof cache.add === 'function') await cache.add(u); else await cache.addAll([u]);
+        const add = typeof cache.add === 'function' ? cache.add(u) : cache.addAll([u]);
+        await Promise.race([add, new Promise((r) => setTimeout(r, 15000))]);   // v3.125.876 — a slow file never blocks the install
       }
       catch { /* ek asset fail ho to poora install fail na ho */ }
     };
@@ -172,7 +176,7 @@ self.addEventListener('push', e => {
   const job = wantVoice ? { id, at: Date.now(), text: voiceText, title, type: data.tag || 'ff', tone, link, user: data.user || '' } : null;
   // Chrome ka rule: har push event par ek notification dikhani hi padti hai, warna
   // "notification not shown" error aata hai aur future push band ho sakte hain.
-  e.waitUntil((async () => {
+  keep(e, (async () => {
     // Notification PEHLE (Chrome ki requirement + user ko turant dikhe), uske baad voice/badge.
     // 🤖 v3.125.352 — robot ki khabar: dashboard isi device par khula + focused ho to robot ka board hi dikha raha hai,
     //    OS notification dobara mat dikhao (double message). Chrome is case me bhi allow karta hai (visible window).
@@ -189,7 +193,7 @@ self.addEventListener('push', e => {
     //    awaaz wali push me upar ka 'ff-speak-push' hi signal hai (ek hi message — page do baar na jaage).
     else { try { await tellClients({ type: 'ff-push', id, pushType: String(data.type || ''), at: Date.now() }); } catch { /* ignore */ } }
     if (data.badge !== undefined) await setBadge(data.badge);
-  })());
+  })(), 25000);
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
@@ -197,14 +201,14 @@ self.addEventListener('notificationclick', e => {
   const raw = info.link || '';
   // "Theek hai" action = user ne alert dekh liya → voice catch-up queue se hata do.
   if (e.action === 'dismiss') {
-    if (info.id) e.waitUntil(voiceDrop(String(info.id)));
+    if (info.id) keep(e, voiceDrop(String(info.id)));
     return;
   }
   // Link '#/targets' jaisa hash hota hai — SW ki script URL ('/sw.js') se resolve karne par
   // '/sw.js#/targets' ban jaata tha. Isliye registration.scope (app root) se banao.
   let target = self.registration.scope || './';
   try { target = new URL(raw || './', self.registration.scope || self.location.origin + '/').href; } catch { /* keep scope */ }
-  e.waitUntil((async () => {
+  keep(e, (async () => {
     // Tap = user gesture → awaaz ab pakka chalegi (autoplay policy block nahi karti).
     if (info.voice) await tellClients({ type: 'ff-speak-push', item: { id: info.id, text: info.voice, at: Date.now(), type: info.type || 'ff', tone: info.tone, link: raw, user: info.user || '' } });
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -219,7 +223,7 @@ self.addEventListener('notificationclick', e => {
       return client.focus();
     }
     return self.clients.openWindow(target);
-  })());
+  })(), 25000);
 });
 
 // ---- 🔁 Subscription refresh: push service khud subscription badal deta hai (Android par aksar) ----
@@ -285,7 +289,7 @@ async function resubscribe(reason) {
   return 'stashed';
 }
 self.addEventListener('pushsubscriptionchange', e => {
-  e.waitUntil(resubscribe('pushsubscriptionchange').catch(() => {}));
+  keep(e, resubscribe('pushsubscriptionchange'), 30000);
 });
 // Page se commands: pending subscription flush, forced re-subscribe, aur OS-panel test notification.
 self.addEventListener('message', e => {
@@ -301,7 +305,7 @@ self.addEventListener('message', e => {
     return;
   }
   if (msg.type === 'ff-push-flush') {
-    e.waitUntil((async () => {
+    keep(e, (async () => {
       const pending = await stashGet('pending');
       if (!pending || !pending.subscription) return;
       try {
@@ -311,11 +315,11 @@ self.addEventListener('message', e => {
     })());
     return;
   }
-  if (msg.type === 'ff-push-resubscribe') { e.waitUntil(resubscribe(msg.reason || 'manual')); return; }
+  if (msg.type === 'ff-push-resubscribe') { keep(e, resubscribe(msg.reason || 'manual'), 30000); return; }
   // 🔊 Voice catch-up: page bol kar sunane ke baad job ko queue se hata deta hai; badge bhi yahin se.
-  if (msg.type === 'ff-voice-ack') { e.waitUntil(voiceDrop(String(msg.id || ''))); return; }
-  if (msg.type === 'ff-voice-clear') { e.waitUntil(voiceSave([])); return; }
-  if (msg.type === 'ff-badge') { e.waitUntil(setBadge(Number(msg.count) || 0)); return; }
+  if (msg.type === 'ff-voice-ack') { keep(e, voiceDrop(String(msg.id || ''))); return; }
+  if (msg.type === 'ff-voice-clear') { keep(e, voiceSave([])); return; }
+  if (msg.type === 'ff-badge') { keep(e, setBadge(Number(msg.count) || 0)); return; }
   if (msg.type === 'ff-local-test') {
     e.waitUntil(self.registration.showNotification('🔔 Test notification', {
       body: 'Ye alert phone ke notification panel me aaya — OS notifications kaam kar rahe hain ✓',
@@ -341,10 +345,11 @@ self.addEventListener('fetch', e => {
       if (hit) {
         const first = await Promise.race([netP.catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 700))]);
         if (first && first !== 'slow') return first;
-        e.waitUntil(netP.catch(() => {}));
+        keep(e, netP);
         return hit;
       }
-      return await netP;
+      // v3.125.876 — never hold a request open for ever (it also kept the worker busy → updates stuck)
+      return await Promise.race([netP, new Promise((r) => setTimeout(() => r(new Response(JSON.stringify({ error: 'busy', retry: true }), { status: 503, headers: { 'Content-Type': 'application/json' } })), 45000))]);
     })());
     return;
   }
@@ -370,7 +375,7 @@ self.addEventListener('fetch', e => {
       const first = await Promise.race([netP.catch(() => null), timeout(4000)]);
       if (first && first !== 'slow') return first;
       const near = (await cache.match(e.request, { ignoreSearch: true })) || (await caches.match(e.request, { ignoreSearch: true }));
-      if (near) { e.waitUntil(netP.catch(() => {})); return near; }
+      if (near) { keep(e, netP); return near; }
       return await netP;
     }
     try {
@@ -392,7 +397,7 @@ self.addEventListener('fetch', e => {
       const first = await Promise.race([netP.catch(() => null), timeout(e.request.mode === 'navigate' ? 8000 : 4000)]);
       if (first && first !== 'slow') return first;
       const cached = await cache.match(e.request) || await caches.match(e.request, { ignoreSearch: true });
-      if (cached) { e.waitUntil(netP.catch(() => {})); return cached; }
+      if (cached) { keep(e, netP); return cached; }
       return await netP;
     } catch (err) {
       const cached = await cache.match(e.request);
