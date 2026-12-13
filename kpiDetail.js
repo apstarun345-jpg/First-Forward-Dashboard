@@ -543,7 +543,7 @@ window.FF = window.FF || {};
   //    Hero + KPI tiles, quick insights, class mix, issue type, VRN type, month compare, stock,
   //    daily bars, (TL) agent-wise + agent × date, day-wise, tag list. Every number opens its rows.
   // ===================================================================================================
-  const K2_CLS = { 'VC4/20': '#6d5ae6', VC4: '#6d5ae6', VC20: '#0d9488', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#db2777', VC16: '#475569' };
+  const K2_CLS = { 'VC4/20': '#2563eb', VC4: '#2563eb', VC20: '#0d9488', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#0891b2', VC16: '#475569' };
   const k2Color = (label) => K2_CLS[label] || '#64748b';
   const k2Pct = (v, t) => (t ? `${((v / t) * 100).toFixed(v / t < 0.1 && v ? 1 : 1)}%` : '0%');
   /** a clickable number: opens the same drawer filtered to exactly these rows */
@@ -1478,7 +1478,7 @@ ${reconciliationNote}
     const bcCols = [];
     header.forEach((h, i) => { if (/barcode|serial/i.test(String(h || ''))) bcCols.push(i); });
     const show = rows.slice(0, 800);
-    // 🎨 v3.125.709 — class column in NPCI FASTag colours (VC4 violet · VC5 orange · VC6 yellow · VC7 green · VC12 pink · VC16 black …)
+    // 🎨 v3.125.709 — class column in NPCI FASTag colours (VC4 blue · VC5 orange · VC6 yellow · VC7 green · VC12 cyan · VC16 black …)
     const clsCols = [];
     header.forEach((h, i) => { if (/^(vehicle[_ ]?class|class|cls|vclass|tag[_ ]?class)$/i.test(String(h || '').trim())) clsCols.push(i); });
     const vcKey = (v) => { const t = String(v || '').toUpperCase().replace(/\s+/g, ''); const m = /^(?:VC|CLASS)?(4|5\+|5|6|7|12|15|16|20)$/.exec(t); return m ? (m[1] === '5+' ? 'vc5p' : `vc${m[1]}`) : ''; };

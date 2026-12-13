@@ -50,10 +50,10 @@ html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > b { font-si
 html body .msp-in .msp-kpi .rc-tiles { gap: 8px !important; }
 html body .msp-in .msp-kpi .rc-tile { border: 0 !important; border-top: 3px solid transparent !important; border-radius: 12px !important; padding: 8px 6px !important; transition: transform .12s ease; }
 html body .msp-in .msp-kpi .rc-tile:hover { transform: translateY(-2px); }
-html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] { background: #ede9fe !important; border-top-color: #7c3aed !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] { background: #dbeafe !important; border-top-color: #2563eb !important; }
 html body .msp-in .msp-kpi .rc-tile[data-g="vc20"] { background: #ccfbf1 !important; border-top-color: #0d9488 !important; }
 html body .msp-in .msp-kpi .rc-tile[data-g="v5"] { background: #ffedd5 !important; border-top-color: #f97316 !important; }
-html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] small, html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] b { color: #5b21b6 !important; text-shadow: none !important; }
+html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] small, html body .msp-in .msp-kpi .rc-tile[data-g="vc4"] b { color: #1e40af !important; text-shadow: none !important; }
 html body .msp-in .msp-kpi .rc-tile[data-g="vc20"] small, html body .msp-in .msp-kpi .rc-tile[data-g="vc20"] b { color: #115e59 !important; text-shadow: none !important; }
 html body .msp-in .msp-kpi .rc-tile[data-g="v5"] small, html body .msp-in .msp-kpi .rc-tile[data-g="v5"] b { color: #9a3412 !important; text-shadow: none !important; }
 html body .msp-in .msp-kpi .rc-tile[aria-expanded="true"] { box-shadow: 0 0 0 2px #0f172a inset !important; }
@@ -77,7 +77,7 @@ html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !impor
 .msp-iss-box .vbars { padding-bottom: 46px !important; }
 .msp-iss-box .vcol-label { writing-mode: vertical-rl; transform: rotate(180deg); height: 42px !important; bottom: -46px !important; overflow: visible !important; visibility: visible !important; white-space: nowrap !important; font-size: 10px !important; line-height: 1 !important; }
 .msp-iss-box .vcol-label.lbl-hide { visibility: visible !important; }
-.msp-iss-chip.vc4 { background: #ede9fe !important; color: #5b21b6 !important; }
+.msp-iss-chip.vc4 { background: #dbeafe !important; color: #1e40af !important; }
 .msp-iss-chip.vc20 { background: #ffedd5 !important; color: #c2410c !important; }
 .msp-iss-chip.vc5p { background: #fed7aa !important; color: #7c2d12 !important; }
 /* sticky header needs a non-scrolling #main on this page (overflow-x hidden made #main its own scroll box) */
@@ -128,7 +128,7 @@ html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !impor
 .mpx-dr { display: grid; grid-template-columns: 58px 1fr 44px 70px; gap: 8px; align-items: center; font-size: 13px; }
 .mpx-dr b.up { color: #16a34a; text-align: right; } .mpx-dr b.dn { color: #dc2626; text-align: right; } .mpx-dr small { color: #64748b; text-align: right; }
 .mpx-chip { font-size: 11px; font-weight: 800; border-radius: 6px; padding: 3px 7px; text-align: center; }
-.mpx-chip[data-g="vc4"] { background: #ede9fe; color: #5b21b6; } .mpx-chip[data-g="vc20"] { background: #ffedd5; color: #c2410c; } .mpx-chip[data-g="v5"] { background: #fed7aa; color: #7c2d12; }
+.mpx-chip[data-g="vc4"] { background: #dbeafe; color: #1e40af; } .mpx-chip[data-g="vc20"] { background: #ffedd5; color: #c2410c; } .mpx-chip[data-g="v5"] { background: #fed7aa; color: #7c2d12; }
 .mpx-bar { height: 10px; border-radius: 999px; background: #f1f5f9; overflow: hidden; } .mpx-bar i { display: block; height: 100%; border-radius: 999px; }
 .mpx-mt { display: flex; align-items: flex-end; gap: 10px; height: 130px; }
 .mpx-mt > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
@@ -279,7 +279,7 @@ html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi { border-radi
 html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > small:first-child { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; text-transform: uppercase; font-weight: 800 !important; }
 /* Priority — tinted rows with a big day count */
 .msp-in .msp-kpi.k3 .msp-cls-line { display: grid !important; grid-template-columns: auto auto 1fr !important; align-items: center; gap: 8px 10px !important; padding: 10px 12px; margin: 8px 0 !important; border-radius: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; text-align: left; }
-.msp-in .msp-kpi.k3 .msp-cls-line .c1 { text-align: left; font-weight: 800; border-radius: 8px; padding: 3px 9px; background: #ede9fe; color: #5b21b6; white-space: nowrap; }
+.msp-in .msp-kpi.k3 .msp-cls-line .c1 { text-align: left; font-weight: 800; border-radius: 8px; padding: 3px 9px; background: #dbeafe; color: #1e40af; white-space: nowrap; }
 .msp-in .msp-kpi.k3 .msp-cls-line .c1.npci-chip { background: #ffedd5; color: #9a3412; }
 .msp-in .msp-kpi.k3 .msp-cls-line .c3 { text-align: right !important; }
 .msp-in .msp-kpi.k3 .msp-cov { display: flex !important; flex-direction: row-reverse; align-items: baseline; justify-content: flex-start; gap: 10px; }
@@ -360,7 +360,7 @@ html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: span 1 !import
 .ml-r.disp, .ml-r.req { grid-template-columns: 26px 150px 1fr; background: #f8fafc; } .ml-r.disp b, .ml-r.req b { font-weight: 800; } .ml-x { color: #475569; }
 .ml-r em { font-style: normal; color: #64748b; font-size: 11px; } .ml-r b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-c { font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; text-align: center; background: #dbeafe; color: #1e3a8a; }
-.ml-c.c-VC5, .ml-c.c-VC6, .ml-c.c-VC7 { background: #fef3c7; color: #92400e; } .ml-c.c-VC12 { background: #fce7f3; color: #be185d; } .ml-c.c-VC4 { background: #ede9fe; color: #6d28d9; }
+.ml-c.c-VC5, .ml-c.c-VC6, .ml-c.c-VC7 { background: #fef3c7; color: #92400e; } .ml-c.c-VC12 { background: #cffafe; color: #155e75; } .ml-c.c-VC4 { background: #dbeafe; color: #1e40af; }
 .ml-v { font-family: ui-monospace, Menlo, monospace; font-weight: 700; } .ml-b { font-family: ui-monospace, Menlo, monospace; color: #475569; }
 .ml-t { font-style: normal; font-size: 10.5px; font-weight: 800; background: #fff7ed; color: #9a3412; border-radius: 999px; padding: 2px 7px; }
 @media (max-width: 900px) { .ml-r { grid-template-columns: 54px 1fr 80px; } .ml-r .ml-b, .ml-r .ml-t { display: none; } }

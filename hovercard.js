@@ -15,7 +15,7 @@
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const isAdmin = () => { try { return !!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin()); } catch { return false; } };
   const touch = () => { try { return window.matchMedia && window.matchMedia('(hover: none)').matches; } catch { return false; } };
-  const VC = { VC4: '#7c3aed', VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#db2777', VC15: '#0891b2', VC16: '#334155', VC20: '#0d9488' };
+  const VC = { VC4: '#2563eb', VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#0891b2', VC15: '#64748b', VC16: '#334155', VC20: '#0d9488' };
 
   /* ---------- name index (from the Master Search people list) ---------- */
   let IDX = { n: -1, byName: new Map(), byId: new Map() };

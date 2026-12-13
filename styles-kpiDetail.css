@@ -34,7 +34,7 @@
 #drawer .k2-tile > b { font-size: 26px; font-weight: 800; color: var(--k2-ink); line-height: 1.1; } #drawer .k2-tile > b em { font-style: normal; font-size: 14px; color: var(--k2-mut); }
 #drawer .k2-tile > small { font-size: 12px; color: var(--k2-mut); }
 /* tones */
-#drawer .k2-t-violet { background: #f3f1fe; border-color: #e2ddfb; } #drawer .k2-tile.k2-t-violet > span { color: #4c3dc4; }
+#drawer .k2-t-violet { background: #eff6ff; border-color: #bfdbfe; } #drawer .k2-tile.k2-t-violet > span { color: #1d4ed8; }
 #drawer .k2-t-teal { background: #effcf9; border-color: #c5f1e6; } #drawer .k2-tile.k2-t-teal > span { color: #0f766e; }
 #drawer .k2-t-orange { background: #fff7ed; border-color: #fde2c4; } #drawer .k2-tile.k2-t-orange > span { color: #9a3412; }
 #drawer .k2-t-red { background: #fef2f2; border-color: #fbd5d5; } #drawer .k2-tile.k2-t-red > span { color: #b91c1c; }
@@ -70,7 +70,7 @@
 #drawer .k2-t th.num, #drawer .k2-t td.num { text-align: right; }
 #drawer .k2-t thead th { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--k2-mut); background: #f6f8fb; position: static; }
 #drawer .k2-t tfoot td { font-weight: 800; color: var(--k2-ink); background: #f6f8fb; border-top: 1.5px solid var(--k2-navy); border-bottom: 0; }
-#drawer .k2-t .k2-h-violet { background: #f3f1fe; color: #4c3dc4; } #drawer .k2-t .k2-h-teal { background: #effcf9; color: #0f766e; }
+#drawer .k2-t .k2-h-violet { background: #eff6ff; color: #1d4ed8; } #drawer .k2-t .k2-h-teal { background: #effcf9; color: #0f766e; }
 #drawer .k2-t .k2-h-orange { background: #fff7ed; color: #9a3412; } #drawer .k2-t .k2-h-red { background: #fef2f2; color: #b91c1c; }
 #drawer .k2-click { cursor: pointer; } #drawer tr.k2-click:hover td, #drawer td.k2-click:hover { background: #f3f6fc; }
 #drawer .k2-scroll { overflow-x: auto; max-width: 100%; }
@@ -122,7 +122,7 @@
 html[data-theme="dark"] #drawer .k2-card, html.dark #drawer .k2-card { background: #0f172a; border-color: #1e293b; }
 /* the site-wide table theme paints every header navy (!important) — the KPI tables keep the light mockup header */
 html body #drawer .k2 table.k2-t thead th, html body #drawer .k2 table.k2-t thead th:nth-child(n) { background: #f6f8fb !important; background-color: #f6f8fb !important; background-image: none !important; color: #4b5874 !important; border-bottom: 1px solid #e3e8f0 !important; border-right: 0 !important; box-shadow: none !important; text-shadow: none !important; }
-html body #drawer .k2 table.k2-t thead th.k2-h-violet { background-color: #f3f1fe !important; color: #4c3dc4 !important; }
+html body #drawer .k2 table.k2-t thead th.k2-h-violet { background-color: #eff6ff !important; color: #1d4ed8 !important; }
 html body #drawer .k2 table.k2-t thead th.k2-h-teal { background-color: #effcf9 !important; color: #0f766e !important; }
 html body #drawer .k2 table.k2-t thead th.k2-h-orange { background-color: #fff7ed !important; color: #9a3412 !important; }
 html body #drawer .k2 table.k2-t thead th.k2-h-red { background-color: #fef2f2 !important; color: #b91c1c !important; }

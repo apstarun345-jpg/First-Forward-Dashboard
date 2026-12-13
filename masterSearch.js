@@ -2522,31 +2522,86 @@ FF.pages = FF.pages || {};
         return `<div class="gs-grid3 msp-donuts${l2d ? ' msp-d4' : ''}">${l2d ? one(`🗓️ Month before last · ${esc(ymLabel(l2d.ym2))}`, mkL2(), 'tags') : ''}${one(`📅 Last month${mm.last ? ` · ${esc(mm.last)}` : ''}`, mk('last', 'month', mm.last, 'Last month'), 'tags')}${one(`🏷️ This month${mm.cur ? ` · ${esc(mm.cur)}` : ''}`, mk('cur', 'mtd', mm.cur, 'This month'), 'tags')}${one('📦 Stock in hand', mk('stock', 'stock', '', 'Stock in hand'), 'in stock')}</div>`;
       })();
       // v3.125.186 — Direct agent ka koi TL nahi: pehle yahan saare "Direct" agents ka joda hua stock (jaise 617) "TL ke under stock" ban kar dikhta tha
+      // 🧭 v3.125.879 — profile v2 (approved mockup, 13 Dec): month table · all-classes table · what to do now · who to call
+      const v2Months = (() => {
+        try {
+          const curMap = clsSumsFor(pr, 'cur', m.cur), lastMap = clsSumsFor(pr, 'last', m.last);
+          const rc = (ym) => { const o = rcSums(rcRows, { ym }); return { rep: v2Sum(o.rep), cha: v2Sum(o.cha) }; };
+          const rcCur = rc(m.cur), scale = num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0;
+          const l2Growth = l2 && num(t.lastTotal) > 0 ? ((num(t.lastTotal) - l2.tot) / l2.tot) * 100 : null;
+          const rows = [
+            { label: m.cur ? ymLabel(m.cur) : 'This month', sub: `${U.fmt(elapsed)} d`, map: Object.keys(curMap).length ? curMap : curBins, total: num(t.curTotal), ...rcCur, vs: growthNum, spec: spec('mtd', m.cur), cur: true },
+            expTotal ? { label: 'Month-end est.', map: Object.keys(expMap).length ? expMap : expSplit, total: expTotal, rep: Math.round(rcCur.rep * scale), cha: Math.round(rcCur.cha * scale), vs: projectedGrowthNum, est: true } : null,
+            { label: m.last ? ymLabel(m.last) : 'Last month', map: lastMap, total: num(t.lastTotal), ...rc(m.last), vs: l2Growth, spec: spec('month', m.last) },
+            l2 ? { label: ymLabel(l2.ym2), map: l2.map, total: l2.tot, ...rc(l2.ym2), vs: null, spec: spec('month', l2.ym2) } : null
+          ].filter(Boolean);
+          return v2MonthTable(rows, `${m.cur ? esc(ymLabel(m.cur)) : 'This month'} "vs prev" compares the same days of ${m.last ? esc(ymLabel(m.last)) : 'last month'}. Replacement and chassis are already inside the totals.`);
+        } catch { return ''; }
+      })();
+      const v2Classes = (() => {
+        try {
+          const cols = [];
+          if (l2) cols.push({ label: ymLabel(l2.ym2), map: l2.map, spec: spec('month', l2.ym2) });
+          cols.push({ label: m.last ? ymLabel(m.last) : 'Last month', map: clsSumsFor(pr, 'last', m.last), spec: spec('month', m.last) });
+          cols.push({ label: `${m.cur ? ymLabel(m.cur) : 'This month'} MTD`, map: clsSumsFor(pr, 'cur', m.cur), spec: spec('mtd', m.cur) });
+          cols.push({ label: 'Stock', map: clsSums(pr.classes, 'stock', true), spec: spec('stock') });
+          return v2ClassTable(cols);
+        } catch { return ''; }
+      })();
+      const v2Todo = (() => {
+        try {
+          const items = [];
+          const sendAll = dSum('dispatch'), stockAll = num(s.total);
+          const hot = dl.filter((x) => x.dispatch > 0).sort((a, b) => b.dispatch - a.dispatch);
+          if (hot.length) items.push(['red', `Send <b>${U.fmt(sendAll)}</b> tags for the next ${U.fmt(sDays)} days (${hot.slice(0, 3).map((x) => `${esc(x.label)} ${U.fmt(x.dispatch)}`).join(', ')}).`]);
+          else if (stockAll > 0) items.push(['green', `No dispatch needed for the next ${U.fmt(sDays)} days${c.cover != null ? `: stock covers about <b>${U.fmt(Math.round(c.cover))} days</b>` : ''}.`]);
+          if (growthNum !== null && growthNum <= -10) items.push(['red', `Issuance is down <b>${Math.abs(growthNum).toFixed(1)}%</b> against the same days of ${m.last ? esc(ymLabel(m.last)) : 'last month'}.`]);
+          else if (growthNum !== null && growthNum >= 10) items.push(['green', `Issuance is up <b>${growthNum.toFixed(1)}%</b> against the same days of ${m.last ? esc(ymLabel(m.last)) : 'last month'}.`]);
+          if (isTl && teamRows.length) {
+            const idle = teamRows.filter((a) => !num(a.cur) && num(a.stockTotal) > 0);
+            const idleStock = idle.reduce((a, x) => a + num(x.stockTotal), 0);
+            if (idle.length) items.push(['amber', `<b>${U.fmt(idle.length)}</b> agents with no tag this month hold <b>${U.fmt(idleStock)}</b> tags. Calling the biggest holders first frees the most stock.`]);
+          } else if (wd && elapsed > wd && num(t.curTotal) > 0) {
+            items.push(['amber', `No tag on <b>${U.fmt(elapsed - wd)}</b> of ${U.fmt(elapsed)} days this month.`]);
+          } else if (!num(t.curTotal) && stockAll > 0) {
+            items.push(['red', `No tag issued this month while <b>${U.fmt(stockAll)}</b> tags are in stock.`]);
+          }
+          return v2TodoHtml(items.slice(0, 4));
+        } catch { return ''; }
+      })();
+      const v2Call = isTl ? v2CallHtml(teamRows, ch) : '';
       const tsOk = !!(ts && ts.has && !pr.direct);
-      return `<section class="card msp-kpi-card" data-msp-kpi-ch="${ch}"><div class="card-head"><div>
+      return `<section class="card msp-kpi-card msp-v2" data-msp-kpi-ch="${ch}"><div class="card-head"><div>
           <h3>${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} · ${isTl ? 'TL summary' : 'Agent summary'}</h3>
           <p class="dim small">${isTl ? 'TL + all agents combined' : `This agent only${tlName && !pr.direct ? ` · TL ${esc(tlName)}` : ''}`}${pr.partial ? ' · <span class="badge amber">⏳ loading…</span>' : ''}</p></div>
           <div class="card-right">${ch === 'gv' ? GVC.chip({ kind: isTl ? 'gv_tl' : 'gv_agent', sub: pr.id, id: pr.id, channel: 'gv' }) : ''}${prioChip(worst === 'None' ? prioEff : worst)}</div></div>
-        <div class="card-body"><div class="mp-kpis msp-kpis msp-uni">
-          ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · apna'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Run-rate ${U.fmt(c.rate, true)}/day ke hisaab se">⏳ ~${U.fmt(Math.round(c.cover))} din</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}${segX ? segStockHtml(segX) : ''}`, spec('stock'))}
-          ${isTl
-    ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
-    : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
+        <div class="card-body">${v2TabsHtml(isTl)}
+        <div class="msp-v2-sec" data-v2-sec="ov"><h4 class="v2-h">Overview</h4>${v2Todo}<div class="mp-kpis msp-kpis msp-uni">
           ${dayChip}
           ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }), spec('mtd', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
           ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), rcBlock(rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal), rcSums(rcRows, { ym: m.last }), spec('month', m.last)), spec('month', m.last))}
           ${last2Box}
-          ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
-          ${sug}
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
           ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
+          ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · apna'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Run-rate ${U.fmt(c.rate, true)}/day ke hisaab se">⏳ ~${U.fmt(Math.round(c.cover))} din</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}${segX ? segStockHtml(segX) : ''}`, spec('stock'))}
+          ${isTl
+    ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
+    : box('k2', '📦 TL ke under stock', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
+        </div></div>
+        <div class="msp-v2-sec" data-v2-sec="iss"><h4 class="v2-h">Issuance</h4><div class="v2-row">${v2Months}<div class="mp-kpis msp-kpis msp-uni v2-solo">
+          ${issBoxHtml(pr, isTl, ch)}
+        </div></div>${donutBlock}${v2Classes}</div>
+        <div class="msp-v2-sec" data-v2-sec="stk"><h4 class="v2-h">Stock &amp; dispatch</h4>${v2Call}<div class="mp-kpis msp-kpis msp-uni">
+          ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
+          ${sug}
           ${ageBoxHtml(pr, isTl, ch)}
           ${dispBoxHtml(pr, isTl, ch)}
+        </div></div>
+        <div class="msp-v2-sec" data-v2-sec="pay"><h4 class="v2-h">${isTl ? 'Payout &amp; KYC' : 'KYC'}</h4><div class="mp-kpis msp-kpis msp-uni">
           ${kycBoxHtml(pr, isTl, ch)}
-          ${issBoxHtml(pr, isTl, ch)}
           ${payBoxHtml(pr, isTl, ch, { ym: m.cur, last: m.last, cur: clsSumsFor(pr, 'cur', m.cur), prev: clsSumsFor(pr, 'last', m.last), elapsed, days: m.cur ? U.daysInMonth(m.cur) : 30, mtd: growthNum, exp: projectedGrowthNum })}
           ${ch === 'gv' ? GVC.boxHtml(pr, isTl) : ''}
-        </div>${notFound}</div></section>${donutBlock}`;
+        </div></div>${notFound}</div></section>`;
     }
     const kpiLoadingHtml = (name, ch) => `<section class="card msp-kpi-card" data-msp-kpi-ch="${ch}"><div class="card-body">${U.spinner(`${esc(name)} ka ${ch === 'gv' ? '🟩 GV' : '🟦 FF'} stock · issuance · priority · suggested loading…`)}</div></section>`;
     /** Group (FF + GV) ke har channel ka KPI card — pehle quick (memory wala data), phir poora profile aate hi upgrade. */
@@ -3296,6 +3351,63 @@ FF.pages = FF.pages || {};
       if (open) { b.setAttribute('aria-expanded', 'true'); const p = box.querySelector(`[data-rc-panel="${CSS.escape(k)}"]`); if (p) p.hidden = false; }
     }, true);
   }
+  /* 🧭 v3.125.879 — profile v2 (approved mockup, 13 Dec): Overview · Issuance · Stock & dispatch · Payout & KYC.
+     Every old box stays (same numbers, same clicks); these helpers only add the month table, the all-classes table,
+     the "What to do now" card and the TL "Who to call" list. Pure string building — no fetch, no extra memory. */
+  const v2N = (v) => Math.max(0, Number(v) || 0);
+  const v2Sum = (o) => Object.keys(o || {}).reduce((a, k) => a + v2N(o[k]), 0);
+  function v2Grp(map) { const o = { VC4: 0, VC20: 0, 'VC5+': 0 }; Object.keys(map || {}).forEach((k) => { if (k !== 'Other') o[RC_GRP(k)] += v2N(map[k]); else o['VC5+'] += v2N(map[k]); }); return o; }
+  const v2Go = (spec, title) => (spec ? ` data-kpi="${esc(spec)}"${title ? ` data-kpi-title="${esc(title)}"` : ''} role="button" tabindex="0"` : '');
+  const v2Pct = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? '<span class="v2-dim">—</span>' : `<b class="${Number(v) >= 0 ? 'v2-up' : 'v2-dn'}">${Number(v) >= 0 ? '▲' : '▼'} ${Math.abs(Number(v)).toFixed(1)}%</b>`);
+  function v2TabsHtml(isTl) {
+    const t = [['ov', 'Overview'], ['iss', 'Issuance'], ['stk', 'Stock &amp; dispatch'], ['pay', isTl ? 'Payout &amp; KYC' : 'KYC']];
+    return `<nav class="v2-tabs" aria-label="Profile sections">${t.map(([k, l], i) => `<button type="button" class="v2-tab${i ? '' : ' on'}" data-v2-go="${k}">${l}</button>`).join('')}</nav>`;
+  }
+  function v2MonthTable(rows, note) {
+    if (!rows || !rows.length) return '';
+    const cell = (r, k, v) => `<td class="num${r.est ? ' v2-est' : ''}"${r.spec ? v2Go(`${r.spec}${k ? `&cls=${encodeURIComponent((k === 'VC5+' ? RC_SUBS.flatMap(rcClsList) : rcClsList(k)).join(','))}` : ''}`, `${r.label}${k ? ` · ${k}` : ''}`) : ''}>${v}</td>`;
+    const body = rows.map((r) => {
+      const g = v2Grp(r.map), has = v2Sum(g) > 0;
+      const vc = (k) => cell(r, k, has ? U.fmt(g[k]) : '<span class="v2-dim">—</span>');
+      return `<tr class="${r.cur ? 'v2-cur' : ''}${r.est ? ' v2-estrow' : ''}"><th scope="row">${esc(r.label)}${r.sub ? ` <small>· ${esc(r.sub)}</small>` : ''}</th>${vc('VC4')}${vc('VC20')}${vc('VC5+')}${cell(r, '', `<b>${U.fmt(r.total)}</b>`)}<td class="num${r.est ? ' v2-est' : ''}"${r.spec ? v2Go(`${r.spec}&f=repl`, `${r.label} · Replacement`) : ''}>${U.fmt(r.rep)}</td><td class="num${r.est ? ' v2-est' : ''}"${r.spec ? v2Go(`${r.spec}&f=chassis`, `${r.label} · Chassis`) : ''}>${U.fmt(r.cha)}</td><td class="num">${v2Pct(r.vs)}</td></tr>`;
+    }).join('');
+    return `<div class="v2-card"><div class="v2-ch"><b>Issuance · month by month</b><small>tap any number for its rows</small></div><div class="v2-scroll"><table class="v2-t v2-mt"><thead><tr><th scope="col">Month</th><th scope="col" class="num v2-c4">VC4</th><th scope="col" class="num v2-c20">VC20</th><th scope="col" class="num v2-c5">VC5+</th><th scope="col" class="num">Total</th><th scope="col" class="num v2-cr">Replace</th><th scope="col" class="num">Chassis</th><th scope="col" class="num">vs prev</th></tr></thead><tbody>${body}</tbody></table></div><p class="v2-note">${note || ''}</p></div>`;
+  }
+  function v2ClassTable(cols) {
+    if (!cols || !cols.length) return '';
+    const keys = [...CLS7];
+    cols.forEach((c) => Object.keys(c.map || {}).forEach((k) => { if (!keys.includes(k) && k !== 'Other') keys.push(k); }));
+    if (cols.some((c) => v2N(c.map && c.map.Other))) keys.push('Other');
+    const used = keys.filter((k) => cols.some((c) => v2N(c.map && c.map[k])));
+    if (!used.length) return '';
+    const dot = (k) => `<i class="v2-dot" data-v2c="${esc(String(k).toLowerCase())}"></i>`;
+    const body = used.map((k) => `<tr><th scope="row">${dot(k)}${esc(k)}</th>${cols.map((c) => { const v = v2N(c.map && c.map[k]); return `<td class="num"${v && c.spec && k !== 'Other' ? v2Go(`${c.spec}&cls=${encodeURIComponent(rcClsList(k).join(','))}`, `${c.label} · ${k}`) : ''}>${v ? U.fmt(v) : '<span class="v2-dim">0</span>'}</td>`; }).join('')}</tr>`).join('');
+    const foot = cols.map((c) => `<td class="num">${U.fmt(v2Sum(c.map))}</td>`).join('');
+    return `<div class="v2-card"><div class="v2-ch"><b>All classes · three months + stock</b><small>tap a number for its rows</small></div><div class="v2-scroll"><table class="v2-t v2-ct"><thead><tr><th scope="col">Class</th>${cols.map((c) => `<th scope="col" class="num">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody><tfoot><tr><th scope="row">Total</th>${foot}</tr></tfoot></table></div></div>`;
+  }
+  function v2TodoHtml(items) {
+    if (!items || !items.length) return '';
+    return `<div class="v2-card v2-todo"><div class="v2-ch"><b>What to do now</b><small>from the numbers on this page</small></div><ol>${items.map(([tone, txt]) => `<li class="v2-t-${tone}">${txt}</li>`).join('')}</ol></div>`;
+  }
+  function v2CallHtml(agents, ch) {
+    const idle = (Array.isArray(agents) ? agents : []).filter((a) => a && a.name && !v2N(a.cur) && v2N(a.stockTotal) > 0)
+      .sort((a, b) => v2N(b.stockTotal) - v2N(a.stockTotal));
+    if (!idle.length) return '';
+    const tot = idle.reduce((s, a) => s + v2N(a.stockTotal), 0);
+    const mob = (a) => ((String(a.mobile || a.phone || a.mob || '').match(/[6-9]\d{9}/) || [])[0] || '');
+    const rows = idle.slice(0, 8).map((a) => { const mb = mob(a); return `<tr><th scope="row"><a href="#/masterSearch?q=${encodeURIComponent(a.name)}${a.id ? `&id=${encodeURIComponent(a.id)}` : ''}&ch=${ch}">${esc(a.name)}</a></th><td class="num"><b>${U.fmt(a.stockTotal)}</b></td><td class="num">${U.fmt(a.last || 0)}</td><td class="num">${mb ? `<a class="v2-call-btn" href="tel:${mb}">Call</a>` : '<span class="v2-dim">—</span>'}</td></tr>`; }).join('');
+    return `<div class="v2-card v2-call"><div class="v2-ch"><b>Who to call · idle stock</b><small>${U.fmt(idle.length)} agents · ${U.fmt(tot)} tags</small></div><div class="v2-scroll"><table class="v2-t"><thead><tr><th scope="col">Agent (no tag this month)</th><th scope="col" class="num">Stock</th><th scope="col" class="num">Last month</th><th scope="col" class="num"><span class="v2-sr">Call</span></th></tr></thead><tbody>${rows}</tbody></table></div><p class="v2-note">Sorted by stock held, so the first call frees the most tags.${idle.length > 8 ? ` Showing 8 of ${U.fmt(idle.length)}; the full list is in the Agents box.` : ''}</p></div>`;
+  }
+  if (typeof document !== 'undefined' && !window.__v2TabsBound) {
+    window.__v2TabsBound = true;
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest && e.target.closest('[data-v2-go]'); if (!b) return;
+      const card = b.closest('.msp-kpi-card'); if (!card) return;
+      const sec = card.querySelector(`.msp-v2-sec[data-v2-sec="${b.dataset.v2Go}"]`); if (!sec) return;
+      card.querySelectorAll('.v2-tab').forEach((x) => x.classList.toggle('on', x === b));
+      try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { sec.scrollIntoView(); }
+    });
+  }
   /* 🧩 v3.125.716 — TL summary: small clickable segment tiles inside the 📦 Stock and 🧑‍💼 Agents boxes.
      Stock: inactive-agents stock / active-agents stock, class-wise (VC4 · VC5 · VC6 · VC7 · VC12 · Total).
      Agents: Active MTD · Inactive this month · Inactive 2 months · Inactive 3+ months · Stock holders · No stock · All no MTD.
@@ -3731,8 +3843,8 @@ FF.pages = FF.pages || {};
     const chart = FF.charts ? FF.charts.bars({
       labels: days.map((_, i) => String(i + 1)), tipLabels: days.map((_, i) => lab(i)), tips, height: 190, showValues: true, ym,
       // 🌈 v3.125.271 — roz ka bar class ke rang me: VC4 neela · VC20 halka orange · VC5+ gehra orange
-      // v3.125.755 — owner's colours: VC4 NPCI violet · VC20 light orange · VC5+ dark orange
-      series: [{ name: 'VC4', values: days.map((d) => d.vc4), color: '#7c3aed', force: true }, { name: 'VC20', values: days.map((d) => d.vc20), color: '#fdba74', force: true }, { name: 'VC5+', values: days.map((d) => d.vc5p), color: '#c2410c', force: true }],
+      // v3.125.755 — owner's colours: VC4 blue (no purple) · VC20 light orange · VC5+ dark orange
+      series: [{ name: 'VC4', values: days.map((d) => d.vc4), color: '#2563eb', force: true }, { name: 'VC20', values: days.map((d) => d.vc20), color: '#fdba74', force: true }, { name: 'VC5+', values: days.map((d) => d.vc5p), color: '#c2410c', force: true }],
       legendAlways: true
     }) : '';
     const active = days.filter((d) => d.total > 0).length;

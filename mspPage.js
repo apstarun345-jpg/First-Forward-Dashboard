@@ -130,7 +130,7 @@
     for (const [k, d] of s.byDay) { const dn = Number(k.slice(8, 10)); if (dn > n) continue; const tgt = k.startsWith(ym) ? cur : k.startsWith(m1) ? prv : null; if (!tgt) continue; ['VC4', 'VC20', 'VC5+'].forEach((g) => { tgt[g] = (tgt[g] || 0) + d[g]; }); }
     const items = ['VC4', 'VC20', 'VC5+'].map((g) => ({ g, d: (cur[g] || 0) - (prv[g] || 0), c: cur[g] || 0, p: prv[g] || 0 }));
     const mx = Math.max(1, ...items.map((x) => Math.abs(x.d)));
-    const col = { VC4: '#7c3aed', VC20: '#fdba74', 'VC5+': '#c2410c' };
+    const col = { VC4: '#2563eb', VC20: '#fdba74', 'VC5+': '#c2410c' };
     const months = []; let k = ym; for (let i = 0; i < 6; i++) { months.unshift(k); k = prevYm(k); }
     const mv = months.map((m) => { const x = s.byYm.get(m) || {}; return { m, t: x.t || 0, a: x.VC4 || 0, b: x.VC20 || 0, c: x['VC5+'] || 0 }; });
     const mm = Math.max(1, ...mv.map((x) => x.t));
