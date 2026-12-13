@@ -1,7 +1,7 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313373';
+const CACHE_NAME = 'apnapayment-v313374';
 const DATA_CACHE = 'ff-data-v5';
 const STASH_CACHE = 'ff-push-stash-v1'; // pushsubscriptionchange ke waqt bani subscription yahan rakho
 // A same-origin browser tab and an installed PWA are both WindowClients. Remember the display
@@ -47,6 +47,7 @@ const OFFLINE_API = (path) => path === '/api/today' || path === '/api/auth/me' |
 self.addEventListener('install', e => {
   // Ek asset 404/timeout ho to poora install fail hota tha (aur SW activate hi nahi hota tha →
   // offline + push dead). Ab har asset alag try hota hai: jo mil gaya wo cache, baaki skip.
+  self.skipWaiting();   // v3.125.874 — ask for activation at once (not only at the end of install)
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     const urls = await shellAssets();
@@ -289,6 +290,7 @@ self.addEventListener('pushsubscriptionchange', e => {
 // Page se commands: pending subscription flush, forced re-subscribe, aur OS-panel test notification.
 self.addEventListener('message', e => {
   const msg = e.data || {};
+  if (msg.type === 'ff-skip-waiting') { self.skipWaiting(); return; }
   if (msg.type === 'ff-client-mode' && e.source && e.source.id) {
     CLIENT_MODES.set(e.source.id, { standalone: msg.standalone === true, visible: true, at: Date.now() });
     return;
@@ -378,7 +380,8 @@ self.addEventListener('fetch', e => {
       if (e.request.mode === 'navigate') {
         const shell = (await cache.match('./index.html')) || (await caches.match('./index.html'));
         if (shell) {
-          e.waitUntil(self.registration.update().catch(() => {}));   // a new version installs in the background → update toast
+          // v3.125.874 — not inside waitUntil: an update kept the OLD worker busy, so the new one sat in "waiting" and the page never moved on
+          self.registration.update().catch(() => {});
           return shell;
         }
       }

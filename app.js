@@ -136,7 +136,7 @@ window.FF = window.FF || {};
     { id: 'multiCustomer', icon: '👥', label: 'Multiple Customer ID', desc: 'EIR customer ID jinke 2+ tags — month-wise count, issuing agent (GV Master se bhi), channel', perm: 'multiCustomer', group: 'Cross Channel' },
     { id: 'directAgents', icon: '🧍', label: 'Direct Agents & TLs', desc: 'FF: TL Name APS · GV: TL ID + Name blank — ek hi rule poore site par', perm: 'directAgents', group: 'Cross Channel' },
     { id: 'npciStatus', icon: '🛰️', label: 'NPCI Status', desc: 'Tag ID / VRN / Chassis → NPCI status · bulk + CSV', perm: 'npci', group: 'Cross Channel' },
-    { id: 'invRecon', icon: '🧾', label: 'Inventory Reconciliation', desc: 'GV + FF direct agents & TLs · tag age 1-3 / 3-5 / 5-6 / 6m+ · as-on date · ZIP / CSV', perm: 'invRecon', group: 'Reports' },
+    { id: 'invRecon', icon: '🧾', label: 'Inventory Reconciliation', desc: 'GV + FF direct agents & TLs · tag age 1-3 / 3-5 / 5-6 / 6m+ · as-on date · Excel / ZIP', perm: 'invRecon', group: 'Reports' },
     { id: 'tollDebit', icon: '🛣', label: 'Toll Debit', desc: 'Roz ka toll debit · date-wise · class-wise (TVC) · ginti + ₹', perm: 'tollDebit', group: 'Reports' },
     { id: 'agentsOverview', icon: '🧮', label: 'GV & FF Agents Summary', desc: 'Agents with stock · direct vs TL · active vs inactive · clickable lists', perm: 'agentsOverview', group: 'Reports' },
     { id: 'ffAgentSummary', icon: '📄', label: 'Agent / TL Summary', desc: 'FF + GV · agent or TL → stock · issuance · ageing · PDF', perm: 'ffAgentSummary', group: 'Reports', twin: 'gvAgentSummary' },
@@ -1253,7 +1253,7 @@ window.FF = window.FF || {};
     dispatchPlan: 'Who needs stock next — box plan and pick list',
     directAgents: 'Agents without a TL, for FF and GV',
     agentsOverview: 'Agents with stock — direct vs TL-managed, active vs inactive',
-    invRecon: 'Tag age by agent and TL — download CSV or ZIP, compare with an old report',
+    invRecon: 'Tag age by agent and TL — download Excel or ZIP, compare with an old report',
     tollDebit: 'Daily toll debit — date-wise and class-wise (TVC), count and amount',
     newAgents: 'New agents and TL changes',
     unusual: 'Agents with unusual wrong-VRN, replacement, chassis or spikes',
@@ -2559,9 +2559,12 @@ window.FF = window.FF || {};
         .then((reg) => {
           console.log('SW registered · scope', reg.scope, '· push', !!(reg.pushManager));
           // SW ne khud skipWaiting() kiya hai; update milte hi clients.claim() ho jaata hai.
+          // v3.125.874 — a new version that sits in "waiting" is told to take over (it never did on its own → old files stayed)
+          const nudge = (w) => { try { if (w) w.postMessage({ type: 'ff-skip-waiting' }); } catch { /* old worker */ } };
+          nudge(reg.waiting);
           reg.addEventListener('updatefound', () => {
             const nw = reg.installing;
-            if (nw) nw.addEventListener('statechange', () => { if (nw.state === 'activated' && FF.notifications && FF.notifications.retryPush) FF.notifications.retryPush(); });
+            if (nw) nw.addEventListener('statechange', () => { if (nw.state === 'installed') nudge(nw); if (nw.state === 'activated' && FF.notifications && FF.notifications.retryPush) FF.notifications.retryPush(); });
           });
           return reg;
         })
