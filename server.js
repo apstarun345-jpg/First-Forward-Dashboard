@@ -2047,7 +2047,7 @@ function memCensus() {
 let memCensusTimer = null;
 function memCensusStart() {
   if (memCensusTimer) return;
-  memCensusTimer = setInterval(() => { try { console.log(`🧮 memory census — ${memBreakdown()} · ${memCensus()}`); } catch { /* diag only */ } }, 30 * 60e3);
+  memCensusTimer = setInterval(() => { try { console.log(`🧮 memory census — ${memBreakdown()} · ${memCensus()}`); } catch (err) { console.warn('memory census failed:', err && err.message); } }, 30 * 60e3);
   memCensusTimer.unref?.();
 }
 
@@ -20722,6 +20722,8 @@ const FRONT_ON = process.env.FRONT_DOOR !== '0';
 const INNER_PORT = Number(process.env.INNER_PORT || (PORT + 1));
 server.listen(FRONT_ON ? INNER_PORT : PORT, FRONT_ON ? '127.0.0.1' : '0.0.0.0', () => {
   console.log(`First Forward Dashboard socket listening on ${FRONT_ON ? `127.0.0.1:${INNER_PORT} (front door on :${PORT})` : `0.0.0.0:${PORT}`} — bootstrapping durable storage…`);
+  // 🧮 memory census — started here so it always runs (v3.125.871: it sat in a boot block that did not log on 13 Dec)
+  memCensusStart(); setTimeout(() => { try { console.log(`🧮 memory census (boot +12 min) — ${memBreakdown()} · ${memCensus()}`); } catch (err) { console.warn('memory census failed:', err && err.message); } }, Number(process.env.MEM_CENSUS_FIRST_MS) || 12 * 60e3).unref?.();
   if (FRONT_ON) startFront({ publicPort: PORT, innerPort: INNER_PORT, blockedFiles: [...BLOCKED_FILES], blockedDirs: [...BLOCKED_DIRS] });
 });
 // 🔎 EIR header se column letters khud theek karo (boot ke baad + har 10 min). Admin Settings me band kar sakta hai.
@@ -21118,7 +21120,6 @@ async function start() {
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
-    memCensusStart(); setTimeout(() => { try { console.log(`🧮 memory census (boot +12 min) — ${memBreakdown()} · ${memCensus()}`); } catch { /* diag only */ } }, 12 * 60e3).unref?.();
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {})); }, 5 * 60e3).unref();
     setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
