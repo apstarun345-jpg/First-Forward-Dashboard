@@ -565,8 +565,9 @@ window.FF = window.FF || {};
       if (!node) return null;
       const core = node.total.core || 0, comm = node.total.comm || 0, all = core + comm;
       const b = (k) => (node.counts.core[k] || 0) + (node.counts.comm[k] || 0);
-      const old = [b(1), b(3), b(5), b(6)], young = Math.max(0, all - old.reduce((a, x) => a + x, 0));
-      return { all, core, comm, buckets: [young, ...old] };
+      // stock-age counts are cumulative (≥ 1, ≥ 3, ≥ 5, ≥ 6 months) → turn them into bands
+      const c1 = b(1), c3 = b(3), c5 = b(5), c6 = b(6), z = (v) => Math.max(0, v);
+      return { all, core, comm, buckets: [z(all - c1), z(c1 - c3), z(c3 - c5), z(c5 - c6), c6] };
     } catch { return null; }
   }
   let k2Pending = null;
