@@ -8,7 +8,7 @@
 import { startWatchdog } from './watchdog.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
-import { nightlyWindow, nightlyDue } from './nightly-window.js';
+import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import zlib from 'node:zlib';
@@ -182,7 +182,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -3990,7 +3990,7 @@ function sendTagAgentsSnapshot(req, res) {
   res.end(body);
 }
 // Tag Request report data is shared by all browsers; requests/statuses themselves remain live.
-const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0 };
+const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0, retryAt: 0 };
 let tagSyncPromise = null;
 let tagSnapshotLoadPromise = null;
 const TAG_AGENTS_TAB = 'CACHE_TAGAGENTS';
@@ -4022,7 +4022,11 @@ function syncTagAgents(manual = false) {
     // v3.125.682 — this sync loads the whole site model in a VM (~150 MB): it crashed the 512 MB server (OOM) when memory was already high.
     //    Wait for memory to settle (max 3 min); still high → skip now, the next run retries.
     for (let w = 0; w < 18 && rssMB() > 280; w++) { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } await new Promise((r) => setTimeout(r, 10000)); }
-    if (rssMB() > 280) throw new Error('Server memory is high — sync postponed, it retries automatically');
+    if (rssMB() > 280) {
+      // v3.125.860 — really retry (was: attemptedWindow stayed set, so the night's sync only ran after the next restart, on top of the boot warm-up)
+      tagSync.attemptedWindow = 0; tagSync.retryAt = Date.now() + 10 * 60e3;
+      throw new Error('Server memory is high — sync postponed, it retries automatically');
+    }
     if (!manual && tagAgentsSnap && Number(tagAgentsSnap.at) >= nightlyWindow()) return;
     const started = Date.now(), settings = JSON.parse(JSON.stringify(db.settings)), config = tagSourceKey(settings);
     const snap = await buildTagSnapshot(settings, async (params) => {
@@ -20995,8 +20999,14 @@ async function start() {
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
     bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
-    bootQ(30e3, 'tagAgents', () => loadTagAgentsDurable().then(() => tagAgentsNightly()).catch(() => {}));
-    setInterval(tagAgentsNightly, 60e3).unref();
+    // 🧯 v3.125.860 — boot only LOADS the saved agent snapshot. The heavy sync (~150 MB) used to start right here and every minute outside
+    // the memory queue; on 13 Dec 07:01–07:09 IST it ran on top of the boot warm-up after each restart → 3 more restarts (2 OOM kills).
+    bootQ(30e3, 'tagAgents', () => loadTagAgentsDurable().catch(() => {}));
+    setInterval(() => {
+      try {
+        if (tagSyncShouldQueue({ running: tagSync.running, snapshotAt: tagAgentsSnap && tagAgentsSnap.at, attemptedWindow: tagSync.attemptedWindow, retryAt: tagSync.retryAt, uptimeSec: process.uptime(), safeMode: bootSafeMode(), rssMB: rssMB() })) bgQ('tagAgentsNightly', () => tagAgentsNightly());
+      } catch { /* next minute */ }
+    }, 60e3).unref();
     setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chubelongs to to boot par abhi save
     setInterval(() => { bgQ('nightlyGvizSave', () => nightlyGvizSave('tick').catch(() => {})); }, 10 * 60e3).unref();   // 🌙 roz IST 01:05 ke baad ek baar
     bootQ(150e3, 'officeDispatched', () => officeDispatched(false).then(() => officeDispatchedNightly()).catch(() => {}));   // 🟧 snapshot sheet se turant; aaj ka nahi bana to raat wali rebuild
