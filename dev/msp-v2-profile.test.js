@@ -58,3 +58,10 @@ test('v3.125.881: live-page fixes', () => {
   // old 8-box team health hidden in the team card
   assert.match(css, /\.msp-team-card \.pi-boxes/);
 });
+
+test('v3.125.882: tabs clear the LIVE ticker, Team health full width', () => {
+  assert.match(ms, /\.viewas-banner, #ux4-tick'\)/);
+  assert.match(css, /\.msp-v2 \.msp-v2-sec > \.v2-solo \{ display: block !important/);
+  assert.match(css, /data-v2-sec="team"\] \.msp-seg-ag \{ grid-template-columns: repeat\(auto-fit, minmax\(120px, 1fr\)\)/);
+  assert.match(html, /mspV2\.css\?v=4/);
+});

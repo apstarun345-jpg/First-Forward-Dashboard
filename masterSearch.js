@@ -2774,10 +2774,10 @@ FF.pages = FF.pages || {};
         return `<section class="card msp-team-card"><div class="card-head"><div><h3>👥 ${esc(team.person.name)} · ${chLabel} TL team${id}</h3><p class="dim small">Stock + issuance of all agents; the TL own issuance and stock in a separate row.</p></div></div><div class="card-body"><div class="msp-report" data-msp-team="${team.channel}"></div></div></section>`;
       }).join('');
       out.classList.remove('msp-in'); void out.offsetWidth; out.classList.add('msp-in');
-      // v3.125.881 — page tabs stick right under the top bar (its height changes with the filter bar / banners)
+      // v3.125.881/882 — page tabs stick right under the top bar and the LIVE ticker (its height changes with the filter bar / banners)
       try {
         let top = 0;
-        document.querySelectorAll('.topbar, .global-filter-bar, .viewas-banner').forEach((el) => {
+        document.querySelectorAll('.topbar, .global-filter-bar, .viewas-banner, #ux4-tick').forEach((el) => {
           const cs = getComputedStyle(el); if (cs.display === 'none' || !/sticky|fixed/.test(cs.position)) return;
           top = Math.max(top, (parseFloat(cs.top) || 0) + el.getBoundingClientRect().height);
         });
