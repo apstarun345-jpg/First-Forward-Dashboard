@@ -2008,6 +2008,48 @@ function memBreakdown() {
   return `rss ${mb(m.rss)} · heap ${mb(m.heapUsed)}/${mb(m.heapTotal)} · external ${mb(m.external)} · buffers ${mb(m.arrayBuffers)} · cache ${Math.round(cache.bytes / 1048576)} MB/${cache.size}`;
 }
 
+// 🧮 v3.125.863 — MEMORY CENSUS: rough size of the big in-memory holders (sampled walk, ~20 ms, no big allocation), logged
+// every 30 min and with each memory-guard event, so the next memory fix is aimed at the real top holder instead of a guess.
+function approxBytes(root, budget = 40000) {
+  const seen = new Set(); let nodes = 0;
+  const walk = (x, depth) => {
+    if (x == null) return 0;
+    const t = typeof x;
+    if (t === 'string') return 16 + x.length;
+    if (t !== 'object') return 8;
+    if (seen.has(x) || depth > 8 || nodes > budget) return 0;
+    seen.add(x); nodes++;
+    if (ArrayBuffer.isView(x)) return x.byteLength;
+    if (x instanceof ArrayBuffer) return x.byteLength;
+    const sample = (arr, total) => { if (!total) return 16; const k = Math.min(total, 60); let sum = 0; for (let i = 0; i < k; i++) sum += walk(arr[Math.floor((i * total) / k)], depth + 1); return 16 + (sum / k) * total; };
+    if (Array.isArray(x)) return sample(x, x.length);
+    if (x instanceof Map) { const ents = [...x.entries()].slice(0, 60); let sum = 0; for (const [k, v] of ents) sum += walk(k, depth + 1) + walk(v, depth + 1); return ents.length ? 32 + (sum / ents.length) * x.size : 32; }
+    if (x instanceof Set) { const v = [...x].slice(0, 60); let sum = 0; for (const e of v) sum += walk(e, depth + 1); return v.length ? 32 + (sum / v.length) * x.size : 32; }
+    let sum = 32; for (const k of Object.keys(x)) { sum += 8 + k.length; try { sum += walk(x[k], depth + 1); } catch { /* getter */ } }
+    return sum;
+  };
+  try { return walk(root, 0); } catch { return 0; }
+}
+function memCensus() {
+  const H = {};
+  const add = (name, get) => { try { const v = get(); if (v != null) H[name] = approxBytes(v); } catch { /* not ready */ } };
+  add('stockIndex', () => stockAgeState.index); add('gvizCache', () => cache); add('eirRawMem', () => EIR_RAW_MEM); add('eirFast', () => EIR_FAST_MEMO);
+  add('dspRes', () => dspResCache); add('mcTag', () => mcTagCache); add('ledgerCols', () => ledgerColsCache); add('ledgerDirect', () => ledgerDirectCache);
+  add('ledgerDirectAgent', () => ledgerDirectAgentCache); add('scanEir', () => scanEirCache); add('scanInfo', () => scanInfoCache); add('barcodeSnap', () => barcodeSnapCache);
+  add('gvApiDay', () => gvApiDayCache); add('gvApiRowsLast', () => gvApiRowsLast); add('todayFeed', () => todayFeedCache); add('gvTodayFeed', () => gvTodayFeedCache);
+  add('gvReportHistory', () => gvReportHistoryCache); add('complaints', () => complaintsStoreMemo); add('complaintFiles', () => complaintFilesMemo); add('fuMemo', () => fuMemo);
+  add('tagAgentsSnap', () => tagAgentsSnap); add('tagNeedsSnap', () => tagNeedsSnap); add('durableSnapshots', () => durableSnapshots); add('db', () => db);
+  add('hot+perf', () => [HOT, PERF]); add('sessions', () => [livePresence, publicLiveSessions, personalLinkSessions]);
+  const top = Object.entries(H).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => `${k} ${(v / 1048576).toFixed(1)}`).join(' · ');
+  return `top holders (MB, est.): ${top}`;
+}
+let memCensusTimer = null;
+function memCensusStart() {
+  if (memCensusTimer) return;
+  memCensusTimer = setInterval(() => { try { console.log(`🧮 memory census — ${memBreakdown()} · ${memCensus()}`); } catch { /* diag only */ } }, 30 * 60e3);
+  memCensusTimer.unref?.();
+}
+
 // 🧯 v3.125.661 — BOOT QUEUE (free plan, 512 MB): after a restart ~20 heavy warm-up jobs used to start within 3 minutes and
 // overlap → memory spike → Render "exceeded its memory limit" restart → loop. Now they run ONE at a time, only while memory is low.
 const bootQueue = createBackgroundQueue({ canRun: () => {
@@ -2082,6 +2124,7 @@ const memTimer = setInterval(() => {
     if (after < MEM_HARD_MB) return;
   }
   if (mb >= MEM_HARD_MB) {
+    try { console.error(`🧮 memory census at restart — ${memCensus()}`); } catch { /* diag only */ }
     console.error(`🛡️ memory guard: RSS ${mb} MB (${memBreakdown()}) ≥ ${MEM_HARD_MB} MB — clean restart (to avoid OOM / 502). Data is in durable storage. · ${activeSummary()}`);
     // pending durable saves (settings / personal links) restart me kho na jaayein — max 8 s flush, phir exit
     Promise.race([ (sheetsStore && sheetsStore.drain ? sheetsStore.drain() : Promise.resolve()).catch(() => {}), new Promise((r) => setTimeout(r, 8000)) ]).finally(() => process.exit(1));
@@ -8665,6 +8708,10 @@ function ffMirrorVerifyLater(url, body) {
   setImmediate(() => { if (rssMB() > 350) return; for (const m of Object.values(FF_MIRRORS)) m.verify(url, body, parseGvizServer); });
 }
 let ffMirrorBusy = false;
+// 🧯 v3.125.863 — a copy that stopped for memory was retried every 5 min (13 Dec: ~15 failed EIR copies in 12 h, each one
+// a 100+ MB read before it gave up) — a steady source of memory spikes. After a failure the next try now waits 1 h, then
+// 2 h, 4 h … up to 12 h; a new sheet version alone does not reset the wait, a successful copy does.
+const ffMirrorFail = new Map();   // label → { n, until }
 async function ffMirrorTick(reason) {
   if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
   ffMirrorBusy = true;
@@ -8672,8 +8719,11 @@ async function ffMirrorTick(reason) {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
       if (m.current()) continue;
+      const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
       if (rssMB() >= 320 || process.uptime() < 600 || bootSafeMode()) break;   // only when the server is calm
-      await m.build(reason);
+      const ok = await m.build(reason);
+      if (ok) ffMirrorFail.delete(label);
+      else { const n = ((f && f.n) || 0) + 1; ffMirrorFail.set(label, { n, until: Date.now() + Math.min(12, 2 ** (n - 1)) * 3600e3 }); console.log(`⚡ ${label} copy: next try in ${Math.min(12, 2 ** (n - 1))} h (failed ${n}×)`); }
       try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
     }
   } finally { ffMirrorBusy = false; }
@@ -21062,6 +21112,7 @@ async function start() {
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    memCensusStart(); setTimeout(() => { try { console.log(`🧮 memory census (boot +12 min) — ${memBreakdown()} · ${memCensus()}`); } catch { /* diag only */ } }, 12 * 60e3).unref?.();
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {})); }, 5 * 60e3).unref();
     setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API

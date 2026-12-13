@@ -289,8 +289,10 @@ function createSheetMirror(opts) {
           .sort((a, b) => letterIdx(a) - letterIdx(b));
         if (!want.length) throw new Error('no columns to copy');
         const cols = {}; let n = -1;
-        for (let i = 0; i < want.length; i += 4) {
-          const part = want.slice(i, i + 4);
+        // v3.125.863 — 2 columns per read (was 4): half the peak memory of each Apps Script answer
+        const PER = Math.max(1, Number(o.colsPerRead) || 2);
+        for (let i = 0; i < want.length; i += PER) {
+          const part = want.slice(i, i + PER);
           const rows = await o.readCols(part);
           if (n < 0) n = rows.length; else if (rows.length !== n) throw new Error(`row count changed while reading (${n} vs ${rows.length})`);
           part.forEach((L, j) => { const c = types.get(L); cols[letterIdx(L)] = buildColumn(rows.map((r) => r[j]), c.type, c.label); });
