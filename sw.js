@@ -1,7 +1,7 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313363';
+const CACHE_NAME = 'apnapayment-v313364';
 const DATA_CACHE = 'ff-data-v5';
 const STASH_CACHE = 'ff-push-stash-v1'; // pushsubscriptionchange ke waqt bani subscription yahan rakho
 // A same-origin browser tab and an installed PWA are both WindowClients. Remember the display
@@ -24,11 +24,13 @@ const VOICE_TTL = 12 * 3600e3;          // 12 ghante tak wapas kholte hi suna de
 const SHELL_EXTRA = ['./favicon.svg', './icon-192.png', './icon-512.png', './logos/apna-payment-boot.webp', './logos/apna-payment-boot.png'];
 // Poora URL (?v= fingerprint ke saath) — wahi string page maangta hai, isliye cache hit pakka hai.
 const ASSET_URL_RE = /(?:src|href)="(?!(?:https?:)?\/\/|data:|#|\/api\/)([^"]+\.(?:js|css|png|svg|webmanifest)(?:\?v=[\w.-]+)?)"/g;
+let shellHtml = '';   // v3.125.864 — the exact index.html the precache list was made from (cached as the shell)
 async function shellAssets() {
   const urls = new Set(['./', './index.html']);
   try {
     const res = await fetch('./index.html', { cache: 'no-store' });
     const html = res.ok ? await res.text() : '';
+    shellHtml = html;
     for (const m of html.matchAll(ASSET_URL_RE)) urls.add(`./${String(m[1]).replace(/^\//, '')}`);
   } catch { /* index.html na mile to icons/shell fallback hi kaafi hai */ }
   for (const extra of SHELL_EXTRA) urls.add(extra);
@@ -48,8 +50,15 @@ self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     const urls = await shellAssets();
+    // ⚡ v3.125.864 — files whose ?v= fingerprint did not change are copied from the previous cache (no network). Before,
+    //    every release re-downloaded ~50 files from a server that was still warming up → the first refresh after a
+    //    deploy took 6–20 s.
     const put = async (u) => {
-      try { if (typeof cache.add === 'function') await cache.add(u); else await cache.addAll([u]); }
+      try {
+        if ((u === './' || u === './index.html') && shellHtml) { await cache.put(u, new Response(shellHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); return; }
+        if (/[?&](v|b)=/.test(u)) { const old = await caches.match(u); if (old) { await cache.put(u, old); return; } }
+        if (typeof cache.add === 'function') await cache.add(u); else await cache.addAll([u]);
+      }
       catch { /* ek asset fail ho to poora install fail na ho */ }
     };
     await Promise.allSettled(urls.map(put));
@@ -57,7 +66,23 @@ self.addEventListener('install', e => {
   })());
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => (k.startsWith('ff-dashboard-') || k.startsWith('apnapayment-')) && k !== CACHE_NAME).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  // ⚡ v3.125.864 — before an old cache is deleted, its fingerprinted files (lazy page modules too) move into the new cache.
+  e.waitUntil((async () => {
+    const keys = (await caches.keys()).filter(k => (k.startsWith('ff-dashboard-') || k.startsWith('apnapayment-')) && k !== CACHE_NAME);
+    try {
+      const cur = await caches.open(CACHE_NAME);
+      for (const k of keys) {
+        const old = await caches.open(k);
+        for (const req of await old.keys()) {
+          const shellReq = /\/(index\.html)?$/.test(new URL(req.url).pathname);
+          if ((!/[?&](v|b)=/.test(req.url) && !shellReq) || await cur.match(req)) continue;
+          const r = await old.match(req); if (r) await cur.put(req, r);
+        }
+      }
+    } catch { /* copy optional */ }
+    await Promise.all(keys.map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 // ---- 🔊 Voice queue helpers ---------------------------------------------------------------------
@@ -328,43 +353,43 @@ self.addEventListener('fetch', e => {
   //    • `?v=` wale assets = content-fingerprinted immutable → CACHE FIRST (0 network, turant paint)
   //    • bina version wale (index.html, icons) → network-first + offline fallback
   //    • navigate (HTML) → network-first, fail par cached shell
-  const isVersioned = /[?&]v=/.test(e.request.url);
+  // ⚡ v3.125.864 — "?b=" bundles (shell-bundle.css) are content-fingerprinted too.
+  const isVersioned = /[?&](v|b)=/.test(e.request.url);
+  const timeout = (ms) => new Promise((r) => setTimeout(() => r('slow'), ms));
   e.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     if (isVersioned && e.request.mode !== 'navigate') {
-      const hit = await cache.match(e.request);
+      const hit = (await cache.match(e.request)) || (await caches.match(e.request));
       if (hit) return hit;
-      try {
-        const response = await fetch(e.request);
-        if (response.ok) await cache.put(e.request, response.clone());
-        return response;
-      } catch (err) {
-        const cached = await cache.match(e.request, { ignoreSearch: true });
-        if (cached) return cached;
-        throw err;
-      }
+      // 🧯 v3.125.864 — a page must never hang on a busy server: wait at most 4 s for the network, then use the closest
+      //    cached copy of the same file (older fingerprint). 13 Dec: a render-blocking stylesheet waited forever while the
+      //    free-plan server was frozen → white "loading" page for minutes.
+      const netP = fetch(e.request).then(async (response) => { if (response.ok) await cache.put(e.request, response.clone()); return response; });
+      const first = await Promise.race([netP.catch(() => null), timeout(4000)]);
+      if (first && first !== 'slow') return first;
+      const near = (await cache.match(e.request, { ignoreSearch: true })) || (await caches.match(e.request, { ignoreSearch: true }));
+      if (near) { e.waitUntil(netP.catch(() => {})); return near; }
+      return await netP;
     }
     try {
-      // ⚡ v3.125.296 — app / site kholte waqt Render ka jawab dheere ho (phone network, server abhi jaaga) to
-      //    Android ka splash "atka" rehta tha. Navigate par: network ko 1.2s do; tab tak na aaye aur cached shell ho
-      //    to shell turant (opening effect seedha), network ka jawab peeche cache update karta rahe (agli baar taaza).
-      const netP = fetch(e.request).then(async (response) => {
-        if (response.ok) {
-          const c1 = response.clone();
-          await cache.put(e.request, response.clone());
-          if (e.request.mode === 'navigate') await cache.put('./index.html', c1);
-        }
-        return response;
-      });
+      // Navigate: the cached shell answers AT ONCE. The shell is written only by the service worker install (together
+      // with the files it names), never from a background navigation fetch — a newer index.html served before its new
+      // files were cached pointed at files the cache did not have yet (v3.125.861 bug: page stuck "loading").
       if (e.request.mode === 'navigate') {
-        const shell = await cache.match('./index.html');
+        const shell = (await cache.match('./index.html')) || (await caches.match('./index.html'));
         if (shell) {
-          // ⚡ v3.125.861 — refresh par turant khule: cached shell SEEDHA (0 wait). Server dheere / restart me ho tab bhi
-          //    page turant dikhta hai; network ka jawab peeche cache taaza karta hai (naya version SW update se aata hai).
-          e.waitUntil(netP.catch(() => {}));
+          e.waitUntil(self.registration.update().catch(() => {}));   // a new version installs in the background → update toast
           return shell;
         }
       }
+      const netP = fetch(e.request).then(async (response) => {
+        if (response.ok && e.request.mode !== 'navigate') await cache.put(e.request, response.clone());
+        return response;
+      });
+      const first = await Promise.race([netP.catch(() => null), timeout(e.request.mode === 'navigate' ? 8000 : 4000)]);
+      if (first && first !== 'slow') return first;
+      const cached = await cache.match(e.request) || await caches.match(e.request, { ignoreSearch: true });
+      if (cached) { e.waitUntil(netP.catch(() => {})); return cached; }
       return await netP;
     } catch (err) {
       const cached = await cache.match(e.request);
