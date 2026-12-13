@@ -1,6 +1,8 @@
 /* Early PWA/mobile layout detection and theme boot. Kept external so the server CSP can
    block inline script without accidentally disabling the standalone/mobile layout. */
 (() => {
+  // v3.125.886 — Look 3 (midnight sidebar, midnight page header, smart tables) on before first paint; "Classic look" in More turns it off.
+  try { if (localStorage.getItem('ff_look3') !== 'off') document.documentElement.classList.add('ff-look3'); } catch { /* storage blocked */ }
   // 🧼 v3.73 — yeh logic pehle index.html ka inline <script> tha; server CSP (`script-src 'self'`)
   // inline scripts ko block karta hai → feature silently dead tha (logout ke baad splash phir dikhta
   // tha). Ab external: ui-boot.js head me body-parse se pehle chalta hai, isliye class #app-boot ke
