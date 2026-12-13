@@ -95,9 +95,15 @@ window.FF = window.FF || {};
       if (!p || !MP() || !MP().supports(p)) return;
       const name = normName(p.name); if (!name) return;
       const ch = chOf(p.kind), other = ch === 'ff' ? 'gv' : 'ff';
-      const sameChannel = groups.find((g) => normName(g.name) === name && g[ch] && identitiesLinked(p, g[ch]));
+      // v3.125.884 — same TL do sheets se aata hai (ek row me ID, ek me nahi) → "2 found" me do ek jaise chips. TL ke liye ID-less row ko same naam wale TL me mila do.
+      const idless = (x) => !identityIds(x).length;
+      // Same-name records stay separate unless their IDs link. Only exception: an ID-less TL row is the
+      // same TL as a same-name TL in this channel (it has no ID that could prove a different person).
+      const idlessTlTwin = (a, b) => isTlKind(a.kind) && isTlKind(b.kind) && (idless(a) || idless(b));
+      const sameChannel = groups.find((g) => normName(g.name) === name
+        && ((g[ch] && identitiesLinked(p, g[ch])) || (g[ch] && idlessTlTwin(p, g[ch]))));
       if (sameChannel) {
-        if (isTlKind(p.kind) && !isTlKind(sameChannel[ch].kind)) sameChannel[ch] = p;
+        if ((isTlKind(p.kind) && !isTlKind(sameChannel[ch].kind)) || (idless(sameChannel[ch]) && !idless(p))) sameChannel[ch] = p;
         return;
       }
       const linked = groups.find((g) => !g[ch] && g[other] && mergeOk(p, g[other]));

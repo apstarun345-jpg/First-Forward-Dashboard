@@ -523,8 +523,6 @@
 
 /* ═══════════ v4 additions — KPI variants · hero tints · modal/menu ═══════════ */
 /* KPI colour variants (mockup row1/row2) */
-.v4-kpis .v4k-pink { background: #fdf2f8; border-color: #fce7f3; }
-.v4-kpis .v4k-pink > small { color: #dc2626; }
 .v4-kpis .v4k-teal { background: #f0fdfa; border-color: #ccfbf1; }
 .v4-kpis .v4k-teal > small { color: #0d9488; }
 .v4-kpis .v4k-white-o { background: #fff; border-color: var(--v4-line); }
@@ -655,3 +653,24 @@
 .v4-card .kyc-vlbl { font-weight: 700; }
 .v4-card .kyc-pct { font-size: 15px; font-weight: 800; color: #0f172a; }
 .v4-card .kyc-cnt { display: block; font-size: 10.5px; color: #6b7280; }
+
+/* ═══════════ v3.125.884 — profile polish (overlap · alignment · duplicates) ═══════════ */
+/* old styles.css "span 2" rules for .msp-kpi.k4 / k7 pushed "Dispatch need" onto its own row */
+html body .msp-prof.v4 .v4-kpis > .msp-kpi { grid-column: auto !important; margin: 0; }
+.msp-prof.v4 .v4-card { align-items: stretch; gap: 0; }
+.msp-prof.v4 .v4-card-h > b { white-space: nowrap; }
+.msp-prof.v4 .v4-card-h > .linkbtn { margin-left: auto; }
+.msp-prof.v4 .v4-todo li b { display: inline; margin: 0 2px; }
+.v4-th-foot b { display: inline; }
+/* agent ranking: first 10 rows, the rest behind "Show all" */
+.v4-rank:not(.open) .v4-rank-tbl tr.more { display: none; }
+.v4-rank-more { display: block; width: calc(100% - 36px); margin: 8px 18px 0; padding: 8px 12px; border-radius: 10px; border: 1px dashed #cbd5e1; background: #f8fafc; color: #1d4ed8; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+@media (max-width: 720px) {
+  .v4-kpis > .msp-kpi:last-child:nth-child(odd) { grid-column: 1 / -1 !important; }
+  .msp-prof.v4 .v3-tabs, .msp-prof.v4 .v2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .msp-prof.v4 .v3-tabs::-webkit-scrollbar, .msp-prof.v4 .v2-tabs::-webkit-scrollbar { display: none; }
+  .msp-prof.v4 .v2-tab { flex: 0 0 auto; white-space: nowrap; }
+  .msp-prof.v4 .v4-data-status { display: none; }
+  .msp-prof.v4 .v4-tabs-right { flex: 0 0 auto; }
+  .v4-strip { gap: 14px 22px; }
+}

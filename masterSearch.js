@@ -37,6 +37,8 @@ FF.pages = FF.pages || {};
   const KIND_ICON = { 'ff-agent': '🧑‍💼', 'gv-agent': '🧑‍💼', 'ff-tl': '👥', 'gv-tl': '👥', 'gv-id': '🆔', 'agent-id': '🆔' };
 
   const state = { generation: 0, light: null, lightPromise: null, full: null, fullPromise: null, fullError: null, lastQuery: '', results: null, listeners: new Set() };
+  // v3.125.884 — "N days ago" for a YYYY-MM-DD key (U.daysAgoLabel kabhi bana hi nahi tha → strip ka dispatch cell toot jaata)
+  const daysAgoOf = (key) => { const d = new Date(`${String(key || '').slice(0, 10)}T00:00:00`); if (Number.isNaN(d.getTime())) return '—'; const t = new Date(); t.setHours(0, 0, 0, 0); return String(Math.max(0, Math.round((t - d) / 86400000))); };
   const emit = () => state.listeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
   const onIndexReady = (fn) => { state.listeners.add(fn); return () => state.listeners.delete(fn); };
 
@@ -2593,7 +2595,7 @@ FF.pages = FF.pages || {};
       const lastLabS = m.last ? mon(m.last) : 'last';
       const cmpDays = p1 && p1.basis && p1.basis.growthElapsed ? p1.basis.growthElapsed : elapsed;
       const cmpVal = p1 && p1.comparableLast != null ? p1.comparableLast : (p1 && p1.basis && p1.basis.comparableLast);
-      const cmpLast = cmpVal != null ? `(${U.fmt(cmpVal)})` : '';
+      const cmpLast = Number(cmpVal) > 0 ? `(${U.fmt(cmpVal)})` : '';   // "(0)" next to a % change read as wrong data
       const lastMap = rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal);
       const splitTxt = (mp) => [mp.VC4 ? `VC4 ${U.fmt(mp.VC4)}` : '', mp.VC20 ? `VC20 ${U.fmt(mp.VC20)}` : '', mp['VC5+'] ? `VC5+ ${U.fmt(mp['VC5+'])}` : ''].filter(Boolean).join(' · ');
       const gLines = [
@@ -2603,15 +2605,16 @@ FF.pages = FF.pages || {};
       ].join('');
       const coverDin = c.cover != null ? Math.round(c.cover) : null;
       const fin = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
-      const tlOwn = pr.tlStock ? fin(pr.tlStock.own) : null;
-      const tlAg = pr.tlStock ? fin(pr.tlStock.agents) : null;
+      const finT = (x) => (x != null && typeof x === 'object' ? fin(x.total) : fin(x));   // tlStock.own / .agents are { total, … } objects
+      const tlOwn = pr.tlStock ? finT(pr.tlStock.own) : null;
+      const tlAg = pr.tlStock ? finT(pr.tlStock.agents) : null;
       const stockVal = ownOnly && tlOwn != null ? tlOwn : s.total;
       // ── KPI row 1 (5 cards) ──────────────────────────────────────────────
       const kpiRow1 = `<div class="v4-kpis">
         ${box('k6 v4k-navy', `${m.cur ? ymLabel(m.cur) : 'This month'} · MTD`, U.fmt(t.curTotal), `${gp(growthNum)}<span class="v4-vs"> vs ${esc(lastLabS)} same ${U.fmt(cmpDays)} days ${cmpLast}</span>${isTl ? '' : ` · <span class="v4-wd">worked ${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span>`}`, spec('mtd', m.cur))}
         ${box('k8', `Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), `${splitTxt(lastMap)}${l2 ? ` · ${esc(ymLabel(l2.ym2))} was ${U.fmt(l2.tot)}` : ''}`, spec('month', m.last))}
-        ${box(`k0 ${isTl ? 'v4k-pink' : 'v4k-green'}`, 'Growth', `<span class="v4-growth-big">${growthNum == null ? '—' : `${growthNum < 0 ? '▼' : '▲'} ${Math.abs(growthNum).toFixed(1)}%`}</span>`, gLines, null, `data-kpi="${esc(spec('mtd', m.cur))}" data-msp-growth="${ch}"`)}
-        ${box('k10 v4k-blue', 'Month–end est.', U.fmt(expTotal), `run-rate ${U.fmt(c.rate, true)} / day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days${!isTl && l2 && projectedGrowthNum != null ? ` · ${esc(lastLabS)} full ${U.fmt(l2.tot)} → <b class="v4-up">${projectedGrowthNum >= 0 ? '+' : ''}${Math.round(projectedGrowthNum)}</b>` : ''}`, spec('mtd', m.cur))}
+        ${box(`k0 ${isTl ? 'v4k-red' : 'v4k-green'}`, 'Growth', `<span class="v4-growth-big">${growthNum == null ? '—' : `${growthNum < 0 ? '▼' : '▲'} ${Math.abs(growthNum).toFixed(1)}%`}</span>`, gLines, null, `data-kpi="${esc(spec('mtd', m.cur))}" data-msp-growth="${ch}"`)}
+        ${box('k10 v4k-blue', 'Month–end est.', U.fmt(expTotal), `run-rate ${U.fmt(c.rate, true)} / day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days${!isTl && num(t.lastTotal) > 0 && projectedGrowthNum != null ? ` · ${esc(lastLabS)} full ${U.fmt(t.lastTotal)} → <b class="${projectedGrowthNum < 0 ? 'v4-dn' : 'v4-up'}">${projectedGrowthNum >= 0 ? '+' : ''}${Math.round(projectedGrowthNum)}%</b>` : ''}`, spec('mtd', m.cur))}
         ${box('k1 v4k-teal', isTl ? 'Team stock' : 'Stock in hand', U.fmt(stockVal), isTl
           ? (tlOwn != null
             ? `TL own ${U.fmt(tlOwn)} + agents ${U.fmt(tlAg != null ? tlAg : Math.max(0, s.total - tlOwn))} · ${coverDin != null ? `~${U.fmt(coverDin)} days` : ''}`
@@ -2623,16 +2626,28 @@ FF.pages = FF.pages || {};
       const idleStock = idleList.reduce((x, a) => x + num(a.stockTotal), 0);
       const stockAll = num(s.total);
       const idlePct = stockAll ? Math.round(idleStock * 100 / stockAll) : 0;
+      // profile me allocation date nahi aati — search index ki person row me hoti hai (wahi jo strip dikhata hai)
+      const agLastDisp = isTl ? '' : (pr.last || (() => {
+        try {
+          const idx = state.full || state.light; const nk = normName(pr.name), pid = normId(pr.id || pr.sub || ''); let best = '';
+          if (idx && idx.people) for (const p of idx.people.values()) {
+            if (!p || !p.last || isTlP(p) || chOfP(p) !== ch || normName(p.name) !== nk) continue;
+            if (pid && p.sub && normId(p.sub) !== pid) continue;
+            if (String(p.last) > best) best = String(p.last);
+          }
+          return best;
+        } catch { return ''; }
+      })());
       const kpiRow2 = `<div class="v4-kpis row2">
         ${isTl
           ? box('k2 v4k-white-o', 'Active agents', `${U.fmt(teamActive)} <span class="v4-sub-of">/ ${U.fmt(teamRows.length)}</span>`, `${U.fmt(teamNoMtd)} issued nothing this month`, peopleSpec)
           : box('k4 v4k-white-o', 'Dispatch need · 30 d', U.fmt(dSum('dispatch')), `need ${U.fmt(dSum('need'))} · stock ${U.fmt(dSum('stock'))}`)}
         ${isTl
-          ? box('k11 v4k-pink', 'Idle stock', U.fmt(idleStock), `with ${U.fmt(idleList.length)} inactive agents${stockAll ? ` (${idlePct}%)` : ''}`, peopleSpec)
-          : `<div class="msp-kpi v4k-pink kpi-clickable" data-v4-oldstock="${esc(JSON.stringify(ageScopeOfPr(pr, isTl, ch)))}" data-v4-scroll="stk" role="button" tabindex="0"><small>Stock 6 months +</small><b data-v4-oldstock-v>…</b><em data-v4-oldstock-s>of stock is old</em></div>`}
+          ? box('k11 v4k-red', 'Idle stock', U.fmt(idleStock), `with ${U.fmt(idleList.length)} inactive agents${stockAll ? ` (${idlePct}%)` : ''}`, peopleSpec)
+          : `<div class="msp-kpi v4k-red kpi-clickable" data-v4-oldstock="${esc(JSON.stringify(ageScopeOfPr(pr, isTl, ch)))}" data-v4-scroll="stk" role="button" tabindex="0"><small>Stock 6 months +</small><b data-v4-oldstock-v>…</b><em data-v4-oldstock-s>of stock is old</em></div>`}
         ${isTl
           ? box('k4 v4k-white2', 'Dispatch need · 30 d', U.fmt(dSum('dispatch')), `need ${U.fmt(dSum('need'))} · stock ${U.fmt(dSum('stock'))}`)
-          : box('kld v4k-white2', 'Last dispatch', pr.last ? esc(U.labelDateKey(pr.last)) : '—', 'tap for all dispatches', null, `data-v4-scroll="stk"`)}
+          : box('kld v4k-white2', 'Last dispatch', agLastDisp ? esc(U.labelDateKey(agLastDisp)) : '—', agLastDisp ? `${esc(daysAgoOf(agLastDisp))} days ago · tap for all dispatches` : 'tap for all dispatches', null, `data-v4-scroll="stk"`)}
       </div>`;
       // ── Team health (TL) ─────────────────────────────────────────────────
       const laDays = (str0) => {
@@ -2653,9 +2668,20 @@ FF.pages = FF.pages || {};
           const cu = num(a.cur), la = num(a.last);
           const rate = cu / elR, lastRate = la / lastDaysR;   // same-days run-rate se growth (mockup jaisa)
           if (lastRate > 0) { const g2 = ((rate - lastRate) / lastRate) * 100; if (g2 < 0) degr.push(a); else if (g2 >= 20) high.push(a); }
-          if (cu > 0) { act.push(a); continue; }
-          const dd = laDays(a.lastActive);
-          if (dd != null && dd >= 60) b3.push(a); else if (dd != null && dd >= 30) b2.push(a); else b1.push(a);
+          if (cu > 0) act.push(a);
+        }
+        // inactive buckets = same month logic as the Team segment tiles (last month issued → 1 month · month before → 2 · older/never → 3+).
+        // Pehle "lastActive" text parse hota tha jo zyada tar khali tha → sab "Inactive this month" me chale jaate the.
+        const segG = segX && segX.g;
+        if (segG) {
+          const pick = (rows) => rows.filter((r) => !r.a.isTl).map((r) => r.a);
+          b1.push(...pick(segG.inMonth)); b2.push(...pick(segG.in2)); b3.push(...pick(segG.in3));
+        } else {
+          for (const a of teamRows) {
+            if (num(a.cur) > 0) continue;
+            const dd = laDays(a.lastActive);
+            if (num(a.last) > 0) b1.push(a); else if (dd != null && dd < 60) b2.push(a); else b3.push(a);
+          }
         }
         V4.buckets = { act, b1, b2, b3, degr, high, all: teamRows };
         const pctOf = (n) => (total ? Math.round(n * 100 / total) : 0);
@@ -2664,8 +2690,8 @@ FF.pages = FF.pages || {};
         const top3 = (typeof teamTop3 !== 'undefined' ? teamTop3 : []) || [];
         return `<div class="v4-card tint-green"><div class="v4-card-h"><b>Team health · ${U.fmt(total)} agents</b><span>tap a box → its agents</span></div><div class="v4-card-b">
           ${seg}
-          <div class="v4-th-grid">${tile('g', 'act', 'Active this month', act.length)}${tile('a', 'b1', 'Inactive this month', b1.length)}${tile('a', 'b2', 'Inactive 2 months', b2.length)}${tile('s', 'b3', 'Inactive 2+ months', b3.length)}${tile('r', 'degr', 'De-growth', degr.length)}${tile('b', 'high', 'High growth ≥ 20%', high.length)}</div>
-          <div class="v4-th-foot">Stock: <b>${U.fmt(teamStockHolders)}</b> agents hold stock · <b>${U.fmt(Math.max(0, total - num(teamStockHolders)))}</b> have none${top3.length ? ` · top 3: ${top3.map((a) => `${esc(a.name)} ${U.fmt(num(a.cur))}`).join(' · ')}` : ''}</div>
+          <div class="v4-th-grid">${tile('g', 'act', 'Active this month', act.length)}${tile('a', 'b1', 'Inactive 1 month', b1.length)}${tile('r', 'b2', 'Inactive 2 months', b2.length)}${tile('s', 'b3', 'Inactive 3+ months', b3.length)}${tile('r', 'degr', 'De-growth', degr.length)}${tile('b', 'high', 'High growth ≥ 20%', high.length)}</div>
+          <div class="v4-th-foot">Stock: <b>${U.fmt(teamStockHolders)}</b> agents hold stock · <b>${U.fmt(Math.max(0, total - num(teamStockHolders)))}</b> have none${top3.length ? ` · top 3 by MTD tags: ${top3.map((a) => `${esc(a.name)} ${U.fmt(num(a.cur))}`).join(' · ')}` : ''}</div>
         </div></div>`;
       })();
       // ── All agents card (TL) ─────────────────────────────────────────────
@@ -2749,7 +2775,9 @@ FF.pages = FF.pages || {};
       // ── Dispatch & priority · next 30 days ────────────────────────────────
       const v4Dp = (() => {
         if (!dl.length) return '';
-        const rowsH = dl.map((x) => {
+        // khali classes (need 0 · stock 0 · send 0) ki "Low —" rows hata do — total wahi rehta hai
+        const dlShow = dl.filter((x) => num(x.need) || num(x.stock) || num(x.dispatch));
+        const rowsH = (dlShow.length ? dlShow : dl).map((x) => {
           const rate = num(x.rate), need = num(x.need), stock = num(x.stock), send = num(x.dispatch);
           const cover = rate > 0 ? Math.round(stock / rate) : null;
           const pv = cover == null ? 'Low' : cover < 7 ? 'High' : cover < 15 ? 'Medium' : 'Low';
@@ -2958,7 +2986,10 @@ FF.pages = FF.pages || {};
           foundEl.innerHTML = `<span class="v4-found-n">${U.fmt(groups.length)} found:</span>${groups.slice(0, 12).map((gp, i) => {
             const p0 = gp.ff || gp.gv;
             const chs = gp.ff && gp.gv ? 'FF + GV' : gp.gv ? 'GV' : 'FF';
-            return `<button type="button" class="msp-chip${gp === g ? ' on' : ''}" data-msp-g="${i}">${esc(gp.name)} · ${chs}${p0 && isTlP(p0) ? ' TL' : ''}</button>`;
+            // same naam do baar ho to ID bhi dikhao — warna do bilkul ek jaise chips dikhte the
+            const twin = groups.filter((x) => normName(x.name) === normName(gp.name)).length > 1;
+            const idTxt = twin && p0 && (p0.sub || p0.id) ? ` · ${esc(p0.sub || p0.id)}` : (twin ? ' · no ID' : '');
+            return `<button type="button" class="msp-chip${gp === g ? ' on' : ''}" data-msp-g="${i}">${esc(gp.name)} · ${chs}${p0 && isTlP(p0) ? ' TL' : ''}${idTxt}</button>`;
           }).join('')}`;
         } else { foundEl.hidden = true; foundEl.innerHTML = ''; }
       }
@@ -3116,7 +3147,7 @@ FF.pages = FF.pages || {};
             for (const r of rows) {
               if (!(Number(r.n) > 0)) continue;
               if (tlKind ? normName(r.tlName) !== nk : normName(r.agentName) !== nk) continue;
-              if (ym && String(r.key || '').slice(0, 6) === ym) { n += Number(r.n) || 0; if (r.key) daySet.add(String(r.key)); }
+              if (ym && String(r.ym || String(r.key || '').slice(0, 7)) === ym) { n += Number(r.n) || 0; if (r.key) daySet.add(String(r.key)); }
             }
             return { n, days: daySet.size };
           } catch { return { n: 0, days: 0 }; }
@@ -3142,7 +3173,7 @@ FF.pages = FF.pages || {};
               ? `<div class="v4-det-f"><small>MOBILE</small><div class="v4-det-v"><b class="mono">${esc(md.slice(0, 5))} ${esc(md.slice(5))}</b><a class="v4-mini" href="tel:+91${md}">Call</a><a class="v4-mini wa" href="https://wa.me/91${md}" target="_blank" rel="noopener">WhatsApp</a></div></div>`
               : `<div class="v4-det-f"><small>MOBILE</small><div class="v4-det-v"><b class="dim">—</b></div></div>`;
           const agCell = tlKind
-            ? `<div class="v4-det-f"><small>AGENTS</small><div class="v4-det-v"><b>${q && q.agentCount != null ? U.fmt(q.agentCount) : '—'}</b></div><span class="v4-det-sub">TL own stock · ${U.fmt((q && q.tlStock && q.tlStock.own != null) ? q.tlStock.own : ((q && q.stock && q.stock.total) || 0))}</span></div>`
+            ? `<div class="v4-det-f"><small>AGENTS</small><div class="v4-det-v"><b>${q && q.agentCount != null ? U.fmt(q.agentCount) : '—'}</b></div>${(() => { const o = q && q.tlStock && q.tlStock.own; const v = o == null ? null : (typeof o === 'object' ? o.total : o); return v != null && Number.isFinite(Number(v)) ? `<span class="v4-det-sub">TL own stock · ${U.fmt(Number(v))}</span>` : ''; })()}</div>`
             : (() => {
                 const tlName = (tl.name || [...(pp.tlSet || [])][0] || '');
                 const tlId = tl.id || '';
@@ -3153,8 +3184,21 @@ FF.pages = FF.pages || {};
                     : '<b class="dim">—</b>';
                 return `<div class="v4-det-f"><small>TEAM LEADER</small><div class="v4-det-v">${val}</div>${tlId && !pp.direct ? `<span class="v4-det-sub">TL ID ${esc(tlId)}</span>` : ''}</div>`;
               })();
-          const disCell = pp.last
-            ? `<div class="v4-det-f"><small>LAST DISPATCH</small><div class="v4-det-v"><b class="red">${esc(U.labelDateKey(pp.last))}</b><span class="v4-det-x">· ${esc(U.daysAgoLabel(pp.last))} days ago</span></div></div>`
+          // TL ki apni row me allocation date nahi hoti — team ki sabse nayi allocation dikhao (label saaf "to team")
+          const lastDisp = (() => {
+            if (pp.last) return { k: pp.last, team: false };
+            if (!tlKind) return null;
+            try {
+              const idx = state.full || state.light; const nk = normName(pp.name); let best = '';
+              if (idx && idx.people) for (const p of idx.people.values()) {
+                if (!p || !p.last || isTlP(p) || chOfP(p) !== ch) continue;
+                if ([...(p.tlSet || [])].some((t) => normName(t) === nk) && String(p.last) > best) best = String(p.last);
+              }
+              return best ? { k: best, team: true } : null;
+            } catch { return null; }
+          })();
+          const disCell = lastDisp
+            ? `<div class="v4-det-f"><small>LAST DISPATCH</small><div class="v4-det-v"><b class="red">${esc(U.labelDateKey(lastDisp.k))}</b><span class="v4-det-x">· ${esc(daysAgoOf(lastDisp.k))} days ago</span></div>${lastDisp.team ? '<span class="v4-det-sub">latest allocation in the team</span>' : ''}</div>`
             : `<div class="v4-det-f"><small>LAST DISPATCH</small><div class="v4-det-v"><b class="dim">—</b></div></div>`;
           // 🎯 agent strip: STATUS cell (worked X of Y days) — TL ke liye LAST DISPATCH
           const nowS = new Date(); const ymS = U.ymKey(nowS);
@@ -3167,7 +3211,7 @@ FF.pages = FF.pages || {};
             actVal = `${esc(U.labelDateKey(li.key))}${li.time ? ` · ${esc(li.time)}` : ''}`;
             const miTl = monthInfo(pp, ch, true);
             actSub = tlKind
-              ? `team · ${U.fmt(miTl.n)} tags this month`
+              ? `team · ${U.fmt(q && q.totals && Number(q.totals.curTotal) > 0 ? Number(q.totals.curTotal) : miTl.n)} tags this month`
               : `last tag · ${U.fmt(li.qty)} ${li.days === 0 ? 'today' : li.days === 1 ? 'yesterday' : `${li.days} days ago`}`;
           } else if (q && q.lastActive) { actVal = esc(q.lastActive); }
           const actCell = `<div class="v4-det-f"><small>LAST ACTIVE</small><div class="v4-det-v">${actVal ? `<b>${actVal}</b>` : '<b class="dim">—</b>'}</div>${actSub ? `<span class="v4-det-sub">${esc(actSub)}</span>` : ''}</div>`;
@@ -3756,11 +3800,12 @@ FF.pages = FF.pages || {};
           return normName(r.agentName || '') === nk;
         });
         if (!own.length) return '';
-        let lk = dayKey, qty = 0;
-        own.forEach((r) => { const k = String(r.key || ''); if (k > lk) { lk = k; qty = 0; } if (k === lk) qty += Number(r.n) || 0; });
-        if (!qty) { lk = yestKey; own.forEach((r) => { if (String(r.key || '') === lk) qty += Number(r.n) || 0; }); }
+        // latest day = sabse nayi date jisme tags hain (aaj tak) — pehle aaj/kal na ho to "Yesterday · 0" dikhta tha
+        let lk = '';
+        own.forEach((r) => { const k = String(r.key || ''); if (k && k <= dayKey && k > lk) lk = k; });
+        if (!lk) return '';
         const wkC = { VC4: 0, VC20: 0, VC5p: 0, all: 0 };
-        own.forEach((r) => { const k = String(r.key || ''); if (k > wk) return; wkC.all += Number(r.n) || 0; wkC[r.cls === 'VC20' ? 'VC20' : (CLS7.includes(String(r.cls || 'VC4')) && r.cls !== 'VC4' ? 'VC5p' : 'VC4')] += Number(r.n) || 0; });
+        own.forEach((r) => { const k = String(r.key || ''); if (!k || k <= wk || k > dayKey) return; wkC.all += Number(r.n) || 0; wkC[r.cls === 'VC20' ? 'VC20' : (CLS7.includes(String(r.cls || 'VC4')) && r.cls !== 'VC4' ? 'VC5p' : 'VC4')] += Number(r.n) || 0; });
         const lC = { VC4: 0, VC20: 0, VC5p: 0, all: 0 };
         own.forEach((r) => { if (String(r.key || '') !== lk) return; lC.all += Number(r.n) || 0; lC[r.cls === 'VC20' ? 'VC20' : (CLS7.includes(String(r.cls || 'VC4')) && r.cls !== 'VC4' ? 'VC5p' : 'VC4')] += Number(r.n) || 0; });
         const label = lk === dayKey ? 'Today' : lk === yestKey ? 'Yesterday' : U.labelDateKey(lk);
@@ -4743,7 +4788,7 @@ FF.pages = FF.pages || {};
   }, true);
 
   // ===== 🏆 v215 — Agent ranking in TL (score = issuance 50% + sell-through 30% + growth 20%) =====
-  const RANK = { sort: 'score', data: {} };
+  const RANK = { sort: 'cur', data: {}, open: false };   // v3.125.884 — header "Dec MTD" + TAGS column → default sort by tags
   function rankRows(pr, ch) {
     const c = (pr.calc && pr.calc.total) || {};
     const el = Math.max(1, Number(c.elapsed) || new Date().getDate());
@@ -4762,10 +4807,13 @@ FF.pages = FF.pages || {};
       for (const r of daily) {
         if (!(Number(r.n) > 0)) continue;
         if (String(r.ym || String(r.key || '').slice(0, 6)) !== curYm) continue;
-        const akey = normId(r.agentId || '') || normName(r.agentName || '');
-        if (!akey) continue;
-        if (isRep(r)) repl.set(akey, (repl.get(akey) || 0) + (Number(r.n) || 0));
-        if (r.key) { let s2 = daySets.get(akey); if (!s2) { s2 = new Set(); daySets.set(akey, s2); } s2.add(String(r.key)); }
+        // ID aur naam dono keys par rakho — sheet ki agent ID aur daily ki ID kabhi alag format me hoti hai (pehle "0/12" aata tha)
+        const keys = [r.agentId ? `#${normId(r.agentId)}` : '', r.agentName ? `n:${normName(r.agentName)}` : ''].filter((k) => k && k !== '#' && k !== 'n:');
+        if (!keys.length) continue;
+        for (const akey of keys) {
+          if (isRep(r)) repl.set(akey, (repl.get(akey) || 0) + (Number(r.n) || 0));
+          if (r.key) { let s2 = daySets.get(akey); if (!s2) { s2 = new Set(); daySets.set(akey, s2); } s2.add(String(r.key)); }
+        }
       }
     } catch { /* optional data */ }
     const rows = list.map((a) => {
@@ -4774,9 +4822,10 @@ FF.pages = FF.pages || {};
       const sell = (a.cur || 0) + (a.stockTotal || 0) ? (a.cur || 0) / ((a.cur || 0) + (a.stockTotal || 0)) * 100 : 0;
       const cover = rate ? (a.stockTotal || 0) / rate : null;
       const score = Math.round(((a.cur || 0) / maxCur) * 50 + (sell / 100) * 30 + (Math.max(-100, Math.min(100, growth)) + 100) / 200 * 20);
-      const akey = normId(a.id || '') || normName(a.name);
+      const kId = a.id ? `#${normId(a.id)}` : '', kNm = `n:${normName(a.name)}`;
+      const akey = kId && daySets.has(kId) ? kId : kNm;
       return { name: a.name, id: a.id || '', cur: a.cur || 0, last: a.last || 0, stock: a.stockTotal || 0, rate, growth, sell, cover, score, priority: a.priority || '',
-        vc4: Number(a.curVc4) || 0, repl: repl.get(akey) || 0, days: (daySets.get(akey) || new Set()).size };
+        vc4: Number(a.curVc4) || 0, repl: repl.get(akey) || 0, days: (daySets.get(akey) || new Set()).size, hasDays: daySets.has(akey) };
     });
     return rows;
   }
@@ -4796,21 +4845,23 @@ FF.pages = FF.pages || {};
     const elapsedR = Math.max(1, Number((pr.calc && pr.calc.total && pr.calc.total.elapsed) || new Date().getDate()));
     const sumCur = list.reduce((a, x) => a + x.cur, 0) || 1;
     const sum = (k) => list.reduce((a, x) => a + (Number(x[k]) || 0), 0);
-    const body = list.map((x, i) => `<tr class="${i < 3 ? 'top' + (i + 1) : ''}">
+    const SHOW = 10;
+    const body = list.map((x, i) => `<tr class="${i < 3 ? 'top' + (i + 1) : ''}${i >= SHOW ? ' more' : ''}">
         <td class="rk">#${i + 1}</td>
         <td class="nm"><a href="#/masterSearch?q=${encodeURIComponent(x.name)}${x.id ? `&id=${encodeURIComponent(x.id)}` : ''}&ch=${ch}">${esc(x.name)}</a></td>
         <td class="num"><b>${U.fmt(x.cur)}</b></td>
         <td class="num share">${((x.cur / sumCur) * 100).toFixed(1)}%</td>
         <td class="num c4">${U.fmt(x.vc4)}</td>
         <td class="num rp">${x.repl ? U.fmt(x.repl) : '—'}</td>
-        <td class="num days">${U.fmt(x.days)}/${U.fmt(elapsedR)}</td>
+        <td class="num days">${x.hasDays || !x.cur ? `${U.fmt(x.days)}/${U.fmt(elapsedR)}` : '<span class="v4-dim" title="Day-wise rows not found for this agent">—</span>'}</td>
         <td class="num">${U.fmt(x.stock)}</td>
-        <td class="num tr ${x.growth >= 0 ? 'up' : 'dn'}" title="vs last month ${x.growth >= 0 ? '+' : ''}${Math.round(x.growth)}%">${x.growth >= 0 ? '▲' : '▼'}</td>
+        ${!x.cur && !x.last ? '<td class="num tr"><span class="v4-dim" title="No tags this month or last month">—</span></td>' : `<td class="num tr ${x.growth >= 0 ? 'up' : 'dn'}" title="vs last month ${x.growth >= 0 ? '+' : ''}${Math.round(x.growth)}%">${x.growth >= 0 ? '▲' : '▼'}</td>`}
       </tr>`).join('');
     const foot = `<tr class="teamrow"><th colspan="2">Team · ${U.fmt(n)} agents</th><td class="num">${U.fmt(sum('cur'))}</td><td class="num">100%</td><td class="num">${U.fmt(sum('vc4'))}</td><td class="num">${U.fmt(sum('repl'))}</td><td class="num">${U.fmt(elapsedR)}/${U.fmt(elapsedR)}</td><td class="num">${U.fmt(sum('stock'))}</td><td></td></tr>`;
     const canX = FF.auth && FF.auth.can && FF.auth.can('export');
-    return `<div data-v4-rank><section class="v4-card v4-rank" data-msp-rank-ch="${ch}"><div class="v4-card-h"><b>Agent ranking · ${esc(mshort)} MTD</b><button type="button" class="linkbtn" data-v4-agents="all">All ${U.fmt((pr.agentCount != null ? pr.agentCount : n))} agents →</button></div>
-      <div class="v4-card-b flush"><div class="v4-scroll"><table class="v4-tbl v4-rank-tbl"><thead><tr><th>#</th><th>AGENT</th><th class="num">TAGS</th><th class="num">SHARE</th><th class="num c4">VC4</th><th class="num rp">REPL.</th><th class="num">DAYS</th><th class="num">STOCK</th><th class="num">TREND</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div></div>
+    const moreBtn = n > SHOW ? `<button type="button" class="v4-rank-more" data-v4-rank-more>${RANK.open ? `Show top ${SHOW} only` : `Show all ${U.fmt(n)} agents`}</button>` : '';
+    return `<div data-v4-rank><section class="v4-card v4-rank${RANK.open ? ' open' : ''}" data-msp-rank-ch="${ch}"><div class="v4-card-h"><b>Agent ranking · ${esc(mshort)} MTD</b><button type="button" class="linkbtn" data-v4-agents="all">All ${U.fmt((pr.agentCount != null ? pr.agentCount : n))} agents →</button></div>
+      <div class="v4-card-b flush"><div class="v4-scroll"><table class="v4-tbl v4-rank-tbl"><thead><tr><th>#</th><th>AGENT</th><th class="num">TAGS</th><th class="num">SHARE</th><th class="num c4">VC4</th><th class="num rp">REPL.</th><th class="num">DAYS</th><th class="num">STOCK</th><th class="num">TREND</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>${moreBtn}</div>
       <div class="v4-rank-sorts"><span class="dim small">Sort:</span>${chip('score', 'Score')}${chip('cur', 'Issuance')}${chip('growth', 'Growth')}${chip('sell', 'Stock use')}${chip('cover', 'Cover')}${canX ? `<button type="button" class="chip" data-msp-rank-xlsx="${ch}">⬇ Excel</button>` : ''}</div>
       <div class="v4-card-b" style="padding-top:0"><p class="v4-rank-note">Sort by score, MTD, growth, stock or cover — download the ranking as Excel.</p></div></section></div>`;
   }
@@ -4827,6 +4878,14 @@ FF.pages = FF.pages || {};
 
   document.addEventListener('click', (e) => {
     const t = e.target; if (!t || !t.closest) return;
+    const rmore = t.closest('[data-v4-rank-more]');
+    if (rmore) {
+      e.preventDefault();
+      RANK.open = !RANK.open;
+      const sec = rmore.closest('.v4-rank');
+      if (sec) { sec.classList.toggle('open', RANK.open); const n2 = sec.querySelectorAll('.v4-rank-tbl tbody tr').length; rmore.textContent = RANK.open ? 'Show top 10 only' : `Show all ${U.fmt(n2)} agents`; }
+      return;
+    }
     const srt = t.closest('[data-msp-rank-sort]');
     if (srt) { RANK.sort = srt.dataset.mspRankSort; Object.keys(RANK.data).forEach((ch) => { const host = document.querySelector('.msp-prof.v4 [data-v4-rank]') || document.getElementById('msp-rank'); const old = host && host.querySelector(`[data-msp-rank-ch="${ch}"]`); if (old) old.outerHTML = rankHtml(ch, RANK.data[ch].pr); }); return; }
     const rx = t.closest('[data-msp-rank-xlsx]');

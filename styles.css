@@ -1340,13 +1340,13 @@ html[data-theme="dark"] .ff-switch { background: #33415c; }
 .partner-box.no-bg .partner-logo.transparent { background: none !important; padding: 0 !important; border-radius: 0 !important; }
 .gadivan-box .partner-logo { background: none; border-radius: 0; padding: 0; }
 .partner-divider { display: grid; place-items: center; font-size: 20px; font-weight: 900; color: rgba(255,255,255,.4); padding: 0 4px; }
-.v4-card { display: flex; align-items: center; gap: 12px; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; }
+.auth-screen .v4-card { display: flex; align-items: center; gap: 12px; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; }
 .v4-card-logos { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .v4-logo { height: 32px; width: auto; object-fit: contain; background: none !important; }
 .v4-logo.fwd { height: 28px; }
 .v4-x { font-weight: 900; color: #94a3b8; font-size: 14px; }
-.v4-card b { display: block; font-size: 14px; color: #0f172a; line-height: 1.2; }
-.v4-card small { font-size: 11px; color: #64748b; }
+.auth-screen .v4-card b { display: block; font-size: 14px; color: #0f172a; line-height: 1.2; }
+.auth-screen .v4-card small { font-size: 11px; color: #64748b; }
 .company-relation { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 8px 12px; }
 .rel-item { font-size: 11px; font-weight: 700; color: #cbd5e1; display: flex; align-items: center; gap: 4px; }
 .rel-item i { font-style: normal; }
