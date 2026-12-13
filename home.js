@@ -2306,8 +2306,9 @@ FF.pages = FF.pages || {};
       const isDirectTl = (tl) => !tl || /^(direct|tl direct|—|-|null|n\/a)$/i.test(String(tl).trim());
       try {
         for (const r of (G && G.rows ? G.rows() : [])) {
-          const dk = r.date ? dayKey(r.date) : ''; if (dk !== yk && dk !== y2k) continue;
-          const prev = dk === y2k, n = Number(r.n) || 1;
+          // 🟩 v3.125.869 — GV Top 5 = TODAY (live) vs yesterday; FF stays yesterday vs day before (EIR comes a day late)
+          const dk = r.date ? dayKey(r.date) : ''; if (dk !== tk && dk !== yk) continue;
+          const prev = dk === yk, n = Number(r.n) || 1;
           if (prev) tot.gv.p += n; else tot.gv.v += n;
           const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue;
           const tl = String(r.tlName || '').trim(), dir = r.directAgent === true || isDirectTl(tl);
@@ -2351,7 +2352,7 @@ FF.pages = FF.pages || {};
       const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
         <div class="hs-box hs-today"><div class="hs-today-l"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags · <b class="hs-gvonly">GV only</b> <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=gv&scope=day&date=${tk}`)}" data-kpi-title="Today’s GV tags" role="button" tabindex="0" title="List of today's GV tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b>${gvVsHtml(t, y, ySameOk ? ySame : null)}${msHtml(t)}<div class="hs-split"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div>
-        ${hsTopBox('🟩 GV · yesterday', 'gv', top5(gvDir), top5(gvTl), `Live from GV Master · ${esc(dLab(yd))} vs ${esc(dLab(y2))}`, { v: dLab(yd), p: dLab(y2) }, tot.gv)}
+        ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), `Live from GV Master · today ${esc(dLab(TODAY()))} vs yesterday ${esc(dLab(yd))} (full day)`, { v: dLab(TODAY()), p: dLab(yd) }, tot.gv)}
         ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(dLab(yd))} vs ${esc(dLab(y2))}`, { v: dLab(yd), p: dLab(y2) }, tot.ff)}</div>`;
       msCelebrate(mount, t);
       if (!mount.__lfBound) {
