@@ -581,7 +581,7 @@ window.FF = window.FF || {};
     const job = k2Pending; k2Pending = null;
     const slot = document.querySelector('#drawer [data-k2-stock]');
     if (!job || !slot) return;
-    try { await Promise.race([FF.stockAge.ready(), new Promise((r) => setTimeout(r, 30000))]); } catch { /* stock optional */ }
+    try { await Promise.race([FF.stockAge.ready(), new Promise((r) => setTimeout(r, 180000))]); } catch { /* stock optional */ }   // the index can take ~2 min right after a restart
     if (!slot.isConnected) return;
     const st = k2Stock(job.o);
     if (st && st.all) slot.outerHTML = k2StockCard(st, job.perDay, job.T, job.isTl); else slot.remove();
@@ -1866,7 +1866,7 @@ ${reconciliationNote}
       const exportBtn = FF.auth.can('export')
         ? `${view.exportable ? '<button class="btn small" data-kd-summary-xlsx>⬇ Breakdown Excel</button>' : ''}<button class="btn small" data-drawer-csv>⬇ CSV</button><button class="btn small" data-drawer-pdf>📄 PDF</button>`
         : '';
-      FF.app.openDrawer({ kicker: view.kicker, title: view.title, sub: view.sub, body: cardInfo + view.body, wide: true, actions: back + exportBtn, age: ageScopeOf(spec), replace: true });
+      FF.app.openDrawer({ kicker: view.kicker, title: view.title, sub: view.sub, body: (String(view.body).startsWith('<div class="k2">') ? '' : cardInfo) + view.body, wide: true, actions: back + exportBtn, age: ageScopeOf(spec), replace: true });
       if (k2Pending) k2FillStock();
       // 💾 v3.125.526 — saved copy ho to "Full data" list drawer khulte hi dikh jaye (button dabane ki zaroorat nahi)
       if (/data-kd-raw/.test(String(view.body || ''))) setTimeout(() => { const b = document.querySelector('[data-kd-raw]'); if (b && !b.disabled && state.spec) showSavedRaw(state.spec, state.period).then((ok) => { if (ok && b.isConnected) b.remove(); }).catch(() => {}); }, 60);
