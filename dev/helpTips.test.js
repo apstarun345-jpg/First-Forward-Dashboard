@@ -35,7 +35,7 @@ test('bottom bar icons and help button are fixed for narrow windows', () => {
 });
 
 test('version is bumped together', () => {
-  assert.strictEqual(JSON.parse(read('package.json')).version, '3.125.902');
-  assert.match(read('sw.js'), /apnapayment-v313402/);
-  assert.ok(fs.existsSync(path.join(root, 'WHATS-NEW-v3.125.902.md')));
+  assert.strictEqual(JSON.parse(read('package.json')).version, '3.125.903');
+  assert.match(read('sw.js'), /apnapayment-v313403/);
+  assert.ok(fs.existsSync(path.join(root, 'WHATS-NEW-v3.125.903.md')));
 });
