@@ -263,7 +263,7 @@ FF.pages = FF.pages || {};
     ov.id = 'ab-modal'; ov.className = 'ab-ov';
     ov.innerHTML = `<div class="ab-md"><h3>⚠ ${esc(list[0].name)} — ${list.length} different addresses found</h3><p class="dim small">Mobile <b>${esc(m)}</b>. Which one is correct? Pressing "This is correct" deletes the rest (from the Sheet too; a copy stays in the log).</p>
       <div class="ab-cards">${list.map((r, i) => `<div class="ab-card"><div><b>${esc(r.name)}</b> ${chLabel(r.channel)} <small class="dim">${esc(r.src)}${r.updatedAt ? ' · ' + esc(String(r.updatedAt).slice(0, 10)) : ''}</small></div><div class="ab-addr">${esc(r.address)}</div><div>PIN <b>${esc(r.pincode)}</b>${r.id ? ` · ID ${esc(r.id)}` : ''}${r.tl && String(r.tl).replace(/^TL\s*/i, '') !== r.id ? ` · TL ${esc(String(r.tl).replace(/^TL\s*/i, ''))}` : ''}</div><button class="btn primary small" data-keep="${i}">✅ Yeh sahi</button></div>`).join('')}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ab-both">Keep both (do not ask again)</button><button class="btn" id="ab-later">Baad me</button></div></div>`;
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ab-both">Keep both (do not ask again)</button><button class="btn" id="ab-later">Later</button></div></div>`;
     document.body.appendChild(ov);
     const close = () => ov.remove();
     ov.querySelector('#ab-later').onclick = () => { st.later.add(gkey); close(); };
