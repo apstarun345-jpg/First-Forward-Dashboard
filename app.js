@@ -1450,8 +1450,10 @@ window.FF = window.FF || {};
     if (offlineEl) { offlineEl.hidden = !offline; offlineEl.textContent = offline ? '📴 Offline · last snapshot' : ''; offlineEl.className = `offline-state${offline ? ' is-offline' : ''}`; }
     if (loading) {
       const p = pre && pre.running ? pre.progress : (st.loading ? st.progress : gv.progress);
-      const extra = pre && pre.running ? ` (FF/GV ${p.loaded}/${p.totalSources} · datasets ${p.done}/${p.total})` : st.loading && gv && gv.loading ? ' (FF + GV)' : st.loading ? ' (FF)' : ' (GV)';
-      el.innerHTML = `<span class="dot busy"></span> Loading ${p.done !== undefined ? `${p.done}/${p.total}` : `${p.loaded}/${p.total}`}${extra}…`;
+      // v3.125.896 — plain progress: one clamped percent (counts could read "17/16" while sheets were still joining)
+      const pd = Number(p.done !== undefined ? p.done : p.loaded) || 0, pt = Number(p.total) || 0;
+      const pct = pt > 0 ? Math.min(99, Math.max(0, Math.round((pd / pt) * 100))) : 0;
+      el.innerHTML = `<span class="dot busy"></span> Loading data${pt > 0 ? ` ${pct}%` : ''}…`;
       return;
     }
     const t = FF.store.loadedAt || (gv && gv.loadedAt);

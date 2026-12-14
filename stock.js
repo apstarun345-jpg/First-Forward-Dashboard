@@ -321,15 +321,15 @@ FF.pages = FF.pages || {};
         ${card('📊 Stock by class', C.bars({ labels: P.classes, height: 200, series: [{ name: 'Stock', values: P.classes.map((c) => P.byClass.get(c)), color: '#14b8a6' }], onClickAttr: (i) => `data-pick-cls="${esc(P.classes[i])}"` }) + `<div class="chip-row" style="margin-top:10px">${P.classes.map((c) => `<button class="chip ${isVc4(c) ? 'vc4' : 'comm'}" data-pick-cls="${esc(c)}">${esc(c)} <b>${U.fmtShort(P.byClass.get(c))}</b></button>`).join('')}</div>`)}
         ${card('🏬 Top TLs by stock <span class="dim">(APS excluded)</span>', C.hbars({ items: topTls, valueLabel: 'Stock' }))}
       </div>
-      ${!FF.config.feat || FF.config.feat('stockTrend') !== false ? `<div id="st-trend-card">${card('📉 Stock trend <span class="dim">(server snapshots · last 30 din)</span>', `<div id="st-trend"><div class="dim small">History load ho rahi hai…</div></div>`, `<span class="dim small" id="st-trend-cover"></span>`)}</div>` : ''}
+      ${!FF.config.feat || FF.config.feat('stockTrend') !== false ? `<div id="st-trend-card">${card('📉 Stock trend <span class="dim">(server snapshots · last 30 days)</span>', `<div id="st-trend"><div class="dim small">Loading history…</div></div>`, `<span class="dim small" id="st-trend-cover"></span>`)}</div>` : ''}
       ${!FF.config.feat || FF.config.feat('recon') !== false ? `<div id="st-recon-card">${card('🧾 FF stock balance <span class="dim">(this month · implied movement)</span>', `<div id="st-recon"><div class="dim small">Reconciliation loading…</div></div>`, '<span class="dim small">This month’s implied movement (issued + net stock change)</span>')}</div>` : ''}
       ${!FF.config.feat || FF.config.feat('agedStock') !== false ? `<div id="st-aged-card">${card('🧓 Stock ageing · how old the stock is <span class="dim">(from StockDataa <b>Agent Allocated At</b> · 1 / 3 / 5 / 6+ months · VC4+VC20 and VC5+ shown separately · ⬇ CSV with month)</span>', `<div id="st-aged"><div class="dim small">Loading stock ageing…</div></div>`, `<span class="dim small" id="st-aged-note"></span>`)}</div>` : ''}
-      ${!FF.config.feat || FF.config.feat('tlCover') !== false ? card(`📈 TL-wise cover <span class="dim">(sabse kam cover upar · VC4 stock ÷ avg daily issuance MTD)</span>`, `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL</th><th class="num">VC4 stock</th><th class="num">MTD issued</th><th class="num">Avg / din</th><th>Cover</th></tr></thead><tbody>${(() => {
+      ${!FF.config.feat || FF.config.feat('tlCover') !== false ? card(`📈 TL-wise cover <span class="dim">(lowest cover first · VC4 stock ÷ avg daily issuance MTD)</span>`, `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL</th><th class="num">VC4 stock</th><th class="num">MTD issued</th><th class="num">Avg / day</th><th>Cover</th></tr></thead><tbody>${(() => {
         const sorted = [...tls].sort((a, b) => (a.cover === null ? 1 : b.cover === null ? -1 : a.cover - b.cover)).slice(0, 14);
         return sorted.map((t) => `<tr data-pick-tl="${esc(t.name)}" class="clickable"><td><b>${esc(t.name)}</b></td><td class="num">${U.fmt(t.vc4)}</td><td class="num">${U.fmt(t.iss)}</td><td class="num">${P.elapsed ? U.fmt(t.iss / P.elapsed, 1) : '—'}</td><td>${coverBadge(t.cover)}</td></tr>`).join('');
       })()}</tbody></table></div>`) : ''}
       ${card('🧮 TL × Class stock matrix <span class="dim">(click TL → pivot + Excel · VC4 cover = VC4 stock ÷ avg daily issuance MTD)</span>', tlTable, `<button class="btn small" data-action="export" data-name="stock-by-tl">⬇ CSV</button>`)}
-      ${card(`🧑‍💼 Agent-wise stock <span class="dim">(${U.fmt(filtered.length)} agents${view.cls ? ` · ${esc(view.cls === 'COMM' ? 'Commercial' : view.cls)} only` : ''})</span>`, `<div class="table-wrap tall"><table class="tbl" id="st-agent-table"><thead><tr><th>Agent ID</th><th>Agent</th><th>TL</th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">Total</th><th class="num">MTD issued</th><th>VC4 cover</th><th title="Purana stock (Agent Allocated At se) — ≥3 months / ≥6 months, VC4+VC20 aur VC5+">🧓 Old stock</th></tr></thead><tbody id="st-agent-body">${filtered.slice(0, 200).map(agentRow).join('')}</tbody></table></div><div class="dim small" id="st-agent-note">${view.direct ? '🚫 Direct agents (FF rule: TL Name APS) — inko stock dispatch nahi hota · ' : ''}${filtered.length > 200 ? 'Showing the top 200 — search above.' : `${U.fmt(filtered.length)} agents`}</div>`, `<select id="st-cls"><option value="">All classes</option><option value="VC4" ${view.cls === 'VC4' ? 'selected' : ''}>VC4 only</option><option value="COMM" ${view.cls === 'COMM' ? 'selected' : ''}>Commercial only</option>${P.classes.map((c) => `<option value="${esc(c)}" ${view.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn small" data-action="export" data-name="stock-by-agent">⬇ CSV</button>`)}`;
+      ${card(`🧑‍💼 Agent-wise stock <span class="dim">(${U.fmt(filtered.length)} agents${view.cls ? ` · ${esc(view.cls === 'COMM' ? 'Commercial' : view.cls)} only` : ''})</span>`, `<div class="table-wrap tall"><table class="tbl" id="st-agent-table"><thead><tr><th>Agent ID</th><th>Agent</th><th>TL</th><th class="num">VC4</th><th class="num">Commercial</th><th class="num">Total</th><th class="num">MTD issued</th><th>VC4 cover</th><th title="Purana stock (Agent Allocated At se) — ≥3 months / ≥6 months, VC4+VC20 aur VC5+">🧓 Old stock</th></tr></thead><tbody id="st-agent-body">${filtered.slice(0, 200).map(agentRow).join('')}</tbody></table></div><div class="dim small" id="st-agent-note">${view.direct ? '🚫 Direct agents (FF rule: TL Name APS) — no stock is dispatched to them · ' : ''}${filtered.length > 200 ? 'Showing the top 200 — search above.' : `${U.fmt(filtered.length)} agents`}</div>`, `<select id="st-cls"><option value="">All classes</option><option value="VC4" ${view.cls === 'VC4' ? 'selected' : ''}>VC4 only</option><option value="COMM" ${view.cls === 'COMM' ? 'selected' : ''}>Commercial only</option>${P.classes.map((c) => `<option value="${esc(c)}" ${view.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn small" data-action="export" data-name="stock-by-agent">⬇ CSV</button>`)}`;
   }
 
   // ---- 📉 stock trend + 🧾 in-vs-issued (server ke snapshots, ek hi fetch) ------------------------
@@ -358,15 +358,15 @@ FF.pages = FF.pages || {};
         if (res.error) { bcBox.innerHTML = `<div class="dim small">⚠️ BC-allocated buckets: ${esc(res.error)}</div>`; return; }
         if (!res.total) { bcBox.innerHTML = '<div class="dim small">No stock rows found.</div>'; return; }
         const items = [
-          ['🌱 0-15 din', res.buckets['0-15'], '#10b981'],
-          ['🟡 16-30 din', res.buckets['16-30'], '#f59e0b'],
-          ['🟠 31-60 din', res.buckets['31-60'], '#f97316'],
-          ['🔴 60+ din', res.buckets['60+'], '#ef4444'],
+          ['🌱 0-15 days', res.buckets['0-15'], '#10b981'],
+          ['🟡 16-30 days', res.buckets['16-30'], '#f59e0b'],
+          ['🟠 31-60 days', res.buckets['31-60'], '#f97316'],
+          ['🔴 60+ days', res.buckets['60+'], '#ef4444'],
           ['❔ Unknown date', res.unknown, '#94a3b8']
         ];
         const max = Math.max(1, ...items.map((i) => i[1]));
         bcBox.innerHTML = `<p class="dim small" style="margin-top:10px">BC-allocation (warehouse) buckets: ${items.map(([label, n]) => `${label} <b>${U.fmt(n)}</b>`).join(' · ')}</p>`;
-        if (agedNote) agedNote.textContent = `${res.oldest ? `oldest: ${res.oldest} din · ` : ''}total ${U.fmt(res.total)} tags`;
+        if (agedNote) agedNote.textContent = `${res.oldest ? `oldest: ${res.oldest} days · ` : ''}total ${U.fmt(res.total)} tags`;
       }).catch((err) => { if (bcBox.isConnected) bcBox.innerHTML = `<p class="dim small">⚠️ BC buckets did not load — ${esc(err.message || 'error')}</p>`; });
     }
     FF.auth.api('/api/stock-history').then((out) => {
@@ -376,7 +376,7 @@ FF.pages = FF.pages || {};
         const coverEl = U.$('#st-trend-cover', body);
         if (coverEl && out && out.cover && out.cover.cover) {
           const b = out.cover.band;
-          coverEl.innerHTML = `Current cover ≈ <b>${U.fmt(out.cover.cover)}</b> din ${b === 'red' ? '🔴' : b === 'orange' ? '🟠' : b === 'amber' ? '🟡' : b === 'green' ? '🟢' : ''}`;
+          coverEl.innerHTML = `Current cover ≈ <b>${U.fmt(out.cover.cover)}</b> days ${b === 'red' ? '🔴' : b === 'orange' ? '🟠' : b === 'amber' ? '🟡' : b === 'green' ? '🟢' : ''}`;
         }
         if (pts.length < 2) {
           box.innerHTML = `<div class="dim small">Stock history is being stored — whenever the server takes a snapshot (once every 30 min), the last-30-day chart will show here.</div>`;
@@ -406,10 +406,10 @@ FF.pages = FF.pages || {};
           const issued = issueDays.reduce((n,p)=>n+(Number(p.ff)||0),0);
           const change = last.total - first.total;
           const added = change + issued; // implied net movement from the stock balance identity
-          reconBox.innerHTML = `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Kya</th><th class="num">Tags</th><th>Detail</th></tr></thead><tbody>
-            <tr><td>📤 FF issued (out)</td><td class="num"><b>${U.fmt(issued)}</b></td><td class="dim">Exact FF issuance · opening snapshot ke baad · ${issueDays.length} recorded din</td></tr>
+          reconBox.innerHTML = `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Item</th><th class="num">Tags</th><th>Detail</th></tr></thead><tbody>
+            <tr><td>📤 FF issued (out)</td><td class="num"><b>${U.fmt(issued)}</b></td><td class="dim">Exact FF issuance · after the opening snapshot · ${issueDays.length} recorded days</td></tr>
             <tr><td>📦 Net stock change</td><td class="num">${change >= 0 ? '+' : ''}${U.fmt(change)}</td><td class="dim">${first.date.slice(8)}/${first.date.slice(5, 7)} (${U.fmt(first.total)}) → ${last.date.slice(8)}/${last.date.slice(5, 7)} (${U.fmt(last.total)})</td></tr>
-            <tr><td>📥 Implied net movement</td><td class="num"><b>${U.fmt(added)}</b></td><td class="dim">issued + net change (opening snapshot ke baad)</td></tr>
+            <tr><td>📥 Implied net movement</td><td class="num"><b>${U.fmt(added)}</b></td><td class="dim">issued + net change (after the opening snapshot)</td></tr>
           </tbody></table></div><p class="dim small" style="margin-top:6px">This is a residual estimate, not the actual inward. For exact IN/OUT/transfer reconciliation connect the movement ledger in Settings → 🔄 Stock movement ledger.</p>`;
         }
       }
@@ -443,7 +443,7 @@ FF.pages = FF.pages || {};
     const waSt = U.$('#st-wa', root);
     if (waSt) waSt.addEventListener('click', () => {
       const perDayVc4 = P.elapsed ? (P.curS ? P.curS.vc4 : 0) / P.elapsed : 0;
-      const text = [`*${FF.config.brand} – Stock summary*`, `📅 ${new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`, `Total stock: *${U.fmt(P.total)}* (VC4 ${U.fmt(P.vc4)} | Commercial ${U.fmt(P.comm)})`, `MTD issued: ${U.fmt(P.curS ? P.curS.total : 0)}${P.cur ? ` · ${U.labelYM(P.cur)}` : ''}`, `VC4 cover: ${perDayVc4 ? `${U.fmt(P.vc4 / perDayVc4)} din` : '—'}`, `— ${FF.config.contacts.signature || ''}`].join('\n');
+      const text = [`*${FF.config.brand} – Stock summary*`, `📅 ${new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`, `Total stock: *${U.fmt(P.total)}* (VC4 ${U.fmt(P.vc4)} | Commercial ${U.fmt(P.comm)})`, `MTD issued: ${U.fmt(P.curS ? P.curS.total : 0)}${P.cur ? ` · ${U.labelYM(P.cur)}` : ''}`, `VC4 cover: ${perDayVc4 ? `${U.fmt(P.vc4 / perDayVc4)} days` : '—'}`, `— ${FF.config.contacts.signature || ''}`].join('\n');
       FF.app.shareWhatsApp(text);
     });
     const noteEl = U.$('#st-note', root);
