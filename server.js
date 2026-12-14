@@ -28,6 +28,7 @@ import * as payoutCore from './payout-core.js';
 import { createGvTagApi } from './gv-tag-api.js';
 import { createSheetMirror } from './sheet-mirror.js';
 import crypto from 'node:crypto';
+import inspector from 'node:inspector';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
@@ -2119,7 +2120,7 @@ function activeSummary() {
 // functions used the CPU so the real culprit can be fixed. Turn off with env BOOT_PROFILE=0.
 if (process.env.BOOT_PROFILE !== '0') {
   try {
-    const insp = require('node:inspector');
+    const insp = inspector;
     const ses = new insp.Session();
     ses.connect();
     let done = false, longSeen = false, lastTick = Date.now();
