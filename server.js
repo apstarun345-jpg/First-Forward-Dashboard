@@ -2117,8 +2117,8 @@ function activeSummary() {
 }
 // 🔬 v3.125.901 — BOOT CPU PROFILE: after every restart the server is busy for ~4 min (one long synchronous block right after
 // "dashboard is ready"). Sample the main thread from boot and, once the first long stall ends (or after 6 min), log which
-// functions used the CPU so the real culprit can be fixed. Turn off with env BOOT_PROFILE=0.
-if (process.env.BOOT_PROFILE !== '0') {
+// functions used the CPU so the real culprit can be fixed. Off by default; turn on with env BOOT_PROFILE=1.
+if (process.env.BOOT_PROFILE === '1') {
   try {
     const insp = inspector;
     const ses = new insp.Session();
@@ -17444,21 +17444,26 @@ function staticMemoBytes() {
 // ⚡ v3.125.753 — CSS: comments + extra spaces removed when served (strings kept as they are), and the shell
 //   stylesheets that come after styles.css are served as ONE file (/shell-bundle.css). styles.css stays on its own
 //   so page CSS (styles-<page>.css, added by lazy.js right after styles.css) keeps its place in the cascade.
+// v3.125.903 — linear time: reading the last character of a growing string flattened it on every space, so styles.css
+//   (740 KB) took ~21 s of CPU here and ~4 min on the live server after every restart. Same output, now ~20 ms.
 function minifyCss(src) {
-  let out = '', i = 0; const n = src.length;
+  const parts = []; let last = '', i = 0, from = 0; const n = src.length;
+  const isWs = (ch) => ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r' || ch === '\f';
   while (i < n) {
     const c = src[i];
-    if (c === '"' || c === "'") { let j = i + 1; while (j < n && src[j] !== c) { if (src[j] === '\\') j++; j++; } out += src.slice(i, j + 1); i = j + 1; continue; }
-    if (c === '/' && src[i + 1] === '*') { const j = src.indexOf('*/', i + 2); i = j < 0 ? n : j + 2; continue; }
-    if (c === ' ' || c === '\n' || c === '\t' || c === '\r' || c === '\f') {
-      let j = i; while (j < n && (src[j] === ' ' || src[j] === '\n' || src[j] === '\t' || src[j] === '\r' || src[j] === '\f')) j++;
-      const prev = out[out.length - 1], next = src[j];
-      if (!(prev === undefined || next === undefined || '{};,>'.includes(prev) || '{};,>'.includes(next))) out += ' ';
-      i = j; continue;
+    if (c === '"' || c === "'") { let j = i + 1; while (j < n && src[j] !== c) { if (src[j] === '\\') j++; j++; } i = Math.min(j + 1, n); last = src[i - 1]; continue; }
+    if (c === '/' && src[i + 1] === '*') { if (i > from) parts.push(src.slice(from, i)); const j = src.indexOf('*/', i + 2); i = j < 0 ? n : j + 2; from = i; continue; }
+    if (isWs(c)) {
+      if (i > from) parts.push(src.slice(from, i));
+      let j = i; while (j < n && isWs(src[j])) j++;
+      const next = src[j];
+      if (!(last === '' || next === undefined || '{};,>'.includes(last) || '{};,>'.includes(next))) { parts.push(' '); last = ' '; }
+      i = j; from = i; continue;
     }
-    out += c; i++;
+    last = c; i++;
   }
-  return out;
+  if (from < n) parts.push(src.slice(from, n));
+  return parts.join('');
 }
 const CSS_BUNDLE = { key: '', fp: '', raw: null, enc: {}, files: [] };
 const BUNDLE_LINK_RE = /[ \t]*<link rel="stylesheet" href="(?!(?:https?:)?\/\/)([\w.-]+\.css)(?:\?v=[\w.-]+)?">\r?\n?/g;
