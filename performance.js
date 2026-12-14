@@ -870,12 +870,12 @@ FF.pages = FF.pages || {};
     const tlPart = f.tl ? `&tl=${encodeURIComponent(f.tl)}` : '';
     const issuedSpec = narrowed ? 'src=ff&scope=list&list=perf.agents' : `src=ff&scope=mtd&ym=${ymKey}${tlPart}`;
     el.innerHTML = `<div class="kpi-grid six">
+      <div class="kpi g8 kpi-attn" data-kpi="src=ff&scope=list&list=perf.attention"><div class="kpi-top"><span class="kpi-title">Needs attention</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${fmt(al.total)}</div><div class="kpi-foot">TL stock <b>${al.lowStock.length + al.overStock.length}</b> · De-growth <b>${al.deGrowth.length}</b> · High priority <b>${al.highPriority.length}</b></div></div>
       <div class="kpi g1" data-kpi="src=ff&scope=list&list=perf.agents"><div class="kpi-top"><span class="kpi-title">Agents</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${fmt(k.agents)}</div><div class="kpi-foot">Active <b>${fmt(k.active)}</b> · Inactive <b>${fmt(k.agents - k.active)}</b></div></div>
       <div class="kpi g2" data-kpi="${esc(issuedSpec)}"><div class="kpi-top"><span class="kpi-title">${esc(state.months.cur)} issued</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${fmt(k.curTotal)}</div><div class="kpi-foot">VC4 <b>${fmt(k.curVc4)}</b> · Comm <b>${fmt(k.curNvc4)}</b>${binsFoot(k)}${k.dailyAvg !== null ? ` · <b>${fmt(k.dailyAvg, true)}</b>/day` : ''}</div></div>
       <div class="kpi g6" data-kpi="${esc(issuedSpec)}"><div class="kpi-top"><span class="kpi-title">Projected vs ${esc(state.months.last)}</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${fmt(k.projected)}</div><div class="kpi-foot">${esc(state.months.last)} <b>${fmt(k.lastTotal)}</b> · ${U.deltaHtml(k.growth, { decimals: 0 })}</div></div>
       <div class="kpi g5" data-kpi="src=ff&scope=day${state.dayLabels[6] && U.parseDayLabel && U.parseDayLabel(state.dayLabels[6]) ? `&date=${U.dateKey(U.parseDayLabel(state.dayLabels[6]))}` : ''}${tlPart}"><div class="kpi-top"><span class="kpi-title">${esc(state.dayLabels[6] || 'Last day')}</span><span class="kpi-icon">⚡</span></div><div class="kpi-value">${fmt(k.lastDay)}</div><div class="kpi-foot">7-day <b>${fmt(k.weekTotal)}</b> · avg <b>${fmt(k.weekTotal / 7, true)}</b>/day</div></div>
       <div class="kpi g9" data-kpi="src=ff&scope=stockreport"><div class="kpi-top"><span class="kpi-title">Stock in field</span><span class="kpi-icon">📦</span></div><div class="kpi-value">${fmt(k.stockTotal)}</div><div class="kpi-foot">VC4 <b>${fmt(k.stockVc4)}</b> · Comm <b>${fmt(k.stockNvc4)}</b></div></div>
-      <div class="kpi g8" data-kpi="src=ff&scope=list&list=perf.attention"><div class="kpi-top"><span class="kpi-title">Needs attention</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${fmt(al.total)}</div><div class="kpi-foot">TL stock <b>${al.lowStock.length + al.overStock.length}</b> · De-growth <b>${al.deGrowth.length}</b> · High priority <b>${al.highPriority.length}</b></div></div>
     </div>`;
   }
   function chipBar() {
@@ -1226,7 +1226,7 @@ FF.pages = FF.pages || {};
     if (params.tl !== undefined) state.filters.tl = params.tl;
     if (params.q !== undefined) state.filters.q = '';
     root.innerHTML = `<div class="page-head"><div><h1>🏆 Performance</h1><p class="sub" id="pf-sub">EIR issuance + REPORT operational fields loading…</p></div>
-      <div class="head-actions">${FF.auth.can('share') ? '<button class="btn" data-act="share">📲 WhatsApp summary</button><button class="btn" data-act="mail">✉️ Email summary</button>' : ''}<button class="btn primary" data-action="refresh">↻ Refresh</button>${FF.auth.can('sheet:REPORT') ? '<a class="btn" href="#/sheet/REPORT">Full REPORT sheet →</a>' : ''}</div></div>
+      <div class="head-actions">${FF.auth.can('share') ? '<details class="head-share"><summary class="btn">📤 Share ▾</summary><div class="head-share-pop" role="menu"><button class="btn" role="menuitem" data-act="share">📲 WhatsApp summary</button><button class="btn" role="menuitem" data-act="mail">✉️ Email summary</button></div></details>' : ''}${FF.auth.can('sheet:REPORT') ? '<a class="btn" href="#/sheet/REPORT">Open sheet →</a>' : ''}</div></div>
       <div id="pf-body">${U.spinner('EIR + REPORT loading data…')}</div>`;
     try {
       await ensureLoaded();
@@ -1353,6 +1353,7 @@ FF.pages = FF.pages || {};
       if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`tl-summary-${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
       if (act.dataset.act === 'export-stock-xlsx') exportStockReport('xlsx');
       if (act.dataset.act === 'export-stock-csv') exportStockReport('csv');
+      if (act.closest('details.head-share')) act.closest('details.head-share').open = false;
       if (act.dataset.act === 'share') shareSummary('wa');
       if (act.dataset.act === 'mail') shareSummary('mail');
     });

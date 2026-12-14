@@ -57,3 +57,34 @@ test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
   const css = read('calmUi.css') + read('notifyPanel.css');
   assert.doesNotMatch(css, /pink|purple|magenta|violet|#a855f7|#ec4899|#d946ef/i);
 });
+
+test('F · one search box: the extra pill goes once the full search box mounts', () => {
+  const l3 = read('look3.js');
+  assert.match(l3, /D\.getElementById\('master-search'\) && D\.getElementById\('l3-search'\)\) syncSearchPill\(\)/);
+  assert.match(read('index.html'), /look3\.js\?v=2/);
+  assert.match(read('masterSearch.js'), /placeholder="Search agent, TL, ID, barcode or VRN"/);
+});
+
+test('G · six tiles show as even rows, Needs attention first', () => {
+  const css = read('calmUi.css');
+  assert.match(css, /:has\(> \.kpi:nth-child\(6\):last-child\) \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\) !important; \}/);
+  const perf = read('performance.js');
+  const grid = perf.indexOf('el.innerHTML = `<div class="kpi-grid six">');
+  assert.ok(perf.indexOf('kpi g8 kpi-attn', grid) < perf.indexOf('list=perf.agents"><div class="kpi-top"><span class="kpi-title">Agents', grid));
+});
+
+test('H · saved header and tiles show while a page loads again', () => {
+  const app = read('app.js');
+  assert.match(app, /function savePageSnap\(root, routeKey\)/);
+  assert.match(app, /const snap = readPageSnap\(routeKey\);/);
+  assert.match(app, /Updating · last saved/);
+  assert.match(app, /FF\.auth\.viewingAs && FF\.auth\.viewingAs\(\)\)\) return ''/);
+  assert.match(app, /class="page-snap-body" inert aria-hidden="true"/);
+});
+
+test('I · Performance header: Share menu, no second Refresh', () => {
+  const perf = read('performance.js');
+  assert.match(perf, /<details class="head-share"><summary class="btn">📤 Share ▾<\/summary>/);
+  assert.match(perf, /Open sheet →/);
+  assert.doesNotMatch(perf, /<button class="btn primary" data-action="refresh">↻ Refresh<\/button>\$\{FF\.auth\.can\('sheet:REPORT'\)/);
+});

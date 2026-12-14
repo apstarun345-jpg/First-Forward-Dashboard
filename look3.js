@@ -282,6 +282,9 @@ window.FF = window.FF || {};
     if (title) { updateCrumb(); new MutationObserver(() => { updateCrumb(); syncSearchPill(); }).observe(title, { childList: true, characterData: true, subtree: true }); }
     syncSearchPill();
     setTimeout(syncSearchPill, 2500);
+    // 🔍 v3.125.890 — One search box: when the full search box mounts later, drop the extra pill.
+    const topActs = D.getElementById('top-actions');
+    if (topActs) new MutationObserver(() => { if (D.getElementById('master-search') && D.getElementById('l3-search')) syncSearchPill(); }).observe(topActs, { childList: true });
     const main = D.getElementById('main');
     if (main) new MutationObserver(queue).observe(main, { childList: true, subtree: true });
     const drawer = D.getElementById('drawer');

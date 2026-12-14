@@ -1697,7 +1697,7 @@ FF.pages = FF.pages || {};
       <div class="master-search-row">
         <div class="master-search-input">
           <span class="ms-ico" aria-hidden="true">🔎</span>
-          <input id="master-search-input" class="input" type="search" placeholder="Search agent, TL, ID, barcode… ya sawaal (inactive, top 10, dispatch need)" autocomplete="off"
+          <input id="master-search-input" class="input" type="search" placeholder="Search agent, TL, ID, barcode or VRN" autocomplete="off"
             aria-label="Global search across First Forward and GV agents, TLs, IDs, barcodes and tag IDs">
           <button class="ms-clear" id="master-search-clear" type="button" title="Clear search" aria-label="Clear search" hidden>✕</button>
           <kbd class="ms-kbd">/</kbd>
