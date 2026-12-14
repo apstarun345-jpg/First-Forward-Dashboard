@@ -286,9 +286,10 @@ window.FF = window.FF || {};
     const topActs = D.getElementById('top-actions');
     if (topActs) new MutationObserver(() => { if (D.getElementById('master-search') && D.getElementById('l3-search')) syncSearchPill(); }).observe(topActs, { childList: true });
     const main = D.getElementById('main');
-    if (main) new MutationObserver(queue).observe(main, { childList: true, subtree: true });
+    const queueEl = (ms) => { if (ms.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1))) queue(); };   // v3.125.893 — skip text-only changes
+    if (main) new MutationObserver(queueEl).observe(main, { childList: true, subtree: true });
     const drawer = D.getElementById('drawer');
-    if (drawer) new MutationObserver(queue).observe(drawer, { childList: true, subtree: true });
+    if (drawer) new MutationObserver(queueEl).observe(drawer, { childList: true, subtree: true });
     queue();
     setTimeout(loadBadges, 4000);
     setInterval(loadBadges, 3 * 60e3);

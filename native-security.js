@@ -535,7 +535,8 @@ window.FF = window.FF || {};
     document.addEventListener('click', (event) => {
       if (event.target && event.target.closest && event.target.closest('#nab-more, #top-more')) setTimeout(addMenuItem, 0);
     }, true);
-    const observer = new MutationObserver(addMenuItem);
+    let menuRaf = 0;   // v3.125.893 — once per frame, only for new elements
+    const observer = new MutationObserver((ms) => { if (menuRaf || !ms.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1))) return; menuRaf = requestAnimationFrame(() => { menuRaf = 0; addMenuItem(); }); });
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('offline', updateOfflineLabel);
     window.addEventListener('online', updateOfflineLabel);

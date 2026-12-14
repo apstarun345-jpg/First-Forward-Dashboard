@@ -114,7 +114,7 @@ window.FF = window.FF || {};
   let raf = 0;
   function init() {
     const m = $('#main'); if (!m) { setTimeout(init, 400); return; }
-    new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; run(); }); }).observe(m, { childList: true, subtree: true });
+    new MutationObserver((ms) => { if (raf || !D.querySelector('.page-settings') || !ms.some((x) => Array.prototype.some.call(x.addedNodes, (n) => n.nodeType === 1))) return; raf = requestAnimationFrame(() => { raf = 0; run(); }); }).observe(m, { childList: true, subtree: true });
     run();
   }
   FF.settingsUx = { run, splitLabel };

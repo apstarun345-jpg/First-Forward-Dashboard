@@ -86,7 +86,7 @@ window.FF = window.FF || {};
   function start() {
     scan();
     const main = D.querySelector('.main') || D.body;
-    new MutationObserver(later).observe(main, { childList: true, subtree: true });
+    new MutationObserver((ms) => { if (ms.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1))) later(); }).observe(main, { childList: true, subtree: true });
     D.addEventListener('click', (e) => { if (openWrap && !openWrap.contains(e.target)) closeOpen(); });
     D.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeOpen(); });
     window.addEventListener('hashchange', closeOpen);

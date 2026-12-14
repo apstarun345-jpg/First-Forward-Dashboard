@@ -37,7 +37,7 @@
     } catch { /* cosmetic */ }
   }
   function sched() { if (q) return; q = true; (window.requestIdleCallback || ((f) => setTimeout(f, 150)))(add, { timeout: 600 }); }
-  const start = () => { sched(); new MutationObserver(sched).observe(document.body, { childList: true, subtree: true }); };
+  const start = () => { sched(); new MutationObserver((ms) => { if (ms.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1))) sched(); }).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
 
