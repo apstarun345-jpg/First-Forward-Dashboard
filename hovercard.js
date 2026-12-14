@@ -161,7 +161,7 @@
     const els = [...root.querySelectorAll('[data-hc-n]')];
     const ease = (x) => 1 - Math.pow(1 - x, 3);
     (function f(t) {
-      const p = Math.min(1, (t - t0) / 650);
+      const p = Math.max(0, Math.min(1, (t - t0) / 650));
       els.forEach((el) => { el.textContent = fmt(Math.round(num(el.getAttribute('data-hc-n')) * ease(p))); });
       if (p < 1 && card && card.classList.contains('on')) requestAnimationFrame(f);
     })(t0);
