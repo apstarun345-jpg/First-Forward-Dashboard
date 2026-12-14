@@ -1781,7 +1781,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Sheet se taaza agents + stock padh kar snapshot dobara save karo (FF + GV)">↻ Abhi sync karo</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {

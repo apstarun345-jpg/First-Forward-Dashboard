@@ -50,7 +50,7 @@ test('E · days of stock left card with green, amber and red bands', () => {
 
 test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
   const html = read('index.html');
-  const calm = html.indexOf('calmUi.css?v=1'), look3 = html.indexOf('look3.css');
+  const calm = html.indexOf('calmUi.css?v=2'), look3 = html.indexOf('look3.css');
   assert.ok(calm > 0 && calm < look3);
   assert.match(html, /app\.js\?v=123/);
   assert.match(html, /ux4\.js\?v=4/);
@@ -87,4 +87,9 @@ test('I · Performance header: Share menu, no second Refresh', () => {
   assert.match(perf, /<details class="head-share"><summary class="btn">📤 Share ▾<\/summary>/);
   assert.match(perf, /Open sheet →/);
   assert.doesNotMatch(perf, /<button class="btn primary" data-action="refresh">↻ Refresh<\/button>\$\{FF\.auth\.can\('sheet:REPORT'\)/);
+});
+
+test('Share menu items keep dark readable text inside the dark page head', () => {
+  const css = read('calmUi.css');
+  assert.match(css, /html\.ff-look3 body #main \.page-head \.head-share-pop \.btn[^{]*\{[^}]*-webkit-text-fill-color: #0f172a !important/);
 });

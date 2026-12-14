@@ -74,3 +74,15 @@ html[data-theme="dark"] .head-share-pop { background: #0f172a; border-color: #33
 html[data-theme="dark"] .head-share-pop .btn { background: #0f172a !important; color: #e2e8f0 !important; }
 html[data-theme="dark"] .head-share-pop .btn:hover { background: #1e293b !important; }
 html.ff-look3 body #main .page-head:has(details.head-share[open]), body #main .page-head:has(details.head-share[open]) { overflow: visible !important; z-index: 20; }
+
+/* Share menu items keep dark text on the white menu, also inside look3 / desk page heads. */
+html body #main .page-head .head-share-pop .btn, html.ff-look3 body #main .page-head .head-share-pop .btn, html[data-theme-pack] body #main .page-head .head-share-pop .btn { background: #fff !important; color: #0f172a !important; -webkit-text-fill-color: #0f172a !important; border-color: transparent !important; }
+html body #main .page-head .head-share-pop .btn:hover, html.ff-look3 body #main .page-head .head-share-pop .btn:hover { background: #eef2f8 !important; }
+html[data-theme="dark"] body #main .page-head .head-share-pop .btn, html.ff-look3[data-theme="dark"] body #main .page-head .head-share-pop .btn { background: #0f172a !important; color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0 !important; }
+html[data-theme="dark"] body #main .page-head .head-share-pop .btn:hover, html.ff-look3[data-theme="dark"] body #main .page-head .head-share-pop .btn:hover { background: #1e293b !important; }
+
+/* "i" help button inside the dark page head: light outline so the letter stays visible, and the tip is not cut off. */
+html.ff-look3 body #main .page-head .hlp-btn, html[data-theme-pack] body #main .page-head .hlp-btn { background: rgba(255,255,255,.14) !important; border-color: rgba(255,255,255,.7) !important; color: #fff !important; -webkit-text-fill-color: #fff !important; }
+html.ff-look3 body #main .page-head .hlp-btn:hover, html.ff-look3 body #main .page-head .hlp.open .hlp-btn { background: #fff !important; color: #0f2a5c !important; -webkit-text-fill-color: #0f2a5c !important; }
+html.ff-look3 body #main .page-head .hlp-pop { color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 12.5px !important; font-weight: 500 !important; }
+html.ff-look3 body #main .page-head:has(.hlp.open), html.ff-look3 body #main .page-head:has(.hlp:hover), body #main .page-head:has(.hlp.open) { overflow: visible !important; z-index: 20; }

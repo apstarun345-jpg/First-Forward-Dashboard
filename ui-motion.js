@@ -236,7 +236,8 @@ window.FF = window.FF || {};
       if (kpiPrev.size > 500) kpiPrev.clear();
       const prev = key ? kpiPrev.get(key) : undefined; if (key) kpiPrev.set(key, to);
       if (prev !== undefined && prev === to) return;                 // wahi value dobara render — animate nahi
-      const from = prev !== undefined ? prev : 0;
+      // Never cross zero mid-animation: an old value with the other sign made tiles flash huge negative numbers.
+      const from = prev !== undefined && (prev < 0) === (to < 0) ? prev : 0;
       if (prev === undefined && Math.abs(to) < 10) return;
       if (prev !== undefined && card) { card.classList.add('ux-ripple'); setTimeout(() => card.classList.remove('ux-ripple'), 1000); el.classList.add('ux-roll'); setTimeout(() => el.classList.remove('ux-roll'), 700); }
       const dec = (raw.split('.')[1] || '').length; const comma = raw.indexOf(',') >= 0;
