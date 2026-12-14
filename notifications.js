@@ -320,8 +320,12 @@ window.FF = window.FF || {};
   // Server watcher (checkReports) ke alawa client khud bhi detect karta hai (office bell 30s poll +
   // 5-min light sync). Tab visible ho to toast + beep, background ho to phone/desktop panel; aur
   // voiceText ho + Office Bell voice ON ho to bol kar bhi announce (browser autoplay unlock ke saath).
+  // 🔕 v3.125.890 — Smart alerts: page opens, clicks, searches and logins are "activity", not alerts.
+  // They stay in the list behind one "Activity" row and no longer count toward the bell badge.
+  const ACTIVITY_TYPES = new Set(['activity', 'click', 'search', 'login']);
+  const isActivity = (item) => !!(item && ACTIVITY_TYPES.has(item.type));
   function countUnread() {
-    const localUnread = state.items.filter((x) => x.local && itemUnread(x)).length;
+    const localUnread = state.items.filter((x) => x.local && !isActivity(x) && itemUnread(x)).length;
     return (state.serverUnread || 0) + localUnread;
   }
   /**
@@ -531,31 +535,45 @@ window.FF = window.FF || {};
       ${switchRow({ id: 'monthly', label: 'Monthly report', note: 'FF vs GV comparison, sent on the 1st–5th of every month', on: monthly, disabled: !on })}
     </div>`;
 
-    const typeOptions = [{ key: 'all', label: 'All types' }, ...NOTIFY_TYPES.filter((t) => t.admin || t.user).map((t) => ({ key: t.key, label: t.label }))];
+    const typeOptions = [{ key: 'all', label: 'Alerts and updates' }, { key: '__team', label: '👀 Activity (page opens, clicks, searches, logins)' }, ...NOTIFY_TYPES.filter((t) => t.admin || t.user).map((t) => ({ key: t.key, label: t.label }))];
     const filtered = state.items.slice().reverse().filter((item) => {
       // ℹ️ "APP_STORAGE_HISTORY me older saves hain" normal informational noiis from — recovery
       // issue na ho to ise bell/feed me mat dikhao (older saved notifications bhi yahin suppress hoti hain).
       if (item && item.meta && item.meta.source === 'recovery-hint') return false;
-      return (state.filterType === 'all' || item.type === state.filterType) && (!state.filterUnread || itemUnread(item));
+      const typeOk = state.filterType === 'all' ? !isActivity(item) : state.filterType === '__team' ? isActivity(item) : item.type === state.filterType;
+      return typeOk && (!state.filterUnread || itemUnread(item));
     });
     // 🗂️ v228 — alerts type-wise group: "🏷️ Tag requests 3 · 🚨 Alerts 2…" chips (tap = sirf wahi type)
     const typeCount = new Map();
     state.items.forEach((item) => {
       if (!item || (item.meta && item.meta.source === 'recovery-hint')) return;
       if (state.filterUnread && !itemUnread(item)) return;
-      const k = item.type || 'info'; const c = typeCount.get(k) || { n: 0, unread: 0 };
+      const k = isActivity(item) ? '__team' : (item.type || 'info'); const c = typeCount.get(k) || { n: 0, unread: 0 };
       c.n++; if (itemUnread(item)) c.unread++; typeCount.set(k, c);
     });
-    const typeLabel = (k) => { const t = NOTIFY_TYPES.find((x) => x.key === k); return t ? t.label : k; };
-    const groupChips = typeCount.size > 1 ? `<div class="notify-groups" role="group" aria-label="Notification groups"><button type="button" class="notify-group ${state.filterType === 'all' ? 'on' : ''}" data-notify-type="all">All <b>${[...typeCount.values()].reduce((a, c) => a + c.n, 0)}</b></button>${[...typeCount.entries()].sort((a, b) => b[1].unread - a[1].unread || b[1].n - a[1].n).map(([k, c]) => `<button type="button" class="notify-group ${state.filterType === k ? 'on' : ''} ${c.unread ? 'has-new' : ''}" data-notify-type="${U.esc(k)}">${U.esc(typeLabel(k))} <b>${c.n}</b>${c.unread ? `<i>${c.unread} new</i>` : ''}</button>`).join('')}</div>` : '';
-    const rows = filtered.slice(0, 60).map((item) => {
+    const typeLabel = (k) => { if (k === '__team') return '👀 Activity'; const t = NOTIFY_TYPES.find((x) => x.key === k); return t ? t.label : k; };
+    const groupChips = typeCount.size > 1 ? `<div class="notify-groups" role="group" aria-label="Notification groups"><button type="button" class="notify-group ${state.filterType === 'all' ? 'on' : ''}" data-notify-type="all">Alerts <b>${[...typeCount.entries()].filter(([k]) => k !== '__team').reduce((a, [, c]) => a + c.n, 0)}</b></button>${[...typeCount.entries()].sort((a, b) => b[1].unread - a[1].unread || b[1].n - a[1].n).map(([k, c]) => `<button type="button" class="notify-group ${state.filterType === k ? 'on' : ''} ${c.unread ? 'has-new' : ''}" data-notify-type="${U.esc(k)}">${U.esc(typeLabel(k))} <b>${c.n}</b>${c.unread ? `<i>${c.unread} new</i>` : ''}</button>`).join('')}</div>` : '';
+    const rowHtml = (item) => {
       const open = state.expanded === item.id;
       const unread = itemUnread(item);
       return `<div class="notif-wrap ${open ? 'open' : ''} ${unread ? 'is-unread' : 'is-read'}"><button type="button" class="notification-item ${item.type || ''} ${unread ? 'unread' : 'read'} ${open ? 'active' : ''}" data-notify-open="${U.esc(item.id)}" title="Click → expand the data" aria-expanded="${open ? 'true' : 'false'}">
       <span class="notification-icon">${icon(item)}</span><div><b>${U.esc(item.title)}</b><p>${U.esc(item.body)}</p><small>${unread ? '<strong>NEW</strong> · ' : ''}${U.esc(U.timeLabel(new Date(item.createdAt).getTime()))} · <u>${open ? 'close ↑' : 'view data ↓'}</u></small></div></button>${open ? detailHtml(item) : ''}</div>`;
-    }).join('');
+    };
+    const shown = filtered.slice(0, 60);
+    let rows;
+    if (state.filterType === 'all') {
+      const urgent = shown.filter((x) => notifyPriority(x) !== 'info');
+      const rest = shown.filter((x) => notifyPriority(x) === 'info');
+      const team = state.items.filter((x) => isActivity(x) && (!state.filterUnread || itemUnread(x)));
+      rows = (urgent.length ? `<div class="np-sec">Needs you</div>${urgent.map(rowHtml).join('')}` : '')
+        + (rest.length ? `<div class="np-sec">Updates</div>${rest.map(rowHtml).join('')}` : '')
+        + (team.length ? `<button type="button" class="np-team" data-notify-type="__team"><span>👀</span><span><b>Activity</b><small>${team.length} page opens, clicks, searches and logins</small></span><em>Show</em></button>` : '');
+    } else {
+      rows = shown.map(rowHtml).join('');
+    }
     const presence = isAdmin ? `<section class="presence-panel"><div class="presence-title">🟢 User activity <small>Admin only · live / last seen</small></div>${state.people.length ? state.people.map((p) => `<div class="presence-row"><span class="presence-dot ${p.active ? 'is-live' : ''}"></span><div><b>${U.esc(p.name || p.username)}</b><small>${p.active ? `Active now · ${U.esc(p.page)}` : `Last active ${U.esc(U.timeLabel(p.lastSeen))} · last page: ${U.esc(p.page)}`}</small>${p.lastEvent ? `<small>Last action: ${U.esc(p.lastEvent.label || p.lastEvent.kind)}</small>` : ''}</div><span class="presence-side"><span class="presence-state">${p.online && p.active ? 'LIVE' : p.online ? 'IDLE' : 'AWAY'}</span><button class="btn small" data-live-watch="${U.esc(p.username)}">👁 Live view</button> <button class="btn small" data-la-request="${U.esc(p.username)}" title="Start a live voice/video session with the user consent">🎙 Assist</button></span></div>`).join('') : '<div class="notification-empty">Logged-in users will appear after they open the dashboard.</div>'}<div class="presence-title" style="margin-top:14px">🏷️ Employee link activity <small>Link-open alerts and page preview · detailed interaction sharing only after opt-in</small></div>${state.publicPeople.length ? state.publicPeople.map((p) => `<div class="presence-row public-live-row"><span class="presence-dot ${p.active ? 'is-live' : ''}"></span><div><b>${U.esc(p.name || 'Employee link visitor')}</b><small>${p.sharing ? (p.active ? 'Live sharing ON' : `Last seen ${U.esc(U.timeLabel(p.lastSeen))}`) : (p.active ? 'Link open · preview only' : `Last seen ${U.esc(U.timeLabel(p.lastSeen))}`)} · Tag Request page</small>${p.lastEvent ? `<small>Last action: ${U.esc(p.lastEvent.label || p.lastEvent.kind)}</small>` : ''}${p.requestIds && p.requestIds.length ? `<small>Request IDs: ${U.esc(p.requestIds.slice(0, 3).join(', '))}</small>` : ''}</div><span class="presence-side"><span class="presence-state">${p.online && p.active ? (p.sharing ? 'LIVE SHARE' : 'LINK OPEN') : p.online ? 'IDLE' : 'AWAY'}</span><button class="btn small primary" data-live-public-watch="${U.esc(p.sessionId)}">${p.sharing ? '👁 Live View' : '👁 Page Preview'}</button></span></div>`).join('') : '<div class="notification-empty">No employee-link visits yet. Link-open notification and page preview appear automatically.</div>'}</section>` : '';
     const unreadN = state.unread || 0;
+    const anyUnread = unreadN > 0 || state.items.some((x) => !(x.meta && x.meta.source === 'recovery-hint') && itemUnread(x));
     const typeSelect = typeOptions.map((t) => `<option value="${U.esc(t.key)}" ${state.filterType === t.key ? 'selected' : ''}>${U.esc(t.label)}</option>`).join('');
     pop.innerHTML = `
       <header class="np-head">
@@ -565,7 +583,7 @@ window.FF = window.FF || {};
         </div>
         <div class="np-actions">
           <button type="button" class="btn small" data-notify-center>Open center</button>
-          <button type="button" class="btn small primary" data-notify-read ${unreadN ? '' : 'disabled'}>Mark all read</button>
+          <button type="button" class="btn small primary" data-notify-read ${anyUnread ? '' : 'disabled'}>Mark all read</button>
         </div>
       </header>
       <div class="np-toolbar">
@@ -715,14 +733,15 @@ window.FF = window.FF || {};
       const visibleIncoming = incoming.filter((x) => !isNormalRecoveryInfo(x));
       const known = new Set(state.items.map((x) => x.id));
       const fresh = visibleIncoming.filter((x) => !known.has(x.id) && state.prefs[x.type] !== false);
-      if (!initial) fresh.forEach((x) => { browserAlert(x); speakServerItem(x); });
+      if (!initial) fresh.filter((x) => !isActivity(x)).forEach((x) => { browserAlert(x); speakServerItem(x); });
       // Naya signup aaya → sidebar ke pending-approvals badge ko turant update karo.
       if (fresh.some((x) => x.type === 'signup') && FF.app && FF.app.refreshPendingBadge) FF.app.refreshPendingBadge();
       state.items = [...state.items, ...visibleIncoming].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i).slice(-100);
       state.lastAt = latestTime(state.items) || out.checkAt || state.lastAt;
       state.seenAt = (FF.auth.user && FF.auth.user.notificationsSeenAt) || state.seenAt;
       const hiddenUnread = incoming.filter(isNormalRecoveryInfo).filter((x) => itemUnread(x)).length;
-      state.serverUnread = Math.max(0, (Number(out.unread) || 0) - hiddenUnread);
+      const serverCount = out.unreadImportant !== undefined ? out.unreadImportant : out.unread;
+      state.serverUnread = Math.max(0, (Number(serverCount) || 0) - hiddenUnread);
       setCount(countUnread());
       if (FF.auth.user && FF.auth.user.role === 'admin') {
         try { const live = await FF.auth.api('/api/presence'); state.people = Array.isArray(live.people) ? live.people : []; } catch { /* older server */ }

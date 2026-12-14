@@ -2063,7 +2063,7 @@ window.FF = window.FF || {};
         });
         moreBtn.after(pop);
         // 🧹 v229 — topbar me sirf roz ke buttons (↻ · 🔔 · user); remaining saare (jo modules baad me jodte hain — 📅 🔊 ▦ 🎯 ☆ …) bhi ⋯ me
-        const KEEP = (el) => el === moreBtn || el === pop || el.id === 'pwa-install' || el.id === 'top-refresh' || (el.classList && (el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
+        const KEEP = (el) => el === moreBtn || el === pop || el.id === 'top-refresh' || (el.classList && (el.classList.contains('calm-chip') || el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
         const tidy = () => {
           [...topActions.children].forEach((el) => {
             if (KEEP(el) || el.tagName === 'SCRIPT') return;

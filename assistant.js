@@ -740,7 +740,7 @@ window.FF = window.FF || {};
     rec.onerror = (e) => {
       const code = e && e.error;
       if (code === 'not-allowed' || code === 'service-not-allowed') {
-        if (!wakeDeniedToast) { wakeDeniedToast = true; U.toast(`👂 Wake word "${cfg.word}"needs mic permission to listen — allow Microphone from the 🔒 icon in the address bar.`, 'warn'); }
+        if (!wakeDeniedToast) { wakeDeniedToast = true; showMicChip(cfg.word); }
         stopWake();
       }
       // no-speech / aborted / network → onend se restart hoga
@@ -754,6 +754,18 @@ window.FF = window.FF || {};
       if (c2.on && wakeSupported() && wakeAllowed() && !convMode) { wakeRestartTimer = setTimeout(() => { wakeRestartTimer = null; startWake(); }, 400); }
     };
     try { rec.start(); wakeRec = rec; updateWakeBadge(); } catch { /* already started */ }
+  }
+  // 🔕 v3.125.890 — No popups: a blocked microphone shows a small "Mic off" chip in the top bar
+  // instead of an orange toast over the page. Clicking it explains how to allow the mic.
+  function showMicChip(word) {
+    const bar = typeof document !== 'undefined' && document.getElementById('top-actions');
+    const msg = `The wake word "${word}" needs the microphone. Allow Microphone from the lock icon in the address bar, then reload.`;
+    if (!bar) { U.toast(`👂 ${msg}`, 'warn'); return; }
+    if (document.getElementById('ff-mic-chip')) return;
+    const chip = U.h(`<button type="button" class="calm-chip" id="ff-mic-chip" title="${U.esc(msg)}">🎙 Mic off</button>`);
+    chip.addEventListener('click', () => { U.toast(`👂 ${msg}`, 'info'); chip.remove(); });
+    const anchor = bar.querySelector('.notification-wrap');
+    if (anchor) bar.insertBefore(chip, anchor); else bar.appendChild(chip);
   }
   /** Mic busy ho (ask/dictate/conv) to wake side me chala jao; khali hone par wapas. */
   function wakePause() { stopWake(); }

@@ -19,3 +19,4 @@ html.ff-no-anim #ux4-tick .vp { justify-content: center; }
 html.ff-no-anim #ux4-tick .it:not(.cur) { display: none; }
 @media (max-width: 700px) { #ux4-tick { height: 26px; font-size: 11px; } #ux4-tick .lv span { display: none; } }
 @media print { #ux4-tick { display: none !important; } }
+#ux4-tick.is-empty { display: none !important; }

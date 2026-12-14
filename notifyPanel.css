@@ -152,3 +152,15 @@ html[data-theme="dark"] #notification-pop .np-settings { background: #0b1222; bo
 html[data-theme="dark"] #notification-pop .notify-switch-row { background: #111c33; border-color: #1e293b; }
 html[data-theme="dark"] #notification-pop .notify-switch-row .nsr-text b,
 html[data-theme="dark"] #notification-pop .np-settings > summary { color: #e2e8f0; }
+
+/* 🔕 v3.125.890 — Smart alerts: "Needs you" / "Updates" sections and one Activity row */
+#notification-pop .np-sec { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #475569; padding: 6px 4px 2px; }
+#notification-pop .np-team { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px dashed #cbd5e1; background: #f8fafc; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; color: #0f172a; }
+#notification-pop .np-team > span:first-child { font-size: 18px; }
+#notification-pop .np-team > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+#notification-pop .np-team small { color: #64748b; font-size: 12px; }
+#notification-pop .np-team em { font-style: normal; font-weight: 700; color: #1d3f9e; }
+#notification-pop .np-team:hover { background: #eef2ff; border-color: #94a3b8; }
+html[data-theme="dark"] #notification-pop .np-sec, body.dark #notification-pop .np-sec { color: #94a3b8; }
+html[data-theme="dark"] #notification-pop .np-team, body.dark #notification-pop .np-team { background: #0f172a; border-color: #334155; color: #e2e8f0; }
+html[data-theme="dark"] #notification-pop .np-team em, body.dark #notification-pop .np-team em { color: #93c5fd; }

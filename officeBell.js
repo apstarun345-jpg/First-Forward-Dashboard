@@ -350,6 +350,22 @@ window.FF = window.FF || {};
     try { dismissed = Number(localStorage.getItem(LS_NUDGE) || 0); } catch { dismissed = 0; }
     if (Date.now() - dismissed < 24 * 60 * 60 * 1000) return; // dismiss ke baad 24h chup
     if (st.nudge) return;
+    // 🔕 v3.125.890 — No popups: inside the dashboard the nudge is a small "Sound off" chip in the
+    // top bar (no card over the page). Pages without a top bar keep the old card.
+    const bar = document.getElementById('top-actions');
+    if (bar) {
+      const chip = U.h(`<button type="button" class="calm-chip" id="ff-sound-chip" data-bell-unlock="1" title="The browser blocked the new-tag voice. Click to turn sound on.">🔈 Sound off</button>`);
+      chip.addEventListener('click', () => {
+        try { localStorage.setItem(LS_NUDGE_OK, '1'); } catch { /* ignore */ }
+        unlock('retry');
+        speakAnnounce('Voice announcer is on. I will announce every new tag.', 3).then((okk) => { if (okk) U.toast('🔊 Sound is on', 'ok'); });
+        hideNudge();
+      });
+      const anchor = bar.querySelector('.notification-wrap');
+      if (anchor) bar.insertBefore(chip, anchor); else bar.appendChild(chip);
+      st.nudge = chip;
+      return;
+    }
     const el = U.h(`<div class="bell-unlock" role="status">
       <span aria-hidden="true">🔊</span>
       <span><b>The new-tag voice is ready</b><small>The browser blocked autoplay or the system voice was not ready — once <b>Enable sound</b> press, then every new tag will be announced aloud.</small></span>

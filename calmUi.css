@@ -1,0 +1,42 @@
+/* v3.125.890 — Calm UI: small status chips instead of popups, a roomier Tag Request form,
+   a tidy top bar and the "Days of stock left" card. Colours: navy, slate, green, amber, red. */
+
+/* B · No popups: "Sound off" / "Mic off" chips in the top bar */
+#top-actions .calm-chip { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+#top-actions .calm-chip:hover { background: #e2e8f0; border-color: #94a3b8; }
+#top-actions .calm-chip:focus-visible { outline: 2px solid #1d3f9e; outline-offset: 2px; }
+html[data-theme="dark"] #top-actions .calm-chip { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+@media (max-width: 520px) { #top-actions .calm-chip { height: 28px; padding: 0 8px; font-size: 11px; } }
+
+/* C · Tag Request: the "What do you need?" card uses the full width, so the help line no longer breaks word by word */
+.tr-items-card .tr-form-extra { display: flex !important; flex-direction: column; align-items: stretch; gap: 10px; }
+.tr-items-card .tr-items-field, .tr-items-card .tr-item-help { width: 100%; max-width: none; }
+.tr-items-card .tr-item-help { margin: 2px 0 0; line-height: 1.45; }
+
+/* D · Tidy top bar: one icon per button on desktop (the line icon), not two */
+html.ff-look3:not(.mobile-ui) #top-refresh svg.ff-ico,
+html.ff-look3:not(.mobile-ui) #top-more svg.ff-ico,
+html.ff-look3:not(.mobile-ui) #notification-btn svg.ff-ico { display: none !important; }
+
+/* E · Days of stock left */
+.st-days { display: flex; flex-direction: column; gap: 10px; }
+.st-days-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) 120px; grid-template-areas: "name bar val" ". sub sub"; align-items: center; column-gap: 12px; row-gap: 2px; }
+.st-days-name { grid-area: name; font-weight: 700; color: #0f172a; }
+.st-days-bar { grid-area: bar; height: 12px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.st-days-bar i { display: block; height: 100%; border-radius: inherit; background: #94a3b8; }
+.st-days-val { grid-area: val; text-align: right; font-variant-numeric: tabular-nums; }
+.st-days-sub { grid-area: sub; color: #64748b; font-size: 12px; }
+.st-days-ok .st-days-bar i { background: #16a34a; }
+.st-days-warn .st-days-bar i { background: #d97706; }
+.st-days-low .st-days-bar i { background: #dc2626; }
+.st-days-low .st-days-val { color: #b91c1c; }
+.st-days-key { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 12px; color: #475569; }
+.st-days-key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: #94a3b8; }
+.st-days-key .st-days-ok::before { background: #16a34a; }
+.st-days-key .st-days-warn::before { background: #d97706; }
+.st-days-key .st-days-low::before { background: #dc2626; }
+html[data-theme="dark"] .st-days-name { color: #e2e8f0; }
+html[data-theme="dark"] .st-days-bar { background: #1e293b; }
+html[data-theme="dark"] .st-days-sub, html[data-theme="dark"] .st-days-key { color: #94a3b8; }
+@media (max-width: 640px) { .st-days-row { grid-template-columns: 90px minmax(0, 1fr) 84px; column-gap: 8px; } }

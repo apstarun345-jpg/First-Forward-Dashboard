@@ -21,7 +21,9 @@
   function paint() {
     if (!el) return;
     const L = items(); const vp = el.querySelector('.vp');
-    if (!L.length) { vp.innerHTML = '<span class="it">Live news is loading…</span>'; return; }
+    // 🧹 v3.125.890 — Tidy top bar: hide the strip while there is no news (no stuck "loading" line).
+    el.classList.toggle('is-empty', !L.length);
+    if (!L.length) { vp.innerHTML = ''; lastKey = ''; return; }
     const noAnim = H.classList.contains('ff-no-anim');
     const html = L.map((x, i) => `<span class="it${x.fresh ? ' new' : ''}${noAnim && i === rotN % L.length ? ' cur' : ''}">${x.html}</span>`).join('');
     const sig = L.map((x) => x.html).join('|') + noAnim + (noAnim ? rotN % L.length : '');
@@ -64,8 +66,8 @@
   function start() {
     if (el || hidden()) return;
     const bar = D.querySelector('.content > .topbar'); if (!bar) return;
-    el = D.createElement('div'); el.id = 'ux4-tick'; el.setAttribute('role', 'marquee'); el.setAttribute('aria-label', 'Live khabrein');
-    el.innerHTML = '<div class="lv"><i></i><span>LIVE</span></div><div class="vp"><span class="it">Live news is loading…</span></div><button class="x" type="button" title="Aaj ke liye band">✕</button>';
+    el = D.createElement('div'); el.id = 'ux4-tick'; el.className = 'is-empty'; el.setAttribute('role', 'marquee'); el.setAttribute('aria-label', 'Live khabrein');
+    el.innerHTML = '<div class="lv"><i></i><span>LIVE</span></div><div class="vp"></div><button class="x" type="button" title="Aaj ke liye band">✕</button>';
     bar.after(el); setTop(); W.addEventListener('resize', setTop);
     // v3.125.522 — topbar ki height load/font/icon ke baad badalti hai; ticker ka top hamesha live topbar ke neeche rahe.
     try { if (W.ResizeObserver && !el.__ro) { el.__ro = new W.ResizeObserver(setTop); el.__ro.observe(bar); } } catch { /* ok */ }
