@@ -243,7 +243,7 @@ window.FF = window.FF || {};
       const dec = (raw.split('.')[1] || '').length; const comma = raw.indexOf(',') >= 0;
       const fmt = (v) => { const n = dec ? v.toFixed(dec) : String(Math.round(v)); return m[1] + (comma ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : n) + m[3]; };
       const t0 = performance.now(), D = prev !== undefined ? 900 : 700;
-      const step = (now) => { if (!el.isConnected) return; const k = Math.min(1, (now - t0) / D); const e = 1 - Math.pow(1 - k, 3); el.textContent = k >= 1 ? t : fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+      const step = (now) => { if (!el.isConnected) return; const k = Math.max(0, Math.min(1, (now - t0) / D)); const e = 1 - Math.pow(1 - k, 3); el.textContent = k >= 1 ? t : fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
   }

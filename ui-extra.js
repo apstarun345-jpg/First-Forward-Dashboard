@@ -74,7 +74,7 @@ html.mobile-ui .ux-fsheet.open>*{flex:1 1 100%;max-width:100%}
     const t0 = performance.now(), dur = Math.min(900, 450 + Math.log10(target) * 90);
     const tick = (now) => {
       if (!node.isConnected) return;
-      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      const k = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - k, 3);
       node.nodeValue = m[1] + f(Math.round(from + (target - from) * e)) + m[3];
       if (k < 1) requestAnimationFrame(tick); else node.nodeValue = raw;
     };

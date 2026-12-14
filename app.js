@@ -1976,7 +1976,7 @@ window.FF = window.FF || {};
 
       function step(now) {
         const elapsed = now - startTime;
-        const p = Math.min(elapsed / duration, 1);
+        const p = Math.max(0, Math.min(elapsed / duration, 1));   // the frame time can be older than the start time — never ease backwards into huge negatives
         const ease = 1 - Math.pow(1 - p, 3); // cubic ease-out
         const current = startNum + (targetNum - startNum) * ease;
         const formatted = U.fmt ? U.fmt(isDec ? current : Math.round(current), decimals) : Math.round(current);
