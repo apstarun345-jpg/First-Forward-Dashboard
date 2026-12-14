@@ -344,8 +344,10 @@
       const m = monthStats(); if (!m || !m.all.lastDay) return null;
       const d = m.all.lastDay, v = m.all.days.get(d) || { total: 0, vc4: 0, vc20: 0, vc5: 0 };
       const ff = (m.ff.days.get(d) || { total: 0 }).total, gv = (m.gv.days.get(d) || { total: 0 }).total;
-      const avg = m.all.rate.total, diff = avg ? Math.round(((v.total - avg) / avg) * 100) : 0;
-      return { key: `lastday:${d}:${v.total}`, mood: diff >= 0 ? 'happy' : 'sad', icon: '🗓', title: `${dLabel(m.cur, d)} issuance`, view: 'big', big: fmt(v.total), head: `${pct(diff)} vs average · FF ${fmt(ff)} · GV ${fmt(gv)}`,
+      const ist = istNow(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+      const partial = `${m.cur}-${String(d).padStart(2, '0')}` === istToday() && mins < 20 * 60;   // ⚖️ v3.125.898 — today so far vs usual pace by now
+      const avg = m.all.rate.total * (partial ? Math.min(1, Math.max(0.1, (mins - 540) / 660)) : 1), diff = avg ? Math.round(((v.total - avg) / avg) * 100) : 0;
+      return { key: `lastday:${d}:${v.total}`, mood: diff >= 0 ? 'happy' : 'sad', icon: '🗓', title: `${dLabel(m.cur, d)} issuance`, view: 'big', big: fmt(v.total), head: `${pct(diff)} vs ${partial ? 'usual pace by now' : 'average'} · FF ${fmt(ff)} · GV ${fmt(gv)}`,
         rows: [{ name: 'VC4', val: fmt(v.vc4) }, { name: 'VC20', val: fmt(v.vc20) }, { name: 'VC5+', val: fmt(v.vc5) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         say: `${d} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} को कुल ${fmt(v.total)} टैग्स इशू हुए — फ़र्स्ट फ़ॉरवर्ड ${fmt(ff)} और जी वी ${fmt(gv)}। ये रोज़ के एवरेज से ${Math.abs(diff)} प्रतिशत ${diff >= 0 ? 'ज़्यादा' : 'कम'} है।`, q: '' };
     },
@@ -674,9 +676,14 @@
     },
     function robotMood() { // 😄/😢 robot ka mood + kaaran
       const S = series(); if (!S) return null;
-      const v = S.site.get(S.last) || 0, avg = siteAvg(S, 14); if (!avg) return null;
+      const v = S.site.get(S.last) || 0, avg0 = siteAvg(S, 14); if (!avg0) return null;
+      // ⚖️ v3.125.898 — fair check: before 8 PM, today is compared with the usual pace up to this time, not a full-day average
+      const ist = istNow(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+      const partial = S.last === istToday() && mins < 20 * 60;
+      const frac = partial ? Math.min(1, Math.max(0.1, (mins - 9 * 60) / (11 * 60))) : 1;
+      const avg = avg0 * frac;
       const d = Math.round(((v - avg) / avg) * 100);
-      const reasons = [{ name: `${dLbl(S.last)} issuance`, sub: `14-day avg ${fmt(avg)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
+      const reasons = [{ name: partial ? 'Today so far' : `${dLbl(S.last)} issuance`, sub: partial ? `usual by now ${fmt(Math.round(avg))} · 14-day avg ${fmt(avg0)}` : `14-day avg ${fmt(avg0)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
       const lc = sq('lowcover|all', 500), ina = sq('inactive|all', 5000), hi = sq('high|all', 5000), kl = kycCache.rows || [];
       if (hi && hi.rows.length) reasons.push({ name: 'High growth agents', sub: '', val: fmt(hi.rows.length), tone: 'up' });
       if (lc && lc.rows.length) reasons.push({ name: 'Stock khatam hone wale', sub: '', val: fmt(lc.rows.length), tone: 'warn' });
@@ -684,7 +691,7 @@
       if (kl.length) reasons.push({ name: 'Low KYC', sub: '', val: fmt(kl.length), tone: 'down' });
       const mood = d >= 10 ? 'excited' : d >= -5 ? 'happy' : d >= -20 ? 'sad' : 'sleepy';
       const face = { excited: '🤩 Very happy', happy: '😊 Happy', sad: '😟 A bit sad', sleepy: '😢 Sad' }[mood];
-      return { key: `rmood:${S.last}:${mood}`, mood, icon: '🤖', title: `My mood today: ${face}`, head: d >= 0 ? `Because ${dLbl(S.last)} had ${d}% more tags than average!` : `Because ${dLbl(S.last)} had ${Math.abs(d)}% fewer tags than average`, view: 'list', rows: reasons.slice(0, 5),
+      return { key: `rmood:${S.last}:${mood}`, mood, icon: '🤖', title: `My mood today: ${face}`, head: partial ? (d >= 0 ? `Today is ${d}% ahead of the usual pace by this time!` : `Today is ${Math.abs(d)}% behind the usual pace by this time`) : (d >= 0 ? `Because ${dLbl(S.last)} had ${d}% more tags than average!` : `Because ${dLbl(S.last)} had ${Math.abs(d)}% fewer tags than average`), view: 'list', rows: reasons.slice(0, 5),
         say: d >= 0 ? `आज मेरा मूड बहुत अच्छा है, क्योंकि ${dSay(S.last)} को एवरेज से ${d} प्रतिशत ज़्यादा टैग्स हुए!` : `आज मैं थोड़ा उदास हूँ, क्योंकि ${dSay(S.last)} को एवरेज से ${Math.abs(d)} प्रतिशत कम टैग्स हुए। चलो आज ज़्यादा करते हैं!`, q: '' };
     }
   );

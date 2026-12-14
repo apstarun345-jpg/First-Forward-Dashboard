@@ -112,6 +112,18 @@ window.FF = window.FF || {};
     if (!pinned.length) box.insertAdjacentHTML('beforeend', '<div class="l3-pins-empty">Tap the star on any page to pin it here.</div>');
     pinned.forEach((a) => { const c = a.cloneNode(true); c.classList.add('l3-pinned'); c.removeAttribute('id'); box.appendChild(c); });
     nav.prepend(box);
+    // v3.125.898 — each page once: a pinned page is hidden from its group below, and the group counts match what is shown
+    const pinSet = new Set(pinned.map((a) => a.dataset.page));
+    items.forEach((a) => a.classList.toggle('l3-in-pins', pinSet.has(a.dataset.page)));
+    nav.querySelectorAll('.nav-sec-toggle').forEach((btn) => {
+      const body = btn.getAttribute('aria-controls') && D.getElementById(btn.getAttribute('aria-controls'));
+      if (!body) return;
+      const left = body.querySelectorAll('.nav-item:not(.l3-in-pins)').length;
+      const cnt = btn.querySelector('.nav-count');
+      if (cnt && !/pending/i.test(cnt.textContent)) cnt.textContent = String(left);
+      const empty = left === 0 && body.querySelectorAll('.nav-item').length > 0;
+      btn.classList.toggle('l3-empty-group', empty); body.classList.toggle('l3-empty-group', empty);
+    });
     paintBadges();
   }
   function paintBadges() {
@@ -131,6 +143,7 @@ window.FF = window.FF || {};
     const nav = D.getElementById('nav'); if (!nav) return;
     const box = nav.querySelector(':scope > .l3-pins'); if (box) box.remove();
     nav.querySelectorAll('.l3-pin').forEach((p) => p.remove());
+    nav.querySelectorAll('.l3-in-pins').forEach((a) => a.classList.remove('l3-in-pins'));
     decorateNav();
   }
   async function loadBadges() {

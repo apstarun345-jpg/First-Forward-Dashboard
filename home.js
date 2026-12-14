@@ -502,7 +502,7 @@ FF.pages = FF.pages || {};
       kpi('g7', 'Chassis', '🔧', U.fmt(live.chassis), `${live.total ? `${U.fmtPct(U.pctOf(live.chassis, live.total), 0)} of today` : '—'}${clsSplit(live.chassisBy)}`, `src=gv&scope=day&date=${tk}&f=chassis`),
       kpi('g-red', 'Wrong VRN', '⚠️', U.fmt(live.wrongVrn || 0), live.total ? `${U.fmtPct(U.pctOf(live.wrongVrn || 0, live.total), 0)} of today${clsSplit(live.wrongVrnBy)}` : 'VRN length rule', `src=gv&scope=day&date=${tk}&f=wrong`),
       kpi('g2', 'Expected Today', '🎯', expected != null ? U.fmt(expected) : '—',
-        live.forecast ? forecastSub(live.forecast) : (live.weekdayNote ? esc(live.weekdayNote) : 'pichhle same-weekday ka average'),
+        live.forecast ? forecastSub(live.forecast) : (live.weekdayNote ? esc(live.weekdayNote) : 'average of recent same weekdays'),
         expectedTodaySpec(), expected != null ? `Expected ${U.fmt(expected)}` : ''),
       kpi('g10', 'Today Highest Issued', '🏆',
         live.highest ? `<div class="hm-highest-list">
@@ -513,7 +513,7 @@ FF.pages = FF.pages || {};
             return `<div${rowSpec}><span>${group}</span><b>${esc(best ? best.name : '—')}</b><strong>${U.fmt(best ? best.n : 0)}</strong></div>`;
           }).join('')}
         </div>` : '—',
-        live.highest ? 'Class-wise highest issuer · Today — row par click = uski rows' : 'GV Master load hone par class-wise highest dikhega',
+        live.highest ? 'Class-wise highest issuer · Today · click a row to see its tags' : 'Loading the class-wise highest issuers…',
         `src=gv&scope=day&date=${tk}`)
     ];
     const errorNote = live.error
@@ -723,7 +723,7 @@ FF.pages = FF.pages || {};
     const stat = (tone, icon, title, value, chip, sub, spark) => `<div class="mh-stat ${tone}"><div class="mh-stat-top"><span class="mh-stat-ic">${icon}</span><span class="mh-stat-t">${esc(title)}</span>${chip}</div><div class="mh-stat-v">${value}</div><div class="mh-stat-s">${sub}</div>${spark || ''}</div>`;
     const sp = (arr, col) => (arr.length > 1 ? C.spark(arr.slice(-14), col) : '');
     return `<div class="mh-stats">
-      ${stat('t1', '🏷️', `${U.labelYM(curKey, true)} · MTD`, U.fmt(total), pctChip(g(total, prevSame)), `vs ${U.labelYM(prevKey, true)} 1–${day}: ${U.fmt(prevSame)}`, sp(vals, '#2563eb'))}
+      ${stat('t1', '🏷️', `${U.labelYM(curKey, true)} · MTD till ${dayLbl}`, U.fmt(total), pctChip(g(total, prevSame)), `vs ${U.labelYM(prevKey, true)} 1–${day}: ${U.fmt(prevSame)}`, sp(vals, '#2563eb'))}
       ${stat('t2', '📅', `Last report day · ${dayLbl}`, U.fmt(lastVal), pctChip(g(lastVal, lastPrev)), `previous day: ${U.fmt(lastPrev)}`, sp(vals, '#0ea5e9'))}
       ${stat('t3', '🎯', 'Expected month-end', U.fmt(exp), pctChip(g(exp, prevFull)), `${U.labelYM(prevKey, true)} full: ${U.fmt(prevFull)} · ${U.fmt(rate, true)} per day`, '')}
       ${stat('t4', '⚡', 'Run-rate / day', U.fmt(rate, true), pctChip(g(rate, prevRate)), `${U.labelYM(prevKey, true)} avg: ${U.fmt(prevRate, true)} per day<span class="mh-rr"><b class="ff">FF ${U.fmt(chRate('First Forward'), true)}</b><b class="gv">GV ${U.fmt(chRate('GV Partner'), true)}</b> /day</span>`, '')}
@@ -962,7 +962,7 @@ FF.pages = FF.pages || {};
       : '';
     return `<div class="grid g-2">
         ${card(`📈 ${esc(U.labelYM(curKey, true))} vs ${esc(U.labelYM(prevKey, true))} <span class="dim">· daily issuance (FF + GV, EIR)</span>`, line, '')}
-        ${card('🍩 Class mix (MTD)', donut, '')}
+        ${card('🍩 Class mix (MTD, with today)', donut, '')}
       </div>
       <div class="grid g-2">
         ${card('📊 Month-to-date · last vs current', cmp, '')}
@@ -1882,12 +1882,16 @@ FF.pages = FF.pages || {};
           </div>
         </div>
         <div class="home-hero-side">
-          <button class="btn primary" data-action="refresh">↻ Refresh</button>
-          ${FF.auth.can('refresh') ? '<button class="btn" data-action="force-refresh" title="Server + browser ka poora cache saaf karke saari sheets (EIR, StockDataa, Tag Assignment, GV Master, stock index, dispatch) dobara padho">⚡ Force refresh</button>' : ''}
-          ${FF.auth.can('aiAnalyst') ? '<a class="btn aa-home-btn" href="#/aiAnalyst" title="GV + FF poora review — growth, down, kya karein">🧠 AI Business Analyst</a>' : ''}
-          <button class="btn" id="home-morning-card" title="Boss ke liye WhatsApp Good-Morning card (PNG)">📲 Morning Card</button>
+          ${FF.auth.can('aiAnalyst') ? '<a class="btn aa-home-btn" href="#/aiAnalyst" title="Full GV + FF review: growth, drops and what to do">🧠 AI Business Analyst</a>' : ''}
+          <button class="btn" id="home-morning-card" title="WhatsApp good-morning card (PNG)">📲 Morning Card</button>
           <a class="btn" href="#/tagIssued">🏷️ Tag Issued →</a>
-          <button class="btn" id="home-customize" title="Reorder or hide Home sections" aria-expanded="false">⚙ Customize</button>
+          <div class="home-more">
+            <button type="button" class="btn" id="home-more-btn" aria-haspopup="true" aria-expanded="false" title="More Home options">⋯ More ▾</button>
+            <div class="home-more-menu" role="menu" hidden>
+              ${FF.auth.can('refresh') ? '<button class="btn" data-action="force-refresh" title="Clear the server and browser cache and read every sheet again">⚡ Force refresh</button>' : ''}
+              <button class="btn" id="home-customize" title="Reorder or hide Home sections" aria-expanded="false">⚙ Customize</button>
+            </div>
+          </div>
         </div>
       </div>
       <div id="home-focus" class="home-focus" hidden></div>
@@ -1946,6 +1950,16 @@ FF.pages = FF.pages || {};
     // 🤖 v3.125.149 — robot ke saare updates Home par (dropdown, rangeen) — sirf admin
     (async () => { try { const box = U.$('#home-robot-feed', root); if (!box || !(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return; if (!FF.mascot && FF.lazy && FF.lazy.inject) await FF.lazy.inject('mascot'); if (FF.mascot && FF.mascot.mountHome) FF.mascot.mountHome(box); } catch { /* optional */ } })();
     root.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('[data-fresh-refresh]'); if (b) { freshness.mount(root, true); return; } const d = ev.target && ev.target.closest && ev.target.closest('[data-fresh-dismiss]'); if (d) freshness.dismiss(root); });
+    // ⋯ v3.125.898 — Home header keeps 3 main buttons; the rest sit in one "More" menu (Refresh stays in the top bar)
+    const moreBtn = U.$('#home-more-btn', root), moreMenu = U.$('.home-more-menu', root);
+    if (moreBtn && moreMenu) {
+      const setMore = (open) => { moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); };
+      moreBtn.addEventListener('click', (e) => { e.stopPropagation(); setMore(moreMenu.hidden); });
+      moreMenu.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button,a'); if (b && b.id !== 'home-sound' && b.id !== 'home-bento') setTimeout(() => setMore(false), 0); });
+      const away = (e) => { if (!root.isConnected) { document.removeEventListener('click', away, true); return; } if (!moreMenu.hidden && !e.target.closest('.home-more')) setMore(false); };
+      document.addEventListener('click', away, true);
+      moreMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setMore(false); moreBtn.focus(); } });
+    }
     const custBtn = U.$('#home-customize', root);
     if (custBtn) custBtn.addEventListener('click', () => homeLayout.toggle(root, custBtn));
 
@@ -2161,7 +2175,7 @@ FF.pages = FF.pages || {};
       // 🎯 v3.125.27 — GV Master (tag + time) se forecast: weekday pattern × haal ka level + aaj ab tak ka intraday pace.
       const fc = gvForecastNow(liveState.total);
       if (fc && fc.expected != null) expectedNow = fc.expected;
-      const wdNote = bars ? `pichhle ${bars.labels.length} same-weekday (${bars.labels.map((l) => `${l} = ${U.fmt(bars.values[bars.labels.indexOf(l)])}`).join(' · ')}) ka average` : '';
+      const wdNote = bars ? `average of the last ${bars.labels.length} same weekdays (${bars.labels.map((l) => `${l} = ${U.fmt(bars.values[bars.labels.indexOf(l)])}`).join(' · ')})` : '';
       // v3.125.507 — aaj ka VC4/VC20/VC5+/Replacement/Chassis aaj ke Total se bada ho hi nahi sakta (months ke number mix ho gaye the).
       // Aisa aaye to GV Master ke aaj ke rows (snapshot) se wahi fields lo; warna galat number dikhane ke bajay chhupa do.
       let shown = liveState;
@@ -2316,6 +2330,9 @@ FF.pages = FF.pages || {};
           else bumpTo(gvTl, tl, { nm: tl, id: '' }, n, prev);
         }
       } catch { /* gv optional */ }
+      // 🔢 v3.125.898 — one number everywhere: the GV top-5 header uses the same live count as Today's tags
+      if (t > 0 || y > 0) { tot.gv.v = t; tot.gv.p = y; }
+      try { FF.homeLive = { key: tk, gv: t, at: Date.now() }; } catch { /* optional */ }
       try {
         let ffLook = new Map();
         try { (FF.smartQ && FF.smartQ._rows ? FF.smartQ._rows.ffRows() : []).forEach((x) => ffLook.set(String(x.id || '').toUpperCase(), x)); } catch { ffLook = new Map(); }
@@ -2349,7 +2366,7 @@ FF.pages = FF.pages || {};
       ui.stockAlerts = alerts;
       try { const sk = `ff_stk_snd_${tk}`; if (alerts.length && !localStorage.getItem(sk)) { localStorage.setItem(sk, '1'); if (FF.motion && FF.motion.chime) FF.motion.chime('alert'); } } catch { /* optional */ }
       const al = alerts[0];
-      const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>~${al.cov.toFixed(1)} din ka cover${alerts.length > 1 ? ` · +${alerts.length - 1} aur low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
+      const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>about ${al.cov.toFixed(1)} days of cover${alerts.length > 1 ? ` · ${alerts.length - 1} more low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
         <div class="hs-box hs-today"><div class="hs-today-l"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags · <b class="hs-gvonly">GV only</b> <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=gv&scope=day&date=${tk}`)}" data-kpi-title="Today’s GV tags" role="button" tabindex="0" title="List of today's GV tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b>${gvVsHtml(t, y, ySameOk ? ySame : null)}${msHtml(t)}<div class="hs-split"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div>
         ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), `Live from GV Master · today ${esc(dLab(TODAY()))} vs yesterday ${esc(dLab(yd))} (full day)`, { v: dLab(TODAY()), p: dLab(yd) }, tot.gv)}
@@ -2390,7 +2407,7 @@ FF.pages = FF.pages || {};
         let best = 0; const per = new Map(); const f30 = new Date(TODAY()); f30.setDate(f30.getDate() - 30); const k30 = dayKey(f30);
         for (const r of rows) { if (r.key && r.key < tk && r.key >= k30) per.set(r.key, (per.get(r.key) || 0) + (Number(r.n) || 0)); }
         per.forEach((v) => { if (v > best) best = v; });
-        if (best > 50 && t > best) { const rk = `ff_rec_${tk}`; mount.querySelector('.hs-strip').insertAdjacentHTML('afterbegin', `<div class="hs-box hs-rec"><span class="hs-k">🎉 Record!</span><b>Aaj ka din best</b><small>30 din ka best ${U.fmt(best)} tha</small></div>`); if (!localStorage.getItem(rk)) { localStorage.setItem(rk, '1'); if (FF.motion && FF.motion.confetti) FF.motion.confetti(); if (FF.motion.chime) FF.motion.chime('win'); } }
+        if (best > 50 && t > best) { const rk = `ff_rec_${tk}`; mount.querySelector('.hs-strip').insertAdjacentHTML('afterbegin', `<div class="hs-box hs-rec"><span class="hs-k">🎉 Record!</span><b>Best day so far</b><small>Previous 30-day best was ${U.fmt(best)}</small></div>`); if (!localStorage.getItem(rk)) { localStorage.setItem(rk, '1'); if (FF.motion && FF.motion.confetti) FF.motion.confetti(); if (FF.motion.chime) FF.motion.chime('win'); } }
       } catch { /* optional */ }
       const badge = U.$('#hm-stock-badge', root);
       if (badge) { badge.hidden = !alerts.length; badge.textContent = alerts.length ? `🔴 ${alerts.length} low` : ''; }
@@ -2597,7 +2614,7 @@ FF.pages = FF.pages || {};
         cached: !!liveFromFeed.cached,
         stale: !!liveFromFeed.stale,
         error: '',
-        source: 'feed', liveToday: true, highest: null
+        source: 'feed', liveToday: true, highest: (liveState && liveState.highest) || null   // keep the class-wise highest once GV Master gave it
       };
       liveSaveLast(liveState);
       paintLive();
@@ -2665,7 +2682,7 @@ FF.pages = FF.pages || {};
         replacement: snap.replacement, chassis: snap.chassis, wrongVrn: snap.wrongVrn || 0,
         replacementBy: snap.replacementBy, chassisBy: snap.chassisBy, wrongVrnBy: snap.wrongVrnBy, highest: gvTodayHighest(snap.rows),
         error: '', stale: false, source: 'master', liveToday: true
-      } : { ...liveState, error: '', liveToday: true };
+      } : { ...liveState, error: '', liveToday: true, highest: (snap.rows && snap.rows.length ? gvTodayHighest(snap.rows) : liveState.highest) || null };   // ✅ v3.125.898 — fill Today Highest Issued even when the quick feed total is ahead
       if (useSnap) liveSaveLast(liveState);
       if (ui.ready) {
         // Rebase on the current stream: refreshes must not reuse the initial render snapshot.

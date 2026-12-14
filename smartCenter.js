@@ -178,7 +178,7 @@ window.FF = window.FF || {};
       const chn = x.ch === 'gv' ? '🟩 GV' : '🟦 FF';
       return `<a class="sc-al" href="${href}" title="${esc(x.name)} · Open in Master Search">
         <span class="ic">${x.kind === 'tl' ? '🏬' : '🧑‍💼'}</span>
-        <div><b>${x.kind === 'tl' ? 'TL ' : ''}${esc(x.name)}</b><p>${chn} · pichhle ${BASE} din avg ${x.baseAvg.toFixed(1)}/din → last ${RECENT} din ${x.recAvg.toFixed(1)}/din · ~${x.lost} tags kam${x.kind === 'agent' && x.tl ? ` · TL ${esc(x.tl)}` : ''}</p></div>
+        <div><b>${x.kind === 'tl' ? 'TL ' : ''}${esc(x.name)}</b><p>${chn} · last ${BASE} days avg ${x.baseAvg.toFixed(1)} per day → last ${RECENT} days ${x.recAvg.toFixed(1)} per day · about ${x.lost} tags fewer${x.kind === 'agent' && x.tl ? ` · TL ${esc(x.tl)}` : ''}</p></div>
         <span class="pc">▼ ${x.drop}%</span></a>`;
     };
     return `<div class="sc-alerts${collapsed ? ' collapsed' : ''}"><div class="sc-alerts-h" data-sc-toggle title="Collapse / expand"><span class="sc-dot"></span>Sudden drop · ${list.length} ${list.length === 1 ? 'alert' : 'alerts'} <small style="font-weight:600;color:#64748b">Direct agents + TLs</small><span class="chev">▾</span></div><div class="sc-alerts-body">${top.map(row).join('')}${list.length > top.length ? `<div class="sc-more">+ ${list.length - top.length} and — see in Anomaly Detective / Performance</div>` : ''}</div></div>`;
@@ -188,6 +188,17 @@ window.FF = window.FF || {};
     return `<div class="sc-wrap"><div class="sc-head"><b>🧠 Smart Notification Center</b><small>${esc(note || '')}</small></div>${dispHtml}${alerts}</div>`;
   }
 
+  // ⏳ v3.125.898 — skeleton while loading; after 20 s a calm "Taking longer than usual · Retry" instead of an endless "loading…"
+  const SKEL = '<div class="sc-chip sc-loading"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="ux-sk" aria-hidden="true"><i></i><i></i><i></i></span></div></div>';
+  function slowHint(el, my) {
+    const t = setTimeout(() => {
+      if (my !== seq) return;
+      const tgt = el.isConnected ? el : homeEl(); if (!tgt) return;
+      const box = tgt.querySelector('.sc-loading .sc-seg'); if (!box) return;
+      box.innerHTML = '<span class="dim small">Taking longer than usual</span> <button type="button" class="btn small" data-sc-retry>↻ Retry</button>';
+    }, 20e3);
+    if (t && t.unref) t.unref();
+  }
   const bound = new WeakSet();
   let cache = null;   // {at, html} — Home baar-baar paint kare to dobara calculate nahi
   let lastHtml = '';  // last good paint — Home repaint hone par turant dikhta hai (kabhi khaali nahi)
@@ -201,6 +212,7 @@ window.FF = window.FF || {};
     if (!bound.has(el)) {
       bound.add(el);
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-sc-retry]')) { cache = null; retries = 0; mount(el.isConnected ? el : homeEl()); return; }
         const h = e.target.closest('[data-sc-toggle]'); if (!h) return;
         const box = h.closest('.sc-alerts'); const c = box.classList.toggle('collapsed');
         try { localStorage.setItem('ff_sc_alerts_collapsed', c ? '1' : '0'); } catch { /* ignore */ }
@@ -209,7 +221,8 @@ window.FF = window.FF || {};
     }
     const my = ++seq;
     if (cache && Date.now() - cache.at < 60e3) { el.innerHTML = cache.html; payMount(el); cmpMount(el); return; }
-    el.innerHTML = lastHtml || shell('<div class="sc-chip"><div class="sc-chip-t">🎯 Dispatch priority</div><div class="sc-seg"><span class="dim small">loading…</span></div></div>', '', 'loading data…');
+    el.innerHTML = lastHtml || shell(SKEL, '', 'Loading…');
+    if (!lastHtml) slowHint(el, my);
     if (lastHtml) { payMount(el); cmpMount(el); }
     let html = '';
     try {
@@ -264,12 +277,12 @@ window.FF = window.FF || {};
     const st = d.stats || {}, ev = d.events || [];
     const pill = (cls, n, label) => `<span class="sc-cmp-p ${cls}"><b>${U.fmt(n)}</b> ${label}</span>`;
     const pills = [pill('new', st.newToday || 0, 'new today'), pill('pend', st.pending || 0, `pending${st.pendingGv ? ` (GV ${st.pendingGv})` : ''}`), st.breach ? pill('bad', st.breach, 'TAT cross') : '',
-      st.dedToday ? `<span class="sc-cmp-p ded"><b>${U.fmt(st.dedToday)}</b> bank deduct aaj · ₹${U.fmt(Math.round(st.dedAmt || 0))}</span>` : '', st.mailBad ? pill('bad', st.mailBad, 'mail fail') : ''].filter(Boolean).join('');
+      st.dedToday ? `<span class="sc-cmp-p ded"><b>${U.fmt(st.dedToday)}</b> bank deductions today · ₹${U.fmt(Math.round(st.dedAmt || 0))}</span>` : '', st.mailBad ? pill('bad', st.mailBad, 'mail fail') : ''].filter(Boolean).join('');
     const row = (e) => {
       const who = `${esc(e.agent || 'Agent ?')}${e.tl ? ` <small class="dim">· TL ${esc(e.tl)}</small>` : ''}`;
       const ch = e.gv ? '🟩 GV' : '🟦 FF';
       const line = e.t === 'deduct'
-        ? `Bank ne <b>₹${U.fmt(Math.round(e.amount || 0))}</b> kaat liya${e.note ? ` · ${esc(e.note)}` : ''}`
+        ? `Bank deducted <b>₹${U.fmt(Math.round(e.amount || 0))}</b>${e.note ? ` · ${esc(e.note)}` : ''}`
         : `A new complaint arrived${e.vrn ? ` · ${esc(e.vrn)}` : ''}${e.desc ? ` · ${esc(e.desc)}` : ''}`;
       return `<a class="sc-ce" href="#/complaints" title="Open Agents Complaints Summary"><span class="ic">${e.t === 'deduct' ? '💸' : '🆕'}</span>
         <div><b>${who}</b> <span class="sc-st ${stCls(e.status)}">${esc(e.status)}</span><p>${ch} · Case ${esc(e.caseNo)} · ${line}</p></div>
@@ -278,8 +291,8 @@ window.FF = window.FF || {};
     // v3.125.502 — Home par sirf 2 complaints; remaining arrow (▾) dabane par khulti hain (khula/band yaad rehta hai)
     const FIRST = 2, shown = ev.slice(0, FIRST), rest = ev.slice(FIRST, 12);
     if (!cmpToggleBound) { cmpToggleBound = true; document.addEventListener('toggle', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('sc-cmp-fold')) cmpOpen = !!t.open; }, true); }
-    const body = shown.length ? `<div class="sc-cmp-l">${shown.map(row).join('')}${rest.length ? `<details class="sc-cmp-fold"${cmpOpen ? ' open' : ''}><summary><span class="ar">▾</span> ${rest.length} aur complaints${ev.length > 12 ? ` (kul ${ev.length})` : ''}</summary><div class="sc-cmp-fold-in">${rest.map(row).join('')}<a class="sc-cmp-more" href="#/complaints">poori list ›</a></div></details>` : `<a class="sc-cmp-more" href="#/complaints">poori list ›</a>`}</div>` : '<div class="sc-cmp-empty">No new complaint or bank deduction in the last 48 hours.</div>';
-    return `<div class="sc-cmp"><div class="sc-cmp-h"><span class="t">📨 Complaints <small>${d.ready ? 'live' : 'loading from Gmail…'}${d.error ? ' · ⚠️ ' + esc(String(d.error).slice(0, 60)) : ''}</small></span>${pills}</div>${body}</div>`;
+    const body = shown.length ? `<div class="sc-cmp-l">${shown.map(row).join('')}${rest.length ? `<details class="sc-cmp-fold"${cmpOpen ? ' open' : ''}><summary><span class="ar">▾</span> ${rest.length} more complaints${ev.length > 12 ? ` (${ev.length} in all)` : ''}</summary><div class="sc-cmp-fold-in">${rest.map(row).join('')}<a class="sc-cmp-more" href="#/complaints">full list ›</a></div></details>` : `<a class="sc-cmp-more" href="#/complaints">full list ›</a>`}</div>` : (d.ready ? '<div class="sc-cmp-empty">No new complaint or bank deduction in the last 48 hours.</div>' : '<div class="sc-cmp-empty"><span class="ux-sk" aria-hidden="true"><i></i><i></i></span><span class="dim small">Checking Gmail for new complaints…</span></div>');
+    return `<div class="sc-cmp"><div class="sc-cmp-h"><span class="t">📨 Complaints <small>${d.ready ? 'live' : 'checking…'}${d.error ? ' · could not refresh, showing the last data' : ''}</small></span>${pills}</div>${body}</div>`;
   }
   function cmpAnnounce(d) {
     try {

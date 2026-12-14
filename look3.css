@@ -135,3 +135,6 @@ html.ff-look3.mobile-ui body table.l3-cards tbody td[data-label=""]::before { di
 html.ff-look3.mobile-ui body table.l3-cards td.l3-bar { background-size: 0 0 !important; }
 html.ff-look3.mobile-ui body .table-wrap:has(> table.l3-cards), html.ff-look3.mobile-ui body .table-wrap:has(table.l3-cards) { border: 0 !important; box-shadow: none !important; background: transparent !important; overflow: visible !important; }
 @media print { html.ff-look3 body table thead th { position: static; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* v3.125.898 — each page shows once in the sidebar: pinned pages are hidden from their group */
+html.ff-look3 body .sidebar .nav-group-body .nav-item.l3-in-pins, html.ff-look3 .l3-empty-group { display: none !important; }
