@@ -370,7 +370,7 @@
       const m = monthStats(); if (!m || !m.all.total) return null;
       const share = Math.round((m.ff.total / m.all.total) * 100);
       const lead = m.ff.total >= m.gv.total ? 'ff' : 'gv';
-      return { key: 'ffvsgv', mood: 'excited', icon: '⚔️', title: 'First Forward vs GV Partner', head: `${chName(lead)} aage · FF ${share}% / GV ${100 - share}%`, view: 'list',
+      return { key: 'ffvsgv', mood: 'excited', icon: '⚔️', title: 'First Forward vs GV Partner', head: `${chName(lead)} ahead · FF ${share}% / GV ${100 - share}%`, view: 'list',
         rows: [['Total', 'total'], ['VC4', 'vc4'], ['VC20', 'vc20'], ['VC5+', 'vc5']].map(([n, k]) => ({ name: n, sub: `FF ${fmt(m.ff[k])}  vs  GV ${fmt(m.gv[k])}`, val: m.ff[k] >= m.gv[k] ? 'FF 🏆' : 'GV 🏆', tone: 'chip' }))
           .concat([{ name: 'Run-rate', sub: `FF ${r1(m.ff.rate.total)}/day vs GV ${r1(m.gv.rate.total)}/day`, val: m.ff.rate.total >= m.gv.rate.total ? 'FF 🏆' : 'GV 🏆', tone: 'chip' }]),
         say: `मुक़ाबला! इस महीने फ़र्स्ट फ़ॉरवर्ड के ${fmt(m.ff.total)} टैग्स और जी वी पार्टनर के ${fmt(m.gv.total)}। अभी ${chSay(lead)} आगे है।`, q: '' };
@@ -443,7 +443,7 @@
       if (!out.length) return null;
       out.sort((a, b) => b.n - a.n);
       const r = out[0];
-      return { key: `first:${out.map((x) => x.name).join(',')}`, mood: 'happy', cls: 'greet', icon: '🎈', title: 'Naye agent ka pehla tag!', head: `${r.name} ne ${dLbl(r.f)} ko shuruaat ki`, view: 'list',
+      return { key: `first:${out.map((x) => x.name).join(',')}`, mood: 'happy', cls: 'greet', icon: '🎈', title: 'New agent\'s first tag!', head: `${r.name} started on ${dLbl(r.f)}`, view: 'list',
         rows: out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'First Forward' : 'GV Partner'} · pehla tag ${dLbl(x.f)}`, val: fmt(x.n), tone: 'up' })),
         say: `स्वागत है! ${nm(r.name)} ने ${dSay(r.f)} को अपना पहला टैग किया, अब तक ${fmt(r.n)} टैग्स।${out[1] ? ` और ${out.length - 1} नए एजेंट भी शुरू हुए हैं।` : ''}`, q: '' };
     },
@@ -494,7 +494,7 @@
       const ag = [...m.all.agents.values()].filter((a) => a.rep >= 5 && a.total >= 10 && a.rep / a.total > Math.max(0.15, avg * 2)).sort((a, b) => b.rep - a.rep);
       if (!ag.length) return null;
       const r = ag[0];
-      return { key: 'rephigh', mood: 'alert', icon: '🔁', title: 'Replacement zyada', head: `${r.name}: ${fmt(r.rep)} replacement (${Math.round((r.rep / r.total) * 100)}%)`, view: 'list',
+      return { key: 'rephigh', mood: 'alert', icon: '🔁', title: 'High replacements', head: `${r.name}: ${fmt(r.rep)} replacement (${Math.round((r.rep / r.total) * 100)}%)`, view: 'list',
         rows: ag.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · of ${fmt(x.total)} · site avg ${Math.round(avg * 100)}%`, val: `${Math.round((x.rep / x.total) * 100)}%`, tone: 'warn' })),
         say: `${nm(r.name)} के ${fmt(r.total)} टैग्स में से ${fmt(r.rep)} रिप्लेसमेंट हैं, जो साइट के एवरेज से बहुत ज़्यादा है। एक बार चेक कर लो।`, q: '' };
     },
@@ -558,7 +558,7 @@
       }
       if (out.length < 1) return null;
       out.sort((a, b) => b.n - a.n);
-      return { key: `oneday:${out.length}:${S.last}`, mood: 'curious', icon: '1️⃣', title: 'Ek din aaye, phir gayab', head: `${out.length} agents worked only one day this month`, view: 'list',
+      return { key: `oneday:${out.length}:${S.last}`, mood: 'curious', icon: '1️⃣', title: 'Worked one day, then stopped', head: `${out.length} agents worked only one day this month`, view: 'list',
         rows: out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · only on ${dLbl(x.d)}`, val: fmt(x.n), tone: 'warn' })),
         say: `${out.length} एजेंट्स ने इस महीने सिर्फ़ एक दिन काम किया और फिर ग़ायब हो गए। जैसे ${nm(out[0].name)}, सिर्फ़ ${dSay(out[0].d)} को। इनसे बात कर लो।`, q: '' };
     },
@@ -683,7 +683,7 @@
       if (ina && ina.rows.length) reasons.push({ name: 'Inactive agents', sub: '', val: fmt(ina.rows.length), tone: 'down' });
       if (kl.length) reasons.push({ name: 'Low KYC', sub: '', val: fmt(kl.length), tone: 'down' });
       const mood = d >= 10 ? 'excited' : d >= -5 ? 'happy' : d >= -20 ? 'sad' : 'sleepy';
-      const face = { excited: '🤩 Bahut khush', happy: '😊 Khush', sad: '😟 Thoda udaas', sleepy: '😢 Udaas' }[mood];
+      const face = { excited: '🤩 Very happy', happy: '😊 Happy', sad: '😟 A bit sad', sleepy: '😢 Sad' }[mood];
       return { key: `rmood:${S.last}:${mood}`, mood, icon: '🤖', title: `My mood today: ${face}`, head: d >= 0 ? `Because ${dLbl(S.last)} had ${d}% more tags than average!` : `Because ${dLbl(S.last)} had ${Math.abs(d)}% fewer tags than average`, view: 'list', rows: reasons.slice(0, 5),
         say: d >= 0 ? `आज मेरा मूड बहुत अच्छा है, क्योंकि ${dSay(S.last)} को एवरेज से ${d} प्रतिशत ज़्यादा टैग्स हुए!` : `आज मैं थोड़ा उदास हूँ, क्योंकि ${dSay(S.last)} को एवरेज से ${Math.abs(d)} प्रतिशत कम टैग्स हुए। चलो आज ज़्यादा करते हैं!`, q: '' };
     }
