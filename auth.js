@@ -161,12 +161,18 @@ window.FF = window.FF || {};
     if (!el) { el = U.h('<div id="auth-screen" class="auth-screen pro"></div>'); document.body.appendChild(el); }
     el.className = 'auth-screen pro' + (/class="lg-shell/.test(html) ? ' lg-on' : '');
     el.innerHTML = html;
-    el.hidden = false;
+    el.hidden = false; el.style.display = '';
     if (typeof window.__FF_FINISH_BOOT === 'function') window.__FF_FINISH_BOOT(); else { const boot = U.$('#app-boot'); if (boot) boot.remove(); }
     document.body.classList.add('auth-open');
     return el;
   }
-  function hideScreen() { const el = U.$('#auth-screen'); if (el) el.hidden = true; document.body.classList.remove('auth-open'); }
+  // v3.125.889 — also drop lg-on and empty the screen: login.css gives #auth-screen.lg-on display: block !important,
+  //   which beat [hidden], so after a good sign-in the login form stayed on top of Home until a refresh.
+  function hideScreen() {
+    const el = U.$('#auth-screen');
+    if (el) { el.hidden = true; el.classList.remove('lg-on'); el.style.display = 'none'; el.innerHTML = ''; }
+    document.body.classList.remove('auth-open');
+  }
   const logoHtml = (size) => (FF.config.logo
     ? `<img class="auth-logo ${size || ''}" src="${esc(FF.config.logo)}" alt="">`
     : `<div class="auth-logo mono-logo ${size || ''}">${esc((FF.config.brand || 'FF').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())}</div>`);
