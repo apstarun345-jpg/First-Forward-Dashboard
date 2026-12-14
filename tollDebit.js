@@ -143,13 +143,13 @@
     const chipC = (k) => `<span class="td-chip" style="background:${colorOf(k, colIdx(k))}">${esc(k)}</span>`;
     root.innerHTML = `
       <section class="card">
-        <div class="card-head"><div><h3>🛣 Toll Debit — ${esc(mName)}</h3><span class="dim small">Source: "${esc(TAB)}" tab · IDFC "EToll 2.0 – All Transactions Report" · class: <b>${esc(M.basis)} wise</b> · ${M.days.length} din ka data${lastLbl ? ` · aakhri din ${esc(lastLbl)} (ek din peeche)` : ''}</span></div>
+        <div class="card-head"><div><h3>🛣 Toll Debit — ${esc(mName)}</h3><span class="dim small">Source: "${esc(TAB)}" tab · IDFC "EToll 2.0 – All Transactions Report" · class: <b>${esc(M.basis)} wise</b> · ${M.days.length} days of data${lastLbl ? ` · last day ${esc(lastLbl)} (one day behind)` : ''}</span></div>
           <div class="card-actions"><button type="button" class="btn small" data-td="csv">⬇ CSV</button> <button type="button" class="btn small" data-td="refresh">↻ Refresh</button></div></div>
         <div class="kpi-grid">
           ${kpi('g1', '💸', 'Total toll debit', rsShort(M.amt), `${rs(M.amt)} · ${M.days.length} din`)}
           ${kpi('g3', '🧾', 'Transactions', fmt(M.txn), `avg ${M.txn ? rs(M.amt / M.txn) : '—'} / txn`)}
           ${kpi('g5', '⚡', `Run-rate (${esc(lastLbl.split(' · ')[0] || '')} tak)`, `${rsShort(M.avgAmt)}<small>/din</small>`, `${fmt(Math.round(M.avgTxn))} txn/din · ${nd} din ke data se`)}
-          ${kpi('g4', '🎯', `${esc(mName.split(' ')[0])} ka andaaza`, rsShort(expAmt), `${fmt(Math.round(expTxn))} txn · run-rate × ${dim} din`)}
+          ${kpi('g4', '🎯', `${esc(mName.split(' ')[0])} forecast`, rsShort(expAmt), `${fmt(Math.round(expTxn))} txn · run-rate × ${dim} days`)}
           ${kpi('g8', '📅', `Aakhri din · ${esc(lastLbl)}`, M.last ? rsShort(M.last.amt) : '—', M.last ? `${fmt(M.last.txn)} txn${dPct != null ? ` · pichhle din se ${dPct >= 0 ? '▲' : '▼'} ${Math.abs(dPct)}%` : ''}` : '')}
           ${kpi('g2', '🏆', 'Sabse bada din', M.best ? rsShort(M.best.amt) : '—', M.best ? `${esc(dLabel(M.best.date))} · ${fmt(M.best.txn)} txn` : '')}
           ${kpi('g6', '🚗', 'Class with the most txns', topTxn ? esc(topTxn.k) : '—', topTxn ? `${fmt(topTxn.n)} txn · ${(topTxn.n / Math.max(1, M.txn) * 100).toFixed(1)}% · ${rsShort(topTxn.amt)}` : '')}

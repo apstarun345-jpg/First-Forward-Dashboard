@@ -212,7 +212,7 @@ FF.pages = FF.pages || {};
         ${switchRow('master', 'Notifications ON / OFF', on ? 'ON — app ke andar toast + phone / desktop ke notification panel par alert (app band ho tab bhi)' : 'OFF — koi alert nahi aayega (list bell me padh sakte ho)', on)}
         ${switchRow('sound', '🔊 Sound / vibration', 'Alert ke saath short beep + mobile vibration', prefs.sound !== false, !on)}
         ${switchRow('voice', '🔊 Alert voice — app band ho tab bhi', 'Alert ki ek line phone/desktop par boli jaati hai — app khula ho to turant, band tha to dobara khulte hi (12 ghante tak catch-up). OFF karo to sirf beep / vibration.', prefs.voice !== false, !on)}
-        ${switchRow('monthly', '📅 Monthly report', 'Every month ki 1–5 tarikh ko pichhle months ka FF vs GV compare', prefs.monthly !== false, !on)}
+        ${switchRow('monthly', '📅 Monthly report', 'On the 1st to 5th of every month, an FF vs GV comparison of the previous month', prefs.monthly !== false, !on)}
       </div>
       <div class="btn-row" style="margin:2px 0 8px"><button type="button" class="btn small" id="voice-closed-test">🔊 Closed-app voice test</button><span class="dim small">When the app is fully closed and the phone is locked — at that time <b>text + sound + vibration</b> it appears in the OS panel instantly (voice does not run in the service worker); the spoken line is heard as soon as the app is opened again. On Android, the OS panel alerts can also be read out using a “notification read aloud” app.</span></div>
       <div class="notify-tone-row" style="display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:10px 0">

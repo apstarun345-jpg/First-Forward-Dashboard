@@ -8,7 +8,7 @@ window.FF = window.FF || {};
     if (!FF.auth || !FF.auth.isAdmin || !FF.auth.isAdmin()) { root.innerHTML = '<div class="card"><div class="card-body">Admin only.</div></div>'; return; }
     const sw = [['--brand', 'Brand'], ['--brand-2', 'Brand 2'], ['--ds-ok', 'OK'], ['--ds-warn', 'Warn'], ['--ds-bad', 'Bad'], ['--ds-info', 'Info']].map(([v, n]) => `<div class="sg-sw" style="background:var(${v})">${n}<br>${v}</div>`).join('');
     const icons = (FF.icons ? FF.icons.names : []).map((n) => `<div class="sg-ico">${FF.icons.get(n, 24)}${n}</div>`).join('');
-    root.innerHTML = `<div class="page-head"><h1 class="ds-h1">🧱 Style guide</h1><p class="sub">Tokens, components, states, motion — design system ka reference.</p></div>
+    root.innerHTML = `<div class="page-head"><h1 class="ds-h1">🧱 Style guide</h1><p class="sub">Tokens, components, states, motion — the design system reference.</p></div>
       ${sec('Colors', `<div class="sg-grid">${sw}</div>`)}
       ${sec('Typography scale', '<div class="ds-h1">H1 — 32 / 800</div><div class="ds-h2">H2 — 24 / 800</div><div class="ds-h3">H3 — 18 / 700</div><div class="ds-body">Body — 14 / 1.5 · 1,23,456 tabular numbers</div><div class="ds-small">Small — 12.5</div><div class="ds-cap">Caption</div>')}
       ${sec('Buttons & states', '<div class="sg-row"><button class="btn primary">Primary</button><button class="btn">Default</button><button class="btn small">Small</button><button class="btn" disabled>Disabled</button><button class="btn is-loading">Loading</button><button class="btn" id="sg-copy">📋 Copy</button></div>')}

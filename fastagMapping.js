@@ -120,7 +120,7 @@ window.FF = window.FF || {};
     if (isMap) {
       parts.push('<div class="fm-prog-big">' + (active ? '<span class="fm-prog-live"></span>' : '') + '<span class="t">' + esc(prog.title || 'Mapping') + '</span>' +
         '<span class="n"><b>' + num(prog.done) + '</b> / ' + num(prog.total) + '</span><span class="pc">' + percent + '%</span>' +
-        (active && track.id ? '<button type="button" class="fm-stop" id="fm-stop" title="Mapping roko">⏹ Roko</button>' : '') + '</div>');
+        (active && track.id ? '<button type="button" class="fm-stop" id="fm-stop" title="Stop mapping">⏹ Stop</button>' : '') + '</div>');
     } else {
       parts.push('<div class="fm-prog-head">' + (active ? '<span class="fm-prog-live"></span>' : '') + '<b>' + esc(prog.title || 'Progress') + '</b>' +
         '<span class="fm-prog-pill">' + esc(prog.done + (prog.total ? ' / ' + prog.total : '')) + ' rows</span>' +
@@ -1318,7 +1318,7 @@ window.FF = window.FF || {};
     if (track.id && !mounted) {
       const p = prog, pct = pctOf(p.done, p.total);
       el.className = 'fm-pill run'; el.hidden = false;
-      el.innerHTML = '<div class="fm-pill-top"><span class="fm-prog-live"></span><b>🔗 Mapping in progress</b><span class="fm-pill-pct">' + pct + '%</span><button type="button" id="fm-pill-stop" title="Roko">⏹</button></div>' +
+      el.innerHTML = '<div class="fm-pill-top"><span class="fm-prog-live"></span><b>🔗 Mapping in progress</b><span class="fm-pill-pct">' + pct + '%</span><button type="button" id="fm-pill-stop" title="Stop">⏹</button></div>' +
         '<div class="fm-prog-track fm-prog-track2"><i class="g" style="width:' + pctOf(p.ok, p.total) + '%"></i><i class="r" style="width:' + pctOf(p.failed, p.total) + '%"></i></div>' +
         '<div class="fm-pill-nums"><span>' + num(p.done) + ' / ' + num(p.total) + '</span><span class="ok">✅ ' + num(p.ok) + '</span><span class="bad">❌ ' + num(p.failed) + '</span><span class="tap">Press to view ›</span></div>';
     } else if (!track.id && done && !mounted) {
@@ -1470,14 +1470,14 @@ window.FF = window.FF || {};
     }
     state.busy = false;
     if (!items.length) {
-      progressEnd('No new row to map was found in the sheet' + (skippedDone ? ' (' + skippedDone + ' row already "' + doneText + '" hain)' : '') + (invalid ? ' · ' + invalid + ' row me barcode/Agent ID blank' : '') + '.');
-      setStatus('No new row to map was found in the sheet' + (skippedDone ? ' (' + skippedDone + ' row already "' + doneText + '" hain)' : '') + (invalid ? ' · ' + invalid + ' row me barcode/Agent ID blank' : '') + '.', 'warn');
+      progressEnd('No new row to map was found in the sheet' + (skippedDone ? ' (' + skippedDone + ' rows already "' + doneText + '")' : '') + (invalid ? ' · ' + invalid + ' rows with blank barcode/Agent ID' : '') + '.');
+      setStatus('No new row to map was found in the sheet' + (skippedDone ? ' (' + skippedDone + ' rows already "' + doneText + '")' : '') + (invalid ? ' · ' + invalid + ' rows with blank barcode/Agent ID' : '') + '.', 'warn');
       return;
     }
     if (items.length > MAX_INPUTS) { setStatus('Ek baar me maximum ' + MAX_INPUTS + ' sheet rows. Change the start row and run the rest separately (now ' + items.length + ' mili).', 'warn'); return; }
     state.sheetCtx = { link, tab, colDone, doneText, marked: new Set(), auto: !!auto };
     state.items.push.apply(state.items, items);
-    const note = items.length + ' sheet rows queue me' + (skippedDone ? ' · ' + skippedDone + ' skip already done' : '') + (invalid ? ' · ' + invalid + ' invalid skip' : '') + '.';
+    const note = items.length + ' sheet rows queued' + (skippedDone ? ' · ' + skippedDone + ' skip already done' : '') + (invalid ? ' · ' + invalid + ' invalid skip' : '') + '.';
     progressSet({ total: items.length, detail: note + ' StockDataa lookup in progress…' });
     setStatus(note + ' StockDataa lookup in progress…', 'info');
     const ok = await lookup();

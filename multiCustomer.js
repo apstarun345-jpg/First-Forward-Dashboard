@@ -168,7 +168,7 @@ FF.pages = FF.pages || {};
   function render(root) {
     state.root = root; state.shown = PAGE;
     root.innerHTML = `<div class="page mc-page"><div class="page-head"><div><h1>👥 Multiple Customer ID</h1>
-      <p class="sub">EIR ke <b>LEGACY_CUSTOMER_ID</b> jinke <b>2+ tags</b> — month-wise count, issuing agent (EIR, or from GV Master by Tag ID / VRN), channel. Click a header = sort.</p></div></div>
+      <p class="sub">EIR <b>LEGACY_CUSTOMER_ID</b>s with <b>2+ tags</b> — month-wise count, issuing agent (EIR, or from GV Master by Tag ID / VRN), channel. Click a header = sort.</p></div></div>
       <div data-mc-body></div></div>`;
     paint();
     root.addEventListener('input', (e) => {

@@ -14,7 +14,7 @@
 .cmp-tile.cmp-me { background: linear-gradient(135deg, #10b981, #059669); }
 .cmp-tile.cmp-bank { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
 .cmp-tile.cmp-team { background: linear-gradient(135deg, #0d9488, #0d9488); }
-.cmp-tile.cmp-tat { background: linear-gradient(135deg, #e11d48, #9f1239); }
+.cmp-tile.cmp-tat { background: linear-gradient(135deg, #e11d48, #9f1225); }
 .cmp-frow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin-bottom: 8px; }
 .cmp-frow label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: #475569; }
 .cmp-frow .input { min-width: 150px; }

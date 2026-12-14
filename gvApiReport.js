@@ -356,6 +356,9 @@ FF.pages = FF.pages || {};
         for (let a = 0; a < 3 && !d; a++) {   // poora chunk fail (timeout / 502) ho to bhi 3 baar
           if (a) await new Promise((r) => setTimeout(r, 2500 * a));
           try { d = await FF.auth.api(`/api/gv-api-report?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`); if (!d || d.ok === false) { lastErr = new Error((d && d.error) || 'GV API report did not load'); d = null; } } catch (err) { lastErr = err; }
+          // v3.125.887 — a 4xx answer (not set up / not allowed / bad range) will not change on a retry: show it at once.
+          const st4 = Number(lastErr && lastErr.status) || 0;
+          if (!d && st4 >= 400 && st4 < 500 && st4 !== 408 && st4 !== 429) break;
         }
         if (!d) throw lastErr || new Error('GV API report did not load');
         mergeRows(rows, seen, d.rows || []);
@@ -397,7 +400,7 @@ FF.pages = FF.pages || {};
     const found = new Set(), rows = [], seen = new Set(), errors = [];
     const q = encodeURIComponent(tokens.slice(0, 200).join(','));
     let scanned = 0, to = today(), hitDay = '';
-    const prog = () => { out.innerHTML = U.spinner(`Searching in the API… ${scanned}/${days} din peeche · ${found.size}/${tokens.length} mile`) + '<div style="text-align:center;margin-top:6px"><button class="btn small" data-gar="stop">⏹ Roko</button></div>'; };
+    const prog = () => { out.innerHTML = U.spinner(`Searching in the API… ${scanned}/${days} days back · ${found.size}/${tokens.length} found`) + '<div style="text-align:center;margin-top:6px"><button class="btn small" data-gar="stop">⏹ Roko</button></div>'; };
     prog();
     try {
       while (scanned < days && !st.abort && found.size < tokens.length) {
@@ -436,8 +439,8 @@ FF.pages = FF.pages || {};
   async function render(root) {
     css();
     if (!st.from) { st.from = today(); st.to = today(); }
-    root.innerHTML = `<div class="page-head"><div><h1>🛰️ GV API Report</h1><p class="sub">GV ki direct API se · date range · agent/TL filter · VRN / tag / barcode multi-search · commission class-wise</p></div>
-      <div class="head-actions">${FF.auth.can('export') ? '<button class="btn" data-gar="csv">⬇ CSV (is tab ka)</button><button class="btn" data-gar="pdf">📄 PDF</button>' : ''}<button class="btn" data-gar="clear">✖ Filters clear</button><button class="btn primary" data-gar="load">↻ API se load</button></div></div>
+    root.innerHTML = `<div class="page-head"><div><h1>🛰️ GV API Report</h1><p class="sub">From the GV API directly · date range · agent/TL filter · VRN / tag / barcode multi-search · commission class-wise</p></div>
+      <div class="head-actions">${FF.auth.can('export') ? '<button class="btn" data-gar="csv">⬇ CSV (this tab)</button><button class="btn" data-gar="pdf">📄 PDF</button>' : ''}<button class="btn" data-gar="clear">✖ Clear filters</button><button class="btn primary" data-gar="load">↻ Load from API</button></div></div>
       <div class="gar-filters">
         <div><label class="gar-lbl">From date</label><input class="input" type="date" id="gar-from" value="${esc(st.from)}"></div>
         <div><label class="gar-lbl">To date</label><input class="input" type="date" id="gar-to" value="${esc(st.to)}"></div>
@@ -450,9 +453,9 @@ FF.pages = FF.pages || {};
         <div><label class="gar-lbl">Commission status</label><select class="input" id="gar-cstatus" data-gar-f="cstatus"></select></div>
         <div><label class="gar-lbl">VRN check</label><select class="input" data-gar-f="vrn"><option value="">All</option><option value="wrong" ${st.f.vrn === 'wrong' ? 'selected' : ''}>Wrong VRN only</option><option value="chassis" ${st.f.vrn === 'chassis' ? 'selected' : ''}>Chassis only</option></select></div>
       </div>
-      <label class="gar-lbl">🔎 Multiple search — VRN · Tag ID · Barcode/SNO · Agent ID · Customer (ek ya bahut saare, space / comma / new line se alag)</label>
+      <label class="gar-lbl">🔎 Multiple search — VRN · Tag ID · Barcode/SNO · Agent ID · Customer (one or many, separated by space, comma or new line)</label>
       <textarea class="input gar-multi" data-gar-f="multi" placeholder="MH12AB1234&#10;34161FA820…&#10;barcode…">${esc(st.f.multi)}</textarea>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><button class="btn primary small" data-gar="search">🛰️ API se dhundo (date range se bahar bhi)</button><select class="input" id="gar-sdays" style="max-width:190px"><option value="30">peeche 30 din</option><option value="90">peeche 90 din</option><option value="180">peeche 180 din</option><option value="365" selected>peeche 365 din</option><option value="730">peeche 730 din</option></select><span class="dim small">Searches the API for the VRN/tag/barcode of the box day by day backwards, and stops as soon as all are found.</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><button class="btn primary small" data-gar="search">🛰️ Search the API (also outside the date range)</button><select class="input" id="gar-sdays" style="max-width:190px"><option value="30">last 30 days</option><option value="90">last 90 days</option><option value="180">last 180 days</option><option value="365" selected>last 365 days</option><option value="730">last 730 days</option></select><span class="dim small">Searches the API for the VRN/tag/barcode of the box day by day backwards, and stops as soon as all are found.</span></div>
       <div id="gar-out" style="margin-top:8px">${U.spinner('Data is loading from the GV API…')}</div>`;
     fillSelects(root);
     const redo = U.debounce ? U.debounce(() => { st.shown = PAGE; paint(root); }, 200) : () => { st.shown = PAGE; paint(root); };

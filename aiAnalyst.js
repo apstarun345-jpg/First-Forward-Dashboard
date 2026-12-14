@@ -404,7 +404,7 @@ FF.pages = FF.pages || {};
     const kpis = [
       ['k1', '📈', 'This month (projection)', fmt(tot((e) => e.proj)), `last month ${fmt(tot((e) => e.last))} · ${(() => { const g = pct(tot((e) => e.proj), tot((e) => e.last)); return g === null ? 'new' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(0) + '%'; })()}`],
       ['k2', '🟢', 'Growth', cnt('growth') + cnt('new'), 'TL / Direct growing'],
-      ['k3', '🟠', 'De-growth', cnt('degrowth'), '5% se 30% tak gire'],
+      ['k3', '🟠', 'De-growth', cnt('degrowth'), 'Down 5% to 30%'],
       ['k4', '🔴', 'High de-growth', cnt('high'), 'Down 30%+ (currently running)'],
       ['k7', '⏸️', 'Issuance band (0)', inactN, `this month ${cnt('inact1')} · 2 months ${cnt('inact2')} · 3 months ${cnt('inact3')}`],
       ['k5', '🕒', 'Inactive 7+ din', hasStockAll ? inactiveL.length : '—', hasStockAll ? 'poora group ruka hua' : 'current month only'],
@@ -449,7 +449,7 @@ FF.pages = FF.pages || {};
       C_NUM('cur', 'This month issuance', (e) => e.cur), { k: 'avg', h: 'Roz ka average', v: (e) => e.avg, c: (e) => e.avg.toFixed(1), cls: 'r' },
       { k: 'cover', h: 'Stock lasts how many days', v: (e) => (e.cover === Infinity ? 1e9 : e.cover), c: (e) => `<span class="ax-days ${e.cover >= 90 ? 'hot' : 'warm'}">${coverTxt(e.cover)}</span>`, cls: 'c' },
       { k: 'inact', h: 'Inactive', v: (e) => (e.inact === null ? -1 : e.inact), c: (e) => inactTxt(e.inact), cls: 'c' }];
-    const s4 = `<section class="ax-sec s-stock"><header><button type="button" class="ax-csvb" data-csv="s">⬇ CSV</button><h3>📦 Stock jyada · issuance kam</h3><p>Stock ${COVER_HIGH}+ din ka (roz ke average se) · kam se kam ${MIN_STOCK} tags of stock — has stock but no activity</p></header>${hasStockAll ? tableHtml('s', sCols, stockL, ui.t.s, null, 15) : '<div class="ax-note">Stock data did not load.</div>'}</section>`;
+    const s4 = `<section class="ax-sec s-stock"><header><button type="button" class="ax-csvb" data-csv="s">⬇ CSV</button><h3>📦 High stock · low issuance</h3><p>Stock for ${COVER_HIGH}+ days (at the daily average) · at least ${MIN_STOCK} tags of stock — has stock but no activity</p></header>${hasStockAll ? tableHtml('s', sCols, stockL, ui.t.s, null, 15) : '<div class="ax-note">Stock data did not load.</div>'}</section>`;
     // 5) Weekday pattern — kis din kitne tags (roz ka average, pichhle ~3 months)
     const wL = act.filter((e) => e.wd.some((x) => x > 0));
     const tAvg = WD.map(([d]) => wL.reduce((t, e) => t + wdAvg(e, d), 0));
@@ -528,11 +528,11 @@ FF.pages = FF.pages || {};
         <div class="ax-seg" id="ax-ch">${[['all', '🌐 GV + FF'], ['gv', '🟩 GV Partner'], ['ff', '🟦 First Forward']].map(([k, l]) => `<button type="button" data-ch="${k}">${l}</button>`).join('')}</div>
         <div class="ax-seg" id="ax-seg">${[['all', '👥🧍 TL + Direct'], ['tl', '👥 TL only'], ['direct', '🧍 Direct only']].map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join('')}</div>
         <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 TL / agent ka naam…">
-        <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))} tak</span>
+        <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))}</span>
       </div>
       <div class="ax-tabs">${[['overview', 'Overview'], ['growth', 'Growth'], ['quality', 'Quality'], ['inactive', 'Inactive'], ['stock', 'Stock'], ['weekday', 'Weekday']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}</div>
       <div id="ax-main"></div>
-      <p class="foot-note">Projection = ab tak ÷ din × months ke din. Growth ≥ +5%, Stable −5% se +5%, De-growth −5% se −30%, High de-growth −30% se neeche (ya this month 0). TL ka number = TL + uski poori team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
+      <p class="foot-note">Projection = so far ÷ days elapsed × days in month. Growth ≥ +5%, Stable −5% to +5%, De-growth −5% to −30%, High de-growth below −30% (or 0 this month). A TL's number = the TL + their whole team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
     let cur = null;
     const draw = () => {
       saveUi(ui);

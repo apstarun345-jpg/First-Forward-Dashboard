@@ -13,7 +13,7 @@ test('Robot update cards open the complete scrollable list with CSV', () => {
   assert.match(mascot, /FF\.smartQ\.open\(query, 'all'\)/);
   assert.match(mascot, /data-rf-full=/);
   assert.match(mascot, /data-rf-list=/);
-  assert.match(mascot, /Puri list · CSV/);
+  assert.match(mascot, /Full list · CSV/);
   // SmartQ's all mode is the one used by the hand-off and has CSV download support.
   assert.match(smartQ, /n === 'all' \|\| n === 0 \|\| n === Infinity/);
   assert.match(smartQ, /data-sq-csv/);
