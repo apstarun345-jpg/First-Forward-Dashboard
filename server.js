@@ -2114,6 +2114,60 @@ function activeSummary() {
   }, 500);
   if (lagT.unref) lagT.unref();
 }
+// 🔬 v3.125.901 — BOOT CPU PROFILE: after every restart the server is busy for ~4 min (one long synchronous block right after
+// "dashboard is ready"). Sample the main thread from boot and, once the first long stall ends (or after 6 min), log which
+// functions used the CPU so the real culprit can be fixed. Turn off with env BOOT_PROFILE=0.
+if (process.env.BOOT_PROFILE !== '0') {
+  try {
+    const insp = require('node:inspector');
+    const ses = new insp.Session();
+    ses.connect();
+    let done = false, longSeen = false, lastTick = Date.now();
+    const finish = (why) => {
+      if (done) return; done = true;
+      ses.post('Profiler.stop', (err, res) => {
+        try {
+          if (err || !res || !res.profile) { console.warn(`🔬 boot CPU profile failed: ${err && err.message}`); return; }
+          const P = res.profile, byId = new Map(), parent = new Map(), self = new Map();
+          for (const n of P.nodes) { byId.set(n.id, n); for (const c of n.children || []) parent.set(c, n.id); }
+          for (let i = 0; i < P.samples.length; i += 1) self.set(P.samples[i], (self.get(P.samples[i]) || 0) + (P.timeDeltas[i] || 0));
+          const key = (n) => { const f = n.callFrame; return `${f.functionName || '(anon)'} ${String(f.url || '').replace(/^.*\//, '')}:${f.lineNumber + 1}`; };
+          const own = (n) => /server\.js|front\.js|[a-z]+\.js$/i.test(String(n.callFrame.url || '')) && !/^node:|internal/.test(String(n.callFrame.url || ''));
+          const selfBy = new Map(), inclBy = new Map(), callers = new Map();
+          let total = 0;
+          for (const [id, us] of self) {
+            total += us; const n = byId.get(id); const k = key(n);
+            selfBy.set(k, (selfBy.get(k) || 0) + us);
+            const seen = new Set(), chain = [];
+            for (let cur = id; cur != null; cur = parent.get(cur)) {
+              const m = byId.get(cur); if (!m) break;
+              if (own(m) && m.callFrame.url && /server\.js|\.js$/.test(m.callFrame.url) && !/node_modules|^node:/.test(m.callFrame.url)) {
+                const mk = key(m); if (!seen.has(mk)) { seen.add(mk); inclBy.set(mk, (inclBy.get(mk) || 0) + us); if (chain.length < 4) chain.push(mk); }
+              }
+            }
+            if (!callers.has(k)) callers.set(k, new Map());
+            const ck = chain.join(' ← ') || '—'; callers.get(k).set(ck, (callers.get(k).get(ck) || 0) + us);
+          }
+          const s1 = (us) => `${(us / 1e6).toFixed(1)}s`;
+          const topSelf = [...selfBy.entries()].filter(([k]) => !/^\((idle|program|garbage collector)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 12);
+          const gc = [...selfBy.entries()].filter(([k]) => /^\((garbage collector|program)\)/.test(k)).map(([k, v]) => `${k.replace(/ [^ ]*$/, '')} ${s1(v)}`).join(' · ');
+          console.warn(`🔬 boot CPU profile (${why}, up ${Math.round(process.uptime())}s, sampled ${s1(total)}) · ${gc}`);
+          topSelf.forEach(([k, v], i) => { const c = [...(callers.get(k) || new Map()).entries()].sort((a, b) => b[1] - a[1])[0]; console.warn(`🔬 self #${i + 1} ${s1(v)} ${k} ⇐ ${c ? c[0] : '—'}`); });
+          [...inclBy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).forEach(([k, v], i) => console.warn(`🔬 incl #${i + 1} ${s1(v)} ${k}`));
+        } catch (e) { console.warn(`🔬 boot CPU profile read failed: ${e && e.message}`); }
+        try { ses.disconnect(); } catch { /* ignore */ }
+      });
+    };
+    ses.post('Profiler.enable', () => ses.post('Profiler.setSamplingInterval', { interval: 10000 }, () => ses.post('Profiler.start', () => {})));
+    const watch = setInterval(() => {
+      const now = Date.now(), lag = now - lastTick - 1000; lastTick = now;
+      if (lag > 20000) longSeen = true;
+      else if (longSeen) { clearInterval(watch); setTimeout(() => finish('after long stall'), 3000).unref?.(); }
+      if (process.uptime() > 360) { clearInterval(watch); finish('6 min'); }
+    }, 1000);
+    if (watch.unref) watch.unref();
+  } catch (e) { console.warn(`🔬 boot CPU profile off: ${e && e.message}`); }
+}
 // 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
 const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
@@ -6849,7 +6903,7 @@ function robotInsights(rows) {
   const bestCur = curDays.sort((x, y) => y[1] - x[1])[0];
   if (bestCur && bestCur[0] === last && curDays.length > 2) {
     const allBest = Math.max(...[...site.entries()].filter(([d]) => d !== last).map(([, v]) => v), 0);
-    push(`best:${last}`, site.get(last) > allBest ? `🏅 Record din! ${rbFmt(site.get(last))} tags` : `📅 Best day of this month: ${rbLbl(last)}`, [`${rbLbl(last)} ko ${rbFmt(site.get(last))} tags${site.get(last) > allBest ? ` — pichla best ${rbFmt(allBest)}` : ''}`]);
+    push(`best:${last}`, site.get(last) > allBest ? `🏅 Record day! ${rbFmt(site.get(last))} tags` : `📅 Best day of this month: ${rbLbl(last)}`, [`${rbFmt(site.get(last))} tags on ${rbLbl(last)}${site.get(last) > allBest ? ` · previous best ${rbFmt(allBest)}` : ''}`]);
   }
   // 7) agent record (apna best din) + milestones + comeback + naya agent
   const rec = [], mile = [], back = [], fresh = [];
@@ -6862,12 +6916,12 @@ function robotInsights(rows) {
     const ds0 = [...a.days.keys()].sort()[0]; if (ds0 && (Date.parse(last) - Date.parse(ds0)) / 864e5 <= 2 && (Date.parse(ds0) - Date.parse(firstDate)) / 864e5 > 20) fresh.push({ a, d: ds0, n: a.cur });
   }
   if (rec.length) push(`rec:${last}`, `🏅 Record toda: ${rec.sort((x, y) => y.v - x.v)[0].a.name}`, rec.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.v)} (pichla best ${rbFmt(x.b)})`)));
-  if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} ${rbFmt(mile[0].th)} paar`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)}passed (now ${rbFmt(x.a.cur)})`)));
-  if (back.length) push(`back:${last}`, `🔙 Comeback: ${back.sort((x, y) => y.gap - x.gap)[0].a.name} ${back[0].gap} din baad`, back.slice(0, 5).map((x) => line(x.a, `${x.gap} din baad · ${rbFmt(x.v)} tags`)));
+  if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} crossed ${rbFmt(mile[0].th)}`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)} passed (now ${rbFmt(x.a.cur)})`)));
+  if (back.length) push(`back:${last}`, `🔙 Comeback: ${back.sort((x, y) => y.gap - x.gap)[0].a.name} back after ${back[0].gap} days`, back.slice(0, 5).map((x) => line(x.a, `back after ${x.gap} days · ${rbFmt(x.v)} tags`)));
   if (fresh.length) push(`new:${last}`, `🎈 New agent: ${fresh[0].a.name}`, fresh.slice(0, 5).map((x) => line(x.a, `pehla tag ${rbLbl(x.d)} · ${rbFmt(x.n)}`)));
   // 8) inactive (last month the, is month 0)
   const ina = A.filter((a) => a.prev >= 10 && !a.cur).sort((x, y) => y.prev - x.prev);
-  if (ina.length && lastDay >= 3) push(`inactive:${last}`, `😴 ${ina.length} agents is month 0 par`, ina.slice(0, 5).map((x) => line(x, `last month ${rbFmt(x.prev)}`)), '#/performance');
+  if (ina.length && lastDay >= 3) push(`inactive:${last}`, `😴 ${ina.length} agents at 0 this month`, ina.slice(0, 5).map((x) => line(x, `last month ${rbFmt(x.prev)}`)), '#/performance');
   // 9) site milestone
   const SM = [1000, 2000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000].filter((x) => all.cur >= x).pop();
   if (SM) push(`smile:${cur}:${SM}`, `🎯 This month crossed ${rbFmt(SM)} tags!`, [`So far ${rbFmt(all.cur)} · FF ${rbFmt(tot.ff.cur)} · GV ${rbFmt(tot.gv.cur)}`]);
@@ -6893,7 +6947,7 @@ function robotInsights(rows) {
       `This month ${rbFmt(a.cur)} tags — VC4 ${rbFmt(a.vc4)} · VC20 ${rbFmt(a.vc20)} · VC5+ ${rbFmt(a.vc5)}`,
       `Run-rate ${r.toFixed(1)}/day · forecast ${rbFmt(r * dim)}${g !== null ? ` · last month by this day ${rbFmt(a.prevSame)} (${rbPct(g)})` : ''}`,
       st ? `📦 Stock ${rbFmt(st.t)} (VC4/20 ${rbFmt(st.core)} · VC5+ ${rbFmt(st.comm)})${r > 0 ? ` · ~${Math.round(st.t / r)} days of cover` : ''}${st.old ? ` · oldest ${st.old} days` : ''}` : '',
-      `${rbLbl(last)} ko ${rbFmt(a.days.get(last) || 0)} · aakhri tag ${rbLbl(lastTag(a))}`,
+      `${rbFmt(a.days.get(last) || 0)} on ${rbLbl(last)} · last tag ${rbLbl(lastTag(a))}`,
       g !== null && Math.abs(g) >= 20 ? whyOf(a).trim() : '',
       (() => { // 💡 sujhaav
         if (st && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} send tags — stock ${Math.max(0, Math.round(st.t / r))}days to run out`;
@@ -6923,11 +6977,11 @@ function robotInsights(rows) {
   if (idx) {
     const withSt = A.map((a) => ({ a, st: stockOf(a) })).filter((x) => x.st);
     const big = withSt.slice().sort((x, y) => y.st.t - x.st.t).slice(0, 5);
-    if (big.length) push(`stbig:${last}`, `📦 Sabse zyada stock: ${big[0].a.name} (${rbFmt(big[0].st.t)})`, big.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · is month ${rbFmt(x.a.cur)}`)), '#/stock');
+    if (big.length) push(`stbig:${last}`, `📦 Most stock: ${big[0].a.name} (${rbFmt(big[0].st.t)})`, big.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · this month ${rbFmt(x.a.cur)}`)), '#/stock');
     const cover = withSt.filter((x) => rateOf(x.a) >= 1).map((x) => ({ ...x, d: x.st.t / rateOf(x.a) })).filter((x) => x.d < 5).sort((x, y) => x.d - y.d).slice(0, 8);
     if (cover.length) push(`stlow:${last}`, `⛽ Stock about to run out: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} days)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · ${rateOf(x.a).toFixed(1)}/day · ~${x.d.toFixed(1)} days`)), '#/stock');
     const zero = A.filter((a) => a.cur >= 10 && (stockOf(a) || { t: -1 }).t === 0).sort((x, y) => y.cur - x.cur).slice(0, 8);
-    if (zero.length) push(`stzero:${last}`, `🚫 Issuing, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `is month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
+    if (zero.length) push(`stzero:${last}`, `🚫 Issuing, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `this month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
     const dead = withSt.filter((x) => x.st.t >= 20 && !x.a.cur).sort((x, y) => y.st.t - x.st.t).slice(0, 8);
     if (dead.length) push(`stdead:${last}`, `🪦 Stock pada, issuance 0: ${dead[0].a.name} (${rbFmt(dead[0].st.t)})`, dead.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · last month ${rbFmt(x.a.prev)}`)), '#/stock');
     const old = withSt.filter((x) => x.st.old >= 60).sort((x, y) => y.st.old - x.st.old).slice(0, 8);
@@ -6935,7 +6989,7 @@ function robotInsights(rows) {
     const lowUse = withSt.filter((x) => x.st.t >= 30 && x.a.cur > 0 && x.a.cur / x.st.t < 0.1).sort((x, y) => x.a.cur / x.st.t - y.a.cur / y.st.t).slice(0, 8);
     if (lowUse.length) push(`stslow:${last}`, `🐢 Stock is available, issuance is low: ${lowUse[0].a.name}`, lowUse.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · this month only ${rbFmt(x.a.cur)}`)), '#/stock');
     const tlSt = [...tlAgents.entries()].map(([k, L]) => ({ k, name: L[0].tl, ch: L[0].ch, st: L.reduce((m, a) => m + ((stockOf(a) || {}).t || 0), 0), cur: L.reduce((m, a) => m + a.cur, 0) })).filter((x) => x.st).sort((x, y) => y.st - x.st).slice(0, 6);
-    if (tlSt.length) push(`sttl:${last}`, `🏬 TL ka stock: ${tlSt[0].name} (${rbFmt(tlSt[0].st)})`, tlSt.map((x) => `• TL ${x.name} · ${chS(x.ch)} — stock ${rbFmt(x.st)} · is month ${rbFmt(x.cur)}`), '#/stock');
+    if (tlSt.length) push(`sttl:${last}`, `🏬 TL stock: ${tlSt[0].name} (${rbFmt(tlSt[0].st)})`, tlSt.map((x) => `• TL ${x.name} · ${chS(x.ch)} — stock ${rbFmt(x.st)} · this month ${rbFmt(x.cur)}`), '#/stock');
   }
   // (D) 🚗 class-wise leaders + TL class leaders
   for (const [k, lab, ic] of [['vc4', 'VC4', '🚗'], ['vc20', 'VC20', '🚐'], ['vc5', 'VC5+', '🚛']]) {
@@ -6948,16 +7002,16 @@ function robotInsights(rows) {
   const sumRange = (from, to, ch) => { let n = 0; for (const a of A) if (!ch || a.ch === ch) for (const [d, v] of a.days) if (d > from && d <= to) n += v; return n; };
   const addD = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
   const w1 = sumRange(addD(last, -7), last), w0 = sumRange(addD(last, -14), addD(last, -7));
-  if (w0) push(`week:${last}`, `📆 Pichle 7 din: ${rbFmt(w1)} tags (${rbPct(((w1 - w0) / w0) * 100)})`, [`The 7 days before that: ${rbFmt(w0)}`, `FF ${rbFmt(sumRange(addD(last, -7), last, 'ff'))} · GV ${rbFmt(sumRange(addD(last, -7), last, 'gv'))}`]);
+  if (w0) push(`week:${last}`, `📆 Last 7 days: ${rbFmt(w1)} tags (${rbPct(((w1 - w0) / w0) * 100)})`, [`The 7 days before that: ${rbFmt(w0)}`, `FF ${rbFmt(sumRange(addD(last, -7), last, 'ff'))} · GV ${rbFmt(sumRange(addD(last, -7), last, 'gv'))}`]);
   const wk = A.map((a) => { let x = 0, y = 0; for (const [d, v] of a.days) { if (d > addD(last, -7) && d <= last) x += v; else if (d > addD(last, -14) && d <= addD(last, -7)) y += v; } return { a, x, y }; });
   const wUp = wk.filter((z) => z.y >= 5).map((z) => ({ ...z, g: ((z.x - z.y) / z.y) * 100 })).sort((p2, q2) => q2.g - p2.g).slice(0, 5);
-  if (wUp.length && wUp[0].g > 0) push(`wkup:${last}`, `📈 Is hafte sabse tez: ${wUp[0].a.name} ${rbPct(wUp[0].g)}`, wUp.map((z) => line(z.a, `${rbFmt(z.y)} → ${rbFmt(z.x)} (${rbPct(z.g)})`)));
+  if (wUp.length && wUp[0].g > 0) push(`wkup:${last}`, `📈 Fastest this week: ${wUp[0].a.name} ${rbPct(wUp[0].g)}`, wUp.map((z) => line(z.a, `${rbFmt(z.y)} → ${rbFmt(z.x)} (${rbPct(z.g)})`)));
   const wDn = wk.filter((z) => z.y >= 10).map((z) => ({ ...z, g: ((z.x - z.y) / z.y) * 100 })).sort((p2, q2) => p2.g - q2.g).slice(0, 5);
-  if (wDn.length && wDn[0].g < -30) push(`wkdn:${last}`, `📉 Is hafte sabse dheeme: ${wDn[0].a.name} ${rbPct(wDn[0].g)}`, wDn.map((z) => line(z.a, `${rbFmt(z.y)} → ${rbFmt(z.x)} (${rbPct(z.g)})`)));
+  if (wDn.length && wDn[0].g < -30) push(`wkdn:${last}`, `📉 Slowest this week: ${wDn[0].a.name} ${rbPct(wDn[0].g)}`, wDn.map((z) => line(z.a, `${rbFmt(z.y)} → ${rbFmt(z.x)} (${rbPct(z.g)})`)));
   // (F) 😴 TL-wise inactive (har TL alag)
   for (const [, L] of tlAgents) {
     const ina = L.filter((a) => !a.cur && a.prev >= 5);
-    if (ina.length >= 2 && lastDay >= 3) push(`inatl:${last}:${L[0].ch}:${L[0].tl}`, `😴 TL ${L[0].tl}: ${ina.length} agents is month 0`, ina.slice(0, 6).map((a) => `• ${a.name} — last month ${rbFmt(a.prev)}`), '#/performance');
+    if (ina.length >= 2 && lastDay >= 3) push(`inatl:${last}:${L[0].ch}:${L[0].tl}`, `😴 TL ${L[0].tl}: ${ina.length} agents at 0 this month`, ina.slice(0, 6).map((a) => `• ${a.name} — last month ${rbFmt(a.prev)}`), '#/performance');
   }
   // (G) 📊 class ka hissa + replacement-free
   const shareNow = all.cur ? (all.vc20 + all.vc5) / all.cur : 0;
@@ -6968,7 +7022,7 @@ function robotInsights(rows) {
   // (J) 🚨 gadbad pakdo — achanak 0 · achanak bahut zyada · TL ki poori team giri
   const prevDays = (a, n) => { const ds = [...a.days.keys()].filter((d) => d < last).sort().slice(-n); return ds.length ? ds.reduce((m, d) => m + a.days.get(d), 0) / n : 0; };
   const drop0 = A.filter((a) => !(a.days.get(last)) && prevDays(a, 7) >= 8).sort((x, y) => prevDays(y, 7) - prevDays(x, 7)).slice(0, 8);
-  if (drop0.length) push(`anom0:${last}`, `🚨 Achanak 0: ${drop0.length} regular agents ne ${rbLbl(last)} ko nothing kiya`, drop0.map((a) => line(a, `daily ~${rbFmt(prevDays(a, 7))} karte the`)), '#/performance');
+  if (drop0.length) push(`anom0:${last}`, `🚨 Sudden 0: ${drop0.length} regular agents issued nothing on ${rbLbl(last)}`, drop0.map((a) => line(a, `used to do ~${rbFmt(prevDays(a, 7))} a day`)), '#/performance');
   const spike = A.map((a) => ({ a, v: a.days.get(last) || 0, avg: prevDays(a, 14) })).filter((x) => x.v >= 20 && x.avg > 0 && x.v >= x.avg * 5).sort((x, y) => y.v / y.avg - x.v / x.avg).slice(0, 6);
   if (spike.length) push(`anomup:${last}`, `🚨 Sudden spike: ${spike[0].a.name} (${rbFmt(spike[0].v)} vs daily ~${rbFmt(spike[0].avg)})`, spike.map((x) => line(x.a, `${rbFmt(x.v)} · daily ~${rbFmt(x.avg)} (${Math.round(x.v / x.avg)}x)— please check`)), '#/performance');
   const tlFall = [...tlAgents.values()].map((L) => { const v = L.reduce((m, a) => m + (a.days.get(last) || 0), 0), avg = L.reduce((m, a) => m + prevDays(a, 7), 0); return { name: L[0].tl, ch: L[0].ch, v, avg }; }).filter((x) => x.avg >= 20 && x.v < x.avg * 0.4).sort((x, y) => y.avg - x.avg).slice(0, 5);
@@ -6979,10 +7033,10 @@ function robotInsights(rows) {
     const cov = A.map((a) => ({ a, st: stockOf(a), r: rateOf(a) })).filter((x) => x.st && x.r >= 1 && x.st.t / x.r < 5).sort((x, y) => x.st.t / x.r - y.st.t / y.r);
     cov.slice(0, 2).forEach((x) => todo.push(`🚚 ${x.a.name}${tlOf(x.a)} needs ~${rbFmt(Math.ceil(x.r * 15 - x.st.t))} tags sent (stock ${Math.max(0, Math.round(x.st.t / x.r))} days)`));
   }
-  drop0.slice(0, 1).forEach((a) => todo.push(`📞 ${a.name}${tlOf(a)} ko call — daily ~${rbFmt(prevDays(a, 7))} the, ab 0`));
+  drop0.slice(0, 1).forEach((a) => todo.push(`📞 Call ${a.name}${tlOf(a)}: was ~${rbFmt(prevDays(a, 7))} a day, now 0`));
   lo.slice(0, 1).forEach((x) => todo.push(`📞 ${x.a.name}${tlOf(x.a)} — ${rbPct(x.g)} neeche, wajah poochho`));
-  ina.slice(0, 1).forEach((a) => todo.push(`😴 ${a.name}${tlOf(a)} ko jagao — last month ${rbFmt(a.prev)}, ab 0`));
-  if (todo.length) push(`todo:${last}`, `📋 Aaj ke ${Math.min(5, todo.length)} kaam`, todo.slice(0, 5).map((t, i) => `${i + 1}. ${t}`));
+  ina.slice(0, 1).forEach((a) => todo.push(`😴 Wake up ${a.name}${tlOf(a)}: last month ${rbFmt(a.prev)}, now 0`));
+  if (todo.length) push(`todo:${last}`, `📋 ${Math.min(5, todo.length)} things to do today`, todo.slice(0, 5).map((t, i) => `${i + 1}. ${t}`));
   // (L) 🎖 badges
   const bdg = new Map();
   const give = (a, b) => { const k = `${a.ch}|${a.name}`; const o = bdg.get(k) || { a, b: [] }; o.b.push(b); bdg.set(k, o); };
@@ -6990,7 +7044,7 @@ function robotInsights(rows) {
   back.forEach((x) => give(x.a, '🔙 Comeback King'));
   hi.filter((x) => x.g >= 50).forEach((x) => give(x.a, '🚀 Rocket'));
   A.filter((a) => a.cur).sort((x, y) => y.cur - x.cur).slice(0, 10).forEach((a) => give(a, '👑 Top 10'));
-  A.forEach((a) => { let n = 0; for (let d = last; a.days.get(d); d = addD(d, -1)) n += 1; if (n >= 10) give(a, `🔥 ${n} din streak`); });
+  A.forEach((a) => { let n = 0; for (let d = last; a.days.get(d); d = addD(d, -1)) n += 1; if (n >= 10) give(a, `🔥 ${n}-day streak`); });
   const B = [...bdg.values()].filter((o) => o.b.length >= 2 || o.b.some((b) => /Record|Comeback|Rocket|streak/.test(b))).sort((x, y) => y.b.length - x.b.length).slice(0, 8);
   if (B.length) push(`badges:${last}`, `🎖 Badges: ${B[0].a.name} — ${B[0].b.join(' ')}`, B.map((o) => `• ${o.a.name}${tlOf(o.a)} — ${o.b.join(' · ')}`));
   // (I) ⏱ GV live — aaj ab tak (GV Master, har ghante ek)

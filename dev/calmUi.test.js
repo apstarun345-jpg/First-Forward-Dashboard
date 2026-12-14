@@ -52,7 +52,7 @@ test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
   const html = read('index.html');
   const calm = html.indexOf('calmUi.css?v=2'), look3 = html.indexOf('look3.css');
   assert.ok(calm > 0 && calm < look3);
-  assert.match(html, /app\.js\?v=127/);
+  assert.match(html, /app\.js\?v=128/);
   assert.match(html, /ux4\.js\?v=4/);
   const css = read('calmUi.css') + read('notifyPanel.css');
   assert.doesNotMatch(css, /pink|purple|magenta|violet|#a855f7|#ec4899|#d946ef/i);

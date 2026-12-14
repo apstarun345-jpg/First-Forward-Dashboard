@@ -663,7 +663,7 @@ window.FF = window.FF || {};
       if (FF.config.feat && FF.config.feat('updateToast') === false) return;
       versionShown = true;
       if (U.$('#update-toast')) return;
-      const el = U.h(`<div class="update-toast" id="update-toast" role="status"><span>🔄 A new version is available (${U.esc(v)})</span><button class="btn small primary" id="update-reload">Reload</button><button class="btn small" id="update-later">Baad me</button></div>`);
+      const el = U.h(`<div class="update-toast" id="update-toast" role="status"><span>🔄 A new version is available (${U.esc(v)})</span><button class="btn small primary" id="update-reload">Reload</button><button class="btn small" id="update-later">Later</button></div>`);
       document.body.appendChild(el);
       U.$('#update-reload', el).addEventListener('click', () => location.reload());
       U.$('#update-later', el).addEventListener('click', () => el.remove());
