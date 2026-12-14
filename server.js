@@ -10287,8 +10287,11 @@ async function handleApi(req, res, url) {
     const after = since ? Date.parse(since) : 0;
     const items = after ? all.filter((item) => Date.parse(item.createdAt) > after) : all;
     const seen = user.notificationsSeenAt ? Date.parse(user.notificationsSeenAt) : 0;
-    const unread = all.filter((item) => Date.parse(item.createdAt) > seen).length;
-    return sendJson(res, 200, { items, unread, checkAt: new Date().toISOString() });
+    const unreadList = all.filter((item) => Date.parse(item.createdAt) > seen);
+    const unread = unreadList.length;
+    // 🔕 Smart alerts — page opens, clicks, searches and logins don't count toward the bell badge.
+    const unreadImportant = unreadList.filter((item) => !['activity', 'click', 'search', 'login'].includes(item.type)).length;
+    return sendJson(res, 200, { items, unread, unreadImportant, checkAt: new Date().toISOString() });
   }
   if (p === '/api/notifications/read' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');

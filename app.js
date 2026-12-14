@@ -1063,6 +1063,48 @@ window.FF = window.FF || {};
     document.title = `${title} · ${FF.config.appName}`;
   }
 
+  // ⚡ v3.125.890 — Numbers right away: the top of each page (header + first tile row) is saved after
+  // it renders. While the page loads again, that saved copy shows at once (read-only, with an
+  // "Updating" chip) instead of a blank skeleton. Not used in preview mode.
+  const SNAP_MAX_AGE = 36 * 3600e3, SNAP_MAX_LEN = 80000;
+  function snapKey(routeKey) {
+    const u = FF.auth && FF.auth.user && FF.auth.user.username;
+    if (!u || (FF.auth.viewingAs && FF.auth.viewingAs())) return '';
+    return `ff-pgsnap:${u}:${routeKey}`;
+  }
+  function savePageSnap(root, routeKey) {
+    try {
+      const key = snapKey(routeKey); if (!key || !root || !root.isConnected) return;
+      const head = root.querySelector('.page-head');
+      const tiles = root.querySelector('.kpi-grid');
+      if (!tiles) return;
+      const html = ((head ? head.outerHTML : '') + tiles.outerHTML).replace(/\s(id|for|aria-controls)="[^"]*"/g, '');
+      if (html.length > SNAP_MAX_LEN) return;
+      localStorage.setItem(key, JSON.stringify({ t: Date.now(), html }));
+    } catch { /* storage full or blocked: skip */ }
+  }
+  function readPageSnap(routeKey) {
+    try {
+      const key = snapKey(routeKey); if (!key) return null;
+      const snap = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!snap || !snap.html || Date.now() - snap.t > SNAP_MAX_AGE) return null;
+      return snap;
+    } catch { return null; }
+  }
+  function snapLoaderHtml(snap) {
+    const d = new Date(snap.t), today = new Date().toDateString() === d.toDateString();
+    const when = d.toLocaleString('en-IN', today ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return `<div class="page-snap" role="status" aria-live="polite">
+      <div class="page-snap-chip"><span class="page-snap-spin" aria-hidden="true">⟳</span> Updating · last saved ${esc(when)}</div>
+      <div class="page-snap-body" inert aria-hidden="true">${snap.html}</div>
+      <div class="skel skel-line w80"></div><div class="skel skel-block"></div>
+    </div>`;
+  }
+
+  // 📤 Header "Share ▾" menus close on an outside click or Escape.
+  document.addEventListener('click', (e) => { document.querySelectorAll('details.head-share[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.head-share[open]').forEach((d) => { d.open = false; }); });
+
   /** Animated page skeleton — data await ke dauraan hang ki jagah buffering is shown. */
   function pageLoaderHtml(label) {
     return `<div class="page-loader" role="status" aria-live="polite">
@@ -1176,7 +1218,9 @@ window.FF = window.FF || {};
     // Slow page render ho to blank screen ("hang") ki jagah animated skeleton — page ka apna content
     // aate hi wo skeleton overwrite kar deta hai (root me content aa chuka ho to loader lagta hi nahi).
     const loaderTimer = setTimeout(() => {
-      if (token === current.token && !root.childNodes.length) root.innerHTML = pageLoaderHtml(page === 'sheet' ? params.name : (FF.pages[page] && FF.pages[page].title) || page);
+      if (token !== current.token || root.childNodes.length) return;
+      const snap = readPageSnap(routeKey);
+      root.innerHTML = snap ? snapLoaderHtml(snap) : pageLoaderHtml(page === 'sheet' ? params.name : (FF.pages[page] && FF.pages[page].title) || page);
     }, 40);   // v3.125.502 — skeleton 120 ms ki jagah 40 ms me: click par turant kuch dikhe (fast page par bhi chalega, content aate hi overwrite)
     if (!allowed(page, params)) {
       root.innerHTML = `<div class="empty-state">🔒 Your account does not have access to this page.<br><small class="dim">Admin se "${esc(pagePerm(page, params) || page)}" ask for permission (Settings → Access matrix).</small></div>`;
@@ -1203,7 +1247,11 @@ window.FF = window.FF || {};
       if (typeof mod.render === 'function') await mod.render(root, params, ctx || {});
       else if (typeof mod === 'function') await mod(root, params, ctx || {});
       else throw new Error(`The page could not be rendered (${page}).`);
-      if (token === current.token) { shortSubtitle(root, page); if (chSw) prefetchTwin(page); }
+      if (token === current.token) {
+        shortSubtitle(root, page); if (chSw) prefetchTwin(page);
+        // save the fresh header + tiles once the page has settled (tiles often fill in a moment later)
+        setTimeout(() => { if (token === current.token && !root.querySelector('.page-snap')) savePageSnap(root, routeKey); }, 3000);
+      }
     } catch (err) {
       console.error(err);
       if (token === current.token) root.innerHTML = U.errorBox(err, 'data-action="refresh"');
@@ -2063,7 +2111,7 @@ window.FF = window.FF || {};
         });
         moreBtn.after(pop);
         // 🧹 v229 — topbar me sirf roz ke buttons (↻ · 🔔 · user); remaining saare (jo modules baad me jodte hain — 📅 🔊 ▦ 🎯 ☆ …) bhi ⋯ me
-        const KEEP = (el) => el === moreBtn || el === pop || el.id === 'pwa-install' || el.id === 'top-refresh' || (el.classList && (el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
+        const KEEP = (el) => el === moreBtn || el === pop || el.id === 'top-refresh' || (el.classList && (el.classList.contains('calm-chip') || el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
         const tidy = () => {
           [...topActions.children].forEach((el) => {
             if (KEEP(el) || el.tagName === 'SCRIPT') return;

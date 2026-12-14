@@ -266,6 +266,36 @@ FF.pages = FF.pages || {};
     return null;
   }
 
+  // 📅 v3.125.890 — "Days of stock left": stock ÷ average daily issuance this month, per class group.
+  // Green = 60+ days, amber = 30–59 days, red = under 30 days. Bars are scaled to 120 days.
+  function daysLeftRows(P) {
+    const st = binsFromByClass(P.byClass);
+    const cur = P.curS || {};
+    const el = P.elapsed || 0;
+    const groups = [
+      { name: 'VC4', stock: st.VC4 || 0, iss: cur.vc4 || 0 },
+      { name: 'VC20', stock: st.VC20 || 0, iss: cur.vc20 || 0 },
+      { name: 'VC5+', stock: st['VC5+'] || 0, iss: cur.vc5p || 0 },
+      { name: 'All commercial', stock: P.comm || 0, iss: cur.comm || 0 }
+    ];
+    return groups.map((g) => {
+      const perDay = el ? g.iss / el : 0;
+      const days = perDay > 0 ? g.stock / perDay : null;
+      const tone = days === null ? 'none' : days >= 60 ? 'ok' : days >= 30 ? 'warn' : 'low';
+      return { ...g, perDay, days, tone };
+    });
+  }
+  function daysLeftCard(P) {
+    const rows = daysLeftRows(P);
+    if (!rows.some((r) => r.stock > 0)) return '';
+    const body = `<div class="st-days">${rows.map((r) => {
+      const pct = r.days === null ? 0 : Math.max(3, Math.min(100, (r.days / 120) * 100));
+      const label = r.days === null ? 'No issuance this month' : `${U.fmt(Math.round(r.days))} days`;
+      return `<div class="st-days-row st-days-${r.tone}"><span class="st-days-name">${esc(r.name)}</span><span class="st-days-bar"><i style="width:${pct.toFixed(1)}%"></i></span><b class="st-days-val">${label}</b><small class="st-days-sub">${U.fmt(r.stock)} in stock${r.perDay ? ` · ${U.fmt(r.perDay)}/day` : ''}</small></div>`;
+    }).join('')}</div><div class="st-days-key"><span class="st-days-ok">60+ days</span><span class="st-days-warn">30 to 59 days</span><span class="st-days-low">Under 30 days</span></div>`;
+    return card('📅 Days of stock left <span class="dim">(stock ÷ average daily issuance this month)</span>', body, '', 'st-days-card');
+  }
+
   function overview(P, el) {
     const tls = P.tls.filter((t) => !t.excluded);
     const direct = P.tls.filter((t) => t.excluded);
@@ -284,6 +314,7 @@ FF.pages = FF.pages || {};
         ${kpi('g4', 'Commercial stock', '🚚', U.fmt(P.comm), `${U.fmtPct(U.pctOf(P.comm, P.total), 0)} of stock · ${perDayComm ? `${U.fmt(P.comm / perDayComm)} days cover @ ${U.fmt(perDayComm)} comm/day` : ''}`)}
         ${kpi('g6', P.cur ? `${U.labelYM(P.cur)} issued (MTD)` : 'MTD issued', '🏷️', U.fmt(P.curS ? P.curS.total : 0), `VC4 <b>${U.fmt(curVc4)}</b> · VC20 <b>${U.fmt(P.curS ? P.curS.vc20 : 0)}</b> · VC5+ <b>${U.fmt(P.curS ? P.curS.vc5p : 0)}</b> · ${P.elapsed} days`)}
       </div>
+      ${daysLeftCard(P)}
       <div class="grid g-3">
         ${card('⚖️ Class split · stock vs issued <span class="dim">· VC4 / VC20 / VC5+ / All Comm</span>', `${compareBar(P.vc4, P.comm, 'VC4 stock', 'Commercial stock')}${classTable(binsFromByClass(P.byClass), { VC4: curVc4, VC20: P.curS ? P.curS.vc20 : 0, 'VC5+': P.curS ? P.curS.vc5p : 0 }, P.elapsed)}${classDefine}`)}
         ${card('📊 Stock by class', C.bars({ labels: P.classes, height: 200, series: [{ name: 'Stock', values: P.classes.map((c) => P.byClass.get(c)), color: '#14b8a6' }], onClickAttr: (i) => `data-pick-cls="${esc(P.classes[i])}"` }) + `<div class="chip-row" style="margin-top:10px">${P.classes.map((c) => `<button class="chip ${isVc4(c) ? 'vc4' : 'comm'}" data-pick-cls="${esc(c)}">${esc(c)} <b>${U.fmtShort(P.byClass.get(c))}</b></button>`).join('')}</div>`)}
