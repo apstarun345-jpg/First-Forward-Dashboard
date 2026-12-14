@@ -1666,3 +1666,15 @@ html :is(.main, #drawer) :is(.msp-page, .mp, .ps, .pi) { line-height: 1.45; }
 html :is(.main, #drawer) :is(.ps-tip) { font-size: 12px !important; }
 html :is(.main, #drawer) :is(.ps-tip small, .ps-tip .pi-tip-l) { font-size: var(--pf-label) !important; }
 html :is(.main, #drawer) :is(.ps-tip strong) { font-size: 13px !important; }
+
+/* v3.125.890 — Bottom bar in a narrow window (no touch screen): the Home, Tags and Requests
+   icons were not drawn and the "?" help button sat on top of More. Phones already had both
+   right; this applies the same sizes and position whenever the bottom bar shows. */
+@media (max-width: 760px) {
+  #mobile-nav .mobile-nav-item > span { display: grid !important; place-items: center !important; min-width: 34px; min-height: 28px; }
+  #mobile-nav .mobile-nav-item .mnav-ico { display: block !important; visibility: visible !important; opacity: 1 !important; width: 24px !important; height: 24px !important; flex: none !important; }
+  body.has-mobile-nav #sr-hub { bottom: calc(var(--mobile-nav-h, 72px) + env(safe-area-inset-bottom, 0px) + 12px) !important; width: 48px; height: 48px; }
+  body.has-mobile-nav #sr-hubm { bottom: calc(var(--mobile-nav-h, 72px) + env(safe-area-inset-bottom, 0px) + 68px) !important; }
+}
+/* The bell (and the Alerts tab) already show the unread count, so the "?" button no longer repeats it. */
+#sr-hub .sr-hn { display: none !important; }

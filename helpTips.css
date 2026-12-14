@@ -1,0 +1,13 @@
+/* v3.125.890 — Short help text: long notes sit behind a small "i" button. */
+.hlp-src { display: none !important; }
+.hlp { position: relative; display: inline-flex; vertical-align: middle; margin-left: 8px; font-weight: 400; line-height: 1; }
+.hlp-btn { width: 20px; height: 20px; min-width: 20px; padding: 0; border-radius: 50%; border: 1.5px solid #1d3f9e; background: #fff; color: #1d3f9e; font: 800 12px/1 Georgia, 'Times New Roman', serif; font-style: italic; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.hlp-btn:hover, .hlp.open .hlp-btn { background: #1d3f9e; color: #fff; }
+.hlp-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.hlp-pop { position: absolute; z-index: 400; top: calc(100% + 8px); left: -8px; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 10px 12px; border-radius: 10px; background: #0f2a5c; color: #fff; font: 500 12.5px/1.45 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; white-space: normal; text-align: left; box-shadow: 0 10px 28px rgba(15,27,51,.28); }
+.hlp-pop[hidden] { display: none; }
+@media (hover: hover) { .hlp:hover .hlp-pop { display: block; } }
+html[data-theme="dark"] .hlp-btn { background: #0b1220; color: #93c5fd; border-color: #93c5fd; }
+html[data-theme="dark"] .hlp-btn:hover, html[data-theme="dark"] .hlp.open .hlp-btn { background: #93c5fd; color: #0b1220; }
+@media (max-width: 760px) { .hlp-pop { left: auto; right: -8px; } .hlp-btn { width: 24px; height: 24px; min-width: 24px; } }
+@media print { .hlp { display: none !important; } .hlp-src { display: revert !important; } }
