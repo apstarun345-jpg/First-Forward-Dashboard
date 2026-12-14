@@ -129,3 +129,5 @@ html.sr-tix-compact .tix-split { height: 5px !important; margin: 2px 0 !importan
 .sr-apact .sr-wa { background: #16a34a !important; border-color: #16a34a !important; color: #fff !important; }
 .sr-apact .sr-pri { background: #1e3a8a !important; border-color: #1e3a8a !important; color: #fff !important; }
 .sr-sk { height: 64px; border-radius: 12px; background: linear-gradient(90deg, #f1f5f9, #f8fafc, #f1f5f9); background-size: 200% 100%; animation: srShim 1.2s linear infinite; }
+/* v3.125.896 — one Pinned list only: the new look's starred list */
+html.ff-look3 #sr-pins { display: none !important; }

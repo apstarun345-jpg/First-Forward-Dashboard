@@ -97,6 +97,8 @@
         if (!byRoute.has(r)) byRoute.set(r, a);
       });
       if (!byRoute.size) return;
+      // v3.125.896 — the new look has its own starred Pinned list; don't show a second one above it
+      if (H.classList.contains('ff-look3')) { const old = D.getElementById('sr-pins'); if (old) old.remove(); H.classList.add('sr-pinned'); return; }
       const v = LS.get(VISITS, {});
       let pins = LS.get(PINS, null);
       if (!Array.isArray(pins)) {
