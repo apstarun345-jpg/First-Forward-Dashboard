@@ -52,7 +52,7 @@ test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
   const html = read('index.html');
   const calm = html.indexOf('calmUi.css?v=2'), look3 = html.indexOf('look3.css');
   assert.ok(calm > 0 && calm < look3);
-  assert.match(html, /app\.js\?v=123/);
+  assert.match(html, /app\.js\?v=125/);
   assert.match(html, /ux4\.js\?v=4/);
   const css = read('calmUi.css') + read('notifyPanel.css');
   assert.doesNotMatch(css, /pink|purple|magenta|violet|#a855f7|#ec4899|#d946ef/i);
@@ -61,7 +61,7 @@ test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
 test('F · one search box: the extra pill goes once the full search box mounts', () => {
   const l3 = read('look3.js');
   assert.match(l3, /D\.getElementById\('master-search'\) && D\.getElementById\('l3-search'\)\) syncSearchPill\(\)/);
-  assert.match(read('index.html'), /look3\.js\?v=2/);
+  assert.match(read('index.html'), /look3\.js\?v=3/);
   assert.match(read('masterSearch.js'), /placeholder="Search agent, TL, ID, barcode or VRN"/);
 });
 

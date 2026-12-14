@@ -18,7 +18,7 @@
   const fmtTime = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
   function safe(fn) { try { return !!fn(); } catch { return false; } }
   function paint() {
-    if (!document.body) return;
+    if (!document.body || (document.hidden && el)) return;   // v3.125.893 — nothing to repaint in a background tab
     if (!onHome() || !(FF.auth && FF.auth.user)) { if (el) el.hidden = true; return; }
     if (!el) {
       el = document.createElement('div');
@@ -35,10 +35,12 @@
     el.hidden = false;
     el.classList.toggle('ok', all);
     el.classList.toggle('wait', !all);
-    el.title = st.map((s) => `${s.ok ? '✓' : '⏳'} ${s.name}`).join('\n');
-    el.textContent = all
+    const tip = st.map((s) => `${s.ok ? '✓' : '⏳'} ${s.name}`).join('\n');
+    if (el.title !== tip) el.title = tip;
+    const txt = all
       ? `✓ All ${st.length} sheets loaded · ${fmtTime(okSince)}`
       : `⏳ ${good}/${st.length} sheets loaded · retrying ${st.filter((s) => !s.ok).map((s) => s.name).join(', ')}`;
+    if (el.textContent !== txt) el.textContent = txt;
   }
   function kick() {
     // a missing sheet is asked for again (the stores retry through the server cache until it answers)

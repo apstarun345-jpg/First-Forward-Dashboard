@@ -163,7 +163,12 @@
     const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1), pym = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
     const dom = Number(today.slice(8, 10));
     let ff = 0, gv = 0, mtd = 0, pmtd = 0;
-    (daily || []).forEach((r) => { const n = Number(r.n) || 0; if (r.key === today) { if (r.channel === 'GV Partner') gv += n; else ff += n; } if (r.ym === ym) mtd += n; else if (r.ym === pym && Number(String(r.key || '').slice(8, 10)) <= dom) pmtd += n; });
+    const sumKey = `${today}|${ym}|${(daily || []).length}`;   // v3.125.893 — add up the rows only when the data or the day changed
+    if (homeKpis.sum && homeKpis.sumRef === daily && homeKpis.sumKey === sumKey) ({ ff, gv, mtd, pmtd } = homeKpis.sum);
+    else {
+      (daily || []).forEach((r) => { const n = Number(r.n) || 0; if (r.key === today) { if (r.channel === 'GV Partner') gv += n; else ff += n; } if (r.ym === ym) mtd += n; else if (r.ym === pym && Number(String(r.key || '').slice(8, 10)) <= dom) pmtd += n; });
+      homeKpis.sum = { ff, gv, mtd, pmtd }; homeKpis.sumRef = daily; homeKpis.sumKey = sumKey;
+    }
     let disp = homeKpis.disp || null; try { const c = !homeKpis.dAt || Date.now() - homeKpis.dAt > 5 * 60e3 ? (homeKpis.dAt = Date.now(), FF.smartCenter && FF.smartCenter.dispatchCounts ? await FF.smartCenter.dispatchCounts() : null) : null; if (c && c.gv && c.ff) disp = { hi: c.gv.direct.High + c.gv.tl.High + c.ff.direct.High + c.ff.tl.High, md: c.gv.direct.Medium + c.gv.tl.Medium + c.ff.direct.Medium + c.ff.tl.Medium }; if (!c) homeKpis.dAt = disp ? homeKpis.dAt : 0; homeKpis.disp = disp; } catch { /* keep last */ }
     const rq = await pendingReq();
     const g = pmtd ? Math.round((mtd - pmtd) * 100 / pmtd) : null;
@@ -188,7 +193,7 @@
       const h = sec.querySelector('h3, h2');
       const name = ((h ? h.textContent.replace(/\s+/g, ' ').trim() : '') || title).split(/ · | — | \(/)[0];
       const paintBar = () => { const f = sec.dataset.srf === '1'; bar.classList.toggle('open', !f); bar.setAttribute('aria-expanded', f ? 'false' : 'true'); const hh = `<span class="sr-fc">${f ? '▸' : '▾'}</span><b>${esc(name.slice(0, 70))}</b><span class="sr-fs">${f ? 'Open' : 'Close'}</span>`; if (bar.__h !== hh) { bar.__h = hh; bar.innerHTML = hh; } };
-      const hid = !sec.innerHTML.trim(); if (bar.hidden !== hid) bar.hidden = hid;
+      const hid = !sec.firstElementChild && !sec.textContent.trim(); if (bar.hidden !== hid) bar.hidden = hid;   // v3.125.893 — no full HTML copy of the section on every pass
       paintBar();
     });
   }
@@ -462,10 +467,10 @@
   function tick() { moveDock(); buildHub(); sidebar(); watchNav(); home(); tagIssued(); tableSearch(); mspCommission(); mspLayout(); }
   function boot() {
     tick(); countVisit();
-    let n = 0; const iv = setInterval(() => { tick(); if (++n > 20) clearInterval(iv); }, 1000);
+    [600, 1500, 3000, 6000, 10000, 20000].forEach((ms) => setTimeout(tick, ms));   // v3.125.893 — 6 passes instead of 20 back-to-back in the first 20 s
     window.addEventListener('hashchange', () => { countVisit(); setTimeout(tick, 300); });
     const main = D.getElementById('main');
-    if (main) new MutationObserver(() => { clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); mspCommission(); mspLayout(); }, 250); }).observe(main, { childList: true, subtree: true });
+    if (main) new MutationObserver((ms) => { if (!ms.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1))) return; clearTimeout(boot.t); boot.t = setTimeout(() => { home(); tagIssued(); tableSearch(); mspCommission(); mspLayout(); }, 250); }).observe(main, { childList: true, subtree: true });
     setInterval(() => { if (route() === 'home' && !D.hidden) home(); }, 60e3);
   }
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', boot); else boot();

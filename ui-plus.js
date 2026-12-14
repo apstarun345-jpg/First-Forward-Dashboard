@@ -78,11 +78,12 @@
     }
   }, true);
   // Mark copyable cells (for cursor) as drawers open
+  // v3.125.893 — once per frame, and only while a drawer table is open (was a scan on every added node)
+  let copyRaf = 0;
+  const markCopyable = () => { copyRaf = 0; document.querySelectorAll('.gs-drawer-table td.mono:not([data-copyable])').forEach((td) => { const v = (td.textContent || '').trim(); if (v.length >= 8 && !/\s/.test(v)) td.setAttribute('data-copyable', '1'); }); };
   new MutationObserver((list) => {
-    for (const m of list) m.addedNodes.forEach((n) => {
-      if (n.nodeType !== 1) return;
-      n.querySelectorAll && n.querySelectorAll('.gs-drawer-table td.mono').forEach((td) => { const v = (td.textContent || '').trim(); if (v.length >= 8 && !/\s/.test(v)) td.setAttribute('data-copyable', '1'); });
-    });
+    if (copyRaf || !document.querySelector('.gs-drawer-table')) return;
+    if (list.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1))) copyRaf = requestAnimationFrame(markCopyable);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
 

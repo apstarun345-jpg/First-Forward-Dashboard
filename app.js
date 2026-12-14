@@ -1997,15 +1997,12 @@ window.FF = window.FF || {};
   let odoObserver = null;
   function observeOdometer(root = (typeof document !== 'undefined' ? document.body : null)) {
     if (typeof MutationObserver === 'undefined' || !root || odoObserver) return;
+    let odoRaf = 0;
     odoObserver = new MutationObserver((mutations) => {
-      let needsScan = false;
-      for (const m of mutations) {
-        if (m.type === 'childList' && m.addedNodes.length) {
-          needsScan = true;
-          break;
-        }
-      }
-      if (needsScan) runOdometerCounters(root);
+      // v3.125.893 — text-only changes (count-ups, clocks, tickers) add no new tiles: skip them, and scan once per frame
+      const tileText = (m) => { const t = m.target; const k = t && t.closest && t.closest('.kpi-value, .mini-value'); return !!(k && !k.dataset.odometerRan); };
+      if (odoRaf || !mutations.some((m) => Array.prototype.some.call(m.addedNodes, (n) => n.nodeType === 1) || (m.addedNodes.length && tileText(m)))) return;
+      odoRaf = requestAnimationFrame(() => { odoRaf = 0; runOdometerCounters(root); });
     });
     try {
       odoObserver.observe(root, { childList: true, subtree: true });

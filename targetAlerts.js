@@ -208,7 +208,7 @@ window.FF = window.FF || {};
     const msgs = tickerMsgs(list), el = host.querySelector('[data-ta-ticker]');
     if (!el || !msgs.length) return;
     let i = 0;
-    const show = () => { if (!host.isConnected || !host.contains(el)) { clearInterval(host.__taTimer); return; } el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; el.textContent = msgs[i % msgs.length]; i++; };
+    const show = () => { if (!host.isConnected || !host.contains(el)) { clearInterval(host.__taTimer); return; } if (document.hidden && el.textContent) return; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; el.textContent = msgs[i % msgs.length]; i++; };
     show();
     if (msgs.length > 1) host.__taTimer = setInterval(show, 3800);
   }

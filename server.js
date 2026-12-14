@@ -1835,6 +1835,7 @@ function headers(extra = {}) {
   };
 }
 function sendJson(res, status, payload, extra = {}) {
+  if (res.headersSent || res.writableEnded) return;   // v3.125.893 — answer already sent (timeout raced the real answer): skip, no ERR_HTTP_HEADERS_SENT
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     for (const k of ['error', 'message', 'hint', 'detail']) if (typeof payload[k] === 'string') payload = { ...payload, [k]: en(payload[k]) };
   }
@@ -1858,6 +1859,7 @@ function sendJson(res, status, payload, extra = {}) {
   res.end(body);
 }
 function sendText(res, status, text, extra = {}) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(status, headers({ 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text), ...extra }));
   res.end(text);
 }
