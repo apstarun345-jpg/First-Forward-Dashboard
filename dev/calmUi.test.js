@@ -61,7 +61,7 @@ test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
 test('F · one search box: the extra pill goes once the full search box mounts', () => {
   const l3 = read('look3.js');
   assert.match(l3, /D\.getElementById\('master-search'\) && D\.getElementById\('l3-search'\)\) syncSearchPill\(\)/);
-  assert.match(read('index.html'), /look3\.js\?v=3/);
+  assert.match(read('index.html'), /look3\.js\?v=4/);
   assert.match(read('masterSearch.js'), /placeholder="Search agent, TL, ID, barcode or VRN"/);
 });
 

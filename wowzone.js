@@ -752,9 +752,15 @@ FF.pages = FF.pages || {};
         const daily = await S.need('daily').catch(() => []);
         const today = U.dateKey(new Date());
         const ffToday = sum(daily.filter((r) => r.key === today && r.channel !== 'GV Partner'), (r) => r.n);
-        const gvToday = sum(daily.filter((r) => r.key === today && r.channel === 'GV Partner'), (r) => r.n);
+        let gvToday = sum(daily.filter((r) => r.key === today && r.channel === 'GV Partner'), (r) => r.n);
         const month = U.reportYm();
-        const mtd = sum(daily.filter((r) => r.ym === month), (r) => r.n);
+        let mtd = sum(daily.filter((r) => r.ym === month), (r) => r.n);
+        // 🔢 v3.125.898 — same number as Home: prefer Home's live GV count when it is fresh (last 10 min, same day)
+        const hl = FF.homeLive;
+        if (hl && hl.key === today && Date.now() - (hl.at || 0) < 600000 && Number.isFinite(hl.gv) && hl.gv > gvToday) {
+          if (String(today).slice(0, 7) === String(month)) mtd += hl.gv - gvToday;
+          gvToday = hl.gv;
+        }
         const top = (() => {
           const m = new Map();
           daily.filter((r) => r.key === today).forEach((r) => m.set(r.name || r.agentName, (m.get(r.name || r.agentName) || 0) + (Number(r.n) || 0)));

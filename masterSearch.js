@@ -2558,8 +2558,21 @@ FF.pages = FF.pages || {};
       const key = `${normName(name)}|${normName(id)}|${mobile}`, hit = EX_CACHE.get(key);
       if (!force && hit && Date.now() - hit.at < 60e3) return Promise.resolve(hit.data);
       return FF.auth.api(`/api/master/agent-extras?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id || '')}&mobile=${encodeURIComponent(mobile || '')}`)
-        .then((d) => { EX_CACHE.set(key, { at: Date.now(), data: d }); return d; });
+        .then((d) => { EX_CACHE.set(key, { at: Date.now(), data: d }); exSave(key, d); return d; });
     };
+    // ⚡ v3.125.898 — last saved copy of each profile's extras (this browser only): shown at once, then quietly replaced
+    const EX_LS = 'ff_msp_ex_v1';
+    const exKey = (name, id, mobile) => `${normName(name)}|${normName(id)}|${mobile}`;
+    const exLoad = (key) => { try { const all = JSON.parse(localStorage.getItem(EX_LS) || '{}'); const h = all[key]; return h && h.d && Date.now() - h.at < 7 * 864e5 ? h : null; } catch { return null; } };
+    function exSave(key, d) {
+      try {
+        if (!d || (!d.requests && !d.complaints && !d.notes)) return;
+        const all = JSON.parse(localStorage.getItem(EX_LS) || '{}'); all[key] = { at: Date.now(), d };
+        const keys = Object.keys(all).sort((x, y) => all[y].at - all[x].at); keys.slice(25).forEach((k) => delete all[k]);
+        localStorage.setItem(EX_LS, JSON.stringify(all));
+      } catch { /* storage full or blocked */ }
+    }
+    const savedAtLbl = (at) => { try { return new Date(at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }); } catch { return ''; } };
     const EX_ST = { pending: ['amber', '⏳ Pending'], approved: ['green', '✅ Approved'], dispatched: ['blue', '🚚 Dispatched'], delivered: ['green', '📦 Delivered'], rejected: ['red', '⛔ Rejected'], cancelled: ['red', '⛔ Cancelled'] };
     const exDate = (v) => { const d = new Date(v); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''; };
     function paintExtras(g, host, force) {
@@ -2567,8 +2580,10 @@ FF.pages = FF.pages || {};
       const pp = g.ff || g.gv; if (!pp) return;
       let q = null; try { q = MP() && MP().supports(pp) ? MP().quick(pp) : null; } catch { q = null; }
       const id = (q && q.id) || pp.sub || '', mobile = String((q && q.mobile) || '').replace(/\D/g, '').slice(-10);
-      host.innerHTML = '<section class="card msp-ex-card"><div class="card-body dim small">⏳ Loading Requests · Complaints · Notes…</div></section>';
-      exFetch(g.name, id, mobile, force).then((d) => {
+      const saved = force ? null : exLoad(exKey(g.name, id, mobile));
+      if (!saved) host.innerHTML = '<section class="card msp-ex-card"><div class="card-body"><span class="ux-sk" aria-hidden="true"><i></i><i></i><i></i></span><span class="dim small">Loading Requests · Complaints · Notes…</span></div></section>';
+      let fresh = false;
+      const draw = (d, savedAt) => {
         if (!host.isConnected) return;
         const R = d && d.requests, C = d && d.complaints, N = d && d.notes;
         if (!R && !C && !N) { host.innerHTML = ''; return; }
@@ -2584,7 +2599,7 @@ FF.pages = FF.pages || {};
         const notePan = N ? `<div class="msp-ex-pan note"><div class="msp-ex-h"><b>📝 Notes / Follow-up</b><span>${U.fmt(N.total)}</span></div>
           <div class="msp-ex-list">${N.rows.length ? N.rows.map((n) => `<div class="msp-ex-row"><div>${esc(n.text)}</div><div class="msp-ex-sub"><span class="badge ${n.status === 'done' ? 'green' : n.status === 'waiting' ? 'blue' : 'amber'}">${esc(n.status)}</span>${n.priority === 'high' ? ' <span class="badge red">High</span>' : ''}${n.dueAt ? ` <span class="dim">⏰ ${esc(exDate(n.dueAt))}</span>` : ''} <span class="dim">${esc(n.createdBy)} · ${esc(exDate(n.updatedAt))}</span></div></div>`).join('') : '<p class="dim small">No notes yet.</p>'}</div>
           <div class="msp-ex-add"><input class="input" data-ex-text placeholder="New note — e.g. call tomorrow" maxlength="400"><input class="input" type="date" data-ex-due title="Reminder date (optional)"><button type="button" class="btn small primary" data-ex-save>➕ Save</button></div></div>` : '';
-        host.innerHTML = `<section class="card msp-ex-card"><div class="card-head"><h3>🧾 Requests · Complaints · Notes</h3><div class="card-right"><button type="button" class="btn small" data-ex-share="wa" title="Send a short summary of this profile on WhatsApp">🟢 WhatsApp</button> <button type="button" class="btn small" data-ex-share="copy" title="Copy summary">📋 Copy</button></div></div>
+        host.innerHTML = `<section class="card msp-ex-card"><div class="card-head"><h3>🧾 Requests · Complaints · Notes</h3><div class="card-right">${savedAt ? `<span class="dim small msp-ex-saved">saved ${esc(savedAtLbl(savedAt))}, updating…</span>` : ''}<button type="button" class="btn small" data-ex-share="wa" title="Send a short summary of this profile on WhatsApp">🟢 WhatsApp</button> <button type="button" class="btn small" data-ex-share="copy" title="Copy summary">📋 Copy</button></div></div>
           <div class="card-body"><div class="msp-ex-grid">${reqPan}${cmpPan}${notePan}</div></div></section>`;
         const summary = () => {
           const L = [`*${g.name}*${id ? ` (${id})` : ''}`];
@@ -2612,7 +2627,10 @@ FF.pages = FF.pages || {};
             U.toast('📝 Note saved', 'ok'); EX_CACHE.clear(); paintExtras(g, host, true);
           } catch (err) { U.toast('The note was not saved: ' + ((err && err.message) || ''), 'err'); sv.disabled = false; }
         };
-      }).catch(() => { if (host.isConnected) host.innerHTML = ''; });
+      };
+      if (saved) draw(saved.d, saved.at);
+      exFetch(g.name, id, mobile, force).then((d) => { fresh = true; draw(d, 0); })
+        .catch(() => { if (!host.isConnected || fresh) return; if (saved) { const t = host.querySelector('.msp-ex-saved'); if (t) t.textContent = `saved ${savedAtLbl(saved.at)}`; } else host.innerHTML = ''; });
     }
     async function paintKpis(g, host) {
       if (!host || !MP()) return;
@@ -2658,7 +2676,7 @@ FF.pages = FF.pages || {};
           paintRank(c, pr);
           prefetchReport(c, pr);
         } catch (err) {
-          html[c] = `<section class="card msp-kpi-card" data-msp-kpi-ch="${c}"><div class="card-body dim small">⚠️ ${c === 'gv' ? 'GV' : 'FF'} the profile could not be created: ${esc((err && err.message) || err)}</div></section>`;
+          html[c] = `<section class="card msp-kpi-card" data-msp-kpi-ch="${c}"><div class="card-body dim small">⚠️ The ${c === 'gv' ? 'GV' : 'FF'} profile could not load just now. Search again to retry.</div></section>`;
         }
         paint();
       }));
@@ -3676,7 +3694,7 @@ FF.pages = FF.pages || {};
         const sub = box.querySelector('.msp-disp-sub'), main = box.querySelector('.msp-disp-main');
         box.__dispDone = false;
         if (autoRetryBox(box, '__dispDone', fillDispBoxes, host)) { if (sub) sub.textContent = 'A bit busy — reloading automatically…'; return; }
-        if (main) main.textContent = '—'; if (sub) sub.textContent = String((err && err.message) || err);
+        if (main) main.textContent = '—'; if (sub) sub.textContent = 'Could not load just now. Open the profile again to retry.';
       });
     });
   }
@@ -3765,7 +3783,7 @@ FF.pages = FF.pages || {};
   function fillIssBoxes(host) {
     const boxes = host ? host.querySelectorAll('[data-msp-iss-box]') : [];
     boxes.forEach((box) => {
-      const go = () => { try { issRender(box); } catch (err) { const b = box.querySelector('.msp-iss-body'); if (b) b.innerHTML = `<span class="dim small">${esc(String((err && err.message) || err))}</span>`; } };
+      const go = () => { try { issRender(box); } catch (err) { const b = box.querySelector('.msp-iss-body'); if (b) b.innerHTML = '<span class="dim small">Could not show the daily issuance just now.</span>'; } };
       const daily = FF.store && FF.store.get && FF.store.get('daily');
       if (daily && daily.length) go();
       else if (FF.store && FF.store.need) Promise.resolve(FF.store.need('daily')).then(() => { box.__issRows = null; go(); }).catch(go);
@@ -3802,6 +3820,7 @@ FF.pages = FF.pages || {};
           } catch { /* storage optional */ }
         }
         const rows = await (f && f.gv ? FF.model.loadGvKycMonthly(f) : FF.model.loadKycMonthly(f));
+        kycKeepLast(key, rows);
         if (lsKey && Array.isArray(rows)) {
           try {
             for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('ff_kyc|') && !k.startsWith(`ff_kyc|${ver}|`)) localStorage.removeItem(k); }
@@ -3813,6 +3832,19 @@ FF.pages = FF.pages || {};
       kycByCache.set(key, p); p.catch(() => kycByCache.delete(key));
     }
     return kycByCache.get(key);
+  }
+  // ⚡ v3.125.898 — last KYC result per agent (any EIR version): painted at once with "saved", then replaced when fresh data comes
+  const KYC_LAST = 'ff_kyc_last_v1';
+  function kycKeepLast(key, rows) {
+    try {
+      if (!Array.isArray(rows)) return;
+      const all = JSON.parse(localStorage.getItem(KYC_LAST) || '{}'); all[key] = { at: Date.now(), rows: [...rows], issued: rows.issued, matched: rows.matched };
+      Object.keys(all).sort((x, y) => all[y].at - all[x].at).slice(25).forEach((k) => delete all[k]);
+      localStorage.setItem(KYC_LAST, JSON.stringify(all));
+    } catch { /* quota */ }
+  }
+  function kycLast(f) {
+    try { const h = JSON.parse(localStorage.getItem(KYC_LAST) || '{}')[JSON.stringify(f)]; if (!h || !Array.isArray(h.rows) || Date.now() - h.at > 7 * 864e5) return null; const rows = h.rows; if (h.issued !== undefined) { rows.issued = h.issued; rows.matched = h.matched; } return rows; } catch { return null; }
   }
   function kycPaint(box, rows) {
     const main = box.querySelector('.msp-kyc-main'), sub = box.querySelector('.msp-disp-sub');
@@ -3846,12 +3878,14 @@ FF.pages = FF.pages || {};
     boxes.forEach((box) => {
       if (box.__kycDone) return; box.__kycDone = true;
       let f; try { f = JSON.parse(box.dataset.mspKycBox).f; } catch { return; }
+      const savedK = kycLast(f);
+      if (savedK) { try { kycPaint(box, savedK); } catch { /* fresh data will paint */ } }
       kycFetch(f).then((rows) => { if (box.isConnected) kycPaint(box, rows || []); }).catch((err) => {
-        if (!box.isConnected) return;
+        if (!box.isConnected || savedK) return;
         const main = box.querySelector('.msp-kyc-main'), sub = box.querySelector('.msp-disp-sub');
         box.__kycDone = false;
         if (autoRetryBox(box, '__kycDone', fillKycBoxes, host)) { if (sub) sub.innerHTML = '<span class="dim small">A bit busy — reloading automatically…</span>'; return; }
-        if (main) main.textContent = '—'; if (sub) sub.textContent = String((err && err.message) || err);
+        if (main) main.textContent = '—'; if (sub) sub.textContent = 'Could not load just now. Open the profile again to retry.';
       });
     });
   }
