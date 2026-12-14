@@ -57,7 +57,7 @@ html.mobile-ui .ux-fsheet.open>*{flex:1 1 100%;max-width:100%}
     if (el.__ux) return; el.__ux = 1;
     if (noAnim()) return;
     // v3.125.528 — dono count-up (ui-motion + yahan) ek hi number par chalte the: ek '0/purani value' likh deta, dusra wahi padh kar target bana leta → galat number atak jata tha.
-    if (el.dataset.cu || el.closest('[data-countup="off"], #home-summary')) return;
+    if (el.dataset.cu || el.dataset.odometerRan || el.closest('[data-countup="off"], #home-summary')) return;   // v3.125.894 — one count-up per tile
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node && !/\d/.test(node.nodeValue)) node = walker.nextNode();
@@ -66,7 +66,8 @@ html.mobile-ui .ux-fsheet.open>*{flex:1 1 100%;max-width:100%}
     if (!m) return;   // decimal / % / range — jaisa hai waisa
     const target = Number(m[2].replace(/,/g, ''));
     if (!Number.isFinite(target) || target < 10) return;
-    const kpi = el.closest('.kpi'); const key = (location.hash.split('?')[0]) + '|' + ((kpi && kpi.dataset.kpiTitle) || '');
+    const kpi = el.closest('.kpi'); const ttl = kpi && (kpi.dataset.kpiTitle || ((kpi.querySelector('.kpi-title') || {}).textContent || '').trim()); if (!ttl) return;   // v3.125.894 — never start from another tile's number
+    const key = (location.hash.split('?')[0]) + '|' + ttl;
     const from = lastVal.has(key) ? lastVal.get(key) : 0; lastVal.set(key, target);
     if (from === target) return;
     const comma = m[2].includes(',');
