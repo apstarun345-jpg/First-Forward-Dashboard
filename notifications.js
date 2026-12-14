@@ -1030,6 +1030,9 @@ window.FF = window.FF || {};
     };
     document.addEventListener('pointerdown', askOnGesture, { passive: true });
     document.addEventListener('keydown', askOnGesture);
+    // Escape or opening another page closes the bell panel, the same as a click outside it.
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && U.$('#notification-pop') && !U.$('#notification-pop').hidden) toggle(false); });
+    window.addEventListener('hashchange', () => { if (U.$('#notification-pop') && !U.$('#notification-pop').hidden) toggle(false); });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#notification-pop') && !e.target.closest('#notification-btn')) toggle(false);
       // 🔔 Switch — popover ka master ON/OFF + monthly (Settings bhi isi attribute ko use karta hai)

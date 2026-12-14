@@ -4162,7 +4162,7 @@ function tagRequestWatchdog() {
     const day = dateKeyNow();
     if (tagAgentsSnap && now - Number(tagAgentsSnap.at || 0) > 30 * 3600e3 && db.notify.watch.tagSnapWarn !== day && istNow().getUTCHours() >= 7) {
       db.notify.watch.tagSnapWarn = day;
-      recordNotification({ type: 'alert', title: '📦 Agent data snapshot is old', body: `The employee form is serving agent stock from ${Math.round((now - Number(tagAgentsSnap.at)) / 3600e3)} hours ago. Nightly sync may have failed. Use Tag Request → Abhi sync karo and check the sync error.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest' } });
+      recordNotification({ type: 'alert', title: '📦 Agent data snapshot is old', body: `The employee form is serving agent stock from ${Math.round((now - Number(tagAgentsSnap.at)) / 3600e3)} hours ago. Nightly sync may have failed. Use Tag Request → Sync now and check the sync error.`, target: 'admin', routeKey: 'tagRequest', meta: { link: '#/tagRequest' } });
       persist('notify').catch(() => {});
     }
   } catch (err) { console.warn('tag watchdog:', err && err.message); }

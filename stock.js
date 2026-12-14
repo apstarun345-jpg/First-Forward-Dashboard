@@ -272,11 +272,12 @@ FF.pages = FF.pages || {};
     const st = binsFromByClass(P.byClass);
     const cur = P.curS || {};
     const el = P.elapsed || 0;
+    // The stock sheet keeps VC20 tags inside the VC4 bin, so VC4 and VC20 are counted together
+    // (same split as the Class split table). A separate VC20 row would show 0 in stock and a false red alarm.
     const groups = [
-      { name: 'VC4', stock: st.VC4 || 0, iss: cur.vc4 || 0 },
-      { name: 'VC20', stock: st.VC20 || 0, iss: cur.vc20 || 0 },
+      { name: 'VC4 + VC20', stock: (st.VC4 || 0) + (st.VC20 || 0), iss: (cur.vc4 || 0) + (cur.vc20 || 0) },
       { name: 'VC5+', stock: st['VC5+'] || 0, iss: cur.vc5p || 0 },
-      { name: 'All commercial', stock: P.comm || 0, iss: cur.comm || 0 }
+      { name: 'All tags', stock: P.total || 0, iss: cur.total || 0 }
     ];
     return groups.map((g) => {
       const perDay = el ? g.iss / el : 0;
