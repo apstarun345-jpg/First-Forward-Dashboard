@@ -337,7 +337,7 @@
       let html = '', cur = '';
       all.forEach((e) => {
         if (e.k !== cur) { cur = e.k; const n = all.filter((z) => z.k === cur && z.kind === 'tag').length; html += `<div class="ml-day"><b>${escH(new Date(cur + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }))}</b><span>${n ? n + ' tags' : ''}</span></div>`; }
-        if (e.kind === 'tag') html += `<div class="ml-r tag"><span class="ml-c c-${escH(String(e.cls).replace(/\W/g, ''))}">${escH(e.cls)}</span><b>${escH(e.agent)}</b><em>${escH(e.agentId)}</em><span class="ml-v">${escH(e.vrn || '—')}</span><span class="ml-b">${escH(e.bar || e.tag || '')}</span>${e.type ? `<i class="ml-t">${escH(e.type)}</i>` : ''}</div>`;
+        if (e.kind === 'tag') html += `<div class="ml-r tag"><span class="ml-c c-${escH(String(e.cls).replace(/\W/g, ''))}">${escH(e.cls)}</span><b title="${escH(e.agent)}">${escH(e.agent)}</b><em title="${escH(e.agentId)}">${escH(e.agentId)}</em><span class="ml-v" title="${escH(e.vrn || '')}">${escH(e.vrn || '—')}</span><span class="ml-b" title="${escH(e.bar || e.tag || '')}">${escH(e.bar || e.tag || '')}</span>${e.type ? `<i class="ml-t">${escH(e.type)}</i>` : ''}</div>`;
         else html += `<div class="ml-r ${e.kind}"><span class="ml-k">${e.kind === 'disp' ? '📦' : '🏷️'}</span><b>${escH(e.t)}</b><span class="ml-x">${escH(e.x)}</span></div>`;
       });
       body.innerHTML = html;
