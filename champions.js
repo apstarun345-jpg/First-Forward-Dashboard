@@ -34,7 +34,7 @@ window.FF = window.FF || {};
       let el = row.querySelector('.ux-champ');
       if (!parts.length) { if (el) el.remove(); return; }
       if (!el) { el = document.createElement('a'); el.className = 'todo-item ux-champ'; el.href = '#/home'; row.prepend(el); }
-      el.innerHTML = `<span class="todo-ic">🏆</span><span class="todo-tx">Aaj ke champions: ${parts.join(' · ')}</span>`;
+      el.innerHTML = `<span class="todo-ic">🏆</span><span class="todo-tx">Today's champions: ${parts.join(' · ')}</span>`;
     } catch { /* optional */ }
   }
 
