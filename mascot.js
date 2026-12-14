@@ -694,7 +694,7 @@
       if (kl.length) reasons.push({ name: 'Low KYC', sub: '', val: fmt(kl.length), tone: 'down' });
       const mood = d >= 10 ? 'excited' : d >= -5 ? 'happy' : d >= -20 ? 'sad' : 'sleepy';
       const face = { excited: '🤩 Very happy', happy: '😊 Happy', sad: '😟 A bit sad', sleepy: '😢 Sad' }[mood];
-      return { key: `rmood:${S.last}:${mood}`, mood, icon: '🤖', title: `My mood today: ${face}`, head: partial ? (d >= 0 ? `Today is ${d}% ahead of the usual pace by this time!` : `Today is ${Math.abs(d)}% behind the usual pace by this time`) : (d >= 0 ? `Because ${dLbl(S.last)} had ${d}% more tags than average!` : `Because ${dLbl(S.last)} had ${Math.abs(d)}% fewer tags than average`), view: 'list', rows: reasons.slice(0, 5),
+      return { key: `rmood2:${S.last}:${mood}`, mood, icon: '🤖', title: `My mood today: ${face}`, head: partial ? (d >= 0 ? `Today is ${d}% ahead of the usual pace by this time!` : `Today is ${Math.abs(d)}% behind the usual pace by this time`) : (d >= 0 ? `Because ${dLbl(S.last)} had ${d}% more tags than average!` : `Because ${dLbl(S.last)} had ${Math.abs(d)}% fewer tags than average`), view: 'list', rows: reasons.slice(0, 5),
         say: d >= 0 ? `आज मेरा मूड बहुत अच्छा है, क्योंकि ${dSay(S.last)} को एवरेज से ${d} प्रतिशत ज़्यादा टैग्स हुए!` : `आज मैं थोड़ा उदास हूँ, क्योंकि ${dSay(S.last)} को एवरेज से ${Math.abs(d)} प्रतिशत कम टैग्स हुए। चलो आज ज़्यादा करते हैं!`, q: '' };
     }
   );
@@ -846,13 +846,14 @@
   // ---------------------------------------------------------------- history: last 24h, sirf unique
   const HK = 'ff_mascot_hist_v1', DAY = 24 * 3600e3;
   const sigOf = (it) => `${it.key}|${it.head}|${(it.rows || []).map((r) => `${r.name}:${r.val}`).join(',')}|${it.big || ''}`;
-  function histLoad() {
-    try { const a = JSON.parse(localStorage.getItem(HK) || '[]'); return Array.isArray(a) ? a.filter((h) => h && Date.now() - h.at < DAY) : []; } catch { return []; }
+  function histLoad() { // v3.125.900: old mood lines (FF+GV pace, key rmood:) are dropped
+    try { const a = JSON.parse(localStorage.getItem(HK) || '[]'); return Array.isArray(a) ? a.filter((h) => h && Date.now() - h.at < DAY && !String(h.key || '').startsWith('rmood:')) : []; } catch { return []; }
   }
   function histSave(a) { try { localStorage.setItem(HK, JSON.stringify(a.slice(0, 60))); } catch { /* private mode */ } }
   function histAdd(it, at) {
     const sig = sigOf(it);
-    const a = histLoad().filter((h) => h.sig !== sig); // same baat dobara → purani entry hatao, ek hi rahe
+    const isMood = String(it.key || '').startsWith('rmood2:');
+    const a = histLoad().filter((h) => h.sig !== sig && !(isMood && String(h.key || '').startsWith('rmood2:'))); // mood: only the newest one stays · same baat dobara → purani entry hatao, ek hi rahe
     const rows = (it.rows || []).slice(0, 7).map((r) => ({ name: String(r.name || '').slice(0, 60), sub: String(r.sub || '').slice(0, 110), val: String(r.val == null ? '' : r.val).slice(0, 40), tone: r.tone || '', tl: r.tl || '' })); // Home ki list ke liye (dropdown khali na rahe)
     a.unshift({ sig, at: at || Date.now(), key: it.key, icon: it.icon, title: it.title, head: it.head, big: it.big || '', q: it.q || '', mood: it.mood, rows, foot: String(it.foot || '').slice(0, 160) });
     a.sort((x, y) => y.at - x.at);
