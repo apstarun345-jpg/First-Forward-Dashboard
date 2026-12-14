@@ -466,10 +466,10 @@ FF.pages = FF.pages || {};
     const chip = (label, key, hint) => {
       const a = age(key);
       const cls = a === null ? 'gray' : a <= 1 ? 'green' : a === 2 ? 'amber' : 'red';
-      const txt = a === null ? 'no data' : `${lbl(key, true)} · ${a === 0 ? 'aaj' : `${a} din old`}`;
+      const txt = a === null ? 'no data' : `${lbl(key, true)} · ${a === 0 ? 'today' : `${a} ${a === 1 ? 'day' : 'days'} old`}`;
       return `<span class="badge ${cls}" title="${esc(hint)}">${esc(label)}: ${esc(txt)}</span>`;
     };
-    return `<div class="tix-health"><b>🩺 Data freshness</b>${chip('FF (EIR)', rows.ffLatest, 'EIR sheet T+1 hai — 1 din old normal')}${chip('GV (EIR)', rows.gvLatest, 'EIR me master ID 5845036 wali rows ki latest date')}${chip('GV Master', rows.masterLatest, 'GV Master sheet live hoti hai')}<span class="dim small">Loaded ${U.timeLabel(S.loadedAt || (G && G.loadedAt) || Date.now())}</span></div>`;
+    return `<div class="tix-health"><b>🩺 Data freshness</b>${chip('FF (EIR)', rows.ffLatest, 'EIR sheet is T+1, so 1 day old is normal')}${chip('GV (EIR)', rows.gvLatest, 'Latest date of rows with master ID 5845036 in EIR')}${chip('GV Master', rows.masterLatest, 'GV Master sheet live hoti hai')}<span class="dim small">Loaded ${U.timeLabel(S.loadedAt || (G && G.loadedAt) || Date.now())}</span></div>`;
   }
 
   /** 🔎 GV ka EIR total vs GV Master total — fark ho to din-wise dikhao. EIR hi dashboard ka source hai. */

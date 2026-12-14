@@ -572,7 +572,9 @@ async function notifyGuardRun() {
 // (b) auto notifications / audit / activity log → har 5 min ek baar (pehle ~har minute 0.8 MB Apps Script write = storage timeouts).
 const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || 5 * 60e3);
 let notifyImpSig = '', notifyLazyTimer = null;
-const notifyImportantSig = () => { try { const n = db.notify || {}; return JSON.stringify([n.workspace || null, n.push || null, n.watch || null]); } catch { return ''; } };
+// v3.125.887 — watch.entities (the entity-watch baseline, re-written by a background job) is not user work: leave it out of the
+// signature so a baseline change rides on the 5-min lazy save instead of forcing a full ~10 MB save at once.
+const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return JSON.stringify([n.workspace || null, n.push || null, w]); } catch { return ''; } };
 function persist(kind, opts) {
   if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgVaultTrack(); } catch { /* never block a save */ } }
   if (kind === 'notify' && sheetsStore && !(opts && opts.force) && notifyImpSig && notifyImportantSig() === notifyImpSig) {
@@ -6793,14 +6795,14 @@ function robotInsights(rows) {
   // 1) aakhri din ki report
   const sc = siteCls.get(last) || { vc4: 0, vc20: 0, vc5: 0, ff: 0, gv: 0 };
   const dayTop = A.map((a) => ({ a, v: a.days.get(last) || 0 })).filter((x) => x.v).sort((x, y) => y.v - x.v).slice(0, 5);
-  push(`day:${last}`, `📊 ${rbLbl(last)} ki issuance: ${rbFmt(site.get(last))} tags`, [`VC4 ${rbFmt(sc.vc4)} · VC20 ${rbFmt(sc.vc20)} · VC5+ ${rbFmt(sc.vc5)} · FF ${rbFmt(sc.ff)} · GV ${rbFmt(sc.gv)}`, 'Top agents:', ...dayTop.map((x) => line(x.a, rbFmt(x.v)))], '#/dashboard');
+  push(`day:${last}`, `📊 ${rbLbl(last)} issuance: ${rbFmt(site.get(last))} tags`, [`VC4 ${rbFmt(sc.vc4)} · VC20 ${rbFmt(sc.vc20)} · VC5+ ${rbFmt(sc.vc5)} · FF ${rbFmt(sc.ff)} · GV ${rbFmt(sc.gv)}`, 'Top agents:', ...dayTop.map((x) => line(x.a, rbFmt(x.v)))], '#/dashboard');
   // 2) run-rate + andaaza
   const rate = all.cur / Math.max(1, lastDay), exp = Math.round(rate * dim), g = prevFull ? ((exp - prevFull) / prevFull) * 100 : null;
-  push(`rr:${last}`, `⚡ Run-rate ${rbFmt(rate)}/din · andaaza ${rbFmt(exp)}`, [
-    `VC4 ${rbFmt(all.vc4 / Math.max(1, lastDay))}/din · VC20 ${rbFmt(all.vc20 / Math.max(1, lastDay))}/din · VC5+ ${rbFmt(all.vc5 / Math.max(1, lastDay))}/din`,
-    `FF ${rbFmt(tot.ff.cur / Math.max(1, lastDay))}/din · GV ${rbFmt(tot.gv.cur / Math.max(1, lastDay))}/din`,
-    `This month so far ${rbFmt(all.cur)} · andaaza ${rbFmt(exp)}${g !== null ? ` (last month ${rbFmt(prevFull)}, ${rbPct(g)})` : ''}`,
-    prevSame ? `Last month ${lastDay} tareekh tak ${rbFmt(prevSame)} the — ${rbPct(((all.cur - prevSame) / prevSame) * 100)}` : ''
+  push(`rr:${last}`, `⚡ Run-rate ${rbFmt(rate)}/day · forecast ${rbFmt(exp)}`, [
+    `VC4 ${rbFmt(all.vc4 / Math.max(1, lastDay))}/day · VC20 ${rbFmt(all.vc20 / Math.max(1, lastDay))}/day · VC5+ ${rbFmt(all.vc5 / Math.max(1, lastDay))}/day`,
+    `FF ${rbFmt(tot.ff.cur / Math.max(1, lastDay))}/day · GV ${rbFmt(tot.gv.cur / Math.max(1, lastDay))}/day`,
+    `This month so far ${rbFmt(all.cur)} · forecast ${rbFmt(exp)}${g !== null ? ` (last month ${rbFmt(prevFull)}, ${rbPct(g)})` : ''}`,
+    prevSame ? `Last month by day ${lastDay}: ${rbFmt(prevSame)}, ${rbPct(((all.cur - prevSame) / prevSame) * 100)}` : ''
   ]);
   // 3) high growth / de-growth agents (pichle months ke isi din tak se)
   // 🔎 v3.125.149 — kyon hua? (wajah): kitne din kaam kiya, kaunsi class badli, kab se band
@@ -6808,12 +6810,12 @@ function robotInsights(rows) {
     const pm = prev, cd = [...a.days.keys()].filter((d) => d.startsWith(cur) && d <= last && a.days.get(d) > 0).length;
     const pd = [...a.days.keys()].filter((d) => d.startsWith(pm) && Number(d.slice(8, 10)) <= lastDay && a.days.get(d) > 0).length;
     const why = [];
-    if (pd && cd !== pd) why.push(`${cd < pd ? 'kam' : 'zyada'} din kaam (${cd} vs ${pd} din)`);
+    if (pd && cd !== pd) why.push(`${cd < pd ? 'fewer' : 'more'} working days (${cd} vs ${pd})`);
     const pc = a.pc || { vc4: 0, vc20: 0, vc5: 0 };
     const dl = [['VC4', a.vc4 - pc.vc4], ['VC20', a.vc20 - pc.vc20], ['VC5+', a.vc5 - pc.vc5]].sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))[0];
     if (dl && Math.abs(dl[1]) >= 5) why.push(`${dl[0]} ${dl[1] > 0 ? '+' : ''}${rbFmt(dl[1])} (sabse bada farak)`);
     const ds = [...a.days.keys()].filter((d) => a.days.get(d) > 0).sort(), ld = ds[ds.length - 1];
-    if (ld && ld < last) { const gap = Math.round((Date.parse(last) - Date.parse(ld)) / 864e5); if (gap >= 2) why.push(`${gap} din se 0 (aakhri ${rbLbl(ld)})`); }
+    if (ld && ld < last) { const gap = Math.round((Date.parse(last) - Date.parse(ld)) / 864e5); if (gap >= 2) why.push(`0 for ${gap} days (last ${rbLbl(ld)})`); }
     try { const st = stockAgeState.index && stockAgeState.index[a.ch]; if (st && st.agents) { for (const n of st.agents.values()) if (String(n.n || '').trim().toUpperCase() === a.name.trim().toUpperCase()) { const t = (n.t[0] || 0) + (n.t[1] || 0); if (t === 0) why.push('stock is 0'); else if (a.cur && t / (a.cur / Math.max(1, lastDay)) < 3) why.push(`stock kam (${t})`); break; } } } catch { /* ignore */ }
     return why.length ? `   🔎 ${why.slice(0, 3).join(' · ')}` : '';
   };
@@ -6866,7 +6868,7 @@ function robotInsights(rows) {
   if (ina.length && lastDay >= 3) push(`inactive:${last}`, `😴 ${ina.length} agents is month 0 par`, ina.slice(0, 5).map((x) => line(x, `last month ${rbFmt(x.prev)}`)), '#/performance');
   // 9) site milestone
   const SM = [1000, 2000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000].filter((x) => all.cur >= x).pop();
-  if (SM) push(`smile:${cur}:${SM}`, `🎯 This month ${rbFmt(SM)} tags paar!`, [`Ab tak ${rbFmt(all.cur)} · FF ${rbFmt(tot.ff.cur)} · GV ${rbFmt(tot.gv.cur)}`]);
+  if (SM) push(`smile:${cur}:${SM}`, `🎯 This month crossed ${rbFmt(SM)} tags!`, [`So far ${rbFmt(all.cur)} · FF ${rbFmt(tot.ff.cur)} · GV ${rbFmt(tot.gv.cur)}`]);
   // 10) FF vs GV (roz ek)
   push(`ffgv:${last}`, `⚔️ FF ${rbFmt(tot.ff.cur)} vs GV ${rbFmt(tot.gv.cur)}`, [`VC4: FF ${rbFmt(tot.ff.vc4)} / GV ${rbFmt(tot.gv.vc4)}`, `VC20: FF ${rbFmt(tot.ff.vc20)} / GV ${rbFmt(tot.gv.vc20)}`, `VC5+: FF ${rbFmt(tot.ff.vc5)} / GV ${rbFmt(tot.gv.vc5)}`]);
   // ================= v3.125.140 — 100+ roz: spotlight, stock, class-wise, hafta, TL-wise =================
@@ -6887,15 +6889,15 @@ function robotInsights(rows) {
     const st = stockOf(a), r = rateOf(a), g = a.prevSame ? ((a.cur - a.prevSame) / a.prevSame) * 100 : null;
     push(`spot:${last}:${a.ch}:${a.name}`, `👤 #${i + 1} ${a.name}${tlOf(a)} · ${chS(a.ch)}`, [
       `This month ${rbFmt(a.cur)} tags — VC4 ${rbFmt(a.vc4)} · VC20 ${rbFmt(a.vc20)} · VC5+ ${rbFmt(a.vc5)}`,
-      `Run-rate ${r.toFixed(1)}/din · andaaza ${rbFmt(r * dim)}${g !== null ? ` · last month isi din tak ${rbFmt(a.prevSame)} (${rbPct(g)})` : ''}`,
-      st ? `📦 Stock ${rbFmt(st.t)} (VC4/20 ${rbFmt(st.core)} · VC5+ ${rbFmt(st.comm)})${r > 0 ? ` · ~${Math.round(st.t / r)} din ka` : ''}${st.old ? ` · oldest ${st.old} din` : ''}` : '',
+      `Run-rate ${r.toFixed(1)}/day · forecast ${rbFmt(r * dim)}${g !== null ? ` · last month by this day ${rbFmt(a.prevSame)} (${rbPct(g)})` : ''}`,
+      st ? `📦 Stock ${rbFmt(st.t)} (VC4/20 ${rbFmt(st.core)} · VC5+ ${rbFmt(st.comm)})${r > 0 ? ` · ~${Math.round(st.t / r)} days of cover` : ''}${st.old ? ` · oldest ${st.old} days` : ''}` : '',
       `${rbLbl(last)} ko ${rbFmt(a.days.get(last) || 0)} · aakhri tag ${rbLbl(lastTag(a))}`,
       g !== null && Math.abs(g) >= 20 ? whyOf(a).trim() : '',
       (() => { // 💡 sujhaav
         if (st && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} send tags — stock ${Math.max(0, Math.round(st.t / r))}days to run out`;
         if (st && st.t === 0 && a.cur) return `💡 Stock is 0 — dispatch immediately (about daily ~${rbFmt(r)})`;
         if (g !== null && g <= -30) return `💡 ${rbPct(g)} neeche — call karke wajah poochho`;
-        if (g !== null && g >= 50) return '💡 Zabardast growth — shabaashi do, stock ready rakho';
+        if (g !== null && g >= 50) return '💡 Great growth: praise them and keep stock ready';
         return '';
       })()
     ], '#/masterSearch?q=' + encodeURIComponent(a.name) + '&ch=' + a.ch);
@@ -6910,7 +6912,7 @@ function robotInsights(rows) {
     const g = t.prevSame ? ((t.cur - t.prevSame) / t.prevSame) * 100 : null;
     push(`tlspot:${last}:${k}`, `🧑‍💼 TL ${t.name} · ${chS(t.ch)}: ${rbFmt(t.cur)} tags${g !== null ? ` (${rbPct(g)})` : ''}`, [
       `${act.length} active / ${L.length} agents${ina.length ? ` · 😴 ${ina.length} inactive` : ''}${stock ? ` · 📦 team stock ${rbFmt(stock)}` : ''}`,
-      `Run-rate ${(t.cur / Math.max(1, lastDay)).toFixed(1)}/din · andaaza ${rbFmt((t.cur / Math.max(1, lastDay)) * dim)}`,
+      `Run-rate ${(t.cur / Math.max(1, lastDay)).toFixed(1)}/day · forecast ${rbFmt((t.cur / Math.max(1, lastDay)) * dim)}`,
       ...top.map((a) => `⭐ ${a.name} — ${rbFmt(a.cur)}`),
       ina.length ? `Inactive: ${ina.slice(0, 4).map((a) => a.name).join(', ')}` : ''
     ], '#/performance');
@@ -6921,13 +6923,13 @@ function robotInsights(rows) {
     const big = withSt.slice().sort((x, y) => y.st.t - x.st.t).slice(0, 5);
     if (big.length) push(`stbig:${last}`, `📦 Sabse zyada stock: ${big[0].a.name} (${rbFmt(big[0].st.t)})`, big.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · is month ${rbFmt(x.a.cur)}`)), '#/stock');
     const cover = withSt.filter((x) => rateOf(x.a) >= 1).map((x) => ({ ...x, d: x.st.t / rateOf(x.a) })).filter((x) => x.d < 5).sort((x, y) => x.d - y.d).slice(0, 8);
-    if (cover.length) push(`stlow:${last}`, `⛽ Stock about to run out: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} din)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · roz ${rateOf(x.a).toFixed(1)} · ~${x.d.toFixed(1)} din`)), '#/stock');
+    if (cover.length) push(`stlow:${last}`, `⛽ Stock about to run out: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} days)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · ${rateOf(x.a).toFixed(1)}/day · ~${x.d.toFixed(1)} days`)), '#/stock');
     const zero = A.filter((a) => a.cur >= 10 && (stockOf(a) || { t: -1 }).t === 0).sort((x, y) => y.cur - x.cur).slice(0, 8);
     if (zero.length) push(`stzero:${last}`, `🚫 Issuing, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `is month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
     const dead = withSt.filter((x) => x.st.t >= 20 && !x.a.cur).sort((x, y) => y.st.t - x.st.t).slice(0, 8);
     if (dead.length) push(`stdead:${last}`, `🪦 Stock pada, issuance 0: ${dead[0].a.name} (${rbFmt(dead[0].st.t)})`, dead.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · last month ${rbFmt(x.a.prev)}`)), '#/stock');
     const old = withSt.filter((x) => x.st.old >= 60).sort((x, y) => y.st.old - x.st.old).slice(0, 8);
-    if (old.length) push(`stold:${last}`, `⏳ Old stock: ${old[0].a.name} (${old[0].st.old} din)`, old.map((x) => line(x.a, `oldest ${x.st.old}days · stock ${rbFmt(x.st.t)}`)), '#/stock');
+    if (old.length) push(`stold:${last}`, `⏳ Old stock: ${old[0].a.name} (${old[0].st.old} days)`, old.map((x) => line(x.a, `oldest ${x.st.old} days · stock ${rbFmt(x.st.t)}`)), '#/stock');
     const lowUse = withSt.filter((x) => x.st.t >= 30 && x.a.cur > 0 && x.a.cur / x.st.t < 0.1).sort((x, y) => x.a.cur / x.st.t - y.a.cur / y.st.t).slice(0, 8);
     if (lowUse.length) push(`stslow:${last}`, `🐢 Stock is available, issuance is low: ${lowUse[0].a.name}`, lowUse.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · this month only ${rbFmt(x.a.cur)}`)), '#/stock');
     const tlSt = [...tlAgents.entries()].map(([k, L]) => ({ k, name: L[0].tl, ch: L[0].ch, st: L.reduce((m, a) => m + ((stockOf(a) || {}).t || 0), 0), cur: L.reduce((m, a) => m + a.cur, 0) })).filter((x) => x.st).sort((x, y) => y.st - x.st).slice(0, 6);
@@ -7284,7 +7286,7 @@ async function maybeMidMonthAlert() {
       // 40%+ peeche = achieved expected pace ka 60% se kam.
       if (expected > 0 && achieved < expected * keep) {
         behind = true;
-        body = `${monthLabel} (day ${day}/${daysInMonth}): FF+GV ${achieved.toLocaleString('en-IN')} tags vs target ${totalTarget.toLocaleString('en-IN')} ka expected pace ${Math.round(expected).toLocaleString('en-IN')} — sirf ${pct}% (lagbhag ${100 - pct}% behind). Push the agents from the Targets page.`;
+        body = `${monthLabel} (day ${day}/${daysInMonth}): FF+GV ${achieved.toLocaleString('en-IN')} tags vs target ${totalTarget.toLocaleString('en-IN')} expected pace ${Math.round(expected).toLocaleString('en-IN')}: only ${pct}% (about ${100 - pct}% behind). Push the agents from the Targets page.`;
       }
     } else {
       // Target is not set → pichhle months isi tarikh tak ka actual = benchmark.
@@ -7294,7 +7296,7 @@ async function maybeMidMonthAlert() {
       for (const [d, v] of Object.entries(daily)) if (d.startsWith(prevYm) && Number(d.slice(8, 10)) <= day && v) prevSame += (Number(v.ff) || 0) + (Number(v.gv) || 0);
       if (prevSame > 0 && achieved < prevSame * keep) {
         behind = true;
-        body = `${monthLabel}: FF+GV ${achieved.toLocaleString('en-IN')} tags — pichhle months isi tarikh tak ${prevSame.toLocaleString('en-IN')} the (lagbhag ${100 - Math.round((achieved / prevSame) * 100)}% behind). Set a target (Targets page) or increase the pace.`;
+        body = `${monthLabel}: FF+GV ${achieved.toLocaleString('en-IN')} tags; last month by this date it was ${prevSame.toLocaleString('en-IN')} (about ${100 - Math.round((achieved / prevSame) * 100)}% behind). Set a target (Targets page) or increase the pace.`;
       }
     }
     if (!behind) return null;
@@ -7326,7 +7328,7 @@ function maybeInactiveUsers() {
     persist('notify').catch(() => {});
     if (!stale.length) return null;
     const list = stale.sort((a, b) => (b.days === null ? 999 : b.days) - (a.days === null ? 999 : a.days)).slice(0, 12)
-      .map((u) => `${u.name} ${u.days === null ? '(never logged in)' : `(${u.days} din)`}`);
+      .map((u) => `${u.name} ${u.days === null ? '(never logged in)' : `(${u.days} days)`}`);
     return recordNotification({
       type: 'info',
       title: `💤 Inactive users · ${stale.length} user(s) inactive for ${maxDays}+ days`,
@@ -7358,7 +7360,7 @@ async function maybeSmartActionCenter(force = false) {
         if (daily[k]) { sum += (Number(daily[k].ff) || 0) + (Number(daily[k].gv) || 0); n++; }
       }
       const avg = n ? sum / n : 0;
-      if (avg >= (Number(F.smartMinPrevAvg) || 5)) issues.push({ key: 'zero-issuance', severity: 'critical', link: '#/tagIssued', text: '0 issuance so far today; recent avg ≈ ' + Math.round(avg) + '/din.' });
+      if (avg >= (Number(F.smartMinPrevAvg) || 5)) issues.push({ key: 'zero-issuance', severity: 'critical', link: '#/tagIssued', text: '0 issuance so far today; recent avg ≈ ' + Math.round(avg) + '/day.' });
     }
     const targets = Array.isArray(db.settings.targets) ? db.settings.targets : [];
     const target = targets.filter((t) => t && t.ym === ym && Number(t.target) > 0).reduce((s, t) => s + Number(t.target), 0);
@@ -7453,7 +7455,7 @@ async function maybeZeroDayAlert() {
     if (!isZero && !isDrop) return null;
     db.notify.watch.zeroAlertDate = dateKey;
     persist('notify').catch(() => {});
-    const base = `Pichhle ${prevDays} active din ka avg ≈ ${Math.round(prevAvg)}/din.`;
+    const base = `Average of the last ${prevDays} active days ≈ ${Math.round(prevAvg)}/day.`;
     return recordNotification({
       type: 'alert',
       title: isZero ? `⚠️ 0 issuance so far today (${dateKey.slice(8, 10)} ${MON_SHORT[Number(dateKey.slice(5, 7)) - 1]})` : `⚠️ Sharp drop · today only ${todayFf} tags (avg ${Math.round(prevAvg)})`,
@@ -7590,7 +7592,7 @@ async function sendReportEmail(force = false) {
   const csv = ['Date,FF,GV,Total', ...rows.map((r) => `${r.date},${r.ff},${r.gv},${r.ff + r.gv}`)].join('\n');
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a">
     <h2 style="margin:0 0 8px">📊 Daily report · ${dateKey}</h2>
-    <p style="margin:0 0 10px;color:#64748b">${db.settings.brand || 'Dashboard'} · MTD FF <b>${ffMtd}</b> + GV <b>${gvMtd}</b> (${mtdDays} din)${stock ? ` · stock <b>${stock.total}</b> (VC4 ${stock.classes.VC4 || 0})` : ''}</p>
+    <p style="margin:0 0 10px;color:#64748b">${db.settings.brand || 'Dashboard'} · MTD FF <b>${ffMtd}</b> + GV <b>${gvMtd}</b> (${mtdDays} days)${stock ? ` · stock <b>${stock.total}</b> (VC4 ${stock.classes.VC4 || 0})` : ''}</p>
     <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-size:13px">
       <tr style="background:#eff6ff"><th>Date</th><th>FF</th><th>GV</th><th>Total</th></tr>
       ${rows.reverse().map((r) => `<tr><td>${r.date}</td><td>${r.ff}</td><td>${r.gv}</td><td><b>${r.ff + r.gv}</b></td></tr>`).join('')}
@@ -7854,6 +7856,14 @@ function robotScopeFilter(items) {
   }
   return out;
 }
+/** True when the entity baseline holds exactly the same numbers (same month, same GV stock source). */
+function entitySnapSame(prev, snap) {
+  if (!prev || !prev.e || prev.ym !== snap.ym || prev.src !== snap.src) return false;
+  const a = Object.keys(prev.e), b = Object.keys(snap.e);
+  if (a.length !== b.length) return false;
+  for (const k of b) { const o = prev.e[k], n = snap.e[k]; if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) return false; }
+  return true;
+}
 let entityWatchBusy = false;
 async function entityWatchTick(force = false) {
   if (entityWatchBusy) return null;
@@ -7886,6 +7896,10 @@ async function entityWatchTick(force = false) {
     const gvSrcChanged = !!(prev && prev.src !== src);
     const snap = { ym, at: Date.now(), src, e: {} };
     ents.forEach((e, k) => { snap.e[k] = [e.iss, e.stock, e.vc4]; });
+    // 🧯 v3.125.887 — nothing moved → keep the old baseline and save nothing. Before, every tick (3 min) wrote a new
+    //    `at` into watch.entities, which made each tick a full ~10 MB notify save (+~105 MB heap, 4–5 s blocked server):
+    //    the memory-guard restarts on 14 Dec at 5:38 AM and 6:52 AM IST both came right after one of these saves.
+    if (entitySnapSame(prev, snap)) return { changed: 0, entities: ents.size, unchanged: true };
     db.notify.watch.entities = snap;
     if (!prev || !prev.e || prev.ym !== ym) { persist('notify').catch(() => {}); return { baseline: true, entities: ents.size }; }   // pehli baar / naya mahina: sirf base
     const fmt = (n) => Number(n).toLocaleString('en-IN');
@@ -7908,7 +7922,8 @@ async function entityWatchTick(force = false) {
       });
     }
     if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN}more direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
-    persistNotifySoon();   // one save with the notifications above
+    // Notifications posted → one save soon. Only the baseline moved (e.g. a number went down) → ride on the 5-min lazy save.
+    if (out.length) persistNotifySoon(); else persist('notify').catch(() => {});
     return { changed: out.length, entities: ents.size };
   } catch (err) { console.warn('entity watch:', String((err && err.message) || err).slice(0, 160)); return null; }
   finally { entityWatchBusy = false; }
@@ -8037,7 +8052,7 @@ async function maybeSmartNotification(force = false) {
       reasons.push(`Aaj ${total} tags — expected pace ~${Math.round(expectedToday)}, lagbhag ${Math.round(100 - (total / expectedToday) * 100)}% peeche`);
     }
     const zeroAfter = Math.max(9, Number(F.smartZeroAfterHour) || 12);
-    if (hour >= zeroAfter && total === 0 && prevAvg >= minAvg) reasons.push(`0 issuance so far today (last 7-day avg ~${Math.round(prevAvg)}/din)`);
+    if (hour >= zeroAfter && total === 0 && prevAvg >= minAvg) reasons.push(`0 issuance so far today (last 7-day avg ~${Math.round(prevAvg)}/day)`);
     if (monthTarget > 0 && hour >= 13) {
       const expectedMtd = monthTarget * (day / daysInMonth);
       const actualMtd = Object.entries(daily).filter(([d]) => d.startsWith(ym)).reduce((sum,[,v]) => sum + (Number(v && v.ff)||0) + (Number(v && v.gv)||0), 0);
@@ -8346,7 +8361,7 @@ async function maybeFollowup(force = false) {
     const item = recordNotification({
       type: 'info',
       title: `⏰ Follow-up · ${list.length} agent(s) silent for ${days}+ days`,
-      body: top.map((x) => `${x.name} (${x.days} din)`).join(', ') + (list.length > top.length ? ` …+${list.length - top.length}` : '') + `. In tak pahuncho — pichhla issuance ${days}+ days ago.`,
+      body: top.map((x) => `${x.name} (${x.days} days)`).join(', ') + (list.length > top.length ? ` …+${list.length - top.length}` : '') + `. Reach out to them: last issuance was ${days}+ days ago.`,
       target: 'broadcast',
       routeKey: 'followup',
       meta: { link: '#/performance?view=alerts', days, count: list.length }
@@ -19419,7 +19434,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
 .pb-tbl{width:100%;border-collapse:collapse;font-size:12.5px}.pb-tbl th{background:linear-gradient(120deg,#1e3a8a,#1e40af 55%,#2563eb);color:#fff;text-align:center;padding:10px 9px;font-weight:750;white-space:nowrap}.pb-tbl th:first-child,.pb-tbl td:first-child{text-align:left}
 .pb-tbl td{padding:9px 9px;border-bottom:1px solid #eef2f9;text-align:center}.pb-tbl tbody tr:hover td{background:#eff6ff}.pb-tbl td:first-child{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pb-tbl tbody tr:nth-child(even) td{background:#f7f8ff}.pb-tbl tfoot td{font-weight:800;background:#eff6ff;border-top:2px solid #bfdbfe}
 .pb-scroll{overflow:auto;margin:0 -4px}.pb-hot{color:#dc2626;font-weight:700}.pb-warn{color:#d97706;font-weight:700}
-.pb-kpi.stock{background:linear-gradient(135deg,#eff6ff,#f0f9ff);border-color:#bfdbfe}.pb-kpi.last{background:linear-gradient(135deg,#fdf4ff,#fff);border-color:#f0abfc}
+.pb-kpi.stock{background:linear-gradient(135deg,#eff6ff,#f0f9ff);border-color:#bfdbfe}.pb-kpi.last{background:linear-gradient(135deg,#fdf4ff,#fff);border-color:#abcefc}
 .pb-locked{display:none !important}
 .pb-auth-card{max-width:440px;margin:28px auto;text-align:center;padding:24px 20px;border:1.5px solid #bfdbfe;background:linear-gradient(180deg,#ffffff,#f8fafc)}
 .pb-auth-ico{font-size:36px;margin-bottom:6px}
@@ -19603,7 +19618,7 @@ body{padding:clamp(10px,1.6vw,26px)}
 .pb-badge-vc.vc5{background:#ffedd5;color:#9a3412;border-color:#fed7aa}
 .pb-badge-vc.vc6{background:#fef3c7;color:#92400e;border-color:#fde68a}
 .pb-badge-vc.vc7{background:#dcfce7;color:#166534;border-color:#bbf7d0}
-.pb-badge-vc.vc12{background:#fce7f3;color:#9d174d;border-color:#fbcfe8}
+.pb-badge-vc.vc12{background:#e7f0fc;color:#9d1729;border-color:#cfe2fb}
 .pb-badge-vc.vc16{background:#e0f2fe;color:#0369a1;border-color:#bae6fd}
 .pb-badge-vc.vc20{background:#ccfbf1;color:#115e59;border-color:#99f6e4}
 .pb-badge-vc.vc5p{background:#ccfbf1;color:#134e4a;border-color:#5eead4}
@@ -21165,7 +21180,9 @@ async function start() {
     setInterval(() => { tgScheduleTick(); }, 5 * 60e3).unref();   // ✈️ Telegram report schedule
     // 🎯 v3.125.358 — direct agents + TLs (GV/FF) ke issuance / stock updates (sheet cache ke andar, har 3 min)
     setTimeout(() => entityWatchTick().catch(() => {}), 25000).unref?.();
-    setInterval(() => entityWatchTick().catch(() => {}), 180e3).unref();
+    // v3.125.887 — every 10 min (was 3): the sheet reads behind it are cached for 10 min, so a faster tick only re-parsed the
+    // same tables (2–3 s of blocked server each time, which users felt as lag).
+    setInterval(() => entityWatchTick().catch(() => {}), 10 * 60e3).unref();
     // ⏰ v3.125.305 — Dispatch plan email exact HH:MM par: har minute sasta check (data tabhi load hota hai jab time ho)
     setInterval(() => { sendDispatchPlanEmail(false).catch((err) => console.warn('dispatch email:', String((err && err.message) || err).slice(0, 160))); }, 60e3).unref();
     // ⏪ v3.48: sheet history me older saves hain to admin ko batao (khud kuch restore nahi karta).

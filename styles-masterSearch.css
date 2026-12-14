@@ -132,7 +132,7 @@
 .msp-ex-list { display: grid; gap: 6px; max-height: 320px; overflow: auto; }
 .msp-ex-row { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 6px 8px; background: rgba(255,255,255,.55); word-break: break-word; }
 .msp-ex-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--muted, #64748b); }
-.msp-ex-sub .vc { display: inline-flex; gap: 3px; align-items: center; padding: 1px 6px; border-radius: 6px; background: rgba(124,58,237,.12); color: #1e3a8a; font-size: 11px; }
+.msp-ex-sub .vc { display: inline-flex; gap: 3px; align-items: center; padding: 1px 6px; border-radius: 6px; background: rgba(58,106,237,.12); color: #1e3a8a; font-size: 11px; }
 .msp-ex-sub .vc i { font-style: normal; opacity: .8; } .msp-ex-sub .vc b { font-size: 11px; }
 .msp-ex-tot { margin-left: auto; font-weight: 800; color: #1e3a8a; }
 .msp-ex-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

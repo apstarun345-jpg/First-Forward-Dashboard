@@ -2204,7 +2204,7 @@ FF.pages = FF.pages || {};
     const sources = [...new Set(data.checks.map((i) => i.source))].sort();
     const rows = data.issues.filter((i) => (severity === 'all' || i.severity === severity) && (category === 'all' || i.category === category) && (sourceFilter === 'all' || i.source === sourceFilter) && (!q || [i.title, i.source, i.category, i.action, i.samples.join(' ')].join(' ').toLowerCase().includes(q)));
     const high = data.issues.filter((i) => i.severity === 'high'), affected = sum(data.issues, (i) => i.count);
-    const dayAge = (d) => (d ? `${Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5))} din old` : 'no valid date');
+    const dayAge = (d) => (d ? `${Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5))} days old` : 'no valid date');
     const sampleRows = rows.flatMap((i) => i.samples.slice(0, 60).map((s, idx) => [i.severity, i.category, i.source, i.title, i.sampleLabel, s, idx + 1]));
     const findingHeaders = ['Severity', 'Category', 'Source', 'Finding', 'Records', 'Samples'];
     const sampleHeaders = ['Severity', 'Category', 'Source', 'Finding', 'Sample field', 'Sample value', '#'];

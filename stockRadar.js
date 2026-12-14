@@ -124,7 +124,7 @@ FF.pages = FF.pages || {};
           <div class="mp-kpi k4"><small>Sug. VC4 · ${pair.days} din</small><b>${U.sugCell(pair.net, pair.gross)}</b><em>stock − · w/o stock</em></div>
           <div class="mp-kpi k5"><small>Sug. Comm. · ${pairC.days} din</small><b>${U.sugCell(pairC.net, pairC.gross)}</b><em>stock − · w/o stock</em></div>
         </div>
-        <p class="dim small">🎯 Suggested = avg/day × ${pair.days} din · <b>stock ke baad</b> = net chip · <b>without stock ghataye</b> = w/o stock · din/mode ⚙️ Settings → Features me badlo.</p>
+        <p class="dim small">🎯 Suggested = avg/day × ${pair.days} days · <b>after stock</b> = net chip · <b>without subtracting stock</b> = w/o stock · change days/mode in ⚙️ Settings → Features.</p>
         <div class="mp-actions">
           ${t.ch === 'ff' ? `<a class="btn small primary" href="#/performance?tl=${encodeURIComponent(t.tl)}">🏆 Performance TL view</a>` : `<a class="btn small primary" href="#/gvPerformance?view=tls">🟩 GV Performance · TLs</a>`}
           <a class="btn small" href="#/stockReport">📦 Stock Report</a>

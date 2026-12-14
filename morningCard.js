@@ -170,7 +170,7 @@ window.FF = window.FF || {};
     L.push(`🏷️ *Kal ka total*: ${U.fmt(stats.yest.yestTotal)} (FF ${U.fmt(stats.yest.yestFf)} + GV ${U.fmt(stats.yest.yestGv)})`);
     const g = U.growth(stats.yest.yestTotal, stats.yest.prevTotal);
     L.push(`${g >= 0 ? '📈' : '📉'} ${U.fmtPct(Math.abs(g), 1)} vs pichhla din`);
-    L.push(`📅 *MTD* (${U.labelYM(stats.mtd.ym)}): ${U.fmt(stats.mtd.total)} · projection ${U.fmt(stats.mtd.projected)} · din ${stats.mtd.daysElapsed}/${stats.mtd.daysInMonth}`);
+    L.push(`📅 *MTD* (${U.labelYM(stats.mtd.ym)}): ${U.fmt(stats.mtd.total)} · projection ${U.fmt(stats.mtd.projected)} · day ${stats.mtd.daysElapsed}/${stats.mtd.daysInMonth}`);
     if (stats.top3.length) { L.push('🏆 *Top agents*:'); stats.top3.forEach((a, i) => L.push(`   ${['🥇', '🥈', '🥉'][i]} ${a.name} — ${U.fmt(a.n)}`)); }
     if (stats.riskList.length) { L.push('🚨 *Stock risk (<7 din)*:'); stats.riskList.forEach((r) => L.push(`   • ${r.name} — ${U.fmt(r.cover, true)} din`)); }
     if (stats.expect != null) L.push(`🎯 *Aaj ka expected*: ${U.fmt(stats.expect)} tags (same-weekday run-rate)`);

@@ -55,7 +55,7 @@
       const a = sq('high|all', 5); if (!a || !a.rows.length) return null;
       const r = a.rows[0];
       return {
-        key: 'high', mood: 'happy', icon: '🚀', title: pick(['Rocket mode ON!', 'Aag laga di! 🔥', 'Growth ke sitare']),
+        key: 'high', mood: 'happy', icon: '🚀', title: pick(['Rocket mode ON!', 'On fire! 🔥', 'Growth stars']),
         head: `${r.name} ne ${pct(r.growth)} growth di`, view: 'bars',
         rows: a.rows.map((x) => ({ name: x.name, sub: `${x.ch}${x.tl ? ' · TL ' + x.tl : ''} · ${fmt(x.cur)} tags`, val: pct(x.growth), w: Math.max(0, Number(x.growth) || 0), tone: 'up' })),
         say: `शाबाश! ${nm(r.name)} ने पिछले महीने से ${fmt(r.growth)} प्रतिशत ज़्यादा ग्रोथ दी है।${a.rows[1] ? ` उसके बाद ${nm(a.rows[1].name)}, फिर ${a.rows[2] ? nm(a.rows[2].name) : ''}।` : ''}`,
@@ -70,7 +70,7 @@
       return {
         key: 'degrowth', mood: 'sad', icon: '📉', title: pick(['Thoda dhyaan do', 'Girawat alert', 'In par nazar rakho']),
         head: `${r.name} ${fmt(Math.abs(r.growth || 0))}% are below`, view: 'list',
-        rows: a.rows.map((x) => ({ name: x.name, sub: `last ${fmt(x.last)} → abhi ${fmt(x.cur)}${x.tl ? ' · TL ' + x.tl : ''}`, val: pct(x.growth), tone: 'down' })),
+        rows: a.rows.map((x) => ({ name: x.name, sub: `last ${fmt(x.last)} → now ${fmt(x.cur)}${x.tl ? ' · TL ' + x.tl : ''}`, val: pct(x.growth), tone: 'down' })),
         say: `${nm(r.name)} की इशुअंस पिछले महीने से ${fmt(Math.abs(r.growth || 0))} प्रतिशत कम चल रही है। एक कॉल कर लो।`,
         q: 'degrowth|all'
       };
@@ -79,7 +79,7 @@
       const a = sq('highgrowthtl|all', 5); if (!a || !a.rows.length) return null;
       const r = a.rows[0];
       return {
-        key: 'hightl', mood: 'happy', icon: '👑', title: pick(['TL champions', 'Team ka jalwa']),
+        key: 'hightl', mood: 'happy', icon: '👑', title: pick(['TL champions', 'Team stars']),
         head: `TL ${r.name} ki team ${pct(r.growth)} upar`, view: 'bars',
         rows: a.rows.map((x) => ({ name: x.name, sub: `${fmt(x.agents)} agents · ${fmt(x.cur)} tags`, val: pct(x.growth), w: Math.max(0, Number(x.growth) || 0), tone: 'up' })),
         say: `टी एल ${nm(r.name)} की टीम इस महीने ${fmt(r.growth)} प्रतिशत ऊपर है। ज़बरदस्त!`,
@@ -101,7 +101,7 @@
       const a = sq('inactive|all', 500); if (!a || !a.rows.length) return null;
       const n = a.rows.length;
       return {
-        key: 'inactive', mood: 'sleepy', icon: '😴', title: pick(['Who is asleep?', 'Neend se jagao']),
+        key: 'inactive', mood: 'sleepy', icon: '😴', title: pick(['Who is asleep?', 'Wake them up']),
         head: 'agents issued no tag this month', view: 'big', big: fmt(n),
         rows: a.rows.slice(0, 5).map((x) => ({ name: x.name, sub: `last month ${fmt(x.last)}${x.stock ? ' · stock ' + fmt(x.stock) : ''}`, val: '0', tone: 'down' })),
         say: `${n} एजेंट्स ने इस महीने अभी तक एक भी टैग इशू नहीं किया। इनको जगाओ!`,
@@ -136,7 +136,7 @@
       return {
         key: 'drop', mood: 'alert', icon: '🧯', title: pick(['Sabse badi girawat', 'The fire is dying down here']),
         head: `${r.name}: ${fmt(r.last)} → ${fmt(r.cur)}`, view: 'list',
-        rows: a.rows.map((x) => ({ name: x.name, sub: `last ${fmt(x.last)} → abhi ${fmt(x.cur)}`, val: `−${fmt(x.drop)}`, tone: 'down' })),
+        rows: a.rows.map((x) => ({ name: x.name, sub: `last ${fmt(x.last)} → now ${fmt(x.cur)}`, val: `−${fmt(x.drop)}`, tone: 'down' })),
         say: `${nm(r.name)} पिछले महीने ${fmt(r.last)} पर थे, अभी तक सिर्फ़ ${fmt(r.cur)}।`,
         q: 'biggestdrop|all'
       };
@@ -149,7 +149,7 @@
       const prog = t.last ? Math.min(100, Math.round((t.cur / t.last) * 100)) : 100;
       return {
         key: 'summary', mood: pace >= t.last ? 'happy' : 'info', icon: '📊', title: pick(['Month scoreboard', 'Tally so far']),
-        head: `last month ${fmt(t.last)} ka ${prog}% done`, view: 'big', big: fmt(t.cur), prog,
+        head: `${prog}% of last month's ${fmt(t.last)}`, view: 'big', big: fmt(t.cur), prog,
         rows: [{ name: 'VC4', val: fmt(t.vc4) }, { name: 'VC20', val: fmt(t.vc20) }, { name: 'VC5+', val: fmt(t.vc5) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         foot: pace ? `At this speed, month forecast ≈ ${fmt(pace)} ${pace >= t.last ? '🎯' : ''}` : '',
         say: `इस महीने अभी तक ${fmt(t.cur)} टैग्स, पिछले महीने का ${prog} प्रतिशत।${pace ? ` इसी स्पीड से लगभग ${fmt(pace)} तक जाएँगे।` : ''}`,
@@ -174,13 +174,13 @@
   }
   const tlS = (x) => `${chTag(x)}${x.tl ? ' · TL ' + x.tl : ''}`;
   BUILDERS.push(
-    mk('top|all', { key: 'top', icon: '🏆', titles: ['Issuance ke badshah', 'Top 5 agents'], bars: true, w: (x) => x.cur,
-      head: (r) => `${r.name} sabse aage — ${fmt(r.cur)} tags`, sub: (x) => `${tlS(x)} · last ${fmt(x.last)}`, val: (x) => fmt(x.cur),
+    mk('top|all', { key: 'top', icon: '🏆', titles: ['Issuance leaders', 'Top 5 agents'], bars: true, w: (x) => x.cur,
+      head: (r) => `${r.name} leads with ${fmt(r.cur)} tags`, sub: (x) => `${tlS(x)} · last ${fmt(x.last)}`, val: (x) => fmt(x.cur),
       say: (r, a) => `इस महीने सबसे ज़्यादा इशुअंस ${nm(r.name)} की है, ${fmt(r.cur)} टैग्स। दूसरे नंबर पर ${nm((a.rows[1] || {}).name)}।` }),
-    mk('vc4|all', { key: 'vc4', icon: '🚗', titles: ['VC4 ke king', 'Car wale champion'], bars: true, w: (x) => x.vc4,
+    mk('vc4|all', { key: 'vc4', icon: '🚗', titles: ['VC4 leaders', 'Car tag champions'], bars: true, w: (x) => x.vc4,
       head: (r) => `${r.name} — ${fmt(r.vc4)} VC4`, sub: tlS, val: (x) => fmt(x.vc4),
       say: (r) => `वी सी 4 में सबसे आगे ${nm(r.name)}, ${fmt(r.vc4)} टैग्स।` }),
-    mk('vc20|all', { key: 'vc20', icon: '🚐', titles: ['VC20 champions', 'VC20 me sabse aage'], bars: true, w: (x) => x.vc20,
+    mk('vc20|all', { key: 'vc20', icon: '🚐', titles: ['VC20 champions', 'VC20 leaders'], bars: true, w: (x) => x.vc20,
       head: (r) => `${r.name} — ${fmt(r.vc20)} VC20`, sub: tlS, val: (x) => fmt(x.vc20),
       say: (r) => `वी सी 20 में ${nm(r.name)} सबसे आगे, ${fmt(r.vc20)} टैग्स।` }),
     mk('vc5|all', { key: 'vc5', icon: '🚛', titles: ['VC5+ commercial stars', 'Bade vehicle wale'], bars: true, w: (x) => x.vc5,
@@ -193,13 +193,13 @@
       head: (r) => `${r.name}: ${fmt(r.stock)} stock, is month 0`, sub: (x) => `${tlS(x)} · last ${fmt(x.last)}`, val: (x) => fmt(x.stock),
       say: (r) => `${nm(r.name)} के पास ${fmt(r.stock)} टैग्स का स्टॉक पड़ा है, पर इस महीने एक भी इशू नहीं हुआ।` }),
     mk('dispatch|all', { key: 'dispatchneed', mood: 'alert', icon: '🚚', titles: ['Needs dispatch', 'Send tags to these'], tone: 'warn',
-      head: (r) => `${r.name} ko ~${fmt(r.need)} tags needed`, sub: (x) => `stock ${fmt(x.stock)} · is month ${fmt(x.cur)}`, val: (x) => fmt(x.need),
+      head: (r) => `${r.name} needs ~${fmt(r.need)} tags`, sub: (x) => `stock ${fmt(x.stock)} · this month ${fmt(x.cur)}`, val: (x) => fmt(x.need),
       say: (r) => `${nm(r.name)} को लगभग ${fmt(r.need)} टैग्स भेजने चाहिए।` }),
     mk('nostock|all', { key: 'nostock', mood: 'alert', icon: '🚫', titles: ['Issue kar rahe, stock zero!', 'Stock khatam'], tone: 'down',
       head: (r) => `${r.name} ne ${fmt(r.cur)} kiye, stock 0`, sub: tlS, val: (x) => fmt(x.cur),
       say: (r) => `${nm(r.name)} ने ${fmt(r.cur)} टैग्स इशू किए पर स्टॉक ज़ीरो है। जल्दी डिस्पैच करो।` }),
-    mk('runrate|all', { key: 'runrate', icon: '⚡', titles: ['Sabse tez speed', 'Run-rate ke cheetah'], bars: true, w: (x) => x.rate,
-      head: (r) => `${r.name} — daily ~${fmt(r.rate)} tags`, sub: tlS, val: (x) => `${fmt(x.rate)}/din`,
+    mk('runrate|all', { key: 'runrate', icon: '⚡', titles: ['Fastest run-rate', 'Run-rate leaders'], bars: true, w: (x) => x.rate,
+      head: (r) => `${r.name} — daily ~${fmt(r.rate)} tags`, sub: tlS, val: (x) => `${fmt(x.rate)}/day`,
       say: (r) => `सबसे तेज़ रन रेट ${nm(r.name)} का है, रोज़ लगभग ${fmt(r.rate)} टैग्स।` }),
     mk('toptl|all', { key: 'toptl', icon: '🥇', titles: ['Top TL teams', 'TL leaderboard'], bars: true, w: (x) => x.cur,
       head: (r) => `TL ${r.name} — ${fmt(r.cur)} tags`, sub: (x) => `${fmt(x.agents)} agents · last ${fmt(x.last)}`, val: (x) => fmt(x.cur),
@@ -208,9 +208,9 @@
       head: (r) => `TL ${r.name} ki team with ${fmt(r.stock)} stock`, sub: (x) => `${fmt(x.agents)} agents · is month ${fmt(x.cur)}`, val: (x) => fmt(x.stock),
       say: (r) => `सबसे ज़्यादा स्टॉक टी एल ${nm(r.name)} की टीम के पास, ${fmt(r.stock)} टैग्स।` }),
     mk('dispatchtl|all', { key: 'dispatchtl', mood: 'alert', icon: '📮', titles: ['TL ko dispatch', 'The team needs stock'], tone: 'warn',
-      head: (r) => `TL ${r.name} ki team ko ~${fmt(r.need)} tag`, sub: (x) => `stock ${fmt(x.stock)} · is month ${fmt(x.cur)}`, val: (x) => fmt(x.need),
+      head: (r) => `TL ${r.name}'s team needs ~${fmt(r.need)} tags`, sub: (x) => `stock ${fmt(x.stock)} · this month ${fmt(x.cur)}`, val: (x) => fmt(x.need),
       say: (r) => `टी एल ${nm(r.name)} की टीम को लगभग ${fmt(r.need)} टैग्स चाहिए।` }),
-    mk('inactagentstl|all', { key: 'inacttl', mood: 'sleepy', icon: '💤', titles: ['TL ke soye agents', 'Team me neend'], tone: 'down',
+    mk('inactagentstl|all', { key: 'inacttl', mood: 'sleepy', icon: '💤', titles: ['Inactive agents by TL', 'Quiet teams'], tone: 'down',
       head: (r) => `TL ${r.name}: ${fmt(r.inact)} agents inactive`, sub: (x) => `${fmt(x.active)} active / ${fmt(x.agents)}`, val: (x) => fmt(x.inact),
       say: (r) => `टी एल ${nm(r.name)} के ${fmt(r.inact)} एजेंट्स इस महीने इनएक्टिव हैं।` }),
     mk('vc4tl|all', { key: 'vc4tl', icon: '🚙', titles: ['VC4 TL champions'], bars: true, w: (x) => x.vc4,
@@ -230,7 +230,7 @@
       if (!t || !t.rows.length) return null;
       const s0 = t.rows[0], stock = st ? st.rows.reduce((m, x) => m + (Number(x.stock) || 0), 0) : 0, need = dn ? dn.rows.reduce((m, x) => m + (Number(x.need) || 0), 0) : 0;
       const nAct = act ? act.rows.length : 0, nIna = ina ? ina.rows.length : 0;
-      return { key: 'sitetotal', mood: 'excited', icon: '🧾', title: 'Poori site ka hisaab', head: `is month ab tak issuance · last month ${fmt(s0.last)}`, view: 'big', big: fmt(s0.cur),
+      return { key: 'sitetotal', mood: 'excited', icon: '🧾', title: 'Whole site total', head: `issuance this month so far · last month ${fmt(s0.last)}`, view: 'big', big: fmt(s0.cur),
         rows: [{ name: '📦 Stock', val: fmt(stock) }, { name: '🟢 Active', val: fmt(nAct) }, { name: '😴 Inactive', val: fmt(nIna) }, { name: '🚚 Dispatch need', val: fmt(need) }, { name: 'VC4', val: fmt(s0.vc4) }, { name: 'VC20', val: fmt(s0.vc20) }, { name: 'VC5+', val: fmt(s0.vc5) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         say: `पूरी साइट का हिसाब: इस महीने अभी तक ${fmt(s0.cur)} टैग्स। स्टॉक ${fmt(stock)}। ${fmt(nAct)} एजेंट्स एक्टिव, ${fmt(nIna)} इनएक्टिव।`, q: 'summary|all' };
     },
@@ -317,8 +317,8 @@
     function runRateNow() {
       const m = monthStats(); if (!m || !m.all.total) return null;
       const a = m.all;
-      return { key: 'rr', mood: 'info', icon: '⚡', title: 'Current run-rate', view: 'big', big: `${r1(a.rate.total)}/din`, head: `kal tak ${a.rd} din me ${fmt(a.r.total)} tags`,
-        rows: [{ name: 'VC4', val: `${r1(a.rate.vc4)}/din` }, { name: 'VC20', val: `${r1(a.rate.vc20)}/din` }, { name: 'VC5+', val: `${r1(a.rate.vc5)}/din` }, { name: 'First Forward', val: `${r1(m.ff.rate.total)}/din` }, { name: 'GV Partner', val: `${r1(m.gv.rate.total)}/din` }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
+      return { key: 'rr', mood: 'info', icon: '⚡', title: 'Current run-rate', view: 'big', big: `${r1(a.rate.total)}/day`, head: `${fmt(a.r.total)} tags in ${a.rd} days up to yesterday`,
+        rows: [{ name: 'VC4', val: `${r1(a.rate.vc4)}/day` }, { name: 'VC20', val: `${r1(a.rate.vc20)}/day` }, { name: 'VC5+', val: `${r1(a.rate.vc5)}/day` }, { name: 'First Forward', val: `${r1(m.ff.rate.total)}/day` }, { name: 'GV Partner', val: `${r1(m.gv.rate.total)}/day` }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         foot: `At this speed, month forecast ≈ ${fmt(a.exp.total)}`,
         say: `अभी हमारा रन रेट रोज़ लगभग ${fmt(a.rate.total)} टैग्स का है। इसमें वी सी 4 रोज़ ${r1(a.rate.vc4)}, वी सी 20 रोज़ ${r1(a.rate.vc20)}, और वी सी 5 प्लस रोज़ ${r1(a.rate.vc5)}। फ़र्स्ट फ़ॉरवर्ड रोज़ ${fmt(m.ff.rate.total)} और जी वी पार्टनर रोज़ ${fmt(m.gv.rate.total)} कर रहे हैं।`, q: 'runrate|all' };
     },
@@ -326,17 +326,17 @@
       const m = monthStats(); if (!m || !m.all.total) return null;
       const a = m.all, g = a.prevTotal ? Math.round(((a.exp.total - a.prevTotal) / a.prevTotal) * 100) : null;
       const sp = a.prevSame ? Math.round(((a.r.total - a.prevSame) / a.prevSame) * 100) : null;
-      return { key: 'exp', mood: g != null && g < 0 ? 'alert' : 'excited', icon: '🎯', title: 'This month ka andaaza', view: 'big', big: fmt(a.exp.total), head: `last month ${fmt(a.prevTotal)}${g != null ? ` · ${pct(g)}` : ''}`,
+      return { key: 'exp', mood: g != null && g < 0 ? 'alert' : 'excited', icon: '🎯', title: 'This month forecast', view: 'big', big: fmt(a.exp.total), head: `last month ${fmt(a.prevTotal)}${g != null ? ` · ${pct(g)}` : ''}`,
         rows: [{ name: 'VC4', val: fmt(a.exp.vc4) }, { name: 'VC20', val: fmt(a.exp.vc20) }, { name: 'VC5+', val: fmt(a.exp.vc5) }, { name: 'First Forward', val: fmt(m.ff.exp.total) }, { name: 'GV Partner', val: fmt(m.gv.exp.total) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         prog: a.exp.total ? Math.min(100, Math.round((a.total / a.exp.total) * 100)) : 0,
-        foot: sp != null ? `Last month ke isi din (${a.rd}) tak ${fmt(a.prevSame)} the — ab tak ${fmt(a.r.total)} (${pct(sp)})` : '',
+        foot: sp != null ? `By day ${a.rd} last month it was ${fmt(a.prevSame)}, so far ${fmt(a.r.total)} (${pct(sp)})` : '',
         say: `इसी स्पीड से चले तो इस महीने लगभग ${fmt(a.exp.total)} टैग्स होंगे${g != null ? `, जो पिछले महीने से ${Math.abs(g)} प्रतिशत ${g >= 0 ? 'ज़्यादा' : 'कम'} है` : ''}। वी सी 4 लगभग ${fmt(a.exp.vc4)}, वी सी 20 लगभग ${fmt(a.exp.vc20)}, और वी सी 5 प्लस लगभग ${fmt(a.exp.vc5)}।${sp != null ? ` पिछले महीने इसी दिन तक ${fmt(a.prevSame)} थे, अभी ${fmt(a.total)} हैं।` : ''}`, q: 'summary|all' };
     },
     function bestDays() {
       const m = monthStats(); if (!m || !m.all.days.size) return null;
       const top = [...m.all.days.entries()].sort((x, y) => y[1].total - x[1].total).slice(0, 5);
       const [d0, v0] = top[0];
-      return { key: 'bestday', mood: 'happy', icon: '📅', title: 'This month ke best din', head: `${dLabel(m.cur, d0)} ko sabse zyada — ${fmt(v0.total)} tags`, view: 'bars',
+      return { key: 'bestday', mood: 'happy', icon: '📅', title: 'Best days this month', head: `Most on ${dLabel(m.cur, d0)}: ${fmt(v0.total)} tags`, view: 'bars',
         rows: top.map(([d, v]) => ({ name: dLabel(m.cur, d), sub: `VC4 ${fmt(v.vc4)} · VC20 ${fmt(v.vc20)} · VC5+ ${fmt(v.vc5)}`, val: fmt(v.total), w: v.total, tone: 'up' })),
         say: `इस महीने सबसे ज़्यादा इशुअंस ${d0} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} को हुई, पूरे ${fmt(v0.total)} टैग्स।${top[1] ? ` दूसरे नंबर पर ${top[1][0]} तारीख़, ${fmt(top[1][1].total)} टैग्स।` : ''}`, q: '' };
     },
@@ -345,7 +345,7 @@
       const d = m.all.lastDay, v = m.all.days.get(d) || { total: 0, vc4: 0, vc20: 0, vc5: 0 };
       const ff = (m.ff.days.get(d) || { total: 0 }).total, gv = (m.gv.days.get(d) || { total: 0 }).total;
       const avg = m.all.rate.total, diff = avg ? Math.round(((v.total - avg) / avg) * 100) : 0;
-      return { key: `lastday:${d}:${v.total}`, mood: diff >= 0 ? 'happy' : 'sad', icon: '🗓', title: `${dLabel(m.cur, d)} ki issuance`, view: 'big', big: fmt(v.total), head: `average se ${pct(diff)} · FF ${fmt(ff)} · GV ${fmt(gv)}`,
+      return { key: `lastday:${d}:${v.total}`, mood: diff >= 0 ? 'happy' : 'sad', icon: '🗓', title: `${dLabel(m.cur, d)} issuance`, view: 'big', big: fmt(v.total), head: `${pct(diff)} vs average · FF ${fmt(ff)} · GV ${fmt(gv)}`,
         rows: [{ name: 'VC4', val: fmt(v.vc4) }, { name: 'VC20', val: fmt(v.vc20) }, { name: 'VC5+', val: fmt(v.vc5) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         say: `${d} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} को कुल ${fmt(v.total)} टैग्स इशू हुए — फ़र्स्ट फ़ॉरवर्ड ${fmt(ff)} और जी वी ${fmt(gv)}। ये रोज़ के एवरेज से ${Math.abs(diff)} प्रतिशत ${diff >= 0 ? 'ज़्यादा' : 'कम'} है।`, q: '' };
     },
@@ -372,7 +372,7 @@
       const lead = m.ff.total >= m.gv.total ? 'ff' : 'gv';
       return { key: 'ffvsgv', mood: 'excited', icon: '⚔️', title: 'First Forward vs GV Partner', head: `${chName(lead)} aage · FF ${share}% / GV ${100 - share}%`, view: 'list',
         rows: [['Total', 'total'], ['VC4', 'vc4'], ['VC20', 'vc20'], ['VC5+', 'vc5']].map(([n, k]) => ({ name: n, sub: `FF ${fmt(m.ff[k])}  vs  GV ${fmt(m.gv[k])}`, val: m.ff[k] >= m.gv[k] ? 'FF 🏆' : 'GV 🏆', tone: 'chip' }))
-          .concat([{ name: 'Run-rate', sub: `FF ${r1(m.ff.rate.total)}/din vs GV ${r1(m.gv.rate.total)}/din`, val: m.ff.rate.total >= m.gv.rate.total ? 'FF 🏆' : 'GV 🏆', tone: 'chip' }]),
+          .concat([{ name: 'Run-rate', sub: `FF ${r1(m.ff.rate.total)}/day vs GV ${r1(m.gv.rate.total)}/day`, val: m.ff.rate.total >= m.gv.rate.total ? 'FF 🏆' : 'GV 🏆', tone: 'chip' }]),
         say: `मुक़ाबला! इस महीने फ़र्स्ट फ़ॉरवर्ड के ${fmt(m.ff.total)} टैग्स और जी वी पार्टनर के ${fmt(m.gv.total)}। अभी ${chSay(lead)} आगे है।`, q: '' };
     },
     function topTodayAgents() {
@@ -383,7 +383,7 @@
       try { let ff = FF.store.get('daily') || []; if (FF.filters && FF.filters.dropLaggedFf) ff = FF.filters.dropLaggedFf(ff); scan(ff.filter((r) => r.channel !== 'GV Partner'), 'ff'); } catch { /* ignore */ }
       try { scan(FF.gv.issuanceRows() || [], 'gv'); } catch { /* ignore */ }
       const top = [...map.values()].sort((a, b) => b.n - a.n).slice(0, 5); if (!top.length) return null;
-      return { key: `daystar:${d}:${top[0].name}`, mood: 'happy', icon: '🌟', title: `${dLabel(m.cur, d)} ke star agents`, head: `${top[0].name} ne us din ${fmt(top[0].n)} tags kiye`, view: 'bars',
+      return { key: `daystar:${d}:${top[0].name}`, mood: 'happy', icon: '🌟', title: `Star agents on ${dLabel(m.cur, d)}`, head: `${top[0].name} issued ${fmt(top[0].n)} tags that day`, view: 'bars',
         rows: top.map((x) => ({ name: x.name, sub: x.ch === 'ff' ? 'First Forward' : 'GV Partner', val: fmt(x.n), w: x.n, tone: 'up' })),
         say: `${d} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} के स्टार एजेंट ${nm(top[0].name)} रहे, ${fmt(top[0].n)} टैग्स के साथ।${top[1] ? ` उनके बाद ${nm(top[1].name)}।` : ''}`, q: '' };
     }
@@ -428,7 +428,7 @@
       out.sort((a, b) => b.v - a.v);
       if (!out.length && !(sv > sb && sb)) return null;
       const rows = out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · pichla best ${fmt(x.best)}`, val: fmt(x.v), tone: 'up' }));
-      if (sv > sb && sb) rows.unshift({ name: '🌐 Poori site', sub: `pichla best din ${fmt(sb)}`, val: fmt(sv), tone: 'up' });
+      if (sv > sb && sb) rows.unshift({ name: '🌐 Whole site', sub: `previous best day ${fmt(sb)}`, val: fmt(sv), tone: 'up' });
       const r = out[0];
       return { key: `record:${S.last}`, mood: 'excited', cls: 'greet', icon: '🏅', title: 'Record toda!', head: `${dLbl(S.last)} its best day`, view: 'list', rows: rows.slice(0, 5),
         say: `${dSay(S.last)} को रिकॉर्ड टूटा!${sv > sb && sb ? ` पूरी साइट का अब तक का सबसे अच्छा दिन, ${fmt(sv)} टैग्स।` : ''}${r ? ` ${nm(r.name)} ने ${fmt(r.v)} टैग्स किए, उनका पिछला बेस्ट ${fmt(r.best)} था।` : ''} शाबाश!`, q: 'top|all' };
@@ -495,14 +495,14 @@
       if (!ag.length) return null;
       const r = ag[0];
       return { key: 'rephigh', mood: 'alert', icon: '🔁', title: 'Replacement zyada', head: `${r.name}: ${fmt(r.rep)} replacement (${Math.round((r.rep / r.total) * 100)}%)`, view: 'list',
-        rows: ag.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · ${fmt(x.total)} me se · site avg ${Math.round(avg * 100)}%`, val: `${Math.round((x.rep / x.total) * 100)}%`, tone: 'warn' })),
+        rows: ag.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · of ${fmt(x.total)} · site avg ${Math.round(avg * 100)}%`, val: `${Math.round((x.rep / x.total) * 100)}%`, tone: 'warn' })),
         say: `${nm(r.name)} के ${fmt(r.total)} टैग्स में से ${fmt(r.rep)} रिप्लेसमेंट हैं, जो साइट के एवरेज से बहुत ज़्यादा है। एक बार चेक कर लो।`, q: '' };
     },
     function shabaashi() { // 👏 taaliyan
       const S = series(); if (!S) return null;
       let best = null; for (const o of S.ag.values()) { const v = o.days.get(S.last) || 0; if (!best || v > best.v) best = { name: o.name, ch: o.ch, v }; }
       if (!best || best.v < 5) return null;
-      return { key: `clap:${S.last}:${best.name}`, mood: 'excited', fx: 'clap', cls: 'mc-wave', icon: '👏', title: `Shabaash ${best.name}!`, head: `${dLbl(S.last)} ko ${fmt(best.v)} tags — sabse aage! Taaliyan 👏👏👏`, view: 'text',
+      return { key: `clap:${S.last}:${best.name}`, mood: 'excited', fx: 'clap', cls: 'mc-wave', icon: '👏', title: `Well done ${best.name}!`, head: `${fmt(best.v)} tags on ${dLbl(S.last)}, the most of anyone! 👏👏👏`, view: 'text',
         say: `शाबाश ${nm(best.name)}! ${dSay(S.last)} को ${fmt(best.v)} टैग्स, सबसे आगे! ज़ोरदार तालियाँ!`, q: '' };
     },
     function quiz() { // ❓ quiz — 5 sec sochne do, phir jawab
@@ -512,10 +512,10 @@
       const topBy = (k, list) => list.slice().sort((a, b) => b[k] - a[k]);
       [['vc4', 'VC4', 'वी सी 4'], ['vc20', 'VC20', 'वी सी 20'], ['vc5', 'VC5+', 'वी सी 5 प्लस'], ['total', 'total issuance', 'कुल इशुअंस']].forEach(([k, l, h]) => {
         const t = topBy(k, ag); if (!t[0] || !t[0][k]) return;
-        qs.push({ q: `This month ${l} me sabse aage kaun?`, qs: `इस महीने ${h} में सबसे आगे कौन है?`, a: t[0].name, val: fmt(t[0][k]), wrong: t.slice(1, 6).map((x) => x.name) });
+        qs.push({ q: `Who leads ${l} this month?`, qs: `इस महीने ${h} में सबसे आगे कौन है?`, a: t[0].name, val: fmt(t[0][k]), wrong: t.slice(1, 6).map((x) => x.name) });
       });
       ['ff', 'gv'].forEach((ch) => { const t = topBy('total', [...m[ch].agents.values()]); if (t[0] && t.length > 2) qs.push({ q: `${chName(ch)} ka champion kaun?`, qs: `${chSay(ch)} का चैंपियन कौन है?`, a: t[0].name, val: fmt(t[0].total), wrong: t.slice(1, 6).map((x) => x.name) }); });
-      if (m.all.days.size > 2) { const td = [...m.all.days.entries()].sort((a, b) => b[1].total - a[1].total); qs.push({ q: 'This month kis din sabse zyada issuance hui?', qs: 'इस महीने किस दिन सबसे ज़्यादा इशुअंस हुई?', a: dLabel(m.cur, td[0][0]), val: fmt(td[0][1].total), wrong: td.slice(1, 6).map(([d]) => dLabel(m.cur, d)) }); }
+      if (m.all.days.size > 2) { const td = [...m.all.days.entries()].sort((a, b) => b[1].total - a[1].total); qs.push({ q: 'Which day had the most issuance this month?', qs: 'इस महीने किस दिन सबसे ज़्यादा इशुअंस हुई?', a: dLabel(m.cur, td[0][0]), val: fmt(td[0][1].total), wrong: td.slice(1, 6).map(([d]) => dLabel(m.cur, d)) }); }
       if (!qs.length) return null;
       const Q = qs[(Number(cfg.qz) || 0) % qs.length]; cfg.qz = (Number(cfg.qz) || 0) + 1; save();
       const wrong = Q.wrong.filter((w) => w !== Q.a).sort(() => Math.random() - 0.5).slice(0, 2);
@@ -559,7 +559,7 @@
       if (out.length < 1) return null;
       out.sort((a, b) => b.n - a.n);
       return { key: `oneday:${out.length}:${S.last}`, mood: 'curious', icon: '1️⃣', title: 'Ek din aaye, phir gayab', head: `${out.length} agents worked only one day this month`, view: 'list',
-        rows: out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · sirf ${dLbl(x.d)} ko`, val: fmt(x.n), tone: 'warn' })),
+        rows: out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · only on ${dLbl(x.d)}`, val: fmt(x.n), tone: 'warn' })),
         say: `${out.length} एजेंट्स ने इस महीने सिर्फ़ एक दिन काम किया और फिर ग़ायब हो गए। जैसे ${nm(out[0].name)}, सिर्फ़ ${dSay(out[0].d)} को। इनसे बात कर लो।`, q: '' };
     },
     function hourPattern() { // 🕐 din ke kis waqt sabse zyada (GV Master me time hai)
@@ -573,7 +573,7 @@
       const lab = (i) => `${i % 12 || 12}${i < 12 ? ' AM' : ' PM'}–${(i + 1) % 12 || 12}${i + 1 < 12 || i + 1 === 24 ? ' AM' : ' PM'}`;
       const sayH = (i) => `${i < 12 ? 'सुबह' : i < 16 ? 'दोपहर' : i < 20 ? 'शाम' : 'रात'} ${i % 12 || 12} से ${(i + 1) % 12 || 12} बजे`;
       const top = order.slice(0, 5);
-      return { key: `hours:${top[0][0]}`, mood: 'info', icon: '🕐', title: 'Din ka sabse busy time', head: `${lab(top[0][0])} sabse zyada tags (GV, 30 din)`, view: 'bars',
+      return { key: `hours:${top[0][0]}`, mood: 'info', icon: '🕐', title: 'Busiest time of day', head: `Most tags at ${lab(top[0][0])} (GV, 30 days)`, view: 'bars',
         rows: top.map(([i, n]) => ({ name: lab(i), sub: `${Math.round((n / tot) * 100)}% tags`, val: fmt(n), w: n, tone: 'up' })),
         say: `पिछले तीस दिन में सबसे ज़्यादा टैग्स ${sayH(top[0][0])} के बीच होते हैं। उसके बाद ${sayH(top[1][0])}। इसी टाइम पर एजेंट्स को एक्टिव रखो।`, q: '' };
     },
@@ -585,7 +585,7 @@
       try { scan(FF.gv.issuanceRows() || [], 'gv'); } catch { /* ignore */ }
       if (!tot) return null;
       const top = [...map.values()].sort((a, b) => b.n - a.n).slice(0, 5);
-      return { key: `chassis:${tot}`, mood: 'info', icon: '🔩', title: 'Chassis number wale tags', head: `This month ${fmt(tot)} tags chassis par (${Math.round((tot / Math.max(1, m.all.total)) * 100)}%)`, view: 'bars',
+      return { key: `chassis:${tot}`, mood: 'info', icon: '🔩', title: 'Tags on chassis numbers', head: `This month ${fmt(tot)} tags on chassis numbers (${Math.round((tot / Math.max(1, m.all.total)) * 100)}%)`, view: 'bars',
         rows: top.map((x) => ({ name: x.name, sub: x.ch === 'ff' ? 'First Forward' : 'GV Partner', val: fmt(x.n), w: x.n, tone: 'chip' })),
         say: `इस महीने ${fmt(tot)} टैग्स चेसिस नंबर पर लगे। सबसे ज़्यादा ${nm(top[0].name)} के, ${fmt(top[0].n)}।`, q: '' };
     },
@@ -593,7 +593,7 @@
       const m = monthStats(); if (!m || !m.all.total) return null;
       const T = [500, 1000, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000];
       const hit = T.filter((t) => m.all.total >= t).pop(); if (!hit) return null;
-      return { key: `mile:${m.cur}:${hit}`, mood: 'excited', fx: 'clap', cls: 'mc-disco', icon: '🎯', title: `${fmt(hit)} tags paar!`, head: `This month so far ${fmt(m.all.total)} — agla padaav ${fmt(T.find((t) => t > m.all.total) || hit * 2)}`, view: 'big', big: fmt(m.all.total),
+      return { key: `mile:${m.cur}:${hit}`, mood: 'excited', fx: 'clap', cls: 'mc-disco', icon: '🎯', title: `${fmt(hit)} tags crossed!`, head: `This month so far ${fmt(m.all.total)}, next milestone ${fmt(T.find((t) => t > m.all.total) || hit * 2)}`, view: 'big', big: fmt(m.all.total),
         rows: [{ name: 'First Forward', val: fmt(m.ff.total) }, { name: 'GV Partner', val: fmt(m.gv.total) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         say: `बधाई हो! इस महीने साइट ने ${fmt(hit)} टैग्स का आँकड़ा पार कर लिया। अभी तक ${fmt(m.all.total)} टैग्स। अगला पड़ाव ${fmt(T.find((t) => t > m.all.total) || hit * 2)}!`, q: 'summary|all' };
     },
@@ -676,15 +676,15 @@
       const S = series(); if (!S) return null;
       const v = S.site.get(S.last) || 0, avg = siteAvg(S, 14); if (!avg) return null;
       const d = Math.round(((v - avg) / avg) * 100);
-      const reasons = [{ name: `${dLbl(S.last)} ki issuance`, sub: `14 din avg ${fmt(avg)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
+      const reasons = [{ name: `${dLbl(S.last)} issuance`, sub: `14-day avg ${fmt(avg)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
       const lc = sq('lowcover|all', 500), ina = sq('inactive|all', 5000), hi = sq('high|all', 5000), kl = kycCache.rows || [];
       if (hi && hi.rows.length) reasons.push({ name: 'High growth agents', sub: '', val: fmt(hi.rows.length), tone: 'up' });
       if (lc && lc.rows.length) reasons.push({ name: 'Stock khatam hone wale', sub: '', val: fmt(lc.rows.length), tone: 'warn' });
       if (ina && ina.rows.length) reasons.push({ name: 'Inactive agents', sub: '', val: fmt(ina.rows.length), tone: 'down' });
-      if (kl.length) reasons.push({ name: 'KYC kam wale', sub: '', val: fmt(kl.length), tone: 'down' });
+      if (kl.length) reasons.push({ name: 'Low KYC', sub: '', val: fmt(kl.length), tone: 'down' });
       const mood = d >= 10 ? 'excited' : d >= -5 ? 'happy' : d >= -20 ? 'sad' : 'sleepy';
       const face = { excited: '🤩 Bahut khush', happy: '😊 Khush', sad: '😟 Thoda udaas', sleepy: '😢 Udaas' }[mood];
-      return { key: `rmood:${S.last}:${mood}`, mood, icon: '🤖', title: `Aaj mera mood: ${face}`, head: d >= 0 ? `Kyunki ${dLbl(S.last)} ko average se ${d}% zyada tags hue!` : `Kyunki ${dLbl(S.last)} ko average se ${Math.abs(d)}% kam tags hue`, view: 'list', rows: reasons.slice(0, 5),
+      return { key: `rmood:${S.last}:${mood}`, mood, icon: '🤖', title: `My mood today: ${face}`, head: d >= 0 ? `Because ${dLbl(S.last)} had ${d}% more tags than average!` : `Because ${dLbl(S.last)} had ${Math.abs(d)}% fewer tags than average`, view: 'list', rows: reasons.slice(0, 5),
         say: d >= 0 ? `आज मेरा मूड बहुत अच्छा है, क्योंकि ${dSay(S.last)} को एवरेज से ${d} प्रतिशत ज़्यादा टैग्स हुए!` : `आज मैं थोड़ा उदास हूँ, क्योंकि ${dSay(S.last)} को एवरेज से ${Math.abs(d)} प्रतिशत कम टैग्स हुए। चलो आज ज़्यादा करते हैं!`, q: '' };
     }
   );
@@ -741,9 +741,9 @@
       const cd = [...o.days.keys()].filter((d) => d.startsWith(m.cur) && d <= S.last && o.days.get(d) > 0).length;
       const pd = [...o.days.keys()].filter((d) => d.startsWith(m.prev) && Number(d.slice(8, 10)) <= lastD && o.days.get(d) > 0).length;
       const why = [];
-      if (pd && cd !== pd) why.push(`${cd < pd ? 'kam' : 'zyada'} din kaam (${cd} vs ${pd})`);
+      if (pd && cd !== pd) why.push(`${cd < pd ? 'fewer' : 'more'} working days (${cd} vs ${pd})`);
       const ds = [...o.days.keys()].filter((d) => o.days.get(d) > 0).sort(), ld = ds[ds.length - 1];
-      if (ld && ld < S.last) { const gap = daysBetween(ld, S.last); if (gap >= 2) why.push(`${gap} din se 0`); }
+      if (ld && ld < S.last) { const gap = daysBetween(ld, S.last); if (gap >= 2) why.push(`0 for ${gap} days`); }
       return why.join(' · ');
     } catch { return ''; }
   }
@@ -751,7 +751,7 @@
     if (!it || !Array.isArray(it.rows) || !/^(high|degrowth|drop|lowissue)$/.test(it.key || '')) return it;
     it.rows.forEach((r) => { const w = whyText(r.name, (r.sub || '').slice(0, 2)); if (w) r.sub = `${r.sub ? `${r.sub} · ` : ''}🔎 ${w}`; r.why = w; });
     const w0 = it.rows[0] && it.rows[0].why;
-    if (w0 && it.say) it.say += ` वजह: ${w0.replace(/kam din kaam/, 'कम दिन काम').replace(/zyada din kaam/, 'ज़्यादा दिन काम').replace(/din se 0/, 'दिन से ज़ीरो')}।`;
+    if (w0 && it.say) it.say += ` वजह: ${w0.replace(/kam din kaam|fewer working days/, 'कम दिन काम').replace(/zyada din kaam|more working days/, 'ज़्यादा दिन काम').replace(/din se 0/, 'दिन से ज़ीरो').replace(/0 for (\d+) days/, '$1 दिन से ज़ीरो')}।`;
     return it;
   }
   // 🗣 v3.125.144 — sirf pehla naam nahi: list me se top 3 bolo (pehle, doosre, teesre number par…)
@@ -850,7 +850,7 @@
     try { homeBump(it); } catch { /* home band */ }
   }
   const saidWithin = (it, ms) => { const sig = sigOf(it); return histLoad().some((h) => h.sig === sig && Date.now() - h.at < ms); };
-  const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'abhi' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + 'm' : ''}`.trim(); };
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + 'm' : ''}`.trim(); };
   function runQ(q) {
     if (!q) return;
     try { if (q === '@notif') { if (FF.app && FF.app.openNotifications) FF.app.openNotifications('center'); } else if (q[0] === '#') location.hash = q; else if (FF.smartQ) FF.smartQ.open(q, 'all'); /* 🤖 robot board se → poori list (scroll + Excel) */ } catch { /* optional */ }
@@ -1202,7 +1202,7 @@
       <div class="mc-bh"><span class="mc-ic">🕘</span><b>Maine kya bataya · 24h</b><small class="mc-cnt">${a.length} unique</small></div>
       <form class="mc-askf" data-mcf="ask"><input type="text" name="q" placeholder="Robot se poochho… (jaise: Rahul ka stock / kal 9 baje yaad dilana)" autocomplete="off"><button type="button" data-mc="mic" title="Bolkar poochho">🎙</button><button type="submit" title="Poochho">➤</button></form>
       <div class="mc-smart-pills"><div class="mc-pills-row">${smartPills}</div></div>
-      <div class="mc-quick"><button type="button" data-mc="talk">🎙 Hey JARVIS — baat karo</button><button type="button" data-mc="wake" title="ON: the mic always listens (more battery). OFF: only when 🎙 is pressed.">${cfg.wake === true ? '🟢 "Hey JARVIS" sunna: ON' : '⚪ "Hey JARVIS" sunna: OFF'}</button><button type="button" data-mc="todo">📋 Aaj ke kaam</button><button type="button" data-mc="rems">⏰ Reminders</button><button type="button" data-mc="badges">🎖 Badges</button></div>
+      <div class="mc-quick"><button type="button" data-mc="talk">🎙 Hey JARVIS — talk</button><button type="button" data-mc="wake" title="ON: the mic always listens (more battery). OFF: only when 🎙 is pressed.">${cfg.wake === true ? '🟢 "Hey JARVIS" listening: ON' : '⚪ "Hey JARVIS" listening: OFF'}</button><button type="button" data-mc="todo">📋 Today’s to-dos</button><button type="button" data-mc="rems">⏰ Reminders</button><button type="button" data-mc="badges">🎖 Badges</button></div>
       <div class="mc-bb">${list}</div>
       <div class="mc-ctl wide">
         <button type="button" class="mc-pill" data-mc="ask">🎙 JARVIS se poochho</button>
@@ -1238,8 +1238,8 @@
     else if (k === 'popin') { closeHist(); popIn(); }
     else if (k === 'mic') { closeHist(); wakeFlow(''); }
     else if (k === 'talk') { closeHist(); wakeFlow(''); }
-    else if (k === 'wake') { cfg.wake = !(cfg.wake === true); wakeDenied = false; wakeNoted = false; save(); if (!cfg.wake) wakeStop(); else wakeTick(); b.textContent = cfg.wake ? '🟢 "Hey JARVIS" sunna: ON' : '⚪ "Hey JARVIS" sunna: OFF'; note(cfg.wake ? '🎙 It will now listen when you say "Hey JARVIS" (the mic will stay on)' : '🔋 Mic band — baat karne ke liye 🎙 dabao'); }
-    else if (k === 'todo') { closeHist(); const t = srvItem(/^srv:todo:/); if (t) show(t); else show({ key: 'todo-none', fun: true, mood: 'curious', icon: '📋', title: 'Aaj ke kaam', head: 'The to-do list is not ready yet — let the server data arrive (morning).', view: 'text', stay: 5000 }); }
+    else if (k === 'wake') { cfg.wake = !(cfg.wake === true); wakeDenied = false; wakeNoted = false; save(); if (!cfg.wake) wakeStop(); else wakeTick(); b.textContent = cfg.wake ? '🟢 "Hey JARVIS" listening: ON' : '⚪ "Hey JARVIS" listening: OFF'; note(cfg.wake ? '🎙 It will now listen when you say "Hey JARVIS" (the mic will stay on)' : '🔋 Mic band — baat karne ke liye 🎙 dabao'); }
+    else if (k === 'todo') { closeHist(); const t = srvItem(/^srv:todo:/); if (t) show(t); else show({ key: 'todo-none', fun: true, mood: 'curious', icon: '📋', title: 'Today\'s to-dos', head: 'The to-do list is not ready yet — let the server data arrive (morning).', view: 'text', stay: 5000 }); }
     else if (k === 'badges') { closeHist(); const t = srvItem(/^srv:badges:/); if (t) show(t); else show({ key: 'bdg-none', fun: true, mood: 'curious', icon: '🎖', title: 'Badges', head: 'No new badge yet.', view: 'text', stay: 5000 }); }
     else if (k === 'rems') { closeHist(); showReminders(); }
     else if (k === 'remdel') { delReminder(b.dataset.id); }
@@ -1938,7 +1938,7 @@
     const base = { key: `ans:${Date.now()}`, fun: true, mood: 'happy', stay: 16000 };
     const wStock = has(/ (stock|maal) /), wDisp = has(/ (dispatch|bhejna|need) /), wLast = has(/ (pichle|last|previous) /);
     if (e.tlPair) { const [x, y] = e.tlPair, row = (n, k) => ({ name: n, val: `${fmt(x[k] || 0)}  |  ${fmt(y[k] || 0)}`, sub: '', tone: 'chip' }), win = x.cur === y.cur ? null : x.cur > y.cur ? x : y;
-      return { ...base, icon: '🆚', title: `${x.name}  vs  ${y.name}`, head: win ? `${win.name} ki team aage — ${fmt(Math.abs(x.cur - y.cur))} tag se` : 'dono barabar', view: 'list', rows: [row('Is month', 'cur'), row('Last month', 'last'), row('Stock', 'stock'), row('Agents', 'agents'), row('Active', 'active'), row('Dispatch need', 'need')],
+      return { ...base, icon: '🆚', title: `${x.name}  vs  ${y.name}`, head: win ? `${win.name} ki team aage — ${fmt(Math.abs(x.cur - y.cur))} tag se` : 'dono barabar', view: 'list', rows: [row('This month', 'cur'), row('Last month', 'last'), row('Stock', 'stock'), row('Agents', 'agents'), row('Active', 'active'), row('Dispatch need', 'need')],
         say: `${nm(x.name)} की टीम ने ${fmt(x.cur)} टैग्स किए और ${nm(y.name)} की टीम ने ${fmt(y.cur)}। ${win ? `${nm(win.name)} आगे हैं।` : ''}` }; }
     if (e.tl && has(/ (kaun kaun|agents?|team me|members?|list|inactive|top|best|sabse) /) && !has(/ (kitna|kitne|total) (stock|issuance|tag|tags) /)) {
       const L = allAgentRows().filter((r) => r.tl === e.tl.name), ina = has(/ (inactive|band|nahi chal) /), stk = has(/ (stock|maal) /);
@@ -1954,7 +1954,7 @@
     // 🆚 do alag naam + "vs / compare / ya / aur" → tulna
     if (e.pair) { const [x, y] = e.pair; const row = (n, k, f) => ({ name: n, val: `${(f || fmt)(x[k] || 0)}  |  ${(f || fmt)(y[k] || 0)}`, sub: '', tone: 'chip' }); const win = x.cur === y.cur ? null : x.cur > y.cur ? x : y;
       return { ...base, icon: '🆚', title: `${x.name}  vs  ${y.name}`, head: win ? `${win.name} aage — ${fmt(Math.abs(x.cur - y.cur))} tag se` : 'dono barabar', view: 'list',
-        rows: [row('Is month', 'cur'), row('Last month', 'last'), row('Stock', 'stock'), row('Run-rate /din', 'rate', r1), row('VC4', 'vc4'), row('VC20', 'vc20'), row('Dispatch need', 'need')],
+        rows: [row('This month', 'cur'), row('Last month', 'last'), row('Stock', 'stock'), row('Run-rate /day', 'rate', r1), row('VC4', 'vc4'), row('VC20', 'vc20'), row('Dispatch need', 'need')],
         say: `${nm(x.name)} ने इस महीने ${fmt(x.cur)} टैग्स किए और ${nm(y.name)} ने ${fmt(y.cur)}। ${win ? `${nm(win.name)} आगे हैं।` : 'दोनों बराबर हैं।'}` }; }
     if (A.length === 1) {
       const r0 = A[0];
@@ -1989,13 +1989,13 @@
     const big = wStock ? fmt(r.stock) : wDisp ? fmt(r.need || 0) : wLast ? fmt(r.last) : fmt(r.cur);
     const head = wStock ? 'tag stock now' : wDisp ? 'tag dispatch needed' : wLast ? 'last month issuance' : 'this month issuance';
     return { ...base, icon: '👤', title: r.name, view: 'big', big, head: `${head} · ${r.ch || ''} · ${r.tl || 'Direct'}`,
-      rows: [{ name: 'Stock', val: fmt(r.stock) }, { name: 'Is month', val: fmt(r.cur) }, { name: 'Last month', val: fmt(r.last) }, { name: 'VC4 / VC20 / VC5+', val: `${fmt(r.vc4)} / ${fmt(r.vc20)} / ${fmt(r.vc5)}` }, { name: 'Run-rate', val: `${r1(r.rate || 0)}/din` }, { name: 'Dispatch need', val: fmt(r.need || 0) }, ...(g ? [{ name: 'Growth', val: g }] : [])].map((x) => ({ ...x, sub: '', tone: 'chip' })),
+      rows: [{ name: 'Stock', val: fmt(r.stock) }, { name: 'This month', val: fmt(r.cur) }, { name: 'Last month', val: fmt(r.last) }, { name: 'VC4 / VC20 / VC5+', val: `${fmt(r.vc4)} / ${fmt(r.vc20)} / ${fmt(r.vc5)}` }, { name: 'Run-rate', val: `${r1(r.rate || 0)}/day` }, { name: 'Dispatch need', val: fmt(r.need || 0) }, ...(g ? [{ name: 'Growth', val: g }] : [])].map((x) => ({ ...x, sub: '', tone: 'chip' })),
       say: wStock ? `${nm(r.name)} के पास अभी ${fmt(r.stock)} टैग्स का स्टॉक है। इस महीने ${fmt(r.cur)} इशू किए।` : wDisp ? `${nm(r.name)} को लगभग ${fmt(r.need || 0)} टैग्स भेजने चाहिए। स्टॉक ${fmt(r.stock)} है।` : wLast ? `${nm(r.name)} ने पिछले महीने ${fmt(r.last)} टैग्स किए थे।` : `${nm(r.name)} ने इस महीने ${fmt(r.cur)} टैग्स किए, पिछले महीने ${fmt(r.last)}। स्टॉक ${fmt(r.stock)}।` };
   }
   function totalsItem(t, has) { // "total stock", "kitne agent active", "total dispatch"
     const rows = allAgentRows(); if (!rows.length) return null;
     const gvQ = has(/ gv /), ffQ = !gvQ && has(/ (ff|first forward) /);
-    const R = rows.filter((r) => (gvQ ? r.ch === 'GV' : ffQ ? r.ch !== 'GV' : true)), lab = gvQ ? 'GV Partner' : ffQ ? 'First Forward' : 'Poori site';
+    const R = rows.filter((r) => (gvQ ? r.ch === 'GV' : ffQ ? r.ch !== 'GV' : true)), lab = gvQ ? 'GV Partner' : ffQ ? 'First Forward' : 'Whole site';
     const sum = (k, L) => (L || R).reduce((m, r) => m + (Number(r[k]) || 0), 0);
     const base = { key: `ans:${Date.now()}`, fun: true, mood: 'info', view: 'big', stay: 15000 };
     const chip = (a) => a.map((x) => ({ ...x, sub: '', tone: 'chip' }));
@@ -2004,7 +2004,7 @@
     const listy = has(/ (sabse|top|kiske|kiska|kaun|khatam|low|kam|zyada|jyada|highest|lowest|wale|list|excel|download|export|sheet|nikalo|dead|zero|bina) /);
     if (has(/ (stock|maal) /) && !listy) { const tot = sum('stock'), n = R.filter((r) => r.stock > 0).length, z = R.filter((r) => r.cur > 0 && r.stock <= 0).length;
       return { ...base, icon: '📦', title: `${lab}: total stock`, big: fmt(tot), head: `${fmt(n)} agents have stock`, q: 'stockhigh|all', rows: chip([...part('stock', (L) => sum('stock', L)), { name: 'Stock wale agents', val: fmt(n) }, { name: 'Issuing continues, stock 0', val: fmt(z) }, { name: 'Dispatch need', val: fmt(sum('need')) }]),
-        say: `${lab === 'Poori site' ? 'पूरी साइट' : lab} का कुल स्टॉक ${fmt(tot)} टैग्स है, ${fmt(n)} एजेंट्स के पास।` }; }
+        say: `${lab === 'Whole site' ? 'पूरी साइट' : lab} का कुल स्टॉक ${fmt(tot)} टैग्स है, ${fmt(n)} एजेंट्स के पास।` }; }
     if (has(/ (dispatch|bhejna) /) && has(/ (total|kul|kitna|kitne|overall) /) && !listy) { const tot = sum('need'), n = R.filter((r) => r.need > 0).length;
       return { ...base, icon: '🚚', title: `${lab}: total dispatch need`, big: fmt(tot), head: `${fmt(n)} agents need tags`, q: 'dispatch|all', rows: chip(part('need', (L) => sum('need', L))), say: `कुल ${fmt(tot)} टैग्स डिस्पैच करने हैं, ${fmt(n)} एजेंट्स को।` }; }
     if (has(/ (agent|agents) /) && has(/ (kitne|total|count|kul|how many) /) && !has(/ (stock|dispatch|tag|tags) /)) { const act = R.filter((r) => r.cur > 0).length, ina = R.filter((r) => r.cur === 0 && (r.last > 0 || r.stock > 0)).length;
@@ -2026,8 +2026,8 @@
     try { // 3) kal ka din kamzor · 4) mahina last month se peeche
       const m = monthStats(); if (m && m.all && m.all.total) { const a = m.all, d1 = (a.days.get(a.rd) || {}).total || 0, d0 = (a.days.get(a.rd - 1) || {}).total || 0;
         const sunY = (() => { try { const p = String(m.cur).split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, a.rd).getDay() === 0; } catch { return false; } })(); // Sunday ko kam hona aam baat — alert nahi
-        if (!sunY && a.rd >= 3 && d1 > 0 && a.rate.total > 0 && d1 < a.rate.total * 0.8) out.push({ k: `day:${a.rd}`, sev: 2, icon: '📉', name: `Kal (${a.rd} date) was weak`, val: fmt(d1), sub: `run-rate ${r1(a.rate.total)}/din se ${Math.round((1 - d1 / a.rate.total) * 100)}% neeche${d0 ? ` · usse pehle din ${fmt(d0)}` : ''}`, say: `कल सिर्फ़ ${fmt(d1)} टैग्स हुए, जो रन रेट से ${Math.round((1 - d1 / a.rate.total) * 100)} प्रतिशत नीचे है` });
-        if (a.prevSame > 0 && a.r.total < a.prevSame * 0.9) out.push({ k: `mon:${a.rd}`, sev: 2, icon: '🐢', name: 'The month is behind last month', val: `-${fmt(a.prevSame - a.r.total)}`, sub: `${a.rd} tareekh tak ${fmt(a.r.total)} · last month ${fmt(a.prevSame)}`, say: `हम पिछले महीने से ${fmt(a.prevSame - a.r.total)} टैग्स पीछे हैं` }); }
+        if (!sunY && a.rd >= 3 && d1 > 0 && a.rate.total > 0 && d1 < a.rate.total * 0.8) out.push({ k: `day:${a.rd}`, sev: 2, icon: '📉', name: `Yesterday (date ${a.rd}) was weak`, val: fmt(d1), sub: `${Math.round((1 - d1 / a.rate.total) * 100)}% below the run-rate of ${r1(a.rate.total)}/day${d0 ? ` · usse pehle din ${fmt(d0)}` : ''}`, say: `कल सिर्फ़ ${fmt(d1)} टैग्स हुए, जो रन रेट से ${Math.round((1 - d1 / a.rate.total) * 100)} प्रतिशत नीचे है` });
+        if (a.prevSame > 0 && a.r.total < a.prevSame * 0.9) out.push({ k: `mon:${a.rd}`, sev: 2, icon: '🐢', name: 'The month is behind last month', val: `-${fmt(a.prevSame - a.r.total)}`, sub: `${fmt(a.r.total)} by day ${a.rd} · last month ${fmt(a.prevSame)}`, say: `हम पिछले महीने से ${fmt(a.prevSame - a.r.total)} टैग्स पीछे हैं` }); }
     } catch { /* ignore */ }
     try { // 5) kal ka toll debit run-rate se 20% neeche (sirf tab jab toll data load ho chuka ho)
       const T = FF.tollDebit; if (T && T._state.days.length) { const M = T.month(); const L = M.last; if (L && M.days.length >= 4) { const others = M.days.filter((d) => d !== L), avg = others.reduce((x, d) => x + d.amt, 0) / others.length; if (avg > 0 && L.amt < avg * 0.8 && new Date(`${L.date}T00:00:00`).getDay() !== 0) out.push({ k: `toll:${L.date}`, sev: 2, icon: '🛣', name: `Toll debit kam (${T.dLabel(L.date)})`, val: T.rsShort(L.amt), sub: `average of the remaining days ${T.rsShort(avg)} se ${Math.round((1 - L.amt / avg) * 100)}% neeche`, say: `कल का टोल डेबिट औसत से ${Math.round((1 - L.amt / avg) * 100)} प्रतिशत कम रहा` }); } }
@@ -2121,12 +2121,12 @@
         say: `${pick.day} तारीख़ को ${ck ? `${ck} का ` : ''}टोल डेबिट ${spk(c ? c.amt : pick.amt)} रुपये रहा, ${fmt(c ? c.n : pick.txn)} ट्रांज़ैक्शन।` }; }
     if (has(/ (hafte|hafta|week|weekly|saptah) /)) { const W = T.weeks(M, cchQ); return { ...B, icon: '📈', title: 'Toll debit: hafte-wise', view: 'big', big: sh(M.amt), head: `${W.length} hafte · roz ka average ${sh(M.avgAmt)}`, chart: true, rows: chip(W.map((w) => ({ name: `${T.dLabel(w.from).split(' · ')[0]} – ${T.dLabel(w.to).split(' · ')[0]}`, sub: `${w.n} din · roz ${sh(w.avgAmt)}${w.chg != null ? ` · ${w.chg >= 0 ? '▲' : '▼'}${Math.abs(w.chg)}%` : ''}`, val: rs(w.amt) }))), say: W.length ? `इस हफ़्ते अभी तक ${spk(W[W.length - 1].amt)} रुपये का टोल डेबिट हुआ, रोज़ औसतन ${spk(W[W.length - 1].avgAmt)} रुपये।${W[W.length - 1].chg != null ? ` पिछले हफ़्ते से ${Math.abs(W[W.length - 1].chg)} प्रतिशत ${W[W.length - 1].chg >= 0 ? 'ज़्यादा' : 'कम'}।` : ''}` : '' }; }
     if (has(/ (pichle|pichhle|last|previous) /) && has(/ (months|mahina|month) /)) { const C = T.compare(M); if (!C) return { ...B, icon: '📅', title: 'Toll debit: since last month', head: 'The sheet has no toll data for last month, so a comparison is not possible yet.', view: 'text', say: 'पिछले महीने का टोल डेटा शीट में नहीं है।' };
-      return { ...B, icon: C.amtPct >= 0 ? '📈' : '📉', mood: C.amtPct >= 0 ? 'excited' : 'alert', title: 'Toll debit: since last month', view: 'big', big: `${C.amtPct >= 0 ? '+' : ''}${C.amtPct}%`, head: `wahi ${C.days} tareekhein: ${sh(C.amt)} → ${sh(C.curAmt)}`, rows: chip([{ name: `This month (${C.days} din)`, val: rs(C.curAmt) }, { name: 'Last month (the same day)', val: rs(C.amt) }, { name: 'Txn', val: `${fmt(C.txn)} → ${fmt(C.curTxn)}` }, { name: 'The whole last month', val: rs(C.fullAmt) }]), say: `पिछले महीने के इन्हीं दिनों से टोल डेबिट ${Math.abs(C.amtPct)} प्रतिशत ${C.amtPct >= 0 ? 'ज़्यादा' : 'कम'} है।` }; }
+      return { ...B, icon: C.amtPct >= 0 ? '📈' : '📉', mood: C.amtPct >= 0 ? 'excited' : 'alert', title: 'Toll debit: since last month', view: 'big', big: `${C.amtPct >= 0 ? '+' : ''}${C.amtPct}%`, head: `same ${C.days} dates: ${sh(C.amt)} → ${sh(C.curAmt)}`, rows: chip([{ name: `This month (${C.days} din)`, val: rs(C.curAmt) }, { name: 'Last month (the same day)', val: rs(C.amt) }, { name: 'Txn', val: `${fmt(C.txn)} → ${fmt(C.curTxn)}` }, { name: 'The whole last month', val: rs(C.fullAmt) }]), say: `पिछले महीने के इन्हीं दिनों से टोल डेबिट ${Math.abs(C.amtPct)} प्रतिशत ${C.amtPct >= 0 ? 'ज़्यादा' : 'कम'} है।` }; }
     if (has(/ (graph|chart|trend|din wise|dinwise|day wise|daywise|roz ka|daily) /)) return { ...B, icon: '📊', title: `Toll debit: din-wise${ck ? ` · ${ck}` : ''}`, view: 'big', big: sh(M.amt), head: `${M.days.length} din · roz ka average ${sh(M.avgAmt)}`, chart: true, rows: chip(M.days.map((d) => ({ name: T.dLabel(d.date), val: rs(ck ? (dcl(d)[ck] || { amt: 0 }).amt : d.amt) }))), say: `इस महीने रोज़ औसतन ${spk(M.avgAmt)} रुपये का टोल डेबिट हो रहा है।` };
     if (ck) { const c = M.classes.find((x) => x.k === ck); if (c) return { ...B, icon: '🚗', title: `Toll debit: ${ck} (this month)`, view: 'big', big: sh(c.amt), head: `${fmt(c.n)} transactions · total ka ${M.amt ? (c.amt / M.amt * 100).toFixed(1) : 0}% · avg ${rs(c.amt / Math.max(1, c.n))}/txn`, chart: true, rows: chip(M.days.map((d) => ({ name: T.dLabel(d.date), val: rs((dcl(d)[ck] || { amt: 0 }).amt) }))), say: `इस महीने ${ck} का टोल डेबिट ${spk(c.amt)} रुपये है, ${fmt(c.n)} ट्रांज़ैक्शन।` }; }
-    if (has(/ (best|sabse zyada|sabse jyada|sabse bada|highest|record) /) && has(/ (din|day) /) && M.best) return { ...B, icon: '🏆', title: 'Toll debit: sabse bada din', view: 'big', big: sh(M.best.amt), head: `${T.dLabel(M.best.date)} · ${fmt(M.best.txn)} txn`, rows: [], say: `सबसे ज़्यादा टोल डेबिट ${M.best.day} तारीख़ को हुआ, ${spk(M.best.amt)} रुपये।` };
+    if (has(/ (best|sabse zyada|sabse jyada|sabse bada|highest|record) /) && has(/ (din|day) /) && M.best) return { ...B, icon: '🏆', title: 'Toll debit: biggest day', view: 'big', big: sh(M.best.amt), head: `${T.dLabel(M.best.date)} · ${fmt(M.best.txn)} txn`, rows: [], say: `सबसे ज़्यादा टोल डेबिट ${M.best.day} तारीख़ को हुआ, ${spk(M.best.amt)} रुपये।` };
     if (has(/ (class|classwise|class wise|tvc|cch|kis class|kaun si class|gaadi) /) || has(/ (sabse zyada|sabse jyada|top) /)) return { ...B, icon: '🚗', title: `Toll debit: class-wise (${M.basis})`, view: 'big', big: sh(M.amt), head: `${fmt(M.txn)} transactions · ${M.days.length} din`, chart: true, rows: chip(M.classes.slice(0, 12).map((c) => ({ name: c.k, sub: `${fmt(c.n)} txn`, val: rs(c.amt) }))), say: `सबसे ज़्यादा टोल ${M.classes.slice(0, 3).map((c) => `${c.k} का ${spk(c.amt)}`).join(', ')} रुपये।` };
-    return { ...B, icon: '🛣', title: 'Toll debit (this month)', view: 'big', big: sh(M.amt), head: `${fmt(M.txn)} transactions · ${M.days.length} din ka data · roz ${sh(M.avgAmt)}${M.missing.length ? ` · ${M.missing.length} din missing` : ''}`,
+    return { ...B, icon: '🛣', title: 'Toll debit (this month)', view: 'big', big: sh(M.amt), head: `${fmt(M.txn)} transactions · ${M.days.length} days of data · ${sh(M.avgAmt)} a day${M.missing.length ? ` · ${M.missing.length} days missing` : ''}`,
       rows: chip([...(M.last ? [{ name: `Aakhri din (${T.dLabel(M.last.date)})`, val: rs(M.last.amt) }] : []), ...(M.best ? [{ name: `Sabse bada din (${T.dLabel(M.best.date)})`, val: rs(M.best.amt) }] : []), ...M.classes.slice(0, 4).map((c) => ({ name: c.k, sub: `${fmt(c.n)} txn`, val: rs(c.amt) }))]),
       say: `इस महीने अभी तक ${spk(M.amt)} रुपये का टोल डेबिट हुआ, ${fmt(M.txn)} ट्रांज़ैक्शन। रोज़ का औसत ${spk(M.avgAmt)} रुपये।${M.last ? ` आख़िरी दिन ${spk(M.last.amt)} रुपये।` : ''}` };
   }
@@ -2170,8 +2170,8 @@
       if (m && m.all && m.all.total) {
         const a = m.all, R = allAgentRows(), act = R.filter((r) => r.cur > 0).length, ina = R.filter((r) => r.cur === 0 && (r.last > 0 || r.stock > 0)).length, stock = R.reduce((x, r) => x + (r.stock || 0), 0), need = R.reduce((x, r) => x + (r.need || 0), 0);
         const diff = a.r.total - a.prevSame, top = R.slice().sort((x, y) => y.cur - x.cur)[0], g = a.prevTotal ? Math.round(((a.exp.total - a.prevTotal) / a.prevTotal) * 100) : null;
-        return { key: `ans:${Date.now()}`, fun: true, mood: diff >= 0 ? 'excited' : 'alert', icon: '🗞', title: 'Aaj ki briefing', view: 'big', big: fmt(a.total), head: 'this month so far (including today GV live)', stay: 22000,
-          rows: [{ name: '⚡ Run-rate (kal tak)', val: `${r1(a.rate.total)}/din` }, { name: '🎯 Month forecast', val: `${fmt(a.exp.total)}${g != null ? ` (${pct(g)})` : ''}` }, { name: diff >= 0 ? '📈 Last month se aage' : '📉 Last month se peeche', val: fmt(Math.abs(diff)) }, { name: 'FF / GV', val: `${fmt(m.ff.total)} / ${fmt(m.gv.total)}` }, ...(top ? [{ name: '🏆 Top agent', val: `${top.name} · ${fmt(top.cur)}` }] : []), { name: '🟢 Active / 😴 Inactive', val: `${fmt(act)} / ${fmt(ina)}` }, { name: '📦 Total stock', val: fmt(stock) }, { name: '🚚 Dispatch need', val: fmt(need) }, { name: '🚨 Alerts', val: String(alertsList().length) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
+        return { key: `ans:${Date.now()}`, fun: true, mood: diff >= 0 ? 'excited' : 'alert', icon: '🗞', title: 'Today’s briefing', view: 'big', big: fmt(a.total), head: 'this month so far (including today GV live)', stay: 22000,
+          rows: [{ name: '⚡ Run-rate (to yesterday)', val: `${r1(a.rate.total)}/day` }, { name: '🎯 Month forecast', val: `${fmt(a.exp.total)}${g != null ? ` (${pct(g)})` : ''}` }, { name: diff >= 0 ? '📈 Ahead of last month' : '📉 Behind last month', val: fmt(Math.abs(diff)) }, { name: 'FF / GV', val: `${fmt(m.ff.total)} / ${fmt(m.gv.total)}` }, ...(top ? [{ name: '🏆 Top agent', val: `${top.name} · ${fmt(top.cur)}` }] : []), { name: '🟢 Active / 😴 Inactive', val: `${fmt(act)} / ${fmt(ina)}` }, { name: '📦 Total stock', val: fmt(stock) }, { name: '🚚 Dispatch need', val: fmt(need) }, { name: '🚨 Alerts', val: String(alertsList().length) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
           sug: ['koi alert hai', 'top agents', 'inactive agents', 'pichle 7 din ka total'],
           say: `आज की ब्रीफ़िंग। इस महीने अभी तक ${fmt(a.total)} टैग्स। रन रेट रोज़ ${fmt(a.rate.total)}, महीने का अंदाज़ा ${fmt(a.exp.total)}। पिछले महीने से हम ${fmt(Math.abs(diff))} टैग्स ${diff >= 0 ? 'आगे' : 'पीछे'} हैं।${top ? ` टॉप एजेंट ${nm(top.name)}, ${fmt(top.cur)} टैग्स।` : ''} ${fmt(act)} एजेंट एक्टिव, ${fmt(ina)} इनएक्टिव। कुल स्टॉक ${fmt(stock)}।` };
       }
@@ -2187,10 +2187,10 @@
         const needQ = has(/ (roz|daily|per day|har din|rozana) /) && has(/ (chahiye|karna|karne|lagega|zaruri|need|required|padega) /);
         if ((goal >= 1000 && has(/ (karne|pahunch\w*|target|tak|complete|pura|poora|achieve|chahiye) /)) || (needQ && has(/ (pichle|last|barabar|beat|todne|cross|target) /))) {
           const g = goal >= 1000 ? goal : a.prevTotal, rem = Math.max(0, g - a.total), per = left ? rem / left : rem;
-          if (g > 0) return { ...B, mood: per <= a.rate.total ? 'excited' : 'alert', icon: '🎯', title: `${fmt(g)} tak pahunchne ke liye`, big: left ? `${fmt(Math.ceil(per))}/din` : fmt(rem), head: rem <= 0 ? 'ye to ho chuka! 🎉' : `${fmt(rem)} tag baki · ${left} days left · current run-rate ${r1(a.rate.total)}/din`,
+          if (g > 0) return { ...B, mood: per <= a.rate.total ? 'excited' : 'alert', icon: '🎯', title: `To reach ${fmt(g)}`, big: left ? `${fmt(Math.ceil(per))}/day` : fmt(rem), head: rem <= 0 ? 'Already reached! 🎉' : `${fmt(rem)} tags to go · ${left} days left · current run-rate ${r1(a.rate.total)}/day`,
             rows: chip([{ name: 'Abhi tak', val: fmt(a.total) }, { name: 'Baki', val: fmt(rem) }, { name: 'Din bache', val: String(left) }, { name: 'Isi speed se andaaza', val: fmt(a.exp.total) }]),
             say: rem <= 0 ? `${fmt(g)} का आँकड़ा पार हो चुका है।` : `${fmt(g)} तक पहुँचने के लिए ${fmt(rem)} टैग्स बाकी हैं। बचे ${left} दिन में रोज़ ${fmt(Math.ceil(per))} टैग्स चाहिए। अभी रन रेट ${fmt(a.rate.total)} है।` }; }
-        if (has(/ (kitne din|din bache|days left|din baki|days left) /) && has(/ (bache|baki|remaining|left|months|month) /)) return { ...B, mood: 'info', icon: '📅', title: 'Mahine ke din', big: `${left} din`, head: `are left · ${a.rd} din ka data aa chuka`, rows: [], say: `इस महीने के ${left} दिन बचे हैं।` };
+        if (has(/ (kitne din|din bache|days left|din baki|days left) /) && has(/ (bache|baki|remaining|left|months|month) /)) return { ...B, mood: 'info', icon: '📅', title: 'Days in month', big: `${left} days`, head: `left · ${a.rd} days of data in`, rows: [], say: `इस महीने के ${left} दिन बचे हैं।` };
         if (has(/ (vc ?4|vc ?20|vc ?5|commercial|class mix|class wise|classwise|car|truck) /) && !has(/ (top|best|sabse|kaun|kiska|agent|agents) /)) { const p = (x) => (a.total ? `${Math.round((x / a.total) * 100)}%` : '');
           return { ...B, mood: 'info', icon: '🚗', title: 'Class-wise (this month)', big: fmt(has(/ vc ?20 /) ? a.vc20 : has(/ (vc ?5|commercial|truck) /) ? a.vc5 : a.vc4), head: has(/ vc ?20 /) ? 'VC20 tags' : has(/ (vc ?5|commercial|truck) /) ? 'VC5+ (commercial) tags' : 'VC4 tags',
             rows: chip([{ name: 'VC4', val: `${fmt(a.vc4)} · ${p(a.vc4)}` }, { name: 'VC20', val: `${fmt(a.vc20)} · ${p(a.vc20)}` }, { name: 'VC5+', val: `${fmt(a.vc5)} · ${p(a.vc5)}` }, { name: 'Roz VC4 / VC20 / VC5+', val: `${r1(a.rate.vc4)} / ${r1(a.rate.vc20)} / ${r1(a.rate.vc5)}` }]),
@@ -2217,7 +2217,7 @@
         [/ inactive (tl|tls|team) /, 'inactivetl']
       ];
       const VAL = { inactive: 'last', top: 'cur', high: 'growth', degrowth: 'growth', dispatch: 'need', dispatchDirect: 'need', vc4: 'vc4', vc20: 'vc20', vc5: 'vc5', nostock: 'cur', direct: 'cur', toptl: 'cur', inactivetl: 'last', degrowthtl: 'growth', highgrowthtl: 'growth', stocktl: 'stock', dispatchtl: 'need', inactagentstl: 'inact', lasttl: 'last', bigtl: 'agents', stockhigh: 'stock', deadstock: 'stock', lowcover: 'stock', lastmonth: 'last', newagents: 'cur', runrate: 'rate' };
-      const SUB = { deadstock: 'stock is available, work stopped', lowcover: '5 din se kam ka stock', nostock: 'issuing continues, stock 0', newagents: 'new / returned', biggestdrop: 'last month se sabse zyada gire', bigtl: 'agents', inactagentstl: 'inactive agents', runrate: 'tags/din' };
+      const SUB = { deadstock: 'stock is available, work stopped', lowcover: 'stock for under 5 days', nostock: 'issuing continues, stock 0', newagents: 'new / returned', biggestdrop: 'biggest drop from last month', bigtl: 'agents', inactagentstl: 'inactive agents', runrate: 'tags/day' };
       const hitC = C.find(([re]) => re.test(t));
       const wantList = has(/ (excel|download|sheet|export|poori list|puri list|full list|list nikalo|nikalo) /);
       let key = hitC ? hitC[1] : '';
@@ -2228,10 +2228,10 @@
           const title = `${a.def.title}${ch !== 'all' ? ` · ${ch.toUpperCase()}` : ''}`;
           if (wantList) { setTimeout(() => { try { FF.smartQ.open(a.def.id, 'all'); } catch { /* ignore */ } }, 600); return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '📥', title, head: `${fmt(a.rows.length)} opened the full list of rows — press the "Excel" button above to download.`, view: 'text', stay: 7000, closeVoice: true, say: `${fmt(a.rows.length)} की पूरी लिस्ट खोल दी है। एक्सेल बटन दबाइए।` }; }
           if (!a.rows.length) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '✅', title, head: 'None in this list yet.', view: 'text', stay: 6000, say: 'इस लिस्ट में अभी कोई नहीं है।' };
-          const vk = VAL[key] || 'cur', fv = (r) => (vk === 'growth' ? pct(r.growth) : vk === 'rate' ? `${r1(r.rate || 0)}/din` : fmt(r[vk]));
+          const vk = VAL[key] || 'cur', fv = (r) => (vk === 'growth' ? pct(r.growth) : vk === 'rate' ? `${r1(r.rate || 0)}/day` : fmt(r[vk]));
           return { key: `ans:${Date.now()}`, fun: true, mood: 'info', icon: '📋', title, head: `${SUB[key] || a.def.note || ''}`.slice(0, 90), view: 'list', stay: 16000, q: a.def.id,
             rows: a.rows.slice(0, Math.min(n, 10)).map((r) => ({ name: r.name, sub: [r.ch, r.tl].filter(Boolean).join(' · '), val: fv(r), tone: 'chip' })),
-            say: `${a.rows.slice(0, 3).map((r) => `${nm(r.name)} ${fv(r).replace('/din', ' रोज़').replace('%', ' प्रतिशत')}`).join(', ')}।` };
+            say: `${a.rows.slice(0, 3).map((r) => `${nm(r.name)} ${fv(r).replace('/day', ' रोज़').replace('%', ' प्रतिशत')}`).join(', ')}।` };
         }
       }
     }
@@ -2252,7 +2252,7 @@
       const m = monthStats();
       if (m && m.all && m.all.total) {
         const gvQ = has(/ (gv|जीवी) /), ffQ = !gvQ && has(/ (ff|first forward) /);
-        const sc = gvQ ? m.gv : ffQ ? m.ff : m.all, lab = gvQ ? 'GV Partner' : ffQ ? 'First Forward' : 'Poori site';
+        const sc = gvQ ? m.gv : ffQ ? m.ff : m.all, lab = gvQ ? 'GV Partner' : ffQ ? 'First Forward' : 'Whole site';
         const d = new Date(), mon = d.toLocaleString('en-IN', { month: 'long' });
         const prevQ = has(/ (pichle|pichla|last|previous|purane|पिछले) /), kalQ = has(/ (kal|yesterday) /), aajQ = has(/ (aaj|today) /) && !kalQ;
         let rowsH = []; let rd = m.all.rd; try { const h = FF.pages.home.monthRows(); rowsH = h.rows || []; } catch { rowsH = []; }
@@ -2268,14 +2268,14 @@
         if (has(/ (aage|peeche|piche|behind|ahead|same din|same day|is samay|isi din tak|compare|tulna|vs) /) && has(/ (pichle|last|previous) /)) { const diff = sc.r.total - sc.prevSame, pp = sc.prevSame ? Math.round((diff / sc.prevSame) * 100) : null;
           return { ...base, mood: diff >= 0 ? 'excited' : 'alert', icon: diff >= 0 ? '📈' : '📉', title: `${lab}: is month vs last month`, big: `${diff >= 0 ? '+' : ''}${fmt(diff)}`, head: `${rd} tareekh tak: is month ${fmt(sc.r.total)} · last month ${fmt(sc.prevSame)}${pp != null ? ` (${pct(pp)})` : ''}`, rows: [{ name: 'Is month (kal tak)', val: fmt(sc.r.total) }, { name: 'Last month same din tak', val: fmt(sc.prevSame) }, { name: 'Last month poora', val: fmt(sc.prevTotal) }, { name: 'Is month andaaza', val: fmt(sc.exp.total) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
             say: `${rd} तारीख़ तक इस महीने ${fmt(sc.r.total)} टैग्स हुए, पिछले महीने इसी दिन तक ${fmt(sc.prevSame)} थे। यानी हम ${fmt(Math.abs(diff))} टैग्स ${diff >= 0 ? 'आगे' : 'पीछे'} हैं।` }; }
-        if (prevQ) return { ...base, mood: 'info', icon: '📅', title: `${lab}: pichle months`, big: fmt(sc.prevTotal), head: 'the total of the whole last month', rows: [], say: `पिछले महीने ${lab === 'Poori site' ? 'पूरी साइट' : lab} का टोटल ${fmt(sc.prevTotal)} टैग्स था।` };
+        if (prevQ) return { ...base, mood: 'info', icon: '📅', title: `${lab}: last month`, big: fmt(sc.prevTotal), head: 'the total of the whole last month', rows: [], say: `पिछले महीने ${lab === 'Whole site' ? 'पूरी साइट' : lab} का टोटल ${fmt(sc.prevTotal)} टैग्स था।` };
         if (kalQ) { const o = dayTotal(rd); return { ...base, mood: 'info', icon: '🗓', title: `${lab}: kal (${rd} ${mon})`, big: fmt(o.total), head: 'yesterday total (the data that came in Home)', rows: chips(o), say: `कल ${rd} तारीख़ को ${fmt(o.total)} टैग्स हुए।` }; }
         if (aajQ) { const o = dayTotal(d.getDate()); return { ...base, mood: 'info', icon: '☀️', title: `${lab}: aaj`, big: fmt(o.total), head: 'today so far (only GV is live, FF today data arrives tomorrow)', rows: chips(o), say: `आज अभी तक ${fmt(o.total)} टैग्स हुए। ध्यान रहे, आज का सिर्फ़ जी वी लाइव आता है।` }; }
         const g = sc.prevTotal ? Math.round(((sc.exp.total - sc.prevTotal) / sc.prevTotal) * 100) : null;
         return { ...base, mood: g != null && g < 0 ? 'alert' : 'excited', icon: '📊', title: `${lab}: ${mon} ka total`, big: fmt(sc.total), head: '1 se aaj tak (aaj ka GV live milakar)',
           rows: [{ name: 'VC4', val: fmt(sc.vc4) }, { name: 'VC20', val: fmt(sc.vc20) }, { name: 'VC5+', val: fmt(sc.vc5) }, ...(gvQ || ffQ ? [] : [{ name: 'First Forward', val: fmt(m.ff.total) }, { name: 'GV Partner', val: fmt(m.gv.total) }])].map((x) => ({ ...x, sub: '', tone: 'chip' })),
           foot: `Kal tak run-rate ${r1(sc.rate.total)}/day · month forecast ≈ ${fmt(sc.exp.total)}${g != null ? ` (${pct(g)})` : ''}`,
-          say: `${lab === 'Poori site' ? 'पूरी साइट' : lab} का इस महीने अभी तक कुल ${fmt(sc.total)} टैग्स। रोज़ का रन रेट लगभग ${fmt(sc.rate.total)}, और महीने के आख़िर तक करीब ${fmt(sc.exp.total)} का अंदाज़ा है।` };
+          say: `${lab === 'Whole site' ? 'पूरी साइट' : lab} का इस महीने अभी तक कुल ${fmt(sc.total)} टैग्स। रोज़ का रन रेट लगभग ${fmt(sc.rate.total)}, और महीने के आख़िर तक करीब ${fmt(sc.exp.total)} का अंदाज़ा है।` };
       }
       return byKey('sitetotal', 'summary');
     }
@@ -2320,7 +2320,7 @@
     try { await ensureData(); } catch { /* ignore */ }
     if (!FF.smartQ && FF.lazy && FF.lazy.inject) { try { await FF.lazy.inject('smartQ'); } catch { /* optional */ } }
     for (const fn of ctxFns) { try { const it = fn(q); if (it) return it; } catch { /* next */ } }
-    if (q === '@todo') return srvItem(/^srv:todo:/) || { key: 'todo-none', fun: true, mood: 'curious', icon: '📋', title: 'Aaj ke kaam', head: 'The to-do list is not ready yet — let the data arrive in the morning.', view: 'text', stay: 5000 };
+    if (q === '@todo') return srvItem(/^srv:todo:/) || { key: 'todo-none', fun: true, mood: 'curious', icon: '📋', title: 'Today\'s to-dos', head: 'The to-do list is not ready yet — let the data arrive in the morning.', view: 'text', stay: 5000 };
     if (q === '@badges') return srvItem(/^srv:badges:/) || { key: 'bdg-none', fun: true, mood: 'curious', icon: '🎖', title: 'Badges', head: 'No new badge yet.', view: 'text', stay: 5000 };
     if (q === '@rems') {
       let L = []; try { L = ((await FF.auth.api('/api/robot/remind')) || {}).items || []; } catch { /* ignore */ }
@@ -2680,7 +2680,7 @@
   // ---------------------------------------------------------------- 🏠 v3.125.149: Home par robot ke saare updates (dropdown, rangeen)
   const CATS = [
     ['all', '🗂 Sab updates'], ['iss', '📊 Issuance / run-rate'], ['grow', '🚀 Growth / de-growth'], ['agent', '👤 Agents spotlight'], ['tl', '🧑‍💼 TL'],
-    ['stock', '📦 Stock / dispatch'], ['kyc', '🪪 KYC'], ['alert', '🚨 Alerts'], ['champ', '🏆 Champions / badges / record'], ['todo', '📋 Aaj ke kaam'], ['other', '✨ Rest']
+    ['stock', '📦 Stock / dispatch'], ['kyc', '🪪 KYC'], ['alert', '🚨 Alerts'], ['champ', '🏆 Champions / badges / record'], ['todo', '📋 Today\'s to-dos'], ['other', '✨ Rest']
   ];
   function catOf(k) {
     k = String(k || '');
@@ -2753,14 +2753,14 @@
       // Server-only notices aur robot jokes normal expand hi hote hain.
       const full = /^[^#@]+\|(ff|gv|all)$/.test(String(x.q || ''));
       return `<details class="rf-card rf-${tone(x.mood)}${fresh ? ' rf-new' : ''}" data-k="${esc(x.key)}"${full ? ` data-rf-full="${esc(x.key)}"` : ''}${open.has(x.key) ? ' open' : ''}><summary><span class="rf-ic">${x.icon || '🤖'}</span><span class="rf-t"><b>${esc(x.title)}</b><small>${esc(sub(x))}</small></span>
-      <span class="rf-meta">${full ? '<span class="rf-full">📜 Puri list · CSV</span>' : ''}${x.at ? `<span class="rf-time">${fresh ? '🆕 ' : '🕒 '}${ago(x.at)}${ago(x.at) === 'abhi' ? '' : ' pehle'}</span>` : ''}<span class="rf-cat">${esc((CATS.find((k) => k[0] === x.cat) || ['', ''])[1])}</span></span></summary>
+      <span class="rf-meta">${full ? '<span class="rf-full">📜 Full list · CSV</span>' : ''}${x.at ? `<span class="rf-time">${fresh ? '🆕 ' : '🕒 '}${ago(x.at)}${ago(x.at) === 'now' ? '' : ' ago'}</span>` : ''}<span class="rf-cat">${esc((CATS.find((k) => k[0] === x.cat) || ['', ''])[1])}</span></span></summary>
       ${(x.rows || []).length ? `<ol class="rf-rows">${x.rows.slice(0, 7).map((r) => `<li><span>${esc(r.name)}${r.tl ? ` <em class="rf-tl">TL ${esc(r.tl)}</em>` : ''}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><b class="rf-v ${esc(r.tone || '')}">${esc(r.val || '')}</b></li>`).join('')}</ol>` : ''}
       ${x.view === 'todo' ? `<ol class="rf-rows">${(x.todo || []).map((t) => `<li><span>${esc(t)}</span></li>`).join('')}</ol>` : ''}
-      ${!(x.rows || []).length && x.view !== 'todo' ? `<div class="rf-foot">${esc(String(x.head || '').trim() && x.head !== x.title ? x.head : 'Is update ki list abhi load nahi hui — "Robot se sunao" dabao ya 1 minute me dobara kholo.')}</div>` : ''}
-      ${x.foot ? `<div class="rf-foot">${esc(x.foot)}</div>` : ''}<div class="rf-act"><button type="button" class="btn small ghost" data-rf-show="${esc(x.key)}">🤖 Robot se sunao</button>${full ? `<button type="button" class="btn small primary" data-rf-list="${esc(x.key)}">📜 Puri list · CSV</button>` : ''}</div></details>`;
+      ${!(x.rows || []).length && x.view !== 'todo' ? `<div class="rf-foot">${esc(String(x.head || '').trim() && x.head !== x.title ? x.head : 'This update\'s list has not loaded yet. Press "Hear from robot" or open it again in a minute.')}</div>` : ''}
+      ${x.foot ? `<div class="rf-foot">${esc(x.foot)}</div>` : ''}<div class="rf-act"><button type="button" class="btn small ghost" data-rf-show="${esc(x.key)}">🤖 Hear from robot</button>${full ? `<button type="button" class="btn small primary" data-rf-list="${esc(x.key)}">📜 Full list · CSV</button>` : ''}</div></details>`;
     };
     const saidN = all.filter((x) => x.at).length;
-    box.innerHTML = `<section class="card rf-wrap"><div class="rf-head"><b>🤖 Robot ke updates</b><span class="dim small">${all.length} updates · ${saidN} bole gaye (24h) · live</span>
+    box.innerHTML = `<section class="card rf-wrap"><div class="rf-head"><b>🤖 Robot updates</b><span class="dim small">${all.length} updates · ${saidN} spoken (24h) · live</span>
       <select class="input rf-sel">${CATS.map(([k, l]) => `<option value="${k}" ${k === c ? 'selected' : ''}>${l} (${cnt(k)})</option>`).join('')}</select></div>
       <div class="rf-list">${L.slice(0, 120).map(card).join('') || '<div class="dim">Nothing in this category yet.</div>'}</div></section>`;
     const list = box.querySelector('.rf-list'); if (list) list.scrollTop = top;
@@ -2777,7 +2777,7 @@
     if (!box || !allowed()) return;
     home.box = box;
     // v3.125.503 — pehle page paint ho (Home turant khule), phir robot updates ban kar aaye (pehle ~200 ms screen jam karta tha).
-    if (!box.firstChild) box.innerHTML = '<section class="card rf-wrap"><div class="rf-head"><b>🤖 Robot ke updates</b><span class="dim small">loading…</span></div></section>';
+    if (!box.firstChild) box.innerHTML = '<section class="card rf-wrap"><div class="rf-head"><b>🤖 Robot updates</b><span class="dim small">loading…</span></div></section>';
     await new Promise((res) => setTimeout(res, 120));
     homeRender();
     await refreshSrv().catch(() => {}); homeRender();

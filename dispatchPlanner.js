@@ -438,8 +438,8 @@ FF.pages = FF.pages || {};
       { k: 'net', t: 'Dispatch', num: 1, sub: 'total (WITH stock)', hot: 1 },
       { k: 'netA', t: 'Dispatch', num: 1, sub: 'VC4 / VC20', hot: 2 },
       { k: 'netB', t: 'Dispatch', num: 1, sub: 'VC5+', hot: 2 },
-      { k: 'coverA', t: 'Cover', num: 1, sub: 'VC4 / VC20 · din' },
-      { k: 'coverB', t: 'Cover', num: 1, sub: 'VC5+ · din' },
+      { k: 'coverA', t: 'Cover', num: 1, sub: 'VC4 / VC20 · days' },
+      { k: 'coverB', t: 'Cover', num: 1, sub: 'VC5+ · days' },
       { k: '', t: 'Status' }
     ];
     return c;
@@ -707,7 +707,7 @@ FF.pages = FF.pages || {};
         </div>
         <div class="dp-mail-sections"><b>Data to send</b><label class="check"><input type="checkbox" data-dp-mail-section="summary" ${mailSections.includes('summary') ? 'checked' : ''}> Summary</label><label class="check"><input type="checkbox" data-dp-mail-section="agents" ${mailSections.includes('agents') ? 'checked' : ''}> Agent-wise CSV</label><label class="check"><input type="checkbox" data-dp-mail-section="tls" ${mailSections.includes('tls') ? 'checked' : ''}> TL-wise CSV</label></div>
         <div class="dp-mail-actions"><label class="check dp-mail-enable"><input type="checkbox" id="dp2-email-enabled" ${savedMail.enabled === true ? 'checked' : ''}> Enable recurring email</label><button class="btn primary" id="dp2-email-save">💾 Save schedule</button><button class="btn" id="dp2-email-send">📨 Send this selection now</button><a class="btn" href="#/settings?tab=features">⚙️ Email provider settings</a></div>
-        <p class="dp-mail-note">Uses the existing dashboard email provider (SMTP / Apps Script / Resend / Brevo). Schedule runs on the server, even if this page is closed. Priority = stock cover (is page jaisa) · CSV me agents ke mobile number bhi.</p><div class="dim small" id="dp2-email-status" aria-live="polite"></div>
+        <p class="dp-mail-note">Uses the existing dashboard email provider (SMTP / Apps Script / Resend / Brevo). Schedule runs on the server, even if this page is closed. Priority = stock cover (same as this page) · the CSV also has agents' mobile numbers.</p><div class="dim small" id="dp2-email-status" aria-live="polite"></div>
       </div>
     </section>` : `<section class="card dp-mail-card" id="dp2-mail-card"><div class="card-head"><div><h3>📧 Dispatch plan email</h3><small class="dim">Admin can select report data, recipients and a recurring IST schedule.</small></div></div><p class="dp-mail-note">Email scheduling is managed by an administrator · existing provider settings are in Settings → Features.</p></section>`;
 

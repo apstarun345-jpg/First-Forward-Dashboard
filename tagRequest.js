@@ -392,7 +392,7 @@ FF.pages = FF.pages || {};
     if (!label) return;
     const at = state.index && state.index.at;
     label.textContent = at ? `Last synced: ${new Date(at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · nightly 2 AM IST`
-      : 'Agent snapshot is not ready yet. Requests can still be submitted; admin can use Abhi sync karo.';
+      : 'Agent snapshot is not ready yet. Requests can still be submitted; an admin can use Sync now.';
     if (at && Date.now() - at > 30 * 3600e3) label.textContent += ' · ⚠️ OLD snapshot';
     if (syncError) label.textContent += ` · Last sync failed: ${syncError}`;
   }
@@ -2180,7 +2180,7 @@ body.colorful .tot b { color: var(--tone); }
     const rows = classBreakdownRows(rec, groupMetrics(rec));
     const body = rows.map(([label, r]) => `<tr${label === 'Total' ? ' class="row-total"' : ''}><td><b>${esc(label)}</b></td><td class="num">${fmt(r.stock)}</td><td class="num">${fmt(r.last)}</td><td class="num">${fmt(r.cur)}</td><td class="num"><b class="sug-chip">${fmt(r.net)}</b></td><td class="num"><b class="sug-chip wo">${fmt(r.gross)}</b></td></tr>`).join('');
     return `<div class="tr-class-tbl">
-      <div class="tr-class-head"><b>${esc(o.title || '📊 Class-wise')}</b><span class="dim small">Stock · Last month · Current MTD · 🎯 suggested qty (stock ke baad / without stock ghataye)${o.note ? ` · ${esc(o.note)}` : ''}</span></div>
+      <div class="tr-class-head"><b>${esc(o.title || '📊 Class-wise')}</b><span class="dim small">Stock · Last month · Current MTD · 🎯 suggested qty (after stock / without subtracting stock)${o.note ? ` · ${esc(o.note)}` : ''}</span></div>
       <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">Stock</th><th class="num">Last month</th><th class="num">Current MTD</th><th class="num" title="Run-rate × target din − stock">🎯 After stock</th><th class="num" title="Run-rate × target days (without deducting stock)">W/o stock</th></tr></thead><tbody>${body}</tbody></table></div>
     </div>`;
   }

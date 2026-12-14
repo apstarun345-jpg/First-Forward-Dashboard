@@ -76,7 +76,7 @@ FF.pages = FF.pages || {};
     const all = ((st.data && st.data.rows) || []).filter((r) => !st.month || (r.day || '').startsWith(st.month));
     const ff = all.filter((r) => r.ch === 'ff').length, gv = all.length - ff, gvMiss = all.filter((r) => r.ch === 'gv' && r.src !== 'gv').length, sent = all.filter((r) => r.sentAt).length;
     const k = (n, l) => `<div class="tih-k"><b>${U.fmt(n)}</b><small>${l}</small></div>`;
-    return `<div class="tih-hero"><div><h2>🏷️ Tag In Hand</h2><p>Attachment of the bank "Tag In Hand Dated…" mail · month-wise · FF / GV separate${st.data ? ` · ${st.data.meta.mails} mails padhi` : ''}</p></div><div class="tih-kpis">${k(all.length, 'Total tags')}${k(ff, 'FF')}${k(gv, 'GV')}${gvMiss ? k(gvMiss, 'GV agent not found') : ''}${k(sent, 'Mail sent')}</div></div>`;
+    return `<div class="tih-hero"><div><h2>🏷️ Tag In Hand</h2><p>Attachment of the bank "Tag In Hand Dated…" mail · month-wise · FF / GV separate${st.data ? ` · ${st.data.meta.mails} mails read` : ''}</p></div><div class="tih-kpis">${k(all.length, 'Total tags')}${k(ff, 'FF')}${k(gv, 'GV')}${gvMiss ? k(gvMiss, 'GV agent not found') : ''}${k(sent, 'Mail sent')}</div></div>`;
   }
   function bar() {
     const d = st.data; if (!d) return '';
@@ -143,7 +143,7 @@ FF.pages = FF.pages || {};
     const d = st.data;
     if (!d) return `<div class="tih-empty">${st.err ? `<span class="tih-err">${esc(st.err)}</span>` : '⏳ Loading…'}</div>`;
     const rows = filtered();
-    if (!rows.length) return `<div class="tih-empty">${d.meta.running || st.busy ? '⏳ Bank mails padh raha hoon…' : 'Is filter me koi tag nahi. Refresh dabao ya mahina badlo.'}</div>`;
+    if (!rows.length) return `<div class="tih-empty">${d.meta.running || st.busy ? '⏳ Reading bank mails…' : 'No tags for this filter. Press Refresh or pick another month.'}</div>`;
     const th = (k, l) => `<th data-sort="${k}">${l}${st.sort === k ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
     let prev = '', flip = 0;
     const adm = isAdmin();

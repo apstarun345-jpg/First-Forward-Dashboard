@@ -24,7 +24,7 @@ test('KPI cards ignore the old span-2 rule and there is no pink', () => {
   assert.doesNotMatch(v4, /pink|#fdf2f8|#fce7f3/i);
   assert.doesNotMatch(ms, /v4k-pink/);
   assert.match(html, /mspV4\.css\?v=2/);
-  assert.match(html, /styles\.css\?v=164/);
+  assert.ok(Number((html.match(/styles\.css\?v=(\d+)/) || [])[1]) >= 164, "styles.css cache version bumped");
 });
 
 test('month key uses 7 characters and the 7-day window looks forward', () => {

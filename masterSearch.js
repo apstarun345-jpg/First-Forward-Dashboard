@@ -1221,7 +1221,7 @@ FF.pages = FF.pages || {};
     const f = t.ff[0], g = t.gv[0];
     const held = (r) => !!(r && (realName(r.agentName) || realName(r.agentId) || realName(r.gvName) || realName(r.gvId)));
     const hf = held(f), hg = held(g);
-    if (hf && hg) return { text: 'GV+FF', icon: '🟪', cls: 'both' };
+    if (hf && hg) return { text: 'GV+FF', icon: '🔷', cls: 'both' };
     if (hg) return { text: 'GV Partner', icon: '🟩', cls: 'gv' };
     if (hf) return { text: 'First Forward', icon: '🟦', cls: 'ff' };
     if (f || g) return { text: 'Office Stock', icon: '🏢', cls: 'office' };   // table row me nahi dikhta (whereBadge(t, '', true)); header + suggestion me dikhta hai
@@ -2803,7 +2803,7 @@ FF.pages = FF.pages || {};
       // ── Register tiles (Records) ──────────────────────────────────────────
       const canExpR = FF.auth && FF.auth.can && FF.auth.can('export');
       const v4Reg = `<div class="msp-v2-sec" data-v2-sec="rec"><h4 class="v2-h">Records</h4><div class="v4-reg-grid">
-        <button type="button" class="v4-reg-tile" data-ms-tags="${esc(pr.name)}"><b>Tag-level rows</b><small>Har tag ki row — date, class, status</small></button>
+        <button type="button" class="v4-reg-tile" data-ms-tags="${esc(pr.name)}"><b>Tag-level rows</b><small>One row per tag: date, class, status</small></button>
         <button type="button" class="v4-reg-tile" data-ms-tags="${esc(pr.name)}"><b>Register · tags</b><small>Month register — poora hisaab</small></button>
         <button type="button" class="v4-reg-tile" data-v4-kpi><b>Agent 360</b><small>KPI details — har number ki rows</small></button>
         <button type="button" class="v4-reg-tile"${canExpR ? ' data-msp-report' : ' disabled'}><b>PDF · CSV · Copy</b><small>Report export options</small></button>

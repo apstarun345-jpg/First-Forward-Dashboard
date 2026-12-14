@@ -76,7 +76,7 @@ FF.pages = FF.pages || {};
 .np-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
 .np-k{border-radius:14px;padding:12px 14px;color:#fff;cursor:pointer;border:0;text-align:left;font-family:inherit}.np-k b{display:block;font-size:24px;margin-top:2px}.np-k small{opacity:.9}
 .np-k.on{outline:3px solid #facc15;outline-offset:2px}
-.np-k.c1{background:linear-gradient(135deg,#1e40af,#2563eb)}.np-k.c2{background:linear-gradient(135deg,#0369a1,#0ea5e9)}.np-k.c3{background:linear-gradient(135deg,#7c2d12,#ea580c)}.np-k.c4{background:linear-gradient(135deg,#065f46,#10b981)}.np-k.c5{background:linear-gradient(135deg,#9f1239,#e11d48)}.np-k.c6{background:linear-gradient(135deg,#334155,#64748b)}
+.np-k.c1{background:linear-gradient(135deg,#1e40af,#2563eb)}.np-k.c2{background:linear-gradient(135deg,#0369a1,#0ea5e9)}.np-k.c3{background:linear-gradient(135deg,#7c2d12,#ea580c)}.np-k.c4{background:linear-gradient(135deg,#065f46,#10b981)}.np-k.c5{background:linear-gradient(135deg,#9f1225,#e11d48)}.np-k.c6{background:linear-gradient(135deg,#334155,#64748b)}
 .np-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}.np-chip{border:0;border-radius:99px;padding:6px 12px;font-weight:700;cursor:pointer;font-family:inherit}
 .np-chip.green{background:#dcfce7;color:#166534}.np-chip.amber{background:#fef3c7;color:#92400e}.np-chip.red{background:#fee2e2;color:#991b1b}.np-chip.gray{background:#e2e8f0;color:#334155}.np-chip.violet{background:#e0f2fe;color:#1e3a8a}.np-chip.on{outline:2px solid #1e40af}
 .np-scroll{overflow:auto;max-height:65vh;border:1px solid var(--line,#e2e8f0);border-radius:12px}
@@ -88,7 +88,7 @@ FF.pages = FF.pages || {};
   }
 
   function resultHtml() {
-    if (!st.rows.length) return '<p class="dim small">Upar Tag ID / VRN / Chassis daal kar <b>Check</b> press (or upload a CSV). Together ' + MAX + ' tak.</p>';
+    if (!st.rows.length) return '<p class="dim small">Enter Tag ID / VRN / Chassis above and press <b>Check</b> (or upload a CSV). Up to ' + MAX + ' at a time.</p>';
     const s = summary();
     const k = (cls, key, lab, val, sub) => `<button type="button" class="np-k ${cls}${st.filter === key ? ' on' : ''}" data-np-f="${esc(key)}">${esc(lab)}<b>${U.fmt(val)}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
     const pctOf = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '—');
@@ -179,7 +179,7 @@ FF.pages = FF.pages || {};
   function paintBusy() {
     const go = $q('[data-np-go]'), stopB = $q('[data-np-stop]'), prog = $q('[data-np-prog]');
     if (go) go.disabled = st.busy;
-    if (stopB) { stopB.hidden = !st.busy; if (st.busy && !st.stop) { stopB.disabled = false; stopB.textContent = '⏹ Ruko'; } }
+    if (stopB) { stopB.hidden = !st.busy; if (st.busy && !st.stop) { stopB.disabled = false; stopB.textContent = '⏹ Stop'; } }
     if (prog) prog.hidden = !st.busy && !st.label;
   }
   function paintLabel(n, total, done, t0, extra) {
@@ -319,7 +319,7 @@ FF.pages = FF.pages || {};
   // 🕘 Pichhli 5 checks + chalta check (server par save — browser band ho, reload ho, server restart ho, dusre device se bhi dikhti hain)
   function histHtml() {
     const a = st.runs || [];
-    const head = (n) => `<b>🕘 ${n ? `Pichhli ${n} checks` : 'Pichhli checks'}</b> <span class="dim small">(server par save — chalta check bhi har 10s; reload / dusra device / server restart par bhi rahenge)</span>`;
+    const head = (n) => `<b>🕘 ${n ? `Last ${n} checks` : 'Past checks'}</b> <span class="dim small">(saved on the server, a running check every 10s too; they stay after a reload, on another device and after a server restart)</span>`;
     if (!a.length) {
       const body = st.runsState === 'loading' ? '<p class="dim small" style="margin:8px 0 0">⏳ Loading history… (if the server just restarted it can take ~30s to come from Google Sheet)</p>'
         : st.runsState === 'err' ? `<p class="np-err small" style="margin:8px 0 0">⚠ History did not load: ${U.esc(st.runsErr || '')} <button type="button" class="btn small" data-np-hreload>↻ Retry</button></p>`
@@ -345,9 +345,9 @@ FF.pages = FF.pages || {};
       <div class="np-hero"><div class="np-ico">🛰️</div><div><h2>NPCI Status</h2><p>Tag ID · VRN · Chassis — one or many together. Live NPCI status, VRN update check and summary · CSV / Excel / PDF.</p></div></div>
       <section class="card"><div class="card-body">
         <div class="np-in">
-          <div><label class="small"><b>Tag ID / Barcode / VRN / Chassis</b> — har line me ek (comma / space bhi chalega)</label>
+          <div><label class="small"><b>Tag ID / Barcode / VRN / Chassis</b> — one per line (comma or space also works)</label>
             <textarea class="input" data-np-ta placeholder="34161FA820328EE84D7F6D40&#10;MH14EY3466&#10;MA1RV2TUKT6H20555"></textarea>
-            <div class="np-acts"><button type="button" class="btn primary" data-np-go>🔍 Check</button><button type="button" class="btn" data-np-stop hidden>⏹ Ruko</button><button type="button" class="btn" data-np-clear>🧹 Clear</button><span class="dim small" data-np-count></span></div></div>
+            <div class="np-acts"><button type="button" class="btn primary" data-np-go>🔍 Check</button><button type="button" class="btn" data-np-stop hidden>⏹ Stop</button><button type="button" class="btn" data-np-clear>🧹 Clear</button><span class="dim small" data-np-count></span></div></div>
           <div class="np-up"><b>📄 CSV upload</b><span class="dim small">CSV / TXT — Tag ID / VRN / Chassis in any column (the header is skipped automatically)</span>
             <label class="btn">⬆ Choose a file<input type="file" accept=".csv,.txt,text/csv,text/plain" data-np-file hidden></label><span class="dim small" data-np-fname></span></div>
         </div>

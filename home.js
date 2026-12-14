@@ -455,7 +455,7 @@ FF.pages = FF.pages || {};
     const parts = [];
     if (f.low !== null && f.high !== null) parts.push(`range <b>${U.fmt(f.low)}–${U.fmt(f.high)}</b>`);
     if (f.accuracy !== null) parts.push(`accuracy ~${Math.round(f.accuracy)}% <small>(${f.days} din backtest)</small>`);
-    if (f.frac !== null && f.cutoffMins !== null) parts.push(`${hhmm(f.cutoffMins)} tak ${U.fmt(f.soFar)} = din ka ~${Math.round(f.frac * 100)}%`);
+    if (f.frac !== null && f.cutoffMins !== null) parts.push(`${U.fmt(f.soFar)} by ${hhmm(f.cutoffMins)} = ~${Math.round(f.frac * 100)}% of the day`);
     return parts.join(' · ');
   }
   // ---------------------------------------------------------------- cards
@@ -525,7 +525,7 @@ FF.pages = FF.pages || {};
     return card(`🟩 GV · Aaj ka live <span class="dim">· ${esc(U.labelDate(TODAY(), true))} (${esc(U.weekday(TODAY()))}) · ${esc(sourceNote)}</span>`,
       `<div class="kpi-grid mini gv-aaj-grid" data-countup="off">${cards.join('')}</div>
        ${errorNote}${zeroNote}
-       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 hafte) × haal ka level (14 din) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, aur aaj ka pace (pichhle dino me is waqt tak din ka ~${Math.round(live.forecast.frac * 100)}% becomes → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `pichhle 4 same-weekday ka average (last month bhi shaamil)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = ab tak ke tags ÷ ab tak ke ghante × 24`}. Har card par click → kis agent/TL ne lagaye, tag-level rows.</p>`,
+       <p class="dim small" style="margin:10px 0 0">🎯 <b>Expected Today</b> = ${live.forecast ? `GV Master forecast: weekday pattern (8 weeks) × recent level (14 days) = base <b>${U.fmt(live.forecast.base)}</b>${live.forecast.intraday !== null ? `, and today's pace (on past days, ~${Math.round(live.forecast.frac * 100)}% of the day is done by this time → <b>${U.fmt(live.forecast.intraday)}</b>)` : ''} — the weight of the pace grows as the day goes on. Accuracy = how accurate this same model was at this same time yesterday` : `average of the last 4 same weekdays (last month included)${live.weekdayNote ? ` — ${esc(live.weekdayNote)}` : ''}. ⚡ Pace = tags so far ÷ hours so far × 24`}. Click any card to see which agent/TL issued them, with tag-level rows.</p>`,
       `<a class="btn small" href="#/gvDashboard">🚀 GV Dashboard →</a>`);
   }
 
@@ -1349,7 +1349,7 @@ FF.pages = FF.pages || {};
   FF.homeFreshness = freshness;
 
   // ---- 🗺️ Stock mapping: StockDataa ka poora stock → FF / GV / GV+FF / Office (server index se) ----
-  const SMAP_BUCKETS = [['ff', '🟦 First Forward', 'FF agents ke IDs me map', 'smap-ff'], ['gv', '🟩 GV Partner', 'mapped to GV IDs only', 'smap-gv'], ['both', '🟪 GV + FF', 'dono IDs me map', 'smap-both'], ['office', '🟧 Office stock', 'not mapped to any ID', 'smap-office']];
+  const SMAP_BUCKETS = [['ff', '🟦 First Forward', 'mapped to FF agent IDs', 'smap-ff'], ['gv', '🟩 GV Partner', 'mapped to GV IDs only', 'smap-gv'], ['both', '🔷 GV + FF', 'mapped to both IDs', 'smap-both'], ['office', '🟧 Office stock', 'not mapped to any ID', 'smap-office']];
   const smapPct = (v, t) => (t ? Math.round((v / t) * 1000) / 10 : 0);
   function stockMapHtml(data) {
     const m = data && data.map;
@@ -1384,7 +1384,7 @@ FF.pages = FF.pages || {};
     const chips = list.map((w) => `<button type="button" class="smap-warn-chip" data-smap-b="office" data-smap-c="${esc(w.cls)}" title="Office stock ke tags dekho"><b>${esc(w.cls)}</b> ${esc(w.type || '')} · <b>${U.fmt(w.office)}</b> <small>/ limit ${U.fmt(w.limit)}</small></button>`).join('');
     return `<section class="smap-warn" role="alert"><div class="smap-warn-head"><b>⚠️ Office stock is low</b><span class="dim small">${list.length} below the class limit · click = view / download tags</span>${FF.auth.can && FF.auth.can('settings') ? '<a class="btn small" href="#/settings">⚙ Limit</a>' : ''}</div><div class="smap-warn-chips">${chips}</div></section>`;
   }
-  const SMAP_LABEL = { gvonly: '🔎 GV tags · not in FF stock', ff: '🟦 First Forward', gv: '🟩 GV Partner', both: '🟪 GV + FF', office: '🟧 Office stock', all: '📦 All stock' };
+  const SMAP_LABEL = { gvonly: '🔎 GV tags · not in FF stock', ff: '🟦 First Forward', gv: '🟩 GV Partner', both: '🔷 GV + FF', office: '🟧 Office stock', all: '📦 All stock' };
   async function openStockMapDrawer(bucket, cls) {
     if (!FF.app || !FF.app.openDrawer) return;
     const title = `${SMAP_LABEL[bucket] || bucket}${cls ? ` · ${cls}` : ''}`;
@@ -1718,7 +1718,7 @@ FF.pages = FF.pages || {};
   const homeLayout = (() => {
     const SECTIONS = [
       ['home-todo', "✅ Today's work · Smart Notification Center"],
-      ['home-robot-feed', '🤖 Robot ke updates'],
+      ['home-robot-feed', '🤖 Robot updates'],
       ['home-stats', '📈 Top stats (MTD · last day · expected · run-rate)'],
       ['home-gv-live', '🟩 GV live today'],
       ['home-month', '📅 Month KPI cards'],
@@ -1968,8 +1968,8 @@ FF.pages = FF.pages || {};
       root.querySelectorAll('#home-todo .todo-item.warn').forEach((a) => add(a, '⏳', a.querySelector('.todo-tx') ? a.querySelector('.todo-tx').textContent.trim() : 'Pending', 'warn'));
       const ta = U.$('#home-target-alerts', root);
       if (ta && ta.querySelector('.card, .ta-item, li')) add(ta, '🎯', 'Target updates', 'info');
-      if (!chips.length) { host.innerHTML = '<span class="hf-title">🎯 Aaj ka focus</span><span class="hf-chip ok">✅ All good — no pending warnings</span>'; host.hidden = false; return; }
-      host.innerHTML = '<span class="hf-title">🎯 Aaj ka focus</span>' + chips.slice(0, 6).map((c, i) => `<button type="button" class="hf-chip ${c.tone}" data-hf="${i}">${c.icon} ${esc(c.text.slice(0, 60))}</button>`).join('');
+      if (!chips.length) { host.innerHTML = '<span class="hf-title">🎯 Today’s focus</span><span class="hf-chip ok">✅ All good — no pending warnings</span>'; host.hidden = false; return; }
+      host.innerHTML = '<span class="hf-title">🎯 Today’s focus</span>' + chips.slice(0, 6).map((c, i) => `<button type="button" class="hf-chip ${c.tone}" data-hf="${i}">${c.icon} ${esc(c.text.slice(0, 60))}</button>`).join('');
       host.hidden = false;
       host.querySelectorAll('[data-hf]').forEach((b) => b.addEventListener('click', () => { const c = chips[+b.dataset.hf]; if (c && c.el.isConnected) c.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
     };
@@ -2396,7 +2396,7 @@ FF.pages = FF.pages || {};
       if (badge) { badge.hidden = !alerts.length; badge.textContent = alerts.length ? `🔴 ${alerts.length} low` : ''; }
       try {
         if (alerts.length && typeof Notification !== 'undefined' && Notification.permission === 'granted' && FF.auth.can('refresh')) {
-          const nk = `ff_stk_alert_${tk}`; if (!localStorage.getItem(nk)) { localStorage.setItem(nk, '1'); new Notification('⚠️ Stock low', { body: alerts.slice(0, 3).map((a) => `${a.label}: ${U.fmt(a.qty)} (${a.cov.toFixed(1)} din)`).join('\n') }); }
+          const nk = `ff_stk_alert_${tk}`; if (!localStorage.getItem(nk)) { localStorage.setItem(nk, '1'); new Notification('⚠️ Stock low', { body: alerts.slice(0, 3).map((a) => `${a.label}: ${U.fmt(a.qty)} (${a.cov.toFixed(1)} days)`).join('\n') }); }
         }
       } catch { /* notification optional */ }
     }

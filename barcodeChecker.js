@@ -344,7 +344,7 @@ FF.pages = FF.pages || {};
         </form>
         <div class="bcc-photo" data-bcc-form="photo" ${state.tab === 'photo' ? '' : 'hidden'}>
           <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Choose photos (several at once)</button><button type="button" class="btn small" data-ph="clear">🗑 Saaf</button><span class="dim small" data-ph-note>Drag-drop a photo here or paste with Ctrl+V — all barcodes in a photo will be extracted</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
-          <div class="bcc-ph-drop" data-ph-drop tabindex="0">⬇ Photos yahan chhodo / paste (Ctrl+V)</div>
+          <div class="bcc-ph-drop" data-ph-drop tabindex="0">⬇ Drop photos here / paste (Ctrl+V)</div>
           <div class="bcc-ph-list" data-ph-list></div>
         </div>
         <div class="bcc-scan" data-bcc-form="scan" ${state.tab === 'scan' ? '' : 'hidden'}>

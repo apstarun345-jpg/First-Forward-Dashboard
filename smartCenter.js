@@ -279,7 +279,7 @@ window.FF = window.FF || {};
     const FIRST = 2, shown = ev.slice(0, FIRST), rest = ev.slice(FIRST, 12);
     if (!cmpToggleBound) { cmpToggleBound = true; document.addEventListener('toggle', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('sc-cmp-fold')) cmpOpen = !!t.open; }, true); }
     const body = shown.length ? `<div class="sc-cmp-l">${shown.map(row).join('')}${rest.length ? `<details class="sc-cmp-fold"${cmpOpen ? ' open' : ''}><summary><span class="ar">▾</span> ${rest.length} aur complaints${ev.length > 12 ? ` (kul ${ev.length})` : ''}</summary><div class="sc-cmp-fold-in">${rest.map(row).join('')}<a class="sc-cmp-more" href="#/complaints">poori list ›</a></div></details>` : `<a class="sc-cmp-more" href="#/complaints">poori list ›</a>`}</div>` : '<div class="sc-cmp-empty">No new complaint or bank deduction in the last 48 hours.</div>';
-    return `<div class="sc-cmp"><div class="sc-cmp-h"><span class="t">📨 Complaints <small>${d.ready ? 'live' : 'Gmail se aa rahi hain…'}${d.error ? ' · ⚠️ ' + esc(String(d.error).slice(0, 60)) : ''}</small></span>${pills}</div>${body}</div>`;
+    return `<div class="sc-cmp"><div class="sc-cmp-h"><span class="t">📨 Complaints <small>${d.ready ? 'live' : 'loading from Gmail…'}${d.error ? ' · ⚠️ ' + esc(String(d.error).slice(0, 60)) : ''}</small></span>${pills}</div>${body}</div>`;
   }
   function cmpAnnounce(d) {
     try {
