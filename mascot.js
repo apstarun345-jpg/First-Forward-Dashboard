@@ -346,8 +346,9 @@
       const ff = (m.ff.days.get(d) || { total: 0 }).total, gv = (m.gv.days.get(d) || { total: 0 }).total;
       const ist = istNow(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
       const partial = `${m.cur}-${String(d).padStart(2, '0')}` === istToday() && mins < 20 * 60;   // ⚖️ v3.125.898 — today so far vs usual pace by now
-      const avg = m.all.rate.total * (partial ? Math.min(1, Math.max(0.1, (mins - 540) / 660)) : 1), diff = avg ? Math.round(((v.total - avg) / avg) * 100) : 0;
-      return { key: `lastday:${d}:${v.total}`, mood: diff >= 0 ? 'happy' : 'sad', icon: '🗓', title: `${dLabel(m.cur, d)} issuance`, view: 'big', big: fmt(v.total), head: `${pct(diff)} vs ${partial ? 'usual pace by now' : 'average'} · FF ${fmt(ff)} · GV ${fmt(gv)}`,
+      const base = partial ? ((m.gv.rate && m.gv.rate.total) || 0) : m.all.rate.total, val = partial ? gv : v.total;   // today: GV only (FF comes a day late)
+      const avg = base * (partial ? Math.min(1, Math.max(0.1, (mins - 540) / 660)) : 1), diff = avg ? Math.round(((val - avg) / avg) * 100) : 0;
+      return { key: `lastday:${d}:${v.total}`, mood: diff >= 0 ? 'happy' : 'sad', icon: '🗓', title: `${dLabel(m.cur, d)} issuance`, view: 'big', big: fmt(v.total), head: `${pct(diff)} vs ${partial ? 'usual GV pace by now' : 'average'} · FF ${fmt(ff)} · GV ${fmt(gv)}`,
         rows: [{ name: 'VC4', val: fmt(v.vc4) }, { name: 'VC20', val: fmt(v.vc20) }, { name: 'VC5+', val: fmt(v.vc5) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         say: `${d} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} को कुल ${fmt(v.total)} टैग्स इशू हुए — फ़र्स्ट फ़ॉरवर्ड ${fmt(ff)} और जी वी ${fmt(gv)}। ये रोज़ के एवरेज से ${Math.abs(diff)} प्रतिशत ${diff >= 0 ? 'ज़्यादा' : 'कम'} है।`, q: '' };
     },
@@ -399,7 +400,7 @@
   let serCache = { at: 0, v: null };
   function series() { // agent → { din → tags } (FF + GV, saare months jo load hain)
     if (serCache.v && Date.now() - serCache.at < 5 * 60e3) return serCache.v;
-    const ag = new Map(), site = new Map();
+    const ag = new Map(), site = new Map(), gvSite = new Map();
     const scan = (rows, ch) => rows.forEach((r) => {
       if (!r.ym || !r.day) return;
       const iso = isoOf(r.ym, r.day), q = Number(r.n) || 0; if (!q) return;
@@ -408,12 +409,13 @@
       let o = ag.get(k); if (!o) { o = { name, ch, days: new Map(), rep: 0 }; ag.set(k, o); }
       o.days.set(iso, (o.days.get(iso) || 0) + q);
       site.set(iso, (site.get(iso) || 0) + q);
+      if (ch === 'gv') gvSite.set(iso, (gvSite.get(iso) || 0) + q);
     });
     try { let ff = FF.store.get('daily') || []; if (FF.filters && FF.filters.dropLaggedFf) ff = FF.filters.dropLaggedFf(ff); scan(ff.filter((r) => r.channel !== 'GV Partner'), 'ff'); } catch { /* ignore */ }
     try { scan(FF.gv.issuanceRows() || [], 'gv'); } catch { /* ignore */ }
     if (!ag.size) return null;
     const last = [...site.keys()].sort().pop();
-    serCache = { at: Date.now(), v: { ag, site, last } };
+    serCache = { at: Date.now(), v: { ag, site, gvSite, last } };
     return serCache.v;
   }
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -676,14 +678,15 @@
     },
     function robotMood() { // 😄/😢 robot ka mood + kaaran
       const S = series(); if (!S) return null;
-      const v = S.site.get(S.last) || 0, avg0 = siteAvg(S, 14); if (!avg0) return null;
-      // ⚖️ v3.125.898 — fair check: before 8 PM, today is compared with the usual pace up to this time, not a full-day average
+      // ⚖️ v3.125.898 — fair check: before 8 PM, today (GV only — FF arrives a day late) is compared with the usual GV pace up to this time
       const ist = istNow(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
       const partial = S.last === istToday() && mins < 20 * 60;
+      const gvAvg = () => { const ks = [...S.gvSite.keys()].filter((k) => k < S.last).sort().slice(-14); return ks.length ? ks.reduce((a, k) => a + S.gvSite.get(k), 0) / ks.length : 0; };
+      const v = partial ? (S.gvSite.get(S.last) || 0) : (S.site.get(S.last) || 0), avg0 = partial ? gvAvg() : siteAvg(S, 14); if (!avg0) return null;
       const frac = partial ? Math.min(1, Math.max(0.1, (mins - 9 * 60) / (11 * 60))) : 1;
       const avg = avg0 * frac;
       const d = Math.round(((v - avg) / avg) * 100);
-      const reasons = [{ name: partial ? 'Today so far' : `${dLbl(S.last)} issuance`, sub: partial ? `usual by now ${fmt(Math.round(avg))} · 14-day avg ${fmt(avg0)}` : `14-day avg ${fmt(avg0)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
+      const reasons = [{ name: partial ? 'Today so far' : `${dLbl(S.last)} issuance`, sub: partial ? `GV usual by now ${fmt(Math.round(avg))} · GV 14-day avg ${fmt(avg0)}` : `14-day avg ${fmt(avg0)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
       const lc = sq('lowcover|all', 500), ina = sq('inactive|all', 5000), hi = sq('high|all', 5000), kl = kycCache.rows || [];
       if (hi && hi.rows.length) reasons.push({ name: 'High growth agents', sub: '', val: fmt(hi.rows.length), tone: 'up' });
       if (lc && lc.rows.length) reasons.push({ name: 'Stock khatam hone wale', sub: '', val: fmt(lc.rows.length), tone: 'warn' });
