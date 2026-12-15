@@ -8898,7 +8898,7 @@ function makeFfMirror(label) {
     readCols: async (letters) => {
       const t = ffTabOf(label), st = ffMirrorStore();
       if (!st) throw new Error('Apps Script is not connected');
-      const out = await st.call('readrange', { spreadsheetId: t.id, tab: t.tab, startRow: headers + 1, columns: letters }, { timeoutMs: 170000, attempts: 2 });
+      const out = await st.call('readrange', { spreadsheetId: t.id, tab: t.tab, startRow: headers + 1, columns: letters }, { timeoutMs: 170000, attempts: 5 });   // a read is safe to repeat; 'busy' (a save holds the script lock) waits 2, 4, 8, 16 s
       if (!out || !Array.isArray(out.rows)) throw new Error('Apps Script read returned no rows');
       return out.rows;
     },
@@ -8939,6 +8939,11 @@ async function ffMirrorTick(reason) {
       }
       const ok = await m.build(reason);
       if (ok) ffMirrorFail.delete(label);
+      else if (/busy, retry/i.test(String(m.status().error || ''))) {
+        // 15 Dec: the first copy after the memory fix lost to the Apps Script lock (a save was running), not to memory.
+        // That says nothing about memory, so try again in 10 min instead of waiting an hour or more.
+        ffMirrorFail.set(label, { n: (f && f.n) || 0, until: Date.now() + 10 * 60e3 }); console.log(`⚡ ${label} copy: Apps Script busy, next try in 10 min`);
+      }
       else { const n = ((f && f.n) || 0) + 1; ffMirrorFail.set(label, { n, until: Date.now() + Math.min(12, 2 ** (n - 1)) * 3600e3 }); console.log(`⚡ ${label} copy: next try in ${Math.min(12, 2 ** (n - 1))} h (failed ${n}×)`); }
       try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
     }
