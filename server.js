@@ -1996,7 +1996,7 @@ function heapMB() { return Math.round(process.memoryUsage().heapUsed / 1048576);
 function softTrim(opts) {
   // gc() pehle — aksar RSS wahi se kam ho jaata hai; gviz cache tabhi ghatao jab gc ke baad bhi RSS ooncha ho
   // (pehle har 2 min me cache aadha ho jaata tha → cache lagbhag khaali → har request Google tak → sheets late / fail).
-  try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ }
+  try { gcNow('memory guard'); } catch { /* ignore */ }
   const still = rssMB();
   if (opts && opts.cacheAlways || still >= MEM_CACHE_TRIM_MB) {
     try { let drop = Math.ceil(cache.size / 2); for (const k of [...cache.keys()]) { if (drop-- <= 0) break; cache.delete(k); } } catch { /* ignore */ }
@@ -2061,9 +2061,27 @@ function memCensusStart() {
 
 // 🧯 v3.125.661 — BOOT QUEUE (free plan, 512 MB): after a restart ~20 heavy warm-up jobs used to start within 3 minutes and
 // overlap → memory spike → Render "exceeded its memory limit" restart → loop. Now they run ONE at a time, only while memory is low.
+// ⏸️ 15 Dec — a forced gc() is a full, blocking clean-up: ~300 ms of CPU on a 150 MB heap, which on the free plan's 0.15 CPU
+// is a 2–3.5 s pause with no request answered. The queue below called it before every background job whenever RSS was over
+// 330 MB (the server idles at 340–375 MB, so nearly always) and again after every job with heap over 120 MB: about one
+// pause a minute ("event loop blocked 2–3.5 s" in the log). Now one forced clean-up at most every 2 min for the queue,
+// and after a job only when it left a lot of garbage (heap over 160 MB). A long clean-up is logged with its reason.
+const GC_QUEUE_GAP_MS = 120e3;
+let gcLastAt = 0;
+function gcNow(reason) {
+  if (typeof globalThis.gc !== 'function') return false;
+  const t0 = Date.now(), before = heapMB();
+  try { globalThis.gc(); } catch { return false; }
+  gcLastAt = Date.now();
+  const ms = gcLastAt - t0;
+  if (ms > 1000) console.warn(`🧹 forced memory clean-up took ${(ms / 1000).toFixed(1)}s (${reason}) · heap ${before} → ${heapMB()} MB`);
+  return true;
+}
+const gcSince = () => Date.now() - gcLastAt;
 const bootQueue = createBackgroundQueue({ canRun: () => {
   if (rssMB() <= 330 && heapMB() <= 150) return true;
-  try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+  if (gcSince() < GC_QUEUE_GAP_MS) return false;   // wait for the next poll instead of a pause every 5 s
+  gcNow('background queue');
   return rssMB() <= 330 && heapMB() <= 150;
 } });
 /** 🧯 v3.125.734 — periodic heavy work goes through the same one-at-a-time, memory-gated queue as the boot jobs
@@ -2071,7 +2089,7 @@ const bootQueue = createBackgroundQueue({ canRun: () => {
 function bgQ(name, fn) {
   return bootQueue.enqueue(name, async () => {
     try { await fn(); }
-    finally { try { if (typeof globalThis.gc === 'function' && heapMB() > 120) globalThis.gc(); } catch { /* optional */ } }
+    finally { try { if (heapMB() > 160 && gcSince() > 60e3) gcNow(`after ${name}`); } catch { /* optional */ } }
   });
 }
 function bootQ(delay, name, fn) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn); }, delay); t.unref?.(); }
@@ -8709,12 +8727,27 @@ function hotSaveMaybe(force) {
     return true;
   } catch { return false; }
 }
+/** Remove queries from the saved presave list (and the live hit list) so the next start does not try them again. */
+function hotForget(urls) {
+  try {
+    for (const u of urls) HOT.delete(u);
+    const b = db.settings && db.settings.hotUrls && db.settings.hotUrls.blob; if (!b) return 0;
+    const list = JSON.parse(zlib.gunzipSync(Buffer.from(b, 'base64')).toString('utf8'));
+    const keep = list.filter((u) => !urls.has(u));
+    if (keep.length === list.length) return 0;
+    db.settings.hotUrls = { at: db.settings.hotUrls.at, n: keep.length, blob: zlib.gzipSync(Buffer.from(JSON.stringify(keep))).toString('base64') };
+    persist('settings').catch(() => {});
+    console.log(`🔥 presave list: ${list.length - keep.length} invalid queries removed`);
+    return list.length - keep.length;
+  } catch { return 0; }
+}
 async function hotWarm(reason, force) {
   if (hotState.running) return hotState;
   let urls = [];
   try { const b = db.settings && db.settings.hotUrls && db.settings.hotUrls.blob; if (b) urls = JSON.parse(zlib.gunzipSync(Buffer.from(b, 'base64')).toString('utf8')); } catch { urls = []; }
   if (!Array.isArray(urls) || !urls.length) return hotState;
   Object.assign(hotState, { running: true, warmed: 0, skipped: 0, failed: 0, total: urls.length, at: Date.now() });
+  const fails = [], dead = new Set();
   try {
     for (const u of urls) {
       if (typeof u !== 'string' || !/^https:\/\/docs\.google\.com\//.test(u)) { hotState.skipped++; continue; }
@@ -8723,13 +8756,22 @@ async function hotWarm(reason, force) {
       //    karke snapshot/disk par save. cooldown (429) dono me chalta hai.
       if (!force && hit && cacheFresh(u, hit)) { hotState.skipped++; continue; }
       if (gvizCooldownActive()) { await new Promise((r) => setTimeout(r, 15e3)); if (gvizCooldownActive()) { hotState.failed++; continue; } }
-      const r = await refreshCache(u);
-      if (r) hotState.warmed++; else hotState.failed++;
+      const r = await refreshCacheWhy(u);
+      if (r.entry) hotState.warmed++;
+      else {
+        hotState.failed++;
+        let label = u; try { const q = new URL(u).searchParams; label = `${q.get('sheet') || (q.get('gid') ? `gid ${q.get('gid')}` : 'sheet')}: ${String(q.get('tq') || 'full tab').replace(/\s+/g, ' ').slice(0, 60)}`; } catch { /* keep url */ }
+        fails.push(`${label} → ${r.why}`);
+        if (/^invalid_query\b/.test(r.why || '')) dead.add(u);   // the query itself is wrong (e.g. a column or tab that no longer exists): it can never warm
+      }
       await new Promise((r2) => setTimeout(r2, 1200));   // Google par halka — ek-ek query
     }
   } finally { hotState.running = false; }
   try { if (typeof global.gc === 'function') global.gc(); } catch { /* optional */ }   // warm ke baad memory wapas
   console.log(`🔥 presave warm (${reason}): ${hotState.warmed} bhari · ${hotState.skipped}already warm · ${hotState.failed} fail / ${hotState.total}`);
+  // 15 Dec — the same 12 of 80 failed at every start with no clue which; name them, and drop queries Google calls invalid
+  if (fails.length) console.warn(`🔥 presave warm failed: ${fails.slice(0, 15).join(' | ')}`);
+  if (dead.size) hotForget(dead);
   return hotState;
 }
 // 🌙 v3.125.537 — RAAT KA SAVE: roz IST 01:05 ke baad ek baar saari hot queries taaza (force) karke
@@ -8785,13 +8827,25 @@ function remember(url, body, status) {
 }
 /** Background refresh — user ko kabhi Google ke intezaar me nahi rakhta. */
 async function refreshCache(url) {
+  const r = await refreshCacheWhy(url);
+  return r.entry || null;
+}
+/** Same as refreshCache, plus why it failed: 'cooldown', 'HTTP 404', 'invalid_query: …', 'no data', or the fetch error. */
+async function refreshCacheWhy(url) {
   // Rate-limit cooldown me background refresh nahi (yehi background bhar Google ko 429 par 429 deta hai).
-  if (gvizCooldownActive()) return null;
+  if (gvizCooldownActive()) return { entry: null, why: 'cooldown' };
   try {
     const { status, body } = await upstreamOnce(url);
-    if (status >= 200 && status < 300 && goodGvizBody(body)) return remember(url, body, status);
-  } catch { /* upstream down — old cache hi serve hota rahega */ }
-  return null;
+    if (status >= 200 && status < 300 && goodGvizBody(body)) return { entry: remember(url, body, status) };
+    return { entry: null, why: gvizFailWhy(status, body) };
+  } catch (err) { return { entry: null, why: String(err && err.message || err).slice(0, 60) }; }   // upstream down — old cache hi serve hota rahega
+}
+function gvizFailWhy(status, body) {
+  if (!(status >= 200 && status < 300)) return `HTTP ${status}`;
+  const b = String(body || '');
+  const reason = (b.match(/"reason"\s*:\s*"([^"]+)"/) || [])[1];
+  if (reason) { const msg = (b.match(/"detailed_message"\s*:\s*"([^"]{0,80})/) || b.match(/"message"\s*:\s*"([^"]{0,80})/) || [])[1]; return msg ? `${reason}: ${msg}` : reason; }
+  return b.includes('setResponse') ? 'error answer' : 'no data';
 }
 // 📊 Query diagnostics — "site slow kyun hai" ka exact jawab: kaunsi query kitni baar kitna time le rahi hai.
 const PERF = new Map();               // key (sheet + short query) → { n, hits, misses, ms, maxMs, lastAt }
