@@ -266,7 +266,8 @@ function sameTable(g, l, grouped) {
  * opts: {
  *   name, target() → { id, tab, gid } | null, sig() → current sheet version string ('' = unknown),
  *   wantedCols() → letters to keep, readCols(letters) → Promise<string[][] rows> (Apps Script getValues, row 2 → last row),
- *   probe() → Promise<{ cols: [{ id, label, type }], parsedNumHeaders }>, shapes: { get(), save(obj) }, canBuild() → bool, log
+ *   probe() → Promise<{ cols: [{ id, label, type }], parsedNumHeaders }>, shapes: { get(), save(obj) }, canBuild() → bool,
+ *   canContinue() → bool (checked between reads; defaults to canBuild), colsPerRead, log
  * }
  */
 function createSheetMirror(opts) {
@@ -296,7 +297,8 @@ function createSheetMirror(opts) {
           const rows = await o.readCols(part);
           if (n < 0) n = rows.length; else if (rows.length !== n) throw new Error(`row count changed while reading (${n} vs ${rows.length})`);
           part.forEach((L, j) => { const c = types.get(L); cols[letterIdx(L)] = buildColumn(rows.map((r) => r[j]), c.type, c.label); });
-          if (o.canBuild && !o.canBuild()) throw new Error('memory went high while copying — stopped');
+          const goOn = o.canContinue || o.canBuild;
+          if (goOn && !goOn()) throw new Error('memory went high while copying — stopped');
           await new Promise((r) => setImmediate(r));
         }
         // drop trailing rows that are empty in every copied column (Apps Script last row can include formatting-only rows)
