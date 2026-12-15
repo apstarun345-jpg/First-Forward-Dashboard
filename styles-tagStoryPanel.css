@@ -1,0 +1,33 @@
+/* 🧬 Tag life story panel (tagStoryPanel.js) — blue / green / amber only. */
+.ts-box { width: min(760px, 100%); }
+.ts-search { display: flex; gap: 8px; margin-top: 6px; }
+.ts-search .input { min-width: 0; width: min(360px, 60vw); }
+.ts-now { font-weight: 700; font-size: 1.05rem; padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; border: 1px solid var(--line); }
+.ts-now.ts-good { background: rgba(22, 163, 74, .10); color: #15803d; border-color: rgba(22, 163, 74, .35); }
+.ts-now.ts-warn { background: rgba(217, 119, 6, .10); color: #b45309; border-color: rgba(217, 119, 6, .35); }
+.ts-now.ts-info { background: rgba(37, 99, 235, .08); color: #1d4ed8; border-color: rgba(37, 99, 235, .30); }
+.ts-now.ts-none { color: var(--muted); }
+.ts-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.ts-facts > div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.ts-facts span { display: block; font-size: .75rem; color: var(--muted); }
+.ts-facts b { font-size: .95rem; word-break: break-all; }
+.ts-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem !important; }
+.ts-line { list-style: none; margin: 0; padding: 0 0 0 6px; position: relative; }
+.ts-line::before { content: ''; position: absolute; left: 21px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+.ts-ev { display: flex; gap: 12px; padding: 6px 0; position: relative; }
+.ts-dot { flex: 0 0 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 2px solid var(--line); z-index: 1; font-size: 15px; }
+.ts-issued .ts-dot { border-color: #16a34a; }
+.ts-toll .ts-dot { border-color: #2563eb; }
+.ts-complaint .ts-dot { border-color: #d97706; }
+.ts-dispatch .ts-dot, .ts-agent .ts-dot, .ts-stock .ts-dot { border-color: #0891b2; }
+.ts-when { font-size: .8rem; color: var(--muted); }
+.ts-title { font-weight: 600; }
+.ts-detail { font-size: .85rem; }
+.ts-ch { font-size: .7rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: rgba(37, 99, 235, .10); color: #1d4ed8; }
+.ts-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; font-size: .75rem; }
+.ts-src { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.ts-src.ok { color: #15803d; border-color: rgba(22, 163, 74, .35); }
+.ts-src.slow { color: #b45309; border-color: rgba(217, 119, 6, .35); }
+.ts-npci { margin-top: 12px; }
+.ts-npci-row { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); }
+.ts-link { background: none; border: 0; padding: 0; color: #1d4ed8; text-decoration: underline; cursor: pointer; font: inherit; }

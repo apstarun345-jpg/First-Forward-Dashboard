@@ -40,6 +40,7 @@ import { personalActivityCalendar } from './personal-calendar.js';
 import { createMappingJobs } from './mapping-job.js';
 import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
+import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
@@ -186,7 +187,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -4745,6 +4746,107 @@ async function scanInfoServer(codes) {
   });
   if (scanInfoCache.size > 3000) scanInfoCache.clear();
   return out;
+}
+// ---------------------------------------------------------------------------------------------
+// 🧬 v3.125.904 — TAG LIFE STORY: one barcode / Tag ID / VRN → its whole journey (stock → dispatch → agent → issued → toll → complaints).
+// Keeps no data of its own: every source is asked for this ONE tag (indexes already in memory + one-tag Google queries).
+// ---------------------------------------------------------------------------------------------
+const tagStoryCache = createStoryCache(150, 5 * 60e3);
+/** Toll Tags sheet: the daily Toll Tags import tells us its own spreadsheet ID (env TOLL_TAGS_SHEET_ID wins if set). */
+function tollTagsSheetId() {
+  const s = db.settings || {};
+  const pick = (v) => (/^[A-Za-z0-9_-]{20,80}$/.test(String(v || '')) ? String(v) : '');
+  const log = Array.isArray(s.tollImportLog) ? s.tollImportLog : [];
+  return pick(process.env.TOLL_TAGS_SHEET_ID) || pick(s.tollImport && s.tollImport.spreadsheetId) || pick(log.map((x) => x && x.spreadsheetId).filter(Boolean).pop());
+}
+const storyKey = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+const storyNum = (k) => (/^\d+$/.test(k) ? k.replace(/^0+(?=\d)/, '') : k);
+/** StockDataa (FF) + Tag Assignment (GV) rows for one barcode or Tag ID — from the stock index already in memory (never starts a build). */
+function storyStock(item) {
+  const ix = stockAgeState.index;
+  if (!ix || !ix.ff) { const e = new Error('stock index not ready'); e.slow = true; throw e; }   // still building after a restart → "still loading", never "not found"
+  let ff = null, gv = null;
+  try {
+    const r = mappingStock._resolve(ix, item.tagId ? { tagId: item.tagId } : { type: 'barcode', barcode: item.barcode });
+    const x = (r && r.rows && r.rows[0]) || null;
+    if (x) ff = { barcode: x.barcode, tagId: x.tagId, cls: x.vcType, inventoryName: x.inventoryName, barcodeAllocatedAt: x.barcodeAllocatedAt, agent: x.stockAgentName, agentId: x.stockAgentId, tl: x.tlName, agentAt: x.agentAllocatedAt };
+  } catch { ff = null; }
+  try {
+    if (ix.gv && typeof ix.gv.find === 'function') {
+      const want = storyNum(storyKey(item.tagId || item.barcode));
+      const field = item.tagId ? 0 : 1;
+      const hit = ix.gv.find(want, 20).find((r) => storyNum(storyKey(r[field])) === want);
+      if (hit) gv = { barcode: hit[1], tagId: hit[0], cls: hit[2], date: hit[3] ? new Date(hit[3] * 86400e3).toISOString().slice(0, 10) : '', agent: hit[4], agentId: hit[5], tl: hit[6] };
+    }
+  } catch { gv = null; }
+  return ff || gv ? { ff, gv } : null;
+}
+/** EIR rows issued on one vehicle number (one small Google query). */
+async function storyEirByVrn(vrn) {
+  const s = db.settings || {}, e = s.eir || {};
+  const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
+  const sheet = s.eirSheet || e.sheet || 'EIR';
+  if (!sheetId) return [];
+  const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B') };
+  const v = storyKey(vrn);
+  const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${[L.tag, L.date, L.cls, L.aid, L.an, L.tl, L.type, L.status, L.master, L.gvn, L.vrn].join(', ')} where ${L.vrn} = '${v}' limit 20` });
+  const res = await gvizPageQuick(q, sheet);
+  const at = (c) => res.ids.indexOf(c);
+  const gvMasterId = String(e.gvMasterId || '5845036');
+  return res.rows.map((r) => {
+    const g = (c) => (at(c) >= 0 ? idCellText(r, at(c)) : '');
+    const gvRow = idNorm(g(L.master)) === idNorm(gvMasterId);
+    const tl = g(L.tl);
+    return { tagId: g(L.tag).toUpperCase(), date: at(L.date) >= 0 ? serverDateFromCell(r, at(L.date)) : '', cls: g(L.cls), agent: (gvRow ? g(L.gvn) : '') || g(L.an), agentId: g(L.aid), tl: /^(NA|N\/A|#N\/A|-|0)$/i.test(tl) ? '' : tl, type: g(L.type), status: g(L.status), vrn: g(L.vrn), ch: gvRow ? 'GV' : 'FF' };
+  }).filter((x) => x.tagId);
+}
+/** Toll Tags sheet rows for one Tag ID (or one VRN) — one small Google query, nothing kept. */
+async function storyToll({ tagId, vrn }) {
+  const id = tollTagsSheetId();
+  if (!id) return [];
+  const v = storyKey(tagId || vrn);
+  if (!v) return [];
+  const q = new URLSearchParams({ id, sheet: 'Toll Tags', headers: '1', tq: `select A, B, C, D, E, F, G, H, I where ${tagId ? 'A' : 'B'} = '${v}' limit 20` });
+  const res = await gvizPageQuick(q, 'Toll Tags');
+  const at = (c) => res.ids.indexOf(c);
+  const num = (r, c) => { const cell = at(c) >= 0 && r.c ? r.c[at(c)] : null; if (!cell) return 0; const x = typeof cell.v === 'number' ? cell.v : Number(String(cell.v == null ? cell.f || '' : cell.v).replace(/[^0-9.-]/g, '')); return Number.isFinite(x) ? x : 0; };
+  return res.rows.map((r) => {
+    const g = (c) => (at(c) >= 0 ? idCellText(r, at(c)) : '');
+    return { tagId: g('A').toUpperCase(), vrn: g('B'), agent: g('C'), agentId: g('D'), amount: num(r, 'E'), txns: num(r, 'F'), first: at('G') >= 0 ? serverDateFromCell(r, at('G')) : '', last: at('H') >= 0 ? serverDateFromCell(r, at('H')) : '', cls: g('I') };
+  });
+}
+/** Complaints already in the complaints cache, for these tags / vehicles. */
+function storyComplaints({ tagIds, vrns }) {
+  const T = new Set((tagIds || []).map(storyKey).filter(Boolean)), V = new Set((vrns || []).map(storyKey).filter(Boolean));
+  if (!T.size && !V.size) return [];
+  return complaintsSvc.rows({}).filter((r) => T.has(storyKey(r.tagId)) || V.has(storyKey(r.vrn)))
+    .slice(0, 20).map((r) => ({ caseNo: r.caseNo || '', date: r.date, day: r.day || '', status: r.status || '', description: r.description || '', agentName: r.agentName || '', vrn: r.vrn || '', tagId: r.tagId || '' }));
+}
+async function tagStory(raw) {
+  const key = storyKey(raw);
+  const hit = tagStoryCache.get(key);
+  if (hit) return { ...hit, cached: true };
+  const story = await buildTagStory(raw, {
+    day: serverDate,
+    stockByBarcode: (b) => storyStock({ barcode: b }),
+    stockByTag: (t) => storyStock({ tagId: t }),
+    issuedByBarcode: (b) => issuedStore.get(b),
+    eirByTags: (tags) => scanEirByTags(tags),
+    eirByVrn: (v) => storyEirByVrn(v),
+    dispatch: async (b) => {
+      let d = ledgerState.index ? dispatchFor(ledgerState.index, b) : null;
+      if (!d || !((d.ff && d.ff.length) || (d.gv && d.gv.length))) {
+        if (!ledgerSources().length) return d;
+        const d2 = await Promise.race([ledgerDirect([b]), new Promise((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
+        if (d2 && d2.usable) d = dispatchFor(d2.index, b);
+      }
+      return d;
+    },
+    toll: tollTagsSheetId() ? (x) => storyToll(x) : undefined,
+    complaints: (x) => storyComplaints(x)
+  }, { timeoutMs: 15000 });
+  if (story.ok && story.now && story.now.tone !== 'none' && !Object.values(story.sources || {}).includes('slow')) tagStoryCache.set(key, story);   // a 'not found' is never kept (data may still be loading)
+  return story;
 }
 /** Ek (ya kai) customer ke tag-level EIR rows. */
 const mcTagCache = new Map();
@@ -11034,6 +11136,15 @@ async function handleApi(req, res, url) {
     if (canFf) index.ff.find(needle, limit).forEach((r) => rows.push({ ch: 'ff', tagId: r[0], barcode: r[1], cls: r[2], date: iso(r[3]), agent: r[4], agentId: r[5], tl: r[6], age: r[7] }));
     if (canGv && index.gv && index.gv.find) index.gv.find(needle, limit).forEach((r) => rows.push({ ch: 'gv', tagId: r[0], barcode: r[1], cls: r[2], date: iso(r[3]), agent: r[4], agentId: r[5], tl: r[6], age: r[7], inStock: r[11] }));
     return sendJson(res, 200, { ok: true, at: index.at, pending: !!(index.errors && ((canFf && index.errors.ff) || (canGv && index.errors.gv))), rows });
+  }
+  // 🧬 v3.125.904 — Tag life story (one tag at a time; see tagStory())
+  if (p === '/api/tag-story' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    const perms = user.role === 'admin' ? null : new Set(user.permissions || []);
+    if (perms && !perms.has('masterSearch') && !perms.has('ff') && !perms.has('gv')) throw new HttpError(403, 'Master Search access is needed for the tag life story.');
+    const raw = String(url.searchParams.get('q') || '').slice(0, 60);
+    const story = await tagStory(raw);
+    return sendJson(res, 200, story.ok ? { ...story, npci: !perms || perms.has('npci') } : story, { 'Cache-Control': 'no-store' });
   }
   // 🧾 v3.125.820 — Inventory Reconciliation: per-agent age bands as on a date (reads the SAME stock-age index; nothing new is stored)
   if (p === '/api/inv-recon' && method === 'GET') {
