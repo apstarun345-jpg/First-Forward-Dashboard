@@ -4676,7 +4676,7 @@ async function scanEirByTags(tags) {
   const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const sheet = s.eirSheet || e.sheet || 'EIR';
   const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B') };
-  const cols = [L.tag, L.date, L.cls, L.aid, L.an, L.tl, L.type, L.status, L.master, L.gvn, L.vrn];
+  const cols = [...new Set([L.tag, L.date, L.cls, L.aid, L.an, L.tl, L.type, L.status, L.master, L.gvn, L.vrn].filter(Boolean))];   // each column once — Google refuses a repeated column (COLUMN_ONLY_ONCE)
   const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${cols.join(', ')} where ${need.map((t) => `${L.tag} = '${t.replace(/'/g, '')}'`).join(' or ')} limit 300` });
   const res = await gvizPageServer(q, sheet);
   const at = (c) => res.ids.indexOf(c);
@@ -4782,16 +4782,20 @@ function storyStock(item) {
   return ff || gv ? { ff, gv } : null;
 }
 /** EIR rows issued on one vehicle number (one small Google query). */
-async function storyEirByVrn(vrn) {
+/** EIR rows for one small condition — a priority Google query (not the background scan queue), nothing kept.
+ *  Columns are listed once each: two settings can point at the same letter (e.g. agent name and GV name both "L"),
+ *  and Google refuses a query that names a column twice (COLUMN_ONLY_ONCE). */
+async function storyEirRows(where) {
   const s = db.settings || {}, e = s.eir || {};
   const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const sheet = s.eirSheet || e.sheet || 'EIR';
   if (!sheetId) return [];
   const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B') };
-  const v = storyKey(vrn);
-  const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${[L.tag, L.date, L.cls, L.aid, L.an, L.tl, L.type, L.status, L.master, L.gvn, L.vrn].join(', ')} where ${L.vrn} = '${v}' limit 20` });
+  if (!L.tag || !L.vrn) return [];
+  const cols = [...new Set(Object.values(L).filter(Boolean))];
+  const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${cols.join(', ')} where ${where(L)} limit 20` });
   const res = await gvizPageQuick(q, sheet);
-  const at = (c) => res.ids.indexOf(c);
+  const at = (c) => (c ? res.ids.indexOf(c) : -1);
   const gvMasterId = String(e.gvMasterId || '5845036');
   return res.rows.map((r) => {
     const g = (c) => (at(c) >= 0 ? idCellText(r, at(c)) : '');
@@ -4799,6 +4803,20 @@ async function storyEirByVrn(vrn) {
     const tl = g(L.tl);
     return { tagId: g(L.tag).toUpperCase(), date: at(L.date) >= 0 ? serverDateFromCell(r, at(L.date)) : '', cls: g(L.cls), agent: (gvRow ? g(L.gvn) : '') || g(L.an), agentId: g(L.aid), tl: /^(NA|N\/A|#N\/A|-|0)$/i.test(tl) ? '' : tl, type: g(L.type), status: g(L.status), vrn: g(L.vrn), ch: gvRow ? 'GV' : 'FF' };
   }).filter((x) => x.tagId);
+}
+/** Which tag(s) were issued on one vehicle number. */
+async function storyEirByVrn(vrn) {
+  const v = storyKey(vrn);
+  return v ? storyEirRows((L) => `${L.vrn} = '${v}'`) : [];
+}
+/** EIR row for one Tag ID (Map, like scanEirByTags) — priority query so the story never waits behind big scans. */
+async function storyEirByTags(tags) {
+  const t = storyKey((tags || [])[0]);
+  const out = new Map();
+  if (!t) return out;
+  const rows = await storyEirRows((L) => `${L.tag} = '${t}'`);
+  for (const r of rows) if (!out.has(r.tagId)) out.set(r.tagId, r);
+  return out;
 }
 /** Toll Tags sheet rows for one Tag ID (or one VRN) — one small Google query, nothing kept. */
 async function storyToll({ tagId, vrn }) {
@@ -4831,7 +4849,7 @@ async function tagStory(raw) {
     stockByBarcode: (b) => storyStock({ barcode: b }),
     stockByTag: (t) => storyStock({ tagId: t }),
     issuedByBarcode: (b) => issuedStore.get(b),
-    eirByTags: (tags) => scanEirByTags(tags),
+    eirByTags: (tags) => storyEirByTags(tags),
     eirByVrn: (v) => storyEirByVrn(v),
     dispatch: async (b) => {
       let d = ledgerState.index ? dispatchFor(ledgerState.index, b) : null;
@@ -4844,7 +4862,7 @@ async function tagStory(raw) {
     },
     toll: tollTagsSheetId() ? (x) => storyToll(x) : undefined,
     complaints: (x) => storyComplaints(x)
-  }, { timeoutMs: 15000 });
+  }, { timeoutMs: 15000, log: (err) => console.warn(`🧬 tag story: a source failed (${String((err && err.message) || err).slice(0, 120)})`) });
   if (story.ok && story.now && story.now.tone !== 'none' && !Object.values(story.sources || {}).includes('slow')) tagStoryCache.set(key, story);   // a 'not found' is never kept (data may still be loading)
   return story;
 }

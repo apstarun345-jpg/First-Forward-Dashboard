@@ -37,13 +37,14 @@ const timeout = (p, ms) => {
 };
 
 /** Run one source with a time limit. Never throws: returns { ok, value, state }. state: 'ok' | 'none' | 'slow' | 'off'. */
-async function ask(fn, ms) {
+async function ask(fn, ms, onErr) {
   if (typeof fn !== 'function') return { ok: false, value: null, state: 'off' };
   try {
     const value = await timeout(fn(), ms);
     const empty = value === null || value === undefined || (Array.isArray(value) && !value.length) || (value instanceof Map && !value.size);
     return { ok: !empty, value, state: empty ? 'none' : 'ok' };
   } catch (err) {
+    if (!(err && err.slow) && typeof onErr === 'function') { try { onErr(err); } catch { /* logging is optional */ } }
     return { ok: false, value: null, state: err && err.slow ? 'slow' : 'none' };
   }
 }
@@ -68,13 +69,14 @@ export async function buildTagStory(raw, deps, opts = {}) {
   const ms = opts.timeoutMs || 15000;
   const day = typeof deps.day === 'function' ? deps.day : (v) => str(v).slice(0, 10);
   const sources = {};
+  const askL = (f, m) => ask(f, m, opts.log);
   let barcode = q.kind === 'barcode' ? q.value : '', tagId = q.kind === 'tag' ? q.value : '', vrn = q.kind === 'vrn' ? q.value : '';
   let otherTags = [];
   let eirRow = null;
 
   // 1) VRN → which tag(s) were issued on this vehicle (newest first).
   if (q.kind === 'vrn') {
-    const r = await ask(() => deps.eirByVrn && deps.eirByVrn(vrn), ms);
+    const r = await askL(() => deps.eirByVrn && deps.eirByVrn(vrn), ms);
     sources.issued = r.state;
     const rows = (r.value || []).filter((x) => x && x.tagId).slice().sort((a, b) => str(day(b.date)).localeCompare(str(day(a.date))));
     if (rows.length) { eirRow = rows[0]; tagId = up(eirRow.tagId); otherTags = [...new Set(rows.slice(1).map((x) => up(x.tagId)).filter((t) => t && t !== tagId))].slice(0, 5); }
@@ -84,7 +86,7 @@ export async function buildTagStory(raw, deps, opts = {}) {
   let stock = { ff: null, gv: null };
   {
     const fn = barcode ? () => deps.stockByBarcode && deps.stockByBarcode(barcode) : tagId ? () => deps.stockByTag && deps.stockByTag(tagId) : null;
-    const r = fn ? await ask(fn, Math.min(ms, 8000)) : { state: 'none', value: null };
+    const r = fn ? await askL(fn, Math.min(ms, 8000)) : { state: 'none', value: null };
     if (r.value && (r.value.ff || r.value.gv)) stock = { ff: r.value.ff || null, gv: r.value.gv || null };
     sources.stock = stock.ff || stock.gv ? 'ok' : r.state === 'ok' ? 'none' : r.state;
     const s = stock.ff || stock.gv;
@@ -99,15 +101,15 @@ export async function buildTagStory(raw, deps, opts = {}) {
   }
   // Tag known but barcode not yet (tag search, stock gone) → ask the stock again by tag.
   if (tagId && !barcode && !(stock.ff || stock.gv) && deps.stockByTag && q.kind !== 'tag') {
-    const r = await ask(() => deps.stockByTag(tagId), Math.min(ms, 8000));
+    const r = await askL(() => deps.stockByTag(tagId), Math.min(ms, 8000));
     if (r.value && (r.value.ff || r.value.gv)) { stock = { ff: r.value.ff || null, gv: r.value.gv || null }; sources.stock = 'ok'; const s = stock.ff || stock.gv; if (s.barcode) barcode = up(s.barcode); }
   }
 
   // 4) Everything else in parallel, each with its own time limit.
   const [eirR, dispR, tollR] = await Promise.all([
-    eirRow || !tagId ? Promise.resolve(null) : ask(() => deps.eirByTags && deps.eirByTags([tagId]), ms),
-    barcode ? ask(() => deps.dispatch && deps.dispatch(barcode), Math.min(ms, 10000)) : Promise.resolve({ state: 'none', value: null }),
-    tagId || vrn ? ask(deps.toll ? () => deps.toll({ tagId, vrn: tagId ? '' : vrn }) : null, ms) : Promise.resolve({ state: 'none', value: null })
+    eirRow || !tagId ? Promise.resolve(null) : askL(() => deps.eirByTags && deps.eirByTags([tagId]), ms),
+    barcode ? askL(() => deps.dispatch && deps.dispatch(barcode), Math.min(ms, 10000)) : Promise.resolve({ state: 'none', value: null }),
+    tagId || vrn ? askL(deps.toll ? () => deps.toll({ tagId, vrn: tagId ? '' : vrn }) : null, ms) : Promise.resolve({ state: 'none', value: null })
   ]);
   if (!eirRow && eirR) {
     const m = eirR.value;
@@ -129,9 +131,21 @@ export async function buildTagStory(raw, deps, opts = {}) {
     last: [acc.last, day(x.last)].filter(Boolean).sort().pop() || ''
   }), { amount: 0, txns: 0, first: '', last: '' }) : null;
   if (!vrn && tollRows[0] && tollRows[0].vrn) vrn = up(tollRows[0].vrn);
+  // Vehicle search with no EIR answer: the toll sheet still tells us which tag is running on it.
+  if (!tagId && tollRows.length) {
+    const t = [...tollRows].sort((a, b) => str(day(b.last)).localeCompare(str(day(a.last))))[0];
+    if (t && t.tagId) {
+      tagId = up(t.tagId);
+      if (!eirRow && deps.eirByTags) {   // now that the tag is known, ask EIR for it once
+        const r = await askL(() => deps.eirByTags([tagId]), ms);
+        eirRow = r.value && r.value.get ? (r.value.get(tagId) || null) : null;
+        sources.issued = eirRow ? 'ok' : r.state === 'ok' ? 'none' : r.state;
+      }
+    }
+  }
 
   // 5) Complaints (cache the server already holds) — by Tag ID or vehicle number.
-  const cR = await ask(deps.complaints && (() => deps.complaints({ tagIds: [tagId, ...otherTags].filter(Boolean), vrns: [vrn].filter(Boolean) })), Math.min(ms, 5000));
+  const cR = await askL(deps.complaints && (() => deps.complaints({ tagIds: [tagId, ...otherTags].filter(Boolean), vrns: [vrn].filter(Boolean) })), Math.min(ms, 5000));
   const complaints = (cR.value || []).slice(0, 20);
   sources.complaints = complaints.length ? 'ok' : cR.state;
 
@@ -159,6 +173,7 @@ export async function buildTagStory(raw, deps, opts = {}) {
   let now;
   if (eirRow && toll && toll.last) now = { tone: 'good', text: `Issued and running · last toll on ${toll.last}` };
   else if (eirRow) now = { tone: 'warn', text: sources.toll === 'ok' || sources.toll === 'none' ? 'Issued · no toll seen yet' : 'Issued' };
+  else if (toll && toll.last) now = { tone: 'good', text: `Running · last toll on ${toll.last}` };
   else if (gv && gv.agent && ff && ff.agent) now = { tone: 'info', text: up(gv.agent) === up(ff.agent) ? `With agent ${str(ff.agent)} (FF and GV)` : `With FF agent ${str(ff.agent)} and GV agent ${str(gv.agent)}` };
   else if (gv && gv.agent) now = { tone: 'info', text: `With GV agent ${str(gv.agent)}` };
   else if (ff && ff.agent) now = { tone: 'info', text: `With agent ${str(ff.agent)}` };

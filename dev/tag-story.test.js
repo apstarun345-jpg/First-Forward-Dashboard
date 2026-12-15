@@ -151,3 +151,31 @@ test('EIR class shown as VC name; panel renders the story as text', async () => 
   const html2 = ctx.window.FF.tagStoryPanel._storyHtml({ ...st, npci: false });
   assert.doesNotMatch(html2, /NPCI/);
 });
+
+test('toll data alone still gives the tag and a running status', async () => {
+  const deps = { day, eirByVrn: () => [], stockByTag: () => ({ ff: null, gv: null }),
+    eirByTags: () => new Map(), toll: ({ vrn }) => (vrn === 'RJ60CE6313' ? [{ tagId: TAG, vrn: 'RJ60CE6313', amount: 91840, txns: 3207, first: '2026-11-13', last: '2026-12-12' }] : []) };
+  const st = await buildTagStory('RJ60CE6313', deps);
+  assert.equal(st.tagId, TAG);
+  assert.equal(st.now.tone, 'good');
+  assert.match(st.now.text, /Running · last toll on 2026-12-12/);
+  // by Tag ID, while EIR is still slow: toll decides, not "still loading"
+  const slow = { day, eirByTags: () => new Promise(() => {}), toll: () => [{ tagId: TAG, amount: 10, txns: 1, first: '2026-12-01', last: '2026-12-01' }] };
+  const st2 = await buildTagStory(TAG, slow, { timeoutMs: 50 });
+  assert.equal(st2.sources.issued, 'slow');
+  assert.equal(st2.now.tone, 'good');
+});
+
+test('a failing source is logged, and the EIR query lists each column once', async () => {
+  const seen = [];
+  await buildTagStory(TAG, { day, eirByTags: () => { throw new Error('COLUMN_ONLY_ONCE: L'); } }, { log: (e) => seen.push(e.message) });
+  assert.deepEqual(seen, ['COLUMN_ONLY_ONCE: L']);
+  const src = read('server.js');
+  const fn = src.slice(src.indexOf('async function storyEirRows'), src.indexOf('async function storyEirByVrn'));
+  assert.match(fn, /new Set\(Object\.values\(L\)/);
+  assert.match(fn, /gvizPageQuick/);
+  assert.doesNotMatch(fn, /gvizPageServer/);
+  assert.match(src, /eirByTags: \(tags\) => storyEirByTags\(tags\)/);
+  const scan = src.slice(src.indexOf('async function scanEirByTags'), src.indexOf('async function scanInfoServer'));
+  assert.match(scan, /const cols = \[\.\.\.new Set\(/);
+});
