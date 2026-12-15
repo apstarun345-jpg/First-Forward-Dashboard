@@ -8865,6 +8865,13 @@ function ffMirrorWanted(label) {
 }
 let ffShapesTimer = null;
 function ffShapesSave() { clearTimeout(ffShapesTimer); ffShapesTimer = setTimeout(() => { persist('settings').catch(() => {}); }, 60e3); ffShapesTimer.unref?.(); }
+// 🧯 15 Dec — the copy started only below 320 MB and stopped as soon as memory passed 320 MB. The server now sits at
+// 340–375 MB when calm, so since 13 Dec every copy stopped part way and every retry was skipped without a log line.
+// It now starts below 380 MB (heap below 150 MB), reads one column at a time, and stops only at the 400 MB trim line,
+// which still leaves 70 MB below the 470 MB restart.
+const FF_MIRROR_START_RSS_MB = Number(process.env.FF_MIRROR_START_RSS_MB) || MEM_SOFT_MB - 20;
+const FF_MIRROR_START_HEAP_MB = Number(process.env.FF_MIRROR_START_HEAP_MB) || MEM_HEAP_SOFT_MB - 50;
+function ffMirrorCanStart() { return rssMB() < FF_MIRROR_START_RSS_MB && heapMB() < FF_MIRROR_START_HEAP_MB && process.uptime() > 600 && !bootSafeMode(); }
 function makeFfMirror(label) {
   let headers = 1;
   return createSheetMirror({
@@ -8899,7 +8906,10 @@ function makeFfMirror(label) {
       get: () => { const all = db.settings.mirrorShapes || (db.settings.mirrorShapes = {}); return all[label] || (all[label] = {}); },
       save: () => ffShapesSave()
     },
-    canBuild: () => rssMB() < 320 && process.uptime() > 600 && !bootSafeMode(),
+    canBuild: ffMirrorCanStart,
+    // While copying, stop only when the memory guard would start trimming caches (400 MB), not at the start limit.
+    canContinue: () => rssMB() < MEM_SOFT_MB && heapMB() < MEM_HEAP_SOFT_MB,
+    colsPerRead: 1,
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
   });
 }
@@ -8914,6 +8924,7 @@ let ffMirrorBusy = false;
 // a 100+ MB read before it gave up) — a steady source of memory spikes. After a failure the next try now waits 1 h, then
 // 2 h, 4 h … up to 12 h; a new sheet version alone does not reset the wait, a successful copy does.
 const ffMirrorFail = new Map();   // label → { n, until }
+let ffMirrorSkipLogAt = 0;
 async function ffMirrorTick(reason) {
   if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
   ffMirrorBusy = true;
@@ -8922,7 +8933,10 @@ async function ffMirrorTick(reason) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
       if (m.current()) continue;
       const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
-      if (rssMB() >= 320 || process.uptime() < 600 || bootSafeMode()) break;   // only when the server is calm
+      if (!ffMirrorCanStart()) {   // only when the server is calm; say so (at most once an hour) so a skipped retry is visible
+        if (Date.now() - ffMirrorSkipLogAt > 3600e3) { ffMirrorSkipLogAt = Date.now(); console.log(`⚡ ${label} copy waiting: memory rss ${rssMB()} MB · heap ${heapMB()} MB (starts below ${FF_MIRROR_START_RSS_MB} / ${FF_MIRROR_START_HEAP_MB} MB)`); }
+        break;
+      }
       const ok = await m.build(reason);
       if (ok) ffMirrorFail.delete(label);
       else { const n = ((f && f.n) || 0) + 1; ffMirrorFail.set(label, { n, until: Date.now() + Math.min(12, 2 ** (n - 1)) * 3600e3 }); console.log(`⚡ ${label} copy: next try in ${Math.min(12, 2 ** (n - 1))} h (failed ${n}×)`); }
