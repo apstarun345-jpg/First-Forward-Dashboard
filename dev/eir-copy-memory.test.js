@@ -49,3 +49,10 @@ test('server gates: start below 380 MB / heap 150 MB, stop only at the 400 MB tr
   assert.doesNotMatch(src, /canBuild: \(\) => rssMB\(\) < 320/);
   assert.match(src, /copy waiting: memory rss/);
 });
+
+test('a copy lost to the Apps Script lock retries sooner and the read is repeated more times', () => {
+  const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /columns: letters \}, \{ timeoutMs: 170000, attempts: 5 \}/);
+  assert.match(src, /busy, retry\/i\.test\(String\(m\.status\(\)\.error/);
+  assert.match(src, /until: Date\.now\(\) \+ 10 \* 60e3/);
+});
