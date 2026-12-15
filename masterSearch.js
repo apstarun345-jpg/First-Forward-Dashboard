@@ -1545,6 +1545,7 @@ FF.pages = FF.pages || {};
           <div><span class="ms-panel-kicker">🔎 Master search</span><h2 data-ms-title>${esc(/^\d{12,20}$/.test(clean(res.q)) ? U.barcode(res.q) : (res.q || o.title || 'Results'))}${res.tags && res.tags.length === 1 ? headExtra(res.tags[0]) : ''}</h2>
             <small class="dim" data-ms-result-state>${U.fmt(res.matched)} match · ${res.heavy ? 'barcode register ready ✓' : (res.livePending ? 'barcode live search…' : 'barcode register loading… (live search on)')}</small></div>
           <div class="btn-row">
+            ${res.tags && res.tags.length === 1 ? `<button class="btn small" type="button" data-ts-story="${esc(res.tags[0].key || res.q)}">🧬 Tag life story</button>` : ''}
             <button class="btn small" data-ms-csv>⬇ CSV</button>
             <button class="btn small" data-ms-pdf>📄 PDF</button>
             <button class="btn small" data-ms-close>✕ Close</button>
@@ -1934,6 +1935,7 @@ FF.pages = FF.pages || {};
             <span class="ms-register-state" id="msp-state"></span>
           </div>
           <a class="btn small msp-bcr" href="#/barcodeChecker" title="Barcode Checker — range / multiple barcodes">🔢 Barcodes</a>
+          <button class="btn small" type="button" data-ts-story="" title="Tag life story — type a barcode, Tag ID or vehicle number">🧬 Tag story</button>
           <button class="btn small" data-msp-refresh title="Index refresh">🔄</button>
         </div>
         <div class="msp-chips" id="msp-quick"></div>
@@ -2911,7 +2913,7 @@ FF.pages = FF.pages || {};
 
     function showTagResults(res, seq) {
       const paint = (next) => {
-        out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">🔖 ID / tag match</h3>${resultsHtml(next)}</div></div>`;
+        out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">🔖 ID / tag match${next.tags && next.tags.length === 1 ? ` <button class="btn small" type="button" data-ts-story="${esc(next.tags[0].key || next.q)}">🧬 Tag life story</button>` : ''}</h3>${resultsHtml(next)}</div></div>`;
         fillDispatch(out, next);
       };
       paint(res);
@@ -4254,8 +4256,25 @@ FF.pages = FF.pages || {};
     return { pending: false, items };
   }
 
+  // 🧬 v3.125.904 — Tag life story: one tag's whole journey (stock → dispatch → agent → issued → toll → complaints) in its own panel.
+  function openTagStory(q) {
+    const go = () => { if (FF.tagStoryPanel) FF.tagStoryPanel.open(q || ''); };
+    if (FF.tagStoryPanel) { go(); return; }
+    const lz = FF.lazy && (FF.lazy.inject || FF.lazy.need);
+    if (lz) Promise.resolve(lz.call(FF.lazy, 'tagStoryPanel')).then(go).catch(() => {});
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('[data-ts-story]');
+    if (!b) return;
+    e.preventDefault();
+    let q = b.dataset.tsStory || '';
+    if (!q) { const inp = U.$('#msp-q') || U.$('#master-search-input'); q = inp ? String(inp.value || '').trim() : ''; }
+    if (document.getElementById('ms-panel')) closePanel();
+    openTagStory(q);
+  });
+
   FF.masterSearch = {
-    buildLight, buildFull, warmFull, barcodeSuggest, allPeople, invalidate, search, preferNameMatches, suggestItems, resultsHtml, openPanel, closePanel,
+    buildLight, buildFull, warmFull, barcodeSuggest, allPeople, invalidate, search, preferNameMatches, suggestItems, resultsHtml, openPanel, closePanel, openTagStory,
     mountTopbar, openSearchPage, onIndexReady, personByKey, linkedTlFor, teamPeopleFor, _limits: LIMITS,
     gvc: GVC,
     reloadCommission() { GVC.data = null; GVC.failAt = 0; return GVC.load(true); },
