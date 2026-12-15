@@ -189,10 +189,10 @@ FF.pages = FF.pages || {};
       </div>
       ${all ? '' : `<div class="cmp-pick">${chipBox('tls', '👥 TLs', r.tls)}${chipBox('agents', '👤 Agents', r.agents)}</div>`}
       <label class="cmp-rule-to">Mail to <input class="input" data-r="to" placeholder="name@example.com, other@example.com" value="${esc(r.to || '')}"></label>
-      <div class="cmp-rule-ev"><span class="dim small">Send when:</span><label class="check"><input type="checkbox" data-r="onNew" ${r.onNew !== false ? 'checked' : ''}> New complaint</label><label class="check"><input type="checkbox" data-r="onDeduct" ${r.onDeduct !== false ? 'checked' : ''}> Bank deducted</label><label class="check"><input type="checkbox" data-r="remind" ${r.remind !== false ? 'checked' : ''}> Reminder</label><label class="check"><input type="checkbox" data-r="attach" ${r.attach !== false ? 'checked' : ''}> 📎 Attach the mail’s screenshots / files</label></div></div>`;
+      <div class="cmp-rule-ev"><span class="dim small">Send when:</span><label class="check"><input type="checkbox" data-r="onNew" ${r.onNew !== false ? 'checked' : ''}> New complaint</label><label class="check"><input type="checkbox" data-r="onDeduct" ${r.onDeduct !== false ? 'checked' : ''}> Bank deducted</label><label class="check"><input type="checkbox" data-r="remind" ${r.remind !== false ? 'checked' : ''}> Reminder</label><label class="check"><input type="checkbox" data-r="attach" ${r.attach !== false ? 'checked' : ''}> 📎 Attach the mail’s screenshots / files</label><label class="check" title="The TL's email comes from the TL_Email_Pivot tab / agent master"><input type="checkbox" data-r="toTl" ${r.toTl ? 'checked' : ''}> 👥 Also mail the case's TL</label></div></div>`;
   }
   // 🟩/🟦 v3.125.21 — Channel default mail: GV Master agents / FF agents ki har complaint ek fixed email par.
-  const CH_RULES = [['gv', '🟩 GV Master agents ki complaints', 'Agent found from GV Master (✓ GV Master)'], ['ff', '🟦 FF (First Forward) agents ki complaints', 'Baaki sab — agent GV Master me nahi']];
+  const CH_RULES = [['gv', '🟩 Complaints of GV Master agents', 'Agent found from GV Master (✓ GV Master)'], ['ff', '🟦 Complaints of FF (First Forward) agents', 'All others: agent not in GV Master']];
   function channelSection(m) {
     return `<div class="cmp-chdef"><h4>📮 Channel default mail — GV Master / FF</h4>
       <p class="dim small">As soon as a complaint arrives (and on bank deduction / reminder) a mail goes automatically to the email below. Enter the email → ON → <b>💾 Save</b>.</p>
@@ -202,7 +202,7 @@ FF.pages = FF.pages || {};
           <div class="cmp-chhead"><b>${label}</b> <span class="dim small">${hint}</span></div>
           <label class="check"><input type="checkbox" data-c="enabled" ${r.enabled ? 'checked' : ''}> <b>ON</b></label>
           <label class="cmp-rule-to">Mail to <input class="input" data-c="to" placeholder="name@example.com, other@example.com" value="${esc(r.to || '')}"></label>
-          <div class="cmp-rule-ev"><label class="check"><input type="checkbox" data-c="onNew" ${r.onNew !== false ? 'checked' : ''}> New complaint</label><label class="check"><input type="checkbox" data-c="onDeduct" ${r.onDeduct !== false ? 'checked' : ''}> Bank deducted</label><label class="check"><input type="checkbox" data-c="remind" ${r.remind !== false ? 'checked' : ''}> Reminder</label><label class="check"><input type="checkbox" data-c="attach" ${r.attach !== false ? 'checked' : ''}> 📎 Attachments</label></div>
+          <div class="cmp-rule-ev"><label class="check"><input type="checkbox" data-c="onNew" ${r.onNew !== false ? 'checked' : ''}> New complaint</label><label class="check"><input type="checkbox" data-c="onDeduct" ${r.onDeduct !== false ? 'checked' : ''}> Bank deducted</label><label class="check"><input type="checkbox" data-c="remind" ${r.remind !== false ? 'checked' : ''}> Reminder</label><label class="check"><input type="checkbox" data-c="attach" ${r.attach !== false ? 'checked' : ''}> 📎 Attachments</label><label class="check" title="The TL's email comes from the TL_Email_Pivot tab / agent master"><input type="checkbox" data-c="toTl" ${r.toTl ? 'checked' : ''}> 👥 Also mail the case's TL</label></div>
         </div>`;
       }).join('')}
       <div class="btn-row"><button type="button" class="btn primary small" data-cmp-save>💾 Save mail</button></div>
@@ -259,15 +259,15 @@ FF.pages = FF.pages || {};
       const allEl = row.querySelector('[data-r="all"]:checked');
       const old = ((state.draft.mail || {}).rules || []).find((x) => x.id === row.dataset.rule) || {};
       const all = allEl ? allEl.value === '1' : true;
-      return { id: row.dataset.rule, since: Number(row.dataset.since) || undefined, enabled: g('enabled').checked, all, tls: row.querySelector('[data-chips]') ? chips('tls') : (old.tls || []), agents: row.querySelector('[data-chips]') ? chips('agents') : (old.agents || []), to: g('to').value.trim(), onNew: g('onNew').checked, onDeduct: g('onDeduct').checked, remind: g('remind').checked, attach: g('attach').checked };
+      return { id: row.dataset.rule, since: Number(row.dataset.since) || undefined, enabled: g('enabled').checked, all, tls: row.querySelector('[data-chips]') ? chips('tls') : (old.tls || []), agents: row.querySelector('[data-chips]') ? chips('agents') : (old.agents || []), to: g('to').value.trim(), onNew: g('onNew').checked, onDeduct: g('onDeduct').checked, remind: g('remind').checked, attach: g('attach').checked, toTl: !!(g('toTl') && g('toTl').checked) };
     });
     const chRules = [...p.querySelectorAll('[data-chrule]')].map((row) => {
       const g = (k) => row.querySelector(`[data-c="${k}"]`);
-      return { id: row.dataset.id || `ch-${row.dataset.chrule}`, channel: row.dataset.chrule, since: Number(row.dataset.since) || undefined, enabled: g('enabled').checked, all: true, tls: [], agents: [], to: g('to').value.trim(), onNew: g('onNew').checked, onDeduct: g('onDeduct').checked, remind: g('remind').checked, attach: g('attach').checked };
-    }).filter((r) => r.to || r.enabled);
+      return { id: row.dataset.id || `ch-${row.dataset.chrule}`, channel: row.dataset.chrule, since: Number(row.dataset.since) || undefined, enabled: g('enabled').checked, all: true, tls: [], agents: [], to: g('to').value.trim(), onNew: g('onNew').checked, onDeduct: g('onDeduct').checked, remind: g('remind').checked, attach: g('attach').checked, toTl: !!(g('toTl') && g('toTl').checked) };
+    }).filter((r) => r.to || r.toTl || r.enabled);
     d.mail.rules = [...chRules, ...d.mail.rules];
     // Channel mail ON + email diya → master "Mail alerts ON" bhi on (warna nothing jaata)
-    if (chRules.some((r) => r.enabled && r.to)) { d.mail.enabled = true; const me = q('[data-f="mailEnabled"]'); if (me) me.checked = true; }
+    if (chRules.some((r) => r.enabled && (r.to || r.toTl))) { d.mail.enabled = true; const me = q('[data-f="mailEnabled"]'); if (me) me.checked = true; }
     d.mail.templates = d.mail.templates || {};
     p.querySelectorAll('[data-t]').forEach((el) => { d.mail.templates[el.dataset.t] = el.value; });
     return d;

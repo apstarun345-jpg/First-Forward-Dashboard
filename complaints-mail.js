@@ -80,6 +80,7 @@ export function normalizeMailCfg(raw, prev = null, nowMs = Date.now()) {
       to: splitEmails(r && r.to).filter((x) => EMAIL_OK.test(x)).slice(0, 10).join(', '),
       onNew: !(r && (r.onNew === false || r.onNew === 'false')), onDeduct: !(r && (r.onDeduct === false || r.onDeduct === 'false')), remind: !(r && (r.remind === false || r.remind === 'false')),
       attach: !(r && (r.attach === false || r.attach === 'false')),
+      toTl: !!(r && (r.toTl === true || r.toTl === 'true')),   // v3.125.905 — also mail the TL of each case
       since
     };
   });
@@ -162,25 +163,36 @@ export function buildMail(kind, rowsOrRow, cfg, now = Date.now()) {
  *   state: { sent: { '<rowKey>|<ruleId>': { n: ts, d: ts } }, remind: { '<ruleId>': ts } }
  * Return: [{ kind, ruleId, to, subject, text, html, marks: [{ type:'sent', key, f }, { type:'remind', ruleId }] }]
  */
-export function planMails({ rows, cfg, state, now = Date.now(), max = 15 }) {
+/** A rule can send when it has a fixed address, or when it mails each case's TL. */
+export const ruleCanSend = (rule) => !!(rule && rule.enabled && (rule.to || rule.toTl));
+/** Recipients of one case's mail: the rule's fixed address plus, when the rule says so, the case's TL (deduplicated). */
+export function caseRecipients(rule, row, tlMailOf) {
+  const list = splitEmails(rule.to);
+  if (rule.toTl && typeof tlMailOf === 'function') { const t = String(tlMailOf(row) || '').trim(); if (EMAIL_OK.test(t)) list.push(t); }
+  const seen = new Set();
+  return list.filter((e) => { const k = e.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).join(', ');
+}
+export function planMails({ rows, cfg, state, now = Date.now(), max = 15, tlMailOf = null }) {
   const mail = cfg.mail;
   if (!mail || !mail.enabled) return [];
   const out = [];
   const sent = (state && state.sent) || {}, remindAt = (state && state.remind) || {};
   const recent = (rows || []).filter((r) => now - r.date < 35 * 86400e3);
   for (const rule of mail.rules) {
-    if (!rule.enabled || !rule.to) continue;
+    if (!ruleCanSend(rule)) continue;
     const mine = recent.filter((r) => ruleMatches(rule, r));
     for (const r of mine) {
       const key = `${r.key}|${rule.id}`, done = sent[key] || {};
+      const to = caseRecipients(rule, r, tlMailOf);
+      if (!to) continue;                                  // TL-only rule and no TL mail found: nothing to send, nothing marked
       if (rule.onNew && !done.n && r.status === COMPLAINT_STATUS.PENDING && r.date >= rule.since) {
-        out.push({ kind: 'new', ruleId: rule.id, to: rule.to, ...buildMail('new', r, cfg, now), marks: [{ type: 'sent', key, f: 'n' }], caseNo: r.caseNo, threadId: r.threadId, attach: rule.attach !== false });
+        out.push({ kind: 'new', ruleId: rule.id, to, ...buildMail('new', r, cfg, now), marks: [{ type: 'sent', key, f: 'n' }], caseNo: r.caseNo, threadId: r.threadId, attach: rule.attach !== false });
       }
       if (rule.onDeduct && !done.d && r.status === COMPLAINT_STATUS.BANK && r.deducted > 0 && (r.resolvedAt || 0) >= rule.since) {
-        out.push({ kind: 'deduct', ruleId: rule.id, to: rule.to, ...buildMail('deduct', r, cfg, now), marks: [{ type: 'sent', key, f: 'd' }], caseNo: r.caseNo, threadId: r.threadId, attach: rule.attach !== false });
+        out.push({ kind: 'deduct', ruleId: rule.id, to, ...buildMail('deduct', r, cfg, now), marks: [{ type: 'sent', key, f: 'd' }], caseNo: r.caseNo, threadId: r.threadId, attach: rule.attach !== false });
       }
     }
-    if (rule.remind) {
+    if (rule.remind && rule.to) {
       const last = remindAt[rule.id] || rule.since;
       const pend = mine.filter((r) => r.status === COMPLAINT_STATUS.PENDING).sort((a, b) => a.date - b.date);
       if (pend.length && now - last >= mail.remindHours * 3600e3) {
