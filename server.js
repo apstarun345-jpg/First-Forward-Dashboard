@@ -8044,6 +8044,9 @@ function entitySnapSame(prev, snap) {
 let entityWatchBusy = false;
 async function entityWatchTick(force = false) {
   if (entityWatchBusy) return null;
+  // The dispatch email loads the same agent tables and builds its attachments. Running both at once held two full copies in
+  // memory (15 Dec 11:25 AM memory-guard restart), so the watch skips this tick and runs again 3 min later.
+  if (dispatchEmailRunning > 0 && !force) return null;
   entityWatchBusy = true;
   try {
     if (feats().entityUpdates === false && !force) return null;
@@ -8158,6 +8161,7 @@ async function fillDispatchMobiles(agents) {
   return filled;
 }
 let dispatchEmailBusy = false, dispatchEmailFailAt = 0;
+let dispatchEmailRunning = 0;   // scheduled or test send in progress (the entity watch waits for it)
 async function sendDispatchPlanEmail(force = false, input = null) {
   const saved = db.settings.dispatchEmail || DEFAULT_DISPATCH_EMAIL;
   let schedule;
@@ -8179,7 +8183,10 @@ async function sendDispatchPlanEmail(force = false, input = null) {
   const mailCfg = { ...emailCfg, to: recipients.join(',') };
   if (!resolveProviders(mailCfg).length) { if (force) throw new Error('Email provider is not configured — set a provider in Settings → Features → Email.'); return null; }
   if (!force) dispatchEmailBusy = true;
+  dispatchEmailRunning++;
   try {
+    // If the entity watch is already loading the same tables, let it finish first (up to 90 s) so both never hold them at once.
+    for (let waited = 0; entityWatchBusy && waited < 90e3; waited += 1500) await new Promise((r) => setTimeout(r, 1500));
     const sourceAgents = await loadDispatchAgents(schedule.channel);
     if (!sourceAgents.length) throw new Error('No dispatch rows found in the REPORT sheet of the selected channel.');
     await fillDispatchMobiles(sourceAgents);
@@ -8196,7 +8203,7 @@ async function sendDispatchPlanEmail(force = false, input = null) {
     console.log(`dispatch email ${force ? 'test ' : ''}sent (${dateKey} ${force ? '' : dispatchEmailHHMM(schedule)} · ${plan.summary.agents} agents · ${schedule.kind} · ${schedule.agentType || 'all'})`);
     return { date: dateKey, recipients: recipients.length, agents: plan.summary.agents, tls: plan.summary.tls, provider: result.provider, attached: email.attachments.map((a) => a.name) };
   } catch (err) { if (!force) dispatchEmailFailAt = Date.now(); throw err; }
-  finally { if (!force) dispatchEmailBusy = false; }
+  finally { dispatchEmailRunning = Math.max(0, dispatchEmailRunning - 1); if (!force) dispatchEmailBusy = false; }
 }
 
 // ---- 🧠 Smart Action Center notification ------------------------------------------------------
