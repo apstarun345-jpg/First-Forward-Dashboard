@@ -162,27 +162,55 @@ FF.pages = FF.pages || {};
   }
 
   // ---- detailed rows used only by cross-channel and quality pages -------------------------------
+  /** Selected columns, paged. A column the sheet no longer has (Google answers "NO_COLUMN: M") is dropped and the
+   *  read retried, so one stale mapping does not empty the whole source. Rows keep the caller's column positions
+   *  (the dropped column reads as blank), and `missing` lists what was dropped. */
   async function querySelectedRows(sheet, columns, whereColumn, fresh) {
     const rows = [], pageSize = 10000, hardCap = 250000, pageBatch = 2;
     const selected = [...new Set((columns || []).map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))];
-    if (!selected.length || !whereColumn) return { rows, truncated: false };
+    const missing = [];
+    if (!selected.length || !whereColumn) return { rows, truncated: false, missing };
     const condition = /\bis\s+not\s+null\b/i.test(String(whereColumn))
       ? String(whereColumn) : String(whereColumn) + ' is not null';
-    const fetchPage = (offset) => D.query(sheet, 'select ' + selected.join(', ') + ' where (' + condition + ') limit ' + pageSize + ' offset ' + offset, { fresh: !!fresh, timeoutMs: 55000 });
-    let offset = 0;
+    const whereCols = new Set((String(condition).match(/\b[A-Z]{1,3}\b(?=\s+is\s+not\s+null)/gi) || []).map((c) => c.toUpperCase()));
+    let live = selected.slice();
+    const fetchPage = (offset) => D.query(sheet, 'select ' + live.join(', ') + ' where (' + condition + ') limit ' + pageSize + ' offset ' + offset, { fresh: !!fresh, timeoutMs: 55000 });
+    const widen = (row) => {
+      if (live.length === selected.length) return row;
+      const at = new Map(live.map((c, i) => [c, i]));
+      return selected.map((c) => (at.has(c) ? (row || [])[at.get(c)] : null));
+    };
+    const missingColumn = (err) => {
+      const m = /NO_COLUMN:?\s*([A-Z]{1,3})\b/i.exec(String((err && (err.message || err)) || ''));
+      return m ? m[1].toUpperCase() : '';
+    };
+    // First page alone, so a missing column is found before pages run side by side.
+    let first;
+    for (;;) {
+      try { first = await fetchPage(0); break; } catch (err) {
+        const bad = missingColumn(err);
+        if (!bad || !live.includes(bad) || whereCols.has(bad) || live.length <= 1) throw err;
+        live = live.filter((c) => c !== bad);
+        missing.push(bad);
+        try { console.warn('Insights: ' + sheet + ' has no column ' + bad + ' — read without it; check the mapping in Settings.'); } catch { /* ignore */ }
+      }
+    }
+    rows.push(...((first && first.rows) || []).map(widen));
+    if (((first && first.rows) || []).length < pageSize) return { rows, truncated: false, missing };
+    let offset = pageSize;
     while (offset < hardCap) {
       // Smaller pages keep Google/Render responses bounded; only two pages per sheet run concurrently.
       const count = Math.min(pageBatch, Math.ceil((hardCap - offset) / pageSize));
       const pages = await Promise.all(Array.from({ length: count }, (_, i) => fetchPage(offset + i * pageSize)));
       let consumed = 0;
       for (const page of pages) {
-        rows.push(...(page.rows || []));
+        rows.push(...(page.rows || []).map(widen));
         consumed++;
-        if ((page.rows || []).length < pageSize) return { rows, truncated: false };
+        if ((page.rows || []).length < pageSize) return { rows, truncated: false, missing };
       }
       offset += consumed * pageSize;
     }
-    return { rows, truncated: rows.length >= hardCap };
+    return { rows, truncated: rows.length >= hardCap, missing };
   }
   async function loadDetails(fresh) {
     if (mem.details && !fresh) return mem.details;
@@ -257,6 +285,7 @@ FF.pages = FF.pages || {};
       mem.details = {
         stock, assignment, rawMaster, eir, errors,
         truncated: { stock: stockResult.truncated, assignment: assignmentResult.truncated, rawMaster: masterResult.truncated, eir: eirResult.truncated },
+        missingColumns: { stock: stockResult.missing || [], assignment: assignmentResult.missing || [], rawMaster: masterResult.missing || [], eir: eirResult.missing || [] },
         loadedAt: Date.now()
       };
       mem.detailsPromise = null;
