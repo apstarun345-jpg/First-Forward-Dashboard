@@ -269,7 +269,7 @@ window.FF = window.FF || {};
   const stCls = (s) => (/^pending/i.test(s) ? 'pend' : /bank/i.test(s) ? 'bank' : /team/i.test(s) ? 'team' : 'me');
   function mailBadge(m) {
     if (!m) return '';
-    const t = { sent: `✉️ Mail sent · ${clock(m.at)}`, fail: '✉️ Mail failed — try again', queued: '✉️ Mail is about to go', off: '✉️ Mail band (Settings)', norule: '✉️ No mail rule' }[m.s] || '';
+    const t = { sent: `✉️ Mail sent · ${clock(m.at)}`, fail: '✉️ Mail failed — try again', queued: '✉️ Mail is about to go', off: '✉️ Mail alerts off (Settings)', norule: '✉️ No mail rule' }[m.s] || '';
     return t ? `<span class="sc-mb ${m.s}" ${m.err ? `title="${esc(m.err)}"` : ''}>${t}</span>` : '';
   }
   let cmpOpen = false, cmpToggleBound = false;

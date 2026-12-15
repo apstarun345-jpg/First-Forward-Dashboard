@@ -41,7 +41,7 @@ import { createMappingJobs } from './mapping-job.js';
 import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
 import { buildTagStory, createStoryCache } from './tag-story.js';
-import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
+import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState, ruleCanSend as complaintRuleCanSend, caseRecipients as caseRecipientsFor } from './complaints-mail.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
@@ -6068,7 +6068,7 @@ function complaintsMailLedger() {
 async function complaintsMailTick() {
   if (complaintsMailRun.busy) return;
   const cfg = normalizeComplaintsCfg((db.settings || {}).complaints);
-  if (!cfg.enabled || !cfg.mail.enabled || !cfg.mail.rules.some((r) => r.enabled && r.to)) return;
+  if (!cfg.enabled || !cfg.mail.enabled || !cfg.mail.rules.some(complaintRuleCanSend)) return;
   if (!complaintsSvc.meta().okAt) return;                 // cache abhi Gmail se bhara nahi — khaali cache par kuch mat bhejo
   if (Date.now() - complaintsMailRun.lastTry < 60e3) return;
   complaintsMailRun.busy = true; complaintsMailRun.lastTry = Date.now();
@@ -6077,7 +6077,11 @@ async function complaintsMailTick() {
     const st = complaintsMailState();
     const led = complaintsMailLedger();
     const rows = complaintsSvc.rows({});
-    const plan = planComplaintMails({ rows, cfg, state: led, now: Date.now() });
+    // v3.125.905 — rules can also mail each case's TL (TL_Email_Pivot / agent master emails); a slow sheet never blocks the tick
+    let book = null;
+    if (cfg.mail.rules.some((r) => r.enabled && r.toTl)) { try { book = await Promise.race([tihLoadBook(false), new Promise((r) => setTimeout(() => r(null), 6000))]); } catch { book = tihBookState.book || null; } }
+    const tlMailOf = (r) => (book && typeof book.tlMail === 'function' ? book.tlMail({ tlId: r.tlId, tlName: r.tlName }) : '');
+    const plan = planComplaintMails({ rows, cfg, state: led, now: Date.now(), tlMailOf });
     if (!plan.length) return;
     const base = { ...(db.settings.email || {}) };
     if (!resolveProviders({ ...base, to: 'x@x.x' }).length) { complaintsMailRun.lastErr = 'Email provider is not configured — Settings → Features → Email.'; return; }
@@ -10998,9 +11002,9 @@ async function handleApi(req, res, url) {
     const mst = complaintsMailState();
     const rows = complaintsSvc.rows({ from: monthFrom });
     const mailFor = (r, kind) => {
-      if (!r.issuerSrc) return null;                       // sirf GV ki complaints ka mail-status
+      // v3.125.905 — mail status for First Forward complaints too, so a complaint with no matching rule shows "No mail rule"
       if (!mailOn) return { s: 'off' };
-      const rules = cfg.mail.rules.filter((x) => x.enabled && x.to && complaintRuleMatches(x, r));
+      const rules = cfg.mail.rules.filter((x) => complaintRuleCanSend(x) && complaintRuleMatches(x, r));
       if (!rules.length) return { s: 'norule' };
       const f = kind === 'new' ? 'n' : 'd';
       let at = 0;
@@ -11043,7 +11047,10 @@ async function handleApi(req, res, url) {
       if (bad.length) throw new HttpError(400, `Invalid email address: ${bad.slice(0, 3).join(', ')}`);
       targets = [{ to: String(body.to).trim(), attach: true }];
     } else {
-      targets = cfg.mail.rules.filter((r) => r.enabled && r.to && complaintRuleMatches(r, row)).map((r) => ({ to: r.to, attach: r.attach !== false, ruleId: r.id }));
+      let book = null;
+      if (cfg.mail.rules.some((r) => r.enabled && r.toTl)) { try { book = await Promise.race([tihLoadBook(false), new Promise((r) => setTimeout(() => r(null), 6000))]); } catch { book = null; } }
+      const tlMailOf = (x) => (book && typeof book.tlMail === 'function' ? book.tlMail({ tlId: x.tlId, tlName: x.tlName }) : '');
+      targets = cfg.mail.rules.filter((r) => complaintRuleCanSend(r) && complaintRuleMatches(r, row)).map((r) => ({ to: caseRecipientsFor(r, row, tlMailOf), attach: r.attach !== false, ruleId: r.id })).filter((t) => t.to);
       if (!targets.length) return sendJson(res, 200, { ok: false, needTo: true, error: 'No mail rule matches this complaint — enter the recipient email.' });
     }
     const base = { ...(db.settings.email || {}) };
