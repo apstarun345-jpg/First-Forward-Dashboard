@@ -2585,6 +2585,7 @@ async function gvizDayDetail(cfg) {
  * GV side me aaj ka class split + replacement/chassis + weekday run-rate (expected) bhi aata hai.
  */
 const todayFeedCache = { at: 0, body: null, promise: null };
+const TODAY_FORCE_REUSE_MS = 60e3;   // a forced rebuild within a minute of the last one returns that one
 const gvTodayFeedCache = { at: 0, body: null, promise: null, forcePromise: null };
 let liveFeedGeneration = 0;
 function invalidateLiveFeedCaches() {
@@ -2950,6 +2951,9 @@ async function gvMasterRawTodayFallback(settings, resolved, day, force) {
 async function todayFeed(force, bg) {
   const ttl = 45e3; // 45s — "live" rehne ke liye chhota TTL, aur Google par load bhi kam
   if (!force && todayFeedCache.body && Date.now() - todayFeedCache.at < ttl) return { ...todayFeedCache.body, cached: true };
+  // ⚡ A forced (admin ?fresh=1) call right after another build reuses it: several tabs / old app versions sent
+  //   2–3 forced calls per sync, and each one re-read EIR + GV Master on Google (17–37 s, 504-guard hits).
+  if (force && todayFeedCache.body && Date.now() - todayFeedCache.at < TODAY_FORCE_REUSE_MS) return { ...todayFeedCache.body, cached: true, reused: true };
   // ⚡ v3.125.752 — stale-while-revalidate: up to 15 min old feed is returned at once (pages open without waiting ~1.6 s
   //   for Google); a fresh feed is built in the background and the next poll (45 s) shows it.
   if (!force && !bg && todayFeedCache.body && Date.now() - todayFeedCache.at < 15 * 60e3) {
