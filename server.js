@@ -4115,6 +4115,7 @@ function sendTagAgentsSnapshot(req, res) {
 }
 // Tag Request report data is shared by all browsers; requests/statuses themselves remain live.
 const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0, retryAt: 0 };
+const TAG_SYNC_MAX_RSS_MB = 280;   // the ~150 MB snapshot build only starts below this (512 MB plan)
 let tagSyncPromise = null;
 let tagSnapshotLoadPromise = null;
 const TAG_AGENTS_TAB = 'CACHE_TAGAGENTS';
@@ -4145,8 +4146,8 @@ function syncTagAgents(manual = false) {
     await loadTagAgentsDurable();
     // v3.125.682 — this sync loads the whole site model in a VM (~150 MB): it crashed the 512 MB server (OOM) when memory was already high.
     //    Wait for memory to settle (max 3 min); still high → skip now, the next run retries.
-    for (let w = 0; w < 18 && rssMB() > 280; w++) { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } await new Promise((r) => setTimeout(r, 10000)); }
-    if (rssMB() > 280) {
+    for (let w = 0; w < 18 && rssMB() > TAG_SYNC_MAX_RSS_MB; w++) { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } await new Promise((r) => setTimeout(r, 10000)); }
+    if (rssMB() > TAG_SYNC_MAX_RSS_MB) {
       // v3.125.860 — really retry (was: attemptedWindow stayed set, so the night's sync only ran after the next restart, on top of the boot warm-up)
       tagSync.attemptedWindow = 0; tagSync.retryAt = Date.now() + 10 * 60e3;
       throw new Error('Server memory is high — sync postponed, it retries automatically');
@@ -14312,7 +14313,7 @@ async function handleApi(req, res, url) {
       if (!publicRateOk(`tagsync:${user.username}`, 6, 10 * 60e3)) throw new HttpError(429, 'Too many syncs — wait a few minutes.');
       void syncTagAgents(true);
     }
-    return sendJson(res, 200, { ok: true, running: tagSync.running, at: tagAgentsSnap && tagAgentsSnap.at || 0, error: tagSync.error, schedule: '02:00 IST' }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, running: tagSync.running, at: tagAgentsSnap && tagAgentsSnap.at || 0, error: tagSync.error, schedule: '02:00 IST', memoryHigh: rssMB() > TAG_SYNC_MAX_RSS_MB }, { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/tag-request/agents-snapshot' && method === 'POST') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
@@ -14327,7 +14328,7 @@ async function handleApi(req, res, url) {
     if (!force && prevN && recs.length < prevN * 0.6) return sendJson(res, 200, { ok: false, kept: true, reason: 'smaller', n: prevN, at: tagAgentsSnap.at });
     const snap = { at: Date.now(), by: user.name || user.username || '', recs };
     await persistTagAgents(snap);
-    tagAgentsSnap = snap;
+    tagAgentsSnap = snap; tagSync.at = snap.at; tagSync.error = '';
     logAudit(user, 'tag_agents_snapshot', { note: `${recs.length} agents${force ? ' (force)' : ''}`, ip });
     return sendJson(res, 200, { ok: true, at: snap.at, n: recs.length });
   }
@@ -21364,6 +21365,12 @@ async function start() {
     setInterval(() => {
       try {
         if (tagSyncShouldQueue({ running: tagSync.running, snapshotAt: tagAgentsSnap && tagAgentsSnap.at, attemptedWindow: tagSync.attemptedWindow, retryAt: tagSync.retryAt, uptimeSec: process.uptime(), safeMode: bootSafeMode(), rssMB: rssMB() })) bgQ('tagAgentsNightly', () => tagAgentsNightly());
+        // v3.125.905 — say once a night when memory keeps the sync from starting (it used to skip silently for days).
+        else if (!tagSync.running && process.uptime() > 600 && rssMB() > TAG_SYNC_MAX_RSS_MB && nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow) && tagSync.memWarnWindow !== nightlyWindow()) {
+          tagSync.memWarnWindow = nightlyWindow();
+          tagSync.error = `Server memory is high (${rssMB()} MB) — nightly sync waiting; an admin opening Tag Request or pressing Sync now rebuilds it`;
+          console.warn('tag agents nightly sync:', tagSync.error);
+        }
       } catch { /* next minute */ }
     }, 60e3).unref();
     setTimeout(() => { nightlyGvizSave('boot').catch(() => {}); }, 4 * 60e3).unref?.();   // 🌙 v3.125.537 agar 01:05+ ho chubelongs to to boot par abhi save

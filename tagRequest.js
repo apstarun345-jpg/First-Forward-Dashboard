@@ -557,6 +557,59 @@ FF.pages = FF.pages || {};
     }).catch(() => null).finally(() => { state.exactPromise = null; });
     return state.exactPromise;
   }
+  /** Build the agent snapshot from the sheets with the same rules everywhere: the server's headless nightly build and an
+   *  admin browser's Sync now (v3.125.905 — the server often idles above its 280 MB limit for this ~150 MB job, so its
+   *  nightly sync stopped running and the employee form kept serving old stock). */
+  async function freshSnapshot() {
+    const idx = await buildIndex(true);
+    if (idx.error || !FF.pages.performance.agents().length || !Array.isArray(FF.store.get('agentClass')) || !Array.isArray(FF.store.get('daily')) || FF.store.error('agentClass') || FF.store.error('daily') || FF.gv.error('report')) throw new Error('Incomplete source data — previous snapshot kept');
+    if (FF.config.gvSheetId && !(FF.gv.get('report') || []).length) throw new Error('GV report empty — previous snapshot kept');
+    // Preserve the admin's inventory reconciliation (exact stock is read outside public mode).
+    const keepPublic = state.publicMode;
+    state.publicMode = false;
+    let exact;
+    try { exact = await loadExactStock(); } finally { state.publicMode = keepPublic; }
+    if (!Array.isArray(FF.store.get('stockAgents')) || FF.store.error('stockAgents') || FF.gv.error('stockAgentClass')) throw new Error('Incomplete inventory data — previous snapshot kept');
+    if (exact) idx.byKey.forEach((rec) => {
+      const e = exact.get(`${rec.channel}|id:${rec.agentId}`) || exact.get(`${rec.channel}|n:${norm(rec.name)}`);
+      if (!e) return;
+      CLASS_LIST.forEach((c) => { rec.stock[c] = num(e.cls[c]); });
+      rec.grp.core.stock = e.core; rec.grp.comm.stock = e.comm;
+    });
+    const needs = FF.dispatchPlanner ? await buildNeedsFromPlanner(exact) : null;
+    return { at: idx.at, recs: [...idx.byKey.values()].map(packRec), needs };
+  }
+  /** Admin browser: build the snapshot here and save it on the server (agents + priority list). */
+  let browserSyncPromise = null;
+  function browserSync() {
+    if (browserSyncPromise) return browserSyncPromise;
+    browserSyncPromise = (async () => {
+      if (isPublic() || !isAdmin()) throw new Error('Only an admin can sync');
+      const snap = await freshSnapshot();
+      const out = await FF.auth.api('/api/tag-request/agents-snapshot', 'POST', { recs: snap.recs });
+      if (!out || !out.ok) throw new Error(out && out.reason === 'smaller' ? 'New agent list is much smaller than the saved one — previous snapshot kept' : 'Agent snapshot was not saved');
+      if (Array.isArray(snap.needs)) await FF.auth.api('/api/tag-request/needs-snapshot', 'POST', { rows: snap.needs, ready: true, rv: NEEDS_RV }).catch(() => null);
+      try { localStorage.setItem(BROWSER_SYNC_KEY, String(Date.now())); } catch { /* private mode */ }
+      syncError = '';
+      await initIndex(true);
+      return out;
+    })().finally(() => { browserSyncPromise = null; });
+    return browserSyncPromise;
+  }
+  const BROWSER_SYNC_KEY = 'ff.tagAgents.browserSyncAt';
+  const SNAPSHOT_OLD_MS = 30 * 3600e3;
+  /** Opening Tag Request as admin with an old snapshot (server nightly sync missed) rebuilds it here, at most every 6 h. */
+  function autoBrowserSync(status) {
+    if (isPublic() || !isAdmin() || !status || status.running) return;
+    const at = Number(status.at) || 0;
+    if (at && Date.now() - at < SNAPSHOT_OLD_MS) return;
+    let last = 0;
+    try { last = Number(localStorage.getItem(BROWSER_SYNC_KEY)) || 0; } catch { /* ignore */ }
+    if (Date.now() - last < 6 * 3600e3) return;
+    try { localStorage.setItem(BROWSER_SYNC_KEY, String(Date.now())); } catch { /* ignore */ }
+    browserSync().then(() => { updateSyncLabel(); U.toast('Old agent snapshot refreshed and saved', 'info'); })
+      .catch((e) => { syncError = e.message; updateSyncLabel(); });
+  }
   /** Form row ke liye agent record dhoondo — ID (digits), exact naam ya partial naam se (fuzzy). */
   function findAgent(q, channel) {
     const idx = state.index;
@@ -1795,12 +1848,19 @@ body.colorful .tot b { color: var(--tone); }
     if (reload) reload.addEventListener('click', async () => {
       reload.disabled = true; syncError = ''; updateSyncLabel();
       try {
+        // Server memory high → its sync cannot run (it would wait 3 min and fail): build it in this browser instead.
+        const status = await FF.auth.api('/api/tag-request/sync').catch(() => null);
+        if (status && status.memoryHigh && !status.running) {
+          await browserSync();
+          U.toast('Agent snapshot synced and saved', 'info');
+          return;
+        }
         let out = await FF.auth.api('/api/tag-request/sync', 'POST', {});
         for (let i = 0; out.running && i < 90 && root.isConnected; i++) {
           await new Promise((resolve) => setTimeout(resolve, 2000));
           out = await FF.auth.api('/api/tag-request/sync');
         }
-        if (out.error) throw new Error(out.error);
+        if (out.error) { await browserSync(); out = { running: false }; }
         await initIndex(true);
         U.toast(out.running ? 'Sync is still running on the server — reopen shortly' : 'Agent snapshot synced and saved', 'info');
       } catch (e) { syncError = e.message; updateSyncLabel(); U.toast('Sync failed: ' + e.message, 'err'); }
@@ -6446,7 +6506,7 @@ body.colorful .tot b { color: var(--tone); }
       });
     }
     initIndex();
-    if (isAdmin()) FF.auth.api('/api/tag-request/sync').then((out) => { syncError = out.error || ''; updateSyncLabel(); }).catch(() => {});
+    if (isAdmin()) FF.auth.api('/api/tag-request/sync').then((out) => { syncError = out.error || ''; updateSyncLabel(); autoBrowserSync(out); }).catch(() => {});
   }
 
   /**
@@ -6499,7 +6559,7 @@ body.colorful .tot b { color: var(--tone); }
       return html;
     },
     // 🧪 Tests: requests → table rows (har agent ek row) + row HTML + submit payload.
-    _test: { openPrint, labelsPdf, initIndex, loadRequests,
+    _test: { openPrint, labelsPdf, initIndex, loadRequests, autoBrowserSync, browserSync,
       displayRows, reqRowHtml: (dr) => reqRowHtml(dr), metricCellsHtml, metricNumbers, hintText, agentGroupSummaryHtml, channelFilterHtml, requestsShellHtml, agentKeyOf, labelItem, contactOf,
       employeeStatusPage, employeeStatusFiltersHtml, employeeStatusHistoryHtml,
       employeeHistoryInnerHtml, employeeHistoryChipsHtml, employeeHistoryPanelHtml, contactSuggestHtml,
@@ -6536,22 +6596,7 @@ body.colorful .tot b { color: var(--tone); }
     // Server-only headless builder reuses exactly the same class/identity/issuance rules.
     buildSnapshot: async () => {
       state.publicMode = true;
-      const idx = await buildIndex(true);
-      if (idx.error || !FF.pages.performance.agents().length || !Array.isArray(FF.store.get('agentClass')) || !Array.isArray(FF.store.get('daily')) || FF.store.error('agentClass') || FF.store.error('daily') || FF.gv.error('report')) throw new Error('Incomplete source data — previous snapshot kept');
-      if (FF.config.gvSheetId && !(FF.gv.get('report') || []).length) throw new Error('GV report empty — previous snapshot kept');
-      // Preserve the admin's inventory reconciliation, but do it once on the server at night.
-      state.publicMode = false;
-      let exact;
-      try { exact = await loadExactStock(); } finally { state.publicMode = true; }
-      if (!Array.isArray(FF.store.get('stockAgents')) || FF.store.error('stockAgents') || FF.gv.error('stockAgentClass')) throw new Error('Incomplete inventory data — previous snapshot kept');
-      if (exact) idx.byKey.forEach((rec) => {
-        const e = exact.get(`${rec.channel}|id:${rec.agentId}`) || exact.get(`${rec.channel}|n:${norm(rec.name)}`);
-        if (!e) return;
-        CLASS_LIST.forEach((c) => { rec.stock[c] = num(e.cls[c]); });
-        rec.grp.core.stock = e.core; rec.grp.comm.stock = e.comm;
-      });
-      const needs = FF.dispatchPlanner ? await buildNeedsFromPlanner(exact) : null;
-      return { at: idx.at, recs: [...idx.byKey.values()].map(packRec), needs };
+      return freshSnapshot();
     },
     open: (agent) => { if (agent) state.rows = [newRow({ agentId: /^\d+$/.test(String(agent)) ? String(agent) : '', name: /^\d+$/.test(String(agent)) ? '' : String(agent) })]; state.view = 'form'; }
   };
