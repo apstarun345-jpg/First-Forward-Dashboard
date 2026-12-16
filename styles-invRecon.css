@@ -176,3 +176,22 @@
 .ir-cak { --c: #0b1d4a; border: 1px solid var(--c); background: var(--card); color: var(--c); border-radius: 16px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 30px; }
 .ir-cak.on { background: var(--c); color: #fff; }
 .ir-cnote { color: #b45309; text-transform: none; }
+
+/* v3.125.918 — Compare / Tag check buttons beside the stock tabs; one view at a time */
+#ir-body [hidden] { display: none !important; }
+.ir-tabs { align-items: center; }
+.ir-tabs .ir-tsep { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
+.ir-tabs button.ir-tool { border: 1.5px solid #fbd5b5; background: #fff7ed; color: #9a3412; border-radius: 12px; }
+.ir-tabs button.ir-tool.on { background: #ea580c; border-color: #ea580c; color: #fff; }
+.ir-tc { padding: 16px 18px; }
+.ir-tc-top { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; margin-bottom: 12px; }
+@media (max-width: 800px) { .ir-tc-top { grid-template-columns: 1fr; } }
+.ir-tc-in { display: flex; flex-direction: column; gap: 8px; }
+.ir-tc-in > b { font-size: 16px; } .ir-tc-in label { font-size: 12.5px; color: var(--muted); }
+.ir-tc-in textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; min-height: 120px; resize: vertical; }
+.ir-tc-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .ir-tc-act small { color: var(--muted); font-size: 12px; }
+.ir-tc-help { background: color-mix(in srgb, var(--ink) 4%, var(--card)); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.ir-tc-cards { margin-bottom: 12px; }
+.ir-cak em { font-style: normal; opacity: .75; margin-left: 3px; }
+.ir-tcs { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.ir-tcs.ok { background: #dcfce7; color: #166534; } .ir-tcs.off { background: #e0e7ff; color: #1e3a8a; } .ir-tcs.no { background: #fee2e2; color: #b91c1c; }
