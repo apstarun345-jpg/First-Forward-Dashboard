@@ -8983,6 +8983,10 @@ function makeFfMirror(label) {
     canBuild: ffMirrorCanStart,
     // While copying, stop only when the memory guard would start trimming caches (400 MB), not at the start limit.
     canContinue: () => rssMB() < MEM_SOFT_MB && heapMB() < MEM_HEAP_SOFT_MB,
+    // 16 Dec — a spike over the line pauses the copy for up to 3 min (one clean-up, at most one a minute) instead of stopping it
+    pauseMaxMs: 3 * 60e3,
+    pauseStepMs: 15e3,
+    relieve: () => { if (gcSince() > 60e3) gcNow(`${label} copy pause`); },
     colsPerRead: 1,
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
   });

@@ -267,7 +267,9 @@ function sameTable(g, l, grouped) {
  *   name, target() → { id, tab, gid } | null, sig() → current sheet version string ('' = unknown),
  *   wantedCols() → letters to keep, readCols(letters) → Promise<string[][] rows> (Apps Script getValues, row 2 → last row),
  *   probe() → Promise<{ cols: [{ id, label, type }], parsedNumHeaders }>, shapes: { get(), save(obj) }, canBuild() → bool,
- *   canContinue() → bool (checked between reads; defaults to canBuild), colsPerRead, log
+ *   canContinue() → bool (checked between reads; defaults to canBuild), colsPerRead, log,
+ *   pauseMaxMs / pauseStepMs / relieve() → when canContinue turns false, wait up to pauseMaxMs (checking every pauseStepMs,
+ *   relieve() called once first) before stopping; 0 (default) stops at once
  * }
  */
 function createSheetMirror(opts) {
@@ -298,7 +300,17 @@ function createSheetMirror(opts) {
           if (n < 0) n = rows.length; else if (rows.length !== n) throw new Error(`row count changed while reading (${n} vs ${rows.length})`);
           part.forEach((L, j) => { const c = types.get(L); cols[letterIdx(L)] = buildColumn(rows.map((r) => r[j]), c.type, c.label); });
           const goOn = o.canContinue || o.canBuild;
-          if (goOn && !goOn()) throw new Error('memory went high while copying — stopped');
+          if (goOn && !goOn()) {
+            // 16 Dec — a short memory spike from another job stopped the StockDataa copy part way and threw away the
+            // columns already read (and the next try waited 1 h, 2 h …). Now the copy pauses and waits for memory to
+            // settle (up to pauseMaxMs), keeping what it has read, and only gives up if memory stays high.
+            const maxWait = Math.max(0, Number(o.pauseMaxMs) || 0), step = Math.max(10, Number(o.pauseStepMs) || 15000);
+            let waited = 0;
+            if (maxWait && o.relieve) { try { o.relieve(); } catch { /* optional */ } }
+            while (waited < maxWait && !goOn()) { await new Promise((r) => setTimeout(r, step)); waited += step; }
+            if (!goOn()) throw new Error('memory went high while copying — stopped');
+            log(`⚡ ${o.name} copy: paused ${Math.round(waited / 1000)} s for memory, going on`);
+          }
           await new Promise((r) => setImmediate(r));
         }
         // drop trailing rows that are empty in every copied column (Apps Script last row can include formatting-only rows)
