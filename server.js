@@ -14653,6 +14653,27 @@ async function handleApi(req, res, url) {
     if (body.itemName !== undefined) row.itemName = normItemName(body.itemName);
     for (const [k, n] of [['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
     for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
+    // v3.125.909 — admin approves Material / Biometric item-wise: { itemReview: { mat, bio: 'ok'|'hold'|'no' }, matUnits, bioUnits }.
+    // What the agent asked is kept once in `itemAsked`, so the original never gets lost when the admin sends less / more.
+    if (user.role === 'admin' && (body.itemReview !== undefined || Array.isArray(body.matUnits) || Array.isArray(body.bioUnits))) {
+      if (!row.itemAsked) {
+        const a = {};
+        if (Array.isArray(row.matUnits) && row.matUnits.length) a.matUnits = row.matUnits.map((u) => ({ item: u.item, qty: u.qty }));
+        if (row.matQty) a.matQty = row.matQty; if (row.materialDescription) a.materialDescription = row.materialDescription;
+        if (Array.isArray(row.bioUnits) && row.bioUnits.length) a.bioUnits = row.bioUnits.map((u) => ({ device: u.device, serial: u.serial }));
+        if (row.bioQty) a.bioQty = row.bioQty; if (row.deviceName) a.deviceName = row.deviceName;
+        if (Object.keys(a).length) row.itemAsked = a;
+      }
+      if (body.itemReview && typeof body.itemReview === 'object') {
+        const rv = { ...(row.itemReview || {}) };
+        for (const k of ['mat', 'bio']) if (['ok', 'hold', 'no'].includes(body.itemReview[k])) rv[k] = body.itemReview[k];
+        rv.by = user.name || user.username; rv.at = new Date().toISOString();
+        row.itemReview = rv;
+      }
+      const u = normalizeItemUnits({ matUnits: body.matUnits, bioUnits: body.bioUnits });
+      if (Array.isArray(body.matUnits) && Array.isArray(u.matUnits)) { row.matUnits = u.matUnits; row.matQty = u.matQty; row.materialDescription = u.materialDescription; }
+      if (Array.isArray(body.bioUnits) && Array.isArray(u.bioUnits)) { row.bioUnits = u.bioUnits; row.bioQty = u.bioQty; row.deviceName = u.deviceName; row.serialNumber = u.serialNumber; }
+    }
     row.updatedAt = new Date().toISOString(); row.updatedBy = user.username;
     if (body.status === 'approved' && prevStatus !== 'approved' && !row.approvedAt) row.approvedAt = row.updatedAt;   // v3.125.821 — the sheet date = the approval (dispatch) date
     if (body.status === 'dispatched' && prevStatus !== 'dispatched') row.dispatchedAt = row.updatedAt;              // v3.125.850 — last-dispatch history

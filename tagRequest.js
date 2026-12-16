@@ -4869,6 +4869,13 @@ body.colorful .tot b { color: var(--tone); }
     for (const k of ['firstBarcode', 'lastBarcode']) if (payload[k] !== undefined) { const v = String(payload[k] || '').replace(/[^\d-]/g, ''); if (v) next[k] = v; else delete next[k]; }
     for (const k of ['serialNumber', 'deviceName', 'materialDescription']) if (payload[k] !== undefined) next[k] = String(payload[k] || '');
     for (const k of ['bioQty', 'matQty']) if (payload[k] !== undefined) next[k] = Number(payload[k]) || 0;
+    if (payload.itemReview || Array.isArray(payload.matUnits) || Array.isArray(payload.bioUnits)) {
+      if (!next.itemAsked) next.itemAsked = ixAskedOf(before);
+      if (payload.itemReview) next.itemReview = { ...(next.itemReview || {}), ...payload.itemReview };
+      if (Array.isArray(payload.matUnits)) { const u = payload.matUnits.filter((x) => x.item && num(x.qty) > 0); if (u.length) { next.matUnits = u; next.matQty = u.reduce((a, x) => a + num(x.qty), 0); } }
+      if (Array.isArray(payload.bioUnits) && payload.bioUnits.length) { next.bioUnits = payload.bioUnits; next.bioQty = payload.bioUnits.length; }
+    }
+    if (payload.itemName !== undefined) next.itemName = payload.itemName;
     if (payload.courier !== undefined) {
       const courier = String(payload.courier || '').trim();
       if (courier) next.courier = courier; else delete next.courier;
@@ -5404,7 +5411,10 @@ body.colorful .tot b { color: var(--tone); }
     const sel = state.sel.has(dr.key), act = IX.active === dr.key;
     const isTag = hasItem('FASTag', r.itemName);
     const cls = dr.rows.filter((x) => num(x.approved) > 0).map((x) => `${esc(x.cls)} ${fmt(x.approved)}`).join(' · ');
-    const what = isTag ? (cls || '—') : esc(itemLabel(r.itemName));
+    const im = ixItemModel(dr);
+    const chips = (im.mat ? `<span class="ix-ichip mat${im.mat.status !== 'ok' ? ' off' : ''}" title="Material · ${IX_ST[im.mat.status][0]}">📦 ${im.mat.lines.map((l) => `${esc(l.name)} ×${fmt(im.mat.status === 'ok' ? l.send : l.asked)}`).join(', ')}${im.mat.status !== 'ok' ? ` · ${IX_ST[im.mat.status][0]}` : ''}</span>` : '')
+      + (im.bio ? `<span class="ix-ichip bio${im.bio.status !== 'ok' ? ' off' : ''}" title="Biometric · ${IX_ST[im.bio.status][0]}">🖐️ ${esc(im.bio.devices.join('/'))} ×${fmt(im.bio.status === 'ok' ? im.bio.send : im.bio.asked)}${im.bio.status !== 'ok' ? ` · ${IX_ST[im.bio.status][0]}` : ''}</span>` : '');
+    const what = isTag ? `${cls || '—'}${chips ? `<span class="ix-ichips">${chips}</span>` : ''}` : (chips ? `<span class="ix-ichips">${chips}</span>` : esc(itemLabel(r.itemName)));
     const quick = st === 'pending' ? `<button type="button" class="ix-q ok" data-ix-op="approve" data-key="${esc(dr.key)}" title="Approve (A)">✓ Approve</button>`
       : st === 'approved' ? `<button type="button" class="ix-q teal" data-ix-op="dispatch1" data-key="${esc(dr.key)}" title="Dispatch (D)">🚚 Dispatch</button>` : '';
     return `<div class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${esc(dr.key)}" role="row" tabindex="-1">
@@ -5456,6 +5466,107 @@ body.colorful .tot b { color: var(--tone); }
     }
     return list;
   }
+  // ---- 📦🖐️ v3.125.909 — Material + Biometric approved item-wise (asked qty kept in r.itemAsked) ----------
+  function ixAskedOf(r) {
+    const a = {};
+    if (Array.isArray(r.matUnits) && r.matUnits.length) a.matUnits = r.matUnits.map((u) => ({ item: u.item, qty: u.qty }));
+    if (r.matQty) a.matQty = r.matQty; if (r.materialDescription) a.materialDescription = r.materialDescription;
+    if (Array.isArray(r.bioUnits) && r.bioUnits.length) a.bioUnits = r.bioUnits.map((u) => ({ device: u.device, serial: u.serial }));
+    if (r.bioQty) a.bioQty = r.bioQty; if (r.deviceName) a.deviceName = r.deviceName;
+    return a;
+  }
+  /** What the agent asked for (Material / Biometric) + what the admin is sending now. */
+  function ixItemModel(dr) {
+    const r = dr.req, rv = r.itemReview || {}, A = r.itemAsked || ixAskedOf(r);
+    const D = IX.itemDraft && IX.itemDraft.key === dr.key ? IX.itemDraft : null;
+    let mat = null, bio = null;
+    if (hasItem('Matarial', r.itemName) || rv.mat || A.matUnits || A.matQty) {
+      let asked = (Array.isArray(A.matUnits) ? A.matUnits : []).map((u) => ({ name: clean(u.item || ''), qty: num(u.qty) })).filter((u) => u.name && u.qty > 0);
+      if (!asked.length) asked = [{ name: clean(A.materialDescription || r.materialDescription || '') || 'Material', qty: num(A.matQty || r.matQty) || 1 }];
+      const cur = new Map((Array.isArray(r.matUnits) ? r.matUnits : []).map((u) => [clean(u.item || ''), num(u.qty)]));
+      const status = (D && D.mat) || rv.mat || (hasItem('Matarial', r.itemName) ? 'ok' : 'hold');
+      const lines = asked.map((u) => ({ name: u.name, asked: u.qty, send: D && D.matQty && D.matQty[u.name] !== undefined ? D.matQty[u.name] : (cur.has(u.name) ? cur.get(u.name) : u.qty) }));
+      mat = { status, lines, asked: lines.reduce((a, x) => a + x.asked, 0), send: status === 'ok' ? lines.reduce((a, x) => a + x.send, 0) : 0 };
+    }
+    if (hasItem('Biomatric Device', r.itemName) || rv.bio || A.bioUnits || A.bioQty) {
+      const au = Array.isArray(A.bioUnits) ? A.bioUnits : [];
+      const asked = au.length || num(A.bioQty || r.bioQty) || 1;
+      const devices = [...new Set(au.map((u) => clean(u.device || '')).filter(Boolean))];
+      if (!devices.length) devices.push(clean(A.deviceName || r.deviceName || '') || 'Biometric device');
+      const cu = Array.isArray(r.bioUnits) ? r.bioUnits : [];
+      const status = (D && D.bio) || rv.bio || (hasItem('Biomatric Device', r.itemName) ? 'ok' : 'hold');
+      const sendN = D && D.bioN !== undefined ? D.bioN : (cu.length || num(r.bioQty) || asked);
+      const serials = D && D.serials ? D.serials : cu.map((u) => clean(u.serial || ''));
+      const units = Array.from({ length: sendN }, (_, i) => ({ device: clean((cu[i] && cu[i].device) || (au[i] && au[i].device) || '') || devices[0], serial: serials[i] || '' }));
+      bio = { status, asked, devices, units, send: status === 'ok' ? sendN : 0 };
+    }
+    return { mat, bio, dirty: !!D };
+  }
+  const IX_ST = { ok: ['Approved', 'ok'], hold: ['On hold', 'hold'], no: ['Rejected', 'no'] };
+  /** Last time this agent was given material / a device (from the requests on the site). */
+  function ixLastItem(dr, name) {
+    const list = ((IX.hist && IX.hist.get(ixAgentKey(dr))) || []).filter((x) => x.req.id !== dr.req.id && ['approved', 'dispatched'].includes(x.req.status) && hasItem(name, x.req.itemName));
+    const x = list.sort((a, b) => (Date.parse(ixDispatchAt(b.req) || b.req.at) || 0) - (Date.parse(ixDispatchAt(a.req) || a.req.at) || 0))[0];
+    if (!x) return '';
+    const what = name === 'Matarial' ? (x.req.materialDescription || `${fmt(x.req.matQty || 0)} item`) : `${x.req.deviceName || 'Device'}${x.req.bioQty > 1 ? '' : ''}`;
+    return `${esc(dateLabel(ixDispatchAt(x.req) || x.req.at))} · ${esc(what)}`;
+  }
+  function ixItemsSummaryHtml(dr, m, tags, isTag) {
+    if (!m.mat && !m.bio) return '';
+    const card = (cls, label, val, sub) => `<div class="ix-isum ${cls}"><small>${label}</small><b>${val}</b><small>${sub}</small></div>`;
+    return `<div class="ix-isums">
+      ${isTag ? card('tag', '🏷️ FASTag', `${fmt(tags)} tags`, 'class-wise neeche') : ''}
+      ${m.mat ? card('mat', '📦 Material', m.mat.lines.map((l) => `${esc(l.name)} × ${fmt(m.mat.status === 'ok' ? l.send : l.asked)}`).join(', '), `<span class="ix-ist ${IX_ST[m.mat.status][1]}">${IX_ST[m.mat.status][0]}</span> · asked ${fmt(m.mat.asked)}`) : ''}
+      ${m.bio ? card('bio', '🖐️ Biometric', `${esc(m.bio.devices.join(' / '))} × ${fmt(m.bio.status === 'ok' ? m.bio.send : m.bio.asked)}`, `<span class="ix-ist ${IX_ST[m.bio.status][1]}">${IX_ST[m.bio.status][0]}</span> · asked ${fmt(m.bio.asked)}`) : ''}
+    </div>`;
+  }
+  function ixItemsHtml(dr, m) {
+    if (!m.mat && !m.bio) return '';
+    const k = esc(dr.key), locked = (dr.req.status || 'pending') === 'dispatched';
+    const seg = (kind, st) => `<span class="ix-seg" role="group" aria-label="${kind === 'mat' ? 'Material' : 'Biometric'} decision">${['ok', 'hold', 'no'].map((s) => `<button type="button" class="${s}${st === s ? ' on' : ''}" data-ix-op="itemst" data-kind="${kind}" data-st="${s}" data-key="${k}" ${locked ? 'disabled' : ''}>${s === 'ok' ? '✓ Approve' : s === 'hold' ? '⏸ Hold' : '✕ Reject'}</button>`).join('')}</span>`;
+    const step = (attrs, v, label) => `<span class="ix-step"><button type="button" data-ix-op="itemqty" ${attrs} data-d="-1" data-key="${k}" aria-label="minus 1 ${esc(label)}" ${locked ? 'disabled' : ''}>−</button><b class="ix-istep-v">${fmt(v)}</b><button type="button" data-ix-op="itemqty" ${attrs} data-d="1" data-key="${k}" aria-label="plus 1 ${esc(label)}" ${locked ? 'disabled' : ''}>+</button></span>`;
+    let h = '';
+    if (m.mat) {
+      const off = m.mat.status !== 'ok', last = ixLastItem(dr, 'Matarial');
+      h += `<section class="ix-isec mat${off ? ' off' : ''}"><div class="ix-isec-h"><b>📦 Material</b><small>${fmt(m.mat.lines.length)} item · asked ${fmt(m.mat.asked)}</small><span class="ix-sp"></span>${seg('mat', m.mat.status)}</div>
+        <table class="ix-itab"><thead><tr><th>Item</th><th class="r">Asked</th><th class="r">Send</th></tr></thead><tbody>
+        ${m.mat.lines.map((l) => `<tr><td><b>${esc(l.name)}</b></td><td class="r">${fmt(l.asked)}</td><td class="r">${off ? '<span class="dim">—</span>' : step(`data-kind="mat" data-name="${esc(l.name)}"`, l.send, l.name)}${!off && l.send !== l.asked ? `<small class="ix-chg">${l.send > l.asked ? '▲' : '▼'} asked ${fmt(l.asked)}</small>` : ''}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.mat.status][1]}">${IX_ST[m.mat.status][0]}${off ? '' : ` · send ${fmt(m.mat.send)}`}</span><small>${last ? `Last material: ${last}` : 'Is agent ko pehle material nahi gaya (site par record nahi)'}</small></div></section>`;
+    }
+    if (m.bio) {
+      const off = m.bio.status !== 'ok', last = ixLastItem(dr, 'Biomatric Device');
+      h += `<section class="ix-isec bio${off ? ' off' : ''}"><div class="ix-isec-h"><b>🖐️ Biometric device</b><small>${esc(m.bio.devices.join(' · '))} · asked ${fmt(m.bio.asked)}</small><span class="ix-sp"></span>${seg('bio', m.bio.status)}</div>
+        <div class="ix-bio-row"><span>Send</span>${off ? '<span class="dim">—</span>' : step('data-kind="bio"', m.bio.units.length, 'device')}${!off && m.bio.units.length !== m.bio.asked ? `<small class="ix-chg">${m.bio.units.length > m.bio.asked ? '▲' : '▼'} asked ${fmt(m.bio.asked)}</small>` : ''}</div>
+        ${off ? '' : `<div class="ix-serials">${m.bio.units.map((u, i) => `<label><span>${esc(u.device)} #${i + 1}</span><input class="input mono" data-ix-serial="${i}" data-key="${k}" maxlength="60" placeholder="Serial no. (dispatch par)" value="${esc(u.serial)}" ${locked ? 'disabled' : ''}></label>`).join('')}</div>`}
+        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.bio.status][1]}">${IX_ST[m.bio.status][0]}${off ? '' : ` · send ${fmt(m.bio.send)}`}</span><small>${last ? `Last device: ${last}` : 'Is agent ko pehle device nahi gaya (site par record nahi)'}</small></div></section>`;
+    }
+    return `<div class="ix-isecs">${h}${m.dirty ? `<div class="ix-qty-bar"><span>Item badle — save karo</span><button type="button" class="btn small" data-ix-op="itemcancel" data-key="${k}">✕</button><button type="button" class="btn small primary" data-ix-op="itemsave" data-key="${k}">💾 Save items</button></div>` : ''}</div>`;
+  }
+  /** One PUT with the item decisions + units; itemName follows (a held / rejected item is not sent). */
+  function ixSaveItems(dr) {
+    const m = ixItemModel(dr), r = dr.req;
+    if (!m.dirty) return null;
+    const payload = { itemReview: {} };
+    if (m.mat) { payload.itemReview.mat = m.mat.status; if (m.mat.status === 'ok') payload.matUnits = m.mat.lines.filter((l) => l.send > 0).map((l) => ({ item: l.name, qty: l.send })); }
+    if (m.bio) { payload.itemReview.bio = m.bio.status; if (m.bio.status === 'ok') payload.bioUnits = m.bio.units.map((u) => ({ device: u.device, serial: clean(u.serial || '').toUpperCase() })); }
+    const want = [];
+    if (hasItem('FASTag', r.itemName)) want.push('FASTag');
+    if (m.bio ? m.bio.status === 'ok' && m.bio.send > 0 : hasItem('Biomatric Device', r.itemName)) want.push('Biomatric Device');
+    if (m.mat ? m.mat.status === 'ok' && m.mat.send > 0 : hasItem('Matarial', r.itemName)) want.push('Matarial');
+    if (want.length) { const nm = normalizeItemName(want); if (nm !== normalizeItemName(itemList(r.itemName))) payload.itemName = nm; }
+    IX.itemDraft = null;
+    const p = putRequest(r, payload);
+    ixPaint(true);
+    return p.then(() => U.toast(`💾 ${dr.agent.name} — items save`, 'ok')).catch((err) => { U.toast('Items save nahi hue: ' + ((err && err.message) || ''), 'err'); ixPaint(true); throw err; });
+  }
+  function ixItemDraftOf(dr) {
+    if (!IX.itemDraft || IX.itemDraft.key !== dr.key) {
+      const m = ixItemModel(dr);
+      IX.itemDraft = { key: dr.key, mat: m.mat && m.mat.status, bio: m.bio && m.bio.status, matQty: m.mat ? Object.fromEntries(m.mat.lines.map((l) => [l.name, l.send])) : {}, bioN: m.bio ? m.bio.units.length : 0, serials: m.bio ? m.bio.units.map((u) => u.serial) : [] };
+    }
+    return IX.itemDraft;
+  }
   function ixDetailHtml(dr) {
     if (!dr) return `<div class="ix-empty"><div>👈</div><b>Koi request chuno</b><small>Row par click karo — poori detail yahan khulegi.<br>Keys: ↑ ↓ chuno · A approve · D dispatch · X select · / search</small></div>`;
     const r = dr.req, st = r.status || 'pending', e = r.employee || {}, c = dr.contact;
@@ -5465,12 +5576,13 @@ body.colorful .tot b { color: var(--tone); }
     const isTag = hasItem('FASTag', r.itemName);
     const sendOf = (o) => (draft && draft[o.c] !== undefined ? draft[o.c] : String(o.send));
     const totSend = rows.reduce((s, o) => s + Math.round(num(sendOf(o))), 0);
+    const im = ixItemModel(dr);
     const tot = rows.reduce((a, o) => ({ stock: a.stock + o.stock, last: a.last + o.last, cur: a.cur + o.cur, rate: a.rate + o.rate, sug: a.sug + o.sug }), { stock: 0, last: 0, cur: 0, rate: 0, sug: 0 });
     const bc = barcodeRangeOf(r.firstBarcode, r.lastBarcode);
     const bcNote = !bc ? '' : !bc.ok ? `<small class="ix-bad">⚠ ${esc(bc.reason)}</small>` : bc.count === ixTags(dr) ? `<small class="ix-good">✓ ${fmt(bc.count)} barcodes = ${fmt(ixTags(dr))} tags</small>` : `<small class="ix-warn">⚠ ${fmt(bc.count)} barcodes, request ${fmt(ixTags(dr))} tags</small>`;
     const k = esc(dr.key);
     const growth = n.total.growth === null ? 'new' : `${n.total.growth > 0 ? '▲ +' : '▼ '}${fmt(Math.abs(n.total.growth), 0)}% vs last`;
-    const primary = st === 'pending' ? `<button type="button" class="btn ix-go ok" data-ix-op="approve" data-key="${k}">✓ Approve ${fmt(totSend)} tags</button>`
+    const primary = st === 'pending' ? `<button type="button" class="btn ix-go ok" data-ix-op="approve" data-key="${k}">${esc(ixApproveLabel(isTag ? totSend : 0, im))}</button>`
       : st === 'approved' ? `<button type="button" class="btn ix-go teal" data-ix-op="dispatch1" data-key="${k}">🚚 Dispatch</button>`
       : st === 'dispatched' ? `<button type="button" class="btn" data-ix-op="status" data-status="approved" data-key="${k}">↩ Back to Approved</button>`
       : `<button type="button" class="btn" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`;
@@ -5482,6 +5594,7 @@ body.colorful .tot b { color: var(--tone); }
         </div>
         <button type="button" class="ix-x" data-ix-op="close" aria-label="Close detail">✕</button>
       </div>
+      ${ixItemsSummaryHtml(dr, im, totSend, isTag)}
       ${isTag ? `<div class="ix-stats">
         <div class="${nv.cover !== null && nv.cover < 3 ? 'red' : nv.cover !== null && nv.cover < 7 ? 'amber' : ''}"><small>Stock cover</small><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>stock ${fmt(n.total.stock)}</small></div>
         <div><small>Run rate</small><b>${fmt(n.total.rate, 1)}/din</b><small>MTD ${fmt(n.total.cur)} · last ${fmt(n.total.last)}</small></div>
@@ -5494,7 +5607,8 @@ body.colorful .tot b { color: var(--tone); }
         <tr class="tot"><td>Total</td><td>${fmt(tot.stock)}</td><td>${fmt(tot.last)}</td><td>${fmt(tot.cur)}</td><td>${fmt(tot.rate, 1)}</td><td>${fmt(tot.sug)}</td><td><b data-ix-tot>${fmt(totSend)}</b></td></tr>
       </tbody></table>
       <div class="ix-qty-bar" data-ix-qtybar ${draft ? '' : 'hidden'}><span>Qty badli — save karo</span><button type="button" class="btn small" data-ix-op="qtycancel">✕</button><button type="button" class="btn small primary" data-ix-op="qtysave" data-key="${k}">💾 Save qty</button></div></div>`
-      : `<div class="ix-item">${hasItem('Biomatric Device', r.itemName) ? `<div>🖐️ <b>Device</b> ${esc(r.deviceName || '—')} · Serial ${esc(r.serialNumber || '—')} · Qty ${fmt(r.bioQty || 0)}</div>` : ''}${hasItem('Matarial', r.itemName) ? `<div>📦 <b>Material</b> ${esc(r.materialDescription || '—')} · Qty ${fmt(r.matQty || 0)}</div>` : ''}</div>`}
+      : ''}
+      ${ixItemsHtml(dr, im)}
       <div class="ix-d-grid">
         <div><h4>🚚 Dispatch to</h4>
           <div>${esc(dr.agent.dispatchName || c.name || dr.agent.name)}${c.who === 'employee' ? ' <small class="dim">(employee address)</small>' : ''}</div>
@@ -5523,8 +5637,19 @@ body.colorful .tot b { color: var(--tone); }
           <span class="ix-menu" data-ix-menu-box="label" hidden><button type="button" data-ix-op="print1" data-key="${k}">🖨️ Print</button><button type="button" data-ix-op="color1" data-key="${k}">🎨 Colorful label</button><button type="button" data-ix-op="pdf1" data-key="${k}">📄 PDF</button><button type="button" data-ix-op="copy" data-key="${k}">📋 Copy text (WhatsApp)</button></span></span>
         <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="more1" aria-label="More">⋯</button>
           <span class="ix-menu" data-ix-menu-box="more1" hidden>${ixNeedsSheet(r) ? `<button type="button" data-ix-op="push" data-key="${k}">📗 Sheet entry now</button>` : ''}<button type="button" data-ix-op="status" data-status="pending" data-key="${k}">⏳ Set Pending</button><button type="button" data-ix-op="del" data-key="${k}">🗑 Delete request</button></span></span>
-        <span class="ix-sp"></span>${primary}
+        <span class="ix-sp"></span>${st === 'pending' ? ixHeldNote(im) : ''}${primary}
       </div>`;
+  }
+  function ixApproveLabel(tags, m) {
+    const parts = [];
+    if (tags) parts.push(`${fmt(tags)} tags`);
+    if (m.mat && m.mat.status === 'ok' && m.mat.send) parts.push(m.mat.lines.filter((l) => l.send > 0).map((l) => `${fmt(l.send)} ${l.name}`).join(' + '));
+    if (m.bio && m.bio.status === 'ok' && m.bio.send) parts.push(`${fmt(m.bio.send)} device`);
+    return `✓ Approve ${parts.join(' + ') || ''}`.trim();
+  }
+  function ixHeldNote(m) {
+    const h = [m.mat && m.mat.status !== 'ok' ? `Material ${m.mat.status === 'no' ? 'rejected' : 'on hold'}` : '', m.bio && m.bio.status !== 'ok' ? `Biometric ${m.bio.status === 'no' ? 'rejected' : 'on hold'}` : ''].filter(Boolean);
+    return h.length ? `<small class="ix-held">${h.join(' · ')} — nahi bheja jayega</small>` : '';
   }
   function ixBarHtml() {
     const list = selectedRequests();
@@ -5627,7 +5752,7 @@ body.colorful .tot b { color: var(--tone); }
     root.querySelectorAll('.ix-row').forEach((el) => { const s = state.sel.has(el.dataset.ixKey); el.classList.toggle('sel', s); const cb = el.querySelector('[data-ix-sel]'); if (cb) cb.checked = s; });
   }
   function ixSelect(key, scroll) {
-    IX.active = key; IX.draft = null;
+    IX.active = key; IX.draft = null; IX.itemDraft = null;
     const root = ixRoot(); if (!root) return;
     root.querySelectorAll('.ix-row').forEach((el) => el.classList.toggle('act', el.dataset.ixKey === key));
     ixPaintDetail(true);
@@ -5919,12 +6044,14 @@ body.colorful .tot b { color: var(--tone); }
       if (opEl) {
         const op = opEl.dataset.ixOp;
         const dr = opEl.dataset.key ? findDr(opEl.dataset.key) : (IX.active ? findDr(IX.active) : null);
-        if (op === 'close') { IX.active = ''; IX.draft = null; ixPaint(true); return; }
+        if (op === 'close') { IX.active = ''; IX.draft = null; IX.itemDraft = null; ixPaint(true); return; }
         if (!dr) return;
         if (op === 'approve') {
           // unsaved qty edits go first, then the approval (sheet entry gets the right numbers)
           const p = IX.draft && IX.draft.key === dr.key ? ixSaveQty(dr) : null;
+          const pi = IX.itemDraft && IX.itemDraft.key === dr.key ? ixSaveItems(dr) : null;
           const go = () => ixSetStatusMany([dr.req], 'approved');
+          if (pi && pi.then) { pi.then(go, () => {}); const list0 = state.dview; const i0 = list0.findIndex((x) => x.key === dr.key); if (list0[i0 + 1] && IX.active === dr.key && state.filter.status === 'pending') IX.active = list0[i0 + 1].key; return; }
           const list = state.dview; const i = list.findIndex((x) => x.key === dr.key); const next = list[i + 1];
           if (next && IX.active === dr.key && state.filter.status === 'pending') IX.active = next.key;
           if (p && p.then) p.then(go, () => {}); else go();
@@ -5970,6 +6097,15 @@ body.colorful .tot b { color: var(--tone); }
           U.toast(`🎯 ${tot} tags class-wise bhare — 💾 Save qty dabao`, 'info');
         }
         else if (op === 'qtycancel') { IX.draft = null; ixPaintDetail(true); }
+        else if (op === 'itemst') { const d = ixItemDraftOf(dr); d[opEl.dataset.kind] = opEl.dataset.st; ixPaintDetail(true); }
+        else if (op === 'itemqty') {
+          const d = ixItemDraftOf(dr), dd = Number(opEl.dataset.d || 0);
+          if (opEl.dataset.kind === 'mat') { const n = opEl.dataset.name; d.matQty[n] = Math.max(0, Math.min(9999, num(d.matQty[n]) + dd)); }
+          else { d.bioN = Math.max(1, Math.min(200, num(d.bioN) + dd)); }
+          ixPaintDetail(true);
+        }
+        else if (op === 'itemcancel') { IX.itemDraft = null; ixPaintDetail(true); }
+        else if (op === 'itemsave') ixSaveItems(dr);
         else if (op === 'qtysave') ixSaveQty(dr);
         return;
       }
@@ -6002,6 +6138,12 @@ body.colorful .tot b { color: var(--tone); }
     root.addEventListener('input', (e) => {
       const t = e.target;
       if (t.matches('[data-ix-search]')) { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.filter.q = t.value; state.limit = Math.max(PAGE_ROWS, 60); ixPaint(); }, 160); return; }
+      if (t.matches('[data-ix-serial]')) {
+        const dr = findDr(t.dataset.key); if (!dr) return;
+        const d = ixItemDraftOf(dr); d.serials[Number(t.dataset.ixSerial)] = t.value;
+        const root2 = t.closest('.ix-detail') || root; if (!root2.querySelector('[data-ix-op="itemsave"]')) { const pos = t.selectionStart; ixPaintDetail(true); const again = (ixRoot() || root).querySelector(`[data-ix-serial="${t.dataset.ixSerial}"]`); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch { /* */ } } }
+        return;
+      }
       if (t.matches('[data-ix-qty]')) {
         const c = t.value.replace(/\D/g, '').slice(0, 6); if (c !== t.value) t.value = c;
         if (!IX.draft || IX.draft.key !== IX.active) IX.draft = { key: IX.active, qty: {} };
@@ -6019,7 +6161,7 @@ body.colorful .tot b { color: var(--tone); }
     let s = 0; root.querySelectorAll('[data-ix-qty]').forEach((i) => { s += Math.round(num(i.value)); });
     const tot = root.querySelector('[data-ix-tot]'); if (tot) tot.textContent = fmt(s);
     const bar = root.querySelector('[data-ix-qtybar]'); if (bar) bar.hidden = false;
-    const go = root.querySelector('.ix-d-foot [data-ix-op="approve"]'); if (go) go.textContent = `✓ Approve ${fmt(s)} tags`;
+    const go = root.querySelector('.ix-d-foot [data-ix-op="approve"]'); if (go) { const dr = findDr(IX.active); go.textContent = ixApproveLabel(s, dr ? ixItemModel(dr) : {}); }
   }
 
   // ---- ⚙️ Link & Sheet (admin) — employee link card + 📗 Google Sheet sync card --------------------------

@@ -767,3 +767,49 @@ html[data-theme="dark"] .ix-av { background: #1e3a8a; color: #fff; }
 .tr-idin-field input { border-color: #f59e0b; background: #fffbeb; letter-spacing: .5px; }
 .tr-idin-field input.tr-bad { border-color: #dc2626; background: #fef2f2; }
 .tr-idin-field small { display: block; margin-top: 3px; }
+
+/* v3.125.909 — Material + Biometric item-wise approval in the admin detail panel */
+.ix-isums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; padding: 14px 18px 0; }
+.ix-isum { border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; border: 1px solid transparent; min-width: 0; }
+.ix-isum > small:first-child { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.ix-isum > b { font-size: 15px; color: var(--ink, #0f172a); overflow-wrap: anywhere; }
+.ix-isum > small:last-child { font-size: 11.5px; color: var(--muted, #475569); }
+.ix-isum.tag { background: #eef3fd; border-color: #d5def2; } .ix-isum.tag > small:first-child { color: #1d4ed8; }
+.ix-isum.mat { background: #fff7ed; border-color: #fde2c4; } .ix-isum.mat > small:first-child { color: #9a3412; }
+.ix-isum.bio { background: #ecfeff; border-color: #bdeff5; } .ix-isum.bio > small:first-child { color: #0e7490; }
+.ix-ist { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; }
+.ix-ist.ok { background: #dcfce7; color: #166534; } .ix-ist.hold { background: #fef3c7; color: #92400e; } .ix-ist.no { background: #fee2e2; color: #b91c1c; }
+.ix-isecs { display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 0; }
+.ix-isec { border: 1px solid #fde2c4; border-radius: 12px; overflow: hidden; background: var(--card, #fff); }
+.ix-isec.bio { border-color: #bdeff5; }
+.ix-isec-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: #fff7ed; }
+.ix-isec.bio .ix-isec-h { background: #ecfeff; }
+.ix-isec-h b { font-size: 13.5px; color: #0f172a; } .ix-isec-h small { font-size: 11.5px; color: #475569; }
+.ix-isec.off .ix-itab, .ix-isec.off .ix-bio-row { opacity: .6; }
+.ix-seg { display: inline-flex; background: var(--card, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 9px; padding: 2px; gap: 2px; }
+.ix-seg button { border: 0; background: transparent; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 7px; color: var(--muted, #475569); cursor: pointer; min-height: 30px; }
+.ix-seg button.ok.on { background: #15803d; color: #fff; } .ix-seg button.hold.on { background: #b45309; color: #fff; } .ix-seg button.no.on { background: #b91c1c; color: #fff; }
+.ix-seg button:disabled { cursor: not-allowed; opacity: .6; }
+.ix-itab { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ix-itab th { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #475569); text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--line, #e2e8f0); font-weight: 800; }
+.ix-itab td { padding: 7px 12px; border-bottom: 1px solid var(--line, #eef2f7); }
+.ix-itab .r { text-align: right; }
+.ix-itab td.r .ix-chg { display: block; }
+.ix-chg { font-size: 11px; color: #b45309; font-weight: 700; }
+.ix-istep-v { display: inline-block; min-width: 34px; text-align: center; font-weight: 800; padding: 4px 2px; border-left: 1px solid var(--line, #cbd5e1); border-right: 1px solid var(--line, #cbd5e1); background: var(--card, #fff); color: var(--ink, #0f172a); }
+.ix-step button:disabled { cursor: not-allowed; opacity: .5; }
+.ix-bio-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px 4px; font-size: 13px; }
+.ix-bio-row > span:first-child { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #475569); }
+.ix-serials { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; padding: 6px 12px 4px; }
+.ix-serials label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted, #475569); font-weight: 700; }
+.ix-serials input { height: 34px; }
+.ix-isec-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 10px; }
+.ix-isec-f small { font-size: 11.5px; color: var(--muted, #475569); }
+.ix-held { font-size: 12px; color: #92400e; font-weight: 700; margin-right: 8px; }
+.ix-ichips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ix-ichip { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ix-ichip.mat { background: #fff7ed; color: #9a3412; } .ix-ichip.bio { background: #ecfeff; color: #0e7490; }
+.ix-ichip.off { text-decoration: line-through; opacity: .75; }
+[data-theme="dark"] .ix-isum.tag, [data-theme="dark"] .ix-isum.mat, [data-theme="dark"] .ix-isum.bio, [data-theme="dark"] .ix-isec-h { background: rgba(148,163,184,.12); border-color: rgba(148,163,184,.25); }
+[data-theme="dark"] .ix-isec { border-color: rgba(148,163,184,.25); }
+[data-theme="dark"] .ix-isec-h b { color: var(--ink, #e2e8f0); }
