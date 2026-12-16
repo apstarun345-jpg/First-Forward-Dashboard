@@ -10,7 +10,7 @@ function watchWith(running) {
   const fnSrc = srv.slice(start, end);
   const calls = [];
   const make = new Function('loadDispatchAgents', 'feats', 'running',
-    `let entityWatchBusy = false; let dispatchEmailRunning = running; ${fnSrc}; return entityWatchTick;`);
+    `let entityWatchBusy = false; let dispatchEmailRunning = running; const entityWatchCanStart = () => true; ${fnSrc}; return entityWatchTick;`);
   const tick = make(async (ch) => { calls.push(ch); return []; }, () => ({}), running);
   return { tick, calls };
 }

@@ -7997,10 +7997,13 @@ async function liveGvDispatchRows(sheetRows) {
   return rows;
 }
 async function loadDispatchAgents(channel) {
+  // FF and GV are read one after the other, not side by side: both at once held both channels' tables in memory together
+  // (part of the 16 Dec 3:01 AM restart peak). The sheet reads are cached, so this costs a few seconds at most.
   const jobs = [];
-  if (channel !== 'gv') jobs.push(dispatchReportTable('ff').then((table) => loadFfDispatchRows(table, db.settings)));
-  if (channel !== 'ff') jobs.push(dispatchReportTable('gv').then((table) => loadGvDispatchRows(table, db.settings)).then(async (rows) => { try { const live = await liveGvDispatchRows(rows); return live.length ? live : rows; } catch (err) { console.warn('dispatch GV live rows:', err.message); return rows; } }));
-  const sources = await Promise.all(jobs);
+  if (channel !== 'gv') jobs.push(() => dispatchReportTable('ff').then((table) => loadFfDispatchRows(table, db.settings)));
+  if (channel !== 'ff') jobs.push(() => dispatchReportTable('gv').then((table) => loadGvDispatchRows(table, db.settings)).then(async (rows) => { try { const live = await liveGvDispatchRows(rows); return live.length ? live : rows; } catch (err) { console.warn('dispatch GV live rows:', err.message); return rows; } }));
+  const sources = [];
+  for (const job of jobs) sources.push(await job());
   return overlayDispatchEirIssuance(sources.flat());
 }
 // ---- 🎯 v3.125.358 — Direct agents + TLs (GV & FF) ke updates; TL ke neeche wale agents ke baare me nothing ------------------
@@ -8061,11 +8064,27 @@ function entitySnapSame(prev, snap) {
   return true;
 }
 let entityWatchBusy = false;
+// 🧯 16 Dec 3:01 AM memory-guard restart: a tick reads the FF and GV agent tables (Tag Assignment grouped read included)
+// and adds about 45 MB for a few seconds. It started at RSS 442 MB and pushed the server to 486 MB (restart at 470).
+// A tick now starts only with that much room under the restart line; otherwise it waits for the next tick.
+const ENTITY_WATCH_MAX_RSS_MB = Number(process.env.ENTITY_WATCH_MAX_RSS_MB) || (MEM_HARD_MB - 50);
+let entityWatchWaitLogAt = 0;
+function entityWatchCanStart() {
+  if (rssMB() <= ENTITY_WATCH_MAX_RSS_MB) return true;
+  if (gcSince() > 60e3) gcNow('entity watch');
+  if (rssMB() <= ENTITY_WATCH_MAX_RSS_MB) return true;
+  if (Date.now() - entityWatchWaitLogAt > 3600e3) {
+    entityWatchWaitLogAt = Date.now();
+    console.log(`👁 entity watch waiting: memory rss ${rssMB()} MB (runs below ${ENTITY_WATCH_MAX_RSS_MB} MB)`);
+  }
+  return false;
+}
 async function entityWatchTick(force = false) {
   if (entityWatchBusy) return null;
   // The dispatch email loads the same agent tables and builds its attachments. Running both at once held two full copies in
   // memory (15 Dec 11:25 AM memory-guard restart), so the watch skips this tick and runs again 3 min later.
   if (dispatchEmailRunning > 0 && !force) return null;
+  if (!force && (feats().entityUpdates === false || !entityWatchCanStart())) return null;
   entityWatchBusy = true;
   try {
     if (feats().entityUpdates === false && !force) return null;
