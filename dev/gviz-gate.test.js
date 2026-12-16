@@ -18,7 +18,7 @@ test('gviz gate: page reads skip the limit only while memory is fine', () => {
 
 test('server uses the gate for both the limit and the priority lane', () => {
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(src, /return gvizLimitFor\(process\.memoryUsage\(\)\.rss \/ 1048576, GVIZ_CONCURRENCY\)/);
+  assert.match(src, /return gvizLimitFor\(process\.memoryUsage\(\)\.rss \/ 1048576, ffCopyBuildingNow \? Math\.min\(2, GVIZ_CONCURRENCY\) : GVIZ_CONCURRENCY\)/);
   assert.match(src, /priority && gvizGate\.active < GVIZ_CONCURRENCY && gvizPriorityMayBypass\(/);
   assert.match(src, /'gviz-gate\.js'/, 'module is not served as a static file');
 });

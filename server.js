@@ -100,8 +100,11 @@ function gvizLimit() {
   // v3.125.800 — v798 throttled from 350 MB, but normal RSS is 330–430 MB → page queries queued past 45 s and the site looked dead.
   // Now only near the restart line, and interactive (priority) reads are never held back.
   // v3.125.883 — one read at a time above 440 MB (see gviz-gate.js)
-  return gvizLimitFor(process.memoryUsage().rss / 1048576, GVIZ_CONCURRENCY);
+  // 16 Dec — while an instant copy is being built (EIR ~19 min), at most 2 big Google reads at a time: at 2:06 PM IST three
+  // 20–30 s EIR answers arrived during the EIR copy and memory went 451 → 494 MB in 10 s → clean restart, copy lost.
+  return gvizLimitFor(process.memoryUsage().rss / 1048576, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY);
 }
+let ffCopyBuildingNow = false;   // set by ffMirrorTick while a copy reads the sheet
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
 async function gvizAcquire(priority) {
@@ -9099,7 +9102,9 @@ async function ffMirrorTick(reason) {
         if (wait.kind !== ffMirrorSkipLogKind || Date.now() - ffMirrorSkipLogAt > 3600e3) { ffMirrorSkipLogAt = Date.now(); ffMirrorSkipLogKind = wait.kind; console.log(`⚡ ${label} copy waiting: ${wait.text}`); }
         break;
       }
-      const ok = await m.build(reason);
+      ffCopyBuildingNow = true;
+      let ok = false;
+      try { ok = await m.build(reason); } finally { ffCopyBuildingNow = false; }
       if (ok) { ffMirrorFail.delete(label); await ffCopySave(label).catch(() => false); }
       else if (/busy, retry/i.test(String(m.status().error || ''))) {
         // 15 Dec: the first copy after the memory fix lost to the Apps Script lock (a save was running), not to memory.

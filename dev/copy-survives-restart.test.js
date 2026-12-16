@@ -87,3 +87,9 @@ test('server saves after a copy is built and puts it back before building again'
   assert.match(src, /if \(r\.obj\.sig !== sig\)/);
   assert.match(src, /const FF_COPY_SNAP_RSS_MB = 360;/);
 });
+
+test('while a copy is being built, at most 2 big Google reads run at a time', () => {
+  const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /ffCopyBuildingNow \? Math\.min\(2, GVIZ_CONCURRENCY\) : GVIZ_CONCURRENCY/);
+  assert.match(src, /ffCopyBuildingNow = true;\n      let ok = false;\n      try \{ ok = await m\.build\(reason\); \} finally \{ ffCopyBuildingNow = false; \}/);
+});
