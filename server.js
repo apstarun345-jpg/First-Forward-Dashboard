@@ -26,6 +26,7 @@ import path from 'node:path';
 import { en } from './enText.js';
 import * as payoutCore from './payout-core.js';
 import { createGvTagApi } from './gv-tag-api.js';
+import { describeArrival, arrivalNotification } from './data-arrival.js';
 import { createSheetMirror } from './sheet-mirror.js';
 import crypto from 'node:crypto';
 import inspector from 'node:inspector';
@@ -296,6 +297,7 @@ const DEFAULT_NOTIFICATION_ROUTES = Object.freeze({
   tagRequest: 'admin',  // 🏷️ IDFC Agents Tag Request → admin with
   userLive: 'admin',     // 👁 v3.125.359 — user / employee link ke live search + click events
   entityUpdate: 'admin', // 🎯 v3.125.358 — Direct agents + TLs (GV/FF) ke har update (issuance / stock)
+  dataArrival: 'admin', // 📥 v3.125.906 — new rows in EIR / StockDataa / Tag Assignment (app push + bell + site robot)
   personalLink: 'admin' // 🔗 Personal link activity (login · search · page open) → admin
 });
 const NOTIFICATION_AUDIENCES = new Set(['admin', 'users', 'both', 'off']);
@@ -9028,6 +9030,11 @@ async function gvTagApplied() {
   const sig = gvTagApi.signature();
   if (!t || !sig) return;
   const now = Date.now();
+  try {   // 📥 v3.125.906 — new GV stock from the API → one "new data" alert (signature strings only, no rows)
+    const saved = db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key];
+    const prevSig = (dailyVer.get(t.key) || {}).sig || (saved && saved.sig) || '';
+    notifyDataArrival([describeArrival(t.label, prevSig, sig.join('|'))]);
+  } catch { /* optional */ }
   dailyVer.set(t.key, { sig: sig.join('|'), changedAt: now, checkedAt: now, rows: Number(sig[0]), label: t.label, latest: '' });
   // 🧯 v3.125.856 — the cached Tag Assignment answers are DROPPED, not rebuilt. Rebuilding every one of them in a row
   // (113k-row answers, JSON + gzip each) right after every GV stock refresh pushed the heap past its 320 MB limit about a
@@ -9039,6 +9046,24 @@ async function gvTagApplied() {
   try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
   await yieldLoop();
   gvTagIndexBump();
+}
+// 📥 v3.125.906 — "new data arrived" alert: EIR / StockDataa (10-min signature check) and Tag Assignment (GV stock API).
+// One notification per check → bell + app push to every device (pushFanout) + the site robot reads it from /api/notifications.
+// Admin can switch it off or widen it in Settings → Notifications → routes ("📥 New data arrived"). No rows are kept.
+const dataArrivalLast = new Map();   // source → last alert signature (same change never alerts twice)
+function notifyDataArrival(rows) {
+  try {
+    if (feats().dataArrival === false) return null;
+    const fresh = (rows || []).filter(Boolean).filter((r) => {
+      const k = `${r.source}|${r.was}|${r.now}|${r.text}`;
+      if (dataArrivalLast.get(r.source) === k) return false;
+      dataArrivalLast.set(r.source, k); return true;
+    });
+    const payload = arrivalNotification(fresh);
+    if (!payload) return null;
+    console.log(`📥 new data: ${payload.body.split('\n').slice(0, -1).join(' | ')}`);
+    return recordNotification(payload);
+  } catch (err) { console.warn('data arrival alert:', err && err.message); return null; }
 }
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
 function dailyTabs() {
@@ -9079,7 +9104,7 @@ const dailySig = (key) => { const v = key && dailyVer.get(key); if (v) return v.
 async function checkDailyVersions(reason) {
   if (dailyCheckRunning) return dailyCheckRunning;
   dailyCheckRunning = (async () => {
-    const changed = [];
+    const changed = [], arrivals = [];
     for (const t of dailyTabs()) {
       try {
         const run = async (cols) => {
@@ -9116,12 +9141,13 @@ async function checkDailyVersions(reason) {
         // v3.125.673 — EIR is read two ways (Apps Script last row / Google count+max) with different text; only a new ROW COUNT means new data
         const same = prev && (prev.sig === sig || (t.label === 'EIR' && String(prev.sig || '').split('|')[0] === String(vals[0])));
         dailyVer.set(t.key, { sig: same && t.label === 'EIR' ? prev.sig : sig, changedAt: same ? (prev.changedAt || Date.now()) : Date.now(), checkedAt: Date.now(), rows: n, label: t.label, latest: metaLatest || '' });
-        if (prev && !same) changed.push(t);
+        if (prev && !same) { changed.push(t); try { const row = describeArrival(t.label, prev.sig, sig); if (row) arrivals.push(row); } catch { /* optional */ } }
         if (!saved || saved.sig !== dailyVer.get(t.key).sig) {
           try { db.settings.dailyVer = { ...(db.settings.dailyVer || {}), [t.key]: { sig: dailyVer.get(t.key).sig, changedAt: dailyVer.get(t.key).changedAt } }; persist('settings').catch(() => {}); } catch { /* optional */ }
         }
       } catch { /* agli baar */ }
     }
+    notifyDataArrival(arrivals);
     if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR new data'), 30e3);
     if (changed.some((t) => t.label === 'EIR' || t.label === 'StockDataa')) setTimeout(() => { ffMirrorTick('new data').catch(() => {}); }, 5e3);
     if (changed.length) {

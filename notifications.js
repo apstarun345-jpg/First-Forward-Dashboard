@@ -208,7 +208,7 @@ window.FF = window.FF || {};
   function detailHtml(item) {
     const m = item.meta || {};
     // Structured blocks (class-wise / channel-wise) generic key-value list se alag dikhte hain.
-    const STRUCTURED = new Set(['link', 'changes', 'classes', 'ffClasses', 'gvClasses', 'channels', 'snapshot', 'previous', 'delta']);
+    const STRUCTURED = new Set(['link', 'changes', 'classes', 'ffClasses', 'gvClasses', 'channels', 'snapshot', 'previous', 'delta', 'dataArrival', 'rows', 'voice']);
     const rows = [];
     Object.entries(m).forEach(([k, v]) => {
       if (STRUCTURED.has(k)) return;
@@ -226,6 +226,11 @@ window.FF = window.FF || {};
     if (m.snapshot && m.snapshot.classes) {
       const src = m.source === 'gv' ? '🟩 GV Partner' : '🟦 First Forward';
       pushClasses(`${src} · ${U.esc(m.snapshot.date || '')} class-wise${m.previous && m.previous.date === m.snapshot.date && m.previous.total !== undefined ? ` (pehle ${U.esc(String(m.previous.total))} → ab <b>${U.esc(String(m.snapshot.total || 0))}</b>)` : ''}`, m.snapshot.classes);
+    }
+    // 📥 v3.125.906 — "new data arrived": one row per sheet (source · change · now)
+    if (m.dataArrival && Array.isArray(m.rows) && m.rows.length) {
+      const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');
+      blocks.push(`<table class="kd-tbl" style="margin-top:4px"><thead><tr><th>Sheet</th><th>Change</th><th>Now</th></tr></thead><tbody>${m.rows.slice(0, 6).map((r) => `<tr><td>${U.esc(String(r.name || r.source || ''))}</td><td><b>${Number(r.delta) > 0 ? '+' : Number(r.delta) < 0 ? '−' : ''}${U.esc(fmt(Math.abs(Number(r.delta) || 0)))}</b>${r.sub ? `<br><small class="dim">${U.esc(String(r.sub))}</small>` : ''}</td><td>${U.esc(fmt(r.now))}</td></tr>`).join('')}</tbody></table>`);
     }
     const chg = Array.isArray(m.changes) && m.changes.length
       ? `<table class="kd-tbl" style="margin-top:4px"><tbody>${m.changes.slice(0, 10).map((c) => `<tr><td>${U.esc(String(c.field || ''))}</td><td>${U.esc(fmtMeta(c.before))} → <b>${U.esc(fmtMeta(c.after))}</b></td></tr>`).join('')}</tbody></table>` : '';

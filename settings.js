@@ -1552,6 +1552,7 @@ FF.pages = FF.pages || {};
       ['followup', '⏰ Follow-up list', 'Silent agents ki daily list'],
       ['champion', '🥇 Monthly champions', 'Champion email ke baad winner notification'],
       ['reportUpdate', '🔄 Sheet/report update', 'Google Sheet me fresh rows aane par'],
+      ['dataArrival', '📥 New data arrived', 'New rows in EIR, StockDataa or Tag Assignment, with counts (app notification + robot)'],
       ['inactiveUsers', '💤 Inactive app users', 'Dashboard login inactivity report'],
       ['backupReminder', '☁️ Backup reminder', 'When the settings backup is old'],
       ['smartAlert', '🧠 Smart Action Center', 'Combined actionable alert — target pace, stock cover, zero issuance, pending requests'],
