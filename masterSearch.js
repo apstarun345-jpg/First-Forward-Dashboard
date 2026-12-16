@@ -4230,7 +4230,10 @@ FF.pages = FF.pages || {};
     }
   });
 
-  FF.pages.masterSearch = { title: 'Master Search', render: (...a) => { try { if (FF.auth && (FF.auth.isAdmin && FF.auth.isAdmin() || FF.auth.can && (FF.auth.can('addressFF') || FF.auth.can('addressGV')))) addrPackLoad(); } catch { /* optional */ } return pageRender(...a); } };
+  FF.pages.masterSearch = { title: 'Master Search', render: (...a) => { try { if (FF.auth && (FF.auth.isAdmin && FF.auth.isAdmin() || FF.auth.can && (FF.auth.can('addressFF') || FF.auth.can('addressGV')))) addrPackLoad(); } catch { /* optional */ }
+    // 💰 v3.125.908 — payout copy warms up as soon as Master Search opens (first search no longer waits for it)
+    try { if (payCanSee()) { if (FF.payslip) FF.payslip.warm(); else if (FF.lazy && FF.lazy.inject) FF.lazy.inject('payslip').then(() => FF.payslip && FF.payslip.warm && FF.payslip.warm()).catch(() => {}); } } catch { /* optional */ }
+    return pageRender(...a); } };
 
   /** v3.78 — barcode suggestions (Fastag Mapping ke barcode box ke liye). Barcode ke prefix/beech ke digits se
    *  match; har item me tag ID, agent, TL, class. Full (barcode) index ready na ho to pending:true deta hai. */

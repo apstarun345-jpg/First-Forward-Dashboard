@@ -12998,7 +12998,7 @@ async function handleApi(req, res, url) {
   const PAYOUT_SHEETS = { apn: String(process.env.APN_PAYOUT_SHEET_ID || '1QyiXewYroY4ppqm2JFKfDmYybh5Un299kEG5mio2z00').trim(), fnf: String(process.env.FNF_PAYOUT_SHEET_ID || '1eZMV79IYrBvTfR5me2IFSbsENp3GzmhWTfB2JNGqjeU').trim() };
   const PAYOUT_SNAP_FILE = path.join(DATA_DIR, 'payout-snapshot.json.gz'), PAYOUT_SNAP_TAB = 'CACHE_PAYOUT';
   const payoutSnap = (globalThis.__ffPayoutSnap ||= { data: null, tried: false, loading: null });
-  if (!globalThis.__ffPayoutBoot) { globalThis.__ffPayoutBoot = 1; setTimeout(() => { payoutSnapGet().catch(() => {}); }, 45e3); }   // boot ke baad snapshot pehle se taiyar (search par wait na ho)
+  if (!globalThis.__ffPayoutBoot) { globalThis.__ffPayoutBoot = 1; setTimeout(() => { payoutSnapGet().catch(() => {}); }, 8e3); }   // v3.125.908 — 45 s → 8 s: after a restart the copy is ready before people search   // boot ke baad snapshot pehle se taiyar (search par wait na ho)
   async function payoutSnapSaveSheet(snap) {
     const store = sheetSyncStore(); if (!store) return false;
     try {

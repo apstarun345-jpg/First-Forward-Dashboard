@@ -50,7 +50,10 @@ window.FF = window.FF || {};
   async function netSnap(etag) {
     let r = null;
     for (let k = 0; k < 3; k++) {
-      r = await fetch('/api/payout/snapshot', { credentials: 'same-origin', cache: 'no-store', headers: etag ? { 'If-None-Match': etag } : {} }).catch(() => null);
+      // v3.125.908 — never wait for ever: a request the busy server never answers used to leave the box on "Loading payout…" for good
+      const ac = typeof AbortController === 'function' ? new AbortController() : null; const to = ac ? setTimeout(() => ac.abort(), 45000) : 0;
+      r = await fetch('/api/payout/snapshot', { credentials: 'same-origin', cache: 'no-store', headers: etag ? { 'If-None-Match': etag } : {}, signal: ac ? ac.signal : undefined }).catch(() => null);
+      clearTimeout(to);
       if (r && (r.ok || r.status === 304)) break;
       if (r && r.status !== 429 && r.status < 500) break;
       await new Promise((ok) => setTimeout(ok, 4000 * (k + 1)));
@@ -58,7 +61,9 @@ window.FF = window.FF || {};
     if (!r) throw new Error('Network not found');
     if (r.status === 304) return { same: true };
     if (r.status === 202) {           // server abhi snapshot load kar raha hai → thoda ruk kar dobara
-      if ((netSnap.tries = (netSnap.tries || 0) + 1) > 12) throw new Error('Payout data is loading on the server — reopen in a while');
+      // the server reads the payout copy from Google Sheets after a restart (up to ~2 min) — keep waiting and say so
+      if ((netSnap.tries = (netSnap.tries || 0) + 1) > 36) { netSnap.tries = 0; throw new Error('Payout data is loading on the server — it will retry by itself'); }
+      try { document.querySelectorAll('[data-msp-pay-box] .ps-body').forEach((b) => { if (/Loading payout/.test(b.textContent)) b.innerHTML = '<span class="dim small">⏳ The server is preparing payout data (after a restart this takes 1–2 min)…</span>'; }); } catch { /* ui only */ }
       await new Promise((ok) => setTimeout(ok, 5000));
       return netSnap(etag);
     }
@@ -929,5 +934,7 @@ window.FF = window.FF || {};
     }
     return { bank, role, payee, maxes: maxes.slice(0, 3), at: S.at };
   }
-  FF.payslip = { _test: { pager, drawMonth, drawSummary, xlSummary, xlMonthSheet }, infoFor, canSee, payStatus, payChipHtml, openPayStatus, xlSummary, curRows, boxHtml, fill, openPicker, download, downloadExcel, xlMonthSheet, words, idsOf, refresh, fyTotal, status, getSnap, fileName, payeeNameOf };
+  /** background warm-up: fetch the payout copy once so the first search shows payout at once */
+  function warm() { if (!canSee() || snap || snapP) return; getSnap().catch(() => {}); }
+  FF.payslip = { warm, _test: { pager, drawMonth, drawSummary, xlSummary, xlMonthSheet }, infoFor, canSee, payStatus, payChipHtml, openPayStatus, xlSummary, curRows, boxHtml, fill, openPicker, download, downloadExcel, xlMonthSheet, words, idsOf, refresh, fyTotal, status, getSnap, fileName, payeeNameOf };
 })(window.FF);
