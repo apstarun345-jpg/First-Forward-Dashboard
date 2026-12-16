@@ -9654,7 +9654,9 @@ function issuedBarcodesRun(reason, opts = {}) {
     issuedStore.meta({ lastRun: Date.now(), lastRunDay: istTodayKey(), lastStats: stats });
     issuedStore.flush();
     ibSnapSave().catch(() => {});
-    console.log(`🏷️ issued register (${reason}):`, JSON.stringify(stats));
+    // An empty "error":"" made Render file this healthy line as an error; it is only written when there is one.
+    const logStats = { ...stats }; if (!logStats.error) delete logStats.error;
+    console.log(`🏷️ issued register (${reason}):`, JSON.stringify(logStats));
     return stats;
   })().finally(() => { issuedRunning = null; });
   return issuedRunning;
@@ -21158,6 +21160,7 @@ const server = http.createServer(async (req, res) => {
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '3', 'Cache-Control': 'no-store' });
           res.end(body);
           res.writeHead = () => res; res.write = () => true; res.end = () => res;   // peeche se aane wala jawab ignore
+          res.setHeader = () => res;   // a late handler's own setHeader no longer throws ERR_HTTP_HEADERS_SENT into the error log
           console.warn(`⏱️ 504-guard: ${req.method} ${url.pathname} over 45s — sent a 503 retry`);
         } catch { /* socket gone */ }
       }, 45e3);
