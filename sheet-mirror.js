@@ -388,11 +388,26 @@ function createSheetMirror(opts) {
     } catch { /* never break the Google path */ }
   }
   function drop(reason) { if (st.table) log(`⚡ ${o.name} copy dropped: ${reason}`); st.table = null; st.engine = null; st.sig = ''; }
+  /** 16 Dec — the current copy, to save it (only when it still matches the sheet version). */
+  function snapshot() {
+    if (!st.table || !current()) return null;
+    return { n: st.table.n, headers: st.table.headers || 1, sig: st.sig, at: st.at, ms: st.ms, cols: st.table.cols };
+  }
+  /** 16 Dec — put a saved copy back after a restart. Only when the sheet version is known and is the saved one. */
+  function restore(copy, reason) {
+    if (st.building || current() || !copy || !copy.cols) return false;
+    const now = o.sig ? o.sig() : '';
+    if (!now || copy.sig !== now) return false;
+    const table = { n: copy.n, cols: copy.cols, headers: copy.headers || 1 };
+    st.table = table; st.engine = createEngine(table); st.sig = copy.sig; st.at = copy.at || Date.now(); st.ms = copy.ms || 0; st.err = '';
+    log(`⚡ ${o.name} copy restored: ${table.n} rows · ${Object.keys(table.cols).length} columns · ${reason}`);
+    return true;
+  }
   function status() {
     const all = shapes(); const ok = Object.values(all).filter((v) => v === 'ok').length, bad = Object.values(all).filter((v) => v === 'bad').length;
     return { ready: current(), rows: st.table ? st.table.n : 0, columns: st.table ? Object.keys(st.table.cols).length : 0, builtAt: st.at ? new Date(st.at).toISOString() : '', buildSec: st.at ? Math.round(st.ms / 1000) : null, building: !!st.building, error: st.err, served: st.served, shapesOk: ok, shapesBad: bad, mismatched: st.mismatched, lastMismatch: st.lastMismatch, toGoogle: st.toGoogle, lastToGoogle: st.lastToGoogle, sigMatches: current() };
   }
-  return { build, answer, rescue, verify, drop, status, current, _engine: () => st.engine };
+  return { build, answer, rescue, verify, drop, status, current, snapshot, restore, _engine: () => st.engine };
 }
 
 export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported };
