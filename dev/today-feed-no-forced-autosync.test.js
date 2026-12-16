@@ -34,11 +34,12 @@ test('auto sync probes and light syncs without ?fresh=1; only a full manual sync
   assert.match(body, /today\(o\.full \? \{ fresh: true \} : \{ nocache: true \}\)/);
 });
 
-test('server: a forced feed within a minute of the last build is reused', () => {
-  assert.match(server, /const TODAY_FORCE_REUSE_MS = 60e3;/);
+test('server: a forced feed within 3 min of the last build is reused, refreshed in the background', () => {
+  assert.match(server, /const TODAY_FORCE_REUSE_MS = 3 \* 60e3;/);
   const body = fnBody(server, 'async function todayFeed(');
   const reuse = body.indexOf('TODAY_FORCE_REUSE_MS');
   const build = body.indexOf('const job = (async');
   assert.ok(reuse > 0 && reuse < build, 'reuse check runs before a new build starts');
-  assert.match(body, /if \(force && todayFeedCache\.body && Date\.now\(\) - todayFeedCache\.at < TODAY_FORCE_REUSE_MS\)/);
+  assert.match(body, /if \(force && !bg && todayFeedCache\.body && Date\.now\(\) - todayFeedCache\.at < TODAY_FORCE_REUSE_MS\)/);
+  assert.match(body, /todayFeed\(true, true\)/, 'an older reused feed is rebuilt in the background');
 });
