@@ -208,6 +208,9 @@ FF.pages = FF.pages || {};
   }
 
   // v3.125.914 — the old-report comparison lives here, not inside render(), so a data refresh / re-render keeps it
+  // v3.125.918 — which part of the page shows (stock table / compare / tag check) and the tag-check state, kept across re-renders
+  const VIEW = { v: 'stock' };
+  const TC = { text: '', res: null, busy: '', err: '', bk: [true, true, true, true, true], st: 'all' };
   const CMP = { res: null, busy: null, bk: [true, true, true, true, true], scope: null, q: '', sug: false, view: 'tl', open: '' };
   async function render(root) {
     const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
@@ -245,22 +248,27 @@ FF.pages = FF.pages || {};
     function drawShell() {
       body.innerHTML = `<div class="ir-note" id="ir-note"></div><div class="ir-tabs" id="ir-tabs"></div><div class="ir-kpis" id="ir-kpis"></div>
         <div class="ir-main"><div class="ir-card ir-tcard"><div id="ir-table"></div></div><div class="ir-card ir-dl" id="ir-panel"></div></div>
-        <div class="ir-card ir-cmp" id="ir-cmp"></div>`;
+        <div class="ir-card ir-cmp" id="ir-cmp"></div><div class="ir-card ir-tc" id="ir-tc"></div>`;
       drawAll();
     }
-    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawTable(); drawPanel(); drawCmp(); }
+    function drawAll() { drawNote(); drawTabs(); drawKpis(); drawTable(); drawPanel(); drawCmp(); drawTc(); applyView(); }
+    function applyView() {
+      const v = VIEW.v, show = (sel, on) => { const el = U.$(sel, root); if (el) el.hidden = !on; };
+      show('#ir-kpis', v === 'stock'); show('.ir-main', v === 'stock'); show('#ir-cmp', v === 'cmp'); show('#ir-tc', v === 'tag');
+    }
     function drawNote() {
       const el = U.$('#ir-note', root); if (!el) return;
       const past = S.asOn < S.today;
       el.className = 'ir-note' + (past ? ' past' : '');
       el.innerHTML = past
-        ? `📅 Showing stock <b>as on ${esc(prettyDate(S.asOn))}</b> — ages are counted to that date and tags allocated later are hidden. Tags issued or moved <i>after</i> that date are no longer in stock: use <b>Compare with an old report</b> below to see them.`
+        ? `📅 Showing stock <b>as on ${esc(prettyDate(S.asOn))}</b> — ages are counted to that date and tags allocated later are hidden. Tags issued or moved <i>after</i> that date are no longer in stock: use <b>Compare with an old report</b> (button above) to see them.`
         : `📅 Ages are counted to <b>today (${esc(prettyDate(S.today))})</b>. Every download is stamped with its as-on date and a Report ID, so an old report can be re-checked later.`;
     }
     function drawTabs() {
       const el = U.$('#ir-tabs', root); if (!el) return;
       const cnt = (k) => ents().filter((e) => k === 'all' || e.g === k).length;
-      el.innerHTML = [['all', 'All'], ...GROUPS.map((g) => [g.k, g.short])].map(([k, l]) => `<button type="button" class="${S.seg === k ? 'on' : ''}" data-seg="${k}">${esc(l)} <em>${fmt(cnt(k))}</em></button>`).join('');
+      el.innerHTML = [['all', 'All'], ...GROUPS.map((g) => [g.k, g.short])].map(([k, l]) => `<button type="button" class="${VIEW.v === 'stock' && S.seg === k ? 'on' : ''}" data-seg="${k}">${esc(l)} <em>${fmt(cnt(k))}</em></button>`).join('')
+        + `<span class="ir-tsep" aria-hidden="true"></span><button type="button" class="ir-tool${VIEW.v === 'cmp' ? ' on' : ''}" data-irview="cmp" aria-pressed="${VIEW.v === 'cmp'}">⇄ Compare with an old report</button><button type="button" class="ir-tool${VIEW.v === 'tag' ? ' on' : ''}" data-irview="tag" aria-pressed="${VIEW.v === 'tag'}">🔍 Tag check</button>`;
     }
     function drawKpis() {
       const el = U.$('#ir-kpis', root); if (!el) return;
@@ -747,6 +755,71 @@ FF.pages = FF.pages || {};
         drawCmp({ ids: [...ids], asOn, total: old.size, tags, fresh, freshByTl, freshByAg });
       } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
     }
+    // ---- 🔍 Tag check (v3.125.918): paste barcodes / tag IDs → who holds each, TL, age ----
+    function drawTc() {
+      const el = U.$('#ir-tc', root); if (!el) return;
+      if (U.$('#ir-tcin', el)) { tcCount(); drawTcRes(); return; }   // already built: keep the textarea (focus, cursor) as it is
+      el.innerHTML = `<div class="ir-tc-top"><div class="ir-tc-in"><b>Tag check</b><label for="ir-tcin">Paste barcodes or tag IDs — one per line, or separated by comma / space. An Excel column pastes straight in.</label>
+          <textarea id="ir-tcin" class="input mono" rows="6" spellcheck="false" placeholder="608116-037-1033164&#10;34161FA820328EE84C2D86A0">${esc(TC.text)}</textarea>
+          <div class="ir-tc-act"><button type="button" class="btn primary" data-tcgo>Check tags</button><button type="button" class="btn" data-tcclear>Clear</button><small id="ir-tccount"></small></div></div>
+        <div class="ir-tc-help"><b>For every tag you get</b><span>• Barcode and tag ID (either one works)</span><span>• Class</span><span>• Agent name + agent ID</span><span>• TL name + TL ID</span><span>• Allocated date, age (days) and bucket</span><span>• Status: With agent / Office stock / Not in stock</span></div></div>
+        <div id="ir-tcres"></div>`;
+      tcCount(); drawTcRes();
+    }
+    const tcTokens = (s) => [...new Set(String(s || '').split(/[\s,;|]+/).map((x) => x.trim().replace(/^['"]+|['"]+$/g, '')).filter((x) => x.length >= 6))];
+    function tcCount() { const c = U.$('#ir-tccount', root); if (c) { const n = tcTokens(TC.text).length; c.textContent = n ? `${fmt(n)} entered · up to 5,000 at once` : 'Paste and it checks by itself · up to 5,000 at once'; } }
+    async function tcRun() {
+      const toks = tcTokens(TC.text).slice(0, 5000);
+      if (!toks.length) { TC.res = null; TC.err = 'Paste at least one barcode or tag ID.'; drawTcRes(); return; }
+      TC.busy = 'Reading today\'s stock…'; TC.err = ''; drawTcRes();
+      try {
+        const asOn = S.asOn, byTag = new Map(), byBc = new Map();
+        for (const ch of ['ff', 'gv']) for (const r of await allTags(ch, asOn)) {
+          const o = { ch, ...r }, t = String(r.tagId || '').toUpperCase(), bc = String(r.barcode || '').replace(/\D/g, '');
+          if (t && !byTag.has(t)) byTag.set(t, o); if (bc && !byBc.has(bc)) byBc.set(bc, o);
+        }
+        const idOf = new Map(); ents().forEach((e) => { if (!e.off && e.id) { const k = `${e.ch}|${norm(e.name)}`; if (!idOf.has(k)) idOf.set(k, e.id); } });
+        TC.res = toks.map((x, i) => {
+          const hex = /^[0-9a-f]{16,}$/i.test(x) && /[a-f]/i.test(x), r = hex ? byTag.get(x.toUpperCase()) : (byBc.get(x.replace(/\D/g, '')) || byTag.get(x.toUpperCase()));
+          if (!r) return { n: i + 1, input: x, st: 'none' };
+          const off = !String(r.agent || '').trim() && !String(r.agentId || '').trim();
+          const b = bandOfAge(r.age);
+          return { n: i + 1, input: x, st: off ? 'off' : 'ok', ch: r.ch, bc: r.barcode || '', tag: r.tagId || '', cls: r.cls || '', agent: r.agent || '', agentId: r.agentId || '', tl: r.tl || '', tlId: r.tl ? (idOf.get(`${r.ch}|${norm(r.tl)}`) || '') : '', date: r.date || '', age: Number.isFinite(Number(r.age)) && r.age !== '' && r.age !== null ? Number(r.age) : null, b: b >= 0 && b < 5 ? b : -1 };
+        });
+        TC.asOn = asOn;
+      } catch (err) { TC.err = String((err && err.message) || err); }
+      TC.busy = ''; drawTcRes();
+    }
+    function tcShown() {
+      if (!TC.res) return [];
+      const allAge = TC.bk.every(Boolean);
+      return TC.res.filter((r) => (TC.st === 'all' || r.st === TC.st) && (allAge || (r.b >= 0 && TC.bk[r.b])));
+    }
+    function drawTcRes() {
+      const el = U.$('#ir-tcres', root); if (!el) return;
+      if (TC.busy) { el.innerHTML = `<div class="ir-pad">${U.spinner(TC.busy)}</div>`; return; }
+      if (TC.err) { el.innerHTML = `<div class="ir-pad ir-err">${esc(TC.err)}</div>`; return; }
+      if (!TC.res) { el.innerHTML = ''; return; }
+      const R = TC.res, ok = R.filter((r) => r.st === 'ok'), off = R.filter((r) => r.st === 'off'), none = R.filter((r) => r.st === 'none');
+      const agents = new Set(ok.map((r) => r.ch + r.agentId + r.agent)).size, tls = new Set(ok.filter((r) => r.tl).map((r) => r.ch + norm(r.tl))).size;
+      const card = (l, v, s, col) => `<div class="ir-rc" style="--c:${col}"><small>${l}</small><b>${v}</b><em>${s}</em></div>`;
+      const bCnt = (i) => R.filter((r) => r.b === i).length, allAge = TC.bk.every(Boolean);
+      const st = { ok: '<span class="ir-tcs ok">With agent</span>', off: '<span class="ir-tcs off">Office stock</span>', none: '<span class="ir-tcs no">Not in stock</span>' };
+      const rows = tcShown();
+      el.innerHTML = `<div class="ir-rcs ir-tc-cards">${card('Entered', fmt(R.length), 'unique barcodes / tag IDs', '#0b1d4a')}${card('With agent', fmt(ok.length), `${fmt(agents)} agents · ${fmt(tls)} TLs`, '#16a34a')}${card('Office stock', fmt(off.length), 'not given to an agent', '#1e3a8a')}${card('Not in stock', fmt(none.length), 'issued, or a wrong number', '#dc2626')}</div>
+        <div class="ir-box"><div class="ir-cbar"><b>Result</b><span class="ir-cage" role="group" aria-label="Age"><b>Age</b><button type="button" class="ir-cak${allAge ? ' on' : ''}" data-tcbk="all">All ${fmt(R.length)}</button>${BANDS.map((b) => `<button type="button" class="ir-cak${TC.bk[b.i] && !allAge ? ' on' : ''}" style="--c:${b.c}" data-tcbk="${b.i}">${esc(b.l)} <em>${fmt(bCnt(b.i))}</em></button>`).join('')}</span>
+          <span class="ir-cage" role="group" aria-label="Status">${[['ok', 'With agent', ok.length], ['off', 'Office', off.length], ['none', 'Not in stock', none.length]].map(([k, l, n]) => `<button type="button" class="ir-cak${TC.st === k ? ' on' : ''}" data-tcst="${k}">${l} <em>${fmt(n)}</em></button>`).join('')}</span><span class="ir-sp"></span>
+          <button type="button" class="btn primary" data-tccsv ${rows.length ? '' : 'disabled'}>⬇ CSV (${fmt(rows.length)})</button></div>
+        <div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr><th>#</th><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Agent · ID</th><th>TL · ID</th><th>Allocated</th><th class="r">Age</th><th>Bucket</th><th>Status</th></tr></thead><tbody>
+        ${rows.slice(0, 1000).map((r) => r.st === 'none' ? `<tr><td>${r.n}</td><td class="mono"><b>${esc(r.input)}</b></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="r">—</td><td>—</td><td>${st.none}</td></tr>`
+          : `<tr><td>${r.n}</td><td class="mono"><b>${esc(r.bc || r.input)}</b></td><td class="mono">${esc(r.tag)}</td><td>${esc(r.cls || '—')}</td><td>${r.st === 'off' ? '<b>Office stock</b>' : `<b>${esc(r.agent)}</b><small>${esc(r.ch.toUpperCase())} · ${esc(r.agentId)}</small>`}</td><td>${r.tl ? `${esc(r.tl)}<small>${esc(r.tlId || '—')}</small>` : '—'}</td><td>${esc(prettyDate(r.date) || '—')}</td><td class="r">${r.age === null ? '—' : `${fmt(r.age)} days`}</td><td>${r.b >= 0 ? `<b style="color:${BANDS[r.b].c}">${esc(BANDS[r.b].l)}</b>` : '—'}</td><td>${st[r.st]}</td></tr>`).join('')}
+        </tbody></table></div>${rows.length > 1000 ? `<p class="ir-hint">First 1,000 shown · all ${fmt(rows.length)} in the CSV</p>` : ''}<p class="ir-hint">Checked against stock as on ${esc(prettyDate(TC.asOn) || '')}.</p></div>`;
+    }
+    function tcCsv() {
+      const rows = tcShown(), lbl = { ok: 'With agent', off: 'Office stock', none: 'Not in stock' };
+      U.downloadCsv(`Inventory Reconciliation - Tag check - ${prettyDate(S.today) || S.today}.csv`, ['#', 'Entered', 'Barcode', 'Tag ID', 'Channel', 'Class', 'Agent', 'Agent ID', 'TL', 'TL ID', 'Allocated date', 'Age (days)', 'Age bucket', 'Status', 'Checked on'],
+        rows.map((r) => [r.n, r.input, r.bc || '', r.tag || '', r.ch ? r.ch.toUpperCase() : '', r.cls || '', r.agent || '', r.agentId || '', r.tl || '', r.tlId || '', r.date || '', r.age === null || r.age === undefined ? '' : r.age, r.b >= 0 ? BANDS[r.b].long : '', lbl[r.st], TC.asOn || S.asOn]));
+    }
     // which = 'iss' | 'still' | 'all' — tag rows with barcode, sorted TL → agent → oldest first
     function cmpTagRows(list, r, which) {
       return list.filter((t) => (which === 'all' ? true : which === 'iss' ? t.iss : !t.iss)).sort((a, b) => tlOfT(a).localeCompare(tlOfT(b)) || a.name.localeCompare(b.name) || b.b - a.b)
@@ -782,7 +855,13 @@ FF.pages = FF.pages || {};
     root.addEventListener('click', async (ev) => {
       const t = ev.target; const q = (s) => t.closest(s);
       let b;
-      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; drawTabs(); drawKpis(); drawTable(); return; }
+      if ((b = q('[data-seg]'))) { S.seg = b.dataset.seg; S.show = 60; VIEW.v = 'stock'; drawTabs(); drawKpis(); drawTable(); applyView(); return; }
+      if ((b = q('[data-irview]'))) { VIEW.v = VIEW.v === b.dataset.irview ? 'stock' : b.dataset.irview; drawTabs(); applyView(); if (VIEW.v === 'tag') { const ta = U.$('#ir-tcin', root); if (ta && !TC.res) ta.focus(); } return; }
+      if ((b = q('[data-tcgo]'))) { tcRun(); return; }
+      if (q('[data-tcclear]')) { TC.text = ''; TC.res = null; TC.err = ''; const ta = U.$('#ir-tcin', root); if (ta) ta.value = ''; drawTcRes(); return; }
+      if ((b = q('[data-tcbk]'))) { const v = b.dataset.tcbk; if (v === 'all') TC.bk = [true, true, true, true, true]; else { const i = Number(v); if (TC.bk.every(Boolean)) TC.bk = TC.bk.map((_, j) => j === i); else TC.bk[i] = !TC.bk[i]; if (!TC.bk.some(Boolean)) TC.bk = [true, true, true, true, true]; } drawTcRes(); return; }
+      if ((b = q('[data-tcst]'))) { TC.st = TC.st === b.dataset.tcst ? 'all' : b.dataset.tcst; drawTcRes(); return; }
+      if (q('[data-tccsv]')) { tcCsv(); return; }
       if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
       if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
       if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
@@ -838,7 +917,12 @@ FF.pages = FF.pages || {};
     root.addEventListener('dragleave', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (d) d.classList.remove('on'); });
     root.addEventListener('drop', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (!d) return; ev.preventDefault(); d.classList.remove('on'); const fl = [...((ev.dataTransfer && ev.dataTransfer.files) || [])]; if (fl.length) compareFiles(fl); });
     let qt = 0;
-    let cqT = 0;
+    let cqT = 0, tcT = 0;
+    root.addEventListener('input', (ev) => {
+      if (ev.target.id !== 'ir-tcin') return;
+      TC.text = ev.target.value; tcCount();
+      clearTimeout(tcT); if (/[\s,;]/.test(TC.text.trim()) || ev.inputType === 'insertFromPaste') tcT = setTimeout(tcRun, 700);
+    });
     root.addEventListener('input', (ev) => {
       if (ev.target.id !== 'ir-cq') return;
       clearTimeout(cqT); const v = ev.target.value;

@@ -644,7 +644,8 @@ window.FF = window.FF || {};
     return true;
   }
   // 🔄 App update toast — server ka sw.js version badla to banner dikhao (Reload se naya cache).
-  let versionSeen = '', versionShown = false;
+  let versionSeen = '', versionShown = false, lastActAt = Date.now();
+  ['pointerdown', 'keydown', 'input', 'change', 'wheel', 'touchstart'].forEach((t) => window.addEventListener(t, () => { lastActAt = Date.now(); }, { capture: true, passive: true }));
   async function checkVersion() {
     try {
       const out = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
@@ -655,7 +656,10 @@ window.FF = window.FF || {};
       const built = (document.querySelector('meta[name="ff-build"]') || {}).content || '';
       if (!versionSeen) versionSeen = built || v;
       if (v === versionSeen || versionShown) return;
-      if (built && v !== built && !sessionStorage.getItem('ff_reloaded_' + v)) {
+      // v3.125.918 — never restart a tab the user is working in (an upload / comparison / typing would be lost):
+      // reload by itself only when the tab is in the background or idle for 10 min; otherwise show the Reload toast.
+      const busy = document.visibilityState === 'visible' && Date.now() - lastActAt < 10 * 60e3;
+      if (built && v !== built && !busy && !sessionStorage.getItem('ff_reloaded_' + v)) {
         sessionStorage.setItem('ff_reloaded_' + v, '1');
         location.reload();
         return;
