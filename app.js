@@ -2532,7 +2532,9 @@ window.FF = window.FF || {};
   /** Aaj ka feed totals le kar pichhle snapshot se compare — change ho to announce + sig save. */
   async function checkFeedChange(announce) {
     let feed = null;
-    try { feed = await FF.data.today({ fresh: true }); } catch { return null; }
+    // ⚡ nocache, not fresh: the server's live feed is ≤45 s old (refresh/fastSync just rebuilt it). A forced
+    //   ?fresh=1 skipped every server cache and re-read EIR + GV Master on Google (17–37 s per call).
+    try { feed = await FF.data.today({ nocache: true }); } catch { return null; }
     const after = feedSig(feed);
     if (!after) return null;
     const before = loadFeedSig();
@@ -2566,7 +2568,7 @@ window.FF = window.FF || {};
       // GV Master) dobara download nahi hote. Pehle har 5 min + har baar app par lautne par sab aata tha.
       if (o.auto && !o.full) {
         let probe = null;
-        try { probe = feedSig(await FF.data.today({ fresh: true })); } catch { probe = null; }
+        try { probe = feedSig(await FF.data.today({ nocache: true })); } catch { probe = null; }
         if (probe && before && !feedChanged(before, probe) && Date.now() - lastHeavySyncAt < HEAVY_SYNC_MAX_AGE) {
           lastSyncAt = Date.now();
           saveFeedSig(probe);
@@ -2575,13 +2577,13 @@ window.FF = window.FF || {};
       }
       try {
         if (o.full && FF.preloader && FF.preloader.fastSync) await FF.preloader.fastSync(true);
-        else if (FF.preloader && FF.preloader.lightSync) await FF.preloader.lightSync(true);
+        else if (FF.preloader && FF.preloader.lightSync) await FF.preloader.lightSync(false);   // auto sync: server cache is enough
         else await FF.store.refresh(['daily', 'report']).catch(() => {});
       } catch (err) { console.warn('syncNow', err && err.message); }
       lastSyncAt = Date.now();
       lastHeavySyncAt = lastSyncAt;
       let after = null;
-      try { after = feedSig(await FF.data.today({ fresh: true })); } catch { /* offline */ }
+      try { after = feedSig(await FF.data.today(o.full ? { fresh: true } : { nocache: true })); } catch { /* offline */ }
       if (after) {
         saveFeedSig(after);
         if (feedChanged(before, after)) {
