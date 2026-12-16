@@ -1734,6 +1734,24 @@
     if (meta.personalLinkId) a.push({ t: '🔗 Link', k: 'hash', v: '#/settings?tab=links', ttl: 'Personal links settings' });
     return a.length ? a : undefined;
   }
+  /** 📥 v3.125.906 — "New data arrived" notification → robot board: one row per sheet (EIR / StockDataa / Tag Assignment)
+   *  with the change and the new total, and a short English voice line built on the server ("1,240 new rows arrived in EIR."). */
+  function dataArrivalItem(x, link) {
+    const m = (x && x.meta) || {};
+    if (!m.dataArrival || !Array.isArray(m.rows) || !m.rows.length) return null;
+    const f = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');
+    const rows = m.rows.slice(0, 5).map((r) => {
+      const d = Number(r.delta) || 0;
+      return { name: String(r.name || r.source || ''), sub: String(r.sub || ''), val: d ? `${d > 0 ? '+' : '−'}${f(Math.abs(d))}` : 'updated', tone: d < 0 ? 'down' : d > 0 ? 'up' : 'chip' };
+    });
+    const total = m.rows.reduce((a, r) => a + Math.max(0, Number(r.delta) || 0), 0);
+    return {
+      id: `n:${x.id}`, key: `notif:${x.id}`, grp: 'data-arrival', mood: 'excited', icon: '📥',
+      title: 'New data arrived', head: total ? `${f(total)} new rows/tags across ${m.rows.length} sheet${m.rows.length > 1 ? 's' : ''}` : 'Sheets were updated',
+      view: 'list', rows, foot: `🔔 ${tm(x.createdAt)}`,
+      say: clip(String(m.voice || `${noEmo(x.title)}.`), 220), q: link && link[0] === '#' ? link : '@notif', fast: true
+    };
+  }
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
   let notifBusy = false;
   async function pollNotifs() {
@@ -1750,6 +1768,8 @@
       latestOnly(fresh, (x) => `n|${x.type || ''}|${noEmo(x.title)}|${(x.meta && (x.meta.username || x.meta.publicSessionId)) || ''}`, (x) => Date.parse(x.createdAt) || 0, (x) => {
         const ic = emo(x.title) || '🔔';
         const link = x.meta && x.meta.link ? String(x.meta.link) : '';
+        const arr = dataArrivalItem(x, link);   // 📥 v3.125.906 — new EIR / StockDataa / Tag Assignment data: one row per sheet + clear voice
+        if (arr) return arr;
         return {
           id: `n:${x.id}`, key: `notif:${x.id}`, mood: /delete|fail|error|alert|drop|girawat|⚠|❌|🚨/i.test(x.title + x.type) ? 'alert' : x.type === 'search' ? 'curious' : 'excited',
           icon: ic, title: clip(noEmo(x.title), 46) || 'New alert', head: clip(x.body || x.title, 160), view: 'text', foot: `🔔 ${tm(x.createdAt)}`,
