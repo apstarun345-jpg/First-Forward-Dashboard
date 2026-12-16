@@ -142,8 +142,8 @@
 .ir-csug button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
 .ir-csug button:hover, .ir-csug button:focus-visible { background: color-mix(in srgb, #2563eb 10%, var(--card)); }
 .ir-csug button span { color: var(--muted); font-size: 12px; text-align: right; }
-.ir-chip { display: inline-flex; align-items: center; gap: 8px; background: #0b1d4a; color: #fff; border-radius: 999px; padding: 5px 6px 5px 14px; font-size: 13px; font-weight: 700; }
-.ir-chip button { border: 0; width: 26px; height: 26px; border-radius: 50%; background: #2a3b70; color: #fff; cursor: pointer; }
+.ir-cchip { display: inline-flex; align-items: center; gap: 8px; background: #0b1d4a; color: #fff; border-radius: 999px; padding: 5px 6px 5px 14px; font-size: 13px; font-weight: 700; }
+.ir-cchip button { border: 0; width: 26px; height: 26px; border-radius: 50%; background: #2a3b70; color: #fff; cursor: pointer; }
 .ir-flow { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; background: var(--card); }
 .ir-fbar { display: flex; height: 32px; border-radius: 8px; overflow: hidden; font-size: 12px; font-weight: 800; color: #fff; }
 .ir-fbar span { display: flex; align-items: center; justify-content: center; min-width: 90px; padding: 0 8px; white-space: nowrap; }
@@ -154,9 +154,9 @@
 .ir-two .ir-box { margin-bottom: 0; }
 .ir-box h4 { margin: 2px 0 8px; } .ir-box h4 small { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 6px; }
 .ir-bh { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ir-seg { display: inline-flex; gap: 3px; background: color-mix(in srgb, var(--ink) 5%, var(--card)); border-radius: 9px; padding: 3px; }
-.ir-seg button { border: 0; background: transparent; border-radius: 7px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
-.ir-seg button.on { background: #0b1d4a; color: #fff; }
+.ir-cseg { display: inline-flex; gap: 3px; background: color-mix(in srgb, var(--ink) 5%, var(--card)); border-radius: 9px; padding: 3px; }
+.ir-cseg button { border: 0; background: transparent; border-radius: 7px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.ir-cseg button.on { background: #0b1d4a; color: #fff; }
 .ir-ct { min-width: 640px; font-variant-numeric: tabular-nums; }
 .ir-ct td.r, .ir-ct th.r { text-align: right; }
 .ir-ct tr.g th { font-size: 10.5px; padding: 6px 8px; }
