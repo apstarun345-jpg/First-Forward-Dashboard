@@ -12,6 +12,7 @@ import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { gvizLimitFor, gvizPriorityMayBypass } from './gviz-gate.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
+import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
@@ -189,12 +190,14 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'boot-runs.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
 let APP_VERSION = '3.65.0';
 try { APP_VERSION = String(JSON.parse(readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || APP_VERSION); } catch { /* keep fallback */ }
+// 🧯 16 Dec — the build of this start (Render's commit, else the version), so a deploy is not counted as a crash (boot-runs.js)
+const BOOT_BUILD = String(process.env.RENDER_GIT_COMMIT || `v${APP_VERSION}`).slice(0, 40);
 
 // ---------------------------------------------------------------------------------------------
 // Permissions & settings schema
@@ -2197,8 +2200,10 @@ if (process.env.BOOT_PROFILE === '1') {
 // 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
 const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
-const bootLoop = { at: Date.now(), safeUntil: 0 };
+const bootLoop = { at: Date.now(), safeUntil: 0, crashUntil: 0 };
 const bootSafeMode = () => Date.now() < bootLoop.safeUntil;
+// 🧯 16 Dec — 3+ starts of the SAME build in 30 min (a real crash loop, not a run of deploys); see boot-runs.js
+const bootCrashLoop = () => Date.now() < bootLoop.crashUntil;
 const memTimer = setInterval(() => {
   const mb = rssMB(), heap = heapMB();
   if (mb > memGuard.peakMB) memGuard.peakMB = mb;
@@ -6511,7 +6516,7 @@ async function ledgerPackSaveOnly() {
 //    The vault records every change at the moment it is saved; on boot, any tracked value that differs from the vault is put
 //    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
 const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
-const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy', 'complaintMailLedger']);   // complaintMailLedger: an older vault copy must never roll back the sent record (it would re-send alerts)
+const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'bootRuns', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy', 'complaintMailLedger']);   // complaintMailLedger: an older vault copy must never roll back the sent record (it would re-send alerts)
 const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
 let cfgVaultTimer = null;
@@ -8965,7 +8970,20 @@ const FF_MIRROR_START_HEAP_MB = Number(process.env.FF_MIRROR_START_HEAP_MB) || M
 // 330 MB check kept the tick from running at all on a server that idles at 340–440 MB: no copy and no log line from
 // 10:44 AM on 16 Dec. So the tick takes the next free slot.
 const ffMirrorQueueGate = () => true;
-function ffMirrorCanStart() { return rssMB() < FF_MIRROR_START_RSS_MB && heapMB() < FF_MIRROR_START_HEAP_MB && process.uptime() > 600 && !bootSafeMode(); }
+// 🧯 16 Dec — the copy waited while the crash-loop breaker's safe mode was on, and that safe mode came from deploys
+// alone (11 before 12:30 PM IST), so after each deploy the copy waited 30 min, longer than the gap to the next deploy.
+// It now waits only for a real crash loop (same build, see boot-runs.js). The "copy waiting" line also said "memory"
+// whatever the reason (16 Dec: rss 345–374 MB, under the line, while the real reason was the 10-min start wait or safe
+// mode); it now names the real reason.
+function ffMirrorWaitReason() {
+  const up = process.uptime();
+  if (up <= 600) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
+  if (bootCrashLoop()) return { kind: 'crash', text: 'the server restarted 3+ times in 30 min with the same build (crash-loop guard, 20 min)' };
+  const rss = rssMB(), heap = heapMB();
+  if (rss >= FF_MIRROR_START_RSS_MB || heap >= FF_MIRROR_START_HEAP_MB) return { kind: 'memory', text: `memory rss ${rss} MB · heap ${heap} MB (starts below ${FF_MIRROR_START_RSS_MB} / ${FF_MIRROR_START_HEAP_MB} MB)` };
+  return null;
+}
+function ffMirrorCanStart() { return !ffMirrorWaitReason(); }
 function makeFfMirror(label) {
   let headers = 1;
   return createSheetMirror({
@@ -9022,7 +9040,7 @@ let ffMirrorBusy = false;
 // a 100+ MB read before it gave up) — a steady source of memory spikes. After a failure the next try now waits 1 h, then
 // 2 h, 4 h … up to 12 h; a new sheet version alone does not reset the wait, a successful copy does.
 const ffMirrorFail = new Map();   // label → { n, until }
-let ffMirrorSkipLogAt = 0;
+let ffMirrorSkipLogAt = 0, ffMirrorSkipLogKind = '';
 async function ffMirrorTick(reason) {
   if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
   ffMirrorBusy = true;
@@ -9031,8 +9049,9 @@ async function ffMirrorTick(reason) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
       if (m.current()) continue;
       const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
-      if (!ffMirrorCanStart()) {   // only when the server is calm; say so (at most once an hour) so a skipped retry is visible
-        if (Date.now() - ffMirrorSkipLogAt > 3600e3) { ffMirrorSkipLogAt = Date.now(); console.log(`⚡ ${label} copy waiting: memory rss ${rssMB()} MB · heap ${heapMB()} MB (starts below ${FF_MIRROR_START_RSS_MB} / ${FF_MIRROR_START_HEAP_MB} MB)`); }
+      const wait = ffMirrorWaitReason();
+      if (wait) {   // only when the server is calm; say why (when the reason changes, else at most once an hour) so a skipped retry is visible
+        if (wait.kind !== ffMirrorSkipLogKind || Date.now() - ffMirrorSkipLogAt > 3600e3) { ffMirrorSkipLogAt = Date.now(); ffMirrorSkipLogKind = wait.kind; console.log(`⚡ ${label} copy waiting: ${wait.text}`); }
         break;
       }
       const ok = await m.build(reason);
@@ -21502,6 +21521,10 @@ async function start() {
       const now = Date.now(), recent = (Array.isArray(db.settings.bootTimes) ? db.settings.bootTimes : []).filter((t) => now - t < 30 * 60e3);
       recent.push(now);
       if (recent.length >= 3) { bootLoop.safeUntil = now + 20 * 60e3; console.warn(`🧯 safe mode for 20 min: ${recent.length} starts in the last 30 min — optional warm-up jobs skipped`); }
+      // 🧯 16 Dec — also note the build of each start: deploys of new builds are not a crash loop (boot-runs.js)
+      const runs = recordStart(db.settings.bootRuns, now, BOOT_BUILD);
+      if (runs.sameBuild >= 3) { bootLoop.crashUntil = now + 20 * 60e3; console.warn(`🧯 crash loop: ${runs.sameBuild} starts of this build in the last 30 min — the EIR / StockDataa copies wait 20 min`); }
+      db.settings.bootRuns = runs.runs;
       db.settings.bootTimes = recent.slice(-6); persist('settings').catch(() => {});
     } catch { /* optional */ }
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));

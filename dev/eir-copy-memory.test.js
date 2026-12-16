@@ -47,7 +47,8 @@ test('server gates: start below 380 MB / heap 150 MB, stop only at the 400 MB tr
   assert.match(src, /colsPerRead: 1/);
   assert.doesNotMatch(src, /rssMB\(\) >= 320 \|\| process\.uptime\(\) < 600/);
   assert.doesNotMatch(src, /canBuild: \(\) => rssMB\(\) < 320/);
-  assert.match(src, /copy waiting: memory rss/);
+  assert.match(src, /text: `memory rss \$\{rss\} MB · heap \$\{heap\} MB/);
+  assert.match(src, /copy waiting: \$\{wait\.text\}/);
 });
 
 test('a copy lost to the Apps Script lock retries sooner and the read is repeated more times', () => {

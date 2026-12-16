@@ -41,6 +41,6 @@ test('server: copy ticks take the next free queue slot; the copy itself still ch
   const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(src, /bootQ\(100e3, 'ffMirror', \(\) => ffMirrorTick\('boot'\), \{ canRun: ffMirrorQueueGate \}\)/);
   assert.match(src, /bgQ\('ffMirror', \(\) => ffMirrorTick\('check'\)\.catch\(\(\) => \{\}\), \{ canRun: ffMirrorQueueGate \}\)/);
-  assert.match(src, /if \(!ffMirrorCanStart\(\)\) \{/);   // the tick still waits for 380 MB / heap 150 MB before copying
+  assert.match(src, /const wait = ffMirrorWaitReason\(\);\n      if \(wait\) \{/);   // the tick still waits for 380 MB / heap 150 MB before copying
   assert.match(src, /function bgQ\(name, fn, opts\)/);
 });
