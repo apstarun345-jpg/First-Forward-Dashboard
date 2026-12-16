@@ -2092,13 +2092,13 @@ const bootQueue = createBackgroundQueue({ canRun: () => {
 } });
 /** 🧯 v3.125.734 — periodic heavy work goes through the same one-at-a-time, memory-gated queue as the boot jobs
  *  (two big Google reads at once pushed the heap from ~120 to ~280 MB and the server restarted every few minutes). */
-function bgQ(name, fn) {
+function bgQ(name, fn, opts) {
   return bootQueue.enqueue(name, async () => {
     try { await fn(); }
     finally { try { if (heapMB() > 160 && gcSince() > 60e3) gcNow(`after ${name}`); } catch { /* optional */ } }
-  });
+  }, opts);
 }
-function bootQ(delay, name, fn) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn); }, delay); t.unref?.(); }
+function bootQ(delay, name, fn, opts) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn, opts); }, delay); t.unref?.(); }
 // 🔎 v3.125.710 — WHO uses the memory: open API requests + the running boot job + Google reads in flight, written to the log on every
 // memory warning and on every sudden heap jump (the crashes happened between two log lines, with no clue what was running).
 const ACTIVE_REQ = new Map(); let activeReqSeq = 0;
@@ -8960,6 +8960,11 @@ function ffShapesSave() { clearTimeout(ffShapesTimer); ffShapesTimer = setTimeou
 // which still leaves 70 MB below the 470 MB restart.
 const FF_MIRROR_START_RSS_MB = Number(process.env.FF_MIRROR_START_RSS_MB) || MEM_SOFT_MB - 20;
 const FF_MIRROR_START_HEAP_MB = Number(process.env.FF_MIRROR_START_HEAP_MB) || MEM_HEAP_SOFT_MB - 50;
+// 🧯 16 Dec — the queue slot for a copy tick. The tick checks memory itself (ffMirrorCanStart: below 380 MB / heap 150 MB)
+// before it copies anything; otherwise it only logs "copy waiting" (at most once an hour) and returns. The queue's own
+// 330 MB check kept the tick from running at all on a server that idles at 340–440 MB: no copy and no log line from
+// 10:44 AM on 16 Dec. So the tick takes the next free slot.
+const ffMirrorQueueGate = () => true;
 function ffMirrorCanStart() { return rssMB() < FF_MIRROR_START_RSS_MB && heapMB() < FF_MIRROR_START_HEAP_MB && process.uptime() > 600 && !bootSafeMode(); }
 function makeFfMirror(label) {
   let headers = 1;
@@ -21554,8 +21559,8 @@ async function start() {
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
     setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
-    bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'));   // ⚡ FF instant copies (after the version check knows the sheet versions)
-    setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {})); }, 5 * 60e3).unref();
+    bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
+    setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();
     setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
