@@ -207,6 +207,8 @@ FF.pages = FF.pages || {};
     return list;
   }
 
+  // v3.125.914 — the old-report comparison lives here, not inside render(), so a data refresh / re-render keeps it
+  const CMP = { res: null, busy: null, scope: null, q: '', sug: false, view: 'tl', open: '' };
   async function render(root) {
     const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
     root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
@@ -592,7 +594,7 @@ FF.pages = FF.pages || {};
     // ---- compare with an old report ----
     // v3.125.912 — old report vs today's stock. Rule (asked by the admin): a tag that is in the old report but not in today's
     // stock = ISSUED. Nothing else is looked up. Scope: everyone, one TL or one agent (search box with a dropdown).
-    const C = { res: null, scope: null, q: '', sug: false, view: 'tl', open: '' };
+    const C = CMP;   // kept outside render(): the page re-renders on data refresh and must not lose the comparison
     const BL5 = BANDS.map((b) => b.l);
     const pc = (a, b) => (b ? `${Math.round((a * 100) / b)}%` : '—');
     const tlOfT = (t) => t.tl || '— no TL';
@@ -633,9 +635,9 @@ FF.pages = FF.pages || {};
       return `<div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Allocated</th><th class="r">Age in old report</th><th>Bucket</th><th>Status</th></tr></thead><tbody>${rows.map((t) => `<tr><td class="mono">${esc(t.bcShow || t.bc || '—')}</td><td class="mono">${esc(t.tag)}</td><td>${esc(t.cls || '—')}</td><td>${esc(prettyDate(t.date) || '—')}</td><td class="r">${t.age === null ? '—' : `${fmt(t.age)} days`}</td><td><b style="color:${BANDS[t.b].c}">${esc(BANDS[t.b].long)}</b></td><td><span class="ir-bdg" style="background:#2563eb">ISSUED</span></td></tr>`).join('')}</tbody></table></div>${list.length > max ? `<p class="ir-hint">First ${fmt(max)} shown · all ${fmt(list.length)} in the CSV</p>` : ''}`;
     }
     function drawCmp(res) {
-      const el = U.$('#ir-cmp', root); if (!el) return;
-      if (res && !res.busy && !res.err) { C.res = res; }
-      if (res === undefined) res = C.res;
+      const el = document.getElementById('ir-cmp') || U.$('#ir-cmp', root); if (!el) return;
+      if (res && !res.busy && !res.err) { C.res = res; C.busy = null; } else if (res) C.busy = res;
+      if (res === undefined) res = C.busy || C.res;
       const known = res && res.ids ? `<div class="ir-ok">✓ ${esc(res.ids.join(', ') || 'file')} · as on ${esc(prettyDate(res.asOn) || 'unknown')} · ${fmt(res.total)} tags</div>` : '';
       const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the old CSV / ZIP (this page's download or the IDFC EToll Tag Inventory Report). A tag that is in the old report but not in today's stock is counted as <b>Issued</b>. The file stays in your browser.</small></div>
         <label class="btn primary" for="ir-file">Upload old report</label><input type="file" id="ir-file" accept=".csv,.zip,.xlsx,text/csv,application/zip" multiple hidden></div>
