@@ -813,3 +813,7 @@ html[data-theme="dark"] .ix-av { background: #1e3a8a; color: #fff; }
 [data-theme="dark"] .ix-isum.tag, [data-theme="dark"] .ix-isum.mat, [data-theme="dark"] .ix-isum.bio, [data-theme="dark"] .ix-isec-h { background: rgba(148,163,184,.12); border-color: rgba(148,163,184,.25); }
 [data-theme="dark"] .ix-isec { border-color: rgba(148,163,184,.25); }
 [data-theme="dark"] .ix-isec-h b { color: var(--ink, #e2e8f0); }
+.ix-parcel { margin: 8px 0; border: 1px dashed var(--line, #cbd5e1); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ix-parcel > small { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #475569); }
+.ix-parcel > div { display: flex; justify-content: space-between; gap: 8px; }
+.ix-parcel > div.off { color: #92400e; font-size: 12px; }

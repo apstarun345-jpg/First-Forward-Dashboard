@@ -79,7 +79,7 @@ FF.pages = FF.pages || {};
     notifyCheck: { open: false, busy: false, data: null, err: '' },
     // 📥 requests table
     requests: [], requestsAt: 0, reqLoaded: false, reqError: '',
-    sel: new Set(), filter: { status: 'all', channel: 'both', q: '', fromDate: '', toDate: '', need: 'all' }, sortNeed: false, edit: null, limit: PAGE_ROWS, dview: [],
+    sel: new Set(), filter: { status: 'all', channel: 'both', q: '', fromDate: '', toDate: '', need: 'all', item: 'all' }, sortNeed: false, edit: null, limit: PAGE_ROWS, dview: [],
     // 📦 "sabhi agents ka stock" board — employee link par bhi (search + channel filter + paging)
     stockBoard: { q: '', channel: 'both', limit: 40 },
     needs: { channel: 'both', prio: ['High', 'Medium'], limit: 50, sel: [], rows: null, at: 0, loading: false, fetched: 0 },
@@ -4207,6 +4207,7 @@ body.colorful .tot b { color: var(--tone); }
       if (f.toDate) { const to = new Date(f.toDate + 'T23:59:59.999').getTime(); if (Number.isFinite(to) && at > to) return false; }
       const channel = f.channel || 'both';
       if (isAdmin() && channel !== 'both' && dr.agent.channel !== channel) return false;
+      if (isAdmin() && f.item && f.item !== 'all' && !hasItem(f.item, dr.req.itemName) && !(dr.req.itemReview && dr.req.itemReview[f.item === 'Matarial' ? 'mat' : f.item === 'Biomatric Device' ? 'bio' : 'x'])) return false;
       if (!q) return true;
       const r = dr.req, e = r.employee || {};
       const hay = norm([dr.agent.name, dr.agent.agentId, dr.agent.tl, e.name, e.office, r.byName, dr.contact.name, dr.contact.address, dr.contact.pincode, r.id, r.note, r.adminNote].join(' '));
@@ -5622,6 +5623,7 @@ body.colorful .tot b { color: var(--tone); }
           <label class="ix-f"><span>First barcode</span><input class="input mono" data-ix-f="firstBarcode" data-key="${k}" inputmode="numeric" maxlength="30" value="${esc(r.firstBarcode || '')}"></label>
           <label class="ix-f"><span>Last barcode</span><input class="input mono" data-ix-f="lastBarcode" data-key="${k}" inputmode="numeric" maxlength="30" value="${esc(r.lastBarcode || '')}"></label>
           ${bcNote}
+          ${im.mat || im.bio ? `<div class="ix-parcel"><small>📦 Parcel me jayega</small>${isTag && totSend ? `<div><span>🏷️ FASTag</span><b>${fmt(totSend)}</b></div>` : ''}${im.mat && im.mat.status === 'ok' ? im.mat.lines.filter((l) => l.send > 0).map((l) => `<div><span>📦 ${esc(l.name)}</span><b>${fmt(l.send)}</b></div>`).join('') : ''}${im.bio && im.bio.status === 'ok' && im.bio.send ? `<div><span>🖐️ ${esc(im.bio.devices.join(' / '))}</span><b>${fmt(im.bio.send)}</b></div>` : ''}${[im.mat && im.mat.status !== 'ok' ? `Material ${IX_ST[im.mat.status][0].toLowerCase()}` : '', im.bio && im.bio.status !== 'ok' ? `Biometric ${IX_ST[im.bio.status][0].toLowerCase()}` : ''].filter(Boolean).map((x) => `<div class="off"><span>${esc(x)}</span><b>—</b></div>`).join('')}</div>` : ''}
           <div class="ix-items" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name, r.itemName) ? 'on' : ''}"><input type="checkbox" data-ix-item="${esc(name)}" data-key="${k}" ${hasItem(name, r.itemName) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div>
         </div>
       </div>
@@ -5687,13 +5689,14 @@ body.colorful .tot b { color: var(--tone); }
       </div>
     </section>`;
   }
-  function ixFilterCount() { const f = state.filter; return (f.channel && f.channel !== 'both' ? 1 : 0) + (f.need && f.need !== 'all' ? 1 : 0) + (f.fromDate ? 1 : 0) + (f.toDate ? 1 : 0); }
+  function ixFilterCount() { const f = state.filter; return (f.item && f.item !== 'all' ? 1 : 0) + (f.channel && f.channel !== 'both' ? 1 : 0) + (f.need && f.need !== 'all' ? 1 : 0) + (f.fromDate ? 1 : 0) + (f.toDate ? 1 : 0); }
   function ixFiltersHtml(all) {
     const f = state.filter;
     const cc = { both: all.length, ff: 0, gv: 0 }; all.forEach((dr) => { cc[dr.agent.channel === 'gv' ? 'gv' : 'ff']++; });
     const nc = { all: all.length }; NEED_KEYS.forEach((key) => { nc[key] = 0; }); all.forEach((dr) => { nc[needOf(dr).key]++; });
     const chip = (attr, v, cur, label) => `<button type="button" class="chip ${cur === v ? 'on' : ''}" ${attr}="${v}">${label}</button>`;
     return `<div><b>Source</b>${chip('data-ix-ch', 'both', f.channel || 'both', `Both ${fmt(cc.both)}`)}${chip('data-ix-ch', 'ff', f.channel, `🟦 FF ${fmt(cc.ff)}`)}${chip('data-ix-ch', 'gv', f.channel, `🟩 GV ${fmt(cc.gv)}`)}</div>
+      <div><b>Items</b>${chip('data-ix-itemf', 'all', f.item || 'all', `All ${fmt(all.length)}`)}${ITEM_NAME_OPTIONS.map((nm) => chip('data-ix-itemf', nm, f.item, `${ITEM_ICON[nm]} ${esc(ITEM_LABEL[nm])} ${fmt(all.filter((dr) => hasItem(nm, dr.req.itemName)).length)}`)).join('')}</div>
       <div><b>Priority</b>${chip('data-ix-need', 'all', f.need || 'all', `All ${fmt(nc.all)}`)}${NEED_KEYS.map((key) => chip('data-ix-need', key, f.need, `${NEED[key].label} ${fmt(nc[key])}`)).join('')}<label class="ix-chk"><input type="checkbox" data-ix-sortneed ${state.sortNeed ? 'checked' : ''}> Priority first</label>${f.need && f.need !== 'all' ? `<label class="ix-chk"><input type="checkbox" data-ix-allreq ${IX.allRequests ? 'checked' : ''}> Har request alag dikhao</label>` : ''}</div>
       <div><b>Date</b><input class="input" type="date" data-ix-date="fromDate" value="${esc(f.fromDate || '')}" aria-label="From date"> – <input class="input" type="date" data-ix-date="toDate" value="${esc(f.toDate || '')}" aria-label="To date"><button type="button" class="btn small" data-ix-act="clearf">Clear filters</button></div>`;
   }
@@ -5995,13 +5998,15 @@ body.colorful .tot b { color: var(--tone); }
       if (tab) { state.filter.status = tab.dataset.ixTab; state.limit = Math.max(PAGE_ROWS, 60); IX.active = ''; ixPaint(true); return; }
       const ch = t.closest && t.closest('[data-ix-ch]');
       if (ch) { state.filter.channel = ch.dataset.ixCh; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      const itf = t.closest && t.closest('[data-ix-itemf]');
+      if (itf) { state.filter.item = itf.dataset.ixItemf; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
       const nd = t.closest && t.closest('[data-ix-need]');
       if (nd) { state.filter.need = nd.dataset.ixNeed; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
       const act = t.closest && t.closest('[data-ix-act]');
       if (act) {
         const a = act.dataset.ixAct;
         if (a === 'filters') { IX.showFilters = !IX.showFilters; const fl = root.querySelector('[data-ix-filters]'); fl.hidden = !IX.showFilters; if (IX.showFilters) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); act.setAttribute('aria-expanded', IX.showFilters); }
-        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', fromDate: '', toDate: '' }); ixPaint(); root.querySelector('[data-ix-filters]').innerHTML = ixFiltersHtml(displayRows(state.requests)); }
+        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', fromDate: '', toDate: '' }); ixPaint(); root.querySelector('[data-ix-filters]').innerHTML = ixFiltersHtml(displayRows(state.requests)); }
         else if (a === 'refresh') loadRequests(true).then(() => { ixPaint(); U.toast('↻ Requests refresh', 'ok'); });
         else if (a === 'more') { state.limit += 60; ixPaint(); }
         else if (a === 'csv') exportCsv();
