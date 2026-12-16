@@ -1752,6 +1752,19 @@
       say: clip(String(m.voice || `${noEmo(x.title)}.`), 220), q: link && link[0] === '#' ? link : '@notif', fast: true
     };
   }
+  // 🔔 v3.125.907 — stock out / EIR late / new agents in Sheet4: a list card from meta.alertCard + its own clear voice
+  function alertCardItem(x, link) {
+    const m = (x && x.meta) || {}, c = m.alertCard;
+    if (!c || !Array.isArray(c.rows) || !c.rows.length) return null;
+    const tones = new Set(['up', 'down', 'chip']);
+    const rows = c.rows.slice(0, 6).map((r) => ({ name: String(r.name || ''), sub: String(r.sub || ''), val: String(r.val || ''), tone: tones.has(r.tone) ? r.tone : 'chip' }));
+    return {
+      id: `n:${x.id}`, key: `notif:${x.id}`, grp: 'data-alert', mood: x.type === 'alert' ? 'alert' : 'excited', icon: emo(x.title) || '🔔',
+      title: clip(String(c.title || noEmo(x.title)), 46), head: clip(String(c.head || x.body || ''), 160),
+      view: 'list', rows, foot: `🔔 ${tm(x.createdAt)}`,
+      say: clip(String(m.voice || `${noEmo(x.title)}.`), 220), q: link && link[0] === '#' ? link : '@notif', fast: true
+    };
+  }
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
   let notifBusy = false;
   async function pollNotifs() {
@@ -1770,6 +1783,8 @@
         const link = x.meta && x.meta.link ? String(x.meta.link) : '';
         const arr = dataArrivalItem(x, link);   // 📥 v3.125.906 — new EIR / StockDataa / Tag Assignment data: one row per sheet + clear voice
         if (arr) return arr;
+        const card = alertCardItem(x, link);
+        if (card) return card;
         return {
           id: `n:${x.id}`, key: `notif:${x.id}`, mood: /delete|fail|error|alert|drop|girawat|⚠|❌|🚨/i.test(x.title + x.type) ? 'alert' : x.type === 'search' ? 'curious' : 'excited',
           icon: ic, title: clip(noEmo(x.title), 46) || 'New alert', head: clip(x.body || x.title, 160), view: 'text', foot: `🔔 ${tm(x.createdAt)}`,

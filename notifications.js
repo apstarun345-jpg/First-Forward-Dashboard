@@ -208,7 +208,7 @@ window.FF = window.FF || {};
   function detailHtml(item) {
     const m = item.meta || {};
     // Structured blocks (class-wise / channel-wise) generic key-value list se alag dikhte hain.
-    const STRUCTURED = new Set(['link', 'changes', 'classes', 'ffClasses', 'gvClasses', 'channels', 'snapshot', 'previous', 'delta', 'dataArrival', 'rows', 'voice']);
+    const STRUCTURED = new Set(['link', 'changes', 'classes', 'ffClasses', 'gvClasses', 'channels', 'snapshot', 'previous', 'delta', 'dataArrival', 'rows', 'voice', 'alertCard']);
     const rows = [];
     Object.entries(m).forEach(([k, v]) => {
       if (STRUCTURED.has(k)) return;
@@ -231,6 +231,10 @@ window.FF = window.FF || {};
     if (m.dataArrival && Array.isArray(m.rows) && m.rows.length) {
       const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');
       blocks.push(`<table class="kd-tbl" style="margin-top:4px"><thead><tr><th>Sheet</th><th>Change</th><th>Now</th></tr></thead><tbody>${m.rows.slice(0, 6).map((r) => `<tr><td>${U.esc(String(r.name || r.source || ''))}</td><td><b>${Number(r.delta) > 0 ? '+' : Number(r.delta) < 0 ? '−' : ''}${U.esc(fmt(Math.abs(Number(r.delta) || 0)))}</b>${r.sub ? `<br><small class="dim">${U.esc(String(r.sub))}</small>` : ''}</td><td>${U.esc(fmt(r.now))}</td></tr>`).join('')}</tbody></table>`);
+    }
+    // 🔔 v3.125.907 — stock out / EIR late / new agents: the same list the robot shows
+    if (m.alertCard && Array.isArray(m.alertCard.rows) && m.alertCard.rows.length) {
+      blocks.push(`<table class="kd-tbl" style="margin-top:4px"><tbody>${m.alertCard.rows.slice(0, 10).map((r) => `<tr><td>${U.esc(String(r.name || ''))}${r.sub ? `<br><small class="dim">${U.esc(String(r.sub))}</small>` : ''}</td><td><b>${U.esc(String(r.val || ''))}</b></td></tr>`).join('')}</tbody></table>`);
     }
     const chg = Array.isArray(m.changes) && m.changes.length
       ? `<table class="kd-tbl" style="margin-top:4px"><tbody>${m.changes.slice(0, 10).map((c) => `<tr><td>${U.esc(String(c.field || ''))}</td><td>${U.esc(fmtMeta(c.before))} → <b>${U.esc(fmtMeta(c.after))}</b></td></tr>`).join('')}</tbody></table>` : '';

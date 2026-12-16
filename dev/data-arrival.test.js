@@ -66,7 +66,7 @@ test('one check → one English notification with all sheets', () => {
 });
 
 test('server wiring — signature checks feed one alert, no rows kept', () => {
-  assert.match(srv, /import \{ describeArrival, arrivalNotification \} from '\.\/data-arrival\.js'/);
+  assert.match(srv, /import \{ describeArrival, arrivalNotification[^}]*\} from '\.\/data-arrival\.js'/);
   assert.match(srv, /dataArrival: 'admin'/);
   assert.match(srv, /const changed = \[\], arrivals = \[\];/);
   assert.match(srv, /describeArrival\(t\.label, prev\.sig, sig\)/);

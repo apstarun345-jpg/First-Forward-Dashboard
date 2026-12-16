@@ -26,7 +26,8 @@ import path from 'node:path';
 import { en } from './enText.js';
 import * as payoutCore from './payout-core.js';
 import { createGvTagApi } from './gv-tag-api.js';
-import { describeArrival, arrivalNotification } from './data-arrival.js';
+import { describeArrival, arrivalNotification, gvMasterArrival, tollArrival, tollClassCounts } from './data-arrival.js';
+import { stockOutRows, stockOutNotification, eirLateDay, eirLateNotification, newAgentIds, newAgentsNotification } from './data-alerts.js';
 import { createSheetMirror } from './sheet-mirror.js';
 import crypto from 'node:crypto';
 import inspector from 'node:inspector';
@@ -298,6 +299,9 @@ const DEFAULT_NOTIFICATION_ROUTES = Object.freeze({
   userLive: 'admin',     // 👁 v3.125.359 — user / employee link ke live search + click events
   entityUpdate: 'admin', // 🎯 v3.125.358 — Direct agents + TLs (GV/FF) ke har update (issuance / stock)
   dataArrival: 'admin', // 📥 v3.125.906 — new rows in EIR / StockDataa / Tag Assignment (app push + bell + site robot)
+  stockOut: 'admin',    // 📦 v3.125.907 — a direct agent / TL ran out of VC4 or of all stock
+  eirLate: 'admin',     // ⏰ v3.125.907 — no new EIR rows by 11 AM IST
+  newAgents: 'admin',   // 🆕 v3.125.907 — new agent IDs added to the Agent master (Sheet4)
   personalLink: 'admin' // 🔗 Personal link activity (login · search · page open) → admin
 });
 const NOTIFICATION_AUDIENCES = new Set(['admin', 'users', 'both', 'off']);
@@ -8121,6 +8125,14 @@ async function entityWatchTick(force = false) {
     //    the memory-guard restarts on 14 Dec at 5:38 AM and 6:52 AM IST both came right after one of these saves.
     if (entitySnapSame(prev, snap)) return { changed: 0, entities: ents.size, unchanged: true };
     db.notify.watch.entities = snap;
+    // 📦 v3.125.907 — stock-out: a direct agent / TL that had stock and now has no VC4 (or none at all) → one alert per tick
+    try {
+      if (prev && prev.e && prev.ym === ym) {
+        const meta = {}; ents.forEach((e, k) => { meta[k] = { name: e.name, ch: e.ch, kind: e.kind }; });
+        const so = stockOutNotification(stockOutRows(prev.e, snap.e, meta, { skipGv: gvSrcChanged }), Date.now());
+        if (so) recordNotification(so);
+      }
+    } catch (err) { console.warn('stock-out alert:', err && err.message); }
     if (!prev || !prev.e || prev.ym !== ym) { persist('notify').catch(() => {}); return { baseline: true, entities: ents.size }; }   // pehli baar / naya mahina: sirf base
     const fmt = (n) => Number(n).toLocaleString('en-IN');
     const out = [];
@@ -8673,6 +8685,7 @@ async function checkReports(force = false, selectedSources = null) {
         }
         reportWatcherState[source] = { ...reportWatcherState[source], checkedAt: new Date().toISOString(), error: '' };
         const delta = providerChanged ? null : snapshotDelta(previous, next);
+        if (source === 'gv' && !providerChanged) gvMasterArrivalTick(previous, currentSnapshot);
         if (delta && delta.changed) {
           const label = source === 'gv' ? 'GV Partner' : 'First Forward';
           // `delta.changed` is reached only after a valid same-day class/total change or a
@@ -9069,6 +9082,63 @@ function notifyDataArrival(rows) {
     return recordNotification(payload);
   } catch (err) { console.warn('data arrival alert:', err && err.message); return null; }
 }
+// 🟩 v3.125.907 — GV Master in the same alert. The report watcher reads today's GV total every minute; new tags are added
+// up here and told at most once per 30 min (feats().dataArrivalGvMinutes), so a busy day does not ring every minute.
+const gvArrival = { date: '', from: 0, to: 0, classes: null, sentAt: 0 };
+function gvMasterArrivalTick(prev, snap) {
+  try {
+    if (!snap || !snap.date) return null;
+    if (gvArrival.date !== snap.date) {
+      const base = prev && prev.date === snap.date ? Number(prev.total) || 0 : 0;
+      Object.assign(gvArrival, { date: snap.date, from: base, to: base });
+    }
+    gvArrival.to = Number(snap.total) || 0; gvArrival.classes = snap.classes || null;
+    if (gvArrival.to < gvArrival.from) gvArrival.from = gvArrival.to;   // a correction in the sheet, not new tags
+    const gapMin = Math.max(5, Number(feats().dataArrivalGvMinutes) || 30);
+    if (gvArrival.to <= gvArrival.from || Date.now() - gvArrival.sentAt < gapMin * 60e3) return null;
+    const row = gvMasterArrival(gvArrival);
+    gvArrival.from = gvArrival.to; gvArrival.sentAt = Date.now();
+    return notifyDataArrival([row]);
+  } catch { return null; }
+}
+const dataAlertState = () => { if (!db.settings.dataAlerts || typeof db.settings.dataAlerts !== 'object') db.settings.dataAlerts = {}; return db.settings.dataAlerts; };
+// ⏰ v3.125.907 — EIR late: after 11 AM IST (feats().eirLateHour) with no new EIR rows today → one alert that day.
+function eirLateMaybe() {
+  try {
+    const t = dailyTabs().find((x) => x.label === 'EIR');
+    const v = t && dailyVer.get(t.key);
+    if (!v) return null;
+    const st = dataAlertState();
+    const day = eirLateDay({ now: Date.now(), changedAt: v.changedAt, checkedAt: v.checkedAt, sentDay: st.eirLateDay || '', fromHour: Number(feats().eirLateHour) || 11 });
+    if (!day) return null;
+    st.eirLateDay = day; persist('settings').catch(() => {});
+    console.log(`⏰ EIR late: no new rows today (last new rows ${new Date(v.changedAt).toISOString()})`);
+    return recordNotification(eirLateNotification({ changedAt: v.changedAt, rows: v.rows, at: Date.now() }));
+  } catch (err) { console.warn('EIR late alert:', err && err.message); return null; }
+}
+// 🆕 v3.125.907 — new agent IDs in the Agent master (Sheet4), checked every 3 h. Known IDs are saved as packed hashes (~3 bytes each).
+let sheet4WatchAt = 0, sheet4WatchBusy = false;
+async function sheet4WatchMaybe(force = false) {
+  if (sheet4WatchBusy || (!force && Date.now() - sheet4WatchAt < 3 * 3600e3)) return null;
+  if (!force && rssMB() > MEM_HARD_MB - 60) return null;   // memory first; the next 10-min check tries again
+  sheet4WatchBusy = true; sheet4WatchAt = Date.now();
+  try {
+    const ar = (db.settings || {}).agentRegistry || {};
+    if (ar.enabled === false || !registryTabOk(ar)) return null;
+    const rows = await loadRegistryFull(false);
+    if (!Array.isArray(rows) || rows.length < 10) return null;   // an empty / broken read is never "all new"
+    const st = dataAlertState();
+    const r = newAgentIds(rows, st.agentIds || '');
+    const changed = r.packed !== st.agentIds;
+    st.agentIds = r.packed; st.agentIdsN = r.count; st.agentIdsAt = Date.now();
+    if (changed) persist('settings').catch(() => {});
+    if (r.baseline) { console.log(`🆕 Sheet4 watch: baseline ${r.count} agent IDs`); return null; }
+    if (!r.added.length) return null;
+    console.log(`🆕 Sheet4: ${r.added.length} new agent IDs`);
+    return recordNotification(newAgentsNotification(r.added, r.count, Date.now(), { isDirect: (x) => dispatchIsDirect({ agentId: x.newId || x.id, agentName: x.name, tlId: x.tlId, tlName: x.tlName }, 'ff', db.settings) }));
+  } catch (err) { console.warn('Sheet4 watch:', String((err && err.message) || err).slice(0, 160)); return null; }
+  finally { sheet4WatchBusy = false; }
+}
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
 function dailyTabs() {
   const s = db.settings || {};
@@ -9152,6 +9222,8 @@ async function checkDailyVersions(reason) {
       } catch { /* agli baar */ }
     }
     notifyDataArrival(arrivals);
+    eirLateMaybe();
+    setTimeout(() => { sheet4WatchMaybe().catch(() => {}); }, 60e3);
     if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR new data'), 30e3);
     if (changed.some((t) => t.label === 'EIR' || t.label === 'StockDataa')) setTimeout(() => { ffMirrorTick('new data').catch(() => {}); }, 5e3);
     if (changed.length) {
@@ -11939,9 +12011,14 @@ async function handleApi(req, res, url) {
     persist('settings').catch(() => {});
     const fmtN = (v) => Number(v).toLocaleString('en-IN');
     const dLabel = rd ? new Date(rd + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : 'latest';
+    // 🛣️ v3.125.907 — the import now comes as a "new data" alert (robot card + voice, Settings route "📥 New data arrived")
+    if (feats().dataArrival !== false && info.status === 'OK') {
+      notifyDataArrival([tollArrival(info, tollClassCounts(db.settings.tollDaily, rd))]);
+      return sendJson(res, 200, { ok: true });
+    }
     recordNotification({
       type: 'report', title: '🛣️ Toll Tags imported',
-      body: `${dLabel} report · ${fmtN(info.txns)} toll txns · ${fmtN(info.newTags)}new tags, ${fmtN(info.updatedTags)}old tags got toll · total in sheet ${fmtN(info.totalTags)} tags · ₹${fmtN(info.amount)}`,
+      body: `${dLabel} report · ${fmtN(info.txns)} toll txns · ${fmtN(info.newTags)} new tags, ${fmtN(info.updatedTags)} old tags got toll · total in sheet ${fmtN(info.totalTags)} tags · ₹${fmtN(info.amount)}`,
       target: 'admin', meta: { link: '#/home', source: 'toll-import' }
     });
     return sendJson(res, 200, { ok: true });
