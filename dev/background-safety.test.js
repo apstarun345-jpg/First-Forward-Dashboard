@@ -86,7 +86,7 @@ test('diagnostic history requests leave storage errors intact, use requested att
 
 test('server wiring keeps queue optional, awaits nested warmers and scopes history diagnostics', () => {
   const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(server, /bootQueue\.enqueue\(name, fn\)/);
+  assert.match(server, /bootQueue\.enqueue\(name, fn(, opts)?\)/);
   assert.match(server, /return profilePackNightly\(\)/);
   assert.match(server, /await waitForBackgroundJob\(fn/);
   assert.match(server, /attempts: 1, timeoutMs: 30000, diagnostic: true/);
