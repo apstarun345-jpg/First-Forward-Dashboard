@@ -86,8 +86,9 @@ export function arrivalNotification(rows, at = Date.now()) {
   const list = (Array.isArray(rows) ? rows : []).filter(Boolean);
   if (!list.length) return null;
   const names = list.map((r) => r.name);
+  const unitOf = (r) => r.unit || (r.source === 'EIR' ? 'rows' : 'tags');
   const lead = list.length === 1
-    ? (list[0].delta > 0 ? `${list[0].name}: ${signed(list[0].delta)} ${list[0].source === 'EIR' ? 'rows' : 'tags'}` : `${list[0].name} updated`)
+    ? (list[0].delta > 0 ? `${list[0].name}: ${signed(list[0].delta)} ${unitOf(list[0])}` : `${list[0].name} updated`)
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   const title = `📥 New data · ${lead}`.slice(0, 110);
   const body = list.map((r) => r.text).join('\n');
@@ -103,7 +104,57 @@ export function arrivalNotification(rows, at = Date.now()) {
       dataArrival: true,
       link: list[0].link,
       voice,
-      rows: list.map((r) => ({ source: r.source, name: r.name, delta: r.delta, now: r.now, kind: r.kind, sub: r.sub, link: r.link }))
+      rows: list.map((r) => ({ source: r.source, name: r.name, delta: r.delta, now: r.now, kind: r.kind, sub: r.sub, link: r.link, ...(r.unit ? { unit: r.unit } : {}) }))
     }
+  };
+}
+
+/** 🟩 GV Master: tags issued today since the last alert → a row for the same "new data" alert.
+ *  `from` / `to` are today's GV Master totals (the report watcher already reads them every minute; no extra read). */
+export function gvMasterArrival({ date = '', from = 0, to = 0, classes = null } = {}) {
+  const a = Math.max(0, Number(from) || 0), b = Math.max(0, Number(to) || 0), delta = b - a;
+  if (!date || !(delta > 0)) return null;
+  const c = classes && typeof classes === 'object' ? classes : {};
+  const v4 = Number(c.VC4) || 0, v20 = Number(c.VC20) || 0;
+  const mix = (v4 || v20) ? ` · VC4 ${fmtIn(v4)} · VC20 ${fmtIn(v20)}` : '';
+  return {
+    source: 'GV Master', name: 'GV Master', unit: 'tags', delta, was: a, now: b, kind: 'new', link: '#/tagIssued',
+    text: `GV Master: ${fmtIn(delta)} new tags issued (today ${fmtIn(b)}${mix})`,
+    voice: `${fmtIn(delta)} new GV tags were issued. Today's GV total is ${fmtIn(b)}.`,
+    sub: `today ${fmtIn(b)} tags${mix}`
+  };
+}
+
+const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-12-15" → "15 Dec 2026" ('' when not a date). */
+export function dayLabel(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  return m ? `${Number(m[3])} ${MON3[Number(m[2]) - 1] || ''} ${m[1]}` : '';
+}
+/** VC4 / VC20 toll counts of one report date from the "Toll Debit Daily" tab the Apps Script pushes ({ header, rows }). */
+export function tollClassCounts(tollDaily, reportDate) {
+  try {
+    const h = (tollDaily && tollDaily.header) || [], rows = (tollDaily && tollDaily.rows) || [];
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(reportDate || ''));
+    if (!m || !h.length) return null;
+    const want = `${m[3]}-${MON3[Number(m[2]) - 1]}-${m[1]}`.toUpperCase();
+    const row = rows.find((r) => String(r && r[0] || '').trim().toUpperCase() === want);
+    if (!row) return null;
+    const at = (name) => { const i = h.findIndex((x) => String(x || '').trim().toUpperCase() === name); return i >= 0 ? Number(row[i]) || 0 : 0; };
+    return { vc4: at('VC4 TXN'), vc20: at('VC20 TXN') };
+  } catch { return null; }
+}
+/** 🛣️ EToll toll debit report imported (webhook from TOLL_TAGS_IMPORT.gs) → a row for the same "new data" alert. */
+export function tollArrival(info, cls = null) {
+  if (!info || typeof info !== 'object') return null;
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+  const txns = n(info.txns), amount = n(info.amount), newTags = n(info.newTags), updated = n(info.updatedTags), total = n(info.totalTags);
+  const day = dayLabel(info.reportDate) || 'latest';
+  const mix = cls && (cls.vc4 || cls.vc20) ? ` · VC4 ${fmtIn(cls.vc4)} · VC20 ${fmtIn(cls.vc20)}` : '';
+  return {
+    source: 'Toll Debit', name: 'Toll Debit', unit: 'txns', delta: txns, was: 0, now: total, kind: 'new', link: '#/tollDebit',
+    text: `Toll Debit: ${day} report imported · ${fmtIn(txns)} toll txns · ₹${fmtIn(amount)}${mix} · ${fmtIn(newTags)} new tags, ${fmtIn(updated)} known tags with toll (sheet now ${fmtIn(total)} tags)`,
+    voice: `The toll debit report for ${day} has been imported: ${fmtIn(txns)} toll transactions worth ${fmtIn(amount)} rupees.`,
+    sub: `${day} · ₹${fmtIn(amount)}${mix}`
   };
 }
