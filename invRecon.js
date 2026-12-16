@@ -595,7 +595,7 @@ FF.pages = FF.pages || {};
       const known = res && res.ids ? `<div class="ir-ok">✓ ${esc(res.ids.join(', ') || 'file')} · as on ${esc(prettyDate(res.asOn) || 'unknown')} · ${fmt(res.total)} tags</div>` : '';
       const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the CSV / ZIP you gave an agent or TL earlier. We show what is still in stock, what left, and why. The file stays in your browser.</small></div>
         <label class="btn primary" for="ir-file">Upload old report</label><input type="file" id="ir-file" accept=".csv,.zip,.xlsx,text/csv,application/zip" multiple hidden></div>
-        <div class="ir-up"><label class="ir-drop" id="ir-drop" for="ir-file"><span>⬆</span><b>Drop the old report here</b><small>CSV, or a ZIP of CSVs · the Report ID is read from the file</small>${known}</label>
+        <div class="ir-up"><label class="ir-drop" id="ir-drop" for="ir-file"><span>⬆</span><b>Drop the old report here</b><small>CSV, or a ZIP of CSVs · the Report ID is read from the file · the IDFC EToll Tag Inventory Report works too</small>${known}</label>
           <div class="ir-where"><b>Where will you see the result?</b><ol><li><b>Result cards</b> and the <b>agent-wise table</b> open right below, on this page.</li><li><b>Tags that left stock</b> — a CSV with tag, barcode, agent, status now and issue date.</li><li><b>Agent comparison</b> — a CSV with old / still / left / issued for every agent.</li></ol></div></div>`;
       if (!res) { el.innerHTML = head; return; }
       if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
@@ -629,6 +629,28 @@ FF.pages = FF.pages || {};
           const rows = parseCsv(sh.text); if (rows.length < 2) continue;
           const h = rows[0].map((x) => x.trim().toLowerCase()), ix = (n) => h.indexOf(n);
           const iTag = ix('tag id'), iBand = ix('age bucket'), iAs = ix('as on'), iRid = ix('report id'), iCh = ix('channel'), iAg = ix('agent'), iAid = ix('agent id'), iTl = ix('tl'), iBc = ix('barcode');
+          // v3.125.911 — the raw EToll "Tag Inventory Report" from IDFC (TAG_ID, BARCODE, AGENT_ID, AGENT_ALLOCATED_AT …) works too:
+          // only tags allocated to an agent are compared; the as-on date comes from the file name (…_2026-12-16_0900.csv) or the newest allocation.
+          const jTag = ix('tag_id'), jAid = ix('agent_id'), jAt = ix('agent_allocated_at');
+          if (iTag < 0 && jTag >= 0 && jAid >= 0) {
+            const fn = String(sh.name || '').match(/(\d{4}-\d{2}-\d{2})_\d{4}/);
+            const dOf = (s) => { const m = String(s || '').match(/(\d{2})-(\d{2})-(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+            const jBc = ix('barcode'), jAg = ix('agent_name'), look = lookup();
+            let asRaw = fn ? fn[1] : '';
+            if (!asRaw) for (let k = 1; k < rows.length; k++) { const d = dOf(rows[k][jAt]); if (d > asRaw) asRaw = d; }
+            const asMs = Date.parse(asRaw + 'T00:00:00');
+            for (let k = 1; k < rows.length; k++) {
+              const r = rows[k]; const tag = (r[jTag] || '').trim(), aid = (r[jAid] || '').trim(); if (!tag || !aid) continue;
+              const d = dOf(r[jAt]); const age = d && Number.isFinite(asMs) ? Math.max(0, Math.round((asMs - Date.parse(d + 'T00:00:00')) / 864e5)) : null;
+              const bi = bandOfAge(age); if (bi < 0) continue;
+              const name = (r[jAg] || '').trim(), e = look.get(entKey('ff', aid, name));
+              chs.add('ff'); if (bi < minBand) minBand = bi;
+              old.set('ff|' + tag, { b: bi, name, id: aid, tl: (e && e.tl) || '', bc: jBc >= 0 ? String(r[jBc] || '').replace(/\D/g, '') : '' });
+            }
+            if (asRaw && (!asOn || asRaw < asOn)) asOn = asRaw;
+            ids.add(String(sh.name || 'EToll report').replace(/^.*[\\/]/, ''));
+            continue;
+          }
           if (iTag < 0 || iBand < 0) continue;
           for (let k = 1; k < rows.length; k++) {
             const r = rows[k]; const tag = (r[iTag] || '').trim(); if (!tag) continue;
@@ -641,7 +663,7 @@ FF.pages = FF.pages || {};
             old.set(ch + '|' + tag, { b: bi, name: r[iAg] || '', id: r[iAid] || '', tl: r[iTl] || '', bc: iBc >= 0 ? String(r[iBc] || '').replace(/\D/g, '') : '' });
           }
         }
-        if (!old.size) throw new Error('No tag-wise rows found. Use a CSV or ZIP downloaded from this page with "Tag-wise list" ticked.');
+        if (!old.size) throw new Error('No tag-wise rows found. Use a CSV or ZIP downloaded from this page with "Tag-wise list" ticked, or the IDFC EToll Tag Inventory Report.');
         drawCmp({ busy: 'Checking today\'s stock…' });
         const now = new Map();
         for (const ch of chs) for (const r of await fetchTags(ch, [Math.max(0, minBand), 1, 2, 3, 4].filter((v, i, a) => a.indexOf(v) === i), '')) now.set(ch + '|' + r.tagId, { b: bandOfAge(r.age), date: r.date, agent: r.agent, agentId: r.agentId });
