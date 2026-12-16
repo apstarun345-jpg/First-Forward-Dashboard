@@ -130,3 +130,44 @@
 /* v3.125.873 — Excel only: the file type is a fixed badge, "BEST" tag on the recommended pack */
 .ir-fmt > span.on { font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; background: #0b1d4a; color: #fff; }
 .ir-new.ir-best { background: #fff1e0; color: #9a3412; }
+
+/* v3.125.912 — old report comparison: old → still → issued, TL / agent search, issued ageing */
+.ir-cmp .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ir-cbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0 4px; }
+.ir-cbar .ir-sp { flex: 1; }
+.ir-cq { position: relative; flex: 0 1 420px; min-width: 220px; }
+.ir-cq input { width: 100%; box-sizing: border-box; height: 40px; }
+.ir-csug { position: absolute; top: 44px; left: 0; right: 0; z-index: 20; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(11, 29, 74, .16); padding: 6px; display: flex; flex-direction: column; max-height: 360px; overflow: auto; }
+.ir-csug small { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 10px 2px; }
+.ir-csug button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+.ir-csug button:hover, .ir-csug button:focus-visible { background: color-mix(in srgb, #2563eb 10%, var(--card)); }
+.ir-csug button span { color: var(--muted); font-size: 12px; text-align: right; }
+.ir-chip { display: inline-flex; align-items: center; gap: 8px; background: #0b1d4a; color: #fff; border-radius: 999px; padding: 5px 6px 5px 14px; font-size: 13px; font-weight: 700; }
+.ir-chip button { border: 0; width: 26px; height: 26px; border-radius: 50%; background: #2a3b70; color: #fff; cursor: pointer; }
+.ir-flow { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; background: var(--card); }
+.ir-fbar { display: flex; height: 32px; border-radius: 8px; overflow: hidden; font-size: 12px; font-weight: 800; color: #fff; }
+.ir-fbar span { display: flex; align-items: center; justify-content: center; min-width: 90px; padding: 0 8px; white-space: nowrap; }
+.ir-flow small { color: var(--muted); font-size: 12.5px; }
+.ir-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 900px) { .ir-two { grid-template-columns: 1fr; } }
+.ir-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); min-width: 0; margin-bottom: 12px; }
+.ir-two .ir-box { margin-bottom: 0; }
+.ir-box h4 { margin: 2px 0 8px; } .ir-box h4 small { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 6px; }
+.ir-bh { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ir-seg { display: inline-flex; gap: 3px; background: color-mix(in srgb, var(--ink) 5%, var(--card)); border-radius: 9px; padding: 3px; }
+.ir-seg button { border: 0; background: transparent; border-radius: 7px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.ir-seg button.on { background: #0b1d4a; color: #fff; }
+.ir-ct { min-width: 640px; font-variant-numeric: tabular-nums; }
+.ir-ct td.r, .ir-ct th.r { text-align: right; }
+.ir-ct tr.g th { font-size: 10.5px; padding: 6px 8px; }
+.ir-ct td small { display: block; font-size: 11px; color: var(--muted); }
+.ir-ct tfoot td { font-weight: 800; border-top: 1.5px solid var(--ink); padding: 10px 8px; }
+.ir-ct tr.on td { background: color-mix(in srgb, #2563eb 6%, var(--card)); }
+.ir-ct tr.ir-sub > td { background: color-mix(in srgb, var(--ink) 3%, var(--card)); padding: 8px; }
+.ir-gn { color: #16a34a; font-weight: 700; } .ir-bl { color: #2563eb; font-weight: 800; } .ir-z { color: var(--muted); }
+.ir-ct .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.ir-lnk { all: unset; cursor: pointer; font-weight: 800; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ir-ib { display: grid; grid-template-columns: 52px minmax(0, 1fr) 54px 40px; gap: 8px; align-items: center; font-size: 12.5px; margin: 7px 0; }
+.ir-ib i { display: block; height: 14px; background: color-mix(in srgb, var(--ink) 7%, var(--card)); border-radius: 7px; overflow: hidden; }
+.ir-ib i span { display: block; height: 100%; }
+.ir-ib b:nth-of-type(2) { text-align: right; } .ir-ib small { color: var(--muted); text-align: right; }

@@ -590,33 +590,96 @@ FF.pages = FF.pages || {};
     }
 
     // ---- compare with an old report ----
+    // v3.125.912 — old report vs today's stock. Rule (asked by the admin): a tag that is in the old report but not in today's
+    // stock = ISSUED. Nothing else is looked up. Scope: everyone, one TL or one agent (search box with a dropdown).
+    const C = { res: null, scope: null, q: '', sug: false, view: 'tl', open: '' };
+    const BL5 = BANDS.map((b) => b.l);
+    const pc = (a, b) => (b ? `${Math.round((a * 100) / b)}%` : '—');
+    const tlOfT = (t) => t.tl || '— no TL';
+    const agKey = (t) => `${t.ch}|${t.id}|${norm(t.name)}`;
+    function cmpScoped() {
+      const r = C.res; if (!r) return [];
+      if (!C.scope) return r.tags;
+      return C.scope.kind === 'tl' ? r.tags.filter((t) => norm(tlOfT(t)) === C.scope.key) : r.tags.filter((t) => agKey(t) === C.scope.key);
+    }
+    function cmpAgg(list) {
+      const a = { old: 0, still: 0, iss: 0, by: BANDS.map(() => ({ old: 0, still: 0, iss: 0, aged: 0 })) };
+      for (const t of list) { a.old++; const b = a.by[t.b]; b.old++; if (t.iss) { a.iss++; b.iss++; } else { a.still++; b.still++; if (t.nb > t.b) b.aged++; } }
+      return a;
+    }
+    function cmpGroups(list, keyOf, labelOf) {
+      const m = new Map();
+      for (const t of list) { const k = keyOf(t); let g = m.get(k); if (!g) { g = { k, t, list: [] }; m.set(k, g); } g.list.push(t); }
+      return [...m.values()].map((g) => ({ k: g.k, label: labelOf(g.t), first: g.t, agents: new Set(g.list.map(agKey)).size, ...cmpAgg(g.list), tags: g.list })).sort((x, y) => y.iss - x.iss || y.old - x.old);
+    }
+    function cmpSugHtml() {
+      const r = C.res, v = norm(C.q); if (!r || !C.sug || v.length < 2) return '';
+      const tls = [...new Set(r.tags.map(tlOfT))].filter((x) => norm(x).includes(v)).slice(0, 6);
+      const ags = new Map(); for (const t of r.tags) { if (ags.size >= 8) break; const k = agKey(t); if (!ags.has(k) && (norm(t.name).includes(v) || String(t.id).includes(C.q.trim()))) ags.set(k, t); }
+      if (!tls.length && !ags.size) return '<div class="ir-csug"><small>Kuch nahi mila</small></div>';
+      return `<div class="ir-csug" role="listbox">${tls.length ? `<small>TL</small>${tls.map((x) => `<button type="button" role="option" data-cs="tl" data-k="${esc(norm(x))}" data-l="${esc(x)}"><b>${esc(x)}</b><span>TL</span></button>`).join('')}` : ''}${ags.size ? `<small>Agent</small>${[...ags.entries()].map(([k, t]) => `<button type="button" role="option" data-cs="ag" data-k="${esc(k)}" data-l="${esc(t.name)}"><b>${esc(t.name)}</b><span>${esc(t.id)} · TL ${esc(tlOfT(t))}</span></button>`).join('')}` : ''}</div>`;
+    }
+    function cmpAgentRows(groups, withTags) {
+      return groups.map((g) => {
+        const open = withTags && C.open === g.k;
+        const iss = g.tags.filter((t) => t.iss);
+        const ib = BANDS.map((b) => iss.filter((t) => t.b === b.i).length);
+        return `<tr${open ? ' class="on"' : ''}><td><b>${esc(g.first.name)}</b><small>${esc(g.first.id)}${C.scope && C.scope.kind === 'tl' ? '' : ` · TL ${esc(tlOfT(g.first))}`}</small></td><td class="r">${fmt(g.old)}</td><td class="r ir-gn">${fmt(g.still)}</td><td class="r ir-bl">${fmt(g.iss)}</td><td class="r">${pc(g.iss, g.old)}</td>${ib.map((n, i) => `<td class="r"${n ? ` style="color:${BANDS[i].c};font-weight:800"` : ' class="r ir-z"'}>${fmt(n)}</td>`).join('')}<td class="r">${g.iss ? `<button type="button" class="btn small" data-copen="${esc(g.k)}">${open ? 'Hide ▴' : 'Tags ▾'}</button>` : ''}</td></tr>
+          ${open ? `<tr class="ir-sub"><td colspan="12">${cmpTagTable(iss, 300)}</td></tr>` : ''}`;
+      }).join('');
+    }
+    function cmpTagTable(list, max) {
+      const rows = list.slice().sort((a, b) => b.b - a.b || (a.date < b.date ? -1 : 1)).slice(0, max);
+      return `<div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr><th>Barcode</th><th>Tag ID</th><th>Class</th><th>Allocated</th><th class="r">Age in old report</th><th>Bucket</th><th>Status</th></tr></thead><tbody>${rows.map((t) => `<tr><td class="mono">${esc(t.bcShow || t.bc || '—')}</td><td class="mono">${esc(t.tag)}</td><td>${esc(t.cls || '—')}</td><td>${esc(prettyDate(t.date) || '—')}</td><td class="r">${t.age === null ? '—' : `${fmt(t.age)} days`}</td><td><b style="color:${BANDS[t.b].c}">${esc(BANDS[t.b].long)}</b></td><td><span class="ir-bdg" style="background:#2563eb">ISSUED</span></td></tr>`).join('')}</tbody></table></div>${list.length > max ? `<p class="ir-hint">Pehle ${fmt(max)} dikhaye · sab ${fmt(list.length)} CSV me</p>` : ''}`;
+    }
     function drawCmp(res) {
       const el = U.$('#ir-cmp', root); if (!el) return;
+      if (res && !res.busy && !res.err) { C.res = res; }
+      if (res === undefined) res = C.res;
       const known = res && res.ids ? `<div class="ir-ok">✓ ${esc(res.ids.join(', ') || 'file')} · as on ${esc(prettyDate(res.asOn) || 'unknown')} · ${fmt(res.total)} tags</div>` : '';
-      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the CSV / ZIP you gave an agent or TL earlier. We show what is still in stock, what left, and why. The file stays in your browser.</small></div>
+      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the old CSV / ZIP (this page's download or the IDFC EToll Tag Inventory Report). A tag that is in the old report but not in today's stock is counted as <b>Issued</b>. The file stays in your browser.</small></div>
         <label class="btn primary" for="ir-file">Upload old report</label><input type="file" id="ir-file" accept=".csv,.zip,.xlsx,text/csv,application/zip" multiple hidden></div>
         <div class="ir-up"><label class="ir-drop" id="ir-drop" for="ir-file"><span>⬆</span><b>Drop the old report here</b><small>CSV, or a ZIP of CSVs · the Report ID is read from the file · the IDFC EToll Tag Inventory Report works too</small>${known}</label>
-          <div class="ir-where"><b>Where will you see the result?</b><ol><li><b>Result cards</b> and the <b>agent-wise table</b> open right below, on this page.</li><li><b>Tags that left stock</b> — a CSV with tag, barcode, agent, status now and issue date.</li><li><b>Agent comparison</b> — a CSV with old / still / left / issued for every agent.</li></ol></div></div>`;
+          <div class="ir-where"><b>What you get</b><ol><li><b>Old → still → issued</b> cards, age-wise table, TL-wise and agent-wise tables right below.</li><li>Search a <b>TL or agent</b> to see only them — agent-wise, with how old the issued tags were.</li><li><b>Issued tags · CSV</b> — every barcode from the old report that is not in stock today, with agent, TL, class, allocation date and age.</li></ol></div></div>`;
       if (!res) { el.innerHTML = head; return; }
       if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
       if (res.err) { el.innerHTML = head + `<div class="ir-pad ir-err">${esc(res.err)}</div>`; return; }
-      const pct = (n) => (res.total ? Math.round((n * 100) / res.total) : 0);
-      const card = (l, v, s, col) => `<div class="ir-rc" style="--c:${col}"><small>${l}</small><b>${fmt(v)}</b><em>${s}</em></div>`;
-      const cards = card('In old report', res.total, `tags in ${esc(res.ids[0] || 'file')}`, '#0b1d4a') + card('Still in stock', res.still, `${pct(res.still)}% still with the agent`, '#16a34a') + card('Left stock', res.left, `${pct(res.left)}% not in stock today`, '#ea580c') + card('Of which Issued', res.iss, res.issAfter ? `${fmt(res.issAfter)} after the report date` : 'issued to customers', '#2563eb') + card('New since report', res.fresh || 0, 'allocated after that date', '#0d9488');
-      const rows = BANDS.slice(1).map((b) => { const x = res.by[b.i]; return `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r">${fmt(x.still)}</td><td class="r ir-iss">${fmt(x.iss)}</td><td class="r ir-bad">${fmt(x.left - x.iss)}</td><td class="r">${fmt(x.out)}</td><td class="r">${fmt(x.inn)}</td><td class="r"><b>${fmt(x.now)}</b></td></tr>`; }).join('');
-      const agents = res.agents.slice(0, 25).map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.id)}</small></td><td>${esc(a.tl || '—')}</td><td class="r">${fmt(a.old)}</td><td class="r" style="color:#16a34a;font-weight:700">${fmt(a.still)}</td><td class="r" style="color:#ea580c;font-weight:700">${fmt(a.left)}</td><td class="r" style="color:#2563eb;font-weight:700">${fmt(a.iss)}</td></tr>`).join('');
-      const badge = (s) => { const t = String(s || ''); const k = /issued/i.test(t) ? ['ISSUED', '#2563eb'] : /not in|not found/i.test(t) ? ['NOT FOUND', '#dc2626'] : ['MOVED', '#ea580c']; return `<span class="ir-bdg" style="background:${k[1]}">${k[0]}</span>`; };
-      const prev = (res.leftRows || []).slice(0, 8).map((r) => `<tr><td><b>${esc(r[4])}</b></td><td>${esc(r[5])}</td><td>${esc(r[2])}</td><td>${esc(r[7] || '')}</td><td>${esc(r[8] || '—')}</td><td>${badge(r[7])}</td></tr>`).join('');
-      el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} compared with stock on ${esc(prettyDate(S.today))}</h4>
-        <div class="ir-rcs">${cards}</div>
-        <p class="ir-sum">${fmt(res.still)} still in stock + ${fmt(res.iss)} issued${res.pend ? ` + ${fmt(res.pend)} being confirmed` : ''} + ${fmt(res.other)} left without an issue record (returned / moved / transferred) = <b>${fmt(res.total)}</b>, the same total as the old report.</p>
-        <div class="ir-cb"><button type="button" class="btn warn" data-cmpcsv="left">⬇ Tags that left stock · CSV (${fmt(res.left)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent comparison · CSV</button></div>
-        ${res.agents.length ? `<h4>Agents with tags that left stock (top ${Math.min(25, res.agents.length)})</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Agent</th><th>TL</th><th class="r">In old</th><th class="r">Still</th><th class="r">Left</th><th class="r">Issued</th></tr></thead><tbody>${agents}</tbody></table></div>` : ''}
-        ${prev ? `<h4>Tags that left stock (preview)</h4><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Tag ID</th><th>Barcode</th><th>Agent</th><th>Status now</th><th>Issue date</th><th></th></tr></thead><tbody>${prev}</tbody></table></div><p class="ir-hint">… ${fmt(res.left)} tags in the CSV · Status now = Issued / Moved to another agent / Not in StockDataa</p>` : ''}
-        <details class="ir-det"><summary>Age bucket movement (why the 6 m+ count grows)</summary><div class="ir-scroll"><table class="ir-t"><thead><tr><th>Age bucket</th><th class="r">In old report</th><th class="r">Still in stock</th><th class="r">Issued since</th><th class="r">Other left</th><th class="r">Aged into an older bucket</th><th class="r">Came in from a younger bucket</th><th class="r">Now (same agents)</th></tr></thead><tbody>${rows}</tbody></table></div><p class="ir-hint">Now = still in stock − aged out + aged in${res.fresh ? ' + new allocations (they land in &lt; 1 month)' : ''}.</p></details></div>`;
-      el._res = res;
+      const list = cmpScoped(), A = cmpAgg(list), sc = C.scope;
+      const fresh = !sc ? res.fresh : sc.kind === 'tl' ? (res.freshByTl.get(sc.key) || 0) : (res.freshByAg.get(sc.key) || 0);
+      const card = (l, v, s, col) => `<div class="ir-rc" style="--c:${col}"><small>${l}</small><b>${v}</b><em>${s}</em></div>`;
+      const cards = card('In old report', fmt(A.old), `${esc(prettyDate(res.asOn))}`, '#0b1d4a') + card('Still in stock', fmt(A.still), `${pc(A.still, A.old)} abhi bhi agent ke paas`, '#16a34a') + card('Issued', fmt(A.iss), `${pc(A.iss, A.old)} · old me the, aaj stock me nahi`, '#2563eb') + card('New since report', fmt(fresh), 'report ke baad allocate', '#0d9488');
+      const w = (n) => (A.old ? Math.max(n ? 4 : 0, (n * 100) / A.old) : 0);
+      const flow = `<div class="ir-flow"><b>Old report me ${fmt(A.old)} tags the — aaj unka kya hua</b><div class="ir-fbar"><span style="flex:${w(A.still)};background:#16a34a">Still ${fmt(A.still)}</span><span style="flex:${w(A.iss)};background:#2563eb">Issued ${fmt(A.iss)}</span></div><small>${fmt(A.still)} abhi bhi stock me + ${fmt(A.iss)} issued (old me the, aaj stock me nahi) = <b>${fmt(A.old)}</b>${fresh ? ` · ${fmt(fresh)} naye tags report ke baad aaye (alag)` : ''}</small></div>`;
+      const ageRows = BANDS.map((b) => { const x = A.by[b.i]; return x.old ? `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r ir-gn">${fmt(x.still)}</td><td class="r ir-bl">${fmt(x.iss)}</td><td class="r">${pc(x.iss, x.old)}</td><td class="r">${fmt(x.aged)}</td></tr>` : ''; }).join('');
+      const ageT = `<div class="ir-box"><h4>Age-wise · kitne purane tag bache, kitne issue hue <small>age = old report ki date par</small></h4><div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr><th>Age in old report</th><th class="r">In old</th><th class="r">Still</th><th class="r">Issued</th><th class="r">% issued</th><th class="r">Still, aged into older bucket</th></tr></thead><tbody>${ageRows}</tbody><tfoot><tr><td>Total</td><td class="r">${fmt(A.old)}</td><td class="r">${fmt(A.still)}</td><td class="r">${fmt(A.iss)}</td><td class="r">${pc(A.iss, A.old)}</td><td class="r">${fmt(A.by.reduce((s, x) => s + x.aged, 0))}</td></tr></tfoot></table></div></div>`;
+      const mx = Math.max(1, ...A.by.map((x) => x.iss));
+      const bars = `<div class="ir-box"><h4>Issued tags kitne purane the <small>${fmt(A.iss)} issued</small></h4>${BANDS.map((b) => `<div class="ir-ib"><b style="color:${b.c}">${esc(b.l)}</b><i><span style="width:${(A.by[b.i].iss * 100) / mx}%;background:${b.c}"></span></i><b>${fmt(A.by[b.i].iss)}</b><small>${pc(A.by[b.i].iss, A.iss)}</small></div>`).join('')}</div>`;
+      const ibHead = `<th class="r">% issued</th>${BL5.map((l) => `<th class="r">${esc(l)}</th>`).join('')}`;
+      let table = '';
+      if (!sc && C.view === 'tl') {
+        const tls = cmpGroups(list, (t) => norm(tlOfT(t)), tlOfT);
+        table = `<div class="ir-box"><div class="ir-bh"><h4>TL-wise <small>TL par click → uske agents, issued tags ki age ke saath</small></h4><span class="ir-seg"><button type="button" class="on" data-cview="tl">TL</button><button type="button" data-cview="agent">Agent</button></span></div>
+          <div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr class="g"><th></th><th class="r" colspan="4">Count</th><th class="r" colspan="6">Issued · age in old report</th></tr><tr><th>TL</th><th class="r">Agents</th><th class="r">In old</th><th class="r">Still</th><th class="r">Issued</th>${ibHead}</tr></thead><tbody>
+          ${tls.map((g) => `<tr><td><button type="button" class="ir-lnk" data-cs="tl" data-k="${esc(g.k)}" data-l="${esc(g.label)}">${esc(g.label)}</button></td><td class="r">${fmt(g.agents)}</td><td class="r">${fmt(g.old)}</td><td class="r ir-gn">${fmt(g.still)}</td><td class="r ir-bl">${fmt(g.iss)}</td><td class="r">${pc(g.iss, g.old)}</td>${g.by.map((x, i) => `<td class="r"${x.iss ? ` style="color:${BANDS[i].c};font-weight:800"` : ' class="r ir-z"'}>${fmt(x.iss)}</td>`).join('')}</tr>`).join('')}
+          </tbody></table></div></div>`;
+      } else {
+        const ags = cmpGroups(list, agKey, (t) => t.name);
+        const many = !sc && ags.length > 150;
+        if (sc && sc.kind === 'ag' && !C.open && ags[0]) C.open = ags[0].k;
+        table = `<div class="ir-box"><div class="ir-bh"><h4>${sc ? `Agent-wise · ${esc(sc.label)}` : 'Agent-wise'} <small>kiske kitne purane tag issue hue · "Tags ▾" = issued barcodes</small></h4>${sc ? '' : '<span class="ir-seg"><button type="button" data-cview="tl">TL</button><button type="button" class="on" data-cview="agent">Agent</button></span>'}</div>
+          <div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr class="g"><th></th><th class="r" colspan="3">Count</th><th class="r" colspan="6">Issued · age in old report</th><th></th></tr><tr><th>Agent</th><th class="r">In old</th><th class="r">Still</th><th class="r">Issued</th>${ibHead}<th></th></tr></thead><tbody>
+          ${cmpAgentRows(many ? ags.slice(0, 150) : ags, true)}</tbody><tfoot><tr><td>Total${many ? ` (${fmt(ags.length)} agents · top 150 shown)` : ` · ${fmt(ags.length)} agents`}</td><td class="r">${fmt(A.old)}</td><td class="r">${fmt(A.still)}</td><td class="r">${fmt(A.iss)}</td><td class="r">${pc(A.iss, A.old)}</td>${A.by.map((x) => `<td class="r">${fmt(x.iss)}</td>`).join('')}<td></td></tr></tfoot></table></div></div>`;
+      }
+      const issN = list.filter((t) => t.iss).length;
+      el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} → stock on ${esc(prettyDate(S.today))}</h4>
+        <div class="ir-cbar"><div class="ir-cq"><label class="sr-only" for="ir-cq">Search TL or agent in this report</label><input id="ir-cq" class="input" autocomplete="off" placeholder="Search TL or agent in this report" value="${esc(C.q)}">${cmpSugHtml()}</div>
+          ${sc ? `<span class="ir-chip">${sc.kind === 'tl' ? 'TL' : 'Agent'} · ${esc(sc.label)}<button type="button" data-cclear aria-label="Clear">✕</button></span>` : ''}<span class="ir-sp"></span>
+          <button type="button" class="btn primary" data-cmpcsv="iss" ${issN ? '' : 'disabled'}>⬇ Issued tags · CSV (${fmt(issN)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise · CSV</button></div>
+        <div class="ir-rcs">${cards}</div>${flow}
+        <div class="ir-two">${ageT}${bars}</div>${table}</div>`;
     }
     async function compareFiles(files) {
+      C.scope = null; C.q = ''; C.open = ''; C.view = 'tl';
       drawCmp({ busy: 'Reading the old report…' });
       try {
         const sheets = [];
@@ -624,18 +687,18 @@ FF.pages = FF.pages || {};
           if (/\.zip$/i.test(f.name)) (await readZip(f)).forEach((x) => sheets.push(x)); else if (/\.xlsx$/i.test(f.name)) (await xlsxToCsv(new Uint8Array(await f.arrayBuffer()), f.name)).forEach((x) => sheets.push(x)); else sheets.push({ name: f.name, text: await f.text() });
         }
         const old = new Map(), ids = new Set(); let asOn = '', minBand = 4;
-        const chs = new Set();
+        const chs = new Set(), look = lookup();
+        const dOf = (s) => { const m = String(s || '').match(/(\d{2})-(\d{2})-(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`; const n = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})/); return n ? n[0] : ''; };
         for (const sh of sheets) {
           const rows = parseCsv(sh.text); if (rows.length < 2) continue;
           const h = rows[0].map((x) => x.trim().toLowerCase()), ix = (n) => h.indexOf(n);
-          const iTag = ix('tag id'), iBand = ix('age bucket'), iAs = ix('as on'), iRid = ix('report id'), iCh = ix('channel'), iAg = ix('agent'), iAid = ix('agent id'), iTl = ix('tl'), iBc = ix('barcode');
-          // v3.125.911 — the raw EToll "Tag Inventory Report" from IDFC (TAG_ID, BARCODE, AGENT_ID, AGENT_ALLOCATED_AT …) works too:
-          // only tags allocated to an agent are compared; the as-on date comes from the file name (…_2026-12-16_0900.csv) or the newest allocation.
+          const iTag = ix('tag id'), iBand = ix('age bucket'), iAs = ix('as on'), iRid = ix('report id'), iCh = ix('channel'), iAg = ix('agent'), iAid = ix('agent id'), iTl = ix('tl'), iBc = ix('barcode'), iCls = ix('class'), iDt = ix('allocated date'), iAge = ix('age on as-on date (days)');
+          // the raw EToll "Tag Inventory Report" from IDFC (TAG_ID, BARCODE, AGENT_ID, AGENT_ALLOCATED_AT …): only tags allocated to an agent;
+          // the as-on date comes from the file name (…_2026-12-16_0900.csv) or the newest allocation.
           const jTag = ix('tag_id'), jAid = ix('agent_id'), jAt = ix('agent_allocated_at');
           if (iTag < 0 && jTag >= 0 && jAid >= 0) {
             const fn = String(sh.name || '').match(/(\d{4}-\d{2}-\d{2})_\d{4}/);
-            const dOf = (s) => { const m = String(s || '').match(/(\d{2})-(\d{2})-(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
-            const jBc = ix('barcode'), jAg = ix('agent_name'), look = lookup();
+            const jBc = ix('barcode'), jAg = ix('agent_name'), jCls = ix('tag_class');
             let asRaw = fn ? fn[1] : '';
             if (!asRaw) for (let k = 1; k < rows.length; k++) { const d = dOf(rows[k][jAt]); if (d > asRaw) asRaw = d; }
             const asMs = Date.parse(asRaw + 'T00:00:00');
@@ -643,9 +706,9 @@ FF.pages = FF.pages || {};
               const r = rows[k]; const tag = (r[jTag] || '').trim(), aid = (r[jAid] || '').trim(); if (!tag || !aid) continue;
               const d = dOf(r[jAt]); const age = d && Number.isFinite(asMs) ? Math.max(0, Math.round((asMs - Date.parse(d + 'T00:00:00')) / 864e5)) : null;
               const bi = bandOfAge(age); if (bi < 0) continue;
-              const name = (r[jAg] || '').trim(), e = look.get(entKey('ff', aid, name));
+              const name = (r[jAg] || '').trim(), e = look.get(entKey('ff', aid, name)), c = jCls >= 0 ? String(r[jCls] || '').trim() : '';
               chs.add('ff'); if (bi < minBand) minBand = bi;
-              old.set('ff|' + tag, { b: bi, name, id: aid, tl: (e && e.tl) || '', bc: jBc >= 0 ? String(r[jBc] || '').replace(/\D/g, '') : '' });
+              old.set('ff|' + tag, { ch: 'ff', tag, b: bi, age, date: d, cls: c ? (/^\d+$/.test(c) ? `VC${c}` : c) : '', name, id: aid, tl: (e && e.tl) || '', bcShow: jBc >= 0 ? String(r[jBc] || '').trim() : '', bc: jBc >= 0 ? String(r[jBc] || '').replace(/\D/g, '') : '' });
             }
             if (asRaw && (!asOn || asRaw < asOn)) asOn = asRaw;
             ids.add(String(sh.name || 'EToll report').replace(/^.*[\\/]/, ''));
@@ -660,42 +723,37 @@ FF.pages = FF.pages || {};
             chs.add(ch); if (bi < minBand) minBand = bi;
             if (iAs >= 0 && r[iAs] && (!asOn || r[iAs] < asOn)) asOn = r[iAs];
             if (iRid >= 0 && r[iRid]) ids.add(r[iRid]);
-            old.set(ch + '|' + tag, { b: bi, name: r[iAg] || '', id: r[iAid] || '', tl: r[iTl] || '', bc: iBc >= 0 ? String(r[iBc] || '').replace(/\D/g, '') : '' });
+            const ag = iAge >= 0 && r[iAge] !== '' ? Number(r[iAge]) : null;
+            old.set(ch + '|' + tag, { ch, tag, b: bi, age: Number.isFinite(ag) ? ag : null, date: iDt >= 0 ? dOf(r[iDt]) : '', cls: iCls >= 0 ? r[iCls] || '' : '', name: r[iAg] || '', id: r[iAid] || '', tl: r[iTl] || '', bcShow: iBc >= 0 ? String(r[iBc] || '').trim() : '', bc: iBc >= 0 ? String(r[iBc] || '').replace(/\D/g, '') : '' });
           }
         }
         if (!old.size) throw new Error('No tag-wise rows found. Use a CSV or ZIP downloaded from this page with "Tag-wise list" ticked, or the IDFC EToll Tag Inventory Report.');
         drawCmp({ busy: 'Checking today\'s stock…' });
         const now = new Map();
-        for (const ch of chs) for (const r of await fetchTags(ch, [Math.max(0, minBand), 1, 2, 3, 4].filter((v, i, a) => a.indexOf(v) === i), '')) now.set(ch + '|' + r.tagId, { b: bandOfAge(r.age), date: r.date, agent: r.agent, agentId: r.agentId });
-        const by = BANDS.map(() => ({ old: 0, still: 0, left: 0, iss: 0, out: 0, inn: 0, now: 0 })), ag = new Map(); let still = 0, left = 0, fresh = 0;
-        const leftList = [];
-        old.forEach((o, k) => {
-          by[o.b].old++;
-          const key = o.id + '|' + o.name; let a = ag.get(key); if (!a) { a = { name: o.name, id: o.id, tl: o.tl, old: 0, still: 0, left: 0, iss: 0 }; ag.set(key, a); }
-          a.old++;
-          const n = now.get(k);
-          if (n) { still++; by[o.b].still++; a.still++; if (n.b > o.b) { by[o.b].out++; by[n.b].inn++; } by[n.b].now++; }
-          else { left++; by[o.b].left++; a.left++; leftList.push({ k, o, a }); }
+        for (const ch of chs) for (const r of await fetchTags(ch, [0, 1, 2, 3, 4], '')) now.set(ch + '|' + r.tagId, { b: bandOfAge(r.age), date: r.date, agent: r.agent, agentId: r.agentId });
+        const tags = [];
+        old.forEach((o, k) => { const n = now.get(k); o.iss = !n; o.nb = n ? n.b : o.b; tags.push(o); });
+        // new since the report: today's tags of the same agents, allocated after the report date
+        const agOf = new Map(tags.map((t) => [`${t.ch}|${t.id}|${norm(t.name)}`, t]));
+        let fresh = 0; const freshByTl = new Map(), freshByAg = new Map();
+        now.forEach((n, k) => {
+          if (old.has(k) || !asOn || !(n.date > asOn)) return;
+          const ak = `${k.split('|')[0]}|${n.agentId}|${norm(n.agent)}`, t = agOf.get(ak); if (!t) return;
+          fresh++; freshByAg.set(ak, (freshByAg.get(ak) || 0) + 1); const tk = norm(tlOfT(t)); freshByTl.set(tk, (freshByTl.get(tk) || 0) + 1);
         });
-        // which of the tags that left stock were ISSUED? (saved Issued register — no new Google query)
-        drawCmp({ busy: `Checking ${fmt(left)} tags that left stock…` });
-        const reg = { found: {}, pending: new Set() };
-        const bcs = leftList.map((x) => x.o.bc).filter(Boolean);
-        for (let i = 0; i < bcs.length; i += 20000) {
-          const out = await FF.auth.api('/api/inv-recon/issued', 'POST', { barcodes: bcs.slice(i, i + 20000) });
-          Object.assign(reg.found, (out && out.found) || {}); ((out && out.pending) || []).forEach((x) => reg.pending.add(x));
-        }
-        let iss = 0, issAfter = 0, pend = 0, other = 0;
-        const leftRows = leftList.map(({ k, o, a }) => {
-          const g = reg.found[o.bc]; let status = 'Left stock — not found as issued (returned / moved / transferred)';
-          if (g) { status = 'Issued'; iss++; a.iss++; by[o.b].iss++; if (!asOn || g.d > asOn) issAfter++; }
-          else if (o.bc && reg.pending.has(o.bc)) { status = 'Left stock — issue being confirmed'; pend++; } else other++;
-          return [k.split('|')[0].toUpperCase(), o.tl, o.name, o.id, k.split('|').slice(1).join('|'), o.bc, BANDS[o.b].long, status, g ? g.d : '', g ? g.a : '', g ? g.tl : '', g ? g.s : ''];
-        });
-        const ids2 = new Set([...ag.keys()]);
-        now.forEach((n, k) => { if (!old.has(k) && ids2.has(n.agentId + '|' + n.agent) && asOn && n.date > asOn) fresh++; });
-        drawCmp({ ids: [...ids], asOn, total: old.size, still, left, iss, issAfter, pend, other, fresh, by, agents: [...ag.values()].filter((a) => a.left > 0).sort((a, b) => b.left - a.left), leftRows, all: [...ag.values()] });
+        drawCmp({ ids: [...ids], asOn, total: old.size, tags, fresh, freshByTl, freshByAg });
       } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
+    }
+    function cmpCsv(kind) {
+      const r = C.res; if (!r) return;
+      const list = cmpScoped(), tag = C.scope ? `-${norm(C.scope.label).replace(/[^a-z0-9]+/g, '-')}` : '';
+      if (kind === 'iss') {
+        U.downloadCsv(`issued-tags${tag}-${r.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Barcode', 'Class', 'Allocated date', 'Age on old report date (days)', 'Age bucket in old report', 'Old report date', 'Checked on', 'Status'],
+          list.filter((t) => t.iss).sort((a, b) => tlOfT(a).localeCompare(tlOfT(b)) || a.name.localeCompare(b.name) || b.b - a.b).map((t) => [t.ch.toUpperCase(), t.tl, t.name, t.id, t.tag, t.bcShow || t.bc, t.cls, t.date, t.age === null ? '' : t.age, BANDS[t.b].long, r.asOn, S.today, 'Issued (in old report, not in stock today)']));
+      } else {
+        U.downloadCsv(`agent-wise${tag}-${r.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'In old report', 'Still in stock', 'Issued', '% issued', ...BANDS.map((b) => `Issued · ${b.long}`)],
+          cmpGroups(list, agKey, (t) => t.name).map((g) => [g.first.ch.toUpperCase(), g.first.tl, g.first.name, g.first.id, g.old, g.still, g.iss, g.old ? Math.round((g.iss * 1000) / g.old) / 10 : 0, ...g.by.map((x) => x.iss)]));
+      }
     }
 
     // ---- events ----
@@ -729,12 +787,12 @@ FF.pages = FF.pages || {};
         try { await (S.view === 'tl' ? download(ents().filter((x) => !x.direct && x.ch === e.ch && norm(x.tl || x.name) === norm(e.tl))) : download([e])); } finally { U.setButtonBusy(b, false); }
         return;
       }
-      if ((b = q('[data-cmpcsv]'))) {
-        const res = U.$('#ir-cmp', root)._res; if (!res) return;
-        if (b.dataset.cmpcsv === 'left') U.downloadCsv(`tags-left-stock-${res.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Barcode', 'Age bucket in old report', 'Status now', 'Issue date', 'Issued by agent', 'Issued under TL', 'Issued channel'], res.leftRows);
-        else U.downloadCsv(`agent-comparison-${res.asOn || 'old'}-to-${S.today}.csv`, ['Agent', 'Agent ID', 'TL', 'In old report', 'Still in stock', 'Left stock', 'Of which issued'], res.all.map((a) => [a.name, a.id, a.tl, a.old, a.still, a.left, a.iss]));
-        return;
-      }
+      if ((b = q('[data-cmpcsv]'))) { cmpCsv(b.dataset.cmpcsv); return; }
+      if ((b = q('[data-cs]'))) { C.scope = { kind: b.dataset.cs, key: b.dataset.k, label: b.dataset.l }; C.q = ''; C.sug = false; C.open = ''; drawCmp(); U.$('#ir-cmp', root).scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      if (q('[data-cclear]')) { C.scope = null; C.open = ''; drawCmp(); return; }
+      if ((b = q('[data-cview]'))) { C.view = b.dataset.cview; C.open = ''; drawCmp(); return; }
+      if ((b = q('[data-copen]'))) { C.open = C.open === b.dataset.copen ? '' : b.dataset.copen; drawCmp(); return; }
+      if (C.sug && !q('.ir-cq')) { C.sug = false; drawCmp(); }
       if (q('[data-ir-retry]')) load(true);
     });
     root.addEventListener('change', (ev) => {
@@ -752,6 +810,12 @@ FF.pages = FF.pages || {};
     root.addEventListener('dragleave', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (d) d.classList.remove('on'); });
     root.addEventListener('drop', (ev) => { const d = ev.target.closest && ev.target.closest('#ir-drop'); if (!d) return; ev.preventDefault(); d.classList.remove('on'); const fl = [...((ev.dataTransfer && ev.dataTransfer.files) || [])]; if (fl.length) compareFiles(fl); });
     let qt = 0;
+    let cqT = 0;
+    root.addEventListener('input', (ev) => {
+      if (ev.target.id !== 'ir-cq') return;
+      clearTimeout(cqT); const v = ev.target.value;
+      cqT = setTimeout(() => { C.q = v; C.sug = true; drawCmp(); const i = U.$('#ir-cq', root); if (i) { i.focus(); try { i.setSelectionRange(v.length, v.length); } catch { /* ignore */ } } }, 180);
+    });
     root.addEventListener('input', (ev) => {
       if (ev.target.id !== 'ir-q') return;
       clearTimeout(qt); const v = ev.target.value; warmTags();
