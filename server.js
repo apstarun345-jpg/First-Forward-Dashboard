@@ -30,6 +30,7 @@ import { createGvTagApi } from './gv-tag-api.js';
 import { describeArrival, arrivalNotification, gvMasterArrival, tollArrival, tollClassCounts } from './data-arrival.js';
 import { stockOutRows, stockOutNotification, eirLateDay, eirLateNotification, newAgentIds, newAgentsNotification } from './data-alerts.js';
 import { createSheetMirror } from './sheet-mirror.js';
+import { packCopy, unpackCopy } from './mirror-snapshot.js';
 import crypto from 'node:crypto';
 import inspector from 'node:inspector';
 import { fileURLToPath } from 'node:url';
@@ -190,7 +191,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'boot-runs.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -2014,6 +2015,7 @@ function softTrim(opts) {
     try { if (typeof plGvMemoInflight !== 'undefined' && plGvMemoInflight.clear) plGvMemoInflight.clear(); } catch { /* ignore */ }
     try { if (typeof comboSplitMemo !== 'undefined' && comboSplitMemo.clear) comboSplitMemo.clear(); } catch { /* ignore */ }
     try { if (rssMB() >= MEM_CACHE_TRIM_MB && typeof FF_MIRRORS !== 'undefined') Object.values(FF_MIRRORS).forEach((m) => m.drop('memory high')); } catch { /* ignore */ }
+    try { if (typeof ffCopySnap !== 'undefined') for (const k of Object.values(ffCopySnap)) k.triedSig = ''; } catch { /* ignore */ }   // a dropped copy can come back from the saved one
     try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ }
     return true;
   }
@@ -9041,13 +9043,56 @@ let ffMirrorBusy = false;
 // 2 h, 4 h … up to 12 h; a new sheet version alone does not reset the wait, a successful copy does.
 const ffMirrorFail = new Map();   // label → { n, until }
 let ffMirrorSkipLogAt = 0, ffMirrorSkipLogKind = '';
+// 💾 16 Dec — SAVED COPIES: a copy lived only in memory, so every restart or deploy threw it away (16 Dec: 13 deploys and
+// restarts; the EIR copy takes ~19 min to build), and the copies were almost never ready. A finished copy is now saved to
+// the Google Sheet storage (packed small, see mirror-snapshot.js) and put back after a restart in seconds, but only when
+// the sheet version (row-count signature) is still the saved one; a changed sheet builds a fresh copy as before.
+// Both steps run only when memory is calm (below 360 MB / heap 150 MB, like the EIR raw snapshot) and stop if it rises.
+const FF_COPY_SNAP_TAB = { EIR: 'CACHE_FFCOPY_EIR', StockDataa: 'CACHE_FFCOPY_STOCK' };
+const FF_COPY_SNAP_RSS_MB = 360;
+const ffCopySnap = Object.fromEntries(Object.keys(FF_COPY_SNAP_TAB).map((k) => [k, { savedKey: '', savedAt: 0, restoredAt: 0, triedSig: '', loadFails: 0, err: '' }]));
+const ffCopyCalm = () => rssMB() < FF_COPY_SNAP_RSS_MB && heapMB() < FF_MIRROR_START_HEAP_MB;
+async function ffCopySave(label) {
+  const m = FF_MIRRORS[label], st = ffCopySnap[label], tab = FF_COPY_SNAP_TAB[label];
+  if (!m || !st || !tab || !sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  const copy = m.snapshot(); if (!copy) return false;
+  const key = `${copy.sig}|${copy.at}`; if (st.savedKey === key) return false;
+  if (process.uptime() < 600 || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
+  const t = ffTabOf(label); if (!t) return false;
+  const p = await packCopy(copy, { goOn: () => rssMB() < MEM_SOFT_MB });
+  if (!p.ok) { st.err = `not saved: ${p.why}`; if (/too large/.test(p.why)) st.savedKey = key; console.log(`💾 ${label} copy ${st.err}`); return false; }
+  const ok = await durSave(tab, 'ffcopy', { ...p.obj, target: { id: t.id, tab: t.tab } }, { at: Date.now(), sig: copy.sig, rows: copy.n });
+  if (ok) { st.savedKey = key; st.savedAt = Date.now(); st.triedSig = copy.sig; st.loadFails = 0; st.err = ''; console.log(`💾 ${label} copy saved to the Google Sheet: ${copy.n} rows · ${Object.keys(copy.cols).length} columns · ${Math.round(p.bytes / 1048576 * 10) / 10} MB`); }
+  else { st.err = `save failed: ${profilePack.err || ''}`.slice(0, 160); console.warn(`💾 ${label} copy ${st.err}`); }
+  return ok;
+}
+async function ffCopyRestore(label) {
+  const m = FF_MIRRORS[label], st = ffCopySnap[label], tab = FF_COPY_SNAP_TAB[label];
+  if (!m || !st || !tab || m.current()) return false;
+  const t = ffTabOf(label), sig = t ? dailySig(t.key) : '';
+  if (!sig || st.triedSig === sig || st.loadFails >= 3) return false;   // version unknown yet, or this version was already tried
+  if (bootCrashLoop() || !ffCopyCalm()) return false;   // try on a later tick
+  const r = await durLoad(tab, 'ffcopy');
+  if (!r || !r.obj) { st.loadFails++; st.err = 'no saved copy yet'; return false; }   // none saved yet (or the read failed): at most 3 tries
+  st.triedSig = sig;
+  const tg = r.obj.target || {};
+  if (tg.id !== t.id || tg.tab !== t.tab) { st.err = 'saved copy is of another sheet'; return false; }
+  if (r.obj.sig !== sig) { st.err = 'saved copy is of an older sheet version'; console.log(`💾 ${label} saved copy not used: the sheet changed since it was saved`); return false; }
+  try {
+    const copy = await unpackCopy(r.obj, { goOn: () => rssMB() < MEM_SOFT_MB });
+    const ok = m.restore(copy, 'saved copy after restart');
+    if (ok) { st.restoredAt = Date.now(); st.savedKey = `${copy.sig}|${copy.at}`; st.err = ''; }
+    return ok;
+  } catch (err) { st.err = `saved copy not used: ${String((err && err.message) || err).slice(0, 120)}`; console.warn(`💾 ${label} ${st.err}`); if (/memory high/.test(st.err)) st.triedSig = ''; return false; }
+}
 async function ffMirrorTick(reason) {
   if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
   ffMirrorBusy = true;
   try {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
-      if (m.current()) continue;
+      if (m.current()) { await ffCopySave(label).catch(() => false); continue; }
+      if (await ffCopyRestore(label).catch(() => false)) { ffMirrorFail.delete(label); continue; }
       const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
       const wait = ffMirrorWaitReason();
       if (wait) {   // only when the server is calm; say why (when the reason changes, else at most once an hour) so a skipped retry is visible
@@ -9055,7 +9100,7 @@ async function ffMirrorTick(reason) {
         break;
       }
       const ok = await m.build(reason);
-      if (ok) ffMirrorFail.delete(label);
+      if (ok) { ffMirrorFail.delete(label); await ffCopySave(label).catch(() => false); }
       else if (/busy, retry/i.test(String(m.status().error || ''))) {
         // 15 Dec: the first copy after the memory fix lost to the Apps Script lock (a save was running), not to memory.
         // That says nothing about memory, so try again in 10 min instead of waiting an hour or more.
@@ -10499,7 +10544,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status() }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
