@@ -208,7 +208,7 @@ FF.pages = FF.pages || {};
   }
 
   // v3.125.914 — the old-report comparison lives here, not inside render(), so a data refresh / re-render keeps it
-  const CMP = { res: null, busy: null, scope: null, q: '', sug: false, view: 'tl', open: '' };
+  const CMP = { res: null, busy: null, bk: [true, true, true, true, true], scope: null, q: '', sug: false, view: 'tl', open: '' };
   async function render(root) {
     const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
     root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
@@ -601,8 +601,9 @@ FF.pages = FF.pages || {};
     const agKey = (t) => `${t.ch}|${t.id}|${norm(t.name)}`;
     function cmpScoped() {
       const r = C.res; if (!r) return [];
-      if (!C.scope) return r.tags;
-      return C.scope.kind === 'tl' ? r.tags.filter((t) => norm(tlOfT(t)) === C.scope.key) : r.tags.filter((t) => agKey(t) === C.scope.key);
+      const all = C.bk.every(Boolean), base = all ? r.tags : r.tags.filter((t) => C.bk[t.b]);
+      if (!C.scope) return base;
+      return C.scope.kind === 'tl' ? base.filter((t) => norm(tlOfT(t)) === C.scope.key) : base.filter((t) => agKey(t) === C.scope.key);
     }
     function cmpAgg(list) {
       const a = { old: 0, still: 0, iss: 0, by: BANDS.map(() => ({ old: 0, still: 0, iss: 0, aged: 0 })) };
@@ -673,15 +674,15 @@ FF.pages = FF.pages || {};
           ${cmpAgentRows(many ? ags.slice(0, 150) : ags, true)}</tbody><tfoot><tr><td>Total${many ? ` (${fmt(ags.length)} agents · top 150 shown)` : ` · ${fmt(ags.length)} agents`}</td><td class="r">${fmt(A.old)}</td><td class="r">${fmt(A.still)}</td><td class="r">${fmt(A.iss)}</td><td class="r">${pc(A.iss, A.old)}</td>${A.by.map((x) => `<td class="r">${fmt(x.iss)}</td>`).join('')}<td></td></tr></tfoot></table></div></div>`;
       }
       const issN = list.filter((t) => t.iss).length;
-      el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} → stock on ${esc(prettyDate(S.today))}</h4>
+      el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} → stock on ${esc(prettyDate(S.today))}${C.bk.every(Boolean) ? '' : ` · <span class="ir-cnote">age filter: ${BANDS.filter((b) => C.bk[b.i]).map((b) => esc(b.long)).join(', ')}</span>`}</h4>
         <div class="ir-cbar"><div class="ir-cq"><label class="sr-only" for="ir-cq">Search TL or agent in this report</label><input id="ir-cq" class="input" autocomplete="off" placeholder="Search TL or agent in this report" value="${esc(C.q)}">${cmpSugHtml()}</div>
-          ${sc ? `<span class="ir-cchip">${sc.kind === 'tl' ? 'TL' : 'Agent'} · ${esc(sc.label)}<button type="button" data-cclear aria-label="Clear">✕</button></span>` : ''}<span class="ir-sp"></span>
+          ${sc ? `<span class="ir-cchip">${sc.kind === 'tl' ? 'TL' : 'Agent'} · ${esc(sc.label)}<button type="button" data-cclear aria-label="Clear">✕</button></span>` : ''}<span class="ir-cage" role="group" aria-label="Tag age in old report"><b>Age</b><button type="button" class="ir-cak${C.bk.every(Boolean) ? ' on' : ''}" data-cbk="all" aria-pressed="${C.bk.every(Boolean)}">All</button>${BANDS.map((b) => `<button type="button" class="ir-cak${C.bk[b.i] && !C.bk.every(Boolean) ? ' on' : ''}" style="--c:${b.c}" data-cbk="${b.i}" aria-pressed="${!!C.bk[b.i]}">${esc(b.l)}</button>`).join('')}</span><span class="ir-sp"></span>
           <button type="button" class="btn primary" data-cmpcsv="iss" ${issN ? '' : 'disabled'}>⬇ Issued tags · CSV (${fmt(issN)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise · CSV</button></div>
         <div class="ir-rcs">${cards}</div>${flow}
         <div class="ir-two">${ageT}${bars}</div>${table}</div>`;
     }
     async function compareFiles(files) {
-      C.scope = null; C.q = ''; C.open = ''; C.view = 'tl';
+      C.scope = null; C.q = ''; C.open = ''; C.view = 'tl'; C.bk = [true, true, true, true, true];
       drawCmp({ busy: 'Reading the old report…' });
       try {
         const sheets = [];
@@ -748,7 +749,7 @@ FF.pages = FF.pages || {};
     }
     function cmpCsv(kind) {
       const r = C.res; if (!r) return;
-      const list = cmpScoped(), tag = C.scope ? `-${norm(C.scope.label).replace(/[^a-z0-9]+/g, '-')}` : '';
+      const list = cmpScoped(), tag = (C.scope ? `-${norm(C.scope.label).replace(/[^a-z0-9]+/g, '-')}` : '') + (C.bk.every(Boolean) ? '' : `-age-${BANDS.filter((b) => C.bk[b.i]).map((b) => ['under1m', '1-3m', '3-5m', '5-6m', '6mplus'][b.i]).join('_')}`);
       if (kind === 'iss') {
         U.downloadCsv(`issued-tags${tag}-${r.asOn || 'old'}-to-${S.today}.csv`, ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Barcode', 'Class', 'Allocated date', 'Age on old report date (days)', 'Age bucket in old report', 'Old report date', 'Checked on', 'Status'],
           list.filter((t) => t.iss).sort((a, b) => tlOfT(a).localeCompare(tlOfT(b)) || a.name.localeCompare(b.name) || b.b - a.b).map((t) => [t.ch.toUpperCase(), t.tl, t.name, t.id, t.tag, t.bcShow || t.bc, t.cls, t.date, t.age === null ? '' : t.age, BANDS[t.b].long, r.asOn, S.today, 'Issued (in old report, not in stock today)']));
@@ -791,6 +792,12 @@ FF.pages = FF.pages || {};
       }
       if ((b = q('[data-cmpcsv]'))) { cmpCsv(b.dataset.cmpcsv); return; }
       if ((b = q('[data-cs]'))) { C.scope = { kind: b.dataset.cs, key: b.dataset.k, label: b.dataset.l }; C.q = ''; C.sug = false; C.open = ''; drawCmp(); U.$('#ir-cmp', root).scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      if ((b = q('[data-cbk]'))) {
+        const v = b.dataset.cbk;
+        if (v === 'all') C.bk = [true, true, true, true, true];
+        else { const i = Number(v); if (C.bk.every(Boolean)) C.bk = C.bk.map((_, j) => j === i); else C.bk[i] = !C.bk[i]; if (!C.bk.some(Boolean)) C.bk = [true, true, true, true, true]; }
+        C.open = ''; drawCmp(); return;
+      }
       if (q('[data-cclear]')) { C.scope = null; C.open = ''; drawCmp(); return; }
       if ((b = q('[data-cview]'))) { C.view = b.dataset.cview; C.open = ''; drawCmp(); return; }
       if ((b = q('[data-copen]'))) { C.open = C.open === b.dataset.copen ? '' : b.dataset.copen; drawCmp(); return; }
