@@ -56,3 +56,27 @@ test('a copy lost to the Apps Script lock retries sooner and the read is repeate
   assert.match(src, /busy, retry\/i\.test\(String\(m\.status\(\)\.error/);
   assert.match(src, /until: Date\.now\(\) \+ 10 \* 60e3/);
 });
+
+test('a short memory spike pauses the copy instead of stopping it, and the columns already read are kept', async () => {
+  let checks = 0, relieved = 0; const logs = [];
+  const { m, reads } = mirror({ canBuild: () => true, canContinue: () => { checks++; return checks !== 1 && checks !== 2; }, colsPerRead: 1, pauseMaxMs: 50, pauseStepMs: 10, relieve: () => { relieved++; }, log: (x) => logs.push(x) });
+  assert.equal(await m.build('test'), true);
+  assert.deepEqual(reads, ['A', 'B', 'C']);   // no column read twice
+  assert.equal(relieved, 1);
+  assert.ok(logs.some((x) => /paused \d+ s for memory, going on/.test(x)));
+  assert.equal(m.current(), true);
+});
+
+test('memory that stays high still stops the copy after the pause', async () => {
+  let relieved = 0;
+  const { m } = mirror({ canBuild: () => true, canContinue: () => false, colsPerRead: 1, pauseMaxMs: 30, pauseStepMs: 10, relieve: () => { relieved++; } });
+  assert.equal(await m.build('test'), false);
+  assert.equal(relieved, 1);
+  assert.match(m.status().error, /memory went high while copying/);
+});
+
+test('server: EIR / StockDataa copies pause up to 3 min with at most one clean-up a minute', () => {
+  const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /pauseMaxMs: 3 \* 60e3/);
+  assert.match(src, /relieve: \(\) => \{ if \(gcSince\(\) > 60e3\) gcNow\(/);
+});
