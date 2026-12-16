@@ -643,7 +643,7 @@ FF.pages = FF.pages || {};
       const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the old CSV / ZIP (this page's download or the IDFC EToll Tag Inventory Report). A tag that is in the old report but not in today's stock is counted as <b>Issued</b>. The file stays in your browser.</small></div>
         <label class="btn primary" for="ir-file">Upload old report</label><input type="file" id="ir-file" accept=".csv,.zip,.xlsx,text/csv,application/zip" multiple hidden></div>
         <div class="ir-up"><label class="ir-drop" id="ir-drop" for="ir-file"><span>⬆</span><b>Drop the old report here</b><small>CSV, or a ZIP of CSVs · the Report ID is read from the file · the IDFC EToll Tag Inventory Report works too</small>${known}</label>
-          <div class="ir-where"><b>What you get</b><ol><li><b>Old → still → issued</b> cards, age-wise table, TL-wise and agent-wise tables right below.</li><li>Search a <b>TL or agent</b> to see only them — agent-wise, with how old the issued tags were.</li><li><b>Issued tags · CSV</b> — every barcode from the old report that is not in stock today, with agent, TL, class, allocation date and age.</li><li><b>Agent-wise + tags · Excel</b> — one file: an agent pivot (old / still / issued, issued by age) and the issued tags sheet with every barcode.</li></ol></div></div>`;
+          <div class="ir-where"><b>What you get</b><ol><li><b>Old → still → issued</b> cards, age-wise table, TL-wise and agent-wise tables right below.</li><li>Search a <b>TL or agent</b> to see only them — agent-wise, with how old the issued tags were.</li><li><b>Issued tags · CSV</b> — every barcode from the old report that is not in stock today, with agent, TL, class, allocation date and age.</li><li><b>Agent-wise + all tags · Excel</b> — one file, four tabs: Agent pivot, In old report, Still in stock, Issued tags — every barcode.</li></ol></div></div>`;
       if (!res) { el.innerHTML = head; return; }
       if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
       if (res.err) { el.innerHTML = head + `<div class="ir-pad ir-err">${esc(res.err)}</div>`; return; }
@@ -677,7 +677,7 @@ FF.pages = FF.pages || {};
       el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} → stock on ${esc(prettyDate(S.today))}${C.bk.every(Boolean) ? '' : ` · <span class="ir-cnote">age filter: ${BANDS.filter((b) => C.bk[b.i]).map((b) => esc(b.long)).join(', ')}</span>`}</h4>
         <div class="ir-cbar"><div class="ir-cq"><label class="sr-only" for="ir-cq">Search TL or agent in this report</label><input id="ir-cq" class="input" autocomplete="off" placeholder="Search TL or agent in this report" value="${esc(C.q)}">${cmpSugHtml()}</div>
           ${sc ? `<span class="ir-cchip">${sc.kind === 'tl' ? 'TL' : 'Agent'} · ${esc(sc.label)}<button type="button" data-cclear aria-label="Clear">✕</button></span>` : ''}<span class="ir-cage" role="group" aria-label="Tag age in old report"><b>Age</b><button type="button" class="ir-cak${C.bk.every(Boolean) ? ' on' : ''}" data-cbk="all" aria-pressed="${C.bk.every(Boolean)}">All</button>${BANDS.map((b) => `<button type="button" class="ir-cak${C.bk[b.i] && !C.bk.every(Boolean) ? ' on' : ''}" style="--c:${b.c}" data-cbk="${b.i}" aria-pressed="${!!C.bk[b.i]}">${esc(b.l)}</button>`).join('')}</span><span class="ir-sp"></span>
-          <button type="button" class="btn primary" data-cmpcsv="iss" ${issN ? '' : 'disabled'}>⬇ Issued tags · CSV (${fmt(issN)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise + tags · Excel</button></div>
+          <button type="button" class="btn primary" data-cmpcsv="iss" ${issN ? '' : 'disabled'}>⬇ Issued tags · CSV (${fmt(issN)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise + all tags · Excel</button></div>
         <div class="ir-rcs">${cards}</div>${flow}
         <div class="ir-two">${ageT}${bars}</div>${table}</div>`;
     }
@@ -747,14 +747,19 @@ FF.pages = FF.pages || {};
         drawCmp({ ids: [...ids], asOn, total: old.size, tags, fresh, freshByTl, freshByAg });
       } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
     }
-    function cmpIssuedRows(list, r) {
-      return list.filter((t) => t.iss).sort((a, b) => tlOfT(a).localeCompare(tlOfT(b)) || a.name.localeCompare(b.name) || b.b - a.b).map((t) => [t.ch.toUpperCase(), t.tl, t.name, t.id, t.tag, t.bcShow || t.bc, t.cls, t.date, t.age === null ? '' : t.age, BANDS[t.b].long, r.asOn, S.today, 'Issued (in old report, not in stock today)']);
+    // which = 'iss' | 'still' | 'all' — tag rows with barcode, sorted TL → agent → oldest first
+    function cmpTagRows(list, r, which) {
+      return list.filter((t) => (which === 'all' ? true : which === 'iss' ? t.iss : !t.iss)).sort((a, b) => tlOfT(a).localeCompare(tlOfT(b)) || a.name.localeCompare(b.name) || b.b - a.b)
+        .map((t) => [t.ch.toUpperCase(), t.tl, t.name, t.id, t.tag, t.bcShow || t.bc, t.cls, t.date, t.age === null ? '' : t.age, BANDS[t.b].long, r.asOn, S.today, t.iss ? 'Issued (not in stock today)' : 'Still in stock']);
     }
+    const cmpIssuedRows = (list, r) => cmpTagRows(list, r, 'iss');
+    /** "Inventory Reconciliation - <TL / agent / All> - 16 Dec 2026" */
+    const cmpFileName = (ext) => `Inventory Reconciliation - ${(C.scope ? C.scope.label : 'All').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - ${prettyDate(S.today) || S.today}.${ext}`;
     const CMP_ISS_HEAD = ['Channel', 'TL', 'Agent', 'Agent ID', 'Tag ID', 'Barcode', 'Class', 'Allocated date', 'Age on old report date (days)', 'Age bucket in old report', 'Old report date', 'Checked on', 'Status'];
     async function cmpCsv(kind, btn) {
       const r = C.res; if (!r) return;
-      const list = cmpScoped(), tag = (C.scope ? `-${norm(C.scope.label).replace(/[^a-z0-9]+/g, '-')}` : '') + (C.bk.every(Boolean) ? '' : `-age-${BANDS.filter((b) => C.bk[b.i]).map((b) => ['under1m', '1-3m', '3-5m', '5-6m', '6mplus'][b.i]).join('_')}`);
-      if (kind === 'iss') { U.downloadCsv(`issued-tags${tag}-${r.asOn || 'old'}-to-${S.today}.csv`, CMP_ISS_HEAD, cmpIssuedRows(list, r)); return; }
+      const list = cmpScoped();
+      if (kind === 'iss') { U.downloadCsv(cmpFileName('csv'), CMP_ISS_HEAD, cmpIssuedRows(list, r)); return; }
       // one Excel: Agent pivot (old / still / issued + issued by age) + every issued tag with barcode
       if (btn) U.setButtonBusy(btn, true, 'Excel…');
       try {
@@ -765,9 +770,9 @@ FF.pages = FF.pages || {};
         const pivot = { name: 'Agent pivot', title: `OLD REPORT ${prettyDate(r.asOn)} → STOCK ${prettyDate(S.today)} · ${scopeTxt} · issued = in old report, not in stock today`, head: PH, numCols: PH.map((_, i) => i).filter((i) => i >= 4),
           rows: groups.map((g) => [g.first.ch.toUpperCase(), g.first.tl, g.first.name, g.first.id, g.old, g.still, g.iss, g.old ? Math.round((g.iss * 1000) / g.old) / 10 : 0, ...g.by.map((x) => x.iss)]),
           foot: ['TOTAL', '', `${fmt(groups.length)} agents`, '', A.old, A.still, A.iss, A.old ? Math.round((A.iss * 1000) / A.old) / 10 : 0, ...A.by.map((x) => x.iss)], widths: [9, 24, 30, 22, 13, 13, 11, 10, 14, 14, 14, 14, 14] };
-        const ir = cmpIssuedRows(list, r);
-        const tags = { name: 'Issued tags', title: `ISSUED TAGS — barcode wise · ${scopeTxt}`, head: CMP_ISS_HEAD, numCols: [8], tintCol: 9, rows: ir, foot: ['TOTAL TAGS', ir.length], widths: [9, 24, 30, 22, 28, 22, 8, 14, 12, 18, 14, 14, 34] };
-        U.downloadBlob(`agent-wise-and-issued-tags${tag}-${r.asOn || 'old'}-to-${S.today}.xlsx`, new Blob([await makeXlsxBytes([pivot, tags])], { type: XLSX_MIME }));
+        const tagSheet = (name, title, which) => { const rows = cmpTagRows(list, r, which); return { name, title: `${title} — barcode wise · ${scopeTxt}`, head: CMP_ISS_HEAD, numCols: [8], tintCol: 9, rows, foot: ['TOTAL TAGS', rows.length], widths: [9, 24, 30, 22, 28, 22, 8, 14, 12, 18, 14, 14, 28] }; };
+        const sheets = [pivot, tagSheet('In old report', `IN OLD REPORT (${prettyDate(r.asOn)})`, 'all'), tagSheet('Still in stock', `STILL IN STOCK ON ${prettyDate(S.today)}`, 'still'), tagSheet('Issued tags', 'ISSUED (in old report, not in stock today)', 'iss')];
+        U.downloadBlob(cmpFileName('xlsx'), new Blob([await makeXlsxBytes(sheets)], { type: XLSX_MIME }));
       } catch (err) { U.toast(String((err && err.message) || err), 'error'); }
       finally { if (btn) U.setButtonBusy(btn, false); }
     }
