@@ -81,3 +81,20 @@ test('server: EIR / StockDataa copies pause up to 3 min with at most one clean-u
   assert.match(src, /pauseMaxMs: 3 \* 60e3/);
   assert.match(src, /relieve: \(\) => \{ if \(gcSince\(\) > 60e3\) gcNow\(/);
 });
+
+test('a paused copy stops at once when memory nears the restart line, instead of waiting', async () => {
+  let reads = 0;
+  const { m } = mirror({ canBuild: () => true, canContinue: () => reads < 1, giveUp: () => true, pauseMaxMs: 60e3, pauseStepMs: 10, colsPerRead: 1,
+    readCols: async (letters) => { reads++; return [letters.map(() => '1')]; } });
+  const t0 = Date.now();
+  assert.equal(await m.build('test'), false);
+  assert.ok(Date.now() - t0 < 1000, 'did not wait out the pause');
+  assert.match(m.status().error, /near the restart line/);
+  assert.equal(m.current(), false);
+});
+
+test('server: a paused copy gives up at 430 MB (40 MB under the restart line)', () => {
+  const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /FF_MIRROR_GIVEUP_RSS_MB = Number\(process\.env\.FF_MIRROR_GIVEUP_RSS_MB\) \|\| MEM_HARD_MB - 40/);
+  assert.match(src, /giveUp: \(\) => rssMB\(\) >= FF_MIRROR_GIVEUP_RSS_MB/);
+});

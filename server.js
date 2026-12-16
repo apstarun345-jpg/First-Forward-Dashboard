@@ -8969,6 +8969,7 @@ function ffShapesSave() { clearTimeout(ffShapesTimer); ffShapesTimer = setTimeou
 // It now starts below 380 MB (heap below 150 MB), reads one column at a time, and stops only at the 400 MB trim line,
 // which still leaves 70 MB below the 470 MB restart.
 const FF_MIRROR_START_RSS_MB = Number(process.env.FF_MIRROR_START_RSS_MB) || MEM_SOFT_MB - 20;
+const FF_MIRROR_GIVEUP_RSS_MB = Number(process.env.FF_MIRROR_GIVEUP_RSS_MB) || MEM_HARD_MB - 40;
 const FF_MIRROR_START_HEAP_MB = Number(process.env.FF_MIRROR_START_HEAP_MB) || MEM_HEAP_SOFT_MB - 50;
 // 🧯 16 Dec — the queue slot for a copy tick. The tick checks memory itself (ffMirrorCanStart: below 380 MB / heap 150 MB)
 // before it copies anything; otherwise it only logs "copy waiting" (at most once an hour) and returns. The queue's own
@@ -9028,7 +9029,10 @@ function makeFfMirror(label) {
     canContinue: () => rssMB() < MEM_SOFT_MB && heapMB() < MEM_HEAP_SOFT_MB,
     // 16 Dec — a spike over the line pauses the copy for up to 3 min (one clean-up, at most one a minute) instead of stopping it
     pauseMaxMs: 3 * 60e3,
-    pauseStepMs: 15e3,
+    pauseStepMs: 5e3,
+    // 16 Dec — two memory-guard restarts today (2:06 PM, 2:57 PM IST) came while the EIR copy was paused at 446+ MB.
+    // At 430 MB a paused copy now stops and lets go of its columns, well before the 470 MB restart.
+    giveUp: () => rssMB() >= FF_MIRROR_GIVEUP_RSS_MB,
     relieve: () => { if (gcSince() > 60e3) gcNow(`${label} copy pause`); },
     colsPerRead: 1,
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }

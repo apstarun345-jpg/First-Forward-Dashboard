@@ -269,7 +269,8 @@ function sameTable(g, l, grouped) {
  *   probe() → Promise<{ cols: [{ id, label, type }], parsedNumHeaders }>, shapes: { get(), save(obj) }, canBuild() → bool,
  *   canContinue() → bool (checked between reads; defaults to canBuild), colsPerRead, log,
  *   pauseMaxMs / pauseStepMs / relieve() → when canContinue turns false, wait up to pauseMaxMs (checking every pauseStepMs,
- *   relieve() called once first) before stopping; 0 (default) stops at once
+ *   relieve() called once first) before stopping; 0 (default) stops at once;
+ *   giveUp() → true stops a paused copy at once (memory near the restart line)
  * }
  */
 function createSheetMirror(opts) {
@@ -307,7 +308,12 @@ function createSheetMirror(opts) {
             const maxWait = Math.max(0, Number(o.pauseMaxMs) || 0), step = Math.max(10, Number(o.pauseStepMs) || 15000);
             let waited = 0;
             if (maxWait && o.relieve) { try { o.relieve(); } catch { /* optional */ } }
-            while (waited < maxWait && !goOn()) { await new Promise((r) => setTimeout(r, step)); waited += step; }
+            // 16 Dec — while paused the columns already read stay in memory; at 2:57 PM IST other work pushed memory from
+            // 446 to 475 MB during a pause and the memory guard restarted the server. Past the give-up line the copy now
+            // stops at once and lets go of what it read, so the server never restarts because of a copy.
+            const giveUp = () => !!(o.giveUp && o.giveUp());
+            while (waited < maxWait && !goOn() && !giveUp()) { await new Promise((r) => setTimeout(r, step)); waited += step; }
+            if (giveUp()) throw new Error('memory near the restart line while copying — stopped, copy let go');
             if (!goOn()) throw new Error('memory went high while copying — stopped');
             log(`⚡ ${o.name} copy: paused ${Math.round(waited / 1000)} s for memory, going on`);
           }
