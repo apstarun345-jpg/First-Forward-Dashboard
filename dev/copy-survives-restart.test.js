@@ -84,7 +84,8 @@ test('server saves after a copy is built and puts it back before building again'
   assert.match(src, /if \(m\.current\(\)\) \{ await ffCopySave\(label\)/);
   assert.match(src, /if \(await ffCopyRestore\(label\)\.catch\(\(\) => false\)\) \{ ffMirrorFail\.delete\(label\); continue; \}/);
   assert.match(src, /if \(ok\) \{ ffMirrorFail\.delete\(label\); await ffCopySave\(label\)/);
-  assert.match(src, /if \(r\.obj\.sig !== sig\)/);
+  // 16 Dec — same version, or (EIR only) the other reading of the same version (daily-sig.js); anything else is not put back
+  assert.match(src, /const sameVer = r\.obj\.sig === sig \|\| \(label === 'EIR' && eirSigSame\(r\.obj\.sig, sig\)\);\s*if \(!sameVer\)/);
   assert.match(src, /const FF_COPY_SNAP_RSS_MB = 360;/);
 });
 

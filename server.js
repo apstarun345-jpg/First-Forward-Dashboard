@@ -11,6 +11,7 @@ import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor } from './gviz-gate.js';
+import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
@@ -9107,11 +9108,13 @@ async function ffCopyRestore(label) {
   st.triedSig = sig;
   const tg = r.obj.target || {};
   if (tg.id !== t.id || tg.tab !== t.tab) { st.err = 'saved copy is of another sheet'; return false; }
-  if (r.obj.sig !== sig) { st.err = 'saved copy is of an older sheet version'; console.log(`💾 ${label} saved copy not used: the sheet changed since it was saved`); return false; }
+  // 16 Dec — an EIR copy saved under the other reading of the same version (see daily-sig.js) still fits
+  const sameVer = r.obj.sig === sig || (label === 'EIR' && eirSigSame(r.obj.sig, sig));
+  if (!sameVer) { st.err = 'saved copy is of an older sheet version'; console.log(`💾 ${label} saved copy not used: the sheet changed since it was saved`); return false; }
   try {
     const copy = await unpackCopy(r.obj, { goOn: () => rssMB() < MEM_SOFT_MB });
-    const ok = m.restore(copy, 'saved copy after restart');
-    if (ok) { st.restoredAt = Date.now(); st.savedKey = `${copy.sig}|${copy.at}`; st.err = ''; }
+    const ok = m.restore({ ...copy, sig }, 'saved copy after restart');
+    if (ok) { st.restoredAt = Date.now(); st.savedKey = `${sig}|${copy.at}`; st.err = ''; }
     return ok;
   } catch (err) { st.err = `saved copy not used: ${String((err && err.message) || err).slice(0, 120)}`; console.warn(`💾 ${label} ${st.err}`); if (/memory high/.test(st.err)) st.triedSig = ''; return false; }
 }
@@ -9302,7 +9305,7 @@ async function checkDailyVersions(reason) {
               const dl = String(colLetter((db.settings.eir || {}).date, 'AA')).toUpperCase(); let di = 0; for (const ch of dl) di = di * 26 + (ch.charCodeAt(0) - 64);
               const dc = (tt.cells || []).find((c) => c.col === di);
               metaLatest = dc ? String(dc.v) : '';
-              vals = [String(tt.totalRows || tt.lastRow), metaLatest];
+              vals = [String(eirRowsFromMeta(tt, 1)), metaLatest];   // 16 Dec — data rows (no header), like Google's count(A)
             }
           } catch { /* Google query below */ }
         }
@@ -9314,7 +9317,8 @@ async function checkDailyVersions(reason) {
         const saved = (db.settings && db.settings.dailyVer && db.settings.dailyVer[t.key]) || null;
         const sig = vals.join('|'), prev = dailyVer.get(t.key) || (saved ? { sig: saved.sig, changedAt: saved.changedAt } : null);
         // v3.125.673 — EIR is read two ways (Apps Script last row / Google count+max) with different text; only a new ROW COUNT means new data
-        const same = prev && (prev.sig === sig || (t.label === 'EIR' && String(prev.sig || '').split('|')[0] === String(vals[0])));
+        // 16 Dec — and a count one apart with the same latest day is the same version too (see daily-sig.js)
+        const same = prev && (prev.sig === sig || (t.label === 'EIR' && eirSigSame(prev.sig, sig)));
         dailyVer.set(t.key, { sig: same && t.label === 'EIR' ? prev.sig : sig, changedAt: same ? (prev.changedAt || Date.now()) : Date.now(), checkedAt: Date.now(), rows: n, label: t.label, latest: metaLatest || '' });
         if (prev && !same) { changed.push(t); try { const row = describeArrival(t.label, prev.sig, sig); if (row) arrivals.push(row); } catch { /* optional */ } }
         if (!saved || saved.sig !== dailyVer.get(t.key).sig) {
