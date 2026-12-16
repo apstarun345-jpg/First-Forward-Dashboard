@@ -10,7 +10,7 @@ import { startFront } from './front.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor } from './gviz-gate.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
@@ -2324,7 +2324,22 @@ async function fetchUpstream(url, opts) {
     throw err;
   }
 }
+// 🧱 Big reads (whole tab / 10k+ rows) also pass their own gate: one at a time above 400 MB, two below.
+const gvizHeavy = { active: 0, queue: [] };
+function gvizHeavyPump() { while (gvizHeavy.queue.length && gvizHeavy.active < gvizHeavyLimitFor(process.memoryUsage().rss / 1048576)) { gvizHeavy.active++; gvizHeavy.queue.shift()(); } }
+setInterval(gvizHeavyPump, 1500).unref();
+async function gvizHeavyAcquire() {
+  if (gvizHeavy.active < gvizHeavyLimitFor(process.memoryUsage().rss / 1048576)) { gvizHeavy.active++; return; }
+  await new Promise((resolve) => gvizHeavy.queue.push(resolve));
+}
+function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
+function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
 async function fetchUpstreamGoogle(url, opts) {
+  const heavy = gvizUrlIsHeavy(url);
+  if (heavy) await gvizHeavyAcquire();
+  try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
+}
+async function fetchUpstreamGoogleGated(url, opts) {
   await gvizAcquire(gvizPriority(url));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(5000, Number(opts && opts.timeoutMs) || UPSTREAM_TIMEOUT_MS));

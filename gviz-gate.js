@@ -11,3 +11,19 @@ export function gvizLimitFor(rssMB, base = 4) {
 export function gvizPriorityMayBypass(rssMB) {
   return rssMB <= 400;
 }
+
+// 🧱 16 Dec — big reads get their own gate. At 5:15 PM IST five 25,000-row page reads (EIR + GV Master) ran together and
+// memory went to 470 MB (GC freed nothing) → two clean restarts; at 5:20 PM a GV Master full-tab read right after boot
+// did the same. A big read = a whole tab, a plain select with no limit / group by, or a page of 10,000+ rows.
+export function gvizIsHeavy(tq) {
+  const q = String(tq || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!q) return true;   // full tab
+  const m = q.match(/\blimit (\d+)/);
+  if (m) return Number(m[1]) >= 10000;
+  if (/\bgroup by\b/.test(q) || /\b(count|sum|max|min|avg)\(/.test(q)) return false;   // aggregates come back small
+  return true;   // plain select with no limit → every matching row
+}
+// Above 400 MB only one big read at a time, two below (calm baseline ~350–400 MB, the guard restarts at 470 MB).
+export function gvizHeavyLimitFor(rssMB) {
+  return rssMB > 400 ? 1 : 2;
+}
