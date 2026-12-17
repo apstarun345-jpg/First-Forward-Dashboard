@@ -9326,3 +9326,4 @@ html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
 .msp-kpi .msp-dq-x { font-size: 10px; font-weight: 700; }
 .msp-kpi .msp-dq sup { font-size: 9px; color: #b45309; }
 .msp-kpi .msp-dq .msp-dt-cls { font-size: 10.5px; padding: 1px 7px; }
+.msp-kpi .msp-dq-row.head > span { text-transform: uppercase; }
