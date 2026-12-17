@@ -9296,3 +9296,10 @@ html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
 .msp-dp-send.red { background: #dc2626; color: #fff; }
 .msp-dp-send.ok { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-size: 12px; }
 @media (max-width: 520px) { .msp-dp-top { grid-template-columns: 1fr 1fr; } .msp-dp-box.send { grid-column: 1 / -1; } .msp-dp-head, .msp-dp-row { grid-template-columns: 84px minmax(0, 1fr) 46px 52px; gap: 6px; } }
+/* v3.125.921 — the KPI box centres and upper-cases its <small> labels; the dispatch card keeps its own alignment */
+.msp-kpi .msp-dp, .msp-kpi .msp-dp * { text-align: left; }
+.msp-kpi .msp-dp small, .msp-kpi .msp-dp em { text-transform: none; letter-spacing: 0; }
+.msp-kpi .msp-dp .msp-dp-box small { text-transform: uppercase; letter-spacing: .05em; }
+.msp-kpi .msp-dp .msp-dp-head span:nth-child(n+3), .msp-kpi .msp-dp .msp-dp-cov { text-align: right; }
+.msp-kpi .msp-dp .msp-dp-send { text-align: center; }
+.msp-kpi .msp-dp .msp-dp-cls small { line-height: 1.2; }
