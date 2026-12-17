@@ -34,5 +34,5 @@ test('server passes every Google read through the big-read gate before the gener
   assert.match(body, /if \(heavy\) await gvizHeavyAcquire\(\);/);
   assert.match(body, /finally \{ if \(heavy\) gvizHeavyRelease\(\); \}/);
   assert.match(src, /async function fetchUpstreamGoogleGated\(url, opts\) \{\n  await gvizAcquire\(gvizPriority\(url\)\);/);
-  assert.match(src, /gvizHeavy\.active < gvizHeavyLimitFor\(process\.memoryUsage\(\)\.rss \/ 1048576\)/);
+  assert.match(src, /gvizHeavy\.active < gvizHeavyLimitFor\(process\.memoryUsage\(\)\.rss \/ 1048576, ffCopyBuildingNow\)/);
 });

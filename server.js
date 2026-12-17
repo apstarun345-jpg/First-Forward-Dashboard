@@ -10,7 +10,7 @@ import { startFront } from './front.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -103,7 +103,9 @@ function gvizLimit() {
   // v3.125.883 — one read at a time above 440 MB (see gviz-gate.js)
   // 16 Dec — while an instant copy is being built (EIR ~19 min), at most 2 big Google reads at a time: at 2:06 PM IST three
   // 20–30 s EIR answers arrived during the EIR copy and memory went 451 → 494 MB in 10 s → clean restart, copy lost.
-  return gvizLimitFor(process.memoryUsage().rss / 1048576, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY);
+  // 17 Dec — and one at a time while a copy is being built above its start line (gviz-gate.js gvizCopyLimitFor)
+  const rss = process.memoryUsage().rss / 1048576;
+  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380));
 }
 let ffCopyBuildingNow = false;   // set by ffMirrorTick while a copy reads the sheet
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
@@ -2327,10 +2329,10 @@ async function fetchUpstream(url, opts) {
 }
 // 🧱 Big reads (whole tab / 10k+ rows) also pass their own gate: one at a time above 400 MB, two below.
 const gvizHeavy = { active: 0, queue: [] };
-function gvizHeavyPump() { while (gvizHeavy.queue.length && gvizHeavy.active < gvizHeavyLimitFor(process.memoryUsage().rss / 1048576)) { gvizHeavy.active++; gvizHeavy.queue.shift()(); } }
+function gvizHeavyPump() { while (gvizHeavy.queue.length && gvizHeavy.active < gvizHeavyLimitFor(process.memoryUsage().rss / 1048576, ffCopyBuildingNow)) { gvizHeavy.active++; gvizHeavy.queue.shift()(); } }
 setInterval(gvizHeavyPump, 1500).unref();
 async function gvizHeavyAcquire() {
-  if (gvizHeavy.active < gvizHeavyLimitFor(process.memoryUsage().rss / 1048576)) { gvizHeavy.active++; return; }
+  if (gvizHeavy.active < gvizHeavyLimitFor(process.memoryUsage().rss / 1048576, ffCopyBuildingNow)) { gvizHeavy.active++; return; }
   await new Promise((resolve) => gvizHeavy.queue.push(resolve));
 }
 function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
@@ -9072,7 +9074,7 @@ let ffMirrorBusy = false;
 // 🧯 v3.125.863 — a copy that stopped for memory was retried every 5 min (13 Dec: ~15 failed EIR copies in 12 h, each one
 // a 100+ MB read before it gave up) — a steady source of memory spikes. After a failure the next try now waits 1 h, then
 // 2 h, 4 h … up to 12 h; a new sheet version alone does not reset the wait, a successful copy does.
-const ffMirrorFail = new Map();   // label → { n, until }
+const ffMirrorFail = new Map();   // label → { n, memN, until }
 let ffMirrorSkipLogAt = 0, ffMirrorSkipLogKind = '';
 // 💾 16 Dec — SAVED COPIES: a copy lived only in memory, so every restart or deploy threw it away (16 Dec: 13 deploys and
 // restarts; the EIR copy takes ~19 min to build), and the copies were almost never ready. A finished copy is now saved to
@@ -9139,9 +9141,13 @@ async function ffMirrorTick(reason) {
       else if (/busy, retry/i.test(String(m.status().error || ''))) {
         // 15 Dec: the first copy after the memory fix lost to the Apps Script lock (a save was running), not to memory.
         // That says nothing about memory, so try again in 10 min instead of waiting an hour or more.
-        ffMirrorFail.set(label, { n: (f && f.n) || 0, until: Date.now() + 10 * 60e3 }); console.log(`⚡ ${label} copy: Apps Script busy, next try in 10 min`);
+        ffMirrorFail.set(label, { n: (f && f.n) || 0, memN: (f && f.memN) || 0, until: Date.now() + 10 * 60e3 }); console.log(`⚡ ${label} copy: Apps Script busy, next try in 10 min`);
       }
-      else { const n = ((f && f.n) || 0) + 1; ffMirrorFail.set(label, { n, until: Date.now() + Math.min(12, 2 ** (n - 1)) * 3600e3 }); console.log(`⚡ ${label} copy: next try in ${Math.min(12, 2 ** (n - 1))} h (failed ${n}×)`); }
+      else {   // 17 Dec — a stop for memory alone tries again in 15 min; any other failure waits 1, 2, 4 … 12 h (gviz-gate.js mirrorRetryPlan)
+        const plan = mirrorRetryPlan(m.status().error, f);
+        ffMirrorFail.set(label, { n: plan.n, memN: plan.memN, until: plan.until });
+        console.log(plan.why === 'memory' ? `⚡ ${label} copy: stopped for memory, next try in 15 min (${plan.memN}/6)` : `⚡ ${label} copy: next try in ${plan.hours} h (failed ${plan.n}×)`);
+      }
       try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
     }
   } finally { ffMirrorBusy = false; }

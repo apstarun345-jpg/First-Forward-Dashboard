@@ -24,6 +24,32 @@ export function gvizIsHeavy(tq) {
   return true;   // plain select with no limit → every matching row
 }
 // Above 400 MB only one big read at a time, two below (calm baseline ~350–400 MB, the guard restarts at 470 MB).
-export function gvizHeavyLimitFor(rssMB) {
+// 17 Dec — while an EIR / StockDataa copy is being built, one big read at a time whatever the memory (see below).
+export function gvizHeavyLimitFor(rssMB, copyBuilding = false) {
+  if (copyBuilding) return 1;
   return rssMB > 400 ? 1 : 2;
+}
+
+// 🧯 17 Dec — after the 11:28 AM IST deploy the StockDataa copy started at ~375 MB, then page reads (EIR month counts,
+// Tag Assignment groups, two at a time) took memory past the copy's give-up line within 20 s and the copy was let go
+// (EIR the same at 11:41). Without the copies every EIR / StockDataa page read goes to Google, which keeps memory high,
+// which keeps the copies from finishing. While a copy is being built and memory is at or above the line where a copy may
+// start, other Google reads now go one at a time; below that line two. No copy running → no extra limit.
+export function gvizCopyLimitFor(rssMB, copyBuilding, startMB = 380) {
+  if (!copyBuilding) return Infinity;
+  return rssMB >= startMB ? 1 : 2;
+}
+
+// 🧯 17 Dec — a copy that stopped only because memory was high said nothing about the sheet, yet it waited 1 h, then 2 h,
+// 4 h … like a real failure. Now a memory stop tries again in 15 min (up to 6 times in a row); any other failure keeps the
+// growing wait (1, 2, 4 … 12 h). A good copy clears the record (server.js).
+export const MIRROR_MEMORY_RETRY_MS = 15 * 60e3;
+export const MIRROR_MEMORY_RETRIES = 6;
+export function mirrorRetryPlan(error, prev, now = Date.now()) {
+  const n = (prev && prev.n) || 0, memN = (prev && prev.memN) || 0;
+  if (/memory/i.test(String(error || '')) && memN < MIRROR_MEMORY_RETRIES) {
+    return { n, memN: memN + 1, until: now + MIRROR_MEMORY_RETRY_MS, why: 'memory' };
+  }
+  const n2 = n + 1, hours = Math.min(12, 2 ** (n2 - 1));
+  return { n: n2, memN, until: now + hours * 3600e3, hours, why: 'error' };
 }
