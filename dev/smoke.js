@@ -313,7 +313,7 @@ await run('page home — GV aaj live + month KPI + charts + stock (master search
   const all = [r.innerHTML, ...REG.values().map((e) => e.innerHTML), ...body.children.map((c) => c.innerHTML)].join('\n');
   // ❌ Home par master search nahi (ab Management → 🔎 Master Search page hai)
   if (/home-master-input|home-master-search/.test(all)) throw new Error('home par purana master search abhi bhi render ho raha hai');
-  for (const mount of ['id="home-gv-live"', 'id="home-month"', 'id="home-charts"', 'id="home-stock"']) {
+  for (const mount of ['id="home-gv-live"', 'id="home-month"', 'id="home-stock"']) {
     if (!all.includes(mount)) throw new Error(`home section missing: ${mount}`);
   }
   for (const label of ['GV · Aaj ka live', 'Expected Today', 'Last day ·', 'total (MTD)', 'Expected in ', 'KPI cards',

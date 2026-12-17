@@ -1725,9 +1725,6 @@ FF.pages = FF.pages || {};
       ['home-overview', '📊 Overview (charts · top agents)'],
       ['home-target-alerts', '🎯 Target updates'],
       ['home-assign', '📌 Assigned work by RSM'],
-      ['home-target-achievement', '🎯 Target achievement'],
-      ['home-pulse', '📡 Management pulse'],
-      ['home-charts', '📊 Charts'],
       ['home-stock', '📦 Stock'],
       ['home-stock-map', '🗺️ Stock mapping (FF · GV · Office)'],
       ['home-freshness', '🕒 Sheets last update'],
@@ -1903,9 +1900,7 @@ FF.pages = FF.pages || {};
       <div id="home-target-alerts"></div>
       <div id="home-assign"></div>
       <div id="home-todo"></div>
-      <div id="home-target-achievement">${U.spinner('Calculating class-wise target achievement…')}</div>
-      <div id="home-pulse"></div>
-      <div id="home-charts">${U.spinner('Charts…')}</div>
+      <!-- v3.125.928 — Target achievement, Management pulse and Issuance mix · date-wise removed from Home (asked by the admin) -->
       <div id="home-stock">${U.spinner('Stock (StockDataa + Tag Assignment)…')}</div>
       <div id="home-stock-map"></div>
       <div id="home-freshness"></div>

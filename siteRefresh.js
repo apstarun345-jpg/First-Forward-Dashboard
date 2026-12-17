@@ -142,7 +142,7 @@
 
   // ── 5 · Home: 4 big numbers + sections that fold open ─────────
   const FOLD = 'ff_home_fold_v1';
-  const HOME_SEC = { 'home-todo': ["Today's work", false], 'home-robot-feed': ['Robot updates', true], 'home-stats': ['Quick stats', true], 'home-gv-live': ['GV · today live', true], 'home-month': ['This month · KPI cards', true], 'home-overview': ['This month vs last month', true], 'home-target-achievement': ['Target achievement', true], 'home-pulse': ['Management pulse', true], 'home-charts': ['Issuance mix · date-wise', true], 'home-stock': ['Stock · FF vs GV', true], 'home-stock-map': ['Stock mapping', true], 'home-freshness': ['Sheets — last data update', true] };
+  const HOME_SEC = { 'home-todo': ["Today's work", false], 'home-robot-feed': ['Robot updates', true], 'home-stats': ['Quick stats', true], 'home-gv-live': ['GV · today live', true], 'home-month': ['This month · KPI cards', true], 'home-overview': ['This month vs last month', true], 'home-stock': ['Stock · FF vs GV', true], 'home-stock-map': ['Stock mapping', true], 'home-freshness': ['Sheets — last data update', true] };
   let reqCache = { at: 0, n: null, old: 0, busy: false };
   async function pendingReq() {
     if (!can('tagRequest')) return null;
