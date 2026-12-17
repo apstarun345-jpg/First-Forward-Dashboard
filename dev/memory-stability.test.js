@@ -18,6 +18,9 @@ test('start script limits malloc arenas and young-generation size', () => {
 // free top of the heap sooner. Local load test (same server, mock sheets): peak RSS 23–33 MB lower.
 test('start script returns big freed blocks to the system (fixed mmap + trim thresholds)', () => {
   assert.match(pkg.scripts.start, /MALLOC_MMAP_THRESHOLD_=262144/);
+  // 17 Dec: smaller V8 heap growth keeps old garbage from piling up (harsh-test peak 466 -> 401 MB alone)
+  assert.match(pkg.scripts.start, /--optimize-for-size/);
+  assert.match(pkg.scripts.start, /--expose-gc/);
   assert.match(pkg.scripts.start, /MALLOC_TRIM_THRESHOLD_=1048576/);
 });
 

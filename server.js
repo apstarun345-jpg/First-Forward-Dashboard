@@ -9,8 +9,9 @@ import { startWatchdog } from './watchdog.js';
 import { startFront } from './front.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
+import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizBudgetFits } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -2235,6 +2236,8 @@ const memTimer = setInterval(() => {
     console.warn(`🛡️ memory guard: RSS ${mb} MB → ${after} MB after GC + cache trim (${memBreakdown()}) · ${activeSummary()}`);
     if (after < MEM_HARD_MB) return;
   }
+  // 17 Dec — the Tag agents sync thread is stopped first: that alone frees its memory, no restart needed.
+  if (mb >= MEM_HARD_MB && tagSyncWorker) { stopTagSyncWorker(`Server memory reached ${mb} MB during the sync — sync stopped, previous snapshot kept`); console.warn(`🛡️ memory guard: RSS ${mb} MB — Tag agents sync stopped instead of a restart`); return; }
   if (mb >= MEM_HARD_MB) {
     try { console.error(`🧮 memory census at restart — ${memCensus()}`); } catch { /* diag only */ }
     console.error(`🛡️ memory guard: RSS ${mb} MB (${memBreakdown()}) ≥ ${MEM_HARD_MB} MB — clean restart (to avoid OOM / 502). Data is in durable storage. · ${activeSummary()}`);
@@ -2353,7 +2356,11 @@ function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParam
 // rows × columns and start only while what is already running plus this read fits under the room left below 430 MB.
 // Strict order (small interactive lookups go to the front), so a big read is never passed over for ever.
 const gvizBudget = { running: 0, inFlightMB: 0, queue: [], waited: 0 };
-const gvizBudgetOk = (cost) => gvizBudgetFits(cost, gvizBudget.running, gvizBudget.inFlightMB, process.memoryUsage().rss / 1048576, ffCopyBuildingNow);
+const GVIZ_BUDGET_TOP = Number(process.env.GVIZ_BUDGET_TOP_MB) || undefined;
+// 17 Dec — while the Tag agents sync thread runs, other Google reads leave it 100 MB more room (it is stopped at 400 MB).
+let tagSyncWorker = null;   // the Tag agents sync thread while it runs (see buildTagSnapshotIsolated)
+const gvizBudgetTop = () => (GVIZ_BUDGET_TOP || 430) - (tagSyncWorker ? 100 : 0);
+const gvizBudgetOk = (cost) => gvizBudgetFits(cost, gvizBudget.running, gvizBudget.inFlightMB, process.memoryUsage().rss / 1048576, ffCopyBuildingNow, gvizBudgetTop());
 function gvizBudgetTake(cost) { gvizBudget.running++; gvizBudget.inFlightMB += cost; }
 function gvizBudgetPump() { while (gvizBudget.queue.length && gvizBudgetOk(gvizBudget.queue[0].cost)) { const j = gvizBudget.queue.shift(); gvizBudgetTake(j.cost); j.resolve(); } }
 setInterval(gvizBudgetPump, 1000).unref();
@@ -2362,8 +2369,38 @@ async function gvizBudgetAcquire(cost, priority) {
   gvizBudget.waited++;
   await new Promise((resolve) => { const j = { cost, resolve }; if (priority) gvizBudget.queue.unshift(j); else gvizBudget.queue.push(j); });
 }
-function gvizBudgetRelease(cost) { gvizBudget.running = Math.max(0, gvizBudget.running - 1); gvizBudget.inFlightMB = Math.max(0, gvizBudget.inFlightMB - cost); gvizBudgetPump(); }
-function gvizUrlCostMB(url) { try { return gvizReadCostMB(new URL(url).searchParams.get('tq')); } catch { return 1; } }
+// 17 Dec: after a big Google read (cost >= 20 MB) finishes, run one full GC (at most once per 2 s,
+// only when rss > 330 MB) before the next queued read starts. The big read's text and rows are
+// garbage by then, but V8 was freeing those old-space pages late, so a few reads in a row stacked
+// up to ~210 MB of dead pages. In the harsh test (1.9x data, 4 users nonstop) the peak went
+// 466 -> 447 MB with this alone, and 401 -> 378 MB together with --optimize-for-size.
+// FF_GC_AFTER_BIG=0 turns it off.
+let gvizBigGcAt = 0;
+function gvizBudgetRelease(cost) {
+  gvizBudget.running = Math.max(0, gvizBudget.running - 1); gvizBudget.inFlightMB = Math.max(0, gvizBudget.inFlightMB - cost);
+  if (process.env.FF_GC_AFTER_BIG !== '0' && cost >= 20 && typeof global.gc === 'function' && Date.now() - gvizBigGcAt > 2000 && process.memoryUsage().rss / 1048576 > 330) {
+    gvizBigGcAt = Date.now(); setImmediate(() => { try { global.gc(); } catch { /* optional */ } gvizBudgetPump(); });
+    return;
+  }
+  gvizBudgetPump();
+}
+// 17 Dec — each tab's real shape (columns, text bytes per cell), learned from its own answers, prices its reads (gviz-gate.js).
+const gvizShapes = new Map();
+function gvizShapeKey(u) { const m = /\/spreadsheets\/d\/([^/]+)/.exec(u.pathname); return `${m ? m[1] : ''}|${u.searchParams.get('sheet') || ''}|${u.searchParams.get('gid') || ''}`; }
+function gvizShapeNote(url, body) {
+  try {
+    const sh = gvizShapeOf(body); if (!sh) return;
+    const u = new URL(url), key = gvizShapeKey(u), tq = String(u.searchParams.get('tq') || '').trim().toLowerCase();
+    const star = !tq || /^select \*/.test(tq), prev = gvizShapes.get(key) || {};
+    const cols = star ? Math.max(sh.cols, prev.cols || 0) : (prev.cols || 0);
+    const bpc = prev.bpc ? Math.max(sh.bpc, prev.bpc * 0.8 + sh.bpc * 0.2) : sh.bpc;   // a wider answer counts at once, a narrower one slowly
+    if (gvizShapes.size > 200 && !gvizShapes.has(key)) gvizShapes.clear();
+    gvizShapes.set(key, { cols, bpc });
+  } catch { /* pricing only */ }
+}
+const gvizSeenBytes = new Map();   // url → text length of its last Google answer (prices the same read next time)
+function gvizSeenNote(url, body) { try { if (gvizSeenBytes.size > 600) gvizSeenBytes.clear(); gvizSeenBytes.set(url, String(body || '').length); } catch { /* pricing only */ } }
+function gvizUrlCostMB(url) { try { const u = new URL(url); return gvizReadCostMB(u.searchParams.get('tq'), gvizShapes.get(gvizShapeKey(u)), gvizSeenBytes.get(url) || 0); } catch { return 1; } }
 async function fetchUpstreamGoogle(url, opts) {
   const cost = gvizUrlCostMB(url);
   await gvizBudgetAcquire(cost, gvizPriority(url));
@@ -2390,6 +2427,7 @@ async function fetchUpstreamGoogleGated(url, opts) {
     }
     if (response.ok) gvizGate.rateLimited = 0;   // safal read → streak reset
     if (response.ok) ffMirrorVerifyLater(url, body);
+    if (response.ok) { gvizShapeNote(url, body); gvizSeenNote(url, body); }
     return { status: response.status, body };
   } finally { clearTimeout(timer); gvizRelease(); }
 }
@@ -4189,6 +4227,64 @@ function sendTagAgentsSnapshot(req, res) {
 // Tag Request report data is shared by all browsers; requests/statuses themselves remain live.
 const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0, retryAt: 0 };
 const TAG_SYNC_MAX_RSS_MB = 280;   // the ~150 MB snapshot build only starts below this (512 MB plan)
+// 🧱 17 Dec — at about double today's data the snapshot build alone took the server from 95 to 511 MB in a local test
+// (it loads the site's whole model). It now runs in its own thread: its JS memory is capped (TAG_SYNC_HEAP_MB), and it is
+// stopped at once if the server's memory reaches TAG_SYNC_KILL_RSS_MB. Either way the previous snapshot is kept, the error
+// shows on Tag Request, and an admin opening Tag Request still rebuilds it in the browser. TAG_SYNC_INLINE=1 = old way.
+const TAG_SYNC_HEAP_MB = Number(process.env.TAG_SYNC_HEAP_MB) || 220;
+const TAG_SYNC_KILL_RSS_MB = Number(process.env.TAG_SYNC_KILL_RSS_MB) || 400;
+function stopTagSyncWorker(reason) {
+  const w = tagSyncWorker; if (!w) return false;
+  tagSyncWorker = null;
+  try { w.emit('ff-stop', reason); } catch { /* ignore */ }
+  return true;
+}
+function buildTagSnapshotIsolated(settings, read) {
+  if (process.env.TAG_SYNC_INLINE === '1') return buildTagSnapshot(settings, read);
+  return new Promise((resolve, reject) => {
+    let w;
+    try {
+      w = new Worker(new URL('./tag-sync-worker.js', import.meta.url), { workerData: { settings }, stdout: false, stderr: false,
+        resourceLimits: { maxOldGenerationSizeMb: TAG_SYNC_HEAP_MB, maxYoungGenerationSizeMb: 8 } });
+    } catch (e) { reject(e); return; }
+    tagSyncWorker = w;
+    let settled = false;
+    const finish = (err, snap) => {
+      if (settled) return;
+      settled = true; clearInterval(watch);
+      if (tagSyncWorker === w) tagSyncWorker = null;
+      w.terminate().catch(() => {}).finally(() => { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ } });
+      if (err) reject(err); else resolve(snap);
+    };
+    // The thread's own heap cap is checked here: Node's resourceLimits do not apply while the server runs with
+    // --max-old-space-size (the flag wins for every thread; measured 17 Dec).
+    const watch = setInterval(() => {
+      const mb = rssMB();
+      if (mb >= TAG_SYNC_KILL_RSS_MB) { console.warn(`🧱 tag agents sync stopped: server memory ${mb} MB`); finish(new Error(`Server memory reached ${mb} MB during the sync — sync stopped, previous snapshot kept`)); return; }
+      w.getHeapStatistics().then((h) => {
+        const used = Math.round(h.used_heap_size / 1048576);
+        if (!settled && used > TAG_SYNC_HEAP_MB) { console.warn(`🧱 tag agents sync stopped: it needed more than ${TAG_SYNC_HEAP_MB} MB (${used} MB)`); finish(new Error(`Agent sync needed more than ${TAG_SYNC_HEAP_MB} MB — stopped, previous snapshot kept`)); }
+      }).catch(() => {});
+    }, 100);
+    watch.unref?.();
+    w.on('ff-stop', (reason) => finish(new Error(reason || 'Sync stopped — previous snapshot kept')));
+    w.on('message', async (m) => {
+      if (!m) return;
+      if (m.type === 'read') {
+        let reply;
+        try { reply = { type: 'body', id: m.id, body: await read(new URLSearchParams(m.params)) }; } catch (e) { reply = { type: 'body', id: m.id, error: String((e && e.message) || e) }; }
+        // Reading an answer in the sync thread costs about 5x its text, all at once. Stop before it, not after, when
+        // that would not fit under the stop line (a long parse can't be stopped half way).
+        const need = reply.body ? Math.round((String(reply.body).length * 5) / 1048576) : 0, now = rssMB();
+        if (need && now + need > TAG_SYNC_KILL_RSS_MB) { console.warn(`🧱 tag agents sync stopped: a ${need} MB read would not fit (server ${now} MB)`); finish(new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`)); return; }
+        if (!settled) { try { w.postMessage(reply); } catch { /* worker gone */ } }
+      } else if (m.type === 'done') finish(null, m.snap);
+      else if (m.type === 'error') finish(new Error(m.error));
+    });
+    w.on('error', (e) => finish(new Error(/OUT_OF_MEMORY|out of memory|heap limit/i.test(String((e && (e.code || '')) + ' ' + ((e && e.message) || ''))) ? `Agent sync needed more than ${TAG_SYNC_HEAP_MB} MB — stopped, previous snapshot kept` : String((e && e.message) || e).slice(0, 200))));
+    w.on('exit', (code) => finish(new Error(`Agent sync stopped (exit ${code}) — previous snapshot kept`)));
+  });
+}
 let tagSyncPromise = null;
 let tagSnapshotLoadPromise = null;
 const TAG_AGENTS_TAB = 'CACHE_TAGAGENTS';
@@ -4227,8 +4323,13 @@ function syncTagAgents(manual = false) {
     }
     if (!manual && tagAgentsSnap && Number(tagAgentsSnap.at) >= nightlyWindow()) return;
     const started = Date.now(), settings = JSON.parse(JSON.stringify(db.settings)), config = tagSourceKey(settings);
-    const snap = await buildTagSnapshot(settings, async (params) => {
+    const snap = await buildTagSnapshotIsolated(settings, async (params) => {
       const url = upstreamUrl(params), hit = cache.get(url);
+      // 17 Dec — a read that would not fit under the sync's stop line is not even fetched (its size is known from last time).
+      if (!(hit && hit.at >= (manual ? started : nightlyWindow()))) {
+        const need = Math.round(((gvizSeenBytes.get(url) || 0) * 5) / 1048576), now = rssMB();
+        if (need > 20 && now + need > TAG_SYNC_KILL_RSS_MB) throw new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`);
+      }
       // A query already read during this night's server warm-up need not hit Google again.
       if (hit && hit.at >= (manual ? started : nightlyWindow())) return hit.body;
       const fresh = await refreshCache(url);
