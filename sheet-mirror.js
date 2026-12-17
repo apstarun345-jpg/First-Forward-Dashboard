@@ -126,7 +126,34 @@ function parse(q) {
 }
 const keyOf = (it) => (it.agg ? `${it.agg}(${keyOf(it.inner)})` : it.fn ? `${it.fn}(${keyOf(it.inner)})` : idxLetter(it.c));
 
+/* ---------------- answer text without row objects ---------------- */
+// 🧯 17 Dec — a copy answer of 56k rows built 56k row objects and ~220k cell objects (heap +60 MB in a local load test) only to
+// turn them into text. Rows are now written as text straight away (same bytes as JSON.stringify), in blocks of 2000 rows.
+function cellJson(c) {
+  if (c === null || c === undefined) return 'null';
+  return c.v === undefined ? '{}' : `{"v":${JSON.stringify(c.v)}}`;
+}
+/** n rows; cellsOf(i) → the cells of row i → the text of the rows array without the brackets */
+function rowsJsonOf(n, cellsOf) {
+  const blocks = []; let block = [];
+  for (let i = 0; i < n; i++) {
+    const cs = cellsOf(i); let t = '{"c":[';
+    for (let k = 0; k < cs.length; k++) t += (k ? ',' : '') + cellJson(cs[k]);
+    block.push(t + ']}');
+    if (block.length === 2000) { blocks.push(block.join(',')); block = []; }
+  }
+  if (block.length) blocks.push(block.join(','));
+  return blocks.join(',');
+}
+/** The gviz answer text — the same bytes JSON.stringify gives for { version, reqId, status, sig, table }. */
+function gvizBodyText(sig, table) {
+  if (typeof table.rowsJson !== 'string') return `/*O_o*/\ngoogle.visualization.Query.setResponse(${JSON.stringify({ version: '0.6', reqId: '0', status: 'ok', sig, table })});`;
+  return `/*O_o*/\ngoogle.visualization.Query.setResponse({"version":"0.6","reqId":"0","status":"ok","sig":${JSON.stringify(sig)},"table":{"cols":${JSON.stringify(table.cols)},"rows":[${table.rowsJson}],"parsedNumHeaders":${JSON.stringify(table.parsedNumHeaders)}}});`;
+}
+
 /* ---------------- evaluation ---------------- */
+const GIVE_UP_IN_A_ROW = 3;
+
 function createEngine(table) {
   const n = table.n;
   const colOf = (c) => { const k = table.cols[c]; if (!k) throw new Unsupported(`column ${idxLetter(c)} not in the copy`); return k; };
@@ -183,7 +210,8 @@ function createEngine(table) {
     if (type === 'date') { const m = ISO.exec(v); return { v: `Date(${Number(m[1])},${Number(m[2]) - 1},${Number(m[3])})` }; }
     return { v };
   };
-  function run(ast) {
+  function run(ast, opt) {
+    const asText = !!(opt && opt.text);
     const w = ast.where ? cond(ast.where) : null;
     const sel = ast.select;
     const hasAgg = sel.some((x) => x.agg) || (ast.order || []).some((o) => o.it.agg);
@@ -220,7 +248,9 @@ function createEngine(table) {
       if (ast.limit != null) list = list.slice(0, ast.limit);
       const types = outs.map((o) => (o.agg !== undefined ? aggs[o.agg].type : g[o.g].type));
       const cols = sel.map((it, i) => ({ id: idOf(it), label: labelOf(it), type: types[i] }));
-      const rows = list.map((gr) => ({ c: outs.map((o, i) => outCell(types[i], o.agg !== undefined ? fin(aggs[o.agg], gr.acc[o.agg]) : gr.kv[o.g])) }));
+      const cellsOf = (gr) => outs.map((o, i) => outCell(types[i], o.agg !== undefined ? fin(aggs[o.agg], gr.acc[o.agg]) : gr.kv[o.g]));
+      if (asText) return { cols, rowsJson: rowsJsonOf(list.length, (i) => cellsOf(list[i])), parsedNumHeaders: table.headers || 1 };
+      const rows = list.map((gr) => ({ c: cellsOf(gr) }));
       return { cols, rows, parsedNumHeaders: table.headers || 1 };
     }
     const xs = sel.map(expr);
@@ -230,6 +260,7 @@ function createEngine(table) {
     if (ast.offset) idx = idx.slice(ast.offset);
     if (ast.limit != null) idx = idx.slice(0, ast.limit);
     const cols = sel.map((it, i) => ({ id: idOf(it), label: labelOf(it), type: xs[i].type }));
+    if (asText) return { cols, rowsJson: rowsJsonOf(idx.length, (i) => xs.map((x) => outCell(x.type, x.get(idx[i])))), parsedNumHeaders: table.headers || 1 };
     const rows = idx.map((r) => ({ c: xs.map((x) => outCell(x.type, x.get(r))) }));
     return { cols, rows, parsedNumHeaders: table.headers || 1 };
   }
@@ -311,9 +342,13 @@ function createSheetMirror(opts) {
             // 16 Dec — while paused the columns already read stay in memory; at 2:57 PM IST other work pushed memory from
             // 446 to 475 MB during a pause and the memory guard restarted the server. Past the give-up line the copy now
             // stops at once and lets go of what it read, so the server never restarts because of a copy.
-            const giveUp = () => !!(o.giveUp && o.giveUp());
+            // 17 Dec — memory swings ±40 MB within a second under heavy page use, so one high reading stopped copies that would
+            // have finished (local test: StockDataa let go at one 430 MB reading, memory back at 390 MB a second later). Now the
+            // copy lets go only when memory stays past the line for GIVE_UP_IN_A_ROW checks in a row (15 s at 5 s steps).
+            let high = 0;
+            const giveUp = () => { high = o.giveUp && o.giveUp() ? high + 1 : 0; return high >= GIVE_UP_IN_A_ROW; };
             while (waited < maxWait && !goOn() && !giveUp()) { await new Promise((r) => setTimeout(r, step)); waited += step; }
-            if (giveUp()) throw new Error('memory near the restart line while copying — stopped, copy let go');
+            if (high >= GIVE_UP_IN_A_ROW) throw new Error('memory near the restart line while copying — stopped, copy let go');
             if (!goOn()) throw new Error('memory went high while copying — stopped');
             log(`⚡ ${o.name} copy: paused ${Math.round(waited / 1000)} s for memory, going on`);
           }
@@ -348,7 +383,7 @@ function createSheetMirror(opts) {
     const range = u.searchParams.get('range') || '', hdr = u.searchParams.get('headers');
     return { tq: u.searchParams.get('tq') || '', range, hdr };
   }
-  function localTable(m) {
+  function localTable(m, opt) {
     if (m.range && !/^A1(:[A-Z]{1,3}\d*)?$/i.test(m.range)) throw new Unsupported(`range ${m.range}`);
     if (m.hdr != null && m.hdr !== '' && Number(m.hdr) !== (st.table.headers || 1)) throw new Unsupported(`headers ${m.hdr}`);
     let ast;
@@ -357,23 +392,23 @@ function createSheetMirror(opts) {
     const seen = (it) => { if (!it) return; if (it.c !== undefined) { const L = idxLetter(it.c); if (!st.wanted.has(L)) { st.wanted.add(L); if (o.onWanted) try { o.onWanted([...st.wanted]); } catch { /* optional */ } } } if (it.inner) seen(it.inner); };
     const walk = (e) => { if (!e) return; if (e.and) e.and.forEach(walk); else if (e.or) e.or.forEach(walk); else if (e.not) walk(e.not); else { seen(e.a); seen(e.b); seen(e.isnull); } };
     ast.select.forEach(seen); (ast.group || []).forEach(seen); (ast.order || []).forEach((x) => seen(x.it)); walk(ast.where);
-    return { table: st.engine.run(ast), grouped: !!(ast.group || ast.select.some((x) => x.agg)) };
+    return { table: st.engine.run(ast, opt), grouped: !!(ast.group || ast.select.some((x) => x.agg)) };
   }
-  const body = (table) => `/*O_o*/\ngoogle.visualization.Query.setResponse(${JSON.stringify({ version: '0.6', reqId: '0', status: 'ok', sig: `m${st.at}`, table })});`;
+  const body = (table) => gvizBodyText(`m${st.at}`, table);
 
   /** Before Google: answer from the copy when this query shape is proven. */
   function answer(url) {
     const m = match(url); if (!m || !current()) return null;
     const sh = shapeOf(m.tq), mark = shapes()[sh];
     if (mark !== 'ok') return null;
-    try { const { table } = localTable(m); st.served++; return { status: 200, body: body(table), local: true }; }
+    try { const { table } = localTable(m, { text: true }); st.served++; return { status: 200, body: body(table), local: true }; }
     catch (err) { st.toGoogle++; st.lastToGoogle = `${err.message} · ${m.tq.slice(0, 100)}`; return null; }
   }
   /** Google failed / too slow → a current copy answers anyway (better than an error). */
   function rescue(url) {
     const m = match(url); if (!m || !current()) return null;
     if (shapes()[shapeOf(m.tq)] === 'bad') return null;
-    try { const { table } = localTable(m); st.served++; return { status: 200, body: body(table), local: true, rescued: true }; }
+    try { const { table } = localTable(m, { text: true }); st.served++; return { status: 200, body: body(table), local: true, rescued: true }; }
     catch { return null; }
   }
   /** After a Google answer: compare once per shape and remember the verdict. */
@@ -416,4 +451,4 @@ function createSheetMirror(opts) {
   return { build, answer, rescue, verify, drop, status, current, snapshot, restore, _engine: () => st.engine };
 }
 
-export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported };
+export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, gvizBodyText, cellJson };

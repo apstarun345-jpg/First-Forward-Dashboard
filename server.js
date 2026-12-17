@@ -10,7 +10,7 @@ import { startFront } from './front.js';
 import http from 'node:http';
 import { buildTagSnapshot } from './tag-snapshot-builder.js';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -2031,7 +2031,19 @@ function softTrim(opts) {
 function memBreakdown() {
   const m = process.memoryUsage();
   const mb = (n) => Math.round((n || 0) / 1048576);
-  return `rss ${mb(m.rss)} · heap ${mb(m.heapUsed)}/${mb(m.heapTotal)} · external ${mb(m.external)} · buffers ${mb(m.arrayBuffers)} · cache ${Math.round(cache.bytes / 1048576)} MB/${cache.size}`;
+  return `rss ${mb(m.rss)} · heap ${mb(m.heapUsed)}/${mb(m.heapTotal)} · external ${mb(m.external)} · buffers ${mb(m.arrayBuffers)} · native ${mb(Math.max(0, m.rss - m.heapTotal - m.external))}${nativeSplit()} · cache ${Math.round(cache.bytes / 1048576)} MB/${cache.size}`;
+}
+// 🧮 17 Dec — "native" = memory outside the JS heap and Buffers: the C allocator (zlib/brotli work areas, freed blocks it has
+// not given back yet), the worker threads and the program itself. On 17 Dec it was ~220 MB of a 400 MB server (only ~70 MB on a
+// fresh local server), so the census now shows it, split into private memory (anon) and program files (file) from the kernel.
+function nativeSplit() {
+  try {
+    const t = readFileSync('/proc/self/smaps_rollup', 'utf8');
+    const kb = (k) => Number((new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(t) || [])[1] || 0);
+    const rss = kb('Rss'), anon = kb('Anonymous');
+    if (!rss) return '';
+    return ` (anon ${Math.round(anon / 1024)} · file ${Math.round((rss - anon) / 1024)})`;
+  } catch { return ''; }
 }
 
 // 🧮 v3.125.863 — MEMORY CENSUS: rough size of the big in-memory holders (sampled walk, ~20 ms, no big allocation), logged
@@ -2337,10 +2349,29 @@ async function gvizHeavyAcquire() {
 }
 function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
 function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
+// 🧮 17 Dec — every Google read also waits for room in the memory budget (gviz-gate.js gvizBudgetFits): reads are priced by
+// rows × columns and start only while what is already running plus this read fits under the room left below 430 MB.
+// Strict order (small interactive lookups go to the front), so a big read is never passed over for ever.
+const gvizBudget = { running: 0, inFlightMB: 0, queue: [], waited: 0 };
+const gvizBudgetOk = (cost) => gvizBudgetFits(cost, gvizBudget.running, gvizBudget.inFlightMB, process.memoryUsage().rss / 1048576, ffCopyBuildingNow);
+function gvizBudgetTake(cost) { gvizBudget.running++; gvizBudget.inFlightMB += cost; }
+function gvizBudgetPump() { while (gvizBudget.queue.length && gvizBudgetOk(gvizBudget.queue[0].cost)) { const j = gvizBudget.queue.shift(); gvizBudgetTake(j.cost); j.resolve(); } }
+setInterval(gvizBudgetPump, 1000).unref();
+async function gvizBudgetAcquire(cost, priority) {
+  if (!gvizBudget.queue.length && gvizBudgetOk(cost)) { gvizBudgetTake(cost); return; }
+  gvizBudget.waited++;
+  await new Promise((resolve) => { const j = { cost, resolve }; if (priority) gvizBudget.queue.unshift(j); else gvizBudget.queue.push(j); });
+}
+function gvizBudgetRelease(cost) { gvizBudget.running = Math.max(0, gvizBudget.running - 1); gvizBudget.inFlightMB = Math.max(0, gvizBudget.inFlightMB - cost); gvizBudgetPump(); }
+function gvizUrlCostMB(url) { try { return gvizReadCostMB(new URL(url).searchParams.get('tq')); } catch { return 1; } }
 async function fetchUpstreamGoogle(url, opts) {
-  const heavy = gvizUrlIsHeavy(url);
-  if (heavy) await gvizHeavyAcquire();
-  try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
+  const cost = gvizUrlCostMB(url);
+  await gvizBudgetAcquire(cost, gvizPriority(url));
+  try {
+    const heavy = gvizUrlIsHeavy(url);
+    if (heavy) await gvizHeavyAcquire();
+    try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
+  } finally { gvizBudgetRelease(cost); }
 }
 async function fetchUpstreamGoogleGated(url, opts) {
   await gvizAcquire(gvizPriority(url));
@@ -9929,9 +9960,21 @@ function gvizHeal(url) {
 //    server has 0.15 CPU: 20–30 separate sheet requests from a new laptop queued behind each other and took minutes.
 const GVIZ_QS = new Map();   // upstream url → the client's query string (without fresh/prio)
 const BUNDLE = { at: 0, buf: null, building: null, n: 0 };
+// 🧯 17 Dec — the bundle was built as one big string: every saved answer turned into base64 (1.33× its size), all of them
+// joined into one JSON string, then packed again — about 2.5× the whole sheet cache held at once, every 5 min (a local load
+// test showed heap 79 → 148 MB and rss 456 MB during one build). It is now written piece by piece into the packer: at most
+// one 192 KB slice of one answer is unpacked at a time, and the bundle stops growing at BUNDLE_MAX_GZ (the page fetches
+// anything left out on its own, as it does for any query that is not in the bundle). Same bytes go to the browser.
+const BUNDLE_MAX_GZ = 20 * 1048576;
 async function gvizBundleBuild() {
-  const items = [];
   const now = Date.now();
+  const z = zlib.createGzip({ level: 1 });
+  const out = []; let outBytes = 0;
+  z.on('data', (c) => { out.push(c); outBytes += c.length; });
+  const done = new Promise((ok, bad) => { z.on('end', ok); z.on('error', bad); });
+  const put = (str) => new Promise((ok) => { if (z.write(str)) ok(); else z.once('drain', ok); });
+  let n = 0, inBytes = 0;
+  await put(`{"v":1,"at":${now},"items":[`);
   for (const [url, qs] of GVIZ_QS) {
     const e = cache.get(url);
     if (!e || !(e.status >= 200 && e.status < 300) && e.status !== undefined) continue;
@@ -9939,16 +9982,23 @@ async function gvizBundleBuild() {
     if (!h || h.at < now - 36 * 3600e3) continue;   // only queries really used in the last day and a half
     let gz = e.gz;
     if (!gz && typeof e.body === 'string') {
-      if (!e.bundleGz) e.bundleGz = await new Promise((ok) => zlib.gzip(e.body, { level: 1 }, (err, out) => ok(err ? null : out)));
+      if (!e.bundleGz) e.bundleGz = await new Promise((ok) => zlib.gzip(e.body, { level: 1 }, (err, res) => ok(err ? null : res)));
       gz = e.bundleGz;
     }
     if (!gz) continue;
-    items.push({ q: qs, at: e.at, gz: Buffer.from(gz).toString('base64') });
-    if (items.length % 8 === 0) await new Promise((r) => setImmediate(r));   // stay polite to the event loop
+    const b = Buffer.isBuffer(gz) ? gz : Buffer.from(gz.buffer, gz.byteOffset, gz.byteLength);
+    if (inBytes + b.length > BUNDLE_MAX_GZ) continue;   // bundle full: the page asks for this one itself
+    await put(`${n ? ',' : ''}{"q":${JSON.stringify(qs)},${e.at === undefined ? '' : `"at":${JSON.stringify(e.at)},`}"gz":"`);
+    for (let i = 0; i < b.length; i += 196608) await put(b.subarray(i, i + 196608).toString('base64'));   // 196608 = 3 × 64 KB, so the slices join into one valid base64
+    await put('"}');
+    n++; inBytes += b.length;
+    if (n % 8 === 0) await new Promise((r) => setImmediate(r));   // stay polite to the event loop
   }
-  const json = JSON.stringify({ v: 1, at: now, items });
-  BUNDLE.buf = await new Promise((ok) => zlib.gzip(json, { level: 1 }, (err, out) => ok(err ? null : out)));
-  BUNDLE.at = now; BUNDLE.n = items.length;
+  await put(']}');
+  z.end();
+  await done;
+  BUNDLE.buf = Buffer.concat(out, outBytes);
+  BUNDLE.at = now; BUNDLE.n = n;
   return BUNDLE.buf;
 }
 async function gvizBundleGet() {

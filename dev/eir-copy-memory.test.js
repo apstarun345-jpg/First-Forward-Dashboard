@@ -98,3 +98,11 @@ test('server: a paused copy gives up at 430 MB (40 MB under the restart line)', 
   assert.match(src, /FF_MIRROR_GIVEUP_RSS_MB = Number\(process\.env\.FF_MIRROR_GIVEUP_RSS_MB\) \|\| MEM_HARD_MB - 40/);
   assert.match(src, /giveUp: \(\) => rssMB\(\) >= FF_MIRROR_GIVEUP_RSS_MB/);
 });
+
+test('17 Dec: one high memory reading does not stop a copy, memory must stay high for 3 checks in a row', async () => {
+  let reads = 0, checks = 0;
+  const { m } = mirror({ canBuild: () => true, canContinue: () => checks > 2, giveUp: () => { checks++; return checks === 1; },
+    pauseMaxMs: 60e3, pauseStepMs: 10, colsPerRead: 1,
+    readCols: async (letters) => { reads++; return [letters.map(() => '1')]; } });
+  assert.equal(await m.build('test'), true);
+});

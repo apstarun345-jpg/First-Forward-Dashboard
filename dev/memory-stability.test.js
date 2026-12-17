@@ -34,3 +34,10 @@ test('boot warm-ups are staggered behind the first user loads', () => {
   assert.match(server, /gvAgentCommission\(\)\.catch\(\(\) => \{\}\), 120e3\)/);
   assert.match(server, /warmPersonalLinks\(\)\.catch\(\(\) => \{\}\), 10 \* 60e3\)/);
 });
+
+// 17 Dec — the census now shows memory outside the JS heap ("native"), split into private memory and program files, so a
+// rise there (the C allocator keeping freed blocks) shows in the log instead of hiding in the gap between rss and heap.
+test('memory census shows native memory (rss − heap − external) with the anon / file split', () => {
+  assert.match(server, /native \$\{mb\(Math\.max\(0, m\.rss - m\.heapTotal - m\.external\)\)\}\$\{nativeSplit\(\)\}/);
+  assert.match(server, /readFileSync\('\/proc\/self\/smaps_rollup', 'utf8'\)/);
+});

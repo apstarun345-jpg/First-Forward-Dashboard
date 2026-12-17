@@ -465,6 +465,28 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8' });
     return res.end([REGISTRY.cols.map((c) => q(c.label)).join(','), ...REGISTRY.rows.map((r, i) => r.map((v, k) => q(k === 1 && i === 0 ? '20354013' : v)).join(','))].join('\r\n'));
   }
+  // Apps Script stand-in (APPS_SCRIPT_URL=http://localhost:9099/exec): only 'readrange' (the instant-copy column reads),
+  // so the EIR / StockDataa copies can be built locally. Every other action answers ok:false.
+  if (url.pathname === '/exec' && req.method === 'POST') {
+    let raw = '';
+    req.on('data', (d) => { raw += d; });
+    req.on('end', () => {
+      let out;
+      try {
+        const q = JSON.parse(raw || '{}');
+        const sheet = SHEETS[q.tab];
+        if (q.action !== 'readrange' || !sheet) out = { ok: false, error: `mock: ${q.action} not supported` };
+        else {
+          const idx = (q.columns || []).map(colIdx), from = Math.max(0, (Number(q.startRow) || 2) - 2);
+          const cell = (v) => { if (v === undefined || v === null) return ''; const d = /^Date\((\d+),(\d+),(\d+)/.exec(String(v)); return d ? `${d[1]}-${String(Number(d[2]) + 1).padStart(2, '0')}-${String(d[3]).padStart(2, '0')}` : String(v); };   // Apps Script readrange: text, dates as yyyy-MM-dd
+          out = { ok: true, rows: sheet.rows.slice(from).map((r) => idx.map((k) => cell(r[k]))) };
+        }
+      } catch (err) { out = { ok: false, error: String(err && err.message) }; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(out));
+    });
+    return;
+  }
   if (!url.pathname.includes('/gviz/tq')) { res.writeHead(404); return res.end('not found'); }
   if (RL_SHEET && rlServed < RL_COUNT && (url.searchParams.get('sheet') === RL_SHEET || RL_SHEET === '*')) {
     rlServed++;

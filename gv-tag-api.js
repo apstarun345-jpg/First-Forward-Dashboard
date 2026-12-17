@@ -11,6 +11,8 @@
      data is rejected and the last good table (or the Google Sheet) keeps being used.
    • The key comes only from an environment variable (GV_ASSIGNED_API_KEY, else GV_API_SECRET). Never from code. */
 
+import { rowsJsonOf, gvizBodyText } from './sheet-mirror.js';
+
 const HEADERS = ['VEHICLE_CLASS', 'TAG_ID', 'SERIAL_NUMBER', 'TAG_STATUS', 'AGENT_ID', 'AGENT_NAME', 'SUPERVISOR_ID', 'SUPERVISOR_NAME'];
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Columns after H are not row data in the sheet (I–L = a separate VLOOKUP helper list; the old "GV unique ID/name" mapping points
@@ -260,7 +262,8 @@ function createGvTagApi(opts) {
   }
   const cmpStr = (x, y) => (x === y ? 0 : x === null ? -1 : y === null ? 1 : x < y ? -1 : 1);
 
-  function run(ast) {
+  function run(ast, opt) {
+    const asText = !!(opt && opt.text);
     const st = state.store, n = st.n;
     const colArr = (c) => (c < 8 ? st.cols[c] : (st.empty || (st.empty = new Array(n).fill(''))));
     const w = compileWhere(ast.where, colArr);
@@ -297,13 +300,16 @@ function createGvTagApi(opts) {
       if (ast.order) list.sort((a, b) => { for (const o2 of ast.order) { const x = valOf(a, o2.it), y = valOf(b, o2.it); const d = typeof x === 'number' ? x - y : cmpStr(x, y); if (d) return o2.desc ? -d : d; } return 0; });
       if (ast.offset) list = list.slice(ast.offset);
       if (ast.limit != null) list = list.slice(0, ast.limit);
-      rows = list.map((gr) => ({ c: sel.map((it) => { const v = valOf(gr, it); return v === null ? null : { v }; }) }));
+      const cellsOf = (gr) => sel.map((it) => { const v = valOf(gr, it); return v === null ? null : { v }; });
+      if (asText) return { cols: colsOut, rowsJson: rowsJsonOf(list.length, (i) => cellsOf(list[i])), parsedNumHeaders: 1 };
+      rows = list.map((gr) => ({ c: cellsOf(gr) }));
     } else {
       let idx = [];
       for (let r = 0; r < n; r++) if (!w || w(r)) idx.push(r);
       if (ast.order) idx.sort((a, b) => { for (const o2 of ast.order) { const d = cmpStr(plain(o2.it, a), plain(o2.it, b)); if (d) return o2.desc ? -d : d; } return a - b; });
       if (ast.offset) idx = idx.slice(ast.offset);
       if (ast.limit != null) idx = idx.slice(0, ast.limit);
+      if (asText) return { cols: colsOut, rowsJson: rowsJsonOf(idx.length, (i) => sel.map((it) => cell(plain(it, idx[i])))), parsedNumHeaders: 1 };
       rows = idx.map((r) => ({ c: sel.map((it) => cell(plain(it, r))) }));
     }
     return { cols: colsOut, rows, parsedNumHeaders: 1 };
@@ -325,9 +331,9 @@ function createGvTagApi(opts) {
     try {
       if (range && !/^A1(:[A-Z]{1,3}\d*)?$/i.test(range)) throw new Unsupported(`range ${range}`);
       if (hdr != null && hdr !== '' && hdr !== '1') throw new Unsupported(`headers ${hdr}`);
-      const table = run(parse(tq));
+      const table = run(parse(tq), { text: true });   // 17 Dec — rows written as text, no row objects (see sheet-mirror.js rowsJsonOf)
       state.served++;
-      const body = `/*O_o*/\ngoogle.visualization.Query.setResponse(${JSON.stringify({ version: '0.6', reqId: '0', status: 'ok', sig: state.store.hash, table })});`;
+      const body = gvizBodyText(state.store.hash, table);
       return { status: 200, body, local: true };
     } catch (err) {
       state.fallbacks++; state.lastFallback = `${err.message} · ${tq.slice(0, 120)}`;
