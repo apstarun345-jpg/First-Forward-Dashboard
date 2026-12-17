@@ -2437,12 +2437,28 @@ FF.pages = FF.pages || {};
         return rows;
       })();
       const dSum = (k) => dl.reduce((n, x) => n + x[k], 0);
-      const dFinal = (n) => `<span class="msp-dt-pill ${n ? 'red' : 'green'}">${U.fmt(n)}</span>`;
-      const sugBody = `<div class="msp-dtable-wrap"><table class="msp-dtable"><thead><tr><th>Class</th><th>Need</th><th>Stock</th><th>Final</th></tr></thead><tbody>
-        ${dl.map((x) => `<tr${x.need || x.stock ? '' : ' class="zero"'}><td><span class="msp-dt-cls cg-tag cg-${((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase()}">${esc(x.label)}</span></td><td title="${esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`)}">${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}</td><td>${U.fmt(x.stock)}</td><td>${dFinal(x.dispatch)}</td></tr>`).join('')}
-        <tr class="tot"><td>Total</td><td>${U.fmt(dSum('need'))}</td><td>${U.fmt(dSum('stock'))}</td><td>${dFinal(dSum('dispatch'))}</td></tr></tbody></table></div>`;
+      // 🎯 v3.125.920 — new layout: Send now / Need / Stock on top, then one row per class with a stock-vs-need bar, cover days and the send pill
+      const DP_C = { vc4: '#1d4ed8', vc5: '#c2410c', vc6: '#a16207', vc7: '#15803d', vc12: '#0e7490', vc16: '#475569', other: '#64748b' };
+      const dpKey = (x) => ((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase();
+      const dpCover = (stock, rate) => (rate > 0 ? (stock / rate >= sDays ? `${U.fmt(sDays)}+ d` : `${U.fmt(Math.floor(stock / rate))} d`) : '—');
+      const tNeed = dSum('need'), tStock = dSum('stock'), tSend = dSum('dispatch'), tRate = dl.reduce((n, x) => n + x.rate, 0);
+      const shortN = dl.filter((x) => x.dispatch > 0).length;
+      const sugBody = `<div class="msp-dp">
+        <div class="msp-dp-top"><div class="msp-dp-box send${tSend ? '' : ' ok'}"><small>Send now</small><b>${U.fmt(tSend)}</b><em>${tSend ? `tags · ${U.fmt(shortN)} class${shortN === 1 ? '' : 'es'} short` : 'stock is enough'}</em></div>
+          <div class="msp-dp-box"><small>Need (${U.fmt(sDays)} d)</small><b>${U.fmt(tNeed)}</b><em>run-rate × ${U.fmt(sDays)}</em></div>
+          <div class="msp-dp-box"><small>Stock now</small><b>${U.fmt(tStock)}</b><em>${tRate > 0 ? `covers ~${U.fmt(Math.floor(tStock / tRate))} days` : 'no sale yet'}</em></div></div>
+        <div class="msp-dp-head"><span>Class</span><span>Stock vs need <i>(bar = stock · line = need)</i></span><span>Cover</span><span>Send</span></div>
+        ${dl.map((x) => {
+          const k = dpKey(x), mx = Math.max(x.need, x.stock) || 1, cov = dpCover(x.stock, x.rate);
+          const covCls = x.rate > 0 && x.stock / x.rate < 7 ? ' red' : (x.rate > 0 && x.stock / x.rate < sDays ? ' amber' : '');
+          return `<div class="msp-dp-row${x.need || x.stock ? '' : ' zero'}"><div class="msp-dp-cls"><span class="msp-dt-cls cg-tag cg-${k}">${esc(x.label)}</span>${x.basis ? '<small>* last month run-rate</small>' : (!x.need && !x.stock ? '<small>no sale, no stock</small>' : (!x.need ? '<small>no sale in this period</small>' : ''))}</div>
+            <div class="msp-dp-bar" title="${esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days = ${U.fmt(x.need)}${x.basis ? ' (last month run-rate)' : ''}`)}"><i><span style="width:${((x.stock / mx) * 100).toFixed(1)}%;background:${DP_C[k] || DP_C.other}"></span>${x.need ? `<b style="left:calc(${((x.need / mx) * 100).toFixed(1)}% - 1px)"></b>` : ''}</i><small>Stock <b>${U.fmt(x.stock)}</b> · Need <b>${U.fmt(x.need)}</b>${x.basis ? '<sup>*</sup>' : ''}</small></div>
+            <b class="msp-dp-cov${covCls}">${cov}</b>
+            <span class="msp-dp-send ${x.dispatch ? 'red' : 'ok'}">${x.dispatch ? `+${U.fmt(x.dispatch)}` : 'OK'}</span></div>`;
+        }).join('')}
+      </div>`;
       const sug = box('k4', `🎯 Dispatch · ${U.fmt(sDays)} days`, sugBody,
-        `Need = run-rate/day × ${U.fmt(sDays)} days (Settings) · Final = Need − Stock${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''} · month-end expected ${U.fmt(expA + expB)}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}`, spec('mtd', m.cur));
+        `Need = run-rate/day × ${U.fmt(sDays)} days (Settings) · Send = Need − Stock · Cover = stock ÷ run-rate${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''} · month-end expected ${U.fmt(expA + expB)}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}`, spec('mtd', m.cur));
     /** 📈 Growth card: comparable MTD growth + expected month-end growth vs previous full month. */
     const growthNum = (pr.growthNum !== null && pr.growthNum !== undefined && Number.isFinite(Number(pr.growthNum))) ? Number(pr.growthNum) : null;
     const projectedGrowthNum = (p1 && p1.projectedGrowth !== null && p1.projectedGrowth !== undefined && Number.isFinite(Number(p1.projectedGrowth)))
