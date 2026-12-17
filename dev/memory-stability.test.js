@@ -12,6 +12,15 @@ test('start script limits malloc arenas and young-generation size', () => {
   assert.match(pkg.scripts.start, /--expose-gc/);
 });
 
+// 17 Dec — RSS sat at 470 MB with nothing running (GC freed nothing: heap 116, external 73) → idle clean restart at 3:24 PM IST.
+// glibc kept the freed memory of big Google answers inside its heap. A fixed mmap threshold sends every block of
+// 256 KB+ to its own mapping, which goes back to the system the moment it is freed; the trim threshold returns the
+// free top of the heap sooner. Local load test (same server, mock sheets): peak RSS 23–33 MB lower.
+test('start script returns big freed blocks to the system (fixed mmap + trim thresholds)', () => {
+  assert.match(pkg.scripts.start, /MALLOC_MMAP_THRESHOLD_=262144/);
+  assert.match(pkg.scripts.start, /MALLOC_TRIM_THRESHOLD_=1048576/);
+});
+
 test('soft memory trim runs gc first and keeps the gviz cache unless RSS stays high', () => {
   assert.match(server, /MEM_CACHE_TRIM_MB/);
   assert.match(server, /function softTrim\(opts\)/);
