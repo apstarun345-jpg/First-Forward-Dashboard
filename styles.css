@@ -9327,3 +9327,6 @@ html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
 .msp-kpi .msp-dq sup { font-size: 9px; color: #b45309; }
 .msp-kpi .msp-dq .msp-dt-cls { font-size: 10.5px; padding: 1px 7px; }
 .msp-kpi .msp-dq-row.head > span { text-transform: uppercase; }
+/* v3.125.927 — solid NPCI tiles (VC4/VC20 · VC20 · VC5+): the class label was drawn in the tile's own colour (invisible on VC4/VC20) and the number in dark ink on blue. Both are white now, the label on a light chip. */
+html body .msp-vcs .vc.v4 b, html body .msp-vcs .vc.v20 b, html body .msp-vcs .vc.v5 b { color: #fff !important; }
+html body .msp-vcs .vc.v4 i, html body .msp-vcs .vc.v20 i, html body .msp-vcs .vc.v5 i { color: #fff !important; background: rgba(255, 255, 255, .22); border-radius: 999px; padding: 1px 8px; opacity: 1 !important; }
