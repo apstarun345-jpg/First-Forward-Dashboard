@@ -655,15 +655,17 @@ window.FF = window.FF || {};
       // Ab page ka APNA build (index.html ka meta) se compare; alag ho to turant naya version load.
       const built = (document.querySelector('meta[name="ff-build"]') || {}).content || '';
       if (!versionSeen) versionSeen = built || v;
-      if (v === versionSeen || versionShown) return;
-      // v3.125.918 — never restart a tab the user is working in (an upload / comparison / typing would be lost):
-      // reload by itself only when the tab is in the background or idle for 10 min; otherwise show the Reload toast.
-      const busy = document.visibilityState === 'visible' && Date.now() - lastActAt < 10 * 60e3;
-      if (built && v !== built && !busy && !sessionStorage.getItem('ff_reloaded_' + v)) {
+      if (v === versionSeen) return;
+      // v3.125.918 — never restart a tab the user is working in (an upload / comparison / typing would be lost).
+      // Reload by itself only when the tab is in the BACKGROUND and nobody touched it for 10 min. A tab that is on
+      // screen is never reloaded (a dashboard left open on a screen "restarted" by itself); it gets the Reload toast.
+      const away = document.visibilityState === 'hidden' && Date.now() - lastActAt >= 10 * 60e3;
+      if (built && v !== built && away && !sessionStorage.getItem('ff_reloaded_' + v)) {
         sessionStorage.setItem('ff_reloaded_' + v, '1');
         location.reload();
         return;
       }
+      if (versionShown) return;
       if (FF.config.feat && FF.config.feat('updateToast') === false) return;
       versionShown = true;
       if (U.$('#update-toast')) return;
@@ -1167,6 +1169,52 @@ window.FF = window.FF || {};
     return true;
   }
 
+  // 🪟 Soft swap — a BACKGROUND redraw (new data arrived, a sheet healed) used to empty the page, show a skeleton and
+  // fade the page in again, so pages looked like they restarted every few minutes. Now the page on screen stays
+  // as it is while the new one is built hidden behind it, and the two swap in one step when the new one is ready.
+  let softSwap = null;
+  function softSwapStart(main, root, chSw) {
+    softSwapEnd(softSwap, false);
+    const olds = [...main.childNodes];
+    const ids = [];
+    // the page on screen is going away: drop its ids so the new page's own lookups never hit the old copy
+    olds.forEach((n) => { if (n.nodeType !== 1) return; if (n.id) ids.push([n, n.id]); n.querySelectorAll('[id]').forEach((e) => ids.push([e, e.id])); n.inert = true; });
+    ids.forEach(([e]) => e.removeAttribute('id'));
+    const cs = getComputedStyle(main);
+    const pos = main.style.position;
+    if (cs.position === 'static') main.style.position = 'relative';
+    root.classList.add('page-soft');
+    Object.assign(root.style, { position: 'absolute', top: cs.paddingTop, left: cs.paddingLeft, right: cs.paddingRight, visibility: 'hidden', pointerEvents: 'none' });
+    main.appendChild(root);
+    const sw = { main, root, chSw, olds, ids, pos };
+    sw.cap = setTimeout(() => softSwapEnd(sw, true), 8000);   // a slow redraw never leaves the old page frozen
+    softSwap = sw;
+    return sw;
+  }
+  function softSwapEnd(sw, commit) {
+    if (!sw || softSwap !== sw) return;
+    softSwap = null;
+    clearTimeout(sw.cap);
+    const { main, root, chSw, olds, ids, pos } = sw;
+    if (commit) {
+      // root is never moved (moving it would replay its entry animations): the old page goes, root becomes visible
+      Object.assign(root.style, { position: '', top: '', left: '', right: '', visibility: '', pointerEvents: '' });
+      olds.forEach((n) => { if (n.parentNode === main) n.remove(); });
+      if (chSw && root.parentNode === main) main.insertBefore(chSw, root);
+    } else {
+      // keep the old page (the redraw failed or a newer one took over)
+      if (root.parentNode === main) root.remove();
+      ids.forEach(([e, id]) => { e.id = id; });
+      olds.forEach((n) => { if (n.nodeType === 1) n.inert = false; });
+    }
+    main.style.position = pos;
+  }
+  /** Wait (briefly) until the hidden page has no skeletons left, so the swap shows finished numbers. */
+  async function softSettle(root, token, maxMs) {
+    const end = Date.now() + (maxMs || 1500);
+    while (Date.now() < end && token === current.token && root.querySelector('.skel, .page-loader, .fresh-skel')) await new Promise((r) => setTimeout(r, 60));
+  }
+
   let shownRouteKey = '';
   async function renderCurrent(ctx) {
     if (!FF.auth.user) return;
@@ -1213,12 +1261,19 @@ window.FF = window.FF || {};
     // v3.125.872 — the SAME page drawn again (boot finishing, theme/lang change, filters) keeps the reader's place;
     // earlier every boot re-render jumped Home back to the top, so scrolling in the first seconds "did nothing"
     const routeKey = `${page}|${JSON.stringify(params || {})}`;
+    const shownRoot = main.querySelector(`:scope > .page-${page}`);
+    const soft = !!(ctx && ctx.bgUpdated) && !!shownRoot && shownRoot.childNodes.length > 0 && !shownRoot.querySelector(':scope > .page-loader') && (shownRouteKey === routeKey || !shownRouteKey);
     const keepScroll = !!(ctx && ctx.bgUpdated) || (!(ctx && ctx.toTop) && (shownRouteKey === routeKey || (!shownRouteKey && !!main.querySelector(`:scope > .page-${page}`))) && (window.scrollY || main.scrollTop || 0) > 0);
     shownRouteKey = routeKey;
     const keepY = keepScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0, keepMain = keepScroll ? (main.scrollTop || 0) : 0;
-    if (keepScroll && main.offsetHeight) main.style.minHeight = `${main.offsetHeight}px`;   // no collapse while the page rebuilds
-    if (chSw) main.replaceChildren(chSw, root); else main.replaceChildren(root);
-    if (keepScroll) { main.scrollTop = keepMain; window.scrollTo(0, keepY); } else { main.style.minHeight = ''; main.scrollTop = 0; window.scrollTo(0, 0); }
+    let sw = null;
+    if (soft) sw = softSwapStart(main, root, chSw);   // the page on screen stays until the new one is ready
+    else {
+      softSwapEnd(softSwap, false);
+      if (keepScroll && main.offsetHeight) main.style.minHeight = `${main.offsetHeight}px`;   // no collapse while the page rebuilds
+      if (chSw) main.replaceChildren(chSw, root); else main.replaceChildren(root);
+      if (keepScroll) { main.scrollTop = keepMain; window.scrollTo(0, keepY); } else { main.style.minHeight = ''; main.scrollTop = 0; window.scrollTo(0, 0); }
+    }
     // Slow page render ho to blank screen ("hang") ki jagah animated skeleton — page ka apna content
     // aate hi wo skeleton overwrite kar deta hai (root me content aa chuka ho to loader lagta hi nahi).
     const loaderTimer = setTimeout(() => {
@@ -1228,6 +1283,7 @@ window.FF = window.FF || {};
     }, 40);   // v3.125.502 — skeleton 120 ms ki jagah 40 ms me: click par turant kuch dikhe (fast page par bhi chalega, content aate hi overwrite)
     if (!allowed(page, params)) {
       root.innerHTML = `<div class="empty-state">🔒 Your account does not have access to this page.<br><small class="dim">Admin se "${esc(pagePerm(page, params) || page)}" ask for permission (Settings → Access matrix).</small></div>`;
+      softSwapEnd(sw, true);
       main.setAttribute('aria-busy', 'false');
       routeProgress(false, token);
       return;
@@ -1258,12 +1314,16 @@ window.FF = window.FF || {};
       }
     } catch (err) {
       console.error(err);
-      if (token === current.token) root.innerHTML = U.errorBox(err, 'data-action="refresh"');
+      // a background redraw that fails keeps the good page on screen instead of swapping in an error
+      if (sw) softSwapEnd(sw, false);
+      else if (token === current.token) root.innerHTML = U.errorBox(err, 'data-action="refresh"');
     }
     clearTimeout(loaderTimer);
+    if (sw && softSwap === sw && token === current.token) await softSettle(root, token, 1500);
     routeProgress(false, token);
     if (token === current.token) {
       main.setAttribute('aria-busy', 'false'); updateStatus(); translateDom(root); applySavedTweaks(root);
+      softSwapEnd(sw, true);
       if (keepScroll) { const back = () => { main.scrollTop = keepMain; window.scrollTo(0, keepY); }; back(); requestAnimationFrame(back); setTimeout(() => { back(); main.style.minHeight = ''; }, 600); }
       try { FF.telemetry && FF.telemetry.page(page, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - routeT0); } catch { /* optional */ }
       // ⚡ Paint-first: non-essential chart/table decoration is idle-deferred.
@@ -1961,6 +2021,7 @@ window.FF = window.FF || {};
     const items = root.querySelectorAll('.kpi-value, .mini-value');
     items.forEach((el) => {
       if (el.dataset.odometerRan) return;
+      if (el.closest && el.closest('.page-soft')) { el.dataset.odometerRan = '1'; return; }   // a background redraw shows the new number at once, no count-up again
       if (el.children.length) return;   // card me HTML (list / chips / spans) ho to textContent se mat badlo — warna poora structure text ban jaata hai
       const raw = (el.textContent || '').trim();
       if (!raw || raw === '—' || raw === '...' || raw === 'loading…') return;
@@ -2419,10 +2480,17 @@ window.FF = window.FF || {};
     el.addEventListener('click', () => { softPending = false; softChip(false); renderCurrent({ bgUpdated: true }); });
     document.body.appendChild(el);
   }
-  function softRender() {
+  function softRenderNow() {
     if (!userBusy()) { softPending = false; softChip(false); return renderCurrent({ bgUpdated: true }); }
     softPending = true; softChip(true);
-    if (!softTimer) softTimer = setInterval(() => { if (!softPending) { clearInterval(softTimer); softTimer = null; return; } if (!userBusy()) softRender(); }, 15000);
+    if (!softTimer) softTimer = setInterval(() => { if (!softPending) { clearInterval(softTimer); softTimer = null; return; } if (!userBusy()) softRenderNow(); }, 15000);
+  }
+  // Several sheets often land within a second of each other (store, GV, the saved feed, a healed retry); each
+  // used to redraw the page on its own. Calls inside one short window now share a single redraw.
+  let softQueued = null;
+  function softRender() {
+    if (!softQueued) softQueued = new Promise((resolve) => setTimeout(() => { softQueued = null; Promise.resolve(softRenderNow()).then(resolve, resolve); }, 600));
+    return softQueued;
   }
   let softTimer = null;   // pending hone par hi chalta hai (module load par koi timer nahi)
   function onBackgroundDataUpdated() {

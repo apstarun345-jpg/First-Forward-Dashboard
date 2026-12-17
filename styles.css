@@ -2402,6 +2402,8 @@ html[data-theme="dark"] .direct-filter:not(.primary), html[data-theme="dark"] .s
 .slip-table small { display: block; color: var(--muted); font-size: 10px; }
 /* ---- v3.9 · animated page loader / skeleton — slow pages par buffering, hang nahi ---- */
 .page { animation: pageIn .22s ease both; }
+/* a background redraw swaps in without the fade-in (it read as the page restarting) */
+#main > .page.page-soft { animation: none !important; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .page-loader { padding: 18px 2px 30px; display: flex; flex-direction: column; gap: 14px; }
 .page-loader-head { display: flex; align-items: center; gap: 10px; }
