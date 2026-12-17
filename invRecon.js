@@ -211,7 +211,7 @@ FF.pages = FF.pages || {};
   // v3.125.918 — which part of the page shows (stock table / compare / tag check) and the tag-check state, kept across re-renders
   const VIEW = { v: 'stock' };
   // v3.125.925 — agent activity (last issuance from the ledger) + mobile (profile pack), loaded once, kept across re-renders
-  const EXTRA = { p: null, last: new Map(), mob: new Map(), ready: false, st: 'all' };
+  const EXTRA = { p: null, last: new Map(), mob: new Map(), alias: new Map(), ready: false, st: 'all' };
   const ST = { act: ['Active', 'act'], in1: ['Inactive this month', 'in1'], in2: ['Inactive 2 months', 'in2'], in3: ['Inactive 3+ months', 'in3'] };
   const nId = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   function extraLoad() {
@@ -236,12 +236,33 @@ FF.pages = FF.pages || {};
           (j.addr || []).forEach((a) => { const m = String(a[3] || '').replace(/\D/g, '').slice(-10); if (m.length !== 10) return; if (a[1]) EXTRA.mob.set(`${a[0]}|i|${nId(a[1])}`, m); if (a[2] && !EXTRA.mob.has(`${a[0]}|n|${norm(a[2])}`)) EXTRA.mob.set(`${a[0]}|n|${norm(a[2])}`, m); });
         }
       } catch { /* no mobiles */ }
+      // v3.125.926 — Agent master (Sheet4) has a mobile for (nearly) every agent: New ID · Agent ID · Assistant ID → mobile
+      try {
+        const canMob = !FF.auth || !FF.auth.can || FF.auth.can('contacts');
+        {
+          const r = await fetch('/api/agent-aliases', { credentials: 'same-origin' });
+          const j = r.ok ? await r.json() : {};
+          (j.rows || []).forEach((x) => {
+            const ids = [x.a, x.b, x.m].filter(Boolean).map(nId); if (ids.length > 1) ids.forEach((id) => EXTRA.alias.set(id, ids));
+            const m = String(x.mo || '').replace(/\D/g, '').slice(-10); if (!canMob || m.length !== 10) return;
+            for (const ch of ['ff', 'gv']) {
+              [x.a, x.b, x.m].forEach((id) => { if (id && !EXTRA.mob.has(`${ch}|i|${nId(id)}`)) EXTRA.mob.set(`${ch}|i|${nId(id)}`, m); });
+              if (x.n && !EXTRA.mob.has(`${ch}|n|${norm(x.n)}`)) EXTRA.mob.set(`${ch}|n|${norm(x.n)}`, m);
+            }
+          });
+        }
+      } catch { /* Sheet4 not reachable */ }
       EXTRA.ready = true;
     })();
     return EXTRA.p;
   }
-  const lastOf = (ch, id, name) => EXTRA.last.get(`${ch}|i|${nId(id)}`) || EXTRA.last.get(`${ch}|n|${norm(name)}`) || '';
-  const mobOf = (ch, id, name) => (id && EXTRA.mob.get(`${ch}|i|${nId(id)}`)) || EXTRA.mob.get(`${ch}|n|${norm(name)}`) || '';
+  // the stock file and the issuance ledger can carry different IDs for one agent (New ID / Agent ID / Assistant ID in Sheet4): take the latest of all
+  const lastOf = (ch, id, name) => {
+    let best = '';
+    for (const x of (id && EXTRA.alias.get(nId(id))) || (id ? [nId(id)] : [])) { const v = EXTRA.last.get(`${ch}|i|${x}`) || ''; if (v > best) best = v; }
+    return best || EXTRA.last.get(`${ch}|n|${norm(name)}`) || '';
+  };
+  const mobOf = (ch, id, name) => { for (const x of (id && EXTRA.alias.get(nId(id))) || (id ? [nId(id)] : [])) { const v = EXTRA.mob.get(`${ch}|i|${x}`); if (v) return v; } return EXTRA.mob.get(`${ch}|n|${norm(name)}`) || ''; };
   function stOf(last, today) {
     if (!last) return 'in3';
     const mo = (Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7))) - (Number(last.slice(0, 4)) * 12 + Number(last.slice(5, 7)));
@@ -332,6 +353,7 @@ FF.pages = FF.pages || {};
       el.innerHTML = `<div class="ir-ch"><b>${isTl ? 'TL-wise stock' : 'Agent-wise stock'}</b><div class="ir-tools">
           <span class="ir-seg"><button type="button" class="${isTl ? '' : 'on'}" data-view="agent">Agents</button><button type="button" class="${isTl ? 'on' : ''}" data-view="tl">TLs</button></span>
           <div class="ir-qw"><input type="search" id="ir-q" autocomplete="off" placeholder="Search TL, agent or ID" value="${esc(S.q)}" aria-label="Search TL or agent" role="combobox" aria-expanded="${S.sugOpen && S.sug.length ? 'true' : 'false'}" aria-controls="ir-sug">${sugHtml()}</div>
+          <button type="button" class="btn small" data-tblcsv="1" title="Download this table (all rows that match the filters) as CSV">⬇ CSV</button>
           <select id="ir-min" aria-label="Minimum tags">${[0, 5, 10, 20, 50, 100].map((n) => `<option value="${n}" ${S.min === n ? 'selected' : ''}>${n ? `Min ${n} tags` : 'Any number'}</option>`).join('')}</select></div></div>
         <div class="ir-chips"><span>Tag age</span>${chips}<span class="ir-stsep">Status</span>${[['all', 'All'], ...Object.entries(ST).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button type="button" class="ir-stf ${k}${EXTRA.st === k ? ' on' : ''}" data-stf="${k}" ${EXTRA.ready ? '' : 'disabled'}>${esc(l)}</button>`).join('')}<em>${fmt(rows.length)} ${isTl ? 'TLs' : 'agents'}${EXTRA.ready ? '' : ' · loading status…'}</em></div>
         <div class="ir-scroll"><table class="ir-t"><thead><tr>${isTl ? '' : '<th class="c"><input type="checkbox" id="ir-all" aria-label="Tick all shown"></th>'}<th><button type="button" data-sort="name" class="${S.sort === 'name' ? 'on' : ''}">${isTl ? 'TL' : 'Agent'}</button></th><th>Mobile</th><th>Status this month</th><th>${isTl ? 'Agents' : 'TL'}</th>${th(0, '&lt; 1 m')}${th(1, '1–3 m')}${th(2, '3–5 m')}${th(3, '5–6 m')}${th(4, '6 m +')}${th('t', 'Total')}<th>Age mix</th><th></th></tr></thead><tbody>${shown.length ? shown.map((e, i) => {
@@ -341,6 +363,17 @@ FF.pages = FF.pages || {};
       }).join('') : `<tr><td colspan="13" class="c">No ${isTl ? 'TLs' : 'agents'} match these filters.</td></tr>`}</tbody></table></div>
         <div class="ir-cf"><span>${isTl ? '' : `${fmt(S.ticked.size)} ticked`}</span><span>${rows.length > shown.length ? `<button type="button" class="btn small" data-more="1">Show ${fmt(Math.min(60, rows.length - shown.length))} more</button>` : ''}</span>${!isTl && S.ticked.size ? '<button type="button" class="btn small" data-dlticked="1">⬇ Download ticked</button>' : '<span></span>'}</div>`;
       el._rows = shown;
+    }
+    function tableCsv() {
+      const rows = tableRows(), isTl = S.view === 'tl', stl = (e) => (EXTRA.ready ? ST[e.st][0] : '');
+      const days = (e) => (e.last ? Math.max(0, Math.round((Date.parse(String(S.today).slice(0, 10)) - Date.parse(e.last)) / 864e5)) : '');
+      const bandH = BANDS.slice(0, 5).map((b) => b.long);
+      const head = isTl ? ['Channel', 'TL', 'Mobile', 'Status this month', 'Last issuance', 'Days since', 'Agents', 'Active agents', ...bandH, 'Total']
+        : ['Channel', 'Agent', 'Agent ID', 'Type', 'TL', 'Mobile', 'Status this month', 'Last issuance', 'Days since', ...bandH, 'Total'];
+      const body = rows.map((e) => (isTl ? [e.ch.toUpperCase(), e.name, e.mob || '', stl(e), e.last || '', days(e), e.n, e.actN || 0, ...e.b.slice(0, 5), e.total]
+        : [e.ch.toUpperCase(), e.name, e.id || '', e.direct ? 'Direct' : 'TL team', e.direct ? '' : e.tl || '', e.mob || '', stl(e), e.last || '', days(e), ...e.b.slice(0, 5), e.total]));
+      const tag = [isTl ? 'TLs' : 'Agents', S.pick ? S.pick.label || S.pick.name : '', EXTRA.st !== 'all' ? ST[EXTRA.st][0] : ''].filter(Boolean).join(' - ');
+      U.downloadCsv(`Inventory Reconciliation - ${String(tag).replace(/[\\/:*?"<>|]+/g, ' ')} - ${prettyDate(String(S.today).slice(0, 10)) || S.today}.csv`, head, body);
     }
     // ---- search suggestions + picked TL / agent ----
     const hl = (t, q) => { const s = String(t || ''), i = q ? s.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(s) : `${esc(s.slice(0, i))}<mark>${esc(s.slice(i, i + q.length))}</mark>${esc(s.slice(i + q.length))}`; };
@@ -906,6 +939,7 @@ FF.pages = FF.pages || {};
       if ((b = q('[data-tcst]'))) { TC.st = TC.st === b.dataset.tcst ? 'all' : b.dataset.tcst; drawTcRes(); return; }
       if (q('[data-tccsv]')) { tcCsv(); return; }
       if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
+      if (q('[data-tblcsv]')) { tableCsv(); return; }
       if ((b = q('[data-stf]'))) { EXTRA.st = b.dataset.stf; S.show = 60; drawTable(); return; }
       if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
       if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
