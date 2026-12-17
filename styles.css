@@ -9303,3 +9303,26 @@ html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
 .msp-kpi .msp-dp .msp-dp-head span:nth-child(n+3), .msp-kpi .msp-dp .msp-dp-cov { text-align: right; }
 .msp-kpi .msp-dp .msp-dp-send { text-align: center; }
 .msp-kpi .msp-dp .msp-dp-cls small { line-height: 1.2; }
+
+/* 🎯 v3.125.923 — Dispatch card, compact "without stock − stock = after stock" (stays the same size as the other KPI cards) */
+.msp-kpi .msp-dq { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--text, #0f172a); text-align: left; }
+.msp-kpi .msp-dq * { text-align: inherit; text-transform: none; letter-spacing: 0; }
+.msp-kpi .msp-dq-sum { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-bottom: 3px; }
+.msp-kpi .msp-dq-row { display: grid; grid-template-columns: minmax(70px, .9fr) 1fr 12px 1fr 12px 1.3fr; align-items: center; column-gap: 3px; padding: 2px 0; border-bottom: 1px solid rgba(100, 116, 139, .12); }
+.msp-kpi .msp-dq-row.zero { opacity: .55; }
+.msp-kpi .msp-dq-row.head { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #475569); border-bottom: 1.5px solid var(--text, #0b1d4a); padding-bottom: 3px; }
+.msp-kpi .msp-dq-row.head > span:nth-child(n+2) { text-align: right; padding-right: 7px; text-transform: uppercase; }
+.msp-kpi .msp-dq-row.tot { border-bottom: 0; padding-top: 4px; font-weight: 800; }
+.msp-kpi .msp-dq-op { text-align: center; color: #94a3b8; font-weight: 800; font-size: 11px; }
+.msp-kpi .msp-dq-v { display: block; text-align: right; font-variant-numeric: tabular-nums; border-radius: 6px; padding: 2px 7px; font-weight: 800; white-space: nowrap; border: 1px solid transparent; }
+.msp-kpi .msp-dq-sum .msp-dq-v { display: inline-block; padding: 2px 8px; }
+.msp-kpi .msp-dq-v.need { background: color-mix(in srgb, #2563eb 9%, var(--card, #fff)); color: var(--text, #0b1d4a); }
+.msp-kpi .msp-dq-v.stk { background: color-mix(in srgb, var(--text, #0f172a) 5%, var(--card, #fff)); font-weight: 700; }
+.msp-kpi .msp-dq-v.after.red, .msp-kpi .msp-dq-v.send { background: #dc2626; color: #fff; }
+.msp-kpi .msp-dq-v.after.ok { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.msp-kpi .msp-dq-v.after.zero { background: transparent; color: var(--muted, #94a3b8); }
+.msp-kpi .msp-dq-v.ok, .msp-kpi .msp-dq-v.okt { background: #166534; color: #fff; }
+.msp-kpi .msp-dq-v.tot.send { background: #0b1d4a; }
+.msp-kpi .msp-dq-x { font-size: 10px; font-weight: 700; }
+.msp-kpi .msp-dq sup { font-size: 9px; color: #b45309; }
+.msp-kpi .msp-dq .msp-dt-cls { font-size: 10.5px; padding: 1px 7px; }
