@@ -53,3 +53,29 @@ export function mirrorRetryPlan(error, prev, now = Date.now()) {
   const n2 = n + 1, hours = Math.min(12, 2 ** (n2 - 1));
   return { n: n2, memN, until: now + hours * 3600e3, hours, why: 'error' };
 }
+
+// 🧮 17 Dec — a memory budget for Google reads, instead of more fixed lines. Each read is priced by what it asks for (rows ×
+// columns ≈ 56 bytes a cell while the reply is held, parsed and packed), and reads only start while the reads already running
+// plus this one fit under the room left below 430 MB (410 MB while a copy is being built). With nothing running, one read
+// always goes, so a big read is never stuck. In a 25 min local test of 9,400 random big reads, two big reads that started
+// together lifted memory by 61 MB in 10 s and reached 458 MB; priced this way they wait for each other.
+export const GVIZ_BUDGET_TOP_MB = 430;
+export const GVIZ_BUDGET_TOP_COPY_MB = 410;
+const BYTES_PER_CELL = 56;
+export function gvizReadCostMB(tq) {
+  const q = String(tq || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (q && (/\bgroup by\b/.test(q) || /\b(count|sum|max|min|avg)\(/.test(q))) return 1;   // aggregates come back small
+  const m = q.match(/\blimit (\d+)/);
+  const rows = m ? Math.min(Number(m[1]), 60000) : 60000;
+  const sel = q.match(/^select (.+?)(?= where | order by | limit | offset | label | format | options |$)/);
+  const cols = !q || !sel || sel[1].trim() === '*' ? 30 : Math.max(1, sel[1].split(',').length);
+  return Math.max(1, Math.round((rows * cols * BYTES_PER_CELL) / 1048576));
+}
+export function gvizBudgetFor(rssMB, copyBuilding = false) {
+  return Math.max(0, (copyBuilding ? GVIZ_BUDGET_TOP_COPY_MB : GVIZ_BUDGET_TOP_MB) - rssMB);
+}
+/** May a read of `cost` MB start now? `running` = reads in flight, `inFlightMB` = their summed cost. */
+export function gvizBudgetFits(cost, running, inFlightMB, rssMB, copyBuilding = false) {
+  if (running === 0) return true;
+  return inFlightMB + cost <= gvizBudgetFor(rssMB, copyBuilding);
+}
