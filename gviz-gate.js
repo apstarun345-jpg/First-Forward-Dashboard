@@ -62,20 +62,53 @@ export function mirrorRetryPlan(error, prev, now = Date.now()) {
 export const GVIZ_BUDGET_TOP_MB = 430;
 export const GVIZ_BUDGET_TOP_COPY_MB = 410;
 const BYTES_PER_CELL = 56;
-export function gvizReadCostMB(tq) {
-  const q = String(tq || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  if (q && (/\bgroup by\b/.test(q) || /\b(count|sum|max|min|avg)\(/.test(q))) return 1;   // aggregates come back small
-  const m = q.match(/\blimit (\d+)/);
-  const rows = m ? Math.min(Number(m[1]), 60000) : 60000;
-  const sel = q.match(/^select (.+?)(?= where | order by | limit | offset | label | format | options |$)/);
-  const cols = !q || !sel || sel[1].trim() === '*' ? 30 : Math.max(1, sel[1].split(',').length);
-  return Math.max(1, Math.round((rows * cols * BYTES_PER_CELL) / 1048576));
+// 17 Dec (later) — the price above guessed 30 columns for "select *", but EIR has ~78, so an EIR page really cost about
+// twice its price, and four priced-to-fit reads right after a restart took memory from 170 to 529 MB in 10 s (local test,
+// 1.9x today's data). Each tab's real shape is now learned from its own answers (columns, and text bytes per cell), and a
+// read is priced at 5x the text it will bring (measured 4.7-4.8x: the text, the parsed rows and the packed answer at once).
+// Until a tab has answered once, "select *" is priced as 80 columns.
+export const GVIZ_PEAK_PER_TEXT_BYTE = 5;
+export const GVIZ_UNKNOWN_STAR_COLS = 80;
+// A grouped read is small when it groups by a few columns, but one that groups by many (e.g. date + agent + class …)
+// can come back with almost a row per tag: 6+ selected columns are priced like a plain read. And a read the server has
+// done before is priced at least at 5x the text it brought last time (`seenBytes`; for a grouped read, at exactly that).
+export function gvizReadCostMB(tq, shape, seenBytes = 0) {
+  const seen = seenBytes > 0 ? Math.round((seenBytes * GVIZ_PEAK_PER_TEXT_BYTE) / 1048576) : 0;
+  const grouped = /\bgroup by\b|\b(count|sum|max|min|avg)\(/i.test(String(tq || ''));
+  if (grouped && seenBytes > 0) return Math.max(1, seen);   // a grouped answer's size is only known once seen
+  return Math.max(gvizReadCostFresh(tq, shape), seen, 1);
 }
-export function gvizBudgetFor(rssMB, copyBuilding = false) {
-  return Math.max(0, (copyBuilding ? GVIZ_BUDGET_TOP_COPY_MB : GVIZ_BUDGET_TOP_MB) - rssMB);
+function gvizReadCostFresh(tq, shape) {
+  const q = String(tq || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const sel = q.match(/^select (.+?)(?= where | group by | pivot | order by | limit | offset | label | format | options |$)/);
+  let grouped = false;
+  if (q && (/\bgroup by\b/.test(q) || /\b(count|sum|max|min|avg)\(/.test(q))) {
+    const n = sel ? sel[1].split(',').length : 1;
+    if (n < 6) return 1;   // aggregates by a few columns come back small
+    grouped = true;        // … by many: up to a row per tag (EIR, ~170k rows at double today's data)
+  }
+  const m = q.match(/\blimit (\d+)/);
+  const rows = m ? Math.min(Number(m[1]), 60000) : (grouped ? 200000 : 60000);
+  const star = !q || !sel || sel[1].trim() === '*';
+  const cols = star ? (shape && shape.cols > 0 ? shape.cols : GVIZ_UNKNOWN_STAR_COLS) : Math.max(1, sel[1].split(',').length);
+  const perCell = shape && shape.bpc > 0 ? Math.max(24, shape.bpc * GVIZ_PEAK_PER_TEXT_BYTE) : BYTES_PER_CELL;
+  return Math.max(1, Math.round((rows * cols * perCell) / 1048576));
+}
+/** Columns and text bytes per cell of one gviz answer, counted without parsing it (null when it has no rows). */
+export function gvizShapeOf(body) {
+  const text = String(body || '');
+  const c0 = text.indexOf('"cols":['); if (c0 < 0) return null;
+  const r0 = text.indexOf('"rows":[', c0); if (r0 < 0) return null;
+  let cols = 0; for (let i = text.indexOf('"id":', c0); i >= 0 && i < r0; i = text.indexOf('"id":', i + 5)) cols++;
+  let rows = 0; for (let i = text.indexOf('{"c":[', r0); i >= 0; i = text.indexOf('{"c":[', i + 6)) rows++;
+  if (!cols || rows < 50) return null;   // too small to say anything
+  return { cols, rows, bpc: text.length / (rows * cols) };
+}
+export function gvizBudgetFor(rssMB, copyBuilding = false, top = GVIZ_BUDGET_TOP_MB) {
+  return Math.max(0, (copyBuilding ? top - (GVIZ_BUDGET_TOP_MB - GVIZ_BUDGET_TOP_COPY_MB) : top) - rssMB);
 }
 /** May a read of `cost` MB start now? `running` = reads in flight, `inFlightMB` = their summed cost. */
-export function gvizBudgetFits(cost, running, inFlightMB, rssMB, copyBuilding = false) {
+export function gvizBudgetFits(cost, running, inFlightMB, rssMB, copyBuilding = false, top = GVIZ_BUDGET_TOP_MB) {
   if (running === 0) return true;
-  return inFlightMB + cost <= gvizBudgetFor(rssMB, copyBuilding);
+  return inFlightMB + cost <= gvizBudgetFor(rssMB, copyBuilding, top);
 }
