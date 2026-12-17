@@ -195,3 +195,15 @@
 .ir-cak em { font-style: normal; opacity: .75; margin-left: 3px; }
 .ir-tcs { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; white-space: nowrap; }
 .ir-tcs.ok { background: #dcfce7; color: #166534; } .ir-tcs.off { background: #e0e7ff; color: #1e3a8a; } .ir-tcs.no { background: #fee2e2; color: #b91c1c; }
+
+/* v3.125.925 — agent-wise stock: mobile + status this month (last issuance) + status filter */
+.ir-chips .ir-stsep { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
+.ir-stf { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 16px; padding: 4px 11px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 30px; }
+.ir-stf.on { background: #0b1d4a; border-color: #0b1d4a; color: #fff; }
+.ir-stf.act.on { background: #16a34a; border-color: #16a34a; } .ir-stf.in1.on { background: #d97706; border-color: #d97706; } .ir-stf.in2.on { background: #ea580c; border-color: #ea580c; } .ir-stf.in3.on { background: #dc2626; border-color: #dc2626; }
+.ir-stf:disabled { opacity: .5; cursor: progress; }
+.ir-st { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.ir-st.act { background: #dcfce7; color: #166534; } .ir-st.in1 { background: #fef3c7; color: #92400e; } .ir-st.in2 { background: #ffedd5; color: #9a3412; } .ir-st.in3 { background: #fee2e2; color: #b91c1c; }
+.ir-t td .ir-st + small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.ir-t td.ir-mob { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ir-t td.ir-mob a { color: var(--ink); text-decoration: none; font-weight: 600; } .ir-t td.ir-mob a:hover { text-decoration: underline; }

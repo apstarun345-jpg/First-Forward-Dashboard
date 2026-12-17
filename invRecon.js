@@ -210,6 +210,43 @@ FF.pages = FF.pages || {};
   // v3.125.914 — the old-report comparison lives here, not inside render(), so a data refresh / re-render keeps it
   // v3.125.918 — which part of the page shows (stock table / compare / tag check) and the tag-check state, kept across re-renders
   const VIEW = { v: 'stock' };
+  // v3.125.925 — agent activity (last issuance from the ledger) + mobile (profile pack), loaded once, kept across re-renders
+  const EXTRA = { p: null, last: new Map(), mob: new Map(), ready: false, st: 'all' };
+  const ST = { act: ['Active', 'act'], in1: ['Inactive this month', 'in1'], in2: ['Inactive 2 months', 'in2'], in3: ['Inactive 3+ months', 'in3'] };
+  const nId = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  function extraLoad() {
+    if (EXTRA.p) return EXTRA.p;
+    EXTRA.p = (async () => {
+      try {
+        let rows = [];
+        try { rows = (await FF.store.need('daily')) || []; } catch { rows = []; }
+        if (FF.gv && typeof FF.gv.issuanceRows === 'function') { const g = FF.gv.issuanceRows(); if (Array.isArray(g) && g.length) rows = rows.filter((r) => r.channel !== 'GV Partner').concat(g.map((r) => ({ key: r.key || (r.date ? U.dateKey(r.date) : ''), n: r.n || 1, agentId: r.agentId || '', agentName: r.agentName || '', channel: 'GV Partner' }))); }
+        let i = 0;
+        for (const r of rows) {
+          if (++i % 5000 === 0) await U.breathe();
+          const k = String(r.key || '').slice(0, 10); if (!k || !(Number(r.n) > 0 || r.n === undefined)) continue;
+          const ch = /gv/i.test(r.channel || '') ? 'gv' : 'ff';
+          for (const kk of [r.agentId ? `${ch}|i|${nId(r.agentId)}` : '', r.agentName ? `${ch}|n|${norm(r.agentName)}` : '']) if (kk && !(EXTRA.last.get(kk) >= k)) EXTRA.last.set(kk, k);
+        }
+      } catch (err) { console.warn('invRecon activity', err); }
+      try {
+        if (!FF.auth || !FF.auth.can || FF.auth.can('contacts')) {
+          const r = await fetch('/api/profile-pack', { credentials: 'same-origin' });
+          const j = r.ok ? await r.json() : {};
+          (j.addr || []).forEach((a) => { const m = String(a[3] || '').replace(/\D/g, '').slice(-10); if (m.length !== 10) return; if (a[1]) EXTRA.mob.set(`${a[0]}|i|${nId(a[1])}`, m); if (a[2] && !EXTRA.mob.has(`${a[0]}|n|${norm(a[2])}`)) EXTRA.mob.set(`${a[0]}|n|${norm(a[2])}`, m); });
+        }
+      } catch { /* no mobiles */ }
+      EXTRA.ready = true;
+    })();
+    return EXTRA.p;
+  }
+  const lastOf = (ch, id, name) => EXTRA.last.get(`${ch}|i|${nId(id)}`) || EXTRA.last.get(`${ch}|n|${norm(name)}`) || '';
+  const mobOf = (ch, id, name) => (id && EXTRA.mob.get(`${ch}|i|${nId(id)}`)) || EXTRA.mob.get(`${ch}|n|${norm(name)}`) || '';
+  function stOf(last, today) {
+    if (!last) return 'in3';
+    const mo = (Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7))) - (Number(last.slice(0, 4)) * 12 + Number(last.slice(5, 7)));
+    return mo <= 0 ? 'act' : mo === 1 ? 'in1' : mo === 2 ? 'in2' : 'in3';
+  }
   const TC = { text: '', res: null, busy: '', err: '', bk: [true, true, true, true, true], st: 'all' };
   const CMP = { res: null, busy: null, bk: [true, true, true, true, true], scope: null, q: '', sug: false, view: 'tl', open: '' };
   async function render(root) {
@@ -237,7 +274,12 @@ FF.pages = FF.pages || {};
     };
     const tableRows = () => {
       let list = S.pick ? pickList() : ents().filter(segOk);
-      if (S.view === 'tl') list = tlRows(list);
+      const today = String(S.today || '').slice(0, 10);
+      if (S.view === 'tl') {
+        const mem = new Map(); list.filter((e) => !e.direct).forEach((e) => { const k = `${e.ch}|${norm(e.tl || e.name)}`; const a = mem.get(k) || []; a.push(e); mem.set(k, a); });
+        list = tlRows(list).map((t) => { const ms = mem.get(t.key) || []; const lasts = ms.map((e) => lastOf(e.ch, e.id, e.name)); const last = lasts.reduce((a, x) => (x > a ? x : a), ''); return { ...t, last, st: stOf(last, today), actN: lasts.filter((x) => stOf(x, today) === 'act').length, mob: mobOf(t.ch, '', t.name) }; });
+      } else list = list.map((e) => { const last = lastOf(e.ch, e.id, e.name); return { ...e, last, st: stOf(last, today), mob: mobOf(e.ch, e.id, e.name) }; });
+      if (EXTRA.ready && EXTRA.st !== 'all') list = list.filter((e) => e.st === EXTRA.st);
       const q = S.q.trim().toLowerCase();
       if (q && !S.pick) list = list.filter((e) => `${e.name} ${e.id} ${e.tl}`.toLowerCase().includes(q));
       list = list.filter((e) => (S.onlyStock ? e.total > 0 : true) && selSum(e.b) >= S.min && (S.min === 0 ? true : selSum(e.b) > 0));
@@ -283,6 +325,7 @@ FF.pages = FF.pages || {};
     }
     function drawTable() {
       const el = U.$('#ir-table', root); if (!el) return;
+      if (!EXTRA.p) extraLoad().then(() => { const t = U.$('#ir-table', root); if (t) drawTable(); });
       const rows = tableRows(), shown = rows.slice(0, S.show), isTl = S.view === 'tl';
       const th = (i, l) => `<th class="r"><button type="button" data-sort="${i}" class="${S.sort === i ? 'on' : ''}">${l}${S.sort === i ? ' ▼' : ''}</button></th>`;
       const chips = BANDS.slice(1).map((b) => `<button type="button" class="ir-chip ${S.bk[b.i] ? 'on' : ''}" style="--c:${b.c}" data-bk="${b.i}">${esc(b.l)}</button>`).join('');
@@ -290,12 +333,12 @@ FF.pages = FF.pages || {};
           <span class="ir-seg"><button type="button" class="${isTl ? '' : 'on'}" data-view="agent">Agents</button><button type="button" class="${isTl ? 'on' : ''}" data-view="tl">TLs</button></span>
           <div class="ir-qw"><input type="search" id="ir-q" autocomplete="off" placeholder="Search TL, agent or ID" value="${esc(S.q)}" aria-label="Search TL or agent" role="combobox" aria-expanded="${S.sugOpen && S.sug.length ? 'true' : 'false'}" aria-controls="ir-sug">${sugHtml()}</div>
           <select id="ir-min" aria-label="Minimum tags">${[0, 5, 10, 20, 50, 100].map((n) => `<option value="${n}" ${S.min === n ? 'selected' : ''}>${n ? `Min ${n} tags` : 'Any number'}</option>`).join('')}</select></div></div>
-        <div class="ir-chips"><span>Tag age</span>${chips}<em>${fmt(rows.length)} ${isTl ? 'TLs' : 'agents'}</em></div>
-        <div class="ir-scroll"><table class="ir-t"><thead><tr>${isTl ? '' : '<th class="c"><input type="checkbox" id="ir-all" aria-label="Tick all shown"></th>'}<th><button type="button" data-sort="name" class="${S.sort === 'name' ? 'on' : ''}">${isTl ? 'TL' : 'Agent'}</button></th><th>${isTl ? 'Agents' : 'TL'}</th>${th(0, '&lt; 1 m')}${th(1, '1–3 m')}${th(2, '3–5 m')}${th(3, '5–6 m')}${th(4, '6 m +')}${th('t', 'Total')}<th>Age mix</th><th></th></tr></thead><tbody>${shown.length ? shown.map((e, i) => {
+        <div class="ir-chips"><span>Tag age</span>${chips}<span class="ir-stsep">Status</span>${[['all', 'All'], ...Object.entries(ST).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button type="button" class="ir-stf ${k}${EXTRA.st === k ? ' on' : ''}" data-stf="${k}" ${EXTRA.ready ? '' : 'disabled'}>${esc(l)}</button>`).join('')}<em>${fmt(rows.length)} ${isTl ? 'TLs' : 'agents'}${EXTRA.ready ? '' : ' · loading status…'}</em></div>
+        <div class="ir-scroll"><table class="ir-t"><thead><tr>${isTl ? '' : '<th class="c"><input type="checkbox" id="ir-all" aria-label="Tick all shown"></th>'}<th><button type="button" data-sort="name" class="${S.sort === 'name' ? 'on' : ''}">${isTl ? 'TL' : 'Agent'}</button></th><th>Mobile</th><th>Status this month</th><th>${isTl ? 'Agents' : 'TL'}</th>${th(0, '&lt; 1 m')}${th(1, '1–3 m')}${th(2, '3–5 m')}${th(3, '5–6 m')}${th(4, '6 m +')}${th('t', 'Total')}<th>Age mix</th><th></th></tr></thead><tbody>${shown.length ? shown.map((e, i) => {
         const t = e.total || 1, bar = [1, 2, 3, 4].map((x) => `<span style="width:${(e.b[x] * 100) / t}%;background:${BANDS[x].c}"></span>`).join('');
         const tag = `<span class="ir-b ${e.ch}">${e.ch.toUpperCase()}</span>${isTl ? '' : `<span class="ir-b ${e.direct ? 'd' : 't'}">${e.direct ? 'Direct' : 'TL'}</span>`}`;
-        return `<tr>${isTl ? '' : `<td class="c"><input type="checkbox" data-tick="${esc(e.ch + '|' + e.key)}" ${S.ticked.has(e.ch + '|' + e.key) ? 'checked' : ''} aria-label="Tick ${esc(e.name)}"></td>`}<td><b>${esc(e.name)}</b> ${tag}${e.id ? `<small>${esc(e.id)}</small>` : ''}</td><td>${isTl ? fmt(e.n) : esc(e.direct ? '—' : e.tl || '—')}</td>${[0, 1, 2, 3, 4].map((x) => `<td class="r" style="color:${BANDS[x].c}">${fmt(e.b[x])}</td>`).join('')}<td class="r"><b>${fmt(e.total)}</b></td><td><div class="ir-bar">${bar}</div></td><td class="r"><button type="button" class="btn small" data-one="${i}">${S.fmt === 'csv' ? 'CSV' : 'Excel'}</button></td></tr>`;
-      }).join('') : `<tr><td colspan="11" class="c">No ${isTl ? 'TLs' : 'agents'} match these filters.</td></tr>`}</tbody></table></div>
+        return `<tr>${isTl ? '' : `<td class="c"><input type="checkbox" data-tick="${esc(e.ch + '|' + e.key)}" ${S.ticked.has(e.ch + '|' + e.key) ? 'checked' : ''} aria-label="Tick ${esc(e.name)}"></td>`}<td><b>${esc(e.name)}</b> ${tag}${e.id ? `<small>${esc(e.id)}</small>` : ''}</td><td class="ir-mob">${e.mob ? `<a href="tel:${esc(e.mob)}">${esc(e.mob)}</a>` : '<span class="ir-z">—</span>'}</td><td>${EXTRA.ready ? `<span class="ir-st ${e.st}">${esc(ST[e.st][0])}</span><small>${e.last ? `last ${esc(prettyDate(e.last))} · ${fmt(Math.max(0, Math.round((Date.parse(String(S.today).slice(0, 10)) - Date.parse(e.last)) / 864e5)))} d` : 'no issuance on record'}${isTl ? ` · ${fmt(e.actN)}/${fmt(e.n)} agents active` : ''}</small>` : '<span class="ir-z">…</span>'}</td><td>${isTl ? fmt(e.n) : esc(e.direct ? '—' : e.tl || '—')}</td>${[0, 1, 2, 3, 4].map((x) => `<td class="r" style="color:${BANDS[x].c}">${fmt(e.b[x])}</td>`).join('')}<td class="r"><b>${fmt(e.total)}</b></td><td><div class="ir-bar">${bar}</div></td><td class="r"><button type="button" class="btn small" data-one="${i}">${S.fmt === 'csv' ? 'CSV' : 'Excel'}</button></td></tr>`;
+      }).join('') : `<tr><td colspan="13" class="c">No ${isTl ? 'TLs' : 'agents'} match these filters.</td></tr>`}</tbody></table></div>
         <div class="ir-cf"><span>${isTl ? '' : `${fmt(S.ticked.size)} ticked`}</span><span>${rows.length > shown.length ? `<button type="button" class="btn small" data-more="1">Show ${fmt(Math.min(60, rows.length - shown.length))} more</button>` : ''}</span>${!isTl && S.ticked.size ? '<button type="button" class="btn small" data-dlticked="1">⬇ Download ticked</button>' : '<span></span>'}</div>`;
       el._rows = shown;
     }
@@ -863,6 +906,7 @@ FF.pages = FF.pages || {};
       if ((b = q('[data-tcst]'))) { TC.st = TC.st === b.dataset.tcst ? 'all' : b.dataset.tcst; drawTcRes(); return; }
       if (q('[data-tccsv]')) { tcCsv(); return; }
       if ((b = q('[data-view]'))) { S.view = b.dataset.view; S.show = 60; drawTable(); return; }
+      if ((b = q('[data-stf]'))) { EXTRA.st = b.dataset.stf; S.show = 60; drawTable(); return; }
       if ((b = q('[data-bk]'))) { const i = b.dataset.bk; S.bk[i] = !S.bk[i]; drawTable(); drawPanel(); return; }
       if ((b = q('[data-grp]'))) { S.grp[b.dataset.grp] = !S.grp[b.dataset.grp]; drawPanel(); return; }
       if ((b = q('[data-quick]'))) {
