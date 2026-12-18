@@ -10,7 +10,8 @@
 window.FF = window.FF || {};
 
 const __ffExcludedTlCache = { sig: null, set: null };
-const __ffGvFakeCache = { sig: null, ids: null, names: null };   // GV 'TLs that are really direct' (Settings → Direct agents)   // isExcludedTl() ka cache (neeche)
+const __ffGvFakeCache = { sig: null, ids: null, names: null };
+const __ffGvAgentTl = new Map();   // GV agent ID → TL ID (gv.js GV Master / REPORT se) — jahan row me TL ID nahi (stock rows) wahan fake-TL rule ke liye   // GV 'TLs that are really direct' (Settings → Direct agents)   // isExcludedTl() ka cache (neeche)
 
 FF.config = {
   appName: 'First Forward & Gv Partner Dashboard',
@@ -320,7 +321,21 @@ FF.config = {
     if (idHit) return true;
     if (tlName && f.names.has(tlName)) return true;
     const self = up(agent.agentId || agent.id);
-    return Boolean(self && f.ids.has(self));
+    if (!self) return false;
+    if (f.ids.has(self)) return true;
+    // Row me TL ID nahi (jaise stock rows): GV Master / REPORT se agent ka TL ID dekho.
+    if ([agent.tlId, agent.supervisorId, agent.gvTlId].some((v) => up(v))) return false;   // row ka apna TL ID hai → wahi maana jaye
+    const viaReg = __ffGvAgentTl.get(self);
+    return Boolean(viaReg && f.ids.has(viaReg));
+  },
+  /** gv.js isse GV agent → TL ID yaad rakhta hai (sirf jab dono maujood). */
+  noteGvAgentTl(agentId, tlId) {
+    const a = String(agentId || '').trim().toUpperCase(), t = String(tlId || '').trim().toUpperCase();
+    if (a && t && a !== t) __ffGvAgentTl.set(a, t);
+  },
+  /** GV row 'data me direct' hai (TL setting ki wajah se nahi)? Actual Direct = isDirectAgent(row,'gv'). */
+  isGvDataDirect(agent) {
+    return !!this.isDirectAgent(agent, 'gv') && !this.isGvFakeTl(agent);
   },
   /** True when a TL name is a placeholder (e.g. "APS", "Direct", "Unassigned") — never a real TL. */
   isExcludedTl(name) {

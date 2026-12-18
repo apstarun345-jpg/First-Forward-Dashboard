@@ -71,6 +71,7 @@ FF.pages = FF.pages || {};
     const tl = tlNameOf(row), id = tlIdOf(row);
     if (row && (row.isDirect === true || row.directAgent === true || row.tlExcluded === true) && !tl && !id) return 'Sheet me direct flag';
     if (ch === 'gv') {
+      if (FF.config.isGvFakeTl && FF.config.isGvFakeTl(row)) return `TL set as direct in Settings${tl || id ? ` (${tl || id})` : ''}`;
       if (!tl && !id) return 'GV rule: TL ID + TL Name dono khaali';
       if (FF.config.isSelfSupervised(row)) return 'GV rule: the agent is their own supervisor (self)';
       if (tl && FF.config.isExcludedTl(tl)) return `GV placeholder TL "${tl}"`;
@@ -93,7 +94,7 @@ FF.pages = FF.pages || {};
     const cur = o.current || 'all';
     const attr = o.attr || 'direct-scope';
     const btn = (value, text, n, cls) => `<button class="btn small ${cls || ''} ${cur === value ? 'primary' : ''}" data-${attr}="${value}">${text}${n === undefined ? '' : ` <b>${U.fmt(n)}</b>`}</button>`;
-    return `<div class="dispatch-scope direct-scope" role="group" aria-label="Direct agent filter">${btn('all', '👥 All', counts.all)}${btn('managed', '🧑‍💼 TL-managed', counts.managed)}${btn('direct', '🚫 Direct Agents · all', counts.direct, 'direct-filter')}${counts.tag !== undefined ? btn('tag', '🏷️ Direct · High/Medium · Tag required', counts.tag, 'direct-tag') : ''}${o.gv !== undefined && o.ff !== undefined ? `${btn('gv-direct', '🟩 GV direct', o.gv, 'direct-gv')}${btn('ff-direct', '🟦 FF direct', o.ff, 'direct-ff')}` : ''}</div>`;
+    return `<div class="dispatch-scope direct-scope" role="group" aria-label="Direct agent filter">${btn('all', '👥 All', counts.all)}${btn('managed', '🧑‍💼 TL-managed', counts.managed)}${btn('direct', '🚫 Direct Agents · all', counts.direct, 'direct-filter')}${counts.tag !== undefined ? btn('tag', '🏷️ Direct · High/Medium · Tag required', counts.tag, 'direct-tag') : ''}${o.gv !== undefined && o.ff !== undefined ? `${btn('gv-direct', '🟩 GV direct', o.gv, 'direct-gv')}${o.gvActual !== undefined ? btn('gv-actual', '🟩 GV Actual Direct', o.gvActual, 'direct-gv') : ''}${btn('ff-direct', '🟦 FF direct', o.ff, 'direct-ff')}` : ''}</div>`;
   }
 
   /** Counts of a list. */
@@ -237,7 +238,8 @@ FF.pages = FF.pages || {};
         });
       });
     } catch (err) { /* GV Master optional */ }
-    gvMap.forEach((v) => out.push(v));
+    // v3.125.931 — fk = Settings → Direct agents me add kiye TL ki wajah se direct (GV 'Actual Direct' me hi aata hai).
+    gvMap.forEach((v) => { v.fk = !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl({ agentId: v.id, tlId: v.tlId, tlName: v.tlName })); out.push(v); });
     out.sort((a, b) => a.channel.localeCompare(b.channel) || b.issued - a.issued || b.stock - a.stock || a.name.localeCompare(b.name));
     return out;
   }
@@ -248,7 +250,7 @@ FF.pages = FF.pages || {};
   async function render(root, params) {
     registerDirectLists();
     const p = params || {};
-    const scope = ['all', 'direct', 'gv-direct', 'ff-direct', 'managed', 'tag'].includes(p.direct) ? p.direct : 'all';
+    const scope = ['all', 'direct', 'gv-direct', 'gv-actual', 'ff-direct', 'managed', 'tag'].includes(p.direct) ? p.direct : 'all';
     const q = clean(p.q || '').toLowerCase();
     root.innerHTML = U.spinner('Building the Direct agents rule + roster…');
     let rows = [];
@@ -259,7 +261,8 @@ FF.pages = FF.pages || {};
     const byCh = { gv: rows.filter((r) => r.ch === 'gv'), ff: rows.filter((r) => r.ch === 'ff') };
     const tagRows = rows.filter((r) => isHighMedium(r.priority));
     const filtered = rows.filter((r) => {
-      if (scope === 'gv-direct' && r.ch !== 'gv') return false;
+      if (scope === 'gv-direct' && (r.ch !== 'gv' || r.fk)) return false;
+      if (scope === 'gv-actual' && r.ch !== 'gv') return false;
       if (scope === 'ff-direct' && r.ch !== 'ff') return false;
       if (scope === 'tag' && !isHighMedium(r.priority)) return false;
       if (!q) return true;
@@ -277,10 +280,10 @@ FF.pages = FF.pages || {};
         ${ruleCard('🟦', 'First Forward direct rule', `TL Name <b>${esc((d.ffTlNames || ['APS']).join(', '))}</b> (ya excluded TL naam)`, byCh.ff.length, 'Example: TL Name “APS” in FF REPORT — this is not a real TL, it is a placeholder for a direct agent.')}
         <div class="direct-rule-card"><div class="direct-rule-head"><span>⚙️</span><b>Effective settings</b><small>live</small></div><p>Direct agents: <b>not in TL lists</b> · <b>stock dispatch ${d.dispatchExempt === false ? 'allowed' : 'exempt'}</b> · <b>High/Medium = 🏷️ tag required</b> · labels site-wide same</p><p class="dim small">To change the rule go to Settings → 🧍 Direct Agents. After that every page (GV Stock Report dispatch, Dispatch Planner, Performance, Stock, Network, Search) uses the same rule.</p></div>
       </div>
-      <div class="metric-grid">${kpi('Direct agents', U.fmt(rows.length), `${U.fmt(byCh.gv.length)} GV · ${U.fmt(byCh.ff.length)} FF`, 'g7')}${kpi('GV direct (no TL)', U.fmt(byCh.gv.length), `${U.fmt(U.sum(byCh.gv, (r) => r.stock))} tags stock`, 'g9')}${kpi('FF direct (APS)', U.fmt(byCh.ff.length), `${U.fmt(U.sum(byCh.ff, (r) => r.issued))} MTD issued`, 'g1')}${kpi('🏷️ Tag required', U.fmt(tagRows.length), `High/Medium priority · ${U.fmt(tagRows.filter((r) => r.ch === 'gv').length)} GV · ${U.fmt(tagRows.filter((r) => r.ch === 'ff').length)} FF · <b>${U.fmt(U.sum(tagRows, (r) => r.suggested))}</b> tags (stock −) · w/o stock <b>${U.fmt(U.sum(tagRows, (r) => r.suggestedGross || 0))}</b>`, 'g5')}</div>
+      <div class="metric-grid">${kpi('Direct agents', U.fmt(rows.length), `${U.fmt(byCh.gv.length)} GV · ${U.fmt(byCh.ff.length)} FF`, 'g7')}${kpi('GV direct (no TL)', U.fmt(byCh.gv.filter((r) => !r.fk).length), `${U.fmt(byCh.gv.length)} Actual Direct (incl. TLs set in Settings) · ${U.fmt(U.sum(byCh.gv, (r) => r.stock))} tags stock`, 'g9')}${kpi('FF direct (APS)', U.fmt(byCh.ff.length), `${U.fmt(U.sum(byCh.ff, (r) => r.issued))} MTD issued`, 'g1')}${kpi('🏷️ Tag required', U.fmt(tagRows.length), `High/Medium priority · ${U.fmt(tagRows.filter((r) => r.ch === 'gv').length)} GV · ${U.fmt(tagRows.filter((r) => r.ch === 'ff').length)} FF · <b>${U.fmt(U.sum(tagRows, (r) => r.suggested))}</b> tags (stock −) · w/o stock <b>${U.fmt(U.sum(tagRows, (r) => r.suggestedGross || 0))}</b>`, 'g5')}</div>
       <section class="card"><div class="card-head"><h3>🧍 Direct agent roster <span class="dim">${U.fmt(filtered.length)} / ${U.fmt(rows.length)}</span></h3><div class="card-right">${FF.auth.can('export') ? '<button class="btn small" id="da-csv2">⬇ CSV</button>' : ''}</div></div>
         <div class="card-body">
-          <div class="dispatch-filter-bar"><span><b>Filter:</b> No stock dispatch to Direct agents — but <b>High/Medium priority</b> waalon ko <b>TAG needed</b> (alag option)</span>${filterButtons({ current: scope, counts: cnt, attr: 'da-scope', gv: byCh.gv.length, ff: byCh.ff.length })}</div>
+          <div class="dispatch-filter-bar"><span><b>Filter:</b> No stock dispatch to Direct agents — but <b>High/Medium priority</b> waalon ko <b>TAG needed</b> (alag option)</span>${filterButtons({ current: scope, counts: cnt, attr: 'da-scope', gv: byCh.gv.filter((r) => !r.fk).length, gvActual: byCh.gv.length, ff: byCh.ff.length })}</div>
           <form id="da-search" class="ins-search" style="margin:10px 0"><input class="input" name="q" value="${esc(p.q || '')}" placeholder="Agent, ID, TL naam ya reason…"><button class="btn">Search</button></form>
           <div class="table-wrap tall"><table class="tbl compact"><thead><tr>${PAGE_HEADERS.map((h, i) => `<th class="${(i >= 5 && i <= 6) || i === 10 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${filtered.length ? filtered.slice(0, (params && params.show) === "all" ? filtered.length : 200).map((r) => `<tr class="direct-row" data-link="${esc(r.route || '#/directAgents')}"><td><span class="tag ${r.ch === 'gv' ? 'ok' : 'info'}">${r.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</span></td><td><b>${esc(r.name)}</b></td><td class="mono">${esc(r.id || '—')}</td><td><span class="direct-chip">🚫 ${esc(r.reason)}</span></td><td class="dim">no TL (direct)</td><td class="num">${U.fmt(r.stock)}</td><td class="num">${U.fmt(r.issued)}</td><td>${esc(r.status || '—')}</td><td>${esc(r.priority || '—')}</td><td>${isHighMedium(r.priority) ? '<span class="tag warn">🏷️ Tag required</span>' : '<span class="tag ok">No dispatch</span>'}</td><td class="num">${isHighMedium(r.priority) ? U.sugCell(r.suggested, r.suggestedGross || 0, 'direct') : '<span class="dim">—</span>'}</td></tr>`).join('') : `<tr><td colspan="${PAGE_HEADERS.length}" class="dim">No direct agent found — change the filter or let the data load.</td></tr>`}</tbody></table></div>
           ${(params && params.show) !== "all" && filtered.length > 200 ? `<div style="text-align:center;margin:8px 0"><button type="button" class="btn small" id="da-more">⬇ Remaining ${U.fmt(filtered.length - 200)} also show rows</button></div>` : ''}

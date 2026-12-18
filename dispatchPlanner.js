@@ -270,7 +270,7 @@ FF.pages = FF.pages || {};
         const last = eir.ready ? trio(previous?.vc4, previous?.comm, previous?.total) : trio(r.lastVc4, r.lastComm, r.lastTotal);
         out.push({
           kind: 'agent', ch: 'gv', name: clean(r.agentName || r.agentId), id: clean(r.agentId),
-          tl: direct ? '' : clean(r.tlName), tlId: clean(r.tlId), direct,
+          tl: direct ? '' : clean(r.tlName), tlId: clean(r.tlId), direct, fk: direct && !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl(r)),
           directLabel: direct ? FF.config.directLabel(r, 'gv') : '', priority: prioOf(r.priority), status: clean(r.agentStatus), mobile: clean(r.mobile),
           cur, last, stock: trio(r.stockVc4, r.stockComm, r.stockTotal),
           stockClasses: stockMix.classes, stockClassAvailable: stockMix.available,
@@ -288,8 +288,8 @@ FF.pages = FF.pages || {};
   function collectTls(agents) {
     const map = new Map();
     agents.forEach((a) => {
-      const key = a.direct ? `${a.ch}|__direct__` : `${a.ch}|${norm(a.tl) || '__unmapped__'}`;
-      if (!map.has(key)) map.set(key, { ch: a.ch, direct: a.direct, name: a.direct ? a.directLabel || 'Direct Agents' : (a.tl || 'Unmapped (TL blank)'), list: [] });
+      const key = a.direct ? `${a.ch}|${a.fk ? '__sdirect__' : '__direct__'}` : `${a.ch}|${norm(a.tl) || '__unmapped__'}`;
+      if (!map.has(key)) map.set(key, { ch: a.ch, direct: a.direct, fk: !!a.fk, name: a.direct ? (a.fk ? 'Direct · TLs set in Settings' : (a.directLabel || 'Direct Agents')) : (a.tl || 'Unmapped (TL blank)'), list: [] });
       map.get(key).list.push(a);
     });
     const out = [];
@@ -302,7 +302,7 @@ FF.pages = FF.pages || {};
       const sourceTlPrios = !g.direct ? U.uniq(list.map((a) => clean(a.tlPriority)).filter(Boolean)) : [];
       const sheetPrio = sourceTlPrios.length === 1 ? prioOf(sourceTlPrios[0]) : sourceTlPrios.map(prioOf).join(' / ');
       out.push({
-        kind: 'tl', ch: g.ch, name: g.name, id: (list.find((a) => a.tlId) || {}).tlId || '', tl: g.direct ? '' : g.name, direct: g.direct,
+        kind: 'tl', ch: g.ch, name: g.name, id: (list.find((a) => a.tlId) || {}).tlId || '', tl: g.direct ? '' : g.name, direct: g.direct, fk: !!g.fk,
         directLabel: g.direct ? g.name : '', priority: sheetPrio, status: '', agents: list.length, members: list,
         cur, last, stock, stockClasses: stockMix.stockClasses, stockClassAvailable: stockMix.stockClassAvailable, tlStock: null
       });
@@ -349,7 +349,7 @@ FF.pages = FF.pages || {};
   // (multi-select). Khaali set = sab pass.
   const DIMS = {
     ch: (r, v) => v === 'all' || r.ch === v,
-    type: (r, v) => v === 'all' || (v === 'direct' ? r.direct : !r.direct),
+    type: (r, v) => v === 'all' || (v === 'direct' ? (r.direct && !r.fk) : v === 'adirect' ? r.direct : !r.direct),
     prio: (r, v) => v === 'all' || (v === 'other' ? !KNOWN_PRIORITIES.has(r.priority) : r.priority === v),
     need: (r, v) => v === 'all' || (v === 'need' ? !r.direct && r.net > 0 : v === 'low' ? r.cover != null && r.cover < 7 : v === 'zero' ? r.stockV <= 0 : true),
     tl: (r, v) => !v || (r.kind === 'tl' ? norm(r.name) === norm(v) : norm(r.tl) === norm(v)),
@@ -490,7 +490,7 @@ FF.pages = FF.pages || {};
   // Ek saath kai values ON ho sakti hain — "All" pill poora set clear kar deta hai.
   const FILTER_OPTIONS = {
     ch: { label: 'Channel', icon: '🌐', all: '🌐 Both', opts: [['ff', '🟦 First Forward', 'ff'], ['gv', '🟩 GV Partner', 'gv']] },
-    type: { label: 'Type', icon: '👥', all: '👥 All', opts: [['managed', '🧑‍💼 TL-managed', ''], ['direct', '🚫 Direct agents', 'violet']] },
+    type: { label: 'Type', icon: '👥', all: '👥 All', opts: [['managed', '🧑‍💼 TL-managed', ''], ['direct', '🚫 Direct agents', 'violet'], ['adirect', '🚫✅ Actual Direct (GV)', 'violet']] },
     prio: { label: 'Priority', icon: '🎚️', all: 'All', opts: [['High', '🔴 High', 'red'], ['Medium', '🟠 Medium', 'amber'], ['Low', '🟢 Low', 'green'], ['other', '📄 Other / source', 'gray']] },
     basis: { label: 'Tags', icon: '🏷️', all: '🏷️ All tags', opts: [['vc4', 'VC4', ''], ['comm', '🚛 Commercial', '']], single: true },
     need: { label: 'Need', icon: '🚚', all: 'All', opts: [['need', '🚚 Needs dispatch', ''], ['low', '🚨 Cover < 7 din', 'red'], ['zero', '0 stock', '']] }

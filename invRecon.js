@@ -23,6 +23,7 @@ FF.pages = FF.pages || {};
   const BAND_BY_LONG = new Map(BANDS.map((b) => [b.long, b.i]));
   const GROUPS = [
     { k: 'gvd', ch: 'gv', direct: true, label: 'GV · Direct agents', short: 'GV Direct', file: 'GV Direct' },
+    { k: 'gvs', ch: 'gv', direct: true, label: 'GV · Direct via TL setting', short: 'GV Direct (TL setting)', file: 'GV Direct via TL setting' },
     { k: 'gvt', ch: 'gv', direct: false, label: 'GV · TL teams', short: 'GV TL team', file: 'GV TL team' },
     { k: 'ffd', ch: 'ff', direct: true, label: 'FF · Direct agents', short: 'FF Direct', file: 'FF Direct' },
     { k: 'fft', ch: 'ff', direct: false, label: 'FF · TL teams', short: 'FF TL team', file: 'FF TL team' },
@@ -203,7 +204,9 @@ FF.pages = FF.pages || {};
     const tlNames = new Set();   // a name that is somebody else's TL is a TL, not a direct agent
     list.forEach((p) => { if (!p.off && !p.direct && p.tl && norm(p.tl) !== norm(p.name)) tlNames.add(norm(p.tl)); });
     list.forEach((p) => { if (!p.off && p.direct && tlNames.has(norm(p.name))) { p.direct = false; p.tl = p.name; } });
-    list.forEach((p) => { p.g = p.off ? 'ffo' : (ch === 'gv' ? 'gv' : 'ff') + (p.direct ? 'd' : 't'); p.total = p.b.reduce((a, x) => a + x, 0); });
+    // v3.125.931 — GV: Settings → Direct agents me add kiye TL ke agents alag group 'gvs' (Actual Direct = gvd + gvs).
+    const fakeOf = (p) => ch === 'gv' && !p.off && p.direct && !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl({ agentId: p.id, tlName: p.tl }));
+    list.forEach((p) => { p.fk = fakeOf(p); p.g = p.off ? 'ffo' : (ch === 'gv' ? 'gv' : 'ff') + (p.fk ? 's' : p.direct ? 'd' : 't'); p.total = p.b.reduce((a, x) => a + x, 0); });
     return list;
   }
 
@@ -271,7 +274,7 @@ FF.pages = FF.pages || {};
   const TC = { text: '', res: null, busy: '', err: '', bk: [true, true, true, true, true], st: 'all' };
   const CMP = { res: null, busy: null, bk: [true, true, true, true, true], scope: null, q: '', sug: false, view: 'tl', open: '' };
   async function render(root) {
-    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
+    const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvs: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
     root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
       <div class="ir-hero-a"><label class="ir-asof">As on <input type="date" id="ir-asof" value="${S.asOn}" max="${S.asOn}"></label><button type="button" class="btn" id="ir-today">Today</button><button type="button" class="btn" id="ir-refresh">↻ Refresh</button></div></div>
       <div id="ir-body">${U.spinner('Reading stock age…')}</div>`;
@@ -280,7 +283,7 @@ FF.pages = FF.pages || {};
 
     // ---- derived ----
     const ents = () => S.data || [];
-    const segOk = (e) => S.seg === 'all' || e.g === S.seg;
+    const segOk = (e) => S.seg === 'all' || e.g === S.seg || (S.seg === 'gva' && (e.g === 'gvd' || e.g === 'gvs'));
     const bandSel = () => [1, 2, 3, 4].filter((i) => S.bk[i]);
     const selSum = (b) => bandSel().reduce((a, i) => a + (b[i] || 0), 0);
     const tlRows = (list) => {
@@ -329,8 +332,8 @@ FF.pages = FF.pages || {};
     }
     function drawTabs() {
       const el = U.$('#ir-tabs', root); if (!el) return;
-      const cnt = (k) => ents().filter((e) => k === 'all' || e.g === k).length;
-      el.innerHTML = [['all', 'All'], ...GROUPS.map((g) => [g.k, g.short])].map(([k, l]) => `<button type="button" class="${VIEW.v === 'stock' && S.seg === k ? 'on' : ''}" data-seg="${k}">${esc(l)} <em>${fmt(cnt(k))}</em></button>`).join('')
+      const cnt = (k) => ents().filter((e) => k === 'all' || e.g === k || (k === 'gva' && (e.g === 'gvd' || e.g === 'gvs'))).length;
+      el.innerHTML = [['all', 'All'], ['gvd', 'GV Direct'], ['gva', 'GV Actual Direct'], ...GROUPS.filter((g) => g.k !== 'gvd' && g.k !== 'gvs').map((g) => [g.k, g.short])].map(([k, l]) => `<button type="button" class="${VIEW.v === 'stock' && S.seg === k ? 'on' : ''}" data-seg="${k}">${esc(l)} <em>${fmt(cnt(k))}</em></button>`).join('')
         + `<span class="ir-tsep" aria-hidden="true"></span><button type="button" class="ir-tool${VIEW.v === 'cmp' ? ' on' : ''}" data-irview="cmp" aria-pressed="${VIEW.v === 'cmp'}">⇄ Compare with an old report</button><button type="button" class="ir-tool${VIEW.v === 'tag' ? ' on' : ''}" data-irview="tag" aria-pressed="${VIEW.v === 'tag'}">🔍 Tag check</button>`;
     }
     function drawKpis() {
@@ -513,6 +516,8 @@ FF.pages = FF.pages || {};
         if (out && out.pending) { if (Date.now() - t0 > 4 * 60e3) { body.innerHTML = U.errorBox(new Error('Stock index is still being built — try again in a minute.'), 'data-ir-retry'); return; } await sleep(3000); continue; }
         break;
       }
+      // GV TL-setting rule needs each GV agent's TL ID (stock rows carry only the TL name) — GV REPORT fills that registry.
+      if (FF.config.gvFakeTlList && FF.config.gvFakeTlList().length && FF.gv && FF.gv.need) { try { await FF.gv.need('report'); } catch (e) { /* optional */ } if (my !== seq || !root.isConnected) return; }
       S.today = out.today || S.today; S.at = out.at || '';
       S.data = [...classify('gv', out.gv), ...classify('ff', out.ff)]; S.uniq = out.uniq || null;
       S.ticked = new Set(); S.show = 60;

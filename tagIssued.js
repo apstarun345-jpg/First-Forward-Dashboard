@@ -527,6 +527,9 @@ FF.pages = FF.pages || {};
   const CLS_LABEL = { total: 'All classes', vc4: 'VC4', vc20: 'VC20', vc5p: 'VC5+', comm: 'Commercial (VC20 + VC5+)' };
   const inCls = (r, k) => k === 'total' || (k === 'vc4' && r.group === 'VC4') || (k === 'vc20' && r.group === 'VC20')
     || (k === 'vc5p' && r.group !== 'VC4' && r.group !== 'VC20') || (k === 'comm' && r.group !== 'VC4');
+  // v3.125.931 — GV 'Actual Direct' = data ke direct + Settings → Direct agents me add kiye TLs. 'Direct' = sirf data ke direct.
+  const isFakeRow = (r) => r.channel === 'GV Partner' && !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl({ tlName: r.tlName, tlId: r.tlId, agentId: r.id }));
+  const scopeOk = (o, sc) => sc === 'all' || (sc === 'tl' ? !o.direct : sc === 'direct' ? (o.direct && !o.fk) : sc === 'adirect' ? o.direct : true);
   const isDirectRow = (r) => {
     if (r.tlName === 'Direct') return true;
     try { return !!FF.config.isDirectAgent({ tlName: r.tlName, tlId: r.tlId, agentName: r.name, agentId: r.id }, r.channel === 'GV Partner' ? 'gv' : 'ff'); } catch (e) { return false; }
@@ -561,14 +564,15 @@ FF.pages = FF.pages || {};
       const inPrev2 = pp.prev2 && within(r.dateKey, pp.prev2[0], pp.prev2[1]);
       if (!inCur && !inPrev && !inPrev2) continue;
       const direct = isDirectRow(r);
+      const fk = direct && isFakeRow(r);
       let key, name, id, tl;
       if (DRV.level === 'tls') {
-        key = `${chKey}|${direct ? '__direct__' : r.tlName}`;
-        name = direct ? FF.config.directLabel(r, chKey) : r.tlName; id = direct ? '' : (r.tlId || ''); tl = '';
+        key = `${chKey}|${direct ? (fk ? '__sdirect__' : '__direct__') : r.tlName}`;
+        name = direct ? (fk ? 'Direct · TLs set in Settings' : FF.config.directLabel(r, chKey)) : r.tlName; id = direct ? '' : (r.tlId || ''); tl = '';
       } else {
         key = `${chKey}|${r.id || r.name}`; name = r.name; id = r.id || ''; tl = direct ? FF.config.directLabel(r, chKey) : r.tlName;
       }
-      const o = out.get(key) || { key, name, id, tl, ch: chKey, direct, cur: 0, prev: 0, prev2: 0, agents: new Set() };
+      const o = out.get(key) || { key, name, id, tl, ch: chKey, direct, fk, cur: 0, prev: 0, prev2: 0, agents: new Set() };
       if (inCur) o.cur += r.n; if (inPrev) o.prev += r.n; if (inPrev2) o.prev2 += r.n;
       o.agents.add(r.id || r.name);
       out.set(key, o);
@@ -604,16 +608,16 @@ FF.pages = FF.pages || {};
   function driversHtml(m, rows) {
     const all = aggregateDrivers(rows, m);
     // scope filter (Direct agents / TL agents / All)
-    const list = all.filter((o) => DRV.scope === 'all' || (DRV.scope === 'direct' ? o.direct : !o.direct));
+    const list = all.filter((o) => scopeOk(o, DRV.scope));
     const sum = (arr, k) => arr.reduce((n, o) => n + o[k], 0);
     // breakdown matrix: channel × (Direct / TL) — "kisbelongs to: GV ya FF, direct agents ya TLs"
     const cell = (arr, ch, dir) => {
-      const a = arr.filter((o) => (ch === 'all' || o.ch === ch) && (dir === 'all' || (dir === 'direct' ? o.direct : !o.direct)));
+      const a = arr.filter((o) => (ch === 'all' || o.ch === ch) && scopeOk(o, dir));
       const prev = sum(a, 'prev'), cur = sum(a, 'cur'), d = cur - prev;
       return `<td class="num tix-mx ${tone(d)}" data-mx-ch="${ch}" data-mx-scope="${dir}" role="button" tabindex="0" title="Click — filter by this"><b>${dsign(d)}</b><small>${U.fmt(prev)} → ${U.fmt(cur)} · ${gtxt(U.growth(cur, prev))}</small></td>`;
     };
     const base = all; // matrix ignores the scope filter but respects channel + class
-    const mxRow = (label, ch) => `<tr><th>${label}</th>${cell(base, ch, 'direct')}${cell(base, ch, 'tl')}${cell(base, ch, 'all')}</tr>`;
+    const mxRow = (label, ch) => `<tr><th>${label}</th>${cell(base, ch, 'adirect')}${cell(base, ch, 'tl')}${cell(base, ch, 'all')}</tr>`;
     const chPick = (id, label) => `<button type="button" class="tix-chipbtn ${DRV.ch === id ? 'active' : ''}" data-drv-set="ch:${id}">${label}</button>`;
     const sc = (id, label) => `<button type="button" class="tix-chipbtn ${DRV.scope === id ? 'active' : ''}" data-drv-set="scope:${id}">${label}</button>`;
     const lv = (id, label) => `<button type="button" class="tix-chipbtn ${DRV.level === id ? 'active' : ''}" data-drv-set="level:${id}">${label}</button>`;
@@ -642,11 +646,11 @@ FF.pages = FF.pages || {};
     return `<div class="tix-drv-bar">
         <div class="tix-drv-group"><span class="dim small">Channel</span>${chPick('all', 'GV + FF')}${chPick('gv', 'GV')}${chPick('ff', 'FF')}</div>
         <div class="tix-drv-group"><span class="dim small">Level</span>${lv('agents', 'Agents')}${lv('tls', 'TLs')}</div>
-        <div class="tix-drv-group"><span class="dim small">Show</span>${sc('all', 'All')}${sc('direct', 'Direct agents')}${sc('tl', DRV.level === 'tls' ? 'All TLs' : 'TL agents')}</div>
+        <div class="tix-drv-group"><span class="dim small">Show</span>${sc('all', 'All')}${sc('direct', 'Direct agents')}${sc('adirect', 'Actual Direct (GV)')}${sc('tl', DRV.level === 'tls' ? 'All TLs' : 'TL agents')}</div>
         <div class="tix-drv-group"><span class="dim small">Class</span>${clsSel}</div>
       </div>
       <div class="tix-drv-sum"><span>${esc(CLS_LABEL[DRV.cls])}</span><b>${U.fmt(tot.prev)} → ${U.fmt(tot.cur)}</b><span class="tix-d ${tone(tot.cur - tot.prev)}"><b>${dsign(tot.cur - tot.prev)}</b> (${gtxt(U.growth(tot.cur, tot.prev))})</span></div>
-      <div class="table-wrap"><table class="tbl compact tix-mxtbl"><thead><tr><th>Change</th><th class="num">Direct agents</th><th class="num">TL teams</th><th class="num">Total</th></tr></thead>
+      <div class="table-wrap"><table class="tbl compact tix-mxtbl"><thead><tr><th>Change</th><th class="num">Actual Direct</th><th class="num">TL teams</th><th class="num">Total</th></tr></thead>
         <tbody>${mxRow('GV Partner', 'gv')}${mxRow('First Forward', 'ff')}${mxRow('GV + FF', 'all')}</tbody></table></div>
       <div class="tix-drv-tabs">${tb('down', '🔻 Down')}${tb('up', '🔺 Up')}${tb('last', '🏅 Last period top 15')}${tb('now', '🏆 Now top 15')}${statusChips}
         <button class="btn small" type="button" data-drv-csv style="margin-left:auto">⬇ CSV</button></div>
@@ -1259,7 +1263,7 @@ FF.pages = FF.pages || {};
       const set = e.target.closest('[data-drv-set]');
       if (set) { const [k, v] = set.dataset.drvSet.split(':'); DRV[k] = v; if (k === 'level' && v === 'tls' && DRV.scope === 'tl') DRV.scope = 'tl'; redraw(); return; }
       const mx = e.target.closest('[data-mx-ch]');
-      if (mx) { DRV.ch = mx.dataset.mxCh; DRV.scope = mx.dataset.mxScope === 'direct' ? 'direct' : mx.dataset.mxScope === 'tl' ? 'tl' : 'all'; redraw(); return; }
+      if (mx) { DRV.ch = mx.dataset.mxCh; DRV.scope = ['direct', 'adirect', 'tl'].includes(mx.dataset.mxScope) ? mx.dataset.mxScope : 'all'; redraw(); return; }
       if (e.target.closest('[data-drv-retry]')) { DRV.cache.clear(); const m = DRV.model; if (m) paintDrivers(body, m, preset, channelRows()); return; }
       if (e.target.closest('[data-drv-csv]')) {
         const rowsOut = (DRV.lastRows || []).map((o, i) => [i + 1, o.name, o.id, o.ch === 'gv' ? 'GV' : 'FF', typeLabel(o), o.tl || '', o.prev, o.cur, o.delta, o.growth === null ? '' : Math.round(o.growth * 10) / 10, drvStatus(o)]);

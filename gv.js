@@ -430,6 +430,7 @@ window.FF = window.FF || {};
       const rawTlName = U.clean(get('tlName'));
       const agentName = U.clean(get('agentName')) || agentId;
       const tlName = rawTlName || (tlId ? `TL ${tlId}` : 'Direct');
+      FF.config.noteGvAgentTl(agentId, tlId);
       rows.push({
         date, ym: date ? U.ymKey(date) : '', day: date ? date.getDate() : 0,
         agentId, agentName,
@@ -707,6 +708,7 @@ window.FF = window.FF || {};
       if (growth !== null && /▼/.test(pctText) && growth > 0) growth = -growth;
       const tlId = U.clean(cell(r, 'tlId')) || U.clean(cell(r, 'supervisorId'));
       const rawTlName = U.clean(cell(r, 'tlName'));
+      FF.config.noteGvAgentTl(agentId, tlId);
       rows.push({
         agentId, agentName: U.clean(cell(r, 'agentName')) || agentId, mobile: U.clean(cell(r, 'mobile')),
         tlId,

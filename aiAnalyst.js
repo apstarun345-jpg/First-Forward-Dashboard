@@ -100,7 +100,7 @@ FF.pages = FF.pages || {};
     });
     watch.forEach((w) => {
       if (used.has(w) || isOwn(w) || !(w.stock > 0)) return;
-      out.push({ key: 'W' + norm(w.id || w.n), name: w.n, id: clean(w.id), tl: w.tl || '', cur: 0, last: 0, direct: !!w.direct, stock: w.stock, inact: 99, wpri: w.pri, dormant: true });
+      out.push({ key: 'W' + norm(w.id || w.n), name: w.n, id: clean(w.id), tl: w.tl || '', cur: 0, last: 0, direct: !!w.direct, fk: !!w.direct && isFakeGv({ agentId: w.id, tlId: w.tlId, tlName: w.tl }), stock: w.stock, inact: 99, wpri: w.pri, dormant: true });
     });
     return { people: out, hasStock: true };
   }
@@ -131,6 +131,12 @@ FF.pages = FF.pages || {};
   // ---- GV Master based aggregation (GV ka har number seedha GV Master rows se — EIR se nahi) ----
   const gvRows = () => { try { return (G.rows && G.rows()) || []; } catch { return []; } };
   const isDirectGv = (r) => r.directAgent === true || (FF.config.isDirectAgent ? !!FF.config.isDirectAgent(r, 'gv') : false);
+  // v3.125.931 — GV 'Actual Direct': data ke direct + Settings → Direct agents me add kiye TLs (fk = us TL ki wajah se direct).
+  const isFakeGv = (r) => !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl(r));
+  const SEGS = ['all', 'tl', 'direct', 'adirect', 'sdirect'];
+  /** all · tl (real TL team) · direct (data me direct) · adirect (Actual Direct = data + settings TLs) · sdirect (sirf settings TLs) */
+  const segOk = (isDirect, fk, seg) => seg === 'all' || (seg === 'tl' ? !isDirect : seg === 'direct' ? (isDirect && !fk) : seg === 'adirect' ? isDirect : seg === 'sdirect' ? (isDirect && fk) : true);
+  const SEG_LABEL = { all: 'TL team + Direct', tl: 'TL team', direct: 'Direct', adirect: 'Actual Direct', sdirect: 'Direct via TL setting' };
   function gvMasterIndex() {
     const rows = gvRows(), byYm = new Map(); let latest = null;
     rows.forEach((r) => { if (!r.ym) return; if (!byYm.has(r.ym)) byYm.set(r.ym, []); byYm.get(r.ym).push(r); const d = r.date || r.d; if (d && (!latest || d > latest)) latest = d; });
@@ -156,15 +162,15 @@ FF.pages = FF.pages || {};
     const map = new Map();
     const add = (ym, f) => (idx.byYm.get(ym) || []).forEach((r) => {
       const id = clean(r.agentId), key = id ? 'I' + norm(id) : 'N' + norm(r.agentName);
-      if (!map.has(key)) map.set(key, { key, name: r.agentName, id, tl: r.tlName || '', cur: 0, last: 0, m2: 0, m3: 0, direct: false, directAll: true });
-      const o = map.get(key); o[f]++; if (!isDirectGv(r)) o.directAll = false; if (r.tlName && (f === 'cur' || !o.tl)) o.tl = r.tlName;
+      if (!map.has(key)) map.set(key, { key, name: r.agentName, id, tl: r.tlName || '', cur: 0, last: 0, m2: 0, m3: 0, direct: false, directAll: true, fkAny: false });
+      const o = map.get(key); o[f]++; if (!isDirectGv(r)) o.directAll = false; else if (isFakeGv(r)) o.fkAny = true; if (r.tlName && (f === 'cur' || !o.tl)) o.tl = r.tlName;
     });
     add(cur, 'cur'); add(last, 'last'); add(m2, 'm2'); add(m3, 'm3');
-    return [...map.values()].map((o) => ({ ...o, direct: o.directAll }));
+    return [...map.values()].map((o) => ({ ...o, direct: o.directAll, fk: o.directAll && o.fkAny }));
   }
 
   async function analyse(monthParam, segParam) {
-    const seg = segParam === 'tl' || segParam === 'direct' ? segParam : 'all';
+    const seg = SEGS.includes(segParam) ? segParam : 'all';
     const [dailyR, agentsR, stockR, masterR, gvStockR, ffWatchR, gvWatchR] = await Promise.allSettled([S.need('daily'), S.need('agents'), S.need('stock'), G.need('master'), G.need('stockClass'), watchOf('ff'), watchOf('gv')]);
     const watchRes = { ff: ffWatchR.status === 'fulfilled' ? ffWatchR.value : null, gv: gvWatchR.status === 'fulfilled' ? gvWatchR.value : null };
     const out = { errors: [], gvId: GV_ID(), seg };
@@ -249,7 +255,7 @@ FF.pages = FF.pages || {};
       const stockOn = en.hasStock && out.isCurrent;
       const sv = stockViews(dAll.rows, dd, stockOn);
       const split = { tl: segStats(dAll.rows.filter((r) => !r.direct)), direct: segStats(dAll.rows.filter((r) => r.direct)) };
-      const inSeg = (r) => seg === 'all' || (seg === 'direct' ? r.direct : !r.direct);
+      const inSeg = (r) => segOk(!!r.direct, !!r.fk, seg);
       const d = seg === 'all' ? dAll : drivers(dAll.rows.filter(inSeg), dd, out.dimCur);
       const sw = seg === 'all' ? sv : stockViews(d.rows, dd, stockOn);
       let curS = cur, lastS = last, lastMtdS = lastMtd;
@@ -305,7 +311,7 @@ FF.pages = FF.pages || {};
     let tlMobile = '';
     if (type === 'tl') { const own = rows.find((r) => norm(r.name) === norm(name)); const inf = (c.tlInfo && c.tlInfo.get(norm(name))) || {}; id = (own && own.id) || inf.id || ''; tlMobile = inf.mobile || ''; }
     return { ch, type, name, id, tlMobile, wd, wdN: c.wdN || [1, 1, 1, 1, 1, 1, 1], agents: type === 'tl' ? rows.filter((r) => r.cur > 0 || r.last > 0 || r.stock > 0).length : 1, cur, last, m2, m3, proj, delta: proj - last, g: st.g, st: st.k,
-      stock, inact, avg, cover, repl: sum('repl'), chassis: sum('chassis'), wrong: sum('wrong'), day: c.day, hasStock: !!c.hasStock };
+      fk: type === 'direct' && rows.length > 0 && rows.every((r) => r.fk), stock, inact, avg, cover, repl: sum('repl'), chassis: sum('chassis'), wrong: sum('wrong'), day: c.day, hasStock: !!c.hasStock };
   }
   function entitiesOf(a) {
     const out = [];
@@ -328,7 +334,7 @@ FF.pages = FF.pages || {};
     const u = defUi();
     try {
       const s = JSON.parse(localStorage.getItem(UIKEY) || '{}');
-      if (['gv', 'ff'].includes(s.ch)) u.ch = s.ch; if (['tl', 'direct'].includes(s.seg)) u.seg = s.seg;
+      if (['gv', 'ff'].includes(s.ch)) u.ch = s.ch; if (SEGS.includes(s.seg)) u.seg = s.seg;
       if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (['overview', 'growth', 'quality', 'inactive', 'stock', 'weekday'].includes(s.tab)) u.tab = s.tab;
       ['g', 'q', 'i', 's', 'w'].forEach((k) => { const t = s.t && s.t[k]; if (t && typeof t.sort === 'string') u.t[k] = { sort: t.sort.slice(0, 12), dir: t.dir === 'asc' ? 'asc' : 'desc', all: t.all === true }; });
     } catch { /* default */ }
@@ -391,7 +397,7 @@ FF.pages = FF.pages || {};
   let aPanel_rows = [];
   function sections(a, ent, ui) {
     const chs = ui.ch === 'all' ? ['gv', 'ff'] : [ui.ch];
-    let list = ent.filter((e) => chs.includes(e.ch) && (ui.seg === 'all' || e.type === ui.seg));
+    let list = ent.filter((e) => chs.includes(e.ch) && segOk(e.type === 'direct', !!e.fk, ui.seg));
     const q = norm(ui.q); if (q) list = list.filter((e) => norm(e.name).includes(q));
     const hasStockAll = chs.some((ch) => a.channels[ch] && a.channels[ch].hasStock);
     const maxCur = Math.max(1, ...list.map((e) => e.cur));
@@ -471,13 +477,13 @@ FF.pages = FF.pages || {};
     const peopleOf = (kind, ch, sg) => {
       const out = [];
       ['gv', 'ff'].forEach((c) => { if (ch !== 'all' && ch !== c) return; const cc = a.channels[c]; if (!cc || !cc.people) return;
-        cc.people.forEach((p) => { if (!AK[kind].f(p)) return; if (sg !== 'all' && (sg === 'direct') !== !!p.direct) return; out.push({ ...p, ch: c }); }); });
+        cc.people.forEach((p) => { if (!AK[kind].f(p)) return; if (!segOk(!!p.direct, !!p.fk, sg)) return; out.push({ ...p, ch: c }); }); });
       return out.sort((x, y) => y.cur - x.cur || y.last - x.last);
     };
     const aBox = (kind, ch, sg, label, big) => { const n = peopleOf(kind, ch, sg).length, key = `${kind}|${ch}|${sg}`;
       return `<button type="button" class="ax-abox ${AK[kind].c} ${big ? 'big' : ''} ${ui.act === key ? 'on' : ''}" data-act="${key}"><small>${label}</small><b>${n}</b></button>`; };
-    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c', inactive: '#dc2626' }, SEGC = ['#0d9488', '#5eead4', '#2563eb', '#93c5fd'];
-    const aRow = (kind) => { const segs = [['gv', 'tl', '🟩 GV · TL team'], ['gv', 'direct', '🟩 GV · Direct'], ['ff', 'tl', '🟦 FF · TL team'], ['ff', 'direct', '🟦 FF · Direct']];
+    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c', inactive: '#dc2626' }, SEGC = ['#0d9488', '#5eead4', '#f59e0b', '#2563eb', '#93c5fd'];
+    const aRow = (kind) => { const segs = [['gv', 'tl', '🟩 GV · TL team'], ['gv', 'direct', '🟩 GV · Direct'], ['gv', 'sdirect', '🟩 GV · Direct via TL setting'], ['ff', 'tl', '🟦 FF · TL team'], ['ff', 'direct', '🟦 FF · Direct']];
       const ns = segs.map(([c, g]) => peopleOf(kind, c, g).length), tot = ns.reduce((t, x) => t + x, 0), key = `${kind}|all|all`;
       return `<div class="ax-acard ${AK[kind].c}" style="--ac:${AKC[kind]}"><div class="ax-acard-h"><span class="ax-adot"></span><b>${AK[kind].l}</b></div><div class="ax-acard-s">${AK[kind].s}</div>
         <button type="button" class="ax-anum ${ui.act === key ? 'on' : ''}" data-act="${key}" title="Show all">${tot}</button>
@@ -488,7 +494,7 @@ FF.pages = FF.pages || {};
       const [k, ch, sg] = ui.act.split('|');
       if (AK[k]) {
         const rows = peopleOf(k, ch, sg);
-        const ttl = `${AK[k].i} ${AK[k].l} — ${ch === 'all' ? 'GV + FF' : ch.toUpperCase()} · ${sg === 'all' ? 'TL team + Direct' : sg === 'tl' ? 'TL team' : 'Direct'} (${rows.length})`;
+        const ttl = `${AK[k].i} ${AK[k].l} — ${ch === 'all' ? 'GV + FF' : ch.toUpperCase()} · ${SEG_LABEL[sg] || 'Direct'} (${rows.length})`;
         aPanel = `<div class="ax-apanel ${AK[k].c}"><div class="ax-aph"><b>${ttl}</b><span><button type="button" class="ax-csvb" data-actcsv="1">⬇ CSV</button><button type="button" class="ax-csvb" data-actclose="1">✕ Close</button></span></div>
           <div class="ax-apscroll"><table class="ax-t"><thead><tr><th class="c">#</th><th>Agent</th><th>ID</th><th>TL</th><th class="r">${esc(U.labelYM(a.m3))}</th><th class="r">${esc(U.labelYM(a.m2))}</th><th class="r">Last month</th><th class="r">This month</th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td><button type="button" class="ax-name" data-drill="${esc(r.name)}">${esc(r.name)}</button><span class="ax-b ${r.ch}">${r.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${r.direct ? 'direct' : 'tl'}">${r.direct ? 'Direct' : 'TL team'}</span></td><td class="c">${esc(r.id || '—')}</td><td>${esc(r.direct ? '—' : (r.tl || '—'))}</td><td class="r">${fmt(r.m3)}</td><td class="r">${fmt(r.m2)}</td><td class="r">${fmt(r.last)}</td><td class="r"><b>${fmt(r.cur)}</b></td></tr>`).join('') : '<tr><td colspan="8" class="c">No agents here</td></tr>'}</tbody></table></div></div>`;
         aPanel_rows = rows;
@@ -510,7 +516,7 @@ FF.pages = FF.pages || {};
     const sc0 = scroller(root), keepTop = sc0 ? sc0.scrollTop : 0;   // refresh/re-render par jagah wahi rahe
     const ui = loadUi();
     if (['ff', 'gv'].includes(p.ch)) ui.ch = p.ch;
-    if (['tl', 'direct'].includes(p.seg)) ui.seg = p.seg;
+    if (SEGS.includes(p.seg)) ui.seg = p.seg;
     root.innerHTML = `<div class="ax-hero"><div class="ax-hero-t"><span class="ax-hero-ico">🧠</span><div><h1>AI Business Analyst</h1><p>A direct scorecard of TLs and Direct agents — growth, quality, inactive and stock</p></div></div><div class="ax-hero-a" id="ax-actions"></div></div><div id="ax-body">${U.spinner('Analyst poora data padh raha hai…')}</div>`;
     const body = U.$('#ax-body', root);
     const key = String(p.month || '');
@@ -526,7 +532,7 @@ FF.pages = FF.pages || {};
     body.innerHTML = `${a.errors.length ? `<div class="alert warn">${a.errors.map(esc).join(' · ')}</div>` : ''}
       <div class="ax-bar-top">
         <div class="ax-seg" id="ax-ch">${[['all', '🌐 GV + FF'], ['gv', '🟩 GV Partner'], ['ff', '🟦 First Forward']].map(([k, l]) => `<button type="button" data-ch="${k}">${l}</button>`).join('')}</div>
-        <div class="ax-seg" id="ax-seg">${[['all', '👥🧍 TL + Direct'], ['tl', '👥 TL only'], ['direct', '🧍 Direct only']].map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join('')}</div>
+        <div class="ax-seg" id="ax-seg">${[['all', '👥🧍 TL + Direct'], ['tl', '👥 TL only'], ['direct', '🧍 Direct only'], ['adirect', '🧍✅ Actual Direct (GV)']].map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join('')}</div>
         <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 TL / agent ka naam…">
         <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))}</span>
       </div>

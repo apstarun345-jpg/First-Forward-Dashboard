@@ -1019,7 +1019,10 @@ FF.pages = FF.pages || {};
     const month = months.includes(params.month) ? params.month : (months.includes(currentMonth) ? currentMonth : (months.at(-1) || currentMonth));
     const period = ['today', '7', '15', '30', 'month', 'custom'].includes(String(params.period)) ? String(params.period) : 'month';
     const group = ['agent', 'tl', 'class', 'weekday', 'day', 'agentClass'].includes(params.group) ? params.group : 'agentClass';
-    const segment = ['all', 'direct', 'managed'].includes(params.segment) ? params.segment : 'all';
+    const segment = ['all', 'direct', 'adirect', 'managed'].includes(params.segment) ? params.segment : 'all';
+    // v3.125.931 — 'direct' = data me direct · 'adirect' (Actual Direct) = + Settings me direct kiye TLs
+    const fakeGv = (r) => !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl(r));
+    const segOk = (isD, r) => (segment === 'direct' ? (isD && !fakeGv(r)) : segment === 'adirect' ? isD : segment === 'managed' ? !isD : true);
     const q = clean(params.q).toLowerCase();
     const today = new Date(); today.setHours(23, 59, 59, 999);
     const from = new Date(today); from.setHours(0, 0, 0, 0); if (['7','15','30'].includes(period)) from.setDate(from.getDate() - (Number(period) - 1));
@@ -1027,13 +1030,13 @@ FF.pages = FF.pages || {};
     const inPeriod = (r) => period === 'month' ? r.ym === month : period === 'custom' ? (r.date && customFrom && customTo && r.date >= customFrom && r.date <= customTo) : (r.date && r.date >= from && r.date <= today);
     const base = master.filter(inPeriod);
     const issuanceBase = issuance.filter(inPeriod);
-    const matches = (r) => (segment === 'direct' ? directAgent(r) : segment === 'managed' ? !directAgent(r) : true) && (!q || [r.agentId, r.agentName, r.tlId, r.tlName, r.cls, r.tagId].join(' ').toLowerCase().includes(q));
+    const matches = (r) => segOk(directAgent(r), r) && (!q || [r.agentId, r.agentName, r.tlId, r.tlName, r.cls, r.tagId].join(' ').toLowerCase().includes(q));
     const filteredIssuance = issuanceBase.filter(matches);
     // Commission/amount remain row-faithful to GV Master; issuanceN is the EIR quantity for
     // each matching date × agent × class bucket. No report or GV row length is used as tags.
     const filtered = attachGvIssuanceCounts(base.filter(matches), filteredIssuance);
     const personal = buildGvPersonalCommission(master, currentMonth, issuance);
-    const personalRows = personal.agents.filter((a) => (segment === 'direct' ? a.directAgent : segment === 'managed' ? !a.directAgent : true) && (!q || [a.agentId, a.agentName, a.tlId, a.tlName].join(' ').toLowerCase().includes(q)));
+    const personalRows = personal.agents.filter((a) => segOk(!!a.directAgent, a) && (!q || [a.agentId, a.agentName, a.tlId, a.tlName].join(' ').toLowerCase().includes(q)));
     // Add-ons 7/8/9: daily exact-source trend, current-month TL summary and payout ranking.
     const dailyTrend = gvCommissionDailyTrend(filtered, personal.settings);
     const tlSummary = gvCommissionTlSummary(personalRows);
@@ -1105,7 +1108,7 @@ FF.pages = FF.pages || {};
         ${period === 'custom' ? `<form id="gvc-date-range" class="ins-search"><input class="input" type="date" name="from" value="${esc(params.from||'')}"><input class="input" type="date" name="to" value="${esc(params.to||'')}"><button class="btn">Apply range</button></form>` : ''}
         ${period === 'month' ? `<label>Month<select class="select" data-param="month">${months.slice().reverse().map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${esc(U.labelYM(m))}</option>`).join('')}</select></label>` : ''}
         <label>Breakdown<select class="select" data-param="group">${[['agent','Agent'],['tl','TL / Direct'],['class','Vehicle class'],['agentClass','Agent × class'],['weekday','Weekday'],['day','Date']].map(([v,l]) => `<option value="${v}" ${v === group ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label>Network<select class="select" data-param="segment"><option value="all">All</option><option value="direct" ${segment === 'direct' ? 'selected' : ''}>Direct Agents</option><option value="managed" ${segment === 'managed' ? 'selected' : ''}>TL-managed</option></select></label>
+        <label>Network<select class="select" data-param="segment"><option value="all">All</option><option value="direct" ${segment === 'direct' ? 'selected' : ''}>Direct Agents</option><option value="adirect" ${segment === 'adirect' ? 'selected' : ''}>Actual Direct (incl. TLs set in Settings)</option><option value="managed" ${segment === 'managed' ? 'selected' : ''}>TL-managed</option></select></label>
         <form id="gvc-search" class="ins-search"><input class="input" name="q" value="${esc(params.q || '')}" placeholder="Agent, TL, ID, class…"><button class="btn">Search</button></form>
       </div>
       ${vividMetrics([
