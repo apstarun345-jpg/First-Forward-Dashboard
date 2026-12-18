@@ -761,7 +761,104 @@ FF.pages = FF.pages || {};
       ${field('Placeholder TL names (never a real TL)', `<input class="input" data-path="directPlaceholderTls" data-list value="${esc(placeholders.join(', '))}">`, 'Comma separated — Direct, No TL, Unassigned… These stay outside the TL list in every channel')}
       <div class="btn-row"><a class="btn small" href="#/directAgents">🧍 Direct agents list →</a><a class="btn small" href="#/gvStockReport?view=dispatch">📋 GV dispatch view →</a><a class="btn small" href="#/dispatchPlan">🚚 Dispatch planner →</a><a class="btn small" href="#/performance?view=alerts">🏆 FF dispatch alerts →</a></div>
       ${saveBar('direct')}`)}
+      ${section('🟩 GV · TLs that are really direct agents', `<p class="dim small">Add a TL here → that TL and <b>all agents under it</b> count as <b>Direct</b> on every page (Home, Performance, Direct agents, GV stock report, Dispatch planner, Master search, reports, downloads, robot / Telegram). Matched by <b>TL ID</b>, so a name change in the sheet doesn't break it. Total GV tags don't change.</p><div id="gvf-box"><div class="dim small">Loading GV TLs…</div></div>`)}
       ${section('🔍 Live preview <span class="dim">· who becomes direct under this rule</span>', `<div id="dir-preview"><div class="dim small">Building the preview…</div></div>`)}`;
+  }
+  // 🟩 GV TLs that are really direct agents — search + chips + suggestions + impact, own save (direct.gvFakeTls).
+  async function fillGvFake(body) {
+    const box = U.$('#gvf-box', body);
+    if (!box) return;
+    const C = FF.config;
+    const saved = () => (((settings || {}).direct || {}).gvFakeTls || (C.direct || {}).gvFakeTls || []).map((x) => ({ id: String(x.id || '').trim(), name: String(x.name || '').trim() }));
+    const st = { list: saved(), q: '', all: false };
+    let rep = [];
+    try { rep = (FF.gv && FF.gv.need) ? (await FF.gv.need('report')) || [] : []; } catch (err) { rep = []; }
+    if (!box.isConnected) return;
+    const up = (v) => String(v || '').trim().toUpperCase();
+    const plain = (r) => ({ agentId: r.agentId, agentName: r.agentName, tlId: r.tlId, supervisorId: r.supervisorId, tlName: r.tlName, channel: 'GV Partner' });
+    // Baseline = rule ke bina (fake list khaali) — sirf is preview ke liye, turant wapas.
+    const d0 = C.direct || (C.direct = {});
+    const keep = d0.gvFakeTls;
+    let base;
+    try { d0.gvFakeTls = []; base = rep.map((r) => C.isDirectAgent(plain(r), 'gv')); } finally { d0.gvFakeTls = keep; }
+    const tlKey = (r) => up(r.tlId) || `N:${up(r.tlName)}`;
+    const tls = new Map();
+    rep.forEach((r, i) => {
+      const name = String(r.tlName || '').trim(), id = String(r.tlId || '').trim();
+      if (!name && !id) return;
+      if (base[i]) return;                         // already direct by the other rules
+      const k = tlKey(r);
+      const o = tls.get(k) || { id, name: name || `TL ${id}`, a: 0, m: 0, ags: [] };
+      o.a++; o.m += Number(r.curTotal) || 0; if (o.ags.length < 3) o.ags.push(r.agentName || r.agentId);
+      tls.set(k, o);
+    });
+    const allTls = [...tls.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const inList = (o, list) => list.some((x) => (x.id && up(x.id) === up(o.id)) || (!x.id && up(x.name) === up(o.name)));
+    const hit = (r, list) => list.some((x) => (x.id && (up(x.id) === up(r.tlId) || up(x.id) === up(r.agentId))) || (x.name && up(x.name) === up(r.tlName)));
+    const statOf = (x) => allTls.find((o) => (x.id && up(o.id) === up(x.id)) || (!x.id && up(o.name) === up(x.name)));
+    let ffTlNames = new Set();
+    try { const ff = (FF.pages.performance && FF.pages.performance.agents && FF.pages.performance.agents()) || []; ffTlNames = new Set(ff.map((a) => up(a.tlName)).filter(Boolean)); } catch (err) { /* FF optional */ }
+    const count = (list) => {
+      let dir = 0, mtd = 0; const real = new Set();
+      rep.forEach((r, i) => {
+        const f = !base[i] && hit(r, list);
+        if (base[i] || f) dir++; else real.add(tlKey(r));
+        if (f) mtd += Number(r.curTotal) || 0;
+      });
+      return { dir, tls: real.size, mtd };
+    };
+    const now = count(saved());
+    const paint = () => {
+      const q = st.q.trim().toUpperCase();
+      const found = q ? allTls.filter((o) => up(o.name).includes(q) || up(o.id).includes(q)).slice(0, 8) : [];
+      const sug = allTls.filter((o) => o.a === 1 && !inList(o, st.list)).sort((a, b) => b.m - a.m);
+      const sugShown = st.all ? sug : sug.slice(0, 10);
+      const after = count(st.list);
+      const changed = JSON.stringify(st.list) !== JSON.stringify(saved());
+      const one = allTls.filter((o) => o.a === 1).length, le3 = allTls.filter((o) => o.a <= 3).length;
+      const addBtn = (o) => inList(o, st.list) ? '<span class="gvf-ok">✓ Added</span>' : `<button class="btn small" type="button" data-gvf-add="${esc(o.id || '')}" data-gvf-name="${esc(o.name)}">+ Add</button>`;
+      box.innerHTML = `
+        <label class="gvf-lab" for="gvf-q">Add GV TL <span class="dim">· search by name or TL ID · add many</span></label>
+        <input id="gvf-q" class="input" autocomplete="off" placeholder="Type a TL name or ID (APS…)" value="${esc(st.q)}">
+        ${q ? `<div class="gvf-drop">${found.length ? `<div class="gvf-row head"><span>TL name</span><span>TL ID</span><span class="num">Agents</span><span class="num">MTD tags</span><span></span></div>${found.map((o) => `<div class="gvf-row"><b>${esc(o.name)}</b><span class="mono dim">${esc(o.id || '—')}</span><span class="num">${U.fmt(o.a)}</span><span class="num">${U.fmt(o.m)}</span><span class="num">${addBtn(o)}</span></div>`).join('')}` : '<div class="dim small" style="padding:10px 12px">No GV TL matches.</div>'}</div>` : ''}
+        <div class="gvf-lab">Added (${st.list.length})</div>
+        <div class="gvf-chips">${st.list.length ? st.list.map((x, i) => { const s = statOf(x); const clash = ffTlNames.has(up(x.name)); return `<span class="gvf-chip"><b>${esc(x.name || x.id)}</b>${x.id ? `<span class="mono">${esc(x.id)}</span>` : ''}<span class="gvf-chip-n">· ${s ? `${U.fmt(s.a)} agent${s.a === 1 ? '' : 's'} · ${U.fmt(s.m)} MTD` : 'not in current GV data'}</span>${clash ? '<span class="gvf-warn" title="An FF TL has the same name — it will also be hidden from FF TL lists">⚠ same name in FF</span>' : ''}<button type="button" aria-label="Remove" data-gvf-del="${i}">×</button></span>`; }).join('') : '<span class="dim small">No TL added yet — every GV TL counts as a real TL.</span>'}</div>
+        <div class="gvf-sug">
+          <div class="gvf-sug-head"><b>💡 Suggested · GV TLs with only 1 agent</b><span class="dim small">${U.fmt(one)} of ${U.fmt(allTls.length)} GV TLs have only 1 agent · ${U.fmt(le3)} have 3 or fewer</span></div>
+          ${sugShown.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL name</th><th>TL ID</th><th>Agent under TL</th><th class="num">MTD tags</th><th></th></tr></thead><tbody>${sugShown.map((o) => `<tr><td><b>${esc(o.name)}</b></td><td class="mono dim">${esc(o.id || '—')}</td><td>${esc(o.ags.join(', '))}</td><td class="num">${U.fmt(o.m)}</td><td class="num">${addBtn(o)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="dim small">No more 1-agent TLs.</div>'}
+          ${sug.length > 10 ? `<button class="btn small" type="button" data-gvf-all>${st.all ? 'Show fewer' : `Show all ${U.fmt(sug.length)}`}</button>` : ''}
+          <div class="dim small">Only a suggestion — nothing is added by itself.</div>
+        </div>
+        <div class="gvf-lab">🔍 Impact before you save</div>
+        <div class="gvf-kpis">
+          <div><small>GV real TLs</small><b>${U.fmt(now.tls)} → <span class="gvf-b">${U.fmt(after.tls)}</span></b></div>
+          <div><small>GV direct agents</small><b>${U.fmt(now.dir)} → <span class="gvf-g">${U.fmt(after.dir)}</span></b></div>
+          <div><small>MTD tags counted as Direct</small><b>${U.fmt(after.mtd)}</b></div>
+          <div><small>Total GV tags</small><b>No change</b></div>
+        </div>
+        <div class="save-bar"><button class="btn primary" type="button" data-gvf-save ${changed ? '' : 'disabled'}>💾 Save rule</button>${changed ? '<button class="btn" type="button" data-gvf-reset>Cancel</button>' : ''}<span class="dim small" id="save-msg-gvf">${changed ? 'Unsaved changes' : 'Remove a chip any time → that TL is a real TL again.'}</span></div>`;
+    };
+    paint();
+    box.addEventListener('input', (e) => {
+      if (e.target.id !== 'gvf-q') return;
+      st.q = e.target.value; const pos = e.target.selectionStart;
+      paint(); const inp = U.$('#gvf-q', box); if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (err) { /* ignore */ } }
+    });
+    box.addEventListener('click', (e) => {
+      const add = e.target.closest('[data-gvf-add]'), del = e.target.closest('[data-gvf-del]');
+      if (add) { const x = { id: add.dataset.gvfAdd || '', name: add.dataset.gvfName || '' }; if (!inList(x, st.list)) st.list.push(x); paint(); return; }
+      if (del) { st.list.splice(Number(del.dataset.gvfDel), 1); paint(); return; }
+      if (e.target.closest('[data-gvf-all]')) { st.all = !st.all; paint(); return; }
+      if (e.target.closest('[data-gvf-reset]')) { st.list = saved(); paint(); return; }
+      const sv = e.target.closest('[data-gvf-save]');
+      if (sv) {
+        const list = st.list.map((x) => ({ id: x.id, name: x.name }));
+        U.withButtonBusy(sv, async () => {
+          const ok = await save({ direct: { gvFakeTls: list } }, U.$('#save-msg-gvf', box), { reload: true });
+          if (ok !== false) { st.list = list.slice(); paint(); }
+        }, 'Saving…');
+      }
+    });
   }
   async function fillDirectPreview(body) {
     const box = U.$('#dir-preview', body);
@@ -2883,7 +2980,7 @@ FF.pages = FF.pages || {};
       else if (tab === 'sources') body.innerHTML = sourcesTab();
       else if (tab === 'access') { body.innerHTML = U.spinner('Access matrix…'); await accessTab(body); }
       else if (tab === 'data') body.innerHTML = dataTab();
-      else if (tab === 'direct') { body.innerHTML = directTab(); void fillDirectPreview(body); }
+      else if (tab === 'direct') { body.innerHTML = directTab(); void fillGvFake(body); void fillDirectPreview(body); }
       else if (tab === 'rules') body.innerHTML = rulesTab();
       else if (tab === 'features') body.innerHTML = featuresTab();
       else if (tab === 'audit') { body.innerHTML = U.spinner('Audit log…'); await auditTab(body); }

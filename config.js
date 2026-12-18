@@ -9,7 +9,8 @@
    (`sheet:<id>`) that the admin can grant per user (Settings → Access matrix / Users & access). */
 window.FF = window.FF || {};
 
-const __ffExcludedTlCache = { sig: null, set: null };   // isExcludedTl() ka cache (neeche)
+const __ffExcludedTlCache = { sig: null, set: null };
+const __ffGvFakeCache = { sig: null, ids: null, names: null, learned: new Map(), learnedSig: 0 };   // GV 'TLs that are really direct' (Settings → Direct agents)   // isExcludedTl() ka cache (neeche)
 
 FF.config = {
   appName: 'First Forward & Gv Partner Dashboard',
@@ -290,6 +291,41 @@ FF.config = {
     const seen = new Set();
     return list.map((x) => String(x || '').trim()).filter((x) => { const k = x.toUpperCase(); if (!x || seen.has(k)) return false; seen.add(k); return true; });
   },
+  /** 🟩 GV TLs that are really direct agents — Settings → Direct agents (`direct.gvFakeTls` = [{id, name}]).
+   *  Matched by TL ID first (name changes in the sheet don't break it), name as fallback. */
+  gvFakeTlList() {
+    const list = this.directRules().gvFakeTls;
+    return Array.isArray(list) ? list.filter((x) => x && (String(x.id || '').trim() || String(x.name || '').trim())) : [];
+  },
+  gvFakeTlSets() {
+    const list = this.gvFakeTlList();
+    const base = list.map((x) => `${x.id || ''}\u0001${x.name || ''}`).join('\u0002');
+    const sig = `${base}\u0003${__ffGvFakeCache.learnedSig}`;
+    if (__ffGvFakeCache.sig !== sig) {
+      const ids = new Set(), names = new Set();
+      list.forEach((x) => { const i = String(x.id || '').trim().toUpperCase(); const n = String(x.name || '').trim().toUpperCase(); if (i) ids.add(i); if (n) names.add(n); });
+      __ffGvFakeCache.learned.forEach((id, n) => { if (ids.has(id)) names.add(n); });
+      Object.assign(__ffGvFakeCache, { sig, ids, names });
+    }
+    return __ffGvFakeCache;
+  },
+  /** True when this GV row's TL (or the agent itself) is on the "really direct" list. */
+  isGvFakeTl(agent) {
+    if (!agent || typeof agent !== 'object') return false;
+    const f = this.gvFakeTlSets();
+    if (!f.ids.size && !f.names.size) return false;
+    const up = (v) => String(v || '').trim().toUpperCase();
+    const tlName = up(agent.tlName || agent.tl);
+    const idHit = [agent.tlId, agent.supervisorId, agent.gvTlId].map(up).find((k) => k && f.ids.has(k));
+    if (idHit) {
+      // Sheet me naam badla ho to naya naam bhi TL lists se bahar rahe.
+      if (tlName && !f.names.has(tlName) && !/^TL /.test(tlName)) { __ffGvFakeCache.learned.set(tlName, idHit); __ffGvFakeCache.learnedSig++; }
+      return true;
+    }
+    if (tlName && f.names.has(tlName)) return true;
+    const self = up(agent.agentId || agent.id);
+    return Boolean(self && f.ids.has(self));
+  },
   /** True when a TL name is a placeholder (e.g. "APS", "Direct", "Unassigned") — never a real TL. */
   isExcludedTl(name) {
     const n = String(name || '').trim().toUpperCase();
@@ -297,10 +333,11 @@ FF.config = {
     // Ye har agent/stock row par chalta hai (lakhon baar) — pehle har call par lists dobara ban-ti thin (master search index
     // ~2 s). Ab upper-cased Set ek baar banta hai aur sirf tab badalta hai jab Settings se lists badli hon (signature check).
     const d = this.directRules();
-    const sig = `${(d.ffTlNames || []).join('\u0001')}\u0002${(this.excludeTls || []).join('\u0001')}\u0002${(this.directPlaceholderTls || []).join('\u0001')}`;
+    const fake = this.gvFakeTlSets();
+    const sig = `${(d.ffTlNames || []).join('\u0001')}\u0002${(this.excludeTls || []).join('\u0001')}\u0002${(this.directPlaceholderTls || []).join('\u0001')}\u0002${fake.sig}`;
     if (!__ffExcludedTlCache.set || __ffExcludedTlCache.sig !== sig) {
       const set = new Set();
-      [...(d.ffTlNames || []), ...(this.excludeTls || []), ...(this.directPlaceholderTls || [])].forEach((x) => { const k = String(x || '').trim().toUpperCase(); if (k) set.add(k); });
+      [...(d.ffTlNames || []), ...(this.excludeTls || []), ...(this.directPlaceholderTls || []), ...fake.names].forEach((x) => { const k = String(x || '').trim().toUpperCase(); if (k) set.add(k); });
       __ffExcludedTlCache.set = set; __ffExcludedTlCache.sig = sig;
     }
     return __ffExcludedTlCache.set.has(n);
@@ -357,6 +394,7 @@ FF.config = {
       const id = String(agent.tlId || agent.supervisorId || '').trim();
       if (d.gvNoTl !== false && !tl && !id) return true;
       if (tl && this.isExcludedTl(tl)) return true;
+      if (this.isGvFakeTl(agent)) return true;
       return selfSupervised;
     };
     const ch = this.directChannelOf(agent, channel);

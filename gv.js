@@ -543,7 +543,7 @@ window.FF = window.FF || {};
       .filter((r) => r.n)
       .map((r) => {
         const tlName = r.tlName || (U.clean(r.tlId) ? `TL ${U.clean(r.tlId)}` : 'Unassigned');
-        return { ...r, tlName, channel: 'GV Partner', directAgent: !U.clean(r.tlName) && !U.clean(r.tlId), isRealTl: FF.config.isRealTl(tlName) };
+        return { ...r, tlName, channel: 'GV Partner', directAgent: (!U.clean(r.tlName) && !U.clean(r.tlId)) || FF.config.isGvFakeTl({ tlId: r.tlId, tlName: r.tlName }), isRealTl: FF.config.isRealTl(tlName) && !FF.config.isGvFakeTl({ tlId: r.tlId, tlName: r.tlName }) };
       });
   }
   /** Tag Assignment: TL ID × name × class. Keep TL ID in the key: same-name TLs must not merge. */
@@ -710,7 +710,7 @@ window.FF = window.FF || {};
       rows.push({
         agentId, agentName: U.clean(cell(r, 'agentName')) || agentId, mobile: U.clean(cell(r, 'mobile')),
         tlId,
-        tlName: rawTlName || (tlId ? `TL ${tlId}` : 'Direct'), directAgent: !rawTlName && !tlId,
+        tlName: rawTlName || (tlId ? `TL ${tlId}` : 'Direct'), directAgent: (!rawTlName && !tlId) || FF.config.isGvFakeTl({ agentId, tlId, tlName: rawTlName }),
         stockVc4: num(r, 'stockVc4') || 0, stockComm: num(r, 'stockComm') || 0, stockTotal: num(r, 'stockTotal') || 0,
         stockByClass: Object.fromEntries([['VC12', 'stockVc12'], ['VC16', 'stockVc16'], ['VC4', 'stockVc4'], ['VC5', 'stockVc5'], ['VC6', 'stockVc6'], ['VC7', 'stockVc7']].map(([k, key]) => [k, num(r, key) || 0])),
         minRequired: num(r, 'minRequired') || 0, suggestedDispatch: num(r, 'suggestedDispatch') || 0,
@@ -833,7 +833,7 @@ window.FF = window.FF || {};
       const growth = o.lastTotal ? Math.round(((expected / o.lastTotal) - 1) * 100) : null;
       rows.push({
         agentId: o.agentId, agentName: o.agentName, mobile: '',
-        tlId: o.tlId, tlName: o.tlName || (o.tlId ? `TL ${o.tlId}` : 'Direct'), directAgent: !o.tlName && !o.tlId,
+        tlId: o.tlId, tlName: o.tlName || (o.tlId ? `TL ${o.tlId}` : 'Direct'), directAgent: (!o.tlName && !o.tlId) || FF.config.isGvFakeTl({ agentId: o.agentId, tlId: o.tlId, tlName: o.tlName }),
         stockVc4, stockComm: o.stockTotal - stockVc4, stockTotal: o.stockTotal,
         stockByClass: Object.fromEntries(RAW_STOCK_CLS.map((k) => [k, o.stock[k] || 0])),
         minRequired: Math.ceil(runrate * 15), suggestedDispatch: Math.max(0, Math.ceil(runrate * 30) - o.stockTotal),

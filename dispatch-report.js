@@ -34,6 +34,14 @@ export function isDirect(agent, channel, settings = {}) {
     || (tlId && norm(tlId) === norm(agent.agentId || agent.id))
   );
   if (channel === 'gv') {
+    // 🟩 GV TLs that are really direct agents (Settings → Direct agents) — TL ID first, name fallback, TL's own agent row too.
+    const fake = Array.isArray(rules.gvFakeTls) ? rules.gvFakeTls : [];
+    if (fake.length) {
+      const ids = new Set(fake.map((x) => norm(x && x.id)).filter(Boolean));
+      const names = new Set(fake.map((x) => norm(x && x.name)).filter(Boolean));
+      const selfId = norm(agent.agentId || agent.id);
+      if ((tlId && ids.has(norm(tlId))) || (tl && names.has(norm(tl))) || (selfId && ids.has(selfId))) return true;
+    }
     return (rules.gvNoTl !== false && !tl && !tlId) || (tl && excludedTl(tl)) || !!selfSupervised;
   }
   return (tl && excludedTl(tl)) || (!tl && !tlId) || !!selfSupervised;
