@@ -794,10 +794,8 @@ FF.pages = FF.pages || {};
     });
     const allTls = [...tls.values()].sort((a, b) => a.name.localeCompare(b.name));
     const inList = (o, list) => list.some((x) => (x.id && up(x.id) === up(o.id)) || (!x.id && up(x.name) === up(o.name)));
-    const hit = (r, list) => list.some((x) => (x.id && (up(x.id) === up(r.tlId) || up(x.id) === up(r.agentId))) || (x.name && up(x.name) === up(r.tlName)));
+    const hit = (r, list) => list.some((x) => (x.id ? (up(x.id) === up(r.tlId) || up(x.id) === up(r.agentId)) : (x.name && up(x.name) === up(r.tlName))));
     const statOf = (x) => allTls.find((o) => (x.id && up(o.id) === up(x.id)) || (!x.id && up(o.name) === up(x.name)));
-    let ffTlNames = new Set();
-    try { const ff = (FF.pages.performance && FF.pages.performance.agents && FF.pages.performance.agents()) || []; ffTlNames = new Set(ff.map((a) => up(a.tlName)).filter(Boolean)); } catch (err) { /* FF optional */ }
     const count = (list) => {
       let dir = 0, mtd = 0; const real = new Set();
       rep.forEach((r, i) => {
@@ -822,7 +820,7 @@ FF.pages = FF.pages || {};
         <input id="gvf-q" class="input" autocomplete="off" placeholder="Type a TL name or ID (APS…)" value="${esc(st.q)}">
         ${q ? `<div class="gvf-drop">${found.length ? `<div class="gvf-row head"><span>TL name</span><span>TL ID</span><span class="num">Agents</span><span class="num">MTD tags</span><span></span></div>${found.map((o) => `<div class="gvf-row"><b>${esc(o.name)}</b><span class="mono dim">${esc(o.id || '—')}</span><span class="num">${U.fmt(o.a)}</span><span class="num">${U.fmt(o.m)}</span><span class="num">${addBtn(o)}</span></div>`).join('')}` : '<div class="dim small" style="padding:10px 12px">No GV TL matches.</div>'}</div>` : ''}
         <div class="gvf-lab">Added (${st.list.length})</div>
-        <div class="gvf-chips">${st.list.length ? st.list.map((x, i) => { const s = statOf(x); const clash = ffTlNames.has(up(x.name)); return `<span class="gvf-chip"><b>${esc(x.name || x.id)}</b>${x.id ? `<span class="mono">${esc(x.id)}</span>` : ''}<span class="gvf-chip-n">· ${s ? `${U.fmt(s.a)} agent${s.a === 1 ? '' : 's'} · ${U.fmt(s.m)} MTD` : 'not in current GV data'}</span>${clash ? '<span class="gvf-warn" title="An FF TL has the same name — it will also be hidden from FF TL lists">⚠ same name in FF</span>' : ''}<button type="button" aria-label="Remove" data-gvf-del="${i}">×</button></span>`; }).join('') : '<span class="dim small">No TL added yet — every GV TL counts as a real TL.</span>'}</div>
+        <div class="gvf-chips">${st.list.length ? st.list.map((x, i) => { const s = statOf(x); return `<span class="gvf-chip"><b>${esc(x.name || x.id)}</b>${x.id ? `<span class="mono">${esc(x.id)}</span>` : ''}<span class="gvf-chip-n">· ${s ? `${U.fmt(s.a)} agent${s.a === 1 ? '' : 's'} · ${U.fmt(s.m)} MTD` : 'not in current GV data'}</span><button type="button" aria-label="Remove" data-gvf-del="${i}">×</button></span>`; }).join('') : '<span class="dim small">No TL added yet — every GV TL counts as a real TL.</span>'}</div>
         <div class="gvf-sug">
           <div class="gvf-sug-head"><b>💡 Suggested · GV TLs with only 1 agent</b><span class="dim small">${U.fmt(one)} of ${U.fmt(allTls.length)} GV TLs have only 1 agent · ${U.fmt(le3)} have 3 or fewer</span></div>
           ${sugShown.length ? `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>TL name</th><th>TL ID</th><th>Agent under TL</th><th class="num">MTD tags</th><th></th></tr></thead><tbody>${sugShown.map((o) => `<tr><td><b>${esc(o.name)}</b></td><td class="mono dim">${esc(o.id || '—')}</td><td>${esc(o.ags.join(', '))}</td><td class="num">${U.fmt(o.m)}</td><td class="num">${addBtn(o)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="dim small">No more 1-agent TLs.</div>'}

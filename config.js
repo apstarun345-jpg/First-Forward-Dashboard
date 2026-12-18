@@ -10,7 +10,7 @@
 window.FF = window.FF || {};
 
 const __ffExcludedTlCache = { sig: null, set: null };
-const __ffGvFakeCache = { sig: null, ids: null, names: null, learned: new Map(), learnedSig: 0 };   // GV 'TLs that are really direct' (Settings → Direct agents)   // isExcludedTl() ka cache (neeche)
+const __ffGvFakeCache = { sig: null, ids: null, names: null };   // GV 'TLs that are really direct' (Settings → Direct agents)   // isExcludedTl() ka cache (neeche)
 
 FF.config = {
   appName: 'First Forward & Gv Partner Dashboard',
@@ -300,11 +300,11 @@ FF.config = {
   gvFakeTlSets() {
     const list = this.gvFakeTlList();
     const base = list.map((x) => `${x.id || ''}\u0001${x.name || ''}`).join('\u0002');
-    const sig = `${base}\u0003${__ffGvFakeCache.learnedSig}`;
+    const sig = base;
     if (__ffGvFakeCache.sig !== sig) {
       const ids = new Set(), names = new Set();
-      list.forEach((x) => { const i = String(x.id || '').trim().toUpperCase(); const n = String(x.name || '').trim().toUpperCase(); if (i) ids.add(i); if (n) names.add(n); });
-      __ffGvFakeCache.learned.forEach((id, n) => { if (ids.has(id)) names.add(n); });
+      // ID ho to sirf ID se match — same naam ke doosre TL (jaise 'Ankit sharma' vs 'Ankit Sharma') kabhi na chhupein. Naam sirf bina-ID entry ke liye.
+      list.forEach((x) => { const i = String(x.id || '').trim().toUpperCase(); const n = String(x.name || '').trim().toUpperCase(); if (i) ids.add(i); else if (n) names.add(n); });
       Object.assign(__ffGvFakeCache, { sig, ids, names });
     }
     return __ffGvFakeCache;
@@ -317,11 +317,7 @@ FF.config = {
     const up = (v) => String(v || '').trim().toUpperCase();
     const tlName = up(agent.tlName || agent.tl);
     const idHit = [agent.tlId, agent.supervisorId, agent.gvTlId].map(up).find((k) => k && f.ids.has(k));
-    if (idHit) {
-      // Sheet me naam badla ho to naya naam bhi TL lists se bahar rahe.
-      if (tlName && !f.names.has(tlName) && !/^TL /.test(tlName)) { __ffGvFakeCache.learned.set(tlName, idHit); __ffGvFakeCache.learnedSig++; }
-      return true;
-    }
+    if (idHit) return true;
     if (tlName && f.names.has(tlName)) return true;
     const self = up(agent.agentId || agent.id);
     return Boolean(self && f.ids.has(self));

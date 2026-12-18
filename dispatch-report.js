@@ -38,7 +38,7 @@ export function isDirect(agent, channel, settings = {}) {
     const fake = Array.isArray(rules.gvFakeTls) ? rules.gvFakeTls : [];
     if (fake.length) {
       const ids = new Set(fake.map((x) => norm(x && x.id)).filter(Boolean));
-      const names = new Set(fake.map((x) => norm(x && x.name)).filter(Boolean));
+      const names = new Set(fake.filter((x) => x && !String(x.id || '').trim()).map((x) => norm(x.name)).filter(Boolean));   // ID wali entry sirf ID se
       const selfId = norm(agent.agentId || agent.id);
       if ((tlId && ids.has(norm(tlId))) || (tl && names.has(norm(tl))) || (selfId && ids.has(selfId))) return true;
     }
