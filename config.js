@@ -322,9 +322,13 @@ FF.config = {
     if (tlName && f.names.has(tlName)) return true;
     const self = up(agent.agentId || agent.id);
     if (!self) return false;
+    const hasTl = [agent.tlId, agent.supervisorId, agent.gvTlId].some((v) => up(v)) || (tlName && !this.isExcludedTl(tlName));
+    if (!hasTl) return false;   // TL hi nahi = data ka direct (TL setting ki wajah se nahi)
     if (f.ids.has(self)) return true;
     // Row me TL ID nahi (jaise stock rows): GV Master / REPORT se agent ka TL ID dekho.
     if ([agent.tlId, agent.supervisorId, agent.gvTlId].some((v) => up(v))) return false;   // row ka apna TL ID hai → wahi maana jaye
+    // Sirf tab jab row me TL ka NAAM hai par ID nahi (stock rows). TL khaali / 'Direct' = data ka direct, registry nahi.
+    if (!tlName || this.isExcludedTl(tlName)) return false;
     const viaReg = __ffGvAgentTl.get(self);
     return Boolean(viaReg && f.ids.has(viaReg));
   },

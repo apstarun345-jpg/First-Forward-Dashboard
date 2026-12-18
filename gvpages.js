@@ -658,7 +658,8 @@ FF.pages = FF.pages || {};
       if (perf.stock === 'zero' && Number(r.stockTotal) !== 0) return false;
       if (perf.stock === 'direct' && !FF.config.isDirectAgent(r, 'gv')) return false;
       if (perf.stock === 'need' && (FF.config.isDirectAgent(r, 'gv') || !(/high|medium/i.test(r.priority || '')))) return false;
-      if (perf.tl === '__direct__') { if (!FF.config.isDirectAgent(r, 'gv')) return false; }
+      if (perf.tl === '__direct__') { if (!FF.config.isDirectAgent(r, 'gv') || (FF.config.isGvFakeTl && FF.config.isGvFakeTl(r))) return false; }
+      else if (perf.tl === '__adirect__') { if (!FF.config.isDirectAgent(r, 'gv')) return false; }
       else if (perf.tl && norm(r.tlName) !== norm(perf.tl)) return false;
       return true;
     }).sort((a, b) => {
@@ -779,7 +780,8 @@ FF.pages = FF.pages || {};
     const pages = Math.max(1, Math.ceil(list.length / pageSize));
     if (perf.page > pages) perf.page = pages;
     const pageRows = list.slice((perf.page - 1) * pageSize, perf.page * pageSize);
-    const gvDirectCount = all.filter((r) => FF.config.isDirectAgent(r, 'gv')).length;
+    const gvActualCount = all.filter((r) => FF.config.isDirectAgent(r, 'gv')).length;
+    const gvDirectCount = all.filter((r) => FF.config.isDirectAgent(r, 'gv') && !(FF.config.isGvFakeTl && FF.config.isGvFakeTl(r))).length;
     const allTlOptions = [...U.groupSum(all.filter((r) => !FF.config.isDirectAgent(r, 'gv')), (r) => r.tlName, () => 1).entries()]
       .filter(([name]) => FF.config.isRealTl(name)).sort((a, b) => a[0].localeCompare(b[0]));
     const tlGroups = new Map();
@@ -846,7 +848,7 @@ FF.pages = FF.pages || {};
         <div class="seg" id="gvp-tabs">${[['overview', '🏠 Overview'], ['agents', '🧑‍💼 Agents'], ['tls', '👥 TLs'], ['alerts', '🚨 Alerts']].map(([k, l]) => `<button class="seg-btn ${perf.view === k ? 'on' : ''}" data-gvp-view="${k}">${l}</button>`).join('')}</div>
         <div class="ctrl-row">
           <label>Quick find <span class="finder-input"><input class="input" id="gvp-q" placeholder="Type a GV agent / TL / ID → Enter" value="${esc(perf.q)}"></span></label>
-          <label>TL <select id="gvp-tl"><option value="">All TLs</option>${gvDirectCount ? `<option value="__direct__" ${perf.tl === '__direct__' ? 'selected' : ''}>🚫 Direct Agents · no TL (${gvDirectCount})</option>` : ''}${allTlOptions.map(([name, count]) => `<option value="${esc(name)}" ${norm(name) === norm(perf.tl) ? 'selected' : ''}>${esc(name)} (${count})</option>`).join('')}</select></label>
+          <label>TL <select id="gvp-tl"><option value="">All TLs</option>${gvDirectCount ? `<option value="__direct__" ${perf.tl === '__direct__' ? 'selected' : ''}>🚫 Direct Agents · no TL (${gvDirectCount})</option>` : ''}${gvActualCount ? `<option value="__adirect__" ${perf.tl === '__adirect__' ? 'selected' : ''}>🚫✅ Actual Direct · incl. TLs set in Settings (${gvActualCount})</option>` : ''}${allTlOptions.map(([name, count]) => `<option value="${esc(name)}" ${norm(name) === norm(perf.tl) ? 'selected' : ''}>${esc(name)} (${count})</option>`).join('')}</select></label>
           <span class="chip-row">${chips.map(([k, l]) => `<button class="chip ${perf.priority === k ? 'on' : ''}" data-priority="${k}">${l}</button>`).join('')}</span>
           <span class="chip-row">${statusChips.map(([k, l]) => `<button class="chip ${perf.status === k ? 'on' : ''}" data-status="${k}">${l}</button>`).join('')}</span>
           <label>Growth <select id="gvp-growth">${growthChips.map(([k, l]) => `<option value="${k}" ${perf.growth === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -937,7 +939,7 @@ FF.pages = FF.pages || {};
       const tlEl = e.target.closest('[data-gvp-tl]');
       if (tlEl && tlEl.dataset.gvpTl) {
         // 🚫 Direct row → stay here: Agents tab filtered to direct agents (no jump to the Direct Agents page)
-        if (tlEl.dataset.gvpTlid === '__direct__' || /^🚫|^direct/i.test(U.clean(tlEl.dataset.gvpTl))) { perf.tl = '__direct__'; perf.view = 'agents'; perf.page = 1; history.replaceState(null, '', '#/gvPerformance?view=agents'); rerender(); return; }
+        if (tlEl.dataset.gvpTlid === '__direct__' || /^🚫|^direct/i.test(U.clean(tlEl.dataset.gvpTl))) { perf.tl = '__adirect__'; perf.view = 'agents'; perf.page = 1; history.replaceState(null, '', '#/gvPerformance?view=agents'); rerender(); return; }
         openGvTlDrawer(tlEl.dataset.gvpTl, tlEl.dataset.gvpTlid || ''); return;
       }
       const row = e.target.closest('tr[data-agent]');
@@ -983,10 +985,12 @@ FF.pages = FF.pages || {};
     const filtered = all.filter((r) => {
       const direct = FF.config.isDirectAgent(r, 'gv');
       if (qn && !norm(`${r.agentName} ${r.agentId} ${r.tlName} ${r.mobile || ''}`).includes(qn)) return false;
-      if (stockReportState.tl === '__direct__') { if (!direct) return false; }
+      if (stockReportState.tl === '__direct__') { if (!direct || (FF.config.isGvFakeTl && FF.config.isGvFakeTl(r))) return false; }
+      else if (stockReportState.tl === '__adirect__') { if (!direct) return false; }
       else if (stockReportState.tl && norm(r.tlName) !== norm(stockReportState.tl)) return false;
       if (stockReportState.cls && Number((r.stockByClass || {})[stockReportState.cls] || 0) <= 0) return false;
-      if (stockReportState.dispatch === 'direct' && !direct) return false;
+      if (stockReportState.dispatch === 'direct' && (!direct || (FF.config.isGvFakeTl && FF.config.isGvFakeTl(r)))) return false;
+      if (stockReportState.dispatch === 'adirect' && !direct) return false;
       if (stockReportState.dispatch === 'directTag' && !(direct && /high|medium/i.test(r.priority || ''))) return false;
       if (stockReportState.dispatch === 'need' && (direct || !/high|medium/i.test(r.priority || ''))) return false;
       if (stockReportState.dispatch === 'zero' && Number(r.stockTotal) !== 0) return false;
@@ -1017,9 +1021,9 @@ FF.pages = FF.pages || {};
     const rerender = () => renderStockReport(root, { view: stockReportState.view });
     const controls = `<div class="card controls"><div class="seg">${[['agents', '🧑‍💼 Agents'], ['tls', '👥 TLs'], ['classes', 'Classes'], ['dispatch', '🎯 Dispatch / Direct']].map(([key, label]) => `<button class="seg-btn ${stockReportState.view === key ? 'on' : ''}" data-gvsr-view="${key}">${label}</button>`).join('')}</div><div class="ctrl-row">
       <label>Find <input class="input" id="gvsr-q" placeholder="Agent / TL / ID / mobile" value="${esc(stockReportState.q)}"></label>
-      <label>TL <select id="gvsr-tl"><option value="">All TLs</option>${gvDirectList.length ? `<option value="__direct__" ${stockReportState.tl === '__direct__' ? 'selected' : ''}>🚫 Direct Agents · no TL (${gvDirectList.length})</option>` : ''}${tlNames.map((name) => `<option value="${esc(name)}" ${norm(name) === norm(stockReportState.tl) ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+      <label>TL <select id="gvsr-tl"><option value="">All TLs</option>${gvDirectList.length ? `<option value="__direct__" ${stockReportState.tl === '__direct__' ? 'selected' : ''}>🚫 Direct Agents · no TL (${gvDirectList.filter((r) => !(FF.config.isGvFakeTl && FF.config.isGvFakeTl(r))).length})</option><option value="__adirect__" ${stockReportState.tl === '__adirect__' ? 'selected' : ''}>🚫✅ Actual Direct · incl. TLs set in Settings (${gvDirectList.length})</option>` : ''}${tlNames.map((name) => `<option value="${esc(name)}" ${norm(name) === norm(stockReportState.tl) ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
       <label>Class <select id="gvsr-cls"><option value="">All classes</option>${classNames.map((name) => `<option value="${esc(name)}" ${name === stockReportState.cls ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
-      <label>Dispatch <select id="gvsr-dispatch"><option value="">All agents</option><option value="need" ${stockReportState.dispatch === 'need' ? 'selected' : ''}>📦 Dispatch need</option><option value="directTag" ${stockReportState.dispatch === 'directTag' ? 'selected' : ''}>🏷️ Direct · High/Medium · tag required</option><option value="direct" ${stockReportState.dispatch === 'direct' ? 'selected' : ''}>🚫 Direct · all</option><option value="zero" ${stockReportState.dispatch === 'zero' ? 'selected' : ''}>0 stock</option></select></label>
+      <label>Dispatch <select id="gvsr-dispatch"><option value="">All agents</option><option value="need" ${stockReportState.dispatch === 'need' ? 'selected' : ''}>📦 Dispatch need</option><option value="directTag" ${stockReportState.dispatch === 'directTag' ? 'selected' : ''}>🏷️ Direct · High/Medium · tag required</option><option value="direct" ${stockReportState.dispatch === 'direct' ? 'selected' : ''}>🚫 Direct · all</option><option value="adirect" ${stockReportState.dispatch === 'adirect' ? 'selected' : ''}>🚫✅ Actual Direct (incl. TLs set in Settings)</option><option value="zero" ${stockReportState.dispatch === 'zero' ? 'selected' : ''}>0 stock</option></select></label>
       ${stockReportState.q || stockReportState.tl || stockReportState.cls || stockReportState.dispatch ? '<button class="btn small" id="gvsr-clear">✕ Clear</button>' : ''}<span class="ctrl-note"><b>${U.fmt(filtered.length)}</b> / ${U.fmt(all.length)} agents</span></div></div>`;
     const agentRows = pageRows.map((r) => `<tr class="clickable ${FF.config.isDirectAgent(r, 'gv') ? 'dispatch-direct' : ''}" data-gvsr-agent="${esc(r.agentName)}"><td><b>${esc(r.agentName)}</b><small class="cell-sub">${esc(r.agentId)}</small></td><td>${FF.config.isDirectAgent(r, 'gv') ? '<b>Direct Agent</b><small class="cell-sub">No dispatch</small>' : esc(r.tlName)}</td>${classNames.map((name) => `<td class="num">${U.fmt((r.stockByClass || {})[name] || 0)}</td>`).join('')}<td class="num"><b>${U.fmt(r.stockTotal)}</b></td><td class="num">${U.fmt(r.curVc4)}</td><td>${badge(r.priority)}</td><td>${FF.config.isDirectAgent(r, 'gv') ? '<span class="tag ok">Not required</span>' : /high|medium/i.test(r.priority || '') ? '<span class="tag warn">Review</span>' : '<span class="dim">—</span>'}</td></tr>`).join('');
     const agentTable = card('📋 Agent inventory detail', `<div class="table-wrap tall"><table class="tbl compact"><thead><tr><th>Agent</th><th>TL / class</th>${classNames.map((name) => `<th class="num">${esc(name)}</th>`).join('')}<th class="num">Total</th><th class="num">MTD VC4</th><th>Priority</th><th>Dispatch</th></tr></thead><tbody>${agentRows || `<tr><td colspan="${classNames.length + 7}" class="empty">No matching agents</td></tr>`}</tbody></table></div><div class="pager"><button class="btn small" data-gvsr-page="prev" ${stockReportState.page <= 1 ? 'disabled' : ''}>‹ Prev</button><span>Page ${stockReportState.page} / ${pages}</span><button class="btn small" data-gvsr-page="next" ${stockReportState.page >= pages ? 'disabled' : ''}>Next ›</button></div>`);

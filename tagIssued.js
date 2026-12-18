@@ -570,7 +570,7 @@ FF.pages = FF.pages || {};
         key = `${chKey}|${direct ? (fk ? '__sdirect__' : '__direct__') : r.tlName}`;
         name = direct ? (fk ? 'Direct · TLs set in Settings' : FF.config.directLabel(r, chKey)) : r.tlName; id = direct ? '' : (r.tlId || ''); tl = '';
       } else {
-        key = `${chKey}|${r.id || r.name}`; name = r.name; id = r.id || ''; tl = direct ? FF.config.directLabel(r, chKey) : r.tlName;
+        key = `${chKey}|${r.id || r.name}`; name = r.name; id = r.id || ''; tl = direct ? (fk ? 'Direct · TL set in Settings' : FF.config.directLabel(r, chKey)) : r.tlName;
       }
       const o = out.get(key) || { key, name, id, tl, ch: chKey, direct, fk, cur: 0, prev: 0, prev2: 0, agents: new Set() };
       if (inCur) o.cur += r.n; if (inPrev) o.prev += r.n; if (inPrev2) o.prev2 += r.n;
