@@ -927,11 +927,19 @@ ${reconciliationNote}
             const a = map.get(key) || { name, channel: 'GV Partner', tl: x.tlName || '', id: x.agentId || '', n: 0, vc4: 0, comm: 0, repl: 0, chassis: 0, days: new Set(), fromMaster: true };
             a.n += 1; ledTot += 1; a.days.add(U.dateKey(new Date(x.date)));
             if (x.group === 'VC4') a.vc4 += 1; else a.comm += 1;
+            // v3.125.935 — GV Master se Replacement (status / tag type) aur Chassis (VRN length rule / tag type) bhi gino
+            if (/replacement/i.test(`${x.status || ''} ${x.tagType || ''}`)) a.repl += 1;
+            if (/chassis/i.test((FF.config.vrnStatus && FF.config.vrnStatus(x.vrn)) || x.tagType || '')) a.chassis += 1;
             if (!a.tl && x.tlName) a.tl = x.tlName;
             map.set(key, a);
           });
           const left = unkTot - ledTot;
-          if (left > 0) map.set('GV Partner|__unk', { name: 'GV — agent unknown (no row in GV Master)', channel: 'GV Partner', tl: '', id: '', n: left, vc4: 0, comm: 0, repl: 0, chassis: 0, days: new Set() });
+          if (left > 0) {
+            // EIR (IDFC) me GV ke itne tags hain, par GV Master sheet me in dates/classes ki utni rows nahi — agent pata nahi.
+            const ud = new Set(unkRows.map((r) => r.key));
+            const uRepl = unkRows.filter((r) => r.type === 'REPLACEMENT').reduce((x, r) => x + (Number(r.n) || 0), 0);
+            map.set('GV Partner|__unk', { name: 'GV · not in GV Master yet (agent not known)', unknown: true, channel: 'GV Partner', tl: '—', id: '', n: left, vc4: 0, comm: 0, repl: 0, chassis: 0, days: ud, note: `EIR has ${U.fmt(unkTot)} GV tags for these days, GV Master has ${U.fmt(ledTot)} → ${U.fmt(left)} tags have no agent yet${uRepl ? ` (EIR replacement rows: ${U.fmt(uRepl)})` : ''}` });
+          }
         }
       }
     } catch { /* GV Master ledger optional */ }
@@ -941,15 +949,15 @@ ${reconciliationNote}
     const top = all.slice(0, 60);
     const rows = top.map((a, i) => `<tr class="clickable" data-kd-agent="${esc(a.name)}" data-kd-agent-id="${esc(a.id || '')}" data-kd-agent-channel="${a.channel === 'GV Partner' ? 'gv' : 'ff'}" title="Click → ${esc(a.name)} ka poora detail">
       <td class="dim">${i + 1}</td>
-      <td><b>${esc(a.name)}</b>${a.isSelf ? ' <span class="badge purple">TL own</span>' : ''}${a.id ? ` <small class="dim">${esc(a.id)}</small>` : ''}</td>
+      <td><b>${esc(a.name)}</b>${a.isSelf ? ' <span class="badge blue">TL own</span>' : ''}${a.id ? ` <small class="dim">${esc(a.id)}</small>` : ''}${a.note ? `<br><small class="dim">${esc(a.note)}</small>` : ''}</td>
       <td><span class="kd-badge ${a.channel === 'GV Partner' ? 'gv' : 'ff'}">${a.channel === 'GV Partner' ? '🟩 GV' : '🟦 FF'}</span></td>
       <td>${esc(a.tl || (a.channel === 'GV Partner' ? 'Direct' : '—'))}</td>
       <td class="num"><b>${U.fmt(a.n)}</b>${a.ledgerN !== undefined && a.ledgerN !== a.n ? ` <small class="dim">(ledger ${U.fmt(a.ledgerN)})</small>` : ''}</td>
       <td class="num">${pct(a.n, tot)}</td>
-      <td class="num">${U.fmt(a.vc4)}</td>
-      <td class="num">${U.fmt(a.comm)}</td>
-      <td class="num">${U.fmt(a.repl)}</td>
-      <td class="num">${U.fmt(a.chassis)}</td>
+      <td class="num">${a.unknown ? '—' : U.fmt(a.vc4)}</td>
+      <td class="num">${a.unknown ? '—' : U.fmt(a.comm)}</td>
+      <td class="num">${a.unknown ? '—' : U.fmt(a.repl)}</td>
+      <td class="num">${a.unknown ? '—' : U.fmt(a.chassis)}</td>
       <td class="num">${U.fmt(a.days.size)}</td>
     </tr>`).join('');
     const tlTally = useSheetTeam && ledgerTot !== tot
