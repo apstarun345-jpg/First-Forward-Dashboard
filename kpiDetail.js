@@ -1964,7 +1964,9 @@ ${reconciliationNote}
       // pehle month / range se click par 'mtd' (this month) ho jaata tha.
       const keep = ['day', 'month', 'range', 'mtd'].includes(base.scope) ? base.scope : 'mtd';
       const ch = agentRow.dataset.kdAgentChannel || '';
-      open({ ...base, agent: name, agentId: agentRow.dataset.kdAgentId || '', tl: agentRow.dataset.kdAgentTl || base.tl || '', tlId: agentRow.dataset.kdAgentTlId || base.tlId || '', channel: ch, src: ch === 'gv' ? 'gv' : ch === 'ff' ? 'ff' : (base.src || 'both'), scope: keep, date: keep === 'day' ? base.date : '', list: '', level: '', state: '', holders: '', cardValue: '', foot: '', title: `${name} · ${ch === 'gv' ? 'GV' : 'FF'} agent` });
+      open({ ...base, agent: name, agentId: agentRow.dataset.kdAgentId || '', tl: agentRow.dataset.kdAgentTl || base.tl || '', tlId: agentRow.dataset.kdAgentTlId || base.tlId || '', channel: ch, src: ch === 'gv' ? 'gv' : ch === 'ff' ? 'ff' : (base.src || 'both'),
+        // v3.125.935 — EIR GV rows me agent nahi hota: GV agent ka drill hamesha GV Master (agent-wise ledger) se, warna 0 aata tha
+        eir: ch === 'gv' ? '' : base.eir, scope: keep, date: keep === 'day' ? base.date : '', list: '', level: '', state: '', holders: '', cardValue: '', foot: '', title: `${name} · ${ch === 'gv' ? 'GV' : 'FF'} agent` });
       return;
     }
     // 👥 TL row → us TL ka issuance detail (usi period ka)
