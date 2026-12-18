@@ -1330,7 +1330,7 @@ FF.pages = FF.pages || {};
         const rows = state.list.map((p) => MP().reportDataRow(p, { cur: p.cur, last: p.last, stock: p.stock, tlName: p.tl, tlId: p.tlId, mobile: p.mobile, id: p.id }));
         peopleHost.innerHTML = MP().peopleTableHtml(rows, {
           id: `as-${channel}-people`,
-          chips: '<button type="button" class="chip on" data-mppt-chip="all">🎯 Sab</button><button type="button" class="chip" data-mppt-chip="agents">🧑‍💼 Agents</button><button type="button" class="chip" data-mppt-chip="tls">👥 TLs</button>',
+          chips: `<button type="button" class="chip on" data-mppt-chip="all">🎯 Sab</button><button type="button" class="chip" data-mppt-chip="agents">🧑‍💼 Agents</button><button type="button" class="chip" data-mppt-chip="tls">👥 TLs</button><button type="button" class="chip" data-mppt-chip="team">👥 TL team agents</button><button type="button" class="chip" data-mppt-chip="direct">🧍 Direct</button>${channel === 'gv' ? '<button type="button" class="chip" data-mppt-chip="adirect" title="Direct in data + agents of TLs set as direct in Settings">🧍✅ Actual Direct</button>' : ''}`,
           footer: true,
           footerLabel: `GRAND TOTAL — ${chLabel} agents`,
           whoLabel: channel === 'gv' ? 'GV Agent / TL' : 'FF Agent / TL',

@@ -2993,7 +2993,12 @@ window.FF = window.FF || {};
     const direct = !!(q && q.direct) || !!p.direct || !!fb.direct;
     const tlName = isTl ? '' : ((q && q.tl && q.tl.name) || p.tl || fb.tlName || '');
     const tlId = isTl ? '' : ((q && q.tl && q.tl.id) || p.tlId || fb.tlId || '');
-    const tlLabel = isTl ? '' : (direct ? ((q && q.directLabel) || p.directLabel || 'Direct (no TL)') : tlName);
+    // v3.125.933 — GV: Settings → Direct agents me add kiye TL ki wajah se direct (Actual Direct me aata hai, Direct me nahi)
+    let fk = false;
+    if (direct && ch === 'gv' && !isTl && FF.config.isGvFakeTl) {
+      try { fk = !!FF.config.isGvFakeTl({ agentId: (q && q.id) || p.id || p.sub || fb.id || '', tlId: (q && q.tl && q.tl.id) || p.tlId || fb.tlId || '', tlName: (q && q.tl && q.tl.name) || p.tl || fb.tlName || '' }); } catch { fk = false; }
+    }
+    const tlLabel = isTl ? '' : (direct ? (fk ? `Direct · TL set in Settings${tlName && !FF.config.isExcludedTl(tlName) ? ` (${tlName})` : ''}` : ((q && q.directLabel) || p.directLabel || 'Direct (no TL)')) : tlName);
     let growth = q && Number.isFinite(Number(q.growthNum)) ? Number(q.growthNum) : (fb.growth != null ? rnum(fb.growth, null) : null);
     if (growth === null || !Number.isFinite(growth)) growth = U.growth(cur, last);
     return {
@@ -3001,7 +3006,7 @@ window.FF = window.FF || {};
       mobile: (q && q.mobile) || p.mobile || fb.mobile || '',
       priority: (q && q.priority) || p.priority || fb.priority || '',
       status: (q && q.status) || p.status || fb.status || '',
-      direct, directLabel: (q && q.directLabel) || p.directLabel || '', tlName, tlId, tlLabel,
+      direct, fk, directLabel: (q && q.directLabel) || p.directLabel || '', tlName, tlId, tlLabel,
       stock, stockVc4, stockComm, cur, curVc4, curComm, last, lastVc4, lastComm, growth,
       curYm: (q && q.months && q.months.cur) || fb.curYm || '',
       lastYm: (q && q.months && q.months.last) || fb.lastYm || '',
@@ -3036,7 +3041,9 @@ window.FF = window.FF || {};
       rows.forEach((tr) => {
         const okQ = !q || String(tr.dataset.mpptSearch || '').includes(q);
         const kind = String(tr.dataset.mpptKind || '');
-        const okChip = chip === 'all' || (chip === 'agents' && /-agent$/.test(kind)) || (chip === 'tls' && /-tl$/.test(kind));
+        const dir = String(tr.dataset.mpptDirect || '');   // 'd' = data me direct · 's' = TL set in Settings · '' = TL team
+        const okChip = chip === 'all' || (chip === 'agents' && /-agent$/.test(kind)) || (chip === 'tls' && /-tl$/.test(kind))
+          || (chip === 'direct' && dir === 'd') || (chip === 'adirect' && (dir === 'd' || dir === 's')) || (chip === 'team' && /-agent$/.test(kind) && !dir);
         const ok = okQ && okChip;
         if (apply !== false) { tr.hidden = !ok; }
         if (ok) shown++;
@@ -3116,7 +3123,7 @@ window.FF = window.FF || {};
       const tlCell = r.isTl
         ? `<b>👥 TL total</b><small class="cell-sub">${rollup || 'own + agents'}</small>`
         : (r.direct ? `<span class="direct-chip">🚫 ${esc(r.tlLabel || 'Direct (no TL)')}</span>` : `${esc(r.tlName || '—')}${r.tlId ? `<small class="cell-sub">${esc(r.tlId)}</small>` : ''}`);
-      return `<tr class="clickable${r.isTl ? ' mp-tlrow' : ''}${i >= limit ? ' mppt-rest' : ''}"${i >= limit ? ' hidden' : ''} data-mppt-row="${esc(rowEncode(r))}" data-mppt-kind="${esc(r.kind)}" data-mppt-search="${esc(`${r.name} ${r.tlName} ${r.tlLabel} ${r.id}`.toLowerCase())}" title="Click → poori report">
+      return `<tr class="clickable${r.isTl ? ' mp-tlrow' : ''}${i >= limit ? ' mppt-rest' : ''}"${i >= limit ? ' hidden' : ''} data-mppt-row="${esc(rowEncode(r))}" data-mppt-kind="${esc(r.kind)}" data-mppt-direct="${r.isTl || !r.direct ? '' : (r.fk ? 's' : 'd')}" data-mppt-search="${esc(`${r.name} ${r.tlName} ${r.tlLabel} ${r.id}`.toLowerCase())}" title="Click → poori report">
         <td data-v="${esc(String(r.name || '').toLowerCase())}">
           <div class="mppt-who"><span class="ms-avatar tiny ${r.ch === 'gv' ? 'gv' : 'ff'}">${esc((r.name || '?').slice(0, 1).toUpperCase())}</span>
             <div><b>${esc(r.name)}</b><small class="cell-sub"><span class="badge ${r.ch === 'gv' ? 'green' : 'blue'}">${r.ch === 'gv' ? '🟩 GV' : '🟦 FF'}</span> <span class="badge ${r.isTl ? 'purple' : 'blue'}">${r.isTl ? 'TL' : 'Agent'}</span>${r.id ? ` · <span class="mono">${esc(r.id)}</span>` : ''}${r.priority ? ` · ${esc(r.priority)}` : ''}</small></div>
