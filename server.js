@@ -199,7 +199,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -239,6 +239,7 @@ export const PAGE_PERMISSIONS = [
   { key: 'fastagMapping', label: 'GV Partner · FASTag Mapping (admin-only API mapping)', group: 'GV Partner' },
   { key: 'agentsOverview', label: 'Reports · GV & FF Agents Summary (stock agents · direct/TL · active/inactive)', group: 'Reports' },
   { key: 'invRecon', label: 'Reports · Inventory Reconciliation (agent / TL tag age · ZIP / CSV download)', group: 'Reports' },
+  { key: 'chassisClosure', label: 'Reports · Chassis Tag Closure Report (IDFC auto-closed chassis tags · negative balance)', group: 'Reports' },
   { key: 'tollDebit', label: 'Reports · Toll Debit (roz ka toll debit · date-wise · class-wise)', group: 'Reports' },
   { key: 'directAgents', label: 'Cross-channel · Direct Agents & TLs (FF APS + GV no-TL rule)', group: 'Cross Channel' },
   { key: 'multiCustomer', label: 'Cross-channel · Multiple Customer ID (EIR customer × month · issuing agent)', group: 'Cross Channel' },
@@ -11308,6 +11309,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/chassis' || p.startsWith('/api/chassis/')) {
     if (!user) throw new HttpError(401, 'Login required');
     const admin = user.role === 'admin';
+    if (!admin && !(user.permissions || []).includes('chassisClosure')) throw new HttpError(403, 'No access to the Chassis Tag Closure Report.');
     if (p === '/api/chassis' && method === 'GET') {
       const v = await chassisSvc.view();
       return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, admin, sheet: admin ? chassisCfg() : undefined, ...v }), { 'Cache-Control': 'no-store' });
