@@ -48,6 +48,7 @@ import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
 import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
+import { createChassisService } from './chassis-closure.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
@@ -6196,6 +6197,28 @@ const tihSvc = createTihService({
   getCfg: () => (db.settings || {}).tih,
   log: (m) => console.log(m)
 });
+// 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
+const CHASSIS_TAB = 'CACHE_CHASSIS';
+const CHASSIS_SHEET = { sheetId: '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw', tab: 'Sheet1' };
+const chassisCfg = () => ({ ...CHASSIS_SHEET, ...(((db.settings || {}).chassisClosure) || {}) });
+const chassisSvc = createChassisService({
+  call: (action, body, opts) => { const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected'); return st.call(action, body, opts || { timeoutMs: 120e3, attempts: 3 }); },
+  fetchText: async (url) => {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 90e3);
+    try { const r = await fetch(url, { signal: ac.signal }); const txt = await r.text(); if (!r.ok) throw new Error(`HTTP ${r.status} ${txt.slice(0, 120)}`); return txt; } finally { clearTimeout(t); }
+  },
+  load: async () => { const r = await durLoad(CHASSIS_TAB, 'chassis'); return r ? r.obj : null; },
+  save: (obj, meta) => durSave(CHASSIS_TAB, 'chassis', obj, meta)
+});
+let chassisDay = '';
+function chassisTick() {
+  const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), h = ist.getUTCHours();
+  if (h < 12 || chassisDay === day) return;   // roz 12:00 IST ke baad ek baar (12–1 ke beech; deploy/sleep miss ho to baad me)
+  chassisDay = day;
+  chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure import:', JSON.stringify(r).slice(0, 300))).catch((e) => console.warn('chassis import:', e && e.message));
+}
+setTimeout(() => { chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure boot import:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 4 * 60e3).unref();
+setInterval(chassisTick, 5 * 60e3).unref();
 // 📧 Complaints mail alerts: nayi complaint / bank deduction turant, pending ka reminder har N ghante — rule (TL / agent / all) ke hisaab se.
 
 const complaintFilesMemo = new Map();   // threadId → { at, files } (ek complaint ki attachments kai rules ke liye dobara Gmail se nahi)
@@ -11280,6 +11303,22 @@ async function handleApi(req, res, url) {
     const mst = admin ? complaintsMailState() : null;
     const extra = admin ? { cfg: normalizeComplaintsCfg((db.settings || {}).complaints), mailLog: mst.log.slice(-200).reverse(), mailErr: complaintsMailRun.lastErr, placeholders: MAIL_PLACEHOLDERS_LIST } : {};
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, rows: complaintsSvc.rows({ from, to }), meta: complaintsSvc.meta(), ...extra }), { 'Cache-Control': 'no-store' });
+  }
+  // 🚚 Chassis Tag Auto Closure Report (v3.125.938)
+  if (p === '/api/chassis' || p.startsWith('/api/chassis/')) {
+    if (!user) throw new HttpError(401, 'Login required');
+    const admin = user.role === 'admin';
+    if (p === '/api/chassis' && method === 'GET') {
+      const v = await chassisSvc.view();
+      return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, admin, sheet: admin ? chassisCfg() : undefined, ...v }), { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/chassis/run' && method === 'POST') {
+      if (!admin) throw new HttpError(403, 'Admin only');
+      const body = await readBody(req).catch(() => ({}));
+      const r = await Promise.race([chassisSvc.run(chassisCfg(), { force: !!(body && body.force), mirror: !!(body && body.mirror) }), new Promise((x) => setTimeout(() => x({ slow: true, note: 'still running — check again in a minute' }), 100e3))]);
+      return sendJson(res, 200, { ok: true, result: r, status: chassisSvc.status() });
+    }
+    if (p === '/api/chassis/status' && method === 'GET') return sendJson(res, 200, { ok: true, ...chassisSvc.status() });
   }
   // 🏷️ Tag In Hand (v3.125.457)
   if (p.startsWith('/api/tih') && (p === '/api/tih' || p.startsWith('/api/tih/'))) {
