@@ -137,9 +137,10 @@ html.ff-fast #main .card:not(:first-child) { content-visibility: auto; contain-i
 .tix-lt th.v5 { background: #ffedd5; color: #c2410c; } .tix-lt td.v5 { color: #ea580c; }
 .tix-lt th.rp { background: #dbeafe; color: #1d4ed8; } .tix-lt td.rp { color: #2563eb; }
 .tix-lt.top th { background: linear-gradient(90deg, #fef3c7, #fde68a); color: #92400e; }
-.tix-lt.top td { font-size: 12px; font-weight: 700; text-align: left; white-space: nowrap; border-radius: 10px; padding: 3px 8px; }
+.tix-lt.top td { font-size: 12px; font-weight: 700; text-align: left; white-space: nowrap; border-radius: 10px; padding: 3px 8px; color: #0f172a !important; }
+.tix-lt.top td span { color: #0f172a !important; }
 .tix-lt.top td span { display: inline-block; max-width: 110px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.tix-lt.top td b { font-size: 13px; margin-left: 3px; color: #b45309; }
+.tix-lt.top td b { font-size: 13px; margin-left: 3px; color: #92400e !important; }
 .tix-lt.top td.m0 { background: #fef9c3; } .tix-lt.top td.m1 { background: #f1f5f9; } .tix-lt.top td.m2 { background: #ffedd5; }
 .tix-lt-empty { font-size: 12px; color: var(--muted, #64748b); font-weight: 700; }
 [data-theme="dark"] .tix-lt th { filter: brightness(.85); } [data-theme="dark"] .tix-lt.top td { color: #0f172a; }
