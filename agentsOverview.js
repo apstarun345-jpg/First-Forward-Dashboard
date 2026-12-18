@@ -114,9 +114,13 @@ FF.pages = FF.pages || {};
       if (rp) { const t = realTl(rp); if (t.id || t.name) { o.tlId = t.id; o.tlName = t.name; } }
       const self = (!o.tlId || keyOf(o.tlId) === keyOf(o.id)) && (!o.tlName || keyOf(o.tlName) === keyOf(o.name));
       o.isTl = isLeader(o.id, o.name);
-      if (o.isTl) { o.direct = false; o.tlId = o.id; o.tlName = o.name; }                // a TL's own stock → TL side
+      // v3.125.933 — TL set as direct in Settings (→ Direct agents) is not a TL: their own stock counts as Actual Direct.
+      const fakeSelf = (FF.config.gvFakeTlList ? FF.config.gvFakeTlList() : []).some((x) => keyOf(x.id) && keyOf(x.id) === keyOf(o.id));
+      if (fakeSelf) { o.isTl = false; o.direct = true; o.fk = true; }
+      else if (o.isTl) { o.direct = false; o.tlId = o.id; o.tlName = o.name; }                // a TL's own stock → TL side
       else if (self) { o.direct = true; o.tlId = ''; o.tlName = 'Direct'; }            // no TL / self, leads nobody → direct
       else o.direct = isDirect({ agentId: o.id, agentName: o.name, tlId: o.tlId, tlName: o.tlName, channel: 'GV Partner' }, 'gv');
+      if (!fakeSelf) o.fk = !!o.direct && !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl({ agentId: o.id, tlId: o.tlId, tlName: o.tlName }));
       // Issuance: ledger → EIR roll-up → GV REPORT, largest wins per month (each source can lag).
       o.cur = Math.max(get(led[cur], o.id, o.name), get(rollCur, o.id, o.name), rp ? num(rp.curTotal) : 0);
       o.last = Math.max(get(led[prev], o.id, o.name), get(rollPrev, o.id, o.name), rp ? num(rp.lastTotal) : 0);
@@ -142,17 +146,21 @@ FF.pages = FF.pages || {};
   // ---- numbers ------------------------------------------------------------------------------------
   const sumStock = (l) => l.reduce((s, r) => s + r.stock, 0);
   const forCh = (ch) => (ch === 'both' ? state.rows : state.rows.filter((r) => r.ch === ch));
+  // v3.125.933 — Direct = data me direct (dd) · Actual Direct = + Settings me direct kiye TLs ke agents (r.direct, GV)
+  const dd = (r) => r.direct && !r.fk;
   const BUCKETS = {
-    all: () => true, direct: (r) => r.direct, managed: (r) => !r.direct,
-    deg: (r) => r.deg, 'd.deg': (r) => r.direct && r.deg, 'm.deg': (r) => !r.direct && r.deg,
+    all: () => true, direct: dd, adirect: (r) => r.direct, managed: (r) => !r.direct,
+    deg: (r) => r.deg, 'd.deg': (r) => dd(r) && r.deg, 'a.deg': (r) => r.direct && r.deg, 'm.deg': (r) => !r.direct && r.deg,
     active: (r) => r.status === 'active', inactive: (r) => r.status !== 'active', in1: (r) => r.status === 'in1', in2: (r) => r.status === 'in2',
-    'd.active': (r) => r.direct && r.status === 'active', 'd.inactive': (r) => r.direct && r.status !== 'active', 'd.in1': (r) => r.direct && r.status === 'in1', 'd.in2': (r) => r.direct && r.status === 'in2',
+    'd.active': (r) => dd(r) && r.status === 'active', 'd.inactive': (r) => dd(r) && r.status !== 'active', 'd.in1': (r) => dd(r) && r.status === 'in1', 'd.in2': (r) => dd(r) && r.status === 'in2',
+    'a.active': (r) => r.direct && r.status === 'active', 'a.inactive': (r) => r.direct && r.status !== 'active', 'a.in1': (r) => r.direct && r.status === 'in1', 'a.in2': (r) => r.direct && r.status === 'in2',
     'm.active': (r) => !r.direct && r.status === 'active', 'm.inactive': (r) => !r.direct && r.status !== 'active', 'm.in1': (r) => !r.direct && r.status === 'in1', 'm.in2': (r) => !r.direct && r.status === 'in2'
   };
   const TITLES = {
     deg: 'De-growth', 'd.deg': 'Direct · de-growth', 'm.deg': 'TL-managed · de-growth',
     all: 'Agents with stock', direct: 'Direct agents', managed: 'TL-managed agents', active: 'Active agents', inactive: 'Inactive agents', in1: 'Inactive · this month', in2: 'Inactive · 2 months',
     'd.active': 'Direct · active', 'd.inactive': 'Direct · inactive', 'd.in1': 'Direct · inactive this month', 'd.in2': 'Direct · inactive 2 months',
+    adirect: 'Actual Direct agents', 'a.deg': 'Actual Direct · de-growth', 'a.active': 'Actual Direct · active', 'a.inactive': 'Actual Direct · inactive', 'a.in1': 'Actual Direct · inactive this month', 'a.in2': 'Actual Direct · inactive 2 months',
     'm.active': 'TL-managed · active', 'm.inactive': 'TL-managed · inactive', 'm.in1': 'TL-managed · inactive this month', 'm.in2': 'TL-managed · inactive 2 months'
   };
   const listFor = (ch, b) => forCh(ch).filter(BUCKETS[b] || BUCKETS.all);
@@ -184,7 +192,7 @@ FF.pages = FF.pages || {};
     if (!FF.kpiDetail || !FF.kpiDetail.registerList || register.done) return;
     register.done = true;
     const e = esc;
-    const cols = [['Ch', (r) => (r.ch === 'gv' ? '🟩 GV' : '🟦 FF')], ['Agent', (r) => `<b>${e(r.name)}</b> <small class="dim">${e(r.id || '')}</small>`], ['TL', (r) => e(r.direct ? 'Direct' : r.tlName || '—')], ['Status', (r) => ST_LBL[r.status]],
+    const cols = [['Ch', (r) => (r.ch === 'gv' ? '🟩 GV' : '🟦 FF')], ['Agent', (r) => `<b>${e(r.name)}</b> <small class="dim">${e(r.id || '')}</small>`], ['TL', (r) => e(r.fk ? `Direct · TL set in Settings${r.tlName && r.tlName !== 'Direct' ? ` (${r.tlName})` : ''}` : r.direct ? 'Direct' : r.tlName || '—')], ['Status', (r) => ST_LBL[r.status]],
       ['Stock', (r) => fmt(r.stock), 1], ...CLASSES.map((c) => [clsLabel(c), (r) => fmt((r.cls && r.cls[c]) || 0), 1]), ['This month', (r) => fmt(r.cur), 1], ['Last month', (r) => fmt(r.last), 1], ['Last active', (r) => e(r.lastActive || '—')]];
     ['ff', 'gv', 'both'].forEach((ch) => {
       Object.keys(BUCKETS).forEach((b) => {
@@ -294,12 +302,12 @@ FF.pages = FF.pages || {};
     if (!s.all.n) return `<div class="aov-card"><h3>${who}</h3><p class="dim">No agent with stock found.</p></div>`;
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
     const bar = `<div class="aov-bar" title="Stock split"><span style="width:${pct(s.active.stock, s.all.stock)}%;background:#10b981"></span><span style="width:${pct(s.in1.stock, s.all.stock)}%;background:#f59e0b"></span><span style="width:${pct(s.in2.stock, s.all.stock)}%;background:#ef4444"></span></div><div class="aov-leg">🟢 active ${pct(s.active.stock, s.all.stock)}% · 🟠 inactive this month ${pct(s.in1.stock, s.all.stock)}% · 🔴 inactive 2 months ${pct(s.in2.stock, s.all.stock)}% <b>of stock</b></div>`;
-    const block = (p, name, nCh) => `<div class="aov-sec">${name}</div><div class="aov-chips">${chip(nCh, p ? 'direct' : 'managed', 'Total', p ? s.direct : s.managed)}${chip(nCh, p ? 'd.active' : 'm.active', '🟢 Active', s[p ? 'd.active' : 'm.active'], 'good')}${chip(nCh, p ? 'd.inactive' : 'm.inactive', '⚪ Inactive', s[p ? 'd.inactive' : 'm.inactive'], 'warn')}${chip(nCh, p ? 'd.in1' : 'm.in1', '🟠 Inactive · this month', s[p ? 'd.in1' : 'm.in1'], 'warn')}${chip(nCh, p ? 'd.in2' : 'm.in2', '🔴 Inactive · 2 months', s[p ? 'd.in2' : 'm.in2'], 'bad')}${chip(nCh, p ? 'd.deg' : 'm.deg', '🔻 De-growth', s[p ? 'd.deg' : 'm.deg'], 'warn')}</div>`;
+    const block = (pf, name, nCh) => { const tot = pf === 'd' ? 'direct' : pf === 'a' ? 'adirect' : 'managed'; return `<div class="aov-sec">${name}</div><div class="aov-chips">${chip(nCh, tot, 'Total', s[tot])}${chip(nCh, `${pf}.active`, '🟢 Active', s[`${pf}.active`], 'good')}${chip(nCh, `${pf}.inactive`, '⚪ Inactive', s[`${pf}.inactive`], 'warn')}${chip(nCh, `${pf}.in1`, '🟠 Inactive · this month', s[`${pf}.in1`], 'warn')}${chip(nCh, `${pf}.in2`, '🔴 Inactive · 2 months', s[`${pf}.in2`], 'bad')}${chip(nCh, `${pf}.deg`, '🔻 De-growth', s[`${pf}.deg`], 'warn')}</div>`; };
     return `<div class="aov-card"><h3>${who}</h3><div class="aov-sub">${fmt(s.all.n)} agents hold ${fmt(s.all.stock)} tags · inactive agents hold <b>${fmt(s.inactive.stock)}</b> (${pct(s.inactive.stock, s.all.stock)}%)</div>
       <div class="aov-leg" style="margin:-4px 0 6px">📦 Stock by class: ${classLine(forCh(ch))}<br>⚪ Inactive agents' stock: ${classLine(forCh(ch).filter(BUCKETS.inactive))}</div>
-      <div class="aov-chips">${chip(ch, 'all', '📦 Agents with stock', s.all)}${chip(ch, 'direct', '🚫 Direct agents', s.direct)}${chip(ch, 'managed', '🧑‍💼 TL-managed agents', s.managed)}<button type="button" class="aov-chip" ${kp(ch, 'tls')}><small>🧑‍💼 TLs</small><b>${fmt(s.tls.n)}</b><i>${s.tls.n ? `${s.perTl.toFixed(1)} agents / TL` : '—'}</i></button></div>
+      <div class="aov-chips">${chip(ch, 'all', '📦 Agents with stock', s.all)}${chip(ch, 'direct', '🚫 Direct agents', s.direct)}${ch !== 'ff' ? chip(ch, 'adirect', '🚫✅ Actual Direct', s.adirect, '', 'incl. TLs set in Settings') : ''}${chip(ch, 'managed', '🧑‍💼 TL-managed agents', s.managed)}<button type="button" class="aov-chip" ${kp(ch, 'tls')}><small>🧑‍💼 TLs</small><b>${fmt(s.tls.n)}</b><i>${s.tls.n ? `${s.perTl.toFixed(1)} agents / TL` : '—'}</i></button></div>
       <div class="aov-chips">${chip(ch, 'active', '🟢 Active agents', s.active, 'good')}${chip(ch, 'inactive', '⚪ Inactive agents', s.inactive, 'warn')}${chip(ch, 'in1', '🟠 Inactive · this month', s.in1, 'warn')}${chip(ch, 'in2', '🔴 Inactive · 2 months', s.in2, 'bad')}${chip(ch, 'deg', '🔻 De-growth', s.deg, 'warn')}</div>${bar}
-      ${block(true, '🚫 Direct agents', ch)}${block(false, '🧑‍💼 TL-managed agents', ch)}</div>`;
+      ${block('d', '🚫 Direct agents', ch)}${ch !== 'ff' ? block('a', '🚫✅ Actual Direct · incl. TLs set in Settings', ch) : ''}${block('m', '🧑‍💼 TL-managed agents', ch)}</div>`;
   }
   function tlTable() {
     const rows = tlGroups(state.tab).filter((g) => !state.q || `${g.name} ${g.id}`.toLowerCase().includes(state.q));
@@ -309,7 +317,7 @@ FF.pages = FF.pages || {};
   function csv() {
     const rows = forCh(state.tab).slice().sort((a, b) => a.ch.localeCompare(b.ch) || b.stock - a.stock);
     U.downloadCsv(`gv-ff-agents-summary-${U.stamp()}.csv`, ['Channel', 'Agent', 'Agent ID', 'Type', 'TL', 'TL ID', 'Status', 'Stock', ...CLASSES.map((c) => `Stock ${clsLabel(c)}`), 'Issued this month', 'Issued last month', 'Last active'],
-      rows.map((r) => [CH[r.ch].label, r.name, r.id, r.direct ? 'Direct' : 'TL-managed', r.direct ? '' : r.tlName, r.direct ? '' : r.tlId, ST_LBL[r.status].replace(/^\S+\s/, ''), r.stock, ...CLASSES.map((c) => (r.cls && r.cls[c]) || 0), r.cur, r.last, r.lastActive || '']));
+      rows.map((r) => [CH[r.ch].label, r.name, r.id, r.fk ? 'Direct (TL setting)' : r.direct ? 'Direct' : 'TL-managed', r.direct && !r.fk ? '' : r.tlName, r.direct && !r.fk ? '' : r.tlId, ST_LBL[r.status].replace(/^\S+\s/, ''), r.stock, ...CLASSES.map((c) => (r.cls && r.cls[c]) || 0), r.cur, r.last, r.lastActive || '']));
   }
   function paint(root) {
     const tabBtn = (v, t) => `<button class="btn small ${state.tab === v ? 'primary' : ''}" data-aov-tab="${v}">${t}</button>`;
@@ -357,7 +365,7 @@ FF.pages = FF.pages || {};
   const linkLabel = (l) => `${l.name} · ${l.kind === 'tl' ? 'TL' : 'Team'} · ${l.source === 'gv' ? 'GV' : l.source === 'ff' ? 'FF' : 'GV+FF'}`;
   function asgRows() {
     const q = asg.q.trim().toLowerCase(), amap = assignedMap();
-    const list = forCh(asg.ch).filter(BUCKETS[asg.f] || BUCKETS.all).filter((r) => asg.type === 'all' || (asg.type === 'direct' ? r.direct : !r.direct))
+    const list = forCh(asg.ch).filter(BUCKETS[asg.f] || BUCKETS.all).filter((r) => asg.type === 'all' || (asg.type === 'direct' ? dd(r) : asg.type === 'adirect' ? r.direct : !r.direct))
       .filter((r) => !q || `${r.name} ${r.id} ${r.tlName}`.toLowerCase().includes(q));
     const val = (r) => { const k = asg.sort.k; if (k === 'name') return r.name.toLowerCase(); if (k === 'tl') return (r.direct ? 'direct' : r.tlName || '').toLowerCase(); if (k === 'status') return r.status === 'active' ? 2 : r.status === 'in1' ? 1 : 0; if (k === 'to') return ((amap.get(rowKey(r)) || {}).name || '').toLowerCase(); if (k.startsWith('c:')) return (r.cls && r.cls[k.slice(2)]) || 0; return r[k] || 0; };
     list.sort((a, b) => { const x = val(a), y = val(b); const c = x < y ? -1 : x > y ? 1 : 0; return (c * asg.sort.d) || (b.stock - a.stock); });
@@ -374,7 +382,7 @@ FF.pages = FF.pages || {};
     return `<div class="aov-asg-bar">
         <select class="input" data-asg-ch>${opts([['both', '🔗 GV + FF'], ['ff', '🟦 First Forward'], ['gv', '🟩 GV Partner']], asg.ch)}</select>
         <select class="input" data-asg-f>${opts(ASG_FILTERS, asg.f)}</select>
-        <select class="input" data-asg-type>${opts([['all', 'Direct + TL-managed'], ['direct', '🚫 Direct only'], ['managed', '🧑‍💼 TL-managed only']], asg.type)}</select>
+        <select class="input" data-asg-type>${opts([['all', 'Direct + TL-managed'], ['direct', '🚫 Direct only'], ['adirect', '🚫✅ Actual Direct (GV)'], ['managed', '🧑‍💼 TL-managed only']], asg.type)}</select>
         <input class="input" data-asg-q placeholder="Search agent / ID / TL…" value="${esc(asg.q)}">
         <select class="input" data-asg-link>${linkOpts}</select>
         <button class="btn small primary" data-asg-go ${selN && asg.linkId ? '' : 'disabled'}>📌 Assign ${selN ? `(${selN})` : ''}</button>
