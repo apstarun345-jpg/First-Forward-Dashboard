@@ -50,7 +50,7 @@ import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
-import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine } from './stock-age.js';
+import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
 import { parseAnyFile, cleanAddressText } from './address-import.js';
@@ -6898,14 +6898,29 @@ function tagNeedsLiveStock(ns, idxIn) {
   const red = Number(th.coverRed) || 7, orange = Number(th.coverOrange) || 15;
   const today = istTodayKey(), dom = Number(today.slice(8, 10));
   const el = dom > 1 ? dom - 1 : new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 0)).getUTCDate();   // EIR arrives a day late
+  // 19 Dec — all totals in one pass per channel and kind (was one full stock scan per row: 53–57 s with the server frozen)
+  const want = { ff: { agent: new Set(), tl: new Set() }, gv: { agent: new Set(), tl: new Set() } };
+  for (const r of rows) {
+    const w = want[r.ch === 'gv' ? 'gv' : 'ff'];
+    if (r.kind === 'tl') { if (r.name) w.tl.add(String(r.name)); continue; }
+    if (r.id) w.agent.add(String(r.id));
+    if (r.name) w.agent.add(String(r.name));
+  }
+  const totals = { ff: { agent: new Map(), tl: new Map() }, gv: { agent: new Map(), tl: new Map() } };
+  try {
+    for (const ch of ['ff', 'gv']) for (const kind of ['agent', 'tl']) {
+      const keys = [...want[ch][kind]];
+      if (!keys.length) continue;
+      const t = stockAgeTotals(idx, ch, kind, keys);
+      keys.forEach((k, i) => totals[ch][kind].set(k, t[i]));
+    }
+  } catch { return rows; }
   const stockOf = (r) => {
-    try {
-      const ch = r.ch === 'gv' ? 'gv' : 'ff';
-      if (r.kind === 'tl') return stockAgeTags(idx, { ch, kind: 'tl', key: r.name, limit: 1 }).total;
-      let t = r.id ? stockAgeTags(idx, { ch, kind: 'agent', key: r.id, limit: 1 }).total : 0;
-      if (!t && r.name) t = stockAgeTags(idx, { ch, kind: 'agent', key: r.name, limit: 1 }).total;
-      return t;
-    } catch { return null; }
+    const tt = totals[r.ch === 'gv' ? 'gv' : 'ff'];
+    if (r.kind === 'tl') return r.name ? (tt.tl.get(String(r.name)) || 0) : 0;
+    let t = r.id ? (tt.agent.get(String(r.id)) || 0) : 0;
+    if (!t && r.name) t = tt.agent.get(String(r.name)) || 0;
+    return t;
   };
   const out = [];
   for (const r of rows) {
