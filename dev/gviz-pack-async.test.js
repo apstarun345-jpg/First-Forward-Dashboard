@@ -31,3 +31,11 @@ test('the read-size check samples the start of a big answer instead of scanning 
   assert.ok(Math.abs(sh.bpc - body.length / (40000 * 24)) / sh.bpc < 0.05);
   assert.ok(ms < 15, `took ${ms} ms`);
 });
+
+// 19 Dec — big JSON / text answers (EIR raw rows 5–15 MB) were brotli-compressed on the main thread.
+test('sendJson and sendMaybeCompressed compress big bodies in the thread pool', () => {
+  assert.match(server, /const SEND_ASYNC_MIN = 256 \* 1024;/);
+  assert.match(server, /body\.length >= SEND_ASYNC_MIN[\s\S]{0,300}return compressAsync\(Buffer\.from\(body\), encoding, 4\)/);
+  assert.match(server, /buf\.length >= SEND_ASYNC_MIN && !\(memo && memo\[encoding\] !== undefined\)\) \{[\s\S]{0,200}return compressAsync\(buf, encoding, quality\)/);
+  assert.match(server, /^function compressAsync\(buf, encoding, quality\) \{/m);
+});
