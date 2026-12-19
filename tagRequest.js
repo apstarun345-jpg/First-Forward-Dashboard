@@ -393,7 +393,7 @@ FF.pages = FF.pages || {};
     const at = state.index && state.index.at;
     label.textContent = at ? `Last synced: ${new Date(at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · nightly 2 AM IST`
       : 'Agent snapshot is not ready yet. Requests can still be submitted; an admin can use Sync now.';
-    if (at && Date.now() - at > 30 * 3600e3) label.textContent += ' · ⚠️ OLD snapshot';
+    if (at && Date.now() - at > 20 * 3600e3) label.textContent += ' · ⚠️ OLD snapshot';   // same 20 h as SNAPSHOT_OLD_MS below
     if (syncError) label.textContent += ` · Last sync failed: ${syncError}`;
   }
   /** Poora index — REPORT (FF) + GV REPORT (GV) + EIR class-month. Ek baar banta hai, 60s cache. `upload` = banne ke baad server snapshot save (login user). */
@@ -597,7 +597,9 @@ FF.pages = FF.pages || {};
     return browserSyncPromise;
   }
   const BROWSER_SYNC_KEY = 'ff.tagAgents.browserSyncAt';
-  const SNAPSHOT_OLD_MS = 30 * 3600e3;
+  // 19 Dec — 20 h (was 30): the server's nightly sync can't finish next to the live site on the 512 MB plan, so the admin's
+  // first Tag Request visit of the day rebuilds the agent list (Tarun's choice).
+  const SNAPSHOT_OLD_MS = 20 * 3600e3;
   /** Opening Tag Request as admin with an old snapshot (server nightly sync missed) rebuilds it here, at most every 6 h. */
   function autoBrowserSync(status) {
     if (isPublic() || !isAdmin() || !status || status.running) return;
