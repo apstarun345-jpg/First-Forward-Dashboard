@@ -51,7 +51,7 @@ import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAUL
 import { createChassisService } from './chassis-closure.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
-import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals } from './stock-age.js';
+import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
 import { parseAnyFile, cleanAddressText } from './address-import.js';
@@ -5363,7 +5363,11 @@ function ledgerAggLoadDisk() {
 // count binary search se (pehle har barcode par poori key-string me indexOf = 2000 × MBs, isliye "⏳ issued / stock…" atakta tha),
 // aur ledger me class khaali ho to range / paas ke serial ki class.
 const serialIdxState = { at: -1, data: null };
-function stockSerialIndex(index) {
+function stockSerialIndex(index) { return runStepsSync(stockSerialIndexSteps(index)); }
+/** 19 Dec — same index built in slices (boot: this ran in one go ~7 s on Render, 2 s after the stock index loaded). */
+function stockSerialIndexAsync(index) { return runStepsAsync(stockSerialIndexSteps(index), yieldLoop); }
+function runStepsSync(gen) { let r = gen.next(); while (!r.done) r = gen.next(); return r.value; }
+function* stockSerialIndexSteps(index) {
   if (!index) return null;
   if (serialIdxState.at === index.at && serialIdxState.data) return serialIdxState.data;
   const out = {};
@@ -5378,9 +5382,12 @@ function stockSerialIndex(index) {
       let t = tmp.get(b.pfx); if (!t) { t = []; tmp.set(b.pfx, t); }
       t.push(b.n, ci, st, rowNo);
     };
-    if (typeof node.each === 'function') node.each(add); else (node.raw || []).forEach(add);
+    if (typeof node.each === 'function') { const total = node.count || 0; for (let from = 0; from < total; from += 2048) { node.each(add, from, from + 2048); yield; } }
+    else (node.raw || []).forEach(add);
+    yield;
     const map = new Map();
     for (const [pfx, flat] of tmp) {
+      yield;
       const n = flat.length / 4, order = Array.from({ length: n }, (_, i) => i).sort((a, b) => flat[a * 4] - flat[b * 4]);
       const ser = new Int32Array(n), cls = new Uint16Array(n), cum = new Int32Array(n + 1), row = new Int32Array(n);
       order.forEach((o, i) => { ser[i] = flat[o * 4]; cls[i] = flat[o * 4 + 1]; cum[i + 1] = cum[i] + flat[o * 4 + 2]; row[i] = flat[o * 4 + 3]; });
@@ -5388,6 +5395,7 @@ function stockSerialIndex(index) {
     }
     out[ch] = { map, classes };
   }
+  if (serialIdxState.at === index.at && serialIdxState.data) return serialIdxState.data;   // a sync call finished first
   serialIdxState.at = index.at; serialIdxState.data = out;
   return out;
 }
@@ -5875,7 +5883,7 @@ async function loadStockAgeIndex() {
       });
     } catch (err) { errors.gv = err.message; }
   }
-  const index = builder.finish();
+  const index = await builder.finishAsync(yieldLoop);   // 19 Dec — sliced (one-go finish ~1.8 s here, ~18 s on Render)
   if (Object.keys(errors).length) { index.errors = errors; rec.drop(); }
   else if (STOCK_SNAP_ON) rec.finish().then((gz) => stockSnapSave(gz)).catch((err) => console.warn('stock snapshot:', String(err && err.message || err).slice(0, 160)));
   return index;
@@ -5951,7 +5959,7 @@ function stockSnapLoad() {
     const s = db.settings || {};
     const [y, m, d] = dateKeyNow().split('-').map(Number);
     const builder = createStockAgeBuilder({ todayDay: Date.UTC(y, m - 1, d) / 86400e3, masterId: (s.eir && s.eir.gvMasterId) || '5845036', parkedTl: (s.eir && s.eir.gvChannelTl) || 'ApnaPayment Pvt. Ltd.', gvOutWords: (s.gvStockStatus && Array.isArray(s.gvStockStatus.outStock) && s.gvStockStatus.outStock.length ? s.gvStockStatus.outStock : ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE']), compact: process.env.STOCK_AGE_COMPACT !== '0' });
-    const text = zlib.gunzipSync(gz).toString('utf8'); gz = null;
+    const text = (await new Promise((resolve, reject) => zlib.gunzip(gz, (err, out) => (err ? reject(err) : resolve(out))))).toString('utf8'); gz = null;
     const toObj = (cells, fields) => { const o = {}; fields.forEach((f, i) => { o[f] = cells[i + 1] || ''; }); return o; };
     let ffB = [], gvB = [], pos = 0, nf = 0, ng = 0;
     // FF poora pehle, phir GV (builder ko GV ki umr StockDataa se chahiye) — file me isi order me likha hai
@@ -5966,13 +5974,15 @@ function stockSnapLoad() {
     if (ffB.length) builder.addFf(ffB);
     if (gvB.length) builder.addGv(gvB);
     if (stockAgeState.index) return true;   // beech me asli scan pura ho gaya
-    stockAgeState.index = builder.finish();
+    const built = await builder.finishAsync(yieldLoop);   // 19 Dec — sliced: one-go finish froze the site 17 s at boot on Render
+    if (stockAgeState.index) return true;
+    stockAgeState.index = built;
     gvDupApplyIndex();
     stockAgeState.key = stockAgeKey();
     stockAgeState.at = meta.at;
     stockAgeState.verSig = meta.ver || '';
-    if (!existsSync(STOCK_SNAP_FILE)) { try { writeFileSync(STOCK_SNAP_FILE, zlib.gzipSync(text)); writeFileSync(`${STOCK_SNAP_FILE}.json`, JSON.stringify(meta)); } catch { /* optional */ } }
-    setTimeout(() => { try { stockSerialIndex(stockAgeState.index); } catch { /* optional */ } }, 2000).unref?.();
+    if (!existsSync(STOCK_SNAP_FILE)) zlib.gzip(text, (err, out) => { if (err) return; try { writeFileSync(STOCK_SNAP_FILE, out); writeFileSync(`${STOCK_SNAP_FILE}.json`, JSON.stringify(meta)); } catch { /* optional */ } });   // 19 Dec — thread pool (was gzipSync on boot)
+    setTimeout(() => { stockSerialIndexAsync(stockAgeState.index).catch(() => { /* optional */ }); }, 2000).unref?.();
     console.log(`stock index: snapshot se (${Math.round((Date.now() - meta.at) / 60e3)} min old · FF ${nf} · GV ${ng})`);
     setImmediate(() => { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } });
     return true;
@@ -6019,7 +6029,7 @@ function startStockAgeBuild(key) {
     stockAgeState.index = index;
     gvDupApplyIndex();
     stockAgeState.at = Date.now();
-    setTimeout(() => { try { stockSerialIndex(stockAgeState.index); } catch { /* optional */ } }, 2000).unref?.();   // dispatch issued/stock pehle se taiyaar
+    setTimeout(() => { stockSerialIndexAsync(stockAgeState.index).catch(() => { /* optional */ }); }, 2000).unref?.();   // dispatch issued/stock pehle se taiyaar
     setImmediate(() => { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* ignore */ } });   // old index + parse garbage → turant free
     const failed = !!(err.ff || err.gv);
     stockAgeState.error = failed ? [err.ff && `FF: ${err.ff}`, err.gv && `GV: ${err.gv}`].filter(Boolean).join(' · ') : '';
