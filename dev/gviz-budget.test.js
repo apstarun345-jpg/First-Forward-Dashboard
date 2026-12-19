@@ -42,10 +42,10 @@ test('budget top can be lowered and still never blocks the only read', () => {
 
 test('a big Google read is followed by one rate-limited GC before the next read starts', () => {
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  const fn = src.slice(src.indexOf('function gvizBudgetRelease(cost)'), src.indexOf('function gvizBudgetRelease(cost)') + 700);
+  const fn = src.slice(src.indexOf('function gvizBudgetRelease(cost)'), src.indexOf('function gvizBudgetRelease(cost)') + 1400);
   assert.match(fn, /FF_GC_AFTER_BIG !== '0'/);
   assert.match(fn, /cost >= 20/);
-  assert.match(fn, /Date\.now\(\) - gvizBigGcAt > 2000/);
+  assert.match(fn, /Date\.now\(\) - gvizBigGcAt > 30000/);
   assert.match(fn, /global\.gc\(\);[\s\S]*gvizBudgetPump\(\)/);
 });
 

@@ -1855,6 +1855,7 @@ function headers(extra = {}) {
     ...extra
   };
 }
+const SEND_ASYNC_MIN = 256 * 1024;
 function sendJson(res, status, payload, extra = {}) {
   if (res.headersSent || res.writableEnded) return;   // v3.125.893 — answer already sent (timeout raced the real answer): skip, no ERR_HTTP_HEADERS_SENT
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
@@ -1864,6 +1865,22 @@ function sendJson(res, status, payload, extra = {}) {
   // 📉 v3.74 bandwidth: JSON APIs (notifications, today, tag requests…) bhi compress — pehle sirf
   // gviz / static compress hote the, JSON 7–50 KB plain jaata tha (Render free 5 GB quota ka bada hissa).
   const req = res && res.req;
+  // 🧵 19 Dec — big JSON (EIR raw rows, 5–15 MB) was brotli-compressed on the main thread: seconds of a frozen site on the live
+  // server. Bodies of 256 KB+ are now compressed in the thread pool (same encodings), small ones as before.
+  if (req && req.headers && body.length >= SEND_ASYNC_MIN && !(extra && extra['Content-Encoding'])) {
+    const encoding = accepts(req, 'br') ? 'br' : accepts(req, 'gzip') ? 'gzip' : '';
+    if (encoding) {
+      return compressAsync(Buffer.from(body), encoding, 4).then((encoded) => {
+        if (res.headersSent || res.writableEnded) return;
+        res.writeHead(status, headers({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': encoding, Vary: 'Accept-Encoding', 'Content-Length': encoded.length, 'Cache-Control': 'no-store', ...extra }));
+        res.end(encoded);
+      }, () => {
+        if (res.headersSent || res.writableEnded) return;
+        res.writeHead(status, headers({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', ...extra }));
+        res.end(body);
+      });
+    }
+  }
   if (req && req.headers && body.length > 1024 && !(extra && extra['Content-Encoding'])) {
     let encoded = null, encoding = '';
     try {
@@ -2404,7 +2421,9 @@ async function gvizBudgetAcquire(cost, priority) {
 let gvizBigGcAt = 0;
 function gvizBudgetRelease(cost) {
   gvizBudget.running = Math.max(0, gvizBudget.running - 1); gvizBudget.inFlightMB = Math.max(0, gvizBudget.inFlightMB - cost);
-  if (process.env.FF_GC_AFTER_BIG !== '0' && cost >= 20 && typeof global.gc === 'function' && Date.now() - gvizBigGcAt > 2000 && process.memoryUsage().rss / 1048576 > 330) {
+  // 19 Dec — a full clean-up takes 1.4–2.3 s on the live server, and Tag Request's 3 big reads in a row set off one after
+  // each (2 s apart), adding to a 12 s freeze. Now at most one every 30 s, and only above 360 MB.
+  if (process.env.FF_GC_AFTER_BIG !== '0' && cost >= 20 && typeof global.gc === 'function' && Date.now() - gvizBigGcAt > 30000 && process.memoryUsage().rss / 1048576 > 360) {
     gvizBigGcAt = Date.now(); setImmediate(() => { try { global.gc(); } catch { /* optional */ } gvizBudgetPump(); });
     return;
   }
@@ -20487,11 +20506,13 @@ function compressSync(buf, encoding, quality) {
   return zlib.gzipSync(buf, { level: 6 });
 }
 /** Event loop block kiye bina compress (static files ke liye) + same file ki parallel requests dedupe. */
-const compressAsync = (buf, encoding, quality) => new Promise((resolve, reject) => {
-  const done = (err, out) => (err ? reject(err) : resolve(out));
-  if (encoding === 'br') zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length, [zlib.constants.BROTLI_PARAM_LGWIN]: BR_LGWIN } }, done);
-  else zlib.gzip(buf, { level: 6 }, done);
-});
+function compressAsync(buf, encoding, quality) {   // a declaration, so sendJson can use it from the top of the file
+  return new Promise((resolve, reject) => {
+    const done = (err, out) => (err ? reject(err) : resolve(out));
+    if (encoding === 'br') zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length, [zlib.constants.BROTLI_PARAM_LGWIN]: BR_LGWIN } }, done);
+    else zlib.gzip(buf, { level: 6 }, done);
+  });
+}
 async function warmEncoding(req, buf, memo) {
   const encoding = encodingFor(req);
   if (!encoding || !memo || memo[encoding] !== undefined || buf.length <= 1024) return;
@@ -20535,6 +20556,20 @@ function sendMaybeCompressed(req, res, status, contentType, body, extra = {}, me
   const headersOut = { ...base, Vary: 'Accept-Encoding' };
   let encoded = buf;
   const encoding = encodingFor(req);
+  // 🧵 19 Dec — a big body with no ready compressed copy is compressed in the thread pool, not on the main thread (see sendJson)
+  if (encoding && buf.length >= SEND_ASYNC_MIN && !(memo && memo[encoding] !== undefined)) {
+    const quality = memo ? BR_QUALITY_MEMO : BR_QUALITY_FRESH;
+    return compressAsync(buf, encoding, quality).then((out) => {
+      if (memo) memo[encoding] = out.length < buf.length ? out : false;
+      if (res.headersSent || res.writableEnded) return;
+      if (out.length >= buf.length) { res.writeHead(status, headers({ ...base, 'Content-Length': buf.length })); return res.end(buf); }
+      res.writeHead(status, headers({ ...headersOut, 'Content-Encoding': encoding, 'Content-Length': out.length }));
+      return res.end(out);
+    }, () => {
+      if (res.headersSent || res.writableEnded) return;
+      res.writeHead(status, headers({ ...base, 'Content-Length': buf.length })); return res.end(buf);
+    });
+  }
   try {
     if (encoding) {
       const cached = memo ? memo[encoding] : undefined;
