@@ -548,6 +548,7 @@ FF.pages = FF.pages || {};
       if (ui.tab === 'svi') { if (!axMain.__sviOn) { axMain.innerHTML = ''; axMain.__sviOn = true; } if (FF.aiSvi) FF.aiSvi.mount(axMain, { ch: ui.ch }); else axMain.innerHTML = '<div class="empty-state">Stock vs Issuance module did not load — refresh the page.</div>'; }
       else { axMain.__sviOn = false; axMain.innerHTML = cur.kHtml + (cur.parts[ui.tab] || cur.parts.overview); }
       body.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
+      ['#ax-ch', '#ax-seg', '#ax-q'].forEach((sel) => { const el = body.querySelector(sel); if (el) el.style.display = ui.tab === 'svi' ? 'none' : ''; });   // svi has its own filters
       body.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === ui.ch));
       body.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === ui.seg));
     };

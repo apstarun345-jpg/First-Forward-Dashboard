@@ -136,11 +136,11 @@ window.FF = window.FF || {};
   function aiLine(a, list) {
     const cls = Object.entries(a.cls).filter(([, x]) => x.st > 0).sort((p, q) => q[1].extra - p[1].extra);
     const top = cls[0];
-    if (!top || top[1].extra < 1) return { txt: a.st === 'short' ? `Stock kam hai — ${fmt(a.short)} tags aur chahiye (${daysCfg()} din ke hisaab se).` : 'Stock issuance ke hisaab se theek hai.', recv: [] };
+    if (!top || top[1].extra < 1) return { txt: a.st === 'short' ? `Stock is low — ${fmt(a.short)} more tags needed for ${daysCfg()} days.` : 'Stock matches the issuance.', recv: [] };
     const [c, x] = top;
     const months = x.cover === Infinity ? null : x.cover / 30;
-    const txt = x.iss <= 0 ? `${c} ke ${fmt(x.st)} tags pade hain, is month ek bhi issue nahi hua. ${fmt(x.extra)} tags un agents ko bhejo jinke paas ${c} short hai.`
-      : `${c} ka stock ${months >= 1 ? `${months.toFixed(1)} month` : `${Math.round(x.cover)} din`} ka pada hai. ${fmt(x.extra)} tags un agents ko bhejo jinke paas ${c} short hai.`;
+    const txt = x.iss <= 0 ? `${fmt(x.st)} ${c} tags are lying idle — not one issued this month. Move ${fmt(x.extra)} tags to agents who are short on ${c}.`
+      : `${c} stock will last ${months >= 1 ? `${months.toFixed(1)} months` : `${Math.round(x.cover)} days`} at the current pace. Move ${fmt(x.extra)} tags to agents who are short on ${c}.`;
     const recv = list.filter((b) => b.ch === a.ch && b.key !== a.key && b.cls[c] && b.cls[c].short >= 1).sort((p, q) => (norm(q.tl) === norm(a.tl)) - (norm(p.tl) === norm(a.tl)) || q.cls[c].short - p.cls[c].short).slice(0, 3)
       .map((b) => ({ name: b.name, short: b.cls[c].short, sameTl: norm(b.tl) === norm(a.tl) }));
     return { txt, recv, cls: c };
@@ -182,7 +182,7 @@ window.FF = window.FF || {};
       host.__svi = { csv: () => U.downloadCsv(`stock-vs-issuance-tl-${U.stamp()}.csv`, ['Channel', 'TL', 'Agents', 'Team stock', 'MTD issued', 'Per day', 'Cover days', 'Overstocked agents', 'Dead agents', 'Extra tags', 'Worst class'], tl.map((t) => [t.ch.toUpperCase(), t.name, t.agents, t.stock, t.iss, t.rate.toFixed(1), t.cover === Infinity ? '' : Math.round(t.cover), t.high, t.dead, Math.round(t.extra), t.worst ? t.worst.c : ''])) };
       const th = (k, h, cls) => `<th class="${cls || ''} svi-s ${ui.sort === k ? 'on' : ''}" data-svi-sort="${k}">${h}${ui.sort === k ? (ui.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`;
       body = `<div class="svi-scroll"><table class="svi-t"><thead><tr><th class="c">#</th>${th('name', 'TL')}${th('agents', 'Agents', 'r')}${th('stock', 'Team stock', 'r')}${th('iss', 'MTD issued', 'r')}${th('cover', 'Cover', 'r')}${th('high', 'Overstocked', 'r')}${th('dead', 'Dead', 'r')}${th('extra', 'Extra tags', 'r')}<th>Worst class</th></tr></thead><tbody>
-        ${tl.slice(0, ui.show).map((t, i) => `<tr class="svi-click" data-svi-tl="${esc(t.key.slice(3))}"><td class="c dim">${i + 1}</td><td><b>${esc(t.name)}</b> ${chB(t.ch)}</td><td class="r">${fmt(t.agents)}</td><td class="r"><b>${fmt(t.stock)}</b></td><td class="r">${fmt(t.iss)}</td><td class="r"><span class="svi-cv ${coverTone(t.cover)}">${coverTxt(t.cover)}</span></td><td class="r">${t.high || '<span class="dim">0</span>'}</td><td class="r">${t.dead || '<span class="dim">0</span>'}</td><td class="r svi-x">${t.extra >= 1 ? '+' + fmt(t.extra) : '<span class="dim">0</span>'}</td><td>${t.worst ? chip(t.worst.c, `${t.worst.c} · ${coverTxt(t.worst.cv)}`) : '<span class="dim">—</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="svi-empty">Nothing in this filter</td></tr>'}
+        ${tl.slice(0, ui.show).map((t, i) => `<tr class="svi-click" data-svi-tl="${esc(t.key.slice(3))}"><td class="c dim">${i + 1}</td><td><b>${esc(t.name)}</b> ${chB(t.ch)}</td><td class="r">${fmt(t.agents)}</td><td class="r"><b>${fmt(t.stock)}</b></td><td class="r">${fmt(t.iss)}</td><td class="r"><span class="svi-cv ${coverTone(t.cover)}">${coverTxt(t.cover)}</span></td><td class="r">${t.high || '<span class="dim">0</span>'}</td><td class="r">${t.dead || '<span class="dim">0</span>'}</td><td class="r svi-x">${t.extra >= 1 ? '+' + fmt(t.extra) : '<span class="dim">0</span>'}</td><td>${t.worst ? chip(t.worst.c, `${t.worst.c} · ${t.worst.cv === Infinity ? 'no issuance' : coverTxt(t.worst.cv)}`) : '<span class="dim">—</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="svi-empty">Nothing in this filter</td></tr>'}
         </tbody></table></div>${tl.length > ui.show ? `<button type="button" class="svi-more" data-svi-more="1">Show more (${tl.length - ui.show} left)</button>` : ''}`;
     } else {
       let rows = vl.filter((a) => ui.st === 'all' || a.st === ui.st);
