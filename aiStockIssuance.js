@@ -56,9 +56,14 @@ window.FF = window.FF || {};
           return a;
         };
         const cell = (a, c) => a.cls[c] || (a.cls[c] = { st: 0, iss: 0 });
-        (stockRows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; const a = get(r.agentId, r.agentName, r.tlName, 'st'); const c = clean(r.cls) || 'NA'; cell(a, c).st += n; a.stock += n;
+        // VC20 issuance uses VC4 tags → one bucket "VC4" (stock sheets never carry VC20)
+        const clsOf = (r) => { const c = clean(r.cls) || 'NA'; return /^VC\s*20$/i.test(c) ? 'VC4' : c; };
+        // unassigned / office stock (no agent) is not an agent's stock
+        const UNASSIGNED = /^(—|-|–|na|n\/a|nil|none|not assigned|unassigned|un assigned|blank|0)?$/i;
+        let unassigned = 0;
+        (stockRows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; if (UNASSIGNED.test(clean(r.agentName)) && (!clean(r.agentId) || UNASSIGNED.test(clean(r.agentId)))) { unassigned += n; return; } if (/^not assigned$/i.test(clean(r.agentName))) { unassigned += n; return; } const a = get(r.agentId, r.agentName, r.tlName, 'st'); const c = clsOf(r); cell(a, c).st += n; a.stock += n;
           const d = isDirect({ ...r, name: r.agentName }, ch); a.rows++; if (d) { a.dirVotes++; if (ch === 'gv' && isFake(r)) a.fk = true; } });
-        (issRows || []).forEach((r) => { if (r.ym !== ym) return; const n = ch === 'ff' ? (Number(r.n) || 0) : 1; if (!n) return; const a = get(r.agentId, r.agentName, r.tlName, 'iss'); const c = clean(r.cls) || 'NA'; cell(a, c).iss += n; a.iss += n;
+        (issRows || []).forEach((r) => { if (r.ym !== ym) return; const n = ch === 'ff' ? (Number(r.n) || 0) : 1; if (!n) return; const a = get(r.agentId, r.agentName, r.tlName, 'iss'); const c = clsOf(r); cell(a, c).iss += n; a.iss += n;
           const d = isDirect({ ...r, name: r.agentName }, ch); a.rows++; if (d) { a.dirVotes++; if (ch === 'gv' && isFake(r)) a.fk = true; } });
         const D = daysCfg();
         const agents = [...map.values()].filter((a) => a.stock > 0 || a.iss > 0).map((a) => {
@@ -67,7 +72,7 @@ window.FF = window.FF || {};
           return finish(a, day, D);
         });
         // TL names that are also agents → never "direct"
-        return { ym, day, latest, agents };
+        return { ym, day, latest, agents, unassigned };
       };
       out.ch.ff = build('ff', ffSt.status === 'fulfilled' ? ffSt.value : [], ffRows, latestOf(ffRows));
       if (gvOn) out.ch.gv = build('gv', gvSt.status === 'fulfilled' ? gvSt.value : [], gvRows, latestOf(gvRows));
@@ -224,7 +229,7 @@ window.FF = window.FF || {};
         <div class="svi-card"><div class="svi-h"><h3>🚗 Class-wise · stock vs issuance</h3><span>Click a class to filter · bar = stock · cover = days the stock lasts</span></div><div class="svi-strip">${strip || '<div class="svi-empty">No stock data</div>'}</div></div>
         <div class="svi-card"><div class="svi-h"><h3>${ui.lvl === 'tl' ? '🧑‍💼 TLs' : '👤 Agents'} · ${chName} · stock zyada, issuance kam</h3>
           <div class="svi-hr">${ui.lvl === 'agent' ? [['all', 'All', vl.filter((a) => a.stock > 0).length], ['high', '🟠 High stock', cnt('high')], ['dead', '⚫ Dead stock', cnt('dead')], ['short', '🔵 Short', cnt('short')], ['ok', '🟢 OK', cnt('ok')]].map(([k, l, n]) => `<button type="button" class="svi-fc ${ui.st === k ? 'on' : ''}" data-svi-set="st:${k}">${l} <b>${n}</b></button>`).join('') : '<span class="dim">Tap a TL → its agents</span>'}<button type="button" class="btn small" data-svi-csv="1">⬇ CSV</button></div></div>${body}</div>
-        <p class="svi-note">Rules (same as profile “Stock &amp; dispatch”): per day = MTD issued ÷ days passed · need = per day × ${D} days · extra = stock − need · <b>High stock</b> = stock ≥ 2× need · <b>Dead</b> = stock &gt; 0 and MTD issued 0 · <b>Short</b> = need &gt; stock · cover = stock ÷ per day. FF stock = StockDataa, FF issuance = EIR · GV stock = Tag Assignment, GV issuance = GV Master · data till ${esc(days)}.</p>
+        <p class="svi-note">Rules (same as profile “Stock &amp; dispatch”): per day = MTD issued ÷ days passed · need = per day × ${D} days · extra = stock − need · <b>High stock</b> = stock ≥ 2× need · <b>Dead</b> = stock &gt; 0 and MTD issued 0 · <b>Short</b> = need &gt; stock · cover = stock ÷ per day. FF stock = StockDataa, FF issuance = EIR · GV stock = Tag Assignment, GV issuance = GV Master · VC20 issuance is counted against VC4 stock · unassigned stock (no agent) left out: ${['gv', 'ff'].filter((c) => DATA.ch[c] && (ui.ch === 'all' || ui.ch === c)).map((c) => `${c.toUpperCase()} ${fmt(DATA.ch[c].unassigned || 0)}`).join(' · ')} · data till ${esc(days)}.</p>
       </section>`;
     const q = host.querySelector('#svi-q');
     if (q && ui.__focus) { q.focus(); const n = q.value.length; try { q.setSelectionRange(n, n); } catch { /* ignore */ } }
