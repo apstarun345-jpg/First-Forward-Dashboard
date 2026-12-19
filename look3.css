@@ -101,11 +101,12 @@ html.ff-look3 body .table-wrap, html.ff-look3 body .kd-scroll, html.ff-look3 bod
 /* one header colour, sticky while scrolling */
 html.ff-look3 body table thead th, html.ff-look3 body table[class] thead th, html.ff-look3 body .tbl th, html.ff-look3 body table.tbl thead th,
 html.ff-look3 body table thead th:nth-child(n), html.ff-look3 body .tbl th:nth-child(n) {
-  background: var(--l3-mid) !important; background-image: none !important; color: #fff !important; -webkit-text-fill-color: #fff !important; text-shadow: none !important;
+  background: var(--l3-mid) !important; background-image: none !important; color: #fff !important; -webkit-text-fill-color: currentColor !important; text-shadow: none !important;
   border-bottom: 0 !important; border-right: 1px solid rgba(255, 255, 255, .08) !important; font-weight: 700 !important; position: sticky; top: 0; z-index: 2; }
-html.ff-look3 body table thead th.sorted, html.ff-look3 body .tbl th.sorted, html.ff-look3 body .tbl th.sortable:hover { color: #fde68a !important; -webkit-text-fill-color: #fde68a !important; }
+html.ff-look3 body table thead th.sorted, html.ff-look3 body .tbl th.sorted, html.ff-look3 body .tbl th.sortable:hover { color: #fde68a !important; -webkit-text-fill-color: currentColor !important; }
 html.ff-look3 body table thead th.section, html.ff-look3 body .tbl th.section { background: #020617 !important; }
-html.ff-look3 body table thead th small, html.ff-look3 body table thead th .dim { color: rgba(226, 232, 240, .7) !important; -webkit-text-fill-color: rgba(226, 232, 240, .7) !important; }
+html.ff-look3 body table thead th small, html.ff-look3 body table thead th .dim { color: rgba(226, 232, 240, .7) !important; -webkit-text-fill-color: currentColor !important; }
+/* v3.125.941 — a table that paints its OWN light header (k2 KPI tables, coloured class heads…) keeps readable dark text: fill follows its colour, never forced white */
 /* zebra + hover in slate and light blue */
 html.ff-look3 body .tbl td, html.ff-look3 body .tbl tbody td { border-bottom: 1px solid var(--tt-row) !important; border-right: 0 !important; }
 html.ff-look3 body table tbody tr:nth-child(even) td { background-color: var(--l3-zebra); }
