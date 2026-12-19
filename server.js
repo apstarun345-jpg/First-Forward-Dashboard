@@ -49,6 +49,7 @@ import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, L
 import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
+import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
@@ -199,7 +200,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -6243,6 +6244,24 @@ const tihSvc = createTihService({
   getCfg: () => (db.settings || {}).tih,
   log: (m) => console.log(m)
 });
+// 🏷️ v3.125.946 — Tag In Hand → chassis sheet ("Tag In Hand" + "TIH Send" tabs, formulas, ☐ Send → PDF mail). tih-sheet.js
+const tihSheet = createTihSheetService({
+  call: (action, body, opts) => { const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected'); return st.call(action, body, opts || { timeoutMs: 120e3, attempts: 3 }); },
+  sheetId: () => String(((db.settings || {}).tihSheet || {}).sheetId || '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw'),
+  view: async () => { await Promise.race([Promise.all([loadRegistryFull(false).catch(() => null), tihLoadBook(false).catch(() => null)]), new Promise((r) => setTimeout(r, 8000))]); return tihSvc.view(); },
+  cfg: () => normalizeTihCfg((db.settings || {}).tih),
+  buildMail: (x) => tihBuildMail(x),
+  markSent: (keys, to, by) => tihSvc.markSent(keys, to, by),
+  send: async ({ to, subject, text, html, attachments }) => {
+    const cfg = normalizeTihCfg((db.settings || {}).tih);
+    const base = { ...(db.settings.email || {}) }; if (cfg.from) base.from = cfg.from;
+    const fromEmail = (/<([^>]+)>/.exec(cfg.from || '') || [])[1] || (/^[^\s@<>]+@[^\s@<>]+$/.test(cfg.from || '') ? cfg.from : '');
+    if (!resolveProviders({ ...base, to: 'x@x.x' }).length) throw new Error('Email provider is not configured');
+    await sendMail({ ...base, to }, subject, text, { html, ...((cfg.replyTo || fromEmail) ? { replyTo: cfg.replyTo || fromEmail } : {}), attachments: attachments.map((a) => ({ name: a.name, type: a.type, content: Buffer.from(a.content).toString('base64'), base64: true })) });
+  }
+});
+setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
+setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
 const CHASSIS_TAB = 'CACHE_CHASSIS';
 const CHASSIS_SHEET = { sheetId: '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw', tab: 'Sheet1' };
@@ -11469,6 +11488,14 @@ async function handleApi(req, res, url) {
       db.settings.tih = normalizeTihCfg({ ...(db.settings.tih || {}), ...body });
       await persist('settings');
       return sendJson(res, 200, { ok: true, cfg: db.settings.tih });
+    }
+    if (p === '/api/tih/sheet' && method === 'POST') {   // 🏷️ v3.125.946 — sheet mirror + ☐ Send pass (admin); test = send ONE TL PDF to this email
+      if (user.role !== 'admin') throw new HttpError(403, 'Admin only');
+      const body = await readBody(req).catch(() => ({}));
+      const test = String((body && body.test) || '').trim();
+      if (test && (tihInvalidEmails(test).length || /[,;]/.test(test))) throw new HttpError(400, 'Test email is not valid.');
+      const r = await Promise.race([tihSheet.run({ force: !!(body && body.force), test, sendAll: false }), new Promise((x) => setTimeout(() => x({ slow: true }), 110e3))]);
+      return sendJson(res, 200, { ok: true, result: r });
     }
     if (p === '/api/tih/send' && method === 'POST') {
       const body = await readBody(req);
@@ -21891,7 +21918,7 @@ async function start() {
     setTimeout(() => { loadRegistryFull(false).catch(() => {}); complaintsSvc.tick(); }, 20e3).unref();
     setInterval(() => { complaintsSvc.tick(); complaintsMailTick().catch(() => {}); }, 30e3).unref();
     bootQ(90e3, 'tihSync', () => tihSvc.sync().catch(() => {}));
-    setInterval(() => bgQ('tihSync', () => bgWrap('tihSync', () => tihSvc.sync())().catch(() => {})), 30 * 60e3).unref();
+    setInterval(() => bgQ('tihSync', () => bgWrap('tihSync', () => tihSvc.sync())().catch(() => {})), 10 * 60e3).unref();   // v3.125.946: 10 min (was 30) — new mail lands in the sheet fast
     bootQ(150e3, 'personalLinks', () => warmPersonalLinks().catch(() => {}));
     setInterval(() => bgQ('personalLinks', () => warmPersonalLinks().catch(() => {})), 10 * 60e3).unref();   // 10 min = gviz cache TTL (5 min par har link ke 3-4 queries dobara jaate the)
     setTimeout(() => maybeMonthlyReport(), 8000);

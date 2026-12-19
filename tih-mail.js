@@ -367,7 +367,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
       let sheet = '';
       if (ff && !manual && book) sheet = direct ? mailOk(book.agentMail && book.agentMail({ agentId, newId: tl && tl.newId, id: tl && tl.id })) : mailOk(book.tlMail && book.tlMail({ tlId, tlName }));
       const rm = data.remarks[r.k], sent = data.sent[r.k];
-      return { k: r.k, tid: r.tid, day: r.day, vrn: r.vrn, tagId: r.tagId, reason: r.reason, issueDate: r.issueDate, ch: ff ? 'ff' : 'gv',
+      return { k: r.k, tid: r.tid, day: r.day, vrn: r.vrn, tagId: r.tagId, reason: r.reason, issueDate: r.issueDate, distId: r.distId || '', distName: r.distName || '', ch: ff ? 'ff' : 'gv',
         agentId, agentName, src: ff ? 'mail' : (hit ? 'gv' : (g && g.miss ? 'miss' : 'wait')),
         tlName, tlId, direct, ent: ff ? entKey : '', mailTo: manual || sheet, mailSrc: manual ? 'manual' : sheet ? 'sheet' : '',
         remark: rm ? rm.t : '', sentAt: sent ? sent.at : 0, sentTo: sent ? sent.to : '' };
