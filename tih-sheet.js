@@ -189,44 +189,22 @@ export function createTihSheetService(deps) {
     }
     return { results, skipped };
   }
-  /** one pass: read TIH Send (ticks) → send ticked / all pending → rewrite both tabs from server data */
-  async function run({ force = false, test = '', testLimit = 1, sendAll = false } = {}) {
+  /** v3.125.949 — server only fills "Tag In Hand"; "TIH Send" + mails are done by the sheet's own Apps Script (google-apps-script/TIH_SEND.gs) */
+  async function run({ force = false } = {}) {
     if (st.busy) return st.busy;
     st.busy = (async () => {
       const month = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
-      const values = await readTab(SEND_TAB);
-      const sheetRows = readSend(values);
-      const c0 = values[0] || [];
-      const ctrl = String(c0[0] || '');
-      const isT = (v) => /^true$/i.test(String(v || ''));
-      const allFlag = sendAll || isT(c0[CTRL.allCol]);
-      const tickFlag = isT(c0[CTRL.tickCol]);
-      const gvMail = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(c0[CTRL.gvMailCol] || '').trim()) ? String(c0[CTRL.gvMailCol]).trim() : String(c0[CTRL.gvMailCol] || '').trim();
-      let sendRes = null;
-      if (test) {
-        const pick = sheetRows.filter((r) => r.sendTo && r.sendTo === 'TL');
-        const first = pick.length ? groupForSend(pick).groups.slice(0, testLimit).flatMap((g) => g.rows) : sheetRows.slice(0, 5);
-        sendRes = await sendGroups(first, { test });
-      } else {
-        const picked = (allFlag || tickFlag) ? sheetRows.filter((r) => !/^sent/i.test(r.status) && (allFlag || r.send)) : [];
-        if (picked.length) sendRes = await sendGroups(picked, { by: 'sheet' });
-      }
       const v = await deps.view();
       const rows = monthRows(v.rows, month);
-      const keep = new Map(sheetRows.map((r) => [r.k, { send: r.send, status: r.status }]));
-      if (sendRes) for (const x of sendRes.results) for (const r of x.g.rows) keep.set(r.k, { send: false, status: x.ok ? (test ? `TEST ✓ ${istStamp()} → ${x.to}` : '') : `Not sent: ${x.why}` });
-      const lastTxt = sendRes ? `${istStamp()} · ${sendRes.results.filter((x) => x.ok).length} sent${sendRes.results.some((x) => !x.ok) ? ` · ${sendRes.results.filter((x) => !x.ok).length} failed` : ''}${test ? ' (test)' : ''}` : String(c0[CTRL.lastCol] || '');
-      const dTab = dataTable(rows), sTab = sendTable(rows, keep, { gvMail, last: lastTxt });
-      const hash = JSON.stringify([dTab, sTab.slice(1).map((r) => r.slice(12, 15)), gvMail]);
-      const changed = force || hash !== st.hash || !!sendRes || allFlag || tickFlag || ctrl !== '📤 Send all pending →';
+      const dTab = dataTable(rows);
+      const hash = JSON.stringify(dTab);
+      const changed = force || hash !== st.hash;
       if (changed) {
-        const prev = Math.max(values.length, st.len || 0);
+        const prev = Math.max(st.len || 0, (await readTab(DATA_TAB)).length);
         await writeTable(DATA_TAB, dTab, prev);
-        await writeTable(SEND_TAB, sTab, prev);
-        st.len = Math.max(dTab.length, sTab.length);
-        st.hash = hash;
+        st.len = dTab.length; st.hash = hash;
       }
-      st.last = { at: Date.now(), month, rows: rows.length, wrote: changed, sent: sendRes ? sendRes.results.map((x) => ({ name: x.g.name, kind: x.g.kind, n: x.g.rows.length, ok: x.ok, to: x.to || '', why: x.why || '' })) : [], skipped: sendRes ? sendRes.skipped.length : 0 };
+      st.last = { at: Date.now(), month, rows: rows.length, wrote: changed };
       return st.last;
     })().catch((err) => { st.last = { at: Date.now(), error: String((err && err.message) || err).slice(0, 200) }; return st.last; }).finally(() => { st.busy = null; });
     return st.busy;

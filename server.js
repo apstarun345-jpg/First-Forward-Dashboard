@@ -11506,7 +11506,8 @@ async function handleApi(req, res, url) {
       const body = await readBody(req).catch(() => ({}));
       const test = String((body && body.test) || '').trim();
       if (test && (tihInvalidEmails(test).length || /[,;]/.test(test))) throw new HttpError(400, 'Test email is not valid.');
-      const r = await Promise.race([tihSheet.run({ force: !!(body && body.force), test, sendAll: false }), new Promise((x) => setTimeout(() => x({ slow: true }), 110e3))]);
+      if (test) throw new HttpError(400, 'Test mails now go from the sheet menu: TIH Send ▸ Test.');
+      const r = await Promise.race([tihSheet.run({ force: !!(body && body.force) }), new Promise((x) => setTimeout(() => x({ slow: true }), 110e3))]);
       return sendJson(res, 200, { ok: true, result: r });
     }
     if (p === '/api/tih/send' && method === 'POST') {
