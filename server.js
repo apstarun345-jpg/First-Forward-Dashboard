@@ -4272,13 +4272,19 @@ function sendTagAgentsSnapshot(req, res) {
 }
 // Tag Request report data is shared by all browsers; requests/statuses themselves remain live.
 const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0, retryAt: 0 };
-const TAG_SYNC_MAX_RSS_MB = Number(process.env.TAG_SYNC_MAX_RSS_MB) || 280;   // the ~150 MB snapshot build only starts below this (512 MB plan)
+// 19 Dec — the build now unpacks sheet answers row by row with shared cells (tag-snapshot-builder.js): locally its thread
+// peaks at ~90 MB (was ~185) and a running server grows ~150 MB during a sync (was ~215), same agent list. On 19 Dec the
+// only start (09:02 UTC, 6 min after a restart) was stopped at 400 MB by the old build's size. It may now start below
+// 330 MB (the background queue's own line; the server is at ~230–280 MB a few minutes after each start) and is stopped
+// at 455 (the memory guard restarts at 470); a stopped sync keeps the previous snapshot.
+const TAG_SYNC_MAX_RSS_MB = Number(process.env.TAG_SYNC_MAX_RSS_MB) || 330;
 // 🧱 17 Dec — at about double today's data the snapshot build alone took the server from 95 to 511 MB in a local test
 // (it loads the site's whole model). It now runs in its own thread: its JS memory is capped (TAG_SYNC_HEAP_MB), and it is
 // stopped at once if the server's memory reaches TAG_SYNC_KILL_RSS_MB. Either way the previous snapshot is kept, the error
 // shows on Tag Request, and an admin opening Tag Request still rebuilds it in the browser. TAG_SYNC_INLINE=1 = old way.
 const TAG_SYNC_HEAP_MB = Number(process.env.TAG_SYNC_HEAP_MB) || 220;
-const TAG_SYNC_KILL_RSS_MB = Number(process.env.TAG_SYNC_KILL_RSS_MB) || 400;
+const TAG_SYNC_KILL_RSS_MB = Number(process.env.TAG_SYNC_KILL_RSS_MB) || 455;
+const TAG_SYNC_READ_FACTOR = 3;   // 19 Dec — memory a sheet answer costs the sync thread, x its text (was 5 before the lean parser)
 function stopTagSyncWorker(reason) {
   const w = tagSyncWorker; if (!w) return false;
   tagSyncWorker = null;
@@ -4321,7 +4327,7 @@ function buildTagSnapshotIsolated(settings, read) {
         try { reply = { type: 'body', id: m.id, body: await read(new URLSearchParams(m.params)) }; } catch (e) { reply = { type: 'body', id: m.id, error: String((e && e.message) || e) }; }
         // Reading an answer in the sync thread costs about 5x its text, all at once. Stop before it, not after, when
         // that would not fit under the stop line (a long parse can't be stopped half way).
-        const need = reply.body ? Math.round((String(reply.body).length * 5) / 1048576) : 0, now = rssMB();
+        const need = reply.body ? Math.round((String(reply.body).length * TAG_SYNC_READ_FACTOR) / 1048576) : 0, now = rssMB();
         if (need && now + need > TAG_SYNC_KILL_RSS_MB) { console.warn(`🧱 tag agents sync stopped: a ${need} MB read would not fit (server ${now} MB)`); finish(new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`)); return; }
         if (!settled) { try { w.postMessage(reply); } catch { /* worker gone */ } }
       } else if (m.type === 'done') finish(null, m.snap);
@@ -4373,7 +4379,7 @@ function syncTagAgents(manual = false) {
       const url = upstreamUrl(params), hit = cache.get(url);
       // 17 Dec — a read that would not fit under the sync's stop line is not even fetched (its size is known from last time).
       if (!(hit && hit.at >= (manual ? started : nightlyWindow()))) {
-        const need = Math.round(((gvizSeenBytes.get(url) || 0) * 5) / 1048576), now = rssMB();
+        const need = Math.round(((gvizSeenBytes.get(url) || 0) * TAG_SYNC_READ_FACTOR) / 1048576), now = rssMB();
         if (need > 20 && now + need > TAG_SYNC_KILL_RSS_MB) throw new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`);
       }
       // A query already read during this night's server warm-up need not hit Google again.

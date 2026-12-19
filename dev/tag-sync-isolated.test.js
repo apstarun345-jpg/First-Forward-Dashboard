@@ -15,7 +15,7 @@ test('the sync thread is stopped on its own heap cap and on server memory, below
   const heap = Number(/TAG_SYNC_HEAP_MB\) \|\| (\d+)/.exec(server)[1]);
   const kill = Number(/TAG_SYNC_KILL_RSS_MB\) \|\| (\d+)/.exec(server)[1]);
   assert.ok(heap <= 240);
-  assert.ok(kill <= 400);
+  assert.ok(kill < 470);   // 19 Dec — 455 since the lean parser (the memory guard restarts at 470)
   assert.match(server, /w\.getHeapStatistics\(\)/);
   assert.match(server, /\}, 100\);/);
 });
@@ -34,4 +34,23 @@ test('the sync reads sheet answers in place (same table as the app parser) and m
   assert.equal(tagSyncShouldQueue({ ...base, uptimeSec: 200, rssMB: 300 }), false);
   assert.match(server, /if \(\/memory\/i\.test\(tagSync\.error\)\) \{ tagSync\.attemptedWindow = 0; tagSync\.retryAt = Date\.now\(\) \+ 30 \* 60e3; \}/);
   assert.match(fs.readFileSync(new URL('../tag-snapshot-builder.js', import.meta.url), 'utf8'), /leanParseGviz\(body, F\.data\.parseGviz\)/);
+});
+
+// 19 Dec — the build still did not fit next to a running server (+210 MB): answers are now unpacked row by row with
+// shared cells, and the thread clears up before each sheet. Same table as the app parser.
+test('lean parser: row by row, shared cells, same values as the app parser (brackets / escapes in text too)', async () => {
+  const { leanParseGviz } = await import('../tag-snapshot-builder.js');
+  const app = (t) => { const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); const tb = j.table; return { cols: tb.cols.map((c) => ({ id: c.id, label: c.label || '', type: c.type || 'string', pattern: c.pattern || '' })), rows: tb.rows.map((r) => (r.c || []).map((c) => (c ? { v: c.v, f: c.f } : null))), headers: tb.parsedNumHeaders || 0, warnings: j.warnings || [] }; };
+  const rows = [];
+  for (let i = 0; i < 500; i++) rows.push({ c: [{ v: `Agent ${i % 7}` }, { v: i % 3, f: String(i % 3) }, i % 11 ? { v: 'Date(2026,11,1)', f: '01-12-2026' } : null, { v: i % 5 ? 'plain' : 'x]}{"\\\n' }] });
+  const body = `/*O_o*/\ngoogle.visualization.Query.setResponse(${JSON.stringify({ version: '0.6', status: 'ok', table: { cols: [{ id: 'A', label: 'Agent', type: 'string' }, { id: 'B', type: 'number' }, { id: 'C', type: 'date' }, { id: 'D', type: 'string' }], rows, parsedNumHeaders: 1 } })});`;
+  const lean = leanParseGviz(body, app);
+  assert.deepEqual(JSON.parse(JSON.stringify(lean)), JSON.parse(JSON.stringify(app(body))));
+  assert.equal(lean.rows[0][0], lean.rows[7][0]);   // one shared cell object for the same value
+  assert.notEqual(lean.rows[0][0], lean.rows[1][0]);
+  const empty = `google.visualization.Query.setResponse({"version":"0.6","status":"ok","table":{"cols":[{"id":"A","type":"string"}],"rows":[]}});`;
+  assert.deepEqual(leanParseGviz(empty, app).rows, []);
+  assert.match(worker, /typeof globalThis\.gc === 'function'\) \{ try \{ globalThis\.gc\(\);/);
+  assert.match(server, /const TAG_SYNC_READ_FACTOR = 3;/);
+  assert.ok(Number(/TAG_SYNC_MAX_RSS_MB\) \|\| (\d+)/.exec(server)[1]) <= 330);
 });
