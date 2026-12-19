@@ -29,8 +29,8 @@ export function dataTable(rows) {
 /** formula cells for sheet row n (1-based, data rows start at 2) */
 export function sendFormulas(n) {
   const M = `'${MASTER_TAB}'`;
-  const tlId = `=IF($F${n}="","",IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$B:$B,0)),$P${n})))`;
-  const tlName = `=IF($F${n}="","",IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$B:$B,0)),$Q${n})))`;
+  const tlId = `=IF($F${n}="",$P${n},IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$B:$B,0)),$P${n})))`;
+  const tlName = `=IF($F${n}="",$Q${n},IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$B:$B,0)),$Q${n})))`;
   const sendTo = `=IF($I${n}="","",IF(ISNUMBER(SEARCH("APS",$I${n})),"Agent","TL"))`;
   const recip = `=IF($J${n}="","",IF($J${n}="Agent",$G${n},$I${n}))`;
   const email = `=IF($J${n}="","",IF($J${n}="Agent",IFERROR(INDEX(${M}!$F:$F,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$F:$F,MATCH($F${n},${M}!$B:$B,0)),"")),IFERROR(INDEX(${M}!$G:$G,MATCH($H${n},${M}!$H:$H,0)),"")))`;
@@ -202,7 +202,7 @@ export function createTihSheetService(deps) {
       if (sendRes) for (const x of sendRes.results) for (const r of x.g.rows) keep.set(r.k, { send: false, status: x.ok ? (test ? `TEST ✓ ${istStamp()} → ${x.to}` : '') : `Not sent: ${x.why}` });
       const dTab = dataTable(rows), sTab = sendTable(rows, keep);
       // control cells (S1:T1): label + "send all pending" checkbox value
-      sTab[0] = [...sTab[0], 'Send all pending →', false];
+      sTab[0] = [...sTab[0], '', 'Send all pending →', false];
       const hash = JSON.stringify([dTab, sTab.map((r) => r.slice(12, 15))]);
       const changed = force || hash !== st.hash || !!sendRes || ctrl !== 'Send all pending →';
       if (changed) {
