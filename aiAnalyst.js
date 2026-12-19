@@ -335,7 +335,7 @@ FF.pages = FF.pages || {};
     try {
       const s = JSON.parse(localStorage.getItem(UIKEY) || '{}');
       if (['gv', 'ff'].includes(s.ch)) u.ch = s.ch; if (SEGS.includes(s.seg)) u.seg = s.seg;
-      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (['overview', 'growth', 'quality', 'inactive', 'stock', 'weekday'].includes(s.tab)) u.tab = s.tab;
+      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (['overview', 'growth', 'quality', 'inactive', 'stock', 'svi', 'weekday'].includes(s.tab)) u.tab = s.tab;
       ['g', 'q', 'i', 's', 'w'].forEach((k) => { const t = s.t && s.t[k]; if (t && typeof t.sort === 'string') u.t[k] = { sort: t.sort.slice(0, 12), dir: t.dir === 'asc' ? 'asc' : 'desc', all: t.all === true }; });
     } catch { /* default */ }
     return u;
@@ -536,14 +536,17 @@ FF.pages = FF.pages || {};
         <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 TL / agent ka naam…">
         <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))}</span>
       </div>
-      <div class="ax-tabs">${[['overview', 'Overview'], ['growth', 'Growth'], ['quality', 'Quality'], ['inactive', 'Inactive'], ['stock', 'Stock'], ['weekday', 'Weekday']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}</div>
+      <div class="ax-tabs">${[['overview', 'Overview'], ['growth', 'Growth'], ['quality', 'Quality'], ['inactive', 'Inactive'], ['stock', 'Stock'], ['svi', '📦 Stock vs Issuance'], ['weekday', 'Weekday']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}</div>
       <div id="ax-main"></div>
       <p class="foot-note">Projection = so far ÷ days elapsed × days in month. Growth ≥ +5%, Stable −5% to +5%, De-growth −5% to −30%, High de-growth below −30% (or 0 this month). A TL's number = the TL + their whole team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
     let cur = null;
     const draw = () => {
       saveUi(ui);
       cur = sections(a, ent, ui);
-      U.$('#ax-main', root).innerHTML = cur.kHtml + (cur.parts[ui.tab] || cur.parts.overview);
+      const axMain = U.$('#ax-main', root);
+      // 📦 v3.125.943 — Stock vs Issuance: agents & TLs, GV & FF, class-wise (own module, own filters + search)
+      if (ui.tab === 'svi') { if (!axMain.__sviOn) { axMain.innerHTML = ''; axMain.__sviOn = true; } if (FF.aiSvi) FF.aiSvi.mount(axMain, { ch: ui.ch }); else axMain.innerHTML = '<div class="empty-state">Stock vs Issuance module did not load — refresh the page.</div>'; }
+      else { axMain.__sviOn = false; axMain.innerHTML = cur.kHtml + (cur.parts[ui.tab] || cur.parts.overview); }
       body.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
       body.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === ui.ch));
       body.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === ui.seg));

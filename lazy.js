@@ -86,7 +86,7 @@ window.FF = window.FF || {};
     tollDebit: ['tollDebit'],
     chassisClosure: ['chassisClosure'],
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
-    aiAnalyst: [...INSIGHT_DEPS, 'aiAnalyst'],
+    aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst'],
     invRecon: ['stockAge', 'invRecon'],
     npciStatus: ['npciStatus'],
     addressBook: ['addressBook'],
