@@ -8,6 +8,9 @@ parentPort.on('message', (m) => {
   if (!m || m.type !== 'body') return;
   const w = waits.get(m.id); if (!w) return;
   waits.delete(m.id);
+  // 19 Dec — clear what the previous sheet left behind before the next one is unpacked (the server runs with --expose-gc,
+  // which reaches this thread too): the thread then holds one big answer at a time.
+  if (typeof globalThis.gc === 'function') { try { globalThis.gc(); } catch { /* optional */ } }
   if (m.error) w.reject(new Error(m.error)); else w.resolve(m.body);
 });
 const readSheet = (params) => new Promise((resolve, reject) => {

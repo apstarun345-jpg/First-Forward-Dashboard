@@ -38,7 +38,7 @@ export async function buildTagSnapshot(settings, readSheet) {
       if (range) params.set('range', range);
       if (opts.headers !== undefined) params.set('headers', String(opts.headers));
       const key = params.toString();
-      if (!jobs.has(key)) jobs.set(key, Promise.resolve().then(() => readSheet(params)).then((body) => leanParseGviz(body, F.data.parseGviz)).catch((e) => { errors.push(e); throw e; }));
+      if (!jobs.has(key)) { const pr = Promise.resolve().then(() => readSheet(params)).then((body) => leanParseGviz(body, F.data.parseGviz)).catch((e) => { errors.push(e); throw e; }); jobs.set(key, pr); pr.then(() => jobs.delete(key), () => jobs.delete(key)); }
       return jobs.get(key);
     };
     const snapshot = await F.pages.tagRequest.buildSnapshot();
@@ -47,27 +47,63 @@ export async function buildTagSnapshot(settings, readSheet) {
     return JSON.parse(JSON.stringify(snapshot));
   } finally { for (const t of timers) clearTimeout(t); }
 }
-// 19 Dec — the same table as the app's parseGviz, built in place: the parsed rows and cells are reused instead of copied,
-// so a big answer (the 12-column daily EIR group, the GV Master tab) is held once instead of twice while it is read.
-// Anything that is not a plain "ok" answer goes to the app's own parser (errors, rate-limit pages, odd shapes).
+// 19 Dec — the same table as the app's parseGviz, built for low memory (the nightly sync must fit next to the live server
+// on the 512 MB plan): rows are parsed one at a time instead of the whole answer at once, and cells with the same value
+// share one object (agent / TL / class names, dates and counts repeat across ~100k grouped rows). No app code changes a
+// parsed cell (checked 19 Dec), so a shared cell reads the same. Anything that is not a plain "ok" answer goes to the
+// app's own parser (errors, rate-limit pages, odd shapes).
 export function leanParseGviz(text, appParse) {
   const t = String(text || '');
   const start = t.indexOf('{'), end = t.lastIndexOf('}');
   if (start < 0 || end < 0 || !/"status"\s*:\s*"ok"/.test(t.slice(start, start + 400))) return appParse(t);
-  let json;
-  try { json = JSON.parse(t.slice(start, end + 1)); } catch { return appParse(t); }
+  const body = t.slice(start, end + 1);
+  const rowsAt = body.indexOf('"rows":[');
+  let json, rows;
+  try {
+    if (rowsAt < 0) { json = JSON.parse(body); rows = (json.table && json.table.rows) || []; }
+    else {
+      const open = rowsAt + 7;
+      const close = scanRows(body, open, (from, to) => { (rows ||= []).push(body.slice(from, to)); });
+      if (close < 0) return appParse(t);
+      json = JSON.parse(body.slice(0, open) + '[]' + body.slice(close + 1));
+      rows ||= [];
+    }
+  } catch { return appParse(t); }
   if (!json || json.status !== 'ok') return appParse(t);
   const table = json.table || { cols: [], rows: [] };
   const cols = (table.cols || []).map((c) => ({ id: c.id, label: c.label || '', type: c.type || 'string', pattern: c.pattern || '' }));
-  const rows = Array.isArray(table.rows) ? table.rows : [];
+  const cells = new Map();
+  const shared = (cell) => {
+    const v = cell.v, f = cell.f;
+    if ((v !== null && typeof v === 'object') || (f !== undefined && f !== null && typeof f !== 'string')) return { v, f };
+    const k = `${typeof v}\u0001${v}\u0001${f === undefined ? '\u0002' : f}`;
+    let hit = cells.get(k);
+    if (!hit) { hit = { v, f }; cells.set(k, hit); }
+    return hit;
+  };
+  const out = new Array(rows.length);
   for (let i = 0; i < rows.length; i++) {
-    const c = (rows[i] && rows[i].c) || [];
-    for (let j = 0; j < c.length; j++) {
-      const cell = c[j];
-      if (!cell) { c[j] = null; continue; }
-      if (cell.p !== undefined || Object.keys(cell).some((k) => k !== 'v' && k !== 'f')) c[j] = { v: cell.v, f: cell.f };
-    }
-    rows[i] = c;
+    let r = rows[i];
+    if (typeof r === 'string') { r = JSON.parse(r); rows[i] = null; }
+    const c = (r && r.c) || [];
+    for (let j = 0; j < c.length; j++) c[j] = c[j] ? shared(c[j]) : null;
+    out[i] = c;
   }
-  return { cols, rows, headers: table.parsedNumHeaders || 0, warnings: json.warnings || [] };
+  return { cols, rows: out, headers: table.parsedNumHeaders || 0, warnings: json.warnings || [] };
+}
+// Calls row(from, to) for each top-level element of the JSON array whose "[" is at `open`; returns the index of its "]" (-1 if unbalanced).
+function scanRows(s, open, row) {
+  let depth = 0, inStr = false, from = -1;
+  for (let i = open + 1; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    if (inStr) { if (ch === 92) i++; else if (ch === 34) inStr = false; continue; }
+    if (ch === 34) { inStr = true; continue; }
+    if (ch === 123 || ch === 91) { if (depth === 0) from = i; depth++; }
+    else if (ch === 125 || ch === 93) {
+      if (depth === 0) return ch === 93 ? i : -1;
+      depth--;
+      if (depth === 0) row(from, i + 1);
+    }
+  }
+  return -1;
 }
