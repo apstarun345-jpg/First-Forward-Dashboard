@@ -682,6 +682,23 @@ export function reconFor(index, q = {}) {
   return { ch, rows: [...map.values()] };
 }
 /** Tag-level list (drill / CSV). months: 0 = sab · 1/3/5/6 = utne months se purane · group: 'core'|'comm'|'' · unknown: true = sirf date-nahi. */
+// 19 Dec — totals for many agents / TLs with ONE pass over the stock rows. The Tag Request needs list asked tagsFor once or
+// twice per row (each call scans every stock row), and with a few hundred rows that blocked the server for 53–57 s.
+// Same count as tagsFor({ ch, kind, key }).total with no age / group / date filter.
+export function totalsFor(index, ch, kind, keys) {
+  const c = index && index[ch === 'gv' ? 'gv' : 'ff'];
+  const list = Array.isArray(keys) ? keys : [];
+  if (!c) return list.map(() => 0);
+  const col = kind === 'tl' ? 9 : 8;
+  const counts = new Map();
+  const fn = (r) => { const k = r[col]; counts.set(k, (counts.get(k) || 0) + 1); };
+  if (typeof c.each === 'function') c.each(fn); else (c.raw || []).forEach(fn);
+  return list.map((key) => {
+    let t = 0;
+    for (const k of resolveKeys(c, ch === 'gv' ? 'gv' : 'ff', kind === 'tl' ? 'tl' : 'agent', [key])) t += counts.get(k) || 0;
+    return t;
+  });
+}
 export function tagsFor(index, q = {}) {
   const ch = q.ch === 'gv' ? 'gv' : 'ff';
   const c = index[ch];

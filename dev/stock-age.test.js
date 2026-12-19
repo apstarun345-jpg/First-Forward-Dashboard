@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseStockDay, groupOf, buildStockAgeIndex, summaryOf, tagsFor, AGE_THRESH } from '../stock-age.js';
+import { parseStockDay, groupOf, buildStockAgeIndex, summaryOf, tagsFor, totalsFor, AGE_THRESH } from '../stock-age.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = 86400e3;
@@ -190,4 +190,21 @@ test('compact barcode lookup ranks an exact match ahead of capped partial matche
   assert.deepEqual(compact.find(needle, 2).map((r) => r[0]), ['EXACT-TAG', needle]);
   assert.equal(compact.find(needle, 30).length, 30);
   assert.deepEqual(compact.find('000000000000'), []);
+});
+
+// 19 Dec — the Tag Request needs list counted each row's stock with its own full scan (53–57 s frozen); totalsFor does one pass.
+test('totalsFor gives the same totals as tagsFor for agents (id, name) and TLs, in one pass', () => {
+  const idx = buildStockAgeIndex({ ffRows, gvRows, todayDay: TODAY });
+  const cases = [
+    ['ff', 'agent', ['537700000000000001', 'Ravi Kumar', 'Sita Devi', '537700000000000002', 'nobody', '']],
+    ['ff', 'tl', ['TL One', 'tl one', 'ApnaPayment Pvt. Ltd.', 'missing']],
+    ['gv', 'agent', ['APS01662', 'Suneel Kumar', 'APS02000', 'Direct Dev', 'x']],
+    ['gv', 'tl', ['Sheela Prajapat', 'APS09675', 'none']]
+  ];
+  for (const [ch, kind, keys] of cases) {
+    const got = totalsFor(idx, ch, kind, keys);
+    const want = keys.map((key) => tagsFor(idx, { ch, kind, key, limit: 1 }).total);
+    assert.deepEqual(got, want, `${ch} ${kind}`);
+  }
+  assert.ok(totalsFor(idx, 'ff', 'agent', ['537700000000000001'])[0] > 0);
 });
