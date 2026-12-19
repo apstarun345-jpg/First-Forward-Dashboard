@@ -43,7 +43,7 @@ test('without canContinue the old canBuild check still applies between reads', a
 test('server gates: start below 380 MB / heap 150 MB, stop only at the 400 MB trim line, log skipped retries', () => {
   const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(src, /FF_MIRROR_START_RSS_MB = Number\(process\.env\.FF_MIRROR_START_RSS_MB\) \|\| MEM_SOFT_MB - 20/);
-  assert.match(src, /canContinue: \(\) => rssMB\(\) < MEM_SOFT_MB && heapMB\(\) < MEM_HEAP_SOFT_MB/);
+  assert.match(src, /canContinue: \(\) => rssMB\(\) < MEM_SOFT_MB && heapMB\(\) < FF_MIRROR_GOON_HEAP_MB/);
   assert.match(src, /colsPerRead: 1/);
   assert.doesNotMatch(src, /rssMB\(\) >= 320 \|\| process\.uptime\(\) < 600/);
   assert.doesNotMatch(src, /canBuild: \(\) => rssMB\(\) < 320/);
@@ -105,4 +105,14 @@ test('17 Dec: one high memory reading does not stop a copy, memory must stay hig
     pauseMaxMs: 60e3, pauseStepMs: 10, colsPerRead: 1,
     readCols: async (letters) => { reads++; return [letters.map(() => '1')]; } });
   assert.equal(await m.build('test'), true);
+});
+
+// 19 Dec — heap settles at ~160–200 MB in production, so a 150 MB start line kept the EIR copy waiting for hours.
+test('copy heap lines sit above the settled heap and below the 400 MB heap limit; a long wait gets one clean-up', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const start = Number(/FF_MIRROR_START_HEAP_MB = Number\(process\.env\.FF_MIRROR_START_HEAP_MB\) \|\| (\d+)/.exec(src)[1]);
+  const goOn = Number(/FF_MIRROR_GOON_HEAP_MB = Number\(process\.env\.FF_MIRROR_GOON_HEAP_MB\) \|\| (\d+)/.exec(src)[1]);
+  assert.ok(start >= 220 && start < goOn && goOn <= 340);
+  assert.match(src, /Date\.now\(\) - ffMirrorMemWaitSince > 2 \* 3600e3 && Date\.now\(\) - ffMirrorLongGcAt > 3600e3/);
+  assert.match(src, /gcNow\(`\$\{label\} copy waited 2 h`\); wait = ffMirrorWaitReason\(\);/);
 });

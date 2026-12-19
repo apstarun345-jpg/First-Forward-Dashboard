@@ -9152,7 +9152,12 @@ function ffShapesSave() { clearTimeout(ffShapesTimer); ffShapesTimer = setTimeou
 // which still leaves 70 MB below the 470 MB restart.
 const FF_MIRROR_START_RSS_MB = Number(process.env.FF_MIRROR_START_RSS_MB) || MEM_SOFT_MB - 20;
 const FF_MIRROR_GIVEUP_RSS_MB = Number(process.env.FF_MIRROR_GIVEUP_RSS_MB) || MEM_HARD_MB - 40;
-const FF_MIRROR_START_HEAP_MB = Number(process.env.FF_MIRROR_START_HEAP_MB) || MEM_HEAP_SOFT_MB - 50;
+// 🧯 19 Dec — the heap line was 150 MB, but since 18 Dec the server's heap settles at ~160–200 MB even right after a
+// forced clean-up (the copies themselves and newer page data live there), so the EIR copy logged "waiting" every hour
+// from 18:58 UTC and never refreshed. The heap limit is 400 MB (--max-old-space-size), so a copy now starts below
+// 250 MB of heap and goes on below 320 MB; the rss lines (start 380, give up 430, restart 470) stay as they were.
+const FF_MIRROR_START_HEAP_MB = Number(process.env.FF_MIRROR_START_HEAP_MB) || 250;
+const FF_MIRROR_GOON_HEAP_MB = Number(process.env.FF_MIRROR_GOON_HEAP_MB) || 320;
 // 🧯 16 Dec — the queue slot for a copy tick. The tick checks memory itself (ffMirrorCanStart: below 380 MB / heap 150 MB)
 // before it copies anything; otherwise it only logs "copy waiting" (at most once an hour) and returns. The queue's own
 // 330 MB check kept the tick from running at all on a server that idles at 340–440 MB: no copy and no log line from
@@ -9208,7 +9213,7 @@ function makeFfMirror(label) {
     },
     canBuild: ffMirrorCanStart,
     // While copying, stop only when the memory guard would start trimming caches (400 MB), not at the start limit.
-    canContinue: () => rssMB() < MEM_SOFT_MB && heapMB() < MEM_HEAP_SOFT_MB,
+    canContinue: () => rssMB() < MEM_SOFT_MB && heapMB() < FF_MIRROR_GOON_HEAP_MB,
     // 16 Dec — a spike over the line pauses the copy for up to 3 min (one clean-up, at most one a minute) instead of stopping it
     pauseMaxMs: 3 * 60e3,
     pauseStepMs: 5e3,
@@ -9231,7 +9236,7 @@ let ffMirrorBusy = false;
 // a 100+ MB read before it gave up) — a steady source of memory spikes. After a failure the next try now waits 1 h, then
 // 2 h, 4 h … up to 12 h; a new sheet version alone does not reset the wait, a successful copy does.
 const ffMirrorFail = new Map();   // label → { n, memN, until }
-let ffMirrorSkipLogAt = 0, ffMirrorSkipLogKind = '';
+let ffMirrorSkipLogAt = 0, ffMirrorSkipLogKind = '', ffMirrorMemWaitSince = 0, ffMirrorLongGcAt = 0;
 // 💾 16 Dec — SAVED COPIES: a copy lived only in memory, so every restart or deploy threw it away (16 Dec: 13 deploys and
 // restarts; the EIR copy takes ~19 min to build), and the copies were almost never ready. A finished copy is now saved to
 // the Google Sheet storage (packed small, see mirror-snapshot.js) and put back after a restart in seconds, but only when
@@ -9285,7 +9290,13 @@ async function ffMirrorTick(reason) {
       if (m.current()) { await ffCopySave(label).catch(() => false); continue; }
       if (await ffCopyRestore(label).catch(() => false)) { ffMirrorFail.delete(label); continue; }
       const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
-      const wait = ffMirrorWaitReason();
+      let wait = ffMirrorWaitReason();
+      // 19 Dec — a copy that has waited 2 h for memory gets one forced clean-up (at most one an hour), then looks again
+      if (wait && wait.kind === 'memory') {
+        if (!ffMirrorMemWaitSince) ffMirrorMemWaitSince = Date.now();
+        if (Date.now() - ffMirrorMemWaitSince > 2 * 3600e3 && Date.now() - ffMirrorLongGcAt > 3600e3) { ffMirrorLongGcAt = Date.now(); gcNow(`${label} copy waited 2 h`); wait = ffMirrorWaitReason(); }
+      }
+      if (!wait || wait.kind !== 'memory') ffMirrorMemWaitSince = 0;
       if (wait) {   // only when the server is calm; say why (when the reason changes, else at most once an hour) so a skipped retry is visible
         if (wait.kind !== ffMirrorSkipLogKind || Date.now() - ffMirrorSkipLogAt > 3600e3) { ffMirrorSkipLogAt = Date.now(); ffMirrorSkipLogKind = wait.kind; console.log(`⚡ ${label} copy waiting: ${wait.text}`); }
         break;
