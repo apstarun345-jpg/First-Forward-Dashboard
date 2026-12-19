@@ -38,7 +38,7 @@ export async function buildTagSnapshot(settings, readSheet) {
       if (range) params.set('range', range);
       if (opts.headers !== undefined) params.set('headers', String(opts.headers));
       const key = params.toString();
-      if (!jobs.has(key)) jobs.set(key, Promise.resolve().then(() => readSheet(params)).then((body) => F.data.parseGviz(body)).catch((e) => { errors.push(e); throw e; }));
+      if (!jobs.has(key)) jobs.set(key, Promise.resolve().then(() => readSheet(params)).then((body) => leanParseGviz(body, F.data.parseGviz)).catch((e) => { errors.push(e); throw e; }));
       return jobs.get(key);
     };
     const snapshot = await F.pages.tagRequest.buildSnapshot();
@@ -46,4 +46,28 @@ export async function buildTagSnapshot(settings, readSheet) {
     if (errors.length) throw new Error(`Snapshot source failed: ${errors[0].message}`);
     return JSON.parse(JSON.stringify(snapshot));
   } finally { for (const t of timers) clearTimeout(t); }
+}
+// 19 Dec — the same table as the app's parseGviz, built in place: the parsed rows and cells are reused instead of copied,
+// so a big answer (the 12-column daily EIR group, the GV Master tab) is held once instead of twice while it is read.
+// Anything that is not a plain "ok" answer goes to the app's own parser (errors, rate-limit pages, odd shapes).
+export function leanParseGviz(text, appParse) {
+  const t = String(text || '');
+  const start = t.indexOf('{'), end = t.lastIndexOf('}');
+  if (start < 0 || end < 0 || !/"status"\s*:\s*"ok"/.test(t.slice(start, start + 400))) return appParse(t);
+  let json;
+  try { json = JSON.parse(t.slice(start, end + 1)); } catch { return appParse(t); }
+  if (!json || json.status !== 'ok') return appParse(t);
+  const table = json.table || { cols: [], rows: [] };
+  const cols = (table.cols || []).map((c) => ({ id: c.id, label: c.label || '', type: c.type || 'string', pattern: c.pattern || '' }));
+  const rows = Array.isArray(table.rows) ? table.rows : [];
+  for (let i = 0; i < rows.length; i++) {
+    const c = (rows[i] && rows[i].c) || [];
+    for (let j = 0; j < c.length; j++) {
+      const cell = c[j];
+      if (!cell) { c[j] = null; continue; }
+      if (cell.p !== undefined || Object.keys(cell).some((k) => k !== 'v' && k !== 'f')) c[j] = { v: cell.v, f: cell.f };
+    }
+    rows[i] = c;
+  }
+  return { cols, rows, headers: table.parsedNumHeaders || 0, warnings: json.warnings || [] };
 }

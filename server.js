@@ -4228,7 +4228,7 @@ function sendTagAgentsSnapshot(req, res) {
 }
 // Tag Request report data is shared by all browsers; requests/statuses themselves remain live.
 const tagSync = { running: false, at: 0, error: '', attemptedWindow: 0, retryAt: 0 };
-const TAG_SYNC_MAX_RSS_MB = 280;   // the ~150 MB snapshot build only starts below this (512 MB plan)
+const TAG_SYNC_MAX_RSS_MB = Number(process.env.TAG_SYNC_MAX_RSS_MB) || 280;   // the ~150 MB snapshot build only starts below this (512 MB plan)
 // 🧱 17 Dec — at about double today's data the snapshot build alone took the server from 95 to 511 MB in a local test
 // (it loads the site's whole model). It now runs in its own thread: its JS memory is capped (TAG_SYNC_HEAP_MB), and it is
 // stopped at once if the server's memory reaches TAG_SYNC_KILL_RSS_MB. Either way the previous snapshot is kept, the error
@@ -4354,6 +4354,8 @@ function syncTagAgents(manual = false) {
     }
   })().catch((e) => {
     tagSync.error = String(e.message || e).slice(0, 240);
+    // 19 Dec — a sync stopped for memory tries again in 30 min (still only below the start line), not next night
+    if (/memory/i.test(tagSync.error)) { tagSync.attemptedWindow = 0; tagSync.retryAt = Date.now() + 30 * 60e3; }
     console.warn('tag agents nightly sync:', tagSync.error);
   }).finally(() => { tagSync.running = false; tagSyncPromise = null; });
   return tagSyncPromise;
@@ -21832,7 +21834,7 @@ async function start() {
     bootQ(30e3, 'tagAgents', () => loadTagAgentsDurable().catch(() => {}));
     setInterval(() => {
       try {
-        if (tagSyncShouldQueue({ running: tagSync.running, snapshotAt: tagAgentsSnap && tagAgentsSnap.at, attemptedWindow: tagSync.attemptedWindow, retryAt: tagSync.retryAt, uptimeSec: process.uptime(), safeMode: bootSafeMode(), rssMB: rssMB() })) bgQ('tagAgentsNightly', () => tagAgentsNightly());
+        if (tagSyncShouldQueue({ running: tagSync.running, snapshotAt: tagAgentsSnap && tagAgentsSnap.at, attemptedWindow: tagSync.attemptedWindow, retryAt: tagSync.retryAt, uptimeSec: process.uptime(), safeMode: bootSafeMode(), rssMB: rssMB(), maxRssMB: TAG_SYNC_MAX_RSS_MB })) bgQ('tagAgentsNightly', () => tagAgentsNightly());
         // v3.125.905 — say once a night when memory keeps the sync from starting (it used to skip silently for days).
         else if (!tagSync.running && process.uptime() > 600 && rssMB() > TAG_SYNC_MAX_RSS_MB && nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow) && tagSync.memWarnWindow !== nightlyWindow()) {
           tagSync.memWarnWindow = nightlyWindow();
