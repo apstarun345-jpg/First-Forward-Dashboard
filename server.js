@@ -1904,6 +1904,8 @@ const MAX_CACHE_BYTES = Math.max(8, Number(process.env.CACHE_MAX_MB) || 24) * 10
 // ⚡ v3.125.482 — cache entry gzip me (memory me ~8-10x kam). `body` getter zarurat par hi unzip karta hai;
 // client ko gzip bytes seedhe jaate hain (dobara compress nahi). Isse 24 MB me pehle se kai guna zyada queries
 // cache me rehti hain → EIR / StockDataa ki 1-2 min wali Google queries baar-baar nahi chalti.
+const GVIZ_PACK_ASYNC_MIN = 512 * 1024;
+const gzipAsync = (buf, opts) => new Promise((resolve, reject) => zlib.gzip(buf, opts, (err, out) => (err ? reject(err) : resolve(out))));
 class PackedEntry {
   constructor(o) {
     const raw = String(o.body);
@@ -1925,7 +1927,29 @@ class GvizCache extends Map {
     if (!entry || entry.gz || typeof entry.body !== 'string' || entry.body.length < 2048) return entry;
     try { return new PackedEntry(entry); } catch { return entry; }
   }
+  // 🧵 19 Dec — a big Google answer (GV Master / REPORT full tab, 10–20 MB) was gzipped on the main thread: ~0.7 s per 22 MB
+  // here, several seconds on the live server's small CPU, and opening Tag Request (2–3 such tabs) froze every page for 12 s.
+  // Big bodies are now gzipped in the libuv thread pool; the entry goes into the cache when its gzip is ready.
+  static async packAsync(entry) {
+    if (!entry || entry.gz || typeof entry.body !== 'string' || entry.body.length < GVIZ_PACK_ASYNC_MIN) return GvizCache.pack(entry);
+    try {
+      const raw = entry.body;
+      const gz = await gzipAsync(raw, { level: 6 });
+      return PackedEntry.fromGz({ at: entry.at, status: entry.status, ver: entry.ver || '', gz, rawLen: Buffer.byteLength(raw), etag: bodyEtag(gz) });   // same bytes → same gzip → same tag, at a fifth of the hashing
+    } catch { return GvizCache.pack(entry); }
+  }
+  /** Same as set(), with a big body packed off the main thread first. A newer set() for the key wins over a late pack. */
+  async setAsync(key, entry) {
+    const token = (this.seq = (this.seq || 0) + 1);
+    (this.pending || (this.pending = new Map())).set(key, token);
+    const packed = await GvizCache.packAsync(entry);
+    if (this.pending.get(key) !== token) return this.get(key) || packed;
+    this.pending.delete(key);
+    this.set(key, packed);
+    return this.get(key) || packed;
+  }
   set(key, entry) {
+    if (this.pending && this.pending.has(key) && !(entry && entry.gz)) this.pending.delete(key);
     entry = GvizCache.pack(entry);
     const old = super.get(key);
     if (old !== undefined) { this.bytes -= GvizCache.sizeOf(old); super.delete(key); }   // delete + set → insertion order = recency
@@ -2450,7 +2474,7 @@ async function fetchUpstreamCached(url, options) {
       inflight.set(url, bg);
       bg.then((out) => {
         const ok = out && !out.rateLimited && out.status >= 200 && out.status < 300 && out.body.includes('setResponse') && !/"status"\s*:\s*"error"/.test(out.body);
-        if (ok) cache.set(url, { at: Date.now(), body: out.body, status: out.status });
+        if (ok) { const e = { at: Date.now(), body: out.body, status: out.status }; (typeof cache.setAsync === 'function' ? cache.setAsync(url, e) : Promise.resolve(cache.set(url, e))).catch(() => {}); }
       }).catch(() => {});
     }
     return { status: hit.status || 200, body: hit.body, cached: true, stale: true };
@@ -2468,8 +2492,8 @@ async function fetchUpstreamCached(url, options) {
     }
     const okBody = out.status >= 200 && out.status < 300 && out.body.includes('setResponse') && !/"status"\s*:\s*"error"/.test(out.body);
     if (okBody) {
-      cache.set(url, { at: Date.now(), body: out.body, status: out.status });
-      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+      const e = { at: Date.now(), body: out.body, status: out.status };   // big bodies are packed off the main thread (GvizCache.setAsync)
+      (typeof cache.setAsync === 'function' ? cache.setAsync(url, e) : Promise.resolve(cache.set(url, e))).then(() => { if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value); }).catch(() => {});
     }
     return out;
   } catch (err) {
@@ -9089,6 +9113,14 @@ function remember(url, body, status) {
   if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
   return cache.get(url) || entry;
 }
+/** remember() with a big body gzipped off the main thread (see GvizCache.packAsync). */
+async function rememberAsync(url, body, status) {
+  const k = dailyKeyOfUrl(url);
+  const entry = { at: Date.now(), body, status, ver: k ? dailySig(k) : '' };
+  const out = await cache.setAsync(url, entry);
+  if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+  return cache.get(url) || out || entry;
+}
 /** Background refresh — user ko kabhi Google ke intezaar me nahi rakhta. */
 async function refreshCache(url) {
   const r = await refreshCacheWhy(url);
@@ -9100,7 +9132,7 @@ async function refreshCacheWhy(url) {
   if (gvizCooldownActive()) return { entry: null, why: 'cooldown' };
   try {
     const { status, body } = await upstreamOnce(url);
-    if (status >= 200 && status < 300 && goodGvizBody(body)) return { entry: remember(url, body, status) };
+    if (status >= 200 && status < 300 && goodGvizBody(body)) return { entry: await rememberAsync(url, body, status) };
     return { entry: null, why: gvizFailWhy(status, body) };
   } catch (err) { return { entry: null, why: String(err && err.message || err).slice(0, 60) }; }   // upstream down — old cache hi serve hota rahega
 }
@@ -10211,7 +10243,7 @@ async function handleGviz(req, res, params) {
         { error: gvizLimitMessage(waitMs), retryAfterSec: Math.max(1, Math.ceil(waitMs / 1000)), rateLimited: true },
         { 'Retry-After': String(Math.max(1, Math.ceil(waitMs / 1000))), 'X-FF-Rate-Limited': '1' });
     }
-    if (status >= 200 && status < 300 && goodGvizBody(body)) { perfNote(params, 'MISS', ms); return sendCached(req, res, remember(url, body, status), 'MISS'); }
+    if (status >= 200 && status < 300 && goodGvizBody(body)) { perfNote(params, 'MISS', ms); return sendCached(req, res, await rememberAsync(url, body, status), 'MISS'); }
     if (hit) { perfNote(params, 'STALE', ms); return sendCached(req, res, hit, 'STALE'); }
     if (!(status >= 200 && status < 300)) { gvizHeal(url); perfNote(params, 'MISS', ms); return sendJson(res, 502, { error: `Google Sheets responded ${status}. Is the sheet public ("Anyone with the link")?` }); }
     // 200 par bhi kabhi HTML aata hai (Google ka "Too Many Requests" / login page) — wahi HTML

@@ -99,10 +99,17 @@ export function gvizShapeOf(body) {
   const text = String(body || '');
   const c0 = text.indexOf('"cols":['); if (c0 < 0) return null;
   const r0 = text.indexOf('"rows":[', c0); if (r0 < 0) return null;
-  let cols = 0; for (let i = text.indexOf('"id":', c0); i >= 0 && i < r0; i = text.indexOf('"id":', i + 5)) cols++;
-  let rows = 0; for (let i = text.indexOf('{"c":[', r0); i >= 0; i = text.indexOf('{"c":[', i + 6)) rows++;
+  const head = text.slice(c0, r0);   // only the column list (searching past it would scan the whole answer)
+  let cols = 0; for (let i = head.indexOf('"id":'); i >= 0; i = head.indexOf('"id":', i + 5)) cols++;
+  // 19 Dec — rows are counted in the first 256 KB only and the rest is estimated: counting every row of a 20 MB answer took
+  // ~35 ms here (several hundred ms on the live server) on the main thread, for a price that only needs to be close.
+  const span = Math.min(text.length, r0 + 262144);
+  const sample = text.slice(r0, span);
+  let rows = 0; for (let i = sample.indexOf('{"c":['); i >= 0; i = sample.indexOf('{"c":[', i + 6)) rows++;
   if (!cols || rows < 50) return null;   // too small to say anything
-  return { cols, rows, bpc: text.length / (rows * cols) };
+  const bpr = (span - r0) / rows;          // text bytes per row in the sample
+  const total = span >= text.length ? rows : Math.max(rows, Math.round((text.length - r0) / bpr));
+  return { cols, rows: total, bpc: bpr / cols };
 }
 export function gvizBudgetFor(rssMB, copyBuilding = false, top = GVIZ_BUDGET_TOP_MB) {
   return Math.max(0, (copyBuilding ? top - (GVIZ_BUDGET_TOP_MB - GVIZ_BUDGET_TOP_COPY_MB) : top) - rssMB);
