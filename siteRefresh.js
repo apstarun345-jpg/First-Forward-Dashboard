@@ -7,7 +7,8 @@
   const D = document, H = D.documentElement;
   const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private */ } } };
   H.classList.add('sr-on');
-  if (LS.get('ff_hub_robot', false)) H.classList.add('sr-robot');
+  // v3.125.940 — robot shows by default (new key so everyone gets it once); it takes the "?" button's corner
+  if (LS.get('ff_hub_robot2', true)) H.classList.add('sr-robot');
 
   // ── 4 · page tools into the ⋯ menu ─────────────────────────────
   function moveDock() {
@@ -42,7 +43,7 @@
   function buildHub() {
     if (hub || !D.body) return;
     hub = D.createElement('button'); hub.type = 'button'; hub.id = 'sr-hub'; hub.setAttribute('aria-label', 'Help and updates'); hub.setAttribute('aria-expanded', 'false');
-    hub.innerHTML = '<span class="sr-hq">?</span><b class="sr-hn" hidden>0</b>';
+    hub.innerHTML = '<span class="sr-hq" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><line x1="16" y1="3" x2="16" y2="8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="3.2" r="2.2" fill="#fbbf24"/><rect x="5" y="8" width="22" height="17" rx="6" fill="#fff"/><circle cx="11.5" cy="16" r="2.6" fill="#1e3a8a"/><circle cx="20.5" cy="16" r="2.6" fill="#1e3a8a"/><path d="M12 21.2q4 2.4 8 0" stroke="#1e3a8a" stroke-width="1.8" fill="none" stroke-linecap="round"/><rect x="2" y="13" width="3" height="6" rx="1.5" fill="#93c5fd"/><rect x="27" y="13" width="3" height="6" rx="1.5" fill="#93c5fd"/></svg></span><b class="sr-hn" hidden>0</b>';
     menu = D.createElement('div'); menu.id = 'sr-hubm'; menu.hidden = true;
     D.body.append(hub, menu);
     const close = () => { menu.hidden = true; hub.setAttribute('aria-expanded', 'false'); hub.classList.remove('open'); };
@@ -52,13 +53,13 @@
       const a = e.target.closest('[data-a]'); if (!a) return;
       const act = a.dataset.a;
       if (act === 'x') return close();
-      if (act === 'robot') { const on = !H.classList.contains('sr-robot'); H.classList.toggle('sr-robot', on); LS.set('ff_hub_robot', on); hubMenu(); return; }
+      if (act === 'robot') { const on = !H.classList.contains('sr-robot'); H.classList.toggle('sr-robot', on); LS.set('ff_hub_robot2', on); hubMenu(); return; }
       close();
       if (act === 'bell') { const b = D.getElementById('notification-btn'); if (b) b.click(); return; }
       if (act === 'ask') {
         const fab = D.getElementById('ask-fab');
         if (fab) { H.classList.add('sr-askopen'); fab.click(); return; }
-        H.classList.add('sr-robot'); LS.set('ff_hub_robot', true);
+        H.classList.add('sr-robot'); LS.set('ff_hub_robot2', true);
         const m = D.querySelector('#ff-mascot .mc-body, #ff-mascot'); if (m) m.click();
       }
     });

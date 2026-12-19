@@ -4,6 +4,8 @@ html.sr-on:not(.sr-robot) #ff-mascot { display: none !important; }
 html.sr-on .sheet-status-badge { display: none !important; }
 html.sr-on:not(.sr-askopen) #ask-fab, html.sr-on:not(.sr-askopen) .ask-fab { opacity: 0 !important; pointer-events: none !important; }
 html.sr-on.sr-robot #ff-mascot { bottom: 86px !important; }
+/* v3.125.940 — robot on screen → it IS the corner helper; the round hub button steps aside */
+html.sr-on.sr-robot.mc-on #sr-hub, html.sr-on.sr-robot.mc-on #sr-hubm { display: none !important; }
 #sr-hub { position: fixed; right: 20px; bottom: 20px; z-index: 1300; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; background: #1e3a8a; color: #fff; box-shadow: 0 8px 22px rgba(15,23,42,.28); display: flex; align-items: center; justify-content: center; transition: transform .15s ease, background .15s ease; animation: srPulse 2.6s ease-in-out 3; }
 #sr-hub:hover { transform: translateY(-2px); background: #1d4ed8; }
 #sr-hub.open { background: #0f172a; }

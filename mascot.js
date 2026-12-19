@@ -1768,7 +1768,7 @@
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
   let notifBusy = false;
   async function pollNotifs() {
-    if (notifBusy || !allowed() || !cfg.on || document.hidden || convo) return;
+    if (notifBusy || !allowed() || !cfg.on || document.hidden || convo || botOff()) return;
     notifBusy = true;
     const cutoff = Date.now() - 30 * 60e3;
     try {
@@ -1795,8 +1795,10 @@
       cfg.notifInit = 1;
     } catch { /* login nahi */ } finally { notifBusy = false; }
   }
+  // v3.125.940 — robot switched off from the corner menu → no polling at all (saves network + CPU)
+  function botOff() { const h = document.documentElement.classList; return h.contains('sr-on') && !h.contains('sr-robot'); }
   async function pollFeeds() {
-    if (!allowed() || !cfg.on || document.hidden || convo) return;
+    if (!allowed() || !cfg.on || document.hidden || convo || botOff()) return;
     const cutoff = Date.now() - 30 * 60e3; // pehli baar: sirf pichle 30 min ka
     await pollNotifs();
     // ⚙️ audit (admin)
@@ -3246,7 +3248,7 @@
         } catch { /* ignore */ }
       };
       setTimeout(() => autoBrief(0), 30e3);
-      setInterval(pollNotifs, 3e3);
+      setInterval(pollNotifs, 8e3);   // v3.125.940: was 3 s — push / tab-focus already trigger an instant check
       setInterval(pollFeeds, 12e3); // pehle 30s — ab 12s (halka call)
       // ⚡ v3.125.181 — push aate hi (service worker se signal) turant robot bataye; tab par wapas aate hi bhi
       let instT = 0; const instant = () => { clearTimeout(instT); instT = setTimeout(() => { try { pollFeeds(); } catch { /* ignore */ } }, 350); };
