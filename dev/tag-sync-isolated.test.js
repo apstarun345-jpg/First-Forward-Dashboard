@@ -32,7 +32,9 @@ test('the sync reads sheet answers in place (same table as the app parser) and m
   const base = { snapshotAt: 0, attemptedWindow: 0, retryAt: 0, safeMode: false, rssMB: 200 };
   assert.equal(tagSyncShouldQueue({ ...base, uptimeSec: 200 }), true);
   assert.equal(tagSyncShouldQueue({ ...base, uptimeSec: 200, rssMB: 300 }), false);
-  assert.match(server, /if \(\/memory\/i\.test\(tagSync\.error\)\) \{ tagSync\.attemptedWindow = 0; tagSync\.retryAt = Date\.now\(\) \+ 30 \* 60e3; \}/);
+  // a sync that never started retries in 10 min; one stopped for memory waits for the next start / night (19 Dec evening)
+  assert.match(server, /if \(\/sync postponed\/i\.test\(tagSync\.error\)\) \{ tagSync\.attemptedWindow = 0; tagSync\.retryAt = Date\.now\(\) \+ 10 \* 60e3; \}/);
+  assert.match(server, /else if \(\/memory\|needed more than\/i\.test\(tagSync\.error\)\) \{ tagSync\.attemptedWindow = nightlyWindow\(\); tagSync\.retryAt = 0; \}/);
   assert.match(fs.readFileSync(new URL('../tag-snapshot-builder.js', import.meta.url), 'utf8'), /leanParseGviz\(body, F\.data\.parseGviz\)/);
 });
 
