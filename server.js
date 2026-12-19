@@ -4404,8 +4404,12 @@ function syncTagAgents(manual = false) {
     }
   })().catch((e) => {
     tagSync.error = String(e.message || e).slice(0, 240);
-    // 19 Dec — a sync stopped for memory tries again in 30 min (still only below the start line), not next night
-    if (/memory/i.test(tagSync.error)) { tagSync.attemptedWindow = 0; tagSync.retryAt = Date.now() + 30 * 60e3; }
+    // 19 Dec (evening) — a sync that never started (memory above the start line) still tries again in 10 min. One that
+    // started and was stopped for memory is not retried until the next server start or the next night: from 16:42 to
+    // 18:33 UTC it restarted every ~40 min and each try took the server to 419–442 MB (restart line 470) and left a 12 s
+    // freeze behind, for nothing. Admins' browsers rebuild the list at 20 h old (v3.125.951).
+    if (/sync postponed/i.test(tagSync.error)) { tagSync.attemptedWindow = 0; tagSync.retryAt = Date.now() + 10 * 60e3; }
+    else if (/memory|needed more than/i.test(tagSync.error)) { tagSync.attemptedWindow = nightlyWindow(); tagSync.retryAt = 0; }
     console.warn('tag agents nightly sync:', tagSync.error);
   }).finally(() => { tagSync.running = false; tagSyncPromise = null; });
   return tagSyncPromise;
