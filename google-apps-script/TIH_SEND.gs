@@ -126,7 +126,7 @@ function mailFor_(g) {
   var agents = {}; g.rows.forEach(function (r) { agents[r.aid || r.an || '-'] = 1; });
   var nA = Object.keys(agents).length;
   var who = g.kind === 'GV' ? 'GV (blank agent)' : g.kind + ' ' + g.name;
-  var subject = 'Tag In Hand · ' + who + ' · ' + g.rows.length + ' tags' + (g.kind === 'TL' ? ' (' + nA + ' agents)' : '') + ' · ' + days.join(', ');
+  var subject = 'Tag In Hand · ' + who;   // e.g. "Tag In Hand · TL UMESH SHARMA"
   var intro = g.kind === 'GV' ? 'Hi Team,' : 'Dear ' + esc_(g.name) + ',';
   var line = g.kind === 'TL' ? 'In the bank Tag In Hand report, ' + g.rows.length + ' tags of your ' + nA + ' agents have been hotlisted.' : 'In the bank Tag In Hand report, ' + g.rows.length + ' tags have been hotlisted.';
   var table = tableHtml_(g);
