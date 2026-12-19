@@ -131,11 +131,54 @@ function mailFor_(g) {
   var line = g.kind === 'TL' ? 'In the bank Tag In Hand report, ' + g.rows.length + ' tags of your ' + nA + ' agents have been hotlisted.' : 'In the bank Tag In Hand report, ' + g.rows.length + ' tags have been hotlisted.';
   var table = tableHtml_(g);
   var html = '<div style="font-family:Arial,sans-serif;font-size:13px;color:#0f172a">' + intro + '<br><br>' + line + ' Please contact the customer and get the tag affixed / resolved. The full list is attached as a PDF.<br><br>' + table + '<br>Regards,<br>' + SENDER_NAME + '<br>Apna Payment</div>';
-  var pdfHtml = '<html><body style="font-family:Arial,sans-serif;margin:24px"><div style="background:#0b1f4d;color:#fff;padding:12px 16px;font-size:18px;font-weight:bold">Tag In Hand Report — ' + esc_(who) + '</div>' +
-    '<p style="font-size:12px;color:#334155">' + g.rows.length + ' tags · ' + nA + ' agent(s) · report dates: ' + esc_(days.join(', ')) + '</p>' + table +
-    '<p style="font-size:10px;color:#64748b">Apna Payment · generated ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM-yyyy HH:mm') + ' IST</p></body></html>';
-  var pdf = Utilities.newBlob(pdfHtml, 'text/html', 'report.html').getAs('application/pdf').setName('TagInHand_' + who.replace(/[^A-Za-z0-9]+/g, '_') + '.pdf');
+  var pdf = pdfDoc_(g, who, days, nA);
   return { subject: subject, html: html, pdf: pdf };
+}
+
+/** PDF via a temporary Google Doc (keeps header colours + alignment exactly), then the Doc is trashed */
+function pdfDoc_(g, who, days, nA) {
+  var NAVY = '#0b1f4d', ZEBRA = '#f1f5f9', LINE = '#cbd5e1';
+  var doc = DocumentApp.create('TIH_' + who.replace(/[^A-Za-z0-9]+/g, '_') + '_' + Date.now());
+  var body = doc.getBody();
+  body.setPageWidth(842).setPageHeight(595).setMarginTop(28).setMarginBottom(28).setMarginLeft(28).setMarginRight(28);
+  body.clear();
+  // title bar
+  var t = body.appendTable([['Tag In Hand Report — ' + who]]);
+  t.setBorderWidth(0);
+  var tc = t.getCell(0, 0);
+  tc.setBackgroundColor(NAVY).setPaddingTop(8).setPaddingBottom(8).setPaddingLeft(12);
+  tc.editAsText().setBold(true).setFontSize(15).setForegroundColor('#ffffff').setFontFamily('Arial');
+  var sub = body.appendParagraph(g.rows.length + ' tags  ·  ' + nA + ' agent(s)  ·  Report dates: ' + days.join(', '));
+  sub.editAsText().setFontSize(10).setForegroundColor('#334155').setBold(false).setFontFamily('Arial');
+  sub.setSpacingBefore(6).setSpacingAfter(8);
+  // data table
+  var head = ['#', 'Report Date', 'Agent ID', 'Agent Name', 'Tag ID', 'VRN', 'Reason'];
+  var rows = g.rows.slice().sort(function (a, b) { return String(a.an).localeCompare(String(b.an)) || String(a.day).localeCompare(String(b.day)); });
+  var cells = [head].concat(rows.map(function (r, i) { return [String(i + 1), r.day || '', r.aid || '—', r.an || '—', r.tag || '', r.vrn || '', r.reason || '']; }));
+  var tb = body.appendTable(cells);
+  tb.setBorderColor(LINE).setBorderWidth(0.5);
+  var widths = [24, 66, 120, 120, 150, 78, 228];
+  for (var c = 0; c < widths.length; c++) tb.setColumnWidth(c, widths[c]);
+  for (var r = 0; r < tb.getNumRows(); r++) {
+    var row = tb.getRow(r);
+    for (var k = 0; k < row.getNumCells(); k++) {
+      var cell = row.getCell(k);
+      cell.setPaddingTop(3).setPaddingBottom(3).setPaddingLeft(5).setPaddingRight(5).setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+      var p = cell.getChild(0).asParagraph();
+      p.setAlignment(k === 0 ? DocumentApp.HorizontalAlignment.CENTER : DocumentApp.HorizontalAlignment.LEFT).setSpacingBefore(0).setSpacingAfter(0);
+      var tx = cell.editAsText().setFontFamily('Arial');
+      if (r === 0) { cell.setBackgroundColor(NAVY); tx.setBold(true).setFontSize(9).setForegroundColor('#ffffff'); }
+      else { if (r % 2 === 0) cell.setBackgroundColor(ZEBRA); tx.setBold(false).setFontSize(8.5).setForegroundColor('#0f172a'); }
+    }
+  }
+  var foot = body.appendParagraph('Apna Payment · generated ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM-yyyy HH:mm') + ' IST');
+  foot.editAsText().setFontSize(8).setForegroundColor('#64748b').setBold(false);
+  foot.setSpacingBefore(8);
+  doc.saveAndClose();
+  var file = DriveApp.getFileById(doc.getId());
+  var pdf = file.getAs('application/pdf').setName('TagInHand_' + who.replace(/[^A-Za-z0-9]+/g, '_') + '.pdf');
+  file.setTrashed(true);
+  return pdf;
 }
 
 function send_(picked, testTo) {
