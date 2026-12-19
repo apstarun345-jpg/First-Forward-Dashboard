@@ -23,37 +23,48 @@ const txt = (v) => { const t = v == null ? '' : String(v); return /^\d{11,}$|^0\
 export function monthRows(rows, month) {
   return (rows || []).filter((r) => String(r.day || '').startsWith(month)).sort((a, b) => String(b.day).localeCompare(String(a.day)) || String(a.agentName || '').localeCompare(String(b.agentName || '')) || String(a.tagId).localeCompare(String(b.tagId)));
 }
+const ag = (r) => (r.ch === 'gv' ? ['', ''] : [r.agentId, r.agentName]);   // GV: bank file has no agent — keep blank, no lookup
 export function dataTable(rows) {
-  return [DATA_HEAD, ...rows.map((r) => [dmy(r.day), r.vrn, r.tagId, r.reason, dmy(r.issueDate), r.agentId, r.agentName, r.distId || '', r.distName || '', r.ch === 'gv' ? 'GV' : 'FF', dmy(r.day), r.k])];
+  return [DATA_HEAD, ...rows.map((r) => [dmy(r.day), r.vrn, r.tagId, r.reason, dmy(r.issueDate), ...ag(r), r.distId || '', r.distName || '', r.ch === 'gv' ? 'GV' : 'FF', dmy(r.day), r.k])];
 }
 /** formula cells for sheet row n (1-based, data rows start at 2) */
 export function sendFormulas(n) {
   const M = `'${MASTER_TAB}'`;
-  const tlId = `=IF($F${n}="",$P${n},IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$B:$B,0)),$P${n})))`;
-  const tlName = `=IF($F${n}="",$Q${n},IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$B:$B,0)),$Q${n})))`;
-  const sendTo = `=IF($I${n}="","",IF(ISNUMBER(SEARCH("APS",$I${n})),"Agent","TL"))`;
-  const recip = `=IF($J${n}="","",IF($J${n}="Agent",$G${n},$I${n}))`;
-  const email = `=IF($J${n}="","",IF($J${n}="Agent",IFERROR(INDEX(${M}!$F:$F,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$F:$F,MATCH($F${n},${M}!$B:$B,0)),"")),IFERROR(INDEX(${M}!$G:$G,MATCH($H${n},${M}!$H:$H,0)),"")))`;
+  const tlId = `=IF($F${n}="","",IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$D:$D,MATCH($F${n},${M}!$B:$B,0)),$P${n})))`;
+  const tlName = `=IF($F${n}="","",IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$E:$E,MATCH($F${n},${M}!$B:$B,0)),$Q${n})))`;
+  const sendTo = `=IF($C${n}="","",IF($F${n}="","GV",IF($I${n}="","",IF(ISNUMBER(SEARCH("APS",$I${n})),"Agent","TL"))))`;
+  const recip = `=IF($J${n}="","",IF($J${n}="GV","GV (blank agent)",IF($J${n}="Agent",$G${n},$I${n})))`;
+  const email = `=IF($J${n}="","",IF($J${n}="GV",$G$1,IF($J${n}="Agent",IFERROR(INDEX(${M}!$F:$F,MATCH($F${n},${M}!$A:$A,0)),IFERROR(INDEX(${M}!$F:$F,MATCH($F${n},${M}!$B:$B,0)),"")),IFERROR(INDEX(${M}!$G:$G,MATCH($H${n},${M}!$H:$H,0)),""))))`;
   return { tlId, tlName, sendTo, recip, email };
 }
-export function sendTable(rows, keep) {
-  const out = [SEND_HEAD];
+export const CTRL = { allCol: 1, tickCol: 3, gvMailCol: 6, lastCol: 9 };   // B1 ☐ send all pending · D1 ☐ send ticked · G1 GV email · J1 last run
+export function controlRow(gvMail, last) {
+  const r = new Array(SEND_HEAD.length).fill('');
+  r[0] = '📤 Send all pending →'; r[1] = false; r[2] = 'Send ticked rows →'; r[3] = false; r[4] = '';
+  r[5] = 'GV (blank agent) email →'; r[6] = gvMail || ''; r[8] = 'Last run'; r[9] = last || '';
+  return r;
+}
+export function sendTable(rows, keep, ctrl) {
+  const out = [controlRow(ctrl && ctrl.gvMail, ctrl && ctrl.last), SEND_HEAD];
   rows.forEach((r, i) => {
-    const n = i + 2, f = sendFormulas(n), k = keep.get(r.k) || {};
+    const n = i + 3, f = sendFormulas(n), k = keep.get(r.k) || {};
     const status = r.sentAt ? `Sent ✓ ${istStamp(r.sentAt)} → ${r.sentTo || ''}` : (k.status || '');
-    out.push([dmy(r.day), r.ch === 'gv' ? 'GV' : 'FF', r.tagId, r.vrn, r.reason, r.agentId, r.agentName, f.tlId, f.tlName, f.sendTo, f.recip, f.email, r.sentAt ? false : !!k.send, status, r.k, r.tlId || '', r.tlName || '']);
+    const [aid, an] = ag(r);
+    out.push([dmy(r.day), r.ch === 'gv' ? 'GV' : 'FF', r.tagId, r.vrn, r.reason, aid, an, f.tlId, f.tlName, f.sendTo, f.recip, f.email, r.sentAt ? false : !!k.send, status, r.k, '', '']);
   });
   return out;
 }
 /** "TIH Send" read back (values) → [{k, sendTo, recip, email, send, status, ...}] */
 export function readSend(values) {
-  const v = Array.isArray(values) ? values : [];
+  const v0 = Array.isArray(values) ? values : [];
+  const hi = Math.max(0, v0.findIndex((r) => Array.isArray(r) && r.some((x) => String(x || '').trim() === 'Row Key')));
+  const v = v0.slice(hi);
   const h = (v[0] || []).map((x) => String(x || '').trim());
   const ix = (name) => h.indexOf(name);
   const c = { day: ix('Report Date'), ch: ix('Channel'), tag: ix('Tag ID'), vrn: ix('VRN'), reason: ix('Reason'), aid: ix('Agent ID'), an: ix('Agent Name'), tlId: ix('TL ID'), tlName: ix('TL Name'), to: ix('Send To'), rc: ix('Recipient'), em: ix('Email'), send: ix('Send'), st: ix('Status'), k: ix('Row Key') };
   if (c.k < 0) return [];
   const g = (r, i) => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
-  return v.slice(1).map((r, i) => ({ row: i + 2, k: g(r, c.k), day: g(r, c.day), ch: g(r, c.ch), tagId: g(r, c.tag), vrn: g(r, c.vrn), reason: g(r, c.reason), agentId: g(r, c.aid), agentName: g(r, c.an), tlId: g(r, c.tlId), tlName: g(r, c.tlName),
+  return v.slice(1).map((r, i) => ({ row: i + 2 + hi, k: g(r, c.k), day: g(r, c.day), ch: g(r, c.ch), tagId: g(r, c.tag), vrn: g(r, c.vrn), reason: g(r, c.reason), agentId: g(r, c.aid), agentName: g(r, c.an), tlId: g(r, c.tlId), tlName: g(r, c.tlName),
     sendTo: g(r, c.to), recip: g(r, c.rc), email: g(r, c.em), send: /^(true|yes|1|✓)$/i.test(g(r, c.send)), status: g(r, c.st) })).filter((x) => x.k);
 }
 /** picked rows → mail groups: Send To "Agent" → per agent ID; "TL" → per TL (ID or name), all its agents together */
@@ -61,9 +72,9 @@ export function groupForSend(rows) {
   const m = new Map(), skipped = [];
   for (const r of rows) {
     if (!r.sendTo) { skipped.push({ k: r.k, why: 'TL not found' }); continue; }
-    const key = r.sendTo === 'Agent' ? `A:${r.agentId || r.agentName}` : `T:${(r.tlId || r.tlName).toUpperCase()}`;
+    const key = r.sendTo === 'GV' ? 'G:GV' : r.sendTo === 'Agent' ? `A:${r.agentId || r.agentName}` : `T:${(r.tlId || r.tlName).toUpperCase()}`;
     let g = m.get(key);
-    if (!g) m.set(key, g = { key, kind: r.sendTo === 'Agent' ? 'agent' : 'tl', name: r.recip || (r.sendTo === 'Agent' ? r.agentName : r.tlName), email: r.email, rows: [] });
+    if (!g) m.set(key, g = { key, kind: r.sendTo === 'GV' ? 'gv' : r.sendTo === 'Agent' ? 'agent' : 'tl', name: r.sendTo === 'GV' ? 'GV' : (r.recip || (r.sendTo === 'Agent' ? r.agentName : r.tlName)), email: r.email, rows: [] });
     if (!g.email && r.email) g.email = r.email;
     g.rows.push(r);
   }
@@ -134,7 +145,7 @@ export function groupPdf(g) {
   const rows = g.rows.slice().sort((a, b) => String(a.agentName).localeCompare(String(b.agentName)) || String(a.day).localeCompare(String(b.day)))
     .map((r, i) => [i + 1, r.day, r.agentId, r.agentName, r.tagId, r.vrn, r.reason, r.ch]);
   return tablePdf({
-    title: `Tag In Hand Report - ${g.kind === 'agent' ? 'Agent' : 'TL'} ${g.name}`,
+    title: `Tag In Hand Report - ${g.kind === 'agent' ? `Agent ${g.name}` : g.kind === 'gv' ? 'GV (blank agent)' : `TL ${g.name}`}`,
     sub: `${g.rows.length} tags - ${agents} agent${agents === 1 ? '' : 's'} - report dates: ${days.join(', ')}`,
     cols: [{ h: '#', w: 24 }, { h: 'Report Date', w: 70 }, { h: 'Agent ID', w: 118 }, { h: 'Agent Name', w: 140 }, { h: 'Tag ID', w: 150 }, { h: 'VRN', w: 82 }, { h: 'Reason', w: 170 }, { h: 'Ch', w: 28 }],
     rows, foot: `Apna Payment - generated ${istStamp()} IST`
@@ -185,26 +196,29 @@ export function createTihSheetService(deps) {
       const month = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
       const values = await readTab(SEND_TAB);
       const sheetRows = readSend(values);
-      const ctrl = values[0] && values[0].length >= 19 ? String((values[0][18]) || '') : '';
-      const allFlag = sendAll || /^true$/i.test(String(((values[0] || [])[19]) || ''));
+      const c0 = values[0] || [];
+      const ctrl = String(c0[0] || '');
+      const isT = (v) => /^true$/i.test(String(v || ''));
+      const allFlag = sendAll || isT(c0[CTRL.allCol]);
+      const tickFlag = isT(c0[CTRL.tickCol]);
+      const gvMail = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(c0[CTRL.gvMailCol] || '').trim()) ? String(c0[CTRL.gvMailCol]).trim() : String(c0[CTRL.gvMailCol] || '').trim();
       let sendRes = null;
       if (test) {
         const pick = sheetRows.filter((r) => r.sendTo && r.sendTo === 'TL');
         const first = pick.length ? groupForSend(pick).groups.slice(0, testLimit).flatMap((g) => g.rows) : sheetRows.slice(0, 5);
         sendRes = await sendGroups(first, { test });
       } else {
-        const picked = sheetRows.filter((r) => !/^sent/i.test(r.status) && (allFlag || r.send));
+        const picked = (allFlag || tickFlag) ? sheetRows.filter((r) => !/^sent/i.test(r.status) && (allFlag || r.send)) : [];
         if (picked.length) sendRes = await sendGroups(picked, { by: 'sheet' });
       }
       const v = await deps.view();
       const rows = monthRows(v.rows, month);
       const keep = new Map(sheetRows.map((r) => [r.k, { send: r.send, status: r.status }]));
       if (sendRes) for (const x of sendRes.results) for (const r of x.g.rows) keep.set(r.k, { send: false, status: x.ok ? (test ? `TEST ✓ ${istStamp()} → ${x.to}` : '') : `Not sent: ${x.why}` });
-      const dTab = dataTable(rows), sTab = sendTable(rows, keep);
-      // control cells (S1:T1): label + "send all pending" checkbox value
-      sTab[0] = [...sTab[0], '', 'Send all pending →', false];
-      const hash = JSON.stringify([dTab, sTab.map((r) => r.slice(12, 15))]);
-      const changed = force || hash !== st.hash || !!sendRes || ctrl !== 'Send all pending →';
+      const lastTxt = sendRes ? `${istStamp()} · ${sendRes.results.filter((x) => x.ok).length} sent${sendRes.results.some((x) => !x.ok) ? ` · ${sendRes.results.filter((x) => !x.ok).length} failed` : ''}${test ? ' (test)' : ''}` : String(c0[CTRL.lastCol] || '');
+      const dTab = dataTable(rows), sTab = sendTable(rows, keep, { gvMail, last: lastTxt });
+      const hash = JSON.stringify([dTab, sTab.slice(1).map((r) => r.slice(12, 15)), gvMail]);
+      const changed = force || hash !== st.hash || !!sendRes || allFlag || tickFlag || ctrl !== '📤 Send all pending →';
       if (changed) {
         const prev = Math.max(values.length, st.len || 0);
         await writeTable(DATA_TAB, dTab, prev);

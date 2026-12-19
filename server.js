@@ -6264,10 +6264,12 @@ const tihSheet = createTihSheetService({
   markSent: (keys, to, by) => tihSvc.markSent(keys, to, by),
   send: async ({ to, subject, text, html, attachments }) => {
     const cfg = normalizeTihCfg((db.settings || {}).tih);
-    const base = { ...(db.settings.email || {}) }; if (cfg.from) base.from = cfg.from;
-    const fromEmail = (/<([^>]+)>/.exec(cfg.from || '') || [])[1] || (/^[^\s@<>]+@[^\s@<>]+$/.test(cfg.from || '') ? cfg.from : '');
+    // v3.125.948 — TIH sheet mails go out as Tarun (Gmail "Send mail as" alias if verified in the script account; replies always to this address)
+    const tsFrom = String(((db.settings || {}).tihSheet || {}).from || 'Tarun Kumawat <tarun.kumawat@apnapayment.com>');
+    const base = { ...(db.settings.email || {}), from: tsFrom, fromName: (/^([^<]+)</.exec(tsFrom) || [])[1] ? (/^([^<]+)</.exec(tsFrom) || [])[1].trim() : 'Tarun Kumawat' };
+    const fromEmail = (/<([^>]+)>/.exec(tsFrom) || [])[1] || tsFrom;
     if (!resolveProviders({ ...base, to: 'x@x.x' }).length) throw new Error('Email provider is not configured');
-    await sendMail({ ...base, to }, subject, text, { html, ...((cfg.replyTo || fromEmail) ? { replyTo: cfg.replyTo || fromEmail } : {}), attachments: attachments.map((a) => ({ name: a.name, type: a.type, content: Buffer.from(a.content).toString('base64'), base64: true })) });
+    await sendMail({ ...base, to }, subject, text, { html, replyTo: fromEmail, attachments: attachments.map((a) => ({ name: a.name, type: a.type, content: Buffer.from(a.content).toString('base64'), base64: true })) });
   }
 });
 setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
