@@ -1,4 +1,9 @@
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
+/** 19 Dec — heavy index steps are generators that `yield` every few thousand rows: the sync API runs them straight
+ *  through (same result), the async one lets the event loop breathe between slices (Render 0.1 CPU froze 17 s at boot). */
+const STEP_ROWS = 2000;
+function runSteps(gen) { let r = gen.next(); while (!r.done) r = gen.next(); return r.value; }
+export async function runStepsAsync(gen, tick) { let r = gen.next(); while (!r.done) { await tick(); r = gen.next(); } return r.value; }
 /* 🧓 STOCK AGEING — server side (v3.31).
  *
  * Kyun server par: StockDataa (~1 lakh rows) + GV Tag Assignment (~60k rows) ki har row browser me
@@ -144,12 +149,15 @@ export function mapBucketOf(r, gvMap, { masterDigits = '', parkedTlNorm = '' } =
   const bucket = ffMapped && gvInfo ? 'both' : ffMapped ? 'ff' : gvInfo ? 'gv' : 'office';
   return { bucket, gvInfo, ffMapped, tagU, bc };
 }
-export function buildMapSummary(ffRaw, gvMap, opts = {}) {
+export function buildMapSummary(ffRaw, gvMap, opts = {}) { return runSteps(buildMapSummarySteps(ffRaw, gvMap, opts)); }
+export function* buildMapSummarySteps(ffRaw, gvMap, opts = {}) {
   const byCls = new Map();
   const slot = (c) => { let x = byCls.get(c); if (!x) { x = { cls: c, ff: 0, gv: 0, both: 0, office: 0, total: 0 }; byCls.set(c, x); } return x; };
   const seenTags = new Set();
   const tl = new Map();
+  let n = 0;
   for (const r of ffRaw || []) {
+    if (++n % STEP_ROWS === 0) yield;
     const { bucket, gvInfo, ffMapped, tagU } = mapBucketOf(r, gvMap, opts);
     seenTags.add(tagU);
     const c = slot(r[2] || 'NA');
@@ -174,17 +182,21 @@ const rowGvUnassigned = (r) => {
 const isHeaderBarcode = (v) => /^(BARCODE|SERIAL[_ ]?NUMBER|SERIAL|SNO)$/i.test(str(v));
 /** GV Tag Assignment ke sabhi in-stock tags (Assigned + Not Assigned dono, issued/out chhod kar)
  *  jinka Barcode FF StockDataa ke Barcode column me bilkul nahi hai. Index par memoized. */
-export function gvOnlyList(index) {
+export function gvOnlyList(index) { return runSteps(gvOnlyListSteps(index)); }
+export function* gvOnlyListSteps(index) {
   if (!index || !index.gv) return [];
   if (index._gvOnly && index._gvOnlyAt === index.at) return index._gvOnly;
   const ffAnyBc = new Set((index.ff && index.ff.extraBarcodes) || []);
+  let n = 0;
   for (const r of (index.ff && index.ff.raw) || []) {
+    if (++n % STEP_ROWS === 0) yield;
     const b = normBarcode(r[1]);
     if (b) ffAnyBc.add(b);
   }
   const out = [], seen = new Set(), remarks = new Map();
-  const scan = (list) => {
+  const scan = function* (list) {
     for (const r of list || []) {
+      if (++n % STEP_ROWS === 0) yield;
       if (r[11] === 0) continue;                   // issued / out-of-stock GV row → GV Partner Stock in field me nahi
       const b = normBarcode(r[1]);
       if (b && ffAnyBc.has(b)) continue;           // FF StockDataa me ye barcode maujood hai → count nahi
@@ -196,8 +208,8 @@ export function gvOnlyList(index) {
       remarks.set(r, rowGvUnassigned(r) ? GVONLY_REMARK_UNASSIGNED : GVONLY_REMARK_NONE);
     }
   };
-  scan(index.gv.raw);
-  scan(index.gv.extraInStock);
+  yield* scan(index.gv.raw);
+  yield* scan(index.gv.extraInStock);
   index._gvOnly = out; index._gvOnlyAt = index.at; index._gvOnlyRemark = remarks;
   return out;
 }
@@ -205,8 +217,9 @@ export function gvOnlyRemark(index, r) {
   if (index && (!index._gvOnly || index._gvOnlyAt !== index.at)) gvOnlyList(index);
   return (index && index._gvOnlyRemark && index._gvOnlyRemark.get(r)) || (rowGvUnassigned(r) ? GVONLY_REMARK_UNASSIGNED : GVONLY_REMARK_NONE);
 }
-export function gvOnlySummary(index) {
-  const list = gvOnlyList(index);
+export function gvOnlySummary(index) { return runSteps(gvOnlySummarySteps(index)); }
+export function* gvOnlySummarySteps(index) {
+  const list = yield* gvOnlyListSteps(index);
   const by = new Map();
   let assigned = 0, unassigned = 0;
   for (const r of list) {
@@ -252,20 +265,22 @@ export function mapRows(index, { bucket = 'all', cls = '', q = '' } = {}) {
  *  string me (≈1 byte/char, ~3x kam). `.raw` padhte hi parse hokar 60 sec ke liye rehta hai (drill / CSV / personal links),
  *  phir chhod diya jaata hai. Rows read-only hain, isliye behaviour same. */
 export const RAW_KEEP_MS = 10e3;
-export function compactRaw(c) {
+export function compactRaw(c) { return runSteps(compactRawSteps(c)); }
+export function* compactRawSteps(c) {
   if (!c || !Array.isArray(c.raw)) return c;
   const rows = c.raw;
   // Har row ek JSON line (JSON.stringify '\n' escape karta hai, isliye line todna safe) + line ke shuru ka offset.
   // v3.125.338 — RAM: row text ab 512-row blocks me deflate hota hai (~5x chhota); ek block hi parse hota hai (last block cached).
   const BLK = 512, count = rows.length;
   const blocks = [];
-  for (let i = 0; i < count; i += BLK) blocks.push(deflateRawSync(Buffer.from(rows.slice(i, i + BLK).map((r) => JSON.stringify(r)).join('\n'), 'utf8')));
+  for (let i = 0; i < count; i += BLK) { blocks.push(deflateRawSync(Buffer.from(rows.slice(i, i + BLK).map((r) => JSON.stringify(r)).join('\n'), 'utf8'))); if ((i / BLK) % 4 === 3) yield; }
   let lastBi = -1, lastLines = null;
   const blockLines = (bi) => { if (bi !== lastBi) { lastLines = inflateRawSync(blocks[bi]).toString('utf8').split('\n'); lastBi = bi; } return lastLines; };
   const lineAt = (i) => blockLines(i >> 9)[i & 511];
   const textBytes = blocks.reduce((n, b) => n + b.length, 0);
   // ⚡ v3.125.35 — Instant barcode / tag lookup: har row ki "BARCODE_DIGITS TAG_ID" ek line (indexOf se substring search).
-  const keyLines = rows.map((r) => `${normBarcode(r[1])} ${str(r[0]).toUpperCase()}`);
+  const keyLines = new Array(count);
+  for (let i = 0; i < count; i++) { keyLines[i] = `${normBarcode(rows[i][1])} ${str(rows[i][0]).toUpperCase()}`; if (i % (STEP_ROWS * 2) === STEP_ROWS * 2 - 1) yield; }
   const kStarts = new Int32Array(keyLines.length + 1);
   let pos = 0;
   for (let i = 0; i < keyLines.length; i++) { kStarts[i] = pos; pos += keyLines[i].length + 1; }
@@ -447,16 +462,19 @@ export function createStockAgeBuilder({ compact = false, todayDay, masterId = '5
       gv.raw.push([tagId, str(r.serial), same(normCls(r.cls)), day, agentName, same(str(r.agentId)), tlName, age, aKey, tKey, src, inStockFlag]);
     }
   }
-  function finish() {
+  function* finishSteps() {
     byTag.clear(); byBarcode.clear(); pool.clear();
     const mapOpts = { masterDigits, parkedTlNorm };
-    const map = buildMapSummary(ff.raw, gvMap, mapOpts);
+    const map = yield* buildMapSummarySteps(ff.raw, gvMap, mapOpts);
     const idx = { at: Date.now(), today, masterId: str(masterId), masterDigits, parkedTlNorm, ff, gv, map, mapGv: gvMap, mapOpts };
-    map.gv.notInStockData = gvOnlySummary(idx).total;
-    if (compact) { compactRaw(ff); compactRaw(gv); }
+    map.gv.notInStockData = (yield* gvOnlySummarySteps(idx)).total;
+    if (compact) { yield* compactRawSteps(ff); yield* compactRawSteps(gv); }
     return idx;
   }
-  return { addFf, addGv, finish, get today() { return today; } };
+  const finish = () => runSteps(finishSteps());
+  /** Same index as finish(), built in slices with `await tick()` between them (tick = e.g. setImmediate promise). */
+  const finishAsync = (tick) => runStepsAsync(finishSteps(), tick);
+  return { addFf, addGv, finish, finishAsync, get today() { return today; } };
 }
 
 /** Purana one-shot API (tests / chhote data) — builder ke upar hi bana hai. */
