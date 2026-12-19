@@ -14,8 +14,8 @@
  */
 var DATA = 'Tag In Hand', SEND = 'TIH Send', MASTER = 'Agent Master';
 var SENDER_NAME = 'Tarun Kumawat';
-var HEAD = ['Report Date', 'Channel', 'Tag ID', 'VRN', 'Reason', 'Agent ID', 'Agent Name', 'TL ID', 'TL Name', 'Send To', 'Recipient', 'Email', 'Send', 'Status', 'Row Key'];
-var C = { day: 0, ch: 1, tag: 2, vrn: 3, reason: 4, aid: 5, an: 6, tlId: 7, tlName: 8, to: 9, rc: 10, em: 11, send: 12, st: 13, key: 14 };
+var HEAD = ['Report Date', 'Channel', 'Tag ID', 'VRN', 'Reason', 'Agent ID', 'Agent Name', 'TL ID', 'TL Name', 'Send To', 'Recipient', 'Email', 'Send', 'Status', 'Row Key', 'Phone Number'];
+var C = { day: 0, ch: 1, tag: 2, vrn: 3, reason: 4, aid: 5, an: 6, tlId: 7, tlName: 8, to: 9, rc: 10, em: 11, send: 12, st: 13, key: 14, ph: 15 };
 var FIRST = 3;   // data starts on row 3 (row 1 = controls, row 2 = headers)
 
 function onOpen() {
@@ -63,7 +63,7 @@ function refreshRows() {
   var dsh = sheet_(DATA), ssh = sheet_(SEND);
   var d = dsh.getDataRange().getDisplayValues();
   var h = d[0] || [], ix = function (n) { return h.indexOf(n); };
-  var di = { day: ix('Report Date'), vrn: ix('VRN'), tag: ix('Tag ID'), reason: ix('Reason'), aid: ix('Agent ID'), an: ix('Agent Name'), ch: ix('Channel'), key: ix('Row Key') };
+  var di = { day: ix('Report Date'), vrn: ix('VRN'), tag: ix('Tag ID'), reason: ix('Reason'), aid: ix('Agent ID'), an: ix('Agent Name'), ch: ix('Channel'), key: ix('Row Key'), ph: ix('Phone Number') };
   if (di.key < 0 || di.tag < 0) throw new Error('"Tag In Hand" tab has no Row Key / Tag ID column yet');
   // keep old ticks + status
   var keep = {}, last = ssh.getLastRow();
@@ -74,7 +74,7 @@ function refreshRows() {
   var rows = d.slice(1).filter(function (r) { return r[di.tag]; });
   var out = rows.map(function (r, i) {
     var n = FIRST + i, f = formulas_(n), k = keep[r[di.key]] || {};
-    return [r[di.day], r[di.ch], r[di.tag], r[di.vrn], r[di.reason], r[di.aid], r[di.an], f[0], f[1], f[2], f[3], f[4], /^sent/i.test(k.st || '') ? false : !!k.send, k.st || '', r[di.key]];
+    return [r[di.day], r[di.ch], r[di.tag], r[di.vrn], r[di.reason], r[di.aid], r[di.an], f[0], f[1], f[2], f[3], f[4], /^sent/i.test(k.st || '') ? false : !!k.send, k.st || '', r[di.key], di.ph >= 0 ? r[di.ph] : ''];
   });
   // controls (row 1) + headers (row 2)
   var gv = String(ssh.getRange('G1').getValue() || '');
@@ -82,7 +82,8 @@ function refreshRows() {
   ssh.getRange(2, 1, 1, HEAD.length).setValues([HEAD]);
   if (last >= FIRST) ssh.getRange(FIRST, 1, last - FIRST + 1, Math.max(HEAD.length, ssh.getLastColumn())).clearContent();
   if (out.length) {
-    ssh.getRange(FIRST, 6, out.length, 1).setNumberFormat('@');          // long agent IDs stay text
+    ssh.getRange(FIRST, 6, out.length, 1).setNumberFormat('@');
+    ssh.getRange(FIRST, C.ph + 1, out.length, 1).setNumberFormat('@');          // long agent IDs stay text
     ssh.getRange(FIRST, 1, out.length, HEAD.length).setValues(out);
     ssh.getRange(FIRST, C.send + 1, out.length, 1).insertCheckboxes();
   }
@@ -95,7 +96,7 @@ function readSend_() {
   if (last < FIRST) return [];
   var v = ssh.getRange(FIRST, 1, last - FIRST + 1, HEAD.length).getDisplayValues();
   var chk = ssh.getRange(FIRST, C.send + 1, last - FIRST + 1, 1).getValues();
-  return v.map(function (r, i) { return { row: FIRST + i, day: r[C.day], ch: r[C.ch], tag: r[C.tag], vrn: r[C.vrn], reason: r[C.reason], aid: r[C.aid], an: r[C.an], tlId: r[C.tlId], tlName: r[C.tlName], to: r[C.to], rc: r[C.rc], em: r[C.em], send: chk[i][0] === true, st: r[C.st], key: r[C.key] }; })
+  return v.map(function (r, i) { return { row: FIRST + i, day: r[C.day], ch: r[C.ch], tag: r[C.tag], vrn: r[C.vrn], reason: r[C.reason], aid: r[C.aid], an: r[C.an], tlId: r[C.tlId], tlName: r[C.tlName], to: r[C.to], rc: r[C.rc], em: r[C.em], send: chk[i][0] === true, st: r[C.st], key: r[C.key], ph: r[C.ph] }; })
     .filter(function (x) { return x.key; });
 }
 
@@ -117,8 +118,8 @@ function tableHtml_(g) {
   var rows = g.rows.slice().sort(function (a, b) { return String(a.an).localeCompare(String(b.an)) || String(a.day).localeCompare(String(b.day)); });
   var th = 'style="background:#0b1f4d;color:#fff;padding:6px 8px;text-align:left;font-size:11px"';
   var td = 'style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11px"';
-  return '<table style="border-collapse:collapse;width:100%;font-family:Arial,sans-serif"><tr><th ' + th + '>#</th><th ' + th + '>Report Date</th><th ' + th + '>Agent ID</th><th ' + th + '>Agent Name</th><th ' + th + '>Tag ID</th><th ' + th + '>VRN</th><th ' + th + '>Reason</th></tr>' +
-    rows.map(function (r, i) { return '<tr' + (i % 2 ? ' style="background:#f8fafc"' : '') + '><td ' + td + '>' + (i + 1) + '</td><td ' + td + '>' + esc_(r.day) + '</td><td ' + td + '>' + esc_(r.aid || '—') + '</td><td ' + td + '>' + esc_(r.an || '—') + '</td><td ' + td + '>' + esc_(r.tag) + '</td><td ' + td + '>' + esc_(r.vrn) + '</td><td ' + td + '>' + esc_(r.reason) + '</td></tr>'; }).join('') + '</table>';
+  return '<table style="border-collapse:collapse;width:100%;font-family:Arial,sans-serif"><tr><th ' + th + '>#</th><th ' + th + '>Report Date</th><th ' + th + '>Agent ID</th><th ' + th + '>Agent Name</th><th ' + th + '>Tag ID</th><th ' + th + '>VRN</th><th ' + th + '>Reason</th><th ' + th + '>Phone</th></tr>' +
+    rows.map(function (r, i) { return '<tr' + (i % 2 ? ' style="background:#f8fafc"' : '') + '><td ' + td + '>' + (i + 1) + '</td><td ' + td + '>' + esc_(r.day) + '</td><td ' + td + '>' + esc_(r.aid || '—') + '</td><td ' + td + '>' + esc_(r.an || '—') + '</td><td ' + td + '>' + esc_(r.tag) + '</td><td ' + td + '>' + esc_(r.vrn) + '</td><td ' + td + '>' + esc_(r.reason) + '</td><td ' + td + '>' + esc_(r.ph || '') + '</td></tr>'; }).join('') + '</table>';
 }
 
 function mailFor_(g) {
@@ -152,12 +153,12 @@ function pdfDoc_(g, who, days, nA) {
   sub.editAsText().setFontSize(10).setForegroundColor('#334155').setBold(false).setFontFamily('Arial');
   sub.setSpacingBefore(6).setSpacingAfter(8);
   // data table
-  var head = ['#', 'Report Date', 'Agent ID', 'Agent Name', 'Tag ID', 'VRN', 'Reason'];
+  var head = ['#', 'Report Date', 'Agent ID', 'Agent Name', 'Tag ID', 'VRN', 'Reason', 'Phone'];
   var rows = g.rows.slice().sort(function (a, b) { return String(a.an).localeCompare(String(b.an)) || String(a.day).localeCompare(String(b.day)); });
-  var cells = [head].concat(rows.map(function (r, i) { return [String(i + 1), r.day || '', r.aid || '—', r.an || '—', r.tag || '', r.vrn || '', r.reason || '']; }));
+  var cells = [head].concat(rows.map(function (r, i) { return [String(i + 1), r.day || '', r.aid || '—', r.an || '—', r.tag || '', r.vrn || '', r.reason || '', r.ph || '']; }));
   var tb = body.appendTable(cells);
   tb.setBorderColor(LINE).setBorderWidth(0.5);
-  var widths = [24, 66, 120, 120, 150, 78, 228];
+  var widths = [24, 64, 116, 112, 148, 74, 172, 76];
   for (var c = 0; c < widths.length; c++) tb.setColumnWidth(c, widths[c]);
   for (var r = 0; r < tb.getNumRows(); r++) {
     var row = tb.getRow(r);

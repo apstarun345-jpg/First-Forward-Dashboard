@@ -8,6 +8,7 @@
 // Pure functions export hain taaki test ho sakein.
 
 export const TIH_SUBJECT_RE = /tag\s*in\s*hand\s*dated/i;
+const PARSE_VER = 2;   // v3.125.950: +phone number, +"TAG ISSUANCE DATE" → old mails are read again once
 const pad = (n) => String(n).padStart(2, '0');
 const istDay = (ms) => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10);
 
@@ -59,7 +60,8 @@ const HEADER_KEYS = {
   vrn: ['vrn', 'vehiclenumber', 'vehicleno', 'vehiclenum', 'vehicleregistrationnumber', 'regno', 'registrationnumber'],
   tagId: ['tagid', 'tag', 'tagidno', 'tagnumber', 'tagno'],
   reason: ['reason', 'remark', 'remarks', 'hotlistreason', 'hotlistedreason'],
-  issueDate: ['issuedate', 'issueddate', 'dateofissue', 'taggissuedate', 'tagissuedate', 'issuancedate'],
+  mobile: ['phonenumber', 'phone', 'phoneno', 'mobile', 'mobileno', 'mobilenumber', 'contactnumber', 'contactno', 'customermobile', 'custmobile', 'mobnumber'],
+  issueDate: ['issuedate', 'issueddate', 'dateofissue', 'taggissuedate', 'tagissuedate', 'issuancedate', 'tagissuancedate', 'tagissueddate'],
   agentId: ['agentid', 'agentcode', 'uniqueid', 'bcid', 'agentuniqueid'],
   agentName: ['agentname', 'agent', 'bcname'],
   distId: ['distributorid', 'distid', 'distributorcode'],
@@ -105,7 +107,7 @@ export function parseTable(rows) {
     const tagId = cleanTag(get(r, 'tagId'));
     if (!tagId || normH(get(r, 'tagId')) === 'tagid') continue;
     out.push({
-      vrn: String(get(r, 'vrn') || '').trim().toUpperCase(), tagId, reason: String(get(r, 'reason') || '').trim(),
+      vrn: String(get(r, 'vrn') || '').trim().toUpperCase(), tagId, reason: String(get(r, 'reason') || '').trim(), mobile: String(get(r, 'mobile') == null ? '' : get(r, 'mobile')).replace(/\.0+$/, '').replace(/[^\d+]/g, '').slice(0, 15),
       issueDate: toIso(get(r, 'issueDate')), agentId: cleanId(get(r, 'agentId')), agentName: String(get(r, 'agentName') || '').trim(),
       distId: cleanId(get(r, 'distId')), distName: String(get(r, 'distName') || '').trim()
     });
@@ -134,9 +136,9 @@ const normTl = (v) => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim();
 export const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(8)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : iso || '');
 export const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 export function csvOf(rows) {
-  const head = ['Report date', 'Channel', 'VRN', 'Tag ID', 'Reason', 'Issue date', 'Agent ID', 'Agent name', 'TL name', 'Remark'];
+  const head = ['Report date', 'Channel', 'VRN', 'Tag ID', 'Reason', 'Phone number', 'Issue date', 'Agent ID', 'Agent name', 'TL name', 'Remark'];
   const lines = [head.map(csvCell).join(',')];
-  for (const r of rows) lines.push([dmy(r.day), String(r.ch || '').toUpperCase(), r.vrn, r.tagId, r.reason, dmy(r.issueDate), r.agentId, r.agentName, r.tlName, r.remark].map(csvCell).join(','));
+  for (const r of rows) lines.push([dmy(r.day), String(r.ch || '').toUpperCase(), r.vrn, r.tagId, r.reason, r.mobile || '', dmy(r.issueDate), r.agentId, r.agentName, r.tlName, r.remark].map(csvCell).join(','));
   return lines.join('\r\n');
 }
 export function datesLabel(days) {
@@ -159,7 +161,7 @@ function tableText(groups) {
   out.push('');
   for (const g of groups) {
     out.push(`▶ ${g.name}${g.id ? ` (${g.id})` : ''} — ${g.rows.length} tags`);
-    g.rows.forEach((r, i) => out.push(`   ${i + 1}. ${dmy(r.day)} | ${r.vrn || '-'} | ${r.tagId} | ${r.reason || '-'} | issue ${dmy(r.issueDate) || '-'}${r.remark ? ` | ${r.remark}` : ''}`));
+    g.rows.forEach((r, i) => out.push(`   ${i + 1}. ${dmy(r.day)} | ${r.vrn || '-'} | ${r.tagId} | ${r.reason || '-'} | ph ${r.mobile || '-'} | issue ${dmy(r.issueDate) || '-'}${r.remark ? ` | ${r.remark}` : ''}`));
     out.push('');
   }
   return out.join('\n');
@@ -168,8 +170,8 @@ function tableHtml(groups, showTotal) {
   const th = 'style="background:#1d4ed8;color:#fff;padding:7px 9px;text-align:left;font-size:12px;white-space:nowrap"';
   const td = (i) => `style="padding:6px 9px;font-size:12px;border-bottom:1px solid #e2e8f0;background:${i % 2 ? '#f8fafc' : '#fff'}"`;
   const sum = `<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:8px 0 14px;min-width:320px"><thead><tr><th ${th}>#</th><th ${th}>Agent</th><th ${th}>ID</th><th ${th} align="right">Tags</th></tr></thead><tbody>${groups.map((g, i) => `<tr><td ${td(i)}>${i + 1}</td><td ${td(i)}><b>${esc(g.name)}</b></td><td ${td(i)}>${esc(g.id)}</td><td ${td(i)} align="right"><b>${g.rows.length}</b></td></tr>`).join('')}${showTotal ? `<tr><td colspan="3" style="padding:7px 9px;font-weight:800;background:#dbeafe">Total</td><td align="right" style="padding:7px 9px;font-weight:800;background:#dbeafe">${groups.reduce((n, g) => n + g.rows.length, 0)}</td></tr>` : ''}</tbody></table>`;
-  const head = ['#', 'Date', 'VRN', 'Tag ID', 'Reason', 'Issue date', 'Remark'].map((h) => `<th ${th}>${h}</th>`).join('');
-  const det = groups.map((g) => `<div style="margin:12px 0 4px;padding:6px 10px;border-radius:8px;background:linear-gradient(90deg,#e0f2fe,#fef3c7);font-weight:800;color:#1e40af">👤 ${esc(g.name)}${g.id ? ` <span style="font-weight:600;color:#64748b">(${esc(g.id)})</span>` : ''} — ${g.rows.length} tags</div><table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%"><thead><tr>${head}</tr></thead><tbody>${g.rows.map((r, i) => `<tr><td ${td(i)}>${i + 1}</td><td ${td(i)}>${esc(dmy(r.day))}</td><td ${td(i)}><b>${esc(r.vrn)}</b></td><td ${td(i)}><code>${esc(r.tagId)}</code></td><td ${td(i)}>${esc(r.reason)}</td><td ${td(i)}>${esc(dmy(r.issueDate))}</td><td ${td(i)}>${esc(r.remark)}</td></tr>`).join('')}</tbody></table>`).join('');
+  const head = ['#', 'Date', 'VRN', 'Tag ID', 'Reason', 'Phone', 'Issue date', 'Remark'].map((h) => `<th ${th}>${h}</th>`).join('');
+  const det = groups.map((g) => `<div style="margin:12px 0 4px;padding:6px 10px;border-radius:8px;background:linear-gradient(90deg,#e0f2fe,#fef3c7);font-weight:800;color:#1e40af">👤 ${esc(g.name)}${g.id ? ` <span style="font-weight:600;color:#64748b">(${esc(g.id)})</span>` : ''} — ${g.rows.length} tags</div><table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%"><thead><tr>${head}</tr></thead><tbody>${g.rows.map((r, i) => `<tr><td ${td(i)}>${i + 1}</td><td ${td(i)}>${esc(dmy(r.day))}</td><td ${td(i)}><b>${esc(r.vrn)}</b></td><td ${td(i)}><code>${esc(r.tagId)}</code></td><td ${td(i)}>${esc(r.reason)}</td><td ${td(i)}>${esc(r.mobile || '')}</td><td ${td(i)}>${esc(dmy(r.issueDate))}</td><td ${td(i)}>${esc(r.remark)}</td></tr>`).join('')}</tbody></table>`).join('');
   return `<div style="font-weight:800;margin-top:6px">Agent-wise summary</div>${sum}${det}`;
 }
 /** kind: 'agent' | 'tl' | 'gv'. name = agent / TL ka naam. tpl = cfg.tpl[kind]. */
@@ -262,7 +264,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
     const subject = th.subject || '';
     const m0 = (th.messages || [])[0] || {};
     const day = subjectDay(subject) || (m0.date ? istDay(m0.date) : '');
-    const rec = { id: th.id, subject: subject.slice(0, 120), day, mailAt: m0.date || 0, at: now(), n: 0, err: '', tries: ((data.threads[th.id] || {}).tries || 0) + 1 };
+    const rec = { id: th.id, pv: PARSE_VER, subject: subject.slice(0, 120), day, mailAt: m0.date || 0, at: now(), n: 0, err: '', tries: ((data.threads[th.id] || {}).tries || 0) + 1 };
     try {
       const out = await store.call('complaintfiles', { threadId: th.id });
       const files = ((out && out.files) || []).filter((f) => /\.(xls|xlsx|csv)$/i.test(f.name || ''));
@@ -326,7 +328,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
           threads = threads.concat((out.threads || []).filter((t) => TIH_SUBJECT_RE.test(t.subject || '')));
           if (!out.more) break; start += 100;
         }
-        const todo = threads.filter((t) => { const r = data.threads[t.id]; return !r || (r.err && r.tries < 4 && now() - r.at > 20 * 60e3) || (force && r.err); });
+        const todo = threads.filter((t) => { const r = data.threads[t.id]; return !r || (!r.err && r.pv !== PARSE_VER) || (r.err && r.tries < 4 && now() - r.at > 20 * 60e3) || (force && r.err); });
         todo.sort((a, b) => ((b.messages[0] || {}).date || 0) - ((a.messages[0] || {}).date || 0));
         st.pending = Math.max(0, todo.length - max);
         let done = 0;
@@ -367,7 +369,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
       let sheet = '';
       if (ff && !manual && book) sheet = direct ? mailOk(book.agentMail && book.agentMail({ agentId, newId: tl && tl.newId, id: tl && tl.id })) : mailOk(book.tlMail && book.tlMail({ tlId, tlName }));
       const rm = data.remarks[r.k], sent = data.sent[r.k];
-      return { k: r.k, tid: r.tid, day: r.day, vrn: r.vrn, tagId: r.tagId, reason: r.reason, issueDate: r.issueDate, distId: r.distId || '', distName: r.distName || '', ch: ff ? 'ff' : 'gv',
+      return { k: r.k, tid: r.tid, day: r.day, vrn: r.vrn, tagId: r.tagId, reason: r.reason, issueDate: r.issueDate, mobile: r.mobile || '', distId: r.distId || '', distName: r.distName || '', ch: ff ? 'ff' : 'gv',
         agentId, agentName, src: ff ? 'mail' : (hit ? 'gv' : (g && g.miss ? 'miss' : 'wait')),
         tlName, tlId, direct, ent: ff ? entKey : '', mailTo: manual || sheet, mailSrc: manual ? 'manual' : sheet ? 'sheet' : '',
         remark: rm ? rm.t : '', sentAt: sent ? sent.at : 0, sentTo: sent ? sent.to : '' };

@@ -12,7 +12,7 @@
 export const DATA_TAB = 'Tag In Hand';
 export const SEND_TAB = 'TIH Send';
 export const MASTER_TAB = 'Agent Master';
-export const DATA_HEAD = ['Report Date', 'VRN', 'Tag ID', 'Reason', 'Issue Date', 'Agent ID', 'Agent Name', 'Distributor ID', 'Distributor Name', 'Channel', 'Mail Day', 'Row Key'];
+export const DATA_HEAD = ['Report Date', 'VRN', 'Tag ID', 'Reason', 'Phone Number', 'Issue Date', 'Agent ID', 'Agent Name', 'Distributor ID', 'Distributor Name', 'Channel', 'Mail Day', 'Row Key'];
 export const SEND_HEAD = ['Report Date', 'Channel', 'Tag ID', 'VRN', 'Reason', 'Agent ID', 'Agent Name', 'TL ID', 'TL Name', 'Send To', 'Recipient', 'Email', 'Send', 'Status', 'Row Key', 'TL ID (site)', 'TL Name (site)'];
 const pad = (n) => String(n).padStart(2, '0');
 const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : String(iso || ''));
@@ -25,7 +25,7 @@ export function monthRows(rows, month) {
 }
 const ag = (r) => (r.ch === 'gv' ? ['', ''] : [r.agentId, r.agentName]);   // GV: bank file has no agent — keep blank, no lookup
 export function dataTable(rows) {
-  return [DATA_HEAD, ...rows.map((r) => [dmy(r.day), r.vrn, r.tagId, r.reason, dmy(r.issueDate), ...ag(r), r.distId || '', r.distName || '', r.ch === 'gv' ? 'GV' : 'FF', dmy(r.day), r.k])];
+  return [DATA_HEAD, ...rows.map((r) => [dmy(r.day), r.vrn, r.tagId, r.reason, r.mobile || '', dmy(r.issueDate), ...ag(r), r.distId || '', r.distName || '', r.ch === 'gv' ? 'GV' : 'FF', dmy(r.day), r.k])];
 }
 /** formula cells for sheet row n (1-based, data rows start at 2) */
 export function sendFormulas(n) {
