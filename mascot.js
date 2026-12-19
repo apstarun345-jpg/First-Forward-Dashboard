@@ -1137,7 +1137,7 @@
   function actsHtml(it) {
     const a = actsOf(it);
     if (!a.length) return '';
-    return `<div class="ops-acts mc-acts">${a.map((x, i) => `<button type="button" class="ops-btn${x.k === 'live' ? ' live' : ''}" data-mc="go:${i}" title="${esc(x.ttl || x.t)}">${esc(x.t)}</button>`).join('')}</div>`;
+    return `<div class="ops-acts mc-acts">${a.map((x, i) => `<button type="button" class="ops-btn${x.k === 'live' ? ' live' : ''}${x.k === 'profile' ? ' mc-prof' : ''}" data-mc="go:${i}" title="${esc(x.ttl || x.t)}">${esc(x.t)}</button>`).join('')}</div>`;
   }
   async function goAct(a) {
     if (!a) return;
@@ -1145,6 +1145,8 @@
       if (a.k === 'live') {
         if (!FF.liveView && FF.lazy && FF.lazy.inject) await FF.lazy.inject('liveView');
         if (a.u) { if (FF.liveView && FF.liveView.watch) FF.liveView.watch(a.u); else location.hash = '#/home'; } else if (FF.liveView && FF.liveView.watchPublic) FF.liveView.watchPublic(a.v); else location.hash = '#/settings?tab=links';
+      } else if (a.k === 'profile') {   // 🎯 v3.125.942 — straight to the Master Search profile (ID + channel + agent/TL)
+        location.hash = `#/masterSearch?q=${encodeURIComponent(a.v)}${a.id ? `&id=${encodeURIComponent(a.id)}` : ''}${a.ch ? `&ch=${encodeURIComponent(a.ch)}` : ''}&k=${a.kind === 'tl' ? 'tl' : 'agent'}`;
       } else if (a.k === 'find') {
         location.hash = `#/masterSearch?q=${encodeURIComponent(a.v)}${a.ch ? `&ch=${encodeURIComponent(a.ch)}` : ''}`;
       } else if (a.k === 'hash') {
@@ -1765,6 +1767,36 @@
       say: clip(String(m.voice || `${noEmo(x.title)}.`), 220), q: link && link[0] === '#' ? link : '@notif', fast: true
     };
   }
+  // 🎯 v3.125.942 — "👤 Name · GV Direct update" card: same look, plus Class · Type (New / Replacement / Chassis) · Commission
+  //    boxes (from meta.tags, GV direct agents) and an "Open profile" button straight to the Master Search profile.
+  const TYPE_TONE = { New: ['#dcfce7', '#166534'], Replacement: ['#fef3c7', '#92400e'], Chassis: ['#e2e8f0', '#0f172a'] };
+  const CLS_TONE = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#0891b2', VC7: '#059669', VC8: '#65a30d', VC9: '#ca8a04', VC10: '#d97706', VC11: '#ea580c', VC12: '#dc2626', VC13: '#b45309', VC14: '#0d9488', VC15: '#1d4ed8', VC16: '#475569', VC20: '#1e3a8a' };
+  function entityItem(x, link) {
+    const m = (x && x.meta) || {};
+    if (m.source !== 'entity-update' || !m.entityName) return null;
+    const tags = Array.isArray(m.tags) ? m.tags.filter((t) => t && t.cls) : [];
+    const f = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');
+    let boxes = '';
+    if (tags.length) {
+      const cnt = (key) => { const o = {}; tags.forEach((t) => { o[t[key]] = (o[t[key]] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+      const many = tags.length > 1;
+      const chip = (bg, col, txt) => `<span class="mc-ec" style="background:${bg};color:${col}">${esc(txt)}</span>`;
+      const clsH = cnt('cls').map(([k, n]) => chip(CLS_TONE[k] || '#475569', '#fff', many ? `${k} ×${n}` : k)).join('');
+      const typH = cnt('type').map(([k, n]) => { const t = TYPE_TONE[k] || TYPE_TONE.New; return chip(t[0], t[1], many ? `${k} ×${n}` : k); }).join('');
+      const comm = tags.reduce((a, t) => a + (Number(t.comm) || 0), 0);
+      boxes = `<div class="mc-eb"><div class="mc-ebx"><small>Class</small><div>${clsH}</div></div><div class="mc-ebx"><small>Type</small><div>${typH}</div></div>${comm > 0 ? `<div class="mc-ebx mc-ebc"><small>Commission</small><b>₹${f(comm)}</b></div>` : ''}</div>`;
+    }
+    const kind = m.entityKind === 'tl' ? 'tl' : 'agent', ch = m.entityCh || '';
+    const head = clip(x.body || x.title, 160);
+    const t0 = tags[0];
+    const sayX = t0 ? ` ${t0.cls}, ${t0.type === 'New' ? 'naya' : t0.type === 'Replacement' ? 'replacement' : 'chassis'} tag${tags.reduce((a, t) => a + (Number(t.comm) || 0), 0) > 0 ? `, commission ${f(tags.reduce((a, t) => a + (Number(t.comm) || 0), 0))} rupaye` : ''}.` : '';
+    return {
+      id: `n:${x.id}`, key: `notif:${x.id}`, mood: 'excited', icon: kind === 'tl' ? '🧑‍💼' : '👤',
+      title: clip(noEmo(x.title), 46) || m.entityName, head, view: boxes ? 'html' : 'text', html: boxes, foot: `🔔 ${tm(x.createdAt)}`,
+      say: clip(`${noEmo(x.title)}. ${noEmo(x.body || '')}.${sayX}`, 240), q: link && link[0] === '#' ? link : '@notif', fast: true,
+      acts: [{ t: '👤 Open profile', k: 'profile', v: m.entityName, id: m.entityId || '', ch, kind, ttl: `${m.entityName} — open the full profile in Master Search` }]
+    };
+  }
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
   let notifBusy = false;
   async function pollNotifs() {
@@ -1783,6 +1815,8 @@
         const link = x.meta && x.meta.link ? String(x.meta.link) : '';
         const arr = dataArrivalItem(x, link);   // 📥 v3.125.906 — new EIR / StockDataa / Tag Assignment data: one row per sheet + clear voice
         if (arr) return arr;
+        const ent = entityItem(x, link);   // 🎯 v3.125.942 — direct agent / TL update: class · type · commission + Open profile
+        if (ent) return ent;
         const card = alertCardItem(x, link);
         if (card) return card;
         return {

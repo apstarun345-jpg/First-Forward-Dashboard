@@ -9330,3 +9330,16 @@ html[data-theme="dark"] .hc-cls b, body.dark .hc-cls b { color: #e2e8f0; }
 /* v3.125.927 — solid NPCI tiles (VC4/VC20 · VC20 · VC5+): the class label was drawn in the tile's own colour (invisible on VC4/VC20) and the number in dark ink on blue. Both are white now, the label on a light chip. */
 html body .msp-vcs .vc.v4 b, html body .msp-vcs .vc.v20 b, html body .msp-vcs .vc.v5 b { color: #fff !important; }
 html body .msp-vcs .vc.v4 i, html body .msp-vcs .vc.v20 i, html body .msp-vcs .vc.v5 i { color: #fff !important; background: rgba(255, 255, 255, .22); border-radius: 999px; padding: 1px 8px; opacity: 1 !important; }
+/* 🎯 v3.125.942 — robot entity-update card: Class · Type · Commission boxes + Open profile button */
+.mc .mc-eb { display: grid; grid-template-columns: .8fr 1.25fr 1fr; gap: 6px; margin: 8px 0 2px; }
+.mc .mc-ebx { border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 8px; background: #f8fafc; min-width: 0; }
+.mc .mc-ebx small { display: block; font-size: 10.5px; font-weight: 600; color: #64748b; margin-bottom: 3px; }
+.mc .mc-ebx div { display: flex; flex-wrap: wrap; gap: 3px; }
+.mc .mc-ec { display: inline-block; font-size: 11.5px; font-weight: 800; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.mc .mc-ebc { border-color: #bbf7d0; background: #f0fdf4; }
+.mc .mc-ebc small { color: #15803d; }
+.mc .mc-ebc b { font-size: 16px; font-weight: 800; color: #047857; }
+.mc .ops-btn.mc-prof { background: #1e3a8a !important; color: #fff !important; border-color: #1e3a8a !important; font-weight: 700; }
+.mc .ops-btn.mc-prof:hover { background: #1d4ed8 !important; }
+html[data-theme="dark"] .mc .mc-ebx { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); }
+html[data-theme="dark"] .mc .mc-ebx small { color: #cbd5e1; }

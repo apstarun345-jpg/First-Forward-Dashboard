@@ -8261,6 +8261,22 @@ function entitySnapSame(prev, snap) {
   for (const k of b) { const o = prev.e[k], n = snap.e[k]; if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) return false; }
   return true;
 }
+/** 🎯 v3.125.942 — the tags behind a "+N tags" entity update (GV direct agents, from today's GV API rows):
+ *  class (CCH), type (New / Replacement / Chassis) and commission, newest first. Nothing for FF or TLs (no per-tag feed). */
+function entityNewTags(e, n) {
+  try {
+    if (e.ch !== 'gv' || e.kind !== 'agent' || !gvApiRowsLast || gvApiRowsLast.day !== dateKeyNow()) return undefined;
+    const id = entNorm(e.id), nm = entNorm(e.name);
+    const mine = gvApiRowsLast.rows.filter((r) => (id && entNorm(r.agentId) === id) || (nm && entNorm(r.agentName) === nm));
+    if (!mine.length) return undefined;
+    mine.sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')));
+    return mine.slice(0, Math.min(Math.max(1, n), 10)).map((r) => {
+      const cls = (String(r.cch || r.vclass || '').toUpperCase().match(/VC\s*\d+/) || [''])[0].replace(/\s+/g, '') || 'VC?';
+      const type = /repl/i.test(String(r.status || '')) ? 'Replacement' : vrnLengthStatus(String(r.vrn || ''), db.settings || {}) === 'chassis' ? 'Chassis' : 'New';
+      return { cls, type, comm: Number(r.commission) || 0, time: String(r.added || '').slice(11, 16) };
+    });
+  } catch { return undefined; }
+}
 let entityWatchBusy = false;
 // 🧯 16 Dec 3:01 AM memory-guard restart: a tick reads the FF and GV agent tables (Tag Assignment grouped read included)
 // and adds about 45 MB for a few seconds. It started at RSS 442 MB and pushed the server to 486 MB (restart at 470).
@@ -8295,12 +8311,12 @@ async function entityWatchTick(force = false) {
       if (r.direct) {
         const k = `${r.ch}:d:${entNorm(r.agentId || r.name)}`;
         if (k.endsWith(':')) continue;
-        ents.set(k, { ch: r.ch, kind: 'agent', name: r.agentName || r.name, iss: cur, stock: st, vc4: v4 });
+        ents.set(k, { ch: r.ch, kind: 'agent', id: String(r.agentId || ''), name: r.agentName || r.name, iss: cur, stock: st, vc4: v4 });
       } else {
         const tk = entNorm(r.tlId || r.tlName); if (!tk) continue;
         const k = `${r.ch}:t:${tk}`;
         let e = ents.get(k);
-        if (!e) { e = { ch: r.ch, kind: 'tl', name: String(r.tlName || r.tl || tk).replace(/^TL\s+/i, ''), iss: 0, stock: Number(r.tlStock && r.tlStock.total) || 0, vc4: Number(r.tlStock && r.tlStock.vc4) || 0, agents: 0 }; ents.set(k, e); }
+        if (!e) { e = { ch: r.ch, kind: 'tl', id: String(r.tlId || ''), name: String(r.tlName || r.tl || tk).replace(/^TL\s+/i, ''), iss: 0, stock: Number(r.tlStock && r.tlStock.total) || 0, vc4: Number(r.tlStock && r.tlStock.vc4) || 0, agents: 0 }; ents.set(k, e); }
         e.iss += cur; e.agents++;
       }
     }
@@ -8332,17 +8348,21 @@ async function entityWatchTick(force = false) {
       const o = prev.e[k]; if (!o) return;
       const dIss = e.iss - (o[0] || 0), dSt = (gvSrcChanged && e.ch === 'gv') ? 0 : e.stock - (o[1] || 0);
       const parts = [];
+      if (dIss > 0) e.dIss = dIss;
       if (dIss > 0) parts.push(`🏷️ +${fmt(dIss)} tags issue (this month ${fmt(e.iss)})`);
       if (dSt !== 0) parts.push(`📦 stock ${dSt > 0 ? '+' : ''}${fmt(dSt)} → ab ${fmt(e.stock)}${e.vc4 !== (o[2] || 0) ? ` (VC4 ${fmt(e.vc4)})` : ''}`);
       if (parts.length) out.push({ e, parts });
     });
     const MAXN = 30;
+    // fresh GV API rows (cached ~1 min) so the robot card can show class / type / commission of the new tags
+    if (out.some((x) => x.e.ch === 'gv' && x.e.kind === 'agent' && x.e.dIss)) { try { await Promise.race([gvTodayFeed(false), new Promise((r) => setTimeout(r, 20e3))]); } catch { /* last rows */ } }
+    for (const x of out) if (x.e.dIss) x.e.newTags = entityNewTags(x.e, x.e.dIss);
     for (const { e, parts } of out.slice(0, MAXN)) {
       recordNotification({
         type: 'activity', routeKey: 'entityUpdate',
         title: `${e.kind === 'tl' ? '🧑‍💼' : '👤'} ${e.name} · ${e.ch.toUpperCase()} ${e.kind === 'tl' ? 'TL' : 'Direct'} update`,
         body: `${e.ch.toUpperCase()} ${e.kind === 'tl' ? `TL (${e.agents} agents ka total)` : 'Direct agent'} · ${parts.join(' · ')}`,
-        target: 'admin', meta: { entityName: e.name, entityKind: e.kind, entityCh: e.ch, source: 'entity-update', link: `#/masterSearch?q=${encodeURIComponent(e.name)}` }
+        target: 'admin', meta: { entityName: e.name, entityKind: e.kind, entityCh: e.ch, entityId: e.id || '', tags: e.newTags || undefined, source: 'entity-update', link: `#/masterSearch?q=${encodeURIComponent(e.name)}${e.id ? `&id=${encodeURIComponent(e.id)}` : ''}&ch=${e.ch}&k=${e.kind === 'tl' ? 'tl' : 'agent'}` }
       });
     }
     if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN}more direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
