@@ -1233,7 +1233,7 @@
   function onCtl(k, b) {
     if (k === 'sound') {
       cfg.sound = !cfg.sound; save(); b.textContent = cfg.sound ? '🔊' : '🔇';
-      if (cfg.sound && current) say(current.say, { mood: current.mood }); else stopSpeech();
+      if (cfg.sound && current) say(current.say); else stopSpeech();
     } else if (k === 'next') { if (skip) skip('next'); }
     else if (k === 'close') { if (mode === 'hist') closeHist(); else if (skip) skip(); }
     else if (k === 'menu') { const m = board.querySelector('.mc-menu'); if (m) { m.hidden = !m.hidden; layoutBoard(geo(), el.dataset.side || 'left'); } hover = true; }
@@ -1339,41 +1339,7 @@
   }
   try { if ('speechSynthesis' in window) window.speechSynthesis.getVoices(); } catch { /* ignore */ }
   let talking = false, sayGen = 0;
-  let cloudAudio = null;
-  function stopSpeech() { sayGen += 1; try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ } try { if (cloudAudio) { cloudAudio.pause(); cloudAudio = null; } } catch { /* ignore */ } talking = false; if (el) el.classList.remove('talk'); }
-  // 🗣 v3.125.956 — human-like cloud voice (Azure Neural / ElevenLabs via /api/tts). Voice keys: 'br' browser ·
-  //    'az:hi-IN-SwaraNeural' … · 'el:female' / 'el:male'. Separate voice for urgent / good-news updates; any failure → browser voice.
-  let ttsSt = null, ttsAt = 0;
-  function ttsStatus(fresh) {
-    if (!fresh && ttsSt && Date.now() - ttsAt < 10 * 60e3) return Promise.resolve(ttsSt);
-    if (!FF.auth || !FF.auth.api) return Promise.resolve(ttsSt || {});
-    return FF.auth.api('/api/tts/status').then((o) => { ttsSt = o || {}; ttsAt = Date.now(); return ttsSt; }).catch(() => ttsSt || {});
-  }
-  const STYLE = { friendly: { r: 1, p: 0 }, news: { r: 1.05, p: 0 }, calm: { r: 0.92, p: -2 }, excited: { r: 1.08, p: 3 } };
-  const moodKind = (m) => (/^(bad|warn|sad|alert|angry|urgent)$/i.test(String(m || '')) ? 'urgent' : /^(happy|good|party|win)$/i.test(String(m || '')) ? 'good' : 'main');
-  function cloudPick(opts) {
-    const vc = cfg.voice || {}, kind = (opts && opts.kind) || moodKind(opts && opts.mood);
-    const key = (opts && opts.voiceKey) || (kind !== 'main' && vc[kind]) || vc.main || 'br';
-    const st = ttsSt || {};
-    if (/^az:/.test(key) && st.azure) return { engine: 'azure', voice: key.slice(3) };
-    if (/^el:/.test(key) && st.eleven) return { engine: 'eleven', voice: key.slice(3) };
-    return null;
-  }
-  async function sayCloud(text, cp, my) {
-    const vc = cfg.voice || {}, sty = STYLE[vc.style] || STYLE.friendly;
-    const body = { engine: cp.engine, voice: cp.voice, text: toSpeech(text), rate: +((Number(vc.crate) || 1) * sty.r).toFixed(2), pitch: (Number(vc.pitch) || 0) + sty.p, vol: Number.isFinite(Number(vc.vol)) ? Number(vc.vol) : 100, style: vc.style || 'friendly' };
-    const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
-    if (!r.ok) throw new Error(`tts ${r.status}`);
-    const url = URL.createObjectURL(await r.blob());
-    if (my !== sayGen) { URL.revokeObjectURL(url); return false; }
-    return new Promise((resolve) => {
-      const a = new Audio(url); cloudAudio = a;
-      a.volume = Math.max(0, Math.min(1, (Number.isFinite(Number(vc.vol)) ? Number(vc.vol) : 100) / 100));
-      const fin = (ok) => { URL.revokeObjectURL(url); if (cloudAudio === a) cloudAudio = null; resolve(ok); };
-      a.onended = () => fin(true); a.onerror = () => fin(null);
-      a.play().catch(() => fin(null));
-    });
-  }
+  function stopSpeech() { sayGen += 1; try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ } talking = false; if (el) el.classList.remove('talk'); }
   // insaan jaisa: lambe vaakya comma par tod ke chhote tukde (saans), har tukde ke beech halka viraam
   function chunks(t) {
     const out = [];
@@ -1386,24 +1352,6 @@
     return out;
   }
   function say(text, opts) {
-    const force = opts && opts.force;
-    const act = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
-    if ((!cfg.sound && !force) || !text || !act) return Promise.resolve(false);
-    ttsStatus();
-    const cp = cloudPick(opts);
-    if (!cp) return sayBrowser(text, opts);
-    const my = ++sayGen;
-    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ }
-    try { if (cloudAudio) cloudAudio.pause(); } catch { /* ignore */ }
-    talking = true; if (el) el.classList.add('talk');
-    return sayCloud(text, cp, my).catch(() => null).then((ok) => {
-      if (my !== sayGen) return false;
-      if (ok === null) return sayBrowser(text, opts);   // key missing / limit over / network → browser voice
-      talking = false; if (el) el.classList.remove('talk');
-      return ok;
-    });
-  }
-  function sayBrowser(text, opts) {
     return new Promise((resolve) => {
       const force = opts && opts.force;
       const act = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
@@ -1707,7 +1655,7 @@
     const jingled = jk ? jingle(jk) : 0;
     tw().setTimeout(() => { if (current === it) chotuSay(pick(CH_REACT[it.mood] || CH_REACT.info)); }, 700);
     // board dikhte hi typing + bolna saath-saath (dhun bajı ho to uske khatam hone ke baad)
-    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say, { mood: it.mood }) : false))]).then(async () => {
+    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say) : false))]).then(async () => {
       if (it.view !== 'quiz') return;
       board.classList.add('quiz-run'); await wait(5000); // ⏳ sochne ka time
       board.classList.add('reveal'); dance('happy'); await say(it.sayAns);
@@ -3107,7 +3055,7 @@
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
       if (reg) await reg.showNotification(`🤖 ${it.icon || ''} ${it.title}`.trim(), opts); else new Notification(`🤖 ${it.title}`, opts);
       dot(true);
-      if (cfg.sound) say(it.say, { mood: it.mood });
+      if (cfg.sound) say(it.say);
     } catch { /* ignore */ }
   }
   // 📌 site par pehla click → robot apne aap pop-out window me (browser click ke bina window kholne nahi deta)
@@ -3301,7 +3249,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t, o) => ttsStatus().then(() => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true, ...(o || {}) })), ttsStatus, _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho

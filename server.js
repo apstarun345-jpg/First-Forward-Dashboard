@@ -49,7 +49,6 @@ import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, L
 import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
-import { createTts } from './tts.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -201,7 +200,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'tts.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -7246,7 +7245,6 @@ function robotDispatchData() {
 // aur saare admins ke app + web par push karta hai (agent ke saath TL naam). Har khabar ek hi baar (key yaad, restart
 // ke baad bhi), 45 sec me ek push, raat 10 se subah 7 baje tak queue (shor nahi).
 const robotBrain = { at: 0, busy: false, queue: [], lastErr: '' };
-const ttsSvc = createTts(process.env), ttsRate = new Map();
 const RB_MON_HI = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const rbLbl = (iso) => `${Number(String(iso).slice(8, 10))} ${RB_MON_HI[Number(String(iso).slice(5, 7)) - 1] || ''}`;
 const rbFmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');
@@ -11374,23 +11372,6 @@ async function handleApi(req, res, url) {
       db.notify.watch.robotRem = L.filter((r) => !(r.user === user.username && r.id === id)); persist('notify').catch(() => {});
       return sendJson(res, 200, { ok: true });
     }
-  }
-  // 🗣 v3.125.956 — robot voice: Azure Neural / ElevenLabs (keys only in Render env)
-  if (p === '/api/tts/status' && method === 'GET') {
-    if (!user) throw new HttpError(401, 'Login required');
-    return sendJson(res, 200, { ok: true, ...ttsSvc.status() }, { 'Cache-Control': 'no-store' });
-  }
-  if (p === '/api/tts' && method === 'POST') {
-    if (!user) throw new HttpError(401, 'Login required');
-    const b = await readBody(req);
-    const now = Date.now(), lim = ttsRate.get(user.username) || { t: now, n: 0 };
-    if (now - lim.t > 60e3) { lim.t = now; lim.n = 0; }
-    if (++lim.n > 40) throw new HttpError(429, 'Too many voice requests — wait a minute');
-    ttsRate.set(user.username, lim);
-    let out;
-    try { out = await ttsSvc.speak({ engine: b.engine, voice: b.voice, text: b.text, rate: b.rate, pitch: b.pitch, vol: b.vol, style: b.style }); } catch (err) { throw new HttpError(err.code === 'nokey' ? 412 : 502, String((err && err.message) || err).slice(0, 200)); }
-    res.writeHead(200, { 'Content-Type': out.type, 'Content-Length': out.buf.length, 'Cache-Control': 'private, max-age=86400', 'X-TTS-Cached': out.cached ? '1' : '0' });
-    return res.end(out.buf);
   }
   if (p === '/api/robot/brain' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);
