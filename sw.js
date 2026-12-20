@@ -1,7 +1,7 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313457';
+const CACHE_NAME = 'apnapayment-v313458';
 // v3.125.876 — every background job gets a time limit: one hung job (a fetch the server never answers, a push
 // subscribe that never returns) kept this worker "busy" for ever, so a NEW version waited and pages kept old files.
 const keep = (e, p, ms = 20000) => { try { e.waitUntil(Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))])); } catch { /* event already done */ } };

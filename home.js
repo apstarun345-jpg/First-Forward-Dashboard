@@ -2302,6 +2302,81 @@ FF.pages = FF.pages || {};
       const pace = ySame != null && ySame > 0 ? (() => { const pc = Math.round(((t - ySame) / ySame) * 100); return `<div class="hs-pace">GV at this time yesterday: <b>${U.fmt(ySame)}</b> → today is <b class="${pc >= 0 ? 'hs-up' : 'hs-dn'}">${pc >= 0 ? '▲' : '▼'} ${Math.abs(pc)}%</b> ${pc >= 0 ? 'ahead of' : 'behind'} yesterday's pace</div>`; })() : '';
       return `<div class="hs-vs"><div class="hs-vs-top">${top}</div><div class="hs-vs-track"><i style="width:${Math.min(100, done)}%"></i></div><div class="hs-vs-foot"><span>Today GV <b>${U.fmt(t)}</b></span><span>Yesterday full day (GV) <b>${U.fmt(y)}</b></span></div>${pace}</div>`;
     }
+    // 📊 v3.125.958 — GV today hour-wise graph: bars stacked by class (VC4 / VC20 / VC5+), count on top, yesterday line,
+    //    expected rest-of-day (dashed) + Today expected total, range and class split from the last 7 days' hourly pattern.
+    const HG_C = { vc4: '#2563eb', vc20: '#fdba74', vc5: '#c2410c' };
+    const hgH12 = (h) => (h % 12 === 0 ? 12 : h % 12);
+    const hgLab = (h) => `${hgH12(h)}-${hgH12(h + 1)}${(h + 1) % 24 < 12 ? 'am' : 'pm'}`;
+    function hgData(t, grp, tk, yk) {
+      const now = new Date(), nowH = now.getHours(), nowMin = nowH * 60 + now.getMinutes();
+      const H = Array.from({ length: 24 }, () => ({ n: 0, vc4: 0, vc20: 0, vc5: 0, rep: 0, ch: 0, y: 0, f: 0 }));
+      let timed = 0, all = 0;
+      try {
+        for (const r of (G && G.masterTodayRows ? G.masterTodayRows() : [])) {
+          all += 1; const m = lfMinutes(r.time); if (m == null) continue; timed += 1;
+          const o = H[Math.min(23, Math.floor(m / 60))]; o.n += 1;
+          if (r.group === 'VC4') o.vc4 += 1; else if (r.group === 'VC20') o.vc20 += 1; else o.vc5 += 1;
+          if (r.type === 'REPLACEMENT') o.rep += 1;
+          if (/chassis/i.test(r.vrnType || r.tagType || '')) o.ch += 1;
+        }
+      } catch { /* optional */ }
+      const days = new Map();
+      try {
+        const f8 = new Date(TODAY()); f8.setDate(f8.getDate() - 8); const k8 = dayKey(f8);
+        for (const r of (G && G.rows ? G.rows() : [])) {
+          if (!r.date) continue; const k = dayKey(r.date); if (k >= tk || k < k8) continue;
+          const m = lfMinutes(r.time); if (m == null) continue;
+          const a = days.get(k) || new Array(24).fill(0); a[Math.min(23, Math.floor(m / 60))] += Number(r.n) || 1; days.set(k, a);
+        }
+      } catch { /* optional */ }
+      const ya = days.get(yk); if (ya) ya.forEach((v, h) => { H[h].y = v; });
+      const ratios = [], prof = new Array(24).fill(0); let profN = 0;
+      days.forEach((a) => {
+        const tot = a.reduce((x, y) => x + y, 0); if (tot < 20) return;
+        let cum = 0; for (let h = 0; h < nowH; h++) cum += a[h]; cum += a[nowH] * ((nowMin % 60) / 60);
+        a.forEach((v, h) => { prof[h] += v / tot; }); profN += 1;
+        if (cum >= 3) ratios.push(tot / cum);
+      });
+      let exp = null;
+      if (t > 0 && ratios.length >= 2) {
+        ratios.sort((a, b) => a - b);
+        const q = (p) => { const i = (ratios.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return ratios[lo] + (ratios[hi] - ratios[lo]) * (i - lo); };
+        const total = Math.max(t, Math.round(t * q(0.5)));
+        const lo = Math.max(t, Math.min(total, Math.round(t * q(0.2)))), hi = Math.max(total, Math.round(t * q(0.8)));
+        const sh = t > 0 ? { vc4: (grp.VC4 || 0) / t, vc20: (grp.VC20 || 0) / t } : { vc4: 0, vc20: 0 };
+        const vc4 = Math.round(total * sh.vc4), vc20 = Math.round(total * sh.vc20);
+        exp = { total, lo, hi, vc4, vc20, vc5: Math.max(0, total - vc4 - vc20), days: ratios.length };
+        const rem = Math.max(0, total - t);
+        if (rem && profN) {
+          const w = prof.map((v, h) => (h > nowH ? v : h === nowH ? v * (1 - (nowMin % 60) / 60) : 0));
+          const ws = w.reduce((a, b) => a + b, 0);
+          if (ws > 0) w.forEach((v, h) => { if (h > nowH) H[h].f = Math.round((rem * v) / ws); });
+        }
+      }
+      return { H, nowH, exp, timed, all };
+    }
+    function hgHtml(t, grp, tk, yk) {
+      const d = hgData(t, grp, tk, yk), H = d.H;
+      const max = Math.max(5, ...H.map((o) => Math.max(o.n, o.y, o.f))) * 1.15;
+      const pc = (v) => `${Math.min(100, (v / max) * 100).toFixed(1)}%`;
+      let peak = -1; H.forEach((o, h) => { if (o.n && (peak < 0 || o.n > H[peak].n)) peak = h; });
+      const bars = H.map((o, h) => {
+        const fut = h > d.nowH, pos = h < 3 ? ' l' : h > 20 ? ' r' : '';
+        const num = o.n ? String(o.n) : (fut && o.f ? `~${o.f}` : '');
+        const top = o.n ? o.n : (fut ? o.f : 0);
+        const tip = `<span class="hg-tip${pos}"><span class="hg-tt"><b>${hgLab(h)}${h === d.nowH ? ' (now)' : ''}</b><b class="hg-tn">${fut ? `~${U.fmt(o.f)} expected` : `${U.fmt(o.n)} tags`}</b></span>${fut ? '' : `<span class="hg-tc"><span style="background:${HG_C.vc4}">VC4 <b>${o.vc4}</b></span><span style="background:${HG_C.vc20};color:#7c2d12">VC20 <b>${o.vc20}</b></span><span style="background:${HG_C.vc5}">VC5+ <b>${o.vc5}</b></span></span><span class="hg-tl">New <b>${Math.max(0, o.n - o.rep - o.ch)}</b> · Replace <b>${o.rep}</b> · Chassis <b>${o.ch}</b></span>`}<span class="hg-tl">Yesterday same hour: <b>${U.fmt(o.y)}</b></span></span>`;
+        return `<div class="hg-b${h === d.nowH ? ' now' : ''}" tabindex="0" aria-label="${esc(hgLab(h))}: ${fut ? `about ${o.f} expected` : `${o.n} tags`}">
+          ${fut && o.f ? `<i class="hg-f" style="height:${pc(o.f)}"></i>` : ''}
+          ${o.n ? `<span class="hg-s" style="height:${pc(o.n)}"><em style="flex:${o.vc5};background:${HG_C.vc5}"></em><em style="flex:${o.vc20};background:${HG_C.vc20}"></em><em style="flex:${o.vc4};background:${HG_C.vc4}"></em></span>` : ''}
+          ${o.y ? `<i class="hg-y" style="bottom:${pc(o.y)}"></i>` : ''}
+          ${num ? `<b class="hg-n${fut ? ' fut' : ''}" style="bottom:${pc(top)}">${num}</b>` : ''}${tip}</div>`;
+      }).join('');
+      const labs = H.map((o, h) => `<span class="${h === d.nowH ? 'now' : ''}">${hgLab(h)}</span>`).join('');
+      const e = d.exp;
+      const expBox = e ? `<div class="hg-exp" title="From the last ${e.days} days' hourly pattern at this time of day"><div><small>TODAY EXPECTED</small><b>${U.fmt(e.total)} <em>range ${U.fmt(e.lo)}–${U.fmt(e.hi)}</em></b></div><i></i><div class="c"><b style="color:#1d4ed8">${U.fmt(e.vc4)}</b><span style="background:${HG_C.vc4}">VC4</span></div><div class="c"><b style="color:#f97316">${U.fmt(e.vc20)}</b><span style="background:${HG_C.vc20};color:#7c2d12">VC20</span></div><div class="c"><b style="color:#9a3412">${U.fmt(e.vc5)}</b><span style="background:${HG_C.vc5}">VC5+</span></div></div><span class="hg-k"><i class="d"></i>Expected (rest of day)</span>` : '<span class="hg-k">Expected total shows once there is enough tag-time history</span>';
+      const untimed = d.all - d.timed;
+      return `<div class="hg"><div class="hg-head"><div class="hg-hl"><b class="hg-ttl">⏱ Hour-wise today</b>${expBox}</div><span class="hg-leg"><i style="background:${HG_C.vc4}"></i>VC4 <i style="background:${HG_C.vc20}"></i>VC20 <i style="background:${HG_C.vc5}"></i>VC5+ <i class="ln"></i>Yday${peak >= 0 ? ` · Peak <b>${hgLab(peak)} (${H[peak].n})</b>` : ''}${untimed > 0 ? ` · <span title="Rows without a time are not in the bars">${U.fmt(untimed)} no time</span>` : ''}</span></div><div class="hg-plot">${bars}</div><div class="hg-x">${labs}</div></div>`;
+    }
     function paintSummary() {
       const mount = U.$('#home-summary', root); if (!mount || !mount.isConnected || !ui.ready || !ui.sf) return;
       const rows = ui.sf.rows || [], tk = todayK();
@@ -2351,6 +2426,7 @@ FF.pages = FF.pages || {};
         }
       } catch { /* ff optional */ }
       const top5 = (m) => [...m.values()].filter((a) => a.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
+      let gvSnap = {}; try { gvSnap = (G && G.gvToday ? G.gvToday() : null) || {}; } catch { gvSnap = {}; }
       const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows) { if (r.key !== tk || !isGv(r)) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
       // stock cover: pichhle 14 din ki roz ki rate se
       const alerts = [];
@@ -2369,7 +2445,7 @@ FF.pages = FF.pages || {};
       const al = alerts[0];
       const alertHtml = al ? `<div class="hs-box hs-alert"><span class="hs-k">🔴 Important alert</span><b>${esc(al.label)} stock only ${U.fmt(al.qty)}</b><small>about ${al.cov.toFixed(1)} days of cover${alerts.length > 1 ? ` · ${alerts.length - 1} more low` : ''}</small></div>` : `<div class="hs-box hs-ok"><span class="hs-k">✅ Alert</span><b>Stock is fine</b><small>No class has less than 5 days of stock</small></div>`;
       mount.innerHTML = `<div class="hs-strip">
-        <div class="hs-box hs-today"><div class="hs-today-l"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags · <b class="hs-gvonly">GV only</b> <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=gv&scope=day&date=${tk}`)}" data-kpi-title="Today’s GV tags" role="button" tabindex="0" title="List of today's GV tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b>${gvVsHtml(t, y, ySameOk ? ySame : null)}${msHtml(t)}<div class="hs-split"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div>
+        <div class="hs-box hs-today hs-t2"><div class="hs-t2-h"><span class="hs-k"><span class="ff-livedot" aria-hidden="true"></span>🏷️ Today’s tags · <b class="hs-gvonly">GV only</b> <em class="ff-livetag">LIVE</em></span><b class="kpi-value ff-live-b" data-kpi="${esc(`src=gv&scope=day&date=${tk}`)}" data-kpi-title="Today’s GV tags" role="button" tabindex="0" title="List of today's GV tags" style="cursor:pointer">${flipHtml(t, 'hs')}</b></div>${hgHtml(t, grp, tk, yk)}<div class="hs-t2-b"><div class="hs-today-l">${gvVsHtml(t, y, ySameOk ? ySame : null)}${msHtml(t)}<div class="hs-split hs-split5"><div class="s1"><b>${U.fmt(grp.VC4)}</b>VC4</div><div class="s2"><b>${U.fmt(grp.VC20)}</b>VC20</div><div class="s3"><b>${U.fmt(grp['VC5+'])}</b>VC5+</div><div class="s4"><b>${U.fmt(gvSnap.replacement || 0)}</b>Replace</div><div class="s5"><b>${U.fmt(gvSnap.chassis || 0)}</b>Chassis</div></div></div><div class="hs-today-r"><div class="lf-head"><span>Live activity · last 5</span><a href="#/gvDashboard">View all →</a></div><div class="lf-list">${lfHtml()}</div></div></div></div>
         ${hsTopBox('🟩 GV · today', 'gv', top5(gvDir), top5(gvTl), `Live from GV Master · today ${esc(dLab(TODAY()))} vs yesterday ${esc(dLab(yd))} (full day)`, { v: dLab(TODAY()), p: dLab(yd) }, tot.gv)}
         ${hsTopBox('🟦 FF · yesterday', 'ff', top5(ffDir), top5(ffTl), `EIR report · ${esc(dLab(yd))} vs ${esc(dLab(y2))}`, { v: dLab(yd), p: dLab(y2) }, tot.ff)}</div>`;
       msCelebrate(mount, t);
