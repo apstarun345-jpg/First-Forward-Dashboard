@@ -4685,7 +4685,7 @@ async function buildNewIds() {
 }
 // 🆕 v3.125.953 — New IDs · Stock Mapped: StockDataa agent IDs (stock mapped by a TL) that are not in Sheet4 yet.
 const NID_SKIP = /^(not\s*assigned|na|n\/a|none|null|-|0|unassigned)$/i;
-const nidCls = (v) => { const t = String(v || '').toUpperCase().replace(/\s+/g, ''); const m = t.match(/^VC(\d+)/); return m ? `VC${m[1]}` : (t || 'OTHER'); };
+const nidCls = (v) => { const t = String(v || '').toUpperCase().replace(/\s+/g, '').replace(/\.0+$/, ''); const m = t.match(/^(?:VC|CLASS)?(\d+)/); return m ? `VC${m[1]}` : (t || 'OTHER'); };
 const nidDate = (c) => {
   if (!c || c.v === null || c.v === undefined) return '';
   const m = String(c.v).match(/^Date\((\d+),(\d+),(\d+)/); if (m) return `${m[1]}-${String(Number(m[2]) + 1).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
