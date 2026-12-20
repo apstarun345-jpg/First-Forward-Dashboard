@@ -11,7 +11,7 @@
      data is rejected and the last good table (or the Google Sheet) keeps being used.
    • The key comes only from an environment variable (GV_ASSIGNED_API_KEY, else GV_API_SECRET). Never from code. */
 
-import { rowsJsonOf, gvizBodyText } from './sheet-mirror.js';
+import { rowsJsonSteps, drain, drainAsync, withLocalGate, gvizBodyText } from './sheet-mirror.js';
 
 const HEADERS = ['VEHICLE_CLASS', 'TAG_ID', 'SERIAL_NUMBER', 'TAG_STATUS', 'AGENT_ID', 'AGENT_NAME', 'SUPERVISOR_ID', 'SUPERVISOR_NAME'];
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -262,7 +262,7 @@ function createGvTagApi(opts) {
   }
   const cmpStr = (x, y) => (x === y ? 0 : x === null ? -1 : y === null ? 1 : x < y ? -1 : 1);
 
-  function run(ast, opt) {
+  function* runSteps(ast, opt) {
     const asText = !!(opt && opt.text);
     const st = state.store, n = st.n;
     const colArr = (c) => (c < 8 ? st.cols[c] : (st.empty || (st.empty = new Array(n).fill(''))));
@@ -280,6 +280,7 @@ function createGvTagApi(opts) {
       for (const it of [...sel, ...(ast.order || []).map((o2) => o2.it)]) if (it.agg && !aggs.some((a) => aggKey(a) === aggKey(it))) aggs.push(it);
       const groups = new Map();
       for (let r = 0; r < n; r++) {
+        if ((r & 4095) === 4095) yield;
         if (w && !w(r)) continue;
         const keyVals = g.map((c) => colArr(c)[r]);
         const k = keyVals.join('\u0001');
@@ -301,22 +302,42 @@ function createGvTagApi(opts) {
       if (ast.offset) list = list.slice(ast.offset);
       if (ast.limit != null) list = list.slice(0, ast.limit);
       const cellsOf = (gr) => sel.map((it) => { const v = valOf(gr, it); return v === null ? null : { v }; });
-      if (asText) return { cols: colsOut, rowsJson: rowsJsonOf(list.length, (i) => cellsOf(list[i])), parsedNumHeaders: 1 };
+      if (asText) return { cols: colsOut, rowsJson: yield* rowsJsonSteps(list.length, (i) => cellsOf(list[i])), parsedNumHeaders: 1 };
       rows = list.map((gr) => ({ c: cellsOf(gr) }));
     } else {
       let idx = [];
-      for (let r = 0; r < n; r++) if (!w || w(r)) idx.push(r);
+      for (let r = 0; r < n; r++) { if ((r & 8191) === 8191) yield; if (!w || w(r)) idx.push(r); }
       if (ast.order) idx.sort((a, b) => { for (const o2 of ast.order) { const d = cmpStr(plain(o2.it, a), plain(o2.it, b)); if (d) return o2.desc ? -d : d; } return a - b; });
       if (ast.offset) idx = idx.slice(ast.offset);
       if (ast.limit != null) idx = idx.slice(0, ast.limit);
-      if (asText) return { cols: colsOut, rowsJson: rowsJsonOf(idx.length, (i) => sel.map((it) => cell(plain(it, idx[i])))), parsedNumHeaders: 1 };
+      if (asText) return { cols: colsOut, rowsJson: yield* rowsJsonSteps(idx.length, (i) => sel.map((it) => cell(plain(it, idx[i])))), parsedNumHeaders: 1 };
       rows = idx.map((r) => ({ c: sel.map((it) => cell(plain(it, r))) }));
     }
     return { cols: colsOut, rows, parsedNumHeaders: 1 };
   }
+  const run = (ast, opt) => drain(runSteps(ast, opt));
 
   /** Answer a Google gviz URL for the Tag Assignment tab from the API table, or null (→ Google). */
-  function answer(url) {
+  function answer(url) { const m = matchUrl(url); if (!m) return null; return finish(m, () => run(m.ast, { text: true })); }
+  /** 20 Dec — same answer, worked out in short slices so other requests are served in between (no long freeze). */
+  async function answerAsync(url) {
+    const m = matchUrl(url); if (!m) return null;
+    let table, hash = '';
+    try { table = await withLocalGate(() => { hash = state.store.hash; return drainAsync(runSteps(m.ast, { text: true })); }); }
+    catch (err) { return fail(err, m.tq); }
+    state.served++;
+    return { status: 200, body: gvizBodyText(hash, table), local: true };
+  }
+  function fail(err, tq) {
+    state.fallbacks++; state.lastFallback = `${err.message} · ${tq.slice(0, 120)}`;
+    if (!(err instanceof Unsupported)) console.warn('📦 GV stock API query → Google:', err.message);
+    return null;
+  }
+  function finish(m, work) {
+    try { const table = work(); state.served++; return { status: 200, body: gvizBodyText(state.store.hash, table), local: true }; }
+    catch (err) { return fail(err, m.tq); }
+  }
+  function matchUrl(url) {
     if (!active()) return null;
     let u; try { u = new URL(url); } catch { return null; }
     const tgt = typeof o.target === 'function' ? o.target() : null;
@@ -331,15 +352,8 @@ function createGvTagApi(opts) {
     try {
       if (range && !/^A1(:[A-Z]{1,3}\d*)?$/i.test(range)) throw new Unsupported(`range ${range}`);
       if (hdr != null && hdr !== '' && hdr !== '1') throw new Unsupported(`headers ${hdr}`);
-      const table = run(parse(tq), { text: true });   // 17 Dec — rows written as text, no row objects (see sheet-mirror.js rowsJsonOf)
-      state.served++;
-      const body = gvizBodyText(state.store.hash, table);
-      return { status: 200, body, local: true };
-    } catch (err) {
-      state.fallbacks++; state.lastFallback = `${err.message} · ${tq.slice(0, 120)}`;
-      if (!(err instanceof Unsupported)) console.warn('📦 GV stock API query → Google:', err.message);
-      return null;
-    }
+      return { tq, ast: parse(tq) };   // rows are written as text, no row objects (see sheet-mirror.js rowsJsonOf)
+    } catch (err) { return fail(err, tq); }
   }
 
   function status() {
@@ -351,7 +365,7 @@ function createGvTagApi(opts) {
   }
   const signature = () => (active() ? [String(state.store.n), state.store.hash] : null);
 
-  return { refresh, tick, due, answer, active, status, signature, _parse: parse, _run: run, _state: state };
+  return { refresh, tick, due, answer, answerAsync, active, status, signature, _parse: parse, _run: run, _runAsync: (ast, opt) => drainAsync(runSteps(ast, opt)), _state: state };
 }
 
 export { createGvTagApi };

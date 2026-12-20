@@ -8,7 +8,7 @@
 import { startWatchdog } from './watchdog.js';
 import { startFront } from './front.js';
 import http from 'node:http';
-import { buildTagSnapshot } from './tag-snapshot-builder.js';
+import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
@@ -2373,9 +2373,10 @@ function upstreamUrl(params) {
 }
 async function fetchUpstream(url, opts) {
   // 📦 v3.125.706 — Tag Assignment (GV stock) queries come from the live API table, not Google (null → Google as before)
-  try { const loc = gvTagApi.answer(url); if (loc) return loc; } catch { /* Google below */ }
+  try { const loc = typeof gvTagApi.answerAsync === 'function' ? await gvTagApi.answerAsync(url) : gvTagApi.answer(url); if (loc) return loc; } catch { /* Google below */ }
   // ⚡ v3.125.711 — FF EIR / StockDataa: proven query shapes come from the server copy (instant)
-  try { for (const m of ffMirrors()) { const loc = m.answer(url); if (loc) return loc; } } catch { /* Google below */ }
+  // 20 Dec — answered in short slices (answerAsync), so a big copy answer no longer freezes every other request for ~10 s
+  try { for (const m of ffMirrors()) { const loc = typeof m.answerAsync === 'function' ? await m.answerAsync(url) : m.answer(url); if (loc) return loc; } } catch { /* Google below */ }
   try {
     const out = await fetchUpstreamGoogle(url, opts);
     if (out && (out.rateLimited || out.status >= 500)) { for (const m of ffMirrors()) { const loc = m.rescue(url); if (loc) return loc; } }
@@ -4328,7 +4329,9 @@ function buildTagSnapshotIsolated(settings, read) {
         // Reading an answer in the sync thread costs about 5x its text, all at once. Stop before it, not after, when
         // that would not fit under the stop line (a long parse can't be stopped half way).
         const need = reply.body ? Math.round((String(reply.body).length * TAG_SYNC_READ_FACTOR) / 1048576) : 0, now = rssMB();
-        if (need && now + need > TAG_SYNC_KILL_RSS_MB) { console.warn(`🧱 tag agents sync stopped: a ${need} MB read would not fit (server ${now} MB)`); finish(new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`)); return; }
+        // 20 Dec — too big to read whole: the thread reads that query again in pages (tag-snapshot-builder.js readPaged)
+        if (need && now + need > TAG_SYNC_KILL_RSS_MB && tagSyncCanShrink(new URLSearchParams(m.params).get('tq'))) { reply = { type: 'body', id: m.id, error: `page: ${need} MB answer` }; console.log(`🧱 tag agents sync: a ${need} MB answer is read in pages (server ${now} MB)`); }
+        else if (need && now + need > TAG_SYNC_KILL_RSS_MB) { console.warn(`🧱 tag agents sync stopped: a ${need} MB read would not fit (server ${now} MB)`); finish(new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`)); return; }
         if (!settled) { try { w.postMessage(reply); } catch { /* worker gone */ } }
       } else if (m.type === 'done') finish(null, m.snap);
       else if (m.type === 'error') finish(new Error(m.error));
@@ -4380,6 +4383,8 @@ function syncTagAgents(manual = false) {
       // 17 Dec — a read that would not fit under the sync's stop line is not even fetched (its size is known from last time).
       if (!(hit && hit.at >= (manual ? started : nightlyWindow()))) {
         const need = Math.round(((gvizSeenBytes.get(url) || 0) * TAG_SYNC_READ_FACTOR) / 1048576), now = rssMB();
+        // 20 Dec — a big answer is read in pages instead (known size > 20 MB to read): no Google read of the whole thing
+        if (need > 20 && tagSyncPageable(params.get('tq'))) throw new Error(`page: ${need} MB answer`);
         if (need > 20 && now + need > TAG_SYNC_KILL_RSS_MB) throw new Error(`Server memory too high for the sync right now (${now} MB) — sync stopped, previous snapshot kept`);
       }
       // A query already read during this night's server warm-up need not hit Google again.
@@ -9817,9 +9822,14 @@ async function eirRawFetchSpan(a, b, cfg) {
     if (!r) throw lastErr || new Error('No EIR rows came');
     const byDay = new Map();
     for (let d = a; d <= b; d = addDayKey(d, 1)) byDay.set(d, []);
-    for (const row of r.rows || []) {
+    // 20 Dec — up to 60k rows and a gzip per day ran in one go (8–12 s frozen server after each start and each new EIR data):
+    //    now the rows are sorted into days in slices and each day is zipped off the main thread.
+    const list = r.rows || [];
+    for (let i = 0; i < list.length; i++) {
+      if (i && i % 5000 === 0) await new Promise((res) => setImmediate(res));
+      const row = list[i];
       const raw = (row.c || []).map((c) => (c ? (c.f != null ? { v: c.v, f: c.f } : { v: c.v }) : null));
-      const cells = idx.map((i) => raw[i] || null);
+      const cells = idx.map((j) => raw[j] || null);
       const k = gvizCellDayKey(cells[0]);
       if (byDay.has(k)) byDay.get(k).push(cells);
     }
@@ -9830,8 +9840,9 @@ async function eirRawFetchSpan(a, b, cfg) {
       EIR_RAW_META.set(day, { colSig: ent.colSig, sig, at });
       EIR_RAW_MEM.set(day, ent); if (EIR_RAW_MEM.size > EIR_RAW_MEM_MAX) EIR_RAW_MEM.delete(EIR_RAW_MEM.keys().next().value);
       if (day < today) {
-        try { writeFileSync(path.join(EIR_RAW_DIR, `${day}.json.gz`), zlib.gzipSync(Buffer.from(JSON.stringify(ent)))); } catch { /* disk optional */ }
+        try { await fs.writeFile(path.join(EIR_RAW_DIR, `${day}.json.gz`), await gzipAsync(Buffer.from(JSON.stringify(ent)))); } catch { /* disk optional */ }
       }
+      await new Promise((res) => setImmediate(res));
     }
     return byDay;
   })().finally(() => EIR_RAW_INFLIGHT.delete(key));
@@ -9844,7 +9855,8 @@ async function eirRawRows(from, to, opts = {}) {
   const out = new Map(); const missing = [];
   let nRead = 0;
   for (let d = from; d <= to; d = addDayKey(d, 1)) {
-    if (opts.noCollect) { if (eirRawHas(d, cfg)) out.set(d, null); else missing.push(d); continue; }
+    // 20 Dec — after a start every day file is unzipped once here to learn its version: give the server back between days
+    if (opts.noCollect) { const cold = !EIR_RAW_META.has(d); if (eirRawHas(d, cfg)) out.set(d, null); else missing.push(d); if (cold) await new Promise((r) => setImmediate(r)); continue; }
     if (++nRead % 4 === 0) await new Promise((r) => setImmediate(r));   // v3.125.668 — let other requests run (the loop used to block the server for 10-40 s)
     const ent = eirRawRead(d, cfg); if (ent) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); else missing.push(d);
   }
