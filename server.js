@@ -223,7 +223,7 @@ export const PAGE_PERMISSIONS = [
   { key: 'barcodeChecker', label: 'Management · Barcode Checker (range / multiple barcodes)', group: 'Management' },
   { key: 'complaints', label: 'Management · Agents Complaints Summary (bank POS complaint mails → status table)', group: 'Management' },
   { key: 'tagInHand', label: 'Management · Tag In Hand (bank mail attachments → month table · GV lookup · bulk mail)', group: 'Management' },
-  { key: 'newIds', label: 'Management · New IDs (in EIR but not in Agent master Sheet4)', group: 'Management' },
+  { key: 'newIds', label: 'Management · New IDs (stock mapped in StockDataa, not in Agent master Sheet4)', group: 'Management' },
   { key: 'bulkTagStatus', label: 'Management · Bulk Tag Status (VRN / Tag ID / Barcode → GV / FF / stock lookup)', group: 'Management' },
   { key: 'targets', label: 'Targets · agent-wise monthly targets', group: 'Pages' },
   { key: 'dashboard', label: 'First Forward · Dashboard', group: 'First Forward' },
@@ -4648,9 +4648,13 @@ async function buildNewIds() {
   const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), aid: colLetter(e.assistId, 'M'), aleg: colLetter(e.assistLegacyId, 'N'), aname: colLetter(e.assistName, 'O'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A') };
   const sel = [L.id, L.leg, L.name, L.aid, L.aleg, L.aname];
   const eirQ = new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: eirSheet, tq: `select ${sel.join(', ')}, year(${L.date}), month(${L.date}), count(${L.tag}) where ${L.date} is not null and ${L.id} is not null group by ${sel.join(', ')}, year(${L.date}), month(${L.date}) limit 40000` });
-  const [reg, eir] = await Promise.all([
+  const st = s.stock || {}, stockSheet = s.stockSheet || 'StockDataa';
+  const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C'), at: colLetter(st.agentAllocatedAt, 'J') };
+  const stockQ = (withDate) => new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: stockSheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}, count(${SL.tag})${withDate ? `, min(${SL.at})` : ''} where ${SL.tag} is not null and ${SL.aid} is not null group by ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls} limit 40000` });
+  const [reg, eir, stock] = await Promise.all([
     loadRegistryFull(true).catch((err) => { throw new Error(`Agent master sheet: ${ledgerErrText({ label: ar.label || 'Sheet4' }, err)}`); }),
-    gvizPageServer(eirQ, eirSheet)
+    gvizPageServer(eirQ, eirSheet),
+    gvizPageServer(stockQ(true), stockSheet).catch(() => gvizPageServer(stockQ(false), stockSheet)).catch((err) => ({ rows: [], err: String((err && err.message) || err).slice(0, 160) }))
   ]);
   const regIds = new Set(), regLegacy = new Set();
   for (const r of reg) { const a = idNorm(r.newId); if (a) regIds.add(a); const b = idNorm(r.id); if (b) { regLegacy.add(b); regIds.add(b); } }
@@ -4676,7 +4680,56 @@ async function buildNewIds() {
   const months = [...new Set(rows.flatMap((r) => Object.keys(r.months)))].sort();
   const curYm = months[months.length - 1] || '';
   const summary = { count: rows.length, tags: rows.reduce((t, r) => t + r.total, 0), activeThisMonth: rows.filter((r) => r.months[curYm]).length, newThisMonth: rows.filter((r) => r.firstYm === curYm).length, curYm };
-  return { at: new Date().toISOString(), registryCount: reg.length, eirAgents: new Set(eir.rows.map((r) => idCellText(r, 0))).size, months, rows, summary };
+  const stockMapped = newIdsStockMapped(stock, regIds, masterIds, byId);
+  return { at: new Date().toISOString(), registryCount: reg.length, eirAgents: new Set(eir.rows.map((r) => idCellText(r, 0))).size, months, rows, summary, stockMapped };
+}
+// 🆕 v3.125.953 — New IDs · Stock Mapped: StockDataa agent IDs (stock mapped by a TL) that are not in Sheet4 yet.
+const NID_SKIP = /^(not\s*assigned|na|n\/a|none|null|-|0|unassigned)$/i;
+const nidCls = (v) => { const t = String(v || '').toUpperCase().replace(/\s+/g, ''); const m = t.match(/^VC(\d+)/); return m ? `VC${m[1]}` : (t || 'OTHER'); };
+const nidDate = (c) => {
+  if (!c || c.v === null || c.v === undefined) return '';
+  const m = String(c.v).match(/^Date\((\d+),(\d+),(\d+)/); if (m) return `${m[1]}-${String(Number(m[2]) + 1).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+  const t = String(c.f || c.v); const d = t.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (d) return `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`;
+  const i = t.match(/^(\d{4})-(\d{2})-(\d{2})/); return i ? `${i[1]}-${i[2]}-${i[3]}` : '';
+};
+function newIdsStockMapped(stock, regIds, masterIds, issued) {
+  const today = dateKeyNow();
+  if (!db.notify || typeof db.notify !== 'object') db.notify = { items: [], watch: {} };
+  const seen = db.notify.newIdSeen && typeof db.notify.newIdSeen === 'object' ? db.notify.newIdSeen : (db.notify.newIdSeen = {});
+  const firstRun = !Object.keys(seen).length;
+  const by = new Map();
+  for (const r of (stock && stock.rows) || []) {
+    const id = idCellText(r, 0), nid = idNorm(id);
+    if (!nid || NID_SKIP.test(id) || regIds.has(nid) || masterIds.has(nid)) continue;
+    const n = Number(r.c && r.c[4] && r.c[4].v) || 0; if (!n) continue;
+    let a = by.get(nid);
+    if (!a) { a = { id, name: '', tl: '', cls: {}, total: 0, allocAt: '', _nameN: 0 }; by.set(nid, a); }
+    const cls = nidCls(idCellText(r, 3)); a.cls[cls] = (a.cls[cls] || 0) + n; a.total += n;
+    const nm = idCellText(r, 1); if (nm && n >= a._nameN) { a.name = nm; a._nameN = n; a.tl = idCellText(r, 2) || a.tl; }
+    const d = nidDate(r.c && r.c[5]); if (d && (!a.allocAt || d < a.allocAt)) a.allocAt = d;
+  }
+  const issuedBy = new Map([...issued.values()].map((x) => [idNorm(x.id), x]));
+  const fresh = [];
+  const rows = [...by.entries()].map(([nid, a]) => {
+    if (!seen[nid]) { seen[nid] = today; if (!firstRun) fresh.push(a); }
+    const iss = issuedBy.get(nid);
+    const first = a.allocAt && a.allocAt < seen[nid] ? a.allocAt : seen[nid];
+    const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(first)) / 86400e3));
+    delete a._nameN;
+    return { ...a, firstSeen: first, days, issued: iss ? iss.total : 0 };
+  });
+  for (const k of Object.keys(seen)) if (!by.has(k)) delete seen[k];
+  try { persist('notify').catch(() => {}); } catch { /* optional */ }
+  rows.sort((x, y) => (y.issued ? 0 : 1) - (x.issued ? 0 : 1) || y.days - x.days || y.total - x.total);
+  const cls = {}; rows.forEach((r) => Object.entries(r.cls).forEach(([c, n]) => { cls[c] = (cls[c] || 0) + n; }));
+  const tls = {}; rows.forEach((r) => { const t = r.tl || '—'; (tls[t] = tls[t] || { tl: t, ids: 0, tags: 0 }); tls[t].ids++; tls[t].tags += r.total; });
+  const summary = { ids: rows.length, tags: rows.reduce((t, r) => t + r.total, 0), noIssue: rows.filter((r) => !r.issued).length, issuing: rows.filter((r) => r.issued).length, today: rows.filter((r) => r.firstSeen === today).length, oldest: rows.filter((r) => !r.issued).reduce((m, r) => Math.max(m, r.days), 0), cls, top: rows.filter((r) => !r.issued).slice(0, 3).map((r) => ({ id: r.id, name: r.name, tl: r.tl, total: r.total, days: r.days })) };
+  if (fresh.length && typeof robotBrain !== 'undefined') {
+    try {
+      for (const a of fresh.slice(0, 5)) robotBrain.queue.unshift({ prio: true, key: `srv:newid-stock:${idNorm(a.id)}`, title: '🆕 New ID with stock', body: `${a.name || a.id} (${a.tl || '—'}) got ${a.total} tags (${Object.entries(a.cls).map(([c, n]) => `${c} ${n}`).join(' · ')}) — not in Agent Details (Sheet4) yet.`, link: '#/newIds' });
+    } catch { /* optional */ }
+  }
+  return { rows, summary, tls: Object.values(tls).sort((x, y) => y.tags - x.tags), err: (stock && stock.err) || '' };
 }
 // 🔎 Agent master search: Sheet4 se Agent ID / Name / TL ID / TL Name (multiple IDs ya naam ek saath)
 const regFullState = { at: 0, key: '', rows: null, promise: null };
@@ -6311,6 +6364,8 @@ function chassisTick() {
 }
 setTimeout(() => { chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure boot import:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 4 * 60e3).unref();
 setInterval(chassisTick, 5 * 60e3).unref();
+// 🆕 v3.125.953 — New IDs · Stock Mapped: check StockDataa vs Sheet4 every 30 min (robot alert on a new ID with stock).
+setTimeout(() => { newIdsData(false).catch(() => {}); setInterval(() => { newIdsData(true).catch(() => {}); }, 30 * 60e3).unref(); }, 8 * 60e3).unref();
 // 📧 Complaints mail alerts: nayi complaint / bank deduction turant, pending ka reminder har N ghante — rule (TL / agent / all) ke hisaab se.
 
 const complaintFilesMemo = new Map();   // threadId → { at, files } (ek complaint ki attachments kai rules ke liye dobara Gmail se nahi)
@@ -11724,7 +11779,7 @@ async function handleApi(req, res, url) {
     let timer; const wait = new Promise((r) => { timer = setTimeout(() => r(null), 40000); });
     let data; try { data = await Promise.race([newIdsData(fresh), wait]); } catch (err) { throw new HttpError(502, `New IDs did not load: ${String((err && err.message) || err).slice(0, 200)}`); } finally { clearTimeout(timer); }
     if (!data) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 3000 });
-    if (url.searchParams.get('summary') === '1') return sendJson(res, 200, { ok: true, summary: data.summary, at: data.at }, { 'Cache-Control': 'no-store' });
+    if (url.searchParams.get('summary') === '1') return sendJson(res, 200, { ok: true, summary: data.summary, stock: data.stockMapped ? data.stockMapped.summary : null, at: data.at }, { 'Cache-Control': 'no-store' });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...data }), { 'Cache-Control': 'no-store' });
   }
   // 🔗 Agent ID aliases (Sheet4): New ID (A) · Agent ID (B) · Assistant ID (M) → site search me kisi bhi ID se wahi agent khule.

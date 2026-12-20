@@ -25,3 +25,17 @@
 .nid-s-grey { background: #e2e8f0; color: #334155; } .nid-s-bad { background: #fee2e2; color: #991b1b; }
 .nid-up { color: #047857; } .nid-down { color: #b91c1c; }
 .nid-miss td { background: #fffafa; }
+/* 🆕 v3.125.953 — New IDs · Stock Mapped */
+.nid-info { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 14px; padding: 10px 14px; font-size: 13px; color: #7c2d12; margin-bottom: 4px; }
+.nid-badge { display: inline-block; background: #fbbf24; color: #0f172a; border-radius: 999px; padding: 0 7px; margin-left: 4px; font-size: 12px; }
+.nid-cls { display: inline-block; color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin: 1px 2px 1px 0; white-space: nowrap; }
+.nid-f { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; cursor: pointer; min-height: 32px; }
+.nid-f.on { background: #0f172a; color: #fff; border-color: #0f172a; }
+.nid-f-no:not(.on) { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.nid-f-yes:not(.on) { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.nid-sm { min-width: 1040px; } .nid-sm td { white-space: nowrap; }
+.nid-today { color: #1d4ed8; } .nid-late { color: #b91c1c; font-weight: 700; }
+.nid-prof { font-size: 12px; font-weight: 700; color: #1d4ed8; }
+.nid-tot td { background: #f1f5f9; }
+.nid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.nid-tlrow { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid #f1f5f9; }

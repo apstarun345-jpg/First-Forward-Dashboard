@@ -1,28 +1,33 @@
-/* 🆕 New IDs — EIR me issuance karne wale agents jinki ID Agent master (Sheet4 col A) me nahi hai.
-   Name · ID · Assistant ID · month-wise issuance count. Excel me export karo → naye agent Sheet4 me daalo →
-   refresh karte hi wo list se hat jate hain. Source: GET /api/new-ids (server EIR − Sheet4). */
+/* 🆕 New IDs · Stock Mapped — StockDataa agent IDs (stock mapped by a TL) that are not in Agent master (Sheet4) yet.
+   Class-wise stock, total, first seen, issued yet. Source: GET /api/new-ids → stockMapped (server StockDataa − Sheet4). */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {
   'use strict';
   const U = FF.util, esc = U.esc;
-  const state = { data: null, q: '', sort: 'last', busy: false, tab: 'new', sq: '', sres: null, sbusy: false, serr: '' };
-  const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const ymLabel = (ym) => { const [y, m] = String(ym).split('-'); return `${MN[Number(m) - 1] || m} ${String(y).slice(2)}`; };
+  const state = { data: null, q: '', sort: 'last', f: 'all', busy: false, tab: 'new', sq: '', sres: null, sbusy: false, serr: '' };
 
+  // 🆕 v3.125.953 — New IDs · Stock Mapped (replaces the old EIR-only list): agent IDs that have stock in StockDataa
+  //    but are not in Agent Details (Sheet4) yet — new IDs a TL created and mapped stock to, before their first issuance.
+  const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#b45309', VC7: '#475569', VC12: '#dc2626', VC15: '#0e7490', VC16: '#7c2d12', VC20: '#1e3a8a' };
+  const clsOrder = (c) => { const m = String(c).match(/\d+/); return m ? Number(m[0]) : 999; };
+  const dmy = (k) => { const m = String(k || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : '—'; };
+  function sm() { return (state.data && state.data.stockMapped) || { rows: [], summary: {}, tls: [] }; }
   function visible() {
-    const d = state.data; if (!d) return [];
     const q = state.q.trim().toLowerCase();
-    let rows = d.rows.filter((r) => !q || [r.name, r.id, r.legacyId, r.assistId, r.assistName].some((v) => String(v || '').toLowerCase().includes(q)));
+    let rows = sm().rows.filter((r) => (!q || [r.name, r.id, r.tl].some((v) => String(v || '').toLowerCase().includes(q))) && (state.f === 'all' || (state.f === 'no' ? !r.issued : r.issued)));
     if (state.sort === 'total') rows = rows.slice().sort((a, b) => b.total - a.total);
     else if (state.sort === 'name') rows = rows.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    else if (state.sort === 'new') rows = rows.slice().sort((a, b) => a.days - b.days);
     return rows;
   }
+  const clsList = (o) => Object.entries(o || {}).sort((a, b) => clsOrder(a[0]) - clsOrder(b[0]));
   function exportXlsx() {
-    const d = state.data, rows = visible(); if (!d) return;
-    const header = ['Agent Name', 'Agent ID', 'Legacy ID', 'Assistant ID', 'Assistant Name', ...d.months.map(ymLabel), 'Total'];
-    const body = rows.map((r) => [r.name, r.id, r.legacyId, r.assistId, r.assistName, ...d.months.map((m) => r.months[m] || 0), r.total]);
-    FF.xlsx.download(`new-agent-ids-${U.stamp()}.xlsx`, [{ name: 'New IDs', header, rows: body }]);
+    const rows = visible(); if (!state.data) return;
+    const all = [...new Set(sm().rows.flatMap((r) => Object.keys(r.cls)))].sort((a, b) => clsOrder(a) - clsOrder(b));
+    const header = ['Agent ID', 'Agent Name', 'TL (stock sheet)', ...all, 'Total', 'First seen', 'Days', 'Issued tags', 'Status'];
+    const body = rows.map((r) => [r.id, r.name, r.tl, ...all.map((c) => r.cls[c] || 0), r.total, dmy(r.firstSeen), r.days, r.issued, r.issued ? 'Issuing · add to Sheet4' : 'Not in Sheet4']);
+    FF.xlsx.download(`new-ids-stock-mapped-${U.stamp()}.xlsx`, [{ name: 'New IDs Stock Mapped', header, rows: body }]);
   }
   // ===================================================================================================
   // 🆕 v3.125.879 — Sheet4 search: every match now carries issuance (month before last · last month ·
@@ -194,35 +199,46 @@ FF.pages = FF.pages || {};
   function paint() {
     const root = state.root; if (!root) return;
     const mount = root.querySelector('[data-nid-body]'); if (!mount) return;
-    const tabs = `<div class="seg" style="margin-bottom:12px"><button type="button" class="seg-btn${state.tab === 'new' ? ' on' : ''}" data-nid-tab="new">🆕 New IDs</button><button type="button" class="seg-btn${state.tab === 'search' ? ' on' : ''}" data-nid-tab="search">🔎 Sheet4 search</button></div>`;
+    const tabs = `<div class="seg" style="margin-bottom:12px"><button type="button" class="seg-btn${state.tab === 'new' ? ' on' : ''}" data-nid-tab="new">🆕 New IDs · Stock Mapped${sm().summary.ids ? ` <b class="nid-badge">${U.fmt(sm().summary.ids)}</b>` : ''}</button><button type="button" class="seg-btn${state.tab === 'search' ? ' on' : ''}" data-nid-tab="search">🔎 Sheet4 search</button></div>`;
     if (state.tab === 'search') { mount.innerHTML = tabs + searchHtml(); return; }
     paintNew(mount, tabs);
   }
   function paintNew(mount, tabs) {
     const d = state.data;
-    if (!d) { mount.innerHTML = tabs + `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : '⏳ Matching EIR and Sheet4… (first time 10-30 sec)'}</div></div>`; return; }
-    const rows = visible(), s = d.summary || {};
-    const months = d.months.slice(-6);
+    if (!d) { mount.innerHTML = tabs + `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : '⏳ Matching StockDataa and Sheet4… (first time 10-30 sec)'}</div></div>`; return; }
+    const M = sm(), s = M.summary || {}, rows = visible();
+    const chip = (c, n) => `<span class="nid-cls" style="background:${CLS_C[c] || '#334155'}">${esc(c)} ${U.fmt(n)}</span>`;
+    const tlTop = (M.tls || []).slice(0, 3).map((t) => `${esc(t.tl)} ${t.ids}`).join(' · ');
     mount.innerHTML = tabs + `
-      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.count)}</div><div style="font-size:13px;color:#475569;margin-top:2px">🆕 New agents (Sheet4 me nahi)</div></div>
-        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.tags)}</div><div style="font-size:13px;color:#475569;margin-top:2px">Total tags issued</div></div>
-        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.activeThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">This month active${s.curYm ? ` (${esc(ymLabel(s.curYm))})` : ''}</div></div>
-        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.newThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">This month pehli baar</div></div>
+      <div class="nid-info"><b>What this shows:</b> agent IDs that already have stock in <b>StockDataa</b> but are <b>not in Agent Details (Sheet4)</b> yet — new IDs a TL created and mapped stock to, before their first issuance. Checked every 30 min.</div>
+      ${M.err ? `<p class="dim small">⚠️ StockDataa did not load: ${esc(M.err)}</p>` : ''}
+      <div class="nid-cards">
+        <div class="nid-card nid-c-orange"><span>🆕 New IDs with stock</span><b>${U.fmt(s.ids || 0)}</b><small>${s.today ? `+${U.fmt(s.today)} today` : 'none new today'}</small></div>
+        <div class="nid-card nid-c-blue"><span>Stock on them</span><b>${U.fmt(s.tags || 0)}</b><small>tags · ${clsList(s.cls).map(([c, n]) => `${esc(c)} ${U.fmt(n)}`).join(' · ') || '—'}</small></div>
+        <div class="nid-card"><span>Under TLs</span><b>${U.fmt((M.tls || []).length)}</b><small>${tlTop || '—'}</small></div>
+        <div class="nid-card nid-c-red"><span>Waiting longest</span><b>${U.fmt(s.oldest || 0)} <em>days</em></b><small>stock mapped, no issuance yet</small></div>
       </div>
-      <div class="card"><div class="card-body">
-        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-          <input class="input" data-nid-q placeholder="Search name / ID / assistant" value="${esc(state.q)}" style="max-width:260px">
-          <select class="input" data-nid-sort style="max-width:190px"><option value="last"${state.sort === 'last' ? ' selected' : ''}>Latest active first</option><option value="total"${state.sort === 'total' ? ' selected' : ''}>Highest issuance first</option><option value="name"${state.sort === 'name' ? ' selected' : ''}>Name A→Z</option></select>
-          <button class="btn primary" data-nid-xlsx>⬇️ Excel</button>
-          <button class="btn" data-nid-refresh>🔄 Refresh</button>
-          <span class="dim small">${U.fmt(rows.length)} agents · Sheet4 me ${U.fmt(d.registryCount)} IDs · ${esc(new Date(d.at).toLocaleTimeString('en-IN'))}</span>
+      <div class="card nid-s4t">
+        <div class="nid-s4-head" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+          <b style="font-size:15px">🆕 New IDs · Stock Mapped <span class="dim small" style="font-weight:500">· FF StockDataa vs Sheet4</span></b>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <input class="input" data-nid-q placeholder="Agent ID / name / TL" value="${esc(state.q)}" style="max-width:220px" aria-label="Search">
+            <button type="button" class="nid-f${state.f === 'all' ? ' on' : ''}" data-nid-f="all">All ${U.fmt(s.ids || 0)}</button>
+            <button type="button" class="nid-f nid-f-no${state.f === 'no' ? ' on' : ''}" data-nid-f="no">No issuance ${U.fmt(s.noIssue || 0)}</button>
+            <button type="button" class="nid-f nid-f-yes${state.f === 'yes' ? ' on' : ''}" data-nid-f="yes">Started issuing ${U.fmt(s.issuing || 0)}</button>
+            <select class="input" data-nid-sort style="max-width:170px" aria-label="Sort"><option value="last"${state.sort === 'last' ? ' selected' : ''}>Waiting longest</option><option value="new"${state.sort === 'new' ? ' selected' : ''}>Newest first</option><option value="total"${state.sort === 'total' ? ' selected' : ''}>Most stock</option><option value="name"${state.sort === 'name' ? ' selected' : ''}>Name A→Z</option></select>
+            <button class="btn" data-nid-xlsx>⬇️ Excel</button><button class="btn" data-nid-refresh>🔄 Refresh</button>
+          </div>
         </div>
-        <div class="table-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Agent name</th><th>Agent ID</th><th>Assistant ID</th><th>Assistant</th>${months.map((m) => `<th class="num">${esc(ymLabel(m))}</th>`).join('')}<th class="num">Total</th></tr></thead>
-        <tbody>${rows.slice(0, 500).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '—')}</td><td class="mono">${esc(r.id)}</td><td class="mono">${esc(r.assistId || '—')}</td><td>${esc(r.assistName || '—')}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '·'}</td>`).join('')}<td class="num"><b>${U.fmt(r.total)}</b></td></tr>`).join('') || `<tr><td colspan="${6 + months.length}" class="dim">🎉 No new ID — all are in Sheet4.</td></tr>`}</tbody></table></div>
-        ${rows.length > 500 ? `<p class="dim small">Showing the first 500 — the rest in Excel.</p>` : ''}
-        <p class="dim small">Months: the last 6 in the table, the full month-wise in Excel. As soon as an entry is made in Sheet4 the ID leaves the list (🔄 Refresh).</p>
-      </div></div>`;
+        <div class="table-wrap"><table class="tbl nid-tbl nid-sm"><thead><tr><th>#</th><th>Agent ID</th><th>Agent Name</th><th>TL (stock sheet)</th><th>Class-wise stock</th><th class="num">Total</th><th>First seen</th><th class="num">Issued yet?</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows.slice(0, 500).map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.id)}</td><td><b>${esc(r.name || '—')}</b></td><td>${esc(r.tl || '—')}</td><td>${clsList(r.cls).map(([c, n]) => chip(c, n)).join(' ')}</td><td class="num"><b>${U.fmt(r.total)}</b></td><td>${esc(dmy(r.firstSeen))} · ${r.days === 0 ? '<b class="nid-today">new today</b>' : `<span${!r.issued && r.days >= 7 ? ' class="nid-late"' : ''}>${r.days} d</span>`}</td><td class="num">${r.issued ? `<b class="nid-up">✓ ${U.fmt(r.issued)} tags</b>` : '<span class="dim">—</span>'}</td><td>${r.issued ? '<span class="nid-s nid-s-ok">Issuing · add to Sheet4</span>' : '<span class="nid-s nid-s-warn">Not in Sheet4</span>'}</td><td><a class="nid-prof" href="#/masterSearch?q=${encodeURIComponent(r.id)}&id=${encodeURIComponent(r.id)}&ch=${encodeURIComponent('First Forward')}&k=agent">Profile →</a></td></tr>`).join('') || `<tr><td colspan="10" class="dim">🎉 No new ID with stock — every StockDataa agent is in Sheet4.</td></tr>`}
+        ${rows.length ? `<tr class="nid-tot"><td colspan="5"><b>Total · ${U.fmt(rows.length)} IDs</b></td><td class="num"><b>${U.fmt(rows.reduce((t, r) => t + r.total, 0))}</b></td><td colspan="4"></td></tr>` : ''}</tbody></table></div>
+        ${rows.length > 500 ? '<p class="dim small" style="margin:8px 14px">Showing the first 500 — the rest in Excel.</p>' : ''}
+      </div>
+      <div class="nid-two">
+        <div class="card"><div class="card-body"><b>TL-wise</b>${(M.tls || []).map((t) => `<div class="nid-tlrow"><span>${esc(t.tl)}</span><span>${U.fmt(t.ids)} ID${t.ids === 1 ? '' : 's'} · ${U.fmt(t.tags)} tags</span></div>`).join('') || '<div class="dim">—</div>'}</div></div>
+        <div class="card"><div class="card-body small" style="line-height:1.7"><b>Rules</b><br>• Match by Agent ID (new ID and legacy ID in Sheet4 col A/B).<br>• "First seen" = the stock allocation date, or the day the dashboard first saw this ID in StockDataa.<br>• Drops off the list as soon as it is added to Sheet4.<br>• Sheet4 ${U.fmt(d.registryCount)} IDs · checked ${esc(new Date(d.at).toLocaleTimeString('en-IN'))}</div></div>
+      </div>`;
   }
   async function load(fresh) {
     if (state.busy) return; state.busy = true; state.err = '';
@@ -239,7 +255,7 @@ FF.pages = FF.pages || {};
   function render(root) {
     state.root = root;
     root.innerHTML = `<div class="page nid-page"><div class="page-head"><div><h1>🆕 New IDs</h1>
-      <p class="sub">EIR me jin agents ne tags issue kiye par <b>Agent master (Sheet4)</b> are not in — name, ID, assistant ID and month-wise issuance. The admin can change the Sheet4 link in Settings → Data source.</p></div></div>
+      <p class="sub">Agent IDs with stock in <b>StockDataa</b> that are not in <b>Agent master (Sheet4)</b> yet — class-wise stock and total. The admin can change the Sheet4 link in Settings → Data source.</p></div></div>
       <div data-nid-body></div></div>`;
     paint();
     root.addEventListener('input', (e) => { if (e.target.matches('[data-nid-sq]')) state.sq = e.target.value; if (e.target.matches('[data-nid-q]')) { state.q = e.target.value; const p = e.target.selectionStart; paint(); const q = root.querySelector('[data-nid-q]'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch { /* ignore */ } } } });
@@ -251,6 +267,7 @@ FF.pages = FF.pages || {};
       if (e.target.closest('[data-nid-scopy]')) { searchCopy(); return; }
       if (e.target.closest('[data-nid-sclear]')) { state.sq = ''; state.sres = null; S4.enrich = null; state.serr = ''; paint(); return; }
       const sf = e.target.closest('[data-nid-sf]'); if (sf) { S4.filter = sf.dataset.nidSf; paint(); return; }
+      const ff = e.target.closest('[data-nid-f]'); if (ff) { state.f = ff.dataset.nidF; paint(); return; }
       if (e.target.closest('[data-nid-xlsx]')) exportXlsx();
       if (e.target.closest('[data-nid-refresh]')) { const mount = root.querySelector('[data-nid-body]'); if (mount) mount.insertAdjacentHTML('afterbegin', '<p class="dim small">⏳ Refreshing…</p>'); load(true); }
     });
