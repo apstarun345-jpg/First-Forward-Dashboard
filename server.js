@@ -1231,9 +1231,9 @@ function trackSheetRows(sheetKey, t) {
 }
 // ⚡ v3.125.464 — freshness ke gviz calls background-scan gate (bgScanGate) ke peeche line me lagte the aur 100 s × 3 timeout the → card hamesha "checking…".
 // Ab gate bypass + 12 s timeout + 1 koshish; poora compute bhi 14 s se zyada nahi rukta.
-async function gvizQuick(params, sheet) {
+async function gvizQuick(params, sheet, timeoutMs = 12000) {
   // Chhoti query (count / import-log) — gate (gvizAcquire) ko bypass: bade scans slots bhare hon tab bhi seedha Google se.
-  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 12000);
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), timeoutMs);
   let out;
   try {
     const response = await fetch(upstreamUrl(params), { signal: ac.signal, redirect: 'follow', headers: { 'User-Agent': 'FirstForwardDashboard/2.0' } });
@@ -1254,6 +1254,7 @@ function gvCellTime(c) {
   if (m) { const d = new Date(Date.UTC(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))); return d.toISOString().slice(0, 19).replace('T', ' '); }
   return v;
 }
+const importLogLast = new Map();   // 'ff' | 'gv' → { at, rows } of the last good IMPORT_LOG read
 async function computeSheetFreshness(items, url0, secret0, idOf) {
   const out = { ok: true, at: Date.now(), files: {}, tabs: {} };
   // 📊 gviz row count — Apps Script ke bina bhi chalta hai (nayi rows aayi = sheet update hui)
@@ -1273,7 +1274,17 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
     const id = idOf(src) || (src === 'ff' ? DEFAULT_SHEET_ID : '');
     if (!id || !items.some((i) => i.source === src)) return;
     try {
-      const r = await gvizQuick(new URLSearchParams({ id, sheet: 'IMPORT_LOG', range: 'A1:C', tq: 'select A, B where A is not null order by B desc limit 80' }), 'IMPORT_LOG');
+      // 20 Dec — Google sometimes takes over 12 s on this sorted read ("This operation was aborted" at 12:17 UTC): one more try
+      //    with 25 s, and if that fails too, the last good read (max 6 h old) still gives the import times.
+      const q = () => new URLSearchParams({ id, sheet: 'IMPORT_LOG', range: 'A1:C', tq: 'select A, B where A is not null order by B desc limit 80' });
+      let r;
+      try { r = await gvizQuick(q(), 'IMPORT_LOG'); }
+      catch (e1) {
+        if (!/abort/i.test(String((e1 && (e1.name + ' ' + e1.message)) || e1))) throw e1;
+        try { r = await gvizQuick(q(), 'IMPORT_LOG', 25000); }
+        catch (e2) { const last = importLogLast.get(src); if (last && Date.now() - last.at < 6 * 3600e3) r = { rows: last.rows, stale: true }; else throw e2; }
+      }
+      if (!r.stale) importLogLast.set(src, { at: Date.now(), rows: r.rows || [] });
       // ⚡ v3.125.469 — IMPORT_LOG bada ho gaya to `group by` poora scan karta tha (12 s+ timeout). Ab sirf latest 80 rows; har tab ka pehla (= sabse naya) rakho.
       (r.rows || []).forEach((row) => {
         const c = row.c || [];
@@ -4771,6 +4782,8 @@ async function loadRegistryFull(fresh) {
   const L = [colLetter(ar.idCol, 'A'), colLetter(ar.legacyCol, 'B'), colLetter(ar.nameCol, 'C'), colLetter(ar.tlIdCol, 'D'), colLetter(ar.tlNameCol, 'E'), colLetter(ar.assistCol, 'M'), colLetter(ar.mobCol, 'H')];
   const key = JSON.stringify([ar.sheetId, ar.gid, ar.tab, L]);
   if (!fresh && regFullState.rows && regFullState.key === key && Date.now() - regFullState.at < 10 * 60e3) return regFullState.rows;
+  // 20 Dec — older than 10 min but under 6 h: answer with it now and refresh behind it (nobody waits for Sheet4 again)
+  const stale = !fresh && regFullState.rows && regFullState.key === key && Date.now() - regFullState.at < 6 * 3600e3 ? regFullState.rows : null;
   if (!regFullState.promise) {
     regFullState.promise = (async () => {
       let rows = null;
@@ -4786,7 +4799,13 @@ async function loadRegistryFull(fresh) {
     })().finally(() => { regFullState.promise = null; });
     regFullState.promise.catch(() => {});
   }
-  return regFullState.promise;
+  return stale || regFullState.promise;
+}
+const SLOW_START = Symbol('slow');
+/** The job's answer, or SLOW_START when it is not ready within ms (the job keeps running, its next caller gets the result). */
+function raceSlowStart(job, ms = Number(process.env.SLOW_START_MS) || 20000) {
+  let t;
+  return Promise.race([job, new Promise((r) => { t = setTimeout(() => r(SLOW_START), ms); t.unref?.(); })]).finally(() => clearTimeout(t));
 }
 function searchRegistry(rows, terms) {
   const out = [];
@@ -11010,7 +11029,12 @@ async function handleApi(req, res, url) {
   if (p === '/api/gv-agent-commission' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     try {
-      return sendJson(res, 200, await gvAgentCommission(url.searchParams.get('fresh') === '1' && user.role === 'admin'));
+      // 20 Dec — right after a start the first build can take over 45 s (the 504 guard then sent a 503 4–6 times per start).
+      //    Answer within 20 s: still building → 503 "loading" (the app retries by itself) while the build goes on.
+      const job = gvAgentCommission(url.searchParams.get('fresh') === '1' && user.role === 'admin');
+      const out = await raceSlowStart(job);
+      if (out === SLOW_START) return sendJson(res, 503, { ok: false, pending: true, error: 'GV commission list is still loading — retrying', retryAfterMs: 15000 }, { 'Retry-After': '15', 'Cache-Control': 'no-store' });
+      return sendJson(res, 200, out);
     } catch (err) {
       return sendJson(res, 200, { ok: false, error: String((err && err.message) || err).slice(0, 200) });
     }
@@ -11798,7 +11822,9 @@ async function handleApi(req, res, url) {
   if (p === '/api/agent-aliases' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const fresh = url.searchParams.get('fresh') === '1';
-    let rows; try { rows = await loadRegistryFull(fresh); } catch (err) { throw new HttpError(502, `Sheet4 did not load: ${String((err && err.message) || err).slice(0, 200)}`); }
+    let rows; try { rows = await raceSlowStart(loadRegistryFull(fresh)); } catch (err) { throw new HttpError(502, `Sheet4 did not load: ${String((err && err.message) || err).slice(0, 200)}`); }
+    // 20 Dec — first read after a start over 20 s: 503 "loading" (the app retries by itself) instead of the 504 guard at 45 s
+    if (rows === SLOW_START) return sendJson(res, 503, { ok: false, pending: true, error: 'Agent master (Sheet4) is still loading — retrying', retryAfterMs: 15000 }, { 'Retry-After': '15', 'Cache-Control': 'no-store' });
     const list = rows.filter((r) => r.assistId || r.id || r.newId).map((r) => ({ a: r.newId, b: r.id, m: r.assistId, n: r.name, tid: r.tlId, tn: r.tlName, mo: r.mobile || '' }));
     return sendJson(res, 200, { ok: true, at: new Date(regFullState.at || Date.now()).toISOString(), total: rows.length, assistants: rows.filter((r) => r.assistId).length, rows: list }, { 'Cache-Control': 'private, max-age=120' });
   }

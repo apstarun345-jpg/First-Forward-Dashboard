@@ -1,0 +1,42 @@
+// 20 Dec — after each start /api/gv-agent-commission and /api/agent-aliases waited over 45 s for their first build and the
+// 504 guard sent a 503; the freshness check lost its import times when one IMPORT_LOG read took over 12 s.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+
+test('raceSlowStart gives the answer when ready, SLOW_START after the wait, and leaves the job running', async () => {
+  const i = srv.indexOf('const SLOW_START = Symbol'), j = srv.indexOf('\n}\n', srv.indexOf('function raceSlowStart', i)) + 2;
+  const code = srv.slice(i, j);
+  const { SLOW_START, raceSlowStart } = new Function('process', `${code}; return { SLOW_START, raceSlowStart };`)({ env: {} });
+  assert.equal(await raceSlowStart(Promise.resolve(5), 50), 5);
+  let done = false;
+  const slow = new Promise((r) => setTimeout(() => { done = true; r(7); }, 120));
+  assert.equal(await raceSlowStart(slow, 30), SLOW_START);
+  assert.equal(await slow, 7); assert.ok(done);
+  await assert.rejects(raceSlowStart(Promise.reject(new Error('boom')), 50), /boom/);
+  const late = new Promise((_, no) => setTimeout(() => no(new Error('late')), 60));
+  assert.equal(await raceSlowStart(late, 10), SLOW_START);   // a late failure after the wait is handled (no unhandled rejection)
+  await new Promise((r) => setTimeout(r, 80));
+});
+
+test('GV commission and agent aliases answer 503 "loading" within the wait instead of hanging to the 504 guard', () => {
+  assert.match(srv, /const out = await raceSlowStart\(job\);\n\s*if \(out === SLOW_START\) return sendJson\(res, 503, \{ ok: false, pending: true/);
+  assert.match(srv, /rows = await raceSlowStart\(loadRegistryFull\(fresh\)\)/);
+  assert.match(srv, /if \(rows === SLOW_START\) return sendJson\(res, 503, \{ ok: false, pending: true/);
+  // the app's api() retries a 503 on GET by itself
+  assert.match(fs.readFileSync(new URL('../auth.js', import.meta.url), 'utf8'), /const transient = st === 502 \|\| st === 503 \|\| st === 504/);
+});
+
+test('Sheet4 list: a copy under 6 h old answers at once while it refreshes behind', () => {
+  assert.match(srv, /const stale = !fresh && regFullState\.rows && regFullState\.key === key && Date\.now\(\) - regFullState\.at < 6 \* 3600e3 \? regFullState\.rows : null;/);
+  assert.match(srv, /return stale \|\| regFullState\.promise;/);
+});
+
+test('IMPORT_LOG: one more try with 25 s, then the last good read (max 6 h)', () => {
+  assert.match(srv, /async function gvizQuick\(params, sheet, timeoutMs = 12000\)/);
+  assert.match(srv, /r = await gvizQuick\(q\(\), 'IMPORT_LOG', 25000\)/);
+  assert.match(srv, /const last = importLogLast\.get\(src\); if \(last && Date\.now\(\) - last\.at < 6 \* 3600e3\) r = \{ rows: last\.rows, stale: true \}; else throw e2;/);
+  assert.match(srv, /if \(!r\.stale\) importLogLast\.set\(src, \{ at: Date\.now\(\), rows: r\.rows \|\| \[\] \}\);/);
+});
