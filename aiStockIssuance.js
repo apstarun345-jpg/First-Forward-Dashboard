@@ -236,7 +236,7 @@ window.FF = window.FF || {};
         <div class="svi-ks">
           ${kpi('', `Total stock · ${chName}`, fmt(totStock), `MTD issued ${fmt(totIss)}${ui.cls !== 'all' ? ` · ${esc(ui.cls)}` : ''}`)}
           ${kpi('o', '🟠 Overstocked agents', fmt(highL.length), `stock ≥ 2× projection · ${fmt(highL.reduce((t, a) => t + a.stock, 0))} tags`)}
-          ${kpi('r', '⚫ Dead stock', `${fmt(deadL.reduce((t, a) => t + a.stock, 0))} tags`, `${deadL.length} agents · issuance 0 this month`)}
+          ${kpi('r', '⚫ Dead stock', `${fmt(deadL.reduce((t, a) => t + a.stock, 0))} tags`, `${deadL.length} agents · nothing issued in 30 days`)}
           ${kpi('', `📈 Next ${D} days projection`, fmt(totProj), `tags needed · last 30 d issued ${fmt(tot30)}`)}
           ${kpi('b', `Extra after next ${D} days`, fmt(extraT), 'stock − projection · high + dead')}
           ${kpi('', 'Avg stock cover', avgCover === Infinity ? '—' : `${Math.round(avgCover)} days`, 'stock ÷ daily issuance')}
