@@ -5650,7 +5650,7 @@ function detectEirColumns(cols) {
   });
   return { found, missing, fallback, headerCount: byHeader.size };
 }
-const eirAuto = { at: 0, ok: null, error: '', changed: {}, found: {}, missing: [], running: null };
+const eirAuto = { at: 0, ok: null, error: '', changed: {}, found: {}, missing: [], running: null, sig: '' };
 const eirAutoPublic = () => ({ at: eirAuto.at, ok: eirAuto.ok, error: eirAuto.error, changed: eirAuto.changed, found: eirAuto.found, missing: eirAuto.missing, enabled: !(db.settings && db.settings.eirAutoColumns === false), lastApplied: (db.settings && db.settings.eirAuto) || null });
 async function eirAutoDetect(opts) {
   if (eirAuto.running) return eirAuto.running;
@@ -5659,13 +5659,18 @@ async function eirAutoDetect(opts) {
       const st = db && db.settings;
       if (!st || !st.sheetId) return eirAutoPublic();
       if (opts && opts.auto && st.eirAutoColumns === false) return eirAutoPublic();
+      // 🧊 20 Dec — the 10-min auto check only runs again when the EIR sheet has new data (its version changed) or 6 hours
+      //    have passed; headers don't move between imports. Boot and the admin's Detect button always check.
+      let sig = '';
+      try { const t = dailyTabs().find((x) => x.label === 'EIR'); sig = t ? dailySig(t.key) : ''; } catch { sig = ''; }
+      if (opts && opts.loop && eirAuto.ok && sig && eirAuto.sig === sig && Date.now() - eirAuto.at < 6 * 3600e3) return eirAutoPublic();
       const sheet = st.eirSheet || (st.eir && st.eir.sheet) || 'EIR';
       const params = new URLSearchParams({ id: String(st.sheetId).replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: 'select * limit 1', headers: '1' });
       const out = await fetchUpstream(upstreamUrl(params));
       if (out.status < 200 || out.status >= 300) throw new Error(`EIR header: Google responded ${out.status}`);
       const table = parseGvizServer(out.body);
       const det = detectEirColumns(table.cols);
-      eirAuto.at = Date.now(); eirAuto.found = det.found; eirAuto.missing = det.missing; eirAuto.ok = true; eirAuto.error = ''; eirAuto.changed = {};
+      eirAuto.at = Date.now(); eirAuto.found = det.found; eirAuto.missing = det.missing; eirAuto.ok = true; eirAuto.error = ''; eirAuto.changed = {}; eirAuto.sig = sig;
       const lack = EIR_REQUIRED_KEYS.filter((k) => !det.found[k]);
       if (lack.length) { eirAuto.ok = false; eirAuto.error = `Required headers not found (${lack.join(', ')}) — column settings NOT changed`; return eirAutoPublic(); }
       const next = { ...(st.eir || {}) }, changed = {};
@@ -8120,6 +8125,7 @@ async function dispatchReportTable(channel) {
 }
 /** 🟩 v3.125.308 — GV agents ki this/last-month issuance GV MASTER se (page FF.gv.issuanceRows jaisa). EIR / REPORT me GV ki
  *  issuance nahi hoti (REPORT ke cur columns 0 aate hain) — isliye mail me GV agents run-rate 0 → Low → filter se gayab the. */
+const gvMonthsMemo = new Map();   // query → { hash of Google's answer, parsed counts }
 async function dispatchGvMasterMonths(curYm, lastYm) {
   const settings = db.settings;
   const cfg = (settings.gv && settings.gv.master) || {};
@@ -8133,6 +8139,12 @@ async function dispatchGvMasterMonths(curYm, lastYm) {
     const tq = `select ${idCol}, ${clsCol}, ${vcCol}, count(${tagCol}) where ${dateCol} >= date '${ym}-01' and ${dateCol} < date '${nextMonth(ym)}' and ${tagCol} is not null group by ${idCol}, ${clsCol}, ${vcCol}`;
     const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id, sheet: tab, tq })), { maxAgeMs: 10 * 60e3 });
     if (out.status < 200 || out.status >= 300) throw new Error(`GV Master issuance query responded ${out.status}`);
+    // 🧊 20 Dec — the entity watch asks for these two months every 10 min; when Google sends back the very same answer,
+    //    reuse the counts worked out last time instead of parsing the whole table again (part of the 8–10 s freeze every 10 min).
+    const bodyHash = crypto.createHash('sha1').update(String(out.body || '')).digest('base64');
+    const memoKey = `${id}|${tab}|${tq}|${settings.gvClassCch ? JSON.stringify(settings.gvClassCch) : ''}`;
+    const memo = gvMonthsMemo.get(memoKey);
+    if (memo && memo.hash === bodyHash) return memo.map;
     const table = parseGvizServer(out.body);
     for (const row of table.rows || []) {
       const agent = String(serverCell(row, 0)).trim();
@@ -8144,11 +8156,15 @@ async function dispatchGvMasterMonths(curYm, lastYm) {
       r.total += n; if (cls === 'VC4') r.vc4 += n; else r.comm += n;
       map.set(k, r);
     }
+    gvMonthsMemo.set(memoKey, { hash: bodyHash, map });
+    if (gvMonthsMemo.size > 6) gvMonthsMemo.delete(gvMonthsMemo.keys().next().value);
     return map;
   };
   const [cur, last] = await Promise.all([one(curYm), one(lastYm)]);
   return { cur, last };
 }
+const DISPATCH_EIR_MEMO_MS = Math.max(60e3, Number(process.env.DISPATCH_EIR_MEMO_MS) || 60 * 60e3);
+const dispatchEirMemo = { key: '', at: 0, maps: null, basis: null, hits: 0 };
 async function overlayDispatchEirIssuance(agents) {
   const e = db.settings.eir || {};
   const sheet = db.settings.eirSheet || e.sheet || 'EIR';
@@ -8169,12 +8185,23 @@ async function overlayDispatchEirIssuance(agents) {
   const fields = [agentIdCol, agentNameCol, gvIdCol, gvNameCol, dateCol, clsCol, masterCol];
   const tq = `select ${fields.join(', ')}, count(${tagCol}) where ${tagCol} is not null and ${dateCol} >= date '${start}' and ${dateCol} <= date '${today}' group by ${fields.join(', ')} order by ${dateCol}`;
   const params = new URLSearchParams({ id: String(sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq });
+  const cleanKey = (v) => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const key = (ch, kind, value) => { const x = cleanKey(value); return x ? `${ch}|${kind}:${x}` : ''; };
+  // 🧊 20 Dec — the entity watch (every 10 min) and the dispatch mail ran this 3-month EIR count each time: ~1 s of work
+  //    locally, 8–10 s of frozen server on Render. EIR changes a few times a day, so keep the counts until the EIR sheet
+  //    version (checked every 10 min) or the day changes, and at most an hour. Unknown version → work it out as before.
+  let eirSig = '';
+  try { const t = dailyTabs().find((x) => x.label === 'EIR'); eirSig = t ? dailySig(t.key) : ''; } catch { eirSig = ''; }
+  const memoKey = eirSig ? `${params.toString()}|${gvId}|${today}|${eirSig}` : '';
+  let maps, basis;
+  if (memoKey && dispatchEirMemo.key === memoKey && Date.now() - dispatchEirMemo.at < DISPATCH_EIR_MEMO_MS) {
+    ({ maps, basis } = dispatchEirMemo);
+    dispatchEirMemo.hits++;
+  } else {
   const out = await fetchUpstream(upstreamUrl(params));
   if (out.status < 200 || out.status >= 300) throw new Error(`EIR dispatch query responded ${out.status}`);
   const table = parseGvizServer(out.body);
-  const cleanKey = (v) => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-  const key = (ch, kind, value) => { const x = cleanKey(value); return x ? `${ch}|${kind}:${x}` : ''; };
-  const maps = { cur: new Map(), last: new Map() };
+  maps = { cur: new Map(), last: new Map() };
   const parsed = [];
   const latest = { ff: '', gv: '' };
   const add = (map, ch, id, name, cls, n) => {
@@ -8198,7 +8225,7 @@ async function overlayDispatchEirIssuance(agents) {
     parsed.push({ ch, id, name, date, cls: classBucket(serverCell(row, 5)), n: serverNumber(serverCell(row, 7)) });
   }
   // Har channel ka data month = uske latest din ka month; divisor = sheet jaisa (aaj − 1), month-aware.
-  const basis = {};
+  basis = {};
   for (const ch of ['ff', 'gv']) {
     const last = latest[ch] || (ch === 'ff' ? yesterdayKey : today);
     const curYm = last.slice(0, 7);
@@ -8213,6 +8240,8 @@ async function overlayDispatchEirIssuance(agents) {
     const ym = r.date.slice(0, 7);
     const map = ym === b.curYm ? maps.cur : ym === b.lastYm ? maps.last : null;
     if (map) add(map, r.ch, r.id, r.name, r.cls, r.n);
+  }
+  if (memoKey) Object.assign(dispatchEirMemo, { key: memoKey, at: Date.now(), maps, basis });
   }
   void previousYm;
   const hit = (map, agent) => map.get(key(agent.ch, 'id', agent.agentId || agent.id)) || map.get(key(agent.ch, 'name', agent.name || agent.agentName)) || null;
@@ -21649,7 +21678,7 @@ server.listen(FRONT_ON ? INNER_PORT : PORT, FRONT_ON ? '127.0.0.1' : '0.0.0.0', 
 // 🔎 EIR header se column letters khud theek karo (boot ke baad + har 10 min). Admin Settings me band kar sakta hai.
 {
   const eirColBoot = setTimeout(() => { eirAutoDetect({ auto: true }).catch(() => {}); }, 5e3);
-  const eirColLoop = setInterval(() => { eirAutoDetect({ auto: true }).catch(() => {}); }, 10 * 60e3);
+  const eirColLoop = setInterval(() => { eirAutoDetect({ auto: true, loop: true }).catch(() => {}); }, 10 * 60e3);
   if (eirColBoot.unref) eirColBoot.unref();
   if (eirColLoop.unref) eirColLoop.unref();
 }

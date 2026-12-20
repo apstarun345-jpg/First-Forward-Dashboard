@@ -255,7 +255,9 @@ function createEngine(table) {
     }
     const xs = sel.map(expr);
     let idx = [];
-    for (let r = 0; r < n; r++) if (!w || w(r)) idx.push(r);
+    // no order → the first offset+limit matches are the answer; stop there instead of walking every row of the copy
+    const stopAt = !ast.order && ast.limit != null ? (ast.offset || 0) + ast.limit : Infinity;
+    for (let r = 0; r < n && idx.length < stopAt; r++) if (!w || w(r)) idx.push(r);
     if (ast.order) { const os = ast.order.map((o) => ({ x: expr(o.it), desc: o.desc })); idx.sort((a, b) => { for (const o of os) { const d = cmp(o.x.get(a), o.x.get(b)); if (d) return o.desc ? -d : d; } return a - b; }); }
     if (ast.offset) idx = idx.slice(ast.offset);
     if (ast.limit != null) idx = idx.slice(0, ast.limit);
