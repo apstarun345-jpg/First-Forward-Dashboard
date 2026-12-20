@@ -35,7 +35,10 @@ test('the sync reads sheet answers in place (same table as the app parser) and m
   // a sync that never started retries in 10 min; one stopped for memory waits for the next start / night (19 Dec evening)
   assert.match(server, /if \(\/sync postponed\/i\.test\(tagSync\.error\)\) \{ tagSync\.attemptedWindow = 0; tagSync\.retryAt = Date\.now\(\) \+ 10 \* 60e3; \}/);
   assert.match(server, /else if \(\/memory\|needed more than\/i\.test\(tagSync\.error\)\) \{ tagSync\.attemptedWindow = nightlyWindow\(\); tagSync\.retryAt = 0; \}/);
-  assert.match(fs.readFileSync(new URL('../tag-snapshot-builder.js', import.meta.url), 'utf8'), /leanParseGviz\(body, F\.data\.parseGviz\)/);
+  // 20 Dec — answers go through readPaged (whole when they fit, in pages when too big), still unpacked by leanParseGviz
+  const builder = fs.readFileSync(new URL('../tag-snapshot-builder.js', import.meta.url), 'utf8');
+  assert.match(builder, /readPaged\(params, readSheet, F\.data\.parseGviz\)/);
+  assert.match(builder, /return leanParseGviz\(await readSheet\(params\), appParse\);/);
 });
 
 // 19 Dec — the build still did not fit next to a running server (+210 MB): answers are now unpacked row by row with
