@@ -192,5 +192,8 @@ html body .hs-today .lf-act .btn.primary:hover{background:#1d4ed8!important}
 .hg-tt{display:flex;justify-content:space-between;gap:6px}.hg-tn{color:#fbbf24}
 .hg-tc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}.hg-tc span{border-radius:6px;text-align:center;padding:1px 0}
 .hg-tl{display:block;color:#cbd5e1}.hg-tl b{color:#fff}
-@media (max-width:760px){.hg-x span{font-size:0}.hg-x span:nth-child(3n+1){font-size:8.5px}}
+
 html[data-theme="dark"] .hg,html.dark .hg{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1)}
+.hg{container-type:inline-size}
+@container (max-width:880px){.hg-x span{writing-mode:vertical-rl;transform:rotate(180deg);height:40px;font-size:9px;line-height:1;display:flex;align-items:center;justify-content:flex-start;overflow:visible}.hg-n{font-size:8.5px}}
+@container (max-width:420px){.hg-x span{font-size:8px}.hg-n.fut{display:none}}
