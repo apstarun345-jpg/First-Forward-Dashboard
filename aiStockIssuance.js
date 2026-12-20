@@ -16,13 +16,14 @@ window.FF = window.FF || {};
   const clsSort = (a, b) => clsNum(a) - clsNum(b) || String(a).localeCompare(String(b));
   const ST = { high: ['High stock', '#ffedd5', '#9a3412'], dead: ['Dead stock', '#fee2e2', '#991b1b'], short: ['Short', '#dbeafe', '#1e3a8a'], ok: ['OK', '#dcfce7', '#166534'], none: ['No stock', '#f1f5f9', '#475569'] };
   const UIK = 'ff-svi-ui-v1';
-  const ui = (() => { const d = { ch: 'gv', lvl: 'agent', seg: 'all', cls: 'all', st: 'all', q: '', tl: '', sort: 'extra', dir: 'desc', show: 50, open: '' };
-    try { const s = JSON.parse(localStorage.getItem(UIK) || '{}'); ['ch', 'lvl', 'seg', 'cls', 'st', 'sort', 'dir'].forEach((k) => { if (typeof s[k] === 'string') d[k] = s[k].slice(0, 20); }); } catch { /* default */ }
+  const ui = (() => { const d = { ch: 'gv', lvl: 'agent', seg: 'all', cls: 'all', st: 'all', q: '', tl: '', sort: 'extra', dir: 'desc', show: 50, open: '', pd: '30' };
+    try { const s = JSON.parse(localStorage.getItem(UIK) || '{}'); ['ch', 'lvl', 'seg', 'cls', 'st', 'sort', 'dir', 'pd'].forEach((k) => { if (typeof s[k] === 'string') d[k] = s[k].slice(0, 20); }); } catch { /* default */ }
     return d; })();
-  const save = () => { try { localStorage.setItem(UIK, JSON.stringify({ ch: ui.ch, lvl: ui.lvl, seg: ui.seg, cls: ui.cls, st: ui.st, sort: ui.sort, dir: ui.dir })); } catch { /* optional */ } };
+  const save = () => { try { localStorage.setItem(UIK, JSON.stringify({ ch: ui.ch, lvl: ui.lvl, seg: ui.seg, cls: ui.cls, st: ui.st, sort: ui.sort, dir: ui.dir, pd: ui.pd })); } catch { /* optional */ } };
 
   let DATA = null, LOADING = null;
-  const daysCfg = () => Math.max(1, Number(FF.config && FF.config.features && FF.config.features.suggestDays) || 15);
+  // v3.125.951 — projection window (Next 15 / 30 / 45 / 60 days), default 30
+  const daysCfg = () => ([15, 30, 45, 60].includes(Number(ui.pd)) ? Number(ui.pd) : 30);
   const isFake = (r) => !!(FF.config.isGvFakeTl && FF.config.isGvFakeTl(r));
   const isDirect = (r, ch) => (ch === 'gv' && r.directAgent === true) || !!(FF.config.isDirectAgent && FF.config.isDirectAgent(r, ch));
 
@@ -51,11 +52,11 @@ window.FF = window.FF || {};
         const get = (id, name, tl, src) => {
           const k = keyOf(id, name);
           let a = map.get(k);
-          if (!a) map.set(k, a = { key: `${ch}:${k}`, ch, id: clean(id).replace(/\.0+$/, ''), name: clean(name) || clean(id) || '—', tl: '', cls: {}, stock: 0, iss: 0, direct: false, fk: false, dirVotes: 0, rows: 0 });
+          if (!a) map.set(k, a = { key: `${ch}:${k}`, ch, id: clean(id).replace(/\.0+$/, ''), name: clean(name) || clean(id) || '—', tl: '', cls: {}, stock: 0, iss: 0, i30: 0, direct: false, fk: false, dirVotes: 0, rows: 0 });
           if (tl && (!a.tl || src === 'iss')) a.tl = clean(tl);
           return a;
         };
-        const cell = (a, c) => a.cls[c] || (a.cls[c] = { st: 0, iss: 0 });
+        const cell = (a, c) => a.cls[c] || (a.cls[c] = { st: 0, iss: 0, i30: 0 });
         // VC20 issuance uses VC4 tags → one bucket "VC4" (stock sheets never carry VC20)
         const clsOf = (r) => { const c = clean(r.cls) || 'NA'; return /^VC\s*20$/i.test(c) ? 'VC4' : c; };
         // unassigned / office stock (no agent) is not an agent's stock
@@ -63,16 +64,25 @@ window.FF = window.FF || {};
         let unassigned = 0;
         (stockRows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; if (UNASSIGNED.test(clean(r.agentName)) && (!clean(r.agentId) || UNASSIGNED.test(clean(r.agentId)))) { unassigned += n; return; } if (/^not assigned$/i.test(clean(r.agentName))) { unassigned += n; return; } const a = get(r.agentId, r.agentName, r.tlName, 'st'); const c = clsOf(r); cell(a, c).st += n; a.stock += n;
           const d = isDirect({ ...r, name: r.agentName }, ch); a.rows++; if (d) { a.dirVotes++; if (ch === 'gv' && isFake(r)) a.fk = true; } });
-        (issRows || []).forEach((r) => { if (r.ym !== ym) return; const n = ch === 'ff' ? (Number(r.n) || 0) : 1; if (!n) return; const a = get(r.agentId, r.agentName, r.tlName, 'iss'); const c = clsOf(r); cell(a, c).iss += n; a.iss += n;
+        // last 30 days window (for the projection) + MTD
+        const DAY = 864e5, t1 = latest ? latest.getTime() : Date.now(), t0 = t1 - 29 * DAY;
+        let earliest = t1;
+        (issRows || []).forEach((r) => { const dd = r.date || r.d; const t = dd && dd.getTime ? dd.getTime() : NaN; if (Number.isFinite(t) && t < earliest) earliest = t; });
+        const span = Math.max(1, Math.min(30, Math.round((t1 - Math.max(earliest, t0)) / DAY) + 1));
+        (issRows || []).forEach((r) => { const dd = r.date || r.d; const t = dd && dd.getTime ? dd.getTime() : NaN; const inWin = Number.isFinite(t) && t >= t0 && t <= t1 + DAY; const inMtd = r.ym === ym; if (!inWin && !inMtd) return;
+          const n = ch === 'ff' ? (Number(r.n) || 0) : 1; if (!n) return; const a = get(r.agentId, r.agentName, r.tlName, 'iss'); const c = clsOf(r); const x = cell(a, c);
+          if (inWin) { x.i30 += n; a.i30 += n; }
+          if (!inMtd) return;
+          x.iss += n; a.iss += n;
           const d = isDirect({ ...r, name: r.agentName }, ch); a.rows++; if (d) { a.dirVotes++; if (ch === 'gv' && isFake(r)) a.fk = true; } });
         const D = daysCfg();
-        const agents = [...map.values()].filter((a) => a.stock > 0 || a.iss > 0).map((a) => {
+        const agents = [...map.values()].filter((a) => a.stock > 0 || a.iss > 0 || a.i30 > 0).map((a) => {
           a.direct = a.rows > 0 && a.dirVotes / a.rows >= 0.5;
           if (!a.direct) a.fk = false;
-          return finish(a, day, D);
+          a.span = span;
+          return finish(a, span, D);
         });
-        // TL names that are also agents → never "direct"
-        return { ym, day, latest, agents, unassigned };
+        return { ym, day, latest, agents, unassigned, span };
       };
       out.ch.ff = build('ff', ffSt.status === 'fulfilled' ? ffSt.value : [], ffRows, latestOf(ffRows));
       if (gvOn) out.ch.gv = build('gv', gvSt.status === 'fulfilled' ? gvSt.value : [], gvRows, latestOf(gvRows));
@@ -80,14 +90,16 @@ window.FF = window.FF || {};
     })();
     try { return await LOADING; } finally { LOADING = null; }
   }
-  function finish(a, day, D) {
-    a.rate = a.iss / Math.max(1, day);
+  /** rate = last-30-days issued ÷ days in that window · projection (need) = rate × Next N days · extra = stock − projection */
+  function finish(a, span, D) {
+    const day = span;
+    a.rate = (a.i30 || 0) / Math.max(1, day);
     a.need = a.rate * D;
     a.extra = Math.max(0, a.stock - a.need);
     a.short = Math.max(0, a.need - a.stock);
     a.cover = a.rate > 0 ? a.stock / a.rate : (a.stock > 0 ? Infinity : 0);
-    a.st = a.stock <= 0 ? (a.iss > 0 ? 'short' : 'none') : a.iss <= 0 ? 'dead' : a.stock >= 2 * a.need ? 'high' : a.need > a.stock ? 'short' : 'ok';
-    Object.keys(a.cls).forEach((c) => { const x = a.cls[c]; x.rate = x.iss / Math.max(1, day); x.need = x.rate * D; x.extra = Math.max(0, x.st - x.need); x.short = Math.max(0, x.need - x.st); x.cover = x.rate > 0 ? x.st / x.rate : (x.st > 0 ? Infinity : 0); });
+    a.st = a.stock <= 0 ? (a.i30 > 0 ? 'short' : 'none') : a.i30 <= 0 ? 'dead' : a.stock >= 2 * a.need ? 'high' : a.need > a.stock ? 'short' : 'ok';
+    Object.keys(a.cls).forEach((c) => { const x = a.cls[c]; x.rate = (x.i30 || 0) / Math.max(1, day); x.need = x.rate * D; x.extra = Math.max(0, x.st - x.need); x.short = Math.max(0, x.need - x.st); x.cover = x.rate > 0 ? x.st / x.rate : (x.st > 0 ? Infinity : 0); });
     return a;
   }
   const segOk = (a) => (ui.seg === 'all' ? true : ui.seg === 'tl' ? !a.direct : ui.seg === 'direct' ? a.direct && !a.fk : a.direct);
@@ -99,9 +111,9 @@ window.FF = window.FF || {};
   /** class filter → numbers of that class only */
   function view(a) {
     if (ui.cls === 'all') return a;
-    const x = a.cls[ui.cls] || { st: 0, iss: 0, rate: 0, need: 0, extra: 0, short: 0, cover: 0 };
-    const st = x.st <= 0 ? (x.iss > 0 ? 'short' : 'none') : x.iss <= 0 ? 'dead' : x.st >= 2 * x.need ? 'high' : x.need > x.st ? 'short' : 'ok';
-    return { ...a, stock: x.st, iss: x.iss, rate: x.rate, need: x.need, extra: x.extra, short: x.short, cover: x.cover, st };
+    const x = a.cls[ui.cls] || { st: 0, iss: 0, i30: 0, rate: 0, need: 0, extra: 0, short: 0, cover: 0 };
+    const st = x.st <= 0 ? (x.i30 > 0 ? 'short' : 'none') : x.i30 <= 0 ? 'dead' : x.st >= 2 * x.need ? 'high' : x.need > x.st ? 'short' : 'ok';
+    return { ...a, stock: x.st, iss: x.iss, i30: x.i30, rate: x.rate, need: x.need, extra: x.extra, short: x.short, cover: x.cover, st };
   }
   function tlRows(list) {
     const m = new Map();
@@ -110,13 +122,13 @@ window.FF = window.FF || {};
       let t = m.get(k);
       if (!t) m.set(k, t = { key: 'TL:' + k, ch: a.ch, name: a.tl || 'Unknown TL', agents: 0, stock: 0, iss: 0, need: 0, extra: 0, short: 0, high: 0, dead: 0, cls: {} });
       const v = view(a);
-      t.agents++; t.stock += v.stock; t.iss += v.iss; t.need += v.need; t.extra += v.extra; t.short += v.short; if (v.st === 'high') t.high++; if (v.st === 'dead') t.dead++;
-      Object.entries(a.cls).forEach(([c, x]) => { const y = t.cls[c] || (t.cls[c] = { st: 0, iss: 0 }); y.st += x.st; y.iss += x.iss; });
+      t.agents++; t.stock += v.stock; t.iss += v.iss; t.i30 = (t.i30 || 0) + (v.i30 || 0); t.need += v.need; t.extra += v.extra; t.short += v.short; if (v.st === 'high') t.high++; if (v.st === 'dead') t.dead++;
+      Object.entries(a.cls).forEach(([c, x]) => { const y = t.cls[c] || (t.cls[c] = { st: 0, iss: 0, i30: 0 }); y.st += x.st; y.iss += x.iss; y.i30 += x.i30 || 0; });
     });
     return [...m.values()].map((t) => {
       const ch = DATA.ch[t.ch]; const day = Math.max(1, ch ? ch.day : 1);
-      t.rate = t.iss / day; t.cover = t.rate > 0 ? t.stock / t.rate : (t.stock > 0 ? Infinity : 0);
-      let worst = null; Object.entries(t.cls).forEach(([c, x]) => { const r = x.iss / day, cv = r > 0 ? x.st / r : (x.st > 0 ? Infinity : 0); if (x.st >= 5 && (!worst || cv > worst.cv)) worst = { c, cv }; });
+      t.rate = (t.i30 || 0) / Math.max(1, ch ? ch.span || 30 : 30); t.cover = t.rate > 0 ? t.stock / t.rate : (t.stock > 0 ? Infinity : 0);
+      let worst = null; Object.entries(t.cls).forEach(([c, x]) => { const r = (x.i30 || 0) / Math.max(1, ch ? ch.span || 30 : 30), cv = r > 0 ? x.st / r : (x.st > 0 ? Infinity : 0); if (x.st >= 5 && (!worst || cv > worst.cv)) worst = { c, cv }; });
       t.worst = worst;
       return t;
     });
@@ -158,31 +170,32 @@ window.FF = window.FF || {};
     const vl = base.map(view);
     const cnt = (k) => vl.filter((a) => a.st === k).length;
     const totStock = vl.reduce((t, a) => t + a.stock, 0), totIss = vl.reduce((t, a) => t + a.iss, 0);
-    const dayAvg = (() => { const chs = ui.ch === 'all' ? ['gv', 'ff'] : [ui.ch]; const ds = chs.map((c) => DATA.ch[c] && DATA.ch[c].day).filter(Boolean); return ds.length ? Math.max(...ds) : 1; })();
-    const avgCover = totIss > 0 ? totStock / (totIss / dayAvg) : Infinity;
+    const dayAvg = (() => { const chs = ui.ch === 'all' ? ['gv', 'ff'] : [ui.ch]; const ds = chs.map((c) => DATA.ch[c] && (DATA.ch[c].span || 30)).filter(Boolean); return ds.length ? Math.max(...ds) : 1; })();
+    const tot30 = vl.reduce((t, a) => t + (a.i30 || 0), 0), totProj = vl.reduce((t, a) => t + (a.need || 0), 0);
+    const avgCover = tot30 > 0 ? totStock / (tot30 / dayAvg) : Infinity;
     const highL = vl.filter((a) => a.st === 'high'), deadL = vl.filter((a) => a.st === 'dead');
     const extraT = vl.filter((a) => a.st === 'high' || a.st === 'dead').reduce((t, a) => t + a.extra, 0);
     const chName = ui.ch === 'all' ? 'GV + FF' : ui.ch.toUpperCase();
     const kpi = (cls, t, v, s) => `<div class="svi-k ${cls}"><small>${t}</small><b>${v}</b><em>${s}</em></div>`;
     // class strip (channel + segment + search, all classes)
     const cAgg = {};
-    base.forEach((a) => Object.entries(a.cls).forEach(([c, x]) => { const y = cAgg[c] || (cAgg[c] = { st: 0, iss: 0, dead: 0 }); y.st += x.st; y.iss += x.iss; if (x.st > 0 && x.iss <= 0) y.dead += x.st; }));
+    base.forEach((a) => Object.entries(a.cls).forEach(([c, x]) => { const y = cAgg[c] || (cAgg[c] = { st: 0, iss: 0, i30: 0, dead: 0 }); y.st += x.st; y.iss += x.iss; y.i30 += x.i30 || 0; if (x.st > 0 && !(x.i30 > 0)) y.dead += x.st; }));
     const classes = Object.keys(cAgg).filter((c) => cAgg[c].st > 0 || cAgg[c].iss > 0).sort(clsSort);
     const mxC = Math.max(1, ...classes.map((c) => cAgg[c].st));
-    const strip = classes.map((c) => { const x = cAgg[c], r = x.iss / dayAvg, cv = r > 0 ? x.st / r : (x.st > 0 ? Infinity : 0); const tone = x.st > 0 && x.iss <= 0 ? 'dead' : coverTone(cv);
+    const strip = classes.map((c) => { const x = cAgg[c], r = x.i30 / dayAvg, cv = r > 0 ? x.st / r : (x.st > 0 ? Infinity : 0); const tone = x.st > 0 && !(x.i30 > 0) ? 'dead' : coverTone(cv);
       const lbl = tone === 'dead' ? 'Dead · no issuance' : `cover ${coverTxt(cv)} · ${tone === 'hot' ? 'High' : tone === 'warm' ? 'Watch' : 'OK'}`;
-      return `<button type="button" class="svi-cls ${ui.cls === c ? 'on' : ''}" data-svi-cls="${esc(c)}">${chip(c)}<span class="svi-cl-n">Stock <b>${fmt(x.st)}</b> · Issued <b>${fmt(x.iss)}</b></span><span class="svi-cl-bar"><i style="width:${(x.st / mxC * 100).toFixed(0)}%;background:${CLS_C[c] || '#475569'}"></i></span><span class="svi-cl-t ${tone}">${lbl}</span></button>`; }).join('');
+      return `<button type="button" class="svi-cls ${ui.cls === c ? 'on' : ''}" data-svi-cls="${esc(c)}">${chip(c)}<span class="svi-cl-n">Stock <b>${fmt(x.st)}</b> · Next ${daysCfg()} d <b>${fmt(r * daysCfg())}</b></span><span class="svi-cl-bar"><i style="width:${(x.st / mxC * 100).toFixed(0)}%;background:${CLS_C[c] || '#475569'}"></i></span><span class="svi-cl-t ${tone}">${lbl}</span></button>`; }).join('');
     // list
     const D = daysCfg();
     let body = '';
     if (ui.lvl === 'tl') {
       const tl = tlRows(base).filter((t) => t.stock > 0 || t.iss > 0);
-      const so = ui.sort in { name: 1, agents: 1, stock: 1, iss: 1, cover: 1, high: 1, dead: 1, extra: 1 } ? ui.sort : 'extra';
+      const so = ui.sort in { name: 1, agents: 1, stock: 1, iss: 1, need: 1, cover: 1, high: 1, dead: 1, extra: 1 } ? ui.sort : 'extra';
       tl.sort((x, y) => { const p = so === 'name' ? String(x.name) : so === 'cover' ? (x.cover === Infinity ? 1e9 : x.cover) : x[so]; const q = so === 'name' ? String(y.name) : so === 'cover' ? (y.cover === Infinity ? 1e9 : y.cover) : y[so]; return (p > q ? 1 : p < q ? -1 : 0) * (ui.dir === 'asc' ? 1 : -1); });
-      host.__svi = { csv: () => U.downloadCsv(`stock-vs-issuance-tl-${U.stamp()}.csv`, ['Channel', 'TL', 'Agents', 'Team stock', 'MTD issued', 'Per day', 'Cover days', 'Overstocked agents', 'Dead agents', 'Extra tags', 'Worst class'], tl.map((t) => [t.ch.toUpperCase(), t.name, t.agents, t.stock, t.iss, t.rate.toFixed(1), t.cover === Infinity ? '' : Math.round(t.cover), t.high, t.dead, Math.round(t.extra), t.worst ? t.worst.c : ''])) };
+      host.__svi = { csv: () => U.downloadCsv(`stock-vs-issuance-tl-${U.stamp()}.csv`, ['Channel', 'TL', 'Agents', 'Team stock', 'MTD issued', `Next ${D} d projection`, 'Cover days', 'Overstocked agents', 'Dead agents', 'Extra tags', 'Worst class'], tl.map((t) => [t.ch.toUpperCase(), t.name, t.agents, t.stock, t.iss, Math.round(t.need), t.cover === Infinity ? '' : Math.round(t.cover), t.high, t.dead, Math.round(t.extra), t.worst ? t.worst.c : ''])) };
       const th = (k, h, cls) => `<th class="${cls || ''} svi-s ${ui.sort === k ? 'on' : ''}" data-svi-sort="${k}">${h}${ui.sort === k ? (ui.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`;
-      body = `<div class="svi-scroll"><table class="svi-t"><thead><tr><th class="c">#</th>${th('name', 'TL')}${th('agents', 'Agents', 'r')}${th('stock', 'Team stock', 'r')}${th('iss', 'MTD issued', 'r')}${th('cover', 'Cover', 'r')}${th('high', 'Overstocked', 'r')}${th('dead', 'Dead', 'r')}${th('extra', 'Extra tags', 'r')}<th>Worst class</th></tr></thead><tbody>
-        ${tl.slice(0, ui.show).map((t, i) => `<tr class="svi-click" data-svi-tl="${esc(t.key.slice(3))}"><td class="c dim">${i + 1}</td><td><b>${esc(t.name)}</b> ${chB(t.ch)}</td><td class="r">${fmt(t.agents)}</td><td class="r"><b>${fmt(t.stock)}</b></td><td class="r">${fmt(t.iss)}</td><td class="r"><span class="svi-cv ${coverTone(t.cover)}">${coverTxt(t.cover)}</span></td><td class="r">${t.high || '<span class="dim">0</span>'}</td><td class="r">${t.dead || '<span class="dim">0</span>'}</td><td class="r svi-x">${t.extra >= 1 ? '+' + fmt(t.extra) : '<span class="dim">0</span>'}</td><td>${t.worst ? chip(t.worst.c, `${t.worst.c} · ${t.worst.cv === Infinity ? 'no issuance' : coverTxt(t.worst.cv)}`) : '<span class="dim">—</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="svi-empty">Nothing in this filter</td></tr>'}
+      body = `<div class="svi-scroll"><table class="svi-t"><thead><tr><th class="c">#</th>${th('name', 'TL')}${th('agents', 'Agents', 'r')}${th('stock', 'Team stock', 'r')}${th('iss', 'MTD issued', 'r')}${th('need', `Next ${D} d projection`, 'r')}${th('cover', 'Cover', 'r')}${th('high', 'Overstocked', 'r')}${th('dead', 'Dead', 'r')}${th('extra', 'Extra tags', 'r')}<th>Worst class</th></tr></thead><tbody>
+        ${tl.slice(0, ui.show).map((t, i) => `<tr class="svi-click" data-svi-tl="${esc(t.key.slice(3))}"><td class="c dim">${i + 1}</td><td><b>${esc(t.name)}</b> ${chB(t.ch)}</td><td class="r">${fmt(t.agents)}</td><td class="r"><b>${fmt(t.stock)}</b></td><td class="r">${fmt(t.iss)}</td><td class="r"><b>${fmt(t.need)}</b></td><td class="r"><span class="svi-cv ${coverTone(t.cover)}">${coverTxt(t.cover)}</span></td><td class="r">${t.high || '<span class="dim">0</span>'}</td><td class="r">${t.dead || '<span class="dim">0</span>'}</td><td class="r svi-x">${t.extra >= 1 ? '+' + fmt(t.extra) : '<span class="dim">0</span>'}</td><td>${t.worst ? chip(t.worst.c, `${t.worst.c} · ${t.worst.cv === Infinity ? 'no issuance' : coverTxt(t.worst.cv)}`) : '<span class="dim">—</span>'}</td></tr>`).join('') || '<tr><td colspan="11" class="svi-empty">Nothing in this filter</td></tr>'}
         </tbody></table></div>${tl.length > ui.show ? `<button type="button" class="svi-more" data-svi-more="1">Show more (${tl.length - ui.show} left)</button>` : ''}`;
     } else {
       let rows = vl.filter((a) => ui.st === 'all' || a.st === ui.st);
@@ -190,11 +203,11 @@ window.FF = window.FF || {};
       const so = ui.sort;
       const val = (a) => (so === 'name' ? String(a.name).toLowerCase() : so === 'cover' ? (a.cover === Infinity ? 1e9 : a.cover) : Number(a[so]) || 0);
       rows.sort((x, y) => { const p = val(x), q = val(y); return (p > q ? 1 : p < q ? -1 : 0) * (ui.dir === 'asc' ? 1 : -1) || y.stock - x.stock; });
-      host.__svi = { csv: () => U.downloadCsv(`stock-vs-issuance-agents-${U.stamp()}.csv`, ['Channel', 'Agent', 'ID', 'TL', 'Direct', 'Stock', 'MTD issued', 'Per day', 'Cover days', `Need (${D} d)`, 'Extra', 'Short', 'Status', 'Class-wise stock/issued'],
-        rows.map((a) => [a.ch.toUpperCase(), a.name, a.id, a.direct ? 'Direct' : a.tl, a.direct ? 'Yes' : 'No', a.stock, a.iss, a.rate.toFixed(1), a.cover === Infinity ? '' : Math.round(a.cover), Math.round(a.need), Math.round(a.extra), Math.round(a.short), (ST[a.st] || ST.none)[0], Object.entries(a.cls).sort((p, q) => clsSort(p[0], q[0])).map(([c, x]) => `${c} ${x.st}/${x.iss}`).join(' · ')])) };
+      host.__svi = { csv: () => U.downloadCsv(`stock-vs-issuance-agents-${U.stamp()}.csv`, ['Channel', 'Agent', 'ID', 'TL', 'Direct', 'Stock', 'MTD issued', 'Last 30 d issued', `Next ${D} d projection`, `Extra after ${D} d`, 'Short', 'Cover days', 'Status', 'Class-wise stock/issued'],
+        rows.map((a) => [a.ch.toUpperCase(), a.name, a.id, a.direct ? 'Direct' : a.tl, a.direct ? 'Yes' : 'No', a.stock, a.iss, a.i30, Math.round(a.need), Math.round(a.extra), Math.round(a.short), a.cover === Infinity ? '' : Math.round(a.cover), (ST[a.st] || ST.none)[0], Object.entries(a.cls).sort((p, q) => clsSort(p[0], q[0])).map(([c, x]) => `${c} ${x.st}/${x.iss}`).join(' · ')])) };
       const th = (k, h, cls) => `<th class="${cls || ''} svi-s ${ui.sort === k ? 'on' : ''}" data-svi-sort="${k}">${h}${ui.sort === k ? (ui.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`;
       const full = new Map(all.map((a) => [a.key, a]));
-      body = `<div class="svi-scroll"><table class="svi-t"><thead><tr><th class="c">#</th>${th('name', 'Agent')}<th>TL</th>${th('stock', 'Stock', 'r')}${th('iss', 'MTD issued', 'r')}${th('rate', 'Per day', 'r')}${th('cover', 'Cover', 'r')}${th('need', `Need (${D} d)`, 'r')}${th('extra', 'Extra', 'r')}<th>Class-wise · stock / issued</th><th class="c">Status</th><th></th></tr></thead><tbody>
+      body = `<div class="svi-scroll"><table class="svi-t"><thead><tr><th class="c">#</th>${th('name', 'Agent')}<th>TL</th>${th('stock', 'Stock', 'r')}${th('iss', 'MTD issued', 'r')}${th('i30', 'Last 30 d issued', 'r')}${th('need', `Next ${D} d projection`, 'r')}${th('extra', `Extra after ${D} d`, 'r')}${th('cover', 'Cover', 'r')}<th>Class-wise · stock / issued</th><th class="c">Status</th><th></th></tr></thead><tbody>
         ${rows.slice(0, ui.show).map((v, i) => { const a = full.get(v.key) || v; const open = ui.open === a.key;
           const cc = Object.entries(a.cls).filter(([, x]) => x.st > 0 || x.iss > 0).sort((p, q) => clsSort(p[0], q[0])).map(([c, x]) => chip(c, `${c} ${fmt(x.st)}/${fmt(x.iss)}`)).join(' ');
           let det = '';
@@ -202,7 +215,7 @@ window.FF = window.FF || {};
             det = `<tr class="svi-det"><td colspan="12"><div class="svi-dbox"><div><small>CLASS DETAIL</small>${Object.entries(a.cls).filter(([, x]) => x.st > 0 || x.iss > 0).sort((p, q) => clsSort(p[0], q[0])).map(([c, x]) => `<div class="svi-dl">${chip(c)} stock <b>${fmt(x.st)}</b> · issued <b>${fmt(x.iss)}</b> · cover <b>${coverTxt(x.cover)}</b> · ${x.extra >= 1 ? `<b class="svi-mv">extra ${fmt(x.extra)}</b>` : x.short >= 1 ? `<b class="svi-sh">short ${fmt(x.short)}</b>` : '<b class="svi-okt">OK</b>'}</div>`).join('')}</div>
               <div><small>AI SAYS</small><p>${esc(ai.txt)}</p></div>
               <div><small>SUGGESTED MOVE</small>${ai.recv.length ? ai.recv.map((r) => `<div class="svi-dl">→ <b>${esc(r.name)}</b> (short ${fmt(r.short)}${r.sameTl ? ' · same TL' : ''})</div>`).join('') : '<p class="dim">No short agent found for this class.</p>'}<button type="button" class="svi-lnk" data-svi-prof="${esc(a.name)}" data-id="${esc(a.id)}" data-ch="${a.ch}">Open profile →</button></div></div></td></tr>`; }
-          return `<tr class="svi-click ${open ? 'open' : ''}" data-svi-open="${esc(a.key)}"><td class="c dim">${i + 1}</td><td><b>${esc(a.name)}</b><div class="svi-sub">${esc(a.id || '—')} · ${chB(a.ch)}${a.direct ? ` · ${a.fk ? 'Direct (TL setting)' : 'Direct'}` : ''}</div></td><td>${a.direct ? '<span class="dim">Direct</span>' : esc(a.tl || '—')}</td><td class="r"><b>${fmt(v.stock)}</b></td><td class="r">${fmt(v.iss)}</td><td class="r">${v.rate.toFixed(1)}</td><td class="r"><span class="svi-cv ${v.st === 'dead' ? 'hot' : coverTone(v.cover)}">${coverTxt(v.cover)}</span></td><td class="r">${fmt(v.need)}</td><td class="r svi-x">${v.extra >= 1 ? '+' + fmt(v.extra) : '<span class="dim">0</span>'}</td><td class="svi-ccs">${cc}</td><td class="c">${stChip(v.st)}</td><td><button type="button" class="svi-lnk" data-svi-prof="${esc(a.name)}" data-id="${esc(a.id)}" data-ch="${a.ch}">Profile →</button></td></tr>${det}`; }).join('') || '<tr><td colspan="12" class="svi-empty">Nothing in this filter 🎉</td></tr>'}
+          return `<tr class="svi-click ${open ? 'open' : ''}" data-svi-open="${esc(a.key)}"><td class="c dim">${i + 1}</td><td><b>${esc(a.name)}</b><div class="svi-sub">${esc(a.id || '—')} · ${chB(a.ch)}${a.direct ? ` · ${a.fk ? 'Direct (TL setting)' : 'Direct'}` : ''}</div></td><td>${a.direct ? '<span class="dim">Direct</span>' : esc(a.tl || '—')}</td><td class="r"><b>${fmt(v.stock)}</b></td><td class="r">${fmt(v.iss)}</td><td class="r">${fmt(v.i30)}</td><td class="r"><b>${fmt(v.need)}</b></td><td class="r svi-x">${v.extra >= 1 ? '+' + fmt(v.extra) : v.short >= 1 ? `<span class="svi-sh">−${fmt(v.short)}</span>` : '<span class="dim">0</span>'}</td><td class="r"><span class="svi-cv ${v.st === 'dead' ? 'hot' : coverTone(v.cover)}">${coverTxt(v.cover)}</span></td><td class="svi-ccs">${cc}</td><td class="c">${stChip(v.st)}</td><td><button type="button" class="svi-lnk" data-svi-prof="${esc(a.name)}" data-id="${esc(a.id)}" data-ch="${a.ch}">Profile →</button></td></tr>${det}`; }).join('') || '<tr><td colspan="12" class="svi-empty">Nothing in this filter 🎉</td></tr>'}
         </tbody></table></div>${rows.length > ui.show ? `<button type="button" class="svi-more" data-svi-more="1">Show more (${rows.length - ui.show} left)</button>` : ''}`;
     }
     const seg = (k, opts) => `<div class="svi-seg" data-svi-grp="${k}">${opts.map(([v, l]) => `<button type="button" class="${ui[k] === v ? 'on' : ''}" data-svi-set="${k}:${v}">${l}</button>`).join('')}</div>`;
@@ -214,6 +227,7 @@ window.FF = window.FF || {};
         <div class="svi-bar">
           <div class="svi-f"><small>CHANNEL</small>${seg('ch', [['gv', '🟩 GV'], ['ff', '🟦 FF'], ['all', 'GV + FF']])}</div>
           <div class="svi-f"><small>LEVEL</small>${seg('lvl', [['agent', '👤 Agents'], ['tl', '🧑‍💼 TLs']])}</div>
+          <div class="svi-f"><small>PROJECTION</small>${seg('pd', [['15', 'Next 15 d'], ['30', 'Next 30 d'], ['45', 'Next 45 d'], ['60', 'Next 60 d']])}</div>
           <div class="svi-f"><small>SEGMENT</small>${seg('seg', [['all', 'All'], ['tl', 'TL team'], ['direct', 'Direct'], ['adirect', 'Actual Direct']])}</div>
           <div class="svi-f svi-qf"><small>SEARCH AGENT / TL / ID</small><input type="search" class="input" id="svi-q" autocomplete="off" placeholder="Type 2+ letters…" value="${esc(ui.q)}">
             ${sug && (sug.ag.length || sug.tls.length) ? `<div class="svi-dd">${sug.ag.length ? `<div class="svi-ddh">AGENTS · ${sug.ag.length}</div>${sug.ag.map((a) => `<button type="button" class="svi-ddi" data-svi-pick="ag|${esc(a.key)}"><b>${esc(a.name)}</b><span class="dim">${esc(a.id || '')}</span>${chB(a.ch)}${stChip(a.st)}<em>stock ${fmt(a.stock)}</em></button>`).join('')}` : ''}${sug.tls.length ? `<div class="svi-ddh">TLs · ${sug.tls.length}</div>${sug.tls.map((t) => `<button type="button" class="svi-ddi" data-svi-pick="tl|${esc(t.key.slice(3))}"><b>${esc(t.name)}</b><span class="dim">${t.agents} agents</span>${chB(t.ch)}${t.high ? `<span class="svi-st" style="background:#ffedd5;color:#9a3412">${t.high} overstocked</span>` : ''}<em>stock ${fmt(t.stock)}</em></button>`).join('')}` : ''}</div>` : ''}</div>
@@ -221,15 +235,16 @@ window.FF = window.FF || {};
         ${ui.tl || ui.q || ui.cls !== 'all' ? `<div class="svi-flt">${ui.tl ? `<button type="button" data-svi-clr="tl">TL: <b>${esc(tlName || ui.tl)}</b> ✕</button>` : ''}${ui.q ? `<button type="button" data-svi-clr="q">Search: <b>${esc(ui.q)}</b> ✕</button>` : ''}${ui.cls !== 'all' ? `<button type="button" data-svi-clr="cls">Class: <b>${esc(ui.cls)}</b> ✕</button>` : ''}</div>` : ''}
         <div class="svi-ks">
           ${kpi('', `Total stock · ${chName}`, fmt(totStock), `MTD issued ${fmt(totIss)}${ui.cls !== 'all' ? ` · ${esc(ui.cls)}` : ''}`)}
-          ${kpi('o', '🟠 Overstocked agents', fmt(highL.length), `stock ≥ 2× need · ${fmt(highL.reduce((t, a) => t + a.stock, 0))} tags`)}
+          ${kpi('o', '🟠 Overstocked agents', fmt(highL.length), `stock ≥ 2× projection · ${fmt(highL.reduce((t, a) => t + a.stock, 0))} tags`)}
           ${kpi('r', '⚫ Dead stock', `${fmt(deadL.reduce((t, a) => t + a.stock, 0))} tags`, `${deadL.length} agents · issuance 0 this month`)}
-          ${kpi('b', 'Extra tags (can move)', fmt(extraT), `stock − ${D}-day need · high + dead`)}
+          ${kpi('', `📈 Next ${D} days projection`, fmt(totProj), `tags needed · last 30 d issued ${fmt(tot30)}`)}
+          ${kpi('b', `Extra after next ${D} days`, fmt(extraT), 'stock − projection · high + dead')}
           ${kpi('', 'Avg stock cover', avgCover === Infinity ? '—' : `${Math.round(avgCover)} days`, 'stock ÷ daily issuance')}
         </div>
         <div class="svi-card"><div class="svi-h"><h3>🚗 Class-wise · stock vs issuance</h3><span>Click a class to filter · bar = stock · cover = days the stock lasts</span></div><div class="svi-strip">${strip || '<div class="svi-empty">No stock data</div>'}</div></div>
         <div class="svi-card"><div class="svi-h"><h3>${ui.lvl === 'tl' ? '🧑‍💼 TLs' : '👤 Agents'} · ${chName} · stock zyada, issuance kam</h3>
           <div class="svi-hr">${ui.lvl === 'agent' ? [['all', 'All', vl.filter((a) => a.stock > 0).length], ['high', '🟠 High stock', cnt('high')], ['dead', '⚫ Dead stock', cnt('dead')], ['short', '🔵 Short', cnt('short')], ['ok', '🟢 OK', cnt('ok')]].map(([k, l, n]) => `<button type="button" class="svi-fc ${ui.st === k ? 'on' : ''}" data-svi-set="st:${k}">${l} <b>${n}</b></button>`).join('') : '<span class="dim">Tap a TL → its agents</span>'}<button type="button" class="btn small" data-svi-csv="1">⬇ CSV</button></div></div>${body}</div>
-        <p class="svi-note">Rules (same as profile “Stock &amp; dispatch”): per day = MTD issued ÷ days passed · need = per day × ${D} days · extra = stock − need · <b>High stock</b> = stock ≥ 2× need · <b>Dead</b> = stock &gt; 0 and MTD issued 0 · <b>Short</b> = need &gt; stock · cover = stock ÷ per day. FF stock = StockDataa, FF issuance = EIR · GV stock = Tag Assignment, GV issuance = GV Master · VC20 issuance is counted against VC4 stock · unassigned stock (no agent) left out: ${['gv', 'ff'].filter((c) => DATA.ch[c] && (ui.ch === 'all' || ui.ch === c)).map((c) => `${c.toUpperCase()} ${fmt(DATA.ch[c].unassigned || 0)}`).join(' · ')} · data till ${esc(days)}.</p>
+        <p class="svi-note">How it works: per day = tags issued in the last 30 days ÷ 30 · <b>Next ${D} d projection</b> = per day × ${D} · <b>Extra</b> = stock − projection (minus = short) · <b>High stock</b> = stock ≥ 2× projection · <b>Dead</b> = stock &gt; 0 and nothing issued in 30 days · cover = stock ÷ per day. FF stock = StockDataa, FF issuance = EIR · GV stock = Tag Assignment, GV issuance = GV Master · VC20 issuance is counted against VC4 stock · unassigned stock (no agent) left out: ${['gv', 'ff'].filter((c) => DATA.ch[c] && (ui.ch === 'all' || ui.ch === c)).map((c) => `${c.toUpperCase()} ${fmt(DATA.ch[c].unassigned || 0)}`).join(' · ')} · data till ${esc(days)}.</p>
       </section>`;
     const q = host.querySelector('#svi-q');
     if (q && ui.__focus) { q.focus(); const n = q.value.length; try { q.setSelectionRange(n, n); } catch { /* ignore */ } }
@@ -239,7 +254,7 @@ window.FF = window.FF || {};
     if (host.__sviWired) return; host.__sviWired = true;
     host.addEventListener('click', (e) => {
       const t = e.target;
-      const set = t.closest('[data-svi-set]'); if (set) { const [k, v] = set.dataset.sviSet.split(':'); ui[k] = v; if (k === 'lvl') { ui.sort = 'extra'; ui.dir = 'desc'; } ui.show = 50; ui.open = ''; draw(host); return; }
+      const set = t.closest('[data-svi-set]'); if (set) { const [k, v] = set.dataset.sviSet.split(':'); ui[k] = v; if (k === 'pd' && DATA) Object.values(DATA.ch).forEach((c) => c && c.agents.forEach((a) => finish(a, c.span || 30, daysCfg()))); if (k === 'lvl') { ui.sort = 'extra'; ui.dir = 'desc'; } ui.show = 50; ui.open = ''; draw(host); return; }
       const cl = t.closest('[data-svi-cls]'); if (cl) { ui.cls = ui.cls === cl.dataset.sviCls ? 'all' : cl.dataset.sviCls; ui.show = 50; draw(host); return; }
       const so = t.closest('[data-svi-sort]'); if (so) { const k = so.dataset.sviSort; ui.dir = ui.sort === k && ui.dir === 'desc' ? 'asc' : 'desc'; ui.sort = k; draw(host); return; }
       const pr = t.closest('[data-svi-prof]'); if (pr) { e.stopPropagation(); location.hash = `#/masterSearch?q=${encodeURIComponent(pr.dataset.sviProf)}${pr.dataset.id ? `&id=${encodeURIComponent(pr.dataset.id)}` : ''}&ch=${pr.dataset.ch}&k=agent`; return; }
