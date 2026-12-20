@@ -134,16 +134,36 @@ function cellJson(c) {
   return c.v === undefined ? '{}' : `{"v":${JSON.stringify(c.v)}}`;
 }
 /** n rows; cellsOf(i) → the cells of row i → the text of the rows array without the brackets */
-function rowsJsonOf(n, cellsOf) {
+function* rowsJsonSteps(n, cellsOf) {
   const blocks = []; let block = [];
   for (let i = 0; i < n; i++) {
     const cs = cellsOf(i); let t = '{"c":[';
     for (let k = 0; k < cs.length; k++) t += (k ? ',' : '') + cellJson(cs[k]);
     block.push(t + ']}');
-    if (block.length === 2000) { blocks.push(block.join(',')); block = []; }
+    if (block.length === 2000) { blocks.push(block.join(',')); block = []; yield; }
   }
   if (block.length) blocks.push(block.join(','));
   return blocks.join(',');
+}
+/** Run a step generator to the end in one go (the old, blocking way). */
+function drain(it) { let s; do { s = it.next(); } while (!s.done); return s.value; }
+/** 20 Dec — run a step generator, giving the server back every ~sliceMs so other requests are served in between. */
+async function drainAsync(it, sliceMs = 30) {
+  let t = Date.now();
+  for (;;) {
+    const s = it.next();
+    if (s.done) return s.value;
+    if (Date.now() - t >= sliceMs) { await new Promise((r) => setImmediate(r)); t = Date.now(); }
+  }
+}
+function rowsJsonOf(n, cellsOf) { return drain(rowsJsonSteps(n, cellsOf)); }
+/** 20 Dec — one sliced local answer at a time (shared by the EIR / StockDataa copies and the GV stock table): answers that
+ *  used to run one after another because each froze the server must not now all be half-built in memory together. */
+const localGate = { busy: false, queue: [] };
+async function withLocalGate(fn) {
+  if (localGate.busy) await new Promise((r) => localGate.queue.push(r)); else localGate.busy = true;
+  try { return await fn(); }
+  finally { const next = localGate.queue.shift(); if (next) next(); else localGate.busy = false; }
 }
 /** The gviz answer text — the same bytes JSON.stringify gives for { version, reqId, status, sig, table }. */
 function gvizBodyText(sig, table) {
@@ -210,7 +230,7 @@ function createEngine(table) {
     if (type === 'date') { const m = ISO.exec(v); return { v: `Date(${Number(m[1])},${Number(m[2]) - 1},${Number(m[3])})` }; }
     return { v };
   };
-  function run(ast, opt) {
+  function* runSteps(ast, opt) {
     const asText = !!(opt && opt.text);
     const w = ast.where ? cond(ast.where) : null;
     const sel = ast.select;
@@ -225,6 +245,7 @@ function createEngine(table) {
       const ords = (ast.order || []).map((o) => { if (o.it.agg) return { agg: aggIdx(o.it), desc: o.desc }; const gi = gKeys.indexOf(keyOf(o.it)); if (gi < 0) throw new Unsupported('order on non-grouped'); return { g: gi, desc: o.desc }; });
       const groups = new Map();
       for (let r = 0; r < n; r++) {
+        if ((r & 4095) === 4095) yield;
         if (w && !w(r)) continue;
         const kv = g.map((x) => x.get(r));
         const key = kv.length === 1 ? kv[0] : JSON.stringify(kv);
@@ -249,7 +270,7 @@ function createEngine(table) {
       const types = outs.map((o) => (o.agg !== undefined ? aggs[o.agg].type : g[o.g].type));
       const cols = sel.map((it, i) => ({ id: idOf(it), label: labelOf(it), type: types[i] }));
       const cellsOf = (gr) => outs.map((o, i) => outCell(types[i], o.agg !== undefined ? fin(aggs[o.agg], gr.acc[o.agg]) : gr.kv[o.g]));
-      if (asText) return { cols, rowsJson: rowsJsonOf(list.length, (i) => cellsOf(list[i])), parsedNumHeaders: table.headers || 1 };
+      if (asText) return { cols, rowsJson: yield* rowsJsonSteps(list.length, (i) => cellsOf(list[i])), parsedNumHeaders: table.headers || 1 };
       const rows = list.map((gr) => ({ c: cellsOf(gr) }));
       return { cols, rows, parsedNumHeaders: table.headers || 1 };
     }
@@ -257,16 +278,18 @@ function createEngine(table) {
     let idx = [];
     // no order → the first offset+limit matches are the answer; stop there instead of walking every row of the copy
     const stopAt = !ast.order && ast.limit != null ? (ast.offset || 0) + ast.limit : Infinity;
-    for (let r = 0; r < n && idx.length < stopAt; r++) if (!w || w(r)) idx.push(r);
+    for (let r = 0; r < n && idx.length < stopAt; r++) { if ((r & 8191) === 8191) yield; if (!w || w(r)) idx.push(r); }
     if (ast.order) { const os = ast.order.map((o) => ({ x: expr(o.it), desc: o.desc })); idx.sort((a, b) => { for (const o of os) { const d = cmp(o.x.get(a), o.x.get(b)); if (d) return o.desc ? -d : d; } return a - b; }); }
     if (ast.offset) idx = idx.slice(ast.offset);
     if (ast.limit != null) idx = idx.slice(0, ast.limit);
     const cols = sel.map((it, i) => ({ id: idOf(it), label: labelOf(it), type: xs[i].type }));
-    if (asText) return { cols, rowsJson: rowsJsonOf(idx.length, (i) => xs.map((x) => outCell(x.type, x.get(idx[i])))), parsedNumHeaders: table.headers || 1 };
+    if (asText) return { cols, rowsJson: yield* rowsJsonSteps(idx.length, (i) => xs.map((x) => outCell(x.type, x.get(idx[i])))), parsedNumHeaders: table.headers || 1 };
     const rows = idx.map((r) => ({ c: xs.map((x) => outCell(x.type, x.get(r))) }));
     return { cols, rows, parsedNumHeaders: table.headers || 1 };
   }
-  return { run, letters: () => Object.keys(table.cols).map((c) => idxLetter(Number(c))) };
+  const run = (ast, opt) => drain(runSteps(ast, opt));
+  const runAsync = (ast, opt) => drainAsync(runSteps(ast, opt));
+  return { run, runAsync, letters: () => Object.keys(table.cols).map((c) => idxLetter(Number(c))) };
 }
 
 /* ---------------- compare a Google answer with the copy (cell by cell) ---------------- */
@@ -385,7 +408,9 @@ function createSheetMirror(opts) {
     const range = u.searchParams.get('range') || '', hdr = u.searchParams.get('headers');
     return { tq: u.searchParams.get('tq') || '', range, hdr };
   }
-  function localTable(m, opt) {
+  function localTable(m, opt) { const p = localPrep(m); return { table: p.engine.run(p.ast, opt), grouped: p.grouped }; }
+  async function localTableAsync(m, opt) { const p = localPrep(m); return { table: await p.engine.runAsync(p.ast, opt), grouped: p.grouped }; }
+  function localPrep(m) {
     if (m.range && !/^A1(:[A-Z]{1,3}\d*)?$/i.test(m.range)) throw new Unsupported(`range ${m.range}`);
     if (m.hdr != null && m.hdr !== '' && Number(m.hdr) !== (st.table.headers || 1)) throw new Unsupported(`headers ${m.hdr}`);
     let ast;
@@ -394,7 +419,7 @@ function createSheetMirror(opts) {
     const seen = (it) => { if (!it) return; if (it.c !== undefined) { const L = idxLetter(it.c); if (!st.wanted.has(L)) { st.wanted.add(L); if (o.onWanted) try { o.onWanted([...st.wanted]); } catch { /* optional */ } } } if (it.inner) seen(it.inner); };
     const walk = (e) => { if (!e) return; if (e.and) e.and.forEach(walk); else if (e.or) e.or.forEach(walk); else if (e.not) walk(e.not); else { seen(e.a); seen(e.b); seen(e.isnull); } };
     ast.select.forEach(seen); (ast.group || []).forEach(seen); (ast.order || []).forEach((x) => seen(x.it)); walk(ast.where);
-    return { table: st.engine.run(ast, opt), grouped: !!(ast.group || ast.select.some((x) => x.agg)) };
+    return { engine: st.engine, ast, grouped: !!(ast.group || ast.select.some((x) => x.agg)) };
   }
   const body = (table) => gvizBodyText(`m${st.at}`, table);
 
@@ -404,6 +429,15 @@ function createSheetMirror(opts) {
     const sh = shapeOf(m.tq), mark = shapes()[sh];
     if (mark !== 'ok') return null;
     try { const { table } = localTable(m, { text: true }); st.served++; return { status: 200, body: body(table), local: true }; }
+    catch (err) { st.toGoogle++; st.lastToGoogle = `${err.message} · ${m.tq.slice(0, 100)}`; return null; }
+  }
+  /** 20 Dec — same as answer(), but a big answer is worked out in short slices so the server keeps serving others meanwhile
+   *  (a 3-month EIR daily answer froze the whole server ~10 s on the 0.1 CPU plan). */
+  async function answerAsync(url) {
+    const m = match(url); if (!m || !current()) return null;
+    const sh = shapeOf(m.tq), mark = shapes()[sh];
+    if (mark !== 'ok') return null;
+    try { let at = 0; const { table } = await withLocalGate(() => { at = st.at; return localTableAsync(m, { text: true }); }); st.served++; return { status: 200, body: gvizBodyText(`m${at}`, table), local: true }; }
     catch (err) { st.toGoogle++; st.lastToGoogle = `${err.message} · ${m.tq.slice(0, 100)}`; return null; }
   }
   /** Google failed / too slow → a current copy answers anyway (better than an error). */
@@ -450,7 +484,7 @@ function createSheetMirror(opts) {
     const all = shapes(); const ok = Object.values(all).filter((v) => v === 'ok').length, bad = Object.values(all).filter((v) => v === 'bad').length;
     return { ready: current(), rows: st.table ? st.table.n : 0, columns: st.table ? Object.keys(st.table.cols).length : 0, builtAt: st.at ? new Date(st.at).toISOString() : '', buildSec: st.at ? Math.round(st.ms / 1000) : null, building: !!st.building, error: st.err, served: st.served, shapesOk: ok, shapesBad: bad, mismatched: st.mismatched, lastMismatch: st.lastMismatch, toGoogle: st.toGoogle, lastToGoogle: st.lastToGoogle, sigMatches: current() };
   }
-  return { build, answer, rescue, verify, drop, status, current, snapshot, restore, _engine: () => st.engine };
+  return { build, answer, answerAsync, rescue, verify, drop, status, current, snapshot, restore, _engine: () => st.engine };
 }
 
-export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, gvizBodyText, cellJson };
+export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, rowsJsonSteps, drain, drainAsync, withLocalGate, gvizBodyText, cellJson };
