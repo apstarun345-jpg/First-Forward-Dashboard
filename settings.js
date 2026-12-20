@@ -922,6 +922,8 @@ FF.pages = FF.pages || {};
     const M = FF.mascot;
     const c = M ? M.getCfg() : { on: true, sound: false, everySec: 10, roam: true, fun: true, autoPip: true, notify: true, voice: {} };
     const opts = [[10, '10 sec'], [20, '20 sec'], [30, '30 sec'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min']];
+    const VCFG = c.voice || {};
+    const VOICE_OPTS = [['br', '🌐 Browser voice (free)'], ['az:hi-IN-SwaraNeural', 'Azure · Swara (female)'], ['az:hi-IN-MadhurNeural', 'Azure · Madhur (male)'], ['az:hi-IN-AartiNeural', 'Azure · Aarti (female)'], ['az:hi-IN-ArjunNeural', 'Azure · Arjun (male)'], ['el:female', 'ElevenLabs · female'], ['el:male', 'ElevenLabs · male']];
     return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">The JARVIS robot walks around the site, dances and on the board <b>site ki har khabar</b> announces — agents/TL growth &amp; de-growth, inactive, low stock, new data, 🔔 alerts (tag request, search, login…), ⚙️ settings / user changes (audit), who came online, the new site version. Click the robot → unique history of the last 24h.</p>
       <div class="form-grid mc-set">
         <label class="check"><input type="checkbox" data-mcs="on" ${c.on ? 'checked' : ''}> 🤖 <b>Robot ON</b></label>
@@ -937,13 +939,46 @@ FF.pages = FF.pages || {};
         <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — with the agent TL name (even when the phone app is closed; the dashboard must be open somewhere)</label>
         <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>When the site is closed / in the background and there is no pop-out</b> → computer ki notification me update (har 1 min max)</label>
       </div>
-      <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#2563eb 5%,transparent)">
-        <b>🗣 Robot ki awaaz</b>
-        <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['auto', '✨ Best (automatic)'], ['female', '👩 Ladki'], ['male', '👨 Ladka'], ['kid', '🧒 Bachcha']].map(([k, l]) => `<button type="button" class="btn small ${((c.voice || {}).preset || 'auto') === k ? '' : 'ghost'}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
-        <label class="fld"><span>Exact voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Preset ke hisaab se (best)</option></select></label>
-        <label class="fld"><span>Speed <b data-mcv-rv>${Number((c.voice || {}).rate) || 'auto'}</b></span><input type="range" min="0.7" max="1.3" step="0.05" value="${Number((c.voice || {}).rate) || 0.96}" data-mcv="rate"></label>
-        <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Sunao</button><span class="dim small" data-mcv-info></span></div>
-        <p class="dim small" style="margin:6px 0 0">💡 Sabse natural awaaz: <b>Microsoft Edge</b> browser me "Swara (ladki) / Madhur (ladka) Online (Natural)" — insaan jaisi. Mac par: System Settings → Accessibility → Spoken Content → System voice → <b>Lekha (Enhanced)</b> download. Chrome me "Google हिन्दी".</p>
+      <div class="mcv" style="margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,#2563eb 4%,transparent)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">🗣 Robot Voice</b><span class="dim small" data-mcv-st>Checking voice keys…</span></div>
+        <div class="mcv-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:10px 0">
+          <div class="mcv-card" style="border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card,#fff)">
+            <div style="display:flex;justify-content:space-between;gap:6px"><b>1 · Browser voice</b><span class="badge green">FREE · NO KEY</span></div>
+            <p class="dim small" style="margin:6px 0">Voice of this phone / PC. Best in <b>Edge</b> (Swara / Madhur Online Natural).</p>
+            <label class="check"><input type="radio" name="mcv-main" value="br" data-mcv-main> Use browser voice</label>
+            <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[['auto', '✨ Best'], ['female', '👩 Female'], ['male', '👨 Male'], ['kid', '🧒 Kid']].map(([k, l]) => `<button type="button" class="btn small ${(VCFG.preset || 'auto') === k ? '' : 'ghost'}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
+            <label class="fld"><span>Exact voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Preset ke hisaab se (best)</option></select></label>
+            <label class="fld"><span>Browser speed <b data-mcv-rv>${Number(VCFG.rate) || 'auto'}</b></span><input type="range" min="0.7" max="1.3" step="0.05" value="${Number(VCFG.rate) || 0.96}" data-mcv="rate"></label>
+            <div class="btn-row"><button type="button" class="btn small" data-mcv-test="br">▶ Test</button><span class="dim small" data-mcv-info></span></div>
+          </div>
+          <div class="mcv-card" data-mcv-eng="azure" style="border:2px solid #1d4ed8;border-radius:12px;padding:10px;background:var(--card,#fff)">
+            <div style="display:flex;justify-content:space-between;gap:6px"><b>2 · Azure Neural</b><span class="badge blue">RECOMMENDED</span></div>
+            <p class="dim small" style="margin:6px 0">Human-like Hindi voices, same on every device. Free plan: 5 lakh characters / month.</p>
+            ${[['hi-IN-SwaraNeural', 'Swara', 'female · calm'], ['hi-IN-MadhurNeural', 'Madhur', 'male · warm'], ['hi-IN-AartiNeural', 'Aarti', 'female · bright'], ['hi-IN-ArjunNeural', 'Arjun', 'male · news style']].map(([id, n, d]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0"><label class="check" style="margin:0"><input type="radio" name="mcv-main" value="az:${id}" data-mcv-main> <b>${n}</b> <span class="dim small">${d}</span></label><button type="button" class="btn small ghost" data-mcv-test="az:${id}">▶</button></div>`).join('')}
+            <p class="dim small" data-mcv-need="azure" style="margin:6px 0 0"></p>
+          </div>
+          <div class="mcv-card" data-mcv-eng="eleven" style="border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card,#fff)">
+            <div style="display:flex;justify-content:space-between;gap:6px"><b>3 · ElevenLabs</b><span class="badge amber">MOST HUMAN</span></div>
+            <p class="dim small" style="margin:6px 0">Sounds like a real person. Free plan is small (~10 min speech / month) — best for urgent alerts only.</p>
+            ${[['female', 'Female', 'friendly assistant'], ['male', 'Male', 'deep, confident']].map(([id, n, d]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0"><label class="check" style="margin:0"><input type="radio" name="mcv-main" value="el:${id}" data-mcv-main> <b>${n}</b> <span class="dim small">${d}</span></label><button type="button" class="btn small ghost" data-mcv-test="el:${id}">▶</button></div>`).join('')}
+            <p class="dim small" data-mcv-need="eleven" style="margin:6px 0 0"></p>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">
+          <div style="border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card,#fff)">
+            <b>🎚 How it speaks</b> <span class="dim small">(Azure / ElevenLabs)</span>
+            <label class="fld"><span>Speed <b data-mcv-lbl="crate">${Number(VCFG.crate) || 1}×</b></span><input type="range" min="0.7" max="1.4" step="0.05" value="${Number(VCFG.crate) || 1}" data-mcv-n="crate"></label>
+            <label class="fld"><span>Pitch <b data-mcv-lbl="pitch">${Number(VCFG.pitch) || 0}</b></span><input type="range" min="-5" max="5" step="1" value="${Number(VCFG.pitch) || 0}" data-mcv-n="pitch"></label>
+            <label class="fld"><span>Volume <b data-mcv-lbl="vol">${Number.isFinite(Number(VCFG.vol)) ? Number(VCFG.vol) : 100}%</b></span><input type="range" min="10" max="100" step="5" value="${Number.isFinite(Number(VCFG.vol)) ? Number(VCFG.vol) : 100}" data-mcv-n="vol"></label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${[['friendly', 'Friendly'], ['news', 'News reader'], ['calm', 'Calm'], ['excited', 'Excited']].map(([k, l]) => `<button type="button" class="btn small ${(VCFG.style || 'friendly') === k ? '' : 'ghost'}" data-mcv-style="${k}">${l}</button>`).join('')}</div>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card,#fff)">
+            <b>🔔 Different voice for each update</b>
+            ${[['main', '📢 Normal updates (stock, EIR, new ID…)'], ['urgent', '🔴 Urgent warnings'], ['good', '🏆 Records / good news']].map(([k, l]) => `<label class="fld"><span>${l}</span><select class="input" data-mcv-map="${k}">${k === 'main' ? '' : '<option value="">Same as normal</option>'}${VOICE_OPTS.map(([v, n]) => `<option value="${v}" ${(VCFG[k] || (k === 'main' ? 'br' : '')) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}
+            <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Play sample</button><span class="dim small">If a key is missing or its limit is over, the robot uses the browser voice.</span></div>
+          </div>
+        </div>
+        <p class="dim small" style="margin:8px 0 0">🔑 <b>Keys:</b> create the free key yourself — Azure portal → <b>Speech</b> resource → Free F0 plan (copy Key 1 + Region), or elevenlabs.io → API keys. Then in Render → Environment add <code>AZURE_SPEECH_KEY</code>, <code>AZURE_SPEECH_REGION</code> (e.g. centralindia) and/or <code>ELEVENLABS_API_KEY</code>. Keys stay on the server; spoken lines are cached so the same line is not charged twice.</p>
       </div>
       <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Robot only, no window — on every tab (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → choose the unzipped folder. That is all — keep the dashboard tab open (it also works in the background), the robot will walk on every other tab and give updates every 30 sec. If the extension is installed, the pop-out window does not open by itself.</span></div>
       <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Show an update now</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
@@ -959,7 +994,7 @@ FF.pages = FF.pages || {};
       if (k === 'notify' && el.checked && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
       msg('Saved ✓');
     }));
-    // 🗣 awaaz
+    // 🗣 awaaz — v3.125.956: browser / Azure / ElevenLabs, per-update voice, speed · pitch · volume · style
     const vbox = U.$('.mcv', body);
     if (vbox) {
       const info = U.$('[data-mcv-info]', vbox), sel = U.$('[data-mcv="uri"]', vbox), rng = U.$('[data-mcv="rate"]', vbox);
@@ -969,18 +1004,43 @@ FF.pages = FF.pages || {};
         const L = M.voiceList();
         sel.innerHTML = '<option value="">Preset ke hisaab se (best)</option>' + L.map((v) => `<option value="${U.esc(v.uri)}" ${v.uri === cur ? 'selected' : ''}>${v.nat <= 2 ? '⭐ ' : ''}${U.esc(v.name)} (${U.esc(v.lang)})${v.gender ? ` · ${v.gender === 'male' ? '👨' : '👩'}` : ''}</option>`).join('');
         const p = M.voicePlan();
-        info.textContent = L.length ? `Now: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice found in this browser — try Edge / Chrome';
+        info.textContent = L.length ? `Now: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice in this browser — try Edge / Chrome';
       };
       fill(); try { window.speechSynthesis.addEventListener('voiceschanged', fill); } catch { /* ignore */ }
-      const setV = async (patch) => { const M = await ensure(); if (!M) return; const v = { ...(M.getCfg().voice || {}), ...patch }; M.setCfg({ voice: v }); fill(); };
+      const setV = async (patch) => { const M = await ensure(); if (!M) return; const v = { ...(M.getCfg().voice || {}), ...patch }; M.setCfg({ voice: v }); msg('Saved ✓'); };
+      const curMain = () => ((FF.mascot && FF.mascot.getCfg().voice) || {}).main || 'br';
+      U.$$('[data-mcv-main]', vbox).forEach((r) => { r.checked = r.value === curMain(); r.addEventListener('change', async () => { if (!r.checked) return; await setV({ main: r.value }); const m = U.$('[data-mcv-map="main"]', vbox); if (m) m.value = r.value; const M = await ensure(); if (M) M.preview(undefined, { voiceKey: r.value }); }); });
+      const st = async () => {
+        const M = await ensure(); if (!M || !M.ttsStatus) return;
+        const o = await M.ttsStatus(true) || {};
+        const line = U.$('[data-mcv-st]', vbox);
+        if (line) line.innerHTML = `Azure: ${o.azure ? `✅ connected (${U.esc(o.region || '')})` : '⚪ key not set'} · ElevenLabs: ${o.eleven ? '✅ connected' : '⚪ key not set'}${o.used ? ` · this month: Azure ${U.fmt(o.used.azureChars || 0)} / 5,00,000 chars · ElevenLabs ${U.fmt(o.used.elevenChars || 0)} chars` : ''}`;
+        [['azure', o.azure, o.err && o.err.azure], ['eleven', o.eleven, o.err && o.err.eleven]].forEach(([k, ok, err]) => {
+          const need = U.$(`[data-mcv-need="${k}"]`, vbox); if (need) need.innerHTML = ok ? (err ? `❗ Last error: ${U.esc(err)}` : '✅ Ready') : `🔑 Add <code>${k === 'azure' ? 'AZURE_SPEECH_KEY + AZURE_SPEECH_REGION' : 'ELEVENLABS_API_KEY'}</code> in Render to use these — until then the browser voice speaks.`;
+          const card = U.$(`[data-mcv-eng="${k}"]`, vbox); if (card) card.style.opacity = ok ? '1' : '.75';
+        });
+      };
+      st();
+      U.$$('[data-mcv-test]', vbox).forEach((b) => b.addEventListener('click', async () => { const M = await ensure(); if (M) M.preview(undefined, { voiceKey: b.dataset.mcvTest }); }));
       U.$$('[data-mcv-preset]', vbox).forEach((b) => b.addEventListener('click', async () => {
         U.$$('[data-mcv-preset]', vbox).forEach((x) => x.classList.toggle('ghost', x !== b));
-        await setV({ preset: b.dataset.mcvPreset, uri: '' }); const M = await ensure(); if (M) M.preview();
+        await setV({ preset: b.dataset.mcvPreset, uri: '' }); fill(); const M = await ensure(); if (M) M.preview(undefined, { voiceKey: 'br' });
       }));
-      sel.addEventListener('change', () => setV({ uri: sel.value }));
+      sel.addEventListener('change', async () => { await setV({ uri: sel.value }); fill(); });
       rng.addEventListener('input', () => { U.$('[data-mcv-rv]', vbox).textContent = rng.value; });
       rng.addEventListener('change', () => setV({ rate: Number(rng.value) }));
-      U.$('[data-mcv-act="play"]', vbox).addEventListener('click', async () => { const M = await ensure(); if (M) M.preview(); });
+      U.$$('[data-mcv-n]', vbox).forEach((r) => {
+        const k = r.dataset.mcvN, lbl = U.$(`[data-mcv-lbl="${k}"]`, vbox), fmt = (v) => (k === 'crate' ? `${v}×` : k === 'vol' ? `${v}%` : v);
+        r.addEventListener('input', () => { if (lbl) lbl.textContent = fmt(r.value); });
+        r.addEventListener('change', () => setV({ [k]: Number(r.value) }));
+      });
+      U.$$('[data-mcv-style]', vbox).forEach((b) => b.addEventListener('click', async () => { U.$$('[data-mcv-style]', vbox).forEach((x) => x.classList.toggle('ghost', x !== b)); await setV({ style: b.dataset.mcvStyle }); const M = await ensure(); if (M) M.preview(); }));
+      U.$$('[data-mcv-map]', vbox).forEach((s2) => s2.addEventListener('change', async () => {
+        const k = s2.dataset.mcvMap; await setV({ [k]: s2.value });
+        if (k === 'main') U.$$('[data-mcv-main]', vbox).forEach((r) => { r.checked = r.value === s2.value; });
+        const M = await ensure(); if (M && s2.value) M.preview(undefined, { voiceKey: s2.value });
+      }));
+      U.$('[data-mcv-act="play"]', vbox).addEventListener('click', async () => { const M = await ensure(); if (M) M.preview('आज बावन टैग इशू हुए, टारगेट का इक्यानवे प्रतिशत। बढ़िया काम टीम!'); });
     }
     U.$$('[data-mcs-act]', body).forEach((el) => el.addEventListener('click', async () => {
       const M = await ensure(); if (!M) return msg('The robot did not load — refresh the page');
