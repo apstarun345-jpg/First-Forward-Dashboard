@@ -5,8 +5,25 @@ FF.pages = FF.pages || {};
 (function (FF) {
   'use strict';
   const U = FF.util, esc = U.esc;
-  const state = { data: null, q: '', sort: 'last', f: 'all', busy: false, tab: 'new', sq: '', sres: null, sbusy: false, serr: '' };
+  const state = { data: null, q: '', sort: 'last', q1: '', sort1: 'last', f: 'all', busy: false, tab: 'new', sq: '', sres: null, sbusy: false, serr: '' };
 
+  const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const ymLabel = (ym) => { const [y, m] = String(ym).split('-'); return `${MN[Number(m) - 1] || m} ${String(y).slice(2)}`; };
+  // 🆔 v3.125.955 — first-issuance list (EIR agents not in Sheet4) is back as its own tab.
+  function visibleFirst() {
+    const d = state.data; if (!d) return [];
+    const q = state.q1.trim().toLowerCase();
+    let rows = d.rows.filter((r) => !q || [r.name, r.id, r.legacyId, r.assistId, r.assistName].some((v) => String(v || '').toLowerCase().includes(q)));
+    if (state.sort1 === 'total') rows = rows.slice().sort((a, b) => b.total - a.total);
+    else if (state.sort1 === 'name') rows = rows.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return rows;
+  }
+  function exportFirstXlsx() {
+    const d = state.data, rows = visibleFirst(); if (!d) return;
+    const header = ['Agent Name', 'Agent ID', 'Legacy ID', 'Assistant ID', 'Assistant Name', ...d.months.map(ymLabel), 'Total'];
+    const body = rows.map((r) => [r.name, r.id, r.legacyId, r.assistId, r.assistName, ...d.months.map((m) => r.months[m] || 0), r.total]);
+    FF.xlsx.download(`new-agent-ids-${U.stamp()}.xlsx`, [{ name: 'New IDs', header, rows: body }]);
+  }
   // 🆕 v3.125.953 — New IDs · Stock Mapped (replaces the old EIR-only list): agent IDs that have stock in StockDataa
   //    but are not in Agent Details (Sheet4) yet — new IDs a TL created and mapped stock to, before their first issuance.
   const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#b45309', VC7: '#475569', VC12: '#dc2626', VC15: '#0e7490', VC16: '#7c2d12', VC20: '#1e3a8a' };
@@ -199,9 +216,36 @@ FF.pages = FF.pages || {};
   function paint() {
     const root = state.root; if (!root) return;
     const mount = root.querySelector('[data-nid-body]'); if (!mount) return;
-    const tabs = `<div class="seg" style="margin-bottom:12px"><button type="button" class="seg-btn${state.tab === 'new' ? ' on' : ''}" data-nid-tab="new">🆕 New IDs · Stock Mapped${sm().summary.ids ? ` <b class="nid-badge">${U.fmt(sm().summary.ids)}</b>` : ''}</button><button type="button" class="seg-btn${state.tab === 'search' ? ' on' : ''}" data-nid-tab="search">🔎 Sheet4 search</button></div>`;
+    const tabs = `<div class="seg" style="margin-bottom:12px"><button type="button" class="seg-btn${state.tab === 'first' ? ' on' : ''}" data-nid-tab="first">🆔 New IDs (first issuance)${state.data && state.data.summary && state.data.summary.count ? ` <b class="nid-badge nid-badge-b">${U.fmt(state.data.summary.count)}</b>` : ''}</button><button type="button" class="seg-btn${state.tab === 'new' ? ' on' : ''}" data-nid-tab="new">🆕 New IDs · Stock Mapped${sm().summary.ids ? ` <b class="nid-badge">${U.fmt(sm().summary.ids)}</b>` : ''}</button><button type="button" class="seg-btn${state.tab === 'search' ? ' on' : ''}" data-nid-tab="search">🔎 Sheet4 search</button></div>`;
     if (state.tab === 'search') { mount.innerHTML = tabs + searchHtml(); return; }
+    if (state.tab === 'first') { paintFirst(mount, tabs); return; }
     paintNew(mount, tabs);
+  }
+  function paintFirst(mount, tabs) {
+    const d = state.data;
+    if (!d) { mount.innerHTML = tabs + `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : '⏳ Matching EIR and Sheet4… (first time 10-30 sec)'}</div></div>`; return; }
+    const rows = visibleFirst(), s = d.summary || {};
+    const months = d.months.slice(-6);
+    mount.innerHTML = tabs + `
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.count)}</div><div style="font-size:13px;color:#475569;margin-top:2px">🆔 New agents (first issuance, not in Sheet4)</div></div>
+        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.tags)}</div><div style="font-size:13px;color:#475569;margin-top:2px">Total tags issued</div></div>
+        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.activeThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">This month active${s.curYm ? ` (${esc(ymLabel(s.curYm))})` : ''}</div></div>
+        <div style="flex:1 1 180px;padding:14px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid rgba(37,99,235,.25);box-shadow:0 1px 4px rgba(0,0,0,.06)"><div style="font-size:26px;font-weight:800;color:#1e3a8a">${U.fmt(s.newThisMonth)}</div><div style="font-size:13px;color:#475569;margin-top:2px">First issuance this month</div></div>
+      </div>
+      <div class="card"><div class="card-body">
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <input class="input" data-nid-q1 placeholder="Search name / ID / assistant" value="${esc(state.q1)}" style="max-width:260px">
+          <select class="input" data-nid-sort1 style="max-width:190px"><option value="last"${state.sort1 === 'last' ? ' selected' : ''}>Latest active first</option><option value="total"${state.sort1 === 'total' ? ' selected' : ''}>Highest issuance first</option><option value="name"${state.sort1 === 'name' ? ' selected' : ''}>Name A→Z</option></select>
+          <button class="btn primary" data-nid-xlsx1>⬇️ Excel</button>
+          <button class="btn" data-nid-refresh>🔄 Refresh</button>
+          <span class="dim small">${U.fmt(rows.length)} agents · Sheet4 me ${U.fmt(d.registryCount)} IDs · ${esc(new Date(d.at).toLocaleTimeString('en-IN'))}</span>
+        </div>
+        <div class="table-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Agent name</th><th>Agent ID</th><th>Assistant ID</th><th>Assistant</th>${months.map((m) => `<th class="num">${esc(ymLabel(m))}</th>`).join('')}<th class="num">Total</th></tr></thead>
+        <tbody>${rows.slice(0, 500).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '—')}</td><td class="mono">${esc(r.id)}</td><td class="mono">${esc(r.assistId || '—')}</td><td>${esc(r.assistName || '—')}</td>${months.map((m) => `<td class="num">${r.months[m] ? U.fmt(r.months[m]) : '·'}</td>`).join('')}<td class="num"><b>${U.fmt(r.total)}</b></td></tr>`).join('') || `<tr><td colspan="${6 + months.length}" class="dim">🎉 No new ID — all are in Sheet4.</td></tr>`}</tbody></table></div>
+        ${rows.length > 500 ? `<p class="dim small">Showing the first 500 — the rest in Excel.</p>` : ''}
+        <p class="dim small">Months: the last 6 in the table, the full month-wise in Excel. As soon as an entry is made in Sheet4 the ID leaves the list (🔄 Refresh).</p>
+      </div></div>`;
   }
   function paintNew(mount, tabs) {
     const d = state.data;
@@ -255,11 +299,11 @@ FF.pages = FF.pages || {};
   function render(root) {
     state.root = root;
     root.innerHTML = `<div class="page nid-page"><div class="page-head"><div><h1>🆕 New IDs</h1>
-      <p class="sub">Agent IDs with stock in <b>StockDataa</b> that are not in <b>Agent master (Sheet4)</b> yet — class-wise stock and total. The admin can change the Sheet4 link in Settings → Data source.</p></div></div>
+      <p class="sub">Agent IDs not in <b>Agent master (Sheet4)</b> yet — 🆔 first issuance in EIR, and 🆕 stock mapped in StockDataa (class-wise stock and total). The admin can change the Sheet4 link in Settings → Data source.</p></div></div>
       <div data-nid-body></div></div>`;
     paint();
-    root.addEventListener('input', (e) => { if (e.target.matches('[data-nid-sq]')) state.sq = e.target.value; if (e.target.matches('[data-nid-q]')) { state.q = e.target.value; const p = e.target.selectionStart; paint(); const q = root.querySelector('[data-nid-q]'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch { /* ignore */ } } } });
-    root.addEventListener('change', (e) => { if (e.target.matches('[data-nid-sort]')) { state.sort = e.target.value; paint(); } });
+    root.addEventListener('input', (e) => { if (e.target.matches('[data-nid-sq]')) state.sq = e.target.value; if (e.target.matches('[data-nid-q1]')) { state.q1 = e.target.value; const p = e.target.selectionStart; paint(); const q = root.querySelector('[data-nid-q1]'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch { /* ignore */ } } return; } if (e.target.matches('[data-nid-q]')) { state.q = e.target.value; const p = e.target.selectionStart; paint(); const q = root.querySelector('[data-nid-q]'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch { /* ignore */ } } } });
+    root.addEventListener('change', (e) => { if (e.target.matches('[data-nid-sort]')) { state.sort = e.target.value; paint(); } if (e.target.matches('[data-nid-sort1]')) { state.sort1 = e.target.value; paint(); } });
     root.addEventListener('click', (e) => {
       const tb = e.target.closest('[data-nid-tab]'); if (tb) { state.tab = tb.dataset.nidTab; paint(); return; }
       if (e.target.closest('[data-nid-search]')) { runSearch(); return; }
@@ -268,6 +312,7 @@ FF.pages = FF.pages || {};
       if (e.target.closest('[data-nid-sclear]')) { state.sq = ''; state.sres = null; S4.enrich = null; state.serr = ''; paint(); return; }
       const sf = e.target.closest('[data-nid-sf]'); if (sf) { S4.filter = sf.dataset.nidSf; paint(); return; }
       const ff = e.target.closest('[data-nid-f]'); if (ff) { state.f = ff.dataset.nidF; paint(); return; }
+      if (e.target.closest('[data-nid-xlsx1]')) { exportFirstXlsx(); return; }
       if (e.target.closest('[data-nid-xlsx]')) exportXlsx();
       if (e.target.closest('[data-nid-refresh]')) { const mount = root.querySelector('[data-nid-body]'); if (mount) mount.insertAdjacentHTML('afterbegin', '<p class="dim small">⏳ Refreshing…</p>'); load(true); }
     });

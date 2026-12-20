@@ -39,3 +39,4 @@
 .nid-tot td { background: #f1f5f9; }
 .nid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
 .nid-tlrow { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
+.nid-badge-b { background: #dbeafe; color: #1e3a8a; }
