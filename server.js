@@ -4645,6 +4645,39 @@ const idCellText = (row, i) => {
 const registryTabOk = (ar) => !!(ar && ar.sheetId && (/^\d+$/.test(String(ar.gid ?? '')) || String(ar.tab || '').trim()));
 const registryTabParams = (ar) => (/^\d+$/.test(String(ar.gid ?? '')) ? { gid: String(ar.gid) } : { sheet: String(ar.tab || '').trim() });
 const idNorm = (v) => String(v === null || v === undefined ? '' : v).replace(/\.0+$/, '').replace(/\s+/g, '').toUpperCase();
+// 🤖 v3.125.962 — WhatsApp bot: one agent → Sheet4 details + FF stock class-wise + complaints since 1 Oct
+async function botAgent(q) {
+  if (!q) return { ok: false, text: 'Send an agent ID or name, e.g.  agent APS013441' };
+  const rows = await loadRegistryFull(false).catch(() => []);
+  const nq = idNorm(q), lq = q.toLowerCase();
+  let hits = rows.filter((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq);
+  if (!hits.length && q.length >= 3) hits = rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)).slice(0, 6);
+  if (hits.length > 1) return { ok: true, text: `🔎 ${hits.length} agents match "${q}":\n` + hits.map((r) => `• ${r.name} — ${r.newId || r.id}${r.tlName ? ` · TL ${r.tlName}` : ''}`).join('\n') + '\n\nSend the exact ID.' };
+  const a = hits[0] || null;
+  const ids = a ? [a.newId, a.id].filter(Boolean) : [q];
+  const s = db.settings || {}, st = s.stock || {}, stockSheet = s.stockSheet || 'StockDataa';
+  const SL = { aid: colLetter(st.agentId, 'H'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+  const where = ids.map((x) => `${SL.aid} = '${String(x).replace(/'/g, '')}'`).join(' or ');
+  let stock = {}, stockErr = '';
+  try {
+    const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: stockSheet, tq: `select ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and (${where}) group by ${SL.cls}` }), stockSheet);
+    for (const x of r.rows || []) { const c = String(idCellText(x, 0) || '').toUpperCase().replace(/\s+/g, '').replace(/\.0+$/, ''); const k = /^\d+$/.test(c) ? `VC${c}` : (c || 'OTHER'); stock[k] = (stock[k] || 0) + (Number(x.c && x.c[1] && x.c[1].v) || 0); }
+  } catch (e) { stockErr = String((e && e.message) || e).slice(0, 80); }
+  const total = Object.values(stock).reduce((t, n) => t + n, 0);
+  let cmp = [];
+  try { const set = new Set(ids.map(idNorm)); cmp = complaintsSvc.rows({ from: '2026-10-01' }).filter((r) => set.has(idNorm(r.agentId))); } catch { /* optional */ }
+  if (!a && !total) return { ok: false, text: `❌ No agent found for "${q}" (Sheet4 or StockDataa).` };
+  const lines = [
+    `👤 *${a ? a.name : q}*`,
+    `🆔 ${a ? [a.newId, a.id].filter(Boolean).join(' / ') : q}${a ? '' : ' · ⚠️ not in Sheet4'}`,
+    ...(a && a.tlName ? [`👥 TL: ${a.tlName}${a.tlId ? ` (${a.tlId})` : ''}`] : []),
+    ...(a && a.mobile ? [`📞 ${a.mobile}`] : []),
+    '',
+    stockErr ? `📦 Stock: could not load (${stockErr})` : `📦 FF stock: *${total}*${total ? ' — ' + Object.entries(stock).sort((x, y) => (parseInt(x[0].slice(2), 10) || 999) - (parseInt(y[0].slice(2), 10) || 999)).map(([k, n]) => `${k} ${n}`).join(' · ') : ''}`,
+    `🏦 Bank complaints since 1 Oct: ${cmp.length}${cmp.length ? ` (${cmp.filter((r) => /Pending/i.test(r.status)).length} pending · ₹${cmp.reduce((t, r) => t + (Number(r.deducted) || 0), 0)} deducted)` : ''}`
+  ];
+  return { ok: true, text: lines.join('\n') };
+}
 async function buildNewIds() {
   const s = db.settings || {}, e = s.eir || {}, ar = s.agentRegistry || {};
   if (!registryTabOk(ar)) throw new Error('Set the link / gid (or tab name) of the Agent master (Sheet4) in Settings.');
@@ -11920,6 +11953,33 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, at: index.at, pending: !!(index.errors && ((canFf && index.errors.ff) || (canGv && index.errors.gv))), rows });
   }
   // 🧬 v3.125.904 — Tag life story (one tag at a time; see tagStory())
+  // 🤖 v3.125.962 — WhatsApp bot (Tarun's Mac) — admin-only, plain-text answers so the bot stays thin.
+  if (p.startsWith('/api/bot/')) {
+    if (!user) throw new HttpError(401, 'Login required');
+    requireAdmin(user);
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
+    if (p === '/api/bot/agent' && method === 'GET') return sendJson(res, 200, await botAgent(q), { 'Cache-Control': 'no-store' });
+    if (p === '/api/bot/tag' && method === 'GET') {
+      const st = await tagStory(q);
+      if (!st || !st.ok) return sendJson(res, 200, { ok: false, text: (st && st.message) || `Nothing found for ${q}` });
+      const lines = [`🏷️ *${st.query}*${st.cls ? ` · ${st.cls}` : ''}`, `📍 ${st.now ? st.now.text : '—'}`, ...(st.vrn ? [`🚗 VRN: ${st.vrn}`] : []), ...(st.tagId ? [`🆔 Tag: ${st.tagId}`] : []), '', ...st.events.slice(-8).map((e) => `• ${e.date || '—'} · ${e.title}${e.detail ? ` (${e.detail})` : ''}`)];
+      return sendJson(res, 200, { ok: true, text: lines.join('\n').slice(0, 3500) });
+    }
+    if (p === '/api/bot/reports' && method === 'GET') {
+      const w = tgStore();
+      return sendJson(res, 200, { ok: true, reports: Object.fromEntries(Object.entries(w.tgSnap || {}).map(([k, v]) => [k, { title: v.title, text: v.text, at: v.at }])) }, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/alerts' && method === 'GET') {
+      const since = Number(url.searchParams.get('since')) || (Date.now() - 3600e3);
+      const items = notifyItems().filter((x) => Date.parse(x.createdAt) > since).slice(-20).map((x) => ({ at: Date.parse(x.createdAt), title: x.title, body: x.body }));
+      let complaints = [];
+      try { complaints = complaintsSvc.rows({ from: new Date(since + 5.5 * 3600e3).toISOString().slice(0, 10) }).filter((r) => (r.date || 0) > since).slice(0, 20).map((r) => ({ at: r.date, caseNo: r.caseNo, agent: r.agentName, agentId: r.agentId, tl: r.tlName, issue: String(r.description || '').slice(0, 200), status: r.status })); } catch { /* optional */ }
+      let newIds = null;
+      try { if (newIdsState.data && newIdsState.data.stockMapped) newIds = newIdsState.data.stockMapped.summary; } catch { /* optional */ }
+      return sendJson(res, 200, { ok: true, now: Date.now(), items, complaints, newIds }, { 'Cache-Control': 'no-store' });
+    }
+    throw new HttpError(404, 'Unknown bot route');
+  }
   if (p === '/api/tag-story' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const perms = user.role === 'admin' ? null : new Set(user.permissions || []);
