@@ -40,3 +40,20 @@ test('IMPORT_LOG: one more try with 25 s, then the last good read (max 6 h)', ()
   assert.match(srv, /const last = importLogLast\.get\(src\); if \(last && Date\.now\(\) - last\.at < 6 \* 3600e3\) r = \{ rows: last\.rows, stale: true \}; else throw e2;/);
   assert.match(srv, /if \(!r\.stale\) importLogLast\.set\(src, \{ at: Date\.now\(\), rows: r\.rows \|\| \[\] \}\);/);
 });
+
+test('21 Dec — GV commission: a big answer is unpacked in slices (same table), and the same answer is not unpacked again', async () => {
+  const { scanRows } = await import('../tag-snapshot-builder.js');
+  const grab = (start) => { const i = srv.indexOf(start); return srv.slice(i, srv.indexOf('\n}\n', i) + 2); };
+  const code = grab('function parseGvizServer(text)') + grab('async function parseGvizServerSliced(text)');
+  const { parseGvizServer, parseGvizServerSliced } = new Function('scanRows', `${code}; return { parseGvizServer, parseGvizServerSliced };`)(scanRows);
+  const rows = Array.from({ length: 40000 }, (_, i) => ({ c: [{ v: `AG${i}` }, { v: i % 7 ? 12.5 : null }, null, { v: 'Date(2026,11,1)', f: '1 Dec "x" \\ y' }] }));
+  const text = `/*O_o*/\ngoogle.visualization.Query.setResponse(${JSON.stringify({ version: '0.6', status: 'ok', table: { cols: [{ id: 'A' }, { id: 'M' }, { id: 'B' }, { id: 'P' }], rows, parsedNumHeaders: 1 } })});`;
+  assert.ok(text.length > 2e6);
+  assert.deepEqual(await parseGvizServerSliced(text), parseGvizServer(text));
+  const small = text.replace(JSON.stringify(rows), JSON.stringify(rows.slice(0, 3)));
+  assert.deepEqual(await parseGvizServerSliced(small), parseGvizServer(small));
+  const b = grab('async function buildGvAgentCommission(cfg, id)');
+  assert.match(b, /if \(gvcBuildMemo\.key === memoKey && gvcBuildMemo\.hash === hash && gvcBuildMemo\.result\) return gvcBuildMemo\.result;/);
+  assert.match(b, /const t = await parseGvizServerSliced\(String\(out\.body \|\| ''\)\);/);
+  assert.match(b, /if \(\+\+nRow % 5000 === 0\) await new Promise/);
+});

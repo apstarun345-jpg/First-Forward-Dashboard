@@ -8,7 +8,7 @@
 import { startWatchdog } from './watchdog.js';
 import { startFront } from './front.js';
 import http from 'node:http';
-import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink } from './tag-snapshot-builder.js';
+import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink, scanRows } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
@@ -2543,6 +2543,28 @@ function parseGvizServer(text) {
   const json = JSON.parse(text.slice(start, end + 1));
   if (json.status === 'error') throw new Error((json.errors || []).map((e) => e.detailed_message || e.message).join('; ') || 'Google query error');
   return json.table || { cols: [], rows: [] };
+}
+/** 21 Dec — the same table as parseGvizServer, but a big answer's rows are unpacked a few thousand at a time with the server
+ *  given back in between (the GV commission list's ~100k-row answer froze it ~12 s after each start). */
+async function parseGvizServerSliced(text) {
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end < 0) throw new Error('gviz response parse failed');
+  const body = text.slice(start, end + 1);
+  const at = body.indexOf('"rows":[');
+  if (at < 0 || body.length < 2e6) return parseGvizServer(text);
+  const spans = [];
+  const close = scanRows(body, at + 7, (a, b) => spans.push(a, b));
+  if (close < 0) return parseGvizServer(text);
+  const json = JSON.parse(body.slice(0, at + 7) + '[]' + body.slice(close + 1));
+  if (json.status === 'error') throw new Error((json.errors || []).map((e) => e.detailed_message || e.message).join('; ') || 'Google query error');
+  const table = json.table || { cols: [], rows: [] };
+  const rows = new Array(spans.length / 2);
+  for (let i = 0; i < rows.length; i++) {
+    if (i && i % 3000 === 0) await new Promise((r) => setImmediate(r));
+    rows[i] = JSON.parse(body.slice(spans[2 * i], spans[2 * i + 1]));
+  }
+  table.rows = rows;
+  return table;
 }
 function serverCell(row, index) {
   const cell = row && row.c && row.c[index];
@@ -20159,6 +20181,7 @@ function gvcSheetId(cfg, settings) {
   if (/^[A-Za-z0-9_-]{20,}$/.test(link)) return link;
   return String((settings && settings.gvSheetId) || '').replace(/[^A-Za-z0-9_-]/g, '');
 }
+const gvcBuildMemo = { key: '', hash: '', result: null, next: null };
 async function buildGvAgentCommission(cfg, id) {
   const wanted = [cfg.agentCol, cfg.tlCol, cfg.tlFallbackCol, cfg.productCol, cfg.commissionCol, cfg.dateCol, cfg.agentNameCol, cfg.tlNameCol, cfg.classCol, cfg.classFallbackCol].filter(Boolean);
   const cols = [...new Set(wanted)];
@@ -20174,13 +20197,19 @@ async function buildGvAgentCommission(cfg, id) {
   for (let i = 0; i < tries.length; i++) {
     try {
       const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id, sheet: cfg.tab, tq: tries[i] })), { maxAgeMs: 5 * 60e3 });
-      const t = parseGvizServer(out.body);
-      if ((t.rows || []).length || i === tries.length - 1) { table = t; usedLast = i === tries.length - 1; break; }
+      // 21 Dec — the same answer as last time → the same list; nothing to unpack again
+      const hash = crypto.createHash('sha1').update(String(out.body || '')).digest('base64');
+      const memoKey = `${id}|${tries[i]}|${JSON.stringify(cfg)}`;
+      if (gvcBuildMemo.key === memoKey && gvcBuildMemo.hash === hash && gvcBuildMemo.result) return gvcBuildMemo.result;
+      const t = await parseGvizServerSliced(String(out.body || ''));
+      if ((t.rows || []).length || i === tries.length - 1) { table = t; usedLast = i === tries.length - 1; gvcBuildMemo.next = { key: memoKey, hash }; break; }
     } catch (err) { if (i === tries.length - 1) throw err; }
   }
   const agents = {};
   const normId = (v) => String(v || '').trim().toUpperCase();
+  let nRow = 0;
   for (const row of (table && table.rows) || []) {
+    if (++nRow % 5000 === 0) await new Promise((r) => setImmediate(r));
     if (usedLast && String(serverCell(row, ix(cfg.productCol))).replace(/\.0+$/, '').trim() !== pid) continue;
     const agent = normId(serverCell(row, ix(cfg.agentCol)));
     if (!agent || agent === 'UNIQUE_ID') continue;
@@ -20205,10 +20234,12 @@ async function buildGvAgentCommission(cfg, id) {
   Object.values(tls).forEach((t) => { if (!Number.isFinite(t.min)) t.min = 0; });
   const slim = {};
   Object.entries(agents).forEach(([k, v]) => { slim[k] = { a: v.a, d: v.d, n: v.n, tid: v.tl, tn: v.tn, c: v.c }; });
-  return {
+  const result = {
     ok: true, enabled: true, productId: pid, label: cfg.label, suffix: cfg.suffix, currency: cfg.currency,
     updatedAt: new Date().toISOString(), count: Object.keys(slim).length, agents: slim, tls
   };
+  if (gvcBuildMemo.next) { Object.assign(gvcBuildMemo, gvcBuildMemo.next, { result, next: null }); }
+  return result;
 }
 async function gvAgentCommission(force) {
   const settings = db.settings || {};
