@@ -5009,7 +5009,7 @@ async function botProfile(p) {
   const mob = /📞/.test(r.text || '') ? '' : await botMobileOf(p.q, name).catch(() => '');
   const today = dateKeyNow(), iss = await botIssuance(p.q, botMonthStart(today, 0), today, { scope: 'agent' }).catch(() => null);
   const tot = iss ? (String(iss.text).match(/Total: \*(\d+)\*/) || [])[1] : '';
-  return { ok: true, text: [r.text, ...(mob ? [`📞 ${mob}`] : []), ...(tot !== undefined && tot !== '' ? [`📈 Is mahine issuance: *${tot}*`] : [])].join('\n') };
+  return { ok: true, text: [r.text, ...(mob ? [`📞 ${mob}`] : /📞/.test(r.text || '') ? [] : ['📞 Mobile: directory me nahi mila']), ...(tot !== undefined && tot !== '' ? [`📈 Is mahine issuance: *${tot}*`] : [])].join('\n') };
 }
 const botCsv = (rows) => '\ufeff' + rows.map((r) => r.map((v) => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(',')).join('\r\n');
 async function botFile(p) {
