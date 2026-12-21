@@ -4686,6 +4686,7 @@ function botParseRules(text) {
   else if (/(hafte|week|saptah)/.test(l)) { from = botAddDays(today, -6); to = today; }
   else if (mode === 'monthly') { from = botMonthStart(today, 2); to = today; }
   const cls = botParseCls(l);
+  const scope = /\b(tl|team|teem|टीम)\b/.test(l) ? 'team' : /\b(agent|agant|sirf agent)\b/.test(l) ? 'agent' : '';
   const id = (t.match(/\b(APS\d{4,})\b/i) || t.match(/\b(\d{5,9})\b/) || [])[1] || '';
   const vrn = (t.toUpperCase().replace(/\s+/g, '').match(/[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}/) || [])[0] || '';
   const tagId = (t.match(/\b([0-9A-F]{20,24})\b/i) || t.match(/\b(\d{6,8}-\d{3}-\d{5,9})\b/) || [])[1] || '';
@@ -4694,8 +4695,8 @@ function botParseRules(text) {
   const name = l.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w)).join(' ');
   if (tagId || (vrn && word(/vrn|gadi|gaadi|vehicle|tag|status|kaha|kahan/)) || (vrn && !id)) return { intent: 'tag', q: tagId || vrn };
   if (word(/complain|shikayat|deduct|negative/)) return { intent: 'complaints', q: id || name, from, to };
-  if (word(/stock|bacha|kitne tag hai|inventory/)) return { intent: 'stock', q: id || name, cls };
-  if (word(/issu|lag|activat|install|sale|bik|kitne|count|total|trend/)) return { intent: 'issuance', q: id || name, from, to, cls, mode };
+  if (word(/stock|bacha|kitne tag hai|inventory/)) return { intent: 'stock', q: id || name, cls, scope };
+  if (word(/issu|lag|activat|install|sale|bik|kitne|count|total|trend/)) return { intent: 'issuance', q: id || name, from, to, cls, mode, scope };
   if (word(/report/)) return { intent: 'report', q: l.replace(/report[s]?/, '').trim() };
   if (id || name) return { intent: 'agent', q: id || name };
   return { intent: 'chat', q: t };
@@ -4720,19 +4721,20 @@ const BOT_INTENTS = ['issuance', 'stock', 'agent', 'tag', 'complaints', 'report'
 async function botParse(text) {
   const rules = botParseRules(text), today = dateKeyNow();
   const sys = `You turn Tarun's WhatsApp message (Hindi/Hinglish/English) about his FASTag business into JSON. Today is ${today} (IST).
-Return ONLY JSON: {"intent":"issuance|stock|agent|tag|complaints|report|chat","q":"agent ID / agent or TL name / VRN / tag id, or empty for overall","from":"YYYY-MM-DD or empty","to":"YYYY-MM-DD or empty","cls":"ALL|VC4|VC20|VC5+ or empty","mode":"daily|monthly or empty"}
+Return ONLY JSON: {"intent":"issuance|stock|agent|tag|complaints|report|chat","q":"agent ID / agent or TL name / VRN / tag id, or empty for overall","from":"YYYY-MM-DD or empty","to":"YYYY-MM-DD or empty","cls":"ALL|VC4|VC20|VC5+ or empty","mode":"daily|monthly or empty","scope":"agent|team or empty"}
 - issuance = how many FASTags were issued/lage/activated (by an agent, a TL's team, or overall if q is empty).
 - stock = how many tags are in stock (of an agent, or overall if q is empty). agent = agent details/profile. tag = one VRN/tag/barcode life story. complaints = bank complaints/deductions. report = a saved daily report. chat = anything else.
 - "aaj"=today, "kal"=yesterday, "is mahine"=1st of this month..today, "pichhle mahine"=last calendar month, "7 din"=last 7 days incl. today, "3 mahine"=1st of the month 2 months ago..today with mode monthly. No period mentioned → leave from/to EMPTY.
 - cls: only if he names a class (VC4 / VC20 / VC5+ = commercial) or says all classes ("sab class") → ALL. Otherwise empty.
 - mode: "month-wise/monthly/har mahine" → monthly; "date-wise/din-wise/daily" → daily; else empty.
+- scope: "team"/"TL"/"TL ki team" → team (all agents under that TL); "agent ka"/"sirf agent" → agent; else empty.
 - Agent IDs look like APS013441 or 5-8 digit numbers. Keep q exactly as written (no extra words).`;
   const out = await botGemini(sys, text, 220);
   try {
     const j = JSON.parse(String(out || '').replace(/^```(json)?|```$/g, '').trim());
     if (j && BOT_INTENTS.includes(j.intent)) {
       const cls = ['ALL', 'VC4', 'VC20', 'VC5+'].includes(String(j.cls || '').toUpperCase()) ? String(j.cls).toUpperCase() : '';
-      return { intent: j.intent, q: String(j.q || '').trim().slice(0, 60), from: botIsDay(j.from) ? j.from : '', to: botIsDay(j.to) ? j.to : '', cls: cls || rules.cls || '', mode: ['daily', 'monthly'].includes(j.mode) ? j.mode : (rules.mode || ''), by: 'ai' };
+      return { intent: j.intent, q: String(j.q || '').trim().slice(0, 60), from: botIsDay(j.from) ? j.from : '', to: botIsDay(j.to) ? j.to : '', cls: cls || rules.cls || '', mode: ['daily', 'monthly'].includes(j.mode) ? j.mode : (rules.mode || ''), scope: ['agent', 'team'].includes(j.scope) ? j.scope : (rules.scope || ''), by: 'ai' };
     }
   } catch { /* rules below */ }
   return { ...rules, by: 'rules' };
@@ -4760,9 +4762,10 @@ async function botIssuance(q, from, to, opt) {
         const r = await gvApiReport(a, b, s, []);
         for (const x of r.rows || []) {
           let hit = !q;
-          if (!hit && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
-          if (!hit && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
-          if (!hit && !isId && lq.length >= 3) { if (String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
+          const sc = opt.scope || '';
+          if (!hit && sc !== 'team' && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
+          if (!hit && sc !== 'agent' && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
+          if (!hit && !isId && lq.length >= 3) { if (sc !== 'team' && String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (sc !== 'agent' && String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
           if (hit) add(x.day, botClsKey(x.cls), 1, gv);
         }
         a = botAddDays(b, 1);
@@ -4771,21 +4774,25 @@ async function botIssuance(q, from, to, opt) {
   }
   try {
     const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR';
-    const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA') };
+    const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
     const master = idNorm(e.gvMasterId || '5845036');   // GV rows EIR me master ID par aati hain — woh GV API se already gin li
     const esc = (v) => String(v).replace(/'/g, '');
     let where = `${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}'`;
     if (q) {
-      const conds = [...ids].flatMap((x) => [`${L.id} = '${esc(x)}'`, `${L.leg} = '${esc(x)}'`]);
-      if (!isId && lq.length >= 3) conds.push(`lower(${L.name}) contains '${esc(lq)}'`, `lower(${L.tl}) contains '${esc(lq)}'`);
+      const sc = opt.scope || '';
+      const conds = sc === 'team' ? [...ids].map((x) => `${L.tlId} = '${esc(x)}'`) : [...ids].flatMap((x) => [`${L.id} = '${esc(x)}'`, `${L.leg} = '${esc(x)}'`]);
+      if (!isId && lq.length >= 3) { if (sc !== 'team') conds.push(`lower(${L.name}) contains '${esc(lq)}'`); if (sc !== 'agent') conds.push(`lower(${L.tl}) contains '${esc(lq)}'`); }
+      if (!conds.length) conds.push(`${L.id} = '__none__'`);
       where += ` and (${conds.join(' or ')})`;
     }
     const extra = q && !isId ? `, ${L.name}, ${L.tl}` : '';
     const tq = `select ${L.cls}, todate(${L.date}), count(${L.tag}), ${L.id}${extra} where ${where} group by ${L.cls}, todate(${L.date}), ${L.id}${extra} limit 50000`;
-    const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq }), sheet);
+    const run = (qq) => gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: qq }), sheet);
+    let r; try { r = await run(tq); } catch (err) { if (!/type|mismatch|number/i.test(String((err && err.message) || err))) throw err; r = await run(tq.replace(/ = '(\d+)'/g, ' = $1')); }
     for (const x of r.rows || []) {
       const c = x.c || [];
       if (idNorm(idCellText(x, 3)) === master) continue;
+      if (opt.scope === 'team') team = true;
       if (q && !isId && !who) { const nm = String((c[4] && c[4].v) || ''), t2 = String((c[5] && c[5].v) || ''); if (nm.toLowerCase().includes(lq)) who = nm; else if (t2.toLowerCase().includes(lq)) { who = t2; team = true; } }
       add(botGvizDay(c[1] && c[1].v), botClsKey(c[0] && c[0].v), Number(c[2] && c[2].v) || 0, ff);
     }
@@ -4849,6 +4856,47 @@ async function botStockAll(cls) {
   if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
   return { ok: true, text: lines.join('\n') };
 }
+// 👥 v3.125.970 — TL ki poori team ka stock: GV (Tag Assignment SUPERVISOR_ID / naam) + FF (StockDataa TL naam, Sheet4 se)
+async function botTeamStock(q, cls) {
+  const s = db.settings || {}, nq = idNorm(q), lq = String(q || '').toLowerCase().trim(), isId = /^(APS)?\d{4,}$/i.test(nq), want = cls && cls !== 'ALL' ? cls : '';
+  const reg = await loadRegistryFull(false).catch(() => []);
+  const mates = reg.filter((r) => (isId ? idNorm(r.tlId) === nq : lq.length >= 3 && String(r.tlName || '').toLowerCase().includes(lq)));
+  let tlName = (mates.find((r) => r.tlName) || {}).tlName || '';
+  const per = new Map(), tot = {}, errs = [];
+  const put = (id, name, c, n, src) => { if (!n) return; const k = botClsKey(c); if (want && k !== want) return; const key = `${src}|${idNorm(id) || name}`; const o = per.get(key) || { id, name, src, n: 0 }; o.n += n; per.set(key, o); tot[src] = tot[src] || {}; tot[src][k] = (tot[src][k] || 0) + n; };
+  try {
+    const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+    const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') };
+    const where = isId ? `upper(${c.tlId}) = '${nq.replace(/'/g, '')}'` : `lower(${c.tlName}) contains '${lq.replace(/'/g, '')}'`;
+    const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.id}, ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}, count(${c.tag}) where ${where} group by ${c.id}, ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
+    const OUT = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+    for (const row of parseGvizServer(out.body).rows || []) {
+      if (!tlName) tlName = String(serverCell(row, 2) || '').trim();
+      if (OUT.some((w) => String(serverCell(row, 4) || '').toUpperCase().includes(w))) continue;
+      put(String(serverCell(row, 0) || ''), String(serverCell(row, 1) || ''), serverCell(row, 3), serverNumber(serverCell(row, 5)), 'GV');
+    }
+  } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
+  const ffTl = tlName || (!isId ? lq : '');
+  if (ffTl) {
+    try {
+      const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa';
+      const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and lower(${SL.tl}) contains '${ffTl.toLowerCase().replace(/'/g, '')}' group by ${SL.aid}, ${SL.aname}, ${SL.cls}` }), sheet);
+      for (const x of r.rows || []) put(idCellText(x, 0), String((x.c && x.c[1] && x.c[1].v) || ''), idCellText(x, 2), Number(x.c && x.c[3] && x.c[3].v) || 0, 'FF');
+    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
+  }
+  const sum = (o) => Object.values(o || {}).reduce((t, n) => t + n, 0), all = sum(tot.GV) + sum(tot.FF);
+  if (!per.size && !tlName) return { ok: false, text: `❌ "${q}" naam/ID ka koi TL nahi mila (GV Tag Assignment, Sheet4 — dono me dekha).${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}` };
+  const list = [...per.values()].sort((x, y) => y.n - x.n);
+  const lines = [`👥 *${tlName || q}* — TL ki poori team`, ...(isId ? [`🆔 ${q.toUpperCase()}`] : []), `📦 Stock${want ? ` · sirf ${want}` : ''}: *${all}*  (${list.length} agent)`];
+  if (tot.GV) lines.push(`🟧 GV: ${sum(tot.GV)}${want ? '' : ' — ' + botClsLine(tot.GV)}`);
+  if (tot.FF) lines.push(`🟦 FF: ${sum(tot.FF)}${want ? '' : ' — ' + botClsLine(tot.FF)}`);
+  if (list.length) lines.push('', '*Agent-wise:*', ...list.slice(0, 15).map((o) => `• ${o.name || o.id}${o.id ? ` (${o.id})` : ''} — ${o.n}${tot.GV && tot.FF ? ` ${o.src}` : ''}`), ...(list.length > 15 ? [`… aur ${list.length - 15} agent`] : []));
+  const zero = mates.filter((m) => ![...per.values()].some((o) => [m.newId, m.id].map(idNorm).includes(idNorm(o.id)))).length;
+  if (zero) lines.push(`⚪ ${zero} agent ke paas 0 stock (FF list se)`);
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
 function botComplaints(q, from, to) {
   if (!botIsDay(from)) from = '2026-10-01'; if (!botIsDay(to)) to = dateKeyNow();
   const nq = idNorm(q), lq = String(q || '').toLowerCase();
@@ -4866,15 +4914,19 @@ function botMenu(title, options) {
 async function botAsk(text, noAsk) {
   const p = await botParse(text);
   const who = p.q ? `*${p.q}*` : 'sabka';
+  const scopeMenu = (what) => botMenu(`🤔 *${p.q}* — kiska ${what} chahiye?`, [{ label: 'Agent ka (sirf is ID ka)', add: 'agent ka' }, { label: 'TL ki poori team ka', add: 'tl team ka' }]);
   if (p.intent === 'issuance') {
-    if (!noAsk && !p.from && !p.to && !p.mode) return botMenu(`📊 ${who} issuance — kaunsa chahiye?`, [
+    if (p.q && !p.scope) return scopeMenu('issuance');
+    if (!p.from && !p.to && !p.mode) return botMenu(`📊 ${who} issuance — kaunsa chahiye?`, [
       { label: 'Aaj', add: 'aaj' }, { label: 'Kal', add: 'kal' }, { label: 'Is mahine (date-wise)', add: 'is mahine date-wise' },
       { label: 'Pichhle mahine', add: 'pichhle mahine' }, { label: 'Last 7 din', add: '7 din' }, { label: '3 mahine ka trend (month-wise)', add: '3 mahine month-wise' }]);
-    return botIssuance(p.q, p.from, p.to, { cls: p.cls, mode: p.mode });
+    return botIssuance(p.q, p.from, p.to, { cls: p.cls, mode: p.mode, scope: p.scope });
   }
   if (p.intent === 'stock' || (p.intent === 'agent' && /stock/i.test(text))) {
-    if (!noAsk && !p.cls) return botMenu(`📦 ${who} stock — kaunsa?`, [{ label: 'Sab classes', add: 'sab class' }, { label: 'VC4', add: 'vc4' }, { label: 'VC20', add: 'vc20' }, { label: 'VC5+', add: 'vc5+' }]);
+    if (p.q && !p.scope) return scopeMenu('stock');
+    if (!p.cls) return botMenu(`📦 ${who}${p.scope === 'team' ? ' (TL team)' : ''} stock — kaunsa?`, [{ label: 'Sab classes', add: 'sab class' }, { label: 'VC4', add: 'vc4' }, { label: 'VC20', add: 'vc20' }, { label: 'VC5+', add: 'vc5+' }]);
     if (!p.q) return botStockAll(p.cls);
+    if (p.scope === 'team') return botTeamStock(p.q, p.cls);
     const r = await botAgent(p.q);
     if (p.cls && p.cls !== 'ALL' && r && r.text) {
       const pick = (line) => { const m = line.match(new RegExp(`${p.cls.replace('+', '\\+')} (\\d+)`)); return m ? +m[1] : 0; };
