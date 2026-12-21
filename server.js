@@ -4943,6 +4943,11 @@ async function botAgent(q) {
   try { const set = new Set(ids.map(idNorm)); cmp = complaintsSvc.rows({ from: '2026-10-01' }).filter((r) => set.has(idNorm(r.agentId))); } catch { /* optional */ }
   let gvs = null, gvErr = '';
   try { gvs = await botGvStock(ids); } catch (e) { gvErr = String((e && e.message) || e).slice(0, 60); }
+  if (!a && !total && !gvs && /^APS\d/i.test(q)) {
+    // GV agent jiske paas abhi koi stock nahi — naam/TL GV API ke cached din se
+    let rec = null; try { for (const v of gvApiDayCache.values()) { rec = (v.data || []).find((r) => idNorm(r.unique_id || r.id) === idNorm(q)); if (rec) break; } } catch { /* optional */ }
+    return { ok: true, text: [`👤 *${rec ? rec.agent_name : q}* · GV agent`, `🆔 ${q.toUpperCase()}`, ...(rec && rec.supervisor_name ? [`👥 TL: ${rec.supervisor_name}`] : []), '', '📦 GV stock: *0* — abhi is agent ke paas koi tag nahi hai (Tag Assignment)', `🏦 Bank complaints (1 Oct se): ${cmp.length}`].join('\n') };
+  }
   if (!a && !total && !gvs) return { ok: false, text: `❌ "${q}" naam/ID ka koi agent nahi mila (Sheet4, StockDataa, GV Tag Assignment — teeno me dekha).${gvErr ? `\n⚠️ GV: ${gvErr}` : ''}` };
   if (!a && !total && gvs) {
     return { ok: true, text: [`👤 *${gvs.name || q}* · GV agent`, `🆔 ${q.toUpperCase()}`, ...(gvs.tl ? [`👥 TL: ${gvs.tl}`] : []), '', `📦 GV stock: *${gvs.total}*${gvs.total ? ' — ' + botClsLine(gvs.cls) : ''}`, `🏦 Bank complaints (1 Oct se): ${cmp.length}${cmp.length ? ` (${cmp.filter((r) => /Pending/i.test(r.status)).length} pending · ₹${cmp.reduce((t, r) => t + (Number(r.deducted) || 0), 0)} deduct)` : ''}`].join('\n') };
