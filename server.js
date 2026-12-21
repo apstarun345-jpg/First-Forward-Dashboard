@@ -49,6 +49,7 @@ import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, L
 import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
+import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -200,7 +201,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -6345,6 +6346,17 @@ const tihSheet = createTihSheetService({
     await sendMail({ ...base, to }, subject, text, { html, replyTo: fromEmail, attachments: attachments.map((a) => ({ name: a.name, type: a.type, content: Buffer.from(a.content).toString('base64'), base64: true })) });
   }
 });
+// 🏦 v3.125.961 — "Bank complaints" tab (chassis sheet): all bank POS complaints since 1 Oct 2026, rewritten when they change (every 30 min)
+const bankCmpSheet = createComplaintsSheetService({
+  call: (action, body, opts) => { const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected'); return st.call(action, body, opts || { timeoutMs: 120e3, attempts: 3 }); },
+  sheetId: () => String(((db.settings || {}).tihSheet || {}).sheetId || '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw'),
+  rows: async () => {
+    await Promise.race([complaintsSvc.ensureRange(BANK_CMP_FROM).catch(() => null), new Promise((r) => setTimeout(r, 120e3))]);
+    await Promise.race([loadRegistryFull(false).catch(() => null), new Promise((r) => setTimeout(r, 15e3))]);
+    return complaintsSvc.rows({ from: BANK_CMP_FROM });
+  }
+});
+setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpSheet.run({}).then((r) => { if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200)); }).catch(() => {}); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
 setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
 setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
