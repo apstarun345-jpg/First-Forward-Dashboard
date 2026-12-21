@@ -4696,7 +4696,7 @@ function botParseRules(text) {
   if (tagId || (vrn && word(/vrn|gadi|gaadi|vehicle|tag|status|kaha|kahan/)) || (vrn && !id)) return { intent: 'tag', q: tagId || vrn };
   if (word(/complain|shikayat|deduct|negative/)) return { intent: 'complaints', q: id || name, from, to };
   if (word(/stock|bacha|kitne tag hai|inventory/)) return { intent: 'stock', q: id || name, cls, scope };
-  if (word(/issu|lag|activat|install|sale|bik|kitne|count|total|trend/)) return { intent: 'issuance', q: id || name, from, to, cls, mode, scope };
+  if (word(/issu|lag|activat|install|sale|bik|kitne|count|total|trend/) || mode || from) return { intent: 'issuance', q: id || name, from, to, cls, mode, scope };
   if (word(/report/)) return { intent: 'report', q: l.replace(/report[s]?/, '').trim() };
   if (id || name) return { intent: 'agent', q: id || name };
   return { intent: 'chat', q: t };
@@ -5031,7 +5031,14 @@ async function botAgent(q) {
   if (!a && !total && !gvs && /^APS\d/i.test(q)) {
     // GV agent jiske paas abhi koi stock nahi — naam/TL GV API ke cached din se
     let rec = null; try { for (const v of BOT_GV_DAYS.values()) { const r = v.rows.find((x) => idNorm(x[2]) === idNorm(q)); if (r) { rec = { agent_name: r[4], supervisor_name: r[5] }; break; } } if (!rec) for (const v of gvApiDayCache.values()) { rec = (v.data || []).find((r) => idNorm(r.unique_id || r.id) === idNorm(q)); if (rec) break; } } catch { /* optional */ }
-    return { ok: true, text: [`👤 *${rec ? rec.agent_name : q}* · GV agent`, `🆔 ${q.toUpperCase()}`, ...(rec && rec.supervisor_name ? [`👥 TL: ${rec.supervisor_name}`] : []), '', '📦 GV stock: *0* — abhi is agent ke paas koi tag nahi hai (Tag Assignment)', `🏦 Bank complaints (1 Oct se): ${cmp.length}`].join('\n') };
+    // ye ID shayad TL hai — team ka stock gin kar hint do
+    let teamN = 0, teamName = '';
+    try {
+      const s2 = db.settings || {}, a2 = (s2.gv && s2.gv.assignment) || {}, L2 = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+      const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s2.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a2.tab || 'Tag Assignment', tq: `select ${L2(a2.tlName, 'H')}, count(${L2(a2.tagId, 'B')}) where upper(${L2(a2.tlId, 'G')}) = '${idNorm(q).replace(/'/g, '')}' group by ${L2(a2.tlName, 'H')}` })), { maxAgeMs: 10 * 60e3 });
+      for (const row of parseGvizServer(out.body).rows || []) { teamN += serverNumber(serverCell(row, 1)) || 0; teamName = teamName || String(serverCell(row, 0) || '').trim(); }
+    } catch { /* optional */ }
+    return { ok: true, text: [`👤 *${teamName || (rec ? rec.agent_name : q)}*${teamN ? ' · TL' : ' · GV agent'}`, `🆔 ${q.toUpperCase()}`, ...(rec && rec.supervisor_name && !teamN ? [`👥 TL: ${rec.supervisor_name}`] : []), '', '📦 Khud ka GV stock: *0*', ...(teamN ? [`👥 Ye TL hai — poori team ke paas *${teamN}* tag hain.`, `Detail ke liye likho: *${q.toUpperCase()} tl team ka stock*`] : []), `🏦 Bank complaints (1 Oct se): ${cmp.length}`].join('\n') };
   }
   if (!a && !total && !gvs) return { ok: false, text: `❌ "${q}" naam/ID ka koi agent nahi mila (Sheet4, StockDataa, GV Tag Assignment — teeno me dekha).${gvErr ? `\n⚠️ GV: ${gvErr}` : ''}` };
   if (!a && !total && gvs) {
