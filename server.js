@@ -5083,7 +5083,9 @@ async function botDraft(b) {
   try {
     const p = botParseRules(text);
     if (['issuance', 'stock', 'tag', 'agent', 'profile', 'complaints'].includes(p.intent) && (p.q || b.tl)) {
-      const r = await Promise.race([botAsk(text, true, String(b.tl || '').slice(0, 60)), new Promise((ok) => setTimeout(() => ok(null), 40e3))]);
+      // menu na aaye: agent ka, sab class, aur issuance me period na ho to "is mahine"
+      const q2 = ['stock', 'issuance', 'agent'].includes(p.intent) ? `${text} ${p.scope ? '' : (b.tl && !p.q ? 'tl team ka' : 'agent ka')} ${p.cls ? '' : 'sab class'} ${p.intent === 'issuance' && !p.from && !p.mode ? 'is mahine' : ''}` : text;
+      const r = await Promise.race([botAsk(q2, true, String(b.tl || '').slice(0, 60)), new Promise((ok) => setTimeout(() => ok(null), 40e3))]);
       if (r && r.text && !r.ask) facts = String(r.text).slice(0, 1500);
     }
   } catch { /* no facts */ }
