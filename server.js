@@ -4941,15 +4941,16 @@ async function botStockAgg() {
   botStockCache = { at: Date.now(), m, errs };
   return botStockCache;
 }
+const botTlOk = (p, o) => !p.tl || String((o && o.tl) || '').toLowerCase().includes(String(p.tl).toLowerCase());
 const botPeriod = (from, to) => { const today = dateKeyNow(); return from === to ? (from === today ? 'Aaj' : from === botAddDays(today, -1) ? 'Kal' : botDayTxt(from)) : `${botDayTxt(from)} – ${botDayTxt(to)}`; };
 function botDefPeriod(p, def) { const today = dateKeyNow(); let from = p.from, to = p.to; if (!botIsDay(from) || !botIsDay(to)) { if (def === 'kal') from = to = botAddDays(today, -1); else if (def === 'aaj') from = to = today; else { from = botMonthStart(today, 0); to = today; } } return [from, to]; }
 async function botTop(p) {
   const [from, to] = botDefPeriod(p, 'month'), n = Math.max(3, Math.min(30, p.n || 10)), asc = p.order === 'asc';
   const { m, errs } = await botAgentAgg(from, to);
   const want = p.cls && p.cls !== 'ALL' ? p.cls : '';
-  let list = [...m.values()].map((o) => ({ ...o, v: want ? (o.cls[want] || 0) : o.n })).filter((o) => o.v > 0);
+  let list = [...m.values()].filter((o) => botTlOk(p, o)).map((o) => ({ ...o, v: want ? (o.cls[want] || 0) : o.n })).filter((o) => o.v > 0);
   list.sort((a, b) => (asc ? a.v - b.v : b.v - a.v));
-  const lines = [`${asc ? '🔻 *Sabse kam' : '🏆 *Top'} ${n} agents*${want ? ` · ${want}` : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} agent ne lagaye`, '', ...list.slice(0, n).map((o, i) => `${i + 1}. ${o.name || o.id} (${o.id}) — *${o.v}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`)];
+  const lines = [`${asc ? '🔻 *Sabse kam' : '🏆 *Top'} ${n} agents*${want ? ` · ${want}` : ''}${p.tl ? ` · ${p.tl}` : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} agent ne lagaye`, '', ...list.slice(0, n).map((o, i) => `${i + 1}. ${o.name || o.id} (${o.id}) — *${o.v}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`)];
   if (asc) lines.push('', '_(sirf jinhone kam se kam 1 lagaya — 0 wale: "kal kisne 0 lagaye")_');
   if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
   return { ok: true, text: lines.join('\n').slice(0, 3800) };
@@ -4958,9 +4959,9 @@ async function botZero(p) {
   const [from, to] = botDefPeriod(p, 'kal');
   const [{ m }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg()]);
   const issued = new Set([...m.values()].map((o) => `${o.src}|${idNorm(o.id)}`));
-  const zero = [...st.m.values()].filter((o) => o.n > 0 && !issued.has(`${o.src}|${idNorm(o.id)}`)).sort((a, b) => b.n - a.n);
+  const zero = [...st.m.values()].filter((o) => o.n > 0 && botTlOk(p, o) && !issued.has(`${o.src}|${idNorm(o.id)}`)).sort((a, b) => b.n - a.n);
   const gv = zero.filter((o) => o.src === 'GV').length, ff = zero.length - gv;
-  const lines = [`⚪ *${botPeriod(from, to)} 0 lagane wale agents* (jinke paas stock hai)`, `Total: *${zero.length}* (GV ${gv} · FF ${ff})`, '', '*Sabse zyada stock wale:*', ...zero.slice(0, 20).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n} ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(zero.length > 20 ? [`… aur ${zero.length - 20}`, '', 'Poori list: *0 wale ki excel bhejo*'] : [])];
+  const lines = [`⚪ *${botPeriod(from, to)} 0 lagane wale agents*${p.tl ? ` · ${p.tl}` : ''} (jinke paas stock hai)`, `Total: *${zero.length}* (GV ${gv} · FF ${ff})`, '', '*Sabse zyada stock wale:*', ...zero.slice(0, 20).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n} ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(zero.length > 20 ? [`… aur ${zero.length - 20}`, '', 'Poori list: *0 wale ki excel bhejo*'] : [])];
   if (st.errs.length) lines.push('', `⚠️ ${st.errs.join(' · ')}`);
   return { ok: true, text: lines.join('\n').slice(0, 3800), zeroList: zero };
 }
@@ -4968,7 +4969,7 @@ async function botTlRank(p) {
   const [from, to] = botDefPeriod(p, 'month');
   const { m, errs } = await botAgentAgg(from, to);
   const t = new Map();
-  for (const o of m.values()) { const k = (o.tl || '—').trim() || '—'; let x = t.get(k); if (!x) { x = { tl: k, n: 0, agents: 0, gv: 0, ff: 0 }; t.set(k, x); } x.n += o.n; x.agents++; x[o.src === 'GV' ? 'gv' : 'ff'] += o.n; }
+  for (const o of m.values()) { if (!botTlOk(p, o)) continue; const k = (o.tl || '—').trim() || '—'; let x = t.get(k); if (!x) { x = { tl: k, n: 0, agents: 0, gv: 0, ff: 0 }; t.set(k, x); } x.n += o.n; x.agents++; x[o.src === 'GV' ? 'gv' : 'ff'] += o.n; }
   const list = [...t.values()].filter((x) => x.tl !== '—').sort((a, b) => (p.order === 'asc' ? a.n - b.n : b.n - a.n));
   const lines = [`👥 *TL ranking*${p.order === 'asc' ? ' (neeche se)' : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} TL`, '', ...list.slice(0, 15).map((x, i) => `${i + 1}. ${x.tl} — *${x.n}* (${x.agents} agent${x.gv && x.ff ? ` · GV ${x.gv} FF ${x.ff}` : ''})`)];
   if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
@@ -4979,7 +4980,7 @@ async function botRunout(p) {
   const [{ m }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg()]);
   const rate = new Map([...m.values()].map((o) => [`${o.src}|${idNorm(o.id)}`, o.n / 14]));
   const list = [];
-  for (const o of st.m.values()) { const r = rate.get(`${o.src}|${idNorm(o.id)}`) || 0; if (r <= 0) continue; const d = o.n / r; if (d <= days) list.push({ ...o, r, d }); }
+  for (const o of st.m.values()) { if (!botTlOk(p, o)) continue; const r = rate.get(`${o.src}|${idNorm(o.id)}`) || 0; if (r <= 0) continue; const d = o.n / r; if (d <= days) list.push({ ...o, r, d }); }
   list.sort((a, b) => a.d - b.d);
   const lines = [`⏳ *${days} din me stock khatam hone wale agents*`, '_(pichhle 14 din ki speed se)_', `Total: *${list.length}*`, '', ...list.slice(0, 25).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n}, ~${Math.round(o.r * 10) / 10}/din → *${o.d < 1 ? 'aaj-kal' : `~${Math.round(o.d)} din`}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(list.length > 25 ? [`… aur ${list.length - 25}`] : [])];
   return { ok: true, text: lines.join('\n').slice(0, 3800) };
@@ -5022,11 +5023,11 @@ async function botFile(p) {
   const [{ m, errs }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg().catch(() => ({ m: new Map() }))]);
   if (p.kind === 'agent') {
     const rows = [['Agent ID', 'Agent', 'TL', 'Source', 'VC4', 'VC20', 'VC5+', 'Total issued', 'Stock now']];
-    for (const o of [...m.values()].sort((a, b) => b.n - a.n)) { const s2 = st.m.get(`${o.src}|${idNorm(o.id)}`); rows.push([o.id, o.name, o.tl, o.src, o.cls.VC4 || 0, o.cls.VC20 || 0, o.cls['VC5+'] || 0, o.n, s2 ? s2.n : 0]); }
+    for (const o of [...m.values()].filter((o) => botTlOk(p, o)).sort((a, b) => b.n - a.n)) { const s2 = st.m.get(`${o.src}|${idNorm(o.id)}`); rows.push([o.id, o.name, o.tl, o.src, o.cls.VC4 || 0, o.cls.VC20 || 0, o.cls['VC5+'] || 0, o.n, s2 ? s2.n : 0]); }
     return { ok: true, text: `📎 Agent-wise report · ${botPeriod(from, to)} — ${rows.length - 1} agent${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}`, file: { name: `agent-report-${tag}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
   }
   const t = new Map();
-  for (const o of m.values()) { const k = `${o.tl || '—'}|${o.src}`; let x = t.get(k); if (!x) { x = { tl: o.tl || '—', src: o.src, agents: 0, cls: {}, n: 0, stock: 0 }; t.set(k, x); } x.agents++; x.n += o.n; for (const [c, v] of Object.entries(o.cls)) x.cls[c] = (x.cls[c] || 0) + v; }
+  for (const o of m.values()) { if (!botTlOk(p, o)) continue; const k = `${o.tl || '—'}|${o.src}`; let x = t.get(k); if (!x) { x = { tl: o.tl || '—', src: o.src, agents: 0, cls: {}, n: 0, stock: 0 }; t.set(k, x); } x.agents++; x.n += o.n; for (const [c, v] of Object.entries(o.cls)) x.cls[c] = (x.cls[c] || 0) + v; }
   for (const o of st.m.values()) { const x = t.get(`${o.tl || '—'}|${o.src}`); if (x) x.stock += o.n; }
   const rows = [['TL', 'Source', 'Active agents', 'VC4', 'VC20', 'VC5+', 'Total issued', 'Team stock now']].concat([...t.values()].sort((a, b) => b.n - a.n).map((x) => [x.tl, x.src, x.agents, x.cls.VC4 || 0, x.cls.VC20 || 0, x.cls['VC5+'] || 0, x.n, x.stock]));
   return { ok: true, text: `📎 TL-wise report · ${botPeriod(from, to)} — ${rows.length - 1} TL${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}`, file: { name: `tl-report-${tag}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
@@ -5127,8 +5128,13 @@ function botComplaints(q, from, to) {
 function botMenu(title, options) {
   return { ok: true, text: `${title}\n\n` + options.map((o, i) => `${i + 1}️⃣ ${o.label}`).join('\n') + '\n\n_Number bhejo (jaise 1)_', ask: { options } };
 }
-async function botAsk(text, noAsk) {
+async function botAsk(text, noAsk, tl) {
   const p = await botParse(text);
+  // 👥 group ka TL set hai → "sab/overall" sawaal us TL ki team par
+  if (tl) {
+    p.tl = tl;
+    if (!p.q && ['issuance', 'stock', 'chart', 'complaints'].includes(p.intent)) { p.q = tl; p.scope = 'team'; }
+  }
   const who = p.q ? `*${p.q}*` : 'sabka';
   if (p.intent === 'top') return botTop(p);
   if (p.intent === 'zero') return botZero(p);
@@ -12534,11 +12540,17 @@ async function handleApi(req, res, url) {
     if (p === '/api/bot/ask' && method === 'GET') {
       const text = String(url.searchParams.get('text') || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'text is empty');
       // Lamba sawaal 45s guard (503) se kat jaye to bot dobara puchhta hai — wahi chal raha kaam join kare, naya na shuru kare.
-      const key = `${url.searchParams.get('noask') === '1' ? 1 : 0}|${text.toLowerCase()}`, now = Date.now();
+      const key = `${url.searchParams.get('noask') === '1' ? 1 : 0}|${String(url.searchParams.get('tl') || '').toLowerCase()}|${text.toLowerCase()}`, now = Date.now();
       for (const [k, v] of BOT_ASK_MEMO) if (now - v.at > 4 * 60e3) BOT_ASK_MEMO.delete(k);
       let m = BOT_ASK_MEMO.get(key);
-      if (!m) { m = { at: now, p: botAsk(text, key.startsWith('1')).catch((e) => ({ ok: false, text: `⚠️ ${String((e && e.message) || e).slice(0, 150)}` })) }; BOT_ASK_MEMO.set(key, m); }
+      const tlScope = String(url.searchParams.get('tl') || '').trim().slice(0, 60);
+      if (!m) { m = { at: now, p: botAsk(text, key.startsWith('1'), tlScope).catch((e) => ({ ok: false, text: `⚠️ ${String((e && e.message) || e).slice(0, 150)}` })) }; BOT_ASK_MEMO.set(key, m); }
       return sendJson(res, 200, await m.p, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/tls' && method === 'GET') {
+      const st = await botStockAgg(), set = new Map();
+      for (const o of st.m.values()) { const k = String(o.tl || '').trim(); if (k.length >= 3) set.set(k.toLowerCase(), k); }
+      return sendJson(res, 200, { ok: true, tls: [...set.values()].sort() }, { 'Cache-Control': 'no-store' });
     }
     if (p === '/api/bot/voice' && method === 'POST') {
       const b = await readBody(req), b64 = String(b.b64 || '');
