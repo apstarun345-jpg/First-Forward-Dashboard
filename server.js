@@ -49,6 +49,7 @@ import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, L
 import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
+import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -200,7 +201,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -4689,6 +4690,645 @@ const idCellText = (row, i) => {
 const registryTabOk = (ar) => !!(ar && ar.sheetId && (/^\d+$/.test(String(ar.gid ?? '')) || String(ar.tab || '').trim()));
 const registryTabParams = (ar) => (/^\d+$/.test(String(ar.gid ?? '')) ? { gid: String(ar.gid) } : { sheet: String(ar.tab || '').trim() });
 const idNorm = (v) => String(v === null || v === undefined ? '' : v).replace(/\.0+$/, '').replace(/\s+/g, '').toUpperCase();
+// 🤖 v3.125.962 — WhatsApp bot: one agent → Sheet4 details + FF stock class-wise + complaints since 1 Oct
+// 🤖 v3.125.964 — WhatsApp bot "ask": Tarun ki bhasha (Hinglish) me sawaal → intent → data → Hinglish jawab.
+const BOT_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const botDayTxt = (d) => { const [y, m, dd] = String(d).split('-').map(Number); return `${dd} ${BOT_MON[m - 1]}`; };
+const botAddDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const botIsDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+function botClsKey(v) {
+  const c = String(v || '').toUpperCase().replace(/\s+/g, '').replace(/\.0+$/, '').replace(/^VC/, '');
+  if (c === '4') return 'VC4'; if (c === '20') return 'VC20';
+  if (/^\d+$/.test(c)) return Number(c) >= 5 ? 'VC5+' : `VC${c}`;
+  if (/^5\+?$|^VC5\+?$/.test(c)) return 'VC5+';
+  return c ? (c.startsWith('VC') ? c : `VC${c}`) : 'Other';
+}
+const botClsLine = (o) => Object.entries(o).filter(([, n]) => n).sort((a, b) => ['VC4', 'VC20', 'VC5+'].indexOf(a[0]) - ['VC4', 'VC20', 'VC5+'].indexOf(b[0])).map(([k, n]) => `${k} ${n}`).join(' · ');
+const botGvizDay = (v) => { const m = String(v || '').match(/Date\((\d+),(\d+),(\d+)/); return m ? `${m[1]}-${String(+m[2] + 1).padStart(2, '0')}-${String(+m[3]).padStart(2, '0')}` : ''; };
+
+// Rule-based samajh (Gemini na chale to bhi kaam kare)
+// Rule-based samajh (Gemini na chale to bhi kaam kare). Returns { intent, q, from, to, cls, mode }
+function botMonthStart(day, back) { const d = new Date(`${day.slice(0, 8)}01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - (back || 0)); return d.toISOString().slice(0, 10); }
+function botParseCls(l) {
+  if (/\b(sab|all|saari|saare|sabhi|overall)\s*(class|classes|type)?\b/.test(l) && /class|stock|type|sab class|all class/.test(l)) return 'ALL';
+  if (/\bvc\s*-?\s*5\s*\+|\bvc\s*5\b|vc5\+|commercial|truck|bus\b/.test(l)) return 'VC5+';
+  if (/\bvc\s*-?\s*20\b|class\s*20\b/.test(l)) return 'VC20';
+  if (/\bvc\s*-?\s*4\b|class\s*4\b|\bcar\b|gaadi wale/.test(l)) return 'VC4';
+  return '';
+}
+function botParseRules(text) {
+  const t = String(text || '').trim(), l = t.toLowerCase(), today = dateKeyNow();
+  let from = '', to = '', mode = '';
+  if (/month\s*-?\s*wise|mahin[ae]\s*-?\s*wise|monthly|har mahin|mahine ke hisab/.test(l)) mode = 'monthly';
+  if (/date\s*-?\s*wise|din\s*-?\s*wise|daily|roz ka|har din/.test(l)) mode = 'daily';
+  const nMon = l.match(/(\d{1,2})\s*(mahin|month)/);
+  if (/\b(aaj|aj|today|abhi tak)\b/.test(l)) { from = to = today; }
+  else if (/\b(kal|yesterday)\b/.test(l)) { from = to = botAddDays(today, -1); }
+  else if (nMon) { const n = Math.max(1, Math.min(3, +nMon[1])); from = botMonthStart(today, n - 1); to = today; if (!mode) mode = 'monthly'; }
+  else if (/(pichh?le|last|previous)\s*(mahin|month)/.test(l)) { from = botMonthStart(today, 1); to = botAddDays(botMonthStart(today, 0), -1); }
+  else if (/(is|this|current|iss)\s*(mahin|month)|\bmahine\b|\bmonth\b/.test(l)) { from = botMonthStart(today, 0); to = today; }
+  else if (/(\d{1,2})\s*(din|days?)/.test(l)) { const n = Math.min(60, +l.match(/(\d{1,2})\s*(din|days?)/)[1]); from = botAddDays(today, -(n - 1)); to = today; }
+  else if (/(hafte|week|saptah)/.test(l)) { from = botAddDays(today, -6); to = today; }
+  else if (mode === 'monthly') { from = botMonthStart(today, 2); to = today; }
+  const cls = botParseCls(l);
+  const scope = /\b(tl|team|teem|टीम)\b/.test(l) ? 'team' : /\b(agent|agant|sirf agent)\b/.test(l) ? 'agent' : '';
+  const id = (t.match(/\b(APS\d{4,})\b/i) || t.match(/\b(\d{5,9})\b/) || [])[1] || '';
+  const vrn = (t.toUpperCase().replace(/\s+/g, '').match(/[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}/) || [])[0] || '';
+  const tagId = (t.match(/\b([0-9A-F]{20,24})\b/i) || t.match(/\b(\d{6,8}-\d{3}-\d{5,9})\b/) || [])[1] || '';
+  const word = (re) => re.test(l);
+  const stop = new Set('ka ki ke ko kitne kitna kitni issuance issue activation lage lagaye lagi tag tags fastag stock complaint complaints shikayat aaj aj kal is iss id agent ne me mein se tak total batao bata do dikhao kya hai h he month mahine mahina pichhle pichle last din days hafte week report bhejo ab abhi team tl wale wala please plz bhai sir data details detail pending hello hi hii hey namaste kaise ho thanks thank you ok okay good morning night sab all class classes vc vc4 vc20 vc5 commercial car wise date monthly daily overall saare saari sabhi type hisab har roz current this previous sabka sabki trend janna mujhe chahiye dekhna wise'.split(' '));
+  const name = l.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w)).join(' ');
+  if (tagId || (vrn && word(/vrn|gadi|gaadi|vehicle|tag|status|kaha|kahan/)) || (vrn && !id)) return { intent: 'tag', q: tagId || vrn };
+  const ids2 = [...t.matchAll(/\b(APS\d{4,}|\d{5,9})\b/gi)].map((x) => x[1]);
+  const nNum = +((l.match(/\b(?:top|best|bottom)\s*(\d{1,2})\b/) || l.match(/\b(\d{1,2})\s*(?:top|best|agent|din|days?)\b/) || l.match(/\b(?:wale|log)\s*(\d{1,2})\s*$/) || [])[1] || 0);
+  if (word(/tag\s*req|request.{0,10}pending|pending.{0,10}request|\bapprove|\breject/)) return { intent: 'tagreq' };
+  if (word(/remind|yaad dila|(msg|message|sms|whatsapp).{0,12}(bhej|kar|send)/)) return { intent: 'remind' };
+  if (word(/excel|\bcsv\b|\bfile\b|\bpdf\b|download|sheet bhej/)) return { intent: 'file', kind: word(/\b0\b|zero|0 wale/) ? 'zero' : word(/\btl\b|team/) ? 'tl' : word(/agent/) ? 'agent' : 'tl', from, to };
+  if (word(/chart|graph|grafh|graf\b/)) return { intent: 'chart', q: id || name.replace(/\bchart|graph\b/g, '').trim(), from, to, cls, mode, scope: scope || (id ? 'agent' : '') };
+  if (word(/compare|\bvs\b|v\/s|muq?abl|mukabl|tulna/)) return { intent: 'compare', q: ids2.length >= 2 ? ids2.join(' vs ') : t.replace(/compare|karo|kar do|ka|ki|me|mein|issuance|is mahine/gi, ' ').replace(/\s+/g, ' ').trim(), from, to, scope };
+  if (word(/khatam|khtm|run\s*out|out of stock|stock.{0,20}(din|days)\s*(me|mein|tak)/)) return { intent: 'runout', n: nNum || 3 };
+  if (word(/(\b0\b|zero|shoonya|nahi|nhi|nahin).{0,15}(lag|issu)|(lag|issu)\w*.{0,15}(\b0\b|zero)/)) return { intent: 'zero', from, to };
+  if (word(/(\btl\b|team).{0,25}(rank|top|best|aage|sabse|bottom)|(rank|top|best|sabse).{0,25}(\btl\b|team)/) && !id) return { intent: 'tlrank', from, to, order: word(/bottom|kam|worst|neeche|peeche/) ? 'asc' : 'desc' };
+  if (word(/\btop\b|\bbest\b|sabse (zyada|jyada|jada|achh|aage)|bottom|sabse kam|worst|ranking/) && !id) return { intent: 'top', from, to, cls, n: nNum || 10, order: word(/bottom|sabse kam|worst|neeche|peeche/) ? 'asc' : 'desc' };
+  if (word(/mobile|\bnumber\b|phone|profile|contact|\bno\b\.?/) && (id || name)) return { intent: 'profile', q: id || name };
+  if (word(/complain|shikayat|deduct|negative/)) return { intent: 'complaints', q: id || name, from, to };
+  if (word(/stock|bacha|kitne tag hai|inventory/)) return { intent: 'stock', q: id || name, cls, scope };
+  if (word(/issu|lag|activat|install|sale|bik|kitne|count|total|trend/) || mode || from) return { intent: 'issuance', q: id || name, from, to, cls, mode, scope };
+  if (word(/report/)) return { intent: 'report', q: l.replace(/report[s]?/, '').trim() };
+  if (id || name) return { intent: 'agent', q: id || name };
+  return { intent: 'chat', q: t };
+}
+
+async function botGemini(sys, text, maxTokens) {
+  const key = process.env.GEMINI_API_KEY; if (!key) return null;
+  const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean);
+  for (const model of models) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 12e3);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal: c.signal, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { maxOutputTokens: maxTokens || 300, temperature: 0.2 } }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || '').join('').trim();
+      if (r.status !== 404) return null;
+    } catch { /* next model */ } finally { clearTimeout(t); }
+  }
+  return null;
+}
+const BOT_ASK_MEMO = new Map();
+const BOT_INTENTS = ['issuance', 'stock', 'agent', 'tag', 'complaints', 'report', 'chat'];
+async function botParse(text) {
+  const rules = botParseRules(text), today = dateKeyNow();
+  // ⚡ Saaf sawaal (stock / issuance / tag / complaints / report) rules se hi samajh aata hai — Gemini ka 1–3 s bachta hai
+  const idLike = /\b(APS\d{4,}|\d{5,9})\b/i.test(text);
+  if (['stock', 'issuance', 'tag', 'complaints', 'report', 'tagreq', 'remind', 'file', 'chart', 'compare', 'runout', 'zero', 'tlrank', 'top', 'profile'].includes(rules.intent) || (rules.intent === 'agent' && idLike)) return { ...rules, by: 'rules' };
+  const sys = `You turn Tarun's WhatsApp message (Hindi/Hinglish/English) about his FASTag business into JSON. Today is ${today} (IST).
+Return ONLY JSON: {"intent":"issuance|stock|agent|tag|complaints|report|chat","q":"agent ID / agent or TL name / VRN / tag id, or empty for overall","from":"YYYY-MM-DD or empty","to":"YYYY-MM-DD or empty","cls":"ALL|VC4|VC20|VC5+ or empty","mode":"daily|monthly or empty","scope":"agent|team or empty"}
+- issuance = how many FASTags were issued/lage/activated (by an agent, a TL's team, or overall if q is empty).
+- stock = how many tags are in stock (of an agent, or overall if q is empty). agent = agent details/profile. tag = one VRN/tag/barcode life story. complaints = bank complaints/deductions. report = a saved daily report. chat = anything else.
+- "aaj"=today, "kal"=yesterday, "is mahine"=1st of this month..today, "pichhle mahine"=last calendar month, "7 din"=last 7 days incl. today, "3 mahine"=1st of the month 2 months ago..today with mode monthly. No period mentioned → leave from/to EMPTY.
+- cls: only if he names a class (VC4 / VC20 / VC5+ = commercial) or says all classes ("sab class") → ALL. Otherwise empty.
+- mode: "month-wise/monthly/har mahine" → monthly; "date-wise/din-wise/daily" → daily; else empty.
+- scope: "team"/"TL"/"TL ki team" → team (all agents under that TL); "agent ka"/"sirf agent" → agent; else empty.
+- Agent IDs look like APS013441 or 5-8 digit numbers. Keep q exactly as written (no extra words).`;
+  const out = await botGemini(sys, text, 220);
+  try {
+    const j = JSON.parse(String(out || '').replace(/^```(json)?|```$/g, '').trim());
+    if (j && BOT_INTENTS.includes(j.intent)) {
+      const cls = ['ALL', 'VC4', 'VC20', 'VC5+'].includes(String(j.cls || '').toUpperCase()) ? String(j.cls).toUpperCase() : '';
+      return { intent: j.intent, q: String(j.q || '').trim().slice(0, 60), from: botIsDay(j.from) ? j.from : '', to: botIsDay(j.to) ? j.to : '', cls: cls || rules.cls || '', mode: ['daily', 'monthly'].includes(j.mode) ? j.mode : (rules.mode || ''), scope: ['agent', 'team'].includes(j.scope) ? j.scope : (rules.scope || ''), by: 'ai' };
+    }
+  } catch { /* rules below */ }
+  return { ...rules, by: 'rules' };
+}
+
+// ⚡ v3.125.971 — Bot ke liye GV din ka CHHOTA copy (sirf ID, TL, naam, class, tag) — raw API data memory me jama nahi hota.
+const BOT_GV_DAYS = new Map();   // day → { at, rows: [[tag, rowDay, id, supId, agent, supName, cls]] }
+const botIntern = new Map(); const bI = (v) => { v = String(v == null ? '' : v); if (v.length > 60) return v; let x = botIntern.get(v); if (x === undefined) { if (botIntern.size > 20000) botIntern.clear(); botIntern.set(v, v); x = v; } return x; };
+async function botGvDay(day) {
+  const today = dateKeyNow(), age = day >= today ? 60e3 : day >= botAddDays(today, -2) ? 10 * 60e3 : 12 * 3600e3;
+  const hit = BOT_GV_DAYS.get(day);
+  if (hit && Date.now() - hit.at < age) return hit.rows;
+  const had = gvApiDayCache.has(day);
+  let data;
+  try { data = await gvApiDayRecords(day, process.env.GV_API_SECRET); } catch (e) { if (hit) return hit.rows; throw e; }
+  const set = (db.settings || {}).gvClassCch, rows = [];
+  for (const r of data || []) {
+    const tag = String(r.tag_id_number || r.tag_id || r.tagId || '').trim();
+    const added = String(r.date_added || r.dateAdded || r.created_at || '').trim();
+    rows.push([tag || `${r.unique_id || r.id}|${r.sno || r.serial_no || ''}`, /^\d{4}-\d{2}-\d{2}/.test(added) ? bI(added.slice(0, 10)) : day, bI(r.unique_id || r.id), bI(r.supervisor_agent_id), bI(r.agent_name), bI(r.supervisor_name), bI(classBucket(String(r.cch || ''), String(r.vclass || r.v_class || ''), set))]);
+  }
+  // purane din ka raw data bot ke liye mangaya tha to raw cache se hata do (memory na badhe)
+  if (!had && day < botAddDays(today, -2)) gvApiDayCache.delete(day);
+  BOT_GV_DAYS.set(day, { at: Date.now(), rows });
+  if (BOT_GV_DAYS.size > 100) BOT_GV_DAYS.delete(BOT_GV_DAYS.keys().next().value);
+  return rows;
+}
+// garam rakho: boot ke 10 min baad aur har 6 ghante — pichhla + is mahina, taaki bot ka pehla sawaal bhi turant aaye
+setTimeout(function botGvWarm() { if (process.env.GV_API_SECRET) botGvRange(botMonthStart(dateKeyNow(), 1), dateKeyNow()).catch(() => {}); setTimeout(botGvWarm, 6 * 3600e3).unref(); }, 10 * 60e3).unref();
+async function botGvRange(from, to) {   // gvApiReport jaisa: ±1 din, date_added se din, tag se dedupe
+  const days = []; for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) days.push(d);
+  const out = [], seen = new Set(); let i = 0;
+  const lists = new Array(days.length);
+  const worker = async () => { while (i < days.length) { const k = i++; lists[k] = await botGvDay(days[k]).catch(() => []); } };
+  await Promise.all([worker(), worker(), worker()]);
+  for (const list of lists) for (const r of list || []) { if (seen.has(r[0])) continue; seen.add(r[0]); if (r[1] >= from && r[1] <= to) out.push(r); }
+  return out;
+}
+// Issuance: GV (ApnaPayment API) + FF (EIR sheet) — agent ID / naam / TL naam / ya sab (q khali)
+async function botIssuance(q, from, to, opt) {
+  opt = opt || {};
+  const today = dateKeyNow(), wantCls = opt.cls && opt.cls !== 'ALL' ? opt.cls : '';
+  if (!botIsDay(to)) to = today; if (!botIsDay(from)) from = to.slice(0, 8) + '01';
+  if (from > to) [from, to] = [to, from];
+  if ((new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 864e5 > 92) from = botAddDays(to, -92);
+  const s = db.settings || {}, nq = idNorm(q), lq = String(q || '').toLowerCase().trim(), isId = /^(APS)?\d{4,}$/i.test(nq);
+  let reg = null;
+  if (q && opt.scope !== 'team') { const rows = await loadRegistryFull(false).catch(() => []); reg = rows.find((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq) || (!isId && lq.length >= 3 ? rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)) : null); if (Array.isArray(reg)) { if (reg.length > 1 && reg.length <= 8) return { ok: true, text: `🔎 "${q}" naam ke ${reg.length} agent mile:\n` + reg.map((r) => `• ${r.name} — ${r.newId || r.id}`).join('\n') + `\n\nID ke saath pucho, jaise: ${reg[0].newId || reg[0].id} ka issuance` }; reg = reg.length === 1 ? reg[0] : null; } }
+  const ids = new Set([nq, reg && idNorm(reg.newId), reg && idNorm(reg.id)].filter(Boolean));
+  const recs = []; // { d, c, n, src }
+  const gv = { n: 0 }, ff = { n: 0 }; let who = reg ? reg.name : '', tl = reg ? reg.tlName || '' : '', team = false; const errs = [];
+  const add = (d, c, n, src) => { if (!d || d < from || d > to || !n) return; recs.push({ d, c, n }); src.n += n; };
+  const gvJob = (async () => { if (process.env.GV_API_SECRET) {
+    try {
+      for (const r of await botGvRange(from, to)) {
+        const x = { day: r[1], id: r[2], supId: r[3], agent: r[4], supName: r[5], cls: r[6] };
+        let hit = !q;
+        const sc = opt.scope || '';
+        if (!hit && sc !== 'team' && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
+        if (!hit && sc !== 'agent' && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
+        if (!hit && !isId && lq.length >= 3) { if (sc !== 'team' && String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (sc !== 'agent' && String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
+        if (hit) add(x.day, botClsKey(x.cls), 1, gv);
+      }
+    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
+  } })();
+  const ffJob = (async () => { try {
+    const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR';
+    const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
+    const master = idNorm(e.gvMasterId || '5845036');   // GV rows EIR me master ID par aati hain — woh GV API se already gin li
+    const esc = (v) => String(v).replace(/'/g, '');
+    let where = `${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}'`;
+    if (q) {
+      const sc = opt.scope || '';
+      const conds = sc === 'team' ? [...ids].map((x) => `${L.tlId} = '${esc(x)}'`) : [...ids].flatMap((x) => [`${L.id} = '${esc(x)}'`, `${L.leg} = '${esc(x)}'`]);
+      if (!isId && lq.length >= 3) { if (sc !== 'team') conds.push(`lower(${L.name}) contains '${esc(lq)}'`); if (sc !== 'agent') conds.push(`lower(${L.tl}) contains '${esc(lq)}'`); }
+      if (!conds.length) conds.push(`${L.id} = '__none__'`);
+      where += ` and (${conds.join(' or ')})`;
+    }
+    const extra = q && !isId ? `, ${L.name}, ${L.tl}` : '';
+    const tq = `select ${L.cls}, todate(${L.date}), count(${L.tag}), ${L.id}${extra} where ${where} group by ${L.cls}, todate(${L.date}), ${L.id}${extra} limit 50000`;
+    const run = (qq) => gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: qq }), sheet);
+    let r; try { r = await run(tq); } catch (err) { if (!/type|mismatch|number/i.test(String((err && err.message) || err))) throw err; r = await run(tq.replace(/ = '(\d+)'/g, ' = $1')); }
+    for (const x of r.rows || []) {
+      const c = x.c || [];
+      if (idNorm(idCellText(x, 3)) === master) continue;
+      if (opt.scope === 'team') team = true;
+      if (q && !isId && !who) { const nm = String((c[4] && c[4].v) || ''), t2 = String((c[5] && c[5].v) || ''); if (nm.toLowerCase().includes(lq)) who = nm; else if (t2.toLowerCase().includes(lq)) { who = t2; team = true; } }
+      add(botGvizDay(c[1] && c[1].v), botClsKey(c[0] && c[0].v), Number(c[2] && c[2].v) || 0, ff);
+    }
+  } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })();
+  await Promise.all([gvJob, ffJob]);
+  const use = wantCls ? recs.filter((r) => r.c === wantCls) : recs;
+  const total = use.reduce((t, r) => t + r.n, 0), cls = {}, days = {}, months = {};
+  for (const r of recs) cls[r.c] = (cls[r.c] || 0) + r.n;
+  for (const r of use) { days[r.d] = (days[r.d] || 0) + r.n; const m = r.d.slice(0, 7); months[m] = months[m] || { n: 0, cls: {} }; months[m].n += r.n; months[m].cls[r.c] = (months[m].cls[r.c] || 0) + r.n; }
+  const period = from === to ? (from === today ? 'Aaj' : botDayTxt(from)) : `${botDayTxt(from)} – ${botDayTxt(to)}`;
+  if (q && !recs.length && !who && !reg) return { ok: false, text: `❌ "${q}" ka ${period} me koi issuance nahi mila (GV + FF dono me dekha).${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}` };
+  const head = q ? `👤 *${who || q}*${team ? ' (TL — poori team)' : ''}${isId ? ` · ${q.toUpperCase()}` : ''}${tl && !team ? `\n👥 TL: ${tl}` : ''}` : '📊 *Sabka issuance*';
+  const lines = [head, `📅 ${period}${wantCls ? ` · sirf ${wantCls}` : ''}`, '', `✅ Total: *${total}* FASTag`];
+  if (!wantCls && total) lines.push(`   ${botClsLine(cls)}`);
+  if (gv.n && ff.n && !wantCls) lines.push(`   GV ${gv.n} · FF ${ff.n}`); else if (gv.n || ff.n) lines.push(`   (${gv.n && ff.n ? 'GV + FF' : gv.n ? 'GV' : 'FF'})`);
+  if (from !== to && to === today) lines.push(`🕐 Aaj: ${days[today] || 0} · Kal: ${days[botAddDays(today, -1)] || 0}`);
+  const mlist = Object.keys(months).sort();
+  const monthly = opt.mode === 'monthly' || (opt.mode !== 'daily' && mlist.length > 1);
+  if (monthly && mlist.length) {
+    lines.push('', '*Mahine-wise:*');
+    mlist.forEach((m, i) => {
+      const o = months[m], prev = i ? months[mlist[i - 1]].n : 0, [y, mm] = m.split('-').map(Number);
+      const full = new Date(Date.UTC(y, mm, 0)).getUTCDate(), seen = m === today.slice(0, 7) ? Number(today.slice(8)) : full;
+      const partial = m === today.slice(0, 7) && seen < full, exp = partial ? Math.round(o.n / seen * full) : o.n;
+      const proj = partial ? ` → ~${exp} expected` : '';
+      const ch = i && prev ? ` (${exp >= prev ? '▲' : '▼'}${Math.abs(Math.round((exp - prev) / prev * 100))}%${partial ? ' expected' : ''})` : '';
+      lines.push(`• ${BOT_MON[mm - 1]} ${y} — *${o.n}*${ch}${proj}${wantCls ? '' : `\n   ${botClsLine(o.cls)}`}`);
+    });
+  }
+  const dlist = Object.keys(days).sort().reverse();
+  if ((!monthly || opt.mode === 'daily') && from !== to && dlist.length > 1) {
+    const max = opt.mode === 'daily' ? 31 : 10;
+    lines.push('', '*Din-wise:*', ...dlist.slice(0, max).map((d) => `• ${botDayTxt(d)} — ${days[d]}`), ...(dlist.length > max ? [`… aur ${dlist.length - max} din`] : []));
+  }
+  if (from !== to && !monthly && dlist.length) {
+    const nDays = Math.round((new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 864e5) + 1;
+    const best = dlist.reduce((b, d) => (days[d] > (days[b] || 0) ? d : b), dlist[0]);
+    lines.push('', `📈 Avg ${Math.round(total / nDays * 10) / 10}/din · Best ${botDayTxt(best)} (${days[best]})`);
+  }
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800), ...(opt.raw ? { recs: use } : {}) };
+}
+// Overall stock (FF StockDataa agents + GV Tag Assignment), class-wise
+async function botStockAll(cls) {
+  const s = db.settings || {}, st = s.stock || {}, stockSheet = s.stockSheet || 'StockDataa', want = cls && cls !== 'ALL' ? cls : '';
+  const SL = { aid: colLetter(st.agentId, 'H'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+  const ff = {}, gv = {}; const errs = [];
+  try {
+    const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: stockSheet, tq: `select ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and ${SL.aid} is not null group by ${SL.cls}` }), stockSheet);
+    for (const x of r.rows || []) { const k = botClsKey(idCellText(x, 0)); ff[k] = (ff[k] || 0) + (Number(x.c && x.c[1] && x.c[1].v) || 0); }
+  } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
+  try {
+    const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+    const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E') };
+    const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.cls}, ${c.st}, count(${c.tag}) where ${c.id} is not null group by ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
+    const OUT = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+    for (const row of parseGvizServer(out.body).rows || []) { if (OUT.some((w) => String(serverCell(row, 1) || '').toUpperCase().includes(w))) continue; const k = botClsKey(serverCell(row, 0)); gv[k] = (gv[k] || 0) + (serverNumber(serverCell(row, 2)) || 0); }
+  } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
+  const sum = (o) => Object.entries(o).filter(([k]) => !want || k === want).reduce((t, [, n]) => t + n, 0);
+  const lines = [`📦 *Sabka stock*${want ? ` · sirf ${want}` : ''} (agents ke paas)`, '', `✅ Total: *${sum(ff) + sum(gv)}*`];
+  lines.push(`🟦 FF: *${sum(ff)}*${want ? '' : ' — ' + botClsLine(ff)}`, `🟧 GV: *${sum(gv)}*${want ? '' : ' — ' + botClsLine(gv)}`);
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n') };
+}
+// 🧰 v3.125.973 — WhatsApp bot: top/bottom, 0 wale, TL ranking, stock khatam andaza, compare, profile, file, chart, reminders
+const BOT_OUT_ST = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+// Agent-wise issuance (GV API + FF EIR) for a period → Map key → { id, name, tl, tlId, src, n, cls }
+async function botAgentAgg(from, to) {
+  const s = db.settings || {}, m = new Map(), errs = [];
+  const put = (src, id, name, tl, tlId, c, n) => { if (!n) return; const k = `${src}|${idNorm(id) || String(name).toLowerCase()}`; let o = m.get(k); if (!o) { o = { id: String(id || ''), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; if (!o.name && name) o.name = String(name); if (!o.tl && tl) o.tl = String(tl); };
+  const gvJob = (async () => { if (!process.env.GV_API_SECRET) return; try { for (const r of await botGvRange(from, to)) put('GV', r[2], r[4], r[5], r[3], r[6], 1); } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })();
+  const ffJob = (async () => {
+    try {
+      const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036');
+      const L = { id: colLetter(e.agentId, 'J'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
+      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, count(${L.tag}) where ${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}' and ${L.id} is not null group by ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls} limit 50000` }), sheet);
+      for (const x of r.rows || []) { const id = idCellText(x, 0); if (idNorm(id) === master) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', idCellText(x, 3), idCellText(x, 4), Number(c[5] && c[5].v) || 0); }
+    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
+  })();
+  await Promise.all([gvJob, ffJob]);
+  return { m, errs };
+}
+// Agent-wise current stock (GV Tag Assignment + FF StockDataa), 10 min cache
+let botStockCache = null;
+async function botStockAgg() {
+  if (botStockCache && Date.now() - botStockCache.at < 10 * 60e3) return botStockCache;
+  const s = db.settings || {}, m = new Map(), errs = [];
+  const put = (src, id, name, tl, tlId, c, n) => { if (!n || !id) return; const k = `${src}|${idNorm(id)}`; let o = m.get(k); if (!o) { o = { id: String(id), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; };
+  await Promise.all([
+    (async () => { try {
+      const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+      const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') };
+      const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}, count(${c.tag}) where ${c.id} is not null group by ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
+      for (const row of parseGvizServer(out.body).rows || []) { const id = String(serverCell(row, 0) || '').trim(); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; if (BOT_OUT_ST.some((w) => String(serverCell(row, 5) || '').toUpperCase().includes(w))) continue; put('GV', id, serverCell(row, 1), serverCell(row, 2), serverCell(row, 3), serverCell(row, 4), serverNumber(serverCell(row, 6))); }
+    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })(),
+    (async () => { try {
+      const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa';
+      const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and ${SL.aid} is not null group by ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}` }), sheet);
+      for (const x of r.rows || []) { const id = idCellText(x, 0); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', '', idCellText(x, 3), Number(c[4] && c[4].v) || 0); }
+    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })()
+  ]);
+  botStockCache = { at: Date.now(), m, errs };
+  return botStockCache;
+}
+const botTlOk = (p, o) => !p.tl || String((o && o.tl) || '').toLowerCase().includes(String(p.tl).toLowerCase());
+const botPeriod = (from, to) => { const today = dateKeyNow(); return from === to ? (from === today ? 'Aaj' : from === botAddDays(today, -1) ? 'Kal' : botDayTxt(from)) : `${botDayTxt(from)} – ${botDayTxt(to)}`; };
+function botDefPeriod(p, def) { const today = dateKeyNow(); let from = p.from, to = p.to; if (!botIsDay(from) || !botIsDay(to)) { if (def === 'kal') from = to = botAddDays(today, -1); else if (def === 'aaj') from = to = today; else { from = botMonthStart(today, 0); to = today; } } return [from, to]; }
+async function botTop(p) {
+  const [from, to] = botDefPeriod(p, 'month'), n = Math.max(3, Math.min(30, p.n || 10)), asc = p.order === 'asc';
+  const { m, errs } = await botAgentAgg(from, to);
+  const want = p.cls && p.cls !== 'ALL' ? p.cls : '';
+  let list = [...m.values()].filter((o) => botTlOk(p, o)).map((o) => ({ ...o, v: want ? (o.cls[want] || 0) : o.n })).filter((o) => o.v > 0);
+  list.sort((a, b) => (asc ? a.v - b.v : b.v - a.v));
+  const lines = [`${asc ? '🔻 *Sabse kam' : '🏆 *Top'} ${n} agents*${want ? ` · ${want}` : ''}${p.tl ? ` · ${p.tl}` : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} agent ne lagaye`, '', ...list.slice(0, n).map((o, i) => `${i + 1}. ${o.name || o.id} (${o.id}) — *${o.v}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`)];
+  if (asc) lines.push('', '_(sirf jinhone kam se kam 1 lagaya — 0 wale: "kal kisne 0 lagaye")_');
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+async function botZero(p) {
+  const [from, to] = botDefPeriod(p, 'kal');
+  const [{ m }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg()]);
+  const issued = new Set([...m.values()].map((o) => `${o.src}|${idNorm(o.id)}`));
+  const zero = [...st.m.values()].filter((o) => o.n > 0 && botTlOk(p, o) && !issued.has(`${o.src}|${idNorm(o.id)}`)).sort((a, b) => b.n - a.n);
+  const gv = zero.filter((o) => o.src === 'GV').length, ff = zero.length - gv;
+  const lines = [`⚪ *${botPeriod(from, to)} 0 lagane wale agents*${p.tl ? ` · ${p.tl}` : ''} (jinke paas stock hai)`, `Total: *${zero.length}* (GV ${gv} · FF ${ff})`, '', '*Sabse zyada stock wale:*', ...zero.slice(0, 20).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n} ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(zero.length > 20 ? [`… aur ${zero.length - 20}`, '', 'Poori list: *0 wale ki excel bhejo*'] : [])];
+  if (st.errs.length) lines.push('', `⚠️ ${st.errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800), zeroList: zero };
+}
+async function botTlRank(p) {
+  const [from, to] = botDefPeriod(p, 'month');
+  const { m, errs } = await botAgentAgg(from, to);
+  const t = new Map();
+  for (const o of m.values()) { if (!botTlOk(p, o)) continue; const k = (o.tl || '—').trim() || '—'; let x = t.get(k); if (!x) { x = { tl: k, n: 0, agents: 0, gv: 0, ff: 0 }; t.set(k, x); } x.n += o.n; x.agents++; x[o.src === 'GV' ? 'gv' : 'ff'] += o.n; }
+  const list = [...t.values()].filter((x) => x.tl !== '—').sort((a, b) => (p.order === 'asc' ? a.n - b.n : b.n - a.n));
+  const lines = [`👥 *TL ranking*${p.order === 'asc' ? ' (neeche se)' : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} TL`, '', ...list.slice(0, 15).map((x, i) => `${i + 1}. ${x.tl} — *${x.n}* (${x.agents} agent${x.gv && x.ff ? ` · GV ${x.gv} FF ${x.ff}` : ''})`)];
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+async function botRunout(p) {
+  const days = Math.max(1, Math.min(30, p.n || 3)), today = dateKeyNow(), from = botAddDays(today, -14), to = botAddDays(today, -1);
+  const [{ m }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg()]);
+  const rate = new Map([...m.values()].map((o) => [`${o.src}|${idNorm(o.id)}`, o.n / 14]));
+  const list = [];
+  for (const o of st.m.values()) { if (!botTlOk(p, o)) continue; const r = rate.get(`${o.src}|${idNorm(o.id)}`) || 0; if (r <= 0) continue; const d = o.n / r; if (d <= days) list.push({ ...o, r, d }); }
+  list.sort((a, b) => a.d - b.d);
+  const lines = [`⏳ *${days} din me stock khatam hone wale agents*`, '_(pichhle 14 din ki speed se)_', `Total: *${list.length}*`, '', ...list.slice(0, 25).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n}, ~${Math.round(o.r * 10) / 10}/din → *${o.d < 1 ? 'aaj-kal' : `~${Math.round(o.d)} din`}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(list.length > 25 ? [`… aur ${list.length - 25}`] : [])];
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+async function botCompare(p) {
+  const parts = String(p.q || '').split(/\s+(?:vs|v\/s|aur|and|or|se)\s+|\s*,\s*/i).map((x) => x.trim()).filter(Boolean).slice(0, 3);
+  if (parts.length < 2) return { ok: false, text: 'Do agent/TL do, jaise: *APS013441 vs APS010008 compare*' };
+  const [from, to] = botDefPeriod(p, 'month');
+  const res = await Promise.all(parts.map((x) => botIssuance(x, from, to, { scope: p.scope || 'agent', mode: 'daily' }).catch((e) => ({ text: `${x}: ${e.message}` }))));
+  const pick = (t) => { const name = (t.match(/\*([^*]+)\*/) || [])[1] || ''; const tot = (t.match(/Total: \*(\d+)\*/) || [])[1] || '0'; const cls = (t.match(/Total: \*\d+\* FASTag\n\s+([^\n]+)/) || [])[1] || ''; return { name, tot: +tot, cls: /VC/.test(cls) ? cls : '' }; };
+  const rows = res.map((r, i) => ({ q: parts[i], ...pick(String(r.text || '')) }));
+  const best = rows.reduce((b, r) => (r.tot > b.tot ? r : b), rows[0]);
+  return { ok: true, text: [`⚖️ *Compare* · 📅 ${botPeriod(from, to)}`, '', ...rows.map((r) => `• *${r.name || r.q}* (${r.q}) — *${r.tot}*${r.cls ? `\n   ${r.cls}` : ''}`), '', rows.every((r) => r.tot === best.tot) ? 'Dono barabar 🤝' : `🏆 Aage: *${best.name || best.q}*`].join('\n') };
+}
+async function botMobileOf(id, name) {
+  let d = (globalThis.__ffMobRt && globalThis.__ffMobRt.data) || null;
+  if (!d && typeof agentMobileLoader === 'function') { try { d = await Promise.race([agentMobileLoader(false), new Promise((ok) => setTimeout(() => ok(null), 20e3))]); } catch { d = null; } }
+  if (!d) return '';
+  const raw = String(id || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), dg = raw.replace(/\D/g, '').replace(/^0+/, '');
+  for (const k of [raw, dg && dg.length >= 3 ? `#${dg}` : ''].filter(Boolean)) if (d.ids && d.ids[k]) return d.ids[k];
+  const nk = String(name || '').toLowerCase().replace(/[^a-z]/g, ''); if (nk.length >= 4 && d.names && d.names[nk]) return d.names[nk];
+  return '';
+}
+async function botProfile(p) {
+  const r = await botAgent(p.q);
+  const name = (String(r.text || '').match(/\*([^*]+)\*/) || [])[1] || '';
+  const mob = /📞/.test(r.text || '') ? '' : await botMobileOf(p.q, name).catch(() => '');
+  const today = dateKeyNow(), iss = await botIssuance(p.q, botMonthStart(today, 0), today, { scope: 'agent' }).catch(() => null);
+  const tot = iss ? (String(iss.text).match(/Total: \*(\d+)\*/) || [])[1] : '';
+  return { ok: true, text: [r.text, ...(mob ? [`📞 ${mob}`] : /📞/.test(r.text || '') ? [] : ['📞 Mobile: directory me nahi mila']), ...(tot !== undefined && tot !== '' ? [`📈 Is mahine issuance: *${tot}*`] : [])].join('\n') };
+}
+const botCsv = (rows) => '\ufeff' + rows.map((r) => r.map((v) => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(',')).join('\r\n');
+async function botFile(p) {
+  const [from, to] = botDefPeriod(p, 'month'), tag = `${from}_to_${to}`;
+  if (p.kind === 'zero') {
+    const z = await botZero(p);
+    const rows = [['Agent ID', 'Agent', 'TL', 'Source', 'Stock', 'VC4', 'VC20', 'VC5+']].concat((z.zeroList || []).map((o) => [o.id, o.name, o.tl, o.src, o.n, o.cls.VC4 || 0, o.cls.VC20 || 0, o.cls['VC5+'] || 0]));
+    return { ok: true, text: `📎 0 lagane wale agents (${botPeriod(...botDefPeriod(p, 'kal'))}) — ${rows.length - 1} rows`, file: { name: `zero-issuance-${botDefPeriod(p, 'kal')[0]}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
+  }
+  const [{ m, errs }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg().catch(() => ({ m: new Map() }))]);
+  if (p.kind === 'agent') {
+    const rows = [['Agent ID', 'Agent', 'TL', 'Source', 'VC4', 'VC20', 'VC5+', 'Total issued', 'Stock now']];
+    for (const o of [...m.values()].filter((o) => botTlOk(p, o)).sort((a, b) => b.n - a.n)) { const s2 = st.m.get(`${o.src}|${idNorm(o.id)}`); rows.push([o.id, o.name, o.tl, o.src, o.cls.VC4 || 0, o.cls.VC20 || 0, o.cls['VC5+'] || 0, o.n, s2 ? s2.n : 0]); }
+    return { ok: true, text: `📎 Agent-wise report · ${botPeriod(from, to)} — ${rows.length - 1} agent${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}`, file: { name: `agent-report-${tag}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
+  }
+  const t = new Map();
+  for (const o of m.values()) { if (!botTlOk(p, o)) continue; const k = `${o.tl || '—'}|${o.src}`; let x = t.get(k); if (!x) { x = { tl: o.tl || '—', src: o.src, agents: 0, cls: {}, n: 0, stock: 0 }; t.set(k, x); } x.agents++; x.n += o.n; for (const [c, v] of Object.entries(o.cls)) x.cls[c] = (x.cls[c] || 0) + v; }
+  for (const o of st.m.values()) { const x = t.get(`${o.tl || '—'}|${o.src}`); if (x) x.stock += o.n; }
+  const rows = [['TL', 'Source', 'Active agents', 'VC4', 'VC20', 'VC5+', 'Total issued', 'Team stock now']].concat([...t.values()].sort((a, b) => b.n - a.n).map((x) => [x.tl, x.src, x.agents, x.cls.VC4 || 0, x.cls.VC20 || 0, x.cls['VC5+'] || 0, x.n, x.stock]));
+  return { ok: true, text: `📎 TL-wise report · ${botPeriod(from, to)} — ${rows.length - 1} TL${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}`, file: { name: `tl-report-${tag}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
+}
+async function botChart(p) {
+  const today = dateKeyNow();
+  let [from, to] = botDefPeriod(p, 'month'); if (p.mode === 'monthly' && !p.from) { from = botMonthStart(today, 2); to = today; }
+  const r = await botIssuance(p.q, from, to, { scope: p.scope, cls: p.cls, mode: 'daily', raw: true });
+  const recs = (r && r.recs) || [], monthly = p.mode === 'monthly' || (from.slice(0, 7) !== to.slice(0, 7) && !p.mode);
+  const keys = []; if (monthly) { for (let d = from.slice(0, 7) + '-01'; d <= to; d = botMonthStart(d, -1)) keys.push(d.slice(0, 7)); } else { for (let d = from; d <= to; d = botAddDays(d, 1)) keys.push(d); }
+  const series = { VC4: keys.map(() => 0), VC20: keys.map(() => 0), 'VC5+': keys.map(() => 0) };
+  for (const x of recs) { const k = monthly ? x.d.slice(0, 7) : x.d, i = keys.indexOf(k); if (i < 0) continue; const c = series[x.c] ? x.c : 'VC5+'; series[c][i] += x.n; }
+  const labels = keys.map((k) => (monthly ? `${BOT_MON[+k.slice(5, 7) - 1]}` : String(+k.slice(8))));
+  const title = `${(String(r.text || '').match(/\*([^*]+)\*/) || [])[1] || 'Issuance'} · ${botPeriod(from, to)}`;
+  return { ok: true, text: r.text, chart: { title, labels, series } };
+}
+async function botRemindList(p) {
+  const today = dateKeyNow(), [{ m }, st] = await Promise.all([botAgentAgg(botAddDays(today, -30), today), botStockAgg()]);
+  const has = new Set([...st.m.values()].map((o) => `${o.src}|${idNorm(o.id)}`));
+  const targets = [];
+  for (const o of [...m.values()].sort((a, b) => b.n - a.n)) { if (has.has(`${o.src}|${idNorm(o.id)}`)) continue; const mob = await botMobileOf(o.id, o.name).catch(() => ''); targets.push({ id: o.id, name: o.name, tl: o.tl, src: o.src, sold30: o.n, mobile: mob }); if (targets.length >= 60) break; }
+  const withMob = targets.filter((t) => t.mobile);
+  const message = p.message || 'Namaste {name} ji, ApnaPayment se. Aapke paas abhi FASTag stock 0 hai. Naya stock chahiye to apne TL se ya humse sampark karein. 🙏';
+  return { ok: true, text: [`📨 *Stock 0 wale active agents* (pichhle 30 din me lagaye, ab stock 0)`, `Total: *${targets.length}* · mobile mila: *${withMob.length}*`, '', ...withMob.slice(0, 15).map((t) => `• ${t.name} (${t.id}) · ${t.mobile} · 30 din me ${t.sold30}`), ...(withMob.length > 15 ? [`… aur ${withMob.length - 15}`] : []), '', '*Message:*', message.replace('{name}', 'Ramesh'), '', withMob.length ? `Bhejna hai? Likho *haan bhejo* (sirf in ${withMob.length} ko, dheere-dheere jayega).` : 'Kisi ka mobile nahi mila — bhejne layak koi nahi.'].join('\n').slice(0, 3800), confirm: withMob.length ? { kind: 'remind', targets: withMob.map((t) => ({ name: t.name, mobile: t.mobile })), message } : null };
+}
+function botTagReqList() {
+  const list = ((workspaceStore().tagRequests || []).filter((r) => (r.status || 'pending') === 'pending')).sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
+  const lines = [`🏷️ *Pending tag requests*: ${list.length}`, '', ...list.slice(0, 12).map((r, i) => `${i + 1}. ${(r.agent && r.agent.name) || r.byName || '—'}${r.agent && r.agent.agentId ? ` (${r.agent.agentId})` : ''} — ${Number(r.total) || 0} tag · ${(r.rows || []).map((x) => `${x.cls} ${Number(x.approved) || Number(x.requested) || 0}`).join(', ')} · ${String(r.at || '').slice(0, 10)}`)];
+  if (list.length) lines.push('', 'Approve: *approve 1* · Reject: *reject 2* · Sab: *approve sab*');
+  return { ok: true, text: lines.join('\n').slice(0, 3800), tagreqs: list.slice(0, 12).map((r) => ({ id: r.id, name: (r.agent && r.agent.name) || r.byName || '', total: Number(r.total) || 0 })) };
+}
+async function botVoiceText(b64, mime) {
+  const key = process.env.GEMINI_API_KEY; if (!key) throw new HttpError(400, 'GEMINI_API_KEY is not set');
+  const models = [process.env.JARVIS_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean);
+  for (const model of models) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 30e3);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal: c.signal, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Transcribe this Hindi/Hinglish voice note into Roman script (Hinglish), exactly what is said. Write agent IDs like APS013441 and numbers as digits. Output only the text.' }, { inline_data: { mime_type: mime || 'audio/ogg', data: b64 } }] }], generationConfig: { maxOutputTokens: 300, temperature: 0 } }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || '').join('').trim();
+      if (r.status !== 404) throw new Error(String((j.error && j.error.message) || r.status).slice(0, 120));
+    } finally { clearTimeout(t); }
+  }
+  throw new Error('No Gemini model could read the audio');
+}
+// ✍️ v3.125.977 — WhatsApp bot: aaye hue message ka suggested jawab (Tarun ke style me, uske purane jawab dekh kar)
+async function botDraft(b) {
+  const text = String(b.text || '').slice(0, 1200), from = String(b.from || '').slice(0, 60), chat = String(b.chat || '').slice(0, 80);
+  const ctx = (Array.isArray(b.context) ? b.context : []).slice(-12).map((x) => `${x.me ? 'Tarun' : (x.who || 'Them')}: ${String(x.text || '').slice(0, 300)}`).join('\n');
+  const ex = (Array.isArray(b.examples) ? b.examples : []).slice(-25).map((x) => `Them: ${String(x.in || '').slice(0, 200)}\nTarun: ${String(x.out || '').slice(0, 200)}`).join('\n---\n');
+  // business sawaal ho (ID / VRN / tag) to asli data bhi do
+  let facts = '';
+  try {
+    const p = botParseRules(text);
+    if (['issuance', 'stock', 'tag', 'agent', 'profile', 'complaints'].includes(p.intent) && (p.q || b.tl)) {
+      // menu na aaye: agent ka, sab class, aur issuance me period na ho to "is mahine"
+      const q2 = ['stock', 'issuance', 'agent'].includes(p.intent) ? `${text} ${p.scope ? '' : (b.tl && !p.q ? 'tl team ka' : 'agent ka')} ${p.cls ? '' : 'sab class'} ${p.intent === 'issuance' && !p.from && !p.mode ? 'is mahine' : ''}` : text;
+      const r = await Promise.race([botAsk(q2, true, String(b.tl || '').slice(0, 60)), new Promise((ok) => setTimeout(() => ok(null), 40e3))]);
+      if (r && r.text && !r.ask) facts = String(r.text).slice(0, 1500);
+    }
+  } catch { /* no facts */ }
+  const sys = `You draft WhatsApp replies for Tarun (ApnaPayment, FASTag agent business, works with agents, TLs and partners like IDFC FIRST Bank).
+Write the reply Tarun would send, in HIS style: copy his language (Hinglish/Hindi/English), length, tone and greetings from the examples. Usually short (1-3 lines).
+Never invent numbers, dates, prices or promises. Use FACTS if given; if the question needs data you do not have, reply politely that you will check and tell (in his style).
+If the message needs no reply (e.g. "ok", "thanks", a forward, a sticker-like text, a general broadcast), set needsReply false.
+Return ONLY JSON: {"needsReply":true|false,"reply":"...","why":"few words: what they are asking"}`;
+  const user = `Chat: ${chat}${b.isGroup ? ' (group)' : ''}\nFrom: ${from}\n\nRecent chat:\n${ctx || '(none)'}\n\nTarun's past replies (style examples):\n${ex || '(none yet)'}\n\nFACTS:\n${facts || '(none)'}\n\nNew message from ${from}: ${text}`;
+  const out = await botGemini(sys, user, 400);
+  try {
+    const j = JSON.parse(String(out || '').replace(/^```(json)?|```$/g, '').trim());
+    return { ok: true, needsReply: j.needsReply !== false, reply: String(j.reply || '').slice(0, 1500), why: String(j.why || '').slice(0, 120), facts: !!facts };
+  } catch { return { ok: !!out, needsReply: true, reply: String(out || '').slice(0, 1500), why: '', facts: !!facts }; }
+}
+// 👥 v3.125.970 — TL ki poori team ka stock: GV (Tag Assignment SUPERVISOR_ID / naam) + FF (StockDataa TL naam, Sheet4 se)
+async function botTeamStock(q, cls) {
+  const s = db.settings || {}, nq = idNorm(q), lq = String(q || '').toLowerCase().trim(), isId = /^(APS)?\d{4,}$/i.test(nq), want = cls && cls !== 'ALL' ? cls : '';
+  const reg = await loadRegistryFull(false).catch(() => []);
+  const mates = reg.filter((r) => (isId ? idNorm(r.tlId) === nq : lq.length >= 3 && String(r.tlName || '').toLowerCase().includes(lq)));
+  let tlName = (mates.find((r) => r.tlName) || {}).tlName || '';
+  const per = new Map(), tot = {}, errs = [];
+  const put = (id, name, c, n, src) => { if (!n) return; const k = botClsKey(c); if (want && k !== want) return; const key = `${src}|${idNorm(id) || name}`; const o = per.get(key) || { id, name, src, n: 0 }; o.n += n; per.set(key, o); tot[src] = tot[src] || {}; tot[src][k] = (tot[src][k] || 0) + n; };
+  try {
+    const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+    const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') };
+    const where = isId ? `upper(${c.tlId}) = '${nq.replace(/'/g, '')}'` : `lower(${c.tlName}) contains '${lq.replace(/'/g, '')}'`;
+    const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.id}, ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}, count(${c.tag}) where ${where} group by ${c.id}, ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
+    const OUT = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+    for (const row of parseGvizServer(out.body).rows || []) {
+      if (!tlName) tlName = String(serverCell(row, 2) || '').trim();
+      if (OUT.some((w) => String(serverCell(row, 4) || '').toUpperCase().includes(w))) continue;
+      put(String(serverCell(row, 0) || ''), String(serverCell(row, 1) || ''), serverCell(row, 3), serverNumber(serverCell(row, 5)), 'GV');
+    }
+  } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
+  const ffTl = tlName || (!isId ? lq : '');
+  if (ffTl) {
+    try {
+      const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa';
+      const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and lower(${SL.tl}) contains '${ffTl.toLowerCase().replace(/'/g, '')}' group by ${SL.aid}, ${SL.aname}, ${SL.cls}` }), sheet);
+      for (const x of r.rows || []) put(idCellText(x, 0), String((x.c && x.c[1] && x.c[1].v) || ''), idCellText(x, 2), Number(x.c && x.c[3] && x.c[3].v) || 0, 'FF');
+    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
+  }
+  const sum = (o) => Object.values(o || {}).reduce((t, n) => t + n, 0), all = sum(tot.GV) + sum(tot.FF);
+  if (!per.size && !tlName) return { ok: false, text: `❌ "${q}" naam/ID ka koi TL nahi mila (GV Tag Assignment, Sheet4 — dono me dekha).${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}` };
+  const list = [...per.values()].sort((x, y) => y.n - x.n);
+  const lines = [`👥 *${tlName || q}* — TL ki poori team`, ...(isId ? [`🆔 ${q.toUpperCase()}`] : []), `📦 Stock${want ? ` · sirf ${want}` : ''}: *${all}*  (${list.length} agent)`];
+  if (tot.GV) lines.push(`🟧 GV: ${sum(tot.GV)}${want ? '' : ' — ' + botClsLine(tot.GV)}`);
+  if (tot.FF) lines.push(`🟦 FF: ${sum(tot.FF)}${want ? '' : ' — ' + botClsLine(tot.FF)}`);
+  if (list.length) lines.push('', '*Agent-wise:*', ...list.slice(0, 15).map((o) => `• ${o.name || o.id}${o.id ? ` (${o.id})` : ''} — ${o.n}${tot.GV && tot.FF ? ` ${o.src}` : ''}`), ...(list.length > 15 ? [`… aur ${list.length - 15} agent`] : []));
+  const zero = mates.filter((m) => ![...per.values()].some((o) => [m.newId, m.id].map(idNorm).includes(idNorm(o.id)))).length;
+  if (zero) lines.push(`⚪ ${zero} agent ke paas 0 stock (FF list se)`);
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+function botComplaints(q, from, to) {
+  if (!botIsDay(from)) from = '2026-10-01'; if (!botIsDay(to)) to = dateKeyNow();
+  const nq = idNorm(q), lq = String(q || '').toLowerCase();
+  let rows = complaintsSvc.rows({ from }).filter((r) => { const d = new Date((r.date || 0) + 5.5 * 3600e3).toISOString().slice(0, 10); return d >= from && d <= to; });
+  if (q) rows = rows.filter((r) => idNorm(r.agentId) === nq || String(r.agentName || '').toLowerCase().includes(lq) || String(r.tlName || '').toLowerCase().includes(lq));
+  const pend = rows.filter((r) => /pending/i.test(r.status)), ded = rows.reduce((t, r) => t + (Number(r.deducted) || 0), 0);
+  const lines = [`🏦 *Bank complaints*${q ? ` — ${q}` : ''}`, `📅 ${botDayTxt(from)} – ${botDayTxt(to)}`, '', `Total: *${rows.length}* · Pending: ${pend.length} · Deduct: ₹${ded}`];
+  if (rows.length) lines.push('', ...rows.slice(-8).reverse().map((r) => `• ${r.caseNo} · ${r.agentName || r.agentId || '—'} · ${r.status}${r.deducted ? ` · ₹${r.deducted}` : ''}`));
+  return { ok: true, text: lines.join('\n') };
+}
+// Menu: bot pehle puchhe (numbers se jawab). Bot `ask.options[i].add` ko original sawaal ke saath jod kar dobara bhejta hai.
+function botMenu(title, options) {
+  return { ok: true, text: `${title}\n\n` + options.map((o, i) => `${i + 1}️⃣ ${o.label}`).join('\n') + '\n\n_Number bhejo (jaise 1)_', ask: { options } };
+}
+async function botAsk(text, noAsk, tl) {
+  const p = await botParse(text);
+  // 👥 group ka TL set hai → "sab/overall" sawaal us TL ki team par
+  if (tl) {
+    p.tl = tl;
+    if (!p.q && ['issuance', 'stock', 'chart', 'complaints'].includes(p.intent)) { p.q = tl; p.scope = 'team'; }
+  }
+  const who = p.q ? `*${p.q}*` : 'sabka';
+  if (p.intent === 'top') return botTop(p);
+  if (p.intent === 'zero') return botZero(p);
+  if (p.intent === 'tlrank') return botTlRank(p);
+  if (p.intent === 'runout') return botRunout(p);
+  if (p.intent === 'compare') return botCompare(p);
+  if (p.intent === 'profile') return botProfile(p);
+  if (p.intent === 'file') return botFile(p);
+  if (p.intent === 'chart') return botChart(p);
+  if (p.intent === 'remind') return botRemindList(p);
+  if (p.intent === 'tagreq') return botTagReqList();
+  const scopeMenu = (what) => botMenu(`🤔 *${p.q}* — kiska ${what} chahiye?`, [{ label: 'Agent ka (sirf is ID ka)', add: 'agent ka' }, { label: 'TL ki poori team ka', add: 'tl team ka' }]);
+  if (p.intent === 'issuance') {
+    if (p.q && !p.scope) return scopeMenu('issuance');
+    if (!p.from && !p.to && !p.mode) return botMenu(`📊 ${who} issuance — kaunsa chahiye?`, [
+      { label: 'Aaj', add: 'aaj' }, { label: 'Kal', add: 'kal' }, { label: 'Is mahine (date-wise)', add: 'is mahine date-wise' },
+      { label: 'Pichhle mahine', add: 'pichhle mahine' }, { label: 'Last 7 din', add: '7 din' }, { label: '3 mahine ka trend (month-wise)', add: '3 mahine month-wise' }]);
+    return botIssuance(p.q, p.from, p.to, { cls: p.cls, mode: p.mode, scope: p.scope });
+  }
+  if (p.intent === 'stock' || (p.intent === 'agent' && /stock/i.test(text))) {
+    if (p.q && !p.scope) return scopeMenu('stock');
+    if (!p.cls) return botMenu(`📦 ${who}${p.scope === 'team' ? ' (TL team)' : ''} stock — kaunsa?`, [{ label: 'Sab classes', add: 'sab class' }, { label: 'VC4', add: 'vc4' }, { label: 'VC20', add: 'vc20' }, { label: 'VC5+', add: 'vc5+' }]);
+    if (!p.q) return botStockAll(p.cls);
+    if (p.scope === 'team') return botTeamStock(p.q, p.cls);
+    const r = await botAgent(p.q);
+    if (p.cls && p.cls !== 'ALL' && r && r.text) {
+      const pick = (line) => { const m = line.match(new RegExp(`${p.cls.replace('+', '\\+')} (\\d+)`)); return m ? +m[1] : 0; };
+      const keep = r.text.split('\n').filter((l) => !/stock/i.test(l) || l.includes('could not'));
+      const st = r.text.split('\n').filter((l) => /stock:/i.test(l)).map((l) => `${l.match(/(FF|GV) stock/) ? l.match(/(FF|GV) stock/)[1] : ''} ${p.cls}: *${pick(l)}*`.trim());
+      return { ...r, text: [...keep.slice(0, 4), '', ...st.map((x) => `📦 ${x}`), ...keep.slice(4).filter(Boolean)].join('\n') };
+    }
+    return r;
+  }
+  if (p.intent === 'agent') { if (!p.q) return { ok: false, text: 'Kis agent ka? ID ya naam likho, jaise: APS013441' }; return botAgent(p.q); }
+  if (p.intent === 'complaints') return botComplaints(p.q, p.from, p.to);
+  if (p.intent === 'tag') {
+    const st = await tagStory(p.q);
+    if (!st || !st.ok) return { ok: false, text: (st && st.message) || `${p.q} ka kuch nahi mila` };
+    return { ok: true, text: [`🏷️ *${p.q}*${st.cls ? ` · ${st.cls}` : ''}`, `📍 ${st.now ? st.now.text : '—'}`, ...(st.vrn ? [`🚗 VRN: ${st.vrn}`] : []), ...(st.tagId ? [`🆔 Tag: ${st.tagId}`] : []), '', ...st.events.slice(-8).map((e) => `• ${e.date || '—'} · ${e.title}${e.detail ? ` (${e.detail})` : ''}`)].join('\n').slice(0, 3500) };
+  }
+  if (p.intent === 'report') {
+    const snap = tgStore().tgSnap || {}, keys = Object.keys(snap), k = keys.find((x) => p.q && (x.includes(p.q) || p.q.includes(x)));
+    if (!keys.length) return { ok: false, text: 'Abhi koi report save nahi hai — dashboard ek baar kholo.' };
+    if (!k) return botMenu('📑 Kaunsi report?', keys.slice(0, 8).map((x) => ({ label: snap[x].title || x, add: x })));
+    return { ok: true, text: `*${snap[k].title}*\n${snap[k].text}` };
+  }
+  const a = await botGemini('You are the WhatsApp assistant of Tarun (ApnaPayment, FASTag agent business). Reply in short Hinglish (Roman Hindi), 1-4 lines. You can answer: issuance of an agent/TL/overall for any period (aaj, kal, date-wise, month-wise trend), stock (agent or overall, class-wise), VRN/tag status, bank complaints, daily reports. If he asks for business numbers you do not have, tell him how to ask, e.g. "APS013441 ka is mahine ka issuance". Never invent numbers.', text, 300);
+  return { ok: true, text: a || 'Samajh nahi aaya 🙂 Aise pucho:\n• APS013441 ka issuance\n• Rahul ka 3 mahine ka trend\n• aaj kitne lage\n• sabka VC4 stock\n• RJ14AB1234 ka status\n• is mahine ki complaints' };
+}
+// 📦 v3.125.965 — GV agent stock (Tag Assignment) for the WhatsApp bot
+async function botGvStock(ids) {
+  const s = db.settings, a = (s.gv && s.gv.assignment) || {};
+  const L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+  const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlName: L(a.tlName, 'H'), uid: L(a.gvUniqueId, 'L') };
+  const list = [...new Set(ids.map((x) => String(x || '').trim().toUpperCase().replace(/'/g, '')).filter(Boolean))];
+  if (!list.length) return null;
+  const tq = `select ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}, count(${c.tag}) where ${list.map((x) => `upper(${c.id}) = '${x}' or upper(${c.uid}) = '${x}'`).join(' or ')} group by ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}`;
+  const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq })), { maxAgeMs: 10 * 60e3 });
+  if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment ${out.status}`);
+  const OUT = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+  const r = { name: '', tl: '', cls: {}, total: 0, rows: 0 };
+  for (const row of parseGvizServer(out.body).rows || []) {
+    r.rows++;
+    if (!r.name) r.name = String(serverCell(row, 0) || '').trim();
+    const tl = String(serverCell(row, 1) || '').trim(); if (!r.tl && tl && !/^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(tl)) r.tl = tl;
+    if (OUT.some((w) => String(serverCell(row, 3) || '').toUpperCase().includes(w))) continue;
+    const n = serverNumber(serverCell(row, 4)) || 0, k = botClsKey(serverCell(row, 2));
+    r.cls[k] = (r.cls[k] || 0) + n; r.total += n;
+  }
+  return r.rows ? r : null;
+}
+async function botAgent(q) {
+  if (!q) return { ok: false, text: 'Send an agent ID or name, e.g.  agent APS013441' };
+  const rows = await loadRegistryFull(false).catch(() => []);
+  const nq = idNorm(q), lq = q.toLowerCase();
+  let hits = rows.filter((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq);
+  if (!hits.length && q.length >= 3) hits = rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)).slice(0, 6);
+  if (hits.length > 1) return { ok: true, text: `🔎 ${hits.length} agents match "${q}":\n` + hits.map((r) => `• ${r.name} — ${r.newId || r.id}${r.tlName ? ` · TL ${r.tlName}` : ''}`).join('\n') + '\n\nSend the exact ID.' };
+  const a = hits[0] || null;
+  const ids = a ? [a.newId, a.id].filter(Boolean) : [q];
+  const s = db.settings || {}, st = s.stock || {}, stockSheet = s.stockSheet || 'StockDataa';
+  const SL = { aid: colLetter(st.agentId, 'H'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+  const where = ids.map((x) => `${SL.aid} = '${String(x).replace(/'/g, '')}'`).join(' or ');
+  let stock = {}, stockErr = '';
+  try {
+    const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: stockSheet, tq: `select ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and (${where}) group by ${SL.cls}` }), stockSheet);
+    for (const x of r.rows || []) { const c = String(idCellText(x, 0) || '').toUpperCase().replace(/\s+/g, '').replace(/\.0+$/, ''); const k = /^\d+$/.test(c) ? `VC${c}` : (c || 'OTHER'); stock[k] = (stock[k] || 0) + (Number(x.c && x.c[1] && x.c[1].v) || 0); }
+  } catch (e) { stockErr = String((e && e.message) || e).slice(0, 80); }
+  const total = Object.values(stock).reduce((t, n) => t + n, 0);
+  let cmp = [];
+  try { const set = new Set(ids.map(idNorm)); cmp = complaintsSvc.rows({ from: '2026-10-01' }).filter((r) => set.has(idNorm(r.agentId))); } catch { /* optional */ }
+  let gvs = null, gvErr = '';
+  try { gvs = await botGvStock(ids); } catch (e) { gvErr = String((e && e.message) || e).slice(0, 60); }
+  if (!a && !total && !gvs && /^APS\d/i.test(q)) {
+    // GV agent jiske paas abhi koi stock nahi — naam/TL GV API ke cached din se
+    let rec = null; try { for (const v of BOT_GV_DAYS.values()) { const r = v.rows.find((x) => idNorm(x[2]) === idNorm(q)); if (r) { rec = { agent_name: r[4], supervisor_name: r[5] }; break; } } if (!rec) for (const v of gvApiDayCache.values()) { rec = (v.data || []).find((r) => idNorm(r.unique_id || r.id) === idNorm(q)); if (rec) break; } } catch { /* optional */ }
+    // ye ID shayad TL hai — team ka stock gin kar hint do
+    let teamN = 0, teamName = '';
+    try {
+      const s2 = db.settings || {}, a2 = (s2.gv && s2.gv.assignment) || {}, L2 = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+      const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s2.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a2.tab || 'Tag Assignment', tq: `select ${L2(a2.tlName, 'H')}, count(${L2(a2.tagId, 'B')}) where upper(${L2(a2.tlId, 'G')}) = '${idNorm(q).replace(/'/g, '')}' group by ${L2(a2.tlName, 'H')}` })), { maxAgeMs: 10 * 60e3 });
+      for (const row of parseGvizServer(out.body).rows || []) { teamN += serverNumber(serverCell(row, 1)) || 0; teamName = teamName || String(serverCell(row, 0) || '').trim(); }
+    } catch { /* optional */ }
+    return { ok: true, text: [`👤 *${teamName || (rec ? rec.agent_name : q)}*${teamN ? ' · TL' : ' · GV agent'}`, `🆔 ${q.toUpperCase()}`, ...(rec && rec.supervisor_name && !teamN ? [`👥 TL: ${rec.supervisor_name}`] : []), '', '📦 Khud ka GV stock: *0*', ...(teamN ? [`👥 Ye TL hai — poori team ke paas *${teamN}* tag hain.`, `Detail ke liye likho: *${q.toUpperCase()} tl team ka stock*`] : []), `🏦 Bank complaints (1 Oct se): ${cmp.length}`].join('\n') };
+  }
+  if (!a && !total && !gvs) return { ok: false, text: `❌ "${q}" naam/ID ka koi agent nahi mila (Sheet4, StockDataa, GV Tag Assignment — teeno me dekha).${gvErr ? `\n⚠️ GV: ${gvErr}` : ''}` };
+  if (!a && !total && gvs) {
+    return { ok: true, text: [`👤 *${gvs.name || q}* · GV agent`, `🆔 ${q.toUpperCase()}`, ...(gvs.tl ? [`👥 TL: ${gvs.tl}`] : []), '', `📦 GV stock: *${gvs.total}*${gvs.total ? ' — ' + botClsLine(gvs.cls) : ''}`, `🏦 Bank complaints (1 Oct se): ${cmp.length}${cmp.length ? ` (${cmp.filter((r) => /Pending/i.test(r.status)).length} pending · ₹${cmp.reduce((t, r) => t + (Number(r.deducted) || 0), 0)} deduct)` : ''}`].join('\n') };
+  }
+  const lines = [
+    `👤 *${a ? a.name : q}*`,
+    `🆔 ${a ? [a.newId, a.id].filter(Boolean).join(' / ') : q}${a ? '' : ' · ⚠️ not in Sheet4'}`,
+    ...(a && a.tlName ? [`👥 TL: ${a.tlName}${a.tlId ? ` (${a.tlId})` : ''}`] : []),
+    ...(a && a.mobile ? [`📞 ${a.mobile}`] : []),
+    '',
+    stockErr ? `📦 Stock: could not load (${stockErr})` : `📦 FF stock: *${total}*${total ? ' — ' + Object.entries(stock).sort((x, y) => (parseInt(x[0].slice(2), 10) || 999) - (parseInt(y[0].slice(2), 10) || 999)).map(([k, n]) => `${k} ${n}`).join(' · ') : ''}`,
+    ...(gvs && gvs.total ? [`📦 GV stock: *${gvs.total}* — ${botClsLine(gvs.cls)}`] : []),
+    `🏦 Bank complaints since 1 Oct: ${cmp.length}${cmp.length ? ` (${cmp.filter((r) => /Pending/i.test(r.status)).length} pending · ₹${cmp.reduce((t, r) => t + (Number(r.deducted) || 0), 0)} deducted)` : ''}`
+  ];
+  return { ok: true, text: lines.join('\n') };
+}
 async function buildNewIds() {
   const s = db.settings || {}, e = s.eir || {}, ar = s.agentRegistry || {};
   if (!registryTabOk(ar)) throw new Error('Set the link / gid (or tab name) of the Agent master (Sheet4) in Settings.');
@@ -6398,6 +7038,17 @@ const tihSheet = createTihSheetService({
     await sendMail({ ...base, to }, subject, text, { html, replyTo: fromEmail, attachments: attachments.map((a) => ({ name: a.name, type: a.type, content: Buffer.from(a.content).toString('base64'), base64: true })) });
   }
 });
+// 🏦 v3.125.961 — "Bank complaints" tab (chassis sheet): all bank POS complaints since 1 Oct 2026, rewritten when they change (every 30 min)
+const bankCmpSheet = createComplaintsSheetService({
+  call: (action, body, opts) => { const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected'); return st.call(action, body, opts || { timeoutMs: 120e3, attempts: 3 }); },
+  sheetId: () => String(((db.settings || {}).tihSheet || {}).sheetId || '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw'),
+  rows: async () => {
+    await Promise.race([complaintsSvc.ensureRange(BANK_CMP_FROM).catch(() => null), new Promise((r) => setTimeout(r, 120e3))]);
+    await Promise.race([loadRegistryFull(false).catch(() => null), new Promise((r) => setTimeout(r, 15e3))]);
+    return complaintsSvc.rows({ from: BANK_CMP_FROM });
+  }
+});
+setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpSheet.run({}).then((r) => { if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200)); }).catch(() => {}); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
 setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
 setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
@@ -12000,6 +12651,58 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, at: index.at, pending: !!(index.errors && ((canFf && index.errors.ff) || (canGv && index.errors.gv))), rows });
   }
   // 🧬 v3.125.904 — Tag life story (one tag at a time; see tagStory())
+  // 🤖 v3.125.962 — WhatsApp bot (Tarun's Mac) — admin-only, plain-text answers so the bot stays thin.
+  if (p.startsWith('/api/bot/')) {
+    if (!user) throw new HttpError(401, 'Login required');
+    requireAdmin(user);
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
+    if (p === '/api/bot/agent' && method === 'GET') return sendJson(res, 200, await botAgent(q), { 'Cache-Control': 'no-store' });
+    if (p === '/api/bot/ask' && method === 'GET') {
+      const text = String(url.searchParams.get('text') || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'text is empty');
+      // Lamba sawaal 45s guard (503) se kat jaye to bot dobara puchhta hai — wahi chal raha kaam join kare, naya na shuru kare.
+      const key = `${url.searchParams.get('noask') === '1' ? 1 : 0}|${String(url.searchParams.get('tl') || '').toLowerCase()}|${text.toLowerCase()}`, now = Date.now();
+      for (const [k, v] of BOT_ASK_MEMO) if (now - v.at > 4 * 60e3) BOT_ASK_MEMO.delete(k);
+      let m = BOT_ASK_MEMO.get(key);
+      const tlScope = String(url.searchParams.get('tl') || '').trim().slice(0, 60);
+      if (!m) { m = { at: now, p: botAsk(text, key.startsWith('1'), tlScope).catch((e) => ({ ok: false, text: `⚠️ ${String((e && e.message) || e).slice(0, 150)}` })) }; BOT_ASK_MEMO.set(key, m); }
+      return sendJson(res, 200, await m.p, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/tls' && method === 'GET') {
+      const st = await botStockAgg(), set = new Map();
+      for (const o of st.m.values()) { const k = String(o.tl || '').trim(); if (k.length >= 3) set.set(k.toLowerCase(), k); }
+      return sendJson(res, 200, { ok: true, tls: [...set.values()].sort() }, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/draft' && method === 'POST') { const b = await readBody(req); if (!String(b.text || '').trim()) throw new HttpError(400, 'text is empty'); return sendJson(res, 200, await botDraft(b), { 'Cache-Control': 'no-store' }); }
+    if (p === '/api/bot/voice' && method === 'POST') {
+      const b = await readBody(req), b64 = String(b.b64 || '');
+      if (!b64 || b64.length > 5.5e6) throw new HttpError(400, 'Voice note is empty or too long');
+      const heard = await botVoiceText(b64, String(b.mime || 'audio/ogg').split(';')[0]);
+      if (!heard) return sendJson(res, 200, { ok: false, text: '🎤 Awaaz samajh nahi aayi — dobara bolo ya likh do.' });
+      const r = await botAsk(heard);
+      return sendJson(res, 200, { ...r, heard, text: `🎤 _"${heard}"_\n\n${r.text || ''}` }, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/issuance' && method === 'GET') return sendJson(res, 200, await botIssuance(q, url.searchParams.get('from'), url.searchParams.get('to'), { cls: url.searchParams.get('cls') || '', mode: url.searchParams.get('mode') || '' }), { 'Cache-Control': 'no-store' });
+    if (p === '/api/bot/tag' && method === 'GET') {
+      const st = await tagStory(q);
+      if (!st || !st.ok) return sendJson(res, 200, { ok: false, text: (st && st.message) || `Nothing found for ${q}` });
+      const lines = [`🏷️ *${q}*${st.cls ? ` · ${st.cls}` : ''}`, `📍 ${st.now ? st.now.text : '—'}`, ...(st.vrn ? [`🚗 VRN: ${st.vrn}`] : []), ...(st.tagId ? [`🆔 Tag: ${st.tagId}`] : []), '', ...st.events.slice(-8).map((e) => `• ${e.date || '—'} · ${e.title}${e.detail ? ` (${e.detail})` : ''}`)];
+      return sendJson(res, 200, { ok: true, text: lines.join('\n').slice(0, 3500) });
+    }
+    if (p === '/api/bot/reports' && method === 'GET') {
+      const w = tgStore();
+      return sendJson(res, 200, { ok: true, reports: Object.fromEntries(Object.entries(w.tgSnap || {}).map(([k, v]) => [k, { title: v.title, text: v.text, at: v.at }])) }, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/alerts' && method === 'GET') {
+      const since = Number(url.searchParams.get('since')) || (Date.now() - 3600e3);
+      const items = notifyItems().filter((x) => Date.parse(x.createdAt) > since).slice(-20).map((x) => ({ at: Date.parse(x.createdAt), title: x.title, body: x.body }));
+      let complaints = [];
+      try { complaints = complaintsSvc.rows({ from: new Date(since + 5.5 * 3600e3).toISOString().slice(0, 10) }).filter((r) => (r.date || 0) > since).slice(0, 20).map((r) => ({ at: r.date, caseNo: r.caseNo, agent: r.agentName, agentId: r.agentId, tl: r.tlName, issue: String(r.description || '').slice(0, 200), status: r.status })); } catch { /* optional */ }
+      let newIds = null;
+      try { if (newIdsState.data && newIdsState.data.stockMapped) newIds = newIdsState.data.stockMapped.summary; } catch { /* optional */ }
+      return sendJson(res, 200, { ok: true, now: Date.now(), items, complaints, newIds }, { 'Cache-Control': 'no-store' });
+    }
+    throw new HttpError(404, 'Unknown bot route');
+  }
   if (p === '/api/tag-story' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const perms = user.role === 'admin' ? null : new Set(user.permissions || []);
