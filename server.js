@@ -4666,7 +4666,7 @@ async function botAgent(q) {
   const total = Object.values(stock).reduce((t, n) => t + n, 0);
   let cmp = [];
   try { const set = new Set(ids.map(idNorm)); cmp = complaintsSvc.rows({ from: '2026-10-01' }).filter((r) => set.has(idNorm(r.agentId))); } catch { /* optional */ }
-  if (!a && !total) return { ok: false, text: `❌ No agent found for "${q}" (Sheet4 or StockDataa).` };
+  if (!a && !total) return { ok: false, text: /^APS\d/i.test(q) ? `ℹ️ ${q} looks like a GV agent. GV agents are not in Sheet4 / StockDataa, so the bot can't show them yet — use Master Search on the dashboard.` : `❌ No agent found for "${q}" (Sheet4 or StockDataa).` };
   const lines = [
     `👤 *${a ? a.name : q}*`,
     `🆔 ${a ? [a.newId, a.id].filter(Boolean).join(' / ') : q}${a ? '' : ' · ⚠️ not in Sheet4'}`,
@@ -11962,7 +11962,7 @@ async function handleApi(req, res, url) {
     if (p === '/api/bot/tag' && method === 'GET') {
       const st = await tagStory(q);
       if (!st || !st.ok) return sendJson(res, 200, { ok: false, text: (st && st.message) || `Nothing found for ${q}` });
-      const lines = [`🏷️ *${st.query}*${st.cls ? ` · ${st.cls}` : ''}`, `📍 ${st.now ? st.now.text : '—'}`, ...(st.vrn ? [`🚗 VRN: ${st.vrn}`] : []), ...(st.tagId ? [`🆔 Tag: ${st.tagId}`] : []), '', ...st.events.slice(-8).map((e) => `• ${e.date || '—'} · ${e.title}${e.detail ? ` (${e.detail})` : ''}`)];
+      const lines = [`🏷️ *${q}*${st.cls ? ` · ${st.cls}` : ''}`, `📍 ${st.now ? st.now.text : '—'}`, ...(st.vrn ? [`🚗 VRN: ${st.vrn}`] : []), ...(st.tagId ? [`🆔 Tag: ${st.tagId}`] : []), '', ...st.events.slice(-8).map((e) => `• ${e.date || '—'} · ${e.title}${e.detail ? ` (${e.detail})` : ''}`)];
       return sendJson(res, 200, { ok: true, text: lines.join('\n').slice(0, 3500) });
     }
     if (p === '/api/bot/reports' && method === 'GET') {
