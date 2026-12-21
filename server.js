@@ -4797,7 +4797,7 @@ async function botIssuance(q, from, to, opt) {
   if ((new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 864e5 > 92) from = botAddDays(to, -92);
   const s = db.settings || {}, nq = idNorm(q), lq = String(q || '').toLowerCase().trim(), isId = /^(APS)?\d{4,}$/i.test(nq);
   let reg = null;
-  if (q) { const rows = await loadRegistryFull(false).catch(() => []); reg = rows.find((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq) || (!isId && lq.length >= 3 ? rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)) : null); if (Array.isArray(reg)) { if (reg.length > 1 && reg.length <= 8) return { ok: true, text: `🔎 "${q}" naam ke ${reg.length} agent mile:\n` + reg.map((r) => `• ${r.name} — ${r.newId || r.id}`).join('\n') + `\n\nID ke saath pucho, jaise: ${reg[0].newId || reg[0].id} ka issuance` }; reg = reg.length === 1 ? reg[0] : null; } }
+  if (q && opt.scope !== 'team') { const rows = await loadRegistryFull(false).catch(() => []); reg = rows.find((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq) || (!isId && lq.length >= 3 ? rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)) : null); if (Array.isArray(reg)) { if (reg.length > 1 && reg.length <= 8) return { ok: true, text: `🔎 "${q}" naam ke ${reg.length} agent mile:\n` + reg.map((r) => `• ${r.name} — ${r.newId || r.id}`).join('\n') + `\n\nID ke saath pucho, jaise: ${reg[0].newId || reg[0].id} ka issuance` }; reg = reg.length === 1 ? reg[0] : null; } }
   const ids = new Set([nq, reg && idNorm(reg.newId), reg && idNorm(reg.id)].filter(Boolean));
   const recs = []; // { d, c, n, src }
   const gv = { n: 0 }, ff = { n: 0 }; let who = reg ? reg.name : '', tl = reg ? reg.tlName || '' : '', team = false; const errs = [];
