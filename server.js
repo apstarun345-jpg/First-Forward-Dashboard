@@ -4694,6 +4694,18 @@ function botParseRules(text) {
   const stop = new Set('ka ki ke ko kitne kitna kitni issuance issue activation lage lagaye lagi tag tags fastag stock complaint complaints shikayat aaj aj kal is iss id agent ne me mein se tak total batao bata do dikhao kya hai h he month mahine mahina pichhle pichle last din days hafte week report bhejo ab abhi team tl wale wala please plz bhai sir data details detail pending hello hi hii hey namaste kaise ho thanks thank you ok okay good morning night sab all class classes vc vc4 vc20 vc5 commercial car wise date monthly daily overall saare saari sabhi type hisab har roz current this previous sabka sabki trend janna mujhe chahiye dekhna wise'.split(' '));
   const name = l.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w)).join(' ');
   if (tagId || (vrn && word(/vrn|gadi|gaadi|vehicle|tag|status|kaha|kahan/)) || (vrn && !id)) return { intent: 'tag', q: tagId || vrn };
+  const ids2 = [...t.matchAll(/\b(APS\d{4,}|\d{5,9})\b/gi)].map((x) => x[1]);
+  const nNum = +((l.match(/\b(?:top|best|bottom)\s*(\d{1,2})\b/) || l.match(/\b(\d{1,2})\s*(?:top|best|agent|din|days?)\b/) || l.match(/\b(?:wale|log)\s*(\d{1,2})\s*$/) || [])[1] || 0);
+  if (word(/tag\s*req|request.{0,10}pending|pending.{0,10}request|\bapprove|\breject/)) return { intent: 'tagreq' };
+  if (word(/remind|yaad dila|(msg|message|sms|whatsapp).{0,12}(bhej|kar|send)/)) return { intent: 'remind' };
+  if (word(/excel|\bcsv\b|\bfile\b|\bpdf\b|download|sheet bhej/)) return { intent: 'file', kind: word(/\b0\b|zero|0 wale/) ? 'zero' : word(/\btl\b|team/) ? 'tl' : word(/agent/) ? 'agent' : 'tl', from, to };
+  if (word(/chart|graph|grafh|graf\b/)) return { intent: 'chart', q: id || name.replace(/\bchart|graph\b/g, '').trim(), from, to, cls, mode, scope: scope || (id ? 'agent' : '') };
+  if (word(/compare|\bvs\b|v\/s|muq?abl|mukabl|tulna/)) return { intent: 'compare', q: ids2.length >= 2 ? ids2.join(' vs ') : t.replace(/compare|karo|kar do|ka|ki|me|mein|issuance|is mahine/gi, ' ').replace(/\s+/g, ' ').trim(), from, to, scope };
+  if (word(/khatam|khtm|run\s*out|out of stock|stock.{0,20}(din|days)\s*(me|mein|tak)/)) return { intent: 'runout', n: nNum || 3 };
+  if (word(/(\b0\b|zero|shoonya|nahi|nhi|nahin).{0,15}(lag|issu)|(lag|issu)\w*.{0,15}(\b0\b|zero)/)) return { intent: 'zero', from, to };
+  if (word(/(\btl\b|team).{0,25}(rank|top|best|aage|sabse|bottom)|(rank|top|best|sabse).{0,25}(\btl\b|team)/) && !id) return { intent: 'tlrank', from, to, order: word(/bottom|kam|worst|neeche|peeche/) ? 'asc' : 'desc' };
+  if (word(/\btop\b|\bbest\b|sabse (zyada|jyada|jada|achh|aage)|bottom|sabse kam|worst|ranking/) && !id) return { intent: 'top', from, to, cls, n: nNum || 10, order: word(/bottom|sabse kam|worst|neeche|peeche/) ? 'asc' : 'desc' };
+  if (word(/mobile|\bnumber\b|phone|profile|contact|\bno\b\.?/) && (id || name)) return { intent: 'profile', q: id || name };
   if (word(/complain|shikayat|deduct|negative/)) return { intent: 'complaints', q: id || name, from, to };
   if (word(/stock|bacha|kitne tag hai|inventory/)) return { intent: 'stock', q: id || name, cls, scope };
   if (word(/issu|lag|activat|install|sale|bik|kitne|count|total|trend/) || mode || from) return { intent: 'issuance', q: id || name, from, to, cls, mode, scope };
@@ -4722,7 +4734,7 @@ async function botParse(text) {
   const rules = botParseRules(text), today = dateKeyNow();
   // ⚡ Saaf sawaal (stock / issuance / tag / complaints / report) rules se hi samajh aata hai — Gemini ka 1–3 s bachta hai
   const idLike = /\b(APS\d{4,}|\d{5,9})\b/i.test(text);
-  if (['stock', 'issuance', 'tag', 'complaints', 'report'].includes(rules.intent) || (rules.intent === 'agent' && idLike)) return { ...rules, by: 'rules' };
+  if (['stock', 'issuance', 'tag', 'complaints', 'report', 'tagreq', 'remind', 'file', 'chart', 'compare', 'runout', 'zero', 'tlrank', 'top', 'profile'].includes(rules.intent) || (rules.intent === 'agent' && idLike)) return { ...rules, by: 'rules' };
   const sys = `You turn Tarun's WhatsApp message (Hindi/Hinglish/English) about his FASTag business into JSON. Today is ${today} (IST).
 Return ONLY JSON: {"intent":"issuance|stock|agent|tag|complaints|report|chat","q":"agent ID / agent or TL name / VRN / tag id, or empty for overall","from":"YYYY-MM-DD or empty","to":"YYYY-MM-DD or empty","cls":"ALL|VC4|VC20|VC5+ or empty","mode":"daily|monthly or empty","scope":"agent|team or empty"}
 - issuance = how many FASTags were issued/lage/activated (by an agent, a TL's team, or overall if q is empty).
@@ -4864,7 +4876,7 @@ async function botIssuance(q, from, to, opt) {
     lines.push('', `📈 Avg ${Math.round(total / nDays * 10) / 10}/din · Best ${botDayTxt(best)} (${days[best]})`);
   }
   if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
-  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+  return { ok: true, text: lines.join('\n').slice(0, 3800), ...(opt.raw ? { recs: use } : {}) };
 }
 // Overall stock (FF StockDataa agents + GV Tag Assignment), class-wise
 async function botStockAll(cls) {
@@ -4887,6 +4899,178 @@ async function botStockAll(cls) {
   lines.push(`🟦 FF: *${sum(ff)}*${want ? '' : ' — ' + botClsLine(ff)}`, `🟧 GV: *${sum(gv)}*${want ? '' : ' — ' + botClsLine(gv)}`);
   if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
   return { ok: true, text: lines.join('\n') };
+}
+// 🧰 v3.125.973 — WhatsApp bot: top/bottom, 0 wale, TL ranking, stock khatam andaza, compare, profile, file, chart, reminders
+const BOT_OUT_ST = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+// Agent-wise issuance (GV API + FF EIR) for a period → Map key → { id, name, tl, tlId, src, n, cls }
+async function botAgentAgg(from, to) {
+  const s = db.settings || {}, m = new Map(), errs = [];
+  const put = (src, id, name, tl, tlId, c, n) => { if (!n) return; const k = `${src}|${idNorm(id) || String(name).toLowerCase()}`; let o = m.get(k); if (!o) { o = { id: String(id || ''), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; if (!o.name && name) o.name = String(name); if (!o.tl && tl) o.tl = String(tl); };
+  const gvJob = (async () => { if (!process.env.GV_API_SECRET) return; try { for (const r of await botGvRange(from, to)) put('GV', r[2], r[4], r[5], r[3], r[6], 1); } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })();
+  const ffJob = (async () => {
+    try {
+      const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036');
+      const L = { id: colLetter(e.agentId, 'J'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
+      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, count(${L.tag}) where ${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}' and ${L.id} is not null group by ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls} limit 50000` }), sheet);
+      for (const x of r.rows || []) { const id = idCellText(x, 0); if (idNorm(id) === master) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', idCellText(x, 3), idCellText(x, 4), Number(c[5] && c[5].v) || 0); }
+    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
+  })();
+  await Promise.all([gvJob, ffJob]);
+  return { m, errs };
+}
+// Agent-wise current stock (GV Tag Assignment + FF StockDataa), 10 min cache
+let botStockCache = null;
+async function botStockAgg() {
+  if (botStockCache && Date.now() - botStockCache.at < 10 * 60e3) return botStockCache;
+  const s = db.settings || {}, m = new Map(), errs = [];
+  const put = (src, id, name, tl, tlId, c, n) => { if (!n || !id) return; const k = `${src}|${idNorm(id)}`; let o = m.get(k); if (!o) { o = { id: String(id), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; };
+  await Promise.all([
+    (async () => { try {
+      const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+      const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') };
+      const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}, count(${c.tag}) where ${c.id} is not null group by ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
+      for (const row of parseGvizServer(out.body).rows || []) { const id = String(serverCell(row, 0) || '').trim(); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; if (BOT_OUT_ST.some((w) => String(serverCell(row, 5) || '').toUpperCase().includes(w))) continue; put('GV', id, serverCell(row, 1), serverCell(row, 2), serverCell(row, 3), serverCell(row, 4), serverNumber(serverCell(row, 6))); }
+    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })(),
+    (async () => { try {
+      const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa';
+      const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
+      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and ${SL.aid} is not null group by ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}` }), sheet);
+      for (const x of r.rows || []) { const id = idCellText(x, 0); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', '', idCellText(x, 3), Number(c[4] && c[4].v) || 0); }
+    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })()
+  ]);
+  botStockCache = { at: Date.now(), m, errs };
+  return botStockCache;
+}
+const botPeriod = (from, to) => { const today = dateKeyNow(); return from === to ? (from === today ? 'Aaj' : from === botAddDays(today, -1) ? 'Kal' : botDayTxt(from)) : `${botDayTxt(from)} – ${botDayTxt(to)}`; };
+function botDefPeriod(p, def) { const today = dateKeyNow(); let from = p.from, to = p.to; if (!botIsDay(from) || !botIsDay(to)) { if (def === 'kal') from = to = botAddDays(today, -1); else if (def === 'aaj') from = to = today; else { from = botMonthStart(today, 0); to = today; } } return [from, to]; }
+async function botTop(p) {
+  const [from, to] = botDefPeriod(p, 'month'), n = Math.max(3, Math.min(30, p.n || 10)), asc = p.order === 'asc';
+  const { m, errs } = await botAgentAgg(from, to);
+  const want = p.cls && p.cls !== 'ALL' ? p.cls : '';
+  let list = [...m.values()].map((o) => ({ ...o, v: want ? (o.cls[want] || 0) : o.n })).filter((o) => o.v > 0);
+  list.sort((a, b) => (asc ? a.v - b.v : b.v - a.v));
+  const lines = [`${asc ? '🔻 *Sabse kam' : '🏆 *Top'} ${n} agents*${want ? ` · ${want}` : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} agent ne lagaye`, '', ...list.slice(0, n).map((o, i) => `${i + 1}. ${o.name || o.id} (${o.id}) — *${o.v}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`)];
+  if (asc) lines.push('', '_(sirf jinhone kam se kam 1 lagaya — 0 wale: "kal kisne 0 lagaye")_');
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+async function botZero(p) {
+  const [from, to] = botDefPeriod(p, 'kal');
+  const [{ m }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg()]);
+  const issued = new Set([...m.values()].map((o) => `${o.src}|${idNorm(o.id)}`));
+  const zero = [...st.m.values()].filter((o) => o.n > 0 && !issued.has(`${o.src}|${idNorm(o.id)}`)).sort((a, b) => b.n - a.n);
+  const gv = zero.filter((o) => o.src === 'GV').length, ff = zero.length - gv;
+  const lines = [`⚪ *${botPeriod(from, to)} 0 lagane wale agents* (jinke paas stock hai)`, `Total: *${zero.length}* (GV ${gv} · FF ${ff})`, '', '*Sabse zyada stock wale:*', ...zero.slice(0, 20).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n} ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(zero.length > 20 ? [`… aur ${zero.length - 20}`, '', 'Poori list: *0 wale ki excel bhejo*'] : [])];
+  if (st.errs.length) lines.push('', `⚠️ ${st.errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800), zeroList: zero };
+}
+async function botTlRank(p) {
+  const [from, to] = botDefPeriod(p, 'month');
+  const { m, errs } = await botAgentAgg(from, to);
+  const t = new Map();
+  for (const o of m.values()) { const k = (o.tl || '—').trim() || '—'; let x = t.get(k); if (!x) { x = { tl: k, n: 0, agents: 0, gv: 0, ff: 0 }; t.set(k, x); } x.n += o.n; x.agents++; x[o.src === 'GV' ? 'gv' : 'ff'] += o.n; }
+  const list = [...t.values()].filter((x) => x.tl !== '—').sort((a, b) => (p.order === 'asc' ? a.n - b.n : b.n - a.n));
+  const lines = [`👥 *TL ranking*${p.order === 'asc' ? ' (neeche se)' : ''}`, `📅 ${botPeriod(from, to)} · ${list.length} TL`, '', ...list.slice(0, 15).map((x, i) => `${i + 1}. ${x.tl} — *${x.n}* (${x.agents} agent${x.gv && x.ff ? ` · GV ${x.gv} FF ${x.ff}` : ''})`)];
+  if (errs.length) lines.push('', `⚠️ ${errs.join(' · ')}`);
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+async function botRunout(p) {
+  const days = Math.max(1, Math.min(30, p.n || 3)), today = dateKeyNow(), from = botAddDays(today, -14), to = botAddDays(today, -1);
+  const [{ m }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg()]);
+  const rate = new Map([...m.values()].map((o) => [`${o.src}|${idNorm(o.id)}`, o.n / 14]));
+  const list = [];
+  for (const o of st.m.values()) { const r = rate.get(`${o.src}|${idNorm(o.id)}`) || 0; if (r <= 0) continue; const d = o.n / r; if (d <= days) list.push({ ...o, r, d }); }
+  list.sort((a, b) => a.d - b.d);
+  const lines = [`⏳ *${days} din me stock khatam hone wale agents*`, '_(pichhle 14 din ki speed se)_', `Total: *${list.length}*`, '', ...list.slice(0, 25).map((o) => `• ${o.name || o.id} (${o.id}) — stock ${o.n}, ~${Math.round(o.r * 10) / 10}/din → *${o.d < 1 ? 'aaj-kal' : `~${Math.round(o.d)} din`}* ${o.src}${o.tl ? ` · ${o.tl}` : ''}`), ...(list.length > 25 ? [`… aur ${list.length - 25}`] : [])];
+  return { ok: true, text: lines.join('\n').slice(0, 3800) };
+}
+async function botCompare(p) {
+  const parts = String(p.q || '').split(/\s+(?:vs|v\/s|aur|and|or|se)\s+|\s*,\s*/i).map((x) => x.trim()).filter(Boolean).slice(0, 3);
+  if (parts.length < 2) return { ok: false, text: 'Do agent/TL do, jaise: *APS013441 vs APS010008 compare*' };
+  const [from, to] = botDefPeriod(p, 'month');
+  const res = await Promise.all(parts.map((x) => botIssuance(x, from, to, { scope: p.scope || 'agent', mode: 'daily' }).catch((e) => ({ text: `${x}: ${e.message}` }))));
+  const pick = (t) => { const name = (t.match(/\*([^*]+)\*/) || [])[1] || ''; const tot = (t.match(/Total: \*(\d+)\*/) || [])[1] || '0'; const cls = (t.match(/Total: \*\d+\* FASTag\n\s+([^\n]+)/) || [])[1] || ''; return { name, tot: +tot, cls: /VC/.test(cls) ? cls : '' }; };
+  const rows = res.map((r, i) => ({ q: parts[i], ...pick(String(r.text || '')) }));
+  const best = rows.reduce((b, r) => (r.tot > b.tot ? r : b), rows[0]);
+  return { ok: true, text: [`⚖️ *Compare* · 📅 ${botPeriod(from, to)}`, '', ...rows.map((r) => `• *${r.name || r.q}* (${r.q}) — *${r.tot}*${r.cls ? `\n   ${r.cls}` : ''}`), '', rows.every((r) => r.tot === best.tot) ? 'Dono barabar 🤝' : `🏆 Aage: *${best.name || best.q}*`].join('\n') };
+}
+async function botMobileOf(id, name) {
+  let d = (globalThis.__ffMobRt && globalThis.__ffMobRt.data) || null;
+  if (!d && typeof agentMobileLoader === 'function') { try { d = await Promise.race([agentMobileLoader(false), new Promise((ok) => setTimeout(() => ok(null), 20e3))]); } catch { d = null; } }
+  if (!d) return '';
+  const raw = String(id || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), dg = raw.replace(/\D/g, '').replace(/^0+/, '');
+  for (const k of [raw, dg && dg.length >= 3 ? `#${dg}` : ''].filter(Boolean)) if (d.ids && d.ids[k]) return d.ids[k];
+  const nk = String(name || '').toLowerCase().replace(/[^a-z]/g, ''); if (nk.length >= 4 && d.names && d.names[nk]) return d.names[nk];
+  return '';
+}
+async function botProfile(p) {
+  const r = await botAgent(p.q);
+  const name = (String(r.text || '').match(/\*([^*]+)\*/) || [])[1] || '';
+  const mob = /📞/.test(r.text || '') ? '' : await botMobileOf(p.q, name).catch(() => '');
+  const today = dateKeyNow(), iss = await botIssuance(p.q, botMonthStart(today, 0), today, { scope: 'agent' }).catch(() => null);
+  const tot = iss ? (String(iss.text).match(/Total: \*(\d+)\*/) || [])[1] : '';
+  return { ok: true, text: [r.text, ...(mob ? [`📞 ${mob}`] : []), ...(tot !== undefined && tot !== '' ? [`📈 Is mahine issuance: *${tot}*`] : [])].join('\n') };
+}
+const botCsv = (rows) => '\ufeff' + rows.map((r) => r.map((v) => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(',')).join('\r\n');
+async function botFile(p) {
+  const [from, to] = botDefPeriod(p, 'month'), tag = `${from}_to_${to}`;
+  if (p.kind === 'zero') {
+    const z = await botZero(p);
+    const rows = [['Agent ID', 'Agent', 'TL', 'Source', 'Stock', 'VC4', 'VC20', 'VC5+']].concat((z.zeroList || []).map((o) => [o.id, o.name, o.tl, o.src, o.n, o.cls.VC4 || 0, o.cls.VC20 || 0, o.cls['VC5+'] || 0]));
+    return { ok: true, text: `📎 0 lagane wale agents (${botPeriod(...botDefPeriod(p, 'kal'))}) — ${rows.length - 1} rows`, file: { name: `zero-issuance-${botDefPeriod(p, 'kal')[0]}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
+  }
+  const [{ m, errs }, st] = await Promise.all([botAgentAgg(from, to), botStockAgg().catch(() => ({ m: new Map() }))]);
+  if (p.kind === 'agent') {
+    const rows = [['Agent ID', 'Agent', 'TL', 'Source', 'VC4', 'VC20', 'VC5+', 'Total issued', 'Stock now']];
+    for (const o of [...m.values()].sort((a, b) => b.n - a.n)) { const s2 = st.m.get(`${o.src}|${idNorm(o.id)}`); rows.push([o.id, o.name, o.tl, o.src, o.cls.VC4 || 0, o.cls.VC20 || 0, o.cls['VC5+'] || 0, o.n, s2 ? s2.n : 0]); }
+    return { ok: true, text: `📎 Agent-wise report · ${botPeriod(from, to)} — ${rows.length - 1} agent${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}`, file: { name: `agent-report-${tag}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
+  }
+  const t = new Map();
+  for (const o of m.values()) { const k = `${o.tl || '—'}|${o.src}`; let x = t.get(k); if (!x) { x = { tl: o.tl || '—', src: o.src, agents: 0, cls: {}, n: 0, stock: 0 }; t.set(k, x); } x.agents++; x.n += o.n; for (const [c, v] of Object.entries(o.cls)) x.cls[c] = (x.cls[c] || 0) + v; }
+  for (const o of st.m.values()) { const x = t.get(`${o.tl || '—'}|${o.src}`); if (x) x.stock += o.n; }
+  const rows = [['TL', 'Source', 'Active agents', 'VC4', 'VC20', 'VC5+', 'Total issued', 'Team stock now']].concat([...t.values()].sort((a, b) => b.n - a.n).map((x) => [x.tl, x.src, x.agents, x.cls.VC4 || 0, x.cls.VC20 || 0, x.cls['VC5+'] || 0, x.n, x.stock]));
+  return { ok: true, text: `📎 TL-wise report · ${botPeriod(from, to)} — ${rows.length - 1} TL${errs.length ? `\n⚠️ ${errs.join(' · ')}` : ''}`, file: { name: `tl-report-${tag}.csv`, mime: 'text/csv', b64: Buffer.from(botCsv(rows)).toString('base64') } };
+}
+async function botChart(p) {
+  const today = dateKeyNow();
+  let [from, to] = botDefPeriod(p, 'month'); if (p.mode === 'monthly' && !p.from) { from = botMonthStart(today, 2); to = today; }
+  const r = await botIssuance(p.q, from, to, { scope: p.scope, cls: p.cls, mode: 'daily', raw: true });
+  const recs = (r && r.recs) || [], monthly = p.mode === 'monthly' || (from.slice(0, 7) !== to.slice(0, 7) && !p.mode);
+  const keys = []; if (monthly) { for (let d = from.slice(0, 7) + '-01'; d <= to; d = botMonthStart(d, -1)) keys.push(d.slice(0, 7)); } else { for (let d = from; d <= to; d = botAddDays(d, 1)) keys.push(d); }
+  const series = { VC4: keys.map(() => 0), VC20: keys.map(() => 0), 'VC5+': keys.map(() => 0) };
+  for (const x of recs) { const k = monthly ? x.d.slice(0, 7) : x.d, i = keys.indexOf(k); if (i < 0) continue; const c = series[x.c] ? x.c : 'VC5+'; series[c][i] += x.n; }
+  const labels = keys.map((k) => (monthly ? `${BOT_MON[+k.slice(5, 7) - 1]}` : String(+k.slice(8))));
+  const title = `${(String(r.text || '').match(/\*([^*]+)\*/) || [])[1] || 'Issuance'} · ${botPeriod(from, to)}`;
+  return { ok: true, text: r.text, chart: { title, labels, series } };
+}
+async function botRemindList(p) {
+  const today = dateKeyNow(), [{ m }, st] = await Promise.all([botAgentAgg(botAddDays(today, -30), today), botStockAgg()]);
+  const has = new Set([...st.m.values()].map((o) => `${o.src}|${idNorm(o.id)}`));
+  const targets = [];
+  for (const o of [...m.values()].sort((a, b) => b.n - a.n)) { if (has.has(`${o.src}|${idNorm(o.id)}`)) continue; const mob = await botMobileOf(o.id, o.name).catch(() => ''); targets.push({ id: o.id, name: o.name, tl: o.tl, src: o.src, sold30: o.n, mobile: mob }); if (targets.length >= 60) break; }
+  const withMob = targets.filter((t) => t.mobile);
+  const message = p.message || 'Namaste {name} ji, ApnaPayment se. Aapke paas abhi FASTag stock 0 hai. Naya stock chahiye to apne TL se ya humse sampark karein. 🙏';
+  return { ok: true, text: [`📨 *Stock 0 wale active agents* (pichhle 30 din me lagaye, ab stock 0)`, `Total: *${targets.length}* · mobile mila: *${withMob.length}*`, '', ...withMob.slice(0, 15).map((t) => `• ${t.name} (${t.id}) · ${t.mobile} · 30 din me ${t.sold30}`), ...(withMob.length > 15 ? [`… aur ${withMob.length - 15}`] : []), '', '*Message:*', message.replace('{name}', 'Ramesh'), '', withMob.length ? `Bhejna hai? Likho *haan bhejo* (sirf in ${withMob.length} ko, dheere-dheere jayega).` : 'Kisi ka mobile nahi mila — bhejne layak koi nahi.'].join('\n').slice(0, 3800), confirm: withMob.length ? { kind: 'remind', targets: withMob.map((t) => ({ name: t.name, mobile: t.mobile })), message } : null };
+}
+function botTagReqList() {
+  const list = ((workspaceStore().tagRequests || []).filter((r) => (r.status || 'pending') === 'pending')).sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
+  const lines = [`🏷️ *Pending tag requests*: ${list.length}`, '', ...list.slice(0, 12).map((r, i) => `${i + 1}. ${(r.agent && r.agent.name) || r.byName || '—'}${r.agent && r.agent.agentId ? ` (${r.agent.agentId})` : ''} — ${Number(r.total) || 0} tag · ${(r.rows || []).map((x) => `${x.cls} ${Number(x.approved) || Number(x.requested) || 0}`).join(', ')} · ${String(r.at || '').slice(0, 10)}`)];
+  if (list.length) lines.push('', 'Approve: *approve 1* · Reject: *reject 2* · Sab: *approve sab*');
+  return { ok: true, text: lines.join('\n').slice(0, 3800), tagreqs: list.slice(0, 12).map((r) => ({ id: r.id, name: (r.agent && r.agent.name) || r.byName || '', total: Number(r.total) || 0 })) };
+}
+async function botVoiceText(b64, mime) {
+  const key = process.env.GEMINI_API_KEY; if (!key) throw new HttpError(400, 'GEMINI_API_KEY is not set');
+  const models = [process.env.JARVIS_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean);
+  for (const model of models) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 30e3);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal: c.signal, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Transcribe this Hindi/Hinglish voice note into Roman script (Hinglish), exactly what is said. Write agent IDs like APS013441 and numbers as digits. Output only the text.' }, { inline_data: { mime_type: mime || 'audio/ogg', data: b64 } }] }], generationConfig: { maxOutputTokens: 300, temperature: 0 } }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || '').join('').trim();
+      if (r.status !== 404) throw new Error(String((j.error && j.error.message) || r.status).slice(0, 120));
+    } finally { clearTimeout(t); }
+  }
+  throw new Error('No Gemini model could read the audio');
 }
 // 👥 v3.125.970 — TL ki poori team ka stock: GV (Tag Assignment SUPERVISOR_ID / naam) + FF (StockDataa TL naam, Sheet4 se)
 async function botTeamStock(q, cls) {
@@ -4946,6 +5130,16 @@ function botMenu(title, options) {
 async function botAsk(text, noAsk) {
   const p = await botParse(text);
   const who = p.q ? `*${p.q}*` : 'sabka';
+  if (p.intent === 'top') return botTop(p);
+  if (p.intent === 'zero') return botZero(p);
+  if (p.intent === 'tlrank') return botTlRank(p);
+  if (p.intent === 'runout') return botRunout(p);
+  if (p.intent === 'compare') return botCompare(p);
+  if (p.intent === 'profile') return botProfile(p);
+  if (p.intent === 'file') return botFile(p);
+  if (p.intent === 'chart') return botChart(p);
+  if (p.intent === 'remind') return botRemindList(p);
+  if (p.intent === 'tagreq') return botTagReqList();
   const scopeMenu = (what) => botMenu(`🤔 *${p.q}* — kiska ${what} chahiye?`, [{ label: 'Agent ka (sirf is ID ka)', add: 'agent ka' }, { label: 'TL ki poori team ka', add: 'tl team ka' }]);
   if (p.intent === 'issuance') {
     if (p.q && !p.scope) return scopeMenu('issuance');
@@ -12345,6 +12539,14 @@ async function handleApi(req, res, url) {
       let m = BOT_ASK_MEMO.get(key);
       if (!m) { m = { at: now, p: botAsk(text, key.startsWith('1')).catch((e) => ({ ok: false, text: `⚠️ ${String((e && e.message) || e).slice(0, 150)}` })) }; BOT_ASK_MEMO.set(key, m); }
       return sendJson(res, 200, await m.p, { 'Cache-Control': 'no-store' });
+    }
+    if (p === '/api/bot/voice' && method === 'POST') {
+      const b = await readBody(req), b64 = String(b.b64 || '');
+      if (!b64 || b64.length > 5.5e6) throw new HttpError(400, 'Voice note is empty or too long');
+      const heard = await botVoiceText(b64, String(b.mime || 'audio/ogg').split(';')[0]);
+      if (!heard) return sendJson(res, 200, { ok: false, text: '🎤 Awaaz samajh nahi aayi — dobara bolo ya likh do.' });
+      const r = await botAsk(heard);
+      return sendJson(res, 200, { ...r, heard, text: `🎤 _"${heard}"_\n\n${r.text || ''}` }, { 'Cache-Control': 'no-store' });
     }
     if (p === '/api/bot/issuance' && method === 'GET') return sendJson(res, 200, await botIssuance(q, url.searchParams.get('from'), url.searchParams.get('to'), { cls: url.searchParams.get('cls') || '', mode: url.searchParams.get('mode') || '' }), { 'Cache-Control': 'no-store' });
     if (p === '/api/bot/tag' && method === 'GET') {
