@@ -4430,6 +4430,34 @@ function syncTagAgents(manual = false) {
   }).finally(() => { tagSync.running = false; tagSyncPromise = null; });
   return tagSyncPromise;
 }
+// 21 Dec — make room for the nightly agent sync (see the 1-min check): at most 3 tries per night, 20 min apart.
+const TAG_SYNC_ROOM_FROM_MB = Number(process.env.TAG_SYNC_ROOM_FROM_MB) || 430;
+const tagSyncRoom = { busy: false, window: 0, tries: 0, lastAt: 0 };
+function tagSyncRoomDue() {
+  const w = nightlyWindow();
+  if (tagSyncRoom.window !== w) { tagSyncRoom.window = w; tagSyncRoom.tries = 0; tagSyncRoom.lastAt = 0; }
+  return tagSyncRoom.tries < 3 && Date.now() - tagSyncRoom.lastAt > 20 * 60e3;
+}
+async function tagSyncMakeRoom() {
+  tagSyncRoom.busy = true; tagSyncRoom.tries++; tagSyncRoom.lastAt = Date.now();
+  const settle = () => new Promise((r) => setTimeout(r, 15e3));
+  try {
+    const before = rssMB();
+    softTrim({ cacheAlways: true });
+    await settle(); try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+    let now = rssMB(), how = 'caches';
+    if (now > TAG_SYNC_MAX_RSS_MB) {
+      // the sheet copies come back from their saved copy (or the next copy tick) after the sync
+      try { Object.values(FF_MIRRORS).forEach((m) => m.drop('making room for the agent sync')); } catch { /* optional */ }
+      try { if (typeof ffCopySnap !== 'undefined') for (const k of Object.values(ffCopySnap)) k.triedSig = ''; } catch { /* optional */ }
+      await settle(); try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+      now = rssMB(); how = 'caches + sheet copies';
+    }
+    const ok = now <= TAG_SYNC_MAX_RSS_MB;
+    console.log(`🧹 room for the agent sync (${how}): ${before} → ${now} MB — ${ok ? 'starting it' : `still above ${TAG_SYNC_MAX_RSS_MB} MB, try ${tagSyncRoom.tries} of 3`}`);
+    return ok;
+  } finally { tagSyncRoom.busy = false; }
+}
 function tagAgentsNightly() {
   if (tagSync.running) return tagSyncPromise;
   if (!nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow)) return;
@@ -8353,6 +8381,7 @@ async function overlayDispatchEirIssuance(agents) {
 /** 🔁 v3.125.317 — GV agents page jaisa LIVE (Tag Assignment se TL + stock), stale "GV REPORT" tab se nahi.
  *  Pehle mail GV REPORT sheet padhta tha: wahan kai agents ka TL/stock khaali tha → wo "Direct, stock 0, High" ban
  *  jaate the (page par TL-managed / stock wala). Ab TL + in-stock Tag Assignment se; REPORT sirf naam/mobile/status fallback. */
+const gvLiveMemo = { key: '', hash: '', live: null };   // Tag Assignment answer → per-agent live totals (read only below)
 async function liveGvDispatchRows(sheetRows) {
   const s = db.settings, a = (s.gv && s.gv.assignment) || {};
   const L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
@@ -8362,11 +8391,18 @@ async function liveGvDispatchRows(sheetRows) {
   const tq = `select ${sel.join(', ')}, count(${c.tag}) group by ${sel.join(', ')}`;
   const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id, sheet: a.tab || 'Tag Assignment', tq })), { maxAgeMs: 10 * 60e3 });
   if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment query responded ${out.status}`);
-  const table = parseGvizServer(out.body);
   const NA = /^(NOT\s*ASSIGNED|NULL|NA|N\/A|-)$/i;
-  const OUT = ['ISSUE', 'ISSUED', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
   const key = (v) => String(v || '').trim().toUpperCase();
-  const live = new Map();
+  // 21 Dec — the entity watch reads this every 10 min and parsing the answer froze the server ~2 s each time (19:47–00:37 UTC):
+  //    when Google sends the same answer again, reuse the per-agent totals worked out last time.
+  const bodyHash = crypto.createHash('sha1').update(String(out.body || '')).digest('base64');
+  const memoKey = `${id}|${tq}`;
+  let live;
+  if (gvLiveMemo.key === memoKey && gvLiveMemo.hash === bodyHash && gvLiveMemo.live) live = gvLiveMemo.live;
+  else {
+  const table = parseGvizServer(out.body);
+  const OUT = ['ISSUE', 'ISSUED', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+  live = new Map();
   for (const row of table.rows || []) {
     const aid = String(serverCell(row, 0)).trim();
     if (!aid || NA.test(aid) || /^(AGENT[ _]?ID|ID)$/i.test(aid)) continue;
@@ -8381,6 +8417,8 @@ async function liveGvDispatchRows(sheetRows) {
     if (OUT.some((w) => status.includes(w))) continue;
     o.total += n;
     if (/VC\s*0*4\b/i.test(String(serverCell(row, 4)))) o.vc4 += n;
+  }
+  Object.assign(gvLiveMemo, { key: memoKey, hash: bodyHash, live });
   }
   const byId = new Map((sheetRows || []).map((r) => [key(r.agentId), r]));
   const ids = new Set([...live.keys(), ...byId.keys()]);
@@ -22110,6 +22148,12 @@ async function start() {
       try {
         if (tagSyncShouldQueue({ running: tagSync.running, snapshotAt: tagAgentsSnap && tagAgentsSnap.at, attemptedWindow: tagSync.attemptedWindow, retryAt: tagSync.retryAt, uptimeSec: process.uptime(), safeMode: bootSafeMode(), rssMB: rssMB(), maxRssMB: TAG_SYNC_MAX_RSS_MB })) bgQ('tagAgentsNightly', () => tagAgentsNightly());
         // v3.125.905 — say once a night when memory keeps the sync from starting (it used to skip silently for days).
+        // 21 Dec — the server now idles at ~340–410 MB, so the sync never found memory under its start line (3 nights in a row).
+        //    When it is due, make room once in a while (gviz cache halved, page caches, then the sheet copies, which come back
+        //    from their saved copy) and start it if memory is then under the line.
+        else if (!tagSync.running && !tagSyncRoom.busy && process.uptime() > 600 && !bootSafeMode() && rssMB() > TAG_SYNC_MAX_RSS_MB && rssMB() <= TAG_SYNC_ROOM_FROM_MB && Date.now() >= (tagSync.retryAt || 0) && nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow) && tagSyncRoomDue()) {
+          tagSyncMakeRoom().then((ok) => { if (ok) bgQ('tagAgentsNightly', () => tagAgentsNightly()); }).catch(() => {});
+        }
         else if (!tagSync.running && process.uptime() > 600 && rssMB() > TAG_SYNC_MAX_RSS_MB && nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow) && tagSync.memWarnWindow !== nightlyWindow()) {
           tagSync.memWarnWindow = nightlyWindow();
           tagSync.error = `Server memory is high (${rssMB()} MB) — nightly sync waiting; an admin opening Tag Request or pressing Sync now rebuilds it`;
