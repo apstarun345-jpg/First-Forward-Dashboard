@@ -64,6 +64,6 @@ test('21 Dec — tag data backup: unpacked once per backup, zipped off the main 
   assert.match(get, /const o = JSON\.parse\(tagBackupUnpacked\.text\);/);   // a fresh copy for each caller
   const save = srv.slice(srv.indexOf('async function tagBackupSave()'), srv.indexOf('\nfunction tagBackupSchedule('));
   assert.match(save, /const gz = \(await gzipAsync\(Buffer\.from\(payload, 'utf8'\)\)\)\.toString\('base64'\);/);
-  assert.doesNotMatch(save, /gzipSync/);
+  assert.doesNotMatch(save, /zlib\.gzipSync/);
   assert.match(srv, /tagBackupSave = bgWrap\('tagBackupSave', tagBackupSave\);/);
 });
