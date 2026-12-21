@@ -4812,6 +4812,28 @@ async function botAsk(text) {
   const a = await botGemini('You are the WhatsApp assistant of Tarun (ApnaPayment, FASTag agent business). Reply in short Hinglish (Roman Hindi), 1-4 lines. You can answer: issuance of an agent/TL/overall for any period, agent stock, VRN/tag status, bank complaints, daily reports. If he asks for business numbers you do not have, tell him how to ask, e.g. "APS013441 ka is mahine ka issuance". Never invent numbers.', text, 300);
   return { ok: true, text: a || 'Samajh nahi aaya 🙂 Aise pucho:\n• APS013441 ka issuance\n• Rahul ka is mahine ka issuance\n• aaj kitne lage\n• RJ14AB1234 ka status\n• APS013441 ka stock\n• complaints pending' };
 }
+// 📦 v3.125.965 — GV agent stock (Tag Assignment) for the WhatsApp bot
+async function botGvStock(ids) {
+  const s = db.settings, a = (s.gv && s.gv.assignment) || {};
+  const L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
+  const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlName: L(a.tlName, 'H') };
+  const list = [...new Set(ids.map((x) => String(x || '').trim().toUpperCase().replace(/'/g, '')).filter(Boolean))];
+  if (!list.length) return null;
+  const tq = `select ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}, count(${c.tag}) where ${list.map((x) => `upper(${c.id}) = '${x}'`).join(' or ')} group by ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}`;
+  const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq })), { maxAgeMs: 10 * 60e3 });
+  if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment ${out.status}`);
+  const OUT = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+  const r = { name: '', tl: '', cls: {}, total: 0, rows: 0 };
+  for (const row of parseGvizServer(out.body).rows || []) {
+    r.rows++;
+    if (!r.name) r.name = String(serverCell(row, 0) || '').trim();
+    const tl = String(serverCell(row, 1) || '').trim(); if (!r.tl && tl && !/^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(tl)) r.tl = tl;
+    if (OUT.some((w) => String(serverCell(row, 3) || '').toUpperCase().includes(w))) continue;
+    const n = serverNumber(serverCell(row, 4)) || 0, k = botClsKey(serverCell(row, 2));
+    r.cls[k] = (r.cls[k] || 0) + n; r.total += n;
+  }
+  return r.rows ? r : null;
+}
 async function botAgent(q) {
   if (!q) return { ok: false, text: 'Send an agent ID or name, e.g.  agent APS013441' };
   const rows = await loadRegistryFull(false).catch(() => []);
@@ -4832,7 +4854,12 @@ async function botAgent(q) {
   const total = Object.values(stock).reduce((t, n) => t + n, 0);
   let cmp = [];
   try { const set = new Set(ids.map(idNorm)); cmp = complaintsSvc.rows({ from: '2026-10-01' }).filter((r) => set.has(idNorm(r.agentId))); } catch { /* optional */ }
-  if (!a && !total) return { ok: false, text: /^APS\d/i.test(q) ? `ℹ️ ${q} looks like a GV agent. GV agents are not in Sheet4 / StockDataa, so the bot can't show them yet — use Master Search on the dashboard.` : `❌ No agent found for "${q}" (Sheet4 or StockDataa).` };
+  let gvs = null, gvErr = '';
+  try { gvs = await botGvStock(ids); } catch (e) { gvErr = String((e && e.message) || e).slice(0, 60); }
+  if (!a && !total && !gvs) return { ok: false, text: `❌ "${q}" naam/ID ka koi agent nahi mila (Sheet4, StockDataa, GV Tag Assignment — teeno me dekha).${gvErr ? `\n⚠️ GV: ${gvErr}` : ''}` };
+  if (!a && !total && gvs) {
+    return { ok: true, text: [`👤 *${gvs.name || q}* · GV agent`, `🆔 ${q.toUpperCase()}`, ...(gvs.tl ? [`👥 TL: ${gvs.tl}`] : []), '', `📦 GV stock: *${gvs.total}*${gvs.total ? ' — ' + botClsLine(gvs.cls) : ''}`, `🏦 Bank complaints (1 Oct se): ${cmp.length}${cmp.length ? ` (${cmp.filter((r) => /Pending/i.test(r.status)).length} pending · ₹${cmp.reduce((t, r) => t + (Number(r.deducted) || 0), 0)} deduct)` : ''}`].join('\n') };
+  }
   const lines = [
     `👤 *${a ? a.name : q}*`,
     `🆔 ${a ? [a.newId, a.id].filter(Boolean).join(' / ') : q}${a ? '' : ' · ⚠️ not in Sheet4'}`,
@@ -4840,6 +4867,7 @@ async function botAgent(q) {
     ...(a && a.mobile ? [`📞 ${a.mobile}`] : []),
     '',
     stockErr ? `📦 Stock: could not load (${stockErr})` : `📦 FF stock: *${total}*${total ? ' — ' + Object.entries(stock).sort((x, y) => (parseInt(x[0].slice(2), 10) || 999) - (parseInt(y[0].slice(2), 10) || 999)).map(([k, n]) => `${k} ${n}`).join(' · ') : ''}`,
+    ...(gvs && gvs.total ? [`📦 GV stock: *${gvs.total}* — ${botClsLine(gvs.cls)}`] : []),
     `🏦 Bank complaints since 1 Oct: ${cmp.length}${cmp.length ? ` (${cmp.filter((r) => /Pending/i.test(r.status)).length} pending · ₹${cmp.reduce((t, r) => t + (Number(r.deducted) || 0), 0)} deducted)` : ''}`
   ];
   return { ok: true, text: lines.join('\n') };
