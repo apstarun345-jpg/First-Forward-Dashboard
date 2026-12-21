@@ -57,3 +57,13 @@ test('21 Dec — GV commission: a big answer is unpacked in slices (same table),
   assert.match(b, /const t = await parseGvizServerSliced\(String\(out\.body \|\| ''\)\);/);
   assert.match(b, /if \(\+\+nRow % 5000 === 0\) await new Promise/);
 });
+
+test('21 Dec — tag data backup: unpacked once per backup, zipped off the main thread, shown in the logs', () => {
+  const get = srv.slice(srv.indexOf('function tagBackupGet()'), srv.indexOf('\n}\n', srv.indexOf('function tagBackupGet()')));
+  assert.match(get, /if \(tagBackupUnpacked\.gz !== bk\.gz\) \{ tagBackupUnpacked\.text = zlib\.gunzipSync/);
+  assert.match(get, /const o = JSON\.parse\(tagBackupUnpacked\.text\);/);   // a fresh copy for each caller
+  const save = srv.slice(srv.indexOf('async function tagBackupSave()'), srv.indexOf('\nfunction tagBackupSchedule('));
+  assert.match(save, /const gz = \(await gzipAsync\(Buffer\.from\(payload, 'utf8'\)\)\)\.toString\('base64'\);/);
+  assert.doesNotMatch(save, /gzipSync/);
+  assert.match(srv, /tagBackupSave = bgWrap\('tagBackupSave', tagBackupSave\);/);
+});

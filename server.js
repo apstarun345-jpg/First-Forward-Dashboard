@@ -2164,11 +2164,17 @@ function gcNow(reason) {
   return true;
 }
 const gcSince = () => Date.now() - gcLastAt;
+// 21 Dec — with the server idling just above the queue's line, a waiting job forced a full clean-up every 2 min (each froze it
+//    ~1.3 s) that seldom got it under the line. A clean-up that did not help now doubles the wait before the next (max 10 min);
+//    one that helps, or memory that drops by itself, brings it back to 2 min.
+let gcQueueGap = GC_QUEUE_GAP_MS;
 const bootQueue = createBackgroundQueue({ canRun: () => {
-  if (rssMB() <= 330 && heapMB() <= 150) return true;
-  if (gcSince() < GC_QUEUE_GAP_MS) return false;   // wait for the next poll instead of a pause every 5 s
+  if (rssMB() <= 330 && heapMB() <= 150) { gcQueueGap = GC_QUEUE_GAP_MS; return true; }
+  if (gcSince() < gcQueueGap) return false;   // wait for the next poll instead of a pause every 5 s
   gcNow('background queue');
-  return rssMB() <= 330 && heapMB() <= 150;
+  const ok = rssMB() <= 330 && heapMB() <= 150;
+  gcQueueGap = ok ? GC_QUEUE_GAP_MS : Math.min(10 * 60e3, gcQueueGap * 2);
+  return ok;
 } });
 /** 🧯 v3.125.734 — periodic heavy work goes through the same one-at-a-time, memory-gated queue as the boot jobs
  *  (two big Google reads at once pushed the heap from ~120 to ~280 MB and the server restarted every few minutes). */
@@ -3871,10 +3877,16 @@ function tagReqMissing(live, incoming) {
 // (live ∪ purani copy, delete sirf jaan-bujh kar ki gayi IDs). Boot par + har 3 min me: live list me kuch kam ho to copy se id-wise wapas merge.
 const TAG_BACKUP_CAP = 1500;
 let tagBackupTimer = null, tagBackupBusy = false;
+// 21 Dec — the backup was unzipped and parsed again on every notify save (20 s after it, every few minutes, uncounted in the
+//    logs): keep the unpacked copy for the backup it came from. Callers get a fresh copy, so nobody changes the kept one.
+const tagBackupUnpacked = { sig: '', gz: '', text: '' };
 function tagBackupGet() {
   const bk = db.settings && db.settings.__tagDataBackup;
   if (!bk || typeof bk.gz !== 'string') return null;
-  try { const o = JSON.parse(zlib.gunzipSync(Buffer.from(bk.gz, 'base64')).toString('utf8')); return o && typeof o === 'object' ? o : null; } catch { return null; }
+  try {
+    if (tagBackupUnpacked.gz !== bk.gz) { tagBackupUnpacked.text = zlib.gunzipSync(Buffer.from(bk.gz, 'base64')).toString('utf8'); tagBackupUnpacked.gz = bk.gz; tagBackupUnpacked.sig = bk.sig || ''; }
+    const o = JSON.parse(tagBackupUnpacked.text); return o && typeof o === 'object' ? o : null;
+  } catch { return null; }
 }
 async function tagBackupSave() {
   if (tagBackupBusy) return;
@@ -3895,7 +3907,10 @@ async function tagBackupSave() {
     const cur = db.settings.__tagDataBackup;
     const sig = crypto.createHash('sha1').update(payload).digest('hex');
     if (cur && cur.sig === sig) return;
-    db.settings.__tagDataBackup = { at: new Date().toISOString(), count: list.length, addr: Object.keys(addressBook).length, sig, gz: zlib.gzipSync(Buffer.from(payload, 'utf8')).toString('base64') };
+    // 21 Dec — zipped off the main thread (gzipSync of the whole tag list + address book froze the server several seconds)
+    const gz = (await gzipAsync(Buffer.from(payload, 'utf8'))).toString('base64');
+    db.settings.__tagDataBackup = { at: new Date().toISOString(), count: list.length, addr: Object.keys(addressBook).length, sig, gz };
+    Object.assign(tagBackupUnpacked, { sig, gz, text: payload });
     await persist('settings');
   } catch (err) { console.warn('tag data backup skip:', err && err.message); }
   finally { tagBackupBusy = false; }
@@ -23083,6 +23098,7 @@ try {
   eirAutoDetect = bgWrap('eirAutoDetect', eirAutoDetect);
   checkDailyVersions = bgWrap('checkDailyVersions', checkDailyVersions);
   entityWatchTick = bgWrap('entityWatchTick', entityWatchTick);
+  tagBackupSave = bgWrap('tagBackupSave', tagBackupSave);   // 21 Dec — shows in the memory / freeze logs (it did not before)
   tagBackupGuard = bgWrap('tagBackupGuard', tagBackupGuard);
   cacheSaveDisk = bgWrap('cacheSaveDisk', cacheSaveDisk);
   gvizSnapSave = bgWrap('gvizSnapSave', gvizSnapSave);
