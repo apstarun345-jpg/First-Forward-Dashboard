@@ -5073,6 +5073,32 @@ async function botVoiceText(b64, mime) {
   }
   throw new Error('No Gemini model could read the audio');
 }
+// ✍️ v3.125.977 — WhatsApp bot: aaye hue message ka suggested jawab (Tarun ke style me, uske purane jawab dekh kar)
+async function botDraft(b) {
+  const text = String(b.text || '').slice(0, 1200), from = String(b.from || '').slice(0, 60), chat = String(b.chat || '').slice(0, 80);
+  const ctx = (Array.isArray(b.context) ? b.context : []).slice(-12).map((x) => `${x.me ? 'Tarun' : (x.who || 'Them')}: ${String(x.text || '').slice(0, 300)}`).join('\n');
+  const ex = (Array.isArray(b.examples) ? b.examples : []).slice(-25).map((x) => `Them: ${String(x.in || '').slice(0, 200)}\nTarun: ${String(x.out || '').slice(0, 200)}`).join('\n---\n');
+  // business sawaal ho (ID / VRN / tag) to asli data bhi do
+  let facts = '';
+  try {
+    const p = botParseRules(text);
+    if (['issuance', 'stock', 'tag', 'agent', 'profile', 'complaints'].includes(p.intent) && (p.q || b.tl)) {
+      const r = await Promise.race([botAsk(text, true, String(b.tl || '').slice(0, 60)), new Promise((ok) => setTimeout(() => ok(null), 40e3))]);
+      if (r && r.text && !r.ask) facts = String(r.text).slice(0, 1500);
+    }
+  } catch { /* no facts */ }
+  const sys = `You draft WhatsApp replies for Tarun (ApnaPayment, FASTag agent business, works with agents, TLs and partners like IDFC FIRST Bank).
+Write the reply Tarun would send, in HIS style: copy his language (Hinglish/Hindi/English), length, tone and greetings from the examples. Usually short (1-3 lines).
+Never invent numbers, dates, prices or promises. Use FACTS if given; if the question needs data you do not have, reply politely that you will check and tell (in his style).
+If the message needs no reply (e.g. "ok", "thanks", a forward, a sticker-like text, a general broadcast), set needsReply false.
+Return ONLY JSON: {"needsReply":true|false,"reply":"...","why":"few words: what they are asking"}`;
+  const user = `Chat: ${chat}${b.isGroup ? ' (group)' : ''}\nFrom: ${from}\n\nRecent chat:\n${ctx || '(none)'}\n\nTarun's past replies (style examples):\n${ex || '(none yet)'}\n\nFACTS:\n${facts || '(none)'}\n\nNew message from ${from}: ${text}`;
+  const out = await botGemini(sys, user, 400);
+  try {
+    const j = JSON.parse(String(out || '').replace(/^```(json)?|```$/g, '').trim());
+    return { ok: true, needsReply: j.needsReply !== false, reply: String(j.reply || '').slice(0, 1500), why: String(j.why || '').slice(0, 120), facts: !!facts };
+  } catch { return { ok: !!out, needsReply: true, reply: String(out || '').slice(0, 1500), why: '', facts: !!facts }; }
+}
 // 👥 v3.125.970 — TL ki poori team ka stock: GV (Tag Assignment SUPERVISOR_ID / naam) + FF (StockDataa TL naam, Sheet4 se)
 async function botTeamStock(q, cls) {
   const s = db.settings || {}, nq = idNorm(q), lq = String(q || '').toLowerCase().trim(), isId = /^(APS)?\d{4,}$/i.test(nq), want = cls && cls !== 'ALL' ? cls : '';
@@ -12552,6 +12578,7 @@ async function handleApi(req, res, url) {
       for (const o of st.m.values()) { const k = String(o.tl || '').trim(); if (k.length >= 3) set.set(k.toLowerCase(), k); }
       return sendJson(res, 200, { ok: true, tls: [...set.values()].sort() }, { 'Cache-Control': 'no-store' });
     }
+    if (p === '/api/bot/draft' && method === 'POST') { const b = await readBody(req); if (!String(b.text || '').trim()) throw new HttpError(400, 'text is empty'); return sendJson(res, 200, await botDraft(b), { 'Cache-Control': 'no-store' }); }
     if (p === '/api/bot/voice' && method === 'POST') {
       const b = await readBody(req), b64 = String(b.b64 || '');
       if (!b64 || b64.length > 5.5e6) throw new HttpError(400, 'Voice note is empty or too long');
