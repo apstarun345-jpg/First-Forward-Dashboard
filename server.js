@@ -4720,6 +4720,9 @@ const BOT_ASK_MEMO = new Map();
 const BOT_INTENTS = ['issuance', 'stock', 'agent', 'tag', 'complaints', 'report', 'chat'];
 async function botParse(text) {
   const rules = botParseRules(text), today = dateKeyNow();
+  // ⚡ Saaf sawaal (stock / issuance / tag / complaints / report) rules se hi samajh aata hai — Gemini ka 1–3 s bachta hai
+  const idLike = /\b(APS\d{4,}|\d{5,9})\b/i.test(text);
+  if (['stock', 'issuance', 'tag', 'complaints', 'report'].includes(rules.intent) || (rules.intent === 'agent' && idLike)) return { ...rules, by: 'rules' };
   const sys = `You turn Tarun's WhatsApp message (Hindi/Hinglish/English) about his FASTag business into JSON. Today is ${today} (IST).
 Return ONLY JSON: {"intent":"issuance|stock|agent|tag|complaints|report|chat","q":"agent ID / agent or TL name / VRN / tag id, or empty for overall","from":"YYYY-MM-DD or empty","to":"YYYY-MM-DD or empty","cls":"ALL|VC4|VC20|VC5+ or empty","mode":"daily|monthly or empty","scope":"agent|team or empty"}
 - issuance = how many FASTags were issued/lage/activated (by an agent, a TL's team, or overall if q is empty).
@@ -4740,6 +4743,39 @@ Return ONLY JSON: {"intent":"issuance|stock|agent|tag|complaints|report|chat","q
   return { ...rules, by: 'rules' };
 }
 
+// ⚡ v3.125.971 — Bot ke liye GV din ka CHHOTA copy (sirf ID, TL, naam, class, tag) — raw API data memory me jama nahi hota.
+const BOT_GV_DAYS = new Map();   // day → { at, rows: [[tag, rowDay, id, supId, agent, supName, cls]] }
+const botIntern = new Map(); const bI = (v) => { v = String(v == null ? '' : v); if (v.length > 60) return v; let x = botIntern.get(v); if (x === undefined) { if (botIntern.size > 20000) botIntern.clear(); botIntern.set(v, v); x = v; } return x; };
+async function botGvDay(day) {
+  const today = dateKeyNow(), age = day >= today ? 60e3 : day >= botAddDays(today, -2) ? 10 * 60e3 : 12 * 3600e3;
+  const hit = BOT_GV_DAYS.get(day);
+  if (hit && Date.now() - hit.at < age) return hit.rows;
+  const had = gvApiDayCache.has(day);
+  let data;
+  try { data = await gvApiDayRecords(day, process.env.GV_API_SECRET); } catch (e) { if (hit) return hit.rows; throw e; }
+  const set = (db.settings || {}).gvClassCch, rows = [];
+  for (const r of data || []) {
+    const tag = String(r.tag_id_number || r.tag_id || r.tagId || '').trim();
+    const added = String(r.date_added || r.dateAdded || r.created_at || '').trim();
+    rows.push([tag || `${r.unique_id || r.id}|${r.sno || r.serial_no || ''}`, /^\d{4}-\d{2}-\d{2}/.test(added) ? bI(added.slice(0, 10)) : day, bI(r.unique_id || r.id), bI(r.supervisor_agent_id), bI(r.agent_name), bI(r.supervisor_name), bI(classBucket(String(r.cch || ''), String(r.vclass || r.v_class || ''), set))]);
+  }
+  // purane din ka raw data bot ke liye mangaya tha to raw cache se hata do (memory na badhe)
+  if (!had && day < botAddDays(today, -2)) gvApiDayCache.delete(day);
+  BOT_GV_DAYS.set(day, { at: Date.now(), rows });
+  if (BOT_GV_DAYS.size > 100) BOT_GV_DAYS.delete(BOT_GV_DAYS.keys().next().value);
+  return rows;
+}
+// garam rakho: boot ke 10 min baad aur har 6 ghante — pichhla + is mahina, taaki bot ka pehla sawaal bhi turant aaye
+setTimeout(function botGvWarm() { if (process.env.GV_API_SECRET) botGvRange(botMonthStart(dateKeyNow(), 1), dateKeyNow()).catch(() => {}); setTimeout(botGvWarm, 6 * 3600e3).unref(); }, 10 * 60e3).unref();
+async function botGvRange(from, to) {   // gvApiReport jaisa: ±1 din, date_added se din, tag se dedupe
+  const days = []; for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) days.push(d);
+  const out = [], seen = new Set(); let i = 0;
+  const lists = new Array(days.length);
+  const worker = async () => { while (i < days.length) { const k = i++; lists[k] = await botGvDay(days[k]).catch(() => []); } };
+  await Promise.all([worker(), worker(), worker()]);
+  for (const list of lists) for (const r of list || []) { if (seen.has(r[0])) continue; seen.add(r[0]); if (r[1] >= from && r[1] <= to) out.push(r); }
+  return out;
+}
 // Issuance: GV (ApnaPayment API) + FF (EIR sheet) — agent ID / naam / TL naam / ya sab (q khali)
 async function botIssuance(q, from, to, opt) {
   opt = opt || {};
@@ -4754,25 +4790,20 @@ async function botIssuance(q, from, to, opt) {
   const recs = []; // { d, c, n, src }
   const gv = { n: 0 }, ff = { n: 0 }; let who = reg ? reg.name : '', tl = reg ? reg.tlName || '' : '', team = false; const errs = [];
   const add = (d, c, n, src) => { if (!d || d < from || d > to || !n) return; recs.push({ d, c, n }); src.n += n; };
-  if (process.env.GV_API_SECRET) {
+  const gvJob = (async () => { if (process.env.GV_API_SECRET) {
     try {
-      let a = from;
-      while (a <= to) {
-        const b = [botAddDays(a, 19), to].sort()[0];
-        const r = await gvApiReport(a, b, s, []);
-        for (const x of r.rows || []) {
-          let hit = !q;
-          const sc = opt.scope || '';
-          if (!hit && sc !== 'team' && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
-          if (!hit && sc !== 'agent' && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
-          if (!hit && !isId && lq.length >= 3) { if (sc !== 'team' && String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (sc !== 'agent' && String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
-          if (hit) add(x.day, botClsKey(x.cls), 1, gv);
-        }
-        a = botAddDays(b, 1);
+      for (const r of await botGvRange(from, to)) {
+        const x = { day: r[1], id: r[2], supId: r[3], agent: r[4], supName: r[5], cls: r[6] };
+        let hit = !q;
+        const sc = opt.scope || '';
+        if (!hit && sc !== 'team' && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
+        if (!hit && sc !== 'agent' && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
+        if (!hit && !isId && lq.length >= 3) { if (sc !== 'team' && String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (sc !== 'agent' && String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
+        if (hit) add(x.day, botClsKey(x.cls), 1, gv);
       }
     } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
-  }
-  try {
+  } })();
+  const ffJob = (async () => { try {
     const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR';
     const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
     const master = idNorm(e.gvMasterId || '5845036');   // GV rows EIR me master ID par aati hain — woh GV API se already gin li
@@ -4796,7 +4827,8 @@ async function botIssuance(q, from, to, opt) {
       if (q && !isId && !who) { const nm = String((c[4] && c[4].v) || ''), t2 = String((c[5] && c[5].v) || ''); if (nm.toLowerCase().includes(lq)) who = nm; else if (t2.toLowerCase().includes(lq)) { who = t2; team = true; } }
       add(botGvizDay(c[1] && c[1].v), botClsKey(c[0] && c[0].v), Number(c[2] && c[2].v) || 0, ff);
     }
-  } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
+  } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })();
+  await Promise.all([gvJob, ffJob]);
   const use = wantCls ? recs.filter((r) => r.c === wantCls) : recs;
   const total = use.reduce((t, r) => t + r.n, 0), cls = {}, days = {}, months = {};
   for (const r of recs) cls[r.c] = (cls[r.c] || 0) + r.n;
@@ -4998,7 +5030,7 @@ async function botAgent(q) {
   try { gvs = await botGvStock(ids); } catch (e) { gvErr = String((e && e.message) || e).slice(0, 60); }
   if (!a && !total && !gvs && /^APS\d/i.test(q)) {
     // GV agent jiske paas abhi koi stock nahi — naam/TL GV API ke cached din se
-    let rec = null; try { for (const v of gvApiDayCache.values()) { rec = (v.data || []).find((r) => idNorm(r.unique_id || r.id) === idNorm(q)); if (rec) break; } } catch { /* optional */ }
+    let rec = null; try { for (const v of BOT_GV_DAYS.values()) { const r = v.rows.find((x) => idNorm(x[2]) === idNorm(q)); if (r) { rec = { agent_name: r[4], supervisor_name: r[5] }; break; } } if (!rec) for (const v of gvApiDayCache.values()) { rec = (v.data || []).find((r) => idNorm(r.unique_id || r.id) === idNorm(q)); if (rec) break; } } catch { /* optional */ }
     return { ok: true, text: [`👤 *${rec ? rec.agent_name : q}* · GV agent`, `🆔 ${q.toUpperCase()}`, ...(rec && rec.supervisor_name ? [`👥 TL: ${rec.supervisor_name}`] : []), '', '📦 GV stock: *0* — abhi is agent ke paas koi tag nahi hai (Tag Assignment)', `🏦 Bank complaints (1 Oct se): ${cmp.length}`].join('\n') };
   }
   if (!a && !total && !gvs) return { ok: false, text: `❌ "${q}" naam/ID ka koi agent nahi mila (Sheet4, StockDataa, GV Tag Assignment — teeno me dekha).${gvErr ? `\n⚠️ GV: ${gvErr}` : ''}` };
