@@ -4808,8 +4808,9 @@ async function botIssuance(q, from, to, opt) {
     mlist.forEach((m, i) => {
       const o = months[m], prev = i ? months[mlist[i - 1]].n : 0, [y, mm] = m.split('-').map(Number);
       const full = new Date(Date.UTC(y, mm, 0)).getUTCDate(), seen = m === today.slice(0, 7) ? Number(today.slice(8)) : full;
-      const proj = m === today.slice(0, 7) && seen < full ? ` → ~${Math.round(o.n / seen * full)} expected` : '';
-      const ch = i && prev ? ` (${o.n >= prev ? '▲' : '▼'}${Math.abs(Math.round((o.n - prev) / prev * 100))}%)` : '';
+      const partial = m === today.slice(0, 7) && seen < full, exp = partial ? Math.round(o.n / seen * full) : o.n;
+      const proj = partial ? ` → ~${exp} expected` : '';
+      const ch = i && prev ? ` (${exp >= prev ? '▲' : '▼'}${Math.abs(Math.round((exp - prev) / prev * 100))}%${partial ? ' expected' : ''})` : '';
       lines.push(`• ${BOT_MON[mm - 1]} ${y} — *${o.n}*${ch}${proj}${wantCls ? '' : `\n   ${botClsLine(o.cls)}`}`);
     });
   }
