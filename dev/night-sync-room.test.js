@@ -14,9 +14,9 @@ test('nightly sync: makes room when due and memory is a little above the start l
   assert.match(srv, /tagSyncMakeRoom\(\)\.then\(\(ok\) => \{ if \(ok\) bgQ\('tagAgentsNightly', \(\) => tagAgentsNightly\(\)\); \}\)/);
   const due = body('function tagSyncRoomDue()', '\n}\n');
   assert.match(due, /tagSyncRoom\.tries < 3 && Date\.now\(\) - tagSyncRoom\.lastAt > 20 \* 60e3/);
-  const make = body('async function tagSyncMakeRoom()', '\nfunction tagAgentsNightly');
+  const make = body('async function tagSyncMakeRoom(', '\nfunction tagAgentsNightly');
   assert.ok(make.indexOf('softTrim({ cacheAlways: true })') < make.indexOf("m.drop('making room for the agent sync')"), 'caches first, sheet copies only if still needed');
-  assert.match(make, /if \(now > TAG_SYNC_MAX_RSS_MB\) \{/);
+  assert.match(make, /if \(always \|\| now > TAG_SYNC_MAX_RSS_MB\) \{/);
   assert.match(make, /const ok = now <= TAG_SYNC_MAX_RSS_MB;/);
   assert.match(make, /finally \{ tagSyncRoom\.busy = false; \}/);
 });
@@ -35,4 +35,22 @@ test('Tag Assignment live totals are reused when Google sends the same answer', 
   assert.match(f, /Object\.assign\(gvLiveMemo, \{ key: memoKey, hash: bodyHash, live \}\);/);
   // rows copy the totals (live entries are never changed after the parse)
   assert.match(f, /stock: \{ vc4: l\.vc4, comm: Math\.max\(0, l\.total - l\.vc4\), total: l\.total \}/);
+});
+
+test('21 Dec — the night sync gets all the room there is, its reads skip the gviz cache, and copies wait while it runs', () => {
+  assert.match(srv, /if \(!manual\) await tagSyncMakeRoom\(\{ always: true \}\)\.catch\(\(\) => false\);/);
+  const make = body('async function tagSyncMakeRoom(', '\nfunction tagAgentsNightly');
+  assert.match(make, /if \(always \|\| now > TAG_SYNC_MAX_RSS_MB\) \{/);
+  const sync = body('function syncTagAgents(', '\nfunction tagAgentsNightly');
+  assert.match(sync, /const fresh = await fetchUpstream\(url\);/);
+  assert.doesNotMatch(sync, /refreshCache\(url\)/);
+  assert.match(body('async function ffMirrorTick(', '\n}\n'), /if \(tagSync\.running\) return;/);
+});
+
+test('21 Dec — EIR raw days are read and unzipped without holding the server, one day per turn', () => {
+  const rows = body('async function eirRawRows(', '\nasync function eirRawSnapSave(');
+  assert.match(rows, /nRead\+\+; await new Promise\(\(r\) => setImmediate\(r\)\);\n\s*const ent = await eirRawReadAsync\(d, cfg\);/);
+  const rd = body('async function eirRawReadAsync(', '\nasync function eirRawFetchSpan(');
+  assert.match(rd, /await gunzipAsync\(await fs\.readFile\(f\)\)/);
+  assert.doesNotMatch(rd, /gunzipSync|readFileSync/);
 });

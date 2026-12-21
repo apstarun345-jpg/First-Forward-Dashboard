@@ -4388,6 +4388,9 @@ function syncTagAgents(manual = false) {
       throw new Error('Server memory is high — sync postponed, it retries automatically');
     }
     if (!manual && tagAgentsSnap && Number(tagAgentsSnap.at) >= nightlyWindow()) return;
+    // 21 Dec — the sync itself needs ~125 MB (measured: start ≤ 330, stopped at 455 on 20 and 21 Dec). At night, give it all the
+    //    room there is first: caches and the sheet copies (they come back from their saved copy once the sync is done).
+    if (!manual) await tagSyncMakeRoom({ always: true }).catch(() => false);
     const started = Date.now(), settings = JSON.parse(JSON.stringify(db.settings)), config = tagSourceKey(settings);
     const snap = await buildTagSnapshotIsolated(settings, async (params) => {
       const url = upstreamUrl(params), hit = cache.get(url);
@@ -4400,8 +4403,10 @@ function syncTagAgents(manual = false) {
       }
       // A query already read during this night's server warm-up need not hit Google again.
       if (hit && hit.at >= (manual ? started : nightlyWindow())) return hit.body;
-      const fresh = await refreshCache(url);
-      if (!fresh) throw new Error('Sheet read failed — last successful snapshot kept');
+      // 21 Dec — read straight, not into the gviz cache: every page of a big answer used to stay in the cache next to the sync
+      //    (the server's memory then climbed with the sync's own and hit its 455 MB stop line).
+      const fresh = await fetchUpstream(url);
+      if (!fresh || fresh.status < 200 || fresh.status >= 300 || fresh.rateLimited) throw new Error('Sheet read failed — last successful snapshot kept');
       return fresh.body;
     });
     if (config !== tagSourceKey(db.settings)) throw new Error('Settings changed during sync — previous snapshot kept');
@@ -4438,15 +4443,16 @@ function tagSyncRoomDue() {
   if (tagSyncRoom.window !== w) { tagSyncRoom.window = w; tagSyncRoom.tries = 0; tagSyncRoom.lastAt = 0; }
   return tagSyncRoom.tries < 3 && Date.now() - tagSyncRoom.lastAt > 20 * 60e3;
 }
-async function tagSyncMakeRoom() {
-  tagSyncRoom.busy = true; tagSyncRoom.tries++; tagSyncRoom.lastAt = Date.now();
+async function tagSyncMakeRoom(opts) {
+  const always = !!(opts && opts.always);
+  tagSyncRoom.busy = true; if (!always) { tagSyncRoom.tries++; tagSyncRoom.lastAt = Date.now(); }
   const settle = () => new Promise((r) => setTimeout(r, 15e3));
   try {
     const before = rssMB();
     softTrim({ cacheAlways: true });
     await settle(); try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
     let now = rssMB(), how = 'caches';
-    if (now > TAG_SYNC_MAX_RSS_MB) {
+    if (always || now > TAG_SYNC_MAX_RSS_MB) {
       // the sheet copies come back from their saved copy (or the next copy tick) after the sync
       try { Object.values(FF_MIRRORS).forEach((m) => m.drop('making room for the agent sync')); } catch { /* optional */ }
       try { if (typeof ffCopySnap !== 'undefined') for (const k of Object.values(ffCopySnap)) k.triedSig = ''; } catch { /* optional */ }
@@ -4454,7 +4460,7 @@ async function tagSyncMakeRoom() {
       now = rssMB(); how = 'caches + sheet copies';
     }
     const ok = now <= TAG_SYNC_MAX_RSS_MB;
-    console.log(`🧹 room for the agent sync (${how}): ${before} → ${now} MB — ${ok ? 'starting it' : `still above ${TAG_SYNC_MAX_RSS_MB} MB, try ${tagSyncRoom.tries} of 3`}`);
+    console.log(`🧹 room for the agent sync (${how}): ${before} → ${now} MB — ${always ? 'sync starting' : ok ? 'starting it' : `still above ${TAG_SYNC_MAX_RSS_MB} MB, try ${tagSyncRoom.tries} of 3`}`);
     return ok;
   } finally { tagSyncRoom.busy = false; }
 }
@@ -9558,6 +9564,9 @@ async function ffCopyRestore(label) {
 }
 async function ffMirrorTick(reason) {
   if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
+  // 21 Dec — while the agent sync runs the copies wait: restoring / building one next to it took the server to the sync's
+  //    stop line (455 MB at 01:39 UTC, the sync stopped). They come back on the next tick after the sync.
+  if (tagSync.running) return;
   ffMirrorBusy = true;
   try {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
@@ -9858,6 +9867,23 @@ function eirRawRead(day, cfg) {
     return ent;
   } catch { return null; }
 }
+const gunzipAsync = (buf) => new Promise((ok, bad) => zlib.gunzip(buf, (e, b) => (e ? bad(e) : ok(b))));
+/** Same as eirRawRead, but the day file is read and unzipped without holding the server. */
+async function eirRawReadAsync(day, cfg) {
+  const m = EIR_RAW_MEM.get(day);
+  if (m && eirRawValid(day, m, cfg)) return m;
+  const mt = EIR_RAW_META.get(day);
+  if (mt && !eirRawValid(day, mt, cfg)) return null;
+  try {
+    const f = path.join(EIR_RAW_DIR, `${day}.json.gz`);
+    if (!existsSync(f)) return null;
+    const ent = JSON.parse((await gunzipAsync(await fs.readFile(f))).toString('utf8'));
+    EIR_RAW_META.set(day, { colSig: ent.colSig, sig: ent.sig, at: ent.at });
+    if (!eirRawValid(day, ent, cfg)) return null;
+    EIR_RAW_MEM.set(day, ent); if (EIR_RAW_MEM.size > EIR_RAW_MEM_MAX) EIR_RAW_MEM.delete(EIR_RAW_MEM.keys().next().value);
+    return ent;
+  } catch { return null; }
+}
 async function eirRawFetchSpan(a, b, cfg) {
   const key = `${cfg.colSig}|${a}|${b}`;
   if (EIR_RAW_INFLIGHT.has(key)) return EIR_RAW_INFLIGHT.get(key);
@@ -9914,8 +9940,10 @@ async function eirRawRows(from, to, opts = {}) {
   for (let d = from; d <= to; d = addDayKey(d, 1)) {
     // 20 Dec — after a start every day file is unzipped once here to learn its version: give the server back between days
     if (opts.noCollect) { const cold = !EIR_RAW_META.has(d); if (eirRawHas(d, cfg)) out.set(d, null); else missing.push(d); if (cold) await new Promise((r) => setImmediate(r)); continue; }
-    if (++nRead % 4 === 0) await new Promise((r) => setImmediate(r));   // v3.125.668 — let other requests run (the loop used to block the server for 10-40 s)
-    const ent = eirRawRead(d, cfg); if (ent) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); else missing.push(d);
+    // 21 Dec — each day file is now read and unzipped off the main thread, and the server is given back after every day
+    //    (4 days in one go froze it ~1.9 s at a time while /api/eir-raw answered, 06:39–06:46 UTC).
+    nRead++; await new Promise((r) => setImmediate(r));
+    const ent = await eirRawReadAsync(d, cfg); if (ent) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); else missing.push(d);
   }
   if (opts.cacheOnly) {   // v3.125.527 — sirf saved din (network nahi): turant jawab, missing din background me
     const rows = []; for (let d = to; d >= from; d = addDayKey(d, -1)) { const r = out.get(d); if (r) for (let i = 0; i < r.length; i++) rows.push(r[i]); }
