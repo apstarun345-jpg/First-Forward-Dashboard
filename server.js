@@ -4715,6 +4715,7 @@ async function botGemini(sys, text, maxTokens) {
   }
   return null;
 }
+const BOT_ASK_MEMO = new Map();
 const BOT_INTENTS = ['issuance', 'stock', 'agent', 'tag', 'complaints', 'report', 'chat'];
 async function botParse(text) {
   const rules = botParseRules(text), today = dateKeyNow();
@@ -4902,10 +4903,10 @@ async function botAsk(text, noAsk) {
 async function botGvStock(ids) {
   const s = db.settings, a = (s.gv && s.gv.assignment) || {};
   const L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
-  const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlName: L(a.tlName, 'H') };
+  const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlName: L(a.tlName, 'H'), uid: L(a.gvUniqueId, 'L') };
   const list = [...new Set(ids.map((x) => String(x || '').trim().toUpperCase().replace(/'/g, '')).filter(Boolean))];
   if (!list.length) return null;
-  const tq = `select ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}, count(${c.tag}) where ${list.map((x) => `upper(${c.id}) = '${x}'`).join(' or ')} group by ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}`;
+  const tq = `select ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}, count(${c.tag}) where ${list.map((x) => `upper(${c.id}) = '${x}' or upper(${c.uid}) = '${x}'`).join(' or ')} group by ${c.name}, ${c.tlName}, ${c.cls}, ${c.st}`;
   const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq })), { maxAgeMs: 10 * 60e3 });
   if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment ${out.status}`);
   const OUT = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
@@ -12239,7 +12240,15 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
     if (p === '/api/bot/agent' && method === 'GET') return sendJson(res, 200, await botAgent(q), { 'Cache-Control': 'no-store' });
-    if (p === '/api/bot/ask' && method === 'GET') { const text = String(url.searchParams.get('text') || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'text is empty'); return sendJson(res, 200, await botAsk(text, url.searchParams.get('noask') === '1'), { 'Cache-Control': 'no-store' }); }
+    if (p === '/api/bot/ask' && method === 'GET') {
+      const text = String(url.searchParams.get('text') || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'text is empty');
+      // Lamba sawaal 45s guard (503) se kat jaye to bot dobara puchhta hai — wahi chal raha kaam join kare, naya na shuru kare.
+      const key = `${url.searchParams.get('noask') === '1' ? 1 : 0}|${text.toLowerCase()}`, now = Date.now();
+      for (const [k, v] of BOT_ASK_MEMO) if (now - v.at > 4 * 60e3) BOT_ASK_MEMO.delete(k);
+      let m = BOT_ASK_MEMO.get(key);
+      if (!m) { m = { at: now, p: botAsk(text, key.startsWith('1')).catch((e) => ({ ok: false, text: `⚠️ ${String((e && e.message) || e).slice(0, 150)}` })) }; BOT_ASK_MEMO.set(key, m); }
+      return sendJson(res, 200, await m.p, { 'Cache-Control': 'no-store' });
+    }
     if (p === '/api/bot/issuance' && method === 'GET') return sendJson(res, 200, await botIssuance(q, url.searchParams.get('from'), url.searchParams.get('to'), { cls: url.searchParams.get('cls') || '', mode: url.searchParams.get('mode') || '' }), { 'Cache-Control': 'no-store' });
     if (p === '/api/bot/tag' && method === 'GET') {
       const st = await tagStory(q);
