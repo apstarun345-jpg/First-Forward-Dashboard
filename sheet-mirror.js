@@ -204,7 +204,24 @@ function createEngine(table) {
   const likeRe = (s) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')}$`, 's');
   function cond(e) {
     if (e.and) { const a = cond(e.and[0]), b = cond(e.and[1]); return (r) => a(r) && b(r); }
-    if (e.or) { const a = cond(e.or[0]), b = cond(e.or[1]); return (r) => a(r) || b(r); }
+    if (e.or) {
+      // v3.125.994 — "X = 'a' or X = 'b' or …" (60 tag IDs at a time): one look at the distinct values instead of one per tag ID.
+      const leaves = [], walk = (x) => { if (x.or) { walk(x.or[0]); walk(x.or[1]); } else leaves.push(x); }; walk(e);
+      const by = new Map(), rest = [];
+      for (const x of leaves) { if (x.op === '=' && x.a && x.b && 'c' in x.a && !x.a.fn && !x.a.agg && 'lit' in x.b) { if (!by.has(x.a.c)) by.set(x.a.c, []); by.get(x.a.c).push(x); } else rest.push(x); }
+      if ([...by.values()].some((l) => l.length > 1)) {
+        const tests = rest.map(cond);
+        for (const l of by.values()) {
+          if (l.length === 1) { tests.push(cond(l[0])); continue; }
+          const k = colOf(l[0].a.c), { dict, codes } = k, want = new Set();
+          for (const x of l) { if (x.b.lt !== k.type) throw new Unsupported(`compare ${k.type} with ${x.b.lt}`); want.add(x.b.lit); }
+          const ok = new Uint8Array(dict.length); for (let i = 1; i < dict.length; i++) if (want.has(dict[i])) ok[i] = 1;
+          tests.push((r) => ok[codes[r]] === 1);
+        }
+        return tests.length === 1 ? tests[0] : (r) => tests.some((t) => t(r));
+      }
+      const a = cond(e.or[0]), b = cond(e.or[1]); return (r) => a(r) || b(r);
+    }
     if (e.not) { const a = cond(e.not); return (r) => !a(r); }
     const val = (x) => ('lit' in x ? { type: x.lt, get: () => x.lit, lit: true } : expr(x));
     if (e.isnull) { const a = val(e.isnull); return e.neg ? (r) => a.get(r) !== null : (r) => a.get(r) === null; }
