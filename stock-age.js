@@ -332,6 +332,27 @@ export function* compactRawSteps(c) {
       return out;
     }
   });
+  // v3.125.989 — row of one whole barcode without reading the full text: a missing (issued) barcode used to scan all rows four
+  //    times, so one dispatch list of 500 barcodes froze the server for 1–5 s. Sorted numbers: 12 bytes per row, built on first use.
+  let nums = null, order = null;
+  const numAt = (i) => { const st = kStarts[i], e = keys.indexOf(' ', st); const t = keys.slice(st, e); return /^\d{4,15}$|^[1-8]\d{15}$/.test(t) ? Number(t) : -1; };
+  Object.defineProperty(c, 'exact', {
+    configurable: true, enumerable: false,
+    value(digits) {
+      const d = String(digits || '');
+      if (!/^\d{4,15}$|^[1-8]\d{15}$/.test(d)) return this.find(d, 3).find((r) => String(r[1] || '').replace(/\D/g, '') === d) || null;
+      if (!nums) {
+        const v = new Float64Array(count); for (let i = 0; i < count; i++) v[i] = numAt(i);
+        const o = new Int32Array(count); for (let i = 0; i < count; i++) o[i] = i;
+        o.sort((a, b) => v[a] - v[b] || a - b);
+        order = o; nums = v;
+      }
+      const n = Number(d); let lo = 0, hi = count;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (nums[order[m]] < n) lo = m + 1; else hi = m; }
+      for (; lo < count && nums[order[lo]] === n; lo++) if (keys.startsWith(`${d} `, kStarts[order[lo]])) { const r = rowAt(order[lo]); if (String(r[1] || '').replace(/\D/g, '') === d) return r; }
+      return null;
+    }
+  });
   /** 🔎 v3.125.739 — barcodes (digits) within `maxD` different digits of `digits` (same length): fixes a misread photo number. */
   Object.defineProperty(c, 'near', {
     configurable: true, enumerable: false,

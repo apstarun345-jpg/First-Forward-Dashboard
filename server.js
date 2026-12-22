@@ -10848,6 +10848,19 @@ function issuedBarcodesRun(reason, opts = {}) {
   return issuedRunning;
 }
 /** Jin barcode ka Tag ID kahin nahi: paas ke stock barcode (StockDataa) se Tag ID nikalo (+32 / barcode) → EIR / GV Master me confirm → register me save. */
+/** v3.125.989 — nearest stock barcode by binary search. Before, every barcode was compared with every one of up to 8,000 neighbours (seconds of blocked server). */
+function nearestRef(refs) {
+  const a = refs.map((x, i) => ({ x, i, n: BigInt(x.bc) })).sort((p, q) => (p.n < q.n ? -1 : p.n > q.n ? 1 : p.i - q.i));
+  return (n) => {
+    let lo = 0, hi = a.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].n < n) lo = m + 1; else hi = m; }
+    const up = a[lo] || null; let dn = lo > 0 ? a[lo - 1] : null;
+    for (let k = lo - 2; dn && k >= 0 && a[k].n === dn.n; k--) dn = a[k];   // same number twice: the first one, as before
+    if (!up || !dn) return (up || dn || {}).x || null;
+    const du = up.n - n, dd = n - dn.n;
+    return (du < dd || (du === dd && up.i < dn.i) ? up : dn).x;
+  };
+}
 async function issuedDerive(miss) {
   const num = (r) => BigInt(ibDigits(r.barcode));
   const groups = new Map();
@@ -10866,9 +10879,9 @@ async function issuedDerive(miss) {
       if (refs.length) break;
     }
     if (!refs.length) continue;
+    const near = nearestRef(refs);
     for (const r of rows) {
-      const n = num(r); let best = null, bd = 0n;
-      for (const x of refs) { const d = BigInt(x.bc) > n ? BigInt(x.bc) - n : n - BigInt(x.bc); if (!best || d < bd) { best = x; bd = d; } }
+      const best = near(num(r));
       const tag = best ? deriveTagId(best.bc, best.tag, r.barcode) : '';
       if (tag) { cands.set(tag, r); r.__derived = tag; }
     }
@@ -10953,7 +10966,8 @@ async function dspStatusCompute(ch, ranges, onLate) {
       for (let n = lo; n <= hi; n++) {
         const d = n.toString().padStart(w, '0');
         const pretty = d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : d;
-        const hit = (index[ch].find(d, 3) || []).find((r) => String(r[1] || '').replace(/\D/g, '') === d);
+        const hit = index[ch].exact ? index[ch].exact(d) : (index[ch].find(d, 3) || []).find((r) => String(r[1] || '').replace(/\D/g, '') === d);
+        if (out.length % 100 === 99) await new Promise((r) => setImmediate(r));
         if (!hit) { out.push({ barcode: pretty, status: 'issued', note: `${ch.toUpperCase()} not in the stock list (issued / out)`, range: label }); continue; }
         const inStock = ch === 'gv' ? !!hit[11] : true;
         out.push({ barcode: pretty, status: inStock ? 'stock' : 'issued', tagId: hit[0] || '', cls: hit[2] || '', agent: hit[4] || '', agentId: hit[5] || '', tl: hit[6] || '',
