@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
-import { createEngine, parse, shapeOf, sameTable, withLocalGate, gvizBodyText, letterIdx, idxLetter } from './sheet-mirror.js';
+import { createEngine, parse, shapeOf, normCell, withLocalGate, gvizBodyText, letterIdx, idxLetter } from './sheet-mirror.js';
 
 const KNOWN = new Set(['string', 'number', 'boolean', 'date', 'datetime', 'timeofday']);
 /** Google cell → the value kept in the table (dates as YYYY-MM-DD; times keep Google's own form). */
@@ -16,9 +16,25 @@ export function cellValue(c, type) {
   if (type === 'datetime' || type === 'timeofday') return JSON.stringify(c.f === undefined ? { v: c.v } : { v: c.v, f: c.f });
   return c.v;
 }
+const MAPS = new WeakMap();   // value list → value → number (kept, so new rows do not index the whole list again)
 function column(type, label, from) {
-  const dict = from ? from.dict : [null], map = new Map(); for (let i = 1; i < dict.length; i++) map.set(dict[i], i);
-  return { type, label: label || '', dict, map, parts: [] };
+  const dict = from ? from.dict : [null]; let map = MAPS.get(dict);
+  if (!map) { map = new Map(); for (let i = 1; i < dict.length; i++) map.set(dict[i], i); MAPS.set(dict, map); }
+  return { type, label: label || '', dict, map };
+}
+/** Same values? Worked out in slices, so nobody waits for it. '' = same. Groups may come in another order. */
+async function differs(g, l, grouped) {
+  if ((g.cols || []).length !== l.cols.length) return `columns ${(g.cols || []).length} / ${l.cols.length}`;
+  const a = g.rows || [], b = l.rows || []; if (a.length !== b.length) return `rows ${a.length} / ${b.length}`;
+  const types = l.cols.map((c) => c.type), line = (x) => (x.c || []).map((c, i) => normCell(c, types[i])).join('\u0001');
+  if (grouped) {
+    const left = new Map();
+    for (let i = 0; i < a.length; i++) { const k = line(a[i]); left.set(k, (left.get(k) || 0) + 1); if ((i & 511) === 511) await tick(); }
+    for (let i = 0; i < b.length; i++) { const k = line(b[i]), n = left.get(k); if (!n) return `row differs: ${k.slice(0, 80)}`; left.set(k, n - 1); if ((i & 511) === 511) await tick(); }
+    return '';
+  }
+  for (let i = 0; i < a.length; i++) { const x = line(a[i]), y = line(b[i]); if (x !== y) return `row ${i + 1}: ${x.slice(0, 80)} / ${y.slice(0, 80)}`; if ((i & 511) === 511) await tick(); }
+  return '';
 }
 const codeOf = (k, v) => { if (v === null) return 0; let c = k.map.get(v); if (c === undefined) { c = k.dict.length; k.dict.push(v); k.map.set(v, c); } return c; };
 const tick = () => new Promise((r) => setImmediate(r));
@@ -132,7 +148,9 @@ export function createLiveMirror(opts) {
     if (st.checking || st.working || !st.queue.length || !upToDate() || (o.busy && o.busy())) return;
     st.checking = true; const job = st.queue.shift();
     try {
-      const same = async () => { const ast = prep(job.m); return sameTable(g, await st.engine.runAsync(ast), !!(ast.group || ast.select.some((x) => x.agg))); };
+      const plan = prep(job.m), plain = !plan.where && !plan.group && !plan.order && !plan.select.some((x) => x.agg || x.fn);
+      if (plain) { st.checked[job.shape] = 'ok'; return; }   // only columns as they were read: nothing to compare
+      const same = async () => differs(g, await st.engine.runAsync(plan), !!(plan.group || plan.select.some((x) => x.agg)));
       if (grows) await tail();
       const g = await o.read(job.m.tq); let why = await same();
       if (why && grows) { await tail(); why = await same(); }

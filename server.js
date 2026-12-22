@@ -2211,6 +2211,7 @@ function bgWrap(name, fn) {
   };
   w.__bg = true; return w;
 }
+const STALLS = [];   // v3.125.988 — the last moments in which the server answered nobody, with what was running (admin: /api/perf)
 function activeSummary() {
   const now = Date.now();
   const reqs = [...ACTIVE_REQ.values()].map((r) => `${r.p}${r.q ? `?${r.q}` : ''} ${Math.round((now - r.at) / 1000)}s`).slice(0, 8);
@@ -2229,6 +2230,7 @@ function activeSummary() {
   const lagT = setInterval(() => {
     const now = Date.now(), lag = now - last - 500;
     last = now;
+    if (lag > 400) { try { STALLS.push({ at: new Date(now).toISOString(), ms: lag, what: activeSummary().slice(0, 700) }); if (STALLS.length > 40) STALLS.shift(); } catch { /* note only */ } }
     if (lag > 1500) console.warn(`⏳ event loop blocked ${(lag / 1000).toFixed(1)}s · up ${Math.round(process.uptime())}s · ${activeSummary()}`);
   }, 500);
   if (lagT.unref) lagT.unref();
@@ -2410,6 +2412,7 @@ function liveTabsStart() {
   for (const label of ['EIR', 'StockDataa']) add(label, () => ffTabOf(label), () => { const t = ffTabOf(label); return t ? dailySig(t.key) : ''; }, label === 'EIR' ? { pageRows: 4000 } : {});
   add('GV Master', () => { const s = db.settings || {}, m = (s.gv && s.gv.master) || {}, id = cleanId(s.gvSheetId); return id ? { id, tab: m.tab || 'GV Master', gid: /^\d+$/.test(String(m.gid || '')) ? String(m.gid) : '' } : null; }, null, {});
   for (const t of LIVE_TABS) t.load();
+  setTimeout(() => { eirDaysToMemory().catch(() => {}); }, 9e3).unref?.();
   const go = () => { for (const t of LIVE_TABS) { const w = t.step(); if (!w) t.check().catch(() => {}); } };
   setTimeout(go, 6e3).unref?.(); setInterval(go, 5e3).unref?.();
 }
@@ -10561,6 +10564,12 @@ function eirRawRead(day, cfg) {
     return ent;
   } catch { return null; }
 }
+/** 🖥️ Mac copy: the saved issuance days of the last 4 months, one after another, so the first profile does not wait for them. */
+async function eirDaysToMemory() {
+  const cfg = eirRawCfg(); let d = istTodayKey(), n = 0;
+  for (let i = 0; i < 124; i++, d = addDayKey(d, -1)) { if (eirRawRead(d, cfg)) n++; await new Promise((r) => setTimeout(r, 15)); }
+  console.log(`🖥️ issuance days in memory: ${n}`);
+}
 async function eirRawFetchSpan(a, b, cfg) {
   const key = `${cfg.colSig}|${a}|${b}`;
   if (EIR_RAW_INFLIGHT.has(key)) return EIR_RAW_INFLIGHT.get(key);
@@ -11232,6 +11241,7 @@ function perfReport() {
   return {
     version: '3.47.0', cacheEntries: cache.size, cacheEntriesMax: MAX_CACHE_ENTRIES, cacheMB: Math.round(cache.bytes / 1048576), cacheMBMax: Math.round(MAX_CACHE_BYTES / 1048576),
     cacheSeconds: cacheMs() / 1000, warmedQueries: warmed, hotQueries: hottest,
+    stalls: STALLS.slice(-40),
     slowest: queries.filter((q) => q.upstream > 0).slice(0, 25),
     queries
   };

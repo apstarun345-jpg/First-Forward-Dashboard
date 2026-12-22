@@ -494,4 +494,4 @@ function createSheetMirror(opts) {
   return { build, answer, answerAsync, rescue, verify, drop, status, current, snapshot, restore, _engine: () => st.engine };
 }
 
-export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, rowsJsonSteps, drain, drainAsync, withLocalGate, gvizBodyText, cellJson };
+export { normCell, createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, rowsJsonSteps, drain, drainAsync, withLocalGate, gvizBodyText, cellJson };
