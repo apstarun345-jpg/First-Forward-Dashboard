@@ -44,3 +44,50 @@ export function mergeFromLive(mine, x) {
   return out;
 }
 export const sheetWritten = (r) => wrote(r && r.sheetSync) || wrote(r && r.sheetApprovalSync);
+
+// ---- v3.125.991 — copy → live: dispatched / rejected by hand on the copy (and an undo of it) ----
+const DONE = ['dispatched', 'rejected'], isAuto = (r) => r.updatedBy === 'google-sheet' || r.updatedBy === 'site-copy';
+/** What the live site is known to have: "status@updatedAt". */
+export const stateKey = (r) => `${r.status}@${r.updatedAt || r.at || ''}`;
+/** After a pull: the live site already has this state, nothing to send back. */
+export const sameAsLive = (mine, x) => mine.status === x.status && String(x.updatedAt || '') >= String(mine.updatedAt || '');
+/** Requests whose state the live site does not have yet, oldest change first. A new request goes over first (toSend). */
+export function statesToSend(list, now = Date.now(), max = 20) {
+  return (list || []).filter((r) => {
+    if (!r || !r.id || !r.status || r.stateSent === stateKey(r) || (isCopyId(r.id) && !r.sentToLiveAt)) return false;
+    if (now - (Date.parse(r.updatedAt || r.at || '') || 0) > 45 * 864e5) return false;
+    return DONE.includes(r.status) || (DONE.includes(String(r.stateSent || '').split('@')[0]) && !isAuto(r));
+  }).sort((a, b) => (String(a.updatedAt || '') < String(b.updatedAt || '') ? -1 : 1)).slice(0, max);
+}
+export function stateFor(r) {
+  const o = { kind: 'state' };
+  for (const k of ['id', 'status', 'updatedAt', 'approvedAt', 'dispatchedAt', 'adminNote', 'courier', 'firstBarcode', 'lastBarcode']) if (r[k] !== undefined) o[k] = r[k];
+  o.auto = isAuto(r); o.qty = (r.rows || []).map((x) => ({ agentId: x.agentId || '', cls: x.cls || '', approved: Number(x.approved) || 0 }));
+  if (wrote(r.sheetSync)) o.sheetSync = r.sheetSync;
+  if (wrote(r.sheetApprovalSync)) o.sheetApprovalSync = r.sheetApprovalSync;
+  return o;
+}
+const day = (v, now) => { const t = Date.parse(v || ''); return Number.isFinite(t) && t <= now + 10 * 60e3 ? new Date(Math.min(t, now)).toISOString() : ''; };
+/**
+ * The copy's state `x` onto the live request `mine`. → { result, next }
+ *   applied  changed here · same  nothing to do · kept  changed here by hand later, so this site's state stays
+ */
+export function mergeState(mine, x, now = Date.now()) {
+  const at = day(x && x.updatedAt, now);
+  if (!mine || !x || !at || !['pending', ...DONE, 'approved'].includes(x.status)) return { result: 'bad' };
+  const newer = at > String(mine.updatedAt || mine.at || '');
+  // an undone rejection waits here again; its approval comes with the sheet entry (never a second entry from here)
+  const status = x.status === 'approved' && mine.status !== 'dispatched' && mine.status !== 'approved' ? 'pending' : x.status;
+  if (status === mine.status && (!newer || x.auto)) return { result: 'same' };
+  if (status !== mine.status && !newer && !(isAuto(mine) && DONE.includes(status))) return { result: 'kept' };
+  const next = { ...mine, status, updatedBy: 'site-copy', updatedAt: newer ? at : new Date(Date.parse(mine.updatedAt) + 1).toISOString() };
+  for (const [k, n] of [['adminNote', 300], ['courier', 40], ['firstBarcode', 40], ['lastBarcode', 40]]) if (typeof x[k] === 'string') next[k] = x[k].slice(0, n);
+  for (const k of ['approvedAt', 'dispatchedAt']) { const v = day(x[k], now); if (v && (k === 'approvedAt' ? !mine[k] : status === 'dispatched')) next[k] = v; }
+  const q = Array.isArray(x.qty) ? x.qty : [], rows = mine.rows || [];
+  if (q.length === rows.length && rows.every((r, i) => q[i] && String(q[i].cls) === String(r.cls || '') && String(q[i].agentId) === String(r.agentId || '') && Number.isInteger(q[i].approved) && q[i].approved >= 0 && q[i].approved <= 100000)) {
+    next.rows = rows.map((r, i) => (q[i].approved === (Number(r.approved) || 0) ? r : { ...r, requested: r.requested === undefined ? Number(r.approved) || 0 : r.requested, approved: q[i].approved }));
+    if (rows.length) next.total = next.rows.reduce((n, r) => n + (Number(r.approved) || 0), 0);
+  }
+  for (const k of ['sheetSync', 'sheetApprovalSync']) if (wrote(x[k]) && !wrote(mine[k])) { next[k] = { at: day(x[k].at, now) || at, event: String(x[k].event || 'approved').slice(0, 40), tab: String(x[k].tab || '').slice(0, 80) }; delete next.sheetSyncHold; }
+  return { result: 'applied', next };
+}
