@@ -23113,6 +23113,10 @@ async function start() {
       bootQ(50e3, 'warmHeavy', () => warmHeavy('boot'));
       setInterval(() => { bgQ('warmHeavy', () => warmHeavy('tick')); }, 25 * 60e3).unref();
     }
+    {   // 🔁 v3.125.986 — the tag request jobs (sheet sweep, sheet scan, live ↔ Mac) start with the server, not with the first visitor of the form
+      let n = 0; const wake = () => { if (globalThis.__tagSheetSweepOn || ++n > 20) return; fetch(`http://127.0.0.1:${FRONT_ON ? INNER_PORT : PORT}/api/public/tag-request`, { signal: AbortSignal.timeout(30e3) }).then((r) => r.arrayBuffer()).catch(() => {}).finally(() => { if (!globalThis.__tagSheetSweepOn) setTimeout(wake, 5e3).unref?.(); }); };
+      setTimeout(wake, SITE_COPY ? 1e3 : 20e3).unref?.();
+    }
     {   // 📍 v3.125.536 — Agents Address: boot par garam, har 20 min tazaa, roz IST 02:20 ke baad Sheet se force refresh
       let addrNightDay = '';
       const addrWarm = (force) => fetch(`http://127.0.0.1:${FRONT_ON ? INNER_PORT : PORT}/api/addr-warm?t=${profilePack.token}${force ? '&force=1' : ''}`, { signal: AbortSignal.timeout(120e3) }).then((r) => r.ok).catch(() => false);
