@@ -32,13 +32,11 @@ test('C · Tag Request items card stacks instead of squeezing', () => {
   assert.match(read('calmUi.css'), /\.tr-items-card \.tr-form-extra \{ display: flex !important; flex-direction: column/);
 });
 
-test('D · tidy top bar: Install App in the menu, one icon, ticker hidden while empty', () => {
+test('D · tidy top bar: Install App in the menu, one icon, no LIVE strip', () => {
   assert.doesNotMatch(read('app.js'), /el\.id === 'pwa-install' \|\| el\.id === 'top-refresh'/);
   assert.match(read('calmUi.css'), /#notification-btn svg\.ff-ico \{ display: none !important; \}/);
-  const ux = read('ux4.js');
-  assert.match(ux, /classList\.toggle\('is-empty', !L\.length\)/);
-  assert.doesNotMatch(ux, /Live news is loading/);
-  assert.match(read('ux4.css'), /#ux4-tick\.is-empty \{ display: none !important; \}/);
+  // v3.125.981 — the LIVE strip under the top bar was removed
+  assert.doesNotMatch(read('index.html'), /ux4\./);
 });
 
 test('E · days of stock left card with green, amber and red bands', () => {
@@ -53,7 +51,6 @@ test('calmUi.css is linked before look3.css and uses no pink or purple', () => {
   const calm = html.indexOf('calmUi.css?v=2'), look3 = html.indexOf('look3.css');
   assert.ok(calm > 0 && calm < look3);
   assert.match(html, /app\.js\?v=128/);
-  assert.match(html, /ux4\.js\?v=4/);
   const css = read('calmUi.css') + read('notifyPanel.css');
   assert.doesNotMatch(css, /pink|purple|magenta|violet|#a855f7|#ec4899|#d946ef/i);
 });

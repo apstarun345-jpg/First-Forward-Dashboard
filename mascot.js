@@ -1793,7 +1793,7 @@
     return {
       id: `n:${x.id}`, key: `notif:${x.id}`, mood: 'excited', icon: kind === 'tl' ? '🧑‍💼' : '👤',
       title: clip(noEmo(x.title), 46) || m.entityName, head, view: boxes ? 'html' : 'text', html: boxes, foot: `🔔 ${tm(x.createdAt)}`,
-      say: clip(`${noEmo(x.title)}. ${noEmo(x.body || '')}.${sayX}`, 240), q: link && link[0] === '#' ? link : '@notif', fast: true,
+      say: clip(t0 ? `${noEmo(x.title)}.${sayX}` : `${noEmo(x.title)}. ${noEmo(x.body || '')}.`, 240), q: link && link[0] === '#' ? link : '@notif', fast: true,
       acts: [{ t: '👤 Open profile', k: 'profile', v: m.entityName, id: m.entityId || '', ch, kind, ttl: `${m.entityName} — open the full profile in Master Search` }]
     };
   }

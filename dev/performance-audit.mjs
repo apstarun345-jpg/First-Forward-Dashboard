@@ -55,7 +55,7 @@ const pageGroups = {};
 for (const [name, deps] of Object.entries(definitions.GROUPS || {})) {
   pageGroups[name] = await group(dependencies(name));
 }
-const extraNames = ['ui-plus', 'ui-extra', 'icons', 'styleguide', 'janitor', 'look', 'ui-motion', 'wow', 'ux2', 'fx', 'ux3', 'ux4', 'champions', 'npci-colors', 'settings-ux'];
+const extraNames = ['ui-plus', 'ui-extra', 'icons', 'styleguide', 'janitor', 'look', 'ui-motion', 'wow', 'ux2', 'fx', 'ux3', 'champions', 'npci-colors', 'settings-ux'];
 const stylingEnhancers = await group(extraNames.map((n) => n + '.js').filter((n) => scripts.includes(n)));
 const sw = await read('sw.js');
 const extras = vm.runInNewContext('(' + /const SHELL_EXTRA = (\[[^;]+\]);/.exec(sw)[1] + ')');

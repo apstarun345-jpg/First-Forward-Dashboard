@@ -996,8 +996,8 @@ window.FF = window.FF || {};
   }
   /** Server → is device par real web push (app band hone wala raasta). */
   async function testPush() {
-    const ok = state.pushOn || await setupPush(true, { force: true });
-    if (!ok) { U.toast('Enable push first — no subscription was created.', 'warn'); render(); return; }
+    // This browser may block notifications while the phone is registered — the server still sends to every registered device.
+    if (!state.pushOn && typeof Notification !== 'undefined' && Notification.permission !== 'denied') await setupPush(true, { force: true });
     try {
       const out = await FF.auth.api('/api/push/test', 'POST', {});
       const results = (out && out.results) || [];
