@@ -17,6 +17,7 @@ import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
+import { COPY_PATH, verifyCopy, isCopyId, toSend, forLive } from './site-copy.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -15615,6 +15616,8 @@ async function handleApi(req, res, url) {
     // 📗 v3.125.982 — a waiting request that is already in the sheet (approved on the other copy of the site) → Approved here, without a second entry.
     const t4 = setTimeout(scanSheetApprovals, 90e3); if (t4.unref) t4.unref();
     const t5 = setInterval(scanSheetApprovals, 2 * 60e3); if (t5.unref) t5.unref();
+    // 🔁 v3.125.983 — only on the admin's own copy of the site: new requests also go to the live site.
+    if (process.env.SITE_COPY === '1') { const t6 = setInterval(sendRequestsToLive, 15e3); if (t6.unref) t6.unref(); }
     // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
     const daily = async () => {
       try {
@@ -15633,6 +15636,21 @@ async function handleApi(req, res, url) {
       } catch (e) { console.warn('tag daily job:', String(e && e.message || e).slice(0, 100)); }
     };
     const t3 = setInterval(daily, 5 * 60e3); if (t3.unref) t3.unref();
+  }
+  /** 🔁 v3.125.983 — copy → live: each new request once; tried again until the live site has saved it. */
+  async function sendRequestsToLive() {
+    if (globalThis.__copySendBusy) return;
+    const store = sheetSyncStore(), list = store ? toSend(workspaceStore().tagRequests) : [];
+    if (!list.length) return;
+    globalThis.__copySendBusy = true;
+    try {
+      const out = await store.call('sendtolive', { requests: list.map(forLive) }, { attempts: 1, timeoutMs: 75e3 });
+      const ok = new Set([...((out && out.saved) || []), ...((out && out.skipped) || [])].map(String)), at = new Date().toISOString();
+      const done = (workspaceStore().tagRequests || []).filter((r) => r && ok.has(String(r.id)) && !r.sentToLiveAt);
+      done.forEach((r) => { r.sentToLiveAt = at; });
+      if (done.length) { await persist('notify'); console.log(`🔁 sent to the live site: ${done.map((r) => r.id).join(', ')}`); }
+      if (out && out.skipped && out.skipped.length) console.warn('🔁 not taken by the live site:', out.skipped.join(', '));
+    } catch (err) { console.warn('🔁 send to the live site (will retry):', String((err && err.message) || err).slice(0, 140)); } finally { globalThis.__copySendBusy = false; }
   }
   /** 📗 v3.125.982 — reads the sheet (never writes) and approves the waiting requests whose entry is already there. */
   async function scanSheetApprovals() {
@@ -17056,6 +17074,49 @@ async function handleApi(req, res, url) {
     if (arr.length > 500) arr.splice(0, arr.length - 500);
     await persist('notify');
     return sendJson(res, 200, { ok: true, requests: rec.ids.length });
+  }
+  // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests only, never changes one that is here.
+  if (p === COPY_PATH && method === 'POST') {
+    if (process.env.SITE_COPY === '1' || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`copy:${clientIp(req)}`, 600, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    const raw = await new Promise((resolve, reject) => {
+      let size = 0; const parts = [];
+      req.on('data', (d) => { size += d.length; if (size > 1024 * 1024) { reject(new HttpError(413, 'Too large')); req.destroy(); return; } parts.push(d); });
+      req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject);
+    });
+    if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
+    let body; try { body = JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON'); }
+    const saved = [], skipped = [], fresh = [], now = new Date().toISOString();
+    const have = new Set((workspaceStore().tagRequests || []).map((r) => String((r && r.id) || '')));
+    for (const x of (Array.isArray(body.requests) ? body.requests : []).slice(0, 20)) {
+      const id = String((x && x.id) || ''), t = Date.parse((x && x.at) || '');
+      if (have.has(id) || tagBackupDeletedIds.has(id)) { saved.push(id); continue; }   // already here, or deleted here on purpose
+      if (!isCopyId(id) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
+      const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = normItemName(x.itemName);
+      const agent = x.agent && typeof x.agent === 'object' ? tagRequestAgent(x.agent) : null, emp = x.employee && typeof x.employee === 'object' ? x.employee : {};
+      if ((!rows.length && itemName === 'FASTag') || (!agent && !rows.length)) { skipped.push(id); continue; }
+      const employee = {}; for (const [k, n] of [['name', 80], ['mobile', 16], ['office', 80], ['address', 300], ['pincode', 6], ['city', 60]]) if (emp[k]) employee[k] = shortText(emp[k], n);
+      const r = { id, at: new Date(t).toISOString(), batch: shortText(x.batch, 60), by: shortText(x.by, 80) || 'public:employee', byName: shortText(x.byName, 80), employee, employeeToken: /^[A-Za-z0-9_-]{8,120}$/.test(String(x.employeeToken || '')) ? String(x.employeeToken) : '',
+        ...(agent ? { agent } : {}), itemName, source: x.source === 'public-link' ? 'public-link' : 'site-copy', fromCopy: true, status: 'pending', note: shortText(x.note, 300), adminNote: '',
+        rows, total: rows.reduce((n, y) => n + y.approved, 0), ...(Array.isArray(x.tls) ? { tls: tagRequestTls(x.tls) } : {}), ...(x.metrics ? { metrics: tagRequestMetrics(x.metrics) } : {}), updatedAt: now, updatedBy: 'site-copy' };
+      for (const [k, n] of [['courier', 40], ['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (u[k]) r[k] = shortText(u[k], n);
+      for (const k of ['firstBarcode', 'lastBarcode']) if (x[k]) { const v = tagBarcode(x[k]); if (v) r[k] = v; }
+      for (const k of ['bioQty', 'matQty']) if (u[k]) r[k] = tagItemQty(u[k]);
+      for (const k of ['bioUnits', 'matUnits']) if (Array.isArray(u[k]) && u[k].length) r[k] = u[k];
+      have.add(id); fresh.push(r); saved.push(id);
+    }
+    if (fresh.length) {
+      storeTagRequests(fresh);
+      rememberAddressBook(fresh.map(addressEntryFromRequest).filter(Boolean));   // the copy has already written the address sheet
+      try {
+        const nameOf = (r) => (r.agent && (r.agent.name || r.agent.agentId)) || (r.rows[0] && r.rows[0].agentName) || '', total = fresh.reduce((n, r) => n + r.total, 0);
+        notifyTagReq(fresh.map(nameOf), { type: 'request', title: `🏷️ Tag request · ${fresh[0].byName || 'employee'}`, body: `${fresh.length} agent${fresh.length > 1 ? 's' : ''} · ${total} tags — ${fresh.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`,
+          target: 'admin', routeKey: 'tagRequest', meta: { requestId: fresh[0].id, requestIds: fresh.map((r) => r.id), agents: fresh.length, total, publicLink: true, link: '#/tagRequest?view=requests' } });
+      } catch { /* notification optional */ }
+      logAudit(null, 'tag_request_from_copy', { actor: 'site-copy', target: fresh.map((r) => r.id).join(',').slice(0, 120), note: `${fresh.length} request(s)` });
+    }
+    if (saved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
+    return sendJson(res, 200, { ok: true, saved, skipped });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
