@@ -138,6 +138,9 @@ function gvizRelease() {
   gvizGate.active = Math.max(0, gvizGate.active - 1);
   gvizPump();   // next in queue gets the slot only if memory allows
 }
+// 🖥️ v3.125.984 — the admin's own copy of the site runs on a Mac with plenty of memory and its own disk, and is switched off at night.
+// The rules made for the 512 MB server (one job at a time, long waits after a start, heavy work only at night) do not apply there.
+const SITE_COPY = process.env.SITE_COPY === '1';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.RENDER && existsSync('/data') ? '/data' : path.join(__dirname, 'data')));
 // Storage backend: 'appsscript' is chosen automatically when APPS_SCRIPT_URL is configured (recommended on
 // Render free / no-disk plans — see STORAGE_SETUP.md). 'sheets' = service-account mode, 'files' = local JSON.
@@ -1099,7 +1102,7 @@ function forceSave(key) {
 }
 async function autoSaveMissing() {
   if (rssMB() > 380) return;
-  const hrIst = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(), dayTime = hrIst >= 8 && hrIst < 22;
+  const hrIst = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(), dayTime = !SITE_COPY && hrIst >= 8 && hrIst < 22;
   if (dayTime && process.uptime() < 30 * 60) return;   // 🧯 v3.125.833 — never right after a restart in working hours (it froze the site for 276 s)
   { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (hr >= 8 && hr < 22 && rssMB() > 300) return; }   // ⚡ v3.125.754 — daytime: only with plenty of memory free
   for (const r of savedStatus()) {
@@ -1992,7 +1995,7 @@ const cache = new GvizCache();   // url → { at, body, status }
 // entries "stale" maani jati hain: user ko turant milti hain aur peeche se taaza hoti hain (stale-while-revalidate).
 const CACHE_FILE = path.join(DATA_DIR, 'gviz-cache.ndjson.gz');          // old format (unzipped bodies) — still read once, never written
 const CACHE_FILE_V2 = path.join(DATA_DIR, 'gviz-cache.v2.ndjson');      // 💾 v3.125.859 — gzip bytes as base64, no unzip on save or load
-const CACHE_DISK_MAX_AGE_MS = 26 * 3600e3;  // 🌙 v3.125.537 — 26 ghante (daily window): raat ka save subah/din bhar chale; stale-while-revalidate neeche sambhalta hai
+const CACHE_DISK_MAX_AGE_MS = (SITE_COPY ? 8 * 24 : 26) * 3600e3;  // 🌙 v3.125.537 — 26 ghante (daily window): raat ka save subah/din bhar chale; stale-while-revalidate neeche sambhalta hai
 let cacheDiskBusy = false;
 async function cacheSaveDisk() {
   if (cacheDiskBusy || !cache.size || process.env.CACHE_DISK === '0') return 0;
@@ -2170,7 +2173,14 @@ function bgQ(name, fn, opts) {
     finally { try { if (heapMB() > 160 && gcSince() > 60e3) gcNow(`after ${name}`); } catch { /* optional */ } }
   }, opts);
 }
-function bootQ(delay, name, fn, opts) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn, opts); }, delay); t.unref?.(); }
+// 🖥️ On the copy the saved data is opened at once and side by side; the other jobs keep the queue but start much earlier.
+const COPY_LOADS = new Set(['gvizSnapLoad', 'tagAgents', 'ledgerPack', 'profilePack', 'issueTime', 'mcPack', 'tihView', 'mappingStock', 'addrWarm', 'officeDispatched', 'ibSnap', 'stockAge', 'hotWarm']);
+function bootQ(delay, name, fn, opts) {
+  if (!SITE_COPY) return bootQServer(delay, name, fn, opts);
+  const load = COPY_LOADS.has(name), t = setTimeout(() => { if (load) Promise.resolve().then(fn).catch((err) => console.warn(`${name}:`, String((err && err.message) || err).slice(0, 120))); else bootQueue.enqueue(name, fn, opts); }, load ? Math.min(delay, 500 + delay / 30) : Math.min(delay, 5e3 + delay / 8));
+  t.unref?.();
+}
+function bootQServer(delay, name, fn, opts) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn, opts); }, delay); t.unref?.(); }
 // 🔎 v3.125.710 — WHO uses the memory: open API requests + the running boot job + Google reads in flight, written to the log on every
 // memory warning and on every sudden heap jump (the crashes happened between two log lines, with no clue what was running).
 const ACTIVE_REQ = new Map(); let activeReqSeq = 0;
@@ -2270,9 +2280,9 @@ if (process.env.BOOT_PROFILE === '1') {
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
 const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
 const bootLoop = { at: Date.now(), safeUntil: 0, crashUntil: 0 };
-const bootSafeMode = () => Date.now() < bootLoop.safeUntil;
+const bootSafeMode = () => !SITE_COPY && Date.now() < bootLoop.safeUntil;
 // 🧯 16 Dec — 3+ starts of the SAME build in 30 min (a real crash loop, not a run of deploys); see boot-runs.js
-const bootCrashLoop = () => Date.now() < bootLoop.crashUntil;
+const bootCrashLoop = () => !SITE_COPY && Date.now() < bootLoop.crashUntil;
 const memTimer = setInterval(() => {
   const mb = rssMB(), heap = heapMB();
   if (mb > memGuard.peakMB) memGuard.peakMB = mb;
@@ -5985,7 +5995,7 @@ async function ledgerDirect(barcodes) {
 // 🚚 Last-dispatch aggregate: sheets ko ek baar stream karke sirf AGENT × DATE ka total / class-wise count rakhte hain
 // (poori row list nahi). Isse Master Search ke dispatch chip par memory ka spike nahi hota (free plan RSS limit).
 const ledgerAggState = { at: 0, promise: null, data: null, key: '' };
-const LEDGER_AGG_TTL = 26 * 3600e3;   // v3.125.83 — din me ek baar (raat 1 baje IST) refresh; beech me wahi data
+const LEDGER_AGG_TTL = 26 * 3600e3, LEDGER_AGG_KEEP = SITE_COPY ? 8 * 24 * 3600e3 : LEDGER_AGG_TTL;   // v3.125.83 — din me ek baar (raat 1 baje IST) refresh; beech me wahi data
 const aggNm = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 function ledgerAggAddRow(byCh, e) {
   const m = byCh[e.ch || 'ff'];
@@ -6058,7 +6068,7 @@ function ledgerAggLoadDisk() {
   try {
     if (!existsSync(LEDGER_AGG_FILE)) return false;
     const j = JSON.parse(readFileSync(LEDGER_AGG_FILE, 'utf8'));
-    if (!j || j.v !== 1 || Date.now() - j.at > LEDGER_AGG_TTL) return false;
+    if (!j || j.v !== 1 || Date.now() - j.at > LEDGER_AGG_KEEP) return false;
     const byCh = { ff: new Map(), gv: new Map() };
     for (const ch of ['ff', 'gv']) {
       const part = j.ch && j.ch[ch]; if (!part) continue;
@@ -6218,7 +6228,7 @@ async function ledgerAggSnapLoad() {
     const out = await sheetsStore.call('readrange', { spreadsheetId: '', tab: SNAP_TAB, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 3 });
     const rows = (out && out.rows) || [];
     const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
-    if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_TTL) return false;
+    if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_KEEP) return false;
     const key = JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]));
     if (head.key !== key) return false;
     const body = rows.slice(1, 1 + head.n).map((r) => r[0] || '').join('');
@@ -6670,7 +6680,7 @@ function stockSnapLoad() {
         } catch (err) { console.warn(`stock snapshot read (try ${attempt + 1}):`, String(err && err.message || err).slice(0, 160)); }
       }
     }
-    if (!gz || !meta || meta.kind !== 'stock' || meta.v !== 2 || meta.key !== stockAgeKey() || Date.now() - meta.at > DAILY_MAX_MS) return false;
+    if (!gz || !meta || meta.kind !== 'stock' || meta.v !== 2 || meta.key !== stockAgeKey() || Date.now() - meta.at > (SITE_COPY ? 8 * 24 * 3600e3 : DAILY_MAX_MS)) return false;   // copy: old stock at once, the new one is built behind it
     stockSnapInfo.loadedAt = Number(meta.at) || Date.now();
     if (stockAgeState.index) return true;
     const s = db.settings || {};
@@ -7814,7 +7824,7 @@ function profilePackNightly() {
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   if (profilePack.addr && profilePack.day === istDay()) return;
   if (profilePack.addr && mins < 165) return;   // snapshot hai aur abhi 02:45 se pehle → old chalega
-  if (profilePack.addr && mins > 8 * 60) return;   // ⚡ v3.125.754 — daytime restart: keep yesterday's snapshot, rebuild at night only
+  if (profilePack.addr && mins > 8 * 60 && !SITE_COPY) return;   // ⚡ v3.125.754 — daytime restart: keep yesterday's snapshot, rebuild at night only
   return profilePackWarm().catch(() => {});
 }
 function officeDispatchedBuild() {
@@ -10105,7 +10115,7 @@ const ffMirrorQueueGate = () => true;
 // mode); it now names the real reason.
 function ffMirrorWaitReason() {
   const up = process.uptime();
-  if (up <= 600) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
+  if (up <= 600 && !SITE_COPY) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
   if (bootCrashLoop()) return { kind: 'crash', text: 'the server restarted 3+ times in 30 min with the same build (crash-loop guard, 20 min)' };
   const rss = rssMB(), heap = heapMB();
   if (rss >= FF_MIRROR_START_RSS_MB || heap >= FF_MIRROR_START_HEAP_MB) return { kind: 'memory', text: `memory rss ${rss} MB · heap ${heap} MB (starts below ${FF_MIRROR_START_RSS_MB} / ${FF_MIRROR_START_HEAP_MB} MB)` };
@@ -10156,7 +10166,8 @@ function makeFfMirror(label) {
     // At 430 MB a paused copy now stops and lets go of its columns, well before the 470 MB restart.
     giveUp: () => rssMB() >= FF_MIRROR_GIVEUP_RSS_MB,
     relieve: () => { if (gcSince() > 60e3) gcNow(`${label} copy pause`); },
-    colsPerRead: 1,
+    colsPerRead: 1,   // the live server
+    ...(SITE_COPY ? { colsPerRead: 4 } : {}),   // the Mac copy has the memory
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
   });
 }
@@ -10186,7 +10197,7 @@ async function ffCopySave(label) {
   if (!m || !st || !tab || !sheetsStore || typeof sheetsStore.call !== 'function') return false;
   const copy = m.snapshot(); if (!copy) return false;
   const key = `${copy.sig}|${copy.at}`; if (st.savedKey === key) return false;
-  if (process.uptime() < 600 || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
+  if ((process.uptime() < 600 && !SITE_COPY) || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
   const t = ffTabOf(label); if (!t) return false;
   const p = await packCopy(copy, { goOn: () => rssMB() < MEM_SOFT_MB });
   if (!p.ok) { st.err = `not saved: ${p.why}`; if (/too large/.test(p.why)) st.savedKey = key; console.log(`💾 ${label} copy ${st.err}`); return false; }
@@ -10972,7 +10983,7 @@ async function dspWarmAll(reason) {
 }
 function dspWarmTick() {
   // 🧯 v3.125.735 — on the 512 MB plan this pre-build pushed the heap from ~130 to ~280 MB and restarted the server; lists now build on click.
-  if (process.env.DSP_WARM !== '1') return;
+  if (process.env.DSP_WARM !== '1' && !SITE_COPY) return;
   const idx = stockAgeState.index; if (!idx) return;
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), hr = ist.getUTCHours();
   if ((idx.at || 0) !== DSP_WARM.idxAt) return dspWarmAll('stock index new').then(() => { DSP_WARM.day = day; });
@@ -15617,7 +15628,7 @@ async function handleApi(req, res, url) {
     const t4 = setTimeout(scanSheetApprovals, 90e3); if (t4.unref) t4.unref();
     const t5 = setInterval(scanSheetApprovals, 2 * 60e3); if (t5.unref) t5.unref();
     // 🔁 v3.125.983 — only on the admin's own copy of the site: new requests also go to the live site.
-    if (process.env.SITE_COPY === '1') { const t6 = setInterval(sendRequestsToLive, 15e3); if (t6.unref) t6.unref(); }
+    if (SITE_COPY) { const t6 = setInterval(sendRequestsToLive, 15e3); if (t6.unref) t6.unref(); }
     // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
     const daily = async () => {
       try {
@@ -17077,7 +17088,7 @@ async function handleApi(req, res, url) {
   }
   // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests only, never changes one that is here.
   if (p === COPY_PATH && method === 'POST') {
-    if (process.env.SITE_COPY === '1' || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
+    if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
     if (!publicRateOk(`copy:${clientIp(req)}`, 600, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
     const raw = await new Promise((resolve, reject) => {
       let size = 0; const parts = [];
@@ -22961,7 +22972,9 @@ async function start() {
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { bgQ('gvizSnapSave', () => gvizSnapSave().catch(() => {})); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
-    setInterval(() => { bgQ('cacheSaveDisk', () => cacheSaveDisk().catch(() => {})); }, 10 * 60e3).unref();
+    setInterval(() => { bgQ('cacheSaveDisk', () => cacheSaveDisk().catch(() => {})); }, (SITE_COPY ? 3 : 10) * 60e3).unref();
+    // 🖥️ the copy is off at night: what the live site rebuilds at 1–3 am is rebuilt here once a day, behind the open pages
+    if (SITE_COPY) { let day = ''; const daily = () => { if (day === istTodayKey()) return; day = istTodayKey(); bgQ('copyDaily', async () => { await ledgerAggregate(true).catch(() => {}); await ledgerPackNightly().catch(() => {}); }); }; setTimeout(daily, 3 * 60e3).unref?.(); setInterval(daily, 30 * 60e3).unref?.(); }
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
     bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
@@ -22988,13 +23001,13 @@ async function start() {
     setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 15e3).unref?.();
     { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
     setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
-    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (!ok && !ledgerState.index && (hr < 8 || hr >= 22)) return ledgerPackNightly(); }).catch(() => {}));   // ⚡ v3.125.754 — no snapshot in the daytime → the ledger builds itself only when a page needs it (no heavy rebuild after every restart)   // snapshot na ho to ek baar abhi bana lo
+    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (!ok && !ledgerState.index && (SITE_COPY || hr < 8 || hr >= 22)) return ledgerPackNightly(); }).catch(() => {}));   // ⚡ v3.125.754 — no snapshot in the daytime → the ledger builds itself only when a page needs it (no heavy rebuild after every restart)   // snapshot na ho to ek baar abhi bana lo
     bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); return profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
     setInterval(() => { bgQ('profilePackNightly', () => profilePackNightly()); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
     setInterval(() => { bgQ('hotSave', () => hotSaveMaybe(false)); }, 30 * 60e3).unref();
     setTimeout(() => { hotSaveMaybe(false); }, 12 * 60e3).unref?.();
     // 🗓️ v3.125.101 — daily sheets (EIR / StockDataa / Tag Assignment) me naya data aaya? har 10 min check
-    setTimeout(() => checkDailyVersions('boot').catch(() => {}), 40e3).unref?.();
+    setTimeout(() => checkDailyVersions('boot').catch(() => {}), SITE_COPY ? 4e3 : 40e3).unref?.();
     bootQ(180e3, 'ledgerDirect', () => { try { if (ledgerSources().length) return ledgerDirect(['608116-039-0000001']).catch(() => {}); } catch { /* optional */ } });   // ⚡ v425 — dispatch ledger ka pehla (cold) query boot par hi
     {   // 🔥 v3.125.543 — bhaari pages (Tag In Hand / Multiple Customer ID / New IDs / GV API / Today) deploy ke baadalready warm — ek-ek karke (free plan CPU na dabe)
       let warmBusy = false;
@@ -23033,10 +23046,10 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
-    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if ((process.uptime() < 480 && !SITE_COPY) || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
@@ -23118,6 +23131,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {
       await Promise.allSettled([...writeQueue.values()]);
+      if (SITE_COPY) { try { await Promise.race([cacheSaveDisk().catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]); } catch { /* best effort */ } }
       // v3.125.653 — deploy se pehle warm Google cache ka snapshot save: naya instance turant warm start kare (pehle har push ke baad 30-60 s cold)
       try { await Promise.race([gvizSnapSave().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]); } catch { /* best effort */ }
       // v3.125.211 — deploy par pending Sheet save (settings / notify) beech me na mare: drain poora hone tak ruko (max ~22s).
