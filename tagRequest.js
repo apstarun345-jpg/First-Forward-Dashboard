@@ -5957,14 +5957,21 @@ body.colorful .tot b { color: var(--tone); }
       ixPaint(true);
     });
     initIndex().catch(() => {});
-    // live: new requests appear without a refresh (every 30 s while the inbox is open and the tab is visible)
+    // live: new requests appear without a refresh (within about 4 s while the inbox is open and the tab is visible)
     clearInterval(IX.poll);
     IX.poll = setInterval(() => {
       if (!ixRoot()) { clearInterval(IX.poll); return; }
       if (document.hidden || IX.dispatch || reqMutationSeq.size) return;
+      if (IX.revBusy) return;
+      IX.revBusy = true;
+      FF.auth.api('/api/tag-requests/rev').then((v) => {   // ⚡ v3.125.985 — a tiny question every 4 s; the list is read only when it changed
+      const due = Date.now() - (IX.fullAt || 0) > 60e3;
+      if (!ixRoot() || document.hidden || IX.dispatch || reqMutationSeq.size || (v && v.rev === IX.rev && !due)) return;
+      IX.rev = v && v.rev; IX.fullAt = Date.now();
       const before = state.requests.length;
-      loadRequests(true).then(() => { if (ixRoot()) { ixPaint(); if (state.requests.length > before) U.toast(`🆕 ${state.requests.length - before} nayi tag request`, 'info'); } });
-    }, 30e3);
+      return loadRequests(true).then(() => { if (ixRoot()) { ixPaint(); if (state.requests.length > before) U.toast(`🆕 ${state.requests.length - before} nayi tag request`, 'info'); } });
+      }).catch(() => {}).finally(() => { IX.revBusy = false; });
+    }, 4e3);
     if (IX.poll && IX.poll.unref) IX.poll.unref();   // never keeps a test process alive
   }
   function ixKeys(e) {

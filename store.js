@@ -137,6 +137,7 @@ window.FF = window.FF || {};
   try { if (typeof window !== 'undefined' && window.addEventListener) { window.addEventListener('online', () => { if (Object.keys(state.errors).length) retryNow(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden && Object.keys(state.errors).length && !state.retrying) retryNow(); }); } } catch { /* non-browser */ }
   // ⚡ v3.125.50 — browser snapshot se turant dikha data; Google ka naya data aate hi (ff:data-fresh) chup-chaap dobara bana kar page update.
   try {
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('ff:data-same', () => { state.loadedAt = Date.now(); try { if (FF.app && FF.app.updateStatus) FF.app.updateStatus(); } catch { /* ignore */ } });
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('ff:data-fresh', async () => {
       const keys = Object.keys(state.data).filter((k) => DATASETS[k]);
       if (!keys.length) return;

@@ -27,6 +27,7 @@ function buildColumn(values, type, label) {
     if (v === '') continue;
     if (type === 'number') { const t = v.trim(); const x = Number(t.replace(/,/g, '')); if (!t || !Number.isFinite(x)) continue; v = x; }
     else if (type === 'date') { if (!ISO.test(v.trim())) continue; v = v.trim(); }
+    else if (type === 'boolean') { const t = v.trim().toLowerCase(); if (t !== 'true' && t !== 'false') continue; v = t === 'true'; }   // v3.125.987 — the KYC column
     let c = map.get(v);
     if (c === undefined) { c = dict.length; dict.push(v); map.set(v, c); }
     codes[r] = c;
@@ -131,7 +132,7 @@ const keyOf = (it) => (it.agg ? `${it.agg}(${keyOf(it.inner)})` : it.fn ? `${it.
 // turn them into text. Rows are now written as text straight away (same bytes as JSON.stringify), in blocks of 2000 rows.
 function cellJson(c) {
   if (c === null || c === undefined) return 'null';
-  return c.v === undefined ? '{}' : `{"v":${JSON.stringify(c.v)}}`;
+  return c.v === undefined ? '{}' : c.f === undefined ? `{"v":${JSON.stringify(c.v)}}` : `{"v":${JSON.stringify(c.v)},"f":${JSON.stringify(c.f)}}`;
 }
 /** n rows; cellsOf(i) → the cells of row i → the text of the rows array without the brackets */
 function* rowsJsonSteps(n, cellsOf) {
@@ -173,6 +174,9 @@ function gvizBodyText(sig, table) {
 
 /* ---------------- evaluation ---------------- */
 const GIVE_UP_IN_A_ROW = 3;
+/** Kept in Google's own form (live-mirror.js): can be shown and grouped, not compared or sorted. */
+const TIMES = new Set(['datetime', 'timeofday']);
+const sortable = (x) => { if (TIMES.has(x.type)) throw new Unsupported(`sort ${x.type}`); return x; };
 
 function createEngine(table) {
   const n = table.n;
@@ -200,7 +204,24 @@ function createEngine(table) {
   const likeRe = (s) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')}$`, 's');
   function cond(e) {
     if (e.and) { const a = cond(e.and[0]), b = cond(e.and[1]); return (r) => a(r) && b(r); }
-    if (e.or) { const a = cond(e.or[0]), b = cond(e.or[1]); return (r) => a(r) || b(r); }
+    if (e.or) {
+      // v3.125.994 — "X = 'a' or X = 'b' or …" (60 tag IDs at a time): one look at the distinct values instead of one per tag ID.
+      const leaves = [], walk = (x) => { if (x.or) { walk(x.or[0]); walk(x.or[1]); } else leaves.push(x); }; walk(e);
+      const by = new Map(), rest = [];
+      for (const x of leaves) { if (x.op === '=' && x.a && x.b && 'c' in x.a && !x.a.fn && !x.a.agg && 'lit' in x.b) { if (!by.has(x.a.c)) by.set(x.a.c, []); by.get(x.a.c).push(x); } else rest.push(x); }
+      if ([...by.values()].some((l) => l.length > 1)) {
+        const tests = rest.map(cond);
+        for (const l of by.values()) {
+          if (l.length === 1) { tests.push(cond(l[0])); continue; }
+          const k = colOf(l[0].a.c), { dict, codes } = k, want = new Set();
+          for (const x of l) { if (x.b.lt !== k.type) throw new Unsupported(`compare ${k.type} with ${x.b.lt}`); want.add(x.b.lit); }
+          const ok = new Uint8Array(dict.length); for (let i = 1; i < dict.length; i++) if (want.has(dict[i])) ok[i] = 1;
+          tests.push((r) => ok[codes[r]] === 1);
+        }
+        return tests.length === 1 ? tests[0] : (r) => tests.some((t) => t(r));
+      }
+      const a = cond(e.or[0]), b = cond(e.or[1]); return (r) => a(r) || b(r);
+    }
     if (e.not) { const a = cond(e.not); return (r) => !a(r); }
     const val = (x) => ('lit' in x ? { type: x.lt, get: () => x.lit, lit: true } : expr(x));
     if (e.isnull) { const a = val(e.isnull); return e.neg ? (r) => a.get(r) !== null : (r) => a.get(r) === null; }
@@ -228,6 +249,8 @@ function createEngine(table) {
   const outCell = (type, v) => {
     if (v === null || v === undefined) return null;
     if (type === 'date') { const m = ISO.exec(v); return { v: `Date(${Number(m[1])},${Number(m[2]) - 1},${Number(m[3])})` }; }
+    if (type === 'boolean') return { v, f: v ? 'TRUE' : 'FALSE' };
+    if (TIMES.has(type)) return JSON.parse(v);
     return { v };
   };
   function* runSteps(ast, opt) {
@@ -240,9 +263,10 @@ function createEngine(table) {
     if (ast.group || hasAgg) {
       const g = (ast.group || []).map(expr), gKeys = (ast.group || []).map(keyOf);
       const aggs = [];
-      const aggIdx = (it) => { const k = keyOf(it); let i = aggs.findIndex((a) => a.k === k); if (i < 0) { const inner = expr(it.inner); if ((it.agg === 'sum' || it.agg === 'avg') && inner.type !== 'number') throw new Unsupported(`${it.agg} on ${inner.type}`); aggs.push({ k, fn: it.agg, inner, type: it.agg === 'count' || it.agg === 'sum' || it.agg === 'avg' ? 'number' : inner.type }); i = aggs.length - 1; } return i; };
+      const aggIdx = (it) => { const k = keyOf(it); let i = aggs.findIndex((a) => a.k === k); if (i < 0) { const inner = expr(it.inner); if (it.agg === 'max' || it.agg === 'min') sortable(inner); if ((it.agg === 'sum' || it.agg === 'avg') && inner.type !== 'number') throw new Unsupported(`${it.agg} on ${inner.type}`); aggs.push({ k, fn: it.agg, inner, type: it.agg === 'count' || it.agg === 'sum' || it.agg === 'avg' ? 'number' : inner.type }); i = aggs.length - 1; } return i; };
       const outs = sel.map((it) => { if (it.agg) return { agg: aggIdx(it) }; const gi = gKeys.indexOf(keyOf(it)); if (gi < 0) throw new Unsupported('non-grouped column'); return { g: gi }; });
       const ords = (ast.order || []).map((o) => { if (o.it.agg) return { agg: aggIdx(o.it), desc: o.desc }; const gi = gKeys.indexOf(keyOf(o.it)); if (gi < 0) throw new Unsupported('order on non-grouped'); return { g: gi, desc: o.desc }; });
+      if (ords.length || ast.limit != null || ast.offset) g.forEach(sortable);
       const groups = new Map();
       for (let r = 0; r < n; r++) {
         if ((r & 4095) === 4095) yield;
@@ -279,7 +303,7 @@ function createEngine(table) {
     // no order → the first offset+limit matches are the answer; stop there instead of walking every row of the copy
     const stopAt = !ast.order && ast.limit != null ? (ast.offset || 0) + ast.limit : Infinity;
     for (let r = 0; r < n && idx.length < stopAt; r++) { if ((r & 8191) === 8191) yield; if (!w || w(r)) idx.push(r); }
-    if (ast.order) { const os = ast.order.map((o) => ({ x: expr(o.it), desc: o.desc })); idx.sort((a, b) => { for (const o of os) { const d = cmp(o.x.get(a), o.x.get(b)); if (d) return o.desc ? -d : d; } return a - b; }); }
+    if (ast.order) { const os = ast.order.map((o) => ({ x: sortable(expr(o.it)), desc: o.desc })); idx.sort((a, b) => { for (const o of os) { const d = cmp(o.x.get(a), o.x.get(b)); if (d) return o.desc ? -d : d; } return a - b; }); }
     if (ast.offset) idx = idx.slice(ast.offset);
     if (ast.limit != null) idx = idx.slice(0, ast.limit);
     const cols = sel.map((it, i) => ({ id: idOf(it), label: labelOf(it), type: xs[i].type }));
@@ -345,7 +369,7 @@ function createSheetMirror(opts) {
         const pr = await o.probe();
         const types = new Map((pr.cols || []).map((c) => [String(c.id).toUpperCase(), c]));
         const want = [...new Set([...(o.wantedCols ? o.wantedCols() : []), ...st.wanted].map((x) => String(x || '').toUpperCase()).filter((x) => /^[A-Z]{1,3}$/.test(x)))]
-          .filter((L) => { const c = types.get(L); return c && ['string', 'number', 'date'].includes(c.type); })
+          .filter((L) => { const c = types.get(L); return c && ['string', 'number', 'date', 'boolean'].includes(c.type); })
           .sort((a, b) => letterIdx(a) - letterIdx(b));
         if (!want.length) throw new Error('no columns to copy');
         const cols = {}; let n = -1;
@@ -487,4 +511,4 @@ function createSheetMirror(opts) {
   return { build, answer, answerAsync, rescue, verify, drop, status, current, snapshot, restore, _engine: () => st.engine };
 }
 
-export { createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, rowsJsonSteps, drain, drainAsync, withLocalGate, gvizBodyText, cellJson };
+export { normCell, createSheetMirror, createEngine, buildColumn, parse, shapeOf, sameTable, letterIdx, idxLetter, Unsupported, rowsJsonOf, rowsJsonSteps, drain, drainAsync, withLocalGate, gvizBodyText, cellJson };

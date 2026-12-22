@@ -16,6 +16,10 @@ import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
+import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
+import { createLiveMirror } from './live-mirror.js';
+import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
+import { collect as syncCollect, digestOf as syncDigestOf, groupsOf as syncGroupsOf, plan as syncPlan, write as syncWrite } from './live-sync.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -35,6 +39,7 @@ import { createSheetMirror } from './sheet-mirror.js';
 import { packCopy, unpackCopy } from './mirror-snapshot.js';
 import crypto from 'node:crypto';
 import inspector from 'node:inspector';
+import v8 from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
@@ -138,6 +143,9 @@ function gvizRelease() {
   gvizGate.active = Math.max(0, gvizGate.active - 1);
   gvizPump();   // next in queue gets the slot only if memory allows
 }
+// 🖥️ v3.125.984 — the admin's own copy of the site runs on a Mac with plenty of memory and its own disk, and is switched off at night.
+// The rules made for the 512 MB server (one job at a time, long waits after a start, heavy work only at night) do not apply there.
+const SITE_COPY = process.env.SITE_COPY === '1';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.RENDER && existsSync('/data') ? '/data' : path.join(__dirname, 'data')));
 // Storage backend: 'appsscript' is chosen automatically when APPS_SCRIPT_URL is configured (recommended on
 // Render free / no-disk plans — see STORAGE_SETUP.md). 'sheets' = service-account mode, 'files' = local JSON.
@@ -203,7 +211,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'live-sync.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -601,6 +609,7 @@ let notifyImpSig = '', notifyLazyTimer = null;
 // signature so a baseline change rides on the 5-min lazy save instead of forcing a full ~10 MB save at once.
 const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return JSON.stringify([n.workspace || null, n.push || null, w]); } catch { return ''; } };
 function persist(kind, opts) {
+  globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1;   // v3.125.992 — live ↔ Mac: look for changes again
   if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgVaultTrack(); } catch { /* never block a save */ } }
   if (kind === 'notify' && sheetsStore && !(opts && opts.force) && notifyImpSig && notifyImportantSig() === notifyImpSig) {
     if (!notifyLazyTimer) {
@@ -1099,7 +1108,7 @@ function forceSave(key) {
 }
 async function autoSaveMissing() {
   if (rssMB() > 380) return;
-  const hrIst = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(), dayTime = hrIst >= 8 && hrIst < 22;
+  const hrIst = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(), dayTime = !SITE_COPY && hrIst >= 8 && hrIst < 22;
   if (dayTime && process.uptime() < 30 * 60) return;   // 🧯 v3.125.833 — never right after a restart in working hours (it froze the site for 276 s)
   { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (hr >= 8 && hr < 22 && rssMB() > 300) return; }   // ⚡ v3.125.754 — daytime: only with plenty of memory free
   for (const r of savedStatus()) {
@@ -1917,6 +1926,16 @@ function sendText(res, status, text, extra = {}) {
   res.writeHead(status, headers({ 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text), ...extra }));
   res.end(text);
 }
+/** Body of a call from the admin's own copy of the site (site-copy.js): at most 6 MB (a logo or a photo) and only with a valid signature. */
+async function readSignedCopy(req) {
+  const raw = await new Promise((resolve, reject) => {
+    let size = 0; const parts = [];
+    req.on('data', (d) => { size += d.length; if (size > 6 * 1024 * 1024) { reject(new HttpError(413, 'Too large')); req.destroy(); return; } parts.push(d); });
+    req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject);
+  });
+  if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
+  try { return JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON'); }
+}
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -2003,7 +2022,7 @@ const cache = new GvizCache();   // url → { at, body, status }
 // entries "stale" maani jati hain: user ko turant milti hain aur peeche se taaza hoti hain (stale-while-revalidate).
 const CACHE_FILE = path.join(DATA_DIR, 'gviz-cache.ndjson.gz');          // old format (unzipped bodies) — still read once, never written
 const CACHE_FILE_V2 = path.join(DATA_DIR, 'gviz-cache.v2.ndjson');      // 💾 v3.125.859 — gzip bytes as base64, no unzip on save or load
-const CACHE_DISK_MAX_AGE_MS = 26 * 3600e3;  // 🌙 v3.125.537 — 26 ghante (daily window): raat ka save subah/din bhar chale; stale-while-revalidate neeche sambhalta hai
+const CACHE_DISK_MAX_AGE_MS = (SITE_COPY ? 8 * 24 : 26) * 3600e3;  // 🌙 v3.125.537 — 26 ghante (daily window): raat ka save subah/din bhar chale; stale-while-revalidate neeche sambhalta hai
 let cacheDiskBusy = false;
 async function cacheSaveDisk() {
   if (cacheDiskBusy || !cache.size || process.env.CACHE_DISK === '0') return 0;
@@ -2187,7 +2206,14 @@ function bgQ(name, fn, opts) {
     finally { try { if (heapMB() > 160 && gcSince() > 60e3) gcNow(`after ${name}`); } catch { /* optional */ } }
   }, opts);
 }
-function bootQ(delay, name, fn, opts) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn, opts); }, delay); t.unref?.(); }
+// 🖥️ On the copy the saved data is opened at once and side by side; the other jobs keep the queue but start much earlier.
+const COPY_LOADS = new Set(['gvizSnapLoad', 'tagAgents', 'ledgerPack', 'profilePack', 'issueTime', 'mcPack', 'tihView', 'mappingStock', 'addrWarm', 'officeDispatched', 'ibSnap', 'stockAge', 'hotWarm']);
+function bootQ(delay, name, fn, opts) {
+  if (!SITE_COPY) return bootQServer(delay, name, fn, opts);
+  const load = COPY_LOADS.has(name), t = setTimeout(() => { if (load) Promise.resolve().then(fn).catch((err) => console.warn(`${name}:`, String((err && err.message) || err).slice(0, 120))); else bootQueue.enqueue(name, fn, opts); }, load ? Math.min(delay, 500 + delay / 30) : Math.min(delay, 5e3 + delay / 8));
+  t.unref?.();
+}
+function bootQServer(delay, name, fn, opts) { if (bootSafeMode() && BOOT_OPTIONAL.has(name)) { console.warn(`🧯 safe mode: skipped boot job ${name}`); return; } const t = setTimeout(() => { bootQueue.enqueue(name, fn, opts); }, delay); t.unref?.(); }
 // 🔎 v3.125.710 — WHO uses the memory: open API requests + the running boot job + Google reads in flight, written to the log on every
 // memory warning and on every sudden heap jump (the crashes happened between two log lines, with no clue what was running).
 const ACTIVE_REQ = new Map(); let activeReqSeq = 0;
@@ -2207,6 +2233,25 @@ function bgWrap(name, fn) {
   };
   w.__bg = true; return w;
 }
+/** v3.125.994 — which functions use the processor right now (admin, Mac copy): names and times only. */
+let cpuProfiling = null;
+function cpuProfile(sec) {
+  return (cpuProfiling ||= new Promise((ok, no) => {
+    const ses = new inspector.Session(); ses.connect(); const u0 = process.cpuUsage(), t0 = Date.now();
+    ses.post('Profiler.enable', () => ses.post('Profiler.setSamplingInterval', { interval: 2000 }, () => ses.post('Profiler.start', (e) => { if (e) { ses.disconnect(); no(e); } })));
+    setTimeout(() => ses.post('Profiler.stop', (e, out) => {
+      try { ses.disconnect(); } catch { /* done */ }
+      if (e || !out) return no(e || new Error('no profile'));
+      const P = out.profile, by = new Map(P.nodes.map((n) => [n.id, n])), up = new Map(), self = new Map(), incl = new Map();
+      for (const n of P.nodes) for (const c of n.children || []) up.set(c, n.id);
+      const name = (n) => `${n.callFrame.functionName || '(anon)'} ${String(n.callFrame.url || '').split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+      P.samples.forEach((id, i) => { const ms = (P.timeDeltas[i] || 0) / 1e3, seen = new Set(); const k = name(by.get(id)); self.set(k, (self.get(k) || 0) + ms); for (let c = id; c != null; c = up.get(c)) { const m = name(by.get(c)); if (!seen.has(m)) { seen.add(m); incl.set(m, (incl.get(m) || 0) + ms); } } });
+      const top = (m) => [...m].filter(([k]) => !/^\((idle|root)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => [k, Math.round(v)]), u = process.cpuUsage(u0), wall = Date.now() - t0;
+      ok({ sec, cpuPercent: Math.round((u.user + u.system) / 10 / wall), self: top(self), withCalls: top(incl) });
+    }), sec * 1000);
+  }).finally(() => { cpuProfiling = null; }));
+}
+const STALLS = [];   // v3.125.988 — the last moments in which the server answered nobody, with what was running (admin: /api/perf)
 function activeSummary() {
   const now = Date.now();
   const reqs = [...ACTIVE_REQ.values()].map((r) => `${r.p}${r.q ? `?${r.q}` : ''} ${Math.round((now - r.at) / 1000)}s`).slice(0, 8);
@@ -2225,6 +2270,7 @@ function activeSummary() {
   const lagT = setInterval(() => {
     const now = Date.now(), lag = now - last - 500;
     last = now;
+    if (lag > 400) { try { STALLS.push({ at: new Date(now).toISOString(), ms: lag, what: activeSummary().slice(0, 700) }); if (STALLS.length > 40) STALLS.shift(); } catch { /* note only */ } }
     if (lag > 1500) console.warn(`⏳ event loop blocked ${(lag / 1000).toFixed(1)}s · up ${Math.round(process.uptime())}s · ${activeSummary()}`);
   }, 500);
   if (lagT.unref) lagT.unref();
@@ -2287,9 +2333,9 @@ if (process.env.BOOT_PROFILE === '1') {
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
 const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
 const bootLoop = { at: Date.now(), safeUntil: 0, crashUntil: 0 };
-const bootSafeMode = () => Date.now() < bootLoop.safeUntil;
+const bootSafeMode = () => !SITE_COPY && Date.now() < bootLoop.safeUntil;
 // 🧯 16 Dec — 3+ starts of the SAME build in 30 min (a real crash loop, not a run of deploys); see boot-runs.js
-const bootCrashLoop = () => Date.now() < bootLoop.crashUntil;
+const bootCrashLoop = () => !SITE_COPY && Date.now() < bootLoop.crashUntil;
 const memTimer = setInterval(() => {
   const mb = rssMB(), heap = heapMB();
   if (mb > memGuard.peakMB) memGuard.peakMB = mb;
@@ -2392,7 +2438,28 @@ function upstreamUrl(params) {
   const sheetId = (params.get('id') || db.settings.sheetId || DEFAULT_SHEET_ID).replace(/[^A-Za-z0-9_-]/g, '');
   return `${GVIZ_BASE}/spreadsheets/d/${sheetId}/gviz/tq?${p.toString()}`;
 }
+// 🖥️ v3.125.987 — the Mac copy keeps EIR, StockDataa and GV Master whole in memory (live-mirror.js); pages are answered from there.
+const LIVE_TABS = [];
+function liveTabsStart() {
+  if (!SITE_COPY || LIVE_TABS.length || process.env.LIVE_TABS === 'off') return;
+  const read = async (id, tab, gid, tq) => {
+    const qp = new URLSearchParams({ id, tq }); if (gid) qp.set('gid', gid); else qp.set('sheet', tab);
+    const out = await fetchUpstreamGoogle(upstreamUrl(qp), { timeoutMs: 120e3 });
+    if (out.status < 200 || out.status >= 300 || !goodGvizBody(out.body)) throw new Error(`Google answered ${out.status}`);
+    return parseGvizServer(out.body);
+  };
+  const add = (name, target, sig, more) => LIVE_TABS.push(createLiveMirror({ name, dir: DATA_DIR, target, sig, busy: () => gvizCooldownActive(), read: (tq) => { const t = target(); return read(t.id, t.tab, t.gid, tq); }, ...more }));
+  for (const label of ['EIR', 'StockDataa']) add(label, () => ffTabOf(label), () => { const t = ffTabOf(label); return t ? dailySig(t.key) : ''; }, label === 'EIR' ? { pageRows: 4000 } : {});
+  add('GV Master', () => { const s = db.settings || {}, m = (s.gv && s.gv.master) || {}, id = cleanId(s.gvSheetId); return id ? { id, tab: m.tab || 'GV Master', gid: /^\d+$/.test(String(m.gid || '')) ? String(m.gid) : '' } : null; }, null, {});
+  for (const t of LIVE_TABS) t.load();
+  dspDiskLoad();
+  setTimeout(() => { eirDaysToMemory().catch(() => {}); }, 9e3).unref?.();
+  const go = () => { for (const t of LIVE_TABS) { const w = t.step(); if (!w) t.check().catch(() => {}); } };
+  setTimeout(go, 6e3).unref?.(); setInterval(go, 5e3).unref?.();
+}
+async function liveTabAnswer(url, strict) { for (const t of LIVE_TABS) { const a = await t.answer(url, strict); if (a) return a; } return null; }
 async function fetchUpstream(url, opts) {
+  if (LIVE_TABS.length) { try { const loc = await liveTabAnswer(url, true); if (loc) return loc; } catch { /* below */ } }
   // 📦 v3.125.706 — Tag Assignment (GV stock) queries come from the live API table, not Google (null → Google as before)
   try { const loc = typeof gvTagApi.answerAsync === 'function' ? await gvTagApi.answerAsync(url) : gvTagApi.answer(url); if (loc) return loc; } catch { /* Google below */ }
   // ⚡ v3.125.711 — FF EIR / StockDataa: proven query shapes come from the server copy (instant)
@@ -4570,7 +4637,7 @@ function tagRequestWatchdog() {
 setInterval(tagRequestWatchdog, 15 * 60e3).unref();
 setTimeout(tagRequestWatchdog, 90e3).unref();
 function pushFanout(item, push = null) {
-  if (!vapidKeys || !item) return;
+  if (!vapidKeys || !item || push === false) return;
   const subs = pushSubs().filter((s) => {
     const u = findUser(s.username);
     if (!u) return false;
@@ -6075,7 +6142,7 @@ async function ledgerDirect(barcodes) {
 // 🚚 Last-dispatch aggregate: sheets ko ek baar stream karke sirf AGENT × DATE ka total / class-wise count rakhte hain
 // (poori row list nahi). Isse Master Search ke dispatch chip par memory ka spike nahi hota (free plan RSS limit).
 const ledgerAggState = { at: 0, promise: null, data: null, key: '' };
-const LEDGER_AGG_TTL = 26 * 3600e3;   // v3.125.83 — din me ek baar (raat 1 baje IST) refresh; beech me wahi data
+const LEDGER_AGG_TTL = 26 * 3600e3, LEDGER_AGG_KEEP = SITE_COPY ? 8 * 24 * 3600e3 : LEDGER_AGG_TTL;   // v3.125.83 — din me ek baar (raat 1 baje IST) refresh; beech me wahi data
 const aggNm = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 function ledgerAggAddRow(byCh, e) {
   const m = byCh[e.ch || 'ff'];
@@ -6148,7 +6215,7 @@ function ledgerAggLoadDisk() {
   try {
     if (!existsSync(LEDGER_AGG_FILE)) return false;
     const j = JSON.parse(readFileSync(LEDGER_AGG_FILE, 'utf8'));
-    if (!j || j.v !== 1 || Date.now() - j.at > LEDGER_AGG_TTL) return false;
+    if (!j || j.v !== 1 || Date.now() - j.at > LEDGER_AGG_KEEP) return false;
     const byCh = { ff: new Map(), gv: new Map() };
     for (const ch of ['ff', 'gv']) {
       const part = j.ch && j.ch[ch]; if (!part) continue;
@@ -6308,7 +6375,7 @@ async function ledgerAggSnapLoad() {
     const out = await sheetsStore.call('readrange', { spreadsheetId: '', tab: SNAP_TAB, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 3 });
     const rows = (out && out.rows) || [];
     const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
-    if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_TTL) return false;
+    if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_KEEP) return false;
     const key = JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]));
     if (head.key !== key) return false;
     const body = rows.slice(1, 1 + head.n).map((r) => r[0] || '').join('');
@@ -6760,7 +6827,7 @@ function stockSnapLoad() {
         } catch (err) { console.warn(`stock snapshot read (try ${attempt + 1}):`, String(err && err.message || err).slice(0, 160)); }
       }
     }
-    if (!gz || !meta || meta.kind !== 'stock' || meta.v !== 2 || meta.key !== stockAgeKey() || Date.now() - meta.at > DAILY_MAX_MS) return false;
+    if (!gz || !meta || meta.kind !== 'stock' || meta.v !== 2 || meta.key !== stockAgeKey() || Date.now() - meta.at > (SITE_COPY ? 8 * 24 * 3600e3 : DAILY_MAX_MS)) return false;   // copy: old stock at once, the new one is built behind it
     stockSnapInfo.loadedAt = Number(meta.at) || Date.now();
     if (stockAgeState.index) return true;
     const s = db.settings || {};
@@ -7916,7 +7983,7 @@ function profilePackNightly() {
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   if (profilePack.addr && profilePack.day === istDay()) return;
   if (profilePack.addr && mins < 165) return;   // snapshot hai aur abhi 02:45 se pehle → old chalega
-  if (profilePack.addr && mins > 8 * 60) return;   // ⚡ v3.125.754 — daytime restart: keep yesterday's snapshot, rebuild at night only
+  if (profilePack.addr && mins > 8 * 60 && !SITE_COPY) return;   // ⚡ v3.125.754 — daytime restart: keep yesterday's snapshot, rebuild at night only
   return profilePackWarm().catch(() => {});
 }
 function officeDispatchedBuild() {
@@ -10217,7 +10284,7 @@ const ffMirrorQueueGate = () => true;
 // mode); it now names the real reason.
 function ffMirrorWaitReason() {
   const up = process.uptime();
-  if (up <= 600) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
+  if (up <= 600 && !SITE_COPY) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
   if (bootCrashLoop()) return { kind: 'crash', text: 'the server restarted 3+ times in 30 min with the same build (crash-loop guard, 20 min)' };
   const rss = rssMB(), heap = heapMB();
   if (rss >= FF_MIRROR_START_RSS_MB || heap >= FF_MIRROR_START_HEAP_MB) return { kind: 'memory', text: `memory rss ${rss} MB · heap ${heap} MB (starts below ${FF_MIRROR_START_RSS_MB} / ${FF_MIRROR_START_HEAP_MB} MB)` };
@@ -10268,7 +10335,8 @@ function makeFfMirror(label) {
     // At 430 MB a paused copy now stops and lets go of its columns, well before the 470 MB restart.
     giveUp: () => rssMB() >= FF_MIRROR_GIVEUP_RSS_MB,
     relieve: () => { if (gcSince() > 60e3) gcNow(`${label} copy pause`); },
-    colsPerRead: 1,
+    colsPerRead: 1,   // the live server
+    ...(SITE_COPY ? { colsPerRead: 4 } : {}),   // the Mac copy has the memory
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
   });
 }
@@ -10298,7 +10366,7 @@ async function ffCopySave(label) {
   if (!m || !st || !tab || !sheetsStore || typeof sheetsStore.call !== 'function') return false;
   const copy = m.snapshot(); if (!copy) return false;
   const key = `${copy.sig}|${copy.at}`; if (st.savedKey === key) return false;
-  if (process.uptime() < 600 || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
+  if ((process.uptime() < 600 && !SITE_COPY) || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
   const t = ffTabOf(label); if (!t) return false;
   const p = await packCopy(copy, { goOn: () => rssMB() < MEM_SOFT_MB });
   if (!p.ok) { st.err = `not saved: ${p.why}`; if (/too large/.test(p.why)) st.savedKey = key; console.log(`💾 ${label} copy ${st.err}`); return false; }
@@ -10337,6 +10405,7 @@ async function ffMirrorTick(reason) {
   try {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
+      if (LIVE_TABS.length && LIVE_TABS.some((x) => x.status().ready && x.status().rows && x.name === label)) continue;   // the Mac keeps the whole tab itself
       if (m.current()) { await ffCopySave(label).catch(() => false); continue; }
       if (await ffCopyRestore(label).catch(() => false)) { ffMirrorFail.delete(label); continue; }
       const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
@@ -10363,6 +10432,7 @@ async function ffMirrorTick(reason) {
       else {   // 17 Dec — a stop for memory alone tries again in 15 min; any other failure waits 1, 2, 4 … 12 h (gviz-gate.js mirrorRetryPlan)
         const plan = mirrorRetryPlan(m.status().error, f);
         ffMirrorFail.set(label, { n: plan.n, memN: plan.memN, until: plan.until });
+        if (SITE_COPY) ffMirrorFail.get(label).until = Date.now() + 3 * 60e3;   // a Mac that slept or changed Wi-Fi: try again soon
         console.log(plan.why === 'memory' ? `⚡ ${label} copy: stopped for memory, next try in 15 min (${plan.memN}/6)` : `⚡ ${label} copy: next try in ${plan.hours} h (failed ${plan.n}×)`);
       }
       try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
@@ -10588,7 +10658,7 @@ function cacheFresh(url, hit) {
 const EIR_RAW_DIR = path.join(DATA_DIR, 'eir-raw');
 const EIR_RAW_META = new Map();         // v3.125.668 — day → { colSig, sig, at } (no rows): validity check without parsing the file again
 const EIR_RAW_MEM = new Map();          // day → { rows, sig, at }  (chhota LRU)
-const EIR_RAW_MEM_MAX = 8;            // remaining disk se (memory guard)
+const EIR_RAW_MEM_MAX = SITE_COPY ? 140 : 8;            // remaining disk se (memory guard)
 const EIR_RAW_INFLIGHT = new Map();     // span key → promise
 let eirRawPrewarming = null, eirRawLastErr = null;
 function eirRawCfg() {
@@ -10649,6 +10719,12 @@ async function eirRawReadAsync(day, cfg) {
     EIR_RAW_MEM.set(day, ent); if (EIR_RAW_MEM.size > EIR_RAW_MEM_MAX) EIR_RAW_MEM.delete(EIR_RAW_MEM.keys().next().value);
     return ent;
   } catch { return null; }
+}
+/** 🖥️ Mac copy: the saved issuance days of the last 4 months, one after another, so the first profile does not wait for them. */
+async function eirDaysToMemory() {
+  const cfg = eirRawCfg(); let d = istTodayKey(), n = 0;
+  for (let i = 0; i < 124; i++, d = addDayKey(d, -1)) { if (eirRawRead(d, cfg)) n++; await new Promise((r) => setTimeout(r, 15)); }
+  console.log(`🖥️ issuance days in memory: ${n}`);
 }
 async function eirRawFetchSpan(a, b, cfg) {
   const key = `${cfg.colSig}|${a}|${b}`;
@@ -10930,6 +11006,19 @@ function issuedBarcodesRun(reason, opts = {}) {
   return issuedRunning;
 }
 /** Jin barcode ka Tag ID kahin nahi: paas ke stock barcode (StockDataa) se Tag ID nikalo (+32 / barcode) → EIR / GV Master me confirm → register me save. */
+/** v3.125.989 — nearest stock barcode by binary search. Before, every barcode was compared with every one of up to 8,000 neighbours (seconds of blocked server). */
+function nearestRef(refs) {
+  const a = refs.map((x, i) => ({ x, i, n: BigInt(x.bc) })).sort((p, q) => (p.n < q.n ? -1 : p.n > q.n ? 1 : p.i - q.i));
+  return (n) => {
+    let lo = 0, hi = a.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].n < n) lo = m + 1; else hi = m; }
+    const up = a[lo] || null; let dn = lo > 0 ? a[lo - 1] : null;
+    for (let k = lo - 2; dn && k >= 0 && a[k].n === dn.n; k--) dn = a[k];   // same number twice: the first one, as before
+    if (!up || !dn) return (up || dn || {}).x || null;
+    const du = up.n - n, dd = n - dn.n;
+    return (du < dd || (du === dd && up.i < dn.i) ? up : dn).x;
+  };
+}
 async function issuedDerive(miss) {
   const num = (r) => BigInt(ibDigits(r.barcode));
   const groups = new Map();
@@ -10948,9 +11037,9 @@ async function issuedDerive(miss) {
       if (refs.length) break;
     }
     if (!refs.length) continue;
+    const near = nearestRef(refs);
     for (const r of rows) {
-      const n = num(r); let best = null, bd = 0n;
-      for (const x of refs) { const d = BigInt(x.bc) > n ? BigInt(x.bc) - n : n - BigInt(x.bc); if (!best || d < bd) { best = x; bd = d; } }
+      const best = near(num(r));
       const tag = best ? deriveTagId(best.bc, best.tag, r.barcode) : '';
       if (tag) { cands.set(tag, r); r.__derived = tag; }
     }
@@ -11035,7 +11124,8 @@ async function dspStatusCompute(ch, ranges, onLate) {
       for (let n = lo; n <= hi; n++) {
         const d = n.toString().padStart(w, '0');
         const pretty = d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : d;
-        const hit = (index[ch].find(d, 3) || []).find((r) => String(r[1] || '').replace(/\D/g, '') === d);
+        const hit = index[ch].exact ? index[ch].exact(d) : (index[ch].find(d, 3) || []).find((r) => String(r[1] || '').replace(/\D/g, '') === d);
+        if (out.length % 100 === 99) await new Promise((r) => setImmediate(r));
         if (!hit) { out.push({ barcode: pretty, status: 'issued', note: `${ch.toUpperCase()} not in the stock list (issued / out)`, range: label }); continue; }
         const inStock = ch === 'gv' ? !!hit[11] : true;
         out.push({ barcode: pretty, status: inStock ? 'stock' : 'issued', tagId: hit[0] || '', cls: hit[2] || '', agent: hit[4] || '', agentId: hit[5] || '', tl: hit[6] || '',
@@ -11072,6 +11162,16 @@ async function dspStatusCached(ch, ranges) {
 }
 /** v3.125.493 — SAB agents/TL ka last-dispatch barcode list pehle se (raat + subah 8 baje + stock index badalte hi + boot).
  *  User ke click par sirf cache se aata hai. */
+// v3.125.994 — the Mac keeps the finished lists on disk, so a restart does not work all of them out again (6 min of CPU, a hot Mac).
+const DSP_FILE = path.join(DATA_DIR, 'dispatch-lists.bin'); let dspSavedN = 0;
+async function dspDiskSave() {
+  if (!SITE_COPY || !dspResCache.size) return;
+  try { await fs.mkdir(DATA_DIR, { recursive: true }); await fs.writeFile(`${DSP_FILE}.tmp`, v8.serialize([...dspResCache]), { mode: 0o600 }); await fs.rename(`${DSP_FILE}.tmp`, DSP_FILE); dspSavedN = dspResCache.size; } catch { /* worked out again */ }
+}
+function dspDiskLoad() {
+  if (!SITE_COPY) return;
+  try { for (const [k, x] of v8.deserialize(readFileSync(DSP_FILE))) if (!dspResCache.has(k) && x && x.gz && Date.now() - x.t < 3 * 864e5) dspResCache.set(k, { t: x.t, idxAt: x.idxAt, gz: Buffer.from(x.gz) }); } catch { /* first time */ }
+}
 const DSP_WARM = { running: false, day: '', idxAt: 0, done: 0, total: 0, ms: 0, last: 0 };
 async function dspWarmAll(reason) {
   if (DSP_WARM.running) return;
@@ -11093,12 +11193,15 @@ async function dspWarmAll(reason) {
       }
     }
     DSP_WARM.total = jobs.size; DSP_WARM.done = 0;
-    for (const { ch, rg } of jobs.values()) {
+    let made = 0;
+    for (const [key, { ch, rg }] of jobs) {
+      if (SITE_COPY) { const have = dspResCache.get(key); if (have && have.idxAt === idx.at) { DSP_WARM.done++; continue; } made++; }
       if (stockAgeState.index !== idx) break;   // beech me index badla → agla round naye index par
       try { const r = JSON.parse(await dspStatusCached(ch, rg)); if (r && r.pending) break; } catch { /* next */ }
       DSP_WARM.done++;
       await new Promise((ok) => setTimeout(ok, 120));
     }
+    if (made || dspSavedN !== dspResCache.size) await dspDiskSave();
     DSP_WARM.idxAt = idx.at || 0; DSP_WARM.last = Date.now(); DSP_WARM.ms = Date.now() - t0;
     console.log(`📦 dispatch barcode lists ago se: ${DSP_WARM.done}/${DSP_WARM.total} · ${Math.round(DSP_WARM.ms / 1000)}s (${reason})`);
   } catch (err) { console.warn('dspWarmAll:', String(err && err.message || err).slice(0, 120)); }
@@ -11106,7 +11209,7 @@ async function dspWarmAll(reason) {
 }
 function dspWarmTick() {
   // 🧯 v3.125.735 — on the 512 MB plan this pre-build pushed the heap from ~130 to ~280 MB and restarted the server; lists now build on click.
-  if (process.env.DSP_WARM !== '1') return;
+  if (process.env.DSP_WARM !== '1' && !SITE_COPY) return;
   const idx = stockAgeState.index; if (!idx) return;
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), hr = ist.getUTCHours();
   if ((idx.at || 0) !== DSP_WARM.idxAt) return dspWarmAll('stock index new').then(() => { DSP_WARM.day = day; });
@@ -11228,12 +11331,17 @@ async function handleGviz(req, res, params) {
     if (GVIZ_PRIORITY_URLS.size > 300) GVIZ_PRIORITY_URLS.delete(GVIZ_PRIORITY_URLS.values().next().value);
   }
   const started = Date.now();
+  if (LIVE_TABS.length) {   // 🖥️ Mac copy: from memory, also for a Refresh (the tab's end is read again every 45 s anyway)
+    const loc = await liveTabAnswer(url, false).catch(() => null);
+    if (loc) { perfNote(params, 'HIT', Date.now() - started); return sendMaybeCompressed(req, res, 200, 'text/plain; charset=utf-8', loc.body, { 'Cache-Control': 'no-store', 'X-Cache': 'MEMORY' }); }
+  }
   let hit = cache.get(url);
   if (!hit && !fresh) {
     const wait = gvizSnapPending();
     if (wait) { let t; await Promise.race([wait, new Promise((r) => { t = setTimeout(r, 15000); })]); clearTimeout(t); hit = cache.get(url); }
   }
   markHot(url);
+  if (SITE_COPY && hit && fresh && Date.now() - hit.at < 15 * 60e3) { void refreshCache(url); perfNote(params, 'STALE', 0); return sendCached(req, res, hit, 'STALE'); }   // Mac copy: other tabs at once, the new answer comes in behind
   if (hit && !fresh) {
     if (cacheFresh(url, hit)) { perfNote(params, 'HIT', 0); return sendCached(req, res, hit, 'HIT'); }
     // ⚡ Stale-while-revalidate: expired entry turant serve karo, naya data peeche se aa jayega.
@@ -11322,6 +11430,7 @@ function perfReport() {
   return {
     version: '3.47.0', cacheEntries: cache.size, cacheEntriesMax: MAX_CACHE_ENTRIES, cacheMB: Math.round(cache.bytes / 1048576), cacheMBMax: Math.round(MAX_CACHE_BYTES / 1048576),
     cacheSeconds: cacheMs() / 1000, warmedQueries: warmed, hotQueries: hottest,
+    stalls: STALLS.slice(-40),
     slowest: queries.filter((q) => q.upstream > 0).slice(0, 25),
     queries
   };
@@ -11854,11 +11963,12 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), liveTabs: LIVE_TABS.length ? Object.fromEntries(LIVE_TABS.map((t) => [t.name, t.status()])) : undefined, gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
     requireAdmin(user);
+    if (SITE_COPY && url.searchParams.get('profile')) return sendJson(res, 200, { ok: true, profile: await cpuProfile(Math.min(60, Math.max(2, Number(url.searchParams.get('profile')) || 10))) });
     return sendJson(res, 200, { ok: true, perf: perfReport() });
   }
   // ⚡ GV ONLY AAJ — Home ka first paint isi fast endpoint se aata hai; history /api/today se alag.
@@ -14194,7 +14304,10 @@ async function handleApi(req, res, url) {
   /** Is request ka koi channel-part abhi remaining hai aur uski sheet ON hai? (sweeper / retry sirf tabhi) */
   const tagReqNeedsSheet = (req) => tagReqChannels(req).some((ch) => !(req.sheetPartsDone && req.sheetPartsDone[ch]) && tagSheetCfgFor(ch).enabled);
   // 📇 Central Agent Address Book — Address tab in the configured request spreadsheet.
-  const ADDRESS_BOOK_TAB = 'Address';
+  const syncLook = (globalThis.__syncLook ||= { n: -1, at: 0, items: null, digest: '', groups: null });
+  const SYNC_FILE = path.join(DATA_DIR, 'live-sync.json');
+  const liveSync = (globalThis.__liveSync ||= (() => { let j = {}; if (SITE_COPY) { try { j = JSON.parse(readFileSync(SYNC_FILE, 'utf8')); } catch { /* first time */ } } return { base: j.base || null, local: '', remote: j.remote || '', seen: '', at: j.at || '', next: 0, busy: false, err: '', last: null, held: '' }; })());
+  const ADDRESS_BOOK_TAB = 'Address', ADDR_COPY_FILE = path.join(DATA_DIR, 'address-book.json');
   const addressBookRuntime = (globalThis.__ffAddrRt ||= { at: 0, map: null, promise: null });   // 🧠 v3.125.251 — ye sab handleApi ke andar hai (har request par chalta) → state global, warna cache kabhi nahi bachta
   const addressBookKey = (a) => {
     const isGv = (a && a.channel === 'gv') || (a && /^(?:APS|WL|[A-Za-z]{2,5})\d/i.test(a.agentId || a.id));
@@ -14247,6 +14360,9 @@ async function handleApi(req, res, url) {
       if (now - addressBookRuntime.at >= ADDR_TTL_MS && !addressBookRuntime.promise) addressBookRefresh().catch(() => {});
       return addressBookRuntime.map;
     }
+    if (SITE_COPY && !force && !addressBookRuntime.map) {   // the Mac: the addresses of the last read at once, Google (10–60 s) behind it
+      try { const j = JSON.parse(readFileSync(ADDR_COPY_FILE, 'utf8')); if (Array.isArray(j.rows) && j.rows.length) { const m = fallbackAddressMap(); j.rows.forEach((e) => m.set(e.key, e)); addressBookRuntime.sheet = new Map(j.rows.map((e) => [e.key, e])); addressBookRuntime.map = m; addressBookRuntime.at = Number(j.at) || 0; setTimeout(() => addressBookRefresh().catch(() => {}), 5e3).unref?.(); return m; } } catch { /* first time */ }
+    }
     if (addressBookRuntime.promise) return addressBookRuntime.promise;
     const fallback = fallbackAddressMap();
     const store = sheetSyncStore();
@@ -14255,7 +14371,7 @@ async function handleApi(req, res, url) {
     const targetId = sheetIdFromLink(cfg.sheetLink) || String(cfg.spreadsheetId || '').trim() || '';
     addressBookRuntime.promise = store.call('readaddresses', { tab: ADDRESS_BOOK_TAB }) // 📇 Address hamesha storage sheet ke apne tab me (tag-request sheet alag ho tab bhi)
       .then((out) => {
-        const map = fallback;
+        const map = fallback, sheet = new Map();
         (out.rows || []).forEach((e) => {
           if (e && e.key) {
             let idFromKey = '';
@@ -14264,9 +14380,11 @@ async function handleApi(req, res, url) {
               e.channel = 'gv';
               if (e.key.startsWith('ff|')) e.key = 'gv|' + e.key.slice(3);
             }
-            map.set(String(e.key), e);
+            map.set(String(e.key), e); sheet.set(String(e.key), e);
           }
         });
+        if (sheet.size) addressBookRuntime.sheet = sheet;
+        if (SITE_COPY && sheet.size) fs.mkdir(DATA_DIR, { recursive: true }).then(() => fs.writeFile(ADDR_COPY_FILE, JSON.stringify({ at: Date.now(), rows: [...sheet.values()] }), { mode: 0o600 })).catch(() => {});
         addressBookRuntime.map = map; addressBookRuntime.at = Date.now(); return map;
       })
       .catch((err) => {
@@ -15758,6 +15876,12 @@ async function handleApi(req, res, url) {
     };
     const t1 = setTimeout(sweep, 60e3); if (t1.unref) t1.unref();
     const t2 = setInterval(sweep, 60e3); if (t2.unref) t2.unref();
+    // 📗 v3.125.982 — a waiting request that is already in the sheet (approved on the other copy of the site) → Approved here, without a second entry.
+    const t4 = setTimeout(scanSheetApprovals, 90e3); if (t4.unref) t4.unref();
+    const t5 = setInterval(scanSheetApprovals, 2 * 60e3); if (t5.unref) t5.unref();
+    // 🔁 v3.125.983 — only on the admin's own copy of the site: new requests also go to the live site.
+    if (SITE_COPY) { const t7 = setInterval(() => { syncWithLive().catch(() => {}); }, 2e3); if (t7.unref) t7.unref(); }
+    if (SITE_COPY) { const t6 = setInterval(sendRequestsToLive, 3e3); if (t6.unref) t6.unref(); pullFromLive().catch(() => {}); }
     // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
     const daily = async () => {
       try {
@@ -15776,6 +15900,266 @@ async function handleApi(req, res, url) {
       } catch (e) { console.warn('tag daily job:', String(e && e.message || e).slice(0, 100)); }
     };
     const t3 = setInterval(daily, 5 * 60e3); if (t3.unref) t3.unref();
+  }
+  /** 🔁 v3.125.985 — live → copy, without a pause: new requests, approvals, dispatches and rejections made on the live site. */
+  async function pullFromLive() {
+    if (globalThis.__copyPullOn) return;
+    globalThis.__copyPullOn = true;
+    const nap = (ms) => new Promise((ok) => { const t = setTimeout(ok, ms); if (t.unref) t.unref(); });
+    let said = '';
+    for (;;) {
+      try {
+        const store = sheetSyncStore(); if (!store) { await nap(15e3); continue; }
+        const w0 = workspaceStore(), since = String(w0.liveCursor || ''), edge = new Date((Date.parse(since) || 0) - 180e3).toISOString();
+        const seen = since ? (w0.tagRequests || []).filter((r) => r && r.liveRev && r.liveRev >= edge).map((r) => `${r.id}@${r.liveRev}`).slice(-400) : [];
+        if (liveSync.remote) seen.push(`sync@${liveSync.remote}`);
+        const out = await store.call('pullfromlive', { since, seen }, { attempts: 1, timeoutMs: 45e3 });
+        said = '';
+        if (out && out.syncDigest) liveSync.seen = out.syncDigest;
+        const n = applyFromLive((out && out.requests) || []);
+        if (n.touched) { await persist('notify').catch(() => {}); if (n.added || n.changed) console.log(`🔁 from the live site: ${n.added} new, ${n.changed} changed`); }
+        if (!n.touched) await nap(1000);
+      } catch (err) {
+        const m = String((err && err.message) || err).slice(0, 140); if (m !== said) { said = m; console.warn('🔁 live site not reached, trying again:', m); }
+        await nap(8e3);
+      }
+    }
+  }
+  function applyFromLive(rows) {
+    const w = workspaceStore(), byId = new Map((w.tagRequests || []).map((r) => [String((r && r.id) || ''), r])), fresh = [], first = !w.liveCursor;
+    let changed = 0, touched = 0, cursor = String(w.liveCursor || '');
+    for (const x of rows) {
+      const id = String((x && x.id) || ''), rev = revOf(x); if (!/^[A-Za-z0-9_:-]{1,60}$/.test(id) || !Array.isArray(x.rows) || !rev) continue;
+      if (rev > cursor) cursor = rev;
+      const mine = byId.get(id);
+      if (!mine) {
+        if (tagBackupDeletedIds.has(id)) continue;
+        const r = { ...forCopy(x), liveRev: rev, sentToLiveAt: rev }; if (Number.isInteger(r.no) && w.tagRequests.some((y) => y && y.no === r.no)) delete r.no;
+        r.stateSent = stateKey(r);
+        if (r.status === 'approved' && !sheetWritten(r)) r.sheetSyncStartedAt = new Date().toISOString();   // the live site is writing the entry now
+        byId.set(id, r); fresh.push(r); touched++; continue;
+      }
+      if (sameAsLive(mine, x)) mine.stateSent = stateKey(mine);
+      const next = mergeFromLive(mine, x); if (!next) { if (rev > String(mine.liveRev || '')) { mine.liveRev = rev; touched++; } continue; }
+      if (next.status !== mine.status || next.updatedAt !== mine.updatedAt) changed++;
+      if (next.status === 'approved' && mine.status !== 'approved' && !sheetWritten(next)) next.sheetSyncStartedAt = new Date().toISOString();
+      Object.assign(mine, next); if (!next.sheetSyncHold) delete mine.sheetSyncHold; touched++;
+      if (sameAsLive(mine, x)) mine.stateSent = stateKey(mine);
+    }
+    if (cursor !== String(w.liveCursor || '')) { w.liveCursor = cursor; touched++; }
+    if (fresh.length) {
+      storeTagRequests(fresh);
+      w.tagRequests.sort((a, b) => (Date.parse(a.at || '') || 0) - (Date.parse(b.at || '') || 0));
+      rememberAddressBook(fresh.map(addressEntryFromRequest).filter(Boolean));
+      const news = fresh.filter((r) => r.status === 'pending');
+      if (news.length && !first) {
+        const nameOf = (r) => (r.agent && (r.agent.name || r.agent.agentId)) || (r.rows[0] && r.rows[0].agentName) || '', total = news.reduce((n, r) => n + (Number(r.total) || 0), 0);
+        try { notifyTagReq(news.map(nameOf), { type: 'request', title: `🏷️ Tag request · ${news[0].byName || 'employee'}`, body: `${news.length} agent${news.length > 1 ? 's' : ''} · ${total} tags — ${news.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`, target: 'admin', routeKey: 'tagRequest', push: false,   // the phone already got it from the live site
+          meta: { requestId: news[0].id, requestIds: news.map((r) => r.id), agents: news.length, total, publicLink: true, link: '#/tagRequest?view=requests' } }); } catch { /* notification optional */ }
+      }
+    }
+    return { added: fresh.length, changed, touched };
+  }
+  /** 🔁 v3.125.983 — copy → live: each new request once; tried again until the live site has saved it. */
+  async function sendRequestsToLive() {
+    if (globalThis.__copySendBusy) return;
+    const store = sheetSyncStore(), list = store ? toSend(workspaceStore().tagRequests) : [];
+    if (!list.length) return store ? sendStatesToLive(store) : undefined;
+    globalThis.__copySendBusy = true;
+    try {
+      const out = await store.call('sendtolive', { requests: list.map(forLive) }, { attempts: 1, timeoutMs: 75e3 });
+      const ok = new Set([...((out && out.saved) || []), ...((out && out.skipped) || [])].map(String)), at = new Date().toISOString();
+      const done = (workspaceStore().tagRequests || []).filter((r) => r && ok.has(String(r.id)) && !r.sentToLiveAt);
+      done.forEach((r) => { r.sentToLiveAt = at; });
+      if (done.length) { await persist('notify'); console.log(`🔁 sent to the live site: ${done.map((r) => r.id).join(', ')}`); }
+      if (out && out.skipped && out.skipped.length) console.warn('🔁 not taken by the live site:', out.skipped.join(', '));
+    } catch (err) { console.warn('🔁 send to the live site (will retry):', String((err && err.message) || err).slice(0, 140)); } finally { globalThis.__copySendBusy = false; }
+  }
+  // ---- 🔁 v3.125.992 — users, settings, address book, notes, targets, deletes …: the same on both sites (live-sync.js) ----
+  function syncSource() {
+    const w = workspaceStore(), t = (() => { try { return tihSvc.state && tihSvc._data() && Array.isArray(tihSvc._data().rows) && tihSvc._data().rows.length ? tihSvc._data() : null; } catch { return null; } })();
+    if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {};
+    return { settings: db.settings, users: db.users, work: w, watch: db.notify.watch, resets: Array.isArray(db.resets) ? db.resets : (db.resets = []), deleted: tagBackupDeletedIds, addrSheet: addressBookRuntime.sheet || null, tih: t };
+  }
+  /** The items of this site, worked out again only after a save (or after 15 s). */
+  function syncItems(force) {
+    const n = globalThis.__syncDirty || 0;
+    if (force || !syncLook.items || syncLook.n !== n || Date.now() - syncLook.at > 15e3) { const src = syncSource(); syncLook.items = syncCollect(src); syncLook.digest = syncDigestOf(syncLook.items); syncLook.groups = syncGroupsOf(src); syncLook.n = n; syncLook.at = Date.now(); }
+    return syncLook;
+  }
+  /** list: [[key, value | undefined]] → key → check sum as written. Same follow-up work as a change made on this site. */
+  async function syncApply(list, from) {
+    const before = { ...db.settings }, was = new Map(db.users.map((u) => [u.username, { password: u.password, approved: u.approved, notifyAccess: u.notifyAccess }])), src = syncSource(), touched = new Set(), done = [], names = [];
+    for (const [k, v] of list) {
+      const t = syncWrite(src, k, v); if (!t) continue;
+      const p = JSON.parse(k);
+      if (t === 'request') {
+        const w = workspaceStore(), i = (w.tagRequests || []).findIndex((r) => r && String(r.id) === p[1]);
+        if (i >= 0) w.tagRequests.splice(i, 1);
+        tagReqMarkDeleted(p[1]); tagReqBaselineSync(); touched.add('notify'); tagBackupSchedule(2000);
+      } else touched.add(t);
+      if (p[0] === 'w' && /^tagRequestSheet/.test(p[1])) { db.settings[p[1] === 'tagRequestSheet' ? '__tagSheetBackup' : '__tagSheetBackupGv'] = JSON.parse(JSON.stringify(v)); tagCfgDurSave(); touched.add('settings'); }
+      if (p[0] === 'w' && p[1] === 'manualMobiles') { try { if (typeof resetAgentMobiles === 'function') resetAgentMobiles(); } catch { /* optional */ } }
+      if (p[0] === 'a') tagBackupSchedule(2000);
+      done.push(k); if (names.length < 12) names.push(p.filter((x) => x !== '#').slice(0, 3).join('/').slice(0, 40));
+    }
+    if (touched.has('settings')) {
+      if (before.sheetId !== db.settings.sheetId || before.gvSheetId !== db.settings.gvSheetId || JSON.stringify(before.gv || {}) !== JSON.stringify(db.settings.gv || {})) cache.clear();
+      if (liveFeedSettingsDiffer(before, db.settings)) invalidateLiveFeedCaches();
+    }
+    if (touched.has('users')) {
+      const now = new Map(db.users.map((u) => [u.username, u])); let out = false;
+      for (const [name, o] of was) {
+        const u = now.get(name), changed = !u || (o.approved && !u.approved) || o.password !== u.password;
+        if (changed) for (const [k, x] of Object.entries(db.sessions || {})) if (x && x.username === name) { delete db.sessions[k]; out = true; }
+        if (!u || !u.approved || u.notifyAccess === false) for (let i = pushSubs().length - 1; i >= 0; i--) if (pushSubs()[i].username === name) { pushSubs().splice(i, 1); touched.add('notify'); }
+      }
+      if (out) touched.add('sessions');
+    }
+    if (touched.has('tih')) { try { await tihSvc.flush(); } catch { /* saved with the next change */ } touched.delete('tih'); }
+    if (done.length) { logAudit(null, 'site_sync', { actor: from, target: `${done.length} change(s)`, note: names.join(', ').slice(0, 300) }); touched.add('notify'); }
+    const at = syncItems(true).items, out = new Map(done.map((k) => [k, (at.get(k) || {}).h || '']));   // as written, before anything else can change it during the save
+    await Promise.all([...touched].map((k) => persist(k, k === 'notify' ? { force: true } : undefined)));
+    return out;
+  }
+  /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
+  async function syncAnswer(x) {
+    if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
+    if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+    const look = syncItems(true);
+    if (x.step === 'list') return { v: 1, digest: look.digest, groups: look.groups, hashes: Object.fromEntries([...look.items].map(([k, i]) => [k, i.h])) };
+    if (x.step !== 'move') return { v: 1, digest: look.digest };
+    const same = (k, h) => ((look.items.get(k) || {}).h || '') === String(h || ''), list = [], busy = [];
+    for (const [k, v, h] of (Array.isArray(x.put) ? x.put : []).slice(0, 500)) (same(k, h) ? list.push([String(k), v]) : busy.push(k));
+    for (const [k, h] of (Array.isArray(x.del) ? x.del : []).slice(0, 500)) (same(k, h) ? list.push([String(k), undefined]) : busy.push(k));
+    const ok = list.length ? await syncApply(list, 'site-copy') : new Map();
+    const after = syncItems(true), values = {}, done = {}; let size = 0;
+    for (const [k] of list) if (ok.has(k)) done[k] = ok.get(k); else busy.push(k);
+    for (const k of (Array.isArray(x.get) ? x.get : []).slice(0, 2000)) { const i = after.items.get(String(k)); if (!i) continue; size += JSON.stringify(i.v).length; if (size > 5e6 && Object.keys(values).length) break; values[k] = [i.v, i.h]; }
+    return { v: 1, digest: after.digest, done, busy, values };
+  }
+  async function syncWithLive() {
+    const S = liveSync, store = sheetSyncStore();
+    if (!SITE_COPY || S.busy || !store || Date.now() < S.next || !db.users.length) return;
+    if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
+    const now0 = syncItems();
+    if (S.base && S.local === now0.digest && (!S.seen || S.seen === S.remote)) return;
+    S.busy = true;
+    try {
+      const call = async (x) => { const o = await store.call('sendtolive', { requests: [{ kind: 'sync', ...x }] }, { attempts: 1, timeoutMs: 75e3 }); if (!o || !o.sync) throw new Error('the live site is on an older version'); return o.sync; };
+      if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+      const far = await call({ step: 'list' }), look = syncItems(true), first = !S.base;
+      const pl = syncPlan(look.items, far.hashes || {}, S.base || {}, { first, groups: { a: look.groups.a && far.groups.a, h: look.groups.h && far.groups.h } });
+      const base = { ...pl.settled }, val = (k) => look.items.get(k).v, old = S.base || {};
+      const jobs = [...pl.push.map((k) => ['put', k]), ...pl.dropThere.map((k) => ['del', k])], sum = { sent: 0, got: 0, busy: 0 };
+      let get = [...pl.pull];
+      // What both sides are known to have. A change made while this exchange runs is not in it, so the next round finds it.
+      const here = new Map(look.items), there = new Map(Object.entries(far.hashes || {}).map(([k, h]) => [k, { h }])), know = (m, k, h) => { if (h) m.set(k, { h }); else m.delete(k); };
+      const keepOld = (k) => { if (old[k]) base[k] = old[k]; };
+      while (jobs.length || get.length) {
+        const put = [], del = []; let size = 0;
+        while (jobs.length && put.length + del.length < 200) {
+          const [what, k] = jobs[0], h = (far.hashes || {})[k] || '';
+          if (what === 'put') { const n = JSON.stringify(val(k)).length; if (size && size + n > 1.5e6) break; size += n; put.push([k, val(k), h]); } else del.push([k, h]);
+          jobs.shift();
+        }
+        const ask = get.slice(0, 1000), o = await call({ step: 'move', put, del, get: ask });
+        for (const [k] of put) if (k in (o.done || {})) { base[k] = [look.items.get(k).h, o.done[k]]; know(there, k, o.done[k]); sum.sent++; } else { keepOld(k); sum.busy++; }
+        for (const [k] of del) if (k in (o.done || {})) { delete base[k]; know(there, k, o.done[k]); sum.sent++; } else { keepOld(k); sum.busy++; }
+        const got = Object.keys(o.values || {}), left = ask.filter((k) => !(k in (o.values || {})));
+        if (got.length) {
+          const fresh = syncItems(true), ready = got.filter((k) => ((fresh.items.get(k) || {}).h || '') === ((look.items.get(k) || {}).h || ''));   // changed here meanwhile → next round
+          const lost = ready.filter((k) => pl.clash.includes(k));
+          if (lost.length) { try { const f = path.join(DATA_DIR, 'live-sync-replaced.json'); let a = []; try { a = JSON.parse(readFileSync(f, 'utf8')); } catch { /* new */ } a.push({ at: new Date().toISOString(), items: lost.map((k) => [k, val(k)]) }); writeFileSync(f, JSON.stringify(a.slice(-40)), { mode: 0o600 }); } catch { /* note only */ } }
+          const ok = await syncApply(ready.map((k) => [k, o.values[k][0]]), 'live-site'), now = (k) => (ok.has(k) ? ok.get(k) : (syncItems().items.get(k) || {}).h || '');
+          for (const k of got) { know(there, k, o.values[k][1]); if (ready.includes(k)) know(here, k, now(k)); }
+          for (const k of got) if (ok.has(k)) { base[k] = [now(k), o.values[k][1]]; sum.got++; } else { keepOld(k); if (ready.includes(k)) base[k] = [now(k), o.values[k][1]]; sum.busy++; }
+        }
+        get = got.length ? [...left, ...get.slice(1000)] : get.slice(1000);
+      }
+      if (pl.dropHere.length) { const ok = await syncApply(pl.dropHere.map((k) => [k, undefined]), 'live-site'); for (const k of pl.dropHere) if (ok.has(k)) { know(here, k, ''); sum.got++; } else { const m = (syncItems().items.get(k) || {}).h || ''; if (m) base[k] = [m, '']; } }
+      Object.assign(S, { base, remote: syncDigestOf(there), seen: '', local: syncDigestOf(here), at: new Date().toISOString(), err: '', next: Date.now() + (sum.busy ? 5e3 : 0) });
+      if (sum.busy) S.local = '';
+      if (sum.sent || sum.got) { S.last = { at: S.at, ...sum }; console.log(`🔁 live ↔ Mac: ${sum.sent} sent, ${sum.got} received${sum.busy ? `, ${sum.busy} again` : ''}${pl.clash.length ? `, ${pl.clash.length} changed on both (live kept)` : ''}`); }
+      const held = pl.held.join(', ');
+      if (held && held !== S.held) recordNotification({ type: 'alert', title: '🔁 Live ↔ Mac: a large delete was not copied', body: `Many entries are missing on one site (${held}). Nothing was deleted on the other. Please check.`, target: 'admin', push: false, meta: { link: '#/settings' } });
+      S.held = held;
+      await fs.mkdir(DATA_DIR, { recursive: true });
+      await fs.writeFile(`${SYNC_FILE}.tmp`, JSON.stringify({ base: S.base, remote: S.remote, at: S.at }), { mode: 0o600 }); await fs.rename(`${SYNC_FILE}.tmp`, SYNC_FILE);
+    } catch (err) { const m = String((err && err.message) || err).slice(0, 160); if (m !== S.err) console.warn('🔁 live ↔ Mac (will retry):', m); S.err = m; S.next = Date.now() + (/older version/.test(m) ? 60e3 : 10e3); } finally { S.busy = false; }
+  }
+  /** 🔁 v3.125.991 — copy → live: dispatched / rejected here is dispatched / rejected there. Sent again until the live site has answered. */
+  async function sendStatesToLive(store) {
+    if (Date.now() < (globalThis.__copyStateNext || 0)) return;
+    const list = statesToSend(workspaceStore().tagRequests); if (!list.length) return;
+    globalThis.__copySendBusy = true;
+    const keys = new Map(list.map((r) => [String(r.id), stateKey(r)]));
+    try {
+      const out = await store.call('sendtolive', { requests: list.map(stateFor) }, { attempts: 1, timeoutMs: 75e3 }), states = (out && out.states) || {};
+      const said = { applied: [], kept: [] }; let n = 0;
+      for (const r of workspaceStore().tagRequests || []) {
+        const got = r && states[String(r.id)]; if (!got || !keys.has(String(r.id))) continue;
+        r.stateSent = keys.get(String(r.id)); n++; if (said[got]) said[got].push(r.no || r.id);
+      }
+      if (n) await persist('notify');
+      if (said.applied.length) console.log(`🔁 status sent to the live site: ${said.applied.join(', ')}`);
+      if (said.kept.length) recordNotification({ type: 'alert', title: `🔁 ${said.kept.length} tag request(s) differ on the live site`, body: `No. ${said.kept.slice(0, 10).join(', ')} — changed on the live site later, so its status stays there. Please check.`, target: 'admin', routeKey: 'tagRequest', push: false, meta: { link: '#/tagRequest?view=requests' } });
+      if (n < list.length) globalThis.__copyStateNext = Date.now() + 60e3;   // the live site is still on the older version
+    } catch (err) { globalThis.__copyStateNext = Date.now() + 10e3; console.warn('🔁 status to the live site (will retry):', String((err && err.message) || err).slice(0, 140)); } finally { globalThis.__copySendBusy = false; }
+  }
+  /** 📗 v3.125.982 — reads the sheet (never writes) and approves the waiting requests whose entry is already there. */
+  async function scanSheetApprovals() {
+    if (globalThis.__tagSheetScanBusy) return 0;
+    globalThis.__tagSheetScanBusy = true;
+    try {
+      const store = sheetSyncStore();
+      const waiting = () => (workspaceStore().tagRequests || []).filter((r) => canScan(r) && Date.now() - (Date.parse(r.at || '') || 0) < 45 * 864e5);
+      if (!store || !tagSheetAnyEnabled() || !waiting().length) return 0;
+      const main = tagSheetConfig(), gvSep = !!tagSheetConfigGv().separate;
+      const fallback = sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+      const tabs = {};
+      const load = async (ch) => {
+        if (ch === 'bio' || ch === 'mat') {
+          const cfg = tagItemCfg(ch), targetId = cfg.spreadsheetId || fallback;
+          const t = await store.call('readtab', { spreadsheetId: targetId, tab: cfg.tab, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 });
+          const vals = (t && t.values) || [], hdr = (vals[0] || []).map((h) => String(h || '').trim().toLowerCase());
+          const at = (n) => hdr.indexOf(n), ci = at('request id');
+          return { tab: cfg.tab, targetId, rows: ci < 0 ? [] : vals.slice(1).map((v) => ({ key: `${String((v && v[ci]) || '').trim()}|${ch}|1`, date: v[at('date')], agentId: v[at('agent id')], agent: v[at('agent')] })) };
+        }
+        const cfg = ch === 'gv' && gvSep ? tagSheetConfigGv() : main;
+        const targetId = sheetIdFromLink(cfg.sheetLink) || String(cfg.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+        const tab = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests', opt = { ...(targetId ? { spreadsheetId: targetId } : {}), tab };
+        const head = await store.call('readtab', { ...opt, maxRows: 1, maxCols: 200 }, { timeoutMs: 45e3, attempts: 2 });
+        const kc = (((head && head.values) || [])[0] || []).findIndex((v) => String(v || '').trim() === 'Entry Key');
+        const cols = tagSheetMapped(cfg) || (cfg.columns || []).filter((c) => TAG_SHEET_FIELDS[c]).map((field, idx) => ({ field, idx }));
+        const idx = (f) => { const c = cols.find((x) => x.field === f); return c ? c.idx : -1; };
+        const want = [['key', kc], ['date', idx('date')], ['agentId', idx('agentId')], ['agent', idx('agent')], ['cls', idx('cls')], ['qty', idx('approved')]].filter((x) => x[1] >= 0);
+        if (kc < 0 || idx('date') < 0) return { tab, targetId, rows: [] };
+        const got = await store.call('readrange', { ...opt, startRow: 2, columns: want.map((x) => itemColLetter(x[1])) }, { timeoutMs: 60e3, attempts: 2 });
+        return { tab, targetId, rows: ((got && got.rows) || []).filter((v) => v && v[0]).map((v) => Object.fromEntries(want.map((x, i) => [x[0], v[i]]))) };
+      };
+      const need = new Set(waiting().flatMap((r) => tagReqChannels(r).filter((c) => tagSheetCfgFor(c).enabled)));
+      for (const ch of need) tabs[ch] = await load(ch);
+      const done = [], now = new Date().toISOString();
+      for (const r of waiting()) {   // looked up again: the admin may have changed a request while Google was answering
+        const chs = tagReqChannels(r).filter((c) => tagSheetCfgFor(c).enabled);
+        const hits = chs.map((c) => tabs[c] && sheetMatch(r, c, tabs[c].rows));
+        if (!chs.length || hits.some((h) => !h)) continue;   // every part must be in its tab
+        chs.forEach((c, i) => { if (c === 'ff' || c === 'gv') r.rows = withSheetQty(r.rows, hits[i]); });
+        r.total = (r.rows || []).reduce((n, x) => n + (Number(x.approved) || 0), 0);
+        const first = tabs[chs[0]], info = { at: now, event: 'sheet-scan', added: 0, already: true, fast: true, tab: first.tab, targetId: first.targetId, channel: chs[0] };
+        r.sheetPartsDone = Object.fromEntries(chs.map((c) => [c, true]));
+        r.sheetSync = info; r.sheetApprovalSync = { ...info, event: 'approved' }; delete r.sheetSyncHold;   // set before the status: no path can write it again
+        r.status = 'approved'; r.updatedAt = now; r.approvedAt = now; r.updatedBy = 'google-sheet';
+        done.push(r);
+      }
+      if (!done.length) return 0;
+      await persist('notify');
+      console.log(`📗 tag sheet scan: ${done.length} waiting request(s) already in the sheet → approved without a new entry (${done.map((r) => r.id).join(', ')})`);
+      logAudit(null, 'tag_request_sheet_scan', { actor: 'google-sheet', target: 'approved', note: `Already in the Google Sheet: ${done.map((r) => r.id).join(', ')}`.slice(0, 300) });
+      done.forEach((r) => { notifyEmployeeTagPush(r); });
+      return done.length;
+    } catch (err) { console.warn('tag sheet scan:', String((err && err.message) || err).slice(0, 140)); return 0; } finally { globalThis.__tagSheetScanBusy = false; }
   }
   /** Aaj (IST) ki Tag Request summary — FASTag / Biometric / Material. */
   function tagDailySummary() {
@@ -15886,6 +16270,12 @@ async function handleApi(req, res, url) {
       for (const r of (workspaceStore().tagRequests || [])) if (r && r.status === 'pending' && (user.role === 'admin' || r.by === user.username)) out.tagRequest++;
     }
     return sendJson(res, 200, out, { 'Cache-Control': 'no-store' });
+  }
+  // ⚡ v3.125.985 — tiny answer for the open inbox: load the list only when something changed.
+  if (p === '/api/tag-requests/rev' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
+    return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
   }
   if (p === '/api/tag-requests' && method === 'GET') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
@@ -16009,6 +16399,11 @@ async function handleApi(req, res, url) {
     let ok = false;
     await Promise.race([persist('notify').then(() => { ok = true; }).catch(() => {}), new Promise((r) => { const t = setTimeout(r, maxMs); if (t.unref) t.unref(); })]);
     return ok;
+  }
+  // 🔁 v3.125.992 — how the exchange with the live site stands (Mac copy)
+  if (p === '/api/live-sync' && method === 'GET') {
+    requireAdmin(user); const i = syncItems();
+    return sendJson(res, 200, { ok: true, copy: SITE_COPY, at: liveSync.at, last: liveSync.last, error: liveSync.err, held: liveSync.held, inSync: !SITE_COPY || (!!liveSync.base && !liveSync.err && liveSync.local === i.digest && (!liveSync.seen || liveSync.seen === liveSync.remote)), items: i.items.size, digest: i.digest, groups: i.groups, differ: Object.entries(liveSync.base || {}).filter(([, b]) => b[0] !== b[1]).map(([k]) => k).slice(0, 50), ...(url.searchParams.get('keys') === '1' ? { keys: Object.fromEntries([...i.items].map(([k, x]) => [k, x.h])) } : {}) });
   }
   // ⚡ Bulk status: ek call me kai requests, ek hi storage save (pehle har request ka alag save → 20 requests ≈ 1 minute).
   if (p === '/api/tag-requests/bulk-status' && method === 'POST') {
@@ -17145,6 +17540,76 @@ async function handleApi(req, res, url) {
     if (arr.length > 500) arr.splice(0, arr.length - 500);
     await persist('notify');
     return sendJson(res, 200, { ok: true, requests: rec.ids.length });
+  }
+  // 🔁 v3.125.985 — the admin's own copy asks what changed here. Signed, read-only; waits up to 20 s so that a new request is there at once.
+  if (p === PULL_PATH && method === 'POST') {
+    if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`pull:${clientIp(req)}`, 2400, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    const body = await readSignedCopy(req);
+    const mark = (Array.isArray(body.seen) ? body.seen : []).map(String).find((x) => x.startsWith('sync@')) || '';
+    const end = Date.now() + ((globalThis.__copyWaiting || 0) >= 3 || body.wait === false ? 0 : 20e3);
+    let gone = false; res.on('close', () => { gone = true; });
+    globalThis.__copyWaiting = (globalThis.__copyWaiting || 0) + 1;
+    let got;
+    try {
+      for (;;) {
+        got = changesFor(workspaceStore().tagRequests, body.since, body.seen);
+        if (mark && mark !== `sync@${syncItems().digest}`) break;
+        if (got.rows.length || gone || globalThis.__stopping || Date.now() >= end) break;
+        await new Promise((ok) => setTimeout(ok, 700));
+      }
+    } finally { globalThis.__copyWaiting -= 1; }
+    if (gone) return;
+    return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more, ...(mark ? { syncDigest: syncItems().digest } : {}) });
+  }
+  // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests.
+  // 🔁 v3.125.991 — also { kind: 'state' }: dispatched / rejected on the copy. A later change made here by hand stays.
+  if (p === COPY_PATH && method === 'POST') {
+    if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`copy:${clientIp(req)}`, 2400, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    const body = await readSignedCopy(req);
+    const wantSync = (Array.isArray(body.requests) ? body.requests : []).find((x) => x && x.kind === 'sync');
+    if (wantSync) return sendJson(res, 200, { ok: true, saved: [], skipped: [], sync: await syncAnswer(wantSync) });
+    const saved = [], skipped = [], fresh = [], now = new Date().toISOString();
+    const have = new Set((workspaceStore().tagRequests || []).map((r) => String((r && r.id) || '')));
+    const states = {}, moved = [];
+    for (const x of (Array.isArray(body.requests) ? body.requests : []).slice(0, 20)) {
+      const id = String((x && x.id) || ''), t = Date.parse((x && x.at) || '');
+      if (x && x.kind === 'state') {
+        const mine = id && !tagBackupDeletedIds.has(id) ? (workspaceStore().tagRequests || []).find((r) => r && String(r.id) === id) : null;
+        if (!mine) { if (id) states[id.slice(0, 60)] = 'missing'; continue; }
+        const m = mergeState(mine, x); states[id] = m.result;
+        if (m.next) { const was = mine.status; Object.assign(mine, m.next); if (!m.next.sheetSyncHold) delete mine.sheetSyncHold; moved.push(`${id} ${was}→${mine.status}`); }   // the sheet rows are updated by the copy, not again from here
+        continue;
+      }
+      if (have.has(id) || tagBackupDeletedIds.has(id)) { saved.push(id); continue; }   // already here, or deleted here on purpose
+      if (!isCopyId(id) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
+      const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = normItemName(x.itemName);
+      const agent = x.agent && typeof x.agent === 'object' ? tagRequestAgent(x.agent) : null, emp = x.employee && typeof x.employee === 'object' ? x.employee : {};
+      if ((!rows.length && itemName === 'FASTag') || (!agent && !rows.length)) { skipped.push(id); continue; }
+      const employee = {}; for (const [k, n] of [['name', 80], ['mobile', 16], ['office', 80], ['address', 300], ['pincode', 6], ['city', 60]]) if (emp[k]) employee[k] = shortText(emp[k], n);
+      const r = { id, at: new Date(t).toISOString(), batch: shortText(x.batch, 60), by: shortText(x.by, 80) || 'public:employee', byName: shortText(x.byName, 80), employee, employeeToken: /^[A-Za-z0-9_-]{8,120}$/.test(String(x.employeeToken || '')) ? String(x.employeeToken) : '',
+        ...(agent ? { agent } : {}), itemName, source: x.source === 'public-link' ? 'public-link' : 'site-copy', fromCopy: true, status: 'pending', note: shortText(x.note, 300), adminNote: '',
+        rows, total: rows.reduce((n, y) => n + y.approved, 0), ...(Array.isArray(x.tls) ? { tls: tagRequestTls(x.tls) } : {}), ...(x.metrics ? { metrics: tagRequestMetrics(x.metrics) } : {}), updatedAt: now, updatedBy: 'site-copy' };
+      for (const [k, n] of [['courier', 40], ['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (u[k]) r[k] = shortText(u[k], n);
+      for (const k of ['firstBarcode', 'lastBarcode']) if (x[k]) { const v = tagBarcode(x[k]); if (v) r[k] = v; }
+      for (const k of ['bioQty', 'matQty']) if (u[k]) r[k] = tagItemQty(u[k]);
+      for (const k of ['bioUnits', 'matUnits']) if (Array.isArray(u[k]) && u[k].length) r[k] = u[k];
+      have.add(id); fresh.push(r); saved.push(id);
+    }
+    if (fresh.length) {
+      storeTagRequests(fresh);
+      rememberAddressBook(fresh.map(addressEntryFromRequest).filter(Boolean));   // the copy has already written the address sheet
+      try {
+        const nameOf = (r) => (r.agent && (r.agent.name || r.agent.agentId)) || (r.rows[0] && r.rows[0].agentName) || '', total = fresh.reduce((n, r) => n + r.total, 0);
+        notifyTagReq(fresh.map(nameOf), { type: 'request', title: `🏷️ Tag request · ${fresh[0].byName || 'employee'}`, body: `${fresh.length} agent${fresh.length > 1 ? 's' : ''} · ${total} tags — ${fresh.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`,
+          target: 'admin', routeKey: 'tagRequest', meta: { requestId: fresh[0].id, requestIds: fresh.map((r) => r.id), agents: fresh.length, total, publicLink: true, link: '#/tagRequest?view=requests' } });
+      } catch { /* notification optional */ }
+      logAudit(null, 'tag_request_from_copy', { actor: 'site-copy', target: fresh.map((r) => r.id).join(',').slice(0, 120), note: `${fresh.length} request(s)` });
+    }
+    if (moved.length) logAudit(null, 'tag_request_state_from_copy', { actor: 'site-copy', target: `${moved.length} request(s)`, note: moved.join(', ').slice(0, 300) });
+    if (saved.length || moved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
+    return sendJson(res, 200, { ok: true, saved, skipped, states });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
@@ -22979,6 +23444,7 @@ async function start() {
       setInterval(() => { fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
+    liveTabsStart();
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
@@ -22999,7 +23465,9 @@ async function start() {
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { bgQ('gvizSnapSave', () => gvizSnapSave().catch(() => {})); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
-    setInterval(() => { bgQ('cacheSaveDisk', () => cacheSaveDisk().catch(() => {})); }, 10 * 60e3).unref();
+    setInterval(() => { bgQ('cacheSaveDisk', () => cacheSaveDisk().catch(() => {})); }, (SITE_COPY ? 3 : 10) * 60e3).unref();
+    // 🖥️ the copy is off at night: what the live site rebuilds at 1–3 am is rebuilt here once a day, behind the open pages
+    if (SITE_COPY) { let day = ''; const daily = () => { if (day === istTodayKey()) return; day = istTodayKey(); bgQ('copyDaily', async () => { await ledgerAggregate(true).catch(() => {}); await ledgerPackNightly().catch(() => {}); }); }; setTimeout(daily, 3 * 60e3).unref?.(); setInterval(daily, 30 * 60e3).unref?.(); }
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
     bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
@@ -23032,13 +23500,13 @@ async function start() {
     setTimeout(() => { tagNeedsEnsure().catch(() => {}); }, 15e3).unref?.();
     { let tn = 0; const tnT = setInterval(() => { if (tagNeedsSnap || ++tn > 12) return clearInterval(tnT); tagNeedsEnsure().catch(() => {}); }, 30e3); tnT.unref?.(); }
     setInterval(() => { if (tagNeedsSnap && !tagNeedsInfo.saved) tagNeedsSave().catch(() => {}); }, 10 * 60e3).unref?.();   // Tag Needs list back from the durable store after a restart
-    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (!ok && !ledgerState.index && (hr < 8 || hr >= 22)) return ledgerPackNightly(); }).catch(() => {}));   // ⚡ v3.125.754 — no snapshot in the daytime → the ledger builds itself only when a page needs it (no heavy rebuild after every restart)   // snapshot na ho to ek baar abhi bana lo
+    bootQ(40e3, 'ledgerPack', () => ledgerPackLoad().then((ok) => { const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); if (!ok && !ledgerState.index && (SITE_COPY || hr < 8 || hr >= 22)) return ledgerPackNightly(); }).catch(() => {}));   // ⚡ v3.125.754 — no snapshot in the daytime → the ledger builds itself only when a page needs it (no heavy rebuild after every restart)   // snapshot na ho to ek baar abhi bana lo
     bootQ(45e3, 'profilePack', () => profilePackLoad().then((ok) => { if (!ok) return profilePackWarm(); return profilePackNightly(); }).catch(() => {}));   // 🧑‍💼 snapshot sheet se; na ho to ek baar bana lo
     setInterval(() => { bgQ('profilePackNightly', () => profilePackNightly()); }, 10 * 60e3).unref();   // 🌙 roz IST 02:45 ke baad ek baar   // 🔥 presave: boot ke 30 sec baad hot queries ek-ek karke
     setInterval(() => { bgQ('hotSave', () => hotSaveMaybe(false)); }, 30 * 60e3).unref();
     setTimeout(() => { hotSaveMaybe(false); }, 12 * 60e3).unref?.();
     // 🗓️ v3.125.101 — daily sheets (EIR / StockDataa / Tag Assignment) me naya data aaya? har 10 min check
-    setTimeout(() => checkDailyVersions('boot').catch(() => {}), 40e3).unref?.();
+    setTimeout(() => checkDailyVersions('boot').catch(() => {}), SITE_COPY ? 4e3 : 40e3).unref?.();
     bootQ(180e3, 'ledgerDirect', () => { try { if (ledgerSources().length) return ledgerDirect(['608116-039-0000001']).catch(() => {}); } catch { /* optional */ } });   // ⚡ v425 — dispatch ledger ka pehla (cold) query boot par hi
     {   // 🔥 v3.125.543 — bhaari pages (Tag In Hand / Multiple Customer ID / New IDs / GV API / Today) deploy ke baadalready warm — ek-ek karke (free plan CPU na dabe)
       let warmBusy = false;
@@ -23060,6 +23528,10 @@ async function start() {
       bootQ(50e3, 'warmHeavy', () => warmHeavy('boot'));
       setInterval(() => { bgQ('warmHeavy', () => warmHeavy('tick')); }, 25 * 60e3).unref();
     }
+    {   // 🔁 v3.125.986 — the tag request jobs (sheet sweep, sheet scan, live ↔ Mac) start with the server, not with the first visitor of the form
+      let n = 0; const wake = () => { if (globalThis.__tagSheetSweepOn || ++n > 20) return; fetch(`http://127.0.0.1:${FRONT_ON ? INNER_PORT : PORT}/api/public/tag-request`, { signal: AbortSignal.timeout(30e3) }).then((r) => r.arrayBuffer()).catch(() => {}).finally(() => { if (!globalThis.__tagSheetSweepOn) setTimeout(wake, 5e3).unref?.(); }); };
+      setTimeout(wake, SITE_COPY ? 1e3 : 20e3).unref?.();
+    }
     {   // 📍 v3.125.536 — Agents Address: boot par garam, har 20 min tazaa, roz IST 02:20 ke baad Sheet se force refresh
       let addrNightDay = '';
       const addrWarm = (force) => fetch(`http://127.0.0.1:${FRONT_ON ? INNER_PORT : PORT}/api/addr-warm?t=${profilePack.token}${force ? '&force=1' : ''}`, { signal: AbortSignal.timeout(120e3) }).then((r) => r.ok).catch(() => false);
@@ -23077,10 +23549,10 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
-    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if ((process.uptime() < 480 && !SITE_COPY) || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
@@ -23156,12 +23628,14 @@ bootPromise.catch((err) => {
 });
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
+    globalThis.__stopping = true;   // a waiting copy gets its answer now, so the stop is not held up
     // Personal-link activity feed: write the pending tail before the process goes away (deploys).
     // v3.125.104 — notify sirf tab likho jab sach me kuch remaining ho (har deploy par likhne se naya instance beech ka adhura record padh leta tha)
     try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {
       await Promise.allSettled([...writeQueue.values()]);
+      if (SITE_COPY) { try { await Promise.race([Promise.all([cacheSaveDisk(), ...LIVE_TABS.map((t) => t.save())]).catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]); } catch { /* best effort */ } }
       // v3.125.653 — deploy se pehle warm Google cache ka snapshot save: naya instance turant warm start kare (pehle har push ke baad 30-60 s cold)
       try { await Promise.race([gvizSnapSave().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]); } catch { /* best effort */ }
       // v3.125.211 — deploy par pending Sheet save (settings / notify) beech me na mare: drain poora hone tak ruko (max ~22s).

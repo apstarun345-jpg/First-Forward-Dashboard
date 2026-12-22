@@ -26,12 +26,16 @@
   function add() {
     q = false;
     try {
+      // v3.125.993 — first read all boxes, then write: reading a style after each insert made the browser work out the whole page per box (1.9 s on Home).
+      const todo = [];
       document.querySelectorAll(SEL).forEach((k, i) => {
         if (k.__shine || k.querySelector(':scope > .kpi-shine')) { k.__shine = 1; return; }
-        k.__shine = 1;
+        k.__shine = 1; todo.push([k, i, getComputedStyle(k).position === 'static']);
+      });
+      todo.forEach(([k, i, fixed]) => {
         const s = document.createElement('i'); s.className = 'kpi-shine'; s.setAttribute('aria-hidden', 'true');
         s.style.animationDelay = `${(i % 6) * 0.7}s`;
-        if (getComputedStyle(k).position === 'static') k.style.position = 'relative';
+        if (fixed) k.style.position = 'relative';
         k.appendChild(s);
       });
     } catch { /* cosmetic */ }

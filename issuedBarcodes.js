@@ -16,24 +16,53 @@ import zlib from 'node:zlib';
 export const digits = (v) => String(v == null ? '' : v).replace(/\D/g, '');
 const MAX_RESOLVED = 250000, MAX_PENDING = 20000, PENDING_DAYS = 10;
 
-export function createIssuedStore({ dir, now = () => Date.now() }) {
+export function createIssuedStore({ dir, now = () => Date.now(), saveMs = 3000 }) {
   const file = path.join(dir, 'issued-barcodes.json.gz');
   const prevFile = path.join(dir, 'stock-barcodes-prev.json.gz');
   let st = { resolved: {}, pending: {}, lastRun: 0, lastRunDay: '', lastStats: null, snapAt: 0 };
-  let dirty = false, timer = null;
+  let dirty = false, timer = null, count = 0;
   const readGz = (f) => { try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString('utf8')); } catch { return null; } };
   const writeGz = (f, obj) => { fs.mkdirSync(dir, { recursive: true }); const tmp = `${f}.tmp`; fs.writeFileSync(tmp, zlib.gzipSync(Buffer.from(JSON.stringify(obj)))); fs.renameSync(tmp, f); };
-  const load = () => { const j = readGz(file); if (j && typeof j === 'object') st = { ...st, ...j, resolved: j.resolved || {}, pending: j.pending || {} }; return st; };
-  const save = () => { try { writeGz(file, st); dirty = false; } catch { /* disk optional */ } };
-  const saveSoon = () => { dirty = true; if (timer) return; timer = setTimeout(() => { timer = null; if (dirty) save(); }, 3000); if (timer.unref) timer.unref(); };
+  const load = () => { const j = readGz(file); if (j && typeof j === 'object') st = { ...st, ...j, resolved: j.resolved || {}, pending: j.pending || {} }; count = Object.keys(st.resolved).length; return st; };
+  const save = () => { seq++; try { writeGz(file, st); dirty = false; } catch { /* disk optional */ } };
+  // v3.125.990 — the background save works in slices and zips off the main thread: the full register in one go held every page for 1–2 s, every 3 s
+  //    while dispatch lists were being built. save() / flush() (shutdown) stay immediate.
+  let saving = null, seq = 0;
+  const saveSliced = async () => {
+    const my = ++seq; dirty = false;
+    try {
+      const { resolved, pending, ...meta } = st, parts = [];
+      const part = async (obj) => {
+        const keys = Object.keys(obj); let first = true;
+        for (let i = 0; i < keys.length; i += 2000) {
+          const t = keys.slice(i, i + 2000).filter((k) => obj[k]).map((k) => `${JSON.stringify(k)}:${JSON.stringify(obj[k])}`).join(',');
+          if (t) { parts.push(Buffer.from((first ? '' : ',') + t)); first = false; }
+          await new Promise((ok) => setImmediate(ok));
+        }
+      };
+      const head = JSON.stringify(meta);
+      parts.push(Buffer.from(`${head === '{}' ? '{' : `${head.slice(0, -1)},`}"resolved":{`)); await part(resolved);
+      parts.push(Buffer.from('},"pending":{')); await part(pending); parts.push(Buffer.from('}}'));
+      const gz = await new Promise((ok, no) => zlib.gzip(Buffer.concat(parts), { level: 1 }, (e, b) => (e ? no(e) : ok(b))));
+      if (my !== seq) return;   // a full save finished in the meantime
+      await fs.promises.mkdir(dir, { recursive: true });
+      const tmp = `${file}.${my}.tmp`; await fs.promises.writeFile(tmp, gz);
+      if (my !== seq) { await fs.promises.unlink(tmp).catch(() => {}); return; }
+      fs.renameSync(tmp, file);
+    } catch { dirty = true; /* disk optional */ }
+  };
+  const saveSoon = () => { dirty = true; if (timer || saving) return; timer = setTimeout(() => { timer = null; if (!dirty) return; saving = saveSliced().finally(() => { saving = null; if (dirty) saveSoon(); }); }, saveMs); if (timer.unref) timer.unref(); };
 
   /** rec: { t tagId, c cls, v vrn, d 'YYYY-MM-DD', tm 'h:mm:ss AM', a agent, ai agentId, tl, s 'gv'|'eir' } */
   const setResolved = (bc, rec) => {
     const k = digits(bc); if (!k) return;
+    if (!st.resolved[k]) count++;
     st.resolved[k] = { ...rec, at: now() };
     delete st.pending[k];
-    const keys = Object.keys(st.resolved);
-    if (keys.length > MAX_RESOLVED) keys.sort((a, b) => (st.resolved[a].at || 0) - (st.resolved[b].at || 0)).slice(0, keys.length - MAX_RESOLVED).forEach((x) => { delete st.resolved[x]; });
+    if (count > MAX_RESOLVED) {   // counted, not listed again for every barcode; the oldest 1% go together
+      const keys = Object.keys(st.resolved); count = keys.length;
+      keys.sort((a, b) => (st.resolved[a].at || 0) - (st.resolved[b].at || 0)).slice(0, Math.max(0, count - Math.floor(MAX_RESOLVED * 0.99))).forEach((x) => { delete st.resolved[x]; count--; });
+    }
     saveSoon();
   };
   const get = (bc) => st.resolved[digits(bc)] || null;
@@ -56,7 +85,7 @@ export function createIssuedStore({ dir, now = () => Date.now() }) {
     load, save, get, getPending, codes: () => Object.keys(st.resolved), setResolved, addPending, dropOldPending, loadPrev, savePrev,
     meta: (patch) => { if (patch) { Object.assign(st, patch); saveSoon(); } return { lastRun: st.lastRun, lastRunDay: st.lastRunDay, lastStats: st.lastStats, resolved: Object.keys(st.resolved).length, pending: Object.keys(st.pending).length, snapAt: st.snapAt }; },
     pendingList: () => Object.entries(st.pending).map(([bc, p]) => ({ bc, ...p })),
-    flush: () => { if (timer) { clearTimeout(timer); timer = null; } if (dirty) save(); }
+    flush: () => { if (timer) { clearTimeout(timer); timer = null; } if (dirty || saving) save(); }
   };
 }
 

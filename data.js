@@ -10,7 +10,7 @@ window.FF = window.FF || {};
   const cache = new Map(); // key → { t, promise }
   /** ⚡ v3.125.50 — persistent sheet snapshot (IndexedDB, per user). Har query ka aakhri accha result. */
   const PSNAP = {
-    MAX_AGE_MS: 36 * 3600e3, MAX_ROWS: 90000, outstanding: 0, served: 0, timer: null,
+    MAX_AGE_MS: 36 * 3600e3, MAX_ROWS: 90000, outstanding: 0, served: 0, same: 0, timer: null,
     user() { try { return (FF.auth && FF.auth.user && FF.auth.user.username) || ''; } catch { return ''; } },
     // Settings (column letters) aane ke baad hi — warna default columns wala galat result save / serve hota.
     key(k) { const u = PSNAP.user(); return u && FF.config && FF.config._applied && typeof indexedDB !== 'undefined' ? `${u}|${k}` : ''; },
@@ -40,7 +40,7 @@ window.FF = window.FF || {};
       try {
         if (!table || !Array.isArray(table.rows) || table.rows.length > PSNAP.MAX_ROWS) return;
         const db = await PSNAP.open(); if (!db) return;
-        const plain = { cols: table.cols, rows: table.rows, source: table.source, sheet: table.sheet };
+        const plain = { cols: table.cols, rows: table.rows, source: table.source, sheet: table.sheet, tsig: table.tsig };
         db.transaction('q', 'readwrite').objectStore('q').put({ t: Date.now(), table: plain }, k);
       } catch { /* quota / private mode — ignore */ }
     },
@@ -61,12 +61,14 @@ window.FF = window.FF || {};
       } catch { return null; }
     },
     track(p) {
-      PSNAP.outstanding++; PSNAP.served++;
-      p.catch(() => {}).finally(() => {
+      PSNAP.outstanding++;
+      p.then((same) => { if (same !== true) PSNAP.served++; else PSNAP.same++; }, () => { PSNAP.served++; }).finally(() => {
         PSNAP.outstanding--;
         clearTimeout(PSNAP.timer);
         PSNAP.timer = setTimeout(() => {
-          if (PSNAP.outstanding > 0 || !PSNAP.served) return;
+          if (PSNAP.outstanding > 0) return;
+          if (!PSNAP.served) { if (PSNAP.same) { PSNAP.same = 0; try { window.dispatchEvent(new CustomEvent('ff:data-same')); } catch { /* ignore */ } } return; }
+          PSNAP.same = 0;
           PSNAP.served = 0;
           try { window.dispatchEvent(new CustomEvent('ff:data-fresh')); } catch { /* ignore */ }
         }, 900);
@@ -100,7 +102,7 @@ window.FF = window.FF || {};
       try {
         const bin = Uint8Array.from(atob(it.gz), (c) => c.charCodeAt(0));
         const text = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-        const tb = parseGviz(text); tb.source = 'bundle'; tb.stale = true; tb.snapAt = it.at;
+        const tb = parseGviz(text); tb.tsig = textSig(text); tb.source = 'bundle'; tb.stale = true; tb.snapAt = it.at;
         return tb;
       } catch { return null; }
     }
@@ -174,6 +176,12 @@ window.FF = window.FF || {};
     return body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
   }
 
+  /** v3.125.993 — short check sum of an answer: the same answer again must not draw the whole page a second time. */
+  function textSig(text) {
+    let a = 5381, b = 52711; const n = text.length;
+    for (let i = 0; i < n; i++) { const c = text.charCodeAt(i); a = (Math.imul(a, 33) ^ c) | 0; b = (Math.imul(b, 31) + c) | 0; }
+    return `${n}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
+  }
   function parseGviz(text) {
     if (rateLimitPage(text)) throw new RateLimitError(rateLimitMessage(0), 0, 'html');
     const start = text.indexOf('{');
@@ -376,7 +384,7 @@ window.FF = window.FF || {};
               ? Math.max(1000, Number(o.directTimeoutMs || 12000))
               : o.timeoutMs;
             const { text, source } = await fetchText(url, attemptTimeout);
-            const table = parseGviz(text);
+            const table = parseGviz(text); table.tsig = textSig(text);
             table.source = source;
             table.sheet = sheetName;
             lastLoadAt = Date.now();
@@ -403,7 +411,7 @@ window.FF = window.FF || {};
           if (retryUrl) {
             try {
               const { text, source } = await fetchText(retryUrl, o.timeoutMs);
-              const table = parseGviz(text);
+              const table = parseGviz(text); table.tsig = textSig(text);
               table.source = source; table.sheet = sheetName;
               lastLoadAt = Date.now(); lastSource = source;
               try { window.dispatchEvent(new CustomEvent('ff:data-loaded', { detail: { sheet: sheetName, source, at: lastLoadAt, cached: false } })); } catch { /* optional */ }
@@ -426,9 +434,11 @@ window.FF = window.FF || {};
           const net = netStart();
           PSNAP.track(net.then((tbl) => {
             const e = { t: Date.now(), promise: Promise.resolve(tbl), pending: false };
+            const same = !!tbl.tsig && tbl.tsig === snap.table.tsig;
+            if (same) { tbl.stale = false; if (Date.now() - snap.t > 6 * 3600e3) PSNAP.put(pk, tbl); cache.set(key, e); return true; }   // nothing new: no second drawing, no second save
             cache.set(key, e);
             PSNAP.put(pk, tbl);
-            return tbl;
+            return false;
           }));
           const table = snap.table; table.stale = true; table.snapAt = snap.t;
           return table;
@@ -437,7 +447,7 @@ window.FF = window.FF || {};
         const fromBundle = await BUNDLE.table(proxyUrl);
         if (fromBundle) {
           const net = netStart();
-          PSNAP.track(net.then((tbl) => { cache.set(key, { t: Date.now(), promise: Promise.resolve(tbl), pending: false }); PSNAP.put(pk, tbl); return tbl; }));
+          PSNAP.track(net.then((tbl) => { cache.set(key, { t: Date.now(), promise: Promise.resolve(tbl), pending: false }); const same = !!tbl.tsig && tbl.tsig === fromBundle.tsig; if (!same) PSNAP.put(pk, tbl); return same; }));
           PSNAP.put(pk, fromBundle);
           return fromBundle;
         }
