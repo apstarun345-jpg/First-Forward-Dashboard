@@ -39,3 +39,6 @@ test('missing data is never invented', () => {
   const st = f.text({ ...E, dIss: 0, dSt: -5, stock: 1200 });
   assert.equal(st.title, 'Ram · Stock update'); assert.match(st.push, /Stock -5, now 1,200/);
 });
+test('the watch forces a fresh tag feed before it builds the details', () => {
+  assert.match(srv, /out\.some\(\(x\) => x\.e\.ch === 'gv' && x\.e\.dIss\)\) \{ try \{ await Promise\.race\(\[gvTodayFeed\(true\)/);
+});

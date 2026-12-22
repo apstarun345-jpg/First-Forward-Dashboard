@@ -9234,12 +9234,14 @@ async function entityWatchTick(force = false) {
       out.push({ e });
     });
     const MAXN = 30;
-    // fresh GV API rows (cached ~1 min) so the notification and robot card can show class / type / barcode / commission of the new tags
-    if (out.some((x) => x.e.ch === 'gv' && x.e.dIss)) { try { await Promise.race([gvTodayFeed(false), new Promise((r) => setTimeout(r, 20e3))]); } catch { /* last rows */ } }
+    // forced GV API read (the cached feed answers with older rows first, which left the newest tags without details) so the notification and robot card can show class / type / barcode / commission of the new tags
+    if (out.some((x) => x.e.ch === 'gv' && x.e.dIss)) { try { await Promise.race([gvTodayFeed(true), new Promise((r) => setTimeout(r, 30e3))]); } catch { /* last rows */ } }
     // Tag IDs already announced today — separate lists, because a TL and an agent update can share a tag. Kept with the baseline.
     const day = dateKeyNow(), keep = db.notify.watch.entityTold && db.notify.watch.entityTold.day === day ? db.notify.watch.entityTold : {};
     const told = { agent: new Set(keep.agent), tl: new Set(keep.tl) };
     for (const { e } of out.slice(0, MAXN)) if (e.dIss) e.newTags = entityNewTags(e, e.dIss, told[e.kind]);
+    const gvMoved = out.slice(0, MAXN).filter(({ e }) => e.ch === 'gv' && e.dIss), bare = gvMoved.filter(({ e }) => !e.newTags);
+    if (gvMoved.length) console.log(`👁 entity updates: GV ${gvMoved.length}, without tag details ${bare.length}${bare.length ? ` (${bare.slice(0, 5).map(({ e }) => e.id || e.name).join(', ')})` : ''}`);
     db.notify.watch.entityTold = { day, agent: [...told.agent].slice(-1500), tl: [...told.tl].slice(-1500) };
     for (const { e } of out.slice(0, MAXN)) {
       const text = entityNoticeText(e);
