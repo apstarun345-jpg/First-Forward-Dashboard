@@ -10115,7 +10115,7 @@ const ffMirrorQueueGate = () => true;
 // mode); it now names the real reason.
 function ffMirrorWaitReason() {
   const up = process.uptime();
-  if (up <= 600) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
+  if (up <= 600 && !SITE_COPY) return { kind: 'start', text: `server started ${Math.floor(up / 60)} min ago (copies start 10 min after a start)` };
   if (bootCrashLoop()) return { kind: 'crash', text: 'the server restarted 3+ times in 30 min with the same build (crash-loop guard, 20 min)' };
   const rss = rssMB(), heap = heapMB();
   if (rss >= FF_MIRROR_START_RSS_MB || heap >= FF_MIRROR_START_HEAP_MB) return { kind: 'memory', text: `memory rss ${rss} MB · heap ${heap} MB (starts below ${FF_MIRROR_START_RSS_MB} / ${FF_MIRROR_START_HEAP_MB} MB)` };
@@ -10166,7 +10166,8 @@ function makeFfMirror(label) {
     // At 430 MB a paused copy now stops and lets go of its columns, well before the 470 MB restart.
     giveUp: () => rssMB() >= FF_MIRROR_GIVEUP_RSS_MB,
     relieve: () => { if (gcSince() > 60e3) gcNow(`${label} copy pause`); },
-    colsPerRead: 1,
+    colsPerRead: 1,   // the live server
+    ...(SITE_COPY ? { colsPerRead: 4 } : {}),   // the Mac copy has the memory
     onWanted: (letters) => { const cur = ((db.settings.mirrorWant || {})[label]) || []; const next = [...new Set([...cur, ...letters])].slice(0, 40); if (next.length !== cur.length) { db.settings.mirrorWant = { ...(db.settings.mirrorWant || {}), [label]: next }; ffShapesSave(); } }
   });
 }
@@ -10196,7 +10197,7 @@ async function ffCopySave(label) {
   if (!m || !st || !tab || !sheetsStore || typeof sheetsStore.call !== 'function') return false;
   const copy = m.snapshot(); if (!copy) return false;
   const key = `${copy.sig}|${copy.at}`; if (st.savedKey === key) return false;
-  if (process.uptime() < 600 || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
+  if ((process.uptime() < 600 && !SITE_COPY) || !ffCopyCalm()) { st.err = 'memory high / just started — saving later'; return false; }
   const t = ffTabOf(label); if (!t) return false;
   const p = await packCopy(copy, { goOn: () => rssMB() < MEM_SOFT_MB });
   if (!p.ok) { st.err = `not saved: ${p.why}`; if (/too large/.test(p.why)) st.savedKey = key; console.log(`💾 ${label} copy ${st.err}`); return false; }
@@ -23006,7 +23007,7 @@ async function start() {
     setInterval(() => { bgQ('hotSave', () => hotSaveMaybe(false)); }, 30 * 60e3).unref();
     setTimeout(() => { hotSaveMaybe(false); }, 12 * 60e3).unref?.();
     // 🗓️ v3.125.101 — daily sheets (EIR / StockDataa / Tag Assignment) me naya data aaya? har 10 min check
-    setTimeout(() => checkDailyVersions('boot').catch(() => {}), 40e3).unref?.();
+    setTimeout(() => checkDailyVersions('boot').catch(() => {}), SITE_COPY ? 4e3 : 40e3).unref?.();
     bootQ(180e3, 'ledgerDirect', () => { try { if (ledgerSources().length) return ledgerDirect(['608116-039-0000001']).catch(() => {}); } catch { /* optional */ } });   // ⚡ v425 — dispatch ledger ka pehla (cold) query boot par hi
     {   // 🔥 v3.125.543 — bhaari pages (Tag In Hand / Multiple Customer ID / New IDs / GV API / Today) deploy ke baadalready warm — ek-ek karke (free plan CPU na dabe)
       let warmBusy = false;
@@ -23045,10 +23046,10 @@ async function start() {
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
-    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();
-    setInterval(() => { try { if (process.uptime() < 480 || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if ((process.uptime() < 480 && !SITE_COPY) || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
