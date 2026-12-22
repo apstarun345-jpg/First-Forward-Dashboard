@@ -19,6 +19,7 @@ import { createRecoveryMonitor, transientRecoveryError } from './recovery-monito
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
 import { createLiveMirror } from './live-mirror.js';
 import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
+import { collect as syncCollect, digestOf as syncDigestOf, groupsOf as syncGroupsOf, plan as syncPlan, write as syncWrite } from './live-sync.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -207,7 +208,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'live-sync.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -605,6 +606,7 @@ let notifyImpSig = '', notifyLazyTimer = null;
 // signature so a baseline change rides on the 5-min lazy save instead of forcing a full ~10 MB save at once.
 const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return JSON.stringify([n.workspace || null, n.push || null, w]); } catch { return ''; } };
 function persist(kind, opts) {
+  globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1;   // v3.125.992 — live ↔ Mac: look for changes again
   if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgVaultTrack(); } catch { /* never block a save */ } }
   if (kind === 'notify' && sheetsStore && !(opts && opts.force) && notifyImpSig && notifyImportantSig() === notifyImpSig) {
     if (!notifyLazyTimer) {
@@ -1910,11 +1912,11 @@ function sendText(res, status, text, extra = {}) {
   res.writeHead(status, headers({ 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text), ...extra }));
   res.end(text);
 }
-/** Body of a call from the admin's own copy of the site (site-copy.js): at most 1 MB and only with a valid signature. */
+/** Body of a call from the admin's own copy of the site (site-copy.js): at most 6 MB (a logo or a photo) and only with a valid signature. */
 async function readSignedCopy(req) {
   const raw = await new Promise((resolve, reject) => {
     let size = 0; const parts = [];
-    req.on('data', (d) => { size += d.length; if (size > 1024 * 1024) { reject(new HttpError(413, 'Too large')); req.destroy(); return; } parts.push(d); });
+    req.on('data', (d) => { size += d.length; if (size > 6 * 1024 * 1024) { reject(new HttpError(413, 'Too large')); req.destroy(); return; } parts.push(d); });
     req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject);
   });
   if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
@@ -14121,7 +14123,10 @@ async function handleApi(req, res, url) {
   /** Is request ka koi channel-part abhi remaining hai aur uski sheet ON hai? (sweeper / retry sirf tabhi) */
   const tagReqNeedsSheet = (req) => tagReqChannels(req).some((ch) => !(req.sheetPartsDone && req.sheetPartsDone[ch]) && tagSheetCfgFor(ch).enabled);
   // 📇 Central Agent Address Book — Address tab in the configured request spreadsheet.
-  const ADDRESS_BOOK_TAB = 'Address';
+  const syncLook = (globalThis.__syncLook ||= { n: -1, at: 0, items: null, digest: '', groups: null });
+  const SYNC_FILE = path.join(DATA_DIR, 'live-sync.json');
+  const liveSync = (globalThis.__liveSync ||= (() => { let j = {}; if (SITE_COPY) { try { j = JSON.parse(readFileSync(SYNC_FILE, 'utf8')); } catch { /* first time */ } } return { base: j.base || null, local: '', remote: j.remote || '', seen: '', at: j.at || '', next: 0, busy: false, err: '', last: null, held: '' }; })());
+  const ADDRESS_BOOK_TAB = 'Address', ADDR_COPY_FILE = path.join(DATA_DIR, 'address-book.json');
   const addressBookRuntime = (globalThis.__ffAddrRt ||= { at: 0, map: null, promise: null });   // 🧠 v3.125.251 — ye sab handleApi ke andar hai (har request par chalta) → state global, warna cache kabhi nahi bachta
   const addressBookKey = (a) => {
     const isGv = (a && a.channel === 'gv') || (a && /^(?:APS|WL|[A-Za-z]{2,5})\d/i.test(a.agentId || a.id));
@@ -14174,6 +14179,9 @@ async function handleApi(req, res, url) {
       if (now - addressBookRuntime.at >= ADDR_TTL_MS && !addressBookRuntime.promise) addressBookRefresh().catch(() => {});
       return addressBookRuntime.map;
     }
+    if (SITE_COPY && !force && !addressBookRuntime.map) {   // the Mac: the addresses of the last read at once, Google (10–60 s) behind it
+      try { const j = JSON.parse(readFileSync(ADDR_COPY_FILE, 'utf8')); if (Array.isArray(j.rows) && j.rows.length) { const m = fallbackAddressMap(); j.rows.forEach((e) => m.set(e.key, e)); addressBookRuntime.sheet = new Map(j.rows.map((e) => [e.key, e])); addressBookRuntime.map = m; addressBookRuntime.at = Number(j.at) || 0; setTimeout(() => addressBookRefresh().catch(() => {}), 5e3).unref?.(); return m; } } catch { /* first time */ }
+    }
     if (addressBookRuntime.promise) return addressBookRuntime.promise;
     const fallback = fallbackAddressMap();
     const store = sheetSyncStore();
@@ -14182,7 +14190,7 @@ async function handleApi(req, res, url) {
     const targetId = sheetIdFromLink(cfg.sheetLink) || String(cfg.spreadsheetId || '').trim() || '';
     addressBookRuntime.promise = store.call('readaddresses', { tab: ADDRESS_BOOK_TAB }) // 📇 Address hamesha storage sheet ke apne tab me (tag-request sheet alag ho tab bhi)
       .then((out) => {
-        const map = fallback;
+        const map = fallback, sheet = new Map();
         (out.rows || []).forEach((e) => {
           if (e && e.key) {
             let idFromKey = '';
@@ -14191,9 +14199,11 @@ async function handleApi(req, res, url) {
               e.channel = 'gv';
               if (e.key.startsWith('ff|')) e.key = 'gv|' + e.key.slice(3);
             }
-            map.set(String(e.key), e);
+            map.set(String(e.key), e); sheet.set(String(e.key), e);
           }
         });
+        if (sheet.size) addressBookRuntime.sheet = sheet;
+        if (SITE_COPY && sheet.size) fs.mkdir(DATA_DIR, { recursive: true }).then(() => fs.writeFile(ADDR_COPY_FILE, JSON.stringify({ at: Date.now(), rows: [...sheet.values()] }), { mode: 0o600 })).catch(() => {});
         addressBookRuntime.map = map; addressBookRuntime.at = Date.now(); return map;
       })
       .catch((err) => {
@@ -15689,6 +15699,7 @@ async function handleApi(req, res, url) {
     const t4 = setTimeout(scanSheetApprovals, 90e3); if (t4.unref) t4.unref();
     const t5 = setInterval(scanSheetApprovals, 2 * 60e3); if (t5.unref) t5.unref();
     // 🔁 v3.125.983 — only on the admin's own copy of the site: new requests also go to the live site.
+    if (SITE_COPY) { const t7 = setInterval(() => { syncWithLive().catch(() => {}); }, 2e3); if (t7.unref) t7.unref(); }
     if (SITE_COPY) { const t6 = setInterval(sendRequestsToLive, 3e3); if (t6.unref) t6.unref(); pullFromLive().catch(() => {}); }
     // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
     const daily = async () => {
@@ -15720,8 +15731,10 @@ async function handleApi(req, res, url) {
         const store = sheetSyncStore(); if (!store) { await nap(15e3); continue; }
         const w0 = workspaceStore(), since = String(w0.liveCursor || ''), edge = new Date((Date.parse(since) || 0) - 180e3).toISOString();
         const seen = since ? (w0.tagRequests || []).filter((r) => r && r.liveRev && r.liveRev >= edge).map((r) => `${r.id}@${r.liveRev}`).slice(-400) : [];
+        if (liveSync.remote) seen.push(`sync@${liveSync.remote}`);
         const out = await store.call('pullfromlive', { since, seen }, { attempts: 1, timeoutMs: 45e3 });
         said = '';
+        if (out && out.syncDigest) liveSync.seen = out.syncDigest;
         const n = applyFromLive((out && out.requests) || []);
         if (n.touched) { await persist('notify').catch(() => {}); if (n.added || n.changed) console.log(`🔁 from the live site: ${n.added} new, ${n.changed} changed`); }
         if (!n.touched) await nap(1000);
@@ -15780,6 +15793,119 @@ async function handleApi(req, res, url) {
       if (done.length) { await persist('notify'); console.log(`🔁 sent to the live site: ${done.map((r) => r.id).join(', ')}`); }
       if (out && out.skipped && out.skipped.length) console.warn('🔁 not taken by the live site:', out.skipped.join(', '));
     } catch (err) { console.warn('🔁 send to the live site (will retry):', String((err && err.message) || err).slice(0, 140)); } finally { globalThis.__copySendBusy = false; }
+  }
+  // ---- 🔁 v3.125.992 — users, settings, address book, notes, targets, deletes …: the same on both sites (live-sync.js) ----
+  function syncSource() {
+    const w = workspaceStore(), t = (() => { try { return tihSvc.state && tihSvc._data() && Array.isArray(tihSvc._data().rows) && tihSvc._data().rows.length ? tihSvc._data() : null; } catch { return null; } })();
+    if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {};
+    return { settings: db.settings, users: db.users, work: w, watch: db.notify.watch, resets: Array.isArray(db.resets) ? db.resets : (db.resets = []), deleted: tagBackupDeletedIds, addrSheet: addressBookRuntime.sheet || null, tih: t };
+  }
+  /** The items of this site, worked out again only after a save (or after 15 s). */
+  function syncItems(force) {
+    const n = globalThis.__syncDirty || 0;
+    if (force || !syncLook.items || syncLook.n !== n || Date.now() - syncLook.at > 15e3) { const src = syncSource(); syncLook.items = syncCollect(src); syncLook.digest = syncDigestOf(syncLook.items); syncLook.groups = syncGroupsOf(src); syncLook.n = n; syncLook.at = Date.now(); }
+    return syncLook;
+  }
+  /** list: [[key, value | undefined]] → key → check sum as written. Same follow-up work as a change made on this site. */
+  async function syncApply(list, from) {
+    const before = { ...db.settings }, was = new Map(db.users.map((u) => [u.username, { password: u.password, approved: u.approved, notifyAccess: u.notifyAccess }])), src = syncSource(), touched = new Set(), done = [], names = [];
+    for (const [k, v] of list) {
+      const t = syncWrite(src, k, v); if (!t) continue;
+      const p = JSON.parse(k);
+      if (t === 'request') {
+        const w = workspaceStore(), i = (w.tagRequests || []).findIndex((r) => r && String(r.id) === p[1]);
+        if (i >= 0) w.tagRequests.splice(i, 1);
+        tagReqMarkDeleted(p[1]); tagReqBaselineSync(); touched.add('notify'); tagBackupSchedule(2000);
+      } else touched.add(t);
+      if (p[0] === 'w' && /^tagRequestSheet/.test(p[1])) { db.settings[p[1] === 'tagRequestSheet' ? '__tagSheetBackup' : '__tagSheetBackupGv'] = JSON.parse(JSON.stringify(v)); tagCfgDurSave(); touched.add('settings'); }
+      if (p[0] === 'w' && p[1] === 'manualMobiles') { try { if (typeof resetAgentMobiles === 'function') resetAgentMobiles(); } catch { /* optional */ } }
+      if (p[0] === 'a') tagBackupSchedule(2000);
+      done.push(k); if (names.length < 12) names.push(p.filter((x) => x !== '#').slice(0, 3).join('/').slice(0, 40));
+    }
+    if (touched.has('settings')) {
+      if (before.sheetId !== db.settings.sheetId || before.gvSheetId !== db.settings.gvSheetId || JSON.stringify(before.gv || {}) !== JSON.stringify(db.settings.gv || {})) cache.clear();
+      if (liveFeedSettingsDiffer(before, db.settings)) invalidateLiveFeedCaches();
+    }
+    if (touched.has('users')) {
+      const now = new Map(db.users.map((u) => [u.username, u])); let out = false;
+      for (const [name, o] of was) {
+        const u = now.get(name), changed = !u || (o.approved && !u.approved) || o.password !== u.password;
+        if (changed) for (const [k, x] of Object.entries(db.sessions || {})) if (x && x.username === name) { delete db.sessions[k]; out = true; }
+        if (!u || !u.approved || u.notifyAccess === false) for (let i = pushSubs().length - 1; i >= 0; i--) if (pushSubs()[i].username === name) { pushSubs().splice(i, 1); touched.add('notify'); }
+      }
+      if (out) touched.add('sessions');
+    }
+    if (touched.has('tih')) { try { await tihSvc.flush(); } catch { /* saved with the next change */ } touched.delete('tih'); }
+    if (done.length) { logAudit(null, 'site_sync', { actor: from, target: `${done.length} change(s)`, note: names.join(', ').slice(0, 300) }); touched.add('notify'); }
+    const at = syncItems(true).items, out = new Map(done.map((k) => [k, (at.get(k) || {}).h || '']));   // as written, before anything else can change it during the save
+    await Promise.all([...touched].map((k) => persist(k, k === 'notify' ? { force: true } : undefined)));
+    return out;
+  }
+  /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
+  async function syncAnswer(x) {
+    if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
+    if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+    const look = syncItems(true);
+    if (x.step === 'list') return { v: 1, digest: look.digest, groups: look.groups, hashes: Object.fromEntries([...look.items].map(([k, i]) => [k, i.h])) };
+    if (x.step !== 'move') return { v: 1, digest: look.digest };
+    const same = (k, h) => ((look.items.get(k) || {}).h || '') === String(h || ''), list = [], busy = [];
+    for (const [k, v, h] of (Array.isArray(x.put) ? x.put : []).slice(0, 500)) (same(k, h) ? list.push([String(k), v]) : busy.push(k));
+    for (const [k, h] of (Array.isArray(x.del) ? x.del : []).slice(0, 500)) (same(k, h) ? list.push([String(k), undefined]) : busy.push(k));
+    const ok = list.length ? await syncApply(list, 'site-copy') : new Map();
+    const after = syncItems(true), values = {}, done = {}; let size = 0;
+    for (const [k] of list) if (ok.has(k)) done[k] = ok.get(k); else busy.push(k);
+    for (const k of (Array.isArray(x.get) ? x.get : []).slice(0, 2000)) { const i = after.items.get(String(k)); if (!i) continue; size += JSON.stringify(i.v).length; if (size > 5e6 && Object.keys(values).length) break; values[k] = [i.v, i.h]; }
+    return { v: 1, digest: after.digest, done, busy, values };
+  }
+  async function syncWithLive() {
+    const S = liveSync, store = sheetSyncStore();
+    if (!SITE_COPY || S.busy || !store || Date.now() < S.next || !db.users.length) return;
+    if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
+    const now0 = syncItems();
+    if (S.base && S.local === now0.digest && (!S.seen || S.seen === S.remote)) return;
+    S.busy = true;
+    try {
+      const call = async (x) => { const o = await store.call('sendtolive', { requests: [{ kind: 'sync', ...x }] }, { attempts: 1, timeoutMs: 75e3 }); if (!o || !o.sync) throw new Error('the live site is on an older version'); return o.sync; };
+      if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+      const far = await call({ step: 'list' }), look = syncItems(true), first = !S.base;
+      const pl = syncPlan(look.items, far.hashes || {}, S.base || {}, { first, groups: { a: look.groups.a && far.groups.a, h: look.groups.h && far.groups.h } });
+      const base = { ...pl.settled }, val = (k) => look.items.get(k).v, old = S.base || {};
+      const jobs = [...pl.push.map((k) => ['put', k]), ...pl.dropThere.map((k) => ['del', k])], sum = { sent: 0, got: 0, busy: 0 };
+      let get = [...pl.pull];
+      // What both sides are known to have. A change made while this exchange runs is not in it, so the next round finds it.
+      const here = new Map(look.items), there = new Map(Object.entries(far.hashes || {}).map(([k, h]) => [k, { h }])), know = (m, k, h) => { if (h) m.set(k, { h }); else m.delete(k); };
+      const keepOld = (k) => { if (old[k]) base[k] = old[k]; };
+      while (jobs.length || get.length) {
+        const put = [], del = []; let size = 0;
+        while (jobs.length && put.length + del.length < 200) {
+          const [what, k] = jobs[0], h = (far.hashes || {})[k] || '';
+          if (what === 'put') { const n = JSON.stringify(val(k)).length; if (size && size + n > 1.5e6) break; size += n; put.push([k, val(k), h]); } else del.push([k, h]);
+          jobs.shift();
+        }
+        const ask = get.slice(0, 1000), o = await call({ step: 'move', put, del, get: ask });
+        for (const [k] of put) if (k in (o.done || {})) { base[k] = [look.items.get(k).h, o.done[k]]; know(there, k, o.done[k]); sum.sent++; } else { keepOld(k); sum.busy++; }
+        for (const [k] of del) if (k in (o.done || {})) { delete base[k]; know(there, k, o.done[k]); sum.sent++; } else { keepOld(k); sum.busy++; }
+        const got = Object.keys(o.values || {}), left = ask.filter((k) => !(k in (o.values || {})));
+        if (got.length) {
+          const fresh = syncItems(true), ready = got.filter((k) => ((fresh.items.get(k) || {}).h || '') === ((look.items.get(k) || {}).h || ''));   // changed here meanwhile → next round
+          const lost = ready.filter((k) => pl.clash.includes(k));
+          if (lost.length) { try { const f = path.join(DATA_DIR, 'live-sync-replaced.json'); let a = []; try { a = JSON.parse(readFileSync(f, 'utf8')); } catch { /* new */ } a.push({ at: new Date().toISOString(), items: lost.map((k) => [k, val(k)]) }); writeFileSync(f, JSON.stringify(a.slice(-40)), { mode: 0o600 }); } catch { /* note only */ } }
+          const ok = await syncApply(ready.map((k) => [k, o.values[k][0]]), 'live-site'), now = (k) => (ok.has(k) ? ok.get(k) : (syncItems().items.get(k) || {}).h || '');
+          for (const k of got) { know(there, k, o.values[k][1]); if (ready.includes(k)) know(here, k, now(k)); }
+          for (const k of got) if (ok.has(k)) { base[k] = [now(k), o.values[k][1]]; sum.got++; } else { keepOld(k); if (ready.includes(k)) base[k] = [now(k), o.values[k][1]]; sum.busy++; }
+        }
+        get = got.length ? [...left, ...get.slice(1000)] : get.slice(1000);
+      }
+      if (pl.dropHere.length) { const ok = await syncApply(pl.dropHere.map((k) => [k, undefined]), 'live-site'); for (const k of pl.dropHere) if (ok.has(k)) { know(here, k, ''); sum.got++; } else { const m = (syncItems().items.get(k) || {}).h || ''; if (m) base[k] = [m, '']; } }
+      Object.assign(S, { base, remote: syncDigestOf(there), seen: '', local: syncDigestOf(here), at: new Date().toISOString(), err: '', next: Date.now() + (sum.busy ? 5e3 : 0) });
+      if (sum.busy) S.local = '';
+      if (sum.sent || sum.got) { S.last = { at: S.at, ...sum }; console.log(`🔁 live ↔ Mac: ${sum.sent} sent, ${sum.got} received${sum.busy ? `, ${sum.busy} again` : ''}${pl.clash.length ? `, ${pl.clash.length} changed on both (live kept)` : ''}`); }
+      const held = pl.held.join(', ');
+      if (held && held !== S.held) recordNotification({ type: 'alert', title: '🔁 Live ↔ Mac: a large delete was not copied', body: `Many entries are missing on one site (${held}). Nothing was deleted on the other. Please check.`, target: 'admin', push: false, meta: { link: '#/settings' } });
+      S.held = held;
+      await fs.mkdir(DATA_DIR, { recursive: true });
+      await fs.writeFile(`${SYNC_FILE}.tmp`, JSON.stringify({ base: S.base, remote: S.remote, at: S.at }), { mode: 0o600 }); await fs.rename(`${SYNC_FILE}.tmp`, SYNC_FILE);
+    } catch (err) { const m = String((err && err.message) || err).slice(0, 160); if (m !== S.err) console.warn('🔁 live ↔ Mac (will retry):', m); S.err = m; S.next = Date.now() + (/older version/.test(m) ? 60e3 : 10e3); } finally { S.busy = false; }
   }
   /** 🔁 v3.125.991 — copy → live: dispatched / rejected here is dispatched / rejected there. Sent again until the live site has answered. */
   async function sendStatesToLive(store) {
@@ -16092,6 +16218,11 @@ async function handleApi(req, res, url) {
     let ok = false;
     await Promise.race([persist('notify').then(() => { ok = true; }).catch(() => {}), new Promise((r) => { const t = setTimeout(r, maxMs); if (t.unref) t.unref(); })]);
     return ok;
+  }
+  // 🔁 v3.125.992 — how the exchange with the live site stands (Mac copy)
+  if (p === '/api/live-sync' && method === 'GET') {
+    requireAdmin(user); const i = syncItems();
+    return sendJson(res, 200, { ok: true, copy: SITE_COPY, at: liveSync.at, last: liveSync.last, error: liveSync.err, held: liveSync.held, inSync: !SITE_COPY || (!!liveSync.base && !liveSync.err && liveSync.local === i.digest && (!liveSync.seen || liveSync.seen === liveSync.remote)), items: i.items.size, digest: i.digest, groups: i.groups, differ: Object.entries(liveSync.base || {}).filter(([, b]) => b[0] !== b[1]).map(([k]) => k).slice(0, 50), ...(url.searchParams.get('keys') === '1' ? { keys: Object.fromEntries([...i.items].map(([k, x]) => [k, x.h])) } : {}) });
   }
   // ⚡ Bulk status: ek call me kai requests, ek hi storage save (pehle har request ka alag save → 20 requests ≈ 1 minute).
   if (p === '/api/tag-requests/bulk-status' && method === 'POST') {
@@ -17234,6 +17365,7 @@ async function handleApi(req, res, url) {
     if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
     if (!publicRateOk(`pull:${clientIp(req)}`, 2400, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
     const body = await readSignedCopy(req);
+    const mark = (Array.isArray(body.seen) ? body.seen : []).map(String).find((x) => x.startsWith('sync@')) || '';
     const end = Date.now() + ((globalThis.__copyWaiting || 0) >= 3 || body.wait === false ? 0 : 20e3);
     let gone = false; res.on('close', () => { gone = true; });
     globalThis.__copyWaiting = (globalThis.__copyWaiting || 0) + 1;
@@ -17241,19 +17373,22 @@ async function handleApi(req, res, url) {
     try {
       for (;;) {
         got = changesFor(workspaceStore().tagRequests, body.since, body.seen);
+        if (mark && mark !== `sync@${syncItems().digest}`) break;
         if (got.rows.length || gone || globalThis.__stopping || Date.now() >= end) break;
         await new Promise((ok) => setTimeout(ok, 700));
       }
     } finally { globalThis.__copyWaiting -= 1; }
     if (gone) return;
-    return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more });
+    return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more, ...(mark ? { syncDigest: syncItems().digest } : {}) });
   }
   // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests.
   // 🔁 v3.125.991 — also { kind: 'state' }: dispatched / rejected on the copy. A later change made here by hand stays.
   if (p === COPY_PATH && method === 'POST') {
     if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
-    if (!publicRateOk(`copy:${clientIp(req)}`, 600, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    if (!publicRateOk(`copy:${clientIp(req)}`, 2400, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
     const body = await readSignedCopy(req);
+    const wantSync = (Array.isArray(body.requests) ? body.requests : []).find((x) => x && x.kind === 'sync');
+    if (wantSync) return sendJson(res, 200, { ok: true, saved: [], skipped: [], sync: await syncAnswer(wantSync) });
     const saved = [], skipped = [], fresh = [], now = new Date().toISOString();
     const have = new Set((workspaceStore().tagRequests || []).map((r) => String((r && r.id) || '')));
     const states = {}, moved = [];
