@@ -101,20 +101,23 @@ window.FF = window.FF || {};
   // 📊 v238 — koi table apne box se badi ho aur scroll wrapper me na ho to use scroll box me daal do (kata nahi)
   function wrapTables(root) {
     try {
+      const wrap = [];   // read all tables first, then change them: one layout instead of one per table
       (root || document).querySelectorAll('#main table, #drawer table').forEach((t) => {
         if (t.__twrap) return;
         const p = t.parentElement; if (!p) return;
         for (let x = p; x && x !== document.body; x = x.parentElement) { const ox = getComputedStyle(x).overflowX; if (ox === 'auto' || ox === 'scroll') { t.__twrap = 1; return; } }
-        if (!p.clientWidth || t.getBoundingClientRect().width <= p.clientWidth + 2) return;
-        const w = document.createElement('div'); w.className = 'table-wrap auto-wrap';
-        p.insertBefore(w, t); w.appendChild(t); t.__twrap = 1;
+        const pw = p.clientWidth; if (!pw || t.getBoundingClientRect().width <= pw + 2) return;
+        wrap.push([p, t]);
       });
+      wrap.forEach(([p, t]) => { const w = document.createElement('div'); w.className = 'table-wrap auto-wrap'; p.insertBefore(w, t); w.appendChild(t); t.__twrap = 1; });
     } catch { /* optional */ }
   }
   if (typeof window !== 'undefined') { let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { thinLabels(document); wrapTables(document); }, 200); }); }
   if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
     let queued = false;
-    const run = () => { queued = false; tintKpis(document); iconHeads(document); zeroKpis(document); thinLabels(document); wrapTables(document); };
+    let sizeT = 0;   // v3.125.993 — the two that measure the page wait until the page is quiet for a moment (at most 0.5 s), not on every small change
+    const sizes = () => { sizeT = 0; thinLabels(document); wrapTables(document); };
+    const run = () => { queued = false; tintKpis(document); iconHeads(document); zeroKpis(document); if (!sizeT) sizeT = setTimeout(() => requestAnimationFrame(sizes), 250); };
     const start = () => { try { new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true }); run(); } catch { /* optional */ } };
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
   }
