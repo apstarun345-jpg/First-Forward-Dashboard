@@ -37,3 +37,27 @@ test('live → copy: a request never moves backwards and its entry is never made
   assert.equal(mergeFromLive({ ...mine, status: 'approved', updatedAt: T(9), adminNote: 'x' }, { ...live, updatedBy: 'google-sheet', adminNote: '' }).adminNote, 'x');
   assert.equal(mergeFromLive(mine, { ...live, sheetSync: { at: T(4), error: 'no' }, sheetApprovalSync: undefined, sheetPartsDone: undefined }).sheetSync, undefined);
 });
+import { statesToSend, stateFor, mergeState, stateKey, sameAsLive } from '../site-copy.js';
+test('copy → live: which states are sent', () => {
+  const r = (o) => ({ id: '1001', at: T(90), status: 'dispatched', updatedAt: T(5), updatedBy: 'admin', rows: [], ...o });
+  const ids = (l) => statesToSend(l).map((x) => x.id);
+  assert.deepEqual(ids([r(), r({ id: '1002', status: 'approved' }), r({ id: '1003', status: 'pending' }), r({ id: '1004', status: 'rejected', updatedAt: T(9) })]), ['1004', '1001']);
+  const a = r(); a.stateSent = stateKey(a); assert.deepEqual(ids([a]), []); assert.deepEqual(ids([{ ...a, updatedAt: T(1), courier: 'DTDC' }]), ['1001']);
+  assert.deepEqual(ids([{ ...a, status: 'approved', updatedAt: T(1) }]), ['1001']);   // undo by hand
+  assert.deepEqual(ids([r({ id: '12345' }), r({ id: '12346', sentToLiveAt: T(6) })]), ['12346']);   // the request itself first
+});
+test('copy → live: applied once, never over a later change made by hand there', () => {
+  const live = { id: '1001', at: T(90), status: 'approved', updatedAt: T(3), updatedBy: 'google-sheet', rows: [{ agentId: 'A', cls: 'VC4', approved: 10 }], total: 10, sheetSync: { at: T(3) } };
+  const mac = { ...live, status: 'dispatched', updatedAt: T(5), updatedBy: 'admin', dispatchedAt: T(5), courier: 'DTDC', rows: [{ agentId: 'A', cls: 'VC4', approved: 8 }] };
+  const m = mergeState(live, stateFor(mac));
+  assert.equal(m.result, 'applied'); assert.equal(m.next.status, 'dispatched'); assert.equal(m.next.courier, 'DTDC'); assert.equal(m.next.total, 8); assert.equal(m.next.rows[0].requested, 10);
+  assert.ok(m.next.updatedAt > live.updatedAt); assert.equal(mergeState(m.next, stateFor(mac)).result, 'same');
+  assert.equal(mergeState({ ...live, updatedBy: 'admin' }, stateFor(mac)).result, 'kept');
+  assert.equal(mergeState({ ...live, updatedBy: 'admin', updatedAt: T(9) }, stateFor(mac)).next.status, 'dispatched');
+  const undo = { ...mac, status: 'approved', updatedAt: T(1) }; assert.equal(mergeState(m.next, stateFor(undo)).next.status, 'approved');
+  assert.equal(mergeState({ ...live, status: 'rejected', updatedAt: T(9) }, stateFor(undo)).next.status, 'pending');
+  assert.equal(mergeState(live, { ...stateFor(mac), updatedAt: new Date(Date.now() + 36e5).toISOString() }).result, 'bad');
+  assert.equal(mergeState(live, { ...stateFor(mac), status: 'x' }).result, 'bad');
+  // echo of the applied state does not start another round
+  assert.equal(sameAsLive(mac, m.next), true); const back = mergeFromLive({ ...mac, liveRev: '' }, forCopy(m.next)); assert.equal(back.status, 'dispatched');
+});

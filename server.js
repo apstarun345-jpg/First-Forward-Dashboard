@@ -18,7 +18,7 @@ import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
 import { createLiveMirror } from './live-mirror.js';
-import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten } from './site-copy.js';
+import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -15741,13 +15741,16 @@ async function handleApi(req, res, url) {
       if (!mine) {
         if (tagBackupDeletedIds.has(id)) continue;
         const r = { ...forCopy(x), liveRev: rev, sentToLiveAt: rev }; if (Number.isInteger(r.no) && w.tagRequests.some((y) => y && y.no === r.no)) delete r.no;
+        r.stateSent = stateKey(r);
         if (r.status === 'approved' && !sheetWritten(r)) r.sheetSyncStartedAt = new Date().toISOString();   // the live site is writing the entry now
         byId.set(id, r); fresh.push(r); touched++; continue;
       }
+      if (sameAsLive(mine, x)) mine.stateSent = stateKey(mine);
       const next = mergeFromLive(mine, x); if (!next) { if (rev > String(mine.liveRev || '')) { mine.liveRev = rev; touched++; } continue; }
       if (next.status !== mine.status || next.updatedAt !== mine.updatedAt) changed++;
       if (next.status === 'approved' && mine.status !== 'approved' && !sheetWritten(next)) next.sheetSyncStartedAt = new Date().toISOString();
       Object.assign(mine, next); if (!next.sheetSyncHold) delete mine.sheetSyncHold; touched++;
+      if (sameAsLive(mine, x)) mine.stateSent = stateKey(mine);
     }
     if (cursor !== String(w.liveCursor || '')) { w.liveCursor = cursor; touched++; }
     if (fresh.length) {
@@ -15767,7 +15770,7 @@ async function handleApi(req, res, url) {
   async function sendRequestsToLive() {
     if (globalThis.__copySendBusy) return;
     const store = sheetSyncStore(), list = store ? toSend(workspaceStore().tagRequests) : [];
-    if (!list.length) return;
+    if (!list.length) return store ? sendStatesToLive(store) : undefined;
     globalThis.__copySendBusy = true;
     try {
       const out = await store.call('sendtolive', { requests: list.map(forLive) }, { attempts: 1, timeoutMs: 75e3 });
@@ -15777,6 +15780,25 @@ async function handleApi(req, res, url) {
       if (done.length) { await persist('notify'); console.log(`🔁 sent to the live site: ${done.map((r) => r.id).join(', ')}`); }
       if (out && out.skipped && out.skipped.length) console.warn('🔁 not taken by the live site:', out.skipped.join(', '));
     } catch (err) { console.warn('🔁 send to the live site (will retry):', String((err && err.message) || err).slice(0, 140)); } finally { globalThis.__copySendBusy = false; }
+  }
+  /** 🔁 v3.125.991 — copy → live: dispatched / rejected here is dispatched / rejected there. Sent again until the live site has answered. */
+  async function sendStatesToLive(store) {
+    if (Date.now() < (globalThis.__copyStateNext || 0)) return;
+    const list = statesToSend(workspaceStore().tagRequests); if (!list.length) return;
+    globalThis.__copySendBusy = true;
+    const keys = new Map(list.map((r) => [String(r.id), stateKey(r)]));
+    try {
+      const out = await store.call('sendtolive', { requests: list.map(stateFor) }, { attempts: 1, timeoutMs: 75e3 }), states = (out && out.states) || {};
+      const said = { applied: [], kept: [] }; let n = 0;
+      for (const r of workspaceStore().tagRequests || []) {
+        const got = r && states[String(r.id)]; if (!got || !keys.has(String(r.id))) continue;
+        r.stateSent = keys.get(String(r.id)); n++; if (said[got]) said[got].push(r.no || r.id);
+      }
+      if (n) await persist('notify');
+      if (said.applied.length) console.log(`🔁 status sent to the live site: ${said.applied.join(', ')}`);
+      if (said.kept.length) recordNotification({ type: 'alert', title: `🔁 ${said.kept.length} tag request(s) differ on the live site`, body: `No. ${said.kept.slice(0, 10).join(', ')} — changed on the live site later, so its status stays there. Please check.`, target: 'admin', routeKey: 'tagRequest', push: false, meta: { link: '#/tagRequest?view=requests' } });
+      if (n < list.length) globalThis.__copyStateNext = Date.now() + 60e3;   // the live site is still on the older version
+    } catch (err) { globalThis.__copyStateNext = Date.now() + 10e3; console.warn('🔁 status to the live site (will retry):', String((err && err.message) || err).slice(0, 140)); } finally { globalThis.__copySendBusy = false; }
   }
   /** 📗 v3.125.982 — reads the sheet (never writes) and approves the waiting requests whose entry is already there. */
   async function scanSheetApprovals() {
@@ -17226,15 +17248,24 @@ async function handleApi(req, res, url) {
     if (gone) return;
     return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more });
   }
-  // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests only, never changes one that is here.
+  // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests.
+  // 🔁 v3.125.991 — also { kind: 'state' }: dispatched / rejected on the copy. A later change made here by hand stays.
   if (p === COPY_PATH && method === 'POST') {
     if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
     if (!publicRateOk(`copy:${clientIp(req)}`, 600, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
     const body = await readSignedCopy(req);
     const saved = [], skipped = [], fresh = [], now = new Date().toISOString();
     const have = new Set((workspaceStore().tagRequests || []).map((r) => String((r && r.id) || '')));
+    const states = {}, moved = [];
     for (const x of (Array.isArray(body.requests) ? body.requests : []).slice(0, 20)) {
       const id = String((x && x.id) || ''), t = Date.parse((x && x.at) || '');
+      if (x && x.kind === 'state') {
+        const mine = id && !tagBackupDeletedIds.has(id) ? (workspaceStore().tagRequests || []).find((r) => r && String(r.id) === id) : null;
+        if (!mine) { if (id) states[id.slice(0, 60)] = 'missing'; continue; }
+        const m = mergeState(mine, x); states[id] = m.result;
+        if (m.next) { const was = mine.status; Object.assign(mine, m.next); if (!m.next.sheetSyncHold) delete mine.sheetSyncHold; moved.push(`${id} ${was}→${mine.status}`); }   // the sheet rows are updated by the copy, not again from here
+        continue;
+      }
       if (have.has(id) || tagBackupDeletedIds.has(id)) { saved.push(id); continue; }   // already here, or deleted here on purpose
       if (!isCopyId(id) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
       const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = normItemName(x.itemName);
@@ -17260,8 +17291,9 @@ async function handleApi(req, res, url) {
       } catch { /* notification optional */ }
       logAudit(null, 'tag_request_from_copy', { actor: 'site-copy', target: fresh.map((r) => r.id).join(',').slice(0, 120), note: `${fresh.length} request(s)` });
     }
-    if (saved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
-    return sendJson(res, 200, { ok: true, saved, skipped });
+    if (moved.length) logAudit(null, 'tag_request_state_from_copy', { actor: 'site-copy', target: `${moved.length} request(s)`, note: moved.join(', ').slice(0, 300) });
+    if (saved.length || moved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
+    return sendJson(res, 200, { ok: true, saved, skipped, states });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
