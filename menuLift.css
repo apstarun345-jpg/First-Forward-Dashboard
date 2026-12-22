@@ -1,0 +1,4 @@
+/* v3.125.987 — see menuLift.js: the boxes around an open menu, only while it is open */
+.ff-lift { z-index: 45 !important; content-visibility: visible !important; contain: none !important; }
+.ff-lift-rel { position: relative !important; }
+.ff-lift-open { overflow: visible !important; }

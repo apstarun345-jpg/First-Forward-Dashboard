@@ -17,6 +17,7 @@ import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
+import { createLiveMirror } from './live-mirror.js';
 import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten } from './site-copy.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
@@ -2395,7 +2396,26 @@ function upstreamUrl(params) {
   const sheetId = (params.get('id') || db.settings.sheetId || DEFAULT_SHEET_ID).replace(/[^A-Za-z0-9_-]/g, '');
   return `${GVIZ_BASE}/spreadsheets/d/${sheetId}/gviz/tq?${p.toString()}`;
 }
+// 🖥️ v3.125.987 — the Mac copy keeps EIR, StockDataa and GV Master whole in memory (live-mirror.js); pages are answered from there.
+const LIVE_TABS = [];
+function liveTabsStart() {
+  if (!SITE_COPY || LIVE_TABS.length || process.env.LIVE_TABS === 'off') return;
+  const read = async (id, tab, gid, tq) => {
+    const qp = new URLSearchParams({ id, tq }); if (gid) qp.set('gid', gid); else qp.set('sheet', tab);
+    const out = await fetchUpstreamGoogle(upstreamUrl(qp), { timeoutMs: 120e3 });
+    if (out.status < 200 || out.status >= 300 || !goodGvizBody(out.body)) throw new Error(`Google answered ${out.status}`);
+    return parseGvizServer(out.body);
+  };
+  const add = (name, target, sig, more) => LIVE_TABS.push(createLiveMirror({ name, dir: DATA_DIR, target, sig, busy: () => gvizCooldownActive(), read: (tq) => { const t = target(); return read(t.id, t.tab, t.gid, tq); }, ...more }));
+  for (const label of ['EIR', 'StockDataa']) add(label, () => ffTabOf(label), () => { const t = ffTabOf(label); return t ? dailySig(t.key) : ''; }, label === 'EIR' ? { pageRows: 4000 } : {});
+  add('GV Master', () => { const s = db.settings || {}, m = (s.gv && s.gv.master) || {}, id = cleanId(s.gvSheetId); return id ? { id, tab: m.tab || 'GV Master', gid: /^\d+$/.test(String(m.gid || '')) ? String(m.gid) : '' } : null; }, null, {});
+  for (const t of LIVE_TABS) t.load();
+  const go = () => { for (const t of LIVE_TABS) { const w = t.step(); if (!w) t.check().catch(() => {}); } };
+  setTimeout(go, 6e3).unref?.(); setInterval(go, 5e3).unref?.();
+}
+async function liveTabAnswer(url, strict) { for (const t of LIVE_TABS) { const a = await t.answer(url, strict); if (a) return a; } return null; }
 async function fetchUpstream(url, opts) {
+  if (LIVE_TABS.length) { try { const loc = await liveTabAnswer(url, true); if (loc) return loc; } catch { /* below */ } }
   // 📦 v3.125.706 — Tag Assignment (GV stock) queries come from the live API table, not Google (null → Google as before)
   try { const loc = typeof gvTagApi.answerAsync === 'function' ? await gvTagApi.answerAsync(url) : gvTagApi.answer(url); if (loc) return loc; } catch { /* Google below */ }
   // ⚡ v3.125.711 — FF EIR / StockDataa: proven query shapes come from the server copy (instant)
@@ -10243,6 +10263,7 @@ async function ffMirrorTick(reason) {
   try {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
       const t = ffTabOf(label); if (!t || !dailySig(t.key)) continue;   // sheet version not known yet
+      if (LIVE_TABS.length && LIVE_TABS.some((x) => x.status().ready && x.status().rows && x.name === label)) continue;   // the Mac keeps the whole tab itself
       if (m.current()) { await ffCopySave(label).catch(() => false); continue; }
       if (await ffCopyRestore(label).catch(() => false)) { ffMirrorFail.delete(label); continue; }
       const f = ffMirrorFail.get(label); if (f && Date.now() < f.until) continue;
@@ -10495,7 +10516,7 @@ function cacheFresh(url, hit) {
 const EIR_RAW_DIR = path.join(DATA_DIR, 'eir-raw');
 const EIR_RAW_META = new Map();         // v3.125.668 — day → { colSig, sig, at } (no rows): validity check without parsing the file again
 const EIR_RAW_MEM = new Map();          // day → { rows, sig, at }  (chhota LRU)
-const EIR_RAW_MEM_MAX = 8;            // remaining disk se (memory guard)
+const EIR_RAW_MEM_MAX = SITE_COPY ? 140 : 8;            // remaining disk se (memory guard)
 const EIR_RAW_INFLIGHT = new Map();     // span key → promise
 let eirRawPrewarming = null, eirRawLastErr = null;
 function eirRawCfg() {
@@ -11116,8 +11137,13 @@ async function handleGviz(req, res, params) {
     if (GVIZ_PRIORITY_URLS.size > 300) GVIZ_PRIORITY_URLS.delete(GVIZ_PRIORITY_URLS.values().next().value);
   }
   const started = Date.now();
+  if (LIVE_TABS.length) {   // 🖥️ Mac copy: from memory, also for a Refresh (the tab's end is read again every 45 s anyway)
+    const loc = await liveTabAnswer(url, false).catch(() => null);
+    if (loc) { perfNote(params, 'HIT', Date.now() - started); return sendMaybeCompressed(req, res, 200, 'text/plain; charset=utf-8', loc.body, { 'Cache-Control': 'no-store', 'X-Cache': 'MEMORY' }); }
+  }
   const hit = cache.get(url);
   markHot(url);
+  if (SITE_COPY && hit && fresh && Date.now() - hit.at < 15 * 60e3) { void refreshCache(url); perfNote(params, 'STALE', 0); return sendCached(req, res, hit, 'STALE'); }   // Mac copy: other tabs at once, the new answer comes in behind
   if (hit && !fresh) {
     if (cacheFresh(url, hit)) { perfNote(params, 'HIT', 0); return sendCached(req, res, hit, 'HIT'); }
     // ⚡ Stale-while-revalidate: expired entry turant serve karo, naya data peeche se aa jayega.
@@ -11738,7 +11764,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), liveTabs: LIVE_TABS.length ? Object.fromEntries(LIVE_TABS.map((t) => [t.name, t.status()])) : undefined, gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
@@ -23037,6 +23063,7 @@ async function start() {
       setInterval(() => { fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
+    liveTabsStart();
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
@@ -23220,7 +23247,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {
       await Promise.allSettled([...writeQueue.values()]);
-      if (SITE_COPY) { try { await Promise.race([cacheSaveDisk().catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]); } catch { /* best effort */ } }
+      if (SITE_COPY) { try { await Promise.race([Promise.all([cacheSaveDisk(), ...LIVE_TABS.map((t) => t.save())]).catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]); } catch { /* best effort */ } }
       // v3.125.653 — deploy se pehle warm Google cache ka snapshot save: naya instance turant warm start kare (pehle har push ke baad 30-60 s cold)
       try { await Promise.race([gvizSnapSave().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]); } catch { /* best effort */ }
       // v3.125.211 — deploy par pending Sheet save (settings / notify) beech me na mare: drain poora hone tak ruko (max ~22s).
