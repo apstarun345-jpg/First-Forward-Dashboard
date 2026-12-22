@@ -17,7 +17,7 @@ import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
-import { COPY_PATH, verifyCopy, isCopyId, toSend, forLive } from './site-copy.js';
+import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten } from './site-copy.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -1908,6 +1908,16 @@ function sendText(res, status, text, extra = {}) {
   if (res.headersSent || res.writableEnded) return;
   res.writeHead(status, headers({ 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text), ...extra }));
   res.end(text);
+}
+/** Body of a call from the admin's own copy of the site (site-copy.js): at most 1 MB and only with a valid signature. */
+async function readSignedCopy(req) {
+  const raw = await new Promise((resolve, reject) => {
+    let size = 0; const parts = [];
+    req.on('data', (d) => { size += d.length; if (size > 1024 * 1024) { reject(new HttpError(413, 'Too large')); req.destroy(); return; } parts.push(d); });
+    req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject);
+  });
+  if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
+  try { return JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON'); }
 }
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -4498,7 +4508,7 @@ function tagRequestWatchdog() {
 setInterval(tagRequestWatchdog, 15 * 60e3).unref();
 setTimeout(tagRequestWatchdog, 90e3).unref();
 function pushFanout(item, push = null) {
-  if (!vapidKeys || !item) return;
+  if (!vapidKeys || !item || push === false) return;
   const subs = pushSubs().filter((s) => {
     const u = findUser(s.username);
     if (!u) return false;
@@ -10259,6 +10269,7 @@ async function ffMirrorTick(reason) {
       else {   // 17 Dec — a stop for memory alone tries again in 15 min; any other failure waits 1, 2, 4 … 12 h (gviz-gate.js mirrorRetryPlan)
         const plan = mirrorRetryPlan(m.status().error, f);
         ffMirrorFail.set(label, { n: plan.n, memN: plan.memN, until: plan.until });
+        if (SITE_COPY) ffMirrorFail.get(label).until = Date.now() + 3 * 60e3;   // a Mac that slept or changed Wi-Fi: try again soon
         console.log(plan.why === 'memory' ? `⚡ ${label} copy: stopped for memory, next try in 15 min (${plan.memN}/6)` : `⚡ ${label} copy: next try in ${plan.hours} h (failed ${plan.n}×)`);
       }
       try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
@@ -15628,7 +15639,7 @@ async function handleApi(req, res, url) {
     const t4 = setTimeout(scanSheetApprovals, 90e3); if (t4.unref) t4.unref();
     const t5 = setInterval(scanSheetApprovals, 2 * 60e3); if (t5.unref) t5.unref();
     // 🔁 v3.125.983 — only on the admin's own copy of the site: new requests also go to the live site.
-    if (SITE_COPY) { const t6 = setInterval(sendRequestsToLive, 15e3); if (t6.unref) t6.unref(); }
+    if (SITE_COPY) { const t6 = setInterval(sendRequestsToLive, 3e3); if (t6.unref) t6.unref(); pullFromLive().catch(() => {}); }
     // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
     const daily = async () => {
       try {
@@ -15647,6 +15658,60 @@ async function handleApi(req, res, url) {
       } catch (e) { console.warn('tag daily job:', String(e && e.message || e).slice(0, 100)); }
     };
     const t3 = setInterval(daily, 5 * 60e3); if (t3.unref) t3.unref();
+  }
+  /** 🔁 v3.125.985 — live → copy, without a pause: new requests, approvals, dispatches and rejections made on the live site. */
+  async function pullFromLive() {
+    if (globalThis.__copyPullOn) return;
+    globalThis.__copyPullOn = true;
+    const nap = (ms) => new Promise((ok) => { const t = setTimeout(ok, ms); if (t.unref) t.unref(); });
+    let said = '';
+    for (;;) {
+      try {
+        const store = sheetSyncStore(); if (!store) { await nap(15e3); continue; }
+        const w0 = workspaceStore(), since = String(w0.liveCursor || ''), edge = new Date((Date.parse(since) || 0) - 180e3).toISOString();
+        const seen = since ? (w0.tagRequests || []).filter((r) => r && r.liveRev && r.liveRev >= edge).map((r) => `${r.id}@${r.liveRev}`).slice(-400) : [];
+        const out = await store.call('pullfromlive', { since, seen }, { attempts: 1, timeoutMs: 45e3 });
+        said = '';
+        const n = applyFromLive((out && out.requests) || []);
+        if (n.touched) { await persist('notify').catch(() => {}); if (n.added || n.changed) console.log(`🔁 from the live site: ${n.added} new, ${n.changed} changed`); }
+        if (!n.touched) await nap(1000);
+      } catch (err) {
+        const m = String((err && err.message) || err).slice(0, 140); if (m !== said) { said = m; console.warn('🔁 live site not reached, trying again:', m); }
+        await nap(8e3);
+      }
+    }
+  }
+  function applyFromLive(rows) {
+    const w = workspaceStore(), byId = new Map((w.tagRequests || []).map((r) => [String((r && r.id) || ''), r])), fresh = [], first = !w.liveCursor;
+    let changed = 0, touched = 0, cursor = String(w.liveCursor || '');
+    for (const x of rows) {
+      const id = String((x && x.id) || ''), rev = revOf(x); if (!/^[A-Za-z0-9_:-]{1,60}$/.test(id) || !Array.isArray(x.rows) || !rev) continue;
+      if (rev > cursor) cursor = rev;
+      const mine = byId.get(id);
+      if (!mine) {
+        if (tagBackupDeletedIds.has(id)) continue;
+        const r = { ...forCopy(x), liveRev: rev, sentToLiveAt: rev }; if (Number.isInteger(r.no) && w.tagRequests.some((y) => y && y.no === r.no)) delete r.no;
+        if (r.status === 'approved' && !sheetWritten(r)) r.sheetSyncStartedAt = new Date().toISOString();   // the live site is writing the entry now
+        byId.set(id, r); fresh.push(r); touched++; continue;
+      }
+      const next = mergeFromLive(mine, x); if (!next) { if (rev > String(mine.liveRev || '')) { mine.liveRev = rev; touched++; } continue; }
+      if (next.status !== mine.status || next.updatedAt !== mine.updatedAt) changed++;
+      if (next.status === 'approved' && mine.status !== 'approved' && !sheetWritten(next)) next.sheetSyncStartedAt = new Date().toISOString();
+      Object.assign(mine, next); if (!next.sheetSyncHold) delete mine.sheetSyncHold; touched++;
+    }
+    if (cursor !== String(w.liveCursor || '')) { w.liveCursor = cursor; touched++; }
+    if (fresh.length) {
+      storeTagRequests(fresh);
+      w.tagRequests.sort((a, b) => (Date.parse(a.at || '') || 0) - (Date.parse(b.at || '') || 0));
+      rememberAddressBook(fresh.map(addressEntryFromRequest).filter(Boolean));
+      const news = fresh.filter((r) => r.status === 'pending');
+      if (news.length && !first) {
+        const nameOf = (r) => (r.agent && (r.agent.name || r.agent.agentId)) || (r.rows[0] && r.rows[0].agentName) || '', total = news.reduce((n, r) => n + (Number(r.total) || 0), 0);
+        try { notifyTagReq(news.map(nameOf), { type: 'request', title: `🏷️ Tag request · ${news[0].byName || 'employee'}`, body: `${news.length} agent${news.length > 1 ? 's' : ''} · ${total} tags — ${news.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`, target: 'admin', routeKey: 'tagRequest', push: false,   // the phone already got it from the live site
+          meta: { requestId: news[0].id, requestIds: news.map((r) => r.id), agents: news.length, total, publicLink: true, link: '#/tagRequest?view=requests' } }); } catch { /* notification optional */ }
+      }
+    }
+    return { added: fresh.length, changed, touched };
   }
   /** 🔁 v3.125.983 — copy → live: each new request once; tried again until the live site has saved it. */
   async function sendRequestsToLive() {
@@ -15826,6 +15891,12 @@ async function handleApi(req, res, url) {
       for (const r of (workspaceStore().tagRequests || [])) if (r && r.status === 'pending' && (user.role === 'admin' || r.by === user.username)) out.tagRequest++;
     }
     return sendJson(res, 200, out, { 'Cache-Control': 'no-store' });
+  }
+  // ⚡ v3.125.985 — tiny answer for the open inbox: load the list only when something changed.
+  if (p === '/api/tag-requests/rev' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
+    return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
   }
   if (p === '/api/tag-requests' && method === 'GET') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
@@ -17086,17 +17157,30 @@ async function handleApi(req, res, url) {
     await persist('notify');
     return sendJson(res, 200, { ok: true, requests: rec.ids.length });
   }
+  // 🔁 v3.125.985 — the admin's own copy asks what changed here. Signed, read-only; waits up to 20 s so that a new request is there at once.
+  if (p === PULL_PATH && method === 'POST') {
+    if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`pull:${clientIp(req)}`, 2400, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    const body = await readSignedCopy(req);
+    const end = Date.now() + ((globalThis.__copyWaiting || 0) >= 3 || body.wait === false ? 0 : 20e3);
+    let gone = false; res.on('close', () => { gone = true; });
+    globalThis.__copyWaiting = (globalThis.__copyWaiting || 0) + 1;
+    let got;
+    try {
+      for (;;) {
+        got = changesFor(workspaceStore().tagRequests, body.since, body.seen);
+        if (got.rows.length || gone || globalThis.__stopping || Date.now() >= end) break;
+        await new Promise((ok) => setTimeout(ok, 700));
+      }
+    } finally { globalThis.__copyWaiting -= 1; }
+    if (gone) return;
+    return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more });
+  }
   // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests only, never changes one that is here.
   if (p === COPY_PATH && method === 'POST') {
     if (SITE_COPY || STORAGE_BACKEND !== 'appsscript') throw new HttpError(404, 'Not found');
     if (!publicRateOk(`copy:${clientIp(req)}`, 600, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
-    const raw = await new Promise((resolve, reject) => {
-      let size = 0; const parts = [];
-      req.on('data', (d) => { size += d.length; if (size > 1024 * 1024) { reject(new HttpError(413, 'Too large')); req.destroy(); return; } parts.push(d); });
-      req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject);
-    });
-    if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
-    let body; try { body = JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON'); }
+    const body = await readSignedCopy(req);
     const saved = [], skipped = [], fresh = [], now = new Date().toISOString();
     const have = new Set((workspaceStore().tagRequests || []).map((r) => String((r && r.id) || '')));
     for (const x of (Array.isArray(body.requests) ? body.requests : []).slice(0, 20)) {
@@ -23125,6 +23209,7 @@ bootPromise.catch((err) => {
 });
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
+    globalThis.__stopping = true;   // a waiting copy gets its answer now, so the stop is not held up
     // Personal-link activity feed: write the pending tail before the process goes away (deploys).
     // v3.125.104 — notify sirf tab likho jab sach me kuch remaining ho (har deploy par likhne se naya instance beech ka adhura record padh leta tha)
     try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
