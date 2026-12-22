@@ -171,7 +171,7 @@ self.addEventListener('push', e => {
     timestamp: Number(data.at) || Date.now(),
     lang: data.lang || 'hi-IN',
     ...(actions.length ? { actions } : {}),
-    data: { link, sound, tone, voice: wantVoice ? voiceText : '', id, type: data.type || 'info', dataChange: data.dataChange === true, user: data.user || '', at: Date.now() }
+    data: { link, today: data.today || '', sound, tone, voice: wantVoice ? voiceText : '', id, type: data.type || 'info', dataChange: data.dataChange === true, user: data.user || '', at: Date.now() }
   };
   const job = wantVoice ? { id, at: Date.now(), text: voiceText, title, type: data.tag || 'ff', tone, link, user: data.user || '' } : null;
   // Chrome ka rule: har push event par ek notification dikhani hi padti hai, warna
@@ -198,7 +198,7 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const info = e.notification.data || {};
-  const raw = info.link || '';
+  const raw = (e.action === 'today' && info.today) || info.link || '';
   // "Theek hai" action = user ne alert dekh liya → voice catch-up queue se hata do.
   if (e.action === 'dismiss') {
     if (info.id) keep(e, voiceDrop(String(info.id)));
