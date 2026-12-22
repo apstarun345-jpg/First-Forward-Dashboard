@@ -9158,6 +9158,26 @@ function entityNoticeText(e) {
   const body = [tags.length && count('cls'), tags.length && count('type'), who, tags.length && `Commission ${money(comm)}`, e.id && `ID ${e.id}`, month, stockLine].filter(Boolean).join(' · ');
   return { title, body, push };
 }
+/** 🧪 v3.125.980 — text for the push test: the newest GV tag of a direct agent today, in the real notification format.
+ *  Uses its own `told` set, so the real alert for that tag is not used up. null = no live tag yet (plain test text is sent). */
+function entityTestNotice() {
+  try {
+    const base = (db.notify.watch && db.notify.watch.entities && db.notify.watch.entities.e) || {};
+    const rows = gvApiRowsLast && gvApiRowsLast.day === dateKeyNow() ? [...gvApiRowsLast.rows] : [];
+    rows.sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')));
+    for (const r of rows) {
+      const snap = base[`gv:d:${entNorm(r.agentId)}`];
+      if (!snap) continue;
+      const e = { ch: 'gv', kind: 'agent', id: r.agentId, name: r.agentName, iss: snap[0], stock: snap[1], vc4: snap[2], dIss: 1, dSt: 0 };
+      e.newTags = entityNewTags(e, 1);
+      if (!e.newTags) continue;
+      const t = entityNoticeText(e);
+      return { title: `TEST · ${t.title}`, body: t.push, link: `#/masterSearch?q=${encodeURIComponent(e.name)}&id=${encodeURIComponent(e.id)}&ch=gv&k=agent`, today: '#/gvApiReport',
+        actions: [{ action: 'open', title: 'Open profile' }, { action: 'today', title: "Today's list" }] };
+    }
+  } catch { /* plain test text */ }
+  return null;
+}
 let entityWatchBusy = false;
 // 🧯 16 Dec 3:01 AM memory-guard restart: a tick reads the FF and GV agent tables (Tag Assignment grouped read included)
 // and adds about 45 MB for a few seconds. It started at RSS 442 MB and pushed the server to 486 MB (restart at 470).
@@ -13257,6 +13277,7 @@ async function handleApi(req, res, url) {
     }
     const prefs = normalizeNotifyPrefs(user.notifyPrefs);
     const wantVoice = prefs.voice !== false && prefs.sound !== false;
+    const sample = entityTestNotice();
     const results = await Promise.all(mine.map(async (s) => {
       const result = await deliverPush(s, {
         id: `test-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
@@ -13265,7 +13286,8 @@ async function handleApi(req, res, url) {
         tag: 'ff-test', link: '#/home', sound: true, tone: prefs.tone, persist: false,
         // 🔊 Ye line app band hone ke baad bhi queue me rehti hai aur app khulte hi boli jaati hai.
         voice: wantVoice ? 'Test alert. A text notification arrives even after the app is closed, and this sound plays as soon as the app is open.' : '',
-        speak: wantVoice, user: s.username, badge: unreadCountFor(user), lang: 'hi-IN'
+        speak: wantVoice, user: s.username, badge: unreadCountFor(user), lang: 'hi-IN',
+        ...(sample || {})
       });
       handlePushResult(s, result, { type: 'test' });
       return { host: hostOf(s), status: result.status, ok: result.ok, error: result.error || '' };

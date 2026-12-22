@@ -42,3 +42,10 @@ test('missing data is never invented', () => {
 test('the watch forces a fresh tag feed before it builds the details', () => {
   assert.match(srv, /out\.some\(\(x\) => x\.e\.ch === 'gv' && x\.e\.dIss\)\) \{ try \{ await Promise\.race\(\[gvTodayFeed\(true\)/);
 });
+test('push test uses the real format and falls back when there is no live tag', () => {
+  const mk = (rows) => new Function('gvApiRowsLast', 'dateKeyNow', 'vrnLengthStatus', 'db', 'recordNotification', `${src}; return entityTestNotice;`)(
+    { day: 'D', rows }, () => 'D', () => 'valid', { settings: {}, notify: { watch: { entities: { e: { 'gv:d:A1': [115, 9, 9] } } } } }, () => null)();
+  const t = mk([row({ tagId: 't0', agentId: 'UNDERTL', added: 'D 11' }), row({ tagId: 't1', added: 'D 10' })]);
+  assert.equal(t.title, 'TEST · Ram · New tag'); assert.match(t.body, /Agent ID: A1\n[\s\S]*This month: 115 tags/);
+  assert.equal(mk([]), null);
+});
