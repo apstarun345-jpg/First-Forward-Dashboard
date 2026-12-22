@@ -16,6 +16,7 @@ import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
+import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
 // RSS fragmentation kam (Render 512 MB). Size par asar ~1-3%.
@@ -15611,6 +15612,9 @@ async function handleApi(req, res, url) {
     };
     const t1 = setTimeout(sweep, 60e3); if (t1.unref) t1.unref();
     const t2 = setInterval(sweep, 60e3); if (t2.unref) t2.unref();
+    // 📗 v3.125.982 — a waiting request that is already in the sheet (approved on the other copy of the site) → Approved here, without a second entry.
+    const t4 = setTimeout(scanSheetApprovals, 90e3); if (t4.unref) t4.unref();
+    const t5 = setInterval(scanSheetApprovals, 2 * 60e3); if (t5.unref) t5.unref();
     // 🕗 v3.125.797 — 8 pm IST daily summary + 9 pm IST duplicate scan of the sheet tabs (once a day each, remembered in settings).
     const daily = async () => {
       try {
@@ -15629,6 +15633,60 @@ async function handleApi(req, res, url) {
       } catch (e) { console.warn('tag daily job:', String(e && e.message || e).slice(0, 100)); }
     };
     const t3 = setInterval(daily, 5 * 60e3); if (t3.unref) t3.unref();
+  }
+  /** 📗 v3.125.982 — reads the sheet (never writes) and approves the waiting requests whose entry is already there. */
+  async function scanSheetApprovals() {
+    if (globalThis.__tagSheetScanBusy) return 0;
+    globalThis.__tagSheetScanBusy = true;
+    try {
+      const store = sheetSyncStore();
+      const waiting = () => (workspaceStore().tagRequests || []).filter((r) => canScan(r) && Date.now() - (Date.parse(r.at || '') || 0) < 45 * 864e5);
+      if (!store || !tagSheetAnyEnabled() || !waiting().length) return 0;
+      const main = tagSheetConfig(), gvSep = !!tagSheetConfigGv().separate;
+      const fallback = sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+      const tabs = {};
+      const load = async (ch) => {
+        if (ch === 'bio' || ch === 'mat') {
+          const cfg = tagItemCfg(ch), targetId = cfg.spreadsheetId || fallback;
+          const t = await store.call('readtab', { spreadsheetId: targetId, tab: cfg.tab, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 });
+          const vals = (t && t.values) || [], hdr = (vals[0] || []).map((h) => String(h || '').trim().toLowerCase());
+          const at = (n) => hdr.indexOf(n), ci = at('request id');
+          return { tab: cfg.tab, targetId, rows: ci < 0 ? [] : vals.slice(1).map((v) => ({ key: `${String((v && v[ci]) || '').trim()}|${ch}|1`, date: v[at('date')], agentId: v[at('agent id')], agent: v[at('agent')] })) };
+        }
+        const cfg = ch === 'gv' && gvSep ? tagSheetConfigGv() : main;
+        const targetId = sheetIdFromLink(cfg.sheetLink) || String(cfg.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+        const tab = String(cfg.tab || 'Tag Requests').slice(0, 80) || 'Tag Requests', opt = { ...(targetId ? { spreadsheetId: targetId } : {}), tab };
+        const head = await store.call('readtab', { ...opt, maxRows: 1, maxCols: 200 }, { timeoutMs: 45e3, attempts: 2 });
+        const kc = (((head && head.values) || [])[0] || []).findIndex((v) => String(v || '').trim() === 'Entry Key');
+        const cols = tagSheetMapped(cfg) || (cfg.columns || []).filter((c) => TAG_SHEET_FIELDS[c]).map((field, idx) => ({ field, idx }));
+        const idx = (f) => { const c = cols.find((x) => x.field === f); return c ? c.idx : -1; };
+        const want = [['key', kc], ['date', idx('date')], ['agentId', idx('agentId')], ['agent', idx('agent')], ['cls', idx('cls')], ['qty', idx('approved')]].filter((x) => x[1] >= 0);
+        if (kc < 0 || idx('date') < 0) return { tab, targetId, rows: [] };
+        const got = await store.call('readrange', { ...opt, startRow: 2, columns: want.map((x) => itemColLetter(x[1])) }, { timeoutMs: 60e3, attempts: 2 });
+        return { tab, targetId, rows: ((got && got.rows) || []).filter((v) => v && v[0]).map((v) => Object.fromEntries(want.map((x, i) => [x[0], v[i]]))) };
+      };
+      const need = new Set(waiting().flatMap((r) => tagReqChannels(r).filter((c) => tagSheetCfgFor(c).enabled)));
+      for (const ch of need) tabs[ch] = await load(ch);
+      const done = [], now = new Date().toISOString();
+      for (const r of waiting()) {   // looked up again: the admin may have changed a request while Google was answering
+        const chs = tagReqChannels(r).filter((c) => tagSheetCfgFor(c).enabled);
+        const hits = chs.map((c) => tabs[c] && sheetMatch(r, c, tabs[c].rows));
+        if (!chs.length || hits.some((h) => !h)) continue;   // every part must be in its tab
+        chs.forEach((c, i) => { if (c === 'ff' || c === 'gv') r.rows = withSheetQty(r.rows, hits[i]); });
+        r.total = (r.rows || []).reduce((n, x) => n + (Number(x.approved) || 0), 0);
+        const first = tabs[chs[0]], info = { at: now, event: 'sheet-scan', added: 0, already: true, fast: true, tab: first.tab, targetId: first.targetId, channel: chs[0] };
+        r.sheetPartsDone = Object.fromEntries(chs.map((c) => [c, true]));
+        r.sheetSync = info; r.sheetApprovalSync = { ...info, event: 'approved' }; delete r.sheetSyncHold;   // set before the status: no path can write it again
+        r.status = 'approved'; r.updatedAt = now; r.approvedAt = now; r.updatedBy = 'google-sheet';
+        done.push(r);
+      }
+      if (!done.length) return 0;
+      await persist('notify');
+      console.log(`📗 tag sheet scan: ${done.length} waiting request(s) already in the sheet → approved without a new entry (${done.map((r) => r.id).join(', ')})`);
+      logAudit(null, 'tag_request_sheet_scan', { actor: 'google-sheet', target: 'approved', note: `Already in the Google Sheet: ${done.map((r) => r.id).join(', ')}`.slice(0, 300) });
+      done.forEach((r) => { notifyEmployeeTagPush(r); });
+      return done.length;
+    } catch (err) { console.warn('tag sheet scan:', String((err && err.message) || err).slice(0, 140)); return 0; } finally { globalThis.__tagSheetScanBusy = false; }
   }
   /** Aaj (IST) ki Tag Request summary — FASTag / Biometric / Material. */
   function tagDailySummary() {
