@@ -915,7 +915,8 @@ function persistNotifySoon() {
   notifySaveTimer = setTimeout(() => { notifySaveTimer = null; persist('notify').catch(() => {}); }, 1500);
   notifySaveTimer.unref?.();
 }
-function recordNotification({ type = 'info', title, body, target = 'admin', meta = {}, routeKey = '' }) {
+/** `push` (optional, not stored): { body: multi-line text for the phone, today: link of a "Today's list" button }. */
+function recordNotification({ type = 'info', title, body, target = 'admin', meta = {}, routeKey = '', push = null }) {
   let audience = '';
   if (routeKey && Object.hasOwn(DEFAULT_NOTIFICATION_ROUTES, routeKey)) {
     audience = notificationRoutes()[routeKey];
@@ -926,7 +927,7 @@ function recordNotification({ type = 'info', title, body, target = 'admin', meta
   notifyItems().push(item);
   if (notifyItems().length > 250) db.notify.items = notifyItems().slice(-250);   // v3.125.92 — storage chhota (Apps Script slow / size limit)
   persistNotifySoon();
-  pushFanout(item); // 🔔 instant web push — app band ho tab bhi
+  pushFanout(item, push); // 🔔 instant web push — app band ho tab bhi
   if (routeKey) { try { item.routeKey = routeKey; telegramNotify(item); } catch { /* optional */ } }
   return item;
 }
@@ -4484,7 +4485,7 @@ function tagRequestWatchdog() {
 }
 setInterval(tagRequestWatchdog, 15 * 60e3).unref();
 setTimeout(tagRequestWatchdog, 90e3).unref();
-function pushFanout(item) {
+function pushFanout(item, push = null) {
   if (!vapidKeys || !item) return;
   const subs = pushSubs().filter((s) => {
     const u = findUser(s.username);
@@ -4506,12 +4507,13 @@ function pushFanout(item) {
     const data = {
       id: item.id,
       title: item.title,
-      body: (item.body || '').replace(/\s+/g, ' ').slice(0, 300),
+      body: push && push.body ? String(push.body).slice(0, 700) : (item.body || '').replace(/\s+/g, ' ').slice(0, 300),
       tag: eventTag,
       type: item.type || 'info',
       dataChange: item.meta && item.meta.dataChange === true,
       routeKey: item.routeKey || '',
       link,
+      ...(push && push.today ? { today: push.today } : {}),
       sound: prefs.sound !== false,
       tone: prefs.tone,
       at: Date.parse(item.createdAt) || Date.now(),
@@ -4521,7 +4523,7 @@ function pushFanout(item) {
       user: s.username,
       badge: unreadCountFor(u),
       lang: 'hi-IN',
-      actions: PUSH_ACTIONS[item.type] || [{ action: 'open', title: '🔔 Open' }],
+      actions: push && push.today ? [{ action: 'open', title: 'Open profile' }, { action: 'today', title: "Today's list" }] : PUSH_ACTIONS[item.type] || [{ action: 'open', title: '🔔 Open' }],
       persist: important
     };
     handlePushResult(s, await deliverPush(s, data), { type: item.type, id: item.id });
@@ -9102,21 +9104,59 @@ function entitySnapSame(prev, snap) {
   for (const k of b) { const o = prev.e[k], n = snap.e[k]; if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) return false; }
   return true;
 }
-/** 🎯 v3.125.942 — the tags behind a "+N tags" entity update (GV direct agents, from today's GV API rows):
- *  class (CCH), type (New / Replacement / Chassis) and commission, newest first. Nothing for FF or TLs (no per-tag feed). */
-function entityNewTags(e, n) {
+/** 🎯 v3.125.979 — the tags behind a "+N tags" entity update (GV direct agents and GV TLs, from today's GV API rows):
+ *  class (CCH), type (New / Replacement / Chassis), barcode and commission, newest first.
+ *  `told` = tag IDs already announced today: the counted total can lag the API, so without it one tag could be shown
+ *  twice and another never. FF has no per-tag feed (its report arrives a day late) → undefined. */
+function entityNewTags(e, n, told = new Set()) {
   try {
-    if (e.ch !== 'gv' || e.kind !== 'agent' || !gvApiRowsLast || gvApiRowsLast.day !== dateKeyNow()) return undefined;
-    const id = entNorm(e.id), nm = entNorm(e.name);
-    const mine = gvApiRowsLast.rows.filter((r) => (id && entNorm(r.agentId) === id) || (nm && entNorm(r.agentName) === nm));
+    if (e.ch !== 'gv' || !gvApiRowsLast || gvApiRowsLast.day !== dateKeyNow()) return undefined;
+    const id = entNorm(e.id), nm = entNorm(e.name), tl = e.kind === 'tl';
+    const mine = gvApiRowsLast.rows.filter((r) => {
+      const rid = entNorm(tl ? r.supervisorId : r.agentId), rn = entNorm(tl ? r.tlName : r.agentName);
+      return !told.has(r.tagId) && (id && rid ? rid === id : !!nm && rn === nm);
+    });
     if (!mine.length) return undefined;
     mine.sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')));
     return mine.slice(0, Math.min(Math.max(1, n), 10)).map((r) => {
+      told.add(r.tagId);
       const cls = (String(r.cch || r.vclass || '').toUpperCase().match(/VC\s*\d+/) || [''])[0].replace(/\s+/g, '') || 'VC?';
       const type = /repl/i.test(String(r.status || '')) ? 'Replacement' : vrnLengthStatus(String(r.vrn || ''), db.settings || {}) === 'chassis' ? 'Chassis' : 'New';
-      return { cls, type, comm: Number(r.commission) || 0, time: String(r.added || '').slice(11, 16) };
+      const dg = String(r.serial || '').replace(/\D/g, '');
+      const barcode = dg.length === 16 ? `${dg.slice(0, 6)}-${dg.slice(6, 9)}-${dg.slice(9)}` : String(r.serial || '').trim();
+      return { cls, type, comm: Number(r.commission) || 0, barcode, time: String(r.added || '').slice(11, 16) };
     });
   } catch { return undefined; }
+}
+/** 🔔 v3.125.979 — wording of one direct agent / TL update. `body` = one line (bell list, robot); `push` = the full list, one
+ *  detail per line, for the phone. Its first line is what a closed notification shows. A TL never lists agent names. */
+function entityNoticeText(e) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+  const ch = e.ch.toUpperCase(), tl = e.kind === 'tl', tags = e.newTags || [], n = e.dIss || 0;
+  const who = `${ch} ${tl ? 'TL' : 'Direct'}`;
+  const idLine = e.id ? `${tl ? 'TL ID' : 'Agent ID'}: ${e.id}` : '';
+  const tlLine = tl ? `Team: ${fmt(e.agents)} agent${e.agents === 1 ? '' : 's'}` : 'TL: Direct agent (no TL)';
+  const stock = e.dSt ? `${e.dSt > 0 ? '+' : ''}${fmt(e.dSt)}, now ${fmt(e.stock)}${e.vc4Moved ? ` (VC4 ${fmt(e.vc4)})` : ''}` : '';
+  if (!n) {
+    return { title: `${e.name} · Stock update`, body: [who, `Stock ${stock}`, e.id && `ID ${e.id}`].filter(Boolean).join(' · '),
+      push: [`${who} · Stock ${stock}`, idLine, tlLine, `This month: ${fmt(e.iss)} tags`].filter(Boolean).join('\n') };
+  }
+  const money = (v) => (v > 0 ? `₹${fmt(v)}` : 'not available');
+  const month = `This month: ${fmt(e.iss)} tags`, stockLine = stock ? `Stock: ${stock}` : '';
+  const one = n === 1 && tags.length === 1 ? tags[0] : null;
+  const title = `${e.name} · ${one ? `${one.type} tag` : `${fmt(n)} tag${n === 1 ? '' : 's'} issued`}`;
+  const comm = tags.reduce((a, t) => a + t.comm, 0);
+  const count = (key) => { const o = {}; tags.forEach((t) => { o[t[key]] = (o[t[key]] || 0) + 1; }); return Object.entries(o).map(([k, c]) => (tags.length > 1 ? `${k} ×${c}` : k)).join(', '); };
+  const first = tags.length ? `${count('cls')} · ${who} · Commission ${money(comm)}` : `${who} · ${month}`;
+  let detail = [];
+  if (one) detail = [`Class: ${one.cls}`, `Type: ${one.type}`, one.barcode && `Barcode: ${one.barcode}`, `Commission: ${money(one.comm)}`];
+  else if (tags.length) {
+    detail = tags.slice(0, 5).map((t) => [t.cls, t.type, t.barcode, money(t.comm)].filter(Boolean).join(' · '));
+    if (n > detail.length) detail.push(`+${fmt(n - detail.length)} more`);
+  }
+  const push = [first, idLine, tlLine, ...detail, tags.length ? month : '', stockLine].filter(Boolean).join('\n');
+  const body = [tags.length && count('cls'), tags.length && count('type'), who, tags.length && `Commission ${money(comm)}`, e.id && `ID ${e.id}`, month, stockLine].filter(Boolean).join(' · ');
+  return { title, body, push };
 }
 let entityWatchBusy = false;
 // 🧯 16 Dec 3:01 AM memory-guard restart: a tick reads the FF and GV agent tables (Tag Assignment grouped read included)
@@ -9188,25 +9228,27 @@ async function entityWatchTick(force = false) {
     ents.forEach((e, k) => {
       const o = prev.e[k]; if (!o) return;
       const dIss = e.iss - (o[0] || 0), dSt = (gvSrcChanged && e.ch === 'gv') ? 0 : e.stock - (o[1] || 0);
-      const parts = [];
+      if (dIss <= 0 && dSt === 0) return;
       if (dIss > 0) e.dIss = dIss;
-      if (dIss > 0) parts.push(`🏷️ +${fmt(dIss)} tags issue (this month ${fmt(e.iss)})`);
-      if (dSt !== 0) parts.push(`📦 stock ${dSt > 0 ? '+' : ''}${fmt(dSt)} → ab ${fmt(e.stock)}${e.vc4 !== (o[2] || 0) ? ` (VC4 ${fmt(e.vc4)})` : ''}`);
-      if (parts.length) out.push({ e, parts });
+      e.dSt = dSt; e.vc4Moved = e.vc4 !== (o[2] || 0);
+      out.push({ e });
     });
     const MAXN = 30;
-    // fresh GV API rows (cached ~1 min) so the robot card can show class / type / commission of the new tags
-    if (out.some((x) => x.e.ch === 'gv' && x.e.kind === 'agent' && x.e.dIss)) { try { await Promise.race([gvTodayFeed(false), new Promise((r) => setTimeout(r, 20e3))]); } catch { /* last rows */ } }
-    for (const x of out) if (x.e.dIss) x.e.newTags = entityNewTags(x.e, x.e.dIss);
-    for (const { e, parts } of out.slice(0, MAXN)) {
+    // fresh GV API rows (cached ~1 min) so the notification and robot card can show class / type / barcode / commission of the new tags
+    if (out.some((x) => x.e.ch === 'gv' && x.e.dIss)) { try { await Promise.race([gvTodayFeed(false), new Promise((r) => setTimeout(r, 20e3))]); } catch { /* last rows */ } }
+    // Tag IDs already announced today — separate lists, because a TL and an agent update can share a tag. Kept with the baseline.
+    const day = dateKeyNow(), keep = db.notify.watch.entityTold && db.notify.watch.entityTold.day === day ? db.notify.watch.entityTold : {};
+    const told = { agent: new Set(keep.agent), tl: new Set(keep.tl) };
+    for (const { e } of out.slice(0, MAXN)) if (e.dIss) e.newTags = entityNewTags(e, e.dIss, told[e.kind]);
+    db.notify.watch.entityTold = { day, agent: [...told.agent].slice(-1500), tl: [...told.tl].slice(-1500) };
+    for (const { e } of out.slice(0, MAXN)) {
+      const text = entityNoticeText(e);
       recordNotification({
-        type: 'activity', routeKey: 'entityUpdate',
-        title: `${e.kind === 'tl' ? '🧑‍💼' : '👤'} ${e.name} · ${e.ch.toUpperCase()} ${e.kind === 'tl' ? 'TL' : 'Direct'} update`,
-        body: `${e.ch.toUpperCase()} ${e.kind === 'tl' ? `TL (${e.agents} agents ka total)` : 'Direct agent'} · ${parts.join(' · ')}`,
+        type: 'activity', routeKey: 'entityUpdate', title: text.title, body: text.body, push: { body: text.push, today: e.ch === 'gv' ? '#/gvApiReport' : '#/tagIssued' },
         target: 'admin', meta: { entityName: e.name, entityKind: e.kind, entityCh: e.ch, entityId: e.id || '', tags: e.newTags || undefined, source: 'entity-update', link: `#/masterSearch?q=${encodeURIComponent(e.name)}${e.id ? `&id=${encodeURIComponent(e.id)}` : ''}&ch=${e.ch}&k=${e.kind === 'tl' ? 'tl' : 'agent'}` }
       });
     }
-    if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN}more direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
+    if (out.length > MAXN) recordNotification({ type: 'activity', routeKey: 'entityUpdate', title: `🎯 +${out.length - MAXN} more direct agent / TL updates`, body: out.slice(MAXN, MAXN + 15).map((x) => `${x.e.name} (${x.e.ch.toUpperCase()})`).join(', '), target: 'admin', meta: { source: 'entity-update', link: '#/dispatchPlan' } });
     // Notifications posted → one save soon. Only the baseline moved (e.g. a number went down) → ride on the 5-min lazy save.
     if (out.length) persistNotifySoon(); else persist('notify').catch(() => {});
     return { changed: out.length, entities: ents.size };

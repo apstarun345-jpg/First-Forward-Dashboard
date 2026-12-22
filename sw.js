@@ -1,7 +1,7 @@
 // Versioned app shell + offline data cache.
 // Auth login/logout/password endpoints are NEVER cached. Stable feed snapshots (/api/today),
 // /api/auth/me and /api/settings are network-first with a cached fallback; raw /api/gviz stays live-only.
-const CACHE_NAME = 'apnapayment-v313478';
+const CACHE_NAME = 'apnapayment-v313479';
 // v3.125.876 — every background job gets a time limit: one hung job (a fetch the server never answers, a push
 // subscribe that never returns) kept this worker "busy" for ever, so a NEW version waited and pages kept old files.
 const keep = (e, p, ms = 20000) => { try { e.waitUntil(Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))])); } catch { /* event already done */ } };
@@ -171,7 +171,7 @@ self.addEventListener('push', e => {
     timestamp: Number(data.at) || Date.now(),
     lang: data.lang || 'hi-IN',
     ...(actions.length ? { actions } : {}),
-    data: { link, sound, tone, voice: wantVoice ? voiceText : '', id, type: data.type || 'info', dataChange: data.dataChange === true, user: data.user || '', at: Date.now() }
+    data: { link, today: data.today || '', sound, tone, voice: wantVoice ? voiceText : '', id, type: data.type || 'info', dataChange: data.dataChange === true, user: data.user || '', at: Date.now() }
   };
   const job = wantVoice ? { id, at: Date.now(), text: voiceText, title, type: data.tag || 'ff', tone, link, user: data.user || '' } : null;
   // Chrome ka rule: har push event par ek notification dikhani hi padti hai, warna
@@ -198,7 +198,7 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const info = e.notification.data || {};
-  const raw = info.link || '';
+  const raw = (e.action === 'today' && info.today) || info.link || '';
   // "Theek hai" action = user ne alert dekh liya → voice catch-up queue se hata do.
   if (e.action === 'dismiss') {
     if (info.id) keep(e, voiceDrop(String(info.id)));
