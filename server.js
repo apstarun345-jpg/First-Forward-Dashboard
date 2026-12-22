@@ -39,6 +39,7 @@ import { createSheetMirror } from './sheet-mirror.js';
 import { packCopy, unpackCopy } from './mirror-snapshot.js';
 import crypto from 'node:crypto';
 import inspector from 'node:inspector';
+import v8 from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
@@ -2213,6 +2214,24 @@ function bgWrap(name, fn) {
   };
   w.__bg = true; return w;
 }
+/** v3.125.994 — which functions use the processor right now (admin, Mac copy): names and times only. */
+let cpuProfiling = null;
+function cpuProfile(sec) {
+  return (cpuProfiling ||= new Promise((ok, no) => {
+    const ses = new inspector.Session(); ses.connect(); const u0 = process.cpuUsage(), t0 = Date.now();
+    ses.post('Profiler.enable', () => ses.post('Profiler.setSamplingInterval', { interval: 2000 }, () => ses.post('Profiler.start', (e) => { if (e) { ses.disconnect(); no(e); } })));
+    setTimeout(() => ses.post('Profiler.stop', (e, out) => {
+      try { ses.disconnect(); } catch { /* done */ }
+      if (e || !out) return no(e || new Error('no profile'));
+      const P = out.profile, by = new Map(P.nodes.map((n) => [n.id, n])), up = new Map(), self = new Map(), incl = new Map();
+      for (const n of P.nodes) for (const c of n.children || []) up.set(c, n.id);
+      const name = (n) => `${n.callFrame.functionName || '(anon)'} ${String(n.callFrame.url || '').split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+      P.samples.forEach((id, i) => { const ms = (P.timeDeltas[i] || 0) / 1e3, seen = new Set(); const k = name(by.get(id)); self.set(k, (self.get(k) || 0) + ms); for (let c = id; c != null; c = up.get(c)) { const m = name(by.get(c)); if (!seen.has(m)) { seen.add(m); incl.set(m, (incl.get(m) || 0) + ms); } } });
+      const top = (m) => [...m].filter(([k]) => !/^\((idle|root)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => [k, Math.round(v)]), u = process.cpuUsage(u0), wall = Date.now() - t0;
+      ok({ sec, cpuPercent: Math.round((u.user + u.system) / 10 / wall), self: top(self), withCalls: top(incl) });
+    }), sec * 1000);
+  }).finally(() => { cpuProfiling = null; }));
+}
 const STALLS = [];   // v3.125.988 — the last moments in which the server answered nobody, with what was running (admin: /api/perf)
 function activeSummary() {
   const now = Date.now();
@@ -2414,6 +2433,7 @@ function liveTabsStart() {
   for (const label of ['EIR', 'StockDataa']) add(label, () => ffTabOf(label), () => { const t = ffTabOf(label); return t ? dailySig(t.key) : ''; }, label === 'EIR' ? { pageRows: 4000 } : {});
   add('GV Master', () => { const s = db.settings || {}, m = (s.gv && s.gv.master) || {}, id = cleanId(s.gvSheetId); return id ? { id, tab: m.tab || 'GV Master', gid: /^\d+$/.test(String(m.gid || '')) ? String(m.gid) : '' } : null; }, null, {});
   for (const t of LIVE_TABS) t.load();
+  dspDiskLoad();
   setTimeout(() => { eirDaysToMemory().catch(() => {}); }, 9e3).unref?.();
   const go = () => { for (const t of LIVE_TABS) { const w = t.step(); if (!w) t.check().catch(() => {}); } };
   setTimeout(go, 6e3).unref?.(); setInterval(go, 5e3).unref?.();
@@ -11006,6 +11026,16 @@ async function dspStatusCached(ch, ranges) {
 }
 /** v3.125.493 — SAB agents/TL ka last-dispatch barcode list pehle se (raat + subah 8 baje + stock index badalte hi + boot).
  *  User ke click par sirf cache se aata hai. */
+// v3.125.994 — the Mac keeps the finished lists on disk, so a restart does not work all of them out again (6 min of CPU, a hot Mac).
+const DSP_FILE = path.join(DATA_DIR, 'dispatch-lists.bin'); let dspSavedN = 0;
+async function dspDiskSave() {
+  if (!SITE_COPY || !dspResCache.size) return;
+  try { await fs.mkdir(DATA_DIR, { recursive: true }); await fs.writeFile(`${DSP_FILE}.tmp`, v8.serialize([...dspResCache]), { mode: 0o600 }); await fs.rename(`${DSP_FILE}.tmp`, DSP_FILE); dspSavedN = dspResCache.size; } catch { /* worked out again */ }
+}
+function dspDiskLoad() {
+  if (!SITE_COPY) return;
+  try { for (const [k, x] of v8.deserialize(readFileSync(DSP_FILE))) if (!dspResCache.has(k) && x && x.gz && Date.now() - x.t < 3 * 864e5) dspResCache.set(k, { t: x.t, idxAt: x.idxAt, gz: Buffer.from(x.gz) }); } catch { /* first time */ }
+}
 const DSP_WARM = { running: false, day: '', idxAt: 0, done: 0, total: 0, ms: 0, last: 0 };
 async function dspWarmAll(reason) {
   if (DSP_WARM.running) return;
@@ -11027,12 +11057,15 @@ async function dspWarmAll(reason) {
       }
     }
     DSP_WARM.total = jobs.size; DSP_WARM.done = 0;
-    for (const { ch, rg } of jobs.values()) {
+    let made = 0;
+    for (const [key, { ch, rg }] of jobs) {
+      if (SITE_COPY) { const have = dspResCache.get(key); if (have && have.idxAt === idx.at) { DSP_WARM.done++; continue; } made++; }
       if (stockAgeState.index !== idx) break;   // beech me index badla → agla round naye index par
       try { const r = JSON.parse(await dspStatusCached(ch, rg)); if (r && r.pending) break; } catch { /* next */ }
       DSP_WARM.done++;
       await new Promise((ok) => setTimeout(ok, 120));
     }
+    if (made || dspSavedN !== dspResCache.size) await dspDiskSave();
     DSP_WARM.idxAt = idx.at || 0; DSP_WARM.last = Date.now(); DSP_WARM.ms = Date.now() - t0;
     console.log(`📦 dispatch barcode lists ago se: ${DSP_WARM.done}/${DSP_WARM.total} · ${Math.round(DSP_WARM.ms / 1000)}s (${reason})`);
   } catch (err) { console.warn('dspWarmAll:', String(err && err.message || err).slice(0, 120)); }
@@ -11795,6 +11828,7 @@ async function handleApi(req, res, url) {
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
     requireAdmin(user);
+    if (SITE_COPY && url.searchParams.get('profile')) return sendJson(res, 200, { ok: true, profile: await cpuProfile(Math.min(60, Math.max(2, Number(url.searchParams.get('profile')) || 10))) });
     return sendJson(res, 200, { ok: true, perf: perfReport() });
   }
   // ⚡ GV ONLY AAJ — Home ka first paint isi fast endpoint se aata hai; history /api/today se alag.
