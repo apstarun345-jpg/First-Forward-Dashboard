@@ -20,13 +20,16 @@ test('hotForget removes invalid queries from the saved list', () => {
   const persisted = [];
   const db = { settings: { hotUrls: { at: 5, n: 3, blob: zlib.gzipSync(Buffer.from(JSON.stringify(['a', 'b', 'c']))).toString('base64') } } };
   const HOT = new Map([['b', {}], ['c', {}]]);
-  const hotForget = new Function('db', 'HOT', 'zlib', 'persist', 'console', `${fnSrc('hotForget')}; return hotForget;`)(db, HOT, zlib, (k) => { persisted.push(k); return Promise.resolve(); }, { log: () => {} });
+  const dead = [];   // 22 Dec — invalid queries are also remembered for 7 days (hotMarkDead)
+  const hotForget = new Function('db', 'HOT', 'zlib', 'persist', 'console', 'hotMarkDead', `${fnSrc('hotForget')}; return hotForget;`)(db, HOT, zlib, (k) => { persisted.push(k); return Promise.resolve(); }, { log: () => {} }, (urls) => dead.push(...urls));
   assert.equal(hotForget(new Set(['b'])), 1);
   assert.deepEqual(JSON.parse(zlib.gunzipSync(Buffer.from(db.settings.hotUrls.blob, 'base64')).toString()), ['a', 'c']);
   assert.equal(db.settings.hotUrls.n, 2);
   assert.equal(HOT.has('b'), false);
   assert.deepEqual(persisted, ['settings']);
+  assert.deepEqual(dead, ['b']);
   assert.equal(hotForget(new Set(['zzz'])), 0);
+  assert.deepEqual(dead, ['b', 'zzz']);
 });
 
 test('hotWarm logs the failed queries', () => {

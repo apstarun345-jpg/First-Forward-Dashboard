@@ -155,9 +155,13 @@ export function groupPdf(g) {
 /**
  * deps: { call(action, body, opts), view() → tihSvc.view(), send({to, subject, text, html, attachments}), markSent(keys, to, by), buildMail({kind,name,days,rows,cfg}), cfg(), log }
  */
+// 🧯 22 Dec — writing one column = one Apps Script call under the script's lock, and the dashboard's own saves take the same lock,
+// so a column write often came back "busy, retry" after 3 tries (2 s and 4 s apart) and the whole run stopped. Writing cells is
+// safe to repeat, so a column now gets 6 tries (2, 4, 8, 16, 32 s apart) before the run gives up.
+export const WRITE_ATTEMPTS = 6;
 export function createTihSheetService(deps) {
   const st = { hash: '', busy: null, last: null, len: 0 };
-  const W = (tab, column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab, column, writes }, { timeoutMs: 150e3, attempts: 3 });
+  const W = (tab, column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab, column, writes }, { timeoutMs: 150e3, attempts: WRITE_ATTEMPTS });
   const L = (n) => { let s = ''; for (let x = n + 1; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
   async function writeTable(tab, table, prevLen) {
     const total = Math.max(table.length, prevLen || 0);

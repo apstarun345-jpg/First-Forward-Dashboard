@@ -114,7 +114,7 @@ function gvizLimit() {
   // 20–30 s EIR answers arrived during the EIR copy and memory went 451 → 494 MB in 10 s → clean restart, copy lost.
   // 17 Dec — and one at a time while a copy is being built above its start line (gviz-gate.js gvizCopyLimitFor)
   const rss = process.memoryUsage().rss / 1048576;
-  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380), gvizBootLimitFor(process.uptime()));
+  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380), SITE_COPY ? Infinity : gvizBootLimitFor(process.uptime()));
 }
 let ffCopyBuildingNow = false;   // set by ffMirrorTick while a copy reads the sheet
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
@@ -7156,7 +7156,15 @@ const bankCmpSheet = createComplaintsSheetService({
     return complaintsSvc.rows({ from: BANK_CMP_FROM });
   }
 });
-setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpSheet.run({}).then((r) => { if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200)); }).catch(() => {}); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
+// 22 Dec — a run that stopped on "busy, retry" (the Apps Script lock) tries once more 3 min later instead of waiting 30 min
+let bankCmpRetry = null;
+function bankCmpRun(again) {
+  return bankCmpSheet.run({}).then((r) => {
+    if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200));
+    if (r && r.error && /busy/i.test(String(r.error)) && !again && !bankCmpRetry) { bankCmpRetry = setTimeout(() => { bankCmpRetry = null; bankCmpRun(true); }, 3 * 60e3); bankCmpRetry.unref?.(); }
+  }).catch(() => {});
+}
+setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpRun(); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
 setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
 setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
@@ -7548,7 +7556,7 @@ async function gvizSnapSave() {
 // up to 15 s for them instead of going straight to Google (the post-deploy rush of ~25 Google reads at once).
 let gvizSnapDone = null, gvizSnapDoneResolve = null, gvizSnapExpected = false;   // expected: the boot restore is scheduled
 function gvizSnapPending() {
-  if (!gvizSnapExpected || gvizSnap.loadedAt || process.uptime() > 120) return null;
+  if (SITE_COPY || !gvizSnapExpected || gvizSnap.loadedAt || process.uptime() > 120) return null;   // the Mac copy has the memory: no wait
   if (!gvizSnapDone) gvizSnapDone = new Promise((r) => { gvizSnapDoneResolve = r; });
   return gvizSnapDone;
 }
@@ -10033,7 +10041,26 @@ function sendCached(req, res, entry, tag) {
 }
 const HOT = new Map();                 // url → { hits, at } — jo queries sach me use hoti hain
 const HOT_LIMIT = 300;
+// 🧯 22 Dec — a query Google calls invalid (e.g. "NO_COLUMN: M" on Tag Assignment, 11 pages of it) was taken off the presave
+// list after each warm, but the next page visit marked it hot again, so every start read it 11 times and failed. Invalid queries
+// are now remembered for 7 days (a short hash each, in the settings) and never marked hot or saved again in that time.
+const HOT_DEAD_MS = 7 * 24 * 3600e3;
+const hotDeadKey = (u) => crypto.createHash('sha1').update(String(u)).digest('base64').slice(0, 16);
+function hotDeadMap() {
+  const s = db.settings || {}; const out = new Map();
+  for (const [k, at] of Object.entries(s.hotDead || {})) if (Date.now() - Number(at) < HOT_DEAD_MS) out.set(k, Number(at));
+  return out;
+}
+function hotIsDead(url) { try { const d = db.settings && db.settings.hotDead; return !!(d && d[hotDeadKey(url)] && Date.now() - Number(d[hotDeadKey(url)]) < HOT_DEAD_MS); } catch { return false; } }
+function hotMarkDead(urls) {
+  try {
+    const m = hotDeadMap(); for (const u of urls) m.set(hotDeadKey(u), Date.now());
+    const keep = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300);
+    db.settings.hotDead = Object.fromEntries(keep);
+  } catch { /* presave hint only */ }
+}
 function markHot(url) {
+  if (hotIsDead(url)) return;
   const h = HOT.get(url) || { hits: 0, at: 0 };
   h.hits++; h.at = Date.now();
   HOT.set(url, h);
@@ -10045,7 +10072,7 @@ function markHot(url) {
 const hotState = { saved: 0, warmed: 0, skipped: 0, failed: 0, total: 0, at: 0, running: false, savedAt: 0 };
 function hotStatus() { return { ...hotState, listed: ((db.settings && db.settings.hotUrls && db.settings.hotUrls.n) || 0) }; }
 function hotCandidates() {
-  return [...HOT.entries()].filter(([u]) => { try { return dailyKeyOfUrl(u) || GVIZ_PRIORITY_URLS.has(u); } catch { return false; } })
+  return [...HOT.entries()].filter(([u]) => { try { return !hotIsDead(u) && (dailyKeyOfUrl(u) || GVIZ_PRIORITY_URLS.has(u)); } catch { return false; } })
     .sort((a, b) => b[1].hits - a[1].hits).slice(0, 80).map(([u]) => u);
 }
 function hotSaveMaybe(force) {
@@ -10063,11 +10090,12 @@ function hotSaveMaybe(force) {
 /** Remove queries from the saved presave list (and the live hit list) so the next start does not try them again. */
 function hotForget(urls) {
   try {
+    hotMarkDead(urls);
     for (const u of urls) HOT.delete(u);
     const b = db.settings && db.settings.hotUrls && db.settings.hotUrls.blob; if (!b) return 0;
     const list = JSON.parse(zlib.gunzipSync(Buffer.from(b, 'base64')).toString('utf8'));
     const keep = list.filter((u) => !urls.has(u));
-    if (keep.length === list.length) return 0;
+    if (keep.length === list.length) { persist('settings').catch(() => {}); return 0; }   // the dead marks still need saving
     db.settings.hotUrls = { at: db.settings.hotUrls.at, n: keep.length, blob: zlib.gzipSync(Buffer.from(JSON.stringify(keep))).toString('base64') };
     persist('settings').catch(() => {});
     console.log(`🔥 presave list: ${list.length - keep.length} invalid queries removed`);
@@ -10084,6 +10112,7 @@ async function hotWarm(reason, force) {
   try {
     for (const u of urls) {
       if (typeof u !== 'string' || !/^https:\/\/docs\.google\.com\//.test(u)) { hotState.skipped++; continue; }
+      if (hotIsDead(u)) { hotState.skipped++; continue; }   // 22 Dec — Google called it invalid in the last 7 days
       const hit = cache.get(u);
       // 🌙 force=true (raat ka save): freshness bypass — signature same ho ya na ho, raat ko ek baar taaza
       //    karke snapshot/disk par save. cooldown (429) dono me chalta hai.
