@@ -8,6 +8,13 @@ export function gvizLimitFor(rssMB, base = 4) {
   if (rssMB > 375) return Math.min(base, 3);
   return base;
 }
+// 🧯 22 Dec — right after a start (06:06 UTC on 22 Dec), every open page reloaded at once and ~25 page reads went to Google
+// together before the saved answers were back in memory: heap 91 → 180 MB, rss 486 MB → clean restart, and the pages got
+// 503s. For the first 5 minutes at most 2 reads go to Google at a time; the pages retry their 503s by themselves.
+export const GVIZ_BOOT_WINDOW_SEC = 300;
+export function gvizBootLimitFor(uptimeSec, windowSec = GVIZ_BOOT_WINDOW_SEC) {
+  return uptimeSec < windowSec ? 2 : Infinity;
+}
 export function gvizPriorityMayBypass(rssMB) {
   return rssMB <= 400;
 }

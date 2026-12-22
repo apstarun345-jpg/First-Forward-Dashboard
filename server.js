@@ -11,7 +11,7 @@ import http from 'node:http';
 import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink, scanRows } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits, gvizBootLimitFor, GVIZ_BOOT_WINDOW_SEC } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -109,14 +109,16 @@ function gvizLimit() {
   // 20–30 s EIR answers arrived during the EIR copy and memory went 451 → 494 MB in 10 s → clean restart, copy lost.
   // 17 Dec — and one at a time while a copy is being built above its start line (gviz-gate.js gvizCopyLimitFor)
   const rss = process.memoryUsage().rss / 1048576;
-  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380));
+  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380), gvizBootLimitFor(process.uptime()));
 }
 let ffCopyBuildingNow = false;   // set by ffMirrorTick while a copy reads the sheet
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
 async function gvizAcquire(priority) {
   // v3.125.883 — priority reads skip the memory limit only while memory is fine; near the restart line they just go to the front of the queue
-  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < GVIZ_CONCURRENCY && gvizPriorityMayBypass(process.memoryUsage().rss / 1048576))) { gvizGate.active++; return; }
+  // 22 Dec — in the first 5 minutes after a start a small lookup may go as a third read, not past that
+  const prioTop = process.uptime() < GVIZ_BOOT_WINDOW_SEC ? Math.min(3, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY;
+  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < prioTop && gvizPriorityMayBypass(process.memoryUsage().rss / 1048576))) { gvizGate.active++; return; }
   gvizGate.blocked++;
   // ⚡ v3.125.12 — chhoti lookups (barcode live search, limit ≤ 200) bade 10k-row pages ke peeche na atkein.
   await new Promise((resolve) => { if (priority) gvizGate.queue.unshift(resolve); else gvizGate.queue.push(resolve); });
@@ -7475,7 +7477,19 @@ async function gvizSnapSave() {
   else { gvizSnap.err = profilePack.err || 'save failed'; console.warn(`💾 gviz snapshot save FAIL (${rows.length} queries, ${Math.round(bytes / 1024)} KB): ${gvizSnap.err}`); }
   return ok;
 }
+// 🧯 22 Dec — until the saved answers are back (gvizSnapLoad, ~1 min after a start), a page read that is not in memory waits
+// up to 15 s for them instead of going straight to Google (the post-deploy rush of ~25 Google reads at once).
+let gvizSnapDone = null, gvizSnapDoneResolve = null, gvizSnapExpected = false;   // expected: the boot restore is scheduled
+function gvizSnapPending() {
+  if (!gvizSnapExpected || gvizSnap.loadedAt || process.uptime() > 120) return null;
+  if (!gvizSnapDone) gvizSnapDone = new Promise((r) => { gvizSnapDoneResolve = r; });
+  return gvizSnapDone;
+}
+function gvizSnapMarkDone() { if (gvizSnapDoneResolve) { gvizSnapDoneResolve(); gvizSnapDoneResolve = null; } }
 async function gvizSnapLoad() {
+  try { return await gvizSnapLoadInner(); } finally { if (!gvizSnap.loadedAt) gvizSnap.loadedAt = Date.now(); gvizSnapMarkDone(); }
+}
+async function gvizSnapLoadInner() {
   const r = await durLoad(GVIZ_SNAP_TAB, 'gviz');
   if (!r || !Array.isArray(r.obj)) return 0;
   let n = 0, k = 0;
@@ -11214,7 +11228,11 @@ async function handleGviz(req, res, params) {
     if (GVIZ_PRIORITY_URLS.size > 300) GVIZ_PRIORITY_URLS.delete(GVIZ_PRIORITY_URLS.values().next().value);
   }
   const started = Date.now();
-  const hit = cache.get(url);
+  let hit = cache.get(url);
+  if (!hit && !fresh) {
+    const wait = gvizSnapPending();
+    if (wait) { let t; await Promise.race([wait, new Promise((r) => { t = setTimeout(r, 15000); })]); clearTimeout(t); hit = cache.get(url); }
+  }
   markHot(url);
   if (hit && !fresh) {
     if (cacheFresh(url, hit)) { perfNote(params, 'HIT', 0); return sendCached(req, res, hit, 'HIT'); }
@@ -22977,6 +22995,7 @@ async function start() {
       db.settings.bootRuns = runs.runs;
       db.settings.bootTimes = recent.slice(-6); persist('settings').catch(() => {});
     } catch { /* optional */ }
+    gvizSnapExpected = true;
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { bgQ('gvizSnapSave', () => gvizSnapSave().catch(() => {})); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();

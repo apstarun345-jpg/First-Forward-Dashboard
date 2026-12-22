@@ -55,6 +55,39 @@ export class AppsScriptStore {
     const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
     return { v: VERSION, data: Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64') };
   }
+  /**
+   * 🧯 22 Dec — the same record as encode(), but the base64 text goes straight into a Buffer, 768 KB of ciphertext at a time,
+   * so a multi-MB record never becomes one big V8 string (encode's base64 string + the JSON request body built from it were two
+   * more full copies on the heap, and the body was built again on every busy-retry). Returns the record's JSON as bytes.
+   */
+  async encodeRecordBytes(kind, value, raw, pause = () => new Promise((r) => setImmediate(r))) {
+    if (!APPS_SCRIPT_KINDS.includes(kind)) throw new Error('Unknown storage record.');
+    const plain = Buffer.from(typeof raw === 'string' ? raw : JSON.stringify(value));
+    if (plain.length > MAX_BYTES) throw new Error(`${kind} storage exceeds 12 MB. Reduce uploaded images or archive records.`);
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', this.key, iv);
+    cipher.setAAD(this.aad(kind));
+    const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
+    const sealed = Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+    const head = Buffer.from(`{"v":${JSON.stringify(VERSION)},"data":"`), tail = Buffer.from('"}');
+    const out = Buffer.allocUnsafe(head.length + Math.ceil(sealed.length / 3) * 4 + tail.length);
+    let off = head.copy(out, 0);
+    const STEP = 3 * 256 * 1024;   // a multiple of 3, so the chunks join into one valid base64 text
+    for (let i = 0; i < sealed.length; i += STEP) {
+      off += out.write(sealed.subarray(i, Math.min(sealed.length, i + STEP)).toString('base64'), off, 'latin1');
+      if (i + STEP < sealed.length) await pause();
+    }
+    off += tail.copy(out, off);
+    return out.subarray(0, off);
+  }
+  /** The whole write request as bytes: { secret, action: 'write', records: { kind: record } }, built once per flush. */
+  writeBodyBytes(recordBytes) {
+    const parts = [Buffer.from(`{"secret":${JSON.stringify(this.secret)},"action":"write","records":{`)];
+    let first = true;
+    for (const [kind, bytes] of recordBytes) { parts.push(Buffer.from(`${first ? '' : ','}${JSON.stringify(kind)}:`), bytes); first = false; }
+    parts.push(Buffer.from('}}'));
+    return Buffer.concat(parts);
+  }
   decode(kind, record) {
     if (!record || record.v !== VERSION || typeof record.data !== 'string') throw new Error(`Invalid ${kind} record in APP_STORAGE.`);
     try {
@@ -71,6 +104,8 @@ export class AppsScriptStore {
   async call(action, extra = {}, opts = {}) {
     let lastErr;
     const maxAttempts = opts.attempts || this.attempts || 3;
+    // 🧯 22 Dec — the request body is built ONCE, not again on every retry (a busy Sheet retries a write up to 5 times)
+    const body = opts.rawBody || JSON.stringify({ secret: this.secret, action, ...extra });
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), opts.timeoutMs || this.timeoutMs);   // v3.125.117 — bade snapshot reads ko zyada samay
@@ -78,7 +113,7 @@ export class AppsScriptStore {
         const response = await this.fetch(this.url, {
           method: 'POST', redirect: 'follow', signal: controller.signal,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ secret: this.secret, action, ...extra })
+          body
         });
         const text = await response.text();
         if (response.status === 429 || response.status >= 500) throw Object.assign(new Error(`Apps Script HTTP ${response.status}`), { retry: true, safe: response.status === 429 });
@@ -244,10 +279,12 @@ export class AppsScriptStore {
     if (!this.pending.size) return;
     const batch = new Map(this.pending);
     this.pending.clear();
-    const records = {};
     const job = (async () => {
-      for (const [kind, entry] of batch) records[kind] = this.encode(kind, entry.value, entry.raw);
-      const out = await this.call('write', { records }, { timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
+      const recordBytes = [];
+      for (const [kind, entry] of batch) recordBytes.push([kind, await this.encodeRecordBytes(kind, entry.value, entry.raw)]);
+      const rawBody = this.writeBodyBytes(recordBytes);
+      recordBytes.length = 0;
+      const out = await this.call('write', {}, { rawBody, timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
       this.lastSavedAt = String(out.savedAt || new Date().toISOString());
       try { if (typeof this.onSaved === 'function') this.onSaved([...batch.keys()]); } catch { /* hook optional */ }
     })();
