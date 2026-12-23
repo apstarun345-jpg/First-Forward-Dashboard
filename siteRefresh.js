@@ -318,44 +318,93 @@
     });
     grid.parentNode.insertBefore(row, grid.nextSibling);
   }
-  const LIVE = { key: '', seq: 0 };
   const keyOf = (v) => { const t = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10); const d = new Date(t); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const dayKey = (off) => { const d = new Date(); d.setDate(d.getDate() - off); return keyOf(d.toISOString().slice(0, 10)) || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const escH = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  /** v3.125.785 — Master Search "Live activity": last 5 days of tag issuance (agent, class, VRN, barcode), dispatches and tag requests, scrollable. */
+  /** v3.125.785 / 999 — Master Search "Live activity": last 5 days as one full table. GV (admin): every field of the GV API answer, asked again
+   *  every minute while it is on screen; otherwise the sheet rows. Dispatches and tag requests stand under their day. */
+  const rs = (v) => (v === null || v === undefined || v === '' ? '' : `₹${fmt(v)}`);
+  const ML_API = [['Time', (r) => r.time], ['Class', (r) => r.cls || r.cch || (/^\d+$/.test(r.vclass) ? `VC${r.vclass}` : r.vclass), 'cls'], ['VRN', (r) => r.vno, 'mono'], ['VRN check', (r) => r.vrnSt, 'st'], ['Barcode', (r) => r.sno, 'mono'], ['Tag ID', (r) => r.tag, 'mono'],
+    ['Customer', (r) => r.name], ['Agent', (r) => r.agent, 'nm'], ['Agent ID', (r) => r.id], ['TL', (r) => r.supName], ['TL ID', (r) => r.supId], ['Amount', (r) => r.amount, 'rs'], ['Commission', (r) => r.commission, 'rs'], ['Commission status', (r) => r.cstatus, 'st'], ['Status', (r) => r.status, 'st'], ['Product ID', (r) => r.product, 'mono']];
+  const ML_ROW = [['Class', (r) => r[3], 'cls'], ['VRN', (r) => r[2], 'mono'], ['VRN type', (r) => r[5], 'st'], ['Barcode', (r) => r[11], 'mono'], ['Tag ID', (r) => r[1], 'mono'], ['Agent', (r) => r[7], 'nm'], ['Agent ID', (r) => r[8]], ['TL', (r) => r[9]], ['Type', (r) => r[4], 'st'], ['Status', (r) => r[6], 'st'], ['Channel', (r) => r[10]]];
+  const mlTone = (v) => (/not paid|wrong|invalid|cancel|reject|fail/i.test(v) ? 'r' : /replace|pending|chassis|hold/i.test(v) ? 'a' : /paid|complete|valid|issued|active|success/i.test(v) ? 'g' : '');
   function mspLive(root, eg, box) {
-    const who = (root.querySelector('.opa-tiles') || root).textContent.replace(/\s+/g, ' ').slice(0, 60) + '|' + (root.querySelector('.opa-nm') || {}).textContent;
     const pan = D.createElement('div'); pan.className = 'msp-ex-pan msp-tl msp-live';
-    pan.innerHTML = '<div class="msp-tl-h"><b>Live activity</b><small>last 5 days · tags issued, dispatch and requests · newest first</small></div><div class="msp-live-body"><div class="msp-live-empty">Loading activity…</div></div>';
+    pan.innerHTML = '<div class="msp-tl-h ml-h"><div><b>Live activity</b><small>last 5 days · tags issued, dispatch and requests · newest first</small></div><span class="ml-n"></span><input class="ml-q" type="search" placeholder="Search VRN, barcode, customer…" aria-label="Search live activity"><button type="button" class="btn small ml-x-dl" disabled>⬇ Excel</button></div><div class="msp-live-body"><div class="msp-live-empty">Loading activity…</div></div>';
     eg.appendChild(pan);
-    const from = dayKey(4), to = dayKey(0), ev = [];
+    const from = dayKey(4), to = dayKey(0), ev = [], body = pan.querySelector('.msp-live-body'), qIn = pan.querySelector('.ml-q'), dl = pan.querySelector('.ml-x-dl');
     if (box) box.querySelectorAll('.dh-card').forEach((c) => { const k = keyOf(c.querySelector('.dh-h b').textContent); if (k >= from && k <= to) ev.push({ k, kind: 'disp', t: 'Stock dispatched', x: [...c.querySelectorAll('.dh-t i')].map((i) => i.textContent).join(' · ') }); });
     const req = eg.querySelector('.msp-ex-pan.req');
     if (req) req.querySelectorAll('tbody tr').forEach((tr) => { const tds = [...tr.querySelectorAll('td')].map((x) => x.textContent.trim()); const k = keyOf(tds[0]); if (k && k >= from && k <= to) ev.push({ k, kind: 'req', t: 'Tag request', x: tds.slice(1).join(' · ') }); });
-    const paint = (tags) => {
-      if (!pan.isConnected) return;
-      const all = ev.concat(tags).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
-      const body = pan.querySelector('.msp-live-body');
-      if (!all.length) { body.innerHTML = '<div class="msp-live-empty">No activity in the last 5 days</div>'; return; }
-      let html = '', cur = '';
-      all.forEach((e) => {
-        if (e.k !== cur) { cur = e.k; const n = all.filter((z) => z.k === cur && z.kind === 'tag').length; html += `<div class="ml-day"><b>${escH(new Date(cur + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }))}</b><span>${n ? n + ' tags' : ''}</span></div>`; }
-        if (e.kind === 'tag') html += `<div class="ml-r tag"><span class="ml-c c-${escH(String(e.cls).replace(/\W/g, ''))}">${escH(e.cls)}</span><b title="${escH(e.agent)}">${escH(e.agent)}</b><em title="${escH(e.agentId)}">${escH(e.agentId)}</em><span class="ml-v" title="${escH(e.vrn || '')}">${escH(e.vrn || '—')}</span><span class="ml-b" title="${escH(e.bar || e.tag || '')}">${escH(e.bar || e.tag || '')}</span>${e.type ? `<i class="ml-t">${escH(e.type)}</i>` : ''}</div>`;
-        else html += `<div class="ml-r ${e.kind}"><span class="ml-k">${e.kind === 'disp' ? '📦' : '🏷️'}</span><b>${escH(e.t)}</b><span class="ml-x">${escH(e.x)}</span></div>`;
-      });
-      body.innerHTML = html;
+    let rows = [], cols = ML_ROW, src = '', last = '';   // rows: { k: day, r: the source row }
+    const dayTxt = (k) => new Date(`${k}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
+    const cell = ([, get, kind], r) => {
+      const v = get(r), t = String(v === null || v === undefined ? '' : v).trim();
+      if (!t) return '<td class="ml-0">—</td>';
+      if (kind === 'cls') return `<td><span class="ml-c c-${escH(t.replace(/\W/g, ''))}">${escH(t)}</span></td>`;
+      if (kind === 'rs') return `<td class="ml-num">${rs(v)}</td>`;
+      if (kind === 'st') return `<td><span class="ml-p ${mlTone(t)}">${escH(t)}</span></td>`;
+      return `<td class="${kind === 'mono' ? 'ml-m' : kind === 'nm' ? 'ml-nm' : ''}">${escH(t)}</td>`;
     };
-    paint([]);
+    const paint = () => {
+      const terms = qIn.value.toLowerCase().split(/[,\s]+/).filter(Boolean);
+      const hit = (t) => !terms.length || terms.every((x) => t.includes(x));
+      const list = rows.filter((e) => hit(cols.map((c) => c[1](e.r)).join(' ').toLowerCase())), others = ev.filter((e) => hit(`${e.t} ${e.x}`.toLowerCase()));
+      const days = [...new Set([...list, ...others].map((e) => e.k))].sort().reverse(), span = cols.length + 1;
+      pan.querySelector('.ml-n').textContent = rows.length ? `${terms.length ? `${fmt(list.length)} of ` : ''}${fmt(rows.length)} tags${src ? ` · ${src}` : ''}` : '';
+      dl.disabled = !rows.length;
+      let html = '';
+      if (!days.length) html = `<div class="msp-live-empty">${terms.length ? 'Nothing found' : 'No activity in the last 5 days'}</div>`;
+      else {
+        html = `<table class="ml-tb"><thead><tr><th>#</th>${cols.map((c) => `<th${c[2] === 'rs' ? ' class="ml-num"' : ''}>${escH(c[0])}</th>`).join('')}</tr></thead><tbody>`;
+        for (const k of days) {
+          const mine = list.filter((e) => e.k === k), sum = (n) => { const c = cols.find((x) => x[0] === n); return c ? mine.reduce((t, e) => t + (Number(c[1](e.r)) || 0), 0) : 0; };
+          const amt = sum('Amount'), com = sum('Commission');
+          html += `<tr class="ml-d"><td colspan="${span}"><div><b>${escH(dayTxt(k))}</b><span>${[mine.length ? `${fmt(mine.length)} tag${mine.length > 1 ? 's' : ''}` : '', amt ? `amount ${rs(amt)}` : '', com ? `commission ${rs(com)}` : ''].filter(Boolean).join(' · ')}</span></div></td></tr>`;
+          others.filter((e) => e.k === k).forEach((e) => { html += `<tr class="ml-e ${e.kind}"><td>${e.kind === 'disp' ? '📦' : '🏷️'}</td><td colspan="${span - 1}"><div><b>${escH(e.t)}</b> ${escH(e.x)}</div></td></tr>`; });
+          mine.forEach((e, i) => { html += `<tr><td class="ml-0">${i + 1}</td>${cols.map((c) => cell(c, e.r)).join('')}</tr>`; });
+        }
+        html += '</tbody></table>';
+      }
+      if (html !== last) { last = html; const x = body.scrollLeft, y = body.scrollTop; body.innerHTML = html; body.scrollLeft = x; body.scrollTop = y; }
+    };
+    qIn.addEventListener('input', paint);
+    dl.addEventListener('click', () => {
+      if (!FF.xlsx || !FF.xlsx.download || !rows.length) return;
+      const who = String((root.querySelector('.opa-nm') || {}).textContent || 'agent').trim().replace(/[^\w-]+/g, '-').slice(0, 40);
+      FF.xlsx.download(`live-activity-${who}-${to}.xlsx`, [{ name: 'Live activity', header: ['Date', ...cols.map((c) => c[0])], rows: rows.map((e) => [e.k, ...cols.map((c) => { const v = c[1](e.r); return v === null || v === undefined ? '' : v; })]) }]);
+    });
     const K = FF.kpiDetail, card = [...root.querySelectorAll('[data-kpi]')].find((e) => /scope=mtd/.test(e.getAttribute('data-kpi') || ''));
-    if (!K || !K.rawRowsFor || !card) return;
-    let spec; try { spec = K.specFrom(card); } catch { return; }
+    let spec = null; try { spec = K && card ? K.specFrom(card) : null; } catch { /* no rows below */ }
+    if (!spec) { paint(); return; }
     spec.scope = 'range'; spec.from = from; spec.to = to; delete spec.ym; delete spec.cls; delete spec.f;
-    const my = ++LIVE.seq;
-    Promise.resolve(K.rawRowsFor(spec, { from, to })).then((rows) => {
-      if (my !== LIVE.seq) return;
-      const tags = (rows || []).map((r) => ({ k: keyOf(r[0]), kind: 'tag', tag: r[1], vrn: r[2], cls: r[3], type: /replace/i.test(r[4] || '') ? 'Replacement' : '', agent: r[7], agentId: r[8], bar: r[11] })).filter((t) => t.k >= from && t.k <= to);
-      paint(tags);
-    }).catch(() => paint([]));
+    const who = [spec.agentId, spec.tlId, ...(spec.agentId || spec.tlId ? [] : [spec.agent, spec.tl])].map((x) => String(x || '').trim()).filter(Boolean);
+    const admin = () => { try { return !!FF.auth.isAdmin(); } catch { return false; } };
+    const fromApi = async () => {
+      if (spec.src !== 'gv' || !who.length || !admin()) return false;
+      const d = await FF.auth.api(`/api/gv-api-report?from=${from}&to=${to}&who=${encodeURIComponent(who.join('|'))}`);
+      if (!d || d.ok === false || !Array.isArray(d.rows) || (!d.rows.length && (d.errors || []).length)) return false;
+      const extra = [...new Set(d.rows.flatMap((r) => Object.keys(r.ex || {})))].map((n) => [n.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), (r) => { const v = (r.ex || {})[n]; return v && typeof v === 'object' ? JSON.stringify(v) : v; }]);
+      cols = ML_API.concat(extra); src = 'GV API';
+      rows = d.rows.map((r) => ({ k: r.day, r })).sort((a, b) => (a.r.added < b.r.added ? 1 : a.r.added > b.r.added ? -1 : 0));
+      return true;
+    };
+    const fromSheet = async () => {
+      const got = (await K.rawRowsFor(spec, { from, to })) || [];
+      cols = ML_ROW; src = 'sheet';
+      rows = got.map((r) => ({ k: keyOf(r[0]), r })).filter((e) => e.k >= from && e.k <= to).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
+    };
+    (async () => {
+      let api = false; try { api = await fromApi(); } catch { /* sheet below */ }
+      if (!api) { try { await fromSheet(); } catch { /* dispatches and requests only */ } }
+      if (pan.isConnected) paint();
+      if (!api) return;
+      const t = setInterval(async () => {
+        if (!pan.isConnected) { clearInterval(t); return; }
+        if (D.hidden || !pan.offsetParent) return;
+        try { if (await fromApi() && pan.isConnected) paint(); } catch { /* the next minute */ }
+      }, 60e3);
+    })();
   }
 
   // ── 9 · same instant search on every table ─────────────────────
