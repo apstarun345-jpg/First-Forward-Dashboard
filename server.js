@@ -6486,13 +6486,13 @@ async function gvizPageServer(params, sheet) {
   await bgScanAcquire();
   try { return await gvizPageServerInner(params, sheet); } finally { bgScanRelease(); }
 }
-async function gvizPageServerInner(params, sheet) {
+async function gvizPageServerInner(params, sheet, direct) {
   let lastErr;
   // v3.125.35 — Google sheet slow ho to 15k-row page bhi 45 s se zyada le leta tha ("This operation was aborted") →
   // poora FF stock index khaali. Bade scan pages: 100 s timeout, 3 koshish.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const out = await fetchUpstream(upstreamUrl(params), { timeoutMs: SCAN_PAGE_TIMEOUT_MS });
+      const out = await (direct ? fetchUpstreamGoogle : fetchUpstream)(upstreamUrl(params), { timeoutMs: SCAN_PAGE_TIMEOUT_MS });
       if (out.rateLimited) {
         const limitErr = new Error(gvizLimitMessage(out.retryAfterMs));
         limitErr.rateLimited = true; limitErr.retryAfterMs = out.retryAfterMs;
@@ -10464,7 +10464,8 @@ async function checkDailyVersions(reason) {
         const run = async (cols) => {
           const qp = new URLSearchParams({ id: t.id, tq: `select ${cols.join(', ')}` });
           if (t.gid) qp.set('gid', t.gid); else qp.set('sheet', t.tab);
-          const r = await gvizPageServerInner(qp, t.tab);
+          // v3.125.995 — always Google itself: a copy in memory answers with its own old count, and a new sheet was never noticed (Mac, 22 Dec)
+          const r = await gvizPageServerInner(qp, t.tab, true);
           const cells = (r.rows && r.rows[0] && r.rows[0].c) || [];
           return cells.map((c) => (c ? String(c.f != null ? c.f : c.v) : ''));
         };
@@ -23385,7 +23386,11 @@ async function start() {
     bootQ(60e3, 'issueTime', () => issueTimeLoad().then((ok) => { if (!ok || Date.now() - issueTime.at > 30 * 3600e3) return issueTimeBuild(); }).catch(() => {}));
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
-    setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
+    setInterval(() => checkDailyVersions('10 min').catch(() => {}), (SITE_COPY ? 4 : 10) * 60e3).unref();
+    if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
+      let last = Date.now();
+      setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
+    }
     setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();

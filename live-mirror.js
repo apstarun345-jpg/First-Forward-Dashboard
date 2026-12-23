@@ -42,7 +42,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 /** opts: { name, dir, target() → {id, tab, gid} | null, read(tq) → Promise<gviz table>, sig() → version string ('' = not known) or
  *  null for a tab that only grows (its end is read again every tailMs), pageRows, tailMs, fullMs, log, busy() } */
 export function createLiveMirror(opts) {
-  const o = { pageRows: 5000, tail: 300, tailMs: 45e3, fullMs: 60 * 60e3, log: (m) => console.log(m), ...opts };
+  const o = { pageRows: 5000, tail: 300, tailMs: 45e3, fullMs: 60 * 60e3, maxAgeMs: 4 * 3600e3, log: (m) => console.log(m), ...opts };
   const file = path.join(o.dir, `live-${o.name.replace(/[^A-Za-z0-9]+/g, '-')}.bin`), shapeFile = `${file}.checked.json`;
   const st = { table: null, engine: null, sig: '', at: 0, tailAt: 0, ms: 0, working: null, err: '', failUntil: 0, served: 0, toGoogle: 0, last: '', checked: {}, queue: [], checking: false, savedAt: 0, dirty: false };
   try { st.checked = JSON.parse(fs.readFileSync(shapeFile, 'utf8')) || {}; } catch { /* first time */ }
@@ -114,6 +114,7 @@ export function createLiveMirror(opts) {
     if (!st.table) job = () => full('first time');
     else if (grows) { if (Date.now() - st.at > o.fullMs) job = () => full('hourly'); else if (Date.now() - st.tailAt > o.tailMs) job = tail; }
     else if (o.sig() !== st.sig) job = () => full('the sheet changed');
+    else if (Date.now() - st.at > o.maxAgeMs) job = () => full('older than 4 hours');   // changes that leave the row count alone
     if (!job && st.dirty && Date.now() - st.savedAt > 10 * 60e3) job = save;
     if (!job) return null;
     st.working = job().then(() => { st.fails = 0; }, (e) => { st.err = String((e && e.message) || e).slice(0, 160); st.fails = (st.fails || 0) + 1; st.failUntil = Date.now() + Math.min(5 * 60e3, 20e3 * st.fails); if (st.fails < 3 || st.fails % 10 === 0) o.log(`🖥️ ${o.name}: ${st.err}`); }).finally(() => { st.working = null; });
