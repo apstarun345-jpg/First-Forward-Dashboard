@@ -1,5 +1,5 @@
 /* ✨ ui-extra.js (v213) — halke UI upgrades, sab ek MutationObserver se (rAF-batched, sirf naye nodes):
-   • KPI count-up (0 → value, ek baar)        • Home sticky summary bar (scroll par)
+   • KPI count-up (0 → value, ek baar)
    • Mobile: filters bottom-sheet me          • Agent initials avatar (Tag Request, Master profile)
    • ⭐ Pinned agents (Master profile → Home)   • Empty state par ↻ Refresh button
    Reduce-motion / ff-no-anim par animations skip. */
@@ -15,11 +15,6 @@ window.FF = window.FF || {};
   const css = `
 .ux-av{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:11px;font-weight:800;color:#fff;margin-right:7px;vertical-align:middle;flex:none;letter-spacing:.02em;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .ux-av.lg{width:40px;height:40px;font-size:15px}
-.ux-sticky{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 62px);transform:translate(-50%,-140%);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .2s ease;z-index:900;display:flex;gap:6px;padding:6px 8px;border-radius:14px;background:var(--card,#fff);box-shadow:0 8px 24px rgba(15,23,42,.18);transition:transform .28s cubic-bezier(.2,.8,.2,1);max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}
-.ux-sticky.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
-.ux-sticky a{display:flex;flex-direction:column;min-width:78px;padding:3px 9px;border-radius:10px;text-decoration:none;color:inherit;white-space:nowrap}
-.ux-sticky a:hover{background:rgba(37,99,235,.08)}
-.ux-sticky small{font-size:10.5px;opacity:.7;font-weight:600;max-width:110px;overflow:hidden;text-overflow:ellipsis}.ux-sticky b{font-size:15px}
 .ux-fbtn{display:none}
 html.mobile-ui .ux-fbtn{display:inline-flex;align-items:center;gap:6px;margin:6px 0}
 html.mobile-ui .ux-fsheet:not(.open){display:none!important}
@@ -82,33 +77,6 @@ html.mobile-ui .ux-fsheet.open>*{flex:1 1 100%;max-width:100%}
     node.nodeValue = m[1] + f(from) + m[3];
     requestAnimationFrame(tick);
   }
-
-  // ---- 📌 home sticky bar ---------------------------------------------------------------------------
-  let stickyBar = null, sTick = 0, sShown = false;
-  const isHome = () => /^#\/(home)?$|^$/.test(location.hash.split('?')[0]);
-  function stickyCheck() {
-    sTick = 0;
-    const grid = isHome() ? document.querySelector('#main .kpi-grid') : null;
-    const show = !!grid && grid.getBoundingClientRect().bottom < 40;
-    if (show && !stickyBar) { stickyBar = document.createElement('nav'); stickyBar.className = 'ux-sticky'; stickyBar.setAttribute('aria-label', 'Quick summary'); document.body.appendChild(stickyBar);
-      stickyBar.addEventListener('click', (e) => { if (e.target.closest('[data-ux-go]')) { e.preventDefault(); const g = document.querySelector('#main .kpi-grid'); if (g) g.scrollIntoView({ behavior: noAnim() ? 'auto' : 'smooth', block: 'start' }); } }); }
-    if (show && !sShown) {
-      const k = [...grid.querySelectorAll('.kpi')].slice(0, 5);
-      stickyBar.innerHTML = k.map((x) => { const t = x.querySelector('.kpi-title'), v = x.querySelector('.kpi-value'); return `<a href="#" data-ux-go><small>${esc(t ? t.textContent.trim() : '')}</small><b>${esc(v ? v.textContent.trim() : '')}</b></a>`; }).join('');
-    }
-    // v232 — topbar ki asli height ke neeche dikhao (lamba topbar / banner ho to bhi kata na ho)
-    if (stickyBar && show) {
-      const tb = document.querySelector('.topbar');
-      const r = tb ? tb.getBoundingClientRect() : null;
-      const top = r && r.bottom > 0 ? Math.round(r.bottom + 8) : 12;
-      stickyBar.style.top = `${top}px`;
-    }
-    if (stickyBar && show !== sShown) stickyBar.classList.toggle('on', show);
-    sShown = show;
-  }
-  const onScroll = () => { if (!sTick) sTick = requestAnimationFrame(stickyCheck); };
-  window.addEventListener('scroll', onScroll, { passive: true, capture: true });
-  window.addEventListener('hashchange', () => { sShown = false; if (stickyBar) stickyBar.classList.remove('on'); });
 
   // ---- 📱 filters bottom sheet ---------------------------------------------------------------------
   const FILTER_SEL = '.ins-filters,.dispatch-filter-bar,.home-exp-filter,.tr-req-filter,.notify-filter-bar,.notify-center-filters,.tr-emp-filters';
