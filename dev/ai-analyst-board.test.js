@@ -28,6 +28,12 @@ test('boardOf: TLs are counted by TL ID, and a TL whose team works is not stoppe
   assert.equal(b.people[0].ownId, true); assert.equal(b.people[0].box, 'H', 'judged by the team: 25 last month, 60 projected');
   assert.deepEqual([b.people[0].v.cur, b.people[0].v.last, b.people[0].v.stock, b.people[0].stock], [40, 25, 503, 500]); assert.equal(b.tls.find((x) => x !== t).state, 's');
 });
+test('boardOf: a namesake of the TL with another ID stays an agent', () => {
+  const { boardOf } = load();
+  const people = [P({ name: 'Vijay Kumar', id: 'APS1', tl: 'Vijay Kumar', cur: 9, last: 9, proj: 9 }), P({ name: 'Vijay Kumar', id: 'APS2', tl: 'Vijay Kumar', stock: 4 })];
+  const b = boardOf({ channels: { gv: { people, tlInfo: new Map([['VIJAY KUMAR', { id: 'APS1' }]]), hasStock: true } } });
+  assert.deepEqual(b.people.map((e) => [e.ownId, e.box]), [[true, 'S'], [false, '3']]);
+});
 test('classStock: a namesake with another ID never gets the stock', () => {
   const { classStock } = load();
   const a = P({ ch: 'gv', name: 'Amit Kumar', id: 'APS1', stock: 5 }), f = P({ ch: 'ff', name: 'RAJ', id: '537', stock: 4 });
