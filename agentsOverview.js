@@ -85,7 +85,10 @@ FF.pages = FF.pages || {};
     // 2) EIR monthly roll-up (covers months where daily rows are not loaded).
     const roll = (ym) => { const m = new Map(); try { (G.agentRollup(ym) || []).forEach((a) => { const t = num(a.total); [keyOf(a.agentId), `N:${keyOf(a.agentName)}`].forEach((k) => { if (k && k !== 'N:') m.set(k, Math.max(m.get(k) || 0, t)); }); }); } catch { /* ignore */ } return m; };
     const rollCur = roll(cur), rollPrev = roll(prev);
-    const get = (m, id, name) => (m.get(keyOf(id)) || m.get(`N:${keyOf(name)}`) || 0);
+    // v3.125.1001 — an agent who has an ID is looked up by that ID only. The name was a fallback, so 42 agents with a common name
+    // (Amit Kumar, Vijay Kumar …) got a namesake's tags and stood as "active" without a single tag of their own (593 instead of 551).
+    const byId = (m, id, name) => { const i = keyOf(id); return i ? m.get(i) : m.get(`N:${keyOf(name)}`); };
+    const get = (m, id, name) => byId(m, id, name) || 0;
     // 3) GV REPORT row per agent (TL mapping + sheet totals).
     const rep = new Map();
     report.forEach((r) => { [keyOf(r.agentId), `N:${keyOf(r.agentName)}`].forEach((k) => { if (k && k !== 'N:' && !rep.has(k)) rep.set(k, r); }); });
@@ -109,7 +112,7 @@ FF.pages = FF.pages || {};
     agg.forEach((o) => {
       if (o.stock <= 0 || isOffice(o.id, o.name)) return;
       o.cls = clsOf(gm, o.id, o.name);
-      const rp = rep.get(keyOf(o.id)) || rep.get(`N:${keyOf(o.name)}`) || null;
+      const rn = rep.get(`N:${keyOf(o.name)}`), rp = rep.get(keyOf(o.id)) || (rn && (!keyOf(o.id) || !keyOf(rn.agentId)) ? rn : null);   // by name only when one of the two has no ID
       // TL mapping: GV REPORT TL first; Tag Assignment TL when the REPORT cell is blank / row missing.
       if (rp) { const t = realTl(rp); if (t.id || t.name) { o.tlId = t.id; o.tlName = t.name; } }
       const self = (!o.tlId || keyOf(o.tlId) === keyOf(o.id)) && (!o.tlName || keyOf(o.tlName) === keyOf(o.name));
@@ -125,7 +128,7 @@ FF.pages = FF.pages || {};
       o.cur = Math.max(get(led[cur], o.id, o.name), get(rollCur, o.id, o.name), rp ? num(rp.curTotal) : 0);
       o.last = Math.max(get(led[prev], o.id, o.name), get(rollPrev, o.id, o.name), rp ? num(rp.lastTotal) : 0);
       o.vc4Stock = o.cls.VC4 || (rp ? num(rp.stockVc4) : 0);
-      const ld = lastDate.get(keyOf(o.id)) || lastDate.get(`N:${keyOf(o.name)}`) || '';
+      const ld = byId(lastDate, o.id, o.name) || '';
       o.lastActive = ld || clean((rp && rp.lastActive) || '').replace(/^[^\p{L}\d]+/u, '');
       delete o.top; out.push(classify(o));
     });

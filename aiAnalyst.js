@@ -89,18 +89,22 @@ FF.pages = FF.pages || {};
     people.forEach((p) => { if (p.direct && names.has(norm(p.name))) { p.direct = false; p.tl = p.name; p.promoted = true; } });
   }
   /** people + watch rows → stock / inactive days / dormant (stock hai par pichhle 2 months nothing) */
-  function enrich(people, watch) {
+  function enrich(people, watch, gvIds) {
     if (!watch) return { people, hasStock: false };
     const byId = new Map(), byName = new Map(), used = new Set();
     watch.forEach((w) => { if (isOwn(w)) return; if (clean(w.id)) byId.set(norm(w.id), w); if (!byName.has(norm(w.n))) byName.set(norm(w.n), w); });
-    const out = people.filter((p) => !isOwn(p)).map((p) => {
-      const w = (clean(p.id) && byId.get(norm(p.id))) || byName.get(norm(p.name));
-      if (w) used.add(w);
+    // v3.125.1001 — ID first for everybody; a name match only for a stock row that nobody owns by ID and that is not given away yet
+    // (First Forward has two kinds of IDs, so the name is still needed there). A namesake's stock is no longer counted twice.
+    const list = people.filter((p) => !isOwn(p)), hit = new Map();
+    list.forEach((p) => { const w = clean(p.id) && byId.get(norm(p.id)); if (w && !used.has(w)) { hit.set(p, w); used.add(w); } });
+    list.forEach((p) => { if (hit.has(p)) return; const w = byName.get(norm(p.name)); if (!w || used.has(w) || (gvIds && clean(p.id) && clean(w.id))) return; hit.set(p, w); used.add(w); });
+    const out = list.map((p) => {
+      const w = hit.get(p);
       return { ...p, stock: w ? w.stock : 0, inact: w ? w.inact : (p.cur > 0 ? 0 : 99), wpri: w ? w.pri : '' };
     });
     watch.forEach((w) => {
       if (used.has(w) || isOwn(w) || !(w.stock > 0)) return;
-      out.push({ key: 'W' + norm(w.id || w.n), name: w.n, id: clean(w.id), tl: w.tl || '', cur: 0, last: 0, direct: !!w.direct, fk: !!w.direct && isFakeGv({ agentId: w.id, tlId: w.tlId, tlName: w.tl }), stock: w.stock, inact: 99, wpri: w.pri, dormant: true });
+      out.push({ key: 'W' + norm(w.id || w.n), name: w.n, id: clean(w.id), tl: w.tl || '', cur: 0, last: 0, m2: 0, m3: 0, direct: !!w.direct, fk: !!w.direct && isFakeGv({ agentId: w.id, tlId: w.tlId, tlName: w.tl }), stock: w.stock, inact: 99, wpri: w.pri, dormant: true });
     });
     return { people: out, hasStock: true };
   }
@@ -247,7 +251,7 @@ FF.pages = FF.pages || {};
       const sum = (ym, d) => (isFf ? M.summary(ffDaily, ym, d) : gvSummary(gvIdx, ym, d));
       const cur = sum(out.cur), last = sum(out.last), lastMtd = day ? sum(out.last, day) : last;
       const people0 = isFf ? peopleFromFf(agents, out.cur, out.last, isFfRow, out.m2, out.m3) : gvPeople(gvIdx, out.cur, out.last, out.m2, out.m3);
-      const en = enrich(people0, watchRes[ch]);
+      const en = enrich(people0, watchRes[ch], !isFf);
       promoteTls(en.people);
       const dd = day || out.day;
       const dAll = drivers(en.people, dd, out.dimCur);
@@ -310,7 +314,8 @@ FF.pages = FF.pages || {};
     const wd = [0, 0, 0, 0, 0, 0, 0]; rows.forEach((r) => { if (r.wd) for (let i = 0; i < 7; i++) wd[i] += r.wd[i]; });
     let tlMobile = '';
     if (type === 'tl') { const own = rows.find((r) => norm(r.name) === norm(name)); const inf = (c.tlInfo && c.tlInfo.get(norm(name))) || {}; id = (own && own.id) || inf.id || ''; tlMobile = inf.mobile || ''; }
-    return { ch, type, name, id, tlMobile, wd, wdN: c.wdN || [1, 1, 1, 1, 1, 1, 1], agents: type === 'tl' ? rows.filter((r) => r.cur > 0 || r.last > 0 || r.stock > 0).length : 1, cur, last, m2, m3, proj, delta: proj - last, g: st.g, st: st.k,
+    const viaTl = type === 'direct' && rows.length && rows.every((r) => r.fk) && !/^(direct|—|-)?$/i.test(clean(rows[0].tl)) && norm(rows[0].tl) !== norm(name) ? clean(rows[0].tl) : '';   // v3.125.1001 — the TL in the sheet of an agent who counts as direct through Settings
+    return { ch, type, name, id, viaTl, tlMobile, wd, wdN: c.wdN || [1, 1, 1, 1, 1, 1, 1], agents: type === 'tl' ? rows.filter((r) => r.cur > 0 || r.last > 0 || r.stock > 0).length : 1, cur, last, m2, m3, proj, delta: proj - last, g: st.g, st: st.k,
       fk: type === 'direct' && rows.length > 0 && rows.every((r) => r.fk), stock, inact, avg, cover, repl: sum('repl'), chassis: sum('chassis'), wrong: sum('wrong'), day: c.day, hasStock: !!c.hasStock };
   }
   function entitiesOf(a) {
@@ -369,7 +374,7 @@ FF.pages = FF.pages || {};
     U.downloadCsv(`ai-analyst-${t.name}-${U.stamp()}.csv`, head, rows);
   }
   const cnt0 = (arr, k) => arr.filter((e) => e.st === k).length;
-  const badge = (e) => `<span class="ax-b ${e.ch}">${e.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${e.type}">${e.type === 'tl' ? 'TL' : 'Direct'}</span>`;
+  const badge = (e) => `<span class="ax-b ${e.ch}">${e.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${e.type}">${e.type === 'tl' ? 'TL' : 'Direct'}</span>${e.viaTl ? `<span class="ax-via" title="TL in the sheet · set as direct in Settings">TL: ${esc(e.viaTl)}</span>` : ''}`;
   const nameCell = (e) => `<button type="button" class="ax-name" data-drill="${esc(e.name)}">${esc(e.name)}</button>${badge(e)}`;
   const stChip = (k) => `<span class="ax-chip ${k}">${ST[k].icon} ${ST[k].label}</span>`;
   const gTxt = (e) => (e.g === null ? (e.st === 'new' ? 'new' : '—') : (e.g > 0 ? '+' : e.g < 0 ? '−' : '') + Math.abs(e.g).toFixed(0) + '%');
@@ -398,7 +403,7 @@ FF.pages = FF.pages || {};
   function sections(a, ent, ui) {
     const chs = ui.ch === 'all' ? ['gv', 'ff'] : [ui.ch];
     let list = ent.filter((e) => chs.includes(e.ch) && segOk(e.type === 'direct', !!e.fk, ui.seg));
-    const q = norm(ui.q); if (q) list = list.filter((e) => norm(e.name).includes(q));
+    const q = norm(ui.q); if (q) list = list.filter((e) => norm(`${e.name} ${e.id || ''} ${e.viaTl || ''}`).includes(q));
     const hasStockAll = chs.some((ch) => a.channels[ch] && a.channels[ch].hasStock);
     const maxCur = Math.max(1, ...list.map((e) => e.cur));
     const cnt = (k) => act.filter((e) => e.st === k).length;
@@ -496,7 +501,7 @@ FF.pages = FF.pages || {};
         const rows = peopleOf(k, ch, sg);
         const ttl = `${AK[k].i} ${AK[k].l} — ${ch === 'all' ? 'GV + FF' : ch.toUpperCase()} · ${SEG_LABEL[sg] || 'Direct'} (${rows.length})`;
         aPanel = `<div class="ax-apanel ${AK[k].c}"><div class="ax-aph"><b>${ttl}</b><span><button type="button" class="ax-csvb" data-actcsv="1">⬇ CSV</button><button type="button" class="ax-csvb" data-actclose="1">✕ Close</button></span></div>
-          <div class="ax-apscroll"><table class="ax-t"><thead><tr><th class="c">#</th><th>Agent</th><th>ID</th><th>TL</th><th class="r">${esc(U.labelYM(a.m3))}</th><th class="r">${esc(U.labelYM(a.m2))}</th><th class="r">Last month</th><th class="r">This month</th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td><button type="button" class="ax-name" data-drill="${esc(r.name)}">${esc(r.name)}</button><span class="ax-b ${r.ch}">${r.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${r.direct ? 'direct' : 'tl'}">${r.direct ? 'Direct' : 'TL team'}</span></td><td class="c">${esc(r.id || '—')}</td><td>${esc(r.direct ? '—' : (r.tl || '—'))}</td><td class="r">${fmt(r.m3)}</td><td class="r">${fmt(r.m2)}</td><td class="r">${fmt(r.last)}</td><td class="r"><b>${fmt(r.cur)}</b></td></tr>`).join('') : '<tr><td colspan="8" class="c">No agents here</td></tr>'}</tbody></table></div></div>`;
+          <div class="ax-apscroll"><table class="ax-t"><thead><tr><th class="c">#</th><th>Agent</th><th>ID</th><th>TL</th><th class="r">${esc(U.labelYM(a.m3))}</th><th class="r">${esc(U.labelYM(a.m2))}</th><th class="r">Last month</th><th class="r">This month</th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td><button type="button" class="ax-name" data-drill="${esc(r.name)}">${esc(r.name)}</button><span class="ax-b ${r.ch}">${r.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${r.direct ? 'direct' : 'tl'}">${r.direct ? 'Direct' : 'TL team'}</span></td><td class="c">${esc(r.id || '—')}</td><td>${esc(r.direct && !r.fk ? '—' : (r.tl || '—'))}</td><td class="r">${fmt(r.m3)}</td><td class="r">${fmt(r.m2)}</td><td class="r">${fmt(r.last)}</td><td class="r"><b>${fmt(r.cur)}</b></td></tr>`).join('') : '<tr><td colspan="8" class="c">No agents here</td></tr>'}</tbody></table></div></div>`;
         aPanel_rows = rows;
       }
     }
@@ -505,8 +510,8 @@ FF.pages = FF.pages || {};
   }
 
   function csvOf(list) {
-    const h = ['Channel', 'Type', 'Naam', 'Agents', 'Last month', 'Ab tak', 'Projection', 'Growth %', 'Status', 'Stock', 'Inactive din', 'Cover din', 'Replacement', 'Chassis', 'Wrong VRN'];
-    return [h, list.map((e) => [e.ch.toUpperCase(), e.type === 'tl' ? 'TL' : 'Direct', e.name, e.agents, e.last, e.cur, Math.round(e.proj), e.g === null ? '' : Math.round(e.g), ST[e.st].label, e.stock, e.inact === null ? '' : e.inact, e.cover === Infinity ? '' : Math.round(e.cover), e.repl, e.chassis, e.wrong])];
+    const h = ['Channel', 'Type', 'Naam', 'ID', 'TL (sheet)', 'Agents', 'Last month', 'Ab tak', 'Projection', 'Growth %', 'Status', 'Stock', 'Inactive din', 'Cover din', 'Replacement', 'Chassis', 'Wrong VRN'];
+    return [h, list.map((e) => [e.ch.toUpperCase(), e.type === 'tl' ? 'TL' : 'Direct', e.name, e.id || '', e.viaTl || '', e.agents, e.last, e.cur, Math.round(e.proj), e.g === null ? '' : Math.round(e.g), ST[e.st].label, e.stock, e.inact === null ? '' : e.inact, e.cover === Infinity ? '' : Math.round(e.cover), e.repl, e.chassis, e.wrong])];
   }
   /** row click → us naam ki poori profile / search */
   function openDrill(name) { try { location.hash = `#/masterSearch?q=${encodeURIComponent(name)}`; } catch { /* ignore */ } }
@@ -560,7 +565,7 @@ FF.pages = FF.pages || {};
       const ab = t.closest('[data-act]'); if (ab) { ui.act = ui.act === ab.dataset.act ? '' : ab.dataset.act; draw(); const pn = root.querySelector('.ax-apanel'); if (pn && ui.act) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
       const tb = t.closest('[data-tab]'); if (tb) { ui.tab = tb.dataset.tab; draw(); return; }
       if (t.closest('[data-actclose]')) { ui.act = ''; draw(); return; }
-      if (t.closest('[data-actcsv]')) { const [k, c2, s2] = String(ui.act).split('|'); U.downloadCsv(`agents-${k}-${c2}-${s2}-${U.stamp()}.csv`, ['Channel', 'Type', 'Agent', 'ID', 'TL', U.labelYM(a.m3), U.labelYM(a.m2), 'Last month', 'This month'], aPanel_rows.map((r) => [r.ch.toUpperCase(), r.direct ? 'Direct' : 'TL team', r.name, r.id || '', r.direct ? '' : (r.tl || ''), r.m3, r.m2, r.last, r.cur])); return; }
+      if (t.closest('[data-actcsv]')) { const [k, c2, s2] = String(ui.act).split('|'); U.downloadCsv(`agents-${k}-${c2}-${s2}-${U.stamp()}.csv`, ['Channel', 'Type', 'Agent', 'ID', 'TL', U.labelYM(a.m3), U.labelYM(a.m2), 'Last month', 'This month'], aPanel_rows.map((r) => [r.ch.toUpperCase(), r.direct ? 'Direct' : 'TL team', r.name, r.id || '', r.direct && !r.fk ? '' : (r.tl || ''), r.m3, r.m2, r.last, r.cur])); return; }
       const am = t.closest('[data-addmob]');
       if (am) {
         const v = window.prompt(`${am.dataset.name} (${am.dataset.id || 'ID nahi'}) ka 10 digit mobile number:`, '');
