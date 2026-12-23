@@ -1076,6 +1076,12 @@ function normItemName(v) {
   const out = TAG_ITEM_NAMES.filter((n) => parts.some((x) => x.toLowerCase() === n.toLowerCase()));
   return out.length ? out.join(' + ') : 'FASTag';
 }
+/** v3.125.1000 — what is really asked: "FASTag" ticked together with Material / Biometric but without any class quantity is not a FASTag request. */
+function realItemName(name, rows) {
+  const names = normItemName(name).split(' + ');
+  if (names.length < 2 || !names.includes('FASTag') || (Array.isArray(rows) ? rows : []).some((x) => Number(x && x.approved) > 0)) return names.join(' + ');
+  return names.filter((n) => n !== 'FASTag').join(' + ');
+}
 // 💾 v3.125.674 — SAVED ON SERVER: is each prepared dataset stored in the durable Google-Sheet store (so it shows instantly after
 //    any deploy / restart)? Not saved → retried automatically every 10 min until it is; admins can also force a save per row.
 const SAVE_OK_MS = 36 * 3600e3;
@@ -14016,7 +14022,7 @@ async function handleApi(req, res, url) {
       ...(submissionId ? { submissionId, submissionFingerprint } : {}),
       ...(ctx.courier ? { courier: ctx.courier } : {}),
       ...(d.agent && d.agent.firstBarcode ? { firstBarcode: d.agent.firstBarcode } : {}), ...(d.agent && d.agent.lastBarcode ? { lastBarcode: d.agent.lastBarcode } : {}),
-      itemName: normItemName(ctx.itemName),
+      itemName: realItemName(ctx.itemName, d.rows),
       ...(ctx.bioQty ? { bioQty: ctx.bioQty } : {}), ...(ctx.matQty ? { matQty: ctx.matQty } : {}),
       ...(Array.isArray(ctx.bioUnits) && ctx.bioUnits.length ? { bioUnits: ctx.bioUnits } : {}), ...(Array.isArray(ctx.matUnits) && ctx.matUnits.length ? { matUnits: ctx.matUnits } : {}),
       ...(ctx.serialNumber ? { serialNumber: ctx.serialNumber } : {}), ...(ctx.deviceName ? { deviceName: ctx.deviceName } : {}), ...(ctx.materialDescription ? { materialDescription: ctx.materialDescription } : {}),
@@ -14171,7 +14177,7 @@ async function handleApi(req, res, url) {
   };
   /** Request ke rows kin channels ke hain (GV separate ON ho tabhi 'gv' alag; warna sab 'ff' = ek hi sheet). */
   const tagReqChannels = (req) => {
-    const names = normItemName(req && req.itemName).split(' + ');
+    const names = realItemName(req && req.itemName, req && req.rows).split(' + ');   // no tag quantity → no row in the Tag Requests tab
     const kindOf = (n) => Object.keys(TAG_ITEM_KINDS).find((k) => TAG_ITEM_KINDS[k].name === n);
     const itemKinds = Object.keys(TAG_ITEM_KINDS).filter((k) => names.includes(TAG_ITEM_KINDS[k].name) && tagItemCfg(k).enabled);
     // Main (FASTag) tab is needed when FASTag is in the request, or an item has no tab of its own (old behaviour).
@@ -17470,7 +17476,7 @@ async function handleApi(req, res, url) {
       }
       if (have.has(id) || tagBackupDeletedIds.has(id)) { saved.push(id); continue; }   // already here, or deleted here on purpose
       if (!isCopyId(id) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
-      const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = normItemName(x.itemName);
+      const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = realItemName(x.itemName, rows);
       const agent = x.agent && typeof x.agent === 'object' ? tagRequestAgent(x.agent) : null, emp = x.employee && typeof x.employee === 'object' ? x.employee : {};
       if ((!rows.length && itemName === 'FASTag') || (!agent && !rows.length)) { skipped.push(id); continue; }
       const employee = {}; for (const [k, n] of [['name', 80], ['mobile', 16], ['office', 80], ['address', 300], ['pincode', 6], ['city', 60]]) if (emp[k]) employee[k] = shortText(emp[k], n);
