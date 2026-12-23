@@ -10676,19 +10676,34 @@ async function checkDailyVersions(reason) {
       const keys = new Set(changed.map((t) => t.key));
       const urls = [...cache.keys()].filter((u) => keys.has(dailyKeyOfUrl(u))).slice(0, 40);
       const apiTagKey = gvTagApi.active() ? (changed.find((t) => t.label === 'Tag Assignment') || {}).key : '';
+      let leftStale = 0;
       for (const u of urls) {
         if (apiTagKey && dailyKeyOfUrl(u) === apiTagKey) { cache.delete(u); continue; }   // 🧯 v3.125.856 — answered from the API table on next request (see gvTagApplied)
+        // 🧯 23 Dec — out-of-memory kill at 9:06 AM IST, ~50 s after Tag Assignment's new data (the 22 Dec 9:09 AM restart came the
+        //    same way): this loop read every cached query of the tab again from Google, big page reads included, while the server
+        //    sat at ~390–420 MB. Now only small reads are refreshed here and only while memory is low; the rest stay as they are
+        //    and are refreshed in the background by the next page that asks (stale-while-revalidate).
+        if (!arrivalRefreshOk(u)) { leftStale++; continue; }
         await refreshCache(u); await yieldLoop();
       }
+      if (leftStale) console.log(`🗓️ new data: ${leftStale} cached big/late queries left for the next page visit`);
       // stock tab badla → stock index (ageing / dispatch status) naya
       // false = due logic (index ka verSig vs abhi ka) — snapshot pehle se naya ho to dobara scan nahi (restart loop se bachao)
-      if (changed.some((t) => t.label !== 'EIR')) { try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ } }
+      // 23 Dec — and only while memory is low (a rebuild needs ~170 MB); otherwise the next page that needs the index starts it
+      if (changed.some((t) => t.label !== 'EIR') && (SITE_COPY || rssMB() < 330)) { try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ } }
       // 🤖 naya data → robot brain (server) turant naye updates push kare
       setTimeout(() => { robotBrainRun('daily').catch(() => {}); }, 90e3);
     }
     return changed;
   })().finally(() => { dailyCheckRunning = null; });
   return dailyCheckRunning;
+}
+const ARRIVAL_REFRESH_MAX_MB = 8, ARRIVAL_REFRESH_RSS_MB = 360;
+/** 23 Dec — may a cached query be read again right when its tab gets new data? Only a small read, and only while memory is low. */
+function arrivalRefreshOk(url) {
+  if (SITE_COPY) return true;   // the Mac copy has the memory
+  try { if (gvizUrlIsHeavy(url) || gvizUrlCostMB(url) > ARRIVAL_REFRESH_MAX_MB) return false; } catch { return false; }
+  return rssMB() < ARRIVAL_REFRESH_RSS_MB;
 }
 /** Cache entry abhi bhi theek hai? Daily tab: jab tak sheet ka version same (max 26 h); remaining: settings wala cacheMs. */
 function cacheFresh(url, hit) {
@@ -10907,9 +10922,13 @@ async function eirRawSnapLoadInner() {
   return n;
 }
 /** Subah / naya EIR data aane par: this month + pichhle months ke days ago se cache me (dheere, 2 ek saath). */
+const EIR_PREWARM_AFTER_SEC = 600;
 function eirRawPrewarm(reason) {
   if (eirRawPrewarming) return eirRawPrewarming;
   if (rssMB() > 330) { setTimeout(() => eirRawPrewarm(reason + ' (retry)'), 5 * 60e3).unref?.(); return null; }   // memory is high: wait
+  // 🧯 23 Dec — right after a deploy the prewarm read missing EIR days from Google on top of the boot work (heap 75 → 189 MB,
+  //    the server froze up to 7.3 s, pages waited 35–45 s). On Render it now waits until the server has been up 10 minutes.
+  if (!SITE_COPY && process.uptime() < EIR_PREWARM_AFTER_SEC) { const t = setTimeout(() => eirRawPrewarm(reason), (EIR_PREWARM_AFTER_SEC - process.uptime() + 5) * 1000); t.unref?.(); return null; }
   const today = istTodayKey(), to = addDayKey(today, -1);
   const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
   eirRawPrewarming = eirRawRows(from, to, { parallel: 1, noCollect: true, spanDays: 4 })   // v3.125.798 — smaller spans = lower memory peak

@@ -1,0 +1,38 @@
+// 23 Dec (6-hourly check 06:47 UTC): OOM after Tag Assignment new data, EIR prewarm right after deploys, busy chassis writes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { WRITE_ATTEMPTS } from '../chassis-closure.js';
+
+const s = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+
+test('new data on a tab: only small cached reads are refreshed at once, and only while memory is low', () => {
+  const loop = s.slice(s.indexOf('let leftStale = 0;'), s.indexOf('let leftStale = 0;') + 1500);
+  assert.match(loop, /if \(!arrivalRefreshOk\(u\)\) \{ leftStale\+\+; continue; \}/);
+  const fn = s.slice(s.indexOf('function arrivalRefreshOk(url)'), s.indexOf('function arrivalRefreshOk(url)') + 400);
+  assert.match(fn, /gvizUrlIsHeavy\(url\) \|\| gvizUrlCostMB\(url\) > ARRIVAL_REFRESH_MAX_MB/);
+  assert.match(fn, /return rssMB\(\) < ARRIVAL_REFRESH_RSS_MB;/);
+  assert.match(fn, /if \(SITE_COPY\) return true;/);
+  assert.match(s, /changed\.some\(\(t\) => t\.label !== 'EIR'\) && \(SITE_COPY \|\| rssMB\(\) < 330\)/);
+});
+
+test('arrivalRefreshOk logic (copied from server.js)', () => {
+  const src = s.slice(s.indexOf('const ARRIVAL_REFRESH_MAX_MB'), s.indexOf('/** Cache entry abhi bhi theek hai?'));
+  const make = (o) => new Function('SITE_COPY', 'gvizUrlIsHeavy', 'gvizUrlCostMB', 'rssMB', `${src}; return arrivalRefreshOk;`)(o.copy, () => o.heavy, () => o.cost, () => o.rss);
+  assert.equal(make({ copy: false, heavy: false, cost: 2, rss: 300 })('u'), true);
+  assert.equal(make({ copy: false, heavy: true, cost: 2, rss: 300 })('u'), false, 'big page read waits for the next visit');
+  assert.equal(make({ copy: false, heavy: false, cost: 20, rss: 300 })('u'), false);
+  assert.equal(make({ copy: false, heavy: false, cost: 2, rss: 400 })('u'), false, 'memory high');
+  assert.equal(make({ copy: true, heavy: true, cost: 50, rss: 900 })('u'), true, 'Mac copy unchanged');
+});
+
+test('EIR prewarm waits until the server has been up 10 minutes (Render only)', () => {
+  assert.match(s, /const EIR_PREWARM_AFTER_SEC = 600;/);
+  const fn = s.slice(s.indexOf('function eirRawPrewarm(reason) {'), s.indexOf('function eirRawPrewarm(reason) {') + 900);
+  assert.match(fn, /if \(!SITE_COPY && process\.uptime\(\) < EIR_PREWARM_AFTER_SEC\)/);
+});
+
+test('chassis closure sheet writes get 6 tries on "busy, retry"', () => {
+  assert.equal(WRITE_ATTEMPTS, 6);
+  assert.match(readFileSync(new URL('../chassis-closure.js', import.meta.url), 'utf8'), /attempts: WRITE_ATTEMPTS \}\)/);
+});

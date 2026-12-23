@@ -134,6 +134,9 @@ export const colLetter = (n) => { let s = ''; for (let x = n + 1; x > 0; x = Mat
  * deps: { call(action, body, opts) → Apps Script, fetchText(url) → csv text, load() → book|null, save(book), log }
  * cfg:  { sheetId, tab }
  */
+// 🧯 23 Dec — the sheet write came back "busy, retry" (the Apps Script lock that the dashboard's own saves also take) after 3
+// tries; writing cells is safe to repeat, so each batch now gets 6 tries (2, 4, 8, 16, 32 s apart).
+export const WRITE_ATTEMPTS = 6;
 export function createChassisService(deps) {
   const st = { book: null, loaded: false, running: null, last: null, err: '' };
   async function ensure() {
@@ -167,7 +170,7 @@ export function createChassisService(deps) {
     for (let c = 0; c < table.header.length; c++) {
       const writes = [];
       for (let r = 0; r < total; r++) { writes.push({ row: r + 1, value: all[r] ? cellText(all[r][c]) : '' }); }
-      for (let i = 0; i < writes.length; i += BATCH) await deps.call('writecells', { spreadsheetId: cfg.sheetId, tab, column: colLetter(c), writes: writes.slice(i, i + BATCH) }, { timeoutMs: 150e3, attempts: 3 });
+      for (let i = 0; i < writes.length; i += BATCH) await deps.call('writecells', { spreadsheetId: cfg.sheetId, tab, column: colLetter(c), writes: writes.slice(i, i + BATCH) }, { timeoutMs: 150e3, attempts: WRITE_ATTEMPTS });
     }
     return { written: true, rows: table.rows.length, cols: table.header.length };
   }
