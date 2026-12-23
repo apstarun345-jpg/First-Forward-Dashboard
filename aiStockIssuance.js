@@ -75,10 +75,16 @@ window.FF = window.FF || {};
           if (!inMtd) return;
           x.iss += n; a.iss += n;
           const d = isDirect({ ...r, name: r.agentName }, ch); a.rows++; if (d) { a.dirVotes++; if (ch === 'gv' && isFake(r)) a.fk = true; } });
+        // v3.125.1006 — TL names and their TL IDs, from the rows of their agents. A TL has no TL of his own in the sheet, so he used to count as Direct.
+        const tlIds = new Map();
+        [...(stockRows || []), ...(issRows || [])].forEach((r) => { const n = norm(r.tlName); if (!n || /^(DIRECT|NA|N A)$/.test(n) || n === norm(r.agentName) || isDirect({ ...r, name: r.agentName }, ch)) return; if (!tlIds.has(n)) tlIds.set(n, new Set()); [r.gvTlId, r.tlId].forEach((x) => { const i = norm(x); if (i && i !== 'NA') tlIds.get(n).add(i); }); });
         const D = daysCfg();
         const agents = [...map.values()].filter((a) => a.stock > 0 || a.iss > 0 || a.i30 > 0).map((a) => {
           a.direct = a.rows > 0 && a.dirVotes / a.rows >= 0.5;
           if (!a.direct) a.fk = false;
+          const ids = tlIds.get(norm(a.name));   // GV: the TL ID decides, so a namesake stays an agent
+          if (!a.fk && ids && (ch === 'ff' || !ids.size || ids.has(norm(a.id)))) { a.own = true; a.direct = false; a.tl = a.name; }
+          else if (ch === 'ff' && !a.direct && norm(a.tl) && FF.aiAnalyst && FF.aiAnalyst.TL_STOCK_IDS && FF.aiAnalyst.TL_STOCK_IDS.has(a.id)) a.own = true;
           a.span = span;
           return finish(a, span, D);
         });
@@ -103,7 +109,7 @@ window.FF = window.FF || {};
     return a;
   }
   // v3.125.1004 — a TL's own ID mostly holds the team's stock: it is judged by the whole team, never by its own issuance
-  const ownTl = (a) => !a.direct && !!norm(a.tl) && (norm(a.name) === norm(a.tl) || (a.ch === 'ff' && !!(FF.aiAnalyst && FF.aiAnalyst.TL_STOCK_IDS && FF.aiAnalyst.TL_STOCK_IDS.has(a.id))));
+  const ownTl = (a) => a.own === true;
   /** 'gv|TL NAME' → the whole team as one row, same rules as an agent */
   function teamsOf(list) {
     const m = new Map();
