@@ -390,6 +390,19 @@ test('📇 purana address suggestion — same agent dobara chuno to purana mobil
   assert.ok(TR._test.contactSuggestHtml({ id: 'r6', suggest: { ...saved, source: 'Request' }, mobile: '', address: '', pincode: '' }).includes('Pichli request'));
 });
 
+test('Item choice: nothing is ticked first, FASTag + Material needs both, a FASTag without quantity is not on the label', () => {
+  const row = (q) => [{ name: 'Agent X', mobile: '9876543210', address: '12 Main Road, Jaipur', pincode: '302001', q }];
+  const none = TR._test.payload(row({ VC4: 1 }), { name: 'Employee X' }, '');
+  assert.ok(none.errs.item && none.errs.item.pick, 'an item must be ticked');
+  const both = TR._test.payload(row({}), { name: 'Employee X' }, 'FASTag + Matarial');
+  assert.ok(both.errs[both.ids[0]] && both.errs[both.ids[0]].qty, 'FASTag quantity is required');
+  assert.ok(both.errs.item && both.errs.item.mat_0_item, 'material is required');
+  const mat = TR._test.payload(row({}), { name: 'Employee X' }, 'Matarial');
+  assert.ok(!(mat.errs[mat.ids[0]] || {}).qty); assert.equal(mat.payload.itemName, 'Matarial');
+  const old = TR.labelsHtml([{ id: 'tagreq_u', at: Date.now(), status: 'approved', itemName: 'FASTag + Matarial', rows: [], agent: { name: 'S Das', mobile: '9692425681' }, matUnits: [{ item: 'Umbrella', qty: 1 }] }], {});
+  assert.match(old, /<span>MATERIAL/); assert.doesNotMatch(old, /FASTAG/);
+});
+
 test('📦 Item Name — options, FASTag default, payload and print label', () => {
   assert.deepEqual(TR._test.ITEM_NAME_OPTIONS, ['FASTag', 'Biomatric Device', 'Matarial']);
   assert.equal(TR._test.normalizeItemName(''), 'FASTag');
@@ -400,7 +413,7 @@ test('📦 Item Name — options, FASTag default, payload and print label', () =
   // 🧺 v231 — multiple items together
   assert.equal(TR._test.normalizeItemName('Matarial + FASTag'), 'FASTag + Matarial');
   assert.equal(TR._test.normalizeItemName(['Biomatric Device', 'FASTag', 'Matarial']), 'FASTag + Biomatric Device + Matarial');
-  assert.ok(TR.labelText(TR._test.labelItem({ ...req, itemName: 'FASTag + Biomatric Device' })).includes('Item Name: FASTag + Biometric Device'));
+  assert.ok(TR.labelText({ ...req, itemName: 'FASTag + Biomatric Device' }).includes('Item Name: FASTag + Biometric Device'));
 });
 
 test('v203 repeat request: confirm checkbox + wajah zaroori, force button tab tak disabled, review panel', () => {

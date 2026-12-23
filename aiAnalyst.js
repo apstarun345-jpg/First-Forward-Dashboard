@@ -207,15 +207,18 @@ FF.pages = FF.pages || {};
     // 🧪 v3.125.599 — quality (replacement / chassis / wrong VRN) har agent par: FF = EIR daily rows, GV = GV Master rows
     const qKey = (id, name) => (clean(id) ? 'I' + norm(id) : 'N' + norm(name));
     const qualMap = { ff: new Map(), gv: new Map() };
-    const qAdd = (m, k, f, n) => { let o = m.get(k); if (!o) m.set(k, o = { repl: 0, chassis: 0, wrong: 0 }); o[f] += n; };
+    const qAdd = (m, k, f, n) => { let o = m.get(k); if (!o) m.set(k, o = { repl: 0, chassis: 0, wrong: 0, vc4: 0, vc20: 0, vc5p: 0 }); o[f] += n; };
+    const grpF = (g) => (g === 'VC4' ? 'vc4' : g === 'VC20' ? 'vc20' : 'vc5p');
     if (ffDaily) ffDaily.forEach((r) => {
       if (r.ym !== out.cur) return; const k = qKey(r.agentId, r.agentName);
+      qAdd(qualMap.ff, k, grpF(r.group), r.n);
       if (r.type === 'REPLACEMENT') qAdd(qualMap.ff, k, 'repl', r.n);
       if (/chassis/i.test(r.vrnType || '')) qAdd(qualMap.ff, k, 'chassis', r.n);
       if (/wrong/i.test(r.vrnType || '')) qAdd(qualMap.ff, k, 'wrong', r.n);
     });
     if (gvOk) (gvIdx.byYm.get(out.cur) || []).forEach((r) => {
       const k = qKey(r.agentId, r.agentName), vt = (FF.config.vrnStatus ? FF.config.vrnStatus(r.vrn) : '') || r.tagType || '';
+      qAdd(qualMap.gv, k, grpF(r.group), 1);
       if (/replacement/i.test(r.status || '')) qAdd(qualMap.gv, k, 'repl', 1);
       if (/chassis/i.test(vt)) qAdd(qualMap.gv, k, 'chassis', 1);
       if (/wrong/i.test(vt)) qAdd(qualMap.gv, k, 'wrong', 1);
@@ -255,7 +258,7 @@ FF.pages = FF.pages || {};
       promoteTls(en.people);
       const dd = day || out.day;
       const dAll = drivers(en.people, dd, out.dimCur);
-      dAll.rows.forEach((r) => { const q = qualMap[ch].get(r.key) || qualMap[ch].get(qKey(r.id, r.name)) || {}; r.repl = q.repl || 0; r.chassis = q.chassis || 0; r.wrong = q.wrong || 0; r.wd = wdMap[ch].get(r.key) || wdMap[ch].get(qKey(r.id, r.name)) || null; });
+      dAll.rows.forEach((r) => { const q = qualMap[ch].get(r.key) || qualMap[ch].get(qKey(r.id, r.name)) || {}; r.repl = q.repl || 0; r.chassis = q.chassis || 0; r.wrong = q.wrong || 0; r.vc4 = q.vc4 || 0; r.vc20 = q.vc20 || 0; r.vc5p = q.vc5p || 0; r.wd = wdMap[ch].get(r.key) || wdMap[ch].get(qKey(r.id, r.name)) || null; });
       const stockOn = en.hasStock && out.isCurrent;
       const sv = stockViews(dAll.rows, dd, stockOn);
       const split = { tl: segStats(dAll.rows.filter((r) => !r.direct)), direct: segStats(dAll.rows.filter((r) => r.direct)) };
@@ -334,18 +337,18 @@ FF.pages = FF.pages || {};
 
   let AX = { key: '', a: null, at: 0 };
   const UIKEY = 'ff-ax-ui-v2';
-  const defUi = () => ({ old: false, ch: 'all', seg: 'all', q: '', gst: 'all', act: '', tab: 'overview', t: { g: { sort: 'proj', dir: 'desc' }, q: { sort: 'wrong', dir: 'desc' }, i: { sort: 'stock', dir: 'desc' }, s: { sort: 'stock', dir: 'desc' }, w: { sort: 'tot', dir: 'desc' } } });
+  const defUi = () => ({ old: false, ch: 'all', seg: 'all', q: '', gst: 'all', sel: 'X', tls: 'all', tab: 'overview', t: { p: { sort: 'delta', dir: 'asc' }, t: { sort: 'cur', dir: 'desc' }, g: { sort: 'proj', dir: 'desc' }, q: { sort: 'wrong', dir: 'desc' }, i: { sort: 'stock', dir: 'desc' }, s: { sort: 'stock', dir: 'desc' }, w: { sort: 'tot', dir: 'desc' } } });
   function loadUi() {
     const u = defUi();
     try {
       const s = JSON.parse(localStorage.getItem(UIKEY) || '{}');
       if (['gv', 'ff'].includes(s.ch)) u.ch = s.ch; if (SEGS.includes(s.seg)) u.seg = s.seg;
-      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (['overview', 'growth', 'quality', 'inactive', 'stock', 'svi', 'weekday'].includes(s.tab)) u.tab = s.tab;
-      ['g', 'q', 'i', 's', 'w'].forEach((k) => { const t = s.t && s.t[k]; if (t && typeof t.sort === 'string') u.t[k] = { sort: t.sort.slice(0, 12), dir: t.dir === 'asc' ? 'asc' : 'desc', all: t.all === true }; });
+      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (BX[s.sel] || QB[s.sel]) u.sel = s.sel; if (TB[s.tls]) u.tls = s.tls; if (['overview', 'growth', 'quality', 'inactive', 'stock', 'svi', 'weekday'].includes(s.tab)) u.tab = s.tab;
+      ['p', 't', 'g', 'q', 'i', 's', 'w'].forEach((k) => { const t = s.t && s.t[k]; if (t && typeof t.sort === 'string') u.t[k] = { sort: t.sort.slice(0, 12), dir: t.dir === 'asc' ? 'asc' : 'desc', all: t.all === true }; });
     } catch { /* default */ }
     return u;
   }
-  const saveUi = (u) => { try { localStorage.setItem(UIKEY, JSON.stringify({ ch: u.ch, seg: u.seg, q: u.q, gst: u.gst, old: u.old, tab: u.tab, t: u.t })); } catch { /* optional */ } };
+  const saveUi = (u) => { try { localStorage.setItem(UIKEY, JSON.stringify({ ch: u.ch, seg: u.seg, q: u.q, gst: u.gst, sel: u.sel, tls: u.tls, old: u.old, tab: u.tab, t: u.t })); } catch { /* optional */ } };
   function scroller(el) {
     try { for (let n = el; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } } catch { /* ignore */ }
     return document.scrollingElement || document.documentElement;
@@ -392,14 +395,13 @@ FF.pages = FF.pages || {};
     const shown = st.all ? sorted : sorted.slice(0, limit || 15);
     const head = cols.map((c) => `<th class="${c.cls || ''} ${c.v ? 'ax-sortable' : ''} ${sc && sc.k === c.k ? 'on ' + (st.dir === 'asc' ? 'asc' : 'desc') : ''}" ${c.v ? `data-sort="${id}|${c.k}"` : ''}>${c.h}</th>`).join('');
     const body = shown.map((e, i) => `<tr>${cols.map((c) => `<td class="${c.cls || ''}">${c.k === '#' ? i + 1 : c.c(e, ctx)}</td>`).join('')}</tr>`).join('');
-    const more = sorted.length > (limit || 15) ? `<button type="button" class="ax-more" data-more="${id}">${st.all ? '▲ Show less' : `▼ Sab ${sorted.length} dikhao`}</button>` : '';
-    return `<div class="ax-scroll"><table class="ax-table"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="ax-empty">Is filter me none 🎉</td></tr>`}</tbody></table></div>${more}`;
+    const more = sorted.length > (limit || 15) ? `<button type="button" class="ax-more" data-more="${id}">${st.all ? '▲ Show less' : `▼ Show all ${sorted.length}`}</button>` : '';
+    return `<div class="ax-scroll"><table class="ax-table"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="ax-empty">Nobody here for this filter</td></tr>`}</tbody></table></div>${more}`;
   }
   const C_ID = { k: 'id', h: 'ID', v: (e) => String(e.id || ''), t: (e) => e.id || '', c: (e) => (e.id ? `<span class="ax-id">${esc(e.id)}</span>` : '<span class="dim">—</span>'), cls: 'c' };
   const C_NAME = { k: 'name', h: 'Naam', v: (e) => e.name.toLowerCase(), t: (e) => e.name, c: (e) => nameCell(e), cls: 'l' };
   const C_NUM = (k, h, f, extra) => ({ k, h, v: f, c: (e) => fmt(f(e)), cls: 'r', ...(extra || {}) });
 
-  let aPanel_rows = [];
   function sections(a, ent, ui) {
     const chs = ui.ch === 'all' ? ['gv', 'ff'] : [ui.ch];
     let list = ent.filter((e) => chs.includes(e.ch) && segOk(e.type === 'direct', !!e.fk, ui.seg));
@@ -474,39 +476,163 @@ FF.pages = FF.pages || {};
       { k: 'weak', h: '🧊 Weak din', t: (e) => WD.reduce((b, x) => (wdAvg(e, x[0]) < wdAvg(e, b[0]) ? x : b))[1], c: (e) => `<span class="ax-days">${WD.reduce((b, x) => (wdAvg(e, x[0]) < wdAvg(e, b[0]) ? x : b))[1]}</span>`, cls: 'c' },
       { k: 'tot', h: 'Hafte ka avg', v: (e) => WD.reduce((t, [d]) => t + wdAvg(e, d), 0), t: (e) => WD.reduce((t, [d]) => t + wdAvg(e, d), 0).toFixed(1), c: (e) => `<b>${WD.reduce((t, [d]) => t + wdAvg(e, d), 0).toFixed(1)}</b>`, cls: 'r' }];
     const s5 = `<section class="ax-sec s-weekday"><header><button type="button" class="ax-csvb" data-csv="w">⬇ CSV</button><h3>📅 Weekday pattern — tags per day</h3><p>Daily average tags (data of the last ~3 months) · 🔥 strongest day, 🧊 weakest day</p></header>${wCards}${tableHtml('w', wCols, wL, ui.t.w, null, 15)}</section>`;
-    // 👥 v3.125.816 — Agents: active / new joined / reactivated — GV & FF × (TL ki team | Direct). Click → list.
-    const AK = { active: { l: 'Active agents', i: '✅', c: 'a1', s: 'issued tags this month', f: (p) => p.cur > 0 },
-      fresh: { l: 'New joined', i: '🆕', c: 'a2', s: 'first issuance this month (none in the last 3 months)', f: (p) => p.cur > 0 && !p.last && !p.m2 && !p.m3 },
-      react: { l: 'Reactivated', i: '🔄', c: 'a3', s: 'inactive last month → active this month', f: (p) => p.cur > 0 && !p.last && (p.m2 > 0 || p.m3 > 0) },
-      inactive: { l: 'Inactive', i: '⏸️', c: 'a4', s: 'issued last month, nothing this month', f: (p) => p.cur === 0 && p.last > 0 } };
-    const peopleOf = (kind, ch, sg) => {
-      const out = [];
-      ['gv', 'ff'].forEach((c) => { if (ch !== 'all' && ch !== c) return; const cc = a.channels[c]; if (!cc || !cc.people) return;
-        cc.people.forEach((p) => { if (!AK[kind].f(p)) return; if (!segOk(!!p.direct, !!p.fk, sg)) return; out.push({ ...p, ch: c }); }); });
-      return out.sort((x, y) => y.cur - x.cur || y.last - x.last);
-    };
-    const aBox = (kind, ch, sg, label, big) => { const n = peopleOf(kind, ch, sg).length, key = `${kind}|${ch}|${sg}`;
-      return `<button type="button" class="ax-abox ${AK[kind].c} ${big ? 'big' : ''} ${ui.act === key ? 'on' : ''}" data-act="${key}"><small>${label}</small><b>${n}</b></button>`; };
-    const AKC = { active: '#16a34a', fresh: '#2563eb', react: '#ea580c', inactive: '#dc2626' }, SEGC = ['#0d9488', '#5eead4', '#f59e0b', '#2563eb', '#93c5fd'];
-    const aRow = (kind) => { const segs = [['gv', 'tl', '🟩 GV · TL team'], ['gv', 'direct', '🟩 GV · Direct'], ['gv', 'sdirect', '🟩 GV · Direct via TL setting'], ['ff', 'tl', '🟦 FF · TL team'], ['ff', 'direct', '🟦 FF · Direct']];
-      const ns = segs.map(([c, g]) => peopleOf(kind, c, g).length), tot = ns.reduce((t, x) => t + x, 0), key = `${kind}|all|all`;
-      return `<div class="ax-acard ${AK[kind].c}" style="--ac:${AKC[kind]}"><div class="ax-acard-h"><span class="ax-adot"></span><b>${AK[kind].l}</b></div><div class="ax-acard-s">${AK[kind].s}</div>
-        <button type="button" class="ax-anum ${ui.act === key ? 'on' : ''}" data-act="${key}" title="Show all">${tot}</button>
-        <div class="ax-asplit">${ns.map((n, i) => `<span style="width:${tot ? (n / tot) * 100 : 0}%;background:${SEGC[i]}"></span>`).join('')}</div>
-        <div class="ax-aleg">${segs.map(([c, g, l], i) => `<button type="button" class="ax-aleg-b ${ui.act === `${kind}|${c}|${g}` ? 'on' : ''}" data-act="${kind}|${c}|${g}"><i style="background:${SEGC[i]}"></i><span>${l}</span><b>${ns[i]}</b></button>`).join('')}</div></div>`; };
-    let aPanel = '';
-    if (ui.act) {
-      const [k, ch, sg] = ui.act.split('|');
-      if (AK[k]) {
-        const rows = peopleOf(k, ch, sg);
-        const ttl = `${AK[k].i} ${AK[k].l} — ${ch === 'all' ? 'GV + FF' : ch.toUpperCase()} · ${SEG_LABEL[sg] || 'Direct'} (${rows.length})`;
-        aPanel = `<div class="ax-apanel ${AK[k].c}"><div class="ax-aph"><b>${ttl}</b><span><button type="button" class="ax-csvb" data-actcsv="1">⬇ CSV</button><button type="button" class="ax-csvb" data-actclose="1">✕ Close</button></span></div>
-          <div class="ax-apscroll"><table class="ax-t"><thead><tr><th class="c">#</th><th>Agent</th><th>ID</th><th>TL</th><th class="r">${esc(U.labelYM(a.m3))}</th><th class="r">${esc(U.labelYM(a.m2))}</th><th class="r">Last month</th><th class="r">This month</th></tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td><button type="button" class="ax-name" data-drill="${esc(r.name)}">${esc(r.name)}</button><span class="ax-b ${r.ch}">${r.ch === 'gv' ? 'GV' : 'FF'}</span><span class="ax-b ${r.direct ? 'direct' : 'tl'}">${r.direct ? 'Direct' : 'TL team'}</span></td><td class="c">${esc(r.id || '—')}</td><td>${esc(r.direct && !r.fk ? '—' : (r.tl || '—'))}</td><td class="r">${fmt(r.m3)}</td><td class="r">${fmt(r.m2)}</td><td class="r">${fmt(r.last)}</td><td class="r"><b>${fmt(r.cur)}</b></td></tr>`).join('') : '<tr><td colspan="8" class="c">No agents here</td></tr>'}</tbody></table></div></div>`;
-        aPanel_rows = rows;
-      }
+    return { kHtml, parts: { growth: s1, quality: s2, inactive: s3, stock: s4, weekday: s5 }, list, inactiveL, stockL };
+  }
+
+  // ---------------------------------------------------------------- v3.125.1002 — Overview: boxes first, one list of agents, one list of TLs
+  // Every agent is in exactly one box. Active = tags this month (by projection against last month), inactive = none this month (by how long).
+  const BX = {
+    act: ['All active', '#15803d', ''], H: ['High growth', '#14532d', '+30% or more'], G: ['Growth', '#15803d', '+5% to +30%'], S: ['Steady', '#475569', 'within 5%'], D: ['De-growth', '#a15c07', '5% to 30% down'], X: ['High de-growth', '#b91c1c', '30% or more down'], N: ['New joined', '#1d4ed8', 'first tags this month'], B: ['Came back', '#0f766e', 'after a gap'],
+    inn: ['Total inactive', '#7f1d1d', ''], 0: ['This month', '#a15c07', ''], 1: ['2 months', '#c2410c', ''], 2: ['3 months', '#b91c1c', ''], 3: ['4+ months, only stock', '#7f1d1d', '']
+  };
+  const QB = { vc4: ['VC4', '#1d4ed8'], vc20: ['VC20', '#0f766e'], vc5p: ['VC5+', '#15803d'], repl: ['Replacement', '#a15c07'], chassis: ['Chassis', '#c2410c'], wrong: ['Wrong VRN', '#b91c1c'] };
+  const TB = { all: ['All TLs', '#0b1a3d'], w: ['Working', '#15803d'], a: ['Almost stopped', '#a15c07'], s: ['Stopped', '#b91c1c'] };
+  // First Forward has separate IDs that only hold a TL's stock, and no sheet says which ones they are. These four were confirmed by the office on 23 Dec 2026.
+  const TL_STOCK_IDS = new Set(['41110975', '44190061', '39387859', '38504612']);
+  const NO_TL = /^(direct|na|n a|unknown tl|)$/i;
+  const inSel = (c, sel) => (sel === 'act' ? 'HGSDXNB'.includes(c) : sel === 'inn' ? '0123'.includes(c) : c === sel);
+  /** which box an agent belongs to ('' = nothing in 4 months and no stock) */
+  function boxOf(p) {
+    if (p.cur > 0) {
+      if (!(p.last > 0)) return p.m2 > 0 || p.m3 > 0 ? 'B' : 'N';
+      const g = pct(p.proj, p.last);
+      return g >= 30 ? 'H' : g >= GROW ? 'G' : g > DEG ? 'S' : g > HIGH ? 'D' : 'X';
     }
-    const aHtml = `<div class="ax-agents"><div class="ax-agents-t"><b>Agents this month</b><span>Click a number to see the agents</span></div><div class="ax-acards">${aRow('active')}${aRow('fresh')}${aRow('react')}${aRow('inactive')}</div>${aPanel}</div>`;
-    return { aHtml, kHtml, html: `${s1}${s2}<div class="ax-two">${s3}${s4}</div>${s5}`, parts: { overview: aHtml + s1, growth: s1, quality: s2, inactive: s3, stock: s4, weekday: s5 }, list, inactiveL, stockL };
+    return p.last > 0 ? '0' : p.m2 > 0 ? '1' : p.m3 > 0 ? '2' : p.stock > 0 ? '3' : '';
+  }
+  /** agents + TLs of both channels, once per analysis */
+  function boardOf(a) {
+    if (a.__board) return a.__board;
+    const people = [], tls = new Map();
+    ['gv', 'ff'].forEach((ch) => {
+      const c = a.channels[ch]; if (!c) return;
+      const src = (c.people || []).filter((p) => !isOwn(p)), selfId = new Map();
+      src.forEach((p) => { if (!p.direct && clean(p.id) && norm(p.name) === norm(p.tl)) selfId.set(norm(p.tl), clean(p.id)); });
+      src.forEach((p) => {
+        const e = { ...p, ch, id: clean(p.id), tl: clean(p.tl), stock: c.hasStock ? p.stock || 0 : 0 };
+        e.box = boxOf(e); if (!e.box) return;
+        e.type = e.direct ? 'direct' : 'tl'; e.g = e.cur > 0 ? pct(e.proj, e.last) : e.last > 0 ? -100 : null;
+        const noTl = NO_TL.test(norm(e.tl));
+        if (!e.direct || e.fk) {
+          // TLs are counted by TL ID: one ID with two names in the sheet is one TL
+          const id = noTl ? '' : clean((c.tlInfo && c.tlInfo.get(norm(e.tl)) || {}).id || selfId.get(norm(e.tl)) || ''), tid = NO_TL.test(norm(id)) ? '' : id;
+          const k = `${ch}|${e.direct ? 'A' : 'T'}|${tid || norm(e.tl)}`;
+          let t = tls.get(k);
+          if (!t) tls.set(k, t = { ch, type: 'tl', direct: !!e.direct, fk: !!e.fk, id: tid, name: '', names: new Map(), agents: 0, active: 0, cur: 0, last: 0, proj: 0, stock: 0, idleN: 0, idleStock: 0 });
+          const nm = noTl ? 'No TL name in the sheet' : e.tl; t.names.set(nm, (t.names.get(nm) || 0) + e.cur + 0.001);
+          t.agents++; t.cur += e.cur; t.last += e.last; t.proj += e.proj; t.stock += e.stock;
+          if (e.cur > 0) t.active++; else { t.idleN++; t.idleStock += e.stock; }
+          e.team = t; e.ownId = !e.direct && !noTl && ((tid && norm(tid) === norm(e.id)) || norm(e.name) === norm(e.tl) || (ch === 'ff' && TL_STOCK_IDS.has(e.id)));
+        }
+        people.push(e);
+      });
+    });
+    const tlList = [...tls.values()];
+    tlList.forEach((t) => { t.name = [...t.names].sort((x, y) => y[1] - x[1])[0][0]; t.g = pct(t.proj, t.last); if (!t.cur && !t.last) t.g = null; t.state = !t.cur ? 's' : t.proj < 15 ? 'a' : 'w'; });
+    return (a.__board = { people, tls: tlList });
+  }
+  /** stock rows (agent × class) → every row to one agent only: by ID, else by name. Returns Map(agent → { VC4: n, … }) */
+  function classStock(people, rowsByCh) {
+    const out = new Map();
+    ['gv', 'ff'].forEach((ch) => {
+      const byId = new Map(), byName = new Map();
+      people.forEach((p) => { if (p.ch !== ch || !(p.stock > 0)) return; if (p.id) byId.set(norm(p.id), p); const n = norm(p.name), o = byName.get(n); if (!o || p.stock > o.stock) byName.set(n, p); });
+      (rowsByCh[ch] || []).forEach((r) => {
+        const n = Number(r.n) || 0; if (!n) return;
+        const id = norm(r.agentId), p = (id && byId.get(id)) || ((ch === 'ff' || !id) && byName.get(norm(r.agentName))) || null; if (!p) return;
+        const c = /^VC\s*20$/i.test(clean(r.cls)) ? 'VC4' : clean(r.cls).toUpperCase().replace(/\s+/g, '') || 'NA';
+        let m = out.get(p); if (!m) out.set(p, m = {}); m[c] = (m[c] || 0) + n;
+      });
+    });
+    return out;
+  }
+  const bxBtn = (attr, on, c, t, n, s) => `<button type="button" class="axb-box ${on ? 'on' : ''}" style="--c:${c}" ${attr} aria-pressed="${on}"><span>${t}</span><b>${n}</b><em>${s || '&nbsp;'}</em></button>`;
+  const pill = (c, t, note) => `<span class="axb-pill" style="--c:${c}">${t}</span>${note ? `<small class="axb-sub">${note}</small>` : ''}`;
+  const grow = (g, isNew) => (g === null ? (isNew ? '<b class="axb-g new">new</b>' : '<span class="dim">—</span>') : `<b class="axb-g ${g >= GROW ? 'up' : g <= HIGH ? 'down' : g <= DEG ? 'warn' : ''}">${pctTxt(g)}</b>`);
+  const share = (n, t) => `${t ? Math.round((n / t) * 100) : 0}%`;
+  function board(a, ui) {
+    const all = boardOf(a), hasStock = ['gv', 'ff'].some((ch) => (ui.ch === 'all' || ui.ch === ch) && a.channels[ch] && a.channels[ch].hasStock);
+    const inF = (e) => (ui.ch === 'all' || e.ch === ui.ch) && segOk(!!e.direct, !!e.fk, ui.seg);
+    const ppl = all.people.filter(inF), tls = all.tls.filter(inF), sum = (l, f) => l.reduce((t, e) => t + (e[f] || 0), 0);
+    const pick = (sel) => ppl.filter((e) => inSel(e.box, sel));
+    const act = pick('act'), inn = pick('inn'), last = sum(ppl, 'last'), proj = sum(ppl, 'proj'), cur = sum(ppl, 'cur'), gr = pct(proj, last);
+    const stockAll = sum(ppl, 'stock'), stockIn = sum(inn, 'stock'), curL = U.labelYM(a.cur), lastL = U.labelYM(a.last);
+    const kpi = (c, t, n, s) => `<div class="axb-top" style="--c:${c}"><span>${t}</span><b>${n}</b><em>${s}</em></div>`;
+    const kpis = `<div class="axb-tops">${kpi('#0b1a3d', 'Agents', fmt(ppl.length), hasStock ? 'with tags or stock' : 'with tags in 4 months')}${kpi('#15803d', 'Active', fmt(act.length), `${share(act.length, ppl.length)} of agents issued in ${curL}`)}${kpi('#b91c1c', 'Total inactive', fmt(inn.length), hasStock ? `${fmt(stockIn)} tags lying with them` : `no tags in ${curL}`)}${kpi('#1d4ed8', a.isCurrent ? `Projection, ${curL}` : `Tags, ${curL}`, fmt(proj), `${lastL} ${fmt(last)}${gr === null ? '' : `, ${gr < 0 ? 'down' : 'up'} ${Math.abs(gr).toFixed(0)}%`}`)}${kpi('#a15c07', 'Stock with agents', hasStock ? fmt(stockAll) : '—', hasStock ? `${share(stockIn, stockAll)} is with inactive agents` : 'only for the current month')}</div>`;
+
+    // boxes → one list
+    const sel = BX[ui.sel] || QB[ui.sel] ? ui.sel : 'X', isQ = !!QB[sel], isIn = !isQ && ('0123'.includes(sel) || sel === 'inn');
+    const bA = ['act', 'H', 'G', 'S', 'D', 'X', 'N', 'B'].map((k) => { const l = pick(k); return bxBtn(`data-box="${k}"`, sel === k, BX[k][1], BX[k][0], fmt(l.length), k === 'act' ? (hasStock ? `${fmt(sum(l, 'stock'))} tags in stock` : `${fmt(cur)} tags`) : BX[k][2]); }).join('');
+    const bI = ['inn', '0', '1', '2', ...(hasStock ? ['3'] : [])].map((k) => { const l = pick(k); return bxBtn(`data-box="${k}"`, sel === k, BX[k][1], BX[k][0], fmt(l.length), hasStock ? `${fmt(sum(l, 'stock'))} tags in stock` : ''); }).join('');
+    const q = norm(ui.q), found = (e, extra) => !q || norm(`${e.name} ${e.id || ''} ${extra || ''}`).includes(q);
+    const base = isQ ? ppl.filter((e) => e[sel] > 0) : pick(sel), list = base.filter((e) => found(e, e.tl));
+    const teamTxt = (e) => ('0123'.includes(e.box) && e.team ? (e.team.state === 's' ? '<small class="axb-sub bad">Whole team stopped</small>' : e.team.state === 'a' ? '<small class="axb-sub warn">Team almost stopped</small>' : '<small class="axb-sub good">Team is working</small>') : e.fk ? '<small class="axb-sub">Set as direct</small>' : '');
+    const tlTxt = (e) => (e.direct && !e.fk ? 'Direct' : e.tl || '—');
+    const inTxt = { 0: 'Inactive this month', 1: 'Inactive 2 months', 2: 'Inactive 3 months', 3: 'Inactive 4+ months' };
+    const stTxt = (e) => (inTxt[e.box] || BX[e.box][0]);
+    const cols = [{ k: '#', h: '#', cls: 'c' },
+      { k: 'name', h: 'Agent', v: (e) => e.name.toLowerCase(), t: (e) => e.name, c: (e) => `<button type="button" class="ax-name" data-drill="${esc(e.name)}">${esc(e.name)}</button><span class="ax-b ${e.ch}">${CH[e.ch].short}</span>${e.ownId ? '<span class="ax-via">TL\u2019s own ID</span>' : ''}`, cls: 'l' },
+      C_ID, ...C_MOB(),
+      { k: 'tl', h: 'TL', v: (e) => tlTxt(e).toLowerCase(), t: tlTxt, c: (e) => `${esc(tlTxt(e))}${teamTxt(e)}`, cls: 'l' },
+      { k: 'st', h: 'Status', t: stTxt, c: (e) => pill(BX[e.box][1], stTxt(e), e.box === '1' ? `last ${fmt(e.m2)} in ${U.labelYM(a.m2)}` : e.box === '2' ? `last ${fmt(e.m3)} in ${U.labelYM(a.m3)}` : ''), cls: 'l' },
+      ...(isQ ? [{ k: sel, h: QB[sel][0], v: (e) => e[sel], t: (e) => e[sel], c: (e) => `<b>${fmt(e[sel])}</b> <span class="dim">${pctOf(e[sel], e.cur)}</span>`, cls: 'r' }] : []),
+      C_NUM('last', lastL, (e) => e.last, { t: (e) => e.last }), C_NUM('cur', curL, (e) => e.cur, { t: (e) => e.cur }),
+      { k: 'proj', h: 'Projection', v: (e) => e.proj, t: (e) => Math.round(e.proj), c: (e) => fmt(e.proj), cls: 'r' },
+      { k: 'delta', h: 'Change', v: (e) => e.proj - e.last, t: (e) => Math.round(e.proj - e.last), c: (e) => sgn(e.proj - e.last), cls: 'r' },
+      { k: 'g', h: 'Growth', v: (e) => (e.g === null ? (e.cur > 0 ? 1e6 : -1e6) : e.g), t: (e) => (e.g === null ? '' : Math.round(e.g)), c: (e) => grow(e.g, e.cur > 0), cls: 'r' },
+      ...(hasStock ? [{ k: 'stock', h: 'Stock', v: (e) => e.stock, t: (e) => e.stock, c: (e) => `<b>${fmt(e.stock)}</b>`, cls: 'r' }] : [])];
+    const head = isQ ? `Most ${QB[sel][0]}` : isIn && sel !== 'inn' ? inTxt[sel] : BX[sel][0], cc = isQ ? QB[sel][1] : BX[sel][1];
+    const people = `<section class="axb-sec"><h3>Who is growing, who is falling, who has stopped</h3><p>Click a box. Its agents open in the list below.</p>
+      <div class="axb-lab"><b>Active agents, ${fmt(act.length)}</b><span>${a.isCurrent ? 'month-end projection' : curL} against ${lastL}</span></div><div class="axb-grid axb-c8">${bA}</div>
+      <div class="axb-lab"><b>Inactive agents, ${fmt(inn.length)}</b><span>no tags in ${curL}, by how long</span></div><div class="axb-grid axb-c5">${bI}</div>
+      <div class="axb-list" id="axb-list" style="--c:${cc}"><div><b>${head}: ${fmt(list.length)} agent${list.length === 1 ? '' : 's'}</b><span>${isQ ? `${fmt(sum(list, sel))} tags in ${curL}` : hasStock ? `${fmt(sum(list, 'stock'))} tags in stock` : ''}${q ? ` · search “${esc(ui.q)}”` : ''}</span></div><button type="button" class="btn small" data-xls="p">⬇ Excel</button></div>
+      ${tableHtml('p', cols, list, ui.t.p, null, 15)}</section>`;
+
+    // TLs
+    const tSel = TB[ui.tls] ? ui.tls : 'all', tPick = (k) => tls.filter((t) => k === 'all' || t.state === k);
+    const bT = ['all', 'w', 'a', 's'].map((k) => { const l = tPick(k); return bxBtn(`data-tls="${k}"`, tSel === k, TB[k][1], TB[k][0], fmt(l.length), k === 'a' ? 'heading for under 15 tags' : hasStock ? `${fmt(sum(l, 'stock'))} tags in stock` : ''); }).join('');
+    const tCols = [{ k: '#', h: '#', cls: 'c' },
+      { k: 'name', h: 'TL', v: (t) => t.name.toLowerCase(), t: (t) => t.name, c: (t) => `<button type="button" class="ax-name" data-drill="${esc(t.name)}">${esc(t.name)}</button><span class="ax-b ${t.ch}">${CH[t.ch].short}</span>${t.fk ? '<span class="ax-via">set as direct</span>' : ''}`, cls: 'l' },
+      { ...C_ID, h: 'TL ID' },
+      { k: 'st', h: 'Status', v: (t) => ({ w: 2, a: 1, s: 0 })[t.state], t: (t) => TB[t.state][0], c: (t) => pill(TB[t.state][1], TB[t.state][0]), cls: 'l' },
+      { k: 'active', h: 'Active agents', v: (t) => t.active, t: (t) => `${t.active} of ${t.agents}`, c: (t) => `<b>${t.active}</b> of ${t.agents}`, cls: 'r' },
+      C_NUM('last', lastL, (t) => t.last, { t: (t) => t.last }), C_NUM('cur', curL, (t) => t.cur, { t: (t) => t.cur }),
+      { k: 'proj', h: 'Projection', v: (t) => t.proj, t: (t) => Math.round(t.proj), c: (t) => fmt(t.proj), cls: 'r' },
+      { k: 'g', h: 'Growth', v: (t) => (t.g === null ? (t.cur > 0 ? 1e6 : -1e6) : t.g), t: (t) => (t.g === null ? '' : Math.round(t.g)), c: (t) => grow(t.g, t.cur > 0), cls: 'r' },
+      ...(hasStock ? [C_NUM('stock', 'Stock', (t) => t.stock, { t: (t) => t.stock }), { k: 'idleStock', h: 'With inactive agents', v: (t) => t.idleStock, t: (t) => t.idleStock, c: (t) => `<b>${fmt(t.idleStock)}</b>`, cls: 'r' }] : [])];
+    const tList = tPick(tSel).filter((t) => found(t, [...t.names.keys()].join(' ')));
+    const tlSec = `<section class="axb-sec"><h3>TLs</h3><p>Counted by TL ID, with the whole team</p>${tls.length ? `<div class="axb-grid axb-c4">${bT}</div><div class="axb-list" style="--c:${TB[tSel][1]}"><div><b>${TB[tSel][0]}: ${fmt(tList.length)}</b></div><button type="button" class="btn small" data-xls="t">⬇ Excel</button></div>${tableHtml('t', tCols, tList, ui.t.t, null, 10)}` : '<div class="ax-note">Direct agents have no TL. Choose TL + Direct, TL only or Actual Direct.</div>'}</section>`;
+
+    // stock by class (agent × class rows arrive after the first paint)
+    let stk = '';
+    if (hasStock) {
+      const cs = a.__cls, tot = {};
+      if (cs) ppl.forEach((e) => { const m = cs.get(e); if (m) Object.keys(m).forEach((c) => { const o = tot[c] || (tot[c] = [0, 0]); o[0] += m[c]; if (!(e.cur > 0)) o[1] += m[c]; }); });
+      const num = (c) => Number((/\d+/.exec(c) || [99])[0]);
+      const cards = Object.keys(tot).sort((x, y) => num(x) - num(y)).map((c) => `<div class="axb-cls"><span>${c === 'VC4' ? 'VC4 and VC20' : esc(c)}</span><b>${fmt(tot[c][0])}</b><i><u style="width:${share(tot[c][1], tot[c][0])}"></u></i><em>${fmt(tot[c][1])} with inactive (${share(tot[c][1], tot[c][0])})</em></div>`).join('');
+      stk = `<section class="axb-sec"><h3>Stock by class</h3><p>The red part is with inactive agents. VC20 uses VC4 tags.</p>${cs ? `<div class="axb-grid axb-c6">${cards || '<div class="ax-note">No stock for this filter.</div>'}</div>` : `<div class="ax-note">${a.__clsErr ? 'Class-wise stock did not load. Press ↻ to try again.' : 'Loading class-wise stock…'}</div>`}</section>`;
+    }
+    // what was issued, and by whom
+    const tq = ['vc4', 'vc20', 'vc5p'].reduce((t, k) => t + sum(ppl, k), 0);
+    const qb = Object.keys(QB).map((k) => { const n = sum(ppl, k), top = ppl.filter((e) => e[k] > 0).sort((x, y) => y[k] - x[k] || y.cur - x.cur).slice(0, 3);
+      return `<div class="axb-q" style="--c:${QB[k][1]}"><div class="axb-q-h"><span>${QB[k][0]}</span><em>${pctOf(n, tq)} of tags</em></div><b>${fmt(n)}</b><ol>${top.map((e) => `<li><button type="button" class="ax-name" data-drill="${esc(e.name)}">${esc(e.name)}</button><span class="ax-b ${e.ch}">${CH[e.ch].short}</span><strong>${fmt(e[k])}</strong></li>`).join('') || '<li class="dim">Nobody</li>'}</ol>${n ? `<button type="button" class="axb-more" data-box="${k}">See everyone</button>` : ''}</div>`; }).join('');
+    const qSec = `<section class="axb-sec"><h3>What was issued, and who issued the most</h3><p>${curL}${a.isCurrent ? ' so far' : ''}</p><div class="axb-grid axb-c3">${qb}</div></section>`;
+    return kpis + people + tlSec + stk + qSec;
+  }
+  /** first sort of a list when its box is opened */
+  function boxSort(k) { return QB[k] ? { sort: k, dir: 'desc' } : 'HG'.includes(k) ? { sort: 'delta', dir: 'desc' } : 'DX'.includes(k) ? { sort: 'delta', dir: 'asc' } : k === 'inn' || k === '3' ? { sort: 'stock', dir: 'desc' } : '012'.includes(k) ? { sort: k === '0' ? 'last' : 'stock', dir: 'desc' } : { sort: 'cur', dir: 'desc' }; }
+  /** the list on screen (all rows, same order) + months, class-wise stock and quality → Excel */
+  function xlsTable(id, a) {
+    const t = TBL[id]; if (!t || !FF.xlsx) return;
+    const cols = t.cols.filter((c) => c.k !== '#'), cs = a.__cls, ext = [];
+    if (id === 'p') {
+      ext.push(['Type', (e) => (e.direct ? (e.fk ? 'Actual Direct' : 'Direct') : 'TL team')], ['TL ID', (e) => (e.team && e.team.id) || ''], [U.labelYM(a.m2), (e) => e.m2 || 0], [U.labelYM(a.m3), (e) => e.m3 || 0]);
+      Object.keys(QB).forEach((k) => { if (!cols.some((c) => c.k === k)) ext.push([QB[k][0], (e) => e[k] || 0]); });
+      if (cs) [...new Set(t.rows.flatMap((e) => Object.keys(cs.get(e) || {})))].sort((x, y) => Number((/\d+/.exec(x) || [99])[0]) - Number((/\d+/.exec(y) || [99])[0])).forEach((c) => ext.push([`Stock ${c}`, (e) => (cs.get(e) || {})[c] || 0]));
+    } else ext.push(['Inactive agents', (e) => e.idleN]);
+    const header = ['Channel', ...cols.map((c) => plain(c.h)), ...ext.map((x) => x[0])];
+    const rows = t.rows.map((e) => [e.ch.toUpperCase(), ...cols.map((c) => (c.t ? c.t(e) : plain(c.c(e)))), ...ext.map((x) => x[1](e))]);
+    FF.xlsx.download(`ai-analyst-${id === 'p' ? 'agents' : 'tls'}-${U.stamp()}.xlsx`, [{ name: id === 'p' ? 'Agents' : 'TLs', header, rows }]);
   }
 
   function csvOf(list) {
@@ -522,7 +648,7 @@ FF.pages = FF.pages || {};
     const ui = loadUi();
     if (['ff', 'gv'].includes(p.ch)) ui.ch = p.ch;
     if (SEGS.includes(p.seg)) ui.seg = p.seg;
-    root.innerHTML = `<div class="ax-hero"><div class="ax-hero-t"><span class="ax-hero-ico">🧠</span><div><h1>AI Business Analyst</h1><p>A direct scorecard of TLs and Direct agents — growth, quality, inactive and stock</p></div></div><div class="ax-hero-a" id="ax-actions"></div></div><div id="ax-body">${U.spinner('Analyst poora data padh raha hai…')}</div>`;
+    root.innerHTML = `<div class="ax-hero"><div class="ax-hero-t"><span class="ax-hero-ico">🧠</span><div><h1>AI Business Analyst</h1><p>Every agent and TL of GV Partner and First Forward: active, inactive, stock, growth and quality</p></div></div><div class="ax-hero-a" id="ax-actions"></div></div><div id="ax-body">${U.spinner('Analyst poora data padh raha hai…')}</div>`;
     const body = U.$('#ax-body', root);
     const key = String(p.month || '');
     let firstPaint = true, redraw = null, mobTried = false;
@@ -538,20 +664,28 @@ FF.pages = FF.pages || {};
       <div class="ax-bar-top">
         <div class="ax-seg" id="ax-ch">${[['all', '🌐 GV + FF'], ['gv', '🟩 GV Partner'], ['ff', '🟦 First Forward']].map(([k, l]) => `<button type="button" data-ch="${k}">${l}</button>`).join('')}</div>
         <div class="ax-seg" id="ax-seg">${[['all', '👥🧍 TL + Direct'], ['tl', '👥 TL only'], ['direct', '🧍 Direct only'], ['adirect', '🧍✅ Actual Direct (GV)']].map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join('')}</div>
-        <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 TL / agent ka naam…">
+        <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 Name, ID or TL">
         <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))}</span>
       </div>
       <div class="ax-tabs">${[['overview', 'Overview'], ['growth', 'Growth'], ['quality', 'Quality'], ['inactive', 'Inactive'], ['stock', 'Stock'], ['svi', '📦 Stock vs Issuance'], ['weekday', 'Weekday']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}</div>
       <div id="ax-main"></div>
       <p class="foot-note">Projection = so far ÷ days elapsed × days in month. Growth ≥ +5%, Stable −5% to +5%, De-growth −5% to −30%, High de-growth below −30% (or 0 this month). A TL's number = the TL + their whole team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
     let cur = null;
+    // class-wise stock of every agent: asked for once, after the page is already on screen
+    const needClass = (x) => {
+      if (x.__cls || x.__clsBusy || x.__clsErr || !x.isCurrent) return; x.__clsBusy = true;
+      Promise.allSettled([x.channels.ff ? S.need('stockAgents') : [], x.channels.gv ? G.need('stockAgentClass') : []]).then(([f, g]) => {
+        x.__clsBusy = false; if (f.status !== 'fulfilled' || g.status !== 'fulfilled') x.__clsErr = true; else x.__cls = classStock(boardOf(x).people, { ff: f.value || [], gv: g.value || [] });
+        if (root.isConnected && ui.tab === 'overview' && AX.a === x && redraw) redraw();
+      });
+    };
     const draw = () => {
       saveUi(ui);
       cur = sections(a, ent, ui);
       const axMain = U.$('#ax-main', root);
       // 📦 v3.125.943 — Stock vs Issuance: agents & TLs, GV & FF, class-wise (own module, own filters + search)
       if (ui.tab === 'svi') { if (!axMain.__sviOn) { axMain.innerHTML = ''; axMain.__sviOn = true; } if (FF.aiSvi) FF.aiSvi.mount(axMain, { ch: ui.ch }); else axMain.innerHTML = '<div class="empty-state">Stock vs Issuance module did not load — refresh the page.</div>'; }
-      else { axMain.__sviOn = false; axMain.innerHTML = cur.kHtml + (cur.parts[ui.tab] || cur.parts.overview); }
+      else { axMain.__sviOn = false; axMain.innerHTML = cur.parts[ui.tab] ? cur.kHtml + cur.parts[ui.tab] : board(a, ui); if (!cur.parts[ui.tab]) needClass(a); }
       body.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
       ['#ax-ch', '#ax-seg', '#ax-q'].forEach((sel) => { const el = body.querySelector(sel); if (el) el.style.display = ui.tab === 'svi' ? 'none' : ''; });   // svi has its own filters
       body.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === ui.ch));
@@ -562,10 +696,10 @@ FF.pages = FF.pages || {};
     root.__axClick = (e) => {
       const t = e.target;
       const cb = t.closest('[data-csv]'); if (cb) { csvTable(cb.dataset.csv); return; }
-      const ab = t.closest('[data-act]'); if (ab) { ui.act = ui.act === ab.dataset.act ? '' : ab.dataset.act; draw(); const pn = root.querySelector('.ax-apanel'); if (pn && ui.act) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+      const bx = t.closest('[data-box]'); if (bx) { ui.sel = bx.dataset.box; ui.t.p = boxSort(ui.sel); draw(); if (bx.classList.contains('axb-more')) { const l = root.querySelector('#axb-list'); if (l) l.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
+      const tz = t.closest('[data-tls]'); if (tz) { ui.tls = tz.dataset.tls; ui.t.t = { sort: ui.tls === 's' || ui.tls === 'a' ? (a.isCurrent ? 'idleStock' : 'last') : 'cur', dir: 'desc' }; draw(); return; }
+      const xl = t.closest('[data-xls]'); if (xl) { xlsTable(xl.dataset.xls, a); return; }
       const tb = t.closest('[data-tab]'); if (tb) { ui.tab = tb.dataset.tab; draw(); return; }
-      if (t.closest('[data-actclose]')) { ui.act = ''; draw(); return; }
-      if (t.closest('[data-actcsv]')) { const [k, c2, s2] = String(ui.act).split('|'); U.downloadCsv(`agents-${k}-${c2}-${s2}-${U.stamp()}.csv`, ['Channel', 'Type', 'Agent', 'ID', 'TL', U.labelYM(a.m3), U.labelYM(a.m2), 'Last month', 'This month'], aPanel_rows.map((r) => [r.ch.toUpperCase(), r.direct ? 'Direct' : 'TL team', r.name, r.id || '', r.direct && !r.fk ? '' : (r.tl || ''), r.m3, r.m2, r.last, r.cur])); return; }
       const am = t.closest('[data-addmob]');
       if (am) {
         const v = window.prompt(`${am.dataset.name} (${am.dataset.id || 'ID nahi'}) ka 10 digit mobile number:`, '');
@@ -597,6 +731,6 @@ FF.pages = FF.pages || {};
     }
   }
 
-  FF.aiAnalyst = { analyse, entitiesOf, statusOf, drivers, promoteTls };
+  FF.aiAnalyst = { analyse, entitiesOf, statusOf, drivers, promoteTls, boxOf, boardOf, classStock };
   FF.pages.aiAnalyst = { title: 'AI Business Analyst', render };
 })(window.FF);
