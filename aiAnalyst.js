@@ -427,7 +427,8 @@ FF.pages = FF.pages || {};
   const QB = { vc4: ['VC4', '#1d4ed8'], vc20: ['VC20', '#0f766e'], vc5p: ['VC5+', '#15803d'], repl: ['Replacement', '#a15c07'], chassis: ['Chassis', '#c2410c'], wrong: ['Wrong VRN', '#b91c1c'] };
   const TB = { all: ['All TLs', '#0b1a3d'], w: ['Working', '#15803d'], a: ['Almost stopped', '#a15c07'], s: ['Stopped', '#b91c1c'] };
   // First Forward has separate IDs that only hold a TL's stock, and no sheet says which ones they are. These were confirmed by the office on 23 Dec 2026.
-  const TL_STOCK_IDS = new Set(['41110975', '44190061', '39387859', '38504612', '31756743', '46161883']);
+  // Each has an old and a new ID (stock report / StockDataa).
+  const TL_STOCK_IDS = new Set(['41110975', '585092066506199046', '44190061', '611167400515081045', '39387859', '570760702948586096', '38504612', '565259019342622612', '31756743', '537745252870551764', '46161883', '626677413492820536']);
   const NO_TL = /^(direct|na|n a|unknown tl|)$/i;
   const inSel = (c, sel) => (sel === 'act' ? 'HGSDXNB'.includes(c) : sel === 'inn' ? '0123'.includes(c) : c === sel);
   /** which box an agent belongs to ('' = nothing in 4 months and no stock) */
