@@ -4046,21 +4046,24 @@ FF.pages = FF.pages || {};
       const sheets = [];
       const two = sets.length > 1;
       const sfx = (ch) => (two ? (ch === 'gv' ? ' GV' : ' FF') : '');
-      const summary = [['Naam', reportName], ['Report time', new Date().toLocaleString('en-IN')]];
+      const summary = [['Name', reportName], ['Report time', new Date().toLocaleString('en-IN')]];
       sets.forEach(({ ch, pr, d }) => {
         const c = (pr.calc && pr.calc.total) || {}, t = pr.totals || {}, s = pr.stock || {};
         const ages = AGE_BUCKETS.map((b) => d.stock.filter((x) => bucketOfAge(x.age) === b).length);
         summary.push([], [`${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'} · ${d.isTl ? 'TL' : 'Agent'}`, pr.name],
           ['Stock (total)', s.total || d.stock.length], ['Stock cover (days)', c.cover != null ? Math.round(c.cover) : ''], ['Run-rate / day', c.rate != null ? Math.round(c.rate * 10) / 10 : ''],
           [`Issued ${U.labelYM ? U.labelYM(d.cur) : d.cur}`, t.curTotal || 0], [`Issued ${U.labelYM ? U.labelYM(d.last) : d.last}`, t.lastTotal || 0], ['Priority', pr.priority || ''],
-          ...AGE_BUCKETS.map((b, i) => [`Ageing · ${b.label}`, ages[i]]));
+          ...AGE_BUCKETS.map((b, i) => [`Ageing · ${b.label}`, ages[i], d.stock.length ? ages[i] / d.stock.length : '']), ...(d.stock.length > ages.reduce((n, x) => n + x, 0) ? [['Ageing · No date', d.stock.length - ages.reduce((n, x) => n + x, 0), 1 - ages.reduce((n, x) => n + x, 0) / d.stock.length]] : []));
         const L = (ym) => (U.labelYM ? U.labelYM(ym) : ym);
         // 1) Stock + pivot — ageing buckets are added to the stock pivot automatically.
         const sp = pivot(d.stock, (x) => x.agent || '—', (x) => x.cls || 'NA');
         const ageCols = [...AGE_BUCKETS.map((b) => b.label), 'No date'];
         const ap = pivot(d.stock, (x) => x.agent || '—', (x) => (bucketOfAge(x.age) || { label: 'No date' }).label, ageCols);
         const ageMap = new Map(ap.rows.map((r) => [r[0], r.slice(1, 1 + ageCols.length)]));
-        if (want('stock')) sheets.push({ name: `Stock pivot${sfx(ch)}`, header: ['Agent', ...sp.cols, 'Total', ...ageCols.map((c) => `Age · ${c}`)], rows: sp.rows.map((r) => [...r, ...(ageMap.get(r[0]) || ageCols.map(() => 0))]) });
+        if (want('stock')) sheets.push({ name: `Stock pivot${sfx(ch)}`, header: ['Agent', ...sp.cols, 'Total', ...ageCols.map((c) => `Age · ${c}`), 'Age · 6 months + %'], rows: sp.rows.map((r) => { const a = ageMap.get(r[0]) || ageCols.map(() => 0), n = r[r.length - 1]; return [...r, ...a, n ? a[AGE_BUCKETS.length - 1] / n : 0]; }) });
+        // the tags to use or call back first, oldest at the top
+        const old6 = want('stock') ? d.stock.filter((x) => bucketOfAge(x.age) === AGE_BUCKETS[AGE_BUCKETS.length - 1]) : [];
+        if (old6.length) sheets.push({ name: `6 months + tags${sfx(ch)}`, header: AGE_HEAD, rows: old6.slice().sort((x, y) => y.age - x.age).map(ageRowCells) });
         if (want('stock')) sheets.push({ name: `Stock${sfx(ch)}`, header: AGE_HEAD, rows: d.stock.map(ageRowCells) });
         // 2) Current month issuance + pivot, 3) Last month issuance + pivot
         [[d.cur, 'Current', 'cur'], [d.last, 'Last', 'last']].filter((x) => want(x[2])).forEach(([ym, lbl]) => {
@@ -4070,7 +4073,7 @@ FF.pages = FF.pages || {};
           sheets.push({ name: `${lbl} issuance${sfx(ch)}`.slice(0, 31), header: (FF.kpiDetail && FF.kpiDetail.RAW_HEAD) || ['Date', 'Tag ID', 'VRN', 'Class', 'Type', 'VRN type', 'Status', 'Agent', 'Agent ID', 'TL', 'Channel', 'Barcode / serial'], rows });
         });
       });
-      sheets.unshift({ name: 'Summary', header: ['Field', 'Value'], rows: summary });
+      sheets.unshift({ name: 'Summary', header: ['Field', 'Value', '% of stock'], rows: summary });
       FF.xlsx.download(`${U.slug(reportName)}-${!parts ? 'full-report' : parts.join('-')}-${U.stamp()}.xlsx`, sheets);
       U.toast(parts ? '✅ Report downloaded' : '✅ Full report downloaded', 'ok');
     } catch (err) {
