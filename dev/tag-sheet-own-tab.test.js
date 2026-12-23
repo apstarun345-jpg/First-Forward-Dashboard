@@ -57,6 +57,12 @@ for (const [label, item, qty, main] of [['FASTag ticked, no quantity', 'FASTag +
       const admin = (await jsonCall(server.base, '/api/auth/login', 'POST', { username: 'owner', password: 'initial-password' })).cookie;
       const put = await jsonCall(server.base, '/api/tag-request-sheet', 'PUT', { config: { enabled: true, tab: 'Tag Requests', rowMode: 'agent-class-gap', columnMap: { date: 'A', agent: 'B', agentId: 'C', cls: 'D', approved: 'E' }, items: { mat: { enabled: true, tab: 'Material' } } } }, admin);
       assert.equal(put.res.status, 200, JSON.stringify(put.json));
+      if (item.includes('FASTag') && !qty) {   // v3.125.1002 — both ticked = both must be filled
+        const no = await jsonCall(server.base, '/api/tag-requests', 'POST', { ...agentsBody(item, qty), matQty: 1 }, admin);
+        assert.equal(no.res.status, 400); assert.match(no.json.error, /FASTag is ticked/);
+        assert.equal((await jsonCall(server.base, '/api/tag-requests', 'GET', undefined, admin)).json.requests.length, 0);
+        return;
+      }
       const created = await jsonCall(server.base, '/api/tag-requests', 'POST', { ...agentsBody(item, qty), matQty: 1 }, admin);
       assert.equal(created.res.status, 201, JSON.stringify(created.json));
       assert.equal(created.json.request.itemName, main ? 'FASTag + Matarial' : 'Matarial');

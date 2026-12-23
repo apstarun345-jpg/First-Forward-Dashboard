@@ -360,7 +360,7 @@ const DEFAULT_SETTINGS = {
   vrnRules: { enabled: true, bands: [{ min: 11, max: 15, status: 'wrong' }, { min: 16, max: 20, status: 'chassis' }, { min: 21, max: 999, status: 'wrong' }] }, // GV live: VRN length → status
   kpiColors: {}, // Admin KPI card colours: { g1: {a:'#2563eb', b:'#0ea5e9'}, ... } — empty = built-in default
   complaints: { enabled: true, refreshMin: 10, subjects: ['POS Related-Request'], ownerName: 'Tarun', tatHours: 24, mail: { enabled: false, remindHours: 4, rules: [] } }, // 📨 Agents Complaints Summary: Gmail se bank complaint mails (background refresh)
-  stockMapAlert: { enabled: true, limits: {} }, // Home: class-wise Office stock limit — isse niche jaye to upar warning
+  stockMapAlert: { enabled: true, limits: { VC4: 10000, VC5: 1000, VC6: 1000, VC7: 1000, VC12: 1000, VC16: 1000 } }, // Home: class-wise Office stock limit — below it the warning is on top of Home. Built in, so it is there even when the saved settings are lost; 0 = no alert
   // GV personal commission: VC4 is sourced from the exact GV Master row by default;
   // all other classes wait for an admin-entered official rate. Empty is unresolved, never zero.
   gvCommissionRates: {
@@ -13870,7 +13870,7 @@ async function handleApi(req, res, url) {
         byCls.set(x.cls, { ...x, requested: asked });
       });
       const rows = [...byCls.values()];
-      if (!rows.length && itemName === 'FASTag') throw new HttpError(400, `${label}: enter qty in at least one class.`);
+      if (!rows.length && itemName.split(' + ').includes('FASTag')) throw new HttpError(400, itemName === 'FASTag' ? `${label}: enter qty in at least one class.` : `${label}: FASTag is ticked, so enter its qty, or untick FASTag.`);
       const total = rows.reduce((s, x) => s + x.approved, 0);
       if (total > 100000) throw new HttpError(400, `${label}: quantity is too high — please check again.`);
       drafts.push({ agent, rows, total, metrics: tagRequestMetrics(a.metrics) });

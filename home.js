@@ -1371,14 +1371,24 @@ FF.pages = FF.pages || {};
       ${tl ? `<div class="chip-row smap-tls"><span class="dim small">Top FF TLs (mapped):</span> ${tl}</div>` : ''}</div></section>`;
   }
   /** Office stock limit se niche wali classes (Settings → Stock mapping warning). */
+  // v3.125.1002 — built-in limits: an empty or lost setting never switches the warning off. 0 = no alert for that class.
+  const OFFICE_LIMITS = { VC4: 10000, VC5: 1000, VC6: 1000, VC7: 1000, VC12: 1000, VC16: 1000 };
   function stockMapWarnings(data) {
-    const cfg = (FF.auth.settings && FF.auth.settings.stockMapAlert) || {};
+    const cfg = (FF.auth.settings && FF.auth.settings.stockMapAlert) || {}, set = cfg.limits || {};
     const m = data && data.map;
-    if (cfg.enabled === false || !m || !m.rows) return [];
-    const out = [];
-    m.rows.forEach((r) => { const lim = Number((cfg.limits || {})[r.cls]); if ((cfg.limits || {})[r.cls] !== '' && (cfg.limits || {})[r.cls] != null && Number.isFinite(lim) && lim > 0 && r.office < lim) out.push({ cls: r.cls, type: r.type, office: r.office, limit: lim }); });
-    return out;
+    if (cfg.enabled === false || !m || !m.rows || !m.rows.length) return [];
+    const have = new Map(m.rows.map((r) => [r.cls, r])), out = [];
+    // a class with no stock row at all has 0 tags in the office
+    [...new Set([...Object.keys(OFFICE_LIMITS), ...m.rows.map((r) => r.cls)])].forEach((cls) => {
+      const v = set[cls], lim = v === '' || v == null || !Number.isFinite(Number(v)) ? OFFICE_LIMITS[cls] || 0 : Number(v), r = have.get(cls) || { office: 0, type: '' };
+      if (lim > 0 && r.office < lim) out.push({ cls, type: r.type, office: r.office, limit: lim });
+    });
+    return out.sort((x, y) => Number(x.cls.replace(/\D/g, '')) - Number(y.cls.replace(/\D/g, '')));
   }
+  // the last known numbers are shown at once, and stay when the stock index cannot be read
+  const OFFICE_KEY = 'ff_office_stock';
+  const officeSave = (d) => { try { if (d && d.map && d.map.rows && d.map.rows.length) localStorage.setItem(OFFICE_KEY, JSON.stringify({ map: { rows: d.map.rows.map((r) => ({ cls: r.cls, type: r.type, office: r.office })) } })); } catch { /* private mode */ } };
+  const officeLast = () => { try { return JSON.parse(localStorage.getItem(OFFICE_KEY) || 'null'); } catch { return null; } };
   function stockWarnHtml(list) {
     if (!list.length) return '';
     const chips = list.map((w) => `<button type="button" class="smap-warn-chip" data-smap-b="office" data-smap-c="${esc(w.cls)}" title="Office stock ke tags dekho"><b>${esc(w.cls)}</b> ${esc(w.type || '')} · <b>${U.fmt(w.office)}</b> <small>/ limit ${U.fmt(w.limit)}</small></button>`).join('');
@@ -1704,7 +1714,7 @@ FF.pages = FF.pages || {};
         if (!el.isConnected) return;
         el.innerHTML = stockMapHtml(data);
         const warnEl = document.getElementById('home-stock-warn');
-        if (warnEl) warnEl.innerHTML = stockWarnHtml(stockMapWarnings(data));
+        if (warnEl && data && data.map && data.map.rows && data.map.rows.length) { officeSave(data); warnEl.innerHTML = stockWarnHtml(stockMapWarnings(data)); }
         paintGvOnlyChip(document.getElementById('hm-gvonly'), data);
       } catch (err) {
         if (el.isConnected) el.innerHTML = `<section class="card smap"><div class="card-body">${U.errorBox ? U.errorBox(err) : esc(err.message || err)}<button class="btn small" data-smap-refresh>↻ Retry</button></div></section>`;
@@ -1712,6 +1722,7 @@ FF.pages = FF.pages || {};
     };
     el.addEventListener('click', (e) => { if (e.target.closest('[data-smap-refresh]')) { load(true); return; } const t = e.target.closest('[data-smap-b]'); if (t) openStockMapDrawer(t.dataset.smapB, t.dataset.smapC || ''); });
     const warnHost = document.getElementById('home-stock-warn');
+    if (warnHost && !warnHost.innerHTML) warnHost.innerHTML = stockWarnHtml(stockMapWarnings(officeLast()));
     if (warnHost) warnHost.addEventListener('click', (e) => { const t = e.target.closest('[data-smap-b]'); if (t) openStockMapDrawer(t.dataset.smapB, t.dataset.smapC || ''); });
     load(false);
   }
