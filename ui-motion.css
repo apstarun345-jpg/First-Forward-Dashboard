@@ -45,7 +45,7 @@ html[data-ux-den="large"] #main .tbl th, html[data-ux-den="large"] #main .tbl td
 html.ff-no-anim #ux-dock, html.ff-no-anim #ux-bar.on, html.ff-no-anim html.ff-no-anim .kpi-spark, html.ff-no-anim td.ux-st::before { animation: none !important; }
 #ux-print-head { display: none; }
 @media print {
-  .sidebar, .topbar, .drawer, #ux-dock, #ux-bar, #ux-prog, .ask-fab, .toast-wrap, .ux-sticky, .mobile-nav { display: none !important; }
+  .sidebar, .topbar, .drawer, #ux-dock, #ux-bar, #ux-prog, .ask-fab, .toast-wrap, .mobile-nav { display: none !important; }
   html, body, .main, #main { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: none !important; }
   #ux-print-head { display: block; padding: 0 0 8px; margin-bottom: 8px; border-bottom: 2px solid #1d4ed8; font: 700 16px/1.3 system-ui, sans-serif; }
   #ux-print-head small { font-weight: 500; opacity: .7; margin-left: 8px; }

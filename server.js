@@ -6578,13 +6578,13 @@ async function gvizPageServer(params, sheet) {
   await bgScanAcquire();
   try { return await gvizPageServerInner(params, sheet); } finally { bgScanRelease(); }
 }
-async function gvizPageServerInner(params, sheet) {
+async function gvizPageServerInner(params, sheet, direct) {
   let lastErr;
   // v3.125.35 — Google sheet slow ho to 15k-row page bhi 45 s se zyada le leta tha ("This operation was aborted") →
   // poora FF stock index khaali. Bade scan pages: 100 s timeout, 3 koshish.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const out = await fetchUpstream(upstreamUrl(params), { timeoutMs: SCAN_PAGE_TIMEOUT_MS });
+      const out = await (direct ? fetchUpstreamGoogle : fetchUpstream)(upstreamUrl(params), { timeoutMs: SCAN_PAGE_TIMEOUT_MS });
       if (out.rateLimited) {
         const limitErr = new Error(gvizLimitMessage(out.retryAfterMs));
         limitErr.rateLimited = true; limitErr.retryAfterMs = out.retryAfterMs;
@@ -7304,6 +7304,7 @@ function complaintsAllowed(user) { return !!user && (user.role === 'admin' || (u
 //    when it finishes; if the last one never finished, the next one waits for the night (10 pm – 7 am IST) and the old index
 //    keeps serving. An explicit refresh (fresh = true) still runs.
 function stockRebuildAllowed() {
+  if (SITE_COPY) return true;   // the night-only rule protects Render's small memory
   const s = Number(db && db.settings && db.settings.stockBuildStart) || 0;
   if (!s || Date.now() - s > 6 * 3600e3) return true;
   const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
@@ -10601,6 +10602,20 @@ function dailyKeyOfUrl(url) {
 // v3.125.118 — boot par (pehla 10-min check aane se pehle) settings me saved version — warna snapshot ka index
 // "version pata nahi → 30 min TTL" se turant dobara scan hone lagta tha (7 Nov).
 const dailySig = (key) => { const v = key && dailyVer.get(key); if (v) return v.sig; const sv = key && db.settings && db.settings.dailyVer && db.settings.dailyVer[key]; return sv ? sv.sig : ''; };
+/** 🖥️ Mac copy: new stock sheet → everything worked out from it follows at once (stock index, then "Dispatched · still in office stock"). */
+let copyStockFollowing = false;
+async function copyStockFollow() {
+  if (copyStockFollowing) return; copyStockFollowing = true;
+  try {
+    const tab = LIVE_TABS.find((t) => t.name === 'StockDataa');
+    for (let i = 0; tab && i < 180 && !tab.status().upToDate; i++) await new Promise((r) => setTimeout(r, 5e3));
+    const old = stockAgeState.index; await stockAgeIndex(false);
+    for (let i = 0; i < 60 && (stockAgeState.promise || stockAgeState.index === old); i++) { if (stockAgeState.promise) await stockAgeState.promise.catch(() => {}); else { await stockAgeIndex(i > 2); await new Promise((r) => setTimeout(r, 5e3)); } }
+    if (officeDispState.promise) await officeDispState.promise.catch(() => {});
+    await officeDispatchedBuild();
+    console.log('🖥️ new stock: stock index and office list are new too');
+  } finally { copyStockFollowing = false; }
+}
 async function checkDailyVersions(reason) {
   if (dailyCheckRunning) return dailyCheckRunning;
   dailyCheckRunning = (async () => {
@@ -10610,7 +10625,8 @@ async function checkDailyVersions(reason) {
         const run = async (cols) => {
           const qp = new URLSearchParams({ id: t.id, tq: `select ${cols.join(', ')}` });
           if (t.gid) qp.set('gid', t.gid); else qp.set('sheet', t.tab);
-          const r = await gvizPageServerInner(qp, t.tab);
+          // v3.125.995 — always Google itself: a copy in memory answers with its own old count, and a new sheet was never noticed (Mac, 22 Dec)
+          const r = await gvizPageServerInner(qp, t.tab, true);
           const cells = (r.rows && r.rows[0] && r.rows[0].c) || [];
           return cells.map((c) => (c ? String(c.f != null ? c.f : c.v) : ''));
         };
@@ -10652,6 +10668,7 @@ async function checkDailyVersions(reason) {
     eirLateMaybe();
     setTimeout(() => { sheet4WatchMaybe().catch(() => {}); }, 60e3);
     if (changed.some((t) => t.label === 'EIR')) setTimeout(() => eirRawPrewarm('EIR new data'), 30e3);
+    if (SITE_COPY && changed.some((t) => t.label === 'StockDataa')) copyStockFollow().catch(() => {});
     if (changed.some((t) => t.label === 'EIR' || t.label === 'StockDataa')) setTimeout(() => { ffMirrorTick('new data').catch(() => {}); }, 5e3);
     if (changed.length) {
       console.log(`🗓️ daily data arrived (${reason || 'check'}): ${changed.map((t) => `${t.label} → ${dailyVer.get(t.key).rows} rows (${dailyVer.get(t.key).sig})`).join(', ')}`);
@@ -23577,7 +23594,17 @@ async function start() {
     bootQ(60e3, 'issueTime', () => issueTimeLoad().then((ok) => { if (!ok || Date.now() - issueTime.at > 30 * 3600e3) return issueTimeBuild(); }).catch(() => {}));
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
-    setInterval(() => checkDailyVersions('10 min').catch(() => {}), 10 * 60e3).unref();
+    setInterval(() => checkDailyVersions('10 min').catch(() => {}), (SITE_COPY ? 4 : 10) * 60e3).unref();
+    if (SITE_COPY) setTimeout(async () => {   // a new stock sheet came just before a restart → still follow it
+      const t = dailyTabs().find((x) => x.label === 'StockDataa'), v = t && (dailyVer.get(t.key) || (db.settings.dailyVer || {})[t.key]);
+      await Promise.resolve(officeDispatched(false)).catch(() => {});
+      const at = new Date((officeDispState.data && officeDispState.data.at) || officeDispState.at || 0).getTime() || 0;
+      if (v && v.changedAt && at < new Date(v.changedAt).getTime() + 5 * 60e3) copyStockFollow().catch((e) => console.warn('new stock:', String((e && e.message) || e).slice(0, 120)));
+    }, 60e3).unref?.();
+    if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
+      let last = Date.now();
+      setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
+    }
     setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();

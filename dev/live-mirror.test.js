@@ -45,3 +45,8 @@ test('each kind of question is compared with Google; one that differs goes to Go
   await m.answer(q(1)); await m.check(); assert.equal(m.status().checked, 1); await m.answer(q(2)); assert.equal(m.status().waiting, 0);
   g.lie(); const w = url('select A, D where D = 3'); assert.ok(await m.answer(w)); for (let i = 0; i < 3; i++) await m.check(); assert.equal(m.status().different, 1); assert.equal(await m.answer(w), null);
 });
+test('a daily tab: an old copy is read again although the version text is the same', async () => {
+  const g = sheet(500), m = createLiveMirror({ name: 'D', dir: fs.mkdtempSync(path.join(os.tmpdir(), 'lm-')), target: () => ({ id: 'S1', tab: 'T', gid: '' }), read: g.read, sig: () => 'same', maxAgeMs: 30, log: () => {} });
+  await m.step(); g.rows[3][4] = 'Moved'; assert.equal(body(await m.answer(url("select count(A) where E = 'Moved'"))).rows[0].c[0].v, 0);
+  await new Promise((r) => setTimeout(r, 50)); await m.step(); assert.equal(body(await m.answer(url("select count(A) where E = 'Moved'"))).rows[0].c[0].v, 1);
+});

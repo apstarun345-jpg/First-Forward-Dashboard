@@ -42,7 +42,8 @@ window.FF = window.FF || {};
 
   // ---- XLSX ----
   const xmlEsc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
-  function colName(i) { return U.colLetter(i); }
+  const COLS = [];
+  function colName(i) { return COLS[i] || (COLS[i] = U.colLetter(i)); }
   /** Excel serial number (days since 1899-12-30) + time as fraction — real date cells, not text. */
   function excelSerial(d) {
     const base = Date.UTC(1899, 11, 30);
@@ -60,16 +61,18 @@ window.FF = window.FF || {};
   }
   /* 🎨 v3.125.98 — optional named styles (sheet.styleOf(rowIdx, colIdx, value) / sheet.headStyleOf(colIdx) → name).
      Ids 0-3 built-in (normal, header, date, datetime). Fill colours ARGB. */
-  const FILL = ['FFFEF3C7', 'FFDCFCE7', 'FFEFF6FF', 'FFFDF2F8', 'FFE5E7EB', 'FF1F2937', 'FF0F766E', 'FFB45309', 'FFF3F4F6', 'FF1D4ED8', 'FFECFDF5', 'FFFEF2F2', 'FFF5F3FF', 'FFF8FAFC', 'FF7C3AED', 'FFEDE9FE', 'FFEA580C', 'FFFFEDD5', 'FFE0E7FF', 'FFDC2626', 'FF16A34A', 'FF2563EB', 'FF0D9488', 'FF475569', 'FFD97706'];
-  const FILLID = (argb) => 3 + FILL.indexOf(argb);   // 0 none, 1 gray125, 2 header indigo
+  const FILL = ['FFFEF3C7', 'FFDCFCE7', 'FFEFF6FF', 'FFF0FDFA', 'FFE5E7EB', 'FF1F2937', 'FF0F766E', 'FFB45309', 'FFF3F4F6', 'FF1D4ED8', 'FFECFDF5', 'FFFEF2F2', 'FFF1F5F9', 'FFF8FAFC', 'FF0369A1', 'FFE0F2FE', 'FFEA580C', 'FFFFEDD5', 'FFDBEAFE', 'FFDC2626', 'FF16A34A', 'FF2563EB', 'FF0D9488', 'FF475569', 'FFD97706',
+    'FF15803D', 'FF65A30D', 'FFCA8A04', 'FFFEE2E2', 'FFECFCCB', 'FFFEF9C3'];
+  const FILLID = (argb) => 3 + FILL.indexOf(argb);   // 0 none, 1 gray125, 2 header navy
   // fonts: 0 normal, 1 bold white, 2 bold, 3 bold green, 4 bold red, 5 gray, 6 bold dark
   const NAMED = {
     num:        { font: 0, fill: 0, fmt: 3 },
     total:      { font: 2, fill: FILLID('FFFEF3C7'), fmt: 3 },     // Total column — amber tint
     monTotal:   { font: 6, fill: FILLID('FFDCFCE7'), fmt: 3 },     // month Total — green tint
     monA:       { font: 0, fill: FILLID('FFEFF6FF'), fmt: 3 },     // month class cols (alternate tints)
-    monB:       { font: 0, fill: FILLID('FFFDF2F8'), fmt: 3 },
+    monB:       { font: 0, fill: FILLID('FFF0FDFA'), fmt: 3 },
     rowTotal:   { font: 2, fill: FILLID('FFE5E7EB'), fmt: 3 },
+    rowTotalP:  { font: 2, fill: FILLID('FFE5E7EB'), fmt: 9 },
     rowGrand:   { font: 1, fill: FILLID('FF1F2937'), fmt: 3 },
     up:         { font: 3, fill: FILLID('FFECFDF5'), fmt: 0 },
     down:       { font: 4, fill: FILLID('FFFEF2F2'), fmt: 0 },
@@ -80,21 +83,26 @@ window.FF = window.FF || {};
     hTotal:     { font: 1, fill: FILLID('FFB45309'), fmt: 0 },
     hPerf:      { font: 1, fill: FILLID('FF1D4ED8'), fmt: 0 },
     hPrev:      { font: 1, fill: FILLID('FF1F2937'), fmt: 0 },
-    label:      { font: 2, fill: FILLID('FFF5F3FF'), fmt: 0 },
+    label:      { font: 2, fill: FILLID('FFF1F5F9'), fmt: 0 },
     zeb:        { font: 0, fill: FILLID('FFF8FAFC'), fmt: 0 },     // zebra (har doosri row)
     zebNum:     { font: 0, fill: FILLID('FFF8FAFC'), fmt: 3 },
-    cls:        { font: 0, fill: FILLID('FFEDE9FE'), fmt: 3 },     // class columns (VC4, VC20 …)
-    hCls:       { font: 1, fill: FILLID('FF7C3AED'), fmt: 0 },
+    cls:        { font: 0, fill: FILLID('FFE0F2FE'), fmt: 3 },     // class columns (VC4, VC20 …)
+    hCls:       { font: 1, fill: FILLID('FF0369A1'), fmt: 0 },
     hAge:       { font: 1, fill: FILLID('FFEA580C'), fmt: 0 },
     age:        { font: 0, fill: FILLID('FFFFEDD5'), fmt: 3 },
-    section:    { font: 2, fill: FILLID('FFE0E7FF'), fmt: 0 },      // Summary ke "🟦 First Forward · Agent" jaise section rows
+    // 🚦 v3.125.996 — stock age: green (new) → red (6 months +); a 0 stays quiet
+    hAge0: { font: 1, fill: FILLID('FF15803D'), fmt: 0 }, hAge1: { font: 1, fill: FILLID('FF65A30D'), fmt: 0 }, hAge2: { font: 1, fill: FILLID('FFCA8A04'), fmt: 0 }, hAge3: { font: 1, fill: FILLID('FFEA580C'), fmt: 0 }, hAge4: { font: 1, fill: FILLID('FFDC2626'), fmt: 0 }, hAgeN: { font: 1, fill: FILLID('FF475569'), fmt: 0 },
+    age0: { font: 0, fill: FILLID('FFDCFCE7'), fmt: 3 }, age1: { font: 0, fill: FILLID('FFECFCCB'), fmt: 3 }, age2: { font: 0, fill: FILLID('FFFEF9C3'), fmt: 3 }, age3: { font: 2, fill: FILLID('FFFFEDD5'), fmt: 3 }, age4: { font: 4, fill: FILLID('FFFEE2E2'), fmt: 3 }, ageN: { font: 5, fill: FILLID('FFF3F4F6'), fmt: 3 },
+    age0p: { font: 0, fill: FILLID('FFDCFCE7'), fmt: 9 }, age1p: { font: 0, fill: FILLID('FFECFCCB'), fmt: 9 }, age2p: { font: 0, fill: FILLID('FFFEF9C3'), fmt: 9 }, age3p: { font: 2, fill: FILLID('FFFFEDD5'), fmt: 9 }, age4p: { font: 4, fill: FILLID('FFFEE2E2'), fmt: 9 },
+    zero: { font: 5, fill: 0, fmt: 3 }, zeroPct: { font: 5, fill: 0, fmt: 9 },
+    section:    { font: 2, fill: FILLID('FFDBEAFE'), fmt: 0 },      // Summary ke "🟦 First Forward · Agent" jaise section rows
     // 💰 v3.125.239 — payout Excel (APN format, rangeen)
     hRed:   { font: 1, fill: FILLID('FFDC2626'), fmt: 0 }, hGreen: { font: 1, fill: FILLID('FF16A34A'), fmt: 0 }, hBlue: { font: 1, fill: FILLID('FF2563EB'), fmt: 0 },
-    hTeal:  { font: 1, fill: FILLID('FF0D9488'), fmt: 0 }, hSlate: { font: 1, fill: FILLID('FF475569'), fmt: 0 }, hAmber: { font: 1, fill: FILLID('FFD97706'), fmt: 0 }, hPurple: { font: 1, fill: FILLID('FF7C3AED'), fmt: 0 },
+    hTeal:  { font: 1, fill: FILLID('FF0D9488'), fmt: 0 }, hSlate: { font: 1, fill: FILLID('FF475569'), fmt: 0 }, hAmber: { font: 1, fill: FILLID('FFD97706'), fmt: 0 }, hPurple: { font: 1, fill: FILLID('FF0369A1'), fmt: 0 },
     amt:    { font: 0, fill: 0, fmt: 4 }, zebAmt: { font: 0, fill: FILLID('FFF8FAFC'), fmt: 4 }, totAmt: { font: 2, fill: FILLID('FFE5E7EB'), fmt: 4 },
     inact:  { font: 4, fill: FILLID('FFFEF2F2'), fmt: 0 }, inactNum: { font: 4, fill: FILLID('FFFEF2F2'), fmt: 3 }, inactAmt: { font: 4, fill: FILLID('FFFEF2F2'), fmt: 4 },
-    newSt: { font: 7, fill: 0, fmt: 0 }, pUp: { font: 3, fill: FILLID('FFECFDF5'), fmt: 10 }, pDown: { font: 4, fill: FILLID('FFFEF2F2'), fmt: 10 }, pFlat: { font: 5, fill: 0, fmt: 10 }, curRow: { font: 2, fill: FILLID('FFE0E7FF'), fmt: 0 }, curNum: { font: 2, fill: FILLID('FFE0E7FF'), fmt: 3 }, zebNew: { font: 7, fill: FILLID('FFF8FAFC'), fmt: 0 },
-    gAmt:   { font: 3, fill: FILLID('FFECFDF5'), fmt: 4 }, rAmt: { font: 4, fill: FILLID('FFFEF2F2'), fmt: 4 }, pAmt: { font: 6, fill: FILLID('FFEDE9FE'), fmt: 4 }
+    newSt: { font: 7, fill: 0, fmt: 0 }, pUp: { font: 3, fill: FILLID('FFECFDF5'), fmt: 10 }, pDown: { font: 4, fill: FILLID('FFFEF2F2'), fmt: 10 }, pFlat: { font: 5, fill: 0, fmt: 10 }, curRow: { font: 2, fill: FILLID('FFDBEAFE'), fmt: 0 }, curNum: { font: 2, fill: FILLID('FFDBEAFE'), fmt: 3 }, zebNew: { font: 7, fill: FILLID('FFF8FAFC'), fmt: 0 },
+    gAmt:   { font: 3, fill: FILLID('FFECFDF5'), fmt: 4 }, rAmt: { font: 4, fill: FILLID('FFFEF2F2'), fmt: 4 }, pAmt: { font: 6, fill: FILLID('FFE0F2FE'), fmt: 4 }
   };
   /* 🎨 v3.125.116 — har download rangeen: jis sheet ne apne styles nahi diye unhe auto-style
      (header colour column ke type se, TOTAL / GRAND TOTAL rows, Total column, class columns, % / growth ▲▼, zebra rows). */
@@ -105,20 +113,42 @@ window.FF = window.FF || {};
  const RX_AGE = /^age\b|ageing|mahin|months? ?\+|^date nahi/i;
   const RX_CLSV = /^(class|tag class|vc type|vehicle class|cls)$/i;
   const RX_ID = /(\bid\b|mobile|phone|barcode|serial|pincode|\bpin\b|\bcode\b|tag ?id|vrn|chassis no|\bno\.?$|number|rank|year|^#$|^s\.? ?no)/i;
+  /** Month at which an age label starts → tone 0 (new) … 4 (6 months +), 'N' = no date. "Age · 3–5 months", "90+ days", "6M+". '' = not an age range. */
+  function ageTone(label) {
+    const t = String(label == null ? '' : label).toLowerCase();
+    if (/no date|date nahi|unknown/.test(t)) return 'N';
+    const m = /(\d+)\s*(?:[–-]\s*(\d+))?\s*\+?\s*(months?|mahin\w*|m\b|days?|din|d\b)\s*\+?/.exec(t); if (!m) return '';
+    const from = Number(m[1]) / (/^d/.test(m[3]) ? 30 : 1);
+    return from < 1 ? 0 : from < 3 ? 1 : from < 5 ? 2 : from < 6 ? 3 : 4;
+  }
+  const dayTone = (d) => (d === '' || d === null || d === undefined || !Number.isFinite(Number(d)) ? 'N' : d < 30 ? 0 : d < 90 ? 1 : d < 150 ? 2 : d < 180 ? 3 : 4);
+  const RX_RANGE = /^(age|ageing|stock age)\s*·|^\d+\s*[–-]\s*\d+\s*(months?|days?)$|^\d+\s*(months?|days?|m)?\s*\+(\s*(months?|days?))?$|^no date$/i;
   function autoStyle(sheet) {
     if (!sheet || sheet.plain || typeof sheet.styleOf === 'function' || typeof sheet.headStyleOf === 'function') return sheet;
     const H = (sheet.header || []).map((h) => String(h == null ? '' : h).trim());
     if (!H.length) return sheet;
-    const kind = H.map((h) => (RX_ID.test(h) ? 'id' : RX_CLSV.test(h) ? 'cls' : RX_AGE.test(h) ? 'age' : RX_CLS.test(h) ? 'cls' : RX_TOT.test(h) ? 'tot' : RX_PCT.test(h) ? 'pct' : RX_PREV.test(h) ? 'prev' : ''));
+    const tone = H.map((h) => (RX_RANGE.test(h) ? ageTone(h) : ''));
+    const kind = H.map((h, i) => (tone[i] !== '' ? (/%/.test(h) ? 'ageP' : 'ageR') : /^age \(days\)$/i.test(h) ? 'ageD' : /^age bucket$/i.test(h) ? 'ageB' : RX_ID.test(h) ? 'id' : RX_CLSV.test(h) ? 'cls' : RX_AGE.test(h) ? 'age' : RX_CLS.test(h) ? 'cls' : RX_TOT.test(h) ? 'tot' : RX_PCT.test(h) ? 'pct' : RX_PREV.test(h) ? 'prev' : ''));
     const labelOf = (row) => row.slice(0, 4).map((v) => String(v == null ? '' : v)).join(' ');
-    sheet.headStyleOf = (c) => ({ cls: 'hCls', tot: 'hTotal', pct: 'hPerf', prev: 'hPrev', age: 'hAge' }[kind[c]] || '');
-    sheet.styleOf = (ri, c, v) => {
-      const row = sheet.rows[ri] || [];
+    let lastRow = -1, lastWhole = '';
+    const whole = (row) => {
       const lab = labelOf(row);
       if (/GRAND TOTAL/i.test(lab)) return 'rowGrand';
       if (/(^|\s)(TOTAL|Total|SUBTOTAL|Kul)(\b|\s|·|:)/.test(lab)) return 'rowTotal';
-      if (/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(String(row[0] || '')) && row.filter((x) => x !== '' && x != null).length <= 2) return 'section';
+      return /^[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(String(row[0] || '')) && row.filter((x) => x !== '' && x != null).length <= 2 ? 'section' : '';
+    };
+    sheet.headStyleOf = (c) => (tone[c] !== '' ? `hAge${tone[c]}` : { ageD: 'hAgeN', ageB: 'hAgeN', cls: 'hCls', tot: 'hTotal', pct: 'hPerf', prev: 'hPrev', age: 'hAge' }[kind[c]] || '');
+    sheet.styleOf = (ri, c, v) => {
+      const row = sheet.rows[ri] || [];
+      if (ri !== lastRow) { lastRow = ri; lastWhole = whole(row); }   // looked at once per row, not once per cell
+      if (lastWhole === 'rowTotal') return /%/.test(H[c]) ? 'rowTotalP' : 'rowTotal';
+      if (lastWhole) return lastWhole;
       const k = kind[c];
+      if (k === 'ageR') return v === 0 || v === '' ? 'zero' : `age${tone[c]}`;
+      if (k === 'ageP') return !v ? 'zeroPct' : `age${tone[c] === 'N' ? 0 : tone[c]}p`;
+      if (k === 'ageD') return `age${dayTone(v)}`;
+      if (k === 'ageB') return `age${ageTone(v) === '' ? 'N' : ageTone(v)}`;
+      if (typeof row[0] === 'string' && /^(age|ageing)\s*·/i.test(row[0])) { const x = ageTone(row[0]); if (x !== '') return c === 2 ? `age${x === 'N' ? 0 : x}p` : `age${x}`; }   // Summary rows
       if (k === 'pct') { const n = typeof v === 'number' ? v : parseFloat(String(v || '').replace(/[^\d.-]/g, '')); if (/▲|up/i.test(String(v))) return 'up'; if (/▼|down/i.test(String(v))) return 'down'; if (Number.isFinite(n) && v !== '') return n > 0 ? 'up' : n < 0 ? 'down' : 'flat'; return ''; }
       if (k === 'tot') return 'total';
       if (k === 'cls') return 'cls';
@@ -162,7 +192,7 @@ window.FF = window.FF || {};
       '<font><b/><sz val="11"/><name val="Calibri"/></font>', '<font><b/><sz val="11"/><color rgb="FF15803D"/><name val="Calibri"/></font>',
       '<font><b/><sz val="11"/><color rgb="FFB91C1C"/><name val="Calibri"/></font>', '<font><sz val="11"/><color rgb="FF6B7280"/><name val="Calibri"/></font>',
       '<font><b/><sz val="11"/><color rgb="FF14532D"/><name val="Calibri"/></font>', '<font><b/><sz val="11"/><color rgb="FF1D4ED8"/><name val="Calibri"/></font>'];
-    const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', '<fill><patternFill patternType="solid"><fgColor rgb="FF4F46E5"/><bgColor indexed="64"/></patternFill></fill>',
+    const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', '<fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill>',
       ...FILL.map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`)];
     const xf = (font, fill, fmt) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${fill > 2 ? 1 : 0}" xfId="0"${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${fmt ? ' applyNumberFormat="1"' : ''}${fill > 2 ? ' applyBorder="1"' : ''}/>`;
     const xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>', '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>',
