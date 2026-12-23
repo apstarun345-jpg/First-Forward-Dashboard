@@ -67,7 +67,7 @@ FF.pages = FF.pages || {};
     view: 'form', step: 1, rows: [], note: '', result: null, problems: [], busy: '', submitKey: '',
     index: null, indexPromise: null, exact: null, exactPromise: null,
     // 📝 form
-    employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: 'FASTag', serialNumber: '', deviceName: '', materialDescription: '', bioQty: '', matQty: '', bioUnits: [{ device: '', serial: '' }], matUnits: [{ item: '', qty: '1' }],
+    employee: { name: '', office: '' }, employeeToken: '', employeeSummary: null, employeeSummaryPromise: null, errs: {}, formCfg: null, formCfgPromise: null, courier: '', itemName: '', serialNumber: '', deviceName: '', materialDescription: '', bioQty: '', matQty: '', bioUnits: [{ device: '', serial: '' }], matUnits: [{ item: '', qty: '1' }],
     // 🌐 public (bina login)
     publicMode: false, publicCfg: null, done: null,
     status: { q: '', list: null, busy: false, err: '', searched: '' },
@@ -182,12 +182,18 @@ FF.pages = FF.pages || {};
   const ITEM_ALIAS = { material: 'matarial', 'biometric device': 'biomatric device', biometric: 'biomatric device' };
   const itemList = (value) => { const parts = (Array.isArray(value) ? value : String(value == null ? '' : value).split(/\s*\+\s*/)).map((x) => clean(x).toLowerCase()).map((x) => ITEM_ALIAS[x] || x); const out = ITEM_NAME_OPTIONS.filter((n) => parts.includes(n.toLowerCase())); return out.length ? out : ['FASTag']; };
   const normalizeItemName = (value) => itemList(value).join(' + ');
-  const hasItem = (name, value) => itemList(value === undefined ? state.itemName : value).includes(name);
+  // v3.125.1002 — nothing is ticked when the form opens: what is dispatched is always picked by the person who fills it.
+  const pickedItems = () => (clean(state.itemName || '') ? itemList(state.itemName) : []);
+  const hasItem = (name, ...value) => (value.length ? itemList(value[0]) : pickedItems()).includes(name);
+  /** quantities were filled for the person (suggested stock, repeat request) → FASTag is part of the request */
+  const addFastag = () => { if (!hasItem('FASTag')) state.itemName = normalizeItemName(['FASTag', ...pickedItems()]); };
+  /** items really sent: FASTag ticked beside Material / Biometric but without any tag quantity is not on the label */
+  const sentItems = (r, classes) => { const l = itemList(r.itemName || 'FASTag'); return l.length > 1 && !classes.length ? l.filter((n) => n !== 'FASTag') : l; };
   const ITEM_LABEL = { FASTag: 'FASTag', 'Biomatric Device': 'Biometric Device', Matarial: 'Material' };
   const ITEM_ICON = { FASTag: '🏷️', 'Biomatric Device': '🖐️', Matarial: '📦' };
   const itemLabel = (value) => itemList(value).map((n) => ITEM_LABEL[n] || n).join(' + ');
   const isFastag = () => hasItem('FASTag');
-  const onlyFastag = () => normalizeItemName(state.itemName) === 'FASTag';
+  const onlyFastag = () => pickedItems().join() === 'FASTag';
   /** 🚚 Courier list — Settings → 🏷️ Tag Request → courier names se aati hai (default Delhivery / DTDC). */
   function courierOptions() {
     const cfg = formCfg() || {};
@@ -907,7 +913,7 @@ FF.pages = FF.pages || {};
       agentName, agentId: (r.agent && r.agent.agentId) || (rows[0] && rows[0].agentId) || '',
       agents: agents.length, forTl: !!(r.agent && r.agent.kind === 'tl'), tl: (r.agent && r.agent.tl) || (rows[0] && rows[0].tl !== '—' ? rows[0].tl : '') || '',
       courier: clean(r.courier || ''),         // 🚚 label par courier ka naam
-      itemName: r.addressOnly ? '' : itemLabel(r.itemName),  // 📦 printed item(s)
+      itemName: r.addressOnly ? '' : itemLabel(sentItems(r, classes)),  // 📦 printed item(s)
       addressOnly: !!r.addressOnly,  // 📍 Agents Address labels: sirf TO/FROM — item/qty line nahi
       ...labelLines(r, classes)      // 🏷️ v3.125.854 — item-wise naam + qty (FASTag class · material · device)
     };
@@ -916,7 +922,7 @@ FF.pages = FF.pages || {};
   function labelLines(r, classes) {
     if (r.addressOnly) return { lines: [], unit: '', kind: 'ADDRESS', serials: '' };
     const lines = [];
-    const names = itemList(r.itemName || 'FASTag');
+    const names = sentItems(r, classes);
     if (names.includes('FASTag') || !names.length) classes.forEach((c) => lines.push({ name: names.length > 1 ? `FASTag ${c.cls}` : String(c.cls), qty: num(c.qty), tag: true }));
     if (names.includes('Matarial')) {
       const mu = (Array.isArray(r.matUnits) ? r.matUnits : []).map((u) => ({ name: clean(u.item || u.k || ''), qty: num(u.qty || u.n) })).filter((u) => u.name && u.qty > 0);
@@ -2027,7 +2033,7 @@ body.colorful .tot b { color: var(--tone); }
         let trow = state.rows.find((r) => !rowHasContent(r));
         const tfresh = !trow; if (tfresh) { if (state.rows.length >= 40) return; trow = newRow(); }
         Object.assign(trow, { isTl: true, tlFilter: '', agentId: '', name: g.name, tl: g.name, channel: g.channel });
-        try { CLASS_LIST.forEach((c) => { const d = classData(g, c); if (withQty && d.sugNet > 0) trow.q[c] = String(d.sugNet); }); } catch { /* optional */ }
+        try { CLASS_LIST.forEach((c) => { const d = classData(g, c); if (withQty && d.sugNet > 0) { trow.q[c] = String(d.sugNet); addFastag(); } }); } catch { /* optional */ }
         if (tfresh) state.rows.push(trow);
         added++;
         return;
@@ -2037,7 +2043,7 @@ body.colorful .tot b { color: var(--tone); }
       let row = state.rows.find((r) => !rowHasContent(r));
       const fresh = !row; if (fresh) { if (state.rows.length >= 40) return; row = newRow(); }
       if (!applyPick(row, val)) return;
-      if (withQty) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugNet > 0) row.q[c] = String(d.sugNet); });
+      if (withQty) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugNet > 0) { row.q[c] = String(d.sugNet); addFastag(); } });
       if (fresh) state.rows.push(row);
       added++;
     });
@@ -2636,11 +2642,11 @@ body.colorful .tot b { color: var(--tone); }
       <div class="tr-wiz s${step}${one ? ' tr-one' : ''}" data-tr-wiz>
         <div class="tr-wiz-pane" data-tr-step="1">
           ${employeeCardHtml()}
-          <section class="card tr-items-card" id="tr-items-card"><div class="card-head"><h3>📦 What do you need?</h3><div class="card-right dim">Select one or more items</div></div>
+          <section class="card tr-items-card" id="tr-items-card"><div class="card-head"><h3>📦 What do you need?</h3><div class="card-right dim">Tick only what has to be dispatched</div></div>
             <div class="card-body"><div class="tr-form-extra">
               <div class="field tr-items-field">
                 <div class="tr-item-chips" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name) ? 'on' : ''}"><input type="checkbox" data-tr-item="${esc(name)}" ${hasItem(name) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div></div>
-              ${isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — you will enter the class-wise quantity for each agent in the next step${onlyFastag() ? '' : ' (agents who only need the other items can leave it at 0)'}.</p>` : ''}
+              ${!pickedItems().length ? `<p class="small tr-item-help${errOf('item', 'pick') ? ' tr-item-need' : ' dim'}">${errOf('item', 'pick') ? '⚠️ Tick at least one item first.' : 'Nothing is selected yet. Tick FASTag, Biometric Device or Material.'}</p>` : isFastag() ? `<p class="dim small tr-item-help">🏷️ FASTag is selected — enter the class-wise quantity for every agent${onlyFastag() ? '' : ` <b>and</b> the ${esc(itemLabel(pickedItems().filter((n) => n !== 'FASTag')))} details below. Both are required. If an agent needs only one of them, send a separate request`}.</p>` : ''}
               ${hasItem('Biomatric Device') ? bioUnitsHtml() : ''}
               ${hasItem('Matarial') ? matUnitsHtml() : ''}
             </div></div></section>
@@ -2648,7 +2654,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="tr-wiz-pane" data-tr-step="2">
           ${stockBoardHtml()}
           <section class="card tr-agents-card"><div class="card-head"><h3>🧑‍🤝‍🧑 Agent request <span class="count" data-tr-agents>${fmt(state.rows.length)} agent${state.rows.length === 1 ? '' : 's'}</span></h3>
-            <div class="card-right dim">Name · mobile · address · pincode · ${isFastag() ? 'class-wise FASTag qty (0 or empty = not needed)' : 'item details'} · total <b data-tr-total>${fmt(isFastag() ? grandTotal() : 0)}</b> tags</div></div>
+            <div class="card-right dim">Name · mobile · address · pincode · ${isFastag() ? 'class-wise FASTag qty' : 'item details'} · total <b data-tr-total>${fmt(isFastag() ? grandTotal() : 0)}</b> tags</div></div>
             <div class="card-body">
               <div class="tr-rows">${state.rows.map(agentCardHtml).join('')}</div>
               <div class="tr-add-row"><button type="button" class="btn tr-add-btn" data-tr-act="add">➕ Add new agent</button>
@@ -3242,8 +3248,8 @@ body.colorful .tot b { color: var(--tone); }
     }
     root.querySelectorAll('[data-tr-item]').forEach((cb) => cb.addEventListener('change', () => {
       const picked = [...root.querySelectorAll('[data-tr-item]')].filter((x) => x.checked).map((x) => x.dataset.trItem);
-      if (!picked.length) { cb.checked = true; U.toast('Select at least one item', 'warn'); return; }
-      state.itemName = normalizeItemName(picked); saveDraftSoon(); renderForm();
+      state.itemName = picked.length ? normalizeItemName(picked) : ''; if (state.errs.item) delete state.errs.item.pick;
+      saveDraftSoon(); renderForm();
     }));
     bindUnits(root);
     ['serialNumber', 'deviceName', 'materialDescription', 'bioQty', 'matQty'].forEach((key) => {
@@ -3284,7 +3290,7 @@ body.colorful .tot b { color: var(--tone); }
     });
     act('clear', () => {
       if (filledCount() && !window.confirm('Clear the entire form? (the employee name will be kept)')) return;
-      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.bioUnits = [{ device: '', serial: '' }]; state.matUnits = [{ item: '', qty: '1' }]; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
+      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.itemName = ''; state.rows = [newRow()]; state.note = ''; state.errs = {}; state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.bioUnits = [{ device: '', serial: '' }]; state.matUnits = [{ item: '', qty: '1' }]; state.submitKey = ''; state.dup = { list: [], force: false, busy: false };
       renderForm();
     });
     act('send', () => submit());
@@ -3302,7 +3308,7 @@ body.colorful .tot b { color: var(--tone); }
     act('back', () => goStep((Number(state.step) || 1) - 1));
     act('draft-keep', () => { state.draftAt = 0; renderForm(); });
     act('draft-fresh', () => {
-      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.rows = [newRow()]; state.note = ''; state.errs = {};
+      clearDraft(); state.draftAt = 0; state.courier = ''; state.step = 1; state.itemName = ''; state.rows = [newRow()]; state.note = ''; state.errs = {};
       state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.bioUnits = [{ device: '', serial: '' }]; state.matUnits = [{ item: '', qty: '1' }]; state.submitKey = '';
       renderForm(); U.toast('Started a fresh form', 'ok');
     });
@@ -3426,6 +3432,7 @@ body.colorful .tot b { color: var(--tone); }
     let first = null;
     const mark = (rowId, field, msg) => { (errs[rowId] = errs[rowId] || {})[field] = msg; if (!first) first = { rowId, field }; };
     if (clean(state.employee.name).length < 2) mark('employee', 'name', 'Employee name is required (at least 2 characters)');
+    if (!pickedItems().length) mark('item', 'pick', 'Tick what has to be dispatched (FASTag, Biometric Device or Material)');
     if (hasItem('Biomatric Device')) {
       const seen = new Set();
       state.bioUnits.forEach((x, i) => {
@@ -3457,7 +3464,7 @@ body.colorful .tot b { color: var(--tone); }
         if (clean(row.address).length < 8) mark(row.id, 'address', 'Enter the agent full address (house / street / area / city)');
         if (!/^\d{6}$/.test(digits(row.pincode))) mark(row.id, 'pincode', 'Enter a 6-digit pincode');
       } else if (row.pincode && !/^\d{6}$/.test(digits(row.pincode))) mark(row.id, 'pincode', 'Pincode must be 6 digits');
-      if (onlyFastag() && !rowTotal(row)) mark(row.id, 'qty', 'Enter qty in at least one class');
+      if (isFastag() && !rowTotal(row)) mark(row.id, 'qty', onlyFastag() ? 'Enter qty in at least one class' : 'FASTag is ticked: enter the qty, or untick FASTag above');
       const rec = exactAgent(row);
       const key = rec ? (rec.key || `${rec.channel}|${norm(rec.name)}`) : `?|${norm(row.name || row.agentId)}`;
       if (isFastag() && String(row.name || row.agentId || '').trim()) {
@@ -3733,7 +3740,8 @@ body.colorful .tot b { color: var(--tone); }
       rememberAgents(payload.agents);
       saveEmployee();
       const reqs = (out && out.requests) || (out && out.request ? [out.request] : []);
-      clearDraft(); state.rows = [newRow()]; state.note = ''; state.errs = {};
+      clearDraft(); state.itemName = ''; state.rows = [newRow()]; state.note = ''; state.errs = {};
+      state.serialNumber = ''; state.deviceName = ''; state.materialDescription = ''; state.bioQty = ''; state.matQty = ''; state.bioUnits = [{ device: '', serial: '' }]; state.matUnits = [{ item: '', qty: '1' }];
       state.busy = '';
       if (isPublic()) {
         if (out && out.employeeToken) state.employeeToken = String(out.employeeToken);
@@ -3882,6 +3890,7 @@ body.colorful .tot b { color: var(--tone); }
     });
     if (!groups.size) { U.toast('No class-wise quantities found in this request', 'warn'); return; }
     try { await withTimeout(initIndex(), 4000); } catch { /* index optional */ }
+    addFastag();
     const rows = [];
     groups.forEach((q, name) => {
       const row = newRow({ name });
@@ -6636,7 +6645,6 @@ body.colorful .tot b { color: var(--tone); }
     if (state.publicMode && !state.publicCfg && FF.publicForm && FF.publicForm.config) state.publicCfg = FF.publicForm.config;
     loadEmployee();
     loadCourier();
-    state.itemName = 'FASTag';
     if (!state.publicMode && !clean(state.employee.name)) state.employee.name = (FF.auth && FF.auth.user && (FF.auth.user.name || FF.auth.user.username)) || '';
     const views = state.publicMode ? ['form', 'status', 'scan', 'done'] : ['form', 'requests', 'settings'];
     if (params && params.view) {
@@ -6731,11 +6739,12 @@ body.colorful .tot b { color: var(--tone); }
         state.filter = { ...keep, ...(patch || {}) };
         try { return filterRows(list); } finally { state.filter = keep; }
       },
-      payload: (rows, employee) => {
-        const keep = { rows: state.rows, emp: state.employee };
+      payload: (rows, employee, item) => {
+        const keep = { rows: state.rows, emp: state.employee, item: state.itemName, mat: state.matUnits };
+        state.itemName = item === undefined ? 'FASTag' : item;
         state.rows = rows.map((r) => newRow({ ...r, q: { ...emptyQty(), ...(r.q || {}) } }));
         state.employee = { name: '', office: '', ...(employee || {}) };
-        try { return { ids: state.rows.map((r) => r.id), errors: validateForm(), errs: state.errs, payload: buildPayload() }; } finally { state.rows = keep.rows; state.employee = keep.emp; state.errs = {}; }
+        try { return { ids: state.rows.map((r) => r.id), errors: validateForm(), errs: state.errs, payload: buildPayload() }; } finally { state.rows = keep.rows; state.employee = keep.emp; state.itemName = keep.item; state.matUnits = keep.mat; state.errs = {}; }
       }
     },
     // Diagnostics (Settings → support / smoke): index kitna bana, koi error?

@@ -22,6 +22,8 @@
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch { /* private mode */ } };
   // 🤖 v3.125.486 — robot ab default BAND (app me lag karta tha). Settings → ⚡ Speed & Robot se ON.
   if (cfg.offV486 !== 1) { cfg.on = false; cfg.offV486 = 1; save(); }
+  // 🎅 v3.125.1009 — Santa's voice was asked for: sound goes on once; the 🔊 button on the board turns it off for good
+  if (cfg.santaSnd !== 1 && /^12-2[0-6]$/.test(new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(5, 10))) { cfg.sound = true; cfg.santaSnd = 1; save(); }
   const today = () => new Date().toISOString().slice(0, 10);
   // v3.125.122: robot ki chaal user ne khud maangi hai (aur ⚙ me band ho sakti hai) — OS ka reduced-motion ise nahi rokta
   const reduced = () => false;
@@ -860,6 +862,14 @@
     histSave(a);
     try { homeBump(it); } catch { /* home band */ }
   }
+  // v3.125.1007 — same news twice: one topic = title + first name on the list. Live numbers change every minute, so the
+  // exact text (sigOf) never matched and the robot told the same topic again and again.
+  const plain = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const topicOf = (it) => `${plain(it.title)}|${plain(((it.rows || [])[0] || {}).name)}`;
+  const TOPIC_GAP = 60 * 60e3;
+  const topicSaid = (it, L) => { const t = topicOf(it); return (L || histLoad()).some((h) => topicOf(h) === t && Date.now() - h.at < TOPIC_GAP); };
+  // a notification / audit line is told once, also when a second tab of the site picks it up later
+  const toldOnce = (it) => /^(notif|audit|ver|brief):/.test(String(it.key || '')) && histLoad().some((h) => h.key === it.key);
   const saidWithin = (it, ms) => { const sig = sigOf(it); return histLoad().some((h) => h.sig === sig && Date.now() - h.at < ms); };
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + 'm' : ''}`.trim(); };
   function runQ(q) {
@@ -957,7 +967,7 @@
     if (el) return;
     el = document.createElement('div');
     el.id = 'ff-mascot';
-    el.className = 'mc' + (cfg.chhotu === false ? ' no-chhotu' : '');
+    el.className = 'mc';
     el.innerHTML = `
       <div class="mc-stick" aria-hidden="true"></div>
       <div class="mc-board" role="status" aria-live="polite"></div>
@@ -969,7 +979,6 @@
         <button type="button" class="mc-hud-btn" data-hud="mapping" title="FASTag Mapping Hub" aria-label="Mapping"><span class="mc-hud-ico">⚡</span><span class="mc-hud-tip">Mapping</span></button>
         <button type="button" class="mc-hud-btn" data-hud="notif" title="Notifications & Activity" aria-label="Alerts"><span class="mc-hud-ico">🔔</span><span class="mc-hud-tip">Alerts</span></button>
       </div>
-      <div class="mc-chhotu" aria-hidden="true"><img src="${ASSET('robot.png')}" alt="" draggable="false"><span class="mc-cb"></span></div>
       <span class="mc-mb" aria-hidden="true"></span>
       <button type="button" class="mc-bot" aria-label="JARVIS robot — kya kya bataya (24h history)" title="🤖 JARVIS — click: what I reported (24h) · drag: move">
         <i class="mc-glow" aria-hidden="true"></i>
@@ -1052,6 +1061,7 @@
     bot.addEventListener('click', (e) => {
       e.stopPropagation();
       if (dragged) { dragged = false; return; }
+      hoHo();
       if (mode === 'show' || busy) { histSoon(); return; } // board running ho tab bhi click → history (sawaal poochhne ke liye)
       if (mode === 'hist') closeHist(); else openHist();
     });
@@ -1075,13 +1085,14 @@
       sync();
     }
     place(dockPos());
+    applyFestival();
     applyOn();
   }
   function applyOn() {
     const hid = cfg.hideDay === istToday(); // 🙈 v3.125.220 — "aaj ke liye chhupao"
     const on = !!cfg.on && allowed() && !hid; // 👑 sirf admin
     root.classList.toggle('mc-on', on && !pipWin); // robot pop-out me ho to site par 🎙 button wapas
-    if (el) el.hidden = !on;
+    if (el) { const was = el.hidden; el.hidden = !on; if (was !== el.hidden) setTimeout(xmasSky, 0); }
     showPeek(!!cfg.on && allowed() && hid && !pipWin);
   }
 
@@ -1109,7 +1120,7 @@
           <select data-mc="every">${EVERY.map(([v, l]) => `<option value="${v}"${(Number(cfg.everySec) || 10) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Idhar-udhar ghoomna <input type="checkbox" data-mc="roam"${cfg.roam !== false ? ' checked' : ''}></label>
         <label>Masti (dance + jokes) <input type="checkbox" data-mc="fun"${cfg.fun !== false ? ' checked' : ''}></label>
-        <label>🤖 Chhotu (chhota dost) <input type="checkbox" data-mc="chhotu"${cfg.chhotu !== false ? ' checked' : ''}></label>
+        ${festival() && festival().id === 'xmas' ? `<label>🎅 Santa Tarun (off = robot Santa) <input type="checkbox" data-mc="santame"${cfg.santaMe !== false ? ' checked' : ''}></label><label>🎙 Santa voice <select data-mc="santavoice">${[['hi', 'Hindi (Indian)'], ['en', 'English (deep)'], ['off', 'Normal robot']].map(([v, l]) => `<option value="${v}"${santaVoice() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label>❄️ Snow and lights on Home <input type="checkbox" data-mc="snow"${cfg.snow !== false ? ' checked' : ''}></label>` : ''}
         <label>🎵 Dhun (jingle) <input type="checkbox" data-mc="jingle"${cfg.jingle !== false ? ' checked' : ''}></label>
         <label>📏 Robot ka size
           <select data-mc="size"><option value="s"${cfg.size === 's' ? ' selected' : ''}>Chhota</option><option value="m"${!cfg.size || cfg.size === 'm' ? ' selected' : ''}>Normal</option><option value="l"${cfg.size === 'l' ? ' selected' : ''}>Bada</option></select></label>
@@ -1154,7 +1165,9 @@
       }
     } catch { /* ignore */ }
   }
-  function boardHtml(it) {
+  function boardHtml(it0) {
+    let it = it0;
+    if (it.head && plain(it.head) === plain(it.title)) it = it.view === 'text' ? { ...it, title: 'JARVIS update' } : { ...it, head: '' }; // title and first line are the same words → once
     return `<div class="mc-bh"><span class="mc-ic">${it.icon}</span><b>${esc(it.title)}</b></div>
       <div class="mc-bb">${rowsHtml(it)}${it.foot ? `<div class="mc-foot">${esc(it.foot)}</div>` : ''}${actsHtml(it)}</div>
       <div class="mc-ctl">
@@ -1265,7 +1278,9 @@
     if (t.dataset.mc === 'updates') { cfg.updates = !!t.checked; if (cfg.updates) cfg.snoozeDay = ''; save(); if (!cfg.updates && skip) skip(); schedule(cfg.updates ? 1500 : undefined); }
     if (t.dataset.mc === 'roam') { cfg.roam = !!t.checked; save(); }
     if (t.dataset.mc === 'fun') { cfg.fun = !!t.checked; save(); }
-    if (t.dataset.mc === 'chhotu') { cfg.chhotu = !!t.checked; save(); if (el) el.classList.toggle('no-chhotu', !cfg.chhotu); }
+    if (t.dataset.mc === 'santame') { cfg.santaMe = !!t.checked; save(); applyFestival(); place(mode === 'dock' ? dockPos() : pos); }
+    if (t.dataset.mc === 'santavoice') { cfg.santaVoice = t.value; cfg.sound = true; save(); if (t.value === 'off') say('नमस्ते, अब मैं अपनी आवाज़ में बोलूँगा।', { force: true }); else santaLaugh(true); }
+    if (t.dataset.mc === 'snow') { cfg.snow = !!t.checked; save(); xmasSky(); }
     if (t.dataset.mc === 'jingle') { cfg.jingle = !!t.checked; save(); }
     if (t.dataset.mc === 'size') { cfg.size = ['s', 'm', 'l'].includes(t.value) ? t.value : 'm'; save(); place(mode === 'dock' ? dockPos() : pos); }
     if (t.dataset.mc === 'tips') { cfg.tips = !!t.checked; save(); }
@@ -1351,12 +1366,72 @@
     });
     return out;
   }
+  // ---------------------------------------------------------------- 🎅 v3.125.1009: Santa's voice (20–26 Dec)
+  //  v3.125.1010: he talks like an Indian person — everyday Hindi in the most natural Hindi voice of the device (a man's voice
+  //  where there is one, otherwise a little lower), with small openers. Menu: Hindi / English (deep old man) / normal voice.
+  const santaVoice = () => { const f = festival(); return f && f.id === 'xmas' ? (['en', 'off'].includes(cfg.santaVoice) ? cfg.santaVoice : 'hi') : 'off'; };
+  const SANTA_EN = [/^grandpa.*united states/i, /^grandpa.*(kingdom|english)/i, /^rocko.*united states/i, /(christopher|guy|roger|davis|steffan).*(natural|online)/i, /google uk english male/i, /microsoft (david|mark|george)/i, /^(daniel|ralph|rishi)\b/i];
+  function santaEn() {
+    let L = []; try { L = (window.speechSynthesis.getVoices() || []).filter((v) => /^en/i.test(v.lang)); } catch { /* ignore */ }
+    for (const re of SANTA_EN) { const v = L.find((x) => re.test(x.name)); if (v) return { voice: v, name: v.name, pitch: /^grandpa/i.test(v.name) ? 0.7 : 0.55, rate: 0.84 }; }
+    return null;
+  }
+  function santaHi() {
+    const L = voiceList(), best = L.filter((x) => x.nat <= 3), v = best.find((x) => x.gender === 'male') || best[0] || L.find((x) => x.gender === 'male') || L[0];
+    return { voice: v ? v.v : null, name: v ? v.name : '', pitch: v && v.gender === 'male' ? 0.92 : 0.72, rate: 0.95 };
+  }
+  // how a person starts a sentence — not on every line, and never on a warning
+  const OPEN = ['अरे सुनो भाई,', 'देखो भाई,', 'अच्छा सुनो,', 'लो जी,', 'हाँ तो,'];
+  let openAt = 0;
+  function desi(text, it) {
+    let t = text;
+    if (it && it.grp === 'data-arrival' && (it.rows || []).length) { // this line comes in English from the server
+      const r = it.rows.filter((x) => /\d/.test(x.val)).slice(0, 3).map((x) => `${x.name} में ${String(x.val).replace(/^[+]/, '')}`);
+      t = r.length ? `नया डेटा आ गया है। ${r.join(', ')} नई एंट्री।` : 'शीट में नया डेटा आ गया है।';
+    }
+    const calm = it && !it.fun && it.mood !== 'alert' && it.mood !== 'sad' && !/^\s*(नमस्ते|अरे|देखो|वाह|लो |अच्छा|हो,)/.test(t);
+    return calm && openAt++ % 2 === 0 ? `${OPEN[(openAt >> 1) % OPEN.length]} ${t}` : t;
+  }
+  const HINGLISH = /\b(hai|hain|ka|ki|ke|ko|kar|karo|karke|kiya|gaya|gayi|aaj|abhi|nahi|bhai|yaar|kya|kyu|kaise|raha|rahe|rahi|aur|sirf|sabse|poori|wala|wale|mera|tera|roz|din|se|mein|par|lo|dekho|batao)\b/gi;
+  function enSpeech(text) {
+    return String(text || '').replace(/▲\s?/g, 'up ').replace(/▼\s?/g, 'down ').replace(/\p{Extended_Pictographic}️?/gu, ' ')
+      .replace(/\bVC\s?(\d+)\s?\+/gi, 'V C $1 plus').replace(/\bVC\s?(\d+)/gi, 'V C $1').replace(/\bTL(s?)\b/g, 'T L$1').replace(/\bGV\b/g, 'G V').replace(/\bFF\b/g, 'First Forward').replace(/\bEIR\b/g, 'E I R').replace(/\bKYC\b/gi, 'K Y C')
+      .replace(/(\d)\s?%/g, '$1 percent').replace(/(\d)\s?\/\s?day\b/gi, '$1 per day').replace(/[~≈]\s?/g, 'about ').replace(/(^|[\s(,])\+(?=\d)/g, '$1plus ').replace(/(^|[\s(,])[−–-](?=\d)/g, '$1minus ').replace(/→/g, ' to ')
+      .replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/[·|•—–]/g, ', ').replace(/\s+([,.!?])/g, '$1').replace(/(,\s*){2,}/g, ', ').replace(/\s+/g, ' ').trim();
+  }
+  /** What Santa reads from a board, in English. '' when the board is written in Hinglish (→ the Hindi line is used). */
+  function santaLine(it) {
+    if (!it || it.view === 'quiz') return '';
+    const head = plain(it.head) === plain(it.title) ? '' : it.head;
+    const txt = [it.title, it.view === 'big' && it.big ? it.big : '', head].filter(Boolean).join('. ');
+    if (!txt || /[\u0900-\u097F]/.test(txt) || (txt.match(HINGLISH) || []).length > 1) return '';
+    const rows = (it.rows || []).slice(0, 2).map((r) => [r.name, r.val].filter(Boolean).join(', ')).filter((x) => !/[\u0900-\u097F]/.test(x));
+    return enSpeech([txt, ...rows].map((x) => String(x).replace(/[.!?\s]+$/, '')).join('. ') + '.');
+  }
+  let hoAt = 0;
+  /** → { parts, plan, ho } for Santa, or null = the usual voice */
+  function santaSpeech(text, it) {
+    const mode = santaVoice(); if (mode === 'off') return null;
+    const en = mode === 'en' ? santaEn() : null, line = en && it ? santaLine(it) : '';
+    // one laugh in front of good news, at most every 5 minutes — always in the voice that speaks after it
+    const ho = !!it && (/^(fest:|greet)/.test(it.key || '') || ((it.mood === 'happy' || it.mood === 'excited') && Date.now() - hoAt > 5 * 60e3));
+    if (ho) hoAt = Date.now();
+    if (line) return { parts: chunks(line), plan: en, ho: ho ? 'Ho, ho, ho!' : '' };
+    return { parts: chunks(toSpeech(mode === 'hi' ? desi(text, it) : text)), plan: santaHi(), ho: ho ? 'हो, हो, हो!' : '' };
+  }
+  /** Click / test: the laugh alone */
+  function santaLaugh(force) {
+    const mode = santaVoice(); if (mode === 'off' || (!cfg.sound && !force) || (talking && !force)) return;
+    const en = mode === 'en' ? santaEn() : null;
+    say('x', { force: true, ready: en ? { parts: ['Merry Christmas!'], plan: en, ho: 'Ho, ho, ho!' } : { parts: ['मैरी क्रिसमस भाई! सब बढ़िया?'], plan: santaHi(), ho: 'हो, हो, हो!' } });
+  }
   function say(text, opts) {
     return new Promise((resolve) => {
       const force = opts && opts.force;
       const act = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
       if ((!cfg.sound && !force) || !text || !act || !('speechSynthesis' in window)) return resolve(false);
-      const parts = chunks(toSpeech(text));
+      const santa = (opts && opts.ready) || santaSpeech(text, opts && opts.it);
+      const parts = santa ? [santa.ho, ...santa.parts].filter(Boolean) : chunks(toSpeech(text));
       if (!parts.length) return resolve(false);
       let left = parts.length, fin = false, poll = 0;
       const my = ++sayGen, t0 = Date.now();
@@ -1364,7 +1439,7 @@
       talking = true; if (el) el.classList.add('talk');
       try {
         window.speechSynthesis.cancel();
-        const plan = voicePlan();
+        const plan = santa ? santa.plan : voicePlan();
         parts.forEach((part, i) => {
           const u = new SpeechSynthesisUtterance(part);
           if (plan.voice) u.voice = plan.voice;
@@ -1374,6 +1449,7 @@
           u.rate = Math.max(0.6, Math.min(1.4, plan.rate * (i === parts.length - 1 && parts.length > 1 ? 0.97 : 1)));
           u.onend = () => { left -= 1; if (left <= 0) done(); };
           u.onerror = () => { left -= 1; if (left <= 0) done(); };
+          if (santa && santa.ho && i === 0) { u.rate = plan.voice && /^hi/i.test(plan.voice.lang) ? 0.78 : 0.62; u.pitch = Math.max(0.5, plan.pitch - 0.12); } // the belly laugh: slower and deeper
           window.speechSynthesis.speak(u);
         });
         poll = setInterval(() => {
@@ -1391,10 +1467,11 @@
   function geo() {
     const w = win(), vw = w.innerWidth, vh = w.innerHeight, mob = vw < 760;
     const SZ = { s: 0.72, m: 1, l: 1.3 }[cfg.size] || 1; // 📏 v3.125.220 — robot chhota / bada (menu se)
-    const W = Math.round((mob ? 62 : 84) * SZ), H = Math.round(W * 1.208);
+    const W = Math.round((mob ? 62 : 84) * SZ);
+    const me = meOn(), H = Math.round(W * (me ? 1.5 : 1.208)), hat = me ? Math.round(W * 0.42) : 0; // Santa Tarun is taller: boots below, hat above
     const BW = Math.min(mob ? 260 : 330, vw - W - 30);
     if (pipWin) return { vw, vh, mob, W, H, BW, minY: 8, maxY: vh - H - 10 };
-    return { vw, vh, mob, W, H, BW, minY: mob ? 64 : 72, maxY: vh - H - (mob ? 84 : 16) };
+    return { vw, vh, mob, W, H, BW, minY: (mob ? 64 : 72) + hat, maxY: vh - H - (mob ? 84 : 16) };
   }
   function dockPos() {
     const g = geo(), d = pipWin ? { r: 12, b: 12 } : cfg.dock || { r: g.mob ? 10 : 16, b: g.mob ? 84 : 14 };
@@ -1417,16 +1494,35 @@
     }
     return pts.map((p) => clampP(g, p));
   }
-  async function fly(pts, ms, opts) {
-    const o = opts || {};
+  // v3.125.1007 — one soft curve through the points, equal steps along it (before: straight lines with sharp corners)
+  function curve(pts, n) {
+    const P = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))], fine = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2);
+      for (let s = 0; s < 24; s++) {
+        const t = s / 24, f = (k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
+        fine.push([f(0), f(1)]);
+      }
+    }
+    fine.push(P(pts.length - 1));
+    const len = [0]; for (let i = 1; i < fine.length; i++) len.push(len[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]));
+    const all = len[len.length - 1], out = []; let j = 0;
+    for (let q = 0; q <= n; q++) {
+      const want = all * q / n; while (j < len.length - 2 && len[j + 1] < want) j++;
+      const u = Math.min(1, Math.max(0, (want - len[j]) / ((len[j + 1] - len[j]) || 1)));
+      out.push([fine[j][0] + (fine[j + 1][0] - fine[j][0]) * u, fine[j][1] + (fine[j + 1][1] - fine[j][1]) * u]);
+    }
+    return out;
+  }
+  async function fly(pts, ms) {
     const last = pts[pts.length - 1];
     if (aborted) return;
     if (!el.animate || reduced() || !ms) { place(last); return; }
     const dx = last[0] - pts[0][0];
     el.style.setProperty('--lean', `${Math.max(-14, Math.min(14, dx / 40))}deg`);
     el.classList.add('moving');
-    const frames = pts.map((p, i) => ({ transform: tf(p, o.spin ? ` rotate(${Math.round((-360 * i) / (pts.length - 1))}deg)` : ''), offset: i / (pts.length - 1) }));
-    const a = el.animate(frames, { duration: ms, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' });
+    const frames = curve(pts, 48).map((p) => ({ transform: `translate3d(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px, 0)` }));
+    const a = el.animate(frames, { duration: ms, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     await Promise.race([new Promise((r) => { a.onfinish = r; a.oncancel = r; }), wait(ms + 400)]); // chhupe tab me animation ruk jaati hai — timeout
     if (aborted) { el.classList.remove('moving'); return; } // masti beech me roki gayi (tab wapas aaya) — purani jagah par mat rakho
     place(last);
@@ -1479,7 +1575,7 @@
   function confetti(kind) {
     const fx = el.querySelector('.mc-fx'); if (!fx || reduced()) return;
     const set = kind === 'clap' ? ['👏', '👏', '🎉', '🏆', '⭐'] : kind === 'laugh' ? ['😂', '🤣', 'ha', 'HA', '😆'] : kind === 'sad' ? ['💧'] : kind === 'sleepy' ? ['💤', 'z', 'Z'] : kind === 'alert' ? ['❗', '⚠️'] : kind === 'curious' ? ['❔', '👀'] : ['🎉', '✨', '⭐', '🎊', '💥'];
-    const n = kind === 'happy' || kind === 'excited' ? 14 : kind === 'clap' ? 20 : kind === 'laugh' ? 8 : 3;
+    const n = kind === 'happy' || kind === 'excited' ? 7 : kind === 'clap' ? 12 : kind === 'laugh' ? 5 : 2;
     for (let i = 0; i < n; i++) {
       const s = document.createElement('i');
       s.textContent = pick(set);
@@ -1574,6 +1670,7 @@
   async function show(it, rs) {
     if (convo && !rs && it && !it.convoOk) return; // baat-cheet chal rahi hai: beech me koi update nahi
     if (busy || !it) return '';
+    const sc = santaCls(it); if (sc) it = { ...it, cls: sc };
     busy = true; current = it; build(); closeHist();
     mode = 'show';
     const g = geo();
@@ -1615,8 +1712,8 @@
       goLeft = side === 'right';
     }
     const rest = still ? [pos[0], pos[1]] : spot ? spot.rest : pipWin ? dockPos() : rs && rs.fx != null ? [Math.max(6, Math.min(g.vw - g.W - 6, rs.fx * g.vw)), Math.max(g.minY, Math.min(g.maxY, rs.fy * g.vh))] : [goLeft ? 12 : g.vw - g.W - 12, Math.round(rnd(Math.min(yLo, g.maxY), g.maxY))];
-    const style = pick(['arc', 'zigzag', 'loop', 'up', 'hop']);
-    if (rs || still) place(rest); else await fly(path(pos, rest, style), (it.fast || it.fun ? 1700 : 2400) + (style === 'loop' ? 900 : 300), { spin: style === 'loop' ? false : Math.random() < 0.25 });
+    const style = pick(['arc', 'arc', 'up']);
+    if (rs || still) place(rest); else await fly(path(pos, rest, style), it.fast || it.fun ? 2000 : 2700);
     layoutBoard(g, pipWin ? 'pip' : goLeft ? 'right' : 'left');
     if (rs) { el.dataset.mood = it.mood || 'happy'; el.classList.add('rest'); } else dance(it.mood);
     if (!rs) { clearTimeout(extSayT); pendSay = null; stopSpeech(); } // purani / extension wali awaaz band — ab sirf isi board ki (resume me awaaz chhedna nahi)
@@ -1624,7 +1721,7 @@
     if (it.cls) el.classList.add(it.cls);
     if (rs) board.classList.add('instant'); // resume: board turant (animation ke bina)
     board.classList.add('in');
-    if (!rs && (it.head || it.title)) showBubble(`${it.icon || '✨'} ${it.head || it.title}`, 4500);
+    hideBubble(); // v3.125.1007: the board already says it — the bubble above the head repeated the same line
     if (!rs) {
       try { if (it.onShow) it.onShow(); } catch { /* ignore */ }
       if (/^srv:/.test(it.key || '')) { cfg.srvIdx = (Number(cfg.srvIdx) || 0) + 1; save(); }
@@ -1653,9 +1750,8 @@
     if (it.party || (it.fx === 'clap' && /mile|rec|srec|record|champ/.test(it.key || ''))) bigParty(it.key);
     const jk = /record|mile|badges|rec:|clap|champ/.test(it.key || '') || it.fx === 'clap' ? 'record' : /anom|late|stzero|nostock/.test(it.key || '') ? 'alert' : it.mood === 'excited' || it.mood === 'happy' ? 'win' : '';
     const jingled = jk ? jingle(jk) : 0;
-    tw().setTimeout(() => { if (current === it) chotuSay(pick(CH_REACT[it.mood] || CH_REACT.info)); }, 700);
     // board dikhte hi typing + bolna saath-saath (dhun bajı ho to uske khatam hone ke baad)
-    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say) : false))]).then(async () => {
+    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say, { it }) : false))]).then(async () => {
       if (it.view !== 'quiz') return;
       board.classList.add('quiz-run'); await wait(5000); // ⏳ sochne ka time
       board.classList.add('reveal'); dance('happy'); await say(it.sayAns);
@@ -1670,7 +1766,7 @@
     el.dataset.mood = 'fly';
     el.classList.remove('rest');
     await wait(250);
-    await fly(path(pos, dockPos(), pick(['arc', 'hop'])), 1700);
+    await fly(path(pos, dockPos(), 'arc'), 2000);
     el.dataset.mood = ''; current = null; busy = false; hover = false; mode = 'dock';
     if (reason !== 'next' && !it.fun) dot(true); // history me naya hai
     return reason;
@@ -1688,6 +1784,7 @@
     tag_request_bulk_status: '🏷 Tag requests bulk status', tag_request_created: '🏷 New tag request', tag_request_deleted: '🗑 Tag request delete',
     tag_request_recovered: '♻️ Tag request restored', tag_request_updated: '🏷 Tag request update', tag_sheet_config: '📄 Tag sheet config', tag_sheet_push: '📤 Tag sheet push'
   };
+  const AUD_TWIN = /^tag_request_(created|public_created|from_copy)$/; // these also come as a 🔔 notification → the robot told every request twice
   const emo = (s) => { const m = String(s || '').match(/^\s*(\p{Extended_Pictographic}️?)/u); return m ? m[1] : ''; };
   const noEmo = (s) => String(s || '').replace(/^\s*\p{Extended_Pictographic}️?\s*/u, '');
   const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -1748,7 +1845,8 @@
     });
     const total = m.rows.reduce((a, r) => a + Math.max(0, Number(r.delta) || 0), 0);
     return {
-      id: `n:${x.id}`, key: `notif:${x.id}`, grp: 'data-arrival', mood: 'excited', icon: '📥',
+      id: `n:${x.id}`, key: `notif:${x.id}`, grp: 'data-arrival', mood: 'excited', icon: '📥', acts: [], // sheet names are not agents → no 👤 button repeating the row
+     
       title: 'New data arrived', head: total ? `${f(total)} new rows/tags across ${m.rows.length} sheet${m.rows.length > 1 ? 's' : ''}` : 'Sheets were updated',
       view: 'list', rows, foot: `🔔 ${tm(x.createdAt)}`,
       say: clip(String(m.voice || `${noEmo(x.title)}.`), 220), q: link && link[0] === '#' ? link : '@notif', fast: true
@@ -1839,7 +1937,7 @@
     try {
       const r = await api('/api/audit');
       const last = Date.parse(cfg.lastAudit || '') || 0;
-      const fresh = (r && r.entries || []).filter((x) => { const t = Date.parse(x.at) || 0; return t > last && (last || t > cutoff); })
+      const fresh = (r && r.entries || []).filter((x) => { const t = Date.parse(x.at) || 0; return !AUD_TWIN.test(x.action || '') && t > last && (last || t > cutoff); })
         .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
       const top = (r && r.entries || []).reduce((m, x) => Math.max(m, Date.parse(x.at) || 0), last);
       if (top) cfg.lastAudit = new Date(top).toISOString();
@@ -2704,40 +2802,94 @@
   }
   function applyFestival() {
     const f = festival(); if (!el) return;
+    const xmas = !!f && f.id === 'xmas';
     el.dataset.fest = f ? f.id : '';
-    const h = el.querySelector('.mc-hat'); if (h) h.textContent = f ? f.hat : '';
+    const h = el.querySelector('.mc-hat'); if (h) h.textContent = f && !xmas ? f.hat : '';
+    dressSanta(xmas); xmasSky();
   }
-  BUILDERS.push(function festGreet() {
-    const f = festival(); if (!f || cfg.festDay === istToday()) return null;
-    return { onShow: () => { cfg.festDay = istToday(); save(); }, key: `fest:${istToday()}`, fun: true, cls: 'mc-disco', fx: 'clap', mood: 'excited', icon: f.hat, title: f.title, head: `Poori ApnaPayment team ko ${f.title.replace(/^Happy |!$/g, '')} ki shubhkamnayein ${f.hat}`, view: 'text', stay: 7000, say: f.say };
-  });
-
-  // ---------------------------------------------------------------- 🤖🤖 v3.125.149: Chhotu (chhota dost) + 🎵 jingle
-  const CH_REACT = {
-    happy: ['Wah! 🎉', 'Kya baat!', 'Shabaash! 👏', 'That was fun!'], excited: ['Yeee! 🥳', 'Record!! 🔥', 'Party! 🎊'], laugh: ['Hahaha 😂', 'Hi hi hi 🤭'],
-    sad: ['Oho 😟', 'This is not right…', 'Let us fix it 💪'], alert: ['Hurry up! ⚡', 'Dhyaan do! ⚠️', 'Arre baap re 😱'], sleepy: ['Zzz… 😴', 'Uth jao bhai!'],
-    curious: ['Hmm 🤔', 'What is the situation?'], info: ['Achha! 📊', 'Note kar liya ✍️']
+  // ---------------------------------------------------------------- 🎅 v3.125.1007: Santa JARVIS (20–26 Dec)
+  //  The suit is drawn over the same robot parts, so the hands, eyes and mouth keep working. Off on 27 Dec by itself.
+  const SX = {
+    DEFS: '<defs><linearGradient id="mcx-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0403c"/><stop offset=".55" stop-color="#d41f24"/><stop offset="1" stop-color="#9c1016"/></linearGradient><linearGradient id="mcx-fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe4ee"/></linearGradient><linearGradient id="mcx-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d99411"/></linearGradient><linearGradient id="mcx-sack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9854d"/><stop offset="1" stop-color="#7a4f24"/></linearGradient></defs>',
+    HAT: '<g class="hat"><path d="M27 20 C32 -18 62 -46 98 -44 C136 -42 160 -20 168 12 C170 22 160 24 156 15 C151 2 142 -7 130 -8 C138 0 141 10 142 20 Z" fill="url(#mcx-red)"/><path d="M130 -8 C120 -9 110 -14 104 -22" fill="none" stroke="#8d0f15" stroke-width="3" stroke-linecap="round" opacity=".55"/><path d="M48 2 C56 -16 74 -29 94 -31" fill="none" stroke="#ff9a90" stroke-width="5" stroke-linecap="round" opacity=".6"/><circle cx="163" cy="24" r="12.5" fill="url(#mcx-fur)" stroke="#c9d5e2" stroke-width="1.2"/><path d="M20 28 C10 24 12 10 23 11 C25 2 38 0 42 6 C48 -3 60 -4 65 2 C72 -6 88 -7 95 0 C102 -6 115 -5 119 3 C126 -2 138 1 140 10 C152 8 157 22 147 28 C140 34 131 30 126 25 C118 31 107 29 103 23 C96 29 80 29 74 22 C68 29 55 30 50 24 C43 32 28 34 20 28 Z" fill="url(#mcx-fur)" stroke="#c9d5e2" stroke-width="1.2"/></g>',
+    BEARD: '<g class="beard"><path d="M22 66 C24 100 46 134 84 136 C122 134 144 100 146 66 C140 76 130 84 118 85 C108 86 98 84 84 84 C70 84 60 86 50 85 C38 84 28 76 22 66 Z" fill="url(#mcx-fur)" stroke="#c9d5e2" stroke-width="1.2"/><path d="M46 94 C50 108 58 118 66 123 M68 94 C70 110 76 120 82 127 M100 94 C98 110 92 120 87 127 M122 94 C118 108 110 118 102 123" fill="none" stroke="#c4d0de" stroke-width="2.4" stroke-linecap="round"/><path d="M84 87 C74 80 60 84 50 95 C62 99 76 98 84 90 C92 98 106 99 118 95 C108 84 94 80 84 87 Z" fill="#fff" stroke="#c9d5e2" stroke-width="1.2"/></g>',
+    COAT: '<g class="coat"><path d="M52 101 C26 103 12 122 2 146 L32 158 C36 142 42 134 60 128 Z M116 101 C142 103 156 122 166 146 L136 158 C132 142 126 134 108 128 Z" fill="url(#mcx-red)"/><path d="M33 103 C29 128 27 160 32 184 Q84 200 136 184 C141 160 139 128 135 103 Q84 118 33 103 Z" fill="url(#mcx-red)"/><path d="M84 108 V194" stroke="#fff" stroke-width="13"/><path d="M84 108 V194" stroke="#e3ebf3" stroke-width="1.5" transform="translate(6.5 0)"/><path d="M31 183 Q84 203 137 183" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M29 156 Q84 170 139 156 L139 169 Q84 184 29 169 Z" fill="#1c1f26"/><rect x="71" y="156" width="26" height="21" rx="4" fill="none" stroke="url(#mcx-gold)" stroke-width="5"/></g>',
+    SLEEVE: '<g><path d="M4 2 C-1 14 -1 24 3 32 L30 32 C34 24 34 14 29 2 C22 -3 11 -3 4 2 Z" fill="url(#mcx-red)"/><rect x="-1" y="28" width="35" height="10" rx="5" fill="url(#mcx-fur)" stroke="#cdd9e5" stroke-width=".8"/></g>',
+    SACK: '<g class="sack"><path d="M128 118 C120 92 156 78 178 92 C206 108 214 160 200 190 C188 204 138 204 126 190 C116 166 120 138 128 118 Z" fill="url(#mcx-sack)"/><path d="M136 100 Q156 112 180 98" stroke="#e8c27f" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="142" y="62" width="24" height="26" rx="3" fill="#1d8f4e"/><path d="M154 62 V88 M142 74 H166" stroke="#ffd766" stroke-width="4"/><path d="M154 62 C146 50 138 58 154 62 C170 58 162 50 154 62" fill="none" stroke="#ffd766" stroke-width="3.5"/><rect x="164" y="74" width="21" height="22" rx="3" fill="#2563eb" transform="rotate(14 174 85)"/><path d="M174 73 V97 M163 85 H186" stroke="#fff" stroke-width="3.5" transform="rotate(14 174 85)"/></g>',
+    SLED: '<path d="M20 176 H214 C240 176 250 160 246 146" fill="none" stroke="url(#mcx-gold)" stroke-width="9" stroke-linecap="round"/><path d="M60 176 V150 M170 176 V150" stroke="url(#mcx-gold)" stroke-width="7"/><path d="M10 74 C16 120 26 152 60 154 H176 C212 154 226 126 222 96 C206 116 190 118 170 112 C132 102 80 112 58 92 C44 80 34 60 10 74 Z" fill="url(#mcx-red)"/><path d="M10 74 C34 60 44 80 58 92 C80 112 132 102 170 112 C190 118 206 116 222 96" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>',
+    GIFT: '<rect x="0" y="22" width="92" height="66" rx="5" fill="#1d8f4e"/><rect x="40" y="22" width="13" height="66" fill="#ffd766"/><g class="lid"><rect x="-6" y="4" width="104" height="22" rx="4" fill="#23a85c"/><rect x="40" y="4" width="13" height="22" fill="#ffd766"/><path d="M46 4 C24 -26 4 -4 46 4 C88 -4 68 -26 46 4" fill="none" stroke="#ffd766" stroke-width="7"/></g>'
   };
-  const CH_TALK = [
-    ['Buddy, how many tags today?', 'Hey boss, check the dashboard! 😜'], ['Stock check kiya?', 'Yes, some are about to run out ⛽'],
-    ['Chai piyega?', 'I only drink battery 🔋'], ['Aaj record tootega kya?', 'Pakka! 🚀'], ['Who will sell VC20?', 'Main bech dunga, tag do! 🚐'],
-    ['Inactive agents ko jagao', 'Alarm laga diya ⏰'], ['Boss aa gaye!', 'Seedha khade ho jao! 😎']
-  ];
-  function chotuSay(t, ms) {
-    if (!el || cfg.chhotu === false) return;
-    const b = el.querySelector('.mc-cb'); if (!b) return;
-    b.textContent = t; b.classList.add('on'); el.classList.add('ch-talk');
-    clearTimeout(chotuSay.t); chotuSay.t = setTimeout(() => { b.classList.remove('on'); el.classList.remove('ch-talk'); }, ms || 2600);
+  // v3.125.1008 — Santa Tarun: a drawn cartoon face (no photo in the site), so the eyes and lips can move.
+  const ME = {
+    BACK: '<defs><linearGradient id="mcm-sk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b97c57"/><stop offset=".22" stop-color="#dca27b"/><stop offset=".6" stop-color="#e2ab86"/><stop offset="1" stop-color="#bd8059"/></linearGradient><linearGradient id="mcm-sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a2f1a" stop-opacity=".55"/><stop offset="1" stop-color="#5a2f1a" stop-opacity="0"/></linearGradient><linearGradient id="mcm-fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a2210"/><stop offset=".45" stop-color="#7c3a17"/><stop offset=".7" stop-color="#b9652a"/><stop offset="1" stop-color="#6e3214"/></linearGradient></defs><path d="M806 452 C828 446 842 470 836 505 C831 545 818 580 802 592 Z" fill="#c98c66"/><path d="M812 474 C824 474 827 496 820 522" fill="none" stroke="#99603f" stroke-width="5" stroke-linecap="round"/><path d="M456 320 L812 320 C816 420 814 520 804 600 C790 700 700 770 624 770 C548 770 470 700 455 600 C447 520 450 420 456 320 Z" fill="url(#mcm-sk)"/><path d="M452 320 H474 C462 370 462 410 459 452 L451 470 Z M816 320 H792 C806 370 806 410 808 452 L815 470 Z" fill="#17140f"/><path d="M456 340 H812 V430 H456 Z" fill="url(#mcm-sh)"/><g class="me-brow"><path d="M472 424 C490 392 540 386 586 406 C582 418 578 422 570 421 C536 412 502 414 474 420 Z" fill="#1d1713"/><path d="M784 424 C766 392 712 386 650 406 C654 418 658 422 668 421 C706 412 752 414 782 420 Z" fill="#1d1713"/></g><g class="me-eye"><path d="M488 463 C504 438 552 436 578 466 C556 482 510 482 488 463 Z" fill="#fbf7f2"/><g class="me-pup"><circle cx="534" cy="460" r="15.5" fill="#3a2213"/><circle cx="534" cy="460" r="7.5" fill="#0d0805"/><circle cx="540" cy="453" r="4.6" fill="#fff"/></g><path d="M484 465 C502 435 554 433 581 467" fill="none" stroke="#1a100b" stroke-width="7" stroke-linecap="round"/></g><g class="me-eye"><path d="M664 466 C690 436 738 438 756 463 C734 482 686 482 664 466 Z" fill="#fbf7f2"/><g class="me-pup"><circle cx="710" cy="460" r="15.5" fill="#3a2213"/><circle cx="710" cy="460" r="7.5" fill="#0d0805"/><circle cx="716" cy="453" r="4.6" fill="#fff"/></g><path d="M661 467 C688 433 740 435 760 465" fill="none" stroke="#1a100b" stroke-width="7" stroke-linecap="round"/></g><path d="M498 494 C520 504 552 503 572 492 M674 492 C694 503 726 504 748 494" fill="none" stroke="#a96d49" stroke-width="4" stroke-linecap="round" opacity=".7"/><path d="M606 430 C600 480 590 512 573 532 C566 552 586 562 600 558 C610 566 630 566 640 558 C654 562 672 552 665 532 C650 512 640 480 634 430 Z" fill="#e9b692"/><path d="M573 530 C565 550 584 563 600 558 M665 530 C673 550 654 563 640 558" fill="none" stroke="#9d6040" stroke-width="5" stroke-linecap="round"/><ellipse cx="619" cy="524" rx="15" ry="19" fill="#f6d0b2" opacity=".75"/><ellipse cx="596" cy="553" rx="9" ry="4.500" fill="#6e3a22"/><ellipse cx="643" cy="553" rx="9" ry="4.500" fill="#6e3a22"/><path d="M458 412 C500 402 556 402 590 412 C602 420 598 470 584 500 C574 528 556 532 526 532 C486 530 464 516 458 476 C454 452 452 424 458 412 Z M646 412 C682 402 740 402 784 412 C790 424 788 452 784 476 C776 518 752 534 712 534 C684 534 666 528 656 500 C642 470 636 420 646 412 Z" fill="#dff0ff" fill-opacity=".13" stroke="url(#mcm-fr)" stroke-width="9" stroke-linejoin="round"/><path d="M586 409 H650 M594 434 C606 428 630 428 642 434" fill="none" stroke="url(#mcm-fr)" stroke-width="9" stroke-linecap="round"/><path d="M458 436 L434 440 M786 436 L812 446" stroke="#b5642a" stroke-width="11" stroke-linecap="round"/><path d="M474 500 L508 424 M492 512 L520 452 M752 424 L722 494" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".28"/>',
+    MOUTH: '<g class="me-shut"><path d="M556 618 C580 606 604 602 616 608 C628 602 652 606 676 618 C654 646 578 646 556 618 Z" fill="#ad6a5c"/><path d="M550 612 C580 630 652 630 682 612" fill="none" stroke="#7c3630" stroke-width="5" stroke-linecap="round"/><path d="M596 634 C608 638 624 638 636 634" fill="none" stroke="#cf9080" stroke-width="4" stroke-linecap="round"/></g><g class="me-open"><path d="M552 610 C580 600 652 600 680 610 C676 662 646 680 616 680 C586 680 556 662 552 610 Z" fill="#5a1714" stroke="#ad6a5c" stroke-width="8" stroke-linejoin="round"/><path d="M564 612 C590 606 642 606 668 612 C664 626 640 629 616 629 C592 629 568 626 564 612 Z" fill="#fff"/><path d="M584 662 C598 646 634 646 648 662 C638 673 594 673 584 662 Z" fill="#d96a63"/></g>',
+    COAT: '<g class="coat"><path d="M50 104 C34 106 22 118 12 136 L34 152 L60 140 Z M118 104 C134 106 146 118 156 136 L134 152 L108 140 Z" fill="url(#mcx-red)"/><circle cx="25" cy="141" r="15" fill="#d41f24"/><circle cx="143" cy="141" r="15" fill="#c01c22"/><path d="M33 103 C29 128 27 160 32 184 Q84 200 136 184 C141 160 139 128 135 103 Q84 118 33 103 Z" fill="url(#mcx-red)"/><path d="M84 108 V194" stroke="#fff" stroke-width="13"/><path d="M84 108 V194" stroke="#e3ebf3" stroke-width="1.5" transform="translate(6.5 0)"/><path d="M31 183 Q84 203 137 183" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M29 156 Q84 170 139 156 L139 169 Q84 184 29 169 Z" fill="#1c1f26"/><path d="M71 158 H97 V176 H71 Z" fill="#1c1f26"/><rect x="71" y="156" width="26" height="21" rx="4" fill="none" stroke="url(#mcx-gold)" stroke-width="5"/></g>',
+    BOOT: '<path d="M46 188 H80 V222 H46 Z M88 188 H122 V222 H88 Z" fill="#b01a20"/><path d="M42 214 H82 V240 C82 248 78 250 70 250 H36 C26 250 26 238 36 234 L42 230 Z M86 214 H126 V230 L132 234 C142 238 142 250 132 250 H98 C90 250 86 248 86 240 Z" fill="#1c1f26"/><rect x="38" y="208" width="47" height="11" rx="5.5" fill="#f3f7fb"/><rect x="83" y="208" width="47" height="11" rx="5.5" fill="#f3f7fb"/>'
+  };
+  const isXmas = () => !!el && el.dataset.fest === 'xmas';
+  const meOn = () => { const f = festival(); return !!f && f.id === 'xmas' && cfg.santaMe !== false; };
+  function dressSanta(on) {
+    if (!el || !bot) return;
+    el.dataset.look = on && cfg.santaMe !== false ? 'tarun' : '';
+    if (!!el.querySelector('.mc-sx') === on) return;
+    if (!on) { el.querySelectorAll('.mc-sx').forEach((x) => x.remove()); return; }
+    const add = (where, pos, cls, box, art) => where.insertAdjacentHTML(pos, `<svg class="mc-sx ${cls}" viewBox="${box}" aria-hidden="true">${art}</svg>`);
+    const body = el.querySelector('.mc-body');
+    add(body, 'beforebegin', 'sx-sack', '0 0 168 203', SX.DEFS + SX.SACK);
+    add(body, 'afterend', 'sx-coat', '0 0 168 203', SX.COAT);
+    el.querySelectorAll('.mc-arm').forEach((a) => add(a, 'beforeend', 'sx-sleeve', '0 0 33 49', SX.SLEEVE));
+    add(el.querySelector('.mc-head'), 'afterend', 'sx-beard', '0 0 168 100', SX.BEARD);
+    add(el.querySelector('.mc-headwrap'), 'beforeend', 'sx-hat', '0 0 168 100', SX.HAT);
+    // Santa Tarun: photo-size drawing (300…980 × 20…1080) scaled into the robot's own box
+    const pic = (f) => `<image href="${ASSET(f)}" x="300" y="20" width="680" height="1060"/>`;
+    add(el.querySelector('.mc-headwrap'), 'beforeend', 'me-head', '0 0 168 100', `<g transform="translate(-78.5 -99.2) scale(.26)">${ME.BACK}${pic('santa-beard.webp')}${ME.MOUTH}${pic('santa-top.webp')}</g>`);
+    add(body, 'afterend', 'me-coat', '0 0 168 203', ME.COAT);
+    add(body, 'beforebegin', 'me-boot', '0 0 168 203', ME.BOOT);
+    add(bot, 'beforeend', 'sx-sled', '0 0 168 203', `<g transform="translate(-52 62) scale(1.12)">${SX.SLED}</g>`);
+    add(bot, 'beforeend', 'sx-gift', '0 0 168 203', `<g transform="translate(47 128) scale(.8)">${SX.GIFT}</g>`);
   }
+  function hoHo() { // click → laugh
+    if (!isXmas()) return;
+    santaLaugh();
+    el.classList.add('mc-ho'); mbSay('Ho ho ho! 🎅', 1800);
+    clearTimeout(hoHo.t); hoHo.t = setTimeout(() => el.classList.remove('mc-ho'), 1800);
+  }
+  // new data → a gift opens · dispatch → the sleigh
+  const santaCls = (it) => (!isXmas() || !it || it.cls ? '' : it.grp === 'data-arrival' ? 'mc-gift' : /dispatch/i.test(`${it.key || ''} ${it.title || ''}`) ? 'mc-sleigh' : '');
+  // ❄️ snow on Home (20–26 Dec) and 💡 lights under the top bar (24–26 Dec); only while the robot is on
+  let sky = null;
+  function xmasSky() {
+    const f = festival(), day = istNow().getUTCDate();
+    const on = !!f && f.id === 'xmas' && cfg.snow !== false && !!el && !el.hidden && allowed() && /^(#\/?(home)?([?].*)?)?$/.test(location.hash || '');
+    if (!on) { if (sky) { sky.remove(); sky = null; } return; }
+    if (sky && sky.isConnected && sky.dataset.day === String(day)) return;
+    if (sky) sky.remove();
+    sky = document.createElement('div'); sky.className = 'mc-sky'; sky.dataset.day = day; sky.setAttribute('aria-hidden', 'true');
+    let h = '';
+    for (let i = 0, n = window.innerWidth < 760 ? 12 : 24; i < n; i++) {
+      const s = rnd(5, 11), t = rnd(11, 20);
+      h += `<i class="fl" style="left:${rnd(0, 99).toFixed(1)}%;width:${s.toFixed(1)}px;height:${s.toFixed(1)}px;--dx:${Math.round(rnd(-50, 50))}px;animation-duration:${t.toFixed(1)}s;animation-delay:-${rnd(0, t).toFixed(1)}s"></i>`;
+    }
+    if (day >= 24) {
+      const bar = document.querySelector('.topbar'), top = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
+      let w = '', b = '';
+      for (let x = 0; x < window.innerWidth; x += 56) { w += ` Q${x + 28} 20 ${x + 56} 3`; b += `<ellipse style="animation-delay:-${(x / 56 % 4) * 0.6}s" cx="${x + 28}" cy="18" rx="4.5" ry="6.5" fill="${['#dc2626', '#16a34a', '#f59e0b', '#2563eb'][x / 56 % 4]}"/>`; }
+      h += `<svg class="gl" style="top:${top}px" width="100%" height="28"><path d="M0 3${w}" fill="none" stroke="#14532d" stroke-width="2"/>${b}</svg>`;
+    }
+    sky.innerHTML = h; document.body.appendChild(sky);
+  }
+  window.addEventListener('hashchange', xmasSky);
+  const festGreet = () => {
+    const f = festival(); if (!f || cfg.festDay === istToday() || load().festDay === istToday()) return null;
+    return { onShow: () => { cfg.festDay = istToday(); save(); }, key: `fest:${istToday()}`, fun: true, cls: f.id === 'xmas' ? 'greet' : 'mc-disco', fx: 'clap', mood: 'excited', icon: f.hat, title: f.title, head: f.id === 'xmas' ? 'Santa JARVIS is here with today\'s FASTag updates' : `Poori ApnaPayment team ko ${f.title.replace(/^Happy |!$/g, '')} ki shubhkamnayein ${f.hat}`, view: 'text', stay: 7000, say: f.say };
+  };
+  BUILDERS.push(festGreet);
+
+  // ---------------------------------------------------------------- 💬 short speech bubble + 🎵 jingle
   function mbSay(t, ms) {
     const b = el && el.querySelector('.mc-mb'); if (!b) return;
     b.textContent = t; b.classList.add('on');
     clearTimeout(mbSay.t); mbSay.t = setTimeout(() => b.classList.remove('on'), ms || 2600);
-  }
-  async function chChat() {
-    if (!el || cfg.chhotu === false || busy || mode !== 'dock' || document.hidden) return;
-    const [a, b] = pick(CH_TALK);
-    mbSay(a, 2600); await wait(2400); chotuSay(b, 3000);
   }
   // 🎵 chhoti dhun (WebAudio) — sound ON ho tab
   let actx = null;
@@ -2885,13 +3037,14 @@
     const [icon, title, head, hi] = JOKES[i];
     return { key: `joke:${i}`, mood: 'laugh', icon, title, head, view: 'text', fun: true, stay: 7000, say: hi };
   }
+  const XDANCE = ['wave', 'sleigh', 'disco', 'ho', 'peek'];
   const DANCE = ['disco', 'moonwalk', 'spinjump', 'peek', 'nap', 'robot', 'wave'];
   // ⚡ tab wapas aane par masti turant rukti hai (robot ko wahi jagah chahiye) — abortFun()
   let aborted = false, abortR = null;
   function abortFun() { if (mode !== 'fun') return; aborted = true; try { if (abortR) abortR(); } catch { /* ignore */ } try { el.getAnimations().forEach((x) => x.cancel()); } catch { /* ignore */ } }
   async function funAct() {
     const g = geo();
-    const a = DANCE[(Number(cfg.dn) || 0) % DANCE.length]; cfg.dn = (Number(cfg.dn) || 0) + 1; save();
+    const LIST = isXmas() ? XDANCE : DANCE, a = LIST[(Number(cfg.dn) || 0) % LIST.length]; cfg.dn = (Number(cfg.dn) || 0) + 1; save();
     busy = true; mode = 'fun'; aborted = false;
     const abortP = new Promise((r) => { abortR = r; });
     const RC = (pr) => (aborted ? Promise.resolve() : Promise.race([pr, abortP]));
@@ -2905,6 +3058,14 @@
         await go([left ? g.vw - g.W - 20 : 20, y], 'hop', 1600);
         el.classList.add('rest', 'mc-moon'); el.dataset.mood = 'happy';
         await RC(fly([pos, [left ? g.vw * 0.35 : g.vw * 0.6, y]], 3800)); el.classList.remove('mc-moon');
+      } else if (a === 'sleigh') { // 🛷 across the screen and back to the corner
+        const left = pos[0] > g.vw / 2, y = Math.max(g.minY + 40, g.vh * 0.45);
+        el.classList.add('mc-sleigh'); el.classList.toggle('to-left', left);
+        await RC(fly(path(pos, [left ? 30 : g.vw - g.W - 30, y], 'arc'), 4200));
+        el.classList.toggle('to-left', !left);
+        await RC(fly(path(pos, dockPos(), 'arc'), 4200));
+      } else if (a === 'ho') {
+        santaLaugh(); mbSay('Ho ho ho! 🎅', 2400); await act('mc-ho', 2600, 'laugh');
       } else if (a === 'spinjump') { await go([rnd(g.vw * 0.2, g.vw * 0.8), rnd(g.minY + 80, g.maxY)], 'zigzag', 2400); await act('mc-spin', 2600, 'excited'); }
       else if (a === 'peek') {
         const right = Math.random() < 0.5, y = rnd(g.minY + 60, g.maxY);
@@ -2913,8 +3074,8 @@
       } else if (a === 'nap') { await act('mc-nap', 4200, 'sleepy'); el.dataset.mood = 'alert'; confetti('alert'); await act('mc-startle', 900, 'alert'); }
       else if (a === 'robot') { await go([rnd(g.vw * 0.3, g.vw * 0.7), rnd(g.minY + 80, g.maxY)], 'up', 2600); await act('mc-robot', 4000, 'happy'); }
       else { await act('mc-wave', 2600, 'happy'); }
-      if (a !== 'nap' && a !== 'wave') await home();
-    } finally { el.classList.remove('rest', 'mc-disco', 'mc-spin', 'mc-wave', 'mc-robot', 'mc-nap', 'mc-moon', 'mc-startle', 'mc-peek-r', 'mc-peek-l'); el.dataset.mood = ''; aborted = false; busy = false; mode = 'dock'; }
+      if (!/^(nap|wave|ho|sleigh)$/.test(a)) await home();
+    } finally { el.classList.remove('rest', 'mc-disco', 'mc-spin', 'mc-wave', 'mc-robot', 'mc-nap', 'mc-moon', 'mc-startle', 'mc-peek-r', 'mc-peek-l', 'mc-sleigh', 'to-left', 'mc-ho'); el.dataset.mood = ''; aborted = false; busy = false; mode = 'dock'; }
   }
 
   // ---------------------------------------------------------------- scheduler
@@ -2942,8 +3103,8 @@
   const lastSaidAt = (it) => { const sig = sigOf(it); let t = 0; for (const h of histLoad()) if (h.sig === sig && h.at > t) t = h.at; return t; };
   function nextItem(force) {
     if (!force && !updatesOn()) { prio.length = 0; return null; }   // updates OFF → robot kuch announce nahi karta (sirf masti / jokes)
-    if (prio.length) return prio.shift();
-    const list = insights(), n = list.length; if (!n) return null;
+    while (prio.length) { const p = prio.shift(); if (!toldOnce(p)) return p; }
+    const said = histLoad(), list = insights().filter((x) => force || !topicSaid(x, said)), n = list.length; if (!n) return null;
     const start = Number(cfg.idx) || 0, min = cfg.keyOnly ? 2 : 1;
     // darja 3 → 2 → 1; har darje ke andar apni baari (rotation) se
     for (const tier of [3, 2, 1]) {
@@ -2955,11 +3116,11 @@
       }
     }
     // 🔁 Updates ON hain par sab purani-nayi khabar abhi bata chuka (3-8 ghante ka gap) → robot chup na baithe:
-    //    sabse purani bataayi hui khabar (kam se kam 15 min purani) dobara, taaki update lagatar milte rahein.
+    //    sabse purani bataayi hui khabar (kam se kam 1 ghanta purani) dobara, taaki update lagatar milte rahein.
     let best = null, bestAt = Infinity;
     for (let k = 0; k < n; k++) {
       const it = list[(start + k) % n], at = lastSaidAt(it);
-      if (Date.now() - at >= 15 * 60e3 && at < bestAt) { best = it; bestAt = at; }
+      if (Date.now() - at >= TOPIC_GAP && at < bestAt) { best = it; bestAt = at; }
     }
     if (best) { cfg.idx = list.indexOf(best) + 1; save(); return best; }
     return null;
@@ -3259,10 +3420,11 @@
       build();
       // 👋 pehli mulaqat: haath hila ke namaste (din me ek baar)
       const u = FF.auth && FF.auth.user ? String(FF.auth.user.name || FF.auth.user.username || '').split(/\s+/)[0] : '';
-      if (cfg.greetDay !== today()) {
+      if (cfg.greetDay !== today() && !(festival() && cfg.festDay !== istToday())) { // festival greeting comes instead of Namaste, not both
         cfg.greetDay = today(); save();
         setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main JARVIS hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
       }
+      const fg = festGreet(); if (fg) setTimeout(() => { if (!busy && !blocked()) show(fg); }, 2500); // first thing on the first visit of the day
       schedule(9e3);
       // 🧠 v3.125.221 — JARVIS AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
       setTimeout(async () => { try { if (!FF.smartQ && FF.lazy) await FF.lazy.inject('smartQ'); if (!FF.ops && FF.lazy) await FF.lazy.inject('opsBrain'); } catch { /* optional */ } }, 6e3);
@@ -3291,7 +3453,6 @@
       document.addEventListener('ff:notify', instant);
       armAutoPip();
       applyFestival(); setInterval(applyFestival, 30 * 60e3);
-      setInterval(() => { if (Math.random() < 0.6) chChat(); }, 75e3);
       setTimeout(refreshSrv, 8e3); setInterval(refreshSrv, 10 * 60e3);
       setTimeout(refreshExtras, 15e3);
       setInterval(refreshExtras, 5 * 60e3);

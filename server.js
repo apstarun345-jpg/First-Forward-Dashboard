@@ -43,6 +43,7 @@ import v8 from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
+import { jsonBuffer, jsonHash, pack, packSync, unpack } from './json-pieces.js';
 import { sendMail, mailConfigured, diagnoseMail, mailHint, availableProviders, resolveProviders, resetMailMemo, MAIL_PROVIDERS, splitRecipients } from './mailer.js';
 import { DEFAULT_DISPATCH_EMAIL, normalizeDispatchEmail, buildDispatchPlan, dispatchEmailContent } from './dispatch-email.js';
 import { createMappingStock, sheetIdFrom, identifierText, expandIdentifierNumber, idKey as mappingIdKey, compareBarcode } from './mapping-stock.js';
@@ -211,7 +212,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'live-sync.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -361,7 +362,7 @@ const DEFAULT_SETTINGS = {
   vrnRules: { enabled: true, bands: [{ min: 11, max: 15, status: 'wrong' }, { min: 16, max: 20, status: 'chassis' }, { min: 21, max: 999, status: 'wrong' }] }, // GV live: VRN length → status
   kpiColors: {}, // Admin KPI card colours: { g1: {a:'#2563eb', b:'#0ea5e9'}, ... } — empty = built-in default
   complaints: { enabled: true, refreshMin: 10, subjects: ['POS Related-Request'], ownerName: 'Tarun', tatHours: 24, mail: { enabled: false, remindHours: 4, rules: [] } }, // 📨 Agents Complaints Summary: Gmail se bank complaint mails (background refresh)
-  stockMapAlert: { enabled: true, limits: {} }, // Home: class-wise Office stock limit — isse niche jaye to upar warning
+  stockMapAlert: { enabled: true, limits: { VC4: 10000, VC5: 1000, VC6: 1000, VC7: 1000, VC12: 1000, VC16: 1000 } }, // Home: class-wise Office stock limit — below it the warning is on top of Home. Built in, so it is there even when the saved settings are lost; 0 = no alert
   // GV personal commission: VC4 is sourced from the exact GV Master row by default;
   // all other classes wait for an admin-entered official rate. Empty is unresolved, never zero.
   gvCommissionRates: {
@@ -485,7 +486,8 @@ const personalLinkSessions = new Map();
 const storageFailures = new Map();
 const storageFailAt = new Map();   // v3.125.497 — kind → pehli baar kab fail hua (banner tabhi dikhao jab lagataar 5 min se fail ho)
 const STORAGE_BANNER_AFTER_MS = Number(process.env.STORAGE_BANNER_AFTER_MS || 5 * 60e3);
-const durableSnapshots = new Map();
+const durableSnapshots = new Map();   // kind → { hash, gz } of the last confirmed save (json-pieces.js)
+const persistSize = new Map();   // kind → bytes of the last save
 let persistentDiskMounted = false;
 // ⏪ v3.48: agar cloud store khaali mila aur is server par koi old data bhi nahi tha to app ne
 // defaults seed kar diye (yahi wo situation hai jisme "settings/users gayab" lagta hai). Is flag se
@@ -586,7 +588,7 @@ async function notifyGuardRun() {
   const missed = tagReqMissing(workspaceStore().tagRequests, ws.tagRequests).filter((r) => !tagReqSuppressed(r)); // storage me zyada
   if (missed.length) {
     const merged = mergeMissingTagRequests(missed, { addressBook: ws.addressBook || null });
-    durableSnapshots.set('notify', JSON.stringify(db.notify)); // rollback bhi recovery ke baad ka state rakhe
+    durableSnapshots.set('notify', packSync(jsonBuffer(db.notify))); // rollback bhi recovery ke baad ka state rakhe
     console.warn(`🛡️ notify guard: ${merged.added.length} tag request merged back from storage (another process had moved ahead).`);
     try {
       recordNotification({
@@ -607,8 +609,13 @@ const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || 5 * 
 let notifyImpSig = '', notifyLazyTimer = null;
 // v3.125.887 — watch.entities (the entity-watch baseline, re-written by a background job) is not user work: leave it out of the
 // signature so a baseline change rides on the 5-min lazy save instead of forcing a full ~10 MB save at once.
-const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return JSON.stringify([n.workspace || null, n.push || null, w]); } catch { return ''; } };
+const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return jsonHash([n.workspace || null, n.push || null, w]); } catch { return ''; } };
+// v3.125.998 — nothing is saved before the stored data has been read: a background job that saved in those first seconds after a start
+// wrote an almost empty record over the real one, and only the notify guard put the tag requests back (19–22 Dec, after deploys).
+const storageGate = () => { let go; const g = { ready: false, p: new Promise((ok) => { go = ok; }) }; g.open = () => { g.ready = true; go(); }; return g; };
+const storageOpen = { core: storageGate(), notify: storageGate() };
 function persist(kind, opts) {
+  { const gate = storageOpen[kind === 'notify' ? 'notify' : 'core']; if (!gate.ready) return gate.p.then(() => persist(kind, opts)); }
   globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1;   // v3.125.992 — live ↔ Mac: look for changes again
   if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgVaultTrack(); } catch { /* never block a save */ } }
   if (kind === 'notify' && sheetsStore && !(opts && opts.force) && notifyImpSig && notifyImportantSig() === notifyImpSig) {
@@ -630,12 +637,13 @@ function persist(kind, opts) {
     // 🧯 v3.125.842 — ONE compact JSON string per save, handed to the store as it is. Before: pretty-printed JSON, then a full
     //    JSON.parse copy for the store, which stringified it again, and another full parse after the save — 4 passes over
     //    ~10 MB of notify data, 10–15 s of blocked server and +100–170 MB heap on every save (the memory-guard restarts).
-    const snapshot = JSON.stringify(db[kind]);
+    const snapshot = jsonBuffer(db[kind], persistSize.get(kind) || 0); persistSize.set(kind, snapshot.length);   // v3.125.998 — bytes, never one huge string (json-pieces.js)
+    const packed = pack(snapshot); packed.catch(() => {});
     const impSig = kind === 'notify' ? notifyImportantSig() : '';
     try {
       if (sheetsStore) {
         if (sheetsStore.acceptsRaw) await sheetsStore.save(kind, null, snapshot);
-        else await sheetsStore.save(kind, JSON.parse(snapshot));
+        else await sheetsStore.save(kind, JSON.parse(snapshot.toString('utf8')));
       } else {
         const tmp = `${file}.tmp`;
         const handle = await fs.open(tmp, 'w', 0o600);
@@ -643,7 +651,7 @@ function persist(kind, opts) {
         finally { await handle.close(); }
         await fs.rename(tmp, file);
       }
-      durableSnapshots.set(kind, snapshot);
+      durableSnapshots.set(kind, await packed);
       if (kind === 'notify') { tagBackupSchedule(); notifyTagBaseline = tagReqCount(); notifyLastWriteAt = Date.now(); notifyImpSig = impSig; }
       storageFailures.delete(kind);
     } catch (err) {
@@ -654,7 +662,7 @@ function persist(kind, opts) {
       if (!storageFailures.has(kind)) storageFailAt.set(kind, Date.now());
       storageFailures.set(kind, storageError);
       if (soft.on) { console.warn(`${kind} save is still pending (the store will retry in the background, data is safe in memory):`, err.message); return; }
-      if (JSON.stringify(db[kind]) === snapshot && durableSnapshots.has(kind)) db[kind] = JSON.parse(durableSnapshots.get(kind));
+      if (durableSnapshots.has(kind) && jsonHash(db[kind]) === (await packed).hash) db[kind] = unpack(durableSnapshots.get(kind));
       console.error(storageError, err.message);
       throw new HttpError(503, storageError);
     }
@@ -1069,6 +1077,12 @@ function normItemName(v) {
   const parts = (Array.isArray(v) ? v : String(v == null ? '' : v).split(/\s*\+\s*/)).map((x) => String(x || '').trim()).map((x) => ALIAS[x.toLowerCase()] || x);
   const out = TAG_ITEM_NAMES.filter((n) => parts.some((x) => x.toLowerCase() === n.toLowerCase()));
   return out.length ? out.join(' + ') : 'FASTag';
+}
+/** v3.125.1000 — what is really asked: "FASTag" ticked together with Material / Biometric but without any class quantity is not a FASTag request. */
+function realItemName(name, rows) {
+  const names = normItemName(name).split(' + ');
+  if (names.length < 2 || !names.includes('FASTag') || (Array.isArray(rows) ? rows : []).some((x) => Number(x && x.approved) > 0)) return names.join(' + ');
+  return names.filter((n) => n !== 'FASTag').join(' + ');
 }
 // 💾 v3.125.674 — SAVED ON SERVER: is each prepared dataset stored in the durable Google-Sheet store (so it shows instantly after
 //    any deploy / restart)? Not saved → retried automatically every 10 min until it is; admins can also force a save per row.
@@ -2933,9 +2947,10 @@ async function gvApiDayRecords(day, secret) {
   throw lastErr || new Error('GV API fail');
 }
 const GV_API_KNOWN = new Set(['unique_id', 'id', 'agent_name', 'supervisor_agent_id', 'supervisor_name', 'vno', 'v_no', 'vehicle_no', 'vclass', 'v_class', 'cch', 'sno', 'serial_no', 'tag_id_number', 'tag_id', 'tagId', 'amount', 'name', 'customer_name', 'product_id', 'commission', 'status', 'commission_status', 'date_added', 'dateAdded', 'created_at']);
-async function gvApiReport(from, to, settings, tokens) {
+async function gvApiReport(from, to, settings, tokens, who) {
   tokens = Array.isArray(tokens) ? tokens : [];
   const nrm = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const whoSet = who && who.length ? new Set(who.map(nrm).filter(Boolean)) : null;   // v3.125.999 — one agent / TL: exact ID or name (Master Search → Live activity)
   const secret = process.env.GV_API_SECRET;
   if (!secret) throw new HttpError(400, 'The GV_API_SECRET Render env var is not set.');
   const days = [];
@@ -2963,6 +2978,7 @@ async function gvApiReport(from, to, settings, tokens) {
           if (!addedDay) stats.noDate++;
           const rowDay = addedDay || day;
           if (rowDay < from || rowDay > to) { stats.outside++; continue; }
+          if (whoSet && ![r.unique_id || r.id, r.supervisor_agent_id, r.agent_name, r.supervisor_name].some((v) => whoSet.has(nrm(v)))) continue;
           if (tokens.length) { const ks = [nrm(r.vno || r.v_no || r.vehicle_no), nrm(tag), nrm(r.sno || r.serial_no), nrm(r.unique_id || r.id), nrm(r.name || r.customer_name)]; if (!tokens.some((t) => ks.some((k) => k && (k === t || (t.length >= 6 && k.includes(t)))))) continue; }
           const ex = {};
           for (const k of Object.keys(r)) if (!GV_API_KNOWN.has(k) && r[k] !== null && r[k] !== '') ex[k] = r[k];
@@ -8011,14 +8027,19 @@ function officeDispatched(fresh) {
   }
   return officeDispState.promise;
 }
+let officeWaitLogAt = 0;
 /** Roz raat: aaj ka build nahi hua aur IST 02:30 ho gaya → ek baar banao + save. */
 function officeDispatchedNightly() {
   if (officeDispState.promise) return officeDispState.promise.catch(() => {});
-  if (rssMB() > 360) return;   // memory ooncha → 10 min baad dobara (restart / 502 se bachne ke liye)
   const h = new Date(Date.now() + 5.5 * 3600e3), mins = h.getUTCHours() * 60 + h.getUTCMinutes();
   const d = officeDispState.data;
   if (d && d.builtDay === istDay()) return;
   if (d && mins < 150) return;   // snapshot hai aur abhi 02:30 se pehle → old chalega
+  // v3.125.998 — on 23 Dec memory stayed just above the limit all night and the list silently kept yesterday's rows:
+  // clean up first, and in the quiet hours (02:30–07:00, nobody asking) allow a little more. A wait is written to the log once an hour.
+  if (rssMB() > 360) { try { globalThis.gc?.(); } catch { /* optional */ } }
+  const limit = mins < 420 && !ACTIVE_REQ.size ? 385 : 360;
+  if (rssMB() > limit) { if (Date.now() - officeWaitLogAt > 3600e3) { officeWaitLogAt = Date.now(); console.log(`🌙 office-dispatched rebuild waiting: memory ${rssMB()} MB (limit ${limit})`); } return; }
   return officeDispatchedBuild().catch(() => {});
 }
 async function stockSnapshot() {
@@ -12059,7 +12080,8 @@ async function handleApi(req, res, url) {
     if (!ok(from)) from = today; if (!ok(to)) to = from;
     if (to < from) [from, to] = [to, from];
     const tokens = String(url.searchParams.get('q') || '').split(/[\s,;|]+/).map((t) => t.toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean).slice(0, 200);
-    try { return sendJson(res, 200, await gvApiReport(from, to, db.settings || {}, tokens)); }
+    const who = String(url.searchParams.get('who') || '').split('|').map((t) => t.trim()).filter(Boolean).slice(0, 4);
+    try { return sendJson(res, 200, await gvApiReport(from, to, db.settings || {}, tokens, who)); }
     catch (err) { if (err instanceof HttpError) throw err; return sendJson(res, 200, { ok: false, error: String((err && err.message) || err).slice(0, 200), rows: [] }); }
   }
   if (p === '/api/gv-today-rows' && method === 'GET') {
@@ -14043,7 +14065,7 @@ async function handleApi(req, res, url) {
         byCls.set(x.cls, { ...x, requested: asked });
       });
       const rows = [...byCls.values()];
-      if (!rows.length && itemName === 'FASTag') throw new HttpError(400, `${label}: enter qty in at least one class.`);
+      if (!rows.length && itemName.split(' + ').includes('FASTag')) throw new HttpError(400, itemName === 'FASTag' ? `${label}: enter qty in at least one class.` : `${label}: FASTag is ticked, so enter its qty, or untick FASTag.`);
       const total = rows.reduce((s, x) => s + x.approved, 0);
       if (total > 100000) throw new HttpError(400, `${label}: quantity is too high — please check again.`);
       drafts.push({ agent, rows, total, metrics: tagRequestMetrics(a.metrics) });
@@ -14195,7 +14217,7 @@ async function handleApi(req, res, url) {
       ...(submissionId ? { submissionId, submissionFingerprint } : {}),
       ...(ctx.courier ? { courier: ctx.courier } : {}),
       ...(d.agent && d.agent.firstBarcode ? { firstBarcode: d.agent.firstBarcode } : {}), ...(d.agent && d.agent.lastBarcode ? { lastBarcode: d.agent.lastBarcode } : {}),
-      itemName: normItemName(ctx.itemName),
+      itemName: realItemName(ctx.itemName, d.rows),
       ...(ctx.bioQty ? { bioQty: ctx.bioQty } : {}), ...(ctx.matQty ? { matQty: ctx.matQty } : {}),
       ...(Array.isArray(ctx.bioUnits) && ctx.bioUnits.length ? { bioUnits: ctx.bioUnits } : {}), ...(Array.isArray(ctx.matUnits) && ctx.matUnits.length ? { matUnits: ctx.matUnits } : {}),
       ...(ctx.serialNumber ? { serialNumber: ctx.serialNumber } : {}), ...(ctx.deviceName ? { deviceName: ctx.deviceName } : {}), ...(ctx.materialDescription ? { materialDescription: ctx.materialDescription } : {}),
@@ -14350,7 +14372,7 @@ async function handleApi(req, res, url) {
   };
   /** Request ke rows kin channels ke hain (GV separate ON ho tabhi 'gv' alag; warna sab 'ff' = ek hi sheet). */
   const tagReqChannels = (req) => {
-    const names = normItemName(req && req.itemName).split(' + ');
+    const names = realItemName(req && req.itemName, req && req.rows).split(' + ');   // no tag quantity → no row in the Tag Requests tab
     const kindOf = (n) => Object.keys(TAG_ITEM_KINDS).find((k) => TAG_ITEM_KINDS[k].name === n);
     const itemKinds = Object.keys(TAG_ITEM_KINDS).filter((k) => names.includes(TAG_ITEM_KINDS[k].name) && tagItemCfg(k).enabled);
     // Main (FASTag) tab is needed when FASTag is in the request, or an item has no tab of its own (old behaviour).
@@ -17649,7 +17671,7 @@ async function handleApi(req, res, url) {
       }
       if (have.has(id) || tagBackupDeletedIds.has(id)) { saved.push(id); continue; }   // already here, or deleted here on purpose
       if (!isCopyId(id) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
-      const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = normItemName(x.itemName);
+      const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = realItemName(x.itemName, rows);
       const agent = x.agent && typeof x.agent === 'object' ? tagRequestAgent(x.agent) : null, emp = x.employee && typeof x.employee === 'object' ? x.employee : {};
       if ((!rows.length && itemName === 'FASTag') || (!agent && !rows.length)) { skipped.push(id); continue; }
       const employee = {}; for (const [k, n] of [['name', 80], ['mobile', 16], ['office', 80], ['address', 300], ['pincode', 6], ['city', 60]]) if (emp[k]) employee[k] = shortText(emp[k], n);
@@ -23324,7 +23346,7 @@ async function start() {
     // Google Sheet (via Apps Script web app) is authoritative. Never start with defaults if it can't be read.
     sheetsStore = appsScriptStoreFromEnv();
     // 🔁 Pehla save timeout ho aur background retry baad me chal jaye → "Save not confirmed" banner turant hat jaye (pehle agle manual save tak atka rehta tha).
-    sheetsStore.onSaved = (kinds) => { for (const k of kinds) { if (storageFailures.delete(k)) console.log(`✅ ${k} Saved to Google Sheet (retry) — warning cleared`); } };
+    sheetsStore.onSaved = (kinds) => { if (kinds.includes('notify')) notifyLastWriteAt = Date.now(); for (const k of kinds) { if (storageFailures.delete(k)) console.log(`✅ ${k} Saved to Google Sheet (retry) — warning cleared`); } };
     // AppsScriptStore.call() already performs bounded retry/backoff. Do NOT wrap read() in
     // another retry loop here — the old 5 × (4 internal attempts × 30s) could hold Render in
     // "Service is starting" for several minutes and trigger unhealthy/restart loops.
@@ -23332,7 +23354,9 @@ async function start() {
     // 4 baar tak dobara (15 / 30 / 45 s); decrypt / data-protection errors par turant ruko (data safe).
     for (let attempt = 1; ; attempt++) {
       try {
+        const readAt = Date.now();
         stored = await sheetsStore.read();
+        notifyLastWriteAt = readAt;   // v3.125.998 — what is stored has just been read: the guard reads it again only if someone saved after this
         // 🛡️ v3.125.104 — users hain par notify record gayab = doosra instance usi waqt notify likh raha tha (rows beech me).
         // Aise me khaali notify se start karna = push devices, VAPID, workspace sab kho jaata (4 Nov 13:16 wala incident). Dobara padho.
         if (stored && Array.isArray(stored.users) && stored.users.length && !stored.notify && attempt < 5) {
@@ -23439,6 +23463,7 @@ async function start() {
   // 📦 v3.125.856 — GV stock API refresh moves to every 12 hours once (asked on 12 Dec). Later choices in Settings → GV stay.
   if (!db.settings.gvStockGap12h) { db.settings.gvStockApiEverySec = 43200; db.settings.gvStockGap12h = 1; setTimeout(() => { persist('settings').catch(() => {}); }, 60e3).unref?.(); }
   db.resets = stored.resets;
+  storageOpen.core.open();
   // 🔐 Panel-permission migration (v3.8.2 / v3.37) — existing users ka access lock na ho.
   bootState.stage = 'migrating:permissions';
   await migrateUserPermissions();
@@ -23446,11 +23471,12 @@ async function start() {
   // `vapid` + `pushLog` bhi durable hain — inke bina har restart par nayi VAPID key banti thi aur
   // phone ke notification panel me push aana band ho jaata tha (subscriptions 403 par reject hoti thin).
   db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [] };
+  storageOpen.notify.open();
   if (stored.__autoRecoveredHistoryAt) {
     console.warn('🛟 AUTO_RECOVER_HISTORY applied:', stored.__autoRecoveredHistoryAt);
     await Promise.all(['users', 'settings', 'resets', 'notify'].map((kind) => persist(kind)));
   }
-  for (const kind of Object.keys(FILES)) durableSnapshots.set(kind, JSON.stringify(db[kind]));
+  for (const kind of Object.keys(FILES)) durableSnapshots.set(kind, packSync(jsonBuffer(db[kind])));
   tagReqBaselineSync(); // 🛡️ v3.50 — notify guard ka base: jo tag requests abhi durable hain
   await tagBackupGuard(); // 🛡️ v3.125.215 — live list kam ho to doosri backup copy se wapas
   { const t = setInterval(() => { tagBackupGuard().catch(() => {}); }, 3 * 60e3); if (t.unref) t.unref(); }

@@ -39,11 +39,12 @@ test('entitiesOf: TL = uski team ka total; direct alag; ek agent inactive ho to 
   assert.equal(d.name, 'Dir X'); assert.equal(d.inact, 12); assert.equal(d.st, 'inact1');
   assert.ok(tl.cover > 0 && tl.cover < 30);
 });
-test('UI: koi TL-agent row nahi, 4 tables, source markers', () => {
+test('UI: source markers, drill, and only the tabs that are still in use', () => {
   assert.match(src, /r\.channel !== 'GV Partner'/);
   assert.match(src, /function openDrill/);
   assert.match(src, /data-drill/);
-  for (const id of ['s-growth', 's-quality', 's-inactive', 's-stock']) assert.ok(src.includes(id), id);
+  assert.match(src, /\['overview', 'Overview'\], \['svi', [^\]]+\], \['weekday', 'Weekday'\]\]/);
+  for (const id of ['s-growth', 's-quality', 's-inactive', 's-stock']) assert.ok(!src.includes(id), id);
 });
 
 test('promoteTls: jo naam kisi aur ke TL ke roop me aata hai wo direct nahi, TL hai', () => {

@@ -79,6 +79,10 @@ export function startMockAppsScript({ secret, spreadsheet = 'Mock Sheet' } = {})
         for (const w of body.writes || []) rows[Number(w.row) - 1] = [w.value];
         snapshotCells.set(key, rows); out = { ok: true };
       }
+      else if (body.action === 'readtab') {   // what appendrows has written to this tab
+        const mine = appends.filter((t) => t.tab === body.tab);
+        out = mine.length ? { ok: true, values: [mine[0].header || [], ...mine.flatMap((t) => t.rows || [])] } : { ok: false, error: 'Tab not found.' };
+      }
       else if (body.action === 'readrange') {
         const rows = snapshotCells.get(`${body.spreadsheetId || ''}|${body.tab}`) || [];
         out = { ok: true, rows: rows.slice(Math.max(0, Number(body.startRow || 1) - 1)) };
