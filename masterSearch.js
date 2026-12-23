@@ -96,6 +96,18 @@ FF.pages = FF.pages || {};
     if (c) p.classMap.set(c, (p.classMap.get(c) || 0) + 1);
     return p;
   }
+  /** v3.125.999 — one ID, two names over time (APS020013: SHWETA CHAUHAN until 21 Oct, then RUDRA ENTERPRISES): the name on the newest row
+   *  is the name; the earlier one stays searchable and is shown as "earlier …". Before, the first (oldest) row gave the name. */
+  function newestName(p, name, at) {
+    const nm = clean(name), t = Number(at) || 0;
+    if (!p || !nm || !t || normId(nm) === normId(p.sub)) return;
+    if (t < (p.nameAt || 0)) { if (normName(nm) !== normName(p.name)) { (p.oldNames ||= new Map()).set(normName(nm), nm); p.alias.add(nm); } return; }
+    p.nameAt = t;
+    if (normName(nm) === normName(p.name)) return;
+    if (normId(p.name) !== normId(p.sub)) { (p.oldNames ||= new Map()).set(normName(p.name), p.name); p.alias.add(p.name); }
+    p.name = nm; if (p.oldNames) p.oldNames.delete(normName(nm));
+  }
+  const earlierName = (p) => { const o = p && p.oldNames ? [...p.oldNames.values()].filter((n) => !sameHuman(n, p.name)) : []; return o.length ? `earlier ${o.slice(-2).join(', ')}` : ''; };
   function pushBucket(map, key, value) {
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(value);
@@ -255,6 +267,7 @@ FF.pages = FF.pages || {};
           // column C (supervisor/TL ID) is the lookup alias, while column R (GV TL ID) is
           // the canonical team-attribution key used by GV issuance and stock profiles.
           if (p) { p.issuanceN = (p.issuanceN || 0) + 1; const cls = clean(r.cls); if (cls) p.classMap.set(cls, (p.classMap.get(cls) || 0) + 1); }
+          newestName(p, r.agentName, r.date && +r.date);
           rememberId(p, r.agentId);
           rememberTlId(p, r.tlId);
           rememberTlId(p, r.gvTlId);
@@ -262,6 +275,7 @@ FF.pages = FF.pages || {};
           if (clean(r.agentId)) indexId(r.agentId, { name: clean(r.agentName || r.agentId), kind: 'gv-agent', tl: clean(r.tlName) });
           const tlIds = [r.tlId, r.gvTlId, r.supervisorId].filter((id) => clean(id));
           const tl = clean(r.tlName) ? person(idx, 'gv-tl', r.tlName, '', r.cls, r.tlId || r.gvTlId || r.supervisorId) : null;
+          newestName(tl, r.tlName, r.date && +r.date);
           tlIds.forEach((id) => {
             rememberId(tl, id);
             indexId(id, { name: clean(r.tlName || id), kind: 'gv-tl' });
@@ -1155,7 +1169,7 @@ FF.pages = FF.pages || {};
         kind: p.kind.startsWith('gv') ? 'gv' : 'ff',
         kindLabel: KIND_LABEL[p.kind] || p.kind,
         label: p.name,
-        sub: [p.sub ? `ID ${p.sub}` : '', GVC.subText(p), tl ? `TL ${p.direct ? (p.directLabel || tl) : tl}` : '', ...extra, !q1 && (p.issuanceN || p.bars.size || p.n) ? `${U.fmt(p.issuanceN || p.bars.size || p.n)} tags` : ''].filter(Boolean).join(' · '),
+        sub: [p.sub ? `ID ${p.sub}` : '', earlierName(p), GVC.subText(p), tl ? `TL ${p.direct ? (p.directLabel || tl) : tl}` : '', ...extra, !q1 && (p.issuanceN || p.bars.size || p.n) ? `${U.fmt(p.issuanceN || p.bars.size || p.n)} tags` : ''].filter(Boolean).join(' · '),
         badge: q1 && q1.priority ? q1.priority : ((p.issuanceN || p.bars.size) ? `${U.fmt(p.issuanceN || p.bars.size)}` : ''),
         keywords: `${p.sub} ${tl} ${[...(p.classMap || new Map()).keys()].join(' ')}`,
         value: p.name,
@@ -1180,7 +1194,8 @@ FF.pages = FF.pages || {};
       });
       if (mergedItems.length) items.unshift(...mergedItems.slice(0, 4));
     } catch { /* merge optional */ }
-    (r.ids || []).slice(0, 6).forEach((v) => items.push({
+    const shownIds = new Set(filteredPeople.slice(0, 14).flatMap((p) => [p.sub, ...(p.ids || [])].map((id) => `${p.kind}|${normId(id)}`)));   // v3.125.999 — the person is already in the list: not a second time by ID
+    (r.ids || []).filter((v) => v.via || !shownIds.has(`${v.kind}|${normId(v.id)}`)).slice(0, 6).forEach((v) => items.push({
       kind: 'cls', kindLabel: KIND_LABEL[v.kind] || 'ID', label: `${v.name} · ${v.id}`,
       sub: [`ID ${v.id}`, v.tl ? `TL ${v.tl}` : '', v.via ? `🤝 ${v.via} match` : ''].filter(Boolean).join(' · '), value: v.name, personKey: `${v.kind}|${normName(v.name)}`
     }));

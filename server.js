@@ -2900,9 +2900,10 @@ async function gvApiDayRecords(day, secret) {
   throw lastErr || new Error('GV API fail');
 }
 const GV_API_KNOWN = new Set(['unique_id', 'id', 'agent_name', 'supervisor_agent_id', 'supervisor_name', 'vno', 'v_no', 'vehicle_no', 'vclass', 'v_class', 'cch', 'sno', 'serial_no', 'tag_id_number', 'tag_id', 'tagId', 'amount', 'name', 'customer_name', 'product_id', 'commission', 'status', 'commission_status', 'date_added', 'dateAdded', 'created_at']);
-async function gvApiReport(from, to, settings, tokens) {
+async function gvApiReport(from, to, settings, tokens, who) {
   tokens = Array.isArray(tokens) ? tokens : [];
   const nrm = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const whoSet = who && who.length ? new Set(who.map(nrm).filter(Boolean)) : null;   // v3.125.999 — one agent / TL: exact ID or name (Master Search → Live activity)
   const secret = process.env.GV_API_SECRET;
   if (!secret) throw new HttpError(400, 'The GV_API_SECRET Render env var is not set.');
   const days = [];
@@ -2930,6 +2931,7 @@ async function gvApiReport(from, to, settings, tokens) {
           if (!addedDay) stats.noDate++;
           const rowDay = addedDay || day;
           if (rowDay < from || rowDay > to) { stats.outside++; continue; }
+          if (whoSet && ![r.unique_id || r.id, r.supervisor_agent_id, r.agent_name, r.supervisor_name].some((v) => whoSet.has(nrm(v)))) continue;
           if (tokens.length) { const ks = [nrm(r.vno || r.v_no || r.vehicle_no), nrm(tag), nrm(r.sno || r.serial_no), nrm(r.unique_id || r.id), nrm(r.name || r.customer_name)]; if (!tokens.some((t) => ks.some((k) => k && (k === t || (t.length >= 6 && k.includes(t)))))) continue; }
           const ex = {};
           for (const k of Object.keys(r)) if (!GV_API_KNOWN.has(k) && r[k] !== null && r[k] !== '') ex[k] = r[k];
@@ -11879,7 +11881,8 @@ async function handleApi(req, res, url) {
     if (!ok(from)) from = today; if (!ok(to)) to = from;
     if (to < from) [from, to] = [to, from];
     const tokens = String(url.searchParams.get('q') || '').split(/[\s,;|]+/).map((t) => t.toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean).slice(0, 200);
-    try { return sendJson(res, 200, await gvApiReport(from, to, db.settings || {}, tokens)); }
+    const who = String(url.searchParams.get('who') || '').split('|').map((t) => t.trim()).filter(Boolean).slice(0, 4);
+    try { return sendJson(res, 200, await gvApiReport(from, to, db.settings || {}, tokens, who)); }
     catch (err) { if (err instanceof HttpError) throw err; return sendJson(res, 200, { ok: false, error: String((err && err.message) || err).slice(0, 200), rows: [] }); }
   }
   if (p === '/api/gv-today-rows' && method === 'GET') {
