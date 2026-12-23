@@ -25,3 +25,9 @@ test('Santa suit only at Christmas', () => {
   assert.match(js, /\['xmas'.+md >= '12-20' && md <= '12-26'/);
   for (const k of ['sx-sack', 'sx-coat', 'sx-sleeve', 'sx-beard', 'sx-hat', 'sx-sled', 'sx-gift']) assert.ok(js.includes(k), k);
 });
+test('Santa Tarun: eyes and lips move, and he can be switched off', async () => {
+  for (const k of ['me-head', 'me-eye', 'me-pup', 'me-open', 'me-shut', 'data-mc="santame"']) assert.ok(js.includes(k), k);
+  assert.match(css, /\.me-eye \{[^}]*animation: meBlink/);
+  assert.match(css, /\.me-open \{ opacity: 1; animation: meTalk/);
+  for (const f of ['santa-beard.webp', 'santa-top.webp']) assert.ok((await fs.stat(new URL('../' + f, import.meta.url))).size > 5000);
+});

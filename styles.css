@@ -7988,7 +7988,7 @@ html[data-theme="light"] .mc-bubble-tail { border-top-color: rgba(255, 255, 255,
 /* board + danda */
 .mc-stick { position: absolute; height: 4px; border-radius: 2px; background: linear-gradient(#a16207, #78350f); transform-origin: 0 50%; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .mc.rest .mc-stick { opacity: 1; }
-.mc-board { position: absolute; pointer-events: auto; cursor: pointer; background: var(--card, #fff); color: var(--text, #0f172a); border: 3px solid #fff; border-radius: 16px; box-shadow: 0 14px 34px rgba(15, 23, 42, .28), 0 0 0 1px rgba(15, 23, 42, .08); overflow: hidden; opacity: 0; transform: scale(.2) rotate(-6deg); transform-origin: var(--bo, 0% 100%); transition: transform .45s cubic-bezier(.3, 1.6, .5, 1), opacity .25s; font-size: 12.5px; line-height: 1.35; }
+.mc-board { position: absolute; pointer-events: auto; cursor: pointer; background: var(--card, #fff); color: var(--ink, #0f172a); border: 3px solid #fff; border-radius: 16px; box-shadow: 0 14px 34px rgba(15, 23, 42, .28), 0 0 0 1px rgba(15, 23, 42, .08); overflow: hidden; opacity: 0; transform: scale(.2) rotate(-6deg); transform-origin: var(--bo, 0% 100%); transition: transform .45s cubic-bezier(.3, 1.6, .5, 1), opacity .25s; font-size: 12.5px; line-height: 1.35; }
 .mc[data-side="left"] .mc-board { --bo: 100% 100%; transform: scale(.2) rotate(6deg); }
 .mc .mc-board.in, .mc[data-side] .mc-board.in { opacity: 1; transform: none; animation: mcBoardSway 3.4s ease-in-out .5s infinite; }
 .mc-bh { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #fff; font-size: 13.5px; background: linear-gradient(110deg, #2563eb, #0ea5e9); }
@@ -9379,3 +9379,27 @@ html[data-theme="dark"] .mc-sky .fl { background: radial-gradient(circle, rgba(2
 @keyframes sxBulb { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .mc-sky .fl { display: none; } .mc-sky .gl ellipse { animation: none; } }
 @media print { .mc-sky { display: none; } }
+/* ===== v3.125.1008 — Santa Tarun: cartoon face with moving eyes and lips ===== */
+.me-head, .me-coat, .me-boot { display: none; }
+.mc[data-look="tarun"] .me-head, .mc[data-look="tarun"] .me-coat, .mc[data-look="tarun"] .me-boot { display: block; }
+.mc[data-look="tarun"] :is(.mc-head, .mc-eye, .mc-mouth, .sx-beard, .sx-hat, .sx-coat, .mc-halo) { display: none; }
+.mc[data-look="tarun"] .mc-mb { bottom: 158%; }
+.mc[data-look="tarun"] .mc-glow { bottom: -34%; opacity: .5; }
+.mc[data-look="tarun"].mc-sleigh .me-boot { opacity: 0; }
+.mc[data-look="tarun"] .mc-hud-toggle { bottom: auto; top: 118%; }
+.me-eye, .me-pup, .me-brow, .me-open { transform-box: fill-box; }
+.me-eye { transform-origin: 50% 62%; animation: meBlink 4.6s linear infinite; }
+.me-pup { animation: meLook 9s ease-in-out infinite; }
+.me-brow { transition: transform .35s ease; }
+.me-open { transform-origin: 50% 0; opacity: 0; }
+@keyframes meBlink { 0%, 94%, 100% { transform: scaleY(1); } 96%, 97.4% { transform: scaleY(.07); } }
+@keyframes meLook { 0%, 24%, 100% { transform: translateX(0); } 29%, 42% { transform: translateX(-11px); } 48%, 62% { transform: translateX(11px); } 67% { transform: translateX(0); } 74%, 84% { transform: translateY(-4px); } }
+@keyframes meTalk { 0%, 100% { transform: scale(.72, .16); } 14% { transform: scale(.9, .62); } 26% { transform: scale(.8, .28); } 41% { transform: scale(.98, .8); } 55% { transform: scale(.7, .34); } 68% { transform: scale(.92, .66); } 82% { transform: scale(.78, .2); } }
+@keyframes meLaugh { from { transform: scale(1, .72); } to { transform: scale(1.04, 1); } }
+.mc:is(.talk, .mc-ho, [data-astate="speaking"]) .me-open { opacity: 1; animation: meTalk 1.15s ease-in-out infinite; }
+.mc:is(.talk, .mc-ho, [data-astate="speaking"]) .me-shut { opacity: 0; }
+.mc.mc-ho .me-open, .mc.rest[data-mood="laugh"]:not(.talk) .me-open { opacity: 1; animation: meLaugh .32s ease-in-out infinite alternate; }
+.mc.rest[data-mood="laugh"] .me-shut { opacity: 0; }
+.mc:is([data-mood="excited"], [data-mood="alert"], .mc-ho) .me-brow { transform: translateY(-9px); }
+.mc.rest[data-mood="sleepy"] .me-eye, .mc.mc-nap .me-eye { animation: none; transform: scaleY(.12); }
+.mc[data-look="tarun"] .sx-gift { transform: translateY(16%); }
