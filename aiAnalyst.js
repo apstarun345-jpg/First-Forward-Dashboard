@@ -461,7 +461,7 @@ FF.pages = FF.pages || {};
           const nm = noTl ? 'No TL name in the sheet' : e.tl; t.names.set(nm, (t.names.get(nm) || 0) + e.cur + 0.001);
           t.agents++; t.cur += e.cur; t.last += e.last; t.proj += e.proj; t.m2 += e.m2 || 0; t.m3 += e.m3 || 0; t.stock += e.stock;
           if (e.cur > 0) t.inact = Math.min(t.inact, e.inact == null ? 0 : e.inact);
-          e.team = t; e.ownId = !e.direct && !noTl && ((tid && norm(tid) === norm(e.id)) || norm(e.name) === norm(e.tl) || (ch === 'ff' && TL_STOCK_IDS.has(e.id)));
+          e.team = t; e.ownId = !e.direct && !noTl && (ch === 'gv' && tid && e.id ? norm(tid) === norm(e.id) : norm(e.name) === norm(e.tl) || TL_STOCK_IDS.has(e.id));
         }
         people.push(e);
       });
