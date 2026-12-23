@@ -36,3 +36,15 @@ test('chassis closure sheet writes get 6 tries on "busy, retry"', () => {
   assert.equal(WRITE_ATTEMPTS, 6);
   assert.match(readFileSync(new URL('../chassis-closure.js', import.meta.url), 'utf8'), /attempts: WRITE_ATTEMPTS \}\)/);
 });
+
+test('GV stock API boot load waits 15 min and for the copy jobs; copies wait while it loads (Render only)', () => {
+  assert.match(s, /const GV_API_BOOT_AFTER_SEC = 900;/);
+  const fn = s.slice(s.indexOf('function gvApiStartOk(maxRss)'), s.indexOf('function gvApiStartOk(maxRss)') + 400);
+  assert.match(fn, /if \(!SITE_COPY && \(process\.uptime\(\) < GV_API_BOOT_AFTER_SEC \|\| ffMirrorBusy \|\| ffCopyBuildingNow\)\) return false;/);
+  assert.match(fn, /return rssMB\(\) < maxRss && heapMB\(\) < GV_API_HEAP_MAX_MB;/);
+  assert.match(s, /if \(gvApiStartOk\(320\)\) \{ gvTagApi\.refresh\('boot'\)/);
+  assert.match(s, /if \(!gvApiStartOk\(340\)\) return;/);
+  const tick = s.slice(s.indexOf('async function ffMirrorTick(reason)'), s.indexOf('async function ffMirrorTick(reason)') + 800);
+  assert.match(tick, /if \(gvTagApi\.status\(\)\.refreshing\) return;/);
+  assert.match(readFileSync(new URL('../gv-tag-api.js', import.meta.url), 'utf8'), /refreshing: !!state\.running/);
+});

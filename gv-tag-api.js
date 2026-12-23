@@ -359,7 +359,7 @@ function createGvTagApi(opts) {
   function status() {
     const s = state.store;
     return {
-      enabled: enabled(), active: active(), everyMin: Math.round(everyMs() / 60e3), rows: s ? s.n : 0, ageSec: s ? Math.round((Date.now() - s.at) / 1000) : null,
+      enabled: enabled(), active: active(), refreshing: !!state.running, everyMin: Math.round(everyMs() / 60e3), rows: s ? s.n : 0, ageSec: s ? Math.round((Date.now() - s.at) / 1000) : null,
       fetchSec: s ? Math.round(s.ms / 1000) : null, served: state.served, toGoogle: state.fallbacks, lastToGoogle: state.lastFallback, error: state.lastErr
     };
   }

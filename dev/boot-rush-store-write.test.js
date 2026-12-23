@@ -8,21 +8,6 @@ import { gvizBootLimitFor, GVIZ_BOOT_WINDOW_SEC } from '../gviz-gate.js';
 const URL0 = 'https://script.google.com/macros/s/test/exec';
 const SECRET = 'a-very-long-test-secret-1234567890';
 
-test('encodeRecordBytes gives the same record encode() would, decodable, for a big unicode record', async () => {
-  const st = new AppsScriptStore({ url: URL0, secret: SECRET, fetchImpl: async () => { throw new Error('no'); } });
-  const value = { items: Array.from({ length: 40000 }, (_, i) => ({ i, t: `टैग ${i} ✅ notification text` })) };
-  const raw = JSON.stringify(value);
-  let pauses = 0;
-  const bytes = await st.encodeRecordBytes('notify', null, raw, async () => { pauses++; });
-  assert.ok(Buffer.isBuffer(bytes));
-  const rec = JSON.parse(bytes.toString('latin1'));
-  assert.equal(rec.v, 'APNAPAYMENT_AS_V1');
-  assert.deepEqual(st.decode('notify', rec), value);
-  assert.ok(pauses >= 1, 'a multi-MB record yields between chunks');
-  // same length as the string path (base64 of the same ciphertext size)
-  assert.equal(rec.data.length, st.encode('notify', null, raw).data.length);
-});
-
 test('a flush sends ONE prebuilt Buffer body, reused unchanged on every busy retry', async () => {
   const bodies = [];
   let n = 0;

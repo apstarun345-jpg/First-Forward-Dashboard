@@ -10272,6 +10272,12 @@ let gvTagIndexAt = Date.now();
 // 📦 v3.125.713 — the stock index (Barcode Checker, stock ageing, Tag Needs) used to be REBUILT every time the GV stock API brought new data —
 // right after every restart too. That rebuild re-reads all of FF StockDataa from Google: heap 76 → 255 MB → memory crash → restart → again.
 // Now GV stock moves never mark the index stale; it is refreshed at most every 3 hours, only while memory is low.
+const GV_API_BOOT_AFTER_SEC = 900;
+/** 23 Dec — may the GV stock API load (105k rows) start now? Not in the first 15 min on Render, not while a copy job runs, memory low. */
+function gvApiStartOk(maxRss) {
+  if (!SITE_COPY && (process.uptime() < GV_API_BOOT_AFTER_SEC || ffMirrorBusy || ffCopyBuildingNow)) return false;
+  return rssMB() < maxRss && heapMB() < GV_API_HEAP_MAX_MB;
+}
 function gvTaApiOn() { try { return !!gvTagApi.status().enabled; } catch { return false; } }
 function gvTagIndexBump() {
   if (Date.now() - gvTagIndexAt < 3 * 3600e3) return;
@@ -10452,6 +10458,8 @@ async function ffMirrorTick(reason) {
   // 21 Dec — while the agent sync runs the copies wait: restoring / building one next to it took the server to the sync's
   //    stop line (455 MB at 01:39 UTC, the sync stopped). They come back on the next tick after the sync.
   if (tagSync.running) return;
+  // 23 Dec — and while the GV stock API is loading its 105k rows (both together took the server to 530 MB at 4:18 PM IST)
+  if (!SITE_COPY) { try { if (gvTagApi.status().refreshing) return; } catch { /* go on */ } }
   ffMirrorBusy = true;
   try {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
@@ -23650,10 +23658,14 @@ async function start() {
       let last = Date.now();
       setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
     }
-    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    // 🧯 23 Dec — 4:18 PM IST memory-guard restart (rss 530 MB, buffers 162 MB): the GV stock API's boot load (105k rows, 78 s)
+    //    started at 8 min, right when the EIR / StockDataa copies were being restored and two full-tab Google reads ran. The boot
+    //    load now waits for gvApiStartOk(): 15 min after a start on Render, never while a copy job runs, memory low. The 1-min
+    //    tick below uses the same check, so it simply starts a little later.
+    { const tryBoot = (n) => { if (gvApiStartOk(320)) { gvTagApi.refresh('boot').catch(() => {}); return; } if (n < 30) { const t = setTimeout(() => tryBoot(n + 1), 60e3); t.unref?.(); } }; const t0 = setTimeout(() => tryBoot(0), SITE_COPY ? 10e3 : GV_API_BOOT_AFTER_SEC * 1000); t0.unref?.(); }   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();
-    setInterval(() => { try { if ((process.uptime() < 480 && !SITE_COPY) || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if (!gvApiStartOk(340)) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
