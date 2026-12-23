@@ -24,8 +24,9 @@ test('boardOf: TLs are counted by TL ID, and a TL whose team works is not stoppe
   const b = boardOf({ channels: { gv: { people, tlInfo, hasStock: true } } });
   assert.equal(b.people.length, 5); assert.equal(b.tls.length, 2);
   const t = b.tls.find((x) => x.id === 'APS1');
-  assert.deepEqual([t.name, t.agents, t.active, t.state, t.stock, t.idleStock], ['New Name', 3, 1, 'w', 503, 503]);
-  assert.equal(b.people[0].ownId, true); assert.equal(b.people[0].box, '3'); assert.equal(b.tls.find((x) => x !== t).state, 's');
+  assert.deepEqual([t.name, t.agents, t.active, t.state, t.stock, t.idleStock], ['New Name', 3, 2, 'w', 503, 3], 'the TL\'s own ID is active because the team is');
+  assert.equal(b.people[0].ownId, true); assert.equal(b.people[0].box, 'H', 'judged by the team: 25 last month, 60 projected');
+  assert.deepEqual([b.people[0].v.cur, b.people[0].v.last, b.people[0].v.stock, b.people[0].stock], [40, 25, 503, 500]); assert.equal(b.tls.find((x) => x !== t).state, 's');
 });
 test('classStock: a namesake with another ID never gets the stock', () => {
   const { classStock } = load();
