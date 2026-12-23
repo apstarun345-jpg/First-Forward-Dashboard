@@ -1118,7 +1118,7 @@
           <select data-mc="every">${EVERY.map(([v, l]) => `<option value="${v}"${(Number(cfg.everySec) || 10) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Idhar-udhar ghoomna <input type="checkbox" data-mc="roam"${cfg.roam !== false ? ' checked' : ''}></label>
         <label>Masti (dance + jokes) <input type="checkbox" data-mc="fun"${cfg.fun !== false ? ' checked' : ''}></label>
-        ${festival() && festival().id === 'xmas' ? `<label>❄️ Snow and lights on Home <input type="checkbox" data-mc="snow"${cfg.snow !== false ? ' checked' : ''}></label>` : ''}
+        ${festival() && festival().id === 'xmas' ? `<label>🎅 Santa Tarun (off = robot Santa) <input type="checkbox" data-mc="santame"${cfg.santaMe !== false ? ' checked' : ''}></label><label>❄️ Snow and lights on Home <input type="checkbox" data-mc="snow"${cfg.snow !== false ? ' checked' : ''}></label>` : ''}
         <label>🎵 Dhun (jingle) <input type="checkbox" data-mc="jingle"${cfg.jingle !== false ? ' checked' : ''}></label>
         <label>📏 Robot ka size
           <select data-mc="size"><option value="s"${cfg.size === 's' ? ' selected' : ''}>Chhota</option><option value="m"${!cfg.size || cfg.size === 'm' ? ' selected' : ''}>Normal</option><option value="l"${cfg.size === 'l' ? ' selected' : ''}>Bada</option></select></label>
@@ -1276,6 +1276,7 @@
     if (t.dataset.mc === 'updates') { cfg.updates = !!t.checked; if (cfg.updates) cfg.snoozeDay = ''; save(); if (!cfg.updates && skip) skip(); schedule(cfg.updates ? 1500 : undefined); }
     if (t.dataset.mc === 'roam') { cfg.roam = !!t.checked; save(); }
     if (t.dataset.mc === 'fun') { cfg.fun = !!t.checked; save(); }
+    if (t.dataset.mc === 'santame') { cfg.santaMe = !!t.checked; save(); applyFestival(); place(mode === 'dock' ? dockPos() : pos); }
     if (t.dataset.mc === 'snow') { cfg.snow = !!t.checked; save(); xmasSky(); }
     if (t.dataset.mc === 'jingle') { cfg.jingle = !!t.checked; save(); }
     if (t.dataset.mc === 'size') { cfg.size = ['s', 'm', 'l'].includes(t.value) ? t.value : 'm'; save(); place(mode === 'dock' ? dockPos() : pos); }
@@ -1402,10 +1403,11 @@
   function geo() {
     const w = win(), vw = w.innerWidth, vh = w.innerHeight, mob = vw < 760;
     const SZ = { s: 0.72, m: 1, l: 1.3 }[cfg.size] || 1; // 📏 v3.125.220 — robot chhota / bada (menu se)
-    const W = Math.round((mob ? 62 : 84) * SZ), H = Math.round(W * 1.208);
+    const W = Math.round((mob ? 62 : 84) * SZ);
+    const me = meOn(), H = Math.round(W * (me ? 1.5 : 1.208)), hat = me ? Math.round(W * 0.42) : 0; // Santa Tarun is taller: boots below, hat above
     const BW = Math.min(mob ? 260 : 330, vw - W - 30);
     if (pipWin) return { vw, vh, mob, W, H, BW, minY: 8, maxY: vh - H - 10 };
-    return { vw, vh, mob, W, H, BW, minY: mob ? 64 : 72, maxY: vh - H - (mob ? 84 : 16) };
+    return { vw, vh, mob, W, H, BW, minY: (mob ? 64 : 72) + hat, maxY: vh - H - (mob ? 84 : 16) };
   }
   function dockPos() {
     const g = geo(), d = pipWin ? { r: 12, b: 12 } : cfg.dock || { r: g.mob ? 10 : 16, b: g.mob ? 84 : 14 };
@@ -2753,9 +2755,19 @@
     SLED: '<path d="M20 176 H214 C240 176 250 160 246 146" fill="none" stroke="url(#mcx-gold)" stroke-width="9" stroke-linecap="round"/><path d="M60 176 V150 M170 176 V150" stroke="url(#mcx-gold)" stroke-width="7"/><path d="M10 74 C16 120 26 152 60 154 H176 C212 154 226 126 222 96 C206 116 190 118 170 112 C132 102 80 112 58 92 C44 80 34 60 10 74 Z" fill="url(#mcx-red)"/><path d="M10 74 C34 60 44 80 58 92 C80 112 132 102 170 112 C190 118 206 116 222 96" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>',
     GIFT: '<rect x="0" y="22" width="92" height="66" rx="5" fill="#1d8f4e"/><rect x="40" y="22" width="13" height="66" fill="#ffd766"/><g class="lid"><rect x="-6" y="4" width="104" height="22" rx="4" fill="#23a85c"/><rect x="40" y="4" width="13" height="22" fill="#ffd766"/><path d="M46 4 C24 -26 4 -4 46 4 C88 -4 68 -26 46 4" fill="none" stroke="#ffd766" stroke-width="7"/></g>'
   };
+  // v3.125.1008 — Santa Tarun: a drawn cartoon face (no photo in the site), so the eyes and lips can move.
+  const ME = {
+    BACK: '<defs><linearGradient id="mcm-sk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b97c57"/><stop offset=".22" stop-color="#dca27b"/><stop offset=".6" stop-color="#e2ab86"/><stop offset="1" stop-color="#bd8059"/></linearGradient><linearGradient id="mcm-sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a2f1a" stop-opacity=".55"/><stop offset="1" stop-color="#5a2f1a" stop-opacity="0"/></linearGradient><linearGradient id="mcm-fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a2210"/><stop offset=".45" stop-color="#7c3a17"/><stop offset=".7" stop-color="#b9652a"/><stop offset="1" stop-color="#6e3214"/></linearGradient></defs><path d="M806 452 C828 446 842 470 836 505 C831 545 818 580 802 592 Z" fill="#c98c66"/><path d="M812 474 C824 474 827 496 820 522" fill="none" stroke="#99603f" stroke-width="5" stroke-linecap="round"/><path d="M456 320 L812 320 C816 420 814 520 804 600 C790 700 700 770 624 770 C548 770 470 700 455 600 C447 520 450 420 456 320 Z" fill="url(#mcm-sk)"/><path d="M452 320 H474 C462 370 462 410 459 452 L451 470 Z M816 320 H792 C806 370 806 410 808 452 L815 470 Z" fill="#17140f"/><path d="M456 340 H812 V430 H456 Z" fill="url(#mcm-sh)"/><g class="me-brow"><path d="M472 424 C490 392 540 386 586 406 C582 418 578 422 570 421 C536 412 502 414 474 420 Z" fill="#1d1713"/><path d="M784 424 C766 392 712 386 650 406 C654 418 658 422 668 421 C706 412 752 414 782 420 Z" fill="#1d1713"/></g><g class="me-eye"><path d="M488 463 C504 438 552 436 578 466 C556 482 510 482 488 463 Z" fill="#fbf7f2"/><g class="me-pup"><circle cx="534" cy="460" r="15.5" fill="#3a2213"/><circle cx="534" cy="460" r="7.5" fill="#0d0805"/><circle cx="540" cy="453" r="4.6" fill="#fff"/></g><path d="M484 465 C502 435 554 433 581 467" fill="none" stroke="#1a100b" stroke-width="7" stroke-linecap="round"/></g><g class="me-eye"><path d="M664 466 C690 436 738 438 756 463 C734 482 686 482 664 466 Z" fill="#fbf7f2"/><g class="me-pup"><circle cx="710" cy="460" r="15.5" fill="#3a2213"/><circle cx="710" cy="460" r="7.5" fill="#0d0805"/><circle cx="716" cy="453" r="4.6" fill="#fff"/></g><path d="M661 467 C688 433 740 435 760 465" fill="none" stroke="#1a100b" stroke-width="7" stroke-linecap="round"/></g><path d="M498 494 C520 504 552 503 572 492 M674 492 C694 503 726 504 748 494" fill="none" stroke="#a96d49" stroke-width="4" stroke-linecap="round" opacity=".7"/><path d="M606 430 C600 480 590 512 573 532 C566 552 586 562 600 558 C610 566 630 566 640 558 C654 562 672 552 665 532 C650 512 640 480 634 430 Z" fill="#e9b692"/><path d="M573 530 C565 550 584 563 600 558 M665 530 C673 550 654 563 640 558" fill="none" stroke="#9d6040" stroke-width="5" stroke-linecap="round"/><ellipse cx="619" cy="524" rx="15" ry="19" fill="#f6d0b2" opacity=".75"/><ellipse cx="596" cy="553" rx="9" ry="4.500" fill="#6e3a22"/><ellipse cx="643" cy="553" rx="9" ry="4.500" fill="#6e3a22"/><path d="M458 412 C500 402 556 402 590 412 C602 420 598 470 584 500 C574 528 556 532 526 532 C486 530 464 516 458 476 C454 452 452 424 458 412 Z M646 412 C682 402 740 402 784 412 C790 424 788 452 784 476 C776 518 752 534 712 534 C684 534 666 528 656 500 C642 470 636 420 646 412 Z" fill="#dff0ff" fill-opacity=".13" stroke="url(#mcm-fr)" stroke-width="9" stroke-linejoin="round"/><path d="M586 409 H650 M594 434 C606 428 630 428 642 434" fill="none" stroke="url(#mcm-fr)" stroke-width="9" stroke-linecap="round"/><path d="M458 436 L434 440 M786 436 L812 446" stroke="#b5642a" stroke-width="11" stroke-linecap="round"/><path d="M474 500 L508 424 M492 512 L520 452 M752 424 L722 494" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".28"/>',
+    MOUTH: '<g class="me-shut"><path d="M556 618 C580 606 604 602 616 608 C628 602 652 606 676 618 C654 646 578 646 556 618 Z" fill="#ad6a5c"/><path d="M550 612 C580 630 652 630 682 612" fill="none" stroke="#7c3630" stroke-width="5" stroke-linecap="round"/><path d="M596 634 C608 638 624 638 636 634" fill="none" stroke="#cf9080" stroke-width="4" stroke-linecap="round"/></g><g class="me-open"><path d="M552 610 C580 600 652 600 680 610 C676 662 646 680 616 680 C586 680 556 662 552 610 Z" fill="#5a1714" stroke="#ad6a5c" stroke-width="8" stroke-linejoin="round"/><path d="M564 612 C590 606 642 606 668 612 C664 626 640 629 616 629 C592 629 568 626 564 612 Z" fill="#fff"/><path d="M584 662 C598 646 634 646 648 662 C638 673 594 673 584 662 Z" fill="#d96a63"/></g>',
+    COAT: '<g class="coat"><path d="M50 104 C34 106 22 118 12 136 L34 152 L60 140 Z M118 104 C134 106 146 118 156 136 L134 152 L108 140 Z" fill="url(#mcx-red)"/><circle cx="25" cy="141" r="15" fill="#d41f24"/><circle cx="143" cy="141" r="15" fill="#c01c22"/><path d="M33 103 C29 128 27 160 32 184 Q84 200 136 184 C141 160 139 128 135 103 Q84 118 33 103 Z" fill="url(#mcx-red)"/><path d="M84 108 V194" stroke="#fff" stroke-width="13"/><path d="M84 108 V194" stroke="#e3ebf3" stroke-width="1.5" transform="translate(6.5 0)"/><path d="M31 183 Q84 203 137 183" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M29 156 Q84 170 139 156 L139 169 Q84 184 29 169 Z" fill="#1c1f26"/><path d="M71 158 H97 V176 H71 Z" fill="#1c1f26"/><rect x="71" y="156" width="26" height="21" rx="4" fill="none" stroke="url(#mcx-gold)" stroke-width="5"/></g>',
+    BOOT: '<path d="M46 188 H80 V222 H46 Z M88 188 H122 V222 H88 Z" fill="#b01a20"/><path d="M42 214 H82 V240 C82 248 78 250 70 250 H36 C26 250 26 238 36 234 L42 230 Z M86 214 H126 V230 L132 234 C142 238 142 250 132 250 H98 C90 250 86 248 86 240 Z" fill="#1c1f26"/><rect x="38" y="208" width="47" height="11" rx="5.5" fill="#f3f7fb"/><rect x="83" y="208" width="47" height="11" rx="5.5" fill="#f3f7fb"/>'
+  };
   const isXmas = () => !!el && el.dataset.fest === 'xmas';
+  const meOn = () => { const f = festival(); return !!f && f.id === 'xmas' && cfg.santaMe !== false; };
   function dressSanta(on) {
-    if (!el || !bot || !!el.querySelector('.mc-sx') === on) return;
+    if (!el || !bot) return;
+    el.dataset.look = on && cfg.santaMe !== false ? 'tarun' : '';
+    if (!!el.querySelector('.mc-sx') === on) return;
     if (!on) { el.querySelectorAll('.mc-sx').forEach((x) => x.remove()); return; }
     const add = (where, pos, cls, box, art) => where.insertAdjacentHTML(pos, `<svg class="mc-sx ${cls}" viewBox="${box}" aria-hidden="true">${art}</svg>`);
     const body = el.querySelector('.mc-body');
@@ -2764,6 +2776,11 @@
     el.querySelectorAll('.mc-arm').forEach((a) => add(a, 'beforeend', 'sx-sleeve', '0 0 33 49', SX.SLEEVE));
     add(el.querySelector('.mc-head'), 'afterend', 'sx-beard', '0 0 168 100', SX.BEARD);
     add(el.querySelector('.mc-headwrap'), 'beforeend', 'sx-hat', '0 0 168 100', SX.HAT);
+    // Santa Tarun: photo-size drawing (300…980 × 20…1080) scaled into the robot's own box
+    const pic = (f) => `<image href="${ASSET(f)}" x="300" y="20" width="680" height="1060"/>`;
+    add(el.querySelector('.mc-headwrap'), 'beforeend', 'me-head', '0 0 168 100', `<g transform="translate(-78.5 -99.2) scale(.26)">${ME.BACK}${pic('santa-beard.webp')}${ME.MOUTH}${pic('santa-top.webp')}</g>`);
+    add(body, 'afterend', 'me-coat', '0 0 168 203', ME.COAT);
+    add(body, 'beforebegin', 'me-boot', '0 0 168 203', ME.BOOT);
     add(bot, 'beforeend', 'sx-sled', '0 0 168 203', `<g transform="translate(-52 62) scale(1.12)">${SX.SLED}</g>`);
     add(bot, 'beforeend', 'sx-gift', '0 0 168 203', `<g transform="translate(47 128) scale(.8)">${SX.GIFT}</g>`);
   }
