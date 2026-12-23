@@ -31,17 +31,19 @@ test('Santa Tarun: eyes and lips move, and he can be switched off', async () => 
   assert.match(css, /\.me-open \{ opacity: 1; animation: meTalk/);
   for (const f of ['santa-beard.webp', 'santa-top.webp']) assert.ok((await fs.stat(new URL('../' + f, import.meta.url))).size > 5000);
 });
-test('Santa voice: deep English voice, Hinglish boards stay Hindi, off after Christmas', () => {
+test('Santa voice: Indian Hindi by default, English on choice, off after Christmas', () => {
   const a = js.indexOf('  const santaVoice = '), b = js.indexOf('  /** Click / test: the laugh alone */');
-  const voices = [{ name: 'Lekha', lang: 'hi-IN', localService: true }, { name: 'Daniel', lang: 'en-GB' }, { name: 'Grandpa (English (United States))', lang: 'en-US' }];
-  const make = (fest, cfg) => new Function('festival', 'cfg', 'window', 'voiceList', 'plain', 'chunks', 'toSpeech', `${js.slice(a, b)}; return santaSpeech;`)(
-    () => fest, cfg, { speechSynthesis: { getVoices: () => voices } }, () => [{ v: voices[0], name: 'Lekha', gender: 'female' }], (s) => String(s || '').toLowerCase(), (t) => (t ? [t] : []), (t) => t);
+  const g = { name: 'Google हिन्दी', lang: 'hi-IN' }, voices = [{ name: 'Lekha', lang: 'hi-IN' }, g, { name: 'Grandpa (English (United States))', lang: 'en-US' }];
+  const make = (fest, cfg, list) => new Function('festival', 'cfg', 'window', 'voiceList', 'plain', 'chunks', 'toSpeech', `${js.slice(a, b)}; return santaSpeech;`)(
+    () => fest, cfg, { speechSynthesis: { getVoices: () => voices } }, () => list || [{ v: g, name: g.name, gender: 'female', nat: 3 }, { v: voices[0], name: 'Lekha', gender: 'female', nat: 4 }], (s) => String(s || '').toLowerCase(), (t) => (t ? [t] : []), (t) => t);
   const it = { key: 'rr', mood: 'happy', title: 'Run rate ▲ 12%', head: '372 tags · VC4', view: 'list', rows: [{ name: 'UMESH', val: '+20' }] };
-  const r = make({ id: 'xmas' }, {})('हिन्दी', it);
-  assert.match(r.plan.name, /^Grandpa/); assert.equal(r.ho, 'Ho, ho, ho!');
-  assert.equal(r.parts[0], 'Run rate up 12 percent. 372 tags, V C 4. Umesh, plus 20.');
-  const h = make({ id: 'xmas' }, {})('हिन्दी', { title: 'Aaj ka haal', head: 'stock kam hai bhai', mood: 'info' });
-  assert.equal(h.parts[0], 'हिन्दी'); assert.equal(h.plan.name, 'Lekha'); assert.ok(h.plan.pitch <= 0.5);
-  assert.equal(make({ id: 'xmas' }, { santaVoice: 'hi' })('हिन्दी', it).parts[0], 'हिन्दी');
+  const say = make({ id: 'xmas' }, {}), r = say('आज 372 टैग्स लगे।', it);
+  assert.equal(r.plan.name, 'Google हिन्दी'); assert.match(r.parts[0], /^\S.*, आज 372 टैग्स लगे।$/); assert.equal(r.ho, 'हो, हो, हो!');
+  assert.equal(say('स्टॉक ख़त्म।', { key: 'x', mood: 'alert' }).parts[0], 'स्टॉक ख़त्म।');
+  assert.match(say('1,240 new rows', { key: 'n', mood: 'alert', grp: 'data-arrival', rows: [{ name: 'EIR', val: '+1,240' }] }).parts[0], /नया डेटा आ गया है। EIR में 1,240 नई एंट्री/);
+  const man = { v: {}, name: 'Microsoft Madhur Online (Natural)', gender: 'male', nat: 0 };
+  assert.equal(make({ id: 'xmas' }, {}, [man])('x', it).plan.name, man.name);
+  const e = make({ id: 'xmas' }, { santaVoice: 'en' })('x', it);
+  assert.match(e.plan.name, /^Grandpa/); assert.equal(e.parts[0], 'Run rate up 12 percent. 372 tags, V C 4. Umesh, plus 20.');
   assert.equal(make(null, {})('x', it), null);
 });
