@@ -8245,22 +8245,12 @@ html[data-theme="dark"] .msp-cov.g { color: #86efac; background: rgba(34, 197, 9
 .mc[data-fest="diwali"] .mc-glow { background: radial-gradient(closest-side, rgba(251, 191, 36, .95), rgba(249, 115, 22, .4) 60%, transparent); }
 .mc[data-fest="diwali"] .mc-hat { animation: mcBop .9s ease-in-out infinite alternate; }
 .mc[data-fest="holi"] .mc-body { filter: hue-rotate(0) drop-shadow(0 6px 10px rgba(245,158,11, .4)); }
-/* v3.125.149 🤖 Chhotu (chhota dost) + bubbles */
-.mc-chhotu { position: absolute; left: -46%; bottom: -2%; width: 44%; pointer-events: none; transform-origin: 50% 100%; animation: mcChBob 1.9s ease-in-out infinite; filter: drop-shadow(0 3px 4px rgba(15, 23, 42, .25)); }
-.mc-chhotu img { width: 100%; display: block; }
-.mc.no-chhotu .mc-chhotu { display: none; }
-.mc.moving .mc-chhotu { animation: mcChHop .35s ease-in-out infinite; }
-.mc.rest[data-mood="happy"] .mc-chhotu, .mc.rest[data-mood="excited"] .mc-chhotu, .mc.ch-talk .mc-chhotu { animation: mcChHop .5s ease-in-out infinite; }
-.mc.rest[data-mood="sad"] .mc-chhotu { animation: mcSway 3s ease-in-out infinite; }
-.mc-cb, .mc-mb { position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, 6px) scale(.6); opacity: 0; white-space: nowrap; background: #fff; color: #0f172a; font: 700 11px/1.2 system-ui, sans-serif; padding: 5px 8px; border-radius: 10px; box-shadow: 0 4px 12px rgba(15, 23, 42, .22); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; pointer-events: none; }
-.mc-cb { background: #fde68a; }
-.mc-cb::after, .mc-mb::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top-color: inherit; border-top-color: #fff; }
-.mc-cb::after { border-top-color: #fde68a; }
+/* v3.125.149 speech bubble */
+.mc-mb { position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, 6px) scale(.6); opacity: 0; white-space: nowrap; background: #fff; color: #0f172a; font: 700 11px/1.2 system-ui, sans-serif; padding: 5px 8px; border-radius: 10px; box-shadow: 0 4px 12px rgba(15, 23, 42, .22); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; pointer-events: none; }
+.mc-mb::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top-color: inherit; border-top-color: #fff; }
 .mc-mb { left: 60%; bottom: 104%; z-index: 2; background: #dbeafe; }
 .mc-mb::after { border-top-color: #dbeafe; }
-.mc-cb.on, .mc-mb.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
-@keyframes mcChBob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-12%) rotate(3deg); } }
-@keyframes mcChHop { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-28%) rotate(8deg); } }
+.mc-mb.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
 /* v3.125.149 🏠 Home: robot ke saare updates */
 .rf-wrap { padding: 12px 14px; margin: 12px 0; background: linear-gradient(135deg, rgba(37,99,235, .08), rgba(245,158,11, .06)); }
 .rf-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -9343,3 +9333,49 @@ html body .msp-vcs .vc.v4 i, html body .msp-vcs .vc.v20 i, html body .msp-vcs .v
 .mc .ops-btn.mc-prof:hover { background: #1d4ed8 !important; }
 html[data-theme="dark"] .mc .mc-ebx { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); }
 html[data-theme="dark"] .mc .mc-ebx small { color: #cbd5e1; }
+/* ===== v3.125.1007 — calm, smooth robot (one easing, small moves, no colour spin) + 🎅 Santa JARVIS (20–26 Dec) ===== */
+.mc-bot, .mc-headwrap, .mc-arm { will-change: transform; }
+.mc-bot { animation: mcFloat 3.6s ease-in-out infinite; }
+.mc.moving .mc-bot { transition: transform .6s ease-out; }
+.mc.rest[data-mood="happy"] .mc-bot, .mc.rest[data-mood="excited"] .mc-bot, .mc.rest.mc-disco .mc-bot { animation: mcSwing 2.4s ease-in-out infinite; }
+.mc.rest[data-mood="happy"] .mc-headwrap, .mc.rest[data-mood="excited"] .mc-headwrap, .mc.rest.mc-disco .mc-headwrap, .mc[data-astate="listening"] .mc-headwrap { animation: mcNodSoft 2.4s ease-in-out infinite; }
+.mc.rest[data-mood="alert"] .mc-bot { animation: mcShake .9s ease-in-out 1, mcFloat 3.6s ease-in-out .9s infinite; }
+.mc.rest[data-mood="laugh"] .mc-bot { animation: mcLaughBody .34s ease-in-out infinite alternate; }
+.mc.rest[data-mood="happy"] .mc-arm.l, .mc.rest[data-mood="excited"] .mc-arm.l, .mc.mc-disco .mc-arm.l, .mc.mc-moon .mc-arm.l { animation: mcArmSoftL 1.2s ease-in-out infinite alternate; }
+.mc.rest[data-mood="happy"] .mc-arm.r, .mc.rest[data-mood="excited"] .mc-arm.r, .mc.mc-disco .mc-arm.r, .mc.mc-moon .mc-arm.r { animation: mcArmSoftR 1.2s ease-in-out infinite alternate; }
+.mc.rest[data-mood="alert"] .mc-arm.r { animation-duration: .8s; }
+.mc.rest.mc-wave .mc-bot { animation: mcSwing 2.4s ease-in-out infinite; }
+.mc.mc-wave .mc-arm.r, .mc.greet .mc-arm.r { animation: mcArmWave .55s ease-in-out infinite alternate !important; }
+.mc-ic { animation-duration: 1.4s; }
+.mc.mc-disco .mc-glow { animation-duration: .8s; }
+.mc.moving .mc-glow { animation-duration: .5s; }
+.mc-board { transition: transform .42s cubic-bezier(.2, .9, .3, 1), opacity .3s ease; }
+.mc .mc-board.in, .mc[data-side] .mc-board.in { animation: none; }
+@keyframes mcSwing { 0%, 100% { transform: rotate(-3.5deg) translateY(0); } 25% { transform: rotate(0) translateY(-5px); } 50% { transform: rotate(3.5deg) translateY(0); } 75% { transform: rotate(0) translateY(-5px); } }
+@keyframes mcNodSoft { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes mcArmSoftL { from { transform: rotate(12deg); } to { transform: rotate(72deg); } }
+@keyframes mcArmSoftR { from { transform: rotate(-12deg); } to { transform: rotate(-72deg); } }
+.mc-sx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.mc[data-fest="xmas"] .mc-body, .mc[data-fest="xmas"] .mc-head, .mc[data-fest="xmas"] .mc-arm img { filter: none; }
+.sx-hat { z-index: 2; }
+.sx-sack { transform: scaleX(-1); transition: opacity .3s ease; }
+.mc[data-side="left"].holding .sx-sack { transform: none; }
+.sx-sled, .sx-gift { z-index: 4; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s .35s; }
+.mc.mc-sleigh .sx-sled, .mc.mc-gift.rest .sx-gift { opacity: 1; visibility: visible; transition: opacity .35s ease; }
+.mc.mc-sleigh .sx-sack, .mc.mc-sleigh .mc-hud-toggle { opacity: 0; }
+.mc.mc-sleigh.to-left .sx-sled { transform: scaleX(-1); }
+.sx-gift .lid { transform-origin: 0 22px; }
+.mc.mc-gift.rest .sx-gift .lid { animation: sxLid 3.4s ease-in-out infinite; }
+@keyframes sxLid { 0%, 20% { transform: rotate(0); } 42%, 82% { transform: rotate(-34deg); } 100% { transform: rotate(0); } }
+.mc.mc-ho .mc-bot { animation: sxHo .4s ease-in-out infinite alternate !important; }
+.mc.mc-ho .mc-headwrap { animation: mcNodSoft .8s ease-in-out infinite !important; }
+@keyframes sxHo { from { transform: scale(1, 1); } to { transform: scale(1.035, .965); } }
+.mc-sky { position: fixed; inset: 0; z-index: 19; overflow: hidden; pointer-events: none; }
+.mc-sky .fl { position: absolute; top: -14px; border-radius: 50%; background: radial-gradient(circle, #a9c8ef 0%, #bcd5f4 45%, rgba(188, 213, 244, 0) 72%); will-change: transform; animation: sxSnow 14s linear infinite; }
+html[data-theme="dark"] .mc-sky .fl { background: radial-gradient(circle, rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, .55) 45%, transparent 72%); }
+@keyframes sxSnow { from { transform: translate3d(0, -20px, 0); } to { transform: translate3d(var(--dx), 104vh, 0); } }
+.mc-sky .gl { position: absolute; left: 0; }
+.mc-sky .gl ellipse { animation: sxBulb 2.4s ease-in-out infinite; }
+@keyframes sxBulb { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .mc-sky .fl { display: none; } .mc-sky .gl ellipse { animation: none; } }
+@media print { .mc-sky { display: none; } }
