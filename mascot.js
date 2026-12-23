@@ -22,6 +22,8 @@
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch { /* private mode */ } };
   // 🤖 v3.125.486 — robot ab default BAND (app me lag karta tha). Settings → ⚡ Speed & Robot se ON.
   if (cfg.offV486 !== 1) { cfg.on = false; cfg.offV486 = 1; save(); }
+  // 🎅 v3.125.1009 — Santa's voice was asked for: sound goes on once; the 🔊 button on the board turns it off for good
+  if (cfg.santaSnd !== 1 && /^12-2[0-6]$/.test(new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(5, 10))) { cfg.sound = true; cfg.santaSnd = 1; save(); }
   const today = () => new Date().toISOString().slice(0, 10);
   // v3.125.122: robot ki chaal user ne khud maangi hai (aur ⚙ me band ho sakti hai) — OS ka reduced-motion ise nahi rokta
   const reduced = () => false;
@@ -1118,7 +1120,7 @@
           <select data-mc="every">${EVERY.map(([v, l]) => `<option value="${v}"${(Number(cfg.everySec) || 10) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Idhar-udhar ghoomna <input type="checkbox" data-mc="roam"${cfg.roam !== false ? ' checked' : ''}></label>
         <label>Masti (dance + jokes) <input type="checkbox" data-mc="fun"${cfg.fun !== false ? ' checked' : ''}></label>
-        ${festival() && festival().id === 'xmas' ? `<label>🎅 Santa Tarun (off = robot Santa) <input type="checkbox" data-mc="santame"${cfg.santaMe !== false ? ' checked' : ''}></label><label>❄️ Snow and lights on Home <input type="checkbox" data-mc="snow"${cfg.snow !== false ? ' checked' : ''}></label>` : ''}
+        ${festival() && festival().id === 'xmas' ? `<label>🎅 Santa Tarun (off = robot Santa) <input type="checkbox" data-mc="santame"${cfg.santaMe !== false ? ' checked' : ''}></label><label>🎙 Santa voice <select data-mc="santavoice">${[['en', 'English (deep)'], ['hi', 'Hindi (deep)'], ['off', 'Normal robot']].map(([v, l]) => `<option value="${v}"${santaVoice() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label>❄️ Snow and lights on Home <input type="checkbox" data-mc="snow"${cfg.snow !== false ? ' checked' : ''}></label>` : ''}
         <label>🎵 Dhun (jingle) <input type="checkbox" data-mc="jingle"${cfg.jingle !== false ? ' checked' : ''}></label>
         <label>📏 Robot ka size
           <select data-mc="size"><option value="s"${cfg.size === 's' ? ' selected' : ''}>Chhota</option><option value="m"${!cfg.size || cfg.size === 'm' ? ' selected' : ''}>Normal</option><option value="l"${cfg.size === 'l' ? ' selected' : ''}>Bada</option></select></label>
@@ -1277,6 +1279,7 @@
     if (t.dataset.mc === 'roam') { cfg.roam = !!t.checked; save(); }
     if (t.dataset.mc === 'fun') { cfg.fun = !!t.checked; save(); }
     if (t.dataset.mc === 'santame') { cfg.santaMe = !!t.checked; save(); applyFestival(); place(mode === 'dock' ? dockPos() : pos); }
+    if (t.dataset.mc === 'santavoice') { cfg.santaVoice = t.value; cfg.sound = true; save(); if (t.value === 'off') say('नमस्ते, अब मैं अपनी आवाज़ में बोलूँगा।', { force: true }); else santaLaugh(true); }
     if (t.dataset.mc === 'snow') { cfg.snow = !!t.checked; save(); xmasSky(); }
     if (t.dataset.mc === 'jingle') { cfg.jingle = !!t.checked; save(); }
     if (t.dataset.mc === 'size') { cfg.size = ['s', 'm', 'l'].includes(t.value) ? t.value : 'm'; save(); place(mode === 'dock' ? dockPos() : pos); }
@@ -1363,12 +1366,60 @@
     });
     return out;
   }
+  // ---------------------------------------------------------------- 🎅 v3.125.1009: Santa's voice (20–26 Dec)
+  //  A deep, slow old man. Computers have such a voice only in English, so he reads the board in English;
+  //  lines written in Hinglish are spoken in Hindi with the voice turned down. Menu: English / Hindi / normal voice.
+  const santaVoice = () => { const f = festival(); return f && f.id === 'xmas' ? (['hi', 'off'].includes(cfg.santaVoice) ? cfg.santaVoice : 'en') : 'off'; };
+  const SANTA_EN = [/^grandpa.*united states/i, /^grandpa.*(kingdom|english)/i, /^rocko.*united states/i, /(christopher|guy|roger|davis|steffan).*(natural|online)/i, /google uk english male/i, /microsoft (david|mark|george)/i, /^(daniel|ralph|rishi)\b/i];
+  function santaEn() {
+    let L = []; try { L = (window.speechSynthesis.getVoices() || []).filter((v) => /^en/i.test(v.lang)); } catch { /* ignore */ }
+    for (const re of SANTA_EN) { const v = L.find((x) => re.test(x.name)); if (v) return { voice: v, name: v.name, pitch: /^grandpa/i.test(v.name) ? 0.7 : 0.55, rate: 0.84 }; }
+    return null;
+  }
+  function santaHi() {
+    const L = voiceList(), v = L.find((x) => x.gender === 'male') || L.find((x) => x.v.localService) || L[0]; // a voice inside the computer follows the low pitch best
+    return { voice: v ? v.v : null, name: v ? v.name : '', pitch: v && v.gender === 'male' ? 0.7 : 0.5, rate: 0.84 };
+  }
+  const HINGLISH = /\b(hai|hain|ka|ki|ke|ko|kar|karo|karke|kiya|gaya|gayi|aaj|abhi|nahi|bhai|yaar|kya|kyu|kaise|raha|rahe|rahi|aur|sirf|sabse|poori|wala|wale|mera|tera|roz|din|se|mein|par|lo|dekho|batao)\b/gi;
+  function enSpeech(text) {
+    return String(text || '').replace(/▲\s?/g, 'up ').replace(/▼\s?/g, 'down ').replace(/\p{Extended_Pictographic}️?/gu, ' ')
+      .replace(/\bVC\s?(\d+)\s?\+/gi, 'V C $1 plus').replace(/\bVC\s?(\d+)/gi, 'V C $1').replace(/\bTL(s?)\b/g, 'T L$1').replace(/\bGV\b/g, 'G V').replace(/\bFF\b/g, 'First Forward').replace(/\bEIR\b/g, 'E I R').replace(/\bKYC\b/gi, 'K Y C')
+      .replace(/(\d)\s?%/g, '$1 percent').replace(/(\d)\s?\/\s?day\b/gi, '$1 per day').replace(/[~≈]\s?/g, 'about ').replace(/(^|[\s(,])\+(?=\d)/g, '$1plus ').replace(/(^|[\s(,])[−–-](?=\d)/g, '$1minus ').replace(/→/g, ' to ')
+      .replace(/\b[A-Z]{4,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/[·|•—–]/g, ', ').replace(/\s+([,.!?])/g, '$1').replace(/(,\s*){2,}/g, ', ').replace(/\s+/g, ' ').trim();
+  }
+  /** What Santa reads from a board, in English. '' when the board is written in Hinglish (→ the Hindi line is used). */
+  function santaLine(it) {
+    if (!it || it.view === 'quiz') return '';
+    const head = plain(it.head) === plain(it.title) ? '' : it.head;
+    const txt = [it.title, it.view === 'big' && it.big ? it.big : '', head].filter(Boolean).join('. ');
+    if (!txt || /[\u0900-\u097F]/.test(txt) || (txt.match(HINGLISH) || []).length > 1) return '';
+    const rows = (it.rows || []).slice(0, 2).map((r) => [r.name, r.val].filter(Boolean).join(', ')).filter((x) => !/[\u0900-\u097F]/.test(x));
+    return enSpeech([txt, ...rows].map((x) => String(x).replace(/[.!?\s]+$/, '')).join('. ') + '.');
+  }
+  let hoAt = 0;
+  /** → { parts, plan, ho } for Santa, or null = the usual voice */
+  function santaSpeech(text, it) {
+    const mode = santaVoice(); if (mode === 'off') return null;
+    const en = mode === 'en' ? santaEn() : null, line = en && it ? santaLine(it) : '';
+    // one laugh in front of good news, at most every 5 minutes — always in the voice that speaks after it
+    const ho = !!it && (/^(fest:|greet)/.test(it.key || '') || ((it.mood === 'happy' || it.mood === 'excited') && Date.now() - hoAt > 5 * 60e3));
+    if (ho) hoAt = Date.now();
+    if (line) return { parts: chunks(line), plan: en, ho: ho ? 'Ho, ho, ho!' : '' };
+    return { parts: chunks(toSpeech(text)), plan: santaHi(), ho: ho ? 'हो, हो, हो!' : '' };
+  }
+  /** Click / test: the laugh alone */
+  function santaLaugh(force) {
+    const mode = santaVoice(); if (mode === 'off' || (!cfg.sound && !force) || (talking && !force)) return;
+    const en = mode === 'en' ? santaEn() : null;
+    say('x', { force: true, ready: en ? { parts: ['Merry Christmas!'], plan: en, ho: 'Ho, ho, ho!' } : { parts: ['मैरी क्रिसमस!'], plan: santaHi(), ho: 'हो, हो, हो!' } });
+  }
   function say(text, opts) {
     return new Promise((resolve) => {
       const force = opts && opts.force;
       const act = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
       if ((!cfg.sound && !force) || !text || !act || !('speechSynthesis' in window)) return resolve(false);
-      const parts = chunks(toSpeech(text));
+      const santa = (opts && opts.ready) || santaSpeech(text, opts && opts.it);
+      const parts = santa ? [santa.ho, ...santa.parts].filter(Boolean) : chunks(toSpeech(text));
       if (!parts.length) return resolve(false);
       let left = parts.length, fin = false, poll = 0;
       const my = ++sayGen, t0 = Date.now();
@@ -1376,7 +1427,7 @@
       talking = true; if (el) el.classList.add('talk');
       try {
         window.speechSynthesis.cancel();
-        const plan = voicePlan();
+        const plan = santa ? santa.plan : voicePlan();
         parts.forEach((part, i) => {
           const u = new SpeechSynthesisUtterance(part);
           if (plan.voice) u.voice = plan.voice;
@@ -1386,6 +1437,7 @@
           u.rate = Math.max(0.6, Math.min(1.4, plan.rate * (i === parts.length - 1 && parts.length > 1 ? 0.97 : 1)));
           u.onend = () => { left -= 1; if (left <= 0) done(); };
           u.onerror = () => { left -= 1; if (left <= 0) done(); };
+          if (santa && santa.ho && i === 0) { u.rate = 0.62; u.pitch = Math.max(0.5, plan.pitch - 0.12); } // the belly laugh: slower and deeper
           window.speechSynthesis.speak(u);
         });
         poll = setInterval(() => {
@@ -1687,7 +1739,7 @@
     const jk = /record|mile|badges|rec:|clap|champ/.test(it.key || '') || it.fx === 'clap' ? 'record' : /anom|late|stzero|nostock/.test(it.key || '') ? 'alert' : it.mood === 'excited' || it.mood === 'happy' ? 'win' : '';
     const jingled = jk ? jingle(jk) : 0;
     // board dikhte hi typing + bolna saath-saath (dhun bajı ho to uske khatam hone ke baad)
-    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say) : false))]).then(async () => {
+    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say, { it }) : false))]).then(async () => {
       if (it.view !== 'quiz') return;
       board.classList.add('quiz-run'); await wait(5000); // ⏳ sochne ka time
       board.classList.add('reveal'); dance('happy'); await say(it.sayAns);
@@ -2786,6 +2838,7 @@
   }
   function hoHo() { // click → laugh
     if (!isXmas()) return;
+    santaLaugh();
     el.classList.add('mc-ho'); mbSay('Ho ho ho! 🎅', 1800);
     clearTimeout(hoHo.t); hoHo.t = setTimeout(() => el.classList.remove('mc-ho'), 1800);
   }
@@ -3000,7 +3053,7 @@
         el.classList.toggle('to-left', !left);
         await RC(fly(path(pos, dockPos(), 'arc'), 4200));
       } else if (a === 'ho') {
-        mbSay('Ho ho ho! 🎅', 2400); await act('mc-ho', 2600, 'laugh');
+        santaLaugh(); mbSay('Ho ho ho! 🎅', 2400); await act('mc-ho', 2600, 'laugh');
       } else if (a === 'spinjump') { await go([rnd(g.vw * 0.2, g.vw * 0.8), rnd(g.minY + 80, g.maxY)], 'zigzag', 2400); await act('mc-spin', 2600, 'excited'); }
       else if (a === 'peek') {
         const right = Math.random() < 0.5, y = rnd(g.minY + 60, g.maxY);
