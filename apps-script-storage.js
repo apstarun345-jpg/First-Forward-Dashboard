@@ -47,13 +47,42 @@ export class AppsScriptStore {
   aad(kind) { return Buffer.from(`${VERSION}:${kind}`); }
   encode(kind, value, raw) {
     if (!APPS_SCRIPT_KINDS.includes(kind)) throw new Error('Unknown storage record.');
-    const plain = Buffer.from(typeof raw === 'string' ? raw : JSON.stringify(value));
+    const plain = Buffer.isBuffer(raw) ? raw : Buffer.from(typeof raw === 'string' ? raw : JSON.stringify(value));
     if (plain.length > MAX_BYTES) throw new Error(`${kind} storage exceeds 12 MB. Reduce uploaded images or archive records.`);
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', this.key, iv);
     cipher.setAAD(this.aad(kind));
     const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
     return { v: VERSION, data: Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64') };
+  }
+  /** v3.125.998 — the whole write request as bytes, in ONE buffer: encrypted and base64-encoded piece by piece straight into it. */
+  writeBody(batch) {
+    const items = []; let total = 2;
+    const lead = Buffer.from(`{"secret":${JSON.stringify(this.secret)},"action":"write","records":{`);
+    total += lead.length;
+    for (const [kind, entry] of batch) {
+      if (!APPS_SCRIPT_KINDS.includes(kind)) throw new Error('Unknown storage record.');
+      const plain = Buffer.isBuffer(entry.raw) ? entry.raw : Buffer.from(typeof entry.raw === 'string' ? entry.raw : JSON.stringify(entry.value));
+      if (plain.length > MAX_BYTES) throw new Error(`${kind} storage exceeds 12 MB. Reduce uploaded images or archive records.`);
+      const head = `${items.length ? ',' : ''}"${kind}":{"v":"${VERSION}","data":"`;
+      items.push({ kind, plain, head }); total += head.length + Math.ceil((28 + plain.length) / 3) * 4 + 2;
+    }
+    const body = Buffer.allocUnsafeSlow(total); let at = lead.copy(body, 0);
+    for (const { kind, plain, head } of items) {
+      at += body.write(head, at, 'latin1');
+      const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', this.key, iv);
+      cipher.setAAD(this.aad(kind));
+      // record = iv (12) + tag (16) + encrypted bytes. The tag is known only at the end, so the first 30 bytes (40 characters) are filled in last.
+      const start = at, two = cipher.update(plain.subarray(0, 2));
+      at += Math.ceil((28 + two.length) / 3) * 4;
+      for (let i = 2; i < plain.length; i += 196608) at += body.write(cipher.update(plain.subarray(i, i + 196608)).toString('base64'), at, 'latin1');   // a multiple of 3
+      cipher.final();   // GCM: no bytes left here
+      body.write(Buffer.concat([iv, cipher.getAuthTag(), two]).toString('base64'), start, 'latin1');
+      at += body.write('"}', at, 'latin1');
+    }
+    at += body.write('}}', at, 'latin1');
+    if (at !== total) throw new Error('storage request has the wrong length');
+    return body;
   }
   decode(kind, record) {
     if (!record || record.v !== VERSION || typeof record.data !== 'string') throw new Error(`Invalid ${kind} record in APP_STORAGE.`);
@@ -78,7 +107,7 @@ export class AppsScriptStore {
         const response = await this.fetch(this.url, {
           method: 'POST', redirect: 'follow', signal: controller.signal,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ secret: this.secret, action, ...extra })
+          body: opts.body || JSON.stringify({ secret: this.secret, action, ...extra })
         });
         const text = await response.text();
         if (response.status === 429 || response.status >= 500) throw Object.assign(new Error(`Apps Script HTTP ${response.status}`), { retry: true, safe: response.status === 429 });
@@ -225,7 +254,7 @@ export class AppsScriptStore {
   save(kind, value, raw) {
     return new Promise((resolve, reject) => {
       const entry = this.pending.get(kind) || { value: null, waiters: [] };
-      entry.value = value; entry.raw = typeof raw === 'string' ? raw : undefined;
+      entry.value = value; entry.raw = typeof raw === 'string' || Buffer.isBuffer(raw) ? raw : undefined;
       entry.waiters.push({ resolve, reject });
       this.pending.set(kind, entry);
       this.schedule(this.slowKinds[kind] ?? this.batchDelay);
@@ -244,10 +273,8 @@ export class AppsScriptStore {
     if (!this.pending.size) return;
     const batch = new Map(this.pending);
     this.pending.clear();
-    const records = {};
     const job = (async () => {
-      for (const [kind, entry] of batch) records[kind] = this.encode(kind, entry.value, entry.raw);
-      const out = await this.call('write', { records }, { timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
+      const out = await this.call('write', {}, { body: this.writeBody(batch), timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
       this.lastSavedAt = String(out.savedAt || new Date().toISOString());
       try { if (typeof this.onSaved === 'function') this.onSaved([...batch.keys()]); } catch { /* hook optional */ }
     })();
