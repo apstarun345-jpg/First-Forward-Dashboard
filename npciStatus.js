@@ -6,7 +6,7 @@ FF.pages = FF.pages || {};
 (function (FF) {
   'use strict';
   const U = FF.util, esc = U.esc;
-  const COLS = ['BANKID', 'REGNUMBER', 'custId', 'cch', 'commVeh', 'activationDt', 'closeDt', 'ENTITYID', 'tagDetails_cardStage', 'tagDetails_npci_ExcCode', 'npci_ExcCode'];
+  const COLS = ['BANKID', 'BANKNAME', 'REGNUMBER', 'custId', 'cch', 'commVeh', 'activationDt', 'closeDt', 'ENTITYID', 'tagDetails_cardStage', 'tagDetails_npci_ExcCode', 'npci_ExcCode'];
   const MAX = 5000;   // server job chalata hai, browser 1.5s me naye rows leta hai
   const st = { rows: [], busy: false, stop: false, allTags: false, filter: '', total: 0, job: null, runs: [], runId: '', label: '', runsState: 'idle', runsErr: '', runsStale: false };
   const isRetry = (r) => !r.ok && (r.retry || /busy|429|HTML|time out|fetch|fail$/i.test(r.msg || ''));
@@ -43,7 +43,7 @@ FF.pages = FF.pages || {};
       const recs = all ? r.records : (prim ? [prim] : []);
       const updCell = r.kind === 'VRN' ? '—' : (prim ? (vrnUpdated(prim.REGNUMBER) ? 'Updated' : 'Not updated') : '—');
       if (!recs.length) out.push({ n: i + 1, input: r.input, kind: r.kind, primary: true, TAGID: '', ...Object.fromEntries(COLS.map((c) => [c, ''])), npci_ExcCode: isRetry(r) ? `Check fail — ${r.msg || ''}` : `Not found — ${r.msg || ''}`, failLab: FAIL_LAB(r), vrnUpd: updCell, failed: true });
-      else recs.forEach((d) => out.push({ n: i + 1, input: r.input, kind: r.kind, primary: d === prim, ...d, vrnUpd: updCell }));
+      else recs.forEach((d) => out.push({ n: i + 1, input: r.input, kind: r.kind, primary: d === prim, ...d, BANKNAME: FF.npciBank ? FF.npciBank(d.BANKID) : '', vrnUpd: updCell }));
     });
     return out;
   }
