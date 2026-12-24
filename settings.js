@@ -6,9 +6,9 @@ FF.pages = FF.pages || {};
   'use strict';
   const U = FF.util, A = FF.auth;
   const esc = U.esc;
-  const TABS = [['account', '👤 My account'], ['diagnostics', '🩺 Site diagnostics'], ['sound', '🔊 Sound & voice'], ['brand', '🎨 Branding & images'], ['sources', '🗂️ Sheets & tabs'], ['access', '🔐 Access matrix'], ['data', '🔌 Data source'], ['direct', '🧍 Direct agents'], ['rules', '📐 Thresholds'], ['features', '🎛 Features'], ['contacts', '📲 Contacts & sharing'], ['users', '👥 Users & access'], ['links', '🔗 Personal links'], ['audit', '📜 Audit log'], ['backup', '☁️ Storage & backup'], ['telegram', '✈️ Telegram']];
+  const TABS = [['account', '👤 My account'], ['diagnostics', '🩺 Site diagnostics'], ['sound', '🔊 Sound & voice'], ['brand', '🎨 Branding & images'], ['sources', '🗂️ Sheets & tabs'], ['access', '🔐 Access matrix'], ['data', '🔌 Data source'], ['direct', '🧍 Direct agents'], ['rules', '📐 Thresholds'], ['features', '🎛 Features'], ['contacts', '📲 Contacts & sharing'], ['users', '👥 Users & access'], ['links', '🔗 Personal links'], ['visits', '🕒 Site visits'], ['audit', '📜 Audit log'], ['backup', '☁️ Storage & backup'], ['telegram', '✈️ Telegram']];
   // 🗂️ v229 — 15 tabs → 5 saaf groups
-  const TAB_GROUPS = [['My account', ['account', 'sound']], ['Data & Sheets', ['sources', 'data', 'direct', 'rules']], ['Users & Access', ['users', 'access', 'links', 'audit']], ['Alerts & Look', ['features', 'telegram', 'contacts', 'brand']], ['System', ['diagnostics', 'backup']]];
+  const TAB_GROUPS = [['My account', ['account', 'sound']], ['Data & Sheets', ['sources', 'data', 'direct', 'rules']], ['Users & Access', ['users', 'visits', 'access', 'links', 'audit']], ['Alerts & Look', ['features', 'telegram', 'contacts', 'brand']], ['System', ['diagnostics', 'backup']]];
   let tab = 'account';
   let storage = null;
   let settings = null, defaults = null, usersCache = null, permsCache = [];
@@ -2983,6 +2983,7 @@ FF.pages = FF.pages || {};
       else if (tab === 'rules') body.innerHTML = rulesTab();
       else if (tab === 'features') body.innerHTML = featuresTab();
       else if (tab === 'audit') { body.innerHTML = U.spinner('Audit log…'); await auditTab(body); }
+      else if (tab === 'visits') { body.innerHTML = U.spinner('Site visits…'); await FF.lazy.inject('siteVisits'); if (tab === 'visits') await FF.siteVisits.mount(body); }
       else if (tab === 'links') { body.innerHTML = U.spinner('Personal links…'); await linksTab(body, draw); }
       else if (tab === 'contacts') body.innerHTML = contactsTab();
       else if (tab === 'backup') body.innerHTML = backupTab();

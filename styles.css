@@ -9447,3 +9447,7 @@ button.tm-box { cursor: pointer; } button.tm-box.on { outline: 3px solid var(--c
 .tm-drop.over { background: rgba(37, 99, 235, .12); border-style: solid; }
 .tm-drop.busy { pointer-events: none; opacity: .7; }
 .tm-file { overflow-wrap: anywhere; }
+
+/* v3.125.1020: the chosen Settings tab was white on white */
+html body #main #set-tabs .seg-btn.on, html body #set-tabs#set-tabs .seg-btn.on { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #fff !important; }
+.mc-n small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
