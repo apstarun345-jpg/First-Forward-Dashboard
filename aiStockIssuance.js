@@ -11,7 +11,7 @@ window.FF = window.FF || {};
   const clean = (v) => U.clean(v);
   const norm = (v) => clean(v).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   const fmt = (n) => U.fmt(Math.round(Number(n) || 0));
-  const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#0891b2', VC7: '#059669', VC8: '#65a30d', VC9: '#ca8a04', VC10: '#d97706', VC11: '#ea580c', VC12: '#dc2626', VC13: '#b45309', VC14: '#0d9488', VC15: '#1d4ed8', VC16: '#475569', VC20: '#1e3a8a' };
+  const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#0891b2', VC7: '#059669', VC8: '#65a30d', VC9: '#ca8a04', VC10: '#d97706', VC11: '#ea580c', VC12: '#c72f72', VC13: '#b45309', VC14: '#0d9488', VC15: '#1d4ed8', VC16: '#475569', VC20: '#1e3a8a' };
   const clsNum = (c) => { const m = /VC\s*(\d+)/i.exec(c || ''); return m ? Number(m[1]) : 999; };
   const clsSort = (a, b) => clsNum(a) - clsNum(b) || String(a).localeCompare(String(b));
   const ST = { high: ['High stock', '#ffedd5', '#9a3412'], dead: ['Dead stock', '#fee2e2', '#991b1b'], short: ['Short', '#dbeafe', '#1e3a8a'], ok: ['OK', '#dcfce7', '#166534'], none: ['No stock', '#f1f5f9', '#475569'] };

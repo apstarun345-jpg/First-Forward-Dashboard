@@ -366,7 +366,7 @@ window.FF = window.FF || {};
     if (!raw.length) return '<div class="ps-block"><div class="ps-block-head"><h6>🎯 Class-wise stock</h6></div><p class="dim small pi-none">No class-wise stock or issuance yet.</p></div>';
     const mode = compact ? 'stock' : (['stock', 'cur', 'short', 'class'].includes(st.cls) ? st.cls : 'stock');
     const rows = sortedClasses(an, st, mode);
-    const colorOf = new Map(raw.slice().sort((a, b) => clsSort(a.label, b.label)).map((r, i) => [r.label, CLS_COLORS[i % CLS_COLORS.length]]));
+    const colorOf = new Map(raw.slice().sort((a, b) => clsSort(a.label, b.label)).map((r, i) => [r.label, /^VC ?12$/i.test(r.label) ? '#e0458a' : CLS_COLORS[i % CLS_COLORS.length]]));
     const total = rows.reduce((x, r) => x + r.stock, 0);
     const needSum = rows.reduce((x, r) => x + r.need, 0);
     const shortSum = rows.reduce((x, r) => x + short(r), 0);
