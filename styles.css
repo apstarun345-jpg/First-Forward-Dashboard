@@ -9427,3 +9427,23 @@ button.tm-box { cursor: pointer; } button.tm-box.on { outline: 3px solid var(--c
 .tm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 12px; } .tm-card { border: 1px solid var(--line, #d3deee); border-top: 4px solid #0f766e; border-radius: 13px; padding: 12px 14px; } .tm-card > small { display: block; } .tm-card em { color: #dc2626; font-style: normal; font-weight: 700; font-size: .85rem; } .tm-card .tm-row { margin: 10px 0 0; } .tm-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin: 9px 0 6px; font-size: .88rem; }
 .tm-plan { border: 2px solid #1d4ed8; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; } .tm-plan h4 { margin: 0; } .tm-part { display: flex; justify-content: space-between; align-items: center; gap: 14px; border-top: 1px solid var(--line, #d3deee); padding: 10px 0; } .tm-part small { display: block; } .tm-part .input { width: 240px; flex: none; }
 @media (max-width: 700px) { .tm-part { flex-direction: column; align-items: stretch; } .tm-part .input { width: 100%; } .tm-boxes { grid-template-columns: 1fr 1fr; } .tm-box b { font-size: 1.15rem; } }
+
+/* v3.125.1012 — how long the office stock lasts */
+.smap-left { font-style: normal; font-weight: 800; color: #b45309; }
+.smap-left.now { color: #b91c1c; }
+.smap-left.ok { color: #166534; }
+.smap-order { margin: 10px 0 0; font-size: 13px; color: #fff; }
+.smap-order small { opacity: .92; }
+.fc-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 12px; background: #dcfce7; color: #14532d; white-space: nowrap; }
+.fc-pill.soon { background: #fef3c7; color: #78350f; }
+.fc-pill.now { background: #fee2e2; color: #7f1d1d; }
+.fc-order { display: block; margin-top: 3px; white-space: nowrap; }
+.fc-now { color: #b91c1c; }
+:root[data-theme="dark"] .fc-now, body.dark .fc-now { color: #fca5a5; }
+.tm-drop { display: block; padding: 22px 16px; margin-bottom: 12px; border: 2px dashed #60a5fa; border-radius: 14px; text-align: center; cursor: pointer; position: relative; }
+.tm-drop b { display: block; font-size: 15px; margin-bottom: 4px; }
+.tm-drop span { font-size: 12.5px; opacity: .85; }
+.tm-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.tm-drop.over { background: rgba(37, 99, 235, .12); border-style: solid; }
+.tm-drop.busy { pointer-events: none; opacity: .7; }
+.tm-file { overflow-wrap: anywhere; }

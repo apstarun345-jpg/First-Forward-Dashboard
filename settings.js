@@ -884,6 +884,7 @@ FF.pages = FF.pages || {};
     const s = settings;
     return section('🗺️ Stock mapping · Office stock warning', `<p class="dim small">Home page ke <b>Stock mapping</b> me <b>Office stock</b> (not mapped to any ID) has a limit for every class. When the Office stock of a class goes <b>below</b> its limit, a warning stays at the very top of Home. Empty = the built-in limit (VC4 10,000, other classes 1,000). 0 = no alert for that class.</p><div class="form-grid">
         <label class="check"><input type="checkbox" data-path="stockMapAlert.enabled" ${(settings.stockMapAlert || {}).enabled !== false ? 'checked' : ''}> <b>Office stock warning ON</b></label>
+        ${field('Days until new stock arrives after an order', numI('stockMapAlert.leadDays', (settings.stockMapAlert || {}).leadDays, 'min="1" max="60" placeholder="7"'), 'Home says “order now” when the office stock lasts this long or less')}
         ${[['VC4', 'Car / Jeep / Van'], ['VC5', 'Light Commercial'], ['VC6', 'Three Axle Commercial'], ['VC7', 'Bus / Truck'], ['VC12', '4 to 6 axle'], ['VC16', 'Heavy Construction'], ['VC20', 'Light Goods']].map(([c, n]) => field(`${c} · ${n} — minimum Office stock`, numI(`stockMapAlert.limits.${c}`, ((settings.stockMapAlert || {}).limits || {})[c], `min="0" placeholder="${c === 'VC4' ? '10000' : c === 'VC20' ? 'no alert' : '1000'}"`))).join('')}
       </div>${saveBar('stockMapAlert')}`);
   }

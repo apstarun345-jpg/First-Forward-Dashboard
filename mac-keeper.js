@@ -2,6 +2,7 @@
 //   1. Time machine: which tag was with whom, one file per day, and what changed between two days.
 //   2. Morning report: a folder per day in "First Forward Reports" with an Excel file and a one-page PDF.
 //   3. Backup: requests, addresses, settings and users of the last 30 days, and one a month before that.
+//   5. Bank files (v3.125.1012): an Excel or CSV put into "First Forward Reports/Bank files" is read by itself and gets a report.
 //   4. Watch: a notification when the live site stops answering, is very slow, or is back.
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { normBarcode, normCls, mapBucketOf } from './stock-age.js';
 import { hashOf } from './live-sync.js';
 import { createPage } from './mac-pdf.js';
+import { tablesOf, understand, bankReport, asBarcode, asTag, asVrn, asDay } from './bank-file.js';
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -182,13 +184,14 @@ export function reportData(o) {
   const sold = []; for (const ch of ['ff', 'gv']) { const x = o.issued[ch]; if (!x || !x.d) continue; const m = new Map(); for (const r of x.rows) { const k = r.id ? S(r.id).toUpperCase() : `n:${nameKey(r.name)}`; let e = m.get(k); if (!e) m.set(k, e = { r, n: 0, vc4: 0, vc20: 0, big: 0 }); e.n++; const c = normCls(r.c); if (c === 'VC4') e.vc4++; else if (c === 'VC20') e.vc20++; else e.big++; } for (const e of [...m.values()].sort((a, b) => b.n - a.n)) sold.push([e.r.name || e.r.id, e.r.id, CH[ch], e.r.tl || '', nice(x.d), e.vc4, e.vc20, e.big, e.n]); }
   const soldBy = (ch) => ((o.issued[ch] || {}).rows || []).length, need = [...plan.agents.filter((r) => r.direct), ...plan.tls.filter((r) => !r.direct)].filter((r) => r.net > 0).sort((a, b) => ({ High: 0, Medium: 1 }[a.priority] ?? 2) - ({ High: 0, Medium: 1 }[b.priority] ?? 2) || b.net - a.net);
   const limits = Object.entries(o.limits || {}).map(([k, v]) => ({ k, limit: num(v), have: all.officeCls[k] || 0 })), low = limits.filter((x) => x.limit > 0 && x.have < x.limit);
+  const runs = new Map(((o.runOut || {}).rows || []).map((r) => [r.cls, r])), lastsOf = (c) => { const r = runs.get(c); return !r ? ['', '', '', ''] : r.days === null ? [0, 'nothing sent', '', ''] : [Math.round(r.perDay), r.days, r.state === 'now' ? 'NOW' : r.order ? nice(r.order) : '', r.qty || '']; };
   const teamRows = [...teams.values()].sort((a, b) => b.n - a.n).map((t) => [t.name, CH[t.ch], t.ids.size, ...cells(t.cls), t.n, t.cur, t.last, t.seen ? nice(t.seen) : '']);
   agentRows.sort((a, b) => b[5 + CLS.length] - a[5 + CLS.length]);
   const total = (rows, from, to, head) => [head, ...Array.from({ length: rows[0] ? rows[0].length - 1 : 0 }, (_, i) => (i + 1 >= from && i + 1 <= to ? rows.reduce((n, r) => n + num(r[i + 1]), 0) : ''))];
   const withTotal = (rows, from, to) => (rows.length ? [...rows, total(rows, from, to, 'TOTAL')] : rows);
-  const facts = { all, low, limits, classes: CLS, active: on, inactive: off.length, off, need, sold: { ff: soldBy('ff'), gv: soldBy('gv') }, soldDay: { ff: (o.issued.ff || {}).d || '', gv: (o.issued.gv || {}).d || '' }, month: (o.agents || []).reduce((n, r) => n + num(r.cur && r.cur.total), 0), teams: teams.size };
+  const facts = { all, low, runs, limits, classes: CLS, active: on, inactive: off.length, off, need, sold: { ff: soldBy('ff'), gv: soldBy('gv') }, soldDay: { ff: (o.issued.ff || {}).d || '', gv: (o.issued.gv || {}).d || '' }, month: (o.agents || []).reduce((n, r) => n + num(r.cur && r.cur.total), 0), teams: teams.size };
   const sheets = [
-    { name: 'Summary', header: ['Class', 'First Forward', 'GV Partner', 'Office', 'Total stock', 'Office limit', 'Office status'], rows: withTotal(CLS.map((c) => { const l = limits.find((x) => x.k === c); return [c === 'VC4' ? 'VC4/VC20' : c, all.ffCls[c] || 0, all.gvCls[c] || 0, all.officeCls[c] || 0, all.cls[c] || 0, l ? l.limit : '', l ? (l.have < l.limit ? 'LOW' : 'OK') : '']; }), 1, 4) },
+    { name: 'Summary', header: ['Class', 'First Forward', 'GV Partner', 'Office', 'Total stock', 'Office limit', 'Office status', 'Office sends per day', 'Office lasts (days)', 'Order from the bank by', 'Order about'], rows: withTotal(CLS.map((c) => { const l = limits.find((x) => x.k === c); return [c === 'VC4' ? 'VC4/VC20' : c, all.ffCls[c] || 0, all.gvCls[c] || 0, all.officeCls[c] || 0, all.cls[c] || 0, l ? l.limit : '', l ? (l.have < l.limit ? 'LOW' : 'OK') : '', ...lastsOf(c)]; }), 1, 4) },
     { name: 'Agent stock', header: ['Agent', 'Agent ID', 'Channel', 'TL', 'Type', ...CLS.map((c) => (c === 'VC4' ? 'VC4/VC20' : c)), 'Total stock', 'This month', 'Last month', 'Last issued'], rows: withTotal(agentRows, 5, 7 + CLS.length) },
     { name: 'TL team stock', header: ['TL', 'Channel', 'IDs with stock', ...CLS.map((c) => (c === 'VC4' ? 'VC4/VC20' : c)), 'Total stock', 'This month', 'Last month', 'Last issued'], rows: withTotal(teamRows, 2, 5 + CLS.length) },
     { name: 'Issued', header: ['Agent', 'Agent ID', 'Channel', 'TL', 'Date', 'VC4', 'VC20', 'VC5+', 'Total'], rows: withTotal(sold, 5, 8) },
@@ -204,7 +207,7 @@ export function reportPdf(f, today, brand = 'First Forward & GV Partner') {
   box.forEach(([a, b, c, col], i) => { const x = X + i * (w + 10); p.rect(x, 90, w, 62, '#f1f6fd').rect(x, 90, 4, 62, col).text(a, x + 12, 105, { size: 8.5, bold: true, color: '#475569' }).text(b, x + 12, 128, { size: 18, bold: true }).text(c, x + 12, 144, { size: 8, color: '#475569', max: w - 16 }); });
   const title = (t, y, note) => { p.text(t, X, y, { size: 11, bold: true, color: '#0b1a3d' }); if (note) p.text(note, 563, y, { size: 8, color: '#64748b', right: true }); return y + 7; };
   let y = title('Stock by class', 176);
-  y = p.table(X, y, WD, [{ h: 'Class', w: 1.4 }, { h: 'First Forward', w: 1.3, right: true }, { h: 'GV Partner', w: 1.3, right: true }, { h: 'Office', w: 1.1, right: true }, { h: 'Office limit', w: 1.1, right: true }, { h: 'Total', w: 1.2, right: true }], f.classes.slice(0, 8).map((c) => { const l = f.limits.find((x) => x.k === c), r = [c === 'VC4' ? 'VC4/VC20' : c, nf(f.all.ffCls[c]), nf(f.all.gvCls[c]), nf(f.all.officeCls[c]), l ? nf(l.limit) : '-', nf(f.all.cls[c])]; if (l && l.have < l.limit) { r.back = '#fde4e4'; r.color = '#991b1b'; r.bold = true; } return r; }));
+  y = p.table(X, y, WD, [{ h: 'Class', w: 1.4 }, { h: 'First Forward', w: 1.3, right: true }, { h: 'GV Partner', w: 1.3, right: true }, { h: 'Office', w: 1.1, right: true }, { h: 'Office limit', w: 1.1, right: true }, { h: 'Office lasts', w: 1.3, right: true }, { h: 'Total', w: 1.2, right: true }], f.classes.slice(0, 8).map((c) => { const l = f.limits.find((x) => x.k === c), u = f.runs.get(c), r = [c === 'VC4' ? 'VC4/VC20' : c, nf(f.all.ffCls[c]), nf(f.all.gvCls[c]), nf(f.all.officeCls[c]), l ? nf(l.limit) : '-', u && u.days !== null ? `${nf(u.days)} day${u.days === 1 ? '' : 's'}` : '-', nf(f.all.cls[c])]; if ((l && l.have < l.limit) || (u && u.state === 'now' && u.limit)) { r.back = '#fde4e4'; r.color = '#991b1b'; r.bold = true; } return r; }));
   y = title('Send stock first (direct agents and TL teams)', y + 24, `${f.need.length} in all, full list in the Excel file`);
   y = p.table(X, y, WD, [{ h: 'Name', w: 3 }, { h: 'Channel', w: 1.4 }, { h: 'Priority', w: 1 }, { h: 'Stock', w: 0.9, right: true }, { h: 'Days left', w: 0.9, right: true }, { h: 'Send', w: 0.9, right: true }], f.need.slice(0, 12).map((r) => [r.name, r.ch === 'gv' ? 'GV Partner' : 'First Forward', r.priority, nf(r.stockV), r.cover == null ? '-' : nf(r.cover), nf(r.net)]), { head: '#0f766e' });
   y = title('Most stock, nothing issued for 7 days', y + 24, `${f.inactive} in all`);
@@ -286,7 +289,7 @@ export function createKeeper(deps) {
     if (sold.errors.length) throw new Error(`Issuance did not load: ${sold.errors[0]}`);
     for (const r of sold.rows) { if (r.x) continue; for (const k of [`${r.ch}|${S(r.id).toUpperCase()}`, `${r.ch}|n:${nameKey(r.name)}`]) if (r.d > (lastIssue.get(k) || '')) lastIssue.set(k, r.d); if (r.d > last[r.ch]) last[r.ch] = r.d; }
     const issued = {}; for (const ch of ['ff', 'gv']) issued[ch] = { d: last[ch], rows: sold.rows.filter((r) => !r.x && r.ch === ch && r.d === last[ch]) };
-    const { sheets, facts } = reportData({ today: d, day, tlIds: tlIdsOf(agents), agents, plan: deps.plan(agents), issued, lastIssue, limits: deps.limits() });
+    const { sheets, facts } = reportData({ today: d, day, tlIds: tlIdsOf(agents), agents, plan: deps.plan(agents), issued, lastIssue, limits: deps.limits(), runOut: deps.runOut ? deps.runOut() : null });
     await fs.mkdir(folder(d), { recursive: true }); const names = [`Morning report ${d}.xlsx`, `Morning report ${d}.pdf`], bufs = [await excel(sheets), reportPdf(facts, d, deps.brand())];
     for (let i = 0; i < 2; i++) await write(path.join(folder(d), names[i]), bufs[i]);
     const first = !st.reports[d]; st.reports[d] = { at: now(), files: names.map((n, i) => ({ n, size: bufs[i].length })), facts: { stock: facts.all.n, office: facts.all.office, low: facts.low.map((x) => x.k), sold: facts.sold.ff + facts.sold.gv, inactive: facts.inactive, need: facts.need.length } }; await save();
@@ -326,6 +329,59 @@ export function createKeeper(deps) {
     await save();
   }
 
+  // ---- bank files: whatever is put into the folder is read once; the file itself is never changed
+  const DROP = path.join(deps.reports, 'Bank files'), OUT = path.join(DROP, 'Reports'), seenSize = new Map(); st.bank = st.bank || [];
+  const bankName = (n) => S(n).replace(/[\\/]/g, ' ').replace(/[^\p{L}\p{N} ._()-]+/gu, ' ').replace(/^[.\s]+/, '').replace(/\s+/g, ' ').slice(-120).trim();
+  const waiting = async () => {
+    await fs.mkdir(OUT, { recursive: true }); const out = [], done = new Set(st.bank.map((x) => x.id));
+    for (const n of await fs.readdir(DROP)) { if (!/\.(xlsx|xlsm|xls|csv|tsv|txt)$/i.test(n) || /^[.~]/.test(n)) continue; const s = await fs.stat(path.join(DROP, n)).catch(() => null); if (!s || !s.isFile() || !s.size) continue; const id = `${n}|${s.size}|${Math.round(s.mtimeMs)}`; if (!done.has(id)) out.push({ n, id, size: s.size }); }
+    return out;
+  };
+  async function readBank({ n, id, size }) {
+    if (size > 40 * 1048576) throw new Error('The file is larger than 40 MB');
+    const buf = await fs.readFile(path.join(DROP, n)), agents = await agentsNow().catch(() => []), days = Object.keys(st.days).sort(); if (!days.length) throw new Error('The stock of today is not saved yet');
+    const known = { ids: new Map(), names: new Map() }; for (const r of agents) { const a = { ch: r.ch, id: S(r.agentId), name: S(r.agentName), tl: r.direct ? '' : S(r.tlName) }; if (a.id && !known.ids.has(a.id.toUpperCase())) known.ids.set(a.id.toUpperCase(), a); const k = nameKey(a.name); if (k) known.names.set(k, known.names.has(k) && known.names.get(k).id !== a.id ? { ...known.names.get(k), id: 'Several IDs' } : a); }
+    let T = null; for (const m of await tablesOf(n, buf, deps.readXls)) { await tick(); const t = understand(m, known); if (t && (!T || t.rows.length > T.rows.length)) T = t; }
+    if (!T) throw new Error('No barcode, tag ID, vehicle number or known agent was found in this file');
+    if (T.rows.length > 150000) throw new Error('The file has more than 150,000 rows');
+    const { col } = T, want = new Set(), cars = new Set(); let first = ''; for (const r of T.rows) { const b = col.barcode < 0 ? '' : asBarcode(r[col.barcode]), g = col.tag < 0 ? '' : asTag(r[col.tag]), v = col.vrn < 0 ? '' : asVrn(r[col.vrn]), d = col.date < 0 ? '' : asDay(r[col.date]); if (b) want.add(b); if (g) want.add(g); if (v && !b && !g) cars.add(v); if (d > '2024' && (!first || d < first)) first = d; }
+    const stock = new Map(), tagOf = new Map(), sold = new Map();
+    if (want.size || cars.size) {
+      const ids = tlIdsOf(agents), scan = async (d, now0) => { const v = now0 ? await loadDay(d) : JSON.parse((await gunzip(await fs.readFile(path.join(HIST, `${d}.json.gz`)))).toString('utf8')), bs = v.b.split('\n'), ts = v.t.split('\n'), H = now0 ? teamsOf(v.holders, ids) : null; for (let i = 0; i < bs.length; i++) { const hit = want.has(bs[i]) ? bs[i] : ts[i] && want.has(ts[i]) ? ts[i] : ''; if (!hit) continue; if (H) { const h = H[v.h[i]]; stock.set(hit, { ch: h[0], id: h[1], name: h[2], tl: h[5], cls: v.cls[v.c[i]] }); } if (ts[i]) tagOf.set(bs[i], ts[i]); } await tick(); };
+      await scan(days[days.length - 1], true);
+      // a sold First Forward tag is only known by its tag ID: older saved days tell which barcode it had
+      for (const d of days.slice(-61, -1).reverse()) { if (![...want].some((k) => k.length === 16 && /^\d+$/.test(k) && !tagOf.has(k))) break; await scan(d, false); }
+      const t = today(), from = first && first < addDay(t, -60) ? (first > addDay(t, -180) ? first : addDay(t, -180)) : addDay(t, -60), s = await issuedDays(from, t); if (s.errors.length) throw new Error(`Issuance did not load: ${s.errors[0]}`);
+      const back = new Map([...tagOf].map(([b, g]) => [g, b])); for (const r of s.rows) { const b = r.b && want.has(r.b) ? r.b : back.get(r.t); for (const k of [b, want.has(r.t) ? r.t : '', cars.has(S(r.v).toUpperCase().replace(/[^A-Z0-9]/g, '')) ? S(r.v).toUpperCase().replace(/[^A-Z0-9]/g, '') : '']) if (k && (!sold.has(k) || sold.get(k).d < r.d)) sold.set(k, r); }
+    }
+    const { sheets, facts } = bankReport(T, { stock: (k) => stock.get(k) || null, sold: (b, g, v) => (b && (sold.get(b) || (deps.issuedByBarcode && deps.issuedByBarcode(b)))) || (g && sold.get(g)) || (!b && !g && v && sold.get(v)) || null }, known, n);
+    const base = n.replace(/\.\w+$/, '').slice(0, 90); let out = `${base} - report.xlsx`; for (let i = 2; existsSync(path.join(OUT, out)); i++) out = `${base} - report ${i}.xlsx`;
+    await write(path.join(OUT, out), await excel(sheets)); return { id, n, at: now(), out, facts };
+  }
+  const readDrop = (all) => one('bank', async () => {
+    let made = 0;
+    for (const f of await waiting()) {
+      if (!all && seenSize.get(f.n) !== f.id) { seenSize.set(f.n, f.id); continue; }   // still being copied: read it when it has not changed for a minute
+      let r; try { r = await readBank(f); } catch (e) { const m = S(e && e.message || e).slice(0, 220); if (/not saved yet|did not load|not ready|loading/i.test(m)) throw e; r = { id: f.id, n: f.n, at: now(), err: m }; }
+      seenSize.delete(f.n); const have = new Set((await fs.readdir(DROP)).map(String)); st.bank = [r, ...st.bank]; st.bank = st.bank.filter((x, i) => i < 200 || have.has(x.n)); await save(); made++;
+      const x = r.facts; log(`bank file ${r.err ? `not read: ${r.err}` : `read: ${x.rows} rows`}`);
+      deps.notify({ title: r.err ? 'A bank file could not be read' : 'The report of the bank file is ready', body: r.err ? `${f.n}: ${r.err}` : `${f.n}: ${nf(x.rows)} rows${x.hasTag ? `, ${nf(x.office + x.stock)} in stock, ${nf(x.issued)} issued, ${nf(x.lost)} not found` : `, ${nf(x.agents)} agents`}`, link: '#/timeMachine?tab=bank' });
+    }
+    return made;
+  });
+  async function putBank(name, data) {
+    let n = bankName(name); if (!/\.(xlsx|xlsm|xls|csv|tsv|txt)$/i.test(n)) throw new Error('Please choose an Excel or CSV file'); const buf = Buffer.from(S(data), 'base64'); if (!buf.length) throw new Error('The file is empty');
+    await fs.mkdir(OUT, { recursive: true }); const m = n.match(/^(.*)(\.\w+)$/); for (let i = 2; existsSync(path.join(DROP, n)); i++) n = `${m[1]} (${i})${m[2]}`;
+    await fs.writeFile(path.join(DROP, n), buf, { mode: 0o600, flag: 'wx' }); await readDrop(true); return st.bank.find((x) => x.n === n) || null;
+  }
+
+  // ---- office stock that runs out before new stock can arrive: said once, and again only after it was fine in between
+  async function sayRunOut() {
+    const f = deps.runOut && deps.runOut(); if (!f || f.partial) return; const now0 = f.rows.filter((r) => r.state === 'now' && r.limit > 0), was = new Set(st.runOut || []), fresh = now0.filter((r) => !was.has(r.cls)), next0 = now0.map((r) => r.cls);
+    if (next0.join() !== [...was].join()) { st.runOut = next0; await save(); }
+    if (fresh.length) deps.notify({ title: 'Order office stock from the bank now', body: fresh.map((r) => `${r.cls === 'VC4' ? 'VC4/VC20' : r.cls}: ${nf(r.office)} left, about ${r.days} day${r.days === 1 ? '' : 's'}${r.qty ? `, order about ${nf(r.qty)}` : ''}`).join(' · '), link: '#/home' });
+  }
+
   // ---- the clock (every minute)
   const due = (k, gap) => { if (now() < (next[k] || 0)) return false; next[k] = now() + gap; return true; };
   let lastTick = 0;
@@ -336,6 +392,8 @@ export function createKeeper(deps) {
     if (up < 180) return;
     const s = deps.stock();
     if (s.index && istDay(s.at) === d) { const have = st.days[d]; if ((!have || (have.built !== s.at && t - have.at > 45 * 60e3)) && due('stock', 10 * 60e3)) await quiet(saveStock()); } else if (up > 480 && hhmm() >= 8 * 60 && due('refresh', 2 * 3600e3)) await quiet(Promise.resolve(deps.refreshStock()));
+    if (st.days[d]) await quiet(readDrop(false)); else await fs.mkdir(OUT, { recursive: true }).catch(() => {});
+    if (st.days[d] && due('runOut', 3600e3)) await quiet(sayRunOut());
     const have = await backups().catch(() => []);
     if (!have.some((x) => x.d === d && x.kind === 'am') && due('backup', 5 * 60e3)) await quiet(makeBackup('am'));
     if (hhmm() >= 16 * 60 && !have.some((x) => x.d === d && x.kind === 'pm') && due('backupPm', 10 * 60e3)) await quiet(makeBackup('pm'));
@@ -361,7 +419,7 @@ export function createKeeper(deps) {
   }
   async function status() {
     const size = Object.values(st.days).reduce((n, x) => n + (x.size || 0), 0), b = await backups();
-    return { ok: true, mac: true, today: today(), days: Object.entries(st.days).sort().map(([d, x]) => ({ d, n: x.n, ff: x.ff, gv: x.gv, office: x.office, cls: x.cls, officeCls: x.officeCls, at: x.at })), reports: Object.entries(st.reports).sort().reverse().slice(0, 90).map(([d, x]) => ({ d, ...x })), backups: b, live: st.live || null, state: watch.s.state, events: st.events, folder: deps.reports, size: { history: size, backup: b.reduce((n, x) => n + x.size, 0) }, busy: [...busy], errors: err };
+    return { ok: true, mac: true, today: today(), days: Object.entries(st.days).sort().map(([d, x]) => ({ d, n: x.n, ff: x.ff, gv: x.gv, office: x.office, cls: x.cls, officeCls: x.officeCls, at: x.at })), reports: Object.entries(st.reports).sort().reverse().slice(0, 90).map(([d, x]) => ({ d, ...x })), backups: b, live: st.live || null, state: watch.s.state, events: st.events, folder: deps.reports, bank: st.bank.slice(0, 100).map(({ id, ...x }) => x), bankFolder: DROP, runOut: deps.runOut ? deps.runOut() : null, size: { history: size, backup: b.reduce((n, x) => n + x.size, 0) }, busy: [...busy], errors: err };
   }
   const tagRows = (list) => list.map(([kind, b, t, c, f, h, d]) => ({ kind, barcode: showBarcode(b), tag: t, cls: c, from: holderOut(f), to: holderOut(h), d }));
   /** → object (JSON) or { file, name, type } */
@@ -381,11 +439,13 @@ export function createKeeper(deps) {
       if (what === 'trail') return { ok: true, ...(await trail(q.get('q') || '')) };
       if (what === 'backup') { const { b, plan } = await planOf(q.get('f') || ''), parts = {}; for (const [n, o] of Object.entries(plan)) parts[n] = { saved: o.saved, deleted: o.deleted, missing: o.missing.length, changed: o.changed.length, names: o.missing.slice(0, 30).map(([k, v]) => (n === 'requests' ? `No. ${v.no || k} · ${S(v.agent && v.agent.name) || S(((v.rows || [])[0] || {}).agentName)}` : label(k, v))), changedNames: o.changed.slice(0, 30).map(([k, v]) => label(k, v)) }; return { ok: true, at: b.at, parts }; }
       if (what === 'requests') { const b = await openBackup(q.get('f') || ''); return { ok: true, rows: (b.requests || []).map((r) => ({ no: r.no || r.id, at: r.at, status: r.status || 'pending', agent: S(r.agent && r.agent.name) || S(((r.rows || [])[0] || {}).agentName), id: S(r.agent && r.agent.agentId), by: S(r.employee && r.employee.name) || S(r.byName), total: num(r.total), address: S(r.agent && r.agent.address), pincode: S(r.agent && r.agent.pincode), mobile: S(r.agent && r.agent.mobile) })) }; }
+      if (what === 'bankfile') { const x = st.bank.find((y) => y.out && y.out === q.get('n')); if (!x) throw new Error('This report does not exist'); return { file: await fs.readFile(path.join(OUT, x.out)), name: x.out.replace(/[^\x20-\x7e]|["\\]/g, '_'), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }; }
       if (what === 'file') { const d = q.get('d') || '', r = st.reports[d], n = r && r.files[q.get('t') === 'pdf' ? 1 : 0]; if (!DAY.test(d) || !n) throw new Error('This report does not exist'); return { file: await fs.readFile(path.join(folder(d), n.n)), name: n.n, type: n.n.endsWith('.pdf') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }; }
     } else {
-      if (what === 'run') { const w = body.what; if (busy.has(w)) return { ok: true, busy: true }; if (w === 'stock') await saveStock(); else if (w === 'report') { delete next.report; await makeReport(); } else if (w === 'backup') await makeBackup('manual'); else if (w === 'live') await lookLive(); else throw new Error('Unknown job'); return status(); }
+      if (what === 'run') { const w = body.what; if (busy.has(w)) return { ok: true, busy: true }; if (w === 'stock') await saveStock(); else if (w === 'report') { delete next.report; await makeReport(); } else if (w === 'backup') await makeBackup('manual'); else if (w === 'live') await lookLive(); else if (w === 'bank') await readDrop(true); else throw new Error('Unknown job'); return status(); }
       if (what === 'restore') return { ok: true, done: await restore(S(body.f), body.want, who) };
-      if (what === 'open') { await deps.open(body.d && st.reports[body.d] ? folder(body.d) : deps.reports); return { ok: true }; }
+      if (what === 'bank') { const r = await putBank(body.name, body.data); return { ok: true, one: r, st: await status() }; }
+      if (what === 'open') { if (body.d === 'bank') { await fs.mkdir(OUT, { recursive: true }); await deps.open(DROP); return { ok: true }; } await deps.open(body.d && st.reports[body.d] ? folder(body.d) : deps.reports); return { ok: true }; }
     }
     return null;
   }

@@ -59,6 +59,7 @@ import { createChassisService } from './chassis-closure.js';
 import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
+import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
@@ -211,7 +212,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -7900,6 +7901,17 @@ function profilePackNightly() {
   if (profilePack.addr && mins > 8 * 60 && !SITE_COPY) return;   // ⚡ v3.125.754 — daytime restart: keep yesterday's snapshot, rebuild at night only
   return profilePackWarm().catch(() => {});
 }
+/** v3.125.1012 — how long the office stock lasts, from the dispatch sheets. null = the sheets are not read yet (they are being read now). */
+let officeFcMemo = { key: '', v: null };
+function officeRunOut(index) {
+  if (!index || !index.map || !index.map.rows || !ledgerSources().length) return null;
+  const agg = ledgerAggState.data; if (!agg) { ledgerAggregate(false).catch(() => {}); return null; }
+  const cfg = (db.settings || {}).stockMapAlert || {}, lead = Number(cfg.leadDays) > 0 ? Number(cfg.leadDays) : OFFICE_FC.lead, limits = { ...DEFAULT_SETTINGS.stockMapAlert.limits }, today = istTodayKey();
+  for (const [c, v] of Object.entries(cfg.limits || {})) if (v !== '' && v != null) limits[c] = v;
+  const key = `${index.at}|${ledgerAggState.at}|${today}|${lead}|${JSON.stringify(limits)}`; if (officeFcMemo.key === key) return officeFcMemo.v;
+  const v = { lead, days: OFFICE_FC.days, partial: Object.keys(agg.errors || {}).length > 0, rows: officeForecast({ rows: index.map.rows, sent: officeSent(agg.byCh, today), limits, today, lead }) };
+  officeFcMemo = { key, v }; return v;
+}
 function officeDispatchedBuild() {
   if (!officeDispState.promise) {
     officeDispState.promise = buildOfficeDispatched().then((d) => { d.builtDay = istDay(); officeDispState.data = d; officeDispState.at = Date.now(); officeDispState.err = ''; odSnapSave(d).catch(() => {}); return d; })
@@ -10846,6 +10858,8 @@ function macKeeper() {
     isDirect: (r, ch) => dispatchIsDirect(r, ch, db.settings), issued: keeperIssued, agents: () => loadDispatchAgents('all'),
     plan: (rows) => buildDispatchPlan(rows, { ...DEFAULT_DISPATCH_EMAIL, maxRows: 1e6 }, { settings: db.settings, days: Number(feats().suggestDays) || 15, now: new Date(Date.now() + 5.5 * 3600e3), ...dispatchBasisOptions(rows) }),
     limits: () => ({ ...DEFAULT_SETTINGS.stockMapAlert.limits, ...(((db.settings || {}).stockMapAlert || {}).limits || {}) }), brand: () => String((db.settings || {}).brand || 'First Forward & GV Partner'),
+    runOut: () => (stockAgeState.index ? officeRunOut(stockAgeState.index) : null), issuedByBarcode: (b) => { const x = issuedStore.get(b); return x ? { d: x.d || '', ch: x.s === 'gv' ? 'gv' : 'ff', id: x.ai || '', name: x.a || '', tl: x.tl || '', c: x.c || '', v: x.v || '' } : null; },
+    readXls: async (buf) => { tihXlsMod = tihXlsMod || await import('./vendor/tih-xls.mjs'); return tihXlsMod.readEncryptedXls(buf, []); },
     site: () => (keeperSite && db.users.length ? keeperSite.look() : null), apply: (list) => keeperSite.apply(list),
     addRequests: async (list) => { const r = mergeMissingTagRequests(list.map(({ sentToLiveAt, stateSent, ...x }) => x)); await persist('notify', { force: true }); return r.added.length; },
     notify: ({ title, body, link }) => {
@@ -12755,7 +12769,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, url.searchParams.get('fresh') === '1');
     if (!index) return sendJson(res, 200, stockAgePending());
-    return sendJson(res, 200, { ok: true, at: new Date(index.at).toISOString(), building: !!stockAgeState.promise, errors: index.errors || null, map: index.map || null, gvOnly: stockGvOnlySummary(index) }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, at: new Date(index.at).toISOString(), building: !!stockAgeState.promise, errors: index.errors || null, map: index.map || null, gvOnly: stockGvOnlySummary(index), forecast: officeRunOut(index) }, { 'Cache-Control': 'no-store' });
   }
   if ((p === '/api/stock-map/tags' || p === '/api/stock-map/csv') && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
@@ -19407,6 +19421,11 @@ async function handleApi(req, res, url) {
       const sm = patch.stockMapAlert;
       if (!sm || typeof sm !== 'object' || Array.isArray(sm)) throw new HttpError(400, 'stockMapAlert must be an object.');
       if (sm.enabled !== undefined) sm.enabled = sm.enabled === true || sm.enabled === 'true';
+      if (sm.leadDays !== undefined) {
+        const n = sm.leadDays === '' || sm.leadDays === null ? '' : Number(sm.leadDays);
+        if (n !== '' && !(n >= 1 && n <= 60)) throw new HttpError(400, 'Days until new stock arrives must be between 1 and 60.');
+        sm.leadDays = n === '' ? '' : Math.round(n);
+      }
       if (sm.limits !== undefined) {
         if (!sm.limits || typeof sm.limits !== 'object' || Array.isArray(sm.limits)) throw new HttpError(400, 'stockMapAlert.limits must be an object.');
         const clean = {};
