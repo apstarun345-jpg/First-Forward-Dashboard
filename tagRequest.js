@@ -610,7 +610,16 @@ FF.pages = FF.pages || {};
   function autoBrowserSync(status) {
     if (isPublic() || !isAdmin() || !status || status.running) return;
     const at = Number(status.at) || 0;
-    if (at && Date.now() - at < SNAPSHOT_OLD_MS) return;
+    if (at && Date.now() - at < SNAPSHOT_OLD_MS) {
+      // v3.125.1023 — the list was built this morning before the new EIR / stock rows came: build it once more with them (at most every 30 min)
+      if (FF.data && FF.data.versions) FF.data.versions().then((v) => {
+        const ready = Math.max(0, ...((v && v.sheets) || []).filter((x) => x.name === 'EIR' || x.name === 'StockDataa').map((x) => Date.parse(x.changedAt) || 0)) + 10 * 60e3; let was = 0; try { was = Number(localStorage.getItem(BROWSER_SYNC_KEY)) || 0; } catch { /* ignore */ }
+        if (ready < 12e11 || at >= ready || Date.now() < ready || Date.now() - was < 30 * 60e3) return;
+        try { localStorage.setItem(BROWSER_SYNC_KEY, String(Date.now())); } catch { /* ignore */ }
+        browserSync().then(() => updateSyncLabel()).catch((e) => { syncError = e.message; updateSyncLabel(); });
+      }).catch(() => {});
+      return;
+    }
     let last = 0;
     try { last = Number(localStorage.getItem(BROWSER_SYNC_KEY)) || 0; } catch { /* ignore */ }
     if (Date.now() - last < 6 * 3600e3) return;
