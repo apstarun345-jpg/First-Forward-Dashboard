@@ -77,7 +77,7 @@ test('a failed or superseded background redraw keeps the good page as it was', (
 
 test('renderCurrent uses the swap only for background redraws of the page already shown', () => {
   const rc = fnSource('renderCurrent');
-  assert.match(rc, /const soft = !!\(ctx && ctx\.bgUpdated\) && !!shownRoot/);
+  assert.match(rc, /const soft = \(!!\(ctx && ctx\.bgUpdated\) \|\| calm\) && !!shownRoot/);
   assert.match(rc, /if \(soft\) sw = softSwapStart\(main, root, chSw\);/);
   assert.match(rc, /if \(sw\) softSwapEnd\(sw, false\);\s*else if \(token === current\.token\) root\.innerHTML = U\.errorBox/);
   assert.match(rc, /await softSettle\(root, token, 1500\)/);
