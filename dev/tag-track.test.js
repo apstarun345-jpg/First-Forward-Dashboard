@@ -51,3 +51,7 @@ test('the old pages are gone, their links and access lead here, no purple or pin
 test('toll trips never hold up the list', () => {
   const c = read('tagTracker.js'), srv = read('server.js'); assert.doesNotMatch(c, /toll: v\.toll/); assert.match(c, /tollOf: T\.slice/); assert.match(srv, /body\.tollOf/);
 });
+
+test('clear: one button for everything, one for each box', () => {
+  const c = read('tagTracker.js'); for (const k of ['all', 'text', 'ends']) assert.ok(c.includes(`data-tt-clear="${k}"`), k); assert.match(c, /v\.seq\+\+; Object\.assign\(v, \{ rows: \[\]/);
+});
