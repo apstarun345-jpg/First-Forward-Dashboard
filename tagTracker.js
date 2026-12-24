@@ -35,7 +35,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     const one = async () => {
       while (next < parts.length && seq === v.seq) {
         const k = next++; let part = parts[k], r = null;
-        for (let n = 0; seq === v.seq; n++) { try { r = await api('/api/tag-track', 'POST', { items: part, toll: v.toll }); } catch (e) { if (n > 3 || (e && e.status && e.status < 500 && e.status !== 429)) throw e; r = { pending: true }; } if (!r.pending || Array.isArray(r.pending)) break; if (n > 40) throw new Error('The stock is still loading on the server. Please try again in a minute.'); v.wait = 'The stock is loading on the server…'; paintBusy(); await wait(Math.min(6000, Number(r.retryAfterMs) || 3000)); }
+        for (let n = 0; seq === v.seq; n++) { try { r = await api('/api/tag-track', 'POST', { items: part, toll: false }); } catch (e) { if (n > 3 || (e && e.status && e.status < 500 && e.status !== 429)) throw e; r = { pending: true }; } if (!r.pending || Array.isArray(r.pending)) break; if (n > 40) throw new Error('The stock is still loading on the server. Please try again in a minute.'); v.wait = 'The stock is loading on the server…'; paintBusy(); await wait(Math.min(6000, Number(r.retryAfterMs) || 3000)); }
         if (seq !== v.seq) return; v.wait = ''; onRows(r.rows, k); v.done += part.length; soon();
         if (r.pending.length) again(r.pending, seq, 0);
       }
@@ -44,7 +44,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   }
   /** Google was busy for some: only those once more, a little later. */
   async function again(list, seq, n) {
-    await wait([5000, 9000, 15000, 30000][n]); if (seq !== v.seq) return; let r; try { r = await api('/api/tag-track', 'POST', { items: list, toll: v.toll }); } catch { r = null; }
+    await wait([5000, 9000, 15000, 30000][n]); if (seq !== v.seq) return; let r; try { r = await api('/api/tag-track', 'POST', { items: list, toll: false }); } catch { r = null; }
     if (seq !== v.seq) return; if (r && Array.isArray(r.rows)) { const m = new Map(); r.rows.forEach((x) => m.set(x.q, [...(m.get(x.q) || []), x])); for (const f of ['rows', 'range']) v[f] = v[f].flatMap((x) => { const g = m.get(x.q); if (!g) return [x]; if (x.nth) return []; return g; }); soon(); }
     const left = r && Array.isArray(r.pending) ? r.pending : list; if (left.length && n < 3) again(left, seq, n + 1);
   }
@@ -56,7 +56,12 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     if (v.view === 'move') openStory(o.items[0]);
     const A = [], B = [];
     try { await Promise.all([ask(o.items, seq, (r, k) => { A[k] = r; v.rows = A.flat(); }), ask(R, seq, (r, k) => { B[k] = r; v.range = B.flat(); })]); } catch (e) { if (seq === v.seq) v.err = String(e.message || e); }
-    if (seq !== v.seq) return; v.busy = 0; paint(); if (v.npci) npci(seq);
+    if (seq !== v.seq) return; v.busy = 0; paint(); if (v.npci) npci(seq); tolls(seq, [...v.rows, ...v.range]);
+  }
+  /** Toll trips fill in after the list: the toll sheet is a second, slower question to Google. */
+  async function tolls(seq, rows) {
+    if (!v.toll) return; const want = rows.filter((r) => r.tagId && r.vrn && !r.toll), T = [...new Set(want.map((r) => r.tagId))].slice(0, 1600);
+    for (let i = 0; i < T.length && seq === v.seq; i += 160) { try { const r = await api('/api/tag-track', 'POST', { tollOf: T.slice(i, i + 160) }), m = new Map(r.toll || []); if (!m.size) continue; want.forEach((x) => { const t = m.get(x.tagId); if (t) x.toll = t; }); soon(); } catch { /* the list stays complete without toll */ } }
   }
   const canNpci = () => FF.auth.can && FF.auth.can('npci');
   const npciText = (row) => { const L = (row && row.records) || [], p = L.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || L[0]; return p ? String(p.npci_ExcCode || p.tagDetails_npci_ExcCode || (p.TAGSTATUS === 'A' ? 'Active' : 'No status given')) : ''; };
@@ -130,7 +135,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   async function loadCars() {
     const seq = v.seq, have = new Set(allRows().filter((r) => r.kind === 'vrn').map((r) => r.q)), need = [...new Set(allRows().map((r) => r.vrn).filter((x) => x && kindOf(x) === 'vrn' && !have.has(x) && !v.cars.has(x)))].slice(0, 300); if (!need.length) return;
     need.forEach((x) => v.cars.set(x, null));
-    try { for (let i = 0; i < need.length && seq === v.seq; i += 60) { const r = await api('/api/tag-track', 'POST', { items: need.slice(i, i + 60), toll: v.toll }); if (seq !== v.seq) return; need.slice(i, i + 60).forEach((x) => v.cars.set(x, (r.rows || []).filter((y) => y.q === x && y.tagId))); if (v.view === 'car') paintView(); } } catch { need.forEach((x) => { if (!v.cars.get(x)) v.cars.delete(x); }); }
+    try { for (let i = 0; i < need.length && seq === v.seq; i += 60) { const r = await api('/api/tag-track', 'POST', { items: need.slice(i, i + 60), toll: false }); if (seq !== v.seq) return; need.slice(i, i + 60).forEach((x) => v.cars.set(x, (r.rows || []).filter((y) => y.q === x && y.tagId))); if (v.view === 'car') paintView(); tolls(seq, need.slice(i, i + 60).flatMap((x) => v.cars.get(x) || [])); } } catch { need.forEach((x) => { if (!v.cars.get(x)) v.cars.delete(x); }); }
   }
   function viewCar() {
     const G = new Map(); allRows().forEach((r) => { if (!r.vrn) return; const L = G.get(r.vrn) || []; if (!r.tagId || !L.some((x) => x.tagId === r.tagId)) L.push(r); G.set(r.vrn, L); }); v.cars.forEach((L, k) => (L || []).forEach((r) => { const g = G.get(k); if (g && !g.some((x) => x.tagId === r.tagId)) g.push(r); }));
