@@ -11,7 +11,7 @@ import http from 'node:http';
 import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink, scanRows } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits, gvizBootLimitFor, GVIZ_BOOT_WINDOW_SEC } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits, gvizBootLimitFor, GVIZ_BOOT_WINDOW_SEC, gvizIsFullTab, GVIZ_FULL_TAB_LIMIT } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -2502,6 +2502,14 @@ async function gvizHeavyAcquire() {
 }
 function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
 function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
+// 24 Dec — whole-tab reads: their own one-slot gate (see gviz-gate.js gvizIsFullTab)
+const gvizFull = { active: 0, queue: [] };
+function gvizUrlIsFullTab(url) { try { return gvizIsFullTab(new URL(url).searchParams.get('tq')); } catch { return false; } }
+async function gvizFullAcquire() {
+  if (gvizFull.active < GVIZ_FULL_TAB_LIMIT) { gvizFull.active++; return; }
+  await new Promise((resolve) => gvizFull.queue.push(resolve));
+}
+function gvizFullRelease() { const next = gvizFull.queue.shift(); if (next) next(); else gvizFull.active = Math.max(0, gvizFull.active - 1); }
 // 🧮 17 Dec — every Google read also waits for room in the memory budget (gviz-gate.js gvizBudgetFits): reads are priced by
 // rows × columns and start only while what is already running plus this read fits under the room left below 430 MB.
 // Strict order (small interactive lookups go to the front), so a big read is never passed over for ever.
@@ -2554,13 +2562,18 @@ const gvizSeenBytes = new Map();   // url → text length of its last Google ans
 function gvizSeenNote(url, body) { try { if (gvizSeenBytes.size > 600) gvizSeenBytes.clear(); gvizSeenBytes.set(url, String(body || '').length); } catch { /* pricing only */ } }
 function gvizUrlCostMB(url) { try { const u = new URL(url); return gvizReadCostMB(u.searchParams.get('tq'), gvizShapes.get(gvizShapeKey(u)), gvizSeenBytes.get(url) || 0); } catch { return 1; } }
 async function fetchUpstreamGoogle(url, opts) {
-  const cost = gvizUrlCostMB(url);
-  await gvizBudgetAcquire(cost, gvizPriority(url));
+  // 24 Dec — a whole-tab read waits for its own slot FIRST, so while it waits it holds no room in the memory budget
+  const full = !SITE_COPY && gvizUrlIsFullTab(url);
+  if (full) await gvizFullAcquire();
   try {
-    const heavy = gvizUrlIsHeavy(url);
-    if (heavy) await gvizHeavyAcquire();
-    try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
-  } finally { gvizBudgetRelease(cost); }
+    const cost = gvizUrlCostMB(url);
+    await gvizBudgetAcquire(cost, gvizPriority(url));
+    try {
+      const heavy = gvizUrlIsHeavy(url);
+      if (heavy) await gvizHeavyAcquire();
+      try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
+    } finally { gvizBudgetRelease(cost); }
+  } finally { if (full) gvizFullRelease(); }
 }
 async function fetchUpstreamGoogleGated(url, opts) {
   await gvizAcquire(gvizPriority(url));

@@ -48,3 +48,23 @@ test('GV stock API boot load waits 15 min and for the copy jobs; copies wait whi
   assert.match(tick, /if \(gvTagApi\.status\(\)\.refreshing\) return;/);
   assert.match(readFileSync(new URL('../gv-tag-api.js', import.meta.url), 'utf8'), /refreshing: !!state\.running/);
 });
+
+test('24 Dec: whole-tab Google reads go one at a time (Render)', async () => {
+  const { gvizIsFullTab, GVIZ_FULL_TAB_LIMIT } = await import('../gviz-gate.js');
+  assert.equal(gvizIsFullTab(''), true); assert.equal(gvizIsFullTab('  '), true); assert.equal(gvizIsFullTab(null), true);
+  assert.equal(gvizIsFullTab('select A limit 10'), false);
+  assert.equal(GVIZ_FULL_TAB_LIMIT, 1);
+  const a = s.indexOf('const gvizFull = {'), relAt = s.indexOf('function gvizFullRelease()', a), end = s.indexOf('\n', relAt);
+  const g = s.slice(a, end);
+  const make = new Function('GVIZ_FULL_TAB_LIMIT', 'gvizIsFullTab', `${g}\nreturn { gvizFull, gvizFullAcquire, gvizFullRelease };`);
+  const { gvizFull, gvizFullAcquire, gvizFullRelease } = make(1, gvizIsFullTab);
+  const order = [];
+  await gvizFullAcquire(); order.push('a');
+  const b = gvizFullAcquire().then(() => order.push('b'));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(order, ['a'], 'second whole-tab read waits');
+  gvizFullRelease(); await b;
+  assert.deepEqual(order, ['a', 'b']);
+  gvizFullRelease(); assert.equal(gvizFull.active, 0);
+  assert.match(s, /const full = !SITE_COPY && gvizUrlIsFullTab\(url\);/);
+});
