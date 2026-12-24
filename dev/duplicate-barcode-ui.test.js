@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const src = fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8').replace('  FF.barcodeChecker = {', '  FF.testDuplicate = { dupScan, dupPaint, dupCsv, dup };\n  FF.barcodeChecker = {');
+const src = fs.readFileSync(new URL('../tagTools.js', import.meta.url), 'utf8').replace('  FF.tagTools = {', '  FF.testDuplicate = { dupScan, dupPaint, dupCsv, dup };\n  FF.tagTools = {');
 
 test('duplicate checker scans only the selected source, displays every duplicate row and downloads filtered CSV safely', async () => {
   const calls = [], downloads = [];

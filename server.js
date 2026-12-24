@@ -53,12 +53,14 @@ import { personalActivityCalendar } from './personal-calendar.js';
 import { createMappingJobs } from './mapping-job.js';
 import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS, MAX_QTY as LEDGER_MAX_QTY } from './dispatch-ledger.js';
-import { buildTagStory, createStoryCache } from './tag-story.js';
+import { buildTagStory, createStoryCache, storyQuery } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
 import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
+import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
+import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
@@ -212,7 +214,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -232,11 +234,10 @@ export const PAGE_PERMISSIONS = [
   { key: 'tagIssued', label: 'GV & FF Tag Issued (date-wise)', group: 'Pages' },
   { key: 'tagRequest', label: 'Management · Tag Request (IDFC agents · class-wise stock/tag request form)', group: 'Management' },
   { key: 'masterSearch', label: 'Management · Master Search (GV + FF naam/ID → seedha poora profile)', group: 'Management' },
-  { key: 'barcodeChecker', label: 'Management · Barcode Checker (range / multiple barcodes)', group: 'Management' },
+  { key: 'barcodeChecker', label: 'Management · Tag Tracker (barcodes / tag IDs / vehicles → full movement)', group: 'Management' },
   { key: 'complaints', label: 'Management · Agents Complaints Summary (bank POS complaint mails → status table)', group: 'Management' },
   { key: 'tagInHand', label: 'Management · Tag In Hand (bank mail attachments → month table · GV lookup · bulk mail)', group: 'Management' },
   { key: 'newIds', label: 'Management · New IDs (stock mapped in StockDataa, not in Agent master Sheet4)', group: 'Management' },
-  { key: 'bulkTagStatus', label: 'Management · Bulk Tag Status (VRN / Tag ID / Barcode → GV / FF / stock lookup)', group: 'Management' },
   { key: 'targets', label: 'Targets · agent-wise monthly targets', group: 'Pages' },
   { key: 'dashboard', label: 'First Forward · Dashboard', group: 'First Forward' },
   { key: 'trend', label: 'First Forward · Trend', group: 'First Forward' },
@@ -5821,7 +5822,7 @@ function storyStock(item) {
 /** EIR rows for one small condition — a priority Google query (not the background scan queue), nothing kept.
  *  Columns are listed once each: two settings can point at the same letter (e.g. agent name and GV name both "L"),
  *  and Google refuses a query that names a column twice (COLUMN_ONLY_ONCE). */
-async function storyEirRows(where) {
+async function storyEirRows(where, limit = 20) {
   const s = db.settings || {}, e = s.eir || {};
   const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const sheet = s.eirSheet || e.sheet || 'EIR';
@@ -5829,7 +5830,7 @@ async function storyEirRows(where) {
   const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B') };
   if (!L.tag || !L.vrn) return [];
   const cols = [...new Set(Object.values(L).filter(Boolean))];
-  const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${cols.join(', ')} where ${where(L)} limit 20` });
+  const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${cols.join(', ')} where ${where(L)} limit ${limit}` });
   const res = await gvizPageQuick(q, sheet);
   const at = (c) => (c ? res.ids.indexOf(c) : -1);
   const gvMasterId = String(e.gvMasterId || '5845036');
@@ -5876,6 +5877,66 @@ function storyComplaints({ tagIds, vrns }) {
   return complaintsSvc.rows({}).filter((r) => T.has(storyKey(r.tagId)) || V.has(storyKey(r.vrn)))
     .slice(0, 20).map((r) => ({ caseNo: r.caseNo || '', date: r.date, day: r.day || '', status: r.status || '', description: r.description || '', agentName: r.agentName || '', vrn: r.vrn || '', tagId: r.tagId || '' }));
 }
+/** GV Master rows of some tags or vehicles, in the shape of the EIR rows. */
+async function trackGv(kind, list) {   // see also trackBarcodeOf()
+  const out = [];
+  for (let i = 0; i < list.length; i += 80) for (const x of await ibGvmQuery((L) => list.slice(i, i + 80).map((v) => `${kind === 'vrn' ? L.vrn : L.tag} = '${ibQ(v)}'`).join(' or '))) if (x.rec.t) out.push({ tagId: x.rec.t, barcode: x.bc, vrn: x.rec.v, cls: x.rec.c, agent: x.rec.a, agentId: x.rec.ai, tl: x.rec.tl, date: x.rec.d, type: '', status: '', ch: 'GV' });
+  return out;
+}
+/** Tag ID → barcode for tags that have left the stock. In a series every next barcode has a tag ID 0x20 higher; the closest stock tags on both
+ *  sides (at most 200 barcodes away) must give the same answer. Sorted once per stock index: 8 + 8 bytes a tag. */
+let trackTagIx = { ix: null, m: null };
+async function trackBarcodeOf(tags) {
+  const ix = stockAgeState.index, out = new Map(); if (!ix || !ix.ff) return out;
+  if (trackTagIx.ix !== ix) {
+    const by = new Map(), add = (r) => { const t = String(r[0] || '').toUpperCase(), b = String(r[1] || '').replace(/\D/g, ''); if (!/^[0-9A-F]{16,24}$/.test(t) || !/^[1-8]\d{15}$/.test(b)) return; const k = t.slice(0, -10); let l = by.get(k); if (!l) by.set(k, l = []); l.push(parseInt(t.slice(-10), 16), Number(b)); };
+    for (const c of [ix.ff, ix.gv]) { if (!c) continue; const n = c.count ?? (c.raw || []).length; for (let i = 0; i < n; i += 3000) { if (typeof c.each === 'function') c.each(add, i, i + 3000); else (c.raw || []).slice(i, i + 3000).forEach(add); await yieldLoop(); } }
+    const m = new Map(); for (const [k, l] of by) { const n = l.length / 2, o = Array.from({ length: n }, (_, i) => i).sort((a, b) => l[a * 2] - l[b * 2]); m.set(k, { t: Float64Array.from(o, (i) => l[i * 2]), b: Float64Array.from(o, (i) => l[i * 2 + 1]) }); await yieldLoop(); }
+    trackTagIx = { ix, m };
+  }
+  for (const tag of tags) {
+    const t = String(tag).toUpperCase(), e = /^[0-9A-F]{16,24}$/.test(t) && trackTagIx.m.get(t.slice(0, -10)); if (!e) continue; const v = parseInt(t.slice(-10), 16); let lo = 0, hi = e.t.length; while (lo < hi) { const k = (lo + hi) >> 1; if (e.t[k] < v) lo = k + 1; else hi = k; }
+    const see = (i) => { if (i < 0 || i >= e.t.length) return 0; const d = (v - e.t[i]) / 32; return Number.isInteger(d) && Math.abs(d) <= 200 ? e.b[i] + d : 0; }, a = see(lo - 1), b = see(lo), got = a && b ? (a === b ? a : 0) : a || b;
+    if (got) out.set(tag, String(got));
+  }
+  return out;
+}
+/** v3.125.1015 — Tag Tracker: the sources of tag-track.js. The stock is in memory; only what is sold is asked from Google, many in one query. */
+function trackDeps(o = {}) {
+  const ix = stockAgeState.index, tagMap = ix.mapGv.tags, dgt = (v) => String(v || '').replace(/\D/g, '');
+  const gvRow = (r) => (r ? { barcode: r[1], tagId: r[0], cls: r[2], at: r[3] ? new Date(r[3] * 86400e3).toISOString().slice(0, 10) : '', agent: r[11] === 1 ? r[4] : '', agentId: r[11] === 1 ? r[5] : '', tl: r[6], live: r[11] === 1 } : null);
+  return {
+    today: istTodayKey(), day: serverDate,
+    stock: (x) => {
+      let ff = null, gv = null; const r = mappingStock._resolve(ix, x.tagId ? { tagId: x.tagId } : { type: 'barcode', barcode: x.barcode }), f = r && r.rows && r.rows[0];
+      if (f) { const m = stockMapBucketOf([f.tagId, f.barcode, f.vcType, 0, f.stockAgentName, f.stockAgentId, f.tlName], ix.mapGv, ix.mapOpts || {}); ff = { barcode: f.barcode, tagId: f.tagId, cls: f.vcType, inAt: f.barcodeAllocatedAt, agent: m.ffMapped ? f.stockAgentName || f.stockAgentId : '', agentId: m.ffMapped ? f.stockAgentId : '', tl: m.ffMapped ? f.tlName : '', at: f.agentAllocatedAt }; }
+      const b = dgt((f && f.barcode) || x.barcode); if (b && ix.gv && typeof ix.gv.exact === 'function') gv = gvRow(ix.gv.exact(b));
+      if (!gv) { const t = String(x.tagId || (f && f.tagId) || '').toUpperCase(), g = t && tagMap.get(t); if (g) gv = { barcode: (f && f.barcode) || '', tagId: t, cls: (f && f.vcType) || '', agent: g[0], agentId: g[1], tl: g[2], at: '', live: true }; }
+      if (gv && !gv.live) gv = null;   // out of the GV list: sold or given back
+      return ff || gv ? { ff, gv } : null;
+    },
+    register: (b) => { try { return issuedStore.get(b) || null; } catch { return null; } },
+    barcodeOf: trackBarcodeOf,
+    guess: async (list) => {
+      const out = new Map(), f = (v) => (v < 0n ? 0n : v).toString().padStart(16, '0'), use = list.filter((b) => /^\d{12,20}$/.test(b)).slice(0, 5000);
+      for (let i = 0; i < use.length; i++) { if (i % 200 === 199) await yieldLoop(); const n = BigInt(use[i]), r = mappingStock._resolve(ix, { type: 'range', first: f(n - 40n), last: f(n + 40n) }), g = scanTagInfer(((r && r.rows) || []).map((x) => ({ n: BigInt(dgt(x.barcode) || '0'), tagId: String(x.tagId || '').toUpperCase() }))); const t = g && g(n); if (t) out.set(use[i], t); }
+      return out;
+    },
+    eirByTags: async (tags) => { const map = new Map(), pending = []; for (let i = 0; i < tags.length; i += 90) { const part = tags.slice(i, i + 90); try { (await scanEirByTags(part)).forEach((v, k) => map.set(k, v)); } catch { pending.push(...part); } } return { map, pending }; },
+    eirByVrns: async (vrns) => { const rows = [], pending = []; for (let i = 0; i < vrns.length; i += 60) { const part = vrns.slice(i, i + 60); try { rows.push(...await storyEirRows((L) => part.map((v) => `${L.vrn} = '${storyKey(v)}'`).join(' or '), 600)); } catch { pending.push(...part); } } return { rows, pending }; },
+    gvByTags: (db.settings || {}).gvSheetId ? (t) => trackGv('tag', t) : undefined, gvByVrns: (db.settings || {}).gvSheetId ? (v) => trackGv('vrn', v) : undefined,
+    dispatch: (b) => (ledgerState.index ? dispatchFor(ledgerState.index, b) : null),
+    toll: o.toll && tollTagsSheetId() ? async (tags) => {
+      const m = new Map();
+      for (let i = 0; i < Math.min(tags.length, 600); i += 80) {
+        const res = await gvizPageQuick(new URLSearchParams({ id: tollTagsSheetId(), sheet: 'Toll Tags', headers: '1', tq: `select A, E, F, G, H where ${tags.slice(i, i + 80).map((t) => `A = '${storyKey(t)}'`).join(' or ')} limit 800` }), 'Toll Tags'), at = (c) => res.ids.indexOf(c);
+        const num = (r, c) => { const x = r.c && r.c[at(c)]; return x ? Number(typeof x.v === 'number' ? x.v : String(x.v ?? x.f ?? '').replace(/[^0-9.-]/g, '')) || 0 : 0; };
+        for (const r of res.rows) { const t = idCellText(r, at('A')).toUpperCase(), a = m.get(t) || { first: '', last: '', txns: 0, amount: 0 }, f = serverDateFromCell(r, at('G')), l = serverDateFromCell(r, at('H')); a.amount += num(r, 'E'); a.txns += num(r, 'F'); if (f && (!a.first || f < a.first)) a.first = f; if (l > a.last) a.last = l; m.set(t, a); }
+      }
+      return m;
+    } : undefined
+  };
+}
 async function tagStory(raw) {
   const key = storyKey(raw);
   const hit = tagStoryCache.get(key);
@@ -5885,8 +5946,11 @@ async function tagStory(raw) {
     stockByBarcode: (b) => storyStock({ barcode: b }),
     stockByTag: (t) => storyStock({ tagId: t }),
     issuedByBarcode: (b) => issuedStore.get(b),
-    eirByTags: (tags) => storyEirByTags(tags),
-    eirByVrn: (v) => storyEirByVrn(v),
+    // v3.125.1015 — a GV tag sold today is in GV Master, EIR gets it a day later
+    eirByTags: async (tags) => { const m = await storyEirByTags(tags); if (!m.size) for (const r of await trackGv('tag', tags).catch(() => [])) m.set(r.tagId, r); return m; },
+    eirByVrn: async (v) => { const a = await storyEirByVrn(v), have = new Set(a.map((x) => x.tagId)); return [...a, ...(await trackGv('vrn', [storyKey(v)]).catch(() => [])).filter((x) => !have.has(x.tagId))]; },
+    barcodeOf: trackBarcodeOf,
+    moves: SITE_COPY && keeperMade ? async (b) => { const t = await keeperMade.trail(b), out = []; t.steps.forEach((x, i) => { const p = t.steps[i - 1]; if (p && p.holder && x.holder) out.push({ date: x.from, from: p.holder.name, fromId: p.holder.id, to: x.holder.name, toId: x.holder.id }); }); return out; } : undefined,
     dispatch: async (b) => {
       let d = ledgerState.index ? dispatchFor(ledgerState.index, b) : null;
       if (!d || !((d.ff && d.ff.length) || (d.gv && d.gv.length))) {
@@ -11616,6 +11680,8 @@ async function migrateUserPermissions() {
   const PERM_VER = 3;
   let migrated = false;
   for (const u of db.users) {
+    // v3.125.1015 — Bulk Tag Status is part of Tag Tracker now: who had it keeps the access
+    if (u && Array.isArray(u.permissions) && u.permissions.includes('bulkTagStatus')) { u.permissions = [...new Set(u.permissions.filter((k) => k !== 'bulkTagStatus').concat('barcodeChecker'))]; migrated = true; }
     if (!u || u.role === 'admin' || !Array.isArray(u.permissions)) continue;
     if (Number(u.permVer) >= PERM_VER) continue;
     u.permVer = PERM_VER; migrated = true;
@@ -12888,10 +12954,32 @@ async function handleApi(req, res, url) {
     }
     throw new HttpError(404, 'Unknown bot route');
   }
+  // … and an Excel / CSV of numbers: { name, data (base64) } → { items }
+  if (p === '/api/tag-track/file' && method === 'POST') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker')) throw new HttpError(403, 'Tag Tracker access is needed.');
+    const body = await readBody(req), buf = Buffer.from(String((body && body.data) || ''), 'base64'); if (!buf.length) throw new HttpError(400, 'The file is empty.');
+    let tables; try { tables = await tablesOf(String(body.name || ''), buf, async (b) => { tihXlsMod = tihXlsMod || await import('./vendor/tih-xls.mjs'); return tihXlsMod.readEncryptedXls(b, []); }); } catch { throw new HttpError(400, 'This file could not be read. Please save it as Excel (.xlsx) or CSV.'); }
+    const set = new Set(); for (const t of tables) for (const r of t) { for (const c of r) { const w = asBarcode(c) || asTag(c) || asVrn(c) || ((q) => (q && q.kind === 'tag' ? q.value : ''))(storyQuery(c)); if (w) set.add(w); } }
+    return sendJson(res, 200, { ok: true, items: [...set].slice(0, TRACK_MAX), more: Math.max(0, set.size - TRACK_MAX) }, { 'Cache-Control': 'no-store' });
+  }
+  // 🧭 v3.125.1015 — Tag Tracker: { items: [...] } or { first, last } → one row per tag. Sent in portions by the page.
+  if (p === '/api/tag-track' && method === 'POST') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker')) throw new HttpError(403, 'Tag Tracker access is needed.');
+    const body = await readBody(req); let items = (Array.isArray(body && body.items) ? body.items : []).map((x) => String(x || '').slice(0, 60)).slice(0, TRACK_MAX);
+    const range = !!(body && body.first && body.last); if (range) { try { items = trackRange(body.first, body.last); } catch (err) { throw new HttpError(400, err.message); } }
+    if (!items.length) throw new HttpError(400, 'Please enter a barcode, tag ID or vehicle number.');
+    if (range && body.list) return sendJson(res, 200, { ok: true, items });
+    const ready = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false); if (!ready || !ready.mapGv) return sendJson(res, 200, stockAgePending());
+    if (!ledgerState.index) ledgerIndex(false).catch(() => {});
+    const out = await trackItems(items, trackDeps({ toll: !!body.toll }));
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out, dispatch: !!ledgerState.index }), { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/tag-story' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const perms = user.role === 'admin' ? null : new Set(user.permissions || []);
-    if (perms && !perms.has('masterSearch') && !perms.has('ff') && !perms.has('gv')) throw new HttpError(403, 'Master Search access is needed for the tag life story.');
+    if (perms && !perms.has('barcodeChecker') && !perms.has('masterSearch') && !perms.has('ff') && !perms.has('gv')) throw new HttpError(403, 'Master Search access is needed for the tag life story.');
     const raw = String(url.searchParams.get('q') || '').slice(0, 60);
     const story = await tagStory(raw);
     return sendJson(res, 200, story.ok ? { ...story, npci: !perms || perms.has('npci') } : story, { 'Cache-Control': 'no-store' });
@@ -17333,9 +17421,9 @@ async function handleApi(req, res, url) {
     a.t = setTimeout(() => {
       scanNotifyAcc.delete(name);
       try {
-        const body = `${a.n} barcode scan hue (${a.codes.join(', ')}${a.n > a.codes.length ? ' …' : ''}). See the full list in Barcode Checker → 👥 Employee scans (kept for 5 days).`;
-        recordNotification({ type: 'activity', title: `📷 ${name} ne ${a.n} barcode scan kiye`, body, target: 'admin', routeKey: 'tagRequest', meta: { employeeName: name, count: a.n, link: '#/barcodeChecker?tab=emp' } });
-        if (typeof robotBrain !== 'undefined') robotBrain.queue.unshift({ prio: true, key: `srv:empscan:${name}:${Date.now()}`, title: `🤖 📷 ${name} ne ${a.n} barcode scan kiye`, body, link: '#/barcodeChecker?tab=emp' });
+        const body = `${a.n} barcode scan hue (${a.codes.join(', ')}${a.n > a.codes.length ? ' …' : ''}). See the full list in Tag Tracker → 👥 Employee scans (kept for 5 days).`;
+        recordNotification({ type: 'activity', title: `📷 ${name} ne ${a.n} barcode scan kiye`, body, target: 'admin', routeKey: 'tagRequest', meta: { employeeName: name, count: a.n, link: '#/tagTracker?tool=emp' } });
+        if (typeof robotBrain !== 'undefined') robotBrain.queue.unshift({ prio: true, key: `srv:empscan:${name}:${Date.now()}`, title: `🤖 📷 ${name} ne ${a.n} barcode scan kiye`, body, link: '#/tagTracker?tool=emp' });
       } catch { /* notification scan ko kabhi nahi rokta */ }
     }, 20000);
   };

@@ -31,5 +31,5 @@ test('v535: live() exported; libs cached immutable; eir via server', () => {
   assert.equal(typeof V.live, 'function');
   const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(srv, /top === 'libs'/); assert.match(srv, /\/api\/barcode-eir/);
-  assert.match(fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8'), /async function eirSafe/);
+  assert.match(fs.readFileSync(new URL('../tagTools.js', import.meta.url), 'utf8'), /async function eirSafe/);
 });

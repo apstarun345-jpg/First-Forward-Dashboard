@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('Barcode Checker has class-verify mode wired (select, judge, flash, counts, persist)', () => {
-  const s = fs.readFileSync(path.join(ROOT, 'barcodeChecker.js'), 'utf8');
+  const s = fs.readFileSync(path.join(ROOT, 'tagTools.js'), 'utf8');
   assert.match(s, /data-scan-want/);
   assert.match(s, /function vmJudge\(r\)/);
   assert.match(s, /rows\.forEach\(\(r, i\) => \{ r\._i = i; vmJudge\(r\); \}\)/);

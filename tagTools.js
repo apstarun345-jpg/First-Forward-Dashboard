@@ -1,10 +1,5 @@
-/* 🔢 Barcode Checker (v216) — Management me alag page.
-   • Range tab: first + last barcode daalte hi range ke har barcode ka status (auto-check).
-   • Multiple tab: kai barcodes paste (line / comma / space) → har barcode kis agent with map hai.
-   Status: ✅ Issued (EIR) · 📦 Agent stock · 🏢 Master / BC stock · ❓ Not found.
-   Stock = server ka StockDataa index (/api/barcode-range, /api/barcode-lookup — sirf wahi rows aati hain).
-   Issued = EIR me Tag ID se (stock me na mile to Tag ID aas-paas ke stock tags se anumaan: har barcode +0x20).
-   Filters: status chips · agent click · search · Excel (filtered / all). */
+/* 🧰 Tools of Tag Tracker: camera / scanner gun, photos → barcodes, employee scans (live), the same barcode twice in a sheet.
+   (Was the Barcode Checker page; the check itself is Tag Tracker now.) FF.tagTools.mount(el, 'scan' | 'photo' | 'emp' | 'dup') */
 window.FF = window.FF || {};
 FF.pages = FF.pages || {};
 (function (FF) {
@@ -91,7 +86,7 @@ FF.pages = FF.pages || {};
   }
   const STATUS = {
     iss: { label: '✅ Issued', tone: 'green' },
-    st: { label: '📦 Agent stock', tone: 'purple' },
+    st: { label: '📦 Agent stock', tone: 'blue' },
     bc: { label: '🏢 Master / BC stock', tone: 'gray' },
     nf: { label: '❓ Not found', tone: 'red' }
   };
@@ -322,65 +317,48 @@ FF.pages = FF.pages || {};
     U.downloadBlob(`duplicate-barcodes-${dup.source}-${U.stamp()}.csv`, new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
   }
 
-  function render(root, params) {
-    state.root = root;
-    const p = params || {};
-    if (p.tab === 'multi') state.tab = 'multi'; else if (p.tab === 'emp') state.tab = 'emp';
-    root.innerHTML = `<div class="page bcc-page">
-      <div class="page-head"><div><h1>🔢 Barcode Checker</h1>
-        <p class="sub">Barcode range or many barcodes → status of every tag: <b>✅ issued</b> (when, on which VRN) · <b>📦 in which agent's stock</b> · <b>🏢 master/BC</b> · <b>❓ missing</b>. Stock = StockDataa · Issued = EIR.</p></div></div>
-      <div class="card"><div class="card-body">
-        <div class="seg bcc-tabs"><button type="button" class="seg-btn${state.tab === 'range' ? ' on' : ''}" data-bcc-tab="range">↔️ Range (first → last)</button><button type="button" class="seg-btn${state.tab === 'multi' ? ' on' : ''}" data-bcc-tab="multi">📋 Multiple barcodes</button><button type="button" class="seg-btn${state.tab === 'photo' ? ' on' : ''}" data-bcc-tab="photo">🖼️ Photo upload</button><button type="button" class="seg-btn${state.tab === 'scan' ? ' on' : ''}" data-bcc-tab="scan">📷 Scan</button><button type="button" class="seg-btn${state.tab === 'emp' ? ' on' : ''}" data-bcc-tab="emp">👥 Employee scans <span class="badge" data-emp-badge hidden></span></button></div>
-        <form class="bcc-form" data-bcc-form="range" ${state.tab === 'range' ? '' : 'hidden'}>
-          <label class="field"><span class="dim small">First barcode</span><input class="input mono" name="first" value="${esc(p.first || '')}" placeholder="608116-011-0558283" autocomplete="off" inputmode="numeric"></label>
-          <label class="field"><span class="dim small">Last barcode</span><input class="input mono" name="last" value="${esc(p.last || '')}" placeholder="608116-011-0558331" autocomplete="off" inputmode="numeric"></label>
-          <label class="field"><span class="dim small">First barcode ka Tag ID <em>(optional)</em></span><input class="input mono" name="tag" placeholder="34161FA820328EE817109960" autocomplete="off"></label>
-          <button class="btn primary" type="submit">🔎 Check</button>
-        </form>
-        <form class="bcc-form bcc-multi" data-bcc-form="multi" ${state.tab === 'multi' ? '' : 'hidden'}>
-          <label class="field"><span class="dim small">Barcodes — ek line me ek (ya comma / space se alag) · range: A to B / A se B · Excel column copy-paste chalega</span>
-            <textarea class="input mono" name="list" rows="6" placeholder="608116-011-0558283&#10;608116-011-0558290&#10;6081160110558301">${esc(p.list || '')}</textarea></label>
-          <div class="btn-row"><button class="btn primary" type="submit">🔎 Check</button><span class="dim small" data-bcc-count></span></div>
-        </form>
-        <div class="bcc-photo" data-bcc-form="photo" ${state.tab === 'photo' ? '' : 'hidden'}>
-          <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Choose photos (several at once)</button><button type="button" class="btn small" data-ph="clear">🗑 Saaf</button><span class="dim small" data-ph-note>Drag-drop a photo here or paste with Ctrl+V — all barcodes in a photo will be extracted</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
+  const PART = {
+    photo: () => `<div class="bcc-photo" data-bcc-form="photo">
+          <div class="btn-row"><button type="button" class="btn primary" data-ph="pick">🖼️ Choose photos (several at once)</button><button type="button" class="btn small" data-ph="clear">🗑 Clear</button><span class="dim small" data-ph-note>Drag-drop a photo here or paste with Ctrl+V — all barcodes in a photo will be extracted</span><input type="file" accept="image/*" multiple hidden data-ph-file></div>
           <div class="bcc-ph-drop" data-ph-drop tabindex="0">⬇ Drop photos here / paste (Ctrl+V)</div>
           <div class="bcc-ph-list" data-ph-list></div>
-        </div>
-        <div class="bcc-scan" data-bcc-form="scan" ${state.tab === 'scan' ? '' : 'hidden'}>
+        </div>`,
+    scan: () => `<div class="bcc-scan" data-bcc-form="scan">
           <div class="bcc-scan-bar">
-            <button type="button" class="btn primary" data-scan="cam">📷 Camera scan shuru</button>
+            <button type="button" class="btn primary" data-scan="cam">📷 Start camera</button>
             <button type="button" class="btn small" data-scan="torch" hidden>🔦 Torch</button>
             <button type="button" class="btn small" data-scan="sound" title="Beep ON/OFF">🔊</button>
-            <button type="button" class="btn small" data-scan="clear">🗑 List saaf</button>
-            <label class="bcc-vm-pick" title="Class verify: class chuno, phir scan — sahi = hara + beep, galat = laal + vibrate">🎯 Class verify
+            <button type="button" class="btn small" data-scan="clear">🗑 Clear the list</button>
+            <label class="bcc-vm-pick" title="Class check: choose a class, then scan. Right = green and a beep, wrong = red and vibration">🎯 Class check
               <select class="input" data-scan-want><option value="">Off</option>${['VC4', 'VC5', 'VC6', 'VC7', 'VC8', 'VC9', 'VC10', 'VC11', 'VC12', 'VC13', 'VC14', 'VC15', 'VC16', 'VC20'].map((c) => `<option>${c}</option>`).join('')}</select></label>
             <span class="bcc-scan-count" data-scan-count></span>
             <div class="bcc-vm-flash" data-vm-flash aria-live="assertive"></div>
           </div>
           <div class="bcc-cam" data-scan-cam hidden><video playsinline muted></video><div class="bcc-cam-aim"></div><div class="bcc-cam-msg" data-scan-msg></div><div class="bcc-cam-confirm" data-scan-confirm hidden><div class="bcc-cc-t">Is this barcode correct?</div><div class="bcc-cc-code" data-scan-code></div><div class="bcc-cc-dup" data-scan-dupnote></div><div class="bcc-cc-b"><button type="button" class="btn" data-scan-no>🔁 Retry</button><button type="button" class="btn primary" data-scan-yes>✅ Correct — Save</button></div></div></div>
           <label class="field"><span class="dim small">Scanner gun / bluetooth scanner / by hand — enter the barcode + Enter (one after another, the list builds up)</span>
-            <input class="input mono" data-scan-in placeholder="⌨️ Yahan scan karo ya barcode type karke Enter…" autocomplete="off" inputmode="text"></label>
-        </div>
-        <div class="bcc-emp" data-bcc-form="emp" ${state.tab === 'emp' ? '' : 'hidden'}>
-          <div class="bcc-scan-bar"><span class="bcc-scan-count" data-emp-count></span><input class="input" data-emp-q placeholder="🔎 Naam / barcode / agent…" style="max-width:260px"><button type="button" class="btn small" data-emp-rf>↻ Refresh</button><button type="button" class="btn small" data-emp-link title="Employee ko ye link bhejo">🔗 Employee scan link copy</button><button type="button" class="btn small" data-emp-csv>⬇ CSV</button></div>
+            <input class="input mono" data-scan-in placeholder="⌨️ Scan here, or type a barcode and press Enter…" autocomplete="off" inputmode="text"></label>
+        </div>`,
+    emp: () => `<div class="bcc-emp" data-bcc-form="emp">
+          <div class="bcc-scan-bar"><span class="bcc-scan-count" data-emp-count></span><input class="input" data-emp-q placeholder="🔎 Name / barcode / agent…" style="max-width:260px"><button type="button" class="btn small" data-emp-rf>↻ Refresh</button><button type="button" class="btn small" data-emp-link title="Employee ko ye link bhejo">🔗 Copy the employee scan link</button><button type="button" class="btn small" data-emp-csv>⬇ CSV</button></div>
           <div class="bcc-emp-prev" data-emp-prev></div><div class="bcc-emp-dash" data-emp-dash></div>
           <div class="bcc-emp-chips" data-emp-chips></div>
           <div class="table-wrap tall"><table class="tbl compact bcc-tbl"><thead><tr><th>Scan time</th><th>👤 Employee</th><th>Barcode</th><th>Tag ID</th><th>Status</th><th>Class</th><th>Agent</th><th>Agent ID</th><th>TL</th><th>🏢 Office stock</th><th>Allocated / Issue date</th><th>VRN</th><th>Note</th><th>Dispatch date</th><th>Dispatched to</th></tr></thead><tbody data-emp-body><tr><td colspan="14" class="empty">Loading…</td></tr></tbody></table></div>
-        </div>
-        <p class="dim small bcc-note">Max ${MAX.toLocaleString('en-IN')} barcodes at a time. For a tag not in stock, the Tag ID is estimated from nearby stock tags (written in the note). If no tag of the range is in stock, enter the Tag ID of the first barcode.</p>
-      </div></div>
-      <div class="card"><div class="card-body" data-bcc-out>${state.rows ? resultsHtml() : '<div class="empty-state compact">👆 Barcode daalo — result yahan aayega</div>'}</div></div>
-      <section class="card" style="margin-top:14px"><div class="card-head"><h3>🔁 Duplicate barcode checker</h3></div><div class="card-body"><p class="dim small">Checks repeated barcodes within each sheet separately: FF StockDataa or GV Tag Assignment (all statuses). A barcode appearing once in each sheet is normal and is not a duplicate. Formatting, leading zeroes and scientific notation are normalized.</p><div class="btn-row">${FF.auth.can('sheet:StockDataa') ? '<button class="btn small" data-dup-scan="ff">🔎 Scan FF</button>' : ''}${FF.auth.can('sheet:Tag Assignment') ? '<button class="btn small" data-dup-scan="gv">🔎 Scan GV</button>' : ''}</div><div data-dup-out></div></div></section>
-    </div>`;
-    dup.data = null; dup.seq++; dupPaint(root);
-    camStop();
+        </div>`,
+    dup: () => `<p class="dim small">Checks repeated barcodes within each sheet separately: FF StockDataa or GV Tag Assignment (all statuses). A barcode appearing once in each sheet is normal and is not a duplicate. Formatting, leading zeroes and scientific notation are normalized.</p><div class="btn-row">${FF.auth.can('sheet:StockDataa') ? '<button class="btn small" data-dup-scan="ff">🔎 Scan FF</button>' : ''}${FF.auth.can('sheet:Tag Assignment') ? '<button class="btn small" data-dup-scan="gv">🔎 Scan GV</button>' : ''}</div><div data-dup-out></div>`
+  };
+  function mount(host, kind) {
+    camStop(); empStop(); state.tab = PART[kind] ? kind : 'scan'; state.rows = null; state.lastKey = '';
+    const root = document.createElement('div'); root.className = 'bcc-page'; state.root = root;
+    root.innerHTML = `<form data-bcc-form="multi" hidden><textarea name="list"></textarea></form>${PART[state.tab]()}${state.tab === 'scan' || state.tab === 'photo' ? '<div data-bcc-out style="margin-top:14px"></div>' : ''}`;
+    host.replaceChildren(root);
+    dup.data = null; dup.seq++;
     bind(root);
-    phBind(root);
-    scanInit(root);
-    empStop(); if (state.tab === 'emp') empStart();
-    if (p.first && p.last) run('range');
+    if (state.tab === 'dup') dupPaint(root);
+    if (state.tab === 'photo') phBind(root);
+    if (state.tab === 'scan') scanInit(root);
+    if (state.tab === 'emp') empStart();
   }
+  function unmount() { camStop(); empStop(); state.root = null; state.tab = ''; }
   async function run(kind) {
     const root = state.root; if (!root) return;
     const out = root.querySelector('[data-bcc-out]');
@@ -919,7 +897,7 @@ FF.pages = FF.pages || {};
   // ---- 📷 camera --------------------------------------------------------------------------------------
   const camMsg = (t) => { const m = state.root && state.root.querySelector('[data-scan-msg]'); if (m) m.textContent = t || ''; };
   function camBtn(on) {
-    const b = state.root && state.root.querySelector('[data-scan="cam"]'); if (b) { b.textContent = on ? '⏹ Stop camera' : '📷 Camera scan shuru'; b.classList.toggle('danger', !!on); }
+    const b = state.root && state.root.querySelector('[data-scan="cam"]'); if (b) { b.textContent = on ? '⏹ Stop camera' : '📷 Start camera'; b.classList.toggle('danger', !!on); }
     const box = state.root && state.root.querySelector('[data-scan-cam]'); if (box) box.hidden = !on;
     const tb = state.root && state.root.querySelector('[data-scan="torch"]'); if (tb && !on) tb.hidden = true;
   }
@@ -1009,10 +987,10 @@ FF.pages = FF.pages || {};
     try { const tr = scanCam.stream && scanCam.stream.getVideoTracks()[0]; if (!tr) return; scanCam.torch = !scanCam.torch; await tr.applyConstraints({ advanced: [{ torch: scanCam.torch }] }); } catch { U.toast && U.toast('The torch is not supported on this device', 'warn'); }
   }
   try {
-    window.addEventListener('hashchange', () => { if (!/barcodeChecker/i.test(location.hash)) camStop(); });
+    window.addEventListener('hashchange', () => { if (!/tagTracker/i.test(location.hash)) unmount(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) camStop(); });
     window.addEventListener('pagehide', camStop);
   } catch { /* test / non-browser sandbox */ }
-  FF.barcodeChecker = { expandRange, tagInfer, parseMulti, makeRow, paintResults, visible, copyText, checkRange, scanAdd, scanText, scanKey, _scan: scan, _state: state };
-  FF.pages.barcodeChecker = { title: 'Barcode Checker', render };
+  const codes = () => (state.rows || []).map((r) => r.barcode).filter(Boolean);
+  FF.tagTools = { mount, unmount, codes, expandRange, tagInfer, parseMulti, makeRow, paintResults, visible, copyText, checkRange, scanAdd, scanText, scanKey, _scan: scan, _state: state };
 })(window.FF);

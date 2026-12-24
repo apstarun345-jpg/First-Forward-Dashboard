@@ -123,33 +123,15 @@ test('server wiring: route, server-only module, toll sheet from the daily import
   assert.doesNotMatch(s, /1Uf2HKb4rCr8hAwr1_Fapw1Kl1Hp-QffaW_h_T3l88U8/, 'Toll Tags sheet ID is never hard-coded in the public repo');
   const ms = read('masterSearch.js');
   assert.match(ms, /data-ts-story/);
-  assert.match(ms, /tagStoryPanel/);
+  assert.match(ms, /#\/tagTracker/);
 });
 
-test('panel text is English and uses no purple or pink', () => {
-  const js = read('tagStoryPanel.js'), css = read('styles-tagStoryPanel.css');
-  assert.doesNotMatch(css, /purple|pink|violet|magenta|#a855f7|#ec4899|#d946ef|#8b5cf6/i);
-  assert.doesNotMatch(js, /\b(nahi|kar|hai|dekho|abhi)\b/i);
-});
-
-test('EIR class shown as VC name; panel renders the story as text', async () => {
+test('EIR class shown as VC name; every step says from, to and source', async () => {
   const { vcName } = await import('../tag-story.js');
   assert.equal(vcName('4'), 'VC4');
   assert.equal(vcName('VC 20'), 'VC20');
   assert.equal(stockClass('4'), 'VC4/VC20');
-  const vm = await import('node:vm');
-  const ctx = { window: { FF: { util: { barcode: (v) => String(v).replace(/^(\d{6})(\d{3})(\d+)$/, '$1-$2-$3') } } }, document: {} };
-  vm.createContext(ctx);
-  vm.runInContext(read('tagStoryPanel.js'), ctx);
-  const st = await buildTagStory(BC, fullDeps());
-  const html = ctx.window.FF.tagStoryPanel._storyHtml({ ...st, npci: true });
-  assert.match(html, /608116-039-0744090/, 'barcode always shown with dashes');
-  assert.match(html, /Issued and running/);
-  assert.match(html, /Dispatched to Ravi/);
-  assert.match(html, /Check NPCI status now/);
-  assert.doesNotMatch(html, /undefined|NaN|429|did not load/);
-  const html2 = ctx.window.FF.tagStoryPanel._storyHtml({ ...st, npci: false });
-  assert.doesNotMatch(html2, /NPCI/);
+  const st = await buildTagStory(BC, fullDeps()), sent = st.events.find((e) => e.kind === 'dispatch'); assert.equal(sent.from, 'Office stock'); assert.match(sent.to, /Ravi/); assert.equal(sent.src, 'Dispatch sheet'); assert.match(st.holder.who, /Ravi/);
 });
 
 test('toll data alone still gives the tag and a running status', async () => {
@@ -175,7 +157,7 @@ test('a failing source is logged, and the EIR query lists each column once', asy
   assert.match(fn, /new Set\(Object\.values\(L\)/);
   assert.match(fn, /gvizPageQuick/);
   assert.doesNotMatch(fn, /gvizPageServer/);
-  assert.match(src, /eirByTags: \(tags\) => storyEirByTags\(tags\)/);
+  assert.match(src, /eirByTags: async \(tags\) => \{ const m = await storyEirByTags\(tags\)/);
   const scan = src.slice(src.indexOf('async function scanEirByTags'), src.indexOf('async function scanInfoServer'));
   assert.match(scan, /const cols = \[\.\.\.new Set\(/);
 });

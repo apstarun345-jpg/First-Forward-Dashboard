@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const pub = fs.readFileSync(new URL('../scan-public.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../scan.html', import.meta.url), 'utf8');
-const bcc = fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8');
+const bcc = fs.readFileSync(new URL('../tagTools.js', import.meta.url), 'utf8');
 test('server: public scan API + admin log + /scan route', () => {
   assert.match(srv, /p === '\/api\/public\/scan' && method === 'POST'/);
   assert.match(srv, /Employee name is required/);
@@ -18,7 +18,7 @@ test('public page: name gate, 1D only, confirm popup', () => {
   assert.match(pub, /closeConfirm/); assert.match(pub, /A name is required/);
 });
 test('barcode checker: Employee scans tab', () => {
-  assert.match(bcc, /data-bcc-tab="emp"/); assert.match(bcc, /\/api\/scan-log/); assert.match(bcc, /Employee scan link/);
+  assert.match(bcc, /data-bcc-form="emp"/); assert.match(bcc, /\/api\/scan-log/); assert.match(bcc, /employee scan link/);
 });
 test('scanCodeOf logic', () => {
   const f = (v) => { const raw = String(v == null ? '' : v).trim(); if (!/^[\d-]+$/.test(raw)) return ''; const d = raw.replace(/\D/g, ''); return /^\d{16}$/.test(d) ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : ''; };

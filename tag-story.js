@@ -105,6 +105,9 @@ export async function buildTagStory(raw, deps, opts = {}) {
     if (r.value && (r.value.ff || r.value.gv)) { stock = { ff: r.value.ff || null, gv: r.value.gv || null }; sources.stock = 'ok'; const s = stock.ff || stock.gv; if (s.barcode) barcode = up(s.barcode); }
   }
 
+  // Sold tag, found by tag ID or vehicle: its neighbours in stock tell the barcode, so its parcel is found too.
+  if (tagId && !barcode && deps.barcodeOf) { const r = await askL(() => deps.barcodeOf([tagId]), Math.min(ms, 8000)); const b = r.value && r.value.get && r.value.get(tagId); if (b) barcode = up(b); }
+
   // 4) Everything else in parallel, each with its own time limit.
   const [eirR, dispR, tollR] = await Promise.all([
     eirRow || !tagId ? Promise.resolve(null) : askL(() => deps.eirByTags && deps.eirByTags([tagId]), ms),
@@ -153,20 +156,24 @@ export async function buildTagStory(raw, deps, opts = {}) {
   const dispList = disp ? [...(disp.ff || []).map((e) => ({ ...e, ch: 'FF' })), ...(disp.gv || []).map((e) => ({ ...e, ch: 'GV' }))] : [];
   sources.dispatch = dispList.length ? 'ok' : dispR ? (dispR.state === 'ok' ? 'none' : dispR.state) : 'none';
 
+  // 6) Moves between agents, from the stock of every day (only the Mac keeps it).
+  const mR = deps.moves && barcode ? await askL(() => deps.moves(barcode), Math.min(ms, 9000)) : null, moves = (mR && mR.value) || [];
+
   // ---- timeline ----
   const ev = [];
-  const push = (date, kind, title, detail, ch) => ev.push({ date: day(date) || '', kind, title, detail: detail || '', ch: ch || '' });
+  const push = (date, kind, title, detail, ch, x) => ev.push({ date: day(date) || '', kind, title, detail: detail || '', ch: ch || '', ...(x || {}) });   // x: { from, to, src } for the table of Tag Tracker
   const who = (name, id, tl) => [str(name), str(id) ? `(${str(id)})` : '', str(tl) ? `· TL ${str(tl)}` : ''].filter(Boolean).join(' ');
   const ff = stock.ff, gv = stock.gv;
-  if (ff && ff.barcodeAllocatedAt) push(ff.barcodeAllocatedAt, 'stock', 'Came into stock', [ff.inventoryName, stockClass(ff.cls)].filter(Boolean).join(' · '), 'FF');
-  for (const e of dispList) push(e.date, 'dispatch', `Dispatched to ${who(e.agent, e.agentId) || 'an agent'}`, [stockClass(e.cls), e.qty ? `${e.qty} tags in that lot` : '', e.approx ? 'range estimated from the lot size' : ''].filter(Boolean).join(' · '), e.ch);
-  if (ff && ff.agent) push(ff.agentAt, 'agent', `Mapped to ${who(ff.agent, ff.agentId, ff.tl)}`, 'StockDataa', 'FF');
-  if (gv && gv.agent) push(gv.date, 'agent', `Mapped to ${who(gv.agent, gv.agentId, gv.tl)}`, 'GV Tag Assignment', 'GV');
-  if (eirRow) push(eirRow.date, 'issued', `Issued${eirRow.vrn ? ' on ' + up(eirRow.vrn) : ''} by ${who(eirRow.agent, eirRow.agentId, eirRow.tl) || 'an agent'}`, [vcName(eirRow.cls), str(eirRow.type), str(eirRow.status)].filter(Boolean).join(' · '), eirRow.ch);
-  if (toll && toll.first) push(toll.first, 'toll', 'First toll', '', '');
-  if (toll && toll.last && toll.last !== toll.first) push(toll.last, 'toll', 'Latest toll', `${toll.txns.toLocaleString('en-IN')} toll trips · ₹${toll.amount.toLocaleString('en-IN')} in total`, '');
+  if (ff && ff.barcodeAllocatedAt) push(ff.barcodeAllocatedAt, 'stock', 'Came into stock', [ff.inventoryName, stockClass(ff.cls)].filter(Boolean).join(' · '), 'FF', { from: 'IDFC FIRST Bank', to: 'Office stock', src: 'StockDataa' });
+  for (const e of dispList) push(e.date, 'dispatch', `Dispatched to ${who(e.agent, e.agentId) || 'an agent'}`, [stockClass(e.cls), e.qty ? `${e.qty} tags in that lot` : '', e.approx ? 'range estimated from the lot size' : ''].filter(Boolean).join(' · '), e.ch, { from: 'Office stock', to: who(e.agent, e.agentId), src: 'Dispatch sheet' });
+  if (ff && ff.agent) push(ff.agentAt, 'agent', `Mapped to ${who(ff.agent, ff.agentId, ff.tl)}`, 'StockDataa', 'FF', { from: 'Office stock', to: who(ff.agent, ff.agentId, ff.tl), src: 'StockDataa' });
+  if (gv && gv.agent) push(gv.date, 'agent', `Mapped to ${who(gv.agent, gv.agentId, gv.tl)}`, 'GV Tag Assignment', 'GV', { from: 'Office stock', to: who(gv.agent, gv.agentId, gv.tl), src: 'Tag Assignment' });
+  for (const m of moves) push(m.date, 'moved', `Moved to ${who(m.to, m.toId)}`, 'Seen in the daily stock saved on the Mac', '', { from: who(m.from, m.fromId), to: who(m.to, m.toId), src: 'Time Machine' });
+  if (eirRow) push(eirRow.date, 'issued', `Issued${eirRow.vrn ? ' on ' + up(eirRow.vrn) : ''} by ${who(eirRow.agent, eirRow.agentId, eirRow.tl) || 'an agent'}`, [vcName(eirRow.cls), str(eirRow.type), str(eirRow.status)].filter(Boolean).join(' · '), eirRow.ch, { from: who(eirRow.agent, eirRow.agentId, eirRow.tl), to: up(eirRow.vrn), src: eirRow.ch === 'GV' ? 'EIR / GV Master' : 'EIR' });
+  if (toll && toll.first) push(toll.first, 'toll', 'First toll', '', '', { from: vrn, src: 'Toll Tags' });
+  if (toll && toll.last && toll.last !== toll.first) push(toll.last, 'toll', 'Latest toll', `${toll.txns.toLocaleString('en-IN')} toll trips · ₹${toll.amount.toLocaleString('en-IN')} in total`, '', { from: vrn, src: 'Toll Tags' });
   else if (toll && toll.first) ev[ev.length - 1].detail = `${toll.txns.toLocaleString('en-IN')} toll trips · ₹${toll.amount.toLocaleString('en-IN')} in total`;
-  for (const c of complaints) push(c.day || c.date, 'complaint', `Complaint${c.caseNo ? ' ' + str(c.caseNo) : ''}`, [str(c.status), str(c.description).slice(0, 120)].filter(Boolean).join(' · '), '');
+  for (const c of complaints) push(c.day || c.date, 'complaint', `Complaint${c.caseNo ? ' ' + str(c.caseNo) : ''}`, [str(c.status), str(c.description).slice(0, 120)].filter(Boolean).join(' · '), '', { from: vrn, src: 'Complaint mails' });
   ev.sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0));
 
   // ---- where is it now ----
@@ -185,7 +192,7 @@ export async function buildTagStory(raw, deps, opts = {}) {
   const cls = eirRow && eirRow.cls ? vcName(eirRow.cls) : stockClass((ff || gv || {}).cls || (dispList[0] || {}).cls || '');
   return {
     ok: true, query: q, barcode, tagId, vrn, cls, now,
-    toll, otherTags, complaints: complaints.length,
+    toll, otherTags, complaints: complaints.length, holder: eirRow ? { who: str(eirRow.agent), id: str(eirRow.agentId), tl: str(eirRow.tl), ch: str(eirRow.ch) } : gv && gv.agent ? { who: str(gv.agent), id: str(gv.agentId), tl: str(gv.tl), ch: 'GV' } : ff && ff.agent ? { who: str(ff.agent), id: str(ff.agentId), tl: str(ff.tl), ch: 'FF' } : null,
     events: ev, sources, at: new Date().toISOString()
   };
 }
