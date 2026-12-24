@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const bc = fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8');
+const bc = fs.readFileSync(new URL('../tagTools.js', import.meta.url), 'utf8');
 const sv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 test('barcode checker paints stock before EIR and caches EIR', () => {
   assert.match(bc, /EIR_CACHE/);

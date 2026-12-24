@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const bc = fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8');
+const bc = fs.readFileSync(new URL('../tagTools.js', import.meta.url), 'utf8');
 test('scan tab wiring', () => {
-  assert.match(bc, /data-bcc-tab="scan"/);
+  assert.match(bc, /data-bcc-form="scan"/);
   assert.match(bc, /data-scan="cam"/);
   assert.match(bc, /BarcodeDetector/);
   assert.match(bc, /libs\/zxing\.min\.js/);
@@ -23,7 +23,7 @@ test('scanAdd dedupes and queues (vm)', () => {
   ctx.window = ctx; ctx.addEventListener = () => {};
   ctx.FF = { util: { esc: (s) => String(s), fmt: (n) => String(n), $: () => null, toast() {} }, pages: {}, auth: {}, data: { dispatchLookup: async () => ({ map: new Map() }) }, config: { eir: {} } };
   vm.createContext(ctx); vm.runInContext(bc, ctx);
-  const B = ctx.FF.barcodeChecker;
+  const B = ctx.FF.tagTools;
   assert.equal(B.scanAdd('608116-032-1004431'), true);
   assert.equal(B.scanAdd('6081160321004431'), false);   // dash ke bina bhi duplicate
   assert.equal(B.scanText('608116-032-1004432\n608116-032-1004433').n, 2);
