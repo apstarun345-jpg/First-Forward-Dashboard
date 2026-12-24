@@ -446,7 +446,7 @@ FF.pages = FF.pages || {};
       const text = [`*${FF.config.brand} – Stock summary*`, `📅 ${new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`, `Total stock: *${U.fmt(P.total)}* (VC4 ${U.fmt(P.vc4)} | Commercial ${U.fmt(P.comm)})`, `MTD issued: ${U.fmt(P.curS ? P.curS.total : 0)}${P.cur ? ` · ${U.labelYM(P.cur)}` : ''}`, `VC4 cover: ${perDayVc4 ? `${U.fmt(P.vc4 / perDayVc4)} days` : '—'}`, `— ${FF.config.contacts.signature || ''}`].join('\n');
       FF.app.shareWhatsApp(text);
     });
-    const noteEl = U.$('#st-note', root);
+    const noteEl = U.$('#st-note', root); if (!noteEl) return;   // the page was drawn again meanwhile
     noteEl.textContent = view.scope ? `${view.scope === 'cls' ? 'Class' : view.scope === 'tl' ? 'TL' : 'Agent'}: ${view.value}` : `${U.fmt(P.total)} tags · ${U.fmt(P.agents.length)} agents · ${P.tls.filter((t) => !t.excluded).length} TLs`;
     U.$('#st-chips', root).innerHTML = `<span class="dim small">Quick:</span>${P.tls.filter((t) => !t.excluded).slice(0, 8).map((t) => `<button class="chip ${view.scope === 'tl' && norm(view.value) === norm(t.name) ? 'on' : ''}" data-pick-tl="${esc(t.name)}">👥 ${esc(t.name)}</button>`).join('')}<button class="chip direct-chip ${view.direct ? 'on' : ''}" data-pick-direct="1">🚫 Direct agents (${U.fmt(P.agents.filter((a) => FF.config.isExcludedTl(a.tl)).length)})</button><button class="chip vc4 ${view.scope === 'cls' && view.value === 'VC4' ? 'on' : ''}" data-pick-cls="VC4">VC4</button>${P.classes.filter((c) => !isVc4(c)).map((c) => `<button class="chip comm ${view.scope === 'cls' && view.value === c ? 'on' : ''}" data-pick-cls="${esc(c)}">${esc(c)}</button>`).join('')}`;
 
