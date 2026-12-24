@@ -41,7 +41,7 @@ html body .bcc-tbl tbody tr:hover td { filter: brightness(.97) saturate(1.2); }
 .bcc-cls { display: inline-block; min-width: 38px; text-align: center; padding: 2px 8px; border-radius: 8px; font-weight: 800; color: #fff; background: #64748b; }
 .bcc-cls.cls-vc4 { background: linear-gradient(135deg, #1e3a8a, #0ea5e9); } .bcc-cls.cls-vc20 { background: linear-gradient(135deg, #0f766e, #14b8a6); }
 .bcc-cls.cls-vc5 { background: linear-gradient(135deg, #c2410c, #fb923c); } .bcc-cls.cls-vc6 { background: linear-gradient(135deg, #b45309, #fbbf24); }
-.bcc-cls.cls-vc7 { background: linear-gradient(135deg, #15803d, #4ade80); } .bcc-cls.cls-vc12 { background: linear-gradient(135deg, #0e7490, #22d3ee); }
+.bcc-cls.cls-vc7 { background: linear-gradient(135deg, #15803d, #4ade80); } .bcc-cls.cls-vc12 { background: linear-gradient(135deg, #b0235f, #e0458a); }
 .bcc-cls.cls-vc16 { background: linear-gradient(135deg, #1e293b, #475569); }
 
 .bcc-emp-pv { margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed #1d4ed8; background: color-mix(in srgb, #1d4ed8 7%, var(--card)); font-size: 13px; }

@@ -368,7 +368,7 @@ table.ml-tb tr.ml-d td, table.ml-tb tr.ml-d:hover td { position: sticky; top: 32
 .ml-d div, .ml-e div { position: sticky; left: 10px; display: inline-flex; gap: 12px; align-items: center; } .ml-d b { font-weight: 800; color: #1e3a8a; } .ml-d span { color: #475569; font-weight: 700; }
 table.ml-tb tr.ml-e td { background: #f8fafc; color: #475569; } .ml-e b { font-weight: 800; color: #0f172a; }
 .ml-c { display: inline-block; min-width: 44px; font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; text-align: center; background: #dbeafe; color: #1e40af; }
-.ml-c.c-VC5, .ml-c.c-VC6, .ml-c.c-VC7 { background: #fef3c7; color: #92400e; } .ml-c.c-VC12, .ml-c.c-VC20 { background: #ccfbf1; color: #115e59; }
+.ml-c.c-VC5, .ml-c.c-VC6, .ml-c.c-VC7 { background: #fef3c7; color: #92400e; } .ml-c.c-VC20 { background: #ccfbf1; color: #115e59; } .ml-c.c-VC12 { background: #fbcfe0; color: #831843; }
 .ml-p { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; background: #f1f5f9; color: #334155; }
 .ml-p.g { background: #dcfce7; color: #166534; } .ml-p.r { background: #fee2e2; color: #991b1b; } .ml-p.a { background: #ffedd5; color: #9a3412; }
 /* v3.125.799 — Master Search "More" row */

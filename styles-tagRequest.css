@@ -356,7 +356,7 @@ html.mobile-ui .tr-req-tbl .tr-c-suggest .tr-grp { font-size: 16px; }
 .badge-vc.vc5 { background: #ffedd5; color: #9a3412; border-color: #fed7aa; }
 .badge-vc.vc6 { background: #fef3c7; color: #92400e; border-color: #fde68a; }
 .badge-vc.vc7 { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
-.badge-vc.vc12 { background: #ccfbf1; color: #115e59; border-color: #5eead4; }
+.badge-vc.vc12 { background: #fbcfe0; color: #831843; border-color: #f29abf; }
 .badge-vc.vc16 { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
 .badge-vc.vc20 { background: #ccfbf1; color: #115e59; border-color: #99f6e4; }
 .badge-vc.vc5p, .badge-vc.vc5plus { background: #ccfbf1; color: #134e4a; border-color: #5eead4; }
@@ -400,7 +400,7 @@ html.mobile-ui .tr-req-tbl .tr-c-suggest .tr-grp { font-size: 16px; }
 .page-tagRequest .tr-qty-row[data-tr-row-cls="vc5"] { border-left-color: #16a34a; }
 .page-tagRequest .tr-qty-row[data-tr-row-cls="vc6"] { border-left-color: #f59e0b; }
 .page-tagRequest .tr-qty-row[data-tr-row-cls="vc7"] { border-left-color: #ea580c; }
-.page-tagRequest .tr-qty-row[data-tr-row-cls="vc12"] { border-left-color: #0d9488; }
+.page-tagRequest .tr-qty-row[data-tr-row-cls="vc12"] { border-left-color: #e0458a; }
 .page-tagRequest .tr-qty-row[data-tr-row-cls="vc16"] { border-left-color: #0891b2; }
 .page-tagRequest .tr-qty-row, .page-tagRequest .tr-qty-head, .page-tagRequest .tr-qty-foot { padding-top: 5px; padding-bottom: 5px; }
 .page-tagRequest .tr-qty-row .input { height: 34px; font-weight: 700; }

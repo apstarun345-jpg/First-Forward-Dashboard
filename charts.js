@@ -127,7 +127,7 @@ window.FF = window.FF || {};
   // 🚗v226 — har class ka ek pakka rang, poori site par: VC4 = neela, VC20 / VC5+ / commercial = orange.
   // v3.125.271 — VC4 = neela · VC20 = halka orange · VC5+ = gehra orange (har chart / chip / donut me yehi)
   const CLS = { VC4: '#2563eb', VC20: '#0d9488', 'VC5+': '#f97316', NVC4: '#f97316', COMMERCIAL: '#f97316', 'ALL COMM': '#f97316', COMM: '#f97316',
-    VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#0891b2', VC15: '#64748b', VC16: '#1f2937' };   // v3.125.393 — NPCI tag colours
+    VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#e0458a', VC15: '#64748b', VC16: '#1f2937' };   // v3.125.393 — NPCI tag colours
   const cc = (n) => CLS[String(n == null ? '' : n).trim().toUpperCase().replace(/\s+/g, ' ')] || null;
   function color(name, i) { return cc(name) || COLORS[name] || PALETTE[i % PALETTE.length]; }
   function fmtVal(v, f) { return f ? f(v) : U.fmt(v); }

@@ -20387,7 +20387,7 @@ async function personalLiveToday(link) {
   list.forEach((a) => Object.entries(a.cls).forEach(([k, v]) => { byCls[k] = (byCls[k] || 0) + v; }));
   return { date: today, agents: list, total: list.reduce((x, a) => x + a.total, 0), byCls, at: new Date().toISOString() };
 }
-const DONUT_COLORS = { VC4: '#2563eb', VC20: '#06b6d4', VC5: '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#0ea5e9', VC15: '#fb923c', VC16: '#64748b', 'VC5+': '#f59e0b' };
+const DONUT_COLORS = { VC4: '#2563eb', VC20: '#06b6d4', VC5: '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b', 'VC5+': '#f59e0b' };
 const DONUT_FALLBACK = ['#0ea5e9', '#84cc16', '#f59e0b', '#14b8a6', '#0d9488', '#eab308', '#94a3b8'];
 function donutHtml(items, centerTop, centerSub) {
   const list = items.filter((i) => i && i.value > 0);
@@ -22494,7 +22494,7 @@ const PERSONAL_PORTAL_JS = `(function () {
     function coverTxt(c) { return c === null ? '—' : (c >= 99 ? '99+' : f1(c)) + ' d'; }
     function tile(label, val, sub, cls) { return '<div class="pb-kpi ' + (cls || '') + '"><small>' + label + '</small><b>' + val + '</b><span>' + (sub || '') + '</span></div>'; }
     // ---- donut charts: class-wise issuance + stock ----
-    var DN = { VC4: '#2563eb', VC20: '#06b6d4', 'VC4/VC20': '#2563eb', VC5: '#f59e0b', 'VC5+': '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#0ea5e9', VC15: '#fb923c', VC16: '#64748b' };
+    var DN = { VC4: '#2563eb', VC20: '#06b6d4', 'VC4/VC20': '#2563eb', VC5: '#f59e0b', 'VC5+': '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b' };
     var DNF = ['#0ea5e9', '#84cc16', '#f59e0b', '#14b8a6', '#0d9488', '#eab308', '#94a3b8'], dnI = 0;
     function dnColor(k) { if (!DN[k]) DN[k] = DNF[dnI++ % DNF.length]; return DN[k]; }
     // entries: [{ l: label, v: value }]

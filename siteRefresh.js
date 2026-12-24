@@ -473,7 +473,7 @@
       const d = HC._data(person, pr);
       const ad = addrOf(d);
       const mob = String((ad && ad.mobile) || pr.mobile || '').replace(/\D/g, '').slice(-10);
-      const VC = { VC4: '#2563eb', VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#0891b2', VC15: '#64748b', VC16: '#1f2937', VC20: '#0d9488' };
+      const VC = { VC4: '#2563eb', VC5: '#f97316', VC6: '#eab308', VC7: '#16a34a', VC12: '#e0458a', VC15: '#64748b', VC16: '#1f2937', VC20: '#0d9488' };
       const keys = Object.keys(VC).filter((k) => d.cls[k] > 0), max = Math.max(1, ...keys.map((k) => d.cls[k]));
       const g = d.growth;
       const ini = String(d.name).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();

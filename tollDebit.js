@@ -116,7 +116,7 @@
   const months = () => [...new Set(state.days.filter((d) => d.ok).map((d) => d.ym))].sort();
   const dLabel = (d) => { const dt = new Date(`${d}T00:00:00`); return `${Number(d.slice(8, 10))} ${dt.toLocaleString('en-IN', { month: 'short' })} · ${dt.toLocaleString('en-IN', { weekday: 'short' })}`; };
 
-  const TONE = { VC4: '#2563eb', VC20: '#0d9488', VC5: '#f97316', VC6: '#d97706', VC7: '#16a34a', VC12: '#0891b2', VC16: '#1f2937' };
+  const TONE = { VC4: '#2563eb', VC20: '#0d9488', VC5: '#f97316', VC6: '#d97706', VC7: '#16a34a', VC12: '#e0458a', VC16: '#1f2937' };
   const PAL = ['#2563eb', '#0f766e', '#059669', '#d97706', '#d97706', '#dc2626', '#0891b2', '#65a30d', '#0f766e', '#ea580c', '#0d9488', '#be123c', '#1d4ed8', '#ca8a04', '#475569'];
   const colorOf = (k, i) => TONE[k] || PAL[i % PAL.length];
   function paint(root) {

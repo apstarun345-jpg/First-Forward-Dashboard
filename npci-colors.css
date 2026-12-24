@@ -1,6 +1,6 @@
-/* v3.125.393 — NPCI FASTag colour coding har jagah: VC4 Blue · VC5 Orange · VC6 Yellow · VC7 Green · VC12 Cyan · VC15 Slate · VC16 Black (v3.125.879: no purple / pink).
+/* v3.125.393 — NPCI FASTag colour coding har jagah: VC4 Blue · VC5 Orange · VC6 Yellow · VC7 Green · VC12 Pink (v3.125.1021) · VC15 Slate · VC16 Black (v3.125.879: no purple; pink only for VC12).
    (VC20 ka NPCI colour tay nahi — teal; VC5+ = class 5 se upar ka group — Orange.) */
-:root { --npci-4: #2563eb; --npci-5: #f97316; --npci-5p: #f97316; --npci-6: #eab308; --npci-7: #16a34a; --npci-12: #0891b2; --npci-15: #64748b; --npci-16: #1f2937; --npci-20: #0d9488; }
+:root { --npci-4: #2563eb; --npci-5: #f97316; --npci-5p: #f97316; --npci-6: #eab308; --npci-7: #16a34a; --npci-12: #e0458a; --npci-15: #64748b; --npci-16: #1f2937; --npci-20: #0d9488; }
 /* 1 · pills / badges (styles.css ke [data-vc] aur .badge-vc ko NPCI par theek) */
 html body .badge-vc.vc5p, html body .badge-vc.vc5plus, html body .pb-badge-vc.vc5p, html body [data-vc="vc5p"] { background: #ffedd5; color: #9a3412; border-color: #fed7aa; }
 html body .badge-vc.vc16, html body .pb-badge-vc.vc16, html body [data-vc="vc16"] { background: #1f2937; color: #f9fafb; border-color: #4b5563; }
@@ -46,3 +46,7 @@ html[data-theme="dark"] body td.npci-cell[data-vc="vc16"], html[data-theme="dark
 /* v3.125.709 — KPI detail tag-level rows: class cell = NPCI chip + NPCI colour bar */
 html body .kd-tbl td.kd-cls-td { box-shadow: inset 4px 0 0 var(--npci-c, transparent); }
 html body .kd-tbl td.kd-cls-td .badge-vc { font-size: 11px; }
+
+/* v3.125.1021 — VC12 is pink on every page; no other class and no other part of the site is */
+html body .badge-vc.vc12, html body .pb-badge-vc.vc12, html body [data-vc="vc12"]:not(.rc-chip):not(.msp-seg-c) { background-color: #fbcfe0; color: #831843; border-color: #f29abf; }
+html[data-theme="dark"] body .badge-vc.vc12, html[data-theme="dark"] body .pb-badge-vc.vc12 { background-color: #500724; color: #fbcfe0; border-color: #9d174d; }

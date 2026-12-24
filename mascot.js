@@ -1863,7 +1863,7 @@
   // 🎯 v3.125.942 — "👤 Name · GV Direct update" card: same look, plus Class · Type (New / Replacement / Chassis) · Commission
   //    boxes (from meta.tags, GV direct agents) and an "Open profile" button straight to the Master Search profile.
   const TYPE_TONE = { New: ['#dcfce7', '#166534'], Replacement: ['#fef3c7', '#92400e'], Chassis: ['#e2e8f0', '#0f172a'] };
-  const CLS_TONE = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#0891b2', VC7: '#059669', VC8: '#65a30d', VC9: '#ca8a04', VC10: '#d97706', VC11: '#ea580c', VC12: '#dc2626', VC13: '#b45309', VC14: '#0d9488', VC15: '#1d4ed8', VC16: '#475569', VC20: '#1e3a8a' };
+  const CLS_TONE = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#0891b2', VC7: '#059669', VC8: '#65a30d', VC9: '#ca8a04', VC10: '#d97706', VC11: '#ea580c', VC12: '#c72f72', VC13: '#b45309', VC14: '#0d9488', VC15: '#1d4ed8', VC16: '#475569', VC20: '#1e3a8a' };
   function entityItem(x, link) {
     const m = (x && x.meta) || {};
     if (m.source !== 'entity-update' || !m.entityName) return null;
