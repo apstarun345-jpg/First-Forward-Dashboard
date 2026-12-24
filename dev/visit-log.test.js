@@ -16,3 +16,9 @@ test('wiring: admin only, server-only module, kept over a restart', () => {
   assert.match(s, /'\/api\/presence\/visits' && method === 'GET'\) \{\s+if \(!user \|\| user\.role !== 'admin'\)/); assert.match(s, /'visit-log\.js', 'site-copy\.js'/); assert.match(s, /visits: Array\.isArray\(storedNotify\.visits\)/);
   const FF = { util: { esc: String } }; new Function('window', f)({ FF }); assert.equal(FF.siteVisits.total([{ in: 0, out: 10 }, { in: 5, out: 20 }, { in: 30, out: 31 }]), 21); assert.equal(FF.siteVisits.dur(75 * M), '1 h 15 min');
 });
+
+test('an update of the site does not cut a visit; the other site is judged by the last exchange', () => {
+  const a = createVisitLog('live', [], T); a.touch('m', 'M', '', T); const kept = a.dump(), t2 = T + 12 * M, b = createVisitLog('live', kept, t2);
+  assert.equal(b.list(0, t2 + 5e3)[0].on, true); assert.equal(b.touch('m', 'M', '', t2 + 40e3), false); assert.equal(b.list(0, t2 + M).length, 1); assert.equal(createVisitLog('live', kept, t2).list(0, t2 + 5 * M)[0].on, false); assert.equal(createVisitLog('live', kept, T + 40 * M).touch('m', 'M', '', T + 41 * M), true);
+  const mac = createVisitLog('mac', [], t2); mac.merge(b.mine(0), t2 + M); assert.equal(mac.list(0, t2 + 4.5 * M)[0].on, true); mac.merge([], t2 + 5 * M); assert.equal(mac.list(0, t2 + 5 * M)[0].on, false);
+});
