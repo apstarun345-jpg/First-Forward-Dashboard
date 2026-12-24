@@ -12969,6 +12969,8 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin' && !(user.permissions || []).includes('barcodeChecker')) throw new HttpError(403, 'Tag Tracker access is needed.');
     const body = await readBody(req); let items = (Array.isArray(body && body.items) ? body.items : []).map((x) => String(x || '').slice(0, 60)).slice(0, TRACK_MAX);
     const range = !!(body && body.first && body.last); if (range) { try { items = trackRange(body.first, body.last); } catch (err) { throw new HttpError(400, err.message); } }
+    // v3.125.1016 — toll trips are asked on their own, so the list itself never waits for the toll sheet
+    if (Array.isArray(body && body.tollOf)) { const f = tollTagsSheetId() && stockAgeState.index ? trackDeps({ toll: true }).toll : null, t = [...new Set(body.tollOf.map((x) => String(x || '').toUpperCase()).filter((x) => /^[0-9A-F]{16,24}$/.test(x)))].slice(0, 160); return sendJson(res, 200, { ok: true, toll: f && t.length ? [...await f(t)] : [] }); }
     if (!items.length) throw new HttpError(400, 'Please enter a barcode, tag ID or vehicle number.');
     if (range && body.list) return sendJson(res, 200, { ok: true, items });
     const ready = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false); if (!ready || !ready.mapGv) return sendJson(res, 200, stockAgePending());

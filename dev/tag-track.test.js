@@ -47,3 +47,7 @@ test('the old pages are gone, their links and access lead here, no purple or pin
   assert.match(srv, /'tag-track\.js'/); assert.match(srv, /filter\(\(k\) => k !== 'bulkTagStatus'\)\.concat\('barcodeChecker'\)/); assert.doesNotMatch(read('lazy.js'), /prewarmAudit/);
   for (const f of ['tagTracker.js', 'styles-tagTracker.css', 'tagTools.js']) assert.doesNotMatch(read(f), /purple|pink|violet|magenta|#7c3aed|#8b5cf6|#a855f7|#ec4899|#d946ef/i, f);
 });
+
+test('toll trips never hold up the list', () => {
+  const c = read('tagTracker.js'), srv = read('server.js'); assert.doesNotMatch(c, /toll: v\.toll/); assert.match(c, /tollOf: T\.slice/); assert.match(srv, /body\.tollOf/);
+});
