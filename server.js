@@ -52,7 +52,7 @@ import { createDuplicateBarcodeCollector } from './duplicate-barcode.js';
 import { personalActivityCalendar } from './personal-calendar.js';
 import { createMappingJobs } from './mapping-job.js';
 import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
-import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS } from './dispatch-ledger.js';
+import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS, MAX_QTY as LEDGER_MAX_QTY } from './dispatch-ledger.js';
 import { buildTagStory, createStoryCache } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
@@ -6084,7 +6084,7 @@ function ledgerAggAddRow(byCh, e) {
   const rk = `${e.first}|${e.last}`;   // same range listed in two sheets → count once
   if (day.rk.has(rk)) return;
   day.rk.add(rk);
-  const q = Number(e.qty) || (e.hi - e.lo + 1) || 0;
+  const q = Number(e.qty) || (e.hi - e.lo + 1 <= LEDGER_MAX_QTY ? e.hi - e.lo + 1 : 0) || 0;
   const c = e.cls || '—';
   day.total += q; day.cls[c] = (day.cls[c] || 0) + q;
   if (day.ranges.length < 6) day.ranges.push({ cls: e.cls, qty: q, first: e.first, last: e.last });
@@ -6302,7 +6302,7 @@ async function ledgerAggSnapLoad() {
     const rows = (out && out.rows) || [];
     const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
     if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_KEEP) return false;
-    const key = JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]));
+    const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
     if (head.key !== key) return false;
     const body = rows.slice(1, 1 + head.n).map((r) => r[0] || '').join('');
     const j = JSON.parse(zlib.gunzipSync(Buffer.from(body, 'base64')).toString('utf8'));
@@ -6321,7 +6321,7 @@ async function ledgerAggSnapLoad() {
   } catch (err) { console.warn('dispatch snapshot load:', String(err && err.message || err).slice(0, 200)); return false; }
 }
 function ledgerAggregate(fresh) {
-  const key = JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]));
+  const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
   const have = ledgerAggState.data && ledgerAggState.key === key ? ledgerAggState.data : null;
   const due = have && Date.now() - ledgerAggState.at >= LEDGER_AGG_TTL;
   if (have && !fresh && !due) return Promise.resolve(have);
@@ -6369,7 +6369,7 @@ async function loadLedger() {
   return { index: { ff: buildLedgerIndex(entries.ff), gv: buildLedgerIndex(entries.gv) }, errors, counts, key: JSON.stringify(srcs.map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout])) };
 }
 function ledgerIndex(fresh) {
-  const key = JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]));
+  const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
   const have = ledgerState.index && ledgerState.key === key ? ledgerState.index : null;
   const retryErr = Object.keys(ledgerState.errors).some((k) => !ledgerState.perm[k]);
   const due = have && (Date.now() - ledgerState.at >= LEDGER_TTL || (retryErr && Date.now() >= ledgerState.retryAt));
@@ -7906,10 +7906,12 @@ let officeFcMemo = { key: '', v: null };
 function officeRunOut(index) {
   if (!index || !index.map || !index.map.rows || !ledgerSources().length) return null;
   const agg = ledgerAggState.data; if (!agg) { ledgerAggregate(false).catch(() => {}); return null; }
+  const sidx = serialIdxState.data; if (!sidx) { stockSerialIndexAsync(index).catch(() => {}); return null; }
+  const clsOf = (r, ch) => { for (const c of [ch, ch === 'ff' ? 'gv' : 'ff']) { const i = rangeStockInfo(sidx, c, r.first, r.last, r.qty); if (i && i.cls) return i.cls; } return ''; };
   const cfg = (db.settings || {}).stockMapAlert || {}, lead = Number(cfg.leadDays) > 0 ? Number(cfg.leadDays) : OFFICE_FC.lead, limits = { ...DEFAULT_SETTINGS.stockMapAlert.limits }, today = istTodayKey();
   for (const [c, v] of Object.entries(cfg.limits || {})) if (v !== '' && v != null) limits[c] = v;
-  const key = `${index.at}|${ledgerAggState.at}|${today}|${lead}|${JSON.stringify(limits)}`; if (officeFcMemo.key === key) return officeFcMemo.v;
-  const v = { lead, days: OFFICE_FC.days, partial: Object.keys(agg.errors || {}).length > 0, rows: officeForecast({ rows: index.map.rows, sent: officeSent(agg.byCh, today), limits, today, lead }) };
+  const key = `${index.at}|${serialIdxState.at}|${ledgerAggState.at}|${today}|${lead}|${JSON.stringify(limits)}`; if (officeFcMemo.key === key) return officeFcMemo.v;
+  const v = { lead, days: OFFICE_FC.days, partial: Object.keys(agg.errors || {}).length > 0, rows: officeForecast({ rows: index.map.rows, sent: officeSent(agg.byCh, today, clsOf), limits, today, lead }) };
   officeFcMemo = { key, v }; return v;
 }
 function officeDispatchedBuild() {

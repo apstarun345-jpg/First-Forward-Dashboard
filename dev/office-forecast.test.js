@@ -15,3 +15,8 @@ test('days left, order day and quantity', () => {
   assert.deepEqual([by.VC5.state, by.VC5.empty, by.VC5.qty], ['ok', '', 0], 'years of stock: no made-up date');
   assert.deepEqual([by.VC6.state, by.VC7.state, by.VC7.office], ['idle', 'idle', 0]);
 });
+test('no class in the sheet: it comes from the barcodes; a typing mistake of lakhs is left out', () => {
+  const day = { cls: { '—': 100, VC12: 847444 }, ranges: [{ cls: '', qty: 30, first: 'a' }, { cls: '', qty: 20, first: 'b' }] };
+  const s = officeSent({ ff: new Map([['I|1', { dates: new Map([['2026-12-20', day]]) }]]) }, '2026-12-24', (r) => (r.first === 'a' ? 'VC20' : 'VC7'));
+  assert.deepEqual([s.get('VC4').d30, s.get('VC7').d30, s.has('VC12')], [60, 40, false]);
+});

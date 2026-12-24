@@ -10,6 +10,11 @@
 
 const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
 const MAX_RANGE = 200000;
+/** v3.125.1014 — one line of the sheet is one parcel: never more than this. "Actual Qnt" is a formula (last − first + 1); with a wrong last
+ *  barcode it gives −800904 or 46000, and the minus sign was dropped, so one typing mistake counted as 8 lakh tags sent. */
+export const MAX_QTY = 20000;
+const count = (v) => { const n = Number(str(v).replace(/[,\s]/g, '')) || (/^\s*-/.test(str(v)) ? 0 : Number(str(v).replace(/[^\d]/g, ''))); return n > 0 && n <= MAX_QTY ? Math.round(n) : 0; };
+const farOff = (n, qty) => qty > 0 && n > 1000 && n > qty * 5;
 
 /** "608116-039-0541048" / "6081160390541048" → { pfx, n } ya null. */
 export function parseBarcode(value) {
@@ -45,10 +50,12 @@ export function rowToEntry(cells, layout, ch, rowNo, dateOf = (x) => str(x)) {
   const a = parseBarcode(g('first'));
   if (!a) return null;
   const b = parseBarcode(g('last'));
-  const qty = Number(String(g('actual')).replace(/[^\d]/g, '')) || Number(String(g('qty')).replace(/[^\d]/g, '')) || 0;
+  const asked = count(g('qty')), real = count(g('actual')); let qty = real && !farOff(real, asked) ? real : asked;
   let lo = a.n, hi = b && b.pfx === a.pfx ? b.n : NaN, approx = false;
+  if (hi >= lo && farOff(hi - lo + 1, qty)) hi = NaN;   // the last barcode is typed wrong: count from the first one
+  if (!qty && hi - lo + 1 <= MAX_QTY) qty = hi - lo + 1;
   if (!(hi >= lo)) {
-    const q = Number(String(g('qty')).replace(/[^\d]/g, '')) || 0;
+    const q = qty;
     if (q > 0) { hi = lo + q - 1; approx = true; } else { hi = lo; approx = true; }
   }
   if (hi - lo + 1 > MAX_RANGE) return null;
