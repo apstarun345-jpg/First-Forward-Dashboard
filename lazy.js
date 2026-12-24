@@ -61,7 +61,7 @@ window.FF = window.FF || {};
     home: ['home'],
     tagRequest: ['tagRequest'],   // saved snapshot first; PDF loads only on export, REPORT parser only for explicit builds
     masterSearch: [...PROFILE_DEPS, 'searchReport', 'masterSearch'],
-    tagTracker: ['tagTracker'],
+    tagTracker: ['npci-banks', 'tagTracker'],
     newIds: ['newIds'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
@@ -88,7 +88,7 @@ window.FF = window.FF || {};
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
     aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst'],
     invRecon: ['stockAge', 'invRecon'],
-    npciStatus: ['npciStatus'],
+    npciStatus: ['npci-banks', 'npciStatus'],
     addressBook: ['addressBook'],
     ffAgentSummary: [...SUMMARY_DEPS, 'agentSummary', 'gvTruth', 'summaryUI'],
     gvAgentSummary: [...SUMMARY_DEPS, 'gvpages', 'agentSummary', 'gvTruth', 'agentBoard', 'masterSearch', 'summaryUI'],

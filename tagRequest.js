@@ -610,7 +610,16 @@ FF.pages = FF.pages || {};
   function autoBrowserSync(status) {
     if (isPublic() || !isAdmin() || !status || status.running) return;
     const at = Number(status.at) || 0;
-    if (at && Date.now() - at < SNAPSHOT_OLD_MS) return;
+    if (at && Date.now() - at < SNAPSHOT_OLD_MS) {
+      // v3.125.1023 — the list was built this morning before the new EIR / stock rows came: build it once more with them (at most every 30 min)
+      if (FF.data && FF.data.versions) FF.data.versions().then((v) => {
+        const ready = Math.max(0, ...((v && v.sheets) || []).filter((x) => x.name === 'EIR' || x.name === 'StockDataa').map((x) => Date.parse(x.changedAt) || 0)) + 10 * 60e3; let was = 0; try { was = Number(localStorage.getItem(BROWSER_SYNC_KEY)) || 0; } catch { /* ignore */ }
+        if (ready < 12e11 || at >= ready || Date.now() < ready || Date.now() - was < 30 * 60e3) return;
+        try { localStorage.setItem(BROWSER_SYNC_KEY, String(Date.now())); } catch { /* ignore */ }
+        browserSync().then(() => updateSyncLabel()).catch((e) => { syncError = e.message; updateSyncLabel(); });
+      }).catch(() => {});
+      return;
+    }
     let last = 0;
     try { last = Number(localStorage.getItem(BROWSER_SYNC_KEY)) || 0; } catch { /* ignore */ }
     if (Date.now() - last < 6 * 3600e3) return;
@@ -5387,13 +5396,13 @@ body.colorful .tot b { color: var(--tone); }
     const warn = last && d !== null && d <= 7 && ['pending', 'approved'].includes(dr.req.status || 'pending');
     const head = last
       ? `<div class="ix-last ${warn ? 'warn' : ''}">${warn ? '⚠️' : '🚚'} Last dispatch: <b>${d === 0 ? 'aaj' : d === 1 ? 'kal' : `${d} din pehle`}</b> (${esc(dateLabel(ixDispatchAt(last.req)))}${approx ? ' ~' : ''}) · <b>${fmt(ixTags(last))} tags</b>${last.req.courier ? ` · ${esc(last.req.courier)}` : ''}${warn ? ' — <b>itni jaldi dobara request?</b>' : ''}</div>`
-      : '<div class="ix-last">🆕 Is agent ko pehle koi dispatch nahi hua (site par record nahi).</div>';
+      : '<div class="ix-last">🆕 No earlier dispatch to this agent (none recorded on the site).</div>';
     const rows = list.slice(0, 6).map((x) => {
       const st = statusOf(x.req), da = ixDispatchAt(x.req);
       return `<tr><td>${esc(dateLabel(x.req.at))}</td><td>#${esc(x.req.no || String(x.req.id || '').slice(-6))}</td><td class="r">${fmt(ixTags(x))}</td><td><span class="badge ${st.tone}">${st.label}</span></td><td>${da ? `${esc(dateLabel(da))}${x.req.dispatchedAt ? '' : ' ~'}` : '—'}</td><td>${esc(x.req.courier || '')}</td></tr>`;
     }).join('');
     const totalSent = list.filter((x) => x.req.status === 'dispatched').reduce((a, x) => a + ixTags(x), 0);
-    return `<div class="ix-hist"><h4>🕘 Is agent ki pichhli requests${list.length ? ` · ${fmt(list.length)} · ${fmt(totalSent)} tags dispatched` : ''}</h4>${head}
+    return `<div class="ix-hist"><h4>🕘 Earlier requests of this agent${list.length ? ` · ${fmt(list.length)} · ${fmt(totalSent)} tags dispatched` : ''}</h4>${head}
       ${rows ? `<table class="ix-htab"><thead><tr><th>Request</th><th>No.</th><th class="r">Tags</th><th>Status</th><th>Dispatched</th><th>Courier</th></tr></thead><tbody>${rows}</tbody></table>${list.length > 6 ? `<small class="dim">+${list.length - 6} aur purani</small>` : ''}${approx || list.some((x) => x.req.status === 'dispatched' && !x.req.dispatchedAt) ? '<small class="dim">~ = purani request, dispatch ki exact date save nahi thi (last update date dikhayi)</small>' : ''}` : ''}</div>`;
   }
   function ixCounts(all) {
@@ -5412,11 +5421,11 @@ body.colorful .tot b { color: var(--tone); }
     const sheetErr = sheetBad.filter((r) => r.sheetSync && r.sheetSync.error).length;
     const sum = (l) => fmt(l.reduce((s, dr) => s + ixTags(dr), 0));
     const k = (key, label, val, sub, tone) => `<button type="button" class="ix-kpi ${tone}${state.filter.status === key ? ' on' : ''}" data-ix-tab="${key}"><span>${label}</span><b>${val}</b><small>${sub}</small></button>`;
-    return k('pending', '⏳ Pending — action do', fmt(pend.length), `${sum(pend)} tags${Number.isFinite(oldest) ? ` · oldest ${esc(ago(new Date(oldest).toISOString()))}` : ''}`, 'navy')
-      + `<button type="button" class="ix-kpi red" data-ix-hot><span>🔥 Urgent / High</span><b>${fmt(hot.length)}</b><small>stock cover kam — pehle bhejo</small></button>`
-      + k('approved', '✅ Approved — dispatch baaki', fmt(appr.length), `${sum(appr)} tags`, 'green')
+    return k('pending', '⏳ Pending, to approve', fmt(pend.length), `${sum(pend)} tags${Number.isFinite(oldest) ? ` · oldest ${esc(ago(new Date(oldest).toISOString()))}` : ''}`, 'navy')
+      + `<button type="button" class="ix-kpi red" data-ix-hot><span>🔥 Urgent / High</span><b>${fmt(hot.length)}</b><small>low stock cover, send first</small></button>`
+      + k('approved', '✅ Approved, to dispatch', fmt(appr.length), `${sum(appr)} tags`, 'green')
       + k('dispatched', '🚚 Dispatched today', fmt(disp.length), `${sum(disp)} tags`, 'teal')
-      + `<div class="ix-kpi ${sheetBad.length ? (sheetErr ? 'red' : 'amber') : 'teal'}"><span>📗 Google Sheet</span><b>${sheetBad.length ? `${fmt(sheetBad.length)} baaki` : '✓ sab entry'}</b><small>${sheetBad.length ? (sheetErr ? `${sheetErr} error — ⋯ → Sheet entry` : 'likh rahe hain…') : 'approve hote hi turant'}</small></div>`;
+      + `<div class="ix-kpi ${sheetBad.length ? (sheetErr ? 'red' : 'amber') : 'teal'}"><span>📗 Google Sheet</span><b>${sheetBad.length ? `${fmt(sheetBad.length)} left` : '✓ All entered'}</b><small>${sheetBad.length ? (sheetErr ? `${sheetErr} error — ⋯ → Sheet entry` : 'likh rahe hain…') : 'at once on approval'}</small></div>`;
   }
   function ixRowHtml(dr) {
     const r = dr.req, st = r.status || 'pending', nv = needOf(dr), nd = NEED[nv.key];
@@ -5556,7 +5565,7 @@ body.colorful .tot b { color: var(--tone); }
     return `<div class="ix-isecs">${h}${m.dirty ? `<div class="ix-qty-bar"><span>Item badle — save karo</span><button type="button" class="btn small" data-ix-op="itemcancel" data-key="${k}">✕</button><button type="button" class="btn small primary" data-ix-op="itemsave" data-key="${k}">💾 Save items</button></div>` : ''}</div>`;
   }
   /** One PUT with the item decisions + units; itemName follows (a held / rejected item is not sent). */
-  function ixSaveItems(dr) {
+  function ixItemsPayload(dr) {
     const m = ixItemModel(dr), r = dr.req;
     if (!m.dirty) return null;
     const payload = { itemReview: {} };
@@ -5567,6 +5576,10 @@ body.colorful .tot b { color: var(--tone); }
     if (m.bio ? m.bio.status === 'ok' && m.bio.send > 0 : hasItem('Biomatric Device', r.itemName)) want.push('Biomatric Device');
     if (m.mat ? m.mat.status === 'ok' && m.mat.send > 0 : hasItem('Matarial', r.itemName)) want.push('Matarial');
     if (want.length) { const nm = normalizeItemName(want); if (nm !== normalizeItemName(itemList(r.itemName))) payload.itemName = nm; }
+    return payload;
+  }
+  function ixSaveItems(dr) {
+    const payload = ixItemsPayload(dr), r = dr.req; if (!payload) return null;
     IX.itemDraft = null;
     const p = putRequest(r, payload);
     ixPaint(true);
@@ -5580,7 +5593,7 @@ body.colorful .tot b { color: var(--tone); }
     return IX.itemDraft;
   }
   function ixDetailHtml(dr) {
-    if (!dr) return `<div class="ix-empty"><div>👈</div><b>Koi request chuno</b><small>Row par click karo — poori detail yahan khulegi.<br>Keys: ↑ ↓ chuno · A approve · D dispatch · X select · / search</small></div>`;
+    if (!dr) return `<div class="ix-empty"><div>👈</div><b>Choose a request</b><small>Click a row to see everything here.<br>Keys: ↑ ↓ choose · A approve · D dispatch · X select · / search</small></div>`;
     const r = dr.req, st = r.status || 'pending', e = r.employee || {}, c = dr.contact;
     const n = metricNumbers(metricsFor(dr)), nv = needOf(dr), nd = NEED[nv.key];
     const rows = ixClassRows(dr);
@@ -5611,7 +5624,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="${nv.cover !== null && nv.cover < 3 ? 'red' : nv.cover !== null && nv.cover < 7 ? 'amber' : ''}"><small>Stock cover</small><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>stock ${fmt(n.total.stock)}</small></div>
         <div><small>Run rate</small><b>${fmt(n.total.rate, 1)}/din</b><small>MTD ${fmt(n.total.cur)} · last ${fmt(n.total.last)}</small></div>
         <div><small>Expected month</small><b>${fmt(n.total.exp)}</b><small class="${n.total.growth === null || n.total.growth > 0 ? 'ix-good' : 'ix-bad'}">${growth}</small></div>
-        <div class="teal"><small>Suggested · ${fmt(U.suggestDays())} din</small><b>${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.sug)), 0))}</b><small>w/o stock ${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.gross)), 0))}</small><button type="button" class="ix-fill" data-ix-op="fillall" data-key="${k}" title="Har class me uska suggestion bhar do">🎯 Sab class me bharo</button></div>
+        <div class="teal"><small>Suggested · ${fmt(U.suggestDays())} din</small><b>${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.sug)), 0))}</b><small>w/o stock ${fmt(rows.reduce((a, o) => a + Math.max(0, Math.round(o.gross)), 0))}</small><button type="button" class="ix-fill" data-ix-op="fillall" data-key="${k}" title="Fill every class with its suggestion">🎯 Fill all classes</button></div>
       </div>
       <div class="ix-cls-wrap"><table class="ix-cls"><thead><tr><th>Class</th><th>Stock</th><th>${esc(U.labelYM(ymLast()).split(' ')[0] || 'Last')}</th><th>MTD</th><th>/din</th><th>🎯</th><th>✏️ Send</th></tr></thead><tbody>
         ${rows.map((o) => `<tr${num(sendOf(o)) > 0 ? ' class="on"' : ''}><td><b>${esc(o.label || o.c)}</b>${o.asked && o.asked !== num(sendOf(o)) ? `<small>req ${fmt(o.asked)}</small>` : ''}</td><td>${fmt(o.stock)}</td><td>${fmt(o.last)}${o.split ? `<small title="VC4 · VC20 issuance">${fmt(o.split.last[0])} · ${fmt(o.split.last[1])}</small>` : ''}</td><td>${fmt(o.cur)}${o.split ? `<small title="VC4 · VC20 issuance">${fmt(o.split.cur[0])} · ${fmt(o.split.cur[1])}</small>` : ''}</td><td>${fmt(o.rate, 1)}</td><td class="ix-sug"><button type="button" class="ix-sugbtn" data-ix-op="usesug" data-cls="${esc(o.c)}" data-val="${o.sug}" title="Use suggestion">${o.sug ? fmt(o.sug) : '—'}</button></td>
@@ -5642,7 +5655,7 @@ body.colorful .tot b { color: var(--tone); }
       <div class="ix-notes">
         ${e.name || e.office || e.mobile ? `<div><small>👤 Employee: <b>${esc(e.name || '')}</b>${e.office ? ` · ${esc(e.office)}` : ''}${e.mobile ? ` · ☏ ${esc(e.mobile)}` : ''}${r.byName && r.byName !== e.name ? ` · entry ${esc(r.byName)}` : ''}</small></div>` : ''}
         ${r.note ? `<div class="ix-note">💬 "${esc(r.note)}"</div>` : ''}
-        <label class="ix-f wide"><span>Admin note</span><input class="input" data-ix-f="adminNote" data-key="${k}" maxlength="300" placeholder="optional — requester ko dikhega" value="${esc(r.adminNote || '')}"></label>
+        <label class="ix-f wide"><span>Admin note</span><input class="input" data-ix-f="adminNote" data-key="${k}" maxlength="300" placeholder="optional, shown to the requester" value="${esc(r.adminNote || '')}"></label>
       </div>
       <div class="ix-d-foot">
         ${st !== 'rejected' ? `<button type="button" class="btn ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">⛔ Reject</button>` : ''}
@@ -5734,7 +5747,7 @@ body.colorful .tot b { color: var(--tone); }
     const rowsEl = q('[data-ix-rows]');
     if (state.reqError && !state.requests.length) rowsEl.innerHTML = `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`;
     else if (!state.reqLoaded) rowsEl.innerHTML = U.spinner('Loading requests…');
-    else if (!shown.length) rowsEl.innerHTML = `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 Koi pending request nahi — sab ho gaya!' : '🔎 Is filter me koi request nahi.'} <button type="button" class="btn small" data-ix-tab="all">Sab dikhao</button></div>`;
+    else if (!shown.length) rowsEl.innerHTML = `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`;
     else rowsEl.innerHTML = shown.map(ixRowHtml).join('');
     const more = q('[data-ix-more]');
     more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} aur dikhao</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
@@ -5783,7 +5796,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!o.keepSel) state.sel.clear();
     ixPaint();
     if (!o.silent) {
-      U.toast(`${STATUS[status].label} · ${list.length} request${list.length > 1 ? 's' : ''}${status === 'approved' ? ' · 📗 sheet entry ho rahi hai' : ''}`, 'ok', o.noUndo ? undefined : { action: { label: 'Undo', run: () => ixUndo(prev) } });
+      U.toast(`${STATUS[status].label} · ${list.length} request${list.length > 1 ? 's' : ''}${status === 'approved' ? ' · 📗 entering in the sheet' : ''}`, 'ok', o.noUndo ? undefined : { action: { label: 'Undo', run: () => ixUndo(prev) } });
       if (U.feedback) U.feedback('ok');
     }
     let fail = 0;
@@ -5828,9 +5841,10 @@ body.colorful .tot b { color: var(--tone); }
       .catch((err) => { U.toast('Save nahi hua: ' + ((err && err.message) || ''), 'err'); ixPaint(true); });
     ixPaint();
   }
-  function ixSaveQty(dr) {
+  /** The typed quantities that differ from the request, as the server wants them; null = nothing changed. */
+  function ixQtyPayload(dr) {
     const d = IX.draft && IX.draft.key === dr.key ? IX.draft.qty : null;
-    if (!d) return;
+    if (!d) return null;
     const rec = state.index ? lookupAgent(dr.agent) : null;
     const classQty = {}, extra = {};
     Object.entries(d).forEach(([c, v]) => {
@@ -5846,9 +5860,26 @@ body.colorful .tot b { color: var(--tone); }
       const x20 = dr.rows.find((y) => String(y.cls).toUpperCase() === 'VC20');
       if (x20 && num(x20.approved) > 0) { classQty.VC20 = 0; if (classQty.VC4 === undefined) classQty.VC4 = Math.max(0, Math.round(num(d.VC4))); }
     }
-    IX.draft = null;
-    if (!Object.keys(classQty).length) { ixPaintDetail(true); return; }
-    const payload = { classQty, ...(dr.agentKey ? { agentKey: dr.agentKey } : {}), ...(Object.keys(extra).length ? { classData: extra } : {}) };
+    if (!Object.keys(classQty).length) return null;
+    return { classQty, ...(dr.agentKey ? { agentKey: dr.agentKey } : {}), ...(Object.keys(extra).length ? { classData: extra } : {}) };
+  }
+  /** Approve: quantities, items and the status go in one call, and the list moves on at once.
+   *  Before v3.125.1024 the quantities were saved first (up to 4 s) and only then the request was approved: it looked stuck. */
+  function ixApprove(dr) {
+    if (!dr || (dr.req.status || 'pending') !== 'pending') return;
+    const r = dr.req, list = state.dview, i = list.findIndex((x) => x.key === dr.key), next = list[i + 1] || list[i - 1], qty = ixQtyPayload(dr), items = IX.itemDraft && IX.itemDraft.key === dr.key ? ixItemsPayload(dr) : null;
+    if (IX.active === dr.key && state.filter.status === 'pending') IX.active = next ? next.key : '';
+    if (IX.draft && IX.draft.key === dr.key) IX.draft = null; if (IX.itemDraft && IX.itemDraft.key === dr.key) IX.itemDraft = null;
+    if (!qty && !items) { ixSetStatusMany([r], 'approved'); return; }
+    const p = putRequest(r, { ...(items || {}), ...(qty || {}), status: 'approved' }); state.sel.delete(dr.key); ixPaint(true);
+    U.toast(`${STATUS.approved.label} · ${dr.agent.name}`, 'ok', { action: { label: 'Undo', run: () => ixUndo(new Map([[r.id, 'pending']])) } }); if (U.feedback) U.feedback('ok');
+    p.then((out) => { if (out && out.durable === false) verifyStatusLater([r.id], 'approved'); if (ixRoot()) ixPaint(); [4000, 12000, 30000].forEach((ms) => setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms)); })
+      .catch((err) => { U.toast('Not approved: ' + ((err && err.message) || ''), 'err'); if (ixRoot()) ixPaint(true); });
+  }
+  function ixSaveQty(dr) {
+    if (!IX.draft || IX.draft.key !== dr.key) return;
+    const payload = ixQtyPayload(dr); IX.draft = null;
+    if (!payload) { ixPaintDetail(true); return; }
     const p = putRequest(dr.req, payload);
     ixPaint(true);
     p.then(() => U.toast(`💾 ${dr.agent.name} — qty save`, 'ok')).catch((err) => { U.toast('Qty save nahi hui: ' + ((err && err.message) || ''), 'err'); ixPaint(true); });
@@ -5937,7 +5968,7 @@ body.colorful .tot b { color: var(--tone); }
     if (op === 'confirm') {
       const list = reqs();
       const bad = list.filter((r) => { const v = D.vals[r.id] || {}; const bc = barcodeRangeOf(v.firstBarcode, v.lastBarcode); return bc && !bc.ok; });
-      if (bad.length && !window.confirm(`${bad.length} request ke barcode me galti hai. Phir bhi dispatch karein?`)) return;
+      if (bad.length && !window.confirm(`${bad.length} request(s) have a barcode mistake. Dispatch anyway?`)) return;
       const saving = ixDispatchSaveFields();
       IX.dispatch = null; ixPaintDispatch();
       await saving;
@@ -5996,7 +6027,7 @@ body.colorful .tot b { color: var(--tone); }
     else if (k === 'arrowup' || k === 'k') { e.preventDefault(); const n = list[Math.max(0, i - 1)]; if (n) ixSelect(n.key, true); }
     else if (k === '/') { e.preventDefault(); const s = root.querySelector('[data-ix-search]'); if (s) s.focus(); }
     else if (k === 'x' && dr) { if (state.sel.has(dr.key)) state.sel.delete(dr.key); else state.sel.add(dr.key); ixPaintBar(); }
-    else if (k === 'a' && dr && (dr.req.status || 'pending') === 'pending') { ixSetStatusMany([dr.req], 'approved'); const n = list[i + 1]; if (n) IX.active = n.key; }
+    else if (k === 'a' && dr && (dr.req.status || 'pending') === 'pending') ixApprove(dr);
     else if (k === 'd' && dr) ixOpenDispatch([dr.req]);
   }
   function bindInbox() {
@@ -6070,19 +6101,12 @@ body.colorful .tot b { color: var(--tone); }
         if (op === 'close') { IX.active = ''; IX.draft = null; IX.itemDraft = null; ixPaint(true); return; }
         if (!dr) return;
         if (op === 'approve') {
-          // unsaved qty edits go first, then the approval (sheet entry gets the right numbers)
-          const p = IX.draft && IX.draft.key === dr.key ? ixSaveQty(dr) : null;
-          const pi = IX.itemDraft && IX.itemDraft.key === dr.key ? ixSaveItems(dr) : null;
-          const go = () => ixSetStatusMany([dr.req], 'approved');
-          if (pi && pi.then) { pi.then(go, () => {}); const list0 = state.dview; const i0 = list0.findIndex((x) => x.key === dr.key); if (list0[i0 + 1] && IX.active === dr.key && state.filter.status === 'pending') IX.active = list0[i0 + 1].key; return; }
-          const list = state.dview; const i = list.findIndex((x) => x.key === dr.key); const next = list[i + 1];
-          if (next && IX.active === dr.key && state.filter.status === 'pending') IX.active = next.key;
-          if (p && p.then) p.then(go, () => {}); else go();
+          ixApprove(dr);
         }
         else if (op === 'dispatch1') ixOpenDispatch([dr.req]);
         else if (op === 'status') {
           const s = opEl.dataset.status;
-          if (s === 'rejected' && !window.confirm(`${dr.agent.name} ki request Reject karein?`)) return;
+          if (s === 'rejected' && !window.confirm(`${dr.agent.name}: reject this request?`)) return;
           ixSetStatusMany([dr.req], s);
         }
         else if (op === 'print1') openPrint([dr.req], { colorful: false });
@@ -6117,7 +6141,7 @@ body.colorful .tot b { color: var(--tone); }
           IX.draft = { key: dr.key, qty: Object.fromEntries(rs.map((o) => [o.c, String(Math.max(0, Math.round(o.sug)))])) };
           ixPaintDetail(true);
           const tot = rs.reduce((a, o) => a + Math.max(0, Math.round(o.sug)), 0);
-          U.toast(`🎯 ${tot} tags class-wise bhare — 💾 Save qty dabao`, 'info');
+          U.toast(`🎯 ${tot} tags filled class by class. Press 💾 Save qty or Approve`, 'info');
         }
         else if (op === 'qtycancel') { IX.draft = null; ixPaintDetail(true); }
         else if (op === 'itemst') { const d = ixItemDraftOf(dr); d[opEl.dataset.kind] = opEl.dataset.st; ixPaintDetail(true); }

@@ -320,6 +320,7 @@ window.FF = window.FF || {};
     location.reload();
   }
   function showLogin(mode, msg) {
+    if (window.FF_GHOST) window.FF_GHOST.drop();   // never a remembered page behind or over the login
     const el = screen(formHtml(mode || 'login', msg));
     el.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => showLogin(b.dataset.mode)));
     el.querySelectorAll('[data-eye]').forEach((b) => b.addEventListener('click', () => {
@@ -573,6 +574,7 @@ window.FF = window.FF || {};
     // ⚡ Instant UI — don't wait for network/bootstrap/splash before showing the login page.
     try { sessionStorage.setItem('ff_skip_workspace_boot_once', '1'); } catch {}
     state.user = null;
+    try { sessionStorage.removeItem('ff_instant_v1'); } catch { /* ignore */ }
     stopViewAs(); // 👁 preview session ke saath chala jaye
     try { localStorage.removeItem('ff_user'); localStorage.removeItem('ff_me_cache_v1'); } catch { /* ignore */ }
     try { if (FF.data && FF.data.snapshots) FF.data.snapshots.clear(); } catch { /* ignore */ }   // shared device: agla user old data na dekhe

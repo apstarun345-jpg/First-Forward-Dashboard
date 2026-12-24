@@ -50,7 +50,8 @@ function hue(r, g, b) {
   return { h: h * 60, s, l };
 }
 
-test('no purple or pink colours in the stylesheets', () => {
+test('no purple or pink colours in the stylesheets (only the VC12 class colours are pink)', () => {
+  const VC12 = new Set(['fbcfe0', '831843', 'e0458a', 'f29abf', 'c72f72', 'b0235f', '500724', '9d174d']);
   const files = fs.readdirSync(ROOT).filter((f) => f.endsWith('.css') && !f.startsWith('vendor-'));
   const bad = [];
   for (const f of files) {
@@ -58,7 +59,7 @@ test('no purple or pink colours in the stylesheets', () => {
     for (const m of css.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
       let x = m[1]; if (x.length === 3) x = x.split('').map((c) => c + c).join('');
       const c = hue(parseInt(x.slice(0, 2), 16), parseInt(x.slice(2, 4), 16), parseInt(x.slice(4, 6), 16));
-      if (c && c.h >= 262 && c.h <= 345 && c.s > 0.3 && c.l > 0.12 && c.l < 0.97) bad.push(`${f}: #${m[1]}`);
+      if (c && c.h >= 262 && c.h <= 345 && c.s > 0.3 && c.l > 0.12 && c.l < 0.97 && !VC12.has(m[1].toLowerCase())) bad.push(`${f}: #${m[1]}`);
     }
   }
   assert.deepEqual(bad, []);

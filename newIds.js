@@ -26,7 +26,7 @@ FF.pages = FF.pages || {};
   }
   // 🆕 v3.125.953 — New IDs · Stock Mapped (replaces the old EIR-only list): agent IDs that have stock in StockDataa
   //    but are not in Agent Details (Sheet4) yet — new IDs a TL created and mapped stock to, before their first issuance.
-  const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#b45309', VC7: '#475569', VC12: '#dc2626', VC15: '#0e7490', VC16: '#7c2d12', VC20: '#1e3a8a' };
+  const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#b45309', VC7: '#475569', VC12: '#c72f72', VC15: '#0e7490', VC16: '#7c2d12', VC20: '#1e3a8a' };
   const clsOrder = (c) => { const m = String(c).match(/\d+/); return m ? Number(m[0]) : 999; };
   const dmy = (k) => { const m = String(k || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : '—'; };
   function sm() { return (state.data && state.data.stockMapped) || { rows: [], summary: {}, tls: [] }; }

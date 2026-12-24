@@ -60,6 +60,8 @@ import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './compl
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
+import { createVisitLog } from './visit-log.js';
+import { inboxOf, lostOf, twinOf, askList, answerFor, planFor, setNumbers } from './req-inbox.js';
 import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -216,7 +218,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -1044,6 +1046,10 @@ function pageLinkFor(option, query) {
 }
 // Ephemeral in-memory presence: page + viewport-relative pointer only (never GPS or screen contents).
 const livePresence = new Map();
+// 🕒 v3.125.1020 — from when to when each user was on the site (visit-log.js). Kept with the notify data; the Mac copy and the live site tell each other.
+let visitLogMade = null, visitSavedAt = 0;
+const visitLog = () => (visitLogMade ||= createVisitLog(SITE_COPY ? 'mac' : 'live', db.notify && db.notify.visits));
+function visitSave(now) { if (!storageOpen.notify.ready || (!now && Date.now() - visitSavedAt < 10 * 60e3)) return; visitSavedAt = Date.now(); db.notify.visits = visitLog().dump(); persist('notify').catch(() => {}); }
 // Optional, explicitly consented sessions for the public employee Tag Request link.
 // Tokens stay server-side; public GET responses never include them. Sessions are ephemeral by design.
 const publicLiveSessions = new Map();
@@ -4041,6 +4047,31 @@ function tagBackupRestore() {
   console.warn(`🛡️ tag data backup: ${merged.added.length} request + ${merged.addresses} addresses merged back.`);
   return merged;
 }
+// 📥 v3.125.1023 — every new request also goes into a small record of its own (req-inbox.js); read again a few times after a start.
+const INBOX_TAB = 'CACHE_REQUEST_INBOX', inboxState = { busy: null, again: false, bootAt: Date.now(), err: '' };
+const inboxOn = () => !SITE_COPY && STORAGE_BACKEND === 'appsscript' && !!sheetsStore;
+/** Reads the record; requests that only another server has seen come in here. → how many */
+async function inboxTake() {
+  if (!inboxOn() || !storageOpen.notify.ready) return 0;
+  const r = await durLoad(INBOX_TAB, 'inbox'); if (!r || !r.obj || !Array.isArray(r.obj.rows)) return 0;
+  const lost = lostOf(workspaceStore().tagRequests, r.obj.rows.filter(tagReqValid), (x) => tagBackupDeletedIds.has(tagReqKeyOf(x)) || tagReqSuppressed(x)); if (!lost.length) return 0;
+  lost.forEach((x) => { delete x.no; }); const m = mergeMissingTagRequests(lost); tagReqBaselineSync(); await persist('notify').catch(() => {});
+  console.warn(`📥 request inbox: ${m.added.length} request(s) taken over from the server before (${m.added.map(tagReqKeyOf).join(', ')})`);
+  try { recordNotification({ type: 'request', title: `🏷️ Tag request · ${m.added[0].byName || 'employee'}`, body: `${m.added.length} request(s) sent while the site was being updated: ${m.added.slice(0, 5).map((x) => `${(x.agent && x.agent.name) || ''} ${x.total || 0} tags`).join(', ')}`, target: 'admin', routeKey: 'tagRequest', meta: { requestIds: m.added.map((x) => x.id), link: '#/tagRequest?view=requests' } }); } catch { /* optional */ }
+  return m.added.length;
+}
+/** Saves the last days' requests; one save at a time, the newest state last. Right after a start it first takes what the server before wrote. */
+function inboxSave() {
+  if (!inboxOn()) return Promise.resolve(false);
+  if (inboxState.busy) { inboxState.again = true; return inboxState.busy; }
+  inboxState.busy = (async () => {
+    let ok = false;
+    do { inboxState.again = false; if (Date.now() - inboxState.bootAt < 6 * 60e3) await inboxTake().catch(() => 0); const rows = inboxOf(workspaceStore().tagRequests); ok = await durSaveOnce(INBOX_TAB, 'inbox', { rows }, { at: Date.now() }); } while (inboxState.again);
+    return ok;
+  })().catch((e) => { inboxState.err = String((e && e.message) || e).slice(0, 120); return false; }).finally(() => { inboxState.busy = null; });
+  return inboxState.busy;
+}
+function inboxStart() { if (inboxOn()) for (const s of [20, 60, 120, 210, 330]) { const t = setTimeout(() => { inboxTake().catch(() => {}); }, s * 1000); t.unref?.(); } }
 async function tagBackupGuard() {
   const r = tagBackupRestore();
   if ((r.added && r.added.length) || r.addresses) await persist('notify').catch(() => {});
@@ -12368,9 +12399,15 @@ async function handleApi(req, res, url) {
     const now = Date.now();
     const lastSeen = body.engaged === true ? now : (previous.lastSeen || now);
     livePresence.set(user.username, { username: user.username, name: user.name || user.username, mobile: user.mobile || '', page, title: cleanText(body.title, 80) || previous.title || '', overlay: body.overlay !== undefined ? cleanText(body.overlay, 120) : (previous.overlay || ''), visible: body.visible !== false, sharing: body.sharing === true, focus: body.focus !== false, awaySince: Math.max(0, Math.min(Date.now(), Number(body.awaySince) || 0)), idleState: ['active', 'idle'].includes(body.idleState) ? body.idleState : '', screenState: ['locked', 'unlocked'].includes(body.screenState) ? body.screenState : '', pointer, viewport, scroll, events: events.slice(-60), lastSeen, updatedAt: now });
+    if (storageOpen.notify.ready) visitSave(visitLog().touch(user.username, user.name || user.username, page.split('?')[0], now));
     if (freshEv.length) liveEventNotify(`u:${user.username}`, user.name || user.username, freshEv, { username: user.username, page });
     for (const [key, entry] of livePresence) if (Date.now() - entry.lastSeen > 7 * 86400e3) livePresence.delete(key);
     return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/presence/visits' && method === 'GET') {
+    if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
+    const days = Math.max(1, Math.min(30, Number(url.searchParams.get('days')) || 1)), now = Date.now(), from = Date.parse(`${istTodayKey()}T00:00:00+05:30`) - (days - 1) * 864e5;
+    return sendJson(res, 200, { ok: true, now, from, rows: storageOpen.notify.ready ? visitLog().list(from, now) : [] }, { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/presence' && method === 'GET') {
     if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
@@ -12384,7 +12421,8 @@ async function handleApi(req, res, url) {
     const people = [...livePresence.values()].filter((entry) => now - entry.lastSeen < 7 * 86400e3)
       .sort((a,b) => b.lastSeen - a.lastSeen)
       .map(({ events, ...entry }) => ({ ...entry, lastEvent: events && events.length ? events[events.length - 1] : null, active: now - entry.lastSeen < 90e3, online: now - (entry.updatedAt || entry.lastSeen) < 45e3 }));
-    return sendJson(res, 200, { people, checkAt: new Date(now).toISOString() });
+    const visits = storageOpen.notify.ready ? visitLog().list(Date.parse(`${istTodayKey()}T00:00:00+05:30`), now) : [];   // today's visits: came, left
+    return sendJson(res, 200, { people, visits, checkAt: new Date(now).toISOString() });
   }
   // ---- activity + notifications ---------------------------------------------------------------
   if (p === '/api/notifications' && method === 'GET') {
@@ -14002,6 +14040,7 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/auth/logout' && method === 'POST') {
     const token = parseCookies(req).ff_sid;
+    if (user && storageOpen.notify.ready && visitLog().end(user.username)) visitSave(true);
     if (token) { delete db.sessions[sha(token)]; persist('sessions').catch(() => {}); } // ⚡ don't await persistence — client already moved on
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(req, '', 0) });
   }
@@ -14375,6 +14414,8 @@ async function handleApi(req, res, url) {
     // Idempotency is server-side and durable: a timeout/retry with the same key returns the original batch.
     // Reusing a key for changed details is rejected rather than silently returning the wrong request.
     if (submissionId) {
+      // right after a start the first try of this submission may have reached the server before: look into the small record first
+      if (Date.now() - inboxState.bootAt < 6 * 60e3 && !(workspaceStore().tagRequests || []).some((r) => r && r.submissionId === submissionId)) await Promise.race([inboxTake().catch(() => 0), new Promise((r) => setTimeout(r, 6000))]);
       const prior = (workspaceStore().tagRequests || []).filter((r) => r && r.submissionId === submissionId);
       if (prior.length) {
         if (prior.some((r) => r.submissionFingerprint !== submissionFingerprint)) throw new HttpError(409, 'Different details were sent earlier with this submit key. Reload the form and start a new request.');
@@ -14413,7 +14454,9 @@ async function handleApi(req, res, url) {
     }
     // v3.125.627 — request tabhi "bheji" maani jaye jab durable save ho chuka ho (pehle background save tha →
     // restart/deploy/spin-down beech me aaye to request khud gayab ho jati thi). Max 8s wait, phir bhi background retry.
-    try { await Promise.race([persist('notify'), new Promise((r) => setTimeout(r, 8000))]); } catch { persistBackground('notify'); }
+    // v3.125.1023 — the small record is enough to be safe; the big one may still be on its way when the site is being updated
+    const small = inboxSave().then((ok) => { if (!ok) throw new Error('inbox'); });
+    try { await Promise.race([Promise.any([small, persist('notify')]), new Promise((r) => setTimeout(r, 12000))]); } catch { persistBackground('notify'); }
     if (addressEntries.length) {
       syncAddressBookToSheet(created).then(() => persist('notify').catch(() => {})).catch((err) => console.warn('tag request address sync:', err && err.message));
     }
@@ -16287,6 +16330,7 @@ async function handleApi(req, res, url) {
   if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
+    if (x.step === 'visits') { if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
@@ -16301,6 +16345,28 @@ async function handleApi(req, res, url) {
     for (const k of (Array.isArray(x.get) ? x.get : []).slice(0, 2000)) { const i = after.items.get(String(k)); if (!i) continue; size += JSON.stringify(i.v).length; if (size > 5e6 && Object.keys(values).length) break; values[k] = [i.v, i.h]; }
     return { v: 1, digest: after.digest, done, busy, values };
   }
+  /** 🔁 v3.125.1023 — the same requests under the same numbers on both sites. A lost one goes back to the live site, a doubled one is dropped here. */
+  async function requestsLikeLive(store, answer) {
+    const w = workspaceStore(), pl = planFor(w.tagRequests, answer), before = w.tagRequests.length;
+    const tried = (globalThis.__backTried ||= new Map()); pl.back = pl.back.filter((r) => (tried.get(r.id) || 0) < 4); pl.back.forEach((r) => tried.set(r.id, (tried.get(r.id) || 0) + 1));
+    if (pl.back.length) { const out = await store.call('sendtolive', { requests: pl.back.slice(0, 20).map((r) => ({ ...forLive(r), back: 1 })) }, { attempts: 1, timeoutMs: 75e3 }).catch(() => null); if (out && out.saved && out.saved.length) console.warn('🔁 given back to the live site:', out.saved.join(', ')); }
+    if (pl.drop.length) {
+      const d = new Set(pl.drop); w.tagRequests = w.tagRequests.filter((r) => !d.has(String(r && r.id))); pl.drop.forEach(tagReqMarkDeleted); tagReqBaselineSync();
+      logAudit(null, 'tag_request_twin_dropped', { actor: 'site-copy', target: pl.drop.join(', ').slice(0, 80), note: 'The same submission is on the live site under another number' }); console.warn('🔁 the same submission twice, one dropped:', pl.drop.join(', '));
+    }
+    const moved = setNumbers(w.tagRequests, pl.no); if (moved) { w.tagReqNoSeq = w.tagRequests.reduce((m, r) => Math.max(m, Number(r && r.no) || 0), 0); ensureTagReqNos(); }
+    if (moved || before !== w.tagRequests.length) await persist('notify').catch(() => {});
+  }
+  /** 🕒 v3.125.1020 — visits of both sites, exchanged every two minutes (the same signed way as the rest). */
+  async function visitsWithLive() {
+    const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready) return; g.busy = true;
+    try {
+      const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests) }] }, { attempts: 1, timeoutMs: 45e3 });
+      const r = out && out.sync; if (r && Array.isArray(r.visits)) { g.sent = at; if (visitLog().merge(r.visits)) visitSave(); }
+      if (r && r.reqs && typeof r.reqs === 'object') await requestsLikeLive(store, r.reqs);
+    } catch { /* the next round tries again */ } finally { g.busy = false; }
+  }
+  if (SITE_COPY && !globalThis.__visitTimer) { globalThis.__visitTimer = setInterval(() => { visitsWithLive(); }, 2 * 60e3); globalThis.__visitTimer.unref?.(); setTimeout(() => { visitsWithLive(); }, 25e3).unref?.(); }
   async function syncWithLive() {
     const S = liveSync, store = sheetSyncStore();
     if (!SITE_COPY || S.busy || !store || Date.now() < S.next || !db.users.length) return;
@@ -17857,7 +17923,8 @@ async function handleApi(req, res, url) {
         continue;
       }
       if (have.has(id) || tagBackupDeletedIds.has(id)) { saved.push(id); continue; }   // already here, or deleted here on purpose
-      if (!isCopyId(id) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
+      const twin = x.back ? twinOf(workspaceStore().tagRequests, x) : null; if (twin) { skipped.push(id.slice(0, 20)); continue; }
+      if (!(isCopyId(id) || (x.back && /^\d{4}$/.test(id))) || !Number.isFinite(t) || t > Date.now() + 10 * 60e3 || Date.now() - t > 30 * 864e5) { skipped.push(id.slice(0, 20)); continue; }
       const u = normalizeItemUnits(x), rows = tagRequestRows(x.rows), itemName = realItemName(x.itemName, rows);
       const agent = x.agent && typeof x.agent === 'object' ? tagRequestAgent(x.agent) : null, emp = x.employee && typeof x.employee === 'object' ? x.employee : {};
       if ((!rows.length && itemName === 'FASTag') || (!agent && !rows.length)) { skipped.push(id); continue; }
@@ -20580,7 +20647,7 @@ async function personalLiveToday(link) {
   list.forEach((a) => Object.entries(a.cls).forEach(([k, v]) => { byCls[k] = (byCls[k] || 0) + v; }));
   return { date: today, agents: list, total: list.reduce((x, a) => x + a.total, 0), byCls, at: new Date().toISOString() };
 }
-const DONUT_COLORS = { VC4: '#2563eb', VC20: '#06b6d4', VC5: '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#0ea5e9', VC15: '#fb923c', VC16: '#64748b', 'VC5+': '#f59e0b' };
+const DONUT_COLORS = { VC4: '#2563eb', VC20: '#06b6d4', VC5: '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b', 'VC5+': '#f59e0b' };
 const DONUT_FALLBACK = ['#0ea5e9', '#84cc16', '#f59e0b', '#14b8a6', '#0d9488', '#eab308', '#94a3b8'];
 function donutHtml(items, centerTop, centerSub) {
   const list = items.filter((i) => i && i.value > 0);
@@ -22696,7 +22763,7 @@ const PERSONAL_PORTAL_JS = `(function () {
     function coverTxt(c) { return c === null ? '—' : (c >= 99 ? '99+' : f1(c)) + ' d'; }
     function tile(label, val, sub, cls) { return '<div class="pb-kpi ' + (cls || '') + '"><small>' + label + '</small><b>' + val + '</b><span>' + (sub || '') + '</span></div>'; }
     // ---- donut charts: class-wise issuance + stock ----
-    var DN = { VC4: '#2563eb', VC20: '#06b6d4', 'VC4/VC20': '#2563eb', VC5: '#f59e0b', 'VC5+': '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#0ea5e9', VC15: '#fb923c', VC16: '#64748b' };
+    var DN = { VC4: '#2563eb', VC20: '#06b6d4', 'VC4/VC20': '#2563eb', VC5: '#f59e0b', 'VC5+': '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b' };
     var DNF = ['#0ea5e9', '#84cc16', '#f59e0b', '#14b8a6', '#0d9488', '#eab308', '#94a3b8'], dnI = 0;
     function dnColor(k) { if (!DN[k]) DN[k] = DNF[dnI++ % DNF.length]; return DN[k]; }
     // entries: [{ l: label, v: value }]
@@ -23662,7 +23729,7 @@ async function start() {
   const storedNotify = stored.notify && typeof stored.notify === 'object' ? stored.notify : {};
   // `vapid` + `pushLog` bhi durable hain — inke bina har restart par nayi VAPID key banti thi aur
   // phone ke notification panel me push aana band ho jaata tha (subscriptions 403 par reject hoti thin).
-  db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [] };
+  db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [], visits: Array.isArray(storedNotify.visits) ? storedNotify.visits.slice(-3000) : [] };
   storageOpen.notify.open();
   if (stored.__autoRecoveredHistoryAt) {
     console.warn('🛟 AUTO_RECOVER_HISTORY applied:', stored.__autoRecoveredHistoryAt);
@@ -23670,6 +23737,7 @@ async function start() {
   }
   for (const kind of Object.keys(FILES)) durableSnapshots.set(kind, packSync(jsonBuffer(db[kind])));
   tagReqBaselineSync(); // 🛡️ v3.50 — notify guard ka base: jo tag requests abhi durable hain
+  inboxStart();
   await tagBackupGuard(); // 🛡️ v3.125.215 — live list kam ho to doosri backup copy se wapas
   { const t = setInterval(() => { tagBackupGuard().catch(() => {}); }, 3 * 60e3); if (t.unref) t.unref(); }
   // Upgrade the known previous/default product title in durable settings; preserve admin custom names.
@@ -23929,7 +23997,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     globalThis.__stopping = true;   // a waiting copy gets its answer now, so the stop is not held up
     // Personal-link activity feed: write the pending tail before the process goes away (deploys).
     // v3.125.104 — notify sirf tab likho jab sach me kuch remaining ho (har deploy par likhne se naya instance beech ka adhura record padh leta tha)
-    try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
+    try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (visitLogMade) { db.notify.visits = visitLogMade.dump(); if (visitLogMade.mine(visitSavedAt).length) dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {
       await Promise.allSettled([...writeQueue.values()]);

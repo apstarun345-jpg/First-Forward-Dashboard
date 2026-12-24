@@ -19,7 +19,7 @@ export const PULL_PATH = '/api/public/site-copy/changes';
 const later = (...v) => v.filter(Boolean).map(String).sort().pop() || '';
 /** Moves on every change of a request, also when only its sheet entry was confirmed. */
 export const revOf = (r) => later(r && r.updatedAt, r && r.at, r && r.sheetSync && r.sheetSync.at, r && r.sheetApprovalSync && r.sheetApprovalSync.at);
-const MORE = ['status', 'total', 'no', 'updatedAt', 'updatedBy', 'approvedAt', 'dispatchedAt', 'adminNote', 'itemReview', 'itemAsked', 'dupOf', 'dupCount', 'editedBy', 'edits', 'sheetSync', 'sheetApprovalSync', 'sheetPartsDone', 'fromCopy'];
+const MORE = ['status', 'total', 'no', 'updatedAt', 'updatedBy', 'approvedAt', 'dispatchedAt', 'adminNote', 'itemReview', 'itemAsked', 'dupOf', 'dupCount', 'editedBy', 'edits', 'sheetSync', 'sheetApprovalSync', 'sheetPartsDone', 'fromCopy', 'submissionId'];
 export const forCopy = (r) => { const o = forLive(r); for (const k of MORE) if (r[k] !== undefined) o[k] = r[k]; return o; };
 /** Requests changed since `since`, oldest change first. `seen` = "id@rev" that the copy already has. Two minutes overlap: a slow save cannot be missed. */
 export function changesFor(list, since, seen, now = Date.now(), max = 40) {

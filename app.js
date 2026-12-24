@@ -94,9 +94,11 @@ window.FF = window.FF || {};
     removeBootOverlay();
   };
   async function releaseWorkspaceBoot() {
-    const wait = Math.max(0, WORKSPACE_BOOT_MIN_MS - bootElapsed());
+    const ghost = window.FF_GHOST;   // a refresh shows the remembered page (instant.js): nothing to wait for
+    const wait = ghost && ghost.active ? 0 : Math.max(0, WORKSPACE_BOOT_MIN_MS - bootElapsed());
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     removeBootOverlay();
+    if (ghost && ghost.active) ghost.ready();
   }
 
   const U = FF.util;
@@ -1263,7 +1265,8 @@ window.FF = window.FF || {};
     // earlier every boot re-render jumped Home back to the top, so scrolling in the first seconds "did nothing"
     const routeKey = `${page}|${JSON.stringify(params || {})}`;
     const shownRoot = main.querySelector(`:scope > .page-${page}`);
-    const soft = !!(ctx && ctx.bgUpdated) && !!shownRoot && shownRoot.childNodes.length > 0 && !shownRoot.querySelector(':scope > .page-loader') && (shownRouteKey === routeKey || !shownRouteKey);
+    const calm = !!(window.FF_GHOST && window.FF_GHOST.goneAt) && performance.now() < 20000 && !(navigator.userActivation && navigator.userActivation.hasBeenActive);   // just refreshed, nothing pressed yet: a second drawing never blanks the page
+    const soft = (!!(ctx && ctx.bgUpdated) || calm) && !!shownRoot && shownRoot.childNodes.length > 0 && !shownRoot.querySelector(':scope > .page-loader') && (shownRouteKey === routeKey || !shownRouteKey);
     const keepScroll = !!(ctx && ctx.bgUpdated) || (!(ctx && ctx.toTop) && (shownRouteKey === routeKey || (!shownRouteKey && !!main.querySelector(`:scope > .page-${page}`))) && (window.scrollY || main.scrollTop || 0) > 0);
     shownRouteKey = routeKey;
     const keepY = keepScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0, keepMain = keepScroll ? (main.scrollTop || 0) : 0;

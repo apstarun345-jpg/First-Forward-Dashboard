@@ -51,3 +51,17 @@ test('the old pages are gone, their links and access lead here, no purple or pin
 test('toll trips never hold up the list', () => {
   const c = read('tagTracker.js'), srv = read('server.js'); assert.doesNotMatch(c, /toll: v\.toll/); assert.match(c, /tollOf: T\.slice/); assert.match(srv, /body\.tollOf/);
 });
+
+test('clear: one button for everything, one for each box', () => {
+  const c = read('tagTracker.js'); for (const k of ['all', 'text', 'ends']) assert.ok(c.includes(`data-tt-clear="${k}"`), k); assert.match(c, /v\.seq\+\+; Object\.assign\(v, \{ rows: \[\]/);
+});
+
+test('NPCI can be asked from the page, also for a vehicle without a tag of ours', () => {
+  const c = read('tagTracker.js'); assert.match(c, /data-tt-np=""/); assert.match(c, /r\.kind === 'vrn'\) && !r\.npci/); assert.match(c, /np: viewNp/); assert.doesNotMatch(c, /violet|purple|pink/i);
+});
+
+test('bank names: known IDs named, an unknown one never guessed', () => {
+  const FF = {}; new Function('window', read('npci-banks.js'))({ FF });
+  assert.deepEqual(['608116', 607318, '607417', '606986', '608032', '607569', '607469'].map(FF.npciBank), ['IDFC FIRST Bank', 'HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Paytm Payments Bank', 'Axis Bank', 'Kotak Mahindra Bank']);
+  assert.equal(FF.npciBank('607949'), ''); assert.equal(FF.npciBank(null), ''); assert.match(read('lazy.js'), /tagTracker: \['npci-banks'/);
+});

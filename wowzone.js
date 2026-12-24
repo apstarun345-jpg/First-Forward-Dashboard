@@ -678,7 +678,7 @@ FF.pages = FF.pages || {};
   function applyThemePack(name) {
     const pack = PACKS[name] ? name : 'default';
     const root = document.documentElement;
-    const meta = PACKS[pack];
+    const meta = PACKS[pack], was = `${root.dataset.themePack || ''}|${root.dataset.theme || ''}`;
     // Colours come from themes.css via [data-theme-pack]; no inline vars (they would beat the stylesheet).
     Object.values(PACKS).forEach((p) => (p.vars ? Object.keys(p.vars) : []).forEach((k) => root.style.removeProperty(k)));
     root.dataset.themePack = pack === 'default' ? '' : pack;
@@ -691,7 +691,8 @@ FF.pages = FF.pages || {};
       try { if (FF.auth && FF.auth.applyTheme) FF.auth.applyTheme(); } catch { /* ignore */ }
     }
     try { const dark = root.dataset.theme === 'dark'; const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', dark ? '#0b1020' : (meta.swatch && meta.swatch[2]) || '#0f172a'); } catch { /* ignore */ }
-    try { if (FF.charts && FF.charts.syncPackPalette) FF.charts.syncPackPalette(); if (FF.app && FF.app.renderCurrent) setTimeout(() => FF.app.renderCurrent(), 40); } catch { /* ignore */ }
+    try { if (FF.charts && FF.charts.syncPackPalette) FF.charts.syncPackPalette(); if (was !== `${root.dataset.themePack || ''}|${root.dataset.theme || ''}` && FF.app && FF.app.renderCurrent) setTimeout(() => FF.app.renderCurrent(), 40);   // only when the look really changed (every page load drew the whole page twice)
+      } catch { /* ignore */ }
     if (FF.charts && FF.charts.mount) setTimeout(() => FF.charts.mount(document), 30);
     return pack;
   }

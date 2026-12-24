@@ -207,7 +207,7 @@ test('🛡️ deploy overlap: purana instance save kare to bhi nayi requests del
     assert.equal(oldCreated.res.status, 201, JSON.stringify(oldCreated.json));
     const oldId = oldCreated.json.request.id;
     assert.ok(await waitForIds(mock, [id, oldId], 25000), 'purane instance ke save me dono requests hain');
-    assert.match(oldSrv.logs(), /notify guard: 1 tag request merged back from storage/, 'guard ne nayi request merge ki');
+    assert.match(oldSrv.logs(), /notify guard: 1 tag request merged back from storage|request inbox: 1 request\(s\) taken over/, 'guard ne nayi request merge ki');
 
     // 3) Dono instances band → fresh reader instance. Overlap ke dauran aakhri writer kaun tha is par
     //    depend karta hai, isliye guarantee ye hai: jo bhi missing ho ⏪ recovery se wapas aati hai.
@@ -316,4 +316,16 @@ test('🧩 UI + cache-bust wiring: ⏪ button, banner, health summary, naya vers
   assert.match(sw, /async function shellAssets\(/, 'v3.61: SW pins hard-coded nahi — list index.html se derive hoti hai');
   const docs = await read('RECOVERY.md');
   assert.match(docs, /Tag Request/i, 'RECOVERY.md me tag request recovery');
+});
+
+test('📥 v3.125.1023: a request that only the stopped server had, and its automatic second try, are one request', async () => {
+  const d1 = await fs.mkdtemp(path.join(os.tmpdir(), 'apna-inbox-1-')), d2 = await fs.mkdtemp(path.join(os.tmpdir(), 'apna-inbox-2-')), mock = await startMockAppsScript({ secret: SECRET }); let a, b;
+  try {
+    a = await startServer(d1, mock.url); b = await startServer(d2, mock.url); const adm = await login(b.base); assert.ok(adm);
+    const p1 = { ...agentPayload('Nirmal Kumar'), submissionId: 'same-submission-0001' }, p2 = { ...agentPayload('Second Agent'), submissionId: 'other-submission-0002' };
+    const r1 = await jsonCall(a.base, '/api/public/tag-request', 'POST', p1, '', '10.9.9.7'), r2 = await jsonCall(a.base, '/api/public/tag-request', 'POST', p2, '', '10.9.9.7'); assert.equal(r1.res.status, 201, JSON.stringify(r1.json)); assert.equal(r2.res.status, 201);
+    a.child.kill('SIGKILL'); await once(a.child, 'exit');
+    const again = await jsonCall(b.base, '/api/public/tag-request', 'POST', p1, '', '10.9.9.7'); assert.equal(again.res.status, 201, JSON.stringify(again.json)); assert.equal(again.json.request.id, r1.json.request.id);
+    const list = (await jsonCall(b.base, '/api/tag-requests', 'GET', undefined, adm)).json.requests.map((r) => r.id).sort(); assert.deepEqual(list, [r1.json.request.id, r2.json.request.id].sort());
+  } finally { for (const s of [a, b]) if (s && s.child.exitCode === null && !s.child.signalCode) await s.stop(); await mock.close?.(); }
 });

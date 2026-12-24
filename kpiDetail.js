@@ -543,7 +543,7 @@ window.FF = window.FF || {};
   //    Hero + KPI tiles, quick insights, class mix, issue type, VRN type, month compare, stock,
   //    daily bars, (TL) agent-wise + agent × date, day-wise, tag list. Every number opens its rows.
   // ===================================================================================================
-  const K2_CLS = { 'VC4/20': '#2563eb', VC4: '#2563eb', VC20: '#0d9488', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#0891b2', VC16: '#475569' };
+  const K2_CLS = { 'VC4/20': '#2563eb', VC4: '#2563eb', VC20: '#0d9488', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#e0458a', VC16: '#475569' };
   const k2Color = (label) => K2_CLS[label] || '#64748b';
   const k2Pct = (v, t) => (t ? `${((v / t) * 100).toFixed(v / t < 0.1 && v ? 1 : 1)}%` : '0%');
   /** a clickable number: opens the same drawer filtered to exactly these rows */
