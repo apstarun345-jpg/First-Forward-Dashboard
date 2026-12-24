@@ -36,6 +36,7 @@ import { createGvTagApi } from './gv-tag-api.js';
 import { describeArrival, arrivalNotification, gvMasterArrival, tollArrival, tollClassCounts } from './data-arrival.js';
 import { stockOutRows, stockOutNotification, eirLateDay, eirLateNotification, newAgentIds, newAgentsNotification } from './data-alerts.js';
 import { createSheetMirror } from './sheet-mirror.js';
+import { createKeeper } from './mac-keeper.js';
 import { packCopy, unpackCopy } from './mirror-snapshot.js';
 import crypto from 'node:crypto';
 import inspector from 'node:inspector';
@@ -210,7 +211,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -10811,6 +10812,53 @@ async function ibEirByTags(tags) {
     return { tag: g(0).toUpperCase(), rec: { t: g(0).toUpperCase(), v: g(1), c: g(2), a: g(3), ai: g(4), tl: g(5), d: gvizCellDayKey(r.c && r.c[idx[6]]), tm: '', s: 'eir' } };
   }).filter((x) => x.tag);
 }
+// ---- 🕰️ v3.125.1011 — what the Mac keeps by itself (mac-keeper.js) ----
+let keeperSite = null, keeperMade = null;
+/** Sold tags of some days: First Forward from EIR, GV from GV Master (EIR rows of GV that are not in GV Master are marked x). */
+async function keeperIssued(from, to) {
+  const rows = [], errors = [], gvTags = new Set(), txt = (c) => idCellText({ c: [c] }, 0);
+  if ((db.settings || {}).gvSheetId) {
+    const L = ibGvmLetters();
+    for (let a = from; a <= to; a = addDayKey(a, 10)) {
+      const b = addDayKey(a, 9) < to ? addDayKey(a, 9) : to;
+      try {
+        const t = await gvizPageServerInner(ibGvmParams(`select ${L.id}, ${L.name}, ${L.tl}, ${L.vrn}, ${L.cls}, ${L.serial}, ${L.tag}, ${L.date} where ${L.tag} is not null and ${L.date} >= date '${a}' and ${L.date} <= date '${b}' limit 60000`), 'GV Master');
+        for (const r of t.rows || []) { const x = ibGvmRec(r).rec; if (!x.d) continue; const n = saNormBarcode(idCellText(r, 5)); gvTags.add(x.t); rows.push({ d: x.d, ch: 'gv', t: x.t, b: n, c: x.c, id: x.ai, name: x.a, tl: x.tl, v: x.v }); }
+      } catch (e) { errors.push(`GV Master ${a}: ${String((e && e.message) || e).slice(0, 100)}`); }
+      await new Promise((r) => setImmediate(r));
+    }
+  }
+  const out = await eirRawRows(from, to); errors.push(...(out.errors || []));
+  for (let i = 0; i < out.rows.length; i++) {
+    if (i % 5000 === 4999) await new Promise((r) => setImmediate(r));
+    const r = out.rows[i], t = txt(r[1]).toUpperCase(), gv = isGvPersonalRow(txt(r[10]).replace(/\.0+$/, '')); if (!t || (gv && gvTags.has(t))) continue;
+    rows.push({ d: gvizCellDayKey(r[0]), ch: gv ? 'gv' : 'ff', t, b: '', c: txt(r[3]), id: txt(r[gv ? 12 : 8]).replace(/\.0+$/, ''), name: txt(r[gv ? 11 : 7]), tl: gv ? '' : txt(r[9]), v: txt(r[2]), ...(gv ? { x: 1 } : {}) });
+  }
+  return { rows, errors };
+}
+function macKeeper() {
+  if (keeperMade) return keeperMade;
+  const LIVE = 'https://first-forward-dashboard.onrender.com', mac = process.platform === 'darwin', run = (cmd, args) => new Promise((ok, no) => { import('node:child_process').then(({ execFile }) => execFile(cmd, args, { timeout: 10e3 }, (e) => (e ? no(e) : ok()))).catch(no); });
+  const get = async (u, ms) => { const t0 = Date.now(), r = await fetch(u, { signal: AbortSignal.timeout(ms), cache: 'no-store', redirect: 'manual' }), body = await r.text(); return { status: r.status, body, ms: Date.now() - t0 }; };
+  return (keeperMade = createKeeper({
+    dir: path.join(DATA_DIR, 'keeper'), reports: path.join(process.env.HOME || DATA_DIR, 'First Forward Reports'), uptime: () => process.uptime(), log: (m) => console.log(`🕰️ ${m}`),
+    stock: () => ({ index: stockAgeState.promise ? null : stockAgeState.index, at: stockAgeState.at }), refreshStock: () => { stockAgeIndex(true).catch(() => {}); },
+    isDirect: (r, ch) => dispatchIsDirect(r, ch, db.settings), issued: keeperIssued, agents: () => loadDispatchAgents('all'),
+    plan: (rows) => buildDispatchPlan(rows, { ...DEFAULT_DISPATCH_EMAIL, maxRows: 1e6 }, { settings: db.settings, days: Number(feats().suggestDays) || 15, now: new Date(Date.now() + 5.5 * 3600e3), ...dispatchBasisOptions(rows) }),
+    limits: () => ({ ...DEFAULT_SETTINGS.stockMapAlert.limits, ...(((db.settings || {}).stockMapAlert || {}).limits || {}) }), brand: () => String((db.settings || {}).brand || 'First Forward & GV Partner'),
+    site: () => (keeperSite && db.users.length ? keeperSite.look() : null), apply: (list) => keeperSite.apply(list),
+    addRequests: async (list) => { const r = mergeMissingTagRequests(list.map(({ sentToLiveAt, stateSent, ...x }) => x)); await persist('notify', { force: true }); return r.added.length; },
+    notify: ({ title, body, link }) => {
+      try { recordNotification({ type: 'info', title, body, target: 'admin', meta: { link } }); } catch { /* the Mac's own notification still comes */ }
+      if (mac) run('/usr/bin/osascript', ['-e', 'on run a', '-e', 'display notification (item 2 of a) with title (item 1 of a) sound name "Glass"', '-e', 'end run', title, body]).catch(() => {});
+    },
+    look: async () => {
+      try { const r = await get(`${LIVE}/api/health?w=${Date.now()}`, 45e3); if (r.status === 200) { let v = ''; try { v = JSON.parse(r.body).version || ''; } catch { /* no version */ } return { online: true, ok: true, ms: r.ms, version: v }; } return { online: true, ok: false, ms: r.ms }; } catch { /* is it Render or this Mac's internet? */ }
+      const net = await get('https://www.google.com/generate_204', 8e3).then((r) => r.status < 500).catch(() => false); return { online: net, ok: false, ms: 0 };
+    },
+    open: async (dir) => { if (!mac) throw new Error('The folder opens only on the Mac'); await fs.mkdir(dir, { recursive: true }); await run('/usr/bin/open', [dir]); }
+  }));
+}
 /** Pending list ko resolve: pehle GV Master (Tag ID se), jo na mile unhe EIR me. */
 async function issuedResolvePending(list, stats) {
   const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
@@ -15914,6 +15962,7 @@ async function handleApi(req, res, url) {
     await Promise.all([...touched].map((k) => persist(k, k === 'notify' ? { force: true } : undefined)));
     return out;
   }
+  if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
@@ -16291,6 +16340,17 @@ async function handleApi(req, res, url) {
     let ok = false;
     await Promise.race([persist('notify').then(() => { ok = true; }).catch(() => {}), new Promise((r) => { const t = setTimeout(r, maxMs); if (t.unref) t.unref(); })]);
     return ok;
+  }
+  // 🕰️ v3.125.1011 — Time Machine, morning report, backups and the watch on the live site: only on the admin's Mac (mac-keeper.js)
+  if (p === '/api/keeper' || p.startsWith('/api/keeper/')) {
+    requireAdmin(user);
+    if (!SITE_COPY) return sendJson(res, 200, { ok: true, mac: false });
+    const what = p.slice('/api/keeper'.length).replace(/^\//, ''), k = macKeeper(), who = user.username;
+    let out; try { out = await k.api(method, what, url.searchParams, method === 'POST' ? await readBody(req) : {}, who); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, String((e && e.message) || e).slice(0, 200)); }
+    if (!out) throw new HttpError(404, 'Not found');
+    if (method === 'POST' && what === 'restore') logAudit(user, 'backup_restore', { ip: clientIp(req), note: JSON.stringify(out.done).slice(0, 200) });
+    if (out.file) { res.writeHead(200, { 'Content-Type': out.type, 'Content-Length': out.file.length, 'Content-Disposition': `attachment; filename="${out.name}"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(out.file); }
+    return sendJson(res, 200, out, { 'Cache-Control': 'private, no-store' });
   }
   // 🔁 v3.125.992 — how the exchange with the live site stands (Mac copy)
   if (p === '/api/live-sync' && method === 'GET') {
@@ -23435,6 +23495,7 @@ async function start() {
       const at = new Date((officeDispState.data && officeDispState.data.at) || officeDispState.at || 0).getTime() || 0;
       if (v && v.changedAt && at < new Date(v.changedAt).getTime() + 5 * 60e3) copyStockFollow().catch((e) => console.warn('new stock:', String((e && e.message) || e).slice(0, 120)));
     }, 60e3).unref?.();
+    if (SITE_COPY) setInterval(() => { try { macKeeper().tick().catch(() => {}); } catch (e) { console.warn('keeper:', String((e && e.message) || e).slice(0, 120)); } }, 60e3).unref();   // 🕰️ time machine, morning report, backup, watch
     if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
       let last = Date.now();
       setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
