@@ -36,7 +36,18 @@ window.FF = window.FF || {};
         });
       } catch { return null; }
     },
-    async put(k, table) {
+    // v3.125.1012 — saving a big answer copies all its rows and used to stop the page for up to a second while it was opening.
+    // Now the answers wait in a queue: after the page is quiet, one at a time, only the newest of each.
+    q: new Map(), qT: 0,
+    put(k, table) { if (!table) return; PSNAP.q.delete(k); PSNAP.q.set(k, table); PSNAP.next(4000); },
+    next(ms) {
+      if (PSNAP.qT) return;
+      PSNAP.qT = setTimeout(() => {
+        const run = () => { PSNAP.qT = 0; const f = PSNAP.q.entries().next(); if (f.done) return; PSNAP.q.delete(f.value[0]); PSNAP.write(f.value[0], f.value[1]).finally(() => { if (PSNAP.q.size) PSNAP.next(300); }); };
+        if (window.requestIdleCallback && !document.hidden) requestIdleCallback(run, { timeout: 6000 }); else run();
+      }, document.hidden ? 0 : ms);
+    },
+    async write(k, table) {
       try {
         if (!table || !Array.isArray(table.rows) || table.rows.length > PSNAP.MAX_ROWS) return;
         const db = await PSNAP.open(); if (!db) return;
@@ -229,8 +240,15 @@ window.FF = window.FF || {};
     return raw;
   }
 
+  const idCol = new Map();   // v3.125.1012 — asked for every cell; the answer only depends on the heading
   function isIdentifierColumn(col) {
-    const label = String(col && (col.label || col.id) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const raw = String(col && (col.label || col.id) || '');
+    let y = idCol.get(raw);
+    if (y === undefined) { y = identifierHeading(raw); if (idCol.size > 2000) idCol.clear(); idCol.set(raw, y); }
+    return y;
+  }
+  function identifierHeading(raw) {
+    const label = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
     return /^(?:TAGID(?:NUMBER|NO)?|TAGNUMBER|BARCODE(?:ID|NO|NUMBER)?|SERIAL(?:NO|NUMBER|ID)?|SNO|FASTAGID|FASTAGTAGID|TAGBARCODE(?:ID)?)$/.test(label);
   }
 

@@ -212,13 +212,21 @@
     }
     /** Query string ko (agar alias ho to) canonical ID me badlo; warna jaisa tha waisa. */
     const map = (q) => { const r = resolve(q); return r ? r.to : q; };
+    let mobIx = null;
     /** Sheet4 mobile for an agent (by any ID or name) — '' if unknown / list not loaded. */
     function mobileOf(id, name) {
       if (!list) return '';
       const v = norm(id), nm = String(name || '').trim().toUpperCase().replace(/\s+/g, ' ');
-      let r = null;
-      if (v) r = list.find((x) => x.mo && (norm(x.a) === v || norm(x.b) === v || norm(x.m) === v));
-      if (!r && nm) { const hits = list.filter((x) => x.mo && String(x.n || '').trim().toUpperCase().replace(/\s+/g, ' ') === nm); if (hits.length === 1) r = hits[0]; }
+      // v3.125.1012 — one index for the whole list instead of reading the full list again for every row of a table
+      if (!mobIx || mobIx.src !== list || mobIx.n !== list.length) {
+        mobIx = { src: list, n: list.length, id: new Map(), name: new Map() };
+        list.forEach((x) => {
+          if (!x.mo) return;
+          [x.a, x.b, x.m].forEach((y) => { const k = norm(y); if (k && !mobIx.id.has(k)) mobIx.id.set(k, x); });
+          const k = String(x.n || '').trim().toUpperCase().replace(/\s+/g, ' '); if (k) mobIx.name.set(k, mobIx.name.has(k) ? null : x);   // same name twice: no answer
+        });
+      }
+      const r = (v && mobIx.id.get(v)) || (nm && mobIx.name.get(nm)) || null;
       return r ? r.mo : '';
     }
     /** Agent ki aliases (canonical New ID se). */

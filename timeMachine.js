@@ -6,7 +6,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   'use strict';
   const U = FF.util, esc = U.esc, fmt = (n) => U.fmt(Number(n) || 0);
   const api = (p, m, b) => FF.auth.api(`/api/keeper${p}`, m || 'GET', b);
-  const TABS = [['stock', '📦', 'Stock of a day'], ['compare', '🔀', 'What changed'], ['trail', '🔎', 'Follow a tag'], ['report', '📄', 'Morning report'], ['backup', '🛟', 'Backup'], ['live', '📡', 'Live site']];
+  const TABS = [['stock', '📦', 'Stock of a day'], ['compare', '🔀', 'What changed'], ['trail', '🔎', 'Follow a tag'], ['report', '📄', 'Morning report'], ['bank', '🏦', 'Bank file'], ['backup', '🛟', 'Backup'], ['live', '📡', 'Live site']];
   const KIND = { new: ['New stock', '#2563eb'], moved: ['Moved', '#0f766e'], issued: ['Issued', '#16a34a'], gone: ['Left, not issued', '#dc2626'] };
   const CH = { ff: 'First Forward', gv: 'GV Partner', office: 'Office' };
   const v = { tab: 'stock', st: null, root: null, day: '', a: '', b: '', q: '', group: 'tl', ch: 'all', show: '', cmp: null, dayData: null, trail: null, seq: 0, limit: 100 };
@@ -71,6 +71,22 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     el.innerHTML = `<div class="tm-row"><button type="button" class="btn primary" data-tm-run="report"${run ? ' disabled' : ''}>${run ? 'Making the report…' : t && t.d === v.st.today ? '↻ Make today\'s report again' : 'Make today\'s report now'}</button><button type="button" class="btn" data-tm-open="">📂 Open the folder on the Mac</button><span class="dim small">Made by itself every morning from 8:30, as soon as the stock has arrived. Folder: ${esc(v.st.folder.split('/').slice(-1)[0])} (home folder of the Mac)</span></div>
       ${R.length ? `<div class="tm-cards">${R.map((r) => `<div class="tm-card"><b>${esc(nice(r.d))}</b><small class="dim">${esc(time(r.at))}</small><div class="tm-facts"><span>Stock <b>${fmt(r.facts.stock)}</b></span><span>Issued <b>${fmt(r.facts.sold)}</b></span><span>Not active <b>${fmt(r.facts.inactive)}</b></span><span>Need stock <b>${fmt(r.facts.need)}</b></span></div>${r.facts.low.length ? `<em>Office low: ${r.facts.low.map(cn).map(esc).join(', ')}</em>` : ''}<div class="tm-row"><button type="button" class="btn small" data-tm-file="xlsx" data-d="${r.d}">⬇ Excel</button><button type="button" class="btn small" data-tm-file="pdf" data-d="${r.d}">⬇ PDF</button></div></div>`).join('')}</div>` : none('No report yet.')}`;
   }
+  // v3.125.1012 — an Excel or CSV from the bank: put it into the folder on the Mac or choose it here, the report comes by itself
+  async function pageBank(el) {
+    const B = v.st.bank || [], one = (n, l, bad) => (n ? `<span${bad ? ' class="tm-bad"' : ''}>${l} <b>${fmt(n)}</b></span>` : '');
+    el.innerHTML = `<label class="tm-drop"><input type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt" multiple data-tm-bank><b>🏦 Drop a bank file here or tap to choose</b><span>Excel or CSV, any format. The site looks for barcodes, tag IDs, vehicle numbers and agents, and tells for every row: in stock with whom, issued by whom and when, or not found.</span></label>
+      <div class="tm-row"><button type="button" class="btn" data-tm-open="bank">📂 Open the folder on the Mac</button><button type="button" class="btn small" data-tm-run="bank">Look in the folder now</button><span class="dim small">Files put into “First Forward Reports / Bank files” are read by themselves within two minutes. The file itself is never changed.</span></div>
+      ${B.length ? `<div class="tm-cards">${B.map((r) => { const f = r.facts; return `<div class="tm-card"><b class="tm-file">${esc(r.n)}</b><small class="dim">${esc(time(r.at))}</small>${f ? `<div class="tm-facts"><span>Rows <b>${fmt(f.rows)}</b></span>${f.hasTag ? `${one(f.stock, 'With agents')}${one(f.office, 'Office')}${one(f.issued, 'Issued')}${one(f.twice, 'Twice', 1)}${one(f.other, 'Other agent', 1)}` : ''}${one(f.lost, 'Not found', 1)}${one(f.agents, 'Agents')}${(f.sums || []).slice(0, 4).map(([k, n]) => `<span>${esc(k)} <b>${fmt(n)}</b></span>`).join('')}</div><div class="tm-row"><button type="button" class="btn small primary" data-tm-bankfile="${esc(r.out)}">⬇ Excel report</button></div>` : `<div class="notice warn small">${esc(r.err || '')}</div>`}</div>`; }).join('')}</div>` : none('No bank file so far.')}`;
+  }
+  const b64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('The file could not be read')); r.readAsDataURL(f); });
+  async function sendBank(files, box1) {
+    for (const f of files) {
+      if (f.size > 4.2 * 1048576) { U.toast(`${f.name} is too large for the page. Please put it into the folder on the Mac.`, 'error'); continue; }
+      if (box1) { box1.classList.add('busy'); box1.querySelector('b').textContent = `Reading ${f.name}…`; }
+      try { const r = await api('/bank', 'POST', { name: f.name, data: await b64(f) }); v.st = r.st; if (r.one && r.one.err) U.toast(r.one.err, 'error'); else U.toast(r.one ? 'The report is ready' : 'The file is saved, the report comes in a minute', 'success'); } catch (e) { U.toast(String(e.message || e), 'error'); }
+    }
+    paint();
+  }
   async function pageBackup(el) {
     const B = v.st.backups || [], name = { am: 'Morning', pm: 'Afternoon', manual: 'Made by hand', before: 'Before a restore' };
     el.innerHTML = `<div class="tm-row"><button type="button" class="btn primary" data-tm-run="backup">Make a backup now</button><span class="dim small">Every morning and afternoon by itself. Kept: the last 30 days, then one a month. No passwords, tokens or keys are in it.</span></div>
@@ -89,7 +105,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       <div class="tm-row"><button type="button" class="btn small" data-tm-run="live">Look now</button><span class="dim small">A notification comes when the live site does not answer three times in a row, when it is very slow, and when it is back.</span></div>
       ${v.st.events.length ? `<ol class="tm-line">${v.st.events.map((e) => `<li class="${e.say === 'back' ? 'sold' : 'out'}"><b>${{ down: 'Stopped answering', slow: 'Very slow', back: `Back again${e.mins ? ` after ${fmt(e.mins)} min` : ''}` }[e.say]}</b><small>${esc(time(e.at))}</small></li>`).join('')}</ol>` : none('No problem has been seen so far.')}`;
   }
-  const PAGE = { stock: pageStock, compare: pageCompare, trail: pageTrail, report: pageReport, backup: pageBackup, live: pageLive };
+  const PAGE = { stock: pageStock, compare: pageCompare, trail: pageTrail, report: pageReport, bank: pageBank, backup: pageBackup, live: pageLive };
 
   async function paint() {
     const root = v.root; if (!root || !root.isConnected) return; const seq = ++v.seq, s = v.st, first = s.days[0];
@@ -111,9 +127,10 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       if (D.tmCh) { v.ch = D.tmCh; v.limit = 100; return body(); }
       if (D.tmShow) { v.show = v.show === D.tmShow ? '' : D.tmShow; v.limit = 100; return body(); }
       if ('tmMore' in D) { v.limit += 200; return body(); }
-      if (D.tmRun) return busyRun(t, 'Working…', async () => { v.st = await api('/run', 'POST', { what: D.tmRun }); if (D.tmRun === 'stock') { v.dayData = null; v.cmp = null; } U.toast({ stock: 'Today\'s stock is saved', report: 'The report is ready', backup: 'The backup is saved', live: 'Looked at the live site' }[D.tmRun], 'success'); paint(); });
+      if (D.tmRun) return busyRun(t, 'Working…', async () => { v.st = await api('/run', 'POST', { what: D.tmRun }); if (D.tmRun === 'stock') { v.dayData = null; v.cmp = null; } U.toast({ stock: 'Today\'s stock is saved', report: 'The report is ready', backup: 'The backup is saved', live: 'Looked at the live site', bank: 'Looked in the folder' }[D.tmRun], 'success'); paint(); });
       if ('tmOpen' in D) return busyRun(t, 'Opening…', () => api('/open', 'POST', { d: D.tmOpen }));
       if (D.tmFile) return busyRun(t, '…', async () => { const r = await fetch(`/api/keeper/file?d=${D.d}&t=${D.tmFile}`, { credentials: 'same-origin' }); if (!r.ok) throw new Error('The file could not be opened'); U.downloadBlob(`Morning report ${D.d}.${D.tmFile}`, await r.blob()); });
+      if (D.tmBankfile) return busyRun(t, '…', async () => { const r = await fetch(`/api/keeper/bankfile?n=${encodeURIComponent(D.tmBankfile)}`, { credentials: 'same-origin' }); if (!r.ok) throw new Error('The file could not be opened'); U.downloadBlob(D.tmBankfile, await r.blob()); });
       if (D.tmTags) return busyRun(t, '…', async () => { const r = await api(`/tags?d=${v.day}&k=${encodeURIComponent(D.tmTags)}`); await excel(`Stock ${D.n} ${v.day}`.replace(/[^\w .-]+/g, ' '), ['Barcode', 'Tag ID', 'Class', 'Agent', 'Agent ID', 'Channel'], r.rows.map((x) => [x.barcode, x.tag, cn(x.cls), ...party(x.to)])); });
       if (D.tmCtags) return busyRun(t, 'Making the file…', async () => { const r = await api(`/compare?a=${v.a}&b=${v.b}&kind=${D.tmCtags}`); await excel(`Changes ${v.a} to ${v.b}`, ['What', 'Barcode', 'Tag ID', 'Class', 'From', 'From ID', 'From channel', 'To', 'To ID', 'To channel', 'Issued on'], r.rows.map((x) => [KIND[x.kind][0], x.barcode, x.tag, cn(x.cls), ...party(x.from), ...party(x.to), x.d]), 'Changes'); });
       if (D.tmLook) return busyRun(t, 'Opening…', async () => { v.plan = { f: D.tmLook, ...(await api(`/backup?f=${encodeURIComponent(D.tmLook)}`)) }; v.sure = false; v.want = {}; await body(); root.querySelector('.tm-plan').scrollIntoView({ block: 'nearest' }); });
@@ -126,6 +143,8 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       }
       return undefined;
     });
+    root.addEventListener('change', (e) => { if ('tmBank' in e.target.dataset && e.target.files.length) sendBank([...e.target.files], e.target.closest('.tm-drop')); });
+    for (const n of ['dragover', 'dragleave', 'drop']) root.addEventListener(n, (e) => { const b = e.target.closest && e.target.closest('.tm-drop'); if (!b) return; e.preventDefault(); b.classList.toggle('over', n === 'dragover'); if (n === 'drop' && e.dataTransfer.files.length) sendBank([...e.dataTransfer.files], b); });
     root.addEventListener('change', (e) => { const k = e.target.dataset.tm; if (['day', 'a', 'b'].includes(k)) { v[k] = e.target.value; v.limit = 100; body(); } if (e.target.dataset.tmWant && v.sure) { v.sure = false; root.querySelector('[data-tm-restore]').textContent = 'Bring back'; } });
     let tq; root.addEventListener('input', (e) => { if (e.target.dataset.tm !== 'q') return; clearTimeout(tq); tq = setTimeout(async () => { v.q = e.target.value.trim(); const at = e.target.selectionStart; await body(); const i = root.querySelector('[data-tm="q"]'); if (i) { i.focus(); try { i.setSelectionRange(at, at); } catch { /* fine */ } } }, 250); });
     root.addEventListener('submit', async (e) => { if (!e.target.matches('[data-tm-trail]')) return; e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Looking…'; try { v.trail = { q, ...(await api(`/trail?q=${encodeURIComponent(q)}`)) }; } catch (x) { v.trail = { q, err: String(x.message || x) }; } body(); });
