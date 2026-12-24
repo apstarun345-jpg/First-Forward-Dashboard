@@ -25,7 +25,13 @@ window.FF = window.FF || {};
     return U.dateKey(x);
   }
   /** FF report ka latest possible date (aaj - lag). Iske aage ki FF rows source me nahi hoti. */
-  const ffReportedThrough = () => shiftKey(dayKey(), -ffLagDays());
+  // v3.125.1012 — asked once for every row (50,000+ times on one page): the answer is kept for the current second
+  const thru = { s: -1, lag: -1, k: '' };
+  const ffReportedThrough = () => {
+    const s = Math.floor(Date.now() / 1000), lag = ffLagDays();
+    if (thru.s !== s || thru.lag !== lag) { thru.k = shiftKey(dayKey(), -lag); thru.s = s; thru.lag = lag; }
+    return thru.k;
+  };
   const rowKey = (r) => (r && (r.key || (r.date && U.dateKey(r.date)))) || '';
   /** FF row count me aayegi ya nahi — today ki FF rows lag se bahar. */
   function ffVisible(row) {

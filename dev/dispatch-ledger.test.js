@@ -34,3 +34,14 @@ test('lookup: overlapping ranges, latest date first, per-channel', () => {
   assert.equal(dispatchFor({ ff: idx, gv: gidx }, '608116-039-0003000').ffCount, 0);
   assert.equal(dispatchFor({ ff: idx, gv: gidx }, '608116-039-0005050').ff[0].agent, 'Far');
 });
+
+test('v3.125.1014 · a wrong last barcode never counts as lakhs of tags', async () => {
+  const { rowToEntry } = await import('../dispatch-ledger.js');
+  const gv = (qty, first, last, actual) => { const e = rowToEntry(['2026-11-24', 'APS1', 'SURYA', '', 'VC12', qty, first, last, actual, 'DONE'], 'gv', 'gv', 1); return [e.qty, e.hi - e.lo + 1]; };
+  assert.deepEqual(gv('', '608116-034-0967181', '608116-029-0166276', '-800904'), [0, 1]);
+  assert.deepEqual(gv('2', '608116-039-0598684', '608116-040-0174714', '-423969'), [2, 2]);
+  assert.deepEqual(gv('5', '608116-039-0598684', '608116-039-0644967', '46284'), [5, 5]);
+  assert.deepEqual(gv('50', '608116-038-0785916', '608116-038-0785964', '49'), [49, 49]);
+  assert.deepEqual(gv('6081160380785916', '608116-038-0785916', '608116-038-0785965', '50'), [50, 50]);
+  assert.deepEqual(gv('', '608116-038-0785916', '608116-038-0787915', '2000'), [2000, 2000], 'a big parcel stays');
+});

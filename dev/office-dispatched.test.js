@@ -40,6 +40,6 @@ test('v412: barcode checker shows FF/GV mapping', async () => {
   const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(s, /function gvMapInfo/);
   assert.match(s, /\.\.\.gvMapInfo\(/);
-  const c = fs.readFileSync(new URL('../barcodeChecker.js', import.meta.url), 'utf8');
+  const c = fs.readFileSync(new URL('../tagTools.js', import.meta.url), 'utf8');
   assert.match(c, /GV Tag Assignment me map/);
 });

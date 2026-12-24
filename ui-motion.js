@@ -321,12 +321,14 @@ window.FF = window.FF || {};
     const els = root.matches && root.matches('.table-wrap,.chart-shot,.kpi-grid') ? [root] : Array.from(root.querySelectorAll ? root.querySelectorAll('.table-wrap,.chart-shot,.kpi-grid') : []);
     els.slice(0, 20).forEach((e) => { if (!e.dataset.mo) { e.dataset.mo = '1'; e.classList.add('ux-morph'); } });
   }
-  let rvIO = null;
+  let rvIO = null, rvSee = null;
   function reveal(root) {
     if (REDUCE || !('IntersectionObserver' in window) || D.documentElement.classList.contains('ff-no-anim')) return;
     rvIO = rvIO || new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) { en.target.classList.remove('ux-rv'); en.target.classList.add('ux-rv-in'); rvIO.unobserve(en.target); } }), { rootMargin: '0px 0px -40px 0px', threshold: 0.06 });
+    // v3.125.1012 — the browser tells where a card is after it has laid out the page; asking for every card forced a layout on each change
+    rvSee = rvSee || new IntersectionObserver((es) => es.forEach((en) => { rvSee.unobserve(en.target); if (en.boundingClientRect.top > innerHeight + 40 && en.target.isConnected) { en.target.classList.add('ux-rv'); rvIO.observe(en.target); } }));
     const els = Array.from(root.querySelectorAll ? root.querySelectorAll('.card, .kpi-grid') : []);
-    let c = 0; els.forEach((e) => { if (c > 50 || e.dataset.rv || e.closest('.drawer,#drawer,.modal')) return; const r = e.getBoundingClientRect(); if (r.top > innerHeight + 40) { e.dataset.rv = '1'; e.classList.add('ux-rv'); rvIO.observe(e); c++; } });
+    let c = 0; els.forEach((e) => { if (c > 50 || e.dataset.rv || e.closest('.drawer,#drawer,.modal')) return; e.dataset.rv = '1'; rvSee.observe(e); c++; });
   }
   function miniBars(root) {
     const lists = Array.from(root.querySelectorAll ? root.querySelectorAll('.hm-toplist, .hs-strip') : []);
@@ -421,6 +423,20 @@ window.FF = window.FF || {};
     window.addEventListener('hashchange', () => { setMode(false); progStart(); pageTrans(); setTimeout(recentPush, 600); }); headerScroll(); acInit(); railInit(); sharedInit(); microInit();
     q.push(m); flush();
   }
-  FF.motion = { setMode, print: actPrint, confetti, chime };
+  // ---- v3.125.1012 · calm: decorations that never stop (turning borders, shine, floating logo, pulses) made the browser work out every
+  // style 60 times a second on a page nobody touches. They now play for a few seconds and then rest in their first position; what
+  // shows a state (loading, listening, the robot) keeps moving. A redrawn or newly shown part plays again.
+  const CALM_MS = 5000, KEEP = '#ff-mascot, .mc-sky, .app-boot, .spinner, [class*="spin"]:not(.btn), [class*="load"], [class*="skel"], [class*="busy"], .sk-line, .hc-skel, .listening, .rec, [aria-busy="true"]';
+  const WORKS = /skel|shim|sk$|busy|load|boot|dot$|wave|caret|rot$|stripes|mic|listen|call|^(bfx|ffl|fm|la-|ta-|gv)|spin$/i;   // these say that something is going on
+  function calm() {
+    if (D.hidden || !D.getAnimations) return;
+    for (const a of D.getAnimations()) {
+      if (a.playState !== 'running' || !a.animationName || typeof a.currentTime !== 'number' || a.currentTime < CALM_MS || (WORKS.test(a.animationName) && a.animationName !== 'ux2-spin')) continue;
+      const e = a.effect, el = e && e.target; if (!el || e.getComputedTiming().iterations !== Infinity || el.closest(KEEP)) continue;
+      a.pause(); a.currentTime = Math.max(0, e.getTiming().delay || 0);
+    }
+  }
+  setInterval(calm, 2000);
+  FF.motion = { calm, setMode, print: actPrint, confetti, chime };
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', init); else init();
 })(window.FF);

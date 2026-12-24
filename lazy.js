@@ -61,8 +61,7 @@ window.FF = window.FF || {};
     home: ['home'],
     tagRequest: ['tagRequest'],   // saved snapshot first; PDF loads only on export, REPORT parser only for explicit builds
     masterSearch: [...PROFILE_DEPS, 'searchReport', 'masterSearch'],
-    bulkTagStatus: ['bulkTagStatus'],
-    barcodeChecker: ['barcodeChecker'],
+    tagTracker: ['tagTracker'],
     newIds: ['newIds'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
@@ -84,6 +83,7 @@ window.FF = window.FF || {};
     dispatchPlan: [...PROFILE_DEPS, 'dispatchPlanner'],
     directAgents: ['kpiDetail', 'directAgents'],
     tollDebit: ['tollDebit'],
+    timeMachine: ['timeMachine'],
     chassisClosure: ['chassisClosure'],
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
     aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst'],
@@ -196,16 +196,6 @@ window.FF = window.FF || {};
   function warm() {
     if (warmed) return; warmed = true;
     const dev = deviceProfile();
-    // 🧾 v3.125.179 — Bulk Tag Status ka "EIR blank issuing agent" audit pehle se background me taiyaar
-    // (site khulne ke ~35s baad, phir har 20 min) — page kholte hi data turant. Phone / data-saver par nahi.
-    try {
-      if (!dev.saveData && !dev.coarse && FF.auth && FF.auth.can && FF.auth.can('bulkTagStatus')) {
-        // v3.125.184: halka kiya — ye scan Google Sheet se lakhon rows padhta hai; sheet dheemi / rate-limit ho to bilkul nahi,
-        // aur pichhla result 2 ghante se naya ho to not again (pehle har 20 min + har page-load ke 35s baad chalta tha).
-        const pre = () => { if (document.hidden) return; try { const rl = FF.data && FF.data.rateLimitStatus && FF.data.rateLimitStatus(); if (rl && (rl.active || Date.now() - (rl.lastAt || 0) < 15 * 60e3)) return; } catch { /* optional */ } need('bulkTagStatus').then(() => { try { FF.bulkTagStatus.prewarmAudit(); } catch { /* optional */ } }).catch(() => {}); };
-        setTimeout(pre, 4 * 60e3); setInterval(pre, 30 * 60e3);
-      }
-    } catch { /* optional */ }
     if (dev.saveData) return;                                   // data-saver / 2G → kuch bhi background me mat kheecho
     // 📌 v3.125.749 — pinned sidebar pages warm first (Master Search, Address …), then the usual list.
     let pinned = []; try { pinned = JSON.parse(localStorage.getItem('ff_nav_pins_v1') || 'null') || Object.entries(JSON.parse(localStorage.getItem('ff_nav_visits_v1') || '{}')).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 5); } catch { pinned = []; }

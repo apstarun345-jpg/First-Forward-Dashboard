@@ -1358,21 +1358,31 @@ FF.pages = FF.pages || {};
     const tiles = SMAP_BUCKETS.map(([k, label, sub, cls]) => `<button type="button" class="smap-tile ${cls}" data-smap-b="${k}" title="Click → ${esc(label)} ke tags"><span class="smap-tl">${label}</span><b>${fmt(T[k])}</b><em>${smapPct(T[k], T.total)}% · ${sub}</em></button>`).join('')
       + `<button type="button" class="smap-tile smap-total" data-smap-b="all" title="Click → saare tags"><span class="smap-tl">📦 Grand total</span><b>${fmt(T.total)}</b><em>All StockDataa tags</em></button>`;
     const bar = SMAP_BUCKETS.map(([k, label, , cls]) => (T[k] ? `<i class="${cls}" style="flex:${T[k]}" title="${esc(label)} ${fmt(T[k])} (${smapPct(T[k], T.total)}%)"></i>` : '')).join('');
-    const rows = m.rows.map((r) => `<tr><td><b>${esc(String(r.cls).replace(/^VC/, ''))}</b></td><td>${esc(r.type || '')}</td>${SMAP_BUCKETS.map(([k, , , cls]) => `<td class="num"><button type="button" class="smap-cell ${cls}" data-smap-b="${k}" data-smap-c="${esc(r.cls)}" title="${esc(r.cls)} · click → tags">${fmt(r[k])}</button></td>`).join('')}<td class="num"><button type="button" class="smap-cell smap-total" data-smap-b="all" data-smap-c="${esc(r.cls)}" title="${esc(r.cls)} · saare tags">${fmt(r.total)}</button></td></tr>`).join('');
-    const foot = `<tr class="smap-foot"><td colspan="2"><b>Grand total</b></td>${SMAP_BUCKETS.map(([k]) => `<td class="num"><button type="button" class="smap-link" data-smap-b="${k}">${fmt(T[k])}</button></td>`).join('')}<td class="num"><button type="button" class="smap-link" data-smap-b="all">${fmt(T.total)}</button></td></tr>`;
+    const F = data.forecast && (data.forecast.rows || []).some((x) => x.days !== null) ? data.forecast : null, done = new Set();   // v3.125.1012 — VC4 and VC20 are one tag: the forecast stands once, for both
+    const lasts = (cls) => {
+      const k = cls === 'VC20' ? 'VC4' : cls, f = officeFc(data, k); if (!f || done.has(k)) return `<td class="dim">${f ? '<small>with VC4</small>' : ''}</td>`; done.add(k);
+      if (f.days === null) return '<td class="dim"><small>nothing sent for a month</small></td>';
+      const order = f.state === 'now' ? `<b class="fc-now">Order now${f.qty ? `, about ${fmt(f.qty)}` : ''}</b>` : f.order ? `Order by ${esc(fcDay(f.order))}${f.state === 'soon' && f.qty ? `, about ${fmt(f.qty)}` : ''}` : '';
+      return `<td class="fc-cell" title="${esc(fcTip(f, F))}"><span class="fc-pill ${f.state}">${f.days < 1 ? (f.office ? 'last day' : 'finished') : `${fmt(f.days)} day${f.days > 1 ? 's' : ''}`}</span> <small class="dim">${fmt(Math.max(1, Math.round(f.perDay)))} a day</small>${order ? `<small class="fc-order">${order}</small>` : ''}</td>`;
+    };
+    const rows = m.rows.map((r) => `<tr><td><b>${esc(String(r.cls).replace(/^VC/, ''))}</b></td><td>${esc(r.type || '')}</td>${SMAP_BUCKETS.map(([k, , , cls]) => `<td class="num"><button type="button" class="smap-cell ${cls}" data-smap-b="${k}" data-smap-c="${esc(r.cls)}" title="${esc(r.cls)} · click → tags">${fmt(r[k])}</button></td>`).join('')}<td class="num"><button type="button" class="smap-cell smap-total" data-smap-b="all" data-smap-c="${esc(r.cls)}" title="${esc(r.cls)} · saare tags">${fmt(r.total)}</button></td>${F ? lasts(r.cls) : ''}</tr>`).join('');
+    const foot = `<tr class="smap-foot"><td colspan="2"><b>Grand total</b></td>${SMAP_BUCKETS.map(([k]) => `<td class="num"><button type="button" class="smap-link" data-smap-b="${k}">${fmt(T[k])}</button></td>`).join('')}<td class="num"><button type="button" class="smap-link" data-smap-b="all">${fmt(T.total)}</button></td>${F ? '<td></td>' : ''}</tr>`;
     const g = m.gv || {};
     const gvMissing = (data && data.gvOnly && Number.isFinite(data.gvOnly.total)) ? data.gvOnly.total : (g.notInStockData || 0);
     const tl = (m.topTl || []).slice(0, 6).map((t) => `<span class="chip">${esc(t.tl)} <b>${fmt(t.ff)}</b>${t.both ? ` <small class="dim">(${fmt(t.both)} GV+FF)</small>` : ''}</span>`).join('');
     const warn = data.errors ? `<p class="dim small">⚠️ Sheet read adhura (${esc(Object.keys(data.errors).join(', '))}) — numbers may be old / incomplete.</p>` : '';
     return `<section class="card smap"><div class="card-head"><div><h3>🗺️ Stock mapping · FF vs GV vs Office</h3><span class="dim small">Every StockDataa tag was matched with GV Tag Assignment by Tag ID / Barcode · GV "not assigned" is not counted</span></div><div class="card-right"><button class="btn small" data-smap-refresh title="Reload the index">↻ Refresh</button></div></div>
       <div class="card-body">${warn}<div class="smap-tiles">${tiles}</div><div class="smap-bar" aria-hidden="true">${bar}</div>
-      <div class="table-wrap"><table class="tbl compact smap-tbl"><thead><tr><th>Class</th><th>Tag type</th>${SMAP_BUCKETS.map(([, l, , cls]) => `<th class="num ${cls}-h">${l}</th>`).join('')}<th class="num">Grand total</th></tr></thead><tbody>${rows}${foot}</tbody></table></div>
+      <div class="table-wrap"><table class="tbl compact smap-tbl"><thead><tr><th>Class</th><th>Tag type</th>${SMAP_BUCKETS.map(([, l, , cls]) => `<th class="num ${cls}-h">${l}</th>`).join('')}<th class="num">Grand total</th>${F ? '<th>Office stock lasts</th>' : ''}</tr></thead><tbody>${rows}${foot}</tbody></table></div>
       <div class="smap-notes"><span>🟩 GV Tag Assignment: <b>${fmt(g.assigned || 0)}</b> in-stock assigned · <b>${fmt(g.notAssigned || 0)}</b> not assigned${g.outStatus ? ` · <b>${fmt(g.outStatus)}</b> issued/out` : ''} (not counted)</span>${gvMissing ? `<span>🔎 GV in-stock but barcode not in FF StockDataa: <button type="button" class="smap-link" data-smap-b="gvonly"><b>${fmt(gvMissing)}</b></button></span>` : ''}<span class="dim">Office = in StockDataa but neither in an FF agent ID nor in GV</span></div>
       ${tl ? `<div class="chip-row smap-tls"><span class="dim small">Top FF TLs (mapped):</span> ${tl}</div>` : ''}</div></section>`;
   }
   /** Office stock limit se niche wali classes (Settings → Stock mapping warning). */
   // v3.125.1002 — built-in limits: an empty or lost setting never switches the warning off. 0 = no alert for that class.
   const OFFICE_LIMITS = { VC4: 10000, VC5: 1000, VC6: 1000, VC7: 1000, VC12: 1000, VC16: 1000 };
+  const officeFc = (data, cls) => { const f = data && data.forecast; return (f && (f.rows || []).find((x) => x.cls === cls)) || null; };
+  const fcDay = (k) => (k ? U.labelDate(U.fromDateKey(k)) : '');
+  const fcTip = (f, F) => (f && f.days !== null ? `About ${U.fmt(Math.round(f.perDay))} a day leave the office (last ${F.days} days: ${U.fmt(f.sent30)}, last 10 days: ${U.fmt(f.sent10)}). New stock needs ${F.lead} days.${f.qty ? ` Order about ${U.fmt(f.qty)}.` : ''}${F.partial ? ' One dispatch sheet did not load, so it may be less.' : ''}` : '');
   function stockMapWarnings(data) {
     const cfg = (FF.auth.settings && FF.auth.settings.stockMapAlert) || {}, set = cfg.limits || {};
     const m = data && data.map;
@@ -1381,18 +1391,21 @@ FF.pages = FF.pages || {};
     // a class with no stock row at all has 0 tags in the office
     [...new Set([...Object.keys(OFFICE_LIMITS), ...m.rows.map((r) => r.cls)])].forEach((cls) => {
       const v = set[cls], lim = v === '' || v == null || !Number.isFinite(Number(v)) ? OFFICE_LIMITS[cls] || 0 : Number(v), r = have.get(cls) || { office: 0, type: '' };
-      if (lim > 0 && r.office < lim) out.push({ cls, type: r.type, office: r.office, limit: lim });
+      const f = officeFc(data, cls);   // v3.125.1012 — also when it runs out before new stock can arrive, even above the limit
+      if ((lim > 0 && r.office < lim) || (lim > 0 && f && f.state === 'now')) out.push({ cls, type: r.type, office: r.office, limit: lim, f });
     });
     return out.sort((x, y) => Number(x.cls.replace(/\D/g, '')) - Number(y.cls.replace(/\D/g, '')));
   }
   // the last known numbers are shown at once, and stay when the stock index cannot be read
   const OFFICE_KEY = 'ff_office_stock';
-  const officeSave = (d) => { try { if (d && d.map && d.map.rows && d.map.rows.length) localStorage.setItem(OFFICE_KEY, JSON.stringify({ map: { rows: d.map.rows.map((r) => ({ cls: r.cls, type: r.type, office: r.office })) } })); } catch { /* private mode */ } };
+  const officeSave = (d) => { try { if (d && d.map && d.map.rows && d.map.rows.length) localStorage.setItem(OFFICE_KEY, JSON.stringify({ map: { rows: d.map.rows.map((r) => ({ cls: r.cls, type: r.type, office: r.office })) }, forecast: d.forecast || (officeLast() || {}).forecast })); } catch { /* private mode */ } };
   const officeLast = () => { try { return JSON.parse(localStorage.getItem(OFFICE_KEY) || 'null'); } catch { return null; } };
-  function stockWarnHtml(list) {
+  function stockWarnHtml(list, F) {
     if (!list.length) return '';
-    const chips = list.map((w) => `<button type="button" class="smap-warn-chip" data-smap-b="office" data-smap-c="${esc(w.cls)}" title="Office stock ke tags dekho"><b>${esc(w.cls)}</b> ${esc(w.type || '')} · <b>${U.fmt(w.office)}</b> <small>/ limit ${U.fmt(w.limit)}</small></button>`).join('');
-    return `<section class="smap-warn" role="alert"><div class="smap-warn-head"><b>⚠️ Office stock is low</b><span class="dim small">${list.length} below the class limit · click = view / download tags</span>${FF.auth.can && FF.auth.can('settings') ? '<a class="btn small" href="#/settings">⚙ Limit</a>' : ''}</div><div class="smap-warn-chips">${chips}</div></section>`;
+    const now = list.filter((w) => w.f && w.f.state === 'now'), low = list.filter((w) => w.office < w.limit).length;
+    const lasts = (f) => (!f || f.days === null ? '' : ` · <em class="smap-left ${f.state}">${f.days < 1 ? (f.office ? 'last day' : 'finished') : `${U.fmt(f.days)} day${f.days > 1 ? 's' : ''} left`}</em>`);
+    const chips = list.map((w) => `<button type="button" class="smap-warn-chip" data-smap-b="office" data-smap-c="${esc(w.cls)}" title="${esc(fcTip(w.f, F) || 'Show the tags in the office')}"><b>${esc(w.cls)}</b> ${esc(w.type || '')} · <b>${U.fmt(w.office)}</b> <small>/ limit ${U.fmt(w.limit)}</small>${lasts(w.f)}</button>`).join('');
+    return `<section class="smap-warn" role="alert"><div class="smap-warn-head"><b>⚠️ ${now.length ? 'Office stock is running out' : 'Office stock is low'}</b><span class="dim small">${low} below the class limit · click = view / download tags</span>${FF.auth.can && FF.auth.can('settings') ? '<a class="btn small" href="#/settings">⚙ Limit</a>' : ''}</div><div class="smap-warn-chips">${chips}</div>${now.length ? `<p class="smap-order">🛒 <b>Order from the bank now:</b> ${now.map((w) => `${esc(w.cls === 'VC4' ? 'VC4/VC20' : w.cls)}${w.f.qty ? ` about <b>${U.fmt(w.f.qty)}</b>` : ''}`).join(' · ')} <small>at the present pace, enough for about a month</small></p>` : ''}</section>`;
   }
   const SMAP_LABEL = { gvonly: '🔎 GV tags · not in FF stock', ff: '🟦 First Forward', gv: '🟩 GV Partner', both: '🔷 GV + FF', office: '🟧 Office stock', all: '📦 All stock' };
   async function openStockMapDrawer(bucket, cls) {
@@ -1714,7 +1727,7 @@ FF.pages = FF.pages || {};
         if (!el.isConnected) return;
         el.innerHTML = stockMapHtml(data);
         const warnEl = document.getElementById('home-stock-warn');
-        if (warnEl && data && data.map && data.map.rows && data.map.rows.length) { officeSave(data); warnEl.innerHTML = stockWarnHtml(stockMapWarnings(data)); }
+        if (warnEl && data && data.map && data.map.rows && data.map.rows.length) { officeSave(data); warnEl.innerHTML = stockWarnHtml(stockMapWarnings(data), data.forecast); }
         paintGvOnlyChip(document.getElementById('hm-gvonly'), data);
       } catch (err) {
         if (el.isConnected) el.innerHTML = `<section class="card smap"><div class="card-body">${U.errorBox ? U.errorBox(err) : esc(err.message || err)}<button class="btn small" data-smap-refresh>↻ Retry</button></div></section>`;
@@ -1722,7 +1735,7 @@ FF.pages = FF.pages || {};
     };
     el.addEventListener('click', (e) => { if (e.target.closest('[data-smap-refresh]')) { load(true); return; } const t = e.target.closest('[data-smap-b]'); if (t) openStockMapDrawer(t.dataset.smapB, t.dataset.smapC || ''); });
     const warnHost = document.getElementById('home-stock-warn');
-    if (warnHost && !warnHost.innerHTML) warnHost.innerHTML = stockWarnHtml(stockMapWarnings(officeLast()));
+    if (warnHost && !warnHost.innerHTML) warnHost.innerHTML = stockWarnHtml(stockMapWarnings(officeLast()), (officeLast() || {}).forecast);
     if (warnHost) warnHost.addEventListener('click', (e) => { const t = e.target.closest('[data-smap-b]'); if (t) openStockMapDrawer(t.dataset.smapB, t.dataset.smapC || ''); });
     load(false);
   }

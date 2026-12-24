@@ -2970,6 +2970,13 @@
   function homeRender() {
     const box = home.box;
     if (!box || !box.isConnected) { home.box = null; clearInterval(home.iv); return; }
+    // v3.125.1012 — this card is far down on Home: it is worked out when somebody scrolls near it, not while Home is opening and not every minute
+    if (window.IntersectionObserver && !home.near && !home.first) {
+      home.wait = true;
+      if (!home.io || home.ioBox !== box) { if (home.io) home.io.disconnect(); home.ioBox = box; home.io = new IntersectionObserver((es) => { home.near = es[es.length - 1].isIntersecting; clearTimeout(home.nearT); if (home.near && home.wait) home.nearT = setTimeout(() => { if (!home.near) return; home.wait = false; if (window.requestIdleCallback) requestIdleCallback(() => homeRender(), { timeout: 1500 }); else homeRender(); }, Date.now() - home.at0 < 6000 ? 2500 : 60); }, { rootMargin: '700px 0px' }); home.io.observe(box); }
+      return;
+    }
+    home.first = false; home.wait = false;
     const all = homeItems();
     const c = cfg.homeCat || 'all', L = all.filter((x) => c === 'all' || x.cat === c);
     const cnt = (k) => (k === 'all' ? all.length : all.filter((x) => x.cat === k).length);
@@ -3009,12 +3016,14 @@
   }
   async function mountHome(box) {
     if (!box || !allowed()) return;
-    home.box = box;
+    home.box = box; if (home.ioBox !== box) { home.near = false; home.at0 = Date.now(); }   // while Home is filling up the page is short and everything looks near
     // v3.125.503 — pehle page paint ho (Home turant khule), phir robot updates ban kar aaye (pehle ~200 ms screen jam karta tha).
     if (!box.firstChild) box.innerHTML = '<section class="card rf-wrap"><div class="rf-head"><b>🤖 Robot updates</b><span class="dim small">loading…</span></div></section>';
     await new Promise((res) => setTimeout(res, 120));
     homeRender();
     await refreshSrv().catch(() => {}); homeRender();
+    // v3.125.1013 — once by itself when Home has been open for a few seconds, so it is ready before somebody scrolls there
+    clearTimeout(home.firstT); home.firstT = setTimeout(() => { const go = () => { if (home.box !== box || box.querySelector('.rf-list')) return; home.first = true; homeRender(); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else go(); }, 5000);
     clearInterval(home.iv);
     home.iv = setInterval(async () => { if (!home.box || !home.box.isConnected) { clearInterval(home.iv); home.box = null; return; } if (document.hidden) return; await refreshSrv().catch(() => {}); homeRender(); }, 60e3);
   }

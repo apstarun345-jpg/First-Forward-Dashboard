@@ -118,8 +118,7 @@ window.FF = window.FF || {};
     { id: 'complaints', icon: '📨', label: 'Agents Complaints Summary', desc: 'Bank POS-complaint mails (Gmail) → case · VRN · tag · agent · TL · status (Pending / Solved by you / Bank) · date filters', perm: 'complaints', group: 'Management' },
     { id: 'tagInHand', icon: '🏷️', label: 'Tag In Hand', desc: 'Bank mail attachment (Tag In Hand Dated…) → month-wise table · FF/GV · TL · remark · bulk mail', perm: 'tagInHand', group: 'Management' },
     { id: 'newIds', icon: '🆕', label: 'New IDs', desc: 'In EIR but not in Agent master (Sheet4) — name, ID, assistant, month-wise issuance', perm: 'newIds', group: 'Management' },
-    { id: 'barcodeChecker', icon: '🔢', label: 'Barcode Checker', desc: 'Barcode range / multiple barcodes → issued · in which agent\'s stock · missing', perm: 'barcodeChecker', group: 'Management' },
-    { id: 'bulkTagStatus', icon: '🔍', label: 'Bulk Tag Status', desc: 'Bulk VRN / Tag ID / Barcode → GV issued, FF issued ya stock status', perm: 'bulkTagStatus', group: 'Management' },
+    { id: 'tagTracker', icon: '🧭', label: 'Tag Tracker', desc: 'Barcode · tag ID · vehicle number, one or thousands · first to last · where is it now · full movement · Excel', perm: 'barcodeChecker', group: 'Management' },
     { id: 'dashboard', icon: '📊', label: 'Dashboard', desc: 'FF + GV · KPIs & charts', perm: 'dashboard', group: 'Reports', twin: 'gvDashboard' },
     { id: 'trend', icon: '📈', label: 'Trend', desc: 'FF + GV · daily · monthly · last vs current', perm: 'trend', group: 'Reports', twin: 'gvTrend' },
     { id: 'performance', icon: '🏆', label: 'Performance', desc: 'FF + GV · agents & TLs', perm: 'performance', group: 'Reports', twin: 'gvPerformance' },
@@ -132,6 +131,7 @@ window.FF = window.FF || {};
     { id: 'gvApiReport', icon: '🛰️', label: 'GV API Report', desc: 'Direct API · date range · agent/TL filter · VRN/tag multi-search · commission class-wise', perm: 'gvApiReport', group: 'GV Partner', adminOnly: true },
     { id: 'fastagMapping', icon: '🔗', label: 'FASTag Mapping', desc: 'StockDataa lookup · barcode range / tag ID / agent mapping · CSV', perm: 'fastagMapping', group: 'GV Partner', adminOnly: true },
     { id: 'dataQuality', icon: '🕵️', label: 'Anomaly Detective', desc: 'Issuance drops · zero-activity agents · duplicate IDs · data mismatches', perm: 'dataQuality', group: 'Cross Channel' },
+    { id: 'timeMachine', icon: '🕰️', label: 'Time Machine', desc: 'Stock of any saved day · what changed · morning report · backup · live site watch (Mac)', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'dispatchPlan', icon: '🚚', label: 'Dispatch Planner', desc: 'Auto box plan · printable pick-list · WhatsApp', perm: 'dispatchPlan', group: 'Cross Channel' },
     { id: 'multiCustomer', icon: '👥', label: 'Multiple Customer ID', desc: 'EIR customer IDs with 2+ tags — month-wise count, issuing agent (from GV Master too), channel', perm: 'multiCustomer', group: 'Cross Channel' },
     { id: 'directAgents', icon: '🧍', label: 'Direct Agents & TLs', desc: 'FF: TL Name APS · GV: TL ID + Name blank — ek hi rule poore site par', perm: 'directAgents', group: 'Cross Channel' },
@@ -337,7 +337,6 @@ window.FF = window.FF || {};
     addressBook: { desc: 'Agent address · mobile · pincode · TL · upload' },
     aiAnalyst: { desc: 'GV + FF review · what grew · who is down · what to do' },
     masterSearch: { desc: 'GV + FF · name / ID / mobile → full profile' },
-    bulkTagStatus: { desc: 'Bulk VRN / Tag ID / Barcode → GV issued, FF issued or stock' },
     directAgents: { desc: 'Agents without a TL · FF + GV' },
     newAgents: { desc: 'New agents · TL changes · FF + GV' }
   };
@@ -501,7 +500,7 @@ window.FF = window.FF || {};
   // par chup-chaap Home par bhej deta tha, aur uske baad wahi link dobara click karne par hash
   // same hone se kuch hota hi nahi tha ("panel ke option khulte hi nahi"). Ab PAGES registry
   // (app.js ka pageDef) bhi valid maana jaata hai — module aage se load ho jayega (lazy.ensure).
-  const PAGE_ALIAS = { gvPartner: 'gvDashboard', gvd: 'gvDashboard', 'gv-ff': 'tagIssued' };
+  const PAGE_ALIAS = { barcodeChecker: 'tagTracker', bulkTagStatus: 'tagTracker', gvPartner: 'gvDashboard', gvd: 'gvDashboard', 'gv-ff': 'tagIssued' };
   function pageKnown(id) {
     if (!id) return false;
     if (id === 'sheet' || id === 'settings') return true;
@@ -592,8 +591,7 @@ window.FF = window.FF || {};
     complaints: '<path d="M4 5h16v11H8l-4 4z"/><path d="M12 8v3M12 13.5v.5"/>',
     tagInHand: '<path d="M7 11V6a2 2 0 0 1 4 0v5"/><path d="M11 10V5a2 2 0 0 1 4 0v6"/><path d="M15 11V8a2 2 0 0 1 4 0v6a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-3-5a2 2 0 0 1 3-2l1 1"/>',
     newIds: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
-    barcodeChecker: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12"/>',
-    bulkTagStatus: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>',
+    tagTracker: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
     dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     performance: '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
@@ -611,6 +609,7 @@ window.FF = window.FF || {};
     chassisClosure: '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     tollDebit: '<path d="M6 21 9 3M18 21 15 3"/><path d="M12 5v2M12 11v2M12 17v2"/>',
     agentsOverview: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+    timeMachine: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>',
     invRecon: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 15l2.5 2.5L16 12"/>',
     ffAgentSummary: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
     fastagChampions: '<path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z"/>',
@@ -1355,8 +1354,7 @@ window.FF = window.FF || {};
     newIds: 'Agents in EIR but missing from the Agent master sheet',
     complaints: 'Bank POS-complaint mails — status, agent, TL and date filters',
     tagInHand: 'Tag In Hand mail attachments — month-wise FF/GV table, TL mail, remark and bulk mail',
-    barcodeChecker: 'Check a barcode range or list — issued, in stock or missing',
-    bulkTagStatus: 'Check many VRNs, Tag IDs or barcodes at once',
+    tagTracker: 'Where is a tag now, and its full movement: barcodes, tag IDs, vehicles',
     rangeReport: 'FF + GV report for any date range',
     teamMap: 'Where the team is and how far from the office',
     fastagMapping: 'Map barcodes and tag IDs to agents',
@@ -1368,6 +1366,7 @@ window.FF = window.FF || {};
     directAgents: 'Agents without a TL, for FF and GV',
     agentsOverview: 'Agents with stock — direct vs TL-managed, active vs inactive',
     invRecon: 'Tag age by agent and TL — download Excel or ZIP, compare with an old report',
+    timeMachine: 'Stock of any saved day, changes, morning report, backup and live site watch (on the Mac)',
     chassisClosure: 'Chassis tags force-closed by the bank — closures and negative balance by agent, day and class',
     tollDebit: 'Daily toll debit — date-wise and class-wise (TVC), count and amount',
     newAgents: 'New agents and TL changes',
