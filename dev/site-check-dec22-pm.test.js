@@ -61,5 +61,5 @@ test('front door answers the app manifest and icons from its copy when the main 
 test('Mac copy: no boot read cap and no wait for the saved answers', () => {
   const s = src('server.js');
   assert.match(s, /SITE_COPY \? Infinity : gvizBootLimitFor\(process\.uptime\(\)\)/);
-  assert.match(s, /if \(SITE_COPY \|\| !gvizSnapExpected/);
+  assert.match(s, /if \(SITE_COPY \|\| process\.env\.GVIZ_SNAP_WAIT === '0' \|\| !gvizSnapExpected/);
 });

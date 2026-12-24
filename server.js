@@ -7683,7 +7683,7 @@ async function gvizSnapSave() {
 // up to 15 s for them instead of going straight to Google (the post-deploy rush of ~25 Google reads at once).
 let gvizSnapDone = null, gvizSnapDoneResolve = null, gvizSnapExpected = false;   // expected: the boot restore is scheduled
 function gvizSnapPending() {
-  if (SITE_COPY || !gvizSnapExpected || gvizSnap.loadedAt || process.uptime() > 120) return null;   // the Mac copy has the memory: no wait
+  if (SITE_COPY || process.env.GVIZ_SNAP_WAIT === '0' || !gvizSnapExpected || gvizSnap.loadedAt || process.uptime() > 120) return null;   // GVIZ_SNAP_WAIT=0 turns it off   // the Mac copy has the memory: no wait
   if (!gvizSnapDone) gvizSnapDone = new Promise((r) => { gvizSnapDoneResolve = r; });
   return gvizSnapDone;
 }
