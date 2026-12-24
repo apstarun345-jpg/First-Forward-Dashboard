@@ -7,12 +7,19 @@ export const fcClass = (c) => { const k = normCls(c); return k === 'VC20' ? 'VC4
 export const FC = { days: 30, recent: 10, lead: 7, cover: 30 };
 
 /** byCh: { ff, gv } Map key → { dates: Map day → { cls: { class: tags } } } (one agent can stand under two keys) → Map class → { d30, d10, daysSent } without today */
-export function officeSent(byCh, today) {
+/* clsOf(range, ch) → class: Google leaves out the class of the First Forward sheet (its column holds numbers and words), so it comes from the
+   barcodes of the parcel; what is left without one is shared like the known part of that day. */
+function classesOf(day, ch, clsOf) {
+  const out = {}; let blank = 0; for (const [c, n] of Object.entries(day.cls || {})) { const k = fcClass(c), q = Number(n) || 0; if (q <= 0 || q > 20000) continue; if (/^VC\d+$/.test(k)) out[k] = (out[k] || 0) + q; else blank += q; }
+  if (!blank || !clsOf) return out;
+  const got = {}; let sum = 0; for (const r of day.ranges || []) { if (/^VC\d+$/.test(fcClass(r.cls))) continue; const k = fcClass(clsOf(r, ch) || ''), q = Number(r.qty) || 0; if (/^VC\d+$/.test(k) && q > 0) { got[k] = (got[k] || 0) + q; sum += q; } }
+  for (const [k, q] of Object.entries(got)) out[k] = (out[k] || 0) + Math.round(q * blank / sum); return out;
+}
+export function officeSent(byCh, today, clsOf) {
   const from = addDay(today, -FC.days), near = addDay(today, -FC.recent), out = new Map();
   for (const ch of ['ff', 'gv']) for (const rec of new Set(((byCh || {})[ch] || new Map()).values())) for (const [d, day] of rec.dates) {
     if (!DAY.test(d) || d < from || d >= today) continue;
-    for (const [c, n] of Object.entries(day.cls || {})) {
-      const k = fcClass(c), q = Number(n) || 0; if (!/^VC\d+$/.test(k) || q <= 0) continue;
+    for (const [k, q] of Object.entries(classesOf(day, ch, clsOf))) {
       let o = out.get(k); if (!o) out.set(k, o = { d30: 0, d10: 0, on: new Set() }); o.d30 += q; if (d >= near) o.d10 += q; o.on.add(d);
     }
   }
