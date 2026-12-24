@@ -17,6 +17,10 @@
 .tt-lab label { margin: 0; }
 .tt .tt-x { flex: none; min-height: 32px; padding: 4px 12px; border: 1px solid #f0a8a8; border-radius: 999px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .tt .tt-x:hover, .tt .tt-x:focus-visible { background: #fee2e2; }
+.tt-go .tt-npb { background: #cff2f8 !important; border-color: #7cc7d6 !important; color: #164e63 !important; }
+.tt .tt-np { min-height: 32px; padding: 3px 10px; border: 1px solid #7cc7d6; border-radius: 999px; background: #ecfafd; color: #155e75; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.tt .tt-np:has(.tt-pill) { padding: 0; border: 0; background: none; }
+.tt .tt-np:hover, .tt .tt-np:focus-visible { text-decoration: underline; }
 .tt-go .tt-clr { background: #fee2e2 !important; border-color: #f0a8a8 !important; color: #991b1b !important; }
 .tt [data-tt-clear][hidden] { display: none !important; }
 .tt-in .input { width: 100%; box-sizing: border-box; font-size: 15px; font-variant-numeric: tabular-nums; background: #fff; color: #0f172a; border-color: #b6c3d9; }

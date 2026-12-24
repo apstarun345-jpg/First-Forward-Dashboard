@@ -55,3 +55,7 @@ test('toll trips never hold up the list', () => {
 test('clear: one button for everything, one for each box', () => {
   const c = read('tagTracker.js'); for (const k of ['all', 'text', 'ends']) assert.ok(c.includes(`data-tt-clear="${k}"`), k); assert.match(c, /v\.seq\+\+; Object\.assign\(v, \{ rows: \[\]/);
 });
+
+test('NPCI can be asked from the page, also for a vehicle without a tag of ours', () => {
+  const c = read('tagTracker.js'); assert.match(c, /data-tt-np=""/); assert.match(c, /r\.kind === 'vrn'\) && !r\.npci/); assert.match(c, /np: viewNp/); assert.doesNotMatch(c, /violet|purple|pink/i);
+});
