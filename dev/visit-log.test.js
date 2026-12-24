@@ -13,7 +13,7 @@ test('a restart goes on with the same visit; the two sites tell each other once'
 });
 test('wiring: admin only, server-only module, kept over a restart', () => {
   const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8'), f = fs.readFileSync(new URL('../siteVisits.js', import.meta.url), 'utf8');
-  assert.match(s, /'\/api\/presence\/visits' && method === 'GET'\) \{\s+if \(!user \|\| user\.role !== 'admin'\)/); assert.match(s, /'visit-log\.js', 'site-copy\.js'/); assert.match(s, /visits: Array\.isArray\(storedNotify\.visits\)/);
+  assert.match(s, /'\/api\/presence\/visits' && method === 'GET'\) \{\s+if \(!user \|\| user\.role !== 'admin'\)/); assert.match(s, /'visit-log\.js', 'req-inbox\.js'/); assert.match(s, /visits: Array\.isArray\(storedNotify\.visits\)/);
   const FF = { util: { esc: String } }; new Function('window', f)({ FF }); assert.equal(FF.siteVisits.total([{ in: 0, out: 10 }, { in: 5, out: 20 }, { in: 30, out: 31 }]), 21); assert.equal(FF.siteVisits.dur(75 * M), '1 h 15 min');
 });
 
