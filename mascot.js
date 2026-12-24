@@ -621,15 +621,10 @@
         say: `मुबारक हो ${nm(r.name)}! इस महीने ${fmt(r.t)} टैग्स पूरे हो गए, अभी ${fmt(r.tot)} पर हैं।`, q: '' };
     },
     function siteActivity() { // 👀 aaj site par kaun kitna active
-      const ppl = (presCache.people || []).filter((p) => p.lastSeen && new Date(p.lastSeen + 5.5 * 3600e3).toISOString().slice(0, 10) === istToday());
-      if (!ppl.length) return null;
-      const rows = ppl.slice(0, 5).map((p) => {
-        const mn = Math.round((Date.now() - p.lastSeen) / 60e3);
-        const last = p.lastEvent && p.lastEvent.label ? ` · ${String(p.lastEvent.label).slice(0, 40)}` : '';
-        return { name: p.name || p.username, sub: `${String(p.title || p.page || '').replace(/^#\/?/, '').slice(0, 30)}${last}`, val: p.active ? '🟢 now' : mn < 60 ? `${mn}m` : `${Math.floor(mn / 60)}h`, tone: 'chip' };
-      });
-      return { key: `act:${ppl.map((p) => p.username).join(',')}`, mood: 'curious', icon: '👀', title: 'Who visited the site today', head: `${ppl.length} people on the site today · ${ppl.filter((p) => p.active).length} online now`, view: 'list', rows,
-        say: `आज ${ppl.length} लोग साइट पर आए। ${ppl.filter((p) => p.active).length ? `अभी ${ppl.filter((p) => p.active).map((p) => nm(p.name || p.username)).slice(0, 3).join(', ')} ऑनलाइन हैं।` : ''}`, q: '#/settings?tab=users' };
+      const L = visitDay(presCache.visits || []).sort((a, b) => b.on - a.on || b.out - a.out); if (!L.length) return null; const on = L.filter((x) => x.on);
+      const rows = L.slice(0, 5).map((x) => ({ name: x.n, sub: `${clock(x.runs[0].in)} to ${x.on ? 'now' : clock(x.out)}${x.runs.length > 1 ? ` · ${x.runs.length} visits` : ''}`, val: `${x.on ? '🟢 ' : ''}${stay(x.ms)}`, tone: 'chip' }));
+      return { key: `act:${L.map((x) => x.u).join(',')}`, mood: 'curious', icon: '👀', title: 'Who visited the site today', head: `${L.length} ${L.length === 1 ? 'person' : 'people'} on the site today · ${on.length} online now`, view: 'list', rows,
+        say: `आज ${L.length} लोग साइट पर आए। ${on.length ? `अभी ${on.map((x) => nm(x.n)).slice(0, 3).join(', ')} ऑनलाइन हैं।` : ''}`, q: '#/settings?tab=visits' };
     },
     function dataLate() { // ⏰ subah sheet update nahi hui
       if (!verCache || !Array.isArray(verCache.sheets) || istHour() < 11) return null;
@@ -1171,7 +1166,7 @@
     return `<div class="mc-bh"><span class="mc-ic">${it.icon}</span><b>${esc(it.title)}</b></div>
       <div class="mc-bb">${rowsHtml(it)}${it.foot ? `<div class="mc-foot">${esc(it.foot)}</div>` : ''}${actsHtml(it)}</div>
       <div class="mc-ctl">
-        <span class="mc-go">${it.q ? 'Tap → poori list' : ''}</span>
+        <span class="mc-go">${it.q ? 'Tap → full list' : ''}</span>
         <button type="button" data-mc="sound" title="Bol kar sunao (on/off)">${cfg.sound ? '🔊' : '🔇'}</button>
         <button type="button" data-mc="next" title="Agla update">⏭</button>
         <button type="button" data-mc="menu" title="Robot settings">⚙</button>
@@ -1929,6 +1924,22 @@
   }
   // v3.125.940 — robot switched off from the corner menu → no polling at all (saves network + CPU)
   function botOff() { const h = document.documentElement.classList; return h.contains('sr-on') && !h.contains('sr-robot'); }
+  // 🕒 v3.125.1020 — came / left with the times (server: visit-log.js, both sites)
+  const stay = (ms) => { const m = Math.round(ms / 60e3); return m < 1 ? '<1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  const clock = (t) => new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }).toUpperCase();
+  function visitDay(visits) { // user → { n, on, in, out, ms, earlier } — visits at both sites at one moment count once
+    const by = new Map(); visits.slice().sort((a, b) => a.in - b.in).forEach((x) => { const o = by.get(x.u) || by.set(x.u, { u: x.u, n: x.n || x.u, runs: [] }).get(x.u), l = o.runs[o.runs.length - 1]; if (l && x.in <= l.out) { l.out = Math.max(l.out, x.out); l.on = l.on || x.on; } else o.runs.push({ in: x.in, out: x.out, on: !!x.on }); });
+    return [...by.values()].map((o) => { const l = o.runs[o.runs.length - 1]; return { ...o, on: l.on, in: l.in, out: l.out, ms: o.runs.reduce((n, x) => n + x.out - x.in, 0) }; });
+  }
+  function visitCards(visits) {
+    const all = visitDay(visits), on = all.filter((x) => x.on).sort((a, b) => b.in - a.in), gone = all.filter((x) => !x.on).sort((a, b) => b.out - a.out), sig = on.map((x) => x.u).sort().join('|'); if (sig === (cfg.visitSig || '')) return;
+    const prev = new Set(String(cfg.visitSig || '').split('|').filter(Boolean)), came = on.filter((x) => !prev.has(x.u)), left = gone.filter((x) => prev.has(x.u) && Date.now() - x.out < 20 * 60e3); cfg.visitSig = sig;
+    const range = (x) => `${clock(x.in)} to ${clock(x.out)}`, before = (x) => { const e = x.runs[x.runs.length - 2]; return e ? ` · earlier ${range(e)}` : ''; };
+    const onRow = (x) => ({ name: x.n, sub: `Came ${clock(x.in)}${before(x)}`, val: `🟢 ${stay(Date.now() - x.in)}`, tone: 'chip' }), goneRow = (x) => ({ name: x.n, sub: `${range(x)}${x.runs.length > 1 ? ` · ${x.runs.length} visits today` : ''}`, val: stay(x.out - x.in), tone: 'chip' });
+    const names = (L) => `${L.slice(0, 2).map((x) => x.n).join(', ')}${L.length > 2 ? ` +${L.length - 2}` : ''}`, foot = `Online now: ${on.length} · today: ${all.length} ${all.length === 1 ? 'person' : 'people'}`, common = { view: 'list', foot, q: '#/settings?tab=visits', fast: true };
+    if (left.length) enqueue({ ...common, id: `pl:${sig}:${Date.now()}`, key: `left:${left.map((x) => x.u + x.out).join('|')}`, mood: 'info', icon: '👋', title: 'Who left the site', head: `${names(left)} left at ${clock(left[0].out)}`, rows: [...left.map(goneRow), ...on.map(onRow)].slice(0, 5), say: `${left.slice(0, 3).map((x) => nm(x.n)).join(', ')} साइट से चले गए।` });
+    if (came.length) enqueue({ ...common, id: `p:${sig}:${Date.now()}`, key: `online:${came.map((x) => x.u + x.in).join('|')}`, mood: 'happy', icon: '👀', title: 'Who came to the site', head: `${names(came)} came at ${clock(came[0].in)}`, rows: [...came.map(onRow), ...on.filter((x) => !came.includes(x)).map(onRow), ...gone.map(goneRow)].slice(0, 5), say: `${came.slice(0, 3).map((x) => nm(x.n)).join(', ')} अभी साइट पर आए हैं।` });
+  }
   async function pollFeeds() {
     if (!allowed() || !cfg.on || document.hidden || convo || botOff()) return;
     const cutoff = Date.now() - 30 * 60e3; // pehli baar: sirf pichle 30 min ka
@@ -1953,24 +1964,8 @@
     } catch { /* admin nahi */ }
     // 👀 online log (sirf jab list badle)
     try {
-      const r = await api('/api/presence'); presCache = { at: Date.now(), people: (r && r.people) || [] };
-      const on = (r && r.people || []).filter((x) => x.active).map((x) => x.name || x.username).filter(Boolean);
-      const me = FF.auth && FF.auth.user ? (FF.auth.user.name || FF.auth.user.username) : '';
-      const others = on.filter((n) => n !== me);
-      const sig = others.slice().sort().join('|');
-      if (sig !== (cfg.onlineSig || '')) {
-        const prev = new Set(String(cfg.onlineSig || '').split('|').filter(Boolean));
-        const joined = others.filter((n) => !prev.has(n));
-        cfg.onlineSig = sig;
-        if (joined.length) {
-          enqueue({
-            id: `p:${sig}:${Date.now()}`, key: `online:${sig}`, mood: 'happy', icon: '👀', title: 'Who came to the site', view: 'list',
-            head: `${joined.slice(0, 2).join(', ')}${joined.length > 2 ? ` +${joined.length - 2}` : ''} came online`,
-            rows: others.slice(0, 5).map((n) => ({ name: n, sub: joined.includes(n) ? 'just arrived' : 'already online', val: '🟢', tone: 'chip' })),
-            foot: `Total online: ${others.length}`, say: `${joined.slice(0, 3).map(nm).join(', ')} अभी साइट पर आए हैं।`, q: '#/settings?tab=users', fast: true
-          });
-        }
-      }
+      const r = await api('/api/presence'); presCache = { at: Date.now(), people: (r && r.people) || [], visits: (r && r.visits) || [] };
+      visitCards((r && r.visits) || []);
     } catch { /* admin only */ }
     // 🆕 site version
     try {

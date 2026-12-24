@@ -60,6 +60,7 @@ import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './compl
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
+import { createVisitLog } from './visit-log.js';
 import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -214,7 +215,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -1042,6 +1043,10 @@ function pageLinkFor(option, query) {
 }
 // Ephemeral in-memory presence: page + viewport-relative pointer only (never GPS or screen contents).
 const livePresence = new Map();
+// 🕒 v3.125.1020 — from when to when each user was on the site (visit-log.js). Kept with the notify data; the Mac copy and the live site tell each other.
+let visitLogMade = null, visitSavedAt = 0;
+const visitLog = () => (visitLogMade ||= createVisitLog(SITE_COPY ? 'mac' : 'live', db.notify && db.notify.visits));
+function visitSave(now) { if (!storageOpen.notify.ready || (!now && Date.now() - visitSavedAt < 10 * 60e3)) return; visitSavedAt = Date.now(); db.notify.visits = visitLog().dump(); persist('notify').catch(() => {}); }
 // Optional, explicitly consented sessions for the public employee Tag Request link.
 // Tokens stay server-side; public GET responses never include them. Sessions are ephemeral by design.
 const publicLiveSessions = new Map();
@@ -12154,9 +12159,15 @@ async function handleApi(req, res, url) {
     const now = Date.now();
     const lastSeen = body.engaged === true ? now : (previous.lastSeen || now);
     livePresence.set(user.username, { username: user.username, name: user.name || user.username, mobile: user.mobile || '', page, title: cleanText(body.title, 80) || previous.title || '', overlay: body.overlay !== undefined ? cleanText(body.overlay, 120) : (previous.overlay || ''), visible: body.visible !== false, sharing: body.sharing === true, focus: body.focus !== false, awaySince: Math.max(0, Math.min(Date.now(), Number(body.awaySince) || 0)), idleState: ['active', 'idle'].includes(body.idleState) ? body.idleState : '', screenState: ['locked', 'unlocked'].includes(body.screenState) ? body.screenState : '', pointer, viewport, scroll, events: events.slice(-60), lastSeen, updatedAt: now });
+    if (storageOpen.notify.ready) visitSave(visitLog().touch(user.username, user.name || user.username, page.split('?')[0], now));
     if (freshEv.length) liveEventNotify(`u:${user.username}`, user.name || user.username, freshEv, { username: user.username, page });
     for (const [key, entry] of livePresence) if (Date.now() - entry.lastSeen > 7 * 86400e3) livePresence.delete(key);
     return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/presence/visits' && method === 'GET') {
+    if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
+    const days = Math.max(1, Math.min(30, Number(url.searchParams.get('days')) || 1)), now = Date.now(), from = Date.parse(`${istTodayKey()}T00:00:00+05:30`) - (days - 1) * 864e5;
+    return sendJson(res, 200, { ok: true, now, from, rows: storageOpen.notify.ready ? visitLog().list(from, now) : [] }, { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/presence' && method === 'GET') {
     if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
@@ -12170,7 +12181,8 @@ async function handleApi(req, res, url) {
     const people = [...livePresence.values()].filter((entry) => now - entry.lastSeen < 7 * 86400e3)
       .sort((a,b) => b.lastSeen - a.lastSeen)
       .map(({ events, ...entry }) => ({ ...entry, lastEvent: events && events.length ? events[events.length - 1] : null, active: now - entry.lastSeen < 90e3, online: now - (entry.updatedAt || entry.lastSeen) < 45e3 }));
-    return sendJson(res, 200, { people, checkAt: new Date(now).toISOString() });
+    const visits = storageOpen.notify.ready ? visitLog().list(Date.parse(`${istTodayKey()}T00:00:00+05:30`), now) : [];   // today's visits: came, left
+    return sendJson(res, 200, { people, visits, checkAt: new Date(now).toISOString() });
   }
   // ---- activity + notifications ---------------------------------------------------------------
   if (p === '/api/notifications' && method === 'GET') {
@@ -13786,6 +13798,7 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/auth/logout' && method === 'POST') {
     const token = parseCookies(req).ff_sid;
+    if (user && storageOpen.notify.ready && visitLog().end(user.username)) visitSave(true);
     if (token) { delete db.sessions[sha(token)]; persist('sessions').catch(() => {}); } // ⚡ don't await persistence — client already moved on
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(req, '', 0) });
   }
@@ -16071,6 +16084,7 @@ async function handleApi(req, res, url) {
   if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
+    if (x.step === 'visits') { if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
@@ -16085,6 +16099,15 @@ async function handleApi(req, res, url) {
     for (const k of (Array.isArray(x.get) ? x.get : []).slice(0, 2000)) { const i = after.items.get(String(k)); if (!i) continue; size += JSON.stringify(i.v).length; if (size > 5e6 && Object.keys(values).length) break; values[k] = [i.v, i.h]; }
     return { v: 1, digest: after.digest, done, busy, values };
   }
+  /** 🕒 v3.125.1020 — visits of both sites, exchanged every two minutes (the same signed way as the rest). */
+  async function visitsWithLive() {
+    const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready) return; g.busy = true;
+    try {
+      const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther() }] }, { attempts: 1, timeoutMs: 45e3 });
+      const r = out && out.sync; if (r && Array.isArray(r.visits)) { g.sent = at; if (visitLog().merge(r.visits)) visitSave(); }
+    } catch { /* the next round tries again */ } finally { g.busy = false; }
+  }
+  if (SITE_COPY && !globalThis.__visitTimer) { globalThis.__visitTimer = setInterval(() => { visitsWithLive(); }, 2 * 60e3); globalThis.__visitTimer.unref?.(); setTimeout(() => { visitsWithLive(); }, 25e3).unref?.(); }
   async function syncWithLive() {
     const S = liveSync, store = sheetSyncStore();
     if (!SITE_COPY || S.busy || !store || Date.now() < S.next || !db.users.length) return;
@@ -23437,7 +23460,7 @@ async function start() {
   const storedNotify = stored.notify && typeof stored.notify === 'object' ? stored.notify : {};
   // `vapid` + `pushLog` bhi durable hain — inke bina har restart par nayi VAPID key banti thi aur
   // phone ke notification panel me push aana band ho jaata tha (subscriptions 403 par reject hoti thin).
-  db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [] };
+  db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [], visits: Array.isArray(storedNotify.visits) ? storedNotify.visits.slice(-3000) : [] };
   storageOpen.notify.open();
   if (stored.__autoRecoveredHistoryAt) {
     console.warn('🛟 AUTO_RECOVER_HISTORY applied:', stored.__autoRecoveredHistoryAt);
@@ -23693,7 +23716,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     globalThis.__stopping = true;   // a waiting copy gets its answer now, so the stop is not held up
     // Personal-link activity feed: write the pending tail before the process goes away (deploys).
     // v3.125.104 — notify sirf tab likho jab sach me kuch remaining ho (har deploy par likhne se naya instance beech ka adhura record padh leta tha)
-    try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
+    try { let dirty = !!notifyLazyTimer; if (plFlushTimer) { clearTimeout(plFlushTimer); plFlushTimer = null; db.notify.plLog = plActivityLog.slice(-500); dirty = true; } if (visitLogMade) { db.notify.visits = visitLogMade.dump(); if (visitLogMade.mine(visitSavedAt).length) dirty = true; } if (dirty) persist('notify', { force: true }).catch(() => {}); } catch { /* best effort */ }
     const drainP = (sheetsStore && sheetsStore.drain) ? sheetsStore.drain().catch(() => {}) : Promise.resolve();
     server.close(async () => {
       await Promise.allSettled([...writeQueue.values()]);
