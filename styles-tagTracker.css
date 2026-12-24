@@ -13,6 +13,12 @@
 .tt-a { background: #eaf4ff; }
 .tt-b { background: #fff6e0; }
 .tt-in label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #0f172a; }
+.tt-lab { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 32px; margin-bottom: 4px; }
+.tt-lab label { margin: 0; }
+.tt .tt-x { flex: none; min-height: 32px; padding: 4px 12px; border: 1px solid #f0a8a8; border-radius: 999px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.tt .tt-x:hover, .tt .tt-x:focus-visible { background: #fee2e2; }
+.tt-go .tt-clr { background: #fee2e2 !important; border-color: #f0a8a8 !important; color: #991b1b !important; }
+.tt [data-tt-clear][hidden] { display: none !important; }
 .tt-in .input { width: 100%; box-sizing: border-box; font-size: 15px; font-variant-numeric: tabular-nums; background: #fff; color: #0f172a; border-color: #b6c3d9; }
 .tt-in .input::placeholder { color: #64748b; opacity: 1; }
 .tt-a textarea { line-height: 1.6; resize: vertical; min-height: 128px; }
