@@ -59,3 +59,9 @@ test('clear: one button for everything, one for each box', () => {
 test('NPCI can be asked from the page, also for a vehicle without a tag of ours', () => {
   const c = read('tagTracker.js'); assert.match(c, /data-tt-np=""/); assert.match(c, /r\.kind === 'vrn'\) && !r\.npci/); assert.match(c, /np: viewNp/); assert.doesNotMatch(c, /violet|purple|pink/i);
 });
+
+test('bank names: known IDs named, an unknown one never guessed', () => {
+  const FF = {}; new Function('window', read('npci-banks.js'))({ FF });
+  assert.deepEqual(['608116', 607318, '607417', '606986', '608032', '607569', '607469'].map(FF.npciBank), ['IDFC FIRST Bank', 'HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Paytm Payments Bank', 'Axis Bank', 'Kotak Mahindra Bank']);
+  assert.equal(FF.npciBank('607949'), ''); assert.equal(FF.npciBank(null), ''); assert.match(read('lazy.js'), /tagTracker: \['npci-banks'/);
+});
