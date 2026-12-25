@@ -234,7 +234,7 @@ FF.pages = FF.pages || {};
     const other = mix.unmapped > 0
       ? `<span class="dp2-class-chip other" title="In rows ka sheet total class columns se zyada hai — remaining classes / unmapped"><small>Other</small><b>${fmt(mix.unmapped)}</b><em>unmapped stock</em></span>`
       : '';
-    return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other || '<span class="dim small">No stock with this filter.</span>'}</div></div>`;
+    return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other}${chips || other ? '' : '<span class="dim small">No stock with this filter.</span>'}</div></div>`;
   }
 
   /** Sab agents (FF EIR + GV REPORT operational fields) ek hi shape me. */
@@ -246,7 +246,7 @@ FF.pages = FF.pages || {};
       const direct = !!a.tlExcluded;
       const stockMix = stockMixOf(a, 'ff');
       out.push({
-        kind: 'agent', ch: 'ff', name: clean(a.name || a.agentId), id: clean(a.agentId || a.id),
+        kind: 'agent', ch: 'ff', name: clean(a.name || a.agentId), id: clean(a.agentId || a.id), ids: a.sameIds || null,
         tl: direct ? '' : clean(a.tlName), tlId: clean(a.tlId), direct,
         directLabel: direct ? FF.config.directLabel(a, 'ff') : '', priority: prioOf(a.agentPriority || a.priority),
         status: clean(a.agentStatus), mobile: clean(a.mobile),
@@ -259,7 +259,8 @@ FF.pages = FF.pages || {};
     if (gvOn()) {
       const gv = (FF.gv.get && FF.gv.get('report')) || [];
       const eir = gvEirRollups();
-      const findEir = (map, r) => map.get(gvEirKey(r)) || map.get(`name:${norm(r.agentName)}`) || null;
+      // v3.125.1032 — an agent with an ID gets only that ID's tags. The name fallback gave a namesake's tags to 2–4 agents at once.
+      const findEir = (map, r) => map.get(gvEirKey(r)) || null;
       gv.forEach((r) => {
         const direct = !!FF.config.isDirectAgent(r, 'gv');
         const stockMix = stockMixOf(r, 'gv');

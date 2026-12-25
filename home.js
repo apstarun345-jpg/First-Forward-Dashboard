@@ -1742,7 +1742,6 @@ FF.pages = FF.pages || {};
   const homeLayout = (() => {
     const SECTIONS = [
       ['home-todo', "✅ Today's work · Smart Notification Center"],
-      ['home-send', '🚚 Send tags today'],
       ['home-stats', '📈 Top stats (MTD · last day · expected · run-rate)'],
       ['home-month', '📅 Month KPI cards'],
       ['home-overview', '📊 Overview (charts · top agents)'],
@@ -1968,7 +1967,6 @@ FF.pages = FF.pages || {};
       <div id="home-target-alerts"></div>
       <div id="home-assign"></div>
       <div id="home-todo"></div>
-      <div id="home-send"></div>
       <!-- v3.125.928 — Target achievement, Management pulse and Issuance mix · date-wise removed from Home (asked by the admin) -->
       <div id="home-stock">${U.spinner('Stock (StockDataa + Tag Assignment)…')}</div>
       <div id="home-stock-map"></div>
@@ -2016,8 +2014,6 @@ FF.pages = FF.pages || {};
     } catch { /* optional */ } })();
     // 🤖 v3.125.149 — robot ke saare updates Home par (dropdown, rangeen) — sirf admin
     (async () => { try { const box = U.$('#home-robot-feed', root); if (!box || !(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return; if (!FF.mascot && FF.lazy && FF.lazy.inject) await FF.lazy.inject('mascot'); if (FF.mascot && FF.mascot.mountHome) FF.mascot.mountHome(box); } catch { /* optional */ } })();
-    // 🚚 who needs tags now — after Home is on screen and the browser is idle
-    if (FF.auth.can('tagRequest') || (FF.auth.isAdmin && FF.auth.isAdmin())) setTimeout(() => { const go = async () => { try { const box = U.$('#home-send', root); if (!box || !box.isConnected || box.classList.contains('home-sec-hidden')) return; if (!FF.sendToday) await FF.lazy.inject('sendToday'); await FF.sendToday.mount(box); } catch { /* optional */ } }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, FF.sendToday ? 0 : 2500);
     root.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('[data-fresh-refresh]'); if (b) { freshness.mount(root, true); return; } const d = ev.target && ev.target.closest && ev.target.closest('[data-fresh-dismiss]'); if (d) freshness.dismiss(root); });
     // ⋯ v3.125.898 — Home header keeps 3 main buttons; the rest sit in one "More" menu (Refresh stays in the top bar)
     const moreBtn = U.$('#home-more-btn', root), moreMenu = U.$('.home-more-menu', root);

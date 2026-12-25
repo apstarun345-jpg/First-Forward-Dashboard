@@ -1931,30 +1931,6 @@ body.colorful .tot b { color: var(--tone); }
     try { history.replaceState(history.state, '', '#/tagRequest'); } catch { /* a refresh would only fill it again */ }
     return true;
   }
-  /** High / Medium priority agents and TLs with class-wise need and stock, for the Home list and its Excel. */
-  async function sendToday() {
-    const n = state.needs;
-    if (n.rows == null || Date.now() - (n.fetched || 0) > 5 * 60e3) await loadNeeds();
-    if (!state.index) await initIndex().catch(() => null);
-    const idx = state.index, rank = { High: 0, Medium: 1 };
-    const rows = (n.rows || []).map((r) => {
-      const rec = idx ? (r.kind === 'tl' ? idx.tls.get(`${r.ch}|${norm(r.name)}`) : idx.byKey.get(`${r.ch}|${norm(r.name)}`)) : null;
-      const cls = {}; let send = 0;
-      if (rec) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugGross > 0 || d.stock > 0) cls[c] = { send: d.sugGross, stock: d.stock }; send += d.sugGross; });
-      return { name: r.name, id: r.id || '', ch: r.ch, kind: r.kind, priority: r.priority, stock: num(r.stock), cover: r.cover, need: num(r.need), mtd: num(r.mtd), send, cls };
-    }).sort((a, b) => rank[a.priority] - rank[b.priority] || (a.cover == null ? 999 : a.cover) - (b.cover == null ? 999 : b.cover) || b.mtd - a.mtd);
-    // v3.125.1031 — agents under a TL who run out: the TL as a whole can have enough, so they were in no list
-    const under = [], days = U.suggestDays ? U.suggestDays() : 15, red = num(((FF.config || {}).thresholds || {}).coverRed) || 7;
-    if (idx) idx.byKey.forEach((rec) => {
-      if (!rec.tlName || !FF.config.isRealTl(rec.tlName) || !idx.tls.has(`${rec.channel}|${norm(rec.tlName)}`) || norm(rec.name) === norm(rec.tlName)) return;
-      const core = classData(rec, 'VC4'); const v20 = num(rec.cur.VC20), rate = perDay(num(rec.cur.VC4) + (CLASS_LIST.includes('VC20') ? v20 : 0), rec.channel); if (!(rate >= 0.4)) return;
-      const have = num(rec.stock.VC4) + (CLASS_LIST.includes('VC20') ? num(rec.stock.VC20) : 0), cover = have / rate; if (cover >= red) return;
-      const cls = {}; let send = 0, stock = 0, mtd = 0; CLASS_LIST.forEach((c) => { const d = c === 'VC4' ? core : classData(rec, c); if (d.sugGross > 0 || d.stock > 0) cls[c] = { send: d.sugGross, stock: d.stock }; send += d.sugGross; stock += d.stock; mtd += d.cur; });
-      under.push({ name: rec.name, id: rec.agentId || '', ch: rec.channel, kind: 'agent', tl: rec.tlName, priority: 'High', stock, left: have, cover, need: send, mtd, send, cls });
-    });
-    under.sort((a, b) => b.mtd - a.mtd);
-    return { rows, under, underAt: idx && idx.at, at: n.at, days, classes: CLASS_LIST.slice() };
-  }
   function onIndexReady() {
     if (!rootEl || !rootEl.isConnected) return;
     if (state.prefill && takePrefill()) { renderRoot(); return; }
@@ -1966,7 +1942,7 @@ body.colorful .tot b { color: var(--tone); }
 
   // ---- 🔥 Tag Needs Agents — agents ranked by dispatch priority (same NEED logic as the admin badges) --------
   const NEEDS_URL = '/api/public/tag-request/needs';
-  const NEEDS_RV = 3;   // v3.125.681 — rebuild lists saved with half-loaded stock   // bump when the list rules change — admin sessions then rebuild the saved list at once
+  const NEEDS_RV = 4;   // v3.125.1032 — GV namesakes no longer share tags   // bump when the list rules change — admin sessions then rebuild the saved list at once
   /** Dispatch Planner rows → Direct agents + TLs (not TL-managed agents) with High / Medium priority. Admin session only. */
   async function buildNeedsFromPlanner(exactIn) {
     const L = FF.lazy;
@@ -1984,7 +1960,8 @@ body.colorful .tot b { color: var(--tone); }
     // stock pages show. The planner's own GV stock comes from the GV report and can be missing (1 Dec: 398 in stock, list said 0).
     const exact = exactIn || state.exact || null;
     if (exact && typeof exact.get === 'function') agents.forEach((a) => {
-      const e = exact.get(`${a.ch}|id:${a.id}`) || exact.get(`${a.ch}|n:${norm(a.name)}`);
+      const many = (a.ids || []).map((id) => exact.get(`${a.ch}|id:${id}`)).filter(Boolean);   // one person, several IDs → all their stock
+      const e = many.length ? { core: many.reduce((n, x) => n + num(x.core), 0), comm: many.reduce((n, x) => n + num(x.comm), 0) } : exact.get(`${a.ch}|id:${a.id}`) || exact.get(`${a.ch}|n:${norm(a.name)}`);
       if (e) a.stock = { vc4: num(e.core), comm: num(e.comm), total: num(e.core) + num(e.comm) };
     });
     // Never save a list built while a stock sheet was empty (every agent would look like zero stock).
@@ -2012,7 +1989,7 @@ body.colorful .tot b { color: var(--tone); }
   function onePerPerson(rows) {
     const m = new Map();
     for (const r of rows) {
-      const k = `${r.ch}|${r.kind}|${norm(r.name)}`, o = m.get(k); if (!o) { m.set(k, { ...r }); continue; }
+      const k = `${r.ch}|${r.kind}|${r.ch === 'gv' && r.kind === 'agent' && r.id ? `#${norm(r.id)}` : norm(r.name)}`, o = m.get(k); if (!o) { m.set(k, { ...r }); continue; }
       const rate = Math.max(...[o, r].map((x) => (num(x.cover) > 0 ? num(x.stock) / num(x.cover) : num(x.mtd) / Math.max(1, basisDays(x.ch))))), stock = num(o.stock) + num(r.stock);
       Object.assign(o, { stock, mtd: Math.max(num(o.mtd), num(r.mtd)), need: Math.max(num(o.need), num(r.need)), cover: rate > 0 ? Math.round(stock / rate * 10) / 10 : o.cover, priority: o.priority === 'High' || r.priority === 'High' ? 'High' : o.priority, ids: [...(o.ids || [o.id]), r.id] });
     }
@@ -6791,7 +6768,7 @@ body.colorful .tot b { color: var(--tone); }
   FF.pages.tagRequest = {
     title: 'Tag Request',
     render,
-    preview, sendToday,
+    preview,
     shareLink,
     // 🖨️ Dispatch labels — pure HTML generators (smoke/tests): 1 request = 1 label, multi = har ek EK baar.
     dispatchLabelHtml, labelsPdf, downloadPdf, openPrint, tlRecord, labelsHtml: (requests, opts) => labelsHtml(uniqueRequests(requests).map(labelItem), opts), labelText, dispatchFrom,
