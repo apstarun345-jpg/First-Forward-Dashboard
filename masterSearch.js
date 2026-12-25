@@ -2464,8 +2464,10 @@ FF.pages = FF.pages || {};
       const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`);
       const dpN = (x) => `${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}`;
       const [dHero, ...dRest] = dl;
+      const dQ = dl.filter((x) => x.need > 0 && /VC\d+$/i.test(dpKey(x))).map((x) => `${dpKey(x).toUpperCase()}:${x.need}`).join(',');
+      const dReq = dQ && FF.auth && FF.auth.can('tagRequest') ? `<a class="msp-ds-req" href="#/tagRequest?agent=${encodeURIComponent(pr.name)}&id=${encodeURIComponent(pr.id || '')}&ch=${ch}${isTl ? '&kind=tl' : ''}&q=${encodeURIComponent(dQ)}" title="Open the tag request form with these quantities filled in">🏷️ Create request</a>` : '';
       const sugBody = `<div class="msp-ds">
-        <div class="msp-ds-sum"><span class="snd">Send ${U.fmt(tNeed)}</span><span class="stk">Stock ${U.fmt(tStock)}</span></div>
+        <div class="msp-ds-sum">${dReq}<span class="snd">Send ${U.fmt(tNeed)}</span><span class="stk">Stock ${U.fmt(tStock)}</span></div>
         <div class="msp-ds-main"><div class="msp-ds-hero" title="${dpTip(dHero)}">${dpChip(dHero)}<strong>${dpN(dHero)}</strong><small>tags to send</small><div>📦 Stock <u>${U.fmt(dHero.stock)}</u></div></div>
         <div class="msp-ds-grid n${dRest.length}">${dRest.map((x) => `<div class="msp-ds-t${x.need || x.stock ? '' : ' zero'}" title="${dpTip(x)}">${dpChip(x)}<div><strong>${dpN(x)}</strong><span>Stock <u>${U.fmt(x.stock)}</u></span></div></div>`).join('')}</div></div>
       </div>`;

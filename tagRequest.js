@@ -1913,8 +1913,41 @@ body.colorful .tot b { color: var(--tone); }
     });
   }
   /** Index (sheet data) aa gaya → jo view is open usme numbers bhar do (focus nahi tootna chahiye). */
+  /** "Create request" from Master Search / Home: the agent and the class quantities are filled in, everything else stays for the person. */
+  function takePrefill() {
+    const p = state.prefill, idx = state.index; if (!p || !idx || state.publicMode) return false;
+    state.prefill = null;
+    const byName = `${p.ch}|${norm(p.name)}`, id = String(p.id || '').trim();
+    const rec = idx.byKey.get(byName) || [...idx.byKey.values()].find((r) => r.channel === p.ch && id && String(r.agentId) === id);
+    const tl = !rec || p.tl ? idx.tls.get(byName) : null;
+    if (!rec && !tl) { U.toast(`${p.name} is not in the agent list yet. Fill the form by hand.`, 'warn'); return false; }
+    const src = p.tl && tl ? tl : (rec || tl);
+    let row = state.rows.find((r) => r.channel === src.channel && norm(r.name) === norm(src.name)) || state.rows.find((r) => !rowHasContent(r));
+    if (!row) { if (state.rows.length >= 40) { U.toast('Maximum 40 agents at a time — submit first', 'warn'); return false; } row = newRow(); state.rows.push(row); }
+    if (src === tl) Object.assign(row, { isTl: true, tlFilter: '', agentId: '', name: tl.name, tl: tl.name, channel: tl.channel });
+    else applyPick(row, `agent:${rec.channel}:${digits(rec.agentId)}:${norm(rec.name)}`);
+    CLASS_LIST.forEach((c) => { const n = Math.round(Number(p.q[c]) || 0); if (n > 0) row.q[c] = String(Math.min(n, 99999)); });
+    addFastag(); state.view = 'form';
+    try { history.replaceState(history.state, '', '#/tagRequest'); } catch { /* a refresh would only fill it again */ }
+    return true;
+  }
+  /** High / Medium priority agents and TLs with class-wise need and stock, for the Home list and its Excel. */
+  async function sendToday() {
+    const n = state.needs;
+    if (n.rows == null || Date.now() - (n.fetched || 0) > 5 * 60e3) await loadNeeds();
+    if (!state.index) await initIndex().catch(() => null);
+    const idx = state.index, rank = { High: 0, Medium: 1 };
+    const rows = (n.rows || []).map((r) => {
+      const rec = idx ? (r.kind === 'tl' ? idx.tls.get(`${r.ch}|${norm(r.name)}`) : idx.byKey.get(`${r.ch}|${norm(r.name)}`)) : null;
+      const cls = {}; let send = 0;
+      if (rec) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugGross > 0 || d.stock > 0) cls[c] = { send: d.sugGross, stock: d.stock }; send += d.sugGross; });
+      return { name: r.name, id: r.id || '', ch: r.ch, kind: r.kind, priority: r.priority, stock: num(r.stock), cover: r.cover, need: num(r.need), mtd: num(r.mtd), send, cls };
+    }).sort((a, b) => rank[a.priority] - rank[b.priority] || (a.cover == null ? 999 : a.cover) - (b.cover == null ? 999 : b.cover) || b.mtd - a.mtd);
+    return { rows, at: n.at, days: U.suggestDays ? U.suggestDays() : 15, classes: CLASS_LIST.slice() };
+  }
   function onIndexReady() {
     if (!rootEl || !rootEl.isConnected) return;
+    if (state.prefill && takePrefill()) { renderRoot(); return; }
     if (state.view === 'form') refreshFormMeta();
     else if (state.view === 'requests') refreshMetrics();
     else if (state.view === 'needs') renderNeeds();
@@ -6682,7 +6715,12 @@ body.colorful .tot b { color: var(--tone); }
     bindCommon(root);
     if (!root.__trDraft) { root.__trDraft = true; ['input', 'change', 'click'].forEach((ev) => root.addEventListener(ev, saveDraftSoon)); }
     const qp = (params && params.agent) ? String(params.agent) : '';
-    if (qp && !state.rows.some((r) => r.name || r.agentId)) state.rows = [newRow({ agentId: /^\d+$/.test(qp) ? qp : '', name: /^\d+$/.test(qp) ? '' : qp })];
+    state.prefill = null;
+    if (qp && !state.publicMode && params.q) {
+      const q = {}; String(params.q).split(',').forEach((x) => { const [c, v] = x.split(':'); if (CLASS_LIST.includes(c)) q[c] = Number(v) || 0; });
+      state.prefill = { name: qp, id: String(params.id || ''), ch: params.ch === 'gv' ? 'gv' : 'ff', tl: params.kind === 'tl', q }; state.view = 'form';
+      if (state.index) takePrefill();
+    } else if (qp && !state.rows.some((r) => r.name || r.agentId)) state.rows = [newRow({ agentId: /^\d+$/.test(qp) ? qp : '', name: /^\d+$/.test(qp) ? '' : qp })];
     renderRoot();
     // 🔔 Bell me "⏪ Restore" wali notification par click → seedha recovery card khul jaye.
     if (!state.publicMode && state.view === 'requests' && params && params.recover && isAdmin() && !state.recovery.open) openRecovery();
@@ -6733,7 +6771,7 @@ body.colorful .tot b { color: var(--tone); }
   FF.pages.tagRequest = {
     title: 'Tag Request',
     render,
-    preview,
+    preview, sendToday,
     shareLink,
     // 🖨️ Dispatch labels — pure HTML generators (smoke/tests): 1 request = 1 label, multi = har ek EK baar.
     dispatchLabelHtml, labelsPdf, downloadPdf, openPrint, tlRecord, labelsHtml: (requests, opts) => labelsHtml(uniqueRequests(requests).map(labelItem), opts), labelText, dispatchFrom,

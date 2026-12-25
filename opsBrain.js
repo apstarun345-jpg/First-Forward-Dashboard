@@ -126,18 +126,18 @@
     const stockOut = [...lost, ...dropped].filter((x) => x.stock != null && x.stock <= 0);
     const g = pct(tot.cur.n, tot.prev.n), g4 = pct(tot.cur.vc4, tot.prev.vc4), gc = pct(tot.cur.com, tot.prev.com);
     const lines = [];
-    lines.push(`Same ${S.d} din: ${fmt(tot.cur.n)} vs ${fmt(tot.prev.n)} (${sgn(g)})`);
+    lines.push(`Same ${S.d} days: ${fmt(tot.cur.n)} vs ${fmt(tot.prev.n)} (${sgn(g)})`);
     lines.push(`VC4: ${fmt(tot.cur.vc4)} vs ${fmt(tot.prev.vc4)} (${sgn(g4)}) · Commercial (VC20+VC5+): ${fmt(tot.cur.com)} vs ${fmt(tot.prev.com)} (${sgn(gc)})`);
     lines.push(`Active agents: ${fmt(activeCur)} vs ${fmt(activePrev)} — ${fmt(lost.length)} agents stopped this month (they had ${fmt(lostTags)} tags last month)`);
-    lines.push(`Kaam ke din: ${workC.size} vs ${workP.size}`);
-    if (stockOut.length) lines.push(`Stock ki kami: ${stockOut.length} stock with stopped / declining agents is 0`);
+    lines.push(`Days worked: ${workC.size} vs ${workP.size}`);
+    if (stockOut.length) lines.push(`Out of stock: ${stockOut.length} of the stopped / falling agents have 0 stock`);
     // sabse bada kaaran
     const drivers = [];
-    if (lostTags > 0 && tot.prev.n > tot.cur.n) drivers.push({ w: lostTags, t: `${lost.length} agents ka band hona (${fmt(lostTags)} tags ka nuksaan)` });
+    if (lostTags > 0 && tot.prev.n > tot.cur.n) drivers.push({ w: lostTags, t: `${lost.length} agents stopped (${fmt(lostTags)} tags lost)` });
     const dropTags = dropped.reduce((s, x) => s + (x.prev - x.cur), 0);
-    if (dropTags > 0) drivers.push({ w: dropTags, t: `${dropped.length} bade agents ki speed giri (${fmt(dropTags)} tags kam)` });
+    if (dropTags > 0) drivers.push({ w: dropTags, t: `${dropped.length} big agents slowed down (${fmt(dropTags)} fewer tags)` });
     if (stockOut.length) drivers.push({ w: stockOut.reduce((s, x) => s + x.prev, 0) * 0.5, t: `${stockOut.length} agents have no stock` });
-    if (workP.size - workC.size >= 2) drivers.push({ w: (workP.size - workC.size) * (tot.prev.n / Math.max(1, workP.size)), t: `${workP.size - workC.size} din kam kaam hua` });
+    if (workP.size - workC.size >= 2) drivers.push({ w: (workP.size - workC.size) * (tot.prev.n / Math.max(1, workP.size)), t: `${workP.size - workC.size} fewer working days` });
     drivers.sort((a, b) => b.w - a.w);
     // growth badhi ho to kaaran = badhne wale (sabse zyada badhe agents + class)
     if (tot.cur.n >= tot.prev.n) {
@@ -146,7 +146,7 @@
       gain.sort((x, y) => y.d - x.d);
       const cls = tot.cur.vc4 - tot.prev.vc4 >= tot.cur.com - tot.prev.com ? `VC4 +${fmt(tot.cur.vc4 - tot.prev.vc4)}` : `Commercial +${fmt(tot.cur.com - tot.prev.com)}`;
       drivers.length = 0;
-      drivers.push({ w: 1, t: `badhat ${cls}; sabse zyada badhe: ${gain.slice(0, 3).map((x) => `${x.name} (+${fmt(x.d)})`).join(', ')}${lost.length ? ` · dhyan: ${lost.length} agents band (${fmt(lostTags)} tags)` : ''}` });
+      drivers.push({ w: 1, t: `rise in ${cls}; biggest gains: ${gain.slice(0, 3).map((x) => `${x.name} (+${fmt(x.d)})`).join(', ')}${lost.length ? ` · note: ${lost.length} agents stopped (${fmt(lostTags)} tags)` : ''}` });
     }
     return { S, d: S.d, cur: tot.cur, prev: tot.prev, g, g4, gc, activeCur, activePrev, lost, dropped, lostTags, stockOut, workCur: workC.size, workPrev: workP.size, lines, mainCause: drivers[0] ? drivers[0].t : '' };
   }
@@ -249,10 +249,10 @@
     const push = (x) => { if (!fbMuted(x.type)) out.push(x); };
     for (const a of L) {
       const who = { name: a.name, id: a.id, ch: a.ch, tl: a.tl };
-      if (a.stock <= 0 && a.rate >= 1) push({ id: `nostock:${a.key}`, sev: 'critical', type: 'nostock', a: who, ag: a, title: 'Stock khatam', text: `${a.name}: stock 0, daily ~${r1(a.rate)} tags needed — dispatch immediately`, act: 'dispatch' });
-      else if (a.rate >= 3 && a.cover <= 2) push({ id: `cover:${a.key}`, sev: 'critical', type: 'lowcover', a: who, ag: a, title: 'Stock 2 din ka', text: `${a.name}: stock ${fmt(a.stock)}, daily ~${r1(a.rate)} → ~${Math.max(0, Math.floor(a.cover))} din ka bacha`, act: 'dispatch' });
-      else if (a.cur === 0 && a.stock >= 20) push({ id: `dead:${a.key}`, sev: 'warning', type: 'deadstock', a: who, ag: a, title: 'Stock pada, issuance 0', text: `${a.name} with ${fmt(a.stock)} tags, 0 issuance this month — call`, act: 'call' });
-      else if (a.stock >= 100 && a.rate > 0 && a.rate < 1) push({ id: `slow:${a.key}`, sev: 'warning', type: 'lowissue', a: who, ag: a, title: 'Stock zyada, speed kam', text: `${a.name}: ${fmt(a.stock)} stock, daily only ${r1(a.rate)} — ${Math.round(a.cover)} din ka maal`, act: 'call' });
+      if (a.stock <= 0 && a.rate >= 1) push({ id: `nostock:${a.key}`, sev: 'critical', type: 'nostock', a: who, ag: a, title: 'Out of stock', text: `${a.name}: stock 0, daily ~${r1(a.rate)} tags needed — dispatch immediately`, act: 'dispatch' });
+      else if (a.rate >= 3 && a.cover <= 2) push({ id: `cover:${a.key}`, sev: 'critical', type: 'lowcover', a: who, ag: a, title: 'Stock for 2 days', text: `${a.name}: stock ${fmt(a.stock)}, daily ~${r1(a.rate)} → ~${Math.max(0, Math.floor(a.cover))} days left`, act: 'dispatch' });
+      else if (a.cur === 0 && a.stock >= 20) push({ id: `dead:${a.key}`, sev: 'warning', type: 'deadstock', a: who, ag: a, title: 'Stock lying, issuance 0', text: `${a.name} with ${fmt(a.stock)} tags, 0 issuance this month — call`, act: 'call' });
+      else if (a.stock >= 100 && a.rate > 0 && a.rate < 1) push({ id: `slow:${a.key}`, sev: 'warning', type: 'lowissue', a: who, ag: a, title: 'Much stock, low speed', text: `${a.name}: ${fmt(a.stock)} stock, daily only ${r1(a.rate)} — ${Math.round(a.cover)} days of stock`, act: 'call' });
     }
     if (S) {
       // achanak bhaari girawat: pichhle 3 din ≪ usse pehle ke 14 din ka average
@@ -267,14 +267,14 @@
         const pAvg = p14 / 14, rAvg = r3 / 3;
         if (pAvg >= 4 && rAvg < pAvg * 0.3) {
           const a = A.get(k);
-          push({ id: `crash:${k}`, sev: 'critical', type: 'crash', a: { name: o.name, id: o.id || (a && a.id), ch: o.ch, tl: a && a.tl }, ag: a, title: 'Achanak bhaari girawat', text: `${o.name}: pichhle 3 din daily ~${r1(rAvg)}, earlier daily ~${r1(pAvg)} (${Math.round((1 - rAvg / pAvg) * 100)}% neeche)${a && a.stock <= 0 ? ' — stock bhi 0' : ''}`, act: 'call' });
+          push({ id: `crash:${k}`, sev: 'critical', type: 'crash', a: { name: o.name, id: o.id || (a && a.id), ch: o.ch, tl: a && a.tl }, ag: a, title: 'Sudden big drop', text: `${o.name}: last 3 days daily ~${r1(rAvg)}, earlier daily ~${r1(pAvg)} (${Math.round((1 - rAvg / pAvg) * 100)}% down)${a && a.stock <= 0 ? ' — stock is 0 too' : ''}`, act: 'call' });
         }
       }
       // data refresh nahi hua
       const ageD = Math.round((Date.parse(istToday()) - Date.parse(S.last)) / 864e5);
-      if (ageD >= 2) push({ id: `stale:${S.last}`, sev: 'critical', type: 'stale', title: 'The data is old', text: `Issuance data ${dLbl(S.last)} lasts only until (${ageD} days old) — check the sheet refresh / import`, act: 'data' });
+      if (ageD >= 2) push({ id: `stale:${S.last}`, sev: 'critical', type: 'stale', title: 'The data is old', text: `Issuance data is only up to ${dLbl(S.last)} (${ageD} days old) — check the sheet refresh / import`, act: 'data' });
       // de-growth (same days)
-      for (const x of (rootCause() || { dropped: [] }).dropped.slice(0, 15)) push({ id: `degrow:${x.key}`, sev: 'warning', type: 'degrowth', a: { name: x.name, id: x.a && x.a.id, ch: x.ch, tl: x.a && x.a.tl }, ag: x.a, title: 'Growth giri', text: `${x.name}: same ${S.d} din ${fmt(x.cur)} vs ${fmt(x.prev)} (${sgn(pct(x.cur, x.prev))})`, act: 'call' });
+      for (const x of (rootCause() || { dropped: [] }).dropped.slice(0, 15)) push({ id: `degrow:${x.key}`, sev: 'warning', type: 'degrowth', a: { name: x.name, id: x.a && x.a.id, ch: x.ch, tl: x.a && x.a.tl }, ag: x.a, title: 'Growth fell', text: `${x.name}: same ${S.d} days ${fmt(x.cur)} vs ${fmt(x.prev)} (${sgn(pct(x.cur, x.prev))})`, act: 'call' });
     }
     // info: high growth
     for (const a of L.filter((x) => x.cur >= 50 && x.growth != null && x.growth >= 50).sort((x, y) => y.cur - x.cur).slice(0, 5)) {
@@ -378,7 +378,7 @@
     if (kind === 'copy') { try { navigator.clipboard.writeText(waText(x)); } catch { /* ignore */ } return toast('📋 Copied'); }
     if (kind === 'follow') { const f = addFollow(x); return toast(`📌 Follow-up bana · ${dLbl(new Date(Date.parse(f.due) + 5.5 * 3600e3).toISOString().slice(0, 10))} ${new Date(f.due).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} ko yaad dilaunga`); }
     if (kind === 'fdone') { const f = closeFollow(id); return toast(f ? `✅ Done${measure(f) ? ' · ' + measure(f) : ''}` : 'Not found'); }
-    if (kind === 'fsnooze') { const L = follows(); const f = L.find((z) => z.id === id); if (f) { f.due = new Date(Date.now() + 24 * 3600e3).toISOString(); LS.set(K.follow, L); } return toast('⏰ 24 ghante baad phir yaad dilaunga'); }
+    if (kind === 'fsnooze') { const L = follows(); const f = L.find((z) => z.id === id); if (f) { f.due = new Date(Date.now() + 24 * 3600e3).toISOString(); LS.set(K.follow, L); } return toast('⏰ In 24 hours phir yaad dilaunga'); }
     return null;
   }
   document.addEventListener('click', (e) => {
@@ -397,22 +397,22 @@
     const m = measure(f);
     return { key: `ops:follow:${f.id}:${istToday()}`, mood: 'alert', icon: '📌', title: 'Follow-up pending', view: 'html',
       head: `${f.agent ? f.agent.name : 'Kaam'} — ${f.action === 'wa' ? 'WhatsApp' : f.action === 'dispatch' ? 'dispatch' : 'call'} (${dLbl(f.at.slice(0, 10))} ko bana). ${m}`,
-      html: `<div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ 24 ghante baad</button></div>`,
+      html: `<div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ In 24 hours</button></div>`,
       say: `${f.agent ? f.agent.name : ''} follow-up is still pending.` };
   }
   function itRootCause() {
     const R = rootCause(); if (!R || R.g == null) return null;
-    return { key: `ops:root:${R.S.last}`, mood: R.g < 0 ? 'sad' : 'happy', icon: '🔬', title: `Growth ${sgn(R.g)} — why?`, view: 'list', head: R.mainCause ? `${R.g >= 0 ? 'Kyun badhi' : 'Sabse bada kaaran'}: ${R.mainCause}` : R.lines[0],
+    return { key: `ops:root:${R.S.last}`, mood: R.g < 0 ? 'sad' : 'happy', icon: '🔬', title: `Growth ${sgn(R.g)} — why?`, view: 'list', head: R.mainCause ? `${R.g >= 0 ? 'Why it rose' : 'Main reason'}: ${R.mainCause}` : R.lines[0],
       rows: R.lines.slice(0, 5).map((t) => ({ name: t, val: '' })),
       say: `इस महीने उतने ही दिनों में ${R.g >= 0 ? 'बढ़त' : 'गिरावट'} ${Math.abs(R.g)} प्रतिशत। ${R.mainCause ? 'सबसे बड़ा कारण: ' + R.mainCause.replace(/\(.*?\)/g, '') : ''}` };
   }
   function itTl() {
     const I = tlInsights(); if (!I) return null;
     const rows = [];
-    if (I.drop && I.drop.growth != null && I.drop.growth < 0) rows.push({ name: `📉 Sabse zyada giri: ${I.drop.tl}`, sub: `same din ${sgn(I.drop.growth)} · ${I.drop.rec}`, val: sgn(I.drop.growth), tone: 'down' });
+    if (I.drop && I.drop.growth != null && I.drop.growth < 0) rows.push({ name: `📉 Biggest drop: ${I.drop.tl}`, sub: `same days ${sgn(I.drop.growth)} · ${I.drop.rec}`, val: sgn(I.drop.growth), tone: 'down' });
     if (I.inactive && I.inactive.inactive) rows.push({ name: `😴 Most inactive: ${I.inactive.tl}`, sub: `${I.inactive.inactive}/${I.inactive.agents} agents stopped · dead stock ${fmt(I.inactive.dead)}`, val: fmt(I.inactive.inactive), tone: 'down' });
     if (I.dead && I.dead.dead) rows.push({ name: `🪦 Dead stock: ${I.dead.tl}`, sub: `${fmt(I.dead.dead)} tags with stopped agents`, val: fmt(I.dead.dead), tone: 'warn' });
-    if (I.dispatch && I.dispatch.need) rows.push({ name: `🚚 Needs dispatch: ${I.dispatch.tl}`, sub: `${fmt(I.dispatch.need)} tags (${I.dispatch.low} agents ka stock < 5 din)`, val: fmt(I.dispatch.need), tone: 'warn' });
+    if (I.dispatch && I.dispatch.need) rows.push({ name: `🚚 Needs dispatch: ${I.dispatch.tl}`, sub: `${fmt(I.dispatch.need)} tags (${I.dispatch.low} agents have stock for < 5 days)`, val: fmt(I.dispatch.need), tone: 'warn' });
     if (I.best) rows.push({ name: `🏅 Best managed: ${I.best.tl}`, sub: `${I.best.activeRate}% active · growth ${sgn(I.best.growth)}`, val: `${I.best.score}`, tone: 'up' });
     if (!rows.length) return null;
     return { key: `ops:tl:${istToday()}:${rows.length}`, mood: 'info', icon: '🧭', title: 'TL intelligence', view: 'list', head: 'TL-wise status and what to do', rows, q: 'toptl|all',
@@ -422,15 +422,15 @@
     const P = dispatchPlan(); if (!P || !P.send.length) return null;
     const top = P.send.slice(0, 5);
     return { key: `ops:disp:${istToday()}:${P.urgent.length}`, mood: P.urgent.length ? 'alert' : 'info', icon: '🚚', title: `Aaj dispatch: ${P.send.length} agents`, view: 'list',
-      head: `${P.urgent.length} urgent (≤3 din stock) · kul ~${fmt(P.totalNeed)} tags · ${P.hold.length} do not send now (stock is available) · ${P.excess.length} has more stock`,
+      head: `${P.urgent.length} urgent (stock for ≤3 days) · total ~${fmt(P.totalNeed)} tags · ${P.hold.length} do not send now (stock is available) · ${P.excess.length} have too much stock`,
       rows: top.map((x) => ({ name: x.a.name, sub: `${x.a.ch === 'gv' ? 'GV' : 'FF'} · stock ${fmt(x.a.stock)} · ~${Number.isFinite(x.cover) ? Math.floor(x.cover) : '∞'} days · ${x.parts.map(([c, n]) => `${c} ${n}`).join(' + ')}`, val: fmt(x.need), tone: x.urgent ? 'down' : 'warn' })),
       say: `आज ${P.send.length} एजेंट्स को डिस्पैच चाहिए, ${P.urgent.length} अर्जेंट।`, q: '#/dispatchPlan' };
   }
   function itPredict() {
     const P = predict(); if (!P) return null;
     const rows = [{ name: `Month end: ~${fmt(P.exp)}`, sub: `range ${fmt(P.lo)}–${fmt(P.hi)} · last month ${fmt(P.prevFull)} (${sgn(P.vsPrev)}) · confidence ${P.conf}`, val: P.conf, tone: P.vsPrev >= 0 ? 'up' : 'down' }];
-    P.risk.slice(0, 2).forEach((r) => rows.push({ name: `😴 ${r.name} may be inactive`, sub: `first 10 days ${fmt(r.p10)} · pichhle 5 din ${fmt(r.r5)} · confidence ${r.conf}`, val: '7 din', tone: 'down' }));
-    P.stockOut.slice(0, 2).forEach((s) => rows.push({ name: `⏳ ${s.a.name} ka stock`, sub: `~${s.days}days to run out (${fmt(s.a.stock)} / roz ${r1(s.a.rate)}) · confidence ${s.conf}`, val: `${s.days} din`, tone: 'warn' }));
+    P.risk.slice(0, 2).forEach((r) => rows.push({ name: `😴 ${r.name} may be inactive`, sub: `first 10 days ${fmt(r.p10)} · last 5 days ${fmt(r.r5)} · confidence ${r.conf}`, val: '7 days', tone: 'down' }));
+    P.stockOut.slice(0, 2).forEach((s) => rows.push({ name: `⏳ ${s.a.name}: stock`, sub: `~${s.days} days to run out (${fmt(s.a.stock)} · daily ${r1(s.a.rate)}) · confidence ${s.conf}`, val: `${s.days} days`, tone: 'warn' }));
     return { key: `ops:pred:${P.S.last}`, mood: 'curious', icon: '🔮', title: 'What happens next (prediction)', view: 'list', head: `Last 7 days pace ~${fmt(P.avg)}/day, ${P.left} days left`, rows,
       say: `इस रफ़्तार से महीने के अंत तक लगभग ${fmt(P.exp)} टैग्स, कॉन्फ़िडेंस ${P.conf === 'High' ? 'हाई' : P.conf === 'Medium' ? 'मीडियम' : 'लो'}।` };
   }
@@ -445,7 +445,7 @@
     const tls = tlStats().filter((o) => o.tl !== 'Direct').sort((a, b) => b.sdCur - a.sdCur).slice(0, 3);
     const rows = [
       { name: `📅 ${dLbl(S.last)}: ${fmt(y.n)} tags`, sub: `VC4 ${fmt(y.vc4)} · Commercial ${fmt(y.com)}`, val: fmt(y.n), tone: 'up' },
-      { name: `📈 MTD same din ${sgn(R.g)}`, sub: `${fmt((R.cur || {}).n)} vs ${fmt((R.prev || {}).n)}`, val: sgn(R.g), tone: R.g >= 0 ? 'up' : 'down' },
+      { name: `📈 MTD same days ${sgn(R.g)}`, sub: `${fmt((R.cur || {}).n)} vs ${fmt((R.prev || {}).n)}`, val: sgn(R.g), tone: R.g >= 0 ? 'up' : 'down' },
       { name: `🏆 Top: ${topAg.map((x) => `${x.name} (${x.n})`).join(', ') || '—'}`, val: '' },
       { name: `👑 Top TL: ${tls.map((o) => `${o.tl} (${fmt(o.sdCur)})`).join(', ') || '—'}`, val: '' },
       { name: `🚚 Dispatch: ${P.send.length} agents (${P.urgent.length} urgent)`, val: fmt(P.send.length), tone: 'warn' },
@@ -497,26 +497,26 @@
     const L = follows().filter((f) => f.status === 'open').slice(0, 8);
     const it = { key: `ops:flist:${Date.now()}`, fun: true, mood: 'info', icon: '📌', title: `Follow-ups (${L.length} open)`, view: 'html', stay: 20000,
       head: L.length ? 'Pending tasks:' : 'No follow-ups pending 👍',
-      html: L.map((f) => `<div class="ops-fl"><b>${esc(f.agent ? f.agent.name : '—')}</b> <small>${esc(f.action)} · due ${dLbl(f.due.slice(0, 10))}${Date.parse(f.due) < Date.now() ? ' <span class="ops-bad">overdue</span>' : ''}</small><div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ 24 ghante baad</button></div></div>`).join('') };
+      html: L.map((f) => `<div class="ops-fl"><b>${esc(f.agent ? f.agent.name : '—')}</b> <small>${esc(f.action)} · due ${dLbl(f.due.slice(0, 10))}${Date.parse(f.due) < Date.now() ? ' <span class="ops-bad">overdue</span>' : ''}</small><div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ In 24 hours</button></div></div>`).join('') };
     if (FF.mascot && FF.mascot._show) FF.mascot._show(it);
   }
 
   // ================================================================ PAGE TIPS (expansion)
   const PAGE = {
-    dispatchPlan() { const P = dispatchPlan(); if (!P) return null; return { key: `dp:${P.urgent.length}:${P.send.length}`, icon: '🚚', title: 'Dispatch Planner', mood: P.urgent.length ? 'alert' : 'info', head: `${P.urgent.length} agents ko URGENT dispatch (≤3 din stock), kul ${P.send.length} agents ~${fmt(P.totalNeed)} tags. ${P.hold.length} do not send now — stock is available, issuance 0.` }; },
-    stock() { const L = agents(); const dead = L.filter((a) => a.cur === 0 && a.stock > 0); const ds = dead.reduce((s, a) => s + a.stock, 0); return ds ? { key: `st:${dead.length}:${ds}`, icon: '📦', title: 'Stock', mood: 'curious', head: `${fmt(ds)} tags ${dead.length} are with agents whose issuance this month is 0 — call them or shift the stock.` } : null; },
+    dispatchPlan() { const P = dispatchPlan(); if (!P) return null; return { key: `dp:${P.urgent.length}:${P.send.length}`, icon: '🚚', title: 'Dispatch Planner', mood: P.urgent.length ? 'alert' : 'info', head: `${P.urgent.length} agents need URGENT dispatch (stock for ≤3 days), in all ${P.send.length} agents ~${fmt(P.totalNeed)} tags. ${P.hold.length} agents: do not send now, stock is available and issuance is 0.` }; },
+    stock() { const L = agents(); const dead = L.filter((a) => a.cur === 0 && a.stock > 0); const ds = dead.reduce((s, a) => s + a.stock, 0); return ds ? { key: `st:${dead.length}:${ds}`, icon: '📦', title: 'Stock', mood: 'curious', head: `${fmt(ds)} tags are with ${dead.length} agents whose issuance this month is 0. Call them or shift the stock.` } : null; },
     gvStock() { return PAGE.stock(); },
     stockReport() { return PAGE.stock(); },
     gvStockReport() { return PAGE.stock(); },
     tlScorecard() { const I = tlInsights(); return I && I.best ? { key: `tls:${I.best.tl}`, icon: '🧭', title: 'TL Scorecard', mood: 'info', head: `Best managed: ${I.best.tl} (${I.best.activeRate}% active). Most inactive: ${I.inactive ? I.inactive.tl + ' (' + I.inactive.inactive + ')' : '—'}. Dead stock: ${I.dead ? I.dead.tl + ' ' + fmt(I.dead.dead) : '—'}.` } : null; },
-    performance() { const R = rootCause({ ch: 'ff' }); return R ? { key: `pf:${R.S.last}`, icon: '🔬', title: 'FF Performance', mood: R.g < 0 ? 'sad' : 'happy', head: `FF same ${R.d} din ${sgn(R.g)}. ${R.mainCause ? 'Kaaran: ' + R.mainCause : ''}` } : null; },
-    gvPerformance() { const R = rootCause({ ch: 'gv' }); return R ? { key: `gpf:${R.S.last}`, icon: '🔬', title: 'GV Performance', mood: R.g < 0 ? 'sad' : 'happy', head: `GV same ${R.d} din ${sgn(R.g)}. ${R.mainCause ? 'Kaaran: ' + R.mainCause : ''}` } : null; },
+    performance() { const R = rootCause({ ch: 'ff' }); return R ? { key: `pf:${R.S.last}`, icon: '🔬', title: 'FF Performance', mood: R.g < 0 ? 'sad' : 'happy', head: `FF same ${R.d} days ${sgn(R.g)}. ${R.mainCause ? 'Reason: ' + R.mainCause : ''}` } : null; },
+    gvPerformance() { const R = rootCause({ ch: 'gv' }); return R ? { key: `gpf:${R.S.last}`, icon: '🔬', title: 'GV Performance', mood: R.g < 0 ? 'sad' : 'happy', head: `GV same ${R.d} days ${sgn(R.g)}. ${R.mainCause ? 'Reason: ' + R.mainCause : ''}` } : null; },
     tagTracker() { return { key: `tt:${istToday()}`, icon: '🧭', title: 'Tag Tracker', mood: 'curious', head: 'Paste barcodes, tag IDs or vehicle numbers together, or a first and last barcode: where each tag is now and its full movement.' }; },
     fastagMapping() { return { key: `fm:${istToday()}`, icon: '🗺️', title: 'FASTag Mapping', mood: 'curious', head: 'If the mapping sheet data is old, refresh it first — a wrong TL mapping gives a wrong TL report.' }; },
     complaints() { return { key: `cp:${istToday()}`, icon: '📮', title: 'Complaints', mood: 'curious', head: 'Also check the issuance of the agent with more complaints — those agents are often the inactive ones.' }; }
   };
   PAGE.ffAgentSummary = PAGE.tlScorecard; PAGE.gvAgentSummary = PAGE.tlScorecard; delete PAGE.tlScorecard;
-  PAGE.dataQuality = () => { const D = dq.issues; if (!D) return null; const hi = D.filter((x) => x.severity === 'high'); return { key: `dq:${D.length}:${hi.length}`, icon: '🕵️', title: 'Data Quality', mood: hi.length ? 'alert' : 'happy', head: D.length ? `${D.length} data problems found (${hi.length} high). Sabse bada: ${D[0].title} — ${fmt(D[0].count)} rows.` : 'All data checks passed ✅' }; };
+  PAGE.dataQuality = () => { const D = dq.issues; if (!D) return null; const hi = D.filter((x) => x.severity === 'high'); return { key: `dq:${D.length}:${hi.length}`, icon: '🕵️', title: 'Data Quality', mood: hi.length ? 'alert' : 'happy', head: D.length ? `${D.length} data problems found (${hi.length} high). Biggest: ${D[0].title} — ${fmt(D[0].count)} rows.` : 'All data checks passed ✅' }; };
 
   // ================================================================ CONVERSATION CONTEXT (memory)
   const ctx = LS.get(K.ctx, {});
@@ -540,10 +540,10 @@
       if (x) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `${x.parts.map(([c, n]) => `${c} ${n}`).join(' + ')} = ${fmt(x.need)} tags (stock ${fmt(a.stock)}, daily ~${r1(a.rate)}, for ${suggestDays()} days).`, say: `${a.name} को ${fmt(x.need)} टैग्स भेजने की सलाह है।` };
       const h = P && (P.hold.find((s) => s.a.key === a.key) || P.excess.find((s) => s.a.key === a.key));
       if (h) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Do not send now — stock ${fmt(a.stock)} is available (daily ~${r1(a.rate)}, this month ${fmt(a.cur)} issue).`, say: 'अभी मत भेजो, स्टॉक पड़ा है।' };
-      if (a.stock <= Math.max(2, a.rate * 3) && (a.cur > 0 || a.last > 0)) { const n = Math.max(5, Math.ceil(Math.max(a.rate * suggestDays(), a.last / 3) / 5) * 5); return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Stock ${fmt(a.stock)} — speed is low (daily ~${r1(a.rate)}), isliye chhota lot: ~${fmt(n)} tags (VC4). Call first and confirm the demand.`, say: `छोटा लॉट, लगभग ${fmt(n)} टैग्स।` }; }
-      return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Not needed now — stock ${fmt(a.stock)} ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} din chalega.`, say: 'अभी भेजने की ज़रूरत नहीं है।' };
+      if (a.stock <= Math.max(2, a.rate * 3) && (a.cur > 0 || a.last > 0)) { const n = Math.max(5, Math.ceil(Math.max(a.rate * suggestDays(), a.last / 3) / 5) * 5); return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Stock ${fmt(a.stock)} — speed is low (daily ~${r1(a.rate)}), so a small lot: ~${fmt(n)} tags (VC4). Call first and confirm the demand.`, say: `छोटा लॉट, लगभग ${fmt(n)} टैग्स।` }; }
+      return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Not needed now — stock ${fmt(a.stock)} ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} days left.`, say: 'अभी भेजने की ज़रूरत नहीं है।' };
     }
-    if (/(stock|maal)/.test(t)) return { ...base, title: `${a.name} — stock`, view: 'text', head: `${fmt(a.stock)} tags stock · daily ~${r1(a.rate)} → ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} din ka.`, say: `${a.name} के पास ${fmt(a.stock)} टैग्स हैं।` };
+    if (/(stock|maal)/.test(t)) return { ...base, title: `${a.name} — stock`, view: 'text', head: `${fmt(a.stock)} tags stock · daily ~${r1(a.rate)} → ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} days.`, say: `${a.name} के पास ${fmt(a.stock)} टैग्स हैं।` };
     if (/(mobile|number|call|phone)/.test(t)) { const m = mobOf(a); return { ...base, title: `${a.name} — mobile`, view: 'text', head: m ? `📞 ${m}` : 'Mobile not found (not in the Address tab / Agent Details).', say: m ? `नंबर है ${m.split('').join(' ')}` : 'नंबर नहीं मिला।' }; }
     if (/(growth|kyu|kyon|kyun|kaaran|reason)/.test(t)) { const R = rootCause({ agentKey: a.key }); if (R) return { ...base, title: `${a.name} — why?`, view: 'list', head: R.lines[0], rows: R.lines.slice(1, 4).map((x) => ({ name: x, val: '' })), say: R.lines[0] }; }
     if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `This month ${fmt(a.cur)} tags (last month ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${a.name} ने इस महीने ${fmt(a.cur)} टैग्स किए।` };

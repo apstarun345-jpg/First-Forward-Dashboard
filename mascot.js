@@ -189,16 +189,16 @@
       head: (r) => `${r.name} — ${fmt(r.vc5)} VC5+`, sub: tlS, val: (x) => fmt(x.vc5),
       say: (r) => `कमर्शियल वी सी 5 प्लस में ${nm(r.name)} सबसे आगे, ${fmt(r.vc5)} टैग्स।` }),
     mk('stockhigh|all', { key: 'stockhigh', mood: 'info', icon: '📦', titles: ['Most stock', 'Warehouse full'], bars: true, w: (x) => x.stock, tone: 'chip',
-      head: (r) => `${r.name} with ${fmt(r.stock)} tag stock`, sub: (x) => `${tlS(x)} · is month ${fmt(x.cur)}`, val: (x) => fmt(x.stock),
+      head: (r) => `${r.name} with ${fmt(r.stock)} tag stock`, sub: (x) => `${tlS(x)} · this month ${fmt(x.cur)}`, val: (x) => fmt(x.stock),
       say: (r) => `सबसे ज़्यादा स्टॉक ${nm(r.name)} के पास है, ${fmt(r.stock)} टैग्स।` }),
     mk('deadstock|all', { key: 'deadstock', mood: 'sleepy', icon: '🪦', titles: ['Stock is available, issuance is zero', 'Sleeping stock'], tone: 'warn',
-      head: (r) => `${r.name}: ${fmt(r.stock)} stock, is month 0`, sub: (x) => `${tlS(x)} · last ${fmt(x.last)}`, val: (x) => fmt(x.stock),
+      head: (r) => `${r.name}: ${fmt(r.stock)} stock, 0 this month`, sub: (x) => `${tlS(x)} · last ${fmt(x.last)}`, val: (x) => fmt(x.stock),
       say: (r) => `${nm(r.name)} के पास ${fmt(r.stock)} टैग्स का स्टॉक पड़ा है, पर इस महीने एक भी इशू नहीं हुआ।` }),
     mk('dispatch|all', { key: 'dispatchneed', mood: 'alert', icon: '🚚', titles: ['Needs dispatch', 'Send tags to these'], tone: 'warn',
       head: (r) => `${r.name} needs ~${fmt(r.need)} tags`, sub: (x) => `stock ${fmt(x.stock)} · this month ${fmt(x.cur)}`, val: (x) => fmt(x.need),
       say: (r) => `${nm(r.name)} को लगभग ${fmt(r.need)} टैग्स भेजने चाहिए।` }),
     mk('nostock|all', { key: 'nostock', mood: 'alert', icon: '🚫', titles: ['Issuing with zero stock!', 'Out of stock'], tone: 'down',
-      head: (r) => `${r.name} ne ${fmt(r.cur)} kiye, stock 0`, sub: tlS, val: (x) => fmt(x.cur),
+      head: (r) => `${r.name} issued ${fmt(r.cur)}, stock 0`, sub: tlS, val: (x) => fmt(x.cur),
       say: (r) => `${nm(r.name)} ने ${fmt(r.cur)} टैग्स इशू किए पर स्टॉक ज़ीरो है। जल्दी डिस्पैच करो।` }),
     mk('runrate|all', { key: 'runrate', icon: '⚡', titles: ['Fastest run-rate', 'Run-rate leaders'], bars: true, w: (x) => x.rate,
       head: (r) => `${r.name} — daily ~${fmt(r.rate)} tags`, sub: tlS, val: (x) => `${fmt(x.rate)}/day`,
@@ -207,7 +207,7 @@
       head: (r) => `TL ${r.name} — ${fmt(r.cur)} tags`, sub: (x) => `${fmt(x.agents)} agents · last ${fmt(x.last)}`, val: (x) => fmt(x.cur),
       say: (r) => `टी एल में सबसे आगे ${nm(r.name)} की टीम, ${fmt(r.cur)} टैग्स।` }),
     mk('stocktl|all', { key: 'stocktl', mood: 'info', icon: '🏬', titles: ['TL stock', 'How much stock each TL has'], bars: true, w: (x) => x.stock, tone: 'chip',
-      head: (r) => `TL ${r.name} ki team with ${fmt(r.stock)} stock`, sub: (x) => `${fmt(x.agents)} agents · is month ${fmt(x.cur)}`, val: (x) => fmt(x.stock),
+      head: (r) => `TL ${r.name}'s team with ${fmt(r.stock)} stock`, sub: (x) => `${fmt(x.agents)} agents · this month ${fmt(x.cur)}`, val: (x) => fmt(x.stock),
       say: (r) => `सबसे ज़्यादा स्टॉक टी एल ${nm(r.name)} की टीम के पास, ${fmt(r.stock)} टैग्स।` }),
     mk('dispatchtl|all', { key: 'dispatchtl', mood: 'alert', icon: '📮', titles: ['Dispatch to TLs', 'The team needs stock'], tone: 'warn',
       head: (r) => `TL ${r.name}'s team needs ~${fmt(r.need)} tags`, sub: (x) => `stock ${fmt(x.stock)} · this month ${fmt(x.cur)}`, val: (x) => fmt(x.need),
@@ -360,13 +360,13 @@
       const best = (k) => ag.slice().sort((x, y) => y[k] - x[k])[0];
       const t = best('total'), a4 = best('vc4'), a20 = best('vc20'), a5 = best('vc5'), rp = best('rep');
       const rows = [
-        { name: `🏆 ${t.name}`, sub: 'Sabse zyada total', val: fmt(t.total), n: t.total },
+        { name: `🏆 ${t.name}`, sub: 'Highest total', val: fmt(t.total), n: t.total },
         { name: `🚗 ${a4.name}`, sub: 'VC4 king', val: fmt(a4.vc4), n: a4.vc4 },
         { name: `🚐 ${a20.name}`, sub: 'VC20 king', val: fmt(a20.vc20), n: a20.vc20 },
         { name: `🚛 ${a5.name}`, sub: 'VC5+ king', val: fmt(a5.vc5), n: a5.vc5 }
       ].filter((x) => x.n > 0);
       const parts = [a4.vc4 ? `वी सी 4 में ${nm(a4.name)}` : '', a20.vc20 ? `वी सी 20 में ${nm(a20.name)}` : '', a5.vc5 ? `वी सी 5 प्लस में ${nm(a5.name)}` : ''].filter(Boolean);
-      if (rp && rp.rep) rows.push({ name: `🔁 ${rp.name}`, sub: 'Sabse zyada replacement', val: fmt(rp.rep) });
+      if (rp && rp.rep) rows.push({ name: `🔁 ${rp.name}`, sub: 'Most replacements', val: fmt(rp.rep) });
       return { key: `champ:${ch}`, mood: 'excited', icon: ch === 'ff' ? '🥇' : '🏅', title: `${chName(ch)} champions`, head: `This month ${fmt(m[ch].total)} tags · ${m[ch].agents.size} agents`, view: 'list',
         rows: rows.map((x) => ({ ...x, tone: 'up' })),
         say: `${chSay(ch)} के चैंपियंस! सबसे ज़्यादा टैग्स ${nm(t.name)} के, ${fmt(t.total)}।${parts.length ? ` ${parts.join(', ')} सबसे आगे हैं।` : ''}`, q: 'top|all' };
@@ -552,7 +552,7 @@
       out.sort((a, b) => b.gap - a.gap);
       const r = out[0];
       return { key: `comeback:${S.last}`, mood: 'happy', cls: 'greet', icon: '🔙', title: 'Comeback!', head: `${r.name} is back after ${r.gap} days with ${fmt(r.n)} tags`, view: 'list',
-        rows: out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · ${x.gap} din chup the`, val: fmt(x.n), tone: 'up' })),
+        rows: out.slice(0, 5).map((x) => ({ name: x.name, sub: `${x.ch === 'ff' ? 'FF' : 'GV'} · ${x.gap} quiet days`, val: fmt(x.n), tone: 'up' })),
         say: `कमबैक! ${nm(r.name)} ${r.gap} दिन बाद वापस आए और ${dSay(S.last)} को ${fmt(r.n)} टैग्स किए।`, q: '' };
     },
     function oneDayers() { // 1️⃣ months me sirf ek din
@@ -670,7 +670,7 @@
       const bias = logs.length >= 2 ? logs[Math.floor(logs.length / 2)] : 1;
       const est = Math.round(((base.reduce((a, b) => a + b, 0) / base.length) * 0.5 + siteAvg(S, 7) * 0.5) * bias);
       return { onShow: () => { cfg.guess = { date: t, n: est }; save(); }, key: `guess:${t}`, mood: 'curious', icon: '🔮', title: 'How many tags will there be today?', head: `Mera andaaza: aaj ~${fmt(est)} tags (kal data aane par batata hoon kitna sahi tha)`, view: 'big', big: `~${fmt(est)}`,
-        rows: [{ name: 'Pichle 7 din avg', val: fmt(siteAvg(S, 7)) }, { name: 'Isi weekday avg', val: fmt(base.reduce((a, b) => a + b, 0) / base.length) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
+        rows: [{ name: 'Last 7 days avg', val: fmt(siteAvg(S, 7)) }, { name: 'Same weekday avg', val: fmt(base.reduce((a, b) => a + b, 0) / base.length) }].map((x) => ({ ...x, sub: '', tone: 'chip' })),
         say: `मेरा अंदाज़ा है आज लगभग ${fmt(est)} टैग्स होंगे। कल डेटा आने पर बताऊँगा कितना सही था!`, q: '' };
     },
     function robotMood() { // 😄/😢 robot ka mood + kaaran
@@ -686,7 +686,7 @@
       const reasons = [{ name: partial ? 'Today so far' : `${dLbl(S.last)} issuance`, sub: partial ? `GV usual by now ${fmt(Math.round(avg))} · GV 14-day avg ${fmt(avg0)}` : `14-day avg ${fmt(avg0)}`, val: pct(d), tone: d >= 0 ? 'up' : 'down' }];
       const lc = sq('lowcover|all', 500), ina = sq('inactive|all', 5000), hi = sq('high|all', 5000), kl = kycCache.rows || [];
       if (hi && hi.rows.length) reasons.push({ name: 'High growth agents', sub: '', val: fmt(hi.rows.length), tone: 'up' });
-      if (lc && lc.rows.length) reasons.push({ name: 'Stock khatam hone wale', sub: '', val: fmt(lc.rows.length), tone: 'warn' });
+      if (lc && lc.rows.length) reasons.push({ name: 'Running out of stock', sub: '', val: fmt(lc.rows.length), tone: 'warn' });
       if (ina && ina.rows.length) reasons.push({ name: 'Inactive agents', sub: '', val: fmt(ina.rows.length), tone: 'down' });
       if (kl.length) reasons.push({ name: 'Low KYC', sub: '', val: fmt(kl.length), tone: 'down' });
       const mood = d >= 10 ? 'excited' : d >= -5 ? 'happy' : d >= -20 ? 'sad' : 'sleepy';
