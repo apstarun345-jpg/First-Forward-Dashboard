@@ -51,7 +51,7 @@ html.ff-look3 body .sidebar .l3-badge { position: absolute; top: -5px; right: -6
 html.ff-look3.ff-rail .l3-pins-head span, html.ff-look3.ff-rail .l3-pins-empty, html.ff-look3.ff-rail .l3-pin { display: none !important; }
 
 /* ---------------- 2. Top bar ---------------- */
-html.ff-look3 body .topbar { background: rgba(255, 255, 255, .92) !important; border-bottom: 1px solid var(--l3-line) !important; backdrop-filter: blur(10px); }
+html.ff-look3 body .topbar { background: rgba(255, 255, 255, .97) !important; border-bottom: 1px solid var(--l3-line) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html.ff-look3[data-theme="dark"] body .topbar { background: rgba(11, 27, 63, .92) !important; }
 html.ff-look3 .l3-crumb { font-size: 12px; font-weight: 600; color: var(--l3-muted); white-space: nowrap; }
 html.ff-look3 .l3-crumb::after { content: "/"; margin: 0 8px; color: #94a3b8; }

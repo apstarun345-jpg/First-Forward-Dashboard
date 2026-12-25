@@ -33,10 +33,12 @@ window.FF = window.FF || {};
     });
   }
   // ---- 9 · route progress + row stagger --------------------------------------------------------
-  let prog = null, progT = 0;
+  let prog = null, progT = 0, swapAt = 0;
+  // v3.125.1033 — restart an animation without asking the browser to lay out the old page once more (35–250 ms on every page change)
+  const twoFrames = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
   function progStart() {
     if (!prog) { prog = D.createElement('div'); prog.id = 'ux-prog'; D.body.appendChild(prog); }
-    clearTimeout(progT); prog.className = ''; void prog.offsetWidth; prog.className = 'on';
+    clearTimeout(progT); prog.className = ''; twoFrames(() => { if (prog.className === '') prog.className = 'on'; });
     progT = setTimeout(progDone, 9000);
   }
   function progDone() { if (prog && prog.classList.contains('on')) { prog.className = 'done'; } }
@@ -264,7 +266,7 @@ window.FF = window.FF || {};
   // 🪟 glass header — scroll par chhota + blur
   function headerScroll() { let on = false; addEventListener('scroll', () => { const v = (window.scrollY || 0) > 24; if (v !== on) { on = v; D.documentElement.classList.toggle('ff-scrolled', v); } }, { passive: true }); }
   // 🎞️ page transition — route badalne par main ek baar slide/fade
-  function pageTrans() { const m = mainEl(); if (!m || REDUCE) return; m.classList.remove('ux-pt'); void m.offsetWidth; m.classList.add('ux-pt'); }
+  function pageTrans() { const m = mainEl(); if (!m || REDUCE) return; m.classList.remove('ux-pt'); twoFrames(() => m.classList.add('ux-pt')); }
   // 🔔 v3.125.418 — sound toggle (default OFF) · tiny WebAudio chime
   const sndOn = () => { try { return localStorage.getItem('ff_sound') === '1'; } catch { return false; } };
   let actx = null;
@@ -420,7 +422,7 @@ window.FF = window.FF || {};
     if (!D.body) return; buildDock();
     const m = mainEl(); if (!m) { setTimeout(init, 300); return; }
     new MutationObserver((recs) => { recs.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) q.push(n); })); if (!raf) raf = requestAnimationFrame(flush); }).observe(m, { childList: true, subtree: true });
-    window.addEventListener('hashchange', () => { setMode(false); progStart(); pageTrans(); setTimeout(recentPush, 600); }); headerScroll(); acInit(); railInit(); sharedInit(); microInit();
+    window.addEventListener('hashchange', () => { swapAt = Date.now(); setMode(false); progStart(); pageTrans(); setTimeout(recentPush, 600); }); headerScroll(); acInit(); railInit(); sharedInit(); microInit();
     q.push(m); flush();
   }
   // ---- v3.125.1012 · calm: decorations that never stop (turning borders, shine, floating logo, pulses) made the browser work out every
@@ -429,14 +431,14 @@ window.FF = window.FF || {};
   const CALM_MS = 5000, KEEP = '#ff-mascot, .mc-sky, .app-boot, .spinner, [class*="spin"]:not(.btn), [class*="load"], [class*="skel"], [class*="busy"], .sk-line, .hc-skel, .listening, .rec, [aria-busy="true"]';
   const WORKS = /skel|shim|sk$|busy|load|boot|dot$|wave|caret|rot$|stripes|mic|listen|call|^(bfx|ffl|fm|la-|ta-|gv)|spin$/i;   // these say that something is going on
   function calm() {
-    if (D.hidden || !D.getAnimations) return;
+    if (D.hidden || !D.getAnimations || Date.now() - swapAt < 2500) return;   // not while a page is opening
     for (const a of D.getAnimations()) {
       if (a.playState !== 'running' || !a.animationName || typeof a.currentTime !== 'number' || a.currentTime < CALM_MS || (WORKS.test(a.animationName) && a.animationName !== 'ux2-spin')) continue;
       const e = a.effect, el = e && e.target; if (!el || e.getComputedTiming().iterations !== Infinity || el.closest(KEEP)) continue;
       a.pause(); a.currentTime = Math.max(0, e.getTiming().delay || 0);
     }
   }
-  setInterval(calm, 2000);
+  setInterval(() => { if (window.requestIdleCallback) requestIdleCallback(calm, { timeout: 1500 }); else calm(); }, 3000);
   FF.motion = { calm, setMode, print: actPrint, confetti, chime };
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', init); else init();
 })(window.FF);

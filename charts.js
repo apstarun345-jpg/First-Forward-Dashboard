@@ -73,18 +73,20 @@ window.FF = window.FF || {};
     try {
       const rows = new Set();
       (root || document).querySelectorAll('.vcol-label').forEach((l) => { const col = l.closest('.vcol'); if (col && col.parentElement) rows.add(col.parentElement); });
+      // v3.125.1033 — read every chart, then change every chart: one layout for the page instead of two per chart
+      const todo = [];
       rows.forEach((row) => {
         const cols = [...row.children].filter((c) => c.classList && c.classList.contains('vcol'));
         if (cols.length < 2) return;
         const w = cols[0].getBoundingClientRect().width;
         if (!w || row.__lblW === Math.round(w)) return;
-        row.__lblW = Math.round(w);
-        const labs = cols.map((c) => c.querySelector('.vcol-label'));
-        labs.forEach((l) => l && l.classList.remove('lbl-hide'));
-        const shown = labs.filter((l) => l && l.textContent.trim());
+        todo.push({ row, cols, w });
+      });
+      todo.forEach((o) => { o.row.__lblW = Math.round(o.w); o.labs = o.cols.map((c) => c.querySelector('.vcol-label')); o.labs.forEach((l) => l && l.classList.remove('lbl-hide')); o.shown = o.labs.filter((l) => l && l.textContent.trim()); });
+      todo.forEach((o) => { o.maxW = o.shown.length ? Math.max(...o.shown.map((l) => l.scrollWidth)) : 0; });
+      todo.forEach(({ row, cols, w, labs, shown, maxW }) => {
         if (!shown.length) return;
         const base = Math.max(1, Math.round(cols.length / shown.length));
-        const maxW = Math.max(...shown.map((l) => l.scrollWidth));
         let k = Math.ceil((maxW + 6) / w);
         const vb = row.closest('.vbars');
         if (vb) { vb.classList.remove('lbl-2'); vb.classList.remove('lbl-sm'); }
@@ -105,8 +107,10 @@ window.FF = window.FF || {};
       (root || document).querySelectorAll('#main table, #drawer table').forEach((t) => {
         if (t.__twrap) return;
         const p = t.parentElement; if (!p) return;
+        if (t.closest('.table-wrap')) { t.__twrap = 1; return; }
+        const fit = `${t.textContent.length}|${window.innerWidth}`; if (t.__tfit === fit) return;   // measured before, nothing new in it
         for (let x = p; x && x !== document.body; x = x.parentElement) { const ox = getComputedStyle(x).overflowX; if (ox === 'auto' || ox === 'scroll') { t.__twrap = 1; return; } }
-        const pw = p.clientWidth; if (!pw || t.getBoundingClientRect().width <= pw + 2) return;
+        const pw = p.clientWidth; if (!pw) return; if (t.getBoundingClientRect().width <= pw + 2) { t.__tfit = fit; return; }
         wrap.push([p, t]);
       });
       wrap.forEach(([p, t]) => { const w = document.createElement('div'); w.className = 'table-wrap auto-wrap'; p.insertBefore(w, t); w.appendChild(t); t.__twrap = 1; });

@@ -75,19 +75,29 @@
   }
 
   /* (7) morphing tab ink */
-  const lastInk = new Map();
+  const lastInk = new Map(), inkTodo = new Map();
+  let inkRaf = 0;
+  function inkQueue(j) { const o = inkTodo.get(j.s); inkTodo.set(j.s, o ? { ...j, anim: j.anim || o.anim } : j); if (!inkRaf) inkRaf = requestAnimationFrame(inkFlush); }
+  function inkFlush() {
+    inkRaf = 0; const jobs = [...inkTodo.values()].filter((j) => j.s.isConnected); inkTodo.clear();
+    jobs.forEach((j) => { const on = j.s.querySelector(':scope > .seg-btn.on'); j.w = on ? on.offsetWidth : 0; j.l = j.w ? on.offsetLeft : 0; });
+    const later = [];
+    jobs.forEach((j) => {
+      const st = j.ink.style, prev = j.anim && j.w && lastInk.get(j.key), set = () => { st.transition = ''; st.left = j.l + 'px'; st.width = j.w + 'px'; };
+      if (!j.w) { st.width = '0px'; return; }
+      lastInk.set(j.key, { l: j.l, w: j.w });
+      if (prev && (prev.l !== j.l || prev.w !== j.w)) { st.transition = 'none'; st.left = prev.l + 'px'; st.width = prev.w + 'px'; later.push(set); } else set();
+    });
+    if (later.length) requestAnimationFrame(() => requestAnimationFrame(() => later.forEach((f) => f())));
+  }
   function tabs(root) {
     q('.seg:not([data-ux3s])', root).forEach((s) => {
       if (!s.querySelector(':scope > .seg-btn')) return;
       s.dataset.ux3s = '1'; s.classList.add('ux3-seg');
       const key = s.id || (s.className.replace(/\s*ux3-seg\s*/, '') + ':' + (s.closest('[id]') ? s.closest('[id]').id : ''));
       const ink = D.createElement('i'); ink.className = 'ux3-ink'; s.insertBefore(ink, s.firstChild);
-      const place = (anim) => {
-        const on = s.querySelector(':scope > .seg-btn.on'); if (!on || !on.offsetWidth) { ink.style.width = '0px'; return; }
-        const l = on.offsetLeft, w = on.offsetWidth;
-        if (anim) { const prev = lastInk.get(key); if (prev) { ink.style.transition = 'none'; ink.style.left = prev.l + 'px'; ink.style.width = prev.w + 'px'; void ink.offsetWidth; ink.style.transition = ''; } }
-        ink.style.left = l + 'px'; ink.style.width = w + 'px'; lastInk.set(key, { l, w });
-      };
+      // v3.125.1033 — every tab row of the page is measured in one go, then all are written: one layout, not one per row
+      const place = (anim) => inkQueue({ s, ink, key, anim });
       requestAnimationFrame(() => place(true));
       new MutationObserver(() => place(false)).observe(s, { attributes: true, subtree: true, attributeFilter: ['class'] });
       W.addEventListener('resize', () => place(false)); s.addEventListener('click', () => setTimeout(() => place(false), 30)); setTimeout(() => place(false), 500);

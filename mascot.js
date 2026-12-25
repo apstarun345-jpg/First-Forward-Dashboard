@@ -2881,10 +2881,13 @@
     if (day >= 24) {
       const bar = document.querySelector('.topbar'), top = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
       let w = '', b = '';
-      for (let x = 0; x < window.innerWidth; x += 56) { w += ` Q${x + 28} 20 ${x + 56} 3`; b += `<ellipse style="animation-delay:-${(x / 56 % 4) * 0.6}s" cx="${x + 28}" cy="18" rx="4.5" ry="6.5" fill="${['#dc2626', '#16a34a', '#f59e0b', '#2563eb'][x / 56 % 4]}"/>`; }
+      for (let x = 0; x < window.innerWidth; x += 56) { w += ` Q${x + 28} 20 ${x + 56} 3`; b += `<ellipse cx="${x + 28}" cy="18" rx="4.5" ry="6.5" fill="${['#dc2626', '#16a34a', '#f59e0b', '#2563eb'][x / 56 % 4]}"/>`; }
       h += `<svg class="gl" style="top:${top}px" width="100%" height="28"><path d="M0 3${w}" fill="none" stroke="#14532d" stroke-width="2"/>${b}</svg>`;
     }
     sky.innerHTML = h; document.body.appendChild(sky);
+    clearInterval(xmasSky.t);
+    const blink = () => { const g = sky && sky.querySelector('.gl'); if (!g) { clearInterval(xmasSky.t); return; } if (!document.hidden) g.classList.toggle('on2'); };
+    if (day >= 24 && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) xmasSky.t = setInterval(blink, 1200);
   }
   window.addEventListener('hashchange', xmasSky);
   const festGreet = () => {
@@ -2942,11 +2945,11 @@
   function homeBump(it) {
     if (it && it.key && !it.fun) home.live.set(it.key, { ...it, at: Date.now() });
     if (!home.box) return;
-    clearTimeout(home.t); home.t = setTimeout(homeRender, 250);
+    clearTimeout(home.t); home.t = setTimeout(() => homeRender(), 250);
   }
-  function homeItems() {
+  function homeItems(list) {
     const pool = new Map();
-    insights().filter((x) => x && !x.fun).forEach((x) => pool.set(x.key, x));
+    (list || insights()).filter((x) => x && !x.fun).forEach((x) => pool.set(x.key, x));
     (srvCache.items || []).map(srvToItem).forEach((x) => { if (x && !pool.has(x.key)) pool.set(x.key, x); });
     const out = [], seen = new Set();
     const add = (x, at) => { if (!x || !x.key || seen.has(x.key)) return; seen.add(x.key); out.push({ ...x, at: at || 0, cat: catOf(x.key) }); };
@@ -2975,7 +2978,20 @@
     if (FF.lazy && FF.lazy.inject) { FF.lazy.inject('smartQ').then(open).catch(() => {}); return true; }
     return false;
   }
-  function homeRender() {
+  /** v3.125.1033 — the ~40 updates are worked out one by one with a pause after every 12 ms, so the page never stops for a second. */
+  async function insightsSlow() {
+    const out = []; let t = performance.now();
+    for (const b of [...BUILDERS]) {
+      try { const x = b(); if (x) out.push(withRanks(withWhy(withTl(x)))); } catch { /* no data yet */ }
+      if (performance.now() - t > 12) { await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }
+    }
+    return out;
+  }
+  async function homeSlow() {
+    if (home.slow) return; home.slow = true;
+    try { const list = await insightsSlow(); if (home.box && home.box.isConnected) homeRender(homeItems(list)); } finally { home.slow = false; }
+  }
+  function homeRender(pre) {
     const box = home.box;
     if (!box || !box.isConnected) { home.box = null; clearInterval(home.iv); return; }
     // v3.125.1012 — this card is far down on Home: it is worked out when somebody scrolls near it, not while Home is opening and not every minute
@@ -2984,8 +3000,9 @@
       if (!home.io || home.ioBox !== box) { if (home.io) home.io.disconnect(); home.ioBox = box; home.io = new IntersectionObserver((es) => { home.near = es[es.length - 1].isIntersecting; clearTimeout(home.nearT); if (home.near && home.wait) home.nearT = setTimeout(() => { if (!home.near) return; home.wait = false; if (window.requestIdleCallback) requestIdleCallback(() => homeRender(), { timeout: 1500 }); else homeRender(); }, Date.now() - home.at0 < 6000 ? 2500 : 60); }, { rootMargin: '700px 0px' }); home.io.observe(box); }
       return;
     }
+    if (!pre) { home.wait = false; homeSlow(); return; }
     home.first = false; home.wait = false;
-    const all = homeItems();
+    const all = pre || homeItems();
     const c = cfg.homeCat || 'all', L = all.filter((x) => c === 'all' || x.cat === c);
     const cnt = (k) => (k === 'all' ? all.length : all.filter((x) => x.cat === k).length);
     const tone = (m) => (m === 'alert' || m === 'sad' ? 'r' : m === 'excited' || m === 'happy' ? 'g' : m === 'sleepy' ? 's' : 'b');

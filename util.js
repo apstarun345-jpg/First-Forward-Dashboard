@@ -390,7 +390,8 @@ window.FF = window.FF || {};
   }
   function dateKey(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
   function fromDateKey(key) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); }
-  function ymParts(key) { const [y, m] = key.split('-').map(Number); return { y, m }; }
+  const ymMemo = new Map();
+  function ymParts(key) { let p = ymMemo.get(key); if (!p) { const [y, m] = key.split('-').map(Number); p = [y, m]; if (ymMemo.size > 500) ymMemo.clear(); ymMemo.set(key, p); } return { y: p[0], m: p[1] }; }
   // 🌐 महीने / दिन के नाम भी भाषा के हिसाब से (Hinglish = source, English / हिंदी local)
   const MONTHS_HI = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुल', 'अग', 'सित', 'अक्तू', 'नव', 'दिस'];
   const MONTHS_LONG_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्तूबर', 'नवंबर', 'दिसंबर'];

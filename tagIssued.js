@@ -138,13 +138,19 @@ FF.pages = FF.pages || {};
   }
   /** 🔎 v3.125.262 — SAARE GV + FF agents / TLs (har date + REPORT lists), sirf selected range wale nahi.
    *  Har naam ke saath range me kitne tags (ranking + dropdown me dikhane ke liye). */
+  // v3.125.1033 — the same 2,000 names come in 50,000 rows: each spelling is cleaned once
+  const whoMemo = new Map();
+  function whoOf(rawName) {
+    const raw = String(rawName || ''); let w = whoMemo.get(raw); if (w !== undefined) return w;
+    const name = raw.trim().replace(/\s+/g, ' '), norm = personKey(name);
+    w = !norm || norm === 'unknown' || norm === 'unassigned' || norm === '—' || /^(aps|direct)$/i.test(norm) || /^\d{1,2}[ -][a-z]{3}[ -]\d{4}$|\b1899\b/i.test(name) ? null : { name, norm };
+    if (whoMemo.size > 20000) whoMemo.clear(); whoMemo.set(raw, w); return w;
+  }
   function personDirectory(src, from, to) {
     const found = new Map();
     const add = (channel, type, rawName, n, inRange, id) => {
-      const name = String(rawName || '').trim().replace(/\s+/g, ' ');
-      const norm = personKey(name);
-      if (!norm || norm === 'unknown' || norm === 'unassigned' || norm === '—' || /^(aps|direct)$/i.test(norm)) return;
-      if (/^\d{1,2}[ -][a-z]{3}[ -]\d{4}$|\b1899\b/i.test(name)) return;
+      const w = whoOf(rawName); if (!w) return;
+      const { name, norm } = w;
       const k = `${channel}:${type}:${norm}`;
       let o = found.get(k);
       if (!o) { o = { channel, type, name, n: 0, ids: new Set() }; found.set(k, o); }
