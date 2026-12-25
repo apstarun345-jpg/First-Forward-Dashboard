@@ -157,7 +157,7 @@ window.FF = window.FF || {};
   function actCsv() {
     const { head, rows } = lines(); const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     const csv = '﻿' + [head, ...rows].filter((r) => r.length).map((r) => r.map(q).join(',')).join('\r\n');
-    const a = D.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'selected-' + new Date().toISOString().slice(0, 10) + '.csv'; D.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    const a = D.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = FF.util.niceFileName('Selected rows list.csv'); D.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   function actWa() { const { rows } = lines(); const txt = rows.slice(0, 40).map((r) => r.filter(Boolean).join(' | ')).join('\n'); window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener'); }
   function actAll() { D.querySelectorAll('#main tbody tr').forEach((r) => r.classList.add('ux-sel')); updBar(); }

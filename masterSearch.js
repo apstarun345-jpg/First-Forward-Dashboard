@@ -2459,20 +2459,21 @@ FF.pages = FF.pages || {};
       // 🎯 v3.125.923 — compact "without stock − stock = after stock" layout (Option E): one total line, then one slim row per class
       const tNeed = dSum('need'), tStock = dSum('stock');
       const dpKey = (x) => ((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase();
-      // 🎯 v3.125.1027 — "to send" is the full need (stock is NOT subtracted), stock is shown beside it. VC4 / VC20 big, the other classes as tiles.
+      // 🎯 v3.125.1035 — back to the table he knows: without stock − stock = with stock, class by class; both result columns stand out
       const dpChip = (x) => `<span class="msp-dt-cls cg-tag cg-${dpKey(x)}">${esc(x.label)}</span>`;
       const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`);
-      const dpN = (x) => `${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}`;
-      const [dHero, ...dRest] = dl;
+      const tSend = dSum('dispatch');
+      const dpWith = (n, extra) => `<span class="msp-dq-v with${n ? '' : ' none'}"${extra > 0 ? ` title="${U.fmt(extra)} tags more than needed"` : ''}>${U.fmt(n)}</span>`;
       const dQ = dl.filter((x) => x.need > 0 && /VC\d+$/i.test(dpKey(x))).map((x) => `${dpKey(x).toUpperCase()}:${x.need}`).join(',');
       const dReq = dQ && FF.auth && FF.auth.can('tagRequest') ? `<a class="msp-ds-req" href="#/tagRequest?agent=${encodeURIComponent(pr.name)}&id=${encodeURIComponent(pr.id || '')}&ch=${ch}${isTl ? '&kind=tl' : ''}&q=${encodeURIComponent(dQ)}" title="Open the tag request form with these quantities filled in">🏷️ Create request</a>` : '';
-      const sugBody = `<div class="msp-ds">
-        <div class="msp-ds-sum">${dReq}<span class="snd">Send ${U.fmt(tNeed)}</span><span class="stk">Stock ${U.fmt(tStock)}</span></div>
-        <div class="msp-ds-main"><div class="msp-ds-hero" title="${dpTip(dHero)}">${dpChip(dHero)}<strong>${dpN(dHero)}</strong><small>tags to send</small><div>📦 Stock <u>${U.fmt(dHero.stock)}</u></div></div>
-        <div class="msp-ds-grid n${dRest.length}">${dRest.map((x) => `<div class="msp-ds-t${x.need || x.stock ? '' : ' zero'}" title="${dpTip(x)}">${dpChip(x)}<div><strong>${dpN(x)}</strong><span>Stock <u>${U.fmt(x.stock)}</u></span></div></div>`).join('')}</div></div>
+      const dpRow = (cls, name, need, sup, stock, send, tip) => `<div class="msp-dq-row${cls}"><span>${name}</span><span class="msp-dq-v need"${tip ? ` title="${tip}"` : ''}>${U.fmt(need)}${sup ? '<sup>*</sup>' : ''}</span><span class="msp-dq-op">−</span><span class="msp-dq-v stk">${U.fmt(stock)}</span><span class="msp-dq-op">=</span>${dpWith(send, stock - need)}</div>`;
+      const sugBody = `<div class="msp-dq">${dReq ? `<div class="msp-dq-top">${dReq}</div>` : ''}
+        <div class="msp-dq-row head"><span>Class</span><span>Without stock</span><span></span><span>Stock</span><span></span><span>With stock</span></div>
+        ${dl.map((x) => dpRow(x.need || x.stock ? '' : ' zero', dpChip(x), x.need, x.basis, x.stock, x.dispatch, dpTip(x))).join('')}
+        ${dpRow(' tot', 'Total', tNeed, false, tStock, tSend, 'Class by class: extra stock of one class is not used for another')}
       </div>`;
       const sug = box('k4', `🎯 Dispatch · ${U.fmt(sDays)} days`, sugBody,
-        `<span title="${esc(`Month-end expected ${U.fmt(expA + expB)}`)}">To send = run-rate/day × ${U.fmt(sDays)} days (Settings), stock not subtracted${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}</span>`, spec('mtd', m.cur));
+        `<span title="${esc(`Month-end expected ${U.fmt(expA + expB)}`)}">Without stock = run-rate/day × ${U.fmt(sDays)} days (Settings) · With stock = after subtracting stock${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}</span>`, spec('mtd', m.cur));
     /** 📈 Growth card: comparable MTD growth + expected month-end growth vs previous full month. */
     const growthNum = (pr.growthNum !== null && pr.growthNum !== undefined && Number.isFinite(Number(pr.growthNum))) ? Number(pr.growthNum) : null;
     const projectedGrowthNum = (p1 && p1.projectedGrowth !== null && p1.projectedGrowth !== undefined && Number.isFinite(Number(p1.projectedGrowth)))

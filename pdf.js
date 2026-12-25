@@ -113,6 +113,7 @@ window.FF = window.FF || {};
   }
   /** Mobile par seedha share sheet (PDF file) · desktop par download + WhatsApp text. */
   async function share(blob, filename, text) {
+    if (FF.util && FF.util.niceFileName) filename = FF.util.niceFileName(filename || 'report.pdf');
     try {
       const file = new File([blob], filename || 'report.pdf', { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: filename, text: text || '' }); return 'shared'; }

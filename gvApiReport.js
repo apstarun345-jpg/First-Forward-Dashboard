@@ -255,7 +255,7 @@ FF.pages = FF.pages || {};
   const plain = (c, r) => { const v = c.v ? c.v(r) : r[c.k]; return v == null ? '' : v; };
   function exportCsv() {
     const { cols, rows, list } = tabData(st.tab === 'summary' && st.box ? (BOX[st.box].tab || 'rec') : st.tab);
-    U.downloadCsv(`${fileBase(list)}.csv`, cols.map((c) => c.label), rows.map((r) => cols.map((c) => plain(c, r))));
+    U.downloadCsv(`${fileBase(list)} ${st.from}_to_${st.to}.csv`, cols.map((c) => c.label), rows.map((r) => cols.map((c) => plain(c, r))));
   }
   // 📄 PDF — A4 par fit hone wale columns
   const PDF_KEYS = {
@@ -269,7 +269,7 @@ FF.pages = FF.pages || {};
     const want = st.tab === 'summary' && st.box ? (BOX[st.box].tab || 'rec') : st.tab;
     const tab = PDF_KEYS[want] ? want : 'rec';
     const { cols, rows, list } = tabData(tab);
-    const name = `${fileBase(list)}.pdf`;
+    const name = `${fileBase(list)} ${st.from}_to_${st.to}.pdf`;
     try {
       if (btn) btn.disabled = true;
       if (!FF.pdf && FF.lazy && FF.lazy.need) await FF.lazy.need('pdf');

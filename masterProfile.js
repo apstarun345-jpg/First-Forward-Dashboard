@@ -2783,10 +2783,10 @@ window.FF = window.FF || {};
       if (!cur) return;
       if (e.target.closest('[data-mp-pdf]')) {
         const bytes = makePdf(cur);
-        if (bytes && FF.pdf) { FF.pdf.download(bytes, `profile-${U.slug(cur.name)}-${U.stamp()}.pdf`); U.toast('PDF downloaded ✓', 'ok'); }
+        if (bytes && FF.pdf) { FF.pdf.download(bytes, `${cur.name} - Profile.pdf`); U.toast('PDF downloaded ✓', 'ok'); }
         return;
       }
-      if (e.target.closest('[data-mp-csv]')) { U.downloadCsv(`profile-${U.slug(cur.name)}-${U.stamp()}.csv`, ['Field', 'Value / Last', 'This', 'Stock'], csvRows(cur).map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? ''])); return; }
+      if (e.target.closest('[data-mp-csv]')) { U.downloadCsv(`${cur.name} - Profile.csv`, ['Field', 'Value / Last', 'This', 'Stock'], csvRows(cur).map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? ''])); return; }
       if (e.target.closest('[data-mp-copy]')) { U.copyText(waText(cur)); U.toast('Summary copied ✓', 'ok'); return; }
       if (e.target.closest('[data-mp-wa]')) { const link = U.waLink ? U.waLink(waText(cur)) : ''; if (link) window.open(link, '_blank', 'noopener'); return; }
       const go = e.target.closest('[data-mp-go]');

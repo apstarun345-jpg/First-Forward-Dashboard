@@ -129,7 +129,7 @@ FF.pages = FF.pages || {};
       if (xb) xb.addEventListener('click', () => {
         const head = ['#', 'Agent', 'Agent ID', 'TL', 'New', ...cols.map(([, l]) => l)];
         const body = list.map((r, i) => [i + 1, r.name, r.id, r.tl, r.isNew ? 'NEW' : '', ...cols.map(([k]) => r[k])]);
-        const fname = `${isGv ? 'GV' : 'FF'}_agent_issuance_${st.month}.xlsx`;
+        const fname = `${isGv ? 'GV' : 'FF'} All Agents Issuance ${st.month}.xlsx`;
         if (FF.xlsx && FF.xlsx.download) FF.xlsx.download(fname, [{ name: 'Agents', header: head, rows: body }]);
         else U.toast('Excel not available', 'warn');
       });
@@ -1583,7 +1583,7 @@ FF.pages = FF.pages || {};
         }
         const act = e.target.closest('[data-as-act]');
         if (act && state.report) {
-          const r = state.report, fname = `${r.ch}-${r.isTl ? 'tl' : 'agent'}-${U.slug(r.p.name)}-${U.stamp()}`;
+          const r = state.report, fname = `${r.p.name} - Stock and Issuance Summary`;
           const k = act.dataset.asAct;
           // 🔐 v3.35 — render-time hide ke baad bhi yahan check (defense in depth, same toast strings)
           if (['pdf', 'excel', 'csv'].includes(k) && !can('export')) { U.toast('No download permission', 'err'); return; }

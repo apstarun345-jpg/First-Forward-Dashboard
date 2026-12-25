@@ -370,6 +370,8 @@ window.FF = window.FF || {};
 
   // ---- drill drawer --------------------------------------------------------------------------------
   const state = { view: null, drill: null };
+  // v3.125.1035 — the open report says whose it is, for the names of downloaded files
+  if (U) U.reportPerson = () => { const v = state.view; return v && v.name && /AgentSummary\b/.test(location.hash) ? { name: v.name, id: v.id || '', tl: v.kind === 'tl' ? '' : v.tlName || '', isTl: v.kind === 'tl' } : null; };
   function drawerHost() {
     let host = document.getElementById('gs-drawer-host');
     if (!host) { host = document.createElement('div'); host.id = 'gs-drawer-host'; document.body.appendChild(host); }
@@ -419,7 +421,7 @@ window.FF = window.FF || {};
       ${tableHtml(d.columns, d.rows, d.rowFlags)}`;
     const csvBtn = body.querySelector('[data-gs-drill-csv]');
     if (csvBtn) csvBtn.addEventListener('click', () => {
-      U.downloadCsv(`rows-${U.slug(v.name)}-${spec.scope || 'cur'}${spec.cls ? '-' + U.slug(spec.cls) : ''}.csv`, d.columns, d.rows);
+      U.downloadCsv(`${v.name} - ${spec.cls || ''} ${({ stock: 'Stock', last: `Issuance ${v.lastYm || 'last month'}`, last2: 'Issuance 2 months ago', today: 'Issuance today' })[spec.scope] || `Issuance ${v.ym || 'this month'}`}.csv`, d.columns, d.rows);
       U.toast('CSV downloaded ✓', 'ok');
     });
   }
@@ -875,9 +877,9 @@ window.FF = window.FF || {};
         if (act && S.view) {
           const kind = act.dataset.gsAct;
           try {
-            if (kind === 'csv') { U.downloadCsv(`${ch}-${U.slug(S.view.name)}-${U.stamp()}.csv`, viewCsv(S.view)[0], viewCsv(S.view).slice(1)); U.toast('CSV ✓', 'ok'); }
+            if (kind === 'csv') { U.downloadCsv(`${S.view.name} - Stock and Issuance Summary.csv`, viewCsv(S.view)[0], viewCsv(S.view).slice(1)); U.toast('CSV ✓', 'ok'); }
             else if (kind === 'pdf') {
-              const filename = ch + '-' + U.slug(S.view.name) + '-' + U.stamp() + '.pdf';
+              const filename = `${S.view.name} - Stock and Issuance Summary.pdf`;
               if (U.downloadStart) U.downloadStart(filename, 'Preparing PDF…');
               if (U.downloadYield) await U.downloadYield();
               try {
@@ -894,7 +896,7 @@ window.FF = window.FF || {};
             }
             else if (kind === 'wa') window.open(U.waLink(viewText(S.view)), '_blank', 'noopener');
             else if (kind === 'copy') { await U.copyText(viewText(S.view)); U.toast('Copy ✓', 'ok'); }
-            else if (kind === 'excel') { FF.xlsx.download(`${ch}-${U.slug(S.view.name)}-${U.stamp()}.xlsx`, { Summary: viewCsv(S.view), Classes: [['Class', S.view.lastYm, S.view.ym, 'Stock'], ...S.view.classes.map((c) => [c.cls, c.last, c.cur, c.stock])] }); U.toast('Excel ✓', 'ok'); }
+            else if (kind === 'excel') { FF.xlsx.download(`${S.view.name} - Stock and Issuance Summary.xlsx`, { Summary: viewCsv(S.view), Classes: [['Class', S.view.lastYm, S.view.ym, 'Stock'], ...S.view.classes.map((c) => [c.cls, c.last, c.cur, c.stock])] }); U.toast('Excel ✓', 'ok'); }
           } catch (err) { U.toast((err && err.message) || 'Export fail hua', 'err'); }
           return;
         }
