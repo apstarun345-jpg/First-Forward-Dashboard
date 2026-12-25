@@ -769,7 +769,7 @@ function normalizeNotifyPrefs(p) {
 }
 function publicUser(u) {
   if (!u) return null;
-  return { username: u.username, name: u.name || u.username, email: u.email || '', mobile: u.mobile || '', avatar: u.avatar || '', role: u.role, approved: !!u.approved, permissions: u.role === 'admin' ? allPermKeysNow() : (u.permissions || []), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, mustChangePassword: !!u.mustChangePassword, lastLocation: u.lastLocation || null, notificationsSeenAt: u.notificationsSeenAt || null, notifyAccess: u.role === 'admin' ? true : (u.notifyAccess !== false), notifyPrefs: normalizeNotifyPrefs(u.notifyPrefs), loginHistory: Array.isArray(u.loginHistory) ? u.loginHistory.slice(-10) : [] };
+  return { username: u.username, name: u.name || u.username, email: u.email || '', mobile: u.mobile || '', avatar: u.avatar || '', home: u.home || null, role: u.role, approved: !!u.approved, permissions: u.role === 'admin' ? allPermKeysNow() : (u.permissions || []), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, mustChangePassword: !!u.mustChangePassword, lastLocation: u.lastLocation || null, notificationsSeenAt: u.notificationsSeenAt || null, notifyAccess: u.role === 'admin' ? true : (u.notifyAccess !== false), notifyPrefs: normalizeNotifyPrefs(u.notifyPrefs), loginHistory: Array.isArray(u.loginHistory) ? u.loginHistory.slice(-10) : [] };
 }
 function findUser(username) { return db.users.find((u) => u.username === normUser(username)) || null; }
 function findUserByLogin(raw) {
@@ -13856,6 +13856,10 @@ async function handleApi(req, res, url) {
       if (a && !/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/.test(a)) throw new HttpError(400, 'Photo: sirf PNG/JPG/WEBP/SVG image allowed.');
       if (a.length > 1.5 * 1024 * 1024) throw new HttpError(400, 'Photo 1 MB se chhoti rakho.');
       user.avatar = a;
+    }
+    if (body.home !== undefined) {   // Home layout: order, hidden and one-line sections, the same on every device
+      const h = body.home && typeof body.home === 'object' ? body.home : null, id = (x) => /^home-[a-z-]{2,30}$/.test(String(x));
+      user.home = h ? { order: (Array.isArray(h.order) ? h.order : []).filter(id).slice(0, 40), hidden: (Array.isArray(h.hidden) ? h.hidden : []).filter(id).slice(0, 40), fold: Object.fromEntries(Object.entries(h.fold && typeof h.fold === 'object' ? h.fold : {}).filter(([k]) => id(k)).slice(0, 40).map(([k, v]) => [k, !!v])), at: Math.min(Date.now(), Number(h.at) || Date.now()) } : null;
     }
     await persist('users');
     const profileChanges = changeList(beforeProfile, userSnapshot(user));

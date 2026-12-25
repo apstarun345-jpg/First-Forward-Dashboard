@@ -11,7 +11,8 @@ window.FF = window.FF || {};
   const num = (v) => Number(v) || 0;
 
   // ------------------------------------------------------------------ data → unified rows
-  function ffRows() {
+  function ffRows() { return oneEach(ffRowsAll(), (FF.config && FF.config.features && Number(FF.config.features.suggestDays)) || 15); }
+  function ffRowsAll() {
     const P = FF.pages && FF.pages.performance;
     let list = [];
     try { list = (P && P.agents && P.agents()) || []; } catch { list = []; }
@@ -30,7 +31,8 @@ window.FF = window.FF || {};
       };
     });
   }
-  function gvRows() {
+  function gvRows() { return oneEach(gvRowsAll(), (FF.config && FF.config.features && Number(FF.config.features.suggestDays)) || 15); }
+  function gvRowsAll() {
     let list = [];
     try { list = (FF.gv && FF.gv.get && FF.gv.get('report')) || []; } catch { list = []; }
     const sd = (FF.config && FF.config.features && Number(FF.config.features.suggestDays)) || 15;
@@ -51,6 +53,20 @@ window.FF = window.FF || {};
         need: Math.max(0, Math.ceil(rate * sd - num(r.stockTotal)))
       };
     });
+  }
+  /** The same agent under two or three IDs comes as two or three rows with the same month count: keep one (stock added up, proper ID and TL). */
+  function oneEach(rows, sd) {
+    const seen = new Map(), out = [];
+    const good = (v) => v && !/^(na|n\/a|-|—)$/i.test(v);
+    rows.forEach((r) => {
+      const k = r.cur + r.last > 0 ? `${String(r.name).toUpperCase().replace(/\s+/g, ' ').trim()}|${r.cur}|${r.last}` : '';
+      const o = k && seen.get(k);
+      if (!o) { const c = { ...r }; out.push(c); if (k) seen.set(k, c); return; }
+      o.stock += r.stock; if (!good(o.tl) && good(r.tl)) o.tl = r.tl;
+      if (r.id && (!o.id || (/^\d+$/.test(r.id) && r.id.length < o.id.length))) o.id = r.id;
+      o.need = Math.max(0, Math.ceil(o.rate * sd - o.stock));
+    });
+    return out;
   }
   const rowsFor = (ch) => (ch === 'ff' ? ffRows() : ch === 'gv' ? gvRows() : [...ffRows(), ...gvRows()]);
 
