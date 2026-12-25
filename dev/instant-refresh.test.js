@@ -6,3 +6,7 @@ test('never for another user, another page, an old copy, the app lock or a previ
   for (const x of ['s.user === who', 's.hash === location.hash', 'Date.now() - s.at < AGE', 'ns.enabled || ns.locked', 'viewingAs()', "ty === 'password'"]) assert.ok(s.includes(x), x);
   assert.ok(!/localStorage\.setItem/.test(s)); assert.match(a, /removeItem\('ff_instant_v1'\)/); assert.match(a, /FF_GHOST\.drop\(\)/);
 });
+test('Home: New IDs is one line with two counts, each opens its own tab', () => {
+  const h = r('home.js'), n = r('newIds.js');
+  assert.match(h, /nidChip\('first'/); assert.match(h, /nidChip\('new'/); assert.ok(!h.includes('NEW IDs · STOCK MAPPED')); assert.match(n, /get\('tab'\)/);
+});
