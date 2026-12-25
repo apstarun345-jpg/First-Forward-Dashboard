@@ -2447,7 +2447,12 @@ FF.pages = FF.pages || {};
         const known = new Set(groups.flatMap((g) => [...g.set]));
         let st = 0, cu = 0, l = 0;
         list.forEach((x) => { if (!known.has(nk(x.cls))) { st += Math.max(0, num(x.stock)); cu += Math.max(0, num(x.cur)); l += Math.max(0, num(x.last)); } });
-        if (st || cu || l) rows.push(needRow('Other', cu, l, st, 0));
+        if (st || cu || l) {   // no class known for these: they are counted in a real class, never in an "Other" row
+          const lump = list.some((x) => /^(COMMERCIAL|VC5\+)$/.test(nk(x.cls)));
+          if (lump) rows.push(needRow('VC5+', cu, l, st, 0));
+          else { const raw = (g) => { let a = 0, b = 0, c = 0; list.forEach((x) => { if (g.set.has(nk(x.cls))) { a += Math.max(0, num(x.stock)); b += Math.max(0, num(x.cur)); c += Math.max(0, num(x.last)); } }); return [b, c, a]; };
+            const at = rows.reduce((m, r, i) => (r.need > rows[m].need ? i : m), 0), [b, c, a] = raw(groups[at]); rows[at] = needRow(groups[at].label, b + cu, c + l, a + st, 0); }
+        }
         return rows;
       })();
       const dSum = (k) => dl.reduce((n, x) => n + x[k], 0);
