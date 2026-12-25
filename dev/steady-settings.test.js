@@ -23,7 +23,7 @@ test('a live site that came back with an older save does not change the Mac', ()
 });
 test('news of users only, oldest first, once', () => {
   const at = (s) => new Date(Date.UTC(2026, 11, 25, 7, 0, s)).toISOString();
-  const L = [{ id: '1', type: 'activity', title: 'old', createdAt: at(1) }, { id: '2', type: 'activity', routeKey: 'entityUpdate', title: 'x', createdAt: at(2) }, { id: '3', type: 'search', title: 's', target: 'admin', meta: { username: 'u', bad: {} }, createdAt: at(3) }, { id: '4', type: 'login', target: 'user:u', createdAt: at(4) }, { id: '5', type: 'login', title: 'l', target: 'admin', createdAt: at(5) }];
+  const L = [{ id: '1', type: 'activity', title: 'old', createdAt: at(1) }, { id: '2', type: 'activity', routeKey: 'entityUpdate', title: 'x', createdAt: at(2) }, { id: '3', type: 'search', title: 's', target: 'admin', meta: { username: 'u', bad: {} }, createdAt: at(3) }, { id: '4', type: 'login', target: 'user:u', createdAt: at(4) }, { id: '6', type: 'activity', title: '🪟 U · Came back to the tab', createdAt: at(4) }, { id: '5', type: 'login', title: 'l', target: 'admin', createdAt: at(5) }];
   assert.deepEqual(newsFor(L, at(1)).map((x) => x.id), ['3', '5']); assert.deepEqual(newsFor(L, ''), []);
   const c = cleanNews(newsFor(L, at(1))[0], Date.parse(at(9))); assert.deepEqual([c.createdAt, c.liveAt, c.meta], [at(9), at(3), { username: 'u', from: 'live' }]);
   assert.equal(cleanNews({ id: 'x', type: 'request', createdAt: at(1) }), null);
