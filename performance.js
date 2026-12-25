@@ -123,6 +123,7 @@ FF.pages = FF.pages || {};
       if (clean(r.tlName) && FF.config.isRealTl(r.tlName)) {
         const byLeader = ensure(byTl, r.tlName);
         if (byLeader) addBin(byLeader[ymSlot], r);
+        if (byAgent) (byAgent.tls || (byAgent.tls = new Set())).add(norm(r.tlName));
       }
     });
     // Per-agent daily map (dateKey → tags) → real Active / Inactive / 7-day / active-days / growth.
@@ -212,10 +213,35 @@ FF.pages = FF.pages || {};
     }
     applyActivity(a, idx);
   }
+  /** v3.125.1032 — EIR knows a First Forward agent by name, REPORT can hold the same name under 2–3 IDs. Each of those rows got the
+   *  full issuance, so totals counted it 2–3 times. One row now: the one under the TL in EIR (then the bigger stock), with all the stock.
+   *  Names without any issuance are left alone: nothing is counted twice and they may be different people. */
+  const STOCK_KEYS = ['stockTotal', 'stockVc4', 'stockNvc4', 'stockC1', 'stockC2', 'stockC3', 'stockC4', 'stockC5'];
+  function foldSameName(agents, idx) {
+    const groups = new Map();
+    agents.forEach((a) => { if (a.isMaster) return; const k = norm(a.name); if (!k) return; const g = groups.get(k); if (g) g.push(a); else groups.set(k, [a]); });
+    const drop = new Set();
+    groups.forEach((g, k) => {
+      const m = g.length > 1 ? idx.byName.get(k) : null;
+      if (!m || !((m.cur.total || 0) + (m.last.total || 0))) return;
+      const fits = (a) => (m.tls && m.tls.size ? m.tls.has(norm(a.tlName)) : !!a.tlExcluded) ? 1 : 0;
+      const [own, ...rest] = [...g].sort((a, b) => fits(b) - fits(a) || (b.stockTotal || 0) - (a.stockTotal || 0));
+      own.sameIds = [...new Set([own, ...rest].map((a) => clean(a.agentId || a.id)).filter(Boolean))];
+      own.stockByClass = { ...(own.stockByClass || {}) };
+      rest.forEach((a) => {
+        STOCK_KEYS.forEach((f) => { if (a[f] !== undefined) own[f] = (Number(own[f]) || 0) + (Number(a[f]) || 0); });
+        Object.entries(a.stockByClass || {}).forEach(([c, n]) => { own.stockByClass[c] = (own.stockByClass[c] || 0) + (Number(n) || 0); });
+        drop.add(a);
+      });
+    });
+    if (drop.size) for (let i = agents.length - 1; i >= 0; i--) if (drop.has(agents[i])) agents.splice(i, 1);
+    return drop.size;
+  }
   function reconcileAuthoritative() {
     const idx = authoritativeIndex();
     if (!idx || !idx.ready) return null;
     state.authoritative = idx;
+    foldSameName(state.agents, idx);
     state.agents.forEach((a) => applyAuthoritativeAgent(a, idx));
     try { const ed = eirDays(idx); if (ed && ed.labels.length === 7) { state.dayLabels = ed.labels; } } catch { /* sheet labels rahenge */ }
     // Rebuild TL rollups from the corrected agents; buildTlGroups also applies the exact TL
