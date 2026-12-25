@@ -1039,6 +1039,7 @@ ${reconciliationNote}
   //    FF rows EIR tab se — dono LIVE sheet se nikalkar dikhaye jaate hain.
   const RAW_HEAD = ['Date', 'Tag ID', 'VRN', 'Class', 'Type', 'VRN type', 'Status', 'Agent', 'Agent ID', 'TL', 'Channel', 'Barcode / serial', 'Issue time'];
   // v3.125.1029 — in tables and files the time stands next to the date; in the row itself it is last, so nothing else moves.
+  const T24 = (t) => String(t || '').replace(/^(\d):/, '0$1:');   // GV Master writes 9:58:46, EIR 09:58:46
   const RAW_ORDER = [0, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   const RAW_VIEW = { header: RAW_ORDER.map((i) => RAW_HEAD[i]), row: (r) => RAW_ORDER.map((i) => (i === 12 ? U.clock12(r[12]) : r[i])) };
   /** 🟩 GV Master sheet ki live rows (date range + spec filter) — asli sheet data, koi extra query nahi. */
@@ -1069,7 +1070,7 @@ ${reconciliationNote}
       if (filt && !filt.fn(row)) continue;
       if (wanted.length && ![row.agentName, row.agentId].map(personKey).some((k) => wanted.includes(k))) continue;
       if (!rowMatchesSpec(row, spec)) continue;
-      out.push([row.key, row.tagId, row.vrn, row.cls, row.type, row.vrnType, row.status, row.agentName, row.agentId, row.tlName, row.channel, row.barcode, r.time || '']);
+      out.push([row.key, row.tagId, row.vrn, row.cls, row.type, row.vrnType, row.status, row.agentName, row.agentId, row.tlName, row.channel, row.barcode, T24(r.time)]);
     }
     return out;
   }
@@ -1277,7 +1278,7 @@ ${reconciliationNote}
         out.push([row.key, D.cellText(r[1]), D.cellText(r[2]), cls, row.type, row.vrnType, D.cellText(r[6]), agentName, agentId, tlName, channel, row.barcode, r[13] ? D.cellText(r[13]) : '']);
       }
     }
-    out.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : String(b[12] || '').localeCompare(String(a[12] || ''))));
+    out.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : T24(b[12]).localeCompare(T24(a[12]))));
     if (!keep) return out;
     state.raw = out;
     RAWSAVE.put(RAWSAVE.key(spec, p), out, { src: '', gv: gvRows.length });

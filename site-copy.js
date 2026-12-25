@@ -95,12 +95,13 @@ export function mergeState(mine, x, now = Date.now()) {
 // ---- v3.125.1029 — what users do on the live site → the copy's robot ----
 const NEWS = new Set(['activity', 'click', 'search', 'login', 'signup', 'user', 'location', 'settings', 'assist']);
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
-/** Notifications for the admin about people, after a time. Tag requests, stock updates and reports are made by the copy itself. */
+/** Notifications for the admin about people, after a time. Tag requests, stock updates and reports are made by the copy itself;
+ *  changing the window or tab is no news. */
 export function newsFor(items, since, max = 30) {
   const out = [], from = String(since || ''); if (!from) return out;
   for (let i = (items || []).length - 1; i >= 0 && out.length < max; i--) {
     const x = items[i]; if (!x || !x.createdAt) continue; if (String(x.createdAt) <= from) break;
-    if (NEWS.has(x.type) && x.routeKey !== 'entityUpdate' && x.audience !== 'users' && !/^user:/.test(String(x.target || ''))) out.push({ id: x.id, type: x.type, title: x.title, body: x.body, meta: x.meta || {}, createdAt: x.createdAt });
+    if (NEWS.has(x.type) && x.routeKey !== 'entityUpdate' && x.audience !== 'users' && !/^🪟/u.test(String(x.title || '')) && !/^user:/.test(String(x.target || ''))) out.push({ id: x.id, type: x.type, title: x.title, body: x.body, meta: x.meta || {}, createdAt: x.createdAt });
   }
   return out.reverse();
 }

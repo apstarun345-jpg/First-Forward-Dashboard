@@ -392,7 +392,7 @@
     const fromSheet = async () => {
       const got = (await K.rawRowsFor(spec, { from, to })) || [];
       cols = ML_ROW; src = 'sheet';
-      rows = got.map((r) => ({ k: keyOf(r[0]), r })).filter((e) => e.k >= from && e.k <= to).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : String(b.r[12] || '').localeCompare(String(a.r[12] || ''))));
+      rows = got.map((r) => ({ k: keyOf(r[0]), r })).filter((e) => e.k >= from && e.k <= to).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : String(b.r[12] || '').padStart(8, '0').localeCompare(String(a.r[12] || '').padStart(8, '0'))));
     };
     (async () => {
       let api = false; try { api = await fromApi(); } catch { /* sheet below */ }
