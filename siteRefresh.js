@@ -324,9 +324,9 @@
   /** v3.125.785 / 999 — Master Search "Live activity": last 5 days as one full table. GV (admin): every field of the GV API answer, asked again
    *  every minute while it is on screen; otherwise the sheet rows. Dispatches and tag requests stand under their day. */
   const rs = (v) => (v === null || v === undefined || v === '' ? '' : `₹${fmt(v)}`);
-  const ML_API = [['Time', (r) => r.time], ['Class', (r) => r.cls || r.cch || (/^\d+$/.test(r.vclass) ? `VC${r.vclass}` : r.vclass), 'cls'], ['VRN', (r) => r.vno, 'mono'], ['VRN check', (r) => r.vrnSt, 'st'], ['Barcode', (r) => r.sno, 'mono'], ['Tag ID', (r) => r.tag, 'mono'],
+  const ML_API = [['Time', (r) => FF.util.clock12(r.time) || r.time], ['Class', (r) => r.cls || r.cch || (/^\d+$/.test(r.vclass) ? `VC${r.vclass}` : r.vclass), 'cls'], ['VRN', (r) => r.vno, 'mono'], ['VRN check', (r) => r.vrnSt, 'st'], ['Barcode', (r) => r.sno, 'mono'], ['Tag ID', (r) => r.tag, 'mono'],
     ['Customer', (r) => r.name], ['Agent', (r) => r.agent, 'nm'], ['Agent ID', (r) => r.id], ['TL', (r) => r.supName], ['TL ID', (r) => r.supId], ['Amount', (r) => r.amount, 'rs'], ['Commission', (r) => r.commission, 'rs'], ['Commission status', (r) => r.cstatus, 'st'], ['Status', (r) => r.status, 'st'], ['Product ID', (r) => r.product, 'mono']];
-  const ML_ROW = [['Class', (r) => r[3], 'cls'], ['VRN', (r) => r[2], 'mono'], ['VRN type', (r) => r[5], 'st'], ['Barcode', (r) => r[11], 'mono'], ['Tag ID', (r) => r[1], 'mono'], ['Agent', (r) => r[7], 'nm'], ['Agent ID', (r) => r[8]], ['TL', (r) => r[9]], ['Type', (r) => r[4], 'st'], ['Status', (r) => r[6], 'st'], ['Channel', (r) => r[10]]];
+  const ML_ROW = [['Time', (r) => FF.util.clock12(r[12])], ['Class', (r) => r[3], 'cls'], ['VRN', (r) => r[2], 'mono'], ['VRN type', (r) => r[5], 'st'], ['Barcode', (r) => r[11], 'mono'], ['Tag ID', (r) => r[1], 'mono'], ['Agent', (r) => r[7], 'nm'], ['Agent ID', (r) => r[8]], ['TL', (r) => r[9]], ['Type', (r) => r[4], 'st'], ['Status', (r) => r[6], 'st'], ['Channel', (r) => r[10]]];
   const mlTone = (v) => (/not paid|wrong|invalid|cancel|reject|fail/i.test(v) ? 'r' : /replace|pending|chassis|hold/i.test(v) ? 'a' : /paid|complete|valid|issued|active|success/i.test(v) ? 'g' : '');
   function mspLive(root, eg, box) {
     const pan = D.createElement('div'); pan.className = 'msp-ex-pan msp-tl msp-live';
@@ -392,7 +392,7 @@
     const fromSheet = async () => {
       const got = (await K.rawRowsFor(spec, { from, to })) || [];
       cols = ML_ROW; src = 'sheet';
-      rows = got.map((r) => ({ k: keyOf(r[0]), r })).filter((e) => e.k >= from && e.k <= to).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
+      rows = got.map((r) => ({ k: keyOf(r[0]), r })).filter((e) => e.k >= from && e.k <= to).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : String(b.r[12] || '').padStart(8, '0').localeCompare(String(a.r[12] || '').padStart(8, '0'))));
     };
     (async () => {
       let api = false; try { api = await fromApi(); } catch { /* sheet below */ }

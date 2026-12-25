@@ -53,7 +53,7 @@ test('root cause: same days, class split, lost agents, main cause', () => {
   assert.equal(R.prev.com, 24); assert.equal(R.cur.com, 36);
   assert.equal(R.activePrev, 3); assert.equal(R.activeCur, 2);
   assert.equal(R.lost.length, 1); assert.equal(R.lost[0].name, 'SITA');
-  assert.match(R.lines[0], /Same 12 din: 360 vs 264/);
+  assert.match(R.lines[0], /Same 12 days: 360 vs 264/);
 });
 
 test('TL intelligence + dispatch predictor + prediction', () => {

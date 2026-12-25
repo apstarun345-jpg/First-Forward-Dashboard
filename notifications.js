@@ -1335,7 +1335,7 @@ window.FF = window.FF || {};
         track('click', labelOf(e.target));
       }, { passive: true, capture: true });
       document.addEventListener('change', (e) => { if (e.target && e.target.matches && e.target.matches('select')) track('select', `${labelOf(e.target.closest('label') || e.target)} → ${e.target.options[e.target.selectedIndex] ? e.target.options[e.target.selectedIndex].text : ''}`); }, true);
-      window.addEventListener('blur', () => { awayMark(); track('tab', 'Window not active (dusri window / app went to)'); });
+      window.addEventListener('blur', () => { awayMark(); track('tab', 'Went to another window or app'); });
       window.addEventListener('focus', () => { awayMark(); track('tab', 'Returned to the Dashboard window'); });
       window.addEventListener('hashchange', () => track('page', `Opened ${location.hash.replace(/^#\/?/, '') || 'home'}`));
       document.addEventListener('visibilitychange', () => { awayMark(); track('tab', document.visibilityState === 'visible' ? 'Came back to the tab' : 'Switched away from the tab'); sendPresence(); });

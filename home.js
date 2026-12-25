@@ -612,7 +612,7 @@ FF.pages = FF.pages || {};
       kpi('g-red', 'Wrong VRN', '⚠️', wrongVrnCard.value, wrongVrnCard.foot, `src=both&scope=mtd&ym=${curKey}&f=wrong&eir=1`, wrongVrnCard.plain, sparkFor['g-red']),
       kpi('g2', `Expected in ${U.labelYM(curKey)}`, '🎯',
         `<div class="hm-expected-compare">${expectedClassRow('VC4', expectedByClass.vc4, lastFull.vc4)}${expectedClassRow('VC20', expectedByClass.vc20, lastFull.vc20)}${expectedClassRow('VC5+', expectedByClass.vc5p, lastFull.vc5p)}<div class="hm-expected-total"><span>Total Expected</span><b>${U.fmt(expected)}</b></div></div>`,
-        `EIR forecast · ${observedDay}/${daysInMonth} reported days · today excluded<br><span class="dim">Report till <b>${observedDay ? esc(U.labelDateKey(`${curKey}-${String(observedDay).padStart(2,'0')}`)) : '—'}</b> · last month full <b>${U.fmt(lastTotalFull)}</b> · expected <b>${U.fmt(lastExpected)}</b></span>`,
+        `EIR forecast · ${observedDay}/${daysInMonth} reported days · today excluded<br><span class="dim">Report till <b>${observedDay ? esc(U.labelDateKey(`${curKey}-${String(observedDay).padStart(2,'0')}`)) : '—'}</b> · ${esc(U.labelYM(prevKey))} full month <b>${U.fmt(lastTotalFull)}</b></span>`,
         fcSpec('expected'), `Expected ${U.fmt(expected)}`),
       kpi('g13', 'Run Rate · Per Day', '⚡',
         `<div class="hm-runrate-list"><div><span>VC4</span><b>${U.fmt(observedDay ? reportedSc.vc4 / observedDay : 0, true)}</b></div><div><span>VC20</span><b>${U.fmt(observedDay ? reportedSc.vc20 / observedDay : 0, true)}</b></div><div><span>VC5+</span><b>${U.fmt(observedDay ? reportedSc.vc5p / observedDay : 0, true)}</b></div><div class="is-total"><span>Total Run Rate</span><b>${U.fmt(rate, true)}</b></div></div>`,
@@ -983,21 +983,16 @@ FF.pages = FF.pages || {};
     const allCls = [...new Set([...(ff.byCls || []), ...(gv.byCls || [])].map((x) => x[0]))].sort((a, b) => clsNum(a) - clsNum(b) || a.localeCompare(b));
     const clsLabels = allCls.length ? allCls : ['VC4', 'Commercial'];
     const pick = (st, fb) => (allCls.length ? allCls.map((c) => ((st.byCls || []).find((x) => x[0] === c) || [0, 0])[1]) : fb);
-    const bars = C.bars({
-      labels: clsLabels,
-      height: 190,
-      series: [
-        { name: 'First Forward · StockDataa', values: pick(ff, [ff.vc4, ff.comm]), color: '#2563eb' },
-        { name: 'GV Partner · Tag Assignment', values: pick(gv, [gv.vc4, gv.comm]), color: '#0d9488' }
-      ],
-      legendAlways: true
-    });
-    const clsItems = (st) => ((st.byCls || []).length ? st.byCls.map(([label, value]) => ({ label, value })) : [{ label: 'VC4', value: st.vc4 }, { label: 'Commercial', value: st.comm }]);
-    const ffDonut = C.donut({ items: clsItems(ff), subtitle: 'FF stock' });
-    const gvDonut = C.donut({ items: clsItems(gv), subtitle: 'GV stock' });
+    // one strip per class: FF and GV share of that class, so a small class is as easy to read as VC4
+    const ffV = pick(ff, [ff.vc4, ff.comm]), gvV = pick(gv, [gv.vc4, gv.comm]);
+    const strips = `<div class="hm-strips"><div class="hm-strip hd"><span>Class</span><span class="lg"><i class="ff"></i>First Forward <i class="gv"></i>GV Partner</span><span>Total</span></div>${clsLabels.map((c, i) => {
+      const f = Number(ffV[i]) || 0, g = Number(gvV[i]) || 0, t = f + g; if (!t) return '';
+      const pf = Math.round((f / t) * 100);
+      return `<div class="hm-strip"><span class="cg-tag cg-${esc(String(c).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${esc(c)}</span><span class="bar" title="${esc(`${c}: First Forward ${U.fmt(f)} (${pf}%), GV Partner ${U.fmt(g)} (${100 - pf}%)`)}"><i class="ff" style="flex:${f}">${pf >= 12 ? U.fmt(f) : ''}</i><i class="gv" style="flex:${g}">${100 - pf >= 12 ? U.fmt(g) : ''}</i></span><b>${U.fmt(t)}</b></div>`;
+    }).join('')}</div>`;
     const topList = (rows, cls) => {
       const list = (rows || []).slice(0, 5);
-      if (!list.length) return '<p class="dim small">No stock rows found.</p>';
+      if (!list.length) return '<p class="dim small">Loading…</p>';
       return `<div class="hm-toplist">${list.map((r, i) => `<div class="hm-toprow"><span class="rank${i < 3 ? ' medal m' + (i + 1) : ''}">${i < 3 ? '🥇🥈🥉'.slice(i * 2, i * 2 + 2) : i + 1}</span><b>${esc(r.name)}</b><span class="tag ${cls}">${cls === 'gv' ? 'GV' : 'FF'}</span><strong>${U.fmt(r.n)}</strong></div>`).join('')}</div>`;
     };
     return `<div class="hs-badge-row"><span id="hm-stock-badge" class="hs-badge" hidden></span></div><div class="kpi-grid mini hm-stock-grid">
@@ -1006,14 +1001,19 @@ FF.pages = FF.pages || {};
         <div class="kpi g3 hm-gvonly" id="hm-gvonly"><div class="hm-gvonly-open" role="button" tabindex="0" aria-label="GV tags not in FF stock: open tag list"><div class="kpi-top"><span class="kpi-title">GV tags · not in FF stock</span><span class="kpi-icon">🔎</span></div><div class="kpi-value">…</div><div class="kpi-foot">loading…</div></div><div class="hm-gvonly-actions" hidden><button type="button" data-gvo-list>📋 Tag list</button><button type="button" data-gvo-summary>Class-wise</button>${FF.auth.can('export') ? '<a href="/api/stock-map/csv?bucket=gvonly" download>⬇ CSV</a>' : ''}</div></div>
         <div class="kpi hm-gvonly hm-offdisp" id="hm-offdisp"><div class="hm-gvonly-open" role="button" tabindex="0" aria-label="Dispatched barcodes still in office stock: open list"><div class="kpi-top"><span class="kpi-title">Dispatched · still in office stock</span><span class="kpi-icon">🚚</span></div><div class="kpi-value">…</div><div class="kpi-foot">StockDataa × dispatch sheets…</div></div><div class="hm-gvonly-actions" hidden><button type="button" data-od-list>📋 Barcode list</button>${FF.auth.can('export') ? '<a href="/api/office-dispatched?csv=1" download>⬇ CSV</a>' : ''}</div></div>
       </div>
-      <div class="grid g-2" style="margin-top:12px">
-        ${card('📊 Stock · FF vs GV <span class="dim">(class-wise)</span>', bars, '')}
-        ${card('🍩 Stock split', `<div class="hm-donuts">${ffDonut}${gvDonut}</div>`, '')}
-      </div>
-      <div class="grid g-2">
-        ${card('🟦 First Forward · top stock holders <span class="dim">· StockDataa</span>', topList(ff.rows, 'ff'), '<a class="btn small" href="#/stock">📦 Stock →</a>')}
-        ${card('🟩 GV Partner · top stock holders <span class="dim">· Tag Assignment</span>', topList(gv.rows, 'gv'), '<a class="btn small" href="#/gvStock">📦 GV Stock →</a>')}
+      <div class="hm-stock3">
+        ${card('📊 Stock by class <span class="dim">· FF vs GV</span>', strips, '')}
+        ${card('🟦 First Forward · top stock holders <span class="dim">· StockDataa</span>', `<div data-hm-hold="ff">${topList(ff.rows, 'ff')}</div>`, '<a class="btn small" href="#/stock">📦 Stock →</a>')}
+        ${card('🟩 GV Partner · top stock holders <span class="dim">· Tag Assignment</span>', `<div data-hm-hold="gv">${topList(gv.rows, 'gv')}</div>`, '<a class="btn small" href="#/gvStock">📦 GV Stock →</a>')}
       </div>`;
+  }
+
+  /** Top holders: TLs, and agents without a TL by their own name. Tags the sheet has not given to anybody are told apart, not listed as a nameless holder. */
+  function stockHolders(list) {
+    const none = (v) => !v || /^(—|-|na|n\/a|direct|unassigned|not assigned)$/i.test(String(v).trim());
+    const m = new Map(); let free = 0;
+    (list || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; const nm = none(r.tlName) ? r.agentName : r.tlName; if (none(nm)) { free += n; return; } const k = String(nm).trim().toUpperCase(); const o = m.get(k) || { name: String(nm).trim(), n: 0 }; o.n += n; m.set(k, o); });
+    return { rows: [...m.values()].sort((a, b) => b.n - a.n).slice(0, 5), free };
   }
 
   // ---------------------------------------------------------------- render
@@ -1319,8 +1319,8 @@ FF.pages = FF.pages || {};
       try { const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null'); if (d && d.sig === sig && Date.now() - d.at < 3600e3) return ''; } catch { /* ignore */ }
       const li = stale.map((r) => `<li><b>${esc(r.icon)} ${esc(r.tab)}</b> <span class="dim">(${esc(r.title)})</span> — last data: <b>${esc(fmtDT(r.value))}</b> · <span class="fresh-pill bad">${esc(ago(r.value))}</span></li>`).join('');
       return `<div class="fresh-alert" role="alert" data-fresh-sig="${esc(sig)}"><div class="fresh-alert-ic">⚠️</div>
-        <div class="fresh-alert-body"><b>${stale.length === 1 ? 'Ek sheet' : stale.length + ' sheets'} no new data arrived in</b><ul>${li}</ul><small class="dim">Check whether the Apps Script import ran — the dashboard is showing old data right now.</small></div>
-        <div class="fresh-alert-act"><button class="btn small" data-fresh-refresh>↻ Retry check</button><button class="btn small" data-fresh-dismiss title="1 ghante ke liye chhupao">✕</button></div></div>`;
+        <div class="fresh-alert-body"><b>No new data in ${stale.length === 1 ? 'one sheet' : stale.length + ' sheets'}</b><ul>${li}</ul><small class="dim">Check whether the Apps Script import ran — the dashboard is showing old data right now.</small></div>
+        <div class="fresh-alert-act"><button class="btn small" data-fresh-refresh>↻ Retry check</button><button class="btn small" data-fresh-dismiss title="Hide for 1 hour">✕</button></div></div>`;
     }
     let alertToasted = '';
     function paintAlert(root, list, final) {
@@ -1328,7 +1328,7 @@ FF.pages = FF.pages || {};
       const html = alertHtml(list);
       slot.innerHTML = html;
       const sig = staleSig(list);
-      if (final && html && alertToasted !== sig) { alertToasted = sig; try { U.toast('⚠️ No new data arrived in any sheet — see the top of Home', 'warn'); } catch { /* ignore */ } }
+      if (final && html && alertToasted !== sig) { alertToasted = sig; try { U.toast('⚠️ A sheet has old data — see the top of Home', 'warn'); } catch { /* ignore */ } }
     }
     function dismiss(root) {
       const el = U.$('.fresh-alert', root);
@@ -1742,35 +1742,45 @@ FF.pages = FF.pages || {};
   const homeLayout = (() => {
     const SECTIONS = [
       ['home-todo', "✅ Today's work · Smart Notification Center"],
-      ['home-robot-feed', '🤖 Robot updates'],
+      ['home-send', '🚚 Send tags today'],
       ['home-stats', '📈 Top stats (MTD · last day · expected · run-rate)'],
-      ['home-gv-live', '🟩 GV live today'],
       ['home-month', '📅 Month KPI cards'],
       ['home-overview', '📊 Overview (charts · top agents)'],
       ['home-target-alerts', '🎯 Target updates'],
       ['home-assign', '📌 Assigned work by RSM'],
       ['home-stock', '📦 Stock'],
-      ['home-stock-map', '🗺️ Stock mapping (FF · GV · Office)'],
-      ['home-freshness', '🕒 Sheets last update'],
-      ['home-data-versions', '🕒 What time is the data on the site from'],
-      ['home-datainfo', '🕒 Data loaded · Sync']
+      ['home-gv-live', '🟩 GV live today', 'classes, wrong VRN, highest issuer, forecast'],
+      ['home-stock-map', '🗺️ Stock mapping (FF · GV · Office)', 'which tags are where'],
+      ['home-robot-feed', '🤖 Robot updates', 'everything the robot said in 24 hours'],
+      ['home-payout', '💰 Payout data', 'last update, year total, refresh'],
+      ['home-freshness', '🕒 Sheets last update', 'when each sheet last got data'],
+      ['home-data-versions', '🕒 What time is the data on the site from', ''],
+      ['home-datainfo', '🕒 Data loaded · Sync', '']
     ];
+    const FOLDED = new Set(['home-gv-live', 'home-stock-map', 'home-robot-feed', 'home-payout', 'home-freshness', 'home-data-versions', 'home-datainfo']);   // one line each until clicked
+    const FOLLOW = { 'home-freshness': ['home-data-versions', 'home-datainfo'] };   // opened together, by one line
+    const isFollower = (id) => Object.values(FOLLOW).some((l) => l.includes(id));
+    const hint = (id) => (SECTIONS.find((x) => x[0] === id) || [])[2] || '';
     const ids = SECTIONS.map((x) => x[0]);
     const label = (id) => (SECTIONS.find((x) => x[0] === id) || [id, id])[1];
     const key = () => `ff_home_layout:${(FF.auth.user && (FF.auth.user.username || FF.auth.user.name)) || 'user'}`;
     const read = () => {
       let v = null;
       try { v = JSON.parse(localStorage.getItem(key()) || 'null'); } catch { v = null; }
+      const mine = FF.auth.user && FF.auth.user.home;   // saved with the user: the same Home on every device
+      if (mine && (!v || (Number(mine.at) || 0) > (Number(v.at) || 0))) v = mine;
       const order = (v && Array.isArray(v.order) ? v.order.filter((id) => ids.includes(id)) : []);
       ids.forEach((id) => { if (!order.includes(id)) order.splice(Math.min(ids.indexOf(id), order.length), 0, id); });
       const hidden = new Set(v && Array.isArray(v.hidden) ? v.hidden.filter((id) => ids.includes(id)) : []);
-      return { order, hidden };
+      const fold = {}; ids.forEach((id) => { const f = v && v.fold ? v.fold[id] : undefined; fold[id] = f === undefined ? FOLDED.has(id) : !!f; });
+      return { order, hidden, fold };
     };
+    let sendT = 0;
     const write = (layout) => {
       try {
-        const isDefault = !layout.hidden.size && layout.order.every((id, i) => id === ids[i]);
-        if (isDefault) localStorage.removeItem(key());
-        else localStorage.setItem(key(), JSON.stringify({ order: layout.order, hidden: [...layout.hidden] }));
+        const v = { order: layout.order, hidden: [...layout.hidden], fold: layout.fold, at: Date.now() };
+        localStorage.setItem(key(), JSON.stringify(v)); if (FF.auth.user) FF.auth.user.home = v;
+        clearTimeout(sendT); if (!(FF.auth.viewingAs && FF.auth.viewingAs())) sendT = setTimeout(() => { try { FF.auth.api('/api/auth/profile', 'POST', { home: v }).catch(() => {}); } catch { /* optional */ } }, 1500);
       } catch { /* private mode */ }
     };
     function apply(root, layout) {
@@ -1779,13 +1789,29 @@ FF.pages = FF.pages || {};
       L.order.forEach((id) => {
         const el = root.querySelector(`:scope > #${id}`);
         if (!el) return;
-        if (foot) root.insertBefore(el, foot); else root.appendChild(el);
+        const put = (x) => { if (foot) root.insertBefore(x, foot); else root.appendChild(x); };
+        const lead = Object.keys(FOLLOW).find((k) => FOLLOW[k].includes(id));
+        const folded = lead ? L.fold[lead] : L.fold[id];
+        let bar = root.querySelector(`:scope > [data-hl-bar="${id}"]`);
+        if (!lead && (folded || FOLDED.has(id))) {
+          if (!bar) { bar = document.createElement('button'); bar.type = 'button'; bar.className = 'hl-bar'; bar.dataset.hlBar = id; bar.innerHTML = `<b>${esc(label(id))}</b>${hint(id) ? `<span class="dim">${esc(hint(id))}</span>` : ''}<i aria-hidden="true">▾</i>`; }
+          bar.setAttribute('aria-expanded', String(!folded)); bar.classList.toggle('home-sec-hidden', L.hidden.has(id)); put(bar);
+        } else if (bar) bar.remove();
+        put(el);
         el.classList.toggle('home-sec-hidden', L.hidden.has(id));
+        el.classList.toggle('home-sec-folded', !!folded);
       });
+      if (!root.__hlBars) { root.__hlBars = true; root.addEventListener('click', (e) => {
+        const b = e.target.closest && e.target.closest('[data-hl-bar]'); if (!b) return;
+        const l = read(); l.fold[b.dataset.hlBar] = !l.fold[b.dataset.hlBar]; write(l); apply(root, l);
+        try { fillRows(root); } catch { /* optional */ }
+      }); }
     }
+    /** a jump to a folded section opens it first (this visit only) */
+    function show(root, el) { const sec = el && el.closest && el.closest('.home-sec-folded'); if (sec) sec.classList.remove('home-sec-folded'); }
     function panelHtml(L) {
-      return `<div class="card-head"><div><h3>⚙ Customize Home</h3><span class="dim small">Drag or use ↑ ↓ to reorder · untick to hide · saved on this device</span></div><div class="card-right"><button class="btn small" data-hl-reset>Reset</button><button class="btn small primary" data-hl-done>Done</button></div></div>
-        <ol class="hl-list">${L.order.map((id, i) => `<li class="hl-item${L.hidden.has(id) ? ' off' : ''}" draggable="true" data-hl-id="${id}"><span class="hl-grip" aria-hidden="true">⋮⋮</span><label><input type="checkbox" data-hl-show="${id}"${L.hidden.has(id) ? '' : ' checked'}> ${esc(label(id))}</label><span class="hl-move"><button class="btn small" data-hl-up="${id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="btn small" data-hl-down="${id}" ${i === L.order.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ol>`;
+      return `<div class="card-head"><div><h3>⚙ Customize Home</h3><span class="dim small">Drag or use ↑ ↓ to reorder · untick to hide · Open / One line · saved for you on every device</span></div><div class="card-right"><button class="btn small" data-hl-reset>Reset</button><button class="btn small primary" data-hl-done>Done</button></div></div>
+        <ol class="hl-list">${L.order.map((id, i) => `<li class="hl-item${L.hidden.has(id) ? ' off' : ''}" draggable="true" data-hl-id="${id}"><span class="hl-grip" aria-hidden="true">⋮⋮</span><label><input type="checkbox" data-hl-show="${id}"${L.hidden.has(id) ? '' : ' checked'}> ${esc(label(id))}</label>${isFollower(id) ? '' : `<button type="button" class="btn small hl-fold" data-hl-fold="${id}" title="Show this section as one line until it is clicked">${L.fold[id] ? '▸ One line' : '▾ Open'}</button>`}<span class="hl-move"><button class="btn small" data-hl-up="${id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="btn small" data-hl-down="${id}" ${i === L.order.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ol>`;
     }
     function toggle(root, btn) {
       let panel = root.querySelector(':scope > .hl-panel');
@@ -1808,7 +1834,8 @@ FF.pages = FF.pages || {};
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.hlUp) move(t.dataset.hlUp, -1);
         else if (t.dataset.hlDown) move(t.dataset.hlDown, 1);
-        else if (t.hasAttribute('data-hl-reset')) { L.order = ids.slice(); L.hidden.clear(); commit(); U.toast('Home layout reset', 'ok'); }
+        else if (t.dataset.hlFold) { L.fold[t.dataset.hlFold] = !L.fold[t.dataset.hlFold]; commit(); }
+        else if (t.hasAttribute('data-hl-reset')) { L.order = ids.slice(); L.hidden.clear(); ids.forEach((id) => { L.fold[id] = FOLDED.has(id); }); commit(); U.toast('Home layout reset', 'ok'); }
         else if (t.hasAttribute('data-hl-done')) { panel.remove(); btn.setAttribute('aria-expanded', 'false'); }
       });
       panel.addEventListener('change', (e) => {
@@ -1829,8 +1856,25 @@ FF.pages = FF.pages || {};
       panel.addEventListener('dragend', () => { dragId = null; panel.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging')); });
       paint();
     }
-    return { apply, toggle, read };
+    return { apply, toggle, read, show };
   })();
+
+  /** The last row of a KPI grid is stretched so that no empty space is left at its end. */
+  function fillRows(root) {
+    root.querySelectorAll('.hm-month-grid, .hm-stock-grid').forEach((g) => {
+      const cards = [...g.children].flatMap((e) => (getComputedStyle(e).display === 'contents' ? [...e.children] : [e])).filter((e) => e.offsetWidth);
+      if (cards.length < 2) return;
+      cards.forEach((c) => { if (c.style.gridColumn) c.style.removeProperty('grid-column'); }); g.style.removeProperty('grid-template-columns');
+      const cs = getComputedStyle(g), cols = cs.gridTemplateColumns.split(' ').map(parseFloat).filter((x) => x > 0), gap = parseFloat(cs.columnGap) || 0;
+      if (cols.length < 2) return;
+      if (cards.length < cols.length) { g.style.setProperty('grid-template-columns', `repeat(${cards.length}, minmax(0, 1fr))`, 'important'); return; }   // a single short row: equal cards
+      const top = Math.max(...cards.map((c) => c.offsetTop)), last = cards.filter((c) => c.offsetTop === top);
+      const span = (c) => Math.max(1, Math.round((c.offsetWidth + gap) / (cols[0] + gap)));
+      let free = cols.length - last.reduce((n, c) => n + span(c), 0);
+      const add = last.map(span); for (let i = 0; free > 0; i = (i + 1) % add.length) { add[i] += 1; free -= 1; }
+      last.forEach((c, i) => { if (add[i] !== span(c)) c.style.setProperty('grid-column', `span ${add[i]}`, 'important'); });
+    });
+  }
 
 
   // ---- v3.125.556 — professional Home flow: ek hi baar reveal + baad me sirf badla hua data (flicker nahi) -------------
@@ -1893,7 +1937,7 @@ FF.pages = FF.pages || {};
     const canFf = FF.auth.can('dashboard') || FF.auth.can('trend') || FF.auth.can('stock') || FF.auth.can('performance');
     const canGv = FF.auth.can('gvDashboard') || FF.auth.can('gvTrend') || FF.auth.can('gvStock') || FF.auth.can('gvPerformance');
 
-    root.innerHTML = `<div id="home-stock-warn"></div><div id="home-fresh-alert"></div><div class="home-hero v2">
+    root.innerHTML = `<div id="home-focus" class="home-focus" hidden></div><div id="home-stock-warn"></div><div id="home-fresh-alert"></div><div class="home-hero v2">
         <div class="home-hero-main">
           ${avatar}
           <div>
@@ -1915,7 +1959,6 @@ FF.pages = FF.pages || {};
           </div>
         </div>
       </div>
-      <div id="home-focus" class="home-focus" hidden></div>
       <div id="home-stats"></div>
       <div id="home-summary"></div>
       <div id="home-gv-live">${U.spinner('Loading GV live data for today…')}</div>
@@ -1924,6 +1967,7 @@ FF.pages = FF.pages || {};
       <div id="home-target-alerts"></div>
       <div id="home-assign"></div>
       <div id="home-todo"></div>
+      <div id="home-send"></div>
       <!-- v3.125.928 — Target achievement, Management pulse and Issuance mix · date-wise removed from Home (asked by the admin) -->
       <div id="home-stock">${U.spinner('Stock (StockDataa + Tag Assignment)…')}</div>
       <div id="home-stock-map"></div>
@@ -1939,6 +1983,9 @@ FF.pages = FF.pages || {};
 
     // ⚙ v3.79 — Customize Home: reorder / hide sections, saved per user on this device.
     homeLayout.apply(root);
+    { let fr = 0; const go = () => { cancelAnimationFrame(fr); fr = requestAnimationFrame(() => { if (root.isConnected) fillRows(root); }); };
+      const mo = new MutationObserver(go); ['home-month', 'home-stock'].forEach((id) => { const el = U.$('#' + id, root); if (el) mo.observe(el, { childList: true, subtree: true }); });
+      if (window.ResizeObserver) { let w = 0; const ro = new ResizeObserver(() => { if (!root.isConnected) { ro.disconnect(); mo.disconnect(); return; } if (root.offsetWidth !== w) { w = root.offsetWidth; go(); } }); ro.observe(root); } }
     const homeReveal = homeGate(root);
     root.querySelectorAll('[id^="home-"]').forEach(stabilize);
     freshness.mount(root, false);
@@ -1968,6 +2015,8 @@ FF.pages = FF.pages || {};
     } catch { /* optional */ } })();
     // 🤖 v3.125.149 — robot ke saare updates Home par (dropdown, rangeen) — sirf admin
     (async () => { try { const box = U.$('#home-robot-feed', root); if (!box || !(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return; if (!FF.mascot && FF.lazy && FF.lazy.inject) await FF.lazy.inject('mascot'); if (FF.mascot && FF.mascot.mountHome) FF.mascot.mountHome(box); } catch { /* optional */ } })();
+    // 🚚 who needs tags now — after Home is on screen and the browser is idle
+    if (FF.auth.can('tagRequest') || (FF.auth.isAdmin && FF.auth.isAdmin())) setTimeout(() => { const go = async () => { try { const box = U.$('#home-send', root); if (!box || !box.isConnected || box.classList.contains('home-sec-hidden')) return; if (!FF.sendToday) await FF.lazy.inject('sendToday'); await FF.sendToday.mount(box); } catch { /* optional */ } }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, FF.sendToday ? 0 : 2500);
     root.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('[data-fresh-refresh]'); if (b) { freshness.mount(root, true); return; } const d = ev.target && ev.target.closest && ev.target.closest('[data-fresh-dismiss]'); if (d) freshness.dismiss(root); });
     // ⋯ v3.125.898 — Home header keeps 3 main buttons; the rest sit in one "More" menu (Refresh stays in the top bar)
     const moreBtn = U.$('#home-more-btn', root), moreMenu = U.$('.home-more-menu', root);
@@ -1994,18 +2043,31 @@ FF.pages = FF.pages || {};
       const host = U.$('#home-focus', root);
       if (!host || !host.isConnected) return;
       const chips = [];
-      const add = (el, icon, text, tone) => { if (el) chips.push({ el, icon, text, tone }); };
+      const add = (el, icon, text, tone, fold) => { if (el) chips.push({ el, icon, text, tone, fold }); };
       const filled = (id) => { const el = U.$('#' + id, root); return el && el.textContent.trim() ? el : null; };
-      add(filled('home-fresh-alert'), '⏰', 'The data is old', 'bad');
-      add(filled('home-stock-warn'), '📦', 'Stock warning', 'bad');
+      const txt = (el, sel) => { const x = el && el.querySelector(sel); return x ? x.textContent.replace(/\s+/g, ' ').trim() : ''; };
+      const st = filled('home-stock-warn'), fr = filled('home-fresh-alert');
+      if (st) {
+        const list = [...st.querySelectorAll('.smap-warn-chip')], w = list.find((c) => c.querySelector('.smap-left')) || list[0], left = txt(w, '.smap-left');
+        add(st, '📦', `Office stock low: ${txt(w, 'b')} ${left || ''}${list.length > 1 ? ` · ${list.length - 1} more` : ''}`.replace(/\s+/g, ' '), 'red', true);
+      }
+      if (fr) { const li = fr.querySelectorAll('li'); add(fr, '⏰', li.length > 1 ? `${li.length} sheets have old data` : `${txt(li[0], 'b').replace(/^[^A-Za-z]+/, '')} data is ${txt(li[0], '.fresh-pill').replace(' ago', '')} old`, 'bad', true); }
       root.querySelectorAll('#home-todo .todo-item.warn').forEach((a) => add(a, '⏳', a.querySelector('.todo-tx') ? a.querySelector('.todo-tx').textContent.trim() : 'Pending', 'warn'));
       const ta = U.$('#home-target-alerts', root);
       if (ta && ta.querySelector('.card, .ta-item, li')) add(ta, '🎯', 'Target updates', 'info');
-      if (!chips.length) { host.innerHTML = '<span class="hf-title">🎯 Today’s focus</span><span class="hf-chip ok">✅ All good — no pending warnings</span>'; host.hidden = false; return; }
-      host.innerHTML = '<span class="hf-title">🎯 Today’s focus</span>' + chips.slice(0, 6).map((c, i) => `<button type="button" class="hf-chip ${c.tone}" data-hf="${i}">${c.icon} ${esc(c.text.slice(0, 60))}</button>`).join('');
-      host.hidden = false;
-      host.querySelectorAll('[data-hf]').forEach((b) => b.addEventListener('click', () => { const c = chips[+b.dataset.hf]; if (c && c.el.isConnected) c.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+      const html = chips.length ? '<span class="hf-title">🎯 Today’s focus</span>' + chips.slice(0, 6).map((c, i) => `<button type="button" class="hf-chip ${c.tone}${c.fold ? ' fold' : ''}" data-hf="${i}"${c.fold ? ` aria-expanded="${c.el.classList.contains('hf-open')}"` : ''}>${c.icon} ${esc(c.text.slice(0, 70))}</button>`).join('')
+        : '<span class="hf-title">🎯 Today’s focus</span><span class="hf-chip ok">✅ All good — no pending warnings</span>';
+      if (host.__html !== html) { host.__html = html; host.innerHTML = html; }
+      host.hidden = false; host.__chips = chips;
+      if (!host.__bound) { host.__bound = true; host.addEventListener('click', (e) => {
+        const b = e.target.closest && e.target.closest('[data-hf]'), c = b && host.__chips[+b.dataset.hf]; if (!c || !c.el.isConnected) return;
+        if (c.fold) { const on = c.el.classList.toggle('hf-open'); b.setAttribute('aria-expanded', String(on)); host.__html = ''; return; }
+        homeLayout.show(root, c.el); c.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }); }
     };
+    // the line follows its sources: painted as soon as a warning appears or goes away
+    { let ft = 0; const later = () => { clearTimeout(ft); ft = setTimeout(() => { if (root.isConnected) paintFocus(); }, 120); };
+      const mo = new MutationObserver(later); ['home-stock-warn', 'home-fresh-alert', 'home-todo'].forEach((id) => { const el = U.$('#' + id, root); if (el) mo.observe(el, { childList: true, subtree: true }); }); later(); }
     [3000, 9000, 20000].forEach((ms) => setTimeout(() => { if (!document.hidden) paintFocus(); }, ms));
     const todoMount = U.$('#home-todo', root);
     if (todoMount) {
@@ -2205,6 +2267,8 @@ FF.pages = FF.pages || {};
       // 🎯 v3.125.27 — GV Master (tag + time) se forecast: weekday pattern × haal ka level + aaj ab tak ka intraday pace.
       const fc = gvForecastNow(liveState.total);
       if (fc && fc.expected != null) expectedNow = fc.expected;
+      { const was = ui.fc ? ui.fc.expected : null; ui.fc = fc && fc.expected != null ? { expected: fc.expected, low: fc.low, high: fc.high } : null;
+        if (ui.ready && (ui.fc ? ui.fc.expected : null) !== was) setTimeout(() => { try { if (root.isConnected) paintSummary(); } catch { /* optional */ } }, 0); }
       const wdNote = bars ? `average of the last ${bars.labels.length} same weekdays (${bars.labels.map((l) => `${l} = ${U.fmt(bars.values[bars.labels.indexOf(l)])}`).join(' · ')})` : '';
       // v3.125.507 — aaj ka VC4/VC20/VC5+/Replacement/Chassis aaj ke Total se bada ho hi nahi sakta (months ke number mix ho gaye the).
       // Aisa aaye to GV Master ke aaj ke rows (snapshot) se wahi fields lo; warna galat number dikhane ke bajay chhupa do.
@@ -2231,7 +2295,7 @@ FF.pages = FF.pages || {};
       const head = (t) => `<div class="hs-sub hs-row"><span></span><span>${t}</span><span class="n">${esc(L.v)}</span><span class="n p">${esc(L.p)}</span><span class="n p">Change</span></div>`;
       const list = (rows, kind) => (rows.length ? rows.map((a, i) => `<div class="hs-ag hs-ag-open hs-row" role="button" tabindex="0" data-hs-q="${esc(a.nm)}" data-hs-id="${esc(a.id)}" data-hs-ch="${ch}" data-hs-k="${kind}" title="Open ${esc(a.nm)} in Master Search"><span class="hs-rank r${i + 1}">${i + 1}</span><span class="hs-ag-n">${esc(a.nm)}</span><em class="n">${U.fmt(a.v)}</em><span class="n p">${U.fmt(a.p || 0)}</span><span class="n">${hsChg(a.v, a.p)}</span></div>`).join('') : '<small class="dim">No data yet</small>');
       const totHtml = tot ? `<span class="hs-tot">${esc(ch.toUpperCase())} total: <b>${U.fmt(tot.v)}</b> vs ${U.fmt(tot.p)} ${hsChg(tot.v, tot.p)}</span>` : '';
-      return `<div class="hs-box hs-top5"><div class="hs-top5-h"><span class="hs-k">🏆 ${esc(title)} · top 5</span>${totHtml}</div><div class="hs-top5-cols"><div>${head('Direct agents')}${list(dirs, 'agent')}</div><div>${head('TLs')}${list(tls, 'tl')}</div></div><small class="dim hs-note">${note}</small></div>`;
+      return `<div class="hs-box hs-top5"><div class="hs-top5-h"><span class="hs-k">🏆 ${esc(title)} · top 8</span>${totHtml}</div><div class="hs-top5-cols"><div>${head('Direct agents')}${list(dirs, 'agent')}</div><div>${head('TLs')}${list(tls, 'tl')}</div></div><small class="dim hs-note">${note}</small></div>`;
     }
     // 🟢 v3.125.727 — Today's tags box: live activity (last 5 GV tags, click to expand) + milestone bar/strip
     const LF = { open: '', seen: null };
@@ -2315,7 +2379,8 @@ FF.pages = FF.pages || {};
         const k = `ff_ms_${tk}_${hit}`; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1');
         const el = document.createElement('div'); el.className = 'ms-strip'; el.setAttribute('role', 'status');
         el.innerHTML = `<span class="ms-cup" aria-hidden="true">🏆</span><div><b>${U.fmt(hit)} tags today!</b><small>Milestone crossed · next ${U.fmt(MS_STEPS(t).find((m) => m > t) || hit + 500)}</small></div><button type="button" class="ms-x" aria-label="Close">×</button>`;
-        mount.prepend(el); el.querySelector('.ms-x').onclick = () => el.remove();
+        mount.parentNode.insertBefore(el, mount);   // beside the box, not inside: the next repaint turned the box itself into this strip and the timer removed it
+        el.querySelector('.ms-x').onclick = () => el.remove();
         setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 6500);
         if (FF.motion && FF.motion.confetti) FF.motion.confetti();
       } catch { /* optional */ }
@@ -2367,14 +2432,15 @@ FF.pages = FF.pages || {};
         if (cum >= 3) ratios.push(tot / cum);
       });
       let exp = null;
-      if (t > 0 && ratios.length >= 2) {
+      const fc = ui.fc && ui.fc.expected != null && ui.fc.expected >= t ? ui.fc : null;   // one forecast on the whole page (the backtested GV Master one)
+      if (t > 0 && (fc || ratios.length >= 2)) {
         ratios.sort((a, b) => a - b);
         const q = (p) => { const i = (ratios.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return ratios[lo] + (ratios[hi] - ratios[lo]) * (i - lo); };
-        const total = Math.max(t, Math.round(t * q(0.5)));
-        const lo = Math.max(t, Math.min(total, Math.round(t * q(0.2)))), hi = Math.max(total, Math.round(t * q(0.8)));
+        const total = fc ? Math.round(fc.expected) : Math.max(t, Math.round(t * q(0.5)));
+        const lo = Math.max(t, Math.min(total, Math.round(fc && fc.low != null ? fc.low : ratios.length ? t * q(0.2) : total))), hi = Math.max(total, Math.round(fc && fc.high != null ? fc.high : ratios.length ? t * q(0.8) : total));
         const sh = t > 0 ? { vc4: (grp.VC4 || 0) / t, vc20: (grp.VC20 || 0) / t } : { vc4: 0, vc20: 0 };
         const vc4 = Math.round(total * sh.vc4), vc20 = Math.round(total * sh.vc20);
-        exp = { total, lo, hi, vc4, vc20, vc5: Math.max(0, total - vc4 - vc20), days: ratios.length };
+        exp = { total, lo, hi, vc4, vc20, vc5: Math.max(0, total - vc4 - vc20), days: ratios.length, fc: !!fc };
         const rem = Math.max(0, total - t);
         if (rem && profN) {
           const w = prof.map((v, h) => (h > nowH ? v : h === nowH ? v * (1 - (nowMin % 60) / 60) : 0));
@@ -2402,7 +2468,7 @@ FF.pages = FF.pages || {};
       }).join('');
       const labs = H.map((o, h) => `<span class="${h === d.nowH ? 'now' : ''}">${hgLab(h)}</span>`).join('');
       const e = d.exp;
-      const expBox = e ? `<div class="hg-exp" title="From the last ${e.days} days' hourly pattern at this time of day"><div><small>TODAY EXPECTED</small><b>${U.fmt(e.total)} <em>range ${U.fmt(e.lo)}–${U.fmt(e.hi)}</em></b></div><i></i><div class="c"><b style="color:#1d4ed8">${U.fmt(e.vc4)}</b><span style="background:${HG_C.vc4}">VC4</span></div><div class="c"><b style="color:#f97316">${U.fmt(e.vc20)}</b><span style="background:${HG_C.vc20};color:#7c2d12">VC20</span></div><div class="c"><b style="color:#9a3412">${U.fmt(e.vc5)}</b><span style="background:${HG_C.vc5}">VC5+</span></div></div><span class="hg-k"><i class="d"></i>Expected (rest of day)</span>` : '<span class="hg-k">Expected total shows once there is enough tag-time history</span>';
+      const expBox = e ? `<div class="hg-exp" title="${e.fc ? 'GV Master forecast: weekday pattern, recent level and today’s pace' : `From the last ${e.days} days' hourly pattern at this time of day`}"><div><small>TODAY EXPECTED</small><b>${U.fmt(e.total)} <em>range ${U.fmt(e.lo)}–${U.fmt(e.hi)}</em></b></div><i></i><div class="c"><b style="color:#1d4ed8">${U.fmt(e.vc4)}</b><span style="background:${HG_C.vc4}">VC4</span></div><div class="c"><b style="color:#f97316">${U.fmt(e.vc20)}</b><span style="background:${HG_C.vc20};color:#7c2d12">VC20</span></div><div class="c"><b style="color:#9a3412">${U.fmt(e.vc5)}</b><span style="background:${HG_C.vc5}">VC5+</span></div></div><span class="hg-k"><i class="d"></i>Expected (rest of day)</span>` : '<span class="hg-k">Expected total shows once there is enough tag-time history</span>';
       const untimed = d.all - d.timed;
       return `<div class="hg"><div class="hg-head"><div class="hg-hl"><b class="hg-ttl">⏱ Hour-wise today</b>${expBox}</div><span class="hg-leg"><i style="background:${HG_C.vc4}"></i>VC4 <i style="background:${HG_C.vc20}"></i>VC20 <i style="background:${HG_C.vc5}"></i>VC5+ <i class="ln"></i>Yday${peak >= 0 ? ` · Peak <b>${hgLab(peak)} (${H[peak].n})</b>` : ''}${untimed > 0 ? ` · <span title="Rows without a time are not in the bars">${U.fmt(untimed)} no time</span>` : ''}</span></div><div class="hg-plot">${bars}</div><div class="hg-x">${labs}</div></div>`;
     }
@@ -2454,7 +2520,7 @@ FF.pages = FF.pages || {};
           else bumpTo(ffTl, tl, { nm: tl, id: '' }, n, prev);
         }
       } catch { /* ff optional */ }
-      const top5 = (m) => [...m.values()].filter((a) => a.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
+      const top5 = (m) => [...m.values()].filter((a) => a.v > 0).sort((a, b) => b.v - a.v).slice(0, 8);
       let gvSnap = {}; try { gvSnap = (G && G.gvToday ? G.gvToday() : null) || {}; } catch { gvSnap = {}; }
       const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows) { if (r.key !== tk || !isGv(r)) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
       // stock cover: pichhle 14 din ki roz ki rate se
@@ -2852,6 +2918,12 @@ FF.pages = FF.pages || {};
         homeReveal();   // history ready → month/charts bhar chuke (reveal idempotent hai)
       } catch { /* history optional — fast reveal ke baad patch hota rehta hai */ } finally { dailyReadyResolve(); }
     })();
+    async function paintHolders() {
+      const row = (r, i, ch) => `<div class="hm-toprow"><span class="rank${i < 3 ? ' medal m' + (i + 1) : ''}">${i < 3 ? '🥇🥈🥉'.slice(i * 2, i * 2 + 2) : i + 1}</span><b>${esc(r.name)}</b><span class="tag ${ch}">${ch.toUpperCase()}</span><strong>${U.fmt(r.n)}</strong></div>`;
+      const put = (ch, list) => { const box = stockMount && stockMount.querySelector(`[data-hm-hold="${ch}"]`); if (!box || !list) return; const h = stockHolders(list); box.innerHTML = h.rows.length ? `<div class="hm-toplist">${h.rows.map((r, i) => row(r, i, ch)).join('')}</div>${h.free ? `<p class="dim small hm-free">${U.fmt(h.free)} tags are not assigned to anybody in the sheet</p>` : ''}` : '<p class="dim small">The sheet has no holder names.</p>'; };
+      if (canFf) S.need('stockAgents', { only: true }).then((l) => put('ff', l)).catch(() => {});
+      if (canGv) G.need('stockAgent', { only: true }).then((l) => put('gv', (l || []).map((r) => ({ ...r, tlName: r.tlName, agentName: r.agentName })))).catch(() => {});
+    }
     // ---- 📦 Stock (FF = StockDataa · GV = Tag Assignment) ----------------------------------------
     (async () => {
       try {
@@ -2865,9 +2937,7 @@ FF.pages = FF.pages || {};
           comm: sumN(ffStockRows.filter((r) => r.group !== 'VC4')),
           byCls: clsTotals(ffStockRows),
           rows: (() => {
-            const byTl = new Map();
-            for (const r of ffStockRows) byTl.set(r.tlName || '—', (byTl.get(r.tlName || '—') || 0) + (Number(r.n) || 0));
-            return [...byTl.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
+            return [];   // filled by paintHolders
           })()
         };
         const gvStockRows = gvStockR || [];
@@ -2893,6 +2963,7 @@ FF.pages = FF.pages || {};
           ui.stockTries = 0;
           stageT('stockHtml', () => { stockMount.innerHTML = stockHtml(ffStock, gvStock, sf || { ff: [], gv: [] }); });
           ui.stock = { ff: ffStock, gv: gvStock }; await brk(); if (!root.isConnected) return;
+          paintHolders();
         }
         stageT('paintSummary', () => { try { paintSummary(); } catch { /* optional */ } });
         await brk(); if (!root.isConnected) return;

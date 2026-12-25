@@ -648,10 +648,10 @@ window.FF = window.FF || {};
     return {
       title: `🏷️ ${label} · ${who}${cls ? ` · ${cls}` : ''}`, source: 'GV Master (GV Partner sheet)',
       note: `${rows.length} tag rows GV Master ledger me — column A = agent ID, I = TAG_ID, E = VRN, F = class, P = date. Inka jod = ${total} tag.`,
-      columns: ['DATE', 'VRN / BARCODE', 'TAG_ID', 'SERIAL', 'CLASS', 'TYPE', 'STATUS', 'AGENT', 'TL'],
+      columns: ['DATE', 'TIME', 'VRN / BARCODE', 'TAG_ID', 'SERIAL', 'CLASS', 'TYPE', 'STATUS', 'AGENT', 'TL'],
       rows: rows.map((r) => [
         r.date ? U.labelDate(r.date, true) : (r.key || '—'),
-        r.vrn || '—', r.tagId || '—', r.serial || '—', r.cls || '—',
+        U.clock12(r.time) || '—', r.vrn || '—', r.tagId || '—', r.serial || '—', r.cls || '—',
         (/chassis/i.test(`${r.vrnType || ''}`) ? 'Chassis' : 'VRN'), r.status || '—', r.agentName || '—', r.tlName || '—'
       ]),
       raw: rows, truth: p

@@ -18,7 +18,8 @@ import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
 import { createLiveMirror } from './live-mirror.js';
-import { COPY_PATH, PULL_PATH, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
+import { TIMES, noteTimes, sameValue, copyIsNewer, newerUsers } from './config-times.js';
+import { COPY_PATH, PULL_PATH, newsFor, cleanNews, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
 import { collect as syncCollect, digestOf as syncDigestOf, groupsOf as syncGroupsOf, plan as syncPlan, write as syncWrite } from './live-sync.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
@@ -218,7 +219,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -622,7 +623,7 @@ const storageOpen = { core: storageGate(), notify: storageGate() };
 function persist(kind, opts) {
   { const gate = storageOpen[kind === 'notify' ? 'notify' : 'core']; if (!gate.ready) return gate.p.then(() => persist(kind, opts)); }
   globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1;   // v3.125.992 — live ↔ Mac: look for changes again
-  if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgVaultTrack(); } catch { /* never block a save */ } }
+  if (kind === 'settings' || kind === 'notify' || kind === 'users') { try { cfgTimesNote(); } catch { /* never block a save */ } try { cfgVaultTrack(); } catch { /* never block a save */ } }
   if (kind === 'notify' && sheetsStore && !(opts && opts.force) && notifyImpSig && notifyImportantSig() === notifyImpSig) {
     if (!notifyLazyTimer) {
       notifyLazyTimer = setTimeout(() => { notifyLazyTimer = null; persist('notify', { force: true }).catch(() => {}); }, NOTIFY_LAZY_MS);
@@ -771,7 +772,7 @@ function normalizeNotifyPrefs(p) {
 }
 function publicUser(u) {
   if (!u) return null;
-  return { username: u.username, name: u.name || u.username, email: u.email || '', mobile: u.mobile || '', avatar: u.avatar || '', role: u.role, approved: !!u.approved, permissions: u.role === 'admin' ? allPermKeysNow() : (u.permissions || []), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, mustChangePassword: !!u.mustChangePassword, lastLocation: u.lastLocation || null, notificationsSeenAt: u.notificationsSeenAt || null, notifyAccess: u.role === 'admin' ? true : (u.notifyAccess !== false), notifyPrefs: normalizeNotifyPrefs(u.notifyPrefs), loginHistory: Array.isArray(u.loginHistory) ? u.loginHistory.slice(-10) : [] };
+  return { username: u.username, name: u.name || u.username, email: u.email || '', mobile: u.mobile || '', avatar: u.avatar || '', home: u.home || null, role: u.role, approved: !!u.approved, permissions: u.role === 'admin' ? allPermKeysNow() : (u.permissions || []), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, mustChangePassword: !!u.mustChangePassword, lastLocation: u.lastLocation || null, notificationsSeenAt: u.notificationsSeenAt || null, notifyAccess: u.role === 'admin' ? true : (u.notifyAccess !== false), notifyPrefs: normalizeNotifyPrefs(u.notifyPrefs), loginHistory: Array.isArray(u.loginHistory) ? u.loginHistory.slice(-10) : [] };
 }
 function findUser(username) { return db.users.find((u) => u.username === normUser(username)) || null; }
 function findUserByLogin(raw) {
@@ -5688,7 +5689,7 @@ const mcNum = (r, i) => Number(r && r.c && r.c[i] && r.c[i].v) || 0;
 function mcCols() {
   const s = db.settings || {}, e = s.eir || {}, f = eirAuto.found || {};
   const pick = (k, d) => colLetter(e[k] || f[k], d);
-  return { cust: pick('legacyCustomerId', 'AD'), tag: pick('tagId', 'A'), vrn: pick('vrn', 'B'), cls: pick('cls', 'D'), date: pick('date', 'AA'),
+  return { cust: pick('legacyCustomerId', 'AD'), tag: pick('tagId', 'A'), vrn: pick('vrn', 'B'), cls: pick('cls', 'D'), date: pick('date', 'AA'), time: pick('time', ''),
     agentId: pick('agentId', 'J'), agentName: pick('agentName', 'L'), master: pick('masterId', 'AU'), status: pick('status', 'Z'), type: pick('type', 'P'),
     first: pick('customerFirst', 'AF'), last: pick('customerLast', 'AH'), corp: pick('corpName', 'AI'), tlName: pick('tlName', 'AW') };
 }
@@ -5848,8 +5849,8 @@ async function scanEirByTags(tags) {
   const s = db.settings || {}, e = s.eir || {};
   const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const sheet = s.eirSheet || e.sheet || 'EIR';
-  const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B') };
-  const cols = [...new Set([L.tag, L.date, L.cls, L.aid, L.an, L.tl, L.type, L.status, L.master, L.gvn, L.vrn].filter(Boolean))];   // each column once — Google refuses a repeated column (COLUMN_ONLY_ONCE)
+  const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B'), time: colLetter(e.time, '') };
+  const cols = [...new Set([L.tag, L.date, L.cls, L.aid, L.an, L.tl, L.type, L.status, L.master, L.gvn, L.vrn, L.time].filter(Boolean))];   // each column once — Google refuses a repeated column (COLUMN_ONLY_ONCE)
   const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${cols.join(', ')} where ${need.map((t) => `${L.tag} = '${t.replace(/'/g, '')}'`).join(' or ')} limit 300` });
   const res = await gvizPageServer(q, sheet);
   const at = (c) => res.ids.indexOf(c);
@@ -5860,7 +5861,7 @@ async function scanEirByTags(tags) {
     const iso = dc ? (serverDate(dc.v) || serverDate(dc.f) || '') : '';
     const gv = idNorm(g(L.master)) === idNorm(gvMasterId);
     const tl = g(L.tl);
-    out.set(g(L.tag).toUpperCase(), { date: iso, cls: g(L.cls), agent: (gv ? g(L.gvn) : '') || g(L.an), agentId: g(L.aid), tl: /^(NA|N\/A|#N\/A|-|0)$/i.test(tl) ? '' : tl, type: g(L.type), status: g(L.status), vrn: g(L.vrn), ch: gv ? 'GV' : 'FF' });
+    out.set(g(L.tag).toUpperCase(), { date: iso, time: L.time && at(L.time) >= 0 ? clockText(r.c && r.c[at(L.time)]) : '', cls: g(L.cls), agent: (gv ? g(L.gvn) : '') || g(L.an), agentId: g(L.aid), tl: /^(NA|N\/A|#N\/A|-|0)$/i.test(tl) ? '' : tl, type: g(L.type), status: g(L.status), vrn: g(L.vrn), ch: gv ? 'GV' : 'FF' });
   }
   need.forEach((t) => scanEirCache.set(t, { at: Date.now(), row: out.get(t) || null }));
   if (scanEirCache.size > 5000) scanEirCache.clear();
@@ -5963,7 +5964,7 @@ async function storyEirRows(where, limit = 20) {
   const sheetId = String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const sheet = s.eirSheet || e.sheet || 'EIR';
   if (!sheetId) return [];
-  const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B') };
+  const L = { tag: colLetter(e.tagId, 'A'), date: colLetter(e.date, 'AA'), cls: colLetter(e.cls, 'D'), aid: colLetter(e.agentId, 'J'), an: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), type: colLetter(e.type, 'P'), status: colLetter(e.status, 'Z'), master: colLetter(e.masterId, 'AU'), gvn: colLetter(e.gvName, 'AX'), vrn: colLetter(e.vrn, 'B'), time: colLetter(e.time, '') };
   if (!L.tag || !L.vrn) return [];
   const cols = [...new Set(Object.values(L).filter(Boolean))];
   const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${cols.join(', ')} where ${where(L)} limit ${limit}` });
@@ -5974,7 +5975,7 @@ async function storyEirRows(where, limit = 20) {
     const g = (c) => (at(c) >= 0 ? idCellText(r, at(c)) : '');
     const gvRow = idNorm(g(L.master)) === idNorm(gvMasterId);
     const tl = g(L.tl);
-    return { tagId: g(L.tag).toUpperCase(), date: at(L.date) >= 0 ? serverDateFromCell(r, at(L.date)) : '', cls: g(L.cls), agent: (gvRow ? g(L.gvn) : '') || g(L.an), agentId: g(L.aid), tl: /^(NA|N\/A|#N\/A|-|0)$/i.test(tl) ? '' : tl, type: g(L.type), status: g(L.status), vrn: g(L.vrn), ch: gvRow ? 'GV' : 'FF' };
+    return { tagId: g(L.tag).toUpperCase(), date: at(L.date) >= 0 ? serverDateFromCell(r, at(L.date)) : '', time: at(L.time) >= 0 ? clockText(r.c && r.c[at(L.time)]) : '', cls: g(L.cls), agent: (gvRow ? g(L.gvn) : '') || g(L.an), agentId: g(L.aid), tl: /^(NA|N\/A|#N\/A|-|0)$/i.test(tl) ? '' : tl, type: g(L.type), status: g(L.status), vrn: g(L.vrn), ch: gvRow ? 'GV' : 'FF' };
   }).filter((x) => x.tagId);
 }
 /** Which tag(s) were issued on one vehicle number. */
@@ -6016,7 +6017,7 @@ function storyComplaints({ tagIds, vrns }) {
 /** GV Master rows of some tags or vehicles, in the shape of the EIR rows. */
 async function trackGv(kind, list) {   // see also trackBarcodeOf()
   const out = [];
-  for (let i = 0; i < list.length; i += 80) for (const x of await ibGvmQuery((L) => list.slice(i, i + 80).map((v) => `${kind === 'vrn' ? L.vrn : L.tag} = '${ibQ(v)}'`).join(' or '))) if (x.rec.t) out.push({ tagId: x.rec.t, barcode: x.bc, vrn: x.rec.v, cls: x.rec.c, agent: x.rec.a, agentId: x.rec.ai, tl: x.rec.tl, date: x.rec.d, type: '', status: '', ch: 'GV' });
+  for (let i = 0; i < list.length; i += 80) for (const x of await ibGvmQuery((L) => list.slice(i, i + 80).map((v) => `${kind === 'vrn' ? L.vrn : L.tag} = '${ibQ(v)}'`).join(' or '))) if (x.rec.t) out.push({ tagId: x.rec.t, barcode: x.bc, vrn: x.rec.v, cls: x.rec.c, agent: x.rec.a, agentId: x.rec.ai, tl: x.rec.tl, date: x.rec.d, time: x.rec.tm, type: '', status: '', ch: 'GV' });
   return out;
 }
 /** Tag ID → barcode for tags that have left the stock. In a series every next barcode has a tag ID 0x20 higher; the closest stock tags on both
@@ -6114,7 +6115,7 @@ async function multiCustomerTags(ids) {
   const ckey = want.slice().sort().join(',');
   const hit = mcTagCache.get(ckey); if (hit && Date.now() - hit.at < 10 * 60e3) return hit.list;
   const cond = want.map((id) => `${C.cust} = '${id}'`).concat(want.filter((id) => /^\d{1,15}$/.test(id)).map((id) => `${C.cust} = ${id}`)).join(' or ');
-  const sel = [C.cust, C.tag, C.vrn, C.cls, C.date, C.type, C.status, C.agentId, C.agentName, C.master, C.first, C.last, C.corp, C.tlName];
+  const sel = [C.cust, C.tag, C.vrn, C.cls, C.date, C.type, C.status, C.agentId, C.agentName, C.master, C.first, C.last, C.corp, C.tlName, C.time].filter(Boolean);
   const q = new URLSearchParams({ id: sheetId, sheet, tq: `select ${[...new Set(sel)].join(', ')} where ${cond} limit 5000` });
   // v3.125.622 — text-compare aur mixed (numeric) query PARALLEL; jo pehle sahi jawab de wahi (ek ka error/slow doosre ko nahi rokta).
   const q2 = new URLSearchParams({ id: sheetId, sheet, tq: `select ${[...new Set(sel)].join(', ')} where ${want.map((id) => `${C.cust} = '${id}'`).join(' or ')} limit 5000` });
@@ -6127,6 +6128,7 @@ async function multiCustomerTags(ids) {
     date: (() => { const c = r.c && r.c[at(C.date)]; return c ? (c.f || String(c.v || '')) : ''; })(),
     ym: (() => { const c = r.c && r.c[at(C.date)]; if (!c) return ''; const d = serverDate(c.v) || serverDate(c.f); return d ? String(d).slice(0, 7) : ''; })(),
     tlName: (() => { const t = g(r, C.tlName); return /^(NA|N\/A|#N\/A|-|0)$/i.test(t) ? '' : t; })(),
+    time: C.time && at(C.time) >= 0 ? clockText(r.c && r.c[at(C.time)]) : '',
     type: g(r, C.type), status: g(r, C.status), agentId: g(r, C.agentId), agentName: g(r, C.agentName),
     channel: idNorm(g(r, C.master)) === idNorm(gvMasterId) ? 'GV' : (g(r, C.master) ? 'FF' : ''),
     iso: (() => { const c = r.c && r.c[at(C.date)]; if (!c) return ''; return serverDate(c.v) || serverDate(c.f) || ''; })(),
@@ -7816,11 +7818,23 @@ const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
 const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'bootRuns', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy', 'complaintMailLedger']);   // complaintMailLedger: an older vault copy must never roll back the sent record (it would re-send alerts)
 const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
-let cfgVaultTimer = null;
+let cfgVaultTimer = null, cfgVaultRetry = 0;
+/** 🕒 v3.125.1029 — when each setting was last changed here; saved together with the settings (config-times.js). */
+const cfgSeen = new Map(); let cfgTimesOn = false;
+const cfgTimes = (sec) => { const o = sec === 'settings' ? db.settings : workspaceStore(); if (!o[TIMES] || typeof o[TIMES] !== 'object') o[TIMES] = {}; return o[TIMES]; };
+function cfgTimesNote(first) {
+  if (first) cfgTimesOn = true; if (!cfgTimesOn) return;   // what the start itself sets up is not a change by a person
+  const list = []; for (const [sec, k, v] of cfgVaultEntries()) if (sec !== 'users') list.push([`${sec}|${k}`, v]);
+  for (const u of db.users || []) if (u && u.username) { const { savedAt, ...rest } = u; list.push([`user|${u.username}`, rest]); }
+  noteTimes(cfgSeen, list, first ? () => {} : (id, now) => {
+    const i = id.indexOf('|'), sec = id.slice(0, i), k = id.slice(i + 1);
+    if (sec === 'user') { const u = db.users.find((x) => x && x.username === k); if (u) u.savedAt = now; } else cfgTimes(sec)[k] = now;
+  });
+}
 function cfgVaultEntries() {
   const out = [];
   const st = db.settings && typeof db.settings === 'object' ? db.settings : {};
-  for (const k of Object.keys(st)) if (!CFG_VAULT_SKIP.has(k)) out.push(['settings', k, st[k]]);
+  for (const k of Object.keys(st)) if (!CFG_VAULT_SKIP.has(k) && k !== TIMES) out.push(['settings', k, st[k]]);
   const w = db.notify && db.notify.workspace && typeof db.notify.workspace === 'object' ? db.notify.workspace : {};
   for (const k of CFG_VAULT_WS) if (w[k] !== undefined) out.push(['workspace', k, w[k]]);
   if (Array.isArray(db.users) && db.users.length) out.push(['users', '*', db.users]);
@@ -7850,7 +7864,10 @@ async function cfgVaultSave() {
   if (!sheetsStore || typeof sheetsStore.encode !== 'function') return false;
   const sealed = sheetsStore.encode('settings', cfgVault.data);   // AES-GCM, same key as APP_STORAGE (it holds secrets)
   const ok = await durSave(CFG_VAULT_TAB, 'cfgvault', { enc: sealed }, { at: Date.now() });
-  if (ok) cfgVault.at = Date.now(); else cfgVault.err = profilePack.err || 'save failed';
+  if (ok) { cfgVault.at = Date.now(); cfgVaultRetry = 0; } else {
+    cfgVault.err = profilePack.err || 'save failed';
+    if (!cfgVaultTimer && cfgVaultRetry++ < 30) { cfgVaultTimer = setTimeout(() => { cfgVaultTimer = null; cfgVaultSave().catch(() => {}); }, Math.min(10, cfgVaultRetry) * 30e3); cfgVaultTimer.unref?.(); }   // Google was slow: the safety copy must not stay old
+  }
   return ok;
 }
 async function cfgVaultBoot() {
@@ -7871,26 +7888,25 @@ async function cfgVaultBoot() {
       cfgVault.data = { settings: data.settings || {}, workspace: data.workspace || {}, users: data.users || null };
       const st = db.settings || (db.settings = {});
       for (const [k, rec] of Object.entries(cfgVault.data.settings)) {
-        if (!rec || CFG_VAULT_SKIP.has(k)) continue;
-        if (JSON.stringify(st[k]) !== JSON.stringify(rec.v)) { st[k] = JSON.parse(JSON.stringify(rec.v)); dirty.add('settings'); restored.push(`settings.${k}`); }
+        if (!rec || CFG_VAULT_SKIP.has(k) || k === TIMES || sameValue(st[k], rec.v)) continue;
+        if (copyIsNewer(cfgTimes('settings')[k], rec.at)) { st[k] = JSON.parse(JSON.stringify(rec.v)); dirty.add('settings'); restored.push(`settings.${k}`); }
       }
       const w = workspaceStore();
       for (const [k, rec] of Object.entries(cfgVault.data.workspace)) {
-        if (!rec || !CFG_VAULT_WS.includes(k)) continue;
-        if (JSON.stringify(w[k]) !== JSON.stringify(rec.v)) { w[k] = JSON.parse(JSON.stringify(rec.v)); dirty.add('notify'); restored.push(`workspace.${k}`); }
+        if (!rec || !CFG_VAULT_WS.includes(k) || sameValue(w[k], rec.v)) continue;
+        if (copyIsNewer(cfgTimes('workspace')[k], rec.at)) { w[k] = JSON.parse(JSON.stringify(rec.v)); dirty.add('notify'); restored.push(`workspace.${k}`); }
       }
       const u = cfgVault.data.users;
-      if (u && Array.isArray(u.v) && u.v.length && JSON.stringify(db.users) !== JSON.stringify(u.v)) {
-        // users: keep anyone the live list has that the vault does not (never drop an account), take the vault copy for the rest
-        const byName = new Map(u.v.map((x) => [String(x.username || '').toLowerCase(), x]));
-        for (const x of db.users || []) { const key = String(x.username || '').toLowerCase(); if (!byName.has(key)) byName.set(key, x); }
-        db.users = [...byName.values()]; dirty.add('users'); restored.push('users');
-      }
+      if (u && Array.isArray(u.v) && u.v.length) { const n = newerUsers(db.users, u.v, u.at); if (n.changed) { db.users = n.users; dirty.add('users'); restored.push('users'); } }
     }
   }
   // baseline = what is live now (after any restore)
   cfgVault.str.clear();
   for (const [sec, k, v] of cfgVaultEntries()) { try { cfgVault.str.set(`${sec}|${k}`, JSON.stringify(v)); } catch { /* skip */ } }
+  if (restored.length) {   // the values put back keep their own time
+    for (const [sec, o] of [['settings', cfgVault.data.settings], ['workspace', cfgVault.data.workspace]]) for (const [k, rec] of Object.entries(o)) if (rec && restored.includes(`${sec}.${k}`)) cfgTimes(sec)[k] = rec.at || 0;
+    cfgTimesNote(true);
+  }
   cfgVault.loaded = true; cfgVault.err = ''; cfgVault.restored = restored;
   if (restored.length) {
     console.warn(`♻️ config vault: ${restored.length} setting(s) were older after the restart and were put back — ${restored.slice(0, 12).join(', ')}`);
@@ -7899,7 +7915,7 @@ async function cfgVaultBoot() {
   // record anything new since the last vault save (first run: the whole current config)
   for (const [sec, k, v] of cfgVaultEntries()) {
     const have = sec === 'users' ? cfgVault.data.users : cfgVault.data[sec][k];
-    if (!have) { const rec = { at: Date.now(), v: JSON.parse(JSON.stringify(v)) }; if (sec === 'users') cfgVault.data.users = rec; else cfgVault.data[sec][k] = rec; }
+    if (!have || !sameValue(have.v, v)) { const rec = { at: (sec !== 'users' && cfgTimes(sec)[k]) || Date.now(), v: JSON.parse(JSON.stringify(v)) }; if (sec === 'users') cfgVault.data.users = rec; else cfgVault.data[sec][k] = rec; }
   }
   await cfgVaultSave();
   return true;
@@ -10879,8 +10895,10 @@ function eirRawCfg() {
   const s = db.settings || {}, e = { ...(DEFAULT_SETTINGS.eir || {}), ...(s.eir || {}) };
   const L = (k, d) => colLetter(e[k], d);
   const cols = [L('date', 'AA'), L('tagId', 'A'), L('vrn', 'B'), L('cls', 'D'), L('type', 'P'), L('vrnType', 'BC'), L('status', 'Z'), L('agentName', 'L'), L('agentId', 'J'), L('tlName', 'BA'), L('masterId', 'AU'), L('gvName', 'AX'), L('gvId', 'AW')];
+  // v3.125.1029 — ISSUE_TIME as the last column. Days saved before without it stay in use on Render (they are not read from Google again).
+  const baseSig = cols.join(','), time = L('time', ''); if (time) cols.push(time);
   const id = cleanId(s.sheetId) || DEFAULT_SHEET_ID, tab = s.eirSheet || 'EIR';
-  return { id, tab, cols, sigKey: `${id}|${tab}`, colSig: cols.join(',') };
+  return { id, tab, cols, sigKey: `${id}|${tab}`, colSig: cols.join(','), baseSig };
 }
 const istTodayKey = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const addDayKey = (k, n) => { const d = new Date(`${k}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -10891,8 +10909,17 @@ function gvizCellDayKey(c) {
   const t = String(c.f || c.v); const m2 = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (m2) return m2[0];
   const m3 = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(t); return m3 ? `${m3[3]}-${m3[2].padStart(2, '0')}-${m3[1].padStart(2, '0')}` : '';
 }
+/** A time cell of a sheet → 'HH:MM:SS' (24 h), '' when there is none. */
+function clockText(c) {
+  if (!c || c.v == null) return '';
+  const d = /^Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)/.exec(String(c.v)); if (d) return [d[1], d[2], d[3]].map((x) => x.padStart(2, '0')).join(':');
+  if (Array.isArray(c.v)) return c.v.slice(0, 3).map((x) => String(x).padStart(2, '0')).join(':');
+  const m = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?/.exec(String(c.f || c.v)); if (!m) return '';
+  let h = Number(m[1]); const ap = (m[4] || '').toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${m[2]}:${m[3] || '00'}`;
+}
 function eirRawValid(day, ent, cfg) {
-  if (!ent || ent.colSig !== cfg.colSig) return false;
+  if (!ent || (ent.colSig !== cfg.colSig && (SITE_COPY || ent.colSig !== cfg.baseSig))) return false;
   const today = istTodayKey();
   if (day >= today) return Date.now() - ent.at < 5 * 60e3;      // aaj ka (GV live) — sirf 5 min memory me
   if (day <= addDayKey(today, -4)) return true;                 // purane din badalte nahi
@@ -10969,6 +10996,7 @@ async function eirRawFetchSpan(a, b, cfg) {
       const row = list[i];
       const raw = (row.c || []).map((c) => (c ? (c.f != null ? { v: c.v, f: c.f } : { v: c.v }) : null));
       const cells = idx.map((j) => raw[j] || null);
+      if (cells.length > 13) { const t = clockText(cells[13]); cells[13] = t ? { v: t } : null; }
       const k = gvizCellDayKey(cells[0]);
       if (byDay.has(k)) byDay.get(k).push(cells);
     }
@@ -11045,7 +11073,7 @@ async function eirRawSnapSave() {
     if (!b.n) return false;
     const sig = `${cfg.colSig}|${b.n}|${b.rows}`;
     if (sig === eirSnap.sig) return false;
-    const ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.colSig, gz: b.gz, sigs: b.sigs }, { at: Date.now(), n: b.n });
+    const ok = await durSave(EIR_SNAP_TAB, 'eirraw', { colSig: cfg.baseSig, gz: b.gz, sigs: b.sigs }, { at: Date.now(), n: b.n });
     if (ok) { eirSnap.sig = sig; eirSnap.savedAt = Date.now(); eirSnap.days = b.n; eirSnap.err = ''; console.log(`💾 EIR raw snapshot sheet me: ${b.n} din · ${b.rows} rows`); }
     else { eirSnap.err = profilePack.err || 'save failed'; console.warn('💾 EIR raw snapshot save FAIL:', eirSnap.err); }
     return ok;
@@ -11057,7 +11085,7 @@ function eirRawSnapLoad() { if (!eirSnapLoadingP) { eirSnap.loadStartedAt = Date
 async function eirRawSnapLoadInner() {
   const r = await durLoad(EIR_SNAP_TAB, 'eirraw');
   if (!r || !r.obj || !(r.obj.gz || r.obj.days)) { eirSnap.loadErr = profilePack.err || 'no snapshot'; return 0; }
-  const cfg = eirRawCfg(); if (r.obj.colSig !== cfg.colSig) return 0;
+  const cfg = eirRawCfg(); if (r.obj.colSig !== cfg.baseSig && r.obj.colSig !== cfg.colSig) return 0;
   const at = Number(r.head && r.head.at) || Date.now(), today = istTodayKey(); let n = 0;
   try { mkdirSync(EIR_RAW_DIR, { recursive: true }); } catch { /* optional */ }
   const keys = Object.keys(r.obj.gz || r.obj.days);
@@ -11066,7 +11094,7 @@ async function eirRawSnapLoadInner() {
     let rows = null;
     try { rows = r.obj.gz ? JSON.parse(zlib.gunzipSync(Buffer.from(r.obj.gz[day], 'base64')).toString('utf8')) : r.obj.days[day]; } catch { rows = null; }
     if (!Array.isArray(rows)) continue;
-    const ent = { day, rows, sig: (r.obj.sigs && r.obj.sigs[day]) || '', at, colSig: cfg.colSig };   // saved signature restored: the last 3 days stay valid after a restart
+    const ent = { day, rows, sig: (r.obj.sigs && r.obj.sigs[day]) || '', at, colSig: cfg.baseSig };   // saved signature restored: the last 3 days stay valid after a restart
     try { writeFileSync(path.join(EIR_RAW_DIR, `${day}.json.gz`), zlib.gzipSync(Buffer.from(JSON.stringify(ent)))); n++; } catch { /* disk optional */ }
     await new Promise((res) => setImmediate(res));
   }
@@ -11119,12 +11147,12 @@ const ibGvmByTags = (tags) => ibGvmQuery((L) => tags.map((t) => `${L.tag} = '${i
 const ibGvmBySerialRange = (a, b) => ibGvmQuery((L) => `${L.serial} >= '${ibQ(a)}' and ${L.serial} <= '${ibQ(b)}'`);
 async function ibEirByTags(tags) {
   const cfg = eirRawCfg(), [date, tag, vrn, cls, , , , agentName, agentId, tlName] = cfg.cols;
-  const cols = [tag, vrn, cls, agentName, agentId, tlName, date], uniq = [...new Set(cols)], idx = cols.map((c) => uniq.indexOf(c));
+  const cols = [tag, vrn, cls, agentName, agentId, tlName, date, ...(cfg.cols[13] ? [cfg.cols[13]] : [])], uniq = [...new Set(cols)], idx = cols.map((c) => uniq.indexOf(c));
   const tq = `select ${uniq.join(', ')} where ${tags.map((t) => `${tag} = '${ibQ(t)}'`).join(' or ')} limit 3000`;
   const t = await gvizPageServerInner(new URLSearchParams({ id: cfg.id, sheet: cfg.tab, tq, headers: '1' }), cfg.tab);
   return (t.rows || []).map((r) => {
     const g = (i) => idCellText(r, idx[i]);
-    return { tag: g(0).toUpperCase(), rec: { t: g(0).toUpperCase(), v: g(1), c: g(2), a: g(3), ai: g(4), tl: g(5), d: gvizCellDayKey(r.c && r.c[idx[6]]), tm: '', s: 'eir' } };
+    return { tag: g(0).toUpperCase(), rec: { t: g(0).toUpperCase(), v: g(1), c: g(2), a: g(3), ai: g(4), tl: g(5), d: gvizCellDayKey(r.c && r.c[idx[6]]), tm: idx.length > 7 ? ibTime12(clockText(r.c && r.c[idx[7]])) : '', s: 'eir' } };
   }).filter((x) => x.tag);
 }
 // ---- 🕰️ v3.125.1011 — what the Mac keeps by itself (mac-keeper.js) ----
@@ -14074,6 +14102,10 @@ async function handleApi(req, res, url) {
       if (a.length > 1.5 * 1024 * 1024) throw new HttpError(400, 'Photo 1 MB se chhoti rakho.');
       user.avatar = a;
     }
+    if (body.home !== undefined) {   // Home layout: order, hidden and one-line sections, the same on every device
+      const h = body.home && typeof body.home === 'object' ? body.home : null, id = (x) => /^home-[a-z-]{2,30}$/.test(String(x));
+      user.home = h ? { order: (Array.isArray(h.order) ? h.order : []).filter(id).slice(0, 40), hidden: (Array.isArray(h.hidden) ? h.hidden : []).filter(id).slice(0, 40), fold: Object.fromEntries(Object.entries(h.fold && typeof h.fold === 'object' ? h.fold : {}).filter(([k]) => id(k)).slice(0, 40).map(([k, v]) => [k, !!v])), at: Math.min(Date.now(), Number(h.at) || Date.now()) } : null;
+    }
     await persist('users');
     const profileChanges = changeList(beforeProfile, userSnapshot(user));
     if (profileChanges.length) recordNotification({ type: 'user', title: `👤 Profile updated · ${user.name || user.username}`, body: `${user.name || user.username} updated their details: ${profileChanges.map((c) => c.field).join(', ')}.`, target: 'admin', meta: { username: user.username, name: user.name, subject: user.username, changes: profileChanges, link: '#/settings?tab=account' } });
@@ -16219,9 +16251,11 @@ async function handleApi(req, res, url) {
         const w0 = workspaceStore(), since = String(w0.liveCursor || ''), edge = new Date((Date.parse(since) || 0) - 180e3).toISOString();
         const seen = since ? (w0.tagRequests || []).filter((r) => r && r.liveRev && r.liveRev >= edge).map((r) => `${r.id}@${r.liveRev}`).slice(-400) : [];
         if (liveSync.remote) seen.push(`sync@${liveSync.remote}`);
+        seen.push(`news@${w0.newsCursor || new Date(Date.now() - 10 * 60e3).toISOString()}`);
         const out = await store.call('pullfromlive', { since, seen }, { attempts: 1, timeoutMs: 45e3 });
         said = '';
         if (out && out.syncDigest) liveSync.seen = out.syncDigest;
+        newsFromLive(out && out.news);
         const n = applyFromLive((out && out.requests) || []);
         if (n.touched) { await persist('notify').catch(() => {}); if (n.added || n.changed) console.log(`🔁 from the live site: ${n.added} new, ${n.changed} changed`); }
         if (!n.touched) await nap(1000);
@@ -16230,6 +16264,20 @@ async function handleApi(req, res, url) {
         await nap(8e3);
       }
     }
+  }
+  /** 🤖 v3.125.1029 — what users do on the live site, told by the robot here at once. The live site has already sent its push, so none from here. */
+  function newsFromLive(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    const w = workspaceStore(), have = new Set(notifyItems().map((x) => x.id)); let who = false, n = 0;
+    for (const x of list.slice(-30)) {
+      const c = cleanNews(x); if (!c) continue;
+      if (c.liveAt > String(w.newsCursor || '')) w.newsCursor = c.liveAt;
+      if (have.has(c.id)) continue;
+      notifyItems().push(c); n++; if (c.meta.username) who = true;
+    }
+    if (notifyItems().length > 250) db.notify.items = notifyItems().slice(-250);
+    if (n) persistNotifySoon();
+    if (who) visitsWithLive();   // "who came to the site" with it, not up to two minutes later
   }
   function applyFromLive(rows) {
     const w = workspaceStore(), byId = new Map((w.tagRequests || []).map((r) => [String((r && r.id) || ''), r])), fresh = [], first = !w.liveCursor;
@@ -16287,6 +16335,8 @@ async function handleApi(req, res, url) {
     if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {};
     return { settings: db.settings, users: db.users, work: w, watch: db.notify.watch, resets: Array.isArray(db.resets) ? db.resets : (db.resets = []), deleted: tagBackupDeletedIds, addrSheet: addressBookRuntime.sheet || null, tih: t };
   }
+  /** 🕒 v3.125.1029 — the last change of each single setting and user here, so that the newer one wins. */
+  const syncTimes = () => { const o = {}, t = (db.settings && db.settings[TIMES]) || {}; for (const k of Object.keys(t)) if (Number(t[k]) > 0) o[JSON.stringify(['s', k])] = Number(t[k]); for (const u of db.users || []) if (u && u.username && u.savedAt > 0) o[JSON.stringify(['u', u.username])] = u.savedAt; return o; };
   /** The items of this site, worked out again only after a save (or after 15 s). */
   function syncItems(force) {
     const n = globalThis.__syncDirty || 0;
@@ -16294,7 +16344,7 @@ async function handleApi(req, res, url) {
     return syncLook;
   }
   /** list: [[key, value | undefined]] → key → check sum as written. Same follow-up work as a change made on this site. */
-  async function syncApply(list, from) {
+  async function syncApply(list, from, times) {
     const before = { ...db.settings }, was = new Map(db.users.map((u) => [u.username, { password: u.password, approved: u.approved, notifyAccess: u.notifyAccess }])), src = syncSource(), touched = new Set(), done = [], names = [];
     for (const [k, v] of list) {
       const t = syncWrite(src, k, v); if (!t) continue;
@@ -16322,6 +16372,10 @@ async function handleApi(req, res, url) {
       }
       if (out) touched.add('sessions');
     }
+    if (times) {   // a value taken over keeps the time of its change
+      const ks = done.filter((k) => Number(times[k]) > 0 && /^\["(s|u)","[^"]*"\]$/.test(k)); if (ks.length) cfgTimesNote();
+      for (const k of ks) { const [g, name] = JSON.parse(k), at = Math.min(Number(times[k]), Date.now()); if (g === 's') cfgTimes('settings')[name] = at; else { const u = db.users.find((x) => x && x.username === name); if (u) u.savedAt = at; } }
+    }
     if (touched.has('tih')) { try { await tihSvc.flush(); } catch { /* saved with the next change */ } touched.delete('tih'); }
     if (done.length) { logAudit(null, 'site_sync', { actor: from, target: `${done.length} change(s)`, note: names.join(', ').slice(0, 300) }); touched.add('notify'); }
     const at = syncItems(true).items, out = new Map(done.map((k) => [k, (at.get(k) || {}).h || '']));   // as written, before anything else can change it during the save
@@ -16335,12 +16389,12 @@ async function handleApi(req, res, url) {
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
-    if (x.step === 'list') return { v: 1, digest: look.digest, groups: look.groups, hashes: Object.fromEntries([...look.items].map(([k, i]) => [k, i.h])) };
+    if (x.step === 'list') return { v: 1, digest: look.digest, groups: look.groups, hashes: Object.fromEntries([...look.items].map(([k, i]) => [k, i.h])), times: syncTimes() };
     if (x.step !== 'move') return { v: 1, digest: look.digest };
     const same = (k, h) => ((look.items.get(k) || {}).h || '') === String(h || ''), list = [], busy = [];
     for (const [k, v, h] of (Array.isArray(x.put) ? x.put : []).slice(0, 500)) (same(k, h) ? list.push([String(k), v]) : busy.push(k));
     for (const [k, h] of (Array.isArray(x.del) ? x.del : []).slice(0, 500)) (same(k, h) ? list.push([String(k), undefined]) : busy.push(k));
-    const ok = list.length ? await syncApply(list, 'site-copy') : new Map();
+    const ok = list.length ? await syncApply(list, 'site-copy', x.times && typeof x.times === 'object' ? x.times : null) : new Map();
     const after = syncItems(true), values = {}, done = {}; let size = 0;
     for (const [k] of list) if (ok.has(k)) done[k] = ok.get(k); else busy.push(k);
     for (const k of (Array.isArray(x.get) ? x.get : []).slice(0, 2000)) { const i = after.items.get(String(k)); if (!i) continue; size += JSON.stringify(i.v).length; if (size > 5e6 && Object.keys(values).length) break; values[k] = [i.v, i.h]; }
@@ -16379,7 +16433,7 @@ async function handleApi(req, res, url) {
       const call = async (x) => { const o = await store.call('sendtolive', { requests: [{ kind: 'sync', ...x }] }, { attempts: 1, timeoutMs: 75e3 }); if (!o || !o.sync) throw new Error('the live site is on an older version'); return o.sync; };
       if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
       const far = await call({ step: 'list' }), look = syncItems(true), first = !S.base;
-      const pl = syncPlan(look.items, far.hashes || {}, S.base || {}, { first, groups: { a: look.groups.a && far.groups.a, h: look.groups.h && far.groups.h } });
+      const pl = syncPlan(look.items, far.hashes || {}, S.base || {}, { first, groups: { a: look.groups.a && far.groups.a, h: look.groups.h && far.groups.h }, times: { mine: syncTimes(), theirs: far.times || {} } });
       const base = { ...pl.settled }, val = (k) => look.items.get(k).v, old = S.base || {};
       const jobs = [...pl.push.map((k) => ['put', k]), ...pl.dropThere.map((k) => ['del', k])], sum = { sent: 0, got: 0, busy: 0 };
       let get = [...pl.pull];
@@ -16393,7 +16447,7 @@ async function handleApi(req, res, url) {
           if (what === 'put') { const n = JSON.stringify(val(k)).length; if (size && size + n > 1.5e6) break; size += n; put.push([k, val(k), h]); } else del.push([k, h]);
           jobs.shift();
         }
-        const ask = get.slice(0, 1000), o = await call({ step: 'move', put, del, get: ask });
+        const ask = get.slice(0, 1000), myTimes = syncTimes(), o = await call({ step: 'move', put, del, get: ask, times: Object.fromEntries(put.filter(([k]) => myTimes[k]).map(([k]) => [k, myTimes[k]])) });
         for (const [k] of put) if (k in (o.done || {})) { base[k] = [look.items.get(k).h, o.done[k]]; know(there, k, o.done[k]); sum.sent++; } else { keepOld(k); sum.busy++; }
         for (const [k] of del) if (k in (o.done || {})) { delete base[k]; know(there, k, o.done[k]); sum.sent++; } else { keepOld(k); sum.busy++; }
         const got = Object.keys(o.values || {}), left = ask.filter((k) => !(k in (o.values || {})));
@@ -16401,7 +16455,7 @@ async function handleApi(req, res, url) {
           const fresh = syncItems(true), ready = got.filter((k) => ((fresh.items.get(k) || {}).h || '') === ((look.items.get(k) || {}).h || ''));   // changed here meanwhile → next round
           const lost = ready.filter((k) => pl.clash.includes(k));
           if (lost.length) { try { const f = path.join(DATA_DIR, 'live-sync-replaced.json'); let a = []; try { a = JSON.parse(readFileSync(f, 'utf8')); } catch { /* new */ } a.push({ at: new Date().toISOString(), items: lost.map((k) => [k, val(k)]) }); writeFileSync(f, JSON.stringify(a.slice(-40)), { mode: 0o600 }); } catch { /* note only */ } }
-          const ok = await syncApply(ready.map((k) => [k, o.values[k][0]]), 'live-site'), now = (k) => (ok.has(k) ? ok.get(k) : (syncItems().items.get(k) || {}).h || '');
+          const ok = await syncApply(ready.map((k) => [k, o.values[k][0]]), 'live-site', far.times || null), now = (k) => (ok.has(k) ? ok.get(k) : (syncItems().items.get(k) || {}).h || '');
           for (const k of got) { know(there, k, o.values[k][1]); if (ready.includes(k)) know(here, k, now(k)); }
           for (const k of got) if (ok.has(k)) { base[k] = [now(k), o.values[k][1]]; sum.got++; } else { keepOld(k); if (ready.includes(k)) base[k] = [now(k), o.values[k][1]]; sum.busy++; }
         }
@@ -17891,17 +17945,19 @@ async function handleApi(req, res, url) {
     const end = Date.now() + ((globalThis.__copyWaiting || 0) >= 3 || body.wait === false ? 0 : 20e3);
     let gone = false; res.on('close', () => { gone = true; });
     globalThis.__copyWaiting = (globalThis.__copyWaiting || 0) + 1;
-    let got;
+    const newsMark = (Array.isArray(body.seen) ? body.seen : []).map(String).find((x) => x.startsWith('news@')) || '';
+    let got, news = [];
     try {
       for (;;) {
-        got = changesFor(workspaceStore().tagRequests, body.since, body.seen);
+        got = changesFor(workspaceStore().tagRequests, body.since, body.seen); news = newsMark ? newsFor(notifyItems(), newsMark.slice(5)) : [];
+        if (news.length) break;
         if (mark && mark !== `sync@${syncItems().digest}`) break;
         if (got.rows.length || gone || globalThis.__stopping || Date.now() >= end) break;
         await new Promise((ok) => setTimeout(ok, 700));
       }
     } finally { globalThis.__copyWaiting -= 1; }
     if (gone) return;
-    return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more, ...(mark ? { syncDigest: syncItems().digest } : {}) });
+    return sendJson(res, 200, { ok: true, requests: got.rows.map(forCopy), more: got.more, ...(mark ? { syncDigest: syncItems().digest } : {}), ...(newsMark ? { news, newsAt: news.length ? news[news.length - 1].createdAt : '' } : {}) });
   }
   // 🔁 v3.125.983 — new requests from the admin's own copy of the site. Signed; adds waiting requests.
   // 🔁 v3.125.991 — also { kind: 'state' }: dispatched / rejected on the copy. A later change made here by hand stays.
@@ -23720,8 +23776,6 @@ async function start() {
   db.users = stored.users;
   db.sessions = stored.sessions;
   db.settings = deepMerge(DEFAULT_SETTINGS, stored.settings);
-  // 📦 v3.125.856 — GV stock API refresh moves to every 12 hours once (asked on 12 Dec). Later choices in Settings → GV stay.
-  if (!db.settings.gvStockGap12h) { db.settings.gvStockApiEverySec = 43200; db.settings.gvStockGap12h = 1; setTimeout(() => { persist('settings').catch(() => {}); }, 60e3).unref?.(); }
   db.resets = stored.resets;
   storageOpen.core.open();
   // 🔐 Panel-permission migration (v3.8.2 / v3.37) — existing users ka access lock na ho.
@@ -23730,7 +23784,7 @@ async function start() {
   const storedNotify = stored.notify && typeof stored.notify === 'object' ? stored.notify : {};
   // `vapid` + `pushLog` bhi durable hain — inke bina har restart par nayi VAPID key banti thi aur
   // phone ke notification panel me push aana band ho jaata tha (subscriptions 403 par reject hoti thin).
-  db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [], visits: Array.isArray(storedNotify.visits) ? storedNotify.visits.slice(-3000) : [] };
+  db.notify = { items: Array.isArray(storedNotify.items) ? storedNotify.items.slice(-250) : [], watch: storedNotify.watch && typeof storedNotify.watch === 'object' ? storedNotify.watch : {}, push: Array.isArray(storedNotify.push) ? storedNotify.push.slice(-300) : [], pushLog: Array.isArray(storedNotify.pushLog) ? storedNotify.pushLog.slice(-40) : [], vapid: storedNotify.vapid && typeof storedNotify.vapid === 'object' ? storedNotify.vapid : null, workspace: storedNotify.workspace && typeof storedNotify.workspace === 'object' ? storedNotify.workspace : { views: [], notes: [] }, plLog: Array.isArray(storedNotify.plLog) ? storedNotify.plLog.slice(-500) : [], visits: Array.isArray(storedNotify.visits) ? storedNotify.visits.slice(-3000) : [], audit: Array.isArray(storedNotify.audit) ? storedNotify.audit.slice(-200) : [] };
   storageOpen.notify.open();
   if (stored.__autoRecoveredHistoryAt) {
     console.warn('🛟 AUTO_RECOVER_HISTORY applied:', stored.__autoRecoveredHistoryAt);
@@ -23800,6 +23854,7 @@ async function start() {
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }
+    try { cfgTimesNote(true); } catch { /* the times start with the next save */ }
     { const t = setTimeout(() => { cfgVaultBoot().catch((e) => console.warn('config vault boot:', e.message)); }, 6e3); t.unref?.(); }
     { const t = setInterval(() => { if (Date.now() - BUNDLE.at > 4 * 60e3 && !BUNDLE.building) { bgQ('bundle', () => { BUNDLE.building = gvizBundleBuild().catch(() => BUNDLE.buf).finally(() => { BUNDLE.building = null; }); return BUNDLE.building; }); } }, 5 * 60e3); t.unref?.(); }   // ⚡ v3.125.700 — first-load bundle kept ready   // 🛡️ v3.125.694 — all admin settings   // 🛡️ v3.125.692 — Tag Request sheet settings: durable copy first
     // 🧯 v3.125.710 — crash-loop breaker: remember recent starts in the durable settings

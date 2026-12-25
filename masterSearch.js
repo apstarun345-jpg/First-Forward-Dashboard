@@ -771,14 +771,14 @@ FF.pages = FF.pages || {};
         .finally(() => { if (gen === state.generation) emit(); });
     };
     const cls = (v) => (FF.gv && FF.gv.normClass ? FF.gv.normClass(v) : v);
-    const eirOnly = () => (kindOf === 'barcode' ? Promise.resolve() : find(e.sheet || 'EIR', [e.tagId, e.agentId, e.agentName, e.tlName, e.cls, e.date, e.vrn], [e.tagId], (row, val, txt) => {
-      add(val(row, e.tagId), (en, k) => en.ff.push({ issued: true, vrn: val(row, e.vrn), barcode: k, tagId: val(row, e.tagId), agentId: val(row, e.agentId), agentName: txt(row, e.agentName) || val(row, e.agentId), tlName: txt(row, e.tlName), cls: txt(row, e.cls), allocated: txt(row, e.date), source: 'EIR' }));
+    const eirOnly = () => (kindOf === 'barcode' ? Promise.resolve() : find(e.sheet || 'EIR', [e.tagId, e.agentId, e.agentName, e.tlName, e.cls, e.date, e.vrn, e.time], [e.tagId], (row, val, txt) => {
+      add(val(row, e.tagId), (en, k) => en.ff.push({ issued: true, vrn: val(row, e.vrn), barcode: k, tagId: val(row, e.tagId), agentId: val(row, e.agentId), agentName: txt(row, e.agentName) || val(row, e.agentId), tlName: txt(row, e.tlName), cls: txt(row, e.cls), allocated: [txt(row, e.date), e.time ? U.clock12(txt(row, e.time)) : ''].filter(Boolean).join(' '), source: 'EIR' }));
     }));
     // 🟩 v3.125.308 — stock not found in = issue ho chuka ho sakta hai. GV Master me sno (barcode) / tag ID se dhoondo —
     //   mile to "✅ Issued" + VRN / customer / date ke saath. (EIR me barcode column nahi hota; hex tag ID par EIR bhi chalta hai.)
     const gm = (c.gv && c.gv.master) || {};
     const gvMasterOnly = () => (!gm.serial && !gm.tagId ? Promise.resolve() : find(gm.tab || 'GV Master', [gm.serial, gm.tagId, gm.vrn, gm.uniqueId, gm.agentName, gm.tlName, gm.cch, gm.vClass, gm.customer, gm.status, gm.date, gm.time, gm.gvUniqueId, gm.gvUniqueName], pick(gm.serial, gm.tagId), (row, val, txt) => {
-      add(val(row, gm.serial) || val(row, gm.tagId), (en, k) => en.gv.push({ issued: true, barcode: k, tagId: val(row, gm.tagId), agentId: val(row, gm.uniqueId), agentName: txt(row, gm.agentName) || val(row, gm.uniqueId), tlName: txt(row, gm.tlName), cls: cls(txt(row, gm.cch) || txt(row, gm.vClass)), vrn: txt(row, gm.vrn), customer: txt(row, gm.customer), status: txt(row, gm.status), gvId: txt(row, gm.gvUniqueId), gvName: txt(row, gm.gvUniqueName), allocated: [txt(row, gm.date), txt(row, gm.time)].filter(Boolean).join(' '), source: 'GV Master' }));
+      add(val(row, gm.serial) || val(row, gm.tagId), (en, k) => en.gv.push({ issued: true, barcode: k, tagId: val(row, gm.tagId), agentId: val(row, gm.uniqueId), agentName: txt(row, gm.agentName) || val(row, gm.uniqueId), tlName: txt(row, gm.tlName), cls: cls(txt(row, gm.cch) || txt(row, gm.vClass)), vrn: txt(row, gm.vrn), customer: txt(row, gm.customer), status: txt(row, gm.status), gvId: txt(row, gm.gvUniqueId), gvName: txt(row, gm.gvUniqueName), allocated: [txt(row, gm.date), U.clock12(txt(row, gm.time)) || txt(row, gm.time)].filter(Boolean).join(' '), source: 'GV Master' }));
     }));
     let apiPending = hasApi, sheetFinished = false;
     const done = () => { rec.pending = apiPending && !rec.instantHit; if (!rec.pending) rec.at = Date.now(); if (gen === state.generation) emit(); };
@@ -2464,8 +2464,10 @@ FF.pages = FF.pages || {};
       const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`);
       const dpN = (x) => `${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}`;
       const [dHero, ...dRest] = dl;
+      const dQ = dl.filter((x) => x.need > 0 && /VC\d+$/i.test(dpKey(x))).map((x) => `${dpKey(x).toUpperCase()}:${x.need}`).join(',');
+      const dReq = dQ && FF.auth && FF.auth.can('tagRequest') ? `<a class="msp-ds-req" href="#/tagRequest?agent=${encodeURIComponent(pr.name)}&id=${encodeURIComponent(pr.id || '')}&ch=${ch}${isTl ? '&kind=tl' : ''}&q=${encodeURIComponent(dQ)}" title="Open the tag request form with these quantities filled in">🏷️ Create request</a>` : '';
       const sugBody = `<div class="msp-ds">
-        <div class="msp-ds-sum"><span class="snd">Send ${U.fmt(tNeed)}</span><span class="stk">Stock ${U.fmt(tStock)}</span></div>
+        <div class="msp-ds-sum">${dReq}<span class="snd">Send ${U.fmt(tNeed)}</span><span class="stk">Stock ${U.fmt(tStock)}</span></div>
         <div class="msp-ds-main"><div class="msp-ds-hero" title="${dpTip(dHero)}">${dpChip(dHero)}<strong>${dpN(dHero)}</strong><small>tags to send</small><div>📦 Stock <u>${U.fmt(dHero.stock)}</u></div></div>
         <div class="msp-ds-grid n${dRest.length}">${dRest.map((x) => `<div class="msp-ds-t${x.need || x.stock ? '' : ' zero'}" title="${dpTip(x)}">${dpChip(x)}<div><strong>${dpN(x)}</strong><span>Stock <u>${U.fmt(x.stock)}</u></span></div></div>`).join('')}</div></div>
       </div>`;
@@ -3690,7 +3692,7 @@ FF.pages = FF.pages || {};
         <td>${cl ? `<span class="dsp-pill cg-${esc(cl.toLowerCase())}"><i>${esc(cl)}</i></span>` : ''}</td>
         <td>${x.agent ? `<div class="dsx-ag"><b>${esc(x.agent)}</b>${x.agentId ? `<small>${esc(x.agentId)}</small>` : ''}</div>` : ''}</td>
         <td class="dsx-tl">${esc(x.tl || '')}</td>
-        <td class="dsx-dt">${x.date ? `<b>${dtxt(x.date)}</b>${x.time ? `<small>${esc(x.time)}</small>` : ''}` : ''}</td>
+        <td class="dsx-dt">${x.date ? `<b>${dtxt(x.date)}</b>${x.time ? `<small>${esc(U.clock12(x.time) || x.time)}</small>` : ''}` : ''}</td>
         <td>${x.vrn ? `<span class="dsx-plate">${esc(x.vrn)}</span>` : ''}</td>
         <td>${sv ? `<span class="dsx-src ${sv[0]}">${sv[1]}</span>` : ''}</td>
         <td class="dsx-note">${esc(x.note || '')}</td><td class="dsx-rg">${esc(x.range || '')}</td></tr>`;
@@ -4088,7 +4090,7 @@ FF.pages = FF.pages || {};
           const rows = d.issue.filter((r) => ymOf(r[0]) === ym);
           const ip = pivot(rows, (r) => r[7] || '—', (r) => r[3] || 'NA');
           sheets.push({ name: `${lbl} issuance pivot${sfx(ch)}`.slice(0, 31), header: [`Agent · ${L(ym)}`, ...ip.cols, 'Total'], rows: ip.rows });
-          sheets.push({ name: `${lbl} issuance${sfx(ch)}`.slice(0, 31), header: (FF.kpiDetail && FF.kpiDetail.RAW_HEAD) || ['Date', 'Tag ID', 'VRN', 'Class', 'Type', 'VRN type', 'Status', 'Agent', 'Agent ID', 'TL', 'Channel', 'Barcode / serial'], rows });
+          sheets.push({ name: `${lbl} issuance${sfx(ch)}`.slice(0, 31), header: (FF.kpiDetail && FF.kpiDetail.RAW_VIEW && FF.kpiDetail.RAW_VIEW.header) || ['Date', 'Tag ID', 'VRN', 'Class', 'Type', 'VRN type', 'Status', 'Agent', 'Agent ID', 'TL', 'Channel', 'Barcode / serial'], rows: FF.kpiDetail && FF.kpiDetail.RAW_VIEW ? rows.map(FF.kpiDetail.RAW_VIEW.row) : rows });
         });
       });
       sheets.unshift({ name: 'Summary', header: ['Field', 'Value', '% of stock'], rows: summary });
