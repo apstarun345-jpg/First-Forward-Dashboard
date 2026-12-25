@@ -2027,11 +2027,10 @@ FF.pages = FF.pages || {};
         if (FF.auth.can('stock')) items.push(link('#/stock', '📦', 'Check low-stock agents', null));
         if (FF.auth.can('performance')) items.push(link('#/performance', '🏁', 'Agent performance', null));
         if (FF.auth.can('fastagMapping')) items.push(link('#/fastagMapping', '🔗', 'FASTag Mapping — map & report', null));
-        const nidCard = FF.auth.can('newIds') && newIdsS && newIdsS.ids ? `<a href="#/newIds" style="display:block;text-decoration:none;color:inherit;border:2px solid #f59e0b;border-radius:14px;overflow:hidden;margin:0 0 10px;background:var(--card,#fff)">
-          <div style="background:#fffbeb;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:13.5px;color:#92400e">🆕 NEW IDs · STOCK MAPPED</b>${newIdsS.today ? `<span style="font-size:11px;font-weight:800;background:#b45309;color:#fff;padding:2px 9px;border-radius:999px">+${esc(U.fmt(newIdsS.today))} today</span>` : ''}</div>
-          <div style="padding:10px 14px 4px;display:flex;gap:8px;flex-wrap:wrap"><span style="background:#fef3c7;color:#92400e;font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px">${esc(U.fmt(newIdsS.ids))} IDs</span><span style="background:#dbeafe;color:#1e3a8a;font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px">${esc(U.fmt(newIdsS.tags))} tags</span>${newIdsS.noIssue ? `<span style="background:#fee2e2;color:#991b1b;font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px">${esc(U.fmt(newIdsS.noIssue))} no issuance</span>` : ''}</div>
-          <div style="padding:4px 14px 8px;font-size:13px;line-height:1.7">${(newIdsS.top || []).map((t) => `<div style="display:flex;justify-content:space-between;gap:10px"><span><b>${esc(t.name || t.id)}</b> · ${esc(t.tl || '—')}</span><span style="white-space:nowrap">${esc(U.fmt(t.total))} · ${t.days ? `${esc(String(t.days))} d` : 'new'}</span></div>`).join('')}</div>
-          <div style="border-top:1px solid #f1f5f9;padding:8px 14px;font-weight:800;font-size:13px;color:#1d4ed8">Open New IDs · Stock Mapped →</div></a>` : '';
+        // one short line: the two counts only; the lists open on click (New IDs page, right tab)
+        const nidChip = (tab, icon, label, n, extra) => `<a class="nid-line-chip nid-${tab}" href="#/newIds?tab=${tab}">${icon} ${label} <b>${esc(U.fmt(n))}</b>${extra || ''}</a>`;
+        const nidStock = newIdsS && newIdsS.ids, nidFirst = newIdsF && newIdsF.count;
+        const nidCard = FF.auth.can('newIds') && (nidStock || nidFirst) ? `<div class="nid-line"><span class="nid-line-t">🆕 New IDs</span>${nidFirst ? nidChip('first', '🏷️', 'New issuance', newIdsF.count) : ''}${nidStock ? nidChip('new', '📦', 'Stock mapped', newIdsS.ids, ` · ${esc(U.fmt(newIdsS.tags))} tags`) : ''}</div>` : '';
         todoMount.innerHTML = (items.length || FF.smartCenter || nidCard) ? `<section class="card todo-card"><div class="card-head"><h3>✅ Today's work</h3></div>${FF.smartCenter ? '<div id="home-smart"></div>' : ''}${nidCard}<div class="todo-row">${items.join('')}</div></section>` : '';
         if (FF.smartCenter) { const sm = todoMount.querySelector('#home-smart'); if (sm) FF.smartCenter.mount(sm); }
       };
@@ -2051,9 +2050,15 @@ FF.pages = FF.pages || {};
         });
         return { pending, late, lateDays, toDispatch, sheetFail };
       };
-      let newIdsS = null, lastInfo = null;
+      let newIdsS = null, newIdsF = null, lastInfo = null;
       paint(null);
-      if (FF.auth.can('newIds') && FF.auth.api) FF.auth.api('/api/new-ids?summary=1').then((o) => { if (o && o.stock) { newIdsS = o.stock; paint(lastInfo); } }).catch(() => {});
+      if (FF.auth.can('newIds') && FF.auth.api) {
+        const askNid = (left) => FF.auth.api('/api/new-ids?summary=1').then((o) => {
+          if (o && o.pending) { if (left) setTimeout(() => { if (root.isConnected) askNid(left - 1); }, 4000); return; }
+          if (o && (o.stock || o.summary)) { newIdsS = o.stock; newIdsF = o.summary; paint(lastInfo); }
+        }).catch(() => {});
+        askNid(3);
+      }
       if (canReq && FF.auth.api) {
         FF.auth.api('/api/tag-requests').then((out) => {
           const list = (out && out.requests) || [];
