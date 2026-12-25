@@ -2457,21 +2457,20 @@ FF.pages = FF.pages || {};
       })();
       const dSum = (k) => dl.reduce((n, x) => n + x[k], 0);
       // 🎯 v3.125.923 — compact "without stock − stock = after stock" layout (Option E): one total line, then one slim row per class
-      const tNeed = dSum('need'), tStock = dSum('stock'), tSend = dSum('dispatch');
+      const tNeed = dSum('need'), tStock = dSum('stock');
       const dpKey = (x) => ((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase();
-      const dpAfter = (x) => {
-        const extra = Math.max(0, x.stock - x.need);
-        if (x.dispatch) return `<span class="msp-dq-v after red">+${U.fmt(x.dispatch)}</span>`;
-        return extra ? `<span class="msp-dq-v after ok">0<span class="msp-dq-x"> · ${U.fmt(extra)} extra</span></span>` : '<span class="msp-dq-v after zero">0</span>';
-      };
-      const sugBody = `<div class="msp-dq">
-        <div class="msp-dq-sum" title="Class-wise: extra stock of one class is not used for another"><span class="msp-dq-v need">${U.fmt(tNeed)}</span><span class="msp-dq-op">−</span><span class="msp-dq-v stk">${U.fmt(tStock)}</span><span class="msp-dq-op">=</span><span class="msp-dq-v tot ${tSend ? 'send' : 'ok'}">${tSend ? `${U.fmt(tSend)} to send` : '0 · enough'}</span></div>
-        <div class="msp-dq-row head"><span>Class</span><span>Without stock</span><span class="msp-dq-op"></span><span>Stock</span><span class="msp-dq-op"></span><span>After stock</span></div>
-        ${dl.map((x) => `<div class="msp-dq-row${x.need || x.stock ? '' : ' zero'}"><span><span class="msp-dt-cls cg-tag cg-${dpKey(x)}">${esc(x.label)}</span></span><span class="msp-dq-v need" title="${esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`)}">${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}</span><span class="msp-dq-op">−</span><span class="msp-dq-v stk">${U.fmt(x.stock)}</span><span class="msp-dq-op">=</span>${dpAfter(x)}</div>`).join('')}
-        <div class="msp-dq-row tot"><span>Total</span><span class="msp-dq-v need">${U.fmt(tNeed)}</span><span class="msp-dq-op">−</span><span class="msp-dq-v stk">${U.fmt(tStock)}</span><span class="msp-dq-op">=</span><span class="msp-dq-v after ${tSend ? 'send' : 'okt'}">${U.fmt(tSend)}</span></div>
+      // 🎯 v3.125.1027 — "to send" is the full need (stock is NOT subtracted), stock is shown beside it. VC4 / VC20 big, the other classes as tiles.
+      const dpChip = (x) => `<span class="msp-dt-cls cg-tag cg-${dpKey(x)}">${esc(x.label)}</span>`;
+      const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`);
+      const dpN = (x) => `${U.fmt(x.need)}${x.basis ? '<sup>*</sup>' : ''}`;
+      const [dHero, ...dRest] = dl;
+      const sugBody = `<div class="msp-ds">
+        <div class="msp-ds-sum"><span class="snd">Send ${U.fmt(tNeed)}</span><span class="stk">Stock ${U.fmt(tStock)}</span></div>
+        <div class="msp-ds-main"><div class="msp-ds-hero" title="${dpTip(dHero)}">${dpChip(dHero)}<strong>${dpN(dHero)}</strong><small>tags to send</small><div>📦 Stock <u>${U.fmt(dHero.stock)}</u></div></div>
+        <div class="msp-ds-grid n${dRest.length}">${dRest.map((x) => `<div class="msp-ds-t${x.need || x.stock ? '' : ' zero'}" title="${dpTip(x)}">${dpChip(x)}<div><strong>${dpN(x)}</strong><span>Stock <u>${U.fmt(x.stock)}</u></span></div></div>`).join('')}</div></div>
       </div>`;
       const sug = box('k4', `🎯 Dispatch · ${U.fmt(sDays)} days`, sugBody,
-        `Without stock = run-rate/day × ${U.fmt(sDays)} days (Settings) · After stock = without stock − stock, class-wise${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''} · month-end expected ${U.fmt(expA + expB)}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}`, spec('mtd', m.cur));
+        `<span title="${esc(`Month-end expected ${U.fmt(expA + expB)}`)}">To send = run-rate/day × ${U.fmt(sDays)} days (Settings), stock not subtracted${dl.some((x) => x.basis) ? ' · * last month run-rate' : ''}${pr.direct ? ` · ${esc(pr.directLabel || 'Direct')}` : ''}</span>`, spec('mtd', m.cur));
     /** 📈 Growth card: comparable MTD growth + expected month-end growth vs previous full month. */
     const growthNum = (pr.growthNum !== null && pr.growthNum !== undefined && Number.isFinite(Number(pr.growthNum))) ? Number(pr.growthNum) : null;
     const projectedGrowthNum = (p1 && p1.projectedGrowth !== null && p1.projectedGrowth !== undefined && Number.isFinite(Number(p1.projectedGrowth)))
