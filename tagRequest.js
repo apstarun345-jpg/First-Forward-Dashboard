@@ -1943,7 +1943,17 @@ body.colorful .tot b { color: var(--tone); }
       if (rec) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugGross > 0 || d.stock > 0) cls[c] = { send: d.sugGross, stock: d.stock }; send += d.sugGross; });
       return { name: r.name, id: r.id || '', ch: r.ch, kind: r.kind, priority: r.priority, stock: num(r.stock), cover: r.cover, need: num(r.need), mtd: num(r.mtd), send, cls };
     }).sort((a, b) => rank[a.priority] - rank[b.priority] || (a.cover == null ? 999 : a.cover) - (b.cover == null ? 999 : b.cover) || b.mtd - a.mtd);
-    return { rows, at: n.at, days: U.suggestDays ? U.suggestDays() : 15, classes: CLASS_LIST.slice() };
+    // v3.125.1031 — agents under a TL who run out: the TL as a whole can have enough, so they were in no list
+    const under = [], days = U.suggestDays ? U.suggestDays() : 15, red = num(((FF.config || {}).thresholds || {}).coverRed) || 7;
+    if (idx) idx.byKey.forEach((rec) => {
+      if (!rec.tlName || !FF.config.isRealTl(rec.tlName) || !idx.tls.has(`${rec.channel}|${norm(rec.tlName)}`) || norm(rec.name) === norm(rec.tlName)) return;
+      const core = classData(rec, 'VC4'); const v20 = num(rec.cur.VC20), rate = perDay(num(rec.cur.VC4) + (CLASS_LIST.includes('VC20') ? v20 : 0), rec.channel); if (!(rate >= 0.4)) return;
+      const have = num(rec.stock.VC4) + (CLASS_LIST.includes('VC20') ? num(rec.stock.VC20) : 0), cover = have / rate; if (cover >= red) return;
+      const cls = {}; let send = 0, stock = 0, mtd = 0; CLASS_LIST.forEach((c) => { const d = c === 'VC4' ? core : classData(rec, c); if (d.sugGross > 0 || d.stock > 0) cls[c] = { send: d.sugGross, stock: d.stock }; send += d.sugGross; stock += d.stock; mtd += d.cur; });
+      under.push({ name: rec.name, id: rec.agentId || '', ch: rec.channel, kind: 'agent', tl: rec.tlName, priority: 'High', stock, left: have, cover, need: send, mtd, send, cls });
+    });
+    under.sort((a, b) => b.mtd - a.mtd);
+    return { rows, under, underAt: idx && idx.at, at: n.at, days, classes: CLASS_LIST.slice() };
   }
   function onIndexReady() {
     if (!rootEl || !rootEl.isConnected) return;
@@ -1998,6 +2008,16 @@ body.colorful .tot b { color: var(--tone); }
     direct.forEach((r) => put(r, 'agent')); tls.forEach((r) => put(r, 'tl'));
     return out;
   }
+  /** v3.125.1031 — the same person under two IDs stood twice with the same need. One row: the bigger need, both stocks together. */
+  function onePerPerson(rows) {
+    const m = new Map();
+    for (const r of rows) {
+      const k = `${r.ch}|${r.kind}|${norm(r.name)}`, o = m.get(k); if (!o) { m.set(k, { ...r }); continue; }
+      const rate = Math.max(...[o, r].map((x) => (num(x.cover) > 0 ? num(x.stock) / num(x.cover) : num(x.mtd) / Math.max(1, basisDays(x.ch))))), stock = num(o.stock) + num(r.stock);
+      Object.assign(o, { stock, mtd: Math.max(num(o.mtd), num(r.mtd)), need: Math.max(num(o.need), num(r.need)), cover: rate > 0 ? Math.round(stock / rate * 10) / 10 : o.cover, priority: o.priority === 'High' || r.priority === 'High' ? 'High' : o.priority, ids: [...(o.ids || [o.id]), r.id] });
+    }
+    return [...m.values()];
+  }
   async function loadNeeds(force) {
     const n = state.needs;
     if (n.loading) return;
@@ -2005,7 +2025,7 @@ body.colorful .tot b { color: var(--tone); }
     try {
       const res = await fetch(NEEDS_URL, { credentials: 'same-origin' });
       const j = await res.json().catch(() => null);
-      if (j && j.ok) { n.rows = j.rows || []; n.at = Number(j.at) || 0; n.rv = Number(j.rv) || 0; }
+      if (j && j.ok) { n.rows = onePerPerson(j.rows || []); n.at = Number(j.at) || 0; n.rv = Number(j.rv) || 0; }
     } catch { /* offline */ }
     n.loading = false; n.fetched = Date.now();
     if (n.rows == null) n.rows = [];

@@ -26,7 +26,6 @@ FF.pages = FF.pages || {};
   }
   // 🆕 v3.125.953 — New IDs · Stock Mapped (replaces the old EIR-only list): agent IDs that have stock in StockDataa
   //    but are not in Agent Details (Sheet4) yet — new IDs a TL created and mapped stock to, before their first issuance.
-  const CLS_C = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#b45309', VC7: '#475569', VC12: '#c72f72', VC15: '#0e7490', VC16: '#7c2d12', VC20: '#1e3a8a' };
   const clsOrder = (c) => { const m = String(c).match(/\d+/); return m ? Number(m[0]) : 999; };
   const dmy = (k) => { const m = String(k || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : '—'; };
   function sm() { return (state.data && state.data.stockMapped) || { rows: [], summary: {}, tls: [] }; }
@@ -251,7 +250,7 @@ FF.pages = FF.pages || {};
     const d = state.data;
     if (!d) { mount.innerHTML = tabs + `<div class="card"><div class="card-body dim">${state.err ? `❌ ${esc(state.err)}` : '⏳ Matching StockDataa and Sheet4… (first time 10-30 sec)'}</div></div>`; return; }
     const M = sm(), s = M.summary || {}, rows = visible();
-    const chip = (c, n) => `<span class="nid-cls" style="background:${CLS_C[c] || '#334155'}">${esc(c)} ${U.fmt(n)}</span>`;
+    const chip = (c, n) => `<span class="cg-tag cg-${esc(String(c).toLowerCase().replace(/[^a-z0-9]/g, ''))}">${esc(c)} <b>${U.fmt(n)}</b></span>`;
     const tlTop = (M.tls || []).slice(0, 3).map((t) => `${esc(t.tl)} ${t.ids}`).join(' · ');
     mount.innerHTML = tabs + `
       <div class="nid-info"><b>What this shows:</b> agent IDs that already have stock in <b>StockDataa</b> but are <b>not in Agent Details (Sheet4)</b> yet — new IDs a TL created and mapped stock to, before their first issuance. Checked every 30 min.</div>

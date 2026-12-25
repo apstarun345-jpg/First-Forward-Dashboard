@@ -1764,6 +1764,7 @@ FF.pages = FF.pages || {};
     const ids = SECTIONS.map((x) => x[0]);
     const label = (id) => (SECTIONS.find((x) => x[0] === id) || [id, id])[1];
     const key = () => `ff_home_layout:${(FF.auth.user && (FF.auth.user.username || FF.auth.user.name)) || 'user'}`;
+    const seen = new Set();   // lines opened by a click: until the page is loaded again, so Home stays short and fast
     const read = () => {
       let v = null;
       try { v = JSON.parse(localStorage.getItem(key()) || 'null'); } catch { v = null; }
@@ -1772,13 +1773,13 @@ FF.pages = FF.pages || {};
       const order = (v && Array.isArray(v.order) ? v.order.filter((id) => ids.includes(id)) : []);
       ids.forEach((id) => { if (!order.includes(id)) order.splice(Math.min(ids.indexOf(id), order.length), 0, id); });
       const hidden = new Set(v && Array.isArray(v.hidden) ? v.hidden.filter((id) => ids.includes(id)) : []);
-      const fold = {}; ids.forEach((id) => { const f = v && v.fold ? v.fold[id] : undefined; fold[id] = f === undefined ? FOLDED.has(id) : !!f; });
+      const fold = {}; ids.forEach((id) => { const f = v && v.fold && (v.v2 || !FOLDED.has(id)) ? v.fold[id] : undefined; fold[id] = f === undefined ? FOLDED.has(id) : !!f; });
       return { order, hidden, fold };
     };
     let sendT = 0;
     const write = (layout) => {
       try {
-        const v = { order: layout.order, hidden: [...layout.hidden], fold: layout.fold, at: Date.now() };
+        const v = { order: layout.order, hidden: [...layout.hidden], fold: layout.fold, v2: 1, at: Date.now() };
         localStorage.setItem(key(), JSON.stringify(v)); if (FF.auth.user) FF.auth.user.home = v;
         clearTimeout(sendT); if (!(FF.auth.viewingAs && FF.auth.viewingAs())) sendT = setTimeout(() => { try { FF.auth.api('/api/auth/profile', 'POST', { home: v }).catch(() => {}); } catch { /* optional */ } }, 1500);
       } catch { /* private mode */ }
@@ -1791,7 +1792,7 @@ FF.pages = FF.pages || {};
         if (!el) return;
         const put = (x) => { if (foot) root.insertBefore(x, foot); else root.appendChild(x); };
         const lead = Object.keys(FOLLOW).find((k) => FOLLOW[k].includes(id));
-        const folded = lead ? L.fold[lead] : L.fold[id];
+        const own = lead || id, folded = L.fold[own] ? !seen.has(own) : seen.has(own);
         let bar = root.querySelector(`:scope > [data-hl-bar="${id}"]`);
         if (!lead && (folded || FOLDED.has(id))) {
           if (!bar) { bar = document.createElement('button'); bar.type = 'button'; bar.className = 'hl-bar'; bar.dataset.hlBar = id; bar.innerHTML = `<b>${esc(label(id))}</b>${hint(id) ? `<span class="dim">${esc(hint(id))}</span>` : ''}<i aria-hidden="true">▾</i>`; }
@@ -1803,7 +1804,7 @@ FF.pages = FF.pages || {};
       });
       if (!root.__hlBars) { root.__hlBars = true; root.addEventListener('click', (e) => {
         const b = e.target.closest && e.target.closest('[data-hl-bar]'); if (!b) return;
-        const l = read(); l.fold[b.dataset.hlBar] = !l.fold[b.dataset.hlBar]; write(l); apply(root, l);
+        const id = b.dataset.hlBar; if (seen.has(id)) seen.delete(id); else seen.add(id); apply(root);   // for this visit; to keep a section open: More → Customize
         try { fillRows(root); } catch { /* optional */ }
       }); }
     }
@@ -1834,8 +1835,8 @@ FF.pages = FF.pages || {};
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.hlUp) move(t.dataset.hlUp, -1);
         else if (t.dataset.hlDown) move(t.dataset.hlDown, 1);
-        else if (t.dataset.hlFold) { L.fold[t.dataset.hlFold] = !L.fold[t.dataset.hlFold]; commit(); }
-        else if (t.hasAttribute('data-hl-reset')) { L.order = ids.slice(); L.hidden.clear(); ids.forEach((id) => { L.fold[id] = FOLDED.has(id); }); commit(); U.toast('Home layout reset', 'ok'); }
+        else if (t.dataset.hlFold) { seen.delete(t.dataset.hlFold); L.fold[t.dataset.hlFold] = !L.fold[t.dataset.hlFold]; commit(); }
+        else if (t.hasAttribute('data-hl-reset')) { L.order = ids.slice(); L.hidden.clear(); seen.clear(); ids.forEach((id) => { L.fold[id] = FOLDED.has(id); }); commit(); U.toast('Home layout reset', 'ok'); }
         else if (t.hasAttribute('data-hl-done')) { panel.remove(); btn.setAttribute('aria-expanded', 'false'); }
       });
       panel.addEventListener('change', (e) => {
