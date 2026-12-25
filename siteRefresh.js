@@ -261,12 +261,12 @@
         if (groups.length) {
           const strip = D.createElement('div'); strip.className = 'dh-strip';
           groups.forEach((gr) => {
-            const t = gr.total || [];
+            const t = gr.total || (gr.rows.length === 1 ? ['Total', ...gr.rows[0].slice(1).map((c) => c.textContent.trim())] : []);
             const card = D.createElement('div'); card.className = 'dh-card';
-            card.innerHTML = '<div class="dh-h"><b></b><small></small></div><div class="dh-t"></div><div class="dh-th"><span>Class</span><span>Sent</span><span>Used</span><span>Left</span></div>';
+            card.innerHTML = '<div class="dh-h"><b></b><small></small></div><div class="dh-th"><span>Class</span><span>Sent</span><span>Used</span><span>Left</span></div>';
             card.querySelector('.dh-h b').textContent = gr.date; card.querySelector('.dh-h small').textContent = gr.ago;
-            card.querySelector('.dh-t').innerHTML = t.length ? `<i>${t[1] || ''} sent</i><i class="u">${t[2] || ''} used</i><i class="l">${t[3] || ''} left</i>` : '';
             gr.rows.forEach((cells) => { const row = D.createElement('div'); row.className = 'dh-r'; cells.forEach((c) => { const sp = D.createElement('span'); while (c.firstChild) sp.appendChild(c.firstChild); sp.className = c.className; row.appendChild(sp); }); card.appendChild(row); });
+            if (t.length) { const f = D.createElement('div'); f.className = 'dh-r t'; ['Total', t[1], t[2], t[3]].forEach((v, k) => { const sp = D.createElement('span'); sp.className = ['', 'd', 'u', 'l'][k]; sp.textContent = v || ''; f.appendChild(sp); }); card.appendChild(f); }
             strip.appendChild(card);
           });
           sub.insertBefore(strip, sub.firstChild);
