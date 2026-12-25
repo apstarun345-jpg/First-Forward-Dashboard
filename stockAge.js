@@ -366,8 +366,8 @@ window.FF = window.FF || {};
         : '<p class="dim small">There are no tags in this bucket.</p>');
   }
   function csvName(scope, months) {
-    const who = scope.kind === 'all' ? 'network' : (scope.title || scope.key || scope.kind);
-    return `stock-age-${U.slug(String(who))}-${months ? `${months}m` : 'all'}-${U.stamp()}.csv`;
+    const who = scope.kind === 'all' ? '' : (scope.title || scope.key || scope.kind);
+    return `${who ? `${who} - ` : ''}Stock Age ${months ? `${months}+ month${months > 1 ? 's' : ''}` : 'All'}.csv`;
   }
   async function csv(scope, months, g, unknown) {
     const res = await fetchTags(scope, unknown ? 0 : months, g, 150000, unknown);

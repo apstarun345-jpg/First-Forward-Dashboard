@@ -1220,7 +1220,7 @@ body.colorful .tot b { color: var(--tone); }
     await ensureLabelFont(po.font);
     const blob = labelsPdf(items, po);
     if (!blob) { U.toast('PDF was not created', 'err'); return false; }
-    const name = items.length === 1 ? `dispatch-label-${items[0].id.slice(-8)}.pdf` : `dispatch-labels-${items.length}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const name = items.length === 1 ? `${items[0].agentName ? `${items[0].agentName} - ` : ''}Dispatch Label.pdf` : `dispatch-labels-${items.length}-${new Date().toISOString().slice(0, 10)}.pdf`;
     FF.pdf.download(blob, name);
     U.toast(`📄 PDF downloaded — ${items.length} label${items.length === 1 ? '' : 's'}`, 'ok');
     if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ Fill the FROM address in Settings → 📲 Contacts — it is the one printed on the label', 'info');
@@ -2106,7 +2106,7 @@ body.colorful .tot b { color: var(--tone); }
     const cs = body.querySelector('[data-tr-nd-csv]'); if (cs) cs.onclick = () => {
       const rows = needsRows(); const cell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
       const out = ['Channel,Type,Priority,Name,ID,Agents,Stock,MTD,Cover days,Suggested'].concat(rows.map((r) => [r.ch.toUpperCase(), r.kind === 'tl' ? 'TL' : 'Direct agent', r.priority, r.name, r.id, r.kind === 'tl' ? r.agents : '', r.stock, r.mtd, r.cover == null ? '' : r.cover, r.need].map(cell).join(','))).join('\n');
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = 'tag-needs-agents.csv'; document.body.appendChild(a); a.click(); a.remove();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = U.niceFileName('Tag Needs Agents.csv'); document.body.appendChild(a); a.click(); a.remove();
     };
   }
 

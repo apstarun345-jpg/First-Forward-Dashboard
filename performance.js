@@ -1183,9 +1183,9 @@ FF.pages = FF.pages || {};
     const agents = sortList(stockReportRows(), cols, state.sort.stock);
     const header = ['Agent', 'Agent ID', ...cols.slice(1).map((c) => c.label)];
     const rows = agents.map((a) => [a.name, a.agentId || a.id, ...cols.slice(1).map((c) => (c.key === 'gvStockVc4' ? `${a.gvStockVc4 || 0} / ${a.gvStockNvc4 || 0}` : plain(c, a)))]);
-    if (kind === 'csv') { U.downloadCsv(`stock-report-${U.stamp()}.csv`, header, rows); return U.toast('Stock Report CSV ready', 'ok'); }
+    if (kind === 'csv') { U.downloadCsv(`FF Stock Report ${U.stamp()}.csv`, header, rows); return U.toast('Stock Report CSV ready', 'ok'); }
     const tls = sortList(state.tlGroups, tlCols, state.sort.stockTl);
-    FF.xlsx.download(`stock-report-${U.stamp()}.xlsx`, [
+    FF.xlsx.download(`FF Stock Report ${U.stamp()}.xlsx`, [
       { name: 'Agent Stock', header, rows },
       { name: 'TL Stock', header: tlCols.map((c) => c.label), rows: tls.map((g) => tlCols.map((c) => plain(c, g))) }
     ]);
@@ -1373,10 +1373,10 @@ FF.pages = FF.pages || {};
           if (authoritativeExportKeys.has(c.key) && (a.__eirCur || a.__eirLast)) return a[c.key] ?? '';
           const v = clean(a.raw[c.index]); return c.type === 'num' && num(v) !== null ? num(v) : v;
         }));
-        if (act.dataset.act === 'export-agents') U.downloadCsv(`agents-report-${U.stamp()}.csv`, header, rows); else FF.xlsx.download(`agents-report-${U.stamp()}.xlsx`, [{ name: 'Agents', header, rows }, { name: 'TLs', header: TL_COLUMNS().map((c) => c.label), rows: state.tlGroups.map((g) => TL_COLUMNS().map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; })) }]);
+        if (act.dataset.act === 'export-agents') U.downloadCsv(`FF Agents Report ${U.stamp()}.csv`, header, rows); else FF.xlsx.download(`FF Agents Report ${U.stamp()}.xlsx`, [{ name: 'Agents', header, rows }, { name: 'TLs', header: TL_COLUMNS().map((c) => c.label), rows: state.tlGroups.map((g) => TL_COLUMNS().map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; })) }]);
         U.toast('Agents export ready', 'ok');
       }
-      if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`tl-summary-${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
+      if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`FF TL Summary ${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
       if (act.dataset.act === 'export-stock-xlsx') exportStockReport('xlsx');
       if (act.dataset.act === 'export-stock-csv') exportStockReport('csv');
       if (act.closest('details.head-share')) act.closest('details.head-share').open = false;
