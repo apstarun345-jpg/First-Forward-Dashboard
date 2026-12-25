@@ -1022,7 +1022,6 @@
         handleHudAction(b.dataset.hud);
       });
     }
-    board.addEventListener('click', (e) => { if (!board.classList.contains('mc-mini')) return; e.stopImmediatePropagation(); board.classList.remove('mc-mini'); layoutBoard(geo(), el.dataset.side); hover = true; }, true);
     board.addEventListener('click', (e) => {
       const b = e.target.closest('[data-mc]');
       if (b) { e.stopPropagation(); onCtl(b.dataset.mc, b); return; }
@@ -1526,17 +1525,6 @@
     el.classList.remove('moving');
   }
 
-  /** Would the board lie on something the user can press? */
-  function boardCovers(g) {
-    try {
-      const x0 = pos[0] + (parseFloat(board.style.left) || 0), y0 = pos[1] + (parseFloat(board.style.top) || 0), w = g.BW, h = board.offsetHeight;
-      for (let i = 0; i <= 8; i++) for (let k = 0; k <= 7; k++) {
-        const x = x0 + 4 + (w - 8) * i / 8, y = y0 + 4 + (h - 8) * k / 7; if (x < 0 || y < 0 || x >= g.vw || y >= g.vh) continue;
-        const n = document.elementsFromPoint(x, y).find((e) => !el.contains(e)); if (n && n.closest('button, a.btn, input, select, textarea, [role="button"]')) return true;
-      }
-    } catch { /* optional */ }
-    return false;
-  }
   function layoutBoard(g, side) {
     if (pipWin) { // 📌 pop-out: board poori chaudai me robot ke upar — saaf dikhe
       const bw = g.vw - 16;
@@ -1683,7 +1671,7 @@
     const g = geo();
     el.dataset.mood = 'fly';
     board.innerHTML = boardHtml(it);
-    board.classList.remove('in', 'hist', 'instant', 'mc-mini');
+    board.classList.remove('in', 'hist', 'instant');
     el.classList.remove('rest', 'talk');
     // jahan hai uske ulti taraf jao — left↔right, kabhi pehle upar
     let goLeft = rs && rs.side ? rs.side === 'right' : pos[0] + g.W / 2 > g.vw / 2;
@@ -1727,7 +1715,6 @@
     el.classList.add('holding');
     if (it.cls) el.classList.add(it.cls);
     if (rs) board.classList.add('instant'); // resume: board turant (animation ke bina)
-    board.classList.toggle('mc-mini', it.view !== 'quiz' && !pipWin && boardCovers(g)); if (board.classList.contains('mc-mini')) layoutBoard(g, goLeft ? 'right' : 'left');   // v3.125.1031 — over a button or a field: only its title line, a tap opens it
     board.classList.add('in');
     hideBubble(); // v3.125.1007: the board already says it — the bubble above the head repeated the same line
     if (!rs) {
