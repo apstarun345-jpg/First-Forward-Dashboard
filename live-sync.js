@@ -15,7 +15,7 @@ const omit = (o, drop) => Object.fromEntries(Object.entries(o).filter(([k]) => !
 const OWN = /^(__.*|boot.*|mirror.*|toll(Daily|Import|ImportLog)|updatedAt|updatedBy|lastBackupAt|eirAuto|sheetRows|freshLast|dailyVer|hotUrls|gvStockGap12h|complaintMailLedger|dataAlerts|stockBuildStart)$/;
 export const sharedSetting = (k) => typeof k === 'string' && !!k && !BAD.has(k) && !OWN.test(k);
 const LOCAL = new Set(['features/otp2fa', 'dispatchEmail/enabled']);
-const USER_OWN = new Set(['lastLoginAt', 'loginHistory', 'lastLocation', 'notificationsSeenAt', 'recoveryAdminResetApplied']);
+const USER_OWN = new Set(['lastLoginAt', 'loginHistory', 'lastLocation', 'notificationsSeenAt', 'recoveryAdminResetApplied', 'savedAt']);
 const LIST_ID = { personalLinks: (x) => x.id, schedules: (x) => x.id, targets: (x) => x.ym && x.key && `${x.ym}|${x.source || ''}|${x.key}`, views: (x) => x.id, notes: (x) => x.id, scanLog: (x) => x.at && x.k && `${x.at}|${x.k}|${x.name || ''}` };
 const WORK_LISTS = ['views', 'notes', 'scanLog'], WORK_MAPS = ['manualMobiles', 'addressDismiss', 'publicTagForm'], WORK_WHOLE = ['tagRequestSheet', 'tagRequestSheetGv'], WATCH = ['tg', 'tgAuto'];
 const ADDR = ['agentId', 'agent', 'channel', 'mobile', 'address', 'pincode', 'tl', 'dispatchName'];
@@ -63,7 +63,9 @@ const groupOf = (p) => (p[2] === '#' ? `${p[0]}/${p[1]}` : p[0]);
  * mine: Map key → { h } (the copy) · theirs: { key: h } (live) · base: { key: [mine, theirs] } after the last exchange.
  * → { push, pull, dropThere, dropHere, settled: { key: [m, r] }, clash: [keys], held: [groups] }
  */
-export function plan(mine, theirs, base = {}, { groups = {}, first = false } = {}) {
+export function plan(mine, theirs, base = {}, { groups = {}, first = false, times = {} } = {}) {
+  // v3.125.1029 — of a single setting or a user the newer change wins. A site that came back with an older save does not bring the old value here.
+  const later = (k) => { const m = Number((times.mine || {})[k]) || 0, r = Number((times.theirs || {})[k]) || 0; return m > 0 && r > 0 && m > r + 1000; };
   const out = { push: [], pull: [], dropThere: [], dropHere: [], settled: {}, clash: [], held: [] }, count = {}, gone = {};
   const all = new Set([...mine.keys(), ...Object.keys(theirs), ...Object.keys(base)]);
   for (const k of all) {
@@ -80,6 +82,7 @@ export function plan(mine, theirs, base = {}, { groups = {}, first = false } = {
     const mc = m !== b[0], rc = r !== b[1];
     if (!mc && !rc) { out.settled[k] = b; continue; }
     if (KEEP.has(g) && ((mc && !m && !rc) || (rc && !r && !mc))) { out.settled[k] = [m, r]; continue; }
+    if (rc && m && r && later(k)) { out.push.push(k); continue; }
     if (mc && rc) { if (!m) out.pull.push(k); else if (!r) out.push.push(k); else { out.pull.push(k); out.clash.push(k); } continue; }
     if (mc) (m ? out.push : out.dropThere).push(k); else (r ? out.pull : out.dropHere).push(k);
   }

@@ -1193,7 +1193,7 @@ FF.pages = FF.pages || {};
     const gvSlabHeaders = ['Agent','Agent ID','TL','Tags','Slab','Model','Expected payout','Actual payout','Actual minus expected','Status'];
     const gvSlabExportRows = gvSlabResults.map((r) => [r.name,r.id,r.tl,r.count,r.tier,r.model,r.expected,r.actual,r.variance,r.status]);
     const gvSlabCsv = U.$('#gvc-slab-csv', root); if (gvSlabCsv) gvSlabCsv.addEventListener('click', () => U.downloadCsv(`gv-slab-reconciliation-${U.stamp()}.csv`, gvSlabHeaders, gvSlabExportRows));
-    bindMetricDetails(root, period === 'month' ? U.labelYM(month) : `Last ${period === 'today' ? '1' : period} day(s)`, ['Date','Agent','Agent ID','TL','Class','Barcode','Amount','Commission'], filtered.map((r) => [r.date ? U.dateKey(r.date) : '',r.agentName,r.agentId,r.tlName,r.cls,r.tagId,r.amount,r.commission]), {
+    bindMetricDetails(root, period === 'month' ? U.labelYM(month) : `Last ${period === 'today' ? '1' : period} day(s)`, ['Date','Time','Agent','Agent ID','TL','Class','Barcode','Amount','Commission'], filtered.map((r) => [r.date ? U.dateKey(r.date) : '',U.clock12(r.time),r.agentName,r.agentId,r.tlName,r.cls,r.tagId,r.amount,r.commission]), {
       'Class commission variance flags': { title: 'Same-class commission peer review', headers: ['Agent','Agent ID','TL','Class','Tags','Observed commission/tag','Class median/tag','Deviation %','Peer variance amount'], rows: commissionAnomalies.map((r) => [r.agentLabel,r.id,r.tlName,r.classLabel,r.issuances,r.perTag,r.benchmark,r.deviationPct,r.varianceAmount]) },
       'Slab payout differences': { title: 'GV actual-vs-slab by agent', headers: gvSlabHeaders, rows: gvSlabExportRows }
     });

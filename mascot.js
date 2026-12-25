@@ -3448,7 +3448,7 @@
         } catch { /* ignore */ }
       };
       setTimeout(() => autoBrief(0), 30e3);
-      setInterval(pollNotifs, 8e3);   // v3.125.940: was 3 s — push / tab-focus already trigger an instant check
+      setInterval(pollNotifs, /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname) ? 2.5e3 : 8e3);   // the Mac answers from its own memory: told almost at once   // v3.125.940: was 3 s — push / tab-focus already trigger an instant check
       setInterval(pollFeeds, 12e3); // pehle 30s — ab 12s (halka call)
       // ⚡ v3.125.181 — push aate hi (service worker se signal) turant robot bataye; tab par wapas aate hi bhi
       let instT = 0; const instant = () => { clearTimeout(instT); instT = setTimeout(() => { try { pollFeeds(); } catch { /* ignore */ } }, 350); };

@@ -62,12 +62,12 @@ export async function trackItems(items, deps) {
     if (u.of > 1) { out.nth = u.nth; out.of = u.of; }
     if (u.kind === 'bad') { out.state = 'bad'; out.note = 'This is not a full barcode, tag ID or vehicle number'; return out; }
     const st = u.st || {}, ff = st.ff, gv = st.gv, held = gv && gv.agent ? { ...gv, ch: 'GV' } : ff && ff.agent ? { ...ff, ch: 'FF' } : null, inStock = !!(ff || gv), base = ff || gv || {};
-    let s = u.tagId ? sold.get(u.tagId) : null; if (!s && u.reg) s = { vrn: u.reg.v, cls: u.reg.c, agent: u.reg.a, agentId: u.reg.ai, tl: u.reg.tl, date: u.reg.d, ch: u.reg.s === 'gv' ? 'GV' : 'FF' };
+    let s = u.tagId ? sold.get(u.tagId) : null; if (!s && u.reg) s = { vrn: u.reg.v, cls: u.reg.c, agent: u.reg.a, agentId: u.reg.ai, tl: u.reg.tl, date: u.reg.d, time: u.reg.tm, ch: u.reg.s === 'gv' ? 'GV' : 'FF' };
     if (s && u.guess && inStock) s = null;
     if (u.barcode) { const d = deps.dispatch(u.barcode); if (d) out.disp = ['ff', 'gv'].flatMap((c) => (d[c] || []).map((e) => ({ d: deps.day(e.date), who: S(e.agent), id: S(e.agentId), qty: Number(e.qty) || 0, ch: c.toUpperCase(), first: S(e.first), last: S(e.last) }))).sort((a, b) => b.d.localeCompare(a.d)); }
     const p = out.disp[0]; out.cls = vcName(S(s && s.cls) || S(base.cls)); if (ff && ff.inAt) out.inAt = deps.day(ff.inAt); if (held) out.held = { who: S(held.agent), id: S(held.agentId), at: deps.day(held.at), ch: held.ch };
     if (s) {
-      Object.assign(out, { state: 'iss', who: S(s.agent), whoId: S(s.agentId), tl: S(s.tl), ch: S(s.ch), date: deps.day(s.date), last: 'Issued', vrn: U(s.vrn) || out.vrn, type: S(s.type), status: S(s.status) });
+      Object.assign(out, { state: 'iss', who: S(s.agent), whoId: S(s.agentId), tl: S(s.tl), ch: S(s.ch), date: deps.day(s.date), time: S(s.time), last: 'Issued', vrn: U(s.vrn) || out.vrn, type: S(s.type), status: S(s.status) });
       const t = tollOf.get(u.tagId); if (t) out.toll = t;
       if (inStock && dayNo(deps.today) - dayNo(out.date) >= 3) { out.state = 'bad'; out.note = `Issued, but still in the stock list${held ? ` of ${S(held.agent)}` : ''}`; }
       if (u.guess) out.note = 'Tag ID worked out from the neighbouring barcodes';
