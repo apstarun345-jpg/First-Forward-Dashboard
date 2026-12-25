@@ -424,6 +424,12 @@ window.FF = window.FF || {};
     x.setDate(x.getDate() - day);
     return x;
   }
+  /** "00:07:26" / "12:07:26 am" → "12:07 AM" (issue time in the tables) */
+  function clock12(v) {
+    const m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?/.exec(String(v == null ? '' : v)); if (!m || Number(m[1]) > 23) return '';
+    if (m[3]) return `${Number(m[1])}:${m[2]} ${m[3].toUpperCase()}`;
+    const h = Number(m[1]); return `${((h + 11) % 12) + 1}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+  }
   function timeLabel(ts) {
     if (!ts) return '';
     return new Date(ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -1786,7 +1792,7 @@ window.FF = window.FF || {};
     esc, clean, num, fmt, fmtShort, pctOf, growth, fmtPct, fmtSigned, deltaHtml, pctHtml,
     suggestDays, suggestMode, runRateDays, runRate, reportBasis, channelBasis, dataBasis, parseDayLabel, ffCapDate, basisText, projectMonthEnd, dispatchCalc, suggestNet, suggestGross, suggestPair, sugCell, sugText,
     MONTHS, MONTHS_LONG, DAYS, pad2, parseDate, parseMonthKey, ymKey, reportDate, reportYm, tvcClass, dateKey, fromDateKey, ymParts, labelYM, labelDate, labelDateKey,
-    weekday, daysInMonth, prevMonthKey, nextMonthKey, weekStart, timeLabel,
+    weekday, daysInMonth, prevMonthKey, nextMonthKey, weekStart, timeLabel, clock12,
     barcode, barcodeKey,
     sum, groupSum, topEntries, sortBy, uniq,
     $, $$, h, debounce, within, breathe, setButtonBusy, withButtonBusy, toast, spinner, loader, loaderStyle, loaderPref, ellipsis, LOADER_STYLES, LOADER_LABELS, errorBox, emptyState, downloadBlob, niceFileName, withDownloadContext, downloadStart, downloadYield, downloadFail, downloadCsv, tableToRows, slug, stamp, colLetter, colIndex, initTooltip,

@@ -70,12 +70,12 @@ FF.pages = FF.pages || {};
     const worker = async () => {
       while (next < parts.length) {
         const part = parts[next++];
-        const tq = `select ${[e.tagId, e.date, e.vrn, e.cls, e.agentName, e.agentId, e.tlName, e.status, e.type, e.masterId, e.gvName].join(', ')} where ${part.map((t) => `${e.tagId} = '${t}'`).join(' or ')}`;
+        const tq = `select ${[e.tagId, e.date, e.vrn, e.cls, e.agentName, e.agentId, e.tlName, e.status, e.type, e.masterId, e.gvName, ...(e.time ? [e.time] : [])].join(', ')} where ${part.map((t) => `${e.tagId} = '${t}'`).join(' or ')}`;
         const t = await D.query(e.sheet, tq, {});
         (t.rows || []).forEach((r) => {
           const d = D.cellDate(r[1]);
           const ch = FF.model.channelOf(D.cellText(r[9]), D.cellText(r[6]));
-          out.set(D.cellText(r[0]).toUpperCase(), { date: d ? U.dateKey(d) : D.cellText(r[1]), vrn: D.cellText(r[2]), cls: D.cellText(r[3]), agent: (ch === 'GV Partner' ? D.cellText(r[10]) : '') || D.cellText(r[4]), agentId: D.cellText(r[5]), tl: D.cellText(r[6]), status: D.cellText(r[7]), type: D.cellText(r[8]), ch });
+          out.set(D.cellText(r[0]).toUpperCase(), { date: d ? U.dateKey(d) : D.cellText(r[1]), vrn: D.cellText(r[2]), cls: D.cellText(r[3]), agent: (ch === 'GV Partner' ? D.cellText(r[10]) : '') || D.cellText(r[4]), agentId: D.cellText(r[5]), tl: D.cellText(r[6]), status: D.cellText(r[7]), type: D.cellText(r[8]), ch, time: r[11] ? D.cellText(r[11]) : '' });
         });
       }
     };
@@ -91,7 +91,7 @@ FF.pages = FF.pages || {};
     nf: { label: '❓ Not found', tone: 'red' }
   };
   const HEAD = ['Barcode', 'Tag ID', 'Status', 'Class', 'Agent', 'Agent ID', 'TL', '🏢 Office stock', 'Allocated / Issue date', 'VRN', 'Note', 'Dispatch date', 'Dispatched to'];
-  const cells = (r) => [r.barcode, r.tagId, STATUS[r.k].label, r.cls, r.agent, r.agentId, r.tl, r.office || '', r.date, r.vrn, r.note, r.dDate || '', r.dName || ''];
+  const cells = (r) => [r.barcode, r.tagId, STATUS[r.k].label, r.cls, r.agent, r.agentId, r.tl, r.office || '', [r.date, U.clock12(r.time)].filter(Boolean).join(' · '), r.vrn, r.note, r.dDate || '', r.dName || ''];
   // 🔎 v3.85 — search haystack ek baar banta hai (lowercase + barcode ke sirf digits) → har key-press par bas includes().
   const hay = (r) => r._h || (r._h = `${cells(r).join(' ').toLowerCase()} ${bcDigits(r.barcode)}`);
   const statusPlain = (r) => STATUS[r.k].label.replace(/^[^A-Za-z]+/, '').trim();
@@ -129,7 +129,7 @@ FF.pages = FF.pages || {};
   const SEARCHING = '🔎 searching…';
   /** Ek barcode ka final row: stock row + EIR hit + anumaanit tag. */
   function makeRow(label, st, tag, inferred, is) {
-    if (is) return { barcode: label, k: 'iss', tagId: tag, cls: is.cls, agent: is.agent, agentId: is.agentId, tl: is.tl, date: is.date, vrn: is.vrn, note: `${is.ch === 'GV Partner' ? 'GV' : 'FF'}${st ? ' · Also in StockDataa' : inferred ? ' · tag ID barcode se anumaanit' : ''}${is.type ? ' · ' + is.type : ''}` };
+    if (is) return { barcode: label, k: 'iss', tagId: tag, cls: is.cls, agent: is.agent, agentId: is.agentId, tl: is.tl, date: is.date, time: is.time || '', vrn: is.vrn, note: `${is.ch === 'GV Partner' ? 'GV' : 'FF'}${st ? ' · Also in StockDataa' : inferred ? ' · tag ID barcode se anumaanit' : ''}${is.type ? ' · ' + is.type : ''}` };
     if (st) {
       const gvA = st.gvAgent || '', mapIn = st.mapIn || '';
       const ffMapped = !!st.agent, gvMapped = mapIn === 'gv' || mapIn === 'both';

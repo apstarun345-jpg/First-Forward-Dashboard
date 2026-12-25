@@ -932,7 +932,7 @@ window.FF = window.FF || {};
       agentId: r.agentId || '', agentName: r.agentName || '', tlId,
       gvTlId: U.clean(r.gvTlId), tlName: r.tlName || (tlId ? `TL ${tlId}` : 'Direct'),
       tagId: r.tagId || '', vrn: r.vrn || '', serial: r.serial || '',
-      amount: Number(r.amount) || 0, commission: Number(r.commission) || 0, n: 1,
+      amount: Number(r.amount) || 0, commission: Number(r.commission) || 0, n: 1, time: r.time || '',
       source: 'gv-master'
     };
   }
@@ -1356,7 +1356,7 @@ window.FF = window.FF || {};
         date: r.date, d: r.date, key: k, ym: r.ym, day: r.day, cls: r.cls, group: r.group,
         type: /replace/i.test(`${r.status || ''} ${r.tagType || ''}`) ? 'REPLACEMENT' : 'ISSUANCE',
         status: r.status || 'Issuance', tagType: r.tagType || '', vrnType: gvVrnType(r), vrnRule: !!FF.config.vrnStatus(r.vrn), channel: 'GV Partner',
-        agentId: p.agentId, agentName: p.agentName, tlId: p.tlId, tlName: p.tlName, n: 1
+        agentId: p.agentId, agentName: p.agentName, tlId: p.tlId, tlName: p.tlName, n: 1, time: r.time || ''
       });
     }
     // v3.125.145 — double count fix: jis din GV Master ke (naam wale) tags jude, us din ki EIR anonymous GV

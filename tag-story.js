@@ -120,7 +120,7 @@ export async function buildTagStory(raw, deps, opts = {}) {
     sources.issued = eirRow ? 'ok' : eirR.state === 'ok' ? 'none' : eirR.state;
   }
   if (!eirRow && issuedSaved) {
-    eirRow = { tagId, date: issuedSaved.d || '', cls: issuedSaved.c || '', agent: issuedSaved.a || '', agentId: issuedSaved.ai || '', tl: issuedSaved.tl || '', vrn: issuedSaved.v || '', type: '', status: '', ch: issuedSaved.s === 'gv' ? 'GV' : 'FF', saved: true };
+    eirRow = { tagId, date: issuedSaved.d || '', time: issuedSaved.tm || '', cls: issuedSaved.c || '', agent: issuedSaved.a || '', agentId: issuedSaved.ai || '', tl: issuedSaved.tl || '', vrn: issuedSaved.v || '', type: '', status: '', ch: issuedSaved.s === 'gv' ? 'GV' : 'FF', saved: true };
     sources.issued = 'ok';
   }
   if (!sources.issued) sources.issued = tagId ? 'none' : 'off';
@@ -169,7 +169,7 @@ export async function buildTagStory(raw, deps, opts = {}) {
   if (ff && ff.agent) push(ff.agentAt, 'agent', `Mapped to ${who(ff.agent, ff.agentId, ff.tl)}`, 'StockDataa', 'FF', { from: 'Office stock', to: who(ff.agent, ff.agentId, ff.tl), src: 'StockDataa' });
   if (gv && gv.agent) push(gv.date, 'agent', `Mapped to ${who(gv.agent, gv.agentId, gv.tl)}`, 'GV Tag Assignment', 'GV', { from: 'Office stock', to: who(gv.agent, gv.agentId, gv.tl), src: 'Tag Assignment' });
   for (const m of moves) push(m.date, 'moved', `Moved to ${who(m.to, m.toId)}`, 'Seen in the daily stock saved on the Mac', '', { from: who(m.from, m.fromId), to: who(m.to, m.toId), src: 'Time Machine' });
-  if (eirRow) push(eirRow.date, 'issued', `Issued${eirRow.vrn ? ' on ' + up(eirRow.vrn) : ''} by ${who(eirRow.agent, eirRow.agentId, eirRow.tl) || 'an agent'}`, [vcName(eirRow.cls), str(eirRow.type), str(eirRow.status)].filter(Boolean).join(' · '), eirRow.ch, { from: who(eirRow.agent, eirRow.agentId, eirRow.tl), to: up(eirRow.vrn), src: eirRow.ch === 'GV' ? 'EIR / GV Master' : 'EIR' });
+  if (eirRow) push(eirRow.date, 'issued', `Issued${eirRow.vrn ? ' on ' + up(eirRow.vrn) : ''} by ${who(eirRow.agent, eirRow.agentId, eirRow.tl) || 'an agent'}`, [vcName(eirRow.cls), str(eirRow.type), str(eirRow.status)].filter(Boolean).join(' · '), eirRow.ch, { from: who(eirRow.agent, eirRow.agentId, eirRow.tl), to: up(eirRow.vrn), src: eirRow.ch === 'GV' ? 'EIR / GV Master' : 'EIR', time: str(eirRow.time) });
   if (toll && toll.first) push(toll.first, 'toll', 'First toll', '', '', { from: vrn, src: 'Toll Tags' });
   if (toll && toll.last && toll.last !== toll.first) push(toll.last, 'toll', 'Latest toll', `${toll.txns.toLocaleString('en-IN')} toll trips · ₹${toll.amount.toLocaleString('en-IN')} in total`, '', { from: vrn, src: 'Toll Tags' });
   else if (toll && toll.first) ev[ev.length - 1].detail = `${toll.txns.toLocaleString('en-IN')} toll trips · ₹${toll.amount.toLocaleString('en-IN')} in total`;

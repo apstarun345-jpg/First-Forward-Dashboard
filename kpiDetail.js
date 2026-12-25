@@ -1037,7 +1037,10 @@ ${reconciliationNote}
   // ---- raw tag-level rows ---------------------------------------------------------------------
   // 📄 Last level = sheet ki asli rows. GV rows GV Master tab se (serial/barcode ke saath),
   //    FF rows EIR tab se — dono LIVE sheet se nikalkar dikhaye jaate hain.
-  const RAW_HEAD = ['Date', 'Tag ID', 'VRN', 'Class', 'Type', 'VRN type', 'Status', 'Agent', 'Agent ID', 'TL', 'Channel', 'Barcode / serial'];
+  const RAW_HEAD = ['Date', 'Tag ID', 'VRN', 'Class', 'Type', 'VRN type', 'Status', 'Agent', 'Agent ID', 'TL', 'Channel', 'Barcode / serial', 'Issue time'];
+  // v3.125.1029 — in tables and files the time stands next to the date; in the row itself it is last, so nothing else moves.
+  const RAW_ORDER = [0, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const RAW_VIEW = { header: RAW_ORDER.map((i) => RAW_HEAD[i]), row: (r) => RAW_ORDER.map((i) => (i === 12 ? U.clock12(r[12]) : r[i])) };
   /** 🟩 GV Master sheet ki live rows (date range + spec filter) — asli sheet data, koi extra query nahi. */
   function gvMasterRawRows(spec, p) {
     const G = FF.gv;
@@ -1066,7 +1069,7 @@ ${reconciliationNote}
       if (filt && !filt.fn(row)) continue;
       if (wanted.length && ![row.agentName, row.agentId].map(personKey).some((k) => wanted.includes(k))) continue;
       if (!rowMatchesSpec(row, spec)) continue;
-      out.push([row.key, row.tagId, row.vrn, row.cls, row.type, row.vrnType, row.status, row.agentName, row.agentId, row.tlName, row.channel, row.barcode]);
+      out.push([row.key, row.tagId, row.vrn, row.cls, row.type, row.vrnType, row.status, row.agentName, row.agentId, row.tlName, row.channel, row.barcode, r.time || '']);
     }
     return out;
   }
@@ -1161,7 +1164,7 @@ ${reconciliationNote}
     const needsEir = wantFf || (wantGv && !gvFromMaster);
     if (needsEir) {
       const e = FF.config.eir;
-      const cols = [e.date, e.tagId, e.vrn, e.cls, e.type, e.vrnType, e.status, e.agentName, e.agentId, e.tlName, e.masterId, e.gvName, e.gvId];
+      const cols = [e.date, e.tagId, e.vrn, e.cls, e.type, e.vrnType, e.status, e.agentName, e.agentId, e.tlName, e.masterId, e.gvName, e.gvId, ...(e.time ? [e.time] : [])];
       // ⚡ v214 — agent / TL ki report: Google side par hi naam ke sabse lambe shabd se pre-filter (poora network nahi aata, limit me nahi katta).
       // Exact match neeche rowMatchesSpec karta hai.
       let pre = '';
@@ -1271,10 +1274,10 @@ ${reconciliationNote}
         { const vs = FF.config.vrnStatus(D.cellText(r[2])); if (vs) row.ruleWrong = vs === 'Wrong VRN'; } // Wrong VRN = VRN length rule, FF + GV both
         if (filt && !filt.fn(row)) continue;
         if (!rowMatchesSpec(row, spec)) continue;
-        out.push([row.key, D.cellText(r[1]), D.cellText(r[2]), cls, row.type, row.vrnType, D.cellText(r[6]), agentName, agentId, tlName, channel, row.barcode]);
+        out.push([row.key, D.cellText(r[1]), D.cellText(r[2]), cls, row.type, row.vrnType, D.cellText(r[6]), agentName, agentId, tlName, channel, row.barcode, r[13] ? D.cellText(r[13]) : '']);
       }
     }
-    out.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
+    out.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : String(b[12] || '').localeCompare(String(a[12] || ''))));
     if (!keep) return out;
     state.raw = out;
     RAWSAVE.put(RAWSAVE.key(spec, p), out, { src: '', gv: gvRows.length });
@@ -1295,7 +1298,7 @@ ${reconciliationNote}
     el.innerHTML = `<div class="kd-raw-tools"><input class="input" id="kd-raw-q" placeholder="Search: tag / VRN / barcode / agent / TL / class…" value="${esc(filter || '')}">${FF.auth.can('export') ? '<button class="btn small" data-kd-xlsx>⬇ Excel (all rows)</button><button class="btn small" data-kd-csv>⬇ CSV</button>' : ''}</div>
       <div class="kd-chips"><span class="dim small">Top TLs:</span>${top(byTl)}</div><div class="kd-chips"><span class="dim small">Top agents:</span>${top(byAgent)}</div>
       <p class="dim small">${U.fmt(rows.length)} rows${q ? ` (search "${esc(q)}")` : ''}${rows.length > show.length ? ` · pehli ${show.length} shown — download the Excel for all` : ''} · Source: <b>${esc(state.rawSrc || 'sheet')}</b>${state.rawCache ? ` · ${state.rawCache.cached} din saved cache se, ${state.rawCache.fetched} din live (${Math.round((state.rawCache.ms || 0) / 100) / 10}s)${state.rawCache.errors ? ` · <b style="color:#dc2626">⚠ ${state.rawCache.errors} a part did not arrive from Google — close the drawer and open it again</b>` : ''}` : ''} · GV agent / ID / TL = GV Master.</p>
-      <div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${RAW_HEAD.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${show.map((r) => `<tr class="clickable" data-kd-tag="${esc(r[1] || '')}" data-kd-tag-date="${esc(r[0] || '')}" title="Click for this tag’s details">${r.map((v, i) => `<td${i === 0 ? ' class="nowrap"' : ''}>${esc(i === 11 ? U.barcode(v) : (v || ''))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${RAW_HEAD.length}" class="empty">No rows found.</td></tr>`}</tbody></table></div>`;
+      <div class="table-wrap kd-scroll tall"><table class="tbl compact kd-tbl"><thead><tr>${RAW_VIEW.header.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${show.map((r) => `<tr class="clickable" data-kd-tag="${esc(r[1] || '')}" data-kd-tag-date="${esc(r[0] || '')}" title="Click for this tag’s details">${RAW_VIEW.row(r).map((v, i) => `<td${i < 2 ? ' class="nowrap"' : ''}>${esc(i === 12 ? U.barcode(v) : (v || ''))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${RAW_HEAD.length}" class="empty">No rows found.</td></tr>`}</tbody></table></div>`;
     const input = U.$('#kd-raw-q');
     if (input) { input.addEventListener('input', U.debounce(() => { renderRaw(input.value); const again = U.$('#kd-raw-q'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } }, 300)); }
   }
@@ -1818,7 +1821,7 @@ ${reconciliationNote}
     const matches = await loadRaw();
     const row = matches[0];
     // 🏷️ Barcode yahin visibly dashed format me dikhta hai (sheet me 16 digit number ho to bhi).
-    const cells = RAW_HEAD.map((label, i) => `<tr><th>${esc(label)}</th><td>${esc(i === 11 ? U.barcode(row[i]) : (row[i] || ''))}</td></tr>`);
+    const cells = RAW_HEAD.map((label, i) => `<tr><th>${esc(label)}</th><td>${esc(i === 11 ? U.barcode(row[i]) : i === 12 ? U.clock12(row[i]) : (row[i] || ''))}</td></tr>`);
     if (row && FF.gv && typeof FF.gv.rows === 'function') {
       const hit = FF.gv.rows().find((g) => U.clean(g.tagId) === U.clean(spec.tagId) && (!spec.date || !g.date || U.dateKey(g.date) === spec.date));
       if (hit) {
@@ -1948,8 +1951,8 @@ ${reconciliationNote}
       if (lastErr) { if (el) el.innerHTML = U.errorBox(lastErr); btn.disabled = false; btn.textContent = '↻ Retry'; }
       return;
     }
-    if (e.target.closest('[data-kd-xlsx]') && state.raw) { FF.xlsx.download(kdFileName('Tags', 'xlsx'), [{ name: 'Tags', header: RAW_HEAD, rows: state.raw }]); return; }
-    if (e.target.closest('[data-kd-csv]') && state.raw) { U.downloadCsv(kdFileName('Tags', 'csv'), RAW_HEAD, state.raw); return; }
+    if (e.target.closest('[data-kd-xlsx]') && state.raw) { FF.xlsx.download(kdFileName('Tags', 'xlsx'), [{ name: 'Tags', header: RAW_VIEW.header, rows: state.raw.map(RAW_VIEW.row) }]); return; }
+    if (e.target.closest('[data-kd-csv]') && state.raw) { U.downloadCsv(kdFileName('Tags', 'csv'), RAW_VIEW.header, state.raw.map(RAW_VIEW.row)); return; }
     if (e.target.closest('[data-kd-summary-xlsx]')) { summaryExport(); return; }
     const tagRow = e.target.closest('[data-kd-tag]');
     if (tagRow && state.spec) { open({ ...state.spec, tagId: tagRow.dataset.kdTag, scope: 'day', date: tagRow.dataset.kdTagDate, title: `Tag ${tagRow.dataset.kdTag}` }); return; }
@@ -2151,5 +2154,5 @@ ${reconciliationNote}
 
   /** ⬇ v214 — Master Search full report: kisi bhi spec + period ki tag-level issuance rows (drawer state ko chhede bina). */
   function rawRowsFor(spec, p) { return loadRaw({ ...spec, _pre: true }, p); }
-  FF.kpiDetail = { open, rawRowsFor, stockRows: (kind, spec) => loadStockSheetRows(kind, spec), RAW_HEAD, specFrom, registerList, normYm, resetHistory, _infer: inferSpec, _rowMatchesSpec: rowMatchesSpec, _stockDetail: stockDetail, _peopleDetail: peopleDetail, _issuanceDetail: issuanceDetail, _agentDetail: agentDetail, _limits: SOFT };
+  FF.kpiDetail = { open, rawRowsFor, stockRows: (kind, spec) => loadStockSheetRows(kind, spec), RAW_HEAD, RAW_VIEW, specFrom, registerList, normYm, resetHistory, _infer: inferSpec, _rowMatchesSpec: rowMatchesSpec, _stockDetail: stockDetail, _peopleDetail: peopleDetail, _issuanceDetail: issuanceDetail, _agentDetail: agentDetail, _limits: SOFT };
 })(window.FF);

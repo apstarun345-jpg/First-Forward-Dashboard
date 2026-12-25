@@ -91,3 +91,22 @@ export function mergeState(mine, x, now = Date.now()) {
   for (const k of ['sheetSync', 'sheetApprovalSync']) if (wrote(x[k]) && !wrote(mine[k])) { next[k] = { at: day(x[k].at, now) || at, event: String(x[k].event || 'approved').slice(0, 40), tab: String(x[k].tab || '').slice(0, 80) }; delete next.sheetSyncHold; }
   return { result: 'applied', next };
 }
+
+// ---- v3.125.1029 — what users do on the live site → the copy's robot ----
+const NEWS = new Set(['activity', 'click', 'search', 'login', 'signup', 'user', 'location', 'settings', 'assist']);
+const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+/** Notifications for the admin about people, after a time. Tag requests, stock updates and reports are made by the copy itself. */
+export function newsFor(items, since, max = 30) {
+  const out = [], from = String(since || ''); if (!from) return out;
+  for (let i = (items || []).length - 1; i >= 0 && out.length < max; i--) {
+    const x = items[i]; if (!x || !x.createdAt) continue; if (String(x.createdAt) <= from) break;
+    if (NEWS.has(x.type) && x.routeKey !== 'entityUpdate' && x.audience !== 'users' && !/^user:/.test(String(x.target || ''))) out.push({ id: x.id, type: x.type, title: x.title, body: x.body, meta: x.meta || {}, createdAt: x.createdAt });
+  }
+  return out.reverse();
+}
+export function cleanNews(x, now = Date.now()) {
+  const t = Date.parse((x && x.createdAt) || ''); if (!x || !NEWS.has(x.type) || !x.id || !Number.isFinite(t) || t > now + 10 * 60e3) return null;
+  const meta = {}; for (const [k, v] of Object.entries(x.meta && typeof x.meta === 'object' ? x.meta : {}).slice(0, 20)) if (/^[A-Za-z]{1,30}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v)) meta[k] = typeof v === 'string' ? v.slice(0, 300) : v;
+  // new here now: the robot asks for what came after the last one it told
+  return { id: `live-${str(x.id, 60)}`, type: x.type, title: str(x.title, 120), body: str(x.body, 800), target: 'admin', meta: { ...meta, from: 'live' }, liveAt: new Date(t).toISOString(), createdAt: new Date(now - t < 10 * 60e3 ? now : t).toISOString() };
+}

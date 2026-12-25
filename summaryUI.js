@@ -441,9 +441,9 @@ window.FF = window.FF || {};
       return {
         title: spec.title || '🔁 Replacement / Chassis', source: base.source,
         note: `${fmt(hit.length)} rows · Replacement ${fmt(sum(hit.filter(isReplRow)))} · Chassis ${fmt(sum(hit.filter(isChassisRow)))} — ${v.ym} me ${label} only those tags that are replacement or chassis (rows of the card number).`,
-        columns: gv ? ['DATE', 'VRN / BARCODE', 'TAG_ID', 'CLASS', 'KIND', 'STATUS', 'AGENT', 'TL'] : ['DATE', 'CLASS', 'KIND', 'AGENT', 'TL', 'COUNT'],
+        columns: gv ? ['DATE', 'TIME', 'VRN / BARCODE', 'TAG_ID', 'CLASS', 'KIND', 'STATUS', 'AGENT', 'TL'] : ['DATE', 'CLASS', 'KIND', 'AGENT', 'TL', 'COUNT'],
         rows: hit.map((r) => (gv
-          ? [rawKey(r) || '—', r.vrn || '—', r.tagId || '—', r.cls || '—', kindOf(r), r.status || '—', r.agentName || '—', r.tlName || '—']
+          ? [rawKey(r) || '—', U.clock12(r.time) || '—', r.vrn || '—', r.tagId || '—', r.cls || '—', kindOf(r), r.status || '—', r.agentName || '—', r.tlName || '—']
           : [rawKey(r), r.cls || '', kindOf(r), r.agentName || '', r.tlName || '', fmt(rawN(r))])),
         raw: hit
       };
