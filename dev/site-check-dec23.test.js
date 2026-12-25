@@ -68,3 +68,8 @@ test('24 Dec: whole-tab Google reads go one at a time (Render)', async () => {
   gvizFullRelease(); assert.equal(gvizFull.active, 0);
   assert.match(s, /const full = !SITE_COPY && gvizUrlIsFullTab\(url\);/);
 });
+
+test('25 Dec: the boot warm-up starts after the 5-minute boot window on Render', () => {
+  assert.match(s, /const HOT_WARM_BOOT_MS = \(GVIZ_BOOT_WINDOW_SEC \+ 30\) \* 1000;/);
+  assert.match(s, /bootQ\(SITE_COPY \? 30e3 : HOT_WARM_BOOT_MS, 'hotWarm'/);
+});

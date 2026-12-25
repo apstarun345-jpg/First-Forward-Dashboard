@@ -10247,6 +10247,7 @@ function hotForget(urls) {
     return list.length - keep.length;
   } catch { return 0; }
 }
+const HOT_WARM_BOOT_MS = (GVIZ_BOOT_WINDOW_SEC + 30) * 1000;   // 25 Dec — boot warm-up after the boot read window
 async function hotWarm(reason, force) {
   if (hotState.running) return hotState;
   let urls = [];
@@ -23820,7 +23821,10 @@ async function start() {
     // 🖥️ the copy is off at night: what the live site rebuilds at 1–3 am is rebuilt here once a day, behind the open pages
     if (SITE_COPY) { let day = ''; const daily = () => { if (day === istTodayKey()) return; day = istTodayKey(); bgQ('copyDaily', async () => { await ledgerAggregate(true).catch(() => {}); await ledgerPackNightly().catch(() => {}); }); }; setTimeout(daily, 3 * 60e3).unref?.(); setInterval(daily, 30 * 60e3).unref?.(); }
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
-    bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
+    // 🧯 25 Dec — the boot warm-up re-read the saved queries from Google 30 s after a start, right in the rush of pages reloading
+    //    after a deploy (39 × 503 at 10:41–10:45 AM IST). On Render it now starts after the 5-minute boot window; the saved answers
+    //    restored from the Sheet snapshot already serve the pages until then.
+    bootQ(SITE_COPY ? 30e3 : HOT_WARM_BOOT_MS, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
     // 🧯 v3.125.860 — boot only LOADS the saved agent snapshot. The heavy sync (~150 MB) used to start right here and every minute outside
     // the memory queue; on 13 Dec 07:01–07:09 IST it ran on top of the boot warm-up after each restart → 3 more restarts (2 OOM kills).
