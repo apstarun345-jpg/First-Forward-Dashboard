@@ -773,5 +773,11 @@ window.FF = window.FF || {};
     return rows;
   }
 
-  FF.model = { classGroup, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
+  /** 📦 v3.125.1031 — stock that is with somebody. Tags without any agent or TL in the sheet cannot be issued, so they do not count for "days left". */
+  function heldStock(rows) {
+    const none = (v) => !v || /^(—|-|na|n\/a|direct|unassigned|not assigned)$/i.test(String(v).trim()), o = { n: 0, free: 0, core: 0, comm: 0, byClass: new Map() };
+    (rows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; if (none(r.agentName) && none(r.tlName)) { o.free += n; return; } o.n += n; if (classGroup(r.cls) === 'VC5+') o.comm += n; else o.core += n; o.byClass.set(r.cls, (o.byClass.get(r.cls) || 0) + n); });
+    return o;
+  }
+  FF.model = { classGroup, heldStock, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
 })(window.FF);

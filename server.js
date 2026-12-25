@@ -13887,7 +13887,7 @@ async function handleApi(req, res, url) {
     }
     if (body.home !== undefined) {   // Home layout: order, hidden and one-line sections, the same on every device
       const h = body.home && typeof body.home === 'object' ? body.home : null, id = (x) => /^home-[a-z-]{2,30}$/.test(String(x));
-      user.home = h ? { order: (Array.isArray(h.order) ? h.order : []).filter(id).slice(0, 40), hidden: (Array.isArray(h.hidden) ? h.hidden : []).filter(id).slice(0, 40), fold: Object.fromEntries(Object.entries(h.fold && typeof h.fold === 'object' ? h.fold : {}).filter(([k]) => id(k)).slice(0, 40).map(([k, v]) => [k, !!v])), at: Math.min(Date.now(), Number(h.at) || Date.now()) } : null;
+      user.home = h ? { order: (Array.isArray(h.order) ? h.order : []).filter(id).slice(0, 40), hidden: (Array.isArray(h.hidden) ? h.hidden : []).filter(id).slice(0, 40), fold: Object.fromEntries(Object.entries(h.fold && typeof h.fold === 'object' ? h.fold : {}).filter(([k]) => id(k)).slice(0, 40).map(([k, v]) => [k, !!v])), ...(h.v2 ? { v2: 1 } : {}), at: Math.min(Date.now(), Number(h.at) || Date.now()) } : null;
     }
     await persist('users');
     const profileChanges = changeList(beforeProfile, userSnapshot(user));

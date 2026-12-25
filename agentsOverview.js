@@ -289,7 +289,7 @@ FF.pages = FF.pages || {};
 .aov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
 .aov-card{border:1px solid var(--line,#e5e7eb);border-radius:16px;padding:14px 16px;background:var(--card,#fff)}
 .aov-card h3{margin:0 0 2px;font-size:16px}.aov-card .aov-sub{color:var(--muted,#6b7280);font-size:12px;margin-bottom:10px}
-.aov-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.aov-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:8px 0}
 .aov-chip{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:8px 12px;min-width:112px;background:var(--bg-soft,#f8fafc);cursor:pointer;text-align:left;font:inherit;color:inherit}
 .aov-chip:hover{border-color:#2563eb;box-shadow:0 2px 8px rgba(37,99,235,.18)}
 .aov-chip small{display:block;color:var(--muted,#6b7280);font-size:11px}.aov-chip b{font-size:20px;display:block;line-height:1.2}.aov-chip i{font-style:normal;font-size:11px;color:var(--muted,#6b7280)}
@@ -327,7 +327,7 @@ FF.pages = FF.pages || {};
     const chans = state.tab === 'both' ? ['ff', 'gv'] : [state.tab];
     root.innerHTML = `<div class="aov-wrap"><style>${CSS}</style>
       <div class="page-head"><div><h1>🧮 GV &amp; FF Agents Summary</h1><p class="sub">Agents holding stock — direct vs TL-managed, active vs inactive. <b>Click any number</b> for the full agent list (profile · CSV).</p></div>
-        <div class="head-actions"><button class="btn small" id="aov-refresh">↻ Refresh</button>${FF.auth && FF.auth.can('export') ? '<button class="btn small" id="aov-csv">⬇ CSV</button>' : ''}</div></div>
+        <div class="head-actions"><button class="btn small" id="aov-sleep">💤 Sleeping stock</button><button class="btn small" id="aov-refresh">↻ Refresh</button>${FF.auth && FF.auth.can('export') ? '<button class="btn small" id="aov-csv">⬇ CSV</button>' : ''}</div></div>
       <div class="aov-tabs">${tabBtn('both', '🔗 Both')}${tabBtn('ff', '🟦 First Forward')}${tabBtn('gv', '🟩 GV Partner')}</div>
       ${state.tab === 'both' ? `<div class="aov-grid" style="margin-bottom:14px">${card('both')}</div>` : ''}
       <div class="aov-grid">${chans.map(card).join('')}</div>
@@ -336,6 +336,7 @@ FF.pages = FF.pages || {};
       ${isAdmin() ? `<section class="card" id="aov-asg" style="margin-top:14px"><div class="card-head"><h3>📌 Assign work to a team link</h3></div><div class="card-body"><p class="dim small" style="margin:0 0 8px">Pick agents (inactive this month, inactive 2 months, de-growth…) and assign them to a team link. They show on that link under <b>Assigned work by RSM</b>, where the team sets a target (count or Active). Totals appear on your Home page.</p><div id="aov-asg-body">${U.spinner('Loading team links…')}</div></div></section>` : ''}
       <p class="dim small">Active = issued ≥ 1 tag this month · Inactive this month = issued last month but not this month · Inactive 2 months = nothing issued last month or this month · De-growth = issuing, but this month's run-rate projects below last month. Only agents with stock &gt; 0 are counted (office holders “APNA PAYMENT” and “Not Assigned” are excluded). Class split: VC4/20 (VC20 is the commercial class of VC4) · VC5 · VC6 · VC7 · VC12 · VC16. Direct agent rule = Settings → Direct Agents.</p></div>`;
     root.querySelectorAll('[data-aov-tab]').forEach((b) => b.addEventListener('click', () => { state.tab = b.dataset.aovTab; paint(root); }));
+    const sk = root.querySelector('#aov-sleep'); if (sk) sk.addEventListener('click', () => FF.lazy.inject('sleepStock').then(() => FF.sleepStock.open()).catch(() => {}));
     const rf = root.querySelector('#aov-refresh'); if (rf) rf.addEventListener('click', () => { root.innerHTML = U.spinner('Refreshing…'); load(true).then(() => { paint(root); loadFollowAge(root); }).catch((err) => { root.innerHTML = U.errorBox(err); }); });
     const cv = root.querySelector('#aov-csv'); if (cv) cv.addEventListener('click', csv);
     const q = root.querySelector('#aov-q'); if (q) q.addEventListener('input', () => { state.q = q.value.trim().toLowerCase(); const t = root.querySelector('#aov-tls'); if (t) t.innerHTML = tlTable(); });

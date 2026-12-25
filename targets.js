@@ -338,6 +338,7 @@ FF.pages = FF.pages || {};
           <button class="btn small" id="tg-bulk-all">Poori list par apply</button>
           <label class="check" style="margin-left:auto"><input type="checkbox" id="tg-only" ${view.onlyWithTarget ? 'checked' : ''}> Only those with a target</label>
         </div>
+        ${FF.auth.isAdmin() ? `<div class="finder-row"><b class="small">🎯 Auto target:</b><select class="input" id="tg-auto-g" style="max-width:190px">${[[0, 'Same as last month'], [5, 'Last month + 5%'], [10, 'Last month + 10%'], [15, 'Last month + 15%'], [25, 'Last month + 25%']].map(([x, t]) => `<option value="${x}"${x === 10 ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn small primary" id="tg-auto">Fill the list</button><small class="dim">Only agents without a target · check it, then Save</small></div>` : ''}
         <div class="finder-row"><b class="small">⚡ Active goal:</b><button class="btn small" data-active-bulk="sel">Selected (inactive only)</button><button class="btn small" data-active-bulk="all">Whole filtered list (inactive only)</button><small class="dim">The goal of inactive agents (0 issuance this month) = "Become active" · saved instantly</small></div>
         <div class="finder-row tg-class-bulk">
           <b class="small">Class-wise bulk:</b>
@@ -373,7 +374,7 @@ FF.pages = FF.pages || {};
       lastTargetRows = { rows, withT, achievedRows: withT.filter((r) => r.cur >= (targetDrafts.get(r.key) || 0)), ym: view.ym };
       registerTargetLists();
       const kpis = `<div class="kpi-grid">
-        <div class="kpi g9" data-kpi="scope=list&list=tg.rows&src=both"><div class="kpi-top"><span class="kpi-title">Agents (filter me)</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${U.fmt(rows.length)}</div><div class="kpi-foot">${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}</div></div>
+        <div class="kpi g9" data-kpi="scope=list&list=tg.rows&src=both"><div class="kpi-top"><span class="kpi-title">Agents in the list</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${U.fmt(rows.length)}</div><div class="kpi-foot">${esc(srcLbl)} · ${esc(U.labelYM(view.ym))}</div></div>
         <div class="kpi g1" data-kpi="scope=list&list=tg.with&src=both"><div class="kpi-top"><span class="kpi-title">Targets set</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${U.fmt(withT.length)}</div><div class="kpi-foot">Total target <b>${U.fmt(totalTarget)}</b> tags</div></div>
         <div class="kpi g6" data-kpi="scope=list&list=tg.with&src=both"><div class="kpi-top"><span class="kpi-title">Issuance (with target)</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${U.fmt(totalCur)}</div><div class="kpi-foot">${totalTarget ? `<b>${U.fmtPct((totalCur / totalTarget) * 100, 0)}</b> of target · ${isCurMonth ? 'MTD' : 'full month'}` : 'Set a target'}</div></div>
         <div class="kpi g5" data-kpi="scope=list&list=tg.achieved&src=both"><div class="kpi-top"><span class="kpi-title">Achieved</span><span class="kpi-icon">✅</span></div><div class="kpi-value">${U.fmt(achieved)}</div><div class="kpi-foot">${withT.length ? `${U.fmtPct(U.pctOf(achieved, withT.length), 0)} of targets` : '—'}</div></div>
@@ -499,6 +500,12 @@ FF.pages = FF.pages || {};
         selected.forEach((k) => targetDrafts.set(k, v));
         U.toast(`${selected.size} agents ko overall target ${U.fmt(v)} set hua — Save dabana mat bhoolna`, 'ok');
         draw(); return;
+      }
+      if (e.target.closest('#tg-auto')) {
+        const g = Number(U.$('#tg-auto-g', body).value) || 0; let n = 0, sum = 0;
+        filteredRows().forEach((r) => { if (r.last <= 0 || hasAnyTarget(r.key) || (targetDrafts.get(r.key) || 0) > 0) return; const t = Math.max(1, Math.round(r.last * (1 + g / 100))); targetDrafts.set(r.key, t); n++; sum += t; });
+        U.toast(n ? `${U.fmt(n)} agents filled, ${U.fmt(sum)} tags in all. Press Save to keep them.` : 'Every agent of this list already has a target, or issued nothing last month', n ? 'ok' : 'warn');
+        if (n) draw(); return;
       }
       if (e.target.closest('#tg-bulk-all')) {
         const v = Number(U.$('#tg-bulk', body).value) || 0;

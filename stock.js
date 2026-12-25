@@ -49,8 +49,9 @@ FF.pages = FF.pages || {};
   }
   // 4-way class helpers — VC4 | VC20 | VC5+ · All Comm = VC20 + VC5+ (NVC4)
   const binsFromByClass = (byClass) => { const b = { VC4: 0, VC20: 0, 'VC5+': 0 }; if (byClass) for (const [c, n] of byClass) { const g = FF.model.classGroup(c); b[g] = (b[g] || 0) + n; } return b; };
-  const classDefine = '<div class="dim small" style="margin-top:8px"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = bade commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b></div>';
-  function classTable(stBins, isBins, elapsed) {
+  const classDefine = '<div class="dim small" style="margin-top:8px"><b>VC4</b> = 4-wheeler (payable) · <b>VC20</b> / <b>VC5+</b> = big commercial vehicles · <b>All Comm = VC20 + VC5+ (NVC4)</b></div>';
+  function classTable(stBins, isBins, elapsed, heldBins) {
+    const hb = heldBins ? [(heldBins.VC4 || 0) + (heldBins.VC20 || 0), heldBins['VC5+'] || 0, (heldBins.VC4 || 0) + (heldBins.VC20 || 0) + (heldBins['VC5+'] || 0)] : null;
     // v3.125.852 — VC4 and VC20 use the same tag: stock is ONE number "VC4/VC20" (issuance split stays in the issuance views)
     const st = [(stBins.VC4 || 0) + (stBins.VC20 || 0), stBins['VC5+'] || 0, (stBins.VC4 || 0) + (stBins.VC20 || 0) + (stBins['VC5+'] || 0)];
     const is = [(isBins.VC4 || 0) + (isBins.VC20 || 0), isBins['VC5+'] || 0, (isBins.VC4 || 0) + (isBins.VC20 || 0) + (isBins['VC5+'] || 0)];
@@ -60,7 +61,7 @@ FF.pages = FF.pages || {};
     const t = FF.config.thresholds || {};
     const cell = (i) => {
       if (!per[i]) return '<span class="dim" title="No issuance this month">—</span>';
-      const d = st[i] / per[i];
+      const d = (hb || st)[i] / per[i];
       const tone = d < t.coverRed ? 'red' : d < t.coverOrange ? 'orange' : 'green';
       return `<span class="badge ${tone} cls-cover" title="${U.fmt(d)} days of stock at the current issuance rate">${U.fmt(d)}d</span>`;
     };
@@ -126,7 +127,7 @@ FF.pages = FF.pages || {};
     const total = U.sum(stock, (r) => r.n), vc4 = U.sum(stock.filter((r) => r.group === 'VC4'), (r) => r.n);
     const byClass = U.groupSum(stock, (r) => r.cls, (r) => r.n);
     const curS = cur ? M.summary(daily, cur) : null;
-    return { stock, stockTypes, classes, agents, tls, total, vc4, comm: total - vc4, byClass, cur, elapsed, curS, latest, agIssued, tlIssued };
+    return { stock, stockTypes, classes, agents, tls, total, vc4, comm: total - vc4, byClass, cur, elapsed, curS, latest, agIssued, tlIssued, held: M.heldStock(stockAgents) };
   }
 
   // ---- pivots ---------------------------------------------------------------------------------
@@ -269,7 +270,7 @@ FF.pages = FF.pages || {};
   // 📅 v3.125.890 — "Days of stock left": stock ÷ average daily issuance this month, per class group.
   // Green = 60+ days, amber = 30–59 days, red = under 30 days. Bars are scaled to 120 days.
   function daysLeftRows(P) {
-    const st = binsFromByClass(P.byClass);
+    const h = P.held && P.held.n ? P.held : null, st = binsFromByClass(h ? h.byClass : P.byClass);
     const cur = P.curS || {};
     const el = P.elapsed || 0;
     // The stock sheet keeps VC20 tags inside the VC4 bin, so VC4 and VC20 are counted together
@@ -277,7 +278,7 @@ FF.pages = FF.pages || {};
     const groups = [
       { name: 'VC4 + VC20', stock: (st.VC4 || 0) + (st.VC20 || 0), iss: (cur.vc4 || 0) + (cur.vc20 || 0) },
       { name: 'VC5+', stock: st['VC5+'] || 0, iss: cur.vc5p || 0 },
-      { name: 'All tags', stock: P.total || 0, iss: cur.total || 0 }
+      { name: 'All tags', stock: (h ? h.n : P.total) || 0, iss: cur.total || 0 }
     ];
     return groups.map((g) => {
       const perDay = el ? g.iss / el : 0;
@@ -292,9 +293,9 @@ FF.pages = FF.pages || {};
     const body = `<div class="st-days">${rows.map((r) => {
       const pct = r.days === null ? 0 : Math.max(3, Math.min(100, (r.days / 120) * 100));
       const label = r.days === null ? 'No issuance this month' : `${U.fmt(Math.round(r.days))} days`;
-      return `<div class="st-days-row st-days-${r.tone}"><span class="st-days-name">${esc(r.name)}</span><span class="st-days-bar"><i style="width:${pct.toFixed(1)}%"></i></span><b class="st-days-val">${label}</b><small class="st-days-sub">${U.fmt(r.stock)} in stock${r.perDay ? ` · ${U.fmt(r.perDay)}/day` : ''}</small></div>`;
-    }).join('')}</div><div class="st-days-key"><span class="st-days-ok">60+ days</span><span class="st-days-warn">30 to 59 days</span><span class="st-days-low">Under 30 days</span></div>`;
-    return card('📅 Days of stock left <span class="dim">(stock ÷ average daily issuance this month)</span>', body, '', 'st-days-card');
+      return `<div class="st-days-row st-days-${r.tone}"><span class="st-days-name">${esc(r.name)}</span><span class="st-days-bar"><i style="width:${pct.toFixed(1)}%"></i></span><b class="st-days-val">${label}</b><small class="st-days-sub">${U.fmt(r.stock)} with agents${r.perDay ? ` · ${U.fmt(r.perDay)}/day` : ''}</small></div>`;
+    }).join('')}</div><div class="st-days-key"><span class="st-days-ok">60+ days</span><span class="st-days-warn">30 to 59 days</span><span class="st-days-low">Under 30 days</span>${P.held && P.held.free ? `<span class="st-days-free">${U.fmt(P.held.free)} tags have no agent in the sheet and are not counted</span>` : ''}</div>`;
+    return card('📅 Days of stock left <span class="dim">(stock with agents ÷ average daily issuance this month)</span>', body, '', 'st-days-card');
   }
 
   function overview(P, el) {
@@ -311,13 +312,14 @@ FF.pages = FF.pages || {};
     const filtered = view.direct ? directAgents : view.cls ? P.agents.filter((a) => (view.cls === 'VC4' ? a.vc4 : view.cls === 'COMM' ? a.comm : a.byClass.get(view.cls) || 0) > 0) : P.agents;
     el.innerHTML = `<div class="kpi-grid">
         ${kpi('g9', 'Total stock in field', '📦', U.fmt(P.total), `${tls.length} TLs · ${U.fmt(P.agents.length)} agents holding stock · 🚫 ${U.fmt(directAgents.length)} direct (${U.fmt(directTotal)} tags)`)}
-        ${kpi('g1', 'VC4 stock', '🚗', U.fmt(P.vc4), `${U.fmtPct(U.pctOf(P.vc4, P.total), 0)} of stock · ${perDayVc4 ? `${U.fmt(P.vc4 / perDayVc4)} days cover @ ${U.fmt(perDayVc4)} VC4/day` : ''}`)}
-        ${kpi('g4', 'Commercial stock', '🚚', U.fmt(P.comm), `${U.fmtPct(U.pctOf(P.comm, P.total), 0)} of stock · ${perDayComm ? `${U.fmt(P.comm / perDayComm)} days cover @ ${U.fmt(perDayComm)} comm/day` : ''}`)}
+        ${kpi('g1', 'VC4 stock', '🚗', U.fmt(P.vc4), `${U.fmtPct(U.pctOf(P.vc4, P.total), 0)} of stock · ${perDayVc4 ? `${U.fmt(perDayVc4)} issued a day` : ''}`)}
+        ${kpi('g4', 'Commercial stock', '🚚', U.fmt(P.comm), `${U.fmtPct(U.pctOf(P.comm, P.total), 0)} of stock · ${perDayComm ? `${U.fmt(perDayComm)} issued a day` : ''}`)}
         ${kpi('g6', P.cur ? `${U.labelYM(P.cur)} issued (MTD)` : 'MTD issued', '🏷️', U.fmt(P.curS ? P.curS.total : 0), `VC4 <b>${U.fmt(curVc4)}</b> · VC20 <b>${U.fmt(P.curS ? P.curS.vc20 : 0)}</b> · VC5+ <b>${U.fmt(P.curS ? P.curS.vc5p : 0)}</b> · ${P.elapsed} days`)}
       </div>
+      <div id="st-sleep"></div>
       ${daysLeftCard(P)}
       <div class="grid g-3">
-        ${card('⚖️ Class split · stock vs issued <span class="dim">· VC4 / VC20 / VC5+ / All Comm</span>', `${compareBar(P.vc4, P.comm, 'VC4 stock', 'Commercial stock')}${classTable(binsFromByClass(P.byClass), { VC4: curVc4, VC20: P.curS ? P.curS.vc20 : 0, 'VC5+': P.curS ? P.curS.vc5p : 0 }, P.elapsed)}${classDefine}`)}
+        ${card('⚖️ Class split · stock vs issued <span class="dim">· VC4 / VC20 / VC5+ / All Comm</span>', `${compareBar(P.vc4, P.comm, 'VC4 stock', 'Commercial stock')}${classTable(binsFromByClass(P.byClass), { VC4: curVc4, VC20: P.curS ? P.curS.vc20 : 0, 'VC5+': P.curS ? P.curS.vc5p : 0 }, P.elapsed, P.held && P.held.n ? binsFromByClass(P.held.byClass) : null)}${classDefine}`)}
         ${card('📊 Stock by class', C.bars({ labels: P.classes, height: 200, series: [{ name: 'Stock', values: P.classes.map((c) => P.byClass.get(c)), color: '#14b8a6' }], onClickAttr: (i) => `data-pick-cls="${esc(P.classes[i])}"` }) + `<div class="chip-row" style="margin-top:10px">${P.classes.map((c) => `<button class="chip ${isVc4(c) ? 'vc4' : 'comm'}" data-pick-cls="${esc(c)}">${esc(c)} <b>${U.fmtShort(P.byClass.get(c))}</b></button>`).join('')}</div>`)}
         ${card('🏬 Top TLs by stock <span class="dim">(APS excluded)</span>', C.hbars({ items: topTls, valueLabel: 'Stock' }))}
       </div>
@@ -369,14 +371,16 @@ FF.pages = FF.pages || {};
         if (agedNote) agedNote.textContent = `${res.oldest ? `oldest: ${res.oldest} days · ` : ''}total ${U.fmt(res.total)} tags`;
       }).catch((err) => { if (bcBox.isConnected) bcBox.innerHTML = `<p class="dim small">⚠️ BC buckets did not load — ${esc(err.message || 'error')}</p>`; });
     }
+    { const sl = U.$('#st-sleep', body); if (sl) setTimeout(() => { if (sl.isConnected) FF.lazy.inject('sleepStock').then(() => FF.sleepStock.line(sl)).catch(() => {}); }, 900); }
     FF.auth.api('/api/stock-history').then((out) => {
       // 📉 Trend chart (features.stockTrend)
       if (box && box.isConnected) {
         const pts = ((out && out.points) || []).slice(-30);
         const coverEl = U.$('#st-trend-cover', body);
-        if (coverEl && out && out.cover && out.cover.cover) {
-          const b = out.cover.band;
-          coverEl.innerHTML = `Current cover ≈ <b>${U.fmt(out.cover.cover)}</b> days ${b === 'red' ? '🔴' : b === 'orange' ? '🟠' : b === 'amber' ? '🟡' : b === 'green' ? '🟢' : ''}`;
+        if (coverEl) {
+          const all = daysLeftRows(P)[2], d = all && all.days, tt = FF.config.thresholds || {};
+          if (d) { const b = d < tt.coverRed ? 'red' : d < tt.coverOrange ? 'orange' : d < tt.coverAmber ? 'amber' : 'green';
+          coverEl.innerHTML = `Lasts about <b>${U.fmt(d)}</b> days ${b === 'red' ? '🔴' : b === 'orange' ? '🟠' : b === 'amber' ? '🟡' : '🟢'}`; }
         }
         if (pts.length < 2) {
           box.innerHTML = `<div class="dim small">Stock history is being stored — whenever the server takes a snapshot (once every 30 min), the last-30-day chart will show here.</div>`;

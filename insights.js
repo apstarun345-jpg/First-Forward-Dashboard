@@ -2123,21 +2123,25 @@ FF.pages = FF.pages || {};
       checks.push({ severity, category, source, title, count: count || 0, sampleTotal: list.length, action, sampleLabel: sampleLabel || 'Detail' });
       if (count) issues.push({ severity, category, source, title, count, samples: list.slice(0, 300), sampleTotal: list.length, action, sampleLabel: sampleLabel || 'Detail' });
     };
+    const breathe = () => new Promise((r) => setTimeout(r, 0));   // v3.125.1031 — 2 lakh rows: the page stays usable between the checks
     const dup = [
-      ['GV Master tag IDs', duplicateGroups(details.rawMaster, (r) => normBarcode(r.tagId))],
-      ['GV Master serials', duplicateGroups(details.rawMaster, (r) => normBarcode(r.serial))],
-      ['Tag Assignment tag IDs', duplicateGroups(details.assignment, (r) => normBarcode(r.tagId))],
-      ['Tag Assignment serials', duplicateGroups(details.assignment, (r) => normBarcode(r.serial))],
-      ['StockDataa tag IDs', duplicateGroups(details.stock, (r) => normBarcode(r.tagId))],
-      ['StockDataa barcodes', duplicateGroups(details.stock, (r) => normBarcode(r.barcode))]
+      ['GV Master tag IDs', () => duplicateGroups(details.rawMaster, (r) => normBarcode(r.tagId))],
+      ['GV Master serials', () => duplicateGroups(details.rawMaster, (r) => normBarcode(r.serial))],
+      ['Tag Assignment tag IDs', () => duplicateGroups(details.assignment, (r) => normBarcode(r.tagId))],
+      ['Tag Assignment serials', () => duplicateGroups(details.assignment, (r) => normBarcode(r.serial))],
+      ['StockDataa tag IDs', () => duplicateGroups(details.stock, (r) => normBarcode(r.tagId))],
+      ['StockDataa barcodes', () => duplicateGroups(details.stock, (r) => normBarcode(r.barcode))],
     ];
+    for (const d of dup) { d[1] = d[1](); await breathe(); }
     dup.forEach(([label, groups]) => add('high', 'Duplicates', label.split(' ')[0] === 'GV' ? 'GV Master' : label.startsWith('Tag') ? 'Tag Assignment' : 'StockDataa', `Duplicate ${label}`, groups.length, groups.map(([k, list]) => `${k} × ${list.length}${list.length <= 6 ? ` (${list.map((r) => r.agentName || r.agentId || 'unassigned').join(', ')})` : ''}`), 'Keep one authoritative row or verify legitimate reissue.', 'Duplicate value · occurrences · owners'));
     const directGvIds = new Set(master.filter(directAgent).map((r) => normId(r.agentId)).filter(Boolean));
     const directFfIds = new Set(ffReport.filter(directAgent).map((r) => normId(r.agentId || r.id)).filter(Boolean));
     const masterMissingId = details.rawMaster.filter((r) => !clean(r.agentId));
     const masterMissingTl = details.rawMaster.filter((r) => clean(r.agentId) && !clean(r.tlId) && !clean(r.tlName) && !directGvIds.has(normId(r.agentId)));
+    await breathe();
     const assignMissingAgent = details.assignment.filter((r) => !clean(r.agentId) || !clean(r.agentName));
     const assignMissingTl = details.assignment.filter((r) => !clean(r.tlId) && !clean(r.tlName) && !directGvIds.has(normId(r.agentId)));
+    await breathe();
     const stockMissingAgent = details.stock.filter((r) => !clean(r.agentId) || !clean(r.agentName));
     const stockMissingTl = details.stock.filter((r) => !clean(r.tlName) && !directFfIds.has(normId(r.agentId)));
     add('high','Missing identity','GV Master','GV Master rows without agent ID',masterMissingId.length,masterMissingId.map((r) => r.tagId || r.serial),'Populate the configured UNIQUE_ID field.','Tag / serial');
@@ -2152,10 +2156,12 @@ FF.pages = FF.pages || {};
     add('high','Missing TL','GV REPORT','GV REPORT agents without TL/direct identity',gvReportMissingTl.length,gvReportMissingTl.map((r) => `${r.agentId} ${r.agentName}`),'Populate supervisor ID/name or explicit Direct category.','Agent ID · agent name');
     const invalidDates = details.rawMaster.filter((r) => clean(r.rawDate) && !r.date);
     const blankDates = details.rawMaster.filter((r) => !clean(r.rawDate));
+    await breathe();
     const invalidStockDates = details.stock.filter((r) => (clean(r.agentAllocatedAt) && !U.parseDateTime(r.agentAllocatedAt)) || (clean(r.bcAllocatedAt) && !U.parseDateTime(r.bcAllocatedAt)));
     add('high','Invalid dates','GV Master','GV Master invalid issuance dates',invalidDates.length,invalidDates.map((r) => `${r.tagId}: ${r.rawDate}`),'Use a true Google Sheets date value.','Tag: raw date value');
     add('medium','Invalid dates','GV Master','GV Master blank issuance dates',blankDates.length,blankDates.map((r) => r.tagId || r.serial),'Populate issuance date.','Tag / serial');
     add('medium','Invalid dates','StockDataa','Invalid BC/agent allocation timestamps',invalidStockDates.length,invalidStockDates.map((r) => `${r.tagId}: ${r.agentAllocatedAt || r.bcAllocatedAt}`),'Use a recognized date-time value in allocation columns.','Tag: raw timestamp');
+    await breathe();
     const gvAssignmentIds = new Set(details.assignment.map((r) => normId(r.agentId)).filter(Boolean));
     const gvMasterIds = new Set(master.map((r) => normId(r.agentId)).filter(Boolean));
     const gvReportIds = new Set(gvReport.map((r) => normId(r.agentId)).filter(Boolean));
@@ -2174,7 +2180,7 @@ FF.pages = FF.pages || {};
     const ntok = (x) => String(x || '').toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 3 && !NSTOP.has(w));
     const sameHuman = (a, b) => { const A = ntok(a), B = new Set(ntok(b)); if (!A.length || !B.size) return String(a).trim().toUpperCase() === String(b).trim().toUpperCase(); const Bl = [...B]; if (A[0] === Bl[0]) return true; const ja = A.join(''), jb = Bl.join(''); return (ja.length >= 6 && (ja.startsWith(jb) || jb.startsWith(ja))) || (A[0].length >= 5 && jb.startsWith(A[0])) || (Bl[0].length >= 5 && ja.startsWith(Bl[0])); };
     const wrongFfGvIds = ffReport.filter((r) => { const id = normId(r.gvIdFound); const g = id && gvNameById.get(id); return g && r.name && !sameHuman(r.name, g); });
-    add('high','Cross-sheet mismatch','FF REPORT ↔ GV identity','“GV ID Found” kisi doosre naam ke GV agent belongs to (search me galat agent dikhta tha)',wrongFfGvIds.length,wrongFfGvIds.map((r) => `${r.agentId} ${r.name} → ${r.gvIdFound} = ${gvNameById.get(normId(r.gvIdFound))}`),'Enter that agent correct GV ID in the FF REPORT or leave it empty.','Agent ID name → GV ID = GV agent');
+    add('high','Cross-sheet mismatch','FF REPORT ↔ GV identity','“GV ID Found” belongs to a GV agent with another name (search showed the wrong agent)',wrongFfGvIds.length,wrongFfGvIds.map((r) => `${r.agentId} ${r.name} → ${r.gvIdFound} = ${gvNameById.get(normId(r.gvIdFound))}`),'Enter that agent correct GV ID in the FF REPORT or leave it empty.','Agent ID name → GV ID = GV agent');
     add('medium','Cross-sheet mismatch','GV Master ↔ Tag Assignment','Issuing GV agents absent from Tag Assignment',masterNotAssigned.length,masterNotAssigned,'Normalize agent IDs across GV tabs.','Agent ID');
     add('medium','Cross-sheet mismatch','GV REPORT ↔ Tag Assignment','GV REPORT agents absent from Tag Assignment',reportNotAssigned.length,reportNotAssigned,'Normalize agent IDs or confirm zero-stock state.','Agent ID');
     const latestGv = master.reduce((d, r) => r.date && (!d || r.date > d) ? r.date : d, null);
@@ -2194,7 +2200,7 @@ FF.pages = FF.pages || {};
         const current = Number(r && r.curTotal) || 0;
         const previous = Number(r && r.lastTotal) || 0;
         if (previous < 20 || !Number.isFinite(current) || !Number.isFinite(previous)) return;
-        const currentDaily = current / elapsedDays;
+        const currentDaily = current / (source === 'FF REPORT' && U.runRateDays ? Math.max(1, U.runRateDays(undefined, 'ff')) : elapsedDays);
         const previousDaily = previous / previousMonthDays;
         const pacePct = previousDaily > 0 ? (currentDaily / previousDaily) * 100 : 100;
         const name = clean(nameOf(r) || r.agentId || r.id || 'Unknown agent');
