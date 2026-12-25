@@ -537,7 +537,7 @@ FF.pages = FF.pages || {};
     const lastTotalFull = lastFull.total;
     // Expected uses only complete/report-available days. Today's live GV row is excluded
     // when FF/EIR is T+1, so today's partial day never inflates the monthly run-rate.
-    const reportedRows = (sf.rows || []).filter((r) => r.ym !== curKey || Number(r.day) <= reportDay);
+    const inReport = (r) => r.ym !== curKey || Number(r.day) <= reportDay, allRows = sf.rows || [], reportedRows = allRows.every(inReport) ? allRows : allRows.filter(inReport);
     const reportedSc = M.summary(reportedRows, curKey);
     // Use the same report-cutoff snapshot for totals AND the FF/GV breakdown cards.
     // This prevents live GV / future-dated EIR rows from making card splits exceed MTD totals.
@@ -1742,7 +1742,6 @@ FF.pages = FF.pages || {};
   const homeLayout = (() => {
     const SECTIONS = [
       ['home-todo', "✅ Today's work · Smart Notification Center"],
-      ['home-send', '🚚 Send tags today'],
       ['home-stats', '📈 Top stats (MTD · last day · expected · run-rate)'],
       ['home-month', '📅 Month KPI cards'],
       ['home-overview', '📊 Overview (charts · top agents)'],
@@ -1764,6 +1763,7 @@ FF.pages = FF.pages || {};
     const ids = SECTIONS.map((x) => x[0]);
     const label = (id) => (SECTIONS.find((x) => x[0] === id) || [id, id])[1];
     const key = () => `ff_home_layout:${(FF.auth.user && (FF.auth.user.username || FF.auth.user.name)) || 'user'}`;
+    const seen = new Set();   // lines opened by a click: until the page is loaded again, so Home stays short and fast
     const read = () => {
       let v = null;
       try { v = JSON.parse(localStorage.getItem(key()) || 'null'); } catch { v = null; }
@@ -1772,13 +1772,13 @@ FF.pages = FF.pages || {};
       const order = (v && Array.isArray(v.order) ? v.order.filter((id) => ids.includes(id)) : []);
       ids.forEach((id) => { if (!order.includes(id)) order.splice(Math.min(ids.indexOf(id), order.length), 0, id); });
       const hidden = new Set(v && Array.isArray(v.hidden) ? v.hidden.filter((id) => ids.includes(id)) : []);
-      const fold = {}; ids.forEach((id) => { const f = v && v.fold ? v.fold[id] : undefined; fold[id] = f === undefined ? FOLDED.has(id) : !!f; });
+      const fold = {}; ids.forEach((id) => { const f = v && v.fold && (v.v2 || !FOLDED.has(id)) ? v.fold[id] : undefined; fold[id] = f === undefined ? FOLDED.has(id) : !!f; });
       return { order, hidden, fold };
     };
     let sendT = 0;
     const write = (layout) => {
       try {
-        const v = { order: layout.order, hidden: [...layout.hidden], fold: layout.fold, at: Date.now() };
+        const v = { order: layout.order, hidden: [...layout.hidden], fold: layout.fold, v2: 1, at: Date.now() };
         localStorage.setItem(key(), JSON.stringify(v)); if (FF.auth.user) FF.auth.user.home = v;
         clearTimeout(sendT); if (!(FF.auth.viewingAs && FF.auth.viewingAs())) sendT = setTimeout(() => { try { FF.auth.api('/api/auth/profile', 'POST', { home: v }).catch(() => {}); } catch { /* optional */ } }, 1500);
       } catch { /* private mode */ }
@@ -1791,7 +1791,7 @@ FF.pages = FF.pages || {};
         if (!el) return;
         const put = (x) => { if (foot) root.insertBefore(x, foot); else root.appendChild(x); };
         const lead = Object.keys(FOLLOW).find((k) => FOLLOW[k].includes(id));
-        const folded = lead ? L.fold[lead] : L.fold[id];
+        const own = lead || id, folded = L.fold[own] ? !seen.has(own) : seen.has(own);
         let bar = root.querySelector(`:scope > [data-hl-bar="${id}"]`);
         if (!lead && (folded || FOLDED.has(id))) {
           if (!bar) { bar = document.createElement('button'); bar.type = 'button'; bar.className = 'hl-bar'; bar.dataset.hlBar = id; bar.innerHTML = `<b>${esc(label(id))}</b>${hint(id) ? `<span class="dim">${esc(hint(id))}</span>` : ''}<i aria-hidden="true">▾</i>`; }
@@ -1803,7 +1803,7 @@ FF.pages = FF.pages || {};
       });
       if (!root.__hlBars) { root.__hlBars = true; root.addEventListener('click', (e) => {
         const b = e.target.closest && e.target.closest('[data-hl-bar]'); if (!b) return;
-        const l = read(); l.fold[b.dataset.hlBar] = !l.fold[b.dataset.hlBar]; write(l); apply(root, l);
+        const id = b.dataset.hlBar; if (seen.has(id)) seen.delete(id); else seen.add(id); apply(root);   // for this visit; to keep a section open: More → Customize
         try { fillRows(root); } catch { /* optional */ }
       }); }
     }
@@ -1834,8 +1834,8 @@ FF.pages = FF.pages || {};
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.hlUp) move(t.dataset.hlUp, -1);
         else if (t.dataset.hlDown) move(t.dataset.hlDown, 1);
-        else if (t.dataset.hlFold) { L.fold[t.dataset.hlFold] = !L.fold[t.dataset.hlFold]; commit(); }
-        else if (t.hasAttribute('data-hl-reset')) { L.order = ids.slice(); L.hidden.clear(); ids.forEach((id) => { L.fold[id] = FOLDED.has(id); }); commit(); U.toast('Home layout reset', 'ok'); }
+        else if (t.dataset.hlFold) { seen.delete(t.dataset.hlFold); L.fold[t.dataset.hlFold] = !L.fold[t.dataset.hlFold]; commit(); }
+        else if (t.hasAttribute('data-hl-reset')) { L.order = ids.slice(); L.hidden.clear(); seen.clear(); ids.forEach((id) => { L.fold[id] = FOLDED.has(id); }); commit(); U.toast('Home layout reset', 'ok'); }
         else if (t.hasAttribute('data-hl-done')) { panel.remove(); btn.setAttribute('aria-expanded', 'false'); }
       });
       panel.addEventListener('change', (e) => {
@@ -1967,7 +1967,6 @@ FF.pages = FF.pages || {};
       <div id="home-target-alerts"></div>
       <div id="home-assign"></div>
       <div id="home-todo"></div>
-      <div id="home-send"></div>
       <!-- v3.125.928 — Target achievement, Management pulse and Issuance mix · date-wise removed from Home (asked by the admin) -->
       <div id="home-stock">${U.spinner('Stock (StockDataa + Tag Assignment)…')}</div>
       <div id="home-stock-map"></div>
@@ -2015,8 +2014,6 @@ FF.pages = FF.pages || {};
     } catch { /* optional */ } })();
     // 🤖 v3.125.149 — robot ke saare updates Home par (dropdown, rangeen) — sirf admin
     (async () => { try { const box = U.$('#home-robot-feed', root); if (!box || !(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return; if (!FF.mascot && FF.lazy && FF.lazy.inject) await FF.lazy.inject('mascot'); if (FF.mascot && FF.mascot.mountHome) FF.mascot.mountHome(box); } catch { /* optional */ } })();
-    // 🚚 who needs tags now — after Home is on screen and the browser is idle
-    if (FF.auth.can('tagRequest') || (FF.auth.isAdmin && FF.auth.isAdmin())) setTimeout(() => { const go = async () => { try { const box = U.$('#home-send', root); if (!box || !box.isConnected || box.classList.contains('home-sec-hidden')) return; if (!FF.sendToday) await FF.lazy.inject('sendToday'); await FF.sendToday.mount(box); } catch { /* optional */ } }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, FF.sendToday ? 0 : 2500);
     root.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('[data-fresh-refresh]'); if (b) { freshness.mount(root, true); return; } const d = ev.target && ev.target.closest && ev.target.closest('[data-fresh-dismiss]'); if (d) freshness.dismiss(root); });
     // ⋯ v3.125.898 — Home header keeps 3 main buttons; the rest sit in one "More" menu (Refresh stays in the top bar)
     const moreBtn = U.$('#home-more-btn', root), moreMenu = U.$('.home-more-menu', root);
@@ -2479,18 +2476,21 @@ FF.pages = FF.pages || {};
       const y2 = new Date(TODAY()); y2.setDate(y2.getDate() - 2); const y2k = dayKey(y2);
       // 🟩 v3.125.855 — Today's tags = GV only, compared with yesterday's GV only (FF EIR arrives a day late, so FF+GV vs GV was wrong)
       const isGv = (r) => r.channel === 'GV Partner';
+      // v3.125.1033 — only the rows this box needs: GV tags of today + yesterday, and the last 30 days of the month rows (was: every row, 10 times)
+      const ydStart = new Date(yd.getFullYear(), yd.getMonth(), yd.getDate()), gvRows2 = (G && G.rows ? G.rows() : []).filter((r) => r.date && !(r.date < ydStart));
+      const from30 = new Date(TODAY()); from30.setDate(from30.getDate() - 30); const from30K = dayKey(from30), rows30 = rows.filter((r) => r.key && r.key >= from30K);
       let t = 0, y = 0; const ag = new Map();
-      for (const r of rows) { if (!isGv(r)) continue; const n = Number(r.n) || 0; if (r.key === tk) t += n; else if (r.key === yk) y += n; }
+      for (const r of rows30) { if (!isGv(r)) continue; const n = Number(r.n) || 0; if (r.key === tk) t += n; else if (r.key === yk) y += n; }
       let ySame = 0, ySameOk = false;   // GV tags yesterday up to this time of day (needs a tag time)
-      try { const nowMin = new Date().getHours() * 60 + new Date().getMinutes(); for (const r of (G && G.rows ? G.rows() : [])) { if (!r.date || dayKey(r.date) !== yk) continue; const m = lfMinutes(r.time); if (m == null) continue; ySameOk = true; if (m <= nowMin) ySame += Number(r.n) || 1; } } catch { /* optional */ }
-      try { for (const r of (G && G.rows ? G.rows() : [])) { if (!r.date || dayKey(r.date) !== tk) continue; const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue; const ak = String(r.agentId || nm).trim().toUpperCase(); const cur = ag.get(ak) || { nm, id: String(r.agentId || '').trim(), tl: '', v: 0 }; cur.v += Number(r.n) || 1; if (!cur.tl) cur.tl = String(r.tlName || '').trim(); ag.set(ak, cur); } } catch { /* gv optional */ }
+      try { const nowMin = new Date().getHours() * 60 + new Date().getMinutes(); for (const r of gvRows2) { if (!r.date || dayKey(r.date) !== yk) continue; const m = lfMinutes(r.time); if (m == null) continue; ySameOk = true; if (m <= nowMin) ySame += Number(r.n) || 1; } } catch { /* optional */ }
+      try { for (const r of gvRows2) { if (!r.date || dayKey(r.date) !== tk) continue; const nm = String(r.agentName || r.agentId || '').trim(); if (!nm) continue; const ak = String(r.agentId || nm).trim().toUpperCase(); const cur = ag.get(ak) || { nm, id: String(r.agentId || '').trim(), tl: '', v: 0 }; cur.v += Number(r.n) || 1; if (!cur.tl) cur.tl = String(r.tlName || '').trim(); ag.set(ak, cur); } } catch { /* gv optional */ }
       // 🏆 v3.125.698 — GV today and FF yesterday: top 5 direct agents + top 5 TLs (replaces the top-3 list and the stock box)
       const gvDir = new Map(), gvTl = new Map(), ffDir = new Map(), ffTl = new Map();
       const bumpTo = (map, key, o, n, prev) => { const k = String(key || '').toUpperCase(); if (!k) return; const c = map.get(k) || { ...o, v: 0, p: 0 }; if (prev) c.p += n; else c.v += n; map.set(k, c); };
       const tot = { gv: { v: 0, p: 0 }, ff: { v: 0, p: 0 } };
       const isDirectTl = (tl) => !tl || /^(direct|tl direct|—|-|null|n\/a)$/i.test(String(tl).trim());
       try {
-        for (const r of (G && G.rows ? G.rows() : [])) {
+        for (const r of gvRows2) {
           // 🟩 v3.125.869 — GV Top 5 = TODAY (live) vs yesterday; FF stays yesterday vs day before (EIR comes a day late)
           const dk = r.date ? dayKey(r.date) : ''; if (dk !== tk && dk !== yk) continue;
           const prev = dk === yk, n = Number(r.n) || 1;
@@ -2506,6 +2506,7 @@ FF.pages = FF.pages || {};
       try { FF.homeLive = { key: tk, gv: t, at: Date.now() }; } catch { /* optional */ }
       try {
         let ffLook = new Map();
+        const exTl = new Set(((FF.config && (FF.config.excludeTls || (FF.config.features && FF.config.features.excludeTls))) || []).map((x) => String(x).trim().toLowerCase()));
         try { (FF.smartQ && FF.smartQ._rows ? FF.smartQ._rows.ffRows() : []).forEach((x) => ffLook.set(String(x.id || '').toUpperCase(), x)); } catch { ffLook = new Map(); }
         for (const r of (ui.daily || [])) {
           if ((r.key !== yk && r.key !== y2k) || r.channel === 'GV Partner') continue;
@@ -2514,7 +2515,6 @@ FF.pages = FF.pages || {};
           const Lk = ffLook.get(String(r.agentId || '').toUpperCase());
           const nm = String((Lk && Lk.name) || r.agentName || r.agentId || '').trim(); if (!nm) continue;
           const tl = String(r.tlName || (Lk && Lk.tl) || '').trim();
-          const exTl = new Set(((FF.config && (FF.config.excludeTls || (FF.config.features && FF.config.features.excludeTls))) || []).map((x) => String(x).trim().toLowerCase()));
           const dir = (Lk && Lk.direct) || isDirectTl(tl) || exTl.has(tl.toLowerCase());   // FF direct = agents under an excluded TL (e.g. APS)
           if (dir) bumpTo(ffDir, r.agentId || nm, { nm, id: String(r.agentId || '').trim() }, n, prev);
           else bumpTo(ffTl, tl, { nm: tl, id: '' }, n, prev);
@@ -2522,13 +2522,13 @@ FF.pages = FF.pages || {};
       } catch { /* ff optional */ }
       const top5 = (m) => [...m.values()].filter((a) => a.v > 0).sort((a, b) => b.v - a.v).slice(0, 8);
       let gvSnap = {}; try { gvSnap = (G && G.gvToday ? G.gvToday() : null) || {}; } catch { gvSnap = {}; }
-      const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows) { if (r.key !== tk || !isGv(r)) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
+      const grp = { VC4: 0, VC20: 0, 'VC5+': 0 }; for (const r of rows30) { if (r.key !== tk || !isGv(r)) continue; const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+'; grp[g] += Number(r.n) || 0; }
       // stock cover: pichhle 14 din ki roz ki rate se
       const alerts = [];
       const st = ui.stock;
       if (st) {
         const from = new Date(TODAY()); from.setDate(from.getDate() - 14); const fk = dayKey(from);
-        const rate = (gv, vc4) => { let n = 0; for (const r of rows) { if (!r.key || r.key < fk || r.key >= tk) continue; if ((r.channel === 'GV Partner') !== gv) continue; if ((r.group === 'VC4') !== vc4) continue; n += Number(r.n) || 0; } return n / 14; };
+        const rate = (gv, vc4) => { let n = 0; for (const r of rows30) { if (!r.key || r.key < fk || r.key >= tk) continue; if ((r.channel === 'GV Partner') !== gv) continue; if ((r.group === 'VC4') !== vc4) continue; n += Number(r.n) || 0; } return n / 14; };
         [['FF', false, st.ff], ['GV', true, st.gv]].forEach(([nm, gv, sk]) => [['VC4', true, sk.vc4], ['Commercial', false, sk.comm]].forEach(([cn, v4, qty]) => {
           const rt = rate(gv, v4); if (rt < 1) return; const cov = qty / rt;
           if (cov < 5) alerts.push({ label: `${nm} ${cn}`, qty, cov });
@@ -2577,7 +2577,7 @@ FF.pages = FF.pages || {};
       }
       try { // 🎉 aaj ka record (pichhle 30 din ka best) — din me ek baar confetti
         let best = 0; const per = new Map(); const f30 = new Date(TODAY()); f30.setDate(f30.getDate() - 30); const k30 = dayKey(f30);
-        for (const r of rows) { if (r.key && r.key < tk && r.key >= k30) per.set(r.key, (per.get(r.key) || 0) + (Number(r.n) || 0)); }
+        for (const r of rows30) { if (r.key && r.key < tk && r.key >= k30) per.set(r.key, (per.get(r.key) || 0) + (Number(r.n) || 0)); }
         per.forEach((v) => { if (v > best) best = v; });
         if (best > 50 && t > best) { const rk = `ff_rec_${tk}`; mount.querySelector('.hs-strip').insertAdjacentHTML('afterbegin', `<div class="hs-box hs-rec"><span class="hs-k">🎉 Record!</span><b>Best day so far</b><small>Previous 30-day best was ${U.fmt(best)}</small></div>`); if (!localStorage.getItem(rk)) { localStorage.setItem(rk, '1'); if (FF.motion && FF.motion.confetti) FF.motion.confetti(); if (FF.motion.chime) FF.motion.chime('win'); } }
       } catch { /* optional */ }
@@ -2594,7 +2594,8 @@ FF.pages = FF.pages || {};
       if (!monthMount || !monthMount.isConnected || !ui.ready) return;
       // 📅 Month KPI cards = sirf EIR (GV = master ID 5845036 wali rows). GV Master / live rows card me plus nahi hote (double count).
       const eir = ui.daily || [];
-      const eirSf = { rows: eir, ff: eir.filter((r) => r.channel !== 'GV Partner'), gv: eir.filter((r) => r.channel === 'GV Partner') };
+      if (!ui.eirSf || ui.eirSf.rows !== eir || ui.eirSf.n !== eir.length) ui.eirSf = { rows: eir, n: eir.length, ff: eir.filter((r) => r.channel !== 'GV Partner'), gv: eir.filter((r) => r.channel === 'GV Partner') };
+      const eirSf = ui.eirSf;
       if (ui.wrong === undefined && !ui.wrongReq) {
         ui.wrongReq = true;
         const cx = ui.ctx, day = Math.max(1, cx.observedDay);

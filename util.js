@@ -390,7 +390,8 @@ window.FF = window.FF || {};
   }
   function dateKey(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
   function fromDateKey(key) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); }
-  function ymParts(key) { const [y, m] = key.split('-').map(Number); return { y, m }; }
+  const ymMemo = new Map();
+  function ymParts(key) { let p = ymMemo.get(key); if (!p) { const [y, m] = key.split('-').map(Number); p = [y, m]; if (ymMemo.size > 500) ymMemo.clear(); ymMemo.set(key, p); } return { y: p[0], m: p[1] }; }
   // 🌐 महीने / दिन के नाम भी भाषा के हिसाब से (Hinglish = source, English / हिंदी local)
   const MONTHS_HI = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुल', 'अग', 'सित', 'अक्तू', 'नव', 'दिस'];
   const MONTHS_LONG_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्तूबर', 'नवंबर', 'दिसंबर'];
@@ -712,7 +713,7 @@ window.FF = window.FF || {};
     );
     return host;
   }
-  function downloadStart(filename, title) { downloadStatus(title || 'Preparing download…', filename, false); }
+  function downloadStart(filename, title) { downloadStatus(title || 'Preparing download…', niceFileName(filename), false); }
   // Let the browser paint the download overlay before a CPU-heavy PDF build begins.
   function downloadYield() {
     return new Promise((resolve) => {
@@ -758,46 +759,104 @@ window.FF = window.FF || {};
       if (done) downloadUiTimer = setTimeout(() => { if (downloadUi) downloadUi.style.display = 'none'; }, 900);
     } catch { /* download must never fail because UI feedback failed */ }
   }
-  // 📁 v3.125.81 — har download ka naam saaf + matlab wala: "<kiska> - <kya> - <date>.csv".
-  // Context = khula drawer (title + filter) ya page ka title; file naam me pehle se ho to not again jodte.
   let dlContextOverride = '';
-  function downloadContext() {
-    if (dlContextOverride) return dlContextOverride;
-    try {
-      const dr = document.getElementById('drawer');
-      if (dr && dr.classList.contains('open')) {
-        const t = (document.getElementById('drawer-title') || {}).textContent || '';
-        if (t.trim()) return t.trim();
-      }
-      // v3.125.678 — the section the user clicked in (e.g. "When are tags issued · last 30 days"), not the page greeting
-      if (lastDlClick.el && Date.now() - lastDlClick.at < 8000 && lastDlClick.el.isConnected) {
-        const box = lastDlClick.el.closest('section, .card, .pb-card, .dv-card');
-        const hh = box && box.querySelector('h3, h2, .card-title');
-        const txt = hh ? String(hh.textContent || '').replace(/\s+/g, ' ').trim() : '';
-        if (txt && !GREETING_RE.test(txt)) return txt;
-      }
-      const h = document.querySelector('.page-head h1, .page h1');
-      const ht = h ? String(h.textContent || '').trim() : '';
-      return GREETING_RE.test(ht) ? '' : ht;   // never "Good afternoon, <name>" in a file name
-    } catch { return ''; }
-  }
   const GREETING_RE = /^\W*(good\s+(morning|afternoon|evening|night)|welcome|hello|hi)\b/i;
   const lastDlClick = { el: null, at: 0 };
   try { document.addEventListener('click', (e) => { const t = e.target && e.target.closest ? e.target.closest('button, a') : null; if (t) { lastDlClick.el = t; lastDlClick.at = Date.now(); } }, true); } catch { /* no DOM */ }
   const fileSafe = (v) => String(v || '').replace(/[\\/:*?"<>|#%{}~\u0000-\u001f]+/g, ' ').replace(/\s*·\s*/g, ' - ').replace(/\s+/g, ' ').trim();
+  /** Heading of a box without its counts, buttons and explanations: "Top 10 TLs · Dec 2026 (ghost bar = …)" → "Top 10 TLs". */
+  const headShort = (el) => headText(el).replace(/\uFE0F/g, '').split(/\s+[·|]\s+|\s*[(:]/)[0].replace(/^(\S+(?:\s+\S+){2,}?)\s+[—–]\s.*$/, '$1').trim();
+  const headText = (el) => { if (!el) return ''; try { const c = el.cloneNode(true); c.querySelectorAll('small, button, select, i, .dim, .count, .badge, .sub, [class*="info"], [class*="help"]').forEach((x) => x.remove()); return String(c.textContent || '').replace(/\s+/g, ' ').trim(); } catch { return ''; } };
+  // 📁 v3.125.1035 — every download is named the same way: "Agent - TL - What it is - 25 Dec 2026.csv".
+  //    TL is left out for APS / direct / no TL. A list without one person: "FF Stock Report - 25 Dec 2026.csv".
+  const FN_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fnKey = (v) => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const FN_WORD = { ff: 'FF', gv: 'GV', tl: 'TL', tls: 'TLs', id: 'ID', ids: 'IDs', npci: 'NPCI', kyc: 'KYC', ai: 'AI', eir: 'EIR', kpi: 'KPI', vrn: 'VRN', mtd: 'MTD', vc5p: 'VC5+', aps: 'APS', by: 'by', and: 'and', of: 'of', to: 'to', in: 'in', not: 'not', without: 'without', with: 'with', on: 'on', from: 'from' };
+  const FN_DROP = /^(rows?|export|download|view|drawer|undefined|null)$/;
+  /** Words → "VC4 Stock Report": known short forms, no word twice in a row. */
+  function fnTitle(text) {
+    const out = [];
+    String(text || '').replace(/\uFE0F/g, '').replace(/[^\p{L}\p{M}\p{N}+%&().,]+/gu, ' ').trim().split(' ').forEach((w) => {
+      const k = w.toLowerCase(); if (!w || FN_DROP.test(k)) return;
+      const t = FN_WORD[k] || (/^vc\d+\+?$/i.test(w) ? w.toUpperCase() : /[A-Z]/.test(w.slice(1)) && !/^[A-Z]{5,}$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+      if (out.length && out[out.length - 1].toLowerCase() === t.toLowerCase()) return; out.push(t);
+    });
+    return out.join(' ').replace(/^(by|and|of|to|in|on|with)\s+|\s+(by|and|of|to|in|on|with|from)$/gi, '');
+  }
+  const fnName = (v) => String(v || '').replace(/[^\p{L}\p{M}\p{N}&()]+/gu, ' ').trim().split(' ').map((w) => (/^[A-Z]{1,3}$/.test(w) && w.length < 3 ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ');
+  const fnTl = (tl, name) => { const t = String(tl || '').trim(); if (!t || /^(na|n\/a|-|—|direct|aps|none|tl direct|unmapped.*)$/i.test(t) || fnKey(t) === fnKey(name)) return ''; try { if (FF.config && FF.config.isRealTl && !FF.config.isRealTl(t)) return ''; } catch { /* optional */ } return t; };
+  /** Everybody the site knows, from what is loaded: key → [{ name, id, tl, isTl }] */
+  function fnPeople() {
+    const m = new Map(), put = (name, id, tl, isTl) => { const k = fnKey(name); if (k.length < 4 || !/\p{L}{3}/u.test(k)) return; const l = m.get(k) || []; l.push({ name: String(name).trim(), id: String(id || '').trim().toUpperCase(), tl, isTl }); m.set(k, l); };
+    const each = (get, fn) => { try { (get() || []).forEach(fn); } catch { /* not loaded */ } };
+    each(() => FF.pages.performance.agents(), (a) => { put(a.name, a.agentId || a.id, a.tlName, false); if (fnTl(a.tlName)) put(a.tlName, a.tlId, '', true); });
+    each(() => FF.gv.get('report'), (r) => { put(r.agentName, r.agentId, r.tlName, false); if (fnTl(r.tlName)) put(r.tlName, r.tlId, '', true); });
+    each(() => FF.store.get('stockAgents'), (r) => { put(r.agentName, r.agentId, r.tlName, false); if (fnTl(r.tlName)) put(r.tlName, r.tlId, '', true); });
+    each(() => FF.gv.get('stockAgent'), (r) => { put(r.agentName, r.agentId, r.tlName, false); if (fnTl(r.tlName)) put(r.tlName, r.tlId, '', true); });
+    return m;
+  }
+  /** Longest known name that stands in the text as whole words (one-word names only when the text is just that name). */
+  function fnFind(people, text) {
+    const w = fnKey(text).split(' ').filter(Boolean);
+    for (let n = Math.min(7, w.length); n >= 1; n--) for (let i = 0; i + n <= w.length; i++) { const k = w.slice(i, i + n).join(' '); if (n === 1 && w.length > 1) continue; if (people.has(k)) return k; }
+    return '';
+  }
+  /** One TL only when all rows of that name (or the row with this ID) agree; namesakes under different TLs → none, never a wrong one. */
+  function fnTlOf(people, key, id) {
+    const l = people.get(key) || [], own = id ? l.filter((x) => x.id === String(id).trim().toUpperCase()) : [], use = own.length ? own : l;
+    if (!own.length && use.some((x) => x.isTl)) return '';
+    const s = new Map(); use.filter((x) => !x.isTl).forEach((x) => { const t = fnTl(x.tl, x.name); s.set(fnKey(t), t); });
+    return s.size === 1 ? [...s.values()][0] : '';
+  }
+  /** The person whose page is open: Agent / TL Summary and Master Search say it themselves. */
+  function fnOpenPerson() {
+    try { const p = typeof FF.util.reportPerson === 'function' ? FF.util.reportPerson() : null; if (p && p.name) return p; } catch { /* optional */ }
+    try { const pg = /^#\/?masterSearch\b/.test(location.hash) && document.querySelector('#main .msp-hero-id > b, #view .msp-hero-id > b, .msp-hero .msp-hero-id > b'); if (pg) { const q = new URLSearchParams(location.hash.split('?')[1] || ''); return { name: headText(pg), id: q.get('id') || '' }; } } catch { /* optional */ }
+    return null;
+  }
+  const fnDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${FN_MON[m - 1]} ${y}`; };
+  const fnDone = new Set();
   function niceFileName(filename) {
     const raw = String(filename || 'download');
-    const m = /^(.*?)(\.[A-Za-z0-9]{2,5})?$/.exec(raw);
-    let base = fileSafe(m[1]), ext = m[2] || '';
-    // purane slug naam (kpi-tags-…, home-2026-…) ko padhne layak: dash → space sirf jab koi space na ho
-    if (!/\s/.test(base)) base = base.replace(/(?<=[A-Za-z])-(?=[A-Za-z])/g, ' ');
-    const ctxRaw = downloadContext();
-    const ctx = fileSafe(String(ctxRaw).replace(/\s*·\s*(GV|FF)\s+(agent|TL)\s*$/i, '').replace(/^[^\p{L}\p{N}]+/u, ''));   // v3.125.678 — no leading emoji
-    const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const key = norm(ctx).slice(0, 14);
-    if (ctx && key && !norm(base).includes(key)) base = `${ctx} - ${base}`;
-    base = base.replace(/\s+/g, ' ').replace(/^[-_ ]+|[-_ ]+$/g, '').slice(0, 150) || 'download';
-    return base + ext;
+    if (fnDone.has(raw)) return raw;                  // named already (some buttons ask twice)
+    const m = /^(.*?)(\.[A-Za-z0-9]{2,5})?$/.exec(raw), ext = m[2] || '';
+    let base = String(m[1] || ''), when = '';
+    if (/^[a-z]+([A-Z][a-z]+)+\s*(-|$)/.test(base)) base = base.replace(/([a-z])([A-Z])/g, '$1 $2');   // page code "newIds" → "new Ids"
+    // ---- period / day
+    base = base.replace(/(?<!\d)(\d{4}-\d{2}-\d{2})\s*(?:_to_|-to-|\s+to\s+|to|_|–|-)\s*(\d{4}-\d{2}-\d{2})(?!\d)/, (_, a, b) => { when = a === b ? fnDay(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}-${fnDay(b)}` : `${fnDay(a)} to ${fnDay(b)}`; return ' '; });
+    const now = new Date(), today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    base = base.replace(/(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)/g, (d) => { if (!when && d !== today && d !== stamp()) when = fnDay(d); return ' '; });
+    base = base.replace(/(?<!\d)(20\d{2})-(0[1-9]|1[0-2])(?!\d)/g, (_, y, mo) => { if (!when) when = `${FN_MON[mo - 1]} ${y}`; return ' '; });
+    base = base.replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (20\d{2})\b/g, (d) => { if (!when) when = d; return ' '; });
+    // ---- who
+    let people; try { people = fnPeople(); } catch { people = new Map(); }
+    let drawer = ''; try { const dr = document.getElementById('drawer'); if (dr && dr.classList.contains('open')) drawer = headText(document.getElementById('drawer-title')); } catch { /* no DOM */ }
+    const open = fnOpenPerson(), given = String(dlContextOverride || ''), drawerName = drawer.replace(/\s*·\s*(GV|FF)?\s*(agent|TL)\s*$/i, '');
+    const everyone = /\b(all|direct) (agents|tls)\b/i.test(base.replace(/[-_]+/g, ' '));   // a list of everybody on somebody's page
+    let key = fnFind(people, base), id = '', name = '', tl = '';
+    if (!key && !everyone) key = fnFind(people, given) || fnFind(people, drawerName);
+    if (open && (key ? key === fnKey(open.name) : !everyone)) { key = fnKey(open.name); id = open.id || ''; name = open.name; tl = open.tl === undefined ? '' : fnTl(open.tl, open.name); }
+    if (key) {
+      const rows = people.get(key) || [];
+      if (!name) name = (rows[0] || {}).name || key;
+      if (!tl && !(open && open.isTl && key === fnKey(open.name))) tl = fnTlOf(people, key, id);
+    }
+    // ---- what
+    const cut = (text) => { let t = ` ${String(text || '').replace(/[^\p{L}\p{M}\p{N}+%&().,]+/gu, ' ')} `; [name, tl].filter(Boolean).forEach((n) => { const k = fnKey(n); const parts = k.split(' ').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${parts.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, 'giu'), ' '); }); return t; };
+    let what = fnTitle(cut(base));
+    if (key) what = what.replace(/^(FF|GV)\s+/i, '');
+    if (key && /^(TL|Agent)?$/i.test(what)) what = 'Summary';
+    const plain = (t) => fnTitle(cut(t)).split(' ').slice(0, 7).join(' ');
+    if (!what || /^(table|summary|report|csv|excel|pdf|image|card)$/i.test(what)) {          // the button gave no real name: take the heading of its box, then the page
+      let head = plain(given) || plain(drawerName);
+      try { if (!head && lastDlClick.el && lastDlClick.el.isConnected && Date.now() - lastDlClick.at < 60e3) { const box = lastDlClick.el.closest('section, .card, .pb-card, .dv-card'); const h = headShort(box && box.querySelector('h3, h2, .card-title')); if (!GREETING_RE.test(h)) head = plain(h); } } catch { /* optional */ }
+      try { if (!head && !key) { const h = headShort(document.querySelector('.page-head h1, .page h1')); if (!GREETING_RE.test(h)) head = plain(h); } } catch { /* optional */ }
+      what = head || what || 'Report';
+    }
+    if (what.length > 60) what = what.slice(0, 60).replace(/\s+\S*$/, '');
+    const out = `${[key ? fnName(name) : '', tl ? fnName(tl) : '', what, when || fnDay(today)].filter(Boolean).map(fileSafe).join(' - ')}${ext}`;
+    fnDone.add(out); if (fnDone.size > 60) fnDone.delete(fnDone.values().next().value);
+    return out;
   }
   /** Ek call ke liye context set karo (jaise "Dilip Kumar - Chassis"). */
   function withDownloadContext(ctx, fn) { dlContextOverride = String(ctx || ''); try { return fn(); } finally { dlContextOverride = ''; } }
@@ -1795,7 +1854,7 @@ window.FF = window.FF || {};
     weekday, daysInMonth, prevMonthKey, nextMonthKey, weekStart, timeLabel, clock12,
     barcode, barcodeKey,
     sum, groupSum, topEntries, sortBy, uniq,
-    $, $$, h, debounce, within, breathe, setButtonBusy, withButtonBusy, toast, spinner, loader, loaderStyle, loaderPref, ellipsis, LOADER_STYLES, LOADER_LABELS, errorBox, emptyState, downloadBlob, niceFileName, withDownloadContext, downloadStart, downloadYield, downloadFail, downloadCsv, tableToRows, slug, stamp, colLetter, colIndex, initTooltip,
+    $, $$, h, debounce, within, breathe, setButtonBusy, withButtonBusy, toast, spinner, loader, loaderStyle, loaderPref, ellipsis, LOADER_STYLES, LOADER_LABELS, errorBox, emptyState, downloadBlob, niceFileName, headShort, withDownloadContext, downloadStart, downloadYield, downloadFail, downloadCsv, tableToRows, slug, stamp, colLetter, colIndex, initTooltip,
     FASTAG_CLASSES, classBadge, skeletonKpis, skeletonTable,
     phoneDigits, waLink, mailLink, copyText, suggest,
     parseDateTime, printReport, recentList, recentAdd, voiceInput, voicePrefs, setVoicePrefs,

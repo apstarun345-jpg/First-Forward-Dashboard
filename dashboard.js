@@ -192,6 +192,9 @@ FF.pages = FF.pages || {};
     const monthlyComm = monthsList.map((m) => M.summary(daily, m).comm);
     const avgSeries = monthsList.map((m) => Math.round(M.summary(daily, m).avgPerDay || 0));
     const replSeries = monthsList.map((m) => M.summary(daily, m).replacement);
+    // v3.125.1031 — First Forward stock with agents ÷ First Forward tags a day (was divided by FF + GV together)
+    const ffDays = (() => { const b = U.channelBasis ? U.channelBasis('ff') : null; return b && b.days ? b.days : latest.getDate(); })();
+    const heldFf = M.heldStock((FF.store.get && FF.store.get('stockAgents')) || []), ffCover = curS.ff && ffDays ? (heldFf.n || stockTotal) / (curS.ff / ffDays) : 0;
     const kpis = [
       kpi('g1', `Latest Day · ${U.labelDate(latest)} (${U.weekday(latest)})`, '⚡', U.fmt(todayN), `${U.deltaHtml(U.growth(todayN, prevDayN), { decimals: 0 })} vs previous day (${U.fmt(prevDayN)})`, null, sparkOf(mtdDays)),
       kpi('g2', `MTD Issuance · ${cm}`, '🏷️', U.fmt(curS.total), `${U.deltaHtml(U.growth(curS.total, lastMtd.total))} vs ${lm} same period (${U.fmt(lastMtd.total)})`, null, sparkOf(cum)),
@@ -201,7 +204,7 @@ FF.pages = FF.pages || {};
       kpi('g6', `Projected Month-End · ${cm}`, '🎯', U.fmt(curS.projected), `${U.deltaHtml(U.growth(curS.projected, lastFull.total))} vs ${lm} full (${U.fmt(lastFull.total)})`, null, sparkOf(monthlyTotals)),
       kpi('g7', 'Replacements · MTD', '🔁', U.fmt(curS.replacement), `${U.fmtPct(U.pctOf(curS.replacement, curS.total))} of total · ${U.deltaHtml(U.growth(curS.replacement, lastMtd.replacement))} vs ${lm}`, null, sparkOf(replSeries)),
       kpi('g8', 'Chassis / Wrong VRN · MTD', '🧩', `${U.fmt(curS.chassis)} <small>/ ${U.fmt(curS.wrongVrn)}</small>`, `Chassis ${U.fmtPct(U.pctOf(curS.chassis, curS.total))} · Wrong VRN ${U.fmtPct(U.pctOf(curS.wrongVrn, curS.total), 2)}`),
-      kpi('g9', 'Stock in Field', '📦', stock ? U.fmt(stockTotal) : '—', stock ? `VC4 <b>${U.fmt(stockVc4)}</b> · Commercial <b>${U.fmt(stockComm)}</b> · ${curS.avgPerDay ? `${U.fmt(stockTotal / curS.avgPerDay)} days cover` : ''}` : 'StockDataa did not load'),
+      kpi('g9', 'Stock in Field', '📦', stock ? U.fmt(stockTotal) : '—', stock ? `VC4 <b>${U.fmt(stockVc4)}</b> · Commercial <b>${U.fmt(stockComm)}</b> · ${ffCover ? `<b>${U.fmt(ffCover)}</b> days left` : ''}` : 'StockDataa did not load'),
       kpi('g10', 'Active Agents · MTD', '🧑‍💼', agents ? U.fmt(activeCur) : '—', agents ? `FF <b>${U.fmt(ffAgents)}</b> · GV <b>${U.fmt(gvAgents)}</b> · ${U.deltaHtml(U.growth(activeCur, activeLast), { decimals: 0 })} vs ${lm} (${U.fmt(activeLast)})` : 'Agent data did not load'),
       kpi('g11', 'GV Partner Share · MTD', '🤝', U.fmtPct(U.pctOf(curS.gv, curS.total), 0), `GV <b>${U.fmt(curS.gv)}</b> · First Forward <b>${U.fmt(curS.ff)}</b>`),
       kpi('g12', 'Activated / Hotlisted · MTD', '✅', status ? `${U.fmtPct(U.pctOf(activated, statusTotal), 0)} <small>/ ${U.fmtPct(U.pctOf(hotlisted, statusTotal))}</small>` : '—', status ? `Activated <b>${U.fmt(activated)}</b> · Hotlisted <b>${U.fmt(hotlisted)}</b>` : 'Status data did not load')

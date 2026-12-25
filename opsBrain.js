@@ -19,7 +19,8 @@
   const NK = (s) => clean(s).toUpperCase();
   const istNow = () => new Date(Date.now() + 5.5 * 3600e3);
   const istToday = () => istNow().toISOString().slice(0, 10);
-  const isoOf = (ym, d) => `${ym}-${String(d).padStart(2, '0')}`;
+  const isoMemo = new Map();   // ym → its 31 date texts (asked for several lakh times per scan)
+  const isoOf = (ym, d) => { let a = isoMemo.get(ym); if (!a) { a = Array.from({ length: 32 }, (_, i) => `${ym}-${String(i).padStart(2, '0')}`); if (isoMemo.size > 60) isoMemo.clear(); isoMemo.set(ym, a); } return a[d]; };
   const prevYm = (ym) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); };
   const dim = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
   const dLbl = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : iso; };
@@ -84,6 +85,9 @@
     if (!site.size) return null;
     const last = [...site.keys()].sort().pop();
     cache.s = { ag, site, chSite, last, cur: last.slice(0, 7), prev: prevYm(last.slice(0, 7)), d: Number(last.slice(8, 10)) };
+    // v3.125.1031 — last full day per channel: First Forward comes a day late and today is not over, so both months are compared over the same full days
+    const today = istToday(), full = (m) => { const k = [...m.keys()].filter((x) => x.startsWith(cache.s.cur) && x < today).sort().pop(); return k ? Number(k.slice(8, 10)) : 0; };
+    const fF = full(chSite.ff), fG = full(chSite.gv); cache.s.dc = { ff: fF || cache.s.d, gv: fG || cache.s.d, all: (fF && fG ? Math.min(fF, fG) : fF || fG) || cache.s.d };
     cache.sAt = Date.now();
     mark('lastScan');
     return cache.s;
@@ -99,7 +103,7 @@
   /** scope: {ch?:'ff'|'gv', tl?:string, agentKey?:string}. This month 1..d vs pichhle months 1..d (same days). */
   function rootCause(scope) {
     const S = series(); if (!S) return null;
-    const sc = scope || {}, A = agentMap();
+    const sc = scope || {}, A = agentMap(), own = sc.agentKey && S.ag.get(sc.agentKey), D = S.dc[sc.ch || (own && own.ch)] || S.dc.all;
     const pick = (k, o) => {
       if (sc.agentKey && k !== sc.agentKey) return false;
       if (sc.ch && o.ch !== sc.ch) return false;
@@ -112,10 +116,10 @@
     const workC = new Set(), workP = new Set();
     for (const [k, o] of S.ag) {
       if (!pick(k, o)) continue;
-      const c = sumWin(o.days, S.cur, S.d), p = sumWin(o.days, S.prev, S.d);
+      const c = sumWin(o.days, S.cur, D), p = sumWin(o.days, S.prev, D);
       ['n', 'vc4', 'com'].forEach((f) => { tot.cur[f] += c[f]; tot.prev[f] += p[f]; });
       if (c.n > 0) activeCur++; if (p.n > 0) activePrev++;
-      for (let i = 1; i <= S.d; i++) { if ((o.days.get(isoOf(S.cur, i)) || {}).n) workC.add(i); if ((o.days.get(isoOf(S.prev, i)) || {}).n) workP.add(i); }
+      for (let i = 1; i <= D; i++) { if ((o.days.get(isoOf(S.cur, i)) || {}).n) workC.add(i); if ((o.days.get(isoOf(S.prev, i)) || {}).n) workP.add(i); }
       const a = A.get(k);
       if (p.n > 0 && c.n === 0) lost.push({ name: o.name, ch: o.ch, prev: p.n, stock: a ? a.stock : null, key: k, a });
       else if (p.n >= 20 && c.n < p.n * 0.6) dropped.push({ name: o.name, ch: o.ch, prev: p.n, cur: c.n, stock: a ? a.stock : null, key: k, a });
@@ -126,7 +130,7 @@
     const stockOut = [...lost, ...dropped].filter((x) => x.stock != null && x.stock <= 0);
     const g = pct(tot.cur.n, tot.prev.n), g4 = pct(tot.cur.vc4, tot.prev.vc4), gc = pct(tot.cur.com, tot.prev.com);
     const lines = [];
-    lines.push(`Same ${S.d} days: ${fmt(tot.cur.n)} vs ${fmt(tot.prev.n)} (${sgn(g)})`);
+    lines.push(`Same ${D} days: ${fmt(tot.cur.n)} vs ${fmt(tot.prev.n)} (${sgn(g)})`);
     lines.push(`VC4: ${fmt(tot.cur.vc4)} vs ${fmt(tot.prev.vc4)} (${sgn(g4)}) · Commercial (VC20+VC5+): ${fmt(tot.cur.com)} vs ${fmt(tot.prev.com)} (${sgn(gc)})`);
     lines.push(`Active agents: ${fmt(activeCur)} vs ${fmt(activePrev)} — ${fmt(lost.length)} agents stopped this month (they had ${fmt(lostTags)} tags last month)`);
     lines.push(`Days worked: ${workC.size} vs ${workP.size}`);
@@ -142,13 +146,13 @@
     // growth badhi ho to kaaran = badhne wale (sabse zyada badhe agents + class)
     if (tot.cur.n >= tot.prev.n) {
       const gain = [];
-      for (const [k, o] of S.ag) { if (!pick(k, o)) continue; const c = sumWin(o.days, S.cur, S.d).n, p = sumWin(o.days, S.prev, S.d).n; if (c > p) gain.push({ name: o.name, d: c - p }); }
+      for (const [k, o] of S.ag) { if (!pick(k, o)) continue; const c = sumWin(o.days, S.cur, D).n, p = sumWin(o.days, S.prev, D).n; if (c > p) gain.push({ name: o.name, d: c - p }); }
       gain.sort((x, y) => y.d - x.d);
       const cls = tot.cur.vc4 - tot.prev.vc4 >= tot.cur.com - tot.prev.com ? `VC4 +${fmt(tot.cur.vc4 - tot.prev.vc4)}` : `Commercial +${fmt(tot.cur.com - tot.prev.com)}`;
       drivers.length = 0;
       drivers.push({ w: 1, t: `rise in ${cls}; biggest gains: ${gain.slice(0, 3).map((x) => `${x.name} (+${fmt(x.d)})`).join(', ')}${lost.length ? ` · note: ${lost.length} agents stopped (${fmt(lostTags)} tags)` : ''}` });
     }
-    return { S, d: S.d, cur: tot.cur, prev: tot.prev, g, g4, gc, activeCur, activePrev, lost, dropped, lostTags, stockOut, workCur: workC.size, workPrev: workP.size, lines, mainCause: drivers[0] ? drivers[0].t : '' };
+    return { S, d: D, cur: tot.cur, prev: tot.prev, g, g4, gc, activeCur, activePrev, lost, dropped, lostTags, stockOut, workCur: workC.size, workPrev: workP.size, lines, mainCause: drivers[0] ? drivers[0].t : '' };
   }
 
   // ================================================================ TL INTELLIGENCE
@@ -161,7 +165,7 @@
       o.agents++; o.cur += a.cur; o.last += a.last; o.stock += a.stock; o.need += num(a.need); o.list.push(a);
       if (a.cur > 0) o.active++; else { o.inactive++; o.dead += a.stock; }
       if (a.rate >= 1 && a.cover < 5) o.low++;
-      if (S) { const s = S.ag.get(a.key); if (s) { o.sdCur += sumWin(s.days, S.cur, S.d).n; o.sdPrev += sumWin(s.days, S.prev, S.d).n; } }
+      if (S) { const s = S.ag.get(a.key); if (s) { const D = S.dc[s.ch] || S.dc.all; o.sdCur += sumWin(s.days, S.cur, D).n; o.sdPrev += sumWin(s.days, S.prev, D).n; } }
       by.set(t, o);
     }
     return [...by.values()].filter((o) => o.tl !== 'No TL' || o.agents > 2).map((o) => {
@@ -170,7 +174,7 @@
       // manage score: active %, growth, dead stock kam
       o.score = Math.round(o.activeRate * 0.5 + Math.max(-50, Math.min(50, o.growth || 0)) * 0.6 + (o.stock ? Math.max(0, 30 - (o.dead / o.stock) * 60) : 15));
       const rec = [];
-      if (o.inactive >= 3) rec.push(`${o.inactive} inactive agents ko call (dead stock ${fmt(o.dead)})`);
+      if (o.inactive >= 3) rec.push(`${o.inactive} inactive agents to call (dead stock ${fmt(o.dead)})`);
       if (o.low) rec.push(`${o.low} agents ka stock 5 din se kam — dispatch`);
       if (o.growth != null && o.growth <= -20) rec.push(`growth ${o.growth}% — talk to the top agents`);
       if (o.dead > 300 && o.inactive) rec.push('shift the dead stock to active agents');
@@ -226,7 +230,7 @@
     const prevFull = [...S.site.entries()].filter(([d]) => d.startsWith(S.prev)).reduce((s, [, v]) => s + v.n, 0);
     // 7 din me inactive ho sakte hain: this month active, pichhle 5 din 0, usse pehle ke 10 din me kaam
     const risk = [];
-    const iso = (back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back); return d.toISOString().slice(0, 10); };
+    const isoL = Array.from({ length: 15 }, (_, back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back); return d.toISOString().slice(0, 10); }), iso = (back) => isoL[back];
     const A = agentMap();
     for (const [k, o] of S.ag) {
       let r5 = 0, p10 = 0, act10 = 0;
@@ -244,8 +248,15 @@
   // ================================================================ ALERTS (Critical / Warning / Info)
   const SEV = { critical: { lbl: 'Critical', ic: '🚨', mood: 'alert', rank: 3 }, warning: { lbl: 'Warning', ic: '⚠️', mood: 'sad', rank: 2 }, info: { lbl: 'Info', ic: 'ℹ️', mood: 'happy', rank: 1 } };
   function fbMuted(type) { const f = LS.get(K.fb, {})[type]; return !!f && num(f.down) - num(f.up) >= 3; }
+  // v3.125.1033 — the robot, the Home card and the bell ask for the same alerts several times in one go; same data → same list
+  let alMemo = null;
   function alertsAll() {
-    const L = agents(), S = series(), out = [];
+    const L = agents(), S = series(), fb = (() => { try { return localStorage.getItem(K.fb) || ''; } catch { return ''; } })();
+    if (alMemo && L.length && alMemo.L === L && alMemo.S === S && alMemo.fb === fb && Date.now() - alMemo.at < 60e3) return alMemo.out.slice();
+    const res = alertsBuild(L, S); alMemo = { L, S, fb, at: Date.now(), out: res }; return res.slice();
+  }
+  function alertsBuild(L, S) {
+    const out = [];
     const push = (x) => { if (!fbMuted(x.type)) out.push(x); };
     for (const a of L) {
       const who = { name: a.name, id: a.id, ch: a.ch, tl: a.tl };
@@ -258,7 +269,7 @@
       // achanak bhaari girawat: pichhle 3 din ≪ usse pehle ke 14 din ka average
       // aaj ka din adhoora ho sakta hai → sirf poore din (S.last aaj hai to kal se ginti)
       const off = S.last >= istToday() ? 1 : 0;
-      const iso = (back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back - off); return d.toISOString().slice(0, 10); };
+      const isoL = Array.from({ length: 17 }, (_, back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back - off); return d.toISOString().slice(0, 10); }), iso = (back) => isoL[back];
       const A = agentMap();
       for (const [k, o] of S.ag) {
         let r3 = 0, p14 = 0;

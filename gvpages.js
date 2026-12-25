@@ -537,7 +537,8 @@ FF.pages = FF.pages || {};
     const curMap = byKey(current), prevMap = byKey(previous);
     const tlMap = (list) => new Map((list || []).map((t) => [norm(t.tlName), t]));
     const curTl = tlMap(G.tlRollup(currentYm)), prevTl = tlMap(G.tlRollup(previousYm));
-    const match = (map, r) => map.get(norm(r.agentId)) || map.get(norm(r.agentName));
+    // v3.125.1032 — by ID when there is one: namesakes must not get each other's tags.
+    const match = (map, r) => map.get(norm(r.agentId || r.agentName));
 
     // Index once rather than scanning every daily aggregate for every report agent. This cuts the
     // overlay from O(agents × EIR rows) to O(agents + EIR rows), and union-by-object avoids counting
@@ -563,7 +564,7 @@ FF.pages = FF.pages || {};
       const people = idx.get(bucket);
       if (!people) return [];
       const found = new Set();
-      for (const key of [r.agentId, r.agentName].filter(Boolean)) (people.get(norm(key)) || []).forEach((row) => found.add(row));
+      for (const key of [r.agentId || r.agentName].filter(Boolean)) (people.get(norm(key)) || []).forEach((row) => found.add(row));
       return [...found];
     };
     const count = (list, fn) => U.sum((fn ? list.filter(fn) : list), (x) => Number(x.n) || 1);
@@ -674,7 +675,7 @@ FF.pages = FF.pages || {};
     const today = U.dateKey(new Date());
     const source = G.issuanceRows ? G.issuanceRows() : [];
     const rows = source.filter((r) => r.date && U.dateKey(r.date) === today
-      && ((agent.agentId && r.agentId && norm(r.agentId) === norm(agent.agentId)) || norm(r.agentName) === norm(agent.agentName)));
+      && (agent.agentId && r.agentId ? norm(r.agentId) === norm(agent.agentId) : norm(r.agentName) === norm(agent.agentName)));
     const byClass = new Map();
     for (const r of rows) {
       const cls = r.cls || 'Unknown class';

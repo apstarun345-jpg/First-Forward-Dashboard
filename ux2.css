@@ -21,8 +21,8 @@
   ::view-transition-old(ux2-main) { animation: ux2-out .16s ease both; }
   ::view-transition-new(ux2-main) { animation: ux2-in .32s cubic-bezier(.2, .8, .2, 1) both; }
 }
-@keyframes ux2-out { to { opacity: 0; transform: translateY(-8px) scale(.995); filter: blur(2px); } }
-@keyframes ux2-in { from { opacity: 0; transform: translateY(14px) scale(.992); filter: blur(3px); } }
+@keyframes ux2-out { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes ux2-in { from { opacity: 0; transform: translateY(10px); } }
 html.ff-no-anim ::view-transition-group(*), html.ff-no-anim ::view-transition-old(*), html.ff-no-anim ::view-transition-new(*) { animation: none !important; }
 
 /* (5) scroll-driven animations — scroll karte hi cards/KPI ubhar kar aate hain (JS nahi, GPU par) */

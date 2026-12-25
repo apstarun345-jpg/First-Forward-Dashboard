@@ -68,7 +68,10 @@ window.FF = window.FF || {};
     });
     return out;
   }
-  const rowsFor = (ch) => (ch === 'ff' ? ffRows() : ch === 'gv' ? gvRows() : [...ffRows(), ...gvRows()]);
+  // v3.125.1033 — the robot asks ~30 questions in one go; the rows are made once for them (2 s, copies go out)
+  const rowMemo = { ff: null, gv: null };
+  const once = (k, make) => { const m = rowMemo[k]; if (m && m.v.length && Date.now() - m.at < 2000) return m.v.slice(); const v = make(); rowMemo[k] = { at: Date.now(), v }; return v.slice(); };
+  const rowsFor = (ch) => (ch === 'ff' ? once('ff', ffRows) : ch === 'gv' ? once('gv', gvRows) : [...once('ff', ffRows), ...once('gv', gvRows)]);
 
   // ------------------------------------------------------------------ columns
   const C = {

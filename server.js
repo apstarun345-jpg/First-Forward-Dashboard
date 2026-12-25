@@ -13111,7 +13111,7 @@ async function handleApi(req, res, url) {
       const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
       const head = ['Barcode', 'Tag ID', 'Class', 'Channel', 'Dispatch date', 'Dispatched to (agent)', 'Agent ID', 'Sheet agent name', 'Barcode date', 'Ledger row', 'First barcode', 'Last barcode', 'Qty'];
       const csv = [head.join(','), ...rows.map((r) => [`\t${(() => { const d = String(r.barcode || '').replace(/\D/g, ''); return d.length === 16 ? `${d.slice(0, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : r.barcode; })()}`, r.tagId, r.cls, r.ch, r.dispDate, r.dispAgent, r.dispAgentId, r.agentName || 'Blank', r.bcDate, r.row, r.first, r.last, r.qty].map(esc).join(','))].join('\n');
-      return sendMaybeCompressed(req, res, 200, 'text/csv; charset=utf-8', `﻿${csv}`, { 'Content-Disposition': `attachment; filename="office-stock-but-dispatched-${dateKeyNow()}.csv"`, 'Cache-Control': 'no-store' });
+      return sendMaybeCompressed(req, res, 200, 'text/csv; charset=utf-8', `﻿${csv}`, { 'Content-Disposition': `attachment; filename="Office Stock But Dispatched - ${dateKeyNow()}.csv"`, 'Cache-Control': 'no-store' });
     }
     const limit = Math.min(Number(url.searchParams.get('limit')) || 200, 5000), offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
     return sendJson(res, 200, { ok: true, at: new Date(d.at).toISOString(), officeTotal: d.officeTotal, total: d.total, skippedBad: d.skippedBad, byCls: d.byCls, byCh: d.byCh, chCounts: odChAll, filtered: rows.length, rows: url.searchParams.get('all') === '1' ? rows : rows.slice(offset, offset + limit), ledgerErrors: d.ledgerErrors }, { 'Cache-Control': 'no-store' });
@@ -13134,7 +13134,7 @@ async function handleApi(req, res, url) {
       const head = ['Tag ID', 'Barcode', 'Class', 'Tag type', 'Bucket', 'FF agent', 'FF agent ID', 'FF TL', 'GV agent', 'GV agent ID', 'GV TL', 'Age (days)'];
       if (bucket === 'gvonly') head.push('Remark');
       const lines = [head.join(',')].concat(rows.map((r) => [r.tagId, r.barcode, r.cls, r.type, r.bucket, r.ffAgent, r.ffAgentId, r.ffTl, r.gvAgent, r.gvAgentId, r.gvTl, r.age].concat(bucket === 'gvonly' ? [r.remark] : []).map(cell).join(',')));
-      const name = `stock-map-${bucket}${q.get('cls') ? '-' + String(q.get('cls')).replace(/[^A-Za-z0-9]/g, '') : ''}-${dateKeyNow()}.csv`;
+      const name = `Stock Map ${bucket}${q.get('cls') ? ' ' + String(q.get('cls')).replace(/[^A-Za-z0-9]/g, '') : ''} - ${dateKeyNow()}.csv`;
       return sendMaybeCompressed(req, res, 200, 'text/csv; charset=utf-8', '\ufeff' + lines.join('\r\n'), { 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${name}"` });
     }
     const offset = Math.max(0, Number(q.get('offset')) || 0), limit = q.get('all') === '1' ? 200000 : Math.max(1, Math.min(1000, Number(q.get('limit')) || 300));
@@ -14104,7 +14104,7 @@ async function handleApi(req, res, url) {
     }
     if (body.home !== undefined) {   // Home layout: order, hidden and one-line sections, the same on every device
       const h = body.home && typeof body.home === 'object' ? body.home : null, id = (x) => /^home-[a-z-]{2,30}$/.test(String(x));
-      user.home = h ? { order: (Array.isArray(h.order) ? h.order : []).filter(id).slice(0, 40), hidden: (Array.isArray(h.hidden) ? h.hidden : []).filter(id).slice(0, 40), fold: Object.fromEntries(Object.entries(h.fold && typeof h.fold === 'object' ? h.fold : {}).filter(([k]) => id(k)).slice(0, 40).map(([k, v]) => [k, !!v])), at: Math.min(Date.now(), Number(h.at) || Date.now()) } : null;
+      user.home = h ? { order: (Array.isArray(h.order) ? h.order : []).filter(id).slice(0, 40), hidden: (Array.isArray(h.hidden) ? h.hidden : []).filter(id).slice(0, 40), fold: Object.fromEntries(Object.entries(h.fold && typeof h.fold === 'object' ? h.fold : {}).filter(([k]) => id(k)).slice(0, 40).map(([k, v]) => [k, !!v])), ...(h.v2 ? { v2: 1 } : {}), at: Math.min(Date.now(), Number(h.at) || Date.now()) } : null;
     }
     await persist('users');
     const profileChanges = changeList(beforeProfile, userSnapshot(user));

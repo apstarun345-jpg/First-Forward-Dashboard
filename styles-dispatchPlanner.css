@@ -70,3 +70,5 @@ html[data-theme="dark"] .dp2-table thead th.dp2-sort:hover { background: #26356a
 }
 .dp2-basis { display: inline-flex; align-items: baseline; gap: 4px; }
 .dp2-stock-mix { display: flex; flex-wrap: wrap; gap: 3px 5px; min-width: 145px; max-width: 310px; }
+/* v3.125.1033 — a class name inside a dark table header stays plain light text (VC5+ was a pale box nobody could read) */
+th[data-dp-sort] small.npci-chip { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; color: rgba(226, 232, 240, .7) !important; }

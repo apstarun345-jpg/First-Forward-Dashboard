@@ -1220,7 +1220,7 @@ body.colorful .tot b { color: var(--tone); }
     await ensureLabelFont(po.font);
     const blob = labelsPdf(items, po);
     if (!blob) { U.toast('PDF was not created', 'err'); return false; }
-    const name = items.length === 1 ? `dispatch-label-${items[0].id.slice(-8)}.pdf` : `dispatch-labels-${items.length}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const name = items.length === 1 ? `${items[0].agentName ? `${items[0].agentName} - ` : ''}Dispatch Label.pdf` : `dispatch-labels-${items.length}-${new Date().toISOString().slice(0, 10)}.pdf`;
     FF.pdf.download(blob, name);
     U.toast(`📄 PDF downloaded — ${items.length} label${items.length === 1 ? '' : 's'}`, 'ok');
     if (!dispatchFrom().has && isAdmin()) U.toast('ℹ️ Fill the FROM address in Settings → 📲 Contacts — it is the one printed on the label', 'info');
@@ -1931,20 +1931,6 @@ body.colorful .tot b { color: var(--tone); }
     try { history.replaceState(history.state, '', '#/tagRequest'); } catch { /* a refresh would only fill it again */ }
     return true;
   }
-  /** High / Medium priority agents and TLs with class-wise need and stock, for the Home list and its Excel. */
-  async function sendToday() {
-    const n = state.needs;
-    if (n.rows == null || Date.now() - (n.fetched || 0) > 5 * 60e3) await loadNeeds();
-    if (!state.index) await initIndex().catch(() => null);
-    const idx = state.index, rank = { High: 0, Medium: 1 };
-    const rows = (n.rows || []).map((r) => {
-      const rec = idx ? (r.kind === 'tl' ? idx.tls.get(`${r.ch}|${norm(r.name)}`) : idx.byKey.get(`${r.ch}|${norm(r.name)}`)) : null;
-      const cls = {}; let send = 0;
-      if (rec) CLASS_LIST.forEach((c) => { const d = classData(rec, c); if (d.sugGross > 0 || d.stock > 0) cls[c] = { send: d.sugGross, stock: d.stock }; send += d.sugGross; });
-      return { name: r.name, id: r.id || '', ch: r.ch, kind: r.kind, priority: r.priority, stock: num(r.stock), cover: r.cover, need: num(r.need), mtd: num(r.mtd), send, cls };
-    }).sort((a, b) => rank[a.priority] - rank[b.priority] || (a.cover == null ? 999 : a.cover) - (b.cover == null ? 999 : b.cover) || b.mtd - a.mtd);
-    return { rows, at: n.at, days: U.suggestDays ? U.suggestDays() : 15, classes: CLASS_LIST.slice() };
-  }
   function onIndexReady() {
     if (!rootEl || !rootEl.isConnected) return;
     if (state.prefill && takePrefill()) { renderRoot(); return; }
@@ -1956,7 +1942,7 @@ body.colorful .tot b { color: var(--tone); }
 
   // ---- 🔥 Tag Needs Agents — agents ranked by dispatch priority (same NEED logic as the admin badges) --------
   const NEEDS_URL = '/api/public/tag-request/needs';
-  const NEEDS_RV = 3;   // v3.125.681 — rebuild lists saved with half-loaded stock   // bump when the list rules change — admin sessions then rebuild the saved list at once
+  const NEEDS_RV = 4;   // v3.125.1032 — GV namesakes no longer share tags   // bump when the list rules change — admin sessions then rebuild the saved list at once
   /** Dispatch Planner rows → Direct agents + TLs (not TL-managed agents) with High / Medium priority. Admin session only. */
   async function buildNeedsFromPlanner(exactIn) {
     const L = FF.lazy;
@@ -1974,7 +1960,8 @@ body.colorful .tot b { color: var(--tone); }
     // stock pages show. The planner's own GV stock comes from the GV report and can be missing (1 Dec: 398 in stock, list said 0).
     const exact = exactIn || state.exact || null;
     if (exact && typeof exact.get === 'function') agents.forEach((a) => {
-      const e = exact.get(`${a.ch}|id:${a.id}`) || exact.get(`${a.ch}|n:${norm(a.name)}`);
+      const many = (a.ids || []).map((id) => exact.get(`${a.ch}|id:${id}`)).filter(Boolean);   // one person, several IDs → all their stock
+      const e = many.length ? { core: many.reduce((n, x) => n + num(x.core), 0), comm: many.reduce((n, x) => n + num(x.comm), 0) } : exact.get(`${a.ch}|id:${a.id}`) || exact.get(`${a.ch}|n:${norm(a.name)}`);
       if (e) a.stock = { vc4: num(e.core), comm: num(e.comm), total: num(e.core) + num(e.comm) };
     });
     // Never save a list built while a stock sheet was empty (every agent would look like zero stock).
@@ -1998,6 +1985,16 @@ body.colorful .tot b { color: var(--tone); }
     direct.forEach((r) => put(r, 'agent')); tls.forEach((r) => put(r, 'tl'));
     return out;
   }
+  /** v3.125.1031 — the same person under two IDs stood twice with the same need. One row: the bigger need, both stocks together. */
+  function onePerPerson(rows) {
+    const m = new Map();
+    for (const r of rows) {
+      const k = `${r.ch}|${r.kind}|${r.ch === 'gv' && r.kind === 'agent' && r.id ? `#${norm(r.id)}` : norm(r.name)}`, o = m.get(k); if (!o) { m.set(k, { ...r }); continue; }
+      const rate = Math.max(...[o, r].map((x) => (num(x.cover) > 0 ? num(x.stock) / num(x.cover) : num(x.mtd) / Math.max(1, basisDays(x.ch))))), stock = num(o.stock) + num(r.stock);
+      Object.assign(o, { stock, mtd: Math.max(num(o.mtd), num(r.mtd)), need: Math.max(num(o.need), num(r.need)), cover: rate > 0 ? Math.round(stock / rate * 10) / 10 : o.cover, priority: o.priority === 'High' || r.priority === 'High' ? 'High' : o.priority, ids: [...(o.ids || [o.id]), r.id] });
+    }
+    return [...m.values()];
+  }
   async function loadNeeds(force) {
     const n = state.needs;
     if (n.loading) return;
@@ -2005,7 +2002,7 @@ body.colorful .tot b { color: var(--tone); }
     try {
       const res = await fetch(NEEDS_URL, { credentials: 'same-origin' });
       const j = await res.json().catch(() => null);
-      if (j && j.ok) { n.rows = j.rows || []; n.at = Number(j.at) || 0; n.rv = Number(j.rv) || 0; }
+      if (j && j.ok) { n.rows = onePerPerson(j.rows || []); n.at = Number(j.at) || 0; n.rv = Number(j.rv) || 0; }
     } catch { /* offline */ }
     n.loading = false; n.fetched = Date.now();
     if (n.rows == null) n.rows = [];
@@ -2109,7 +2106,7 @@ body.colorful .tot b { color: var(--tone); }
     const cs = body.querySelector('[data-tr-nd-csv]'); if (cs) cs.onclick = () => {
       const rows = needsRows(); const cell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
       const out = ['Channel,Type,Priority,Name,ID,Agents,Stock,MTD,Cover days,Suggested'].concat(rows.map((r) => [r.ch.toUpperCase(), r.kind === 'tl' ? 'TL' : 'Direct agent', r.priority, r.name, r.id, r.kind === 'tl' ? r.agents : '', r.stock, r.mtd, r.cover == null ? '' : r.cover, r.need].map(cell).join(','))).join('\n');
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = 'tag-needs-agents.csv'; document.body.appendChild(a); a.click(); a.remove();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = U.niceFileName('Tag Needs Agents.csv'); document.body.appendChild(a); a.click(); a.remove();
     };
   }
 
@@ -6771,7 +6768,7 @@ body.colorful .tot b { color: var(--tone); }
   FF.pages.tagRequest = {
     title: 'Tag Request',
     render,
-    preview, sendToday,
+    preview,
     shareLink,
     // 🖨️ Dispatch labels — pure HTML generators (smoke/tests): 1 request = 1 label, multi = har ek EK baar.
     dispatchLabelHtml, labelsPdf, downloadPdf, openPrint, tlRecord, labelsHtml: (requests, opts) => labelsHtml(uniqueRequests(requests).map(labelItem), opts), labelText, dispatchFrom,

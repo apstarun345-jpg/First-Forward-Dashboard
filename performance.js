@@ -123,6 +123,7 @@ FF.pages = FF.pages || {};
       if (clean(r.tlName) && FF.config.isRealTl(r.tlName)) {
         const byLeader = ensure(byTl, r.tlName);
         if (byLeader) addBin(byLeader[ymSlot], r);
+        if (byAgent) (byAgent.tls || (byAgent.tls = new Set())).add(norm(r.tlName));
       }
     });
     // Per-agent daily map (dateKey → tags) → real Active / Inactive / 7-day / active-days / growth.
@@ -212,10 +213,35 @@ FF.pages = FF.pages || {};
     }
     applyActivity(a, idx);
   }
+  /** v3.125.1032 — EIR knows a First Forward agent by name, REPORT can hold the same name under 2–3 IDs. Each of those rows got the
+   *  full issuance, so totals counted it 2–3 times. One row now: the one under the TL in EIR (then the bigger stock), with all the stock.
+   *  Names without any issuance are left alone: nothing is counted twice and they may be different people. */
+  const STOCK_KEYS = ['stockTotal', 'stockVc4', 'stockNvc4', 'stockC1', 'stockC2', 'stockC3', 'stockC4', 'stockC5'];
+  function foldSameName(agents, idx) {
+    const groups = new Map();
+    agents.forEach((a) => { if (a.isMaster) return; const k = norm(a.name); if (!k) return; const g = groups.get(k); if (g) g.push(a); else groups.set(k, [a]); });
+    const drop = new Set();
+    groups.forEach((g, k) => {
+      const m = g.length > 1 ? idx.byName.get(k) : null;
+      if (!m || !((m.cur.total || 0) + (m.last.total || 0))) return;
+      const fits = (a) => (m.tls && m.tls.size ? m.tls.has(norm(a.tlName)) : !!a.tlExcluded) ? 1 : 0;
+      const [own, ...rest] = [...g].sort((a, b) => fits(b) - fits(a) || (b.stockTotal || 0) - (a.stockTotal || 0));
+      own.sameIds = [...new Set([own, ...rest].map((a) => clean(a.agentId || a.id)).filter(Boolean))];
+      own.stockByClass = { ...(own.stockByClass || {}) };
+      rest.forEach((a) => {
+        STOCK_KEYS.forEach((f) => { if (a[f] !== undefined) own[f] = (Number(own[f]) || 0) + (Number(a[f]) || 0); });
+        Object.entries(a.stockByClass || {}).forEach(([c, n]) => { own.stockByClass[c] = (own.stockByClass[c] || 0) + (Number(n) || 0); });
+        drop.add(a);
+      });
+    });
+    if (drop.size) for (let i = agents.length - 1; i >= 0; i--) if (drop.has(agents[i])) agents.splice(i, 1);
+    return drop.size;
+  }
   function reconcileAuthoritative() {
     const idx = authoritativeIndex();
     if (!idx || !idx.ready) return null;
     state.authoritative = idx;
+    foldSameName(state.agents, idx);
     state.agents.forEach((a) => applyAuthoritativeAgent(a, idx));
     try { const ed = eirDays(idx); if (ed && ed.labels.length === 7) { state.dayLabels = ed.labels; } } catch { /* sheet labels rahenge */ }
     // Rebuild TL rollups from the corrected agents; buildTlGroups also applies the exact TL
@@ -871,7 +897,7 @@ FF.pages = FF.pages || {};
     const issuedSpec = narrowed ? 'src=ff&scope=list&list=perf.agents' : `src=ff&scope=mtd&ym=${ymKey}${tlPart}`;
     el.innerHTML = `<div class="kpi-grid six">
       <div class="kpi g8 kpi-attn" data-kpi="src=ff&scope=list&list=perf.attention"><div class="kpi-top"><span class="kpi-title">Needs attention</span><span class="kpi-icon">🚨</span></div><div class="kpi-value">${fmt(al.total)}</div><div class="kpi-foot">TL stock <b>${al.lowStock.length + al.overStock.length}</b> · De-growth <b>${al.deGrowth.length}</b> · High priority <b>${al.highPriority.length}</b></div></div>
-      <div class="kpi g1" data-kpi="src=ff&scope=list&list=perf.agents"><div class="kpi-top"><span class="kpi-title">Agents</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${fmt(k.agents)}</div><div class="kpi-foot">Active <b>${fmt(k.active)}</b> · Inactive <b>${fmt(k.agents - k.active)}</b></div></div>
+      <div class="kpi g1" data-kpi="src=ff&scope=list&list=perf.agents"><div class="kpi-top"><span class="kpi-title">Agents</span><span class="kpi-icon">🧑‍💼</span></div><div class="kpi-value">${fmt(k.agents)}</div><div class="kpi-foot">Issued this month <b>${fmt(k.active)}</b> · none <b>${fmt(k.agents - k.active)}</b></div></div>
       <div class="kpi g2" data-kpi="${esc(issuedSpec)}"><div class="kpi-top"><span class="kpi-title">${esc(state.months.cur)} issued</span><span class="kpi-icon">🏷️</span></div><div class="kpi-value">${fmt(k.curTotal)}</div><div class="kpi-foot">VC4 <b>${fmt(k.curVc4)}</b> · Comm <b>${fmt(k.curNvc4)}</b>${binsFoot(k)}${k.dailyAvg !== null ? ` · <b>${fmt(k.dailyAvg, true)}</b>/day` : ''}</div></div>
       <div class="kpi g6" data-kpi="${esc(issuedSpec)}"><div class="kpi-top"><span class="kpi-title">Projected vs ${esc(state.months.last)}</span><span class="kpi-icon">🎯</span></div><div class="kpi-value">${fmt(k.projected)}</div><div class="kpi-foot">${esc(state.months.last)} <b>${fmt(k.lastTotal)}</b> · ${U.deltaHtml(k.growth, { decimals: 0 })}</div></div>
       <div class="kpi g5" data-kpi="src=ff&scope=day${state.dayLabels[6] && U.parseDayLabel && U.parseDayLabel(state.dayLabels[6]) ? `&date=${U.dateKey(U.parseDayLabel(state.dayLabels[6]))}` : ''}${tlPart}"><div class="kpi-top"><span class="kpi-title">${esc(state.dayLabels[6] || 'Last day')}</span><span class="kpi-icon">⚡</span></div><div class="kpi-value">${fmt(k.lastDay)}</div><div class="kpi-foot">7-day <b>${fmt(k.weekTotal)}</b> · avg <b>${fmt(k.weekTotal / 7, true)}</b>/day</div></div>
@@ -889,8 +915,8 @@ FF.pages = FF.pages || {};
       <div class="chip-group"><span class="chip-label">Agent priority</span>${P.map((p) => chip('priority', p, `${p === 'High' ? '🔴' : p === 'Medium' ? '🟡' : '🟢'} ${p}`, cnt((a) => a.priority === p), p.toLowerCase())).join('')}</div>
       <div class="chip-group"><span class="chip-label">TL priority · VC4</span>${P.map((p) => chip('tlPriority', p, `${p === 'High' ? '🔴' : p === 'Medium' ? '🟡' : '🟢'} ${p}`, tlCnt((g) => g.priority === p), p.toLowerCase())).join('')}</div>
       <div class="chip-group"><span class="chip-label">TL priority · Commercial</span>${P.map((p) => chip('commPriority', p, `${p === 'High' ? '🔴' : p === 'Medium' ? '🟡' : '🟢'} ${p}`, tlCnt((g) => g.commPriority === p), p.toLowerCase())).join('')}</div>
-      <div class="chip-group"><span class="chip-label">Status</span>${statuses.map(([v, c]) => chip('status', v, `<span class="badge ${tone(v)}">${esc(stripEmoji(v))}</span>`, c)).join('')}</div>
-      <div class="chip-group"><span class="chip-label">Activity</span>${[['active', '🟢 Active'], ['inactive-3', '🟡 Inactive 1–3d'], ['inactive-7', '🟠 Inactive 4–7d'], ['inactive-8', '🔴 Inactive 8+d'], ['inactive-month', '⚫ Inactive in month']].map(([v, l]) => chip('active', v, l, cnt((a) => a.activeCat === v))).join('')}</div>
+      <div class="chip-group"><span class="chip-label">Status</span>${statuses.map(([v, c]) => chip('status', v, `<span class="badge ${tone(v)}">${esc({ 'No issuance': 'None in 2 months', Inactive: 'Stopped this month' }[stripEmoji(v)] || stripEmoji(v))}</span>`, c)).join('')}</div>
+      <div class="chip-group"><span class="chip-label">Last issued</span>${[['active', `🟢 Issued on ${esc(state.dayLabels[6] || 'the last day')}`], ['inactive-3', '🟡 1–3 days ago'], ['inactive-7', '🟠 4–7 days ago'], ['inactive-8', '🔴 8+ days ago'], ['inactive-month', '⚫ None this month']].map(([v, l]) => chip('active', v, l, cnt((a) => a.activeCat === v))).join('')}</div>
     </div>`;
   }
   function distList(entries, total, filterKey) {
@@ -1157,9 +1183,9 @@ FF.pages = FF.pages || {};
     const agents = sortList(stockReportRows(), cols, state.sort.stock);
     const header = ['Agent', 'Agent ID', ...cols.slice(1).map((c) => c.label)];
     const rows = agents.map((a) => [a.name, a.agentId || a.id, ...cols.slice(1).map((c) => (c.key === 'gvStockVc4' ? `${a.gvStockVc4 || 0} / ${a.gvStockNvc4 || 0}` : plain(c, a)))]);
-    if (kind === 'csv') { U.downloadCsv(`stock-report-${U.stamp()}.csv`, header, rows); return U.toast('Stock Report CSV ready', 'ok'); }
+    if (kind === 'csv') { U.downloadCsv(`FF Stock Report ${U.stamp()}.csv`, header, rows); return U.toast('Stock Report CSV ready', 'ok'); }
     const tls = sortList(state.tlGroups, tlCols, state.sort.stockTl);
-    FF.xlsx.download(`stock-report-${U.stamp()}.xlsx`, [
+    FF.xlsx.download(`FF Stock Report ${U.stamp()}.xlsx`, [
       { name: 'Agent Stock', header, rows },
       { name: 'TL Stock', header: tlCols.map((c) => c.label), rows: tls.map((g) => tlCols.map((c) => plain(c, g))) }
     ]);
@@ -1347,10 +1373,10 @@ FF.pages = FF.pages || {};
           if (authoritativeExportKeys.has(c.key) && (a.__eirCur || a.__eirLast)) return a[c.key] ?? '';
           const v = clean(a.raw[c.index]); return c.type === 'num' && num(v) !== null ? num(v) : v;
         }));
-        if (act.dataset.act === 'export-agents') U.downloadCsv(`agents-report-${U.stamp()}.csv`, header, rows); else FF.xlsx.download(`agents-report-${U.stamp()}.xlsx`, [{ name: 'Agents', header, rows }, { name: 'TLs', header: TL_COLUMNS().map((c) => c.label), rows: state.tlGroups.map((g) => TL_COLUMNS().map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; })) }]);
+        if (act.dataset.act === 'export-agents') U.downloadCsv(`FF Agents Report ${U.stamp()}.csv`, header, rows); else FF.xlsx.download(`FF Agents Report ${U.stamp()}.xlsx`, [{ name: 'Agents', header, rows }, { name: 'TLs', header: TL_COLUMNS().map((c) => c.label), rows: state.tlGroups.map((g) => TL_COLUMNS().map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; })) }]);
         U.toast('Agents export ready', 'ok');
       }
-      if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`tl-summary-${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
+      if (act.dataset.act === 'export-tls') { if (!FF.auth.can('export')) return U.toast('No download permission', 'err'); const cols = TL_COLUMNS(); U.downloadCsv(`FF TL Summary ${U.stamp()}.csv`, cols.map((c) => c.label), (viewEl.__sorted || state.tlGroups).map((g) => cols.map((c) => { const v = c.sortValue(g); return v === null || v === undefined ? '' : v; }))); U.toast('TL CSV exported'); }
       if (act.dataset.act === 'export-stock-xlsx') exportStockReport('xlsx');
       if (act.dataset.act === 'export-stock-csv') exportStockReport('csv');
       if (act.closest('details.head-share')) act.closest('details.head-share').open = false;

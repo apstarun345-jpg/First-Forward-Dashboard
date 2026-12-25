@@ -185,7 +185,7 @@ FF.pages = FF.pages || {};
     const lines = [['Report date', 'Channel', 'VRN', 'Tag ID', 'Reason', 'Issue date', 'Agent ID', 'Agent name', 'TL name', 'TL mail', 'Remark', 'Mail sent'].join(',')]
       .concat(rows.map((r) => [dmy(r.day), r.ch.toUpperCase(), r.vrn, r.tagId, r.reason, dmy(r.issueDate), r.agentId, r.agentName, r.tlName, r.tlMail, r.remark, r.sentAt ? new Date(r.sentAt).toISOString().slice(0, 10) : ''].map(c).join(',')));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
-    a.download = `TagInHand_${st.month || 'all'}_${st.ch}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    a.download = FF.util.niceFileName(`${st.ch === 'all' ? '' : `${st.ch} `}Tag In Hand ${st.month || ''}.csv`); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   async function send(mode, btn) {
     const body = mode === 'sel' ? { keys: [...st.sel], mode: 'all' } : { days: [...st.sendDays], mode: st.target };

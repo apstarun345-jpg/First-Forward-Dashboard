@@ -17,7 +17,8 @@ FF.pages = FF.pages || {};
   const U = FF.util;
   const esc = U.esc, clean = U.clean, fmt = (n, d) => U.fmt(n, d);
   const n0 = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
-  const norm = (s) => clean(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const normMemo = new Map();
+  const norm = (s) => { const k = String(s == null ? '' : s); let v = normMemo.get(k); if (v === undefined) { v = clean(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); if (normMemo.size > 20000) normMemo.clear(); normMemo.set(k, v); } return v; };
   const safe = async (fn) => { try { return await fn(); } catch { return null; } };
 
   const PRIO_RANK = { High: 0, Medium: 1, Low: 2 };
@@ -234,7 +235,7 @@ FF.pages = FF.pages || {};
     const other = mix.unmapped > 0
       ? `<span class="dp2-class-chip other" title="In rows ka sheet total class columns se zyada hai — remaining classes / unmapped"><small>Other</small><b>${fmt(mix.unmapped)}</b><em>unmapped stock</em></span>`
       : '';
-    return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other || '<span class="dim small">Is filter par stock is 0.</span>'}</div></div>`;
+    return `<div class="dp2-classmix"><div class="dp2-classmix-head"><b>📦 Stock · class-wise</b><span class="dim small">${fmt(mix.rows)} ${mix.rows === 1 ? 'row' : 'rows'} · ${fmt(mix.items.length)} classes · total <b>${fmt(mix.stockTotal)}</b> tags${mix.unmapped > 0 ? ` + ${fmt(mix.unmapped)} unmapped` : ''}</span></div><div class="dp2-classchips">${chips}${other}${chips || other ? '' : '<span class="dim small">No stock with this filter.</span>'}</div></div>`;
   }
 
   /** Sab agents (FF EIR + GV REPORT operational fields) ek hi shape me. */
@@ -246,7 +247,7 @@ FF.pages = FF.pages || {};
       const direct = !!a.tlExcluded;
       const stockMix = stockMixOf(a, 'ff');
       out.push({
-        kind: 'agent', ch: 'ff', name: clean(a.name || a.agentId), id: clean(a.agentId || a.id),
+        kind: 'agent', ch: 'ff', name: clean(a.name || a.agentId), id: clean(a.agentId || a.id), ids: a.sameIds || null,
         tl: direct ? '' : clean(a.tlName), tlId: clean(a.tlId), direct,
         directLabel: direct ? FF.config.directLabel(a, 'ff') : '', priority: prioOf(a.agentPriority || a.priority),
         status: clean(a.agentStatus), mobile: clean(a.mobile),
@@ -259,7 +260,8 @@ FF.pages = FF.pages || {};
     if (gvOn()) {
       const gv = (FF.gv.get && FF.gv.get('report')) || [];
       const eir = gvEirRollups();
-      const findEir = (map, r) => map.get(gvEirKey(r)) || map.get(`name:${norm(r.agentName)}`) || null;
+      // v3.125.1032 — an agent with an ID gets only that ID's tags. The name fallback gave a namesake's tags to 2–4 agents at once.
+      const findEir = (map, r) => map.get(gvEirKey(r)) || null;
       gv.forEach((r) => {
         const direct = !!FF.config.isDirectAgent(r, 'gv');
         const stockMix = stockMixOf(r, 'gv');
@@ -311,6 +313,9 @@ FF.pages = FF.pages || {};
     return out;
   }
 
+  /** Growth per day: this month's run-rate against last month's average day. */
+  function lastDays(ch) { const b = chBasis(ch), ym = (b && b.ym) || U.reportYm(), k = U.prevMonthKey(ym), [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); }
+  const pace = (rate, last, ch) => (last > 0 ? (rate / (last / lastDays(ch)) - 1) * 100 : null);
   /** Row + calc (selected tag basis). */
   function withCalc(r, basis) {
     // v3.31: har row apne channel ke din se — FF = kal tak ka data (1 tareekh = pichhle month ke poore din),
@@ -341,6 +346,7 @@ FF.pages = FF.pages || {};
     const net = split ? netA + netB : c.net;
     if (!r.direct && net > 0) action = { t: '🚚 Dispatch', cls: coverMin != null && coverMin < 7 ? 'red' : 'amber' };
     else if (!r.direct) action = { t: '✅ Covered', cls: 'green' };
+    c.growth = pace(c.rate, c.last, r.ch);   // v3.125.1031 — was 24 days of this month against the whole last month
     return { ...r, c, gA, gB, tagged, action, rate: c.rate, required: c.required, net, netA, netB, gross: c.gross, cover: coverMin, coverAll: c.cover, coverA: gA.rate > 0 ? gA.cover : null, coverB: gB.rate > 0 ? gB.cover : null, curV: c.cur, lastV: c.last, stockV: c.stock };
   }
 
@@ -386,7 +392,7 @@ FF.pages = FF.pages || {};
       count: list.length, cur, last, stock, rate, required: U.sum(list, (r) => r.required), net: U.sum(list, (r) => r.net), netA: U.sum(list, (r) => r.netA || 0), netB: U.sum(list, (r) => r.netB || 0), gross: U.sum(list, (r) => r.gross),
       coverA: (() => { const rt = U.sum(list, (r) => (r.gA ? r.gA.rate : 0)); return rt > 0 ? U.sum(list, (r) => (r.gA ? r.gA.stock : 0)) / rt : null; })(),
       coverB: (() => { const rt = U.sum(list, (r) => (r.gB ? r.gB.rate : 0)); return rt > 0 ? U.sum(list, (r) => (r.gB ? r.gB.stock : 0)) / rt : null; })(),
-      cover: rate > 0 ? stock / rate : null, growth: last > 0 ? ((cur - last) / last) * 100 : null,
+      cover: rate > 0 ? stock / rate : null, growth: (() => { const d = U.sum(list, (r) => r.lastV / lastDays(r.ch)); return d > 0 ? (rate / d - 1) * 100 : null; })(),
       lowCover: list.filter((r) => r.cover != null && r.cover < 7).length, needy: list.filter((r) => !r.direct && r.net > 0).length,
       direct: list.filter((r) => r.direct).length, tagged: list.filter((r) => r.tagged).length,
       ff: list.filter((r) => r.ch === 'ff').length, gv: list.filter((r) => r.ch === 'gv').length
@@ -397,7 +403,7 @@ FF.pages = FF.pages || {};
   const prioBadge = (p) => {
     const value = clean(p) || '—';
     const tone = value === 'High' ? 'red' : value === 'Medium' ? 'amber' : value === 'Low' ? 'green' : 'gray';
-    return `<span class="badge ${tone}" title="Priority = stock cover (stock ÷ run-rate) · 7 din se kam High, 15 se kam Medium">${esc(value)}</span>`;
+    return `<span class="badge ${tone}" title="Priority = stock cover (stock ÷ run-rate) · under 7 days High, under 15 Medium">${esc(value)}</span>`;
   };
   const chBadge = (ch) => `<span class="dp2-ch ${ch}">${CH[ch].icon} ${CH[ch].short}</span>`;
   const coverCell = (c) => {
@@ -477,7 +483,7 @@ FF.pages = FF.pages || {};
     const card = (key, tone, icon, title, value, foot) => `<button class="dp2-kpi ${tone}" data-dp-kpi="${key}" title="Click → summary drawer"><span class="dp2-kpi-top"><em>${title}</em><i>${icon}</i></span><b>${value}</b><small>${foot}</small></button>`;
     return [
       card('count', 'k1', view === 'tls' ? '👥' : '🧑‍💼', view === 'tls' ? 'TLs in view' : 'Agents in view', fmt(t.count), `${fmt(t.ff)} FF · ${fmt(t.gv)} GV · ${fmt(t.direct)} direct`),
-      card('issued', 'k2', '🏷️', 'Issued this month', fmt(t.cur), `last month ${fmt(t.last)} ${t.growth == null ? '' : growthChip(t.growth)}`),
+      card('issued', 'k2', '🏷️', 'Issued this month', fmt(t.cur), `last month ${fmt(t.last)} ${t.growth == null ? '' : `· per day ${growthChip(t.growth)}`}`),
       card('rate', 'k3', '⚡', 'Run-rate / day', fmt(t.rate, true), `issue ÷ ${el} (aaj − 1)`),
       card('required', 'k4', '🎯', `Required · ${fmt(days)} din`, fmt(t.required), `run-rate × ${fmt(days)} · stock ${fmt(t.stock)}`),
       card('net', 'k5', '🚚', 'Dispatch WITH stock', fmt(t.net), `Required − stock · ${fmt(t.needy)} need`),
@@ -690,7 +696,7 @@ FF.pages = FF.pages || {};
     const mailWeekday = Number.isInteger(Number(savedMail.weekday)) ? Number(savedMail.weekday) : 1;
     const mailDay = Number.isInteger(Number(savedMail.day)) ? Number(savedMail.day) : 1;
     const opt = (value, label, selected) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`;
-    const mailScheduleHtml = canSchedule ? `<section class="card dp-mail-card" id="dp2-mail-card">
+    const mailScheduleHtml = canSchedule ? `<section class="card dp-mail-card dp-mail-shut" id="dp2-mail-card">
       <div class="card-head"><div><h3>📧 Schedule a dispatch plan email</h3><small class="dim">Choose the data, recipients and delivery time · saved on the server</small></div><span class="badge ${savedMail.enabled ? 'green' : 'gray'}">${savedMail.enabled ? 'SCHEDULE ON' : 'SCHEDULE OFF'}</span></div>
       <div class="dp-mail-body">
         <div class="dp-mail-grid">
@@ -713,7 +719,7 @@ FF.pages = FF.pages || {};
 
     root.innerHTML = `<div class="dp2">
       <section class="dp2-hero">
-        <div class="dp2-hero-main"><span class="dp2-hero-ico">🚚</span><div><h1>Dispatch Planner</h1><p>GV + First Forward · agent &amp; TL-wise · ek formula, har jagah</p></div></div>
+        <div class="dp2-hero-main"><span class="dp2-hero-ico">🚚</span><div><h1>Dispatch Planner</h1><p>GV + First Forward · agent &amp; TL-wise · one formula everywhere</p></div></div>
         <div class="dp2-formula" id="dp2-formula"></div>
         <div class="dp2-hero-actions">${canSchedule ? '<button class="btn small" id="dp2-mail-jump">📧 Mail schedule</button>' : ''}<button class="btn small" id="dp2-csv">⬇ CSV</button><button class="btn small" id="dp2-xlsx">⬇ Excel</button><button class="btn small" id="dp2-wa">📲 WhatsApp</button><button class="btn small primary" data-action="refresh">↻ Refresh</button></div>
       </section>
@@ -723,7 +729,10 @@ FF.pages = FF.pages || {};
     if (!root.isConnected) return null;
 
     const mailJump = U.$('#dp2-mail-jump', root);
-    if (mailJump) mailJump.addEventListener('click', () => U.$('#dp2-mail-card', root)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    const mailCard = U.$('#dp2-mail-card', root), mailHead = mailCard && mailCard.querySelector('.card-head');
+    const mailOpen = (on) => { if (mailCard) mailCard.classList.toggle('dp-mail-shut', !on); if (mailHead) mailHead.setAttribute('aria-expanded', String(!!on)); };
+    if (canSchedule && mailHead) { mailHead.setAttribute('role', 'button'); mailHead.tabIndex = 0; mailOpen(false); const flip = () => mailOpen(mailCard.classList.contains('dp-mail-shut')); mailHead.addEventListener('click', flip); mailHead.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }); }
+    if (mailJump) mailJump.addEventListener('click', () => { mailOpen(true); mailCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     if (canSchedule) {
       const kindEl = U.$('#dp2-email-kind', root);
       const updateMailFrequency = () => {
@@ -840,11 +849,15 @@ FF.pages = FF.pages || {};
     const ctx = { byUid: new Map(), allTls, list: [], view: state.view, calc: (list) => list.map((r) => withCalc(r, state.basis)) };
     [...agents, ...allTls].forEach((r) => ctx.byUid.set(r.uid, r));
 
+    let calcMemo = null;
     function currentRows() {
       const src = state.view === 'tls' ? allTls : agents;
+      // v3.125.1033 — four filters, the chips and the table asked for these 2,000 rows 6–8 times per click
+      if (calcMemo && calcMemo.src === src && calcMemo.basis === state.basis && Date.now() - calcMemo.at < 1500) return calcMemo.all.slice();
       const all = src.map((r) => withCalc(r, state.basis));
       all.forEach((r) => ctx.byUid.set(r.uid, r));   // calc-wale row drawer/summary me bhi chalein
-      return all;
+      calcMemo = { src, basis: state.basis, at: Date.now(), all };
+      return all.slice();
     }
     function drawTabs() {
       U.$('#dp2-tabs', root).innerHTML = [['agents', '🧑‍💼 Agent-wise'], ['tls', '👥 TL-wise']].map(([k, l]) => `<button class="dp2-tab ${state.view === k ? 'on' : ''}" data-dp-view="${k}">${l}</button>`).join('');
@@ -858,7 +871,8 @@ FF.pages = FF.pages || {};
       // Jo TL ab list me nahi hai (channel badalne par) usko filter se hata do.
       [...chosen].forEach((n) => { if (!names.some((t) => norm(t) === norm(n))) chosen.delete(n); });
       state.tl = [...chosen];
-      return names.map((n) => ({ value: n, label: n, count: all.filter((r) => (r.kind === 'tl' ? norm(r.name) === norm(n) : norm(r.tl) === norm(n))).length }));
+      const per = new Map(); all.forEach((r) => { const k = norm(r.kind === 'tl' ? r.name : r.tl); per.set(k, (per.get(k) || 0) + 1); });
+      return names.map((n) => ({ value: n, label: n, count: per.get(norm(n)) || 0 }));
     }
     function bindMulti(id, dim, title, icon, optsFn, apply) {
       const btn = U.$(id, root);

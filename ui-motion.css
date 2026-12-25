@@ -100,7 +100,7 @@ html[data-theme="dark"] .hs-alert > b, html.dark .hs-alert > b { color: #fca5a5;
 .topbar { transition: padding .25s ease, box-shadow .25s ease, background .25s ease; }
 html.ff-scrolled .topbar { padding-top: 5px; padding-bottom: 5px; background: rgba(243,244,251,.62); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 8px 24px -12px rgba(30,27,75,.35); }
 html[data-theme="dark"].ff-scrolled .topbar, html.dark.ff-scrolled .topbar { background: rgba(15,23,42,.6); }
-@keyframes uxPt { from { opacity: 0; transform: translateX(18px) scale(.995); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes uxPt { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 .ux-pt { animation: uxPt .38s cubic-bezier(.2,.8,.2,1) both; }
 html.ff-no-anim .ux-pt { animation: none !important; }
 /* Settings → Animations off */ html.ff-no-anim .ux-pt { animation: none !important; }
@@ -125,11 +125,11 @@ html.ff-no-anim .ux-pt { animation: none !important; }
 /* Settings → Animations off */ html.ff-no-anim .home-hero[data-tod]::after { animation: none; }
 
 /* v3.125.419 — odometer roll, ripple, morph, scroll-reveal, micro, shared-element ghost, mini-bars */
-@keyframes uxRoll { from { transform: translateY(45%); opacity: .2; filter: blur(3px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes uxRoll { from { transform: translateY(45%); opacity: .2; } to { transform: none; opacity: 1; } }
 .kpi-value.ux-roll { display: inline-block; animation: uxRoll .5s var(--ds-ease, ease) both; }
 @keyframes uxRipple { 0% { box-shadow: 0 0 0 0 rgba(37,99,235,.55); } 100% { box-shadow: 0 0 0 20px rgba(37,99,235,0); } }
 .kpi.ux-ripple { animation: uxRipple .9s ease-out 1; }
-@keyframes uxMorph { from { opacity: 0; filter: blur(6px); transform: translateY(6px); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes uxMorph { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .ux-morph { animation: uxMorph .45s var(--ds-ease, ease) both; }
 .ux-rv { opacity: 0; transform: translateY(22px); }
 .ux-rv-in { animation: uxMorph .5s var(--ds-ease, ease) both; }

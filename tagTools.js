@@ -871,7 +871,7 @@ FF.pages = FF.pages || {};
     const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const lines = [['Scan time', 'Employee', 'Barcode', 'Status', 'Class', 'Agent', 'Agent ID', 'TL', 'Tag ID', 'Office stock', 'Issue date', 'VRN', 'Note', 'Dispatch date', 'Dispatched to'].map(q).join(',')];
     emp.rows.filter((r) => !emp.name || r.name === emp.name).forEach((r) => { const c = emp.cache.get(r.code) || {}; lines.push([empTime(r.at), r.name, r.code, c.k ? (STATUS[c.k].label || STATUS[c.k].text || c.k) : '', c.cls, c.agent, c.agentId, c.tl, c.tagId, c.office, c.date, c.vrn, c.note, c.dDate !== SEARCHING ? c.dDate : '', c.dName !== SEARCHING ? c.dName : ''].map(q).join(',')); });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' })); a.download = 'employee-scans.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' })); a.download = FF.util.niceFileName('Employee Scans.csv'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   function scanInit(root) {
     try { scan.sound = localStorage.getItem('ff_bcc_scan_snd') !== '0'; } catch { /* optional */ }

@@ -461,7 +461,17 @@ window.FF = window.FF || {};
 
   /** Summary for one month. `channelOnly` = 'First Forward' | 'GV Partner' → sirf us channel ke rows
       (EIR me GV master ID 5845036 wali rows) count hote hain — combined totals me double count nahi. */
+  // v3.125.1033 — Home asks for the same month 8–10 times per paint; a big list that has not changed is added up once.
+  const sumMemo = new WeakMap();
   function summary(daily, ym, upToDay, channelOnly) {
+    if (!Array.isArray(daily) || daily.length < 2000) return summaryBuild(daily, ym, upToDay, channelOnly);
+    let day = ''; try { day = typeof U.channelBasis === 'function' ? U.channelBasis(channelOnly || 'ff', { force: true }).days : ''; } catch { /* optional */ }
+    const k = [ym, upToDay || 0, channelOnly || '', daily.length, day, U.reportYm ? U.reportYm() : ''].join('|');
+    let m = sumMemo.get(daily); if (!m) sumMemo.set(daily, m = new Map());
+    let s = m.get(k); if (!s) { if (m.size > 24) m.clear(); m.set(k, s = summaryBuild(daily, ym, upToDay, channelOnly)); }
+    return { ...s, days: new Set(s.days), replacementBy: { ...s.replacementBy }, chassisBy: { ...s.chassisBy }, wrongVrnBy: { ...s.wrongVrnBy } };
+  }
+  function summaryBuild(daily, ym, upToDay, channelOnly) {
     const s = { ym, total: 0, vc4: 0, vc20: 0, vc5p: 0, comm: 0, issuance: 0, replacement: 0, chassis: 0, wrongVrn: 0, replacementBy: { VC4: 0, VC20: 0, 'VC5+': 0 }, chassisBy: { VC4: 0, VC20: 0, 'VC5+': 0 }, wrongVrnBy: { VC4: 0, VC20: 0, 'VC5+': 0 }, ff: 0, gv: 0, days: new Set(), lastDay: 0, channelOnly: channelOnly || '' };
     for (const r of daily) {
       if (r.ym !== ym) continue;
@@ -773,5 +783,11 @@ window.FF = window.FF || {};
     return rows;
   }
 
-  FF.model = { classGroup, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
+  /** 📦 v3.125.1031 — stock that is with somebody. Tags without any agent or TL in the sheet cannot be issued, so they do not count for "days left". */
+  function heldStock(rows) {
+    const none = (v) => !v || /^(—|-|na|n\/a|direct|unassigned|not assigned)$/i.test(String(v).trim()), o = { n: 0, free: 0, core: 0, comm: 0, byClass: new Map() };
+    (rows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; if (none(r.agentName) && none(r.tlName)) { o.free += n; return; } o.n += n; if (classGroup(r.cls) === 'VC5+') o.comm += n; else o.core += n; o.byClass.set(r.cls, (o.byClass.get(r.cls) || 0) + n); });
+    return o;
+  }
+  FF.model = { classGroup, heldStock, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
 })(window.FF);
