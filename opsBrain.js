@@ -19,7 +19,8 @@
   const NK = (s) => clean(s).toUpperCase();
   const istNow = () => new Date(Date.now() + 5.5 * 3600e3);
   const istToday = () => istNow().toISOString().slice(0, 10);
-  const isoOf = (ym, d) => `${ym}-${String(d).padStart(2, '0')}`;
+  const isoMemo = new Map();   // ym → its 31 date texts (asked for several lakh times per scan)
+  const isoOf = (ym, d) => { let a = isoMemo.get(ym); if (!a) { a = Array.from({ length: 32 }, (_, i) => `${ym}-${String(i).padStart(2, '0')}`); if (isoMemo.size > 60) isoMemo.clear(); isoMemo.set(ym, a); } return a[d]; };
   const prevYm = (ym) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); };
   const dim = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
   const dLbl = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : iso; };
@@ -229,7 +230,7 @@
     const prevFull = [...S.site.entries()].filter(([d]) => d.startsWith(S.prev)).reduce((s, [, v]) => s + v.n, 0);
     // 7 din me inactive ho sakte hain: this month active, pichhle 5 din 0, usse pehle ke 10 din me kaam
     const risk = [];
-    const iso = (back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back); return d.toISOString().slice(0, 10); };
+    const isoL = Array.from({ length: 15 }, (_, back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back); return d.toISOString().slice(0, 10); }), iso = (back) => isoL[back];
     const A = agentMap();
     for (const [k, o] of S.ag) {
       let r5 = 0, p10 = 0, act10 = 0;
@@ -247,8 +248,15 @@
   // ================================================================ ALERTS (Critical / Warning / Info)
   const SEV = { critical: { lbl: 'Critical', ic: '🚨', mood: 'alert', rank: 3 }, warning: { lbl: 'Warning', ic: '⚠️', mood: 'sad', rank: 2 }, info: { lbl: 'Info', ic: 'ℹ️', mood: 'happy', rank: 1 } };
   function fbMuted(type) { const f = LS.get(K.fb, {})[type]; return !!f && num(f.down) - num(f.up) >= 3; }
+  // v3.125.1033 — the robot, the Home card and the bell ask for the same alerts several times in one go; same data → same list
+  let alMemo = null;
   function alertsAll() {
-    const L = agents(), S = series(), out = [];
+    const L = agents(), S = series(), fb = (() => { try { return localStorage.getItem(K.fb) || ''; } catch { return ''; } })();
+    if (alMemo && L.length && alMemo.L === L && alMemo.S === S && alMemo.fb === fb && Date.now() - alMemo.at < 60e3) return alMemo.out.slice();
+    const res = alertsBuild(L, S); alMemo = { L, S, fb, at: Date.now(), out: res }; return res.slice();
+  }
+  function alertsBuild(L, S) {
+    const out = [];
     const push = (x) => { if (!fbMuted(x.type)) out.push(x); };
     for (const a of L) {
       const who = { name: a.name, id: a.id, ch: a.ch, tl: a.tl };
@@ -261,7 +269,7 @@
       // achanak bhaari girawat: pichhle 3 din ≪ usse pehle ke 14 din ka average
       // aaj ka din adhoora ho sakta hai → sirf poore din (S.last aaj hai to kal se ginti)
       const off = S.last >= istToday() ? 1 : 0;
-      const iso = (back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back - off); return d.toISOString().slice(0, 10); };
+      const isoL = Array.from({ length: 17 }, (_, back) => { const d = new Date(`${S.last}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - back - off); return d.toISOString().slice(0, 10); }), iso = (back) => isoL[back];
       const A = agentMap();
       for (const [k, o] of S.ag) {
         let r3 = 0, p14 = 0;

@@ -1,3 +1,4 @@
+:where(.kpi, .hs-box, .gv-live-card) { position: relative; }
 /* First Forward Dashboard — colourful theme */
 :root {
   --bg: #f3f4fb; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e6e8f2;
@@ -9381,9 +9382,9 @@ html[data-theme="dark"] .mc .mc-ebx small { color: #cbd5e1; }
 html[data-theme="dark"] .mc-sky .fl { background: radial-gradient(circle, rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, .55) 45%, transparent 72%); }
 @keyframes sxSnow { from { transform: translate3d(0, -20px, 0); } to { transform: translate3d(var(--dx), 104vh, 0); } }
 .mc-sky .gl { position: absolute; left: 0; }
-.mc-sky .gl ellipse { animation: sxBulb 2.4s ease-in-out infinite; }
-@keyframes sxBulb { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
-@media (prefers-reduced-motion: reduce) { .mc-sky .fl { display: none; } .mc-sky .gl ellipse { animation: none; } }
+/* v3.125.1033 — the bulbs blink by one class change every 1.2 s: a running animation on each bulb made the browser redraw the line 60 times a second */
+.mc-sky .gl ellipse:nth-of-type(odd), .mc-sky .gl.on2 ellipse:nth-of-type(even) { opacity: .4; } .mc-sky .gl.on2 ellipse:nth-of-type(odd) { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .mc-sky .fl { display: none; } }
 @media print { .mc-sky { display: none; } }
 /* ===== v3.125.1008 — Santa Tarun: cartoon face with moving eyes and lips ===== */
 .me-head, .me-coat, .me-boot { display: none; }

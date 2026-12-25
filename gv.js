@@ -1495,7 +1495,7 @@ window.FF = window.FF || {};
   }
   function eirSummary(ym, upToDay) {
     const s = FF.model.summary(liveDailyRows(), ym, upToDay, 'GV Partner');
-    const people = eirPeopleRollup(ym);
+    const people = agentRollup(ym);
     if (!upToDay && people.length) {
       const pTotal = people.reduce((acc, a) => acc + (a.total || 0), 0);
       const pVc4 = people.reduce((acc, a) => acc + (a.vc4 || 0), 0);
@@ -1533,7 +1533,7 @@ window.FF = window.FF || {};
   }
   function eirTlRollup(ym) {
     const map = new Map();
-    for (const a of eirPeopleRollup(ym)) {
+    for (const a of agentRollup(ym)) {   // shared result: the TL list and the agent list come from one pass
       if (a.directAgent) continue;
       const key = a.tlName || 'Direct';
       if (!map.has(key)) map.set(key, { tlName: key, tlId: a.tlId, total: 0, vc4: 0, comm: 0, agents: new Set() });
@@ -1542,7 +1542,7 @@ window.FF = window.FF || {};
     return [...map.values()].map((t) => ({ ...t, agentCount: t.agents.size })).sort((a, b) => b.total - a.total);
   }
   function eirDirectRollup(ym) {
-    return eirPeopleRollup(ym).filter((a) => a.directAgent).map((a) => ({ ...a, reason: FF.direct ? FF.direct.reason(a, 'gv') : 'GV direct agent', last: null }));
+    return agentRollup(ym).filter((a) => a.directAgent).map((a) => ({ ...a, reason: FF.direct ? FF.direct.reason(a, 'gv') : 'GV direct agent', last: null }));
   }
   function months() {
     const base = eirReady() ? FF.model.months(liveDailyRows()) : masterMonths();
@@ -1579,7 +1579,12 @@ window.FF = window.FF || {};
   const rollMemo = new Map();
   function rollMemoed(name, ym, upToDay, build) {
     let key;
-    try { key = [name, ym || '', upToDay || 0, ...inputsKey()]; } catch { return build(); }
+    try {
+      const ik = inputsKey();
+      // v3.125.1033 — a finished month does not change when today's live tags arrive (last place = time of the live rows)
+      if (ym && ym < todayKey().slice(0, 7)) ik[ik.length - 1] = 0;
+      key = [name, ym || '', upToDay || 0, ...ik];
+    } catch { return build(); }
     const hit = rollMemo.get(name + '|' + (ym || '') + '|' + (upToDay || 0));
     if (hit && sameKey(hit.key, key)) return cloneRoll(hit.value);
     const value = build();

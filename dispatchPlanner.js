@@ -17,7 +17,8 @@ FF.pages = FF.pages || {};
   const U = FF.util;
   const esc = U.esc, clean = U.clean, fmt = (n, d) => U.fmt(n, d);
   const n0 = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
-  const norm = (s) => clean(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const normMemo = new Map();
+  const norm = (s) => { const k = String(s == null ? '' : s); let v = normMemo.get(k); if (v === undefined) { v = clean(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); if (normMemo.size > 20000) normMemo.clear(); normMemo.set(k, v); } return v; };
   const safe = async (fn) => { try { return await fn(); } catch { return null; } };
 
   const PRIO_RANK = { High: 0, Medium: 1, Low: 2 };
@@ -848,11 +849,15 @@ FF.pages = FF.pages || {};
     const ctx = { byUid: new Map(), allTls, list: [], view: state.view, calc: (list) => list.map((r) => withCalc(r, state.basis)) };
     [...agents, ...allTls].forEach((r) => ctx.byUid.set(r.uid, r));
 
+    let calcMemo = null;
     function currentRows() {
       const src = state.view === 'tls' ? allTls : agents;
+      // v3.125.1033 — four filters, the chips and the table asked for these 2,000 rows 6–8 times per click
+      if (calcMemo && calcMemo.src === src && calcMemo.basis === state.basis && Date.now() - calcMemo.at < 1500) return calcMemo.all.slice();
       const all = src.map((r) => withCalc(r, state.basis));
       all.forEach((r) => ctx.byUid.set(r.uid, r));   // calc-wale row drawer/summary me bhi chalein
-      return all;
+      calcMemo = { src, basis: state.basis, at: Date.now(), all };
+      return all.slice();
     }
     function drawTabs() {
       U.$('#dp2-tabs', root).innerHTML = [['agents', '🧑‍💼 Agent-wise'], ['tls', '👥 TL-wise']].map(([k, l]) => `<button class="dp2-tab ${state.view === k ? 'on' : ''}" data-dp-view="${k}">${l}</button>`).join('');
@@ -866,7 +871,8 @@ FF.pages = FF.pages || {};
       // Jo TL ab list me nahi hai (channel badalne par) usko filter se hata do.
       [...chosen].forEach((n) => { if (!names.some((t) => norm(t) === norm(n))) chosen.delete(n); });
       state.tl = [...chosen];
-      return names.map((n) => ({ value: n, label: n, count: all.filter((r) => (r.kind === 'tl' ? norm(r.name) === norm(n) : norm(r.tl) === norm(n))).length }));
+      const per = new Map(); all.forEach((r) => { const k = norm(r.kind === 'tl' ? r.name : r.tl); per.set(k, (per.get(k) || 0) + 1); });
+      return names.map((n) => ({ value: n, label: n, count: per.get(norm(n)) || 0 }));
     }
     function bindMulti(id, dim, title, icon, optsFn, apply) {
       const btn = U.$(id, root);

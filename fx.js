@@ -30,12 +30,11 @@
       const todo = [];
       document.querySelectorAll(SEL).forEach((k, i) => {
         if (k.__shine || k.querySelector(':scope > .kpi-shine')) { k.__shine = 1; return; }
-        k.__shine = 1; todo.push([k, i, getComputedStyle(k).position === 'static']);
+        k.__shine = 1; todo.push([k, i]);   // the place for it (position: relative) comes from styles.css, so nothing has to be measured
       });
-      todo.forEach(([k, i, fixed]) => {
+      todo.forEach(([k, i]) => {
         const s = document.createElement('i'); s.className = 'kpi-shine'; s.setAttribute('aria-hidden', 'true');
         s.style.animationDelay = `${(i % 6) * 0.7}s`;
-        if (fixed) k.style.position = 'relative';
         k.appendChild(s);
       });
     } catch { /* cosmetic */ }
