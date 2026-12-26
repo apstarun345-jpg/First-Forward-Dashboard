@@ -201,7 +201,7 @@ test('server: fail hui build 10 min cache nahi hoti — thodi der baad khud doba
   assert.equal(healed.ff.total, 11); assert.equal(healed.gv.total, 7);
 }));
 
-test('server: gviz proxy cache bytes par capped (CACHE_MAX_MB) — bade bodies memory nahi bharte', withApp({ bigBytes: 3 * 1024 * 1024 }, { CACHE_MAX_MB: '8' }, async ({ app, cfg }) => {
+test('server: gviz proxy cache bytes par capped (CACHE_MAX_MB) — bade bodies memory nahi bharte', withApp({ bigBytes: 3 * 1024 * 1024 }, { CACHE_MAX_MB: '8', GVIZ_SNAP_WAIT: '0' }, async ({ app, cfg }) => {
   const big = async (n) => {
     const r = await app.raw(`/api/gviz?sheet=Big&tq=${encodeURIComponent(`select A where A = ${n}`)}`);
     assert.equal(r.status, 200);

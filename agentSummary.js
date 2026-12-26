@@ -1267,6 +1267,7 @@ FF.pages = FF.pages || {};
     const state = { list: [], picked: null, report: null, q: '', pickSeq: 0 };
     /** Spinner + 20 s ke baad "slow hai" hint + Retry — loading kabhi bina jankari / bina Retry ke nahi ghoomti. */
     function showWaiting(host, text, onRetry) {
+      if (!host) return () => {};
       host.innerHTML = U.spinner(text);
       const timer = setTimeout(() => {
         if (!host.isConnected || !host.querySelector('.loading')) return;
@@ -1278,6 +1279,9 @@ FF.pages = FF.pages || {};
       return () => clearTimeout(timer);
     }
     async function render(root, params) {
+      // 26 Dec — "ffAgentSummary: Cannot set properties of null (setting 'innerHTML')" from a phone: the page area was already gone
+      //    (left the page, or a Retry after it) when render ran. Nothing to draw into → stop quietly.
+      if (!root) return;
       const chLabel = isGv ? 'GV Partner' : 'First Forward';
       root.innerHTML = `<div class="page">
         <div class="page-head"><div><h1>${isGv ? '🟩' : '🟦'} ${chLabel} · Agent / TL Summary</h1><p class="sub">Search by <b>Name · Agent Name · TL Name · Agent ID · TL ID · Mobile Number</b> — poora summary + charts + ageing + Grand Total PDF / Excel / CSV / WhatsApp · report data <b>${isGv ? 'GV REPORT' : 'REPORT'} tab</b> se</p></div></div>
@@ -1631,7 +1635,7 @@ FF.pages = FF.pages || {};
       const asked = params && (params.name || params.q);
       if (asked && !matchPeople(state.list, asked)[0]) U.toast(`“${asked}” ${chLabel} not found in — ${isGv ? 'FF' : 'GV'} check from or verify the name`, 'warn');
       if (initial) await pick(initial);
-      else body.innerHTML = '<div class="card"><div class="card-body empty">No agent / TL data found.</div></div>';
+      else if (body) body.innerHTML = '<div class="card"><div class="card-body empty">No agent / TL data found.</div></div>';
     }
     // ⚠️ Shell har page ko { title, render } object ke roop me call karta hai (app.js → FF.pages[page].render).
     // Pehle yahan bare function return ho raha tha → "FF.pages[page].render is not a function" crash.

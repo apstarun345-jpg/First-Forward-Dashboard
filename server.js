@@ -8,10 +8,10 @@
 import { startWatchdog } from './watchdog.js';
 import { startFront } from './front.js';
 import http from 'node:http';
-import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink } from './tag-snapshot-builder.js';
+import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink, scanRows } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
+import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits, gvizBootLimitFor, GVIZ_BOOT_WINDOW_SEC, gvizIsFullTab, GVIZ_FULL_TAB_LIMIT } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -122,14 +122,19 @@ function gvizLimit() {
   // 20–30 s EIR answers arrived during the EIR copy and memory went 451 → 494 MB in 10 s → clean restart, copy lost.
   // 17 Dec — and one at a time while a copy is being built above its start line (gviz-gate.js gvizCopyLimitFor)
   const rss = process.memoryUsage().rss / 1048576;
-  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380));
+  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380), SITE_COPY ? Infinity : gvizBootLimitFor(process.uptime()), (!SITE_COPY && globalThis.__gvizFullActive) ? GVIZ_WITH_FULL_TAB : Infinity);
 }
+// 26 Dec — 11:15 AM IST restart (rss 480 MB): one whole-tab REPORT read ran next to four big group-by reads (EIR, Tag Assignment,
+// StockDataa). While a whole-tab read is running, at most 2 Google reads run in all (the whole-tab one included).
+const GVIZ_WITH_FULL_TAB = 2;
 let ffCopyBuildingNow = false;   // set by ffMirrorTick while a copy reads the sheet
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
 async function gvizAcquire(priority) {
   // v3.125.883 — priority reads skip the memory limit only while memory is fine; near the restart line they just go to the front of the queue
-  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < GVIZ_CONCURRENCY && gvizPriorityMayBypass(process.memoryUsage().rss / 1048576))) { gvizGate.active++; return; }
+  // 22 Dec — in the first 5 minutes after a start a small lookup may go as a third read, not past that
+  const prioTop = process.uptime() < GVIZ_BOOT_WINDOW_SEC ? Math.min(3, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY;
+  if (gvizGate.active < gvizLimit() || (priority && gvizGate.active < prioTop && gvizPriorityMayBypass(process.memoryUsage().rss / 1048576))) { gvizGate.active++; return; }
   gvizGate.blocked++;
   // ⚡ v3.125.12 — chhoti lookups (barcode live search, limit ≤ 200) bade 10k-row pages ke peeche na atkein.
   await new Promise((resolve) => { if (priority) gvizGate.queue.unshift(resolve); else gvizGate.queue.push(resolve); });
@@ -1266,9 +1271,9 @@ function trackSheetRows(sheetKey, t) {
 }
 // ⚡ v3.125.464 — freshness ke gviz calls background-scan gate (bgScanGate) ke peeche line me lagte the aur 100 s × 3 timeout the → card hamesha "checking…".
 // Ab gate bypass + 12 s timeout + 1 koshish; poora compute bhi 14 s se zyada nahi rukta.
-async function gvizQuick(params, sheet) {
+async function gvizQuick(params, sheet, timeoutMs = 12000) {
   // Chhoti query (count / import-log) — gate (gvizAcquire) ko bypass: bade scans slots bhare hon tab bhi seedha Google se.
-  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 12000);
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), timeoutMs);
   let out;
   try {
     const response = await fetch(upstreamUrl(params), { signal: ac.signal, redirect: 'follow', headers: { 'User-Agent': 'FirstForwardDashboard/2.0' } });
@@ -1289,6 +1294,7 @@ function gvCellTime(c) {
   if (m) { const d = new Date(Date.UTC(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))); return d.toISOString().slice(0, 19).replace('T', ' '); }
   return v;
 }
+const importLogLast = new Map();   // 'ff' | 'gv' → { at, rows } of the last good IMPORT_LOG read
 async function computeSheetFreshness(items, url0, secret0, idOf) {
   const out = { ok: true, at: Date.now(), files: {}, tabs: {} };
   // 📊 gviz row count — Apps Script ke bina bhi chalta hai (nayi rows aayi = sheet update hui)
@@ -1308,7 +1314,17 @@ async function computeSheetFreshness(items, url0, secret0, idOf) {
     const id = idOf(src) || (src === 'ff' ? DEFAULT_SHEET_ID : '');
     if (!id || !items.some((i) => i.source === src)) return;
     try {
-      const r = await gvizQuick(new URLSearchParams({ id, sheet: 'IMPORT_LOG', range: 'A1:C', tq: 'select A, B where A is not null order by B desc limit 80' }), 'IMPORT_LOG');
+      // 20 Dec — Google sometimes takes over 12 s on this sorted read ("This operation was aborted" at 12:17 UTC): one more try
+      //    with 25 s, and if that fails too, the last good read (max 6 h old) still gives the import times.
+      const q = () => new URLSearchParams({ id, sheet: 'IMPORT_LOG', range: 'A1:C', tq: 'select A, B where A is not null order by B desc limit 80' });
+      let r;
+      try { r = await gvizQuick(q(), 'IMPORT_LOG'); }
+      catch (e1) {
+        if (!/abort/i.test(String((e1 && (e1.name + ' ' + e1.message)) || e1))) throw e1;
+        try { r = await gvizQuick(q(), 'IMPORT_LOG', 25000); }
+        catch (e2) { const last = importLogLast.get(src); if (last && Date.now() - last.at < 6 * 3600e3) r = { rows: last.rows, stale: true }; else throw e2; }
+      }
+      if (!r.stale) importLogLast.set(src, { at: Date.now(), rows: r.rows || [] });
       // ⚡ v3.125.469 — IMPORT_LOG bada ho gaya to `group by` poora scan karta tha (12 s+ timeout). Ab sirf latest 80 rows; har tab ka pehla (= sabse naya) rakho.
       (r.rows || []).forEach((row) => {
         const c = row.c || [];
@@ -2197,11 +2213,17 @@ function gcNow(reason) {
   return true;
 }
 const gcSince = () => Date.now() - gcLastAt;
+// 21 Dec — with the server idling just above the queue's line, a waiting job forced a full clean-up every 2 min (each froze it
+//    ~1.3 s) that seldom got it under the line. A clean-up that did not help now doubles the wait before the next (max 10 min);
+//    one that helps, or memory that drops by itself, brings it back to 2 min.
+let gcQueueGap = GC_QUEUE_GAP_MS;
 const bootQueue = createBackgroundQueue({ canRun: () => {
-  if (rssMB() <= 330 && heapMB() <= 150) return true;
-  if (gcSince() < GC_QUEUE_GAP_MS) return false;   // wait for the next poll instead of a pause every 5 s
+  if (rssMB() <= 330 && heapMB() <= 150) { gcQueueGap = GC_QUEUE_GAP_MS; return true; }
+  if (gcSince() < gcQueueGap) return false;   // wait for the next poll instead of a pause every 5 s
   gcNow('background queue');
-  return rssMB() <= 330 && heapMB() <= 150;
+  const ok = rssMB() <= 330 && heapMB() <= 150;
+  gcQueueGap = ok ? GC_QUEUE_GAP_MS : Math.min(10 * 60e3, gcQueueGap * 2);
+  return ok;
 } });
 /** 🧯 v3.125.734 — periodic heavy work goes through the same one-at-a-time, memory-gated queue as the boot jobs
  *  (two big Google reads at once pushed the heap from ~120 to ~280 MB and the server restarted every few minutes). */
@@ -2490,6 +2512,14 @@ async function gvizHeavyAcquire() {
 }
 function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
 function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
+// 24 Dec — whole-tab reads: their own one-slot gate (see gviz-gate.js gvizIsFullTab)
+const gvizFull = { active: 0, queue: [] };
+function gvizUrlIsFullTab(url) { try { return gvizIsFullTab(new URL(url).searchParams.get('tq')); } catch { return false; } }
+async function gvizFullAcquire() {
+  if (gvizFull.active < GVIZ_FULL_TAB_LIMIT) { gvizFull.active++; globalThis.__gvizFullActive = gvizFull.active; return; }
+  await new Promise((resolve) => gvizFull.queue.push(resolve));
+}
+function gvizFullRelease() { const next = gvizFull.queue.shift(); if (next) next(); else gvizFull.active = Math.max(0, gvizFull.active - 1); globalThis.__gvizFullActive = gvizFull.active; }
 // 🧮 17 Dec — every Google read also waits for room in the memory budget (gviz-gate.js gvizBudgetFits): reads are priced by
 // rows × columns and start only while what is already running plus this read fits under the room left below 430 MB.
 // Strict order (small interactive lookups go to the front), so a big read is never passed over for ever.
@@ -2542,13 +2572,18 @@ const gvizSeenBytes = new Map();   // url → text length of its last Google ans
 function gvizSeenNote(url, body) { try { if (gvizSeenBytes.size > 600) gvizSeenBytes.clear(); gvizSeenBytes.set(url, String(body || '').length); } catch { /* pricing only */ } }
 function gvizUrlCostMB(url) { try { const u = new URL(url); return gvizReadCostMB(u.searchParams.get('tq'), gvizShapes.get(gvizShapeKey(u)), gvizSeenBytes.get(url) || 0); } catch { return 1; } }
 async function fetchUpstreamGoogle(url, opts) {
-  const cost = gvizUrlCostMB(url);
-  await gvizBudgetAcquire(cost, gvizPriority(url));
+  // 24 Dec — a whole-tab read waits for its own slot FIRST, so while it waits it holds no room in the memory budget
+  const full = !SITE_COPY && gvizUrlIsFullTab(url);
+  if (full) await gvizFullAcquire();
   try {
-    const heavy = gvizUrlIsHeavy(url);
-    if (heavy) await gvizHeavyAcquire();
-    try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
-  } finally { gvizBudgetRelease(cost); }
+    const cost = gvizUrlCostMB(url);
+    await gvizBudgetAcquire(cost, gvizPriority(url));
+    try {
+      const heavy = gvizUrlIsHeavy(url);
+      if (heavy) await gvizHeavyAcquire();
+      try { return await fetchUpstreamGoogleGated(url, opts); } finally { if (heavy) gvizHeavyRelease(); }
+    } finally { gvizBudgetRelease(cost); }
+  } finally { if (full) gvizFullRelease(); }
 }
 async function fetchUpstreamGoogleGated(url, opts) {
   await gvizAcquire(gvizPriority(url));
@@ -2624,6 +2659,28 @@ function parseGvizServer(text) {
   const json = JSON.parse(text.slice(start, end + 1));
   if (json.status === 'error') throw new Error((json.errors || []).map((e) => e.detailed_message || e.message).join('; ') || 'Google query error');
   return json.table || { cols: [], rows: [] };
+}
+/** 21 Dec — the same table as parseGvizServer, but a big answer's rows are unpacked a few thousand at a time with the server
+ *  given back in between (the GV commission list's ~100k-row answer froze it ~12 s after each start). */
+async function parseGvizServerSliced(text) {
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end < 0) throw new Error('gviz response parse failed');
+  const body = text.slice(start, end + 1);
+  const at = body.indexOf('"rows":[');
+  if (at < 0 || body.length < 2e6) return parseGvizServer(text);
+  const spans = [];
+  const close = scanRows(body, at + 7, (a, b) => spans.push(a, b));
+  if (close < 0) return parseGvizServer(text);
+  const json = JSON.parse(body.slice(0, at + 7) + '[]' + body.slice(close + 1));
+  if (json.status === 'error') throw new Error((json.errors || []).map((e) => e.detailed_message || e.message).join('; ') || 'Google query error');
+  const table = json.table || { cols: [], rows: [] };
+  const rows = new Array(spans.length / 2);
+  for (let i = 0; i < rows.length; i++) {
+    if (i && i % 3000 === 0) await new Promise((r) => setImmediate(r));
+    rows[i] = JSON.parse(body.slice(spans[2 * i], spans[2 * i + 1]));
+  }
+  table.rows = rows;
+  return table;
 }
 function serverCell(row, index) {
   const cell = row && row.c && row.c[index];
@@ -3932,10 +3989,16 @@ function tagReqMissing(live, incoming) {
 // (live ∪ purani copy, delete sirf jaan-bujh kar ki gayi IDs). Boot par + har 3 min me: live list me kuch kam ho to copy se id-wise wapas merge.
 const TAG_BACKUP_CAP = 1500;
 let tagBackupTimer = null, tagBackupBusy = false;
+// 21 Dec — the backup was unzipped and parsed again on every notify save (20 s after it, every few minutes, uncounted in the
+//    logs): keep the unpacked copy for the backup it came from. Callers get a fresh copy, so nobody changes the kept one.
+const tagBackupUnpacked = { sig: '', gz: '', text: '' };
 function tagBackupGet() {
   const bk = db.settings && db.settings.__tagDataBackup;
   if (!bk || typeof bk.gz !== 'string') return null;
-  try { const o = JSON.parse(zlib.gunzipSync(Buffer.from(bk.gz, 'base64')).toString('utf8')); return o && typeof o === 'object' ? o : null; } catch { return null; }
+  try {
+    if (tagBackupUnpacked.gz !== bk.gz) { tagBackupUnpacked.text = zlib.gunzipSync(Buffer.from(bk.gz, 'base64')).toString('utf8'); tagBackupUnpacked.gz = bk.gz; tagBackupUnpacked.sig = bk.sig || ''; }
+    const o = JSON.parse(tagBackupUnpacked.text); return o && typeof o === 'object' ? o : null;
+  } catch { return null; }
 }
 async function tagBackupSave() {
   if (tagBackupBusy) return;
@@ -3956,7 +4019,10 @@ async function tagBackupSave() {
     const cur = db.settings.__tagDataBackup;
     const sig = crypto.createHash('sha1').update(payload).digest('hex');
     if (cur && cur.sig === sig) return;
-    db.settings.__tagDataBackup = { at: new Date().toISOString(), count: list.length, addr: Object.keys(addressBook).length, sig, gz: zlib.gzipSync(Buffer.from(payload, 'utf8')).toString('base64') };
+    // 21 Dec — zipped off the main thread (gzipSync of the whole tag list + address book froze the server several seconds)
+    const gz = (await gzipAsync(Buffer.from(payload, 'utf8'))).toString('base64');
+    db.settings.__tagDataBackup = { at: new Date().toISOString(), count: list.length, addr: Object.keys(addressBook).length, sig, gz };
+    Object.assign(tagBackupUnpacked, { sig, gz, text: payload });
     await persist('settings');
   } catch (err) { console.warn('tag data backup skip:', err && err.message); }
   finally { tagBackupBusy = false; }
@@ -4497,6 +4563,9 @@ function syncTagAgents(manual = false) {
       throw new Error('Server memory is high — sync postponed, it retries automatically');
     }
     if (!manual && tagAgentsSnap && Number(tagAgentsSnap.at) >= nightlyWindow()) return;
+    // 21 Dec — the sync itself needs ~125 MB (measured: start ≤ 330, stopped at 455 on 20 and 21 Dec). At night, give it all the
+    //    room there is first: caches and the sheet copies (they come back from their saved copy once the sync is done).
+    if (!manual) await tagSyncMakeRoom({ always: true }).catch(() => false);
     const started = Date.now(), settings = JSON.parse(JSON.stringify(db.settings)), config = tagSourceKey(settings);
     const snap = await buildTagSnapshotIsolated(settings, async (params) => {
       const url = upstreamUrl(params), hit = cache.get(url);
@@ -4509,8 +4578,10 @@ function syncTagAgents(manual = false) {
       }
       // A query already read during this night's server warm-up need not hit Google again.
       if (hit && hit.at >= (manual ? started : nightlyWindow())) return hit.body;
-      const fresh = await refreshCache(url);
-      if (!fresh) throw new Error('Sheet read failed — last successful snapshot kept');
+      // 21 Dec — read straight, not into the gviz cache: every page of a big answer used to stay in the cache next to the sync
+      //    (the server's memory then climbed with the sync's own and hit its 455 MB stop line).
+      const fresh = await fetchUpstream(url);
+      if (!fresh || fresh.status < 200 || fresh.status >= 300 || fresh.rateLimited) throw new Error('Sheet read failed — last successful snapshot kept');
       return fresh.body;
     });
     if (config !== tagSourceKey(db.settings)) throw new Error('Settings changed during sync — previous snapshot kept');
@@ -4538,6 +4609,35 @@ function syncTagAgents(manual = false) {
     console.warn('tag agents nightly sync:', tagSync.error);
   }).finally(() => { tagSync.running = false; tagSyncPromise = null; });
   return tagSyncPromise;
+}
+// 21 Dec — make room for the nightly agent sync (see the 1-min check): at most 3 tries per night, 20 min apart.
+const TAG_SYNC_ROOM_FROM_MB = Number(process.env.TAG_SYNC_ROOM_FROM_MB) || 430;
+const tagSyncRoom = { busy: false, window: 0, tries: 0, lastAt: 0 };
+function tagSyncRoomDue() {
+  const w = nightlyWindow();
+  if (tagSyncRoom.window !== w) { tagSyncRoom.window = w; tagSyncRoom.tries = 0; tagSyncRoom.lastAt = 0; }
+  return tagSyncRoom.tries < 3 && Date.now() - tagSyncRoom.lastAt > 20 * 60e3;
+}
+async function tagSyncMakeRoom(opts) {
+  const always = !!(opts && opts.always);
+  tagSyncRoom.busy = true; if (!always) { tagSyncRoom.tries++; tagSyncRoom.lastAt = Date.now(); }
+  const settle = () => new Promise((r) => setTimeout(r, 15e3));
+  try {
+    const before = rssMB();
+    softTrim({ cacheAlways: true });
+    await settle(); try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+    let now = rssMB(), how = 'caches';
+    if (always || now > TAG_SYNC_MAX_RSS_MB) {
+      // the sheet copies come back from their saved copy (or the next copy tick) after the sync
+      try { Object.values(FF_MIRRORS).forEach((m) => m.drop('making room for the agent sync')); } catch { /* optional */ }
+      try { if (typeof ffCopySnap !== 'undefined') for (const k of Object.values(ffCopySnap)) k.triedSig = ''; } catch { /* optional */ }
+      await settle(); try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
+      now = rssMB(); how = 'caches + sheet copies';
+    }
+    const ok = now <= TAG_SYNC_MAX_RSS_MB;
+    console.log(`🧹 room for the agent sync (${how}): ${before} → ${now} MB — ${always ? 'sync starting' : ok ? 'starting it' : `still above ${TAG_SYNC_MAX_RSS_MB} MB, try ${tagSyncRoom.tries} of 3`}`);
+    return ok;
+  } finally { tagSyncRoom.busy = false; }
 }
 function tagAgentsNightly() {
   if (tagSync.running) return tagSyncPromise;
@@ -5531,6 +5631,8 @@ async function loadRegistryFull(fresh) {
   const L = [colLetter(ar.idCol, 'A'), colLetter(ar.legacyCol, 'B'), colLetter(ar.nameCol, 'C'), colLetter(ar.tlIdCol, 'D'), colLetter(ar.tlNameCol, 'E'), colLetter(ar.assistCol, 'M'), colLetter(ar.mobCol, 'H')];
   const key = JSON.stringify([ar.sheetId, ar.gid, ar.tab, L]);
   if (!fresh && regFullState.rows && regFullState.key === key && Date.now() - regFullState.at < 10 * 60e3) return regFullState.rows;
+  // 20 Dec — older than 10 min but under 6 h: answer with it now and refresh behind it (nobody waits for Sheet4 again)
+  const stale = !fresh && regFullState.rows && regFullState.key === key && Date.now() - regFullState.at < 6 * 3600e3 ? regFullState.rows : null;
   if (!regFullState.promise) {
     regFullState.promise = (async () => {
       let rows = null;
@@ -5546,7 +5648,13 @@ async function loadRegistryFull(fresh) {
     })().finally(() => { regFullState.promise = null; });
     regFullState.promise.catch(() => {});
   }
-  return regFullState.promise;
+  return stale || regFullState.promise;
+}
+const SLOW_START = Symbol('slow');
+/** The job's answer, or SLOW_START when it is not ready within ms (the job keeps running, its next caller gets the result). */
+function raceSlowStart(job, ms = Number(process.env.SLOW_START_MS) || 20000) {
+  let t;
+  return Promise.race([job, new Promise((r) => { t = setTimeout(() => r(SLOW_START), ms); t.unref?.(); })]).finally(() => clearTimeout(t));
 }
 function searchRegistry(rows, terms) {
   const out = [];
@@ -7179,7 +7287,15 @@ const bankCmpSheet = createComplaintsSheetService({
     return complaintsSvc.rows({ from: BANK_CMP_FROM });
   }
 });
-setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpSheet.run({}).then((r) => { if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200)); }).catch(() => {}); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
+// 22 Dec — a run that stopped on "busy, retry" (the Apps Script lock) tries once more 3 min later instead of waiting 30 min
+let bankCmpRetry = null;
+function bankCmpRun(again) {
+  return bankCmpSheet.run({}).then((r) => {
+    if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200));
+    if (r && r.error && /busy/i.test(String(r.error)) && !again && !bankCmpRetry) { bankCmpRetry = setTimeout(() => { bankCmpRetry = null; bankCmpRun(true); }, 3 * 60e3); bankCmpRetry.unref?.(); }
+  }).catch(() => {});
+}
+setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpRun(); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
 setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
 setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
@@ -7568,7 +7684,19 @@ async function gvizSnapSave() {
   else { gvizSnap.err = profilePack.err || 'save failed'; console.warn(`💾 gviz snapshot save FAIL (${rows.length} queries, ${Math.round(bytes / 1024)} KB): ${gvizSnap.err}`); }
   return ok;
 }
+// 🧯 22 Dec — until the saved answers are back (gvizSnapLoad, ~1 min after a start), a page read that is not in memory waits
+// up to 15 s for them instead of going straight to Google (the post-deploy rush of ~25 Google reads at once).
+let gvizSnapDone = null, gvizSnapDoneResolve = null, gvizSnapExpected = false;   // expected: the boot restore is scheduled
+function gvizSnapPending() {
+  if (SITE_COPY || process.env.GVIZ_SNAP_WAIT === '0' || !gvizSnapExpected || gvizSnap.loadedAt || process.uptime() > 120) return null;   // GVIZ_SNAP_WAIT=0 turns it off   // the Mac copy has the memory: no wait
+  if (!gvizSnapDone) gvizSnapDone = new Promise((r) => { gvizSnapDoneResolve = r; });
+  return gvizSnapDone;
+}
+function gvizSnapMarkDone() { if (gvizSnapDoneResolve) { gvizSnapDoneResolve(); gvizSnapDoneResolve = null; } }
 async function gvizSnapLoad() {
+  try { return await gvizSnapLoadInner(); } finally { if (!gvizSnap.loadedAt) gvizSnap.loadedAt = Date.now(); gvizSnapMarkDone(); }
+}
+async function gvizSnapLoadInner() {
   const r = await durLoad(GVIZ_SNAP_TAB, 'gviz');
   if (!r || !Array.isArray(r.obj)) return 0;
   let n = 0, k = 0;
@@ -9202,6 +9330,7 @@ async function overlayDispatchEirIssuance(agents) {
 /** 🔁 v3.125.317 — GV agents page jaisa LIVE (Tag Assignment se TL + stock), stale "GV REPORT" tab se nahi.
  *  Pehle mail GV REPORT sheet padhta tha: wahan kai agents ka TL/stock khaali tha → wo "Direct, stock 0, High" ban
  *  jaate the (page par TL-managed / stock wala). Ab TL + in-stock Tag Assignment se; REPORT sirf naam/mobile/status fallback. */
+const gvLiveMemo = { key: '', hash: '', live: null };   // Tag Assignment answer → per-agent live totals (read only below)
 async function liveGvDispatchRows(sheetRows) {
   const s = db.settings, a = (s.gv && s.gv.assignment) || {};
   const L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
@@ -9211,11 +9340,18 @@ async function liveGvDispatchRows(sheetRows) {
   const tq = `select ${sel.join(', ')}, count(${c.tag}) group by ${sel.join(', ')}`;
   const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id, sheet: a.tab || 'Tag Assignment', tq })), { maxAgeMs: 10 * 60e3 });
   if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment query responded ${out.status}`);
-  const table = parseGvizServer(out.body);
   const NA = /^(NOT\s*ASSIGNED|NULL|NA|N\/A|-)$/i;
-  const OUT = ['ISSUE', 'ISSUED', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
   const key = (v) => String(v || '').trim().toUpperCase();
-  const live = new Map();
+  // 21 Dec — the entity watch reads this every 10 min and parsing the answer froze the server ~2 s each time (19:47–00:37 UTC):
+  //    when Google sends the same answer again, reuse the per-agent totals worked out last time.
+  const bodyHash = crypto.createHash('sha1').update(String(out.body || '')).digest('base64');
+  const memoKey = `${id}|${tq}`;
+  let live;
+  if (gvLiveMemo.key === memoKey && gvLiveMemo.hash === bodyHash && gvLiveMemo.live) live = gvLiveMemo.live;
+  else {
+  const table = parseGvizServer(out.body);
+  const OUT = ['ISSUE', 'ISSUED', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+  live = new Map();
   for (const row of table.rows || []) {
     const aid = String(serverCell(row, 0)).trim();
     if (!aid || NA.test(aid) || /^(AGENT[ _]?ID|ID)$/i.test(aid)) continue;
@@ -9230,6 +9366,8 @@ async function liveGvDispatchRows(sheetRows) {
     if (OUT.some((w) => status.includes(w))) continue;
     o.total += n;
     if (/VC\s*0*4\b/i.test(String(serverCell(row, 4)))) o.vc4 += n;
+  }
+  Object.assign(gvLiveMemo, { key: memoKey, hash: bodyHash, live });
   }
   const byId = new Map((sheetRows || []).map((r) => [key(r.agentId), r]));
   const ids = new Set([...live.keys(), ...byId.keys()]);
@@ -10067,7 +10205,26 @@ function sendCached(req, res, entry, tag) {
 }
 const HOT = new Map();                 // url → { hits, at } — jo queries sach me use hoti hain
 const HOT_LIMIT = 300;
+// 🧯 22 Dec — a query Google calls invalid (e.g. "NO_COLUMN: M" on Tag Assignment, 11 pages of it) was taken off the presave
+// list after each warm, but the next page visit marked it hot again, so every start read it 11 times and failed. Invalid queries
+// are now remembered for 7 days (a short hash each, in the settings) and never marked hot or saved again in that time.
+const HOT_DEAD_MS = 7 * 24 * 3600e3;
+const hotDeadKey = (u) => crypto.createHash('sha1').update(String(u)).digest('base64').slice(0, 16);
+function hotDeadMap() {
+  const s = db.settings || {}; const out = new Map();
+  for (const [k, at] of Object.entries(s.hotDead || {})) if (Date.now() - Number(at) < HOT_DEAD_MS) out.set(k, Number(at));
+  return out;
+}
+function hotIsDead(url) { try { const d = db.settings && db.settings.hotDead; return !!(d && d[hotDeadKey(url)] && Date.now() - Number(d[hotDeadKey(url)]) < HOT_DEAD_MS); } catch { return false; } }
+function hotMarkDead(urls) {
+  try {
+    const m = hotDeadMap(); for (const u of urls) m.set(hotDeadKey(u), Date.now());
+    const keep = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300);
+    db.settings.hotDead = Object.fromEntries(keep);
+  } catch { /* presave hint only */ }
+}
 function markHot(url) {
+  if (hotIsDead(url)) return;
   const h = HOT.get(url) || { hits: 0, at: 0 };
   h.hits++; h.at = Date.now();
   HOT.set(url, h);
@@ -10079,7 +10236,7 @@ function markHot(url) {
 const hotState = { saved: 0, warmed: 0, skipped: 0, failed: 0, total: 0, at: 0, running: false, savedAt: 0 };
 function hotStatus() { return { ...hotState, listed: ((db.settings && db.settings.hotUrls && db.settings.hotUrls.n) || 0) }; }
 function hotCandidates() {
-  return [...HOT.entries()].filter(([u]) => { try { return dailyKeyOfUrl(u) || GVIZ_PRIORITY_URLS.has(u); } catch { return false; } })
+  return [...HOT.entries()].filter(([u]) => { try { return !hotIsDead(u) && (dailyKeyOfUrl(u) || GVIZ_PRIORITY_URLS.has(u)); } catch { return false; } })
     .sort((a, b) => b[1].hits - a[1].hits).slice(0, 80).map(([u]) => u);
 }
 function hotSaveMaybe(force) {
@@ -10097,17 +10254,19 @@ function hotSaveMaybe(force) {
 /** Remove queries from the saved presave list (and the live hit list) so the next start does not try them again. */
 function hotForget(urls) {
   try {
+    hotMarkDead(urls);
     for (const u of urls) HOT.delete(u);
     const b = db.settings && db.settings.hotUrls && db.settings.hotUrls.blob; if (!b) return 0;
     const list = JSON.parse(zlib.gunzipSync(Buffer.from(b, 'base64')).toString('utf8'));
     const keep = list.filter((u) => !urls.has(u));
-    if (keep.length === list.length) return 0;
+    if (keep.length === list.length) { persist('settings').catch(() => {}); return 0; }   // the dead marks still need saving
     db.settings.hotUrls = { at: db.settings.hotUrls.at, n: keep.length, blob: zlib.gzipSync(Buffer.from(JSON.stringify(keep))).toString('base64') };
     persist('settings').catch(() => {});
     console.log(`🔥 presave list: ${list.length - keep.length} invalid queries removed`);
     return list.length - keep.length;
   } catch { return 0; }
 }
+const HOT_WARM_BOOT_MS = (GVIZ_BOOT_WINDOW_SEC + 30) * 1000;   // 25 Dec — boot warm-up after the boot read window
 async function hotWarm(reason, force) {
   if (hotState.running) return hotState;
   let urls = [];
@@ -10118,6 +10277,7 @@ async function hotWarm(reason, force) {
   try {
     for (const u of urls) {
       if (typeof u !== 'string' || !/^https:\/\/docs\.google\.com\//.test(u)) { hotState.skipped++; continue; }
+      if (hotIsDead(u)) { hotState.skipped++; continue; }   // 22 Dec — Google called it invalid in the last 7 days
       const hit = cache.get(u);
       // 🌙 force=true (raat ka save): freshness bypass — signature same ho ya na ho, raat ko ek baar taaza
       //    karke snapshot/disk par save. cooldown (429) dono me chalta hai.
@@ -10255,6 +10415,12 @@ let gvTagIndexAt = Date.now();
 // 📦 v3.125.713 — the stock index (Barcode Checker, stock ageing, Tag Needs) used to be REBUILT every time the GV stock API brought new data —
 // right after every restart too. That rebuild re-reads all of FF StockDataa from Google: heap 76 → 255 MB → memory crash → restart → again.
 // Now GV stock moves never mark the index stale; it is refreshed at most every 3 hours, only while memory is low.
+const GV_API_BOOT_AFTER_SEC = 900;
+/** 23 Dec — may the GV stock API load (105k rows) start now? Not in the first 15 min on Render, not while a copy job runs, memory low. */
+function gvApiStartOk(maxRss) {
+  if (!SITE_COPY && (process.uptime() < GV_API_BOOT_AFTER_SEC || ffMirrorBusy || ffCopyBuildingNow)) return false;
+  return rssMB() < maxRss && heapMB() < GV_API_HEAP_MAX_MB;
+}
 function gvTaApiOn() { try { return !!gvTagApi.status().enabled; } catch { return false; } }
 function gvTagIndexBump() {
   if (Date.now() - gvTagIndexAt < 3 * 3600e3) return;
@@ -10432,6 +10598,11 @@ async function ffCopyRestore(label) {
 }
 async function ffMirrorTick(reason) {
   if (ffMirrorBusy || process.env.FF_INSTANT_COPY === 'off') return;
+  // 21 Dec — while the agent sync runs the copies wait: restoring / building one next to it took the server to the sync's
+  //    stop line (455 MB at 01:39 UTC, the sync stopped). They come back on the next tick after the sync.
+  if (tagSync.running) return;
+  // 23 Dec — and while the GV stock API is loading its 105k rows (both together took the server to 530 MB at 4:18 PM IST)
+  if (!SITE_COPY) { try { if (gvTagApi.status().refreshing) return; } catch { /* go on */ } }
   ffMirrorBusy = true;
   try {
     for (const [label, m] of Object.entries(FF_MIRRORS)) {
@@ -10677,19 +10848,34 @@ async function checkDailyVersions(reason) {
       const keys = new Set(changed.map((t) => t.key));
       const urls = [...cache.keys()].filter((u) => keys.has(dailyKeyOfUrl(u))).slice(0, 40);
       const apiTagKey = gvTagApi.active() ? (changed.find((t) => t.label === 'Tag Assignment') || {}).key : '';
+      let leftStale = 0;
       for (const u of urls) {
         if (apiTagKey && dailyKeyOfUrl(u) === apiTagKey) { cache.delete(u); continue; }   // 🧯 v3.125.856 — answered from the API table on next request (see gvTagApplied)
+        // 🧯 23 Dec — out-of-memory kill at 9:06 AM IST, ~50 s after Tag Assignment's new data (the 22 Dec 9:09 AM restart came the
+        //    same way): this loop read every cached query of the tab again from Google, big page reads included, while the server
+        //    sat at ~390–420 MB. Now only small reads are refreshed here and only while memory is low; the rest stay as they are
+        //    and are refreshed in the background by the next page that asks (stale-while-revalidate).
+        if (!arrivalRefreshOk(u)) { leftStale++; continue; }
         await refreshCache(u); await yieldLoop();
       }
+      if (leftStale) console.log(`🗓️ new data: ${leftStale} cached big/late queries left for the next page visit`);
       // stock tab badla → stock index (ageing / dispatch status) naya
       // false = due logic (index ka verSig vs abhi ka) — snapshot pehle se naya ho to dobara scan nahi (restart loop se bachao)
-      if (changed.some((t) => t.label !== 'EIR')) { try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ } }
+      // 23 Dec — and only while memory is low (a rebuild needs ~170 MB); otherwise the next page that needs the index starts it
+      if (changed.some((t) => t.label !== 'EIR') && (SITE_COPY || rssMB() < 330)) { try { stockAgeIndex(false).catch(() => {}); } catch { /* optional */ } }
       // 🤖 naya data → robot brain (server) turant naye updates push kare
       setTimeout(() => { robotBrainRun('daily').catch(() => {}); }, 90e3);
     }
     return changed;
   })().finally(() => { dailyCheckRunning = null; });
   return dailyCheckRunning;
+}
+const ARRIVAL_REFRESH_MAX_MB = 8, ARRIVAL_REFRESH_RSS_MB = 360;
+/** 23 Dec — may a cached query be read again right when its tab gets new data? Only a small read, and only while memory is low. */
+function arrivalRefreshOk(url) {
+  if (SITE_COPY) return true;   // the Mac copy has the memory
+  try { if (gvizUrlIsHeavy(url) || gvizUrlCostMB(url) > ARRIVAL_REFRESH_MAX_MB) return false; } catch { return false; }
+  return rssMB() < ARRIVAL_REFRESH_RSS_MB;
 }
 /** Cache entry abhi bhi theek hai? Daily tab: jab tak sheet ka version same (max 26 h); remaining: settings wala cacheMs. */
 function cacheFresh(url, hit) {
@@ -10761,6 +10947,23 @@ function eirRawRead(day, cfg) {
     return ent;
   } catch { return null; }
 }
+const gunzipAsync = (buf) => new Promise((ok, bad) => zlib.gunzip(buf, (e, b) => (e ? bad(e) : ok(b))));
+/** Same as eirRawRead, but the day file is read and unzipped without holding the server. */
+async function eirRawReadAsync(day, cfg) {
+  const m = EIR_RAW_MEM.get(day);
+  if (m && eirRawValid(day, m, cfg)) return m;
+  const mt = EIR_RAW_META.get(day);
+  if (mt && !eirRawValid(day, mt, cfg)) return null;
+  try {
+    const f = path.join(EIR_RAW_DIR, `${day}.json.gz`);
+    if (!existsSync(f)) return null;
+    const ent = JSON.parse((await gunzipAsync(await fs.readFile(f))).toString('utf8'));
+    EIR_RAW_META.set(day, { colSig: ent.colSig, sig: ent.sig, at: ent.at });
+    if (!eirRawValid(day, ent, cfg)) return null;
+    EIR_RAW_MEM.set(day, ent); if (EIR_RAW_MEM.size > EIR_RAW_MEM_MAX) EIR_RAW_MEM.delete(EIR_RAW_MEM.keys().next().value);
+    return ent;
+  } catch { return null; }
+}
 /** 🖥️ Mac copy: the saved issuance days of the last 4 months, one after another, so the first profile does not wait for them. */
 async function eirDaysToMemory() {
   const cfg = eirRawCfg(); let d = istTodayKey(), n = 0;
@@ -10824,8 +11027,10 @@ async function eirRawRows(from, to, opts = {}) {
   for (let d = from; d <= to; d = addDayKey(d, 1)) {
     // 20 Dec — after a start every day file is unzipped once here to learn its version: give the server back between days
     if (opts.noCollect) { const cold = !EIR_RAW_META.has(d); if (eirRawHas(d, cfg)) out.set(d, null); else missing.push(d); if (cold) await new Promise((r) => setImmediate(r)); continue; }
-    if (++nRead % 4 === 0) await new Promise((r) => setImmediate(r));   // v3.125.668 — let other requests run (the loop used to block the server for 10-40 s)
-    const ent = eirRawRead(d, cfg); if (ent) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); else missing.push(d);
+    // 21 Dec — each day file is now read and unzipped off the main thread, and the server is given back after every day
+    //    (4 days in one go froze it ~1.9 s at a time while /api/eir-raw answered, 06:39–06:46 UTC).
+    nRead++; await new Promise((r) => setImmediate(r));
+    const ent = await eirRawReadAsync(d, cfg); if (ent) out.set(d, opts.filter ? opts.filter(ent.rows) : ent.rows); else missing.push(d);
   }
   if (opts.cacheOnly) {   // v3.125.527 — sirf saved din (network nahi): turant jawab, missing din background me
     const rows = []; for (let d = to; d >= from; d = addDayKey(d, -1)) { const r = out.get(d); if (r) for (let i = 0; i < r.length; i++) rows.push(r[i]); }
@@ -10901,9 +11106,13 @@ async function eirRawSnapLoadInner() {
   return n;
 }
 /** Subah / naya EIR data aane par: this month + pichhle months ke days ago se cache me (dheere, 2 ek saath). */
+const EIR_PREWARM_AFTER_SEC = 600;
 function eirRawPrewarm(reason) {
   if (eirRawPrewarming) return eirRawPrewarming;
   if (rssMB() > 330) { setTimeout(() => eirRawPrewarm(reason + ' (retry)'), 5 * 60e3).unref?.(); return null; }   // memory is high: wait
+  // 🧯 23 Dec — right after a deploy the prewarm read missing EIR days from Google on top of the boot work (heap 75 → 189 MB,
+  //    the server froze up to 7.3 s, pages waited 35–45 s). On Render it now waits until the server has been up 10 minutes.
+  if (!SITE_COPY && process.uptime() < EIR_PREWARM_AFTER_SEC) { const t = setTimeout(() => eirRawPrewarm(reason), (EIR_PREWARM_AFTER_SEC - process.uptime() + 5) * 1000); t.unref?.(); return null; }
   const today = istTodayKey(), to = addDayKey(today, -1);
   const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
   eirRawPrewarming = eirRawRows(from, to, { parallel: 1, noCollect: true, spanDays: 4 })   // v3.125.798 — smaller spans = lower memory peak
@@ -11424,7 +11633,11 @@ async function handleGviz(req, res, params) {
     const loc = await liveTabAnswer(url, false).catch(() => null);
     if (loc) { perfNote(params, 'HIT', Date.now() - started); return sendMaybeCompressed(req, res, 200, 'text/plain; charset=utf-8', loc.body, { 'Cache-Control': 'no-store', 'X-Cache': 'MEMORY' }); }
   }
-  const hit = cache.get(url);
+  let hit = cache.get(url);
+  if (!hit && !fresh) {
+    const wait = gvizSnapPending();
+    if (wait) { let t; await Promise.race([wait, new Promise((r) => { t = setTimeout(r, 15000); })]); clearTimeout(t); hit = cache.get(url); }
+  }
   markHot(url);
   if (SITE_COPY && hit && fresh && Date.now() - hit.at < 15 * 60e3) { void refreshCache(url); perfNote(params, 'STALE', 0); return sendCached(req, res, hit, 'STALE'); }   // Mac copy: other tabs at once, the new answer comes in behind
   if (hit && !fresh) {
@@ -12062,7 +12275,12 @@ async function handleApi(req, res, url) {
   if (p === '/api/gv-agent-commission' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     try {
-      return sendJson(res, 200, await gvAgentCommission(url.searchParams.get('fresh') === '1' && user.role === 'admin'));
+      // 20 Dec — right after a start the first build can take over 45 s (the 504 guard then sent a 503 4–6 times per start).
+      //    Answer within 20 s: still building → 503 "loading" (the app retries by itself) while the build goes on.
+      const job = gvAgentCommission(url.searchParams.get('fresh') === '1' && user.role === 'admin');
+      const out = await raceSlowStart(job);
+      if (out === SLOW_START) return sendJson(res, 503, { ok: false, pending: true, error: 'GV commission list is still loading — retrying', retryAfterMs: 15000 }, { 'Retry-After': '15', 'Cache-Control': 'no-store' });
+      return sendJson(res, 200, out);
     } catch (err) {
       return sendJson(res, 200, { ok: false, error: String((err && err.message) || err).slice(0, 200) });
     }
@@ -12858,7 +13076,9 @@ async function handleApi(req, res, url) {
   if (p === '/api/agent-aliases' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
     const fresh = url.searchParams.get('fresh') === '1';
-    let rows; try { rows = await loadRegistryFull(fresh); } catch (err) { throw new HttpError(502, `Sheet4 did not load: ${String((err && err.message) || err).slice(0, 200)}`); }
+    let rows; try { rows = await raceSlowStart(loadRegistryFull(fresh)); } catch (err) { throw new HttpError(502, `Sheet4 did not load: ${String((err && err.message) || err).slice(0, 200)}`); }
+    // 20 Dec — first read after a start over 20 s: 503 "loading" (the app retries by itself) instead of the 504 guard at 45 s
+    if (rows === SLOW_START) return sendJson(res, 503, { ok: false, pending: true, error: 'Agent master (Sheet4) is still loading — retrying', retryAfterMs: 15000 }, { 'Retry-After': '15', 'Cache-Control': 'no-store' });
     const list = rows.filter((r) => r.assistId || r.id || r.newId).map((r) => ({ a: r.newId, b: r.id, m: r.assistId, n: r.name, tid: r.tlId, tn: r.tlName, mo: r.mobile || '' }));
     return sendJson(res, 200, { ok: true, at: new Date(regFullState.at || Date.now()).toISOString(), total: rows.length, assistants: rows.filter((r) => r.assistId).length, rows: list }, { 'Cache-Control': 'private, max-age=120' });
   }
@@ -20931,6 +21151,7 @@ function gvcSheetId(cfg, settings) {
   if (/^[A-Za-z0-9_-]{20,}$/.test(link)) return link;
   return String((settings && settings.gvSheetId) || '').replace(/[^A-Za-z0-9_-]/g, '');
 }
+const gvcBuildMemo = { key: '', hash: '', result: null, next: null };
 async function buildGvAgentCommission(cfg, id) {
   const wanted = [cfg.agentCol, cfg.tlCol, cfg.tlFallbackCol, cfg.productCol, cfg.commissionCol, cfg.dateCol, cfg.agentNameCol, cfg.tlNameCol, cfg.classCol, cfg.classFallbackCol].filter(Boolean);
   const cols = [...new Set(wanted)];
@@ -20946,13 +21167,19 @@ async function buildGvAgentCommission(cfg, id) {
   for (let i = 0; i < tries.length; i++) {
     try {
       const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id, sheet: cfg.tab, tq: tries[i] })), { maxAgeMs: 5 * 60e3 });
-      const t = parseGvizServer(out.body);
-      if ((t.rows || []).length || i === tries.length - 1) { table = t; usedLast = i === tries.length - 1; break; }
+      // 21 Dec — the same answer as last time → the same list; nothing to unpack again
+      const hash = crypto.createHash('sha1').update(String(out.body || '')).digest('base64');
+      const memoKey = `${id}|${tries[i]}|${JSON.stringify(cfg)}`;
+      if (gvcBuildMemo.key === memoKey && gvcBuildMemo.hash === hash && gvcBuildMemo.result) return gvcBuildMemo.result;
+      const t = await parseGvizServerSliced(String(out.body || ''));
+      if ((t.rows || []).length || i === tries.length - 1) { table = t; usedLast = i === tries.length - 1; gvcBuildMemo.next = { key: memoKey, hash }; break; }
     } catch (err) { if (i === tries.length - 1) throw err; }
   }
   const agents = {};
   const normId = (v) => String(v || '').trim().toUpperCase();
+  let nRow = 0;
   for (const row of (table && table.rows) || []) {
+    if (++nRow % 5000 === 0) await new Promise((r) => setImmediate(r));
     if (usedLast && String(serverCell(row, ix(cfg.productCol))).replace(/\.0+$/, '').trim() !== pid) continue;
     const agent = normId(serverCell(row, ix(cfg.agentCol)));
     if (!agent || agent === 'UNIQUE_ID') continue;
@@ -20977,10 +21204,12 @@ async function buildGvAgentCommission(cfg, id) {
   Object.values(tls).forEach((t) => { if (!Number.isFinite(t.min)) t.min = 0; });
   const slim = {};
   Object.entries(agents).forEach(([k, v]) => { slim[k] = { a: v.a, d: v.d, n: v.n, tid: v.tl, tn: v.tn, c: v.c }; });
-  return {
+  const result = {
     ok: true, enabled: true, productId: pid, label: cfg.label, suffix: cfg.suffix, currency: cfg.currency,
     updatedAt: new Date().toISOString(), count: Object.keys(slim).length, agents: slim, tls
   };
+  if (gvcBuildMemo.next) { Object.assign(gvcBuildMemo, gvcBuildMemo.next, { result, next: null }); }
+  return result;
 }
 async function gvAgentCommission(force) {
   const settings = db.settings || {};
@@ -23642,6 +23871,7 @@ async function start() {
       db.settings.bootRuns = runs.runs;
       db.settings.bootTimes = recent.slice(-6); persist('settings').catch(() => {});
     } catch { /* optional */ }
+    gvizSnapExpected = true;
     bootQ(3e3, 'gvizSnapLoad', () => gvizSnapLoad().catch(() => {}));
     setInterval(() => { bgQ('gvizSnapSave', () => gvizSnapSave().catch(() => {})); }, 30 * 60e3).unref();
     setTimeout(() => { gvizSnapSave().catch(() => {}); }, 6 * 60e3).unref?.();
@@ -23649,7 +23879,10 @@ async function start() {
     // 🖥️ the copy is off at night: what the live site rebuilds at 1–3 am is rebuilt here once a day, behind the open pages
     if (SITE_COPY) { let day = ''; const daily = () => { if (day === istTodayKey()) return; day = istTodayKey(); bgQ('copyDaily', async () => { await ledgerAggregate(true).catch(() => {}); await ledgerPackNightly().catch(() => {}); }); }; setTimeout(daily, 3 * 60e3).unref?.(); setInterval(daily, 30 * 60e3).unref?.(); }
     setTimeout(() => { cacheSaveDisk().catch(() => {}); }, 3 * 60e3).unref?.();
-    bootQ(30e3, 'hotWarm', () => hotWarm('boot').catch(() => {}));
+    // 🧯 25 Dec — the boot warm-up re-read the saved queries from Google 30 s after a start, right in the rush of pages reloading
+    //    after a deploy (39 × 503 at 10:41–10:45 AM IST). On Render it now starts after the 5-minute boot window; the saved answers
+    //    restored from the Sheet snapshot already serve the pages until then.
+    bootQ(SITE_COPY ? 30e3 : HOT_WARM_BOOT_MS, 'hotWarm', () => hotWarm('boot').catch(() => {}));
     // Server-owned nightly sync, including one catch-up after sleep/restart. No admin tab required.
     // 🧯 v3.125.860 — boot only LOADS the saved agent snapshot. The heavy sync (~150 MB) used to start right here and every minute outside
     // the memory queue; on 13 Dec 07:01–07:09 IST it ran on top of the boot warm-up after each restart → 3 more restarts (2 OOM kills).
@@ -23658,6 +23891,12 @@ async function start() {
       try {
         if (tagSyncShouldQueue({ running: tagSync.running, snapshotAt: tagAgentsSnap && tagAgentsSnap.at, attemptedWindow: tagSync.attemptedWindow, retryAt: tagSync.retryAt, uptimeSec: process.uptime(), safeMode: bootSafeMode(), rssMB: rssMB(), maxRssMB: TAG_SYNC_MAX_RSS_MB })) bgQ('tagAgentsNightly', () => tagAgentsNightly());
         // v3.125.905 — say once a night when memory keeps the sync from starting (it used to skip silently for days).
+        // 21 Dec — the server now idles at ~340–410 MB, so the sync never found memory under its start line (3 nights in a row).
+        //    When it is due, make room once in a while (gviz cache halved, page caches, then the sheet copies, which come back
+        //    from their saved copy) and start it if memory is then under the line.
+        else if (!tagSync.running && !tagSyncRoom.busy && process.uptime() > 600 && !bootSafeMode() && rssMB() > TAG_SYNC_MAX_RSS_MB && rssMB() <= TAG_SYNC_ROOM_FROM_MB && Date.now() >= (tagSync.retryAt || 0) && nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow) && tagSyncRoomDue()) {
+          tagSyncMakeRoom().then((ok) => { if (ok) bgQ('tagAgentsNightly', () => tagAgentsNightly()); }).catch(() => {});
+        }
         else if (!tagSync.running && process.uptime() > 600 && rssMB() > TAG_SYNC_MAX_RSS_MB && nightlyDue(tagAgentsSnap && tagAgentsSnap.at, tagSync.attemptedWindow) && tagSync.memWarnWindow !== nightlyWindow()) {
           tagSync.memWarnWindow = nightlyWindow();
           tagSync.error = `Server memory is high (${rssMB()} MB) — nightly sync waiting; an admin opening Tag Request or pressing Sync now rebuilds it`;
@@ -23734,10 +23973,14 @@ async function start() {
       let last = Date.now();
       setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
     }
-    setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
+    // 🧯 23 Dec — 4:18 PM IST memory-guard restart (rss 530 MB, buffers 162 MB): the GV stock API's boot load (105k rows, 78 s)
+    //    started at 8 min, right when the EIR / StockDataa copies were being restored and two full-tab Google reads ran. The boot
+    //    load now waits for gvApiStartOk(): 15 min after a start on Render, never while a copy job runs, memory low. The 1-min
+    //    tick below uses the same check, so it simply starts a little later.
+    { const tryBoot = (n) => { if (gvApiStartOk(320)) { gvTagApi.refresh('boot').catch(() => {}); return; } if (n < 30) { const t = setTimeout(() => tryBoot(n + 1), 60e3); t.unref?.(); } }; const t0 = setTimeout(() => tryBoot(0), SITE_COPY ? 10e3 : GV_API_BOOT_AFTER_SEC * 1000); t0.unref?.(); }   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)
     setInterval(() => { bgQ('ffMirror', () => ffMirrorTick('check').catch(() => {}), { canRun: ffMirrorQueueGate }); }, 5 * 60e3).unref();
-    setInterval(() => { try { if ((process.uptime() < 480 && !SITE_COPY) || rssMB() > 340 || heapMB() > GV_API_HEAP_MAX_MB) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
+    setInterval(() => { try { if (!gvApiStartOk(340)) return; if (!gvTagApi.due || gvTagApi.due()) bgQ('gvTagApi', () => { const j = bgWrap('gvTagApi.tick', () => gvTagApi.tick())(); return j ? j.catch(() => {}) : null; }); } catch { /* next minute */ } }, 60e3).unref();   // gap = Settings → GV stock API
     // 🏷️ v3.125.374 — roz raat ~3 baje (IST) issued-barcode register update; pehli baar boot ke 5 min baad (snapshot lene ke liye).
     bootQ(25e3, 'ibSnap', () => { if (!issuedStore.meta().lastRun) return ibSnapLoad().catch(() => {}); });   // 💾 deploy ke baad register sheet se wapas
     bootQ(5 * 60e3, 'issuedBarcodes', () => { if (!issuedStore.meta().lastRun) return issuedBarcodesRun('first-boot').catch(() => {}); });
@@ -23842,6 +24085,7 @@ try {
   eirAutoDetect = bgWrap('eirAutoDetect', eirAutoDetect);
   checkDailyVersions = bgWrap('checkDailyVersions', checkDailyVersions);
   entityWatchTick = bgWrap('entityWatchTick', entityWatchTick);
+  tagBackupSave = bgWrap('tagBackupSave', tagBackupSave);   // 21 Dec — shows in the memory / freeze logs (it did not before)
   tagBackupGuard = bgWrap('tagBackupGuard', tagBackupGuard);
   cacheSaveDisk = bgWrap('cacheSaveDisk', cacheSaveDisk);
   gvizSnapSave = bgWrap('gvizSnapSave', gvizSnapSave);
