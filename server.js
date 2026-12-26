@@ -122,8 +122,11 @@ function gvizLimit() {
   // 20–30 s EIR answers arrived during the EIR copy and memory went 451 → 494 MB in 10 s → clean restart, copy lost.
   // 17 Dec — and one at a time while a copy is being built above its start line (gviz-gate.js gvizCopyLimitFor)
   const rss = process.memoryUsage().rss / 1048576;
-  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380), SITE_COPY ? Infinity : gvizBootLimitFor(process.uptime()));
+  return Math.min(gvizLimitFor(rss, ffCopyBuildingNow ? Math.min(2, GVIZ_CONCURRENCY) : GVIZ_CONCURRENCY), gvizCopyLimitFor(rss, ffCopyBuildingNow, ffCopyBuildingNow ? FF_MIRROR_START_RSS_MB : 380), SITE_COPY ? Infinity : gvizBootLimitFor(process.uptime()), (!SITE_COPY && globalThis.__gvizFullActive) ? GVIZ_WITH_FULL_TAB : Infinity);
 }
+// 26 Dec — 11:15 AM IST restart (rss 480 MB): one whole-tab REPORT read ran next to four big group-by reads (EIR, Tag Assignment,
+// StockDataa). While a whole-tab read is running, at most 2 Google reads run in all (the whole-tab one included).
+const GVIZ_WITH_FULL_TAB = 2;
 let ffCopyBuildingNow = false;   // set by ffMirrorTick while a copy reads the sheet
 function gvizPump() { while (gvizGate.queue.length && gvizGate.active < gvizLimit()) { gvizGate.active++; gvizGate.queue.shift()(); } }
 setInterval(gvizPump, 1500).unref();
@@ -2513,10 +2516,10 @@ function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParam
 const gvizFull = { active: 0, queue: [] };
 function gvizUrlIsFullTab(url) { try { return gvizIsFullTab(new URL(url).searchParams.get('tq')); } catch { return false; } }
 async function gvizFullAcquire() {
-  if (gvizFull.active < GVIZ_FULL_TAB_LIMIT) { gvizFull.active++; return; }
+  if (gvizFull.active < GVIZ_FULL_TAB_LIMIT) { gvizFull.active++; globalThis.__gvizFullActive = gvizFull.active; return; }
   await new Promise((resolve) => gvizFull.queue.push(resolve));
 }
-function gvizFullRelease() { const next = gvizFull.queue.shift(); if (next) next(); else gvizFull.active = Math.max(0, gvizFull.active - 1); }
+function gvizFullRelease() { const next = gvizFull.queue.shift(); if (next) next(); else gvizFull.active = Math.max(0, gvizFull.active - 1); globalThis.__gvizFullActive = gvizFull.active; }
 // 🧮 17 Dec — every Google read also waits for room in the memory budget (gviz-gate.js gvizBudgetFits): reads are priced by
 // rows × columns and start only while what is already running plus this read fits under the room left below 430 MB.
 // Strict order (small interactive lookups go to the front), so a big read is never passed over for ever.

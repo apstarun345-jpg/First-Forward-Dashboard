@@ -73,3 +73,18 @@ test('25 Dec: the boot warm-up starts after the 5-minute boot window on Render',
   assert.match(s, /const HOT_WARM_BOOT_MS = \(GVIZ_BOOT_WINDOW_SEC \+ 30\) \* 1000;/);
   assert.match(s, /bootQ\(SITE_COPY \? 30e3 : HOT_WARM_BOOT_MS, 'hotWarm'/);
 });
+
+test('26 Dec: while a whole-tab read runs, at most 2 Google reads in all (Render)', () => {
+  assert.match(s, /const GVIZ_WITH_FULL_TAB = 2;/);
+  assert.match(s, /\(!SITE_COPY && globalThis\.__gvizFullActive\) \? GVIZ_WITH_FULL_TAB : Infinity\);/);
+  const g = s.slice(s.indexOf('async function gvizFullAcquire()'), s.indexOf('async function gvizFullAcquire()') + 500);
+  assert.match(g, /globalThis\.__gvizFullActive = gvizFull\.active; return; \}/);
+  assert.match(g, /function gvizFullRelease\(\) \{[^\n]*globalThis\.__gvizFullActive = gvizFull\.active; \}/);
+});
+
+test('26 Dec: Agent / TL Summary does not crash when its page area is already gone', () => {
+  const a = readFileSync(new URL('../agentSummary.js', import.meta.url), 'utf8');
+  const r = a.slice(a.indexOf('async function render(root, params) {'), a.indexOf('async function render(root, params) {') + 400);
+  assert.match(r, /if \(!root\) return;/);
+  assert.match(a, /function showWaiting\(host, text, onRetry\) \{\n\s*if \(!host\) return \(\) => \{\};/);
+});
