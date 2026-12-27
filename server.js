@@ -1244,7 +1244,7 @@ async function macLinkAsk() {
 // 🕘 v3.125.1037 — WORKING PATTERN per agent (work-pattern.js): last 90 days, First Forward from EIR, GV from GV Master (ID 5845036 in EIR is GV).
 //    Built once a day in small slices, one after another, and saved, so every profile answers from memory.
 const WORK_PATTERN_TAB = 'CACHE_WORKPATTERN', WORK_PATTERN_DAYS = 90, WORK_PATTERN_FILE = path.join(DATA_DIR, 'work-pattern.json.gz');
-const workPattern = { at: 0, data: null, err: '', building: null, savedAt: 0, loadedAt: 0, triedAt: 0 };
+const workPattern = { at: 0, data: null, err: '', building: null, loading: null, savedAt: 0, loadedAt: 0, triedAt: 0 };
 async function workPatternBuild() {
   if (workPattern.building) return workPattern.building;
   workPattern.triedAt = Date.now();
@@ -1287,10 +1287,22 @@ async function workPatternBuild() {
   })();
   return workPattern.building;
 }
-async function workPatternLoad() {
+// 🛡️ Dec 27 — one load at a time: on a fresh start every open profile asked for the saved pattern at once, and each
+//    request read and unpacked its own copy (6:14 AM IST restart at 507 MB with two loads and a big read running).
+//    Now they all share one load, the file is unpacked off the main thread, and on Render a request skips the load
+//    while memory is high (the page shows "pending" and asks again).
+const WORK_PATTERN_LOAD_MAX_RSS = 400;
+function workPatternLoad(opts) {
+  if (workPattern.data) return Promise.resolve(true);
+  if (workPattern.loading) return workPattern.loading;
+  if (opts && opts.request && !SITE_COPY && rssMB() > WORK_PATTERN_LOAD_MAX_RSS) return Promise.resolve(false);
+  workPattern.loading = workPatternLoadOnce().finally(() => { workPattern.loading = null; });
+  return workPattern.loading;
+}
+async function workPatternLoadOnce() {
   if (workPattern.data) return true;
   let r = null;
-  try { const j = JSON.parse(zlib.gunzipSync(await fs.readFile(WORK_PATTERN_FILE)).toString('utf8')); if (j && j.obj && j.obj.v === PATTERN_V) r = { head: { at: j.at }, obj: j.obj }; } catch { /* first start here, or a new disk */ }
+  try { const j = JSON.parse((await gunzipAsync(await fs.readFile(WORK_PATTERN_FILE))).toString('utf8')); if (j && j.obj && j.obj.v === PATTERN_V) r = { head: { at: j.at }, obj: j.obj }; } catch { /* first start here, or a new disk */ }
   if (!r) r = await durLoad(WORK_PATTERN_TAB, 'workpattern');
   if (!r || !r.obj || !Array.isArray(r.obj.rows) || r.obj.v !== PATTERN_V) return false;
   if (!workPattern.data) { workPattern.data = r.obj; workPattern.at = Number(r.head && r.head.at) || Date.now(); workPattern.loadedAt = workPattern.at; }
@@ -12674,7 +12686,7 @@ async function handleApi(req, res, url) {
     const perms = user.role === 'admin' ? null : new Set(user.permissions || []), ch = url.searchParams.get('ch') === 'gv' ? 'gv' : 'ff';
     if (perms && !perms.has('masterSearch') && !perms.has(ch === 'gv' ? 'sheet:GV Master' : 'sheet:EIR')) throw new HttpError(403, 'Master Search access is required');
     const q = { ch, id: String(url.searchParams.get('id') || '').slice(0, 60), name: String(url.searchParams.get('name') || '').slice(0, 120), tl: url.searchParams.get('tl') === '1' };
-    if (!workPattern.data) await Promise.race([workPatternLoad().catch(() => false), new Promise((r) => setTimeout(r, 8000))]);
+    if (!workPattern.data) await Promise.race([workPatternLoad({ request: true }).catch(() => false), new Promise((r) => setTimeout(r, 8000))]);
     if (!workPattern.data) {
       if (SITE_COPY && !workPattern.building && Date.now() - workPattern.triedAt > 5 * 60e3) bgQ('workPattern', () => workPatternBuild().catch(() => {}));
       return sendJson(res, 200, { ok: true, pending: true }, { 'Cache-Control': 'no-store' });

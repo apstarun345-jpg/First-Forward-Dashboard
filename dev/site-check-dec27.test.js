@@ -1,0 +1,46 @@
+// Dec 27 site check: the 6:14 AM IST restart came while several opened profiles each loaded the saved working pattern.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+const start = src.indexOf('const WORK_PATTERN_LOAD_MAX_RSS');
+const end = src.indexOf('const sheetFreshBg');
+const body = src.slice(start, end);
+
+function make({ rss = 300, siteCopy = false } = {}) {
+  const calls = { read: 0, dur: 0 };
+  const workPattern = { at: 0, data: null, loading: null };
+  const fn = new Function('workPattern', 'rssMB', 'SITE_COPY', 'fs', 'gunzipAsync', 'durLoad', 'WORK_PATTERN_FILE', 'PATTERN_V', 'WORK_PATTERN_TAB',
+    `${body}; return workPatternLoad;`);
+  const load = fn(workPattern, () => rss, siteCopy,
+    { readFile: async () => { calls.read++; await new Promise((r) => setTimeout(r, 20)); throw new Error('no file'); } },
+    async (b) => b,
+    async () => { calls.dur++; await new Promise((r) => setTimeout(r, 20)); return { head: { at: 5 }, obj: { v: 1, rows: [] } }; },
+    '/x', 1, 'T');
+  return { load, calls, workPattern };
+}
+
+test('working pattern: many requests at once share one load', async () => {
+  const { load, calls, workPattern } = make();
+  const all = await Promise.all([load({ request: true }), load({ request: true }), load(), load({ request: true })]);
+  assert.deepEqual(all, [true, true, true, true]);
+  assert.equal(calls.read, 1);
+  assert.equal(calls.dur, 1);
+  assert.ok(workPattern.data);
+  assert.equal(workPattern.loading, null);
+});
+
+test('working pattern: on Render a request skips the load while memory is high, the boot load still runs', async () => {
+  const hi = make({ rss: 450 });
+  assert.equal(await hi.load({ request: true }), false);
+  assert.equal(hi.calls.dur, 0);
+  assert.equal(await hi.load(), true);
+  const copy = make({ rss: 450, siteCopy: true });
+  assert.equal(await copy.load({ request: true }), true);
+});
+
+test('working pattern: the saved file is unpacked off the main thread', () => {
+  assert.ok(!/gunzipSync\(await fs\.readFile\(WORK_PATTERN_FILE/.test(src));
+  assert.match(src, /workPatternLoad\(\{ request: true \}\)/);
+});
