@@ -400,7 +400,7 @@ window.FF = window.FF || {};
   }
   function plan(rows, o) {
     const out = { out: [], high: [], medium: [] };
-    (rows || []).forEach((r) => { const s = status(r, o); if (out[s.kind]) out[s.kind].push(s); });
+    (rows || []).forEach((r) => { const s = status(r, o); if (out[s.kind] && !(s.kind === 'medium' && s.send < 5)) out[s.kind].push(s); });   // nobody packs a parcel for three tags
     out.out.sort((a, b) => b.cur - a.cur || b.rate - a.rate);
     const soon = (a, b) => a.cover - b.cover || b.rate - a.rate; out.high.sort(soon); out.medium.sort(soon);
     return out;
