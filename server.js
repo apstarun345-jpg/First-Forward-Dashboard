@@ -11,7 +11,7 @@ import http from 'node:http';
 import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { createPattern, patternOf, PATTERN_V } from './work-pattern.js';
+import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -12424,6 +12424,7 @@ async function handleApi(req, res, url) {
       if (SITE_COPY && !workPattern.building && Date.now() - workPattern.triedAt > 5 * 60e3) bgQ('workPattern', () => workPatternBuild().catch(() => {}));
       return sendJson(res, 200, { ok: true, pending: true }, { 'Cache-Control': 'no-store' });
     }
+    if (url.searchParams.get('team') === '1') return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, to: workPattern.data.to, team: teamOf(workPattern.data, q) }), { 'Cache-Control': 'private, no-store' });
     return sendJson(res, 200, { ok: true, at: new Date(workPattern.at).toISOString(), pattern: patternOf(workPattern.data, q) }, { 'Cache-Control': 'private, no-store' });
   }
   if (p === '/api/data/force-save' && method === 'POST') {
