@@ -13,7 +13,7 @@ import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
-import { createBrain, cleanAsk, mindWrite, BRAIN_PATH } from './jarvis-brain.js';
+import { createBrain, removeBrain, cleanAsk, mindWrite, BRAIN_PATH } from './jarvis-brain.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -1222,7 +1222,9 @@ async function issueTimeLoad() {
 const robotVoice = SITE_COPY && process.env.ROBOT_VOICE !== 'off' ? createRobotVoice({ dir: path.join(DATA_DIR, 'robot-voice'), engineFile: path.join(__dirname, 'robot-voice-engine.js'), dataDir: path.join(__dirname, 'voice-data'), log: (m) => console.log('🗣️', m) }) : null;
 const robotVoiceFar = SITE_COPY ? null : createVoiceFar({ sign: (time, body) => signCopy(process.env.APPS_SCRIPT_SECRET, time, body) });
 // 🧠 v3.125.1043 — JARVIS's AI brain on the Mac copy (jarvis-brain.js); the live site asks the Mac over the same signed link.
-const jarvisBrain = SITE_COPY && process.env.JARVIS_BRAIN !== 'off' ? createBrain({ dir: path.join(DATA_DIR, 'jarvis-brain'), log: (m) => console.log('🧠', m) }) : null;
+// v3.125.1044: only when switched on by hand (JARVIS_BRAIN=on) — it took too much memory on the Mac. Otherwise what an earlier version downloaded is stopped and removed.
+const jarvisBrain = SITE_COPY && process.env.JARVIS_BRAIN === 'on' ? createBrain({ dir: path.join(DATA_DIR, 'jarvis-brain'), log: (m) => console.log('🧠', m) }) : null;
+if (SITE_COPY && !jarvisBrain) setTimeout(() => { void removeBrain(path.join(DATA_DIR, 'jarvis-brain'), (m) => console.log('🧠', m)); }, 3e3).unref?.();
 let jarvisBrainFar = { at: 0, state: '' };
 const jarvisBrainStatus = () => (jarvisBrain ? jarvisBrain.status() : { state: SITE_COPY ? 'off' : !robotVoiceFar.linkUp() ? 'mac-off' : jarvisBrainFar.state || 'off' });
 const macLink = { url: '', file: path.join(DATA_DIR, 'robot-voice', 'mac-link.txt') };

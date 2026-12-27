@@ -5,7 +5,8 @@ import http from 'node:http';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createBrain, cleanReply, cleanAsk, promptOf, mindWrite, mindKey, ENGINE, MODELS } from '../jarvis-brain.js';
+import { spawn } from 'node:child_process';
+import { createBrain, cleanReply, cleanAsk, promptOf, mindWrite, mindKey, removeBrain, ENGINE, MODELS } from '../jarvis-brain.js';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('answers of the model are taken only in the agreed form', () => {
@@ -28,4 +29,11 @@ test('memory: only known kinds, small values, the oldest go first', () => {
 });
 test('the site: private files, kept the same on both sites, the user confirms a request', () => {
   const s = read('server.js'); assert.ok(s.match(/BLOCKED_FILES = new Set\(\[[^\]]*/)[0].includes("'jarvis-brain.js'")); assert.match(read('live-sync.js'), /'jarvisMind'/); assert.match(read('jarvisTalk.js'), /strict: true, req:/); assert.doesNotMatch(read('jarvisExamples.js'), /[\u0900-\u097f]/);
+});
+test('v3.125.1044: off unless switched on; a left-over engine is stopped and its folder removed, other programs stay', async () => {
+  const s = read('server.js'); assert.match(s, /JARVIS_BRAIN === 'on' \? createBrain/); assert.match(s, /SITE_COPY && !jarvisBrain\) setTimeout\(\(\) => \{ void removeBrain/);
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'with space ')), dir = path.join(top, 'jarvis-brain'), own = path.join(top, 'ollama');
+  fs.mkdirSync(path.join(dir, 'ollama'), { recursive: true }); fs.copyFileSync('/bin/sleep', path.join(dir, 'ollama', 'ollama')); fs.copyFileSync('/bin/sleep', own); fs.chmodSync(path.join(dir, 'ollama', 'ollama'), 0o755); fs.chmodSync(own, 0o755);
+  const a = spawn(path.join(dir, 'ollama', 'ollama'), ['60']), b = spawn(own, ['60']); await new Promise((ok) => setTimeout(ok, 300));
+  assert.equal(await removeBrain(top), false); assert.equal(await removeBrain(dir), true); assert.equal(fs.existsSync(dir), false); assert.ok(a.signalCode); assert.equal(b.signalCode, null); b.kill(); assert.equal(await removeBrain(dir), false);
 });
