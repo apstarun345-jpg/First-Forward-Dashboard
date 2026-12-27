@@ -12,6 +12,7 @@ import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanS
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
+import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
 import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
@@ -219,7 +220,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -887,6 +888,13 @@ function tgStore() {
   if (!w.tgPaused584) { w.tgPaused584 = true; w.tg.mode = 'off'; w.tgAuto = { enabled: false, routes: {} }; try { persist('notify').catch(() => {}); } catch { /* optional */ } }   // user ne abhi ke liye Telegram band karwaya — admin khud allow karega
   return w;
 }
+/** v3.125.1046 — TELEGRAM_CHAT_BOT_TOKEN: a bot of its own for the private talk; without it the alert bot is used. */
+const telegramChat = SITE_COPY ? null : createTelegramChat({
+  token: String(process.env.TELEGRAM_CHAT_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim(), base: tgCfg().base,
+  store: () => { const w = tgStore(); if (!w.tgChat || typeof w.tgChat !== 'object') w.tgChat = { owners: [] }; return w.tgChat; }, save: () => { persist('notify').catch(() => {}); },
+  isAdmin: (name) => (db.users || []).some((u) => u && u.username === name && u.role === 'admin'),
+  ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m)
+});
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
   const c = tgCfg();
@@ -4903,7 +4911,7 @@ function botParseRules(text) {
   const vrn = (t.toUpperCase().replace(/\s+/g, '').match(/[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}/) || [])[0] || '';
   const tagId = (t.match(/\b([0-9A-F]{20,24})\b/i) || t.match(/\b(\d{6,8}-\d{3}-\d{5,9})\b/) || [])[1] || '';
   const word = (re) => re.test(l);
-  const stop = new Set('ka ki ke ko kitne kitna kitni issuance issue activation lage lagaye lagi tag tags fastag stock complaint complaints shikayat aaj aj kal is iss id agent ne me mein se tak total batao bata do dikhao kya hai h he month mahine mahina pichhle pichle last din days hafte week report bhejo ab abhi team tl wale wala please plz bhai sir data details detail pending hello hi hii hey namaste kaise ho thanks thank you ok okay good morning night sab all class classes vc vc4 vc20 vc5 commercial car wise date monthly daily overall saare saari sabhi type hisab har roz current this previous sabka sabki trend janna mujhe chahiye dekhna wise'.split(' '));
+  const stop = new Set('profile mobile phone contact details detail dikhado ka ki ke ko kitne kitna kitni issuance issue activation lage lagaye lagi tag tags fastag stock complaint complaints shikayat aaj aj kal is iss id agent ne me mein se tak total batao bata do dikhao kya hai h he month mahine mahina pichhle pichle last din days hafte week report bhejo ab abhi team tl wale wala please plz bhai sir data details detail pending hello hi hii hey namaste kaise ho thanks thank you ok okay good morning night sab all class classes vc vc4 vc20 vc5 commercial car wise date monthly daily overall saare saari sabhi type hisab har roz current this previous sabka sabki trend janna mujhe chahiye dekhna wise'.split(' '));
   const name = l.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w)).join(' ');
   if (tagId || (vrn && word(/vrn|gadi|gaadi|vehicle|tag|status|kaha|kahan/)) || (vrn && !id)) return { intent: 'tag', q: tagId || vrn };
   const ids2 = [...t.matchAll(/\b(APS\d{4,}|\d{5,9})\b/gi)].map((x) => x[1]);
@@ -5452,7 +5460,13 @@ async function botAgent(q) {
   const nq = idNorm(q), lq = q.toLowerCase();
   let hits = rows.filter((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq);
   if (!hits.length && q.length >= 3) hits = rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)).slice(0, 6);
-  if (hits.length > 1) return { ok: true, text: `🔎 ${hits.length} agents match "${q}":\n` + hits.map((r) => `• ${r.name} — ${r.newId || r.id}${r.tlName ? ` · TL ${r.tlName}` : ''}`).join('\n') + '\n\nSend the exact ID.' };
+  // v3.125.1046 — a name that is not in the FF agent list: GV agents (and others with stock), all words of the name in any order
+  if (!hits.length && !/\d{4}/.test(q) && lq.replace(/[^a-z]/g, '').length >= 3) {
+    const W = lq.split(/\s+/).filter(Boolean), found = new Map();
+    try { for (const o of (await botStockAgg()).m.values()) { const n = String(o.name || '').toLowerCase(), k = idNorm(o.id); if (n && k && W.every((w) => n.includes(w))) found.set(k, { id: o.id, newId: '', name: o.name, tlName: o.tl }); } } catch { /* the message below */ }
+    hits = [...found.values()].sort((x, y) => (String(y.name).toLowerCase() === lq) - (String(x.name).toLowerCase() === lq) || String(x.name).length - String(y.name).length).slice(0, 8);
+  }
+  if (hits.length > 1) return { ok: true, text: `🔎 ${hits.length} agents match "${q}":\n` + hits.map((r) => `• ${r.name} — ${r.newId || r.id}${r.tlName ? ` · TL ${r.tlName}` : ''}`).join('\n') + '\n\nSend the exact ID.', ask: { options: hits.map((r) => ({ label: `${r.name} · ${r.newId || r.id}`, add: String(r.newId || r.id) })) } };
   const a = hits[0] || null;
   const ids = a ? [a.newId, a.id].filter(Boolean) : [q];
   const s = db.settings || {}, st = s.stock || {}, stockSheet = s.stockSheet || 'StockDataa';
@@ -13209,6 +13223,22 @@ async function handleApi(req, res, url) {
     const summary = sourceAwareDigestSummary(daily, dateKeyNow().slice(0, 7));
     const issuance = Object.keys(daily).sort().slice(-180).map((date) => { const v = digestDay(daily[date]); return { date, ff: Number(v.ff) || 0, gv: Number(v.gv) || 0 }; });
     return sendJson(res, 200, { points, issuance, cover: watch.cover || null, thresholds: db.settings.thresholds || {}, mtd: { ff: summary.ff, gv: summary.gv, total: summary.total, days: summary.activeDays, activeDays: summary.activeDays, observedDays: summary.observedDays, zeroDays: summary.zeroDays, ffDays: summary.ffDays, gvDays: summary.gvDays } });
+  }
+  // v3.125.1046 — private talk with the Telegram bot (telegram-chat.js); it lives on the live site, which is always on
+  if (p === HOOK_PATH && method === 'POST') {
+    const given = req.headers['x-telegram-bot-api-secret-token'], b = await readBody(req).catch(() => null);
+    if (!telegramChat || !telegramChat.update(b, given)) throw new HttpError(404, 'Not found');
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/telegram/chat') {
+    requireAdmin(user);
+    if (!telegramChat) return sendJson(res, 200, { ok: true, chat: { state: 'elsewhere', owners: [] }, live: tgCfg().base });
+    if (method === 'POST') {
+      const b = await readBody(req);
+      if (b.unlink) { await telegramChat.unlink(String(b.unlink)); logAudit(user, 'telegram_chat_off', { ip: clientIp(req) }); }
+      else { let l; try { l = await telegramChat.link(user.username); } catch (e) { throw new HttpError(409, String((e && e.message) || 'Telegram did not answer').slice(0, 160)); } logAudit(user, 'telegram_chat_link', { ip: clientIp(req) }); return sendJson(res, 200, { ok: true, ...l }, { 'Cache-Control': 'no-store' }); }
+    }
+    return sendJson(res, 200, { ok: true, chat: await telegramChat.status() }, { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/telegram/config' && method === 'GET') {
     requireAdmin(user);
@@ -23804,6 +23834,7 @@ async function start() {
     //    weekly inactive users + 🔴 cover alert / 📉 stock history — boot par aur har 30 min.
     setTimeout(() => runScheduledChecks(), 15000);
     setInterval(() => runScheduledChecks(), 30 * 60e3).unref();
+    if (telegramChat) setTimeout(() => { void telegramChat.start(); }, 60e3).unref?.();
     setInterval(() => { tgScheduleTick(); }, 5 * 60e3).unref();   // ✈️ Telegram report schedule
     // 🎯 v3.125.358 — direct agents + TLs (GV/FF) ke issuance / stock updates (sheet cache ke andar, har 3 min)
     setTimeout(() => entityWatchTick().catch(() => {}), 25000).unref?.();
