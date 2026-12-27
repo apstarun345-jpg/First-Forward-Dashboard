@@ -186,6 +186,7 @@ export function createMenu(d) {
         if (!O.length) return { text: `"${clean(s)}" ka ${ymName(w.ym)} ke payout me kuch nahi mila. Spelling dekh kar phir bhejiye.`, buttons: [[B('⬅️ Wapas', `q:po:${w.ym}`)]] }; wait.delete(chat); if (O.length === 1) return pages.ps([w.ym, O[0][0]]); return { pick: 1, text: `💰 "${clean(s)}" ke ${O.length} mile. Kaunsa?`, buttons: [...O.slice(0, 10).map(([id, name, tl]) => [B(`${tl ? '👥' : '👤'} ${name} · ${id}`.slice(0, 60), `q:ps:${w.ym}:${id}`)]), back] }; }
     }
     if (/\bkitn[aei]\b/i.test(s) && /\b(lage|lag|lagaye|issue|hue|hua|gaye)\b/i.test(s) && !/\d{4}/.test(s)) { const r0 = s.replace(/\b(kitn[aei]|lage|lag|lagaye|issue|hue|hua|gaye|issuance)\b/gi, ' ').replace(FILLER, ' ').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim(), y0 = monthOf(r0, d.today()); if (!r0 || (y0 && !y0.rest)) return pages.is([y0 ? y0.p : 't', 'all']); }
+    const short = quick(s); if (short) return short;
     const T = TOPICS.find(([, re]) => re.test(s)); if (!T && !/^[\w .'-]{3,40}$/.test(s)) return null;
     const rest = s.replace(new RegExp(TOPICS.map(([, re]) => re.source).join('|'), 'gi'), ' ').replace(FILLER, ' ').replace(/[^\p{L}\p{N} .-]/gu, ' ').replace(/\s+/g, ' ').trim(), t = d.today(), ym = monthOf(rest, t);
     if (T && !ym && !rest) return pages[T[0]]([], chat);
@@ -194,6 +195,18 @@ export function createMenu(d) {
     if (/^[A-Z]{2}\s?\d{1,2}\s?[A-Z]{0,3}\s?\d{3,4}$/i.test(s)) return npci(s.replace(/\s/g, ''));
     if (T && !['st', 'is', 'po'].includes(T[0])) return last || !rest.replace(/\d+/g, '').trim() ? pages[T[0]]([], chat) : null; const who = (ym ? ym.rest : rest).replace(/\bvc\s?\d+\+?\b/gi, '').trim(); if (!who || who.split(' ').length > 4 || /\b(uska|iska|unka|inka|uski|iski|kyu|kyun|kaise|kitna|kitne|kaun|kab)\b/i.test(who)) return null;
     const L = await find(who); if (!L.length) return last && T ? { text: `"${clean(who)}" naam ya ID ka koi nahi mila. Spelling dekh kar phir likhiye, ya khojiye.`, buttons: [[B('🔎 Khojo', 'q:ag')], back] } : null; if (T && T[0] === 'po' && L.length === 1 && L[0].src === 'FF') { const M = (await d.payout.months()) || []; if (M.length) return pages.ps([ym && /^\d{4}/.test(ym.ym) ? ym.ym : M[0].ym, L[0].id]); } return L.length === 1 ? person(tag(L[0])) : choose(L, who);
+  }
+  /** v3.125.1048 — "aaj ki gv issuance", "gv stock agent wise", "november vc12 tl wise": channel, class, time and grouping in one line → straight to the answer; null when anything else is left over, for example a name */
+  function quick(s0) {
+    let s = ` ${s0} `, src = 'b', cls = '', grp = ''; const take = (re, fn) => { s = s.replace(re, (...m) => { fn(m); return ' '; }); }, L = '(?<![\\p{L}\\p{N}])', R = '(?![\\p{L}\\p{N}])', w = (x, f = 'giu') => new RegExp(`${L}(?:${x})${R}`, f), seen = new Set();
+    take(w('g\\.?v\\.?(?:\\s*partners?)?|जी\\s*वी|जीवी'), () => seen.add('g')); take(w('f\\.?f\\.?|first\\s*forward|एफ\\s*एफ|फर्स्ट\\s*फॉरवर्ड'), () => seen.add('f')); if (seen.size === 1) src = [...seen][0];
+    take(w('(agent|tl|team\\s*leader|team|din|day|date|class)\\s*[- ]?\\s*(?:wise|vise|waise|vaise|वाइज)'), (m) => { grp = { a: 'a', t: 't', d: 'd', c: 'o' }[m[1][0].toLowerCase()]; });
+    take(w('vc\\s*-?\\s*4\\s*/\\s*(?:vc)?\\s*20'), () => { cls = 'VC4/20'; }); take(new RegExp(`${L}(?:vc|class)\\s*-?\\s*(\\d{1,2})(\\+)?${R}`, 'giu'), (m) => { cls = `VC${Number(m[1])}${m[2] || ''}`; });
+    const T = TOPICS.find(([, re]) => re.test(s)), k = T ? T[0] : seen.size ? 'is' : ''; if (!['is', 'st', 'dp', 'na'].includes(k)) return null;
+    let rest = s.replace(new RegExp(TOPICS.map(([, re]) => re.source).join('|'), 'gi'), ' ').replace(/(?<![\p{L}])(kitn[aei]|laga|lagi|lage|lag|lagaye|hue|hua|hui|gaye|gaya|total|कितना|कितने|कितनी|लगे|टोटल)(?![\p{L}])/giu, ' '); const y = monthOf(rest.replace(/\s+/g, ' ').trim(), d.today()); if (y) rest = y.rest;
+    if (rest.replace(FILLER, ' ').replace(/[^\p{L}\p{N}]/gu, '') || !(seen.size || cls || grp)) return null;
+    if (k === 'st') return pages.st([cls || 'all', grp === 'd' ? 'o' : grp || 'o', src]); if (k === 'dp') return cls ? null : pages.dp(['hm', grp === 't' ? 't' : 'a', src]); if (k === 'na') return cls ? null : pages.na(['7', src]);
+    return pages.is([y ? y.p : T ? 'm0' : 't', cls || 'all', grp || 'o', src]);
   }
   /** "november", "is mahine", "kal" … → { p, ym, rest } or null */
   function monthOf(s, t) {

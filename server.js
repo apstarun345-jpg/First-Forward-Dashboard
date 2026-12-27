@@ -5002,14 +5002,13 @@ async function botGvDay(day) {
   if (BOT_GV_DAYS.size > 100) BOT_GV_DAYS.delete(BOT_GV_DAYS.keys().next().value);
   return rows;
 }
-// garam rakho: boot ke 10 min baad aur har 6 ghante — pichhla + is mahina, taaki bot ka pehla sawaal bhi turant aaye
-setTimeout(function botGvWarm() { if (process.env.GV_API_SECRET) botGvRange(botMonthStart(dateKeyNow(), 1), dateKeyNow()).catch(() => {}); setTimeout(botGvWarm, 6 * 3600e3).unref(); }, 10 * 60e3).unref();
 async function botGvRange(from, to) {   // gvApiReport jaisa: ±1 din, date_added se din, tag se dedupe
   const days = []; for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) days.push(d);
   const out = [], seen = new Set(); let i = 0;
-  const lists = new Array(days.length);
-  const worker = async () => { while (i < days.length) { const k = i++; lists[k] = await botGvDay(days[k]).catch(() => []); } };
+  const lists = new Array(days.length); let failed = 0;
+  const worker = async () => { while (i < days.length) { const k = i++; lists[k] = await botGvDay(days[k]).catch(() => { failed++; return []; }); } };
   await Promise.all([worker(), worker(), worker()]);
+  if (failed) throw new Error(`GV API: ${failed} of ${days.length} days did not load`);
   for (const list of lists) for (const r of list || []) { if (seen.has(r[0])) continue; seen.add(r[0]); if (r[1] >= from && r[1] <= to) out.push(r); }
   return out;
 }
@@ -5101,10 +5100,26 @@ function botData() {
     loadIssue: async (from, to) => {
       const s = db.settings || {}, e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036'), rows = [], errs = [];
       const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
-      await Promise.all([(async () => { if (!process.env.GV_API_SECRET) return; try { for (const r of await botGvRange(from, to)) { const raw = clsOf(r[7]); rows.push(['GV', r[2], '', r[4], r[5], r[3], r[6] === 'VC4' || r[6] === 'VC20' || !/^VC\d+$/.test(raw) || raw === 'VC4' || raw === 'VC20' ? r[6] : raw, r[1], 1]); } } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 60)); } })(),
+      // v3.125.1048 — GV from the GV Master sheet, one grouped answer a month; the ApnaPayment API (one call a day) only when the sheet gives nothing
+      const gv = async () => {
+        const G = ibGvmLetters(), M = (s.gv && s.gv.master) || {}, cch = colLetter(M.cch, 'G'), tlId = colLetter(M.tlId, 'C'), out = [], set = s.gvClassCch;
+        const add = (id, name, tl, tlid, vc, cc, day, n) => { const b = bI(classBucket(cc, vc, set)), raw = clsOf(vc || cc); out.push(['GV', id, '', name, tl, tlid, b === 'VC4' || b === 'VC20' || !/^VC\d+$/.test(raw) || raw === 'VC4' || raw === 'VC20' ? b : raw, day, n]); };
+        let why = '';
+        try { for (let a = from; a <= to; a = botDayAdd(botMonthEnd(a.slice(0, 7)), 1)) { const b = [botMonthEnd(a.slice(0, 7)), to].sort()[0], K = `${G.id}, ${G.name}, ${G.tl}, ${tlId}, ${G.cls}, ${cch}, ${G.date}`;
+          const r = await gvizPageQuick(ibGvmParams(`select ${K}, count(${G.tag}) where ${G.date} >= date '${a}' and ${G.date} <= date '${b}' and ${G.id} is not null group by ${K} limit 100000`), 'GV Master');
+          for (const x of r.rows) { const c = x.c || []; add(idCellText(x, 0), String((c[1] && c[1].v) || ''), String((c[2] && c[2].v) || '').trim(), idCellText(x, 3), idCellText(x, 4), idCellText(x, 5), gvizCellDayKey(c[6]), Number(c[7] && c[7].v) || 0); } } } catch (x) { why = String((x && x.message) || x).slice(0, 80); out.length = 0; }
+        if (!out.length && process.env.GV_API_SECRET) { console.warn(`✈️ bot data: GV Master gave nothing${why ? ` (${why})` : ''}, asking the GV API`); for (const r of await botGvRange(from, to)) add(r[2], r[4], r[5], r[3], r[7], r[6], r[1], 1); }
+        if (!out.length) throw new Error(why || 'no rows');
+        // new rows often have no team leader yet: take it from the agent's other rows, then from the stock sheet
+        const known = new Set(out.filter((r) => r[4]).map((r) => idNorm(r[1])));
+        if (out.some((r) => !known.has(idNorm(r[1])))) try { const T = new Map((await botData().stock({ src: 'GV' })).list.filter((o) => o.tl).map((o) => [idNorm(o.id), o])); for (const r of out) { const o = !r[4] && !known.has(idNorm(r[1])) && T.get(idNorm(r[1])); if (o) { r[4] = o.tl; r[5] = o.tlId; } } } catch { /* the figures are right without it */ }
+        return out;
+      };
+      await Promise.all([(async () => { try { for (const r of await gv()) rows.push(r); } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 60)); } })(),
         (async () => { try { for (let a = from; a <= to; a = botDayAdd(botMonthEnd(a.slice(0, 7)), 1)) { const b = [botMonthEnd(a.slice(0, 7)), to].sort()[0], G = `${L.id}, ${L.leg}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, todate(${L.date})`;   // a month at a time: smaller answers
           const r = await gvizPageQuick(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${G}, count(${L.tag}) where ${L.date} >= date '${a}' and ${L.date} < date '${botDayAdd(b, 1)}' and ${L.id} is not null group by ${G} limit 100000` }), sheet);
           for (const x of r.rows || []) { const id = idCellText(x, 0), c = x.c || []; if (idNorm(id) === master) continue; rows.push(['FF', id, idCellText(x, 1), (c[2] && c[2].v) || '', (c[3] && c[3].v) || '', idCellText(x, 4), idCellText(x, 5), botGvizDay(c[6] && c[6].v), Number(c[7] && c[7].v) || 0]); } } } catch (x) { errs.push('FF: ' + String((x && x.message) || x).slice(0, 60)); } })()]);
+      const sum = (c) => rows.reduce((t, r) => (r[0] === c ? t + r[8] : t), 0); console.log(`✈️ bot data: ${from}..${to} · FF ${sum('FF')} · GV ${sum('GV')} tags${errs.length ? ` · ${errs.join(' · ')}` : ''}`);
       return { rows, errs };
     },
     loadStock: async () => {
