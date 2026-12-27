@@ -38,6 +38,17 @@ export function cleanReply(raw) {
 }
 export const promptOf = (a) => `${a.facts ? `FACTS:\n${a.facts}\n\n` : ''}${a.who ? `The talk is about: ${a.who}\n` : ''}${a.talk.length ? `TALK:\n${a.talk.map((t) => `${t.me ? 'Boss' : 'JARVIS'}: ${t.t}`).join('\n')}\n` : ''}LAST SENTENCE of the boss: ${a.text}`;
 
+/** Stops this folder's engine (also one left over from before a restart) and deletes the folder. An Ollama of the user's own is not touched. */
+export async function removeBrain(dir, log = () => {}) {
+  if (path.basename(dir) !== 'jarvis-brain' || !existsSync(dir)) return false;
+  const bin = path.join(dir, 'ollama') + path.sep;
+  const mine = () => new Promise((ok) => execFile('ps', ['-axww', '-o', 'pid=,command='], { maxBuffer: 16e6 }, (e, out) => ok(String(out || '').split('\n').map((l) => l.match(/^\s*(\d+)\s+(.*)$/)).filter((m) => m && m[2].startsWith(bin) && Number(m[1]) !== process.pid).map((m) => Number(m[1])))));
+  try {
+    for (const sig of ['SIGTERM', 'SIGKILL']) { const L = await mine(); if (!L.length) break; for (const pid of L) { try { process.kill(pid, sig); } catch { /* gone */ } } await new Promise((ok) => setTimeout(ok, 2000)); }
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); log('JARVIS brain: stopped and removed'); return true;
+  } catch (e) { log(`JARVIS brain: not removed (${String((e && e.message) || e).slice(0, 100)})`); return false; }
+}
+
 export function createBrain({ dir, log = () => {}, base = `http://127.0.0.1:${PORT}`, spawnIt = spawn, quietMs = 12 * 60e3, mem = os.totalmem(), manage = process.platform === 'darwin' }) {
   const bin = path.join(dir, 'ollama', 'ollama'), st = { state: 'off', percent: 0, error: '', model: '' }, times = [];
   let child = null, going = null, quit = 0, line = Promise.resolve(), waiting = 0;
