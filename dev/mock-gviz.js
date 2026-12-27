@@ -420,6 +420,7 @@ function runQuery(sheet, tq) {
     const items = select.split(',').map((s) => s.trim()).map((s) => {
       let mm;
       if ((mm = s.match(/^count\((\w+)\)$/i))) return { kind: 'count', ci: colIdx(mm[1]), label: `count ${mm[1]}`, type: 'number' };
+      if ((mm = s.match(/^todate\((\w+)\)$/i))) return { kind: 'col', ci: colIdx(mm[1]), label: `toDate(${mm[1]})`, type: 'date' };
       if ((mm = s.match(/^year\((\w+)\)$/i))) return { kind: 'year', ci: colIdx(mm[1]), label: `year(${mm[1]})`, type: 'number' };
       if ((mm = s.match(/^month\((\w+)\)$/i))) return { kind: 'month', ci: colIdx(mm[1]), label: `month(${mm[1]})`, type: 'number' };
       if ((mm = s.match(/^sum\((\w+)\)$/i))) return { kind: 'sum', ci: colIdx(mm[1]), label: `sum ${mm[1]}`, type: 'number' };

@@ -22,11 +22,14 @@ export function readPlan(raw) {
   let j; try { j = JSON.parse(String(raw || '').replace(/^\s*```(?:json)?|```\s*$/g, '').trim()); } catch { return null; }
   if (!j || typeof j !== 'object') return null;
   const ask = (Array.isArray(j.ask) ? j.ask : j.ask ? [j.ask] : []).map((q) => String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, 3), say = String(j.say || '').trim().slice(0, 1500);
+  if (Object.hasOwn(MENU, String(j.menu || ''))) return { menu: MENU[j.menu] };
   return ask.length ? { ask } : say ? { say } : null;
 }
+const MENU = { home: 'q:home', issuance: 'q:is', stock: 'q:st', payout: 'q:po', dispatch: 'q:dp', inactive: 'q:na', top: 'q:tp', npci: 'q:np', find: 'q:ag', files: 'q:dl', requests: 'q:rq' };
 const SYSTEM = (today) => `You are the private Telegram assistant of Tarun, who runs ApnaPayment's FASTag business in India (channels: First Forward = FF, GV Partner = GV; agents work under team leaders = TL). Today is ${today}.
 Read the talk and his last message (Hindi, Hinglish or English, often with spelling mistakes). Return ONLY JSON, one of:
 {"ask":["..."]} when he needs data from the site. One to three complete questions in simple Hinglish. Fill in what is meant from the talk before ("uska stock" → the name or ID talked about). Keep names and IDs exactly as he wrote them.
+{"menu":"..."} when he wants a report, a list or a file but not for one named person: one of home, issuance, stock, payout, dispatch, inactive, top, npci, find, files, requests. The bot then shows buttons for month, class, Excel and PDF. The site has all of these, payout too: never say that you cannot give them.
 {"say":"..."} for everything else: greetings, feelings, jokes, advice, ideas, explaining, drafting a message, or a question about an answer already given above. Reply warm and natural like a colleague, in his language (Hinglish in Roman letters when he writes so), 1 to 6 short lines, no headings.
 The site understands these questions (NAME = agent or TL name or ID):
 "NAME agent ka is mahine ka issuance" | "NAME tl team ka aaj ka issuance" | "aaj kitne lage" | "kal kitne lage" | "7 din ka issuance" | "3 mahine month-wise issuance" | "pichhle mahine ka issuance" | "NAME agent ka stock sab class" | "NAME tl team ka stock sab class" | "sabka stock sab class" | "sabka stock vc4" | "NAME profile" | "NAME mobile number" | "top 10 agent is mahine" | "bottom 10 agent is mahine" | "tl ranking is mahine" | "kal kisne 0 lagaye" | "stock 3 din me khatam" | "NAME vs NAME compare is mahine" | "VRN ka status" | "is mahine ki complaints" | "pending tag request" | "agent report excel is mahine" | "tl report excel is mahine"
@@ -36,7 +39,7 @@ Never invent figures, names or results. Figures may only come from the answers i
 /**
  * deps: token, base (public address of the site), store() → { owners: [...] }, save(), isAdmin(username), ask(text) → answer, ai(system, text, max) → text | null, hear(base64, mime) → text, today()
  */
-export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai, hear, today, log = () => {}, api = 'https://api.telegram.org', fetchIt = fetch }) {
+export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai, hear, today, menu = null, picture = null, warm = () => {}, log = () => {}, api = 'https://api.telegram.org', fetchIt = fetch }) {
   const secret = token ? crypto.createHmac('sha256', token).update('ff-telegram-hook-v1').digest('hex') : '', hook = `${base}${HOOK_PATH}`;
   const codes = new Map(), talks = new Map(), seen = new Set(), menus = new Map(), lines = new Map(); let bot = null, state = token ? 'off' : 'no-token', menuNo = 0;
   async function call(method, body, form) {
@@ -49,7 +52,7 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
   async function receiver() { const i = await call('getWebhookInfo'); return { who: !i.url ? '' : i.url === hook ? 'ours' : 'other', waiting: Number(i.pending_update_count) || 0 }; }
   async function open() {
     const r = await receiver(); if (r.who === 'other') { state = 'taken'; throw new Error('Another program receives the messages of this bot. Nothing was changed.'); }
-    if (r.who !== 'ours') await call('setWebhook', { url: hook, secret_token: secret, allowed_updates: ['message', 'callback_query'], max_connections: 5 }); state = 'on';
+    if (r.who !== 'ours') await call('setWebhook', { url: hook, secret_token: secret, allowed_updates: ['message', 'callback_query'], max_connections: 5 }); state = 'on'; if (menu) call('setMyCommands', { commands: [{ command: 'menu', description: 'Menu' }, { command: 'new', description: 'Nayi baat shuru' }] }).catch(() => {});
   }
   async function close() { const r = await receiver(); if (r.who === 'ours') await call('deleteWebhook', {}); state = 'off'; }
   /** At the start: only looks, and opens the receiver again when somebody is connected. */
@@ -71,11 +74,29 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
       for (let n = 0; n < 3; n++) { try { await call('sendMessage', n === 0 ? { ...extra, text: toHtml(P[i]), parse_mode: 'HTML' } : { ...extra, text: P[i] }); break; } catch (e) { if (n === 2) throw e; if (e.wait) await new Promise((ok) => setTimeout(ok, Math.min(20, e.wait) * 1000)); } }
     }
   }
+  const shown = new Map();   // chat → the buttons of the last menu, for a typed number
+  /** A page of the menu. on: the message whose button was pressed (it is changed in place, which is quicker to read). */
+  async function show(chat, r, on, photo) {
+    if (r.note) note(chat, false, `Shown: the card of ${r.note}`);
+    if (r.file) { call('sendChatAction', { chat_id: chat, action: 'upload_document' }).catch(() => {}); const f = new FormData(); f.append('chat_id', String(chat)); if (r.text) f.append('caption', r.text.replace(/[*_]/g, '').slice(0, 900)); f.append('document', new Blob([r.file.body], { type: r.file.mime }), r.file.name); await call('sendDocument', null, f); return; }
+    let buttons = r.buttons && r.buttons.length ? r.buttons : null, no = 0; if (r.pick) { const L = []; buttons = buttons.map((row) => row.map((b) => { if (/^(🏠|⬅️)/u.test(b.text)) return b; L.push(b); return { ...b, text: `${++no}. ${b.text}` }; })); shown.set(String(chat), L); } else if (buttons) shown.delete(String(chat));
+    const keys = buttons ? { inline_keyboard: buttons } : undefined;
+    if (r.pic && picture) { // a coloured table as a picture; when that fails, the same table in equal letters
+      try {
+        const png = picture.png(r.pic), form = (x) => { const f = new FormData(); for (const [k, v] of Object.entries(x)) f.append(k, typeof v === 'string' ? v : JSON.stringify(v)); return f; }, cap = toHtml(r.text).slice(0, 1000), blob = new Blob([png], { type: 'image/png' });
+        if (on) { try { const f = form({ chat_id: String(chat), message_id: String(on), media: { type: 'photo', media: 'attach://p', caption: cap, parse_mode: 'HTML' }, ...(keys ? { reply_markup: keys } : {}) }); f.append('p', blob, 'table.png'); await call('editMessageMedia', null, f); return; } catch (e) { if (/not modified/i.test(e.message)) return; } }
+        const f = form({ chat_id: String(chat), caption: cap, parse_mode: 'HTML', ...(keys ? { reply_markup: keys } : {}) }); f.append('photo', blob, 'table.png'); await call('sendPhoto', null, f); return;
+      } catch (e) { log(`telegram picture: ${clean(e)}`); await call('sendMessage', { chat_id: chat, text: `${toHtml(r.text)}\n\n<pre>${esc(picture.text(r.pic, 2600))}</pre>`, parse_mode: 'HTML', ...(keys ? { reply_markup: keys } : {}) }); return; }
+    }
+    if (on && !photo && r.text.length <= 3500) { try { await call('editMessageText', { chat_id: chat, message_id: on, text: toHtml(r.text), parse_mode: 'HTML', disable_web_page_preview: true, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) }); return; } catch (e) { if (/not modified/i.test(e.message)) return; } }
+    await send(chat, r.text, buttons);
+  }
   const talkOf = (id) => { let t = talks.get(id); if (!t || Date.now() - t.at > TALK_MS) { t = { at: 0, L: [] }; talks.set(id, t); } t.at = Date.now(); return t; };
   const note = (id, mine, text) => { const t = talkOf(id); t.L.push([mine, String(text).slice(0, mine ? 400 : 1200)]); if (t.L.length > 10) t.L.splice(0, t.L.length - 10); };
   /** One answer from the site's data, as chat text with buttons or a file. */
   async function deliver(chat, q) {
     let r; try { r = await ask(q); } catch { r = null; }
+    if (menu && r && /^Samajh nahi aaya/.test(String(r.text))) { const h = await menu.home(); return void await show(chat, { ...h, text: 'Ye main samajh nahi paya. Inme se chuniye:' }); }
     if (!r || !r.text) return void await send(chat, 'Abhi ye data nahi mil paya. Thodi der me phir se puchhiye.');
     let buttons = null, text = String(r.text).replace(/\n*_Number bhejo[^\n]*$/, '').replace(/\n*Approve: \*approve 1\*[^\n]*$/, '');
     if (/^⚠️ (FF|GV):.*$/m.test(text)) { const L = [...new Set([...text.matchAll(/^⚠️ (FF|GV):.*$/gm)].map((x) => (x[1] === 'FF' ? 'First Forward' : 'GV')))]; text = `${text.replace(/\n?^⚠️ (FF|GV):.*$/gm, '').trimEnd()}\n\n⚠️ ${L.join(' aur ')} ka data abhi poora nahi aaya, isliye ye adhoora ho sakta hai.`; }
@@ -91,10 +112,13 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
   }
   async function answer(chat, text) {
     const said = String(text).replace(/\s+/g, ' ').trim().slice(0, 600); if (!said) return;
+    if (menu) { const r = await menu.words(said, String(chat), shown.get(String(chat))).catch((e) => { log(`telegram menu: ${clean(e)}`); return null; }); if (r) { note(chat, true, said); return void await show(chat, r); } }
     const T = talkOf(chat), talk = T.L.map(([m, t]) => `${m ? 'Tarun' : 'You'}: ${t}`).join('\n'); note(chat, true, said);
-    let plan = null; try { plan = readPlan(await ai(SYSTEM(today()), `${talk ? `TALK SO FAR:\n${talk}\n\n` : ''}LAST MESSAGE: ${said}`, 700)); } catch { /* the site's own rules answer */ }
+    const quick = (p) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(null), 8000).unref?.())]);
+    let plan = null; try { plan = readPlan(await quick(ai(SYSTEM(today()), `${talk ? `TALK SO FAR:\n${talk}\n\n` : ''}LAST MESSAGE: ${said}`, 700))); } catch { /* the site's own rules answer */ }
     if (plan && plan.say && figuresKnown(plan.say, `${talk}\n${said}\n${today()}`)) { await send(chat, plan.say); note(chat, false, plan.say); return; }
-    for (const q of plan && plan.ask ? plan.ask : [said]) await deliver(chat, q);
+    if (plan && plan.menu && menu) return void await show(chat, await menu.press(plan.menu, String(chat)));
+    for (const q of plan && plan.ask ? plan.ask : [said]) { const r = menu ? await menu.words(q, String(chat), null, true).catch(() => null) : null; if (r) await show(chat, r); else await deliver(chat, q); }
   }
   const HELLO = 'Namaste Tarun ji 🙏 Aap jud gaye. Ab yahan kuch bhi likhiye ya bol kar bhejiye, jawab sirf aapko dikhega.\n\nJaise:\n• aaj kitne lage\n• APS013441 ka stock\n• top 10 agent is mahine\n• kiska stock 3 din me khatam hoga\n• agent report excel is mahine';
   async function take(u) {
@@ -102,11 +126,13 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
     const id = String(from.id), text = cb ? '' : String(m.text || m.caption || '').trim(), code = (text.match(/^\/start\s+(\S+)$/) || [])[1];
     if (code && codes.has(code)) {
       const c = codes.get(code); codes.delete(code); if (Date.now() > c.till || !isAdmin(c.username)) return;
-      const w = store(); w.owners = [...owners().filter((o) => String(o.id) !== id), { id, name: [from.first_name, from.last_name].filter(Boolean).join(' ').slice(0, 60), username: c.username, at: new Date().toISOString() }].slice(-5); save(); log('telegram chat: a new owner is connected'); await send(id, HELLO); return;
+      const w = store(); w.owners = [...owners().filter((o) => String(o.id) !== id), { id, name: [from.first_name, from.last_name].filter(Boolean).join(' ').slice(0, 60), username: c.username, at: new Date().toISOString() }].slice(-5); save(); log('telegram chat: a new owner is connected'); await send(id, HELLO); if (menu) await show(id, await menu.home()); return;
     }
     const o = owners().find((x) => String(x.id) === id); if (!o || !isAdmin(o.username)) return;   // everybody else: silence
+    warm();
+    if (cb && menu && String(cb.data || '').startsWith('q:')) { call('answerCallbackQuery', { callback_query_id: cb.id, ...(/:[xp]$/.test(cb.data) ? { text: 'File bana raha hu…' } : {}) }).catch(() => {}); await typing(id, async () => { const r = await menu.press(cb.data, id); if (r) await show(id, r, m.message_id, !!m.photo); }); return; }
     if (cb) { call('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {}); const [, no, i] = String(cb.data || '').split(':'), M = menus.get(no), op = M && M.chat === id && M.options[Number(i)]; if (!op) return void await send(id, 'Ye button purana ho gaya. Sawal phir se likh dijiye.'); const q = `${M.q} ${op.add}`; note(id, true, op.label); await typing(id, () => deliver(id, q)); return; }
-    if (/^\/(start|help)\b/.test(text)) return void await send(id, HELLO);
+    if (/^\/(start|help|menu)\b/.test(text)) return void (menu ? await show(id, await menu.home()) : await send(id, HELLO));
     if (/^\/(new|clear)\b/.test(text)) { talks.delete(id); return void await send(id, 'Theek hai, nayi baat shuru karte hain.'); }
     const v = m.voice || m.audio;
     if (v) { if (Number(v.file_size) > 4e6) return void await send(id, 'Ye awaaz bahut lambi hai. Chhota karke bhejiye.'); await typing(id, async () => { const f = await call('getFile', { file_id: v.file_id }), r = await fetchIt(`${api}/file/bot${token}/${f.file_path}`, { signal: AbortSignal.timeout(20e3) }); let h = ''; try { h = await hear(Buffer.from(await r.arrayBuffer()).toString('base64'), String(v.mime_type || 'audio/ogg').split(';')[0]); } catch { /* below */ } if (!h) return send(id, 'Awaaz samajh nahi aayi. Ek baar phir boliye ya likh dijiye.'); await send(id, `🎤 _${h.replace(/_/g, ' ')}_`); await answer(id, h); }); return; }

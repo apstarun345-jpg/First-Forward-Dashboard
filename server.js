@@ -13,6 +13,10 @@ import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
+import { createMenu } from './telegram-menu.js';
+import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
+import { xlsxFile, pdfFile } from './bot-files.js';
+import { picture as botPicture, textTable as botTextTable } from './bot-picture.js';
 import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
@@ -220,7 +224,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -890,10 +894,11 @@ function tgStore() {
 }
 /** v3.125.1046 — TELEGRAM_CHAT_BOT_TOKEN: a bot of its own for the private talk; without it the alert bot is used. */
 const telegramChat = SITE_COPY ? null : createTelegramChat({
-  token: String(process.env.TELEGRAM_CHAT_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim(), base: tgCfg().base,
+  ...(process.env.TELEGRAM_API_BASE ? { api: process.env.TELEGRAM_API_BASE } : {}), token: String(process.env.TELEGRAM_CHAT_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim(), base: tgCfg().base,
   store: () => { const w = tgStore(); if (!w.tgChat || typeof w.tgChat !== 'object') w.tgChat = { owners: [] }; return w.tgChat; }, save: () => { persist('notify').catch(() => {}); },
   isAdmin: (name) => (db.users || []).some((u) => u && u.username === name && u.role === 'admin'),
-  ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m)
+  ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m),
+  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
 });
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
@@ -4989,7 +4994,7 @@ async function botGvDay(day) {
   for (const r of data || []) {
     const tag = String(r.tag_id_number || r.tag_id || r.tagId || '').trim();
     const added = String(r.date_added || r.dateAdded || r.created_at || '').trim();
-    rows.push([tag || `${r.unique_id || r.id}|${r.sno || r.serial_no || ''}`, /^\d{4}-\d{2}-\d{2}/.test(added) ? bI(added.slice(0, 10)) : day, bI(r.unique_id || r.id), bI(r.supervisor_agent_id), bI(r.agent_name), bI(r.supervisor_name), bI(classBucket(String(r.cch || ''), String(r.vclass || r.v_class || ''), set))]);
+    rows.push([tag || `${r.unique_id || r.id}|${r.sno || r.serial_no || ''}`, /^\d{4}-\d{2}-\d{2}/.test(added) ? bI(added.slice(0, 10)) : day, bI(r.unique_id || r.id), bI(r.supervisor_agent_id), bI(r.agent_name), bI(r.supervisor_name), bI(classBucket(String(r.cch || ''), String(r.vclass || r.v_class || ''), set)), bI(r.vclass || r.v_class)]);
   }
   // purane din ka raw data bot ke liye mangaya tha to raw cache se hata do (memory na badhe)
   if (!had && day < botAddDays(today, -2)) gvApiDayCache.delete(day);
@@ -5022,45 +5027,12 @@ async function botIssuance(q, from, to, opt) {
   const recs = []; // { d, c, n, src }
   const gv = { n: 0 }, ff = { n: 0 }; let who = reg ? reg.name : '', tl = reg ? reg.tlName || '' : '', team = false; const errs = [];
   const add = (d, c, n, src) => { if (!d || d < from || d > to || !n) return; recs.push({ d, c, n }); src.n += n; };
-  const gvJob = (async () => { if (process.env.GV_API_SECRET) {
-    try {
-      for (const r of await botGvRange(from, to)) {
-        const x = { day: r[1], id: r[2], supId: r[3], agent: r[4], supName: r[5], cls: r[6] };
-        let hit = !q;
-        const sc = opt.scope || '';
-        if (!hit && sc !== 'team' && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
-        if (!hit && sc !== 'agent' && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
-        if (!hit && !isId && lq.length >= 3) { if (sc !== 'team' && String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (sc !== 'agent' && String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
-        if (hit) add(x.day, botClsKey(x.cls), 1, gv);
-      }
-    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
-  } })();
-  const ffJob = (async () => { try {
-    const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR';
-    const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
-    const master = idNorm(e.gvMasterId || '5845036');   // GV rows EIR me master ID par aati hain — woh GV API se already gin li
-    const esc = (v) => String(v).replace(/'/g, '');
-    let where = `${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}'`;
-    if (q) {
-      const sc = opt.scope || '';
-      const conds = sc === 'team' ? [...ids].map((x) => `${L.tlId} = '${esc(x)}'`) : [...ids].flatMap((x) => [`${L.id} = '${esc(x)}'`, `${L.leg} = '${esc(x)}'`]);
-      if (!isId && lq.length >= 3) { if (sc !== 'team') conds.push(`lower(${L.name}) contains '${esc(lq)}'`); if (sc !== 'agent') conds.push(`lower(${L.tl}) contains '${esc(lq)}'`); }
-      if (!conds.length) conds.push(`${L.id} = '__none__'`);
-      where += ` and (${conds.join(' or ')})`;
-    }
-    const extra = q && !isId ? `, ${L.name}, ${L.tl}` : '';
-    const tq = `select ${L.cls}, todate(${L.date}), count(${L.tag}), ${L.id}${extra} where ${where} group by ${L.cls}, todate(${L.date}), ${L.id}${extra} limit 50000`;
-    const run = (qq) => gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: qq }), sheet);
-    let r; try { r = await run(tq); } catch (err) { if (!/type|mismatch|number/i.test(String((err && err.message) || err))) throw err; r = await run(tq.replace(/ = '(\d+)'/g, ' = $1')); }
-    for (const x of r.rows || []) {
-      const c = x.c || [];
-      if (idNorm(idCellText(x, 3)) === master) continue;
-      if (opt.scope === 'team') team = true;
-      if (q && !isId && !who) { const nm = String((c[4] && c[4].v) || ''), t2 = String((c[5] && c[5].v) || ''); if (nm.toLowerCase().includes(lq)) who = nm; else if (t2.toLowerCase().includes(lq)) { who = t2; team = true; } }
-      add(botGvizDay(c[1] && c[1].v), botClsKey(c[0] && c[0].v), Number(c[2] && c[2].v) || 0, ff);
-    }
-  } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })();
-  await Promise.all([gvJob, ffJob]);
+  const sc = opt.scope || '', near = (t) => !isId && lq.length >= 3 && String(t).toLowerCase().includes(lq);
+  const dat = await botData().each(from, to, (o, d, c, n) => {
+    let hit = !q; if (!hit && sc !== 'team' && (ids.has(idNorm(o.id)) || (o.leg && ids.has(idNorm(o.leg))) || near(o.name))) { hit = true; who = who || o.name; tl = tl || o.tl; }
+    if (!hit && sc !== 'agent' && ((o.tlId && ids.has(idNorm(o.tlId))) || near(o.tl))) { hit = true; team = true; who = who || o.tl; }
+    if (hit) add(d, botClsKey(c), n, o.src === 'GV' ? gv : ff);
+  }); errs.push(...dat.errs);
   const use = wantCls ? recs.filter((r) => r.c === wantCls) : recs;
   const total = use.reduce((t, r) => t + r.n, 0), cls = {}, days = {}, months = {};
   for (const r of recs) cls[r.c] = (cls[r.c] || 0) + r.n;
@@ -5122,44 +5094,57 @@ async function botStockAll(cls) {
 }
 // 🧰 v3.125.973 — WhatsApp bot: top/bottom, 0 wale, TL ranking, stock khatam andaza, compare, profile, file, chart, reminders
 const BOT_OUT_ST = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+// ⚡ v3.125.1047 — the bot's own copy of the figures (bot-data.js): two months of tags per agent, day and class, and the stock; read once, then answered from memory
+let botDataBox = null;
+function botData() {
+  return (botDataBox ||= createBotData({ today: dateKeyNow, log: (m) => console.warn('✈️', m),
+    loadIssue: async (from, to) => {
+      const s = db.settings || {}, e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036'), rows = [], errs = [];
+      const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
+      await Promise.all([(async () => { if (!process.env.GV_API_SECRET) return; try { for (const r of await botGvRange(from, to)) { const raw = clsOf(r[7]); rows.push(['GV', r[2], '', r[4], r[5], r[3], r[6] === 'VC4' || r[6] === 'VC20' || !/^VC\d+$/.test(raw) || raw === 'VC4' || raw === 'VC20' ? r[6] : raw, r[1], 1]); } } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 60)); } })(),
+        (async () => { try { for (let a = from; a <= to; a = botDayAdd(botMonthEnd(a.slice(0, 7)), 1)) { const b = [botMonthEnd(a.slice(0, 7)), to].sort()[0], G = `${L.id}, ${L.leg}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, todate(${L.date})`;   // a month at a time: smaller answers
+          const r = await gvizPageQuick(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${G}, count(${L.tag}) where ${L.date} >= date '${a}' and ${L.date} < date '${botDayAdd(b, 1)}' and ${L.id} is not null group by ${G} limit 100000` }), sheet);
+          for (const x of r.rows || []) { const id = idCellText(x, 0), c = x.c || []; if (idNorm(id) === master) continue; rows.push(['FF', id, idCellText(x, 1), (c[2] && c[2].v) || '', (c[3] && c[3].v) || '', idCellText(x, 4), idCellText(x, 5), botGvizDay(c[6] && c[6].v), Number(c[7] && c[7].v) || 0]); } } } catch (x) { errs.push('FF: ' + String((x && x.message) || x).slice(0, 60)); } })()]);
+      return { rows, errs };
+    },
+    loadStock: async () => {
+      const s = db.settings || {}, rows = [], errs = [], NO = /^(NOT\s*ASSIGNED|NULL|NA|-)$/i;
+      await Promise.all([(async () => { try {
+        const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d, c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') }, G = `${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}`;
+        const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${G}, count(${c.tag}) where ${c.id} is not null group by ${G}` })), { maxAgeMs: 8 * 60e3 }); if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment ${out.status}`);
+        for (const r of parseGvizServer(out.body).rows || []) { const id = String(serverCell(r, 0) || '').trim(), stt = String(serverCell(r, 5) || '').toUpperCase(); if (!id || NO.test(id) || BOT_OUT_ST.some((w) => stt.includes(w))) continue; const tl = String(serverCell(r, 2) || '').trim(); rows.push(['GV', id, String(serverCell(r, 1) || '').trim(), NO.test(tl) ? '' : tl, String(serverCell(r, 3) || '').trim(), serverCell(r, 4), serverNumber(serverCell(r, 6)) || 0]); }
+      } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 60)); } })(), (async () => { try {
+        const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa', L = { id: colLetter(st.agentId, 'H'), name: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') }, G = `${L.id}, ${L.name}, ${L.tl}, ${L.cls}`;
+        const r = await gvizPageQuick(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${G}, count(${L.tag}) where ${L.tag} is not null and ${L.id} is not null group by ${G}` }), sheet);
+        for (const x of r.rows || []) { const id = idCellText(x, 0), c = x.c || []; if (!id || NO.test(id) || idNorm(id) === idNorm((s.eir || {}).gvMasterId || '5845036')) continue; rows.push(['FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', '', idCellText(x, 3), Number(c[4] && c[4].v) || 0]); }
+      } catch (x) { errs.push('FF: ' + String((x && x.message) || x).slice(0, 60)); } })()]);
+      return { rows, errs };
+    } }));
+}
+const botPay = { etag: '', months: new Map() };
+let botMenuBox = null;
+function botMenuPages() {
+  const snap = async () => { const S = globalThis.__ffPayoutSnap || {}; if (!S.data && globalThis.__ffPayoutGet) await Promise.race([globalThis.__ffPayoutGet().catch(() => null), new Promise((ok) => setTimeout(ok, 25e3))]); return S.data || null; };
+  const ymOf = (tab) => { const m = String(tab).match(/^([A-Za-z]{3})[a-z]* (\d{2})$/), i = m ? payoutCore.MONTHS.findIndex((x) => x.toLowerCase() === m[1].toLowerCase()) : -1; return i < 0 ? '' : `20${m[2]}-${String(i + 1).padStart(2, '0')}`; };
+  return (botMenuBox ||= createMenu({ data: botData(), today: dateKeyNow, xlsx: xlsxFile, pdf: pdfFile, link: `${tgCfg().base}/#/tagRequest`, made: () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+    isDirect: (o, src) => dispatchIsDirect(o, src === 'GV' ? 'gv' : 'ff', db.settings || {}), mobile: (id, name) => botMobileOf(id, name),
+    npci: (items) => Promise.all(items.map((x) => Promise.race([npciEngine().checkCached(npciCleanItem(x)), new Promise((ok) => setTimeout(() => ok({ input: x, retry: true, records: [] }), 25e3))]).catch(() => ({ input: x, retry: true, records: [] })))),
+    requests: () => (workspaceStore().tagRequests || []).filter((r) => (r.status || 'pending') === 'pending').sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).map((r) => ({ name: (r.agent && r.agent.name) || r.byName || '-', id: (r.agent && r.agent.agentId) || '', total: Number(r.total) || 0, rows: (r.rows || []).map((x) => `${x.cls} ${Number(x.approved) || Number(x.requested) || 0}`).join(', '), at: String(r.at || '').slice(0, 10) })),
+    payout: { match: (m, want) => payoutCore.matchMonth(m.apn, m.fnf, want), status: (f) => payoutCore.statusOf(f),
+      months: async () => { const S = await snap(); return S ? (S.months || []).map((t) => ({ tab: t, ym: ymOf(t) })).filter((m) => m.ym).sort((a, b) => (a.ym < b.ym ? 1 : -1)).map((m) => ({ ...m, label: new Date(`${m.ym}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) })) : null; },
+      month: async (ym) => { const S = await snap(); if (!S) return null; if (botPay.etag !== S.etag) { botPay.etag = S.etag; botPay.months.clear(); } if (!botPay.months.has(ym)) { const j = JSON.parse((await new Promise((ok, no) => zlib.gunzip(S.buf, (e, b) => (e ? no(e) : ok(b))))).toString('utf8')), m = (j.months || []).find((x) => x.ym === ym); botPay.months.set(ym, m ? { ym, label: m.label, apn: m.apn || { rows: [] }, fnf: m.fnf || { rows: [] } } : null); while (botPay.months.size > 2) botPay.months.delete(botPay.months.keys().next().value); } return botPay.months.get(ym); } } }));
+}
 // Agent-wise issuance (GV API + FF EIR) for a period → Map key → { id, name, tl, tlId, src, n, cls }
 async function botAgentAgg(from, to) {
-  const s = db.settings || {}, m = new Map(), errs = [];
-  const put = (src, id, name, tl, tlId, c, n) => { if (!n) return; const k = `${src}|${idNorm(id) || String(name).toLowerCase()}`; let o = m.get(k); if (!o) { o = { id: String(id || ''), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; if (!o.name && name) o.name = String(name); if (!o.tl && tl) o.tl = String(tl); };
-  const gvJob = (async () => { if (!process.env.GV_API_SECRET) return; try { for (const r of await botGvRange(from, to)) put('GV', r[2], r[4], r[5], r[3], r[6], 1); } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })();
-  const ffJob = (async () => {
-    try {
-      const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036');
-      const L = { id: colLetter(e.agentId, 'J'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
-      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, count(${L.tag}) where ${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}' and ${L.id} is not null group by ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls} limit 50000` }), sheet);
-      for (const x of r.rows || []) { const id = idCellText(x, 0); if (idNorm(id) === master) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', idCellText(x, 3), idCellText(x, 4), Number(c[5] && c[5].v) || 0); }
-    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
-  })();
-  await Promise.all([gvJob, ffJob]);
-  return { m, errs };
+  const r = await botData().issue(from, to), m = new Map();
+  for (const o of r.list) { const cls = {}; for (const [c, n] of Object.entries(o.cls)) { const k = botClsKey(c); cls[k] = (cls[k] || 0) + n; } m.set(`${o.src}|${idNorm(o.id) || String(o.name).toLowerCase()}`, { id: o.id, name: o.name, tl: o.tl, tlId: o.tlId, src: o.src, n: o.n, cls }); }
+  return { m, errs: r.errs };
 }
 // Agent-wise current stock (GV Tag Assignment + FF StockDataa), 10 min cache
-let botStockCache = null;
 async function botStockAgg() {
-  if (botStockCache && Date.now() - botStockCache.at < 10 * 60e3) return botStockCache;
-  const s = db.settings || {}, m = new Map(), errs = [];
-  const put = (src, id, name, tl, tlId, c, n) => { if (!n || !id) return; const k = `${src}|${idNorm(id)}`; let o = m.get(k); if (!o) { o = { id: String(id), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; };
-  await Promise.all([
-    (async () => { try {
-      const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
-      const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') };
-      const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}, count(${c.tag}) where ${c.id} is not null group by ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
-      for (const row of parseGvizServer(out.body).rows || []) { const id = String(serverCell(row, 0) || '').trim(); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; if (BOT_OUT_ST.some((w) => String(serverCell(row, 5) || '').toUpperCase().includes(w))) continue; put('GV', id, serverCell(row, 1), serverCell(row, 2), serverCell(row, 3), serverCell(row, 4), serverNumber(serverCell(row, 6))); }
-    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })(),
-    (async () => { try {
-      const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa';
-      const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
-      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and ${SL.aid} is not null group by ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}` }), sheet);
-      for (const x of r.rows || []) { const id = idCellText(x, 0); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', '', idCellText(x, 3), Number(c[4] && c[4].v) || 0); }
-    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })()
-  ]);
-  botStockCache = { at: Date.now(), m, errs };
-  return botStockCache;
+  const r = await botData().stock(), m = new Map();
+  for (const o of r.list) { const cls = {}; for (const [c, n] of Object.entries(o.cls)) { const k = botClsKey(c); cls[k] = (cls[k] || 0) + n; } m.set(`${o.src}|${idNorm(o.id)}`, { id: o.id, name: o.name, tl: o.tl, tlId: o.tlId, src: o.src, n: o.n, cls }); }
+  return { at: r.at, m, errs: r.errs };
 }
 const botTlOk = (p, o) => !p.tl || String((o && o.tl) || '').toLowerCase().includes(String(p.tl).toLowerCase());
 const botPeriod = (from, to) => { const today = dateKeyNow(); return from === to ? (from === today ? 'Aaj' : from === botAddDays(today, -1) ? 'Kal' : botDayTxt(from)) : `${botDayTxt(from)} – ${botDayTxt(to)}`; };
@@ -14762,6 +14747,7 @@ async function handleApi(req, res, url) {
   const PAYOUT_SHEETS = { apn: String(process.env.APN_PAYOUT_SHEET_ID || '1QyiXewYroY4ppqm2JFKfDmYybh5Un299kEG5mio2z00').trim(), fnf: String(process.env.FNF_PAYOUT_SHEET_ID || '1eZMV79IYrBvTfR5me2IFSbsENp3GzmhWTfB2JNGqjeU').trim() };
   const PAYOUT_SNAP_FILE = path.join(DATA_DIR, 'payout-snapshot.json.gz'), PAYOUT_SNAP_TAB = 'CACHE_PAYOUT';
   const payoutSnap = (globalThis.__ffPayoutSnap ||= { data: null, tried: false, loading: null });
+  globalThis.__ffPayoutGet = payoutSnapGet;
   if (!globalThis.__ffPayoutBoot) { globalThis.__ffPayoutBoot = 1; setTimeout(() => { payoutSnapGet().catch(() => {}); }, 8e3); }   // v3.125.908 — 45 s → 8 s: after a restart the copy is ready before people search   // boot ke baad snapshot pehle se taiyar (search par wait na ho)
   async function payoutSnapSaveSheet(snap) {
     const store = sheetSyncStore(); if (!store) return false;
@@ -23834,7 +23820,7 @@ async function start() {
     //    weekly inactive users + 🔴 cover alert / 📉 stock history — boot par aur har 30 min.
     setTimeout(() => runScheduledChecks(), 15000);
     setInterval(() => runScheduledChecks(), 30 * 60e3).unref();
-    if (telegramChat) setTimeout(() => { void telegramChat.start(); }, 60e3).unref?.();
+    if (telegramChat) { setTimeout(() => { void telegramChat.start(); }, 60e3).unref?.(); const keep = () => { const h = istNow().getUTCHours(); if ((tgStore().tgChat || {}).owners?.length && process.memoryUsage().rss < 420 * 1048576 && (h >= 8 && h < 21 || Date.now() - botData().lastUsed() < 3600e3)) { void botData().warm(); if (globalThis.__ffPayoutGet) globalThis.__ffPayoutGet().catch(() => {}); } }; setTimeout(keep, 150e3).unref?.(); setInterval(keep, 10 * 60e3).unref?.(); }   // the bot's copy is ready before he asks
     setInterval(() => { tgScheduleTick(); }, 5 * 60e3).unref();   // ✈️ Telegram report schedule
     // 🎯 v3.125.358 — direct agents + TLs (GV/FF) ke issuance / stock updates (sheet cache ke andar, har 3 min)
     setTimeout(() => entityWatchTick().catch(() => {}), 25000).unref?.();
