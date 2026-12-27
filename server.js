@@ -12,6 +12,7 @@ import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanS
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
+import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -20,7 +21,7 @@ import { createRecoveryMonitor, transientRecoveryError } from './recovery-monito
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
 import { createLiveMirror } from './live-mirror.js';
 import { TIMES, noteTimes, sameValue, copyIsNewer, newerUsers } from './config-times.js';
-import { COPY_PATH, PULL_PATH, newsFor, cleanNews, verifyCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
+import { COPY_PATH, PULL_PATH, newsFor, cleanNews, verifyCopy, signCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
 import { collect as syncCollect, digestOf as syncDigestOf, groupsOf as syncGroupsOf, plan as syncPlan, write as syncWrite } from './live-sync.js';
 import zlib from 'node:zlib';
 // 🧠 v3.125.31 — Brotli window 4 MB (default 22) ki jagah 256 KB (18): har bade response par native memory kam,
@@ -218,9 +219,9 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
-const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
+const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
 let APP_VERSION = '3.65.0';
 try { APP_VERSION = String(JSON.parse(readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || APP_VERSION); } catch { /* keep fallback */ }
@@ -1216,6 +1217,25 @@ async function issueTimeLoad() {
   issueTime.data = r.obj; issueTime.at = Number(r.head && r.head.at) || Date.now(); issueTime.loadedAt = issueTime.at;
   return true;
 }
+// 🗣️ v3.125.1041 — the robot's natural voice: made on the Mac copy, asked for by the live site (robot-voice.js).
+const robotVoice = SITE_COPY && process.env.ROBOT_VOICE !== 'off' ? createRobotVoice({ dir: path.join(DATA_DIR, 'robot-voice'), engineFile: path.join(__dirname, 'robot-voice-engine.js'), dataDir: path.join(__dirname, 'voice-data'), log: (m) => console.log('🗣️', m) }) : null;
+const robotVoiceFar = SITE_COPY ? null : createVoiceFar({ sign: (time, body) => signCopy(process.env.APPS_SCRIPT_SECRET, time, body) });
+const macLink = { url: '', file: path.join(DATA_DIR, 'robot-voice', 'mac-link.txt') };
+if (robotVoice) { try { macLink.url = macLinkOf(readFileSync(macLink.file, 'utf8').trim()); } catch { /* learned from the first signed-in visit through the public link */ } }
+function macLinkLearn(req) {
+  const l = macLinkOf(req.headers.host); if (!robotVoice || !l || l === macLink.url) return;
+  macLink.url = l; fs.mkdir(path.dirname(macLink.file), { recursive: true }).then(() => fs.writeFile(macLink.file, l)).catch(() => {});
+}
+/** The Mac's own Tailscale name, for when nobody has opened the public link yet. */
+async function macLinkAsk() {
+  if (!robotVoice || macLink.url || process.platform !== 'darwin') return;
+  const { execFile } = await import('node:child_process');
+  for (const cmd of ['/usr/local/bin/tailscale', '/opt/homebrew/bin/tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale']) {
+    if (!existsSync(cmd)) continue;
+    const name = await new Promise((ok) => execFile(cmd, ['status', '--json'], { timeout: 8e3, maxBuffer: 8e6 }, (e, out) => { try { ok(String(JSON.parse(out).Self.DNSName || '').replace(/\.$/, '')); } catch { ok(''); } }));
+    if (macLinkOf(name)) return macLinkLearn({ headers: { host: name } });
+  }
+}
 // 🕘 v3.125.1037 — WORKING PATTERN per agent (work-pattern.js): last 90 days, First Forward from EIR, GV from GV Master (ID 5845036 in EIR is GV).
 //    Built once a day in small slices, one after another, and saved, so every profile answers from memory.
 const WORK_PATTERN_TAB = 'CACHE_WORKPATTERN', WORK_PATTERN_DAYS = 90, WORK_PATTERN_FILE = path.join(DATA_DIR, 'work-pattern.json.gz');
@@ -1994,6 +2014,17 @@ function sendText(res, status, text, extra = {}) {
   if (res.headersSent || res.writableEnded) return;
   res.writeHead(status, headers({ 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text), ...extra }));
   res.end(text);
+}
+async function sendRobotVoice(res, maker, b) {
+  const status = (robotVoice || robotVoiceFar).status(), none = (st) => { if (res.headersSent || res.destroyed) return; res.writeHead(204, headers({ 'Cache-Control': 'no-store', 'X-Robot-Voice': st })); res.end(); };
+  const word = status.state + (status.percent != null ? ` ${status.percent}` : ''), text = String((b && b.text) || '').slice(0, 500), speed = Number(b && b.speed) || 0.96;
+  if (!maker || status.state !== 'ready') return none(word);
+  if (b && b.wake) { if (maker === robotVoice) maker.wake(); else maker.speak('', 1, true).catch(() => {}); return none('ready'); }
+  if (!text.trim()) throw new HttpError(400, 'Nothing to say.');
+  let out = null; try { out = await maker.speak(text, speed); } catch (e) { console.warn('🗣️ robot voice:', String((e && e.message) || e).slice(0, 120)); }
+  if (!out) return none('busy');
+  if (res.destroyed) return;
+  res.writeHead(200, headers({ 'Content-Type': out.type, 'Content-Length': out.body.length, 'Cache-Control': 'private, no-store', 'X-Robot-Voice': 'ready' })); res.end(out.body);
 }
 /** Body of a call from the admin's own copy of the site (site-copy.js): at most 6 MB (a logo or a photo) and only with a valid signature. */
 async function readSignedCopy(req) {
@@ -11992,6 +12023,7 @@ async function handleApi(req, res, url) {
   const p = url.pathname;
   const method = req.method;
   const user = sessionUser(req);
+  if (user && robotVoice) macLinkLearn(req);
 
   // 🤖 v3.125.598 — JARVIS Helper (Mac par chalne wala chhota app) ke liye: secret token se pending tasks lo / done likho. Token = env JARVIS_HELPER_TOKEN.
   if (p === '/api/jarvis/helper/tasks' || p === '/api/jarvis/helper/done') {
@@ -12108,7 +12140,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), liveTabs: LIVE_TABS.length ? Object.fromEntries(LIVE_TABS.map((t) => [t.name, t.status()])) : undefined, gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, robotVoice: (robotVoice || robotVoiceFar).status(), storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), liveTabs: LIVE_TABS.length ? Object.fromEntries(LIVE_TABS.map((t) => [t.name, t.status()])) : undefined, gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
@@ -12412,6 +12444,11 @@ async function handleApi(req, res, url) {
     if (!issueTime.data) { await Promise.race([issueTimeLoad().catch(() => false), new Promise((r) => setTimeout(r, 15000))]); }
     if (!issueTime.data && !issueTime.building) issueTimeBuild().catch(() => {});
     return sendJson(res, 200, { ok: true, at: issueTime.at ? new Date(issueTime.at).toISOString() : '', building: !!issueTime.building, err: issueTime.err, data: issueTime.data }, { 'Cache-Control': 'no-store' });
+  }
+  // 🗣️ v3.125.1041 — one line in the robot's natural voice; 204 = not now, the browser uses its own voice
+  if (p === '/api/robot/voice' && method === 'POST') {
+    requireAdmin(user);
+    return sendRobotVoice(res, robotVoice || (robotVoiceFar.on() ? robotVoiceFar : null), await readBody(req).catch(() => ({})));
   }
   // 🕘 v3.125.1037 — the working pattern of one agent / TL team (Master Search profile card)
   if (p === '/api/work-pattern' && method === 'GET') {
@@ -16240,7 +16277,7 @@ async function handleApi(req, res, url) {
   if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
-    if (x.step === 'visits') { if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
+    if (x.step === 'visits') { if (x.voice && robotVoiceFar) robotVoiceFar.heard(x.voice.link, x.voice.state); if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
@@ -16271,7 +16308,7 @@ async function handleApi(req, res, url) {
   async function visitsWithLive() {
     const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready) return; g.busy = true;
     try {
-      const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests) }] }, { attempts: 1, timeoutMs: 45e3 });
+      const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests), ...(robotVoice && macLink.url ? { voice: { link: macLink.url, state: robotVoice.status().state } } : {}) }] }, { attempts: 1, timeoutMs: 45e3 });
       const r = out && out.sync; if (r && Array.isArray(r.visits)) { g.sent = at; if (visitLog().merge(r.visits)) visitSave(); }
       if (r && r.reqs && typeof r.reqs === 'object') await requestsLikeLive(store, r.reqs);
     } catch { /* the next round tries again */ } finally { g.busy = false; }
@@ -17790,6 +17827,12 @@ async function handleApi(req, res, url) {
     if (arr.length > 500) arr.splice(0, arr.length - 500);
     await persist('notify');
     return sendJson(res, 200, { ok: true, requests: rec.ids.length });
+  }
+  // 🗣️ v3.125.1041 — the live site asks this Mac to say a line. Signed.
+  if (p === VOICE_PATH && method === 'POST') {
+    if (!robotVoice) throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`voice:${clientIp(req)}`, 1500, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    return sendRobotVoice(res, robotVoice, await readSignedCopy(req));
   }
   // 🔁 v3.125.985 — the admin's own copy asks what changed here. Signed, read-only; waits up to 20 s so that a new request is there at once.
   if (p === PULL_PATH && method === 'POST') {
@@ -23804,6 +23847,7 @@ async function start() {
       const at = new Date((officeDispState.data && officeDispState.data.at) || officeDispState.at || 0).getTime() || 0;
       if (v && v.changedAt && at < new Date(v.changedAt).getTime() + 5 * 60e3) copyStockFollow().catch((e) => console.warn('new stock:', String((e && e.message) || e).slice(0, 120)));
     }, 60e3).unref?.();
+    if (robotVoice) setTimeout(() => { void robotVoice.start(); macLinkAsk().catch(() => {}); }, 45e3).unref?.();   // 🗣️ the first start downloads the voice once
     if (SITE_COPY) setInterval(() => { try { macKeeper().tick().catch(() => {}); } catch (e) { console.warn('keeper:', String((e && e.message) || e).slice(0, 120)); } }, 60e3).unref();   // 🕰️ time machine, morning report, backup, watch
     if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
       let last = Date.now();

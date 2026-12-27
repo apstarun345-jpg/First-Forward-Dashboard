@@ -1345,7 +1345,59 @@
   }
   try { if ('speechSynthesis' in window) window.speechSynthesis.getVoices(); } catch { /* ignore */ }
   let talking = false, sayGen = 0;
-  function stopSpeech() { sayGen += 1; try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ } talking = false; if (el) el.classList.remove('talk'); }
+  // ---------------------------------------------------------------- 🗣️ v3.125.1041: the natural voice (Kokoro, Hindi, a woman)
+  //  Made by the Mac copy (POST /api/robot/voice); the live site gets it from there. Not there (Mac off, first download, too slow) → the browser's voice.
+  const NV = {
+    ctx: null, now: null, offUntil: 0, state: '', kept: new Map(),
+    want: () => (cfg.voice || {}).natural !== false && !!(window.AudioContext || window.webkitAudioContext),
+    speed: () => Math.max(0.7, Math.min(1.3, Number((cfg.voice || {}).rate) || PRESET.auto.rate)),
+    stop() { const n = NV.now; NV.now = null; if (n) { try { n.onended = null; n.stop(); } catch { /* ended */ } } },
+    async ask(body, ms) {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+      try {
+        const r = await fetch('/api/robot/voice', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: c.signal });
+        NV.state = r.headers.get('X-Robot-Voice') || NV.state;
+        return r.status === 200 ? await r.arrayBuffer() : null;
+      } finally { clearTimeout(t); }
+    },
+    /** Gets the voice ready before the first line, so that line starts at once. */
+    wake() { if (NV.want() && cfg.on && cfg.sound && allowed()) NV.ask({ wake: true }, 8000).catch(() => {}); },
+    async clip(part, ms) {
+      const k = `${NV.speed()}|${part}`, had = NV.kept.get(k); if (had) return had;
+      const raw = await NV.ask({ text: part, speed: NV.speed() }, ms); if (!raw) return null;
+      const buf = await new Promise((ok, no) => { const q = NV.ctx.decodeAudioData(raw, ok, no); if (q && q.catch) q.catch(no); });
+      NV.kept.set(k, buf); if (NV.kept.size > 24) NV.kept.delete(NV.kept.keys().next().value);
+      return buf;
+    },
+    /** Plays the lines one after the other → how many were said. The next line is made while this one is heard. */
+    async play(parts, my) {
+      if (Date.now() < NV.offUntil) return 0;
+      let i = 0;
+      try {
+        if (!NV.ctx) NV.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (NV.ctx.state !== 'running') await Promise.race([NV.ctx.resume(), wait(600)]);
+        if (NV.ctx.state !== 'running') return 0;
+        const get = (k, ms) => (k < parts.length ? NV.clip(parts[k], ms).catch(() => null) : null);
+        let next = get(0, 8000);
+        for (; i < parts.length; i++) {
+          const buf = await next; if (my !== sayGen) return parts.length;
+          if (!buf) { NV.offUntil = Date.now() + (/^(ready|busy|)$/.test(NV.state) ? 15e3 : 60e3); return i; }
+          next = get(i + 1, 20000);
+          await new Promise((ok) => {
+            const n = NV.ctx.createBufferSource(); n.buffer = buf; n.connect(NV.ctx.destination); NV.now = n;
+            const t = setInterval(() => { if (my !== sayGen) end(); }, 200), late = setTimeout(() => end(), buf.duration * 1000 + 3000);
+            const end = () => { clearInterval(t); clearTimeout(late); if (NV.now === n) NV.stop(); ok(); };
+            n.onended = end; n.start();
+          });
+          if (my !== sayGen) return parts.length;
+          if (i < parts.length - 1) await wait(/[,;]$/.test(parts[i]) ? 120 : 300);
+        }
+      } catch { /* the rest in the browser's voice */ }
+      return i;
+    }
+  };
+  setTimeout(() => NV.wake(), 6000);
+  function stopSpeech() { sayGen += 1; NV.stop(); try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ } talking = false; if (el) el.classList.remove('talk'); }
   // insaan jaisa: lambe vaakya comma par tod ke chhote tukde (saans), har tukde ke beech halka viraam
   function chunks(t) {
     const out = [];
@@ -1420,15 +1472,17 @@
     return new Promise((resolve) => {
       const force = opts && opts.force;
       const act = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
-      if ((!cfg.sound && !force) || !text || !act || !('speechSynthesis' in window)) return resolve(false);
+      const synth = 'speechSynthesis' in window;
+      if ((!cfg.sound && !force) || !text || !act || (!synth && !NV.want())) return resolve(false);
       const santa = (opts && opts.ready) || santaSpeech(text, opts && opts.it);
-      const parts = santa ? [santa.ho, ...santa.parts].filter(Boolean) : chunks(toSpeech(text));
+      let parts = santa ? [santa.ho, ...santa.parts].filter(Boolean) : chunks(toSpeech(text));
       if (!parts.length) return resolve(false);
       let left = parts.length, fin = false, poll = 0;
-      const my = ++sayGen, t0 = Date.now();
+      NV.stop(); const my = ++sayGen; let t0 = Date.now();
       const done = (ok) => { if (fin) return; fin = true; clearInterval(poll); if (my === sayGen) { talking = false; if (el) el.classList.remove('talk'); } resolve(ok !== false && my === sayGen); };
       talking = true; if (el) el.classList.add('talk');
-      try {
+      const browserVoice = () => { try {
+        if (!synth) return done(false);
         window.speechSynthesis.cancel();
         const plan = santa ? santa.plan : voicePlan();
         parts.forEach((part, i) => {
@@ -1449,7 +1503,14 @@
           if (e0 > 1500 && !ss.speaking && !ss.pending) done();
           else if (e0 > 150000) { try { ss.cancel(); } catch { /* ignore */ } done(); }
         }, 400);
-      } catch { done(); }
+      } catch { done(); } };
+      if (santa || !NV.want()) return browserVoice();
+      try { if (synth) window.speechSynthesis.cancel(); } catch { /* ignore */ }
+      NV.play(parts, my).then((said) => {
+        if (my !== sayGen) return done(false);
+        if (said >= parts.length) return done();
+        parts = parts.slice(said); left = parts.length; t0 = Date.now(); browserVoice();
+      });
     });
   }
 
@@ -3440,7 +3501,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
