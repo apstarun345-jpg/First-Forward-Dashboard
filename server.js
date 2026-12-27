@@ -11,6 +11,7 @@ import http from 'node:http';
 import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
+import { createPattern, patternOf } from './work-pattern.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -217,7 +218,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -1108,11 +1109,12 @@ function savedStatus() {
     row('ledger', 'Last dispatch (dispatch ledger)', ledgerPackInfo.saved ? ledgerPackInfo.at : 0, ledgerPackInfo.loadedAt || 0, ledgerPackInfo.err, { detail: ledgerPackInfo.rows ? `${ledgerPackInfo.rows} rows` : '' }),
     row('gviz', 'Sheet answers (KYC, GV Master, totals)', gvizSnap.savedAt, gvizSnap.loadedAt && gvizSnap.loaded ? gvizSnap.loadedAt : 0, gvizSnap.err, { detail: `${gvizSnap.saved || gvizSnap.loaded || 0} queries` }),
     row('issuetime', 'Issue time pattern (24 h / 7 days)', issueTime.savedAt, issueTime.loadedAt, issueTime.err, { detail: issueTime.data ? `${issueTime.data.from} → ${issueTime.data.to}` : '' }),
+    row('workpattern', 'Working pattern of every agent (90 days)', workPattern.savedAt, workPattern.loadedAt, workPattern.err, { detail: workPattern.data ? `${workPattern.data.rows.length} agents · ${workPattern.data.from} → ${workPattern.data.to}` : '' }),
     row('tagneeds', 'Tag Needs Agents list', tagNeedsInfo.saved ? (tagNeedsInfo.saveAt || tagNeedsInfo.loadAt) : 0, tagNeedsInfo.loaded ? tagNeedsInfo.loadAt : 0, tagNeedsInfo.saveErr || '', {})
   ];
 }
 const forceSaving = new Map();
-const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
+const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', workpattern: 'CACHE_WORKPATTERN', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
 function forceSave(key) {
   if (forceSaving.get(key)) return forceSaving.get(key);
   const run = {
@@ -1121,7 +1123,8 @@ function forceSave(key) {
     ledger: async () => ledgerPackSaveOnly(),
     gviz: async () => { gvizSnap.sig = ''; return gvizSnapSave(); },
     tagneeds: async () => tagNeedsSave(),
-    issuetime: async () => issueTimeBuild()
+    issuetime: async () => issueTimeBuild(),
+    workpattern: async () => workPatternBuild()
   }[key];
   if (!run) return Promise.resolve(false);
   const p = Promise.resolve().then(run).catch((err) => { console.warn(`force save ${key}:`, String((err && err.message) || err).slice(0, 120)); return false; }).finally(() => forceSaving.delete(key));
@@ -1136,7 +1139,7 @@ async function autoSaveMissing() {
   for (const r of savedStatus()) {
     if (r.ok || r.saving) continue;
     if (r.key === 'stock' && (!stockAgeState.index || rssMB() > 300)) continue;
-    if (dayTime && (r.key === 'stock' || r.key === 'eir' || r.key === 'issuetime')) continue;   // heavy rebuilds: night only   // a stock rebuild is heavy: only with low memory
+    if (dayTime && (r.key === 'stock' || r.key === 'eir' || r.key === 'issuetime' || r.key === 'workpattern')) continue;   // heavy rebuilds: night only   // a stock rebuild is heavy: only with low memory
     if (r.key === 'tagneeds' && !tagNeedsSnap) continue;
     await forceSave(r.key);
     if (rssMB() > 380) break;
@@ -1211,6 +1214,61 @@ async function issueTimeLoad() {
   const r = await durLoad(ISSUE_TIME_TAB, 'issuetime');
   if (!r || !r.obj || !r.obj.all) return false;
   issueTime.data = r.obj; issueTime.at = Number(r.head && r.head.at) || Date.now(); issueTime.loadedAt = issueTime.at;
+  return true;
+}
+// 🕘 v3.125.1037 — WORKING PATTERN per agent (work-pattern.js): last 90 days, First Forward from EIR, GV from GV Master (ID 5845036 in EIR is GV).
+//    Built once a day in small slices, one after another, and saved, so every profile answers from memory.
+const WORK_PATTERN_TAB = 'CACHE_WORKPATTERN', WORK_PATTERN_DAYS = 90, WORK_PATTERN_FILE = path.join(DATA_DIR, 'work-pattern.json.gz');
+const workPattern = { at: 0, data: null, err: '', building: null, savedAt: 0, loadedAt: 0, triedAt: 0 };
+async function workPatternBuild() {
+  if (workPattern.building) return workPattern.building;
+  workPattern.triedAt = Date.now();
+  workPattern.building = (async () => {
+    try {
+      let e = db.settings.eir || {};
+      if (!colLetter(e.time, '')) { try { await eirAutoDetect({ auto: true }); } catch { /* the weekday works without the time */ } e = db.settings.eir || {}; }
+      const to = addDayKey(istTodayKey(), -1), from = addDayKey(to, 1 - WORK_PATTERN_DAYS), pat = createPattern(from, to);
+      const calm = async () => { for (let i = 0; i < 20 && !SITE_COPY && rssMB() > 360; i++) await new Promise((r) => setTimeout(r, 15e3)); if (!SITE_COPY && rssMB() > 400) throw new Error('memory high, trying again later'); await new Promise((r) => setTimeout(r, SITE_COPY ? 20 : 300)); };
+      const L = { date: colLetter(e.date, 'AA'), id: colLetter(e.agentId, 'J'), name: colLetter(e.agentName, 'L'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV'), master: colLetter(e.masterId, 'AU'), tag: colLetter(e.tagId, 'A'), time: colLetter(e.time, '') };
+      const want = [L.date, L.id, L.name, L.tl, L.tlId, L.master, ...(L.time ? [L.time] : [])], cols = [...new Set(want)], at = want.map((c) => cols.indexOf(c));
+      const gvId = String(e.gvMasterId || '5845036').trim().replace(/\.0+$/, ''), step = SITE_COPY ? 10 : 3;
+      for (let a = from; a <= to; a = addDayKey(a, step)) {
+        const b = addDayKey(a, step - 1) < to ? addDayKey(a, step - 1) : to; await calm();
+        const t = await gvizPageServerInner(new URLSearchParams({ id: cleanId(db.settings.sheetId) || DEFAULT_SHEET_ID, sheet: db.settings.eirSheet || 'EIR', headers: '1', tq: `select ${cols.join(', ')} where ${L.tag} is not null and toDate(${L.date}) >= date '${a}' and toDate(${L.date}) <= date '${b}' limit 60000` }), 'EIR');
+        for (let i = 0; i < t.rows.length; i++) {
+          if (i % 5000 === 4999) await new Promise((r) => setImmediate(r));
+          const r = t.rows[i]; if (idCellText(r, at[5]).replace(/\.0+$/, '') === gvId) continue;
+          pat.add('ff', idCellText(r, at[1]), idCellText(r, at[2]), idCellText(r, at[3]), idCellText(r, at[4]), gvizCellDayKey(r.c && r.c[at[0]]), L.time ? issueHourOf(r.c && r.c[at[6]]) : -1);
+        }
+      }
+      const ff = pat.size();
+      if ((db.settings || {}).gvSheetId) {
+        const G = ibGvmLetters(), M = ((db.settings.gv || {}).master) || {}, tlId = colLetter(M.tlId, 'C');
+        for (let a = from; a <= to; a = addDayKey(a, 10)) {
+          const b = addDayKey(a, 9) < to ? addDayKey(a, 9) : to; await calm();
+          const t = await gvizPageServerInner(ibGvmParams(`select ${G.date}, ${G.id}, ${G.name}, ${G.tl}, ${tlId}, ${G.time} where ${G.tag} is not null and ${G.date} >= date '${a}' and ${G.date} <= date '${b}' limit 60000`), 'GV Master');
+          for (const r of t.rows) pat.add('gv', idCellText(r, 1), idCellText(r, 2), idCellText(r, 3), idCellText(r, 4), gvizCellDayKey(r.c && r.c[0]), issueHourOf(r.c && r.c[5]));
+        }
+      }
+      if (!pat.size()) throw new Error('No issued tags in the last 90 days');
+      workPattern.data = pat.pack(); workPattern.at = Date.now(); workPattern.err = '';
+      let disk = false; try { await fs.writeFile(WORK_PATTERN_FILE, await gzipAsync(Buffer.from(JSON.stringify({ at: workPattern.at, obj: workPattern.data })))); disk = true; } catch { /* the sheet copy below */ }
+      const ok = (await durSave(WORK_PATTERN_TAB, 'workpattern', workPattern.data, { at: workPattern.at })) || (disk && !CLOUD_BACKEND);
+      if (ok) workPattern.savedAt = Date.now();
+      console.log(`🕘 working pattern: ${ff} FF + ${pat.size() - ff} GV agents · ${from}..${to} · saved ${ok}`);
+      return true;
+    } catch (err) { workPattern.err = String((err && err.message) || err).slice(0, 160); console.warn('working pattern:', workPattern.err); return false; }
+    finally { setTimeout(() => { workPattern.building = null; }, 1000).unref?.(); }
+  })();
+  return workPattern.building;
+}
+async function workPatternLoad() {
+  if (workPattern.data) return true;
+  let r = null;
+  try { const j = JSON.parse(zlib.gunzipSync(await fs.readFile(WORK_PATTERN_FILE)).toString('utf8')); if (j && j.obj) r = { head: { at: j.at }, obj: j.obj }; } catch { /* first start here, or a new disk */ }
+  if (!r) r = await durLoad(WORK_PATTERN_TAB, 'workpattern');
+  if (!r || !r.obj || !Array.isArray(r.obj.rows)) return false;
+  if (!workPattern.data) { workPattern.data = r.obj; workPattern.at = Number(r.head && r.head.at) || Date.now(); workPattern.loadedAt = workPattern.at; }
   return true;
 }
 const sheetFreshBg = new Set();
@@ -2212,7 +2270,7 @@ function bgQ(name, fn, opts) {
   }, opts);
 }
 // 🖥️ On the copy the saved data is opened at once and side by side; the other jobs keep the queue but start much earlier.
-const COPY_LOADS = new Set(['gvizSnapLoad', 'tagAgents', 'ledgerPack', 'profilePack', 'issueTime', 'mcPack', 'tihView', 'mappingStock', 'addrWarm', 'officeDispatched', 'ibSnap', 'stockAge', 'hotWarm']);
+const COPY_LOADS = new Set(['gvizSnapLoad', 'tagAgents', 'ledgerPack', 'profilePack', 'issueTime', 'workPattern', 'mcPack', 'tihView', 'mappingStock', 'addrWarm', 'officeDispatched', 'ibSnap', 'stockAge', 'hotWarm']);
 function bootQ(delay, name, fn, opts) {
   if (!SITE_COPY) return bootQServer(delay, name, fn, opts);
   const load = COPY_LOADS.has(name), t = setTimeout(() => { if (load) Promise.resolve().then(fn).catch((err) => console.warn(`${name}:`, String((err && err.message) || err).slice(0, 120))); else bootQueue.enqueue(name, fn, opts); }, load ? Math.min(delay, 500 + delay / 30) : Math.min(delay, 5e3 + delay / 8));
@@ -2336,7 +2394,7 @@ if (process.env.BOOT_PROFILE === '1') {
 }
 // 🧯 v3.125.710 — CRASH-LOOP BREAKER: 3+ starts within 30 min (OOM → restart → heavy warm-up → OOM …) → for 20 min after this start the
 // optional warm-up jobs are skipped; everything still loads on demand / from the saved snapshots.
-const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
+const BOOT_OPTIONAL = new Set(['warmHeavy', 'eirRawBoot', 'addrWarm', 'issueTime', 'workPattern', 'ledgerDirect', 'mcPack', 'tihView', 'hotWarm', 'robotBrain', 'dspWarm', 'officeDispatched', 'issuedBarcodes', 'gvCommission']);
 const bootLoop = { at: Date.now(), safeUntil: 0, crashUntil: 0 };
 const bootSafeMode = () => !SITE_COPY && Date.now() < bootLoop.safeUntil;
 // 🧯 16 Dec — 3+ starts of the SAME build in 30 min (a real crash loop, not a run of deploys); see boot-runs.js
@@ -8322,8 +8380,8 @@ function robotInsights(rows) {
       `${rbFmt(a.days.get(last) || 0)} on ${rbLbl(last)} · last tag ${rbLbl(lastTag(a))}`,
       g !== null && Math.abs(g) >= 20 ? whyOf(a).trim() : '',
       (() => { // 💡 sujhaav
-        if (st && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} send tags — stock ${Math.max(0, Math.round(st.t / r))}days to run out`;
-        if (st && st.t === 0 && a.cur) return `💡 Stock is 0 — dispatch immediately (about daily ~${rbFmt(r)})`;
+        if (st && st.t > 0 && r > 0 && st.t / r < 7) return `💡 ~${rbFmt(Math.max(0, Math.ceil(r * 15 - st.t)))} send tags — stock ${Math.max(0, Math.round(st.t / r))}days to run out`;
+        if (st && st.t === 0 && a.cur) return `💡 No stock, but still working — send stock today (about ${r.toFixed(1)} tags a day)`;
         if (g !== null && g <= -30) return `💡 ${rbPct(g)} neeche — call karke wajah poochho`;
         if (g !== null && g >= 50) return '💡 Great growth: praise them and keep stock ready';
         return '';
@@ -8350,10 +8408,10 @@ function robotInsights(rows) {
     const withSt = A.map((a) => ({ a, st: stockOf(a) })).filter((x) => x.st);
     const big = withSt.slice().sort((x, y) => y.st.t - x.st.t).slice(0, 5);
     if (big.length) push(`stbig:${last}`, `📦 Most stock: ${big[0].a.name} (${rbFmt(big[0].st.t)})`, big.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · this month ${rbFmt(x.a.cur)}`)), '#/stock');
-    const cover = withSt.filter((x) => rateOf(x.a) >= 1).map((x) => ({ ...x, d: x.st.t / rateOf(x.a) })).filter((x) => x.d < 5).sort((x, y) => x.d - y.d).slice(0, 8);
+    const cover = withSt.filter((x) => rateOf(x.a) >= 1 && x.st.t > 0).map((x) => ({ ...x, d: x.st.t / rateOf(x.a) })).filter((x) => x.d < 5).sort((x, y) => x.d - y.d).slice(0, 8);
     if (cover.length) push(`stlow:${last}`, `⛽ Stock about to run out: ${cover[0].a.name} (~${cover[0].d.toFixed(1)} days)`, cover.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · ${rateOf(x.a).toFixed(1)}/day · ~${x.d.toFixed(1)} days`)), '#/stock');
     const zero = A.filter((a) => a.cur >= 10 && (stockOf(a) || { t: -1 }).t === 0).sort((x, y) => y.cur - x.cur).slice(0, 8);
-    if (zero.length) push(`stzero:${last}`, `🚫 Issuing, stock 0: ${zero[0].name}`, zero.map((a) => line(a, `this month ${rbFmt(a.cur)} · stock 0`)), '#/stock');
+    if (zero.length) push(`stzero:${last}`, `🚫 Working without stock: ${zero[0].name}${zero.length > 1 ? ` and ${zero.length - 1} more` : ''}. Send stock now`, zero.map((a) => line(a, `no stock · this month ${rbFmt(a.cur)} · about ${rateOf(a).toFixed(1)}/day`)), '#/stock');
     const dead = withSt.filter((x) => x.st.t >= 20 && !x.a.cur).sort((x, y) => y.st.t - x.st.t).slice(0, 8);
     if (dead.length) push(`stdead:${last}`, `🪦 Stock pada, issuance 0: ${dead[0].a.name} (${rbFmt(dead[0].st.t)})`, dead.map((x) => line(x.a, `stock ${rbFmt(x.st.t)} · last month ${rbFmt(x.a.prev)}`)), '#/stock');
     const old = withSt.filter((x) => x.st.old >= 60).sort((x, y) => y.st.old - x.st.old).slice(0, 8);
@@ -12355,11 +12413,24 @@ async function handleApi(req, res, url) {
     if (!issueTime.data && !issueTime.building) issueTimeBuild().catch(() => {});
     return sendJson(res, 200, { ok: true, at: issueTime.at ? new Date(issueTime.at).toISOString() : '', building: !!issueTime.building, err: issueTime.err, data: issueTime.data }, { 'Cache-Control': 'no-store' });
   }
+  // 🕘 v3.125.1037 — the working pattern of one agent / TL team (Master Search profile card)
+  if (p === '/api/work-pattern' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    const perms = user.role === 'admin' ? null : new Set(user.permissions || []), ch = url.searchParams.get('ch') === 'gv' ? 'gv' : 'ff';
+    if (perms && !perms.has('masterSearch') && !perms.has(ch === 'gv' ? 'sheet:GV Master' : 'sheet:EIR')) throw new HttpError(403, 'Master Search access is required');
+    const q = { ch, id: String(url.searchParams.get('id') || '').slice(0, 60), name: String(url.searchParams.get('name') || '').slice(0, 120), tl: url.searchParams.get('tl') === '1' };
+    if (!workPattern.data) await Promise.race([workPatternLoad().catch(() => false), new Promise((r) => setTimeout(r, 8000))]);
+    if (!workPattern.data) {
+      if (SITE_COPY && !workPattern.building && Date.now() - workPattern.triedAt > 5 * 60e3) bgQ('workPattern', () => workPatternBuild().catch(() => {}));
+      return sendJson(res, 200, { ok: true, pending: true }, { 'Cache-Control': 'no-store' });
+    }
+    return sendJson(res, 200, { ok: true, at: new Date(workPattern.at).toISOString(), pattern: patternOf(workPattern.data, q) }, { 'Cache-Control': 'private, no-store' });
+  }
   if (p === '/api/data/force-save' && method === 'POST') {
     if (!user || user.role !== 'admin') throw new HttpError(403, 'Admin only');
     const body = await readBody(req).catch(() => ({}));
     const key = String((body && body.key) || '');
-    if (!['eir', 'stock', 'ledger', 'gviz', 'tagneeds', 'issuetime'].includes(key)) throw new HttpError(400, 'Unknown data');
+    if (!['eir', 'stock', 'ledger', 'gviz', 'tagneeds', 'issuetime', 'workpattern'].includes(key)) throw new HttpError(400, 'Unknown data');
     forceSave(key).catch(() => {});
     return sendJson(res, 200, { ok: true, started: true, key }, { 'Cache-Control': 'no-store' });
   }
@@ -23720,6 +23791,9 @@ async function start() {
     setInterval(() => { bgQ('autoSaveMissing', () => autoSaveMissing().catch(() => {})); }, 10 * 60e3).unref();   // v3.125.674 — not saved yet → retry every 10 min until saved
     { const t = setTimeout(() => { autoSaveMissing().catch(() => {}); }, 4 * 60e3); t.unref?.(); }   // v3.125.677 — first check soon after start
     bootQ(60e3, 'issueTime', () => issueTimeLoad().then((ok) => { if (!ok || Date.now() - issueTime.at > 30 * 3600e3) return issueTimeBuild(); }).catch(() => {}));
+    bootQ(90e3, 'workPattern', () => workPatternLoad().then((ok) => { if (SITE_COPY && (!ok || Date.now() - workPattern.at > 30 * 3600e3)) return workPatternBuild(); }).catch(() => {}));
+    if (!SITE_COPY) { const t = setInterval(() => { if (workPattern.data) return clearInterval(t); if (rssMB() < 330 && Date.now() - workPattern.triedAt > 30 * 60e3) bgQ('workPattern', () => workPatternBuild().catch(() => {})); }, 15 * 60e3); t.unref(); }   // the very first time on the live site: never in the rush after a start
+    { let wpDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 3 * 60 && wpDay !== day && Date.now() - workPattern.at > 12 * 3600e3 && (SITE_COPY || mins < 8 * 60)) { wpDay = day; bgQ('workPattern', () => workPatternBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // 🕘 once a night (03:00 IST+); the Mac, off at night, does it in the morning
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)
     setInterval(() => checkDailyVersions('10 min').catch(() => {}), (SITE_COPY ? 4 : 10) * 60e3).unref();

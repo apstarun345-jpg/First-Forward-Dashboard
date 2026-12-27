@@ -44,10 +44,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 // ---- EIR (width 78, like the live tab): the app reads it by column letter (FF.config.eir) ----------
 const letterIdx = (ref) => { let n = 0; for (const ch of ref.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
-const EIR_AT = { tagId: 'A', vrn: 'B', cls: 'D', type: 'P', status: 'Z', date: 'AA', agentId: 'J', agentName: 'L', masterId: 'AU', tlId: 'AV', gvId: 'AW', gvName: 'AX', gvTl: 'AZ', tlName: 'BA', vrnType: 'BC', monthName: 'BD', regNumber: 'BH' };
-const EIR_LABELS = { A: 'TAG_ID', B: 'VRN', D: 'TAG_CLASS', P: 'TAG_TYPE', Z: 'STATUS', AA: 'ISSUE_DATE', J: 'AGENT_ID', L: 'AGENT_NAME', AU: 'MASTER_ID', AV: 'TL_ID', AW: 'GV_ID', AX: 'GV_NAME', AZ: 'GV_TL', BA: 'TL_NAME', BC: 'VRN_TYPE', BD: 'MONTH', BH: 'REG_NUMBER' };
+const EIR_AT = { tagId: 'A', vrn: 'B', cls: 'D', type: 'P', status: 'Z', date: 'AA', time: 'AB', agentId: 'J', agentName: 'L', masterId: 'AU', tlId: 'AV', gvId: 'AW', gvName: 'AX', gvTl: 'AZ', tlName: 'BA', vrnType: 'BC', monthName: 'BD', regNumber: 'BH' };
+const EIR_LABELS = { A: 'TAG_ID', B: 'VRN', D: 'TAG_CLASS', P: 'TAG_TYPE', Z: 'STATUS', AA: 'ISSUE_DATE', AB: 'ISSUE_TIME', J: 'AGENT_ID', L: 'AGENT_NAME', AU: 'MASTER_ID', AV: 'TL_ID', AW: 'GV_ID', AX: 'GV_NAME', AZ: 'GV_TL', BA: 'TL_NAME', BC: 'VRN_TYPE', BD: 'MONTH', BH: 'REG_NUMBER' };
 const EIR = { cols: new Array(78).fill(0).map((_, i) => ({ id: L(i), label: EIR_LABELS[L(i)] || '', type: L(i) === 'AA' ? 'date' : 'string' })), rows: [] };
 const eirRow = (vals) => { const r = new Array(EIR.cols.length).fill(''); Object.entries(vals).forEach(([k, v]) => { if (EIR_AT[k]) r[letterIdx(EIR_AT[k])] = v; }); return r; };
+// ⏰ every third agent works at night; no rnd() here, so the other mock numbers stay as they were
+const mockTime = (a, k) => { const h = Number(a.id) % 3 === 0 ? (20 + ((k * 5 + Number(a.id)) % 7)) % 24 : 9 + ((k * 3 + Number(a.id)) % 8); return `${String(h).padStart(2, '0')}:${String((k * 17) % 60).padStart(2, '0')}:00`; };
 let tagSeq = 100000;
 for (let back = 75; back >= FF_LAG; back--) {
   const d = new Date(today); d.setDate(d.getDate() - back);
@@ -57,7 +59,7 @@ for (let back = 75; back >= FF_LAG; back--) {
       const cls = pick(CLASSES);
       EIR.rows.push(eirRow({
         tagId: `34161FA82032${tagSeq++}`, vrn: `RJ14${Math.floor(rnd() * 9000 + 1000)}${tagSeq % 17 === 0 ? "123456" : ""}`, cls, type: TYPES[cls],
-        status: rnd() < 0.96 ? 'ACTIVE' : 'PENDING', date: dstr(d), agentId: a.id, agentName: a.name,
+        status: rnd() < 0.96 ? 'ACTIVE' : 'PENDING', date: dstr(d), time: mockTime(a, k), agentId: a.id, agentName: a.name,
         masterId: a.gv ? '5845036' : '', tlId: a.tlId, gvId: a.gv ? 'GV001' : '', gvName: a.gv ? 'GV PARTNER LTD' : '',
         gvTl: a.gv ? 'ApnaPayment Pvt. Ltd.' : '', tlName: a.tlName,
         vrnType: rnd() < 0.9 ? 'REGULAR' : 'CHASSIS', monthName: `${MONTHS[d.getMonth()]}-${String(d.getFullYear()).slice(2)}`, regNumber: 'RJ14'
