@@ -24,7 +24,7 @@ window.FF = window.FF || {};
         ch: 'FF', name: clean(a.name) || clean(a.agentId), id: clean(a.agentId || a.id), tl: clean(a.tlName),
         direct: !!a.tlExcluded, cur: num(a.curTotal), last: num(a.lastTotal),
         vc4: num(a.curVc4), vc20: num(bins.VC20), vc5: num(bins['VC5+']) || Math.max(0, num(a.curNvc4) - num(bins.VC20)),
-        stock: num(a.stockTotal), st4: a.stockVc4 == null ? null : Math.min(num(a.stockVc4), num(a.stockTotal)), rate,
+        stock: num(a.stockTotal), rate,
         growth: a.growthNum == null ? null : a.growthNum,
         status: clean(a.perfStatus), high: /high growth/i.test(a.perfStatus || ''), de: /de-?growth/i.test(a.perfStatus || ''),
         proj: num(a.curProjected) || (a.activeDays ? 0 : 0), lastActive: clean(a.lastActive), need: Math.max(0, Math.ceil(rate * sd - num(a.stockTotal)))
@@ -45,7 +45,7 @@ window.FF = window.FF || {};
         direct: !!r.directAgent, cur: num(r.curTotal), last: num(r.lastTotal),
         vc4: num(r.curVc4 != null ? r.curVc4 : c.VC4), vc20: num(c.VC20),
         vc5: num(c.VC5) + num(c.VC6) + num(c.VC7) + num(c.VC12) + num(c.VC16),
-        stock: num(r.stockTotal), st4: r.stockVc4 == null ? null : Math.min(num(r.stockVc4), num(r.stockTotal)), rate,
+        stock: num(r.stockTotal), rate,
         growth: r.growth == null || r.growth === '' ? null : num(r.growth),
         status: perf.replace(/^[^A-Za-z]+/, ''), high: /high growth/i.test(perf), de: /de-?growth/i.test(perf),
         proj: num(r.expected),
@@ -62,7 +62,7 @@ window.FF = window.FF || {};
       const k = r.cur + r.last > 0 ? `${String(r.name).toUpperCase().replace(/\s+/g, ' ').trim()}|${r.cur}|${r.last}` : '';
       const o = k && seen.get(k);
       if (!o) { const c = { ...r }; out.push(c); if (k) seen.set(k, c); return; }
-      o.stock += r.stock; if (r.st4 != null) o.st4 = num(o.st4) + r.st4; if (!good(o.tl) && good(r.tl)) o.tl = r.tl;
+      o.stock += r.stock; if (!good(o.tl) && good(r.tl)) o.tl = r.tl;
       if (r.id && (!o.id || (/^\d+$/.test(r.id) && r.id.length < o.id.length))) o.id = r.id;
       o.need = Math.max(0, Math.ceil(o.rate * sd - o.stock));
     });
@@ -400,7 +400,7 @@ window.FF = window.FF || {};
   }
   function plan(rows, o) {
     const out = { out: [], high: [], medium: [] };
-    (rows || []).forEach((r) => { const s = status(r, o); if (out[s.kind] && !(s.kind === 'medium' && s.send < 5)) out[s.kind].push(s); });   // nobody packs a parcel for three tags
+    (rows || []).forEach((r) => { const s = status(r, o); if (out[s.kind]) out[s.kind].push(s); });
     out.out.sort((a, b) => b.cur - a.cur || b.rate - a.rate);
     const soon = (a, b) => a.cover - b.cover || b.rate - a.rate; out.high.sort(soon); out.medium.sort(soon);
     return out;

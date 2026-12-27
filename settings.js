@@ -14,15 +14,6 @@ FF.pages = FF.pages || {};
   let settings = null, defaults = null, usersCache = null, permsCache = [];
   let settingsSaveSeq = 0;
 
-  // 🎙 Assistant voice prefs — assistant.js ke 🌐/⚙ changes ko bhi yahan sync rakho (ek hi baar register).
-  if (typeof window !== 'undefined' && !window.__ffVoiceSettingsSync) {
-    window.__ffVoiceSettingsSync = true;
-    window.addEventListener('ff-voice-prefs', (e) => {
-      const sel = document.querySelector('#voice-lang');
-      if (sel && e && e.detail) sel.value = e.detail.lang === 'en' ? 'en' : 'hi';
-    });
-  }
-
   const field = (label, input, hint) => `<label class="fld"><span>${label}</span>${input}${hint ? `<small class="dim">${hint}</small>` : ''}</label>`;
   const txt = (path, value, attrs) => `<input class="input" data-path="${esc(path)}" value="${esc(value ?? '')}" ${attrs || ''}>`;
   const numI = (path, value, attrs) => `<input class="input" type="number" data-path="${esc(path)}" value="${esc(value ?? '')}" ${attrs || ''}>`;
@@ -408,181 +399,6 @@ FF.pages = FF.pages || {};
     return html;
   }
 
-  // ---- 🎙 Assistant awaaz & bhasha (My account · per-user, localStorage) ----
-  const voiceScore = (v) => (/^hi[-_]/i.test(v.lang) ? 0 : /^en[-_]IN/i.test(v.lang) ? 1 : /^en/i.test(v.lang) ? 2 : 3);
-  function voiceOptions(p, key) {
-    const vs = (typeof window !== 'undefined' && 'speechSynthesis' in window) ? (window.speechSynthesis.getVoices() || []) : [];
-    const sorted = vs.slice().sort((a, b) => voiceScore(a) - voiceScore(b) || String(a.name).localeCompare(String(b.name)));
-    const cur = key === 'en' ? p.en : p.hi;
-    return `<option value="">🎲 Auto — browser default</option>${sorted.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === cur ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? '' : ' · 🟣 online'}</option>`).join('')}`;
-  }
-  function voiceSection() {
-    const p = U.voicePrefs();
-    const prof = U.voiceProfile();
-    const langSel = `<label class="fld"><span>🌐 Assistant language</span><select class="input" id="voice-lang"><option value="hi" ${p.lang !== 'en' ? 'selected' : ''}>हिंदी / Hinglish (default)</option><option value="en" ${p.lang === 'en' ? 'selected' : ''}>English</option></select></label>`;
-    const voiceSel = (key, label) => `<label class="fld"><span>${label}</span><select class="input" id="voice-${key}" data-vkey="${key}">${voiceOptions(p, key)}</select></label>`;
-    const slider = (key, label, dflt) => { const v = Number(p[key]) > 0 ? Number(p[key]) : dflt; return `<label class="fld"><span>${label} <b data-vval="${key}">${v}</b></span><input type="range" id="voice-${key}" data-vkey="${key}" min="0.5" max="1.5" step="0.05" value="${v}"></label>`; };
-    const profChip = prof
-      ? `<div class="btn-row"><span class="ins-pill hot">🎤 ${esc(prof.name)} active</span><span class="ins-pill">Pitch ~${esc(prof.hz)} Hz · ${esc(prof.gender === 'male' ? 'deep' : 'soft')}</span><span class="ins-pill">Speed ${Number(prof.rate).toFixed(2)}×</span><button class="btn small danger" id="voice-prof-clear">🗑 Remove profile</button></div>`
-      : `<p class="dim small">No personal voice profile yet — the default system voice is in use.</p>`;
-    return section('🎙 Assistant awaaz & bhasha', `<p class="dim small">Choose the voice the assistant answers in — set the Hindi / English voice, speed and pitch here. Each language has its own voice; the 🌐 button of the assistant panel switches the language instantly (the mic language changes with it — hi-IN ⇄ en-IN). Test it and listen; if you like it, that is all.</p>
-      <div class="form-grid">${langSel}${voiceSel('hi', '🗣 Hindi / Hinglish awaaz')}${voiceSel('en', '🗣 English awaaz')}${slider('rate', '⚡ Speed', 1.02)}${slider('pitch', '🎵 Pitch', 1)}</div>
-      <div class="form-grid"><label class="check"><input type="checkbox" id="voice-greet" ${p.greet !== false ? 'checked' : ''}> 🌅 <b>Login par voice greeting</b> — "Good morning &lt;name&gt;, how are you?" bol kar welcome</label><label class="check"><input type="checkbox" id="voice-conv" ${p.convMode === true ? 'checked' : ''}> 🎧 <b>Hands-free conversation mode</b> — har jawab ke baad khud sunta rahega (Alexa-style)</label></div>
-      <div class="form-grid"><label class="check"><input type="checkbox" id="voice-wake" ${p.wake !== false ? 'checked' : ''}> 👂 <b>Wake word ON</b> — word bolte hi voice assistant active (Alexa/Siri style)</label><label class="fld"><span>🗣 Wake word (which word to listen for)</span><input class="input" id="voice-wake-word" value="${esc(p.wakeWord || 'Hey JARVIS')}" maxlength="30" placeholder="Hey JARVIS"></label></div>
-      <p class="dim small" id="voice-wake-status"></p>
-      <div class="btn-row"><button class="btn small" id="voice-test-hi">🔊 Hindi test</button><button class="btn small" id="voice-test-en">🔊 English test</button><button class="btn small" id="voice-refresh">🔄 Voice list refresh</button><button class="btn small" id="voice-reset">↺ Default</button></div>
-      <p class="dim small" id="voice-count"></p>
-      <h4 class="drawer-section-title">🎤 Meri awaaz — sample upload / record</h4>
-      <p class="dim small">Give a 5–15 second sample of your voice — the assistant analyses its pitch, speed and tone and <b>usi style me</b> starts speaking (browser TTS tone-match). The audio is only analysed, never saved. The full Voice Studio (default voices + my voice, in one place) can also be opened from the 🎛 button of the assistant.</p>
-      ${profChip}
-      <div class="btn-row"><label class="btn small" style="cursor:pointer">📁 Voice sample upload<input type="file" id="voice-file" accept="audio/*" hidden></label><button class="btn small" id="voice-rec">⏺ Record</button><span class="dim small" id="voice-rec-status"></span></div>
-      <div class="btn-row"><button class="btn small" id="voice-studio-open">🎛 Voice Studio kholein</button></div>`, 'localStorage · sirf aapke browser me');
-  }
-  function bindVoiceTab(body) {
-    const countEl = U.$('#voice-count', body);
-    const refresh = () => {
-      ['hi', 'en'].forEach((key) => { const sel = U.$(`#voice-${key}`, body); if (sel) sel.innerHTML = voiceOptions(U.voicePrefs(), key); });
-      const vs = (typeof window !== 'undefined' && 'speechSynthesis' in window) ? (window.speechSynthesis.getVoices() || []) : [];
-      if (countEl) countEl.textContent = vs.length ? `${vs.length} voices found — for the best quality choose a 🟣 online "Microsoft … India" or "Google हिन्दी" voice.` : 'Browser ne abhi tak voice list nahi bheji — 🔄 refresh dabao (ya page kholte hi Chrome voices background me load hoti hain).';
-    };
-    refresh();
-    try { if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = refresh; } catch { /* optional */ }
-    const langSel = U.$('#voice-lang', body);
-    if (langSel) langSel.addEventListener('change', () => U.setVoicePrefs({ lang: langSel.value }));
-    const greetCb = U.$('#voice-greet', body);
-    if (greetCb) greetCb.addEventListener('change', () => {
-      U.setVoicePrefs({ greet: greetCb.checked });
-      U.toast(greetCb.checked ? '🌅 Login greeting ON — next login par assistant awaaz me bolega.' : '🔕 Login greeting OFF.', 'ok');
-    });
-    const convCb = U.$('#voice-conv', body);
-    if (convCb) convCb.addEventListener('change', () => {
-      U.setVoicePrefs({ convMode: convCb.checked });
-      U.toast(convCb.checked ? '🎧 Hands-free mode ON — assistant har jawab ke baad khud sunega.' : '🎧 Hands-free mode OFF.', 'ok');
-    });
-    // 👂 Wake word — on/off + apna word set karo (assistant turant sync hota hai)
-    const wakeCb = U.$('#voice-wake', body), wakeWordEl = U.$('#voice-wake-word', body), wakeStatusEl = U.$('#voice-wake-status', body);
-    const wakeInfo = () => {
-      if (!wakeStatusEl) return;
-      const A2 = FF.assistant;
-      const word = String((U.voicePrefs().wakeWord || 'Hey JARVIS')).trim() || 'Hey JARVIS';
-      const on = U.voicePrefs().wake !== false;
-      const supported = !A2 || !A2.wakeSupported || A2.wakeSupported();
-      if (!supported) wakeStatusEl.textContent = '⚠️ Speech recognition is not available in this browser — the wake word works best in Chrome/Edge.';
-      else if (!on) wakeStatusEl.textContent = '🔕 The wake word is OFF — tick the checkbox so the assistant activates on hearing the word.';
-      else wakeStatusEl.textContent = `🟢 Wake word ON — jab aap "${word}", the assistant activates itself and listens to the question. A green dot on the FAB = listening.`;
-    };
-    wakeInfo();
-    if (wakeCb) wakeCb.addEventListener('change', () => {
-      U.setVoicePrefs({ wake: wakeCb.checked });
-      wakeInfo();
-      U.toast(wakeCb.checked ? `👂 Wake word ON — "${(wakeWordEl && wakeWordEl.value.trim()) || 'Hey JARVIS'}" bolo to assistant active.` : '🔕 Wake word OFF.', 'ok');
-    });
-    if (wakeWordEl) {
-      let wakeTimer = null;
-      wakeWordEl.addEventListener('input', () => {
-        clearTimeout(wakeTimer);
-        wakeTimer = setTimeout(() => {
-          const word = wakeWordEl.value.trim();
-          if (word.length < 2) { if (wakeStatusEl) wakeStatusEl.textContent = '⚠️ Wake word kam se kam 2 letters ka rakho.'; return; }
-          U.setVoicePrefs({ wakeWord: word });
-          wakeInfo();
-          U.toast(`🗣 Wake word set: "${word}" ✓`, 'ok');
-        }, 600);
-      });
-    }
-    U.$$('[data-vkey]', body).forEach((el) => {
-      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
-        const key = el.dataset.vkey;
-        if (el.tagName === 'SELECT') U.setVoicePrefs({ [key]: el.value });
-        else { U.setVoicePrefs({ [key]: Number(el.value) }); const out = U.$(`[data-vval="${key}"]`, body); if (out) out.textContent = el.value; }
-      });
-    });
-    const speakSample = (langKey) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return U.toast('Speech synthesis is not supported in this browser — try Chrome/Edge.', 'warn');
-      try {
-        window.speechSynthesis.cancel();
-        const text = langKey === 'en' ? 'Hello! I am your First Forward dashboard assistant. Rahul issued forty tags today.' : 'Namaste! Main First Forward dashboard assistant hoon. Aaj Rahul ke chaalis tags lage.';
-        const p = U.voicePrefs();
-        const u = new SpeechSynthesisUtterance(text);
-        const vs = window.speechSynthesis.getVoices() || [];
-        const v = U.matchVoice(vs, langKey, U.voiceProfile());
-        if (v) u.voice = v;
-        u.lang = (v && v.lang) || (langKey === 'en' ? 'en-IN' : 'hi-IN');
-        u.rate = Number(p.rate) > 0 ? Number(p.rate) : 1.02;
-        u.pitch = Number(p.pitch) > 0 ? Number(p.pitch) : 1;
-        window.speechSynthesis.speak(u);
-      } catch { /* optional */ }
-    };
-    const th = U.$('#voice-test-hi', body); if (th) th.addEventListener('click', () => speakSample('hi'));
-    const te = U.$('#voice-test-en', body); if (te) te.addEventListener('click', () => speakSample('en'));
-    const vr = U.$('#voice-refresh', body); if (vr) vr.addEventListener('click', refresh);
-    const vreset = U.$('#voice-reset', body);
-    if (vreset) vreset.addEventListener('click', () => {
-      U.setVoiceProfile(null);
-      U.setVoicePrefs({ lang: 'en', hi: '', en: '', rate: 0, pitch: 0 });
-      const ls = U.$('#voice-lang', body); if (ls) ls.value = 'hi';
-      ['hi', 'en'].forEach((k) => { const sel = U.$(`#voice-${k}`, body); if (sel) sel.value = ''; });
-      [['rate', '1.02'], ['pitch', '1']].forEach(([k, v]) => { const el = U.$(`#voice-${k}`, body); if (el) el.value = v; const out = U.$(`[data-vval="${k}"]`, body); if (out) out.textContent = v; });
-      U.toast('🎙 Voice settings default par reset ✓', 'ok');
-    });
-    // ---- 🎤 Meri awaaz — sample upload/record → analyze → apply (shared U helpers) ----
-    // cap = { blob } (upload) ya { blob, pcm, sampleRate } (record) — recording raw PCM se analyse
-    // hoti hai, isliye browser audio-decode fail hone par bhi kaam karti hai.
-    const applyVoiceSample = async (cap, name) => {
-      const status = U.$('#voice-rec-status', body);
-      if (!cap) return;
-      if (status) status.textContent = '🔍 Analyzing the voice…';
-      try {
-        const res = await U.analyzeVoiceCapture(cap);
-        if (!res.ok) { if (status) status.textContent = `⚠️ ${res.reason}`; return; }
-        res.name = name || 'Meri awaaz';
-        U.setVoiceProfile(res);
-        if (status) status.textContent = `✓ ${res.name} applied — ~${res.hz} Hz · ${res.gender === 'male' ? 'deep' : 'soft'} · ${res.rate}× speed`;
-        U.toast('✅ My voice is set — the assistant will now speak in this tone!', 'ok');
-      } catch (err) {
-        if (status) status.textContent = `⚠️ ${err.message || 'Decode nahi hua'}`;
-        U.toast(err.message || 'The audio could not be analyzed — try again.', 'err');
-      }
-    };
-    const fileEl = U.$('#voice-file', body);
-    if (fileEl) fileEl.addEventListener('change', () => {
-      const f = fileEl.files && fileEl.files[0];
-      if (f) applyVoiceSample({ blob: f }, f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || 'Meri awaaz');
-      fileEl.value = ''; // same file dobara select karne par bhi change fire ho
-    });
-    const recBtn = U.$('#voice-rec', body);
-    if (recBtn) recBtn.addEventListener('click', async () => {
-      const status = U.$('#voice-rec-status', body);
-      if (recBtn.dataset.recording === '1' && recBtn._capture) {
-        const cap = await recBtn._capture.stop();
-        recBtn._capture = null;
-        recBtn.dataset.recording = '0';
-        recBtn.textContent = '⏺ Record';
-        if (status) status.textContent = 'Recording complete ✓ analyzing…';
-        applyVoiceSample(cap, 'Meri awaaz');
-        return;
-      }
-      try {
-        recBtn._capture = await U.startVoiceCapture();
-        recBtn.dataset.recording = '1';
-        recBtn.textContent = '⏹ Stop';
-        if (status) status.textContent = '⏺ Recording… speak now (5–15 seconds)';
-      } catch (err) {
-        U.toast(err.message || 'Mic permission is needed — allow it for recording.', 'err');
-        if (status) status.textContent = `⚠️ ${err.message || 'Mic permission chahiye — Allow karo'}`;
-      }
-    });
-    const profClear = U.$('#voice-prof-clear', body);
-    if (profClear) profClear.addEventListener('click', () => {
-      U.setVoiceProfile(null);
-      U.toast('🗑 Voice profile removed — back to the default voice.', 'ok');
-    });
-    const studioOpen = U.$('#voice-studio-open', body);
-    if (studioOpen) studioOpen.addEventListener('click', () => {
-      if (FF.assistant && FF.assistant.openVoiceStudio) FF.assistant.openVoiceStudio();
-      else U.toast('The assistant has not loaded yet — refresh the page.', 'warn');
-    });
-  }
   // ⚡ v3.125.486 — sabke liye: App fast mode + Robot on/off (pehle Diagnostics / Sound tab me chhupe the)
   function speedRobotSection() {
     const fast = FF.fastMode ? FF.fastMode() : false;
@@ -917,13 +733,13 @@ FF.pages = FF.pages || {};
   }
   // ---- 🔊 Sound & voice (Office Bell + Voice Announcer) — v3.18 ----------------------------------
   /** Naye tags ki awaaz yahan se test / configure hoti hai (topbar 🔊 menu ka hi doosra darwaza). */
-  // 🤖 v3.125.123 — Robot dost (sirf admin): site par ghoomta JARVIS robot — on/off, kitni der me, sound, masti
+  // 🤖 v3.125.123 — Robot dost (sirf admin): site par ghoomta robot — on/off, kitni der me, sound, masti
   function mascotSection() {
     if (!A.isAdmin()) return '';
     const M = FF.mascot;
     const c = M ? M.getCfg() : { on: true, sound: false, everySec: 10, roam: true, fun: true, autoPip: true, notify: true, voice: {} };
     const opts = [[10, '10 sec'], [20, '20 sec'], [30, '30 sec'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min']];
-    return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">The JARVIS robot walks around the site, dances and on the board <b>site ki har khabar</b> announces — agents/TL growth &amp; de-growth, inactive, low stock, new data, 🔔 alerts (tag request, search, login…), ⚙️ settings / user changes (audit), who came online, the new site version. Click the robot → unique history of the last 24h.</p>
+    return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">The robot walks around the site, dances and on the board <b>site ki har khabar</b> announces — agents/TL growth &amp; de-growth, inactive, low stock, new data, 🔔 alerts (tag request, search, login…), ⚙️ settings / user changes (audit), who came online, the new site version. Click the robot → unique history of the last 24h.</p>
       <div class="form-grid mc-set">
         <label class="check"><input type="checkbox" data-mcs="on" ${c.on ? 'checked' : ''}> 🤖 <b>Robot ON</b></label>
         <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: the robot keeps giving site news / updates (even repeating old ones when it has announced everything). OFF: no update, alert, briefing or notification — only the robot is shown.</label>
@@ -932,7 +748,6 @@ FF.pages = FF.pages || {};
         <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — the first time the site is opened in a day the robot gives a full status once (total, run-rate, estimate, top agent, stock, alerts). The daily 🌅 Daily digest push arrives separately on the phone (Features → digest hour).</label>
         <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Only zaruri updates</b> — the robot announces only noteworthy things (stock, stopped agents, drops) and key numbers (total, run-rate, top); no minor news</label>
         <label class="check"><input type="checkbox" data-mcs="alerts" ${c.alerts !== false ? 'checked' : ''}> 🚨 <b>Alerts khud bataye</b> — stock about to run out, a big agent stopped, yesterday was weak (once in 2 hours)</label>
-        <label class="check"><input type="checkbox" data-mcs="wake" ${c.wake === true ? 'checked' : ''}> 🎙 <b>"Hey JARVIS / Hii JARVIS" bolo</b> — the robot will answer "Hi Tarun Sir, how can I help you?" then ask anything about the site (dashboard tab open + mic permission). <b>Default OFF</b> — when ON the mic always listens (uses more battery); when OFF you can still talk by pressing the 🎙 button.</label>
         <label class="check"><input type="checkbox" data-mcs="roam" ${c.roam ? 'checked' : ''}> 🛸 <b>Idhar-udhar ghoomna</b></label>
         <label class="check"><input type="checkbox" data-mcs="fun" ${c.fun ? 'checked' : ''}> 🕺 <b>Masti</b> — dance, moonwalk, jokes (jab nayi khabar na ho)</label>
         <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — with the agent TL name (even when the phone app is closed; the dashboard must be open somewhere)</label>
@@ -3103,8 +2918,6 @@ FF.pages = FF.pages || {};
       if (rangeDays) rangeDays.addEventListener('change', () => localStorage.setItem('ti_range_days', rangeDays.value));
       const chartLimit = U.$('#ti-chart-limit', body);
       if (chartLimit) chartLimit.addEventListener('change', () => localStorage.setItem('ti_chart_limit', chartLimit.value));
-      // 🎙 Assistant voice & language section (My account)
-      if (U.$('#voice-lang', body)) bindVoiceTab(body);
       const pfSave = U.$('#pf-save', body);
       if (pfSave) pfSave.addEventListener('click', () => U.withButtonBusy(pfSave, async () => { try { await A.api('/api/auth/profile', 'POST', { name: U.$('#pf-name', body).value, mobile: U.$('#pf-mobile', body).value, email: U.$('#pf-email', body).value }); U.toast('Profile saved ✓', 'ok'); const me = await A.api('/api/auth/me'); if (me.user) { Object.assign(A.user, me.user); FF.app.renderSidebar(); } } catch (err) { U.toast(err.message, 'err'); } }, 'Saving profile…'));
       const locationShare = U.$('#location-share', body);

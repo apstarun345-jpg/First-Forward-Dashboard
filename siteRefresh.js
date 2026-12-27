@@ -30,7 +30,6 @@
     const ok = !/⏳|wait|loading/i.test(st);
     const robot = H.classList.contains('sr-robot');
     menu.innerHTML = `<div class="sr-mh"><b>Help &amp; updates</b><button type="button" class="sr-x" data-a="x" aria-label="Close">✕</button></div>
-      <button type="button" class="sr-mi" data-a="ask"><span>💬</span><span><b>Ask the assistant</b><small>Agents, stock, targets</small></span></button>
       <button type="button" class="sr-mi" data-a="bell"><span>🔔</span><span><b>Notifications</b><small>${n ? `${n} new` : 'All caught up'}</small></span>${n ? `<i class="sr-n">${n > 99 ? '99+' : n}</i>` : ''}</button>
       <button type="button" class="sr-mi" data-a="robot"><span>🤖</span><span><b>Robot helper</b><small>${robot ? 'Showing · tap to hide' : 'Hidden · tap to show'}</small></span><i class="sr-sw${robot ? ' on' : ''}"></i></button>
       <div class="sr-mi sr-st"><span>⚡</span><span><b>Live status</b><small>${st.replace(/^✓\s*/, '')}</small></span><i class="${ok ? 'sr-ok' : 'sr-wait'}">${ok ? 'OK' : '…'}</i></div>`;
@@ -56,12 +55,6 @@
       if (act === 'robot') { const on = !H.classList.contains('sr-robot'); H.classList.toggle('sr-robot', on); LS.set('ff_hub_robot2', on); hubMenu(); return; }
       close();
       if (act === 'bell') { const b = D.getElementById('notification-btn'); if (b) b.click(); return; }
-      if (act === 'ask') {
-        const fab = D.getElementById('ask-fab');
-        if (fab) { H.classList.add('sr-askopen'); fab.click(); return; }
-        H.classList.add('sr-robot'); LS.set('ff_hub_robot2', true);
-        const m = D.querySelector('#ff-mascot .mc-body, #ff-mascot'); if (m) m.click();
-      }
     });
     D.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) close(); });
     D.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) close(); });

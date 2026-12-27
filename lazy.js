@@ -221,31 +221,15 @@ window.FF = window.FF || {};
 
   // 🐚 Shell extras — ye modules ago index.html me eager the (≈550 KB extra parse first paint se
   //    PEHLE). Ab first paint ke baad chhoti waves me aate hain aur apne hooks khud chala lete hain
-  //    (notifications bell, KPI drill drawer, search, assistant, office bell, live assist).
+  //    (notifications bell, KPI drill drawer, search, office bell, live assist).
   const SHELL_WAVES = [
     // Global search is a core shell affordance — load it in the first idle wave.
     ['masterSearch', 'palette', 'notifications', 'liveView'],
     ['kpiDetail', 'stockAge'],
     ['officeBell', 'pushVoice'],
-    ['assistant', 'liveAssist', 'morningCard', 'mascot']
+    ['liveAssist', 'morningCard', 'mascot']
   ];
   let shellPromise = null;
-  /** 🗣️ v3.125.1042 — the JARVIS button in the top bar (admin). The code comes with the first click, or at the start when "Hey JARVIS" is on. */
-  (function jarvisButton() {
-    if (typeof document === 'undefined' || typeof document.getElementById !== 'function' || typeof setInterval !== 'function') return;
-    let tries = 0;
-    const t = setInterval(() => {
-      const b = document.getElementById('jarvis-btn'), a = window.FF && window.FF.auth; if (++tries > 600) return clearInterval(t);
-      if (!b || !a || !a.isAdmin || !a.isAdmin()) return;
-      clearInterval(t); b.hidden = false;
-      const phone = document.querySelector('.nab-actions'); if (phone) phone.prepend(b);   // the phone has its own bar
-      b.addEventListener('click', async () => {
-        if (b.dataset.busy) return; b.dataset.busy = '1';
-        try { if (!window.FF.mascot) await inject('mascot'); window.FF.mascot.talk(); } catch { /* offline: the next click tries again */ } finally { delete b.dataset.busy; }
-      });
-    }, 1000);
-    if (t && t.unref) t.unref();
-  })();
   /** First paint ke baad shell extras load karo; har wave ke baad `afterWave(wave)` hook chalta hai. */
   function shell(opts) {
     if (shellPromise) return shellPromise;
@@ -258,7 +242,7 @@ window.FF = window.FF || {};
         // Paint/scroll se compete na kare: idle me hi agla wave, phone par thoda zyada gap.
         await new Promise((r) => idle(r, dev.coarse ? 4000 : 1500));
         // 🤖 v3.125.486 — robot default BAND: mascot.js (~300 KB) tabhi load jab Settings me ON ho
-        const robotOn = (() => { try { const m = JSON.parse(localStorage.getItem('ff_mascot_v1') || '{}'); return (m.on === true && m.offV486 === 1) || (m.wake === true && m.wakeV3 === 1); } catch { return false; } })();
+        const robotOn = (() => { try { const m = JSON.parse(localStorage.getItem('ff_mascot_v1') || '{}'); return m.on === true && m.offV486 === 1; } catch { return false; } })();
         await loadList(wave.filter((n) => n !== 'mascot' || robotOn));
         if (typeof o.afterWave === 'function') { try { o.afterWave(wave); } catch { /* hook optional */ } }
         if (dev.coarse) await wait(250);

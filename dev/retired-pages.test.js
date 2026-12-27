@@ -90,7 +90,7 @@ test('server permissions + settings me retired pages nahi bachte', () => {
 test('hataayi gayi pages ka koi reachable link ya voice shortcut nahi bachta', () => {
   for (const page of Object.keys(RETIRED)) {
     const re = new RegExp(`href="#/${page}\\b`);
-    for (const file of ['home.js', 'stock.js', 'cockpit.js', 'settings.js', 'assistant.js', 'gv.js', 'app.js', 'dashboard.js', 'performance.js', 'tagIssued.js', 'trend.js']) {
+    for (const file of ['home.js', 'stock.js', 'cockpit.js', 'settings.js', 'gv.js', 'app.js', 'dashboard.js', 'performance.js', 'tagIssued.js', 'trend.js']) {
       assert.ok(!re.test(src(file)), `${file} me #/${page} ka dead link bacha hua hai`);
     }
   }
