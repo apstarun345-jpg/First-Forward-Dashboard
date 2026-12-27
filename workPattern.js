@@ -1,4 +1,5 @@
-/* v3.125.1037 — Working pattern on the Master Search profile card: best weekday, best time, day or night.
+/* v3.125.1039 — Working pattern on the Master Search profile card: this month and last month by time of day, day or night share,
+   best weekday, and this month hour by hour (point at an hour for last month).
    html(key…) gives the box from memory (or a quiet placeholder) and asks the server once; badge() is the small Day / Night worker chip.
    Data: /api/work-pattern (work-pattern.js), built once a day. */
 (function (FF) {
@@ -8,7 +9,7 @@
   const fmt = (n) => (Number(n) || 0).toLocaleString('en-IN');
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const MIN_TAGS = 20;                       // fewer tags than this say nothing about habits
-  const DAY_FROM = 6, NIGHT_FROM = 19;       // day = 6 AM to 7 PM
+  const DAY_FROM = 6, NIGHT_FROM = 18;       // day = 6 AM to 6 PM
   const KEEP_MS = 30 * 60e3, RETRY_MS = 20e3;
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const isNight = (h) => h < DAY_FROM || h >= NIGHT_FROM;
@@ -65,36 +66,54 @@
     return `<span class="opa-badge wp-kind ${cls}">${ICON[cls]}${label}</span>`;
   }
 
-  function hoursHtml(d, f, day) {
-    const row = day < 0 ? f.hours : d.grid[day], mx = Math.max(...row, 1), w = best3(row), any = sum(row) > 0;
-    const inBest = (h) => any && [0, 1, 2].some((i) => (w.at + i) % 24 === h);
-    const top = row.indexOf(Math.max(...row));
-    return `<div class="wp-ct"><b>Tags by hour, ${day < 0 ? 'all days' : `${DAYS[day]} only`}</b>${day < 0 ? '' : '<button type="button" class="wp-all" data-wp-day="-1">Show all days</button>'}</div>
-      <div class="wp-hours">${row.map((n, h) => `<div class="wp-h${isNight(h) ? ' n' : ''}${inBest(h) ? ' top' : ''}" title="${clock(h)} – ${clock(h + 1)}: ${fmt(n)} tags">${any && h === top ? `<em>${fmt(n)}</em>` : ''}<i style="height:${n ? Math.max(2, Math.round(n * 96 / mx)) : 0}px"></i></div>`).join('')}</div>
-      <div class="wp-ax"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span></div>`;
+  const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monName = (ym) => MON[Number(ym.slice(5, 7)) - 1] || ym;
+  const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  const byHour = (g, day) => (day < 0 ? Array.from({ length: 24 }, (_, h) => sum(g.map((r) => r[h]))) : g[day]);
+  const SLOTS = [['12 AM – 6 AM', 0, 6, 'n'], ['6 AM – 6 PM', 6, 18, 'd'], ['6 PM – 12 AM', 18, 24, 'n']];
+
+  /** This month hour by hour; last month stands in the small box that opens at the hour. */
+  function hoursHtml(d, day) {
+    const cur = byHour(d.months.cur.grid, day), prev = byHour(d.months.prev.grid, day), mx = Math.max(...cur, 1), tot = sum(cur), w = best3(cur);
+    const inBest = (h) => tot > 0 && [0, 1, 2].some((i) => (w.at + i) % 24 === h);
+    return `<div class="wp-ct"><b>Tags by hour, ${day < 0 ? 'all days' : `${DAYS[day]} only`}${tot ? ` <span>best time ${clock(w.at)} – ${clock(w.at + 3)}</span>` : ''}</b><em>${day < 0 ? '' : '<button type="button" class="wp-all" data-wp-day="-1">Show all days</button>'}<b>This month ${fmt(tot)}</b> <span>point at or tap an hour to see last month</span></em></div>
+      <div class="wp-scroll"><div class="wp-hours">${cur.map((n, h) => `<button type="button" class="wp-h${isNight(h) ? ' n' : ''}${inBest(h) ? ' top' : ''}${h < 2 ? ' l' : h > 21 ? ' r' : ''}" aria-label="${clock(h)} to ${clock(h + 1)}: this month ${fmt(n)}, last month ${fmt(prev[h])}"><span class="wp-tip"><b>${clock(h)} – ${clock(h + 1)}</b><span>Last month: <b>${fmt(prev[h])}</b></span><span>This month: <b>${fmt(n)}</b></span></span><span class="wp-bar"><b>${fmt(n)}</b><i style="height:${n ? Math.max(2, Math.round(n * 90 / mx)) : 0}px"></i></span><span class="wp-hl">${clock(h)}</span></button>`).join('')}</div></div>`;
+  }
+  function slotsHtml(d) {
+    const cur = byHour(d.months.cur.grid, -1), prev = byHour(d.months.prev.grid, -1), of = (r, a, b) => sum(r.slice(a, b));
+    const top = Math.max(1, ...SLOTS.map(([, a, b]) => Math.max(of(cur, a, b), of(prev, a, b))));
+    const cell = (n, k) => `<td><div><b>${fmt(n)}</b><i class="${k}" style="width:${n ? Math.max(2, Math.round(n * 60 / top)) : 0}%"></i></div></td>`;
+    const noC = d.months.cur.total - sum(cur), noP = d.months.prev.total - sum(prev);
+    return `<table class="wp-slots"><thead><tr><th scope="col">Time</th><th scope="col">Last month</th><th scope="col">This month</th></tr></thead><tbody>${SLOTS.map(([l, a, b, k]) => `<tr class="${k}"><th scope="row">${l}</th>${cell(of(prev, a, b), 'p')}${cell(of(cur, a, b), 'c')}</tr>`).join('')}${noC + noP > 0 ? `<tr><th scope="row">No time in the sheet</th><td>${fmt(noP)}</td><td>${fmt(noC)}</td></tr>` : ''}</tbody><tfoot><tr><th scope="row">Total</th><td>${fmt(d.months.prev.total)}</td><td>${fmt(d.months.cur.total)}</td></tr></tfoot></table>`;
+  }
+  function splitHtml(d) {
+    const one = (label, m) => {
+      const r = byHour(m.grid, -1), t = sum(r); if (!t) return `<div class="wp-sp"><div class="wp-sl"><span>No tags</span><em>${label}</em><span></span></div><div class="wp-split none"></div></div>`;
+      const day = Math.round(sum(r.slice(DAY_FROM, NIGHT_FROM)) * 100 / t);
+      return `<div class="wp-sp"><div class="wp-sl"><span><b class="d">${day}%</b> day</span><em>${label}</em><span><b class="n">${100 - day}%</b> night</span></div><div class="wp-split" role="img" aria-label="${label}: ${day}% day, ${100 - day}% night"><i style="width:${day}%"></i><u></u></div></div>`;
+    };
+    return one('Last month', d.months.prev) + one('This month', d.months.cur);
   }
   function html(q, again) {
-    const e = ask(q, again), k = keyOf(q), wrap = (sub, body) => `<div class="opa-wp" data-wp="${esc(k)}"><div class="wp-hd"><h4>Working pattern</h4><span>${sub}</span></div>${body}</div>`;
-    if (!e.data && e.state !== 'ok') return wrap(e.state === 'wait' ? 'Being prepared, it appears here by itself' : 'Loading…', '');
+    const e = ask(q, again), k = keyOf(q), wrap = (cls, body) => `<div class="opa-wp${cls}" data-wp="${esc(k)}">${body}</div>`, note = (t) => wrap(' wp-note', `<b>Working pattern</b> <span>${t}</span>`);
+    if (!e.data && e.state !== 'ok') return note(e.state === 'wait' ? 'Being prepared, it appears here by itself' : 'Loading…');
     const d = e.data, f = facts(d);
-    if (f.state === 'none') return wrap('No tags issued in the last 90 days', '');
+    if (f.state === 'none' || !d.months) return note('No tags issued in the last 90 days');
     const span = Math.round((Date.parse(d.to) - Date.parse(d.from)) / 86400e3) + 1;
-    if (f.state === 'few') return wrap(`Not enough data: ${fmt(f.total)} tag${f.total === 1 ? '' : 's'} in the last ${span} days, at least ${MIN_TAGS} are needed`, '');
-    const sub = `Last ${span} days, ${fmt(f.total)} tags${q.tl ? ' of the whole team' : ''}, by issue time`;
+    if (f.state === 'few') return note(`Not enough data: ${fmt(f.total)} tag${f.total === 1 ? '' : 's'} in the last ${span} days, at least ${MIN_TAGS} are needed`);
     const mxA = Math.max(...f.avg) || 1;
-    const t2 = f.hasTime ? `<div class="wp-t ${KIND[f.kind][1]}"><small>Best time</small><b>${clock(f.best.at)} – ${clock(f.best.at + 3)}</b><span>${f.bestPct}% of all tags. ${f.best.at >= 8 && f.best.at <= 21 ? `Call before ${clock(f.best.at)}` : 'Call the evening before'}</span></div>
-      <div class="wp-t wide"><small>Day or night</small><div class="wp-split" role="img" aria-label="${f.dayPct}% of tags in the day, ${f.nightPct}% at night"><i style="width:${f.dayPct}%"></i><u></u></div><div class="wp-sl"><span><b>${f.dayPct}%</b> day, ${clock(DAY_FROM)} to ${clock(NIGHT_FROM)}</span><span><b>${f.nightPct}%</b> night</span></div></div>`
-      : '<div class="wp-t wide"><small>Best time</small><span>The sheet has no issue time for these tags</span></div>';
-    return wrap(sub, `<div class="wp-ts"><div class="wp-t best"><small>Best day</small><b>${DAYS[f.bi]}</b><span>${avgTxt(f.avg[f.bi])} tags a day. Weakest: ${DAYS[f.wi]}, ${avgTxt(f.avg[f.wi])}</span></div>${t2}</div>
-      <div class="wp-cs"><div class="wp-c1"><div class="wp-ct"><b>Average tags by weekday</b></div><div class="wp-days">${f.avg.map((n, i) => `<button type="button" class="wp-d${i === f.bi ? ' top' : ''}${e.day === i ? ' on' : ''}" data-wp-day="${i}" aria-pressed="${e.day === i}" aria-label="${DAYS[i]}, ${avgTxt(n)} tags a day, show its hours"><b>${avgTxt(n)}</b><i style="height:${n ? Math.max(2, Math.round(n * 84 / mxA)) : 0}px"></i><span>${DAYS[i].slice(0, 3)}</span></button>`).join('')}</div></div>
-      ${f.hasTime ? `<div class="wp-c2">${hoursHtml(d, f, e.day)}</div>` : ''}</div>`);
+    return wrap('', `<div class="wp-cs">
+      <div class="wp-c wp-c1"><div class="wp-ct"><b>Issuance by time of day <span>all of ${monName(d.months.prev.ym)}, ${monName(d.months.cur.ym)} to the ${nth(Number(d.to.slice(8, 10)))}${q.tl ? ', whole team' : ''}</span></b></div>${slotsHtml(d)}</div>
+      <div class="wp-c wp-c2"><div class="wp-ct"><b>Day or night <span>day is ${clock(DAY_FROM)} to ${clock(NIGHT_FROM)}</span></b></div><div class="wp-box">${splitHtml(d)}</div></div>
+      <div class="wp-c wp-c3"><div class="wp-ct"><b><mark title="Average of the last ${span} days">Best day: ${DAYS[f.bi]}, ${avgTxt(f.avg[f.bi])} a day</mark> <span>weakest ${DAYS[f.wi]}</span></b></div><div class="wp-days">${f.avg.map((n, i) => `<button type="button" class="wp-d${i === f.bi ? ' top' : ''}${e.day === i ? ' on' : ''}" data-wp-day="${i}" aria-pressed="${e.day === i}" aria-label="${DAYS[i]}, ${avgTxt(n)} tags a day${i === f.bi ? ', best day' : ''}, show its hours">${i === f.bi ? '<em>Best</em>' : ''}<b>${avgTxt(n)}</b><i style="height:${n ? Math.max(2, Math.round(n * 62 / mxA)) : 0}px"></i><span>${DAYS[i].slice(0, 3)}</span></button>`).join('')}</div></div></div>
+      ${f.hasTime ? `<div class="wp-hr">${hoursHtml(d, e.day)}</div>` : ''}`);
   }
   // A weekday click changes only this box: the rest of the card is not painted again.
   if (typeof document !== 'undefined') document.addEventListener('click', (ev) => {
     const b = ev.target && ev.target.closest && ev.target.closest('[data-wp-day]'), box = b && b.closest('[data-wp]'); if (!box) return;
     const e = cache.get(box.dataset.wp); if (!e || !e.data) return;
     const i = Number(b.dataset.wpDay); e.day = i === e.day ? -1 : i;
-    const f = facts(e.data), host = box.querySelector('.wp-c2'); if (host) host.innerHTML = hoursHtml(e.data, f, e.day);
+    const host = box.querySelector('.wp-hr'); if (host) host.innerHTML = hoursHtml(e.data, e.day);
     box.querySelectorAll('.wp-d').forEach((x) => { const on = Number(x.dataset.wpDay) === e.day; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
   });
   FF.workPattern = { html, badge, _facts: facts, _cache: cache };

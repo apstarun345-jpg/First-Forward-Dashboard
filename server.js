@@ -11,7 +11,7 @@ import http from 'node:http';
 import { buildTagSnapshot, pageable as tagSyncPageable, canShrink as tagSyncCanShrink } from './tag-snapshot-builder.js';
 import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
-import { createPattern, patternOf } from './work-pattern.js';
+import { createPattern, patternOf, PATTERN_V } from './work-pattern.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -1265,9 +1265,9 @@ async function workPatternBuild() {
 async function workPatternLoad() {
   if (workPattern.data) return true;
   let r = null;
-  try { const j = JSON.parse(zlib.gunzipSync(await fs.readFile(WORK_PATTERN_FILE)).toString('utf8')); if (j && j.obj) r = { head: { at: j.at }, obj: j.obj }; } catch { /* first start here, or a new disk */ }
+  try { const j = JSON.parse(zlib.gunzipSync(await fs.readFile(WORK_PATTERN_FILE)).toString('utf8')); if (j && j.obj && j.obj.v === PATTERN_V) r = { head: { at: j.at }, obj: j.obj }; } catch { /* first start here, or a new disk */ }
   if (!r) r = await durLoad(WORK_PATTERN_TAB, 'workpattern');
-  if (!r || !r.obj || !Array.isArray(r.obj.rows)) return false;
+  if (!r || !r.obj || !Array.isArray(r.obj.rows) || r.obj.v !== PATTERN_V) return false;
   if (!workPattern.data) { workPattern.data = r.obj; workPattern.at = Number(r.head && r.head.at) || Date.now(); workPattern.loadedAt = workPattern.at; }
   return true;
 }
@@ -23792,7 +23792,7 @@ async function start() {
     { const t = setTimeout(() => { autoSaveMissing().catch(() => {}); }, 4 * 60e3); t.unref?.(); }   // v3.125.677 — first check soon after start
     bootQ(60e3, 'issueTime', () => issueTimeLoad().then((ok) => { if (!ok || Date.now() - issueTime.at > 30 * 3600e3) return issueTimeBuild(); }).catch(() => {}));
     bootQ(90e3, 'workPattern', () => workPatternLoad().then((ok) => { if (SITE_COPY && (!ok || Date.now() - workPattern.at > 30 * 3600e3)) return workPatternBuild(); }).catch(() => {}));
-    if (!SITE_COPY) { const t = setInterval(() => { if (workPattern.data) return clearInterval(t); if (rssMB() < 330 && Date.now() - workPattern.triedAt > 30 * 60e3) bgQ('workPattern', () => workPatternBuild().catch(() => {})); }, 15 * 60e3); t.unref(); }   // the very first time on the live site: never in the rush after a start
+    if (!SITE_COPY) { const t = setInterval(() => { if (workPattern.data) return clearInterval(t); if (rssMB() < 330 && Date.now() - workPattern.triedAt > 30 * 60e3) bgQ('workPattern', () => workPatternBuild().catch(() => {})); }, 6 * 60e3); t.unref(); }   // the very first time on the live site: never in the rush after a start
     { let wpDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 3 * 60 && wpDay !== day && Date.now() - workPattern.at > 12 * 3600e3 && (SITE_COPY || mins < 8 * 60)) { wpDay = day; bgQ('workPattern', () => workPatternBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // 🕘 once a night (03:00 IST+); the Mac, off at night, does it in the morning
     { let itDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 2 * 60 + 30 && itDay !== day && Date.now() - issueTime.at > 12 * 3600e3) { itDay = day; bgQ('issueTime', () => issueTimeBuild().catch(() => {})); } }, 10 * 60e3).unref(); }   // ⏰ nightly (02:30 IST+) once
     { let morningDay = ''; setInterval(() => { const ist = new Date(Date.now() + 5.5 * 3600e3), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes(), day = istTodayKey(); if (mins >= 6 * 60 + 30 && morningDay !== day) { morningDay = day; bgQ('eirRawPrewarm', () => eirRawPrewarm('morning')); } }, 5 * 60e3).unref(); }   // v3.125.655 — every morning (06:30 IST+): yesterday's EIR rows are saved so Full report is instant   // jo din fail / missing hain wahi dobara (remaining disk se)

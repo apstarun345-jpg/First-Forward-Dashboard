@@ -18,8 +18,8 @@ test('address add/edit: popup + not-found panel client', () => {
 });
 test('master search card: address block + cleanup tag-request safe', () => {
   const ms = fs.readFileSync(new URL('../masterSearch.js', import.meta.url), 'utf8');
-  assert.match(ms, /Address with Pincode - /);
-  assert.match(ms, /Mobile Number - /);
+  assert.match(ms, /Address: \$\{street\}/);
+  assert.match(ms, /Mobile: \$\{mob\}/);
   assert.match(srv, /tag-request wale keys kabhi delete nahi hote/);
   assert.match(srv, /tagKeys\.forEach\(\(k\) => dropKeys\.delete\(k\)\)/);
 });
