@@ -2180,7 +2180,7 @@ window.FF = window.FF || {};
         });
         moreBtn.after(pop);
         // 🧹 v229 — topbar me sirf roz ke buttons (↻ · 🔔 · user); remaining saare (jo modules baad me jodte hain — 📅 🔊 ▦ 🎯 ☆ …) bhi ⋯ me
-        const KEEP = (el) => el === moreBtn || el === pop || el.id === 'top-refresh' || el.id === 'jarvis-btn' || (el.classList && (el.classList.contains('calm-chip') || el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
+        const KEEP = (el) => el === moreBtn || el === pop || el.id === 'top-refresh' || (el.classList && (el.classList.contains('calm-chip') || el.classList.contains('notification-wrap') || el.classList.contains('user-wrap') || el.classList.contains('master-search') || el.classList.contains('global-search')));
         const tidy = () => {
           [...topActions.children].forEach((el) => {
             if (KEEP(el) || el.tagName === 'SCRIPT') return;
@@ -2571,7 +2571,7 @@ window.FF = window.FF || {};
       before && before.ff !== after.ff ? classDelta(before.ffClasses, after.ffClasses) : {},
       before && before.gv !== after.gv ? classDelta(before.gvClasses, after.gvClasses) : {}
     );
-    const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+    const hi = U.voicePrefs().lang === 'hi';
     const signed = (n) => `${n >= 0 ? '+' : ''}${U.fmt(n)}`;
     const body = hi
       ? `Aaj ka total ${U.fmt(total)} tags done (${signed(delta)} · FF ${signed(dFf)}, GV ${signed(dGv)}) — Fresh data arrived from Google Sheet.`

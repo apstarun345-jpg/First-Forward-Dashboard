@@ -24,9 +24,6 @@ test('robot UI: thought bubble, halo aura, fluid waveform & smart context pills 
   assert.ok(stylesCode.includes('mcHaloPulse'), 'mcHaloPulse animation defined in styles.css');
 
   // 3. Fluid Siri / Gemini Voice Waveform Visualizer
-  assert.ok(mascotCode.includes('gv-wave-wrap'), 'gv-wave-wrap present in mascot.js');
-  assert.ok(mascotCode.includes('gv-wave'), 'gv-wave present in mascot.js');
-  assert.ok(mascotCode.includes('gvWaveBounce'), 'gvWaveBounce animation defined in mascot.js GV_CSS');
 
   // 4. Page-Aware Smart Question Chips
   assert.ok(mascotCode.includes('pageSmartQuestions'), 'pageSmartQuestions function present in mascot.js');

@@ -13,7 +13,6 @@ import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
-import { createBrain, removeBrain, cleanAsk, mindWrite, BRAIN_PATH } from './jarvis-brain.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -220,7 +219,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'robot-voice.js', 'jarvis-brain.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -279,7 +278,6 @@ export const PAGE_PERMISSIONS = [
   { key: 'refresh', label: 'Force refresh from Google', group: 'Actions' },
   { key: 'contacts', label: 'See mobile numbers', group: 'Actions' },
   { key: 'payout', label: 'See payout & download payslips', group: 'Actions' },
-  { key: 'voiceAssistant', label: 'Voice assistant (🎙️ panel + 👂 wake word)', group: 'Actions' },
   // ⚙️ v234 — Settings ke sections bhi admin kisi bhi user ko de sakta hai (Users / Access / Links / Audit / Backup sirf admin)
   { key: 'settings:brand', label: 'Settings · Branding & images', group: 'Settings' },
   { key: 'settings:sound', label: 'Settings · Sound & voice (office bell)', group: 'Settings' },
@@ -319,7 +317,7 @@ export const PERMISSIONS = permissionsFor({ tabs: DEFAULT_TABS });
 // ki zaroorat nahi). Purane users ke saved perms waise hi rehte hain; wo bas kisi page se bind nahi
 // hote, isliye kuch bhi tootta nahi.
 const DEFAULT_USER_PERMS = ['home', 'dataQuality', 'tagIssued', 'masterSearch', 'targets', 'dashboard', 'trend', 'stock', 'stockReport', 'performance', 'gvDashboard', 'gvTrend', 'gvStock', 'gvStockReport', 'gvPerformance',
-  'sheet:StockDataa', 'sheet:REPORT', 'sheet:GV Master', 'sheet:Tag Assignment', 'sheet:GV REPORT', 'export', 'dispatchPlan', 'voiceAssistant', 'directAgents', 'agentsOverview', 'ffAgentSummary', 'gvAgentSummary', 'agentSummary'];
+  'sheet:StockDataa', 'sheet:REPORT', 'sheet:GV Master', 'sheet:Tag Assignment', 'sheet:GV REPORT', 'export', 'dispatchPlan', 'directAgents', 'agentsOverview', 'ffAgentSummary', 'gvAgentSummary', 'agentSummary'];
 
 // Admin-controlled audience for automated notifications. `users` means all approved non-admin
 // users who have notification access; each user's own master/type preferences still apply.
@@ -1219,22 +1217,16 @@ async function issueTimeLoad() {
   return true;
 }
 // 🗣️ v3.125.1041 — the robot's natural voice: made on the Mac copy, asked for by the live site (robot-voice.js).
+// v3.125.1045 — JARVIS and his AI model were removed: whatever is left of the download on the Mac goes too
+if (SITE_COPY) setTimeout(() => { fs.rm(path.join(DATA_DIR, 'jarvis-brain'), { recursive: true, force: true }).catch(() => {}); }, 5e3).unref?.();
 const robotVoice = SITE_COPY && process.env.ROBOT_VOICE !== 'off' ? createRobotVoice({ dir: path.join(DATA_DIR, 'robot-voice'), engineFile: path.join(__dirname, 'robot-voice-engine.js'), dataDir: path.join(__dirname, 'voice-data'), log: (m) => console.log('🗣️', m) }) : null;
 const robotVoiceFar = SITE_COPY ? null : createVoiceFar({ sign: (time, body) => signCopy(process.env.APPS_SCRIPT_SECRET, time, body) });
-// 🧠 v3.125.1043 — JARVIS's AI brain on the Mac copy (jarvis-brain.js); the live site asks the Mac over the same signed link.
-// v3.125.1044: only when switched on by hand (JARVIS_BRAIN=on) — it took too much memory on the Mac. Otherwise what an earlier version downloaded is stopped and removed.
-const jarvisBrain = SITE_COPY && process.env.JARVIS_BRAIN === 'on' ? createBrain({ dir: path.join(DATA_DIR, 'jarvis-brain'), log: (m) => console.log('🧠', m) }) : null;
-if (SITE_COPY && !jarvisBrain) setTimeout(() => { void removeBrain(path.join(DATA_DIR, 'jarvis-brain'), (m) => console.log('🧠', m)); }, 3e3).unref?.();
-let jarvisBrainFar = { at: 0, state: '' };
-const jarvisBrainStatus = () => (jarvisBrain ? jarvisBrain.status() : { state: SITE_COPY ? 'off' : !robotVoiceFar.linkUp() ? 'mac-off' : jarvisBrainFar.state || 'off' });
 const macLink = { url: '', file: path.join(DATA_DIR, 'robot-voice', 'mac-link.txt') };
 if (robotVoice) { try { macLink.url = macLinkOf(readFileSync(macLink.file, 'utf8').trim()); } catch { /* learned from the first signed-in visit through the public link */ } }
 function macLinkLearn(req) {
   const l = macLinkOf(req.headers.host); if (!robotVoice || !l || l === macLink.url) return;
   macLink.url = l; fs.mkdir(path.dirname(macLink.file), { recursive: true }).then(() => fs.writeFile(macLink.file, l)).catch(() => {});
 }
-/** The talks and what was learned, also in the private storage sheet (tab CACHE_JARVIS), so that they can be reviewed. At most every 10 minutes. */
-function jarvisNotesSoon() { const g = (globalThis.__jarvisNotes ||= { t: 0 }); if (g.t || SITE_COPY) return; g.t = setTimeout(() => { g.t = 0; const m = ((db.notify || {}).workspace || {}).jarvisMind; if (m && storageOpen.notify.ready) durSave('CACHE_JARVIS', 'jarvis', m, { at: Date.now() }).catch(() => {}); }, 10 * 60e3); g.t.unref?.(); }
 /** The Mac's own Tailscale name, for when nobody has opened the public link yet. */
 async function macLinkAsk() {
   if (!robotVoice || macLink.url || process.platform !== 'darwin') return;
@@ -3926,6 +3918,8 @@ function workspaceStore() {
   if (!Array.isArray(w.notes)) w.notes = [];
   // 🏷️ IDFC Agents Tag Request (v3.24) — notify kind ke andar hi durable (naya storage kind nahi).
   if (!Array.isArray(w.tagRequests)) w.tagRequests = [];
+  // v3.125.1045 — JARVIS was removed: what it had kept goes too
+  delete w.jarvisMind; delete w.jarvis; if (db.notify.watch) delete db.notify.watch.jarvis;
   return w;
 }
 const workspaceId = (prefix) => `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`;
@@ -4934,7 +4928,7 @@ function botParseRules(text) {
 
 async function botGemini(sys, text, maxTokens) {
   const key = process.env.GEMINI_API_KEY; if (!key) return null;
-  const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean);
+  const models = [process.env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean);
   for (const model of models) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 12e3);
     try {
@@ -5279,7 +5273,7 @@ function botTagReqList() {
 }
 async function botVoiceText(b64, mime) {
   const key = process.env.GEMINI_API_KEY; if (!key) throw new HttpError(400, 'GEMINI_API_KEY is not set');
-  const models = [process.env.JARVIS_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean);
+  const models = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean);
   for (const model of models) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 30e3);
     try {
@@ -7789,7 +7783,7 @@ async function ledgerPackSaveOnly() {
 //    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
 const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
 const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'bootRuns', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy', 'complaintMailLedger']);   // complaintMailLedger: an older vault copy must never roll back the sent record (it would re-send alerts)
-const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
+const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
 let cfgVaultTimer = null, cfgVaultRetry = 0;
 /** 🕒 v3.125.1029 — when each setting was last changed here; saved together with the settings (config-times.js). */
@@ -11821,7 +11815,7 @@ const RECOVERY_USER_FIELDS = ['name', 'email', 'mobile', 'avatar', 'role', 'perm
 let recoveryHintInfo = null; // boot par mili older saves ki jankari (health + settings me dikhti hai)
 
 /** 🔐 Panel-permission migration (v3.8.2): har sidebar option ka apna permission key ban gaya
- *  (rangeReport, tv, teamMap, stockReport, gvStockReport, reportStudio, charts, voiceAssistant).
+ *  (rangeReport, tv, teamMap, stockReport, gvStockReport, reportStudio, charts).
  *  Purane users with parent permission thi — child auto grant karo taaki naye options ke baad
  *  bhi kisi ka access lock na ho. start() aur ⏪ recovery dono isi function se chalte hain. */
 async function migrateUserPermissions() {
@@ -11844,7 +11838,6 @@ async function migrateUserPermissions() {
     u.permVer = PERM_VER; migrated = true;
     const has = new Set(u.permissions), add = [];
     for (const [parent, child] of PERM_CHILDREN) if (has.has(parent) && !has.has(child)) add.push(child);
-    if (!has.has('voiceAssistant')) add.push('voiceAssistant');
     // v3.37: the combined summary became two independent controls. Keep old users'
     // access intact, but expose separate FF and GV switches in Settings → Access matrix.
     if (has.has('agentSummary')) {
@@ -12034,23 +12027,6 @@ async function handleApi(req, res, url) {
   const user = sessionUser(req);
   if (user && robotVoice) macLinkLearn(req);
 
-  // 🤖 v3.125.598 — JARVIS Helper (Mac par chalne wala chhota app) ke liye: secret token se pending tasks lo / done likho. Token = env JARVIS_HELPER_TOKEN.
-  if (p === '/api/jarvis/helper/tasks' || p === '/api/jarvis/helper/done') {
-    const want = String(process.env.JARVIS_HELPER_TOKEN || ''), got = String(req.headers['x-jarvis-token'] || '');
-    const okTok = want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
-    if (!okTok) throw new HttpError(401, 'The helper token is wrong / not set');
-    const w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
-    if (p.endsWith('/tasks') && method === 'GET') return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.filter((t) => t.status === 'pending').slice(0, 10) });
-    if (p.endsWith('/done') && method === 'POST') {
-      const b = await readBody(req), t = w.jarvis.tasks.find((x) => x.id === String(b.id || ''));
-      if (!t) throw new HttpError(404, 'Task not found');
-      t.status = ['done', 'failed', 'needs_login', 'needs_recipe'].includes(b.status) ? b.status : 'done';
-      t.note = String(b.note || '').slice(0, 300); t.file = String(b.file || '').slice(0, 200); t.doneAt = new Date().toISOString();
-      persist('notify').catch(() => {});
-      return sendJson(res, 200, { ok: true });
-    }
-    throw new HttpError(405, 'Method not allowed');
-  }
   // Backward compatibility for PWAs installed from the API-hosted manifest before its start_url
   // was made root-relative. That manifest resolved "./#/home" to /api/pwa/#/home, which hit the
   // API router and returned 404. Serve the public app shell at that old launch path so existing
@@ -12149,7 +12125,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/health' && method === 'GET') {
     // pendingSignups sirf admin ko (sidebar badge ke liye) — public health me leak nahi.
-    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, robotVoice: (robotVoice || robotVoiceFar).status(), jarvisBrain: jarvisBrainStatus(), storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), liveTabs: LIVE_TABS.length ? Object.fromEntries(LIVE_TABS.map((t) => [t.name, t.status()])) : undefined, gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
+    return sendJson(res, 200, { ok: true, service: 'first-forward-dashboard', version: APP_VERSION, robotVoice: (robotVoice || robotVoiceFar).status(), storage: storageStatus(), push: pushHealth(), stockAge: stockAgeStatus(), liveTabs: LIVE_TABS.length ? Object.fromEntries(LIVE_TABS.map((t) => [t.name, t.status()])) : undefined, gvStockApi: gvTagApi.status(), ffInstant: { EIR: FF_MIRRORS.EIR.status(), StockDataa: FF_MIRRORS.StockDataa.status(), saved: ffCopySnap }, users: db.users.length, cached: cache.size, cacheMB: Math.round(cache.bytes / 1048576), memory: (() => { const m = process.memoryUsage(); const r = (x) => Math.round(x / 1048576); return { rss: r(m.rss), heapUsed: r(m.heapUsed), heapTotal: r(m.heapTotal), external: r(m.external), arrayBuffers: r(m.arrayBuffers) }; })(), memoryMB: rssMB(), memoryPeakMB: memGuard.peakMB, memorySoftTrims: memGuard.softCount, cacheSeconds: cacheMs() / 1000, dataDir: STORAGE_BACKEND === 'files' ? DATA_DIR : null, ...(user && user.role === 'admin' ? { pendingSignups: db.users.filter((u) => !u.approved).length, tagRequestRecovery: tagReqRecoveryInfo } : {}) });
   }
   // 📊 Admin-only: exact reason of slowness (Google query timings, cache hit rate, warm queries).
   if (p === '/api/perf' && method === 'GET') {
@@ -13250,86 +13226,6 @@ async function handleApi(req, res, url) {
     persist('notify').catch(() => {});
     logAudit(user, 'telegram_config', { ip: clientIp(req), note: `${w.tg.mode} · ${w.tg.reports.length} reports` });
     return sendJson(res, 200, { ok: true, cfg: w.tg });
-  }
-  // 🤖 v3.125.588 — JARVIS: free-form sawaal ka AI jawab (ANTHROPIC_API_KEY env chahiye) + kaam ki queue (portal/report tasks)
-  if (p === '/api/jarvis/status' && method === 'GET') {
-    requireAdmin(user);
-    let models = null;
-    if (process.env.GEMINI_API_KEY && url.searchParams.get('models') === '1') {
-      try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY }, signal: AbortSignal.timeout(10e3) });
-        const j = await r.json().catch(() => ({}));
-        models = r.ok ? (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name).replace('models/', '')).filter((n) => /flash/.test(n)) : 'HTTP ' + r.status;
-      } catch (e) { models = 'ERR ' + String((e && e.message) || e).slice(0, 60); }
-    }
-    return sendJson(res, 200, { ok: true, ai: !!process.env.GEMINI_API_KEY, provider: 'gemini-free', models });
-  }
-  // 🆓 Optional free brain: Google Gemini free tier (GEMINI_API_KEY, card nahi lagta). Key na ho to browser ka built-in AI / rule engine chalta hai.
-  if (p === '/api/jarvis/ask' && method === 'POST') {
-    requireAdmin(user);
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) return sendJson(res, 200, { ok: false, reason: 'no_key' });
-    const b = await readBody(req), q = String(b.q || '').slice(0, 800).trim();
-    if (!q) throw new HttpError(400, 'The question is empty');
-    const facts = String(b.facts || '').slice(0, 4000);
-    const sys = 'You are JARVIS — the assistant of Tarun, the owner of ApnaPayment (FASTag). Answer in 2-4 lines of English. Speak only from the facts below; if there is no data, say "I do not have this"; do not make up numbers.\n\nFACTS:\n' + (facts || '(none)');
-    const contents = [...(Array.isArray(b.history) ? b.history : []).slice(-6).map((m) => ({ role: m && m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String((m && m.content) || '').slice(0, 800) }] })), { role: 'user', parts: [{ text: q }] }];
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25e3);
-    try {
-      // model Google badalta rehta hai → pehla chalne wala le (env JARVIS_MODEL sabse pehle)
-      const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(Boolean);
-      let last = null; const errs = [];
-      for (const model of models) {
-        const c1 = new AbortController(), t1 = setTimeout(() => c1.abort(), 12e3);
-        let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST', signal: c1.signal, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 800 } })
-        }); } catch (e) { last = model + ': ' + String((e && e.message) || e).slice(0, 60); errs.push(last); continue; } finally { clearTimeout(t1); }
-        const j = await r.json().catch(() => ({}));
-        if (r.ok) {
-          const parts = (((j.candidates || [])[0] || {}).content || {}).parts;
-          return sendJson(res, 200, { ok: true, text: (parts || []).map((x) => x.text || '').join('\n').trim(), model });
-        }
-        last = String((j.error && j.error.message) || r.status).slice(0, 160); errs.push(model + ' ' + r.status + ': ' + last.slice(0, 70));
-        if (r.status !== 404 && !/no longer available|not found|not supported/i.test(last)) break;
-      }
-      return sendJson(res, 200, { ok: false, reason: 'api', error: errs.join(' | ').slice(0, 400) || last });
-    } catch (err) {
-      return sendJson(res, 200, { ok: false, reason: 'net', error: String((err && err.message) || err).slice(0, 120) });
-    } finally { clearTimeout(to); }
-  }
-  // 🧠 v3.125.1043 — what did the user mean? Answered by the free model on the Mac; { out: null } = not now
-  if (p === '/api/jarvis/think' && method === 'POST') {
-    requireAdmin(user);
-    const b = await readBody(req).catch(() => ({})), st = jarvisBrainStatus().state; if (st !== 'ready') return sendJson(res, 200, { ok: true, state: st, out: null });
-    let out = null;
-    try { if (jarvisBrain) { if (b.wake) jarvisBrain.wake(); else out = await jarvisBrain.think(b); } else out = (await robotVoiceFar.ask(BRAIN_PATH, b.wake ? { wake: true } : cleanAsk(b))).out || null; } catch (e) { console.warn('🧠', String((e && e.message) || e).slice(0, 120)); }
-    return sendJson(res, 200, { ok: true, state: st, out });
-  }
-  // 🧠 v3.125.1043 — what JARVIS has learned from the talks (names, sentences, open questions, follow-ups, the talks themselves)
-  if (p === '/api/jarvis/mind') {
-    requireAdmin(user);
-    const w = workspaceStore(); if (!w.jarvisMind || typeof w.jarvisMind !== 'object' || Array.isArray(w.jarvisMind)) w.jarvisMind = {};
-    if (method === 'GET') return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, mind: w.jarvisMind, brain: jarvisBrainStatus() }), { 'Cache-Control': 'private, no-store' });
-    if (method === 'POST') { const n = mindWrite(w.jarvisMind, await readBody(req)); if (n) { persist('notify').catch(() => {}); jarvisNotesSoon(); } return sendJson(res, 200, { ok: true, changed: n }); }
-  }
-  if (p === '/api/jarvis/tasks' && method === 'GET') {
-    requireAdmin(user);
-    const w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
-    return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.slice(-50).reverse() });
-  }
-  if (p === '/api/jarvis/tasks' && method === 'POST') {
-    requireAdmin(user);
-    const b = await readBody(req), w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
-    if (b.done) { const t = w.jarvis.tasks.find((x) => x.id === String(b.done)); if (t) { t.status = 'done'; t.doneAt = new Date().toISOString(); } }
-    else {
-      const text = String(b.text || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'The task is empty');
-      w.jarvis.tasks.push({ id: 'jt' + Date.now().toString(36), text, status: 'pending', by: user.username || '', at: new Date().toISOString() });
-      w.jarvis.tasks = w.jarvis.tasks.slice(-200);
-    }
-    persist('notify').catch(() => {});
-    logAudit(user, 'jarvis_task', { ip: clientIp(req), note: String(b.text || b.done || '').slice(0, 100) });
-    return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.slice(-50).reverse() });
   }
   if (p === '/api/telegram/auto' && method === 'POST') {
     requireAdmin(user);
@@ -16275,7 +16171,6 @@ async function handleApi(req, res, url) {
       if (p[0] === 'a') tagBackupSchedule(2000);
       done.push(k); if (names.length < 12) names.push(p.filter((x) => x !== '#').slice(0, 3).join('/').slice(0, 40));
     }
-    if (done.some((k) => k.startsWith('["w","jarvisMind"'))) jarvisNotesSoon();
     if (touched.has('settings')) {
       if (before.sheetId !== db.settings.sheetId || before.gvSheetId !== db.settings.gvSheetId || JSON.stringify(before.gv || {}) !== JSON.stringify(db.settings.gv || {})) cache.clear();
       if (liveFeedSettingsDiffer(before, db.settings)) invalidateLiveFeedCaches();
@@ -16302,7 +16197,7 @@ async function handleApi(req, res, url) {
   if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
-    if (x.step === 'visits') { if (x.voice && robotVoiceFar) { robotVoiceFar.heard(x.voice.link, x.voice.state); jarvisBrainFar = { at: Date.now(), state: String(x.voice.brain || '').slice(0, 20) }; } if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
+    if (x.step === 'visits') { if (x.voice && robotVoiceFar) robotVoiceFar.heard(x.voice.link, x.voice.state); if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
@@ -16333,7 +16228,7 @@ async function handleApi(req, res, url) {
   async function visitsWithLive() {
     const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready) return; g.busy = true;
     try {
-      const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests), ...(robotVoice && macLink.url ? { voice: { link: macLink.url, state: robotVoice.status().state, brain: jarvisBrain ? jarvisBrain.status().state : '' } } : {}) }] }, { attempts: 1, timeoutMs: 45e3 });
+      const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests), ...(robotVoice && macLink.url ? { voice: { link: macLink.url, state: robotVoice.status().state } } : {}) }] }, { attempts: 1, timeoutMs: 45e3 });
       const r = out && out.sync; if (r && Array.isArray(r.visits)) { g.sent = at; if (visitLog().merge(r.visits)) visitSave(); }
       if (r && r.reqs && typeof r.reqs === 'object') await requestsLikeLive(store, r.reqs);
     } catch { /* the next round tries again */ } finally { g.busy = false; }
@@ -17748,7 +17643,7 @@ async function handleApi(req, res, url) {
     const prompt = 'This photo has several FASTag (IDFC FIRST Bank) stickers. Each sticker has a 16-digit number printed under a barcode, in 6-3-7 digit format like 608116-021-0357262. '
       + 'Read the numbers of ALL stickers in the photo (top to bottom, left to right), do not skip any sticker, and do not write the same number twice. For a blurry digit, give your best guess. '
       + 'Return only a JSON array, such as ["608116-021-0357262","608116-021-0357261"]. No other text.';
-    const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'].filter(Boolean);
+    const models = [process.env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'].filter(Boolean);
     const errs = [];
     for (const model of models) {
       const c1 = new AbortController(), t1 = setTimeout(() => c1.abort(), 28e3);
@@ -17854,13 +17749,6 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, requests: rec.ids.length });
   }
   // 🗣️ v3.125.1041 — the live site asks this Mac to say a line. Signed.
-  if (p === BRAIN_PATH && method === 'POST') {
-    if (!jarvisBrain) throw new HttpError(404, 'Not found');
-    if (!publicRateOk(`think:${clientIp(req)}`, 600, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
-    const b = await readSignedCopy(req); if (b.wake) { jarvisBrain.wake(); return sendJson(res, 200, { ok: true }); }
-    let out = null; try { out = await jarvisBrain.think(b); } catch (e) { console.warn('🧠', String((e && e.message) || e).slice(0, 120)); }
-    return sendJson(res, 200, { ok: true, out });
-  }
   if (p === VOICE_PATH && method === 'POST') {
     if (!robotVoice) throw new HttpError(404, 'Not found');
     if (!publicRateOk(`voice:${clientIp(req)}`, 1500, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
@@ -23879,7 +23767,7 @@ async function start() {
       const at = new Date((officeDispState.data && officeDispState.data.at) || officeDispState.at || 0).getTime() || 0;
       if (v && v.changedAt && at < new Date(v.changedAt).getTime() + 5 * 60e3) copyStockFollow().catch((e) => console.warn('new stock:', String((e && e.message) || e).slice(0, 120)));
     }, 60e3).unref?.();
-    if (robotVoice) setTimeout(() => { void robotVoice.start().then(() => { if (jarvisBrain) void jarvisBrain.start(); }); macLinkAsk().catch(() => {}); }, 45e3).unref?.();   // 🗣️ the first start downloads the voice once
+    if (robotVoice) setTimeout(() => { void robotVoice.start(); macLinkAsk().catch(() => {}); }, 45e3).unref?.();   // 🗣️ the first start downloads the voice once
     if (SITE_COPY) setInterval(() => { try { macKeeper().tick().catch(() => {}); } catch (e) { console.warn('keeper:', String((e && e.message) || e).slice(0, 120)); } }, 60e3).unref();   // 🕰️ time machine, morning report, backup, watch
     if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
       let last = Date.now();

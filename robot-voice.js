@@ -134,9 +134,6 @@ export function createVoiceFar({ sign, fetchIt = fetch, now = Date.now }) {
   const far = { link: '', at: 0, state: '', downUntil: 0 };
   return {
     heard(link, state) { const l = macLinkOf(link); if (!l) return; if (far.state !== 'ready' && state === 'ready') far.downUntil = 0; far.link = l; far.at = now(); far.state = String(state || '').slice(0, 20); },
-    linkUp: () => !!far.link && now() - far.at < 7 * 60e3,
-    /** Any other signed question to the Mac → its JSON answer. */
-    async ask(at, data, ms = 45e3) { const body = JSON.stringify(data), time = String(now()), r = await fetchIt(far.link + at, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', 'x-ff-time': time, 'x-ff-sign': sign(time, body) }, body, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(`the Mac answered ${r.status}`); const t = await r.text(); if (t.length > 2e4) throw new Error('too large'); return JSON.parse(t); },
     on: () => !!far.link && now() - far.at < 7 * 60e3 && far.state === 'ready' && now() >= far.downUntil,
     status: () => ({ state: !far.link ? 'no-mac' : now() - far.at >= 7 * 60e3 ? 'mac-off' : far.state === 'ready' && now() < far.downUntil ? 'mac-slow' : far.state }),
     async speak(text, speed, wake) {

@@ -1,8 +1,8 @@
-/* 🤖 v3.125.121 — JARVIS robot (assistant ka hi robot) site par
+/* 🤖 v3.125.121 — Robot robot (assistant ka hi robot) site par
    Purana 🎙 FAB ki jagah yahi robot kone me rehta hai, beech-beech me idhar-udhar ghoomta/naachta hai,
    aur naya update ho to board leke batata hai (growth / de-growth agents & TLs, inactive, low cover,
    wapas aaye agents, girawat, scoreboard, naya data). Click → last 24h ki unique history; drag → jagah
-   badlo. JARVIS se baat: history board → 🎙. Sound ON → bol kar. Settings per viewer (localStorage). */
+   badlo. Robot se baat: history board → 🎙. Sound ON → bol kar. Settings per viewer (localStorage). */
 (function (FF) {
   'use strict';
   if (!FF || typeof document === 'undefined' || FF.mascot) return;
@@ -17,8 +17,7 @@
   const LS = 'ff_mascot_v1';
   const load = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch { return {}; } };
   const cfg = Object.assign({ on: true, sound: false, everySec: 10, idx: 0, seen: {}, snoozeDay: '' }, load());
-  // 🔋 v3.125.177 — "Hey JARVIS" sunna ab default BAND (mic hamesha on = battery). User khud ON kare tabhi.
-  if (!cfg.wakeV2) { cfg.wake = false; cfg.wakeV2 = 1; try { localStorage.setItem('ffMascotWakeV2', '1'); } catch { /* ignore */ } }
+  if (cfg.wake) cfg.wake = false;
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch { /* private mode */ } };
   // 🤖 v3.125.486 — robot ab default BAND (app me lag karta tha). Settings → ⚡ Speed & Robot se ON.
   if (cfg.offV486 !== 1) { cfg.on = false; cfg.offV486 = 1; save(); }
@@ -867,9 +866,8 @@
     if (!q) return;
     try { if (q === '@notif') { if (FF.app && FF.app.openNotifications) FF.app.openNotifications('center'); } else if (q[0] === '#') location.hash = q; else if (FF.smartQ) FF.smartQ.open(q, 'all'); /* 🤖 robot board se → poori list (scroll + Excel) */ } catch { /* optional */ }
   }
-  function openAssistant() { const f = document.getElementById('ask-fab'); if (f) f.click(); }
 
-  // ---------------------------------------------------------------- DOM — assistant ka hi robot (JARVIS) site par
+  // ---------------------------------------------------------------- DOM — assistant ka hi robot (Robot) site par
   let el = null, bot = null, board = null, stick = null, bubble = null, bubbleTimer = null, mode = 'dock', busy = false, timer = 0;
   let current = null, hover = false, skip = null, pos = [0, 0], dragged = false;
   const root = document.documentElement;
@@ -936,9 +934,7 @@
 
   function handleHudAction(act) {
     closeHud();
-    if (act === 'ask') {
-      openAssistant();
-    } else if (act === 'stock') {
+    if (act === 'stock') {
       location.hash = '#/stock';
     } else if (act === 'analytics') {
       location.hash = '#/aiAnalyst';
@@ -963,15 +959,14 @@
       <div class="mc-stick" aria-hidden="true"></div>
       <div class="mc-board" role="status" aria-live="polite"></div>
       <div class="mc-bubble" role="status" aria-live="polite" hidden><span class="mc-bubble-txt"></span><i class="mc-bubble-tail"></i></div>
-      <div class="mc-orbit-hud" role="toolbar" aria-label="JARVIS Command HUD">
-        <button type="button" class="mc-hud-btn" data-hud="ask" title="Talk with JARVIS AI" aria-label="Ask AI"><span class="mc-hud-ico">🎙</span><span class="mc-hud-tip">JARVIS AI</span></button>
+      <div class="mc-orbit-hud" role="toolbar" aria-label="Robot Command HUD">
         <button type="button" class="mc-hud-btn" data-hud="stock" title="FASTag Stock" aria-label="Stock"><span class="mc-hud-ico">📦</span><span class="mc-hud-tip">Stock</span></button>
         <button type="button" class="mc-hud-btn" data-hud="analytics" title="AI Analyst" aria-label="AI Analyst"><span class="mc-hud-ico">🧠</span><span class="mc-hud-tip">Analyst</span></button>
         <button type="button" class="mc-hud-btn" data-hud="mapping" title="FASTag Mapping Hub" aria-label="Mapping"><span class="mc-hud-ico">⚡</span><span class="mc-hud-tip">Mapping</span></button>
         <button type="button" class="mc-hud-btn" data-hud="notif" title="Notifications & Activity" aria-label="Alerts"><span class="mc-hud-ico">🔔</span><span class="mc-hud-tip">Alerts</span></button>
       </div>
       <span class="mc-mb" aria-hidden="true"></span>
-      <button type="button" class="mc-bot" aria-label="JARVIS robot — kya kya bataya (24h history)" title="🤖 JARVIS — click: what I reported (24h) · drag: move">
+      <button type="button" class="mc-bot" aria-label="Robot robot — kya kya bataya (24h history)" title="🤖 Robot — click: what I reported (24h) · drag: move">
         <i class="mc-glow" aria-hidden="true"></i>
         <i class="mc-halo" aria-hidden="true"></i>
         <span class="mc-arm l"><img src="${ASSET('robot-arm-l.png')}" alt="" draggable="false"></span>
@@ -1068,13 +1063,6 @@
       }
     });
     window.addEventListener('resize', () => { if (mode === 'dock') place(dockPos()); });
-    // JARVIS assistant ki state robot par bhi: sun raha / soch raha / bol raha
-    const fab = document.getElementById('ask-fab');
-    if (fab && window.MutationObserver) {
-      const sync = () => { el.dataset.astate = fab.dataset.state || 'idle'; };
-      new MutationObserver(sync).observe(fab, { attributes: true, attributeFilter: ['data-state'] });
-      sync();
-    }
     place(dockPos());
     applyFestival();
     applyOn();
@@ -1121,7 +1109,7 @@
         <button type="button" data-mc="hide">🙈 Aaj ke liye robot chhupao (kone me 🤖 se wapas)</button>
         <button type="button" data-mc="today">😴 Aaj ke liye updates band</button>
         <button type="button" data-mc="off">⛔ Robot band karo (old 🎙 button)</button>
-        <small>Wapas chalu: Settings → 🔔 Sound → 🤖 Robot dost (ya JARVIS panel → 🤖)</small>
+        <small>Wapas chalu: Settings → 🔔 Sound → 🤖 Robot dost (ya Robot panel → 🤖)</small>
       </div>`;
   // 🔗 v3.125.353 — har khabar ke saath uske related clickable buttons: 🖥️ Live screen · 👤 agent · 🧑‍💼 TL · 🔍 search
   function actsOf(it) {
@@ -1158,7 +1146,7 @@
   }
   function boardHtml(it0) {
     let it = it0;
-    if (it.head && plain(it.head) === plain(it.title)) it = it.view === 'text' ? { ...it, title: 'JARVIS update' } : { ...it, head: '' }; // title and first line are the same words → once
+    if (it.head && plain(it.head) === plain(it.title)) it = it.view === 'text' ? { ...it, title: 'Robot update' } : { ...it, head: '' }; // title and first line are the same words → once
     return `<div class="mc-bh"><span class="mc-ic">${it.icon}</span><b>${esc(it.title)}</b></div>
       <div class="mc-bb">${rowsHtml(it)}${it.foot ? `<div class="mc-foot">${esc(it.foot)}</div>` : ''}${actsHtml(it)}</div>
       <div class="mc-ctl">
@@ -1217,12 +1205,11 @@
     const smartPills = pageSmartQuestions().map((p) => `<button type="button" class="mc-chip-pill" data-q="${esc(p.q)}" title="Poochho: ${esc(p.q)}">💡 ${esc(p.label)}</button>`).join('');
     return `<div class="mc-sheet-pill" aria-hidden="true"></div>
       <div class="mc-bh"><span class="mc-ic">🕘</span><b>Maine kya bataya · 24h</b><small class="mc-cnt">${a.length} unique</small></div>
-      <form class="mc-askf" data-mcf="ask"><input type="text" name="q" placeholder="Robot se poochho… (jaise: Rahul ka stock / kal 9 baje yaad dilana)" autocomplete="off"><button type="button" data-mc="mic" title="Bolkar poochho">🎙</button><button type="submit" title="Poochho">➤</button></form>
+      <form class="mc-askf" data-mcf="ask"><input type="text" name="q" placeholder="Robot se poochho… (jaise: Rahul ka stock / kal 9 baje yaad dilana)" autocomplete="off"><button type="submit" title="Poochho">➤</button></form>
       <div class="mc-smart-pills"><div class="mc-pills-row">${smartPills}</div></div>
-      <div class="mc-quick"><button type="button" data-mc="talk">🎙 Hey JARVIS — talk</button><button type="button" data-mc="wake" title="ON: the mic always listens (more battery). OFF: only when 🎙 is pressed.">${cfg.wake === true ? '🟢 "Hey JARVIS" listening: ON' : '⚪ "Hey JARVIS" listening: OFF'}</button><button type="button" data-mc="todo">📋 Today’s to-dos</button><button type="button" data-mc="rems">⏰ Reminders</button><button type="button" data-mc="badges">🎖 Badges</button></div>
+      <div class="mc-quick"><button type="button" data-mc="todo">📋 Today’s to-dos</button><button type="button" data-mc="rems">⏰ Reminders</button><button type="button" data-mc="badges">🎖 Badges</button></div>
       <div class="mc-bb">${list}</div>
       <div class="mc-ctl wide">
-        <button type="button" class="mc-pill" data-mc="ask">🎙 JARVIS se poochho</button>
         <button type="button" class="mc-pill" data-mc="now">✨ New update</button>
         <button type="button" class="mc-pill" data-mc="tower" title="Robot Control Tower — is the robot really working?">🛰 Control Tower</button>
         <button type="button" class="mc-pill" data-mc="follows">📌 Follow-ups</button>
@@ -1249,13 +1236,9 @@
     else if (k.startsWith('go:')) { hover = true; const src = current || null; const a = actsOf(src)[Number(k.slice(3))]; if (a) goAct(a); if (a && a.k !== 'live' && skip) skip(); }
     else if (k.startsWith('ops:')) { hover = true; const r = k.slice(4), i = r.indexOf(':'); if (FF.ops) FF.ops.act(i < 0 ? r : r.slice(0, i), i < 0 ? '' : r.slice(i + 1), b); }
     else if (k === 'home') { delete cfg.dock; save(); closeHist(); fly([pos, dockPos()], 900); }
-    else if (k === 'ask') { closeHist(); openAssistant(); }
     else if (k === 'now') { closeHist(); now(true); }
     else if (k === 'pop') { closeHist(); popOut(); }
     else if (k === 'popin') { closeHist(); popIn(); }
-    else if (k === 'mic') { closeHist(); wakeFlow(''); }
-    else if (k === 'talk') { closeHist(); wakeFlow(''); }
-    else if (k === 'wake') { cfg.wake = !(cfg.wake === true); wakeDenied = false; wakeNoted = false; save(); if (!cfg.wake) wakeStop(); else wakeTick(); b.textContent = cfg.wake ? '🟢 "Hey JARVIS" listening: ON' : '⚪ "Hey JARVIS" listening: OFF'; note(cfg.wake ? '🎙 It will now listen when you say "Hey JARVIS" (the mic will stay on)' : '🔋 Mic band — baat karne ke liye 🎙 dabao'); }
     else if (k === 'todo') { closeHist(); const t = srvItem(/^srv:todo:/); if (t) show(t); else show({ key: 'todo-none', fun: true, mood: 'curious', icon: '📋', title: 'Today\'s to-dos', head: 'The to-do list is not ready yet — let the server data arrive (morning).', view: 'text', stay: 5000 }); }
     else if (k === 'badges') { closeHist(); const t = srvItem(/^srv:badges:/); if (t) show(t); else show({ key: 'bdg-none', fun: true, mood: 'curious', icon: '🎖', title: 'Badges', head: 'No new badge yet.', view: 'text', stay: 5000 }); }
     else if (k === 'rems') { closeHist(); showReminders(); }
@@ -1293,7 +1276,7 @@
     dhyaan: 'ध्यान', do: 'दो', lo: 'लो', dekho: 'देखो', chalo: 'चलो', bolo: 'बोलो', mera: 'मेरा', meri: 'मेरी', main: 'मैं', aap: 'आप', aapka: 'आपका',
     tags: 'टैग्स', tag: 'टैग', agents: 'एजेंट्स', agent: 'एजेंट', stock: 'स्टॉक', report: 'रिपोर्ट', update: 'अपडेट', today: 'आज', total: 'टोटल',
     issuance: 'इशुअंस', growth: 'ग्रोथ', team: 'टीम', sheet: 'शीट', data: 'डेटा', online: 'ऑनलाइन', settings: 'सेटिंग्स', user: 'यूज़र', search: 'सर्च',
-    request: 'रिक्वेस्ट', dispatch: 'डिस्पैच', all: 'ऑल', last: 'लास्ट', month: 'मंथ', replace: 'रिप्लेस', chassis: 'चेसिस', partner: 'पार्टनर'
+    request: 'रिक्वेस्ट', dispatch: 'डिस्पैच', all: 'ऑल', last: 'लास्ट', month: 'मंथ', replace: 'रिप्लेस', chassis: 'चेसिस'
   };
   const MON_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
   const MON_EN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
@@ -1304,7 +1287,7 @@
     t = t.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, (m, y, mo, d) => `${Number(d)} ${MON_HI[Number(mo) - 1] || ''}${Number(y) !== yr ? ` ${y}` : ''}`)
       .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (m, d, mo, y) => `${Number(d)} ${MON_HI[Number(mo) - 1] || ''}${Number(y) !== yr ? ` ${y}` : ''}`)
       .replace(/\b(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)[a-z]*\b\.?/gi, (m, d, mo) => `${Number(d)} ${MON_HI[MON_EN[mo.toLowerCase()]]}`)
-      .replace(/\b(\d{1,2}):(\d{2})\s?(am|pm)\b/gi, (m, h, mi, ap) => `${/p/i.test(ap) ? (Number(h) >= 6 && Number(h) < 12 ? 'शाम' : 'दोपहर') : 'सुबह'} ${Number(h)} ${Number(mi) ? `बजकर ${Number(mi)} मिनट` : 'बजे'}`).replace(/\bFirst Forward\b/g, 'फ़र्स्ट फ़ॉरवर्ड').replace(/बजे पर/g, 'बजे');
+      .replace(/\b(\d{1,2}):(\d{2})\s?(am|pm)\b/gi, (m, h, mi, ap) => `${/p/i.test(ap) ? (Number(h) >= 6 && Number(h) < 12 ? 'शाम' : 'दोपहर') : 'सुबह'} ${Number(h)} बजकर ${Number(mi)} मिनट`);
     t = t.replace(/\bVC\s?5\s?\+/gi, 'वी सी 5 प्लस').replace(/\bVC\s?(\d+)/gi, 'वी सी $1').replace(/\bTLs?\b/g, 'टी एल').replace(/\bKYC\b/gi, 'के वाई सी')
       .replace(/\bGV\b/g, 'जी वी').replace(/\bFF\b/g, 'फ़र्स्ट फ़ॉरवर्ड').replace(/\bEIR\b/g, 'ई आई आर')
       .replace(/(\d+)\s?\/\s?din\b/gi, '$1 रोज़').replace(/(\d+)\s?\/\s?(\d+)/g, '$2 में से $1')
@@ -1401,7 +1384,7 @@
   // insaan jaisa: lambe vaakya comma par tod ke chhote tukde (saans), har tukde ke beech halka viraam
   function chunks(t) {
     const out = [];
-    (t.match(/(?:[^।.!?]|\.(?=\d))+[।.!?]*/g) || []).map((x) => x.trim()).filter(Boolean).forEach((sent) => {
+    (t.match(/[^।.!?]+[।.!?]*/g) || []).map((x) => x.trim()).filter(Boolean).forEach((sent) => {
       if (sent.length <= 140) { out.push(sent); return; }
       let cur = '';
       sent.split(/,\s+/).map((x, i, A) => (i < A.length - 1 ? `${x},` : x)).forEach((piece) => { if ((cur + ' ' + piece).length > 140 && cur) { out.push(cur.trim()); cur = piece; } else cur += ` ${piece}`; });
@@ -1665,11 +1648,11 @@
     const d = w.document;
     d.documentElement.className = `${document.documentElement.className} mc-pip`.replace('mc-on', '');
     [...document.documentElement.attributes].forEach((a) => { if (/^data-/.test(a.name)) d.documentElement.setAttribute(a.name, a.value); });
-    d.title = '🤖 JARVIS — live updates';
+    d.title = '🤖 Robot — live updates';
     document.querySelectorAll('link[rel="stylesheet"], style').forEach((n) => {
       if (n.tagName === 'LINK') { const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = n.href; d.head.appendChild(l); } else d.head.appendChild(n.cloneNode(true));
     });
-    const tip = d.createElement('div'); tip.className = 'mc-tip'; tip.textContent = '🤖 JARVIS live — har tab / app ke upar · band karne ko ✕ (window)'; d.body.appendChild(tip);
+    const tip = d.createElement('div'); tip.className = 'mc-tip'; tip.textContent = '🤖 Robot live — har tab / app ke upar · band karne ko ✕ (window)'; d.body.appendChild(tip);
     if (skip) skip(); closeHist();
     d.body.appendChild(el);
     d.addEventListener('click', (e) => { if (mode === 'hist' && !el.contains(e.target)) closeHist(); });
@@ -1720,7 +1703,6 @@
   // ---------------------------------------------------------------- announce one update
   // rs = dusre tab se wapas aaye: udna / bolna / history nahi — wahi jagah, wahi board, typing wahin se, bacha hua time
   async function show(it, rs) {
-    if (convo && !rs && it && !it.convoOk) return; // baat-cheet chal rahi hai: beech me koi update nahi
     if (busy || !it) return '';
     const sc = santaCls(it); if (sc) it = { ...it, cls: sc };
     busy = true; current = it; build(); closeHist();
@@ -1810,7 +1792,7 @@
     });
     lastSpoken = spoken;
     const minStay = wait(it.stay || Math.max(10000, String(it.say || '').length * 60)); // kam se kam 10 sec board
-    const stay = (async () => { await Promise.all([Promise.race([spoken, wait(25000 + String(it.say || '').length * 110)]), minStay]); while ((hover || convo) && !reason) await wait(500); })();
+    const stay = (async () => { await Promise.all([Promise.race([spoken, wait(25000 + String(it.say || '').length * 110)]), minStay]); while (hover && !reason) await wait(500); })();
     await Promise.race([stay, ended]);
     skip = null; stopSpeech(); extEnd(it); hideBubble();
     board.classList.remove('in'); el.classList.remove('holding');
@@ -1855,7 +1837,7 @@
     clearTimeout(kickT);
     kickT = setTimeout(() => {
       try {
-        if (convo || asking || mode === 'hist' || document.hidden || !cfg.on) return;
+        if (asking || mode === 'hist' || document.hidden || !cfg.on) return;
         if (busy) { const c = current; if (c && (c.fun || !c.fast) && !/^(ans|wake|alerts):/.test(String(c.key || ''))) { try { abortFun(); } catch { /* ignore */ } if (skip) skip('next'); } else if (!c) { try { abortFun(); } catch { /* ignore */ } } }
         try { timerWin.clearTimeout(timer); } catch { /* ignore */ }
         timerWin = tw(); timer = timerWin.setTimeout(() => tick(true), busy ? 900 : 150);
@@ -1950,7 +1932,7 @@
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
   let notifBusy = false;
   async function pollNotifs() {
-    if (notifBusy || !allowed() || !cfg.on || document.hidden || convo || botOff()) return;
+    if (notifBusy || !allowed() || !cfg.on || document.hidden || botOff()) return;
     notifBusy = true;
     const cutoff = Date.now() - 30 * 60e3;
     try {
@@ -1998,7 +1980,7 @@
     if (came.length) enqueue({ ...common, id: `p:${sig}:${Date.now()}`, key: `online:${came.map((x) => x.u + x.in).join('|')}`, mood: 'happy', icon: '👀', title: 'Who came to the site', head: `${names(came)} came at ${clock(came[0].in)}`, rows: [...came.map(onRow), ...on.filter((x) => !came.includes(x)).map(onRow), ...gone.map(goneRow)].slice(0, 5), say: `${came.slice(0, 3).map((x) => nm(x.n)).join(', ')} अभी साइट पर आए हैं।` });
   }
   async function pollFeeds() {
-    if (!allowed() || !cfg.on || document.hidden || convo || botOff()) return;
+    if (!allowed() || !cfg.on || document.hidden || botOff()) return;
     const cutoff = Date.now() - 30 * 60e3; // pehli baar: sirf pichle 30 min ka
     await pollNotifs();
     // ⚙️ audit (admin)
@@ -2098,7 +2080,6 @@
     ['रन रेट', 'run rate'], ['रनरेट', 'run rate'], ['अंदाज़ा', 'andaza'], ['अंदाजा', 'andaza'], ['अनुमान', 'andaza'], ['टोटल', 'total'], ['कुल', 'total'], ['महीने', 'months'], ['महीना', 'months'], ['मंथ', 'month'], ['नवंबर', 'november'], ['नवम्बर', 'november'],
     ['स्टॉक', 'stock'], ['खत्म', 'khatam'], ['डिस्पैच', 'dispatch'], ['इनएक्टिव', 'inactive'], ['टॉप', 'top'], ['एजेंट्स', 'agents'], ['एजेंट', 'agent'], ['टीएल', 'tl'], ['टी एल', 'tl'], ['केवाईसी', 'kyc'], ['केवायसी', 'kyc'],
     ['परफॉर्मेंस', 'performance'], ['परफारमेंस', 'performance'], ['खोलो', 'kholo'], ['खोल दो', 'kholo'], ['खोलिए', 'kholo'], ['सेटिंग्स', 'settings'], ['सेटिंग', 'settings'], ['आवाज़', 'awaaz'], ['आवाज', 'awaaz'], ['बंद', 'band'], ['चालू', 'chalu'], ['आज', 'aaj'], ['कल', 'kal'], ['चुप', 'chup'],
-    ['काम', 'kaam'], ['सिंह', 'singh'], ['सिंघ', 'singh'], ['माल', 'maal'], ['हाई', 'high'], ['मीडियम', 'medium'], ['डी ग्रोथ', 'degrowth'], ['टीओ 2', 'to2'], ['सौ', 'sau'], ['ज़ीरो', 'zero'], ['जीरो', 'zero'], ['नंबर वन', 'number one'],
     ['क्या', 'kya'], ['कितना', 'kitna'], ['कितने', 'kitne'], ['कितनी', 'kitni'], ['बताओ', 'batao'], ['बताइए', 'batao'], ['बताएं', 'batao'], ['बता दो', 'batao'], ['दिखाओ', 'dikhao'], ['कौन', 'kaun'], ['सबसे', 'sabse'], ['ज्यादा', 'zyada'], ['ज़्यादा', 'zyada'], ['कम', 'kam'], ['है', 'hai'], ['हैं', 'hain'], ['का', 'ka'], ['की', 'ki'], ['के', 'ke'], ['में', 'me'], ['पर', 'par'], ['और', 'aur'],
     ['इश्यू', 'issuance'], ['इशू', 'issuance'], ['टैग्स', 'tags'], ['टैग', 'tag'], ['गिरावट', 'degrowth'], ['डीग्रोथ', 'degrowth'], ['ग्रोथ', 'growth'], ['जीवी', 'gv'], ['जी वी', 'gv'], ['फर्स्ट फॉरवर्ड', 'first forward'], ['फर्स्ट फारवर्ड', 'first forward'], ['एफएफ', 'ff'],
     ['रिमाइंडर', 'reminder'], ['याद दिलाना', 'yaad dilana'], ['कमीशन', 'commission'], ['चेसिस', 'chassis'], ['वीसी', 'vc'], ['कैसे', 'kaise'], ['कहाँ', 'kahan'], ['कहां', 'kahan'], ['मदद', 'madad'], ['धन्यवाद', 'dhanyawad'], ['शुक्रिया', 'shukriya'], ['थैंक यू', 'thank you'], ['हेल्प', 'help'], ['पेज', 'page'], ['टैब', 'tab']
@@ -2106,8 +2087,6 @@
   const DV_V = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o', 'ऋ': 'ri' };
   const DV_M = { 'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ृ': 'ri' };
   const DV_C = { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n', 'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n', 'प': 'p', 'फ': 'f', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h', 'ळ': 'l', 'क़': 'q', 'ख़': 'kh', 'ग़': 'g', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f' };
-  // spoken Hindi spelling → the spelling the questions are written in
-  const DV_FIX = { tim: 'team', time: 'time', riport: 'report', chahie: 'chahiye', bhejun: 'bheju', nanbar: 'number', nambar: 'number', opan: 'open', vhatsaep: 'whatsapp', vhatsep: 'whatsapp', raink: 'rank', korporeshan: 'corporation', ofis: 'office', pichhale: 'pichle', pichhala: 'pichla', pichhe: 'peeche', roj: 'roz', prayoriti: 'priority', praioriti: 'priority', ded: 'dead', nahin: 'nahi', achchha: 'accha', achchhi: 'acchi', klas: 'class', vaij: 'wise', vaiz: 'wise', riplesament: 'replacement', riplesment: 'replacement', kuchh: 'kuch', brifing: 'briefing', hom: 'home', jok: 'joke', gud: 'good', bay: 'bye', rahane: 'rehne', rikvest: 'request', apruval: 'approval', matalab: 'matlab', pahala: 'pehla', pahale: 'pehle', dusara: 'doosra', dusare: 'doosre', tisara: 'teesra', tisare: 'teesre', vala: 'wala', vale: 'wale', vali: 'wali', vapas: 'wapas', taraget: 'target', parason: 'parso', ektiv: 'active', kamarshiyal: 'commercial', khatm: 'khatam', huaa: 'hua', planar: 'planner', mastar: 'master', sarch: 'search', kantekt: 'contact', kaul: 'call', kol: 'call', saptah: 'hafte', yad: 'yaad', bhul: 'bhool', thik: 'theek', direkt: 'direct', nae: 'naye', aedres: 'address', dushaman: 'dushman', eport: 'report' };
   function devaWord(w) {
     let o = '', ch = [...w.normalize('NFC')];
     for (let i = 0; i < ch.length; i++) {
@@ -2136,13 +2115,11 @@
     t = t.replace(/[।,.!?]/g, ' ').replace(/\s+/g, ' ');
     DV_WORDS.forEach(([h, l]) => { t = t.split(` ${h} `).join(` ${l} `); }); // sirf poora shabd — naam ke andar ka 'के' nahi
     DV_WORDS.forEach(([h, l]) => { t = t.split(` ${h} `).join(` ${l} `); }); // saath-saath wale shabd (doosri baar)
-    return t.split(/(\s+)/).map((w) => (/[ऀ-ॿ]/.test(w) ? ((o) => DV_FIX[o] || o)(devaWord(w)) : w)).join('').replace(/\b(is|us|in|un|kis|kin|jis)a([kn])([aieo])\b/g, '$1$2$3').replace(/\b(bhej|kar|dekh|mil|jaan)an([aei])\b/g, '$1n$2').replace(/\s+/g, ' ').trim();   // इसको → isko, किसका → kiska
+    return t.split(/(\s+)/).map((w) => (/[ऀ-ॿ]/.test(w) ? devaWord(w) : w)).join('').replace(/\s+/g, ' ').trim();
   }
   // 👤 v3.125.166 — sawaal me kisi agent / TL ka naam ho (kaise bhi bola ho) → usi ka card
   const skel = (w) => { const x = String(w || '').toLowerCase().replace(/w/g, 'v').replace(/ph/g, 'f').replace(/z/g, 'j').replace(/ee/g, 'i').replace(/oo/g, 'u'); return x[0] + x.slice(1).replace(/[aeiouyh]/g, '').replace(/(.)\1+/g, '$1'); };
-  const Q_STOP = new Set('stock total kitna kitne kitni hai hain ka ki ke ko pas paas pass me mein par aur ya is us ye wo kya kaun batao bata bataiye dikhao issuance issue tag tags agent agents tl team leader aaj kal month months mahina abhi tak sabse zyada jyada kam top best run rate andaza dispatch need kyc growth degrowth commission target wala wale hua hue kiya kitna the tha se liye mujhe mera meri ab bhi nahi haan gems hey hii hello please sir ji bhai ok gv ff first forward partner site pura poora sara saara kul overall last pichle inactive active report data number count list all sab sabka unka uska iska apna apne hamara summary scoreboard hisab record settings setting page kholo help madad november nov day din best wrong vrn chassis replacement reminder performance home awaaz sound band chalu expected projection forecast speed khatam wapas kaise kahan kab kyun kyon hone vala wala hoga raha rahe rahi chahiye bhejna maal kiski kiska kiske kisko kisne kiskee kaunsa kaunsi konsi konsa toll tol debit txn transaction transactions gaadi gaadiyan class classwise tvc cch alert alerts dhyan khatra problem dikkat gadbad warning pending kharab accha achha badhiya min full kisne wrong kyon kyu kyun kyo why wajah reason karan kaaran rank ranking position sthan konse chalega bachega karne karna pahunchne roz daily rozana lakh hazar thousand average avg ausat star kisne under kiske konsa members member kaun vs versus compare tulna mukable profile detail details excel download sheet export puri nikalo tareekh tarikh taarikh date week hafte hafta din days kab band active aage peeche piche khol open aakhri akhri time baar kaam kiye kiya kare karta dead low cover zero bina new naye naya direct high badh badi team teams commercial drop bada first pehle log same samay tak one two between dono boss jarvis suno dekho dekh dikha sunao bol bolo batana bataen bataiye btao bata mujhko humko hum tum aap main mai mein mere tere tera teri apni hame hamare yaar bhaiya accha theek thik haan han nahin nai mat rehne chhodo phir fir dobara wapis kuch koi jaise jis jab tab agar lekin magar kyunki isliye matlab yaani samjha samajh yaad rakho rakhna bhool karna karo karke kar raha rhe rha rahe rahi gaya gayi gaye jaa jao aana aaya aaye aayi dena dedo diya liya lena lao laga lage lagaya lagaye lagayi lagwa bana banao bhej bheju bhejo bheja bhejna bhejwa ruk chal chala chalo chalu request whatsapp message call baat number mobile phone address pata pincode kaisa kaise kaisi haal kaam karwao kami kamiyan galti sudhar problem poocha pucha poochna office poori sirf bas thoda zara jara jaldi abhi abhie waise vaise aisa aise waisa uske iske unke inke usko isko unko inko usse isse isme usme unme inme jiska jisko jinka jinke wahan yahan idhar udhar and the what how much many who which show tell give have has does about please send open know want need with this that his her their him them for from issued today yesterday month week disanbar december navambar november janavari january pharavari february ant end tak maine mene hum humne tune aapne pucha poocha puchha tha bola kaha chahta matlab good morning evening night thanks thank you great nice okay yes'.split(' '));
-  /** One spelling for names that sound the same: Pooja/Puja, Choudhary/Chaudhari, Meena/Mina. */
-  const nkey = (w) => String(w || '').toLowerCase().replace(/oo|ou(?=r)/g, 'u').replace(/ou/g, 'au').replace(/ee|ii/g, 'i').replace(/aa/g, 'a').replace(/w/g, 'v').replace(/ph/g, 'f').replace(/z/g, 'j').replace(/(.)\1+/g, '$1').replace(/ngh$/, 'nh').replace(/y$/, 'i').replace(/(?<=[bcdfgjklmnprstv])h(?=[aeiou])/g, '');
+  const Q_STOP = new Set('stock total kitna kitne kitni hai hain ka ki ke ko pas paas pass me mein par aur ya is us ye wo kya kaun batao bata bataiye dikhao issuance issue tag tags agent agents tl team leader aaj kal month months mahina abhi tak sabse zyada jyada kam top best run rate andaza dispatch need kyc growth degrowth commission target wala wale hua hue kiya kitna the tha se liye mujhe mera meri ab bhi nahi haan gems hey hii hello please sir ji bhai ok gv ff first forward partner site pura poora sara saara kul overall last pichle inactive active report data number count list all sab sabka unka uska iska apna apne hamara summary scoreboard hisab record settings setting page kholo help madad november nov day din best wrong vrn chassis replacement reminder performance home awaaz sound band chalu expected projection forecast speed khatam wapas kaise kahan kab kyun kyon hone vala wala hoga raha rahe rahi chahiye bhejna maal kiski kiska kiske kisko kisne kiskee kaunsa kaunsi konsi konsa toll tol debit txn transaction transactions gaadi gaadiyan class classwise tvc cch alert alerts dhyan khatra problem dikkat gadbad warning pending kharab accha achha badhiya min full kisne wrong kyon kyu kyun kyo why wajah reason karan kaaran rank ranking position sthan konse chalega bachega karne karna pahunchne roz daily rozana lakh hazar thousand average avg ausat star kisne under kiske konsa members member kaun vs versus compare tulna mukable profile detail details excel download sheet export puri nikalo tareekh tarikh taarikh date week hafte hafta din days kab band active aage peeche piche khol open aakhri akhri time baar kaam kiye kiya kare karta dead low cover zero bina new naye naya direct high badh badi team teams commercial drop bada first pehle log same samay tak one two between dono'.split(' '));
   let lastEnt = null;
   /** The first three of a list as a spoken sentence. */
   function listSay(L, val) {
@@ -2151,17 +2128,11 @@
     return `इस लिस्ट में सबसे ऊपर हैं ${v(L[0])}। उनके बाद ${v(L[1])}${L[2] ? `, और फिर ${v(L[2])}` : ''}।${L.length > 3 ? ' बाकी नाम स्क्रीन पर हैं।' : ''}`;
   }
   function allAgentRows() { try { const R = FF.smartQ && FF.smartQ._rows; return R ? [...(R.ffRows() || []), ...(R.gvRows() || [])] : []; } catch { return []; } }
-  /** All rows of one name (FF and GV) as one person, as everywhere in the talk. */
-  function onePerson(L) { if (L.length < 2) return L[0] || null; const mg = { ...L.slice().sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock))[0] }; ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'st4', 'rate', 'need', 'proj'].forEach((k) => { mg[k] = L.reduce((x, r) => x + (Number(r[k]) || 0), 0); }); mg.growth = mg.last ? Math.round(((mg.proj || mg.cur) - mg.last) / mg.last * 100) : mg.growth; mg.ch = [...new Set(L.map((r) => r.ch))].join('+'); mg.parts = L; return mg; }
-  const samePerson = (r) => (r.parts ? r : onePerson(allAgentRows().filter((x) => NK(x.name) === NK(r.name))) || r);
-  let pplMemo = { at: 0, v: [] };
-  const people = () => { if (Date.now() - pplMemo.at < 3000 && pplMemo.v.length) return pplMemo.v; const by = new Map(); allAgentRows().forEach((r) => { const k = NK(r.name); (by.get(k) || by.set(k, []).get(k)).push(r); }); pplMemo = { at: Date.now(), v: [...by.values()].map(onePerson) }; return pplMemo.v; };
   function findEntity(t) {
-    const idM = / (\d{4,12}) /.exec(` ${t} `); if (idM) { const L = allAgentRows().filter((r) => String(r.id) === idM[1]); if (L.length) return { agents: L }; }
     const words = t.trim().split(' ').filter((w) => w.length >= 3 && !Q_STOP.has(w) && !/^\d+$/.test(w));
     if (!words.length) return null;
     const wk = words.map(skel), rows = allAgentRows(); if (!rows.length) return null;
-    const wn = words.map(nkey), hitTok = (tok) => { const k = skel(tok), n = nkey(tok); for (let i = 0; i < words.length; i++) if (words[i] === tok || wn[i] === n || (k.length >= 3 && wk[i] === k)) return true; return false; };
+    const hitTok = (tok) => { const k = skel(tok); for (let i = 0; i < words.length; i++) if (words[i] === tok || (k.length >= 3 && wk[i] === k)) return true; return false; };
     const score = (name) => { const tk = [...new Set(String(name || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((x) => x.length >= 3))]; if (!tk.length) return 0; const h = tk.filter(hitTok).length; return h ? h + h / tk.length : 0; };
     let best = 0; const ag = [];
     rows.forEach((r) => { const sc = score(r.name); if (sc > best + 1e-9) { best = sc; ag.length = 0; ag.push(r); } else if (sc && Math.abs(sc - best) < 1e-9) ag.push(r); });
@@ -2170,13 +2141,12 @@
     if (/ (vs|versus|compare|tulna|mukable|muqable|ya|aur|and|or) /.test(t)) { // do alag log?
       const full = rows.map((r) => ({ r, sc: score(r.name) })).filter((x) => x.sc >= 1).sort((a, b) => b.sc - a.sc || (b.r.cur + b.r.stock) - (a.r.cur + a.r.stock));
       const tokOf = (r) => String(r.name).toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((x) => x.length >= 3 && hitTok(x));
-      if (full.length >= 2) { const a0 = full[0], ta = new Set(tokOf(a0.r)); const b0 = full.find((x) => x.r !== a0.r && !tokOf(x.r).some((k) => ta.has(k))); if (b0) { const A = samePerson(a0.r), B = samePerson(b0.r); return { agents: [A, B], pair: [A, B] }; } }
+      if (full.length >= 2) { const a0 = full[0], ta = new Set(tokOf(a0.r)); const b0 = full.find((x) => x.r !== a0.r && !tokOf(x.r).some((k) => ta.has(k))); if (b0) return { agents: [a0.r, b0.r], pair: [a0.r, b0.r] }; }
     }
     if (/ (vs|versus|compare|tulna|mukable) /.test(t) && tls.size >= 2) { const T = [...tls.values()].sort((a, b) => b.sc - a.sc || b.cur - a.cur); const agHit = rows.some((r) => score(r.name) >= 2); if (!agHit || / (tl|team) /.test(t)) return { tlPair: [T[0], T[1]] }; }
     const wantTl = / (tl|team leader|team) /.test(t);
     if (tlBest && (wantTl || tlBest.sc > best)) return { tl: tlBest };
-    if (ag.length > 1) { const names = new Set(ag.map((r) => String(r.name).trim().toUpperCase())); if (names.size === 1) { const mg = { ...ag.slice().sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock))[0] }; ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'st4', 'rate', 'need', 'proj'].forEach((k) => { mg[k] = ag.reduce((x, r) => x + (Number(r[k]) || 0), 0); }); mg.growth = mg.last ? Math.round(((mg.proj || mg.cur) - mg.last) / mg.last * 100) : mg.growth; mg.ch = [...new Set(ag.map((r) => r.ch))].join('+'); mg.parts = ag.slice(); ag.length = 0; ag.push(mg); } }
-    if (ag.length > 1) { const by = new Map(); ag.forEach((r) => { const k = NK(r.name); if (!by.has(k)) by.set(k, samePerson(r)); }); ag.length = 0; ag.push(...by.values()); }
+    if (ag.length > 1) { const names = new Set(ag.map((r) => String(r.name).trim().toUpperCase())); if (names.size === 1) { const mg = { ...ag.slice().sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock))[0] }; ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'rate', 'need', 'proj'].forEach((k) => { mg[k] = ag.reduce((x, r) => x + (Number(r[k]) || 0), 0); }); mg.growth = mg.last ? Math.round(((mg.proj || mg.cur) - mg.last) / mg.last * 100) : mg.growth; mg.ch = [...new Set(ag.map((r) => r.ch))].join('+'); mg.parts = ag; ag.length = 0; ag.push(mg); } }
     if (best >= 1.5 || (best >= 1 && ag.length <= 6)) return { agents: ag.sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock)) };
     return null;
   }
@@ -2210,7 +2180,7 @@
       const r0 = A[0];
       if (has(/ (kyon|kyu|kyun|kyo|why|wajah|reason|karan|kaaran) /)) { let w = ''; try { w = whyText(r0.name, r0.ch); } catch { w = ''; } const g0 = r0.growth != null ? pct(r0.growth) : '';
         return { ...base, icon: '🔎', title: `${r0.name}: kyon?`, view: 'text', head: w || `Is month ${fmt(r0.cur)} · last month ${fmt(r0.last)}${g0 ? ` · growth ${g0}` : ''} · stock ${fmt(r0.stock)}. Day-wise reason data is not available yet.`, rows: [], say: `${nm(r0.name)} ने इस महीने ${fmt(r0.cur)} टैग्स किए, पिछले महीने ${fmt(r0.last)}। स्टॉक ${fmt(r0.stock)} है।` }; }
-      if (has(/ (rank|ranking|position|number|sthan|kaun se number|konse number) /)) { const all = people().filter((x) => x.cur > 0).sort((x, y) => y.cur - x.cur), i = all.findIndex((x) => NK(x.name) === NK(r0.name)), ahead = i > 0 ? all[i - 1] : null;
+      if (has(/ (rank|ranking|position|number|sthan|kaun se number|konse number) /)) { const all = allAgentRows().filter((x) => x.cur > 0).sort((x, y) => y.cur - x.cur), i = all.findIndex((x) => x.name === r0.name && (x.ch === r0.ch || String(r0.ch).includes('+'))), ahead = i > 0 ? all[i - 1] : null;
         return { ...base, icon: '🏅', title: `${r0.name}: rank`, view: 'big', big: i >= 0 ? `#${i + 1}` : '—', head: i >= 0 ? `${fmt(all.length)} active agents me · ${fmt(r0.cur)} tags` : 'no tag this month yet', rows: ahead ? [{ name: `Aage: ${ahead.name}`, val: `+${fmt(ahead.cur - r0.cur)}`, sub: '', tone: 'chip' }] : [], say: i >= 0 ? `${nm(r0.name)} इस महीने ${i + 1} नंबर पर हैं, ${fmt(r0.cur)} टैग्स के साथ।${ahead ? ` एक रैंक ऊपर जाने के लिए ${fmt(ahead.cur - r0.cur + 1)} टैग्स और चाहिए।` : ''}` : `${nm(r0.name)} ने इस महीने अभी कोई टैग नहीं किया।` }; }
       if (FF.robotStock && (wDisp || (has(/ (stock|maal|स्टॉक) /) && has(/ (kitne din|kab tak|kab|chalega|khatam|khtam|cover|bachega|end) /)))) { const z = FF.robotStock.status(r0, stockOpt()), ends = z.kind === 'out' || z.stock <= 0;
         return { ...base, mood: /^(out|high)$/.test(z.kind) ? 'alert' : 'info', icon: ends ? '🚫' : '⏳', title: `${r0.name}: stock`, view: 'big', big: ends ? 'No stock' : z.endEn || fmt(z.stock), full: true,
@@ -2229,7 +2199,7 @@
         if (has(/ (kab se|last active|aakhri|akhri|last tag|kab kiya|band hai|band kyon|kab se band|last time|pichli baar) /)) { const l = dl[dl.length - 1]; if (l) { const gap = S.last ? daysBetween(l[0], S.last) : 0; return mk('aakhri kaam', dOf(l[0]), gap > 0 ? `${gap} days with no tag · that day ${fmt(l[1])} tags` : `us din ${fmt(l[1])} tags (active now)`, `${nm(r0.name)} ने आख़िरी बार ${Number(l[0].slice(8, 10))} तारीख़ को ${fmt(l[1])} टैग्स किए थे।${gap > 0 ? ` ${gap} दिन से बंद हैं।` : ''}`); } }
         if (has(/ (kitne din|active din|din kaam|days) /)) return mk('kaam ke din', `${curD.length} din`, `this month ${fmt(r0.cur)} tags`, `${nm(r0.name)} ने इस महीने ${curD.length} दिन काम किया और ${fmt(r0.cur)} टैग्स किए।`);
         if (has(/ (best din|best day|sabse accha din|sabse zyada din|record) /) && curD.length) { const bd = curD.slice().sort((a, b) => b[1] - a[1])[0]; return mk('best din', fmt(bd[1]), `${dOf(bd[0])} ko`, `${nm(r0.name)} का सबसे अच्छा दिन ${Number(bd[0].slice(8, 10))} तारीख़ था, ${fmt(bd[1])} टैग्स।`); }
-        if (has(/ (aaj|today|kal|yesterday) /)) { const kal = has(/ (kal|yesterday) /), iso = new Date(Date.now() + 5.5 * 3600e3 - (kal ? 864e5 : 0)).toISOString().slice(0, 10), v = o.days.get(iso) || 0; return mk(kal ? `kal (${dOf(iso)})` : 'aaj', fmt(v), kal ? 'aakhri data wale din ke tags' : 'today so far (FF today data arrives tomorrow)', `${nm(r0.name)} ने ${kal ? 'कल' : 'आज'} ${fmt(v)} टैग्स किए।`); }
+        if (has(/ (aaj|today|kal|yesterday) /)) { const kal = has(/ (kal|yesterday) /), iso = kal ? S.last : new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), v = o.days.get(iso) || 0; return mk(kal ? `kal (${dOf(iso)})` : 'aaj', fmt(v), kal ? 'aakhri data wale din ke tags' : 'today so far (FF today data arrives tomorrow)', `${nm(r0.name)} ने ${kal ? 'कल' : 'आज'} ${fmt(v)} टैग्स किए।`); }
       }
       if (has(/ kyc /) && kycCache.all) { const kk = kycCache.all.get(`${r0.ch === 'GV' ? 'gv' : 'ff'}|${r0.name}`) || [...kycCache.all.values()].find((z) => String(z.name).toUpperCase() === String(r0.name).toUpperCase()); if (kk && kk.n) { const p = Math.round((kk.full / kk.n) * 100); return { ...base, icon: '🪪', title: `${r0.name}: KYC`, view: 'big', big: `${p}%`, head: `full KYC ${fmt(kk.full)} / ${fmt(kk.n)} tags (is month)`, rows: [], say: `${nm(r0.name)} का फ़ुल के वाई सी ${p} प्रतिशत है।` }; } }
       if (has(/ kyc /)) return { ...base, icon: '🪪', title: `${r0.name}: KYC`, view: 'text', head: 'No KYC data found for this agent this month (the name is not in the KYC report).', rows: [], say: `${nm(r0.name)} का के वाई सी डेटा नहीं मिला।` };
@@ -2296,7 +2266,7 @@
   // khud batana: naya alert aaye to (2 ghante me ek baar se zyada nahi; wahi purani baat not again)
   setInterval(() => {
     try {
-      if (!allowed() || !cfg.on || !updatesOn() || cfg.alerts === false || cfg.snoozeDay === today() || busy || convo || asking || document.hidden) return;
+      if (!allowed() || !cfg.on || !updatesOn() || cfg.alerts === false || cfg.snoozeDay === today() || busy || asking || document.hidden) return;
       let st = {}; try { st = JSON.parse(localStorage.getItem('gemsAlert') || '{}'); } catch { st = {}; }
       if (Date.now() - (st.at || 0) < 2 * 3600e3) return;
       try { if (FF.auth.can && FF.auth.can('tollDebit')) { if (!FF.tollDebit && FF.lazy && FF.lazy.inject) FF.lazy.inject('tollDebit').then(() => FF.tollDebit.load(false)).catch(() => {}); else if (FF.tollDebit) FF.tollDebit.load(false).catch(() => {}); } } catch { /* ignore */ }
@@ -2390,13 +2360,12 @@
     const finish = (it) => it && { ...it, key: `ans:${Date.now()}`, qkey: it.key, fun: true, stay: Math.max(Number(it.stay) || 0, 14000) };
     const byKey = (...ks) => { let L = []; try { L = insights(); } catch { L = []; } for (const k of ks) { const f = L.find((x) => x.key === k); if (f) return finish(f); } return null; };
     if (has(/ (thank|thanks|thank you|shukriya|dhanyawad|धन्यवाद|शुक्रिया|थैंक) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '😊', title: 'No problem!', head: 'Kabhi bhi poochho, main yahin hoon.', view: 'text', stay: 5000, say: `कोई बात नहीं ${firstName() || 'Tarun'} सर, कभी भी पूछिए।` };
-    if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main JARVIS hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: 'मैं जेम्स हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।' };
+    if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main Robot hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: 'मैं जेम्स हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।' };
     const txt = (title, head, say, extra) => ({ key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '🤖', title, head, view: 'text', stay: 9000, say, ...(extra || {}) });
     // 🎛 robot ko control: awaaz / band / chup
     if (has(/ (sound|awaaz|आवाज़|आवाज) /) && has(/ (band|off|mute|बंद|chup|चुप) /)) { cfg.sound = false; save(); return txt('Awaaz band', 'I will not speak now, I will only show the board.', ''); }
     if (has(/ (sound|awaaz|आवाज़|आवाज) /) && has(/ (on|chalu|start|चालू|shuru|शुरू) /)) { cfg.sound = true; save(); return txt('Awaaz chalu', 'Ab main bolunga bhi.', 'ठीक है, अब मैं बोलूँगा भी।'); }
     if (has(/ (aaj|आज) /) && has(/ (chup|chhupo|snooze|mat dikhao|चुप|छुप) /)) { cfg.snoozeDay = today(); save(); return txt('Aaj chhutti', 'Aaj ke liye main chup rahunga.', 'ठीक है, आज मैं चुप रहूँगा।'); }
-    if (has(/ (hey gems|wake word|hii gems) /) && has(/ (band|off|बंद) /)) { cfg.wake = false; save(); wakeStop(); return txt('Hey JARVIS band', 'You can turn it back on from Settings → Sound & voice.', 'ठीक है, अब मैं नहीं सुनूँगा।'); }
     // 🧭 site ke pages: "performance kholo", "stock dikhao"
     if (has(/ (kholo|khol|open|chalo|jao|jaao|le chalo|go to|खोलो|चलो|जाओ) /) || has(/ (page|tab|section|पेज|टैब) /)) {
       let tabs = []; try { tabs = FF.config.allTabs(true); } catch { tabs = []; }
@@ -2406,7 +2375,7 @@
       if (has(/ (setting|settings|सेटिंग|सेटिंग्स) /) ) { location.hash = '#/settings'; return txt('Opened Settings', 'Tabs: My account · Diagnostics · Sound & voice · Branding · Sheets & tabs · Access · Data source · Direct agents · Thresholds · Features · Contacts · Users · Links · Audit log · Backup', 'सेटिंग्स खोल दी हैं। यहाँ अकाउंट, साउंड और वॉइस, ब्रांडिंग, डेटा सोर्स, थ्रेशोल्ड, फीचर्स, यूज़र्स, ऑडिट लॉग और बैकअप के टैब हैं।', { closeVoice: true }); }
       if (hit) { location.hash = `#/${hit.tb.id}`; return txt(`${hit.tb.label} khol diya`, 'The page is open — you can now ask about its data too.', `${hit.tb.label} खोल दिया।`, { closeVoice: true }); }
     }
-    if (has(/ (setting|settings|सेटिंग|सेटिंग्स) /)) return txt('What is in Settings', 'My account · Site diagnostics · Sound & voice (robot, Hey JARVIS, extension) · Branding · Sheets & tabs · Access matrix · Data source · Direct agents · Thresholds · Features · Contacts & sharing · Users & access · Personal links · Audit log · Storage & backup. "settings kholo" bolo to main khol dunga.', 'सेटिंग्स में अकाउंट, साउंड और वॉइस, ब्रांडिंग, डेटा सोर्स, थ्रेशोल्ड, फीचर्स, यूज़र्स, ऑडिट लॉग और बैकअप हैं। कहिए तो खोल दूँ।', { stay: 14000 });
+    if (has(/ (setting|settings|सेटिंग|सेटिंग्स) /)) return txt('What is in Settings', 'My account · Site diagnostics · Sound & voice (robot, Hey Robot, extension) · Branding · Sheets & tabs · Access matrix · Data source · Direct agents · Thresholds · Features · Contacts & sharing · Users & access · Personal links · Audit log · Storage & backup. "settings kholo" bolo to main khol dunga.', 'सेटिंग्स में अकाउंट, साउंड और वॉइस, ब्रांडिंग, डेटा सोर्स, थ्रेशोल्ड, फीचर्स, यूज़र्स, ऑडिट लॉग और बैकअप हैं। कहिए तो खोल दूँ।', { stay: 14000 });
     if (has(/ (kya kya|options?|features?|help|madad|मदद|kar sakte|कर सकते|kya kar sakta|क्या क्या) /)) {
       let names = ''; try { names = FF.config.allTabs(true).map((x) => x.label).slice(0, 14).join(' · '); } catch { names = ''; }
       return txt('What I can do', `${names ? `Pages: ${names}. ` : ''}Ask about: run-rate, forecast, total, top agents/TL, stock, dispatch, inactive, KYC, de-growth, FF vs GV, any agent issuance. Say: "open performance", "open settings", "voice off", "quiet today", "set a reminder".`, 'मैं साइट का हर पेज खोल सकता हूँ, रन रेट, अंदाज़ा, टोटल, टॉप एजेंट, स्टॉक, डिस्पैच, इनएक्टिव, केवाईसी, सब बता सकता हूँ। रिमाइंडर भी लगा सकता हूँ।', { stay: 16000 });
@@ -2600,14 +2569,7 @@
       const kw = /(commission|payout|kamai|wrong vrn|wrong|chassis|replacement)/.exec(tq);
       if (kw) { const e = findEntity(tq); if (e && e.agents && e.agents.length === 1) q = `${e.agents[0].name} ka ${kw[1] === 'kamai' || kw[1] === 'payout' ? 'commission' : kw[1]}`; }
     } catch { /* ignore */ }
-    if (!FF.assistant && FF.lazy && FF.lazy.inject) await FF.lazy.inject('assistant');
-    let html = FF.assistant && FF.assistant.answer ? await FF.assistant.answer(q) : '';
-    if (!html || /Ye samajh nahi aaya|JARVIS AI is off|did not understand|main data assistant hoon|I am a data assistant/i.test(String(html))) { const fb = await fuzzyItem(q); if (fb) return fb; }
-    const tmp = document.createElement('div'); tmp.innerHTML = String(html || 'I do not have an answer to this yet 🙈');
-    tmp.querySelectorAll('script,style,iframe').forEach((n) => n.remove());
-    const tx = tmp.cloneNode(true); tx.querySelectorAll('td,th,li,p,div,tr,br,b').forEach((n) => n.append(' ')); tx.querySelectorAll('tr,li,p').forEach((n) => n.append(' · '));
-    const text = (tx.textContent || '').replace(/\s+/g, ' ').replace(/(\s·\s*)+/g, ' · ').trim();
-    return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '💬', title: 'JARVIS answer', head: q, view: 'html', html: tmp.innerHTML, text: text.slice(0, 900), stay: Math.min(25000, 6000 + text.length * 40), say: text.slice(0, 400) };
+    return (await fuzzyItem(q)) || { key: `ans:${Date.now()}`, fun: true, mood: 'curious', icon: '🤔', title: 'No answer yet', head: 'I do not have an answer to this yet.', view: 'text', stay: 6000 };
   }
   let asking = false;
   async function askRobot(q, inConvo) {
@@ -2622,429 +2584,7 @@
     const p = show(item);
     return inConvo ? item : p;
   }
-  function listen(btn) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { note('🎙 Asking by voice does not work in this browser — type your question'); return; }
-    const r = new SR(); r.lang = 'hi-IN'; r.interimResults = false; r.maxAlternatives = 1;
-    if (btn) btn.classList.add('rec');
-    r.onresult = (e) => { const q = e.results[0][0].transcript; closeHist(); askRobot(q); };
-    r.onend = () => { if (btn) btn.classList.remove('rec'); };
-    r.onerror = () => { if (btn) btn.classList.remove('rec'); };
-    try { r.start(); } catch { /* already */ }
-  }
-  // 🎙 v3.125.156 — "Hey JARVIS / Hii JARVIS" bolo → "hii Tarun Sir, main aapki kya help karu?" → then kuch bhi poochho
-  let convo = false, lastSpoken = null;
-  let wakeR = null, wakeLastErr = '', wakeLang = 'hi-IN', wakeDenied = false, wakeBusy = false, wakeNoted = false;
-  const WAKE_RE = /(jarvis|jarvish|jaarvis|जार्विस|जारविस|जर्विस|जार्विज|gems?|jems?|jem|james|games|जेम्स?|जैम्स?|जेम्ज|जेमस|जेंस|जिम्स|जेम|जैम|गेम्स|जेन्स)/i;
-  const SRC = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-  function wakeStop() { const r = wakeR; wakeR = null; if (r) { try { r.onresult = r.onend = r.onerror = null; r.abort(); } catch { /* ignore */ } } }
-  function listenOnce(ms) { // ek sawaal sunke text lauta do ('' = nothing bola)
-    return new Promise((resolve) => {
-      const SR = SRC(); if (!SR) return resolve('');
-      const r = new SR(); r.lang = 'hi-IN'; r.interimResults = false; r.maxAlternatives = 1; let got = '', fin = false;
-      const end = () => { if (fin) return; fin = true; clearTimeout(tm); try { r.abort(); } catch { /* ignore */ } resolve(got); };
-      const tm = setTimeout(end, ms || 9000);
-      r.onresult = (e) => { got = (e.results[0] && e.results[0][0] && e.results[0][0].transcript) || ''; end(); };
-      r.onend = end; r.onerror = end;
-      try { r.start(); } catch { end(); }
-    });
-  }
-  // 💬 v3.125.164 — JARVIS Voice: ChatGPT / Google Assistant jaisa baat-cheet screen (live bolna, typing jawab, orb animation)
-  const GV_CSS = `#gems-voice{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:rgba(10,14,30,.99);color:#eff6ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:gvIn .22s ease}
-@media(min-width:760px){#gems-voice{inset:auto 18px 18px auto;width:420px;height:min(680px,86vh);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}}
-@keyframes gvIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-#gems-voice .gv-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
-#gems-voice .gv-h b{font-size:16px;flex:1}#gems-voice .gv-x{background:none;border:0;color:#cbd5e1;font-size:22px;cursor:pointer;padding:4px 8px}
-#gems-voice .gv-orb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab4ff,#2563eb 60%,#0b2a5b);box-shadow:0 0 0 0 rgba(56,189,248,.6);flex:none}
-#gems-voice[data-s=listen] .gv-orb{animation:gvPulse 1.3s infinite}
-#gems-voice[data-s=think] .gv-orb{animation:gvSpin 1s linear infinite;background:conic-gradient(#8ab4ff,#2563eb,#5eead4,#8ab4ff)}
-#gems-voice[data-s=speak] .gv-orb{animation:gvBeat .5s ease-in-out infinite alternate}
-@keyframes gvPulse{0%{box-shadow:0 0 0 0 rgba(56,189,248,.65)}100%{box-shadow:0 0 0 22px rgba(56,189,248,0)}}
-@keyframes gvSpin{to{transform:rotate(360deg)}}@keyframes gvBeat{from{transform:scale(.88)}to{transform:scale(1.18)}}
-#gems-voice .gv-wave-wrap{display:none;padding:8px 16px 2px;justify-content:center;align-items:center;background:linear-gradient(180deg,rgba(37,99,235,.12),transparent)}
-#gems-voice[data-s=listen] .gv-wave-wrap,#gems-voice[data-s=speak] .gv-wave-wrap{display:flex}
-#gems-voice .gv-wave{display:flex;align-items:center;gap:4px;height:32px}
-#gems-voice .gv-wave i{width:4px;height:12px;border-radius:4px;background:linear-gradient(180deg,#38bdf8,#60a5fa,#f59e0b);animation:gvWaveBounce 1.1s ease-in-out infinite alternate}
-#gems-voice[data-s=listen] .gv-wave i{background:linear-gradient(180deg,#22c55e,#06b6d4,#2563eb);animation-duration:.75s}
-#gems-voice .gv-wave i.wv-1{animation-delay:0.05s}#gems-voice .gv-wave i.wv-2{animation-delay:0.18s}#gems-voice .gv-wave i.wv-3{animation-delay:0.32s}#gems-voice .gv-wave i.wv-4{animation-delay:0.12s}
-#gems-voice .gv-wave i.wv-5{animation-delay:0.25s}#gems-voice .gv-wave i.wv-6{animation-delay:0.42s}#gems-voice .gv-wave i.wv-7{animation-delay:0.15s}#gems-voice .gv-wave i.wv-8{animation-delay:0.35s}
-#gems-voice .gv-wave i.wv-9{animation-delay:0.22s}#gems-voice .gv-wave i.wv-10{animation-delay:0.48s}#gems-voice .gv-wave i.wv-11{animation-delay:0.28s}#gems-voice .gv-wave i.wv-12{animation-delay:0.1s}
-@keyframes gvWaveBounce{0%{height:6px;opacity:.45}50%{height:28px;opacity:1}100%{height:12px;opacity:.7}}
-#gems-voice .gv-log{flex:1;overflow:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
-#gems-voice .gv-m{max-width:88%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.45;word-wrap:break-word;animation:gvIn .2s ease}
-#gems-voice .gv-m.me{align-self:flex-end;background:#1d4ed8;border-bottom-right-radius:5px}
-#gems-voice .gv-m.bot{align-self:flex-start;background:rgba(255,255,255,.09);border-bottom-left-radius:5px}
-#gems-voice .gv-m.live{opacity:.65;font-style:italic}
-#gems-voice .gv-dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#93c5fd;animation:gvDot 1s infinite}
-#gems-voice .gv-dots i:nth-child(2){animation-delay:.15s}#gems-voice .gv-dots i:nth-child(3){animation-delay:.3s}
-@keyframes gvDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
-#gems-voice .gv-card{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.25);animation:gvIn .35s ease;max-height:42vh;overflow:auto;font-size:14px}
-#gems-voice .gv-big{font-size:28px;font-weight:800;color:#7dd3fc}
-#gems-voice .gv-r{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
-#gems-voice .gv-r span:last-child{font-weight:700;color:#bae6fd}#gems-voice .gv-foot{margin-top:6px;opacity:.75;font-size:12.5px}
-#gems-voice table{width:100%;border-collapse:collapse;font-size:13px}#gems-voice td,#gems-voice th{padding:3px 5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
-#gems-voice .gv-bar{display:grid;grid-template-columns:minmax(64px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}#gems-voice .gv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gems-voice .gv-bar i{height:9px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden}#gems-voice .gv-bar b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#2563eb,#38bdf8);animation:gvGrow .6s ease}#gems-voice .gv-bar em{font-style:normal;font-weight:700;color:#bae6fd}@keyframes gvGrow{from{width:0}}
-#gems-voice .gv-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#gems-voice .gv-sug button{background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.35);color:#e0f2fe;border-radius:16px;padding:5px 10px;font-size:12.5px;cursor:pointer}
-#gems-voice .gv-f{display:flex;gap:8px;padding:10px 12px 14px;align-items:center;border-top:1px solid rgba(255,255,255,.08)}
-#gems-voice .gv-f input{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:22px;padding:10px 14px;font-size:15px;outline:none}
-#gems-voice .gv-mic{width:46px;height:46px;border-radius:50%;border:0;background:#2563eb;color:#fff;font-size:20px;cursor:pointer;flex:none}
-#gems-voice[data-s=listen] .gv-mic{background:#e11d48;animation:gvPulse 1.3s infinite}
-#gems-fab{position:fixed;left:12px;bottom:92px;z-index:2147482000;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:22px;box-shadow:0 6px 18px rgba(37,99,235,.45);cursor:pointer}
-@media(min-width:760px){#gems-fab{bottom:20px;left:20px;width:44px;height:44px}}
-#gems-voice .gv-h small{display:block;font-size:12px;font-weight:500;opacity:.75;letter-spacing:0}
-#gems-voice .gv-orb{cursor:pointer}#gems-voice .gv-m.me code{font:inherit;background:none;border:0;padding:0;color:inherit;white-space:normal}
-#gems-voice .gv-t{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#e2e8f0;border-radius:14px;font-size:12px;padding:5px 9px;cursor:pointer;white-space:nowrap}
-#gems-voice .gv-t[aria-pressed=true]{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.55);color:#bbf7d0}
-#gems-voice .gv-m.filler{opacity:.7;font-size:13.5px}
-#gems-voice .gv-sug button:first-child:nth-last-child(n+2){border-color:rgba(56,189,248,.8)}
-#gems-voice .gv-wa{margin-top:6px;padding:9px 11px;border-radius:10px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35)}#gems-voice .gv-wa code{font:inherit;white-space:pre-line;background:none;border:0;padding:0;color:inherit}#gems-voice .gv-sug2{display:flex;gap:8px;margin-top:8px}#gems-voice a.gv-t{text-decoration:none}
-#gems-voice .gv-learn{position:absolute;inset:62px 0 0 0;background:#0a0e1e;z-index:3;overflow:auto;padding:14px 16px 24px;border-radius:0 0 22px 22px;font-size:14px}#gems-voice .gv-learn h4{margin:14px 0 6px;font-size:13px;color:#7dd3fc}#gems-voice .gv-learn p{margin:4px 0;opacity:.8;line-height:1.45}#gems-voice .gv-lr{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}#gems-voice .gv-lr>span{flex:1;min-width:0;overflow-wrap:anywhere}#gems-voice .gv-lr small{opacity:.6}#gems-voice .gv-lr input{flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:6px 9px;font-size:13px}#gems-voice .gv-lr code{font:inherit;background:none;border:0;padding:0;color:inherit}
-@media(max-width:480px){#gems-voice .gv-t .tx{display:none}}`;
-  let gvEl = null, gvRec = null, gvOpen = false, gvGen = 0;
-  const gvSet = (st) => { if (!gvEl) return; gvEl.dataset.s = st; const e = gvEl.querySelector('.gv-st'); if (e) e.textContent = { listen: 'Listening…', think: 'Checking…', speak: 'Speaking · tap to stop', idle: 'Ready' }[st] || ''; };
-  const BYE_RE = /(^|\s)(bas|bus|ruko|ruk jao|stop|band karo|chup|ho gaya|bye|goodbye|that'?s all|dhanyawad bas|thank you bas|बस|रुको|रुक जाओ|चुप|बंद करो|हो गया|बाय)(\s|$)/i;
-  function gvMsg(role, html, cls) {
-    const log = gvEl && gvEl.querySelector('.gv-log'); if (!log) return null;
-    const d = document.createElement('div'); d.className = `gv-m ${role}${cls ? ` ${cls}` : ''}`; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
-  }
-  const gvScroll = () => { const l = gvEl && gvEl.querySelector('.gv-log'); if (l) l.scrollTop = l.scrollHeight; };
-  const mine = (t) => `<code>${esc(t)}</code>`;   // the user's own words: the page translator leaves <code> alone
-  function gvCard(it) {
-    let h = '';
-    if (it.big) h += `<div class="gv-big">${esc(it.big)}</div>`;
-    if (it.view === 'html' && it.html) h += `<div>${it.html}</div>`;
-    else if (it.chart && (it.rows || []).length) { const num = (v) => Number(String(v).replace(/[^\d.-]/g, '')) || 0, mx = Math.max(1, ...it.rows.map((r) => num(r.val))); h += it.rows.slice(0, 31).map((r) => `<div class="gv-bar"><span>${esc(r.name)}</span><i><b style="width:${Math.max(3, Math.round((num(r.val) / mx) * 100))}%"></b></i><em>${esc(r.val)}</em></div>`).join(''); }
-    else if ((it.rows || []).length) h += (it.rows || []).slice(0, 12).map((r) => `<div class="gv-r"><span>${esc(r.name || '')}${r.sub ? ` <small style="opacity:.6">${esc(r.sub)}</small>` : ''}</span><span>${esc(r.val == null ? '' : r.val)}</span></div>`).join('');
-    if (it.foot) h += `<div class="gv-foot">${esc(it.foot)}</div>`;
-    return h;
-  }
-  async function gvType(el, text, gen) { // ek-ek akshar, ChatGPT jaisa
-    const t = String(text || ''); el.textContent = '';
-    const step = Math.max(1, Math.round(t.length / 160));
-    for (let i = 0; i < t.length; i += step) { if (gen !== gvGen) return; el.textContent = t.slice(0, i + step); gvScroll(); await new Promise((r) => setTimeout(r, 16)); }
-    el.textContent = t;
-  }
-  function gvListen(onInterim, maxMs) { // → final text ('' agar chup)
-    return new Promise((resolve) => {
-      const SR = SRC(); if (!SR) return resolve({ text: '', err: 'nosr' });
-      try { if (FF.assistant && FF.assistant.stopWake) FF.assistant.stopWake(); } catch { /* ignore */ }
-      let r = null, again = 0, t0 = 0;
-      let fin = false, got = '', er = '', part = '';
-      const end = () => { if (fin) return; if (!got && !er && !part && Date.now() - t0 < 1500 && again++ < 4 && gvOpen) { setTimeout(begin, 250); return; } if (!got && part) got = part; fin = true; clearTimeout(tm); gvRec = null; try { r.abort(); } catch { /* ignore */ } resolve({ text: got, err: er }); };
-      const tm = setTimeout(() => { again = 9; if (part) { clearTimeout(more); more = setTimeout(() => { fin || end(); }, 2500); } else end(); }, maxMs || 8000); let more = 0;
-      const begin = () => {
-        if (fin) return; r = new SR(); gvRec = r; r.lang = wakeLang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1; t0 = Date.now();
-        r.onresult = (e) => { let t = ''; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; part = t; if (onInterim) onInterim(t); if (e.results[e.results.length - 1].isFinal) { got = t; end(); } };
-        r.onerror = (e) => { er = (e && e.error) || ''; if (er === 'no-speech' || er === 'aborted') er = ''; if (er) end(); };
-        r.onend = end;
-        try { r.start(); } catch { setTimeout(end, 200); }
-      };
-      begin();
-    });
-  }
-  function gvClose(why) {
-    gvGen += 1; gvOpen = false; convo = false; wakeBusy = false;
-    try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } gvRec = null;
-    stopSpeech(); diarySave();
-    const e = gvEl; gvEl = null; if (e) { e.style.transition = 'opacity .2s'; e.style.opacity = '0'; setTimeout(() => e.remove(), 220); }
-    topBtn();
-    if (skip && why !== 'quiet') skip('convo');
-  }
-  // ---------------------------------------------------------------- 🗣️ v3.125.1042: a talk like between two people (jarvisTalk.js decides what is said)
-  let talk = null, talkReq = { at: 0, n: 0 }, mixAll = null;
-  /** This month's kinds of tags per agent: { n, rep, chassis, wrong, com } */
-  function mixMap() {
-    if (mixAll && Date.now() - mixAll.at < 3 * 60e3) return mixAll;
-    const by = new Map(), site = { n: 0, rep: 0, chassis: 0, com: 0 }, cur = U.reportYm ? U.reportYm() : '';
-    const add = (ch, r, q) => { if (!q || r.ym !== cur) return; const k = `${ch}|${NK(r.name || r.agentName)}`, o = by.get(k) || { n: 0, rep: 0, chassis: 0, wrong: 0 }, kind = `${r.vrnType || ''} ${r.tagType || ''}`, rep = /replacement/i.test(`${r.type || ''} ${r.status || ''}`), cha = /chassis/i.test(kind);
-      o.n += q; site.n += q; if (rep) { o.rep += q; site.rep += q; } if (cha) { o.chassis += q; site.chassis += q; } if (/wrong/i.test(kind)) o.wrong += q; if (!/^VC(4|20)$/.test(String(r.group || ''))) site.com += q; by.set(k, o); };
-    try { (FF.store.get('agentClass') || []).forEach((r) => { if (r.channel === 'First Forward') add('FF', r, Number(r.n) || 0); }); } catch { /* not loaded */ }
-    try { (FF.gv.issuanceRows() || []).forEach((r) => add('GV', r, Number(r.n) || 1)); } catch { /* not loaded */ }
-    site.com = site.n ? site.com / site.n : 0;
-    return (mixAll = { at: Date.now(), by, site });
-  }
-  const sumRows = (A, k) => A.reduce((n, r) => n + (Number(r[k]) || 0), 0);
-  /** Tags a day that are needed from now on to reach last month. */
-  function catchUp(r) { try { const m = monthStats(); if (!m || !(r.last > r.cur)) return 0; const left = m.all.dim - m.all.rd; return left > 0 ? Math.ceil((r.last - r.cur) / left) : 0; } catch { return 0; } }
-  function teamOf(name) {
-    const A = allAgentRows().filter((r) => !r.direct && r.tl && NK(r.tl) === NK(name)); if (!A.length) return null;
-    const o = { kind: 'tl', name, ch: [...new Set(A.map((r) => r.ch))].join('+'), direct: true, tl: '', agents: A.length, active: A.filter((r) => r.cur > 0).length, list: A };
-    ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'st4', 'rate', 'need', 'proj'].forEach((k) => { o[k] = sumRows(A, k); });
-    const exp = A.reduce((n, r) => n + (Number(r.proj) || (r.last > 0 && r.growth != null ? r.last * (1 + r.growth / 100) : r.cur)), 0); o.growth = o.last > 0 ? Math.round((exp / o.last - 1) * 100) : null; o.catchUp = catchUp(o); return o;
-  }
-  const dress = (r) => (r && r.kind !== 'tl' ? { ...r, growth: r.growth == null ? null : Math.round(r.growth), catchUp: catchUp(r) } : r);
-  const partsOf = (r) => (r.kind === 'tl' ? r.list : r.parts || [r]);
-  function mixOf(r) { const m = mixMap(), o = { n: 0, rep: 0, chassis: 0, wrong: 0 }; partsOf(r).forEach((x) => { const y = m.by.get(`${x.ch}|${NK(x.name)}`); if (y) Object.keys(o).forEach((k) => { o[k] += y[k]; }); }); return o; }
-  function gapOf(r) { const S = series(); if (!S || !S.last) return null; let best = ''; partsOf(r).forEach((x) => { const o = S.ag.get(`${x.ch === 'GV' ? 'gv' : 'ff'}|${NK(x.name)}`); if (o) for (const [d, v] of o.days) if (v > 0 && d > best) best = d; }); if (!best) return null; const m = monthStats(), upTo = m ? `${m.cur}-${String(m.all.rd).padStart(2, '0')}` : S.last; return Math.max(0, daysBetween(best, upTo < S.last ? upTo : S.last)); }
-  function officeNow() { try { const d = JSON.parse(localStorage.getItem('ff_office_stock') || 'null'), lim = { VC4: 10000, VC5: 1000, VC6: 1000, VC7: 1000, VC12: 1000, VC16: 1000 }, set = ((FF.auth.settings || {}).stockMapAlert || {}).limits || {}; return d && d.map ? d.map.rows.map((r) => ({ cls: r.cls, n: Number(r.office) || 0, low: (Number(r.office) || 0) < (set[r.cls] === '' || set[r.cls] == null || !Number.isFinite(Number(set[r.cls])) ? lim[r.cls] || 0 : Number(set[r.cls])) })).sort((a, b) => b.n - a.n) : null; } catch { return null; } }
-  const diarySave = () => { try { const d = talk && talk.diary(); if (d) mindSave(d, []); } catch { /* optional */ } };
-  async function talkFresh() { // what he can bring up by himself; asked at the start of a talk
-    try { if (FF.store && FF.store.need) FF.store.need('agentClass').then(() => { mixAll = null; }).catch(() => {}); } catch { /* optional */ }
-    try { const d = await FF.auth.api('/api/tag-requests'); talkReq = { at: Date.now(), n: ((d && d.requests) || []).filter((r) => r.status === 'pending' || r.status === 'submitted').length }; } catch { /* optional */ }
-  }
-  /** Things on the site worth saying, most important first. Direct agents and TL teams only. */
-  function watchList() {
-    const out = [], route = ((location.hash || '').match(/^#\/([\w-]+)/) || [])[1] || 'home', add = (id, hi, en, x) => out.push({ id, hi, en, ...(x || {}) });
-    try { const P = stockPlan(''); if (P && P.out.length) { const a = P.out[0], n = P.out.length, w = a.agents ? `टी एल ${nm(a.name)} की टीम` : nm(a.name); add('out', `${n > 1 ? `${fmt(n)} लोग काम कर रहे हैं पर उनके पास स्टॉक ही नहीं है। सबसे ज़्यादा काम ${w} का है, इस महीने ${fmt(a.cur)} टैग।` : `${w} का काम चालू है पर स्टॉक ज़ीरो है।`}`, `${n > 1 ? `${fmt(n)} are working without stock, first ${a.name}` : `${a.name} is working without stock`} (${fmt(a.cur)} tags this month).`, { askHi: 'सबकी लिस्ट बता दूँ?', askEn: 'Shall I read the list?', more: 'zero stock priority' }); }
-      if (P && P.high.length) { const a = P.high[0], n = P.high.length; add('high', `हाई प्रायोरिटी में ${fmt(n)} ${n > 1 ? 'लोग हैं' : 'नाम है'}, ${a.agents ? `टी एल ${nm(a.name)} की टीम` : nm(a.name)} का स्टॉक ${a.endHi} को ख़त्म हो जाएगा।`, `High priority: ${fmt(n)}. The stock of ${a.name} ends on ${a.endEn}.`, { askHi: 'किसको कितना भेजना है, बता दूँ?', askEn: 'Shall I tell you how much to send?', more: 'high priority kaun hai' }); } } catch { /* ignore */ }
-    if (talkReq.n > 0) add(`req${talkReq.n}`, `${fmt(talkReq.n)} टैग रिक्वेस्ट अप्रूवल के लिए रुकी हुई ${talkReq.n > 1 ? 'हैं' : 'है'}।`, `${fmt(talkReq.n)} tag request${talkReq.n > 1 ? 's are' : ' is'} waiting for approval.`, route === 'tagRequest' ? {} : { page: 'tagRequest', askHi: 'वो पेज खोल दूँ?' });
-    try { alertsList().filter((a) => !/^stk:/.test(a.k)).forEach((a) => { const r = /^off:/.test(a.k) && allAgentRows().find((x) => x.name === a.name); if (r && tlAgentRow(r)) return; add(a.k, `${String(a.say || '').replace(/।$/, '')}।`, `${a.name}: ${a.val}.`, r ? { askHi: 'इनका पूरा हाल बता दूँ?', askEn: 'Shall I tell you more?', who: r.name } : /^toll/.test(a.k) ? { page: 'tollDebit' } : { askHi: 'कौन गिर रहा है, ये बता दूँ?', askEn: 'Shall I tell you who is going down?', more: 'degrowth agents' }); }); } catch { /* ignore */ }
-    try { const low = (officeNow() || []).filter((c) => c.low); if (low.length) add('office', `ऑफिस में ${low.slice(0, 2).map((c) => c.cls.replace(/^VC\s?/i, 'वी सी ')).join(' और ')} का स्टॉक कम है, सिर्फ़ ${fmt(low[0].n)} बचे हैं।`, `Office stock is low: ${low.map((c) => `${c.cls} ${fmt(c.n)}`).join(', ')}.`, route === 'home' ? {} : { page: 'home' }); } catch { /* ignore */ }
-    try { const up = allAgentRows().filter((r) => !tlAgentRow(r) && r.growth >= 30 && r.cur >= 50).sort((a, b) => b.cur - a.cur)[0]; if (up) add(`up:${up.name}`, `एक अच्छी बात भी है, ${nm(up.name)} इस महीने ${fmt(up.growth)} प्रतिशत ऊपर जा रहे हैं।`, `Good news: ${up.name} is ${fmt(up.growth)}% up this month.`, {}); } catch { /* ignore */ }
-    try { const m = monthStats(); if (m && m.all && m.all.total) { const a = m.all, g = a.prevTotal ? Math.round((a.exp.total / a.prevTotal - 1) * 100) : null; add('month', `इस महीने अब तक पूरी साइट के ${fmt(a.total)} टैग हुए हैं${g == null ? '' : `, और इस रफ़्तार से पिछले महीने से ${fmt(Math.abs(g))} प्रतिशत ${g >= 0 ? 'ऊपर' : 'नीचे'} रहेंगे`}।`, `This month so far ${fmt(a.total)} tags${g == null ? '' : `, heading ${fmt(Math.abs(g))}% ${g >= 0 ? 'above' : 'below'} last month`}.`, {}); } } catch { /* ignore */ }
-    return out;
-  }
-  // ---------------------------------------------------------------- 🧠 v3.125.1043: memory (server: jarvisMind, both sites), the AI brain, the page that is open
-  const mind = { map: {}, at: 0, brain: { state: '' } };
-  async function mindLoad() { try { const r = await FF.auth.api('/api/jarvis/mind'); if (r && r.mind) { mind.map = r.mind; mind.at = Date.now(); mind.brain = r.brain || mind.brain; } } catch { /* offline: this talk only */ } }
-  function mindSave(set, del) { Object.entries(set || {}).forEach(([k, v]) => { mind.map[k] = { ...v, at: Date.now() }; }); (del || []).forEach((k) => { delete mind.map[k]; }); if (!mind.dry) FF.auth.api('/api/jarvis/mind', 'POST', { set: set || {}, del: del || [] }).catch(() => {}); }
-  async function brainAsk(b) { if (!/^(ready|)$/.test(mind.brain.state || '')) return null; const r = await FF.auth.api('/api/jarvis/think', 'POST', b); if (r && r.state) mind.brain = { ...mind.brain, state: r.state }; return (r && r.out) || null; }
-  /** A name that was heard almost right: "rajendar kumavt" → RAJENDRA KUMAWAT. Only one clear winner counts. */
-  function similar(raw) {
-    const near = (a, b) => { if (a === b) return 0; const n = a.length, m = b.length; if (Math.abs(n - m) > 2) return 9; let p = Array.from({ length: m + 1 }, (_, i) => i); for (let i = 1; i <= n; i++) { const c = [i]; for (let j = 1; j <= m; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[m]; };
-    const W = raw.trim().split(' ').filter((w) => w.length >= 4 && !Q_STOP.has(w) && !/\d/.test(w)); if (!W.length || W.length > 4) return null;
-    const best = []; allAgentRows().forEach((r) => { const T = String(r.name).toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((x) => x.length >= 4); let hit = 0, off = 0; W.forEach((w) => { const d = Math.min(...T.map((x) => near(w, x)), 9); if (d <= (w.length >= 7 ? 2 : 1)) { hit++; off += d; } }); if (hit && hit >= Math.min(2, W.length, T.length)) best.push({ r, s: hit * 10 - off - Math.abs(T.length - W.length) }); });
-    best.sort((a, b) => b.s - a.s || (b.r.cur + b.r.stock) - (a.r.cur + a.r.stock)); if (!best.length || (best[1] && best[1].s === best[0].s && NK(best[1].r.name) !== NK(best[0].r.name))) return null;
-    return { r: dress(best[0].r), said: W.join(' ') };
-  }
-  /** The page that is open and the agents that can be read on it. */
-  function pageNow() {
-    const route = ((location.hash || '').match(/^#\/([\w-]+)/) || [])[1] || 'home'; let tab = null; try { tab = FF.config.allTabs(true).find((x) => x.id === route); } catch { tab = null; }
-    const label = (tab && String(tab.label || '').replace(/^[^\p{L}\p{N}]+/u, '')) || route.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()), by = new Map(); allAgentRows().forEach((r) => { const k = NK(r.name); if (!by.has(k)) by.set(k, r); });
-    const root = document.getElementById('main') || document.body, seen = new Map(); [...root.querySelectorAll('td,th,b,a,.name,strong')].slice(0, 6000).forEach((n) => { if (n.children.length > 2) return; const k = NK(n.textContent); if (k.length > 2 && k.length < 60 && by.has(k) && n.offsetParent) seen.set(k, by.get(k)); });
-    return { label, hi: { home: 'होम', stock: 'स्टॉक', tagRequest: 'टैग रिक्वेस्ट', dispatchPlan: 'डिस्पैच', performance: 'परफॉर्मेंस', settings: 'सेटिंग' }[route] || label, rows: [...seen.values()].map(dress) };
-  }
-  function yesterdayNow() { const m = monthStats(); if (!m || !m.all || !m.all.total) return null; const a = m.all, d = (a.days.get(a.rd) || {}).total || 0, avg = a.rate.total, y = new Date(Date.now() + 5.5 * 3600e3 - 864e5).getUTCDate() === a.rd; return { total: d, diff: avg ? Math.round((d / avg - 1) * 100) : 0, label: y ? 'कल' : `${a.rd} तारीख़ को`, labelEn: y ? 'Yesterday' : `On day ${a.rd}` }; }
-  function factsNow(r) { // what the AI may use; figures that are not here are never spoken
-    const out = [], m = monthStats(); if (m && m.all && m.all.total) { const a = m.all; out.push(`This month so far ${Math.round(a.total)} tags (First Forward ${Math.round(m.ff.total)}, GV ${Math.round(m.gv.total)}); ${Math.round(a.rate.total)} a day; expected ${Math.round(a.exp.total)}; last month ${Math.round(a.prevTotal)}.`); }
-    try { const P = stockPlan(''); if (P) out.push(`Working without stock: ${P.out.slice(0, 3).map((x) => x.name).join(', ') || 'nobody'}. High priority: ${P.high.slice(0, 3).map((x) => x.name).join(', ') || 'nobody'}.`); } catch { /* ignore */ }
-    if (r) out.push(`${r.name}: stock ${Math.round(r.stock)}, this month ${Math.round(r.cur)}, last month ${Math.round(r.last)}${r.growth == null ? '' : `, growth ${Math.round(r.growth)}%`}.`);
-    return out.join('\n');
-  }
-  async function addressOf(r) { const q = new URLSearchParams({ id: r.id || '', mobile: '' }), o = await FF.auth.api(`/api/address-book/lookup?${q}`), e = (o && o.existing && o.existing[0]) || null; return e ? { address: e.address, pincode: e.pincode, mobile: (o.found && o.found.mobile) || '' } : null; }
-  async function requestMake({ r, items, addr, id }) {
-    const mob = String((addr && addr.mobile) || (FF.agentMobiles && FF.agentMobiles.of && FF.agentMobiles.of({ id: r.id, name: r.name })) || '').replace(/\D/g, '').slice(-10);
-    const o = await FF.auth.api('/api/tag-requests', 'POST', { submissionId: id, itemName: 'FASTag', note: 'Made by voice with JARVIS', agents: [{ agentId: r.id, agentName: r.name, tl: r.tl || '', channel: r.ch === 'GV' ? 'gv' : 'ff', mobile: mob.length === 10 ? mob : '', address: (addr && addr.address) || '', pincode: /^\d{6}$/.test((addr && addr.pincode) || '') ? addr.pincode : '', rows: items.map((x) => ({ cls: x.cls, approved: x.n })) }] });
-    const q = o && (o.request || (o.requests || [])[0]); return { ok: !!(o && o.ok && q), no: q ? q.no || q.id : '' };
-  }
-  const waitingNow = () => { const o = { out: 0, high: 0, req: talkReq.n }; try { const P = stockPlan(''); if (P) { o.out = P.out.length; o.high = P.high.length; } } catch { /* ignore */ } return o; };
-  /** Once a day, when nobody is talking: goes over the sentences he did not understand and over a fixed exam, and keeps what he can answer now. */
-  async function study(force) {
-    const day = today(), k = `d:${day}`, d = mind.map[k] || {}; if (!force && (d.exam || !allowed() || gvOpen || document.hidden)) return null;
-    await ensureData(); if (!ffLoaded()) return null; await talkReady(); if (!FF.smartQ) await FF.lazy.inject('smartQ'); if (!mind.at) await mindLoad();
-    const P = stockPlan(''), who = allAgentRows().filter((r) => r.cur > 0).sort((a, b) => b.cur - a.cur)[0], tl = allAgentRows().find((r) => r.tl && !r.direct), set = {}, del = [];
-    const T = FF.jarvisTalk.create({ ...talkHost(), learn: () => {}, think: null, remind: async () => true, request: async () => ({ ok: true }) }); let ok = 0, bad = [], learned = 0;
-    const EXAM = ['total stock', 'gv total stock', 'ff total stock', 'total issuance', 'gv total', 'ff total', 'kal kitne tag hue', 'pichle 7 din ka total', 'run rate', 'month end andaza', 'pichle mahine se aage ya peeche', 'kisko stock bhejna hai', 'high priority kaun hai', 'zero stock wale agent', 'dead stock', 'inactive agents', 'degrowth agents', 'high growth agents', 'top agents', 'top tl', 'briefing do', 'alerts', 'office ka stock', 'is page par kya hai', ...(who ? ['ka stock', 'ka issuance', 'kaisa kaam kar raha hai', 'ko stock bhejna chahiye kya', 'ka replacement', 'ka whatsapp message bana do', 'ki rank', 'kab se band hai'].map((x) => `${who.name} ${x}`) : []), ...(tl ? [`${tl.tl} ki team ka stock`] : [])];
-    void P; const hush = asking; asking = true;
-    try {
-      for (const q of EXAM) { try { const a = await T.dry(q); T.state.want = T.state.offer = null; if (a && a.k !== 'lost') ok++; else bad.push(q); } catch { bad.push(q); } await wait(30); }
-      for (const [mk, v] of Object.entries(mind.map).filter(([x]) => x.startsWith('m:')).slice(-25)) {
-        if (gvOpen) break; T.state.want = T.state.offer = null; T.state.who = null; let a = null; try { a = await T.dry(v.q); } catch { a = null; }
-        if (a && a.k !== 'lost') { del.push(mk); learned++; continue; }   // a newer version understands it already
-        let o = null; try { o = await brainAsk({ text: v.q, who: '', facts: '', talk: [] }); } catch { o = null; } if (!o || o.kind !== 'ask') continue;
-        try { a = await T.dry(o.q); } catch { a = null; } if (a && a.k !== 'lost') { set[`s:${mk.slice(2)}`] = { q: o.q, by: 'study', n: 0 }; del.push(mk); learned++; }
-      }
-    } finally { asking = hush; }
-    set[k] = { ...d, exam: `${ok}/${EXAM.length}`, bad: bad.slice(0, 5), learned: num0(d.learned) + learned }; mindSave(set, del); return set[k];
-  }
-  const num0 = (v) => Number(v) || 0;
-  setTimeout(() => { setInterval(() => { if (cfg.on || cfg.wake === true || cfg.wakeV3) study().catch(() => {}); }, 20 * 60e3); }, 3 * 60e3);
-  async function talkReady() {
-    if (talk) return talk;
-    try { if (FF.store && FF.store.need) await Promise.race([FF.store.need('agentClass'), wait(4000)]); } catch { /* the figures come later */ }
-    if (!FF.jarvisExamples) await FF.lazy.inject('jarvisExamples').catch(() => {});
-    if (!FF.jarvisTalk) await FF.lazy.inject('jarvisTalk');
-    talk = FF.jarvisTalk.create(talkHost());
-    return talk;
-  }
-  const plainOf = (q) => ` ${deva(q).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
-  function talkHost() {
-    return { nm, now: Date.now, find: (t) => { const e = findEntity(plainOf(t)); return e && e.agents ? { ...e, agents: e.agents.map(dress) } : e; }, team: teamOf,
-      row: (name, ch) => { const L = allAgentRows().filter((x) => NK(x.name) === NK(name)), r = (ch && L.find((x) => x.ch === ch)) || onePerson(L); return r ? dress(r) : teamOf(name); },
-      status: (r) => FF.robotStock.status(r, stockOpt()), mix: mixOf, gap: gapOf, site: () => ({ mix: mixMap().site }), rows: allAgentRows, strange: (raw) => raw.trim().split(' ').filter((w) => w.length >= 3 && !Q_STOP.has(w) && !/\d/.test(w)), sure: (raw, e) => { const W = raw.trim().split(' ').filter((w) => w.length >= 3 && !Q_STOP.has(w)).map(nkey); return (e.tl ? [e.tl] : e.agents || []).some((r) => String(r.name).toLowerCase().split(/[^a-z]+/).some((y) => y.length >= 3 && W.includes(nkey(y)))) || / \d{4,} /.test(raw); }, byClass: () => { const o = {}, cur = U.reportYm ? U.reportYm() : ''; try { (FF.store.get('daily') || []).forEach((r) => { if (r.ym === cur && r.cls) { const c = String(r.cls).toUpperCase().replace(/\s+/g, ''); o[c] = (o[c] || 0) + (Number(r.n) || 0); } }); } catch { /* not loaded */ } return o; }, isName: (w, r) => { const n = nkey(w), k = skel(w); return `${r.name} ${r.tl || ''}`.toLowerCase().split(/[^a-z0-9]+/).some((y) => y.length > 1 && (nkey(y) === n || (k.length >= 3 && skel(y) === k))); }, office: officeNow, watch: watchList, ask: (q) => answerItem(q),
-      mobile: (r) => { try { return (FF.agentMobiles && FF.agentMobiles.of && FF.agentMobiles.of({ id: r.id, name: r.name })) || ''; } catch { return ''; } },
-      mind: () => mind.map, learn: mindSave, think: brainAsk, similar: (t) => similar(plainOf(t)), page: pageNow, yesterday: yesterdayNow, waiting: waitingNow, facts: factsNow, address: addressOf, request: requestMake,
-      remind: async (at, text) => { const o = await FF.auth.api('/api/robot/remind', 'POST', { at, text }); return !!(o && o.ok); } };
-  }
-  const pageOpen = (a) => { // → true when the page needs the whole screen (phone)
-    if (a.page === 'profile') { try { FF.masterSearch.openSearchPage(a.r.name); } catch { /* ignore */ } } else location.hash = `#/${a.page}`;
-    return window.innerWidth < 760;
-  };
-  /** While he speaks the mic stays open. His own words (from the speaker) are recognised by their text and ignored; anything else stops him. → what was said, or '' */
-  function gvBarge(own, gen) {
-    const SR = SRC(); if (!SR || cfg.barge === false || cfg.talkMute || !matchMedia('(pointer:fine)').matches) return { stop: async () => '' };
-    const toks = (t) => plainOf(t).trim().split(' ').filter(Boolean).map((w) => skel(w)), mineSet = new Set(toks(toSpeech(own).replace(/[⟪⟫]/g, ' '))), raw = new Set(plainOf(own).trim().split(' ')), CUT = /(^|\s)(ruko|ruk|suno|bas|chup|jarvis|ek minute|ek min|stop|wait|nahi|listen)(\s|$)/;
-    let r = null, over = false, cut = false, text = '', done; const said = new Promise((ok) => { done = ok; }); let tail = 0;
-    const strange = (t) => plainOf(t).trim().split(' ').filter((w) => w.length > 1 && !raw.has(w) && !mineSet.has(skel(w)) && ![...mineSet].some((x) => x.length > 3 && skel(w).length > 2 && (x.startsWith(skel(w)) || skel(w).startsWith(x))));
-    const finish = () => { clearTimeout(tail); over = true; try { if (r) { r.onresult = r.onend = r.onerror = null; r.abort(); } } catch { /* ended */ } done(text); };
-    const open = () => {
-      if (over || gen !== gvGen) return; r = new SR(); r.lang = wakeLang; r.continuous = true; r.interimResults = true;
-      r.onresult = (e) => {
-        if (over) return; const x = e.results[e.results.length - 1], t = x[0].transcript || '', S1 = strange(t), n = plainOf(t).trim().split(' ').length;
-        if (!cut && !(S1.length >= 2 && S1.length / n > 0.5) && !(CUT.test(plainOf(t)) && !CUT.test(plainOf(own)) && S1.length)) return;
-        if (!cut) { cut = true; stopSpeech(); gvSet('listen'); }
-        text = S1.length / n > 0.8 ? t.trim() : plainOf(t).trim().split(' ').slice(Math.max(0, plainOf(t).trim().split(' ').indexOf(S1[0]))).join(' ');   // his words in front are dropped
-        clearTimeout(tail); tail = setTimeout(finish, x.isFinal ? 350 : 1600);
-      };
-      r.onend = () => { if (!over && !cut) setTimeout(open, 150); else if (cut && !over) finish(); }; r.onerror = (e) => { if (/not-allowed|service|audio-capture/.test((e && e.error) || '')) over = true; };
-      try { r.start(); } catch { over = true; }
-    };
-    open(); return { get cut() { return cut; }, stop: () => { if (cut) return said; finish(); return Promise.resolve(''); } };
-  }
-  /** Speaks and shows one turn. */
-  async function gvTurn(x, gen, bubble) {
-    if (!x || gen !== gvGen) return;
-    const it = x.item, th = bubble || gvMsg('bot', ''); let close = !!x.end;
-    if (th) th.innerHTML = '';
-    if (x.act) { if (x.act.kind === 'open') close = pageOpen(x.act) || close; }
-    const shown = it ? [it.view === 'html' && it.text ? it.text : [it.title, it.big && !it.rows ? it.big : '', it.head].filter(Boolean).join(' — '), x.en].filter(Boolean).join('\n') : x.en;
-    gvSet('speak');
-    const sp = x.hi && !cfg.talkMute ? say(x.hi, { force: true }) : Promise.resolve(false);
-    const ear = x.hi && !cfg.talkMute && !close ? gvBarge(x.hi, gen) : null;
-    if (th) { th.style.whiteSpace = 'pre-line'; await gvType(th, shown, gen); }
-    if (gen !== gvGen) { if (ear) ear.stop(); return; }
-    const html = it ? gvCard(it) : gvCard({ rows: x.rows, foot: '' }) + (x.tel ? `<a class="gv-foot" style="color:#7dd3fc" href="tel:${esc(x.tel)}">📞 Call ${esc(x.tel)}</a>` : '') + (x.msg ? `<div class="gv-wa"><code>${esc(x.msg.text)}</code></div><div class="gv-sug2"><a class="gv-t" target="_blank" rel="noopener" href="https://wa.me/${x.msg.tel ? `91${esc(x.msg.tel.replace(/\D/g, '').slice(-10))}` : ''}?text=${encodeURIComponent(x.msg.text)}">Open WhatsApp</a> <button type="button" class="gv-t" data-gvcopy>Copy</button></div>` : '');
-    if (html && th) { const c = document.createElement('div'); c.className = 'gv-card'; c.innerHTML = html; th.appendChild(c); gvScroll(); }
-    if (gvEl) gvEl.querySelectorAll('.gv-sug').forEach((n) => n.remove());
-    if (th && (x.chips || []).length && !close) { const c = document.createElement('div'); c.className = 'gv-sug'; c.innerHTML = x.chips.slice(0, 6).map((y) => `<button type="button" data-gvq="${esc(y.q)}">${esc(y.t)}</button>`).join(''); th.appendChild(c); gvScroll(); }
-    await sp; const b = ear ? await ear.stop() : ''; if (b && gen === gvGen) return b; await wait(ear ? 350 : 200);
-    if ((close || (it && it.closeVoice && window.innerWidth < 760)) && gen === gvGen) { await wait(700); if (gen === gvGen) gvClose('quiet'); }
-  }
-  async function gvAnswer(q, gen) {
-    gvSet('think');
-    const th = gvMsg('bot', '<span class="gv-dots"><i></i><i></i><i></i></span>');
-    // a person says "one second" when it takes longer
-    let slow = null; const tm = setTimeout(() => { if (gen === gvGen && !cfg.talkMute) slow = say(['एक सेकंड बॉस, देखती हूँ।', 'हम्म, अभी देख कर बताती हूँ।'][Date.now() % 2], { force: true }); }, 1600);
-    let x; try { await ensureData(); if (!mind.at) await mindLoad(); const T = await talkReady(); if (!FF.smartQ) await FF.lazy.inject('smartQ'); x = await T.hear(deva(String(q))); } catch (e) { console.warn('jarvis:', e && e.message); x = { hi: 'माफ़ कीजिए बॉस, अभी जवाब नहीं मिल पाया। एक बार फिर से पूछिए।', en: 'Sorry, no answer right now. Please ask again.' }; }
-    clearTimeout(tm); if (slow) await slow;
-    if (gen !== gvGen) return;
-    return gvTurn(x, gen, th);
-  }
-  async function gvLoop(gen, first) {
-    let cutIn = first || '';
-    while (gen === gvGen && gvOpen) {
-      if (cutIn) { const t = cutIn; gvMsg('me', mine(t)); cutIn = await gvAnswer(t, gen) || ''; continue; }
-      gvSet('listen');
-      let live = null;
-      const res = await gvListen((t) => { if (!live) live = gvMsg('me', '', 'live'); if (live) { live.innerHTML = mine(t); gvScroll(); } }, 9000);
-      if (gen !== gvGen) return;
-      if (res.err === 'not-allowed' || res.err === 'service-not-allowed') { if (live) live.remove(); gvMsg('bot', '🎙 Mic permission is off. Allow the microphone in the browser or phone settings, or type below.'); gvSet('idle'); return; }
-      if (res.err === 'nosr') { if (live) live.remove(); gvMsg('bot', 'This browser cannot hear by voice. Type below, I will still answer by voice.'); gvSet('idle'); return; }
-      const heard = (res.text || '').trim();
-      if (!heard) {
-        if (live) live.remove();
-        if (res.err) { gvMsg('bot', 'The voice service is not reachable. Type below or press the mic again.'); gvSet('idle'); return; }
-        const x = talk ? await talk.quiet() : null; if (gen !== gvGen) return;
-        if (!x) { await gvTurn({ hi: 'ठीक है बॉस, मैं यहीं हूँ। ज़रूरत हो तो बुला लीजिएगा।', en: cfg.wake === true ? 'I am here. Say "Hey JARVIS" whenever you need me. 👋' : 'I am here. Press JARVIS whenever you need me. 👋', end: true }, gen); return; }
-        cutIn = await gvTurn(x, gen) || ''; continue;
-      }
-      if (live) { live.classList.remove('live'); live.innerHTML = mine(heard); }
-      cutIn = await gvAnswer(heard, gen) || '';
-    }
-  }
-  /** What he has learned: names, sentences, open questions. Everything can be taught or deleted here. */
-  async function learnPanel() {
-    if (!gvEl) return; const old = gvEl.querySelector('.gv-learn'); if (old) { old.remove(); return; }
-    const box = document.createElement('div'); box.className = 'gv-learn'; gvEl.appendChild(box); box.innerHTML = '<p>Loading…</p>'; stopSpeech(); await mindLoad();
-    const BY = { taught: 'you taught it', heard: 'from a talk', rephrase: 'from a talk', brain: 'by the AI', study: 'studied by himself' }, B = mind.brain || {};
-    const st = B.state === 'ready' ? 'The AI brain is ready (free, on the Mac).' : B.state === 'downloading' ? `The AI brain is being set up on the Mac: ${B.percent || 0}%.` : B.state === 'no-room' ? `The AI brain cannot be set up: ${B.error || 'not enough room on the Mac'}.` : B.state === 'mac-off' ? 'The Mac is off, so JARVIS uses only his fixed rules now.' : 'The AI brain is not running now. JARVIS uses his fixed rules.';
-    const draw = () => {
-      const M = mind.map, L = (p) => Object.entries(M).filter(([k]) => k.startsWith(p)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)), n = L('n:'), sL = L('s:'), m = L('m:'), d = L('d:')[0], c = (t) => `<code>${esc(t)}</code>`, x = (k) => `<button type="button" class="gv-t" data-lx="${esc(k)}" title="Delete">✕</button>`;
-      box.innerHTML = `<p>${esc(st)}</p>${d && d[1].exam ? `<p>Daily self-check: ${esc(d[1].exam)} answered${d[1].learned ? `, ${fmt(d[1].learned)} learned` : ''}.</p>` : ''}
-        <h4>Not understood yet (${m.length})</h4>${m.length ? m.slice(0, 40).map(([k, v]) => `<div class="gv-lr"><span>${c(v.q)}</span></div><form class="gv-lr" data-lt="${esc(k)}"><input name="q" placeholder="What did you mean? For example: total stock"><button class="gv-t">Teach</button>${x(k)}</form>`).join('') : '<p>Nothing open.</p>'}
-        <h4>Names (${n.length})</h4>${n.slice(0, 100).map(([k, v]) => `<div class="gv-lr"><span>${c(k.slice(2))} = ${c(v.name)} <small>${esc(BY[v.by] || '')}</small></span>${x(k)}</div>`).join('') || '<p>Say for example: Raju matlab Rajendra Kumawat.</p>'}
-        <h4>Sentences (${sL.length})</h4>${sL.slice(0, 150).map(([k, v]) => `<div class="gv-lr"><span>${c(k.slice(2))} = ${c(v.q)} <small>${esc(BY[v.by] || '')}</small></span>${x(k)}</div>`).join('') || '<p>Nothing learned yet.</p>'}`;
-    }; draw();
-    box.addEventListener('click', (e) => { const b = e.target.closest('[data-lx]'); if (b) { mindSave({}, [b.dataset.lx]); draw(); } });
-    box.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, q = f.q.value.trim(), k = f.dataset.lt; if (!q) return; mindSave({ [`s:${k.slice(2)}`]: { q, by: 'taught', n: 0 } }, [k]); draw(); });
-  }
-  /** The JARVIS button in the top bar (index.html) shows what he does. */
-  function topBtn() {
-    const f = document.getElementById('gems-fab'); if (f) f.remove();
-    const b = document.getElementById('jarvis-btn'); if (!b) return;
-    b.dataset.s = gvOpen ? 'on' : cfg.wake === true && wakeR ? 'wake' : ''; b.setAttribute('aria-pressed', gvOpen ? 'true' : 'false');
-    b.title = cfg.wake === true && SRC() ? 'Talk to JARVIS. Click, or say "Hey JARVIS"' : 'Talk to JARVIS';
-  }
-  async function wakeFlow(rest, byButton) {
-    if (gvOpen) { if (byButton) gvClose(); return; }
-    wakeBusy = true; convo = true; gvOpen = true; wakeStop();
-    const gen = ++gvGen;
-    try {
-      // whatever the robot was doing stops: you come first
-      stopSpeech(); try { if (skip) skip('ask'); } catch { /* ignore */ } try { abortFun(); } catch { /* ignore */ }
-      if (byButton && !cfg.wakeV3) { cfg.wakeV3 = 1; if (SRC()) cfg.wake = true; save(); }   // the button was used once → "Hey JARVIS" works too (switch in the window)
-      if (!document.getElementById('gems-voice-css')) { const st = document.createElement('style'); st.id = 'gems-voice-css'; st.textContent = GV_CSS; document.head.appendChild(st); }
-      gvEl = document.createElement('div'); gvEl.id = 'gems-voice'; gvEl.dataset.s = 'idle'; gvEl.setAttribute('role', 'dialog'); gvEl.setAttribute('aria-label', 'JARVIS');
-      gvEl.innerHTML = `<div class="gv-h"><span class="gv-orb" title="Click to interrupt"></span><b>JARVIS<small class="gv-st">Ready</small></b>${SRC() ? '<button type="button" class="gv-t" data-gvt="wake" title="Listen for Hey JARVIS while the site is open (the mic stays on)">👂<span class="tx"> Hey JARVIS</span></button>' : ''}<button type="button" class="gv-t" data-gvlearn title="What JARVIS has learned">📒</button><button type="button" class="gv-t" data-gvt="mute" title="Voice on or off">🔊</button><button type="button" class="gv-x" aria-label="Close">✕</button></div>
-        <div class="gv-wave-wrap" aria-hidden="true"><div class="gv-wave">${Array.from({ length: 12 }, (_, i) => `<i class="wv-${i + 1}"></i>`).join('')}</div></div>
-        <div class="gv-log" aria-live="polite"></div>
-        <form class="gv-f"><input type="text" name="q" placeholder="Speak, or type here…" autocomplete="off"><button type="button" class="gv-mic" aria-label="Speak">🎙</button></form>`;
-      document.body.appendChild(gvEl); topBtn();
-      const tg = () => { gvEl.querySelectorAll('[data-gvt]').forEach((b) => { const w = b.dataset.gvt === 'wake', on = w ? cfg.wake === true : !cfg.talkMute; b.setAttribute('aria-pressed', on); if (!w) b.textContent = on ? '🔊' : '🔇'; }); }; tg();
-      const cut = () => { stopSpeech(); try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } gvGen += 1; return gvGen; };
-      const ask = async (q, shown) => { const g = cut(); gvMsg('me', mine(shown || q)); const c = await gvAnswer(q, g); if (g === gvGen && gvOpen) gvLoop(g, c); };
-      gvEl.querySelector('.gv-x').addEventListener('click', () => gvClose());
-      gvEl.addEventListener('click', (ev) => {
-        const b = ev.target.closest && ev.target.closest('[data-gvq],[data-gvt],[data-gvlearn],[data-gvcopy]'); if (!b) return;
-        if (b.dataset.gvlearn != null) { learnPanel(); return; }
-        if (b.dataset.gvcopy != null) { const c = b.closest('.gv-card').querySelector('.gv-wa code'); try { navigator.clipboard.writeText(c.textContent); b.textContent = 'Copied'; } catch { /* not allowed */ } return; }
-        if (b.dataset.gvq) { ask(b.dataset.gvq, b.textContent); return; }
-        if (b.dataset.gvt === 'wake') { cfg.wake = cfg.wake !== true; wakeDenied = false; wakeNoted = false; } else { cfg.talkMute = !cfg.talkMute; if (cfg.talkMute) stopSpeech(); }
-        save(); tg(); topBtn();
-      });
-      gvEl.querySelector('.gv-f').addEventListener('submit', (ev) => { ev.preventDefault(); const inp = ev.target.q, q = inp.value.trim(); if (!q) return; inp.value = ''; ask(q); });
-      const listenNow = () => { if (gvEl.dataset.s === 'listen') return; gvLoop(cut()); };   // speaking? stop and listen, as when somebody cuts in
-      gvEl.querySelector('.gv-mic').addEventListener('click', listenNow); gvEl.querySelector('.gv-orb').addEventListener('click', listenNow);
-      FF.auth.api('/api/jarvis/think', 'POST', { wake: true }).catch(() => {}); const fresh = Promise.race([Promise.allSettled([talkFresh(), mind.at && Date.now() - mind.at < 60e3 ? null : mindLoad(), ensureData()]), wait(6000)]);
-      let c0 = ''; const q0 = String(rest || '').replace(/^[\s,.!?।]+/, '').trim();
-      if (q0.split(/\s+/).filter(Boolean).length >= 2) { gvMsg('me', mine(q0)); c0 = await gvAnswer(q0, gen); }
-      else { gvSet('think'); await fresh; const T = await talkReady(); if (gen === gvGen) c0 = await gvTurn(T.greet(), gen); }
-      if (gen === gvGen && gvOpen) gvLoop(gen, c0);
-    } catch (e) { console.warn('jarvis:', e && e.message); gvClose(); }
-  }
-  function wakeTick() {
-    const SR = SRC();
-    const want = SR && cfg.wake === true && allowed() && !wakeDenied && !document.hidden && !pipWin;
-    if (!want || wakeBusy || gvOpen) { if (wakeR) wakeStop(); return; }
-    if (wakeR) return;
-    try { if (FF.assistant && FF.assistant.stopWake) FF.assistant.stopWake(); } catch { /* ignore */ } // old assistant wala wake band — warna dono ek dusre ka mic kaat dete hain
-    const r = new SR(); r.lang = wakeLang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-    let fired = false;
-    r.onresult = (e) => {
-      if (fired) return;
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const tx = (e.results[i][0] && e.results[i][0].transcript) || '';
-        const m = WAKE_RE.exec(tx);
-        if (m && /(hey|hay|hi|hii|hello|helo|ok|okay|ey|हे|है|हैं|हेय|ए|एय|ये|अबे|सुनो|हाय|हाई|हेलो|हैलो|ओके|अरे|^\s*(jarvis|jarvish|जार्विस|जारविस|जर्विस|gems?|jems?|जेम्स?|जैम्स?|जेंस))/i.test(tx.slice(0, m.index + m[0].length))) {
-          if (!e.results[i].isFinal && tx.slice(m.index + m[0].length).trim().length < 1) { fired = true; wakeFlow(''); return; }
-          if (e.results[i].isFinal) { fired = true; wakeFlow(tx.slice(m.index + m[0].length)); return; }
-        }
-      }
-    };
-    r.onerror = (e) => {
-      const er = e && e.error; wakeLastErr = er || '';
-      if (er === 'not-allowed' || er === 'service-not-allowed') { wakeDenied = true; if (!wakeNoted) { wakeNoted = true; note('🎙 "Hey JARVIS" ke liye mic ki permission do (address bar ka 🔒 / app Settings → Microphone), phir robot menu → 🎙 dabao'); } }
-      else if (er === 'network' && !wakeNoted) { wakeNoted = true; note('🎙 Internet / Google voice service is needed to understand speech — check your connection'); }
-      else if (er === 'audio-capture' && !wakeNoted) { wakeNoted = true; note('🎙 Another app is using the mic — close it'); }
-      else if (er === 'language-not-supported') { wakeLang = 'en-IN'; }
-    };
-    r.onend = () => { if (wakeR === r) wakeR = null; };
-    wakeR = r;
-    try { r.start(); } catch { wakeR = null; }
-  }
-  setInterval(wakeTick, 1500);
-  setInterval(() => { try { topBtn(); } catch { /* ignore */ } }, 3000);
-  // 📱 phone / app me mic ki permission aur pehla start user ke touch se hi milta hai → pehle touch par wake sunna shuru
-  let wakeRetry = 0, noSrNoted = false;
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
-    try {
-      if (!allowed() || (!cfg.on && cfg.wake !== true)) return;
-      if (!SRC()) { if (!noSrNoted) { noSrNoted = true; note('🎙 Listening for "Hey JARVIS" is not supported in this app / browser. Press JARVIS at the top and type, or use the keyboard mic.'); } return; }
-      if (cfg.wake !== true) return;
-      if (wakeDenied && wakeRetry < 3) { wakeRetry += 1; wakeDenied = false; wakeNoted = false; } // permission ab touch ke saath dobara maango
-      if (!wakeR && !wakeDenied) wakeTick();
-    } catch { /* ignore */ }
-  }, { passive: true }));
+  let lastSpoken = null;
   async function showReminders() {
     let L = [];
     try { L = ((await FF.auth.api('/api/robot/remind')) || {}).items || []; } catch { /* ignore */ }
@@ -3073,7 +2613,7 @@
     const h = el.querySelector('.mc-hat'); if (h) h.textContent = f && !xmas ? f.hat : '';
     dressSanta(xmas); xmasSky();
   }
-  // ---------------------------------------------------------------- 🎅 v3.125.1007: Santa JARVIS (20–26 Dec)
+  // ---------------------------------------------------------------- 🎅 v3.125.1007: Santa Robot (20–26 Dec)
   //  The suit is drawn over the same robot parts, so the hands, eyes and mouth keep working. Off on 27 Dec by itself.
   const SX = {
     DEFS: '<defs><linearGradient id="mcx-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0403c"/><stop offset=".55" stop-color="#d41f24"/><stop offset="1" stop-color="#9c1016"/></linearGradient><linearGradient id="mcx-fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe4ee"/></linearGradient><linearGradient id="mcx-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d99411"/></linearGradient><linearGradient id="mcx-sack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9854d"/><stop offset="1" stop-color="#7a4f24"/></linearGradient></defs>',
@@ -3150,7 +2690,7 @@
   window.addEventListener('hashchange', xmasSky);
   const festGreet = () => {
     const f = festival(); if (!f || cfg.festDay === istToday() || load().festDay === istToday()) return null;
-    return { onShow: () => { cfg.festDay = istToday(); save(); }, key: `fest:${istToday()}`, fun: true, cls: f.id === 'xmas' ? 'greet' : 'mc-disco', fx: 'clap', mood: 'excited', icon: f.hat, title: f.title, head: f.id === 'xmas' ? 'Santa JARVIS is here with today\'s FASTag updates' : `Poori ApnaPayment team ko ${f.title.replace(/^Happy |!$/g, '')} ki shubhkamnayein ${f.hat}`, view: 'text', stay: 7000, say: f.say };
+    return { onShow: () => { cfg.festDay = istToday(); save(); }, key: `fest:${istToday()}`, fun: true, cls: f.id === 'xmas' ? 'greet' : 'mc-disco', fx: 'clap', mood: 'excited', icon: f.hat, title: f.title, head: f.id === 'xmas' ? 'Santa Robot is here with today\'s FASTag updates' : `Poori ApnaPayment team ko ${f.title.replace(/^Happy |!$/g, '')} ki shubhkamnayein ${f.hat}`, view: 'text', stay: 7000, say: f.say };
   };
   BUILDERS.push(festGreet);
 
@@ -3424,7 +2964,7 @@
     timerWin = tw();
     timer = timerWin.setTimeout(tick, ms == null ? gapMs() : ms);
   }
-  // 🧩 Chrome extension "JARVIS Robot" laga ho → remaining saare tabs par sirf robot (bina window); ye tab dimaag
+  // 🧩 Chrome extension "Robot Robot" laga ho → remaining saare tabs par sirf robot (bina window); ye tab dimaag
   const extOn = () => document.documentElement.dataset.ffRobotExt === '1';
   function extEnd(it) { if (!extOn() || !it) return; try { window.postMessage({ source: 'ff-robot-page', msg: { type: 'end', key: it.key } }, location.origin); } catch { /* ignore */ } }
   function toExt(it, stageOnly) {
@@ -3451,7 +2991,7 @@
     const m = e.data.msg;
     if (m.type === 'open') { runQ(m.q || ''); return; }
     if (m.type === 'resume' && m.item) {
-      if (convo) return; // baat-cheet me old board wapas nahi // 🎬 dusre tab se dashboard par wapas: wahi jagah, wahi board
+      // 🎬 dusre tab se dashboard par wapas: wahi jagah, wahi board
       (async () => {
         if (!cfg.on || !allowed()) return;
         if (busy && current && current.key === m.item.key) { snapBoard(); return; } // yahi chal rahi thi — bas sahi jagah / poora board
@@ -3474,7 +3014,7 @@
       return;
     }
     if (m.type === 'pull') {
-      if (!cfg.on || !allowed() || cfg.snoozeDay === today() || pipWin || convo) return;
+      if (!cfg.on || !allowed() || cfg.snoozeDay === today() || pipWin) return;
       extTurn += 1;
       const it = nextItem(false) || (cfg.fun !== false && extTurn % 2 ? joke() : null);
       if (!it) return;
@@ -3486,7 +3026,6 @@
   });
   let lastNote = 0;
   async function notifyHidden() {
-    if (convo) return;
     try {
       if (cfg.push !== false) { // server push (app + web dono) — local notification ki zarurat nahi
         if (Date.now() - lastNote < Math.max(30e3, gapMs())) return;
@@ -3532,7 +3071,7 @@
   let funTurn = 0, lastUpd = 0;
   async function tick(force) {
     applyOn();
-    if (busy || asking || convo || mode === 'hist') return schedule(prio.some((x) => x.fast) ? 700 : 4e3);
+    if (busy || asking || mode === 'hist') return schedule(prio.some((x) => x.fast) ? 700 : 4e3);
     // 🔔 site ka tab peeche (dusra tab / WhatsApp) aur pop-out nahi → system notification se update
     if (!force && document.hidden && !pipWin && extOn()) return schedule(30e3); // extension har 30 sec "pull" karta hai
     if (!force && document.hidden && !pipWin && cfg.on && allowed() && updatesOn() && cfg.notify !== false && cfg.snoozeDay !== today()) { await notifyHidden(); return schedule(60e3); }
@@ -3571,7 +3110,7 @@
     if (o && ('everySec' in o || 'on' in o)) schedule(1500);
     return getCfg();
   }
-  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, wake: cfg.wake === true, alerts: cfg.alerts !== false, keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
+  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, alerts: cfg.alerts !== false, keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
   function clearHistory() { histSave([]); dot(false); }
 
   // ================================================================ 🎉 v3.125.220 — badi khushi (poori screen confetti)
@@ -3702,7 +3241,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { talk: () => wakeFlow('', true), _talk: async (q) => { await ensureData(); return (await talkReady()).hear(deva(q)); }, _study: () => study(true), _fresh: async (x) => { await talkReady(); lastEnt = null; return FF.jarvisTalk.create({ ...talkHost(), learn: () => {}, mind: () => ({}), think: null, remind: async () => true, request: async () => ({ ok: true, no: "0000" }), ...(x || {}) }); }, _mind: mind, _similar: (t) => similar(plainOf(t)), _deva: deva, _watch: watchList, speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
@@ -3714,11 +3253,11 @@
       const u = FF.auth && FF.auth.user ? String(FF.auth.user.name || FF.auth.user.username || '').split(/\s+/)[0] : '';
       if (cfg.greetDay !== today() && !(festival() && cfg.festDay !== istToday())) { // festival greeting comes instead of Namaste, not both
         cfg.greetDay = today(); save();
-        setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main JARVIS hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
+        setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main Robot hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
       }
       const fg = festGreet(); if (fg) setTimeout(() => { if (!busy && !blocked()) show(fg); }, 2500); // first thing on the first visit of the day
       schedule(9e3);
-      // 🧠 v3.125.221 — JARVIS AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
+      // 🧠 v3.125.221 — Robot AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
       setTimeout(async () => { try { if (!FF.smartQ && FF.lazy) await FF.lazy.inject('smartQ'); if (!FF.ops && FF.lazy) await FF.lazy.inject('opsBrain'); } catch { /* optional */ } }, 6e3);
       setTimeout(checkVersions, 12e3);
       setInterval(checkVersions, 10 * 60e3);
@@ -3727,7 +3266,7 @@
       const autoBrief = async (tryN) => {
         try {
           if (cfg.brief === false || !updatesOn() || !cfg.on || !allowed() || cfg.briefDay === today() || cfg.snoozeDay === today() || new Date().getHours() < 7) return;
-          if (document.hidden || busy || convo || asking) { if (tryN < 8) setTimeout(() => autoBrief(tryN + 1), 20e3); return; }
+          if (document.hidden || busy || asking) { if (tryN < 8) setTimeout(() => autoBrief(tryN + 1), 20e3); return; }
           await ensureData();
           const it = intentItem('briefing do'); if (!it || !it.big) { if (tryN < 8) setTimeout(() => autoBrief(tryN + 1), 30e3); return; }
           cfg.briefDay = today(); save();

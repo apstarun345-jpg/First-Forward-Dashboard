@@ -51,7 +51,6 @@ test('🛸 Visual Effect 4: Smart Command Wheel / Quick-HUD Orbit Menu around Ge
 
   // Mascot DOM has orbit HUD container & buttons
   assert.match(mascotJs, /class="mc-orbit-hud"/, 'Mascot HTML has mc-orbit-hud element');
-  assert.match(mascotJs, /data-hud="ask"/, 'HUD contains Ask AI button');
   assert.match(mascotJs, /data-hud="stock"/, 'HUD contains Stock button');
   assert.match(mascotJs, /data-hud="analytics"/, 'HUD contains Analytics button');
   assert.match(mascotJs, /data-hud="mapping"/, 'HUD contains Mapping button');
