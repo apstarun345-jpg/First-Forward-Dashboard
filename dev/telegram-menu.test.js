@@ -42,3 +42,11 @@ test('the picture is a whole PNG and the text table has equal columns', () => {
   const L = textTable(p).split('\n'); assert.equal(L[0].indexOf('|'), L[2].indexOf('|')); assert.equal(grouped(1234567.5), '12,34,567.50');
 });
 test('server-only files are not served', () => { const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8').match(/BLOCKED_FILES = new Set\(\[[^\]]*/)[0]; for (const f of ['telegram-menu.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin']) assert.ok(s.includes(`'${f}'`), f); });
+
+test('a channel, a class, a time and a grouping typed in one line go straight to the answer', async () => {
+  const { menu } = make(); const t = async (q) => (await menu.words(q, 'c')) || { text: 'null' };
+  for (const q of ['aaj ki gv issuance', 'gv', 'aaj gv kitna laga', 'GV ka issuance aaj', 'जीवी का aaj इश्यू']) { const r = await t(q); assert.match(r.text, /Issuance · Aaj/, q); assert.match(r.text, /Total: \*5\*/, q); }
+  let r = await t('gv stock'); assert.match(r.text, /\*2\*/); r = await t('ff stock agent wise'); assert.match(r.pic.sub, /First Forward · agent-wise/);
+  r = await t('is mahine gv class wise'); assert.match(r.pic.sub, /GV Partner · class-wise/); r = await t('is mahine vc12 issuance tl wise'); assert.match(r.text, /Total: \*10\*/); assert.match(r.pic.sub, /TL-wise/);
+  assert.match((await t('gv dispatch priority')).text, /priority/i); assert.match((await t('raju ka stock')).text, /RAJU SAIN/); assert.equal((await t('kaise ho bhai')).text, 'null');
+});
