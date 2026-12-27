@@ -34,7 +34,8 @@ test('one agent: tags, weekdays and hours; First Forward joins the IDs of one na
 
 test('a TL has the whole team, and a new agent is measured from his first tag', () => {
   const d = sample(), tl = patternOf(d, { ch: 'ff', name: 'Umesh', tl: true });
-  assert.equal(tl.agents, 3);
+  assert.equal(tl.agents, 3); assert.equal(tl.months.prev.ym, '2026-11'); assert.equal(tl.months.cur.ym, '2026-12');
+  const n0 = patternOf(d, { ch: 'ff', id: '102', name: 'Night Point' }); assert.equal(n0.months.prev.total, 60); assert.equal(n0.months.cur.total, 52); assert.equal(n0.months.cur.grid.flat().reduce((x, y) => x + y, 0), 52);
   assert.equal(tl.total, patternOf(d, { ch: 'ff', id: '101', name: 'Ravi Kumar' }).total + patternOf(d, { ch: 'ff', id: '102', name: 'x' }).total);
   const n = patternOf(d, { ch: 'ff', id: '104', name: 'New Agent' });
   assert.equal(n.total, 1); assert.equal(n.first, day(88)); assert.equal(n.count.reduce((x, y) => x + y, 0), 2);
@@ -49,5 +50,5 @@ test('the card: day or night, the best three hours also across midnight, too few
   assert.equal(n.kind, 'night'); assert.equal(n.nightPct, 100); assert.ok(n.best.at === 22 || n.best.at === 23);
   assert.equal(f(patternOf(d, { ch: 'ff', id: '104', name: 'New Agent' })).state, 'few'); assert.equal(f(null).state, 'none');
   const q = { ch: 'ff', id: '102', name: 'Night Point' }; FF.workPattern._cache.set('ff|a|102|Night Point', { at: Date.now(), state: 'ok', data: patternOf(d, q), day: -1 });
-  const h = FF.workPattern.html(q); assert.match(h, /Working pattern/); assert.match(h, /Last 90 days, 180 tags/); assert.match(FF.workPattern.badge(q), /Night worker/); assert.doesNotMatch(h, /undefined|NaN/);
+  const h = FF.workPattern.html(q); assert.match(h, /all of November, December to the 26th/); assert.match(h, /<mark title="Average of the last 90 days">Best day: /); assert.match(h, /Last month: <b>30<\/b>/); assert.match(FF.workPattern.badge(q), /Night worker/); assert.doesNotMatch(h, /undefined|NaN/);
 });
