@@ -13,7 +13,9 @@ import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
+import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
+import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
 import { picture as botPicture, textTable as botTextTable } from './bot-picture.js';
@@ -224,7 +226,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -898,7 +900,7 @@ const telegramChat = SITE_COPY ? null : createTelegramChat({
   store: () => { const w = tgStore(); if (!w.tgChat || typeof w.tgChat !== 'object') w.tgChat = { owners: [] }; return w.tgChat; }, save: () => { persist('notify').catch(() => {}); },
   isAdmin: (name) => (db.users || []).some((u) => u && u.username === name && u.role === 'admin'),
   ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m),
-  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
+  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, teamMenu: (t) => botTeamMenu(t), warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
 });
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
@@ -1825,7 +1827,14 @@ function plVisitors(linkId) {
   return [...m.values()].sort((a, b) => b.last - a.last).slice(0, 40);
 }
 
+// v3.125.1049 — a request that the server makes to itself for a connected admin (approve from Telegram): the same route as a click on the site. Only this file can mark a request.
+const INNER_USER = new WeakMap();
+async function innerApi(username, method, path, body) {
+  const req = Readable.from([Buffer.from(JSON.stringify(body || {}))]); Object.assign(req, { method, url: path, headers: { host: 'internal' }, socket: { remoteAddress: 'telegram' } }); INNER_USER.set(req, username);
+  return new Promise((ok, no) => { const res = { status: 0, headersSent: false, writableEnded: false, setHeader() {}, getHeader() {}, on() { return res; }, once() { return res; }, writeHead(s) { res.status = s; res.headersSent = true; return res; }, end(b) { res.writableEnded = true; let j = {}; try { j = JSON.parse(String(b || '{}')); } catch { /* no JSON */ } ok({ status: res.status, body: j }); } }; Promise.resolve(handleApi(req, res, new URL(path, 'http://internal'))).catch(no); });
+}
 function sessionUser(req) {
+  if (INNER_USER.has(req)) { const u = findUser(INNER_USER.get(req)); return u && u.approved ? u : null; }
   const token = parseCookies(req).ff_sid;
   if (!token) return null;
   const s = db.sessions[sha(token)];
@@ -5136,6 +5145,48 @@ function botData() {
       return { rows, errs };
     } }));
 }
+// ⚡ v3.125.1049 — what the new pages of the bot need: targets, unusual vehicles, complaints, the times of the automatic messages, a team leader's own menu
+const botReqItems = (r) => [...(r.matUnits || []).map((u) => `${u.item} ${u.qty || 1}`), ...(r.bioUnits || []).map((u) => `${u.device || 'Biometric device'}`), ...(!(r.matUnits || []).length && r.matQty ? [`Material ${r.matQty}`] : []), ...(!(r.bioUnits || []).length && r.bioQty ? [`Biometric ${r.bioQty}`] : [])];
+function botTargets(ym) {
+  const s = db.settings || {}, val = (t) => Number(t.target) > 0 ? Number(t.target) : Object.values(t.classTargets || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+  return { agents: (Array.isArray(s.targets) ? s.targets : []).filter((t) => t && t.ym === ym && (val(t) > 0 || t.goal === 'active')).map((t) => ({ src: (t.source || String(t.key || '').split('|')[0]) === 'gv' ? 'GV' : 'FF', agent: t.agent || String(t.key || '').split('|')[1] || '', tl: t.tl || '', target: val(t), active: !val(t) })), tls: (Array.isArray(s.tlTargets) ? s.tlTargets : []).filter((t) => t && t.ym === ym && Number(t.target) > 0).map((t) => ({ tl: t.tl, target: Number(t.target) })) };
+}
+const botVrnBox = new Map();
+/** Vehicles whose number is wrong or a chassis number, and replacements. The sheets give only such rows. Kept 30 minutes. */
+async function botVrn(from, to) {
+  const key = `${from}|${to}`, hit = botVrnBox.get(key); if (hit && Date.now() - hit.at < (hit.errs.length ? 60e3 : 30 * 60e3)) return hit;
+  const s = db.settings || {}, e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036'), rows = [], errs = [], next = botDayAdd(to, 1);
+  const put = (src, id, name, tl, tlId, cls, vrn, st, day) => { const k = { wrong: 'w', chassis: 'c' }[vrnLengthStatus(vrn, s)] || '', repl = /repl/i.test(st); if (k || repl) rows.push({ src, id, name: String(name || id || '-').trim(), tl: String(tl || '').trim(), tlId, cls: clsOf(cls), vrn: String(vrn || '').trim(), kind: k, repl, day }); }, v = (x, i) => String((x.c && x.c[i] && x.c[i].v) ?? '');
+  await Promise.all([(async () => { try { const G = ibGvmLetters(), M = (s.gv && s.gv.master) || {}, st = colLetter(M.status, 'N');
+    const r = await gvizPageQuick(ibGvmParams(`select ${G.id}, ${G.name}, ${G.tl}, ${colLetter(M.tlId, 'C')}, ${G.cls}, ${colLetter(M.cch, 'G')}, ${G.vrn}, ${st}, ${G.date} where ${G.date} >= date '${from}' and ${G.date} < date '${next}' and (${G.vrn} matches '.{11,}' or ${st} matches '.*[Rr][Ee][Pp][Ll].*') limit 100000`), 'GV Master'); for (const x of r.rows) put('GV', idCellText(x, 0), v(x, 1), v(x, 2), idCellText(x, 3), idCellText(x, 4) || idCellText(x, 5), v(x, 6), v(x, 7), gvizCellDayKey(x.c && x.c[8])); } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 80)); } })(),
+  (async () => { try { const L = [colLetter(e.agentId, 'J'), colLetter(e.agentName, 'L'), colLetter(e.tlName, 'BA'), colLetter(e.tlId, 'AV'), colLetter(e.cls, 'D'), colLetter(e.vrn, 'B'), colLetter(e.type, 'P'), colLetter(e.date, 'AA')];
+    const r = await gvizPageQuick(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${L.join(', ')} where ${L[7]} >= date '${from}' and ${L[7]} < date '${next}' and ${L[0]} is not null and (${L[5]} matches '.{11,}' or ${L[6]} matches '.*[Rr][Ee][Pp][Ll].*') limit 100000` }), sheet); for (const x of r.rows || []) { const id = idCellText(x, 0); if (idNorm(id) !== master) put('FF', id, v(x, 1), v(x, 2), idCellText(x, 3), idCellText(x, 4), v(x, 5), v(x, 6), gvizCellDayKey(x.c && x.c[7])); } } catch (x) { errs.push('FF: ' + String((x && x.message) || x).slice(0, 80)); } })()]);
+  const cnt = (c) => ['w', 'c'].map((k) => rows.filter((x) => x.src === c && x.kind === k).length).concat(rows.filter((x) => x.src === c && x.repl).length).join('/'); console.log(`✈️ bot vehicles: ${from}..${to} · wrong/chassis/replacement FF ${cnt('FF')} · GV ${cnt('GV')}${errs.length ? ` · ${errs.join(' · ')}` : ''}`); const out = { rows, errs, at: Date.now() }; botVrnBox.set(key, out); while (botVrnBox.size > 2) botVrnBox.delete(botVrnBox.keys().next().value); return out;
+}
+/** Bank complaints of this and last month; null while the first reading is going on. */
+async function botCases() {
+  const from = botMonthStart(dateKeyNow(), 1); await Promise.race([complaintsSvc.ensureRange(from).catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
+  const m = complaintsSvc.meta(); if (!m.okAt) return null; return { rows: complaintsSvc.rows({ from }), from: m.coverFrom && m.coverFrom > from ? m.coverFrom : from };
+}
+const botAuto = () => { const a = ((tgStore().tgChat || {}).auto) || {}; return { ...a, morning: { on: true, time: '09:30', ...(a.morning || {}) }, stock: { on: true, ...(a.stock || {}) } }; };
+const botTeams = new Map();
+function botTeamMenu(t) {   // the same menu on the figures of one team
+  const key = `${t.src}|${t.tl}|${t.tlId}`; let M = botTeams.get(key); if (M) return M; const keep = teamOnly(t), name = String(t.tl).trim().toUpperCase();
+  M = createMenu({ data: scoped(botData(), keep), only: TL_PAGES, name: t.tl, today: dateKeyNow, xlsx: xlsxFile, pdf: pdfFile, link: '', made: () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }), isDirect: (o, src) => dispatchIsDirect(o, src === 'GV' ? 'gv' : 'ff', db.settings || {}), mobile: (id, n) => botMobileOf(id, n),
+    vrn: async (a, b) => { const r = await botVrn(a, b); return { ...r, rows: r.rows.filter(keep) }; }, targets: (ym) => { const T = botTargets(ym), same = (x) => String(x).trim().toUpperCase() === name; return { agents: T.agents.filter((x) => x.src === t.src && same(x.tl)), tls: T.tls.filter((x) => same(x.tl)) }; } });
+  botTeams.set(key, M); if (botTeams.size > 30) botTeams.delete(botTeams.keys().next().value); return M;
+}
+/** Every minute: the morning report at its time, and the stock warning at 10 and 16. Marked and saved before sending, so a restart never sends twice. */
+const botClock = { busy: false, tries: 0 };
+async function botAutoTick(now = new Date(Date.now() + 5.5 * 3600e3)) {
+  const c = tgStore().tgChat; if (!telegramChat || !c || !(c.owners || []).length || botClock.busy) return; const hm = now.toISOString().slice(11, 16), t = dateKeyNow(), A = botAuto(), mins = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3)), at = mins(hm); botClock.busy = true;
+  try {
+    const M = A.morning, S = A.stock; if (M.on && M.last !== t && at >= mins(M.time) && at < Math.max(mins(M.time) + 120, 14 * 60) && botClock.tries < 4) {
+      const y = botDayAdd(t, -1), ff = await botData().issue(y, y, { src: 'FF' }); if (ff.total || at >= mins(M.time) + 60) { botClock.tries++; const L = await botMenuPages().morning(); c.auto = { ...botAuto(), morning: { ...botAuto().morning, last: t } }; await persist('notify'); const n = await telegramChat.tell(L); botClock.tries = 0; console.log(`✈️ morning report sent to ${n}`); }
+    } else if (M.last === t) botClock.tries = 0;
+    const slot = at >= 960 && at < 1080 ? `${t}b` : at >= 600 && at < 780 ? `${t}a` : ''; if (S.on && slot && S.last !== slot) { const st = await botData().stock(), is = await botData().issue(`${t.slice(0, 7)}-01`, t); if (!st.errs.length && !is.errs.length) { const { r, told } = await botMenuPages().stockWarning(S.told || {}); c.auto = { ...botAuto(), stock: { ...botAuto().stock, last: slot, told } }; await persist('notify'); if (r) await telegramChat.tell([r]); console.log(`✈️ stock warning: ${r ? 'sent' : 'nobody new'}`); } }
+  } catch (e) { console.warn('✈️ automatic message:', String((e && e.message) || e).slice(0, 160)); } finally { botClock.busy = false; }
+}
 const botPay = { etag: '', months: new Map() };
 let botMenuBox = null;
 function botMenuPages() {
@@ -5144,7 +5195,11 @@ function botMenuPages() {
   return (botMenuBox ||= createMenu({ data: botData(), today: dateKeyNow, xlsx: xlsxFile, pdf: pdfFile, link: `${tgCfg().base}/#/tagRequest`, made: () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
     isDirect: (o, src) => dispatchIsDirect(o, src === 'GV' ? 'gv' : 'ff', db.settings || {}), mobile: (id, name) => botMobileOf(id, name),
     npci: (items) => Promise.all(items.map((x) => Promise.race([npciEngine().checkCached(npciCleanItem(x)), new Promise((ok) => setTimeout(() => ok({ input: x, retry: true, records: [] }), 25e3))]).catch(() => ({ input: x, retry: true, records: [] })))),
-    requests: () => (workspaceStore().tagRequests || []).filter((r) => (r.status || 'pending') === 'pending').sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).map((r) => ({ name: (r.agent && r.agent.name) || r.byName || '-', id: (r.agent && r.agent.agentId) || '', total: Number(r.total) || 0, rows: (r.rows || []).map((x) => `${x.cls} ${Number(x.approved) || Number(x.requested) || 0}`).join(', '), at: String(r.at || '').slice(0, 10) })),
+    requests: () => (workspaceStore().tagRequests || []).filter((r) => (r.status || 'pending') === 'pending').sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).map((r) => ({ no: String(r.id), name: (r.agent && r.agent.name) || r.byName || '-', id: (r.agent && r.agent.agentId) || '', total: Number(r.total) || 0, rows: (r.rows || []).map((x) => `${x.cls} ${Number(x.approved) || Number(x.requested) || 0}`).join(', ') || botReqItems(r).join(', '), at: String(r.at || '').slice(0, 10) })),
+    request: (id) => { const r = (workspaceStore().tagRequests || []).find((x) => x && String(x.id) === String(id)); if (!r) return null; const a = r.agent || {}, rows = (r.rows || []).map((x) => ({ agent: x.agentName || '', cls: x.cls, n: Number(x.approved) || 0, asked: x.requested === undefined ? Number(x.approved) || 0 : Number(x.requested) || 0, stock: Number(x.stock) || 0, cur: Number(x.cur) || 0 })), items = botReqItems(r); return { id: String(r.id), status: r.status || 'pending', name: a.name || r.byName || '-', agentId: a.agentId || '', src: (a.channel || (r.rows && r.rows[0] && r.rows[0].channel)) === 'gv' ? 'GV' : 'FF', tl: a.tl || (r.rows && r.rows[0] && r.rows[0].tl) || '', mobile: a.mobile || '', address: a.address || '', pincode: a.pincode || '', courier: r.courier || '', note: r.note || '', by: (r.employee && r.employee.name) || r.byName || '', at: String(r.at || '').slice(0, 10) || dateKeyNow(), total: Number(r.total) || 0, dup: Number(r.dupCount) || 0, rows, items, sig: sha(JSON.stringify([rows, items, r.total])).slice(0, 8) }; },
+    decide: async (id, status, username) => { const u = username && findUser(username); if (!u || u.role !== 'admin') return false; try { const r = await innerApi(username, 'PUT', `/api/tag-requests/${encodeURIComponent(id)}`, { status }); if (r.status !== 200) console.warn(`✈️ request ${status}: ${r.status} ${String(r.body.error || '').slice(0, 100)}`); return r.status === 200; } catch (e) { console.warn('✈️ request:', String((e && e.message) || e).slice(0, 120)); return false; } },
+    targets: botTargets, targetLink: `${tgCfg().base}/#/targets`, vrn: botVrn, complaints: botCases,
+    access: { list: () => (telegramChat ? telegramChat.leaders() : []), invite: (t, by) => telegramChat.invite(t, by || ''), remove: (id) => telegramChat.unlink(id) }, auto: botAuto, setAuto: (x) => { const c = tgStore().tgChat; c.auto = { ...botAuto(), ...x }; persist('notify').catch(() => {}); },
     payout: { match: (m, want) => payoutCore.matchMonth(m.apn, m.fnf, want), status: (f) => payoutCore.statusOf(f),
       months: async () => { const S = await snap(); return S ? (S.months || []).map((t) => ({ tab: t, ym: ymOf(t) })).filter((m) => m.ym).sort((a, b) => (a.ym < b.ym ? 1 : -1)).map((m) => ({ ...m, label: new Date(`${m.ym}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) })) : null; },
       month: async (ym) => { const S = await snap(); if (!S) return null; if (botPay.etag !== S.etag) { botPay.etag = S.etag; botPay.months.clear(); } if (!botPay.months.has(ym)) { const j = JSON.parse((await new Promise((ok, no) => zlib.gunzip(S.buf, (e, b) => (e ? no(e) : ok(b))))).toString('utf8')), m = (j.months || []).find((x) => x.ym === ym); botPay.months.set(ym, m ? { ym, label: m.label, apn: m.apn || { rows: [] }, fnf: m.fnf || { rows: [] } } : null); while (botPay.months.size > 2) botPay.months.delete(botPay.months.keys().next().value); } return botPay.months.get(ym); } } }));
@@ -23835,7 +23890,7 @@ async function start() {
     //    weekly inactive users + 🔴 cover alert / 📉 stock history — boot par aur har 30 min.
     setTimeout(() => runScheduledChecks(), 15000);
     setInterval(() => runScheduledChecks(), 30 * 60e3).unref();
-    if (telegramChat) { setTimeout(() => { void telegramChat.start(); }, 60e3).unref?.(); const keep = () => { const h = istNow().getUTCHours(); if ((tgStore().tgChat || {}).owners?.length && process.memoryUsage().rss < 420 * 1048576 && (h >= 8 && h < 21 || Date.now() - botData().lastUsed() < 3600e3)) { void botData().warm(); if (globalThis.__ffPayoutGet) globalThis.__ffPayoutGet().catch(() => {}); } }; setTimeout(keep, 150e3).unref?.(); setInterval(keep, 10 * 60e3).unref?.(); }   // the bot's copy is ready before he asks
+    if (telegramChat) { setTimeout(() => { void telegramChat.start(); }, 60e3).unref?.(); const keep = () => { const h = istNow().getUTCHours(); if ((tgStore().tgChat || {}).owners?.length && process.memoryUsage().rss < 420 * 1048576 && (h >= 8 && h < 21 || Date.now() - botData().lastUsed() < 3600e3)) { void botData().warm().then(() => { const t = dateKeyNow(); return botVrn(`${t.slice(0, 7)}-01`, t); }).catch(() => {}); if (globalThis.__ffPayoutGet) globalThis.__ffPayoutGet().catch(() => {}); } }; setTimeout(keep, 150e3).unref?.(); setTimeout(() => { setInterval(() => { void botAutoTick(); }, 60e3).unref?.(); }, 200e3).unref?.(); setInterval(keep, 10 * 60e3).unref?.(); }   // the bot's copy is ready before he asks
     setInterval(() => { tgScheduleTick(); }, 5 * 60e3).unref();   // ✈️ Telegram report schedule
     // 🎯 v3.125.358 — direct agents + TLs (GV/FF) ke issuance / stock updates (sheet cache ke andar, har 3 min)
     setTimeout(() => entityWatchTick().catch(() => {}), 25000).unref?.();
