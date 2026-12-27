@@ -1293,7 +1293,7 @@
     dhyaan: 'ध्यान', do: 'दो', lo: 'लो', dekho: 'देखो', chalo: 'चलो', bolo: 'बोलो', mera: 'मेरा', meri: 'मेरी', main: 'मैं', aap: 'आप', aapka: 'आपका',
     tags: 'टैग्स', tag: 'टैग', agents: 'एजेंट्स', agent: 'एजेंट', stock: 'स्टॉक', report: 'रिपोर्ट', update: 'अपडेट', today: 'आज', total: 'टोटल',
     issuance: 'इशुअंस', growth: 'ग्रोथ', team: 'टीम', sheet: 'शीट', data: 'डेटा', online: 'ऑनलाइन', settings: 'सेटिंग्स', user: 'यूज़र', search: 'सर्च',
-    request: 'रिक्वेस्ट', dispatch: 'डिस्पैच', all: 'ऑल', last: 'लास्ट', month: 'मंथ', replace: 'रिप्लेस', chassis: 'चेसिस'
+    request: 'रिक्वेस्ट', dispatch: 'डिस्पैच', all: 'ऑल', last: 'लास्ट', month: 'मंथ', replace: 'रिप्लेस', chassis: 'चेसिस', partner: 'पार्टनर'
   };
   const MON_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
   const MON_EN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
@@ -1304,7 +1304,7 @@
     t = t.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, (m, y, mo, d) => `${Number(d)} ${MON_HI[Number(mo) - 1] || ''}${Number(y) !== yr ? ` ${y}` : ''}`)
       .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (m, d, mo, y) => `${Number(d)} ${MON_HI[Number(mo) - 1] || ''}${Number(y) !== yr ? ` ${y}` : ''}`)
       .replace(/\b(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)[a-z]*\b\.?/gi, (m, d, mo) => `${Number(d)} ${MON_HI[MON_EN[mo.toLowerCase()]]}`)
-      .replace(/\b(\d{1,2}):(\d{2})\s?(am|pm)\b/gi, (m, h, mi, ap) => `${/p/i.test(ap) ? (Number(h) >= 6 && Number(h) < 12 ? 'शाम' : 'दोपहर') : 'सुबह'} ${Number(h)} बजकर ${Number(mi)} मिनट`);
+      .replace(/\b(\d{1,2}):(\d{2})\s?(am|pm)\b/gi, (m, h, mi, ap) => `${/p/i.test(ap) ? (Number(h) >= 6 && Number(h) < 12 ? 'शाम' : 'दोपहर') : 'सुबह'} ${Number(h)} ${Number(mi) ? `बजकर ${Number(mi)} मिनट` : 'बजे'}`).replace(/\bFirst Forward\b/g, 'फ़र्स्ट फ़ॉरवर्ड').replace(/बजे पर/g, 'बजे');
     t = t.replace(/\bVC\s?5\s?\+/gi, 'वी सी 5 प्लस').replace(/\bVC\s?(\d+)/gi, 'वी सी $1').replace(/\bTLs?\b/g, 'टी एल').replace(/\bKYC\b/gi, 'के वाई सी')
       .replace(/\bGV\b/g, 'जी वी').replace(/\bFF\b/g, 'फ़र्स्ट फ़ॉरवर्ड').replace(/\bEIR\b/g, 'ई आई आर')
       .replace(/(\d+)\s?\/\s?din\b/gi, '$1 रोज़').replace(/(\d+)\s?\/\s?(\d+)/g, '$2 में से $1')
@@ -1401,7 +1401,7 @@
   // insaan jaisa: lambe vaakya comma par tod ke chhote tukde (saans), har tukde ke beech halka viraam
   function chunks(t) {
     const out = [];
-    (t.match(/[^।.!?]+[।.!?]*/g) || []).map((x) => x.trim()).filter(Boolean).forEach((sent) => {
+    (t.match(/(?:[^।.!?]|\.(?=\d))+[।.!?]*/g) || []).map((x) => x.trim()).filter(Boolean).forEach((sent) => {
       if (sent.length <= 140) { out.push(sent); return; }
       let cur = '';
       sent.split(/,\s+/).map((x, i, A) => (i < A.length - 1 ? `${x},` : x)).forEach((piece) => { if ((cur + ' ' + piece).length > 140 && cur) { out.push(cur.trim()); cur = piece; } else cur += ` ${piece}`; });
@@ -2133,7 +2133,7 @@
     t = t.replace(/[।,.!?]/g, ' ').replace(/\s+/g, ' ');
     DV_WORDS.forEach(([h, l]) => { t = t.split(` ${h} `).join(` ${l} `); }); // sirf poora shabd — naam ke andar ka 'के' nahi
     DV_WORDS.forEach(([h, l]) => { t = t.split(` ${h} `).join(` ${l} `); }); // saath-saath wale shabd (doosri baar)
-    return t.split(/(\s+)/).map((w) => (/[ऀ-ॿ]/.test(w) ? devaWord(w) : w)).join('').replace(/\s+/g, ' ').trim();
+    return t.split(/(\s+)/).map((w) => (/[ऀ-ॿ]/.test(w) ? devaWord(w) : w)).join('').replace(/\b(is|us|in|un|kis|kin|jis)a([kn])([aieo])\b/g, '$1$2$3').replace(/\b(bhej|kar|dekh|mil|jaan)an([aei])\b/g, '$1n$2').replace(/\s+/g, ' ').trim();   // इसको → isko, किसका → kiska
   }
   // 👤 v3.125.166 — sawaal me kisi agent / TL ka naam ho (kaise bhi bola ho) → usi ka card
   const skel = (w) => { const x = String(w || '').toLowerCase().replace(/w/g, 'v').replace(/ph/g, 'f').replace(/z/g, 'j').replace(/ee/g, 'i').replace(/oo/g, 'u'); return x[0] + x.slice(1).replace(/[aeiouyh]/g, '').replace(/(.)\1+/g, '$1'); };
@@ -2164,7 +2164,7 @@
     if (/ (vs|versus|compare|tulna|mukable) /.test(t) && tls.size >= 2) { const T = [...tls.values()].sort((a, b) => b.sc - a.sc || b.cur - a.cur); const agHit = rows.some((r) => score(r.name) >= 2); if (!agHit || / (tl|team) /.test(t)) return { tlPair: [T[0], T[1]] }; }
     const wantTl = / (tl|team leader|team) /.test(t);
     if (tlBest && (wantTl || tlBest.sc > best)) return { tl: tlBest };
-    if (ag.length > 1) { const names = new Set(ag.map((r) => String(r.name).trim().toUpperCase())); if (names.size === 1) { const mg = { ...ag.slice().sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock))[0] }; ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'rate', 'need', 'proj'].forEach((k) => { mg[k] = ag.reduce((x, r) => x + (Number(r[k]) || 0), 0); }); mg.growth = mg.last ? Math.round(((mg.proj || mg.cur) - mg.last) / mg.last * 100) : mg.growth; mg.ch = [...new Set(ag.map((r) => r.ch))].join('+'); mg.parts = ag; ag.length = 0; ag.push(mg); } }
+    if (ag.length > 1) { const names = new Set(ag.map((r) => String(r.name).trim().toUpperCase())); if (names.size === 1) { const mg = { ...ag.slice().sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock))[0] }; ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'st4', 'rate', 'need', 'proj'].forEach((k) => { mg[k] = ag.reduce((x, r) => x + (Number(r[k]) || 0), 0); }); mg.growth = mg.last ? Math.round(((mg.proj || mg.cur) - mg.last) / mg.last * 100) : mg.growth; mg.ch = [...new Set(ag.map((r) => r.ch))].join('+'); mg.parts = ag; ag.length = 0; ag.push(mg); } }
     if (best >= 1.5 || (best >= 1 && ag.length <= 6)) return { agents: ag.sort((a, b) => (b.cur + b.stock) - (a.cur + a.stock)) };
     return null;
   }
@@ -2590,7 +2590,7 @@
     } catch { /* ignore */ }
     if (!FF.assistant && FF.lazy && FF.lazy.inject) await FF.lazy.inject('assistant');
     let html = FF.assistant && FF.assistant.answer ? await FF.assistant.answer(q) : '';
-    if (!html || /Ye samajh nahi aaya|did not understand|main data assistant hoon|I am a data assistant/i.test(String(html))) { const fb = await fuzzyItem(q); if (fb) return fb; }
+    if (!html || /Ye samajh nahi aaya|JARVIS AI is off|did not understand|main data assistant hoon|I am a data assistant/i.test(String(html))) { const fb = await fuzzyItem(q); if (fb) return fb; }
     const tmp = document.createElement('div'); tmp.innerHTML = String(html || 'I do not have an answer to this yet 🙈');
     tmp.querySelectorAll('script,style,iframe').forEach((n) => n.remove());
     const tx = tmp.cloneNode(true); tx.querySelectorAll('td,th,li,p,div,tr,br,b').forEach((n) => n.append(' ')); tx.querySelectorAll('tr,li,p').forEach((n) => n.append(' · '));
@@ -2642,12 +2642,12 @@
 @media(min-width:760px){#gems-voice{inset:auto 18px 18px auto;width:420px;height:min(680px,86vh);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}}
 @keyframes gvIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 #gems-voice .gv-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
-#gems-voice .gv-h b{font-size:16px;flex:1}#gems-voice .gv-x{background:none;border:0;color:#cbd5ff;font-size:22px;cursor:pointer;padding:4px 8px}
-#gems-voice .gv-orb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab4ff,#5b6cff 60%,#2b2f8f);box-shadow:0 0 0 0 rgba(120,140,255,.6);flex:none}
+#gems-voice .gv-h b{font-size:16px;flex:1}#gems-voice .gv-x{background:none;border:0;color:#cbd5e1;font-size:22px;cursor:pointer;padding:4px 8px}
+#gems-voice .gv-orb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab4ff,#2563eb 60%,#0b2a5b);box-shadow:0 0 0 0 rgba(56,189,248,.6);flex:none}
 #gems-voice[data-s=listen] .gv-orb{animation:gvPulse 1.3s infinite}
-#gems-voice[data-s=think] .gv-orb{animation:gvSpin 1s linear infinite;background:conic-gradient(#8ab4ff,#5b6cff,#5eead4,#8ab4ff)}
+#gems-voice[data-s=think] .gv-orb{animation:gvSpin 1s linear infinite;background:conic-gradient(#8ab4ff,#2563eb,#5eead4,#8ab4ff)}
 #gems-voice[data-s=speak] .gv-orb{animation:gvBeat .5s ease-in-out infinite alternate}
-@keyframes gvPulse{0%{box-shadow:0 0 0 0 rgba(120,140,255,.65)}100%{box-shadow:0 0 0 22px rgba(120,140,255,0)}}
+@keyframes gvPulse{0%{box-shadow:0 0 0 0 rgba(56,189,248,.65)}100%{box-shadow:0 0 0 22px rgba(56,189,248,0)}}
 @keyframes gvSpin{to{transform:rotate(360deg)}}@keyframes gvBeat{from{transform:scale(.88)}to{transform:scale(1.18)}}
 #gems-voice .gv-wave-wrap{display:none;padding:8px 16px 2px;justify-content:center;align-items:center;background:linear-gradient(180deg,rgba(37,99,235,.12),transparent)}
 #gems-voice[data-s=listen] .gv-wave-wrap,#gems-voice[data-s=speak] .gv-wave-wrap{display:flex}
@@ -2660,33 +2660,41 @@
 @keyframes gvWaveBounce{0%{height:6px;opacity:.45}50%{height:28px;opacity:1}100%{height:12px;opacity:.7}}
 #gems-voice .gv-log{flex:1;overflow:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
 #gems-voice .gv-m{max-width:88%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.45;word-wrap:break-word;animation:gvIn .2s ease}
-#gems-voice .gv-m.me{align-self:flex-end;background:#3b4bd8;border-bottom-right-radius:5px}
+#gems-voice .gv-m.me{align-self:flex-end;background:#1d4ed8;border-bottom-right-radius:5px}
 #gems-voice .gv-m.bot{align-self:flex-start;background:rgba(255,255,255,.09);border-bottom-left-radius:5px}
 #gems-voice .gv-m.live{opacity:.65;font-style:italic}
-#gems-voice .gv-dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#b6c2ff;animation:gvDot 1s infinite}
+#gems-voice .gv-dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#93c5fd;animation:gvDot 1s infinite}
 #gems-voice .gv-dots i:nth-child(2){animation-delay:.15s}#gems-voice .gv-dots i:nth-child(3){animation-delay:.3s}
 @keyframes gvDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
 #gems-voice .gv-card{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.25);animation:gvIn .35s ease;max-height:42vh;overflow:auto;font-size:14px}
-#gems-voice .gv-big{font-size:28px;font-weight:800;color:#a5b4ff}
+#gems-voice .gv-big{font-size:28px;font-weight:800;color:#7dd3fc}
 #gems-voice .gv-r{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
-#gems-voice .gv-r span:last-child{font-weight:700;color:#c7d2ff}#gems-voice .gv-foot{margin-top:6px;opacity:.75;font-size:12.5px}
+#gems-voice .gv-r span:last-child{font-weight:700;color:#bae6fd}#gems-voice .gv-foot{margin-top:6px;opacity:.75;font-size:12.5px}
 #gems-voice table{width:100%;border-collapse:collapse;font-size:13px}#gems-voice td,#gems-voice th{padding:3px 5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
-#gems-voice .gv-bar{display:grid;grid-template-columns:minmax(64px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}#gems-voice .gv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gems-voice .gv-bar i{height:9px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden}#gems-voice .gv-bar b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#5b6cff,#38bdf8);animation:gvGrow .6s ease}#gems-voice .gv-bar em{font-style:normal;font-weight:700;color:#c7d2ff}@keyframes gvGrow{from{width:0}}
-#gems-voice .gv-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#gems-voice .gv-sug button{background:rgba(120,140,255,.16);border:1px solid rgba(140,160,255,.35);color:#dbe3ff;border-radius:16px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+#gems-voice .gv-bar{display:grid;grid-template-columns:minmax(64px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}#gems-voice .gv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gems-voice .gv-bar i{height:9px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden}#gems-voice .gv-bar b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#2563eb,#38bdf8);animation:gvGrow .6s ease}#gems-voice .gv-bar em{font-style:normal;font-weight:700;color:#bae6fd}@keyframes gvGrow{from{width:0}}
+#gems-voice .gv-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#gems-voice .gv-sug button{background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.35);color:#e0f2fe;border-radius:16px;padding:5px 10px;font-size:12.5px;cursor:pointer}
 #gems-voice .gv-f{display:flex;gap:8px;padding:10px 12px 14px;align-items:center;border-top:1px solid rgba(255,255,255,.08)}
 #gems-voice .gv-f input{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:22px;padding:10px 14px;font-size:15px;outline:none}
-#gems-voice .gv-mic{width:46px;height:46px;border-radius:50%;border:0;background:#5b6cff;color:#fff;font-size:20px;cursor:pointer;flex:none}
+#gems-voice .gv-mic{width:46px;height:46px;border-radius:50%;border:0;background:#2563eb;color:#fff;font-size:20px;cursor:pointer;flex:none}
 #gems-voice[data-s=listen] .gv-mic{background:#e11d48;animation:gvPulse 1.3s infinite}
-#gems-fab{position:fixed;left:12px;bottom:92px;z-index:2147482000;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,#5b6cff,#0ea5e9);color:#fff;font-size:22px;box-shadow:0 6px 18px rgba(60,70,200,.45);cursor:pointer}
-@media(min-width:760px){#gems-fab{bottom:20px;left:20px;width:44px;height:44px}}`;
+#gems-fab{position:fixed;left:12px;bottom:92px;z-index:2147482000;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:22px;box-shadow:0 6px 18px rgba(37,99,235,.45);cursor:pointer}
+@media(min-width:760px){#gems-fab{bottom:20px;left:20px;width:44px;height:44px}}
+#gems-voice .gv-h small{display:block;font-size:12px;font-weight:500;opacity:.75;letter-spacing:0}
+#gems-voice .gv-orb{cursor:pointer}#gems-voice .gv-m.me code{font:inherit;background:none;border:0;padding:0;color:inherit;white-space:normal}
+#gems-voice .gv-t{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#e2e8f0;border-radius:14px;font-size:12px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+#gems-voice .gv-t[aria-pressed=true]{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.55);color:#bbf7d0}
+#gems-voice .gv-m.filler{opacity:.7;font-size:13.5px}
+#gems-voice .gv-sug button:first-child:nth-last-child(n+2){border-color:rgba(56,189,248,.8)}
+@media(max-width:480px){#gems-voice .gv-t .tx{display:none}}`;
   let gvEl = null, gvRec = null, gvOpen = false, gvGen = 0;
-  const gvSet = (st) => { if (gvEl) gvEl.dataset.s = st; };
+  const gvSet = (st) => { if (!gvEl) return; gvEl.dataset.s = st; const e = gvEl.querySelector('.gv-st'); if (e) e.textContent = { listen: 'Listening…', think: 'Checking…', speak: 'Speaking (tap the circle to cut in)', idle: 'Ready' }[st] || ''; };
   const BYE_RE = /(^|\s)(bas|bus|ruko|ruk jao|stop|band karo|chup|ho gaya|bye|goodbye|that'?s all|dhanyawad bas|thank you bas|बस|रुको|रुक जाओ|चुप|बंद करो|हो गया|बाय)(\s|$)/i;
   function gvMsg(role, html, cls) {
     const log = gvEl && gvEl.querySelector('.gv-log'); if (!log) return null;
     const d = document.createElement('div'); d.className = `gv-m ${role}${cls ? ` ${cls}` : ''}`; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
   }
   const gvScroll = () => { const l = gvEl && gvEl.querySelector('.gv-log'); if (l) l.scrollTop = l.scrollHeight; };
+  const mine = (t) => `<code>${esc(t)}</code>`;   // the user's own words: the page translator leaves <code> alone
   function gvCard(it) {
     let h = '';
     if (it.big) h += `<div class="gv-big">${esc(it.big)}</div>`;
@@ -2721,89 +2729,159 @@
     try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } gvRec = null;
     stopSpeech();
     const e = gvEl; gvEl = null; if (e) { e.style.transition = 'opacity .2s'; e.style.opacity = '0'; setTimeout(() => e.remove(), 220); }
-    gvFab(true);
+    topBtn();
     if (skip && why !== 'quiet') skip('convo');
+  }
+  // ---------------------------------------------------------------- 🗣️ v3.125.1042: a talk like between two people (jarvisTalk.js decides what is said)
+  let talk = null, talkReq = { at: 0, n: 0 }, mixAll = null;
+  /** This month's kinds of tags per agent: { n, rep, chassis, wrong, com } */
+  function mixMap() {
+    if (mixAll && Date.now() - mixAll.at < 3 * 60e3) return mixAll;
+    const by = new Map(), site = { n: 0, rep: 0, chassis: 0, com: 0 }, cur = U.reportYm ? U.reportYm() : '';
+    const add = (ch, r, q) => { if (!q || r.ym !== cur) return; const k = `${ch}|${NK(r.name || r.agentName)}`, o = by.get(k) || { n: 0, rep: 0, chassis: 0, wrong: 0 }, kind = `${r.vrnType || ''} ${r.tagType || ''}`, rep = /replacement/i.test(`${r.type || ''} ${r.status || ''}`), cha = /chassis/i.test(kind);
+      o.n += q; site.n += q; if (rep) { o.rep += q; site.rep += q; } if (cha) { o.chassis += q; site.chassis += q; } if (/wrong/i.test(kind)) o.wrong += q; if (!/^VC(4|20)$/.test(String(r.group || ''))) site.com += q; by.set(k, o); };
+    try { (FF.store.get('agentClass') || []).forEach((r) => { if (r.channel === 'First Forward') add('FF', r, Number(r.n) || 0); }); } catch { /* not loaded */ }
+    try { (FF.gv.issuanceRows() || []).forEach((r) => add('GV', r, Number(r.n) || 1)); } catch { /* not loaded */ }
+    site.com = site.n ? site.com / site.n : 0;
+    return (mixAll = { at: Date.now(), by, site });
+  }
+  const sumRows = (A, k) => A.reduce((n, r) => n + (Number(r[k]) || 0), 0);
+  /** Tags a day that are needed from now on to reach last month. */
+  function catchUp(r) { try { const m = monthStats(); if (!m || !(r.last > r.cur)) return 0; const left = m.all.dim - m.all.rd; return left > 0 ? Math.ceil((r.last - r.cur) / left) : 0; } catch { return 0; } }
+  function teamOf(name) {
+    const A = allAgentRows().filter((r) => !r.direct && r.tl && NK(r.tl) === NK(name)); if (!A.length) return null;
+    const o = { kind: 'tl', name, ch: [...new Set(A.map((r) => r.ch))].join('+'), direct: true, tl: '', agents: A.length, active: A.filter((r) => r.cur > 0).length, list: A };
+    ['cur', 'last', 'vc4', 'vc20', 'vc5', 'stock', 'st4', 'rate', 'need', 'proj'].forEach((k) => { o[k] = sumRows(A, k); });
+    const exp = A.reduce((n, r) => n + (Number(r.proj) || (r.last > 0 && r.growth != null ? r.last * (1 + r.growth / 100) : r.cur)), 0); o.growth = o.last > 0 ? Math.round((exp / o.last - 1) * 100) : null; o.catchUp = catchUp(o); return o;
+  }
+  const dress = (r) => (r && r.kind !== 'tl' ? { ...r, growth: r.growth == null ? null : Math.round(r.growth), catchUp: catchUp(r) } : r);
+  const partsOf = (r) => (r.kind === 'tl' ? r.list : r.parts || [r]);
+  function mixOf(r) { const m = mixMap(), o = { n: 0, rep: 0, chassis: 0, wrong: 0 }; partsOf(r).forEach((x) => { const y = m.by.get(`${x.ch}|${NK(x.name)}`); if (y) Object.keys(o).forEach((k) => { o[k] += y[k]; }); }); return o; }
+  function gapOf(r) { const S = series(); if (!S || !S.last) return null; let best = ''; partsOf(r).forEach((x) => { const o = S.ag.get(`${x.ch === 'GV' ? 'gv' : 'ff'}|${NK(x.name)}`); if (o) for (const [d, v] of o.days) if (v > 0 && d > best) best = d; }); if (!best) return null; const m = monthStats(), upTo = m ? `${m.cur}-${String(m.all.rd).padStart(2, '0')}` : S.last; return Math.max(0, daysBetween(best, upTo < S.last ? upTo : S.last)); }
+  function officeNow() { try { const d = JSON.parse(localStorage.getItem('ff_office_stock') || 'null'), lim = { VC4: 10000, VC5: 1000, VC6: 1000, VC7: 1000, VC12: 1000, VC16: 1000 }, set = ((FF.auth.settings || {}).stockMapAlert || {}).limits || {}; return d && d.map ? d.map.rows.map((r) => ({ cls: r.cls, n: Number(r.office) || 0, low: (Number(r.office) || 0) < (set[r.cls] === '' || set[r.cls] == null || !Number.isFinite(Number(set[r.cls])) ? lim[r.cls] || 0 : Number(set[r.cls])) })).sort((a, b) => b.n - a.n) : null; } catch { return null; } }
+  async function talkFresh() { // what he can bring up by himself; asked at the start of a talk
+    try { if (FF.store && FF.store.need) FF.store.need('agentClass').then(() => { mixAll = null; }).catch(() => {}); } catch { /* optional */ }
+    try { const d = await FF.auth.api('/api/tag-requests'); talkReq = { at: Date.now(), n: ((d && d.requests) || []).filter((r) => r.status === 'pending' || r.status === 'submitted').length }; } catch { /* optional */ }
+  }
+  /** Things on the site worth saying, most important first. Direct agents and TL teams only. */
+  function watchList() {
+    const out = [], route = ((location.hash || '').match(/^#\/([\w-]+)/) || [])[1] || 'home', add = (id, hi, en, x) => out.push({ id, hi, en, ...(x || {}) });
+    try { const P = stockPlan(''); if (P && P.out.length) { const a = P.out[0], n = P.out.length, w = a.agents ? `टी एल ${nm(a.name)} की टीम` : nm(a.name); add('out', `${n > 1 ? `${fmt(n)} लोग काम कर रहे हैं पर उनके पास स्टॉक ही नहीं है। सबसे ज़्यादा काम ${w} का है, इस महीने ${fmt(a.cur)} टैग।` : `${w} का काम चालू है पर स्टॉक ज़ीरो है।`}`, `${n > 1 ? `${fmt(n)} are working without stock, first ${a.name}` : `${a.name} is working without stock`} (${fmt(a.cur)} tags this month).`, { askHi: 'सबकी लिस्ट बता दूँ?', askEn: 'Shall I read the list?', more: 'zero stock priority' }); }
+      if (P && P.high.length) { const a = P.high[0], n = P.high.length; add('high', `हाई प्रायोरिटी में ${fmt(n)} ${n > 1 ? 'लोग हैं' : 'नाम है'}, ${a.agents ? `टी एल ${nm(a.name)} की टीम` : nm(a.name)} का स्टॉक ${a.endHi} को ख़त्म हो जाएगा।`, `High priority: ${fmt(n)}. The stock of ${a.name} ends on ${a.endEn}.`, { askHi: 'किसको कितना भेजना है, बता दूँ?', askEn: 'Shall I tell you how much to send?', more: 'high priority kaun hai' }); } } catch { /* ignore */ }
+    if (talkReq.n > 0) add(`req${talkReq.n}`, `${fmt(talkReq.n)} टैग रिक्वेस्ट अप्रूवल के लिए रुकी हुई ${talkReq.n > 1 ? 'हैं' : 'है'}।`, `${fmt(talkReq.n)} tag request${talkReq.n > 1 ? 's are' : ' is'} waiting for approval.`, route === 'tagRequest' ? {} : { page: 'tagRequest', askHi: 'वो पेज खोल दूँ?' });
+    try { alertsList().filter((a) => !/^stk:/.test(a.k)).forEach((a) => { const r = /^off:/.test(a.k) && allAgentRows().find((x) => x.name === a.name); if (r && tlAgentRow(r)) return; add(a.k, `${String(a.say || '').replace(/।$/, '')}।`, `${a.name}: ${a.val}.`, r ? { askHi: 'इनका पूरा हाल बता दूँ?', askEn: 'Shall I tell you more?', who: r.name } : /^toll/.test(a.k) ? { page: 'tollDebit' } : { askHi: 'कौन गिर रहा है, ये बता दूँ?', askEn: 'Shall I tell you who is going down?', more: 'degrowth agents' }); }); } catch { /* ignore */ }
+    try { const low = (officeNow() || []).filter((c) => c.low); if (low.length) add('office', `ऑफिस में ${low.slice(0, 2).map((c) => c.cls.replace(/^VC\s?/i, 'वी सी ')).join(' और ')} का स्टॉक कम है, सिर्फ़ ${fmt(low[0].n)} बचे हैं।`, `Office stock is low: ${low.map((c) => `${c.cls} ${fmt(c.n)}`).join(', ')}.`, route === 'home' ? {} : { page: 'home' }); } catch { /* ignore */ }
+    try { const up = allAgentRows().filter((r) => !tlAgentRow(r) && r.growth >= 30 && r.cur >= 50).sort((a, b) => b.cur - a.cur)[0]; if (up) add(`up:${up.name}`, `एक अच्छी बात भी है, ${nm(up.name)} इस महीने ${fmt(up.growth)} प्रतिशत ऊपर जा रहे हैं।`, `Good news: ${up.name} is ${fmt(up.growth)}% up this month.`, {}); } catch { /* ignore */ }
+    try { const m = monthStats(); if (m && m.all && m.all.total) { const a = m.all, g = a.prevTotal ? Math.round((a.exp.total / a.prevTotal - 1) * 100) : null; add('month', `इस महीने अब तक पूरी साइट के ${fmt(a.total)} टैग हुए हैं${g == null ? '' : `, और इस रफ़्तार से पिछले महीने से ${fmt(Math.abs(g))} प्रतिशत ${g >= 0 ? 'ऊपर' : 'नीचे'} रहेंगे`}।`, `This month so far ${fmt(a.total)} tags${g == null ? '' : `, heading ${fmt(Math.abs(g))}% ${g >= 0 ? 'above' : 'below'} last month`}.`, {}); } } catch { /* ignore */ }
+    return out;
+  }
+  async function talkReady() {
+    if (talk) return talk;
+    if (!FF.jarvisTalk) await FF.lazy.inject('jarvisTalk');
+    const plainOf = (q) => ` ${deva(q).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+    talk = FF.jarvisTalk.create({ nm, now: Date.now, find: (t) => { const e = findEntity(plainOf(t)); return e && e.agents ? { ...e, agents: e.agents.map(dress) } : e; }, team: teamOf,
+      row: (name) => { const r = allAgentRows().find((x) => NK(x.name) === NK(name)); return r ? dress(r) : teamOf(name); },
+      status: (r) => FF.robotStock.status(r, stockOpt()), mix: mixOf, gap: gapOf, site: () => ({ mix: mixMap().site }), office: officeNow, watch: watchList, ask: (q) => answerItem(q),
+      mobile: (r) => { try { return (FF.agentMobiles && FF.agentMobiles.of && FF.agentMobiles.of({ id: r.id, name: r.name })) || ''; } catch { return ''; } } });
+    return talk;
+  }
+  const pageOpen = (a) => { // → true when the page needs the whole screen (phone)
+    if (a.page === 'profile') { try { FF.masterSearch.openSearchPage(a.r.name); } catch { /* ignore */ } } else location.hash = `#/${a.page}`;
+    return window.innerWidth < 760;
+  };
+  /** Speaks and shows one turn. */
+  async function gvTurn(x, gen, bubble) {
+    if (!x || gen !== gvGen) return;
+    const it = x.item, th = bubble || gvMsg('bot', ''); let close = !!x.end;
+    if (th) th.innerHTML = '';
+    if (x.act) { if (x.act.kind === 'open') close = pageOpen(x.act) || close; else if (x.act.kind === 'remind') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); FF.auth.api('/api/robot/remind', 'POST', { at: d.getTime(), text: x.act.text }).catch(() => { gvMsg('bot', 'The reminder could not be saved. Please try again.'); }); } }
+    const shown = it ? [it.view === 'html' && it.text ? it.text : [it.title, it.big && !it.rows ? it.big : '', it.head].filter(Boolean).join(' — '), x.en].filter(Boolean).join('\n') : x.en;
+    gvSet('speak');
+    const sp = x.hi && !cfg.talkMute ? say(x.hi, { force: true }) : Promise.resolve(false);
+    if (th) { th.style.whiteSpace = 'pre-line'; await gvType(th, shown, gen); }
+    if (gen !== gvGen) return;
+    const html = it ? gvCard(it) : gvCard({ rows: x.rows, foot: '' }) + (x.tel ? `<a class="gv-foot" style="color:#7dd3fc" href="tel:${esc(x.tel)}">📞 Call ${esc(x.tel)}</a>` : '');
+    if (html && th) { const c = document.createElement('div'); c.className = 'gv-card'; c.innerHTML = html; th.appendChild(c); gvScroll(); }
+    if (gvEl) gvEl.querySelectorAll('.gv-sug').forEach((n) => n.remove());
+    if (th && (x.chips || []).length && !close) { const c = document.createElement('div'); c.className = 'gv-sug'; c.innerHTML = x.chips.slice(0, 6).map((y) => `<button type="button" data-gvq="${esc(y.q)}">${esc(y.t)}</button>`).join(''); th.appendChild(c); gvScroll(); }
+    await sp; await wait(200);
+    if ((close || (it && it.closeVoice && window.innerWidth < 760)) && gen === gvGen) { await wait(700); if (gen === gvGen) gvClose('quiet'); }
   }
   async function gvAnswer(q, gen) {
     gvSet('think');
     const th = gvMsg('bot', '<span class="gv-dots"><i></i><i></i><i></i></span>');
-    let it; try { it = await answerItem(String(q)); } catch (e) { it = { title: 'No answer found', head: String(e.message || e), say: 'माफ़ कीजिए, जवाब नहीं मिल पाया।' }; }
+    // a person says "one second" when it takes longer
+    let slow = null; const tm = setTimeout(() => { if (gen === gvGen && !cfg.talkMute) slow = say(['एक सेकंड बॉस, देखती हूँ।', 'हम्म, अभी देख कर बताती हूँ।'][Date.now() % 2], { force: true }); }, 1600);
+    let x; try { await ensureData(); const T = await talkReady(); if (!FF.smartQ) await FF.lazy.inject('smartQ'); x = await T.hear(deva(String(q))); } catch (e) { console.warn('jarvis:', e && e.message); x = { hi: 'माफ़ कीजिए बॉस, अभी जवाब नहीं मिल पाया। एक बार फिर से पूछिए।', en: 'Sorry, no answer right now. Please ask again.' }; }
+    clearTimeout(tm); if (slow) await slow;
     if (gen !== gvGen) return;
-    if (th) th.innerHTML = '';
-    const plain = it.view === 'html' && it.text ? it.text : [it.title, it.big && !it.rows ? it.big : '', it.head].filter(Boolean).join(' — ');
-    gvSet('speak');
-    const sp = it.say && cfg.sound !== false ? say(it.say, { force: true }) : Promise.resolve(false);
-    if (th) await gvType(th, plain, gen);
-    if (gen !== gvGen) return;
-    const card = gvCard(it); if (card && th) { const c = document.createElement('div'); c.className = 'gv-card'; c.innerHTML = card; th.appendChild(c); gvScroll(); }
-    const sug = it.sug || (/^(👤)$/.test(it.icon || '') ? ['iska stock', 'ye kab se band hai', 'iska KYC', 'iska profile kholo'] : it.icon === '👥' ? ['iski team me kaun kaun hai', 'iski team ke inactive agent', 'iski team ka stock'] : it.qkey === 'mtd' || it.qkey === 'rr' || it.qkey === 'exp' ? ['pichle months se aage ya peeche', 'pichle 7 din ka total', 'top agents', 'briefing do'] : ['briefing do', 'total stock', 'top agents', 'inactive agents']);
-    if (th && sug.length && !it.closeVoice) { const c = document.createElement('div'); c.className = 'gv-sug'; c.innerHTML = sug.slice(0, 4).map((x) => `<button type="button" data-gvq="${esc(x)}">${esc(x)}</button>`).join(''); th.appendChild(c); gvScroll(); }
-    await sp; await wait(250);
-    if (it.closeVoice && gen === gvGen) { await wait(900); if (gen === gvGen) gvClose('quiet'); }
+    await gvTurn(x, gen, th);
   }
   async function gvLoop(gen) {
-    let idle = Date.now();
     while (gen === gvGen && gvOpen) {
       gvSet('listen');
       let live = null;
-      const res = await gvListen((t) => { if (!live) live = gvMsg('me', '', 'live'); if (live) { live.textContent = t; gvScroll(); } }, 8000);
+      const res = await gvListen((t) => { if (!live) live = gvMsg('me', '', 'live'); if (live) { live.innerHTML = mine(t); gvScroll(); } }, 9000);
       if (gen !== gvGen) return;
-      if (res.err === 'not-allowed' || res.err === 'service-not-allowed') { if (live) live.remove(); gvMsg('bot', '🎙 Mic permission is off — allow Microphone in the browser / phone Settings, or type your question below.'); gvSet('idle'); return; }
-      if (res.err === 'nosr') { if (live) live.remove(); gvMsg('bot', 'Asking by voice does not work in this browser — type your question below.'); gvSet('idle'); return; }
+      if (res.err === 'not-allowed' || res.err === 'service-not-allowed') { if (live) live.remove(); gvMsg('bot', '🎙 Mic permission is off. Allow the microphone in the browser or phone settings, or type below.'); gvSet('idle'); return; }
+      if (res.err === 'nosr') { if (live) live.remove(); gvMsg('bot', 'This browser cannot hear by voice. Type below, I will still answer by voice.'); gvSet('idle'); return; }
       const heard = (res.text || '').trim();
-      if (!heard) { if (live) live.remove(); if (Date.now() - idle > 15000) { gvMsg('bot', 'Okay, say "Hey JARVIS" whenever you need me. 👋'); gvSet('idle'); await wait(1400); if (gen === gvGen) gvClose(); return; } continue; }
-      idle = Date.now();
-      if (live) { live.classList.remove('live'); live.textContent = heard; }
-      if (BYE_RE.test(` ${heard.toLowerCase()} `) && heard.split(/\s+/).length <= 4) { const b = gvMsg('bot', ''); gvSet('speak'); const sp = say('ठीक है, कभी भी बुलाइए।', { force: true }); await gvType(b, 'Okay, call me any time. 👋', gen); await sp; gvClose(); return; }
-      await gvAnswer(heard, gen); idle = Date.now();
+      if (!heard) {
+        if (live) live.remove();
+        if (res.err) { gvMsg('bot', 'The voice service is not reachable. Type below or press the mic again.'); gvSet('idle'); return; }
+        const x = talk ? await talk.quiet() : null; if (gen !== gvGen) return;
+        if (!x) { await gvTurn({ hi: 'ठीक है बॉस, मैं यहीं हूँ। ज़रूरत हो तो बुला लीजिएगा।', en: cfg.wake === true ? 'I am here. Say "Hey JARVIS" whenever you need me. 👋' : 'I am here. Press JARVIS whenever you need me. 👋', end: true }, gen); return; }
+        await gvTurn(x, gen); continue;
+      }
+      if (live) { live.classList.remove('live'); live.innerHTML = mine(heard); }
+      await gvAnswer(heard, gen);
     }
   }
-  function gvFab(show0) {
-    let f = document.getElementById('gems-fab');
-    const want = show0 && allowed() && cfg.on && !pipWin && cfg.fab !== false;
-    if (!want) { if (f) f.remove(); return; }
-    if (f) return;
-    f = document.createElement('button'); f.id = 'gems-fab'; f.type = 'button'; f.title = 'Talk to JARVIS'; f.textContent = '🎙';
-    f.addEventListener('click', () => wakeFlow(''));
-    document.body.appendChild(f);
+  /** The JARVIS button in the top bar (index.html) shows what he does. */
+  function topBtn() {
+    const f = document.getElementById('gems-fab'); if (f) f.remove();
+    const b = document.getElementById('jarvis-btn'); if (!b) return;
+    b.dataset.s = gvOpen ? 'on' : cfg.wake === true && wakeR ? 'wake' : ''; b.setAttribute('aria-pressed', gvOpen ? 'true' : 'false');
+    b.title = cfg.wake === true && SRC() ? 'Talk to JARVIS. Click, or say "Hey JARVIS"' : 'Talk to JARVIS';
   }
-  async function wakeFlow(rest) {
-    if (gvOpen) return;
+  async function wakeFlow(rest, byButton) {
+    if (gvOpen) { if (byButton) gvClose(); return; }
     wakeBusy = true; convo = true; gvOpen = true; wakeStop();
     const gen = ++gvGen;
     try {
-      // jo bhi robot kar raha tha — turant band: pehle aapki baat
+      // whatever the robot was doing stops: you come first
       stopSpeech(); try { if (skip) skip('ask'); } catch { /* ignore */ } try { abortFun(); } catch { /* ignore */ }
+      if (byButton && !cfg.wakeV3) { cfg.wakeV3 = 1; if (SRC()) cfg.wake = true; save(); }   // the button was used once → "Hey JARVIS" works too (switch in the window)
       if (!document.getElementById('gems-voice-css')) { const st = document.createElement('style'); st.id = 'gems-voice-css'; st.textContent = GV_CSS; document.head.appendChild(st); }
-      gvFab(false);
-      const nm = firstName() || 'Tarun';
-      gvEl = document.createElement('div'); gvEl.id = 'gems-voice'; gvEl.dataset.s = 'idle';
-      gvEl.innerHTML = `<div class="gv-h"><span class="gv-orb"></span><b>JARVIS</b><button type="button" class="gv-x" aria-label="Close">✕</button></div>
-        <div class="gv-wave-wrap" aria-hidden="true"><div class="gv-wave"><i class="wv-1"></i><i class="wv-2"></i><i class="wv-3"></i><i class="wv-4"></i><i class="wv-5"></i><i class="wv-6"></i><i class="wv-7"></i><i class="wv-8"></i><i class="wv-9"></i><i class="wv-10"></i><i class="wv-11"></i><i class="wv-12"></i></div></div>
-        <div class="gv-log"></div>
-        <form class="gv-f"><input type="text" name="q" placeholder="Or type your question here…" autocomplete="off"><button type="button" class="gv-mic" aria-label="Bolo">🎙</button></form>`;
-      document.body.appendChild(gvEl);
+      gvEl = document.createElement('div'); gvEl.id = 'gems-voice'; gvEl.dataset.s = 'idle'; gvEl.setAttribute('role', 'dialog'); gvEl.setAttribute('aria-label', 'JARVIS');
+      gvEl.innerHTML = `<div class="gv-h"><span class="gv-orb" title="Click to interrupt"></span><b>JARVIS<small class="gv-st">Ready</small></b>${SRC() ? '<button type="button" class="gv-t" data-gvt="wake" title="Listen for Hey JARVIS while the site is open (the mic stays on)">👂<span class="tx"> Hey JARVIS</span></button>' : ''}<button type="button" class="gv-t" data-gvt="mute" title="Voice on or off">🔊</button><button type="button" class="gv-x" aria-label="Close">✕</button></div>
+        <div class="gv-wave-wrap" aria-hidden="true"><div class="gv-wave">${Array.from({ length: 12 }, (_, i) => `<i class="wv-${i + 1}"></i>`).join('')}</div></div>
+        <div class="gv-log" aria-live="polite"></div>
+        <form class="gv-f"><input type="text" name="q" placeholder="Speak, or type here…" autocomplete="off"><button type="button" class="gv-mic" aria-label="Speak">🎙</button></form>`;
+      document.body.appendChild(gvEl); topBtn();
+      const tg = () => { gvEl.querySelectorAll('[data-gvt]').forEach((b) => { const w = b.dataset.gvt === 'wake', on = w ? cfg.wake === true : !cfg.talkMute; b.setAttribute('aria-pressed', on); if (!w) b.textContent = on ? '🔊' : '🔇'; }); }; tg();
+      const cut = () => { stopSpeech(); try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } gvGen += 1; return gvGen; };
+      const ask = async (q, shown) => { const g = cut(); gvMsg('me', mine(shown || q)); await gvAnswer(q, g); if (g === gvGen && gvOpen) gvLoop(g); };
       gvEl.querySelector('.gv-x').addEventListener('click', () => gvClose());
-      gvEl.addEventListener('click', async (ev) => { const bq = ev.target.closest && ev.target.closest('[data-gvq]'); if (!bq) return; const q = bq.dataset.gvq; try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } stopSpeech(); gvMsg('me', esc(q)); gvGen += 1; const g2 = gvGen; await gvAnswer(q, g2); if (g2 === gvGen && gvOpen) gvLoop(g2); });
-      gvEl.querySelector('.gv-f').addEventListener('submit', async (ev) => {
-        ev.preventDefault(); const inp = ev.target.q, q = inp.value.trim(); if (!q) return; inp.value = '';
-        try { if (gvRec) gvRec.abort(); } catch { /* ignore */ }
-        gvMsg('me', esc(q)); gvGen += 1; const g2 = gvGen; await gvAnswer(q, g2); if (g2 === gvGen && gvOpen) gvLoop(g2);
+      gvEl.addEventListener('click', (ev) => {
+        const b = ev.target.closest && ev.target.closest('[data-gvq],[data-gvt]'); if (!b) return;
+        if (b.dataset.gvq) { ask(b.dataset.gvq, b.textContent); return; }
+        if (b.dataset.gvt === 'wake') { cfg.wake = cfg.wake !== true; wakeDenied = false; wakeNoted = false; } else { cfg.talkMute = !cfg.talkMute; if (cfg.talkMute) stopSpeech(); }
+        save(); tg(); topBtn();
       });
-      gvEl.querySelector('.gv-mic').addEventListener('click', () => { if (gvEl.dataset.s === 'listen') return; stopSpeech(); gvGen += 1; gvLoop(gvGen); });
-      const q0 = String(rest || '').replace(/^[\s,.!?]+/, '').trim();
-      if (q0.split(/\s+/).filter(Boolean).length >= 2) { gvMsg('me', esc(q0)); await gvAnswer(q0, gen); }
-      else {
-        const b = gvMsg('bot', ''); gvSet('speak');
-        const sp = say(`हाय ${nm} सर, मैं आपकी क्या हेल्प करूँ?`, { force: true });
-        await gvType(b, `Hii ${nm} Sir! How can I help you? Ask anything about the site.`, gen); await sp;
-      }
+      gvEl.querySelector('.gv-f').addEventListener('submit', (ev) => { ev.preventDefault(); const inp = ev.target.q, q = inp.value.trim(); if (!q) return; inp.value = ''; ask(q); });
+      const listenNow = () => { if (gvEl.dataset.s === 'listen') return; gvLoop(cut()); };   // speaking? stop and listen, as when somebody cuts in
+      gvEl.querySelector('.gv-mic').addEventListener('click', listenNow); gvEl.querySelector('.gv-orb').addEventListener('click', listenNow);
+      talkFresh(); ensureData().catch(() => {});
+      const q0 = String(rest || '').replace(/^[\s,.!?।]+/, '').trim();
+      if (q0.split(/\s+/).filter(Boolean).length >= 2) { gvMsg('me', mine(q0)); await gvAnswer(q0, gen); }
+      else { const T = await talkReady(); if (gen === gvGen) await gvTurn(T.greet(), gen); }
       if (gen === gvGen && gvOpen) gvLoop(gen);
-    } catch { gvClose(); }
+    } catch (e) { console.warn('jarvis:', e && e.message); gvClose(); }
   }
   function wakeTick() {
     const SR = SRC();
-    const want = SR && cfg.wake === true && cfg.on && allowed() && !wakeDenied && !document.hidden && !pipWin;
+    const want = SR && cfg.wake === true && allowed() && !wakeDenied && !document.hidden && !pipWin;
     if (!want || wakeBusy || gvOpen) { if (wakeR) wakeStop(); return; }
     if (wakeR) return;
     try { if (FF.assistant && FF.assistant.stopWake) FF.assistant.stopWake(); } catch { /* ignore */ } // old assistant wala wake band — warna dono ek dusre ka mic kaat dete hain
@@ -2814,7 +2892,7 @@
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const tx = (e.results[i][0] && e.results[i][0].transcript) || '';
         const m = WAKE_RE.exec(tx);
-        if (m && /(hey|hay|hi|hii|hello|helo|ok|okay|ey|हे|है|हैं|हेय|ए|एय|ये|अबे|सुनो|हाय|हाई|हेलो|हैलो|ओके|अरे|^\s*(gems?|jems?|जेम्स?|जैम्स?|जेंस))/i.test(tx.slice(0, m.index + m[0].length))) {
+        if (m && /(hey|hay|hi|hii|hello|helo|ok|okay|ey|हे|है|हैं|हेय|ए|एय|ये|अबे|सुनो|हाय|हाई|हेलो|हैलो|ओके|अरे|^\s*(jarvis|jarvish|जार्विस|जारविस|जर्विस|gems?|jems?|जेम्स?|जैम्स?|जेंस))/i.test(tx.slice(0, m.index + m[0].length))) {
           if (!e.results[i].isFinal && tx.slice(m.index + m[0].length).trim().length < 1) { fired = true; wakeFlow(''); return; }
           if (e.results[i].isFinal) { fired = true; wakeFlow(tx.slice(m.index + m[0].length)); return; }
         }
@@ -2832,13 +2910,13 @@
     try { r.start(); } catch { wakeR = null; }
   }
   setInterval(wakeTick, 1500);
-  setInterval(() => { try { gvFab(!gvOpen); } catch { /* ignore */ } }, 3000);
+  setInterval(() => { try { topBtn(); } catch { /* ignore */ } }, 3000);
   // 📱 phone / app me mic ki permission aur pehla start user ke touch se hi milta hai → pehle touch par wake sunna shuru
   let wakeRetry = 0, noSrNoted = false;
   ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
     try {
-      if (!allowed() || !cfg.on) return;
-      if (!SRC()) { if (!noSrNoted) { noSrNoted = true; note('🎙 Listening for "Hey JARVIS" is not supported in this app / browser. Press 🎙 at the bottom-left → use the keyboard mic in the text box.'); } return; }
+      if (!allowed() || (!cfg.on && cfg.wake !== true)) return;
+      if (!SRC()) { if (!noSrNoted) { noSrNoted = true; note('🎙 Listening for "Hey JARVIS" is not supported in this app / browser. Press JARVIS at the top and type, or use the keyboard mic.'); } return; }
       if (cfg.wake !== true) return;
       if (wakeDenied && wakeRetry < 3) { wakeRetry += 1; wakeDenied = false; wakeNoted = false; } // permission ab touch ke saath dobara maango
       if (!wakeR && !wakeDenied) wakeTick();
@@ -3501,7 +3579,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { talk: () => wakeFlow('', true), _talk: async (q) => { await ensureData(); return (await talkReady()).hear(deva(q)); }, _watch: watchList, speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
