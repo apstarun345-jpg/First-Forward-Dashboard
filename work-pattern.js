@@ -42,9 +42,8 @@ export function createPattern(from, to) {
   };
 }
 
-/** The pattern of one agent, or of a whole TL team. null = nobody of that name or ID issued a tag in the window. */
-export function patternOf(data, q) {
-  if (!data || !Array.isArray(data.rows)) return null;
+/** The saved records behind one agent or one TL team. */
+function recordsOf(data, q) {
   const id = patId(q.id), name = patName(q.name), ch = q.ch === 'gv' ? 'gv' : 'ff';
   const mine = data.rows.filter((r) => r[0] === ch);
   let hit;
@@ -54,6 +53,17 @@ export function patternOf(data, q) {
     // First Forward: one name under two or three IDs is one agent. GV: two people can share a name, so the ID decides when it is known.
     if (name && (ch === 'ff' || !hit.length)) { const seen = new Set(hit); for (const r of mine) if (r[2] === name && !seen.has(r)) hit.push(r); }
   }
+  return hit;
+}
+/** Every agent of a TL team with the hours of this month and last month (weekday × hour, "cell:count" in base 36). */
+export function teamOf(data, q) {
+  if (!data || !Array.isArray(data.rows)) return null;
+  return recordsOf(data, { ...q, tl: true }).map((r) => ({ id: r[1], name: r[2], cur: r[8] || '', prev: r[9] || '', nCur: r[10] || 0, nPrev: r[11] || 0 })).filter((r) => r.nCur || r.nPrev);
+}
+/** The pattern of one agent, or of a whole TL team. null = nobody of that name or ID issued a tag in the window. */
+export function patternOf(data, q) {
+  if (!data || !Array.isArray(data.rows)) return null;
+  const hit = recordsOf(data, q);
   if (!hit.length) return null;
   const days = Array(7).fill(0), empty = () => Array.from({ length: 7 }, () => Array(24).fill(0)), grid = empty(), cur = empty(), prev = empty();
   const fill = (g, text) => { if (text) for (const p of text.split(' ')) { const [c, n] = p.split(':'), i = parseInt(c, 36); g[Math.floor(i / 24)][i % 24] += parseInt(n, 36); } };

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createPattern, patternOf, weekdayOf } from '../work-pattern.js';
+import { createPattern, patternOf, teamOf, weekdayOf } from '../work-pattern.js';
 
 const FROM = '2026-09-28', TO = '2026-12-26';   // 90 days, Monday to Saturday
 const day = (n) => new Date(Date.parse(`${FROM}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
@@ -37,6 +37,9 @@ test('a TL has the whole team, and a new agent is measured from his first tag', 
   assert.equal(tl.agents, 3); assert.equal(tl.months.prev.ym, '2026-11'); assert.equal(tl.months.cur.ym, '2026-12');
   const n0 = patternOf(d, { ch: 'ff', id: '102', name: 'Night Point' }); assert.equal(n0.months.prev.total, 60); assert.equal(n0.months.cur.total, 52); assert.equal(n0.months.cur.grid.flat().reduce((x, y) => x + y, 0), 52);
   assert.equal(tl.total, patternOf(d, { ch: 'ff', id: '101', name: 'Ravi Kumar' }).total + patternOf(d, { ch: 'ff', id: '102', name: 'x' }).total);
+  const team = teamOf(d, { ch: 'ff', name: 'Umesh' }); assert.deepEqual(team.map((x) => x.id).sort(), ['101', '102']);   // 103 issued only in October
+  const at23 = (t) => t.split(' ').reduce((n, p) => { const [c, k] = p.split(':'); return n + (parseInt(c, 36) % 24 === 23 ? parseInt(k, 36) : 0); }, 0);
+  assert.equal(at23(team.find((x) => x.id === '102').cur), 26); assert.equal(at23(team.find((x) => x.id === '101').cur || '0:0'), 0);
   const n = patternOf(d, { ch: 'ff', id: '104', name: 'New Agent' });
   assert.equal(n.total, 1); assert.equal(n.first, day(88)); assert.equal(n.count.reduce((x, y) => x + y, 0), 2);
 });
