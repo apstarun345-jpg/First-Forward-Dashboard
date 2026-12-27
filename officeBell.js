@@ -149,7 +149,7 @@ window.FF = window.FF || {};
 
   // ---- 🎙️ voice announce ------------------------------------------------------------------------
   function announceText(movers, totalNew, sourceDeltas) {
-    const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+    const hi = U.voicePrefs().lang === 'hi';
     const top = [...(movers || [])].sort((a, b) => b.n - a.n);
     const firstName = (m) => String((m && m.agent) || '').split(/\s+/)[0] || 'Ek agent';
     const sourceName = (ch) => ch === 'GV' ? 'GV Partner' : 'First Forward';
@@ -266,7 +266,7 @@ window.FF = window.FF || {};
           if (settled || id !== attempt) return;
           const Utterance = typeof SpeechSynthesisUtterance === 'function' ? SpeechSynthesisUtterance : window.SpeechSynthesisUtterance;
           if (typeof Utterance !== 'function') { bad('unsupported', id); return; }
-          const langKey = FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en' ? 'en' : 'hi';
+          const langKey = U.voicePrefs().lang !== 'hi' ? 'en' : 'hi';
           let voicePrefs = {}, profile = null, voice = null;
           try { voicePrefs = U.voicePrefs ? (U.voicePrefs() || {}) : {}; } catch { /* defaults */ }
           try { profile = U.voiceProfile ? U.voiceProfile() : null; } catch { /* optional */ }
@@ -375,7 +375,7 @@ window.FF = window.FF || {};
       if (e.target.closest('[data-bell-unlock]')) {
         try { localStorage.setItem(LS_NUDGE_OK, '1'); } catch { /* ignore */ }
         unlock('retry');
-        const text = FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en'
+        const text = U.voicePrefs().lang !== 'hi'
           ? 'Voice announcer is on. I will announce every new tag.'
           : 'Voice is on — I will now announce every new tag aloud.';
         speakAnnounce(text, 3).then((okk) => { if (okk) U.toast('🔊 Voice announcer chalu ✓', 'ok'); });
@@ -621,7 +621,7 @@ window.FF = window.FF || {};
         setVoice(e.target.checked);
         if (e.target.checked) {
           unlock('retry');
-          const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+          const hi = U.voicePrefs().lang === 'hi';
           speakAnnounce(hi ? 'The voice announcer is on.' : 'Voice announcer is on.', 3)
             .then((ok) => U.toast(ok ? '🎙️ Voice Announcer ON · sound ready ✓' : `🎙️ ON, par browser ne awaaz roki (${st.lastErr || 'tap needed'}) — "Enable sound" dabao`, ok ? 'ok' : 'warn'));
         } else U.toast('🔇 Voice Announcer OFF — only a ding will play', 'warn');
@@ -639,13 +639,13 @@ window.FF = window.FF || {};
         if (!voiceOn()) setVoice(true);
         unlock('retry');
         setPrefs({ muteUntil: 0 });
-        const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+        const hi = U.voicePrefs().lang === 'hi';
         speakAnnounce(hi ? 'Voice is on — I will now announce every new tag aloud.' : 'Sound is on — I will announce every new tag.', 3)
           .then((okk) => { U.toast(okk ? '🔊 Sound unlocked ✓ — every new tag will now be announced' : `⚠️ Browser ne roka (${st.lastErr || 'unknown'}) — click once on the page and try again`, okk ? 'ok' : 'err'); refreshMenu(); updateBtn(); });
       }
       if (a === 'test') {
         unlock('retry');
-        const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+        const hi = U.voicePrefs().lang === 'hi';
         speakAnnounce(hi ? 'This is a test — when new tags arrive I will announce them like this.' : 'This is a test — I will announce new tags like this.', 5)
           .then((okk) => U.toast(okk ? '🔊 Voice test chal gaya ✓' : `⚠️ Voice is blocked (${st.lastErr || 'browser'}) — Enable sound dabao`, okk ? 'ok' : 'err'));
       }

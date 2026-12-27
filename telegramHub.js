@@ -154,6 +154,7 @@
       <div class="card" style="padding:14px">
         <h3 style="margin:0 0 6px">✈️ Telegram</h3>
         <div class="dim small">${st.configured ? '✅ Bot connected' : '⚠️ TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are not set in Render'} · <b>no alert / report is sent without admin allow</b>. First allow auto alerts below, then send reports now or on a schedule.</div>
+        <h4 style="margin:14px 0 6px">💬 Private talk with the bot</h4><div id="tg-chat" class="dim small">Loading…</div>
         <h4 style="margin:14px 0 6px">🔐 Auto alerts — admin allow</h4>
         <label class="card" style="padding:10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="tg-auto-on" ${auto.enabled ? 'checked' : ''}><span><b>Allow auto alerts</b> <span class="dim small">(off = no site alert goes to Telegram)</span></span></label>
         <div class="grid g-2" style="gap:8px;margin-top:8px">${Object.entries(labels).map(([k, l]) => `<label class="card" style="padding:8px 10px;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" data-tg-route="${k}" ${auto.routes && auto.routes[k] ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
@@ -172,6 +173,29 @@
         </div>
         <div class="dim small" style="margin-top:8px">The scheduled report sends the data the site refreshed last (when the admin opened it). ${st.snapAt ? `Aakhri snapshot: ${esc(new Date(st.snapAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : 'No snapshot yet — it will be created when you press "Save".'} ${st.lastSent ? `Aakhri schedule send: ${esc(new Date(st.lastSent).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}.` : ''}</div>
       </div>`;
+    const chatBox = host.querySelector('#tg-chat');
+    const chatDraw = async (given) => {
+      let r; try { r = given || await api('/api/telegram/chat', 'GET'); } catch (e) { chatBox.textContent = 'This part did not load. Reopen in a while.'; return; }
+      const c = r.chat || {}, O = c.owners || [];
+      if (c.state === 'elsewhere') { chatBox.innerHTML = `This is set up on the live site, because it is always on: <a href="${esc(r.live)}/#/settings?tab=telegram" target="_blank" rel="noopener">open it there</a>.`; return; }
+      if (c.state === 'no-token') { chatBox.textContent = 'No bot token is set in Render.'; return; }
+      if (c.state === 'taken') { chatBox.innerHTML = `Bot <b>@${esc(c.bot)}</b> already sends its messages to another program, so nothing was changed. Use a new bot for the talk: make one with @BotFather and add its token in Render as <code>TELEGRAM_CHAT_BOT_TOKEN</code>.`; return; }
+      chatBox.innerHTML = `<p style="margin:0 0 8px">Write or speak to ${c.bot ? `<b>@${esc(c.bot)}</b>` : 'the bot'} in your own private chat and it answers from the site's data. Only connected people get an answer, and nobody else can see it. Groups are never answered. For free talk your message and the answers of the last few minutes go to Google Gemini (free plan).</p>
+        ${O.map((o) => `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><b>✅ ${esc(o.name || 'Connected')}</b><button type="button" class="btn small" data-tgc-off="${esc(o.id)}">Disconnect</button></div>`).join('')}
+        ${(c.tls || []).length ? `<p style="margin:10px 0 4px"><b>Team leaders with access to their own team</b></p>${c.tls.map((o) => `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span>👥 <b>${esc(o.tl)}</b> (${esc(o.src)}) · ${esc(o.name)}</span><button type="button" class="btn small" data-tgc-off="${esc(o.id)}">Remove access</button></div>`).join('')}` : ''}
+        <div class="btn-row" style="margin:6px 0"><button type="button" class="btn primary" data-tgc-link>${O.length ? 'Connect another phone' : 'Connect my Telegram'}</button></div><div data-tgc-out></div>
+        ${O.length ? '' : '<p style="margin:8px 0 0">If another script reads the messages of this same bot (for example to add new people by itself), that script stops receiving them while the talk is connected. Then use a new bot: add its token in Render as <code>TELEGRAM_CHAT_BOT_TOKEN</code>.</p>'}`;
+    };
+    chatBox.addEventListener('click', async (e) => {
+      const l = e.target.closest('[data-tgc-link]'), off = e.target.closest('[data-tgc-off]'), out = chatBox.querySelector('[data-tgc-out]'); if (!l && !off) return;
+      const b = l || off; b.disabled = true;
+      try {
+        if (off) { await chatDraw(await api('/api/telegram/chat', 'POST', { unlink: off.dataset.tgcOff })); return; }
+        const r = await api('/api/telegram/chat', 'POST', {}); out.innerHTML = `<a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open Telegram and press Start</a> <span class="dim small">This link works once, for 15 minutes. Do not share it.</span>`;
+        let n = 0; const had = chatBox.querySelectorAll('[data-tgc-off]').length, iv = setInterval(async () => { if (++n > 60 || !chatBox.isConnected) return clearInterval(iv); try { const s = await api('/api/telegram/chat', 'GET'); if (((s.chat || {}).owners || []).length > had) { clearInterval(iv); chatDraw(s); } } catch (x) { /* next time */ } }, 5000);
+      } catch (err) { out.textContent = String((err && err.message) || err); } finally { b.disabled = false; }
+    });
+    chatDraw();
     const msg = (t, bad) => { const m = host.querySelector('#tg-msg'); if (m) { m.textContent = t; m.style.color = bad ? '#b91c1c' : '#15803d'; } };
     const picked = () => [...host.querySelectorAll('[data-tg-rep]:checked')].map((x) => x.dataset.tgRep);
     host.addEventListener('click', async (e) => {

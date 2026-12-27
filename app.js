@@ -2571,7 +2571,7 @@ window.FF = window.FF || {};
       before && before.ff !== after.ff ? classDelta(before.ffClasses, after.ffClasses) : {},
       before && before.gv !== after.gv ? classDelta(before.gvClasses, after.gvClasses) : {}
     );
-    const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+    const hi = U.voicePrefs().lang === 'hi';
     const signed = (n) => `${n >= 0 ? '+' : ''}${U.fmt(n)}`;
     const body = hi
       ? `Aaj ka total ${U.fmt(total)} tags done (${signed(delta)} · FF ${signed(dFf)}, GV ${signed(dGv)}) — Fresh data arrived from Google Sheet.`

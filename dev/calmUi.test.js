@@ -22,9 +22,6 @@ test('A · activity types do not count toward the bell badge', () => {
 
 test('B · sound and mic prompts are top-bar chips, not popups', () => {
   assert.match(read('officeBell.js'), /class="calm-chip" id="ff-sound-chip"/);
-  const a = read('assistant.js');
-  assert.match(a, /function showMicChip/);
-  assert.doesNotMatch(a, /U\.toast\(`👂 Wake word/);
   assert.match(read('app.js'), /el\.classList\.contains\('calm-chip'\)/);
 });
 

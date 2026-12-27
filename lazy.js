@@ -221,13 +221,13 @@ window.FF = window.FF || {};
 
   // 🐚 Shell extras — ye modules ago index.html me eager the (≈550 KB extra parse first paint se
   //    PEHLE). Ab first paint ke baad chhoti waves me aate hain aur apne hooks khud chala lete hain
-  //    (notifications bell, KPI drill drawer, search, assistant, office bell, live assist).
+  //    (notifications bell, KPI drill drawer, search, office bell, live assist).
   const SHELL_WAVES = [
     // Global search is a core shell affordance — load it in the first idle wave.
     ['masterSearch', 'palette', 'notifications', 'liveView'],
     ['kpiDetail', 'stockAge'],
     ['officeBell', 'pushVoice'],
-    ['assistant', 'liveAssist', 'morningCard', 'mascot']
+    ['liveAssist', 'morningCard', 'mascot']
   ];
   let shellPromise = null;
   /** First paint ke baad shell extras load karo; har wave ke baad `afterWave(wave)` hook chalta hai. */

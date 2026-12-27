@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 globalThis.window = globalThis;
 globalThis.FF = {
-  util: {
+  util: { voicePrefs: () => ({ lang: 'hi' }),
     clean: (v) => String(v === null || v === undefined ? '' : v).trim(),
     dateKey: () => '2026-09-29',
     fmt: (n) => String(n),
@@ -22,8 +22,7 @@ globalThis.FF = {
     gv: { master: { agentName: 'B', uniqueId: 'A', vClass: 'F', date: 'P' } },
     gvSheetId: 'gv-sheet',
     features: {}
-  },
-  assistant: { getLang: () => 'hi' }
+  }
 };
 const cell = (v) => ({ v });
 const table = (rows) => ({ rows: rows.map((r) => r.map(cell)) });

@@ -13,6 +13,13 @@ import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits, gvizBootLimitFor, GVIZ_BOOT_WINDOW_SEC, gvizIsFullTab, GVIZ_FULL_TAB_LIMIT } from './gviz-gate.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
+import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
+import { Readable } from 'node:stream';
+import { createMenu } from './telegram-menu.js';
+import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
+import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
+import { xlsxFile, pdfFile } from './bot-files.js';
+import { picture as botPicture, textTable as botTextTable } from './bot-picture.js';
 import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -224,7 +231,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -283,7 +290,6 @@ export const PAGE_PERMISSIONS = [
   { key: 'refresh', label: 'Force refresh from Google', group: 'Actions' },
   { key: 'contacts', label: 'See mobile numbers', group: 'Actions' },
   { key: 'payout', label: 'See payout & download payslips', group: 'Actions' },
-  { key: 'voiceAssistant', label: 'Voice assistant (🎙️ panel + 👂 wake word)', group: 'Actions' },
   // ⚙️ v234 — Settings ke sections bhi admin kisi bhi user ko de sakta hai (Users / Access / Links / Audit / Backup sirf admin)
   { key: 'settings:brand', label: 'Settings · Branding & images', group: 'Settings' },
   { key: 'settings:sound', label: 'Settings · Sound & voice (office bell)', group: 'Settings' },
@@ -323,7 +329,7 @@ export const PERMISSIONS = permissionsFor({ tabs: DEFAULT_TABS });
 // ki zaroorat nahi). Purane users ke saved perms waise hi rehte hain; wo bas kisi page se bind nahi
 // hote, isliye kuch bhi tootta nahi.
 const DEFAULT_USER_PERMS = ['home', 'dataQuality', 'tagIssued', 'masterSearch', 'targets', 'dashboard', 'trend', 'stock', 'stockReport', 'performance', 'gvDashboard', 'gvTrend', 'gvStock', 'gvStockReport', 'gvPerformance',
-  'sheet:StockDataa', 'sheet:REPORT', 'sheet:GV Master', 'sheet:Tag Assignment', 'sheet:GV REPORT', 'export', 'dispatchPlan', 'voiceAssistant', 'directAgents', 'agentsOverview', 'ffAgentSummary', 'gvAgentSummary', 'agentSummary'];
+  'sheet:StockDataa', 'sheet:REPORT', 'sheet:GV Master', 'sheet:Tag Assignment', 'sheet:GV REPORT', 'export', 'dispatchPlan', 'directAgents', 'agentsOverview', 'ffAgentSummary', 'gvAgentSummary', 'agentSummary'];
 
 // Admin-controlled audience for automated notifications. `users` means all approved non-admin
 // users who have notification access; each user's own master/type preferences still apply.
@@ -893,6 +899,14 @@ function tgStore() {
   if (!w.tgPaused584) { w.tgPaused584 = true; w.tg.mode = 'off'; w.tgAuto = { enabled: false, routes: {} }; try { persist('notify').catch(() => {}); } catch { /* optional */ } }   // user ne abhi ke liye Telegram band karwaya — admin khud allow karega
   return w;
 }
+/** v3.125.1046 — TELEGRAM_CHAT_BOT_TOKEN: a bot of its own for the private talk; without it the alert bot is used. */
+const telegramChat = SITE_COPY ? null : createTelegramChat({
+  ...(process.env.TELEGRAM_API_BASE ? { api: process.env.TELEGRAM_API_BASE } : {}), token: String(process.env.TELEGRAM_CHAT_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim(), base: tgCfg().base,
+  store: () => { const w = tgStore(); if (!w.tgChat || typeof w.tgChat !== 'object') w.tgChat = { owners: [] }; return w.tgChat; }, save: () => { persist('notify').catch(() => {}); },
+  isAdmin: (name) => (db.users || []).some((u) => u && u.username === name && u.role === 'admin'),
+  ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m),
+  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, teamMenu: (t) => botTeamMenu(t), warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
+});
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
   const c = tgCfg();
@@ -1223,6 +1237,8 @@ async function issueTimeLoad() {
   return true;
 }
 // 🗣️ v3.125.1041 — the robot's natural voice: made on the Mac copy, asked for by the live site (robot-voice.js).
+// v3.125.1045 — JARVIS and his AI model were removed: whatever is left of the download on the Mac goes too
+if (SITE_COPY) setTimeout(() => { fs.rm(path.join(DATA_DIR, 'jarvis-brain'), { recursive: true, force: true }).catch(() => {}); }, 5e3).unref?.();
 const robotVoice = SITE_COPY && process.env.ROBOT_VOICE !== 'off' ? createRobotVoice({ dir: path.join(DATA_DIR, 'robot-voice'), engineFile: path.join(__dirname, 'robot-voice-engine.js'), dataDir: path.join(__dirname, 'voice-data'), log: (m) => console.log('🗣️', m) }) : null;
 const robotVoiceFar = SITE_COPY ? null : createVoiceFar({ sign: (time, body) => signCopy(process.env.APPS_SCRIPT_SECRET, time, body) });
 const macLink = { url: '', file: path.join(DATA_DIR, 'robot-voice', 'mac-link.txt') };
@@ -1839,7 +1855,14 @@ function plVisitors(linkId) {
   return [...m.values()].sort((a, b) => b.last - a.last).slice(0, 40);
 }
 
+// v3.125.1049 — a request that the server makes to itself for a connected admin (approve from Telegram): the same route as a click on the site. Only this file can mark a request.
+const INNER_USER = new WeakMap();
+async function innerApi(username, method, path, body) {
+  const req = Readable.from([Buffer.from(JSON.stringify(body || {}))]); Object.assign(req, { method, url: path, headers: { host: 'internal' }, socket: { remoteAddress: 'telegram' } }); INNER_USER.set(req, username);
+  return new Promise((ok, no) => { const res = { status: 0, headersSent: false, writableEnded: false, setHeader() {}, getHeader() {}, on() { return res; }, once() { return res; }, writeHead(s) { res.status = s; res.headersSent = true; return res; }, end(b) { res.writableEnded = true; let j = {}; try { j = JSON.parse(String(b || '{}')); } catch { /* no JSON */ } ok({ status: res.status, body: j }); } }; Promise.resolve(handleApi(req, res, new URL(path, 'http://internal'))).catch(no); });
+}
 function sessionUser(req) {
+  if (INNER_USER.has(req)) { const u = findUser(INNER_USER.get(req)); return u && u.approved ? u : null; }
   const token = parseCookies(req).ff_sid;
   if (!token) return null;
   const s = db.sessions[sha(token)];
@@ -3986,6 +4009,8 @@ function workspaceStore() {
   if (!Array.isArray(w.notes)) w.notes = [];
   // 🏷️ IDFC Agents Tag Request (v3.24) — notify kind ke andar hi durable (naya storage kind nahi).
   if (!Array.isArray(w.tagRequests)) w.tagRequests = [];
+  // v3.125.1045 — JARVIS was removed: what it had kept goes too
+  delete w.jarvisMind; delete w.jarvis; if (db.notify.watch) delete db.notify.watch.jarvis;
   return w;
 }
 const workspaceId = (prefix) => `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`;
@@ -5012,7 +5037,7 @@ function botParseRules(text) {
   const vrn = (t.toUpperCase().replace(/\s+/g, '').match(/[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}/) || [])[0] || '';
   const tagId = (t.match(/\b([0-9A-F]{20,24})\b/i) || t.match(/\b(\d{6,8}-\d{3}-\d{5,9})\b/) || [])[1] || '';
   const word = (re) => re.test(l);
-  const stop = new Set('ka ki ke ko kitne kitna kitni issuance issue activation lage lagaye lagi tag tags fastag stock complaint complaints shikayat aaj aj kal is iss id agent ne me mein se tak total batao bata do dikhao kya hai h he month mahine mahina pichhle pichle last din days hafte week report bhejo ab abhi team tl wale wala please plz bhai sir data details detail pending hello hi hii hey namaste kaise ho thanks thank you ok okay good morning night sab all class classes vc vc4 vc20 vc5 commercial car wise date monthly daily overall saare saari sabhi type hisab har roz current this previous sabka sabki trend janna mujhe chahiye dekhna wise'.split(' '));
+  const stop = new Set('profile mobile phone contact details detail dikhado ka ki ke ko kitne kitna kitni issuance issue activation lage lagaye lagi tag tags fastag stock complaint complaints shikayat aaj aj kal is iss id agent ne me mein se tak total batao bata do dikhao kya hai h he month mahine mahina pichhle pichle last din days hafte week report bhejo ab abhi team tl wale wala please plz bhai sir data details detail pending hello hi hii hey namaste kaise ho thanks thank you ok okay good morning night sab all class classes vc vc4 vc20 vc5 commercial car wise date monthly daily overall saare saari sabhi type hisab har roz current this previous sabka sabki trend janna mujhe chahiye dekhna wise'.split(' '));
   const name = l.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w)).join(' ');
   if (tagId || (vrn && word(/vrn|gadi|gaadi|vehicle|tag|status|kaha|kahan/)) || (vrn && !id)) return { intent: 'tag', q: tagId || vrn };
   const ids2 = [...t.matchAll(/\b(APS\d{4,}|\d{5,9})\b/gi)].map((x) => x[1]);
@@ -5037,7 +5062,7 @@ function botParseRules(text) {
 
 async function botGemini(sys, text, maxTokens) {
   const key = process.env.GEMINI_API_KEY; if (!key) return null;
-  const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean);
+  const models = [process.env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean);
   for (const model of models) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 12e3);
     try {
@@ -5090,7 +5115,7 @@ async function botGvDay(day) {
   for (const r of data || []) {
     const tag = String(r.tag_id_number || r.tag_id || r.tagId || '').trim();
     const added = String(r.date_added || r.dateAdded || r.created_at || '').trim();
-    rows.push([tag || `${r.unique_id || r.id}|${r.sno || r.serial_no || ''}`, /^\d{4}-\d{2}-\d{2}/.test(added) ? bI(added.slice(0, 10)) : day, bI(r.unique_id || r.id), bI(r.supervisor_agent_id), bI(r.agent_name), bI(r.supervisor_name), bI(classBucket(String(r.cch || ''), String(r.vclass || r.v_class || ''), set))]);
+    rows.push([tag || `${r.unique_id || r.id}|${r.sno || r.serial_no || ''}`, /^\d{4}-\d{2}-\d{2}/.test(added) ? bI(added.slice(0, 10)) : day, bI(r.unique_id || r.id), bI(r.supervisor_agent_id), bI(r.agent_name), bI(r.supervisor_name), bI(classBucket(String(r.cch || ''), String(r.vclass || r.v_class || ''), set)), bI(r.vclass || r.v_class)]);
   }
   // purane din ka raw data bot ke liye mangaya tha to raw cache se hata do (memory na badhe)
   if (!had && day < botAddDays(today, -2)) gvApiDayCache.delete(day);
@@ -5098,14 +5123,13 @@ async function botGvDay(day) {
   if (BOT_GV_DAYS.size > 100) BOT_GV_DAYS.delete(BOT_GV_DAYS.keys().next().value);
   return rows;
 }
-// garam rakho: boot ke 10 min baad aur har 6 ghante — pichhla + is mahina, taaki bot ka pehla sawaal bhi turant aaye
-setTimeout(function botGvWarm() { if (process.env.GV_API_SECRET) botGvRange(botMonthStart(dateKeyNow(), 1), dateKeyNow()).catch(() => {}); setTimeout(botGvWarm, 6 * 3600e3).unref(); }, 10 * 60e3).unref();
 async function botGvRange(from, to) {   // gvApiReport jaisa: ±1 din, date_added se din, tag se dedupe
   const days = []; for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) days.push(d);
   const out = [], seen = new Set(); let i = 0;
-  const lists = new Array(days.length);
-  const worker = async () => { while (i < days.length) { const k = i++; lists[k] = await botGvDay(days[k]).catch(() => []); } };
+  const lists = new Array(days.length); let failed = 0;
+  const worker = async () => { while (i < days.length) { const k = i++; lists[k] = await botGvDay(days[k]).catch(() => { failed++; return []; }); } };
   await Promise.all([worker(), worker(), worker()]);
+  if (failed) throw new Error(`GV API: ${failed} of ${days.length} days did not load`);
   for (const list of lists) for (const r of list || []) { if (seen.has(r[0])) continue; seen.add(r[0]); if (r[1] >= from && r[1] <= to) out.push(r); }
   return out;
 }
@@ -5123,45 +5147,12 @@ async function botIssuance(q, from, to, opt) {
   const recs = []; // { d, c, n, src }
   const gv = { n: 0 }, ff = { n: 0 }; let who = reg ? reg.name : '', tl = reg ? reg.tlName || '' : '', team = false; const errs = [];
   const add = (d, c, n, src) => { if (!d || d < from || d > to || !n) return; recs.push({ d, c, n }); src.n += n; };
-  const gvJob = (async () => { if (process.env.GV_API_SECRET) {
-    try {
-      for (const r of await botGvRange(from, to)) {
-        const x = { day: r[1], id: r[2], supId: r[3], agent: r[4], supName: r[5], cls: r[6] };
-        let hit = !q;
-        const sc = opt.scope || '';
-        if (!hit && sc !== 'team' && ids.has(idNorm(x.id))) { hit = true; who = who || x.agent; tl = tl || x.supName; }
-        if (!hit && sc !== 'agent' && ids.has(idNorm(x.supId))) { hit = true; team = true; who = who || x.supName; }
-        if (!hit && !isId && lq.length >= 3) { if (sc !== 'team' && String(x.agent).toLowerCase().includes(lq)) { hit = true; who = who || x.agent; } else if (sc !== 'agent' && String(x.supName).toLowerCase().includes(lq)) { hit = true; team = true; who = who || x.supName; } }
-        if (hit) add(x.day, botClsKey(x.cls), 1, gv);
-      }
-    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); }
-  } })();
-  const ffJob = (async () => { try {
-    const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR';
-    const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
-    const master = idNorm(e.gvMasterId || '5845036');   // GV rows EIR me master ID par aati hain — woh GV API se already gin li
-    const esc = (v) => String(v).replace(/'/g, '');
-    let where = `${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}'`;
-    if (q) {
-      const sc = opt.scope || '';
-      const conds = sc === 'team' ? [...ids].map((x) => `${L.tlId} = '${esc(x)}'`) : [...ids].flatMap((x) => [`${L.id} = '${esc(x)}'`, `${L.leg} = '${esc(x)}'`]);
-      if (!isId && lq.length >= 3) { if (sc !== 'team') conds.push(`lower(${L.name}) contains '${esc(lq)}'`); if (sc !== 'agent') conds.push(`lower(${L.tl}) contains '${esc(lq)}'`); }
-      if (!conds.length) conds.push(`${L.id} = '__none__'`);
-      where += ` and (${conds.join(' or ')})`;
-    }
-    const extra = q && !isId ? `, ${L.name}, ${L.tl}` : '';
-    const tq = `select ${L.cls}, todate(${L.date}), count(${L.tag}), ${L.id}${extra} where ${where} group by ${L.cls}, todate(${L.date}), ${L.id}${extra} limit 50000`;
-    const run = (qq) => gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: qq }), sheet);
-    let r; try { r = await run(tq); } catch (err) { if (!/type|mismatch|number/i.test(String((err && err.message) || err))) throw err; r = await run(tq.replace(/ = '(\d+)'/g, ' = $1')); }
-    for (const x of r.rows || []) {
-      const c = x.c || [];
-      if (idNorm(idCellText(x, 3)) === master) continue;
-      if (opt.scope === 'team') team = true;
-      if (q && !isId && !who) { const nm = String((c[4] && c[4].v) || ''), t2 = String((c[5] && c[5].v) || ''); if (nm.toLowerCase().includes(lq)) who = nm; else if (t2.toLowerCase().includes(lq)) { who = t2; team = true; } }
-      add(botGvizDay(c[1] && c[1].v), botClsKey(c[0] && c[0].v), Number(c[2] && c[2].v) || 0, ff);
-    }
-  } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })();
-  await Promise.all([gvJob, ffJob]);
+  const sc = opt.scope || '', near = (t) => !isId && lq.length >= 3 && String(t).toLowerCase().includes(lq);
+  const dat = await botData().each(from, to, (o, d, c, n) => {
+    let hit = !q; if (!hit && sc !== 'team' && (ids.has(idNorm(o.id)) || (o.leg && ids.has(idNorm(o.leg))) || near(o.name))) { hit = true; who = who || o.name; tl = tl || o.tl; }
+    if (!hit && sc !== 'agent' && ((o.tlId && ids.has(idNorm(o.tlId))) || near(o.tl))) { hit = true; team = true; who = who || o.tl; }
+    if (hit) add(d, botClsKey(c), n, o.src === 'GV' ? gv : ff);
+  }); errs.push(...dat.errs);
   const use = wantCls ? recs.filter((r) => r.c === wantCls) : recs;
   const total = use.reduce((t, r) => t + r.n, 0), cls = {}, days = {}, months = {};
   for (const r of recs) cls[r.c] = (cls[r.c] || 0) + r.n;
@@ -5223,44 +5214,127 @@ async function botStockAll(cls) {
 }
 // 🧰 v3.125.973 — WhatsApp bot: top/bottom, 0 wale, TL ranking, stock khatam andaza, compare, profile, file, chart, reminders
 const BOT_OUT_ST = ['ISSUE', 'SOLD', 'DISPATCH', 'DELIVER', 'RETURN', 'CANCEL', 'DEAD', 'BLOCK', 'LOST', 'DAMAGE', 'REPLAC', 'VOID', 'EXPIRE', 'CLOSED', 'INACTIVE'];
+// ⚡ v3.125.1047 — the bot's own copy of the figures (bot-data.js): two months of tags per agent, day and class, and the stock; read once, then answered from memory
+let botDataBox = null;
+function botData() {
+  return (botDataBox ||= createBotData({ today: dateKeyNow, log: (m) => console.warn('✈️', m),
+    loadIssue: async (from, to) => {
+      const s = db.settings || {}, e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036'), rows = [], errs = [];
+      const L = { id: colLetter(e.agentId, 'J'), leg: colLetter(e.agentLegacyId, 'K'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
+      // v3.125.1048 — GV from the GV Master sheet, one grouped answer a month; the ApnaPayment API (one call a day) only when the sheet gives nothing
+      const gv = async () => {
+        const G = ibGvmLetters(), M = (s.gv && s.gv.master) || {}, cch = colLetter(M.cch, 'G'), tlId = colLetter(M.tlId, 'C'), out = [], set = s.gvClassCch;
+        const add = (id, name, tl, tlid, vc, cc, day, n) => { const b = bI(classBucket(cc, vc, set)), raw = clsOf(vc || cc); out.push(['GV', id, '', name, tl, tlid, b === 'VC4' || b === 'VC20' || !/^VC\d+$/.test(raw) || raw === 'VC4' || raw === 'VC20' ? b : raw, day, n]); };
+        let why = '';
+        try { for (let a = from; a <= to; a = botDayAdd(botMonthEnd(a.slice(0, 7)), 1)) { const b = [botMonthEnd(a.slice(0, 7)), to].sort()[0], K = `${G.id}, ${G.name}, ${G.tl}, ${tlId}, ${G.cls}, ${cch}, ${G.date}`;
+          const r = await gvizPageQuick(ibGvmParams(`select ${K}, count(${G.tag}) where ${G.date} >= date '${a}' and ${G.date} <= date '${b}' and ${G.id} is not null group by ${K} limit 100000`), 'GV Master');
+          for (const x of r.rows) { const c = x.c || []; add(idCellText(x, 0), String((c[1] && c[1].v) || ''), String((c[2] && c[2].v) || '').trim(), idCellText(x, 3), idCellText(x, 4), idCellText(x, 5), gvizCellDayKey(c[6]), Number(c[7] && c[7].v) || 0); } } } catch (x) { why = String((x && x.message) || x).slice(0, 80); out.length = 0; }
+        if (!out.length && process.env.GV_API_SECRET) { console.warn(`✈️ bot data: GV Master gave nothing${why ? ` (${why})` : ''}, asking the GV API`); for (const r of await botGvRange(from, to)) add(r[2], r[4], r[5], r[3], r[7], r[6], r[1], 1); }
+        if (!out.length) throw new Error(why || 'no rows');
+        // new rows often have no team leader yet: take it from the agent's other rows, then from the stock sheet
+        const known = new Set(out.filter((r) => r[4]).map((r) => idNorm(r[1])));
+        if (out.some((r) => !known.has(idNorm(r[1])))) try { const T = new Map((await botData().stock({ src: 'GV' })).list.filter((o) => o.tl).map((o) => [idNorm(o.id), o])); for (const r of out) { const o = !r[4] && !known.has(idNorm(r[1])) && T.get(idNorm(r[1])); if (o) { r[4] = o.tl; r[5] = o.tlId; } } } catch { /* the figures are right without it */ }
+        return out;
+      };
+      await Promise.all([(async () => { try { for (const r of await gv()) rows.push(r); } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 60)); } })(),
+        (async () => { try { for (let a = from; a <= to; a = botDayAdd(botMonthEnd(a.slice(0, 7)), 1)) { const b = [botMonthEnd(a.slice(0, 7)), to].sort()[0], G = `${L.id}, ${L.leg}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, todate(${L.date})`;   // a month at a time: smaller answers
+          const r = await gvizPageQuick(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${G}, count(${L.tag}) where ${L.date} >= date '${a}' and ${L.date} < date '${botDayAdd(b, 1)}' and ${L.id} is not null group by ${G} limit 100000` }), sheet);
+          for (const x of r.rows || []) { const id = idCellText(x, 0), c = x.c || []; if (idNorm(id) === master) continue; rows.push(['FF', id, idCellText(x, 1), (c[2] && c[2].v) || '', (c[3] && c[3].v) || '', idCellText(x, 4), idCellText(x, 5), botGvizDay(c[6] && c[6].v), Number(c[7] && c[7].v) || 0]); } } } catch (x) { errs.push('FF: ' + String((x && x.message) || x).slice(0, 60)); } })()]);
+      const sum = (c) => rows.reduce((t, r) => (r[0] === c ? t + r[8] : t), 0); console.log(`✈️ bot data: ${from}..${to} · FF ${sum('FF')} · GV ${sum('GV')} tags${errs.length ? ` · ${errs.join(' · ')}` : ''}`);
+      return { rows, errs };
+    },
+    loadStock: async () => {
+      const s = db.settings || {}, rows = [], errs = [], NO = /^(NOT\s*ASSIGNED|NULL|NA|-)$/i;
+      await Promise.all([(async () => { try {
+        const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d, c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') }, G = `${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}`;
+        const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${G}, count(${c.tag}) where ${c.id} is not null group by ${G}` })), { maxAgeMs: 8 * 60e3 }); if (out.status < 200 || out.status >= 300) throw new Error(`Tag Assignment ${out.status}`);
+        for (const r of parseGvizServer(out.body).rows || []) { const id = String(serverCell(r, 0) || '').trim(), stt = String(serverCell(r, 5) || '').toUpperCase(); if (!id || NO.test(id) || BOT_OUT_ST.some((w) => stt.includes(w))) continue; const tl = String(serverCell(r, 2) || '').trim(); rows.push(['GV', id, String(serverCell(r, 1) || '').trim(), NO.test(tl) ? '' : tl, String(serverCell(r, 3) || '').trim(), serverCell(r, 4), serverNumber(serverCell(r, 6)) || 0]); }
+      } catch (x) { errs.push('GV: ' + String((x && x.message) || x).slice(0, 60)); } })(), (async () => { try {
+        const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa', L = { id: colLetter(st.agentId, 'H'), name: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') }, G = `${L.id}, ${L.name}, ${L.tl}, ${L.cls}`;
+        const r = await gvizPageQuick(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${G}, count(${L.tag}) where ${L.tag} is not null and ${L.id} is not null group by ${G}` }), sheet);
+        for (const x of r.rows || []) { const id = idCellText(x, 0), c = x.c || []; if (!id || NO.test(id) || idNorm(id) === idNorm((s.eir || {}).gvMasterId || '5845036')) continue; rows.push(['FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', '', idCellText(x, 3), Number(c[4] && c[4].v) || 0]); }
+      } catch (x) { errs.push('FF: ' + String((x && x.message) || x).slice(0, 60)); } })()]);
+      return { rows, errs };
+    } }));
+}
+// ⚡ v3.125.1049 — what the new pages of the bot need: targets, unusual vehicles, complaints, the times of the automatic messages, a team leader's own menu
+const botReqItems = (r) => [...(r.matUnits || []).map((u) => `${u.item} ${u.qty || 1}`), ...(r.bioUnits || []).map((u) => `${u.device || 'Biometric device'}`), ...(!(r.matUnits || []).length && r.matQty ? [`Material ${r.matQty}`] : []), ...(!(r.bioUnits || []).length && r.bioQty ? [`Biometric ${r.bioQty}`] : [])];
+function botTargets(ym) {
+  const s = db.settings || {}, val = (t) => Number(t.target) > 0 ? Number(t.target) : Object.values(t.classTargets || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+  return { agents: (Array.isArray(s.targets) ? s.targets : []).filter((t) => t && t.ym === ym && (val(t) > 0 || t.goal === 'active')).map((t) => ({ src: (t.source || String(t.key || '').split('|')[0]) === 'gv' ? 'GV' : 'FF', agent: t.agent || String(t.key || '').split('|')[1] || '', tl: t.tl || '', target: val(t), active: !val(t) })), tls: (Array.isArray(s.tlTargets) ? s.tlTargets : []).filter((t) => t && t.ym === ym && Number(t.target) > 0).map((t) => ({ tl: t.tl, target: Number(t.target) })) };
+}
+const botVrnBox = new Map(), botVrnGoing = new Map();
+/** Vehicles whose number is wrong or a chassis number, and replacements. The sheets give only such rows, ten days at a time. A kept copy is given at once and
+ *  read again behind after 30 minutes; without a copy the answer waits up to 25 seconds, then null (the reading goes on). A channel that fails keeps its old rows. */
+async function botVrn(from, to) {
+  const key = `${from}|${to}`, hit = botVrnBox.get(key); if (hit && Date.now() - hit.at < (hit.errs.length ? 60e3 : 30 * 60e3)) return hit;
+  if (!botVrnGoing.has(key)) botVrnGoing.set(key, botVrnRead(from, to, hit).then((o) => { botVrnBox.delete(key); botVrnBox.set(key, o); while (botVrnBox.size > 2) botVrnBox.delete(botVrnBox.keys().next().value); return o; }).finally(() => botVrnGoing.delete(key)));
+  const go = botVrnGoing.get(key); go.catch(() => {}); return hit || Promise.race([go, new Promise((ok) => setTimeout(() => ok(null), 25e3))]);
+}
+async function botVrnRead(from, to, old) {
+  const s = db.settings || {}, e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036'), errs = [], parts = []; for (let a = from; a <= to; a = botDayAdd(a, 10)) parts.push([a, [botDayAdd(a, 10), botDayAdd(to, 1)].sort()[0]]);
+  const one = (src, id, name, tl, tlId, cls, vrn, st, day) => { const k = { wrong: 'w', chassis: 'c' }[vrnLengthStatus(vrn, s)] || '', repl = /repl/i.test(st); return k || repl ? { src, id, name: String(name || id || '-').trim(), tl: String(tl || '').trim(), tlId, cls: clsOf(cls), vrn: String(vrn || '').trim(), kind: k, repl, day } : null; }, v = (x, i) => String((x.c && x.c[i] && x.c[i].v) ?? '');
+  const channel = async (src, read) => { const L = []; try { for (const [a, b] of parts) for (const x of await read(a, b)) if (x) L.push(x); return L; } catch (x) { errs.push(`${src}: ${String((x && x.message) || x).slice(0, 80)}`); return old ? old.rows.filter((r) => r.src === src) : []; } };
+  const G = ibGvmLetters(), M = (s.gv && s.gv.master) || {}, st = colLetter(M.status, 'N'), F = [colLetter(e.agentId, 'J'), colLetter(e.agentName, 'L'), colLetter(e.tlName, 'BA'), colLetter(e.tlId, 'AV'), colLetter(e.cls, 'D'), colLetter(e.vrn, 'B'), colLetter(e.type, 'P'), colLetter(e.date, 'AA')];
+  const [gv, ff] = await Promise.all([
+    channel('GV', async (a, b) => (await gvizPageServerInner(ibGvmParams(`select ${G.id}, ${G.name}, ${G.tl}, ${colLetter(M.tlId, 'C')}, ${G.cls}, ${colLetter(M.cch, 'G')}, ${G.vrn}, ${st}, ${G.date} where ${G.date} >= date '${a}' and ${G.date} < date '${b}' and (${G.vrn} matches '.{11,}' or ${st} matches '.*[Rr][Ee][Pp][Ll].*') limit 100000`), 'GV Master')).rows.map((x) => one('GV', idCellText(x, 0), v(x, 1), v(x, 2), idCellText(x, 3), idCellText(x, 4) || idCellText(x, 5), v(x, 6), v(x, 7), gvizCellDayKey(x.c && x.c[8])))),
+    channel('FF', async (a, b) => (await gvizPageServerInner(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${F.join(', ')} where ${F[7]} >= date '${a}' and ${F[7]} < date '${b}' and ${F[0]} is not null and (${F[5]} matches '.{11,}' or ${F[6]} matches '.*[Rr][Ee][Pp][Ll].*') limit 100000` }), sheet)).rows.map((x) => { const id = idCellText(x, 0); return idNorm(id) === master ? null : one('FF', id, v(x, 1), v(x, 2), idCellText(x, 3), idCellText(x, 4), v(x, 5), v(x, 6), gvizCellDayKey(x.c && x.c[7])); }))
+  ]);
+  const rows = [...gv, ...ff], cnt = (c) => [rows.filter((x) => x.src === c && x.kind === 'w').length, rows.filter((x) => x.src === c && x.kind === 'c').length, rows.filter((x) => x.src === c && x.repl).length].join('/'); console.log(`✈️ bot vehicles: ${from}..${to} · wrong/chassis/replacement FF ${cnt('FF')} · GV ${cnt('GV')}${errs.length ? ` · ${errs.join(' · ')}` : ''}`);
+  return { rows, errs, at: Date.now() };
+}
+/** Bank complaints of this and last month; null while the first reading is going on. */
+async function botCases() {
+  const from = botMonthStart(dateKeyNow(), 1); await Promise.race([complaintsSvc.ensureRange(from).catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
+  const m = complaintsSvc.meta(); if (!m.okAt) return null; return { rows: complaintsSvc.rows({ from }), from: m.coverFrom && m.coverFrom > from ? m.coverFrom : from };
+}
+const botAuto = () => { const a = ((tgStore().tgChat || {}).auto) || {}; return { ...a, morning: { on: true, time: '09:30', ...(a.morning || {}) }, stock: { on: true, ...(a.stock || {}) } }; };
+const botTeams = new Map();
+function botTeamMenu(t) {   // the same menu on the figures of one team
+  const key = `${t.src}|${t.tl}|${t.tlId}`; let M = botTeams.get(key); if (M) return M; const keep = teamOnly(t), name = String(t.tl).trim().toUpperCase();
+  M = createMenu({ data: scoped(botData(), keep), only: TL_PAGES, name: t.tl, today: dateKeyNow, xlsx: xlsxFile, pdf: pdfFile, link: '', made: () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }), isDirect: (o, src) => dispatchIsDirect(o, src === 'GV' ? 'gv' : 'ff', db.settings || {}), mobile: (id, n) => botMobileOf(id, n),
+    vrn: async (a, b) => { const r = await botVrn(a, b); return r && { ...r, rows: r.rows.filter(keep) }; }, targets: (ym) => { const T = botTargets(ym), same = (x) => String(x).trim().toUpperCase() === name; return { agents: T.agents.filter((x) => x.src === t.src && same(x.tl)), tls: T.tls.filter((x) => same(x.tl)) }; } });
+  botTeams.set(key, M); if (botTeams.size > 30) botTeams.delete(botTeams.keys().next().value); return M;
+}
+/** Every minute: the morning report at its time, and the stock warning at 10 and 16. Marked and saved before sending, so a restart never sends twice. */
+const botClock = { busy: false, tries: 0 };
+async function botAutoTick(now = new Date(Date.now() + 5.5 * 3600e3)) {
+  const c = tgStore().tgChat; if (!telegramChat || !c || !(c.owners || []).length || botClock.busy) return; const hm = now.toISOString().slice(11, 16), t = dateKeyNow(), A = botAuto(), mins = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3)), at = mins(hm); botClock.busy = true;
+  try {
+    const M = A.morning, S = A.stock; if (M.on && M.last !== t && at >= mins(M.time) && at < Math.max(mins(M.time) + 120, 14 * 60) && botClock.tries < 4) {
+      const y = botDayAdd(t, -1), ff = await botData().issue(y, y, { src: 'FF' }); if (ff.total || at >= mins(M.time) + 60) { botClock.tries++; const L = await botMenuPages().morning(); c.auto = { ...botAuto(), morning: { ...botAuto().morning, last: t } }; await persist('notify'); const n = await telegramChat.tell(L); botClock.tries = 0; console.log(`✈️ morning report sent to ${n}`); }
+    } else if (M.last === t) botClock.tries = 0;
+    const slot = at >= 960 && at < 1080 ? `${t}b` : at >= 600 && at < 780 ? `${t}a` : ''; if (S.on && slot && S.last !== slot) { const st = await botData().stock(), is = await botData().issue(`${t.slice(0, 7)}-01`, t); if (!st.errs.length && !is.errs.length) { const { r, told } = await botMenuPages().stockWarning(S.told || {}); c.auto = { ...botAuto(), stock: { ...botAuto().stock, last: slot, told } }; await persist('notify'); if (r) await telegramChat.tell([r]); console.log(`✈️ stock warning: ${r ? 'sent' : 'nobody new'}`); } }
+  } catch (e) { console.warn('✈️ automatic message:', String((e && e.message) || e).slice(0, 160)); } finally { botClock.busy = false; }
+}
+const botPay = { etag: '', months: new Map() };
+let botMenuBox = null;
+function botMenuPages() {
+  const snap = async () => { const S = globalThis.__ffPayoutSnap || {}; if (!S.data && globalThis.__ffPayoutGet) await Promise.race([globalThis.__ffPayoutGet().catch(() => null), new Promise((ok) => setTimeout(ok, 25e3))]); return S.data || null; };
+  const ymOf = (tab) => { const m = String(tab).match(/^([A-Za-z]{3})[a-z]* (\d{2})$/), i = m ? payoutCore.MONTHS.findIndex((x) => x.toLowerCase() === m[1].toLowerCase()) : -1; return i < 0 ? '' : `20${m[2]}-${String(i + 1).padStart(2, '0')}`; };
+  return (botMenuBox ||= createMenu({ data: botData(), today: dateKeyNow, xlsx: xlsxFile, pdf: pdfFile, link: `${tgCfg().base}/#/tagRequest`, made: () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+    isDirect: (o, src) => dispatchIsDirect(o, src === 'GV' ? 'gv' : 'ff', db.settings || {}), mobile: (id, name) => botMobileOf(id, name),
+    npci: (items) => Promise.all(items.map((x) => Promise.race([npciEngine().checkCached(npciCleanItem(x)), new Promise((ok) => setTimeout(() => ok({ input: x, retry: true, records: [] }), 25e3))]).catch(() => ({ input: x, retry: true, records: [] })))),
+    requests: () => (workspaceStore().tagRequests || []).filter((r) => (r.status || 'pending') === 'pending').sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).map((r) => ({ no: String(r.id), name: (r.agent && r.agent.name) || r.byName || '-', id: (r.agent && r.agent.agentId) || '', total: Number(r.total) || 0, rows: (r.rows || []).map((x) => `${x.cls} ${Number(x.approved) || Number(x.requested) || 0}`).join(', ') || botReqItems(r).join(', '), at: String(r.at || '').slice(0, 10) })),
+    request: (id) => { const r = (workspaceStore().tagRequests || []).find((x) => x && String(x.id) === String(id)); if (!r) return null; const a = r.agent || {}, rows = (r.rows || []).map((x) => ({ agent: x.agentName || '', cls: x.cls, n: Number(x.approved) || 0, asked: x.requested === undefined ? Number(x.approved) || 0 : Number(x.requested) || 0, stock: Number(x.stock) || 0, cur: Number(x.cur) || 0 })), items = botReqItems(r); return { id: String(r.id), status: r.status || 'pending', name: a.name || r.byName || '-', agentId: a.agentId || '', src: (a.channel || (r.rows && r.rows[0] && r.rows[0].channel)) === 'gv' ? 'GV' : 'FF', tl: a.tl || (r.rows && r.rows[0] && r.rows[0].tl) || '', mobile: a.mobile || '', address: a.address || '', pincode: a.pincode || '', courier: r.courier || '', note: r.note || '', by: (r.employee && r.employee.name) || r.byName || '', at: String(r.at || '').slice(0, 10) || dateKeyNow(), total: Number(r.total) || 0, dup: Number(r.dupCount) || 0, rows, items, sig: sha(JSON.stringify([rows, items, r.total])).slice(0, 8) }; },
+    decide: async (id, status, username) => { const u = username && findUser(username); if (!u || u.role !== 'admin') return false; try { const r = await innerApi(username, 'PUT', `/api/tag-requests/${encodeURIComponent(id)}`, { status }); if (r.status !== 200) console.warn(`✈️ request ${status}: ${r.status} ${String(r.body.error || '').slice(0, 100)}`); return r.status === 200; } catch (e) { console.warn('✈️ request:', String((e && e.message) || e).slice(0, 120)); return false; } },
+    targets: botTargets, targetLink: `${tgCfg().base}/#/targets`, vrn: botVrn, complaints: botCases,
+    access: { list: () => (telegramChat ? telegramChat.leaders() : []), invite: (t, by) => telegramChat.invite(t, by || ''), remove: (id) => telegramChat.unlink(id) }, auto: botAuto, setAuto: (x) => { const c = tgStore().tgChat; c.auto = { ...botAuto(), ...x }; persist('notify').catch(() => {}); },
+    payout: { match: (m, want) => payoutCore.matchMonth(m.apn, m.fnf, want), status: (f) => payoutCore.statusOf(f),
+      months: async () => { const S = await snap(); return S ? (S.months || []).map((t) => ({ tab: t, ym: ymOf(t) })).filter((m) => m.ym).sort((a, b) => (a.ym < b.ym ? 1 : -1)).map((m) => ({ ...m, label: new Date(`${m.ym}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) })) : null; },
+      month: async (ym) => { const S = await snap(); if (!S) return null; if (botPay.etag !== S.etag) { botPay.etag = S.etag; botPay.months.clear(); } if (!botPay.months.has(ym)) { const j = JSON.parse((await new Promise((ok, no) => zlib.gunzip(S.buf, (e, b) => (e ? no(e) : ok(b))))).toString('utf8')), m = (j.months || []).find((x) => x.ym === ym); botPay.months.set(ym, m ? { ym, label: m.label, apn: m.apn || { rows: [] }, fnf: m.fnf || { rows: [] } } : null); while (botPay.months.size > 2) botPay.months.delete(botPay.months.keys().next().value); } return botPay.months.get(ym); } } }));
+}
 // Agent-wise issuance (GV API + FF EIR) for a period → Map key → { id, name, tl, tlId, src, n, cls }
 async function botAgentAgg(from, to) {
-  const s = db.settings || {}, m = new Map(), errs = [];
-  const put = (src, id, name, tl, tlId, c, n) => { if (!n) return; const k = `${src}|${idNorm(id) || String(name).toLowerCase()}`; let o = m.get(k); if (!o) { o = { id: String(id || ''), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; if (!o.name && name) o.name = String(name); if (!o.tl && tl) o.tl = String(tl); };
-  const gvJob = (async () => { if (!process.env.GV_API_SECRET) return; try { for (const r of await botGvRange(from, to)) put('GV', r[2], r[4], r[5], r[3], r[6], 1); } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })();
-  const ffJob = (async () => {
-    try {
-      const e = s.eir || {}, sheet = s.eirSheet || e.sheet || 'EIR', master = idNorm(e.gvMasterId || '5845036');
-      const L = { id: colLetter(e.agentId, 'J'), name: colLetter(e.agentName, 'L'), date: colLetter(e.date, 'AA'), tag: colLetter(e.tagId, 'A'), cls: colLetter(e.cls, 'D'), tl: colLetter(e.tlName, 'BA'), tlId: colLetter(e.tlId, 'AV') };
-      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls}, count(${L.tag}) where ${L.date} >= date '${from}' and ${L.date} < date '${botAddDays(to, 1)}' and ${L.id} is not null group by ${L.id}, ${L.name}, ${L.tl}, ${L.tlId}, ${L.cls} limit 50000` }), sheet);
-      for (const x of r.rows || []) { const id = idCellText(x, 0); if (idNorm(id) === master) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', idCellText(x, 3), idCellText(x, 4), Number(c[5] && c[5].v) || 0); }
-    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); }
-  })();
-  await Promise.all([gvJob, ffJob]);
-  return { m, errs };
+  const r = await botData().issue(from, to), m = new Map();
+  for (const o of r.list) { const cls = {}; for (const [c, n] of Object.entries(o.cls)) { const k = botClsKey(c); cls[k] = (cls[k] || 0) + n; } m.set(`${o.src}|${idNorm(o.id) || String(o.name).toLowerCase()}`, { id: o.id, name: o.name, tl: o.tl, tlId: o.tlId, src: o.src, n: o.n, cls }); }
+  return { m, errs: r.errs };
 }
 // Agent-wise current stock (GV Tag Assignment + FF StockDataa), 10 min cache
-let botStockCache = null;
 async function botStockAgg() {
-  if (botStockCache && Date.now() - botStockCache.at < 10 * 60e3) return botStockCache;
-  const s = db.settings || {}, m = new Map(), errs = [];
-  const put = (src, id, name, tl, tlId, c, n) => { if (!n || !id) return; const k = `${src}|${idNorm(id)}`; let o = m.get(k); if (!o) { o = { id: String(id), name: String(name || ''), tl: String(tl || ''), tlId: String(tlId || ''), src, n: 0, cls: {} }; m.set(k, o); } o.n += n; const ck = botClsKey(c); o.cls[ck] = (o.cls[ck] || 0) + n; };
-  await Promise.all([
-    (async () => { try {
-      const a = (s.gv && s.gv.assignment) || {}, L = (v, d) => String(v || d).toUpperCase().replace(/[^A-Z]/g, '') || d;
-      const c = { cls: L(a.cls, 'A'), tag: L(a.tagId, 'B'), st: L(a.status, 'D'), id: L(a.agentId, 'E'), name: L(a.agentName, 'F'), tlId: L(a.tlId, 'G'), tlName: L(a.tlName, 'H') };
-      const out = await fetchUpstreamCached(upstreamUrl(new URLSearchParams({ id: String(s.gvSheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet: a.tab || 'Tag Assignment', tq: `select ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}, count(${c.tag}) where ${c.id} is not null group by ${c.id}, ${c.name}, ${c.tlName}, ${c.tlId}, ${c.cls}, ${c.st}` })), { maxAgeMs: 10 * 60e3 });
-      for (const row of parseGvizServer(out.body).rows || []) { const id = String(serverCell(row, 0) || '').trim(); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; if (BOT_OUT_ST.some((w) => String(serverCell(row, 5) || '').toUpperCase().includes(w))) continue; put('GV', id, serverCell(row, 1), serverCell(row, 2), serverCell(row, 3), serverCell(row, 4), serverNumber(serverCell(row, 6))); }
-    } catch (e) { errs.push('GV: ' + String((e && e.message) || e).slice(0, 60)); } })(),
-    (async () => { try {
-      const st = s.stock || {}, sheet = s.stockSheet || 'StockDataa';
-      const SL = { aid: colLetter(st.agentId, 'H'), aname: colLetter(st.agentName, 'I'), tl: colLetter(st.tlName, 'K'), cls: colLetter(st.cls, 'E'), tag: colLetter(st.tagId, 'C') };
-      const r = await gvizPageServer(new URLSearchParams({ id: String(s.sheetId || '').replace(/[^A-Za-z0-9_-]/g, ''), sheet, tq: `select ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}, count(${SL.tag}) where ${SL.tag} is not null and ${SL.aid} is not null group by ${SL.aid}, ${SL.aname}, ${SL.tl}, ${SL.cls}` }), sheet);
-      for (const x of r.rows || []) { const id = idCellText(x, 0); if (!id || /^(NOT\s*ASSIGNED|NULL|NA|-)$/i.test(id)) continue; const c = x.c || []; put('FF', id, (c[1] && c[1].v) || '', (c[2] && c[2].v) || '', '', idCellText(x, 3), Number(c[4] && c[4].v) || 0); }
-    } catch (e) { errs.push('FF: ' + String((e && e.message) || e).slice(0, 60)); } })()
-  ]);
-  botStockCache = { at: Date.now(), m, errs };
-  return botStockCache;
+  const r = await botData().stock(), m = new Map();
+  for (const o of r.list) { const cls = {}; for (const [c, n] of Object.entries(o.cls)) { const k = botClsKey(c); cls[k] = (cls[k] || 0) + n; } m.set(`${o.src}|${idNorm(o.id)}`, { id: o.id, name: o.name, tl: o.tl, tlId: o.tlId, src: o.src, n: o.n, cls }); }
+  return { at: r.at, m, errs: r.errs };
 }
 const botTlOk = (p, o) => !p.tl || String((o && o.tl) || '').toLowerCase().includes(String(p.tl).toLowerCase());
 const botPeriod = (from, to) => { const today = dateKeyNow(); return from === to ? (from === today ? 'Aaj' : from === botAddDays(today, -1) ? 'Kal' : botDayTxt(from)) : `${botDayTxt(from)} – ${botDayTxt(to)}`; };
@@ -5382,7 +5456,7 @@ function botTagReqList() {
 }
 async function botVoiceText(b64, mime) {
   const key = process.env.GEMINI_API_KEY; if (!key) throw new HttpError(400, 'GEMINI_API_KEY is not set');
-  const models = [process.env.JARVIS_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean);
+  const models = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean);
   for (const model of models) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 30e3);
     try {
@@ -5561,7 +5635,13 @@ async function botAgent(q) {
   const nq = idNorm(q), lq = q.toLowerCase();
   let hits = rows.filter((r) => idNorm(r.newId) === nq || idNorm(r.id) === nq);
   if (!hits.length && q.length >= 3) hits = rows.filter((r) => String(r.name || '').toLowerCase().includes(lq)).slice(0, 6);
-  if (hits.length > 1) return { ok: true, text: `🔎 ${hits.length} agents match "${q}":\n` + hits.map((r) => `• ${r.name} — ${r.newId || r.id}${r.tlName ? ` · TL ${r.tlName}` : ''}`).join('\n') + '\n\nSend the exact ID.' };
+  // v3.125.1046 — a name that is not in the FF agent list: GV agents (and others with stock), all words of the name in any order
+  if (!hits.length && !/\d{4}/.test(q) && lq.replace(/[^a-z]/g, '').length >= 3) {
+    const W = lq.split(/\s+/).filter(Boolean), found = new Map();
+    try { for (const o of (await botStockAgg()).m.values()) { const n = String(o.name || '').toLowerCase(), k = idNorm(o.id); if (n && k && W.every((w) => n.includes(w))) found.set(k, { id: o.id, newId: '', name: o.name, tlName: o.tl }); } } catch { /* the message below */ }
+    hits = [...found.values()].sort((x, y) => (String(y.name).toLowerCase() === lq) - (String(x.name).toLowerCase() === lq) || String(x.name).length - String(y.name).length).slice(0, 8);
+  }
+  if (hits.length > 1) return { ok: true, text: `🔎 ${hits.length} agents match "${q}":\n` + hits.map((r) => `• ${r.name} — ${r.newId || r.id}${r.tlName ? ` · TL ${r.tlName}` : ''}`).join('\n') + '\n\nSend the exact ID.', ask: { options: hits.map((r) => ({ label: `${r.name} · ${r.newId || r.id}`, add: String(r.newId || r.id) })) } };
   const a = hits[0] || null;
   const ids = a ? [a.newId, a.id].filter(Boolean) : [q];
   const s = db.settings || {}, st = s.stock || {}, stockSheet = s.stockSheet || 'StockDataa';
@@ -7920,7 +8000,7 @@ async function ledgerPackSaveOnly() {
 //    back to the vault's (newest) value. Volatile data (caches, logs, request lists) is not part of it.
 const CFG_VAULT_TAB = 'CACHE_CONFIGVAULT';
 const CFG_VAULT_SKIP = new Set(['freshLast', 'sheetRows', 'hotUrls', 'dailyVer', 'bootTimes', 'bootRuns', 'mirrorShapes', 'mirrorProbe', 'mirrorWant', '__tagDataBackup', 'tollImportLog', 'tollDaily', 'updatedAt', 'updatedBy', 'complaintMailLedger']);   // complaintMailLedger: an older vault copy must never roll back the sent record (it would re-send alerts)
-const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'jarvis', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
+const CFG_VAULT_WS = ['publicTagForm', 'tagRequestSheet', 'tagRequestSheetGv', 'tg', 'tgAuto', 'smartAlertPriority', 'smartAlertKeys', 'smartAlertActive', 'views', 'notes'];
 const cfgVault = { loaded: false, data: { settings: {}, workspace: {}, users: null }, str: new Map(), tries: 0, err: '', restored: [], at: 0 };
 let cfgVaultTimer = null, cfgVaultRetry = 0;
 /** 🕒 v3.125.1029 — when each setting was last changed here; saved together with the settings (config-times.js). */
@@ -12037,7 +12117,7 @@ const RECOVERY_USER_FIELDS = ['name', 'email', 'mobile', 'avatar', 'role', 'perm
 let recoveryHintInfo = null; // boot par mili older saves ki jankari (health + settings me dikhti hai)
 
 /** 🔐 Panel-permission migration (v3.8.2): har sidebar option ka apna permission key ban gaya
- *  (rangeReport, tv, teamMap, stockReport, gvStockReport, reportStudio, charts, voiceAssistant).
+ *  (rangeReport, tv, teamMap, stockReport, gvStockReport, reportStudio, charts).
  *  Purane users with parent permission thi — child auto grant karo taaki naye options ke baad
  *  bhi kisi ka access lock na ho. start() aur ⏪ recovery dono isi function se chalte hain. */
 async function migrateUserPermissions() {
@@ -12060,7 +12140,6 @@ async function migrateUserPermissions() {
     u.permVer = PERM_VER; migrated = true;
     const has = new Set(u.permissions), add = [];
     for (const [parent, child] of PERM_CHILDREN) if (has.has(parent) && !has.has(child)) add.push(child);
-    if (!has.has('voiceAssistant')) add.push('voiceAssistant');
     // v3.37: the combined summary became two independent controls. Keep old users'
     // access intact, but expose separate FF and GV switches in Settings → Access matrix.
     if (has.has('agentSummary')) {
@@ -12250,23 +12329,6 @@ async function handleApi(req, res, url) {
   const user = sessionUser(req);
   if (user && robotVoice) macLinkLearn(req);
 
-  // 🤖 v3.125.598 — JARVIS Helper (Mac par chalne wala chhota app) ke liye: secret token se pending tasks lo / done likho. Token = env JARVIS_HELPER_TOKEN.
-  if (p === '/api/jarvis/helper/tasks' || p === '/api/jarvis/helper/done') {
-    const want = String(process.env.JARVIS_HELPER_TOKEN || ''), got = String(req.headers['x-jarvis-token'] || '');
-    const okTok = want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
-    if (!okTok) throw new HttpError(401, 'The helper token is wrong / not set');
-    const w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
-    if (p.endsWith('/tasks') && method === 'GET') return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.filter((t) => t.status === 'pending').slice(0, 10) });
-    if (p.endsWith('/done') && method === 'POST') {
-      const b = await readBody(req), t = w.jarvis.tasks.find((x) => x.id === String(b.id || ''));
-      if (!t) throw new HttpError(404, 'Task not found');
-      t.status = ['done', 'failed', 'needs_login', 'needs_recipe'].includes(b.status) ? b.status : 'done';
-      t.note = String(b.note || '').slice(0, 300); t.file = String(b.file || '').slice(0, 200); t.doneAt = new Date().toISOString();
-      persist('notify').catch(() => {});
-      return sendJson(res, 200, { ok: true });
-    }
-    throw new HttpError(405, 'Method not allowed');
-  }
   // Backward compatibility for PWAs installed from the API-hosted manifest before its start_url
   // was made root-relative. That manifest resolved "./#/home" to /api/pwa/#/home, which hit the
   // API router and returned 404. Serve the public app shell at that old launch path so existing
@@ -13457,6 +13519,22 @@ async function handleApi(req, res, url) {
     const issuance = Object.keys(daily).sort().slice(-180).map((date) => { const v = digestDay(daily[date]); return { date, ff: Number(v.ff) || 0, gv: Number(v.gv) || 0 }; });
     return sendJson(res, 200, { points, issuance, cover: watch.cover || null, thresholds: db.settings.thresholds || {}, mtd: { ff: summary.ff, gv: summary.gv, total: summary.total, days: summary.activeDays, activeDays: summary.activeDays, observedDays: summary.observedDays, zeroDays: summary.zeroDays, ffDays: summary.ffDays, gvDays: summary.gvDays } });
   }
+  // v3.125.1046 — private talk with the Telegram bot (telegram-chat.js); it lives on the live site, which is always on
+  if (p === HOOK_PATH && method === 'POST') {
+    const given = req.headers['x-telegram-bot-api-secret-token'], b = await readBody(req).catch(() => null);
+    if (!telegramChat || !telegramChat.update(b, given)) throw new HttpError(404, 'Not found');
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/telegram/chat') {
+    requireAdmin(user);
+    if (!telegramChat) return sendJson(res, 200, { ok: true, chat: { state: 'elsewhere', owners: [] }, live: tgCfg().base });
+    if (method === 'POST') {
+      const b = await readBody(req);
+      if (b.unlink) { await telegramChat.unlink(String(b.unlink)); logAudit(user, 'telegram_chat_off', { ip: clientIp(req) }); }
+      else { let l; try { l = await telegramChat.link(user.username); } catch (e) { throw new HttpError(409, String((e && e.message) || 'Telegram did not answer').slice(0, 160)); } logAudit(user, 'telegram_chat_link', { ip: clientIp(req) }); return sendJson(res, 200, { ok: true, ...l }, { 'Cache-Control': 'no-store' }); }
+    }
+    return sendJson(res, 200, { ok: true, chat: await telegramChat.status() }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/telegram/config' && method === 'GET') {
     requireAdmin(user);
     const w = tgStore(), c = tgCfg(), snaps = Object.values(w.tgSnap || {}).map((x) => Date.parse(x.at || '') || 0);
@@ -13473,71 +13551,6 @@ async function handleApi(req, res, url) {
     persist('notify').catch(() => {});
     logAudit(user, 'telegram_config', { ip: clientIp(req), note: `${w.tg.mode} · ${w.tg.reports.length} reports` });
     return sendJson(res, 200, { ok: true, cfg: w.tg });
-  }
-  // 🤖 v3.125.588 — JARVIS: free-form sawaal ka AI jawab (ANTHROPIC_API_KEY env chahiye) + kaam ki queue (portal/report tasks)
-  if (p === '/api/jarvis/status' && method === 'GET') {
-    requireAdmin(user);
-    let models = null;
-    if (process.env.GEMINI_API_KEY && url.searchParams.get('models') === '1') {
-      try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY }, signal: AbortSignal.timeout(10e3) });
-        const j = await r.json().catch(() => ({}));
-        models = r.ok ? (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name).replace('models/', '')).filter((n) => /flash/.test(n)) : 'HTTP ' + r.status;
-      } catch (e) { models = 'ERR ' + String((e && e.message) || e).slice(0, 60); }
-    }
-    return sendJson(res, 200, { ok: true, ai: !!process.env.GEMINI_API_KEY, provider: 'gemini-free', models });
-  }
-  // 🆓 Optional free brain: Google Gemini free tier (GEMINI_API_KEY, card nahi lagta). Key na ho to browser ka built-in AI / rule engine chalta hai.
-  if (p === '/api/jarvis/ask' && method === 'POST') {
-    requireAdmin(user);
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) return sendJson(res, 200, { ok: false, reason: 'no_key' });
-    const b = await readBody(req), q = String(b.q || '').slice(0, 800).trim();
-    if (!q) throw new HttpError(400, 'The question is empty');
-    const facts = String(b.facts || '').slice(0, 4000);
-    const sys = 'You are JARVIS — the assistant of Tarun, the owner of ApnaPayment (FASTag). Answer in 2-4 lines of English. Speak only from the facts below; if there is no data, say "I do not have this"; do not make up numbers.\n\nFACTS:\n' + (facts || '(none)');
-    const contents = [...(Array.isArray(b.history) ? b.history : []).slice(-6).map((m) => ({ role: m && m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String((m && m.content) || '').slice(0, 800) }] })), { role: 'user', parts: [{ text: q }] }];
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25e3);
-    try {
-      // model Google badalta rehta hai → pehla chalne wala le (env JARVIS_MODEL sabse pehle)
-      const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(Boolean);
-      let last = null; const errs = [];
-      for (const model of models) {
-        const c1 = new AbortController(), t1 = setTimeout(() => c1.abort(), 12e3);
-        let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST', signal: c1.signal, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 800 } })
-        }); } catch (e) { last = model + ': ' + String((e && e.message) || e).slice(0, 60); errs.push(last); continue; } finally { clearTimeout(t1); }
-        const j = await r.json().catch(() => ({}));
-        if (r.ok) {
-          const parts = (((j.candidates || [])[0] || {}).content || {}).parts;
-          return sendJson(res, 200, { ok: true, text: (parts || []).map((x) => x.text || '').join('\n').trim(), model });
-        }
-        last = String((j.error && j.error.message) || r.status).slice(0, 160); errs.push(model + ' ' + r.status + ': ' + last.slice(0, 70));
-        if (r.status !== 404 && !/no longer available|not found|not supported/i.test(last)) break;
-      }
-      return sendJson(res, 200, { ok: false, reason: 'api', error: errs.join(' | ').slice(0, 400) || last });
-    } catch (err) {
-      return sendJson(res, 200, { ok: false, reason: 'net', error: String((err && err.message) || err).slice(0, 120) });
-    } finally { clearTimeout(to); }
-  }
-  if (p === '/api/jarvis/tasks' && method === 'GET') {
-    requireAdmin(user);
-    const w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
-    return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.slice(-50).reverse() });
-  }
-  if (p === '/api/jarvis/tasks' && method === 'POST') {
-    requireAdmin(user);
-    const b = await readBody(req), w = (db.notify.watch = db.notify.watch || {}); w.jarvis = w.jarvis || { tasks: [] };
-    if (b.done) { const t = w.jarvis.tasks.find((x) => x.id === String(b.done)); if (t) { t.status = 'done'; t.doneAt = new Date().toISOString(); } }
-    else {
-      const text = String(b.text || '').trim().slice(0, 400); if (!text) throw new HttpError(400, 'The task is empty');
-      w.jarvis.tasks.push({ id: 'jt' + Date.now().toString(36), text, status: 'pending', by: user.username || '', at: new Date().toISOString() });
-      w.jarvis.tasks = w.jarvis.tasks.slice(-200);
-    }
-    persist('notify').catch(() => {});
-    logAudit(user, 'jarvis_task', { ip: clientIp(req), note: String(b.text || b.done || '').slice(0, 100) });
-    return sendJson(res, 200, { ok: true, tasks: w.jarvis.tasks.slice(-50).reverse() });
   }
   if (p === '/api/telegram/auto' && method === 'POST') {
     requireAdmin(user);
@@ -15044,6 +15057,7 @@ async function handleApi(req, res, url) {
   const PAYOUT_SHEETS = { apn: String(process.env.APN_PAYOUT_SHEET_ID || '1QyiXewYroY4ppqm2JFKfDmYybh5Un299kEG5mio2z00').trim(), fnf: String(process.env.FNF_PAYOUT_SHEET_ID || '1eZMV79IYrBvTfR5me2IFSbsENp3GzmhWTfB2JNGqjeU').trim() };
   const PAYOUT_SNAP_FILE = path.join(DATA_DIR, 'payout-snapshot.json.gz'), PAYOUT_SNAP_TAB = 'CACHE_PAYOUT';
   const payoutSnap = (globalThis.__ffPayoutSnap ||= { data: null, tried: false, loading: null });
+  globalThis.__ffPayoutGet = payoutSnapGet;
   if (!globalThis.__ffPayoutBoot) { globalThis.__ffPayoutBoot = 1; setTimeout(() => { payoutSnapGet().catch(() => {}); }, 8e3); }   // v3.125.908 — 45 s → 8 s: after a restart the copy is ready before people search   // boot ke baad snapshot pehle se taiyar (search par wait na ho)
   async function payoutSnapSaveSheet(snap) {
     const store = sheetSyncStore(); if (!store) return false;
@@ -17955,7 +17969,7 @@ async function handleApi(req, res, url) {
     const prompt = 'This photo has several FASTag (IDFC FIRST Bank) stickers. Each sticker has a 16-digit number printed under a barcode, in 6-3-7 digit format like 608116-021-0357262. '
       + 'Read the numbers of ALL stickers in the photo (top to bottom, left to right), do not skip any sticker, and do not write the same number twice. For a blurry digit, give your best guess. '
       + 'Return only a JSON array, such as ["608116-021-0357262","608116-021-0357261"]. No other text.';
-    const models = [process.env.JARVIS_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'].filter(Boolean);
+    const models = [process.env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'].filter(Boolean);
     const errs = [];
     for (const model of models) {
       const c1 = new AbortController(), t1 = setTimeout(() => c1.abort(), 28e3);
@@ -24139,6 +24153,7 @@ async function start() {
     //    weekly inactive users + 🔴 cover alert / 📉 stock history — boot par aur har 30 min.
     setTimeout(() => runScheduledChecks(), 15000);
     setInterval(() => runScheduledChecks(), 30 * 60e3).unref();
+    if (telegramChat) { setTimeout(() => { void telegramChat.start(); }, 60e3).unref?.(); const keep = () => { const h = istNow().getUTCHours(); if ((tgStore().tgChat || {}).owners?.length && process.memoryUsage().rss < 420 * 1048576 && (h >= 8 && h < 21 || Date.now() - botData().lastUsed() < 3600e3)) { void botData().warm().then(() => { const t = dateKeyNow(); return botVrn(`${t.slice(0, 7)}-01`, t); }).catch(() => {}); if (globalThis.__ffPayoutGet) globalThis.__ffPayoutGet().catch(() => {}); } }; setTimeout(keep, 150e3).unref?.(); setTimeout(() => { setInterval(() => { void botAutoTick(); }, 60e3).unref?.(); }, 200e3).unref?.(); setInterval(keep, 10 * 60e3).unref?.(); }   // the bot's copy is ready before he asks
     setInterval(() => { tgScheduleTick(); }, 5 * 60e3).unref();   // ✈️ Telegram report schedule
     // 🎯 v3.125.358 — direct agents + TLs (GV/FF) ke issuance / stock updates (sheet cache ke andar, har 3 min)
     setTimeout(() => entityWatchTick().catch(() => {}), 25000).unref?.();

@@ -1766,40 +1766,6 @@ window.FF = window.FF || {};
     throw new Error('No audio data found in the recording — check the mic permission and try again.');
   }
 
-  // ---- 👂 Wake word ("Hey Gems" style) — transcript me fuzzy match ------------------------------
-  /** Normalise: lowercase, punctuation hatao, whitespace collapse (Devanagari letters allowed). */
-  const wakeNorm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-  /** Chhota Levenshtein — ASR ke misheards ("hey gems" → "hey jems" / "age gems") tolerate karne ke liye. */
-  function wakeEditDist(a, b) {
-    if (a === b) return 0;
-    if (!a.length) return b.length; if (!b.length) return a.length;
-    if (Math.abs(a.length - b.length) > 2) return 99;
-    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= a.length; i++) {
-      const cur = [i];
-      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = cur;
-    }
-    return prev[b.length];
-  }
-  /** True jab transcript me wake word sunai de — exact substring YA token-wise fuzzy (≤ len/3 edits). */
-  function wakeWordMatch(transcript, wakeWord) {
-    const t = wakeNorm(transcript), w = wakeNorm(wakeWord);
-    if (!t || !w) return false;
-    if (t.includes(w)) return true;
-    const wt = w.split(' ').filter(Boolean), tt = t.split(' ').filter(Boolean);
-    if (!wt.length || tt.length < wt.length) return false;
-    for (let i = 0; i + wt.length <= tt.length; i++) {
-      let ok = true;
-      for (let j = 0; j < wt.length; j++) {
-        const tol = Math.max(1, Math.floor(wt[j].length / 3));
-        if (wakeEditDist(tt[i + j], wt[j]) > tol) { ok = false; break; }
-      }
-      if (ok) return true;
-    }
-    return false;
-  }
-
   const VOICE_PROFILE_LIMIT = { minSeconds: 1.5, maxSeconds: 45 };
   /** "Meri awaaz" profile (derived numbers only — audio kabhi store nahi hoti). */
   function voiceProfile() {
@@ -1859,8 +1825,7 @@ window.FF = window.FF || {};
     phoneDigits, waLink, mailLink, copyText, suggest,
     parseDateTime, printReport, recentList, recentAdd, voiceInput, voicePrefs, setVoicePrefs,
     multiSelect, asValueSet, valueSetLabel,
-    resamplePcm, analyzePcm, analyzeVoiceBlob, startVoiceCapture, analyzeVoiceCapture, voiceProfile, setVoiceProfile, matchVoice, VOICE_PROFILE_LIMIT,
-    wakeNorm, wakeWordMatch
+    resamplePcm, analyzePcm, analyzeVoiceBlob, startVoiceCapture, analyzeVoiceCapture, voiceProfile, setVoiceProfile, matchVoice, VOICE_PROFILE_LIMIT
   };
 })(window.FF);
 

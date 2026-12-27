@@ -9335,7 +9335,7 @@ html body .msp-vcs .vc.v4 i, html body .msp-vcs .vc.v20 i, html body .msp-vcs .v
 .mc .ops-btn.mc-prof:hover { background: #1d4ed8 !important; }
 html[data-theme="dark"] .mc .mc-ebx { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); }
 html[data-theme="dark"] .mc .mc-ebx small { color: #cbd5e1; }
-/* ===== v3.125.1007 — calm, smooth robot (one easing, small moves, no colour spin) + 🎅 Santa JARVIS (20–26 Dec) ===== */
+/* ===== v3.125.1007 — calm, smooth robot (one easing, small moves, no colour spin) + 🎅 Santa robot (20–26 Dec) ===== */
 .mc-bot, .mc-headwrap, .mc-arm { will-change: transform; }
 .mc-bot { animation: mcFloat 3.6s ease-in-out infinite; }
 .mc.moving .mc-bot { transition: transform .6s ease-out; }

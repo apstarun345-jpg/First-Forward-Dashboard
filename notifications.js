@@ -440,7 +440,7 @@ window.FF = window.FF || {};
   /** Notification ka bolne-layak text (emoji/symbol hata kar, chhota aur saaf). */
   function voiceLineFor(item) {
     if (!item) return '';
-    const hi = !(FF.assistant && FF.assistant.getLang && FF.assistant.getLang() === 'en');
+    const hi = U.voicePrefs().lang === 'hi';
     const clean = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/[^\p{L}\p{N}\s+.,:%\-–—]/gu, ' ').replace(/\s+/g, ' ').trim();
     const m = item.meta || {};
     if (item.type === 'report') {

@@ -1,8 +1,8 @@
-/* 🤖 v3.125.121 — JARVIS robot (assistant ka hi robot) site par
+/* 🤖 v3.125.121 — Robot robot (assistant ka hi robot) site par
    Purana 🎙 FAB ki jagah yahi robot kone me rehta hai, beech-beech me idhar-udhar ghoomta/naachta hai,
    aur naya update ho to board leke batata hai (growth / de-growth agents & TLs, inactive, low cover,
    wapas aaye agents, girawat, scoreboard, naya data). Click → last 24h ki unique history; drag → jagah
-   badlo. JARVIS se baat: history board → 🎙. Sound ON → bol kar. Settings per viewer (localStorage). */
+   badlo. Robot se baat: history board → 🎙. Sound ON → bol kar. Settings per viewer (localStorage). */
 (function (FF) {
   'use strict';
   if (!FF || typeof document === 'undefined' || FF.mascot) return;
@@ -17,8 +17,7 @@
   const LS = 'ff_mascot_v1';
   const load = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch { return {}; } };
   const cfg = Object.assign({ on: true, sound: false, everySec: 10, idx: 0, seen: {}, snoozeDay: '' }, load());
-  // 🔋 v3.125.177 — "Hey JARVIS" sunna ab default BAND (mic hamesha on = battery). User khud ON kare tabhi.
-  if (!cfg.wakeV2) { cfg.wake = false; cfg.wakeV2 = 1; try { localStorage.setItem('ffMascotWakeV2', '1'); } catch { /* ignore */ } }
+  if (cfg.wake) cfg.wake = false;
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch { /* private mode */ } };
   // 🤖 v3.125.486 — robot ab default BAND (app me lag karta tha). Settings → ⚡ Speed & Robot se ON.
   if (cfg.offV486 !== 1) { cfg.on = false; cfg.offV486 = 1; save(); }
@@ -867,9 +866,8 @@
     if (!q) return;
     try { if (q === '@notif') { if (FF.app && FF.app.openNotifications) FF.app.openNotifications('center'); } else if (q[0] === '#') location.hash = q; else if (FF.smartQ) FF.smartQ.open(q, 'all'); /* 🤖 robot board se → poori list (scroll + Excel) */ } catch { /* optional */ }
   }
-  function openAssistant() { const f = document.getElementById('ask-fab'); if (f) f.click(); }
 
-  // ---------------------------------------------------------------- DOM — assistant ka hi robot (JARVIS) site par
+  // ---------------------------------------------------------------- DOM — assistant ka hi robot (Robot) site par
   let el = null, bot = null, board = null, stick = null, bubble = null, bubbleTimer = null, mode = 'dock', busy = false, timer = 0;
   let current = null, hover = false, skip = null, pos = [0, 0], dragged = false;
   const root = document.documentElement;
@@ -936,9 +934,7 @@
 
   function handleHudAction(act) {
     closeHud();
-    if (act === 'ask') {
-      openAssistant();
-    } else if (act === 'stock') {
+    if (act === 'stock') {
       location.hash = '#/stock';
     } else if (act === 'analytics') {
       location.hash = '#/aiAnalyst';
@@ -963,15 +959,14 @@
       <div class="mc-stick" aria-hidden="true"></div>
       <div class="mc-board" role="status" aria-live="polite"></div>
       <div class="mc-bubble" role="status" aria-live="polite" hidden><span class="mc-bubble-txt"></span><i class="mc-bubble-tail"></i></div>
-      <div class="mc-orbit-hud" role="toolbar" aria-label="JARVIS Command HUD">
-        <button type="button" class="mc-hud-btn" data-hud="ask" title="Talk with JARVIS AI" aria-label="Ask AI"><span class="mc-hud-ico">🎙</span><span class="mc-hud-tip">JARVIS AI</span></button>
+      <div class="mc-orbit-hud" role="toolbar" aria-label="Robot Command HUD">
         <button type="button" class="mc-hud-btn" data-hud="stock" title="FASTag Stock" aria-label="Stock"><span class="mc-hud-ico">📦</span><span class="mc-hud-tip">Stock</span></button>
         <button type="button" class="mc-hud-btn" data-hud="analytics" title="AI Analyst" aria-label="AI Analyst"><span class="mc-hud-ico">🧠</span><span class="mc-hud-tip">Analyst</span></button>
         <button type="button" class="mc-hud-btn" data-hud="mapping" title="FASTag Mapping Hub" aria-label="Mapping"><span class="mc-hud-ico">⚡</span><span class="mc-hud-tip">Mapping</span></button>
         <button type="button" class="mc-hud-btn" data-hud="notif" title="Notifications & Activity" aria-label="Alerts"><span class="mc-hud-ico">🔔</span><span class="mc-hud-tip">Alerts</span></button>
       </div>
       <span class="mc-mb" aria-hidden="true"></span>
-      <button type="button" class="mc-bot" aria-label="JARVIS robot — kya kya bataya (24h history)" title="🤖 JARVIS — click: what I reported (24h) · drag: move">
+      <button type="button" class="mc-bot" aria-label="Robot robot — kya kya bataya (24h history)" title="🤖 Robot — click: what I reported (24h) · drag: move">
         <i class="mc-glow" aria-hidden="true"></i>
         <i class="mc-halo" aria-hidden="true"></i>
         <span class="mc-arm l"><img src="${ASSET('robot-arm-l.png')}" alt="" draggable="false"></span>
@@ -1068,13 +1063,6 @@
       }
     });
     window.addEventListener('resize', () => { if (mode === 'dock') place(dockPos()); });
-    // JARVIS assistant ki state robot par bhi: sun raha / soch raha / bol raha
-    const fab = document.getElementById('ask-fab');
-    if (fab && window.MutationObserver) {
-      const sync = () => { el.dataset.astate = fab.dataset.state || 'idle'; };
-      new MutationObserver(sync).observe(fab, { attributes: true, attributeFilter: ['data-state'] });
-      sync();
-    }
     place(dockPos());
     applyFestival();
     applyOn();
@@ -1121,7 +1109,7 @@
         <button type="button" data-mc="hide">🙈 Aaj ke liye robot chhupao (kone me 🤖 se wapas)</button>
         <button type="button" data-mc="today">😴 Aaj ke liye updates band</button>
         <button type="button" data-mc="off">⛔ Robot band karo (old 🎙 button)</button>
-        <small>Wapas chalu: Settings → 🔔 Sound → 🤖 Robot dost (ya JARVIS panel → 🤖)</small>
+        <small>Wapas chalu: Settings → 🔔 Sound → 🤖 Robot dost (ya Robot panel → 🤖)</small>
       </div>`;
   // 🔗 v3.125.353 — har khabar ke saath uske related clickable buttons: 🖥️ Live screen · 👤 agent · 🧑‍💼 TL · 🔍 search
   function actsOf(it) {
@@ -1158,7 +1146,7 @@
   }
   function boardHtml(it0) {
     let it = it0;
-    if (it.head && plain(it.head) === plain(it.title)) it = it.view === 'text' ? { ...it, title: 'JARVIS update' } : { ...it, head: '' }; // title and first line are the same words → once
+    if (it.head && plain(it.head) === plain(it.title)) it = it.view === 'text' ? { ...it, title: 'Robot update' } : { ...it, head: '' }; // title and first line are the same words → once
     return `<div class="mc-bh"><span class="mc-ic">${it.icon}</span><b>${esc(it.title)}</b></div>
       <div class="mc-bb">${rowsHtml(it)}${it.foot ? `<div class="mc-foot">${esc(it.foot)}</div>` : ''}${actsHtml(it)}</div>
       <div class="mc-ctl">
@@ -1217,12 +1205,11 @@
     const smartPills = pageSmartQuestions().map((p) => `<button type="button" class="mc-chip-pill" data-q="${esc(p.q)}" title="Poochho: ${esc(p.q)}">💡 ${esc(p.label)}</button>`).join('');
     return `<div class="mc-sheet-pill" aria-hidden="true"></div>
       <div class="mc-bh"><span class="mc-ic">🕘</span><b>Maine kya bataya · 24h</b><small class="mc-cnt">${a.length} unique</small></div>
-      <form class="mc-askf" data-mcf="ask"><input type="text" name="q" placeholder="Robot se poochho… (jaise: Rahul ka stock / kal 9 baje yaad dilana)" autocomplete="off"><button type="button" data-mc="mic" title="Bolkar poochho">🎙</button><button type="submit" title="Poochho">➤</button></form>
+      <form class="mc-askf" data-mcf="ask"><input type="text" name="q" placeholder="Robot se poochho… (jaise: Rahul ka stock / kal 9 baje yaad dilana)" autocomplete="off"><button type="submit" title="Poochho">➤</button></form>
       <div class="mc-smart-pills"><div class="mc-pills-row">${smartPills}</div></div>
-      <div class="mc-quick"><button type="button" data-mc="talk">🎙 Hey JARVIS — talk</button><button type="button" data-mc="wake" title="ON: the mic always listens (more battery). OFF: only when 🎙 is pressed.">${cfg.wake === true ? '🟢 "Hey JARVIS" listening: ON' : '⚪ "Hey JARVIS" listening: OFF'}</button><button type="button" data-mc="todo">📋 Today’s to-dos</button><button type="button" data-mc="rems">⏰ Reminders</button><button type="button" data-mc="badges">🎖 Badges</button></div>
+      <div class="mc-quick"><button type="button" data-mc="todo">📋 Today’s to-dos</button><button type="button" data-mc="rems">⏰ Reminders</button><button type="button" data-mc="badges">🎖 Badges</button></div>
       <div class="mc-bb">${list}</div>
       <div class="mc-ctl wide">
-        <button type="button" class="mc-pill" data-mc="ask">🎙 JARVIS se poochho</button>
         <button type="button" class="mc-pill" data-mc="now">✨ New update</button>
         <button type="button" class="mc-pill" data-mc="tower" title="Robot Control Tower — is the robot really working?">🛰 Control Tower</button>
         <button type="button" class="mc-pill" data-mc="follows">📌 Follow-ups</button>
@@ -1249,13 +1236,9 @@
     else if (k.startsWith('go:')) { hover = true; const src = current || null; const a = actsOf(src)[Number(k.slice(3))]; if (a) goAct(a); if (a && a.k !== 'live' && skip) skip(); }
     else if (k.startsWith('ops:')) { hover = true; const r = k.slice(4), i = r.indexOf(':'); if (FF.ops) FF.ops.act(i < 0 ? r : r.slice(0, i), i < 0 ? '' : r.slice(i + 1), b); }
     else if (k === 'home') { delete cfg.dock; save(); closeHist(); fly([pos, dockPos()], 900); }
-    else if (k === 'ask') { closeHist(); openAssistant(); }
     else if (k === 'now') { closeHist(); now(true); }
     else if (k === 'pop') { closeHist(); popOut(); }
     else if (k === 'popin') { closeHist(); popIn(); }
-    else if (k === 'mic') { closeHist(); wakeFlow(''); }
-    else if (k === 'talk') { closeHist(); wakeFlow(''); }
-    else if (k === 'wake') { cfg.wake = !(cfg.wake === true); wakeDenied = false; wakeNoted = false; save(); if (!cfg.wake) wakeStop(); else wakeTick(); b.textContent = cfg.wake ? '🟢 "Hey JARVIS" listening: ON' : '⚪ "Hey JARVIS" listening: OFF'; note(cfg.wake ? '🎙 It will now listen when you say "Hey JARVIS" (the mic will stay on)' : '🔋 Mic band — baat karne ke liye 🎙 dabao'); }
     else if (k === 'todo') { closeHist(); const t = srvItem(/^srv:todo:/); if (t) show(t); else show({ key: 'todo-none', fun: true, mood: 'curious', icon: '📋', title: 'Today\'s to-dos', head: 'The to-do list is not ready yet — let the server data arrive (morning).', view: 'text', stay: 5000 }); }
     else if (k === 'badges') { closeHist(); const t = srvItem(/^srv:badges:/); if (t) show(t); else show({ key: 'bdg-none', fun: true, mood: 'curious', icon: '🎖', title: 'Badges', head: 'No new badge yet.', view: 'text', stay: 5000 }); }
     else if (k === 'rems') { closeHist(); showReminders(); }
@@ -1665,11 +1648,11 @@
     const d = w.document;
     d.documentElement.className = `${document.documentElement.className} mc-pip`.replace('mc-on', '');
     [...document.documentElement.attributes].forEach((a) => { if (/^data-/.test(a.name)) d.documentElement.setAttribute(a.name, a.value); });
-    d.title = '🤖 JARVIS — live updates';
+    d.title = '🤖 Robot — live updates';
     document.querySelectorAll('link[rel="stylesheet"], style').forEach((n) => {
       if (n.tagName === 'LINK') { const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = n.href; d.head.appendChild(l); } else d.head.appendChild(n.cloneNode(true));
     });
-    const tip = d.createElement('div'); tip.className = 'mc-tip'; tip.textContent = '🤖 JARVIS live — har tab / app ke upar · band karne ko ✕ (window)'; d.body.appendChild(tip);
+    const tip = d.createElement('div'); tip.className = 'mc-tip'; tip.textContent = '🤖 Robot live — har tab / app ke upar · band karne ko ✕ (window)'; d.body.appendChild(tip);
     if (skip) skip(); closeHist();
     d.body.appendChild(el);
     d.addEventListener('click', (e) => { if (mode === 'hist' && !el.contains(e.target)) closeHist(); });
@@ -1720,7 +1703,6 @@
   // ---------------------------------------------------------------- announce one update
   // rs = dusre tab se wapas aaye: udna / bolna / history nahi — wahi jagah, wahi board, typing wahin se, bacha hua time
   async function show(it, rs) {
-    if (convo && !rs && it && !it.convoOk) return; // baat-cheet chal rahi hai: beech me koi update nahi
     if (busy || !it) return '';
     const sc = santaCls(it); if (sc) it = { ...it, cls: sc };
     busy = true; current = it; build(); closeHist();
@@ -1810,7 +1792,7 @@
     });
     lastSpoken = spoken;
     const minStay = wait(it.stay || Math.max(10000, String(it.say || '').length * 60)); // kam se kam 10 sec board
-    const stay = (async () => { await Promise.all([Promise.race([spoken, wait(25000 + String(it.say || '').length * 110)]), minStay]); while ((hover || convo) && !reason) await wait(500); })();
+    const stay = (async () => { await Promise.all([Promise.race([spoken, wait(25000 + String(it.say || '').length * 110)]), minStay]); while (hover && !reason) await wait(500); })();
     await Promise.race([stay, ended]);
     skip = null; stopSpeech(); extEnd(it); hideBubble();
     board.classList.remove('in'); el.classList.remove('holding');
@@ -1855,7 +1837,7 @@
     clearTimeout(kickT);
     kickT = setTimeout(() => {
       try {
-        if (convo || asking || mode === 'hist' || document.hidden || !cfg.on) return;
+        if (asking || mode === 'hist' || document.hidden || !cfg.on) return;
         if (busy) { const c = current; if (c && (c.fun || !c.fast) && !/^(ans|wake|alerts):/.test(String(c.key || ''))) { try { abortFun(); } catch { /* ignore */ } if (skip) skip('next'); } else if (!c) { try { abortFun(); } catch { /* ignore */ } } }
         try { timerWin.clearTimeout(timer); } catch { /* ignore */ }
         timerWin = tw(); timer = timerWin.setTimeout(() => tick(true), busy ? 900 : 150);
@@ -1950,7 +1932,7 @@
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
   let notifBusy = false;
   async function pollNotifs() {
-    if (notifBusy || !allowed() || !cfg.on || document.hidden || convo || botOff()) return;
+    if (notifBusy || !allowed() || !cfg.on || document.hidden || botOff()) return;
     notifBusy = true;
     const cutoff = Date.now() - 30 * 60e3;
     try {
@@ -1998,7 +1980,7 @@
     if (came.length) enqueue({ ...common, id: `p:${sig}:${Date.now()}`, key: `online:${came.map((x) => x.u + x.in).join('|')}`, mood: 'happy', icon: '👀', title: 'Who came to the site', head: `${names(came)} came at ${clock(came[0].in)}`, rows: [...came.map(onRow), ...on.filter((x) => !came.includes(x)).map(onRow), ...gone.map(goneRow)].slice(0, 5), say: `${came.slice(0, 3).map((x) => nm(x.n)).join(', ')} अभी साइट पर आए हैं।` });
   }
   async function pollFeeds() {
-    if (!allowed() || !cfg.on || document.hidden || convo || botOff()) return;
+    if (!allowed() || !cfg.on || document.hidden || botOff()) return;
     const cutoff = Date.now() - 30 * 60e3; // pehli baar: sirf pichle 30 min ka
     await pollNotifs();
     // ⚙️ audit (admin)
@@ -2284,7 +2266,7 @@
   // khud batana: naya alert aaye to (2 ghante me ek baar se zyada nahi; wahi purani baat not again)
   setInterval(() => {
     try {
-      if (!allowed() || !cfg.on || !updatesOn() || cfg.alerts === false || cfg.snoozeDay === today() || busy || convo || asking || document.hidden) return;
+      if (!allowed() || !cfg.on || !updatesOn() || cfg.alerts === false || cfg.snoozeDay === today() || busy || asking || document.hidden) return;
       let st = {}; try { st = JSON.parse(localStorage.getItem('gemsAlert') || '{}'); } catch { st = {}; }
       if (Date.now() - (st.at || 0) < 2 * 3600e3) return;
       try { if (FF.auth.can && FF.auth.can('tollDebit')) { if (!FF.tollDebit && FF.lazy && FF.lazy.inject) FF.lazy.inject('tollDebit').then(() => FF.tollDebit.load(false)).catch(() => {}); else if (FF.tollDebit) FF.tollDebit.load(false).catch(() => {}); } } catch { /* ignore */ }
@@ -2378,13 +2360,12 @@
     const finish = (it) => it && { ...it, key: `ans:${Date.now()}`, qkey: it.key, fun: true, stay: Math.max(Number(it.stay) || 0, 14000) };
     const byKey = (...ks) => { let L = []; try { L = insights(); } catch { L = []; } for (const k of ks) { const f = L.find((x) => x.key === k); if (f) return finish(f); } return null; };
     if (has(/ (thank|thanks|thank you|shukriya|dhanyawad|धन्यवाद|शुक्रिया|थैंक) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '😊', title: 'No problem!', head: 'Kabhi bhi poochho, main yahin hoon.', view: 'text', stay: 5000, say: `कोई बात नहीं ${firstName() || 'Tarun'} सर, कभी भी पूछिए।` };
-    if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main JARVIS hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: 'मैं जेम्स हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।' };
+    if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main Robot hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: 'मैं जेम्स हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।' };
     const txt = (title, head, say, extra) => ({ key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '🤖', title, head, view: 'text', stay: 9000, say, ...(extra || {}) });
     // 🎛 robot ko control: awaaz / band / chup
     if (has(/ (sound|awaaz|आवाज़|आवाज) /) && has(/ (band|off|mute|बंद|chup|चुप) /)) { cfg.sound = false; save(); return txt('Awaaz band', 'I will not speak now, I will only show the board.', ''); }
     if (has(/ (sound|awaaz|आवाज़|आवाज) /) && has(/ (on|chalu|start|चालू|shuru|शुरू) /)) { cfg.sound = true; save(); return txt('Awaaz chalu', 'Ab main bolunga bhi.', 'ठीक है, अब मैं बोलूँगा भी।'); }
     if (has(/ (aaj|आज) /) && has(/ (chup|chhupo|snooze|mat dikhao|चुप|छुप) /)) { cfg.snoozeDay = today(); save(); return txt('Aaj chhutti', 'Aaj ke liye main chup rahunga.', 'ठीक है, आज मैं चुप रहूँगा।'); }
-    if (has(/ (hey gems|wake word|hii gems) /) && has(/ (band|off|बंद) /)) { cfg.wake = false; save(); wakeStop(); return txt('Hey JARVIS band', 'You can turn it back on from Settings → Sound & voice.', 'ठीक है, अब मैं नहीं सुनूँगा।'); }
     // 🧭 site ke pages: "performance kholo", "stock dikhao"
     if (has(/ (kholo|khol|open|chalo|jao|jaao|le chalo|go to|खोलो|चलो|जाओ) /) || has(/ (page|tab|section|पेज|टैब) /)) {
       let tabs = []; try { tabs = FF.config.allTabs(true); } catch { tabs = []; }
@@ -2394,7 +2375,7 @@
       if (has(/ (setting|settings|सेटिंग|सेटिंग्स) /) ) { location.hash = '#/settings'; return txt('Opened Settings', 'Tabs: My account · Diagnostics · Sound & voice · Branding · Sheets & tabs · Access · Data source · Direct agents · Thresholds · Features · Contacts · Users · Links · Audit log · Backup', 'सेटिंग्स खोल दी हैं। यहाँ अकाउंट, साउंड और वॉइस, ब्रांडिंग, डेटा सोर्स, थ्रेशोल्ड, फीचर्स, यूज़र्स, ऑडिट लॉग और बैकअप के टैब हैं।', { closeVoice: true }); }
       if (hit) { location.hash = `#/${hit.tb.id}`; return txt(`${hit.tb.label} khol diya`, 'The page is open — you can now ask about its data too.', `${hit.tb.label} खोल दिया।`, { closeVoice: true }); }
     }
-    if (has(/ (setting|settings|सेटिंग|सेटिंग्स) /)) return txt('What is in Settings', 'My account · Site diagnostics · Sound & voice (robot, Hey JARVIS, extension) · Branding · Sheets & tabs · Access matrix · Data source · Direct agents · Thresholds · Features · Contacts & sharing · Users & access · Personal links · Audit log · Storage & backup. "settings kholo" bolo to main khol dunga.', 'सेटिंग्स में अकाउंट, साउंड और वॉइस, ब्रांडिंग, डेटा सोर्स, थ्रेशोल्ड, फीचर्स, यूज़र्स, ऑडिट लॉग और बैकअप हैं। कहिए तो खोल दूँ।', { stay: 14000 });
+    if (has(/ (setting|settings|सेटिंग|सेटिंग्स) /)) return txt('What is in Settings', 'My account · Site diagnostics · Sound & voice (robot, Hey Robot, extension) · Branding · Sheets & tabs · Access matrix · Data source · Direct agents · Thresholds · Features · Contacts & sharing · Users & access · Personal links · Audit log · Storage & backup. "settings kholo" bolo to main khol dunga.', 'सेटिंग्स में अकाउंट, साउंड और वॉइस, ब्रांडिंग, डेटा सोर्स, थ्रेशोल्ड, फीचर्स, यूज़र्स, ऑडिट लॉग और बैकअप हैं। कहिए तो खोल दूँ।', { stay: 14000 });
     if (has(/ (kya kya|options?|features?|help|madad|मदद|kar sakte|कर सकते|kya kar sakta|क्या क्या) /)) {
       let names = ''; try { names = FF.config.allTabs(true).map((x) => x.label).slice(0, 14).join(' · '); } catch { names = ''; }
       return txt('What I can do', `${names ? `Pages: ${names}. ` : ''}Ask about: run-rate, forecast, total, top agents/TL, stock, dispatch, inactive, KYC, de-growth, FF vs GV, any agent issuance. Say: "open performance", "open settings", "voice off", "quiet today", "set a reminder".`, 'मैं साइट का हर पेज खोल सकता हूँ, रन रेट, अंदाज़ा, टोटल, टॉप एजेंट, स्टॉक, डिस्पैच, इनएक्टिव, केवाईसी, सब बता सकता हूँ। रिमाइंडर भी लगा सकता हूँ।', { stay: 16000 });
@@ -2588,14 +2569,7 @@
       const kw = /(commission|payout|kamai|wrong vrn|wrong|chassis|replacement)/.exec(tq);
       if (kw) { const e = findEntity(tq); if (e && e.agents && e.agents.length === 1) q = `${e.agents[0].name} ka ${kw[1] === 'kamai' || kw[1] === 'payout' ? 'commission' : kw[1]}`; }
     } catch { /* ignore */ }
-    if (!FF.assistant && FF.lazy && FF.lazy.inject) await FF.lazy.inject('assistant');
-    let html = FF.assistant && FF.assistant.answer ? await FF.assistant.answer(q) : '';
-    if (!html || /Ye samajh nahi aaya|did not understand|main data assistant hoon|I am a data assistant/i.test(String(html))) { const fb = await fuzzyItem(q); if (fb) return fb; }
-    const tmp = document.createElement('div'); tmp.innerHTML = String(html || 'I do not have an answer to this yet 🙈');
-    tmp.querySelectorAll('script,style,iframe').forEach((n) => n.remove());
-    const tx = tmp.cloneNode(true); tx.querySelectorAll('td,th,li,p,div,tr,br,b').forEach((n) => n.append(' ')); tx.querySelectorAll('tr,li,p').forEach((n) => n.append(' · '));
-    const text = (tx.textContent || '').replace(/\s+/g, ' ').replace(/(\s·\s*)+/g, ' · ').trim();
-    return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '💬', title: 'JARVIS answer', head: q, view: 'html', html: tmp.innerHTML, text: text.slice(0, 900), stay: Math.min(25000, 6000 + text.length * 40), say: text.slice(0, 400) };
+    return (await fuzzyItem(q)) || { key: `ans:${Date.now()}`, fun: true, mood: 'curious', icon: '🤔', title: 'No answer yet', head: 'I do not have an answer to this yet.', view: 'text', stay: 6000 };
   }
   let asking = false;
   async function askRobot(q, inConvo) {
@@ -2610,240 +2584,7 @@
     const p = show(item);
     return inConvo ? item : p;
   }
-  function listen(btn) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { note('🎙 Asking by voice does not work in this browser — type your question'); return; }
-    const r = new SR(); r.lang = 'hi-IN'; r.interimResults = false; r.maxAlternatives = 1;
-    if (btn) btn.classList.add('rec');
-    r.onresult = (e) => { const q = e.results[0][0].transcript; closeHist(); askRobot(q); };
-    r.onend = () => { if (btn) btn.classList.remove('rec'); };
-    r.onerror = () => { if (btn) btn.classList.remove('rec'); };
-    try { r.start(); } catch { /* already */ }
-  }
-  // 🎙 v3.125.156 — "Hey JARVIS / Hii JARVIS" bolo → "hii Tarun Sir, main aapki kya help karu?" → then kuch bhi poochho
-  let convo = false, lastSpoken = null;
-  let wakeR = null, wakeLastErr = '', wakeLang = 'hi-IN', wakeDenied = false, wakeBusy = false, wakeNoted = false;
-  const WAKE_RE = /(jarvis|jarvish|jaarvis|जार्विस|जारविस|जर्विस|जार्विज|gems?|jems?|jem|james|games|जेम्स?|जैम्स?|जेम्ज|जेमस|जेंस|जिम्स|जेम|जैम|गेम्स|जेन्स)/i;
-  const SRC = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-  function wakeStop() { const r = wakeR; wakeR = null; if (r) { try { r.onresult = r.onend = r.onerror = null; r.abort(); } catch { /* ignore */ } } }
-  function listenOnce(ms) { // ek sawaal sunke text lauta do ('' = nothing bola)
-    return new Promise((resolve) => {
-      const SR = SRC(); if (!SR) return resolve('');
-      const r = new SR(); r.lang = 'hi-IN'; r.interimResults = false; r.maxAlternatives = 1; let got = '', fin = false;
-      const end = () => { if (fin) return; fin = true; clearTimeout(tm); try { r.abort(); } catch { /* ignore */ } resolve(got); };
-      const tm = setTimeout(end, ms || 9000);
-      r.onresult = (e) => { got = (e.results[0] && e.results[0][0] && e.results[0][0].transcript) || ''; end(); };
-      r.onend = end; r.onerror = end;
-      try { r.start(); } catch { end(); }
-    });
-  }
-  // 💬 v3.125.164 — JARVIS Voice: ChatGPT / Google Assistant jaisa baat-cheet screen (live bolna, typing jawab, orb animation)
-  const GV_CSS = `#gems-voice{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:rgba(10,14,30,.99);color:#eff6ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:gvIn .22s ease}
-@media(min-width:760px){#gems-voice{inset:auto 18px 18px auto;width:420px;height:min(680px,86vh);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}}
-@keyframes gvIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-#gems-voice .gv-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
-#gems-voice .gv-h b{font-size:16px;flex:1}#gems-voice .gv-x{background:none;border:0;color:#cbd5ff;font-size:22px;cursor:pointer;padding:4px 8px}
-#gems-voice .gv-orb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab4ff,#5b6cff 60%,#2b2f8f);box-shadow:0 0 0 0 rgba(120,140,255,.6);flex:none}
-#gems-voice[data-s=listen] .gv-orb{animation:gvPulse 1.3s infinite}
-#gems-voice[data-s=think] .gv-orb{animation:gvSpin 1s linear infinite;background:conic-gradient(#8ab4ff,#5b6cff,#5eead4,#8ab4ff)}
-#gems-voice[data-s=speak] .gv-orb{animation:gvBeat .5s ease-in-out infinite alternate}
-@keyframes gvPulse{0%{box-shadow:0 0 0 0 rgba(120,140,255,.65)}100%{box-shadow:0 0 0 22px rgba(120,140,255,0)}}
-@keyframes gvSpin{to{transform:rotate(360deg)}}@keyframes gvBeat{from{transform:scale(.88)}to{transform:scale(1.18)}}
-#gems-voice .gv-wave-wrap{display:none;padding:8px 16px 2px;justify-content:center;align-items:center;background:linear-gradient(180deg,rgba(37,99,235,.12),transparent)}
-#gems-voice[data-s=listen] .gv-wave-wrap,#gems-voice[data-s=speak] .gv-wave-wrap{display:flex}
-#gems-voice .gv-wave{display:flex;align-items:center;gap:4px;height:32px}
-#gems-voice .gv-wave i{width:4px;height:12px;border-radius:4px;background:linear-gradient(180deg,#38bdf8,#60a5fa,#f59e0b);animation:gvWaveBounce 1.1s ease-in-out infinite alternate}
-#gems-voice[data-s=listen] .gv-wave i{background:linear-gradient(180deg,#22c55e,#06b6d4,#2563eb);animation-duration:.75s}
-#gems-voice .gv-wave i.wv-1{animation-delay:0.05s}#gems-voice .gv-wave i.wv-2{animation-delay:0.18s}#gems-voice .gv-wave i.wv-3{animation-delay:0.32s}#gems-voice .gv-wave i.wv-4{animation-delay:0.12s}
-#gems-voice .gv-wave i.wv-5{animation-delay:0.25s}#gems-voice .gv-wave i.wv-6{animation-delay:0.42s}#gems-voice .gv-wave i.wv-7{animation-delay:0.15s}#gems-voice .gv-wave i.wv-8{animation-delay:0.35s}
-#gems-voice .gv-wave i.wv-9{animation-delay:0.22s}#gems-voice .gv-wave i.wv-10{animation-delay:0.48s}#gems-voice .gv-wave i.wv-11{animation-delay:0.28s}#gems-voice .gv-wave i.wv-12{animation-delay:0.1s}
-@keyframes gvWaveBounce{0%{height:6px;opacity:.45}50%{height:28px;opacity:1}100%{height:12px;opacity:.7}}
-#gems-voice .gv-log{flex:1;overflow:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
-#gems-voice .gv-m{max-width:88%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.45;word-wrap:break-word;animation:gvIn .2s ease}
-#gems-voice .gv-m.me{align-self:flex-end;background:#3b4bd8;border-bottom-right-radius:5px}
-#gems-voice .gv-m.bot{align-self:flex-start;background:rgba(255,255,255,.09);border-bottom-left-radius:5px}
-#gems-voice .gv-m.live{opacity:.65;font-style:italic}
-#gems-voice .gv-dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#b6c2ff;animation:gvDot 1s infinite}
-#gems-voice .gv-dots i:nth-child(2){animation-delay:.15s}#gems-voice .gv-dots i:nth-child(3){animation-delay:.3s}
-@keyframes gvDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
-#gems-voice .gv-card{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.25);animation:gvIn .35s ease;max-height:42vh;overflow:auto;font-size:14px}
-#gems-voice .gv-big{font-size:28px;font-weight:800;color:#a5b4ff}
-#gems-voice .gv-r{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
-#gems-voice .gv-r span:last-child{font-weight:700;color:#c7d2ff}#gems-voice .gv-foot{margin-top:6px;opacity:.75;font-size:12.5px}
-#gems-voice table{width:100%;border-collapse:collapse;font-size:13px}#gems-voice td,#gems-voice th{padding:3px 5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
-#gems-voice .gv-bar{display:grid;grid-template-columns:minmax(64px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}#gems-voice .gv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gems-voice .gv-bar i{height:9px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden}#gems-voice .gv-bar b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#5b6cff,#38bdf8);animation:gvGrow .6s ease}#gems-voice .gv-bar em{font-style:normal;font-weight:700;color:#c7d2ff}@keyframes gvGrow{from{width:0}}
-#gems-voice .gv-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#gems-voice .gv-sug button{background:rgba(120,140,255,.16);border:1px solid rgba(140,160,255,.35);color:#dbe3ff;border-radius:16px;padding:5px 10px;font-size:12.5px;cursor:pointer}
-#gems-voice .gv-f{display:flex;gap:8px;padding:10px 12px 14px;align-items:center;border-top:1px solid rgba(255,255,255,.08)}
-#gems-voice .gv-f input{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:22px;padding:10px 14px;font-size:15px;outline:none}
-#gems-voice .gv-mic{width:46px;height:46px;border-radius:50%;border:0;background:#5b6cff;color:#fff;font-size:20px;cursor:pointer;flex:none}
-#gems-voice[data-s=listen] .gv-mic{background:#e11d48;animation:gvPulse 1.3s infinite}
-#gems-fab{position:fixed;left:12px;bottom:92px;z-index:2147482000;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,#5b6cff,#0ea5e9);color:#fff;font-size:22px;box-shadow:0 6px 18px rgba(60,70,200,.45);cursor:pointer}
-@media(min-width:760px){#gems-fab{bottom:20px;left:20px;width:44px;height:44px}}`;
-  let gvEl = null, gvRec = null, gvOpen = false, gvGen = 0;
-  const gvSet = (st) => { if (gvEl) gvEl.dataset.s = st; };
-  const BYE_RE = /(^|\s)(bas|bus|ruko|ruk jao|stop|band karo|chup|ho gaya|bye|goodbye|that'?s all|dhanyawad bas|thank you bas|बस|रुको|रुक जाओ|चुप|बंद करो|हो गया|बाय)(\s|$)/i;
-  function gvMsg(role, html, cls) {
-    const log = gvEl && gvEl.querySelector('.gv-log'); if (!log) return null;
-    const d = document.createElement('div'); d.className = `gv-m ${role}${cls ? ` ${cls}` : ''}`; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
-  }
-  const gvScroll = () => { const l = gvEl && gvEl.querySelector('.gv-log'); if (l) l.scrollTop = l.scrollHeight; };
-  function gvCard(it) {
-    let h = '';
-    if (it.big) h += `<div class="gv-big">${esc(it.big)}</div>`;
-    if (it.view === 'html' && it.html) h += `<div>${it.html}</div>`;
-    else if (it.chart && (it.rows || []).length) { const num = (v) => Number(String(v).replace(/[^\d.-]/g, '')) || 0, mx = Math.max(1, ...it.rows.map((r) => num(r.val))); h += it.rows.slice(0, 31).map((r) => `<div class="gv-bar"><span>${esc(r.name)}</span><i><b style="width:${Math.max(3, Math.round((num(r.val) / mx) * 100))}%"></b></i><em>${esc(r.val)}</em></div>`).join(''); }
-    else if ((it.rows || []).length) h += (it.rows || []).slice(0, 12).map((r) => `<div class="gv-r"><span>${esc(r.name || '')}${r.sub ? ` <small style="opacity:.6">${esc(r.sub)}</small>` : ''}</span><span>${esc(r.val == null ? '' : r.val)}</span></div>`).join('');
-    if (it.foot) h += `<div class="gv-foot">${esc(it.foot)}</div>`;
-    return h;
-  }
-  async function gvType(el, text, gen) { // ek-ek akshar, ChatGPT jaisa
-    const t = String(text || ''); el.textContent = '';
-    const step = Math.max(1, Math.round(t.length / 160));
-    for (let i = 0; i < t.length; i += step) { if (gen !== gvGen) return; el.textContent = t.slice(0, i + step); gvScroll(); await new Promise((r) => setTimeout(r, 16)); }
-    el.textContent = t;
-  }
-  function gvListen(onInterim, maxMs) { // → final text ('' agar chup)
-    return new Promise((resolve) => {
-      const SR = SRC(); if (!SR) return resolve({ text: '', err: 'nosr' });
-      try { if (FF.assistant && FF.assistant.stopWake) FF.assistant.stopWake(); } catch { /* ignore */ }
-      const r = new SR(); gvRec = r; r.lang = wakeLang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-      let fin = false, got = '', er = '';
-      const end = () => { if (fin) return; fin = true; clearTimeout(tm); gvRec = null; try { r.abort(); } catch { /* ignore */ } resolve({ text: got, err: er }); };
-      const tm = setTimeout(end, maxMs || 8000);
-      r.onresult = (e) => { let t = ''; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; if (onInterim) onInterim(t); if (e.results[e.results.length - 1].isFinal) { got = t; end(); } };
-      r.onerror = (e) => { er = (e && e.error) || ''; if (er === 'no-speech' || er === 'aborted') er = ''; end(); };
-      r.onend = end;
-      try { r.start(); } catch { end(); }
-    });
-  }
-  function gvClose(why) {
-    gvGen += 1; gvOpen = false; convo = false; wakeBusy = false;
-    try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } gvRec = null;
-    stopSpeech();
-    const e = gvEl; gvEl = null; if (e) { e.style.transition = 'opacity .2s'; e.style.opacity = '0'; setTimeout(() => e.remove(), 220); }
-    gvFab(true);
-    if (skip && why !== 'quiet') skip('convo');
-  }
-  async function gvAnswer(q, gen) {
-    gvSet('think');
-    const th = gvMsg('bot', '<span class="gv-dots"><i></i><i></i><i></i></span>');
-    let it; try { it = await answerItem(String(q)); } catch (e) { it = { title: 'No answer found', head: String(e.message || e), say: 'माफ़ कीजिए, जवाब नहीं मिल पाया।' }; }
-    if (gen !== gvGen) return;
-    if (th) th.innerHTML = '';
-    const plain = it.view === 'html' && it.text ? it.text : [it.title, it.big && !it.rows ? it.big : '', it.head].filter(Boolean).join(' — ');
-    gvSet('speak');
-    const sp = it.say && cfg.sound !== false ? say(it.say, { force: true }) : Promise.resolve(false);
-    if (th) await gvType(th, plain, gen);
-    if (gen !== gvGen) return;
-    const card = gvCard(it); if (card && th) { const c = document.createElement('div'); c.className = 'gv-card'; c.innerHTML = card; th.appendChild(c); gvScroll(); }
-    const sug = it.sug || (/^(👤)$/.test(it.icon || '') ? ['iska stock', 'ye kab se band hai', 'iska KYC', 'iska profile kholo'] : it.icon === '👥' ? ['iski team me kaun kaun hai', 'iski team ke inactive agent', 'iski team ka stock'] : it.qkey === 'mtd' || it.qkey === 'rr' || it.qkey === 'exp' ? ['pichle months se aage ya peeche', 'pichle 7 din ka total', 'top agents', 'briefing do'] : ['briefing do', 'total stock', 'top agents', 'inactive agents']);
-    if (th && sug.length && !it.closeVoice) { const c = document.createElement('div'); c.className = 'gv-sug'; c.innerHTML = sug.slice(0, 4).map((x) => `<button type="button" data-gvq="${esc(x)}">${esc(x)}</button>`).join(''); th.appendChild(c); gvScroll(); }
-    await sp; await wait(250);
-    if (it.closeVoice && gen === gvGen) { await wait(900); if (gen === gvGen) gvClose('quiet'); }
-  }
-  async function gvLoop(gen) {
-    let idle = Date.now();
-    while (gen === gvGen && gvOpen) {
-      gvSet('listen');
-      let live = null;
-      const res = await gvListen((t) => { if (!live) live = gvMsg('me', '', 'live'); if (live) { live.textContent = t; gvScroll(); } }, 8000);
-      if (gen !== gvGen) return;
-      if (res.err === 'not-allowed' || res.err === 'service-not-allowed') { if (live) live.remove(); gvMsg('bot', '🎙 Mic permission is off — allow Microphone in the browser / phone Settings, or type your question below.'); gvSet('idle'); return; }
-      if (res.err === 'nosr') { if (live) live.remove(); gvMsg('bot', 'Asking by voice does not work in this browser — type your question below.'); gvSet('idle'); return; }
-      const heard = (res.text || '').trim();
-      if (!heard) { if (live) live.remove(); if (Date.now() - idle > 15000) { gvMsg('bot', 'Okay, say "Hey JARVIS" whenever you need me. 👋'); gvSet('idle'); await wait(1400); if (gen === gvGen) gvClose(); return; } continue; }
-      idle = Date.now();
-      if (live) { live.classList.remove('live'); live.textContent = heard; }
-      if (BYE_RE.test(` ${heard.toLowerCase()} `) && heard.split(/\s+/).length <= 4) { const b = gvMsg('bot', ''); gvSet('speak'); const sp = say('ठीक है, कभी भी बुलाइए।', { force: true }); await gvType(b, 'Okay, call me any time. 👋', gen); await sp; gvClose(); return; }
-      await gvAnswer(heard, gen); idle = Date.now();
-    }
-  }
-  function gvFab(show0) {
-    let f = document.getElementById('gems-fab');
-    const want = show0 && allowed() && cfg.on && !pipWin && cfg.fab !== false;
-    if (!want) { if (f) f.remove(); return; }
-    if (f) return;
-    f = document.createElement('button'); f.id = 'gems-fab'; f.type = 'button'; f.title = 'Talk to JARVIS'; f.textContent = '🎙';
-    f.addEventListener('click', () => wakeFlow(''));
-    document.body.appendChild(f);
-  }
-  async function wakeFlow(rest) {
-    if (gvOpen) return;
-    wakeBusy = true; convo = true; gvOpen = true; wakeStop();
-    const gen = ++gvGen;
-    try {
-      // jo bhi robot kar raha tha — turant band: pehle aapki baat
-      stopSpeech(); try { if (skip) skip('ask'); } catch { /* ignore */ } try { abortFun(); } catch { /* ignore */ }
-      if (!document.getElementById('gems-voice-css')) { const st = document.createElement('style'); st.id = 'gems-voice-css'; st.textContent = GV_CSS; document.head.appendChild(st); }
-      gvFab(false);
-      const nm = firstName() || 'Tarun';
-      gvEl = document.createElement('div'); gvEl.id = 'gems-voice'; gvEl.dataset.s = 'idle';
-      gvEl.innerHTML = `<div class="gv-h"><span class="gv-orb"></span><b>JARVIS</b><button type="button" class="gv-x" aria-label="Close">✕</button></div>
-        <div class="gv-wave-wrap" aria-hidden="true"><div class="gv-wave"><i class="wv-1"></i><i class="wv-2"></i><i class="wv-3"></i><i class="wv-4"></i><i class="wv-5"></i><i class="wv-6"></i><i class="wv-7"></i><i class="wv-8"></i><i class="wv-9"></i><i class="wv-10"></i><i class="wv-11"></i><i class="wv-12"></i></div></div>
-        <div class="gv-log"></div>
-        <form class="gv-f"><input type="text" name="q" placeholder="Or type your question here…" autocomplete="off"><button type="button" class="gv-mic" aria-label="Bolo">🎙</button></form>`;
-      document.body.appendChild(gvEl);
-      gvEl.querySelector('.gv-x').addEventListener('click', () => gvClose());
-      gvEl.addEventListener('click', async (ev) => { const bq = ev.target.closest && ev.target.closest('[data-gvq]'); if (!bq) return; const q = bq.dataset.gvq; try { if (gvRec) gvRec.abort(); } catch { /* ignore */ } stopSpeech(); gvMsg('me', esc(q)); gvGen += 1; const g2 = gvGen; await gvAnswer(q, g2); if (g2 === gvGen && gvOpen) gvLoop(g2); });
-      gvEl.querySelector('.gv-f').addEventListener('submit', async (ev) => {
-        ev.preventDefault(); const inp = ev.target.q, q = inp.value.trim(); if (!q) return; inp.value = '';
-        try { if (gvRec) gvRec.abort(); } catch { /* ignore */ }
-        gvMsg('me', esc(q)); gvGen += 1; const g2 = gvGen; await gvAnswer(q, g2); if (g2 === gvGen && gvOpen) gvLoop(g2);
-      });
-      gvEl.querySelector('.gv-mic').addEventListener('click', () => { if (gvEl.dataset.s === 'listen') return; stopSpeech(); gvGen += 1; gvLoop(gvGen); });
-      const q0 = String(rest || '').replace(/^[\s,.!?]+/, '').trim();
-      if (q0.split(/\s+/).filter(Boolean).length >= 2) { gvMsg('me', esc(q0)); await gvAnswer(q0, gen); }
-      else {
-        const b = gvMsg('bot', ''); gvSet('speak');
-        const sp = say(`हाय ${nm} सर, मैं आपकी क्या हेल्प करूँ?`, { force: true });
-        await gvType(b, `Hii ${nm} Sir! How can I help you? Ask anything about the site.`, gen); await sp;
-      }
-      if (gen === gvGen && gvOpen) gvLoop(gen);
-    } catch { gvClose(); }
-  }
-  function wakeTick() {
-    const SR = SRC();
-    const want = SR && cfg.wake === true && cfg.on && allowed() && !wakeDenied && !document.hidden && !pipWin;
-    if (!want || wakeBusy || gvOpen) { if (wakeR) wakeStop(); return; }
-    if (wakeR) return;
-    try { if (FF.assistant && FF.assistant.stopWake) FF.assistant.stopWake(); } catch { /* ignore */ } // old assistant wala wake band — warna dono ek dusre ka mic kaat dete hain
-    const r = new SR(); r.lang = wakeLang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-    let fired = false;
-    r.onresult = (e) => {
-      if (fired) return;
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const tx = (e.results[i][0] && e.results[i][0].transcript) || '';
-        const m = WAKE_RE.exec(tx);
-        if (m && /(hey|hay|hi|hii|hello|helo|ok|okay|ey|हे|है|हैं|हेय|ए|एय|ये|अबे|सुनो|हाय|हाई|हेलो|हैलो|ओके|अरे|^\s*(gems?|jems?|जेम्स?|जैम्स?|जेंस))/i.test(tx.slice(0, m.index + m[0].length))) {
-          if (!e.results[i].isFinal && tx.slice(m.index + m[0].length).trim().length < 1) { fired = true; wakeFlow(''); return; }
-          if (e.results[i].isFinal) { fired = true; wakeFlow(tx.slice(m.index + m[0].length)); return; }
-        }
-      }
-    };
-    r.onerror = (e) => {
-      const er = e && e.error; wakeLastErr = er || '';
-      if (er === 'not-allowed' || er === 'service-not-allowed') { wakeDenied = true; if (!wakeNoted) { wakeNoted = true; note('🎙 "Hey JARVIS" ke liye mic ki permission do (address bar ka 🔒 / app Settings → Microphone), phir robot menu → 🎙 dabao'); } }
-      else if (er === 'network' && !wakeNoted) { wakeNoted = true; note('🎙 Internet / Google voice service is needed to understand speech — check your connection'); }
-      else if (er === 'audio-capture' && !wakeNoted) { wakeNoted = true; note('🎙 Another app is using the mic — close it'); }
-      else if (er === 'language-not-supported') { wakeLang = 'en-IN'; }
-    };
-    r.onend = () => { if (wakeR === r) wakeR = null; };
-    wakeR = r;
-    try { r.start(); } catch { wakeR = null; }
-  }
-  setInterval(wakeTick, 1500);
-  setInterval(() => { try { gvFab(!gvOpen); } catch { /* ignore */ } }, 3000);
-  // 📱 phone / app me mic ki permission aur pehla start user ke touch se hi milta hai → pehle touch par wake sunna shuru
-  let wakeRetry = 0, noSrNoted = false;
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
-    try {
-      if (!allowed() || !cfg.on) return;
-      if (!SRC()) { if (!noSrNoted) { noSrNoted = true; note('🎙 Listening for "Hey JARVIS" is not supported in this app / browser. Press 🎙 at the bottom-left → use the keyboard mic in the text box.'); } return; }
-      if (cfg.wake !== true) return;
-      if (wakeDenied && wakeRetry < 3) { wakeRetry += 1; wakeDenied = false; wakeNoted = false; } // permission ab touch ke saath dobara maango
-      if (!wakeR && !wakeDenied) wakeTick();
-    } catch { /* ignore */ }
-  }, { passive: true }));
+  let lastSpoken = null;
   async function showReminders() {
     let L = [];
     try { L = ((await FF.auth.api('/api/robot/remind')) || {}).items || []; } catch { /* ignore */ }
@@ -2872,7 +2613,7 @@
     const h = el.querySelector('.mc-hat'); if (h) h.textContent = f && !xmas ? f.hat : '';
     dressSanta(xmas); xmasSky();
   }
-  // ---------------------------------------------------------------- 🎅 v3.125.1007: Santa JARVIS (20–26 Dec)
+  // ---------------------------------------------------------------- 🎅 v3.125.1007: Santa Robot (20–26 Dec)
   //  The suit is drawn over the same robot parts, so the hands, eyes and mouth keep working. Off on 27 Dec by itself.
   const SX = {
     DEFS: '<defs><linearGradient id="mcx-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0403c"/><stop offset=".55" stop-color="#d41f24"/><stop offset="1" stop-color="#9c1016"/></linearGradient><linearGradient id="mcx-fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe4ee"/></linearGradient><linearGradient id="mcx-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d99411"/></linearGradient><linearGradient id="mcx-sack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9854d"/><stop offset="1" stop-color="#7a4f24"/></linearGradient></defs>',
@@ -2949,7 +2690,7 @@
   window.addEventListener('hashchange', xmasSky);
   const festGreet = () => {
     const f = festival(); if (!f || cfg.festDay === istToday() || load().festDay === istToday()) return null;
-    return { onShow: () => { cfg.festDay = istToday(); save(); }, key: `fest:${istToday()}`, fun: true, cls: f.id === 'xmas' ? 'greet' : 'mc-disco', fx: 'clap', mood: 'excited', icon: f.hat, title: f.title, head: f.id === 'xmas' ? 'Santa JARVIS is here with today\'s FASTag updates' : `Poori ApnaPayment team ko ${f.title.replace(/^Happy |!$/g, '')} ki shubhkamnayein ${f.hat}`, view: 'text', stay: 7000, say: f.say };
+    return { onShow: () => { cfg.festDay = istToday(); save(); }, key: `fest:${istToday()}`, fun: true, cls: f.id === 'xmas' ? 'greet' : 'mc-disco', fx: 'clap', mood: 'excited', icon: f.hat, title: f.title, head: f.id === 'xmas' ? 'Santa Robot is here with today\'s FASTag updates' : `Poori ApnaPayment team ko ${f.title.replace(/^Happy |!$/g, '')} ki shubhkamnayein ${f.hat}`, view: 'text', stay: 7000, say: f.say };
   };
   BUILDERS.push(festGreet);
 
@@ -3223,7 +2964,7 @@
     timerWin = tw();
     timer = timerWin.setTimeout(tick, ms == null ? gapMs() : ms);
   }
-  // 🧩 Chrome extension "JARVIS Robot" laga ho → remaining saare tabs par sirf robot (bina window); ye tab dimaag
+  // 🧩 Chrome extension "Robot Robot" laga ho → remaining saare tabs par sirf robot (bina window); ye tab dimaag
   const extOn = () => document.documentElement.dataset.ffRobotExt === '1';
   function extEnd(it) { if (!extOn() || !it) return; try { window.postMessage({ source: 'ff-robot-page', msg: { type: 'end', key: it.key } }, location.origin); } catch { /* ignore */ } }
   function toExt(it, stageOnly) {
@@ -3250,7 +2991,7 @@
     const m = e.data.msg;
     if (m.type === 'open') { runQ(m.q || ''); return; }
     if (m.type === 'resume' && m.item) {
-      if (convo) return; // baat-cheet me old board wapas nahi // 🎬 dusre tab se dashboard par wapas: wahi jagah, wahi board
+      // 🎬 dusre tab se dashboard par wapas: wahi jagah, wahi board
       (async () => {
         if (!cfg.on || !allowed()) return;
         if (busy && current && current.key === m.item.key) { snapBoard(); return; } // yahi chal rahi thi — bas sahi jagah / poora board
@@ -3273,7 +3014,7 @@
       return;
     }
     if (m.type === 'pull') {
-      if (!cfg.on || !allowed() || cfg.snoozeDay === today() || pipWin || convo) return;
+      if (!cfg.on || !allowed() || cfg.snoozeDay === today() || pipWin) return;
       extTurn += 1;
       const it = nextItem(false) || (cfg.fun !== false && extTurn % 2 ? joke() : null);
       if (!it) return;
@@ -3285,7 +3026,6 @@
   });
   let lastNote = 0;
   async function notifyHidden() {
-    if (convo) return;
     try {
       if (cfg.push !== false) { // server push (app + web dono) — local notification ki zarurat nahi
         if (Date.now() - lastNote < Math.max(30e3, gapMs())) return;
@@ -3331,7 +3071,7 @@
   let funTurn = 0, lastUpd = 0;
   async function tick(force) {
     applyOn();
-    if (busy || asking || convo || mode === 'hist') return schedule(prio.some((x) => x.fast) ? 700 : 4e3);
+    if (busy || asking || mode === 'hist') return schedule(prio.some((x) => x.fast) ? 700 : 4e3);
     // 🔔 site ka tab peeche (dusra tab / WhatsApp) aur pop-out nahi → system notification se update
     if (!force && document.hidden && !pipWin && extOn()) return schedule(30e3); // extension har 30 sec "pull" karta hai
     if (!force && document.hidden && !pipWin && cfg.on && allowed() && updatesOn() && cfg.notify !== false && cfg.snoozeDay !== today()) { await notifyHidden(); return schedule(60e3); }
@@ -3370,7 +3110,7 @@
     if (o && ('everySec' in o || 'on' in o)) schedule(1500);
     return getCfg();
   }
-  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, wake: cfg.wake === true, alerts: cfg.alerts !== false, keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
+  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, alerts: cfg.alerts !== false, keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
   function clearHistory() { histSave([]); dot(false); }
 
   // ================================================================ 🎉 v3.125.220 — badi khushi (poori screen confetti)
@@ -3501,7 +3241,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), wakeOwns: () => !!(cfg.on && allowed()), _voice: (q) => wakeFlow(q || ""), wakeStatus: () => ({ sr: !!SRC(), running: !!wakeR, denied: wakeDenied, err: wakeLastErr, lang: wakeLang, on: cfg.wake === true, convo }), _wake: () => ({ re: WAKE_RE.source }), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
@@ -3513,11 +3253,11 @@
       const u = FF.auth && FF.auth.user ? String(FF.auth.user.name || FF.auth.user.username || '').split(/\s+/)[0] : '';
       if (cfg.greetDay !== today() && !(festival() && cfg.festDay !== istToday())) { // festival greeting comes instead of Namaste, not both
         cfg.greetDay = today(); save();
-        setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main JARVIS hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
+        setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main Robot hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
       }
       const fg = festGreet(); if (fg) setTimeout(() => { if (!busy && !blocked()) show(fg); }, 2500); // first thing on the first visit of the day
       schedule(9e3);
-      // 🧠 v3.125.221 — JARVIS AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
+      // 🧠 v3.125.221 — Robot AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
       setTimeout(async () => { try { if (!FF.smartQ && FF.lazy) await FF.lazy.inject('smartQ'); if (!FF.ops && FF.lazy) await FF.lazy.inject('opsBrain'); } catch { /* optional */ } }, 6e3);
       setTimeout(checkVersions, 12e3);
       setInterval(checkVersions, 10 * 60e3);
@@ -3526,7 +3266,7 @@
       const autoBrief = async (tryN) => {
         try {
           if (cfg.brief === false || !updatesOn() || !cfg.on || !allowed() || cfg.briefDay === today() || cfg.snoozeDay === today() || new Date().getHours() < 7) return;
-          if (document.hidden || busy || convo || asking) { if (tryN < 8) setTimeout(() => autoBrief(tryN + 1), 20e3); return; }
+          if (document.hidden || busy || asking) { if (tryN < 8) setTimeout(() => autoBrief(tryN + 1), 20e3); return; }
           await ensureData();
           const it = intentItem('briefing do'); if (!it || !it.big) { if (tryN < 8) setTimeout(() => autoBrief(tryN + 1), 30e3); return; }
           cfg.briefDay = today(); save();
