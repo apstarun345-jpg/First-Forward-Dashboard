@@ -12,7 +12,7 @@ test('profile pack: nightly server snapshot + endpoint', () => {
 test('master search: instant address from pack + hero section', () => {
   const m = r('masterSearch.js');
   assert.match(m, /function addrPackFind/);
-  assert.match(m, /profileInfoFor/);
+  assert.match(m, /opa opc \$\{ch\}/);
   assert.match(m, /bindHero/);
   const p = r('profileInsights.js');
   assert.match(p, /function heroHtml/);
