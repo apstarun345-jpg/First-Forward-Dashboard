@@ -2882,12 +2882,15 @@ FF.pages = FF.pages || {};
           const growth = prInfo.growth ? `<div class="opa-s opa-g"><small>Growth</small>${prInfo.growth}</div>` : '';
           const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? 'Direct Agent (APS)' : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
           const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>`;
+          // 🕘 v3.125.1037 — working pattern (best weekday, best time, day or night)
+          const wpQ = { ch, id, name: pp.name, tl: tlKind }, wpAgain = () => { if (MSP_DET.paint) MSP_DET.paint(); };
+          if (!FF.workPattern && FF.lazy && FF.lazy.inject && !MSP_DET.wp) { MSP_DET.wp = true; Promise.resolve(FF.lazy.inject('workPattern')).then(wpAgain).catch(() => { MSP_DET.wp = false; }); }
           const newTag = !tlKind ? `<span class="new-agent-slot" data-new-agent="${ch}|${esc(pp.sub || '')}|${esc(String(pp.name || '').replace(/\|/g, ' '))}">${FF.newAgentTag ? FF.newAgentTag.html(ch, pp.sub, pp.name) : ''}</span>` : '';
           return `<div class="msp-det-card opa ${ch}">
             <div class="opa-l">
               <div class="opa-top"><span class="ms-avatar ${ch}">${esc(String(pp.name || '?').slice(0, 1).toUpperCase())}</span>
                 <div class="opa-id"><div class="opa-nm"><b>${esc(pp.name)}</b> <button type="button" class="opa-b" data-copy="${esc(pp.name)}" title="Copy name">📋</button>${newTag}${ch === 'ff' && !tlKind ? `<span data-alias-of="${esc(pp.sub || '')}"></span>` : ''}</div>
-                <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="opa-badge role">${tlKind ? '⭐ Team Leader' : '👤 Agent'}</span>${q && q.status && !li ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}</div></div></div>
+                <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? '🟩 GV Partner' : '🟦 First Forward'}</span><span class="opa-badge role">${tlKind ? '⭐ Team Leader' : '👤 Agent'}</span>${q && q.status && !li ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}${FF.workPattern ? FF.workPattern.badge(wpQ, wpAgain) : ''}</div></div></div>
               <div class="opa-tiles">
                 <div class="opa-t"><small>${tlKind ? 'TL ID' : 'Agent ID'}</small><div class="opa-tv"><b class="mono">${id ? esc(id) : '<span class="dim">—</span>'}</b>${id ? `<button type="button" class="opa-b" data-copy="${esc(id)}" title="Copy ID">📋</button>` : ''}</div></div>
                 ${mobTile('Mobile', ownMob)}${tlTiles}${pp.last ? `<div class="opa-t"><small>Last allocation</small><b>${esc(pp.last)}</b></div>` : ''}
@@ -2899,6 +2902,7 @@ FF.pages = FF.pages || {};
               <div class="opa-stats">${actTile}${growth}</div>
               <div class="opa-act">${acts}</div>
             </div>
+            ${FF.workPattern ? FF.workPattern.html(wpQ, wpAgain) : ''}
           </div>`;
         };
         copyBuf.length = 0; addBuf.length = 0;

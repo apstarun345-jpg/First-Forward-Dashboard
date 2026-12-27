@@ -102,5 +102,5 @@ test('morning briefing + context memory', () => {
   const q2 = FF.ops.contextAnswer('isko kitna bhejna chahiye');
   assert.match(q2.head, /= 120 tags/);
   const q3 = FF.ops.contextAnswer('stock kitna hai');
-  assert.match(q3.head, /^0 tags stock/);
+  assert.match(q3.head, /^No stock, but still working/);
 });

@@ -373,3 +373,79 @@ window.FF = window.FF || {};
 
   FF.smartQ = { suggest, answer, open, openCatalog, close, list: () => Q.map((d) => ({ id: d.id, title: d.title, ch: d.ch })), _rows: { ffRows, gvRows } };
 })(window.FF);
+
+/* 📦 v3.125.1038 — what the robot says about stock. One plan, three groups that are never mixed:
+     out    = issues tags this month but has nothing in stock  → no "lasts until" date, stock has to go today
+     high   = has stock, cover below the red limit             → the date it ends, dispatch today
+     medium = has stock, cover below the orange limit          → the date it ends, dispatch planned today
+   Limits and days are the ones of the Dispatch Planner (Settings). Pure functions: dev/robot-stock.test.js. */
+(function (FF) {
+  'use strict';
+  if (!FF) return;
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const fmt = (n) => Math.round(num(n)).toLocaleString('en-IN');
+  const r1 = (n) => { const v = num(n); return v > 0 && v < 0.1 ? 'under 0.1' : String(Math.round(v * 10) / 10); };
+  const EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+  const plainName = (s) => String(s || '');
+  /** One agent (or TL team) → what to do. kind: out · high · medium · ok · idle */
+  function status(r, o) {
+    const stock = Math.max(0, num(r.stock)), rate = Math.max(0, num(r.rate)), cur = num(r.cur), days = num(o && o.days) || 15;
+    const red = num(o && o.red) || 7, orange = num(o && o.orange) || 15, now = (o && o.now) || Date.now();
+    const cover = rate > 0 ? stock / rate : null, send = Math.max(0, Math.ceil(rate * days - stock));
+    const kind = cur <= 0 ? 'idle' : stock <= 0 ? 'out' : cover == null ? 'ok' : cover < red ? 'high' : cover < orange ? 'medium' : 'ok';
+    const end = stock > 0 && cover != null ? new Date(now + 5.5 * 3600e3 + Math.floor(cover) * 864e5) : null;   // India date
+    return { ...r, stock, rate, cur, cover, send: kind === 'out' ? Math.max(1, send) : send, days, kind,
+      endEn: end ? `${end.getUTCDate()} ${EN[end.getUTCMonth()]}` : '', endHi: end ? `${end.getUTCDate()} ${HI[end.getUTCMonth()]}` : '' };
+  }
+  function plan(rows, o) {
+    const out = { out: [], high: [], medium: [] };
+    (rows || []).forEach((r) => { const s = status(r, o); if (out[s.kind]) out[s.kind].push(s); });
+    out.out.sort((a, b) => b.cur - a.cur || b.rate - a.rate);
+    const soon = (a, b) => a.cover - b.cover || b.rate - a.rate; out.high.sort(soon); out.medium.sort(soon);
+    return out;
+  }
+  const row = (s) => ({ name: s.name, sub: `${s.kind === 'out' ? '' : `send ${fmt(s.send)} · `}${s.ch ? `${s.ch} · ` : ''}${s.kind === 'out' ? 'no stock' : `stock ${fmt(s.stock)}`} · ${fmt(s.cur)} tags this month · ${r1(s.rate)} a day${s.agents ? ` · team of ${fmt(s.agents)}` : ''}`,
+    val: s.kind === 'out' ? `Send ${fmt(s.send)}` : `Ends ${s.endEn}`, tone: s.kind === 'out' ? 'down' : 'warn' });
+  const who = (s, nm) => (s.agents ? `टी एल ${nm(s.name)} की टीम` : nm(s.name));
+  const perDay = (s) => (s.rate >= 1 ? `रोज़ करीब ${fmt(s.rate)} टैग` : `इस महीने ${fmt(s.cur)} टैग`);
+  /** A full spoken answer about one agent, the way a colleague would say it. */
+  function sayOne(s, nm) {
+    nm = nm || plainName; const w = who(s, nm);
+    if (s.kind === 'out') return `${w} के पास अभी एक भी टैग नहीं है, और काम चालू है, इस महीने ${fmt(s.cur)} टैग लग चुके हैं। इनको जल्दी से जल्दी स्टॉक भेज दीजिए, करीब ${fmt(s.send)} टैग ठीक रहेंगे।`;
+    if (s.kind === 'idle') return s.stock > 0 ? `${w} के पास ${fmt(s.stock)} टैग पड़े हैं, लेकिन इस महीने एक भी नहीं लगा। अभी और स्टॉक मत भेजिए, पहले एक बार बात कर लीजिए।` : `${w} के पास स्टॉक नहीं है और इस महीने काम भी नहीं हुआ है। स्टॉक भेजने से पहले एक बार बात कर लीजिए।`;
+    const base = `${w} के पास ${fmt(s.stock)} टैग बचे हैं और ${s.rate >= 1 ? `${perDay(s)} लग रहे हैं` : `${perDay(s)} लगे हैं`}`;
+    if (s.kind === 'high') return `${base}। इस हिसाब से स्टॉक ${s.endHi} को ख़त्म हो जाएगा। ये हाई प्रायोरिटी है, आज ही करीब ${fmt(s.send)} टैग डिस्पैच कर दीजिए।`;
+    if (s.kind === 'medium') return `${base}। स्टॉक ${s.endHi} तक चल जाएगा, यानी मीडियम प्रायोरिटी है।${s.send > 0 ? ` आज ही करीब ${fmt(s.send)} टैग का डिस्पैच लगा दीजिए, ताकि काम रुके नहीं।` : ''}`;
+    return s.endHi ? `${base}। स्टॉक ${s.endHi} तक आराम से चलेगा, अभी भेजने की ज़रूरत नहीं है।` : `${w} के पास ${fmt(s.stock)} टैग हैं, अभी भेजने की ज़रूरत नहीं है।`;
+  }
+  const names = (L, f) => { const p = L.slice(0, 3).map(f); return p.length < 2 ? p.join('') : `${p.slice(0, -1).join(', ')} और ${p[p.length - 1]}`; };
+  function sayGroup(kind, L, nm) {
+    if (!L || !L.length) return ''; nm = nm || plainName;
+    if (L.length === 1) return sayOne(L[0], nm);
+    const rest = L.length > 3 ? ` बाकी ${fmt(L.length - 3)} के नाम लिस्ट में हैं।` : '';
+    if (kind === 'out') return `${fmt(L.length)} लोगों के पास इस वक़्त एक भी टैग नहीं है, जबकि ये काम कर रहे हैं। ${names(L, (s) => `${who(s, nm)} ने इस महीने ${fmt(s.cur)} टैग`)} लगाए हैं।${rest} इनको जल्दी से जल्दी स्टॉक भेज दीजिए, सबसे पहले ${who(L[0], nm)} को करीब ${fmt(L[0].send)} टैग।`;
+    const when = names(L, (s) => `${who(s, nm)} का ${s.endHi} को`);
+    return kind === 'high' ? `हाई प्रायोरिटी में ${fmt(L.length)} लोग हैं, इनका स्टॉक जल्दी ख़त्म होने वाला है। ${when} ख़त्म हो जाएगा।${rest} इनका डिस्पैच आज ही कर दीजिए।`
+      : `मीडियम प्रायोरिटी में ${fmt(L.length)} लोग हैं। ${when} ख़त्म हो जाएगा।${rest} इनका डिस्पैच भी आज ही लगा दीजिए, ताकि काम रुके नहीं।`;
+  }
+  const CARD = {
+    out: { key: 'nostock', icon: '🚫', title: 'Working without stock', q: 'nostock|all', head: (L) => `${L[0].name}${L.length > 1 ? ` and ${fmt(L.length - 1)} more` : ''} issue tags but have no stock. Send stock now` },
+    high: { key: 'stockend', icon: '⏳', title: 'High priority: dispatch today', q: 'lowcover|all', head: (L) => `${L[0].name}'s stock ends on ${L[0].endEn}${L.length > 1 ? `, ${fmt(L.length - 1)} more are close` : ''}` },
+    medium: { key: 'stockmed', icon: '📦', title: 'Medium priority: plan the dispatch', q: 'dispatch|all', head: (L) => `${L[0].name}'s stock ends on ${L[0].endEn}${L.length > 1 ? `, ${fmt(L.length - 1)} more follow` : ''}` }
+  };
+  /** Board card of one group, or null. `full` = the sentence is complete, nothing is added behind it. */
+  function card(kind, L, nm) {
+    if (!L || !L.length) return null; const c = CARD[kind];
+    return { key: c.key, mood: 'alert', icon: c.icon, title: c.title, head: c.head(L), view: 'list', rows: L.slice(0, 5).map(row), say: sayGroup(kind, L, nm), q: c.q, full: true };
+  }
+  /** "Whose stock is ending / whom to send?" → all three groups in one answer. */
+  function answer(p, nm) {
+    const all = [...p.out.slice(0, 4), ...p.high.slice(0, 4), ...p.medium.slice(0, 2)];
+    if (!all.length) return { mood: 'happy', icon: '✅', title: 'Stock is fine', head: 'Nobody who is working runs short in the next days.', view: 'text', rows: [], say: 'अभी सब ठीक है। जो लोग काम कर रहे हैं, उनमें से किसी का स्टॉक जल्दी ख़त्म नहीं हो रहा।', full: true };
+    return { mood: 'alert', icon: '🚚', title: 'Who needs stock', head: `${fmt(p.out.length)} without stock · ${fmt(p.high.length)} high priority · ${fmt(p.medium.length)} medium priority`, view: 'list',
+      rows: all.map((s) => ({ ...row(s), name: `${s.kind === 'out' ? '🚫' : s.kind === 'high' ? '🔴' : '🟠'} ${s.name}` })), q: 'dispatch|all', full: true,
+      say: [sayGroup('out', p.out, nm), sayGroup('high', p.high, nm), p.out.length && p.high.length ? (p.medium.length ? `इनके अलावा ${fmt(p.medium.length)} लोग मीडियम प्रायोरिटी में हैं।` : '') : sayGroup('medium', p.medium, nm)].filter(Boolean).join(' ') };
+  }
+  FF.robotStock = { status, plan, card, answer, sayOne, sayGroup, row };
+})(typeof window !== 'undefined' ? window.FF : null);

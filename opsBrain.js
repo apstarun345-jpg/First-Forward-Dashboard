@@ -323,7 +323,8 @@
   const waText = (x) => {
     const a = x.ag || {};
     if (x.type === 'growth') return `Namaste ${x.a.name} ji 🙏 This month aapne ${fmt(a.cur)} FASTag lagaye — bahut badhiya! Aise hi aage badhte rahiye. — ApnaPayment`;
-    if (x.type === 'nostock' || x.type === 'lowcover') return `Namaste ${x.a.name} Hello 🙏 Your FASTag stock is about to run out (currently ${fmt(a.stock)}). Tell us how many tags you need, class-wise, and we will send them right away. — ApnaPayment`;
+    if (x.type === 'nostock') return `Namaste ${x.a.name} 🙏 Your FASTag stock is finished, and you are issuing tags regularly. Tell us how many tags you need, class-wise, and we will send them right away. — ApnaPayment`;
+    if (x.type === 'lowcover') return `Namaste ${x.a.name} Hello 🙏 Your FASTag stock is about to run out (currently ${fmt(a.stock)}). Tell us how many tags you need, class-wise, and we will send them right away. — ApnaPayment`;
     return `Namaste ${x.a.name} Hello 🙏 You have ${fmt(a.stock || 0)} You have FASTag stock but issuance is low this month. If there is any problem, tell us and we will help. — ApnaPayment`;
   };
   function actionsHtml(x) {
@@ -441,7 +442,7 @@
     const P = predict(); if (!P) return null;
     const rows = [{ name: `Month end: ~${fmt(P.exp)}`, sub: `range ${fmt(P.lo)}–${fmt(P.hi)} · last month ${fmt(P.prevFull)} (${sgn(P.vsPrev)}) · confidence ${P.conf}`, val: P.conf, tone: P.vsPrev >= 0 ? 'up' : 'down' }];
     P.risk.slice(0, 2).forEach((r) => rows.push({ name: `😴 ${r.name} may be inactive`, sub: `first 10 days ${fmt(r.p10)} · last 5 days ${fmt(r.r5)} · confidence ${r.conf}`, val: '7 days', tone: 'down' }));
-    P.stockOut.slice(0, 2).forEach((s) => rows.push({ name: `⏳ ${s.a.name}: stock`, sub: `~${s.days} days to run out (${fmt(s.a.stock)} · daily ${r1(s.a.rate)}) · confidence ${s.conf}`, val: `${s.days} days`, tone: 'warn' }));
+    P.stockOut.slice(0, 2).forEach((s) => rows.push(s.a.stock <= 0 ? { name: `🚫 ${s.a.name}: no stock`, sub: `still issuing ~${r1(s.a.rate)} a day, send stock now`, val: 'Send now', tone: 'down' } : { name: `⏳ ${s.a.name}: stock`, sub: `~${s.days} days to run out (${fmt(s.a.stock)} · daily ${r1(s.a.rate)}) · confidence ${s.conf}`, val: `${s.days} days`, tone: 'warn' }));
     return { key: `ops:pred:${P.S.last}`, mood: 'curious', icon: '🔮', title: 'What happens next (prediction)', view: 'list', head: `Last 7 days pace ~${fmt(P.avg)}/day, ${P.left} days left`, rows,
       say: `इस रफ़्तार से महीने के अंत तक लगभग ${fmt(P.exp)} टैग्स, कॉन्फ़िडेंस ${P.conf === 'High' ? 'हाई' : P.conf === 'Medium' ? 'मीडियम' : 'लो'}।` };
   }
@@ -546,18 +547,21 @@
     if (!a) return null;
     rememberAgent(a);
     const base = { key: `ans:${Date.now()}`, fun: true, mood: 'info', stay: 16000, icon: '🧠' };
+    // v3.125.1038 — whole sentences with what to do (smartQ.js → FF.robotStock)
+    const th = (FF.config && FF.config.thresholds) || {}, z = FF.robotStock ? FF.robotStock.status(a, { days: suggestDays(), red: th.coverRed, orange: th.coverOrange }) : null;
+    const advice = z ? FF.robotStock.sayOne(z) : `${a.name} के पास ${fmt(a.stock)} टैग हैं।`;
     if (/(bhej|dispatch|kitna chahiye|kitne chahiye|recommend)/.test(t)) {
       const P = dispatchPlan(); const x = P && P.send.find((s) => s.a.key === a.key);
-      if (x) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `${x.parts.map(([c, n]) => `${c} ${n}`).join(' + ')} = ${fmt(x.need)} tags (stock ${fmt(a.stock)}, daily ~${r1(a.rate)}, for ${suggestDays()} days).`, say: `${a.name} को ${fmt(x.need)} टैग्स भेजने की सलाह है।` };
+      if (x) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `${x.parts.map(([c, n]) => `${c} ${n}`).join(' + ')} = ${fmt(x.need)} tags (stock ${fmt(a.stock)}, daily ~${r1(a.rate)}, for ${suggestDays()} days).`, say: `${a.name} के पास ${a.stock > 0 ? `${fmt(a.stock)} टैग बचे हैं` : 'अभी एक भी टैग नहीं है'}${z && z.endHi ? `, जो ${z.endHi} तक चलेंगे` : ''}। इनको करीब ${fmt(x.need)} टैग भेज दीजिए, इससे ${suggestDays()} दिन का काम निकल जाएगा।` };
       const h = P && (P.hold.find((s) => s.a.key === a.key) || P.excess.find((s) => s.a.key === a.key));
-      if (h) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Do not send now — stock ${fmt(a.stock)} is available (daily ~${r1(a.rate)}, this month ${fmt(a.cur)} issue).`, say: 'अभी मत भेजो, स्टॉक पड़ा है।' };
-      if (a.stock <= Math.max(2, a.rate * 3) && (a.cur > 0 || a.last > 0)) { const n = Math.max(5, Math.ceil(Math.max(a.rate * suggestDays(), a.last / 3) / 5) * 5); return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Stock ${fmt(a.stock)} — speed is low (daily ~${r1(a.rate)}), so a small lot: ~${fmt(n)} tags (VC4). Call first and confirm the demand.`, say: `छोटा लॉट, लगभग ${fmt(n)} टैग्स।` }; }
-      return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Not needed now — stock ${fmt(a.stock)} ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} days left.`, say: 'अभी भेजने की ज़रूरत नहीं है।' };
+      if (h) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Do not send now — stock ${fmt(a.stock)} is available (daily ~${r1(a.rate)}, this month ${fmt(a.cur)} issue).`, say: `${a.name} को अभी मत भेजिए। इनके पास पहले से ${fmt(a.stock)} टैग पड़े हैं और इस महीने ${fmt(a.cur)} ही लगे हैं।` };
+      if (a.stock <= Math.max(2, a.rate * 3) && (a.cur > 0 || a.last > 0)) { const n = Math.max(5, Math.ceil(Math.max(a.rate * suggestDays(), a.last / 3) / 5) * 5); return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Stock ${fmt(a.stock)} — speed is low (daily ~${r1(a.rate)}), so a small lot: ~${fmt(n)} tags (VC4). Call first and confirm the demand.`, say: `${a.name} के पास ${a.stock > 0 ? `सिर्फ़ ${fmt(a.stock)} टैग हैं` : 'अभी एक भी टैग नहीं है'}, लेकिन इनकी रफ़्तार धीमी है। पहले एक बार कॉल करके पूछ लीजिए, फिर करीब ${fmt(n)} टैग का छोटा लॉट भेज दीजिए।` }; }
+      return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Not needed now — stock ${fmt(a.stock)} ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} days left.`, say: advice };
     }
-    if (/(stock|maal)/.test(t)) return { ...base, title: `${a.name} — stock`, view: 'text', head: `${fmt(a.stock)} tags stock · daily ~${r1(a.rate)} → ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} days.`, say: `${a.name} के पास ${fmt(a.stock)} टैग्स हैं।` };
+    if (/(stock|maal)/.test(t)) return { ...base, title: `${a.name} — stock`, view: 'text', head: a.stock <= 0 ? (a.cur > 0 ? `No stock, but still working (${fmt(a.cur)} tags this month). Send ~${fmt(z ? z.send : a.need)} tags now.` : 'No stock, and no tag issued this month.') : `${fmt(a.stock)} tags in stock · ~${r1(a.rate)} a day${z && z.endEn ? ` · ends on ${z.endEn}` : ''}${z && z.kind === 'high' ? ` · high priority, send ~${fmt(z.send)} today` : z && z.kind === 'medium' ? ' · medium priority' : ''}.`, say: advice };
     if (/(mobile|number|call|phone)/.test(t)) { const m = mobOf(a); return { ...base, title: `${a.name} — mobile`, view: 'text', head: m ? `📞 ${m}` : 'Mobile not found (not in the Address tab / Agent Details).', say: m ? `नंबर है ${m.split('').join(' ')}` : 'नंबर नहीं मिला।' }; }
     if (/(growth|kyu|kyon|kyun|kaaran|reason)/.test(t)) { const R = rootCause({ agentKey: a.key }); if (R) return { ...base, title: `${a.name} — why?`, view: 'list', head: R.lines[0], rows: R.lines.slice(1, 4).map((x) => ({ name: x, val: '' })), say: R.lines[0] }; }
-    if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `This month ${fmt(a.cur)} tags (last month ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${a.name} ने इस महीने ${fmt(a.cur)} टैग्स किए।` };
+    if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `This month ${fmt(a.cur)} tags (last month ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${a.name} ने इस महीने अब तक ${fmt(a.cur)} टैग लगाए हैं। पिछले पूरे महीने में ${fmt(a.last)} लगाए थे।${z && /^(out|high)$/.test(z.kind) ? ` ${advice}` : ''}` };
     return null;
   }
 
