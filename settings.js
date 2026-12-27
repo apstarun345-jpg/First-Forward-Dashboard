@@ -939,12 +939,12 @@ FF.pages = FF.pages || {};
         <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>When the site is closed / in the background and there is no pop-out</b> → computer ki notification me update (har 1 min max)</label>
       </div>
       <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#2563eb 5%,transparent)">
-        <b>🗣 Robot ki awaaz</b>
-        <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['auto', '✨ Best (automatic)'], ['female', '👩 Ladki'], ['male', '👨 Ladka'], ['kid', '🧒 Bachcha']].map(([k, l]) => `<button type="button" class="btn small ${((c.voice || {}).preset || 'auto') === k ? '' : 'ghost'}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
-        <label class="fld"><span>Exact voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Preset ke hisaab se (best)</option></select></label>
+        <b>🗣 Robot voice</b>
+        <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['natural', '⭐ Natural (Hindi, woman)'], ['auto', 'Browser voice'], ['female', 'Browser: woman'], ['male', 'Browser: man'], ['kid', 'Browser: child']].map(([k, l]) => `<button type="button" class="btn small ${((c.voice || {}).natural !== false ? 'natural' : (c.voice || {}).preset || 'auto') === k ? 'primary' : ''}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
+        <label class="fld"><span>Exact browser voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Best for the choice above</option></select></label>
         <label class="fld"><span>Speed <b data-mcv-rv>${Number((c.voice || {}).rate) || 'auto'}</b></span><input type="range" min="0.7" max="1.3" step="0.05" value="${Number((c.voice || {}).rate) || 0.96}" data-mcv="rate"></label>
-        <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Sunao</button><span class="dim small" data-mcv-info></span></div>
-        <p class="dim small" style="margin:6px 0 0">💡 Sabse natural awaaz: <b>Microsoft Edge</b> browser me "Swara (ladki) / Madhur (ladka) Online (Natural)" — insaan jaisi. Mac par: System Settings → Accessibility → Spoken Content → System voice → <b>Lekha (Enhanced)</b> download. Chrome me "Google हिन्दी".</p>
+        <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Listen</button><span class="dim small" data-mcv-info></span></div>
+        <p class="dim small" style="margin:6px 0 0">The natural voice is made on the Mac, free and without a key. While the Mac is off, the robot speaks in the browser's voice.</p>
       </div>
       <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Robot only, no window — on every tab (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → choose the unzipped folder. That is all — keep the dashboard tab open (it also works in the background), the robot will walk on every other tab and give updates every 30 sec. If the extension is installed, the pop-out window does not open by itself.</span></div>
       <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Show an update now</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
@@ -968,17 +968,22 @@ FF.pages = FF.pages || {};
         const M = await ensure(); if (!M || !M.voiceList) return;
         const cur = (M.getCfg().voice || {}).uri || '';
         const L = M.voiceList();
-        sel.innerHTML = '<option value="">Preset ke hisaab se (best)</option>' + L.map((v) => `<option value="${U.esc(v.uri)}" ${v.uri === cur ? 'selected' : ''}>${v.nat <= 2 ? '⭐ ' : ''}${U.esc(v.name)} (${U.esc(v.lang)})${v.gender ? ` · ${v.gender === 'male' ? '👨' : '👩'}` : ''}</option>`).join('');
+        sel.innerHTML = '<option value="">Best for the choice above</option>' + L.map((v) => `<option value="${U.esc(v.uri)}" ${v.uri === cur ? 'selected' : ''}>${v.nat <= 2 ? '⭐ ' : ''}${U.esc(v.name)} (${U.esc(v.lang)})${v.gender ? ` · ${v.gender === 'male' ? '👨' : '👩'}` : ''}</option>`).join('');
         const p = M.voicePlan();
+        if (M.naturalVoice && (M.getCfg().voice || {}).natural !== false) {
+          const n = await M.naturalVoice(), st = String(n.state || '').split(' ');
+          info.textContent = st[0] === 'ready' ? 'Now: natural voice ⭐' : st[0] === 'downloading' ? `The natural voice is being set up on the Mac (${st[1] || 0}%). Until then: browser voice.` : st[0] === 'waiting' ? 'The Mac is waiting for the internet to set up the natural voice. Until then: browser voice.' : 'The Mac is not reachable now, so the robot uses the browser voice.';
+          return;
+        }
         info.textContent = L.length ? `Now: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice found in this browser — try Edge / Chrome';
       };
       fill(); try { window.speechSynthesis.addEventListener('voiceschanged', fill); } catch { /* ignore */ }
-      const setV = async (patch) => { const M = await ensure(); if (!M) return; const v = { ...(M.getCfg().voice || {}), ...patch }; M.setCfg({ voice: v }); fill(); };
+      const setV = async (patch) => { const M = await ensure(); if (!M) return; const v = { ...(M.getCfg().voice || {}), ...patch }; M.setCfg({ voice: v }); await fill(); };
       U.$$('[data-mcv-preset]', vbox).forEach((b) => b.addEventListener('click', async () => {
-        U.$$('[data-mcv-preset]', vbox).forEach((x) => x.classList.toggle('ghost', x !== b));
-        await setV({ preset: b.dataset.mcvPreset, uri: '' }); const M = await ensure(); if (M) M.preview();
+        U.$$('[data-mcv-preset]', vbox).forEach((x) => x.classList.toggle('primary', x === b));
+        const nat = b.dataset.mcvPreset === 'natural'; await setV({ natural: nat, preset: nat ? 'auto' : b.dataset.mcvPreset, uri: '' }); const M = await ensure(); if (M) M.preview();
       }));
-      sel.addEventListener('change', () => setV({ uri: sel.value }));
+      sel.addEventListener('change', () => { if (sel.value) U.$$('[data-mcv-preset]', vbox).forEach((x) => x.classList.toggle('primary', x.dataset.mcvPreset === 'auto')); setV({ uri: sel.value, ...(sel.value ? { natural: false } : {}) }); });
       rng.addEventListener('input', () => { U.$('[data-mcv-rv]', vbox).textContent = rng.value; });
       rng.addEventListener('change', () => setV({ rate: Number(rng.value) }));
       U.$('[data-mcv-act="play"]', vbox).addEventListener('click', async () => { const M = await ensure(); if (M) M.preview(); });
