@@ -62,7 +62,7 @@ test('one voice: the first line waits for the natural voice; the old one only wh
   };
   let r = await run([['ready', true]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.', 'two.']);
   r = await run([['busy', false], ['busy', false], ['ready', true]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.', 'two.']);   // still waking up: wait, then speak
-  r = await run([['starting', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, []); assert.ok(r.asked.length > 5);                // never came: the text on the board is enough
+  r = await run([['busy', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, []); assert.ok(r.asked.length > 5); r = await run([['starting', false]]); assert.equal(r.how, 'done'); assert.equal(r.asked.length, 1);                // never came: the text on the board is enough
   for (const s of ['mac-off', 'no-mac', 'failed', 'downloading 40']) { r = await run([[s, false]]); assert.equal(r.how, 'old', s); assert.equal(r.asked.length, 1); }
   r = await run([['ready', true], ['mac-off', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.']);                         // never two voices in one message
   const v = createRobotVoice({ dir: '/nonexistent', engineFile: 'x', dataDir: 'x' }); assert.equal(await v.wake(), false); let t = 1e12; const far = createVoiceFar({ sign: () => '', now: () => t }); assert.equal(far.status().state, 'starting'); t += 8 * 60e3; assert.equal(far.status().state, 'no-mac');

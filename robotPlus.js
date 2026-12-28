@@ -108,7 +108,7 @@
       try {
         const r = (await load()).find((x) => String(x.id) === p.id); if (!r || (r.status || 'pending') !== 'pending') return ans({ title: 'Already done', head: `${p.name}: this request is not pending any more.`, say: 'इस रिक्वेस्ट पर पहले ही काम हो चुका है।' });
         if (signOf(r) !== p.sig) { const c = confirmCard(r, p.act); return { ...c, title: 'The request has changed', say: `रिक्वेस्ट इस बीच बदल गई है। ${c.say}` }; }
-        await FF.auth.api(`/api/tag-requests/${encodeURIComponent(p.id)}`, 'PUT', { status: p.act }); const ok = p.act === 'approved', left = pendingOf(await load().catch(() => [])).length;
+        await FF.auth.api(`/api/tag-requests/${encodeURIComponent(p.id)}`, 'PUT', { status: p.act }); const ok = p.act === 'approved', left = pendingOf(await load().catch(() => [])).filter((x) => String(x.id) !== p.id).length;
         return ans({ mood: ok ? 'proud' : 'info', icon: ok ? '✅' : '❌', title: ok ? 'Approved' : 'Rejected', head: `${p.name} · ${fmt(p.r.total)} tags${left ? ` · ${fmt(left)} more pending` : ''}`, view: 'html', acts: [], html: left ? btns([btn('list', `🏷️ Next request (${fmt(left)})`)]) : '', say: `${nm(p.name)} की रिक्वेस्ट ${ok ? 'अप्रूव' : 'रिजेक्ट'} हो गई।${left ? ` अभी ${fmt(left)} और पेंडिंग हैं।` : ''}` });
       } catch { return ans({ mood: 'sad', icon: '⚠️', title: 'It did not work', head: 'Please check the request on the Tag request page.', say: 'ये नहीं हो पाया। टैग रिक्वेस्ट पेज पर एक बार देख लीजिए।' }); }
     }

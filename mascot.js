@@ -1390,7 +1390,7 @@
     async line(part, until, my) {
       for (;;) {
         const buf = await NV.clip(part, Math.max(4000, Math.min(22000, until - Date.now()))).catch(() => null);
-        if (buf || NV.gone() || my !== sayGen || Date.now() + 2500 > until) return buf;
+        if (buf || NV.gone() || /^starting/.test(NV.state) || my !== sayGen || Date.now() + 2500 > until) return buf;
         await wait(2500);
       }
     },
@@ -1423,12 +1423,14 @@
   };
   setTimeout(() => NV.wake(), 1200);
   { const first = () => { ['pointerdown', 'keydown', 'touchend'].forEach((e) => document.removeEventListener(e, first, true)); if (NV.want() && cfg.on && cfg.sound) NV.open(); }; ['pointerdown', 'keydown', 'touchend'].forEach((e) => document.addEventListener(e, first, true)); }
+  let aheadAt = 0;
   // The live site gets tomorrow's likely lines ready while the Mac is on, one every half minute, at most 120 a day.
   setInterval(async () => {
     try {
       if (!/onrender\.com$/.test(location.hostname) || !NV.want() || !cfg.on || !cfg.sound || !allowed() || document.hidden || talking || busy || NV.gone() || !/^ready/.test(NV.state)) return;
-      const c = cfg.ahead && cfg.ahead.day === istToday() ? cfg.ahead : { day: istToday(), n: 0 }; if (c.n >= 120) return;
+      const c = cfg.ahead && cfg.ahead.day === istToday() ? cfg.ahead : { day: istToday(), n: 0 }; if (c.n >= 120 || Date.now() < aheadAt) return;
       for (const it of insights().filter((x) => impOf(x) >= 2).slice(0, 20)) for (const part of chunks(toSpeech(it.say || ''))) { const k = `${NV.speed()}|${part}`; if (NV.kept.has(k) || await NV.saved(k)) continue; const raw = await NV.ask({ text: part, speed: NV.speed() }, 22000); if (raw) await NV.keep(k, raw); c.n++; cfg.ahead = c; save(); return; }
+      aheadAt = Date.now() + 20 * 60e3;   // everything is there
     } catch { /* later */ }
   }, 30e3);
   function stopSpeech() { sayGen += 1; NV.stop(); try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ } talking = false; if (el) el.classList.remove('talk'); }
@@ -1888,7 +1890,7 @@
         if (asking || mode === 'hist' || document.hidden || !cfg.on) return;
         if (busy) { const c = current; if (c && (c.fun || !c.fast) && !/^(ans|wake|alerts):/.test(String(c.key || ''))) { try { abortFun(); } catch { /* ignore */ } if (skip) skip('next'); } else if (!c) { try { abortFun(); } catch { /* ignore */ } } }
         try { timerWin.clearTimeout(timer); } catch { /* ignore */ }
-        timerWin = tw(); timer = timerWin.setTimeout(() => tick(true), busy ? 900 : 150);
+        timerWin = tw(); timer = timerWin.setTimeout(() => tick('urgent'), busy ? 900 : 150);
       } catch { /* ignore */ }
     }, 200);
   }
@@ -2634,9 +2636,9 @@
   }
   /** Shows an answer; when the robot asked "yes or no?" after a spoken question, it listens again by itself. */
   async function answerShow(item, voice) {
-    asking = true; if (skip) skip('ask'); let n = 0; while (busy && n++ < 80) await wait(100);
+    asking = true; let n = 0; while (busy && n++ < 120) { if (skip) skip('ask'); await wait(100); }
     asking = false; item.convoOk = true; lastSpoken = null;
-    const p = show(item); wait(1500).then(() => lastSpoken).then(() => { const P = plus(); if (P && P.waiting() && current === item) talk(null, true); });
+    const p = show(item), told = async () => { for (let i = 0; i < 80 && !lastSpoken; i++) await wait(200); await lastSpoken; }; told().then(() => { const P = plus(); if (P && P.waiting() && current === item) talk(null, true); });
     return p;
   }
   /** 🎤 One spoken sentence → question or command. The robot is quiet while it listens. */
@@ -2997,6 +2999,7 @@
   const lastSaidAt = (it) => { const sig = sigOf(it); let t = 0; for (const h of histLoad()) if (h.sig === sig && h.at > t) t = h.at; return t; };
   function nextItem(force) {
     if (!force && !updatesOn()) { prio.length = 0; return null; }   // updates OFF → robot kuch announce nahi karta (sirf masti / jokes)
+    { const i = prio.findIndex((x) => /^brief:/.test(x.key || '')), due = cfg.brief !== false && cfg.briefDay !== today() && new Date().getHours() >= 6; if (i > 0) prio.unshift(prio.splice(i, 1)[0]); if (force !== true && i < 0 && due && Date.now() - bornAt < 45e3) return null; }   // the first words of the day are the briefing
     while (prio.length) { const p = prio.shift(); if (!toldOnce(p)) return p; }
     { const P = plus(); if (P && !force) { if (P.briefDue() && Date.now() - bornAt < 60e3) return null; if (cfg.calm !== false) return P.next(insights(), impOf); } }   // v3.125.1052: only news, the most important first
     const said = histLoad(), list = insights().filter((x) => force || !topicSaid(x, said)), n = list.length; if (!n) return null;
@@ -3144,6 +3147,7 @@
     // update ka time (default 10 sec) ho gaya → agli khabar; beech ka time masti me, kabhi khaali khada nahi
     const due = force || prio.some((x) => x.fast) || prio.length && Date.now() - lastUpd >= 10e3 || Date.now() - lastUpd >= gapMs();
     const it = due ? nextItem(force) : null;
+    if (due && !it) lastUpd = Date.now() - gapMs() + 30e3;   // nothing new: look again in half a minute, not at every step
     if (it) { const why = await show(it); lastUpd = Date.now(); return schedule(why === 'next' ? 600 : 1500); }
     if (cfg.fun !== false) {
       funTurn += 1;
