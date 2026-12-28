@@ -120,7 +120,7 @@ export function createRobotVoice({ dir, engineFile, dataDir, idleMs = 10 * 60e3,
   }
   return {
     start, speak,
-    wake: () => { if (st.state === 'ready' && badStarts < 3) open().catch(() => {}); },
+    wake: () => (st.state === 'ready' && badStarts < 3 ? open().then(() => true, () => false) : Promise.resolve(false)),   // answers when the voice can speak
     status: () => ({ state: st.state === 'ready' && badStarts >= 3 ? 'failed' : st.state, ...(st.state === 'downloading' || st.state === 'waiting' ? { percent: Math.min(99, Math.floor(st.done / total * 100)) } : {}), ...(st.error ? { error: st.error } : {}) }),
     close: () => { if (child) child.kill(); }
   };
@@ -131,11 +131,11 @@ export const macLinkOf = (host) => { const h = String(host || '').toLowerCase().
 
 /** The live site's side: asks the Mac, and stays quiet for a minute when it does not answer. */
 export function createVoiceFar({ sign, fetchIt = fetch, now = Date.now }) {
-  const far = { link: '', at: 0, state: '', downUntil: 0 };
+  const born = now(), far = { link: '', at: 0, state: '', downUntil: 0 };
   return {
     heard(link, state) { const l = macLinkOf(link); if (!l) return; if (far.state !== 'ready' && state === 'ready') far.downUntil = 0; far.link = l; far.at = now(); far.state = String(state || '').slice(0, 20); },
     on: () => !!far.link && now() - far.at < 7 * 60e3 && far.state === 'ready' && now() >= far.downUntil,
-    status: () => ({ state: !far.link ? 'no-mac' : now() - far.at >= 7 * 60e3 ? 'mac-off' : far.state === 'ready' && now() < far.downUntil ? 'mac-slow' : far.state }),
+    status: () => ({ state: !far.link ? (now() - born < 4 * 60e3 ? 'starting' : 'no-mac') : now() - far.at >= 7 * 60e3 ? 'mac-off' : far.state === 'ready' && now() < far.downUntil ? 'mac-slow' : far.state }),
     async speak(text, speed, wake) {
       const body = JSON.stringify(wake ? { wake: true } : { text, speed }), time = String(now());
       try {

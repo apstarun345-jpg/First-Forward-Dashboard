@@ -787,7 +787,7 @@ FF.pages = FF.pages || {};
         const p = M.voicePlan();
         if (M.naturalVoice && (M.getCfg().voice || {}).natural !== false) {
           const n = await M.naturalVoice(), st = String(n.state || '').split(' ');
-          info.textContent = st[0] === 'ready' ? 'Now: natural voice ⭐' : st[0] === 'downloading' ? `The natural voice is being set up on the Mac (${st[1] || 0}%). Until then: browser voice.` : st[0] === 'waiting' ? 'The Mac is waiting for the internet to set up the natural voice. Until then: browser voice.' : 'The Mac is not reachable now, so the robot uses the browser voice.';
+          info.textContent = st[0] === 'ready' ? 'Now: natural voice ⭐' : st[0] === 'downloading' ? `The natural voice is being set up on the Mac (${st[1] || 0}%). Until then: browser voice.` : st[0] === 'starting' || st[0] === 'busy' || st[0] === 'mac-slow' ? 'The natural voice is waking up. Look again in a minute.' : st[0] === 'waiting' ? 'The Mac is waiting for the internet to set up the natural voice. Until then: browser voice.' : 'The Mac is not reachable now, so the robot uses the browser voice.';
           return;
         }
         info.textContent = L.length ? `Now: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice found in this browser — try Edge / Chrome';

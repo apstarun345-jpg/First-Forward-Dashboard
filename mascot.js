@@ -1329,22 +1329,28 @@
   try { if ('speechSynthesis' in window) window.speechSynthesis.getVoices(); } catch { /* ignore */ }
   let talking = false, sayGen = 0;
   // ---------------------------------------------------------------- 🗣️ v3.125.1041: the natural voice (Kokoro, Hindi, a woman)
-  //  Made by the Mac copy (POST /api/robot/voice); the live site gets it from there. Not there (Mac off, first download, too slow) → the browser's voice.
+  //  Made by the Mac copy (POST /api/robot/voice); the live site gets it from there.
+  //  v3.125.1051: one voice only. The voice may need some seconds to wake up; the board is shown at once and the robot starts to speak when the voice is there.
+  //  The browser's voice is used only when the natural one really cannot come (Mac off, first download, failed) — never for the first line, never inside a line.
   const NV = {
-    ctx: null, now: null, offUntil: 0, state: '', kept: new Map(),
+    ctx: null, now: null, quietUntil: 0, state: '', kept: new Map(),
     want: () => (cfg.voice || {}).natural !== false && !!(window.AudioContext || window.webkitAudioContext),
+    /** The site said that the natural voice cannot come now. */
+    gone: () => /^(no-mac|mac-off|failed|waiting|downloading)\b/.test(NV.state),
     speed: () => Math.max(0.7, Math.min(1.3, Number((cfg.voice || {}).rate) || PRESET.auto.rate)),
     stop() { const n = NV.now; NV.now = null; if (n) { try { n.onended = null; n.stop(); } catch { /* ended */ } } },
+    /** Phones allow sound only from a touch: the first one opens it. */
+    open() { try { if (!NV.ctx) NV.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (NV.ctx.state !== 'running') return NV.ctx.resume().catch(() => {}); } catch { /* no sound here */ } return Promise.resolve(); },
     async ask(body, ms) {
       const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
       try {
         const r = await fetch('/api/robot/voice', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: c.signal });
-        NV.state = r.headers.get('X-Robot-Voice') || NV.state;
+        NV.state = r.headers.get('X-Robot-Voice') || '';
         return r.status === 200 ? await r.arrayBuffer() : null;
-      } finally { clearTimeout(t); }
+      } catch (e) { NV.state = ''; throw e; } finally { clearTimeout(t); }
     },
     /** Gets the voice ready before the first line, so that line starts at once. */
-    wake() { if (NV.want() && cfg.on && cfg.sound && allowed()) NV.ask({ wake: true }, 8000).catch(() => {}); },
+    wake() { if (NV.want() && cfg.on && cfg.sound && allowed()) NV.ask({ wake: true }, 25000).catch(() => {}); },
     async clip(part, ms) {
       const k = `${NV.speed()}|${part}`, had = NV.kept.get(k); if (had) return had;
       const raw = await NV.ask({ text: part, speed: NV.speed() }, ms); if (!raw) return null;
@@ -1352,34 +1358,42 @@
       NV.kept.set(k, buf); if (NV.kept.size > 24) NV.kept.delete(NV.kept.keys().next().value);
       return buf;
     },
-    /** Plays the lines one after the other → how many were said. The next line is made while this one is heard. */
+    /** One line, tried again until `until`; null when the voice cannot come. */
+    async line(part, until, my) {
+      for (;;) {
+        const buf = await NV.clip(part, Math.max(4000, Math.min(22000, until - Date.now()))).catch(() => null);
+        if (buf || NV.gone() || my !== sayGen || Date.now() + 2500 > until) return buf;
+        await wait(2500);
+      }
+    },
+    /** Plays the lines one after the other → 'old' when the browser's voice has to say them, otherwise 'done'. The next line is made while this one is heard. */
     async play(parts, my) {
-      if (Date.now() < NV.offUntil) return 0;
-      let i = 0;
       try {
-        if (!NV.ctx) NV.ctx = new (window.AudioContext || window.webkitAudioContext)();
-        if (NV.ctx.state !== 'running') await Promise.race([NV.ctx.resume(), wait(600)]);
-        if (NV.ctx.state !== 'running') return 0;
-        const get = (k, ms) => (k < parts.length ? NV.clip(parts[k], ms).catch(() => null) : null);
-        let next = get(0, 8000);
-        for (; i < parts.length; i++) {
-          const buf = await next; if (my !== sayGen) return parts.length;
-          if (!buf) { NV.offUntil = Date.now() + (/^(ready|busy|)$/.test(NV.state) ? 15e3 : 60e3); return i; }
-          next = get(i + 1, 20000);
+        await Promise.race([NV.open(), wait(600)]);
+        if (!NV.ctx || NV.ctx.state !== 'running') return 'old';
+        if (Date.now() < NV.quietUntil) return NV.gone() ? 'old' : 'done';
+        const get = (k, ms) => (k < parts.length ? NV.line(parts[k], Date.now() + ms, my).catch(() => null) : null);
+        let next = get(0, 40000);
+        for (let i = 0; i < parts.length; i++) {
+          const buf = await next; if (my !== sayGen) return 'done';
+          if (!buf) { NV.quietUntil = Date.now() + (NV.gone() ? 60e3 : 15e3); return !i && NV.gone() ? 'old' : 'done'; }
+          if (el) el.classList.add('talk');
+          next = get(i + 1, 25000);
           await new Promise((ok) => {
             const n = NV.ctx.createBufferSource(); n.buffer = buf; n.connect(NV.ctx.destination); NV.now = n;
             const t = setInterval(() => { if (my !== sayGen) end(); }, 200), late = setTimeout(() => end(), buf.duration * 1000 + 3000);
             const end = () => { clearInterval(t); clearTimeout(late); if (NV.now === n) NV.stop(); ok(); };
             n.onended = end; n.start();
           });
-          if (my !== sayGen) return parts.length;
+          if (my !== sayGen) return 'done';
           if (i < parts.length - 1) await wait(/[,;]$/.test(parts[i]) ? 120 : 300);
         }
-      } catch { /* the rest in the browser's voice */ }
-      return i;
+      } catch { /* the board has the text */ }
+      return 'done';
     }
   };
-  setTimeout(() => NV.wake(), 6000);
+  setTimeout(() => NV.wake(), 1200);
+  { const first = () => { ['pointerdown', 'keydown', 'touchend'].forEach((e) => document.removeEventListener(e, first, true)); if (NV.want() && cfg.on && cfg.sound) NV.open(); }; ['pointerdown', 'keydown', 'touchend'].forEach((e) => document.addEventListener(e, first, true)); }
   function stopSpeech() { sayGen += 1; NV.stop(); try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* ignore */ } talking = false; if (el) el.classList.remove('talk'); }
   // insaan jaisa: lambe vaakya comma par tod ke chhote tukde (saans), har tukde ke beech halka viraam
   function chunks(t) {
@@ -1463,8 +1477,8 @@
       let left = parts.length, fin = false, poll = 0;
       NV.stop(); const my = ++sayGen; let t0 = Date.now();
       const done = (ok) => { if (fin) return; fin = true; clearInterval(poll); if (my === sayGen) { talking = false; if (el) el.classList.remove('talk'); } resolve(ok !== false && my === sayGen); };
-      talking = true; if (el) el.classList.add('talk');
-      const browserVoice = () => { try {
+      talking = true;
+      const browserVoice = () => { try { if (el) el.classList.add('talk'); t0 = Date.now();
         if (!synth) return done(false);
         window.speechSynthesis.cancel();
         const plan = santa ? santa.plan : voicePlan();
@@ -1489,11 +1503,7 @@
       } catch { done(); } };
       if (santa || !NV.want()) return browserVoice();
       try { if (synth) window.speechSynthesis.cancel(); } catch { /* ignore */ }
-      NV.play(parts, my).then((said) => {
-        if (my !== sayGen) return done(false);
-        if (said >= parts.length) return done();
-        parts = parts.slice(said); left = parts.length; t0 = Date.now(); browserVoice();
-      });
+      NV.play(parts, my).then((how) => { if (my !== sayGen) return done(false); if (how === 'old') browserVoice(); else done(); });
     });
   }
 
@@ -1746,6 +1756,7 @@
       goLeft = side === 'right';
     }
     const rest = still ? [pos[0], pos[1]] : spot ? spot.rest : pipWin ? dockPos() : rs && rs.fx != null ? [Math.max(6, Math.min(g.vw - g.W - 6, rs.fx * g.vw)), Math.max(g.minY, Math.min(g.maxY, rs.fy * g.vh))] : [goLeft ? 12 : g.vw - g.W - 12, Math.round(rnd(Math.min(yLo, g.maxY), g.maxY))];
+    if (!rs) NV.wake();   // the voice wakes up while the robot is still flying
     const style = pick(['arc', 'arc', 'up']);
     if (rs || still) place(rest); else await fly(path(pos, rest, style), it.fast || it.fun ? 2000 : 2700);
     layoutBoard(g, pipWin ? 'pip' : goLeft ? 'right' : 'left');
@@ -1792,7 +1803,7 @@
     });
     lastSpoken = spoken;
     const minStay = wait(it.stay || Math.max(10000, String(it.say || '').length * 60)); // kam se kam 10 sec board
-    const stay = (async () => { await Promise.all([Promise.race([spoken, wait(25000 + String(it.say || '').length * 110)]), minStay]); while (hover && !reason) await wait(500); })();
+    const stay = (async () => { await Promise.all([Promise.race([spoken, wait((NV.want() ? 50000 : 25000) + String(it.say || '').length * 110)]), minStay]); while (hover && !reason) await wait(500); })();
     await Promise.race([stay, ended]);
     skip = null; stopSpeech(); extEnd(it); hideBubble();
     board.classList.remove('in'); el.classList.remove('holding');
@@ -3241,7 +3252,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 8000); } catch { NV.state = 'off'; } if (/^ready/.test(NV.state)) NV.offUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho

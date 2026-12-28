@@ -2042,7 +2042,7 @@ async function sendRobotVoice(res, maker, b) {
   const status = (robotVoice || robotVoiceFar).status(), none = (st) => { if (res.headersSent || res.destroyed) return; res.writeHead(204, headers({ 'Cache-Control': 'no-store', 'X-Robot-Voice': st })); res.end(); };
   const word = status.state + (status.percent != null ? ` ${status.percent}` : ''), text = String((b && b.text) || '').slice(0, 500), speed = Number(b && b.speed) || 0.96;
   if (!maker || status.state !== 'ready') return none(word);
-  if (b && b.wake) { if (maker === robotVoice) maker.wake(); else maker.speak('', 1, true).catch(() => {}); return none('ready'); }
+  if (b && b.wake) { const up = await Promise.race([maker === robotVoice ? maker.wake() : maker.speak('', 1, true).then(() => true, () => false), new Promise((ok) => setTimeout(() => ok(false), 18e3))]); return none(up ? 'ready' : 'busy'); }
   if (!text.trim()) throw new HttpError(400, 'Nothing to say.');
   let out = null; try { out = await maker.speak(text, speed); } catch (e) { console.warn('🗣️ robot voice:', String((e && e.message) || e).slice(0, 120)); }
   if (!out) return none('busy');
