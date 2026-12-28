@@ -67,7 +67,7 @@
   // ================================================================ in the page (h: what mascot.js lends)
   function create(h) {
     const { nm, cfg, save, U, esc } = h; let list = [], at = 0, loading = null; const ans = (o) => ({ key: `ans:${Date.now()}`, fun: true, mood: 'info', icon: '📌', view: 'text', stay: 12000, rows: [], acts: [], ...o });
-    async function load(force) { if (!force && Date.now() - at < 10 * 60e3) return list; if (loading) return loading; loading = (async () => { try { const r = await FF.auth.api('/api/robot/memo'); if (r && Array.isArray(r.items)) { list = r.items; at = Date.now(); } } catch { /* later */ } finally { loading = null; } return list; })(); return loading; }
+    async function load(force) { if (!force && Date.now() - at < 10 * 60e3) return list; if (loading) return loading; loading = (async () => { try { const r = await FF.auth.api(`/api/robot/memo${force ? `?t=${Date.now()}` : ''}`); if (r && Array.isArray(r.items)) { list = r.items; at = Date.now(); } } catch { /* later */ } finally { loading = null; } return list; })(); return loading; }
     const put = async (m) => { const i = list.findIndex((x) => x.id === m.id); if (i >= 0) list[i] = m; else list.unshift(m); const r = await FF.auth.api('/api/robot/memo', 'POST', m); return !!(r && r.ok); };
     const now = (m) => h.facts(m.name, m.ch), live = () => list.filter((m) => m.status !== 'done' && Date.now() - m.at < 30 * DAY), of = (name, ch) => live().find((m) => up(m.name) === up(name) && (!ch || !m.ch || m.ch === ch));
     /** Keeps one thing he did for one person. */

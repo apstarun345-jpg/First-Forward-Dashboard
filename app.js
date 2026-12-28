@@ -119,6 +119,7 @@ window.FF = window.FF || {};
     { id: 'masterSearch', icon: '🔎', label: 'Master Search', desc: 'GV + FF · name / ID / mobile → straight to the full profile (no list)', perm: 'masterSearch', group: 'Management' },
     { id: 'complaints', icon: '📨', label: 'Agents Complaints Summary', desc: 'Bank POS-complaint mails (Gmail) → case · VRN · tag · agent · TL · status (Pending / Solved by you / Bank) · date filters', perm: 'complaints', group: 'Management' },
     { id: 'tagInHand', icon: '🏷️', label: 'Tag In Hand', desc: 'Bank mail attachment (Tag In Hand Dated…) → month-wise table · FF/GV · TL · remark · bulk mail', perm: 'tagInHand', group: 'Management' },
+    { id: 'calls', icon: '📞', label: "Today's Calls", desc: 'The ten people to phone today and why, what they said, and what became of it', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'newIds', icon: '🆕', label: 'New IDs', desc: 'In EIR but not in Agent master (Sheet4) — name, ID, assistant, month-wise issuance', perm: 'newIds', group: 'Management' },
     { id: 'tagTracker', icon: '🧭', label: 'Tag Tracker', desc: 'Barcode · tag ID · vehicle number, one or thousands · first to last · where is it now · full movement · Excel', perm: 'barcodeChecker', group: 'Management' },
     { id: 'dashboard', icon: '📊', label: 'Dashboard', desc: 'FF + GV · KPIs & charts', perm: 'dashboard', group: 'Reports', twin: 'gvDashboard' },
@@ -592,6 +593,7 @@ window.FF = window.FF || {};
     masterSearch: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     complaints: '<path d="M4 5h16v11H8l-4 4z"/><path d="M12 8v3M12 13.5v.5"/>',
     tagInHand: '<path d="M7 11V6a2 2 0 0 1 4 0v5"/><path d="M11 10V5a2 2 0 0 1 4 0v6"/><path d="M15 11V8a2 2 0 0 1 4 0v6a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-3-5a2 2 0 0 1 3-2l1 1"/>',
+    calls: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
     newIds: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
     tagTracker: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
     dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -1245,6 +1247,7 @@ window.FF = window.FF || {};
     }
     current = { page, params, token: current.token + 1 };
     const token = current.token;
+    const routeHid = document.hidden, routeSoft = !!(ctx && ctx.bgUpdated);
     const routeT0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     renderGlobalFilters();
     renderMobileNav();
@@ -1329,7 +1332,7 @@ window.FF = window.FF || {};
       main.setAttribute('aria-busy', 'false'); updateStatus(); translateDom(root); applySavedTweaks(root);
       softSwapEnd(sw, true);
       if (keepScroll) { const back = () => { main.scrollTop = keepMain; window.scrollTo(0, keepY); }; back(); requestAnimationFrame(back); setTimeout(() => { back(); main.style.minHeight = ''; }, 600); }
-      try { FF.telemetry && FF.telemetry.page(page, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - routeT0); } catch { /* optional */ }
+      try { FF.telemetry && FF.telemetry.page(page, ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - routeT0, routeT0, routeHid || document.hidden || routeSoft); } catch { /* optional */ }
       // ⚡ Paint-first: non-essential chart/table decoration is idle-deferred.
       // Data fetching/query/cache/export paths are untouched, so downloads stay identical.
       const polish = () => {
@@ -1354,6 +1357,7 @@ window.FF = window.FF || {};
     targets: 'Set agent targets and track progress',
     tagRequest: 'Tag requests from agents — review, approve, print and dispatch',
     masterSearch: 'Find any agent, TL, tag or mobile and open the full profile',
+    calls: 'Whom to phone today and why, and what became of the earlier calls',
     newIds: 'Agents in EIR but missing from the Agent master sheet',
     complaints: 'Bank POS-complaint mails — status, agent, TL and date filters',
     tagInHand: 'Tag In Hand mail attachments — month-wise FF/GV table, TL mail, remark and bulk mail',
@@ -2953,7 +2957,7 @@ window.FF = window.FF || {};
   function flush(beacon) {
     clearTimeout(timer); timer = 0;
     if (!q.errors.length && !q.pages.length) return;
-    const body = JSON.stringify({ errors: q.errors.splice(0), pages: q.pages.splice(0), fast: document.documentElement.classList.contains('ff-fast'), app: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
+    const body = JSON.stringify({ phone: matchMedia('(max-width: 820px), (pointer: coarse)').matches, errors: q.errors.splice(0), pages: q.pages.splice(0), fast: document.documentElement.classList.contains('ff-fast'), app: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
     sent += 1;
     try {
       if (beacon && navigator.sendBeacon) { navigator.sendBeacon('/api/client-telemetry', new Blob([body], { type: 'application/json' })); return; }
@@ -2977,7 +2981,13 @@ window.FF = window.FF || {};
       }).observe({ type: 'event', durationThreshold: 250, buffered: true });
     }
   } catch { /* optional */ }
-  FF.telemetry = { page: (p, ms) => { if (p && ms >= 0 && ms < 600000) push('p', { p: String(p).slice(0, 40), ms: Math.round(ms) }); }, flush };
+  // ⏱ v3.125.1057 — what a slow page waited for: the data (api), a file from the internet (file) or the device itself (self); hidden tabs and background redraws are not measured
+  const res = []; let first = true; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { res.push([e.startTime, e.startTime + e.duration, /\/api\//.test(e.name) ? 'api' : 'file']); if (res.length > 300) res.splice(0, 100); } }).observe({ type: 'resource', buffered: true }); } catch { /* optional */ }
+  const span = (a, b, k) => { let end = a, sum = 0; for (const [x, y] of res.filter((r) => r[2] === k && r[1] > a && r[0] < b).sort((p, q2) => p[0] - q2[0])) { const s = Math.max(x, end), t = Math.min(y, b); if (t > s) { sum += t - s; end = t; } } return sum; };
+  const why = (a, b) => { const api = span(a, b, 'api'), file = span(a, b, 'file'); return Math.max(api, file) < (b - a) * 0.4 ? 'self' : api >= file ? 'api' : 'file'; };
+  // a page is ready when nothing on it says "loading" any more (looked at five times a second, at most a minute, only while it is open)
+  const settled = (t0, done) => { const here = location.hash, look = () => { if (document.hidden || location.hash !== here) return done(0); const m = document.getElementById('main'), w = m && [...m.querySelectorAll('.ux-sk, .skel, .page-loader, .spinner, .page-snap')].some((x) => x.offsetParent && x.getBoundingClientRect().top < innerHeight); if (!w) return done(performance.now()); if (performance.now() - t0 > 60e3) return done(t0 + 60e3); setTimeout(look, 200); return undefined; }; look(); };
+  FF.telemetry = { page: (p, ms, t0, skip) => { if (!(p && ms >= 0 && ms < 600000)) return; p = String(p).slice(0, 40); const boot = first; first = false; push('p', { p, ms: Math.round(ms) }); if (skip || t0 == null || (boot && t0 > 120000)) return; const a = boot ? 0 : t0; settled(a, (end) => { if (end) push('p', { p: boot ? '(open)' : p, ms: Math.round(end - a), m: 1, w: why(a, end) }); }); }, flush };
   // boot: pehla paint + pehli page tak ka time
   try { window.addEventListener('load', () => setTimeout(() => { const n = performance.getEntriesByType('navigation')[0]; const fcp = (performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime; if (n) push('p', { p: '__boot', ms: Math.round(fcp || n.domContentLoadedEventEnd) }); }, 3000)); } catch { /* optional */ }
 })(window.FF);
