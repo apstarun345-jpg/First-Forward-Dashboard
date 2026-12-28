@@ -159,6 +159,8 @@ export function groupPdf(g) {
 // so a column write often came back "busy, retry" after 3 tries (2 s and 4 s apart) and the whole run stopped. Writing cells is
 // safe to repeat, so a column now gets 6 tries (2, 4, 8, 16, 32 s apart) before the run gives up.
 export const WRITE_ATTEMPTS = 6;
+/** An empty month may be written only on the 1st (IST), when no tag of the new month has come yet. */
+export function emptyMonthOk(nowMs) { return new Date(nowMs + 5.5 * 3600e3).getUTCDate() === 1; }
 export function createTihSheetService(deps) {
   const st = { hash: '', busy: null, last: null, len: 0 };
   const W = (tab, column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab, column, writes }, { timeoutMs: 150e3, attempts: WRITE_ATTEMPTS });
@@ -200,6 +202,13 @@ export function createTihSheetService(deps) {
       const month = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
       const v = await deps.view();
       const rows = monthRows(v.rows, month);
+      // 🧯 28 Dec — right after a start the tag list can still be loading (view() waits only 8 s), and an empty answer was
+      //    written over the sheet (rows 0, wrote true at 11:04 AM and 11:41 AM IST between runs with 314 and 270 rows).
+      //    An empty month now leaves the sheet as it is, except on the 1st, when a new month really can start empty.
+      if (!rows.length && !force && !emptyMonthOk(Date.now())) {
+        st.last = { at: Date.now(), month, rows: 0, wrote: false, skipped: 'no rows yet, sheet left as it is' };
+        return st.last;
+      }
       const dTab = dataTable(rows);
       const hash = JSON.stringify(dTab);
       const changed = force || hash !== st.hash;

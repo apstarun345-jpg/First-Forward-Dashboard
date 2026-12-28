@@ -44,3 +44,18 @@ test('working pattern: the saved file is unpacked off the main thread', () => {
   assert.ok(!/gunzipSync\(await fs\.readFile\(WORK_PATTERN_FILE/.test(src));
   assert.match(src, /workPatternLoad\(\{ request: true \}\)/);
 });
+
+import { createTihSheetService, emptyMonthOk } from '../tih-sheet.js';
+
+test('TIH sheet: an empty month is not written over the sheet (except on the 1st)', async () => {
+  assert.equal(emptyMonthOk(Date.parse('2026-12-28T06:00:00Z')), false);
+  assert.equal(emptyMonthOk(Date.parse('2027-01-01T06:00:00Z')), true);
+  const calls = [];
+  const svc = createTihSheetService({ call: async (a) => { calls.push(a); return { values: [] }; }, sheetId: () => 'x', view: async () => ({ rows: [] }) });
+  const r = await svc.run();
+  if (!emptyMonthOk(Date.now())) {
+    assert.equal(r.wrote, false);
+    assert.equal(r.rows, 0);
+    assert.deepEqual(calls, []);
+  }
+});
