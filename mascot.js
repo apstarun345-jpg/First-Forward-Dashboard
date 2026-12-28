@@ -901,13 +901,13 @@
     const nearTop = pos[1] < 140;
     let angles;
     if (nearRight) {
-      angles = [-185, -155, -125, -95, -65];
+      angles = [-190, -164, -138, -112, -86, -60];
     } else if (nearLeft) {
-      angles = [-115, -85, -55, -25, 5];
+      angles = [-120, -94, -68, -42, -16, 10];
     } else if (nearTop) {
-      angles = [0, 45, 90, 135, 180];
+      angles = [0, 36, 72, 108, 144, 180];
     } else {
-      angles = [-160, -125, -90, -55, -20];
+      angles = [-165, -135, -105, -75, -45, -15];
     }
     const radius = 74;
     const btns = hud.querySelectorAll('.mc-hud-btn');
@@ -939,6 +939,8 @@
       location.hash = '#/stock';
     } else if (act === 'analytics') {
       location.hash = '#/aiAnalyst';
+    } else if (act === 'meet') {
+      meeting();
     } else if (act === 'mapping') {
       location.hash = '#/mapping';
     } else if (act === 'notif') {
@@ -965,6 +967,7 @@
         <button type="button" class="mc-hud-btn" data-hud="analytics" title="AI Analyst" aria-label="AI Analyst"><span class="mc-hud-ico">🧠</span><span class="mc-hud-tip">Analyst</span></button>
         <button type="button" class="mc-hud-btn" data-hud="mapping" title="FASTag Mapping Hub" aria-label="Mapping"><span class="mc-hud-ico">⚡</span><span class="mc-hud-tip">Mapping</span></button>
         <button type="button" class="mc-hud-btn" data-hud="talk" title="Speak to the robot" aria-label="Speak to the robot"><span class="mc-hud-ico">🎤</span><span class="mc-hud-tip">Talk</span></button>
+        <button type="button" class="mc-hud-btn" data-hud="meet" title="Meeting mode: the month on a full screen" aria-label="Meeting mode"><span class="mc-hud-ico">📽</span><span class="mc-hud-tip">Meeting</span></button>
         <button type="button" class="mc-hud-btn" data-hud="notif" title="Notifications & Activity" aria-label="Alerts"><span class="mc-hud-ico">🔔</span><span class="mc-hud-tip">Alerts</span></button>
       </div>
       <span class="mc-mb" aria-hidden="true"></span>
@@ -1107,6 +1110,7 @@
           <select data-mc="size"><option value="s"${cfg.size === 's' ? ' selected' : ''}>Chhota</option><option value="m"${!cfg.size || cfg.size === 'm' ? ' selected' : ''}>Normal</option><option value="l"${cfg.size === 'l' ? ' selected' : ''}>Bada</option></select></label>
         <label>💡 Page ke hisaab se tips <input type="checkbox" data-mc="tips"${cfg.tips !== false ? ' checked' : ''}></label>
         <label>🎉 Badi khushi (poori screen confetti) <input type="checkbox" data-mc="party"${cfg.party !== false ? ' checked' : ''}></label>
+        <button type="button" data-mc="meet">📽 Meeting mode (the month on a full screen)</button>
         <button type="button" data-mc="home">🏠 Wapas kone me (default jagah)</button>
         <button type="button" data-mc="hide">🙈 Aaj ke liye robot chhupao (kone me 🤖 se wapas)</button>
         <button type="button" data-mc="today">😴 Aaj ke liye updates band</button>
@@ -1120,6 +1124,45 @@
     if (!plusM && FF.robotPlus) { try { plusM = FF.robotPlus.create({ fmt, nm, esc, cfg, save, skel, deva, firstName, series, monthStats, stockPlan, stockOpt, rows: allAgentRows, findEntity, today, route: routeOf, tipOf: (r) => TIPS[r] || extraTips[r] }); } catch { plusM = null; } }
     return plusM;
   }
+  // ✨ v3.125.1053 — robotTalk.js: "Hey Robot", talking on, open questions, showing places, requests by voice, own name and manner; robotMeet.js: meeting mode
+  let talkM = null, hearing = false, hold = false, convo = { quiet: 0, lost: 0 };
+  function T() {
+    if (!talkM && FF.robotTalk && plus()) { try { talkM = FF.robotTalk.create({ fmt, nm, esc, cfg, save, U, skel, deva, series, monthStats, stockPlan, rows: allAgentRows, findEntity, day: () => plus().day(), person: (n, ch) => plus().person(n, ch), allowed: () => allowed() && !hold && !root.querySelector('.modal-back, dialog[open]'),
+      speaking: () => talking || asking || hold, listening: () => hearing, ears: (on) => { if (el) el.classList.toggle('mc-wake', !!on); }, meeting: () => { meeting(); },
+      called: (q) => { if (q) return askRobot(q, false, true); if (skip) skip('ask'); say('जी, बोलिए।').then(() => talk(null, 'called')); } }); } catch { talkM = null; } }
+    return talkM;
+  }
+  /** 🤖 name, colour, hat: how he wants it. A festival's own clothes come first. */
+  const HATS = { cap: '🧢', top: '🎩', crown: '👑', helmet: '⛑️', grad: '🎓', party: '🎉' };
+  const TINTS = { blue: [0.24, 0.52, 0.98], green: [0.2, 0.78, 0.42], gold: [1, 0.76, 0.16], red: [0.93, 0.2, 0.18], dark: [0.34, 0.38, 0.44] };
+  function tintFilters() {
+    if (document.getElementById('rt-tints')) return; const mx = (c) => `${c.map((k) => `${(k * 0.25).toFixed(3)} ${(k * 0.72).toFixed(3)} ${(k * 0.12).toFixed(3)} 0 0`).join(' ')} 0 0 0 1 0`;
+    document.body.insertAdjacentHTML('beforeend', `<svg id="rt-tints" width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(TINTS).map(([k, c]) => `<filter id="rt-${k}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${mx(c)}"/></filter>`).join('')}</svg>`);
+  }
+  function wear() { if (!el) return; if (cfg.tint) tintFilters(); el.dataset.tint = cfg.tint || ''; const f = festival(), h = el.querySelector('.mc-hat'); if (h && !f) h.textContent = HATS[cfg.hat] || ''; if (h) h.dataset.kind = f ? '' : cfg.hat || ''; }
+  /** 📽 The month on a full screen, explained by the robot. */
+  async function meeting() {
+    if (hold) return; hold = true; build(); for (let i = 0; busy && i < 80; i++) { abortFun(); if (skip) skip('ask'); await wait(100); }
+    try { await FF.lazy.inject('robotMeet'); await ensureData(); } catch { hold = false; asking = false; U.toast('The figures are still loading. Please try again in a moment.', 'warn'); return; }
+    const P = plus(), t = T(); let home = null;
+    FF.robotMeet.open({ fmt, nm, esc, monthStats, series, stockPlan, rows: allAgentRows, facts: () => FF.robotTalk.rules.factsOf({ S: series(), m: monthStats(), rows: allAgentRows(), P: stockPlan(), today: P.day() }), toast: (x) => U.toast(x, 'warn'),
+      say: (x) => say(x, { force: true }), stop: stopSpeech, enter: () => { if (t) t.stopEar(); busy = true; home = pos.slice(); const g = geo(); place([g.vw - g.W - 18, g.vh - g.H - 14]); el.classList.add('rest', 'mc-meet'); el.dataset.mood = 'happy'; }, leave: () => { hold = false; busy = false; asking = false; el.classList.remove('rest', 'mc-meet'); el.dataset.mood = ''; if (home) place(home); } });
+    if (!FF.robotMeet.isOpen()) { hold = false; asking = false; }
+  }
+  /** 👉 Flies to a place on the page, marks it and says what it is. */
+  async function pointAt(o, voice) {
+    asking = true; for (let i = 0; busy && i < 120; i++) { abortFun(); if (skip) skip('ask'); await wait(100); } if (busy) { asking = false; return; }
+    busy = true; mode = 'show'; current = { key: 'point', fun: true, mood: 'happy' }; asking = false; let x = o.point; const me = current; let off = false; const ended = new Promise((ok) => { skip = (why) => { if (why !== 'ask') return; off = true; ok(); }; });   // news waits, a new question does not
+    const fresh = (go) => { const y = !x.isConnected && o.again && o.again(); if (!y) return; x = y; if (go) x.scrollIntoView({ block: 'center' }); x.classList.add('rt-here'); }, keep = setInterval(fresh, 400, false);   // a table may draw itself again meanwhile
+    try {
+      x.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }); x.classList.add('rt-here'); await wait(500); fresh(true); for (let i = 0, was = null; i < 12; i++) { const t = x.getBoundingClientRect().top; if (was !== null && Math.abs(t - was) < 1) break; was = t; await wait(150); } const b = x.getBoundingClientRect(), g = geo(), wide = b.width > g.vw * 0.5;
+      const right = !wide && b.right + g.W + 8 < g.vw, left = !wide && b.left - g.W - 8 > 0, to = [right ? b.right + 6 : left ? b.left - g.W - 6 : Math.max(8, Math.min(g.vw - g.W - 30, b.right - g.W)), right || left ? b.top + b.height / 2 - g.H / 2 : b.bottom + 6];
+      if (!off) await fly(path(pos, clampP(g, to), 'arc'), 1500); el.dataset.mood = 'happy'; el.classList.add('rest'); showBubble(`👉 ${o.text}`, 9000); await Promise.race([Promise.all([say(o.say), wait(4500)]), ended]);
+      if (!off && voice) { hover = false; goOn(me); } await Promise.race([(async () => { await wait(2500); while (hearing && !off) await wait(300); })(), ended]);
+    } finally { clearInterval(keep); skip = null; x.classList.remove('rt-here'); hideBubble(); el.classList.remove('rest'); if (!off) { el.dataset.mood = 'fly'; await fly(path(pos, dockPos(), 'arc'), 1500); } el.dataset.mood = ''; current = null; busy = false; mode = 'dock'; }
+  }
+  /** After a spoken answer the robot listens again by itself, until "bas" or silence. */
+  function goOn(it) { const P = plus(), t = T(); if (!it || !current || current.key !== it.key || hold) return; if ((P && P.waiting()) || (t && t.waiting())) talk(null, true); else if (cfg.convo !== false && convo.lost < 2) talk(null, 'more'); }
   function actsOf(it) {
     if (!it) return [];
     if (Array.isArray(it.acts)) return it.acts;
@@ -1251,6 +1294,8 @@
     else if (k.startsWith('go:')) { hover = true; const src = current || null; const a = actsOf(src)[Number(k.slice(3))]; if (a) goAct(a); if (a && !/^(live|xls|wa)$/.test(a.k) && skip) skip(); }
     else if (k.startsWith('ops:')) { hover = true; const r = k.slice(4), i = r.indexOf(':'); if (FF.ops) FF.ops.act(i < 0 ? r : r.slice(0, i), i < 0 ? '' : r.slice(i + 1), b); }
     else if (k === 'mic') talk(b);
+    else if (k === 'meet') { closeHist(); meeting(); }
+    else if (k.startsWith('rt:')) { hover = true; b.disabled = true; (async () => { const t = T(), it = t && await t.ctl(k.slice(3)).catch(() => null); hover = false; if (it) answerShow(it); else if (skip) skip(); })(); }
     else if (k.startsWith('rp:')) { hover = true; b.disabled = true; (async () => { const P = plus(), it = P && await P.ctl(k.slice(3)).catch(() => null); hover = false; if (it) answerShow(it); else if (skip) skip(); })(); }
     else if (k === 'home') { delete cfg.dock; save(); closeHist(); fly([pos, dockPos()], 900); }
     else if (k === 'now') { closeHist(); now(true); }
@@ -1835,7 +1880,7 @@
     const jk = /record|mile|badges|rec:|clap|champ/.test(it.key || '') || it.fx === 'clap' ? 'record' : /anom|late|stzero|nostock/.test(it.key || '') ? 'alert' : it.mood === 'excited' || it.mood === 'happy' ? 'win' : '';
     const jingled = jk ? jingle(jk) : 0;
     // board dikhte hi typing + bolna saath-saath (dhun bajı ho to uske khatam hone ke baad)
-    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(it.say, { it }) : false))]).then(async () => {
+    const spoken = Promise.all([typewriter(), (jingled ? wait(Math.min(jingled, 750)) : Promise.resolve()).then(() => (current === it ? say(T() ? T().manner(it.say, it) : it.say, { it }) : false))]).then(async () => {
       if (it.view !== 'quiz') return;
       board.classList.add('quiz-run'); await wait(5000); // ⏳ sochne ka time
       board.classList.add('reveal'); dance('happy'); await say(it.sayAns);
@@ -2131,7 +2176,7 @@
     ['स्टॉक', 'stock'], ['खत्म', 'khatam'], ['डिस्पैच', 'dispatch'], ['इनएक्टिव', 'inactive'], ['टॉप', 'top'], ['एजेंट्स', 'agents'], ['एजेंट', 'agent'], ['टीएल', 'tl'], ['टी एल', 'tl'], ['केवाईसी', 'kyc'], ['केवायसी', 'kyc'],
     ['परफॉर्मेंस', 'performance'], ['परफारमेंस', 'performance'], ['खोलो', 'kholo'], ['खोल दो', 'kholo'], ['खोलिए', 'kholo'], ['सेटिंग्स', 'settings'], ['सेटिंग', 'settings'], ['आवाज़', 'awaaz'], ['आवाज', 'awaaz'], ['बंद', 'band'], ['चालू', 'chalu'], ['आज', 'aaj'], ['कल', 'kal'], ['चुप', 'chup'],
     ['क्या', 'kya'], ['कितना', 'kitna'], ['कितने', 'kitne'], ['कितनी', 'kitni'], ['बताओ', 'batao'], ['बताइए', 'batao'], ['बताएं', 'batao'], ['बता दो', 'batao'], ['दिखाओ', 'dikhao'], ['कौन', 'kaun'], ['सबसे', 'sabse'], ['ज्यादा', 'zyada'], ['ज़्यादा', 'zyada'], ['कम', 'kam'], ['है', 'hai'], ['हैं', 'hain'], ['का', 'ka'], ['की', 'ki'], ['के', 'ke'], ['में', 'me'], ['पर', 'par'], ['और', 'aur'],
-    ['इश्यू', 'issuance'], ['इशू', 'issuance'], ['टैग्स', 'tags'], ['टैग', 'tag'], ['गिरावट', 'degrowth'], ['डीग्रोथ', 'degrowth'], ['ग्रोथ', 'growth'], ['जीवी', 'gv'], ['जी वी', 'gv'], ['फर्स्ट फॉरवर्ड', 'first forward'], ['फर्स्ट फारवर्ड', 'first forward'], ['एफएफ', 'ff'],
+    ['इश्यू', 'issuance'], ['इश्यूएंस', 'issuance'], ['इशूएंस', 'issuance'], ['इश्युएंस', 'issuance'], ['इशुएंस', 'issuance'], ['इश्यूअंस', 'issuance'], ['इश्यूएन्स', 'issuance'], ['इशू', 'issuance'], ['टैग्स', 'tags'], ['टैग', 'tag'], ['गिरावट', 'degrowth'], ['डीग्रोथ', 'degrowth'], ['ग्रोथ', 'growth'], ['जीवी', 'gv'], ['जी वी', 'gv'], ['फर्स्ट फॉरवर्ड', 'first forward'], ['फर्स्ट फारवर्ड', 'first forward'], ['एफएफ', 'ff'],
     ['रिमाइंडर', 'reminder'], ['याद दिलाना', 'yaad dilana'], ['कमीशन', 'commission'], ['चेसिस', 'chassis'], ['वीसी', 'vc'], ['कैसे', 'kaise'], ['कहाँ', 'kahan'], ['कहां', 'kahan'], ['मदद', 'madad'], ['धन्यवाद', 'dhanyawad'], ['शुक्रिया', 'shukriya'], ['थैंक यू', 'thank you'], ['हेल्प', 'help'], ['पेज', 'page'], ['टैब', 'tab']
   ].sort((a, b) => b[0].length - a[0].length);
   const DV_V = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o', 'ऋ': 'ri' };
@@ -2410,7 +2455,7 @@
     const finish = (it) => it && { ...it, key: `ans:${Date.now()}`, qkey: it.key, fun: true, stay: Math.max(Number(it.stay) || 0, 14000) };
     const byKey = (...ks) => { let L = []; try { L = insights(); } catch { L = []; } for (const k of ks) { const f = L.find((x) => x.key === k); if (f) return finish(f); } return null; };
     if (has(/ (thank|thanks|thank you|shukriya|dhanyawad|धन्यवाद|शुक्रिया|थैंक) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '😊', title: 'No problem!', head: 'Kabhi bhi poochho, main yahin hoon.', view: 'text', stay: 5000, say: `कोई बात नहीं ${firstName() || 'Tarun'} सर, कभी भी पूछिए।` };
-    if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main Robot hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: 'मैं जेम्स हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।' };
+    if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main Robot hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: `मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।` };
     const txt = (title, head, say, extra) => ({ key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '🤖', title, head, view: 'text', stay: 9000, say, ...(extra || {}) });
     // 🎛 robot ko control: awaaz / band / chup
     if (has(/ (sound|awaaz|आवाज़|आवाज) /) && has(/ (band|off|mute|बंद|chup|चुप) /)) { cfg.sound = false; save(); return txt('Awaaz band', 'I will not speak now, I will only show the board.', ''); }
@@ -2628,25 +2673,33 @@
     if (el) { el.dataset.mood = 'think'; el.classList.add('rest'); }
     let item;
     try {
-      const P = plus(); let text = String(q || ''); if (P && text[0] !== '@') { await ensureData().catch(() => {}); const r = await P.answer(text, voice); item = r.item; text = r.q || text; }
-      if (!item) item = await answerItem(text);
+      const P = plus(), t = T(); let text = String(q || ''); if (!voice) convo = { quiet: 0, lost: 0 };
+      if (voice && t && !t.waiting() && !(P && P.waiting()) && t.isBye(deva(text))) { asking = false; if (el) { el.dataset.mood = ''; el.classList.remove('rest'); } showBubble('👍 Okay', 2500); say(/thank|shukriya|dhanyawad/.test(deva(text)) ? 'आपका स्वागत है।' : 'ठीक है।'); return null; }
+      if (P && text[0] !== '@') {
+        await ensureData().catch(() => {}); const r = t && !P.waiting() ? await t.answer(text) : null;
+        if (r && r.done) return null; if (r && r.point) { convo.lost = 0; return pointAt(r, voice); } if (r) item = r.item;
+        if (!item) { const r2 = await P.answer(text, voice); item = r2.item; text = r2.q || text; }
+      }
+      if (!item) { item = await answerItem(text); if (t && item && /^(No answer yet|Tell me a bit more)/.test(item.title || '')) item = await t.open(text) || item; }
+      convo.lost = item && /^(No answer|Tell me a bit more)/.test(item.title || '') ? convo.lost + 1 : 0; convo.quiet = 0;
     } catch (e) { item = { key: `ans:${Date.now()}`, fun: true, mood: 'sad', icon: '🙈', title: 'No answer found', head: 'Please ask again in a moment.', view: 'text', stay: 5000 }; }
     const p = answerShow(item, voice);
     return inConvo ? item : p;
   }
   /** Shows an answer; when the robot asked "yes or no?" after a spoken question, it listens again by itself. */
   async function answerShow(item, voice) {
-    asking = true; let n = 0; while (busy && n++ < 120) { if (skip) skip('ask'); await wait(100); }
+    asking = true; let n = 0; while (busy && n++ < 120) { abortFun(); if (skip) skip('ask'); await wait(100); }
     asking = false; item.convoOk = true; lastSpoken = null;
-    const p = show(item), told = async () => { for (let i = 0; i < 80 && !lastSpoken; i++) await wait(200); await lastSpoken; }; told().then(() => { const P = plus(); if (P && P.waiting() && current === item) talk(null, true); });
+    const p = show(item), told = async () => { for (let i = 0; i < 80 && !lastSpoken; i++) await wait(200); await lastSpoken; }; told().then(() => { const P = plus(), t = T(); if (voice || (P && P.waiting()) || (t && t.waiting() && item.view === 'html' && /^ask:/.test(item.key))) goOn(item); });
     return p;
   }
   /** 🎤 One spoken sentence → question or command. The robot is quiet while it listens. */
   function talk(b, again) {
-    if (!U.voiceInput || document.hidden) return; stopSpeech(); if (!again) { closeHist(); if (skip) skip('ask'); }
+    if (!U.voiceInput || document.hidden || hold) return; if (T()) T().stopEar(); if (hearing) { U.voiceInput(() => {}, '', { button: b }); return; } if (!again) convo = { quiet: 0, lost: 0 }; stopSpeech(); hearing = true; if (!again) { closeHist(); if (skip) skip('ask'); }
+    const it = current, more = again === 'more'; if (again === 'called') again = false; if (more || again) hover = true;
     asking = !again; const mood = el && el.dataset.mood; let got = false; if (el) { el.dataset.mood = 'listen'; el.classList.add('rest', 'mc-ears'); }
-    const over = () => { if (el) { el.classList.remove('mc-ears'); if (el.dataset.mood === 'listen') el.dataset.mood = again ? mood || '' : ''; } if (!got) asking = false; };
-    const rec = U.voiceInput((t) => { got = true; over(); askRobot(t, false, true); }, again ? '🎤 Say yes or no' : '🎤 Listening… for example: "Raju ki request approve karo"', { lang: 'hi-IN', button: b && b.isConnected ? b : null, onEnd: over }); if (!rec) over();
+    const over = () => { if (!hearing) return; hearing = false; if (again) hover = false; if (!got && more && current === it && ++convo.quiet < 2) setTimeout(() => { if (current === it && !hearing) talk(null, 'more'); }, 300); if (el) { el.classList.remove('mc-ears'); if (el.dataset.mood === 'listen') el.dataset.mood = again ? mood || '' : ''; } if (!got) asking = false; };
+    const rec = U.voiceInput((t) => { got = true; over(); askRobot(t, false, true); }, more ? '🎤 Go on… or say “bas” to stop' : again ? '🎤 Say yes or no' : '🎤 Listening… for example: "Raju ki request approve karo"', { lang: 'hi-IN', button: b && b.isConnected ? b : null, onEnd: over }); if (!rec) over();
   }
   let lastSpoken = null;
   async function showReminders() {
@@ -2671,7 +2724,7 @@
     return f ? { id: f[0], hat: f[1], title: f[2], say: f[3] } : null;
   }
   function applyFestival() {
-    const f = festival(); if (!el) return;
+    const f = festival(); if (!el) return; setTimeout(wear, 0);
     const xmas = !!f && f.id === 'xmas';
     el.dataset.fest = f ? f.id : '';
     const h = el.querySelector('.mc-hat'); if (h) h.textContent = f && !xmas ? f.hat : '';
@@ -3173,12 +3226,12 @@
   function setCfg(o) {
     Object.assign(cfg, o || {});
     if (o && 'on' in o && o.on) cfg.snoozeDay = '';
-    save(); build(); applyOn();
+    save(); build(); applyOn(); applyFestival(); if (cfg.wake === true && T()) T().listen(); else if (talkM) talkM.stopEar();
     if (!cfg.on && skip) skip();
     if (o && ('everySec' in o || 'on' in o)) schedule(1500);
     return getCfg();
   }
-  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, alerts: cfg.alerts !== false, calm: cfg.calm !== false, evening: cfg.evening !== false, tips: cfg.tips !== false, macOff: cfg.macOff === 'quiet' ? 'quiet' : 'old', keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
+  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, alerts: cfg.alerts !== false, calm: cfg.calm !== false, evening: cfg.evening !== false, tips: cfg.tips !== false, convo: cfg.convo !== false, wake: cfg.wake === true, name: cfg.name || '', tint: cfg.tint || '', hat: cfg.hat || '', manner: cfg.manner || 'plain', macOff: cfg.macOff === 'quiet' ? 'quiet' : 'old', keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
   function clearHistory() { histSave([]); dot(false); }
 
   // ================================================================ 🎉 v3.125.220 — badi khushi (poori screen confetti)
@@ -3312,7 +3365,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || 'नमस्ते! मैं जेम्स हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!', { force: true }), _sp: toSpeech, _lines: (t) => chunks(toSpeech(t)), _plus: plus, _askNow: (q, v) => askRobot(q, false, v), _busy: () => (current ? current.key : ''), _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || `नमस्ते! मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!`, { force: true }), _sp: toSpeech, _lines: (t) => chunks(toSpeech(t)), _plus: plus, _talk: T, meeting, _askNow: (q, v) => askRobot(q, false, v), _busy: () => (current ? current.key : ''), _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
@@ -3327,7 +3380,7 @@
         setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main Robot hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
       }
       const fg = festGreet(); if (fg) setTimeout(() => { if (!busy && !blocked()) show(fg); }, 2500); // first thing on the first visit of the day
-      if (FF.lazy && FF.lazy.inject) FF.lazy.inject('robotPlus').catch(() => {});
+      if (FF.lazy && FF.lazy.inject) ['robotPlus', 'robotTalk'].forEach((m) => FF.lazy.inject(m).catch(() => {})); setTimeout(() => { wear(); if (cfg.wake === true && T()) T().listen(); }, 6000);
       schedule(9e3);
       // 🧠 v3.125.221 — Robot AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
       setTimeout(async () => { try { if (!FF.smartQ && FF.lazy) await FF.lazy.inject('smartQ'); if (!FF.ops && FF.lazy) await FF.lazy.inject('opsBrain'); } catch { /* optional */ } }, 6e3);

@@ -13,6 +13,7 @@ import { Worker } from 'node:worker_threads';
 import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.js';
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
+import { robotAsk, ASK_PATH } from './robot-ask.js';
 import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
 import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
@@ -226,7 +227,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -4963,6 +4964,12 @@ async function botGemini(sys, text, maxTokens) {
     } catch { /* next model */ } finally { clearTimeout(t); }
   }
   return null;
+}
+/** An open question to the robot. The Mac copy without an AI key asks the live site (signed). */
+async function robotOpenAsk(body) {
+  if (process.env.GEMINI_API_KEY || !SITE_COPY) return robotAsk(botGemini, body, dateKeyNow());
+  const raw = JSON.stringify(body), time = String(Date.now());
+  try { const r = await fetch(`https://first-forward-dashboard.onrender.com${ASK_PATH}`, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', 'x-ff-time': time, 'x-ff-sign': signCopy(process.env.APPS_SCRIPT_SECRET, time, raw) }, body: raw, signal: AbortSignal.timeout(40e3) }); return r.ok ? await r.json() : { ok: false }; } catch { return { ok: false }; }
 }
 const BOT_ASK_MEMO = new Map();
 const BOT_INTENTS = ['issuance', 'stock', 'agent', 'tag', 'complaints', 'report', 'chat'];
@@ -12587,6 +12594,11 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     return sendJson(res, 200, { at: robotBrain.at || 0, items: robotBrain.lastItems || [] });
   }
+  if (p === '/api/robot/ask' && method === 'POST') { // 🧠 an open question; { ok: false } → the page answers with its own rules
+    requireAdmin(user);
+    if (!publicRateOk(`robot-ask:${user.username}`, 120, 60 * 60e3)) return sendJson(res, 200, { ok: false, busy: true });
+    return sendJson(res, 200, await robotOpenAsk(await readBody(req)), { 'Cache-Control': 'private, no-store' });
+  }
   if (p === '/api/robot/remind') {
     requireAdmin(user);
     const L = robotReminders();
@@ -17845,6 +17857,11 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, requests: rec.ids.length });
   }
   // 🗣️ v3.125.1041 — the live site asks this Mac to say a line. Signed.
+  if (p === ASK_PATH && method === 'POST') {   // the Mac copy's open questions to the robot: signed, read-only
+    if (SITE_COPY) throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`rask:${clientIp(req)}`, 120, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    return sendJson(res, 200, await robotAsk(botGemini, await readSignedCopy(req), dateKeyNow()), { 'Cache-Control': 'no-store' });
+  }
   if (p === VOICE_PATH && method === 'POST') {
     if (!robotVoice) throw new HttpError(404, 'Not found');
     if (!publicRateOk(`voice:${clientIp(req)}`, 1500, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');

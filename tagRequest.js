@@ -6765,8 +6765,19 @@ body.colorful .tot b { color: var(--tone); }
     } finally { state.rows = keep; state.result = keepResult; }
   }
 
+  // 🤖 v3.125.1053 — the robot fills the form by voice (robotTalk.js): it reads what stands in the form and sends it only after a spoken "yes"
+  const robotHook = {
+    check() {
+      if (!rootEl || !rootEl.isConnected || state.publicMode || state.busy || !state.index || state.prefill) return { wait: true };
+      const rows = state.rows.filter(rowHasContent), keep = state.errs; validateForm(); const errs = state.errs; state.errs = keep;
+      const agents = rows.map((r) => ({ name: String(r.name || r.agentId || ''), ch: { gv: 'GV', ff: 'FF' }[(exactAgent(r) || r).channel] || '', rows: CLASS_LIST.filter((c) => num(r.q[c]) > 0).map((c) => ({ cls: c, n: Math.round(num(r.q[c])) })) }));
+      const missing = Object.values(errs || {}).flatMap((e) => Object.keys(e || {})); return { ready: !missing.length, missing, agents, total: agents.reduce((n, a) => n + a.rows.reduce((m, x) => m + x.n, 0), 0) };
+    },
+    async send() { if (state.view !== 'form' || !this.check().ready) return false; await submit(); return !state.busy && !state.rows.some(rowHasContent); }
+  };
   FF.pages.tagRequest = {
     title: 'Tag Request',
+    robot: robotHook,
     render,
     preview,
     shareLink,
