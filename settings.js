@@ -756,6 +756,18 @@ FF.pages = FF.pages || {};
         <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — with the agent TL name (even when the phone app is closed; the dashboard must be open somewhere)</label>
         <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>When the site is closed / in the background and there is no pop-out</b> → computer ki notification me update (har 1 min max)</label>
       </div>
+      <div class="mcv-me" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px">
+        <b>🤖 Your robot</b>
+        <div class="form-grid" style="margin-top:8px">
+          <label class="fld"><span>Name</span><input class="input" data-mcs="name" maxlength="20" placeholder="James" value="${U.esc(c.name || '')}"></label>
+          <label class="fld"><span>Color</span><select class="input" data-mcs="tint">${[['', 'White'], ['blue', 'Blue'], ['green', 'Green'], ['gold', 'Gold'], ['red', 'Red'], ['dark', 'Dark']].map(([k, l]) => `<option value="${k}" ${(c.tint || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="fld"><span>Hat (a festival's hat comes first)</span><select class="input" data-mcs="hat">${[['', 'None'], ['cap', '🧢 Cap'], ['top', '🎩 Top hat'], ['crown', '👑 Crown'], ['helmet', '⛑️ Helmet'], ['grad', '🎓 Graduation cap'], ['party', '🎉 Party']].map(([k, l]) => `<option value="${k}" ${(c.hat || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="fld"><span>Manner of speaking</span><select class="input" data-mcs="manner">${[['plain', 'Normal'], ['fun', 'Funny'], ['short', 'Only business, short']].map(([k, l]) => `<option value="${k}" ${(c.manner || 'plain') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-mcs="convo" ${c.convo !== false ? 'checked' : ''}> 💬 <b>Keep talking</b> — after a spoken answer the robot listens for the next question by itself. Say “bas” to stop</label>
+        <label class="check"><input type="checkbox" data-mcs="wake" ${c.wake ? 'checked' : ''}> 👂 <b>Wake it with “Hey Robot”</b> (or “Hey” and its name) — on a computer, while this tab is open. The microphone stays on all that time, and Chrome sends the sound to Google to recognize the words</label>
+        <div class="btn-row"><button type="button" class="btn small" data-mcs-act="meet">📽 Meeting mode</button></div>
+      </div>
       <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#2563eb 5%,transparent)">
         <b>🗣 Robot voice</b>
         <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['natural', '⭐ Natural (Hindi, woman)'], ['auto', 'Browser voice'], ['female', 'Browser: woman'], ['male', 'Browser: man'], ['kid', 'Browser: child']].map(([k, l]) => `<button type="button" class="btn small ${((c.voice || {}).natural !== false ? 'natural' : (c.voice || {}).preset || 'auto') === k ? 'primary' : ''}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
@@ -775,7 +787,12 @@ FF.pages = FF.pages || {};
     U.$$('[data-mcs]', body).forEach((el) => el.addEventListener('change', async () => {
       const M = await ensure(); if (!M) return msg('The robot did not load — refresh the page');
       const k = el.dataset.mcs;
-      M.setCfg({ [k]: el.type === 'checkbox' ? el.checked : k === 'macOff' ? el.value : Number(el.value) });
+      M.setCfg({ [k]: el.type === 'checkbox' ? el.checked : /^(macOff|name|tint|hat|manner)$/.test(k) ? String(el.value).trim() : Number(el.value) });
+      if (k === 'wake' && el.checked) {
+        const no = !(window.SpeechRecognition || window.webkitSpeechRecognition) || /Android|iPhone|iPad/i.test(navigator.userAgent); let ok = !no;
+        if (ok) { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); } catch { ok = false; } }
+        if (!ok) { el.checked = false; M.setCfg({ wake: false }); return msg(no ? 'This works in Chrome on a computer only' : 'Allow the microphone in the browser first'); }
+      }
       if (k === 'notify' && el.checked && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
       msg('Saved ✓');
     }));
@@ -810,6 +827,7 @@ FF.pages = FF.pages || {};
     U.$$('[data-mcs-act]', body).forEach((el) => el.addEventListener('click', async () => {
       const M = await ensure(); if (!M) return msg('The robot did not load — refresh the page');
       const a = el.dataset.mcsAct;
+      if (a === 'meet') { M.meeting(); return; }
       if (a === 'brain') {
         msg('Running…');
         try { const r = await FF.auth.api('/api/robot/brain', 'POST', {}); msg(`📡 ${r.rows || 0} rows padhe · queue ${r.queue.length} · aapke devices ${r.subs}${r.err ? ` · ❗ ${r.err}` : ''}${r.queue.length ? ` · agla: ${r.queue[0]}` : ''}`); } catch (e) { msg(`❗ ${e.message}`); }
