@@ -742,10 +742,13 @@ FF.pages = FF.pages || {};
     return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">The robot walks around the site, dances and on the board <b>site ki har khabar</b> announces — agents/TL growth &amp; de-growth, inactive, low stock, new data, 🔔 alerts (tag request, search, login…), ⚙️ settings / user changes (audit), who came online, the new site version. Click the robot → unique history of the last 24h.</p>
       <div class="form-grid mc-set">
         <label class="check"><input type="checkbox" data-mcs="on" ${c.on ? 'checked' : ''}> 🤖 <b>Robot ON</b></label>
-        <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: the robot keeps giving site news / updates (even repeating old ones when it has announced everything). OFF: no update, alert, briefing or notification — only the robot is shown.</label>
+        <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: the robot keeps giving site news / updates . OFF: no update, alert, briefing or notification — only the robot is shown.</label>
         <label class="fld"><span>⏱ Har update / activity ke beech</span><select class="input" data-mcs="everySec">${opts.map(([v, l]) => `<option value="${v}" ${c.everySec === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" data-mcs="sound" ${c.sound ? 'checked' : ''}> 🔊 <b>Bol kar sunao</b></label>
-        <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — the first time the site is opened in a day the robot gives a full status once (total, run-rate, estimate, top agent, stock, alerts). The daily 🌅 Daily digest push arrives separately on the phone (Features → digest hour).</label>
+        <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — the first time the site is opened in a day the robot tells in half a minute: yesterday's tags, this month against last month, who has no stock, and the pending requests. The daily 🌅 Daily digest push arrives separately on the phone (Features → digest hour).</label>
+        <label class="check"><input type="checkbox" data-mcs="evening" ${c.evening !== false ? 'checked' : ''}> 🌆 <b>Evening summary</b> — once after 6:30 pm: today's GV tags, today's requests and whom to send stock tomorrow</label>
+        <label class="check"><input type="checkbox" data-mcs="calm" ${c.calm !== false ? 'checked' : ''}> 🎯 <b>Speak less, what matters first</b> — the same news only when a name or figure has changed; stock and alerts come first, with longer pauses in between</label>
+        <label class="check"><input type="checkbox" data-mcs="tips" ${c.tips !== false ? 'checked' : ''}> 💡 <b>Explain the open page</b> — two lines, each page once a day</label>
         <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Only zaruri updates</b> — the robot announces only noteworthy things (stock, stopped agents, drops) and key numbers (total, run-rate, top); no minor news</label>
         <label class="check"><input type="checkbox" data-mcs="alerts" ${c.alerts !== false ? 'checked' : ''}> 🚨 <b>Alerts khud bataye</b> — stock about to run out, a big agent stopped, yesterday was weak (once in 2 hours)</label>
         <label class="check"><input type="checkbox" data-mcs="roam" ${c.roam ? 'checked' : ''}> 🛸 <b>Idhar-udhar ghoomna</b></label>
@@ -753,13 +756,26 @@ FF.pages = FF.pages || {};
         <label class="check"><input type="checkbox" data-mcs="push" ${c.push !== false ? 'checked' : ''}> 📱 <b>Robot ki har khabar app + web notification me</b> — with the agent TL name (even when the phone app is closed; the dashboard must be open somewhere)</label>
         <label class="check"><input type="checkbox" data-mcs="notify" ${c.notify !== false ? 'checked' : ''}> 🔔 <b>When the site is closed / in the background and there is no pop-out</b> → computer ki notification me update (har 1 min max)</label>
       </div>
+      <div class="mcv-me" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px">
+        <b>🤖 Your robot</b>
+        <div class="form-grid" style="margin-top:8px">
+          <label class="fld"><span>Name</span><input class="input" data-mcs="name" maxlength="20" placeholder="James" value="${U.esc(c.name || '')}"></label>
+          <label class="fld"><span>Color</span><select class="input" data-mcs="tint">${[['', 'White'], ['blue', 'Blue'], ['green', 'Green'], ['gold', 'Gold'], ['red', 'Red'], ['dark', 'Dark']].map(([k, l]) => `<option value="${k}" ${(c.tint || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="fld"><span>Hat (a festival's hat comes first)</span><select class="input" data-mcs="hat">${[['', 'None'], ['cap', '🧢 Cap'], ['top', '🎩 Top hat'], ['crown', '👑 Crown'], ['helmet', '⛑️ Helmet'], ['grad', '🎓 Graduation cap'], ['party', '🎉 Party']].map(([k, l]) => `<option value="${k}" ${(c.hat || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="fld"><span>Manner of speaking</span><select class="input" data-mcs="manner">${[['plain', 'Normal'], ['fun', 'Funny'], ['short', 'Only business, short']].map(([k, l]) => `<option value="${k}" ${(c.manner || 'plain') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-mcs="convo" ${c.convo !== false ? 'checked' : ''}> 💬 <b>Keep talking</b> — after a spoken answer the robot listens for the next question by itself. Say “bas” to stop</label>
+        <label class="check"><input type="checkbox" data-mcs="wake" ${c.wake ? 'checked' : ''}> 👂 <b>Wake it with “Hey Robot”</b> (or “Hey” and its name) — on a computer, while this tab is open. The microphone stays on all that time, and Chrome sends the sound to Google to recognize the words</label>
+        <div class="btn-row"><button type="button" class="btn small" data-mcs-act="meet">📽 Meeting mode</button></div>
+      </div>
       <div class="mcv" style="margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,#2563eb 5%,transparent)">
         <b>🗣 Robot voice</b>
         <div class="mcv-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['natural', '⭐ Natural (Hindi, woman)'], ['auto', 'Browser voice'], ['female', 'Browser: woman'], ['male', 'Browser: man'], ['kid', 'Browser: child']].map(([k, l]) => `<button type="button" class="btn small ${((c.voice || {}).natural !== false ? 'natural' : (c.voice || {}).preset || 'auto') === k ? 'primary' : ''}" data-mcv-preset="${k}">${l}</button>`).join('')}</div>
         <label class="fld"><span>Exact browser voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Best for the choice above</option></select></label>
         <label class="fld"><span>Speed <b data-mcv-rv>${Number((c.voice || {}).rate) || 'auto'}</b></span><input type="range" min="0.7" max="1.3" step="0.05" value="${Number((c.voice || {}).rate) || 0.96}" data-mcv="rate"></label>
         <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Listen</button><span class="dim small" data-mcv-info></span></div>
-        <p class="dim small" style="margin:6px 0 0">The natural voice is made on the Mac, free and without a key. While the Mac is off, the robot speaks in the browser's voice.</p>
+        <p class="dim small" style="margin:6px 0 0">The natural voice is made on the Mac, free and without a key. Everyday lines and lines it has said before also work while the Mac is off.</p>
+        <label class="fld"><span>New lines while the Mac is off</span><select class="input" data-mcs="macOff"><option value="old" ${c.macOff !== 'quiet' ? 'selected' : ''}>Speak in the browser's voice</option><option value="quiet" ${c.macOff === 'quiet' ? 'selected' : ''}>Show the text only</option></select></label>
       </div>
       <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Robot only, no window — on every tab (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → choose the unzipped folder. That is all — keep the dashboard tab open (it also works in the background), the robot will walk on every other tab and give updates every 30 sec. If the extension is installed, the pop-out window does not open by itself.</span></div>
       <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Show an update now</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
@@ -771,7 +787,12 @@ FF.pages = FF.pages || {};
     U.$$('[data-mcs]', body).forEach((el) => el.addEventListener('change', async () => {
       const M = await ensure(); if (!M) return msg('The robot did not load — refresh the page');
       const k = el.dataset.mcs;
-      M.setCfg({ [k]: el.type === 'checkbox' ? el.checked : Number(el.value) });
+      M.setCfg({ [k]: el.type === 'checkbox' ? el.checked : /^(macOff|name|tint|hat|manner)$/.test(k) ? String(el.value).trim() : Number(el.value) });
+      if (k === 'wake' && el.checked) {
+        const no = !(window.SpeechRecognition || window.webkitSpeechRecognition) || /Android|iPhone|iPad/i.test(navigator.userAgent); let ok = !no;
+        if (ok) { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); } catch { ok = false; } }
+        if (!ok) { el.checked = false; M.setCfg({ wake: false }); return msg(no ? 'This works in Chrome on a computer only' : 'Allow the microphone in the browser first'); }
+      }
       if (k === 'notify' && el.checked && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
       msg('Saved ✓');
     }));
@@ -787,7 +808,7 @@ FF.pages = FF.pages || {};
         const p = M.voicePlan();
         if (M.naturalVoice && (M.getCfg().voice || {}).natural !== false) {
           const n = await M.naturalVoice(), st = String(n.state || '').split(' ');
-          info.textContent = st[0] === 'ready' ? 'Now: natural voice ⭐' : st[0] === 'downloading' ? `The natural voice is being set up on the Mac (${st[1] || 0}%). Until then: browser voice.` : st[0] === 'waiting' ? 'The Mac is waiting for the internet to set up the natural voice. Until then: browser voice.' : 'The Mac is not reachable now, so the robot uses the browser voice.';
+          info.textContent = st[0] === 'ready' ? 'Now: natural voice ⭐' : st[0] === 'downloading' ? `The natural voice is being set up on the Mac (${st[1] || 0}%). Until then: browser voice.` : st[0] === 'starting' || st[0] === 'busy' || st[0] === 'mac-slow' ? 'The natural voice is waking up. Look again in a minute.' : st[0] === 'waiting' ? 'The Mac is waiting for the internet to set up the natural voice. Until then: browser voice.' : 'The Mac is not reachable now, so the robot uses the browser voice.';
           return;
         }
         info.textContent = L.length ? `Now: ${p.name || 'default'}${p.nat <= 1 ? ' ⭐ natural' : ''}` : 'No Hindi voice found in this browser — try Edge / Chrome';
@@ -806,6 +827,7 @@ FF.pages = FF.pages || {};
     U.$$('[data-mcs-act]', body).forEach((el) => el.addEventListener('click', async () => {
       const M = await ensure(); if (!M) return msg('The robot did not load — refresh the page');
       const a = el.dataset.mcsAct;
+      if (a === 'meet') { M.meeting(); return; }
       if (a === 'brain') {
         msg('Running…');
         try { const r = await FF.auth.api('/api/robot/brain', 'POST', {}); msg(`📡 ${r.rows || 0} rows padhe · queue ${r.queue.length} · aapke devices ${r.subs}${r.err ? ` · ❗ ${r.err}` : ''}${r.queue.length ? ` · agla: ${r.queue[0]}` : ''}`); } catch (e) { msg(`❗ ${e.message}`); }

@@ -49,5 +49,21 @@ test('before the download is done nothing is started', async () => {
 test('the site: server files are private, the robot falls back to the browser voice', () => {
   const s = read('server.js'), m = read('mascot.js');
   for (const f of ['robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js']) assert.ok(s.match(/BLOCKED_FILES = new Set\(\[[^\]]*/)[0].includes(`'${f}'`), f);
-  assert.match(s, /BLOCKED_DIRS = new Set\(\['voice-data'/); assert.match(m, /if \(santa \|\| !NV\.want\(\)\) return browserVoice\(\)/); assert.match(m, /parts = parts\.slice\(said\)/);
+  assert.match(s, /BLOCKED_DIRS = new Set\(\['voice-data'/); assert.match(m, /if \(santa \|\| !NV\.want\(\)\) return browserVoice\(\)/); assert.match(m, /if \(how === 'old' && [^;]*\) browserVoice\(\)/); assert.doesNotMatch(m, /parts = parts\.slice/);
+});
+
+test('one voice: the first line waits for the natural voice; the old one only when it cannot come', async () => {
+  const m = read('mascot.js'), a = m.indexOf('  const NV = {'), code = m.slice(a, m.indexOf('\n  };\n', a) + 5);
+  const run = async (answers) => {
+    let sayGen = 1; const said = [], asked = [], clock = { t: 1e6 };
+    class AC { constructor() { this.state = 'running'; this.destination = {}; } resume() { return Promise.resolve(); } decodeAudioData(raw, ok) { ok({ duration: 0.01, raw }); } createBufferSource() { const n = { connect() {}, stop() {}, start() { said.push(n.buffer.raw); setTimeout(() => n.onended && n.onended(), 1); } }; return n; } }
+    const NV = new Function('cfg', 'window', 'PRESET', 'fetch', 'wait', 'el', 'allowed', 'Date', 'sayGen', `${code}; return NV;`)({ on: true, sound: true, voice: {} }, { AudioContext: AC }, { auto: { rate: 0.96 } }, async (u, o) => { const b = JSON.parse(o.body), [state, ok] = answers[Math.min(asked.length, answers.length - 1)]; asked.push(b.text); return { status: ok ? 200 : 204, headers: { get: () => state }, arrayBuffer: async () => b.text }; }, async (ms) => { clock.t += ms; }, null, () => true, { now: () => clock.t }, sayGen);
+    return { how: await NV.play(['one.', 'two.'], 1), said, asked };
+  };
+  let r = await run([['ready', true]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.', 'two.']);
+  r = await run([['busy', false], ['busy', false], ['ready', true]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.', 'two.']);   // still waking up: wait, then speak
+  r = await run([['busy', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, []); assert.ok(r.asked.length > 5); r = await run([['starting', false]]); assert.equal(r.how, 'done'); assert.equal(r.asked.length, 1);                // never came: the text on the board is enough
+  for (const s of ['mac-off', 'no-mac', 'failed', 'downloading 40']) { r = await run([[s, false]]); assert.equal(r.how, 'old', s); assert.equal(r.asked.length, 1); }
+  r = await run([['ready', true], ['mac-off', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.']);                         // never two voices in one message
+  const v = createRobotVoice({ dir: '/nonexistent', engineFile: 'x', dataDir: 'x' }); assert.equal(await v.wake(), false); let t = 1e12; const far = createVoiceFar({ sign: () => '', now: () => t }); assert.equal(far.status().state, 'starting'); t += 8 * 60e3; assert.equal(far.status().state, 'no-mac');
 });
