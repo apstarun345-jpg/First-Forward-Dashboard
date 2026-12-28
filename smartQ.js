@@ -371,7 +371,7 @@ window.FF = window.FF || {};
     });
   }
 
-  FF.smartQ = { suggest, answer, open, openCatalog, close, list: () => Q.map((d) => ({ id: d.id, title: d.title, ch: d.ch })), _rows: { ffRows, gvRows } };
+  FF.smartQ = { suggest, sheet: xlsxSheet, answer, open, openCatalog, close, list: () => Q.map((d) => ({ id: d.id, title: d.title, ch: d.ch })), _rows: { ffRows, gvRows } };
 })(window.FF);
 
 /* 📦 v3.125.1038 — what the robot says about stock. One plan, three groups that are never mixed:

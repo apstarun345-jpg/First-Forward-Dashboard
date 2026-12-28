@@ -742,10 +742,13 @@ FF.pages = FF.pages || {};
     return section('🤖 Robot buddy (visible to the admin only)', `<p class="dim small">The robot walks around the site, dances and on the board <b>site ki har khabar</b> announces — agents/TL growth &amp; de-growth, inactive, low stock, new data, 🔔 alerts (tag request, search, login…), ⚙️ settings / user changes (audit), who came online, the new site version. Click the robot → unique history of the last 24h.</p>
       <div class="form-grid mc-set">
         <label class="check"><input type="checkbox" data-mcs="on" ${c.on ? 'checked' : ''}> 🤖 <b>Robot ON</b></label>
-        <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: the robot keeps giving site news / updates (even repeating old ones when it has announced everything). OFF: no update, alert, briefing or notification — only the robot is shown.</label>
+        <label class="check"><input type="checkbox" data-mcs="updates" ${c.updates !== false ? 'checked' : ''}> 📣 <b>Updates ON</b> — ON: the robot keeps giving site news / updates . OFF: no update, alert, briefing or notification — only the robot is shown.</label>
         <label class="fld"><span>⏱ Har update / activity ke beech</span><select class="input" data-mcs="everySec">${opts.map(([v, l]) => `<option value="${v}" ${c.everySec === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" data-mcs="sound" ${c.sound ? 'checked' : ''}> 🔊 <b>Bol kar sunao</b></label>
-        <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — the first time the site is opened in a day the robot gives a full status once (total, run-rate, estimate, top agent, stock, alerts). The daily 🌅 Daily digest push arrives separately on the phone (Features → digest hour).</label>
+        <label class="check"><input type="checkbox" data-mcs="brief" ${c.brief !== false ? 'checked' : ''}> 🗞 <b>Subah ki briefing</b> — the first time the site is opened in a day the robot tells in half a minute: yesterday's tags, this month against last month, who has no stock, and the pending requests. The daily 🌅 Daily digest push arrives separately on the phone (Features → digest hour).</label>
+        <label class="check"><input type="checkbox" data-mcs="evening" ${c.evening !== false ? 'checked' : ''}> 🌆 <b>Evening summary</b> — once after 6:30 pm: today's GV tags, today's requests and whom to send stock tomorrow</label>
+        <label class="check"><input type="checkbox" data-mcs="calm" ${c.calm !== false ? 'checked' : ''}> 🎯 <b>Speak less, what matters first</b> — the same news only when a name or figure has changed; stock and alerts come first, with longer pauses in between</label>
+        <label class="check"><input type="checkbox" data-mcs="tips" ${c.tips !== false ? 'checked' : ''}> 💡 <b>Explain the open page</b> — two lines, each page once a day</label>
         <label class="check"><input type="checkbox" data-mcs="keyOnly" ${c.keyOnly ? 'checked' : ''}> 🎚 <b>Only zaruri updates</b> — the robot announces only noteworthy things (stock, stopped agents, drops) and key numbers (total, run-rate, top); no minor news</label>
         <label class="check"><input type="checkbox" data-mcs="alerts" ${c.alerts !== false ? 'checked' : ''}> 🚨 <b>Alerts khud bataye</b> — stock about to run out, a big agent stopped, yesterday was weak (once in 2 hours)</label>
         <label class="check"><input type="checkbox" data-mcs="roam" ${c.roam ? 'checked' : ''}> 🛸 <b>Idhar-udhar ghoomna</b></label>
@@ -759,7 +762,8 @@ FF.pages = FF.pages || {};
         <label class="fld"><span>Exact browser voice (⭐ = natural)</span><select class="input" data-mcv="uri"><option value="">Best for the choice above</option></select></label>
         <label class="fld"><span>Speed <b data-mcv-rv>${Number((c.voice || {}).rate) || 'auto'}</b></span><input type="range" min="0.7" max="1.3" step="0.05" value="${Number((c.voice || {}).rate) || 0.96}" data-mcv="rate"></label>
         <div class="btn-row"><button type="button" class="btn small" data-mcv-act="play">▶ Listen</button><span class="dim small" data-mcv-info></span></div>
-        <p class="dim small" style="margin:6px 0 0">The natural voice is made on the Mac, free and without a key. While the Mac is off, the robot speaks in the browser's voice.</p>
+        <p class="dim small" style="margin:6px 0 0">The natural voice is made on the Mac, free and without a key. Everyday lines and lines it has said before also work while the Mac is off.</p>
+        <label class="fld"><span>New lines while the Mac is off</span><select class="input" data-mcs="macOff"><option value="old" ${c.macOff !== 'quiet' ? 'selected' : ''}>Speak in the browser's voice</option><option value="quiet" ${c.macOff === 'quiet' ? 'selected' : ''}>Show the text only</option></select></label>
       </div>
       <div class="card-sub" style="margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px"><b>🧩 Robot only, no window — on every tab (Claude, WhatsApp Web, Sheets…)</b><br><span class="dim small">Chrome extension lagao: <a href="./gems-robot-extension.zip?v=8" download>⬇️ gems-robot-extension.zip</a> → unzip → Chrome me <code>chrome://extensions</code> → upar <b>Developer mode</b> ON → <b>Load unpacked</b> → choose the unzipped folder. That is all — keep the dashboard tab open (it also works in the background), the robot will walk on every other tab and give updates every 30 sec. If the extension is installed, the pop-out window does not open by itself.</span></div>
       <div class="btn-row"><button type="button" class="btn small" data-mcs-act="now">▶ Show an update now</button><button type="button" class="btn small ghost" data-mcs-act="hist">🕘 24h history</button><button type="button" class="btn small ghost" data-mcs-act="clear">🗑 History saaf</button><button type="button" class="btn small ghost" data-mcs-act="brain" title="Run the server robot now and show the status">📡 Server robot check</button>${'documentPictureInPicture' in window ? '' : ''}<span class="dim small" id="mcs-msg"></span></div>`);
@@ -771,7 +775,7 @@ FF.pages = FF.pages || {};
     U.$$('[data-mcs]', body).forEach((el) => el.addEventListener('change', async () => {
       const M = await ensure(); if (!M) return msg('The robot did not load — refresh the page');
       const k = el.dataset.mcs;
-      M.setCfg({ [k]: el.type === 'checkbox' ? el.checked : Number(el.value) });
+      M.setCfg({ [k]: el.type === 'checkbox' ? el.checked : k === 'macOff' ? el.value : Number(el.value) });
       if (k === 'notify' && el.checked && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
       msg('Saved ✓');
     }));

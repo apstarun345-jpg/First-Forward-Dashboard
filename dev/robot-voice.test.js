@@ -49,7 +49,7 @@ test('before the download is done nothing is started', async () => {
 test('the site: server files are private, the robot falls back to the browser voice', () => {
   const s = read('server.js'), m = read('mascot.js');
   for (const f of ['robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js']) assert.ok(s.match(/BLOCKED_FILES = new Set\(\[[^\]]*/)[0].includes(`'${f}'`), f);
-  assert.match(s, /BLOCKED_DIRS = new Set\(\['voice-data'/); assert.match(m, /if \(santa \|\| !NV\.want\(\)\) return browserVoice\(\)/); assert.match(m, /if \(how === 'old'\) browserVoice\(\)/); assert.doesNotMatch(m, /parts = parts\.slice/);
+  assert.match(s, /BLOCKED_DIRS = new Set\(\['voice-data'/); assert.match(m, /if \(santa \|\| !NV\.want\(\)\) return browserVoice\(\)/); assert.match(m, /if \(how === 'old' && [^;]*\) browserVoice\(\)/); assert.doesNotMatch(m, /parts = parts\.slice/);
 });
 
 test('one voice: the first line waits for the natural voice; the old one only when it cannot come', async () => {
