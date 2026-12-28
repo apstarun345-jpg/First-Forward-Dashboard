@@ -10,6 +10,14 @@ import { pipeline } from 'node:stream/promises';
 import { forVoice } from './hindi-names.js';
 
 export const VOICE_PATH = '/api/public/site-copy/voice';
+export const ONAIR_PATH = '/api/public/site-copy/onair';
+/** v3.125.1056 — `pmset -g assertions` of macOS names "audio-in" while a program uses the microphone (a call). Nothing is heard or recorded. */
+export const micInUse = (out) => /\baudio-in\b/.test(String(out || ''));
+let micSeen = { at: 0, on: null };
+export async function macOnAir(exec = execFile, now = Date.now, os = process.platform) {
+  if (os !== 'darwin') return null; if (now() - micSeen.at < 5000) return micSeen.on;
+  const on = await new Promise((ok) => { try { exec('/usr/bin/pmset', ['-g', 'assertions'], { timeout: 3000 }, (e, out) => ok(e ? null : micInUse(out))); } catch { ok(null); } }); micSeen = { at: now(), on }; return on;
+}
 const NPM = 'https://registry.npmjs.org';
 /** Exact versions with their checksums: a file that differs is never used. */
 export const PARTS = [
@@ -147,6 +155,11 @@ export function createVoiceFar({ sign, fetchIt = fetch, now = Date.now }) {
     heard(link, state) { const l = macLinkOf(link); if (!l) return; if (far.state !== 'ready' && state === 'ready') far.downUntil = 0; far.link = l; far.at = now(); far.state = String(state || '').slice(0, 20); },
     on: () => !!far.link && now() - far.at < 7 * 60e3 && far.state === 'ready' && now() >= far.downUntil,
     status: () => ({ state: !far.link ? (now() - born < 4 * 60e3 ? 'starting' : 'no-mac') : now() - far.at >= 7 * 60e3 ? 'mac-off' : far.state === 'ready' && now() < far.downUntil ? 'mac-slow' : far.state }),
+    /** Is the microphone of the Mac in use? null = not known. */
+    async onAir() {
+      if (!far.link || now() - far.at > 7 * 60e3) return null; const body = '{"onair":true}', time = String(now());
+      try { const r = await fetchIt(far.link + ONAIR_PATH, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', 'x-ff-time': time, 'x-ff-sign': sign(time, body) }, body, signal: AbortSignal.timeout(4e3) }); const j = r.ok ? await r.json() : null; return j && typeof j.on === 'boolean' ? j.on : null; } catch { return null; }
+    },
     async speak(text, speed, wake) {
       const body = JSON.stringify(wake ? { wake: true } : { text, speed }), time = String(now());
       try {

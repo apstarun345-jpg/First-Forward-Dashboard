@@ -17,7 +17,7 @@ export const sharedSetting = (k) => typeof k === 'string' && !!k && !BAD.has(k) 
 const LOCAL = new Set(['features/otp2fa', 'dispatchEmail/enabled']);
 const USER_OWN = new Set(['lastLoginAt', 'loginHistory', 'lastLocation', 'notificationsSeenAt', 'recoveryAdminResetApplied', 'savedAt']);
 const LIST_ID = { personalLinks: (x) => x.id, schedules: (x) => x.id, targets: (x) => x.ym && x.key && `${x.ym}|${x.source || ''}|${x.key}`, views: (x) => x.id, notes: (x) => x.id, scanLog: (x) => x.at && x.k && `${x.at}|${x.k}|${x.name || ''}` };
-const WORK_LISTS = ['views', 'notes', 'scanLog'], WORK_MAPS = ['manualMobiles', 'addressDismiss', 'publicTagForm'], WORK_WHOLE = ['tagRequestSheet', 'tagRequestSheetGv'], WATCH = ['tg', 'tgAuto'];
+const WORK_LISTS = ['views', 'notes', 'scanLog'], WORK_MAPS = ['manualMobiles', 'addressDismiss', 'publicTagForm', 'robotMemo'], WORK_WHOLE = ['tagRequestSheet', 'tagRequestSheetGv'], WATCH = ['tg', 'tgAuto'];
 const ADDR = ['agentId', 'agent', 'channel', 'mobile', 'address', 'pincode', 'tl', 'dispatchName'];
 const idsOf = (k, list) => { const f = LIST_ID[k]; if (!f || !Array.isArray(list)) return null; const ids = list.map((x) => (plain(x) ? String(f(x) || '') : '')); return ids.every(Boolean) && new Set(ids).size === ids.length ? ids : null; };
 const key = (...p) => JSON.stringify(p);
