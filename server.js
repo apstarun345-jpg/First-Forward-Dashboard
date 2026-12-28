@@ -21,7 +21,7 @@ import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
 import { picture as botPicture, textTable as botTextTable } from './bot-picture.js';
-import { createRobotVoice, createVoiceFar, createLines, macLinkOf, VOICE_PATH } from './robot-voice.js';
+import { createRobotVoice, createVoiceFar, createLines, macLinkOf, VOICE_PATH, ONAIR_PATH, macOnAir } from './robot-voice.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -12603,6 +12603,20 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     return sendJson(res, 200, { at: robotBrain.at || 0, items: robotBrain.lastItems || [] });
   }
+  if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
+    requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
+  }
+  if (p === '/api/robot/memo') { // 📌 whom he spoke to and about what (robotMind.js); goes to both sites like the notes
+    requireAdmin(user); const w = workspaceStore(); if (!w.robotMemo || typeof w.robotMemo !== 'object' || Array.isArray(w.robotMemo)) w.robotMemo = {}; const M = w.robotMemo;
+    if (method === 'GET') return sendJson(res, 200, { items: Object.values(M).filter((m) => m && m.user === user.username).sort((a, b) => b.at - a.at).slice(0, 150) }, { 'Cache-Control': 'private, no-store' });
+    if (method === 'POST') {
+      const b = await readBody(req), id = String(b.id || ''), name = shortText(b.name, 80), N = (v) => Math.max(0, Math.min(1e7, Math.round(Number(v) || 0))); if (!/^mm[a-z0-9]{8,24}$/.test(id) || !name || (M[id] && M[id].user !== user.username)) return sendJson(res, 400, { error: 'invalid' });
+      const x = b.base && typeof b.base === 'object' ? b.base : null, t = b.told && typeof b.told === 'object' ? b.told : null, at = Number(b.at);
+      M[id] = { id, user: user.username, name, ch: b.ch === 'gv' ? 'gv' : 'ff', kind: b.kind === 'tl' ? 'tl' : 'agent', topic: ['kyc', 'stock', 'work'].includes(b.topic) ? b.topic : '', how: ['call', 'wa'].includes(b.how) ? b.how : 'told', said: shortText(b.said, 160), at: at > 1.7e12 && at <= Date.now() + 60e3 ? at : Date.now(), base: x ? { ym: shortText(x.ym, 7), n: N(x.n), full: N(x.full), cur: N(x.cur), stock: N(x.stock) } : null, told: t ? { at: N(1) && Number(t.at) || Date.now(), n: Math.min(9, N(t.n)) } : null, status: b.status === 'done' ? 'done' : 'open' };
+      const old = Object.values(M).sort((p1, p2) => p2.at - p1.at); for (const m of old) if (m.status === 'done' && Date.now() - m.at > 60 * 864e5) delete M[m.id]; for (const m of old.slice(400)) delete M[m.id];
+      globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {}); return sendJson(res, 200, { ok: true });
+    }
+  }
   if (p === '/api/robot/ask' && method === 'POST') { // 🧠 an open question; { ok: false } → the page answers with its own rules
     requireAdmin(user);
     if (!publicRateOk(`robot-ask:${user.username}`, 120, 60 * 60e3)) return sendJson(res, 200, { ok: false, busy: true });
@@ -17870,6 +17884,11 @@ async function handleApi(req, res, url) {
     if (SITE_COPY) throw new HttpError(404, 'Not found');
     if (!publicRateOk(`rask:${clientIp(req)}`, 120, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
     return sendJson(res, 200, await robotAsk(botGemini, await readSignedCopy(req), dateKeyNow()), { 'Cache-Control': 'no-store' });
+  }
+  if (p === ONAIR_PATH && method === 'POST') {   // only yes or no: is the Mac's microphone in use (the robot stays quiet in a call)
+    if (!SITE_COPY) throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`onair:${clientIp(req)}`, 1500, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    await readSignedCopy(req); return sendJson(res, 200, { on: await macOnAir() }, { 'Cache-Control': 'no-store' });
   }
   if (p === VOICE_PATH && method === 'POST') {
     if (!robotVoice) throw new HttpError(404, 'Not found');

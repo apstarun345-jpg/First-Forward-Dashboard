@@ -128,7 +128,7 @@
       const out = [], seen = new Set(), P = []; if (!h.rows().length) return base;
       for (const [n, sub] of [...(it.rows || []).slice(0, 6).map((r) => [r.name, r.sub]), [String(it.title || '').split(/:| — /)[0], it.head]]) { const c = /(^|· |\()(GV|FF)(\)| ·|$)/.exec(String(sub || '')), p = person(n, c ? c[2] : ''); if (p && !seen.has(p.name)) { seen.add(p.name); P.push(p); } }
       P.slice(0, 2).forEach((p) => out.push({ t: `${p.kind === 'tl' ? '🧑‍💼' : '👤'} ${p.name.slice(0, 22)}`, k: 'profile', v: p.name, id: p.id, ch: /gv/i.test(p.ch) ? 'gv' : 'ff', kind: p.kind, ttl: `${p.name}: open the profile` }));
-      const p = P[0]; if (p) { if (need(p) > 0) out.push({ t: `🏷️ Request ${fmt(need(p))} tags`, k: 'hash', v: reqLink(p), ttl: `Tag request form for ${p.name}, filled in` }); out.push({ t: '💬 WhatsApp', k: 'wa', p, ttl: `Message to ${p.name}` }); }
+      const p = P[0]; if (p) { if (need(p) > 0) out.push({ t: `🏷️ Request ${fmt(need(p))} tags`, k: 'hash', v: reqLink(p), ttl: `Tag request form for ${p.name}, filled in` }); out.push({ t: '💬 WhatsApp', k: 'wa', p, it, ttl: `Message to ${p.name}` }); if (h.topicOf && h.topicOf(it)) out.push({ t: '📌 I spoke to them', k: 'memo', p, it, ttl: `The robot comes back tomorrow with what became of it` }); }
       if (sheetOf(it)) out.push({ t: '⬇ Excel', k: 'xls', it, ttl: 'Download the whole list' }); return out;
     }
     function sheetOf(it) {
@@ -136,7 +136,7 @@
       return () => { const a = FF.smartQ.answer(q, 'all'); return a && a.rows.length ? FF.smartQ.sheet(a, a.def.title) : null; };
     }
     async function act(a) {
-      if (a.k === 'wa') { root.open(waLink(a.p), '_blank', 'noopener'); return true; }
+      if (a.k === 'wa') { root.open(waLink(a.p), '_blank', 'noopener'); if (h.remember) h.remember(a.p, { how: 'wa', topic: h.topicOf(a.it) || '' }); return true; }
       if (a.k !== 'xls') return false;
       try { if (!FF.xlsx) await FF.lazy.inject('xlsx'); const s = sheetOf(a.it)(); if (!s) return true; const f = `${String(s.name || 'List').replace(/[^\w ]+/g, ' ').trim()} ${day()}.xlsx`; FF.xlsx.download(FF.util.niceFileName ? FF.util.niceFileName(f) : f, [s]); FF.util.toast(`Excel: ${fmt(s.rows.length)} rows`, 'ok'); } catch { FF.util.toast('The Excel file could not be made. Please try again.', 'err'); } return true;
     }

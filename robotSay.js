@@ -113,7 +113,7 @@
       if (/target miss/i.test(t)) return out(`बॉस, आधा महीना निकल गया है और हम टारगेट से पीछे हैं।${m.totalTarget ? ` ${fmt(m.totalTarget)} में से ${fmt(m.achieved)} ही हुए हैं।` : ''}`); if (/Inactive users/i.test(t)) return out(`बॉस, ${fmt(n)} यूज़र काफ़ी दिनों से साइट पर नहीं आए हैं।`);
       if (/0 issuance so far/i.test(t)) return out('बॉस, आज अभी तक एक भी टैग नहीं दिख रहा है। हो सकता है शीट अपडेट न हुई हो।'); if (/Sharp drop/i.test(t)) return out(`बॉस, आज काम बहुत कम हुआ है। अभी तक ${fmt(m.today)} टैग लगे हैं, जबकि रोज़ करीब ${fmt(m.prevAvg)} लगते हैं।`);
       if (/(Agent|TL) anomaly/i.test(t)) { const tl = /^TL/i.test(t), f = (/^(.+?) \(/.exec(body) || [])[1]; return out(`बॉस, आज ${fmt(m.count || n)} ${tl ? 'टीमों' : 'एजेंट'} का काम अचानक गिर गया है।${f ? ` इनमें ${nm(f)}${tl ? ' की टीम' : ''} भी है।` : ''}`); }
-      if (/silent for/i.test(t)) return out(`बॉस, ${fmt(m.count || n)} एजेंट ${fmt(m.days)} दिन से चुप हैं। इन्हें एक फ़ोन कर लेना चाहिए।`); if (/Due follow-ups/i.test(t)) return out(`बॉस, आज ${fmt(m.count || n)} लोगों से बात करनी थी। याद दिला रहा हूँ।`);
+      if (/silent for/i.test(t)) return out(Number(m.count || n) === 1 ? `बॉस, एक एजेंट ${fmt(m.days)} दिन से चुप है। उसे एक फ़ोन कर लेना चाहिए।` : `बॉस, ${fmt(m.count || n)} एजेंट ${fmt(m.days)} दिन से चुप हैं। इन्हें एक फ़ोन कर लेना चाहिए।`); if (/Due follow-ups/i.test(t)) return out(`बॉस, आज ${fmt(m.count || n)} लोगों से बात करनी थी। याद दिला रहा हूँ।`);
       if (m.schedule) return out(/[\u0900-\u097f]/.test(body) ? `बॉस, आपने याद दिलाने को कहा था। ${body}` : 'बॉस, आपने एक बात याद दिलाने को कहा था। वो बोर्ड पर लिखी है।');
       if (m.announce) return out(mine(m.by) ? '' : `बॉस, ${who(tail) || 'ऑफ़िस'} की तरफ़ से एक सूचना है। बोर्ड पर पढ़ लीजिए।`); if (/Toll Tags imported/i.test(t)) return out('बॉस, टोल की ताज़ा रिपोर्ट आ गई है।'); if (/backup is old/i.test(t)) return out(`बॉस, बैकअप लिए हुए ${fmt(m.ageDays || n)} दिन हो गए हैं। एक नया बैकअप ले लीजिए।`);
       if (/entries are stuck|Sheet entry unconfirmed/i.test(t)) return out('बॉस, अप्रूव की हुई रिक्वेस्ट शीट में नहीं लिख पाई। एक बार टैग रिक्वेस्ट पेज देख लीजिए।'); if (/duplicate row/i.test(t)) return out(`बॉस, रिक्वेस्ट वाली शीट में ${fmt(n)} लाइन दो बार लिख गई हैं। देख लीजिए।`); if (/can be recovered|restored|recovery/i.test(t)) return out(`बॉस, ${n ? `${fmt(n)} पुरानी रिक्वेस्ट` : 'पुराने डेटा'} के बारे में एक सूचना है। बोर्ड पर देख लीजिए।`);
@@ -141,7 +141,13 @@
         nostock: `बॉस, ${N} के पास एक भी टैग नहीं बचा है। इन्हें तुरंत स्टॉक भेजना होगा।`, lowcover: `बॉस, ${N} के पास सिर्फ़ ${fmt(a.stock)} टैग बचे हैं, जो एक दो दिन ही चलेंगे। जल्दी भेज दीजिए।`, deadstock: `बॉस, ${N} के पास ${fmt(a.stock)} टैग पड़े हैं, पर इस महीने एक भी नहीं लगाया। एक बार फ़ोन कर लीजिए।`, lowissue: `बॉस, ${N} के पास स्टॉक बहुत है, पर काम बहुत धीमा चल रहा है।`, crash: `बॉस, ${N} का काम पिछले तीन दिन से अचानक गिर गया है। उनसे पूछ लीजिए क्या हुआ।`, stale: 'बॉस, टैग का डेटा पुराना हो गया है, नया अभी तक नहीं आया। शीट एक बार देख लीजिए।', degrowth: `बॉस, ${N} इस बार पिछले महीने से पीछे चल रहे हैं। एक बार बात कर लीजिए।`, growth: `बॉस, ${N} बहुत अच्छा काम कर रहे हैं, ${fmt(a.cur)} टैग लगा चुके हैं। उनकी तारीफ़ कर दीजिए।` };
       return z[x.type] || 'बॉस, एक बात पर ध्यान देना है। बोर्ड पर देख लीजिए।';
     }
-    return { note, audit, gather, feed, ops };
+    /** The same news as a few facts, for the short account after a quiet time (robotMind.js digest). */
+    function brief(x) {
+      const m = x.meta || {}, t = noEmo(x.title); if (x.type === 'request' && !/edit/i.test(t)) { const P = people((/tags — (.+)$/.exec(x.body || '') || [])[1]), names = (Array.isArray(m.names) && m.names.length ? m.names : P.map((p) => p.name)).slice(0, 12); return { k: 'req', names, many: Number(m.agents) || names.length || 1 }; }
+      if (m.dataArrival) { const g = (m.rows || []).find((r) => /^gv master$/i.test(r.source || r.name)); return g ? { k: 'gv', n: g.delta, now: g.now } : { k: 'data' }; } if (m.source === 'stock-out') return { k: 'out', names: ((m.alertCard || {}).rows || []).map((r) => String(r.name || '').split(' · ')[0]).filter(Boolean) };
+      if (m.source === 'entity-update' && m.entityName && !/stock update/i.test(t)) return { k: 'tags', names: [m.entityName], n: Array.isArray(m.tags) && m.tags.length ? m.tags.length : num(t.split(' · ').slice(1).join(' '))[0] || 1 }; return { k: 'other' };
+    }
+    return { note, audit, gather, feed, ops, brief };
   }
   /** Agents carry a short sign behind the name, to tell people of one name apart (PRAKHAR SINGH US, AMAN KUMAR APS): it is said letter by letter.
    *  Signs without a vowel (NH, KT) can be no word; those with one are listed, so that Das, Ali or Rao stay names. */

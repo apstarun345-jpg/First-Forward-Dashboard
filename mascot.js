@@ -1113,6 +1113,7 @@
         <label>💡 Page ke hisaab se tips <input type="checkbox" data-mc="tips"${cfg.tips !== false ? ' checked' : ''}></label>
         <label>🎉 Badi khushi (poori screen confetti) <input type="checkbox" data-mc="party"${cfg.party !== false ? ' checked' : ''}></label>
         <button type="button" data-mc="meet">📽 Meeting mode (the month on a full screen)</button>
+        <button type="button" data-mc="hush">🤫 ${Number(cfg.hushTill) > Date.now() ? 'End the quiet time' : 'Quiet for 30 minutes'}</button>
         <button type="button" data-mc="home">🏠 Wapas kone me (default jagah)</button>
         <button type="button" data-mc="hide">🙈 Aaj ke liye robot chhupao (kone me 🤖 se wapas)</button>
         <button type="button" data-mc="today">😴 Aaj ke liye updates band</button>
@@ -1123,7 +1124,7 @@
   // ✨ v3.125.1052 — robotPlus.js: work by voice, follow-up questions, fewer updates, briefings, page in short, work buttons
   let plusM = null;
   function plus() {
-    if (!plusM && FF.robotPlus) { try { plusM = FF.robotPlus.create({ fmt, nm, esc, cfg, save, skel, deva, firstName, series, monthStats, stockPlan, stockOpt, rows: allAgentRows, findEntity, today, route: routeOf, tipOf: (r) => TIPS[r] || extraTips[r] }); } catch { plusM = null; } }
+    if (!plusM && FF.robotPlus) { try { plusM = FF.robotPlus.create({ fmt, nm, esc, cfg, save, skel, deva, firstName, series, monthStats, stockPlan, stockOpt, rows: allAgentRows, findEntity, today, route: routeOf, topicOf: whatAbout, remember, tipOf: (r) => TIPS[r] || extraTips[r] }); } catch { plusM = null; } }
     return plusM;
   }
   // ✨ v3.125.1053 — robotTalk.js: "Hey Robot", talking on, open questions, showing places, requests by voice, own name and manner; robotMeet.js: meeting mode
@@ -1134,6 +1135,18 @@
       called: (q) => { if (q) return askRobot(q, false, true); if (skip) skip('ask'); say('जी, बोलिए।').then(() => talk(null, 'called')); } }); } catch { talkM = null; } }
     return talkM;
   }
+  // 📌🤫 v3.125.1056 — robotMind.js: remembers whom he spoke to and comes back with the result; waits while he types or is on a call
+  let mindM = null, lastNews = null, heldBy = '';
+  const whatAbout = (it) => { const k = String((it && it.key) || ''); return /^kyc/.test(k) ? 'kyc' : /stock|dispatch|nostock|lowcover/.test(k) ? 'stock' : /^(degrowth|drop|inactive|inact|lowissue|degrowthtl)/.test(k) ? 'work' : ''; };
+  function factsNow(name, ch) {
+    const N = String(name || '').trim().toUpperCase(), p = plus() && (plus().person(name, ch === 'gv' ? 'GV' : 'FF') || plus().person(name)), K = kycCache.all ? [...kycCache.all.values()].filter((x) => String(x.name).trim().toUpperCase() === N) : [], k = K.find((x) => x.ch === ch) || K[0]; return { ym: U.reportYm ? U.reportYm() : '', n: k ? k.n : 0, full: k ? k.full : 0, cur: p ? p.cur : 0, stock: p ? p.stock : 0 };
+  }
+  function whoIs(t) { const e = findEntity(` ${t} `), n = e && (e.tl ? e.tl.name : e.agents && e.agents.length ? e.agents[0].name : ''); return n ? plus().person(n) : null; }
+  function mind() {
+    if (!mindM && FF.robotMind && plus()) { try { mindM = FF.robotMind.create({ nm, esc, cfg, save, U, deva, listening: () => hearing, facts: factsNow, who: whoIs, ready: (m) => (m.topic === 'kyc' ? !!kycCache.all : allAgentRows().length > 0), lastPerson: () => (lastNews && Date.now() - lastNews.at < 15 * 60e3 ? { ...lastNews.p, topic: lastNews.topic } : null) }); mindM.load(); } catch { mindM = null; } }
+    return mindM;
+  }
+  async function remember(p, o) { const M = mind(); if (!M || !p || !p.name) return; const m = await M.keep(p, o).catch(() => null); if (m) U.toast(`📌 I will tell you tomorrow what became of it: ${m.name}`, 'ok'); }
   /** 🤖 name, colour, hat: how he wants it. A festival's own clothes come first. */
   const HATS = { cap: '🧢', top: '🎩', crown: '👑', helmet: '⛑️', grad: '🎓', party: '🎉' };
   const TINTS = { blue: [0.24, 0.52, 0.98], green: [0.2, 0.78, 0.42], gold: [1, 0.76, 0.16], red: [0.93, 0.2, 0.18], dark: [0.34, 0.38, 0.44] };
@@ -1191,6 +1204,7 @@
     if (!a) return;
     try {
       if (a.k === 'ask') { if (skip) skip(); askRobot(a.v); return; }
+      if (a.k === 'memo') { await remember(a.p, { how: 'told', topic: whatAbout(a.it) }); return; }
       if ((a.k === 'wa' || a.k === 'xls') && plus() && await plus().act(a)) return;
       if (a.k === 'live') {
         if (!FF.liveView && FF.lazy && FF.lazy.inject) await FF.lazy.inject('liveView');
@@ -1297,6 +1311,8 @@
     else if (k.startsWith('ops:')) { hover = true; const r = k.slice(4), i = r.indexOf(':'); if (FF.ops) FF.ops.act(i < 0 ? r : r.slice(0, i), i < 0 ? '' : r.slice(i + 1), b); }
     else if (k === 'mic') talk(b);
     else if (k === 'meet') { closeHist(); meeting(); }
+    else if (k.startsWith('mm:')) { hover = true; b.disabled = true; (async () => { const M = mind(), it = M && await M.ctl(k.slice(3)).catch(() => null); hover = false; if (it) answerShow(it); else if (skip) skip(); })(); }
+    else if (k === 'hush') { cfg.hushTill = Number(cfg.hushTill) > Date.now() ? 0 : Date.now() + 30 * 60e3; save(); closeHist(); if (skip) skip(); U.toast(cfg.hushTill ? '🤫 Quiet for 30 minutes, then I tell you what happened' : '🔔 I tell you the news again', 'ok'); }
     else if (k.startsWith('rt:')) { hover = true; b.disabled = true; (async () => { const t = T(), it = t && await t.ctl(k.slice(3)).catch(() => null); hover = false; if (it) answerShow(it); else if (skip) skip(); })(); }
     else if (k.startsWith('rp:')) { hover = true; b.disabled = true; (async () => { const P = plus(), it = P && await P.ctl(k.slice(3)).catch(() => null); hover = false; if (it) answerShow(it); else if (skip) skip(); })(); }
     else if (k === 'home') { delete cfg.dock; save(); closeHist(); fly([pos, dockPos()], 900); }
@@ -1802,7 +1818,7 @@
   async function show(it, rs) {
     if (busy || !it) return '';
     const sc = santaCls(it); if (sc) it = { ...it, cls: sc };
-    busy = true; current = it; build(); closeHist();
+    busy = true; current = it; build(); closeHist(); { const r = (it.rows || [])[0], p = r && r.name && plus() && plus().person(String(r.name).replace(/^[^\p{L}\d]+/u, '').trim()); if (p) lastNews = { p, topic: whatAbout(it), at: Date.now() }; }
     mode = 'show';
     const g = geo();
     el.dataset.mood = 'fly';
@@ -1925,7 +1941,7 @@
   function enqueue(it) {
     if (!it || queued.has(it.id)) return; queued.add(it.id);
     // same type ki purani khabar line me ho to hatao — sirf sabse nayi dikhe (purani history me)
-    if (it.grp) { for (let i = prio.length - 1; i >= 0; i--) if (prio[i].grp === it.grp) { const old = prio.splice(i, 1)[0]; if (!old.fun) histAdd(old, old.at); } }
+    if (it.grp && !heldBy) { for (let i = prio.length - 1; i >= 0; i--) if (prio[i].grp === it.grp) { const old = prio.splice(i, 1)[0]; if (!old.fun) histAdd(old, old.at); } }
     prio.push(it); if (prio.length > 40) prio.splice(0, prio.length - 40);
     if (it.fast) urgentKick();
   }
@@ -1948,7 +1964,7 @@
     const by = new Map();
     for (const x of list) { const g = grpOf(x); const cur = by.get(g); if (!cur || timeOf(x) >= timeOf(cur)) by.set(g, x); }
     for (const x of list) {
-      const it = build(x); it.grp = grpOf(x); it.at = timeOf(x);
+      let it; try { it = build(x); } catch { continue; } it.grp = grpOf(x); it.at = timeOf(x);   // one bad entry must not hold back the others
       if (by.get(it.grp) === x && Date.now() - it.at < 20 * 60e3 && !it.quiet) enqueue(it); // sirf abhi ki (20 min) — purani history me
       else histAdd(it, it.at);
     }
@@ -2001,7 +2017,7 @@
   //    boxes (from meta.tags, GV direct agents) and an "Open profile" button straight to the Master Search profile.
   const TYPE_TONE = { New: ['#dcfce7', '#166534'], Replacement: ['#fef3c7', '#92400e'], Chassis: ['#e2e8f0', '#0f172a'] };
   const CLS_TONE = { VC4: '#2563eb', VC5: '#0f766e', VC6: '#0891b2', VC7: '#059669', VC8: '#65a30d', VC9: '#ca8a04', VC10: '#d97706', VC11: '#ea580c', VC12: '#c72f72', VC13: '#b45309', VC14: '#0d9488', VC15: '#1d4ed8', VC16: '#475569', VC20: '#1e3a8a' };
-  function entityItem(x, link) {
+  function entityCard(x, link) {
     const m = (x && x.meta) || {};
     if (m.source !== 'entity-update' || !m.entityName) return null;
     const tags = Array.isArray(m.tags) ? m.tags.filter((t) => t && t.cls) : [];
@@ -2045,13 +2061,13 @@
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
       const top = (r && r.items || []).reduce((m, x) => Math.max(m, Date.parse(x.createdAt) || 0), last);
       if (top) cfg.lastNotif = new Date(top).toISOString();
-      latestOnly(fresh, (x) => `n|${x.type || ''}|${noEmo(x.title)}|${(x.meta && (x.meta.username || x.meta.publicSessionId)) || ''}`, (x) => Date.parse(x.createdAt) || 0, (x) => {
-        const H = human(), told = H ? H.note(x) : { say: '' }, spoken = (it) => ({ ...it, say: told.quiet || saidIt([...((x.meta && x.meta.names) || [])]) ? '' : told.say, quiet: !!told.quiet });
+      latestOnly(fresh, (x) => `n|${x.type || ''}|${noEmo(x.title)}|${(x.meta && (x.meta.username || x.meta.publicSessionId)) || ''}|${x.type === 'request' && x.meta && x.meta.requestIds ? x.id : ''}`, (x) => Date.parse(x.createdAt) || 0, (x) => {
+        const H = human(), told = H ? H.note(x) : { say: '' }, spoken = (it) => ({ ...it, b: H ? H.brief(x) : null, say: told.quiet || saidIt([...((x.meta && x.meta.names) || [])]) ? '' : told.say, quiet: !!told.quiet || (!!H && !told.say) });   // nothing to say = only in the history
         const ic = emo(x.title) || '🔔';
         const link = x.meta && x.meta.link ? String(x.meta.link) : '';
         const arr = dataArrivalItem(x, link);   // 📥 v3.125.906 — new EIR / StockDataa / Tag Assignment data: one row per sheet + clear voice
         if (arr) return spoken(arr);
-        const ent = entityItem(x, link);   // 🎯 v3.125.942 — direct agent / TL update: class · type · commission + Open profile
+        const ent = entityCard(x, link);   // 🎯 v3.125.942 — direct agent / TL update: class · type · commission + Open profile
         if (ent) return spoken(ent);
         const card = alertCardItem(x, link);
         if (card) return spoken(card);
@@ -2683,6 +2699,7 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
     let item;
     try {
       const P = plus(), t = T(); let text = String(q || ''); if (!voice) convo = { quiet: 0, lost: 0 };
+      if (P && text[0] !== '@' && !P.waiting() && !(t && t.waiting()) && mind()) { await ensureData().catch(() => {}); const r = await mind().answer(text); if (r) { item = r.item; if (r.end) voice = false; const p = answerShow(item, voice); return inConvo ? item : p; } }
       if (voice && t && !t.waiting() && !(P && P.waiting()) && t.isBye(deva(text))) { asking = false; if (el) { el.dataset.mood = ''; el.classList.remove('rest'); } showBubble('👍 Okay', 2500); say(/thank|shukriya|dhanyawad/.test(deva(text)) ? 'आपका स्वागत है।' : 'ठीक है।'); return null; }
       if (P && text[0] !== '@') {
         await ensureData().catch(() => {}); const r = t && !P.waiting() ? await t.answer(text) : null;
@@ -3206,10 +3223,15 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
     if (!force && document.hidden && !pipWin && extOn()) return schedule(30e3); // extension har 30 sec "pull" karta hai
     if (!force && document.hidden && !pipWin && cfg.on && allowed() && updatesOn() && cfg.notify !== false && cfg.snoozeDay !== today()) { await notifyHidden(); return schedule(60e3); }
     if (!force && blocked()) return schedule(15e3);
+    if (force !== true && cfg.on && !document.hidden && mind()) {   // 🤫 not while he types or is on a call: the news waits
+      const why = await mind().wait(); if (el) el.classList.toggle('mc-hush', why === 'asked' || why === 'call'); if (why) { heldBy = why === 'typing' && heldBy ? heldBy : why; return schedule(why === 'typing' ? 2500 : 5000); }
+      if (busy || asking) return schedule(700);
+      if (heldBy || prio.filter((x) => x.fast && !/^(brief|eve|memo):/.test(x.key || '')).length > 3) { const was = heldBy || 'many', F = prio.filter((x) => x.fast && !/^(brief|eve|memo):/.test(x.key || '')); heldBy = ''; if (F.length > 1) { for (const x of F) { prio.splice(prio.indexOf(x), 1); if (!x.fun) histAdd(x, x.at); } const d = mind().digest(F, was); lastUpd = Date.now(); await show({ key: `held:${Date.now()}`, fun: true, mood: 'info', icon: '📋', title: 'Meanwhile', head: `${F.length} things happened`, view: 'list', rows: d.rows, stay: 14000, full: true, q: '@notif', say: d.say }); return schedule(1500); } }
+    }
     if (!FF.smartQ && FF.lazy && FF.lazy.inject) { try { await FF.lazy.inject('smartQ'); } catch { /* optional */ } }
     // update ka time (default 10 sec) ho gaya → agli khabar; beech ka time masti me, kabhi khaali khada nahi
     const due = force || prio.some((x) => x.fast) || prio.length && Date.now() - lastUpd >= 10e3 || Date.now() - lastUpd >= gapMs();
-    const it = due ? nextItem(force) : null;
+    let it = due ? nextItem(force) : null; if (it && mind()) { try { it = mind().touch(it); } catch { /* as it is */ } }
     if (due && !it) lastUpd = Date.now() - gapMs() + 30e3;   // nothing new: look again in half a minute, not at every step
     if (it) { const why = await show(it); lastUpd = Date.now(); return schedule(why === 'next' ? 600 : 1500); }
     if (cfg.fun !== false) {
@@ -3241,7 +3263,7 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
     if (o && ('everySec' in o || 'on' in o)) schedule(1500);
     return getCfg();
   }
-  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, alerts: cfg.alerts !== false, calm: cfg.calm !== false, evening: cfg.evening !== false, tips: cfg.tips !== false, convo: cfg.convo !== false, wake: cfg.wake === true, name: cfg.name || '', tint: cfg.tint || '', hat: cfg.hat || '', manner: cfg.manner || 'plain', macOff: cfg.macOff === 'quiet' ? 'quiet' : 'old', keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
+  const getCfg = () => ({ on: !!cfg.on, sound: !!cfg.sound, everySec: Number(cfg.everySec) || 10, roam: cfg.roam !== false, fun: cfg.fun !== false, updates: cfg.updates !== false, autoPip: false, alerts: cfg.alerts !== false, calm: cfg.calm !== false, evening: cfg.evening !== false, tips: cfg.tips !== false, convo: cfg.convo !== false, polite: cfg.polite !== false, wake: cfg.wake === true, name: cfg.name || '', tint: cfg.tint || '', hat: cfg.hat || '', manner: cfg.manner || 'plain', macOff: cfg.macOff === 'quiet' ? 'quiet' : 'old', keyOnly: !!cfg.keyOnly, brief: cfg.brief !== false, notify: cfg.notify !== false, push: cfg.push !== false, voice: cfg.voice || {} });
   function clearHistory() { histSave([]); dot(false); }
 
   // ================================================================ 🎉 v3.125.220 — badi khushi (poori screen confetti)
@@ -3375,7 +3397,7 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || `नमस्ते! मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग लगाए, और जी वी पार्टनर ने 751। शाबाश टीम!`, { force: true }), _sp: toSpeech, _lines: (t) => chunks(toSpeech(t)), talks: () => { try { return !!(allowed() && cfg.on && cfg.sound && updatesOn() && cfg.snoozeDay !== today()); } catch { return false; } }, _plus: plus, _talk: T, meeting, _askNow: (q, v) => askRobot(q, false, v), _busy: () => (current ? current.key : ''), _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || `नमस्ते! मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग लगाए, और जी वी पार्टनर ने 751। शाबाश टीम!`, { force: true }), _sp: toSpeech, _lines: (t) => chunks(toSpeech(t)), talks: () => { try { return !!(allowed() && cfg.on && cfg.sound && updatesOn() && cfg.snoozeDay !== today()); } catch { return false; } }, _plus: plus, _talk: T, _prio: () => prio.map((x) => [x.key, x.title, x.fast, String(x.say).slice(0, 30)]), _mind: mind, remember, remembers: (n) => !!(mindM && mindM.of(n)), meeting, _askNow: (q, v) => askRobot(q, false, v), _busy: () => (current ? current.key : ''), _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
@@ -3390,7 +3412,7 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
         setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main Robot hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: 'नमस्ते बॉस! कैसे हैं आप? आज साइट पर जो भी होगा, मैं आपको बताता रहूँगा।' }); }, 2500);
       }
       const fg = festGreet(); if (fg) setTimeout(() => { if (!busy && !blocked()) show(fg); }, 2500); // first thing on the first visit of the day
-      if (FF.lazy && FF.lazy.inject) ['robotSay', 'robotPlus', 'robotTalk'].forEach((m) => FF.lazy.inject(m).catch(() => {})); setTimeout(() => { wear(); if (cfg.wake === true && T()) T().listen(); }, 6000);
+      if (FF.lazy && FF.lazy.inject) ['robotSay', 'robotPlus', 'robotTalk', 'robotMind'].forEach((m) => FF.lazy.inject(m).catch(() => {})); setTimeout(() => { wear(); if (cfg.wake === true && T()) T().listen(); }, 6000);
       schedule(9e3);
       // 🧠 v3.125.221 — Robot AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
       setTimeout(async () => { try { if (!FF.smartQ && FF.lazy) await FF.lazy.inject('smartQ'); if (!FF.ops && FF.lazy) await FF.lazy.inject('opsBrain'); } catch { /* optional */ } }, 6e3);
@@ -3410,6 +3432,7 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
       };
       setTimeout(() => autoBrief(0), 3e3);
       setInterval(async () => { try { const P = plus(); if (!P || !P.eveDue() || !cfg.on || !updatesOn() || !allowed() || document.hidden || cfg.snoozeDay === today()) return; await ensureData(); const it = await P.evening(); if (it && P.eveDue()) { P.eveDone(); enqueue(it); } } catch { /* next minute */ } }, 60e3);
+      setInterval(async () => { try { if (!cfg.on || !updatesOn() || !allowed() || document.hidden || Date.now() - bornAt < 40e3 || cfg.snoozeDay === today() || !mind() || prio.some((x) => /^memo:/.test(x.key || ''))) return; await ensureData(); const m = await mind().next(); if (m) enqueue({ ...m, fast: true }); } catch { /* next minute */ } }, 30e3);   // 📌 whom he spoke to: what became of it
       setInterval(pollNotifs, /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname) ? 2.5e3 : 8e3);   // the Mac answers from its own memory: told almost at once   // v3.125.940: was 3 s — push / tab-focus already trigger an instant check
       setInterval(pollFeeds, 12e3); // pehle 30s — ab 12s (halka call)
       // ⚡ v3.125.181 — push aate hi (service worker se signal) turant robot bataye; tab par wapas aate hi bhi

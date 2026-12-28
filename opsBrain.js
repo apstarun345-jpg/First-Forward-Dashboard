@@ -399,7 +399,7 @@
     const l = e.target.closest && e.target.closest('[data-ops-log]'); if (!l) return;
     const [k, id] = String(l.dataset.opsLog).split(/:(.*)/s);
     bump(k === 'call' ? 'calls' : 'whatsapps');
-    const x = byId.get(id); if (x && !follows().some((f) => f.alertId === x.id && f.status === 'open')) addFollow(x, k);
+    const x = byId.get(id); if (x && !follows().some((f) => f.alertId === x.id && f.status === 'open')) addFollow(x, k); if (x && x.a && FF.mascot && FF.mascot.remember) FF.mascot.remember(x.a, { how: k === 'call' ? 'call' : 'wa', topic: /stock|cover/i.test(x.type) ? 'stock' : 'work' });
   }, true);
 
   // ================================================================ ROBOT ITEMS (builders)
@@ -407,7 +407,7 @@
   function itAlert(sev) { return () => { const x = nextAlert(sev); if (!x) return null; const it = itemFor(remember(x)); it.onShow = () => commitAlert(x); return it; }; }
   function itFollowDue() {
     const now = Date.now(), f = follows().find((z) => z.status === 'open' && Date.parse(z.due) <= now);
-    if (!f) return null;
+    if (!f || f.agent && FF.mascot && FF.mascot.remembers && FF.mascot.remembers(f.agent.name)) return null;   // robotMind.js comes back to it with the result
     const m = measure(f);
     return { key: `ops:follow:${f.id}:${istToday()}`, mood: 'alert', icon: '📌', title: 'Follow-up pending', view: 'html',
       head: `${f.agent ? f.agent.name : 'Kaam'} — ${f.action === 'wa' ? 'WhatsApp' : f.action === 'dispatch' ? 'dispatch' : 'call'} (${dLbl(f.at.slice(0, 10))} ko bana). ${m}`,
