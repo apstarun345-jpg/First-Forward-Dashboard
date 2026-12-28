@@ -53,7 +53,7 @@
   }
 
   const M = { day: '', list: null, marks: {}, p: null, kyc: true };
-  FF.callList = { rules: { units, reasons, build, asks, keyOf, dayKey }, today, card, cached: () => (M.day === dayKey() ? M.list : null) };
+  FF.callList = { rules: { units, reasons, build, asks, keyOf, dayKey }, today, card, state: () => (M.day === dayKey() && M.list ? { list: M.list, left: left(), marks: M.marks } : null) };
   if (typeof document === 'undefined') return;
 
   // ================================================================ DATA
@@ -123,7 +123,7 @@
         await FF.auth.api('/api/robot/memo', 'POST', { id, name: x.name, ch: x.ch, kind: x.kind, topic: x.t, how: 'call', said: note || '', at: Date.now(), base: x.base, told: null, status: 'open' }); FF.util.toast('Saved. The robot tells you tomorrow what became of it.', 'ok');
         await api('/mark', 'POST', { day: M.day, k, s, note: note || '', memo: id }).then((z) => { M.marks = z.marks; });
       } else if (!s && old && old.memo) { const m = (await memos()).find((z) => z.id === old.memo); if (m) await FF.auth.api('/api/robot/memo', 'POST', { ...m, status: 'done', at: Date.now() - 40 * DAY }); }
-      if (FF.mascot && FF.mascot._mind && FF.mascot._mind()) FF.mascot._mind().load(true);
+      if (FF.mascot && FF.mascot._mind && FF.mascot._mind()) FF.mascot._mind().load(true); if (s === 'done' && FF.mascot && FF.mascot.cheer) FF.mascot.cheer();
     } catch { FF.util.toast('This could not be saved. Please try again.', 'err'); } finally { v.busy = ''; paint(); }
   }
   function wire(el) {
