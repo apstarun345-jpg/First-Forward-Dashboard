@@ -387,7 +387,7 @@ window.FF = window.FF || {};
   const r1 = (n) => { const v = num(n); return v > 0 && v < 0.1 ? 'under 0.1' : String(Math.round(v * 10) / 10); };
   const EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
-  const plainName = (s) => String(s || '');
+  const plainName = (s) => (FF.robotSay ? FF.robotSay.spell(s) : String(s || ''));
   /** One agent (or TL team) → what to do. kind: out · high · medium · ok · idle */
   function status(r, o) {
     const stock = Math.max(0, num(r.stock)), rate = Math.max(0, num(r.rate)), cur = num(r.cur), days = num(o && o.days) || 15;

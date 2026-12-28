@@ -343,11 +343,13 @@
     btns.push(b('up', '👍', 'Useful')); btns.push(b('down', '👎', 'Not useful'));
     return `<div class="ops-acts">${btns.join('')}</div>`;
   }
+  /** A name as it is spoken; the short sign behind it (US, APS) letter by letter. */
+  const nmS = (n) => `⟪${(FF.robotSay ? FF.robotSay.spell(n) : String(n || '')).toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase())}⟫`;
   function itemFor(x) {
     const s = SEV[x.sev];
     return { key: `ops:${x.sev}:${x.id}`, opsId: x.id, mood: s.mood, icon: s.ic, title: `${s.lbl} · ${x.title}`, view: 'html', head: x.text,
       html: `${x.a && x.a.tl && x.a.tl !== '—' ? `<div class="ops-sub">${x.a.ch === 'gv' ? 'GV' : 'FF'} · TL ${esc(x.a.tl)}</div>` : ''}${actionsHtml(x)}`,
-      say: FF.robotSay ? FF.robotSay.create({ nm: (n) => `⟪${String(n || '').toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase())}⟫` }).ops(x) : '', stay: x.sev === 'critical' ? 16000 : 12000, text: x.text };
+      say: FF.robotSay ? FF.robotSay.create({ nm: nmS }).ops(x) : '', stay: x.sev === 'critical' ? 16000 : 12000, text: x.text };
   }
   const byId = new Map();
   function remember(x) { byId.set(x.id, x); if (byId.size > 300) byId.delete(byId.keys().next().value); return x; }
@@ -410,7 +412,7 @@
     return { key: `ops:follow:${f.id}:${istToday()}`, mood: 'alert', icon: '📌', title: 'Follow-up pending', view: 'html',
       head: `${f.agent ? f.agent.name : 'Kaam'} — ${f.action === 'wa' ? 'WhatsApp' : f.action === 'dispatch' ? 'dispatch' : 'call'} (${dLbl(f.at.slice(0, 10))} ko bana). ${m}`,
       html: `<div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ In 24 hours</button></div>`,
-      say: `बॉस, ${f.agent ? `${f.agent.name} से` : 'एक एजेंट से'} बात करनी बाकी है। याद दिला रहा हूँ।` };
+      say: `बॉस, ${f.agent ? `${nmS(f.agent.name)} से` : 'एक एजेंट से'} बात करनी बाकी है। याद दिला रहा हूँ।` };
   }
   function itRootCause() {
     const R = rootCause(); if (!R || R.g == null) return null;
@@ -549,19 +551,19 @@
     const base = { key: `ans:${Date.now()}`, fun: true, mood: 'info', stay: 16000, icon: '🧠' };
     // v3.125.1038 — whole sentences with what to do (smartQ.js → FF.robotStock)
     const th = (FF.config && FF.config.thresholds) || {}, z = FF.robotStock ? FF.robotStock.status(a, { days: suggestDays(), red: th.coverRed, orange: th.coverOrange }) : null;
-    const advice = z ? FF.robotStock.sayOne(z) : `${a.name} के पास ${fmt(a.stock)} टैग हैं।`;
+    const advice = z ? FF.robotStock.sayOne(z, nmS) : `${nmS(a.name)} के पास ${fmt(a.stock)} टैग हैं।`;
     if (/(bhej|dispatch|kitna chahiye|kitne chahiye|recommend)/.test(t)) {
       const P = dispatchPlan(); const x = P && P.send.find((s) => s.a.key === a.key);
-      if (x) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `${x.parts.map(([c, n]) => `${c} ${n}`).join(' + ')} = ${fmt(x.need)} tags (stock ${fmt(a.stock)}, daily ~${r1(a.rate)}, for ${suggestDays()} days).`, say: `${a.name} के पास ${a.stock > 0 ? `${fmt(a.stock)} टैग बचे हैं` : 'अभी एक भी टैग नहीं है'}${z && z.endHi ? `, जो ${z.endHi} तक चलेंगे` : ''}। इनको करीब ${fmt(x.need)} टैग भेज दीजिए, इससे ${suggestDays()} दिन का काम निकल जाएगा।` };
+      if (x) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `${x.parts.map(([c, n]) => `${c} ${n}`).join(' + ')} = ${fmt(x.need)} tags (stock ${fmt(a.stock)}, daily ~${r1(a.rate)}, for ${suggestDays()} days).`, say: `${nmS(a.name)} के पास ${a.stock > 0 ? `${fmt(a.stock)} टैग बचे हैं` : 'अभी एक भी टैग नहीं है'}${z && z.endHi ? `, जो ${z.endHi} तक चलेंगे` : ''}। इनको करीब ${fmt(x.need)} टैग भेज दीजिए, इससे ${suggestDays()} दिन का काम निकल जाएगा।` };
       const h = P && (P.hold.find((s) => s.a.key === a.key) || P.excess.find((s) => s.a.key === a.key));
-      if (h) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Do not send now — stock ${fmt(a.stock)} is available (daily ~${r1(a.rate)}, this month ${fmt(a.cur)} issue).`, say: `${a.name} को अभी मत भेजिए। इनके पास पहले से ${fmt(a.stock)} टैग पड़े हैं और इस महीने ${fmt(a.cur)} ही लगे हैं।` };
-      if (a.stock <= Math.max(2, a.rate * 3) && (a.cur > 0 || a.last > 0)) { const n = Math.max(5, Math.ceil(Math.max(a.rate * suggestDays(), a.last / 3) / 5) * 5); return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Stock ${fmt(a.stock)} — speed is low (daily ~${r1(a.rate)}), so a small lot: ~${fmt(n)} tags (VC4). Call first and confirm the demand.`, say: `${a.name} के पास ${a.stock > 0 ? `सिर्फ़ ${fmt(a.stock)} टैग हैं` : 'अभी एक भी टैग नहीं है'}, लेकिन इनकी रफ़्तार धीमी है। पहले एक बार कॉल करके पूछ लीजिए, फिर करीब ${fmt(n)} टैग का छोटा लॉट भेज दीजिए।` }; }
+      if (h) return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Do not send now — stock ${fmt(a.stock)} is available (daily ~${r1(a.rate)}, this month ${fmt(a.cur)} issue).`, say: `${nmS(a.name)} को अभी मत भेजिए। इनके पास पहले से ${fmt(a.stock)} टैग पड़े हैं और इस महीने ${fmt(a.cur)} ही लगे हैं।` };
+      if (a.stock <= Math.max(2, a.rate * 3) && (a.cur > 0 || a.last > 0)) { const n = Math.max(5, Math.ceil(Math.max(a.rate * suggestDays(), a.last / 3) / 5) * 5); return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Stock ${fmt(a.stock)} — speed is low (daily ~${r1(a.rate)}), so a small lot: ~${fmt(n)} tags (VC4). Call first and confirm the demand.`, say: `${nmS(a.name)} के पास ${a.stock > 0 ? `सिर्फ़ ${fmt(a.stock)} टैग हैं` : 'अभी एक भी टैग नहीं है'}, लेकिन इनकी रफ़्तार धीमी है। पहले एक बार कॉल करके पूछ लीजिए, फिर करीब ${fmt(n)} टैग का छोटा लॉट भेज दीजिए।` }; }
       return { ...base, title: `${a.name} — dispatch`, view: 'text', head: `Not needed now — stock ${fmt(a.stock)} ~${Number.isFinite(a.cover) ? Math.floor(a.cover) : '∞'} days left.`, say: advice };
     }
     if (/(stock|maal)/.test(t)) return { ...base, title: `${a.name} — stock`, view: 'text', head: a.stock <= 0 ? (a.cur > 0 ? `No stock, but still working (${fmt(a.cur)} tags this month). Send ~${fmt(z ? z.send : a.need)} tags now.` : 'No stock, and no tag issued this month.') : `${fmt(a.stock)} tags in stock · ~${r1(a.rate)} a day${z && z.endEn ? ` · ends on ${z.endEn}` : ''}${z && z.kind === 'high' ? ` · high priority, send ~${fmt(z.send)} today` : z && z.kind === 'medium' ? ' · medium priority' : ''}.`, say: advice };
     if (/(mobile|number|call|phone)/.test(t)) { const m = mobOf(a); return { ...base, title: `${a.name} — mobile`, view: 'text', head: m ? `📞 ${m}` : 'Mobile not found (not in the Address tab / Agent Details).', say: m ? `नंबर है ${m.split('').join(' ')}` : 'नंबर नहीं मिला।' }; }
-    if (/(growth|kyu|kyon|kyun|kaaran|reason)/.test(t)) { const R = rootCause({ agentKey: a.key }); if (R) return { ...base, title: `${a.name} — why?`, view: 'list', head: R.lines[0], rows: R.lines.slice(1, 4).map((x) => ({ name: x, val: '' })), say: R.lines[0] }; }
-    if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `This month ${fmt(a.cur)} tags (last month ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${a.name} ने इस महीने अब तक ${fmt(a.cur)} टैग लगाए हैं। पिछले पूरे महीने में ${fmt(a.last)} लगाए थे।${z && /^(out|high)$/.test(z.kind) ? ` ${advice}` : ''}` };
+    if (/(growth|kyu|kyon|kyun|kaaran|reason)/.test(t)) { const R = rootCause({ agentKey: a.key }); if (R) return { ...base, title: `${a.name} — why?`, view: 'list', head: R.lines[0], rows: R.lines.slice(1, 4).map((x) => ({ name: x, val: '' })), say: `बॉस, ${nmS(a.name)} की वजह मैंने बोर्ड पर लिख दी है।` }; }
+    if (/(issu|tag|kitne lage|performance)/.test(t)) return { ...base, title: `${a.name} — issuance`, view: 'text', head: `This month ${fmt(a.cur)} tags (last month ${fmt(a.last)}) · VC4 ${fmt(a.vc4)} · VC20 ${fmt(a.vc20)} · VC5+ ${fmt(a.vc5)} · TL ${a.tl}.`, say: `${nmS(a.name)} ने इस महीने अब तक ${fmt(a.cur)} टैग लगाए हैं। पिछले पूरे महीने में ${fmt(a.last)} लगाए थे।${z && /^(out|high)$/.test(z.kind) ? ` ${advice}` : ''}` };
     return null;
   }
 
