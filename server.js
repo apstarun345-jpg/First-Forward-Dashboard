@@ -19,7 +19,7 @@ import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
 import { picture as botPicture, textTable as botTextTable } from './bot-picture.js';
-import { createRobotVoice, createVoiceFar, macLinkOf, VOICE_PATH } from './robot-voice.js';
+import { createRobotVoice, createVoiceFar, createLines, macLinkOf, VOICE_PATH } from './robot-voice.js';
 import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gvizCopyLimitFor, mirrorRetryPlan, gvizReadCostMB, gvizShapeOf, gvizBudgetFits } from './gviz-gate.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
@@ -1236,6 +1236,7 @@ async function issueTimeLoad() {
 if (SITE_COPY) setTimeout(() => { fs.rm(path.join(DATA_DIR, 'jarvis-brain'), { recursive: true, force: true }).catch(() => {}); }, 5e3).unref?.();
 const robotVoice = SITE_COPY && process.env.ROBOT_VOICE !== 'off' ? createRobotVoice({ dir: path.join(DATA_DIR, 'robot-voice'), engineFile: path.join(__dirname, 'robot-voice-engine.js'), dataDir: path.join(__dirname, 'voice-data'), log: (m) => console.log('🗣️', m) }) : null;
 const robotVoiceFar = SITE_COPY ? null : createVoiceFar({ sign: (time, body) => signCopy(process.env.APPS_SCRIPT_SECRET, time, body) });
+const robotLines = createLines(path.join(__dirname, 'voice-data'));
 const macLink = { url: '', file: path.join(DATA_DIR, 'robot-voice', 'mac-link.txt') };
 if (robotVoice) { try { macLink.url = macLinkOf(readFileSync(macLink.file, 'utf8').trim()); } catch { /* learned from the first signed-in visit through the public link */ } }
 function macLinkLearn(req) {
@@ -2041,13 +2042,14 @@ function sendText(res, status, text, extra = {}) {
 async function sendRobotVoice(res, maker, b) {
   const status = (robotVoice || robotVoiceFar).status(), none = (st) => { if (res.headersSent || res.destroyed) return; res.writeHead(204, headers({ 'Cache-Control': 'no-store', 'X-Robot-Voice': st })); res.end(); };
   const word = status.state + (status.percent != null ? ` ${status.percent}` : ''), text = String((b && b.text) || '').slice(0, 500), speed = Number(b && b.speed) || 0.96;
+  const give = (o) => { if (res.destroyed) return; res.writeHead(200, headers({ 'Content-Type': o.type, 'Content-Length': o.body.length, 'Cache-Control': 'private, no-store', 'X-Robot-Voice': status.state === 'ready' ? 'ready' : word })); res.end(o.body); };
+  if (text.trim() && !(b && b.wake)) { const line = await robotLines(text); if (line) return give(line); }
   if (!maker || status.state !== 'ready') return none(word);
   if (b && b.wake) { const up = await Promise.race([maker === robotVoice ? maker.wake() : maker.speak('', 1, true).then(() => true, () => false), new Promise((ok) => setTimeout(() => ok(false), 18e3))]); return none(up ? 'ready' : 'busy'); }
   if (!text.trim()) throw new HttpError(400, 'Nothing to say.');
   let out = null; try { out = await maker.speak(text, speed); } catch (e) { console.warn('🗣️ robot voice:', String((e && e.message) || e).slice(0, 120)); }
   if (!out) return none('busy');
-  if (res.destroyed) return;
-  res.writeHead(200, headers({ 'Content-Type': out.type, 'Content-Length': out.body.length, 'Cache-Control': 'private, no-store', 'X-Robot-Voice': 'ready' })); res.end(out.body);
+  give(out);
 }
 /** Body of a call from the admin's own copy of the site (site-copy.js): at most 6 MB (a logo or a photo) and only with a valid signature. */
 async function readSignedCopy(req) {

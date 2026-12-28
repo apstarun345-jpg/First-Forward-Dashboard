@@ -49,7 +49,7 @@ test('before the download is done nothing is started', async () => {
 test('the site: server files are private, the robot falls back to the browser voice', () => {
   const s = read('server.js'), m = read('mascot.js');
   for (const f of ['robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js']) assert.ok(s.match(/BLOCKED_FILES = new Set\(\[[^\]]*/)[0].includes(`'${f}'`), f);
-  assert.match(s, /BLOCKED_DIRS = new Set\(\['voice-data'/); assert.match(m, /if \(santa \|\| !NV\.want\(\)\) return browserVoice\(\)/); assert.match(m, /if \(how === 'old'\) browserVoice\(\)/); assert.doesNotMatch(m, /parts = parts\.slice/);
+  assert.match(s, /BLOCKED_DIRS = new Set\(\['voice-data'/); assert.match(m, /if \(santa \|\| !NV\.want\(\)\) return browserVoice\(\)/); assert.match(m, /if \(how === 'old' && [^;]*\) browserVoice\(\)/); assert.doesNotMatch(m, /parts = parts\.slice/);
 });
 
 test('one voice: the first line waits for the natural voice; the old one only when it cannot come', async () => {
@@ -62,7 +62,7 @@ test('one voice: the first line waits for the natural voice; the old one only wh
   };
   let r = await run([['ready', true]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.', 'two.']);
   r = await run([['busy', false], ['busy', false], ['ready', true]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.', 'two.']);   // still waking up: wait, then speak
-  r = await run([['starting', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, []); assert.ok(r.asked.length > 5);                // never came: the text on the board is enough
+  r = await run([['busy', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, []); assert.ok(r.asked.length > 5); r = await run([['starting', false]]); assert.equal(r.how, 'done'); assert.equal(r.asked.length, 1);                // never came: the text on the board is enough
   for (const s of ['mac-off', 'no-mac', 'failed', 'downloading 40']) { r = await run([[s, false]]); assert.equal(r.how, 'old', s); assert.equal(r.asked.length, 1); }
   r = await run([['ready', true], ['mac-off', false]]); assert.equal(r.how, 'done'); assert.deepEqual(r.said, ['one.']);                         // never two voices in one message
   const v = createRobotVoice({ dir: '/nonexistent', engineFile: 'x', dataDir: 'x' }); assert.equal(await v.wake(), false); let t = 1e12; const far = createVoiceFar({ sign: () => '', now: () => t }); assert.equal(far.status().state, 'starting'); t += 8 * 60e3; assert.equal(far.status().state, 'no-mac');

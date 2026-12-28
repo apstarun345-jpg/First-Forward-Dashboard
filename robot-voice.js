@@ -126,6 +126,17 @@ export function createRobotVoice({ dir, engineFile, dataDir, idleMs = 10 * 60e3,
   };
 }
 
+/** The robot's everyday lines without names or figures, made once with the same voice (dev/make-robot-lines.mjs): they sound the same when the Mac is off. */
+export const lineKey = (text) => crypto.createHash('sha256').update(forVoice(text)).digest('hex').slice(0, 16);
+export function createLines(dataDir) {
+  let index = null; const file = path.join(dataDir, 'robot-lines.bin');
+  return async (text) => {
+    try { index ||= JSON.parse(await fs.readFile(path.join(dataDir, 'robot-lines.json'), 'utf8')); } catch { index = {}; }
+    const at = index[lineKey(text)]; if (!at) return null; const f = await fs.open(file).catch(() => null); if (!f) return null;
+    try { const body = Buffer.alloc(at[1]); await f.read(body, 0, at[1], at[0]); return { type: 'audio/mpeg', body }; } finally { await f.close(); }
+  };
+}
+
 /** Public link of the Mac copy (Tailscale), e.g. https://name.tail1234.ts.net — nothing else is accepted. */
 export const macLinkOf = (host) => { const h = String(host || '').toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, ''); return /^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.ts\.net$/.test(h) ? `https://${h}` : ''; };
 
