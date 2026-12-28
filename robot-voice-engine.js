@@ -54,7 +54,12 @@ export async function openEngine(dir, dataDir) {
     const e = await Espeak({ print() {}, printErr() {}, instantiateWasm: (im, ok) => { WebAssembly.instantiate(mod, im).then((i) => ok(i, mod)); return {}; }, arguments: ['--phonout', 'g', '-q', '-b', '1', '--ipa', '-v', 'hi', words] });
     return e.FS.readFile('g', { encoding: 'utf8' }).replace(/\([a-z-]{2,8}\)/g, '').trim().split(/\s*\n\s*/).join(' ');
   };
-  const toPhonemes = async (text) => { let out = ''; for (const p of pieces(text)) out += p.mark || await phonemes(p.say); return [...out.replace(/\s+/g, ' ')].filter((c) => c in vocab).join('').trim(); };
+  /** Letters joined by "·" (यू·एस) are said one by one: long vowels and a small stop between them. Read as words they run together ("yusk"). */
+  const words = async (say) => {
+    let out = ''; for (const part of say.split(/(\S+(?:·\S+)+)/)) { if (!part.trim()) continue; if (!part.includes('·')) { out += `${out ? ' ' : ''}${await phonemes(part.trim())}`; continue; } const L = []; for (const c of part.split('·')) L.push((await phonemes(c)).replace(/i$/, 'iː').replace(/ː/g, 'ːːː')); out += `${out ? ', ' : ''}${L.join(', ')},`; }
+    return out;
+  };
+  const toPhonemes = async (text) => { let out = ''; for (const p of pieces(text)) out += p.mark || await words(p.say); return [...out.replace(/\s+/g, ' ')].filter((c) => c in vocab).join('').trim(); };
   return {
     toPhonemes,
     async speak(text, speed = 0.96) {

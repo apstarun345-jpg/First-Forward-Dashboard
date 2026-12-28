@@ -33,3 +33,10 @@ test('daily lines and alerts of the operations module', () => {
   for (const t of ['nostock', 'lowcover', 'deadstock', 'lowissue', 'crash', 'stale', 'degrowth', 'growth', 'odd']) clean(s.ops({ type: t, a: { name: 'RAVI' }, ag: { stock: 5, cur: 9 } }));
 });
 test('common English words of names and firms are read as words', () => { assert.equal(forVoice('approved Corporation'), 'अप्रूव कॉर्पोरेशन'); assert.match(read('mascot.js'), /'robotSay', 'robotPlus'/); });
+test('the sign behind a name is said letter by letter, a surname stays a name', () => {
+  const sp = box.FF.robotSay.spell; for (const [a, b] of [['PRAKHAR SINGH US', 'PRAKHAR SINGH U S'], ['AMAN KUMAR APS', 'AMAN KUMAR A P S'], ['RAKESH NAYAK NH', 'RAKESH NAYAK N H'], ['SUNIL AM', 'SUNIL A M'], ['RAVI-TOC', 'RAVI T O C']]) assert.equal(sp(a), b);
+  for (const n of ['GOVIND SEN', 'RAVI DAS', 'IMRAN ALI', 'PANKAJ RAO', 'SITA RAM', 'MD ALI', 'ABC PVT LTD', 'US', 'RAJ', 'ANIL ROY']) assert.equal(sp(n), n);
+  assert.equal(forVoice('⟪Prakhar Singh U S⟫ का'), 'प्रखर सिंह यू·एस का'); assert.equal(forVoice('Aman A P S, Rakesh N H'), 'अमन ए·पी·एस, राकेश एन·एच');
+});
+test('frequent agent names are read right', () => { for (const [a, b] of [['NAYAK', 'नायक'], ['SWAMI', 'स्वामी'], ['PATHAN', 'पठान'], ['RAHMAN', 'रहमान'], ['GOSWAMI', 'गोस्वामी'], ['SAHNI', 'साहनी'], ['MITHLESH', 'मिथिलेश']]) assert.equal(forVoice(a), b); });
+test('the robot\'s own news speaks to him, without stiff words', () => { const m = read('mascot.js'); assert.match(m, /के वाई सी देखना पड़ेगा/); assert.doesNotMatch(m, /ज़्यादा ग्रोथ दी है|कमबैक!|डिस्पैच का असर|फ़ुल के वाई सी सिर्फ़/); });

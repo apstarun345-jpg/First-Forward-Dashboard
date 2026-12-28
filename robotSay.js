@@ -143,10 +143,14 @@
     }
     return { note, audit, gather, feed, ops };
   }
+  /** Agents carry a short sign behind the name, to tell people of one name apart (PRAKHAR SINGH US, AMAN KUMAR APS): it is said letter by letter.
+   *  Signs without a vowel (NH, KT) can be no word; those with one are listed, so that Das, Ali or Rao stay names. */
+  const SIGN = /^(aps|us|am|as|toc|ab|ak|ag|al|av|agr|um|ada|ob|ic|io|ap|up|ml|ib|eb|oc|ot|ut)$/;
+  const spell = (name) => { const w = String(name || '').replace(/[-_/.]+/g, ' ').split(/\s+/).filter(Boolean); return w.map((x, i) => { const l = x.toLowerCase(); return i && /^[a-z]{2,5}$/.test(l) && (i === w.length - 1 || l === 'aps') && !/^(md|ltd|pvt|mr|mrs|dr)$/.test(l) && (SIGN.test(l) || !/[aeiouy]/.test(l)) ? l.toUpperCase().split('').join(' ') : x; }).join(' '); };
   /** Does the robot tell the news aloud here? Then the bell and the push voice keep quiet: one voice, each piece of news once. */
   const talks = () => {
     try { if (FF.mascot && FF.mascot.talks) return FF.mascot.talks(); const u = FF.auth && FF.auth.user; if (!u || u.role !== 'admin') return false; const c = JSON.parse(localStorage.getItem('ff_mascot_v1') || '{}'); return c.on !== false && c.sound === true && c.updates !== false; } catch { return false; }
   };
-  const line = (item) => { try { return create({ nm: (n) => String(n || '').toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()), me: () => (FF.auth && FF.auth.user && FF.auth.user.username) || '' }).note(item).say; } catch { return ''; } };
-  FF.robotSay = { create, talks, line };
+  const line = (item) => { try { return create({ nm: (n) => spell(n).toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()), me: () => (FF.auth && FF.auth.user && FF.auth.user.username) || '' }).note(item).say; } catch { return ''; } };
+  FF.robotSay = { create, talks, line, spell };
 })(typeof window !== 'undefined' ? window : globalThis);
