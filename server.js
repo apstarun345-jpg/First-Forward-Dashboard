@@ -14,6 +14,7 @@ import { nightlyWindow, nightlyDue, tagSyncShouldQueue } from './nightly-window.
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
 import { robotAsk, ASK_PATH } from './robot-ask.js';
+import './robotSay.js';
 import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
 import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
@@ -983,6 +984,7 @@ function recordNotification({ type = 'info', title, body, target = 'admin', meta
         action: String(action).slice(0, 40),
         target: String(detail.target || '').slice(0, 80),
         note: String(detail.note || '').slice(0, 200),
+        ...(user && user.name ? { who: String(user.name).slice(0, 60) } : {}), ...(detail.data ? { data: detail.data } : {}),   // for the robot's spoken sentence
         ip: String(detail.ip || '').slice(0, 60)
       });
       if (db.notify.audit.length > 200) db.notify.audit = db.notify.audit.slice(-200);
@@ -4457,6 +4459,7 @@ function speechSafe(value, max) {
 /** Push ke saath jaane wali chhoti voice line (app band hone par bhi isi ko bola jayega). */
 function pushVoiceLine(item) {
   if (!item) return '';
+  { const human = globalThis.FF && globalThis.FF.robotSay ? globalThis.FF.robotSay.line(item) : ''; if (human || (globalThis.FF && globalThis.FF.robotSay)) return human.slice(0, 240); }   // the same whole sentences as the robot's
   const meta = item.meta || {};
   let text = '';
   if (item.type === 'report') {
@@ -9465,12 +9468,18 @@ function entityScope(name, id) {
 }
 const scopeHidden = (name, id) => entityScope(name, id) === 'tlAgent';
 /** Tag request notification: sirf TL ke agents ki ho to chup; mixed ho to unke naam body se hata do. */
+/** What was done with these tag requests, for the robot: whose, how many tags, and how many still wait. */
+function tagDidData(rows, did) {
+  const L = (rows || []).filter(Boolean), names = [...new Set(L.map((r) => String((r.agent && r.agent.name) || (r.rows && r.rows[0] && r.rows[0].agentName) || '').trim()).filter(Boolean))].slice(0, 6).map((n) => n.slice(0, 60));
+  return { did, names, many: L.length, total: L.reduce((s, r) => s + (Number(r.total) || 0), 0), left: (workspaceStore().tagRequests || []).filter((r) => r && (r.status || 'pending') === 'pending').length };
+}
 function notifyTagReq(names, payload) {
   try {
     const list = [...new Set((names || []).map((n) => String(n || '').trim()).filter(Boolean))];
     const hidden = list.filter((n) => scopeHidden(n));
     if (list.length && hidden.length === list.length) return null;
     if (hidden.length) { let b = String(payload.body || ''); hidden.forEach((h) => { b = b.split(h).join('—'); }); payload = { ...payload, body: b }; }
+    payload = { ...payload, meta: { ...(payload.meta || {}), names: list.filter((n) => !hidden.includes(n)).slice(0, 12) } };
   } catch { /* filter fail → notification jaisi hai waisi */ }
   return recordNotification(payload);
 }
@@ -16755,7 +16764,7 @@ async function handleApi(req, res, url) {
         recordNotification({ type: 'request', title: `🏷️ Tag request · ${status}`, body: `${n} of your tag request${n > 1 ? 's were' : ' was'} marked ${status}.`, target: `user:${who}`, meta: { link: '#/tagRequest?view=requests' } });
       }
     } catch { /* optional */ }
-    logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), ip: clientIp(req) });
+    logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), data: tagDidData(updated, status), ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, status, requests: updated, missing, durable });
   }
   const tagReqPath = p.match(/^\/api\/tag-requests\/([^/]+)$/);
@@ -16876,7 +16885,7 @@ async function handleApi(req, res, url) {
       } catch { /* optional */ }
     }
     if (body.status !== undefined && row.status !== prevStatus) notifyEmployeeTagPush(row);
-    logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, ip: clientIp(req) });
+    logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, data: tagDidData([row], body.status !== undefined && body.status !== prevStatus ? row.status : ''), ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, request: row, durable });
   }
   if (tagReqPath && method === 'DELETE') {
@@ -16885,11 +16894,11 @@ async function handleApi(req, res, url) {
     const i = (w.tagRequests || []).findIndex((r) => r.id === tagReqPath[1]);
     if (i < 0) throw new HttpError(404, 'Tag request not found.');
     if (user.role !== 'admin' && w.tagRequests[i].by !== user.username) throw new HttpError(403, 'You can delete only your own request.');
-    w.tagRequests.splice(i, 1);
+    const gone = w.tagRequests.splice(i, 1);
     tagReqMarkDeleted(tagReqPath[1]);
     tagReqBaselineSync(); // explicit delete — 🛡️ guard ise wapas na laaye
     await persist('notify');
-    logAudit(user, 'tag_request_deleted', { target: tagReqPath[1], ip: clientIp(req) });
+    logAudit(user, 'tag_request_deleted', { target: tagReqPath[1], data: tagDidData(gone, 'deleted'), ip: clientIp(req) });
     return sendJson(res, 200, { ok: true });
   }
 

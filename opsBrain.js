@@ -347,7 +347,7 @@
     const s = SEV[x.sev];
     return { key: `ops:${x.sev}:${x.id}`, opsId: x.id, mood: s.mood, icon: s.ic, title: `${s.lbl} · ${x.title}`, view: 'html', head: x.text,
       html: `${x.a && x.a.tl && x.a.tl !== '—' ? `<div class="ops-sub">${x.a.ch === 'gv' ? 'GV' : 'FF'} · TL ${esc(x.a.tl)}</div>` : ''}${actionsHtml(x)}`,
-      say: x.text.replace(/—/g, ','), stay: x.sev === 'critical' ? 16000 : 12000, text: x.text };
+      say: FF.robotSay ? FF.robotSay.create({ nm: (n) => `⟪${String(n || '').toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase())}⟫` }).ops(x) : '', stay: x.sev === 'critical' ? 16000 : 12000, text: x.text };
   }
   const byId = new Map();
   function remember(x) { byId.set(x.id, x); if (byId.size > 300) byId.delete(byId.keys().next().value); return x; }
@@ -410,7 +410,7 @@
     return { key: `ops:follow:${f.id}:${istToday()}`, mood: 'alert', icon: '📌', title: 'Follow-up pending', view: 'html',
       head: `${f.agent ? f.agent.name : 'Kaam'} — ${f.action === 'wa' ? 'WhatsApp' : f.action === 'dispatch' ? 'dispatch' : 'call'} (${dLbl(f.at.slice(0, 10))} ko bana). ${m}`,
       html: `<div class="ops-acts"><button type="button" class="ops-btn" data-mc="ops:fdone:${esc(f.id)}">✅ Done</button><button type="button" class="ops-btn" data-mc="ops:fsnooze:${esc(f.id)}">⏰ In 24 hours</button></div>`,
-      say: `${f.agent ? f.agent.name : ''} follow-up is still pending.` };
+      say: `बॉस, ${f.agent ? `${f.agent.name} से` : 'एक एजेंट से'} बात करनी बाकी है। याद दिला रहा हूँ।` };
   }
   function itRootCause() {
     const R = rootCause(); if (!R || R.g == null) return null;
@@ -428,7 +428,7 @@
     if (I.best) rows.push({ name: `🏅 Best managed: ${I.best.tl}`, sub: `${I.best.activeRate}% active · growth ${sgn(I.best.growth)}`, val: `${I.best.score}`, tone: 'up' });
     if (!rows.length) return null;
     return { key: `ops:tl:${istToday()}:${rows.length}`, mood: 'info', icon: '🧭', title: 'TL intelligence', view: 'list', head: 'TL-wise status and what to do', rows, q: 'toptl|all',
-      say: `टी एल रिपोर्ट: ${rows[0].name.replace(/^\S+\s/, '')}।` };
+      say: 'बॉस, टीमों की रिपोर्ट तैयार है। बोर्ड पर देख लीजिए।' };
   }
   function itDispatch() {
     const P = dispatchPlan(); if (!P || !P.send.length) return null;
@@ -464,7 +464,7 @@
       { name: `🚨 Critical alerts: ${crit.length}`, sub: crit.slice(0, 2).map((x) => x.text).join(' · '), val: fmt(crit.length), tone: crit.length ? 'down' : 'up' }
     ];
     return { onShow: () => LS.set('ffOps.brief', t), key: `ops:brief:${t}`, mood: 'excited', cls: 'greet', icon: '🗞️', title: 'AI Morning Briefing', view: 'list', head: `Good morning! ${dLbl(S.last)} ka poora haal`, rows, stay: 20000,
-      say: `सुप्रभात! कल ${fmt(y.n)} टैग्स लगे। महीने की ग्रोथ ${R.g == null ? '' : (R.g >= 0 ? 'प्लस ' : 'माइनस ') + Math.abs(R.g) + ' प्रतिशत'}। ${P.urgent.length} एजेंट्स को अर्जेंट डिस्पैच चाहिए और ${crit.length} क्रिटिकल अलर्ट हैं।` };
+      say: `बॉस, ${S.last === istToday() ? 'आज अब तक' : 'पिछले दिन'} ${fmt(y.n)} टैग लगे हैं।${R.g == null ? '' : ` इस महीने हम पिछले महीने से करीब ${fmt(Math.abs(R.g))} प्रतिशत ${R.g >= 0 ? 'आगे' : 'पीछे'} हैं।`} ${P.urgent.length ? `${fmt(P.urgent.length)} एजेंट को आज ही टैग भेजने हैं।` : 'आज किसी को तुरंत टैग भेजने की ज़रूरत नहीं है।'}` };
   }
 
   // ================================================================ CONTROL TOWER
@@ -588,7 +588,7 @@
       mood: x.severity === 'high' ? 'alert' : 'curious', icon: '🕵️', title: `Data galti · ${x.severity === 'high' ? 'Critical' : x.severity === 'medium' ? 'Warning' : 'Info'}`, view: 'html',
       head: `${x.title} — ${fmt(x.count)} rows (${x.source || x.category})`,
       html: `<div class="ops-sub">${esc((x.samples || []).slice(0, 4).join(' · '))}${x.sampleTotal > 4 ? ' …' : ''}</div>${x.action ? `<div class="ops-sub">👉 ${esc(x.action)}</div>` : ''}<div class="ops-acts"><a class="ops-btn" href="#/dataQuality">🔎 View the affected rows</a><button type="button" class="ops-btn" data-mc="ops:up:dq">👍</button><button type="button" class="ops-btn" data-mc="ops:down:dq">👎</button></div>`,
-      say: `डेटा में गलती: ${x.title}, ${fmt(x.count)} रोज़।` };
+      say: `बॉस, डेटा में एक गड़बड़ मिली है, ${fmt(x.count)} लाइन में। बोर्ड पर देख लीजिए।` };
   }
 
   // ================================================================ RUN + robot se jodna

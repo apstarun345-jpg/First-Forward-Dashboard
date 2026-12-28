@@ -108,8 +108,8 @@
       try {
         const r = (await load()).find((x) => String(x.id) === p.id); if (!r || (r.status || 'pending') !== 'pending') return ans({ title: 'Already done', head: `${p.name}: this request is not pending any more.`, say: 'इस रिक्वेस्ट पर पहले ही काम हो चुका है।' });
         if (signOf(r) !== p.sig) { const c = confirmCard(r, p.act); return { ...c, title: 'The request has changed', say: `रिक्वेस्ट इस बीच बदल गई है। ${c.say}` }; }
-        await FF.auth.api(`/api/tag-requests/${encodeURIComponent(p.id)}`, 'PUT', { status: p.act }); const ok = p.act === 'approved', left = pendingOf(await load().catch(() => [])).filter((x) => String(x.id) !== p.id).length;
-        return ans({ mood: ok ? 'proud' : 'info', icon: ok ? '✅' : '❌', title: ok ? 'Approved' : 'Rejected', head: `${p.name} · ${fmt(p.r.total)} tags${left ? ` · ${fmt(left)} more pending` : ''}`, view: 'html', acts: [], html: left ? btns([btn('list', `🏷️ Next request (${fmt(left)})`)]) : '', say: `${nm(p.name)} की रिक्वेस्ट ${ok ? 'अप्रूव' : 'रिजेक्ट'} हो गई।${left ? ` अभी ${fmt(left)} और पेंडिंग हैं।` : ''}` });
+        FF._robotDid = { at: Date.now(), name: p.name }; await FF.auth.api(`/api/tag-requests/${encodeURIComponent(p.id)}`, 'PUT', { status: p.act }); const ok = p.act === 'approved', left = pendingOf(await load().catch(() => [])).filter((x) => String(x.id) !== p.id).length;
+        return ans({ mood: ok ? 'proud' : 'info', icon: ok ? '✅' : '❌', title: ok ? 'Approved' : 'Rejected', head: `${p.name} · ${fmt(p.r.total)} tags${left ? ` · ${fmt(left)} more pending` : ''}`, view: 'html', acts: [], html: left ? btns([btn('list', `🏷️ Next request (${fmt(left)})`)]) : '', say: `हो गया बॉस, ${nm(p.name)} की रिक्वेस्ट ${ok ? 'अप्रूव' : 'रिजेक्ट'} कर दी है।${left ? ` अभी ${fmt(left)} रिक्वेस्ट और बाकी ${left > 1 ? 'हैं' : 'है'}।` : ' अब कोई रिक्वेस्ट बाकी नहीं है।'}` });
       } catch { return ans({ mood: 'sad', icon: '⚠️', title: 'It did not work', head: 'Please check the request on the Tag request page.', say: 'ये नहीं हो पाया। टैग रिक्वेस्ट पेज पर एक बार देख लीजिए।' }); }
     }
 
@@ -143,7 +143,7 @@
     const stockSheet = (P) => () => ({ name: 'Dispatch priority', header: ['#', 'Priority', 'Name', 'Channel', 'Type', 'This month', 'Per day', 'Stock', 'Stock ends', 'Send'], rows: [...P.out, ...P.high, ...P.medium].map((s, i) => [i + 1, { out: 'No stock, working', high: 'High', medium: 'Medium' }[s.kind], s.name, s.ch || '', s.agents ? 'TL team' : 'Direct agent', s.cur, Math.round(s.rate * 10) / 10, s.stock, s.endEn || '-', s.send]) });
 
     // ---- the first briefing of the day and the evening summary
-    const sirName = () => (h.firstName() ? `${nm(h.firstName())} सर` : 'सर');
+    const sirName = () => 'बॉस';
     async function pendingN() { try { return pendingOf(await load()); } catch { return null; } }
     async function morning() {
       const S = h.series(), m = h.monthStats(), P = h.stockPlan(); if (!S || !m || !m.all.total || !P) return null; const t = day(), days = [...S.site.keys()].filter((d) => d < t).sort(), both = days.filter((d) => (S.site.get(d) || 0) - (S.gvSite.get(d) || 0) > 0), y = both.pop() || days.pop(); if (!y) return null;

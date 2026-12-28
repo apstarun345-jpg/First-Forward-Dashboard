@@ -72,7 +72,7 @@
         key: 'degrowth', mood: 'sad', icon: '📉', title: pick(['Needs attention', 'Drop alert', 'Keep an eye on these']),
         head: `${r.name} ${fmt(Math.abs(r.growth || 0))}% are below`, view: 'list',
         rows: a.rows.map((x) => ({ name: x.name, sub: `last ${fmt(x.last)} → now ${fmt(x.cur)}${x.tl ? ' · TL ' + x.tl : ''}`, val: pct(x.growth), tone: 'down' })),
-        say: `${nm(r.name)} की इशुअंस पिछले महीने से ${fmt(Math.abs(r.growth || 0))} प्रतिशत कम चल रही है। एक कॉल कर लो।`,
+        say: `${nm(r.name)} की इश्यूएंस पिछले महीने से ${fmt(Math.abs(r.growth || 0))} प्रतिशत कम चल रही है। एक कॉल कर लो।`,
         q: 'degrowth|all'
       };
     },
@@ -166,7 +166,7 @@
   BUILDERS.push(
     mk('top|all', { key: 'top', icon: '🏆', titles: ['Issuance leaders', 'Top 5 agents'], bars: true, w: (x) => x.cur,
       head: (r) => `${r.name} leads with ${fmt(r.cur)} tags`, sub: (x) => `${tlS(x)} · last ${fmt(x.last)}`, val: (x) => fmt(x.cur),
-      say: (r, a) => `इस महीने सबसे ज़्यादा इशुअंस ${nm(r.name)} की है, ${fmt(r.cur)} टैग्स। दूसरे नंबर पर ${nm((a.rows[1] || {}).name)}।` }),
+      say: (r, a) => `इस महीने सबसे ज़्यादा इश्यूएंस ${nm(r.name)} की है, ${fmt(r.cur)} टैग्स। दूसरे नंबर पर ${nm((a.rows[1] || {}).name)}।` }),
     mk('vc4|all', { key: 'vc4', icon: '🚗', titles: ['VC4 leaders', 'Car tag champions'], bars: true, w: (x) => x.vc4,
       head: (r) => `${r.name} — ${fmt(r.vc4)} VC4`, sub: tlS, val: (x) => fmt(x.vc4),
       say: (r) => `वी सी 4 में सबसे आगे ${nm(r.name)}, ${fmt(r.vc4)} टैग्स।` }),
@@ -325,7 +325,7 @@
       const [d0, v0] = top[0];
       return { key: 'bestday', mood: 'happy', icon: '📅', title: 'Best days this month', head: `Most on ${dLabel(m.cur, d0)}: ${fmt(v0.total)} tags`, view: 'bars',
         rows: top.map(([d, v]) => ({ name: dLabel(m.cur, d), sub: `VC4 ${fmt(v.vc4)} · VC20 ${fmt(v.vc20)} · VC5+ ${fmt(v.vc5)}`, val: fmt(v.total), w: v.total, tone: 'up' })),
-        say: `इस महीने सबसे ज़्यादा इशुअंस ${d0} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} को हुई, पूरे ${fmt(v0.total)} टैग्स।${top[1] ? ` दूसरे नंबर पर ${top[1][0]} तारीख़, ${fmt(top[1][1].total)} टैग्स।` : ''}`, q: '' };
+        say: `इस महीने सबसे ज़्यादा इश्यूएंस ${d0} ${MON_HI[Number(m.cur.slice(5, 7)) - 1]} को हुई, पूरे ${fmt(v0.total)} टैग्स।${top[1] ? ` दूसरे नंबर पर ${top[1][0]} तारीख़, ${fmt(top[1][1].total)} टैग्स।` : ''}`, q: '' };
     },
     function lastDayIssue() {
       const m = monthStats(); if (!m || !m.all.lastDay) return null;
@@ -512,12 +512,12 @@
       const ag = [...m.all.agents.values()];
       const qs = [];
       const topBy = (k, list) => list.slice().sort((a, b) => b[k] - a[k]);
-      [['vc4', 'VC4', 'वी सी 4'], ['vc20', 'VC20', 'वी सी 20'], ['vc5', 'VC5+', 'वी सी 5 प्लस'], ['total', 'total issuance', 'कुल इशुअंस']].forEach(([k, l, h]) => {
+      [['vc4', 'VC4', 'वी सी 4'], ['vc20', 'VC20', 'वी सी 20'], ['vc5', 'VC5+', 'वी सी 5 प्लस'], ['total', 'total issuance', 'कुल इश्यूएंस']].forEach(([k, l, h]) => {
         const t = topBy(k, ag); if (!t[0] || !t[0][k]) return;
         qs.push({ q: `Who leads ${l} this month?`, qs: `इस महीने ${h} में सबसे आगे कौन है?`, a: t[0].name, val: fmt(t[0][k]), wrong: t.slice(1, 6).map((x) => x.name) });
       });
       ['ff', 'gv'].forEach((ch) => { const t = topBy('total', [...m[ch].agents.values()]); if (t[0] && t.length > 2) qs.push({ q: `${chName(ch)} ka champion kaun?`, qs: `${chSay(ch)} का चैंपियन कौन है?`, a: t[0].name, val: fmt(t[0].total), wrong: t.slice(1, 6).map((x) => x.name) }); });
-      if (m.all.days.size > 2) { const td = [...m.all.days.entries()].sort((a, b) => b[1].total - a[1].total); qs.push({ q: 'Which day had the most issuance this month?', qs: 'इस महीने किस दिन सबसे ज़्यादा इशुअंस हुई?', a: dLabel(m.cur, td[0][0]), val: fmt(td[0][1].total), wrong: td.slice(1, 6).map(([d]) => dLabel(m.cur, d)) }); }
+      if (m.all.days.size > 2) { const td = [...m.all.days.entries()].sort((a, b) => b[1].total - a[1].total); qs.push({ q: 'Which day had the most issuance this month?', qs: 'इस महीने किस दिन सबसे ज़्यादा इश्यूएंस हुई?', a: dLabel(m.cur, td[0][0]), val: fmt(td[0][1].total), wrong: td.slice(1, 6).map(([d]) => dLabel(m.cur, d)) }); }
       if (!qs.length) return null;
       const Q = qs[(Number(cfg.qz) || 0) % qs.length]; cfg.qz = (Number(cfg.qz) || 0) + 1; save();
       const wrong = Q.wrong.filter((w) => w !== Q.a).sort(() => Math.random() - 0.5).slice(0, 2);
@@ -1337,7 +1337,7 @@
     wale: 'वाले', wali: 'वाली', aage: 'आगे', peeche: 'पीछे', pichle: 'पिछले', agla: 'अगला', agle: 'अगले', kitne: 'कितने', kitna: 'कितना', hisaab: 'हिसाब',
     dhyaan: 'ध्यान', do: 'दो', lo: 'लो', dekho: 'देखो', chalo: 'चलो', bolo: 'बोलो', mera: 'मेरा', meri: 'मेरी', main: 'मैं', aap: 'आप', aapka: 'आपका',
     tags: 'टैग्स', tag: 'टैग', agents: 'एजेंट्स', agent: 'एजेंट', stock: 'स्टॉक', report: 'रिपोर्ट', update: 'अपडेट', today: 'आज', total: 'टोटल',
-    issuance: 'इशुअंस', growth: 'ग्रोथ', team: 'टीम', sheet: 'शीट', data: 'डेटा', online: 'ऑनलाइन', settings: 'सेटिंग्स', user: 'यूज़र', search: 'सर्च',
+    issuance: 'इश्यूएंस', growth: 'ग्रोथ', team: 'टीम', sheet: 'शीट', data: 'डेटा', online: 'ऑनलाइन', settings: 'सेटिंग्स', user: 'यूज़र', search: 'सर्च',
     request: 'रिक्वेस्ट', dispatch: 'डिस्पैच', all: 'ऑल', last: 'लास्ट', month: 'मंथ', replace: 'रिप्लेस', chassis: 'चेसिस'
   };
   const MON_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
@@ -1482,7 +1482,7 @@
   // insaan jaisa: lambe vaakya comma par tod ke chhote tukde (saans), har tukde ke beech halka viraam
   function chunks(t) {
     const out = [];
-    (t.match(/[^।.!?]+[।.!?]*/g) || []).map((x) => x.trim()).filter(Boolean).forEach((sent) => {
+    (t.match(/(?:[^।.!?]|\.(?=\d))+(?:[।!?]|\.(?!\d))*/g) || []).map((x) => x.trim()).filter(Boolean).forEach((sent) => {
       if (sent.length <= 140) { out.push(sent); return; }
       let cur = '';
       sent.split(/,\s+/).map((x, i, A) => (i < A.length - 1 ? `${x},` : x)).forEach((piece) => { if ((cur + ' ' + piece).length > 140 && cur) { out.push(cur.trim()); cur = piece; } else cur += ` ${piece}`; });
@@ -1946,7 +1946,7 @@
     for (const x of list) { const g = grpOf(x); const cur = by.get(g); if (!cur || timeOf(x) >= timeOf(cur)) by.set(g, x); }
     for (const x of list) {
       const it = build(x); it.grp = grpOf(x); it.at = timeOf(x);
-      if (by.get(it.grp) === x && Date.now() - it.at < 20 * 60e3) enqueue(it); // sirf abhi ki (20 min) — purani history me
+      if (by.get(it.grp) === x && Date.now() - it.at < 20 * 60e3 && !it.quiet) enqueue(it); // sirf abhi ki (20 min) — purani history me
       else histAdd(it, it.at);
     }
   }
@@ -2025,6 +2025,11 @@
     };
   }
   // ⚡ v3.125.352 — notifications (link open / search / tab…) har ~3s me; naya aate hi robot turant bole
+  // 🗣 v3.125.1054 — robotSay.js: every notification is told in a whole sentence, like a colleague would, never read out from its text
+  let sayM = null;
+  const human = () => { if (!sayM && FF.robotSay) sayM = FF.robotSay.create({ nm, me: () => (FF.auth && FF.auth.user && FF.auth.user.username) || '' }); return sayM; };
+  /** The robot has just told this itself (approved by voice): the same news is not told again. */
+  const saidIt = (names) => { const d = FF._robotDid; return !!d && Date.now() - d.at < 45e3 && (names || []).some((n) => String(n).trim().toUpperCase() === String(d.name).trim().toUpperCase()); };
   let notifBusy = false;
   async function pollNotifs() {
     if (notifBusy || !allowed() || !cfg.on || document.hidden || botOff()) return;
@@ -2038,20 +2043,21 @@
       const top = (r && r.items || []).reduce((m, x) => Math.max(m, Date.parse(x.createdAt) || 0), last);
       if (top) cfg.lastNotif = new Date(top).toISOString();
       latestOnly(fresh, (x) => `n|${x.type || ''}|${noEmo(x.title)}|${(x.meta && (x.meta.username || x.meta.publicSessionId)) || ''}`, (x) => Date.parse(x.createdAt) || 0, (x) => {
+        const H = human(), told = H ? H.note(x) : { say: '' }, spoken = (it) => ({ ...it, say: told.quiet || saidIt([...((x.meta && x.meta.names) || [])]) ? '' : told.say, quiet: !!told.quiet });
         const ic = emo(x.title) || '🔔';
         const link = x.meta && x.meta.link ? String(x.meta.link) : '';
         const arr = dataArrivalItem(x, link);   // 📥 v3.125.906 — new EIR / StockDataa / Tag Assignment data: one row per sheet + clear voice
-        if (arr) return arr;
+        if (arr) return spoken(arr);
         const ent = entityItem(x, link);   // 🎯 v3.125.942 — direct agent / TL update: class · type · commission + Open profile
-        if (ent) return ent;
+        if (ent) return spoken(ent);
         const card = alertCardItem(x, link);
-        if (card) return card;
-        return {
+        if (card) return spoken(card);
+        return spoken({
           id: `n:${x.id}`, key: `notif:${x.id}`, mood: /delete|fail|error|alert|drop|girawat|⚠|❌|🚨/i.test(x.title + x.type) ? 'alert' : x.type === 'search' ? 'curious' : 'excited',
           icon: ic, title: clip(noEmo(x.title), 46) || 'New alert', head: clip(x.body || x.title, 160), view: 'text', foot: `🔔 ${tm(x.createdAt)}`,
           say: clip(`${noEmo(x.title)}. ${x.body || ''}`, 220), q: link && link[0] === '#' ? link : '@notif', fast: true,
           acts: notifActs(x)
-        };
+        });
       });
       cfg.notifInit = 1;
     } catch { /* login nahi */ } finally { notifBusy = false; }
@@ -2086,12 +2092,12 @@
         .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
       const top = (r && r.entries || []).reduce((m, x) => Math.max(m, Date.parse(x.at) || 0), last);
       if (top) cfg.lastAudit = new Date(top).toISOString();
-      latestOnly(fresh, (x) => `a|${x.action}|${x.target || ''}`, (x) => Date.parse(x.at) || 0, (x) => {
-        const lbl = AUDIT_TXT[x.action] || `⚙️ ${String(x.action || 'change').replace(/_/g, ' ')}`;
+      const H = human(); latestOnly(H ? H.gather(fresh) : fresh, (x) => `a|${x.action}|${x.target || ''}`, (x) => Date.parse(x.at) || 0, (x) => {
+        const lbl = AUDIT_TXT[x.action] || `⚙️ ${String(x.action || 'change').replace(/_/g, ' ')}`, told = H ? H.audit(x) : { say: '', title: noEmo(lbl), head: x.note || '' };
         return {
           id: `a:${x.at}:${x.action}:${x.target}`, key: `audit:${x.at}:${x.action}`, mood: /delete|revoke|decline/.test(x.action) ? 'alert' : 'info',
-          icon: emo(lbl) || '⚙️', title: noEmo(lbl), head: clip(`${x.actor || 'koi'} ne ${x.target ? `"${x.target}" ` : ''}${noEmo(lbl).toLowerCase()}${x.note ? ` — ${x.note}` : ''}`, 160),
-          view: 'text', foot: `📜 Audit · ${tm(x.at)}`, say: clip(`${x.actor || 'Kisi'} ne ${noEmo(lbl)}. ${x.note || ''}`, 200), q: '#/settings?tab=audit', fast: true
+icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet: !told.say || saidIt(x.data && x.data.names),
+          view: 'text', foot: `📜 ${tm(x.at)}`, say: told.say, q: '#/settings?tab=audit', fast: true
         };
       });
       cfg.auditInit = 1;
@@ -2133,7 +2139,7 @@
       return i > 0 ? { name: t.slice(0, i), sub: why, val: t.slice(i + 3), tone: /-\d|neeche|0 par|khatam/.test(t) ? 'down' : 'up' } : { name: t, sub: why, val: '', tone: 'chip' };
     });
     const mood = /🚨|📉|😴|⛽|🚫|🪦|🧭|kam/.test(title) ? 'alert' : /🚀|🏅|💯|🎯|🥇|🎖|👑|🔙|🎈/.test(title) ? 'excited' : 'info';
-    const sayLines = [t2, ...other.slice(0, 2), ...bullets.slice(0, 3).map((l) => l.replace(/^(•|\d+\.)\s*/, ''))].join('. ');
+    const sayLines = (human() && human().feed(x.key, t2, isTodo ? lines.map((l) => ({ name: l })) : rows)) || '';
     if (isTodo) return { key: x.key, mood: 'info', icon: '📋', title: t2, head: 'Ek-ek karke tick karte jao ✔', view: 'todo', todo: lines.map((l) => l.replace(/^\d+\.\s*/, '')), say: sayLines, q: '', stay: 14000 };
     return { key: x.key, mood, icon, title: t2.slice(0, 60), head: other.join(' · ').slice(0, 170) || t2, view: rows.length ? 'list' : 'text', rows, say: sayLines, q: x.link && x.link[0] === '#' ? x.link : '' };
   }
@@ -2454,7 +2460,7 @@
     const tl = has(/ (tl|tls|team leaders?|टीएल|टी एल) /);
     const finish = (it) => it && { ...it, key: `ans:${Date.now()}`, qkey: it.key, fun: true, stay: Math.max(Number(it.stay) || 0, 14000) };
     const byKey = (...ks) => { let L = []; try { L = insights(); } catch { L = []; } for (const k of ks) { const f = L.find((x) => x.key === k); if (f) return finish(f); } return null; };
-    if (has(/ (thank|thanks|thank you|shukriya|dhanyawad|धन्यवाद|शुक्रिया|थैंक) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '😊', title: 'No problem!', head: 'Kabhi bhi poochho, main yahin hoon.', view: 'text', stay: 5000, say: `कोई बात नहीं ${firstName() || 'Tarun'} सर, कभी भी पूछिए।` };
+    if (has(/ (thank|thanks|thank you|shukriya|dhanyawad|धन्यवाद|शुक्रिया|थैंक) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '😊', title: 'No problem!', head: 'Kabhi bhi poochho, main yahin hoon.', view: 'text', stay: 5000, say: `कोई बात नहीं बॉस, कभी भी पूछिए।` };
     if (has(/ (kaun ho|kaun hai tu|who are you|tum kaun|aap kaun|तुम कौन|आप कौन) /)) return { key: `ans:${Date.now()}`, fun: true, mood: 'happy', cls: 'greet', icon: '🤖', title: 'Main Robot hoon', head: 'The ApnaPayment dashboard robot — I can tell you any data on the site.', view: 'text', stay: 7000, say: `मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ, आपकी साइट का रोबोट। यहाँ का हर डेटा पूछिए।` };
     const txt = (title, head, say, extra) => ({ key: `ans:${Date.now()}`, fun: true, mood: 'happy', icon: '🤖', title, head, view: 'text', stay: 9000, say, ...(extra || {}) });
     // 🎛 robot ko control: awaaz / band / chup
@@ -3053,6 +3059,7 @@
   function nextItem(force) {
     if (!force && !updatesOn()) { prio.length = 0; return null; }   // updates OFF → robot kuch announce nahi karta (sirf masti / jokes)
     { const i = prio.findIndex((x) => /^brief:/.test(x.key || '')), due = cfg.brief !== false && cfg.briefDay !== today() && new Date().getHours() >= 6; if (i > 0) prio.unshift(prio.splice(i, 1)[0]); if (force !== true && i < 0 && due && Date.now() - bornAt < 45e3) return null; }   // the first words of the day are the briefing
+    { const i = prio.findIndex((x) => x.fast); if (i > 0 && !/^brief:/.test(prio[0].key || '')) prio.unshift(prio.splice(i, 1)[0]); }   // what just happened comes before greetings and tips
     while (prio.length) { const p = prio.shift(); if (!toldOnce(p)) return p; }
     { const P = plus(); if (P && !force) { if (P.briefDue() && Date.now() - bornAt < 60e3) return null; if (cfg.calm !== false) return P.next(insights(), impOf); } }   // v3.125.1052: only news, the most important first
     const said = histLoad(), list = insights().filter((x) => force || !topicSaid(x, said)), n = list.length; if (!n) return null;
@@ -3365,7 +3372,7 @@
   window.addEventListener('hashchange', () => { clearTimeout(tipTimer); tipTimer = setTimeout(pageTip, 2000); });
   setTimeout(pageTip, 9000);
 
-  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || `नमस्ते! मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!`, { force: true }), _sp: toSpeech, _lines: (t) => chunks(toSpeech(t)), _plus: plus, _talk: T, meeting, _askNow: (q, v) => askRobot(q, false, v), _busy: () => (current ? current.key : ''), _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
+  FF.mascot = { speaksNotifs: () => { try { return !!(allowed() && cfg.on && updatesOn()); } catch { return false; } }, addBuilder: (fn) => { if (typeof fn === 'function') BUILDERS.push(fn); }, addPageTips: (m) => Object.assign(extraTips, m || {}), addContext: (fn) => { if (typeof fn === 'function') ctxFns.push(fn); }, push: (it) => it && enqueue({ ...it, id: it.id || `${it.key}:${Date.now()}` }), mountHome, voiceList: () => voiceList().map(({ v, ...x }) => x), naturalVoice: async () => { try { await NV.ask({ wake: true }, 25000); } catch { NV.state = 'busy'; } if (/^ready/.test(NV.state)) NV.quietUntil = 0; return { on: NV.want(), state: NV.state }; }, voicePlan: () => { const p = voicePlan(); return { name: p.name, nat: p.nat, pitch: p.pitch, rate: p.rate, preset: p.preset }; }, preview: (t) => say(t || `नमस्ते! मैं ${cfg.name ? nm(cfg.name) : 'जेम्स'} हूँ। आज फ़र्स्ट फ़ॉरवर्ड ने 688 टैग्स किए, और जी वी पार्टनर ने 751। शाबाश टीम!`, { force: true }), _sp: toSpeech, _lines: (t) => chunks(toSpeech(t)), talks: () => { try { return !!(allowed() && cfg.on && cfg.sound && updatesOn() && cfg.snoozeDay !== today()); } catch { return false; } }, _plus: plus, _talk: T, meeting, _askNow: (q, v) => askRobot(q, false, v), _busy: () => (current ? current.key : ''), _show: (it) => show(it), _ask: (q) => answerItem(q), get _st() { return { busy, mode, cur: current && current.key }; }, now, toggle, setCfg, popOut, popIn, pipOk, get popped() { return !!pipWin; }, getCfg, allowed, clearHistory, history: histLoad, openHistory: () => { build(); histSoon(); }, get on() { return cfg.on; }, get sound() { return cfg.sound; }, setSound(v) { cfg.sound = !!v; save(); }, insights, pollFeeds };
 
   const start = () => {
     // sirf admin ko — login/auth ready hone tak check karte raho
@@ -3377,10 +3384,10 @@
       const u = FF.auth && FF.auth.user ? String(FF.auth.user.name || FF.auth.user.username || '').split(/\s+/)[0] : '';
       if (cfg.greetDay !== today() && !(cfg.brief !== false && updatesOn() && cfg.briefDay !== today()) && !(festival() && cfg.festDay !== istToday())) { // festival greeting comes instead of Namaste, not both
         cfg.greetDay = today(); save();
-        setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main Robot hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: `नमस्ते ${nm(u)}! मैं जेम्स हूँ। आज साइट की हर ख़बर मैं दूँगा।` }); }, 2500);
+        setTimeout(() => { if (!busy && !blocked()) show({ key: 'greet', fun: true, cls: 'greet', mood: 'happy', icon: '👋', title: `Namaste ${u}!`.trim(), head: 'Main Robot hoon — aaj site ki har khabar main board par dunga 😎', view: 'text', stay: 5500, say: 'नमस्ते बॉस! कैसे हैं आप? आज साइट पर जो भी होगा, मैं आपको बताता रहूँगा।' }); }, 2500);
       }
       const fg = festGreet(); if (fg) setTimeout(() => { if (!busy && !blocked()) show(fg); }, 2500); // first thing on the first visit of the day
-      if (FF.lazy && FF.lazy.inject) ['robotPlus', 'robotTalk'].forEach((m) => FF.lazy.inject(m).catch(() => {})); setTimeout(() => { wear(); if (cfg.wake === true && T()) T().listen(); }, 6000);
+      if (FF.lazy && FF.lazy.inject) ['robotSay', 'robotPlus', 'robotTalk'].forEach((m) => FF.lazy.inject(m).catch(() => {})); setTimeout(() => { wear(); if (cfg.wake === true && T()) T().listen(); }, 6000);
       schedule(9e3);
       // 🧠 v3.125.221 — Robot AI Operations Manager (alerts + TL + root cause + dispatch + prediction + briefing)
       setTimeout(async () => { try { if (!FF.smartQ && FF.lazy) await FF.lazy.inject('smartQ'); if (!FF.ops && FF.lazy) await FF.lazy.inject('opsBrain'); } catch { /* optional */ } }, 6e3);
@@ -3407,6 +3414,7 @@
       try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener('message', (e) => { const d = e && e.data; if (d && (d.type === 'ff-push' || d.type === 'ff-speak-push') && !/^robot/.test(String(d.pushType || ''))) instant(); }); } catch { /* ignore */ }
       document.addEventListener('visibilitychange', () => { if (!document.hidden) instant(); });
       document.addEventListener('ff:notify', instant);
+      try { const A = FF.auth, was = A.api; if (!A.__robotHears) { A.__robotHears = true; A.api = function (path, method) { const out = was.apply(this, arguments); if (method && method !== 'GET' && /^\/api\/tag-requests/.test(String(path)) && out && out.then) out.then(() => setTimeout(instant, 1200), () => {}); return out; }; } } catch { /* the next look tells it */ }   // v3.125.1054: his own click on a request is answered at once
       armAutoPip();
       applyFestival(); setInterval(applyFestival, 30 * 60e3);
       setTimeout(refreshSrv, 8e3); setInterval(refreshSrv, 10 * 60e3);

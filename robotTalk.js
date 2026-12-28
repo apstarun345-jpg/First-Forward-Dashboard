@@ -86,7 +86,7 @@
     async function send() {
       const o = order; order = null; const c = form() && form().check(); if (!o || Date.now() - o.at > 3 * 60e3 || !c || c.wait) return ans({ title: 'Nothing was sent', head: 'The form is still filled in. Please send it yourself or ask again.', say: 'कुछ नहीं भेजा। फ़ॉर्म भरा हुआ है, आप खुद भेज सकते हैं।' });
       if (!c.ready) return ans({ title: 'Something is missing', head: 'Please check the red boxes in the form.', mood: 'curious', say: 'फ़ॉर्म में कुछ बाकी है। लाल खाने देख लीजिए।' }); if (sigOf(c) !== o.sig) return confirm(c, true);
-      const ok = await form().send(); return ok ? ans({ mood: 'proud', icon: '✅', title: 'Request sent', head: `${c.agents.map((a) => a.name).join(', ')} · ${fmt(c.total)} tags. It is pending now.`, say: 'रिक्वेस्ट चली गई है। अब ये पेंडिंग लिस्ट में है।' }) : ans({ mood: 'sad', icon: '⚠️', title: 'It was not sent', head: 'Please look at the form.', say: 'रिक्वेस्ट नहीं गई। फ़ॉर्म एक बार देख लीजिए।' });
+      FF._robotDid = { at: Date.now(), name: c.agents[0].name }; const ok = await form().send(); return ok ? ans({ mood: 'proud', icon: '✅', title: 'Request sent', head: `${c.agents.map((a) => a.name).join(', ')} · ${fmt(c.total)} tags. It is pending now.`, say: `हो गया बॉस, ${nm(c.agents[0].name)} की रिक्वेस्ट भेज दी है। अब बस अप्रूव करनी है।` }) : ans({ mood: 'sad', icon: '⚠️', title: 'It was not sent', head: 'Please look at the form.', say: 'रिक्वेस्ट नहीं गई। फ़ॉर्म एक बार देख लीजिए।' });
     }
 
     // ---- open questions

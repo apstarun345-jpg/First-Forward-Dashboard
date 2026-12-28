@@ -226,7 +226,7 @@ window.FF = window.FF || {};
     // Global search is a core shell affordance — load it in the first idle wave.
     ['masterSearch', 'palette', 'notifications', 'liveView'],
     ['kpiDetail', 'stockAge'],
-    ['officeBell', 'pushVoice'],
+    ['robotSay', 'officeBell', 'pushVoice'],
     ['liveAssist', 'morningCard', 'mascot']
   ];
   let shellPromise = null;

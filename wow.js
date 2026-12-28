@@ -52,7 +52,7 @@ window.FF = window.FF || {};
       const m = /MTD ([\d,]+)/.exec(D.title), t = /([\d,]+) tags today/.exec(D.title);
       const name = String(FF.auth.user.name || FF.auth.user.username || '').split(' ')[0];
       localStorage.setItem(k, today);
-      push({ key: `wow:greet:${today}`, grp: 'wow-greet', mood: 'happy', icon: '☀️', title: `Good morning${name ? ' ' + name : ''}!`, head: m ? `This month so far ${m[1]} tags` : 'Aaj ka din shandar banate hain', big: t ? t[1] : '☀️', rows: [{ name: 'Aaj ke tags', val: t ? t[1] : '—', sub: 'abhi tak', tone: 'up' }, { name: 'This month (MTD)', val: m ? m[1] : '—', sub: '', tone: 'up' }], say: `सुप्रभात ${name}! ${m ? 'इस महीने अब तक ' + m[1] + ' टैग्स हो चुके हैं।' : 'आज का दिन शानदार बनाते हैं।'}` });
+      push({ key: `wow:greet:${today}`, grp: 'wow-greet', mood: 'happy', icon: '☀️', title: `Good morning${name ? ' ' + name : ''}!`, head: m ? `This month so far ${m[1]} tags` : 'Aaj ka din shandar banate hain', big: t ? t[1] : '☀️', rows: [{ name: 'Aaj ke tags', val: t ? t[1] : '—', sub: 'abhi tak', tone: 'up' }, { name: 'This month (MTD)', val: m ? m[1] : '—', sub: '', tone: 'up' }], say: `नमस्ते बॉस! ${m ? 'इस महीने अब तक ' + m[1] + ' टैग्स हो चुके हैं।' : 'आज का दिन शानदार बनाते हैं।'}` });
     } catch { /* optional */ }
   }
 
