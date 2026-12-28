@@ -151,6 +151,7 @@ window.FF = window.FF || {};
     let queue = [];
     try { queue = (await readQueue()).filter(mine); } catch { return 0; }
     if (!queue.length) return 0;
+    if (FF.robotSay && FF.robotSay.talks()) { for (const job of queue) await dropJob(job.id); return 0; }   // the robot tells it in its own voice
     st.speaking = true;
     let spoken = 0;
     try {

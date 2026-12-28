@@ -15,13 +15,14 @@ import { gvizLimitFor, gvizPriorityMayBypass, gvizIsHeavy, gvizHeavyLimitFor, gv
 import { createPattern, patternOf, teamOf, PATTERN_V } from './work-pattern.js';
 import { createTelegramChat, HOOK_PATH } from './telegram-chat.js';
 import { robotAsk, ASK_PATH } from './robot-ask.js';
+import './robotSay.js';
 import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
 import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
 import { picture as botPicture, textTable as botTextTable } from './bot-picture.js';
-import { createRobotVoice, createVoiceFar, createLines, macLinkOf, VOICE_PATH } from './robot-voice.js';
+import { createRobotVoice, createVoiceFar, createLines, macLinkOf, VOICE_PATH, ONAIR_PATH, macOnAir } from './robot-voice.js';
 import { eirSigSame, eirRowsFromMeta } from './daily-sig.js';
 import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.js';
 import { recordStart } from './boot-runs.js';
@@ -988,6 +989,7 @@ function recordNotification({ type = 'info', title, body, target = 'admin', meta
         action: String(action).slice(0, 40),
         target: String(detail.target || '').slice(0, 80),
         note: String(detail.note || '').slice(0, 200),
+        ...(user && user.name ? { who: String(user.name).slice(0, 60) } : {}), ...(detail.data ? { data: detail.data } : {}),   // for the robot's spoken sentence
         ip: String(detail.ip || '').slice(0, 60)
       });
       if (db.notify.audit.length > 200) db.notify.audit = db.notify.audit.slice(-200);
@@ -4535,6 +4537,7 @@ function speechSafe(value, max) {
 /** Push ke saath jaane wali chhoti voice line (app band hone par bhi isi ko bola jayega). */
 function pushVoiceLine(item) {
   if (!item) return '';
+  { const human = globalThis.FF && globalThis.FF.robotSay ? globalThis.FF.robotSay.line(item) : ''; if (human || (globalThis.FF && globalThis.FF.robotSay)) return human.slice(0, 240); }   // the same whole sentences as the robot's
   const meta = item.meta || {};
   let text = '';
   if (item.type === 'report') {
@@ -7846,6 +7849,18 @@ async function odSnapLoad() {
 // 💾 v3.125.488 — GVIZ CACHE SHEET SNAPSHOT: Render free plan ki disk har deploy / so-jaane par mit jaati hai → cache khaali →
 // pehle 2-3 min har query Google par 45s+. Ab sabse garam queries ka gzip cache har 30 min Google Sheet (CACHE_GVIZ) me save
 // aur restored at boot — restart ke baad bhi data turant (stale), naya peeche se (stale-while-revalidate).
+/** ⏱ v3.125.1057 — page times by day; every site writes only its own days, kept seven days, saved at most every ten minutes. */
+const speedNow = { day: '', v: {}, dirty: false, at: 0 };
+function speedNote(page, dev, ms, why) {
+  if (!/^[\w()]{1,40}$/.test(page)) return; const day = istTodayKey(); if (speedNow.day !== day) { speedSave(true); speedNow.day = day; const old = (workspaceStore().speedLog || {})[`${day}~${SITE_COPY ? 'mac' : 'live'}`]; speedNow.v = old && old.v ? JSON.parse(JSON.stringify(old.v)) : {}; }
+  const k = `${page}|${dev}`; if (!speedNow.v[k] && Object.keys(speedNow.v).length > 120) return; const a = (speedNow.v[k] ||= [0, 0, 0, 0, 0, 0, 0]); a[0]++; a[1] += Math.round(ms); a[2] = Math.max(a[2], Math.round(ms)); if (ms > 2500) { a[3]++; a[{ api: 4, file: 5 }[why] || 6]++; }
+  speedNow.dirty = true; speedSave(false);
+}
+function speedSave(now) {
+  if (!speedNow.dirty || !speedNow.day || (!now && Date.now() - speedNow.at < 10 * 60e3)) return; const w = workspaceStore(); if (!w.speedLog || typeof w.speedLog !== 'object' || Array.isArray(w.speedLog)) w.speedLog = {};
+  w.speedLog[`${speedNow.day}~${SITE_COPY ? 'mac' : 'live'}`] = { v: JSON.parse(JSON.stringify(speedNow.v)) }; const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10); for (const k of Object.keys(w.speedLog)) if (k.slice(0, 10) < from) delete w.speedLog[k];
+  speedNow.dirty = false; speedNow.at = Date.now(); globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
+}
 const clientHealth = { since: Date.now(), errors: [], pages: new Map() };
 const GVIZ_SNAP_TAB = 'CACHE_GVIZ', GVIZ_SNAP_MAX = 6.5 * 1048576, GVIZ_SNAP_AGE = 7 * 24 * 3600e3;   // v3.125.666 — 26h → 7 days: an older answer is shown instantly and refreshed behind (never a cold empty screen after a deploy)
    // 🌙 v3.125.537 — 12h → 26h: raat ka snapshot subah/din bhar restore ho
@@ -9615,12 +9630,18 @@ function entityScope(name, id) {
 }
 const scopeHidden = (name, id) => entityScope(name, id) === 'tlAgent';
 /** Tag request notification: sirf TL ke agents ki ho to chup; mixed ho to unke naam body se hata do. */
+/** What was done with these tag requests, for the robot: whose, how many tags, and how many still wait. */
+function tagDidData(rows, did) {
+  const L = (rows || []).filter(Boolean), names = [...new Set(L.map((r) => String((r.agent && r.agent.name) || (r.rows && r.rows[0] && r.rows[0].agentName) || '').trim()).filter(Boolean))].slice(0, 6).map((n) => n.slice(0, 60));
+  return { did, names, many: L.length, total: L.reduce((s, r) => s + (Number(r.total) || 0), 0), left: (workspaceStore().tagRequests || []).filter((r) => r && (r.status || 'pending') === 'pending').length };
+}
 function notifyTagReq(names, payload) {
   try {
     const list = [...new Set((names || []).map((n) => String(n || '').trim()).filter(Boolean))];
     const hidden = list.filter((n) => scopeHidden(n));
     if (list.length && hidden.length === list.length) return null;
     if (hidden.length) { let b = String(payload.body || ''); hidden.forEach((h) => { b = b.split(h).join('—'); }); payload = { ...payload, body: b }; }
+    payload = { ...payload, meta: { ...(payload.meta || {}), names: list.filter((n) => !hidden.includes(n)).slice(0, 12) } };
   } catch { /* filter fail → notification jaisi hai waisi */ }
   return recordNotification(payload);
 }
@@ -12415,6 +12436,7 @@ async function handleApi(req, res, url) {
     if (clientHealth.errors.length > 150) clientHealth.errors.length = 150;
     (Array.isArray(body.pages) ? body.pages : []).slice(0, 60).forEach((t) => {
       const pg = String(t.p || '').slice(0, 40), ms = Number(t.ms); if (!pg || !(ms >= 0)) return;
+      if (t.m) { if (user.role === 'admin') speedNote(pg, body.phone ? 'phone' : 'computer', Math.min(ms, 6e5), t.w); return; }
       const k = `${pg}|${body.app ? 'app' : 'web'}`;
       const o = clientHealth.pages.get(k) || { page: pg, app: !!body.app, n: 0, sum: 0, max: 0, slow: 0, last: 0, at: 0, recent: [] };
       o.n++; o.sum += ms; o.max = Math.max(o.max, ms); if (ms > 4000) o.slow++; o.last = ms; o.at = now;
@@ -12823,6 +12845,34 @@ async function handleApi(req, res, url) {
   if (p === '/api/robot/feed' && method === 'GET') { // site ke robot ko bhi server wale 100+ updates
     requireAdmin(user);
     return sendJson(res, 200, { at: robotBrain.at || 0, items: robotBrain.lastItems || [] });
+  }
+  if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
+    requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
+  }
+  if (p === '/api/robot/memo') { // 📌 whom he spoke to and about what (robotMind.js); goes to both sites like the notes
+    requireAdmin(user); const w = workspaceStore(); if (!w.robotMemo || typeof w.robotMemo !== 'object' || Array.isArray(w.robotMemo)) w.robotMemo = {}; const M = w.robotMemo;
+    if (method === 'GET') return sendJson(res, 200, { items: Object.values(M).filter((m) => m && m.user === user.username).sort((a, b) => b.at - a.at).slice(0, 150) }, { 'Cache-Control': 'private, no-store' });
+    if (method === 'POST') {
+      const b = await readBody(req), id = String(b.id || ''), name = shortText(b.name, 80), N = (v) => Math.max(0, Math.min(1e7, Math.round(Number(v) || 0))); if (!/^mm[a-z0-9]{8,24}$/.test(id) || !name || (M[id] && M[id].user !== user.username)) return sendJson(res, 400, { error: 'invalid' });
+      const x = b.base && typeof b.base === 'object' ? b.base : null, t = b.told && typeof b.told === 'object' ? b.told : null, at = Number(b.at);
+      M[id] = { id, user: user.username, name, ch: b.ch === 'gv' ? 'gv' : 'ff', kind: b.kind === 'tl' ? 'tl' : 'agent', topic: ['kyc', 'stock', 'work'].includes(b.topic) ? b.topic : '', how: ['call', 'wa'].includes(b.how) ? b.how : 'told', said: shortText(b.said, 160), at: at > 1.7e12 && at <= Date.now() + 60e3 ? at : Date.now(), base: x ? { ym: shortText(x.ym, 7), n: N(x.n), full: N(x.full), cur: N(x.cur), stock: N(x.stock) } : null, told: t ? { at: N(1) && Number(t.at) || Date.now(), n: Math.min(9, N(t.n)) } : null, status: b.status === 'done' ? 'done' : 'open' };
+      const old = Object.values(M).sort((p1, p2) => p2.at - p1.at); for (const m of old) if (m.status === 'done' && Date.now() - m.at > 60 * 864e5) delete M[m.id]; for (const m of old.slice(400)) delete M[m.id];
+      globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {}); return sendJson(res, 200, { ok: true });
+    }
+  }
+  if (p === '/api/calls' || p === '/api/calls/mark') { // 📞 today's calls (callList.js): 'day' = the list, 'day~channel~NAME' = what came of one call; on both sites
+    requireAdmin(user); const w = workspaceStore(); if (!w.callDay || typeof w.callDay !== 'object' || Array.isArray(w.callDay)) w.callDay = {}; const C = w.callDay, day = istTodayKey(), N = (v) => Math.max(0, Math.min(1e7, Math.round(Number(v) || 0)));
+    const answer = () => sendJson(res, 200, { day, list: C[day] ? C[day].list : null, kyc: !C[day] || C[day].kyc !== false, marks: Object.fromEntries(Object.entries(C).filter(([k, m]) => k.startsWith(`${day}~`) && m && m.s).map(([k, m]) => [k.slice(11), m])) }, { 'Cache-Control': 'private, no-store' });
+    if (method === 'GET' && p === '/api/calls') return answer(); if (method !== 'POST') throw new HttpError(405, 'Not allowed'); const b = await readBody(req); if (String(b.day) !== day) return sendJson(res, 409, { error: 'A new day has started. Please open the page again.' });
+    if (p === '/api/calls') {
+      if (C[day] && !b.fresh) return answer(); if (!Array.isArray(b.list)) throw new HttpError(400, 'invalid');
+      const S = (v, n) => shortText(v, n); C[day] = { at: Date.now(), kyc: b.kyc !== false, list: b.list.slice(0, 10).filter((x) => x && x.name).map((x) => ({ name: S(x.name, 80), id: S(x.id, 40), ch: x.ch === 'gv' ? 'gv' : 'ff', kind: x.kind === 'tl' ? 'tl' : 'agent', team: N(x.team), why: (Array.isArray(x.why) ? x.why : []).slice(0, 2).map((t) => S(t, 140)), ask: S(x.ask, 160), t: ['kyc', 'stock'].includes(x.t) ? x.t : 'work', k: S(x.k, 10), send: N(x.send), again: S(x.again, 120), base: { ym: S(x.base && x.base.ym, 7), n: N(x.base && x.base.n), full: N(x.base && x.base.full), cur: N(x.base && x.base.cur), stock: N(x.base && x.base.stock) } })) };
+      const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10); for (const k of Object.keys(C)) if (k.slice(0, 10) < from) delete C[k];
+    } else { const k = String(b.k || ''), x = C[day] && C[day].list.find((z) => `${z.ch}~${z.name.replace(/\s+/g, ' ').trim().toUpperCase()}` === k); if (!x) throw new HttpError(404, 'Not on the list of today'); C[`${day}~${k}`] = { k, s: ['done', 'noans', 'skip'].includes(b.s) ? b.s : '', note: shortText(b.note, 160), memo: /^mm[a-z0-9]{8,24}$/.test(b.memo || '') ? b.memo : '', by: user.username, at: Date.now() }; }
+    globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {}); return answer();
+  }
+  if (p === '/api/speed' && method === 'GET') { // ⏱ page times of the last seven days, both sites (speedMeter.js)
+    requireAdmin(user); speedSave(true); return sendJson(res, 200, { days: Object.entries(workspaceStore().speedLog || {}).map(([k, x]) => ({ day: k.slice(0, 10), site: k.slice(11), v: x.v })) }, { 'Cache-Control': 'private, no-store' });
   }
   if (p === '/api/robot/ask' && method === 'POST') { // 🧠 an open question; { ok: false } → the page answers with its own rules
     requireAdmin(user);
@@ -16987,7 +17037,7 @@ async function handleApi(req, res, url) {
         recordNotification({ type: 'request', title: `🏷️ Tag request · ${status}`, body: `${n} of your tag request${n > 1 ? 's were' : ' was'} marked ${status}.`, target: `user:${who}`, meta: { link: '#/tagRequest?view=requests' } });
       }
     } catch { /* optional */ }
-    logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), ip: clientIp(req) });
+    logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), data: tagDidData(updated, status), ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, status, requests: updated, missing, durable });
   }
   const tagReqPath = p.match(/^\/api\/tag-requests\/([^/]+)$/);
@@ -17108,7 +17158,7 @@ async function handleApi(req, res, url) {
       } catch { /* optional */ }
     }
     if (body.status !== undefined && row.status !== prevStatus) notifyEmployeeTagPush(row);
-    logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, ip: clientIp(req) });
+    logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, data: tagDidData([row], body.status !== undefined && body.status !== prevStatus ? row.status : ''), ip: clientIp(req) });
     return sendJson(res, 200, { ok: true, request: row, durable });
   }
   if (tagReqPath && method === 'DELETE') {
@@ -17117,11 +17167,11 @@ async function handleApi(req, res, url) {
     const i = (w.tagRequests || []).findIndex((r) => r.id === tagReqPath[1]);
     if (i < 0) throw new HttpError(404, 'Tag request not found.');
     if (user.role !== 'admin' && w.tagRequests[i].by !== user.username) throw new HttpError(403, 'You can delete only your own request.');
-    w.tagRequests.splice(i, 1);
+    const gone = w.tagRequests.splice(i, 1);
     tagReqMarkDeleted(tagReqPath[1]);
     tagReqBaselineSync(); // explicit delete — 🛡️ guard ise wapas na laaye
     await persist('notify');
-    logAudit(user, 'tag_request_deleted', { target: tagReqPath[1], ip: clientIp(req) });
+    logAudit(user, 'tag_request_deleted', { target: tagReqPath[1], data: tagDidData(gone, 'deleted'), ip: clientIp(req) });
     return sendJson(res, 200, { ok: true });
   }
 
@@ -18093,6 +18143,11 @@ async function handleApi(req, res, url) {
     if (SITE_COPY) throw new HttpError(404, 'Not found');
     if (!publicRateOk(`rask:${clientIp(req)}`, 120, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
     return sendJson(res, 200, await robotAsk(botGemini, await readSignedCopy(req), dateKeyNow()), { 'Cache-Control': 'no-store' });
+  }
+  if (p === ONAIR_PATH && method === 'POST') {   // only yes or no: is the Mac's microphone in use (the robot stays quiet in a call)
+    if (!SITE_COPY) throw new HttpError(404, 'Not found');
+    if (!publicRateOk(`onair:${clientIp(req)}`, 1500, 60 * 60e3)) throw new HttpError(429, 'Too many requests.');
+    await readSignedCopy(req); return sendJson(res, 200, { on: await macOnAir() }, { 'Cache-Control': 'no-store' });
   }
   if (p === VOICE_PATH && method === 'POST') {
     if (!robotVoice) throw new HttpError(404, 'Not found');

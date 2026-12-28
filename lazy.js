@@ -63,6 +63,7 @@ window.FF = window.FF || {};
     masterSearch: [...PROFILE_DEPS, 'searchReport', 'masterSearch'],
     tagTracker: ['npci-banks', 'tagTracker'],
     newIds: ['newIds'],
+    calls: ['callList'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],
@@ -226,7 +227,7 @@ window.FF = window.FF || {};
     // Global search is a core shell affordance — load it in the first idle wave.
     ['masterSearch', 'palette', 'notifications', 'liveView'],
     ['kpiDetail', 'stockAge'],
-    ['officeBell', 'pushVoice'],
+    ['robotSay', 'officeBell', 'pushVoice'],
     ['liveAssist', 'morningCard', 'mascot']
   ];
   let shellPromise = null;
