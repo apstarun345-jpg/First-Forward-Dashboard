@@ -56,8 +56,8 @@ test('24 Dec: whole-tab Google reads go one at a time (Render)', async () => {
   assert.equal(GVIZ_FULL_TAB_LIMIT, 1);
   const a = s.indexOf('const gvizFull = {'), relAt = s.indexOf('function gvizFullRelease()', a), end = s.indexOf('\n', relAt);
   const g = s.slice(a, end);
-  const make = new Function('GVIZ_FULL_TAB_LIMIT', 'gvizIsFullTab', `${g}\nreturn { gvizFull, gvizFullAcquire, gvizFullRelease };`);
-  const { gvizFull, gvizFullAcquire, gvizFullRelease } = make(1, gvizIsFullTab);
+  const make = new Function('GVIZ_FULL_TAB_LIMIT', 'gvizIsFullTab', 'ffCopyBuildingNow', `${g}\nreturn { gvizFull, gvizFullAcquire, gvizFullRelease };`);
+  const { gvizFull, gvizFullAcquire, gvizFullRelease } = make(1, gvizIsFullTab, false);
   const order = [];
   await gvizFullAcquire(); order.push('a');
   const b = gvizFullAcquire().then(() => order.push('b'));
