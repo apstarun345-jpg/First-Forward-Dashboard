@@ -59,3 +59,21 @@ test('TIH sheet: an empty month is not written over the sheet (except on the 1st
     assert.deepEqual(calls, []);
   }
 });
+
+test('whole-tab read waits while a server copy is being built (Render only)', async () => {
+  const a = src.indexOf('const GVIZ_FULL_WAIT_COPY_MS');
+  const b = src.indexOf('async function gvizFullAcquire');
+  const env = { ffCopyBuildingNow: true };
+  const fn = new Function('env', src.slice(a, b).replace(/ffCopyBuildingNow/g, 'env.ffCopyBuildingNow') + '; return gvizFullWaitForCopy;');
+  const wait = fn(env);
+  let done = false;
+  const p = wait().then(() => { done = true; });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(done, false);
+  env.ffCopyBuildingNow = false;
+  await new Promise((r) => setTimeout(r, 1700));
+  await p;
+  assert.equal(done, true);
+  assert.match(src, /async function gvizFullAcquire\(\) \{\n  await gvizFullWaitForCopy\(\);/);
+  assert.match(src, /const full = !SITE_COPY && gvizUrlIsFullTab\(url\);/);
+});

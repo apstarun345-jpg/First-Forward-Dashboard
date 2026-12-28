@@ -2644,7 +2644,14 @@ function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParam
 // 24 Dec — whole-tab reads: their own one-slot gate (see gviz-gate.js gvizIsFullTab)
 const gvizFull = { active: 0, queue: [] };
 function gvizUrlIsFullTab(url) { try { return gvizIsFullTab(new URL(url).searchParams.get('tq')); } catch { return false; } }
+// 🧯 28 Dec — the 12:34 AM IST restart (488 MB) came while an EIR / StockDataa copy was being built and a GV Master
+//    whole-tab read ran beside it. A whole-tab read now waits while a copy is being built (up to 90 s, then it goes).
+const GVIZ_FULL_WAIT_COPY_MS = 90e3;
+async function gvizFullWaitForCopy() {
+  for (let t = 0; ffCopyBuildingNow && t < GVIZ_FULL_WAIT_COPY_MS; t += 1500) await new Promise((r) => setTimeout(r, 1500));
+}
 async function gvizFullAcquire() {
+  await gvizFullWaitForCopy();
   if (gvizFull.active < GVIZ_FULL_TAB_LIMIT) { gvizFull.active++; globalThis.__gvizFullActive = gvizFull.active; return; }
   await new Promise((resolve) => gvizFull.queue.push(resolve));
 }
