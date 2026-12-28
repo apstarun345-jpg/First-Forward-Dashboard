@@ -566,6 +566,7 @@ window.FF = window.FF || {};
     if (FF.app && FF.app.syncNow) { try { FF.app.syncNow({ auto: true }).catch(() => {}); } catch { /* optional */ } }
     if (muted()) { updateBtn(); return; }
     if (!voiceOn()) { if (!hidden) ting(parts.length > 1 ? totalNew + 5 : totalNew); updateBtn(); return; }
+    if (FF.robotSay && FF.robotSay.talks()) { if (!hidden) ting(totalNew); updateBtn(); refreshMenu(); return; }   // the robot tells it
     if (hidden || !st.unlocked) queueAnnounce(text, totalNew);
     else speakAnnounce(text, totalNew);
     updateBtn();

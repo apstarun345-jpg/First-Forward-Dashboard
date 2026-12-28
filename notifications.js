@@ -402,7 +402,7 @@ window.FF = window.FF || {};
     // 🔊 Voice announcement — office bell ke speaker path se (autoplay unlock + queue wala).
     //    UI/bell update PEHLE ho chuke hain, isliye voice me koi bhi dikkat notification ko
     //    rok nahi sakti (old bug: voiceOn() throw karta tha aur render() tak nahi pahunchta tha).
-    if (o.voiceText && state.prefs.voice !== false) {
+    if (o.voiceText && state.prefs.voice !== false && !robotTalks()) {
       try {
         const bell = FF.officeBell;
         const bellVoice = bellVoiceOn(bell);
@@ -440,7 +440,7 @@ window.FF = window.FF || {};
   /** Notification ka bolne-layak text (emoji/symbol hata kar, chhota aur saaf). */
   function voiceLineFor(item) {
     if (!item) return '';
-    const hi = U.voicePrefs().lang === 'hi';
+    const hi = U.voicePrefs().lang === 'hi'; if (U.voicePrefs().lang !== 'en' && FF.robotSay) return FF.robotSay.line(item);
     const clean = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/[^\p{L}\p{N}\s+.,:%\-–—]/gu, ' ').replace(/\s+/g, ' ').trim();
     const m = item.meta || {};
     if (item.type === 'report') {
@@ -464,7 +464,10 @@ window.FF = window.FF || {};
    * mute nahi, aur haal hi me kuch bola na ho (data update par 5 min — warna sheet watcher aur
    * office bell dono ek hi news do baar sunate hain).
    */
+  /** v3.125.1054: the robot tells the same news in its own voice, so nothing is read out twice. */
+  const robotTalks = () => !!(FF.robotSay && FF.robotSay.talks());
   function speakServerItem(item) {
+    if (robotTalks()) return false;
     if (!item || !VOICE_TYPES.has(item.type)) return false;
     if (state.prefs.enabled === false || state.prefs[item.type] === false || state.prefs.sound === false) return false;
     if (state.prefs.voice === false) return false; // 🔊 "app band ho tab bhi voice" OFF = koi bhi alert announcement nahi
