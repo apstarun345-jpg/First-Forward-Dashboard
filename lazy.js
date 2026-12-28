@@ -63,6 +63,7 @@ window.FF = window.FF || {};
     masterSearch: [...PROFILE_DEPS, 'searchReport', 'masterSearch'],
     tagTracker: ['npci-banks', 'tagTracker'],
     newIds: ['newIds'],
+    calls: ['callList'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],

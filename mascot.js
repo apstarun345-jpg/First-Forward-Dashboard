@@ -2699,7 +2699,7 @@ icon: emo(lbl) || '⚙️', title: told.title, head: clip(told.head, 160), quiet
     let item;
     try {
       const P = plus(), t = T(); let text = String(q || ''); if (!voice) convo = { quiet: 0, lost: 0 };
-      if (P && text[0] !== '@' && !P.waiting() && !(t && t.waiting()) && mind()) { await ensureData().catch(() => {}); const r = await mind().answer(text); if (r) { item = r.item; if (r.end) voice = false; const p = answerShow(item, voice); return inConvo ? item : p; } }
+      if (P && text[0] !== '@' && !P.waiting() && !(t && t.waiting()) && mind()) { await ensureData().catch(() => {}); if (!FF.callList && FF.lazy) await FF.lazy.inject('callList').catch(() => {}); const r = FF.callList && FF.callList.rules.asks(deva(text)) ? { item: { key: `ans:${Date.now()}`, fun: true, stay: 25000, ...(await FF.callList.card(nm)) } } : await mind().answer(text); if (r) { item = r.item; if (r.end) voice = false; const p = answerShow(item, voice); return inConvo ? item : p; } }
       if (voice && t && !t.waiting() && !(P && P.waiting()) && t.isBye(deva(text))) { asking = false; if (el) { el.dataset.mood = ''; el.classList.remove('rest'); } showBubble('👍 Okay', 2500); say(/thank|shukriya|dhanyawad/.test(deva(text)) ? 'आपका स्वागत है।' : 'ठीक है।'); return null; }
       if (P && text[0] !== '@') {
         await ensureData().catch(() => {}); const r = t && !P.waiting() ? await t.answer(text) : null;
