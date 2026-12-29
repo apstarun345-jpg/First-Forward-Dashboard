@@ -7327,7 +7327,7 @@ const TIH_TAB = 'CACHE_TIH';
 let tihXlsMod = null;
 const tihSvc = createTihService({
   getStore: () => (complaintsSvc.getStore ? complaintsSvc.getStore() : null),
-  load: async () => { const r = await durLoad(TIH_TAB, 'tih'); return r ? r.obj : null; },
+  load: async () => { const r = await durLoadSure(TIH_TAB, 'tih'); return r ? r.obj : null; },
   save: (obj, meta) => durSave(TIH_TAB, 'tih', obj, meta),
   lookupGv: (items) => complaintsGvIssuers(items),
   lookupTl: complaintsLookupAgent,
@@ -7360,13 +7360,26 @@ const bankCmpSheet = createComplaintsSheetService({
   sheetId: () => String(((db.settings || {}).tihSheet || {}).sheetId || '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw'),
   rows: async () => {
     await Promise.race([complaintsSvc.ensureRange(BANK_CMP_FROM).catch(() => null), new Promise((r) => setTimeout(r, 120e3))]);
+    const cover = complaintsSvc.meta().coverFrom;   // v3.125.1063 — only some months read → the sheet is left alone, not shortened
+    if (!cover || cover > BANK_CMP_FROM) throw new Error('not all months are read from Gmail yet');
     await Promise.race([loadRegistryFull(false).catch(() => null), new Promise((r) => setTimeout(r, 15e3))]);
     return complaintsSvc.rows({ from: BANK_CMP_FROM });
   }
 });
-setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpSheet.run({}).then((r) => { if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200)); }).catch(() => {}); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
-setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
-setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
+// v3.125.1063 — both tabs are kept in step all the time: every 5 minutes, and again after 2 minutes if one could not be written.
+//    Written by the live site only (always on); two writers on one tab could overwrite each other.
+const sheetTurn = (name, job, everyMs, firstMs) => {
+  const turn = async () => {
+    let bad = false;
+    try { const r = await job(); bad = !!(r && r.error); if (r && (r.wrote || r.error)) console.log(`${name}:`, JSON.stringify(r).slice(0, 300)); } catch { bad = true; }
+    setTimeout(turn, bad ? 2 * 60e3 : everyMs).unref();
+  };
+  setTimeout(turn, firstMs).unref();
+};
+if (!SITE_COPY) {
+  sheetTurn('🏷️ TIH sheet', () => tihSheet.run({}), 5 * 60e3, 4 * 60e3);
+  sheetTurn('🏦 Bank complaints sheet', () => bankCmpSheet.run({}), 5 * 60e3, 6 * 60e3);
+}
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
 const CHASSIS_TAB = 'CACHE_CHASSIS';
 const CHASSIS_SHEET = { sheetId: '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw', tab: 'Sheet1' };
@@ -7377,7 +7390,12 @@ const chassisSvc = createChassisService({
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 90e3);
     try { const r = await fetch(url, { signal: ac.signal }); const txt = await r.text(); if (!r.ok) throw new Error(`HTTP ${r.status} ${txt.slice(0, 120)}`); return txt; } finally { clearTimeout(t); }
   },
-  load: async () => { const r = await durLoad(CHASSIS_TAB, 'chassis'); return r ? r.obj : null; },
+  readSheet: async (cfg) => {   // the sheet as it is shown (days and times as text)
+    const out = await fetchUpstream(`${GVIZ_BASE}/spreadsheets/d/${cfg.sheetId}/export?format=csv&gid=${encodeURIComponent(String(cfg.gid || '0'))}`);
+    if (out.status < 200 || out.status >= 300 || /^\s*<(!doctype|html)/i.test(out.body)) throw new Error(`CSV HTTP ${out.status}`);
+    return parseCsvText(out.body);
+  },
+  load: async () => { const r = await durLoadSure(CHASSIS_TAB, 'chassis'); return r ? r.obj : null; },
   save: (obj, meta) => durSave(CHASSIS_TAB, 'chassis', obj, meta)
 });
 let chassisDay = '';
@@ -7385,9 +7403,10 @@ function chassisTick() {
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), h = ist.getUTCHours();
   if (h < 12 || chassisDay === day) return;   // roz 12:00 IST ke baad ek baar (12–1 ke beech; deploy/sleep miss ho to baad me)
   chassisDay = day;
-  chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure import:', JSON.stringify(r).slice(0, 300))).catch((e) => console.warn('chassis import:', e && e.message));
+  chassisSvc.run(chassisCfg()).then((r) => { if (r && (r.error || (r.sheet && r.sheet.error))) chassisDay = ''; return r; }).then((r) => console.log('🚚 chassis closure import:', JSON.stringify(r).slice(0, 300))).catch((e) => console.warn('chassis import:', e && e.message));
 }
-setTimeout(() => { chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure boot import:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 4 * 60e3).unref();
+const chassisBoot = (left) => { chassisSvc.run(chassisCfg()).then((r) => { console.log('🚚 chassis closure boot import:', JSON.stringify(r).slice(0, 500)); if (left && r && (r.error || (r.sheet && r.sheet.error))) setTimeout(() => chassisBoot(left - 1), 3 * 60e3).unref(); }).catch(() => {}); };
+setTimeout(() => chassisBoot(10), 4 * 60e3).unref();
 setInterval(chassisTick, 5 * 60e3).unref();
 // 🆕 v3.125.953 — New IDs · Stock Mapped: check StockDataa vs Sheet4 every 30 min (robot alert on a new ID with stock).
 setTimeout(() => { newIdsData(false).catch(() => {}); setInterval(() => { newIdsData(true).catch(() => {}); }, 30 * 60e3).unref(); }, 8 * 60e3).unref();
@@ -7837,8 +7856,14 @@ async function durSaveOnce(tab, kind, obj, meta, retried) {
     durProgress.delete(tab); profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
   }
 }
-async function durLoad(tab, kind) {
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') return null;
+/** Like durLoad, but a failed read is an error. null = really nothing saved (or a copy that cannot be unpacked). */
+async function durLoadSure(tab, kind) {
+  const r = await durLoad(tab, kind, true);
+  if (r && r.failed) throw new Error(r.failed);
+  return r;
+}
+async function durLoad(tab, kind, sure) {
+  if (!sheetsStore || typeof sheetsStore.call !== 'function') return sure && STORAGE_BACKEND === 'appsscript' ? { failed: 'storage is not open yet' } : null;
   try {
     const out = await sheetsStore.call('readrange', { spreadsheetId: '', tab, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 3 });
     const rows = (out && out.rows) || []; const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
@@ -7850,7 +7875,11 @@ async function durLoad(tab, kind) {
     await new Promise((r) => setImmediate(r));
     const obj = JSON.parse(raw.toString('utf8'));
     return { head, obj };
-  } catch (err) { profilePack.err = `load ${tab}: ` + String((err && err.message) || err).slice(0, 120); return null; }
+  } catch (err) {
+    const why = String((err && err.message) || err).slice(0, 120); profilePack.err = `load ${tab}: ` + why;
+    if (sure && !(err instanceof SyntaxError) && !/^Z_/.test(String(err && err.code)) && !/not found|nahi mila|does not exist|no such/i.test(why)) return { failed: why };
+    return null;
+  }
 }
 // 📒 v3.125.427 — DISPATCH LEDGER PACK: roz raat (IST 01:30) poora ledger ek baar padh kar index banta hai + Sheet (CACHE_LEDGER) me durable save.
 // Restart / deploy ke baad bhi turant wahi index load → Barcode Checker ka dispatch date / naam ms me (live Google query nahi).
@@ -16367,7 +16396,7 @@ async function handleApi(req, res, url) {
   async function syncAnswer(x) {
     if (x.step === 'visits') { if (x.voice && robotVoiceFar) robotVoiceFar.heard(x.voice.link, x.voice.state); if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
-    if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+    if (!globalThis.__syncTih) { try { globalThis.__syncTih = !!await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
     if (x.step === 'list') return { v: 1, digest: look.digest, groups: look.groups, hashes: Object.fromEntries([...look.items].map(([k, i]) => [k, i.h])), times: syncTimes() };
     if (x.step !== 'move') return { v: 1, digest: look.digest };
@@ -16411,7 +16440,7 @@ async function handleApi(req, res, url) {
     S.busy = true;
     try {
       const call = async (x) => { const o = await store.call('sendtolive', { requests: [{ kind: 'sync', ...x }] }, { attempts: 1, timeoutMs: 75e3 }); if (!o || !o.sync) throw new Error('the live site is on an older version'); return o.sync; };
-      if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+      if (!globalThis.__syncTih) { try { globalThis.__syncTih = !!await tihSvc.ensure(); } catch { /* left out */ } }
       const far = await call({ step: 'list' }), look = syncItems(true), first = !S.base;
       const pl = syncPlan(look.items, far.hashes || {}, S.base || {}, { first, groups: { a: look.groups.a && far.groups.a, h: look.groups.h && far.groups.h }, times: { mine: syncTimes(), theirs: far.times || {} } });
       const base = { ...pl.settled }, val = (k) => look.items.get(k).v, old = S.base || {};

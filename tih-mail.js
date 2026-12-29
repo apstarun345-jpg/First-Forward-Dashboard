@@ -235,12 +235,17 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
   const fresh = () => ({ v: 1, threads: {}, rows: [], gv: {}, remarks: {}, tlMails: {}, sent: {} });
   let saveTimer = null;
 
+  let failedAt = 0, unsaved = false;
+  const need = async () => { if (!await ensure()) throw new Error('The saved list is still loading. Please try again in a minute.'); };
   let ensureP = null;   // v3.125.545 — ek hi load chale (pehle har request alag Sheet-read karti thi → pile-up)
   async function ensure() {
     if (data) return data;
+    if (!ensureP && failedAt && now() - failedAt < 10e3) return null;
     if (!ensureP) ensureP = (async () => {
+      // v3.125.1063 — a failed read is NOT "nothing saved": the list stays "not loaded" and is asked for again. (On 29 Dec a busy
+      // storage after a restart was taken as an empty list, and the empty list was written over the Google Sheet.)
       let obj = null;
-      try { obj = await load(); } catch (e) { st.error = `load: ${String((e && e.message) || e).slice(0, 100)}`; }
+      try { obj = await load(); } catch (e) { st.error = `load: ${String((e && e.message) || e).slice(0, 100)}`; failedAt = now(); return null; }
       data = obj && typeof obj === 'object' && Array.isArray(obj.rows) ? { ...fresh(), ...obj } : fresh();
       st.loaded = true;
       return data;
@@ -250,7 +255,8 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
   async function flush() {
     if (!data) return false;
     clearTimeout(saveTimer); saveTimer = null;
-    try { return await save(data, { rows: data.rows.length, at: now() }); } catch { return false; }
+    unsaved = true;
+    try { const ok = await save(data, { rows: data.rows.length, at: now() }); if (ok !== false) unsaved = false; return ok; } catch { return false; }
   }
   const saveSoon = () => { if (saveTimer) return; saveTimer = setTimeout(() => { saveTimer = null; flush().catch(() => {}); }, 4000); if (saveTimer.unref) saveTimer.unref(); };
 
@@ -315,7 +321,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
     st.running = (async () => {
       const cfg = normalizeCfg(getCfg ? getCfg() : null);
       if (!cfg.enabled && !force) return { skipped: true };
-      await ensure();
+      if (!await ensure()) return { error: st.error || 'not loaded' };
       const store = getStore ? getStore() : null;
       if (!store) { st.error = 'Apps Script is not connected'; return { error: st.error }; }
       st.at = now();
@@ -337,7 +343,7 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
         data.rows = data.rows.filter((r) => !r.day || r.day >= since);
         for (const [id, r] of Object.entries(data.threads)) if (r.day && r.day < since) delete data.threads[id];
         const gvN = await fillGv();
-        if (done || gvN) { st.lastNew = now(); await flush(); }
+        if (done || gvN || unsaved) { st.lastNew = now(); await flush(); }
         st.ok = now(); st.error = '';
         return { threads: threads.length, processed: done, gv: gvN };
       } catch (e) { st.error = String((e && e.message) || e).slice(0, 160); return { error: st.error }; }
@@ -347,8 +353,8 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
 
   /** Page ke liye rows (enriched). */
   async function view() {
-    await ensure();
     const cfg = normalizeCfg(getCfg ? getCfg() : null);
+    if (!await ensure()) return { rows: [], months: [], threads: [], cfg, meta: { at: '', okAt: '', running: !!st.running, error: '', gvErr: '', pending: 0, mails: 0, loaded: false } };
     const memo = new Map();
     const tlOf = (r) => { const k = `${r.agentId}|${r.agentName}`; if (!memo.has(k)) { let v = null; try { v = lookupTl ? lookupTl({ agentId: r.agentId, agentName: r.agentName }) : null; } catch { v = null; } memo.set(k, v || {}); } return memo.get(k); };
     const book = getBook ? getBook() : null;
@@ -381,14 +387,14 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
   }
 
   async function setRemark(key, text, by) {
-    await ensure();
+    await need();
     if (!data.rows.some((r) => r.k === key)) return false;
     const t = String(text || '').trim().slice(0, 300);
     if (t) data.remarks[key] = { t, at: now(), by: by || '' }; else delete data.remarks[key];
     saveSoon(); return true;
   }
   async function setTlMail(ent, email) {
-    await ensure();
+    await need();
     let k = String(ent || '').trim();
     if (!/^[AT]:/.test(k)) k = `T:${normTl(k)}`; else k = `${k[0]}:${k.slice(2).toUpperCase().replace(/\s+/g, ' ').trim()}`;
     if (k.length < 3) return false;
@@ -396,8 +402,8 @@ export function createTihService({ getStore, load, save, lookupGv, lookupTl, get
     if (e) data.tlMails[k] = e; else delete data.tlMails[k];
     saveSoon(); return true;
   }
-  async function markSent(keys, to, by) { await ensure(); const t = now(); for (const k of keys) data.sent[k] = { at: t, to: String(to || '').slice(0, 120), by: by || '' }; await flush(); }
-  async function resetGvMisses() { await ensure(); let n = 0; for (const [k, g] of Object.entries(data.gv)) if (g.miss) { delete data.gv[k]; n++; } if (n) saveSoon(); return n; }
+  async function markSent(keys, to, by) { await need(); const t = now(); for (const k of keys) data.sent[k] = { at: t, to: String(to || '').slice(0, 120), by: by || '' }; await flush(); }
+  async function resetGvMisses() { await need(); let n = 0; for (const [k, g] of Object.entries(data.gv)) if (g.miss) { delete data.gv[k]; n++; } if (n) saveSoon(); return n; }
 
   return { sync, view, ensure, flush, setRemark, setTlMail, markSent, resetGvMisses, state: st, _data: () => data };
 }

@@ -64,7 +64,14 @@ export function table(rows) {
 export function createComplaintsSheetService(deps) {
   const st = { hash: '', len: 0, busy: null, last: null };
   const L = (n) => { let s = ''; for (let x = n + 1; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
-  const W = (column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab: TAB, column, writes }, { timeoutMs: 150e3, attempts: 3 });
+  const W = (column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab: TAB, column, writes }, { timeoutMs: 150e3, attempts: 6 });
+  /** How many rows are filled in the sheet now. */
+  async function filled() {
+    const r = await deps.call('readtab', { spreadsheetId: deps.sheetId(), tab: TAB, maxCols: 3 }, { timeoutMs: 90e3, attempts: 3 });
+    const v = (r && (r.values || r.rows)) || []; let n = v.length;
+    while (n && !(v[n - 1] || []).some((x) => String(x || '').trim())) n--;
+    return n;
+  }
   async function run({ force = false } = {}) {
     if (st.busy) return st.busy;
     st.busy = (async () => {
@@ -73,11 +80,12 @@ export function createComplaintsSheetService(deps) {
         if (!rows.length) return (st.last = { at: Date.now(), wrote: false, rows: 0, note: 'no complaints loaded yet' });
         const t = table(rows);
         const hash = JSON.stringify(t);
-        if (!force && hash === st.hash) return (st.last = { at: Date.now(), wrote: false, rows: rows.length });
-        const total = Math.max(t.length, st.len || 0, 72);
+        const have = await filled();   // v3.125.1063 — the sheet itself is looked at: rows removed there by mistake come back
+        if (!force && hash === st.hash && have === t.length) return (st.last = { at: Date.now(), wrote: false, rows: rows.length });
+        const total = Math.max(t.length, st.len || 0, have);
         for (let c = 0; c < HEAD.length; c++) {
           const writes = [];
-          for (let r = 1; r < total; r++) writes.push({ row: r + 1, value: t[r] ? (t[r][c] === '' || t[r][c] == null ? '' : String(t[r][c])) : '' });
+          for (let r = 0; r < total; r++) writes.push({ row: r + 1, value: t[r] ? (t[r][c] === '' || t[r][c] == null ? '' : String(t[r][c])) : '' });
           await W(L(c), writes);
         }
         st.hash = hash; st.len = t.length;

@@ -23,6 +23,17 @@ const txt = (v) => { const t = v == null ? '' : String(v); return /^\d{11,}$|^0\
 export function monthRows(rows, month) {
   return (rows || []).filter((r) => String(r.day || '').startsWith(month)).sort((a, b) => String(b.day).localeCompare(String(a.day)) || String(a.agentName || '').localeCompare(String(b.agentName || '')) || String(a.tagId).localeCompare(String(b.tagId)));
 }
+/** The month shown in the sheet: this month, or the last one with a report (the 1st of a month must not empty the tab). */
+export function sheetMonth(rows, month) {
+  const all = [...new Set((rows || []).map((r) => String(r.day || '').slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m) && m <= month))].sort();
+  return all.includes(month) ? month : (all.pop() || month);
+}
+const cell = (v) => String(v == null ? '' : v).replace(/^'/, '').trim();
+/** Does the tab hold exactly these rows? (row keys in order, agent and nothing below) */
+export function sameRows(table, values) {
+  const v = (values || []).slice(); while (v.length && !(v[v.length - 1] || []).some((x) => cell(x))) v.pop();
+  return v.length === table.length && table.every((r, i) => [2, 6, 7, 12].every((c) => cell(r[c]) === cell(v[i][c])));
+}
 const ag = (r) => (r.ch === 'gv' ? ['', ''] : [r.agentId, r.agentName]);   // GV: bank file has no agent — keep blank, no lookup
 export function dataTable(rows) {
   return [DATA_HEAD, ...rows.map((r) => [dmy(r.day), r.vrn, r.tagId, r.reason, r.mobile || '', dmy(r.issueDate), ...ag(r), r.distId || '', r.distName || '', r.ch === 'gv' ? 'GV' : 'FF', dmy(r.day), r.k])];
@@ -157,7 +168,7 @@ export function groupPdf(g) {
  */
 export function createTihSheetService(deps) {
   const st = { hash: '', busy: null, last: null, len: 0 };
-  const W = (tab, column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab, column, writes }, { timeoutMs: 150e3, attempts: 3 });
+  const W = (tab, column, writes) => deps.call('writecells', { spreadsheetId: deps.sheetId(), tab, column, writes }, { timeoutMs: 150e3, attempts: 6 });
   const L = (n) => { let s = ''; for (let x = n + 1; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
   async function writeTable(tab, table, prevLen) {
     const total = Math.max(table.length, prevLen || 0);
@@ -169,7 +180,7 @@ export function createTihSheetService(deps) {
     }
   }
   async function readTab(tab) {
-    try { const r = await deps.call('readtab', { spreadsheetId: deps.sheetId(), tab }, { timeoutMs: 90e3, attempts: 2 }); return (r && (r.values || r.rows)) || []; } catch { return []; }
+    const r = await deps.call('readtab', { spreadsheetId: deps.sheetId(), tab }, { timeoutMs: 90e3, attempts: 3 }); return (r && (r.values || r.rows)) || [];
   }
   async function sendGroups(picked, { test = '', by = 'sheet' } = {}) {
     const { groups, skipped } = groupForSend(picked);
@@ -193,16 +204,20 @@ export function createTihSheetService(deps) {
   async function run({ force = false } = {}) {
     if (st.busy) return st.busy;
     st.busy = (async () => {
-      const month = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
       const v = await deps.view();
+      if (v.meta && v.meta.loaded === false) throw new Error('the saved list is not loaded yet');
+      const month = sheetMonth(v.rows, new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7));
       const rows = monthRows(v.rows, month);
+      if (!rows.length) return (st.last = { at: Date.now(), month, rows: 0, wrote: false, note: 'no report yet, the sheet is left as it is' });
       const dTab = dataTable(rows);
       const hash = JSON.stringify(dTab);
-      const changed = force || hash !== st.hash;
-      if (changed) {
-        const prev = Math.max(st.len || 0, (await readTab(DATA_TAB)).length);
-        await writeTable(DATA_TAB, dTab, prev);
-        st.len = dTab.length; st.hash = hash;
+      // v3.125.1063 — compared with the sheet itself (on a change, and every 15 minutes), so rows lost there come back by themselves
+      let changed = force || hash !== st.hash;
+      if (changed || Date.now() - (st.checked || 0) > 14 * 60e3) {
+        const have = await readTab(DATA_TAB), same = sameRows(dTab, have);
+        changed = force || !same || (!!st.hash && hash !== st.hash);
+        if (changed) await writeTable(DATA_TAB, dTab, Math.max(st.len || 0, have.length));
+        st.len = dTab.length; st.hash = hash; st.checked = Date.now();
       }
       st.last = { at: Date.now(), month, rows: rows.length, wrote: changed };
       return st.last;
