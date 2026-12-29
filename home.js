@@ -346,6 +346,9 @@ FF.pages = FF.pages || {};
     // Bank/EIR received-through date: today - 1 by default.
     const receivedDate = new Date(today);
     receivedDate.setDate(receivedDate.getDate() - lagDays);
+    // v3.125.1059 — the report of yesterday has not come yet: the last day that has data counts, not an empty day with 0 (at most 4 days back, never into the month before)
+    const have = new Set((rows || []).map((r) => r.key));
+    if ([...have].some((k) => String(k).startsWith(curKey))) for (let i = 0; i < 4 && receivedDate.getDate() > 1 && U.ymKey(receivedDate) === curKey && !have.has(dayKey(receivedDate)); i++) receivedDate.setDate(receivedDate.getDate() - 1);
 
     // For current month, the number of reportable/received calendar days is the
     // received date's day. On month boundaries this naturally becomes the prior
@@ -568,7 +571,7 @@ FF.pages = FF.pages || {};
       `<div class="hm-expected-row"><span class="hm-expected-current"><b>${label}</b><strong>${U.fmt(current)}</strong>${forecastVsLast(current, previous)}</span><span class="hm-expected-previous"><small>Last month</small><b>${U.fmt(previous)}</b></span></div>`;
     const lastExpected = lastSum.total ? Math.round((lastSum.total / Math.min(compareDay, U.daysInMonth(prevKey))) * U.daysInMonth(prevKey)) : 0;
     // Kal ka issuance (last complete day) + pichhle months ka wahi tareekh
-    const y = new Date(TODAY()); y.setDate(y.getDate() - 1);
+    const y = ctx.receivedDate ? new Date(ctx.receivedDate) : new Date(TODAY()); if (!ctx.receivedDate) y.setDate(y.getDate() - 1);
     const yKey = dayKey(y);
     const yDay = y.getDate();
     const lastDayNow = sumN(sf.rows.filter((r) => r.key === yKey));

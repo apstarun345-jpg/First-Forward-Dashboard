@@ -32,6 +32,10 @@ export function eirSigSame(a, b) {
   const na = Number(String(ca || '').replace(/[^\d.]/g, '')), nb = Number(String(cb || '').replace(/[^\d.]/g, ''));
   if (!Number.isFinite(na) || !Number.isFinite(nb) || !ca || !cb) return false;
   if (na === nb) return true;
+  // 29 Dec — rows without a tag ID: Apps Script counts them, Google's count(A) does not (100263 / 99429). Two ways of reading are
+  // compared by the latest day only; new rows of the same day are seen at the next reading of the same kind.
+  const google = (d) => /^Date\(/.test(String(d || '').trim());
+  if (da && db && google(da) !== google(db)) return !!eirDayKey(da) && eirDayKey(da) === eirDayKey(db);
   const ka = eirDayKey(da), kb = eirDayKey(db);
   return Math.abs(na - nb) <= 1 && !!ka && ka === kb;
 }
