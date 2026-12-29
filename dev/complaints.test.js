@@ -41,7 +41,7 @@ test('bank follow-up that is not a resolution keeps it pending; teammate reply =
 test('quoted text is ignored, query builder + config clamp', () => {
   assert.equal(freshText(bank.plain).includes('old'), false);
   const q = buildQuery(['POS Related-Request', 'Other "x"'], '2026-10-01', '2026-10-28');
-  assert.match(q, /subject:\("POS Related-Request" OR "Other x"\) after:2026\/09\/30 before:2026\/10\/30/);
+  assert.match(q, /subject:\("POS Related-Request" OR "POS Related" OR "Other x"\) after:2026\/09\/30 before:2026\/10\/30/);
   const c = normalizeCfg({ refreshMin: 0, subjects: 'A\n\nB', enabled: 'false' });
   assert.equal(c.refreshMin, 2); assert.deepEqual(c.subjects, ['A', 'B']); assert.equal(c.enabled, false);
 });
