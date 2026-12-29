@@ -220,11 +220,17 @@ FF.pages = FF.pages || {};
   function saveEmployee() {
     try { localStorage.setItem(PUB_EMPLOYEE_KEY, JSON.stringify({ name: state.employee.name, office: state.employee.office })); if (state.employeeToken) localStorage.setItem(EMPLOYEE_TOKEN_KEY, state.employeeToken); } catch { /* ignore */ }
   }
+  /** the courier sheets are read right after a server start: ask again a few times until the parcels are there */
+  let csTries = 0;
+  function csRetry() {
+    const x = state.employeeSummary; if (!x || x.parcelsAt || !x.dispatched || csTries >= 6) return; csTries++;
+    const t = setTimeout(() => { if (!rootEl || !rootEl.isConnected || document.hidden || rootEl.querySelector('.tr-edit-box')) return; loadEmployeeSummary(true).then((o) => { if (o && o.parcelsAt && rootEl && rootEl.isConnected) { if (state.view === 'requests') renderPublicEmployeeRequests(); else if (state.view === 'form') repaintEmployeePanel(); } }); }, 30e3); if (t.unref) t.unref();
+  }
   function loadEmployeeSummary(force) {
     if (!isPublic()) return Promise.resolve(null);
     if (!force && state.employeeSummary) return Promise.resolve(state.employeeSummary);
     if (state.employeeSummaryPromise) return state.employeeSummaryPromise;
-    state.employeeSummaryPromise = publicApi('/api/public/tag-request/employee-status').then((out) => { state.employeeSummary = out || null; try { refreshHero(); } catch { /* optional */ } return state.employeeSummary; }).catch(() => null).finally(() => { state.employeeSummaryPromise = null; });
+    state.employeeSummaryPromise = publicApi('/api/public/tag-request/employee-status').then((out) => { state.employeeSummary = out || null; try { refreshHero(); } catch { /* optional */ } csRetry(); return state.employeeSummary; }).catch(() => null).finally(() => { state.employeeSummaryPromise = null; });
     return state.employeeSummaryPromise;
   }
   /** 📇 Agent ka pichla mobile/address/pincode (isi device par) — wahi agent dobara chuno to auto-fill. */
@@ -1816,7 +1822,7 @@ body.colorful .tot b { color: var(--tone); }
     const v = state.view === 'done' ? 'form' : state.view;
     const tab = (id, label) => `<button class="seg-btn ${v === id ? 'on' : ''}" data-tr-view="${id}">${label}</button>`;
     // 🌐 Employee link: sirf Form + Status (Result tab hata diya — system check submit ke saath hota hai)
-    if (isPublic()) return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('needs', '🔥 Tag Needs Agents')}${tab('requests', '👤 Meri requests')}${tab('status', '🔎 Status')}${tab('scan', '📷 Barcode Scan')}</div>`;
+    if (isPublic()) return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('needs', '🔥 Tag Needs Agents')}${tab('requests', '👤 My requests')}${tab('status', '🔎 Status')}${tab('scan', '📷 Barcode Scan')}</div>`;
     return `<div class="seg" id="tr-tabs">${tab('form', '📝 Form')}${tab('needs', '🔥 Tag Needs Agents')}${tab('requests', isAdmin() ? '📥 Tag Requests' : '📥 Meri requests')}${isAdmin() ? tab('settings', '⚙️ Link & Sheet') : ''}</div>`;
   };
   /** 🎨 v222 — public hero: "Hello, <name>" + Pending / Approved / Dispatched tiles (summary aane par bharte hain). */
@@ -3891,11 +3897,95 @@ body.colorful .tot b { color: var(--tone); }
     const c = String(courier || '').toLowerCase();
     const cleanAwb = encodeURIComponent(String(awb).trim());
     if (c.includes('delhivery')) return `https://www.delhivery.com/track/package/${cleanAwb}`;
-    if (c.includes('dtdc')) return `https://www.dtdc.in/tracking/shipment-tracking.asp?trkType=awb&strCnno=${cleanAwb}`;
+    if (c.includes('dtdc')) return `https://www.dtdc.com/track-your-shipment/?awb=${cleanAwb}`;
     if (c.includes('blue') || c.includes('dart')) return `https://www.bluedart.com/tracking?trackFor=0&trackNo=${cleanAwb}`;
-    if (c.includes('trackon')) return `http://trackon.in/Tracking/MultipleTracking?awb=${cleanAwb}`;
-    if (c.includes('speed') || c.includes('post') || c.includes('india')) return `https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx`;
-    return `https://www.google.com/search?q=${encodeURIComponent(`${courier} tracking ${awb}`)}`;
+    return `https://t.17track.net/en#nums=${cleanAwb}`;   // India Post, Trackon, Shree Maruti …: opens with the number filled in
+  }
+  // ---- 🚚 v3.125.1066 — the parcel of a request, looked up by the server in both courier sheets (matchParcels in sheet-guard.js) ----
+  const csDay = (d) => (d ? longDate(`${d}T06:00:00Z`) : '');
+  const csTen = (m) => digits(m).slice(-10);
+  const csIcon = (p) => ({ delivered: '✅', out: '🛵', way: '🚚', back: '↩️', stuck: '⏳', missing: '⚠️' }[p.s] || '📦');
+  const csBadge = (p, label) => `<span class="badge ${esc(p.t || 'gray')} cs-badge">${csIcon(p)} ${esc(label || p.l)}</span>`;
+  const csTrack = (p, cls) => (p.a ? `<a href="${esc(trackingUrl(p.c, p.a))}" target="_blank" rel="noopener" class="${cls || ''}" data-cs-track="${esc(p.a)}" title="Open the courier's page. The number is copied too.">Track ↗</a>` : '');
+  /** All about a parcel as plain text, for WhatsApp. o: { name, id, mobile, no, classes, total } */
+  function csText(o, p) {
+    const one = (x) => [`Courier: ${x.c || '—'}`, x.a ? `Tracking no.: ${x.a}` : '', x.d ? `Sent: ${csDay(x.d)}` : '', `Status: ${x.l}`, x.a ? `Track: ${trackingUrl(x.c, x.a)}` : ''].filter(Boolean);
+    return ['*Parcel details*', `Name: ${o.name || '—'}${o.id ? ` (ID ${o.id})` : ''}`, o.mobile ? `Mobile: ${o.mobile}` : '', o.no ? `Request no.: ${o.no}` : '', o.total ? `Tags: ${fmt(o.total)}${o.classes ? ` (${o.classes})` : ''}` : '',
+      ...[p, ...(p.x || [])].flatMap((x, i, all) => [...(all.length > 1 ? ['', `Parcel ${i + 1} of ${all.length}`] : []), ...one(x)])].filter((x, i, a) => x || (i && a[i + 1])).join('\n');
+  }
+  const csCopy = (text, cls, label) => `<button type="button" class="${cls}" data-copy="${esc(text)}">${label}</button>`;
+  /** Employee link: the box in a request card */
+  function csEmployeeHtml(s) {
+    const p = s.parcel; if (!p) return '';
+    const o = { name: s.agentName, id: s.agentId, mobile: s.mobile, no: s.no, total: s.total, classes: (s.classes || []).filter((c) => num(c.approved)).map((c) => `${c.cls} ${fmt(c.approved)}`).join(', ') };
+    if (p.s === 'missing') return `<div class="cs-box cs-emp"><div class="cs-top"><b>🚚 ${esc(p.c || 'Courier')}</b>${csBadge({ ...p, s: 'none' }, 'Sent, tracking no. coming soon')}</div></div>`;
+    return `<div class="cs-box cs-emp">${[p, ...(p.x || [])].map((x) => `<div class="cs-one"><div class="cs-top"><b>🚚 ${esc(x.c)}</b>${csBadge(x)}</div>
+      <dl><dt>Name</dt><dd>${esc(o.name || '—')}</dd>${o.mobile ? `<dt>Mobile</dt><dd><a href="tel:${esc(o.mobile)}">${esc(o.mobile)}</a></dd>` : ''}<dt>Tracking no.</dt><dd><span class="mono">${esc(x.a || '—')}</span>${x.a ? ` ${csCopy(x.a, 'cp-btn', '📋').replace('<button', '<button title="Copy tracking number" aria-label="Copy tracking number"')}` : ''}</dd>${x.d ? `<dt>Sent</dt><dd>${esc(csDay(x.d))}</dd>` : ''}</dl>
+      ${(p.x || []).length ? `<div class="cs-acts">${csTrack(x, 'btn small primary')}</div>` : ''}</div>`).join('')}
+      <div class="cs-acts">${(p.x || []).length ? '' : csTrack(p, 'btn small primary')}${csCopy(csText(o, p), 'btn small', '📋 Copy details')}</div></div>`;
+  }
+  const csOf = (dr) => (state.parcels || {})[dr.req.id] || null;
+  const csAbout = (dr) => ({ name: dr.agent.name, id: resolvedAgentId(dr.agent), mobile: csTen(dr.contact.mobile), no: dr.req.no, total: dr.total, classes: dr.rows.filter((x) => num(x.approved)).map((x) => `${x.cls} ${fmt(x.approved)}`).join(', ') });
+  const csWaiting = (r) => !state.parcelsAt && state.reqLoaded && r.status === 'dispatched' && Date.now() - Date.parse(r.dispatchedAt || r.updatedAt || r.at || 0) < 14 * 864e5;
+  /** Admin list: one line under the request */
+  function csLineHtml(dr) {
+    const p = csOf(dr); if (!p) return csWaiting(dr.req) ? '<div class="cs-line"><span class="badge gray cs-badge">Checking the courier sheets…</span></div>' : '';
+    return `<div class="cs-line"><b>🚚 ${esc(p.c || 'Courier')}</b>${csBadge(p)}<span class="cs-sp"></span>${p.a ? `<b class="mono">${esc(p.a)}</b> ${csCopy(p.a, 'cp-btn', '📋').replace('<button', '<button title="Copy tracking number" aria-label="Copy tracking number"')} ${csTrack(p)}` : `<button type="button" class="cs-link" data-ix-op="trackno" data-key="${esc(dr.key)}">Enter tracking no.</button>`}${(p.x || []).length ? `<span class="badge ${esc(p.x[0].t)} cs-badge">+${p.x.length} more: ${esc(p.x[0].l)}</span>` : ''}</div>`;
+  }
+  /** Admin detail panel: everything about the parcel */
+  function csDetailHtml(dr) {
+    const p = csOf(dr); if (!p) return csWaiting(dr.req) ? '<section class="cs-box cs-adm"><div class="cs-top"><b>🚚 Courier status</b><span class="badge gray cs-badge">Checking the courier sheets…</span></div></section>' : '';
+    const o = csAbout(dr), text = csText(o, p), seen = state.parcelsAt ? new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+    const by = p.by === 'mobile' ? `Mobile number, ${p.sh} sheet` : p.by === 'name' ? `Name and pincode, ${p.sh} sheet` : p.by === 'hand' ? (p.sh ? `Number typed by you, ${p.sh} sheet` : 'Number typed by you') : '';
+    return `<section class="cs-box cs-adm"><div class="cs-top"><b>🚚 Courier status</b>${csBadge(p)}</div>
+      <dl><dt>Name</dt><dd>${esc(o.name)}</dd>${o.mobile ? `<dt>Mobile</dt><dd>${esc(o.mobile)}</dd>` : ''}${[p, ...(p.x || [])].map((x) => `<dt>Courier</dt><dd>${esc(x.c || '—')}${x === p ? '' : ` ${csBadge(x)}`}</dd>${x.a ? `<dt>Tracking no.</dt><dd><span class="mono">${esc(x.a)}</span> ${csCopy(x.a, 'cp-btn', '📋')} ${csTrack(x)}</dd>` : ''}`).join('')}
+      ${p.d ? `<dt>Sent</dt><dd>${esc(csDay(p.d))}</dd>` : ''}${p.pl ? `<dt>Place</dt><dd>${esc(p.pl)}</dd>` : ''}${by ? `<dt>Found by</dt><dd>${esc(by)}</dd>` : ''}${seen ? `<dt>Last checked</dt><dd>Today, ${esc(seen)}</dd>` : ''}</dl>
+      ${p.s === 'missing' ? '<p>This mobile number is in neither courier sheet. It is checked again by itself, or type the tracking number below.</p>' : ''}
+      <div class="cs-acts">${csCopy(text, 'btn small primary', '📋 Copy full details')}${o.mobile ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(U.waLink(text, o.mobile))}">💬 WhatsApp agent</a>` : ''}${p.s === 'missing' ? `<button type="button" class="btn small" data-ix-op="trackno" data-key="${esc(dr.key)}">Enter tracking no.</button>` : ''}</div></section>`;
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('[data-cs-track]'); if (a && U.copyText) Promise.resolve(U.copyText(a.dataset.csTrack)).then(() => U.toast(`📋 ${a.dataset.csTrack} copied`, 'ok')).catch(() => {}); });
+  // ---- 📋 v3.125.1067 — Tag Request and My requests as one table: light header, everything centred, total on top of the class-wise tags ----
+  const rqDash = '<span class="rq-dash">—</span>';
+  /** Tags cell: the total on top, then one line per class */
+  function rqTagsHtml(total, list, extra) {
+    const L = (list || []).filter((x) => num(x.qty) > 0);
+    return `<div class="rq-tags"><b class="rq-total">${fmt(total)}</b>${L.length ? `<div class="rq-cls">${L.map((x) => `<span><b class="npci-chip" data-vc="${esc(String(x.cls).toLowerCase())}">${esc(String(x.cls).toUpperCase() === 'VC4' ? 'VC4/VC20' : x.cls)}</b><i>${fmt(x.qty)}</i></span>`).join('')}</div>` : ''}${extra || ''}</div>`;
+  }
+  const rqTrack = (x) => (x && x.a ? `<div class="rq-awb"><span class="mono">${esc(x.a)}</span>${csCopy(x.a, 'cp-btn', '📋').replace('<button', '<button title="Copy tracking number" aria-label="Copy tracking number"')}</div>` : '');
+  /** courier · tracking · sent · courier status cells of a request; p = its parcel (or null) */
+  function rqCourierCells(st, courier, p, waitText) {
+    const all = p && p.a ? [p, ...(p.x || [])] : [];
+    const cr = (p && p.c) || courier;
+    const status = p ? `<div class="rq-stack">${(p.a || p.s === 'missing' ? [p, ...(p.x || [])] : [p]).map((x) => csBadge(x, p.s === 'missing' && waitText ? waitText : '')).join('')}</div>` : st === 'approved' ? '<span class="badge gray cs-badge">Not sent yet</span>' : st === 'dispatched' && csWaiting({ status: st, at: new Date().toISOString() }) ? '<span class="badge gray cs-badge">Checking…</span>' : rqDash;
+    return { courier: cr ? `<b>${esc(cr)}</b>` : rqDash, track: all.length ? all.map(rqTrack).join('') : rqDash, sent: p && p.d ? esc(csDay(p.d).replace(/ \d{4}$/, '')) : rqDash, status };
+  }
+  const rqCell = (label, html, cls) => `<td data-l="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
+  const rqHead = (cols) => `<thead><tr>${cols.map((c) => (typeof c === 'string' ? `<th scope="col">${esc(c)}</th>` : `<th scope="col" class="${c[1]}">${c[0]}</th>`)).join('')}</tr></thead>`;
+  /** Employee link: the requests as one table */
+  function statusTableHtml(list) {
+    const cols = ['No.', 'Date', 'Agent', 'Mobile', 'Tags', 'Status', 'Courier', 'Tracking no.', 'Sent', 'Courier status', 'Action'];
+    const rows = list.map((s) => {
+      const v = STATUS[s.status] || STATUS.pending, p = s.parcel || null, st = s.status || 'pending';
+      const cls = (s.classes || []).map((c) => ({ cls: c.cls, qty: num(c.approved) || (st === 'pending' ? num(c.requested) : 0) }));
+      const changed = (s.classes || []).some((c) => num(c.requested) !== num(c.approved)) && st !== 'pending' ? '<small class="rq-sub">admin changed the quantity</small>' : '';
+      const isTag = (s.classes || []).length && hasItem('FASTag', s.itemName || 'FASTag');
+      const c = rqCourierCells(st, s.courier, p, 'Sent, tracking no. coming soon');
+      const o = { name: s.agentName, id: s.agentId, mobile: s.mobile, no: s.no, total: s.total, classes: cls.filter((x) => x.qty).map((x) => `${x.cls} ${fmt(x.qty)}`).join(', ') };
+      const acts = [isPublic() && st === 'pending' && (s.classes || []).length ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}">Edit</button>` : '',
+        p && p.a ? csTrack(p, 'btn small primary') : '', p && p.a ? csCopy(csText(o, p), 'btn small', '📋 Copy details') : '',
+        isPublic() && (s.classes || []).length && !(p && p.a) ? `<button type="button" class="btn small" data-tr-again="${esc(s.id)}">Request again</button>` : ''].filter(Boolean).join('');
+      return `<tr class="tr-st-card st-${esc(st)}">
+        <th scope="row" data-l="No.">#${esc(s.no || s.id)}</th>
+        ${rqCell('Date', `<b>${esc(dateLabel(s.at))}</b><small class="rq-sub">${esc(timeLabelShort(s.at))}</small>`)}
+        ${rqCell('Agent', `<b>${esc(s.agentName || '—')}</b>${s.agents > 1 ? `<small class="rq-sub">+${s.agents - 1} agents</small>` : ''}${s.agentId ? `<small class="rq-sub">ID ${esc(s.agentId)}</small>` : ''}`)}
+        ${rqCell('Mobile', s.mobile ? `<a class="rq-mob" href="tel:${esc(s.mobile)}">${esc(s.mobile)}</a>` : rqDash)}
+        ${rqCell('Tags', isTag ? rqTagsHtml(s.total, cls, changed) : `<b>${esc(itemLabel(s.itemName))}</b>`)}
+        ${rqCell('Status', `<span class="badge ${v.tone}">${v.label}</span>${s.adminNote ? `<small class="rq-sub rq-note" title="${esc(s.adminNote)}">Note: ${esc(String(s.adminNote).slice(0, 60))}</small>` : ''}`)}
+        ${rqCell('Courier', c.courier)}${rqCell('Tracking no.', c.track)}${rqCell('Sent', c.sent)}${rqCell('Courier status', c.status)}
+        ${rqCell('Action', acts ? `<div class="rq-acts">${acts}</div>` : rqDash)}
+      </tr>${isPublic() && st === 'pending' ? `<tr class="rq-edit"><td colspan="${cols.length}"><div class="tr-edit-host" data-tr-edit-host="${esc(s.id)}"></div></td></tr>` : ''}`;
+    }).join('');
+    return `<div class="rq-wrap"><table class="rq-tbl rq-emp">${rqHead(cols)}<tbody>${rows}</tbody></table></div>`;
   }
   function statusCardHtml(s) {
     const v = STATUS[s.status] || STATUS.pending;
@@ -3905,12 +3995,12 @@ body.colorful .tot b { color: var(--tone); }
       return `<span class="tr-st-cls"><b>${esc(c.cls)}</b> ${changed ? `<s class="dim">${fmt(c.requested)}</s> → <b>${fmt(c.approved)}</b>` : fmt(c.approved)}${c.agent ? ` <small class="dim">${esc(c.agent)}</small>` : ''}</span>`;
     }).join('');
     const awbMatch = String(s.adminNote || '').match(/\b(?:awb|docket|tracking|cn|lr|no|#)?[:\s#]*([a-zA-Z0-9]{8,22})\b/i);
-    const awb = awbMatch ? awbMatch[1] : '';
+    const awb = awbMatch && /\d{4}/.test(awbMatch[1]) ? awbMatch[1] : '';
     const trackBtn = s.courier && awb ? `<a href="${esc(trackingUrl(s.courier, awb))}" target="_blank" rel="noopener" class="btn btn-xs" style="text-decoration:none;padding:2px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px">🚚 Track ${esc(s.courier)} (#${esc(awb)}) ↗</a>` : '';
     return `<div class="tr-st-card st-${esc(s.status || 'pending')}">
       <div class="tr-st-top"><b class="mono tr-st-no" title="Request No.">#${esc(s.no || s.id)}</b> <b class="tr-st-agent">${esc(s.agentName || '—')}</b>${s.agents > 1 ? `<small class="dim"> +${s.agents - 1} agents</small>` : ''} <span class="badge ${v.tone}">${v.label}</span><span class="tr-st-total"><b>${fmt(s.total)}</b> tags</span></div>
       ${cls ? `<div class="tr-st-classes">${cls}</div>` : ''}
-      ${s.courier ? `<div class="small" style="margin-top:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span>🚚 Courier: <b>${esc(s.courier)}</b>${s.status === 'dispatched' ? '' : ' <span class="dim">(dispatch par isi se jayega)</span>'}</span>${trackBtn}</div>` : ''}
+      ${s.parcel ? csEmployeeHtml(s) : s.courier ? `<div class="small" style="margin-top:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span>🚚 Courier: <b>${esc(s.courier)}</b>${s.status === 'dispatched' ? '' : ' <span class="dim">(it will be sent by this courier)</span>'}</span>${trackBtn}</div>` : ''}
       <div class="dim small">📅 ${esc(longDate(s.at))} · ${esc(ago(s.at))} · 📦 Items: <b>${esc(itemLabel(s.itemName))}</b>${s.employeeName ? ` · 👤 employee: ${esc(s.employeeName)}` : (s.byName ? ` · 👤 entry: ${esc(s.byName)}` : '')} ${s.no ? '' : ` · <span class="mono">${esc(s.id)}</span>`}${s.sheetSynced ? ' · 📗 sheet entry' : ''}</div>
       ${s.adminNote ? `<div class="notice green" style="margin-top:8px">💬 Admin note: ${esc(s.adminNote)}</div>` : ''}
       ${isPublic() && (s.classes || []).length ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${(s.status || 'pending') === 'pending' ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}" title="Change the quantity of the pending request">✏️ Edit</button>` : ''}<button type="button" class="btn small" data-tr-again="${esc(s.id)}" title="Fill the form again with this request's agent and quantities">🔁 Request again</button></div>
@@ -3974,7 +4064,7 @@ body.colorful .tot b { color: var(--tone); }
     return filter === 'all' ? requests.length : requests.filter((r) => String(r && r.status || 'pending').toLowerCase() === filter).length;
   }
   function employeeStatusFiltersHtml(summary, selected) {
-    return `<div class="tr-emp-filters" role="group" aria-label="Meri requests status filter">${EMPLOYEE_STATUS_FILTERS.map((item) => {
+    return `<div class="tr-emp-filters" role="group" aria-label="My requests, by status">${EMPLOYEE_STATUS_FILTERS.map((item) => {
       const active = item.key === selected;
       return `<button type="button" class="tr-emp-filter tr-emp-filter-${item.key}${active ? ' on' : ''}" data-tr-emp-filter="${item.key}" aria-pressed="${active}"><span>${item.label}</span><b>${fmt(employeeStatusCount(summary, item.key))}</b></button>`;
     }).join('')}</div>`;
@@ -3982,7 +4072,7 @@ body.colorful .tot b { color: var(--tone); }
   function employeeStatusHistoryHtml(summary, filter, requestedPage) {
     const page = employeeStatusPage(summary, filter, requestedPage);
     const requests = page.requests.length
-      ? `<div class="tr-st-list">${page.requests.map(statusCardHtml).join('')}</div>`
+      ? statusTableHtml(page.requests)
       : `<div class="tr-status-out">${page.total ? 'Is status me koi request nahi mili.' : 'Abhi tak koi request nahi mili.'}</div>`;
     const pageCount = page.pageCount || 1;
     const html = `<div class="tr-emp-history">
@@ -4004,7 +4094,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!isPublic()) return '';   // shared employee link: token optional, all link requests are visible
     const refresh = '<button class="btn small" data-tr-emp-refresh>↻ Refresh</button>';
     if (!state.employeeSummary) {
-      return `<div class="tr-es-head">${compact ? '<div></div>' : '<div><b>👤 Meri requests</b><small class="dim">Aapki bheji hui requests ka status yahan dikhega.</small></div>'}${refresh}</div><div class="dim small">Loading request history…</div>`;
+      return `<div class="tr-es-head">${compact ? '<div></div>' : '<div><b>👤 My requests</b><small class="dim">Aapki bheji hui requests ka status yahan dikhega.</small></div>'}${refresh}</div><div class="dim small">Loading request history…</div>`;
     }
     const summary = state.employeeSummary;
     const history = employeeStatusHistoryHtml(summary, state.employeeHistoryFilter, state.employeeHistoryPage);
@@ -4031,7 +4121,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!isPublic()) return '';
     const summary = state.employeeSummary;
     return `<section class="card tr-emp-panel" id="tr-emp-history-panel"><details class="tr-emp-details"${state.employeeHistoryOpen ? ' open' : ''}>
-        <summary><span class="tr-emp-sum"><b>👤 Meri requests</b>
+        <summary><span class="tr-emp-sum"><b>👤 My requests</b>
             <small class="dim">Apni bheji hui saari requests — All / Pending / Approved / Dispatched / Rejected · 10-10 ke page</small></span>
           <span class="tr-emp-chips">${employeeHistoryChipsHtml(summary)}</span></summary>
         <div class="card-body"><div class="tr-employee-summary" data-tr-emp-body>${employeeHistoryInnerHtml(true)}</div></div>
@@ -4127,7 +4217,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!body) return;
     if (!state.employeeSummary) {
       body.innerHTML = `<section class="card tr-employee-summary">
-        <div class="card-head"><h3>👤 Meri requests</h3><button class="btn small" data-tr-emp-refresh>↻ Refresh</button></div>
+        <div class="card-head"><h3>👤 My requests</h3><button class="btn small" data-tr-emp-refresh>↻ Refresh</button></div>
         <div class="card-body"><div class="dim">Loading request history…</div></div>
       </section>`;
       bindEmployeeHistory(body, renderPublicEmployeeRequests);
@@ -4139,7 +4229,7 @@ body.colorful .tot b { color: var(--tone); }
     state.employeeHistoryFilter = history.filter;
     state.employeeHistoryPage = history.page;
     body.innerHTML = `<section class="card tr-employee-summary">
-      <div class="card-head"><h3>👤 Meri requests</h3>
+      <div class="card-head"><h3>👤 My requests</h3>
         <div class="card-right dim">Total <b>${fmt(summary.totalRequests || 0)}</b> · Requested <b>${fmt(summary.requestedTags || 0)}</b> · Approved <b>${fmt(summary.approvedTags || 0)}</b></div>
       </div>
       <div class="card-body">
@@ -4166,7 +4256,7 @@ body.colorful .tot b { color: var(--tone); }
         </div>
         ${st.err ? `<div class="notice amber" style="margin-top:10px">⚠️ ${esc(st.err)}</div>` : ''}
         ${list ? (list.length
-          ? `<p class="dim small" style="margin:12px 0 6px">${fmt(list.length)} requests found${st.searched ? ` · ${esc(st.searched)}` : ''} (newest first)</p><div class="tr-st-list">${list.map(statusCardHtml).join('')}</div>`
+          ? `<p class="dim small" style="margin:12px 0 6px">${fmt(list.length)} requests found${st.searched ? ` · ${esc(st.searched)}` : ''} (newest first)</p>${statusTableHtml(list)}`
           : `<div class="tr-status-out" style="margin-top:12px">No request found for this number. Enter the same mobile number you gave for the agent while raising the request — or try the Request ID.</div>`) : ''}
       </div></section>`;
     // 👤 Meri requests ke controls — wahi shared binder jo Form tab ka panel use karta hai.
@@ -4207,6 +4297,7 @@ body.colorful .tot b { color: var(--tone); }
     requestsPromise = FF.auth.api('/api/tag-requests').then((out) => {
       state.requests = Array.isArray(out && out.requests) ? out.requests : [];
       state.recoveryInfo = out && out.recovery ? out.recovery : null;
+      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0;
       state.requestsAt = Date.now(); state.reqLoaded = true; state.reqError = '';
       return state.requests;
     }).catch((err) => { console.warn('tag requests:', err && err.message); state.reqError = (err && err.message) || 'load fail'; state.reqLoaded = true; return state.requests; }).finally(() => { requestsPromise = null; });
@@ -4918,7 +5009,7 @@ body.colorful .tot b { color: var(--tone); }
     if (payload.adminNote !== undefined) next.adminNote = String(payload.adminNote || '');
     if (payload.note !== undefined && (next.status || 'pending') === 'pending') next.note = String(payload.note || '');
     for (const k of ['firstBarcode', 'lastBarcode']) if (payload[k] !== undefined) { const v = String(payload[k] || '').replace(/[^\d-]/g, ''); if (v) next[k] = v; else delete next[k]; }
-    for (const k of ['serialNumber', 'deviceName', 'materialDescription']) if (payload[k] !== undefined) next[k] = String(payload[k] || '');
+    for (const k of ['serialNumber', 'deviceName', 'materialDescription', 'trackingNo']) if (payload[k] !== undefined) next[k] = String(payload[k] || '');
     for (const k of ['bioQty', 'matQty']) if (payload[k] !== undefined) next[k] = Number(payload[k]) || 0;
     if (payload.itemReview || Array.isArray(payload.matUnits) || Array.isArray(payload.bioUnits)) {
       if (!next.itemAsked) next.itemAsked = ixAskedOf(before);
@@ -5162,7 +5253,7 @@ body.colorful .tot b { color: var(--tone); }
     const header = ['Date', 'Request ID', 'Status', ...(isAdmin() ? ['Dispatch priority', 'Cover (days)'] : []), 'Employee', 'Office', 'Agent', 'Agent ID', 'TL', 'Channel', 'Mobile', 'Address', 'Pincode',
       'Stock total', 'Stock VC4+VC20', 'Stock VC5+', `Last month (${U.labelYM(ymLast())})`, 'Current MTD', 'Run rate / day', 'Expected month-end', 'Growth %',
       ...(isAdmin() ? ['Suggested after stock', 'Suggested without stock deduction'] : []),
-      ...CLASS_LIST.flatMap((c) => [`${c} requested`, `${c} approved`]), 'Total requested', 'Total approved', 'Note', 'Admin note', 'Source'];
+      ...CLASS_LIST.flatMap((c) => [`${c} requested`, `${c} approved`]), 'Total requested', 'Total approved', 'Note', 'Admin note', 'Source', 'Courier', 'Tracking no.', 'Courier status', 'Sent on'];
     const data = rows.map((dr) => {
       const r = dr.req, e = r.employee || {}, n = metricNumbers(metricsFor(dr));
       const cls = (c) => { const x = dr.rows.find((y) => String(y.cls).toUpperCase() === c); return x ? [x.requested === undefined ? num(x.approved) : num(x.requested), num(x.approved)] : ['', '']; };
@@ -5171,7 +5262,8 @@ body.colorful .tot b { color: var(--tone); }
         dr.agent.channel === 'gv' ? 'GV Partner' : 'First Forward', dr.contact.mobile, dr.contact.address, dr.contact.pincode,
         n.total.stock, n.core.stock, n.comm.stock, n.total.last, n.total.cur, round1(n.total.rate), n.total.exp, n.total.growth === null ? 'new' : round1(n.total.growth),
         ...(isAdmin() ? [n.total.suggest.net, n.total.suggest.gross] : []),
-        ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'public-link' ? 'employee link' : 'login'
+        ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'public-link' ? 'employee link' : 'login',
+        ...((v) => [v.c || r.courier || '', [v, ...(v.x || [])].map((x) => x.a).filter(Boolean).join(', '), v.l || '', v.d || ''])(csOf(dr) || {})
       ];
     });
     U.downloadCsv(`tag-requests-${U.stamp()}.csv`, header, data);
@@ -5455,30 +5547,37 @@ body.colorful .tot b { color: var(--tone); }
       + `<button type="button" class="ix-kpi red" data-ix-hot><span>🔥 Urgent / High</span><b>${fmt(hot.length)}</b><small>low stock cover, send first</small></button>`
       + k('approved', '✅ Approved, to dispatch', fmt(appr.length), `${sum(appr)} tags`, 'green')
       + k('dispatched', '🚚 Dispatched today', fmt(disp.length), `${sum(disp)} tags`, 'teal')
-      + `<div class="ix-kpi ${sheetBad.length ? (sheetErr ? 'red' : 'amber') : 'teal'}"><span>📗 Google Sheet</span><b>${sheetBad.length ? `${fmt(sheetBad.length)} left` : '✓ All entered'}</b><small>${sheetBad.length ? (sheetErr ? `${sheetErr} error — ⋯ → Sheet entry` : 'likh rahe hain…') : 'at once on approval'}</small></div>`;
+      + `<div class="ix-kpi ${sheetBad.length ? (sheetErr ? 'red' : 'amber') : 'teal'}"><span>📗 Google Sheet</span><b>${sheetBad.length ? `${fmt(sheetBad.length)} left` : '✓ All entered'}</b><small>${sheetBad.length ? (sheetErr ? `${sheetErr} error — ⋯ → Sheet entry` : 'being written…') : 'at once on approval'}</small></div>`;
   }
   function ixRowHtml(dr) {
     const r = dr.req, st = r.status || 'pending', nv = needOf(dr), nd = NEED[nv.key];
-    const sel = state.sel.has(dr.key), act = IX.active === dr.key;
+    const sel = state.sel.has(dr.key), act = IX.active === dr.key, k = esc(dr.key);
     const isTag = hasItem('FASTag', r.itemName);
-    const cls = dr.rows.filter((x) => num(x.approved) > 0).map((x) => `${esc(x.cls)} ${fmt(x.approved)}`).join(' · ');
     const im = ixItemModel(dr);
     const chips = (im.mat ? `<span class="ix-ichip mat${im.mat.status !== 'ok' ? ' off' : ''}" title="Material · ${IX_ST[im.mat.status][0]}">📦 ${im.mat.lines.map((l) => `${esc(l.name)} ×${fmt(im.mat.status === 'ok' ? l.send : l.asked)}`).join(', ')}${im.mat.status !== 'ok' ? ` · ${IX_ST[im.mat.status][0]}` : ''}</span>` : '')
       + (im.bio ? `<span class="ix-ichip bio${im.bio.status !== 'ok' ? ' off' : ''}" title="Biometric · ${IX_ST[im.bio.status][0]}">🖐️ ${esc(im.bio.devices.join('/'))} ×${fmt(im.bio.status === 'ok' ? im.bio.send : im.bio.asked)}${im.bio.status !== 'ok' ? ` · ${IX_ST[im.bio.status][0]}` : ''}</span>` : '');
-    const what = isTag ? `${cls || '—'}${chips ? `<span class="ix-ichips">${chips}</span>` : ''}` : (chips ? `<span class="ix-ichips">${chips}</span>` : esc(itemLabel(r.itemName)));
-    const quick = st === 'pending' ? `<button type="button" class="ix-q ok" data-ix-op="approve" data-key="${esc(dr.key)}" title="Approve (A)">✓ Approve</button>`
-      : st === 'approved' ? `<button type="button" class="ix-q teal" data-ix-op="dispatch1" data-key="${esc(dr.key)}" title="Dispatch (D)">🚚 Dispatch</button>` : '';
-    return `<div class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${esc(dr.key)}" role="row" tabindex="-1">
-      <input type="checkbox" data-ix-sel="${esc(dr.key)}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}">
-      <div class="ix-who"><b>${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="Is agent ki aur requests bhi hain">+${dr.ixMore} req</span>` : ''}${(() => { if (!['pending', 'approved'].includes(st)) return ''; const l = ixLastDispatch(dr); const d = l ? ixDaysAgo(ixDispatchAt(l.req)) : null; return d !== null && d <= 7 ? ` <span class="ix-b bad" title="Last dispatch ${d} din pehle · ${fmt(ixTags(l))} tags">🔁 ${d === 0 ? 'aaj' : `${d}d`} pehle bheja</span>` : ''; })()}
-        <small>#${esc(r.no || String(r.id || '').slice(-6))} · ${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}${dr.agent.tl ? ` · TL ${esc(dr.agent.tl)}` : ''}${dr.contact.pincode ? ` · 📮 ${esc(dr.contact.pincode)}` : ''} · ${esc(ago(r.at))}</small></div>
-      <div class="ix-what">${what}<small>${st === 'pending' || st === 'approved' ? `🎯 ${fmt(nv.need)} suggested` : esc(r.courier ? '🚚 ' + r.courier : '')}</small></div>
-      <div class="ix-cover"><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>cover</small></div>
-      <div class="ix-tags-col"><span class="badge ${nd.tone}">${nd.label}</span>${st !== 'pending' ? `<span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span>` : ''}${ixSheetBadge(r)}</div>
-      <div class="ix-total">${fmt(ixTags(dr))}</div>
-      <div class="ix-quick">${quick}</div>
-    </div>`;
+    const tags = isTag ? rqTagsHtml(ixTags(dr), dr.rows.map((x) => ({ cls: x.cls, qty: num(x.approved) })), chips ? `<div class="ix-ichips">${chips}</div>` : '') : (chips ? `<div class="ix-ichips">${chips}</div>` : `<b>${esc(itemLabel(r.itemName))}</b>`);
+    const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
+    const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
+    const p = csOf(dr), c = rqCourierCells(st, r.courier, p);
+    const acts = st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
+      : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
+      : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)
+      : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`;
+    return `<tr class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
+      <td class="rq-sel" data-l="Select"><input type="checkbox" data-ix-sel="${k}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}"></td>
+      <th scope="row" data-l="No. / Date">#${esc(r.no || String(r.id || '').slice(-6))}<small class="rq-sub">${esc(dateLabel(r.at))}</small><small class="rq-sub">${esc(timeLabelShort(r.at))}</small></th>
+      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
+      ${rqCell('Mobile', dr.contact.mobile ? `<a class="rq-mob" href="tel:${esc(String(dr.contact.mobile).replace(/[^\d+]/g, ''))}">${esc(dr.contact.mobile)}</a>` : rqDash)}
+      ${rqCell('Tags', tags)}
+      ${rqCell('Priority', `<span class="badge ${nd.tone}">${nd.label}</span><small class="rq-sub">cover ${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} d`}</small>`)}
+      ${rqCell('Status', `<span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span><div class="rq-sheet">${ixSheetBadge(r)}</div>`)}
+      ${rqCell('Courier', c.courier)}${rqCell('Tracking no. / Sent', `${c.track}${p && p.d ? `<small class="rq-sub">Sent ${c.sent}</small>` : ''}`)}${rqCell('Courier status', c.status)}
+      ${rqCell('Action', `<div class="rq-acts">${acts}</div>`)}
+    </tr>`;
   }
+  const IX_COLS = [['<input type="checkbox" data-ix-selall aria-label="Select all visible">', 'rq-sel'], 'No. / Date', 'Agent', 'Mobile', 'Tags', 'Priority', 'Status', 'Courier', 'Tracking no. / Sent', 'Courier status', 'Action'];
+  const ixTableHtml = (list) => `<table class="rq-tbl rq-adm">${rqHead(IX_COLS)}<tbody>${list.map(ixRowHtml).join('')}</tbody></table>`;
   /** Class rows of the detail panel: stock · last month · MTD · per day · suggestion · editable send qty. */
   function ixClassRows(dr) {
     const rec = state.index ? lookupAgent(dr.agent) : null;
@@ -5649,6 +5748,7 @@ body.colorful .tot b { color: var(--tone); }
         </div>
         <button type="button" class="ix-x" data-ix-op="close" aria-label="Close detail">✕</button>
       </div>
+      ${csDetailHtml(dr)}
       ${ixItemsSummaryHtml(dr, im, totSend, isTag)}
       ${isTag ? `<div class="ix-stats">
         <div class="${nv.cover !== null && nv.cover < 3 ? 'red' : nv.cover !== null && nv.cover < 7 ? 'amber' : ''}"><small>Stock cover</small><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>stock ${fmt(n.total.stock)}</small></div>
@@ -5677,6 +5777,7 @@ body.colorful .tot b { color: var(--tone); }
           <label class="ix-f"><span>First barcode</span><input class="input mono" data-ix-f="firstBarcode" data-key="${k}" inputmode="numeric" maxlength="30" value="${esc(r.firstBarcode || '')}"></label>
           <label class="ix-f"><span>Last barcode</span><input class="input mono" data-ix-f="lastBarcode" data-key="${k}" inputmode="numeric" maxlength="30" value="${esc(r.lastBarcode || '')}"></label>
           ${bcNote}
+          ${st === 'approved' || st === 'dispatched' ? `<label class="ix-f"><span>Tracking no. (only when the sheet does not have it)</span><input class="input mono" data-ix-f="trackingNo" data-key="${k}" maxlength="40" autocomplete="off" value="${esc(r.trackingNo || '')}"></label>` : ''}
           ${im.mat || im.bio ? `<div class="ix-parcel"><small>📦 Parcel me jayega</small>${isTag && totSend ? `<div><span>🏷️ FASTag</span><b>${fmt(totSend)}</b></div>` : ''}${im.mat && im.mat.status === 'ok' ? im.mat.lines.filter((l) => l.send > 0).map((l) => `<div><span>📦 ${esc(l.name)}</span><b>${fmt(l.send)}</b></div>`).join('') : ''}${im.bio && im.bio.status === 'ok' && im.bio.send ? `<div><span>🖐️ ${esc(im.bio.devices.join(' / '))}</span><b>${fmt(im.bio.send)}</b></div>` : ''}${[im.mat && im.mat.status !== 'ok' ? `Material ${IX_ST[im.mat.status][0].toLowerCase()}` : '', im.bio && im.bio.status !== 'ok' ? `Biometric ${IX_ST[im.bio.status][0].toLowerCase()}` : ''].filter(Boolean).map((x) => `<div class="off"><span>${esc(x)}</span><b>—</b></div>`).join('')}</div>` : ''}
           <div class="ix-items" role="group" aria-label="Items">${ITEM_NAME_OPTIONS.map((name) => `<label class="tr-item-chip ${hasItem(name, r.itemName) ? 'on' : ''}"><input type="checkbox" data-ix-item="${esc(name)}" data-key="${k}" ${hasItem(name, r.itemName) ? 'checked' : ''}> ${ITEM_ICON[name]} ${esc(ITEM_LABEL[name])}</label>`).join('')}</div>
         </div>
@@ -5731,11 +5832,10 @@ body.colorful .tot b { color: var(--tone); }
             <div class="ix-tabs" role="tablist" data-ix-tabs></div>
             <input class="input ix-search" data-ix-search type="search" placeholder="🔎 Agent, ID, mobile, PIN, employee" value="${esc(state.filter.q)}" aria-label="Search requests">
             <button type="button" class="btn" data-ix-act="filters" aria-expanded="${IX.showFilters}">Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾</button>
-            <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="page" aria-label="More">⋯</button><span class="ix-menu" data-ix-menu-box="page" hidden><button type="button" data-ix-act="refresh">↻ Refresh</button><button type="button" data-ix-act="csv">⬇ CSV (sab dikhti)</button><button type="button" data-ix-act="recover">⏪ Restore requests</button><button type="button" data-ix-act="notify-check">🔔 Notification check</button></span></span>
+            <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="page" aria-label="More">⋯</button><span class="ix-menu" data-ix-menu-box="page" hidden><button type="button" data-ix-act="refresh">↻ Refresh</button><button type="button" data-ix-act="csv">⬇ CSV (all shown)</button><button type="button" data-ix-act="recover">⏪ Restore requests</button><button type="button" data-ix-act="notify-check">🔔 Notification check</button></span></span>
           </div>
           <div class="ix-filters" data-ix-filters ${IX.showFilters ? '' : 'hidden'}></div>
-          <div class="ix-head" role="row"><span><input type="checkbox" data-ix-selall aria-label="Select all visible"></span><span>Agent</span><span>Requested</span><span>Cover</span><span>Priority</span><span class="r">Tags</span><span></span></div>
-          <div class="ix-rows" data-ix-rows role="rowgroup">${U.spinner('Loading requests…')}</div>
+          <div class="ix-rows rq-wrap" data-ix-rows>${U.spinner('Loading requests…')}</div>
           <div class="ix-more" data-ix-more></div>
           <div class="ix-bar" data-ix-bar hidden></div>
         </div>
@@ -5778,12 +5878,11 @@ body.colorful .tot b { color: var(--tone); }
     if (state.reqError && !state.requests.length) rowsEl.innerHTML = `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`;
     else if (!state.reqLoaded) rowsEl.innerHTML = U.spinner('Loading requests…');
     else if (!shown.length) rowsEl.innerHTML = `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`;
-    else rowsEl.innerHTML = shown.map(ixRowHtml).join('');
+    else rowsEl.innerHTML = ixTableHtml(shown);
     const more = q('[data-ix-more]');
-    more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} aur dikhao</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
+    more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} more</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
     // keep a valid active row: first one in the list when nothing is chosen (desktop only)
     if (IX.active && !keys.has(IX.active)) IX.active = '';
-    if (!IX.active && shown.length && window.matchMedia && window.matchMedia('(min-width: 1000px)').matches) IX.active = shown[0].key;
     ixPaintDetail(full);
     ixPaintBar();
   }
@@ -5814,7 +5913,6 @@ body.colorful .tot b { color: var(--tone); }
     root.querySelectorAll('.ix-row').forEach((el) => el.classList.toggle('act', el.dataset.ixKey === key));
     ixPaintDetail(true);
     if (scroll) { const el = root.querySelector(`.ix-row[data-ix-key="${CSS.escape(key)}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
-    if (window.matchMedia && !window.matchMedia('(min-width: 1000px)').matches) { const d = root.querySelector('[data-ix-detail]'); if (d && d.scrollIntoView) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }
   /** Change many requests' status in one go — optimistic, one server call per 200, Undo in the toast. */
   async function ixSetStatusMany(list, status, opts) {
@@ -5867,7 +5965,7 @@ body.colorful .tot b { color: var(--tone); }
   /** Save one field of a request at once (courier, barcode, note, items) — no reload, no waiting. */
   function ixSaveField(dr, field, value, okMsg) {
     if (String(dr.req[field] || '') === String(value || '')) return;
-    putRequest(dr.req, { [field]: value }).then(() => { if (okMsg) U.toast(okMsg, 'ok'); ixPaint(); })
+    putRequest(dr.req, { [field]: value }).then(() => { if (okMsg) U.toast(okMsg, 'ok'); ixPaint(); if (field === 'trackingNo') return loadRequests(true).then(() => ixPaint()); })
       .catch((err) => { U.toast('Save nahi hua: ' + ((err && err.message) || ''), 'err'); ixPaint(true); });
     ixPaint();
   }
@@ -6049,6 +6147,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!root || IX.dispatch || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t && t.matches && t.matches('input,select,textarea,[contenteditable="true"]')) { if (e.key === 'Escape') t.blur(); return; }
+    if (e.key === 'Escape' && IX.active) { IX.active = ''; IX.draft = null; IX.itemDraft = null; ixPaint(true); return; }
     const list = state.dview.slice(0, state.limit);
     const i = list.findIndex((dr) => dr.key === IX.active);
     const dr = i >= 0 ? list[i] : null;
@@ -6130,6 +6229,7 @@ body.colorful .tot b { color: var(--tone); }
         const dr = opEl.dataset.key ? findDr(opEl.dataset.key) : (IX.active ? findDr(IX.active) : null);
         if (op === 'close') { IX.active = ''; IX.draft = null; IX.itemDraft = null; ixPaint(true); return; }
         if (!dr) return;
+        if (op === 'trackno') { ixSelect(dr.key); setTimeout(() => { const f = root.querySelector('[data-ix-f="trackingNo"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 60); return; }
         if (op === 'approve') {
           ixApprove(dr);
         }
@@ -6201,7 +6301,7 @@ body.colorful .tot b { color: var(--tone); }
         const dr = findDr(t.dataset.key); if (!dr) return;
         const f = t.dataset.ixF;
         const v = f === 'firstBarcode' || f === 'lastBarcode' ? String(t.value || '').replace(/[^\d-]/g, '') : clean(t.value);
-        ixSaveField(dr, f, v, f === 'courier' ? (v ? `🚚 Courier: ${v}` : '🚚 Courier hataya') : f === 'adminNote' ? '💬 Note save' : (v ? '🔢 Barcode save' : '🔢 Barcode hataya'));
+        ixSaveField(dr, f, v, f === 'trackingNo' ? (v ? '🚚 Tracking number saved' : '🚚 Tracking number removed') : f === 'courier' ? (v ? `🚚 Courier: ${v}` : '🚚 Courier hataya') : f === 'adminNote' ? '💬 Note save' : (v ? '🔢 Barcode save' : '🔢 Barcode hataya'));
         return;
       }
       if (t.matches('[data-ix-item]')) {

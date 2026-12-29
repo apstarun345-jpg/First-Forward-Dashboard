@@ -146,7 +146,7 @@
       catch (e) { U.toast(String((e && e.message) || e)); b.disabled = false; b.textContent = '↻ Import now'; }
     });
   }
-  async function load() { st.data = await FF.auth.api('/api/chassis'); return st.data; }
+  async function load() { for (let i = 0; i < 24; i++) { st.data = await FF.auth.api(`/api/chassis?t=${Date.now()}`); if (!st.data.loading) break; await new Promise((r) => setTimeout(r, 5000)); } return st.data; }
   async function render(root) {
     if (!document.getElementById('cc-style')) {
       const s = document.createElement('style'); s.id = 'cc-style';

@@ -238,8 +238,19 @@ export function pruneMailState(state, now = Date.now(), keepDays = 45) {
 const pad = (n) => String(n).padStart(2, '0');
 /** Gmail search `after:/before:` ke liye YYYY/MM/DD (before exclusive → +1 din). */
 const gmailDay = (iso, plus = 0) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + plus); return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}`; };
+const subjectWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Is this one of the wanted subjects? Spaces, dashes and underscores do not matter. */
+export function subjectFits(subject, subjects) {
+  const have = subjectWords(subject);
+  return !have || (subjects || []).some((s) => have.includes(subjectWords(s)));
+}
 export function buildQuery(subjects, from, to) {
-  const subs = (subjects || []).map((s) => `"${String(s).replace(/"/g, '')}"`);
+  // v3.125.1063 — Gmail reads "Request_APNA" as ONE word. Since 22 Dec 2026 the bank writes the subject without the space before "_",
+  // so the exact phrase no longer matched. The phrase without its last word is searched too; subjectFits() then keeps the right mails.
+  const subs = [...new Set((subjects || []).flatMap((s) => {
+    const t = String(s).replace(/"/g, ''), short = t.replace(/[\s_-]+[^\s_-]+\s*$/, '');
+    return subjectWords(t).split(' ').length >= 3 && short ? [t, short] : [t];
+  }))].map((s) => `"${s}"`);
   if (!subs.length) throw new Error('At least one subject is required.');
   let q = `subject:(${subs.join(' OR ')})`;
   if (MONTH_RE.test(from || '')) q += ` after:${gmailDay(from, -1)}`;   // 1 din pad: Gmail ka date timezone alag hota hai
@@ -361,6 +372,7 @@ export function createComplaintsService({ getStore, getConfig, lookupAgent, enri
       if (!out || !Array.isArray(out.threads)) throw new Error('Apps Script returned no complaints data — update Code.gs + deploy a New version.');
       st.me = Array.isArray(out.me) ? out.me : st.me;
       for (const th of out.threads) {
+        if (!subjectFits(th.subject, c.subjects)) continue;
         const rows = parseThread(th, { me: st.me, cfg: c, now: now() });
         for (const r of rows) { const c = issuerCache.get(r.key); if (c) { if (c.issuer) r.issuer = c.issuer; r.issuerTriedAt = c.at; } }
         if (rows.length) byThread.set(th.id, rows); n++;

@@ -28,6 +28,7 @@ import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
+import { guardReads, createWake } from './mac-wake.js';
 import { createLiveMirror } from './live-mirror.js';
 import { TIMES, noteTimes, sameValue, copyIsNewer, newerUsers } from './config-times.js';
 import { COPY_PATH, PULL_PATH, newsFor, cleanNews, verifyCopy, signCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
@@ -69,6 +70,7 @@ import { buildTagStory, createStoryCache, storyQuery } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
 import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
+import { createGuard, parseCourier, courierState, missingParcels, matchParcels, tabNames, prevYm, dayRule, importRule, dropRule, masterRule, dayKey as guardDay, istHour as guardHour, nice as guardNice, STATUS as PARCEL_STATUS } from './sheet-guard.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
@@ -153,8 +155,9 @@ async function gvizAcquire(priority) {
 /** Client ne `prio=1` bheja (profile ke interactive boxes — GV KYC etc.) → us URL ko priority lane. */
 const GVIZ_PRIORITY_URLS = new Set();
 /** Small `limit N` (N ≤ 200) queries are interactive lookups → queue ke aage. */
+const TAB_READS = new Set();   // parts of a whole tab for the Mac's memory: they go first, everybody else waits for that tab
 function gvizPriority(url) {
-  if (GVIZ_PRIORITY_URLS.has(url)) return true;
+  if (GVIZ_PRIORITY_URLS.has(url) || TAB_READS.has(url)) return true;
   try {
     const tq = new URL(url).searchParams.get('tq') || '';
     const m = tq.match(/\blimit\s+(\d+)/i);
@@ -233,7 +236,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -272,6 +275,7 @@ export const PAGE_PERMISSIONS = [
   { key: 'fastagMapping', label: 'GV Partner · FASTag Mapping (admin-only API mapping)', group: 'GV Partner' },
   { key: 'agentsOverview', label: 'Reports · GV & FF Agents Summary (stock agents · direct/TL · active/inactive)', group: 'Reports' },
   { key: 'invRecon', label: 'Reports · Inventory Reconciliation (agent / TL tag age · ZIP / CSV download)', group: 'Reports' },
+  { key: 'monthVideo', label: 'Reports · Month Video (30 second film of a month: TL race, classes, total · MP4)', group: 'Reports' },
   { key: 'chassisClosure', label: 'Reports · Chassis Tag Closure Report (IDFC auto-closed chassis tags · negative balance)', group: 'Reports' },
   { key: 'tollDebit', label: 'Reports · Toll Debit (roz ka toll debit · date-wise · class-wise)', group: 'Reports' },
   { key: 'directAgents', label: 'Cross-channel · Direct Agents & TLs (FF APS + GV no-TL rule)', group: 'Cross Channel' },
@@ -2594,13 +2598,15 @@ function upstreamUrl(params) {
   const sheetId = (params.get('id') || db.settings.sheetId || DEFAULT_SHEET_ID).replace(/[^A-Za-z0-9_-]/g, '');
   return `${GVIZ_BASE}/spreadsheets/d/${sheetId}/gviz/tq?${p.toString()}`;
 }
+let macWake = null;
+const macReads = SITE_COPY ? guardReads(globalThis.fetch) : null; if (macReads) globalThis.fetch = macReads.fetch;
 // 🖥️ v3.125.987 — the Mac copy keeps EIR, StockDataa and GV Master whole in memory (live-mirror.js); pages are answered from there.
 const LIVE_TABS = [];
 function liveTabsStart() {
   if (!SITE_COPY || LIVE_TABS.length || process.env.LIVE_TABS === 'off') return;
   const read = async (id, tab, gid, tq) => {
     const qp = new URLSearchParams({ id, tq }); if (gid) qp.set('gid', gid); else qp.set('sheet', tab);
-    const out = await fetchUpstreamGoogle(upstreamUrl(qp), { timeoutMs: 120e3 });
+    const u = upstreamUrl(qp); let out; TAB_READS.add(u); try { out = await fetchUpstreamGoogle(u, { timeoutMs: 120e3 }); } finally { TAB_READS.delete(u); }
     if (out.status < 200 || out.status >= 300 || !goodGvizBody(out.body)) throw new Error(`Google answered ${out.status}`);
     return parseGvizServer(out.body);
   };
@@ -2640,7 +2646,7 @@ async function gvizHeavyAcquire() {
   await new Promise((resolve) => gvizHeavy.queue.push(resolve));
 }
 function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
-function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
+function gvizUrlIsHeavy(url) { if (TAB_READS.has(url)) return false; try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
 // 24 Dec — whole-tab reads: their own one-slot gate (see gviz-gate.js gvizIsFullTab)
 const gvizFull = { active: 0, queue: [] };
 function gvizUrlIsFullTab(url) { try { return gvizIsFullTab(new URL(url).searchParams.get('tq')); } catch { return false; } }
@@ -7450,7 +7456,7 @@ const TIH_TAB = 'CACHE_TIH';
 let tihXlsMod = null;
 const tihSvc = createTihService({
   getStore: () => (complaintsSvc.getStore ? complaintsSvc.getStore() : null),
-  load: async () => { const r = await durLoad(TIH_TAB, 'tih'); return r ? r.obj : null; },
+  load: async () => { const r = await durLoadSure(TIH_TAB, 'tih'); return r ? r.obj : null; },
   save: (obj, meta) => durSave(TIH_TAB, 'tih', obj, meta),
   lookupGv: (items) => complaintsGvIssuers(items),
   lookupTl: complaintsLookupAgent,
@@ -7483,21 +7489,26 @@ const bankCmpSheet = createComplaintsSheetService({
   sheetId: () => String(((db.settings || {}).tihSheet || {}).sheetId || '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw'),
   rows: async () => {
     await Promise.race([complaintsSvc.ensureRange(BANK_CMP_FROM).catch(() => null), new Promise((r) => setTimeout(r, 120e3))]);
+    const cover = complaintsSvc.meta().coverFrom;   // v3.125.1063 — only some months read → the sheet is left alone, not shortened
+    if (!cover || cover > BANK_CMP_FROM) throw new Error('not all months are read from Gmail yet');
     await Promise.race([loadRegistryFull(false).catch(() => null), new Promise((r) => setTimeout(r, 15e3))]);
     return complaintsSvc.rows({ from: BANK_CMP_FROM });
   }
 });
-// 22 Dec — a run that stopped on "busy, retry" (the Apps Script lock) tries once more 3 min later instead of waiting 30 min
-let bankCmpRetry = null;
-function bankCmpRun(again) {
-  return bankCmpSheet.run({}).then((r) => {
-    if (r && (r.wrote || r.error)) console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200));
-    if (r && r.error && /busy/i.test(String(r.error)) && !again && !bankCmpRetry) { bankCmpRetry = setTimeout(() => { bankCmpRetry = null; bankCmpRun(true); }, 3 * 60e3); bankCmpRetry.unref?.(); }
-  }).catch(() => {});
+// v3.125.1063 — both tabs are kept in step all the time: every 5 minutes, and again after 2 minutes if one could not be written.
+//    Written by the live site only (always on); two writers on one tab could overwrite each other.
+const sheetTurn = (name, job, everyMs, firstMs) => {
+  const turn = async () => {
+    let bad = false;
+    try { const r = await job(); bad = !!(r && r.error); if (r && (r.wrote || r.error)) console.log(`${name}:`, JSON.stringify(r).slice(0, 300)); } catch { bad = true; }
+    setTimeout(turn, bad ? 2 * 60e3 : everyMs).unref();
+  };
+  setTimeout(turn, firstMs).unref();
+};
+if (!SITE_COPY) {
+  sheetTurn('🏷️ TIH sheet', () => tihSheet.run({}), 5 * 60e3, 4 * 60e3);
+  sheetTurn('🏦 Bank complaints sheet', () => bankCmpSheet.run({}), 5 * 60e3, 6 * 60e3);
 }
-setTimeout(() => { bankCmpSheet.run({}).then((r) => console.log('🏦 Bank complaints sheet:', JSON.stringify(r).slice(0, 200))).catch(() => {}); setInterval(() => { bankCmpRun(); }, 30 * 60e3).unref(); }, 9 * 60e3).unref();
-setTimeout(() => { tihSheet.run({}).then((r) => console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 6 * 60e3).unref();
-setInterval(() => { tihSheet.run({}).then((r) => { if (r && (r.wrote || (r.sent && r.sent.length) || r.error)) console.log('🏷️ TIH sheet:', JSON.stringify(r).slice(0, 300)); }).catch(() => {}); }, 5 * 60e3).unref();
 // 🚚 Chassis Tag Auto Closure Report (v3.125.938) — IDFC daily mail ka S3 CSV → 95 din (CACHE_CHASSIS) + user ki sheet me mirror. chassis-closure.js
 const CHASSIS_TAB = 'CACHE_CHASSIS';
 const CHASSIS_SHEET = { sheetId: '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw', tab: 'Sheet1' };
@@ -7508,7 +7519,12 @@ const chassisSvc = createChassisService({
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 90e3);
     try { const r = await fetch(url, { signal: ac.signal }); const txt = await r.text(); if (!r.ok) throw new Error(`HTTP ${r.status} ${txt.slice(0, 120)}`); return txt; } finally { clearTimeout(t); }
   },
-  load: async () => { const r = await durLoad(CHASSIS_TAB, 'chassis'); return r ? r.obj : null; },
+  readSheet: async (cfg) => {   // the sheet as it is shown (days and times as text)
+    const out = await fetchUpstream(`${GVIZ_BASE}/spreadsheets/d/${cfg.sheetId}/export?format=csv&gid=${encodeURIComponent(String(cfg.gid || '0'))}`);
+    if (out.status < 200 || out.status >= 300 || /^\s*<(!doctype|html)/i.test(out.body)) throw new Error(`CSV HTTP ${out.status}`);
+    return parseCsvText(out.body);
+  },
+  load: async () => { const r = await durLoadSure(CHASSIS_TAB, 'chassis'); return r ? r.obj : null; },
   save: (obj, meta) => durSave(CHASSIS_TAB, 'chassis', obj, meta)
 });
 let chassisDay = '';
@@ -7516,9 +7532,10 @@ function chassisTick() {
   const ist = new Date(Date.now() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10), h = ist.getUTCHours();
   if (h < 12 || chassisDay === day) return;   // roz 12:00 IST ke baad ek baar (12–1 ke beech; deploy/sleep miss ho to baad me)
   chassisDay = day;
-  chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure import:', JSON.stringify(r).slice(0, 300))).catch((e) => console.warn('chassis import:', e && e.message));
+  chassisSvc.run(chassisCfg()).then((r) => { if (r && (r.error || (r.sheet && r.sheet.error))) chassisDay = ''; return r; }).then((r) => console.log('🚚 chassis closure import:', JSON.stringify(r).slice(0, 300))).catch((e) => console.warn('chassis import:', e && e.message));
 }
-setTimeout(() => { chassisSvc.run(chassisCfg()).then((r) => console.log('🚚 chassis closure boot import:', JSON.stringify(r).slice(0, 300))).catch(() => {}); }, 4 * 60e3).unref();
+const chassisBoot = (left) => { chassisSvc.run(chassisCfg()).then((r) => { console.log('🚚 chassis closure boot import:', JSON.stringify(r).slice(0, 500)); if (left && r && (r.error || (r.sheet && r.sheet.error))) setTimeout(() => chassisBoot(left - 1), 3 * 60e3).unref(); }).catch(() => {}); };
+setTimeout(() => chassisBoot(10), 4 * 60e3).unref();
 setInterval(chassisTick, 5 * 60e3).unref();
 // 🆕 v3.125.953 — New IDs · Stock Mapped: check StockDataa vs Sheet4 every 30 min (robot alert on a new ID with stock).
 setTimeout(() => { newIdsData(false).catch(() => {}); setInterval(() => { newIdsData(true).catch(() => {}); }, 30 * 60e3).unref(); }, 8 * 60e3).unref();
@@ -7980,8 +7997,14 @@ async function durSaveOnce(tab, kind, obj, meta, retried) {
     durProgress.delete(tab); profilePack.err = `save ${tab}: ` + String((err && err.message) || err).slice(0, 120); return false;
   }
 }
-async function durLoad(tab, kind) {
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') return null;
+/** Like durLoad, but a failed read is an error. null = really nothing saved (or a copy that cannot be unpacked). */
+async function durLoadSure(tab, kind) {
+  const r = await durLoad(tab, kind, true);
+  if (r && r.failed) throw new Error(r.failed);
+  return r;
+}
+async function durLoad(tab, kind, sure) {
+  if (!sheetsStore || typeof sheetsStore.call !== 'function') return sure && STORAGE_BACKEND === 'appsscript' ? { failed: 'storage is not open yet' } : null;
   try {
     const out = await sheetsStore.call('readrange', { spreadsheetId: '', tab, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 3 });
     const rows = (out && out.rows) || []; const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
@@ -7993,7 +8016,11 @@ async function durLoad(tab, kind) {
     await new Promise((r) => setImmediate(r));
     const obj = JSON.parse(raw.toString('utf8'));
     return { head, obj };
-  } catch (err) { profilePack.err = `load ${tab}: ` + String((err && err.message) || err).slice(0, 120); return null; }
+  } catch (err) {
+    const why = String((err && err.message) || err).slice(0, 120); profilePack.err = `load ${tab}: ` + why;
+    if (sure && !(err instanceof SyntaxError) && !/^Z_/.test(String(err && err.code)) && !/not found|nahi mila|does not exist|no such/i.test(why)) return { failed: why };
+    return null;
+  }
 }
 // 📒 v3.125.427 — DISPATCH LEDGER PACK: roz raat (IST 01:30) poora ledger ek baar padh kar index banta hai + Sheet (CACHE_LEDGER) me durable save.
 // Restart / deploy ke baad bhi turant wahi index load → Barcode Checker ka dispatch date / naam ms me (live Google query nahi).
@@ -8856,6 +8883,89 @@ async function robotBrainRun(reason) {
     if (robotBrain.lastErr) { robotBrain.at = 0; setTimeout(() => robotBrainRun('retry').catch(() => {}), 4 * 60e3).unref?.(); } // fail → 4 min me dobara
   }
 }
+// ================================================================ 🛡️ v3.125.1065 — Sheet Guard (sheet-guard.js): every sheet is looked at all day. Reads only.
+const guardStore = () => { const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected'); return st; };
+const guardLink = (id, gid) => (id ? `https://docs.google.com/spreadsheets/d/${id}/edit${gid ? `#gid=${gid}` : ''}` : '');
+/** small Google query → rows of raw values */
+async function guardQuery(id, tab, tq, headers) {
+  const out = await fetchUpstream(upstreamUrl(new URLSearchParams({ id, sheet: tab, ...(headers ? { headers } : {}), tq })), { timeoutMs: 60e3 });
+  if (out.status < 200 || out.status >= 300) throw new Error(`${tab}: Google answered ${out.status}`);
+  return (parseGvizServer(out.body).rows || []).map((r) => (r.c || []).map((c) => (c ? c.v : null)));
+}
+const guardDate = (v) => { const m = /^Date\((\d+),(\d+),(\d+)/.exec(String(v || '')); return m ? `${m[1]}-${String(Number(m[2]) + 1).padStart(2, '0')}-${m[3].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : ''; };
+/** "Date(2026,11,29,9,20,33)" (India time) or "29/12/2026 09:20:33" → ms */
+function guardTime(v) {
+  const s = String(v || ''); let m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/.exec(s); if (m) return Date.UTC(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - 5.5 * 3600e3;
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2})/.exec(s); if (!m) return 0; const a = Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) - 5.5 * 3600e3, b = Date.UTC(+m[3], +m[1] - 1, +m[2], +m[4], +m[5]) - 5.5 * 3600e3; return +m[2] > 12 ? b : +m[1] > 12 ? a : Math.abs(Date.now() - a) < Math.abs(Date.now() - b) ? a : b;
+}
+async function guardImport(id, tab) { const L = (await guardQuery(id, 'IMPORT_LOG', `select A, B where A = '${tab.replace(/'/g, '')}'`)).map((r) => guardTime(r[1])).filter((t) => t && t < Date.now() + 36e5); return L.length ? Math.max(...L) : 0; }
+const guardSheets = { ff: () => cleanId((db.settings || {}).sheetId) || DEFAULT_SHEET_ID, gv: () => cleanId((db.settings || {}).gvSheetId), chassis: '18J3s6JcRwhA3etyRvxcHrkO56-20w_RPgd65_KeaJyw' };
+const COURIER_SHEETS = { trackon: { id: String(process.env.TRACKON_SHEET_ID || '1g8INA1kgy-lRjyUL-HQaelL680ELO33CliqMfm5tujA').trim(), name: 'Trackon Packets' }, dtdc: { id: String(process.env.GOKUL_SHEET_ID || '1NQAFPDg3INuwD28MznjY8fDWGPbeUEMphbWzGGWC6y4').trim(), name: 'APS 796 Gokul Nagar (DTDC)' } };
+const guardTabs = new Map(), guardParcels = {};   // `${id}|${ym}` → tab name · key → { rows, state, old, tab, at }
+/** The month tab of a sheet, whatever way its name is written; '' = there is none yet */
+async function guardTab(id, ym) {
+  const k = `${id}|${ym}`, had = guardTabs.get(k); if (had && (had.tab || Date.now() - had.at < 50 * 60e3)) return had.tab;
+  const names = tabNames(ym); let tab = ''; for (let i = 0; i < names.length && !tab; i += 6) { const r = await guardStore().call('sheetmeta', { spreadsheetId: id, tabs: names.slice(i, i + 6).map((t) => ({ tab: t, keyCol: 'A' })) }, { timeoutMs: 60e3, attempts: 3 }); const hit = ((r && r.tabs) || []).find((t) => !t.error); if (hit) tab = hit.tab; }
+  guardTabs.set(k, { tab, at: Date.now() }); return tab;
+}
+async function guardCourier(key) {
+  const S = COURIER_SHEETS[key], today = guardDay(Date.now()), ym = today.slice(0, 7), pm = prevYm(ym), day = Number(today.slice(8)), keep = guardParcels[key] ||= {};
+  const read = async (m) => { const tab = await guardTab(S.id, m); if (!tab) return null; const r = await guardStore().call('readtab', { spreadsheetId: S.id, tab, maxRows: 4000, maxCols: 16 }, { timeoutMs: 90e3, attempts: 3 }), x = parseCourier((r && r.values) || [], { sheet: key, ym: m }); if (!x.ok) throw new Error(`${S.name}, ${tab}: the headings AWB and STATUS were not found`); return { ...x, tab }; };
+  const cur = await read(ym); if (!keep.old || keep.oldYm !== pm || Date.now() - keep.oldAt > 3 * 3600e3) { keep.old = (await read(pm)) || { rows: [] }; keep.oldYm = pm; keep.oldAt = Date.now(); }
+  const rows = [...(cur ? cur.rows : []), ...keep.old.rows], c = courierState(rows, today), more = [], add = (code, n, note) => n && more.push({ code, n, note }), last = c.last ? `up to ${guardNice(c.last)}` : ''; Object.assign(keep, { rows, state: c, tab: cur ? cur.tab : '', at: Date.now() });
+  add('stuck', c.late, `${c.late} parcels on the way for 5 days or more`); add('back', c.back, `${c.back} coming back`); add('nostatus', c.noStatus, `${c.noStatus} without a status`); add('wrong', c.wrong, `${c.wrong} rows to correct`);
+  const text = cur ? `${c.total} sent, ${c.delivered} delivered` : '', idle = c.last ? Math.round((Date.parse(today) - Date.parse(c.last)) / 864e5) : 99;
+  if (!cur && day > 3) return { state: 'bad', last, note: `There is no tab for ${guardNice(`${ym}-01`).slice(2)} ${ym.slice(0, 4)} yet`, code: 'tab', more };
+  if (idle > 3) return { state: 'watch', last, note: `No new entry since ${guardNice(c.last)}`, code: 'old', more, count: rows.length };
+  const [first, ...rest] = more; return first ? { state: 'watch', last, note: [text, ...more.map((x) => x.note)].filter(Boolean).join(' · '), code: first.code, n: first.n, more: rest } : { state: 'ok', last, note: text || 'The new month has just begun' };
+}
+// 🚚 v3.125.1066 — courier status and tracking number of the tag requests. Reading is shared with Sheet Guard; a list that is opened makes it fresh.
+let parcelsBusy = null, parcelsTry = 0, parcelsMemo = { key: '', map: new Map() };
+const parcelsAt = () => Math.min((guardParcels.trackon || {}).at || 0, (guardParcels.dtdc || {}).at || 0);
+function parcelsFresh() {
+  if (parcelsBusy || Date.now() - parcelsAt() < 10 * 60e3 || Date.now() - parcelsTry < 60e3 || process.uptime() * 1000 < (Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 30e3 : 120e3)) || !(complaintsSvc.getStore && complaintsSvc.getStore())) return;
+  parcelsTry = Date.now(); parcelsBusy = (async () => { for (const k of Object.keys(COURIER_SHEETS)) await guardCourier(k); })().catch((e) => console.warn('request couriers:', String((e && e.message) || e).slice(0, 140))).finally(() => { parcelsBusy = null; });
+}
+/** { at, map(id → view) } for the given requests; at 0 = the courier sheets have not been read since the start */
+function requestParcels(list) {
+  parcelsFresh(); const at = parcelsAt(); if (!at) return { at: 0, map: new Map() }; const all = guardRequests(); let m = ''; for (const r of all) { const v = String(r.updatedAt || r.at || ''); if (v > m) m = v; }
+  const key = `${(guardParcels.trackon || {}).at}|${(guardParcels.dtdc || {}).at}|${all.length}|${m}|${guardDay(Date.now())}`; if (parcelsMemo.key !== key) parcelsMemo = { key, map: matchParcels(all, Object.values(guardParcels).flatMap((x) => x.rows || []), Date.now()) };
+  const map = new Map(); for (const r of list || []) { const v = r && parcelsMemo.map.get(r.id); if (v) map.set(r.id, v); } return { at, map };
+}
+/** what goes out on the employee link: the parcel and the agent's mobile number, never an address */
+const parcelOut = (r, got) => { const v = got.map.get(r.id), bare = ({ pl, ...x }) => x; return v ? { parcel: { ...bare(v), x: v.x.map(bare) }, mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10) } : {}; };
+const guardRequests = () => ((typeof workspaceStore === 'function' ? workspaceStore().tagRequests : (db.notify && db.notify.workspace && db.notify.workspace.tagRequests)) || []).filter((r) => r && r.id);
+const sheetGuard = createGuard({
+  state: new Proxy({}, { get: (_, k) => guardMemory()[k], set: (_, k, v) => { guardMemory()[k] = v; return true; } }), save: () => { persist('notify').catch(() => {}); },
+  onNews: (L) => { if (SITE_COPY || !vapidKeys || feats().robotPush === false) return; if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {}; const sent = (db.notify.watch.robotSent ||= {}); for (const x of L) if (x.prio && !sent[x.key] && !robotBrain.queue.some((q) => q.key === x.key)) robotBrain.queue.unshift({ key: x.key, title: `🤖 ${x.title}`, body: x.body, link: x.link, prio: true }); },
+  checks: [
+    { key: 'eir', name: 'EIR (First Forward issuance)', group: 'Issuance and stock', link: guardLink(DEFAULT_SHEET_ID), every: 20 * 60e3, run: async () => { const s = db.settings || {}, e = s.eir || {}, d = e.date || 'AA'; return dayRule((await guardQuery(guardSheets.ff(), s.eirSheet || 'EIR', `select ${d}, count(${e.tagId || 'A'}) where ${d} >= date '${guardDay(Date.now() - 25 * 864e5)}' group by ${d}`)).map((r) => ({ d: guardDate(r[0]), n: Number(r[1]) || 0 })), Date.now()); } },
+    { key: 'stock', name: 'StockDataa (First Forward stock)', group: 'Issuance and stock', link: guardLink(DEFAULT_SHEET_ID), every: 20 * 60e3, run: async (was) => { const s = db.settings || {}, tab = s.stockSheet || 'StockDataa', [at, n] = await Promise.all([guardImport(guardSheets.ff(), tab), guardQuery(guardSheets.ff(), tab, `select count(${(s.stock && s.stock.barcode) || 'D'})`).then((r) => Number(r[0] && r[0][0]) || 0)]), drop = dropRule(n, was.count, 'tags'), r = importRule(at, Date.now()); if (drop) return { ...drop, last: r.last }; return { ...r, note: r.state === 'ok' ? `${n.toLocaleString('en-IN')} tags` : r.note, count: n }; } },
+    { key: 'gvmaster', name: 'GV Master (GV issuance)', group: 'Issuance and stock', link: '', every: 15 * 60e3, run: async () => { const m = ((db.settings || {}).gv || {}).master || {}, d = m.date || 'P'; if (!guardSheets.gv()) return { state: 'wait', last: '', note: 'The sheet is not set in Settings' }; return dayRule((await guardQuery(guardSheets.gv(), m.tab || 'GV Master', `select ${d}, count(${m.tagId || 'I'}) where ${d} >= date '${guardDay(Date.now() - 25 * 864e5)}' group by ${d}`)).map((r) => ({ d: guardDate(r[0]), n: Number(r[1]) || 0 })), Date.now(), { lag: 0, due: 13, what: 'import' }); } },
+    { key: 'gvstock', name: 'Tag Assignment (GV stock)', group: 'Issuance and stock', link: '', every: 15 * 60e3, run: async (was) => {
+      const g = gvTagApi.status(); if (g.enabled && g.rows) { const n = Number(g.rows) || 0, drop = dropRule(n, was.count, 'tags'), age = Number(g.ageSec) || 0; if (drop) return drop; if (age > 6 * 3600) return { state: 'bad', last: `${Math.round(age / 3600)} hours ago`, note: 'The GV stock service has not answered for hours', code: 'late' }; return { state: 'ok', last: age < 3600 ? 'live' : `${Math.round(age / 3600)} hours ago`, note: `${n.toLocaleString('en-IN')} tags`, count: n }; }
+      return importRule(await guardImport(guardSheets.gv(), 'Tag Assignment'), Date.now()); } },
+    { key: 'tih', name: 'Tag In Hand', group: 'From the bank mails', link: guardLink(guardSheets.chassis, 1001), every: 5 * 60e3, run: async () => { const v = await tihSvc.view(); if (!v.meta.loaded) return { state: 'wait', last: '', note: 'The saved list is still loading' }; const d = (v.rows[0] || {}).day || '', m = v.rows.filter((r) => String(r.day || '').startsWith(d.slice(0, 7))).length, l = SITE_COPY ? null : tihSheet.status(), last = d ? `mail of ${guardNice(d)}` : ''; if (l && l.error) { globalThis.__tihBad = globalThis.__tihBad || Date.now(); if (Date.now() - globalThis.__tihBad > 30 * 60e3) return { state: 'bad', last, note: 'The tab could not be written for half an hour. It is tried again by itself', code: 'write' }; } else globalThis.__tihBad = 0; if (v.meta.error) return { state: 'watch', last, note: 'The mails could not be read just now. It is tried again by itself', code: 'read' }; return { state: 'ok', last, note: `${m} tags in the tab` }; } },
+    { key: 'complaints', name: 'Bank complaints', group: 'From the bank mails', link: guardLink(guardSheets.chassis, 1004), every: 5 * 60e3, run: async () => { const m = complaintsSvc.meta(); if (!m.okAt) return { state: m.error ? 'watch' : 'wait', last: '', note: m.error ? 'The mails could not be read just now. It is tried again by itself' : 'The mails are being read', code: 'read' }; const L = complaintsSvc.rows({}), pend = L.filter((r) => /pending/i.test(r.status)).length, last = L[0] ? `case of ${guardNice(guardDay(L[0].date))}` : '', w = SITE_COPY ? null : bankCmpSheet.status(); if (w && w.error) { globalThis.__cmpBad = globalThis.__cmpBad || Date.now(); if (Date.now() - globalThis.__cmpBad > 40 * 60e3) return { state: 'bad', last, note: 'The tab could not be written for a while. It is tried again by itself', code: 'write' }; } else globalThis.__cmpBad = 0; return { state: 'ok', last, note: pend ? `${pend} pending` : 'none pending' }; } },
+    { key: 'chassis', name: 'Chassis closures', group: 'From the bank mails', link: guardLink(guardSheets.chassis, 0), every: 15 * 60e3, run: async () => { const v = await chassisSvc.view(); if (v.loading) return { state: 'wait', last: '', note: 'The saved list is still loading' }; const L = v.days || [], last = L[L.length - 1] || '', when = last ? `up to ${guardNice(last)}` : ''; if (!last) return { state: 'bad', last: '', note: 'No day is saved', code: 'empty' }; const want = guardDay(Date.now() - (guardHour(Date.now()) >= 15 ? 1 : 2) * 864e5), miss = []; for (let i = 1; i <= 6; i++) { const d = guardDay(Date.now() - i * 864e5); if (d <= want && !L.includes(d)) miss.push(d); } if (last < want) return { state: 'bad', last: when, note: `The report of ${guardNice(want)} has not come. The link in the mail works for 7 days only`, code: 'late' }; if (miss.length) return { state: 'watch', last: when, note: `Missing: ${miss.map(guardNice).join(', ')}. The link in the mail works for 7 days only`, code: 'late' }; return { state: 'ok', last: when, note: `${v.rows.length} closures` }; } },
+    { key: 'toll', name: 'Toll Tags (EToll)', group: 'From the bank mails', link: '', every: 60 * 60e3, run: async () => { const L = (db.settings || {}).tollImportLog, at = Array.isArray(L) ? Math.max(0, ...L.map((x) => (typeof x.at === 'number' ? x.at : Date.parse((x && x.at) || '') || 0))) : 0; if (!at) return { state: 'wait', last: '', note: 'No import has been reported to the site yet' }; const n = Math.floor((Date.now() - at) / 864e5), when = guardNice(guardDay(at)); return n >= 2 ? { state: 'bad', last: when, note: `No import for ${n} days`, code: 'late' } : { state: 'ok', last: when, note: '' }; } },
+    { key: 'trackon', name: COURIER_SHEETS.trackon.name, group: 'Courier', link: guardLink(COURIER_SHEETS.trackon.id), every: 15 * 60e3, run: () => guardCourier('trackon') },
+    { key: 'dtdc', name: COURIER_SHEETS.dtdc.name, group: 'Courier', link: guardLink(COURIER_SHEETS.dtdc.id), every: 15 * 60e3, run: () => guardCourier('dtdc') },
+    { key: 'dispatch', name: 'Dispatch sheets (FF and GV)', group: 'Courier', link: '', every: 20 * 60e3, run: async () => {
+      const d = robotDispatchData(); if (!d || !d.latest) return { state: 'wait', last: '', note: 'The dispatch list is still loading' }; const idle = Math.round((Date.parse(guardDay(Date.now())) - Date.parse(d.latest)) / 864e5), last = `up to ${guardNice(d.latest)}`, rows = [...((guardParcels.trackon || {}).rows || []), ...((guardParcels.dtdc || {}).rows || [])];
+      const miss = guardParcels.trackon && guardParcels.dtdc && guardParcels.trackon.at && guardParcels.dtdc.at ? missingParcels(guardRequests(), rows, Date.now()) : []; globalThis.__guardMissing = miss; if (idle > 4) return { state: 'watch', last, note: `No new dispatch since ${guardNice(d.latest)}`, code: 'old' }; if (miss.length) return { state: 'watch', last, note: `${miss.length} sent on the site, but in no courier sheet`, code: 'missing', n: miss.length }; return { state: 'ok', last, note: `${Number(d.latestTotal || 0).toLocaleString('en-IN')} tags on ${guardNice(d.latest)}` }; } },
+    { key: 'requests', name: 'Tag Requests', group: 'Filled in by hand', link: guardLink(TAG_SHEET_FALLBACK_ID), every: 10 * 60e3, run: async () => { if (!storageOpen.notify.ready) return { state: 'wait', last: '', note: 'Still loading' }; const L = guardRequests(), now = Date.now(), at = (r) => Date.parse(r.approvedAt || r.updatedAt || r.at || '') || 0, miss = L.filter((r) => /^(approved|dispatched)$/.test(r.status) && now - at(r) < 10 * 864e5 && now - at(r) > 36e5 && r.sheetSync && r.sheetSync.error && !r.sheetSyncHold), pend = L.filter((r) => (r.status || 'pending') === 'pending').length, newest = Math.max(0, ...L.map((r) => Date.parse(r.at || '') || 0)), last = newest ? guardNice(guardDay(newest)) : ''; if (miss.length) return { state: 'bad', last, note: `${miss.length} approved but not in the sheet: ${miss.slice(0, 4).map((r) => `#${r.no || String(r.id).slice(-6)}`).join(', ')}`, code: 'unsent', n: miss.length }; return { state: 'ok', last, note: pend ? `${pend} pending` : 'none pending' }; } },
+    { key: 'master', name: 'Agent master (Sheet4)', group: 'Filled in by hand', link: guardLink('1AQZC4i7-MdO1jMC3PS-sWZHrizzaJm7G-tLW81gBdjk', '917852070'), every: 30 * 60e3, run: async (was) => { const m = masterRule(await loadRegistryFull(false)), drop = dropRule(m.n, was.count, 'agents'); if (drop) return drop; return { state: 'ok', last: `${m.n.toLocaleString('en-IN')} agents`, note: m.note, count: m.n }; } },
+    { key: 'payout', name: 'Payout sheets (APN and FNF)', group: 'Filled in by hand', link: guardLink(String(process.env.FNF_PAYOUT_SHEET_ID || '1eZMV79IYrBvTfR5me2IFSbsENp3GzmhWTfB2JNGqjeU')), every: 6 * 3600e3, run: async () => { const t = guardDay(Date.now()), pm = prevYm(t.slice(0, 7)), a = await guardTab(String(process.env.APN_PAYOUT_SHEET_ID || '1QyiXewYroY4ppqm2JFKfDmYybh5Un299kEG5mio2z00').trim(), pm), b = await guardTab(String(process.env.FNF_PAYOUT_SHEET_ID || '1eZMV79IYrBvTfR5me2IFSbsENp3GzmhWTfB2JNGqjeU').trim(), pm), name = `${guardNice(`${pm}-01`).slice(2)} ${pm.slice(2, 4)}`, no = [!a && 'APN', !b && 'FNF'].filter(Boolean); if (!no.length) return { state: 'ok', last: name, note: 'Both month tabs are there' }; return Number(t.slice(8)) < 10 ? { state: 'ok', last: '', note: `The tab ${name} is not made yet (${no.join(' and ')})` } : { state: 'watch', last: '', note: `The tab ${name} is missing in ${no.join(' and ')}`, code: 'tab' }; } }
+  ]
+});
+function guardMemory() { if (!db.notify || typeof db.notify !== 'object') return (globalThis.__guardMem ||= {}); if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {}; return (db.notify.watch.sheetGuard ||= {}); }
+function guardAnswer() {
+  const today = guardDay(Date.now()), couriers = Object.keys(COURIER_SHEETS).map((k) => { const x = guardParcels[k] || {}; return { key: k, name: COURIER_SHEETS[k].name, link: guardLink(COURIER_SHEETS[k].id), tab: x.tab || '', at: x.at || 0, ...(x.state || {}) }; });
+  const parcels = Object.values(guardParcels).flatMap((x) => x.rows || []).map((r) => ({ s: r.sheet, d: r.date, ym: r.ym, a: r.awb, n: r.name, p: r.place, pin: r.pin || r.pinRaw, m: r.mobile || r.mobileRaw, c: r.courier, st: r.status, raw: r.statusRaw, row: r.row, t: (r.t || []).map((x) => x.t) }));
+  return { ok: true, today, status: sheetGuard.status(), items: sheetGuard.items().map(({ more, why, ...x }) => ({ ...x, link: x.link || (/^gv/.test(x.key) ? guardLink(guardSheets.gv()) : x.key === 'toll' ? guardLink(tollTagsSheetId()) : '') })), news: sheetGuard.news(), couriers, parcels, missing: globalThis.__guardMissing || [], names: PARCEL_STATUS };
+}
+setTimeout(() => { const turn = () => sheetGuard.run().then(() => { const b = sheetGuard.items().filter((x) => x.state === 'bad' || x.state === 'watch').map((x) => `${x.key}:${x.code}`).join(' '); if (b !== globalThis.__guardLog) { globalThis.__guardLog = b; console.log(`🛡️ sheet guard: ${b || 'all sheets are fine'}`); } }).catch(() => {}).finally(() => setTimeout(turn, 3 * 60e3).unref()); turn(); }, Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 60e3 : 7 * 60e3)).unref();
 function robotAdminSubs() {
   return pushSubs().filter((s) => {
     const u = findUser(s.username);
@@ -11006,9 +11116,14 @@ async function copyStockFollow() {
     console.log('🖥️ new stock: stock index and office list are new too');
   } finally { copyStockFollowing = false; }
 }
+let dailyCheckTurn = 0;
+/** What open pages compare: changes when a daily sheet has new rows on this server (app.js looks at it, and reads the data again). */
+function dataStamp() {
+  try { const v = dailyTabs().map((t) => { const m = LIVE_TABS.find((x) => x.name === t.label); return `${t.label}:${m ? m.stamp() : dailySig(t.key)}`; }).join(';'); return crypto.createHash('sha1').update(v).digest('hex').slice(0, 12); } catch { return ''; }
+}
 async function checkDailyVersions(reason) {
-  if (dailyCheckRunning) return dailyCheckRunning;
-  dailyCheckRunning = (async () => {
+  if (dailyCheckRunning && reason !== 'awake') return dailyCheckRunning;   // after sleep an earlier look is dead: it is left behind
+  const turn = ++dailyCheckTurn, mine = (async () => {
     const changed = [], arrivals = [];
     for (const t of dailyTabs()) {
       try {
@@ -11039,6 +11154,7 @@ async function checkDailyVersions(reason) {
         }
         if (!vals && t.label === 'Tag Assignment') vals = gvTagApi.signature();   // 📦 API table: row count + content hash (catches agent moves too)
         if (!vals) { try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); } }   // column galat ho to old tareeka
+        if (turn !== dailyCheckTurn) return changed;
         const n = Number(String(vals[0] || '').replace(/[^\d.]/g, ''));
         if (!Number.isFinite(n) || !vals[0]) continue;
         // v3.125.103 — pichhla version settings me saved (restart ke baad bhi "kab aaya" sahi + beech ka badlav pakda jaaye)
@@ -11085,8 +11201,8 @@ async function checkDailyVersions(reason) {
       setTimeout(() => { robotBrainRun('daily').catch(() => {}); }, 90e3);
     }
     return changed;
-  })().finally(() => { dailyCheckRunning = null; });
-  return dailyCheckRunning;
+  })().finally(() => { if (dailyCheckRunning === mine) dailyCheckRunning = null; });
+  dailyCheckRunning = mine; return mine;
 }
 const ARRIVAL_REFRESH_MAX_MB = 8, ARRIVAL_REFRESH_RSS_MB = 360;
 /** 23 Dec — may a cached query be read again right when its tab gets new data? Only a small read, and only while memory is low. */
@@ -12536,7 +12652,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/public-config' && method === 'GET') return sendJson(res, 200, publicSettings());
   // App version (sw.js CACHE_NAME) — update-toast ke liye; logged-in se pehle bhi chahiye.
-  if (p === '/api/version' && method === 'GET') return sendJson(res, 200, { version: SW_VERSION || 'dev' });
+  if (p === '/api/version' && method === 'GET') return sendJson(res, 200, { version: SW_VERSION || 'dev', data: dataStamp(), ...(macWake && macWake.busy() ? { waking: true } : {}) });
 
   // ---- auth ----
   if (p === '/api/auth/me' && method === 'GET') {
@@ -12849,6 +12965,11 @@ async function handleApi(req, res, url) {
   }
   // 🤖 v3.125.133 — robot ki khabar → admin ke apne saare devices (app + web) par push notification.
   // Dedupe: same key 24h me ek baar (kai tab / phone khule hon tab bhi); rate: user par 25 sec me max 1.
+  if (p === '/api/guard' || p === '/api/guard/check') { // 🛡️ the state of every sheet, and the parcels of the two courier sheets
+    requireAdmin(user);
+    if (p === '/api/guard/check') { if (method !== 'POST') throw new HttpError(405, 'Not allowed'); await Promise.race([sheetGuard.run({ force: true }), new Promise((ok) => setTimeout(ok, 25e3))]); }
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify(guardAnswer()), { 'Cache-Control': 'private, no-store' });
+  }
   if (p === '/api/robot/feed' && method === 'GET') { // site ke robot ko bhi server wale 100+ updates
     requireAdmin(user);
     return sendJson(res, 200, { at: robotBrain.at || 0, items: robotBrain.lastItems || [] });
@@ -16596,7 +16717,7 @@ async function handleApi(req, res, url) {
   async function syncAnswer(x) {
     if (x.step === 'visits') { if (x.voice && robotVoiceFar) robotVoiceFar.heard(x.voice.link, x.voice.state); if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
-    if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+    if (!globalThis.__syncTih) { try { globalThis.__syncTih = !!await tihSvc.ensure(); } catch { /* left out */ } }
     const look = syncItems(true);
     if (x.step === 'list') return { v: 1, digest: look.digest, groups: look.groups, hashes: Object.fromEntries([...look.items].map(([k, i]) => [k, i.h])), times: syncTimes() };
     if (x.step !== 'move') return { v: 1, digest: look.digest };
@@ -16640,7 +16761,7 @@ async function handleApi(req, res, url) {
     S.busy = true;
     try {
       const call = async (x) => { const o = await store.call('sendtolive', { requests: [{ kind: 'sync', ...x }] }, { attempts: 1, timeoutMs: 75e3 }); if (!o || !o.sync) throw new Error('the live site is on an older version'); return o.sync; };
-      if (!globalThis.__syncTih) { globalThis.__syncTih = true; try { await tihSvc.ensure(); } catch { /* left out */ } }
+      if (!globalThis.__syncTih) { try { globalThis.__syncTih = !!await tihSvc.ensure(); } catch { /* left out */ } }
       const far = await call({ step: 'list' }), look = syncItems(true), first = !S.base;
       const pl = syncPlan(look.items, far.hashes || {}, S.base || {}, { first, groups: { a: look.groups.a && far.groups.a, h: look.groups.h && far.groups.h }, times: { mine: syncTimes(), theirs: far.times || {} } });
       const base = { ...pl.settled }, val = (k) => look.items.get(k).v, old = S.base || {};
@@ -16877,7 +16998,8 @@ async function handleApi(req, res, url) {
     const recovery = user.role === 'admin' && tagReqRecoveryInfo && tagReqRecoveryInfo.missing > 0
       ? { missing: tagReqRecoveryInfo.missing, found: tagReqRecoveryInfo.found, at: tagReqRecoveryInfo.at, checkedAt: tagReqRecoveryInfo.checkedAt }
       : null;
-    return sendJson(res, 200, { ok: true, requests: visibleTagRequests(user), admin: user.role === 'admin', total: all.length, recovery });
+    const list = visibleTagRequests(user), got = requestParcels(list);
+    return sendJson(res, 200, { ok: true, requests: list, admin: user.role === 'admin', total: all.length, recovery, parcels: Object.fromEntries(got.map), parcelsAt: got.at });
   }
   if (p === '/api/tag-request/sync' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);
@@ -17115,6 +17237,7 @@ async function handleApi(req, res, url) {
     }
     // 🔢 First / Last barcode — admin dispatch ke waqt bharta hai; Google Sheet me column dropdown se chun sakte hain.
     for (const k of ['firstBarcode', 'lastBarcode']) if (body[k] !== undefined) { const v = tagBarcode(body[k]); if (v) row[k] = v; else delete row[k]; }
+    if (body.trackingNo !== undefined && user.role === 'admin') { const v = shortText(body.trackingNo, 40).toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (v) row.trackingNo = v; else delete row.trackingNo; } // 🚚 v3.125.1066 — typed by the admin when the courier sheets do not have it
     if (body.itemName !== undefined) row.itemName = normItemName(body.itemName);
     for (const [k, n] of [['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
     for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
@@ -18407,7 +18530,7 @@ async function handleApi(req, res, url) {
     return (workspaceStore().tagRequests || []).filter((r) => r && r.source === 'public-link');
   }
   function employeeStatusSummary(token) {
-    const rows = employeeStatusByToken(token), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
+    const rows = employeeStatusByToken(token), got = requestParcels(rows), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     let requestedTags = 0, approvedTags = 0;
     rows.forEach((r) => {
       const st = String(r.status || 'pending').toLowerCase();
@@ -18421,6 +18544,7 @@ async function handleApi(req, res, url) {
     return {
       totalRequests: counts.all, pending: counts.pending, approved: counts.approved,
       dispatched: counts.dispatched, rejected: counts.rejected, requestedTags, approvedTags,
+      parcelsAt: got.at,
       requests: rows.slice(-TAG_REQUEST_CAP).reverse().map((r) => {
         const classes = Array.isArray(r.rows) ? r.rows : [];
         const first = classes[0] || {};
@@ -18436,6 +18560,7 @@ async function handleApi(req, res, url) {
             approved: Number(x.approved) || 0
           })),
           adminNote: r.adminNote || '', updatedAt: r.updatedAt || r.at || '', courier: r.courier || '',
+          mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got),
           sheetSynced: !!r.sheetSync && !r.sheetSync.error
         };
       })
@@ -18536,8 +18661,8 @@ async function handleApi(req, res, url) {
         const am = tagDigits(r.agent && r.agent.mobile).slice(-10);
         if (am) return am === last10;
         return r.source === 'public-link' && tagDigits(r.employee && r.employee.mobile).slice(-10) === last10; // purani (v3.27) requests
-      }).slice(-25).reverse().map(tagStatusView);
-      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list });
+      }).slice(-25).reverse(), got = requestParcels(list);
+      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r), mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got) })), parcelsAt: got.at });
     }
     const id = shortText(url.searchParams.get('id'), 60);
     if (!id) throw new HttpError(400, 'Enter the agent mobile number or the Request ID.');
@@ -18552,7 +18677,7 @@ async function handleApi(req, res, url) {
         adminNote: row.adminNote || '', note: row.note || '',
         employee: row.employee ? { name: row.employee.name || '', mobile: row.employee.mobile || '', address: row.employee.address || '', pincode: row.employee.pincode || '' } : null,
         agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch,
-        sheetSynced: !!row.sheetSync && !row.sheetSync.error,
+        sheetSynced: !!row.sheetSync && !row.sheetSync.error, courier: row.courier || '', mobile: String((row.agent && row.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(row, requestParcels([row])),
         updatedAt: row.updatedAt || row.at
       }
     });
@@ -24196,8 +24321,20 @@ async function start() {
     if (robotVoice) setTimeout(() => { void robotVoice.start(); macLinkAsk().catch(() => {}); }, 45e3).unref?.();   // 🗣️ the first start downloads the voice once
     if (SITE_COPY) setInterval(() => { try { macKeeper().tick().catch(() => {}); } catch (e) { console.warn('keeper:', String((e && e.message) || e).slice(0, 120)); } }, 60e3).unref();   // 🕰️ time machine, morning report, backup, watch
     if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
-      let last = Date.now();
-      setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
+      macWake = createWake({
+        drop: macReads.drop, log: (m) => console.log(m),
+        online: async () => { const r = await fetch(process.env.WAKE_PROBE_URL || 'https://www.google.com/generate_204', { signal: AbortSignal.timeout(4000), redirect: 'manual' }); await r.arrayBuffer(); return r.status === 204; },   // a Wi-Fi sign-in page answers something else
+        catchUp: async (min) => {
+          const t0 = Date.now(); for (const t of LIVE_TABS) { t.nudge(); t.step(); }
+          const gv = gvTagApi.status(), jobs = [checkDailyVersions('awake')]; if (gv.enabled && (gv.error || gv.ageSec === null || gv.ageSec > 30 * 60)) jobs.push(gvTagApi.refresh('awake'));
+          await Promise.allSettled(jobs); for (const t of LIVE_TABS) t.step();
+          const seen = dailyTabs().filter((t) => t.label !== 'Tag Assignment').every((t) => ((dailyVer.get(t.key) || {}).checkedAt || 0) >= t0), g2 = gvTagApi.status();
+          for (let i = 0; i < 24 && LIVE_TABS.some((t) => !t.status().upToDate && !t.status().error); i++) await new Promise((r) => setTimeout(r, 2500));   // the new rows, a minute at most
+          if (min >= 5) entityWatchTick().catch(() => {});
+          return seen && !(g2.enabled && g2.error) && LIVE_TABS.every((t) => t.status().upToDate);
+        }
+      });
+      setInterval(() => { void macWake.tick(); }, 2e3).unref();
     }
     // 🧯 23 Dec — 4:18 PM IST memory-guard restart (rss 530 MB, buffers 162 MB): the GV stock API's boot load (105k rows, 78 s)
     //    started at 8 min, right when the EIR / StockDataa copies were being restored and two full-tab Google reads ran. The boot

@@ -128,6 +128,28 @@ export function flatTable(book) {
   return { header, rows };
 }
 
+/** The rows of the Google Sheet (as shown there) → days, same form as in the book. */
+export function sheetDays(csvRows) {
+  const all = csvRows || [], header = (all[0] || []).map((h) => String(h || '').trim()), days = {};
+  while (header.length && !header[header.length - 1]) header.pop();
+  if (header[0] !== 'Report Date') { if (all.some((r) => r.some((x) => String(x || '').trim()))) throw new Error('the sheet does not start with Report Date'); return { header: [], days }; }
+  for (const r of all.slice(1)) {
+    const d = dayKey(String(r[0] || '').trim()); if (!d) continue;
+    (days[d] ||= { header, rows: [], mailAt: 0, file: '', from: 'sheet' }).rows.push(header.map((_, i) => String(r[i] == null ? '' : r[i])));
+  }
+  return { header, days };
+}
+/** Days that only the sheet still has (or has more rows of) go back into the book. The bank's links end after 7 days, so a lost day cannot be read again. */
+export function takeFromSheet(book, sheet, today) {
+  const b = { header: ((book && book.header) || []).slice(), days: { ...((book && book.days) || {}) } }, cut = cutoffDay(today), back = [];
+  for (const [d, x] of Object.entries((sheet && sheet.days) || {})) {
+    if (d < cut || (b.days[d] && b.days[d].rows.length >= x.rows.length)) continue;
+    b.days[d] = { ...x, mailAt: (b.days[d] || {}).mailAt || 0 }; back.push(d);
+    for (const h of x.header) if (!b.header.includes(h)) b.header.push(h);
+  }
+  return { book: b, back };
+}
+
 export const colLetter = (n) => { let s = ''; for (let x = n + 1; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
 
 /**
@@ -141,7 +163,7 @@ export function createChassisService(deps) {
   const st = { book: null, loaded: false, running: null, last: null, err: '' };
   async function ensure() {
     if (st.loaded) return st.book;
-    try { st.book = (await deps.load()) || { header: [], days: {} }; } catch { st.book = { header: [], days: {} }; }
+    st.book = (await deps.load()) || { header: [], days: {} };   // v3.125.1063 — a failed read is an error (tried again later), never an empty book
     st.loaded = true; return st.book;
   }
   async function mailList() {
@@ -177,8 +199,10 @@ export function createChassisService(deps) {
   async function run(cfg, opts = {}) {
     if (st.running) return st.running;
     st.running = (async () => {
-      const book = await ensure();
       const now = Date.now(), today = istToday(now), cut = cutoffDay(today);
+      const saved = await ensure();
+      let inSheet = null; try { inSheet = deps.readSheet ? sheetDays(await deps.readSheet(cfg)) : null; } catch { inSheet = null; }
+      const { book, back } = takeFromSheet(saved, inSheet, today);
       const mails = await mailList();
       const byDay = new Map();
       for (const m of mails) {
@@ -201,21 +225,24 @@ export function createChassisService(deps) {
           reports.push({ day, header: shaped.header, rows: shaped.rows, mailAt: m.at, file });
         } catch (err) { failed.push({ day, why: String((err && err.message) || err).slice(0, 120) }); }
       }
-      const prevRows = flatTable(book).rows.length;
+      const rowsIn = (days) => Object.values(days || {}).reduce((n, d) => n + d.rows.length, 0);
+      const prevRows = Math.max(flatTable(book).rows.length, inSheet ? rowsIn(inSheet.days) : 0);
       const before = Object.keys(book.days || {}).length;
       const next = mergeBook(book, reports, today);
       const dropped = before + reports.filter((r) => !(book.days || {})[r.day]).length - Object.keys(next.days).length;
-      const changed = reports.length > 0 || dropped > 0;
+      const changed = reports.length > 0 || dropped > 0 || back.length > 0;
+      const differs = !!inSheet && (Object.keys(inSheet.days).length !== Object.keys(next.days).length || Object.keys(next.days).some((d) => !inSheet.days[d] || inSheet.days[d].rows.length !== next.days[d].rows.length));
       let sheet = { written: false };
       if (changed) {
         st.book = next;
-        await deps.save(next, { at: now, days: Object.keys(next.days).length });
+        st.unsaved = (await deps.save(next, { at: now, days: Object.keys(next.days).length })) === false;
         const table = flatTable(next);
         try { sheet = await writeSheet(cfg, table, prevRows); } catch (err) { sheet = { written: false, error: String((err && err.message) || err).slice(0, 200) }; }
-      } else if (opts.mirror) {
+      } else if (opts.mirror || differs) {
         try { sheet = await writeSheet(cfg, flatTable(book), prevRows); } catch (err) { sheet = { written: false, error: String((err && err.message) || err).slice(0, 200) }; }
       }
-      st.last = { at: now, mails: mails.length, imported: reports.map((r) => ({ day: r.day, rows: r.rows.length })), skipped, failed, dropped, sheet, days: Object.keys(st.book.days || {}).length };
+      if (!changed && st.unsaved) st.unsaved = (await deps.save(st.book, { at: now, days: Object.keys(st.book.days).length })) === false;
+      st.last = { at: now, back, mails: mails.length, imported: reports.map((r) => ({ day: r.day, rows: r.rows.length })), skipped, failed, dropped, sheet, days: Object.keys(st.book.days || {}).length };
       return st.last;
     })().catch((err) => { st.err = String((err && err.message) || err); st.last = { at: Date.now(), error: st.err }; return st.last; })
       .finally(() => { st.running = null; });
@@ -223,7 +250,7 @@ export function createChassisService(deps) {
   }
   return {
     run,
-    async view() { const book = await ensure(); const t = flatTable(book); return { header: t.header, rows: t.rows, days: Object.keys(book.days || {}).sort(), last: st.last }; },
+    async view() { let book; try { book = await ensure(); } catch { return { header: [], rows: [], days: [], last: st.last, loading: true }; } const t = flatTable(book); return { header: t.header, rows: t.rows, days: Object.keys(book.days || {}).sort(), last: st.last }; },
     status: () => ({ last: st.last, running: !!st.running, loaded: st.loaded })
   };
 }

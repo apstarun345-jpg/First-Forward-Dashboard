@@ -12,9 +12,7 @@ test('sheet column writes get 6 tries on "busy, retry" (Bank complaints + TIH)',
   assert.match(src('complaints-sheet.js'), /writes \}, \{ timeoutMs: 150e3, attempts: WRITE_ATTEMPTS \}\)/);
   assert.match(src('tih-sheet.js'), /writes \}, \{ timeoutMs: 150e3, attempts: WRITE_ATTEMPTS \}\)/);
   const s = src('server.js');
-  assert.match(s, /function bankCmpRun\(again\)/);
-  assert.match(s, /\/busy\/i\.test\(String\(r\.error\)\) && !again && !bankCmpRetry/);
-  assert.match(s, /setInterval\(\(\) => \{ bankCmpRun\(\); \}, 30 \* 60e3\)/);
+  assert.match(s, /setTimeout\(turn, bad \? 2 \* 60e3 : everyMs\)/);   // main (v3.125.1063): a failed write tries again 2 min later
 });
 
 test('a query Google calls invalid is remembered and never marked hot / warmed again', () => {

@@ -170,7 +170,8 @@ FF.pages = FF.pages || {};
     const w = st.root.querySelector('.tih-wrap'); if (w) { w.scrollLeft = sx; w.scrollTop = sy; }
   }
   async function load(quiet) {
-    try { const d = await FF.auth.api('/api/tih'); st.data = d; st.err = ''; if (!st.month && d.months && d.months[0]) st.month = d.months[0]; }
+    try { const d = await FF.auth.api(`/api/tih?t=${Date.now()}`); if (d.meta && d.meta.loaded === false) { setTimeout(() => { if (st.root && st.root.isConnected) load(quiet); }, 5000); if (st.data) return; }
+      st.data = d; st.err = ''; if (!st.month && d.months && d.months[0]) st.month = d.months[0]; }
     catch (e) { st.err = String((e && e.message) || e); }
     if (st.root && st.root.isConnected && !quiet) paint(); else if (st.root && st.root.isConnected) paint();
   }

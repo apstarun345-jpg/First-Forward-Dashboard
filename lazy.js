@@ -64,6 +64,7 @@ window.FF = window.FF || {};
     tagTracker: ['npci-banks', 'tagTracker'],
     newIds: ['newIds'],
     calls: ['callList'],
+    sheetGuard: ['sheetGuard'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],
@@ -85,6 +86,7 @@ window.FF = window.FF || {};
     directAgents: ['kpiDetail', 'directAgents'],
     tollDebit: ['tollDebit'],
     timeMachine: ['timeMachine'],
+    monthVideo: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst', 'monthVideoFilm', 'monthVideo'],
     chassisClosure: ['chassisClosure'],
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
     aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst'],

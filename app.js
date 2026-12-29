@@ -140,6 +140,8 @@ window.FF = window.FF || {};
     { id: 'directAgents', icon: '🧍', label: 'Direct Agents & TLs', desc: 'FF: TL Name APS · GV: TL ID + Name blank — ek hi rule poore site par', perm: 'directAgents', group: 'Cross Channel' },
     { id: 'npciStatus', icon: '🛰️', label: 'NPCI Status', desc: 'Tag ID / VRN / Chassis → NPCI status · bulk + CSV', perm: 'npci', group: 'Cross Channel' },
     { id: 'invRecon', icon: '🧾', label: 'Inventory Reconciliation', desc: 'GV + FF direct agents & TLs · tag age 1-3 / 3-5 / 5-6 / 6m+ · as-on date · Excel / ZIP', perm: 'invRecon', group: 'Reports' },
+    { id: 'sheetGuard', icon: '🛡️', label: 'Sheet Guard', desc: 'Every sheet at a glance: updated or not, what is wrong · parcels of both courier sheets with tracking and status', perm: 'settings', group: 'Management', adminOnly: true },
+    { id: 'monthVideo', icon: '🎬', label: 'Month Video', desc: 'A 30 second film of any month: TL race, classes, best day, total · with sound · MP4 for WhatsApp', perm: 'monthVideo', group: 'Reports' },
     { id: 'chassisClosure', icon: '🚚', label: 'Chassis Tag Closure Report', desc: 'IDFC auto-closed chassis tags · agent-wise closures · negative balance · day / class-wise · 95 days', perm: 'chassisClosure', group: 'Reports' },
     { id: 'tollDebit', icon: '🛣', label: 'Toll Debit', desc: 'Daily toll debit · date-wise · class-wise (TVC) · count + ₹', perm: 'tollDebit', group: 'Reports' },
     { id: 'agentsOverview', icon: '🧮', label: 'GV & FF Agents Summary', desc: 'Agents with stock · direct vs TL · active vs inactive · clickable lists', perm: 'agentsOverview', group: 'Reports' },
@@ -610,6 +612,8 @@ window.FF = window.FF || {};
     multiCustomer: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     directAgents: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/>',
     unusual: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/>',
+    sheetGuard: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.600-1 8-4.500 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    monthVideo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
     chassisClosure: '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     tollDebit: '<path d="M6 21 9 3M18 21 15 3"/><path d="M12 5v2M12 11v2M12 17v2"/>',
     agentsOverview: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
@@ -680,14 +684,27 @@ window.FF = window.FF || {};
       U.$('#update-later', el).addEventListener('click', () => el.remove());
     } catch { /* offline */ }
   }
+  // 📥 v3.125.1059 — new rows in a daily sheet: the open page reads its data again within seconds (on Render spread over a minute), not at the next 10-minute turn
+  let dataSeen = '';
+  async function checkData() {
+    if (document.hidden || !FF.auth.user || refreshing) return;
+    try {
+      const v = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); if (!v) return;
+      if (!!v.waking !== !!FF.waking) { FF.waking = !!v.waking; updateStatus(); }
+      if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; } if (v.data === dataSeen) return; dataSeen = v.data;
+      setTimeout(() => { syncNow({ auto: true, force: true }).then(() => { if (FF.auth.user && !['settings', 'sheet'].includes(current.page)) onBackgroundDataUpdated(); }).catch(() => {}); }, MAC ? 0 : Math.random() * 60e3);
+    } catch { /* the server is starting */ }
+  }
+  const MAC = /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname);
   function startVersionWatch() {
+    clearInterval(startVersionWatch.data); startVersionWatch.data = setInterval(checkData, MAC ? 5e3 : 60e3); checkData();
     checkVersion();
     clearInterval(startVersionWatch.timer);
     startVersionWatch.timer = setInterval(checkVersion, 10 * 60e3);
     document.removeEventListener('visibilitychange', onVisibleVersion);
     document.addEventListener('visibilitychange', onVisibleVersion);
   }
-  const onVisibleVersion = () => { if (document.visibilityState === 'visible') checkVersion(); };
+  const onVisibleVersion = () => { if (document.visibilityState === 'visible') { checkVersion(); checkData(); } };
   let openNavGroup = (() => { try { return localStorage.getItem('ff_nav_group') || 'Management'; } catch { return 'Management'; } })();
   function currentNavGroup(page, params) {
     if (page === 'settings') return 'Account';
@@ -1374,6 +1391,8 @@ window.FF = window.FF || {};
     agentsOverview: 'Agents with stock — direct vs TL-managed, active vs inactive',
     invRecon: 'Tag age by agent and TL — download Excel or ZIP, compare with an old report',
     timeMachine: 'Stock of any saved day, changes, morning report, backup and live site watch (on the Mac)',
+    sheetGuard: 'Every sheet the site lives on: is it up to date, what is wrong, and where the parcels are',
+    monthVideo: 'A 30 second film of any month: the TL race, classes, best day and total. Play it here or download it for WhatsApp',
     chassisClosure: 'Chassis tags force-closed by the bank — closures and negative balance by agent, day and class',
     tollDebit: 'Daily toll debit — date-wise and class-wise (TVC), count and amount',
     newAgents: 'New agents and TL changes',
@@ -1533,7 +1552,7 @@ window.FF = window.FF || {};
     const errs = Object.keys(st.errors || {}).length + (gv ? Object.keys(gv.errors).length : 0);
     el.innerHTML = offline
       ? '<span class="dot warn"></span> 📴 Offline — showing the last loaded data'
-      : (t ? `<span class="dot ${errs ? 'warn' : 'live'}\"></span> Data ${U.timeLabel(t)}${errs ? ` · ${errs} failed${(st.retrying || (gv && gv.retrying)) ? ' — 🔁 auto-retry in progress…' : ''}` : ''}${pre && pre.done ? ' · all sheets ready ✓' : ''}` : '<span class="dot"></span> Ready');
+      : (t ? `<span class="dot ${errs ? 'warn' : 'live'}\"></span> Data ${U.timeLabel(t)}${errs ? ` · ${errs} failed${(st.retrying || (gv && gv.retrying)) ? ' — 🔁 auto-retry in progress…' : ''}` : ''}${FF.waking ? ' · getting the newest data…' : pre && pre.done ? ' · all sheets ready ✓' : ''}` : '<span class="dot"></span> Ready');
     const btn = U.$('#top-refresh'); if (btn) btn.classList.remove('spin');
     const statusEl = U.$('#status'); if (statusEl) { statusEl.title = 'Click: Data Freshness Center'; statusEl.style.cursor = 'pointer'; }
   }
@@ -2643,7 +2662,7 @@ window.FF = window.FF || {};
       // 📉 v3.74 bandwidth: auto sync pehle sirf chhota /api/today (~2 KB) dekhta hai. Sheet me naya data
       // aaya hi nahi (aur pichhla poora sync 30 min se naya hai) to bhaari datasets (EIR daily, REPORT,
       // GV Master) dobara download nahi hote. Pehle har 5 min + har baar app par lautne par sab aata tha.
-      if (o.auto && !o.full) {
+      if (o.auto && !o.full && !o.force) {
         let probe = null;
         try { probe = feedSig(await FF.data.today({ nocache: true })); } catch { probe = null; }
         if (probe && before && !feedChanged(before, probe) && Date.now() - lastHeavySyncAt < HEAVY_SYNC_MAX_AGE) {
