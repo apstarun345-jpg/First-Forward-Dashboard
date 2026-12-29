@@ -3944,6 +3944,49 @@ body.colorful .tot b { color: var(--tone); }
       <div class="cs-acts">${csCopy(text, 'btn small primary', '📋 Copy full details')}${o.mobile ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(U.waLink(text, o.mobile))}">💬 WhatsApp agent</a>` : ''}${p.s === 'missing' ? `<button type="button" class="btn small" data-ix-op="trackno" data-key="${esc(dr.key)}">Enter tracking no.</button>` : ''}</div></section>`;
   }
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('[data-cs-track]'); if (a && U.copyText) Promise.resolve(U.copyText(a.dataset.csTrack)).then(() => U.toast(`📋 ${a.dataset.csTrack} copied`, 'ok')).catch(() => {}); });
+  // ---- 📋 v3.125.1067 — Tag Request and My requests as one table: light header, everything centred, total on top of the class-wise tags ----
+  const rqDash = '<span class="rq-dash">—</span>';
+  /** Tags cell: the total on top, then one line per class */
+  function rqTagsHtml(total, list, extra) {
+    const L = (list || []).filter((x) => num(x.qty) > 0);
+    return `<div class="rq-tags"><b class="rq-total">${fmt(total)}</b>${L.length ? `<div class="rq-cls">${L.map((x) => `<span><b class="npci-chip" data-vc="${esc(String(x.cls).toLowerCase())}">${esc(String(x.cls).toUpperCase() === 'VC4' ? 'VC4/VC20' : x.cls)}</b><i>${fmt(x.qty)}</i></span>`).join('')}</div>` : ''}${extra || ''}</div>`;
+  }
+  const rqTrack = (x) => (x && x.a ? `<div class="rq-awb"><span class="mono">${esc(x.a)}</span>${csCopy(x.a, 'cp-btn', '📋').replace('<button', '<button title="Copy tracking number" aria-label="Copy tracking number"')}</div>` : '');
+  /** courier · tracking · sent · courier status cells of a request; p = its parcel (or null) */
+  function rqCourierCells(st, courier, p, waitText) {
+    const all = p && p.a ? [p, ...(p.x || [])] : [];
+    const cr = (p && p.c) || courier;
+    const status = p ? `<div class="rq-stack">${(p.a || p.s === 'missing' ? [p, ...(p.x || [])] : [p]).map((x) => csBadge(x, p.s === 'missing' && waitText ? waitText : '')).join('')}</div>` : st === 'approved' ? '<span class="badge gray cs-badge">Not sent yet</span>' : st === 'dispatched' && csWaiting({ status: st, at: new Date().toISOString() }) ? '<span class="badge gray cs-badge">Checking…</span>' : rqDash;
+    return { courier: cr ? `<b>${esc(cr)}</b>` : rqDash, track: all.length ? all.map(rqTrack).join('') : rqDash, sent: p && p.d ? esc(csDay(p.d).replace(/ \d{4}$/, '')) : rqDash, status };
+  }
+  const rqCell = (label, html, cls) => `<td data-l="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
+  const rqHead = (cols) => `<thead><tr>${cols.map((c) => (typeof c === 'string' ? `<th scope="col">${esc(c)}</th>` : `<th scope="col" class="${c[1]}">${c[0]}</th>`)).join('')}</tr></thead>`;
+  /** Employee link: the requests as one table */
+  function statusTableHtml(list) {
+    const cols = ['No.', 'Date', 'Agent', 'Mobile', 'Tags', 'Status', 'Courier', 'Tracking no.', 'Sent', 'Courier status', 'Action'];
+    const rows = list.map((s) => {
+      const v = STATUS[s.status] || STATUS.pending, p = s.parcel || null, st = s.status || 'pending';
+      const cls = (s.classes || []).map((c) => ({ cls: c.cls, qty: num(c.approved) || (st === 'pending' ? num(c.requested) : 0) }));
+      const changed = (s.classes || []).some((c) => num(c.requested) !== num(c.approved)) && st !== 'pending' ? '<small class="rq-sub">admin changed the quantity</small>' : '';
+      const isTag = (s.classes || []).length && hasItem('FASTag', s.itemName || 'FASTag');
+      const c = rqCourierCells(st, s.courier, p, 'Sent, tracking no. coming soon');
+      const o = { name: s.agentName, id: s.agentId, mobile: s.mobile, no: s.no, total: s.total, classes: cls.filter((x) => x.qty).map((x) => `${x.cls} ${fmt(x.qty)}`).join(', ') };
+      const acts = [isPublic() && st === 'pending' && (s.classes || []).length ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}">Edit</button>` : '',
+        p && p.a ? csTrack(p, 'btn small primary') : '', p && p.a ? csCopy(csText(o, p), 'btn small', '📋 Copy details') : '',
+        isPublic() && (s.classes || []).length && !(p && p.a) ? `<button type="button" class="btn small" data-tr-again="${esc(s.id)}">Request again</button>` : ''].filter(Boolean).join('');
+      return `<tr class="tr-st-card st-${esc(st)}">
+        <th scope="row" data-l="No.">#${esc(s.no || s.id)}</th>
+        ${rqCell('Date', `<b>${esc(dateLabel(s.at))}</b><small class="rq-sub">${esc(timeLabelShort(s.at))}</small>`)}
+        ${rqCell('Agent', `<b>${esc(s.agentName || '—')}</b>${s.agents > 1 ? `<small class="rq-sub">+${s.agents - 1} agents</small>` : ''}${s.agentId ? `<small class="rq-sub">ID ${esc(s.agentId)}</small>` : ''}`)}
+        ${rqCell('Mobile', s.mobile ? `<a class="rq-mob" href="tel:${esc(s.mobile)}">${esc(s.mobile)}</a>` : rqDash)}
+        ${rqCell('Tags', isTag ? rqTagsHtml(s.total, cls, changed) : `<b>${esc(itemLabel(s.itemName))}</b>`)}
+        ${rqCell('Status', `<span class="badge ${v.tone}">${v.label}</span>${s.adminNote ? `<small class="rq-sub rq-note" title="${esc(s.adminNote)}">Note: ${esc(String(s.adminNote).slice(0, 60))}</small>` : ''}`)}
+        ${rqCell('Courier', c.courier)}${rqCell('Tracking no.', c.track)}${rqCell('Sent', c.sent)}${rqCell('Courier status', c.status)}
+        ${rqCell('Action', acts ? `<div class="rq-acts">${acts}</div>` : rqDash)}
+      </tr>${isPublic() && st === 'pending' ? `<tr class="rq-edit"><td colspan="${cols.length}"><div class="tr-edit-host" data-tr-edit-host="${esc(s.id)}"></div></td></tr>` : ''}`;
+    }).join('');
+    return `<div class="rq-wrap"><table class="rq-tbl rq-emp">${rqHead(cols)}<tbody>${rows}</tbody></table></div>`;
+  }
   function statusCardHtml(s) {
     const v = STATUS[s.status] || STATUS.pending;
     const at = STEPS.indexOf(s.status);
@@ -4029,7 +4072,7 @@ body.colorful .tot b { color: var(--tone); }
   function employeeStatusHistoryHtml(summary, filter, requestedPage) {
     const page = employeeStatusPage(summary, filter, requestedPage);
     const requests = page.requests.length
-      ? `<div class="tr-st-list">${page.requests.map(statusCardHtml).join('')}</div>`
+      ? statusTableHtml(page.requests)
       : `<div class="tr-status-out">${page.total ? 'Is status me koi request nahi mili.' : 'Abhi tak koi request nahi mili.'}</div>`;
     const pageCount = page.pageCount || 1;
     const html = `<div class="tr-emp-history">
@@ -4213,7 +4256,7 @@ body.colorful .tot b { color: var(--tone); }
         </div>
         ${st.err ? `<div class="notice amber" style="margin-top:10px">⚠️ ${esc(st.err)}</div>` : ''}
         ${list ? (list.length
-          ? `<p class="dim small" style="margin:12px 0 6px">${fmt(list.length)} requests found${st.searched ? ` · ${esc(st.searched)}` : ''} (newest first)</p><div class="tr-st-list">${list.map(statusCardHtml).join('')}</div>`
+          ? `<p class="dim small" style="margin:12px 0 6px">${fmt(list.length)} requests found${st.searched ? ` · ${esc(st.searched)}` : ''} (newest first)</p>${statusTableHtml(list)}`
           : `<div class="tr-status-out" style="margin-top:12px">No request found for this number. Enter the same mobile number you gave for the agent while raising the request — or try the Request ID.</div>`) : ''}
       </div></section>`;
     // 👤 Meri requests ke controls — wahi shared binder jo Form tab ka panel use karta hai.
@@ -5504,30 +5547,37 @@ body.colorful .tot b { color: var(--tone); }
       + `<button type="button" class="ix-kpi red" data-ix-hot><span>🔥 Urgent / High</span><b>${fmt(hot.length)}</b><small>low stock cover, send first</small></button>`
       + k('approved', '✅ Approved, to dispatch', fmt(appr.length), `${sum(appr)} tags`, 'green')
       + k('dispatched', '🚚 Dispatched today', fmt(disp.length), `${sum(disp)} tags`, 'teal')
-      + `<div class="ix-kpi ${sheetBad.length ? (sheetErr ? 'red' : 'amber') : 'teal'}"><span>📗 Google Sheet</span><b>${sheetBad.length ? `${fmt(sheetBad.length)} left` : '✓ All entered'}</b><small>${sheetBad.length ? (sheetErr ? `${sheetErr} error — ⋯ → Sheet entry` : 'likh rahe hain…') : 'at once on approval'}</small></div>`;
+      + `<div class="ix-kpi ${sheetBad.length ? (sheetErr ? 'red' : 'amber') : 'teal'}"><span>📗 Google Sheet</span><b>${sheetBad.length ? `${fmt(sheetBad.length)} left` : '✓ All entered'}</b><small>${sheetBad.length ? (sheetErr ? `${sheetErr} error — ⋯ → Sheet entry` : 'being written…') : 'at once on approval'}</small></div>`;
   }
   function ixRowHtml(dr) {
     const r = dr.req, st = r.status || 'pending', nv = needOf(dr), nd = NEED[nv.key];
-    const sel = state.sel.has(dr.key), act = IX.active === dr.key;
+    const sel = state.sel.has(dr.key), act = IX.active === dr.key, k = esc(dr.key);
     const isTag = hasItem('FASTag', r.itemName);
-    const cls = dr.rows.filter((x) => num(x.approved) > 0).map((x) => `${esc(x.cls)} ${fmt(x.approved)}`).join(' · ');
     const im = ixItemModel(dr);
     const chips = (im.mat ? `<span class="ix-ichip mat${im.mat.status !== 'ok' ? ' off' : ''}" title="Material · ${IX_ST[im.mat.status][0]}">📦 ${im.mat.lines.map((l) => `${esc(l.name)} ×${fmt(im.mat.status === 'ok' ? l.send : l.asked)}`).join(', ')}${im.mat.status !== 'ok' ? ` · ${IX_ST[im.mat.status][0]}` : ''}</span>` : '')
       + (im.bio ? `<span class="ix-ichip bio${im.bio.status !== 'ok' ? ' off' : ''}" title="Biometric · ${IX_ST[im.bio.status][0]}">🖐️ ${esc(im.bio.devices.join('/'))} ×${fmt(im.bio.status === 'ok' ? im.bio.send : im.bio.asked)}${im.bio.status !== 'ok' ? ` · ${IX_ST[im.bio.status][0]}` : ''}</span>` : '');
-    const what = isTag ? `${cls || '—'}${chips ? `<span class="ix-ichips">${chips}</span>` : ''}` : (chips ? `<span class="ix-ichips">${chips}</span>` : esc(itemLabel(r.itemName)));
-    const quick = st === 'pending' ? `<button type="button" class="ix-q ok" data-ix-op="approve" data-key="${esc(dr.key)}" title="Approve (A)">✓ Approve</button>`
-      : st === 'approved' ? `<button type="button" class="ix-q teal" data-ix-op="dispatch1" data-key="${esc(dr.key)}" title="Dispatch (D)">🚚 Dispatch</button>` : '';
-    return `<div class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${esc(dr.key)}" role="row" tabindex="-1">
-      <input type="checkbox" data-ix-sel="${esc(dr.key)}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}">
-      <div class="ix-who"><b>${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="Is agent ki aur requests bhi hain">+${dr.ixMore} req</span>` : ''}${(() => { if (!['pending', 'approved'].includes(st)) return ''; const l = ixLastDispatch(dr); const d = l ? ixDaysAgo(ixDispatchAt(l.req)) : null; return d !== null && d <= 7 ? ` <span class="ix-b bad" title="Last dispatch ${d} din pehle · ${fmt(ixTags(l))} tags">🔁 ${d === 0 ? 'aaj' : `${d}d`} pehle bheja</span>` : ''; })()}
-        <small>#${esc(r.no || String(r.id || '').slice(-6))} · ${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}${dr.agent.tl ? ` · TL ${esc(dr.agent.tl)}` : ''}${dr.contact.pincode ? ` · 📮 ${esc(dr.contact.pincode)}` : ''} · ${esc(ago(r.at))}</small></div>
-      <div class="ix-what">${what}<small>${st === 'pending' || st === 'approved' ? `🎯 ${fmt(nv.need)} suggested` : esc(r.courier ? '🚚 ' + r.courier : '')}</small></div>
-      <div class="ix-cover"><b>${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} din`}</b><small>cover</small></div>
-      <div class="ix-tags-col"><span class="badge ${nd.tone}">${nd.label}</span>${st !== 'pending' ? `<span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span>` : ''}${ixSheetBadge(r)}</div>
-      <div class="ix-total">${fmt(ixTags(dr))}</div>
-      <div class="ix-quick">${quick}</div>${csLineHtml(dr)}
-    </div>`;
+    const tags = isTag ? rqTagsHtml(ixTags(dr), dr.rows.map((x) => ({ cls: x.cls, qty: num(x.approved) })), chips ? `<div class="ix-ichips">${chips}</div>` : '') : (chips ? `<div class="ix-ichips">${chips}</div>` : `<b>${esc(itemLabel(r.itemName))}</b>`);
+    const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
+    const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
+    const p = csOf(dr), c = rqCourierCells(st, r.courier, p);
+    const acts = st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
+      : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
+      : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)
+      : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`;
+    return `<tr class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
+      <td class="rq-sel" data-l="Select"><input type="checkbox" data-ix-sel="${k}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}"></td>
+      <th scope="row" data-l="No. / Date">#${esc(r.no || String(r.id || '').slice(-6))}<small class="rq-sub">${esc(dateLabel(r.at))}</small><small class="rq-sub">${esc(timeLabelShort(r.at))}</small></th>
+      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
+      ${rqCell('Mobile', dr.contact.mobile ? `<a class="rq-mob" href="tel:${esc(String(dr.contact.mobile).replace(/[^\d+]/g, ''))}">${esc(dr.contact.mobile)}</a>` : rqDash)}
+      ${rqCell('Tags', tags)}
+      ${rqCell('Priority', `<span class="badge ${nd.tone}">${nd.label}</span><small class="rq-sub">cover ${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} d`}</small>`)}
+      ${rqCell('Status', `<span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span><div class="rq-sheet">${ixSheetBadge(r)}</div>`)}
+      ${rqCell('Courier', c.courier)}${rqCell('Tracking no. / Sent', `${c.track}${p && p.d ? `<small class="rq-sub">Sent ${c.sent}</small>` : ''}`)}${rqCell('Courier status', c.status)}
+      ${rqCell('Action', `<div class="rq-acts">${acts}</div>`)}
+    </tr>`;
   }
+  const IX_COLS = [['<input type="checkbox" data-ix-selall aria-label="Select all visible">', 'rq-sel'], 'No. / Date', 'Agent', 'Mobile', 'Tags', 'Priority', 'Status', 'Courier', 'Tracking no. / Sent', 'Courier status', 'Action'];
+  const ixTableHtml = (list) => `<table class="rq-tbl rq-adm">${rqHead(IX_COLS)}<tbody>${list.map(ixRowHtml).join('')}</tbody></table>`;
   /** Class rows of the detail panel: stock · last month · MTD · per day · suggestion · editable send qty. */
   function ixClassRows(dr) {
     const rec = state.index ? lookupAgent(dr.agent) : null;
@@ -5782,11 +5832,10 @@ body.colorful .tot b { color: var(--tone); }
             <div class="ix-tabs" role="tablist" data-ix-tabs></div>
             <input class="input ix-search" data-ix-search type="search" placeholder="🔎 Agent, ID, mobile, PIN, employee" value="${esc(state.filter.q)}" aria-label="Search requests">
             <button type="button" class="btn" data-ix-act="filters" aria-expanded="${IX.showFilters}">Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾</button>
-            <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="page" aria-label="More">⋯</button><span class="ix-menu" data-ix-menu-box="page" hidden><button type="button" data-ix-act="refresh">↻ Refresh</button><button type="button" data-ix-act="csv">⬇ CSV (sab dikhti)</button><button type="button" data-ix-act="recover">⏪ Restore requests</button><button type="button" data-ix-act="notify-check">🔔 Notification check</button></span></span>
+            <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="page" aria-label="More">⋯</button><span class="ix-menu" data-ix-menu-box="page" hidden><button type="button" data-ix-act="refresh">↻ Refresh</button><button type="button" data-ix-act="csv">⬇ CSV (all shown)</button><button type="button" data-ix-act="recover">⏪ Restore requests</button><button type="button" data-ix-act="notify-check">🔔 Notification check</button></span></span>
           </div>
           <div class="ix-filters" data-ix-filters ${IX.showFilters ? '' : 'hidden'}></div>
-          <div class="ix-head" role="row"><span><input type="checkbox" data-ix-selall aria-label="Select all visible"></span><span>Agent</span><span>Requested</span><span>Cover</span><span>Priority</span><span class="r">Tags</span><span></span></div>
-          <div class="ix-rows" data-ix-rows role="rowgroup">${U.spinner('Loading requests…')}</div>
+          <div class="ix-rows rq-wrap" data-ix-rows>${U.spinner('Loading requests…')}</div>
           <div class="ix-more" data-ix-more></div>
           <div class="ix-bar" data-ix-bar hidden></div>
         </div>
@@ -5829,12 +5878,11 @@ body.colorful .tot b { color: var(--tone); }
     if (state.reqError && !state.requests.length) rowsEl.innerHTML = `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`;
     else if (!state.reqLoaded) rowsEl.innerHTML = U.spinner('Loading requests…');
     else if (!shown.length) rowsEl.innerHTML = `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`;
-    else rowsEl.innerHTML = shown.map(ixRowHtml).join('');
+    else rowsEl.innerHTML = ixTableHtml(shown);
     const more = q('[data-ix-more]');
-    more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} aur dikhao</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
+    more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} more</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
     // keep a valid active row: first one in the list when nothing is chosen (desktop only)
     if (IX.active && !keys.has(IX.active)) IX.active = '';
-    if (!IX.active && shown.length && window.matchMedia && window.matchMedia('(min-width: 1000px)').matches) IX.active = shown[0].key;
     ixPaintDetail(full);
     ixPaintBar();
   }
@@ -5865,7 +5913,6 @@ body.colorful .tot b { color: var(--tone); }
     root.querySelectorAll('.ix-row').forEach((el) => el.classList.toggle('act', el.dataset.ixKey === key));
     ixPaintDetail(true);
     if (scroll) { const el = root.querySelector(`.ix-row[data-ix-key="${CSS.escape(key)}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
-    if (window.matchMedia && !window.matchMedia('(min-width: 1000px)').matches) { const d = root.querySelector('[data-ix-detail]'); if (d && d.scrollIntoView) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }
   /** Change many requests' status in one go — optimistic, one server call per 200, Undo in the toast. */
   async function ixSetStatusMany(list, status, opts) {
@@ -6100,6 +6147,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!root || IX.dispatch || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t && t.matches && t.matches('input,select,textarea,[contenteditable="true"]')) { if (e.key === 'Escape') t.blur(); return; }
+    if (e.key === 'Escape' && IX.active) { IX.active = ''; IX.draft = null; IX.itemDraft = null; ixPaint(true); return; }
     const list = state.dview.slice(0, state.limit);
     const i = list.findIndex((dr) => dr.key === IX.active);
     const dr = i >= 0 ? list[i] : null;

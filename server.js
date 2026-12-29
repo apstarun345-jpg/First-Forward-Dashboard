@@ -18329,7 +18329,7 @@ async function handleApi(req, res, url) {
             approved: Number(x.approved) || 0
           })),
           adminNote: r.adminNote || '', updatedAt: r.updatedAt || r.at || '', courier: r.courier || '',
-          ...parcelOut(r, got),
+          mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got),
           sheetSynced: !!r.sheetSync && !r.sheetSync.error
         };
       })
@@ -18431,7 +18431,7 @@ async function handleApi(req, res, url) {
         if (am) return am === last10;
         return r.source === 'public-link' && tagDigits(r.employee && r.employee.mobile).slice(-10) === last10; // purani (v3.27) requests
       }).slice(-25).reverse(), got = requestParcels(list);
-      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r), ...parcelOut(r, got) })), parcelsAt: got.at });
+      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r), mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got) })), parcelsAt: got.at });
     }
     const id = shortText(url.searchParams.get('id'), 60);
     if (!id) throw new HttpError(400, 'Enter the agent mobile number or the Request ID.');
@@ -18446,7 +18446,7 @@ async function handleApi(req, res, url) {
         adminNote: row.adminNote || '', note: row.note || '',
         employee: row.employee ? { name: row.employee.name || '', mobile: row.employee.mobile || '', address: row.employee.address || '', pincode: row.employee.pincode || '' } : null,
         agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch,
-        sheetSynced: !!row.sheetSync && !row.sheetSync.error, courier: row.courier || '', ...parcelOut(row, requestParcels([row])),
+        sheetSynced: !!row.sheetSync && !row.sheetSync.error, courier: row.courier || '', mobile: String((row.agent && row.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(row, requestParcels([row])),
         updatedAt: row.updatedAt || row.at
       }
     });
