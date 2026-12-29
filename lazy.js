@@ -64,6 +64,7 @@ window.FF = window.FF || {};
     tagTracker: ['npci-banks', 'tagTracker'],
     newIds: ['newIds'],
     calls: ['callList'],
+    sheetGuard: ['sheetGuard'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],
