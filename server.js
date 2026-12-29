@@ -269,6 +269,7 @@ export const PAGE_PERMISSIONS = [
   { key: 'fastagMapping', label: 'GV Partner · FASTag Mapping (admin-only API mapping)', group: 'GV Partner' },
   { key: 'agentsOverview', label: 'Reports · GV & FF Agents Summary (stock agents · direct/TL · active/inactive)', group: 'Reports' },
   { key: 'invRecon', label: 'Reports · Inventory Reconciliation (agent / TL tag age · ZIP / CSV download)', group: 'Reports' },
+  { key: 'monthVideo', label: 'Reports · Month Video (30 second film of a month: TL race, classes, total · MP4)', group: 'Reports' },
   { key: 'chassisClosure', label: 'Reports · Chassis Tag Closure Report (IDFC auto-closed chassis tags · negative balance)', group: 'Reports' },
   { key: 'tollDebit', label: 'Reports · Toll Debit (roz ka toll debit · date-wise · class-wise)', group: 'Reports' },
   { key: 'directAgents', label: 'Cross-channel · Direct Agents & TLs (FF APS + GV no-TL rule)', group: 'Cross Channel' },
