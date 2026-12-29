@@ -70,7 +70,7 @@ import { buildTagStory, createStoryCache, storyQuery } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
 import { createChassisService } from './chassis-closure.js';
 import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
-import { createGuard, parseCourier, courierState, missingParcels, tabNames, prevYm, dayRule, importRule, dropRule, masterRule, dayKey as guardDay, istHour as guardHour, nice as guardNice, STATUS as PARCEL_STATUS } from './sheet-guard.js';
+import { createGuard, parseCourier, courierState, missingParcels, matchParcels, tabNames, prevYm, dayRule, importRule, dropRule, masterRule, dayKey as guardDay, istHour as guardHour, nice as guardNice, STATUS as PARCEL_STATUS } from './sheet-guard.js';
 import { createTihSheetService } from './tih-sheet.js';
 import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanSend, buildMail as tihBuildMail, invalidEmails as tihInvalidEmails } from './tih-mail.js';
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
@@ -8780,6 +8780,21 @@ async function guardCourier(key) {
   if (idle > 3) return { state: 'watch', last, note: `No new entry since ${guardNice(c.last)}`, code: 'old', more, count: rows.length };
   const [first, ...rest] = more; return first ? { state: 'watch', last, note: [text, ...more.map((x) => x.note)].filter(Boolean).join(' · '), code: first.code, n: first.n, more: rest } : { state: 'ok', last, note: text || 'The new month has just begun' };
 }
+// 🚚 v3.125.1066 — courier status and tracking number of the tag requests. Reading is shared with Sheet Guard; a list that is opened makes it fresh.
+let parcelsBusy = null, parcelsTry = 0, parcelsMemo = { key: '', map: new Map() };
+const parcelsAt = () => Math.min((guardParcels.trackon || {}).at || 0, (guardParcels.dtdc || {}).at || 0);
+function parcelsFresh() {
+  if (parcelsBusy || Date.now() - parcelsAt() < 10 * 60e3 || Date.now() - parcelsTry < 60e3 || process.uptime() * 1000 < (Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 30e3 : 120e3)) || !(complaintsSvc.getStore && complaintsSvc.getStore())) return;
+  parcelsTry = Date.now(); parcelsBusy = (async () => { for (const k of Object.keys(COURIER_SHEETS)) await guardCourier(k); })().catch((e) => console.warn('request couriers:', String((e && e.message) || e).slice(0, 140))).finally(() => { parcelsBusy = null; });
+}
+/** { at, map(id → view) } for the given requests; at 0 = the courier sheets have not been read since the start */
+function requestParcels(list) {
+  parcelsFresh(); const at = parcelsAt(); if (!at) return { at: 0, map: new Map() }; const all = guardRequests(); let m = ''; for (const r of all) { const v = String(r.updatedAt || r.at || ''); if (v > m) m = v; }
+  const key = `${(guardParcels.trackon || {}).at}|${(guardParcels.dtdc || {}).at}|${all.length}|${m}|${guardDay(Date.now())}`; if (parcelsMemo.key !== key) parcelsMemo = { key, map: matchParcels(all, Object.values(guardParcels).flatMap((x) => x.rows || []), Date.now()) };
+  const map = new Map(); for (const r of list || []) { const v = r && parcelsMemo.map.get(r.id); if (v) map.set(r.id, v); } return { at, map };
+}
+/** what goes out on the employee link: the parcel and the agent's mobile number, never an address */
+const parcelOut = (r, got) => { const v = got.map.get(r.id), bare = ({ pl, ...x }) => x; return v ? { parcel: { ...bare(v), x: v.x.map(bare) }, mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10) } : {}; };
 const guardRequests = () => ((typeof workspaceStore === 'function' ? workspaceStore().tagRequests : (db.notify && db.notify.workspace && db.notify.workspace.tagRequests)) || []).filter((r) => r && r.id);
 const sheetGuard = createGuard({
   state: new Proxy({}, { get: (_, k) => guardMemory()[k], set: (_, k, v) => { guardMemory()[k] = v; return true; } }), save: () => { persist('notify').catch(() => {}); },
@@ -16752,7 +16767,8 @@ async function handleApi(req, res, url) {
     const recovery = user.role === 'admin' && tagReqRecoveryInfo && tagReqRecoveryInfo.missing > 0
       ? { missing: tagReqRecoveryInfo.missing, found: tagReqRecoveryInfo.found, at: tagReqRecoveryInfo.at, checkedAt: tagReqRecoveryInfo.checkedAt }
       : null;
-    return sendJson(res, 200, { ok: true, requests: visibleTagRequests(user), admin: user.role === 'admin', total: all.length, recovery });
+    const list = visibleTagRequests(user), got = requestParcels(list);
+    return sendJson(res, 200, { ok: true, requests: list, admin: user.role === 'admin', total: all.length, recovery, parcels: Object.fromEntries(got.map), parcelsAt: got.at });
   }
   if (p === '/api/tag-request/sync' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);
@@ -16990,6 +17006,7 @@ async function handleApi(req, res, url) {
     }
     // 🔢 First / Last barcode — admin dispatch ke waqt bharta hai; Google Sheet me column dropdown se chun sakte hain.
     for (const k of ['firstBarcode', 'lastBarcode']) if (body[k] !== undefined) { const v = tagBarcode(body[k]); if (v) row[k] = v; else delete row[k]; }
+    if (body.trackingNo !== undefined && user.role === 'admin') { const v = shortText(body.trackingNo, 40).toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (v) row.trackingNo = v; else delete row.trackingNo; } // 🚚 v3.125.1066 — typed by the admin when the courier sheets do not have it
     if (body.itemName !== undefined) row.itemName = normItemName(body.itemName);
     for (const [k, n] of [['serialNumber', 900], ['deviceName', 400], ['materialDescription', 400]]) if (body[k] !== undefined) row[k] = shortText(body[k], n);
     for (const k of ['bioQty', 'matQty']) if (body[k] !== undefined) row[k] = tagItemQty(body[k]);
@@ -18282,7 +18299,7 @@ async function handleApi(req, res, url) {
     return (workspaceStore().tagRequests || []).filter((r) => r && r.source === 'public-link');
   }
   function employeeStatusSummary(token) {
-    const rows = employeeStatusByToken(token), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
+    const rows = employeeStatusByToken(token), got = requestParcels(rows), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     let requestedTags = 0, approvedTags = 0;
     rows.forEach((r) => {
       const st = String(r.status || 'pending').toLowerCase();
@@ -18296,6 +18313,7 @@ async function handleApi(req, res, url) {
     return {
       totalRequests: counts.all, pending: counts.pending, approved: counts.approved,
       dispatched: counts.dispatched, rejected: counts.rejected, requestedTags, approvedTags,
+      parcelsAt: got.at,
       requests: rows.slice(-TAG_REQUEST_CAP).reverse().map((r) => {
         const classes = Array.isArray(r.rows) ? r.rows : [];
         const first = classes[0] || {};
@@ -18311,6 +18329,7 @@ async function handleApi(req, res, url) {
             approved: Number(x.approved) || 0
           })),
           adminNote: r.adminNote || '', updatedAt: r.updatedAt || r.at || '', courier: r.courier || '',
+          ...parcelOut(r, got),
           sheetSynced: !!r.sheetSync && !r.sheetSync.error
         };
       })
@@ -18411,8 +18430,8 @@ async function handleApi(req, res, url) {
         const am = tagDigits(r.agent && r.agent.mobile).slice(-10);
         if (am) return am === last10;
         return r.source === 'public-link' && tagDigits(r.employee && r.employee.mobile).slice(-10) === last10; // purani (v3.27) requests
-      }).slice(-25).reverse().map(tagStatusView);
-      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list });
+      }).slice(-25).reverse(), got = requestParcels(list);
+      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r), ...parcelOut(r, got) })), parcelsAt: got.at });
     }
     const id = shortText(url.searchParams.get('id'), 60);
     if (!id) throw new HttpError(400, 'Enter the agent mobile number or the Request ID.');
@@ -18427,7 +18446,7 @@ async function handleApi(req, res, url) {
         adminNote: row.adminNote || '', note: row.note || '',
         employee: row.employee ? { name: row.employee.name || '', mobile: row.employee.mobile || '', address: row.employee.address || '', pincode: row.employee.pincode || '' } : null,
         agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch,
-        sheetSynced: !!row.sheetSync && !row.sheetSync.error,
+        sheetSynced: !!row.sheetSync && !row.sheetSync.error, courier: row.courier || '', ...parcelOut(row, requestParcels([row])),
         updatedAt: row.updatedAt || row.at
       }
     });

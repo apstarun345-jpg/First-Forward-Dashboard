@@ -312,7 +312,7 @@ test('🌐 employee link Form tab — "👤 Meri requests" panel: All + status f
 
     const panel = TR._test.employeeHistoryPanelHtml();
     assert.ok(panel.includes('id="tr-emp-history-panel"'), 'panel Form tab par render hota hai');
-    assert.ok(panel.includes('👤 Meri requests'), 'employee ko apni requests ka section dikhta hai');
+    assert.ok(panel.includes('👤 My requests'), 'employee ko apni requests ka section dikhta hai');
     for (const key of ['all', 'pending', 'approved', 'dispatched', 'rejected']) {
       assert.ok(panel.includes(`data-tr-emp-filter="${key}"`), `${key} filter Form tab par bhi hai`);
     }
