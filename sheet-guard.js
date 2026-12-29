@@ -57,6 +57,29 @@ export function missingParcels(requests, rows, now) {
     if (!hit && !/hand|self|office/i.test(q.courier || '')) out.push({ id: q.id, no: q.no || '', name: clean(a.name), mobile: mobileOf(a.mobile), pin: pinOf(a.pincode), at: dayKey(at), courier: clean(q.courier) });
   } return out;
 }
+/** v3.125.1066 — the parcel(s) of every tag request, looked up in both courier sheets: Map(id → view).
+ *  A number the admin typed counts first; then the agent's mobile number; first name and pincode only when the sheet row has no
+ *  mobile number. A parcel is never older than its request, and goes to the request whose dispatch day is the nearest.
+ *  view: { s: status | 'missing', l, t (tone), c courier, a tracking number, d sent, pl place, by, sh sheet, x: [other parcels] } */
+export function matchParcels(requests, rows, now) {
+  const first = (v) => clean(v).toUpperCase().replace(/[^A-Z ]/g, '').split(' ').find((w) => w.length > 2) || '', key = (a) => { const p = pinOf(a && a.pincode), n = first(a && a.name); return p && n ? `${p}|${n}` : ''; }, today = dayKey(now), out = new Map();
+  const byMob = new Map(), byPin = new Map(), byAwb = new Map(), owners = new Map(), add = (m, k, r) => { if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push(r); } };
+  for (const r of rows || []) { if (r.status === 'cancelled') continue; add(byAwb, r.awb, r); if (!r.date || !r.awb) continue; if (r.mobile) add(byMob, r.mobile, r); else if (r.pin && first(r.name)) add(byPin, `${r.pin}|${first(r.name)}`, r); }
+  const Q = (requests || []).filter((q) => q && q.id && (q.status === 'dispatched' || q.status === 'approved')); for (const q of requests || []) { const k = key(q && q.agent); if (k) { if (!owners.has(k)) owners.set(k, new Set()); owners.get(k).add(mobileOf(q.agent.mobile) || clean(q.agent.name).toUpperCase()); } }
+  const pairs = [], used = new Map(), got = new Map(), take = (q, r, by) => { got.set(q.id, { r, by }); if (!used.has(r)) used.set(r, q.id); };
+  for (const q of Q) {
+    const no = clean(q.trackingNo).toUpperCase().replace(/\s/g, ''); if (no) { const r = (byAwb.get(no) || [])[0]; if (r) take(q, r, 'hand'); else out.set(q.id, { s: 'none', l: STATUS.none, t: 'gray', c: clean(q.courier), a: no, d: '', pl: '', by: 'hand', sh: '', x: [] }); continue; }
+    const asked = Date.parse(q.at || ''), sent = Date.parse(q.dispatchedAt || q.approvedAt || q.at || ''); if (!asked || !sent) continue; const from = dayKey(asked), day = dayKey(sent), till = dayKey(sent + (q.dispatchedAt ? 7 : 12) * DAY), k = key(q.agent);
+    const L = [...(byMob.get(mobileOf(q.agent && q.agent.mobile)) || []).map((r) => [r, 'mobile']), ...(k && owners.get(k).size === 1 ? byPin.get(k) || [] : []).map((r) => [r, 'name'])];
+    for (const [r, by] of L) if (r.date >= from && r.date <= till) { const far = Math.abs(gap(day, r.date)); pairs.push({ q, r, by, far, w: far + (q.courier && r.courier && q.courier.toLowerCase() !== r.courier.toLowerCase() ? 0.4 : 0) + (by === 'name' ? 0.2 : 0) }); }
+  }
+  pairs.sort((a, b) => a.w - b.w || (a.r.date < b.r.date ? 1 : -1)); for (const x of pairs) if (!got.has(x.q.id) && !used.has(x.r)) take(x.q, x.r, x.by);
+  for (const x of pairs) if (!got.has(x.q.id) && x.far <= 2) take(x.q, x.r, x.by);   // two requests that went in one parcel
+  const view = (r, by) => { const age = r.date ? gap(r.date, today) : 0, stuck = (r.status === 'way' || r.status === 'out') && age >= LATE; return { s: stuck ? 'stuck' : r.status, l: stuck ? `Stuck for ${age} days` : r.status === 'back' ? 'Returned' : STATUS[r.status] || STATUS.odd, t: stuck || r.status === 'back' ? 'red' : r.status === 'delivered' ? 'green' : r.status === 'none' || r.status === 'odd' ? 'gray' : 'blue', c: r.courier || (r.sheet === 'dtdc' ? 'DTDC' : 'Trackon'), a: r.awb, d: r.date, pl: r.place, by, sh: r.sheet === 'dtdc' ? 'DTDC' : 'Trackon' }; };
+  for (const [id, { r, by }] of got) { const more = by === 'hand' ? [] : [...new Set(pairs.filter((x) => x.q.id === id && x.r !== r && x.r.date === r.date && !used.has(x.r)).map((x) => x.r))]; out.set(id, { ...view(r, by), x: more.map((m) => view(m, by)) }); }
+  for (const q of Q) { if (out.has(q.id) || q.status !== 'dispatched' || /hand|self|office|\bbus\b/i.test(q.courier || '')) continue; const at = Date.parse(q.dispatchedAt || q.approvedAt || q.at || ''); if (at && now - at < 14 * DAY) out.set(q.id, { s: 'missing', l: 'Not in the courier sheet yet', t: 'amber', c: clean(q.courier), a: '', d: '', pl: '', by: '', sh: '', x: [] }); }
+  return out;
+}
 /** Names a month tab may have: "DEC 2026", "oct 2026", "Dec 26", "December 2026" … */
 export function tabNames(ym) { const [y, m] = ym.split('-').map(Number), out = []; for (const w of [MON[m - 1], FULL[m - 1], ...(m === 9 ? ['Sept'] : [])]) for (const yy of [String(y), String(y).slice(2)]) for (const f of [w.toUpperCase(), w, w.toLowerCase()]) for (const sep of [' ', '-']) out.push(`${f}${sep}${yy}`); return [...new Set(out)]; }
 export const prevYm = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };

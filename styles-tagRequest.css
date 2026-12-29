@@ -819,3 +819,18 @@ html[data-theme="dark"] .ix-av { background: #1e3a8a; color: #fff; }
 .ix-parcel > small { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #475569); }
 .ix-parcel > div { display: flex; justify-content: space-between; gap: 8px; }
 .ix-parcel > div.off { color: #92400e; font-size: 12px; }
+
+/* 🚚 v3.125.1066 — courier status and tracking number of a request */
+.cs-line { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; margin-top: -2px; padding: 7px 10px; border-radius: 10px; background: var(--surface-2, #f1f5fd); border: 1px solid var(--line, #d5def0); font-size: 13px; min-width: 0; flex-wrap: wrap; }
+.cs-line .cs-sp { flex: 1; } .cs-line a, .cs-link { color: var(--accent, #1d4ed8); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.cs-link { border: 0; background: none; padding: 4px 0; font: inherit; font-weight: 700; cursor: pointer; }
+.cs-badge.badge { max-width: none; overflow: visible; white-space: nowrap; font-size: 13px; }
+.cs-box { padding: 14px 16px; border-radius: 14px; background: var(--surface-2, #f1f5fd); border: 1px solid var(--line, #c3d3f2); font-size: 14px; }
+.cs-adm { margin: 14px 18px 0; } .cs-emp { margin: 10px 0 6px; }
+.cs-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cs-box dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 10px 0 0; } .cs-box dt { color: var(--muted, #475569); } .cs-box dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.cs-box dd a { font-weight: 700; } .cs-box dd:has(.cp-btn) { display: flex; align-items: center; gap: 8px; } .cs-emp dd:has(.cp-btn) { flex-wrap: nowrap; } .cs-emp dt { align-self: center; } .cs-box .cp-btn { flex: none; margin: 0; } .cs-box p { margin: 10px 0 0; line-height: 1.45; }
+.cs-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .cs-acts .btn { white-space: nowrap; text-decoration: none; } .cs-emp .cs-acts .btn { min-height: 44px; padding: 0 14px; font-size: 15px; }
+.cs-box .mono, .cs-line .mono { font-size: 14px; letter-spacing: .02em; }
+.cs-one + .cs-one { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line, #c3d3f2); }
+@media (max-width: 760px) { .cs-line { grid-column: 1 / -1; } }
