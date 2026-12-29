@@ -85,6 +85,7 @@ window.FF = window.FF || {};
     directAgents: ['kpiDetail', 'directAgents'],
     tollDebit: ['tollDebit'],
     timeMachine: ['timeMachine'],
+    monthVideo: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst', 'monthVideoFilm', 'monthVideo'],
     chassisClosure: ['chassisClosure'],
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
     aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst'],
