@@ -42,7 +42,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 /** opts: { name, dir, target() → {id, tab, gid} | null, read(tq) → Promise<gviz table>, sig() → version string ('' = not known) or
  *  null for a tab that only grows (its end is read again every tailMs), pageRows, tailMs, fullMs, log, busy() } */
 export function createLiveMirror(opts) {
-  const o = { pageRows: 5000, tail: 300, tailMs: 45e3, retryMs: 2e3, settleMs: 60e3, fullMs: 60 * 60e3, maxAgeMs: 4 * 3600e3, log: (m) => console.log(m), ...opts };
+  const o = { pageRows: 5000, tail: 300, tailMs: 45e3, retryMs: 2e3, waitMs: 5 * 60e3, waitTailMs: 20e3, waitStepMs: 500, settleMs: 60e3, fullMs: 60 * 60e3, maxAgeMs: 4 * 3600e3, log: (m) => console.log(m), ...opts };
   const file = path.join(o.dir, `live-${o.name.replace(/[^A-Za-z0-9]+/g, '-')}.bin`), shapeFile = `${file}.checked.json`;
   const st = { table: null, engine: null, sig: '', at: 0, tailAt: 0, ms: 0, working: null, err: '', failUntil: 0, served: 0, toGoogle: 0, last: '', checked: {}, queue: [], checking: false, savedAt: 0, dirty: false };
   try { st.checked = JSON.parse(fs.readFileSync(shapeFile, 'utf8')) || {}; } catch { /* first time */ }
@@ -75,7 +75,6 @@ export function createLiveMirror(opts) {
     for (const t of pages) { for (const row of t.rows || []) { const c = row.c || []; for (let i = 0; i < width; i++) ks[i].codes[r] = codeOf(ks[i], cellValue(c[i], ks[i].type)); r++; if ((r & 1023) === 0) await tick(); } }
     const cols = {}; meta.forEach((m, i) => { if (/^[A-Z]{1,3}$/.test(m.id) && KNOWN.has(m.type)) cols[letterIdx(m.id)] = { type: m.type, label: m.label, dict: ks[i].dict, codes: ks[i].codes }; });
     kept = null; if (key !== tgKey()) throw new Error('the sheet setting changed while reading');
-    if (!grows && o.sig() !== sig) throw new Error('the sheet changed while reading');
     use({ n, cols, headers: 1, all: meta.map((m) => m.id) }, { sig, at: Date.now(), tailAt: Date.now(), ms: Date.now() - t0, dirty: true, quick: 0 });
     o.log(`🖥️ ${o.name}: ${n} rows · ${Object.keys(cols).length} columns in memory · ${Math.round(st.ms / 1000)} s · ${reason}`);
     await save();
@@ -103,11 +102,13 @@ export function createLiveMirror(opts) {
   async function append() {
     const T = st.table, sig = o.sig(), key = tgKey(), enc = (t) => { const ids = (t.cols || []).map((c) => String(c.id || '').toUpperCase()); if (ids.join() !== T.all.join()) return null; const idx = ids.map((id, i) => [i, T.cols[letterIdx(id)]]).filter((x) => x[1]); return idx.some(([i, k]) => t.cols[i].type !== k.type) ? null : { ids, idx, rows: t.rows || [] }; };
     const same = (E, r, old) => old >= 0 && old < T.n && E.idx.every(([i, k]) => cellValue((E.rows[r].c || [])[i], k.type) === k.dict[k.codes[old]]);
-    if (T.n < 1000) return false; const back = Math.min(T.n - 200, o.pageRows - 500 > 1000 ? o.pageRows - 500 : 1000), from = T.n - back, E = enc(await part(`select * offset ${from}`)); if (!E || E.rows.length < 60) return false;
+    if (T.n < 1000) return false; const back = Math.min(T.n - 200, o.pageRows - 500 > 1000 ? o.pageRows - 500 : 1000), from = T.n - back, spots = [0, 0.25, 0.5, 0.75].map((p) => Math.floor(from * p));
+    // all questions at once: Google needs up to a minute for each on this workbook
+    const [end0, ...looks] = await Promise.all([part(`select * offset ${from}`), ...spots.map((at) => part(`select * limit 40 offset ${at}`))]), E = enc(end0); if (!E || E.rows.length < 60) return false;
     // where does the old end (40 rows in a row) stand now? The first place from the end counts.
     let end = -1; for (let r = Math.min(E.rows.length, back) - 1; r >= 39 && end < 0; r--) { if (!same(E, r, T.n - 1)) continue; let ok = true; for (let i = 1; i < 40 && ok; i++) ok = same(E, r - i, T.n - 1 - i); if (ok) end = r; }
     if (end < 0) return false; const cut = T.n - 1 - (from + end); if (cut < 0) return false;
-    for (const p of [0, 0.25, 0.5, 0.75]) { const at = Math.floor((T.n - cut) * p), P = enc(await part(`select * limit 40 offset ${at}`)); if (!P || P.rows.length < 40 || !P.rows.every((_, i) => same(P, i, at + i + cut))) return false; }
+    for (const [j, at] of spots.entries()) { const P = enc(looks[j]); if (!P || P.rows.length < 40 || !P.rows.every((_, i) => same(P, i, at + i + cut))) return false; }
     const keep = T.n - cut, more = E.rows.slice(end + 1), n = keep + more.length, cols = {};
     for (const [i, k] of E.idx) { const w = column(k.type, k.label, { dict: k.dict }), codes = new Uint32Array(n); codes.set(k.codes.subarray(cut)); for (let r = 0; r < more.length; r++) codes[keep + r] = codeOf(w, cellValue((more[r].c || [])[i], k.type)); cols[letterIdx(E.ids[i])] = { type: k.type, label: k.label, dict: w.dict, codes }; await tick(); }
     if (o.sig() !== sig || tgKey() !== key) return false;
@@ -159,7 +160,10 @@ export function createLiveMirror(opts) {
     return parse(q);
   }
   async function answer(url, strict) {
-    const m = st.engine ? match(url) : null; if (!m || (strict && !upToDate())) return null;
+    const m = st.engine ? match(url) : null; if (!m) return null;
+    // Behind the pages: while the new version of this tab is on its way, wait for it. Asking Google as well only holds the reading up.
+    if (strict && !upToDate() && st.checked[shapeOf(m.tq)] !== 'bad' && st.working) { const end = Date.now() + (grows ? o.waitTailMs : o.waitMs); while (!upToDate() && Date.now() < end && st.working) await new Promise((ok) => { const t = setTimeout(ok, o.waitStepMs); if (t.unref) t.unref(); }); }
+    if (strict && !upToDate()) return null;
     const shape = shapeOf(m.tq), mark = st.checked[shape]; if (mark === 'bad') return null;
     try {
       const ast = prep(m), eng = st.engine, sig = `l${st.at}-${st.table.n}`;
