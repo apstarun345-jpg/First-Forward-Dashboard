@@ -45,6 +45,6 @@ test('TL only: one row for each TL, no agent of a team, and the totals of the te
   const people = [P({ name: 'UMESH US', id: '41110975', tl: 'Umesh', cur: 0, stock: 60 }), P({ name: 'Umesh', id: '900', tl: 'Umesh', stock: 5 }), P({ name: 'PRAKHAR US', id: 'A1', tl: 'Umesh', cur: 40, last: 20, proj: 44, stock: 9, vc4: 40 }), P({ name: 'IDLE', id: 'A2', tl: 'Umesh', stock: 7 }),
     P({ name: 'X', id: 'X1', tl: 'No Own Row', cur: 3, last: 3, proj: 3 }), P({ name: 'Lost', id: 'L1', tl: '', cur: 2, proj: 2 }), P({ name: 'Dir', id: 'D1', direct: true, cur: 5, proj: 5 })];
   const u = tlUnits({ channels: { ff: { people, hasStock: true } } });
-  assert.deepEqual(u.map((x) => x.name).sort(), ['No Own Row', 'UMESH US']); const t = u.find((x) => x.name === 'UMESH US');
+  assert.deepEqual(u.map((x) => x.name).sort(), ['No Own Row', 'Umesh'], 'the name of the TL, not of the stock ID'); const t = u.find((x) => x.name === 'Umesh');
   assert.deepEqual([t.id, t.cur, t.last, t.stock, t.ownStock, t.vc4, t.team.agents, t.box], ['41110975', 40, 20, 81, 65, 40, 4, 'H']);
 });
