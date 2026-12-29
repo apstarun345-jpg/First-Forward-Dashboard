@@ -149,8 +149,9 @@ async function gvizAcquire(priority) {
 /** Client ne `prio=1` bheja (profile ke interactive boxes — GV KYC etc.) → us URL ko priority lane. */
 const GVIZ_PRIORITY_URLS = new Set();
 /** Small `limit N` (N ≤ 200) queries are interactive lookups → queue ke aage. */
+const TAB_READS = new Set();   // parts of a whole tab for the Mac's memory: they go first, everybody else waits for that tab
 function gvizPriority(url) {
-  if (GVIZ_PRIORITY_URLS.has(url)) return true;
+  if (GVIZ_PRIORITY_URLS.has(url) || TAB_READS.has(url)) return true;
   try {
     const tq = new URL(url).searchParams.get('tq') || '';
     const m = tq.match(/\blimit\s+(\d+)/i);
@@ -2569,7 +2570,7 @@ function liveTabsStart() {
   if (!SITE_COPY || LIVE_TABS.length || process.env.LIVE_TABS === 'off') return;
   const read = async (id, tab, gid, tq) => {
     const qp = new URLSearchParams({ id, tq }); if (gid) qp.set('gid', gid); else qp.set('sheet', tab);
-    const out = await fetchUpstreamGoogle(upstreamUrl(qp), { timeoutMs: 120e3 });
+    const u = upstreamUrl(qp); let out; TAB_READS.add(u); try { out = await fetchUpstreamGoogle(u, { timeoutMs: 120e3 }); } finally { TAB_READS.delete(u); }
     if (out.status < 200 || out.status >= 300 || !goodGvizBody(out.body)) throw new Error(`Google answered ${out.status}`);
     return parseGvizServer(out.body);
   };
@@ -2609,7 +2610,7 @@ async function gvizHeavyAcquire() {
   await new Promise((resolve) => gvizHeavy.queue.push(resolve));
 }
 function gvizHeavyRelease() { gvizHeavy.active = Math.max(0, gvizHeavy.active - 1); gvizHeavyPump(); }
-function gvizUrlIsHeavy(url) { try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
+function gvizUrlIsHeavy(url) { if (TAB_READS.has(url)) return false; try { return gvizIsHeavy(new URL(url).searchParams.get('tq')); } catch { return false; } }
 // 🧮 17 Dec — every Google read also waits for room in the memory budget (gviz-gate.js gvizBudgetFits): reads are priced by
 // rows × columns and start only while what is already running plus this read fits under the room left below 430 MB.
 // Strict order (small interactive lookups go to the front), so a big read is never passed over for ever.
