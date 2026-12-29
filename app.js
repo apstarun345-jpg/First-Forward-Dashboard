@@ -680,14 +680,27 @@ window.FF = window.FF || {};
       U.$('#update-later', el).addEventListener('click', () => el.remove());
     } catch { /* offline */ }
   }
+  // 📥 v3.125.1059 — new rows in a daily sheet: the open page reads its data again within seconds (on Render spread over a minute), not at the next 10-minute turn
+  let dataSeen = '';
+  async function checkData() {
+    if (document.hidden || !FF.auth.user || refreshing) return;
+    try {
+      const v = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); if (!v) return;
+      if (!!v.waking !== !!FF.waking) { FF.waking = !!v.waking; updateStatus(); }
+      if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; } if (v.data === dataSeen) return; dataSeen = v.data;
+      setTimeout(() => { syncNow({ auto: true, force: true }).then(() => { if (FF.auth.user && !['settings', 'sheet'].includes(current.page)) onBackgroundDataUpdated(); }).catch(() => {}); }, MAC ? 0 : Math.random() * 60e3);
+    } catch { /* the server is starting */ }
+  }
+  const MAC = /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname);
   function startVersionWatch() {
+    clearInterval(startVersionWatch.data); startVersionWatch.data = setInterval(checkData, MAC ? 5e3 : 60e3); checkData();
     checkVersion();
     clearInterval(startVersionWatch.timer);
     startVersionWatch.timer = setInterval(checkVersion, 10 * 60e3);
     document.removeEventListener('visibilitychange', onVisibleVersion);
     document.addEventListener('visibilitychange', onVisibleVersion);
   }
-  const onVisibleVersion = () => { if (document.visibilityState === 'visible') checkVersion(); };
+  const onVisibleVersion = () => { if (document.visibilityState === 'visible') { checkVersion(); checkData(); } };
   let openNavGroup = (() => { try { return localStorage.getItem('ff_nav_group') || 'Management'; } catch { return 'Management'; } })();
   function currentNavGroup(page, params) {
     if (page === 'settings') return 'Account';
@@ -1533,7 +1546,7 @@ window.FF = window.FF || {};
     const errs = Object.keys(st.errors || {}).length + (gv ? Object.keys(gv.errors).length : 0);
     el.innerHTML = offline
       ? '<span class="dot warn"></span> 📴 Offline — showing the last loaded data'
-      : (t ? `<span class="dot ${errs ? 'warn' : 'live'}\"></span> Data ${U.timeLabel(t)}${errs ? ` · ${errs} failed${(st.retrying || (gv && gv.retrying)) ? ' — 🔁 auto-retry in progress…' : ''}` : ''}${pre && pre.done ? ' · all sheets ready ✓' : ''}` : '<span class="dot"></span> Ready');
+      : (t ? `<span class="dot ${errs ? 'warn' : 'live'}\"></span> Data ${U.timeLabel(t)}${errs ? ` · ${errs} failed${(st.retrying || (gv && gv.retrying)) ? ' — 🔁 auto-retry in progress…' : ''}` : ''}${FF.waking ? ' · getting the newest data…' : pre && pre.done ? ' · all sheets ready ✓' : ''}` : '<span class="dot"></span> Ready');
     const btn = U.$('#top-refresh'); if (btn) btn.classList.remove('spin');
     const statusEl = U.$('#status'); if (statusEl) { statusEl.title = 'Click: Data Freshness Center'; statusEl.style.cursor = 'pointer'; }
   }
@@ -2643,7 +2656,7 @@ window.FF = window.FF || {};
       // 📉 v3.74 bandwidth: auto sync pehle sirf chhota /api/today (~2 KB) dekhta hai. Sheet me naya data
       // aaya hi nahi (aur pichhla poora sync 30 min se naya hai) to bhaari datasets (EIR daily, REPORT,
       // GV Master) dobara download nahi hote. Pehle har 5 min + har baar app par lautne par sab aata tha.
-      if (o.auto && !o.full) {
+      if (o.auto && !o.full && !o.force) {
         let probe = null;
         try { probe = feedSig(await FF.data.today({ nocache: true })); } catch { probe = null; }
         if (probe && before && !feedChanged(before, probe) && Date.now() - lastHeavySyncAt < HEAVY_SYNC_MAX_AGE) {

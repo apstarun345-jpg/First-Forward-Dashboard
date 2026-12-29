@@ -28,6 +28,7 @@ import { createBackgroundQueue, waitForBackgroundJob } from './background-queue.
 import { recordStart } from './boot-runs.js';
 import { createRecoveryMonitor, transientRecoveryError } from './recovery-monitor.js';
 import { canScan, sheetMatch, withSheetQty } from './tag-sheet-scan.js';
+import { guardReads, createWake } from './mac-wake.js';
 import { createLiveMirror } from './live-mirror.js';
 import { TIMES, noteTimes, sameValue, copyIsNewer, newerUsers } from './config-times.js';
 import { COPY_PATH, PULL_PATH, newsFor, cleanNews, verifyCopy, signCopy, isCopyId, toSend, forLive, forCopy, revOf, changesFor, mergeFromLive, sheetWritten, stateKey, sameAsLive, statesToSend, stateFor, mergeState } from './site-copy.js';
@@ -228,7 +229,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -2560,6 +2561,8 @@ function upstreamUrl(params) {
   const sheetId = (params.get('id') || db.settings.sheetId || DEFAULT_SHEET_ID).replace(/[^A-Za-z0-9_-]/g, '');
   return `${GVIZ_BASE}/spreadsheets/d/${sheetId}/gviz/tq?${p.toString()}`;
 }
+let macWake = null;
+const macReads = SITE_COPY ? guardReads(globalThis.fetch) : null; if (macReads) globalThis.fetch = macReads.fetch;
 // 🖥️ v3.125.987 — the Mac copy keeps EIR, StockDataa and GV Master whole in memory (live-mirror.js); pages are answered from there.
 const LIVE_TABS = [];
 function liveTabsStart() {
@@ -10816,9 +10819,14 @@ async function copyStockFollow() {
     console.log('🖥️ new stock: stock index and office list are new too');
   } finally { copyStockFollowing = false; }
 }
+let dailyCheckTurn = 0;
+/** What open pages compare: changes when a daily sheet has new rows on this server (app.js looks at it, and reads the data again). */
+function dataStamp() {
+  try { const v = dailyTabs().map((t) => { const m = LIVE_TABS.find((x) => x.name === t.label); return `${t.label}:${m ? m.stamp() : dailySig(t.key)}`; }).join(';'); return crypto.createHash('sha1').update(v).digest('hex').slice(0, 12); } catch { return ''; }
+}
 async function checkDailyVersions(reason) {
-  if (dailyCheckRunning) return dailyCheckRunning;
-  dailyCheckRunning = (async () => {
+  if (dailyCheckRunning && reason !== 'awake') return dailyCheckRunning;   // after sleep an earlier look is dead: it is left behind
+  const turn = ++dailyCheckTurn, mine = (async () => {
     const changed = [], arrivals = [];
     for (const t of dailyTabs()) {
       try {
@@ -10849,6 +10857,7 @@ async function checkDailyVersions(reason) {
         }
         if (!vals && t.label === 'Tag Assignment') vals = gvTagApi.signature();   // 📦 API table: row count + content hash (catches agent moves too)
         if (!vals) { try { vals = await run(t.sigCols); } catch { vals = await run(['count(A)']); } }   // column galat ho to old tareeka
+        if (turn !== dailyCheckTurn) return changed;
         const n = Number(String(vals[0] || '').replace(/[^\d.]/g, ''));
         if (!Number.isFinite(n) || !vals[0]) continue;
         // v3.125.103 — pichhla version settings me saved (restart ke baad bhi "kab aaya" sahi + beech ka badlav pakda jaaye)
@@ -10887,8 +10896,8 @@ async function checkDailyVersions(reason) {
       setTimeout(() => { robotBrainRun('daily').catch(() => {}); }, 90e3);
     }
     return changed;
-  })().finally(() => { dailyCheckRunning = null; });
-  return dailyCheckRunning;
+  })().finally(() => { if (dailyCheckRunning === mine) dailyCheckRunning = null; });
+  dailyCheckRunning = mine; return mine;
 }
 /** Cache entry abhi bhi theek hai? Daily tab: jab tak sheet ka version same (max 26 h); remaining: settings wala cacheMs. */
 function cacheFresh(url, hit) {
@@ -12299,7 +12308,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/public-config' && method === 'GET') return sendJson(res, 200, publicSettings());
   // App version (sw.js CACHE_NAME) — update-toast ke liye; logged-in se pehle bhi chahiye.
-  if (p === '/api/version' && method === 'GET') return sendJson(res, 200, { version: SW_VERSION || 'dev' });
+  if (p === '/api/version' && method === 'GET') return sendJson(res, 200, { version: SW_VERSION || 'dev', data: dataStamp(), ...(macWake && macWake.busy() ? { waking: true } : {}) });
 
   // ---- auth ----
   if (p === '/api/auth/me' && method === 'GET') {
@@ -23938,8 +23947,20 @@ async function start() {
     if (robotVoice) setTimeout(() => { void robotVoice.start(); macLinkAsk().catch(() => {}); }, 45e3).unref?.();   // 🗣️ the first start downloads the voice once
     if (SITE_COPY) setInterval(() => { try { macKeeper().tick().catch(() => {}); } catch (e) { console.warn('keeper:', String((e && e.message) || e).slice(0, 120)); } }, 60e3).unref();   // 🕰️ time machine, morning report, backup, watch
     if (SITE_COPY) {   // the Mac was asleep → look at the sheets at once, not at the next turn
-      let last = Date.now();
-      setInterval(() => { const gap = Date.now() - last; last = Date.now(); if (gap > 90e3) { console.log(`🖥️ awake again after ${Math.round(gap / 60e3)} min`); setTimeout(() => checkDailyVersions('awake').catch(() => {}), 5e3); } }, 20e3).unref();
+      macWake = createWake({
+        drop: macReads.drop, log: (m) => console.log(m),
+        online: async () => { const r = await fetch(process.env.WAKE_PROBE_URL || 'https://www.google.com/generate_204', { signal: AbortSignal.timeout(4000), redirect: 'manual' }); await r.arrayBuffer(); return r.status === 204; },   // a Wi-Fi sign-in page answers something else
+        catchUp: async (min) => {
+          const t0 = Date.now(); for (const t of LIVE_TABS) { t.nudge(); t.step(); }
+          const gv = gvTagApi.status(), jobs = [checkDailyVersions('awake')]; if (gv.enabled && (gv.error || gv.ageSec === null || gv.ageSec > 30 * 60)) jobs.push(gvTagApi.refresh('awake'));
+          await Promise.allSettled(jobs); for (const t of LIVE_TABS) t.step();
+          const seen = dailyTabs().filter((t) => t.label !== 'Tag Assignment').every((t) => ((dailyVer.get(t.key) || {}).checkedAt || 0) >= t0), g2 = gvTagApi.status();
+          for (let i = 0; i < 24 && LIVE_TABS.some((t) => !t.status().upToDate && !t.status().error); i++) await new Promise((r) => setTimeout(r, 2500));   // the new rows, a minute at most
+          if (min >= 5) entityWatchTick().catch(() => {});
+          return seen && !(g2.enabled && g2.error) && LIVE_TABS.every((t) => t.status().upToDate);
+        }
+      });
+      setInterval(() => { void macWake.tick(); }, 2e3).unref();
     }
     setTimeout(() => { if (rssMB() < 320 && heapMB() < GV_API_HEAP_MAX_MB) gvTagApi.refresh('boot').catch(() => {}); }, SITE_COPY ? 10e3 : 480e3).unref?.();   // 🧯 v3.125.834 — was 150 s / 400 MB: it landed on the boot peak and OOM-killed the server twice (10 Dec 11:45, 11:49)   // light (streamed, ~17 MB) — not held back by safe mode   // after the boot spike; the 1-min tick retries if memory was high
     bootQ(100e3, 'ffMirror', () => ffMirrorTick('boot'), { canRun: ffMirrorQueueGate });   // ⚡ FF instant copies (after the version check knows the sheet versions)

@@ -42,7 +42,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 /** opts: { name, dir, target() → {id, tab, gid} | null, read(tq) → Promise<gviz table>, sig() → version string ('' = not known) or
  *  null for a tab that only grows (its end is read again every tailMs), pageRows, tailMs, fullMs, log, busy() } */
 export function createLiveMirror(opts) {
-  const o = { pageRows: 5000, tail: 300, tailMs: 45e3, fullMs: 60 * 60e3, maxAgeMs: 4 * 3600e3, log: (m) => console.log(m), ...opts };
+  const o = { pageRows: 5000, tail: 300, tailMs: 45e3, retryMs: 2e3, settleMs: 60e3, fullMs: 60 * 60e3, maxAgeMs: 4 * 3600e3, log: (m) => console.log(m), ...opts };
   const file = path.join(o.dir, `live-${o.name.replace(/[^A-Za-z0-9]+/g, '-')}.bin`), shapeFile = `${file}.checked.json`;
   const st = { table: null, engine: null, sig: '', at: 0, tailAt: 0, ms: 0, working: null, err: '', failUntil: 0, served: 0, toGoogle: 0, last: '', checked: {}, queue: [], checking: false, savedAt: 0, dirty: false };
   try { st.checked = JSON.parse(fs.readFileSync(shapeFile, 'utf8')) || {}; } catch { /* first time */ }
@@ -51,11 +51,16 @@ export function createLiveMirror(opts) {
   const upToDate = () => !!st.engine && (grows ? Date.now() - st.tailAt < o.tailMs * 2.5 : !!o.sig() && o.sig() === st.sig);
   function use(table, more) { st.table = table; st.engine = createEngine(table); Object.assign(st, more); st.err = ''; }
 
+  /** One part of the sheet; a part that fails is asked for again, the others are kept. */
+  async function part(q) { for (let i = 0; ; i++) { try { return await o.read(q); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, o.retryMs * (i + 1))); } } }
+  let kept = null;   // parts of a reading that stopped half-way (the Mac went to sleep): the next try goes on from there
   async function full(reason) {
     const t0 = Date.now(), key = tgKey(), sig = grows ? '' : o.sig();
+    if (!kept || grows || kept.key !== key || kept.sig !== sig || t0 - kept.at > 30 * 60e3) kept = { key, sig, at: t0, parts: new Map() };
+    const bag = kept, take = async (at) => { if (bag.parts.has(at)) return bag.parts.get(at); const t = await part(`select * limit ${o.pageRows} offset ${at}`); if (!grows) bag.parts.set(at, t); return t; };
     const pages = []; let width = 0, meta = null;
     for (let at = 0, end = false; !end;) {
-      const batch = await Promise.all([0, 1, 2].map((i) => o.read(`select * limit ${o.pageRows} offset ${at + i * o.pageRows}`)));
+      const batch = await Promise.all([0, 1, 2].map((i) => take(at + i * o.pageRows)));
       for (const t of batch) {
         if (end) { if ((t.rows || []).length) throw new Error('rows moved while reading'); continue; }
         if (!meta) { meta = (t.cols || []).map((c) => ({ id: String(c.id || '').toUpperCase(), type: c.type, label: c.label || '' })); width = meta.length; if (!width) throw new Error('no columns'); }
@@ -69,8 +74,9 @@ export function createLiveMirror(opts) {
     let r = 0;
     for (const t of pages) { for (const row of t.rows || []) { const c = row.c || []; for (let i = 0; i < width; i++) ks[i].codes[r] = codeOf(ks[i], cellValue(c[i], ks[i].type)); r++; if ((r & 1023) === 0) await tick(); } }
     const cols = {}; meta.forEach((m, i) => { if (/^[A-Z]{1,3}$/.test(m.id) && KNOWN.has(m.type)) cols[letterIdx(m.id)] = { type: m.type, label: m.label, dict: ks[i].dict, codes: ks[i].codes }; });
-    if (key !== tgKey()) throw new Error('the sheet setting changed while reading');
-    use({ n, cols, headers: 1, all: meta.map((m) => m.id) }, { sig, at: Date.now(), tailAt: Date.now(), ms: Date.now() - t0, dirty: true });
+    kept = null; if (key !== tgKey()) throw new Error('the sheet setting changed while reading');
+    if (!grows && o.sig() !== sig) throw new Error('the sheet changed while reading');
+    use({ n, cols, headers: 1, all: meta.map((m) => m.id) }, { sig, at: Date.now(), tailAt: Date.now(), ms: Date.now() - t0, dirty: true, quick: 0 });
     o.log(`🖥️ ${o.name}: ${n} rows · ${Object.keys(cols).length} columns in memory · ${Math.round(st.ms / 1000)} s · ${reason}`);
     await save();
   }
@@ -92,9 +98,24 @@ export function createLiveMirror(opts) {
     }
     use({ n, cols, headers: 1, all: T.all }, { tailAt: Date.now(), dirty: true });
   }
+  /** A daily tab got new rows: only its end is read, and the table goes on from the old one (rows taken away at the top are taken
+   *  away here too). false = the old rows are not found again in the same order → the whole tab is read. */
+  async function append() {
+    const T = st.table, sig = o.sig(), key = tgKey(), enc = (t) => { const ids = (t.cols || []).map((c) => String(c.id || '').toUpperCase()); if (ids.join() !== T.all.join()) return null; const idx = ids.map((id, i) => [i, T.cols[letterIdx(id)]]).filter((x) => x[1]); return idx.some(([i, k]) => t.cols[i].type !== k.type) ? null : { ids, idx, rows: t.rows || [] }; };
+    const same = (E, r, old) => old >= 0 && old < T.n && E.idx.every(([i, k]) => cellValue((E.rows[r].c || [])[i], k.type) === k.dict[k.codes[old]]);
+    if (T.n < 1000) return false; const back = Math.min(T.n - 200, o.pageRows - 500 > 1000 ? o.pageRows - 500 : 1000), from = T.n - back, E = enc(await part(`select * offset ${from}`)); if (!E || E.rows.length < 60) return false;
+    // where does the old end (40 rows in a row) stand now? The first place from the end counts.
+    let end = -1; for (let r = Math.min(E.rows.length, back) - 1; r >= 39 && end < 0; r--) { if (!same(E, r, T.n - 1)) continue; let ok = true; for (let i = 1; i < 40 && ok; i++) ok = same(E, r - i, T.n - 1 - i); if (ok) end = r; }
+    if (end < 0) return false; const cut = T.n - 1 - (from + end); if (cut < 0) return false;
+    for (const p of [0, 0.25, 0.5, 0.75]) { const at = Math.floor((T.n - cut) * p), P = enc(await part(`select * limit 40 offset ${at}`)); if (!P || P.rows.length < 40 || !P.rows.every((_, i) => same(P, i, at + i + cut))) return false; }
+    const keep = T.n - cut, more = E.rows.slice(end + 1), n = keep + more.length, cols = {};
+    for (const [i, k] of E.idx) { const w = column(k.type, k.label, { dict: k.dict }), codes = new Uint32Array(n); codes.set(k.codes.subarray(cut)); for (let r = 0; r < more.length; r++) codes[keep + r] = codeOf(w, cellValue((more[r].c || [])[i], k.type)); cols[letterIdx(E.ids[i])] = { type: k.type, label: k.label, dict: w.dict, codes }; await tick(); }
+    if (o.sig() !== sig || tgKey() !== key) return false;
+    use({ n, cols, headers: 1, all: T.all }, { sig, tailAt: Date.now(), dirty: true, quick: Date.now() }); o.log(`🖥️ ${o.name}: ${more.length} new rows added (${n} rows${cut ? `, ${cut} old ones gone` : ''}); the whole tab is read again behind it`); await save(); return true;
+  }
   async function save() {
     if (!st.table || !st.dirty) return;
-    try { const buf = v8.serialize({ v: 1, key: tgKey(), sig: st.sig, at: st.at, table: st.table }); await fs.promises.mkdir(o.dir, { recursive: true }); await fs.promises.writeFile(`${file}.tmp`, buf, { mode: 0o600 }); await fs.promises.rename(`${file}.tmp`, file); st.dirty = false; st.savedAt = Date.now(); }
+    try { const buf = v8.serialize({ v: 1, key: tgKey(), sig: st.sig, at: st.at, quick: st.quick || 0, table: st.table }); await fs.promises.mkdir(o.dir, { recursive: true }); await fs.promises.writeFile(`${file}.tmp`, buf, { mode: 0o600 }); await fs.promises.rename(`${file}.tmp`, file); st.dirty = false; st.savedAt = Date.now(); }
     catch (e) { o.log(`🖥️ ${o.name}: not saved to disk: ${String(e.message || e).slice(0, 100)}`); }
   }
   /** The table of the last run, right after a start. */
@@ -102,7 +123,7 @@ export function createLiveMirror(opts) {
     try {
       if (st.table || !fs.existsSync(file)) return false;
       const j = v8.deserialize(fs.readFileSync(file)); if (!j || j.v !== 1 || !j.table || j.key !== tgKey()) return false;
-      use(j.table, { sig: j.sig || '', at: j.at || 0, tailAt: 0 });
+      use(j.table, { sig: j.sig || '', at: j.at || 0, tailAt: 0, quick: j.quick || 0 });
       o.log(`🖥️ ${o.name}: ${j.table.n} rows from this Mac's disk (${Math.round((Date.now() - st.at) / 60e3)} min old)`); return true;
     } catch (e) { o.log(`🖥️ ${o.name}: disk copy not used: ${String(e.message || e).slice(0, 100)}`); return false; }
   }
@@ -112,14 +133,17 @@ export function createLiveMirror(opts) {
     let job = null;
     if (!grows && !o.sig()) return null;                              // version not known yet
     if (!st.table) job = () => full('first time');
-    else if (grows) { if (Date.now() - st.at > o.fullMs) job = () => full('hourly'); else if (Date.now() - st.tailAt > o.tailMs) job = tail; }
-    else if (o.sig() !== st.sig) job = () => full('the sheet changed');
+    else if (grows) { const late = Date.now() - st.tailAt > o.tailMs; if (Date.now() - st.at > o.fullMs && !(late && Date.now() - st.tailAt > 5 * 60e3)) job = () => full('hourly'); else if (late) job = tail; }   // after a pause the new rows first, the hourly reading behind them
+    else if (o.sig() !== st.sig) job = async () => { if (st.triedSig !== o.sig()) { const s = o.sig(); if (await append()) return; st.triedSig = s; } await full('the sheet changed'); };
+    else if (st.quick && Date.now() - st.quick > o.settleMs) job = () => full('after the new rows');
     else if (Date.now() - st.at > o.maxAgeMs) job = () => full('older than 4 hours');   // changes that leave the row count alone
     if (!job && st.dirty && Date.now() - st.savedAt > 10 * 60e3) job = save;
     if (!job) return null;
     st.working = job().then(() => { st.fails = 0; }, (e) => { st.err = String((e && e.message) || e).slice(0, 160); st.fails = (st.fails || 0) + 1; st.failUntil = Date.now() + Math.min(5 * 60e3, 20e3 * st.fails); if (st.fails < 3 || st.fails % 10 === 0) o.log(`🖥️ ${o.name}: ${st.err}`); }).finally(() => { st.working = null; });
     return st.working;
   }
+  /** The Mac is awake again: no waiting after earlier failures. */
+  const nudge = () => { st.failUntil = 0; st.fails = 0; };
   function match(url) {
     let u; try { u = new URL(url); } catch { return null; }
     const tg = o.target(); if (!tg || !tg.id || (u.pathname.match(/\/d\/([A-Za-z0-9_-]+)/) || [])[1] !== tg.id) return null;
@@ -162,5 +186,5 @@ export function createLiveMirror(opts) {
     } catch { if (++job.tries < 5) st.queue.push(job); } finally { st.checking = false; }
   }
   const status = () => ({ ready: !!st.engine, upToDate: upToDate(), rows: st.table ? st.table.n : 0, columns: st.table ? Object.keys(st.table.cols).length : 0, readAt: st.at ? new Date(st.at).toISOString() : '', readSec: Math.round(st.ms / 1000), working: !!st.working, served: st.served, toGoogle: st.toGoogle, lastToGoogle: st.last, checked: Object.values(st.checked).filter((v) => v === 'ok').length, different: Object.values(st.checked).filter((v) => v === 'bad').length, waiting: st.queue.length, error: st.err });
-  return { name: o.name, answer, step, check, load, save, status, ready: () => !!st.engine, letters: () => (st.table ? Object.keys(st.table.cols).map((c) => idxLetter(Number(c))) : []) };
+  return { name: o.name, nudge, stamp: () => (st.engine ? `${st.sig}/${st.table.n}` : ''), answer, step, check, load, save, status, ready: () => !!st.engine, letters: () => (st.table ? Object.keys(st.table.cols).map((c) => idxLetter(Number(c))) : []) };
 }
