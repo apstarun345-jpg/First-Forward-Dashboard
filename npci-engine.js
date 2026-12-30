@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 export const NPCI_URL_DEFAULT = 'https://www.apnapayment.com/api/agent/idfc/verifyNpciStatus';
 export const npciKind = (v) => (/^\d{8,}$/.test(v) ? 'Barcode' : /^[0-9A-F]{19,24}$/.test(v) ? 'Tag ID' : (/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(v) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(v) || v.length <= 10) ? 'VRN' : 'Chassis');
-export const npciPrimary = (recs) => (!recs || !recs.length ? null : (recs.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || recs.find((d) => !/closed|replaced|blacklist/i.test(d.npci_ExcCode)) || recs[0]));
+export const npciPrimary = (recs) => (!recs || !recs.length ? null : (recs.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || recs.find((d) => !/closed|replaced|blacklist|hotlist/i.test(`${d.npci_ExcCode} ${d.tagDetails_npci_ExcCode} ${d.tagDetails_cardStage}`)) || recs[0]));
 export const npciIsRetry = (r) => !r.ok && (r.retry || /busy|429|HTML|time out|fetch|fail$/i.test(r.msg || ''));
 export const cleanItem = (x) => String(x || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -27,7 +27,7 @@ export function npciSummary(rows, total) {
     s.kind[r.kind] = (s.kind[r.kind] || 0) + 1;
     const prim = npciPrimary(r.records);
     if (prim) s.found++; else if (npciIsRetry(r)) s.retry++; else s.notFound++;
-    const key = prim ? (prim.npci_ExcCode || prim.tagDetails_npci_ExcCode || 'Blank (NPCI gave no status)') : (npciIsRetry(r) ? 'Check failed — retry' : 'Not found (not in NPCI)');
+    const key = prim ? npciState(prim) : (npciIsRetry(r) ? 'Check failed — retry' : 'Not found (not in NPCI)');
     if (prim && /^active$/i.test(key)) s.active++;
     if (r.kind !== 'VRN' && prim) { s.updBase++; const reg = String(prim.REGNUMBER || '').replace(/[^A-Z0-9]/gi, ''); if (reg.length >= 1 && reg.length <= 10) s.upd++; else s.notUpd++; }
     s.status[key] = (s.status[key] || 0) + 1;
@@ -42,17 +42,42 @@ export function mergeRows(base, add) {
   return out;
 }
 
+/** NPCI exception codes, when NPCI sends a number instead of a name. */
+export const NPCI_EXC = { '00': 'Active', '01': 'Hotlist', '02': 'Exempted', '03': 'Low Balance', '04': 'Invalid Carriage', '05': 'Blacklist', '06': 'Closed/Replaced' };
+const excText = (v) => {
+  if (v == null) return '';
+  if (Array.isArray(v)) return [...new Set(v.map(excText).filter(Boolean))].join(', ');
+  if (typeof v === 'object') return excText(v.desc || v.description || v.name || v.code || v.excCode || '');
+  const t = String(v).trim(); if (!t || /^(null|undefined|na|n\/a|-)$/i.test(t)) return '';
+  return t.split(/\s*,\s*/).map((x) => (/^\d{1,2}$/.test(x) ? (NPCI_EXC[x.padStart(2, '0')] || `Code ${x}`) : x)).join(', ');
+};
+/** reads a field whatever case or spelling NPCI used this time */
+const pick = (o, names) => {
+  if (!o || typeof o !== 'object') return '';
+  const low = new Map(Object.keys(o).map((k) => [k.toLowerCase().replace(/[^a-z0-9]/g, ''), k]));
+  for (const n of names) { const k = low.get(n.toLowerCase().replace(/[^a-z0-9]/g, '')); if (k != null && o[k] != null && String(o[k]).trim() !== '') return o[k]; }
+  return '';
+};
+const EXC_NAMES = ['npci_ExcCode', 'npciExcCode', 'excCode', 'exceptionCode', 'exceptionCodes', 'excCodes', 'npci_ExceptionCode', 'EXCCODE'];
+const STAGE_NAMES = ['cardStage', 'card_stage', 'tagStage', 'cardStatus'];
+/** The one status line for a record: NPCI exception code, else the tag-details code, else the card stage, else Active / blank. */
+export const npciState = (d) => (!d ? '' : (d.npci_ExcCode || d.tagDetails_npci_ExcCode || d.tagDetails_cardStage || (d.TAGSTATUS === 'A' ? 'Active' : '') || 'Blank (NPCI gave no status)'));
+
 /** API response (array / object) → records. */
 export function parseNpci(txt) {
   const j = JSON.parse(txt);
   const m = Array.isArray(j) ? (j[0] || {}) : (j || {});
-  const td = (m.res && Array.isArray(m.res.tagDetails)) ? m.res.tagDetails : [];
-  const tdBy = new Map(td.map((x) => [String(x.tagId || '').toUpperCase(), x]));
-  let recs = (Array.isArray(m.NPCIVehicleDetails) ? m.NPCIVehicleDetails : []).map((d) => {
-    const tg = tdBy.get(String(d.TAGID || '').toUpperCase()) || {};
-    return { TAGID: d.TAGID || '', BANKID: d.BANKID || '', REGNUMBER: d.REGNUMBER || '', custId: d.custId || '', cch: d.cch || d.VEHICLECLASS || '', commVeh: d.commVeh || d.COMVEHICLE || '', activationDt: d.activationDt || '', closeDt: d.closeDt || '', ENTITYID: d.ENTITYID || '', tagDetails_cardStage: tg.cardStage || '', tagDetails_npci_ExcCode: tg.npci_ExcCode || '', npci_ExcCode: d.npci_ExcCode || '', TAGSTATUS: d.TAGSTATUS || '' };
+  const res = m.res || m.RES || {};
+  const td = Array.isArray(res.tagDetails) ? res.tagDetails : Array.isArray(m.tagDetails) ? m.tagDetails : [];
+  const tagOf = (x) => String(pick(x, ['tagId', 'TAGID', 'tag_id']) || '').toUpperCase().trim();
+  const tdBy = new Map(td.map((x) => [tagOf(x), x]));
+  const vd = Array.isArray(m.NPCIVehicleDetails) ? m.NPCIVehicleDetails : [];
+  let recs = vd.map((d) => {
+    const id = String(d.TAGID || '').toUpperCase().trim();
+    const tg = tdBy.get(id) || (td.length === 1 && vd.length === 1 ? td[0] : {});   // one tag each side = the same tag
+    return { TAGID: d.TAGID || '', BANKID: d.BANKID || '', REGNUMBER: d.REGNUMBER || '', custId: d.custId || '', cch: d.cch || d.VEHICLECLASS || '', commVeh: d.commVeh || d.COMVEHICLE || '', activationDt: d.activationDt || '', closeDt: d.closeDt || '', ENTITYID: d.ENTITYID || '', tagDetails_cardStage: String(pick(tg, STAGE_NAMES) || '').trim(), tagDetails_npci_ExcCode: excText(pick(tg, EXC_NAMES)), npci_ExcCode: excText(pick(d, EXC_NAMES)), TAGSTATUS: d.TAGSTATUS || '' };
   });
-  if (!recs.length && td.length) recs = td.map((x) => ({ TAGID: x.tagId || '', BANKID: x.npci_BankId || '', REGNUMBER: x.regNumber || '', custId: x.custId || '', cch: x.cch || '', commVeh: x.commVeh || '', activationDt: x.activationDt || '', closeDt: x.closeDt || '', ENTITYID: x.entityId || '', tagDetails_cardStage: x.cardStage || '', tagDetails_npci_ExcCode: x.npci_ExcCode || '', npci_ExcCode: x.npci_ExcCode || '', TAGSTATUS: x.npci_TagStatus || '' }));
+  if (!recs.length && td.length) recs = td.map((x) => ({ TAGID: tagOf(x), BANKID: pick(x, ['npci_BankId', 'bankId', 'BANKID']) || '', REGNUMBER: pick(x, ['regNumber', 'REGNUMBER', 'vrn']) || '', custId: pick(x, ['custId']) || '', cch: pick(x, ['cch', 'vehicleClass']) || '', commVeh: pick(x, ['commVeh']) || '', activationDt: pick(x, ['activationDt']) || '', closeDt: pick(x, ['closeDt']) || '', ENTITYID: pick(x, ['entityId', 'ENTITYID']) || '', tagDetails_cardStage: String(pick(x, STAGE_NAMES) || '').trim(), tagDetails_npci_ExcCode: excText(pick(x, EXC_NAMES)), npci_ExcCode: '', TAGSTATUS: pick(x, ['npci_TagStatus', 'tagStatus']) || '' }));
   return { ok: m.STATUS === 'Success' && recs.length > 0, msg: m.APIRESPMSG || m.STATUS || '', records: recs };
 }
 

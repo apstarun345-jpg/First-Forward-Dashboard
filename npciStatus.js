@@ -28,11 +28,11 @@ FF.pages = FF.pages || {};
   /** VRN par kai records (purane Replaced/Closed bhi) — "primary" = Active, warna jo closed/replaced nahi, warna pehla. */
   function primaryOf(recs) {
     if (!recs || !recs.length) return null;
-    return recs.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || recs.find((d) => !/closed|replaced|blacklist/i.test(d.npci_ExcCode)) || recs[0];
+    return recs.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || recs.find((d) => !/closed|replaced|blacklist|hotlist/i.test(`${d.npci_ExcCode} ${d.tagDetails_npci_ExcCode} ${d.tagDetails_cardStage}`)) || recs[0];
   }
   /** Chassis / Tag ID diya tha → result REGNUMBER 1-10 akshar = VRN update ho chuka; remaining not updated. */
   const vrnUpdated = (reg) => { const r = String(reg || '').replace(/[^A-Z0-9]/gi, ''); return r.length >= 1 && r.length <= 10; };
-  const statusKey = (rec) => (rec ? (rec.npci_ExcCode || rec.tagDetails_npci_ExcCode || 'Blank (NPCI gave no status)') : 'Not found');
+  const statusKey = (rec) => (rec ? (rec.npci_ExcCode || rec.tagDetails_npci_ExcCode || rec.tagDetails_cardStage || (rec.TAGSTATUS === 'A' ? 'Active' : '') || 'Blank (NPCI gave no status)') : 'Not found');
   const tone = (s) => (/^active$/i.test(s) ? 'green' : /low balance/i.test(s) ? 'amber' : /black|hot/i.test(s) ? 'red' : /closed|replaced|dispos|surrender/i.test(s) ? 'gray' : /not found|fail|unregister/i.test(s) ? 'red' : 'violet');
 
   /** Flat rows (table / exports). allTags=false → har input ki ek (primary) row. */
@@ -104,7 +104,7 @@ FF.pages = FF.pages || {};
     const cap = st.busy ? 300 : 3000;   // chalte waqt halka table (har 1.5s re-render), khatam hone par 3000
     const body = rows.slice(0, cap).map((r) => {
       const stx = r.npci_ExcCode || '';
-      return `<tr class="${r.failed ? 'bad' : r.primary ? '' : 'old'}"><td class="dim">${r.n}</td><td><b>${esc(r.input)}</b></td><td>${esc(r.kind)}</td><td>${esc(r.TAGID || '')}</td>${COLS.map((c) => (c === 'npci_ExcCode' || c === 'tagDetails_npci_ExcCode') && r[c] ? `<td><span class="np-pill ${tone(r[c])}">${esc(r[c])}</span></td>` : `<td${r.failed && c === 'npci_ExcCode' ? ' class="np-err"' : ''}>${esc(r[c] || '')}</td>`).join('')}<td class="${r.vrnUpd === 'Updated' ? 'np-upd' : r.vrnUpd === 'Not updated' ? 'np-nupd' : 'dim'}">${esc(r.vrnUpd)}</td></tr>`;
+      return `<tr class="${r.failed ? 'bad' : r.primary ? '' : 'old'}"><td class="dim">${r.n}</td><td><b>${esc(r.input)}</b></td><td>${esc(r.kind)}</td><td>${esc(r.TAGID || '')}</td>${COLS.map((c) => (c === 'npci_ExcCode' || c === 'tagDetails_npci_ExcCode' || c === 'tagDetails_cardStage') && r[c] ? `<td><span class="np-pill ${tone(r[c])}">${esc(r[c])}</span></td>` : `<td${r.failed && c === 'npci_ExcCode' ? ' class="np-err"' : ''}>${esc(r[c] || '')}</td>`).join('')}<td class="${r.vrnUpd === 'Updated' ? 'np-upd' : r.vrnUpd === 'Not updated' ? 'np-nupd' : 'dim'}">${esc(r.vrnUpd)}</td></tr>`;
     }).join('');
     return `${cards}${chips}
       <div class="np-acts" style="margin:0 0 8px">${s.multi ? `<label class="small" title="Gaadi number (VRN) daalne par NPCI us gaadi par ab tak lage SAARE tags bhejta hai — purane Replaced/Closed bhi. Default me sirf abhi wala (Active) tag is shown."><input type="checkbox" data-np-all${st.allTags ? ' checked' : ''}> Also show the older tags of the vehicle with this VRN (${s.multi} More than 1 tag found on the VRN)</label>` : ''}
@@ -120,7 +120,7 @@ FF.pages = FF.pages || {};
     if (f === 'upd') return rows.filter((r) => r.vrnUpd === 'Updated');
     if (f === 'notupd') return rows.filter((r) => r.vrnUpd === 'Not updated');
     if (f === 'retry') return rows.filter((r) => r.failed && r.failLab === 'Check failed — retry');
-    if (f.startsWith('st:')) { const want = f.slice(3); return rows.filter((r) => (r.failed ? r.failLab : (r.npci_ExcCode || r.tagDetails_npci_ExcCode || 'Blank (NPCI gave no status)')) === want); }
+    if (f.startsWith('st:')) { const want = f.slice(3); return rows.filter((r) => (r.failed ? r.failLab : statusKey(r)) === want); }
     return rows;
   }
 
@@ -165,8 +165,8 @@ FF.pages = FF.pages || {};
       doc.table([{ h: 'NPCI status', w: 3 }, { h: 'Count', w: 1, align: 'right' }], Object.entries(s.status).sort((a, b) => b[1] - a[1]).map(([k2, n]) => [k2, U.fmt(n)]), { headColor: '#1e40af' });
       const MAXP = 1500;
       doc.section('Results', `${U.fmt(rows.length)} rows${rows.length > MAXP ? ` · PDF me pehli ${MAXP} (poora CSV / Excel me)` : ''}`);
-      doc.table([{ h: 'Input', w: 2.4 }, { h: 'Type', w: 0.9 }, { h: 'REGNUMBER', w: 1.6 }, { h: 'cch', w: 0.6 }, { h: 'Activation', w: 1.1 }, { h: 'Close', w: 1 }, { h: 'Card stage', w: 1.2 }, { h: 'npci_ExcCode', w: 1.4 }, { h: 'VRN', w: 1 }],
-        rows.slice(0, MAXP).map((r) => [r.input, r.kind, r.REGNUMBER || '', r.cch || '', r.activationDt || '', r.closeDt || '', r.tagDetails_cardStage || '', r.npci_ExcCode || '', r.vrnUpd]), { headColor: '#1e293b' });
+      doc.table([{ h: 'Input', w: 2.1 }, { h: 'Type', w: 0.8 }, { h: 'REGNUMBER', w: 1.4 }, { h: 'cch', w: 0.5 }, { h: 'Activation', w: 1 }, { h: 'Close', w: 0.9 }, { h: 'cardStage', w: 1.3 }, { h: 'tagDetails_npci_ExcCode', w: 1.3 }, { h: 'npci_ExcCode', w: 1.3 }, { h: 'VRN', w: 0.9 }],
+        rows.slice(0, MAXP).map((r) => [r.input, r.kind, r.REGNUMBER || '', r.cch || '', r.activationDt || '', r.closeDt || '', r.tagDetails_cardStage || '', r.tagDetails_npci_ExcCode || '', r.npci_ExcCode || '', r.vrnUpd]), { headColor: '#1e293b' });
       FF.pdf.download(doc.finish(), `${nm}.pdf`);
     } catch (err) { U.toast && U.toast(err.message || 'PDF was not created', 'err'); } finally { if (btn) btn.disabled = false; }
   }
