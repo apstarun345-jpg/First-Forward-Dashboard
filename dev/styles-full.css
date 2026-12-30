@@ -11169,3 +11169,23 @@ html[data-theme="dark"] body .main table:not(.matrix):not(.no-grid):not(.tix-lt)
 
 /* v3.125.1071 — an icon and its words are one piece */
 .ic-grp { display: inline; white-space: inherit; }
+
+/* v3.125.1072 — Mac data light under the menu data line */
+.mac-light { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .07); color: #fff !important; text-align: left; cursor: pointer; font: inherit; }
+.mac-light:hover { background: rgba(255, 255, 255, .12); }
+.mac-light i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 4px rgba(74, 222, 128, .18); }
+.mac-light.load i { background: #fbbf24; box-shadow: 0 0 0 4px rgba(251, 191, 36, .2); animation: macPulse 1.6s ease-in-out infinite; }
+.mac-light.bad i { background: #f87171; box-shadow: 0 0 0 4px rgba(248, 113, 113, .2); }
+html body .sidebar a.mac-light, html body .sidebar a.mac-light b, html body .sidebar a.mac-light small, a.mac-light b, a.mac-light small { color: #fff !important; text-decoration: none; }
+.mac-light b { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.3; }
+.mac-light small { display: block; font-size: 11px; opacity: .72; line-height: 1.3; }
+@keyframes macPulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .mac-light.load i { animation: none; } }
+
+/* v3.125.1072 — courier cells while the sheets are read, and when a parcel is not in them */
+.rq-wait { display: inline-flex; align-items: center; gap: 6px; color: #b45309; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.rq-wait::before { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: rqSpin .9s linear infinite; }
+.rq-miss { display: inline-block; color: #b91c1c; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.rq-miss small { display: block; color: var(--muted, #64748b); font-weight: 500; font-size: 11.5px; }
+@keyframes rqSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rq-wait::before { animation: none; } }

@@ -140,6 +140,7 @@ window.FF = window.FF || {};
     { id: 'directAgents', icon: '🧍', label: 'Direct Agents & TLs', desc: 'FF: TL Name APS · GV: TL ID + Name blank — ek hi rule poore site par', perm: 'directAgents', group: 'Cross Channel' },
     { id: 'npciStatus', icon: '🛰️', label: 'NPCI Status', desc: 'Tag ID / VRN / Chassis → NPCI status · bulk + CSV', perm: 'npci', group: 'Cross Channel' },
     { id: 'invRecon', icon: '🧾', label: 'Inventory Reconciliation', desc: 'GV + FF direct agents & TLs · tag age 1-3 / 3-5 / 5-6 / 6m+ · as-on date · Excel / ZIP', perm: 'invRecon', group: 'Reports' },
+    { id: 'dataStatus', icon: '🖥️', label: 'Data Status', desc: 'Mac only · every sheet the site and the robot use: last changed, last read, ready or not, next check', perm: 'settings', group: 'Management', adminOnly: true, macOnly: true },
     { id: 'sheetGuard', icon: '🛡️', label: 'Sheet Guard', desc: 'Every sheet at a glance: updated or not, what is wrong · parcels of both courier sheets with tracking and status', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'monthVideo', icon: '🎬', label: 'Month Video', desc: 'A 30 second film of any month: TL race, classes, best day, total · with sound · MP4 for WhatsApp', perm: 'monthVideo', group: 'Reports' },
     { id: 'chassisClosure', icon: '🚚', label: 'Chassis Tag Closure Report', desc: 'IDFC auto-closed chassis tags · agent-wise closures · negative balance · day / class-wise · 95 days', perm: 'chassisClosure', group: 'Reports' },
@@ -569,6 +570,7 @@ window.FF = window.FF || {};
   }
   function featOk(p) {
     if (p.adminOnly && !FF.auth.isAdmin()) return false; // 👁 preview me target ke hisaab se
+    if (p.macOnly && !FF.isMac) return false;   // v3.125.1072 — only the Mac copy has this page
     return !p.feat || !FF.config.features || FF.config.features[p.feat] !== false;
   }
   function allowed(page, params) { const perm = pagePerm(page, params); const p = pageDef(page); if (p && !featOk(p)) return false; return !perm || FF.auth.can(perm); }
@@ -612,6 +614,7 @@ window.FF = window.FF || {};
     multiCustomer: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     directAgents: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/>',
     unusual: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/>',
+    dataStatus: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>',
     sheetGuard: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.600-1 8-4.500 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     monthVideo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
     chassisClosure: '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -1391,6 +1394,7 @@ window.FF = window.FF || {};
     agentsOverview: 'Agents with stock — direct vs TL-managed, active vs inactive',
     invRecon: 'Tag age by agent and TL — download Excel or ZIP, compare with an old report',
     timeMachine: 'Stock of any saved day, changes, morning report, backup and live site watch (on the Mac)',
+    dataStatus: 'On the Mac: every sheet the site and the robot use, when it changed, when the Mac read it, and if it is ready',
     sheetGuard: 'Every sheet the site lives on: is it up to date, what is wrong, and where the parcels are',
     monthVideo: 'A 30 second film of any month: the TL race, classes, best day and total. Play it here or download it for WhatsApp',
     chassisClosure: 'Chassis tags force-closed by the bank — closures and negative balance by agent, day and class',
@@ -1556,6 +1560,28 @@ window.FF = window.FF || {};
     const btn = U.$('#top-refresh'); if (btn) btn.classList.remove('spin');
     const statusEl = U.$('#status'); if (statusEl) { statusEl.title = 'Click: Data Freshness Center'; statusEl.style.cursor = 'pointer'; }
   }
+  /** v3.125.1072 — the Mac copy: a small data light under the menu line (getting ready / all ready / a problem), tap = Data Status page. */
+  let macT = 0;
+  async function macLight() {
+    clearTimeout(macT); let d = null;
+    try { if (FF.auth && FF.auth.user) d = await FF.auth.api('/api/data-status'); } catch { d = null; }
+    if (d && d.mac) {
+      const first = !FF.isMac; FF.isMac = true; FF.macData = d; if (first) renderSidebar();
+      let el = U.$('#mac-light'); const st = U.$('#status');
+      if (!el && st) { el = document.createElement('a'); el.href = '#/dataStatus'; el.id = 'mac-light'; el.className = 'mac-light'; st.insertAdjacentElement('afterend', el); }
+      if (el) {
+        const c = d.counts || {}, all = (d.rows || []).length, ok = c.ok || 0, bad = c.bad || 0, load = (c.load || 0);
+        const k = bad ? 'bad' : load ? 'load' : 'ok', last = (d.rows || []).map((r) => r.readAt).filter(Boolean).sort().pop();
+        const tm = (x) => (x ? new Date(x).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '');
+        el.className = `mac-light ${k}`; el.title = 'Open Data Status';
+        el.innerHTML = `<i></i><span><b>${k === 'bad' ? `${bad} sheet${bad > 1 ? 's have' : ' has'} a problem` : k === 'load' ? `Getting data ready · ${ok} of ${all}` : `All data ready${last ? ` · ${tm(last)}` : ''}`}</b><small>${k === 'load' ? 'Pages work from the copy kept on the Mac' : k === 'bad' ? 'Tap to see which one' : 'Mac data status'}</small></span>`;
+      }
+      macT = setTimeout(macLight, (d.counts && (d.counts.load || d.counts.bad)) ? 15e3 : 60e3);
+      return;
+    }
+    if (!(FF.auth && FF.auth.user)) macT = setTimeout(macLight, 5e3);   // not logged in yet: look again
+  }
+  window.addEventListener('ff:auth', () => macLight());
   let refreshing = false;
   async function refresh() {
     if (refreshing) return;
@@ -2153,6 +2179,7 @@ window.FF = window.FF || {};
     U.$('#side-backdrop').addEventListener('click', closeSidebar);
     U.$('#top-refresh').addEventListener('click', refresh);
     const statusEl = U.$('#status'); if (statusEl) statusEl.addEventListener('click', openDataFreshness);
+    macLight();
     window.addEventListener('ff:data-loaded', () => updateStatus());
     // ⚡ Panel links instant: hover/tap karte hi us page ka lazy module prefetch ho jaata hai
     //    (pehla click bina ruke khulta hai), aur ACTIVE link dobara click karne par page refresh
