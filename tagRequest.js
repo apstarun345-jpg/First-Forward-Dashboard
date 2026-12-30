@@ -223,8 +223,8 @@ FF.pages = FF.pages || {};
   /** the courier sheets are read right after a server start: ask again a few times until the parcels are there */
   let csTries = 0;
   function csRetry() {
-    const x = state.employeeSummary; if (!x || x.parcelsAt || !x.dispatched || csTries >= 6) return; csTries++;
-    const t = setTimeout(() => { if (!rootEl || !rootEl.isConnected || document.hidden || rootEl.querySelector('.tr-edit-box')) return; loadEmployeeSummary(true).then((o) => { if (o && o.parcelsAt && rootEl && rootEl.isConnected) { if (state.view === 'requests') renderPublicEmployeeRequests(); else if (state.view === 'form') repaintEmployeePanel(); } }); }, 30e3); if (t.unref) t.unref();
+    const x = state.employeeSummary; if (!x || x.parcelsAt || !x.dispatched || csTries >= 60) return; csTries++;
+    const t = setTimeout(() => { if (!rootEl || !rootEl.isConnected || document.hidden || rootEl.querySelector('.tr-edit-box')) return; loadEmployeeSummary(true).then((o) => { if (o && o.parcelsAt && rootEl && rootEl.isConnected) { if (state.view === 'requests') renderPublicEmployeeRequests(); else if (state.view === 'form') repaintEmployeePanel(); } }); }, 20e3); if (t.unref) t.unref();
   }
   function loadEmployeeSummary(force) {
     if (!isPublic()) return Promise.resolve(null);
@@ -3953,10 +3953,15 @@ body.colorful .tot b { color: var(--tone); }
   }
   const rqTrack = (x) => (x && x.a ? `<div class="rq-awb"><span class="mono">${esc(x.a)}</span>${csCopy(x.a, 'cp-btn', '📋').replace('<button', '<button title="Copy tracking number" aria-label="Copy tracking number"')}</div>` : '');
   /** courier · tracking · sent · courier status cells of a request; p = its parcel (or null) */
-  function rqCourierCells(st, courier, p, waitText) {
+  function rqCourierCells(st, courier, p, waitText, when) {
     const all = p && p.a ? [p, ...(p.x || [])] : [];
     const cr = (p && p.c) || courier;
-    const status = p ? `<div class="rq-stack">${(p.a || p.s === 'missing' ? [p, ...(p.x || [])] : [p]).map((x) => csBadge(x, p.s === 'missing' && waitText ? waitText : '')).join('')}</div>` : st === 'approved' ? '<span class="badge gray cs-badge">Not sent yet</span>' : st === 'dispatched' && csWaiting({ status: st, at: new Date().toISOString() }) ? '<span class="badge gray cs-badge">Checking…</span>' : rqDash;
+    // v3.125.1072 — while the courier sheets are still being read, say so in every courier cell instead of "—"
+    const sheetsAt = isPublic() ? Number((state.employeeSummary || {}).parcelsAt) || 0 : Number(state.parcelsAt) || 0;
+    const known = isPublic() ? !!state.employeeSummary : !!state.reqLoaded, recent = !when || Date.now() - Date.parse(when) < 30 * 864e5;
+    if (!p && st === 'dispatched' && known && !sheetsAt && recent) { const w = '<span class="rq-wait">Checking courier sheets…</span>'; return { courier: cr ? `<b>${esc(cr)}</b>` : w, track: w, sent: rqDash, status: w }; }
+    const checked = sheetsAt ? new Date(sheetsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+    const status = p ? `<div class="rq-stack">${(p.a || p.s === 'missing' ? [p, ...(p.x || [])] : [p]).map((x) => csBadge(x, p.s === 'missing' && waitText ? waitText : '')).join('')}</div>` : st === 'approved' ? '<span class="badge gray cs-badge">Not sent yet</span>' : st === 'dispatched' && recent && sheetsAt ? `<span class="rq-miss">Not in the courier sheets yet<small>checked ${esc(checked)}</small></span>` : rqDash;
     return { courier: cr ? `<b>${esc(cr)}</b>` : rqDash, track: all.length ? all.map(rqTrack).join('') : rqDash, sent: p && p.d ? esc(csDay(p.d).replace(/ \d{4}$/, '')) : rqDash, status };
   }
   const rqCell = (label, html, cls) => `<td data-l="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
@@ -3969,7 +3974,7 @@ body.colorful .tot b { color: var(--tone); }
       const cls = (s.classes || []).map((c) => ({ cls: c.cls, qty: num(c.approved) || (st === 'pending' ? num(c.requested) : 0) }));
       const changed = (s.classes || []).some((c) => num(c.requested) !== num(c.approved)) && st !== 'pending' ? '<small class="rq-sub">admin changed the quantity</small>' : '';
       const isTag = (s.classes || []).length && hasItem('FASTag', s.itemName || 'FASTag');
-      const c = rqCourierCells(st, s.courier, p, 'Sent, tracking no. coming soon');
+      const c = rqCourierCells(st, s.courier, p, 'Sent, tracking no. coming soon', s.dispatchedAt || s.updatedAt || s.at);
       const o = { name: s.agentName, id: s.agentId, mobile: s.mobile, no: s.no, total: s.total, classes: cls.filter((x) => x.qty).map((x) => `${x.cls} ${fmt(x.qty)}`).join(', ') };
       const acts = [isPublic() && st === 'pending' && (s.classes || []).length ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}">Edit</button>` : '',
         p && p.a ? csTrack(p, 'btn small primary') : '', p && p.a ? csCopy(csText(o, p), 'btn small', '📋 Copy details') : '',
@@ -5559,7 +5564,7 @@ body.colorful .tot b { color: var(--tone); }
     const tags = isTag ? rqTagsHtml(ixTags(dr), dr.rows.map((x) => ({ cls: x.cls, qty: num(x.approved) })), chips ? `<div class="ix-ichips">${chips}</div>` : '') : (chips ? `<div class="ix-ichips">${chips}</div>` : `<b>${esc(itemLabel(r.itemName))}</b>`);
     const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
     const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
-    const p = csOf(dr), c = rqCourierCells(st, r.courier, p);
+    const p = csOf(dr), c = rqCourierCells(st, r.courier, p, '', r.dispatchedAt || r.updatedAt || r.at);
     const acts = st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
       : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
       : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)

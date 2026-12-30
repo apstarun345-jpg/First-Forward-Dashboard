@@ -1135,6 +1135,92 @@ function savedStatus() {
     row('tagneeds', 'Tag Needs Agents list', tagNeedsInfo.saved ? (tagNeedsInfo.saveAt || tagNeedsInfo.loadAt) : 0, tagNeedsInfo.loaded ? tagNeedsInfo.loadAt : 0, tagNeedsInfo.saveErr || '', {})
   ];
 }
+// 🖥️ v3.125.1072 — DATA STATUS (Mac copy only): every sheet the Mac site and the robot use, when it last changed, when this Mac last
+//    read it, whether it is ready, and the next automatic check. The page /#/dataStatus and the small light in the menu read this.
+const MAC_BOOT_AT = Date.now();
+/** Plain words for a reading error: the page never shows a technical message. */
+function dsWhy(err) {
+  const t = String(err || '');
+  if (!t) return '';
+  if (/429|rate.?limit|quota|too many/i.test(t)) return 'Google is busy · trying again by itself';
+  if (/fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|timed? ?out|socket|network|abort/i.test(t)) return 'Google did not answer · trying again by itself';
+  if (/not set|secret|api.?key|token/i.test(t)) return 'Not set up on this Mac';
+  if (/column|heading/i.test(t)) return t.replace(/\s*\(Settings[^)]*\)/, '').slice(0, 110);
+  if (/private|permission|403|404|not found|gone/i.test(t)) return 'The sheet cannot be opened (moved or not shared)';
+  return 'Could not be read · trying again by itself';
+}
+function dataStatusRows() {
+  const now = Date.now(), iso = (ms) => (ms ? new Date(ms).toISOString() : ''), num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const dayIso = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? `${d}T12:00:00+05:30` : '');
+  const tabOf = (label) => { try { const t = dailyTabs().find((x) => x.label === label); return t ? (dailyVer.get(t.key) || {}) : {}; } catch { return {}; } };
+  const live = (name) => LIVE_TABS.find((t) => t.name === name);
+  const out = [], add = (r) => out.push({ robot: true, used: [], rows: null, changedAt: '', readAt: '', note: '', kept: false, keptAt: '', next: '', ...r });
+  const booting = now - MAC_BOOT_AT < 90e3;
+  for (const [id, label, src, used] of [['eir', 'EIR', 'Issued tags · Google Sheet', ['Home', 'Tag Issued', 'Tag Tracker', 'Reports']], ['stockdataa', 'StockDataa', 'FF stock · Google Sheet', ['Stock', 'Tag Tracker', 'Dispatch Planner']], ['gvmaster', 'GV Master', 'GV issued · Google Sheet', ['Home', 'GV pages', 'Tag Tracker']]]) {
+    const m = live(label), st = m ? m.status() : null, v = tabOf(label);
+    const state = !st ? 'bad' : st.error && !st.ready ? 'bad' : !st.ready ? 'load' : 'ok';
+    add({ id, group: 'main', name: label, src, used, rows: st ? st.rows : num(v.rows), changedAt: iso(v.changedAt) || (st && st.readAt) || '', readAt: (st && st.readAt) || iso(v.checkedAt), state,
+      note: !st ? 'The Mac copy is not running' : st.error && !st.ready ? dsWhy(st.error) : !st.ready ? (st.working ? 'Reading from Google' : 'Waiting to start') : `${st.upToDate ? 'Up to date' : 'Checking for new rows'} · answered on the Mac`,
+      kept: !!(st && st.ready), keptAt: (st && st.readAt) || '', next: 'every 5 min' });
+  }
+  { const g = gvTagApi.status(), at = g.ageSec != null ? now - g.ageSec * 1000 : 0;
+    add({ id: 'tagassign', group: 'main', name: 'Tag Assignment', src: 'GV stock · Google Sheet', used: ['Stock', 'GV pages', 'Tag Tracker'], rows: g.rows || null, changedAt: iso(at), readAt: iso(at), state: g.active ? 'ok' : g.error ? 'bad' : g.enabled ? 'load' : 'bad',
+      note: g.active ? `Answered on the Mac · every ${g.everyMin} min` : g.error ? dsWhy(g.error) : g.enabled ? 'Reading from Google' : 'Not switched on', kept: !!g.active, keptAt: iso(at), next: at ? iso(at + g.everyMin * 60e3) : '' }); }
+  for (const src of ledgerSources()) {
+    const err = ledgerState.errors[src.id] || ledgerState.errors.all, n = ledgerState.counts ? ledgerState.counts[src.id] : null, ready = !!ledgerState.index;
+    add({ id: `ledger:${src.id}`, group: 'dispatch', name: src.label || src.id, src: `${src.ch === 'gv' ? 'GV' : 'FF'} dispatch · first and last barcode`, used: ['Dispatch Planner', 'Tag Tracker', 'Stock'], rows: n == null ? null : (typeof n === 'object' ? num(n.rows ?? n.n) : num(n)),
+      changedAt: iso(ledgerState.at), readAt: iso(ledgerState.at), state: err && !ledgerState.perm[src.id] ? (ready ? 'bad' : 'bad') : ready ? 'ok' : 'load',
+      note: err ? (ledgerState.perm[src.id] ? 'The sheet cannot be opened (moved or not shared)' : dsWhy(err)) : ready ? '' : ledgerState.promise ? 'Reading from Google' : 'Waiting to start', kept: ready, keptAt: iso(ledgerState.at), next: ledgerState.at ? iso(ledgerState.at + LEDGER_TTL) : '' });
+  }
+  for (const [key, S] of Object.entries(COURIER_SHEETS)) {
+    const g = guardParcels[key] || {}, c = g.state || {};
+    add({ id: `courier:${key}`, group: 'courier', name: key === 'dtdc' ? 'DTDC Packets' : 'Trackon Packets', src: `Courier · ${S.name}${g.tab ? ` · tab ${g.tab}` : ''}`, used: ['Tag Request', 'My requests'], rows: g.rows ? g.rows.length : null,
+      changedAt: dayIso(c.last), readAt: iso(g.at), state: g.at ? 'ok' : g.err && !parcelsBusy ? 'bad' : 'load', note: g.at ? (c.total != null ? `${c.total} sent this month · ${c.delivered || 0} delivered` : '') : parcelsBusy ? 'Reading from Google' : g.err ? dsWhy(g.err) : 'Starts a few seconds after the Mac opens',
+      kept: !!g.at, keptAt: iso(g.at), next: g.at ? iso(g.at + 10 * 60e3) : '' });
+  }
+  { const t = db.settings.tollImport || null, old = t ? now - t.at > 36 * 3600e3 : true;
+    add({ id: 'toll', group: 'other', name: 'Toll Tags', src: 'Toll trips · sent by the toll import script', used: ['Tag Tracker', 'Toll'], rows: t ? num(t.totalTags) : null, changedAt: t ? iso(t.at) : '', readAt: t ? iso(t.receivedAt) : '',
+      state: !t ? 'wait' : old ? 'wait' : 'ok', note: !t ? 'No toll import has come in yet' : old ? `Last import ${Math.round((now - t.at) / 3600e3)} h ago · comes from the toll script` : `${t.newTags || 0} new tags · ${t.txns || 0} trips`, kept: !!t, keptAt: t ? iso(t.receivedAt) : '', next: 'when the script sends' }); }
+  { const c = chassisSvc.status(), l = c.last || {};
+    add({ id: 'chassis', group: 'other', name: 'Chassis Tag Closure', src: 'Closure mails → Google Sheet', used: ['Chassis Closure'], robot: false, rows: num(l.days), changedAt: iso(l.at), readAt: iso(l.at), state: c.running ? 'load' : l.error ? 'bad' : l.at ? 'ok' : 'wait',
+      note: c.running ? 'Reading now' : l.error ? dsWhy(l.error) : l.at ? `${l.days || 0} days in the sheet` : 'Not read yet', kept: !!c.loaded, keptAt: iso(l.at), next: '' }); }
+  { const a = stockAgeStatus(), at = a.ready ? now - a.ageSec * 1000 : 0;
+    add({ id: 'stockage', group: 'built', name: 'Stock ageing', src: 'from StockDataa + Tag Assignment', used: ['Stock', 'Inventory', 'Tag Tracker'], changedAt: iso(at), readAt: iso(at), state: a.ready ? (a.lastError ? 'ok' : 'ok') : a.building ? 'load' : a.lastError ? 'bad' : 'load',
+      note: a.ready ? (a.building ? 'Being built again' : '') : a.building ? 'Being built' : (a.lastError ? dsWhy(a.lastError) : 'Waiting for the sheets'), kept: !!stockSnapInfo.savedAt, keptAt: iso(stockSnapInfo.savedAt), next: 'with the sheets' }); }
+  { const at = parcelsAt();
+    add({ id: 'parcels', group: 'built', name: 'Courier status of requests', src: 'tag requests matched with both courier sheets', used: ['Tag Request', 'My requests'], rows: at ? parcelsMemo.map.size : null, changedAt: iso(at), readAt: iso(at), state: at ? 'ok' : 'load',
+      note: at ? `${parcelsMemo.map.size} requests with a parcel` : 'Waiting for the courier sheets', kept: !!at, keptAt: iso(at), next: at ? iso(at + 10 * 60e3) : '' }); }
+  const saved = Object.fromEntries(savedStatus().map((x) => [x.key, x]));
+  for (const [id, key, name, srcT, used, robot] of [['eirdays', 'eir', 'EIR issuance days', 'from EIR · full report and lists', ['Reports', 'Tag Issued'], true], ['gviz', 'gviz', 'KYC ratio and GV totals', 'from EIR and GV Master', ['GV pages', 'Home'], true], ['issuetime', 'issuetime', 'Issue time pattern', 'from EIR · last 30 days', ['Home'], true], ['workpattern', 'workpattern', 'Working pattern of agents', 'from EIR · last 90 days', ['Agents'], true], ['tagneeds', 'tagneeds', 'Tag Needs Agents list', 'from stock and issuance', ['Home', 'Dispatch Planner'], true]]) {
+    const x = saved[key] || {}, at = x.savedAt || x.restoredAt || '';
+    add({ id, group: 'built', name, src: srcT, used, robot, changedAt: at, readAt: at, state: x.saving || x.progress ? 'load' : x.ok ? 'ok' : x.err ? 'bad' : 'wait', note: x.saving || x.progress ? `Saving${x.progress ? ` ${x.progress}` : ''}` : x.ok ? (x.detail || '') : x.err ? dsWhy(x.err) : 'Built at night', kept: !!x.ok, keptAt: at, next: key === 'gviz' ? 'every 10 min' : 'nightly' });
+  }
+  if (booting) for (const r of out) if (r.state === 'wait') r.state = 'load';
+  return out;
+}
+function dataStatusRefresh(id) {
+  const m = /^(eir|stockdataa|gvmaster)$/.test(id) ? LIVE_TABS.find((t) => t.name === { eir: 'EIR', stockdataa: 'StockDataa', gvmaster: 'GV Master' }[id]) : null;
+  if (m) { m.check().catch(() => {}); return true; }
+  if (id === 'tagassign') { Promise.resolve(gvTagApi.refresh('manual')).catch(() => {}); return true; }
+  if (id.startsWith('ledger:')) { ledgerState.errors = {}; ledgerIndex(true).catch(() => {}); return true; }
+  if (id.startsWith('courier:') || id === 'parcels') { const k = id.split(':')[1]; parcelsTry = 0; (k ? guardCourier(k) : Promise.all(Object.keys(COURIER_SHEETS).map((x) => guardCourier(x)))).catch((e) => console.warn('courier refresh:', String((e && e.message) || e).slice(0, 120))); return true; }
+  if (id === 'chassis') { chassisSvc.run(chassisCfg()).catch(() => {}); return true; }
+  if (id === 'stockage') { stockAgeIndex(true).catch(() => {}); return true; }
+  const key = { eirdays: 'eir', gviz: 'gviz', issuetime: 'issuetime', workpattern: 'workpattern', tagneeds: 'tagneeds' }[id];
+  if (key) { forceSave(key).catch(() => {}); return true; }
+  return false;
+}
+/** The Mac opens in the morning: everything starts in the background at once, the pages meanwhile answer from the copies kept on the Mac. */
+function macWarmUp() {
+  if (!SITE_COPY) return;
+  setTimeout(() => {
+    ledgerIndex(false).catch(() => {});
+    stockAgeIndex(false).catch(() => {});
+    parcelsTry = 0; parcelsBusy = parcelsBusy || (async () => { for (const k of Object.keys(COURIER_SHEETS)) { try { await guardCourier(k); } catch (e) { console.warn(`warm-up ${k}:`, String((e && e.message) || e).slice(0, 120)); } } })().finally(() => { parcelsBusy = null; });
+  }, 8e3).unref?.();
+  // the courier sheets are kept fresh by themselves, not only when a list is opened
+  setInterval(() => { try { parcelsFresh(); } catch { /* next round */ } }, 5 * 60e3).unref?.();
+}
 const forceSaving = new Map();
 const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', workpattern: 'CACHE_WORKPATTERN', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
 function forceSave(key) {
@@ -8774,7 +8860,8 @@ async function guardTab(id, ym) {
   const names = tabNames(ym); let tab = ''; for (let i = 0; i < names.length && !tab; i += 6) { const r = await guardStore().call('sheetmeta', { spreadsheetId: id, tabs: names.slice(i, i + 6).map((t) => ({ tab: t, keyCol: 'A' })) }, { timeoutMs: 60e3, attempts: 3 }); const hit = ((r && r.tabs) || []).find((t) => !t.error); if (hit) tab = hit.tab; }
   guardTabs.set(k, { tab, at: Date.now() }); return tab;
 }
-async function guardCourier(key) {
+async function guardCourier(key) { try { const r = await guardCourierRead(key); if (guardParcels[key]) guardParcels[key].err = ''; return r; } catch (e) { (guardParcels[key] ||= {}).err = String((e && e.message) || e); throw e; } }
+async function guardCourierRead(key) {
   const S = COURIER_SHEETS[key], today = guardDay(Date.now()), ym = today.slice(0, 7), pm = prevYm(ym), day = Number(today.slice(8)), keep = guardParcels[key] ||= {};
   const read = async (m) => { const tab = await guardTab(S.id, m); if (!tab) return null; const r = await guardStore().call('readtab', { spreadsheetId: S.id, tab, maxRows: 4000, maxCols: 16 }, { timeoutMs: 90e3, attempts: 3 }), x = parseCourier((r && r.values) || [], { sheet: key, ym: m }); if (!x.ok) throw new Error(`${S.name}, ${tab}: the headings AWB and STATUS were not found`); return { ...x, tab }; };
   const cur = await read(ym); if (!keep.old || keep.oldYm !== pm || Date.now() - keep.oldAt > 3 * 3600e3) { keep.old = (await read(pm)) || { rows: [] }; keep.oldYm = pm; keep.oldAt = Date.now(); }
@@ -8789,7 +8876,7 @@ async function guardCourier(key) {
 let parcelsBusy = null, parcelsTry = 0, parcelsMemo = { key: '', map: new Map() };
 const parcelsAt = () => Math.min((guardParcels.trackon || {}).at || 0, (guardParcels.dtdc || {}).at || 0);
 function parcelsFresh() {
-  if (parcelsBusy || Date.now() - parcelsAt() < 10 * 60e3 || Date.now() - parcelsTry < 60e3 || process.uptime() * 1000 < (Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 30e3 : 120e3)) || !(complaintsSvc.getStore && complaintsSvc.getStore())) return;
+  if (parcelsBusy || Date.now() - parcelsAt() < 10 * 60e3 || Date.now() - parcelsTry < 60e3 || process.uptime() * 1000 < (Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 8e3 : 120e3)) || !(complaintsSvc.getStore && complaintsSvc.getStore())) return;
   parcelsTry = Date.now(); parcelsBusy = (async () => { for (const k of Object.keys(COURIER_SHEETS)) await guardCourier(k); })().catch((e) => console.warn('request couriers:', String((e && e.message) || e).slice(0, 140))).finally(() => { parcelsBusy = null; });
 }
 /** { at, map(id → view) } for the given requests; at 0 = the courier sheets have not been read since the start */
@@ -12693,6 +12780,20 @@ async function handleApi(req, res, url) {
     if (!['eir', 'stock', 'ledger', 'gviz', 'tagneeds', 'issuetime', 'workpattern'].includes(key)) throw new HttpError(400, 'Unknown data');
     forceSave(key).catch(() => {});
     return sendJson(res, 200, { ok: true, started: true, key }, { 'Cache-Control': 'no-store' });
+  }
+  if (p === '/api/data-status' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (!SITE_COPY) return sendJson(res, 200, { ok: true, mac: false, rows: [] }, { 'Cache-Control': 'no-store' });
+    const rows = dataStatusRows(), c = { ok: 0, load: 0, bad: 0, wait: 0 }; rows.forEach((r) => { c[r.state] = (c[r.state] || 0) + 1; });
+    return sendJson(res, 200, { ok: true, mac: true, bootAt: new Date(MAC_BOOT_AT).toISOString(), now: new Date().toISOString(), counts: c, admin: user.role === 'admin', rows: user.role === 'admin' ? rows : rows.map(({ note, ...r }) => r) }, { 'Cache-Control': 'no-store' });
+  }
+  if (p === '/api/data-status/refresh' && method === 'POST') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin') throw new HttpError(403, 'Only an admin can refresh data.');
+    if (!SITE_COPY) throw new HttpError(400, 'This works on the Mac site.');
+    const body = await readBody(req), ids = body && body.all ? dataStatusRows().map((r) => r.id) : [String((body && body.id) || '')];
+    const started = ids.filter((id) => { try { return dataStatusRefresh(id); } catch { return false; } });
+    return sendJson(res, 200, { ok: true, started: started.length });
   }
   if (p === '/api/data/versions' && method === 'GET') {
     // ⚡ v3.125.711 — is this sheet served INSTANTLY from a server copy right now?
@@ -23971,6 +24072,7 @@ async function start() {
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     liveTabsStart();
+    macWarmUp();
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }

@@ -65,6 +65,7 @@ window.FF = window.FF || {};
     newIds: ['newIds'],
     calls: ['callList'],
     sheetGuard: ['sheetGuard'],
+    dataStatus: ['dataStatus'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],
