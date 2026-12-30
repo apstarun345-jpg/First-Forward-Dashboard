@@ -18385,8 +18385,8 @@ async function handleApi(req, res, url) {
     for (const m0 of list) {
       const text = String((m0 && m0.text) || '').slice(0, 1500).trim(), chat = shortText(m0 && m0.chat, 80), sender = shortText(m0 && m0.sender, 80) || chat;
       if (!text) continue;
-      const h = crypto.createHash('sha1').update(`${chat}|${sender}|${text}|${String((m0 && m0.at) || '').slice(0, 16)}`).digest('hex').slice(0, 16);
-      if (w.seen.includes(h)) continue; w.seen.push(h); if (w.seen.length > 800) w.seen = w.seen.slice(-600);
+      const h = crypto.createHash('sha1').update(`${chat}|${sender.toLowerCase()}|${text.replace(/\s+/g, ' ').toLowerCase()}|${String((m0 && m0.at) || '').slice(0, 10)}`).digest('hex').slice(0, 16);   // same ask, same day: once (a scan re-reads what the live reader saw)
+      if (w.seen.includes(h)) continue; w.seen.push(h); if (w.seen.length > 4000) w.seen = w.seen.slice(-3000);
       const parsed = waParse(text);
       const entry = { at: new Date().toISOString(), chat, sender, text: text.slice(0, 300), h };
       if (!parsed.rows.length) continue;   // not a tag ask (plain chat): not kept
