@@ -6729,7 +6729,8 @@ body.colorful .tot b { color: var(--tone); }
         const cn = card.querySelector('[data-tr-colmap-count]'); if (cn) cn.textContent = String(count);
       };
       if (mapBox) { mapBox.addEventListener('input', refreshMap); refreshMap(); }
-            const act = (name, fn) => { const b = card.querySelector(`[data-tr-sheet-act="${name}"]`); if (b) b.addEventListener('click', fn); };
+      // v3.125.1079 — every button of that name (GV had two Save buttons and only the top one worked)
+      const act = (name, fn) => { card.querySelectorAll(`[data-tr-sheet-act="${name}"]`).forEach((b) => b.addEventListener('click', fn)); };
       const collect = () => ({
         sheetLink: (card.querySelector('[data-tr-sheet="sheetLink"]') || {}).value || '',
         tab: (card.querySelector('[data-tr-sheet="tab"]') || {}).value || (isGv() ? 'Tag Requests GV' : 'Tag Requests'),
