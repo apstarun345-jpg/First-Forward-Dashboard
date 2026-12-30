@@ -12997,14 +12997,14 @@ async function handleApi(req, res, url) {
     const idSet = new Set(ids), nameSet = new Set(names), team = new Map();
     if (D && !isTl) for (const n of names) { for (const d of [D, Dx]) { const s0 = d && d.byName.get(n); if (s0 && s0.size <= 2) s0.forEach((i) => idSet.add(i)); } }
     if (D) for (const i of [...idSet]) { const nm2 = D.nameOf.get(i) || (Dx && Dx.nameOf.get(i)); if (nm2 && aggNm(nm2).length >= 3 && !isTl) nameSet.add(aggNm(nm2)); }
-    if (isTl && D) for (const d of [D, Dx]) { if (!d) continue; for (const n of names) { const t = d.byTl.get(n); if (t) t.forEach((v, k) => team.set(k, v)); } for (const i of ids) { const t = d.byTlId.get(i); if (t) t.forEach((v, k) => team.set(k, v)); } }
+    if (isTl && D) for (const d of [D, Dx]) { if (!d) continue; for (const n of names) { const t = d.byTl.get(n); if (t) t.forEach((v, k) => { if (!team.has(k)) team.set(k, v); }); } for (const i of ids) { const t = d.byTlId.get(i); if (t) t.forEach((v, k) => { if (!team.has(k)) team.set(k, v); }); } }   // this channel's list first
     const recs = new Map();   // rec → who it is (own / team member)
     const take = (key, who, id) => { const r = m.get(key); if (r && !recs.has(r)) recs.set(r, { who, id: id || '' }); };
-    const ownId = [...idSet][0] || '';
+    const ownId = ids[0] || (names[0] ? (() => { const k = names[0]; const s0 = D && D.byName.get(k); return s0 && s0.size && s0.size <= 2 ? [...s0][0] : [...idSet][0] || ''; })() : '');
     nameSet.forEach((n) => take(`N|${n}`, 'own', ownId)); idSet.forEach((i) => take(`I|${i}`, 'own', i));
     team.forEach((v) => { if (aggNm(v.id)) take(`I|${aggNm(v.id)}`, 'team', v.id); if (aggNm(v.name).length >= 3) take(`N|${aggNm(v.name)}`, 'team', v.id); });
     /** the sheet often has the name only: the ID comes from Sheet4 / the stock lists when the name belongs to one agent */
-    const idOfName = (nm0) => { const k = aggNm(nm0); for (const d of [D, Dx]) { const s0 = d && d.byName.get(k); if (s0 && s0.size === 1) return [...s0][0]; } return ''; };
+    const idOfName = (nm0) => { const k = aggNm(nm0); for (const d of [D, Dx]) { const s0 = d && d.byName.get(k); if (s0 && s0.size && s0.size <= 2) return [...s0][0]; } return ''; };   // this channel first; 2 = new and old ID of one agent (Sheet4)
     const days = new Map();
     for (const [rec, hit] of recs) for (const [d, day] of rec.dates) {
       const who = hit.who;
