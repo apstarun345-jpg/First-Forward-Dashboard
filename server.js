@@ -12999,18 +12999,22 @@ async function handleApi(req, res, url) {
     if (D) for (const i of [...idSet]) { const nm2 = D.nameOf.get(i) || (Dx && Dx.nameOf.get(i)); if (nm2 && aggNm(nm2).length >= 3 && !isTl) nameSet.add(aggNm(nm2)); }
     if (isTl && D) for (const d of [D, Dx]) { if (!d) continue; for (const n of names) { const t = d.byTl.get(n); if (t) t.forEach((v, k) => team.set(k, v)); } for (const i of ids) { const t = d.byTlId.get(i); if (t) t.forEach((v, k) => team.set(k, v)); } }
     const recs = new Map();   // rec → who it is (own / team member)
-    const take = (key, who) => { const r = m.get(key); if (r && !recs.has(r)) recs.set(r, who); };
-    nameSet.forEach((n) => take(`N|${n}`, 'own')); idSet.forEach((i) => take(`I|${i}`, 'own'));
-    team.forEach((v) => { if (aggNm(v.id)) take(`I|${aggNm(v.id)}`, 'team'); if (aggNm(v.name).length >= 3) take(`N|${aggNm(v.name)}`, 'team'); });
+    const take = (key, who, id) => { const r = m.get(key); if (r && !recs.has(r)) recs.set(r, { who, id: id || '' }); };
+    const ownId = [...idSet][0] || '';
+    nameSet.forEach((n) => take(`N|${n}`, 'own', ownId)); idSet.forEach((i) => take(`I|${i}`, 'own', i));
+    team.forEach((v) => { if (aggNm(v.id)) take(`I|${aggNm(v.id)}`, 'team', v.id); if (aggNm(v.name).length >= 3) take(`N|${aggNm(v.name)}`, 'team', v.id); });
+    /** the sheet often has the name only: the ID comes from Sheet4 / the stock lists when the name belongs to one agent */
+    const idOfName = (nm0) => { const k = aggNm(nm0); for (const d of [D, Dx]) { const s0 = d && d.byName.get(k); if (s0 && s0.size === 1) return [...s0][0]; } return ''; };
     const days = new Map();
-    for (const [rec, who] of recs) for (const [d, day] of rec.dates) {
+    for (const [rec, hit] of recs) for (const [d, day] of rec.dates) {
+      const who = hit.who;
       const key = isTl ? `${d}|${aggNm(rec.agentId) || aggNm(rec.agent)}` : d;   // TL: one row per agent per day · agent: one row per day
       const o = days.get(key) || { date: d, total: 0, cls: {}, ranges: [], status: '', who: [] };
       o.total += day.total;
       for (const [c, v] of Object.entries(day.cls)) o.cls[c] = (o.cls[c] || 0) + v;
       for (const r of day.ranges) { if (o.ranges.length < 6) o.ranges.push(r); }
       if (!o.status && day.status) o.status = day.status;
-      const wn = String(rec.agent || (D && D.nameOf.get(aggNm(rec.agentId))) || '').trim(), wi = String(rec.agentId || '').trim();
+      const wn = String(rec.agent || (D && D.nameOf.get(aggNm(rec.agentId))) || '').trim(), wi = String(rec.agentId || hit.id || idOfName(rec.agent) || '').trim();
       if ((wn || wi) && !o.who.some((x) => aggNm(x.id || x.name) === aggNm(wi || wn)) && o.who.length < 4) o.who.push({ name: wn, id: wi, team: who === 'team' });
       days.set(key, o);
     }
