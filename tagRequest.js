@@ -1857,7 +1857,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="wa" title="Tag requests read from WhatsApp Web (read-only extension)">💬 WhatsApp reader</button>' : ''}${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {
@@ -1888,6 +1888,20 @@ body.colorful .tot b { color: var(--tone); }
         U.toast(out.running ? 'Sync is still running on the server — reopen shortly' : 'Agent snapshot synced and saved', 'info');
       } catch (e) { syncError = e.message; updateSyncLabel(); U.toast('Sync failed: ' + e.message, 'err'); }
       finally { reload.disabled = false; }
+    });
+    // 💬 v3.125.1081 — WhatsApp reader: the key for the Chrome extension, how to set it up, and what it read
+    const waBtn = root.querySelector('[data-tr-act="wa"]');
+    if (waBtn) waBtn.addEventListener('click', async () => {
+      let d = null; try { d = await FF.auth.api('/api/wa-inbox/key'); } catch (e) { U.toast('The WhatsApp reader could not be opened just now.', 'err'); return; }
+      const site = location.origin, rows = (d.last || []).map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(x.sender || '')}<br><small class="dim">${esc(x.chat || '')}</small></td><td style="text-align:left;max-width:260px">${esc(x.text || '')}</td><td>${x.state === 'request' ? `<span class="badge green">Request #${esc(String(x.no || ''))}</span><br><small>${esc(x.agent || '')} · ${esc(String(x.total || ''))} tags</small>` : `<span class="badge amber">Needs a look</span><br><small>${esc(x.why || '')}</small>`}</td></tr>`).join('');
+      FF.app.openDrawer({ kicker: '💬 WhatsApp reader', title: 'Tag requests from WhatsApp Web', sub: 'A Chrome extension reads the chats you choose and makes Pending requests here. It only reads: nothing is sent or clicked in WhatsApp.',
+        body: `<div class="kd-sec"><label class="field" style="display:block"><span class="dim small">Site address</span><input class="input" readonly style="width:100%" value="${esc(site)}"></label>
+          <label class="field" style="display:block;margin-top:8px"><span class="dim small">Reader key (keep it private)</span><input class="input" id="tr-wa-key" readonly style="width:100%" value="${esc(d.key)}"></label>
+          <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="tr-wa-copy">📋 Copy key</button><button class="btn" id="tr-wa-new" title="The old key stops working">↻ New key</button></div>
+          <ol class="small" style="margin:12px 0 0;padding-left:18px;line-height:1.7"><li>In Chrome open <b>chrome://extensions</b>, switch on <b>Developer mode</b> (top right).</li><li>Press <b>Load unpacked</b> and choose the folder <b>whatsapp-reader</b> (in ff-dashboard-test on the Mac).</li><li>Click the extension icon: paste the site address and this key, write the chat names to read, press Save.</li><li>Open <b>web.whatsapp.com</b> and keep it open. A message like "Ramesh 7004xxxxxx VC4 50" becomes a Pending request here.</li></ol></div>
+          <div class="kd-sec"><b>Last messages it read</b>${rows ? `<div class="table-wrap" style="margin-top:8px"><table class="tbl compact"><thead><tr><th>When</th><th>From</th><th>Message</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">Nothing yet.</p>'}</div>` });
+      const c = U.$('#tr-wa-copy'); if (c) c.addEventListener('click', () => U.copyText(d.key).then((ok) => U.toast(ok ? 'Key copied' : 'Copy failed', ok ? 'ok' : 'err')));
+      const n = U.$('#tr-wa-new'); if (n) n.addEventListener('click', async () => { try { const x = await FF.auth.api('/api/wa-inbox/key', 'POST', {}); const i = U.$('#tr-wa-key'); if (i) i.value = x.key; d.key = x.key; U.toast('New key made · paste it in the extension again', 'ok'); } catch { U.toast('A new key could not be made.', 'err'); } });
     });
     const share = root.querySelector('[data-tr-act="share"]');
     if (share) share.addEventListener('click', () => {
@@ -5267,7 +5281,7 @@ body.colorful .tot b { color: var(--tone); }
         dr.agent.channel === 'gv' ? 'GV Partner' : 'First Forward', dr.contact.mobile, dr.contact.address, dr.contact.pincode,
         n.total.stock, n.core.stock, n.comm.stock, n.total.last, n.total.cur, round1(n.total.rate), n.total.exp, n.total.growth === null ? 'new' : round1(n.total.growth),
         ...(isAdmin() ? [n.total.suggest.net, n.total.suggest.gross] : []),
-        ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'public-link' ? 'employee link' : 'login',
+        ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'whatsapp' ? 'WhatsApp' : r.source === 'public-link' ? 'employee link' : 'login',
         ...((v) => [v.c || r.courier || '', [v, ...(v.x || [])].map((x) => x.a).filter(Boolean).join(', '), v.l || '', v.d || ''])(csOf(dr) || {})
       ];
     });
@@ -5749,7 +5763,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="ix-av">${esc(ixInitials(dr.agent.name))}</div>
         <div class="ix-d-title"><b>${agentNameHtml(dr.agent)}</b>${agentActsHtml(dr.agent)}
           <small>#${esc(r.no || String(r.id || '').slice(-6))} · ${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}${dr.agent.kind === 'tl' ? ' TL' : ''}${dr.agent.tl ? ` · TL ${tlLink(dr.agent.tl)}` : ''} · by ${esc(e.name || r.byName || r.by || '—')} · ${esc(dateLabel(r.at))} ${esc(timeLabelShort(r.at))}</small>
-          <div class="ix-d-badges"><span class="badge ${nd.tone}">${nd.label}</span><span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span>${ixSheetBadge(r)}${r.source === 'public-link' ? '<span class="ix-b">🌐 link</span>' : ''}${dr.agent.unmatched ? '<span class="badge amber">🆕 verify</span>' : ''}${(r.dupCount || (r.dupOf || []).length) ? '<span class="badge amber" title="Another active request for this agent">🔁 dup</span>' : ''}</div>
+          <div class="ix-d-badges"><span class="badge ${nd.tone}">${nd.label}</span><span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span>${ixSheetBadge(r)}${r.source === 'whatsapp' ? '<span class="ix-b">💬 WhatsApp</span>' : r.source === 'public-link' ? '<span class="ix-b">🌐 link</span>' : ''}${dr.agent.unmatched ? '<span class="badge amber">🆕 verify</span>' : ''}${(r.dupCount || (r.dupOf || []).length) ? '<span class="badge amber" title="Another active request for this agent">🔁 dup</span>' : ''}</div>
         </div>
         <button type="button" class="ix-x" data-ix-op="close" aria-label="Close detail">✕</button>
       </div>
