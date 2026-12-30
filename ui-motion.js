@@ -16,7 +16,7 @@ window.FF = window.FF || {};
   function paintStatus(root) {
     (root.querySelectorAll ? root.querySelectorAll('td:not([data-ux-st])') : []).forEach((td) => {
       td.setAttribute('data-ux-st', '1');
-      if (td.children.length > 1 || td.querySelector('.badge,.chip,button,a,input,select')) return;
+      if (td.children.length > 1 || td.querySelector('.badge,.chip,button,a,input,select,[class*="pill"],[class*="badge"],[class*="chip"],.ic-dot')) return;
       const t = (td.textContent || '').replace(/[^\p{L}\s]/gu, '').trim();
       if (!t || t.length > 14) return;
       for (const k of ['ok', 'bad', 'wait']) if (ST[k].test(t)) { td.classList.add('ux-st', 'st-' + k); break; }
