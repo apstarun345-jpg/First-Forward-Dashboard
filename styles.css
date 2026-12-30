@@ -9495,3 +9495,24 @@ html body #main #set-tabs .seg-btn.on, html body #set-tabs#set-tabs .seg-btn.on 
 .ssk-h { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 1.6fr) 74px 18px; gap: 10px; align-items: center; width: 100%; padding: 9px 13px; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; } .ssk-h small { display: block; color: var(--muted, #64748b); font-size: 11.5px; } .ssk-n { justify-self: end; font-size: 16px; } .ssk-h em { font-style: normal; color: var(--muted, #64748b); } .ssk-g.on .ssk-h em { transform: rotate(180deg); }
 .ssk-in { padding: 0 13px 12px; } .ssk-act { display: flex; gap: 6px; margin-bottom: 8px; }
 @media (max-width: 700px) { .ssk-h { grid-template-columns: minmax(0, 1fr) auto 14px; } .ssk-h .ssk-c { grid-column: 1 / -1; grid-row: 2; } }
+
+/* 🎨 v3.125.1068 — one icon set (icon-swap.js) and one table look for every page */
+.ic { width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.18em; stroke-width: 2; }
+.ic.ic-lead { margin-right: .4em; } .ic.ic-tail { margin-left: .3em; width: .95em; height: .95em; }
+.btn .ic, button .ic { vertical-align: -0.2em; }
+.ic-dot { display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: var(--c, currentColor); vertical-align: .1em; flex: none; }
+.ic-dot.ic-lead { margin-right: .45em; }
+.ic-done { color: #166534 !important; border-color: #86efac !important; background: #f0fdf4 !important; }
+input.ic-search-in { padding-left: 34px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356658c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 16px; background-position: 11px center; }
+html[data-theme="dark"] .ic-done { color: #86efac !important; background: #052e16 !important; border-color: #166534 !important; }
+/* tables: light header, everything centred, light borders (same as Tag Request) */
+.main table:not(.matrix):not(.no-grid):not(.tix-lt) { border-collapse: separate; border-spacing: 0; }
+.main table:not(.matrix):not(.no-grid):not(.tix-lt) th, .main table:not(.matrix):not(.no-grid):not(.tix-lt) td { text-align: center !important; border-bottom: 1px solid var(--line, #e3e9f5); border-right: 1px solid var(--line, #e3e9f5); }
+.main table:not(.matrix):not(.no-grid):not(.tix-lt) tr > :last-child { border-right: 0; }
+.main table:not(.matrix):not(.no-grid):not(.tix-lt) tbody tr:last-child > * { border-bottom: 0; }
+html body .main table:not(.matrix):not(.no-grid):not(.tix-lt) thead th { background: #eaf1fd !important; color: #1e3a8a !important; text-shadow: none !important; border-bottom: 1px solid #d4e0f5 !important; border-right-color: #dbe5f6 !important; }
+html[data-theme="dark"] body .main table:not(.matrix):not(.no-grid):not(.tix-lt) thead th { background: #1c2a52 !important; color: #dbe6ff !important; border-bottom-color: #34457a !important; border-right-color: #2b3a66 !important; }
+.main .table-wrap { border: 1px solid #d4e0f5; }
+html[data-theme="dark"] .main .table-wrap { border-color: #34457a; }
+html body .main table:not(.matrix):not(.no-grid):not(.tix-lt) thead th :is(button, .btn, a.btn) { color: #1e3a8a !important; background: #fff !important; border: 1px solid #c7d6f2 !important; text-shadow: none !important; opacity: 1 !important; }
+html[data-theme="dark"] body .main table:not(.matrix):not(.no-grid):not(.tix-lt) thead th :is(button, .btn, a.btn) { color: #dbe6ff !important; background: #24345f !important; border-color: #3a4c80 !important; }
