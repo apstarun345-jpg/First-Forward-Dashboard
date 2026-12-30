@@ -6440,6 +6440,39 @@ async function ledgerDirect(barcodes) {
   await Promise.all(jobs);
   return { index: { ff: buildLedgerIndex(entries.ff), gv: buildLedgerIndex(entries.gv) }, errors, sources: srcs.map((s) => ({ id: s.id, label: s.label, ok: !!sourcesOk[s.id] && !errors[s.id] })), usable };
 }
+// 👥 v3.125.1073 — who is who, for the dispatch box: name → agent IDs and TL → agents, from the stock lists (StockDataa / Tag Assignment)
+//    and the Agent master (Sheet4). Built once per stock copy; a name search then also finds the dispatches written under the ID.
+const peopleDirState = { ix: null, reg: null, dir: null, promise: null };
+async function peopleDir() {
+  const ix = stockAgeState.index, reg = regFullState.rows || null;
+  if (peopleDirState.dir && peopleDirState.ix === ix && peopleDirState.reg === reg) return peopleDirState.dir;
+  if (peopleDirState.promise) return peopleDirState.promise;
+  if (!regFullState.rows && !regFullState.promise) loadRegistryFull(false).catch(() => {});   // Sheet4 joins the next build
+  peopleDirState.promise = (async () => {
+    const mk = () => ({ byName: new Map(), nameOf: new Map(), byTl: new Map(), byTlId: new Map() });
+    const dir = { ff: mk(), gv: mk() };
+    const put = (d, id, name, tl, tlId) => {
+      const i = aggNm(id), n = aggNm(name); if (!i && !n) return;
+      if (n && i) { let s0 = d.byName.get(n); if (!s0) d.byName.set(n, s0 = new Set()); if (s0.size < 6) s0.add(i); }
+      if (i && name && !d.nameOf.has(i)) d.nameOf.set(i, String(name).trim());
+      const add = (m, k) => { if (!k) return; let t = m.get(k); if (!t) m.set(k, t = new Map()); const key = i || `N|${n}`; if (!t.has(key) && t.size < 400) t.set(key, { id: String(id || '').trim(), name: String(name || '').trim() }); };
+      const tn = aggNm(tl); if (tn && tn !== n && !/^(APS|NA|NONE)$/.test(tn)) add(d.byTl, tn);
+      const ti = aggNm(tlId); if (ti && ti !== i) add(d.byTlId, ti);
+    };
+    if (ix) for (const ch of ['ff', 'gv']) {
+      const side = ix[ch]; if (!side) continue;
+      const add = (r) => { if (!r || (ch === 'gv' && !r[11])) return; if (r[4] || r[5]) put(dir[ch], r[5], r[4], r[6], ''); };
+      if (typeof side.each === 'function') { const total = side.count ?? side.each(() => {}, 0, 0); for (let i = 0; i < total; i += 5000) { side.each(add, i, i + 5000); await yieldLoop(); } }
+      else for (const r of side.raw || []) add(r);
+    }
+    for (const r of reg || []) { for (const id of [r.newId, r.id]) if (id) put(dir.ff, id, r.name, r.tlName, r.tlId); }
+    // GV Tag Assignment keeps the TL by ID too (tlMap of the GV stock index)
+    try { const tm = ix && ix.mapGv && ix.mapGv.tags; if (tm && typeof tm.forEach === 'function') { let k = 0; for (const [, g] of tm) { if (g && (g[0] || g[1])) put(dir.gv, g[1], g[0], g[2], ''); if (++k % 5000 === 0) await yieldLoop(); } } } catch { /* optional */ }
+    peopleDirState.ix = ix; peopleDirState.reg = reg; peopleDirState.dir = dir;
+    return dir;
+  })().finally(() => { peopleDirState.promise = null; });
+  return peopleDirState.promise;
+}
 // 🚚 Last-dispatch aggregate: sheets ko ek baar stream karke sirf AGENT × DATE ka total / class-wise count rakhte hain
 // (poori row list nahi). Isse Master Search ke dispatch chip par memory ka spike nahi hota (free plan RSS limit).
 const ledgerAggState = { at: 0, promise: null, data: null, key: '' };
@@ -12956,25 +12989,38 @@ async function handleApi(req, res, url) {
     if (!agg) { try { agg = await ledgerDirectAgent(ch, body); } catch (err) { console.warn('dispatch direct:', err.message); } }
     if (!agg) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 3000 });
     const m = agg.byCh[ch] || new Map();
-    const recs = new Set();
-    names.forEach((n) => { const r = m.get(`N|${n}`); if (r) recs.add(r); });
-    ids.forEach((i) => { const r = m.get(`I|${i}`); if (r) recs.add(r); });
+    // v3.125.1073 — a name also finds the dispatches written under the person's ID (Sheet4 / StockDataa / Tag Assignment), and a TL
+    // finds the dispatches of every agent of the team, each shown with the agent's name and ID.
+    const isTl = !!(body && body.tl);
+    let dir = null; try { dir = await Promise.race([peopleDir(), new Promise((r) => setTimeout(() => r(null), 6000))]); } catch { dir = null; }
+    const D = dir ? dir[ch] : null, Dx = dir ? dir[ch === 'ff' ? 'gv' : 'ff'] : null;
+    const idSet = new Set(ids), nameSet = new Set(names), team = new Map();
+    if (D && !isTl) for (const n of names) { for (const d of [D, Dx]) { const s0 = d && d.byName.get(n); if (s0 && s0.size <= 2) s0.forEach((i) => idSet.add(i)); } }
+    if (D) for (const i of [...idSet]) { const nm2 = D.nameOf.get(i) || (Dx && Dx.nameOf.get(i)); if (nm2 && aggNm(nm2).length >= 3 && !isTl) nameSet.add(aggNm(nm2)); }
+    if (isTl && D) for (const d of [D, Dx]) { if (!d) continue; for (const n of names) { const t = d.byTl.get(n); if (t) t.forEach((v, k) => team.set(k, v)); } for (const i of ids) { const t = d.byTlId.get(i); if (t) t.forEach((v, k) => team.set(k, v)); } }
+    const recs = new Map();   // rec → who it is (own / team member)
+    const take = (key, who) => { const r = m.get(key); if (r && !recs.has(r)) recs.set(r, who); };
+    nameSet.forEach((n) => take(`N|${n}`, 'own')); idSet.forEach((i) => take(`I|${i}`, 'own'));
+    team.forEach((v) => { if (aggNm(v.id)) take(`I|${aggNm(v.id)}`, 'team'); if (aggNm(v.name).length >= 3) take(`N|${aggNm(v.name)}`, 'team'); });
     const days = new Map();
-    for (const rec of recs) for (const [d, day] of rec.dates) {
-      const o = days.get(d) || { date: d, total: 0, cls: {}, ranges: [], status: '' };
+    for (const [rec, who] of recs) for (const [d, day] of rec.dates) {
+      const key = isTl ? `${d}|${aggNm(rec.agentId) || aggNm(rec.agent)}` : d;   // TL: one row per agent per day · agent: one row per day
+      const o = days.get(key) || { date: d, total: 0, cls: {}, ranges: [], status: '', who: [] };
       o.total += day.total;
       for (const [c, v] of Object.entries(day.cls)) o.cls[c] = (o.cls[c] || 0) + v;
       for (const r of day.ranges) { if (o.ranges.length < 6) o.ranges.push(r); }
       if (!o.status && day.status) o.status = day.status;
-      days.set(d, o);
+      const wn = String(rec.agent || (D && D.nameOf.get(aggNm(rec.agentId))) || '').trim(), wi = String(rec.agentId || '').trim();
+      if ((wn || wi) && !o.who.some((x) => aggNm(x.id || x.name) === aggNm(wi || wn)) && o.who.length < 4) o.who.push({ name: wn, id: wi, team: who === 'team' });
+      days.set(key, o);
     }
-    const dates = [...days.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)));
+    const dates = [...days.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.total - x.total));
     // v3.125.105 — har dispatch: issued / stock count (stock index ke serials se, turant) + khaali class bharo
     try {
       const index0 = await stockAgeIndexWithin(1500, false);
       const sidx = index0 ? stockSerialIndex(index0) : serialIdxState.data;   // rebuild running → pichhla saved count-index
       if (sidx) {
-        for (const o of dates.slice(0, 8)) {
+        for (const o of dates.slice(0, isTl ? 15 : 8)) {
           let stock = 0, size = 0, ok = 0;
           const byCls = {};   // v3.125.107 — class-wise issued / stock
           for (const r of o.ranges) {
@@ -13034,7 +13080,7 @@ async function handleApi(req, res, url) {
         }
       }
     } catch { /* class inference optional */ }
-    return sendJson(res, 200, { ok: true, ch, last: dates[0] || null, recent: dates.slice(0, 8), totalDispatches: dates.length, errors: agg.errors, counts: agg.counts }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, ch, tl: isTl, team: team.size, last: dates[0] || null, recent: dates.slice(0, isTl ? 15 : 8), totalDispatches: dates.length, errors: agg.errors, counts: agg.counts }, { 'Cache-Control': 'no-store' });
   }
   // 🏷️ v3.125.374 — Issued barcode register: status + "abhi chalao" (admin).
   if (p === '/api/issued-barcodes/status' && method === 'GET') {

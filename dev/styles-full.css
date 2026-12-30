@@ -11189,3 +11189,12 @@ html body .sidebar a.mac-light, html body .sidebar a.mac-light b, html body .sid
 .rq-miss small { display: block; color: var(--muted, #64748b); font-weight: 500; font-size: 11.5px; }
 @keyframes rqSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rq-wait::before { animation: none; } }
+
+/* v3.125.1073 — who a dispatch went to: agent name and ID under the date */
+html body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px dashed rgba(100, 116, 139, .25); white-space: normal; max-width: 170px; }
+html body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who b { display: block !important; font-size: 11.5px; font-weight: 700; color: #1e3a8a; text-transform: none; letter-spacing: 0; }
+html body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who i { display: block; font-style: normal; font-size: 10.5px; color: #64748b; font-weight: 600; }
+html body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who.team b { color: #0f766e; }
+html body .msp-kpi.msp-disp-box .dtb-team { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: 10.5px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who b { color: #bcd0ff; }
+html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who.team b { color: #5eead4; }
