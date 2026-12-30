@@ -47,7 +47,9 @@
   function readOpenChat(cutoff) {
     let chat = openChatName(); if (!wanted(chat)) { const ht = norm(headerText()); const w = cfg.names.find((x) => ht.includes(norm(x))); if (!w) return 0; chat = w; }
     let n = 0;
-    document.querySelectorAll('#main .message-in [data-pre-plain-text]').forEach((el) => {
+    document.querySelectorAll('#main [data-pre-plain-text]').forEach((el) => {
+      const box = el.closest('[data-id]') || el.parentElement;
+      if (el.closest('.message-out') || (box && box.querySelector('[data-icon^="msg-"], [data-icon="tail-out"]'))) return;   // your own message (ticks): not an ask
       const info = readPre(el.getAttribute('data-pre-plain-text'));
       if (cutoff && (!info || !info.when || info.when < cutoff)) return;
       const body = el.querySelector('span.selectable-text, .copyable-text span') || el;
@@ -162,8 +164,9 @@
     const title = ((tEl && (tEl.getAttribute('title') || tEl.textContent)) || name).trim();
     if (!(await openRow(row, title))) { const ht = headerText(); return { name, state: `could not open (open chat shows: ${ht ? ht.slice(0, 50) : 'nothing'})` }; }
     await sleep(1200);
-    let still = 0, lastCount = 0;
+    let still = 0, lastCount = 0, n = 0;
     for (let i = 0; i < 50; i += 1) {
+      n += readOpenChat(cutoff);   // read what is on screen before going further up: WhatsApp drops the newer messages from the page as older ones load
       const old = oldestShown();
       if (old && old < cutoff) break;
       const box = msgScroller(); if (!box) break;
@@ -172,7 +175,7 @@
       if (count === lastCount) { still += 1; if (still >= 3) break; } else still = 0;   // the start of the chat
       lastCount = count;
     }
-    const n = readOpenChat(cutoff);
+    n += readOpenChat(cutoff);
     while (queue.length) await flush();
     lastPreview.delete(title);   // the list reader takes the current preview as already seen
     return { name: title, state: 'read', asks: n };
