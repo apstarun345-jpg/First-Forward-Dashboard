@@ -48,9 +48,10 @@ export async function trackItems(items, deps) {
   // issued?
   const ask = [...new Set(units.filter((u) => u.tagId && !sold.has(u.tagId)).map((u) => u.tagId))];
   if (ask.length) {
-    const e = await deps.eirByTags(ask); for (const [t, r] of e.map) sold.set(U(t), better(sold.get(U(t)), { ...r, tagId: U(t) }));
-    // GV Master knows a sale the same day, EIR one day later
-    const left = ask.filter((t) => !sold.has(t)); if (left.length && deps.gvByTags) for (const r of await Promise.resolve(deps.gvByTags(left)).catch(() => [])) sold.set(U(r.tagId), better(sold.get(U(r.tagId)), r));
+    // GV Master knows a sale the same day, EIR one day later: both are asked at the same time
+    const [e, g] = await Promise.all([deps.eirByTags(ask), deps.gvByTags ? Promise.resolve(deps.gvByTags(ask)).catch(() => []) : []]);
+    for (const [t, r] of e.map) sold.set(U(t), better(sold.get(U(t)), { ...r, tagId: U(t) }));
+    for (const r of g || []) sold.set(U(r.tagId), better(sold.get(U(r.tagId)), r));
     for (const t of e.pending || []) if (!sold.has(U(t))) pendT.add(U(t));
   }
   const tollOf = deps.toll ? await Promise.resolve(deps.toll([...new Set(units.map((u) => u.tagId).filter((t) => t && sold.has(t)))])).catch(() => new Map()) : new Map();

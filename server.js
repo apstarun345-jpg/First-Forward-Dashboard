@@ -6120,6 +6120,11 @@ async function trackBarcodeOf(tags) {
   }
   return out;
 }
+/** v3.125.1070 — a few Google questions at once instead of one after another. */
+async function trackPool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await fn(list[i++]); })); }
+/** v3.125.1070 — Tag Tracker answers kept 3 minutes per number (a new stock copy forgets them), so a second look is instant. */
+const trackMemo = { ix: null, m: new Map() };
+function trackMemoKey(raw) { const q = storyQuery(raw); return q ? `${q.kind}|${q.value}` : ''; }
 /** v3.125.1015 — Tag Tracker: the sources of tag-track.js. The stock is in memory; only what is sold is asked from Google, many in one query. */
 function trackDeps(o = {}) {
   const ix = stockAgeState.index, tagMap = ix.mapGv.tags, dgt = (v) => String(v || '').replace(/\D/g, '');
@@ -6141,8 +6146,8 @@ function trackDeps(o = {}) {
       for (let i = 0; i < use.length; i++) { if (i % 200 === 199) await yieldLoop(); const n = BigInt(use[i]), r = mappingStock._resolve(ix, { type: 'range', first: f(n - 40n), last: f(n + 40n) }), g = scanTagInfer(((r && r.rows) || []).map((x) => ({ n: BigInt(dgt(x.barcode) || '0'), tagId: String(x.tagId || '').toUpperCase() }))); const t = g && g(n); if (t) out.set(use[i], t); }
       return out;
     },
-    eirByTags: async (tags) => { const map = new Map(), pending = []; for (let i = 0; i < tags.length; i += 90) { const part = tags.slice(i, i + 90); try { (await scanEirByTags(part)).forEach((v, k) => map.set(k, v)); } catch { pending.push(...part); } } return { map, pending }; },
-    eirByVrns: async (vrns) => { const rows = [], pending = []; for (let i = 0; i < vrns.length; i += 60) { const part = vrns.slice(i, i + 60); try { rows.push(...await storyEirRows((L) => part.map((v) => `${L.vrn} = '${storyKey(v)}'`).join(' or '), 600)); } catch { pending.push(...part); } } return { rows, pending }; },
+    eirByTags: async (tags) => { const map = new Map(), pending = [], parts = []; for (let i = 0; i < tags.length; i += 90) parts.push(tags.slice(i, i + 90)); await trackPool(parts, 3, async (part) => { try { (await scanEirByTags(part)).forEach((v, k) => map.set(k, v)); } catch { pending.push(...part); } }); return { map, pending }; },
+    eirByVrns: async (vrns) => { const rows = [], pending = [], parts = []; for (let i = 0; i < vrns.length; i += 60) parts.push(vrns.slice(i, i + 60)); await trackPool(parts, 3, async (part) => { try { rows.push(...await storyEirRows((L) => part.map((v) => `${L.vrn} = '${storyKey(v)}'`).join(' or '), 600)); } catch { pending.push(...part); } }); return { rows, pending }; },
     gvByTags: (db.settings || {}).gvSheetId ? (t) => trackGv('tag', t) : undefined, gvByVrns: (db.settings || {}).gvSheetId ? (v) => trackGv('vrn', v) : undefined,
     dispatch: (b) => (ledgerState.index ? dispatchFor(ledgerState.index, b) : null),
     toll: o.toll && tollTagsSheetId() ? async (tags) => {
@@ -13405,7 +13410,12 @@ async function handleApi(req, res, url) {
     if (range && body.list) return sendJson(res, 200, { ok: true, items });
     const ready = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false); if (!ready || !ready.mapGv) return sendJson(res, 200, stockAgePending());
     if (!ledgerState.index) ledgerIndex(false).catch(() => {});
-    const out = await trackItems(items, trackDeps({ toll: !!body.toll }));
+    if (trackMemo.ix !== stockAgeState.index) { trackMemo.ix = stockAgeState.index; trackMemo.m.clear(); }
+    const now = Date.now(), keyOf = items.map(trackMemoKey), have = new Map(), need = [];
+    items.forEach((x, i) => { const k = keyOf[i], h = k && !body.toll && trackMemo.m.get(k); if (h && now - h.at < 180e3) have.set(k, h.rows); else need.push(x); });
+    const out = need.length ? await trackItems(need, trackDeps({ toll: !!body.toll })) : { rows: [], pending: [] };
+    if (!body.toll) { const by = new Map(); for (const r of out.rows) { const k = `${r.kind}|${r.q}`; if (!by.has(k)) by.set(k, []); by.get(k).push(r); } for (const [k, rows] of by) if (!rows.some((r) => r.wait || r.state === 'nf')) trackMemo.m.set(k, { at: now, rows }); if (trackMemo.m.size > 20000) trackMemo.m.clear(); }
+    if (have.size) { const fresh = new Map(); for (const r of out.rows) { const k = `${r.kind}|${r.q}`; if (!fresh.has(k)) fresh.set(k, []); fresh.get(k).push(r); } const seen = new Set(), rows = []; keyOf.forEach((k, i) => { if (k && seen.has(k)) return; if (k) seen.add(k); const g = (k && (have.get(k) || fresh.get(k))) || out.rows.filter((r) => r.q === String(items[i]).trim().slice(0, 40)); rows.push(...g); }); out.rows = rows; }
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out, dispatch: !!ledgerState.index }), { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/tag-story' && method === 'GET') {

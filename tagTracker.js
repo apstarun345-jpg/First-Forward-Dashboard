@@ -30,17 +30,22 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   }
   // ---------------------------------------------------------------- asking the server, in portions
   const api = (p, m, b) => FF.auth.api(p, m || 'GET', b), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** Answers already in the page (typed a moment ago, or looked up before): kept 2 minutes, shown at once. */
+  const memo = new Map(), memoGet = (w) => { const h = memo.get(w); return h && Date.now() - h.at < 120e3 ? h.rows : null; };
+  const memoPut = (rows) => { const by = new Map(); (rows || []).forEach((r) => { const k = up(r.q); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }); const at = Date.now(); by.forEach((g, k) => { if (!g.some((r) => r.wait || r.state === 'nf')) memo.set(k, { at, rows: g }); }); if (memo.size > 6000) memo.clear(); };
   async function ask(items, seq, onRows) {
+    const known = [], rest = []; items.forEach((w) => { const g = memoGet(w); if (g) known.push(...g); else rest.push(w); });
+    if (known.length) { onRows(known, -1); v.done += items.length - rest.length; soon(); } items = rest; if (!items.length) return;
     const parts = []; for (let i = 0; i < items.length; i += PART) parts.push(items.slice(i, i + PART)); let next = 0;
     const one = async () => {
       while (next < parts.length && seq === v.seq) {
         const k = next++; let part = parts[k], r = null;
         for (let n = 0; seq === v.seq; n++) { try { r = await api('/api/tag-track', 'POST', { items: part, toll: false }); } catch (e) { if (n > 3 || (e && e.status && e.status < 500 && e.status !== 429)) throw e; r = { pending: true }; } if (!r.pending || Array.isArray(r.pending)) break; if (n > 40) throw new Error('The stock is still loading on the server. Please try again in a minute.'); v.wait = 'The stock is loading on the server…'; paintBusy(); await wait(Math.min(6000, Number(r.retryAfterMs) || 3000)); }
-        if (seq !== v.seq) return; v.wait = ''; onRows(r.rows, k); v.done += part.length; soon();
+        if (seq !== v.seq) return; v.wait = ''; memoPut(r.rows); onRows(r.rows, k); v.done += part.length; soon();
         if (r.pending.length) again(r.pending, seq, 0);
       }
     };
-    await Promise.all([one(), one()]);
+    await Promise.all([one(), one(), one()]);
   }
   /** Google was busy for some: only those once more, a little later. */
   async function again(list, seq, n) {
@@ -48,14 +53,14 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     if (seq !== v.seq) return; if (r && Array.isArray(r.rows)) { const m = new Map(); r.rows.forEach((x) => m.set(x.q, [...(m.get(x.q) || []), x])); for (const f of ['rows', 'range']) v[f] = v[f].flatMap((x) => { const g = m.get(x.q); if (!g) return [x]; if (x.nth) return []; return g; }); soon(); }
     const left = r && Array.isArray(r.pending) ? r.pending : list; if (left.length && n < 3) again(left, seq, n + 1);
   }
-  let painting = 0; const soon = () => { if (!painting) painting = setTimeout(() => { painting = 0; paintBusy(); paintTabs(); paintView(); }, 250); };
+  let painting = 0, lastPaint = 0; const soon = () => { if (painting) return; const go = () => { painting = 0; lastPaint = Date.now(); paintBusy(); paintTabs(); paintView(); }; const due = Math.max(0, 120 - (Date.now() - lastPaint)); painting = setTimeout(() => (window.requestAnimationFrame ? requestAnimationFrame(go) : go()), due); };
   async function run() {
     const o = read(v.text); let R = []; v.err = '';
     try { if (up(v.first) || up(v.last)) { if (kindOf(up(v.first)) !== 'bar' || kindOf(up(v.last)) !== 'bar') throw new Error('Please enter both the first and the last barcode in full.'); R = spread(v.first, v.last); } if (!o.items.length && !R.length) throw new Error(o.bad.length ? 'No full barcode, tag ID or vehicle number was recognised.' : 'Please paste a number, or enter the first and last barcode.'); if (o.items.length > MAX) throw new Error(`At most ${fmt(MAX)} numbers at once; there are ${fmt(o.items.length)}.`); } catch (e) { v.err = e.message; paint(); return; }
     const seq = ++v.seq; Object.assign(v, { rows: [], range: [], cars: new Map(), f: 'all', who: '', find: '', limit: 100, story: null, pick: '', np: null, busy: 1, done: 0, all: o.items.length + R.length, view: !R.length && o.items.length === 1 ? 'move' : !o.items.length ? 'range' : 'all', tool: '' }); closeTool(); paint();
     if (v.view === 'move') openStory(o.items[0]);
     const A = [], B = [];
-    try { await Promise.all([ask(o.items, seq, (r, k) => { A[k] = r; v.rows = A.flat(); }), ask(R, seq, (r, k) => { B[k] = r; v.range = B.flat(); })]); } catch (e) { if (seq === v.seq) v.err = String(e.message || e); }
+    try { let A0 = [], B0 = []; await Promise.all([ask(o.items, seq, (r, k) => { if (k < 0) A0 = r; else A[k] = r; v.rows = [...A0, ...A.flat()]; }), ask(R, seq, (r, k) => { if (k < 0) B0 = r; else B[k] = r; v.range = [...B0, ...B.flat()]; })]); } catch (e) { if (seq === v.seq) v.err = String(e.message || e); }
     if (seq !== v.seq) return; v.busy = 0; paint(); if (v.npci) npci(seq); tolls(seq, [...v.rows, ...v.range]);
   }
   /** Toll trips fill in after the list: the toll sheet is a second, slower question to Google. */
@@ -219,6 +224,13 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     return FF.xlsx.download(`tag-tracker-${U.stamp()}.xlsx`, [{ name: 'Tags', header: HEAD, rows: L.map(line) }, { name: 'By agent', header: ['Agent', 'Channel', 'TL', 'Tags', ...Object.values(ST).map((s) => s[0])], rows: [...by.values()].sort((a, b) => b[3] - a[3]) }, ...(kind === 'range' ? [{ name: 'Parcels', header: ['First', 'Last', 'Tags', 'Sent to', 'ID', 'Sent on', ...Object.values(ST).map((s) => s[0])], rows: partsOf(v.range).map((x) => [nice(x.a), nice(x.b), x.n, x.p ? x.p.who : '', x.p ? x.p.id : '', x.p ? x.p.d : '', x.iss, x.ag, x.off, x.bad, x.nf]) }] : [])]); }
   async function copy(t, what) { const ok = U.copyText ? await U.copyText(t) : false; U.toast(ok ? `${what} copied` : 'Copying did not work in this browser', ok ? 'success' : 'error'); }
 
+  /** While the person types: the numbers already complete are asked quietly, so pressing Track (or Enter) shows them at once. */
+  let preBusy = 0;
+  async function prefetch() {
+    if (preBusy || v.busy) return; let o; try { o = read(v.text); } catch { return; }
+    const want = o.items.filter((w) => !memoGet(w)).slice(0, 25); if (!want.length || o.items.length > 25) return;
+    preBusy = 1; try { const r = await api('/api/tag-track', 'POST', { items: want, toll: false }); if (r && Array.isArray(r.rows) && !(r.pending && !Array.isArray(r.pending))) memoPut(r.rows); } catch { /* the real search asks again */ } finally { preBusy = 0; }
+  }
   function wire(root) {
     root.addEventListener('click', (e) => {
       const sq = e.target.closest('[data-tt-map] i'); if (sq) { const r = v.range[+sq.dataset.i]; if (r) openStory(r.barcode || r.q); return; }
@@ -231,9 +243,9 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       else if (D.ttNear) { const n = BigInt(D.ttNear), f = (x) => x.toString().padStart(16, '0'); v.first = nice(f(n - 25n)); v.last = nice(f(n + 24n)); v.text = ''; root.querySelector('[data-tt-text0]').value = ''; root.querySelector('[data-tt-end="first"]').value = v.first; root.querySelector('[data-tt-end="last"]').value = v.last; paintSeen(); paintBetween(); run(); }
       else if ('ttText' in D && v.story) { const s = v.story; copy([`${nice(s.barcode) || s.tagId || s.vrn}${s.cls ? ` (${s.cls})` : ''}`, (s.now || {}).text, s.vrn ? `Vehicle: ${s.vrn}` : '', '', ...(s.events || []).map((x) => `${day(x.date) || 'Date not known'}: ${x.title}${x.detail ? ` (${x.detail})` : ''}`)].filter((x, i) => x || i === 3).join('\n'), 'Movement'); }
     });
-    let q; root.addEventListener('input', (e) => { const t = e.target; if (t.matches('[data-tt-text0]')) { v.text = t.value; paintClear(); clearTimeout(q); q = setTimeout(paintSeen, 200); } else if (t.dataset.ttEnd) { v[t.dataset.ttEnd] = t.value; paintClear(); paintBetween(); } else if (t.matches('[data-tt-find]')) { v.find = t.value; clearTimeout(q); q = setTimeout(() => { v.limit = 100; paintView(); }, 200); } });
+    let q, pre; root.addEventListener('input', (e) => { const t = e.target; if (t.matches('[data-tt-text0]')) { v.text = t.value; paintClear(); clearTimeout(q); q = setTimeout(paintSeen, 200); clearTimeout(pre); pre = setTimeout(prefetch, 350); } else if (t.dataset.ttEnd) { v[t.dataset.ttEnd] = t.value; paintClear(); paintBetween(); } else if (t.matches('[data-tt-find]')) { v.find = t.value; clearTimeout(q); q = setTimeout(() => { v.limit = 100; paintView(); }, 200); } });
     root.addEventListener('change', (e) => { const t = e.target; if (t.dataset.ttOpt) v[t.dataset.ttOpt] = t.checked; if ('ttFile' in t.dataset && t.files[0]) { upload(t.files[0]); t.value = ''; } });
-    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.dataset.ttEnd || (e.target.matches('[data-tt-text0]') && (e.ctrlKey || e.metaKey)))) { e.preventDefault(); run(); } });
+    root.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; const box = e.target.matches('[data-tt-text0]'); if (e.target.dataset.ttEnd || (box && (e.ctrlKey || e.metaKey || (!e.shiftKey && !/\n/.test(e.target.value.trim()))))) { e.preventDefault(); if (!v.busy) run(); } });
   }
   function render(root, p) {
     p = p || {}; try { ['ff_bcc_scan', 'ff_bcc_vm', 'ffBtsAuditV1'].forEach((k) => { if (!localStorage.getItem('ff_tt_clean')) localStorage.removeItem(k); }); localStorage.setItem('ff_tt_clean', '1'); } catch { /* private mode */ }   // what the old pages had kept in this browser
