@@ -9516,3 +9516,6 @@ html[data-theme="dark"] body .main table:not(.matrix):not(.no-grid):not(.tix-lt)
 html[data-theme="dark"] .main .table-wrap { border-color: #34457a; }
 html body .main table:not(.matrix):not(.no-grid):not(.tix-lt) thead th :is(button, .btn, a.btn) { color: #1e3a8a !important; background: #fff !important; border: 1px solid #c7d6f2 !important; text-shadow: none !important; opacity: 1 !important; }
 html[data-theme="dark"] body .main table:not(.matrix):not(.no-grid):not(.tix-lt) thead th :is(button, .btn, a.btn) { color: #dbe6ff !important; background: #24345f !important; border-color: #3a4c80 !important; }
+
+/* v3.125.1071 — an icon and its words are one piece */
+.ic-grp { display: inline; white-space: inherit; }

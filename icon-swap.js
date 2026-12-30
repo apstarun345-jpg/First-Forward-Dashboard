@@ -185,7 +185,9 @@
     const first = frag.firstChild; if (first && first.nodeType === 3 && !first.nodeValue.trim()) frag.removeChild(first);
     for (const n of Array.from(frag.childNodes)) if (n.nodeType === 3 && n.previousSibling && n.previousSibling.nodeType === 1) n.nodeValue = n.nodeValue.replace(/^\s+/, '');
     if (tail) { tmp.innerHTML = tail; frag.appendChild(tmp.firstChild); }
-    t.parentNode.replaceChild(frag, t);
+    // icon and words stay one piece: in a flex or grid box they would otherwise be pulled apart (space-between, gap, columns)
+    const grp = document.createElement('span'); grp.className = 'ic-grp'; grp.appendChild(frag);
+    t.parentNode.replaceChild(grp, t);
   }
   function fixPlaceholder(el) {
     const p = el.getAttribute('placeholder'); if (!p) return; const h = p.match(/^\s*((?:(?![©®™])\p{Extended_Pictographic})[\uFE0F]?)\s*/u); if (!h) return;
