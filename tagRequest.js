@@ -5900,6 +5900,8 @@ body.colorful .tot b { color: var(--tone); }
     box.dataset.key = dr ? dr.key : '';
     box.innerHTML = ixDetailHtml(dr);
     box.classList.toggle('open', !!dr);
+    // v3.125.1075 — the panel starts under the top bar, so its header (name, close) is never hidden behind it
+    try { const tb = document.querySelector('.topbar'); const top = tb ? Math.max(0, Math.round(tb.getBoundingClientRect().bottom)) : 0; box.style.top = `${top}px`; box.style.borderRadius = top ? '16px 0 0 0' : ''; } catch { /* the CSS default stays */ }
     try { if (FF.newAgentTag) FF.newAgentTag.paint(box); } catch { /* optional */ }
   }
   function ixPaintBar() {
