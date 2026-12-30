@@ -106,7 +106,7 @@ a, button, [role="button"] { touch-action: manipulation; }
 .head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .foot-note { color: var(--muted); font-size: 12px; margin: 18px 0 0; }
 /* ---------- smooth, accessible page transitions ---------- */
-.page { animation: pageEnter .28s cubic-bezier(.2,.75,.25,1) both; }
+.page { animation: pageEnter .28s cubic-bezier(.2,.75,.25,1) backwards; }
 .gvp-view, .gvsr-view { animation: viewEnter .22s ease-out both; }
 @keyframes pageEnter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 @keyframes viewEnter { from { opacity: .15; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -2402,7 +2402,7 @@ html[data-theme="dark"] .direct-filter:not(.primary), html[data-theme="dark"] .s
 .slip-table td.num { text-align: right; }
 .slip-table small { display: block; color: var(--muted); font-size: 10px; }
 /* ---- v3.9 · animated page loader / skeleton — slow pages par buffering, hang nahi ---- */
-.page { animation: pageIn .22s ease both; }
+.page { animation: pageIn .22s ease backwards; }
 /* a background redraw swaps in without the fade-in (it read as the page restarting) */
 #main > .page.page-soft { animation: none !important; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
