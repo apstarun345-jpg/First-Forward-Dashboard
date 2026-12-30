@@ -16,7 +16,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const pad = (n) => String(n).padStart(2, '0');
   const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const wanted = (chat) => { const c = String(chat || '').trim().toLowerCase(); return !!c && cfg.chats.some((w) => c.includes(w)); };
+  const wanted = (chat) => { const c = norm(chat); return !!c && cfg.chats.some((w) => c.includes(norm(w))); };
   const looksLikeAsk = (t) => /\b(vc|class|cl)\s*-?\s*\d{1,2}\b|\b\d{1,2}\s*(wala|wale|wali)\s*\d|\b\d{1,4}\s*(pcs|tags?)\b/i.test(t);
   const push = (m) => { const k = `${m.chat}|${m.sender}|${m.text.replace(/\s+/g, ' ')}|${m.at.slice(0, 10)}`; if (sent.has(k) || !looksLikeAsk(m.text)) return; sent.add(k); if (sent.size > 5000) sent.clear(); queue.push(m); };
 
@@ -43,9 +43,9 @@
     return ((s && (s.getAttribute('title') || s.textContent)) || h.innerText.split('\n')[0] || '').trim();
   }
   const headerText = () => { const h = document.querySelector('#main header'); return h ? h.innerText.replace(/\s+/g, ' ').trim() : ''; };
-  const isOpen = (title) => { const t = title.toLowerCase(), n = openChatName().toLowerCase(); return !!n && (n === t || n.includes(t) || t.includes(n) || headerText().toLowerCase().includes(t)); };
+  const isOpen = (title) => { const t = norm(title), n = norm(openChatName()); return !!n && (n === t || n.includes(t) || t.includes(n) || norm(headerText()).includes(t)); };
   function readOpenChat(cutoff) {
-    let chat = openChatName(); if (!wanted(chat)) { const ht = headerText(); const w = cfg.names.find((x) => ht.toLowerCase().includes(x.toLowerCase())); if (!w) return 0; chat = w; }
+    let chat = openChatName(); if (!wanted(chat)) { const ht = norm(headerText()); const w = cfg.names.find((x) => ht.includes(norm(x))); if (!w) return 0; chat = w; }
     let n = 0;
     document.querySelectorAll('#main .message-in [data-pre-plain-text]').forEach((el) => {
       const info = readPre(el.getAttribute('data-pre-plain-text'));
@@ -83,16 +83,41 @@
   }
 
   // ---- Scan: open each chosen chat, scroll back to the look-back day, read ----
+  // The chat list: WhatsApp changes its page often, so look for the chat's name anywhere outside the open chat.
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFKC').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u00a0\u200b-\u200f\u202a-\u202e\u2060\ufe0f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const listRoot = () => document.querySelector('#pane-side') || document.querySelector('[aria-label*="chat list" i]') || document.querySelector('#side') || document.body;
+  function nameHits(want) {
+    const root = listRoot(), main = document.querySelector('#main'), out = [];
+    root.querySelectorAll('[title], span[dir="auto"]').forEach((el) => {
+      if (main && main.contains(el)) return;
+      const t = norm(el.getAttribute('title') || el.textContent);
+      if (t && t.length < 200 && t.includes(want)) out.push(el);
+    });
+    return out;
+  }
+  const rowOf = (el) => el.closest('[role="listitem"], [role="row"], [role="gridcell"], [role="button"], [tabindex]') || el.parentElement;
+  function scrollerOf(el) {
+    let x = el;
+    while (x && x !== document.body) { const st = getComputedStyle(x); if (/(auto|scroll)/.test(st.overflowY) && x.scrollHeight > x.clientHeight + 20) return x; x = x.parentElement; }
+    return null;
+  }
+  let lastWhy = '';
   async function findRow(name) {
-    const side = document.querySelector('#pane-side'); if (!side) return null;
-    const want = name.toLowerCase();
-    const look = () => [...side.querySelectorAll('[role="listitem"], [role="row"]')].find((r) => rowTitle(r).toLowerCase().includes(want)) || null;
-    side.scrollTop = 0; await sleep(400);
-    for (let i = 0; i < 60; i += 1) {
-      const r = look(); if (r) return r;
-      const top = side.scrollTop; side.scrollTop = top + side.clientHeight * 0.8; await sleep(350);
-      if (side.scrollTop === top) break;   // reached the end of the list
+    const want = norm(name);
+    let hit = nameHits(want)[0];
+    if (hit) return rowOf(hit);
+    const any = listRoot().querySelector('span[dir="auto"][title], [role="listitem"], [role="row"]');
+    const box = (any && scrollerOf(any)) || document.querySelector('#pane-side');
+    if (box) {
+      box.scrollTop = 0; await sleep(400);
+      for (let i = 0; i < 80; i += 1) {
+        hit = nameHits(want)[0]; if (hit) return rowOf(hit);
+        const top = box.scrollTop; box.scrollTop = top + box.clientHeight * 0.8; await sleep(350);
+        if (box.scrollTop === top) break;
+      }
+      box.scrollTop = 0;
     }
+    lastWhy = `list:${document.querySelector('#pane-side') ? 'pane' : listRoot() === document.body ? 'none' : 'other'} rows:${document.querySelectorAll('[role="listitem"], [role="row"]').length} scroll:${box ? 'yes' : 'no'}`;
     return null;
   }
   function fire(el) {
@@ -132,8 +157,9 @@
   }
   async function scanChat(name, cutoff) {
     const row = await findRow(name);
-    if (!row) return { name, state: 'not found in the chat list' };
-    const title = rowTitle(row);
+    if (!row) return { name, state: `not found in the chat list (${lastWhy})` };
+    const tEl = row.querySelector('span[dir="auto"][title], [title]');
+    const title = ((tEl && (tEl.getAttribute('title') || tEl.textContent)) || name).trim();
     if (!(await openRow(row, title))) { const ht = headerText(); return { name, state: `could not open (open chat shows: ${ht ? ht.slice(0, 50) : 'nothing'})` }; }
     await sleep(1200);
     let still = 0, lastCount = 0;
