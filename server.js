@@ -1223,6 +1223,49 @@ function macWarmUp() {
   // the dispatch sheets too: each fresh read also refreshes the Last dispatch summary (v3.125.1078)
   setInterval(() => { ledgerIndex(false).catch(() => {}); }, 10 * 60e3).unref?.();
 }
+// 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension, read-only): messages of the chosen chats come here; a message that asks for tags
+//    (agent + classes + qty) becomes a Pending tag request labelled "WhatsApp" for the admin to approve. Nothing is ever sent to WhatsApp.
+const WA_CLS = new Set(['4', '5', '6', '7', '12', '15', '16', '20']);
+function waCfg() { const s = db.settings; if (!s.waInbox || typeof s.waInbox !== 'object') s.waInbox = {}; const w = s.waInbox; if (!Array.isArray(w.seen)) w.seen = []; if (!Array.isArray(w.log)) w.log = []; return w; }
+/** text → { rows:[{cls, approved}], mobile, agentId, name } — Hinglish / short forms: "VC4 50", "vc 4-50", "50 vc4", "class 4 : 50", "4 wala 20" */
+function waParse(text) {
+  const t = String(text || '').replace(/[\u200e\u200f]/g, '').replace(/\r/g, '');
+  const rows = new Map(), add = (c, n) => { c = String(Number(c)); n = Math.round(Number(n)); if (!WA_CLS.has(c) || !(n > 0 && n <= 5000)) return false; rows.set(`VC${c}`, (rows.get(`VC${c}`) || 0) + n); return true; };
+  const P1 = /\b(?:VC|CLASS|CL|V\.C\.?)[ \t]*[-:.]?[ \t]*(\d{1,2})[ \t]*(?:[-:=x×*@]|KE|KA|KI|QTY|PCS|NOS?)?[ \t]*(\d{1,4})\b/g;
+  const P2 = /\b(\d{1,4})[ \t]*(?:PCS|NOS?|TAGS?)?[ \t]*(?:OF[ \t]*)?(?:VC|CLASS)[ \t]*-?[ \t]*(\d{1,2})\b/g;
+  const P3 = /\b(\d{1,2})[ \t]*(?:WALA|WALE|WALI)[ \t]*(\d{1,4})\b/g;
+  const lines = t.split('\n'), rest = [];
+  for (const line of lines) {
+    let u = line.toUpperCase().replace(/[–—]/g, '-'), hit = false;
+    for (const [re, a1, a2] of [[P1, 1, 2], [P2, 2, 1], [P3, 1, 2]]) { if (hit) break; for (const m of u.matchAll(re)) { if (add(m[a1], m[a2])) { hit = true; u = u.replace(m[0], ' '); } } }
+    rest.push(u);
+  }
+  const flat = t.replace(/(\d)[ \t-](?=\d)/g, '$1');
+  const mob = (/(?:\+?91)?\b([6-9]\d{9})\b/.exec(flat) || [])[1] || '';
+  const idm = /\b(APN\d{3,6}|\d{17,19})\b/i.exec(t) || /(?:\bID|AGENT ID|आईडी)\s*[:\-]?\s*(\d{5,9})\b/i.exec(t) || /\b(\d{7,8})\b/.exec(flat.replace(mob, ''));
+  const agentId = idm ? String(idm[1]).toUpperCase() : '';
+  const STOP = /\b(VC\d*|CLASS|TAGS?|PCS|NOS?|QTY|BHEJ\w*|CHAHIYE|PLZ|PLEASE|SIR|JI|KO|KA|KE|KI|WALA|WALE|WALI|AGENT|NAME|NAAM|ID|MOBILE|MOB|NO|ADDRESS|PIN\w*|AND|AUR|URGENT|ARJENT|HAI|DO|DE|DIJIYE|KARO|KAR|FOR|TO)\b/g;
+  let name = '';
+  const nl = /(?:NAME|NAAM|नाम|AGENT)\s*[:\-]\s*([A-Za-z\u0900-\u097F .]{3,40})/i.exec(t);
+  if (nl) name = nl[1];
+  else for (const u of rest) { const c = u.replace(/[^A-Z\u0900-\u097F ]/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim(); if (c.replace(/\s/g, '').length >= 3) { name = c; break; } }
+  name = name.replace(/[^A-Za-z\u0900-\u097F .]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return { rows: [...rows].map(([cls, approved]) => ({ cls, approved })), mobile: mob, agentId, name };
+}
+/** the agent of a parsed message: by ID, then mobile (address book), then a name that belongs to one agent */
+async function waAgentOf(p) {
+  const out = { name: p.name, agentId: p.agentId, mobile: p.mobile, address: '', pincode: '', channel: 'FF' };
+  let dir = null; try { dir = await Promise.race([peopleDir(), new Promise((r) => setTimeout(() => r(null), 4000))]); } catch { dir = null; }
+  const book = Object.values((workspaceStore().addressBook) || {});
+  const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+  const hit = book.find((b) => b && ((p.mobile && digits(b.mobile) === p.mobile) || (p.agentId && aggNm(b.agentId || b.id) === aggNm(p.agentId))));
+  if (hit) { out.name = out.name || hit.name || ''; out.agentId = out.agentId || hit.agentId || hit.id || ''; out.mobile = out.mobile || digits(hit.mobile); out.address = String(hit.address || '').slice(0, 300); out.pincode = /^\d{6}$/.test(String(hit.pincode || '')) ? String(hit.pincode) : ''; if (/gv/i.test(String(hit.channel || hit.ch || ''))) out.channel = 'GV'; }
+  if (dir) {
+    if (out.agentId) for (const ch of ['ff', 'gv']) { const n = dir[ch].nameOf.get(aggNm(out.agentId)); if (n) { if (!out.name) out.name = n; if (ch === 'gv') out.channel = 'GV'; break; } }
+    if (!out.agentId && out.name) for (const ch of ['ff', 'gv']) { const s0 = dir[ch].byName.get(aggNm(out.name)); if (s0 && s0.size <= 2) { out.agentId = [...s0][0]; if (ch === 'gv') out.channel = 'GV'; break; } }
+  }
+  return out;
+}
 const forceSaving = new Map();
 const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', workpattern: 'CACHE_WORKPATTERN', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
 function forceSave(key) {
@@ -18327,6 +18370,41 @@ async function handleApi(req, res, url) {
     if (moved.length) logAudit(null, 'tag_request_state_from_copy', { actor: 'site-copy', target: `${moved.length} request(s)`, note: moved.join(', ').slice(0, 300) });
     if (saved.length || moved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
     return sendJson(res, 200, { ok: true, saved, skipped, states });
+  }
+  // 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension). Key from Tag Request → WhatsApp reader. Read-only: nothing is sent to WhatsApp.
+  if (p === '/api/wa-inbox/key' && (method === 'GET' || method === 'POST')) {
+    if (!user) throw new HttpError(401, 'Login required'); requireAdmin(user);
+    const w = waCfg(); if (!w.key || method === 'POST') { w.key = crypto.randomBytes(18).toString('base64url'); await persist('settings'); }
+    return sendJson(res, 200, { ok: true, key: w.key, count: (w.log || []).length, last: (w.log || []).slice(-20).reverse() }, { 'Cache-Control': 'no-store' });
+  }
+  if (p === '/api/wa-inbox' && method === 'POST') {
+    const w = waCfg(), key = String(req.headers['x-wa-key'] || '').trim();
+    if (!w.key || !key || key.length !== w.key.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(w.key))) throw new HttpError(401, 'The WhatsApp reader key is not right. Copy it again from Tag Request → WhatsApp reader.');
+    const body = await readBody(req), list = (Array.isArray(body && body.messages) ? body.messages : []).slice(0, 50);
+    const made = [], unclear = [];
+    for (const m0 of list) {
+      const text = String((m0 && m0.text) || '').slice(0, 1500).trim(), chat = shortText(m0 && m0.chat, 80), sender = shortText(m0 && m0.sender, 80) || chat;
+      if (!text) continue;
+      const h = crypto.createHash('sha1').update(`${chat}|${sender}|${text}|${String((m0 && m0.at) || '').slice(0, 16)}`).digest('hex').slice(0, 16);
+      if (w.seen.includes(h)) continue; w.seen.push(h); if (w.seen.length > 800) w.seen = w.seen.slice(-600);
+      const parsed = waParse(text);
+      const entry = { at: new Date().toISOString(), chat, sender, text: text.slice(0, 300), h };
+      if (!parsed.rows.length) continue;   // not a tag ask (plain chat): not kept
+      const agent = await waAgentOf(parsed);
+      if (!(agent.name || agent.agentId)) { entry.state = 'unclear'; entry.why = 'No agent name, ID or mobile in the message'; w.log.push(entry); unclear.push(entry); continue; }
+      try {
+        const drafts = tagAgentDrafts([{ name: agent.name || agent.agentId, agentId: agent.agentId, mobile: agent.mobile, address: agent.address, pincode: agent.pincode, channel: agent.channel, rows: parsed.rows }], { askMobile: false, askAddress: false, itemName: 'FASTag' });
+        if (!drafts.length) throw new Error('No class quantity');
+        drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
+        const out = await createTagBatch(drafts, { by: 'whatsapp', byName: sender, employee: { name: sender, office: chat !== sender ? chat : '' }, itemName: 'FASTag', source: 'whatsapp', note: `WhatsApp: ${text.slice(0, 280)}`, updatedBy: 'whatsapp', submissionId: `wa_${h}_${'x'.repeat(4)}` });
+        const r = out.created[0]; entry.state = 'request'; entry.requestId = r.id; entry.no = r.no || null; entry.agent = agent.name || agent.agentId; entry.total = out.total; w.log.push(entry); made.push(entry);
+        try { notifyTagReq([agent.name || agent.agentId], { type: 'request', title: `💬 WhatsApp tag request · ${sender}`, body: `${agent.name || agent.agentId}${agent.agentId && agent.name ? ` (${agent.agentId})` : ''} · ${parsed.rows.map((x) => `${x.cls} ${x.approved}`).join(', ')} · from ${chat}`, target: 'admin', routeKey: 'tagRequest', meta: { requestId: r.id, requestIds: [r.id], agents: 1, total: out.total, whatsapp: true, link: '#/tagRequest?view=requests' } }); } catch { /* notification optional */ }
+      } catch (err) { entry.state = 'unclear'; entry.why = String((err && err.message) || err).slice(0, 140); w.log.push(entry); unclear.push(entry); }
+    }
+    if (w.log.length > 300) w.log = w.log.slice(-200);
+    w.lastAt = new Date().toISOString();
+    await persist('settings'); if (made.length) await persist('notify');
+    return sendJson(res, 200, { ok: true, requests: made.length, unclear: unclear.length, made: made.map((x) => ({ no: x.no, agent: x.agent, total: x.total })) });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
