@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "First Forward · WhatsApp tag reader",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Reads tag requests from the WhatsApp Web chats you choose and sends them to your First Forward dashboard as Pending requests. Never sends or types anything in WhatsApp; a scan only opens the chats you chose.",
   "permissions": ["storage"],
   "host_permissions": ["https://*.ts.net/*", "https://first-forward-dashboard.onrender.com/*", "http://localhost/*", "http://127.0.0.1/*"],

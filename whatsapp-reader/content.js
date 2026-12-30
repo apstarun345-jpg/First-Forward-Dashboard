@@ -38,11 +38,14 @@
   }
   function openChatName() {
     const h = document.querySelector('#main header');
-    const s = h && (h.querySelector('span[dir="auto"][title]') || h.querySelector('span[dir="auto"]'));
-    return s ? (s.getAttribute('title') || s.textContent || '').trim() : '';
+    if (!h) return '';
+    const s = h.querySelector('span[dir="auto"][title]') || h.querySelector('[title]') || h.querySelector('span[dir="auto"]');
+    return ((s && (s.getAttribute('title') || s.textContent)) || h.innerText.split('\n')[0] || '').trim();
   }
+  const headerText = () => { const h = document.querySelector('#main header'); return h ? h.innerText.replace(/\s+/g, ' ').trim() : ''; };
+  const isOpen = (title) => { const t = title.toLowerCase(), n = openChatName().toLowerCase(); return !!n && (n === t || n.includes(t) || t.includes(n) || headerText().toLowerCase().includes(t)); };
   function readOpenChat(cutoff) {
-    const chat = openChatName(); if (!wanted(chat)) return 0;
+    let chat = openChatName(); if (!wanted(chat)) { const ht = headerText(); const w = cfg.names.find((x) => ht.toLowerCase().includes(x.toLowerCase())); if (!w) return 0; chat = w; }
     let n = 0;
     document.querySelectorAll('#main .message-in [data-pre-plain-text]').forEach((el) => {
       const info = readPre(el.getAttribute('data-pre-plain-text'));
@@ -92,9 +95,26 @@
     }
     return null;
   }
-  function clickRow(row) {
-    const target = row.querySelector('[role="gridcell"]') || row.querySelector('div[tabindex]') || row;
-    for (const type of ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0 }));
+  function fire(el) {
+    const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    try { el.dispatchEvent(new PointerEvent('pointerdown', { ...o, pointerType: 'mouse', isPrimary: true })); } catch { /* old browser */ }
+    el.dispatchEvent(new MouseEvent('mousedown', o));
+    try { el.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0, pointerType: 'mouse', isPrimary: true })); } catch { /* old browser */ }
+    el.dispatchEvent(new MouseEvent('mouseup', { ...o, buttons: 0 }));
+    el.dispatchEvent(new MouseEvent('click', { ...o, buttons: 0 }));
+  }
+  async function openRow(row, title) {
+    row.scrollIntoView({ block: 'center' }); await sleep(250);
+    const t = row.querySelector('span[dir="auto"][title]');
+    const tries = [row.querySelector('[role="gridcell"]'), row.querySelector('div[tabindex]'), t, row].filter(Boolean);
+    for (const el of tries) {
+      fire(el);
+      for (let i = 0; i < 12; i += 1) { if (isOpen(title)) return true; await sleep(250); }
+    }
+    const f = row.querySelector('[tabindex]') || row;   // last try: keyboard Enter on the row
+    try { f.focus(); for (const type of ['keydown', 'keyup']) f.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true })); } catch { /* ignore */ }
+    for (let i = 0; i < 12; i += 1) { if (isOpen(title)) return true; await sleep(250); }
+    return false;
   }
   function msgScroller() {
     let el = document.querySelector('#main [data-pre-plain-text]');
@@ -114,9 +134,7 @@
     const row = await findRow(name);
     if (!row) return { name, state: 'not found in the chat list' };
     const title = rowTitle(row);
-    clickRow(row);
-    for (let i = 0; i < 30 && openChatName() !== title; i += 1) await sleep(200);
-    if (openChatName() !== title) return { name, state: 'could not open' };
+    if (!(await openRow(row, title))) { const ht = headerText(); return { name, state: `could not open (open chat shows: ${ht ? ht.slice(0, 50) : 'nothing'})` }; }
     await sleep(1200);
     let still = 0, lastCount = 0;
     for (let i = 0; i < 50; i += 1) {
