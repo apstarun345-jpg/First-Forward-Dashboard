@@ -3559,7 +3559,8 @@ FF.pages = FF.pages || {};
       const who = (r.who || []).map((w) => `<span class="dtb-who${w.team ? ' team' : ''}"><b>${esc(w.name || w.id)}</b>${w.id && w.name ? `<i>ID ${esc(w.id)}</i>` : ''}</span>`).join('');
       const dt = `<td class="dt" rowspan="${span}"><b>${esc(dispDateY(r.date))}</b><small>${esc(dispAgo(r.date))}</small>${who}</td>`;
       const cell = (key, kind) => `<td class="n" data-dtb="${i}|${esc(key)}|${kind}">${pend}</td>`;
-      const body = (cl.length ? cl : [['', r.total]]).map(([c, n], j) => `<tr class="g${g}${j === 0 ? ' g0' : ''}">${j === 0 ? dt : ''}<td class="c">${c ? dtbPill(c) : '<span class="dtb-z">—</span>'}</td><td class="n d">${U.fmt(n)}</td>${cell(c, 'i')}${cell(c, 's')}</tr>`).join('');
+      const resOf = (c) => { const L = [...new Set((r.ranges || []).filter((x) => !c || dispKey(x.cls) === c).map((x) => String(x.res || '').trim()).filter(Boolean))]; return L.length ? `<span class="dtb-res ${L.every((x) => /^(done|issued|ok|yes)$/i.test(x)) ? 'ok' : 'no'}" title="RESULT in the dispatch sheet">${esc(L.join(' / '))}</span>` : ''; };
+      const body = (cl.length ? cl : [['', r.total]]).map(([c, n], j) => `<tr class="g${g}${j === 0 ? ' g0' : ''}">${j === 0 ? dt : ''}<td class="c">${c ? dtbPill(c) : '<span class="dtb-z">—</span>'}${resOf(c)}</td><td class="n d">${U.fmt(n)}</td>${cell(c, 'i')}${cell(c, 's')}</tr>`).join('');
       const tot = multi ? `<tr class="g t${g}"><td class="c">Total</td><td class="n d">${U.fmt(r.total)}</td>${cell('', 'i')}${cell('', 's')}</tr>` : '';
       return body + tot;
     }).join('');
@@ -3726,7 +3727,7 @@ FF.pages = FF.pages || {};
   function openDispDrawer(box) {
     const d = box.__disp; let sc; try { sc = JSON.parse(box.dataset.mspDispBox); } catch { return; }
     if (!d || !d.recent || !d.recent.length || !FF.app || !FF.app.openDrawer) return;
-    const rows = d.recent.map((r) => `<tr><td>${esc(dispDate(r.date))}<br><small class="dim">${esc(dispAgo(r.date))}</small></td><td>${(r.who || []).map((w) => `<b>${esc(w.name || '—')}</b><br><small class="dim">${w.id ? `ID ${esc(w.id)}` : 'ID not in the sheet'}</small>`).join('<br>') || '—'}</td><td class="num"><b>${U.fmt(r.total)}</b></td><td>${dispPills(r.cls)}</td><td class="small">${(r.ranges || []).map((x) => `${esc(x.cls || '')} ${U.fmt(x.qty)}: ${esc(x.first)} → ${esc(x.last)}`).join('<br>')}</td></tr>`).join('');
+    const rows = d.recent.map((r) => `<tr><td>${esc(dispDate(r.date))}<br><small class="dim">${esc(dispAgo(r.date))}</small></td><td>${(r.who || []).map((w) => `<b>${esc(w.name || '—')}</b><br><small class="dim">${w.id ? `ID ${esc(w.id)}` : 'ID not in the sheet'}</small>`).join('<br>') || '—'}</td><td class="num"><b>${U.fmt(r.total)}</b></td><td>${dispPills(r.cls)}</td><td class="small">${(r.ranges || []).map((x) => `${esc(x.cls || '')} ${U.fmt(x.qty)}: ${esc(x.first)} → ${esc(x.last)}${x.res ? ` · <b>${esc(x.res)}</b>` : ''}`).join('<br>')}</td></tr>`).join('');
     FF.app.openDrawer({ kicker: `${sc.ch === 'gv' ? 'GV' : 'FF'} dispatch ledger`, title: `${sc.title} · recent dispatches`, sub: `${U.fmt(d.totalDispatches || d.recent.length)} dispatch dates found · showing latest ${d.recent.length}`, body: `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th>Sent to (agent · ID)</th><th class="num">Tags</th><th>Class-wise</th><th>Barcode range</th></tr></thead><tbody>${rows}</tbody></table></div>` });
   }
   // ===== 📊 v3.125.112 — Roz ka issuance (agent / TL): current · last · before-last month, hover = VC4 / VC20 / VC5+ / Replacement / Chassis =====

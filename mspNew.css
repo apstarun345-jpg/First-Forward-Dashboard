@@ -440,3 +440,16 @@ table.wp-tt td.hot, table.wp-tt tbody tr:hover td.hot { background: #fef3c7; } t
 #drawer .wp-tc label { font-size: 12px !important; font-weight: 600; }
 @media (max-width: 640px) { .wp-tc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; } .wp-tc label:last-child { grid-column: 1 / -1; } .wp-tc select { width: 100%; min-width: 0; } #drawer .wp-ag { font-size: 13px !important; }
   table.wp-tt th:nth-child(1), table.wp-tt td:nth-child(1) { display: none; } table.wp-tt th:nth-child(2) { left: 0; z-index: 3; } table.wp-tt td:nth-child(2) { position: sticky; left: 0; z-index: 1; border-right: 1px solid #e2e8f0; } table.wp-tt tfoot td:nth-child(2) { z-index: 3; } }
+
+/* v3.125.1078 — each dispatch card: who it went to (name · ID) and the sheet's RESULT beside the class */
+html body .msp-kpi.msp-disp-box .dh-who { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 6px 12px; border-bottom: 1px solid rgba(100, 116, 139, .18); background: color-mix(in srgb, #0f766e 6%, var(--card, #fff)); }
+html body .msp-kpi.msp-disp-box .dh-who .dtb-who { display: inline-flex !important; align-items: baseline; gap: 6px; margin: 0 !important; padding: 0 !important; border: 0 !important; max-width: none !important; }
+html body .msp-kpi.msp-disp-box .dh-who .dtb-who b { display: inline !important; font-size: 12.5px !important; font-weight: 800 !important; color: #0b1d4a !important; text-transform: none !important; letter-spacing: 0 !important; }
+html body .msp-kpi.msp-disp-box .dh-who .dtb-who.team b { color: #0f766e !important; }
+html body .msp-kpi.msp-disp-box .dh-who .dtb-who i { font-style: normal; font-size: 11px; color: #64748b; font-weight: 600; }
+html body .msp-kpi.msp-disp-box .dtb-res { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; vertical-align: middle; }
+html body .msp-kpi.msp-disp-box .dtb-res.ok { background: #dcfce7; color: #166534; }
+html body .msp-kpi.msp-disp-box .dtb-res.no { background: #fef3c7; color: #92400e; }
+html[data-theme="dark"] body .msp-kpi.msp-disp-box .dh-who .dtb-who b { color: #dbe6ff !important; }
+html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.ok { background: #052e16; color: #86efac; }
+html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.no { background: #3b2a06; color: #fde68a; }
