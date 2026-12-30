@@ -30,17 +30,22 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   }
   // ---------------------------------------------------------------- asking the server, in portions
   const api = (p, m, b) => FF.auth.api(p, m || 'GET', b), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** Answers already in the page (typed a moment ago, or looked up before): kept 2 minutes, shown at once. */
+  const memo = new Map(), memoGet = (w) => { const h = memo.get(w); return h && Date.now() - h.at < 120e3 ? h.rows : null; };
+  const memoPut = (rows) => { const by = new Map(); (rows || []).forEach((r) => { const k = up(r.q); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }); const at = Date.now(); by.forEach((g, k) => { if (!g.some((r) => r.wait || r.state === 'nf')) memo.set(k, { at, rows: g }); }); if (memo.size > 6000) memo.clear(); };
   async function ask(items, seq, onRows) {
+    const known = [], rest = []; items.forEach((w) => { const g = memoGet(w); if (g) known.push(...g); else rest.push(w); });
+    if (known.length) { onRows(known, -1); v.done += items.length - rest.length; soon(); } items = rest; if (!items.length) return;
     const parts = []; for (let i = 0; i < items.length; i += PART) parts.push(items.slice(i, i + PART)); let next = 0;
     const one = async () => {
       while (next < parts.length && seq === v.seq) {
         const k = next++; let part = parts[k], r = null;
         for (let n = 0; seq === v.seq; n++) { try { r = await api('/api/tag-track', 'POST', { items: part, toll: false }); } catch (e) { if (n > 3 || (e && e.status && e.status < 500 && e.status !== 429)) throw e; r = { pending: true }; } if (!r.pending || Array.isArray(r.pending)) break; if (n > 40) throw new Error('The stock is still loading on the server. Please try again in a minute.'); v.wait = 'The stock is loading on the server…'; paintBusy(); await wait(Math.min(6000, Number(r.retryAfterMs) || 3000)); }
-        if (seq !== v.seq) return; v.wait = ''; onRows(r.rows, k); v.done += part.length; soon();
+        if (seq !== v.seq) return; v.wait = ''; memoPut(r.rows); onRows(r.rows, k); v.done += part.length; soon();
         if (r.pending.length) again(r.pending, seq, 0);
       }
     };
-    await Promise.all([one(), one()]);
+    await Promise.all([one(), one(), one()]);
   }
   /** Google was busy for some: only those once more, a little later. */
   async function again(list, seq, n) {
@@ -48,14 +53,14 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     if (seq !== v.seq) return; if (r && Array.isArray(r.rows)) { const m = new Map(); r.rows.forEach((x) => m.set(x.q, [...(m.get(x.q) || []), x])); for (const f of ['rows', 'range']) v[f] = v[f].flatMap((x) => { const g = m.get(x.q); if (!g) return [x]; if (x.nth) return []; return g; }); soon(); }
     const left = r && Array.isArray(r.pending) ? r.pending : list; if (left.length && n < 3) again(left, seq, n + 1);
   }
-  let painting = 0; const soon = () => { if (!painting) painting = setTimeout(() => { painting = 0; paintBusy(); paintTabs(); paintView(); }, 250); };
+  let painting = 0, lastPaint = 0; const soon = () => { if (painting) return; const go = () => { painting = 0; lastPaint = Date.now(); paintBusy(); paintTabs(); paintView(); }; const due = Math.max(0, 120 - (Date.now() - lastPaint)); painting = setTimeout(() => (window.requestAnimationFrame ? requestAnimationFrame(go) : go()), due); };
   async function run() {
     const o = read(v.text); let R = []; v.err = '';
     try { if (up(v.first) || up(v.last)) { if (kindOf(up(v.first)) !== 'bar' || kindOf(up(v.last)) !== 'bar') throw new Error('Please enter both the first and the last barcode in full.'); R = spread(v.first, v.last); } if (!o.items.length && !R.length) throw new Error(o.bad.length ? 'No full barcode, tag ID or vehicle number was recognised.' : 'Please paste a number, or enter the first and last barcode.'); if (o.items.length > MAX) throw new Error(`At most ${fmt(MAX)} numbers at once; there are ${fmt(o.items.length)}.`); } catch (e) { v.err = e.message; paint(); return; }
     const seq = ++v.seq; Object.assign(v, { rows: [], range: [], cars: new Map(), f: 'all', who: '', find: '', limit: 100, story: null, pick: '', np: null, busy: 1, done: 0, all: o.items.length + R.length, view: !R.length && o.items.length === 1 ? 'move' : !o.items.length ? 'range' : 'all', tool: '' }); closeTool(); paint();
     if (v.view === 'move') openStory(o.items[0]);
     const A = [], B = [];
-    try { await Promise.all([ask(o.items, seq, (r, k) => { A[k] = r; v.rows = A.flat(); }), ask(R, seq, (r, k) => { B[k] = r; v.range = B.flat(); })]); } catch (e) { if (seq === v.seq) v.err = String(e.message || e); }
+    try { let A0 = [], B0 = []; await Promise.all([ask(o.items, seq, (r, k) => { if (k < 0) A0 = r; else A[k] = r; v.rows = [...A0, ...A.flat()]; }), ask(R, seq, (r, k) => { if (k < 0) B0 = r; else B[k] = r; v.range = [...B0, ...B.flat()]; })]); } catch (e) { if (seq === v.seq) v.err = String(e.message || e); }
     if (seq !== v.seq) return; v.busy = 0; paint(); if (v.npci) npci(seq); tolls(seq, [...v.rows, ...v.range]);
   }
   /** Toll trips fill in after the list: the toll sheet is a second, slower question to Google. */
@@ -64,7 +69,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     for (let i = 0; i < T.length && seq === v.seq; i += 160) { try { const r = await api('/api/tag-track', 'POST', { tollOf: T.slice(i, i + 160) }), m = new Map(r.toll || []); if (!m.size) continue; want.forEach((x) => { const t = m.get(x.tagId); if (t) x.toll = t; }); soon(); } catch { /* the list stays complete without toll */ } }
   }
   const canNpci = () => FF.auth.can && FF.auth.can('npci');
-  const npciText = (row) => { const L = (row && row.records) || [], p = L.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || L[0]; return p ? String(p.npci_ExcCode || p.tagDetails_npci_ExcCode || (p.TAGSTATUS === 'A' ? 'Active' : 'No status given')) : ''; };
+  const npciText = (row) => { const L = (row && row.records) || [], p = L.find((d) => d.TAGSTATUS === 'A' || /^active$/i.test(d.npci_ExcCode)) || L[0]; return p ? String(p.npci_ExcCode || p.tagDetails_npci_ExcCode || p.tagDetails_cardStage || (p.TAGSTATUS === 'A' ? 'Active' : 'No status given')) : ''; };
   const npKey = (r) => r.tagId || (r.kind === 'vrn' ? r.q : '');
   const npAsk = async (items) => (await api('/api/npci/check', 'POST', { items })).rows || [];
   const npBusy = (x) => !x.ok && !(x.records || []).length && (x.retry || /busy|429|time out|fail$/i.test(x.msg || ''));
@@ -90,16 +95,16 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   const npTone = (t) => (/^active$/i.test(t) ? ['#15803d', '#e3f8ea'] : /low/i.test(t) ? ['#92400e', '#fef3c7'] : /black|hot|not in|no answer/i.test(t) ? ['#b91c1c', '#fde8e8'] : ['#475569', '#eef1f5']);
   const npPill = (t) => { const [c, b] = npTone(t); return `<span class="tt-pill" style="--c:${c};--b:${b}">${esc(t)}</span>`; };
   const npCell = (r) => { const k = npKey(r); if (!k || !canNpci()) return esc(r.npci || '—'); return `<button type="button" class="tt-np" data-tt-np="${esc(r.vrn || k)}" title="Every NPCI tag of ${esc(r.vrn || k)}">${r.npci ? npPill(r.npci) : 'Check NPCI'}</button>`; };
-  const npLines = () => ((v.np || {}).rows || []).flatMap((x) => { const L = (x.records || []).slice().sort((a, b) => (/^active$/i.test(b.npci_ExcCode) || b.TAGSTATUS === 'A') - (/^active$/i.test(a.npci_ExcCode) || a.TAGSTATUS === 'A')); return L.length ? L.map((d, i) => ({ q: x.q, i, n: L.length, vrn: d.REGNUMBER, tag: d.TAGID, bank: d.BANKID, cls: d.cch, com: d.commVeh, on: d.activationDt, off: d.closeDt, st: String(d.npci_ExcCode || d.tagDetails_npci_ExcCode || (d.TAGSTATUS === 'A' ? 'Active' : 'No status given')) })) : [{ q: x.q, i: 0, n: 0, st: npBusy(x) ? 'No answer, try again' : 'Not in NPCI' }]; });
+  const npLines = () => ((v.np || {}).rows || []).flatMap((x) => { const L = (x.records || []).slice().sort((a, b) => (/^active$/i.test(b.npci_ExcCode) || b.TAGSTATUS === 'A') - (/^active$/i.test(a.npci_ExcCode) || a.TAGSTATUS === 'A')); return L.length ? L.map((d, i) => ({ q: x.q, i, n: L.length, vrn: d.REGNUMBER, tag: d.TAGID, bank: d.BANKID, cls: d.cch, com: d.commVeh, on: d.activationDt, off: d.closeDt, st: String(d.npci_ExcCode || d.tagDetails_npci_ExcCode || d.tagDetails_cardStage || (d.TAGSTATUS === 'A' ? 'Active' : 'No status given')), stage: d.tagDetails_cardStage || '', tdx: d.tagDetails_npci_ExcCode || '', nx: d.npci_ExcCode || '' })) : [{ q: x.q, i: 0, n: 0, st: npBusy(x) ? 'No answer, try again' : 'Not in NPCI' }]; });
   const bankOf = (id) => (FF.npciBank ? FF.npciBank(id) : '');
-  const NPH = ['Number', 'NPCI status', 'Vehicle', 'Tag ID', 'Bank', 'Bank ID', 'Class', 'Commercial', 'Activated on', 'Closed on'];
+  const NPH = ['Number', 'NPCI status', 'tagDetails_cardStage', 'tagDetails_npci_ExcCode', 'npci_ExcCode', 'Vehicle', 'Tag ID', 'Bank', 'Bank ID', 'Class', 'Commercial', 'Activated on', 'Closed on'];
   function viewNp() {
     const o = v.np; if (!o) return none('Press “NPCI status” above, or “Check NPCI” beside a tag.'); const L = npLines(), c = new Map(); L.filter((x) => !x.i).forEach((x) => c.set(x.st, (c.get(x.st) || 0) + 1));
     return `<div class="tt-top"><div><h2>NPCI status now</h2><p class="dim">Asked live from NPCI. A vehicle shows its tags of every bank, the active one first.</p></div><div class="tt-acts">${o.busy || !(o.err || o.rows.some(npBusy)) ? '' : '<button type="button" class="btn small" data-tt-npagain>Check again</button>'}${L.length && FF.auth.can('export') ? '<button type="button" class="btn small" data-tt-x="np">⬇ Excel</button>' : ''}</div></div>
       ${o.busy ? `<div class="tt-prog"><i style="width:${Math.max(4, Math.round(o.rows.length * 100 / Math.max(1, o.n)))}%"></i></div><small>${fmt(o.rows.length)} of ${fmt(o.n)} checked</small>` : ''}${o.err ? `<div class="notice warn">${esc(o.err)}</div>` : ''}
       ${o.more ? `<div class="notice warn">Only the first 300 are checked here. The other ${fmt(o.more)} can be checked on the NPCI Status page.</div>` : ''}${o.lost.length ? `<div class="notice warn">${fmt(o.lost.length)} barcode${o.lost.length > 1 ? 's have' : ' has'} no known tag ID, so NPCI cannot be asked: ${esc(o.lost.slice(0, 5).map(nice).join(', '))}${o.lost.length > 5 ? '…' : ''}</div>` : ''}
       ${c.size ? `<div class="tt-legend">${[...c].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span>${npPill(k)} <b>${fmt(n)}</b></span>`).join('')}</div>` : ''}
-      ${L.length ? `<div class="table-wrap"><table class="tbl tt-tbl" style="--h:#d3f1f7"><thead><tr>${NPH.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${L.slice(0, v.limit).map((x) => `<tr><td>${x.i ? '' : `<b>${esc(nice(x.q))}</b>`}${x.n > 1 ? `<small>Tag ${x.i + 1} of ${x.n}</small>` : ''}</td><td>${npPill(x.st)}</td><td>${esc(x.vrn || '—')}</td><td>${x.tag ? `<button type="button" class="tt-link" data-tt-open="${esc(x.tag)}">${esc(x.tag)}</button>` : '—'}</td><td>${x.bank ? (bankOf(x.bank) ? `<b>${esc(bankOf(x.bank))}</b>` : 'Name not known') : '—'}</td><td>${esc(x.bank || '—')}</td><td>${esc(x.cls || '—')}</td><td>${esc(x.com || '—')}</td><td>${esc(x.on || '—')}</td><td>${esc(x.off || '—')}</td></tr>`).join('')}</tbody></table></div>${more(L.length)}` : ''}`;
+      ${L.length ? `<div class="table-wrap"><table class="tbl tt-tbl" style="--h:#d3f1f7"><thead><tr>${NPH.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${L.slice(0, v.limit).map((x) => `<tr><td>${x.i ? '' : `<b>${esc(nice(x.q))}</b>`}${x.n > 1 ? `<small>Tag ${x.i + 1} of ${x.n}</small>` : ''}</td><td>${npPill(x.st)}</td><td>${x.stage ? npPill(x.stage) : '—'}</td><td>${x.tdx ? npPill(x.tdx) : '—'}</td><td>${x.nx ? npPill(x.nx) : '—'}</td><td>${esc(x.vrn || '—')}</td><td>${x.tag ? `<button type="button" class="tt-link" data-tt-open="${esc(x.tag)}">${esc(x.tag)}</button>` : '—'}</td><td>${x.bank ? (bankOf(x.bank) ? `<b>${esc(bankOf(x.bank))}</b>` : 'Name not known') : '—'}</td><td>${esc(x.bank || '—')}</td><td>${esc(x.cls || '—')}</td><td>${esc(x.com || '—')}</td><td>${esc(x.on || '—')}</td><td>${esc(x.off || '—')}</td></tr>`).join('')}</tbody></table></div>${more(L.length)}` : ''}`;
   }
   async function npci(seq) {
     if (!canNpci()) return; const want = [...v.rows, ...v.range].filter((r) => npKey(r) && (r.state === 'iss' || r.state === 'bad' || r.kind === 'vrn') && !r.npci).slice(0, 100);
@@ -215,10 +220,17 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   const HEAD = ['Number', 'Where is it now', 'Barcode', 'Tag ID', 'Class', 'Vehicle', 'With / issued by', 'ID', 'TL', 'Channel', 'Last movement', 'Date', 'Issue time', 'Parcel sent on', 'Parcel sent to', 'Toll trips', 'Toll amount', 'Latest toll', 'NPCI now', 'Note'];
   const line = (r) => [label(r), ST[r.state][0], nice(r.barcode), r.tagId, r.cls, r.vrn, r.who, r.whoId, r.tl, r.ch, r.last, r.date, U.clock12(r.time), r.disp && r.disp[0] ? r.disp[0].d : '', r.disp && r.disp[0] ? r.disp[0].who : '', r.toll ? r.toll.txns : '', r.toll ? r.toll.amount : '', r.toll ? r.toll.last : '', r.npci || '', r.note];
   function steps(r) { const o = [], put = (d, w, f, t, x) => o.push([label(r), nice(r.barcode), r.tagId, d || '', w, f, t, x || '']); if (r.inAt) put(r.inAt, 'Came into stock', 'IDFC FIRST Bank', 'Office stock'); (r.disp || []).slice().reverse().forEach((d) => put(d.d, 'Parcel sent', 'Office stock', `${d.who} ${d.id ? `(${d.id})` : ''}`.trim(), `${d.qty} tags, ${d.ch}`)); if (r.held) put(r.held.at, 'Given to the agent', 'Office stock', `${r.held.who} (${r.held.id})`, r.held.ch); if (r.vrn && r.date && (r.state === 'iss' || /Issued/.test(r.last))) put([r.date, U.clock12(r.time)].filter(Boolean).join(' '), 'Issued', r.who, r.vrn, [r.type, r.status].filter(Boolean).join(', ')); if (r.toll) { put(r.toll.first, 'First toll', r.vrn, ''); if (r.toll.last !== r.toll.first) put(r.toll.last, 'Latest toll', r.vrn, '', `${r.toll.txns} trips, ₹${r.toll.amount}`); } if (!o.length) put('', ST[r.state][0], '', '', r.note); return o; }
-  async function excel(kind) { if (!FF.xlsx) await FF.lazy.inject('xlsx'); if (kind === 'np') return FF.xlsx.download(`npci-status-${U.stamp()}.xlsx`, [{ name: 'NPCI status', header: NPH, rows: npLines().map((x) => [nice(x.q), x.st, x.vrn || '', x.tag || '', bankOf(x.bank), x.bank || '', x.cls || '', x.com || '', x.on || '', x.off || '']) }]); const L = kind === 'range' ? v.range : vis(); if (kind === 'steps') return FF.xlsx.download(`tag-movement-${U.stamp()}.xlsx`, [{ name: 'Every step', header: ['Number', 'Barcode', 'Tag ID', 'Date', 'What happened', 'From', 'To', 'Details'], rows: L.flatMap(steps) }]); const by = new Map(); L.forEach((r) => { const k = `${r.ch}|${r.who || 'Not known'}`, o = by.get(k) || [r.who || 'Not known', r.ch, r.tl, 0, 0, 0, 0, 0, 0]; o[3]++; o[4 + ['iss', 'ag', 'off', 'bad', 'nf'].indexOf(r.state)]++; by.set(k, o); });
+  async function excel(kind) { if (!FF.xlsx) await FF.lazy.inject('xlsx'); if (kind === 'np') return FF.xlsx.download(`npci-status-${U.stamp()}.xlsx`, [{ name: 'NPCI status', header: NPH, rows: npLines().map((x) => [nice(x.q), x.st, x.stage || '', x.tdx || '', x.nx || '', x.vrn || '', x.tag || '', bankOf(x.bank), x.bank || '', x.cls || '', x.com || '', x.on || '', x.off || '']) }]); const L = kind === 'range' ? v.range : vis(); if (kind === 'steps') return FF.xlsx.download(`tag-movement-${U.stamp()}.xlsx`, [{ name: 'Every step', header: ['Number', 'Barcode', 'Tag ID', 'Date', 'What happened', 'From', 'To', 'Details'], rows: L.flatMap(steps) }]); const by = new Map(); L.forEach((r) => { const k = `${r.ch}|${r.who || 'Not known'}`, o = by.get(k) || [r.who || 'Not known', r.ch, r.tl, 0, 0, 0, 0, 0, 0]; o[3]++; o[4 + ['iss', 'ag', 'off', 'bad', 'nf'].indexOf(r.state)]++; by.set(k, o); });
     return FF.xlsx.download(`tag-tracker-${U.stamp()}.xlsx`, [{ name: 'Tags', header: HEAD, rows: L.map(line) }, { name: 'By agent', header: ['Agent', 'Channel', 'TL', 'Tags', ...Object.values(ST).map((s) => s[0])], rows: [...by.values()].sort((a, b) => b[3] - a[3]) }, ...(kind === 'range' ? [{ name: 'Parcels', header: ['First', 'Last', 'Tags', 'Sent to', 'ID', 'Sent on', ...Object.values(ST).map((s) => s[0])], rows: partsOf(v.range).map((x) => [nice(x.a), nice(x.b), x.n, x.p ? x.p.who : '', x.p ? x.p.id : '', x.p ? x.p.d : '', x.iss, x.ag, x.off, x.bad, x.nf]) }] : [])]); }
   async function copy(t, what) { const ok = U.copyText ? await U.copyText(t) : false; U.toast(ok ? `${what} copied` : 'Copying did not work in this browser', ok ? 'success' : 'error'); }
 
+  /** While the person types: the numbers already complete are asked quietly, so pressing Track (or Enter) shows them at once. */
+  let preBusy = 0;
+  async function prefetch() {
+    if (preBusy || v.busy) return; let o; try { o = read(v.text); } catch { return; }
+    const want = o.items.filter((w) => !memoGet(w)).slice(0, 25); if (!want.length || o.items.length > 25) return;
+    preBusy = 1; try { const r = await api('/api/tag-track', 'POST', { items: want, toll: false }); if (r && Array.isArray(r.rows) && !(r.pending && !Array.isArray(r.pending))) memoPut(r.rows); } catch { /* the real search asks again */ } finally { preBusy = 0; }
+  }
   function wire(root) {
     root.addEventListener('click', (e) => {
       const sq = e.target.closest('[data-tt-map] i'); if (sq) { const r = v.range[+sq.dataset.i]; if (r) openStory(r.barcode || r.q); return; }
@@ -231,9 +243,9 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       else if (D.ttNear) { const n = BigInt(D.ttNear), f = (x) => x.toString().padStart(16, '0'); v.first = nice(f(n - 25n)); v.last = nice(f(n + 24n)); v.text = ''; root.querySelector('[data-tt-text0]').value = ''; root.querySelector('[data-tt-end="first"]').value = v.first; root.querySelector('[data-tt-end="last"]').value = v.last; paintSeen(); paintBetween(); run(); }
       else if ('ttText' in D && v.story) { const s = v.story; copy([`${nice(s.barcode) || s.tagId || s.vrn}${s.cls ? ` (${s.cls})` : ''}`, (s.now || {}).text, s.vrn ? `Vehicle: ${s.vrn}` : '', '', ...(s.events || []).map((x) => `${day(x.date) || 'Date not known'}: ${x.title}${x.detail ? ` (${x.detail})` : ''}`)].filter((x, i) => x || i === 3).join('\n'), 'Movement'); }
     });
-    let q; root.addEventListener('input', (e) => { const t = e.target; if (t.matches('[data-tt-text0]')) { v.text = t.value; paintClear(); clearTimeout(q); q = setTimeout(paintSeen, 200); } else if (t.dataset.ttEnd) { v[t.dataset.ttEnd] = t.value; paintClear(); paintBetween(); } else if (t.matches('[data-tt-find]')) { v.find = t.value; clearTimeout(q); q = setTimeout(() => { v.limit = 100; paintView(); }, 200); } });
+    let q, pre; root.addEventListener('input', (e) => { const t = e.target; if (t.matches('[data-tt-text0]')) { v.text = t.value; paintClear(); clearTimeout(q); q = setTimeout(paintSeen, 200); clearTimeout(pre); pre = setTimeout(prefetch, 350); } else if (t.dataset.ttEnd) { v[t.dataset.ttEnd] = t.value; paintClear(); paintBetween(); } else if (t.matches('[data-tt-find]')) { v.find = t.value; clearTimeout(q); q = setTimeout(() => { v.limit = 100; paintView(); }, 200); } });
     root.addEventListener('change', (e) => { const t = e.target; if (t.dataset.ttOpt) v[t.dataset.ttOpt] = t.checked; if ('ttFile' in t.dataset && t.files[0]) { upload(t.files[0]); t.value = ''; } });
-    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.dataset.ttEnd || (e.target.matches('[data-tt-text0]') && (e.ctrlKey || e.metaKey)))) { e.preventDefault(); run(); } });
+    root.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; const box = e.target.matches('[data-tt-text0]'); if (e.target.dataset.ttEnd || (box && (e.ctrlKey || e.metaKey || (!e.shiftKey && !/\n/.test(e.target.value.trim()))))) { e.preventDefault(); if (!v.busy) run(); } });
   }
   function render(root, p) {
     p = p || {}; try { ['ff_bcc_scan', 'ff_bcc_vm', 'ffBtsAuditV1'].forEach((k) => { if (!localStorage.getItem('ff_tt_clean')) localStorage.removeItem(k); }); localStorage.setItem('ff_tt_clean', '1'); } catch { /* private mode */ }   // what the old pages had kept in this browser

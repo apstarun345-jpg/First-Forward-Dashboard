@@ -223,8 +223,8 @@ FF.pages = FF.pages || {};
   /** the courier sheets are read right after a server start: ask again a few times until the parcels are there */
   let csTries = 0;
   function csRetry() {
-    const x = state.employeeSummary; if (!x || x.parcelsAt || !x.dispatched || csTries >= 6) return; csTries++;
-    const t = setTimeout(() => { if (!rootEl || !rootEl.isConnected || document.hidden || rootEl.querySelector('.tr-edit-box')) return; loadEmployeeSummary(true).then((o) => { if (o && o.parcelsAt && rootEl && rootEl.isConnected) { if (state.view === 'requests') renderPublicEmployeeRequests(); else if (state.view === 'form') repaintEmployeePanel(); } }); }, 30e3); if (t.unref) t.unref();
+    const x = state.employeeSummary; if (!x || x.parcelsAt || !x.dispatched || csTries >= 60) return; csTries++;
+    const t = setTimeout(() => { if (!rootEl || !rootEl.isConnected || document.hidden || rootEl.querySelector('.tr-edit-box')) return; loadEmployeeSummary(true).then((o) => { if (o && o.parcelsAt && rootEl && rootEl.isConnected) { if (state.view === 'requests') renderPublicEmployeeRequests(); else if (state.view === 'form') repaintEmployeePanel(); } }); }, 20e3); if (t.unref) t.unref();
   }
   function loadEmployeeSummary(force) {
     if (!isPublic()) return Promise.resolve(null);
@@ -1857,7 +1857,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="wa" title="Tag requests read from WhatsApp Web (read-only extension)">💬 WhatsApp reader</button>' : ''}${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {
@@ -1888,6 +1888,20 @@ body.colorful .tot b { color: var(--tone); }
         U.toast(out.running ? 'Sync is still running on the server — reopen shortly' : 'Agent snapshot synced and saved', 'info');
       } catch (e) { syncError = e.message; updateSyncLabel(); U.toast('Sync failed: ' + e.message, 'err'); }
       finally { reload.disabled = false; }
+    });
+    // 💬 v3.125.1081 — WhatsApp reader: the key for the Chrome extension, how to set it up, and what it read
+    const waBtn = root.querySelector('[data-tr-act="wa"]');
+    if (waBtn) waBtn.addEventListener('click', async () => {
+      let d = null; try { d = await FF.auth.api('/api/wa-inbox/key'); } catch (e) { U.toast('The WhatsApp reader could not be opened just now.', 'err'); return; }
+      const site = location.origin, rows = (d.last || []).map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(x.sender || '')}<br><small class="dim">${esc(x.chat || '')}</small></td><td style="text-align:left;max-width:260px">${esc(x.text || '')}</td><td>${x.state === 'request' ? `<span class="badge green">Request #${esc(String(x.no || ''))}</span><br><small>${esc(x.agent || '')} · ${esc(String(x.total || ''))} tags</small>` : `<span class="badge amber">Needs a look</span><br><small>${esc(x.why || '')}</small>`}</td></tr>`).join('');
+      FF.app.openDrawer({ kicker: '💬 WhatsApp reader', title: 'Tag requests from WhatsApp Web', sub: 'A Chrome extension reads the chats you choose and makes Pending requests here. Nothing is ever sent or typed in WhatsApp; a scan only opens the chats you chose to read them.',
+        body: `<div class="kd-sec"><label class="field" style="display:block"><span class="dim small">Site address</span><input class="input" readonly style="width:100%" value="${esc(site)}"></label>
+          <label class="field" style="display:block;margin-top:8px"><span class="dim small">Reader key (keep it private)</span><input class="input" id="tr-wa-key" readonly style="width:100%" value="${esc(d.key)}"></label>
+          <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="tr-wa-copy">📋 Copy key</button><button class="btn" id="tr-wa-new" title="The old key stops working">↻ New key</button></div>
+          <ol class="small" style="margin:12px 0 0;padding-left:18px;line-height:1.7"><li>In Chrome open <b>chrome://extensions</b>, switch on <b>Developer mode</b> (top right).</li><li>Press <b>Load unpacked</b> and choose the folder <b>whatsapp-reader</b> (in ff-dashboard-test on the Mac).</li><li>Click the extension icon: paste the site address and this key, write the chat names to read, press Save.</li><li>Open <b>web.whatsapp.com</b> and keep it open. A message like "Ramesh 7004xxxxxx VC4 50" becomes a Pending request here.</li><li>To read older messages of every group, press <b>Scan my chats now</b> in the extension (pick how far back), or switch on <b>Auto scan</b>. It opens each chosen chat in turn, so those chats show as read on WhatsApp. An ask already made into a request is not made again.</li></ol></div>
+          <div class="kd-sec"><b>Last messages it read</b>${rows ? `<div class="table-wrap" style="margin-top:8px"><table class="tbl compact"><thead><tr><th>When</th><th>From</th><th>Message</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">Nothing yet.</p>'}</div>` });
+      const c = U.$('#tr-wa-copy'); if (c) c.addEventListener('click', () => U.copyText(d.key).then((ok) => U.toast(ok ? 'Key copied' : 'Copy failed', ok ? 'ok' : 'err')));
+      const n = U.$('#tr-wa-new'); if (n) n.addEventListener('click', async () => { try { const x = await FF.auth.api('/api/wa-inbox/key', 'POST', {}); const i = U.$('#tr-wa-key'); if (i) i.value = x.key; d.key = x.key; U.toast('New key made · paste it in the extension again', 'ok'); } catch { U.toast('A new key could not be made.', 'err'); } });
     });
     const share = root.querySelector('[data-tr-act="share"]');
     if (share) share.addEventListener('click', () => {
@@ -3953,10 +3967,15 @@ body.colorful .tot b { color: var(--tone); }
   }
   const rqTrack = (x) => (x && x.a ? `<div class="rq-awb"><span class="mono">${esc(x.a)}</span>${csCopy(x.a, 'cp-btn', '📋').replace('<button', '<button title="Copy tracking number" aria-label="Copy tracking number"')}</div>` : '');
   /** courier · tracking · sent · courier status cells of a request; p = its parcel (or null) */
-  function rqCourierCells(st, courier, p, waitText) {
+  function rqCourierCells(st, courier, p, waitText, when) {
     const all = p && p.a ? [p, ...(p.x || [])] : [];
     const cr = (p && p.c) || courier;
-    const status = p ? `<div class="rq-stack">${(p.a || p.s === 'missing' ? [p, ...(p.x || [])] : [p]).map((x) => csBadge(x, p.s === 'missing' && waitText ? waitText : '')).join('')}</div>` : st === 'approved' ? '<span class="badge gray cs-badge">Not sent yet</span>' : st === 'dispatched' && csWaiting({ status: st, at: new Date().toISOString() }) ? '<span class="badge gray cs-badge">Checking…</span>' : rqDash;
+    // v3.125.1072 — while the courier sheets are still being read, say so in every courier cell instead of "—"
+    const sheetsAt = isPublic() ? Number((state.employeeSummary || {}).parcelsAt) || 0 : Number(state.parcelsAt) || 0;
+    const known = isPublic() ? !!state.employeeSummary : !!state.reqLoaded, recent = !when || Date.now() - Date.parse(when) < 30 * 864e5;
+    if (!p && st === 'dispatched' && known && !sheetsAt && recent) { const w = '<span class="rq-wait">Checking courier sheets…</span>'; return { courier: cr ? `<b>${esc(cr)}</b>` : w, track: w, sent: rqDash, status: w }; }
+    const checked = sheetsAt ? new Date(sheetsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+    const status = p ? `<div class="rq-stack">${(p.a || p.s === 'missing' ? [p, ...(p.x || [])] : [p]).map((x) => csBadge(x, p.s === 'missing' && waitText ? waitText : '')).join('')}</div>` : st === 'approved' ? '<span class="badge gray cs-badge">Not sent yet</span>' : st === 'dispatched' && recent && sheetsAt ? `<span class="rq-miss">Not in the courier sheets yet<small>checked ${esc(checked)}</small></span>` : rqDash;
     return { courier: cr ? `<b>${esc(cr)}</b>` : rqDash, track: all.length ? all.map(rqTrack).join('') : rqDash, sent: p && p.d ? esc(csDay(p.d).replace(/ \d{4}$/, '')) : rqDash, status };
   }
   const rqCell = (label, html, cls) => `<td data-l="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
@@ -3969,7 +3988,7 @@ body.colorful .tot b { color: var(--tone); }
       const cls = (s.classes || []).map((c) => ({ cls: c.cls, qty: num(c.approved) || (st === 'pending' ? num(c.requested) : 0) }));
       const changed = (s.classes || []).some((c) => num(c.requested) !== num(c.approved)) && st !== 'pending' ? '<small class="rq-sub">admin changed the quantity</small>' : '';
       const isTag = (s.classes || []).length && hasItem('FASTag', s.itemName || 'FASTag');
-      const c = rqCourierCells(st, s.courier, p, 'Sent, tracking no. coming soon');
+      const c = rqCourierCells(st, s.courier, p, 'Sent, tracking no. coming soon', s.dispatchedAt || s.updatedAt || s.at);
       const o = { name: s.agentName, id: s.agentId, mobile: s.mobile, no: s.no, total: s.total, classes: cls.filter((x) => x.qty).map((x) => `${x.cls} ${fmt(x.qty)}`).join(', ') };
       const acts = [isPublic() && st === 'pending' && (s.classes || []).length ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}">Edit</button>` : '',
         p && p.a ? csTrack(p, 'btn small primary') : '', p && p.a ? csCopy(csText(o, p), 'btn small', '📋 Copy details') : '',
@@ -5262,7 +5281,7 @@ body.colorful .tot b { color: var(--tone); }
         dr.agent.channel === 'gv' ? 'GV Partner' : 'First Forward', dr.contact.mobile, dr.contact.address, dr.contact.pincode,
         n.total.stock, n.core.stock, n.comm.stock, n.total.last, n.total.cur, round1(n.total.rate), n.total.exp, n.total.growth === null ? 'new' : round1(n.total.growth),
         ...(isAdmin() ? [n.total.suggest.net, n.total.suggest.gross] : []),
-        ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'public-link' ? 'employee link' : 'login',
+        ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'whatsapp' ? 'WhatsApp' : r.source === 'public-link' ? 'employee link' : 'login',
         ...((v) => [v.c || r.courier || '', [v, ...(v.x || [])].map((x) => x.a).filter(Boolean).join(', '), v.l || '', v.d || ''])(csOf(dr) || {})
       ];
     });
@@ -5559,7 +5578,7 @@ body.colorful .tot b { color: var(--tone); }
     const tags = isTag ? rqTagsHtml(ixTags(dr), dr.rows.map((x) => ({ cls: x.cls, qty: num(x.approved) })), chips ? `<div class="ix-ichips">${chips}</div>` : '') : (chips ? `<div class="ix-ichips">${chips}</div>` : `<b>${esc(itemLabel(r.itemName))}</b>`);
     const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
     const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
-    const p = csOf(dr), c = rqCourierCells(st, r.courier, p);
+    const p = csOf(dr), c = rqCourierCells(st, r.courier, p, '', r.dispatchedAt || r.updatedAt || r.at);
     const acts = st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
       : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
       : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)
@@ -5744,7 +5763,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="ix-av">${esc(ixInitials(dr.agent.name))}</div>
         <div class="ix-d-title"><b>${agentNameHtml(dr.agent)}</b>${agentActsHtml(dr.agent)}
           <small>#${esc(r.no || String(r.id || '').slice(-6))} · ${dr.agent.channel === 'gv' ? '🟩 GV' : '🟦 FF'}${dr.agent.kind === 'tl' ? ' TL' : ''}${dr.agent.tl ? ` · TL ${tlLink(dr.agent.tl)}` : ''} · by ${esc(e.name || r.byName || r.by || '—')} · ${esc(dateLabel(r.at))} ${esc(timeLabelShort(r.at))}</small>
-          <div class="ix-d-badges"><span class="badge ${nd.tone}">${nd.label}</span><span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span>${ixSheetBadge(r)}${r.source === 'public-link' ? '<span class="ix-b">🌐 link</span>' : ''}${dr.agent.unmatched ? '<span class="badge amber">🆕 verify</span>' : ''}${(r.dupCount || (r.dupOf || []).length) ? '<span class="badge amber" title="Another active request for this agent">🔁 dup</span>' : ''}</div>
+          <div class="ix-d-badges"><span class="badge ${nd.tone}">${nd.label}</span><span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span>${ixSheetBadge(r)}${r.source === 'whatsapp' ? '<span class="ix-b">💬 WhatsApp</span>' : r.source === 'public-link' ? '<span class="ix-b">🌐 link</span>' : ''}${dr.agent.unmatched ? '<span class="badge amber">🆕 verify</span>' : ''}${(r.dupCount || (r.dupOf || []).length) ? '<span class="badge amber" title="Another active request for this agent">🔁 dup</span>' : ''}</div>
         </div>
         <button type="button" class="ix-x" data-ix-op="close" aria-label="Close detail">✕</button>
       </div>
@@ -5895,6 +5914,8 @@ body.colorful .tot b { color: var(--tone); }
     box.dataset.key = dr ? dr.key : '';
     box.innerHTML = ixDetailHtml(dr);
     box.classList.toggle('open', !!dr);
+    // v3.125.1075 — the panel starts under the top bar, so its header (name, close) is never hidden behind it
+    try { const tb = document.querySelector('.topbar'); const top = tb ? Math.max(0, Math.round(tb.getBoundingClientRect().bottom)) : 0; box.style.top = `${top}px`; box.style.borderRadius = top ? '16px 0 0 0' : ''; } catch { /* the CSS default stays */ }
     try { if (FF.newAgentTag) FF.newAgentTag.paint(box); } catch { /* optional */ }
   }
   function ixPaintBar() {
@@ -6722,7 +6743,8 @@ body.colorful .tot b { color: var(--tone); }
         const cn = card.querySelector('[data-tr-colmap-count]'); if (cn) cn.textContent = String(count);
       };
       if (mapBox) { mapBox.addEventListener('input', refreshMap); refreshMap(); }
-            const act = (name, fn) => { const b = card.querySelector(`[data-tr-sheet-act="${name}"]`); if (b) b.addEventListener('click', fn); };
+      // v3.125.1079 — every button of that name (GV had two Save buttons and only the top one worked)
+      const act = (name, fn) => { card.querySelectorAll(`[data-tr-sheet-act="${name}"]`).forEach((b) => b.addEventListener('click', fn)); };
       const collect = () => ({
         sheetLink: (card.querySelector('[data-tr-sheet="sheetLink"]') || {}).value || '',
         tab: (card.querySelector('[data-tr-sheet="tab"]') || {}).value || (isGv() ? 'Tag Requests GV' : 'Tag Requests'),

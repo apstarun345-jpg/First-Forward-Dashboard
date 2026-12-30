@@ -1140,6 +1140,137 @@ function savedStatus() {
     row('tagneeds', 'Tag Needs Agents list', tagNeedsInfo.saved ? (tagNeedsInfo.saveAt || tagNeedsInfo.loadAt) : 0, tagNeedsInfo.loaded ? tagNeedsInfo.loadAt : 0, tagNeedsInfo.saveErr || '', {})
   ];
 }
+// 🖥️ v3.125.1072 — DATA STATUS (Mac copy only): every sheet the Mac site and the robot use, when it last changed, when this Mac last
+//    read it, whether it is ready, and the next automatic check. The page /#/dataStatus and the small light in the menu read this.
+const MAC_BOOT_AT = Date.now();
+/** Plain words for a reading error: the page never shows a technical message. */
+function dsWhy(err) {
+  const t = String(err || '');
+  if (!t) return '';
+  if (/429|rate.?limit|quota|too many/i.test(t)) return 'Google is busy · trying again by itself';
+  if (/fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|timed? ?out|socket|network|abort/i.test(t)) return 'Google did not answer · trying again by itself';
+  if (/not set|secret|api.?key|token/i.test(t)) return 'Not set up on this Mac';
+  if (/column|heading/i.test(t)) return t.replace(/\s*\(Settings[^)]*\)/, '').slice(0, 110);
+  if (/private|permission|403|404|not found|gone/i.test(t)) return 'The sheet cannot be opened (moved or not shared)';
+  return 'Could not be read · trying again by itself';
+}
+function dataStatusRows() {
+  const now = Date.now(), iso = (ms) => (ms ? new Date(ms).toISOString() : ''), num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const dayIso = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? `${d}T12:00:00+05:30` : '');
+  const tabOf = (label) => { try { const t = dailyTabs().find((x) => x.label === label); return t ? (dailyVer.get(t.key) || {}) : {}; } catch { return {}; } };
+  const live = (name) => LIVE_TABS.find((t) => t.name === name);
+  const out = [], add = (r) => out.push({ robot: true, used: [], rows: null, changedAt: '', readAt: '', note: '', kept: false, keptAt: '', next: '', ...r });
+  const booting = now - MAC_BOOT_AT < 90e3;
+  for (const [id, label, src, used] of [['eir', 'EIR', 'Issued tags · Google Sheet', ['Home', 'Tag Issued', 'Tag Tracker', 'Reports']], ['stockdataa', 'StockDataa', 'FF stock · Google Sheet', ['Stock', 'Tag Tracker', 'Dispatch Planner']], ['gvmaster', 'GV Master', 'GV issued · Google Sheet', ['Home', 'GV pages', 'Tag Tracker']]]) {
+    const m = live(label), st = m ? m.status() : null, v = tabOf(label);
+    const state = !st ? 'bad' : st.error && !st.ready ? 'bad' : !st.ready ? 'load' : 'ok';
+    add({ id, group: 'main', name: label, src, used, rows: st ? st.rows : num(v.rows), changedAt: iso(v.changedAt) || (st && st.readAt) || '', readAt: (st && st.readAt) || iso(v.checkedAt), state,
+      note: !st ? 'The Mac copy is not running' : st.error && !st.ready ? dsWhy(st.error) : !st.ready ? (st.working ? 'Reading from Google' : 'Waiting to start') : `${st.upToDate ? 'Up to date' : 'Checking for new rows'} · answered on the Mac`,
+      kept: !!(st && st.ready), keptAt: (st && st.readAt) || '', next: 'every 5 min' });
+  }
+  { const g = gvTagApi.status(), at = g.ageSec != null ? now - g.ageSec * 1000 : 0;
+    add({ id: 'tagassign', group: 'main', name: 'Tag Assignment', src: 'GV stock · Google Sheet', used: ['Stock', 'GV pages', 'Tag Tracker'], rows: g.rows || null, changedAt: iso(at), readAt: iso(at), state: g.active ? 'ok' : g.error ? 'bad' : g.enabled ? 'load' : 'bad',
+      note: g.active ? `Answered on the Mac · every ${g.everyMin} min` : g.error ? dsWhy(g.error) : g.enabled ? 'Reading from Google' : 'Not switched on', kept: !!g.active, keptAt: iso(at), next: at ? iso(at + g.everyMin * 60e3) : '' }); }
+  for (const src of ledgerSources()) {
+    const err = ledgerState.errors[src.id] || ledgerState.errors.all, n = ledgerState.counts ? ledgerState.counts[src.id] : null, ready = !!ledgerState.index;
+    add({ id: `ledger:${src.id}`, group: 'dispatch', name: src.label || src.id, src: `${src.ch === 'gv' ? 'GV' : 'FF'} dispatch · first and last barcode`, used: ['Dispatch Planner', 'Tag Tracker', 'Stock'], rows: n == null ? null : (typeof n === 'object' ? num(n.rows ?? n.n) : num(n)),
+      changedAt: iso(ledgerState.at), readAt: iso(ledgerState.at), state: err && !ledgerState.perm[src.id] ? (ready ? 'bad' : 'bad') : ready ? 'ok' : 'load',
+      note: err ? (ledgerState.perm[src.id] ? 'The sheet cannot be opened (moved or not shared)' : dsWhy(err)) : ready ? '' : ledgerState.promise ? 'Reading from Google' : 'Waiting to start', kept: ready, keptAt: iso(ledgerState.at), next: ledgerState.at ? iso(ledgerState.at + LEDGER_TTL) : '' });
+  }
+  for (const [key, S] of Object.entries(COURIER_SHEETS)) {
+    const g = guardParcels[key] || {}, c = g.state || {};
+    add({ id: `courier:${key}`, group: 'courier', name: key === 'dtdc' ? 'DTDC Packets' : 'Trackon Packets', src: `Courier · ${S.name}${g.tab ? ` · tab ${g.tab}` : ''}`, used: ['Tag Request', 'My requests'], rows: g.rows ? g.rows.length : null,
+      changedAt: dayIso(c.last), readAt: iso(g.at), state: g.at ? 'ok' : g.err && !parcelsBusy ? 'bad' : 'load', note: g.at ? (c.total != null ? `${c.total} sent this month · ${c.delivered || 0} delivered` : '') : parcelsBusy ? 'Reading from Google' : g.err ? dsWhy(g.err) : 'Starts a few seconds after the Mac opens',
+      kept: !!g.at, keptAt: iso(g.at), next: g.at ? iso(g.at + 10 * 60e3) : '' });
+  }
+  { const t = db.settings.tollImport || null, old = t ? now - t.at > 36 * 3600e3 : true;
+    add({ id: 'toll', group: 'other', name: 'Toll Tags', src: 'Toll trips · sent by the toll import script', used: ['Tag Tracker', 'Toll'], rows: t ? num(t.totalTags) : null, changedAt: t ? iso(t.at) : '', readAt: t ? iso(t.receivedAt) : '',
+      state: !t ? 'wait' : old ? 'wait' : 'ok', note: !t ? 'No toll import has come in yet' : old ? `Last import ${Math.round((now - t.at) / 3600e3)} h ago · comes from the toll script` : `${t.newTags || 0} new tags · ${t.txns || 0} trips`, kept: !!t, keptAt: t ? iso(t.receivedAt) : '', next: 'when the script sends' }); }
+  { const c = chassisSvc.status(), l = c.last || {};
+    add({ id: 'chassis', group: 'other', name: 'Chassis Tag Closure', src: 'Closure mails → Google Sheet', used: ['Chassis Closure'], robot: false, rows: num(l.days), changedAt: iso(l.at), readAt: iso(l.at), state: c.running ? 'load' : l.error ? 'bad' : l.at ? 'ok' : 'wait',
+      note: c.running ? 'Reading now' : l.error ? dsWhy(l.error) : l.at ? `${l.days || 0} days in the sheet` : 'Not read yet', kept: !!c.loaded, keptAt: iso(l.at), next: '' }); }
+  { const a = stockAgeStatus(), at = a.ready ? now - a.ageSec * 1000 : 0;
+    add({ id: 'stockage', group: 'built', name: 'Stock ageing', src: 'from StockDataa + Tag Assignment', used: ['Stock', 'Inventory', 'Tag Tracker'], changedAt: iso(at), readAt: iso(at), state: a.ready ? (a.lastError ? 'ok' : 'ok') : a.building ? 'load' : a.lastError ? 'bad' : 'load',
+      note: a.ready ? (a.building ? 'Being built again' : '') : a.building ? 'Being built' : (a.lastError ? dsWhy(a.lastError) : 'Waiting for the sheets'), kept: !!stockSnapInfo.savedAt, keptAt: iso(stockSnapInfo.savedAt), next: 'with the sheets' }); }
+  { const at = parcelsAt();
+    add({ id: 'parcels', group: 'built', name: 'Courier status of requests', src: 'tag requests matched with both courier sheets', used: ['Tag Request', 'My requests'], rows: at ? parcelsMemo.map.size : null, changedAt: iso(at), readAt: iso(at), state: at ? 'ok' : 'load',
+      note: at ? `${parcelsMemo.map.size} requests with a parcel` : 'Waiting for the courier sheets', kept: !!at, keptAt: iso(at), next: at ? iso(at + 10 * 60e3) : '' }); }
+  const saved = Object.fromEntries(savedStatus().map((x) => [x.key, x]));
+  for (const [id, key, name, srcT, used, robot] of [['eirdays', 'eir', 'EIR issuance days', 'from EIR · full report and lists', ['Reports', 'Tag Issued'], true], ['gviz', 'gviz', 'KYC ratio and GV totals', 'from EIR and GV Master', ['GV pages', 'Home'], true], ['issuetime', 'issuetime', 'Issue time pattern', 'from EIR · last 30 days', ['Home'], true], ['workpattern', 'workpattern', 'Working pattern of agents', 'from EIR · last 90 days', ['Agents'], true], ['tagneeds', 'tagneeds', 'Tag Needs Agents list', 'from stock and issuance', ['Home', 'Dispatch Planner'], true]]) {
+    const x = saved[key] || {}, at = x.savedAt || x.restoredAt || '';
+    add({ id, group: 'built', name, src: srcT, used, robot, changedAt: at, readAt: at, state: x.saving || x.progress ? 'load' : x.ok ? 'ok' : x.err ? 'bad' : 'wait', note: x.saving || x.progress ? `Saving${x.progress ? ` ${x.progress}` : ''}` : x.ok ? (x.detail || '') : x.err ? dsWhy(x.err) : 'Built at night', kept: !!x.ok, keptAt: at, next: key === 'gviz' ? 'every 10 min' : 'nightly' });
+  }
+  if (booting) for (const r of out) if (r.state === 'wait') r.state = 'load';
+  return out;
+}
+function dataStatusRefresh(id) {
+  const m = /^(eir|stockdataa|gvmaster)$/.test(id) ? LIVE_TABS.find((t) => t.name === { eir: 'EIR', stockdataa: 'StockDataa', gvmaster: 'GV Master' }[id]) : null;
+  if (m) { m.check().catch(() => {}); return true; }
+  if (id === 'tagassign') { Promise.resolve(gvTagApi.refresh('manual')).catch(() => {}); return true; }
+  if (id.startsWith('ledger:')) { ledgerState.errors = {}; ledgerIndex(true).catch(() => {}); return true; }
+  if (id.startsWith('courier:') || id === 'parcels') { const k = id.split(':')[1]; parcelsTry = 0; (k ? guardCourier(k) : Promise.all(Object.keys(COURIER_SHEETS).map((x) => guardCourier(x)))).catch((e) => console.warn('courier refresh:', String((e && e.message) || e).slice(0, 120))); return true; }
+  if (id === 'chassis') { chassisSvc.run(chassisCfg()).catch(() => {}); return true; }
+  if (id === 'stockage') { stockAgeIndex(true).catch(() => {}); return true; }
+  const key = { eirdays: 'eir', gviz: 'gviz', issuetime: 'issuetime', workpattern: 'workpattern', tagneeds: 'tagneeds' }[id];
+  if (key) { forceSave(key).catch(() => {}); return true; }
+  return false;
+}
+/** The Mac opens in the morning: everything starts in the background at once, the pages meanwhile answer from the copies kept on the Mac. */
+function macWarmUp() {
+  if (!SITE_COPY) return;
+  setTimeout(() => {
+    ledgerIndex(false).catch(() => {});
+    stockAgeIndex(false).catch(() => {});
+    parcelsTry = 0; parcelsBusy = parcelsBusy || (async () => { for (const k of Object.keys(COURIER_SHEETS)) { try { await guardCourier(k); } catch (e) { console.warn(`warm-up ${k}:`, String((e && e.message) || e).slice(0, 120)); } } })().finally(() => { parcelsBusy = null; });
+  }, 8e3).unref?.();
+  // the courier sheets are kept fresh by themselves, not only when a list is opened
+  setInterval(() => { try { parcelsFresh(); } catch { /* next round */ } }, 5 * 60e3).unref?.();
+  // the dispatch sheets too: each fresh read also refreshes the Last dispatch summary (v3.125.1078)
+  setInterval(() => { ledgerIndex(false).catch(() => {}); }, 10 * 60e3).unref?.();
+}
+// 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension, read-only): messages of the chosen chats come here; a message that asks for tags
+//    (agent + classes + qty) becomes a Pending tag request labelled "WhatsApp" for the admin to approve. Nothing is ever sent to WhatsApp.
+const WA_CLS = new Set(['4', '5', '6', '7', '12', '15', '16', '20']);
+function waCfg() { const s = db.settings; if (!s.waInbox || typeof s.waInbox !== 'object') s.waInbox = {}; const w = s.waInbox; if (!Array.isArray(w.seen)) w.seen = []; if (!Array.isArray(w.log)) w.log = []; return w; }
+/** text → { rows:[{cls, approved}], mobile, agentId, name } — Hinglish / short forms: "VC4 50", "vc 4-50", "50 vc4", "class 4 : 50", "4 wala 20" */
+function waParse(text) {
+  const t = String(text || '').replace(/[\u200e\u200f]/g, '').replace(/\r/g, '');
+  const rows = new Map(), add = (c, n) => { c = String(Number(c)); n = Math.round(Number(n)); if (!WA_CLS.has(c) || !(n > 0 && n <= 5000)) return false; rows.set(`VC${c}`, (rows.get(`VC${c}`) || 0) + n); return true; };
+  const P1 = /\b(?:VC|CLASS|CL|V\.C\.?)[ \t]*[-:.]?[ \t]*(\d{1,2})[ \t]*(?:[-:=x×*@]|KE|KA|KI|QTY|PCS|NOS?)?[ \t]*(\d{1,4})\b/g;
+  const P2 = /\b(\d{1,4})[ \t]*(?:PCS|NOS?|TAGS?)?[ \t]*(?:OF[ \t]*)?(?:VC|CLASS)[ \t]*-?[ \t]*(\d{1,2})\b/g;
+  const P3 = /\b(\d{1,2})[ \t]*(?:WALA|WALE|WALI)[ \t]*(\d{1,4})\b/g;
+  const lines = t.split('\n'), rest = [];
+  for (const line of lines) {
+    let u = line.toUpperCase().replace(/[–—]/g, '-'), hit = false;
+    for (const [re, a1, a2] of [[P1, 1, 2], [P2, 2, 1], [P3, 1, 2]]) { if (hit) break; for (const m of u.matchAll(re)) { if (add(m[a1], m[a2])) { hit = true; u = u.replace(m[0], ' '); } } }
+    rest.push(u);
+  }
+  const flat = t.replace(/(\d)[ \t-](?=\d)/g, '$1');
+  const mob = (/(?:\+?91)?\b([6-9]\d{9})\b/.exec(flat) || [])[1] || '';
+  const idm = /\b(APN\d{3,6}|\d{17,19})\b/i.exec(t) || /(?:\bID|AGENT ID|आईडी)\s*[:\-]?\s*(\d{5,9})\b/i.exec(t) || /\b(\d{7,8})\b/.exec(flat.replace(mob, ''));
+  const agentId = idm ? String(idm[1]).toUpperCase() : '';
+  const STOP = /\b(VC\d*|CLASS|TAGS?|PCS|NOS?|QTY|BHEJ\w*|CHAHIYE|PLZ|PLEASE|SIR|JI|KO|KA|KE|KI|WALA|WALE|WALI|AGENT|NAME|NAAM|ID|MOBILE|MOB|NO|ADDRESS|PIN\w*|AND|AUR|URGENT|ARJENT|HAI|DO|DE|DIJIYE|KARO|KAR|FOR|TO)\b/g;
+  let name = '';
+  const nl = /(?:NAME|NAAM|नाम|AGENT)\s*[:\-]\s*([A-Za-z\u0900-\u097F .]{3,40})/i.exec(t);
+  if (nl) name = nl[1];
+  else for (const u of rest) { const c = u.replace(/[^A-Z\u0900-\u097F ]/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim(); if (c.replace(/\s/g, '').length >= 3) { name = c; break; } }
+  name = name.replace(/[^A-Za-z\u0900-\u097F .]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return { rows: [...rows].map(([cls, approved]) => ({ cls, approved })), mobile: mob, agentId, name };
+}
+/** the agent of a parsed message: by ID, then mobile (address book), then a name that belongs to one agent */
+async function waAgentOf(p) {
+  const out = { name: p.name, agentId: p.agentId, mobile: p.mobile, address: '', pincode: '', channel: 'FF' };
+  let dir = null; try { dir = await Promise.race([peopleDir(), new Promise((r) => setTimeout(() => r(null), 4000))]); } catch { dir = null; }
+  const book = Object.values((workspaceStore().addressBook) || {});
+  const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+  const hit = book.find((b) => b && ((p.mobile && digits(b.mobile) === p.mobile) || (p.agentId && aggNm(b.agentId || b.id) === aggNm(p.agentId))));
+  if (hit) { out.name = out.name || hit.name || ''; out.agentId = out.agentId || hit.agentId || hit.id || ''; out.mobile = out.mobile || digits(hit.mobile); out.address = String(hit.address || '').slice(0, 300); out.pincode = /^\d{6}$/.test(String(hit.pincode || '')) ? String(hit.pincode) : ''; if (/gv/i.test(String(hit.channel || hit.ch || ''))) out.channel = 'GV'; }
+  if (dir) {
+    if (out.agentId) for (const ch of ['ff', 'gv']) { const n = dir[ch].nameOf.get(aggNm(out.agentId)); if (n) { if (!out.name) out.name = n; if (ch === 'gv') out.channel = 'GV'; break; } }
+    if (!out.agentId && out.name) for (const ch of ['ff', 'gv']) { const s0 = dir[ch].byName.get(aggNm(out.name)); if (s0 && s0.size <= 2) { out.agentId = [...s0][0]; if (ch === 'gv') out.channel = 'GV'; break; } }
+  }
+  return out;
+}
 const forceSaving = new Map();
 const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', workpattern: 'CACHE_WORKPATTERN', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
 function forceSave(key) {
@@ -6247,6 +6378,11 @@ async function trackBarcodeOf(tags) {
   }
   return out;
 }
+/** v3.125.1070 — a few Google questions at once instead of one after another. */
+async function trackPool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await fn(list[i++]); })); }
+/** v3.125.1070 — Tag Tracker answers kept 3 minutes per number (a new stock copy forgets them), so a second look is instant. */
+const trackMemo = { ix: null, m: new Map() };
+function trackMemoKey(raw) { const q = storyQuery(raw); return q ? `${q.kind}|${q.value}` : ''; }
 /** v3.125.1015 — Tag Tracker: the sources of tag-track.js. The stock is in memory; only what is sold is asked from Google, many in one query. */
 function trackDeps(o = {}) {
   const ix = stockAgeState.index, tagMap = ix.mapGv.tags, dgt = (v) => String(v || '').replace(/\D/g, '');
@@ -6268,8 +6404,8 @@ function trackDeps(o = {}) {
       for (let i = 0; i < use.length; i++) { if (i % 200 === 199) await yieldLoop(); const n = BigInt(use[i]), r = mappingStock._resolve(ix, { type: 'range', first: f(n - 40n), last: f(n + 40n) }), g = scanTagInfer(((r && r.rows) || []).map((x) => ({ n: BigInt(dgt(x.barcode) || '0'), tagId: String(x.tagId || '').toUpperCase() }))); const t = g && g(n); if (t) out.set(use[i], t); }
       return out;
     },
-    eirByTags: async (tags) => { const map = new Map(), pending = []; for (let i = 0; i < tags.length; i += 90) { const part = tags.slice(i, i + 90); try { (await scanEirByTags(part)).forEach((v, k) => map.set(k, v)); } catch { pending.push(...part); } } return { map, pending }; },
-    eirByVrns: async (vrns) => { const rows = [], pending = []; for (let i = 0; i < vrns.length; i += 60) { const part = vrns.slice(i, i + 60); try { rows.push(...await storyEirRows((L) => part.map((v) => `${L.vrn} = '${storyKey(v)}'`).join(' or '), 600)); } catch { pending.push(...part); } } return { rows, pending }; },
+    eirByTags: async (tags) => { const map = new Map(), pending = [], parts = []; for (let i = 0; i < tags.length; i += 90) parts.push(tags.slice(i, i + 90)); await trackPool(parts, 3, async (part) => { try { (await scanEirByTags(part)).forEach((v, k) => map.set(k, v)); } catch { pending.push(...part); } }); return { map, pending }; },
+    eirByVrns: async (vrns) => { const rows = [], pending = [], parts = []; for (let i = 0; i < vrns.length; i += 60) parts.push(vrns.slice(i, i + 60)); await trackPool(parts, 3, async (part) => { try { rows.push(...await storyEirRows((L) => part.map((v) => `${L.vrn} = '${storyKey(v)}'`).join(' or '), 600)); } catch { pending.push(...part); } }); return { rows, pending }; },
     gvByTags: (db.settings || {}).gvSheetId ? (t) => trackGv('tag', t) : undefined, gvByVrns: (db.settings || {}).gvSheetId ? (v) => trackGv('vrn', v) : undefined,
     dispatch: (b) => (ledgerState.index ? dispatchFor(ledgerState.index, b) : null),
     toll: o.toll && tollTagsSheetId() ? async (tags) => {
@@ -6393,6 +6529,31 @@ function ledgerEntry(row, letters, src, rowNo) {
 }
 /** Sheet ke khaali aakhri columns gviz me hote hi nahi (NO_COLUMN: K) → us column se pehle tak hi select karo, aur yaad rakho. */
 const ledgerColsCache = new Map();
+/** v3.125.1080 — a dispatch sheet that is not shared by link (Google answers 401/403) is read through the Apps Script instead, which runs
+ *  with the owner's own access. Same rows, same parser; kept 8 minutes so the summary, the index and the lists share one read. */
+const ledgerScriptRows = new Map();
+const ledgerNeedsScript = (err) => /\b40[13]\b|not public|Anyone with the link|permission|access denied/i.test(String((err && err.message) || err));
+async function ledgerViaScript(src) {
+  const key = `${src.sheetId}|${src.gid}|${src.tab}`, h = ledgerScriptRows.get(key);
+  if (h && Date.now() - h.at < 8 * 60e3) return h.entries;
+  if (h && h.busy) return h.busy;
+  const busy = (async () => {
+    const tab = String(src.tab || '').trim(); if (!tab) throw new Error('The tab name of this dispatch sheet is needed (Settings → Dispatch ledger).');
+    const r = await guardStore().call('readtab', { spreadsheetId: src.sheetId, tab, maxRows: 80000, maxCols: src.layout === 'gv' ? 11 : 12 }, { timeoutMs: 240e3, attempts: 2 });
+    if (r && r.ok === false) throw new Error(r.error || 'The Apps Script could not read the sheet');
+    const vals = (r && r.values) || [], out = [];
+    for (let i = 1; i < vals.length; i++) {   // row 1 = headings
+      const e = ledgerRow(vals[i], src.layout, src.ch, i + 1, (x) => serverDate(x) || String(x || ''));
+      if (e) { e.src = src.label; out.push(e); }
+      if (i % 4000 === 3999) await yieldLoop();
+    }
+    ledgerScriptRows.set(key, { at: Date.now(), entries: out });
+    console.log(`📒 dispatch sheet ${src.label}: ${out.length} rows read through the Apps Script (not shared by link)`);
+    return out;
+  })();
+  ledgerScriptRows.set(key, { ...(h || {}), busy });
+  try { return await busy; } catch (err) { const cur = ledgerScriptRows.get(key); if (cur && cur.busy === busy) { if (cur.entries) ledgerScriptRows.set(key, { at: cur.at, entries: cur.entries }); else ledgerScriptRows.delete(key); } throw err; }
+}
 async function withLedgerLetters(src, fn) {
   const key = `${src.sheetId}|${src.gid}|${src.tab}|${src.layout}`;
   let letters = LAYOUT_LETTERS(src.layout);
@@ -6476,6 +6637,39 @@ async function ledgerDirect(barcodes) {
   await Promise.all(jobs);
   return { index: { ff: buildLedgerIndex(entries.ff), gv: buildLedgerIndex(entries.gv) }, errors, sources: srcs.map((s) => ({ id: s.id, label: s.label, ok: !!sourcesOk[s.id] && !errors[s.id] })), usable };
 }
+// 👥 v3.125.1073 — who is who, for the dispatch box: name → agent IDs and TL → agents, from the stock lists (StockDataa / Tag Assignment)
+//    and the Agent master (Sheet4). Built once per stock copy; a name search then also finds the dispatches written under the ID.
+const peopleDirState = { ix: null, reg: null, dir: null, promise: null };
+async function peopleDir() {
+  const ix = stockAgeState.index, reg = regFullState.rows || null;
+  if (peopleDirState.dir && peopleDirState.ix === ix && peopleDirState.reg === reg) return peopleDirState.dir;
+  if (peopleDirState.promise) return peopleDirState.promise;
+  if (!regFullState.rows && !regFullState.promise) loadRegistryFull(false).catch(() => {});   // Sheet4 joins the next build
+  peopleDirState.promise = (async () => {
+    const mk = () => ({ byName: new Map(), nameOf: new Map(), byTl: new Map(), byTlId: new Map() });
+    const dir = { ff: mk(), gv: mk() };
+    const put = (d, id, name, tl, tlId) => {
+      const i = aggNm(id), n = aggNm(name); if (!i && !n) return;
+      if (n && i) { let s0 = d.byName.get(n); if (!s0) d.byName.set(n, s0 = new Set()); if (s0.size < 6) s0.add(i); }
+      if (i && name && !d.nameOf.has(i)) d.nameOf.set(i, String(name).trim());
+      const add = (m, k) => { if (!k) return; let t = m.get(k); if (!t) m.set(k, t = new Map()); const key = i || `N|${n}`; if (!t.has(key) && t.size < 400) t.set(key, { id: String(id || '').trim(), name: String(name || '').trim() }); };
+      const tn = aggNm(tl); if (tn && tn !== n && !/^(APS|NA|NONE)$/.test(tn)) add(d.byTl, tn);
+      const ti = aggNm(tlId); if (ti && ti !== i) add(d.byTlId, ti);
+    };
+    if (ix) for (const ch of ['ff', 'gv']) {
+      const side = ix[ch]; if (!side) continue;
+      const add = (r) => { if (!r || (ch === 'gv' && !r[11])) return; if (r[4] || r[5]) put(dir[ch], r[5], r[4], r[6], ''); };
+      if (typeof side.each === 'function') { const total = side.count ?? side.each(() => {}, 0, 0); for (let i = 0; i < total; i += 5000) { side.each(add, i, i + 5000); await yieldLoop(); } }
+      else for (const r of side.raw || []) add(r);
+    }
+    for (const r of reg || []) { for (const id of [r.newId, r.id]) if (id) put(dir.ff, id, r.name, r.tlName, r.tlId); }
+    // GV Tag Assignment keeps the TL by ID too (tlMap of the GV stock index)
+    try { const tm = ix && ix.mapGv && ix.mapGv.tags; if (tm && typeof tm.forEach === 'function') { let k = 0; for (const [, g] of tm) { if (g && (g[0] || g[1])) put(dir.gv, g[1], g[0], g[2], ''); if (++k % 5000 === 0) await yieldLoop(); } } } catch { /* optional */ }
+    peopleDirState.ix = ix; peopleDirState.reg = reg; peopleDirState.dir = dir;
+    return dir;
+  })().finally(() => { peopleDirState.promise = null; });
+  return peopleDirState.promise;
+}
 // 🚚 Last-dispatch aggregate: sheets ko ek baar stream karke sirf AGENT × DATE ka total / class-wise count rakhte hain
 // (poori row list nahi). Isse Master Search ke dispatch chip par memory ka spike nahi hota (free plan RSS limit).
 const ledgerAggState = { at: 0, promise: null, data: null, key: '' };
@@ -6498,7 +6692,7 @@ function ledgerAggAddRow(byCh, e) {
   const q = Number(e.qty) || (e.hi - e.lo + 1 <= LEDGER_MAX_QTY ? e.hi - e.lo + 1 : 0) || 0;
   const c = e.cls || '—';
   day.total += q; day.cls[c] = (day.cls[c] || 0) + q;
-  if (day.ranges.length < 6) day.ranges.push({ cls: e.cls, qty: q, first: e.first, last: e.last });
+  if (day.ranges.length < 6) day.ranges.push({ cls: e.cls, qty: q, first: e.first, last: e.last, res: String(e.result || (e.ch === 'gv' ? e.status : '') || '').trim().slice(0, 24) });
   if (!day.status && e.status) day.status = e.status;
 }
 async function loadLedgerAgg() {
@@ -6521,6 +6715,7 @@ async function loadLedgerAgg() {
       counts[src.id] = n;
       return tmp;
     } catch (err) {
+      if (ledgerNeedsScript(err)) { try { const rows = await ledgerViaScript(src); tmp.ff.clear(); tmp.gv.clear(); for (const e of rows) ledgerAggAddRow({ ff: tmp.ff, gv: tmp.gv }, { ...e, ch: src.ch }); counts[src.id] = rows.length; return tmp; } catch (e2) { err = e2; } }
       errors[src.id] = ledgerErrText(src, err);
       return null;
     }
@@ -6713,7 +6908,7 @@ async function ledgerAggSnapLoad() {
     const rows = (out && out.rows) || [];
     const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
     if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_KEEP) return false;
-    const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
+    const key = `q3${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q3: + the sheet's RESULT per range (v3.125.1078)
     if (head.key !== key) return false;
     const body = rows.slice(1, 1 + head.n).map((r) => r[0] || '').join('');
     const j = JSON.parse(zlib.gunzipSync(Buffer.from(body, 'base64')).toString('utf8'));
@@ -6732,7 +6927,7 @@ async function ledgerAggSnapLoad() {
   } catch (err) { console.warn('dispatch snapshot load:', String(err && err.message || err).slice(0, 200)); return false; }
 }
 function ledgerAggregate(fresh) {
-  const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
+  const key = `q3${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q3: + the sheet's RESULT per range (v3.125.1078)
   const have = ledgerAggState.data && ledgerAggState.key === key ? ledgerAggState.data : null;
   const due = have && Date.now() - ledgerAggState.at >= LEDGER_AGG_TTL;
   if (have && !fresh && !due) return Promise.resolve(have);
@@ -6768,6 +6963,7 @@ async function loadLedger() {
       ledgerState.good[src.id] = { ch: src.ch, rows: mine, at: Date.now() };
       return { src, rows: mine };
     } catch (err) {
+      if (ledgerNeedsScript(err)) { try { const rows = await ledgerViaScript(src); counts[src.id] = rows.length; ledgerState.perm[src.id] = false; ledgerState.good[src.id] = { ch: src.ch, rows, at: Date.now() }; return { src, rows }; } catch (e2) { err = e2; } }
       errors[src.id] = ledgerErrText(src, err);
       ledgerState.perm[src.id] = /\b40[134]\b/.test(String((err && err.message) || err));
       // Fail hua source → pichla successful data hi use karo (khaali index nahi)
@@ -6777,10 +6973,22 @@ async function loadLedger() {
     }
   }));
   for (const r of results) for (const e of r.rows) entries[r.src.ch].push(e);
+  // v3.125.1078 — the "Last dispatch" summary is rebuilt from this same fresh read (it used to wait for the nightly run, so a parcel
+  // written in the sheet today showed only the next day). Only when every sheet was read now, never from an older copy.
+  if (!Object.keys(errors).length) {
+    try {
+      const byCh = { ff: new Map(), gv: new Map() };
+      for (const r of results) { const tmp = { ff: new Map(), gv: new Map() }; for (const e of r.rows) ledgerAggAddRow(tmp, { ...e, ch: r.src.ch }); for (const ch of ['ff', 'gv']) for (const [k, rec] of tmp[ch]) if (!byCh[ch].has(k)) byCh[ch].set(k, rec); await yieldLoop(); }
+      for (const ch of ['ff', 'gv']) for (const rec of byCh[ch].values()) for (const day of rec.dates.values()) delete day.rk;
+      ledgerAggState.data = { byCh, errors: {}, counts: { ...counts } }; ledgerAggState.at = Date.now();
+      ledgerAggState.key = `q3${JSON.stringify(srcs.map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;
+      try { ledgerAggSave(ledgerAggState.data, ledgerAggState.key); } catch { /* the next nightly save */ }
+    } catch (err) { console.warn('dispatch summary from the fresh read:', String((err && err.message) || err).slice(0, 120)); }
+  }
   return { index: { ff: buildLedgerIndex(entries.ff), gv: buildLedgerIndex(entries.gv) }, errors, counts, key: JSON.stringify(srcs.map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout])) };
 }
 function ledgerIndex(fresh) {
-  const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
+  const key = `q3${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q3: + the sheet's RESULT per range (v3.125.1078)
   const have = ledgerState.index && ledgerState.key === key ? ledgerState.index : null;
   const retryErr = Object.keys(ledgerState.errors).some((k) => !ledgerState.perm[k]);
   const due = have && (Date.now() - ledgerState.at >= LEDGER_TTL || (retryErr && Date.now() >= ledgerState.retryAt));
@@ -8908,7 +9116,8 @@ async function guardTab(id, ym) {
   const names = tabNames(ym); let tab = ''; for (let i = 0; i < names.length && !tab; i += 6) { const r = await guardStore().call('sheetmeta', { spreadsheetId: id, tabs: names.slice(i, i + 6).map((t) => ({ tab: t, keyCol: 'A' })) }, { timeoutMs: 60e3, attempts: 3 }); const hit = ((r && r.tabs) || []).find((t) => !t.error); if (hit) tab = hit.tab; }
   guardTabs.set(k, { tab, at: Date.now() }); return tab;
 }
-async function guardCourier(key) {
+async function guardCourier(key) { try { const r = await guardCourierRead(key); if (guardParcels[key]) guardParcels[key].err = ''; return r; } catch (e) { (guardParcels[key] ||= {}).err = String((e && e.message) || e); throw e; } }
+async function guardCourierRead(key) {
   const S = COURIER_SHEETS[key], today = guardDay(Date.now()), ym = today.slice(0, 7), pm = prevYm(ym), day = Number(today.slice(8)), keep = guardParcels[key] ||= {};
   const read = async (m) => { const tab = await guardTab(S.id, m); if (!tab) return null; const r = await guardStore().call('readtab', { spreadsheetId: S.id, tab, maxRows: 4000, maxCols: 16 }, { timeoutMs: 90e3, attempts: 3 }), x = parseCourier((r && r.values) || [], { sheet: key, ym: m }); if (!x.ok) throw new Error(`${S.name}, ${tab}: the headings AWB and STATUS were not found`); return { ...x, tab }; };
   const cur = await read(ym); if (!keep.old || keep.oldYm !== pm || Date.now() - keep.oldAt > 3 * 3600e3) { keep.old = (await read(pm)) || { rows: [] }; keep.oldYm = pm; keep.oldAt = Date.now(); }
@@ -8923,7 +9132,7 @@ async function guardCourier(key) {
 let parcelsBusy = null, parcelsTry = 0, parcelsMemo = { key: '', map: new Map() };
 const parcelsAt = () => Math.min((guardParcels.trackon || {}).at || 0, (guardParcels.dtdc || {}).at || 0);
 function parcelsFresh() {
-  if (parcelsBusy || Date.now() - parcelsAt() < 10 * 60e3 || Date.now() - parcelsTry < 60e3 || process.uptime() * 1000 < (Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 30e3 : 120e3)) || !(complaintsSvc.getStore && complaintsSvc.getStore())) return;
+  if (parcelsBusy || Date.now() - parcelsAt() < 10 * 60e3 || Date.now() - parcelsTry < 60e3 || process.uptime() * 1000 < (Number(process.env.GUARD_FIRST_MS) || (SITE_COPY ? 8e3 : 120e3)) || !(complaintsSvc.getStore && complaintsSvc.getStore())) return;
   parcelsTry = Date.now(); parcelsBusy = (async () => { for (const k of Object.keys(COURIER_SHEETS)) await guardCourier(k); })().catch((e) => console.warn('request couriers:', String((e && e.message) || e).slice(0, 140))).finally(() => { parcelsBusy = null; });
 }
 /** { at, map(id → view) } for the given requests; at 0 = the courier sheets have not been read since the start */
@@ -12918,6 +13127,20 @@ async function handleApi(req, res, url) {
     forceSave(key).catch(() => {});
     return sendJson(res, 200, { ok: true, started: true, key }, { 'Cache-Control': 'no-store' });
   }
+  if (p === '/api/data-status' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (!SITE_COPY) return sendJson(res, 200, { ok: true, mac: false, rows: [] }, { 'Cache-Control': 'no-store' });
+    const rows = dataStatusRows(), c = { ok: 0, load: 0, bad: 0, wait: 0 }; rows.forEach((r) => { c[r.state] = (c[r.state] || 0) + 1; });
+    return sendJson(res, 200, { ok: true, mac: true, bootAt: new Date(MAC_BOOT_AT).toISOString(), now: new Date().toISOString(), counts: c, admin: user.role === 'admin', rows: user.role === 'admin' ? rows : rows.map(({ note, ...r }) => r) }, { 'Cache-Control': 'no-store' });
+  }
+  if (p === '/api/data-status/refresh' && method === 'POST') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin') throw new HttpError(403, 'Only an admin can refresh data.');
+    if (!SITE_COPY) throw new HttpError(400, 'This works on the Mac site.');
+    const body = await readBody(req), ids = body && body.all ? dataStatusRows().map((r) => r.id) : [String((body && body.id) || '')];
+    const started = ids.filter((id) => { try { return dataStatusRefresh(id); } catch { return false; } });
+    return sendJson(res, 200, { ok: true, started: started.length });
+  }
   if (p === '/api/data/versions' && method === 'GET') {
     // ⚡ v3.125.711 — is this sheet served INSTANTLY from a server copy right now?
     const instantOf = (label) => {
@@ -13079,25 +13302,42 @@ async function handleApi(req, res, url) {
     if (!agg) { try { agg = await ledgerDirectAgent(ch, body); } catch (err) { console.warn('dispatch direct:', err.message); } }
     if (!agg) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 3000 });
     const m = agg.byCh[ch] || new Map();
-    const recs = new Set();
-    names.forEach((n) => { const r = m.get(`N|${n}`); if (r) recs.add(r); });
-    ids.forEach((i) => { const r = m.get(`I|${i}`); if (r) recs.add(r); });
+    // v3.125.1073 — a name also finds the dispatches written under the person's ID (Sheet4 / StockDataa / Tag Assignment), and a TL
+    // finds the dispatches of every agent of the team, each shown with the agent's name and ID.
+    const isTl = !!(body && body.tl);
+    let dir = null; try { dir = await Promise.race([peopleDir(), new Promise((r) => setTimeout(() => r(null), 6000))]); } catch { dir = null; }
+    const D = dir ? dir[ch] : null, Dx = dir ? dir[ch === 'ff' ? 'gv' : 'ff'] : null;
+    const idSet = new Set(ids), nameSet = new Set(names), team = new Map();
+    if (D && !isTl) for (const n of names) { for (const d of [D, Dx]) { const s0 = d && d.byName.get(n); if (s0 && s0.size <= 2) s0.forEach((i) => idSet.add(i)); } }
+    if (D) for (const i of [...idSet]) { const nm2 = D.nameOf.get(i) || (Dx && Dx.nameOf.get(i)); if (nm2 && aggNm(nm2).length >= 3 && !isTl) nameSet.add(aggNm(nm2)); }
+    if (isTl && D) for (const d of [D, Dx]) { if (!d) continue; for (const n of names) { const t = d.byTl.get(n); if (t) t.forEach((v, k) => { if (!team.has(k)) team.set(k, v); }); } for (const i of ids) { const t = d.byTlId.get(i); if (t) t.forEach((v, k) => { if (!team.has(k)) team.set(k, v); }); } }   // this channel's list first
+    const recs = new Map();   // rec → who it is (own / team member)
+    const take = (key, who, id) => { const r = m.get(key); if (r && !recs.has(r)) recs.set(r, { who, id: id || '' }); };
+    const ownId = ids[0] || (names[0] ? (() => { const k = names[0]; const s0 = D && D.byName.get(k); return s0 && s0.size && s0.size <= 2 ? [...s0][0] : [...idSet][0] || ''; })() : '');
+    nameSet.forEach((n) => take(`N|${n}`, 'own', ownId)); idSet.forEach((i) => take(`I|${i}`, 'own', i));
+    team.forEach((v) => { if (aggNm(v.id)) take(`I|${aggNm(v.id)}`, 'team', v.id); if (aggNm(v.name).length >= 3) take(`N|${aggNm(v.name)}`, 'team', v.id); });
+    /** the sheet often has the name only: the ID comes from Sheet4 / the stock lists when the name belongs to one agent */
+    const idOfName = (nm0) => { const k = aggNm(nm0); for (const d of [D, Dx]) { const s0 = d && d.byName.get(k); if (s0 && s0.size && s0.size <= 2) return [...s0][0]; } return ''; };   // this channel first; 2 = new and old ID of one agent (Sheet4)
     const days = new Map();
-    for (const rec of recs) for (const [d, day] of rec.dates) {
-      const o = days.get(d) || { date: d, total: 0, cls: {}, ranges: [], status: '' };
+    for (const [rec, hit] of recs) for (const [d, day] of rec.dates) {
+      const who = hit.who;
+      const key = isTl ? `${d}|${aggNm(rec.agentId) || aggNm(rec.agent)}` : d;   // TL: one row per agent per day · agent: one row per day
+      const o = days.get(key) || { date: d, total: 0, cls: {}, ranges: [], status: '', who: [] };
       o.total += day.total;
       for (const [c, v] of Object.entries(day.cls)) o.cls[c] = (o.cls[c] || 0) + v;
       for (const r of day.ranges) { if (o.ranges.length < 6) o.ranges.push(r); }
       if (!o.status && day.status) o.status = day.status;
-      days.set(d, o);
+      const wn = String(rec.agent || (D && D.nameOf.get(aggNm(rec.agentId))) || '').trim(), wi = String(rec.agentId || hit.id || idOfName(rec.agent) || '').trim();
+      if ((wn || wi) && !o.who.some((x) => aggNm(x.id || x.name) === aggNm(wi || wn)) && o.who.length < 4) o.who.push({ name: wn, id: wi, team: who === 'team' });
+      days.set(key, o);
     }
-    const dates = [...days.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)));
+    const dates = [...days.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.total - x.total));
     // v3.125.105 — har dispatch: issued / stock count (stock index ke serials se, turant) + khaali class bharo
     try {
       const index0 = await stockAgeIndexWithin(1500, false);
       const sidx = index0 ? stockSerialIndex(index0) : serialIdxState.data;   // rebuild running → pichhla saved count-index
       if (sidx) {
-        for (const o of dates.slice(0, 8)) {
+        for (const o of dates.slice(0, isTl ? 15 : 8)) {
           let stock = 0, size = 0, ok = 0;
           const byCls = {};   // v3.125.107 — class-wise issued / stock
           for (const r of o.ranges) {
@@ -13157,7 +13397,7 @@ async function handleApi(req, res, url) {
         }
       }
     } catch { /* class inference optional */ }
-    return sendJson(res, 200, { ok: true, ch, last: dates[0] || null, recent: dates.slice(0, 8), totalDispatches: dates.length, errors: agg.errors, counts: agg.counts }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, ch, tl: isTl, team: team.size, last: dates[0] || null, recent: dates.slice(0, isTl ? 15 : 8), totalDispatches: dates.length, errors: agg.errors, counts: agg.counts }, { 'Cache-Control': 'no-store' });
   }
   // 🏷️ v3.125.374 — Issued barcode register: status + "abhi chalao" (admin).
   if (p === '/api/issued-barcodes/status' && method === 'GET') {
@@ -13636,7 +13876,12 @@ async function handleApi(req, res, url) {
     if (range && body.list) return sendJson(res, 200, { ok: true, items });
     const ready = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, false); if (!ready || !ready.mapGv) return sendJson(res, 200, stockAgePending());
     if (!ledgerState.index) ledgerIndex(false).catch(() => {});
-    const out = await trackItems(items, trackDeps({ toll: !!body.toll }));
+    if (trackMemo.ix !== stockAgeState.index) { trackMemo.ix = stockAgeState.index; trackMemo.m.clear(); }
+    const now = Date.now(), keyOf = items.map(trackMemoKey), have = new Map(), need = [];
+    items.forEach((x, i) => { const k = keyOf[i], h = k && !body.toll && trackMemo.m.get(k); if (h && now - h.at < 180e3) have.set(k, h.rows); else need.push(x); });
+    const out = need.length ? await trackItems(need, trackDeps({ toll: !!body.toll })) : { rows: [], pending: [] };
+    if (!body.toll) { const by = new Map(); for (const r of out.rows) { const k = `${r.kind}|${r.q}`; if (!by.has(k)) by.set(k, []); by.get(k).push(r); } for (const [k, rows] of by) if (!rows.some((r) => r.wait || r.state === 'nf')) trackMemo.m.set(k, { at: now, rows }); if (trackMemo.m.size > 20000) trackMemo.m.clear(); }
+    if (have.size) { const fresh = new Map(); for (const r of out.rows) { const k = `${r.kind}|${r.q}`; if (!fresh.has(k)) fresh.set(k, []); fresh.get(k).push(r); } const seen = new Set(), rows = []; keyOf.forEach((k, i) => { if (k && seen.has(k)) return; if (k) seen.add(k); const g = (k && (have.get(k) || fresh.get(k))) || out.rows.filter((r) => r.q === String(items[i]).trim().slice(0, 40)); rows.push(...g); }); out.rows = rows; }
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...out, dispatch: !!ledgerState.index }), { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/tag-story' && method === 'GET') {
@@ -18356,6 +18601,41 @@ async function handleApi(req, res, url) {
     if (moved.length) logAudit(null, 'tag_request_state_from_copy', { actor: 'site-copy', target: `${moved.length} request(s)`, note: moved.join(', ').slice(0, 300) });
     if (saved.length || moved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
     return sendJson(res, 200, { ok: true, saved, skipped, states });
+  }
+  // 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension). Key from Tag Request → WhatsApp reader. Read-only: nothing is sent to WhatsApp.
+  if (p === '/api/wa-inbox/key' && (method === 'GET' || method === 'POST')) {
+    if (!user) throw new HttpError(401, 'Login required'); requireAdmin(user);
+    const w = waCfg(); if (!w.key || method === 'POST') { w.key = crypto.randomBytes(18).toString('base64url'); await persist('settings'); }
+    return sendJson(res, 200, { ok: true, key: w.key, count: (w.log || []).length, last: (w.log || []).slice(-20).reverse() }, { 'Cache-Control': 'no-store' });
+  }
+  if (p === '/api/wa-inbox' && method === 'POST') {
+    const w = waCfg(), key = String(req.headers['x-wa-key'] || '').trim();
+    if (!w.key || !key || key.length !== w.key.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(w.key))) throw new HttpError(401, 'The WhatsApp reader key is not right. Copy it again from Tag Request → WhatsApp reader.');
+    const body = await readBody(req), list = (Array.isArray(body && body.messages) ? body.messages : []).slice(0, 50);
+    const made = [], unclear = [];
+    for (const m0 of list) {
+      const text = String((m0 && m0.text) || '').slice(0, 1500).trim(), chat = shortText(m0 && m0.chat, 80), sender = shortText(m0 && m0.sender, 80) || chat;
+      if (!text) continue;
+      const h = crypto.createHash('sha1').update(`${chat}|${sender.toLowerCase()}|${text.replace(/\s+/g, ' ').toLowerCase()}|${String((m0 && m0.at) || '').slice(0, 10)}`).digest('hex').slice(0, 16);   // same ask, same day: once (a scan re-reads what the live reader saw)
+      if (w.seen.includes(h)) continue; w.seen.push(h); if (w.seen.length > 4000) w.seen = w.seen.slice(-3000);
+      const parsed = waParse(text);
+      const entry = { at: new Date().toISOString(), chat, sender, text: text.slice(0, 300), h };
+      if (!parsed.rows.length) continue;   // not a tag ask (plain chat): not kept
+      const agent = await waAgentOf(parsed);
+      if (!(agent.name || agent.agentId)) { entry.state = 'unclear'; entry.why = 'No agent name, ID or mobile in the message'; w.log.push(entry); unclear.push(entry); continue; }
+      try {
+        const drafts = tagAgentDrafts([{ name: agent.name || agent.agentId, agentId: agent.agentId, mobile: agent.mobile, address: agent.address, pincode: agent.pincode, channel: agent.channel, rows: parsed.rows }], { askMobile: false, askAddress: false, itemName: 'FASTag' });
+        if (!drafts.length) throw new Error('No class quantity');
+        drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
+        const out = await createTagBatch(drafts, { by: 'whatsapp', byName: sender, employee: { name: sender, office: chat !== sender ? chat : '' }, itemName: 'FASTag', source: 'whatsapp', note: `WhatsApp: ${text.slice(0, 280)}`, updatedBy: 'whatsapp', submissionId: `wa_${h}_${'x'.repeat(4)}` });
+        const r = out.created[0]; entry.state = 'request'; entry.requestId = r.id; entry.no = r.no || null; entry.agent = agent.name || agent.agentId; entry.total = out.total; w.log.push(entry); made.push(entry);
+        try { notifyTagReq([agent.name || agent.agentId], { type: 'request', title: `💬 WhatsApp tag request · ${sender}`, body: `${agent.name || agent.agentId}${agent.agentId && agent.name ? ` (${agent.agentId})` : ''} · ${parsed.rows.map((x) => `${x.cls} ${x.approved}`).join(', ')} · from ${chat}`, target: 'admin', routeKey: 'tagRequest', meta: { requestId: r.id, requestIds: [r.id], agents: 1, total: out.total, whatsapp: true, link: '#/tagRequest?view=requests' } }); } catch { /* notification optional */ }
+      } catch (err) { entry.state = 'unclear'; entry.why = String((err && err.message) || err).slice(0, 140); w.log.push(entry); unclear.push(entry); }
+    }
+    if (w.log.length > 300) w.log = w.log.slice(-200);
+    w.lastAt = new Date().toISOString();
+    await persist('settings'); if (made.length) await persist('notify');
+    return sendJson(res, 200, { ok: true, requests: made.length, unclear: unclear.length, made: made.map((x) => ({ no: x.no, agent: x.agent, total: x.total })) });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
@@ -24201,6 +24481,7 @@ async function start() {
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     liveTabsStart();
+    macWarmUp();
     cacheLoadDisk().then((n) => { if (n) console.log(`💾 gviz cache: ${n}entries restored from disk (warm right after deploy)`); }).catch(() => {});
     // 💾 v3.125.488 — disk na ho (free plan) to Sheet snapshot se; phir har 30 min save
     { const t = setTimeout(() => { tagCfgBoot().catch((e) => console.warn('tag sheet config boot:', e.message)); }, 4e3); t.unref?.(); }

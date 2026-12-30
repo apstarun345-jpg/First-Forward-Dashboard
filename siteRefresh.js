@@ -245,7 +245,7 @@
         const groups = []; let g = null;
         tb.querySelectorAll('tbody tr').forEach((tr) => {
           const dt = tr.querySelector('td.dt');
-          if (dt) { g = { date: (dt.querySelector('b') || {}).textContent || '', ago: (dt.querySelector('small') || {}).textContent || '', rows: [], total: null }; groups.push(g); }
+          if (dt) { g = { date: (dt.querySelector('b') || {}).textContent || '', ago: (dt.querySelector('small') || {}).textContent || '', who: [...dt.querySelectorAll('.dtb-who')].map((w) => w.cloneNode(true)), rows: [], total: null }; groups.push(g); }
           if (!g) return;
           const tds = tr.querySelectorAll('td'); const cells = [...tds].filter((t) => !t.classList.contains('dt'));
           if (tr.classList.contains('t')) g.total = cells.map((c) => c.textContent.trim());
@@ -258,6 +258,7 @@
             const card = D.createElement('div'); card.className = 'dh-card';
             card.innerHTML = '<div class="dh-h"><b></b><small></small></div><div class="dh-th"><span>Class</span><span>Sent</span><span>Used</span><span>Left</span></div>';
             card.querySelector('.dh-h b').textContent = gr.date; card.querySelector('.dh-h small').textContent = gr.ago;
+            if (gr.who && gr.who.length) { const w = D.createElement('div'); w.className = 'dh-who'; gr.who.forEach((x) => w.appendChild(x)); card.querySelector('.dh-h').insertAdjacentElement('afterend', w); }   // v3.125.1078 — sent to whom (name · ID)
             gr.rows.forEach((cells) => { const row = D.createElement('div'); row.className = 'dh-r'; cells.forEach((c) => { const sp = D.createElement('span'); while (c.firstChild) sp.appendChild(c.firstChild); sp.className = c.className; row.appendChild(sp); }); card.appendChild(row); });
             if (t.length) { const f = D.createElement('div'); f.className = 'dh-r t'; ['Total', t[1], t[2], t[3]].forEach((v, k) => { const sp = D.createElement('span'); sp.className = ['', 'd', 'u', 'l'][k]; sp.textContent = v || ''; f.appendChild(sp); }); card.appendChild(f); }
             strip.appendChild(card);
