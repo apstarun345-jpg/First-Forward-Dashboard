@@ -1,35 +1,66 @@
-// First Forward · WhatsApp tag reader. READ-ONLY: looks at the page, never types, clicks or sends anything in WhatsApp.
+// First Forward · WhatsApp tag reader. It never types or sends anything in WhatsApp.
 // 1) The chat list: when a chosen chat shows a new last message, that preview is read.
 // 2) The open chat: every new incoming message is read in full.
+// 3) Scan (button in the extension, or the auto-scan timer): opens each chosen chat in turn,
+//    scrolls up to the look-back day, reads the asks and moves on. Opening a chat is the only click it makes.
 (() => {
   'use strict';
-  const sent = new Set(), lastPreview = new Map();
-  let cfg = { on: true, chats: [] };
-  const load = () => chrome.storage.sync.get(['on', 'chats']).then((x) => { cfg = { on: x.on !== false, chats: String(x.chats || '').split(/[\n,]/).map((s) => s.trim().toLowerCase()).filter(Boolean) }; }).catch(() => {});
-  load(); chrome.storage.onChanged.addListener(load);
-  const wanted = (chat) => { const c = String(chat || '').trim().toLowerCase(); return !!c && (cfg.chats.length ? cfg.chats.some((w) => c.includes(w)) : false); };
+  const sent = new Set(), lastPreview = new Map(), queue = [];
+  let cfg = { on: true, chats: [], names: [], back: 1, auto: 0 };
+  let scanning = false;
+  const load = () => chrome.storage.sync.get(['on', 'chats', 'back', 'auto']).then((x) => {
+    const names = String(x.chats || '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    cfg = { on: x.on !== false, names, chats: names.map((s) => s.toLowerCase()), back: Math.max(1, Number(x.back) || 1), auto: Math.max(0, Number(x.auto) || 0) };
+  }).catch(() => {});
+  load();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const wanted = (chat) => { const c = String(chat || '').trim().toLowerCase(); return !!c && cfg.chats.some((w) => c.includes(w)); };
   const looksLikeAsk = (t) => /\b(vc|class|cl)\s*-?\s*\d{1,2}\b|\b\d{1,2}\s*(wala|wale|wali)\s*\d|\b\d{1,4}\s*(pcs|tags?)\b/i.test(t);
-  const queue = [];
-  const push = (m) => { const k = `${m.chat}|${m.sender}|${m.text}`; if (sent.has(k) || !looksLikeAsk(m.text)) return; sent.add(k); if (sent.size > 3000) sent.clear(); queue.push(m); };
+  const push = (m) => { const k = `${m.chat}|${m.sender}|${m.text.replace(/\s+/g, ' ')}|${m.at.slice(0, 10)}`; if (sent.has(k) || !looksLikeAsk(m.text)) return; sent.add(k); if (sent.size > 5000) sent.clear(); queue.push(m); };
+
+  // "[3:45 pm, 30/12/2026] Ramesh: " → { when: Date, sender }
+  function readPre(pre) {
+    const m = /^\[([^\]]+)\]\s*(.*?):\s*$/.exec(String(pre || '').trim() + ' ') || /^\[([^\]]+)\]\s*(.*?):/.exec(String(pre || ''));
+    if (!m) return null;
+    const dm = /(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})/.exec(m[1]); const tm = /(\d{1,2})[:.](\d{2})\s*([ap]\.?\s?m\.?)?/i.exec(m[1]);
+    let when = null;
+    if (dm) {
+      let [a, b, c] = [Number(dm[1]), Number(dm[2]), Number(dm[3])], y, mo, d;
+      if (a > 31) { y = a; mo = b; d = c; } else { y = c < 100 ? 2000 + c : c; if (b > 12) { mo = a; d = b; } else { d = a; mo = b; } }
+      let h = tm ? Number(tm[1]) : 0; const mi = tm ? Number(tm[2]) : 0;
+      if (tm && tm[3]) { const pm = /p/i.test(tm[3]); if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
+      when = new Date(y, mo - 1, d, h, mi);
+      if (Number.isNaN(when.getTime())) when = null;
+    }
+    return { when, sender: m[2].trim() };
+  }
   function openChatName() {
     const h = document.querySelector('#main header');
     const s = h && (h.querySelector('span[dir="auto"][title]') || h.querySelector('span[dir="auto"]'));
     return s ? (s.getAttribute('title') || s.textContent || '').trim() : '';
   }
-  function readOpenChat() {
-    const chat = openChatName(); if (!wanted(chat)) return;
+  function readOpenChat(cutoff) {
+    const chat = openChatName(); if (!wanted(chat)) return 0;
+    let n = 0;
     document.querySelectorAll('#main .message-in [data-pre-plain-text]').forEach((el) => {
-      const pre = el.getAttribute('data-pre-plain-text') || '';   // "[3:45 pm, 30/12/2026] Ramesh: "
-      const m = /^\[([^\]]+)\]\s*([^:]+):\s*$/.exec(pre.trim() + ' ') || /^\[([^\]]+)\]\s*(.*?):/.exec(pre);
+      const info = readPre(el.getAttribute('data-pre-plain-text'));
+      if (cutoff && (!info || !info.when || info.when < cutoff)) return;
       const body = el.querySelector('span.selectable-text, .copyable-text span') || el;
       const text = (body.innerText || '').trim();
-      if (text) push({ chat, sender: m ? m[2].trim() : chat, at: m ? m[1] : '', text, from: 'open' });
+      if (!text) return;
+      const before = queue.length;
+      push({ chat, sender: (info && info.sender) || chat, at: info && info.when ? stamp(info.when) : stamp(new Date()), text, from: cutoff ? 'scan' : 'open' });
+      if (queue.length > before) n += 1;
     });
+    return n;
   }
+  const rowTitle = (row) => { const t = row.querySelector('span[dir="auto"][title]'); return t ? t.getAttribute('title').trim() : ''; };
   function readList() {
     const side = document.querySelector('#pane-side'); if (!side) return;
     side.querySelectorAll('[role="listitem"], [role="row"]').forEach((row) => {
-      const title = row.querySelector('span[dir="auto"][title]'); const chat = title ? title.getAttribute('title').trim() : '';
+      const chat = rowTitle(row);
       if (!wanted(chat)) return;
       const lines = (row.innerText || '').split('\n').map((x) => x.trim()).filter(Boolean);
       const prev = lines.filter((x) => x !== chat && !/^\d{1,2}:\d{2}(\s?[ap]m)?$|^(yesterday|today)$|^\d{1,3}$|^\d{1,2}\/\d{1,2}\/\d{2,4}$/i.test(x)).sort((a, b) => b.length - a.length)[0] || '';
@@ -37,13 +68,101 @@
       const first = !lastPreview.has(chat); lastPreview.set(chat, prev);
       if (first) return;   // what was already there when the page opened is not new
       const m = /^([^:]{2,40}):\s*(.+)$/.exec(prev);
-      push({ chat, sender: m ? m[1] : chat, at: new Date().toISOString().slice(0, 16), text: m ? m[2] : prev, from: 'list' });
+      push({ chat, sender: m ? m[1] : chat, at: stamp(new Date()), text: m ? m[2] : prev, from: 'list' });
     });
   }
   function flush() {
-    if (!queue.length) return;
+    if (!queue.length) return Promise.resolve();
     const batch = queue.splice(0, 20);
-    try { chrome.runtime.sendMessage({ type: 'wa-send', messages: batch }, () => void chrome.runtime.lastError); } catch { /* extension reloaded: next page load */ }
+    return new Promise((done) => {
+      try { chrome.runtime.sendMessage({ type: 'wa-send', messages: batch }, () => { void chrome.runtime.lastError; done(); }); } catch { done(); }
+    });
   }
-  setInterval(() => { if (!cfg.on) return; try { readList(); readOpenChat(); } catch { /* the page is still loading */ } flush(); }, 4000);
+
+  // ---- Scan: open each chosen chat, scroll back to the look-back day, read ----
+  async function findRow(name) {
+    const side = document.querySelector('#pane-side'); if (!side) return null;
+    const want = name.toLowerCase();
+    const look = () => [...side.querySelectorAll('[role="listitem"], [role="row"]')].find((r) => rowTitle(r).toLowerCase().includes(want)) || null;
+    side.scrollTop = 0; await sleep(400);
+    for (let i = 0; i < 60; i += 1) {
+      const r = look(); if (r) return r;
+      const top = side.scrollTop; side.scrollTop = top + side.clientHeight * 0.8; await sleep(350);
+      if (side.scrollTop === top) break;   // reached the end of the list
+    }
+    return null;
+  }
+  function clickRow(row) {
+    const target = row.querySelector('[role="gridcell"]') || row.querySelector('div[tabindex]') || row;
+    for (const type of ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0 }));
+  }
+  function msgScroller() {
+    let el = document.querySelector('#main [data-pre-plain-text]');
+    while (el && el !== document.body) {
+      const s = getComputedStyle(el);
+      if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 20) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function oldestShown() {
+    const all = document.querySelectorAll('#main [data-pre-plain-text]');
+    for (const el of all) { const i = readPre(el.getAttribute('data-pre-plain-text')); if (i && i.when) return i.when; }
+    return null;
+  }
+  async function scanChat(name, cutoff) {
+    const row = await findRow(name);
+    if (!row) return { name, state: 'not found in the chat list' };
+    const title = rowTitle(row);
+    clickRow(row);
+    for (let i = 0; i < 30 && openChatName() !== title; i += 1) await sleep(200);
+    if (openChatName() !== title) return { name, state: 'could not open' };
+    await sleep(1200);
+    let still = 0, lastCount = 0;
+    for (let i = 0; i < 50; i += 1) {
+      const old = oldestShown();
+      if (old && old < cutoff) break;
+      const box = msgScroller(); if (!box) break;
+      box.scrollTop = 0; await sleep(1300);
+      const count = document.querySelectorAll('#main [data-pre-plain-text]').length;
+      if (count === lastCount) { still += 1; if (still >= 3) break; } else still = 0;   // the start of the chat
+      lastCount = count;
+    }
+    const n = readOpenChat(cutoff);
+    while (queue.length) await flush();
+    lastPreview.delete(title);   // the list reader takes the current preview as already seen
+    return { name: title, state: 'read', asks: n };
+  }
+  async function scanAll(why) {
+    if (scanning || !cfg.names.length) return;
+    scanning = true;
+    const t0 = new Date(), cutoff = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - (cfg.back - 1));
+    const out = [];
+    await chrome.storage.local.set({ scan: { running: true, at: t0.toLocaleString(), why, chats: [] } }).catch(() => {});
+    try {
+      for (const name of cfg.names) {
+        let r; try { r = await scanChat(name, cutoff); } catch { r = { name, state: 'could not read' }; }
+        out.push(r);
+        await chrome.storage.local.set({ scan: { running: true, at: t0.toLocaleString(), why, chats: out } }).catch(() => {});
+      }
+    } finally {
+      scanning = false;
+      await chrome.storage.local.set({ scan: { running: false, at: t0.toLocaleString(), done: new Date().toLocaleString(), why, chats: out }, lastScan: Date.now() }).catch(() => {});
+    }
+  }
+
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'sync') load();
+    if (area === 'local' && ch.scanAsk && ch.scanAsk.newValue) setTimeout(() => load().then(() => scanAll('button')), 100);
+  });
+  setInterval(() => {
+    if (!cfg.on || scanning) return;
+    try { readList(); readOpenChat(null); } catch { /* the page is still loading */ }
+    flush();
+  }, 4000);
+  setInterval(async () => {   // auto scan
+    if (!cfg.on || scanning || !cfg.auto || !document.querySelector('#pane-side')) return;
+    const { lastScan } = await chrome.storage.local.get(['lastScan']).catch(() => ({}));
+    if (!lastScan || Date.now() - lastScan >= cfg.auto * 60e3) scanAll('auto');
+  }, 60e3);
 })();
