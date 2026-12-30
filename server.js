@@ -1220,6 +1220,8 @@ function macWarmUp() {
   }, 8e3).unref?.();
   // the courier sheets are kept fresh by themselves, not only when a list is opened
   setInterval(() => { try { parcelsFresh(); } catch { /* next round */ } }, 5 * 60e3).unref?.();
+  // the dispatch sheets too: each fresh read also refreshes the Last dispatch summary (v3.125.1078)
+  setInterval(() => { ledgerIndex(false).catch(() => {}); }, 10 * 60e3).unref?.();
 }
 const forceSaving = new Map();
 const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', workpattern: 'CACHE_WORKPATTERN', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
@@ -6495,7 +6497,7 @@ function ledgerAggAddRow(byCh, e) {
   const q = Number(e.qty) || (e.hi - e.lo + 1 <= LEDGER_MAX_QTY ? e.hi - e.lo + 1 : 0) || 0;
   const c = e.cls || '—';
   day.total += q; day.cls[c] = (day.cls[c] || 0) + q;
-  if (day.ranges.length < 6) day.ranges.push({ cls: e.cls, qty: q, first: e.first, last: e.last });
+  if (day.ranges.length < 6) day.ranges.push({ cls: e.cls, qty: q, first: e.first, last: e.last, res: String(e.result || (e.ch === 'gv' ? e.status : '') || '').trim().slice(0, 24) });
   if (!day.status && e.status) day.status = e.status;
 }
 async function loadLedgerAgg() {
@@ -6710,7 +6712,7 @@ async function ledgerAggSnapLoad() {
     const rows = (out && out.rows) || [];
     const head = JSON.parse((rows[0] && rows[0][0]) || 'null');
     if (!head || head.kind !== 'ledgerAgg' || Date.now() - head.at > LEDGER_AGG_KEEP) return false;
-    const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
+    const key = `q3${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q3: + the sheet's RESULT per range (v3.125.1078)
     if (head.key !== key) return false;
     const body = rows.slice(1, 1 + head.n).map((r) => r[0] || '').join('');
     const j = JSON.parse(zlib.gunzipSync(Buffer.from(body, 'base64')).toString('utf8'));
@@ -6729,7 +6731,7 @@ async function ledgerAggSnapLoad() {
   } catch (err) { console.warn('dispatch snapshot load:', String(err && err.message || err).slice(0, 200)); return false; }
 }
 function ledgerAggregate(fresh) {
-  const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
+  const key = `q3${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q3: + the sheet's RESULT per range (v3.125.1078)
   const have = ledgerAggState.data && ledgerAggState.key === key ? ledgerAggState.data : null;
   const due = have && Date.now() - ledgerAggState.at >= LEDGER_AGG_TTL;
   if (have && !fresh && !due) return Promise.resolve(have);
@@ -6774,10 +6776,22 @@ async function loadLedger() {
     }
   }));
   for (const r of results) for (const e of r.rows) entries[r.src.ch].push(e);
+  // v3.125.1078 — the "Last dispatch" summary is rebuilt from this same fresh read (it used to wait for the nightly run, so a parcel
+  // written in the sheet today showed only the next day). Only when every sheet was read now, never from an older copy.
+  if (!Object.keys(errors).length) {
+    try {
+      const byCh = { ff: new Map(), gv: new Map() };
+      for (const r of results) { const tmp = { ff: new Map(), gv: new Map() }; for (const e of r.rows) ledgerAggAddRow(tmp, { ...e, ch: r.src.ch }); for (const ch of ['ff', 'gv']) for (const [k, rec] of tmp[ch]) if (!byCh[ch].has(k)) byCh[ch].set(k, rec); await yieldLoop(); }
+      for (const ch of ['ff', 'gv']) for (const rec of byCh[ch].values()) for (const day of rec.dates.values()) delete day.rk;
+      ledgerAggState.data = { byCh, errors: {}, counts: { ...counts } }; ledgerAggState.at = Date.now();
+      ledgerAggState.key = `q3${JSON.stringify(srcs.map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;
+      try { ledgerAggSave(ledgerAggState.data, ledgerAggState.key); } catch { /* the next nightly save */ }
+    } catch (err) { console.warn('dispatch summary from the fresh read:', String((err && err.message) || err).slice(0, 120)); }
+  }
   return { index: { ff: buildLedgerIndex(entries.ff), gv: buildLedgerIndex(entries.gv) }, errors, counts, key: JSON.stringify(srcs.map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout])) };
 }
 function ledgerIndex(fresh) {
-  const key = `q2${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q2: quantities read anew (v3.125.1014)
+  const key = `q3${JSON.stringify(ledgerSources().map((x) => [x.id, x.sheetId, x.gid, x.tab, x.layout]))}`;   // q3: + the sheet's RESULT per range (v3.125.1078)
   const have = ledgerState.index && ledgerState.key === key ? ledgerState.index : null;
   const retryErr = Object.keys(ledgerState.errors).some((k) => !ledgerState.perm[k]);
   const due = have && (Date.now() - ledgerState.at >= LEDGER_TTL || (retryErr && Date.now() >= ledgerState.retryAt));
