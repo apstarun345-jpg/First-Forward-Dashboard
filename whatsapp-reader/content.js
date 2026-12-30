@@ -8,15 +8,16 @@
   const sent = new Set(), lastPreview = new Map(), queue = [];
   let cfg = { on: true, chats: [], names: [], back: 1, auto: 0 };
   let scanning = false;
-  const load = () => chrome.storage.sync.get(['on', 'chats', 'back', 'auto']).then((x) => {
+  const load = () => chrome.storage.sync.get(['on', 'chats', 'back', 'auto', 'all']).then((x) => {
     const names = String(x.chats || '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
-    cfg = { on: x.on !== false, names, chats: names.map((s) => s.toLowerCase()), back: Math.max(1, Number(x.back) || 1), auto: Math.max(0, Number(x.auto) || 0) };
+    const a = Number(x.auto) || 0;
+    cfg = { on: x.on !== false, names, chats: names.map((s) => s.toLowerCase()), back: Math.max(1, Number(x.back) || 1), auto: Math.max(0, a), quick: a < 0 ? -a : 0, all: x.all === true };
   }).catch(() => {});
   load();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const pad = (n) => String(n).padStart(2, '0');
   const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const wanted = (chat) => { const c = norm(chat); return !!c && cfg.chats.some((w) => c.includes(norm(w))); };
+  const wanted = (chat) => { const c = norm(chat); return !!c && (cfg.all || cfg.chats.some((w) => c.includes(norm(w)))); };
   const looksLikeAsk = (t) => /\b(vc|class|cl)\s*-?\s*\d{1,2}\b|\b\d{1,2}\s*(wala|wale|wali)\s*\d|\b\d{1,4}\s*(pcs|tags?)\b/i.test(t);
   const push = (m) => { const k = `${m.chat}|${m.sender}|${m.text.replace(/\s+/g, ' ')}|${m.at.slice(0, 10)}`; if (sent.has(k) || !looksLikeAsk(m.text)) return; sent.add(k); if (sent.size > 5000) sent.clear(); queue.push(m); };
 
@@ -45,7 +46,7 @@
   const headerText = () => { const h = document.querySelector('#main header'); return h ? h.innerText.replace(/\s+/g, ' ').trim() : ''; };
   const isOpen = (title) => { const t = norm(title), n = norm(openChatName()); return !!n && (n === t || n.includes(t) || t.includes(n) || norm(headerText()).includes(t)); };
   function readOpenChat(cutoff) {
-    let chat = openChatName(); if (!wanted(chat)) { const ht = norm(headerText()); const w = cfg.names.find((x) => ht.includes(norm(x))); if (!w) return 0; chat = w; }
+    let chat = openChatName(); if (!wanted(chat)) { const ht = norm(headerText()); const w = cfg.names.find((x) => ht.includes(norm(x))); if (!w) { if (!cfg.all || !ht) return 0; chat = openChatName() || ht.slice(0, 60); } else chat = w; }
     let n = 0;
     document.querySelectorAll('#main [data-pre-plain-text]').forEach((el) => {
       const box = el.closest('[data-id]') || el.parentElement;
@@ -73,6 +74,7 @@
       const first = !lastPreview.has(chat); lastPreview.set(chat, prev);
       if (first) return;   // what was already there when the page opened is not new
       const m = /^([^:]{2,40}):\s*(.+)$/.exec(prev);
+      if (m && /^you$/i.test(m[1].trim())) return;   // your own message
       push({ chat, sender: m ? m[1] : chat, at: stamp(new Date()), text: m ? m[2] : prev, from: 'list' });
     });
   }
@@ -157,7 +159,7 @@
     for (const el of all) { const i = readPre(el.getAttribute('data-pre-plain-text')); if (i && i.when) return i.when; }
     return null;
   }
-  async function scanChat(name, cutoff) {
+  async function scanChat(name, cutoff, maxUp = 50) {
     const row = await findRow(name);
     if (!row) return { name, state: `not found in the chat list (${lastWhy})` };
     const tEl = row.querySelector('span[dir="auto"][title], [title]');
@@ -165,7 +167,7 @@
     if (!(await openRow(row, title))) { const ht = headerText(); return { name, state: `could not open (open chat shows: ${ht ? ht.slice(0, 50) : 'nothing'})` }; }
     await sleep(1200);
     let still = 0, lastCount = 0, n = 0;
-    for (let i = 0; i < 50; i += 1) {
+    for (let i = 0; i < maxUp; i += 1) {
       n += readOpenChat(cutoff);   // read what is on screen before going further up: WhatsApp drops the newer messages from the page as older ones load
       const old = oldestShown();
       if (old && old < cutoff) break;
@@ -180,14 +182,36 @@
     lastPreview.delete(title);   // the list reader takes the current preview as already seen
     return { name: title, state: 'read', asks: n };
   }
+  async function activeChats() {
+    const box = document.querySelector('#pane-side'); if (!box) return [];
+    const out = []; box.scrollTop = 0; await sleep(500);
+    for (let i = 0; i < 80 && out.length < 60; i += 1) {
+      let older = 0;
+      box.querySelectorAll('[role="row"], [role="listitem"]').forEach((row) => {
+        const t = row.querySelector('span[dir="auto"][title]'); if (!t) return;
+        const title = t.getAttribute('title').trim();
+        const today = (row.innerText || '').split('\n').some((x) => /^\d{1,2}:\d{2}(\s?[ap]\.?m\.?)?$/i.test(x.trim()));
+        if (!today) { older += 1; return; }
+        if (!out.includes(title)) out.push(title);
+      });
+      if (older > 8) break;   // past today's chats (pinned old chats at the top are skipped)
+      const top = box.scrollTop; box.scrollTop = top + box.clientHeight * 0.8; await sleep(400);
+      if (box.scrollTop === top) break;
+    }
+    box.scrollTop = 0;
+    return out;
+  }
   async function scanAll(why) {
-    if (scanning || !cfg.names.length) return;
+    if (scanning || (!cfg.names.length && !cfg.all)) return;
     scanning = true;
+    let names = cfg.names;
+    if (!names.length) names = await activeChats();   // every chat: those with a message today (time shown in the list), newest first
     const t0 = new Date(), cutoff = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - (cfg.back - 1));
     const out = [];
+    quickSeen.clear();
     await chrome.storage.local.set({ scan: { running: true, at: t0.toLocaleString(), why, chats: [] } }).catch(() => {});
     try {
-      for (const name of cfg.names) {
+      for (const name of names) {
         let r; try { r = await scanChat(name, cutoff); } catch { r = { name, state: 'could not read' }; }
         out.push(r);
         await chrome.storage.local.set({ scan: { running: true, at: t0.toLocaleString(), why, chats: out } }).catch(() => {});
@@ -198,6 +222,37 @@
     }
   }
 
+  // Quick watch (every few seconds): only a chosen chat whose last message in the list changed is opened and read.
+  const quickSeen = new Map();
+  let quickBusy = false;
+  const badgeOf = (row) => { const n = (row.innerText || '').split('\n').map((x) => x.trim()).filter((x) => /^\d{1,3}$/.test(x)).map(Number); return n.length ? n[n.length - 1] : 0; };
+  async function quickWatch() {
+    if (!cfg.on || !cfg.quick || scanning || quickBusy || !document.querySelector('#pane-side')) return;
+    if (!cfg.all && !cfg.names.length) return;
+    quickBusy = true;
+    try {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const todo = [];
+      document.querySelectorAll('#pane-side [role="row"], #pane-side [role="listitem"]').forEach((row) => {
+        const t = row.querySelector('span[dir="auto"][title]'); if (!t) return;
+        const title = t.getAttribute('title').trim(); if (!wanted(title)) return;
+        const sig = (row.innerText || '').replace(/\s+/g, ' ').trim();
+        const was = quickSeen.get(title); quickSeen.set(title, sig);
+        if (was === undefined || was === sig) return;   // first look, or nothing new
+        // one new message: the chat list already shows it in full (read by the list reader). Two or more: open the chat to read them all.
+        if (badgeOf(row) >= 2 && !isOpen(title)) todo.push(title);
+      });
+      for (const title of todo.slice(0, 5)) {
+        scanning = true;
+        try { await scanChat(title, today, 2); } catch { /* try again next round */ } finally { scanning = false; }
+        const hit = nameHits(norm(title))[0], row = hit && (hit.closest('[role="row"], [role="listitem"]') || rowOf(hit));
+        if (row) quickSeen.set(title, (row.innerText || '').replace(/\s+/g, ' ').trim());
+        await chrome.storage.local.set({ quick: { at: new Date().toLocaleTimeString(), chat: title } }).catch(() => {});
+      }
+    } finally { quickBusy = false; }
+  }
+  setInterval(() => { quickWatch(); }, 5000);
+
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area === 'sync') load();
     if (area === 'local' && ch.scanAsk && ch.scanAsk.newValue) setTimeout(() => load().then(() => scanAll('button')), 100);
@@ -206,9 +261,9 @@
     if (!cfg.on || scanning) return;
     try { readList(); readOpenChat(null); } catch { /* the page is still loading */ }
     flush();
-  }, 4000);
+  }, 3000);
   setInterval(async () => {   // auto scan
-    if (!cfg.on || scanning || !cfg.auto || !document.querySelector('#pane-side')) return;
+    if (!cfg.on || scanning || !cfg.auto || cfg.quick || !document.querySelector('#pane-side')) return;
     const { lastScan } = await chrome.storage.local.get(['lastScan']).catch(() => ({}));
     if (!lastScan || Date.now() - lastScan >= cfg.auto * 60e3) scanAll('auto');
   }, 60e3);
