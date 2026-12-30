@@ -6359,6 +6359,31 @@ function ledgerEntry(row, letters, src, rowNo) {
 }
 /** Sheet ke khaali aakhri columns gviz me hote hi nahi (NO_COLUMN: K) → us column se pehle tak hi select karo, aur yaad rakho. */
 const ledgerColsCache = new Map();
+/** v3.125.1080 — a dispatch sheet that is not shared by link (Google answers 401/403) is read through the Apps Script instead, which runs
+ *  with the owner's own access. Same rows, same parser; kept 8 minutes so the summary, the index and the lists share one read. */
+const ledgerScriptRows = new Map();
+const ledgerNeedsScript = (err) => /\b40[13]\b|not public|Anyone with the link|permission|access denied/i.test(String((err && err.message) || err));
+async function ledgerViaScript(src) {
+  const key = `${src.sheetId}|${src.gid}|${src.tab}`, h = ledgerScriptRows.get(key);
+  if (h && Date.now() - h.at < 8 * 60e3) return h.entries;
+  if (h && h.busy) return h.busy;
+  const busy = (async () => {
+    const tab = String(src.tab || '').trim(); if (!tab) throw new Error('The tab name of this dispatch sheet is needed (Settings → Dispatch ledger).');
+    const r = await guardStore().call('readtab', { spreadsheetId: src.sheetId, tab, maxRows: 80000, maxCols: src.layout === 'gv' ? 11 : 12 }, { timeoutMs: 240e3, attempts: 2 });
+    if (r && r.ok === false) throw new Error(r.error || 'The Apps Script could not read the sheet');
+    const vals = (r && r.values) || [], out = [];
+    for (let i = 1; i < vals.length; i++) {   // row 1 = headings
+      const e = ledgerRow(vals[i], src.layout, src.ch, i + 1, (x) => serverDate(x) || String(x || ''));
+      if (e) { e.src = src.label; out.push(e); }
+      if (i % 4000 === 3999) await yieldLoop();
+    }
+    ledgerScriptRows.set(key, { at: Date.now(), entries: out });
+    console.log(`📒 dispatch sheet ${src.label}: ${out.length} rows read through the Apps Script (not shared by link)`);
+    return out;
+  })();
+  ledgerScriptRows.set(key, { ...(h || {}), busy });
+  try { return await busy; } catch (err) { const cur = ledgerScriptRows.get(key); if (cur && cur.busy === busy) { if (cur.entries) ledgerScriptRows.set(key, { at: cur.at, entries: cur.entries }); else ledgerScriptRows.delete(key); } throw err; }
+}
 async function withLedgerLetters(src, fn) {
   const key = `${src.sheetId}|${src.gid}|${src.tab}|${src.layout}`;
   let letters = LAYOUT_LETTERS(src.layout);
@@ -6520,6 +6545,7 @@ async function loadLedgerAgg() {
       counts[src.id] = n;
       return tmp;
     } catch (err) {
+      if (ledgerNeedsScript(err)) { try { const rows = await ledgerViaScript(src); tmp.ff.clear(); tmp.gv.clear(); for (const e of rows) ledgerAggAddRow({ ff: tmp.ff, gv: tmp.gv }, { ...e, ch: src.ch }); counts[src.id] = rows.length; return tmp; } catch (e2) { err = e2; } }
       errors[src.id] = ledgerErrText(src, err);
       return null;
     }
@@ -6767,6 +6793,7 @@ async function loadLedger() {
       ledgerState.good[src.id] = { ch: src.ch, rows: mine, at: Date.now() };
       return { src, rows: mine };
     } catch (err) {
+      if (ledgerNeedsScript(err)) { try { const rows = await ledgerViaScript(src); counts[src.id] = rows.length; ledgerState.perm[src.id] = false; ledgerState.good[src.id] = { ch: src.ch, rows, at: Date.now() }; return { src, rows }; } catch (e2) { err = e2; } }
       errors[src.id] = ledgerErrText(src, err);
       ledgerState.perm[src.id] = /\b40[134]\b/.test(String((err && err.message) || err));
       // Fail hua source → pichla successful data hi use karo (khaali index nahi)
