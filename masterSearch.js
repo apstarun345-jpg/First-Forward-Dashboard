@@ -3484,7 +3484,7 @@ FF.pages = FF.pages || {};
     try { if (!/^\d{4}-\d{2}-\d{2}/.test(String(k || ''))) return 'no date in the sheet'; const d = U.fromDateKey(k), n = Math.round((new Date().setHours(0, 0, 0, 0) - d.getTime()) / 864e5); return !Number.isFinite(n) ? '' : n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; } catch { return ''; }
   };
   function dispSpecOf(pr, isTl, ch) {
-    const names = [pr.name], ids = [pr.id].filter(Boolean);
+    const names = [pr.name], ids = [...new Set([pr.id, pr.sub, ...(isTl && pr.tlIds ? [...pr.tlIds] : [])].map((x) => String(x || '').trim()).filter((x) => x.length >= 3))].slice(0, 6);
     return { ch, names, ids, title: pr.name, isTl: !!isTl };
   }
   // 💰 v3.125.230 — payout box placeholder; payslip.js (on demand) isse bharta hai.
@@ -3524,7 +3524,7 @@ FF.pages = FF.pages || {};
       const pr = (async () => {
         let data = null;
         for (let i = 0; i < 40; i++) {
-          data = await FF.auth.api('/api/dispatch-by', 'POST', { ch: sc.ch, names: sc.names, ids: sc.ids });
+          data = await FF.auth.api('/api/dispatch-by', 'POST', { ch: sc.ch, names: sc.names, ids: sc.ids, tl: !!sc.isTl });
           if (!(data && data.pending)) break;
           await new Promise((r) => setTimeout(r, 2500));
         }
@@ -3556,13 +3556,14 @@ FF.pages = FF.pages || {};
     const rows = list.map((r, i) => {
       const cl = dispClassPairs(r.cls), multi = cl.length > 1, pend = (r.ranges || []).length ? '<span class="dtb-w">⏳</span>' : '<span class="dtb-z">—</span>';
       const span = (cl.length || 1) + (multi ? 1 : 0), g = `${i === 0 ? ' f' : ''}${i % 2 ? ' odd' : ''}`;
-      const dt = `<td class="dt" rowspan="${span}"><b>${esc(dispDateY(r.date))}</b><small>${esc(dispAgo(r.date))}</small></td>`;
+      const who = (r.who || []).map((w) => `<span class="dtb-who${w.team ? ' team' : ''}"><b>${esc(w.name || w.id)}</b>${w.id && w.name ? `<i>ID ${esc(w.id)}</i>` : ''}</span>`).join('');
+      const dt = `<td class="dt" rowspan="${span}"><b>${esc(dispDateY(r.date))}</b><small>${esc(dispAgo(r.date))}</small>${who}</td>`;
       const cell = (key, kind) => `<td class="n" data-dtb="${i}|${esc(key)}|${kind}">${pend}</td>`;
       const body = (cl.length ? cl : [['', r.total]]).map(([c, n], j) => `<tr class="g${g}${j === 0 ? ' g0' : ''}">${j === 0 ? dt : ''}<td class="c">${c ? dtbPill(c) : '<span class="dtb-z">—</span>'}</td><td class="n d">${U.fmt(n)}</td>${cell(c, 'i')}${cell(c, 's')}</tr>`).join('');
       const tot = multi ? `<tr class="g t${g}"><td class="c">Total</td><td class="n d">${U.fmt(r.total)}</td>${cell('', 'i')}${cell('', 's')}</tr>` : '';
       return body + tot;
     }).join('');
-    return `<div class="dtb-wrap"><table class="dtb"><thead><tr><th>Date</th><th>Class</th><th class="n">Dispatched</th><th class="n">Issued</th><th class="n">In stock</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="dtb-wrap"><table class="dtb"><thead><tr><th>Date · sent to</th><th>Class</th><th class="n">Dispatched</th><th class="n">Issued</th><th class="n">In stock</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function dtbSet(box, i, key, kind, v) {
     const td = box.querySelector(`[data-dtb="${i}|${key}|${kind}"]`); if (!td) return false;
@@ -3585,8 +3586,8 @@ FF.pages = FF.pages || {};
     if (!main || !sub) return;
     if (d.none) { main.textContent = '—'; sub.textContent = d.reason || 'Dispatch ledger not set'; return; }
     if (!d.last) { main.textContent = 'No dispatch found'; sub.textContent = 'Not in the Stock sheet under this name / ID'; return; }
-    const list = (d.recent || []).slice(0, 5);
-    main.innerHTML = `${esc(dispDateY(d.last.date))} <small class="dim">${esc(dispAgo(d.last.date))}</small>`;
+    const list = (d.recent || []).slice(0, d.tl ? 8 : 5);
+    main.innerHTML = `${esc(dispDateY(d.last.date))} <small class="dim">${esc(dispAgo(d.last.date))}</small>${d.tl ? ` <small class="dtb-team">TL and ${U.fmt(d.team || 0)} agents of the team</small>` : ''}`;
     sub.innerHTML = `${dispTableHtml(list)}${d.totalDispatches > list.length ? `<div class="dim small dsp-more">+${U.fmt(d.totalDispatches - list.length)} more · click to see all</div>` : ''}`;
   }
   // v3.125.82 — har dispatch: first–last barcode expand → kitne ISSUED (EIR me) aur kitne abhi STOCK me.
@@ -3725,8 +3726,8 @@ FF.pages = FF.pages || {};
   function openDispDrawer(box) {
     const d = box.__disp; let sc; try { sc = JSON.parse(box.dataset.mspDispBox); } catch { return; }
     if (!d || !d.recent || !d.recent.length || !FF.app || !FF.app.openDrawer) return;
-    const rows = d.recent.map((r) => `<tr><td>${esc(dispDate(r.date))}<br><small class="dim">${esc(dispAgo(r.date))}</small></td><td class="num"><b>${U.fmt(r.total)}</b></td><td>${dispPills(r.cls)}</td><td class="small">${(r.ranges || []).map((x) => `${esc(x.cls || '')} ${U.fmt(x.qty)}: ${esc(x.first)} → ${esc(x.last)}`).join('<br>')}</td></tr>`).join('');
-    FF.app.openDrawer({ kicker: `${sc.ch === 'gv' ? 'GV' : 'FF'} dispatch ledger`, title: `${sc.title} · recent dispatches`, sub: `${U.fmt(d.totalDispatches || d.recent.length)} dispatch dates found · showing latest ${d.recent.length}`, body: `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th class="num">Tags</th><th>Class-wise</th><th>Barcode range</th></tr></thead><tbody>${rows}</tbody></table></div>` });
+    const rows = d.recent.map((r) => `<tr><td>${esc(dispDate(r.date))}<br><small class="dim">${esc(dispAgo(r.date))}</small></td><td>${(r.who || []).map((w) => `<b>${esc(w.name || '—')}</b><br><small class="dim">${w.id ? `ID ${esc(w.id)}` : 'ID not in the sheet'}</small>`).join('<br>') || '—'}</td><td class="num"><b>${U.fmt(r.total)}</b></td><td>${dispPills(r.cls)}</td><td class="small">${(r.ranges || []).map((x) => `${esc(x.cls || '')} ${U.fmt(x.qty)}: ${esc(x.first)} → ${esc(x.last)}`).join('<br>')}</td></tr>`).join('');
+    FF.app.openDrawer({ kicker: `${sc.ch === 'gv' ? 'GV' : 'FF'} dispatch ledger`, title: `${sc.title} · recent dispatches`, sub: `${U.fmt(d.totalDispatches || d.recent.length)} dispatch dates found · showing latest ${d.recent.length}`, body: `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th>Sent to (agent · ID)</th><th class="num">Tags</th><th>Class-wise</th><th>Barcode range</th></tr></thead><tbody>${rows}</tbody></table></div>` });
   }
   // ===== 📊 v3.125.112 — Roz ka issuance (agent / TL): current · last · before-last month, hover = VC4 / VC20 / VC5+ / Replacement / Chassis =====
   function issBoxHtml(pr, isTl, ch) {
