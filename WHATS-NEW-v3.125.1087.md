@@ -1,9 +1,15 @@
 # What's new in v3.125.1087
 
-## Tag Request: the same material or device asked again is highlighted, at any time
-- **No time limit.** When an agent asks again for a material (Umbrella, Bag, Banner …) or a biometric device, the request is marked, however old the earlier one is. The 7-day and 30-day limits of the FASTag repeat check do not apply here.
-- **Admin:** the row in Tag Requests turns red with "Repeat · 2nd time" (3rd, 4th …) and the date and status of the last request. The side panel lists every earlier request: date, number, item, quantity, status and who sent it. Filters has a new "Repeat material / device" chip, and the notification says "Repeat item".
-- **Employee:** the same mark in My requests and Status. Before a repeat is sent, a box shows the earlier requests and asks for a reason, which goes to the admin in the note. Staff and admins see this box too.
-- **What counts:** the same material item, or any biometric device whatever the model. Pending, approved, dispatched and rejected requests all count. Deleted requests do not.
-- **Kept for good:** the request list holds the newest 500, so each material / device request now also leaves a short line in the second backup copy. Older ones are read once a day from the Material and Biometric tabs of the sheet (read-only).
-- Works the same on the live site and on the Mac copy.
+## Tag Request: courier status of the parcels (admin)
+- A new **Courier** bar above the request list counts the parcels found in the Trackon and DTDC sheets: **Delivered · On the way · Stuck 5+ days · Coming back · Not in the sheet yet**. Each count is a filter, and **All couriers / Trackon / DTDC** narrows it to one courier. It also shows when the sheets were last read.
+- Works in both the inbox view and the table view.
+
+## Alerts that come by themselves (robot card, voice and phone)
+- **Parcel coming back:** when a request's parcel turns "coming back" in a courier sheet, the robot says whose parcel it is and which courier ("बॉस, … का पार्सल वापस आ रहा है"). Each parcel is told once.
+- **Mac:** a sheet that is really red for 15 minutes, and a toll import late by 36 hours, are told once a day with a link to Data Status.
+
+## Steadier Apps Script reads
+- Whole-tab reads through the Apps Script (dispatch sheet, courier sheets, toll log, tag sheet scan) now run two at a time, so they stop pushing each other past their time limit. Time spent waiting in the queue does not count toward a read's own limit.
+
+## Removed
+- The WhatsApp reader (Chrome extension, its key and the reader drawer in Tag Request). Requests it made earlier keep their "WhatsApp" label.

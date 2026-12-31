@@ -108,6 +108,9 @@
       if (/New user created|User updated|User deleted|Settings changed|Settings update|Settings reset/i.test(t)) return out('', { quiet: true });   // told from the activity list
       // figures and reminders
       if (m.band) return out(`बॉस, VC4 का स्टॉक ${m.band === 'red' ? 'बहुत कम रह गया' : 'कम हो रहा'} है। अभी की रफ़्तार से करीब ${fmt(m.cover)} दिन चलेगा।`);
+      if (m.parcelBack) { const N = Number(m.count) || 1, nmz = (Array.isArray(m.names) ? m.names : []).filter(Boolean); return out(N === 1 ? `बॉस, ${nmz[0] ? `${nm(nmz[0])} का` : 'एक'} पार्सल वापस आ रहा है${m.courier ? `, ${m.courier} से` : ''}। टैग रिक्वेस्ट में देख लीजिए।` : `बॉस, ${fmt(N)} पार्सल वापस आ रहे हैं${nmz[0] ? `, जिनमें ${nm(nmz[0])} का भी है` : ''}। टैग रिक्वेस्ट में "Coming back" दबाकर देख लीजिए।`); }
+      if (m.sheetProblem) return out(`बॉस, ${m.name || 'एक'} शीट पढ़ने में दिक्कत आ रही है। साइट खुद दोबारा कोशिश कर रही है, डेटा स्टेटस में देख लीजिए।`);
+      if (m.tollLate) return out(`बॉस, टोल का डेटा ${fmt(m.hours)} घंटे से नहीं आया है। टोल वाली स्क्रिप्ट एक बार देख लीजिए।`);
       if (x.type === 'digest') return out(`बॉस, आज की रिपोर्ट तैयार है।${m.ffMtd !== undefined ? ` इस महीने फ़र्स्ट फ़ॉरवर्ड के ${fmt(m.ffMtd)} और जी वी के ${fmt(m.gvMtd)} टैग हो चुके हैं।` : ''}`);
       if (Array.isArray(m.champions) && m.champions[0]) return out(`बॉस, पिछले महीने के चैंपियन ${nm(m.champions[0].name)} हैं, ${fmt(m.champions[0].total)} टैग के साथ। उन्हें बधाई दे दीजिए।`); if (x.type === 'monthly') return out('बॉस, पिछले महीने की पूरी रिपोर्ट तैयार है। डैशबोर्ड पर देख सकते हैं।');
       if (/target miss/i.test(t)) return out(`बॉस, आधा महीना निकल गया है और हम टारगेट से पीछे हैं।${m.totalTarget ? ` ${fmt(m.totalTarget)} में से ${fmt(m.achieved)} ही हुए हैं।` : ''}`); if (/Inactive users/i.test(t)) return out(`बॉस, ${fmt(n)} यूज़र काफ़ी दिनों से साइट पर नहीं आए हैं।`);
