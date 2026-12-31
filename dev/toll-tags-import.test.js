@@ -122,3 +122,14 @@ test('31 Dec fix: a report date the sheet turned into a Date still counts as imp
   assert.equal(done['2026-12-25'], undefined);
   assert.equal(done['2026-12-24'], undefined);
 });
+
+test('31 Dec fix: a run cut off while writing goes on without adding the day twice (resume)', () => {
+  const tags = { T1: { amt: 100, n: 2, vrn: '', an: '', ai: '', cc: 'VC4' }, T2: { amt: 50, n: 1, vrn: '', an: '', ai: '', cc: 'VC4' } };
+  // T1 was already written for 2026-12-28 before the cut; T2 was not
+  const rows = [['T1', '', '', '', 300, 6, '2026-12-01', '2026-12-28', 'VC4'], ['T2', '', '', '', 70, 3, '2026-12-01', '2026-12-27', 'VC4']];
+  const r = X.tollMergeRows_(rows.map((x) => x.slice()), tags, '2026-12-28', true);
+  assert.equal(r.rows[0][4], 300); assert.equal(r.rows[0][5], 6);
+  assert.equal(r.rows[1][4], 120); assert.equal(r.rows[1][5], 4);
+  const n = X.tollMergeRows_(rows.map((x) => x.slice()), tags, '2026-12-28', false);
+  assert.equal(n.rows[0][4], 400);
+});
