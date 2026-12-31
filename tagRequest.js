@@ -4334,7 +4334,7 @@ body.colorful .tot b { color: var(--tone); }
     requestsPromise = FF.auth.api('/api/tag-requests').then((out) => {
       state.requests = Array.isArray(out && out.requests) ? out.requests : [];
       state.recoveryInfo = out && out.recovery ? out.recovery : null;
-      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0; state.idle = Array.isArray(out && out.idle) ? out.idle : [];
+      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0; state.idle = Array.isArray(out && out.idle) ? out.idle : []; if (isAdmin()) loadCC();
       state.requestsAt = Date.now(); state.reqLoaded = true; state.reqError = '';
       return state.requests;
     }).catch((err) => { console.warn('tag requests:', err && err.message); state.reqError = (err && err.message) || 'load fail'; state.reqLoaded = true; return state.requests; }).finally(() => { requestsPromise = null; });
@@ -4697,8 +4697,34 @@ body.colorful .tot b { color: var(--tone); }
     state.view = 'form'; renderRoot();
     U.toast(`${a.name || 'Agent'} added to a new request — check and send`, 'ok');
   }
+  /** v3.125.1092 — which courier works best (admin): overall and by area, from /api/courier-compare */
+  let ccPromise = null;
+  function loadCC(force) {
+    if (!isAdmin()) return Promise.resolve(null);
+    if (!force && state.cc && Date.now() - state.ccAt < 10 * 60e3) return Promise.resolve(state.cc);
+    return (ccPromise ||= FF.auth.api('/api/courier-compare').then((out) => { state.cc = out && out.ok ? out : null; state.ccAt = Date.now(); return state.cc; }).catch(() => null).finally(() => { ccPromise = null; }));
+  }
+  const ccPct = (v) => (v == null ? '—' : `${fmt(v, 1)}%`);
+  function ccHint(pin) {
+    const c = state.cc; if (!c) return '';
+    const A = (c.areas || []).find((a) => a.pin === String(pin || '').slice(0, 3));
+    if (A && A.best && A.compared) { const b = A.by.find((x) => x.name === A.best) || {}; return `Best for PIN ${A.pin}xxx: <b>${esc(A.best)}</b> · ${ccPct(b.delivered)} delivered · ${fmt(b.back || 0, 1)}% back${b.avgDays != null ? ` · ~${fmt(b.avgDays, 1)} days` : ''}`; }
+    if (A && A.best) { const b = A.by.find((x) => x.name === A.best) || {}; return `PIN ${A.pin}xxx so far: <b>${esc(A.best)}</b> (${fmt(b.sent)} parcels, ${ccPct(b.delivered)} delivered)`; }
+    return c.best ? `No parcels to this area yet · best overall: <b>${esc(c.best)}</b>` : '';
+  }
+  function ccHtml() {
+    if (!state.ccOpen) return '';
+    const c = state.cc; if (!c) return `<div class="tr-cc">${U.spinner('Comparing the couriers…')}</div>`;
+    const row = (x, best) => `<tr class="${x.name === best ? 'tr-cc-best' : ''}"><th scope="row">${esc(x.name)}${x.name === best ? ' <span class="tr-cc-tag">Best</span>' : ''}</th><td>${fmt(x.sent)}</td><td>${ccPct(x.delivered)}</td><td>${ccPct(x.back)}</td><td>${ccPct(x.stuck)}</td><td>${x.avgDays == null ? '<span class="dim">being noted</span>' : `${fmt(x.avgDays, 1)} <small class="dim">(${fmt(x.timed)})</small>`}</td></tr>`;
+    const areas = (c.areas || []).filter((a) => a.sent >= 3).slice(0, 30);
+    const cell = (a) => a.by.slice(0, 3).map((x) => `<span class="tr-cc-mini ${x.name === a.best && a.compared ? 'on' : ''}">${esc(x.name)} <b>${fmt(x.sent)}</b> · ${ccPct(x.delivered)}${x.back ? ` · ${fmt(x.back, 1)}% back` : ''}${x.avgDays != null ? ` · ~${fmt(x.avgDays, 1)}d` : ''}</span>`).join('');
+    return `<div class="tr-cc"><div class="tr-cc-head"><b>Which courier works best</b><span class="dim small">Parcels sent since ${esc(pcDay(c.from))} · "Delivered" counts parcels sent 7+ days ago · days to deliver are noted by the site from today on</span></div>
+      <div class="tr-cc-wrap"><table class="tr-cc-tbl"><thead><tr><th>Courier</th><th>Sent</th><th>Delivered</th><th>Coming back</th><th>Stuck 5+ days</th><th>Avg days to deliver</th></tr></thead><tbody>${(c.overall || []).map((x) => row(x, c.best)).join('')}</tbody></table></div>
+      ${areas.length ? `<div class="tr-cc-sub">By area (first 3 digits of the PIN)</div><div class="tr-cc-wrap"><table class="tr-cc-tbl tr-cc-area"><thead><tr><th>Area</th><th>Parcels</th><th>Couriers</th><th>Use</th></tr></thead><tbody>${areas.map((a) => `<tr><th scope="row">${esc(a.pin)}xxx${a.place ? ` <small class="dim">${esc(a.place)}</small>` : ''}</th><td>${fmt(a.sent)}</td><td>${cell(a)}</td><td>${a.compared ? `<b>${esc(a.best)}</b>` : '<span class="dim">one courier only</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  }
   function pcFollowClick(t, repaint) {
     if (!t || !t.closest) return false;
+    if (t.closest('[data-tr-ccr]')) { state.ccOpen = !state.ccOpen; if (state.ccOpen) loadCC().then(() => repaint()); repaint(); return true; }
     if (t.closest('[data-tr-pcf]')) { state.pcFollow = !state.pcFollow; repaint(); return true; }
     const cp = t.closest('[data-tr-pcfcopy]');
     if (cp) { const txt = pcFollowText(cp.dataset.trPcfcopy, displayRows(state.requests)); U.copyText(txt).then((ok) => { U.toast(ok ? 'Message copied' : 'Copy failed', ok ? 'ok' : 'err'); if (ok) { cp.classList.add('done'); cp.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> Copied'; } }); return true; }
@@ -4712,7 +4738,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!byC.all) return '';
     const g = (k) => `<button type="button" class="chip tr-pc-${k} ${(f.parcel || '') === (k === 'all' ? '' : k) ? 'on' : ''}" data-tr-parcel="${k}"><i class="tr-pc-dot"></i>${PC_LABEL[k]} <span class="count">${fmt(n[k])}</span></button>`;
     const c = (k, label) => `<button type="button" class="chip ${cur === k ? 'on' : ''}" data-tr-pcourier="${k}">${label} <span class="count">${fmt(byC[k])}</span></button>`;
-    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon sheet')}${c('dtdc', 'DTDC sheet')}<span class="tr-pc-sep"></span>${['all', 'delivered', ...(n.idle ? ['idle'] : []), 'way', 'stuck', 'back', 'other'].map(g).join('')}${n.stuck ? `<button type="button" class="btn btn-sm tr-pcf-btn ${state.pcFollow ? 'on' : ''}" data-tr-pcf>Follow-up message</button>` : ''}<span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>${pcFollowHtml(all)}`;
+    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon sheet')}${c('dtdc', 'DTDC sheet')}<span class="tr-pc-sep"></span>${['all', 'delivered', ...(n.idle ? ['idle'] : []), 'way', 'stuck', 'back', 'other'].map(g).join('')}${n.stuck ? `<button type="button" class="btn btn-sm tr-pcf-btn ${state.pcFollow ? 'on' : ''}" data-tr-pcf>Follow-up message</button>` : ''}<button type="button" class="btn btn-sm tr-ccr-btn ${state.ccOpen ? 'on' : ''}" data-tr-ccr>Courier report</button><span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>${pcFollowHtml(all)}${ccHtml()}`;
   }
   function channelFilterHtml(all) {
     if (!isAdmin()) return '';
@@ -6149,7 +6175,7 @@ body.colorful .tot b { color: var(--tone); }
         <label class="ix-f"><span>First barcode</span><input class="input mono" data-ix-dp="firstBarcode" data-id="${esc(r.id)}" value="${esc(v.firstBarcode)}" inputmode="numeric" maxlength="30"></label>
         <label class="ix-f"><span>Last barcode</span><input class="input mono" data-ix-dp="lastBarcode" data-id="${esc(r.id)}" value="${esc(v.lastBarcode)}" inputmode="numeric" maxlength="30"></label>
         <label class="ix-f"><span>Courier</span><select class="input" data-ix-dp="courier" data-id="${esc(r.id)}">${courierPickOptions(v.courier).map((cn) => `<option value="${esc(cn)}" ${String(v.courier || '').toLowerCase() === cn.toLowerCase() ? 'selected' : ''}>${cn ? esc(cn) : '— select —'}</option>`).join('')}</select></label>
-        <div class="ix-dp-note" data-ix-dpnote="${esc(r.id)}">${note}</div></div>`;
+        ${ccHint(dr.contact.pincode) ? `<small class="ix-cc-hint">${ccHint(dr.contact.pincode)}</small>` : ''}<div class="ix-dp-note" data-ix-dpnote="${esc(r.id)}">${note}</div></div>`;
     };
     return `<div class="ix-dp-card" role="dialog" aria-modal="true" aria-label="Dispatch">
       <div class="ix-dp-head"><b>🚚 Dispatch · ${fmt(reqs.length)} request${reqs.length > 1 ? 's' : ''} · ${fmt(tags)} tags</b><button type="button" class="ix-x" data-ix-dpop="close" aria-label="Close">✕</button></div>

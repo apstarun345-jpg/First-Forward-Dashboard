@@ -52,3 +52,34 @@ test('stock lasts: VC4 and VC20 together, 7-day pace, agent-only rows not counte
   assert.equal(comm.days, 30);
   assert.equal(F.some((x) => x.ch === 'gv'), false);   // no GV issuance in EIR rows → no guess
 });
+
+import { newAgentJourney } from '../agent-watch.js';
+import { courierCompare, noteSeen, carrierOf } from '../courier-compare.js';
+test('new agents: first request with no sale before, then delivered and first tag', () => {
+  const rows = [{ date: '2026-11-01', ch: 'ff', name: 'Old Agent', n: 5 }, { date: '2026-12-01', ch: 'ff', name: 'Old Agent', n: 5 }, { date: '2026-12-24', ch: 'ff', name: 'Neha Jain', tl: 'RAVI', n: 3 }, { date: '2026-12-28', ch: 'gv', name: 'Fresh Seller', tl: 'GVTL', n: 2 }];
+  const reqs = [
+    { id: 'r1', no: 11, at: '2026-12-10T05:00:00Z', status: 'dispatched', total: 20, agent: { name: 'Neha Jain', id: '900', channel: 'ff' } },
+    { id: 'r2', no: 12, at: '2026-12-12T05:00:00Z', status: 'dispatched', total: 20, agent: { name: 'Old Agent', channel: 'ff' } },
+    { id: 'r3', no: 13, at: '2026-12-15T05:00:00Z', status: 'dispatched', total: 10, agent: { name: 'Quiet Ram', channel: 'gv' } }
+  ];
+  const pm = new Map([['r1', { s: 'delivered', d: '2026-12-11', a: 'AWB1', c: 'DTDC' }], ['r3', { s: 'delivered', d: '2026-12-16', a: 'AWB3' }]]);
+  const seen = { AWB1: ['2026-12-11', '2026-12-14', ''] };
+  const j = newAgentJourney(rows, reqs, pm, seen, '2026-12-31');
+  const by = Object.fromEntries(j.list.map((x) => [x.name, x]));
+  assert.equal(by['Old Agent'], undefined);
+  assert.equal(by['Neha Jain'].firstTag, '2026-12-24'); assert.equal(by['Neha Jain'].toFirst, 10); assert.equal(by['Neha Jain'].delivered, '2026-12-14');
+  assert.equal(by['Quiet Ram'].tone, 'bad'); assert.match(by['Quiet Ram'].stage, /no tag for 15 days/);
+  assert.equal(by['Fresh Seller'].stage, 'Selling');
+  assert.equal(j.list[0].name, 'Quiet Ram');
+});
+test('courier compare: carrier names, delivered day noted, best by area', () => {
+  assert.equal(carrierOf({ courier: 'Delhivery', sheet: 'trackon' }), 'Delhivery via Trackon');
+  assert.equal(carrierOf({ courier: 'DTDC', sheet: 'dtdc' }), 'DTDC');
+  const rows = [];
+  for (let i = 0; i < 4; i++) rows.push({ awb: `D${i}`, date: '2026-12-05', status: 'delivered', courier: 'DTDC', sheet: 'dtdc', pin: '302001', place: 'Jaipur' });
+  for (let i = 0; i < 4; i++) rows.push({ awb: `T${i}`, date: '2026-12-05', status: i < 2 ? 'back' : 'delivered', courier: 'Delhivery', sheet: 'trackon', pin: '302012', place: 'Jaipur' });
+  const r = courierCompare(rows, {}, '2026-12-31');
+  assert.equal(r.best, 'DTDC'); assert.equal(r.areas[0].pin, '302'); assert.equal(r.areas[0].best, 'DTDC'); assert.equal(r.areas[0].compared, true);
+  const seen = {}; noteSeen(seen, [{ awb: 'X', date: '2026-12-20', status: 'way' }], '2026-12-21'); noteSeen(seen, [{ awb: 'X', date: '2026-12-20', status: 'delivered' }], '2026-12-23');
+  assert.deepEqual(seen.X, ['2026-12-20', '2026-12-23', '']);
+});

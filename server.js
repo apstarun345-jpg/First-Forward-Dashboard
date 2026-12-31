@@ -58,7 +58,8 @@ import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
 import { jsonBuffer, jsonHash, pack, packSync, unpack } from './json-pieces.js';
-import { agentWatchCalc, byTl, isoAdd, niceDay, stockForecast } from './agent-watch.js';
+import { agentWatchCalc, byTl, isoAdd, niceDay, stockForecast, newAgentJourney } from './agent-watch.js';
+import { courierCompare, noteSeen } from './courier-compare.js';
 import { sendMail, mailConfigured, diagnoseMail, mailHint, availableProviders, resolveProviders, resetMailMemo, MAIL_PROVIDERS, splitRecipients } from './mailer.js';
 import { DEFAULT_DISPATCH_EMAIL, normalizeDispatchEmail, buildDispatchPlan, dispatchEmailContent } from './dispatch-email.js';
 import { createMappingStock, sheetIdFrom, identifierText, expandIdentifierNumber, idKey as mappingIdKey, compareBarcode } from './mapping-stock.js';
@@ -258,7 +259,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -1315,6 +1316,7 @@ setTimeout(() => { opsWatch(); setInterval(opsWatch, 10 * 60e3).unref?.(); }, SI
 /** v3.125.1089 — once a day (after 10 AM IST): (1) a delivered parcel whose agent has sold no tag in the 7+ days since it was sent,
  *  (4) regular agents with 0 tags in the last 3 days of issuance, by TL. Robot card + phone; optional mail to each TL (Render only, off by default). */
 let agentWatchBusy = false;
+const journeyMemo = { at: 0, data: null, p: null };
 async function agentWatch(force = false) {
   const W = db.notify.watch || (db.notify.watch = {}), today = dateKeyNow();
   const fcOnly = !force && W.agentDay === today && !(W.forecast && W.forecast.items);   // the day's check ran before the stock forecast existed
@@ -9156,7 +9158,7 @@ async function guardCourierRead(key) {
   const S = COURIER_SHEETS[key], today = guardDay(Date.now()), ym = today.slice(0, 7), pm = prevYm(ym), day = Number(today.slice(8)), keep = guardParcels[key] ||= {};
   const read = async (m) => { const tab = await guardTab(S.id, m); if (!tab) return null; const r = await guardStore().call('readtab', { spreadsheetId: S.id, tab, maxRows: 4000, maxCols: 16 }, { timeoutMs: 90e3, attempts: 3 }), x = parseCourier((r && r.values) || [], { sheet: key, ym: m }); if (!x.ok) throw new Error(`${S.name}, ${tab}: the headings AWB and STATUS were not found`); return { ...x, tab }; };
   const cur = await read(ym); if (!keep.old || keep.oldYm !== pm || Date.now() - keep.oldAt > 3 * 3600e3) { keep.old = (await read(pm)) || { rows: [] }; keep.oldYm = pm; keep.oldAt = Date.now(); }
-  const rows = [...(cur ? cur.rows : []), ...keep.old.rows], c = courierState(rows, today), more = [], add = (code, n, note) => n && more.push({ code, n, note }), last = c.last ? `up to ${guardNice(c.last)}` : ''; Object.assign(keep, { rows, state: c, tab: cur ? cur.tab : '', at: Date.now() });
+  const rows = [...(cur ? cur.rows : []), ...keep.old.rows], c = courierState(rows, today), more = [], add = (code, n, note) => n && more.push({ code, n, note }), last = c.last ? `up to ${guardNice(c.last)}` : ''; Object.assign(keep, { rows, state: c, tab: cur ? cur.tab : '', at: Date.now() }); try { const W0 = db.notify.watch || (db.notify.watch = {}); if (noteSeen(W0.awbSeen ||= {}, rows, today)) persist('notify').catch(() => {}); } catch { /* the delivered day is a nice-to-have */ }
   add('stuck', c.late, `${c.late} parcels on the way for 5 days or more`); add('back', c.back, `${c.back} coming back`); add('nostatus', c.noStatus, `${c.noStatus} without a status`); add('wrong', c.wrong, `${c.wrong} rows to correct`);
   const text = cur ? `${c.total} sent, ${c.delivered} delivered` : '', idle = c.last ? Math.round((Date.parse(today) - Date.parse(c.last)) / 864e5) : 99;
   if (!cur && day > 3) return { state: 'bad', last, note: `There is no tab for ${guardNice(`${ym}-01`).slice(2)} ${ym.slice(0, 4)} yet`, code: 'tab', more };
@@ -17217,6 +17219,22 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
     return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
+  }
+  // 🚚 v3.125.1092 — which courier works best, overall and by area (admin)
+  if (p === '/api/courier-compare' && method === 'GET') {
+    requireAdmin(user);
+    const rows = Object.values(guardParcels).flatMap((x) => x.rows || []);
+    return sendJson(res, 200, { ok: true, at: Math.max(0, ...Object.values(guardParcels).map((x) => x.at || 0)), ...courierCompare(rows, (db.notify.watch || {}).awbSeen || {}, guardDay(Date.now())) }, { 'Cache-Control': 'no-store' });
+  }
+  // 🆕 v3.125.1092 — new agents: request → dispatched → delivered → first tag (AI Business Analyst, admin)
+  if (p === '/api/new-agent-journey' && method === 'GET') {
+    requireAdmin(user);
+    const force = url.searchParams.get('fresh') === '1';
+    if (force || !journeyMemo.data || Date.now() - journeyMemo.at > 20 * 60e3) {
+      journeyMemo.p ||= (async () => { const rows = await robotEirRows(); const reqs = guardRequests(), got = requestParcels(reqs); journeyMemo.data = newAgentJourney(rows, reqs, got.map, (db.notify.watch || {}).awbSeen || {}, dateKeyNow()); journeyMemo.at = Date.now(); })().finally(() => { journeyMemo.p = null; });
+      try { await journeyMemo.p; } catch (e) { if (!journeyMemo.data) throw new HttpError(503, 'The issuance sheet could not be read just now. Try again in a minute.'); }
+    }
+    return sendJson(res, 200, { ok: true, at: journeyMemo.at, ...journeyMemo.data }, { 'Cache-Control': 'no-store' });
   }
   if (p === '/api/tag-requests' && method === 'GET') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');

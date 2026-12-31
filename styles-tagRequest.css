@@ -956,3 +956,19 @@ html[data-theme="dark"] .tr-pc-title { color: #93c5fd; }
 .tr-unsold-lg { white-space: normal; font-size: 12px; border-radius: 8px; padding: 4px 10px; max-width: 360px; }
 .tr-resend { border: 1px solid #dc2626; color: #b91c1c; background: transparent; }
 .tr-resend:hover { background: #fee2e2; }
+/* v3.125.1092 — courier report · best courier for the PIN at dispatch */
+.tr-ccr-btn { border-radius: 999px; border: 1px solid #2563eb; color: #1d4ed8; background: transparent; }
+.tr-ccr-btn.on { background: #dbeafe; }
+.tr-cc { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 10px 12px; margin: 8px 0 6px; background: var(--card, #fff); }
+.tr-cc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.tr-cc-sub { font-weight: 600; font-size: 12.5px; margin: 12px 0 6px; color: var(--muted, #475569); }
+.tr-cc-wrap { overflow-x: auto; }
+.tr-cc-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tr-cc-tbl th, .tr-cc-tbl td { padding: 6px 8px; border-bottom: 1px solid var(--border, #eef2f7); text-align: left; white-space: nowrap; }
+.tr-cc-tbl thead th { font-size: 11.5px; color: var(--muted, #64748b); font-weight: 600; }
+.tr-cc-best { background: #f0fdf4; }
+.tr-cc-tag { font-size: 10.5px; font-weight: 700; color: #166534; background: #dcfce7; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+.tr-cc-area td:nth-child(3) { white-space: normal; }
+.tr-cc-mini { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, #e2e8f0); font-size: 11.5px; }
+.tr-cc-mini.on { border-color: #16a34a; background: #f0fdf4; }
+.ix-cc-hint { display: block; grid-column: 1 / -1; color: #166534; font-size: 12px; margin-top: 2px; }
