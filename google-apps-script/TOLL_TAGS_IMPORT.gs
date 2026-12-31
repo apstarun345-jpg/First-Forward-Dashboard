@@ -92,18 +92,38 @@ function tollDoneDates_(ss) {
   return out;
 }
 
+/** Report dates whose last log row is "WRITING" (a run stopped while writing that day). */
+function tollWritingDates_(ss) {
+  var out = {}, log = ss.getSheetByName(TOLL_CFG.LOG_TAB);
+  if (!log || log.getLastRow() < 2) return out;
+  var tz = ss.getSpreadsheetTimeZone() || TOLL_CFG.TZ;
+  log.getRange(2, 1, log.getLastRow() - 1, 9).getValues().forEach(function (r) {
+    if (!r[2]) return;
+    var d = r[2].getFullYear ? Utilities.formatDate(r[2], tz, 'yyyy-MM-dd') : tollDateStr_(r[2]);
+    if (String(r[8]) === 'WRITING') out[d] = 1; else if (String(r[8]) === 'OK') delete out[d];
+  });
+  return out;
+}
+
 /** Ek report: download → aggregate → sheet merge → log → dashboard ko batao. */
 function tollImportOne_(ss, job, runStart) {
   var t0 = runStart || Date.now();
   try {
     var agg = tollDownloadAggregate_(job.url, t0, job.reportDate);
-    if (tollDoneDates_(ss)[job.reportDate]) { console.log('Report ' + job.reportDate + ' is already in the sheet — skipped.'); return { ok: true, skipped: true }; }
-    var res = tollMergeIntoSheet_(ss, agg.tags, job.reportDate);
-    try { tollDailyUpsert_(ss, job.reportDate, agg); } catch (e3) { console.warn('toll daily fail: ' + e3); }
-    var stamp = Utilities.formatDate(new Date(), TOLL_CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
+    if (tollDoneDates_(ss)[job.reportDate]) { tollDelCk_(job.reportDate); console.log('Report ' + job.reportDate + ' is already in the sheet — skipped.'); return { ok: true, skipped: true }; }
     var log = ss.getSheetByName(TOLL_CFG.LOG_TAB) || ss.insertSheet(TOLL_CFG.LOG_TAB);
     if (log.getLastRow() < 1) log.appendRow(['Tab', 'Time', 'Report Date', 'New Tags', 'Updated Tags', 'Toll Txns', 'Total Tags', 'Amount (₹)', 'Status', 'Mail ID']);
-    log.appendRow([TOLL_CFG.SHEET_TAB, stamp, "'" + job.reportDate, res.added, res.updated, agg.txns, res.total, Math.round(agg.amount), 'OK', job.id]);
+    // A run cut off while writing leaves a "WRITING" row: the next run goes on from there and does not add the day twice
+    var resume = tollWritingDates_(ss)[job.reportDate] === 1;
+    log.appendRow([TOLL_CFG.SHEET_TAB, Utilities.formatDate(new Date(), TOLL_CFG.TZ, 'yyyy-MM-dd HH:mm:ss'), "'" + job.reportDate, '', '', '', '', '', 'WRITING', job.id]);
+    var wRow = log.getLastRow();
+    SpreadsheetApp.flush();
+    var res = tollMergeIntoSheet_(ss, agg.tags, job.reportDate, resume);
+    try { tollDailyUpsert_(ss, job.reportDate, agg); } catch (e3) { console.warn('toll daily fail: ' + e3); }
+    var stamp = Utilities.formatDate(new Date(), TOLL_CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
+    log.getRange(wRow, 2, 1, 8).setValues([[stamp, "'" + job.reportDate, res.added, res.updated, agg.txns, res.total, Math.round(agg.amount), 'OK']]);
+    SpreadsheetApp.flush();
+    tollDelCk_(job.reportDate);
     if (log.getLastRow() > 1500) log.deleteRows(2, log.getLastRow() - 1500);
     tollNotifyDashboard_({ spreadsheetId: ss.getId(), at: new Date().toISOString(), reportDate: job.reportDate, newTags: res.added, updatedTags: res.updated, txns: agg.txns, totalTags: res.total, amount: Math.round(agg.amount), mailId: job.id, status: 'OK' });
     return { ok: true };
@@ -181,7 +201,12 @@ function tollDownloadAggregate_(url, t0, key) {
     tollParseText_(text, state);
     bytes = null; buf = null; text = null;
   }
-  tollDelCk_(key);
+  // Download finished late in this run: the merge (~4 min on 5 lakh rows) gets a fresh run instead of being cut off by the
+  // 6-minute limit half way (that left a day half added). The finished download waits in the checkpoint.
+  if (!(ck && ck.done) && Date.now() - t0 > 60 * 1000) {
+    tollSaveCk_(key, { pos: pos, total: total, carry: '', state: state, done: true });
+    throw new Error('PARTIAL 100% - merge in the next run');
+  }
   return state;
 }
 
@@ -248,12 +273,12 @@ function tollCsvLine_(line) {
  * Tag-wise merge. Purani tag → Amount/Txns jodo (+ khaali VRN/Agent bharo); nayi tag → neeche nayi row.
  * Returns {added, updated, total}.
  */
-function tollMergeIntoSheet_(ss, tags, reportDate) {
+function tollMergeIntoSheet_(ss, tags, reportDate, resume) {
   var sh = ss.getSheetByName(TOLL_CFG.SHEET_TAB) || ss.insertSheet(TOLL_CFG.SHEET_TAB);
   if (sh.getLastRow() < 1) sh.appendRow(['Tag ID', 'VRN', 'Agent Name', 'Agent ID', 'Toll Amount (₹ total)', 'Toll Txns', 'First Toll Date', 'Last Toll Date', 'Class']);
   if (sh.getMaxColumns() < 9) sh.insertColumnsAfter(sh.getMaxColumns(), 9 - sh.getMaxColumns());
   if (sh.getLastRow() >= 1 && !sh.getRange(1, 9).getValue()) { sh.getRange(1, 9).setValue('Class'); sh.getRange(1, 8).copyFormatToRange(sh, 9, 9, 1, 1); sh.getRange(2, 9, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@'); }
-  var res = tollMergeRows_(sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues() : [], tags, reportDate);
+  var res = tollMergeRows_(sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues() : [], tags, reportDate, resume);
   var existing = res.rows.length - res.fresh.length;
   if (res.touched && existing > 0) {
     sh.getRange(2, 5, existing, 4).setValues(res.rows.slice(0, existing).map(function (r) { return [r[4], r[5], r[6], r[7]]; }));
@@ -277,6 +302,7 @@ function tollFillClassNow() {
   if (!best) { console.warn('mail nahi mili'); return; }
   var agg;
   try { agg = tollDownloadAggregate_(best.url, t0, 'fill_' + best.reportDate); } catch (e) { if (String(e.message).indexOf('PARTIAL') === 0) { console.log('Download aadha hua (' + e.message + ') — tollFillClassNow dobara chalao.'); return; } throw e; }
+  tollDelCk_('fill_' + best.reportDate);
   var sh = ss.getSheetByName(TOLL_CFG.SHEET_TAB); if (!sh || sh.getLastRow() < 2) return;
   if (sh.getMaxColumns() < 9) sh.insertColumnsAfter(sh.getMaxColumns(), 9 - sh.getMaxColumns());
   if (!sh.getRange(1, 9).getValue()) sh.getRange(1, 9).setValue('Class').setFontWeight('bold');
@@ -294,7 +320,7 @@ function tollDateStr_(v) {
 }
 
 /** Pure merge: sheet rows + nayi tags → {rows, fresh, updated, touched, filled}. Node test me bhi chalta hai. */
-function tollMergeRows_(rows, tags, reportDate) {
+function tollMergeRows_(rows, tags, reportDate, resume) {
   var pending = {}, k;
   for (k in tags) pending[k] = 1;
   var updated = 0, filled = false, touched = false;
@@ -304,6 +330,7 @@ function tollMergeRows_(rows, tags, reportDate) {
     if (!t) continue;
     delete pending[tag];
     var r = rows[i];
+    if (resume && tollDateStr_(r[7]) >= reportDate) continue;   // this day already reached this tag before the run was cut off
     r[4] = Math.round(((Number(r[4]) || 0) + t.amt) * 100) / 100;
     r[5] = (Number(r[5]) || 0) + t.n;
     var first = tollDateStr_(r[6]), lastD = tollDateStr_(r[7]);
