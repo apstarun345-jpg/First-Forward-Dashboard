@@ -908,3 +908,20 @@ html[data-theme="dark"] body .rq-tbl thead th { background: #1c2a52 !important; 
 .rq-miss small { display: block; color: var(--muted, #64748b); font-weight: 500; font-size: 11.5px; }
 @keyframes rqSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rq-wait::before { animation: none; } }
+
+/* v3.125.1087 — the same material / device asked again */
+.rep-ic { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; flex: none; }
+.rep-cell { margin-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rep-b { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: #dc2626; color: #fff; white-space: nowrap; }
+.rep-cell small { font-size: 12px; font-weight: 600; color: #991b1b; }
+.rq-tbl tbody tr.rep > * { background: #fff4f2 !important; } .rq-tbl tbody tr.rep > :first-child { box-shadow: inset 4px 0 0 #dc2626; }
+.rep-box { border: 1px solid #fca5a5; border-left: 4px solid #dc2626; background: #fff4f2; color: #450a0a; border-radius: 10px; padding: 10px 12px; margin: 8px 0; overflow-x: auto; flex: none; } .ix-detail .rep-box, .ix-drawer .rep-box { margin: 12px 18px; }
+.rep-box h4 { margin: 0 0 4px; font-size: 14px; color: #991b1b; } .rep-box p { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+.rep-tab { width: 100%; border-collapse: collapse; font-size: 12.5px; } .rep-tab th, .rep-tab td { padding: 5px 6px; text-align: left; border-top: 1px solid #fecaca; color: inherit; background: none; }
+html[data-theme="dark"] .rq-tbl tbody tr.rep > * { background: #3a1418 !important; } html[data-theme="dark"] .rep-cell small { color: #fca5a5; }
+html[data-theme="dark"] .rep-box { background: #3a1418; border-color: #7f1d1d; border-left-color: #dc2626; color: #fee2e2; } html[data-theme="dark"] .rep-box h4 { color: #fca5a5; } html[data-theme="dark"] .rep-tab th, html[data-theme="dark"] .rep-tab td { border-color: #7f1d1d; }
+@media (max-width: 760px) { .rep-cell { align-items: flex-end; } }
+.rep-tab td:first-child { white-space: nowrap; }
+html body .tr-dup-warn { background: var(--card, #fff) !important; } html[data-theme="dark"] body .tr-dup-warn { background: #111c3a !important; }
+body:not(.public-form) .tr-dup-backdrop { padding-top: 86px; }
+.tr-dup-confirm > *, .tr-dup-confirm select { min-width: 0; max-width: 100%; }
