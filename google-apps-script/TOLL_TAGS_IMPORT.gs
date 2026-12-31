@@ -24,7 +24,7 @@ var TOLL_CFG = {
   LOG_TAB: 'IMPORT_LOG',
   MAIL_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:3d',
   BACKFILL_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:7d',
-  REBUILD_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:90d',
+  REBUILD_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:8d',   // links last 7 days
   DASH_URL: 'https://first-forward-dashboard.onrender.com',
   DASH_URLS: ['https://first-forward-dashboard.onrender.com', 'https://macbook-air.tailc25ba9.ts.net'],
   CHUNK: 8 * 1024 * 1024,            // UrlFetch max 50 MB; byte[] memory ke liye 8 MB ke tukde
@@ -42,13 +42,15 @@ function tollImportCheck() {
     var runStart = Date.now();
     var done = tollDoneDates_(ss);
     var props = PropertiesService.getScriptProperties(), backfill = props.getProperty('BACKFILL_7D') === '1';   // ek baar ka 7 din import
-    var rebuild = props.getProperty('REBUILD_ALL') === '1';   // tollRebuildAll(): every report of the last 90 days, oldest first
+    var rebuild = props.getProperty('REBUILD_ALL') === '1';   // tollRebuildAll(): every report whose link still works (7 days), oldest first
     var threads = rebuild ? GmailApp.search(TOLL_CFG.REBUILD_QUERY, 0, 120) : GmailApp.search(backfill ? TOLL_CFG.BACKFILL_QUERY : TOLL_CFG.MAIL_QUERY, 0, 20);
     var jobs = [];
     threads.forEach(function (th) {
       th.getMessages().forEach(function (m) {
         var info = tollParseMail_(m.getBody());
-        if (info && !done[info.reportDate]) jobs.push({ id: m.getId(), reportDate: info.reportDate, url: info.url, at: m.getDate().getTime() });
+        // the bank's download link works for 7 days only (X-Amz-Expires=604800): an older mail can no longer be read
+        var expired = Date.now() - m.getDate().getTime() > 6.9 * 86400e3;
+        if (info && !done[info.reportDate] && !expired) jobs.push({ id: m.getId(), reportDate: info.reportDate, url: info.url, at: m.getDate().getTime() });
       });
     });
     jobs.sort(function (a, b) { return a.reportDate < b.reportDate ? -1 : 1; });   // purani date pehle (ek din chhoot gaya ho to bhi)
@@ -59,6 +61,7 @@ function tollImportCheck() {
     for (var i = 0; i < jobs.length; i++) {
       if (i > 0 && Date.now() - runStart > 150 * 1000) break;   // 6 min limit — baaki din agle trigger (5 min) me
       var r = tollImportOne_(ss, jobs[i], runStart);
+      if (!r.ok && /HTTP 40[34]/.test(r.error || '')) continue;   // this link has run out: go on with the next day instead of waiting on it forever
       if (!r.ok) break;                       // fail → agla trigger dobara try karega
     }
   } finally { lock.releaseLock(); }
@@ -360,8 +363,8 @@ function tollNotifyDashboard_(payload) {
 }
 
 /**
- * 🧹 Run ONCE after pasting this version: the "Toll Tags" tab is emptied (headings stay) and every report of the last
- * 90 days is imported again, one day at a time, oldest first (the 5-minute trigger carries on by itself; ~1 day per run).
+ * 🧹 Run ONCE after pasting this version: the "Toll Tags" tab is emptied (headings stay) and every report whose download
+ * link still works (the bank's links last 7 days) is imported again, one day at a time, oldest first (the 5-minute trigger carries on by itself; ~1 day per run).
  * Needed because before this fix the same day was added many times, so Toll Amount and Toll Txns are far too high.
  * Old IMPORT_LOG rows are kept but marked "OK (before rebuild)", so they no longer count as imported.
  */
@@ -377,7 +380,7 @@ function tollRebuildAll() {
   var it = DriveApp.searchFiles("title contains 'toll_checkpoint_' and trashed = false");
   while (it.hasNext()) it.next().setTrashed(true);   // half downloads of the old runs
   PropertiesService.getScriptProperties().setProperty('REBUILD_ALL', '1');
-  console.log('Toll Tags emptied. The trigger now imports every report of the last 90 days once, oldest first.');
+  console.log('Toll Tags emptied. The trigger now imports every report whose link still works (last 7 days) once, oldest first.');
 }
 
 /** Ek baar run karo: har 5 minute ka trigger. */
