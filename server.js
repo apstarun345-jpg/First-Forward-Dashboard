@@ -1317,10 +1317,12 @@ setTimeout(() => { opsWatch(); setInterval(opsWatch, 10 * 60e3).unref?.(); }, SI
 let agentWatchBusy = false;
 async function agentWatch(force = false) {
   const W = db.notify.watch || (db.notify.watch = {}), today = dateKeyNow();
-  if (agentWatchBusy || (!force && (W.agentDay === today || istNow().getUTCHours() < 10))) return null;
+  const fcOnly = !force && W.agentDay === today && !(W.forecast && W.forecast.items);   // the day's check ran before the stock forecast existed
+  if (agentWatchBusy || (!force && !fcOnly && (W.agentDay === today || istNow().getUTCHours() < 10))) return null;
   agentWatchBusy = true;
   try {
     const rows = await robotEirRows();
+    if (fcOnly) { const r0 = agentWatchCalc(rows, [], new Map(), today); if (r0.last) await stockForecastRun(rows, r0.last, W); persist('notify').catch(() => {}); return null; }
     const reqs = guardRequests(), got = requestParcels(reqs);
     const r = agentWatchCalc(rows, reqs, got.map, today);
     if (!r.last) return null;
@@ -1344,10 +1346,17 @@ async function agentWatch(force = false) {
         target: 'admin', meta: { agentsQuiet: true, count: r.quiet.length, tls: T.slice(0, 3).map((t) => ({ tl: t.tl, n: t.L.length })), link: '#/performance' } });
       if (!SITE_COPY && feats().quietTlMail === true) await quietTlMails(T, r.last).catch((e) => console.warn('quiet TL mail:', String((e && e.message) || e).slice(0, 120)));
     }
-    // stock: how many days each lasts (7-day issuance), told once a day when a stock has under 10 days
+    await stockForecastRun(rows, r.last, W);
+    persist('notify').catch(() => {});
+    console.log(`👀 agent watch: ${r.idle.length} idle parcels (${fresh.length} new) · ${r.quiet.length} quiet agents · up to ${r.last}`);
+    return r;
+  } finally { agentWatchBusy = false; }
+}
+/** stock: how many days each lasts (7-day issuance), told once a day when a stock has under 10 days */
+async function stockForecastRun(rows, last, W) {
     try {
       const [ffS, gvS] = await Promise.all([stockSnapshot(), gvStockSnapshot()]);
-      const F = stockForecast(rows, { ff: ffS, gv: gvS }, r.last); W.forecast = { at: Date.now(), last: r.last, items: F };
+      const F = stockForecast(rows, { ff: ffS, gv: gvS }, last); W.forecast = { at: Date.now(), last: last, items: F };
       const low = F.filter((x) => x.days < 10);
       if (low.length && feats().alerts.lowCover !== false) {
         const chS2 = (c) => (c === 'gv' ? 'GV' : 'FF');
@@ -1356,10 +1365,6 @@ async function agentWatch(force = false) {
           target: 'admin', routeKey: 'lowStock', meta: { stockForecast: true, items: low.slice(0, 4).map((x) => ({ ch: x.ch, name: x.name, days: Math.round(x.days), endsOn: x.endsOn })), link: '#/stock' } });
       }
     } catch (e) { console.warn('stock forecast:', String((e && e.message) || e).slice(0, 100)); }
-    persist('notify').catch(() => {});
-    console.log(`👀 agent watch: ${r.idle.length} idle parcels (${fresh.length} new) · ${r.quiet.length} quiet agents · up to ${r.last}`);
-    return r;
-  } finally { agentWatchBusy = false; }
 }
 async function quietTlMails(T, last) {
   const cfg = db.settings.email || {}; if (!mailConfigured(cfg)) return;
