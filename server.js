@@ -1248,8 +1248,9 @@ function macWarmUp() {
   // the dispatch sheets too: each fresh read also refreshes the Last dispatch summary (v3.125.1078)
   setInterval(() => { ledgerIndex(false).catch(() => {}); }, 10 * 60e3).unref?.();
   // 🛣️ v3.125.1083 — the toll import script tells only the live site; the Mac reads the script's own IMPORT_LOG tab
-  setTimeout(() => { tollLogPull().catch(() => {}); }, 40e3).unref?.();
-  setInterval(() => { tollLogPull().catch(() => {}); }, 30 * 60e3).unref?.();
+  const tollPull = () => tollLogPull().catch((e) => { const m = String((e && e.message) || e).slice(0, 120); if (m !== globalThis.__tollPullErr) { globalThis.__tollPullErr = m; console.warn('🛣️ toll IMPORT_LOG read:', m); } });
+  setTimeout(tollPull, 40e3).unref?.();
+  setInterval(tollPull, 30 * 60e3).unref?.();
 }
 /** 🛣️ v3.125.1083 — newest OK import from the Toll Tags sheet's IMPORT_LOG tab → db.settings.tollImport (Data Status, sheet guard, Home). */
 let tollLogBusy = null;
@@ -1262,12 +1263,14 @@ async function tollLogPull() {
     const rows = (r.values || []).slice(1).filter((x) => String((x && x[8]) || '').trim() === 'OK');
     if (!rows.length) return null;
     const x = rows[rows.length - 1], n = (v) => { const k = Number(String(v || '').replace(/[^\d.-]/g, '')); return Number.isFinite(k) && k >= 0 ? Math.round(k) : 0; };
-    const tm = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(x[1] || '').trim());
-    const at = tm ? Date.parse(`${tm[1]}-${tm[2]}-${tm[3]}T${tm[4].padStart(2, '0')}:${tm[5]}:${tm[6] || '00'}+05:30`) : NaN;
+    // the Apps Script hands a date cell over as "yyyy-MM-dd" (no time); a text cell keeps "yyyy-MM-dd H:mm:ss"
+    const tm = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(String(x[1] || '').trim());
+    let at = tm ? Date.parse(`${tm[1]}-${tm[2]}-${tm[3]}T${tm[4] ? tm[4].padStart(2, '0') : '12'}:${tm[5] || '00'}:${tm[6] || '00'}+05:30`) : NaN;
+    if (Number.isFinite(at) && !tm[4]) at = Math.min(at, Date.now());
     const rd = serverDate(x[2]) || String(x[2] || '').replace(/^'/, '').slice(0, 10);
     if (!Number.isFinite(at)) return null;
     const cur = db.settings.tollImport;
-    if (cur && cur.at >= at) return cur;
+    if (cur && cur.at >= at && (!rd || cur.reportDate >= rd)) return cur;
     const info = { at, receivedAt: Date.now(), reportDate: /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : '', newTags: n(x[3]), updatedTags: n(x[4]), txns: n(x[5]), totalTags: n(x[6]), amount: n(x[7]), status: 'OK', mailId: String(x[9] || ''), spreadsheetId: id, via: 'IMPORT_LOG' };
     db.settings.tollImport = info;
     db.settings.tollImportLog = [...(Array.isArray(db.settings.tollImportLog) ? db.settings.tollImportLog : []), info].slice(-40);
