@@ -17,13 +17,16 @@
  *   2. Project Settings → Script properties: DASH_SECRET = (Render me jo APPS_SCRIPT_SECRET hai wahi).
  *   3. tollSetup() run karo (permissions allow) — har 5 minute ka trigger lag jayega.
  *   4. Pehli baar kal ki mail abhi import karni ho: tollImportCheck() run karo.
+ *   5. (31 Dec 2026 fix) Purani copy se upgrade karte waqt: is file ko paste karke ek baar tollRebuildAll() run karo.
  */
 var TOLL_CFG = {
   SHEET_TAB: 'Toll Tags',
   LOG_TAB: 'IMPORT_LOG',
   MAIL_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:3d',
   BACKFILL_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:7d',
+  REBUILD_QUERY: 'from:etoll.newer.teams@idfcfirstbank.com subject:"All Transactions Report" newer_than:90d',
   DASH_URL: 'https://first-forward-dashboard.onrender.com',
+  DASH_URLS: ['https://first-forward-dashboard.onrender.com', 'https://macbook-air.tailc25ba9.ts.net'],
   CHUNK: 8 * 1024 * 1024,            // UrlFetch max 50 MB; byte[] memory ke liye 8 MB ke tukde
   BUDGET_MS: 4 * 60 * 1000,          // 6 min limit se pehle checkpoint save karke ruk jao (download agle run me wahin se aage badhta hai)
   TYPE_PREFIX: 'NETC-TOLL-PASS',
@@ -39,7 +42,8 @@ function tollImportCheck() {
     var runStart = Date.now();
     var done = tollDoneDates_(ss);
     var props = PropertiesService.getScriptProperties(), backfill = props.getProperty('BACKFILL_7D') === '1';   // ek baar ka 7 din import
-    var threads = GmailApp.search(backfill ? TOLL_CFG.BACKFILL_QUERY : TOLL_CFG.MAIL_QUERY, 0, 20);
+    var rebuild = props.getProperty('REBUILD_ALL') === '1';   // tollRebuildAll(): every report of the last 90 days, oldest first
+    var threads = rebuild ? GmailApp.search(TOLL_CFG.REBUILD_QUERY, 0, 120) : GmailApp.search(backfill ? TOLL_CFG.BACKFILL_QUERY : TOLL_CFG.MAIL_QUERY, 0, 20);
     var jobs = [];
     threads.forEach(function (th) {
       th.getMessages().forEach(function (m) {
@@ -51,6 +55,7 @@ function tollImportCheck() {
     var seen = {};
     jobs = jobs.filter(function (j) { if (seen[j.reportDate]) return false; seen[j.reportDate] = 1; return true; });
     if (backfill && !jobs.length) { props.deleteProperty('BACKFILL_7D'); console.log('7 din ka backfill poora — ab sirf nayi mail dhundhi jayegi.'); }
+    if (rebuild && !jobs.length) { props.deleteProperty('REBUILD_ALL'); console.log('Rebuild done: every report is in the sheet once. Only new mail is looked for now.'); }
     for (var i = 0; i < jobs.length; i++) {
       if (i > 0 && Date.now() - runStart > 150 * 1000) break;   // 6 min limit — baaki din agle trigger (5 min) me
       var r = tollImportOne_(ss, jobs[i], runStart);
@@ -78,8 +83,11 @@ function tollParseMail_(html) {
 function tollDoneDates_(ss) {
   var out = {}, log = ss.getSheetByName(TOLL_CFG.LOG_TAB);
   if (!log || log.getLastRow() < 2) return out;
+  var tz = ss.getSpreadsheetTimeZone() || TOLL_CFG.TZ;
   log.getRange(2, 1, log.getLastRow() - 1, 9).getValues().forEach(function (r) {
-    if (String(r[8]) === 'OK' && r[2]) out[String(r[2]).slice(0, 10)] = 1;
+    // The sheet turns the text "2026-12-27" into a Date by itself; String(Date) never matched, so every report was
+    // imported again and again (toll amount and trips added up many times). tollDateStr_ reads both shapes.
+    if (String(r[8]) === 'OK' && r[2]) out[r[2] && r[2].getFullYear ? Utilities.formatDate(r[2], tz, 'yyyy-MM-dd') : tollDateStr_(r[2])] = 1;
   });
   return out;
 }
@@ -89,12 +97,13 @@ function tollImportOne_(ss, job, runStart) {
   var t0 = runStart || Date.now();
   try {
     var agg = tollDownloadAggregate_(job.url, t0, job.reportDate);
+    if (tollDoneDates_(ss)[job.reportDate]) { console.log('Report ' + job.reportDate + ' is already in the sheet — skipped.'); return { ok: true, skipped: true }; }
     var res = tollMergeIntoSheet_(ss, agg.tags, job.reportDate);
     try { tollDailyUpsert_(ss, job.reportDate, agg); } catch (e3) { console.warn('toll daily fail: ' + e3); }
     var stamp = Utilities.formatDate(new Date(), TOLL_CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
     var log = ss.getSheetByName(TOLL_CFG.LOG_TAB) || ss.insertSheet(TOLL_CFG.LOG_TAB);
     if (log.getLastRow() < 1) log.appendRow(['Tab', 'Time', 'Report Date', 'New Tags', 'Updated Tags', 'Toll Txns', 'Total Tags', 'Amount (₹)', 'Status', 'Mail ID']);
-    log.appendRow([TOLL_CFG.SHEET_TAB, stamp, job.reportDate, res.added, res.updated, agg.txns, res.total, Math.round(agg.amount), 'OK', job.id]);
+    log.appendRow([TOLL_CFG.SHEET_TAB, stamp, "'" + job.reportDate, res.added, res.updated, agg.txns, res.total, Math.round(agg.amount), 'OK', job.id]);
     if (log.getLastRow() > 1500) log.deleteRows(2, log.getLastRow() - 1500);
     tollNotifyDashboard_({ spreadsheetId: ss.getId(), at: new Date().toISOString(), reportDate: job.reportDate, newTags: res.added, updatedTags: res.updated, txns: agg.txns, totalTags: res.total, amount: Math.round(agg.amount), mailId: job.id, status: 'OK' });
     return { ok: true };
@@ -103,7 +112,7 @@ function tollImportOne_(ss, job, runStart) {
     if (msg.indexOf('PARTIAL') === 0) { console.log('Download jaari: ' + msg + ' — agla trigger wahin se aage badhayega.'); return { ok: false, partial: true }; }
     try {
       var lg = ss.getSheetByName(TOLL_CFG.LOG_TAB);
-      if (lg) lg.appendRow([TOLL_CFG.SHEET_TAB, Utilities.formatDate(new Date(), TOLL_CFG.TZ, 'yyyy-MM-dd HH:mm:ss'), job.reportDate, '', '', '', '', '', 'ERROR: ' + msg, job.id]);
+      if (lg) lg.appendRow([TOLL_CFG.SHEET_TAB, Utilities.formatDate(new Date(), TOLL_CFG.TZ, 'yyyy-MM-dd HH:mm:ss'), "'" + job.reportDate, '', '', '', '', '', 'ERROR: ' + msg, job.id]);
     } catch (e2) { /* ignore */ }
     console.error('toll import fail ' + job.reportDate + ': ' + msg);
     return { ok: false, error: msg };
@@ -317,8 +326,31 @@ function tollNotifyDashboard_(payload) {
     var secret = PropertiesService.getScriptProperties().getProperty('DASH_SECRET');
     if (!secret) { console.warn('DASH_SECRET set nahi — dashboard ko khabar nahi gayi'); return; }
     payload.secret = secret;
-    UrlFetchApp.fetch(TOLL_CFG.DASH_URL + '/api/push/toll-import', { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true });
+    (TOLL_CFG.DASH_URLS || [TOLL_CFG.DASH_URL]).forEach(function (base) {
+      try { UrlFetchApp.fetch(base + '/api/push/toll-import', { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true }); } catch (e1) { console.warn('dashboard notify fail ' + base + ': ' + e1); }
+    });
   } catch (e) { console.warn('dashboard notify fail: ' + e); }
+}
+
+/**
+ * 🧹 Run ONCE after pasting this version: the "Toll Tags" tab is emptied (headings stay) and every report of the last
+ * 90 days is imported again, one day at a time, oldest first (the 5-minute trigger carries on by itself; ~1 day per run).
+ * Needed because before this fix the same day was added many times, so Toll Amount and Toll Txns are far too high.
+ * Old IMPORT_LOG rows are kept but marked "OK (before rebuild)", so they no longer count as imported.
+ */
+function tollRebuildAll() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(TOLL_CFG.SHEET_TAB);
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getMaxColumns()).clearContent();
+  var log = ss.getSheetByName(TOLL_CFG.LOG_TAB);
+  if (log && log.getLastRow() > 1) {
+    var rg = log.getRange(2, 9, log.getLastRow() - 1, 1), v = rg.getValues();
+    rg.setValues(v.map(function (r) { return [String(r[0]) === 'OK' ? 'OK (before rebuild)' : r[0]]; }));
+  }
+  var it = DriveApp.searchFiles("title contains 'toll_checkpoint_' and trashed = false");
+  while (it.hasNext()) it.next().setTrashed(true);   // half downloads of the old runs
+  PropertiesService.getScriptProperties().setProperty('REBUILD_ALL', '1');
+  console.log('Toll Tags emptied. The trigger now imports every report of the last 90 days once, oldest first.');
 }
 
 /** Ek baar run karo: har 5 minute ka trigger. */
