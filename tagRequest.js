@@ -4652,7 +4652,8 @@ body.colorful .tot b { color: var(--tone); }
   }
   // 🚚 v3.125.1087 — admin: the parcels of the requests in both courier sheets (Trackon · DTDC) in numbers, each a filter
   const PC_GROUP = (p) => (!p ? '' : p.s === 'delivered' ? 'delivered' : p.s === 'back' ? 'back' : p.s === 'stuck' ? 'stuck' : (p.s === 'way' || p.s === 'out') ? 'way' : 'other');
-  const PC_COURIER = (p) => (!p ? '' : /dtdc/i.test(p.c || '') ? 'dtdc' : /trackon/i.test(p.c || '') ? 'trackon' : 'other');
+  // by the courier SHEET the parcel stands in (Trackon Packets / DTDC Packets); the courier column inside can say Delhivery or India Post
+  const PC_COURIER = (p) => { const k = `${(p && p.sh) || ''} ${p && !p.sh ? p.c || '' : ''}`; return !p ? '' : /dtdc/i.test(k) ? 'dtdc' : /trackon/i.test(k) ? 'trackon' : 'other'; };
   const PC_LABEL = { all: 'All parcels', delivered: 'Delivered', way: 'On the way', stuck: 'Stuck 5+ days', back: 'Coming back', other: 'Not in the sheet yet' };
   function courierBarHtml(all) {
     if (!isAdmin() || !state.parcelsAt) return '';
@@ -4662,7 +4663,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!byC.all) return '';
     const g = (k) => `<button type="button" class="chip tr-pc-${k} ${(f.parcel || '') === (k === 'all' ? '' : k) ? 'on' : ''}" data-tr-parcel="${k}"><i class="tr-pc-dot"></i>${PC_LABEL[k]} <span class="count">${fmt(n[k])}</span></button>`;
     const c = (k, label) => `<button type="button" class="chip ${cur === k ? 'on' : ''}" data-tr-pcourier="${k}">${label} <span class="count">${fmt(byC[k])}</span></button>`;
-    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon')}${c('dtdc', 'DTDC')}<span class="tr-pc-sep"></span>${['all', 'delivered', 'way', 'stuck', 'back', 'other'].map(g).join('')}<span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>`;
+    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon sheet')}${c('dtdc', 'DTDC sheet')}<span class="tr-pc-sep"></span>${['all', 'delivered', 'way', 'stuck', 'back', 'other'].map(g).join('')}<span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>`;
   }
   function channelFilterHtml(all) {
     if (!isAdmin()) return '';
