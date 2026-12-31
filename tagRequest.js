@@ -1887,7 +1887,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="wa" title="Tag requests read from WhatsApp Web (read-only extension)">💬 WhatsApp reader</button>' : ''}${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {
@@ -1918,20 +1918,6 @@ body.colorful .tot b { color: var(--tone); }
         U.toast(out.running ? 'Sync is still running on the server — reopen shortly' : 'Agent snapshot synced and saved', 'info');
       } catch (e) { syncError = e.message; updateSyncLabel(); U.toast('Sync failed: ' + e.message, 'err'); }
       finally { reload.disabled = false; }
-    });
-    // 💬 v3.125.1081 — WhatsApp reader: the key for the Chrome extension, how to set it up, and what it read
-    const waBtn = root.querySelector('[data-tr-act="wa"]');
-    if (waBtn) waBtn.addEventListener('click', async () => {
-      let d = null; try { d = await FF.auth.api('/api/wa-inbox/key'); } catch (e) { U.toast('The WhatsApp reader could not be opened just now.', 'err'); return; }
-      const site = location.origin, rows = (d.last || []).map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(x.sender || '')}<br><small class="dim">${esc(x.chat || '')}</small></td><td style="text-align:left;max-width:260px">${esc(x.text || '')}</td><td>${x.state === 'request' ? `<span class="badge green">Request #${esc(String(x.no || ''))}</span><br><small>${esc(x.agent || '')} · ${esc(String(x.total || ''))} tags</small>` : `<span class="badge amber">Needs a look</span><br><small>${esc(x.why || '')}</small>`}</td></tr>`).join('');
-      FF.app.openDrawer({ kicker: '💬 WhatsApp reader', title: 'Tag requests from WhatsApp Web', sub: 'A Chrome extension reads the chats you choose and makes Pending requests here. Nothing is ever sent or typed in WhatsApp; a scan only opens the chats you chose to read them.',
-        body: `<div class="kd-sec"><label class="field" style="display:block"><span class="dim small">Site address</span><input class="input" readonly style="width:100%" value="${esc(site)}"></label>
-          <label class="field" style="display:block;margin-top:8px"><span class="dim small">Reader key (keep it private)</span><input class="input" id="tr-wa-key" readonly style="width:100%" value="${esc(d.key)}"></label>
-          <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="tr-wa-copy">📋 Copy key</button><button class="btn" id="tr-wa-new" title="The old key stops working">↻ New key</button></div>
-          <ol class="small" style="margin:12px 0 0;padding-left:18px;line-height:1.7"><li>In Chrome open <b>chrome://extensions</b>, switch on <b>Developer mode</b> (top right).</li><li>Press <b>Load unpacked</b> and choose the folder <b>whatsapp-reader</b> (in ff-dashboard-test on the Mac).</li><li>Click the extension icon: paste the site address and this key, write the chat names to read, press Save.</li><li>Open <b>web.whatsapp.com</b> and keep it open. A message like "Ramesh 7004xxxxxx VC4 50" becomes a Pending request here.</li><li>To read older messages of every group, press <b>Scan my chats now</b> in the extension (pick how far back), or switch on <b>Auto scan</b>. It opens each chosen chat in turn, so those chats show as read on WhatsApp. An ask already made into a request is not made again.</li></ol></div>
-          <div class="kd-sec"><b>Last messages it read</b>${rows ? `<div class="table-wrap" style="margin-top:8px"><table class="tbl compact"><thead><tr><th>When</th><th>From</th><th>Message</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">Nothing yet.</p>'}</div>` });
-      const c = U.$('#tr-wa-copy'); if (c) c.addEventListener('click', () => U.copyText(d.key).then((ok) => U.toast(ok ? 'Key copied' : 'Copy failed', ok ? 'ok' : 'err')));
-      const n = U.$('#tr-wa-new'); if (n) n.addEventListener('click', async () => { try { const x = await FF.auth.api('/api/wa-inbox/key', 'POST', {}); const i = U.$('#tr-wa-key'); if (i) i.value = x.key; d.key = x.key; U.toast('New key made · paste it in the extension again', 'ok'); } catch { U.toast('A new key could not be made.', 'err'); } });
     });
     const share = root.querySelector('[data-tr-act="share"]');
     if (share) share.addEventListener('click', () => {
@@ -4401,6 +4387,7 @@ body.colorful .tot b { color: var(--tone); }
       if (isAdmin() && channel !== 'both' && dr.agent.channel !== channel) return false;
       if (isAdmin() && f.item && f.item !== 'all' && !hasItem(f.item, dr.req.itemName) && !(dr.req.itemReview && dr.req.itemReview[f.item === 'Matarial' ? 'mat' : f.item === 'Biomatric Device' ? 'bio' : 'x'])) return false;
       if (isAdmin() && f.rep && !repOf(dr.req)) return false;
+      if (isAdmin() && (f.parcel || (f.pc && f.pc !== 'all'))) { const p = csOf(dr); if (!p) return false; if (f.parcel && PC_GROUP(p) !== f.parcel) return false; if (f.pc && f.pc !== 'all' && PC_COURIER(p) !== f.pc) return false; }
       if (!q) return true;
       const r = dr.req, e = r.employee || {};
       const hay = norm([dr.agent.name, dr.agent.agentId, dr.agent.tl, e.name, e.office, r.byName, dr.contact.name, dr.contact.address, dr.contact.pincode, r.id, r.note, r.adminNote].join(' '));
@@ -4663,6 +4650,20 @@ body.colorful .tot b { color: var(--tone); }
     const chip = (k, label) => `<button type="button" class="chip ${state.filter.status === k ? 'on' : ''}" data-tr-chip="${k}">${label} <span class="count">${fmt(counts[k] || 0)}</span></button>`;
     return chip('all', 'All') + STATUS_KEYS.map((k) => chip(k, STATUS[k].label)).join('');
   }
+  // 🚚 v3.125.1087 — admin: the parcels of the requests in both courier sheets (Trackon · DTDC) in numbers, each a filter
+  const PC_GROUP = (p) => (!p ? '' : p.s === 'delivered' ? 'delivered' : p.s === 'back' ? 'back' : p.s === 'stuck' ? 'stuck' : (p.s === 'way' || p.s === 'out') ? 'way' : 'other');
+  const PC_COURIER = (p) => (!p ? '' : /dtdc/i.test(p.c || '') ? 'dtdc' : /trackon/i.test(p.c || '') ? 'trackon' : 'other');
+  const PC_LABEL = { all: 'All parcels', delivered: 'Delivered', way: 'On the way', stuck: 'Stuck 5+ days', back: 'Coming back', other: 'Not in the sheet yet' };
+  function courierBarHtml(all) {
+    if (!isAdmin() || !state.parcelsAt) return '';
+    const f = state.filter, cur = f.pc || 'all', inCour = (p) => cur === 'all' || PC_COURIER(p) === cur;
+    const n = { all: 0, delivered: 0, way: 0, stuck: 0, back: 0, other: 0 }, byC = { all: 0, trackon: 0, dtdc: 0 };
+    all.forEach((dr) => { const p = csOf(dr); if (!p) return; byC.all++; if (byC[PC_COURIER(p)] !== undefined) byC[PC_COURIER(p)]++; if (!inCour(p)) return; n.all++; n[PC_GROUP(p)]++; });
+    if (!byC.all) return '';
+    const g = (k) => `<button type="button" class="chip tr-pc-${k} ${(f.parcel || '') === (k === 'all' ? '' : k) ? 'on' : ''}" data-tr-parcel="${k}"><i class="tr-pc-dot"></i>${PC_LABEL[k]} <span class="count">${fmt(n[k])}</span></button>`;
+    const c = (k, label) => `<button type="button" class="chip ${cur === k ? 'on' : ''}" data-tr-pcourier="${k}">${label} <span class="count">${fmt(byC[k])}</span></button>`;
+    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon')}${c('dtdc', 'DTDC')}<span class="tr-pc-sep"></span>${['all', 'delivered', 'way', 'stuck', 'back', 'other'].map(g).join('')}<span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>`;
+  }
   function channelFilterHtml(all) {
     if (!isAdmin()) return '';
     const counts = { both: all.length, ff: 0, gv: 0 };
@@ -4801,6 +4802,7 @@ body.colorful .tot b { color: var(--tone); }
       <div class="tr-status-bar"><div class="tr-chips" data-tr-chips>${chipsHtml(displayRows(state.requests))}</div>
         <span class="tr-view-btns"><button type="button" class="btn small tr-card-toggle" data-tr-act="card-toggle" title="Phone ke liye card view / poori table">▦ Cards</button>
         <button type="button" class="btn small tr-detail-toggle" data-tr-act="card-details" title="Show / hide stock and issuance numbers in cards">📊 Stock &amp; issuance</button></span></div>
+      <div data-tr-pc-host>${courierBarHtml(displayRows(state.requests))}</div>
       <div data-tr-rc-banner></div>
       <div data-tr-rc-host></div>
       <div data-tr-nc-host></div>
@@ -4948,6 +4950,7 @@ body.colorful .tot b { color: var(--tone); }
     const keys = new Set(all.map((dr) => dr.key));
     [...state.sel].forEach((k) => { if (!keys.has(k)) state.sel.delete(k); });
     state.dview = filterRows(all);
+    { const pcHost = card.querySelector('[data-tr-pc-host]'); if (pcHost) pcHost.innerHTML = courierBarHtml(all); }
     if (isAdmin() && state.sortNeed) state.dview = state.dview.map((dr, i) => ({ dr, i, k: NEED[needOf(dr).key].rank })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.dr);
     const needWrap = card.querySelector('[data-tr-need-wrap]');
     if (needWrap && isAdmin()) { const keepFocus = needWrap.contains(document.activeElement); if (!keepFocus) needWrap.outerHTML = needFilterHtml(all); }
@@ -5352,6 +5355,8 @@ body.colorful .tot b { color: var(--tone); }
       if (source) { state.filter.channel = source.dataset.trChannel || 'both'; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
       const chip = t.closest && t.closest('[data-tr-chip]');
       if (chip) { state.filter.status = chip.dataset.trChip; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
+      const pcb = t.closest && t.closest('[data-tr-parcel], [data-tr-pcourier]');
+      if (pcb) { if (pcb.dataset.trParcel) state.filter.parcel = pcb.dataset.trParcel === 'all' ? '' : pcb.dataset.trParcel; else state.filter.pc = pcb.dataset.trPcourier; if (state.filter.parcel || (state.filter.pc && state.filter.pc !== 'all')) state.filter.status = 'all'; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
       const act = t.closest && t.closest('[data-tr-act]');
       if (act && act.dataset.trAct === 'date-clear') { state.filter.fromDate = ''; state.filter.toDate = ''; state.limit = PAGE_ROWS; renderReqTable(); return; }
       if (act && act.dataset.trAct === 'card-toggle') { try { localStorage.setItem('ff_tr_cards2', cardsOn() ? '0' : '1'); } catch { /* private mode */ } applyCardMode(); return; }
@@ -5888,6 +5893,7 @@ body.colorful .tot b { color: var(--tone); }
             <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="page" aria-label="More">⋯</button><span class="ix-menu" data-ix-menu-box="page" hidden><button type="button" data-ix-act="refresh">↻ Refresh</button><button type="button" data-ix-act="csv">⬇ CSV (all shown)</button><button type="button" data-ix-act="recover">⏪ Restore requests</button><button type="button" data-ix-act="notify-check">🔔 Notification check</button></span></span>
           </div>
           <div class="ix-filters" data-ix-filters ${IX.showFilters ? '' : 'hidden'}></div>
+          <div data-tr-pc-host></div>
           <div class="ix-rows rq-wrap" data-ix-rows>${U.spinner('Loading requests…')}</div>
           <div class="ix-more" data-ix-more></div>
           <div class="ix-bar" data-ix-bar hidden></div>
@@ -5923,6 +5929,7 @@ body.colorful .tot b { color: var(--tone); }
     const q = (s) => root.querySelector(s);
     q('[data-ix-kpis]').innerHTML = ixKpiHtml(all);
     q('[data-ix-tabs]').innerHTML = ixTabsHtml(c);
+    const pcHost = q('[data-tr-pc-host]'); if (pcHost) pcHost.innerHTML = courierBarHtml(all);
     const fl = q('[data-ix-filters]'); if (fl && IX.showFilters && !fl.contains(document.activeElement)) fl.innerHTML = ixFiltersHtml(all);
     const fb = q('[data-ix-act="filters"]'); if (fb) fb.textContent = `Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾`;
     const banner = q('[data-tr-rc-banner]'); if (banner) banner.innerHTML = recoveryBannerHtml();
@@ -6222,6 +6229,8 @@ body.colorful .tot b { color: var(--tone); }
     const closeMenus = (except) => root.querySelectorAll('[data-ix-menu-box]').forEach((m) => { if (m !== except) m.hidden = true; });
     if (!IX.docClick) { IX.docClick = (e) => { const r = ixRoot(); if (r && !(e.target.closest && e.target.closest('.ix-menu-wrap'))) r.querySelectorAll('[data-ix-menu-box]').forEach((m) => { m.hidden = true; }); }; document.addEventListener('click', IX.docClick); }
     root.addEventListener('click', (e) => {
+      const pcb = e.target.closest && e.target.closest('[data-tr-parcel], [data-tr-pcourier]');
+      if (pcb) { if (pcb.dataset.trParcel) state.filter.parcel = pcb.dataset.trParcel === 'all' ? '' : pcb.dataset.trParcel; else state.filter.pc = pcb.dataset.trPcourier; if (state.filter.parcel || (state.filter.pc && state.filter.pc !== 'all')) state.filter.status = 'all'; state.limit = PAGE_ROWS; ixPaint(); return; }
       const t = e.target;
       const menuBtn = t.closest && t.closest('[data-ix-menu]');
       if (menuBtn) { const box = menuBtn.parentElement.querySelector('[data-ix-menu-box]'); closeMenus(box); if (box) box.hidden = !box.hidden; return; }
