@@ -110,3 +110,15 @@ test('v3.125.357 — Class column (CCH) tag row me + 7 din ka mail query', async
   const r = ctx.m([['A1', 'V1', 'X', '1', 10, 1, '2026-11-17', '2026-11-17']], Object.assign({}, st.tags, { B2: { vrn: 'V2', an: '', ai: '', cc: 'VC4', amt: 5, n: 1 } }), '2026-11-18');
   assert.equal(r.rows[0][8], 'VC20'); assert.equal(r.fresh[0][8], 'VC4'); assert.equal(r.fresh[0].length, 9);
 });
+
+test('31 Dec fix: a report date the sheet turned into a Date still counts as imported (no second import)', () => {
+  const c2 = vm.createContext({ console, Utilities: { formatDate: (d, tz, f) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; } } });
+  vm.runInContext(src + '\nthis.__d = { tollDoneDates_ };', c2);
+  const rows = [['Toll Tags', 't', new Date(2026, 11, 27), 0, 1, 1, 1, 1, 'OK'], ['Toll Tags', 't', '2026-12-26', 0, 1, 1, 1, 1, 'OK'], ['Toll Tags', 't', '2026-12-25', 0, 1, 1, 1, 1, 'OK (before rebuild)'], ['Toll Tags', 't', "2026-12-24", '', '', '', '', '', 'ERROR: x']];
+  const ss = { getSpreadsheetTimeZone: () => 'Asia/Kolkata', getSheetByName: () => ({ getLastRow: () => rows.length + 1, getRange: () => ({ getValues: () => rows }) }) };
+  const done = c2.__d.tollDoneDates_(ss);
+  assert.equal(done['2026-12-27'], 1);
+  assert.equal(done['2026-12-26'], 1);
+  assert.equal(done['2026-12-25'], undefined);
+  assert.equal(done['2026-12-24'], undefined);
+});

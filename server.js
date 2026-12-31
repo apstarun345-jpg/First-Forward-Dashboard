@@ -166,6 +166,31 @@ function gvizRelease() {
 // 🖥️ v3.125.984 — the admin's own copy of the site runs on a Mac with plenty of memory and its own disk, and is switched off at night.
 // The rules made for the 512 MB server (one job at a time, long waits after a start, heavy work only at night) do not apply there.
 const SITE_COPY = process.env.SITE_COPY === '1';
+// 🌐 v3.125.1083 — Mac copy: when the Mac's own DNS fails (seen 31 Dec 9:00–9:51: "Could not resolve host", Google reads
+// "fetch failed" while the internet itself worked), names are looked up once more through public DNS (1.1.1.1 / 8.8.8.8).
+if (SITE_COPY) {
+  try {
+    const dnsMod = (await import('node:dns')).default;
+    const orig = dnsMod.lookup, alt = new dnsMod.Resolver({ timeout: 4000, tries: 2 });
+    alt.setServers(['1.1.1.1', '8.8.8.8', '1.0.0.1']);
+    let altUsed = 0;
+    const patched = function lookup(host, opts, cb) {
+      if (typeof opts === 'function') { cb = opts; opts = {}; }
+      const o = typeof opts === 'number' ? { family: opts } : (opts || {});
+      orig.call(dnsMod, host, o, (err, addr, fam) => {
+        if (!err || !/ENOTFOUND|EAI_AGAIN|ETIMEOUT|ESERVFAIL|ECONNREFUSED/.test(String(err.code || err.message)) || /^(localhost|127\.|::1)/.test(String(host))) return cb(err, addr, fam);
+        const v6 = o.family === 6;
+        (v6 ? alt.resolve6 : alt.resolve4).call(alt, host, (e2, list) => {
+          if (e2 || !list || !list.length) return cb(err, addr, fam);
+          if (!altUsed++ || altUsed % 50 === 0) console.log(`🌐 the Mac's DNS did not answer for ${host} — public DNS used instead (${altUsed}×)`);
+          const f = v6 ? 6 : 4;
+          return o.all ? cb(null, list.map((a) => ({ address: a, family: f }))) : cb(null, list[0], f);
+        });
+      });
+    };
+    dnsMod.lookup = patched;
+  } catch (e) { console.warn('DNS fallback not set:', String((e && e.message) || e).slice(0, 80)); }
+}
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.RENDER && existsSync('/data') ? '/data' : path.join(__dirname, 'data')));
 // Storage backend: 'appsscript' is chosen automatically when APPS_SCRIPT_URL is configured (recommended on
 // Render free / no-disk plans — see STORAGE_SETUP.md). 'sheets' = service-account mode, 'files' = local JSON.
@@ -1222,6 +1247,35 @@ function macWarmUp() {
   setInterval(() => { try { parcelsFresh(); } catch { /* next round */ } }, 5 * 60e3).unref?.();
   // the dispatch sheets too: each fresh read also refreshes the Last dispatch summary (v3.125.1078)
   setInterval(() => { ledgerIndex(false).catch(() => {}); }, 10 * 60e3).unref?.();
+  // 🛣️ v3.125.1083 — the toll import script tells only the live site; the Mac reads the script's own IMPORT_LOG tab
+  setTimeout(() => { tollLogPull().catch(() => {}); }, 40e3).unref?.();
+  setInterval(() => { tollLogPull().catch(() => {}); }, 30 * 60e3).unref?.();
+}
+/** 🛣️ v3.125.1083 — newest OK import from the Toll Tags sheet's IMPORT_LOG tab → db.settings.tollImport (Data Status, sheet guard, Home). */
+let tollLogBusy = null;
+async function tollLogPull() {
+  if (tollLogBusy) return tollLogBusy;
+  tollLogBusy = (async () => {
+    const id = tollTagsSheetId(); if (!id) return null;
+    const r = await guardStore().call('readtab', { spreadsheetId: id, tab: 'IMPORT_LOG', maxRows: 1600, maxCols: 10 }, { timeoutMs: 120e3, attempts: 2 });
+    if (!r || r.ok === false) throw new Error((r && r.error) || 'IMPORT_LOG could not be read');
+    const rows = (r.values || []).slice(1).filter((x) => String((x && x[8]) || '').trim() === 'OK');
+    if (!rows.length) return null;
+    const x = rows[rows.length - 1], n = (v) => { const k = Number(String(v || '').replace(/[^\d.-]/g, '')); return Number.isFinite(k) && k >= 0 ? Math.round(k) : 0; };
+    const tm = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(x[1] || '').trim());
+    const at = tm ? Date.parse(`${tm[1]}-${tm[2]}-${tm[3]}T${tm[4].padStart(2, '0')}:${tm[5]}:${tm[6] || '00'}+05:30`) : NaN;
+    const rd = serverDate(x[2]) || String(x[2] || '').replace(/^'/, '').slice(0, 10);
+    if (!Number.isFinite(at)) return null;
+    const cur = db.settings.tollImport;
+    if (cur && cur.at >= at) return cur;
+    const info = { at, receivedAt: Date.now(), reportDate: /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : '', newTags: n(x[3]), updatedTags: n(x[4]), txns: n(x[5]), totalTags: n(x[6]), amount: n(x[7]), status: 'OK', mailId: String(x[9] || ''), spreadsheetId: id, via: 'IMPORT_LOG' };
+    db.settings.tollImport = info;
+    db.settings.tollImportLog = [...(Array.isArray(db.settings.tollImportLog) ? db.settings.tollImportLog : []), info].slice(-40);
+    persist('settings').catch(() => {});
+    console.log(`🛣️ toll import read from the sheet: report ${info.reportDate || '?'} · ${info.txns} trips`);
+    return info;
+  })().finally(() => { tollLogBusy = null; });
+  return tollLogBusy;
 }
 // 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension, read-only): messages of the chosen chats come here; a message that asks for tags
 //    (agent + classes + qty) becomes a Pending tag request labelled "WhatsApp" for the admin to approve. Nothing is ever sent to WhatsApp.
@@ -10727,9 +10781,18 @@ async function rememberAsync(url, body, status) {
   return cache.get(url) || out || entry;
 }
 /** Background refresh — user ko kabhi Google ke intezaar me nahi rakhta. */
+// 🖥️ v3.125.1083 — one background refresh per query at a time; on the Mac the heavy local answers (daily tabs) also run
+// one after another, so a burst of stale pages after waking never builds five big answers at once.
+const refreshInflight = new Map();
+let refreshChain = Promise.resolve();
 async function refreshCache(url) {
-  const r = await refreshCacheWhy(url);
-  return r.entry || null;
+  if (refreshInflight.has(url)) return refreshInflight.get(url);
+  const run = () => refreshCacheWhy(url).then((r) => r.entry || null);
+  const job = (SITE_COPY && dailyKeyOfUrl(url)) ? (refreshChain = refreshChain.catch(() => null).then(run)) : run();
+  const p = job.finally(() => refreshInflight.delete(url));
+  refreshInflight.set(url, p);
+  if (refreshInflight.size > 400) refreshInflight.delete(refreshInflight.keys().next().value);
+  return p;
 }
 /** Same as refreshCache, plus why it failed: 'cooldown', 'HTTP 404', 'invalid_query: …', 'no data', or the fetch error. */
 async function refreshCacheWhy(url) {
@@ -11012,8 +11075,14 @@ async function gvTagApplied() {
   // minute later — "JavaScript heap out of memory" / OOM kill / memory-guard restart, every ~10 min on 12 Dec. The next
   // request for a dropped query is answered from the in-memory API table at once (no Google call), one query at a time.
   let dropped = 0;
-  for (const u of [...cache.keys()]) if (dailyKeyOfUrl(u) === t.key) { cache.delete(u); dropped++; }
-  if (dropped) console.log(`📦 GV stock API: ${dropped} cached Tag Assignment answers dropped (rebuilt on next request)`);
+  // 🖥️ v3.125.1083 — on the Mac the old answers stay (enough memory there): with the new signature they are stale, so the
+  // next request gets the old answer at once and the new one is built behind it, one query at a time. Dropping them made
+  // the first pages after a refresh (often right after the Mac woke) wait 30–300 s and hit the 45 s guard.
+  if (SITE_COPY) { for (const u of cache.keys()) if (dailyKeyOfUrl(u) === t.key) dropped++; if (dropped) console.log(`📦 GV stock API: ${dropped} Tag Assignment answers kept as stale (new ones are built one by one)`); }
+  else {
+    for (const u of [...cache.keys()]) if (dailyKeyOfUrl(u) === t.key) { cache.delete(u); dropped++; }
+    if (dropped) console.log(`📦 GV stock API: ${dropped} cached Tag Assignment answers dropped (rebuilt on next request)`);
+  }
   try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
   await yieldLoop();
   gvTagIndexBump();
