@@ -1217,10 +1217,19 @@ function dataStatusRows() {
       note: at ? `${parcelsMemo.map.size} requests with a parcel` : 'Waiting for the courier sheets', kept: !!at, keptAt: iso(at), next: at ? iso(at + 10 * 60e3) : '' }); }
   const saved = Object.fromEntries(savedStatus().map((x) => [x.key, x]));
   for (const [id, key, name, srcT, used, robot] of [['eirdays', 'eir', 'EIR issuance days', 'from EIR · full report and lists', ['Reports', 'Tag Issued'], true], ['gviz', 'gviz', 'KYC ratio and GV totals', 'from EIR and GV Master', ['GV pages', 'Home'], true], ['issuetime', 'issuetime', 'Issue time pattern', 'from EIR · last 30 days', ['Home'], true], ['workpattern', 'workpattern', 'Working pattern of agents', 'from EIR · last 90 days', ['Agents'], true], ['tagneeds', 'tagneeds', 'Tag Needs Agents list', 'from stock and issuance', ['Home', 'Dispatch Planner'], true]]) {
-    const x = saved[key] || {}, at = x.savedAt || x.restoredAt || '';
+    const x = { ...(saved[key] || {}) }, at = x.savedAt || x.restoredAt || '';
+    if (x.err && /retrying soon|just booted|just started/i.test(x.err)) { x.err = ''; x.saving = x.saving || !x.ok; }
+    if (key === 'eir' && !x.ok && SITE_COPY && EIR_RAW_META.size) { x.ok = true; x.detail = `${EIR_RAW_META.size} days kept on this Mac`; }
     add({ id, group: 'built', name, src: srcT, used, robot, changedAt: at, readAt: at, state: x.saving || x.progress ? 'load' : x.ok ? 'ok' : x.err ? 'bad' : 'wait', note: x.saving || x.progress ? `Saving${x.progress ? ` ${x.progress}` : ''}` : x.ok ? (x.detail || '') : x.err ? dsWhy(x.err) : 'Built at night', kept: !!x.ok, keptAt: at, next: key === 'gviz' ? 'every 10 min' : 'nightly' });
   }
   if (booting) for (const r of out) if (r.state === 'wait') r.state = 'load';
+  // v3.125.1085 — a read that failed while a good copy is in use is not a problem for anyone using the site: the copy is
+  // shown and the read is tried again by itself. Only a sheet that cannot be opened at all (moved / not shared) stays red.
+  for (const r of out) {
+    if (r.state !== 'bad' || !r.kept || /cannot be opened|not shared|moved/i.test(r.note || '')) continue;
+    r.state = 'ok'; r.retry = true;
+    r.note = `Using the copy from ${r.keptAt ? new Date(r.keptAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) : 'earlier'} · the last read did not finish, trying again by itself`;
+  }
   return out;
 }
 function dataStatusRefresh(id) {
@@ -6645,7 +6654,11 @@ async function loadLedgerAgg() {
       counts[src.id] = n;
       return tmp;
     } catch (err) {
-      if (ledgerNeedsScript(err)) { try { const rows = await ledgerViaScript(src); tmp.ff.clear(); tmp.gv.clear(); for (const e of rows) ledgerAggAddRow({ ff: tmp.ff, gv: tmp.gv }, { ...e, ch: src.ch }); counts[src.id] = rows.length; return tmp; } catch (e2) { err = e2; } }
+      if (ledgerNeedsScript(err)) {
+        const g = ledgerState.good && ledgerState.good[src.id];   // v3.125.1085 — the index read this tab minutes ago: use those rows
+        const fromIndex = g && g.rows && g.rows.length && Date.now() - g.at < 45 * 60e3 ? g.rows : null;
+        try { const rows = fromIndex || await ledgerViaScript(src); tmp.ff.clear(); tmp.gv.clear(); for (const e of rows) ledgerAggAddRow({ ff: tmp.ff, gv: tmp.gv }, { ...e, ch: src.ch }); counts[src.id] = rows.length; return tmp; } catch (e2) { err = e2; }
+      }
       errors[src.id] = ledgerErrText(src, err);
       return null;
     }
@@ -11453,8 +11466,9 @@ async function eirRawSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   // v3.125.815 — the OOM kills came right after "EIR raw snapshot sheet me" at boot (it re-saved what had just been restored: 12 MB base64 + JSON copies on top of ~400 MB).
   //   No save in the first 10 min after start, and only below 360 MB.
-  if (process.uptime() < 600 || rssMB() > 360) { eirSnap.err = 'memory high / just booted — retrying soon'; return false; }
-  if (rssMB() > 420) { eirSnap.err = 'memory high — retrying soon'; return false; }   // v3.125.659/676 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
+  const memCap = SITE_COPY ? 1400 : 360;   // v3.125.1085 — the Mac is not bound by Render's 512 MB
+  if (process.uptime() < (SITE_COPY ? 120 : 600) || rssMB() > memCap) { eirSnap.err = 'retrying soon (just started)'; return false; }
+  if (rssMB() > memCap + 60) { eirSnap.err = 'retrying soon (memory)'; return false; }   // v3.125.659/676 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
   try {
     const cfg = eirRawCfg(), today = istTodayKey();
     const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to = addDayKey(today, -1);
