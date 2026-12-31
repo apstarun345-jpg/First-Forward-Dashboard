@@ -38,3 +38,21 @@ export function agentWatchCalc(rows, requests, parcelMap, today) {
   return { last, idle, quiet };
 }
 export const byTl = (L) => { const m = new Map(); for (const x of L) { const k = `${x.ch}|${agentKeyName(x.tl) || '—'}`; if (!m.has(k)) m.set(k, { tl: x.tl || 'No TL', ch: x.ch, L: [] }); m.get(k).L.push(x); } return [...m.values()].sort((a, b) => b.L.length - a.L.length); };
+/** v3.125.1090 — how many days each stock lasts: stock now ÷ average daily issuance of the last 7 finished days.
+ *  VC4 and VC20 come out of one stock, so they are one group. stocks: { ff: { classes }, gv: { classes } } (classBucket keys). */
+export function stockForecast(rows, stocks, last) {
+  if (!last) return [];
+  const from = isoAdd(last, -7), iss = { ff: { core: 0, comm: 0 }, gv: { core: 0, comm: 0 } };
+  for (const r of rows || []) { if (!r || r.agentOnly || !r.date || r.date <= from || r.date > last || !iss[r.ch]) continue; iss[r.ch][r.cls === 'vc5' ? 'comm' : 'core'] += Number(r.n) || 0; }
+  const out = [];
+  for (const ch of ['ff', 'gv']) {
+    const c = (stocks && stocks[ch] && stocks[ch].classes) || null; if (!c) continue;
+    const core = (Number(c.VC4) || 0) + (Number(c.VC20) || 0), comm = Object.entries(c).filter(([k]) => k !== 'VC4' && k !== 'VC20').reduce((m, [, v]) => m + (Number(v) || 0), 0);
+    for (const [k, name, stock] of [['core', 'VC4 + VC20', core], ['comm', 'VC5+', comm]]) {
+      const perDay = iss[ch][k] / 7; if (!(perDay > 0) || !stock) continue;
+      const days = stock / perDay;
+      out.push({ ch, key: `${ch}:${k}`, name, stock, perDay: Math.round(perDay * 10) / 10, days: Math.round(days * 10) / 10, endsOn: isoAdd(last, Math.floor(days)) });
+    }
+  }
+  return out;
+}

@@ -41,3 +41,14 @@ test('a delivered parcel with no tag sold since it was sent (7+ days) is idle st
   assert.deepEqual(r.idle.map((x) => x.id), ['a']);
   assert.equal(r.idle[0].days, 12);
 });
+
+import { stockForecast } from '../agent-watch.js';
+test('stock lasts: VC4 and VC20 together, 7-day pace, agent-only rows not counted', () => {
+  const rows = [];
+  for (let i = 0; i < 10; i++) { const d = new Date(Date.parse('2026-12-21') + i * 864e5).toISOString().slice(0, 10); rows.push({ date: d, ch: 'ff', cls: 'vc4', n: 80 }, { date: d, ch: 'ff', cls: 'vc20', n: 20 }, { date: d, ch: 'ff', cls: 'vc5', n: 10 }, { date: d, ch: 'gv', cls: 'vc4', n: 999, agentOnly: true }); }
+  const F = stockForecast(rows, { ff: { classes: { VC4: 700, VC20: 100, 'VC5+': 300 } }, gv: { classes: { VC4: 50 } } }, '2026-12-30');
+  const core = F.find((x) => x.key === 'ff:core'), comm = F.find((x) => x.key === 'ff:comm');
+  assert.equal(core.perDay, 100); assert.equal(core.days, 8); assert.equal(core.endsOn, '2027-01-07');
+  assert.equal(comm.days, 30);
+  assert.equal(F.some((x) => x.ch === 'gv'), false);   // no GV issuance in EIR rows → no guess
+});

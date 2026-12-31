@@ -58,7 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
 import { jsonBuffer, jsonHash, pack, packSync, unpack } from './json-pieces.js';
-import { agentWatchCalc, byTl, isoAdd, niceDay } from './agent-watch.js';
+import { agentWatchCalc, byTl, isoAdd, niceDay, stockForecast } from './agent-watch.js';
 import { sendMail, mailConfigured, diagnoseMail, mailHint, availableProviders, resolveProviders, resetMailMemo, MAIL_PROVIDERS, splitRecipients } from './mailer.js';
 import { DEFAULT_DISPATCH_EMAIL, normalizeDispatchEmail, buildDispatchPlan, dispatchEmailContent } from './dispatch-email.js';
 import { createMappingStock, sheetIdFrom, identifierText, expandIdentifierNumber, idKey as mappingIdKey, compareBarcode } from './mapping-stock.js';
@@ -1281,7 +1281,7 @@ function opsWatch() {
       if (fresh.length) {
         const name = (x) => String((x.r.agent && x.r.agent.name) || 'An agent').trim();
         const line = (x) => `${name(x)}${x.r.no ? ` · request #${x.r.no}` : ''} · ${x.v.c || 'courier'}${x.v.a ? ` ${x.v.a}` : ''}${x.v.d ? ` · sent ${x.v.d}` : ''}`;
-        recordNotification({ type: 'alert', title: fresh.length === 1 ? `↩️ Parcel coming back · ${name(fresh[0])}` : `↩️ ${fresh.length} parcels coming back`, body: fresh.slice(0, 8).map(line).join('\n') + (fresh.length > 8 ? `\n+${fresh.length - 8} more` : ''), target: 'admin', routeKey: 'tagRequest',
+        recordNotification({ type: 'alert', title: fresh.length === 1 ? `↩️ Parcel coming back · ${name(fresh[0])}` : `↩️ ${fresh.length} parcels coming back`, body: fresh.slice(0, 8).map(line).join('\n') + (fresh.length > 8 ? `\n+${fresh.length - 8} more` : '') + '\nTag Request → Coming back → Send again makes a new request with the same agent and quantities.', target: 'admin', routeKey: 'tagRequest',
           meta: { parcelBack: true, count: fresh.length, names: fresh.slice(0, 5).map(name), courier: fresh[0].v.c || '', link: '#/tagRequest' } });
         console.log(`↩️ parcels coming back: ${fresh.length}`);
       }
@@ -1344,6 +1344,18 @@ async function agentWatch(force = false) {
         target: 'admin', meta: { agentsQuiet: true, count: r.quiet.length, tls: T.slice(0, 3).map((t) => ({ tl: t.tl, n: t.L.length })), link: '#/performance' } });
       if (!SITE_COPY && feats().quietTlMail === true) await quietTlMails(T, r.last).catch((e) => console.warn('quiet TL mail:', String((e && e.message) || e).slice(0, 120)));
     }
+    // stock: how many days each lasts (7-day issuance), told once a day when a stock has under 10 days
+    try {
+      const [ffS, gvS] = await Promise.all([stockSnapshot(), gvStockSnapshot()]);
+      const F = stockForecast(rows, { ff: ffS, gv: gvS }, r.last); W.forecast = { at: Date.now(), last: r.last, items: F };
+      const low = F.filter((x) => x.days < 10);
+      if (low.length && feats().alerts.lowCover !== false) {
+        const chS2 = (c) => (c === 'gv' ? 'GV' : 'FF');
+        recordNotification({ type: 'alert', title: `📦 Stock running out · ${chS2(low[0].ch)} ${low[0].name} ≈ ${Math.max(1, Math.round(low[0].days))} days`,
+          body: low.map((x) => `${chS2(x.ch)} ${x.name}: ${x.stock.toLocaleString('en-IN')} tags · ${x.perDay}/day → lasts till about ${niceDay(x.endsOn)} (${Math.round(x.days)} days)`).join('\n') + '\nBased on the issuance of the last 7 days.',
+          target: 'admin', routeKey: 'lowStock', meta: { stockForecast: true, items: low.slice(0, 4).map((x) => ({ ch: x.ch, name: x.name, days: Math.round(x.days), endsOn: x.endsOn })), link: '#/stock' } });
+      }
+    } catch (e) { console.warn('stock forecast:', String((e && e.message) || e).slice(0, 100)); }
     persist('notify').catch(() => {});
     console.log(`👀 agent watch: ${r.idle.length} idle parcels (${fresh.length} new) · ${r.quiet.length} quiet agents · up to ${r.last}`);
     return r;
@@ -13896,7 +13908,7 @@ async function handleApi(req, res, url) {
     const daily = watch.daily && typeof watch.daily === 'object' ? watch.daily : {};
     const summary = sourceAwareDigestSummary(daily, dateKeyNow().slice(0, 7));
     const issuance = Object.keys(daily).sort().slice(-180).map((date) => { const v = digestDay(daily[date]); return { date, ff: Number(v.ff) || 0, gv: Number(v.gv) || 0 }; });
-    return sendJson(res, 200, { points, issuance, cover: watch.cover || null, thresholds: db.settings.thresholds || {}, mtd: { ff: summary.ff, gv: summary.gv, total: summary.total, days: summary.activeDays, activeDays: summary.activeDays, observedDays: summary.observedDays, zeroDays: summary.zeroDays, ffDays: summary.ffDays, gvDays: summary.gvDays } });
+    return sendJson(res, 200, { points, issuance, forecast: watch.forecast || null, cover: watch.cover || null, thresholds: db.settings.thresholds || {}, mtd: { ff: summary.ff, gv: summary.gv, total: summary.total, days: summary.activeDays, activeDays: summary.activeDays, observedDays: summary.observedDays, zeroDays: summary.zeroDays, ffDays: summary.ffDays, gvDays: summary.gvDays } });
   }
   // v3.125.1046 — private talk with the Telegram bot (telegram-chat.js); it lives on the live site, which is always on
   if (p === HOOK_PATH && method === 'POST') {
