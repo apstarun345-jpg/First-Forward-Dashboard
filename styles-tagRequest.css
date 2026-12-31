@@ -950,3 +950,9 @@ html[data-theme="dark"] .tr-pc-title { color: #93c5fd; }
 .tr-pcf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .tr-pcf-box textarea { width: 100%; box-sizing: border-box; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 6px 8px; resize: vertical; background: var(--bg, #f8fafc); color: inherit; }
 .tr-pcf-box .tr-pcf-head button.btn.done { background: #16a34a; border-color: #16a34a; color: #fff; display: inline-flex; align-items: center; gap: 4px; }
+/* v3.125.1090 — agent still sits on the last parcel · send a returned parcel again */
+.tr-unsold { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #b45309; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 999px; padding: 2px 8px; margin-right: 6px; white-space: nowrap; }
+.tr-unsold::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d97706; }
+.tr-unsold-lg { white-space: normal; font-size: 12px; border-radius: 8px; padding: 4px 10px; max-width: 360px; }
+.tr-resend { border: 1px solid #dc2626; color: #b91c1c; background: transparent; }
+.tr-resend:hover { background: #fee2e2; }

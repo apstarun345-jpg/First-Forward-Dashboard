@@ -4575,7 +4575,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!isAdmin()) return `<div class="tr-st-cell">${top}${r.adminNote ? `<small class="dim tr-note" title="${esc(r.adminNote)}">💬 ${esc(String(r.adminNote).slice(0, 60))}</small>` : ''}</div>`;
     const status = r.status || 'pending';
     return `<div class="tr-st-cell">${top}
-      ${status === 'pending' ? `<button class="btn small primary tr-approve" data-tr-op="approve" data-key="${esc(dr.key)}">✅ Approve</button>` : ''}
+      ${status === 'pending' ? `${unsoldBadge(dr)}<button class="btn small primary tr-approve" data-tr-op="approve" data-key="${esc(dr.key)}">✅ Approve</button>` : ''}${(csOf(dr) || {}).s === 'back' ? `<button class="btn small tr-resend" data-tr-op="resend" data-key="${esc(dr.key)}">Send again</button>` : ''}
       <select class="input tr-status-sel" data-tr-status data-key="${esc(dr.key)}" aria-label="Change status">${STATUS_KEYS.map((k) => `<option value="${k}" ${k === status ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}</select>
       <select class="input tr-courier-sel" data-tr-courier data-key="${esc(dr.key)}" aria-label="Select courier" title="🚚 Courier — this name is printed on the label">${courierPickOptions(r.courier).map((c) => `<option value="${esc(c)}" ${String(r.courier || '').toLowerCase() === c.toLowerCase() ? 'selected' : ''}>${c ? `🚚 ${esc(c)}` : '🚚 select courier'}</option>`).join('')}</select>
       <div class="tr-bc-box" title="First / Last barcode — you can choose the column from the dropdown in Google Sheet"><input class="input mono small" data-tr-bc="firstBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 First barcode" value="${esc(r.firstBarcode || '')}" style="width:100%;margin-top:4px"><input class="input mono small" data-tr-bc="lastBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 Last barcode" value="${esc(r.lastBarcode || '')}" style="width:100%;margin-top:4px"></div>
@@ -4669,6 +4669,33 @@ body.colorful .tot b { color: var(--tone); }
     const box = (k) => { const t = pcFollowText(k, all); return t ? `<div class="tr-pcf-box"><div class="tr-pcf-head"><b>${k === 'dtdc' ? 'DTDC sheet' : 'Trackon sheet'}</b><button type="button" class="btn btn-sm" data-tr-pcfcopy="${k}">Copy message</button></div><textarea readonly rows="6">${esc(t)}</textarea></div>` : ''; };
     const html = box('trackon') + box('dtdc');
     return `<div class="tr-pcf">${html || '<p class="dim small">No parcel is stuck 5+ days right now.</p>'}</div>`;
+  }
+  /** v3.125.1090 — the same agent's earlier parcel was delivered and has sold nothing in 7+ days (state.idle comes from the server's daily check) */
+  const sameAgent = (a, b) => { a = a || {}; b = b || {}; const ia = keepId(a.agentId || a.id), ib = keepId(b.agentId || b.id); if (ia && ib) return ia === ib; return !!norm(a.name) && norm(a.name) === norm(b.name) && (a.channel || '') === (b.channel || ''); };
+  function unsoldOf(dr) {
+    if (!isAdmin() || !(state.idle || []).length || !dr || !dr.req) return null;
+    const hit = (state.requests || []).find((q) => q && q.id !== dr.req.id && state.idle.includes(q.id) && sameAgent(q.agent, dr.req.agent));
+    if (!hit) return null; const p = (state.parcels || {})[hit.id] || {};
+    return { no: hit.no || '', sent: p.d || '' };
+  }
+  const unsoldText = (u) => `The last parcel${u.no ? ` (#${u.no})` : ''} was delivered${u.sent ? ` (sent ${pcDay(u.sent)})` : ''}, but no tag has been sold since.`;
+  const unsoldBadge = (dr) => { const u = unsoldOf(dr); return u ? `<span class="tr-unsold" title="${esc(unsoldText(u))}">No sale since last parcel</span>` : ''; };
+  /** ask once before approving requests whose agent still sits on the last parcel */
+  function unsoldOk(drs) {
+    const L = drs.map((dr) => ({ dr, u: unsoldOf(dr) })).filter((x) => x.u); if (!L.length) return true;
+    return window.confirm(L.length === 1 ? `${L[0].dr.agent.name}: ${unsoldText(L[0].u)}\n\nApprove anyway?` : `${L.length} of these agents have not sold a tag since their last parcel was delivered:\n${L.slice(0, 8).map((x) => `• ${x.dr.agent.name}`).join('\n')}\n\nApprove anyway?`);
+  }
+  /** v3.125.1090 — a parcel that came back: a new request draft with the same agent, address and quantities */
+  function resendDraft(dr) {
+    const r = dr.req || {}, a = r.agent || {}, q = emptyQty();
+    (dr.rows || r.rows || []).forEach((x) => { const k = String(x.cls || '').toUpperCase(); const n = num(x.approved) || num(x.requested); if (Object.hasOwn(q, k) && n > 0) q[k] = String(Math.round(n)); });
+    const row = newRow({ agentId: keepId(a.agentId || a.id), name: clean(a.name), tl: clean(a.tl), channel: a.channel || '', mobile: clean(a.mobile), address: clean(a.address), pincode: clean(a.pincode), dispatchName: clean(a.dispatchName || ''), q });
+    const empty = state.rows.every((x) => !rowHasContent(x));
+    state.rows = empty ? [row] : [...state.rows, row];
+    if (Object.values(q).some((v) => num(v) > 0)) addFastag();
+    state.note = clean(`${state.note || ''} Sent again: the parcel of request #${r.no || ''} came back.`);
+    state.view = 'form'; renderRoot();
+    U.toast(`${a.name || 'Agent'} added to a new request — check and send`, 'ok');
   }
   function pcFollowClick(t, repaint) {
     if (!t || !t.closest) return false;
@@ -5067,6 +5094,7 @@ body.colorful .tot b { color: var(--tone); }
     return out;
   }
   const findDr = (key) => displayRows(state.requests).find((dr) => dr.key === key) || null;
+  const drOfReq = (r) => displayRows(state.requests).find((dr) => dr.req === r) || null;
   function replaceRequest(updated) {
     if (!updated || !updated.id) return;
     const i = state.requests.findIndex((x) => x.id === updated.id);
@@ -5323,7 +5351,7 @@ body.colorful .tot b { color: var(--tone); }
     U.toast(`${STATUS[status].label}: ${ok} updated${fail ? ` · ⚠️ ${fail} failed (restored)` : ''}`, fail ? 'warn' : 'ok');
     if (U.feedback) U.feedback(fail ? 'warn' : 'done');
   }
-  const bulkApprove = () => bulkSetStatus('approved');
+  const bulkApprove = () => { if (unsoldOk(selectedRequests().filter((r) => (r.status || 'pending') === 'pending').map(drOfReq).filter(Boolean))) bulkSetStatus('approved'); };
   function exportCsv() {
     if (FF.auth && FF.auth.can && !FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const rows = state.sel.size ? displayRows(state.requests).filter((dr) => state.sel.has(dr.key)) : state.dview;
@@ -5403,7 +5431,8 @@ body.colorful .tot b { color: var(--tone); }
       const dr = findDr(opEl.dataset.key);
       if (!dr) return;
       const op = opEl.dataset.trOp;
-      if (op === 'approve') setStatus(dr, 'approved', opEl);
+      if (op === 'approve') { if (unsoldOk([dr])) setStatus(dr, 'approved', opEl); }
+      else if (op === 'resend') resendDraft(dr);
       else if (op === 'edit') startEdit(dr);
       else if (op === 'cancel') { state.edit = null; renderReqTable(); }
       else if (op === 'save') saveEdit();
@@ -5641,14 +5670,14 @@ body.colorful .tot b { color: var(--tone); }
     const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
     const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
     const p = csOf(dr), c = rqCourierCells(st, r.courier, p, '', r.dispatchedAt || r.updatedAt || r.at);
-    const acts = st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
+    const acts = (p && p.s === 'back' ? `<button type="button" class="btn small tr-resend" data-ix-op="resend" data-key="${k}">Send again</button>` : '') + (st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
       : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
       : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)
-      : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`;
+      : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`);
     return `<tr class="ix-row st-${esc(st)}${repOf(r) ? ' rep' : ''}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
       <td class="rq-sel" data-l="Select"><input type="checkbox" data-ix-sel="${k}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}"></td>
       <th scope="row" data-l="No. / Date">#${esc(r.no || String(r.id || '').slice(-6))}<small class="rq-sub">${esc(dateLabel(r.at))}</small><small class="rq-sub">${esc(timeLabelShort(r.at))}</small></th>
-      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
+      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}${st === 'pending' ? unsoldBadge(dr) : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
       ${rqCell('Mobile', dr.contact.mobile ? `<a class="rq-mob" href="tel:${esc(String(dr.contact.mobile).replace(/[^\d+]/g, ''))}">${esc(dr.contact.mobile)}</a>` : rqDash)}
       ${rqCell('Tags', tags + repBadgeHtml(r))}
       ${rqCell('Priority', `<span class="badge ${nd.tone}">${nd.label}</span><small class="rq-sub">cover ${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} d`}</small>`)}
@@ -5876,7 +5905,7 @@ body.colorful .tot b { color: var(--tone); }
           <span class="ix-menu" data-ix-menu-box="label" hidden><button type="button" data-ix-op="print1" data-key="${k}">🖨️ Print</button><button type="button" data-ix-op="color1" data-key="${k}">🎨 Colorful label</button><button type="button" data-ix-op="pdf1" data-key="${k}">📄 PDF</button><button type="button" data-ix-op="copy" data-key="${k}">📋 Copy text (WhatsApp)</button></span></span>
         <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="more1" aria-label="More">⋯</button>
           <span class="ix-menu" data-ix-menu-box="more1" hidden>${ixNeedsSheet(r) ? `<button type="button" data-ix-op="push" data-key="${k}">📗 Sheet entry now</button>` : ''}<button type="button" data-ix-op="status" data-status="pending" data-key="${k}">⏳ Set Pending</button><button type="button" data-ix-op="del" data-key="${k}">🗑 Delete request</button></span></span>
-        <span class="ix-sp"></span>${st === 'pending' ? ixHeldNote(im) : ''}${primary}
+        <span class="ix-sp"></span>${st === 'pending' ? ixHeldNote(im) : ''}${st === 'pending' && unsoldOf(dr) ? `<span class="tr-unsold tr-unsold-lg">${esc(unsoldText(unsoldOf(dr)))}</span>` : ''}${(csOf(dr) || {}).s === 'back' ? `<button type="button" class="btn tr-resend" data-ix-op="resend" data-key="${k}">Send again</button>` : ''}${primary}
       </div>`;
   }
   function ixApproveLabel(tags, m) {
@@ -6296,7 +6325,7 @@ body.colorful .tot b { color: var(--tone); }
       const bulk = t.closest && t.closest('[data-ix-bulk]');
       if (bulk) {
         const op = bulk.dataset.ixBulk, list = selectedRequests();
-        if (op === 'approve') ixSetStatusMany(list.filter((r) => (r.status || 'pending') === 'pending'), 'approved');
+        if (op === 'approve') { const P = list.filter((r) => (r.status || 'pending') === 'pending'); if (unsoldOk(P.map(drOfReq).filter(Boolean))) ixSetStatusMany(P, 'approved'); }
         else if (op === 'dispatch') ixOpenDispatch(list);
         else if (op === 'print') openPrint(list, { colorful: false });
         else if (op === 'color-print') openPrint(list, { colorful: true });
@@ -6321,8 +6350,9 @@ body.colorful .tot b { color: var(--tone); }
         if (!dr) return;
         if (op === 'trackno') { ixSelect(dr.key); setTimeout(() => { const f = root.querySelector('[data-ix-f="trackingNo"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 60); return; }
         if (op === 'approve') {
-          ixApprove(dr);
+          if (unsoldOk([dr])) ixApprove(dr);
         }
+        else if (op === 'resend') resendDraft(dr);
         else if (op === 'dispatch1') ixOpenDispatch([dr.req]);
         else if (op === 'status') {
           const s = opEl.dataset.status;

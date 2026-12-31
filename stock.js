@@ -295,7 +295,7 @@ FF.pages = FF.pages || {};
       const label = r.days === null ? 'No issuance this month' : `${U.fmt(Math.round(r.days))} days`;
       return `<div class="st-days-row st-days-${r.tone}"><span class="st-days-name">${esc(r.name)}</span><span class="st-days-bar"><i style="width:${pct.toFixed(1)}%"></i></span><b class="st-days-val">${label}</b><small class="st-days-sub">${U.fmt(r.stock)} with agents${r.perDay ? ` · ${U.fmt(r.perDay)}/day` : ''}</small></div>`;
     }).join('')}</div><div class="st-days-key"><span class="st-days-ok">60+ days</span><span class="st-days-warn">30 to 59 days</span><span class="st-days-low">Under 30 days</span>${P.held && P.held.free ? `<span class="st-days-free">${U.fmt(P.held.free)} tags have no agent in the sheet and are not counted</span>` : ''}</div>`;
-    return card('📅 Days of stock left <span class="dim">(stock with agents ÷ average daily issuance this month)</span>', body, '', 'st-days-card');
+    return card('📅 Days of stock left <span class="dim">(stock with agents ÷ average daily issuance this month)</span>', body + '<div class="st-fc" id="st-fc"></div>', '', 'st-days-card');
   }
 
   function overview(P, el) {
@@ -373,6 +373,10 @@ FF.pages = FF.pages || {};
     }
     { const sl = U.$('#st-sleep', body); if (sl) setTimeout(() => { if (sl.isConnected) FF.lazy.inject('sleepStock').then(() => FF.sleepStock.line(sl)).catch(() => {}); }, 900); }
     FF.auth.api('/api/stock-history').then((out) => {
+      // v3.125.1090 — when each stock runs out at the pace of the last 7 days (FF and GV)
+      { const fc = U.$('#st-fc', body), F = out && out.forecast && Array.isArray(out.forecast.items) ? out.forecast.items : [];
+        if (fc && F.length) { const d = (iso) => { const t = Date.parse(`${iso}T00:00:00Z`); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : iso; };
+          fc.innerHTML = `<div class="st-fc-head">At the pace of the last 7 days, runs out around</div><div class="st-fc-list">${F.map((x) => `<span class="st-fc-item st-fc-${x.days < 10 ? 'low' : x.days < 30 ? 'warn' : 'ok'}"><b>${x.ch === 'gv' ? 'GV' : 'FF'} ${esc(x.name)}</b> ${esc(d(x.endsOn))} <small>${U.fmt(Math.round(x.days))} days · ${U.fmt(x.perDay)}/day</small></span>`).join('')}</div>`; } }
       // 📉 Trend chart (features.stockTrend)
       if (box && box.isConnected) {
         const pts = ((out && out.points) || []).slice(-30);
