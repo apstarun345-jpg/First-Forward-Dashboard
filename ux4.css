@@ -1,0 +1,86 @@
+/* v3.125.1086 — UX pack 4: one status colour set, fixed table headings, hover copy, empty and loading
+   states, quieter robot, form hints, phone tap sizes, steadier type and dark-mode contrast. No purple or pink. */
+:root {
+  --ux4-ok-bg: #dcfce7; --ux4-ok: #15803d;
+  --ux4-load-bg: #dbeafe; --ux4-load: #1d4ed8;
+  --ux4-bad-bg: #fee2e2; --ux4-bad: #b91c1c;
+  --ux4-warn-bg: #fef3c7; --ux4-warn: #b45309;
+  --ux4-line: #dbe4f3;
+}
+html[data-theme="dark"] {
+  --ux4-ok-bg: rgba(34, 197, 94, .16); --ux4-ok: #4ade80;
+  --ux4-load-bg: rgba(59, 130, 246, .18); --ux4-load: #93c5fd;
+  --ux4-bad-bg: rgba(239, 68, 68, .18); --ux4-bad: #fca5a5;
+  --ux4-warn-bg: rgba(245, 158, 11, .18); --ux4-warn: #fcd34d;
+  --ux4-line: #2a3550;
+}
+
+/* 7 — one status colour set: green ready, blue getting ready, red problem, amber needs a look */
+.badge.green, .tag.ok, .pill.ok, .ds-pill.ok { background: var(--ux4-ok-bg); color: var(--ux4-ok); }
+.badge.red, .ds-pill.bad { background: var(--ux4-bad-bg); color: var(--ux4-bad); }
+.badge.amber, .tag.warn, .pill.warn, .ds-pill.wait { background: var(--ux4-warn-bg); color: var(--ux4-warn); }
+.ds-pill.load { background: var(--ux4-load-bg); color: var(--ux4-load); }
+
+/* 1 — recent pages in the menu */
+.ux4-recent { margin: 4px 0 8px; }
+.ux4-recent-head { display: flex; align-items: center; gap: 6px; padding: 6px 14px 4px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+.ux4-recent .nav-item { opacity: .92; }
+.sidebar.collapsed .ux4-recent, .sidebar.mini .ux4-recent { display: none; }
+
+/* 4 — the group label in the top bar goes back */
+#l3-crumb[role="button"] { cursor: pointer; border-radius: 6px; padding: 1px 4px; margin-left: -4px; }
+#l3-crumb[role="button"]:hover { background: rgba(37, 99, 235, .08); text-decoration: underline; }
+
+/* 5 — copy page link */
+.ux4-link.done { color: var(--ux4-ok); }
+
+/* 8 — tall tables scroll inside and keep the heading on top */
+.table-wrap.ux4-tall { max-height: min(72vh, 900px); overflow: auto; overscroll-behavior: contain; }
+.table-wrap.ux4-tall > table > thead th { position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--ux4-line); }
+
+/* 10 — copy a value on hover */
+.ux4-hcopy { position: fixed; z-index: 10040; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--ux4-line); background: var(--card, #fff); color: #1d4ed8; cursor: pointer; box-shadow: 0 2px 6px rgba(15, 23, 42, .12); }
+.ux4-hcopy.done { color: var(--ux4-ok); }
+
+/* 13 — loading boxes shimmer instead of plain text */
+.ux4-loading { position: relative; color: transparent !important; min-height: 44px; border-radius: 10px; background: linear-gradient(90deg, rgba(148, 163, 184, .14) 25%, rgba(148, 163, 184, .28) 37%, rgba(148, 163, 184, .14) 63%); background-size: 400% 100%; animation: ux4-shine 1.4s ease infinite; }
+@keyframes ux4-shine { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .ux4-loading { animation: none; } }
+
+/* 14 — empty table line */
+tr.ux4-empty td { text-align: center; padding: 22px 10px !important; color: #64748b; font-size: 13px; font-style: italic; }
+
+/* 16 — the robot steps aside while scrolling */
+#ff-mascot { transition: transform .25s ease, opacity .25s ease; }
+#ff-mascot.ux4-shy { transform: scale(.62) translate(18%, 18%); opacity: .45; pointer-events: none; }
+
+/* 18 — the message pop-up sits above the phone tab bar */
+@media (max-width: 760px) { #toast.toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+
+/* 20 — mobile / pincode hints while typing */
+input.ux4-bad { border-color: var(--ux4-bad) !important; box-shadow: 0 0 0 3px rgba(220, 38, 38, .12) !important; }
+.ux4-hint { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 600; color: var(--ux4-bad); }
+
+/* 22 — steadier type: three sizes for tables, labels and page titles */
+.tbl td { font-size: 13px; line-height: 1.45; }
+.page-head h1 { letter-spacing: -.01em; }
+
+/* 23 — dark mode: readable table lines and headings */
+html[data-theme="dark"] .tbl th { background: #16213a; color: #cbd5f5; }
+html[data-theme="dark"] .tbl td { border-color: var(--ux4-line); }
+html[data-theme="dark"] tr.ux4-empty td { color: #94a3b8; }
+
+/* 6 — Data Status on a phone: each sheet is a card */
+@media (max-width: 760px) {
+  .ds-tbl thead { display: none; }
+  .ds-tbl, .ds-tbl tbody, .ds-tbl tr, .ds-tbl td { display: block; width: 100%; }
+  .ds-tbl tr:not(.ds-group) { border: 1px solid var(--ux4-line); border-radius: 12px; margin: 8px 0; padding: 8px 10px; }
+  .ds-tbl td { border: 0 !important; padding: 3px 0 !important; text-align: left !important; }
+  .ds-tbl td.ds-used { display: none; }
+}
+
+/* 24 — phone: buttons big enough to tap */
+@media (pointer: coarse) {
+  .btn, .icon-btn, .nav-item, .ds-tab, .notify-group { min-height: 40px; }
+  .btn.small { min-height: 34px; }
+}

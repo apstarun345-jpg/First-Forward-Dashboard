@@ -1013,7 +1013,7 @@ window.FF = window.FF || {};
     const sound = (() => { try { return localStorage.getItem('ff_sound') === '1'; } catch { return false; } })();
     const rows = [
       ['/', 'Open search (agent · TL · ID · barcode)'], ['Ctrl / ⌘ + K', 'Command palette'], ['?', 'This list'],
-      ['Esc', 'Close popup / dropdown'], ['G then H', 'Home'], ['G then R', 'Tag Request'], ['G then S', 'Stock']
+      ['Esc', 'Close popup / dropdown'], ['G then H', 'Home'], ['G then R', 'Tag Request'], ['G then S', 'Stock'], ['G then M', 'Master Search'], ['G then T', 'Tag Tracker'], ['G then D', 'Data Status (Mac)'], ['G then N', 'NPCI Status']
     ];
     const el = U.h(`<div class="ff-keys-sheet" id="ff-keys-sheet" role="dialog" aria-label="Keyboard shortcuts"><div class="ff-keys-card"><div class="ff-keys-head"><b>⌨️ Shortcuts</b><button type="button" class="icon-btn small" data-keys-close aria-label="Close">✕</button></div>
       <table class="ff-keys-tbl"><tbody>${rows.map(([k, d]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
@@ -1036,7 +1036,7 @@ window.FF = window.FF || {};
       const k = String(e.key || '').toLowerCase();
       if (k === 'g') { goAt = Date.now(); return; }
       if (goAt && Date.now() - goAt < 1200) {
-        const dest = { h: 'home', r: 'tagRequest', s: 'stock' }[k];
+        const dest = { h: 'home', r: 'tagRequest', s: 'stock', m: 'masterSearch', t: 'tagTracker', d: 'dataStatus', n: 'npciStatus' }[k];
         goAt = 0;
         if (dest && FF.auth && FF.auth.can && FF.auth.can(dest)) { location.hash = '#/' + dest; }
       }
