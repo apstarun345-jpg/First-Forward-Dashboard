@@ -1546,6 +1546,7 @@ FF.pages = FF.pages || {};
     const emailCard = section('📧 Email <span class="dim">(OTP · digest · report · certificates)</span>', `
       <div class="mail-status" id="em-status"><span class="dim small">Email status loading…</span></div>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailDigest" ${f.emailDigest ? 'checked' : ''}> <b>Also send the digest by email</b> <small class="dim">(push ke saath-saath subah ka summary email par)</small></label>
+      <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.quietTlMail" ${f.quietTlMail === true ? 'checked' : ''}> <b>Mail each TL the agents at 0 for 3 days</b> <small class="dim">— once a day after 10 AM, to the TL's email in the Agent master (TL_Email_Pivot). Only regular agents (5+ tags in the 2 weeks before).</small></label>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.weeklyEmail" ${f.weeklyEmail === true ? 'checked' : ''}> <b>📬 Weekly auto-digest email (admin on/off)</b> <small class="dim">— har Monday, pichhle Mon–Sun ka FF/GV summary + stock. Hour → ⬇️ neeche</small></label>
       <label class="check" style="margin-bottom:6px"><input type="checkbox" data-path="features.emailReport" ${f.emailReport === true ? 'checked' : ''}> <b>📊 Roz ka scheduled report email (HTML + CSV)</b> <small class="dim">— last-14-din table, CSV attach. Hour → ⬇️ neeche</small></label>
       <div class="form-grid">

@@ -58,6 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
 import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
 import { jsonBuffer, jsonHash, pack, packSync, unpack } from './json-pieces.js';
+import { agentWatchCalc, byTl, isoAdd, niceDay } from './agent-watch.js';
 import { sendMail, mailConfigured, diagnoseMail, mailHint, availableProviders, resolveProviders, resetMailMemo, MAIL_PROVIDERS, splitRecipients } from './mailer.js';
 import { DEFAULT_DISPATCH_EMAIL, normalizeDispatchEmail, buildDispatchPlan, dispatchEmailContent } from './dispatch-email.js';
 import { createMappingStock, sheetIdFrom, identifierText, expandIdentifierNumber, idKey as mappingIdKey, compareBarcode } from './mapping-stock.js';
@@ -257,7 +258,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -481,6 +482,7 @@ const DEFAULT_SETTINGS = {
     emailReportHour: 21,
     weeklyEmail: false,  // 📬 weekly auto digest email (Monday)
     weeklyEmailHour: 9,
+    quietTlMail: false, // 😴 v3.125.1089 — mail each TL the agents at 0 for 3 days (Render, once a day)
     anomalyPct: 80,      // 🔍 agent anomaly: itna % gira to alert
     // ---- round 3 ke 6 naye features (sab Settings → 🎛 Features se on/off) ----
     badges: true,        // 🏅 weekly badges + shareable rank card (Performance)
@@ -1306,9 +1308,60 @@ function opsWatch() {
       }
     } catch (e) { console.warn('sheet watch:', String((e && e.message) || e).slice(0, 100)); }
   }
+  agentWatch().catch((e) => console.warn('agent watch:', String((e && e.message) || e).slice(0, 100)));
   if (changed) persist('notify').catch(() => {});
 }
 setTimeout(() => { opsWatch(); setInterval(opsWatch, 10 * 60e3).unref?.(); }, SITE_COPY ? 4 * 60e3 : 6 * 60e3).unref?.();
+/** v3.125.1089 — once a day (after 10 AM IST): (1) a delivered parcel whose agent has sold no tag in the 7+ days since it was sent,
+ *  (4) regular agents with 0 tags in the last 3 days of issuance, by TL. Robot card + phone; optional mail to each TL (Render only, off by default). */
+let agentWatchBusy = false;
+async function agentWatch(force = false) {
+  const W = db.notify.watch || (db.notify.watch = {}), today = dateKeyNow();
+  if (agentWatchBusy || (!force && (W.agentDay === today || istNow().getUTCHours() < 10))) return null;
+  agentWatchBusy = true;
+  try {
+    const rows = await robotEirRows();
+    const reqs = guardRequests(), got = requestParcels(reqs);
+    const r = agentWatchCalc(rows, reqs, got.map, today);
+    if (!r.last) return null;
+    W.agentDay = today; W.idleIds = r.idle.map((x) => x.id); W.idleAt = Date.now();
+    const chS = (c) => (c === 'gv' ? 'GV' : 'FF');
+    // (1) idle stock — each request told once
+    const sent = new Set(Array.isArray(W.idleSent) ? W.idleSent : []), fresh = r.idle.filter((x) => !sent.has(x.id));
+    if (fresh.length) {
+      const T = byTl(fresh);
+      recordNotification({ type: 'alert', title: fresh.length === 1 ? `📦 Tags lying with ${fresh[0].name}` : `📦 Tags lying with ${fresh.length} agents`,
+        body: fresh.slice(0, 10).map((x) => `${x.name}${x.tl ? ` (TL ${x.tl})` : ''} · ${chS(x.ch)} — parcel delivered, sent ${niceDay(x.sent)} (${x.days} days), 0 tags since`).join('\n') + (fresh.length > 10 ? `\n+${fresh.length - 10} more` : ''),
+        target: 'admin', routeKey: 'tagRequest', meta: { idleStock: true, count: fresh.length, tls: T.slice(0, 3).map((t) => ({ tl: t.tl, n: t.L.length })), link: '#/tagRequest' } });
+      for (const x of fresh) sent.add(x.id);
+      W.idleSent = [...sent].slice(-800);
+    }
+    // (4) quiet agents by TL — once a day
+    if (r.quiet.length) {
+      const T = byTl(r.quiet);
+      recordNotification({ type: 'alert', title: `😴 ${r.quiet.length} regular agent${r.quiet.length === 1 ? '' : 's'} at 0 for 3 days`,
+        body: T.slice(0, 12).map((t) => `TL ${t.tl} · ${chS(t.ch)} (${t.L.length}): ${t.L.slice(0, 6).map((x) => x.name).join(', ')}${t.L.length > 6 ? ` +${t.L.length - 6}` : ''}`).join('\n') + `\nNo tag on ${niceDay(isoAdd(r.last, -2))}–${niceDay(r.last)}; each sold 5+ tags in the 2 weeks before.`,
+        target: 'admin', meta: { agentsQuiet: true, count: r.quiet.length, tls: T.slice(0, 3).map((t) => ({ tl: t.tl, n: t.L.length })), link: '#/performance' } });
+      if (!SITE_COPY && feats().quietTlMail === true) await quietTlMails(T, r.last).catch((e) => console.warn('quiet TL mail:', String((e && e.message) || e).slice(0, 120)));
+    }
+    persist('notify').catch(() => {});
+    console.log(`👀 agent watch: ${r.idle.length} idle parcels (${fresh.length} new) · ${r.quiet.length} quiet agents · up to ${r.last}`);
+    return r;
+  } finally { agentWatchBusy = false; }
+}
+async function quietTlMails(T, last) {
+  const cfg = db.settings.email || {}; if (!mailConfigured(cfg)) return;
+  const book = await tihLoadBook(false); let n = 0;
+  for (const t of T) {
+    if (!t.tl || t.tl === 'No TL') continue;
+    const to = book.tlMail({ tlName: t.tl }); if (!to) continue;
+    const lines = t.L.map((x, i) => `${i + 1}. ${x.name} — last tag ${x.lastDay ? niceDay(x.lastDay) : '—'} · ${x.before} tags in the 2 weeks before`);
+    const text = [`Hello ${t.tl},`, '', `These agents in your team have not issued any FASTag for the last 3 days (${niceDay(isoAdd(last, -2))} to ${niceDay(last)}):`, '', ...lines, '', 'Please call them and help them start again.', '', `— ${db.settings.brand || 'First Forward Dashboard'}`].join('\n');
+    await sendMail({ ...cfg, to }, `Agents with no FASTag for 3 days · ${t.L.length} in your team`, text); n++;
+    if (n >= 25) break;
+  }
+  if (n) console.log(`📧 quiet agents: mailed ${n} TLs`);
+}
 /** 🛣️ v3.125.1083 — newest OK import from the Toll Tags sheet's IMPORT_LOG tab → db.settings.tollImport (Data Status, sheet guard, Home). */
 let tollLogBusy = null;
 async function tollLogPull() {
@@ -17156,7 +17209,7 @@ async function handleApi(req, res, url) {
       ? { missing: tagReqRecoveryInfo.missing, found: tagReqRecoveryInfo.found, at: tagReqRecoveryInfo.at, checkedAt: tagReqRecoveryInfo.checkedAt }
       : null;
     const list = visibleTagRequests(user), got = requestParcels(list);
-    return sendJson(res, 200, { ok: true, requests: list, admin: user.role === 'admin', total: all.length, recovery, parcels: Object.fromEntries(got.map), parcelsAt: got.at });
+    return sendJson(res, 200, { ok: true, requests: list, admin: user.role === 'admin', total: all.length, recovery, parcels: Object.fromEntries(got.map), parcelsAt: got.at, ...(user.role === 'admin' ? { idle: ((db.notify.watch || {}).idleIds) || [] } : {}) });
   }
   if (p === '/api/tag-request/sync' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);

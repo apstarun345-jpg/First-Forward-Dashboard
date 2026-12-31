@@ -4334,7 +4334,7 @@ body.colorful .tot b { color: var(--tone); }
     requestsPromise = FF.auth.api('/api/tag-requests').then((out) => {
       state.requests = Array.isArray(out && out.requests) ? out.requests : [];
       state.recoveryInfo = out && out.recovery ? out.recovery : null;
-      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0;
+      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0; state.idle = Array.isArray(out && out.idle) ? out.idle : [];
       state.requestsAt = Date.now(); state.reqLoaded = true; state.reqError = '';
       return state.requests;
     }).catch((err) => { console.warn('tag requests:', err && err.message); state.reqError = (err && err.message) || 'load fail'; state.reqLoaded = true; return state.requests; }).finally(() => { requestsPromise = null; });
@@ -4387,7 +4387,7 @@ body.colorful .tot b { color: var(--tone); }
       if (isAdmin() && channel !== 'both' && dr.agent.channel !== channel) return false;
       if (isAdmin() && f.item && f.item !== 'all' && !hasItem(f.item, dr.req.itemName) && !(dr.req.itemReview && dr.req.itemReview[f.item === 'Matarial' ? 'mat' : f.item === 'Biomatric Device' ? 'bio' : 'x'])) return false;
       if (isAdmin() && f.rep && !repOf(dr.req)) return false;
-      if (isAdmin() && (f.parcel || (f.pc && f.pc !== 'all'))) { const p = csOf(dr); if (!p) return false; if (f.parcel && PC_GROUP(p) !== f.parcel) return false; if (f.pc && f.pc !== 'all' && PC_COURIER(p) !== f.pc) return false; }
+      if (isAdmin() && (f.parcel || (f.pc && f.pc !== 'all'))) { const p = csOf(dr); if (!p) return false; if (f.parcel === 'idle' ? !pcIdle(dr) : (f.parcel && PC_GROUP(p) !== f.parcel)) return false; if (f.pc && f.pc !== 'all' && PC_COURIER(p) !== f.pc) return false; }
       if (!q) return true;
       const r = dr.req, e = r.employee || {};
       const hay = norm([dr.agent.name, dr.agent.agentId, dr.agent.tl, e.name, e.office, r.byName, dr.contact.name, dr.contact.address, dr.contact.pincode, r.id, r.note, r.adminNote].join(' '));
@@ -4654,16 +4654,38 @@ body.colorful .tot b { color: var(--tone); }
   const PC_GROUP = (p) => (!p ? '' : p.s === 'delivered' ? 'delivered' : p.s === 'back' ? 'back' : p.s === 'stuck' ? 'stuck' : (p.s === 'way' || p.s === 'out') ? 'way' : 'other');
   // by the courier SHEET the parcel stands in (Trackon Packets / DTDC Packets); the courier column inside can say Delhivery or India Post
   const PC_COURIER = (p) => { const k = `${(p && p.sh) || ''} ${p && !p.sh ? p.c || '' : ''}`; return !p ? '' : /dtdc/i.test(k) ? 'dtdc' : /trackon/i.test(k) ? 'trackon' : 'other'; };
-  const PC_LABEL = { all: 'All parcels', delivered: 'Delivered', way: 'On the way', stuck: 'Stuck 5+ days', back: 'Coming back', other: 'Not in the sheet yet' };
+  const PC_LABEL = { all: 'All parcels', delivered: 'Delivered', idle: 'No sale 7+ days', way: 'On the way', stuck: 'Stuck 5+ days', back: 'Coming back', other: 'Not in the sheet yet' };
+  const pcIdle = (dr) => (state.idle || []).includes(dr.req.id);
+  const pcDay = (d) => { const t = Date.parse(`${d}T00:00:00Z`); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : (d || '—'); };
+  /** v3.125.1089 — a ready message for the courier about its parcels stuck 5+ days */
+  function pcFollowText(k, all) {
+    const L = all.filter((dr) => { const p = csOf(dr); return p && p.s === 'stuck' && PC_COURIER(p) === k; });
+    if (!L.length) return '';
+    return [`Hello ${k === 'dtdc' ? 'DTDC' : 'Trackon'} team,`, '', `${L.length === 1 ? 'This parcel has' : `These ${L.length} parcels have`} been on the way for 5 days or more. Please check and share the latest status:`, '',
+      ...L.map((dr, i) => { const p = csOf(dr), a = dr.agent || {}; return `${i + 1}. AWB ${p.a || '—'}${p.c ? ` (${p.c})` : ''} · sent ${pcDay(p.d)} · to ${a.name || '—'}${a.pincode ? `, PIN ${a.pincode}` : ''}`; }), '', 'Thank you,', 'ApnaPayment'].join('\n');
+  }
+  function pcFollowHtml(all) {
+    if (!state.pcFollow) return '';
+    const box = (k) => { const t = pcFollowText(k, all); return t ? `<div class="tr-pcf-box"><div class="tr-pcf-head"><b>${k === 'dtdc' ? 'DTDC sheet' : 'Trackon sheet'}</b><button type="button" class="btn btn-sm" data-tr-pcfcopy="${k}">Copy message</button></div><textarea readonly rows="6">${esc(t)}</textarea></div>` : ''; };
+    const html = box('trackon') + box('dtdc');
+    return `<div class="tr-pcf">${html || '<p class="dim small">No parcel is stuck 5+ days right now.</p>'}</div>`;
+  }
+  function pcFollowClick(t, repaint) {
+    if (!t || !t.closest) return false;
+    if (t.closest('[data-tr-pcf]')) { state.pcFollow = !state.pcFollow; repaint(); return true; }
+    const cp = t.closest('[data-tr-pcfcopy]');
+    if (cp) { const txt = pcFollowText(cp.dataset.trPcfcopy, displayRows(state.requests)); U.copyText(txt).then((ok) => { U.toast(ok ? 'Message copied' : 'Copy failed', ok ? 'ok' : 'err'); if (ok) { cp.classList.add('done'); cp.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> Copied'; } }); return true; }
+    return false;
+  }
   function courierBarHtml(all) {
     if (!isAdmin() || !state.parcelsAt) return '';
     const f = state.filter, cur = f.pc || 'all', inCour = (p) => cur === 'all' || PC_COURIER(p) === cur;
-    const n = { all: 0, delivered: 0, way: 0, stuck: 0, back: 0, other: 0 }, byC = { all: 0, trackon: 0, dtdc: 0 };
-    all.forEach((dr) => { const p = csOf(dr); if (!p) return; byC.all++; if (byC[PC_COURIER(p)] !== undefined) byC[PC_COURIER(p)]++; if (!inCour(p)) return; n.all++; n[PC_GROUP(p)]++; });
+    const n = { all: 0, delivered: 0, idle: 0, way: 0, stuck: 0, back: 0, other: 0 }, byC = { all: 0, trackon: 0, dtdc: 0 };
+    all.forEach((dr) => { const p = csOf(dr); if (!p) return; byC.all++; if (byC[PC_COURIER(p)] !== undefined) byC[PC_COURIER(p)]++; if (!inCour(p)) return; n.all++; n[PC_GROUP(p)]++; if (pcIdle(dr)) n.idle++; });
     if (!byC.all) return '';
     const g = (k) => `<button type="button" class="chip tr-pc-${k} ${(f.parcel || '') === (k === 'all' ? '' : k) ? 'on' : ''}" data-tr-parcel="${k}"><i class="tr-pc-dot"></i>${PC_LABEL[k]} <span class="count">${fmt(n[k])}</span></button>`;
     const c = (k, label) => `<button type="button" class="chip ${cur === k ? 'on' : ''}" data-tr-pcourier="${k}">${label} <span class="count">${fmt(byC[k])}</span></button>`;
-    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon sheet')}${c('dtdc', 'DTDC sheet')}<span class="tr-pc-sep"></span>${['all', 'delivered', 'way', 'stuck', 'back', 'other'].map(g).join('')}<span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>`;
+    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon sheet')}${c('dtdc', 'DTDC sheet')}<span class="tr-pc-sep"></span>${['all', 'delivered', ...(n.idle ? ['idle'] : []), 'way', 'stuck', 'back', 'other'].map(g).join('')}${n.stuck ? `<button type="button" class="btn btn-sm tr-pcf-btn ${state.pcFollow ? 'on' : ''}" data-tr-pcf>Follow-up message</button>` : ''}<span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>${pcFollowHtml(all)}`;
   }
   function channelFilterHtml(all) {
     if (!isAdmin()) return '';
@@ -5356,6 +5378,7 @@ body.colorful .tot b { color: var(--tone); }
       if (source) { state.filter.channel = source.dataset.trChannel || 'both'; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
       const chip = t.closest && t.closest('[data-tr-chip]');
       if (chip) { state.filter.status = chip.dataset.trChip; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
+      if (pcFollowClick(t, renderReqTable)) return;
       const pcb = t.closest && t.closest('[data-tr-parcel], [data-tr-pcourier]');
       if (pcb) { if (pcb.dataset.trParcel) state.filter.parcel = pcb.dataset.trParcel === 'all' ? '' : pcb.dataset.trParcel; else state.filter.pc = pcb.dataset.trPcourier; if (state.filter.parcel || (state.filter.pc && state.filter.pc !== 'all')) state.filter.status = 'all'; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
       const act = t.closest && t.closest('[data-tr-act]');
@@ -6230,6 +6253,7 @@ body.colorful .tot b { color: var(--tone); }
     const closeMenus = (except) => root.querySelectorAll('[data-ix-menu-box]').forEach((m) => { if (m !== except) m.hidden = true; });
     if (!IX.docClick) { IX.docClick = (e) => { const r = ixRoot(); if (r && !(e.target.closest && e.target.closest('.ix-menu-wrap'))) r.querySelectorAll('[data-ix-menu-box]').forEach((m) => { m.hidden = true; }); }; document.addEventListener('click', IX.docClick); }
     root.addEventListener('click', (e) => {
+      if (pcFollowClick(e.target, () => ixPaint())) return;
       const pcb = e.target.closest && e.target.closest('[data-tr-parcel], [data-tr-pcourier]');
       if (pcb) { if (pcb.dataset.trParcel) state.filter.parcel = pcb.dataset.trParcel === 'all' ? '' : pcb.dataset.trParcel; else state.filter.pc = pcb.dataset.trPcourier; if (state.filter.parcel || (state.filter.pc && state.filter.pc !== 'all')) state.filter.status = 'all'; state.limit = PAGE_ROWS; ixPaint(); return; }
       const t = e.target;
