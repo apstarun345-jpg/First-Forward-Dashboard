@@ -76,6 +76,7 @@ import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanS
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
 import { createVisitLog } from './visit-log.js';
 import { inboxOf, lostOf, twinOf, askList, answerFor, planFor, setNumbers } from './req-inbox.js';
+import { mergeLines, addSheetLines, linesFromSheet, historyIndex, repeatOf, repeatText } from './item-history.js';
 import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -256,7 +257,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -4259,6 +4260,19 @@ function tagBackupGet() {
   if (!bk || typeof bk.gz !== 'string') return null;
   try { const o = JSON.parse(zlib.gunzipSync(Buffer.from(bk.gz, 'base64')).toString('utf8')); return o && typeof o === 'object' ? o : null; } catch { return null; }
 }
+// 🔁 v3.125.1087 — material / device requests of all time (item-history.js): kept in the same second copy, never cut by age or by the 500 / 1500 limits.
+const itemHist = { sig: null, old: [], sheet: [] };
+const itemGone = (id) => tagBackupDeletedIds.has(String(id));
+/** → finder of an agent's earlier material / device lines (saved history + the list of now). Build once per answer. */
+function itemHistoryFind() {
+  const bk = db.settings && db.settings.__tagDataBackup, sig = (bk && bk.sig) || '';
+  if (itemHist.sig !== sig) { const o = tagBackupGet() || {}; itemHist.old = mergeLines(o.itemLines, o.tagRequests); itemHist.sig = sig; }
+  return historyIndex(addSheetLines(mergeLines(itemHist.old, workspaceStore().tagRequests, itemGone), itemHist.sheet, itemGone).lines);
+}
+/** Text for the admin's notification, '' when nothing is asked again. */
+function itemRepeatNote(list) {
+  try { const find = itemHistoryFind(); return (list || []).map((r) => { const x = repeatOf(r, find); return x ? `${(r.agent && (r.agent.name || r.agent.agentId)) || 'Agent'}: ${repeatText(x)}` : ''; }).filter(Boolean).slice(0, 4).join(' · '); } catch { return ''; }
+}
 async function tagBackupSave() {
   if (tagBackupBusy) return;
   tagBackupBusy = true;
@@ -4270,11 +4284,12 @@ async function tagBackupSave() {
     (Array.isArray(old.tagRequests) ? old.tagRequests : []).filter(tagReqValid).forEach((r) => { if (!tagBackupDeletedIds.has(tagReqKeyOf(r))) byId.set(tagReqKeyOf(r), r); });
     (w.tagRequests || []).filter(tagReqValid).forEach((r) => byId.set(tagReqKeyOf(r), r));
     let list = [...byId.values()].sort((a, b) => (Date.parse(a.at || 0) || 0) - (Date.parse(b.at || 0) || 0));
+    const itemLines = addSheetLines(mergeLines(old.itemLines, list, itemGone), itemHist.sheet, itemGone).lines;   // before the cut below
     if (list.length > TAG_BACKUP_CAP) list = list.slice(-TAG_BACKUP_CAP);
     const addressBook = { ...(old.addressBook && typeof old.addressBook === 'object' ? old.addressBook : {}), ...(w.addressBook && typeof w.addressBook === 'object' ? w.addressBook : {}) };
     const addrDead = { ...(old.addrDeleted && typeof old.addrDeleted === 'object' ? old.addrDeleted : {}), ...(w.addressDeleted && typeof w.addressDeleted === 'object' ? w.addressDeleted : {}) };
     Object.keys(addrDead).forEach((k) => { delete addressBook[k]; });   // delete hua address backup se wapas nahi aata
-    const payload = JSON.stringify({ v: 1, tagRequests: list, addressBook, addrDeleted: addrDead, deleted: [...tagBackupDeletedIds].slice(-500) });
+    const payload = JSON.stringify({ v: 1, tagRequests: list, itemLines, addressBook, addrDeleted: addrDead, deleted: [...tagBackupDeletedIds].slice(-500) });
     const cur = db.settings.__tagDataBackup;
     const sig = crypto.createHash('sha1').update(payload).digest('hex');
     if (cur && cur.sig === sig) return;
@@ -14670,16 +14685,18 @@ async function handleApi(req, res, url) {
     sugNet: Number(t.sugNet) || 0, sugGross: Number(t.sugGross) || 0, cover: t.cover === undefined || t.cover === null ? null : Number(t.cover) || 0
   }));
   // Internal idempotency keys must never be returned by request-list/create APIs.
-  const tagRequestClientView = (r) => {
+  const tagRequestClientView = (r, find) => {
     if (!r || typeof r !== 'object') return r;
     const { submissionId, submissionFingerprint, ...safe } = r;
+    const rep = repeatOf(r, typeof find === 'function' ? find : itemHistoryFind()); if (rep) safe.itemRepeat = rep;   // 🔁 v3.125.1087
     return safe;
   };
   const visibleTagRequests = (user) => {
     if (ensureTagReqNos()) setTimeout(() => { try { persistBackground('notify'); } catch { /* */ } }, 0);
     const all = workspaceStore().tagRequests || [];
     const list = user.role === 'admin' ? all : all.filter((r) => r.by === user.username);
-    return list.slice(-TAG_REQUEST_CAP).reverse().map(tagRequestClientView);
+    const find = itemHistoryFind();
+    return list.slice(-TAG_REQUEST_CAP).reverse().map((r) => tagRequestClientView(r, find));
   };
 
   // ---- 🧑‍🤝‍🧑 v3.30 — har AGENT ki alag request (agent ka mobile · full address · pincode ke saath) ----
@@ -14814,9 +14831,16 @@ async function handleApi(req, res, url) {
     }
     return out.slice(-8).reverse();
   }
+  /** 🔁 v3.125.1087 — material / device in the form that these agents were given or asked for before, at any time. */
+  function tagItemRepeats(body) {
+    const b = normalizeItemUnits({ itemName: body.itemName, bioUnits: body.bioUnits, matUnits: body.matUnits }), itemName = normItemName(b.itemName);
+    if (itemName === 'FASTag') return [];
+    const find = itemHistoryFind();
+    return (Array.isArray(body.agents) ? body.agents : []).slice(0, 40).map((a) => { const agent = tagRequestAgent(a || {}), rep = repeatOf({ ...b, itemName, agent }, find); return rep ? { agentName: agent.name || agent.agentId, agentId: agent.agentId || '', ...rep } : null; }).filter(Boolean);
+  }
   /** Public status card — sirf zaroori fields (address / IP kabhi nahi). */
-  const tagStatusView = (r) => {
-    const rows = r.rows || [];
+  const tagStatusView = (r, find) => {
+    const rows = r.rows || [], itemRepeat = repeatOf(r, typeof find === 'function' ? find : itemHistoryFind());
     const names = [...new Set(rows.map((x) => x.agentName).filter(Boolean))];
     return {
       id: r.id, no: r.no || null, at: r.at, status: r.status || 'pending', total: Number(r.total) || 0, byName: r.byName || '', batch: r.batch || '', courier: r.courier || '', itemName: normItemName(r.itemName), serialNumber: r.serialNumber || '', deviceName: r.deviceName || '', materialDescription: r.materialDescription || '',
@@ -14824,7 +14848,7 @@ async function handleApi(req, res, url) {
       rows: rows.length, agents: Math.max(1, names.length),
       classes: rows.map((x) => ({ cls: x.cls, requested: x.requested === undefined ? Number(x.approved) || 0 : Number(x.requested) || 0, approved: Number(x.approved) || 0, ...(names.length > 1 ? { agent: x.agentName || '' } : {}) })),
       adminNote: r.adminNote || '', note: r.note || '', updatedAt: r.updatedAt || r.at,
-      sheetSynced: !!r.sheetSync && !r.sheetSync.error
+      sheetSynced: !!r.sheetSync && !r.sheetSync.error, ...(itemRepeat ? { itemRepeat } : {})
     };
   };
   /** Submit response me har agent ki chhoti summary (done screen par Request ID list). */
@@ -16623,6 +16647,20 @@ async function handleApi(req, res, url) {
   // retries khatam) — har 5 min (boot ke 60 s baad pehli baar) dobara bhejo. Pichhle 3 din ki approvals hi.
   if (!globalThis.__tagSheetSweepOn) {
     globalThis.__tagSheetSweepOn = true;
+    {   // 🔁 v3.125.1087 — material / device requests from before the history was kept: read once a day from their own sheet tabs (read-only)
+      const seedItems = async () => {
+        const store = sheetSyncStore(); if (!store) return;
+        const got = [], main = tagSheetConfig();
+        for (const kind of ['mat', 'bio']) {
+          const cfg = tagItemCfg(kind); if (!cfg.enabled) continue;
+          const id = cfg.spreadsheetId || sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+          try { const t = await store.call('readtab', { spreadsheetId: id, tab: cfg.tab, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 }); got.push(...linesFromSheet((t && t.values) || [], kind)); } catch { /* next round */ }
+        }
+        if (got.length) { itemHist.sheet = got; tagBackupSchedule(5e3); }
+      };
+      setTimeout(() => { seedItems().catch(() => {}); }, 4 * 60e3).unref?.();
+      setInterval(() => { seedItems().catch(() => {}); }, 24 * 3600e3).unref?.();
+    }
     const sweep = () => {
       try {
         if (!tagSheetAnyEnabled()) return;
@@ -17156,9 +17194,10 @@ async function handleApi(req, res, url) {
       const out = await createTagBatch(drafts, { by: user.username, byName: user.name || user.username, employee, note: shortText(body.note, 300), courier: shortText(body.courier, 40), itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty), bioUnits: body.bioUnits, matUnits: body.matUnits, serialNumber: shortText(body.serialNumber, 900), deviceName: shortText(body.deviceName, 400), materialDescription: shortText(body.materialDescription, 400), updatedBy: user.username, submissionId: body.submissionId });
       const n = out.created.length;
       if (!out.idempotentReplay) try {
+        const again = itemRepeatNote(out.created);
         notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
-          type: 'request', title: `🏷️ Tag request${out.dupCount ? ' 🔁 duplicate' : ''} · ${employee.name}`,
-          body: `${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${body.note ? ` · ${shortText(body.note, 80)}` : ''}`,
+          type: 'request', title: `🏷️ Tag request${again ? ' · Repeat item' : ''}${out.dupCount ? ' 🔁 duplicate' : ''} · ${employee.name}`,
+          body: `${again ? `Asked before — ${again} · ` : ''}${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${body.note ? ` · ${shortText(body.note, 80)}` : ''}`,
           target: 'admin', routeKey: 'tagRequest',
           meta: { requestId: out.created[0].id, requestIds: out.created.map((r) => r.id), batch: out.batch, rows: out.rows, agents: n, total: out.total, duplicates: out.dupCount, username: user.username, link: '#/tagRequest?view=requests' }
         });
@@ -17169,7 +17208,7 @@ async function handleApi(req, res, url) {
         });
       } catch { /* notification optional */ }
       if (!out.idempotentReplay) logAudit(user, 'tag_request_created', { target: out.batch, note: `${n} agents · ${out.total} tags · ${out.created.map((r) => r.id).join(',')}`.slice(0, 300), ip: clientIp(req) });
-      return sendJson(res, 201, { ok: true, request: tagRequestClientView(out.created[0]), requests: out.created.map(tagRequestClientView), batch: { id: out.batch, total: out.total, agents: n, rows: out.rows } });
+      return sendJson(res, 201, { ok: true, request: tagRequestClientView(out.created[0]), requests: out.created.map((r) => tagRequestClientView(r)), batch: { id: out.batch, total: out.total, agents: n, rows: out.rows } });
     }
     const rows = tagRequestRows(body.rows);
     if (!rows.length) throw new HttpError(400, 'At least one row is required (agent + tag class).');
@@ -17267,7 +17306,8 @@ async function handleApi(req, res, url) {
       }
     } catch { /* optional */ }
     logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), data: tagDidData(updated, status), ip: clientIp(req) });
-    return sendJson(res, 200, { ok: true, status, requests: updated, missing, durable });
+    const seen = itemHistoryFind();
+    return sendJson(res, 200, { ok: true, status, requests: updated.map((r) => tagRequestClientView(r, seen)), missing, durable });
   }
   const tagReqPath = p.match(/^\/api\/tag-requests\/([^/]+)$/);
   if (tagReqPath && method === 'PUT') {
@@ -17389,7 +17429,7 @@ async function handleApi(req, res, url) {
     }
     if (body.status !== undefined && row.status !== prevStatus) notifyEmployeeTagPush(row);
     logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, data: tagDidData([row], body.status !== undefined && body.status !== prevStatus ? row.status : ''), ip: clientIp(req) });
-    return sendJson(res, 200, { ok: true, request: row, durable });
+    return sendJson(res, 200, { ok: true, request: tagRequestClientView(row), durable });
   }
   if (tagReqPath && method === 'DELETE') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
@@ -18448,7 +18488,8 @@ async function handleApi(req, res, url) {
       rememberAddressBook(fresh.map(addressEntryFromRequest).filter(Boolean));   // the copy has already written the address sheet
       try {
         const nameOf = (r) => (r.agent && (r.agent.name || r.agent.agentId)) || (r.rows[0] && r.rows[0].agentName) || '', total = fresh.reduce((n, r) => n + r.total, 0);
-        notifyTagReq(fresh.map(nameOf), { type: 'request', title: `🏷️ Tag request · ${fresh[0].byName || 'employee'}`, body: `${fresh.length} agent${fresh.length > 1 ? 's' : ''} · ${total} tags — ${fresh.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`,
+        const again = itemRepeatNote(fresh);
+        notifyTagReq(fresh.map(nameOf), { type: 'request', title: `🏷️ Tag request${again ? ' · Repeat item' : ''} · ${fresh[0].byName || 'employee'}`, body: `${again ? `Asked before — ${again} · ` : ''}${fresh.length} agent${fresh.length > 1 ? 's' : ''} · ${total} tags — ${fresh.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`,
           target: 'admin', routeKey: 'tagRequest', meta: { requestId: fresh[0].id, requestIds: fresh.map((r) => r.id), agents: fresh.length, total, publicLink: true, link: '#/tagRequest?view=requests' } });
       } catch { /* notification optional */ }
       logAudit(null, 'tag_request_from_copy', { actor: 'site-copy', target: fresh.map((r) => r.id).join(',').slice(0, 120), note: `${fresh.length} request(s)` });
@@ -18549,9 +18590,10 @@ async function handleApi(req, res, url) {
       const n = out.created.length;
       const dupIds = [...new Set(out.created.flatMap((r) => r.dupOf || []))];
       try {
+        const again = out.idempotentReplay ? '' : itemRepeatNote(out.created);
         if (!out.idempotentReplay) notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
-          type: 'request', title: `🏷️ Tag request (employee link)${out.dupCount ? ' 🔁 duplicate' : ''} · ${employeeName}`,
-          body: `${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${office ? ` · ${office}` : ''}${note ? ` · ${note.slice(0, 80)}` : ''}${out.dupCount ? ` · 🔁 ${out.dupCount} the agent request is already active (${dupIds.slice(0, 3).join(', ')})` : ''}`,
+          type: 'request', title: `🏷️ Tag request (employee link)${again ? ' · Repeat item' : ''}${out.dupCount ? ' 🔁 duplicate' : ''} · ${employeeName}`,
+          body: `${again ? `Asked before — ${again} · ` : ''}${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${office ? ` · ${office}` : ''}${note ? ` · ${note.slice(0, 80)}` : ''}${out.dupCount ? ` · 🔁 ${out.dupCount} the agent request is already active (${dupIds.slice(0, 3).join(', ')})` : ''}`,
           target: 'admin', routeKey: 'tagRequest',
           meta: { requestId: out.created[0].id, requestIds: out.created.map((r) => r.id), batch: out.batch, rows: out.rows, agents: n, total: out.total, publicLink: true, note, duplicates: out.dupCount, dupOf: dupIds, ...(linkedLiveSession ? { publicSessionId: linkedLiveSession.sessionId } : {}), link: '#/tagRequest?view=requests' }
         });
@@ -18644,7 +18686,7 @@ async function handleApi(req, res, url) {
     if (Array.isArray(body.agents) && body.agents.length) {
       const ip = clientIp(req);
       if (!publicRateOk(`tagcheck:${ip}`, 90, 10 * 60e3)) throw new HttpError(429, 'Too many checks — try again in a while.');
-      return sendJson(res, 200, { ok: true, mode: 'agent', name: employeeName, checked: Math.min(40, body.agents.length), duplicates: tagAgentDupes(body.agents) });
+      return sendJson(res, 200, { ok: true, mode: 'agent', name: employeeName, checked: Math.min(40, body.agents.length), duplicates: tagAgentDupes(body.agents), itemRepeats: tagItemRepeats(body) });
     }
     if (employeeName.length < 2) throw new HttpError(400, 'Enter a name (at least 2 characters) — then we will check the earlier request.');
     const ip = clientIp(req);
@@ -18665,7 +18707,7 @@ async function handleApi(req, res, url) {
     return (workspaceStore().tagRequests || []).filter((r) => r && r.source === 'public-link');
   }
   function employeeStatusSummary(token) {
-    const rows = employeeStatusByToken(token), got = requestParcels(rows), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
+    const rows = employeeStatusByToken(token), got = requestParcels(rows), find = itemHistoryFind(), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     let requestedTags = 0, approvedTags = 0;
     rows.forEach((r) => {
       const st = String(r.status || 'pending').toLowerCase();
@@ -18682,8 +18724,9 @@ async function handleApi(req, res, url) {
       parcelsAt: got.at,
       requests: rows.slice(-TAG_REQUEST_CAP).reverse().map((r) => {
         const classes = Array.isArray(r.rows) ? r.rows : [];
-        const first = classes[0] || {};
+        const first = classes[0] || {}, itemRepeat = repeatOf(r, find);
         return {
+          ...(itemRepeat ? { itemRepeat } : {}), itemName: normItemName(r.itemName), materialDescription: r.materialDescription || '', deviceName: r.deviceName || '',
           id: r.id, no: r.no || null, at: r.at, status: r.status || 'pending', total: Number(r.total) || 0,
           employeeName: (r.employee && r.employee.name) || r.byName || '',
           rows: classes.length,
@@ -18796,8 +18839,8 @@ async function handleApi(req, res, url) {
         const am = tagDigits(r.agent && r.agent.mobile).slice(-10);
         if (am) return am === last10;
         return r.source === 'public-link' && tagDigits(r.employee && r.employee.mobile).slice(-10) === last10; // purani (v3.27) requests
-      }).slice(-25).reverse(), got = requestParcels(list);
-      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r), mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got) })), parcelsAt: got.at });
+      }).slice(-25).reverse(), got = requestParcels(list), find = itemHistoryFind();
+      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r, find), mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got) })), parcelsAt: got.at });
     }
     const id = shortText(url.searchParams.get('id'), 60);
     if (!id) throw new HttpError(400, 'Enter the agent mobile number or the Request ID.');
@@ -18811,7 +18854,7 @@ async function handleApi(req, res, url) {
         rows: (row.rows || []).length, agents: new Set((row.rows || []).map((x) => x.agentName)).size,
         adminNote: row.adminNote || '', note: row.note || '',
         employee: row.employee ? { name: row.employee.name || '', mobile: row.employee.mobile || '', address: row.employee.address || '', pincode: row.employee.pincode || '' } : null,
-        agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch,
+        agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch, itemName: view.itemName, materialDescription: view.materialDescription, deviceName: view.deviceName, ...(view.itemRepeat ? { itemRepeat: view.itemRepeat } : {}),
         sheetSynced: !!row.sheetSync && !row.sheetSync.error, courier: row.courier || '', mobile: String((row.agent && row.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(row, requestParcels([row])),
         updatedAt: row.updatedAt || row.at
       }

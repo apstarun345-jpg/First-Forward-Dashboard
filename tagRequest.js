@@ -1305,6 +1305,35 @@ body.colorful .tot b { color: var(--tone); }
     ['mistake', 'Earlier request had a wrong (lower) quantity'],
     ['other', 'Other reason (will add in note)']
   ];
+  // ---- v3.125.1087 — the same material / device asked again by the same agent, at any time (req.itemRepeat comes from the server) ----
+  const ITEM_REASONS = [
+    ['item-damaged', 'Earlier item is lost, damaged or not working'],
+    ['item-not-received', 'Earlier item was not received'],
+    ['item-more', 'More quantity is needed'],
+    ['item-person', 'It is for another person or counter'],
+    ['item-other', 'Other reason (will add in note)']
+  ];
+  const dupWhy = (k) => ([...DUP_REASONS, ...ITEM_REASONS].find((r) => r[0] === k) || [])[1] || k;
+  const REP_IC = '<svg class="rep-ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>';
+  const nthOf = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  const repOf = (r) => (r && r.itemRepeat && Array.isArray(r.itemRepeat.items) && r.itemRepeat.items.length ? r.itemRepeat : null);
+  const repStatus = (s) => String((STATUS[s] || STATUS.pending).label).replace(/^[^A-Za-z]+/, '');
+  /** Red badge for the request tables: which time it is, and when the item was asked for last. */
+  function repBadgeHtml(r) {
+    const rep = repOf(r); if (!rep) return '';
+    return `<div class="rep-cell"><span class="rep-b">${REP_IC}Repeat · ${esc(nthOf(rep.n))} time</span>${rep.items.slice(0, 3).map((x) => `<small>${esc(x.name)}: last ${esc(longDate(x.last.at))} · ${repStatus(x.last.status)}</small>`).join('')}</div>`;
+  }
+  function repListHtml(rep) {
+    return `<table class="rep-tab"><thead><tr><th>Date</th><th>No.</th><th>Item</th><th>Status</th><th>By</th></tr></thead><tbody>${rep.list.map((x) => `<tr><td>${esc(longDate(x.at))}</td><td>${x.no ? `#${esc(x.no)}` : esc(x.id)}</td><td>${x.items.map((i) => `${esc(i.name)} × ${fmt(i.qty)}${i.review ? ` <small>(${i.review === 'no' ? 'item rejected' : 'item on hold'})</small>` : ''}`).join('<br>')}</td><td><span class="badge ${(STATUS[x.status] || STATUS.pending).tone}">${repStatus(x.status)}</span></td><td>${esc(x.by || '—')}</td></tr>`).join('')}</tbody></table>${rep.more ? `<small class="dim">+${fmt(rep.more)} older</small>` : ''}`;
+  }
+  /** Box on top of the admin's detail panel. */
+  function repBoxHtml(r) {
+    const rep = repOf(r); if (!rep) return '';
+    return `<section class="rep-box" role="note"><h4>${REP_IC}Repeat request</h4><p>${rep.items.map((x) => `<b>${esc(x.name)}</b> is asked for the <b>${esc(nthOf(x.n))} time</b> (${fmt(x.qty)} asked before)`).join('<br>')}</p>${repListHtml(rep)}</section>`;
+  }
+  function dupItemsHtml(items) {
+    return items.map((a) => `<section class="rep-box"><h4>${REP_IC}${esc(a.agentName || 'Agent')}</h4><p>${a.items.map((x) => `<b>${esc(x.name)}</b> would be asked for the <b>${esc(nthOf(x.n))} time</b> (${fmt(x.qty)} asked before)`).join('<br>')}</p>${repListHtml(a)}</section>`).join('');
+  }
   function dupReviewRows(list) {
     const names = new Set();
     (list || []).forEach((d) => (d.matched || []).forEach((m) => names.add(norm(String(m).split(' · ')[0]))));
@@ -1348,8 +1377,8 @@ body.colorful .tot b { color: var(--tone); }
       <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Agent</th><th>Asking now</th><th>Asked before</th><th>📦 Stock</th><th>▶ Issued (this month)</th><th>📅 Last month</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
   }
   function dupWarningHtml() {
-    const list = (state.dup && state.dup.list) || [];
-    if (!list.length) return '';
+    const list = (state.dup && state.dup.list) || [], items = (state.dup && state.dup.items) || [];
+    if (!list.length && !items.length) return '';
     const recent = list.filter((d) => d.repeat7 !== false).length;
     const rows = list.map((d) => {
       const v = STATUS[d.status] || STATUS.pending;
@@ -1358,20 +1387,21 @@ body.colorful .tot b { color: var(--tone); }
     }).join('');
     const dup = state.dup || {};
     const early = !!dup.early;
-    const reasons = DUP_REASONS.map(([k, label]) => `<option value="${esc(k)}"${dup.reason === k ? ' selected' : ''}>${esc(label)}</option>`).join('');
+    const reasons = [...(list.length ? DUP_REASONS : []), ...(items.length ? ITEM_REASONS : [])].map(([k, label]) => `<option value="${esc(k)}"${dup.reason === k ? ' selected' : ''}>${esc(label)}</option>`).join('');
     const ready = !!(dup.ok && dup.reason);
     return `<div class="tr-dup-backdrop" data-tr-dup-backdrop role="dialog" aria-modal="true" aria-label="Repeat request warning"><section class="card tr-dup-warn" id="tr-dup-card"><div class="card-body">
       <h3 style="margin:0 0 6px">⚠️ Repeat request</h3>
-      <p style="margin:0 0 8px">${fmt(list.length)} earlier request${list.length === 1 ? '' : 's'} for this agent${recent ? ` (${fmt(recent)} in the last ${fmt(Number(formCfg().repeatDays) || 7)} days)` : ''}. Review stock and issuance before sending again.</p>
+      ${items.length ? `<p style="margin:0 0 8px">This agent has asked for the same material or device before.</p>${dupItemsHtml(items)}` : ''}
+      ${list.length ? `<p style="margin:0 0 8px">${fmt(list.length)} earlier request${list.length === 1 ? '' : 's'} for this agent${recent ? ` (${fmt(recent)} in the last ${fmt(Number(formCfg().repeatDays) || 7)} days)` : ''}. Review stock and issuance before sending again.</p>
       <ul class="tr-dup-list">${rows}</ul>
-      ${dupReviewHtml(list)}
+      ${dupReviewHtml(list)}` : ''}
       <div class="tr-dup-confirm" style="margin-top:10px;display:grid;gap:8px">
-        <label><input type="checkbox" data-tr-dup-ok${dup.ok ? ' checked' : ''}> I reviewed stock and issuance — I still need this request</label>
+        <label><input type="checkbox" data-tr-dup-ok${dup.ok ? ' checked' : ''}> ${list.length ? 'I reviewed stock and issuance' : 'I checked the earlier requests'} — I still need this request</label>
         <label class="dim small">Reason (required) <select data-tr-dup-reason><option value="">— select reason —</option>${reasons}</select></label>
       </div>
       <div class="btn-row" style="margin-top:8px">
         <button class="btn primary" data-tr-act="${early ? 'dup-ack' : 'dup-force'}" ${ready ? '' : 'disabled'}>✅ ${early ? 'Confirm &amp; continue' : 'Confirm &amp; send'}</button>
-        <button class="btn" data-tr-act="dup-status" data-id="${esc(list[0].id || '')}">🔎 Check status</button>
+        ${list.length ? `<button class="btn" data-tr-act="dup-status" data-id="${esc(list[0].id || '')}">🔎 Check status</button>` : ''}
         <button class="btn" data-tr-act="dup-edit">${early ? 'Cancel' : '✏️ Back to form'}</button>
       </div></div></section></div>`;
   }
@@ -3374,10 +3404,10 @@ body.colorful .tot b { color: var(--tone); }
     root.querySelectorAll('[data-tr-goto]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.trGoto); if (n && n <= 3) goStep(n); }));
     act('dup-force', () => {
       if (!state.dup.ok || !state.dup.reason) { U.toast('Tick the checkbox and select a reason first', 'warn'); return; }
-      const why = (DUP_REASONS.find((r) => r[0] === state.dup.reason) || [])[1] || state.dup.reason;
+      const why = dupWhy(state.dup.reason);
       const tag = `🔁 Repeat confirmed: ${why}`;
       if (!String(state.note || '').includes('🔁 Repeat confirmed:')) state.note = clean(`${state.note || ''} ${tag}`.trim());
-      state.dup.force = true; state.dup.list = []; submit();
+      state.dup.force = true; state.dup.list = []; state.dup.items = []; submit();
     });
     const dupOk = root.querySelector('[data-tr-dup-ok]');
     const dupReason = root.querySelector('[data-tr-dup-reason]');
@@ -3386,7 +3416,7 @@ body.colorful .tot b { color: var(--tone); }
     if (dupReason) dupReason.addEventListener('change', () => { state.dup.reason = dupReason.value; syncDupBtn(); });
     act('dup-ack', () => {
       if (!state.dup.ok || !state.dup.reason) { U.toast('Tick the checkbox and select a reason first', 'warn'); return; }
-      const why = (DUP_REASONS.find((r) => r[0] === state.dup.reason) || [])[1] || state.dup.reason;
+      const why = dupWhy(state.dup.reason);
       state.dupAcked = state.dupAcked || {}; state.dupAcked[state.dup.key] = why;
       if (!String(state.note || '').includes('🔁 Repeat confirmed:')) state.note = clean(`${state.note || ''} 🔁 Repeat confirmed: ${why}`.trim());
       state.dup = { list: [], force: false, busy: false, ok: false, reason: '' };
@@ -3401,13 +3431,13 @@ body.colorful .tot b { color: var(--tone); }
     });
     const dupBackdrop = root.querySelector('[data-tr-dup-backdrop]');
     if (dupBackdrop) {
-      dupBackdrop.addEventListener('click', (e) => { if (e.target === dupBackdrop && !state.dup.early) { state.dup.list = []; renderForm(); } });
-      const onEsc = (e) => { if (e.key === 'Escape') { document.removeEventListener('keydown', onEsc); if (state.dup.list.length) { state.dup.list = []; renderForm(); } } };
+      dupBackdrop.addEventListener('click', (e) => { if (e.target === dupBackdrop && !state.dup.early) { state.dup.list = []; state.dup.items = []; renderForm(); } });
+      const onEsc = (e) => { if (e.key === 'Escape') { document.removeEventListener('keydown', onEsc); if (state.dup.list.length || (state.dup.items || []).length) { state.dup.list = []; state.dup.items = []; renderForm(); } } };
       document.addEventListener('keydown', onEsc);
     }
     act('dup-status', (e) => {
       const id = (e.currentTarget && e.currentTarget.dataset.id) || '';
-      state.dup.list = [];
+      state.dup.list = []; state.dup.items = [];
       if (isPublic()) {
         const firstMobile = digits((state.rows.find((r) => digits(r.mobile).length >= 10) || {}).mobile);
         state.status = { q: firstMobile || id, list: null, busy: false, err: '', searched: '' };
@@ -3768,18 +3798,20 @@ body.colorful .tot b { color: var(--tone); }
     payload.submissionId = state.submitKey;
     const api = isPublic() ? publicApi : (path, method, body) => FF.auth.api(path, method, body);
     try {
-      if (!state.dup.force && isPublic()) {   // admin / staff: extra round-trip nahi — duplicate server par 🔁 mark ho jata hai
+      const askItems = hasItem('Biomatric Device') || hasItem('Matarial');   // v3.125.1087 — material / device: everyone sees the earlier requests before sending
+      if (!state.dup.force && (isPublic() || askItems)) {   // admin / staff: extra round-trip nahi — duplicate server par 🔁 mark ho jata hai
         setBtn('🔁 Checking earlier requests…');
-        const chk = await publicApi('/api/public/tag-request/check', 'POST', { employee: payload.employee, agents: payload.agents.map((a) => ({ agentId: a.agentId, agentName: a.agentName, mobile: a.mobile, channel: a.channel, rows: a.rows.map((x) => ({ cls: x.cls, approved: x.approved })) })) }).catch(() => null);
-        let list = (chk && chk.duplicates) || [];
+        const chk = await publicApi('/api/public/tag-request/check', 'POST', { employee: payload.employee, ...(askItems ? { itemName: payload.itemName, bioUnits: payload.bioUnits, matUnits: payload.matUnits } : {}), agents: payload.agents.map((a) => ({ agentId: a.agentId, agentName: a.agentName, mobile: a.mobile, channel: a.channel, rows: a.rows.map((x) => ({ cls: x.cls, approved: x.approved })) })) }).catch(() => null);
+        let list = (isPublic() && chk && chk.duplicates) || [];
+        const again = (askItems && chk && Array.isArray(chk.itemRepeats) && chk.itemRepeats) || [];
         const ackd = state.dupAcked || {};
         if (list.length && payload.agents.every((a) => ackd[`${a.channel}|${norm(a.agentName)}`])) list = [];
-        if (list.length) {
-          state.dup.list = list;
+        if (list.length || again.length) {
+          state.dup = { ...state.dup, list, items: again, ok: false, reason: '', early: false };
           state.busy = '';
           { const pv = document.getElementById('tr-send-pop'); if (pv) pv.remove(); }
           renderForm();
-          U.toast('🔁 This agent already has a recent request — please review', 'warn');
+          U.toast(list.length ? '🔁 This agent already has a recent request — please review' : '🔁 This agent has asked for this item before — please review', 'warn');
           const card = rootEl.querySelector('#tr-dup-card');
           if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
@@ -3993,12 +4025,12 @@ body.colorful .tot b { color: var(--tone); }
       const acts = [isPublic() && st === 'pending' && (s.classes || []).length ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}">Edit</button>` : '',
         p && p.a ? csTrack(p, 'btn small primary') : '', p && p.a ? csCopy(csText(o, p), 'btn small', '📋 Copy details') : '',
         isPublic() && (s.classes || []).length && !(p && p.a) ? `<button type="button" class="btn small" data-tr-again="${esc(s.id)}">Request again</button>` : ''].filter(Boolean).join('');
-      return `<tr class="tr-st-card st-${esc(st)}">
+      return `<tr class="tr-st-card st-${esc(st)}${repOf(s) ? ' rep' : ''}">
         <th scope="row" data-l="No.">#${esc(s.no || s.id)}</th>
         ${rqCell('Date', `<b>${esc(dateLabel(s.at))}</b><small class="rq-sub">${esc(timeLabelShort(s.at))}</small>`)}
         ${rqCell('Agent', `<b>${esc(s.agentName || '—')}</b>${s.agents > 1 ? `<small class="rq-sub">+${s.agents - 1} agents</small>` : ''}${s.agentId ? `<small class="rq-sub">ID ${esc(s.agentId)}</small>` : ''}`)}
         ${rqCell('Mobile', s.mobile ? `<a class="rq-mob" href="tel:${esc(s.mobile)}">${esc(s.mobile)}</a>` : rqDash)}
-        ${rqCell('Tags', isTag ? rqTagsHtml(s.total, cls, changed) : `<b>${esc(itemLabel(s.itemName))}</b>`)}
+        ${rqCell('Tags', (isTag ? rqTagsHtml(s.total, cls, changed) : `<b>${esc(itemLabel(s.itemName))}</b>`) + repBadgeHtml(s))}
         ${rqCell('Status', `<span class="badge ${v.tone}">${v.label}</span>${s.adminNote ? `<small class="rq-sub rq-note" title="${esc(s.adminNote)}">Note: ${esc(String(s.adminNote).slice(0, 60))}</small>` : ''}`)}
         ${rqCell('Courier', c.courier)}${rqCell('Tracking no.', c.track)}${rqCell('Sent', c.sent)}${rqCell('Courier status', c.status)}
         ${rqCell('Action', acts ? `<div class="rq-acts">${acts}</div>` : rqDash)}
@@ -4368,6 +4400,7 @@ body.colorful .tot b { color: var(--tone); }
       const channel = f.channel || 'both';
       if (isAdmin() && channel !== 'both' && dr.agent.channel !== channel) return false;
       if (isAdmin() && f.item && f.item !== 'all' && !hasItem(f.item, dr.req.itemName) && !(dr.req.itemReview && dr.req.itemReview[f.item === 'Matarial' ? 'mat' : f.item === 'Biomatric Device' ? 'bio' : 'x'])) return false;
+      if (isAdmin() && f.rep && !repOf(dr.req)) return false;
       if (!q) return true;
       const r = dr.req, e = r.employee || {};
       const hay = norm([dr.agent.name, dr.agent.agentId, dr.agent.tl, e.name, e.office, r.byName, dr.contact.name, dr.contact.address, dr.contact.pincode, r.id, r.note, r.adminNote].join(' '));
@@ -5583,12 +5616,12 @@ body.colorful .tot b { color: var(--tone); }
       : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
       : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)
       : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`;
-    return `<tr class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
+    return `<tr class="ix-row st-${esc(st)}${repOf(r) ? ' rep' : ''}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
       <td class="rq-sel" data-l="Select"><input type="checkbox" data-ix-sel="${k}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}"></td>
       <th scope="row" data-l="No. / Date">#${esc(r.no || String(r.id || '').slice(-6))}<small class="rq-sub">${esc(dateLabel(r.at))}</small><small class="rq-sub">${esc(timeLabelShort(r.at))}</small></th>
       ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
       ${rqCell('Mobile', dr.contact.mobile ? `<a class="rq-mob" href="tel:${esc(String(dr.contact.mobile).replace(/[^\d+]/g, ''))}">${esc(dr.contact.mobile)}</a>` : rqDash)}
-      ${rqCell('Tags', tags)}
+      ${rqCell('Tags', tags + repBadgeHtml(r))}
       ${rqCell('Priority', `<span class="badge ${nd.tone}">${nd.label}</span><small class="rq-sub">cover ${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} d`}</small>`)}
       ${rqCell('Status', `<span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span><div class="rq-sheet">${ixSheetBadge(r)}</div>`)}
       ${rqCell('Courier', c.courier)}${rqCell('Tracking no. / Sent', `${c.track}${p && p.d ? `<small class="rq-sub">Sent ${c.sent}</small>` : ''}`)}${rqCell('Courier status', c.status)}
@@ -5701,14 +5734,14 @@ body.colorful .tot b { color: var(--tone); }
         <table class="ix-itab"><thead><tr><th>Item</th><th class="r">Asked</th><th class="r">Send</th></tr></thead><tbody>
         ${m.mat.lines.map((l) => `<tr><td><b>${esc(l.name)}</b></td><td class="r">${fmt(l.asked)}</td><td class="r">${off ? '<span class="dim">—</span>' : step(`data-kind="mat" data-name="${esc(l.name)}"`, l.send, l.name)}${!off && l.send !== l.asked ? `<small class="ix-chg">${l.send > l.asked ? '▲' : '▼'} asked ${fmt(l.asked)}</small>` : ''}</td></tr>`).join('')}
         </tbody></table>
-        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.mat.status][1]}">${IX_ST[m.mat.status][0]}${off ? '' : ` · send ${fmt(m.mat.send)}`}</span><small>${last ? `Last material: ${last}` : 'Is agent ko pehle material nahi gaya (site par record nahi)'}</small></div></section>`;
+        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.mat.status][1]}">${IX_ST[m.mat.status][0]}${off ? '' : ` · send ${fmt(m.mat.send)}`}</span><small>${last ? `Last material: ${last}` : 'No material was sent to this agent before'}</small></div></section>`;
     }
     if (m.bio) {
       const off = m.bio.status !== 'ok', last = ixLastItem(dr, 'Biomatric Device');
       h += `<section class="ix-isec bio${off ? ' off' : ''}"><div class="ix-isec-h"><b>🖐️ Biometric device</b><small>${esc(m.bio.devices.join(' · '))} · asked ${fmt(m.bio.asked)}</small><span class="ix-sp"></span>${seg('bio', m.bio.status)}</div>
         <div class="ix-bio-row"><span>Send</span>${off ? '<span class="dim">—</span>' : step('data-kind="bio"', m.bio.units.length, 'device')}${!off && m.bio.units.length !== m.bio.asked ? `<small class="ix-chg">${m.bio.units.length > m.bio.asked ? '▲' : '▼'} asked ${fmt(m.bio.asked)}</small>` : ''}</div>
         ${off ? '' : `<div class="ix-serials">${m.bio.units.map((u, i) => `<label><span>${esc(u.device)} #${i + 1}</span><input class="input mono" data-ix-serial="${i}" data-key="${k}" maxlength="60" placeholder="Serial no. (dispatch par)" value="${esc(u.serial)}" ${locked ? 'disabled' : ''}></label>`).join('')}</div>`}
-        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.bio.status][1]}">${IX_ST[m.bio.status][0]}${off ? '' : ` · send ${fmt(m.bio.send)}`}</span><small>${last ? `Last device: ${last}` : 'Is agent ko pehle device nahi gaya (site par record nahi)'}</small></div></section>`;
+        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.bio.status][1]}">${IX_ST[m.bio.status][0]}${off ? '' : ` · send ${fmt(m.bio.send)}`}</span><small>${last ? `Last device: ${last}` : 'No device was sent to this agent before'}</small></div></section>`;
     }
     return `<div class="ix-isecs">${h}${m.dirty ? `<div class="ix-qty-bar"><span>Item badle — save karo</span><button type="button" class="btn small" data-ix-op="itemcancel" data-key="${k}">✕</button><button type="button" class="btn small primary" data-ix-op="itemsave" data-key="${k}">💾 Save items</button></div>` : ''}</div>`;
   }
@@ -5767,6 +5800,7 @@ body.colorful .tot b { color: var(--tone); }
         </div>
         <button type="button" class="ix-x" data-ix-op="close" aria-label="Close detail">✕</button>
       </div>
+      ${repBoxHtml(r)}
       ${csDetailHtml(dr)}
       ${ixItemsSummaryHtml(dr, im, totSend, isTag)}
       ${isTag ? `<div class="ix-stats">
@@ -5862,14 +5896,14 @@ body.colorful .tot b { color: var(--tone); }
       </div>
     </section>`;
   }
-  function ixFilterCount() { const f = state.filter; return (f.item && f.item !== 'all' ? 1 : 0) + (f.channel && f.channel !== 'both' ? 1 : 0) + (f.need && f.need !== 'all' ? 1 : 0) + (f.fromDate ? 1 : 0) + (f.toDate ? 1 : 0); }
+  function ixFilterCount() { const f = state.filter; return (f.item && f.item !== 'all' ? 1 : 0) + (f.rep ? 1 : 0) + (f.channel && f.channel !== 'both' ? 1 : 0) + (f.need && f.need !== 'all' ? 1 : 0) + (f.fromDate ? 1 : 0) + (f.toDate ? 1 : 0); }
   function ixFiltersHtml(all) {
     const f = state.filter;
     const cc = { both: all.length, ff: 0, gv: 0 }; all.forEach((dr) => { cc[dr.agent.channel === 'gv' ? 'gv' : 'ff']++; });
     const nc = { all: all.length }; NEED_KEYS.forEach((key) => { nc[key] = 0; }); all.forEach((dr) => { nc[needOf(dr).key]++; });
     const chip = (attr, v, cur, label) => `<button type="button" class="chip ${cur === v ? 'on' : ''}" ${attr}="${v}">${label}</button>`;
     return `<div><b>Source</b>${chip('data-ix-ch', 'both', f.channel || 'both', `Both ${fmt(cc.both)}`)}${chip('data-ix-ch', 'ff', f.channel, `🟦 FF ${fmt(cc.ff)}`)}${chip('data-ix-ch', 'gv', f.channel, `🟩 GV ${fmt(cc.gv)}`)}</div>
-      <div><b>Items</b>${chip('data-ix-itemf', 'all', f.item || 'all', `All ${fmt(all.length)}`)}${ITEM_NAME_OPTIONS.map((nm) => chip('data-ix-itemf', nm, f.item, `${ITEM_ICON[nm]} ${esc(ITEM_LABEL[nm])} ${fmt(all.filter((dr) => hasItem(nm, dr.req.itemName)).length)}`)).join('')}</div>
+      <div><b>Items</b>${chip('data-ix-itemf', 'all', f.item || 'all', `All ${fmt(all.length)}`)}${ITEM_NAME_OPTIONS.map((nm) => chip('data-ix-itemf', nm, f.item, `${ITEM_ICON[nm]} ${esc(ITEM_LABEL[nm])} ${fmt(all.filter((dr) => hasItem(nm, dr.req.itemName)).length)}`)).join('')}<button type="button" class="chip ${f.rep ? 'on' : ''}" data-ix-rep aria-pressed="${!!f.rep}">${REP_IC} Repeat material / device ${fmt(all.filter((dr) => repOf(dr.req)).length)}</button></div>
       <div><b>Priority</b>${chip('data-ix-need', 'all', f.need || 'all', `All ${fmt(nc.all)}`)}${NEED_KEYS.map((key) => chip('data-ix-need', key, f.need, `${NEED[key].label} ${fmt(nc[key])}`)).join('')}<label class="ix-chk"><input type="checkbox" data-ix-sortneed ${state.sortNeed ? 'checked' : ''}> Priority first</label>${f.need && f.need !== 'all' ? `<label class="ix-chk"><input type="checkbox" data-ix-allreq ${IX.allRequests ? 'checked' : ''}> Har request alag dikhao</label>` : ''}</div>
       <div><b>Date</b><input class="input" type="date" data-ix-date="fromDate" value="${esc(f.fromDate || '')}" aria-label="From date"> – <input class="input" type="date" data-ix-date="toDate" value="${esc(f.toDate || '')}" aria-label="To date"><button type="button" class="btn small" data-ix-act="clearf">Clear filters</button></div>`;
   }
@@ -6198,6 +6232,7 @@ body.colorful .tot b { color: var(--tone); }
       const ch = t.closest && t.closest('[data-ix-ch]');
       if (ch) { state.filter.channel = ch.dataset.ixCh; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
       const itf = t.closest && t.closest('[data-ix-itemf]');
+      if (t.closest && t.closest('[data-ix-rep]')) { state.filter.rep = !state.filter.rep; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
       if (itf) { state.filter.item = itf.dataset.ixItemf; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
       const nd = t.closest && t.closest('[data-ix-need]');
       if (nd) { state.filter.need = nd.dataset.ixNeed; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
@@ -6205,7 +6240,7 @@ body.colorful .tot b { color: var(--tone); }
       if (act) {
         const a = act.dataset.ixAct;
         if (a === 'filters') { IX.showFilters = !IX.showFilters; const fl = root.querySelector('[data-ix-filters]'); fl.hidden = !IX.showFilters; if (IX.showFilters) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); act.setAttribute('aria-expanded', IX.showFilters); }
-        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', fromDate: '', toDate: '' }); ixPaint(); root.querySelector('[data-ix-filters]').innerHTML = ixFiltersHtml(displayRows(state.requests)); }
+        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', rep: false, fromDate: '', toDate: '' }); ixPaint(); root.querySelector('[data-ix-filters]').innerHTML = ixFiltersHtml(displayRows(state.requests)); }
         else if (a === 'refresh') loadRequests(true).then(() => { ixPaint(); U.toast('↻ Requests refresh', 'ok'); });
         else if (a === 'more') { state.limit += 60; ixPaint(); }
         else if (a === 'csv') exportCsv();
