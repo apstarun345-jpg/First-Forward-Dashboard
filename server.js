@@ -17251,6 +17251,18 @@ async function handleApi(req, res, url) {
     const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
     return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
   }
+  // 📉 v3.125.1097 — Render free limits page (admin, both sites: the Mac shows Render's numbers from the shared settings)
+  if (p === '/api/bw-meter' && method === 'GET') {
+    requireAdmin(user);
+    const m = db.settings.bwMeter || null, now = Date.now(), ym = dateKeyNow().slice(0, 7);
+    const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(), start = Date.parse(`${ym}-01T00:00:00+05:30`), elapsed = Math.max(0.25, (now - start) / 864e5);
+    const same = m && m.ym === ym, mb = (b) => Math.round((Number(b) || 0) / 1048576 * 10) / 10, used = same ? m.answers + m.sheet : 0, hours = same ? m.awakeMin / 60 : 0;
+    const top = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => ({ name: k, mb: mb(v) }));
+    return sendJson(res, 200, { ok: true, site: SITE_COPY ? 'mac' : 'render', ym, at: same ? m.at : '', limitMb: 5 * 1024, limitHours: 750,
+      usedMb: mb(used), answersMb: mb(same ? m.answers : 0), sheetMb: mb(same ? m.sheet : 0), projMb: mb(used / elapsed * dim),
+      hours: Math.round(hours * 10) / 10, projHours: Math.round(hours / elapsed * dim), night: renderNight(), sleep: `${RENDER_NIGHT_FROM}:00–${RENDER_NIGHT_TO}:00`,
+      days: same ? Object.entries(m.days).sort().map(([d, b]) => ({ d, mb: mb(b) })) : [], paths: same ? top(m.paths) : [], calls: same ? top(m.calls) : [] }, { 'Cache-Control': 'no-store' });
+  }
   // 📉 v3.125.1095 — bandwidth meter (admin)
   if (p === '/api/egress' && method === 'GET') {
     requireAdmin(user);
@@ -24076,6 +24088,23 @@ const egressKey = (p) => { if (p.startsWith('/api/')) return p.split('/').slice(
 const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x = EGRESS.by.get(k) || { n: 0, b: 0 }; x.n++; x.b += n; EGRESS.by.set(k, x); EGRESS.total += n; if (EGRESS.by.size > 400) { const low = [...EGRESS.by.entries()].sort((a, b) => a[1].b - b[1].b).slice(0, 100); low.forEach(([kk]) => EGRESS.by.delete(kk)); } };
 const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
 setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
+/** 📉 v3.125.1097 — the month's meter on Render (kept in settings, so the Mac shows it too): bandwidth of answers + Sheet calls, awake minutes, by day and by kind */
+const BW_LAST = (globalThis.__ffBwLast ||= { a: 0, s: 0, by: new Map(), sb: {}, n: 0 });
+function bwTick() {
+  if ((SITE_COPY && !process.env.BW_METER_TEST) || !db.settings) return;
+  const today = dateKeyNow(), ym = today.slice(0, 7); let m = db.settings.bwMeter;
+  if (!m || m.ym !== ym) m = { ym, answers: 0, sheet: 0, awakeMin: 0, paths: {}, calls: {}, days: {} };
+  const dA = Math.max(0, EGRESS.total - BW_LAST.a), dS = Math.max(0, storeBytes.all - BW_LAST.s);
+  m.answers += dA; m.sheet += dS; m.awakeMin += 5; m.days[today] = (m.days[today] || 0) + dA + dS;
+  for (const [k, x] of EGRESS.by) { const d = x.b - (BW_LAST.by.get(k) || 0); if (d > 0) m.paths[k] = (m.paths[k] || 0) + d; }
+  for (const [k, v] of Object.entries(storeBytes.by)) { const d = v - (BW_LAST.sb[k] || 0); if (d > 0) m.calls[k] = (m.calls[k] || 0) + d; }
+  const trim = (o, n) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n)); m.paths = trim(m.paths, 30); m.calls = trim(m.calls, 20);
+  m.days = Object.fromEntries(Object.entries(m.days).filter(([d]) => d.slice(0, 7) === ym));
+  BW_LAST.a = EGRESS.total; BW_LAST.s = storeBytes.all; BW_LAST.by = new Map([...EGRESS.by].map(([k, x]) => [k, x.b])); BW_LAST.sb = { ...storeBytes.by };
+  m.at = new Date().toISOString(); db.settings.bwMeter = m;
+  if (++BW_LAST.n % 6 === 0) persist('settings').catch(() => {});   // every 30 min (the Mac gets it with the settings)
+}
+setInterval(() => { try { bwTick(); } catch { /* the meter never breaks the site */ } }, Number(process.env.BW_METER_MS) || 5 * 60e3).unref?.();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
