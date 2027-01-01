@@ -1,0 +1,35 @@
+/* Reminders (v3.125.1106) */
+.rem { display: flex; flex-direction: column; gap: 18px; font-variant-numeric: tabular-nums; }
+.rem-head { background: #0b1f4d; color: #fff; border-radius: 20px; padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.rem-head span { color: #bfdbfe; font-size: 13px; font-weight: 600; } .rem-head h1 { margin: 2px 0 0; font-size: 26px; line-height: 1.25; font-weight: 800; color: #fff !important; }
+.rem-next { display: flex; align-items: center; gap: 9px; color: #e0ecff; } .rem-next span { color: #e0ecff; font-size: 15px; } .rem-next svg { flex: none; }
+.rem-cols { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.rem-box { box-sizing: border-box; min-width: 0; background: var(--card, #fff); color: var(--ink, #0f172a); border: 1px solid var(--line, #dbe4f3); border-radius: 20px; padding: 20px; }
+.rem-new { flex: 1 1 360px; } .rem-listbox { flex: 1.35 1 400px; }
+.rem-lh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .rem-lh h2 { margin: 0; font-size: 18px; font-weight: 800; color: inherit; } .rem-lh > span { font-size: 14px; font-weight: 600; color: var(--muted, #526176); } .rem-lh2 { margin-top: 24px; }
+.rem-form { display: flex; flex-direction: column; gap: 16px; } .rem-l, .rem-lt { font-size: 13.5px; font-weight: 700; color: var(--ink, #334155); } .rem-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .rem-f { display: flex; flex-direction: column; gap: 7px; }
+.rem-form .input { width: 100%; box-sizing: border-box; height: 46px; font-size: 16px; font-weight: 600; } .rem-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rem-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+html body .rem-chip { min-height: 42px; padding: 0 15px; border-radius: 999px; border: 1px solid #b6c4dc; background: var(--card, #fff); color: var(--ink, #1e293b); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; box-shadow: none; }
+html body .rem-chip.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.rem-hint { font-size: 13px; color: var(--muted, #526176); } .rem-err { margin: 0; min-height: 18px; font-size: 14px; font-weight: 600; color: #b91c1c; } .rem-err:empty { display: none; }
+.rem-foot { display: flex; gap: 10px; } .rem-foot .rem-save { flex: 1; min-height: 48px; font-size: 16px; font-weight: 800; justify-content: center; }
+.rem-ul { list-style: none; margin: 0; padding: 0; } .rem-row { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid var(--line, #e3eaf8); }
+.rem-when { flex: none; width: 92px; } .rem-when b, .rem-what b { display: block; } .rem-when b { font-size: 17px; font-weight: 800; white-space: nowrap; } .rem-when span, .rem-what span { font-size: 13.5px; font-weight: 600; color: var(--muted, #526176); }
+.rem-what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rem-what b { font-size: 15.5px; font-weight: 700; } .rem-what a { color: inherit; text-decoration: underline; text-underline-offset: 3px; } .is-due .rem-when b { color: #b45309; } .is-done .rem-what b { text-decoration: line-through; opacity: .75; }
+.rem-acts { display: flex; align-items: center; gap: 6px; } html body .rem-ib { min-width: 40px; height: 40px; padding: 0 9px; border-radius: 11px; border: 1px solid transparent; background: transparent; color: var(--muted, #526176); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; box-shadow: none; }
+html body .rem-ib:hover { background: rgba(100, 116, 139, .14); } html body .rem-ib.sure { background: #b91c1c; color: #fff; }
+html body .rem-ok { min-height: 40px; min-width: 72px; padding: 0 13px; border-radius: 11px; border: 1px solid #86efac; background: #ecfdf5; color: #166534; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; box-shadow: none; } html body .is-done .rem-ok { border-color: #b6c4dc; background: transparent; color: var(--ink, #334155); }
+.rem-none { margin: 4px 0 0; font-size: 15px; color: var(--muted, #526176); }
+.rem-pop, .rem-dlg { position: fixed; inset: 0; z-index: 2147483000; background: rgba(15, 23, 42, .62); padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; overflow-y: auto; } .rem-pop > :first-child, .rem-dlg > :first-child { margin-top: auto; } .rem-pop > :last-child, .rem-dlg > :last-child { margin-bottom: auto; }
+.rem-dlg { z-index: 100000; } .rem-dlg .rem-box { width: min(480px, 100%); background: var(--card, #fff); }
+.rem-card { flex: none; width: min(540px, 100%); box-sizing: border-box; background: #fff; color: #0f172a; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.rem-card-h { display: flex; align-items: center; gap: 15px; } .rem-card-i { flex: none; width: 54px; height: 54px; border-radius: 16px; background: #fef3c7; color: #92400e; display: flex; align-items: center; justify-content: center; }
+.rem-card-t { font-size: 15px; font-weight: 700; color: #92400e; } .rem-card h2 { margin: 2px 0 0; font-size: 22px; line-height: 1.3; font-weight: 800; color: #0f172a; overflow-wrap: anywhere; }
+.rem-link { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; font-size: 15px; font-weight: 700; color: #1d4ed8; }
+html body .rem-done { min-height: 52px; border: 0; border-radius: 14px; background: #15803d; color: #fff; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; box-shadow: none; }
+.rem-later { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; } html body .rem-later button { min-height: 46px; border: 1px solid #b6c4dc; border-radius: 12px; background: #fff; color: #1e293b; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: none; }
+.rem-pop button:focus-visible, .rem-chip:focus-visible, .rem-ok:focus-visible, .rem-ib:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+html[data-theme="dark"] .rem-chip { border-color: #475569; } html[data-theme="dark"] .is-due .rem-when b { color: #fbbf24; } html[data-theme="dark"] .rem-err { color: #fca5a5; } html[data-theme="dark"] body .rem-ok { background: #14351f; border-color: #166534; color: #bbf7d0; }
+@media (max-width: 560px) { .rem-row { flex-wrap: wrap; gap: 8px 12px; } .rem-what { flex: 1 1 160px; } .rem-acts { margin-left: auto; } .rem-box { padding: 16px; } .rem-head { padding: 16px 18px; } }
+html body .rem-foot .rem-save { background: #1d4ed8 !important; background-image: none !important; color: #fff !important; box-shadow: none !important; }
