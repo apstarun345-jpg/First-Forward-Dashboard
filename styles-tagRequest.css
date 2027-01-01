@@ -908,3 +908,69 @@ html[data-theme="dark"] body .rq-tbl thead th { background: #1c2a52 !important; 
 .rq-miss small { display: block; color: var(--muted, #64748b); font-weight: 500; font-size: 11.5px; }
 @keyframes rqSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rq-wait::before { animation: none; } }
+
+/* v3.125.1087 — the same material / device asked again */
+.rep-ic { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; flex: none; }
+.rep-cell { margin-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rep-b { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: #dc2626; color: #fff; white-space: nowrap; }
+.rep-cell small { font-size: 12px; font-weight: 600; color: #991b1b; }
+.rq-tbl tbody tr.rep > * { background: #fff4f2 !important; } .rq-tbl tbody tr.rep > :first-child { box-shadow: inset 4px 0 0 #dc2626; }
+.rep-box { border: 1px solid #fca5a5; border-left: 4px solid #dc2626; background: #fff4f2; color: #450a0a; border-radius: 10px; padding: 10px 12px; margin: 8px 0; overflow-x: auto; flex: none; } .ix-detail .rep-box, .ix-drawer .rep-box { margin: 12px 18px; }
+.rep-box h4 { margin: 0 0 4px; font-size: 14px; color: #991b1b; } .rep-box p { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+.rep-tab { width: 100%; border-collapse: collapse; font-size: 12.5px; } .rep-tab th, .rep-tab td { padding: 5px 6px; text-align: left; border-top: 1px solid #fecaca; color: inherit; background: none; }
+html[data-theme="dark"] .rq-tbl tbody tr.rep > * { background: #3a1418 !important; } html[data-theme="dark"] .rep-cell small { color: #fca5a5; }
+html[data-theme="dark"] .rep-box { background: #3a1418; border-color: #7f1d1d; border-left-color: #dc2626; color: #fee2e2; } html[data-theme="dark"] .rep-box h4 { color: #fca5a5; } html[data-theme="dark"] .rep-tab th, html[data-theme="dark"] .rep-tab td { border-color: #7f1d1d; }
+@media (max-width: 760px) { .rep-cell { align-items: flex-end; } }
+.rep-tab td:first-child { white-space: nowrap; }
+html body .tr-dup-warn { background: var(--card, #fff) !important; } html[data-theme="dark"] body .tr-dup-warn { background: #111c3a !important; }
+body:not(.public-form) .tr-dup-backdrop { padding-top: 86px; }
+.tr-dup-confirm > *, .tr-dup-confirm select { min-width: 0; max-width: 100%; }
+
+/* 🚚 v3.125.1087 — courier status of the parcels (admin): Trackon · DTDC, each count a filter */
+.tr-pc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 10px; padding: 8px 10px; border: 1px solid var(--line, #dbe4f3); border-radius: 12px; background: color-mix(in srgb, var(--card, #fff) 94%, #e0ecff 6%); }
+.tr-pc-title { font-weight: 800; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #1e3a8a; margin-right: 2px; }
+.tr-pc-sep { width: 1px; height: 22px; background: var(--line, #dbe4f3); margin: 0 4px; }
+.tr-pc-at { margin-left: auto; }
+.tr-pc-bar .chip { display: inline-flex; align-items: center; gap: 6px; }
+.tr-pc-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; display: inline-block; }
+.tr-pc-delivered .tr-pc-dot { background: #16a34a; }
+.tr-pc-way .tr-pc-dot { background: #2563eb; }
+.tr-pc-stuck .tr-pc-dot { background: #d97706; }
+.tr-pc-back .tr-pc-dot { background: #dc2626; }
+.tr-pc-other .tr-pc-dot { background: #64748b; }
+.tr-pc-all .tr-pc-dot { background: #0f172a; }
+html[data-theme="dark"] .tr-pc-title { color: #93c5fd; }
+@media (max-width: 760px) { .tr-pc-at { width: 100%; margin-left: 0; } }
+/* v3.125.1089 — no sale since delivery · follow-up message for stuck parcels */
+.tr-pc-idle .tr-pc-dot { background: #b45309; box-shadow: 0 0 0 2px rgba(180, 83, 9, .18); }
+.tr-pcf-btn { margin-left: 4px; border: 1px solid #d97706; color: #b45309; background: transparent; border-radius: 999px; }
+.tr-pcf-btn.on { background: #fef3c7; }
+.tr-pcf { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin: 8px 0 4px; }
+.tr-pcf-box { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 8px 10px; background: var(--card, #fff); }
+.tr-pcf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.tr-pcf-box textarea { width: 100%; box-sizing: border-box; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 6px 8px; resize: vertical; background: var(--bg, #f8fafc); color: inherit; }
+.tr-pcf-box .tr-pcf-head button.btn.done { background: #16a34a; border-color: #16a34a; color: #fff; display: inline-flex; align-items: center; gap: 4px; }
+/* v3.125.1090 — agent still sits on the last parcel · send a returned parcel again */
+.tr-unsold { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #b45309; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 999px; padding: 2px 8px; margin-right: 6px; white-space: nowrap; }
+.tr-unsold::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d97706; }
+.tr-unsold-lg { white-space: normal; font-size: 12px; border-radius: 8px; padding: 4px 10px; max-width: 360px; }
+.tr-resend { border: 1px solid #dc2626; color: #b91c1c; background: transparent; }
+.tr-resend:hover { background: #fee2e2; }
+/* v3.125.1092 — courier report · best courier for the PIN at dispatch */
+.tr-ccr-btn { border-radius: 999px; border: 1px solid #2563eb; color: #1d4ed8; background: transparent; }
+.tr-ccr-btn.on { background: #dbeafe; }
+.tr-cc { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 10px 12px; margin: 8px 0 6px; background: var(--card, #fff); }
+.tr-cc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.tr-cc-sub { font-weight: 600; font-size: 12.5px; margin: 12px 0 6px; color: var(--muted, #475569); }
+.tr-cc-wrap { overflow-x: auto; }
+.tr-cc-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tr-cc-tbl th, .tr-cc-tbl td { padding: 6px 8px; border-bottom: 1px solid var(--border, #eef2f7); text-align: left; white-space: nowrap; }
+.tr-cc-tbl thead th { font-size: 11.5px; color: var(--muted, #64748b); font-weight: 600; }
+.tr-cc-best { background: #f0fdf4; }
+.tr-cc-tag { font-size: 10.5px; font-weight: 700; color: #166534; background: #dcfce7; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+.tr-cc-area td:nth-child(3) { white-space: normal; }
+.tr-cc-mini { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, #e2e8f0); font-size: 11.5px; }
+.tr-cc-mini.on { border-color: #16a34a; background: #f0fdf4; }
+.ix-cc-hint { display: block; grid-column: 1 / -1; color: #166534; font-size: 12px; margin-top: 2px; }
+/* v3.125.1093 — pace line under the suggested qty */
+.tr-pace { display: inline-block; margin-top: 2px; font-size: 11px; color: #1d4ed8; font-style: normal; }

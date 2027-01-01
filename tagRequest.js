@@ -552,6 +552,7 @@ FF.pages = FF.pages || {};
     if (state.exact) return Promise.resolve(state.exact);
     if (state.exactPromise) return state.exactPromise;
     const S = FF.store;
+    if (S && S.need) S.need('daily', { only: true }).then(() => { paceMemo.clear(); }).catch(() => {});   // 📈 pace for the suggestion — not waited for
     state.exactPromise = Promise.all([
       S && S.need ? S.need('stockAgents', { only: true }).catch(() => []) : Promise.resolve([]),
       FF.gv && FF.gv.need && FF.auth && FF.auth.can && (FF.auth.can('gvStock') || isAdmin())
@@ -733,9 +734,52 @@ FF.pages = FF.pages || {};
   };
   const growthOf = (cur, last) => (last > 0 ? ((cur - last) / last) * 100 : (cur > 0 ? 100 : 0));
   /** Ek agent × class ka system data (form hint + submit snapshot + preview). */
+  /** 📈 v3.125.1093 — pace from the agent's own day-by-day issuance (pace.js, same as Master Search): first sale / restart,
+   *  last 28 days with the last 7 counted double, finished days only. Logged-in users only (the daily rows are not public). */
+  const paceMemo = new Map();
+  const nkey = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  function paceFor(rec) {
+    if (isPublic() || !rec || !FF.pace) return null;
+    const S = FF.store; let rows = S && S.get && S.get('daily');
+    if (rec.channel === 'gv' && FF.gv && FF.gv.liveDailyRows) { try { const g = FF.gv.liveDailyRows(); if (Array.isArray(g) && g.length) rows = g; } catch { /* EIR rows below */ } }
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const key = `${rec.channel}|${rec.agentId || ''}|${norm(rec.name)}|${rec.isTl ? 1 : 0}|${rows.length}`;
+    if (paceMemo.has(key)) return paceMemo.get(key);
+    const P = FF.pace, chName = rec.channel === 'gv' ? 'GV Partner' : 'First Forward', today = U.dateKey(new Date());
+    const id = nkey(rec.agentId), name = nkey(rec.name), team = new Set(); [...(rec.agents || [])].forEach((k) => { const r = state.index && state.index.byKey && state.index.byKey.get(k); if (r) { if (r.name) team.add(nkey(r.name)); if (r.agentId) team.add(nkey(r.agentId)); } else team.add(nkey(String(k).split('|').pop())); });
+    const hit = (r) => { const an = nkey(r.agentName), ai = nkey(r.agentId); if (!rec.isTl) return (id && ai === id) || (name && an === name); return (name && (nkey(r.tlName) === name || an === name)) || (an && team.has(an)) || (ai && team.has(ai)); };
+    const chTot = new Map(), core = new Map(), comm = new Map(), cls = new Map(); let lastKey = '', dataStart = '';
+    const bump = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+    for (const r of rows) {
+      if (!r || r.channel !== chName || !r.key || r.key >= today) continue; const n = num(r.n); if (!n) continue;
+      if (r.key > lastKey) lastKey = r.key; if (!dataStart || r.key < dataStart) dataStart = r.key; bump(chTot, r.key, n);
+      if (!hit(r)) continue; const c = nkey(r.cls) || 'OTHER';
+      bump(c === 'VC4' || c === 'VC20' ? core : comm, r.key, n); if (!cls.has(c)) cls.set(c, new Map()); bump(cls.get(c), r.key, n);
+    }
+    let out = null;
+    if (lastKey && (core.size || comm.size || (!num(rec.cur && rec.cur.VC4) && !num(rec.last && rec.last.VC4)))) {
+      const o = { dataStart }, ym = ymNow(), wts = P.weekdayWeights(chTot, lastKey, 6);
+      const soFar = (m) => { let n = 0; for (const [k, v] of m) if (k.slice(0, 7) === ym && k <= lastKey) n += v; return n; };
+      const one = (m) => { const p = P.pace(m, lastKey, o), e = P.expectMonth(p, soFar(m), lastKey, ym, wts); return { rate: p.rate, exp: e.expected, low: e.low, high: e.high, basis: p.basis, since: p.since, start: p.start }; };
+      const byCls = {}; for (const [c, m] of cls) byCls[c] = P.pace(m, lastKey, o).rate;
+      out = { core: one(core), comm: one(comm), cls: byCls, lastKey };
+    }
+    paceMemo.set(key, out);
+    return out;
+  }
+  /** tags of this agent already asked for (pending / approved, not sent yet) — so the suggestion does not ask twice */
+  function pendingFor(rec) {
+    const o = { core: 0, comm: 0 }; if (!isAdmin() || !rec) return o;
+    (state.requests || []).forEach((q) => { const st = q && (q.status || 'pending'); if (!q || (st !== 'pending' && st !== 'approved') || !sameAgent(q.agent, { agentId: rec.agentId, name: rec.name, channel: rec.channel })) return;
+      (q.rows || []).forEach((x) => { const k = String(x.cls || '').toUpperCase(), n = num(x.approved) || num(x.requested); if (k === 'VC4' || k === 'VC20') o.core += n; else o.comm += n; }); });
+    return o;
+  }
+  /** days a parcel takes to this agent's PIN (courier report), 3 when not known yet */
+  const transitFor = (rec) => { const c = state.cc, pin = String((rec && (rec.pincode || rec.pin)) || '').slice(0, 3); const A = c && (c.areas || []).find((a) => a.pin === pin); const b = A && A.best ? A.by.find((x) => x.name === A.best) : null; return Math.max(1, Math.round((b && b.avgDays) || 3)); };
   function classData(rec, c) {
     const cur = num(rec.cur[c]), last = num(rec.last[c]), stock = num(rec.stock[c]);
-    const avg = perDay(cur, rec.channel); // FF ka run-rate T−1 basis par, GV ka live basis par
+    const pc = paceFor(rec);
+    const avg = pc ? (c === 'VC4' ? num(pc.cls.VC4) + num(pc.cls.VC20) : num(pc.cls[c])) : perDay(cur, rec.channel); // 📈 pace when the daily rows are here
     const pair = U.suggestPair(avg, stock);
     const cover = coverOf(avg, stock);
     return { cur, last, stock, avg, cover, priority: priorityFor(cover, rec.priority), growth: growthOf(cur, last), sugNet: pair.net, sugGross: pair.gross, days: pair.days };
@@ -747,7 +791,8 @@ FF.pages = FF.pages || {};
     return {
       core: { stock: exact ? exact.core : num(g.core.stock), last: num(g.core.last), cur: num(g.core.cur) },
       comm: { stock: exact ? exact.comm : num(g.comm.stock), last: num(g.comm.last), cur: num(g.comm.cur) },
-      days: basisDays(rec.channel), ym: basisYm(rec.channel), exactStock: !!exact
+      days: basisDays(rec.channel), ym: basisYm(rec.channel), exactStock: !!exact,
+      ...((() => { const pc = paceFor(rec); return pc ? { pace: { core: pc.core, comm: pc.comm, transit: transitFor(rec), pending: pendingFor(rec) } } : {}; })())
     };
   }
   /** Snapshot → dikhane wale numbers: run rate = MTD ÷ din · expected = month-end projection ·
@@ -755,19 +800,25 @@ FF.pages = FF.pages || {};
   function metricNumbers(m) {
     const days = Math.max(1, num(m && m.days) || 1);
     const ym = (m && m.ym) || ymNow();
-    const part = (g) => {
+    const PC = m && m.pace, sDays = U.suggestDays ? U.suggestDays() : 15;
+    const part = (g, pp, pend) => {
       const cur = num(g && g.cur), last = num(g && g.last), stock = num(g && g.stock);
+      if (pp) {   // 📈 v3.125.1093 — agent's own pace × (dispatch days + courier days) − stock − tags already asked for
+        const d = sDays + num(PC.transit), gross = Math.max(0, Math.ceil(num(pp.rate) * d)), exp = Math.max(num(pp.exp), cur);
+        return { stock, last, cur, rate: num(pp.rate), exp, low: num(pp.low), high: num(pp.high), basis: pp.basis, suggest: { net: Math.max(0, gross - stock - num(pend)), gross }, growth: last > 0 ? ((exp - last) / last) * 100 : (exp > 0 ? null : 0) };
+      }
       const exp = U.projectMonthEnd(cur, days, ym);
       // Keep both quantities visible: net subtracts stock; gross deliberately does not.
       const suggest = U.suggestPair(cur / days, stock);
       return { stock, last, cur, rate: cur / days, exp, suggest: { net: suggest.net, gross: suggest.gross }, growth: last > 0 ? ((exp - last) / last) * 100 : (exp > 0 ? null : 0) };
     };
-    const core = part(m && m.core), comm = part(m && m.comm);
+    const core = part(m && m.core, PC && PC.core, PC && PC.pending && PC.pending.core), comm = part(m && m.comm, PC && PC.comm, PC && PC.pending && PC.pending.comm);
     const total = part({ stock: core.stock + comm.stock, last: core.last + comm.last, cur: core.cur + comm.cur });
     // v3.125.848 — VC5+ stock cannot cover VC4/VC20 demand (and the other way round), so the total suggestion is the SUM of the
     // two groups, not (total run-rate × days − total stock). Before: VC4 short by 11 but 25 spare VC5+ tags made it look like 0.
     total.suggest = { net: core.suggest.net + comm.suggest.net, gross: core.suggest.gross + comm.suggest.gross };
-    return { core, comm, total, days, ym };
+    if (PC) { total.rate = core.rate + comm.rate; total.exp = core.exp + comm.exp; total.low = num(core.low) + num(comm.low); total.high = num(core.high) + num(comm.high); total.basis = core.basis || comm.basis; total.transit = num(PC.transit); total.pending = num(PC.pending && PC.pending.core) + num(PC.pending && PC.pending.comm); total.growth = total.last > 0 ? ((total.exp - total.last) / total.last) * 100 : null; }
+    return { core, comm, total, days, ym, pace: !!PC };
   }
   /** 🔥 v192 — Dispatch priority (agent ki NEED): stock kitne din chalega (cover) + issuance run-rate + growth se nikalti hai.
    *  Urgent: <3 days · High: <7 days · Medium: <15 days · Low: rest (same as Dispatch Planner). */
@@ -1091,19 +1142,56 @@ body.colorful .tot b { color: var(--tone); }
 .lf { display: flex; justify-content: space-between; gap: 2mm; border-top: 1px dashed #94a3b8; padding: 0.6mm 2.4mm; font-size: 66%; color: #475569; }
 .lf b { color: #0f172a; }
 .empty { padding: 30px; text-align: center; color: #666; }
-@media print { .bar { display: none; } body { margin: 0; background: #fff; } .grid { padding: 0; } }
+#addbtn { background: #0f766e; color: #fff; border-color: #0f766e; font-weight: 700; display: inline-flex; gap: 5px; align-items: center; }
+.bar [hidden], .ap[hidden] { display: none !important; }
+.ap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 12px 14px; background: #eef4fb; border-bottom: 1px solid #cbd5e1; font-size: 13px; }
+.ap section { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; min-width: 0; }
+.ap h3 { margin: 0 0 8px; font-size: 14px; color: #0b1d4a; }
+.ap input, .ap textarea { width: 100%; font: inherit; color: #0f172a; border: 1px solid #94a3b8; border-radius: 7px; padding: 7px 9px; background: #fff; }
+.ap input:focus, .ap textarea:focus { outline: 2px solid #2563eb; outline-offset: 0; border-color: #2563eb; }
+.ap label { display: block; font-size: 12px; font-weight: 600; color: #334155; }
+.ap .two { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 9px; margin-top: 8px; }
+.ap .wide { grid-column: 1 / -1; }
+.ap button { border: 1px solid #94a3b8; background: #fff; color: #1e293b; border-radius: 7px; padding: 6px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.ap button.go { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.ap button:disabled { background: #dcfce7; border-color: #86efac; color: #166534; cursor: default; }
+.ap .res { max-height: 300px; overflow: auto; margin-top: 8px; }
+.ap .r { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 7px 2px; border-top: 1px solid #e2e8f0; }
+.ap .r div { min-width: 0; overflow-wrap: anywhere; }
+.ap .r small, .ap .msg { color: #475569; font-size: 12px; }
+.ap .msg { margin: 8px 0 0; min-height: 16px; } .ap .msg.bad { color: #b91c1c; font-weight: 600; } .ap .msg.ok { color: #166534; font-weight: 600; }
+.ap.many { grid-template-columns: 1fr; } .ap.many #ap-new { order: -1; }
+.ap .ks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; } .ap .ks span { border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 10px; font-weight: 600; color: #334155; } .ap .ks b { font-size: 16px; margin-right: 5px; color: #0b1d4a; } .ap .ks .ok b { color: #166534; } .ap .ks .no b { color: #b91c1c; }
+.ap table { width: 100%; border-collapse: collapse; } .ap th { text-align: left; font-size: 12px; background: #e0ecfa; color: #0b1d4a; padding: 6px 7px; } .ap td { border-top: 1px solid #e2e8f0; padding: 4px 5px; vertical-align: top; } .ap .tw { max-height: 420px; overflow: auto; border: 1px solid #cbd5e1; border-radius: 8px; } .ap th { position: sticky; top: 0; }
+.ap th:nth-last-child(-n+2), .ap td:nth-last-child(-n+2) { width: 1%; white-space: nowrap; }
+.ap td textarea { min-height: 34px; resize: vertical; } .ap td small { color: #475569; }
+.ap .err { border-color: #dc2626 !important; background: #fef2f2 !important; } .ap .gs { border-color: #d97706 !important; background: #fffbeb !important; }
+.ap .tag { display: inline-block; white-space: nowrap; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 700; margin-top: 4px; } .ap .tag.ok { background: #dcfce7; color: #166534; } .ap .tag.no { background: #fee2e2; color: #b91c1c; } .ap .tag.gs { background: #fef3c7; color: #92400e; }
+.ap .sv { display: flex; gap: 6px; align-items: center; font-weight: 600; } .ap .sv input { width: auto; }
+.ap .ft2 { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 9px; }
+.lbl { position: relative; } .lbl.added { outline: 2px solid #0f766e; outline-offset: 1px; }
+.lbl .rm { position: absolute; left: 42%; bottom: 3px; border: 1px solid #fca5a5; background: #fff; color: #b91c1c; border-radius: 5px; font: 700 11px Inter, Arial, sans-serif; padding: 2px 8px; cursor: pointer; }
+@media (max-width: 760px) { .ap { grid-template-columns: 1fr; } }
+@media print { .ap, .lbl .rm { display: none !important; } .lbl.added { outline: 0; } .bar { display: none; } body { margin: 0; background: #fff; } .grid { padding: 0; } }
 </style></head><body class="${colorful ? 'colorful' : ''}">
-<div class="bar"><b>🖨️ Dispatch labels — ${list.length} request${list.length === 1 ? '' : 's'} · ${fmt(totalTags)} tags (each label once)</b>
-  <button id="pbtn" style="font-weight:700">🖨️ Print</button>
-  <button id="pdfbtn" style="font-weight:700;background:#16a34a;color:#fff;border-color:#16a34a">📄 Download PDF</button>
-  <span>Style: <span class="grp"><button class="th ${colorful ? 'on' : ''}" data-colorful="1">🎨 Colorful Label</button><button class="th ${!colorful ? 'on' : ''}" data-colorful="0">🖨️ Standard B&W</button></span></span>
+<div class="bar"><b id="lcount">Dispatch labels — ${list.length} request${list.length === 1 ? '' : 's'} · ${fmt(totalTags)} tags (each label once)</b>
+  <button id="pbtn" style="font-weight:700"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>Print</button>
+  <button id="pdfbtn" style="font-weight:700;background:#16a34a;color:#fff;border-color:#16a34a"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Download PDF</button>
+  <button id="addbtn" type="button" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add address label</button>
+  <span>Style: <span class="grp"><button class="th ${colorful ? 'on' : ''}" data-colorful="1">Colorful Label</button><button class="th ${!colorful ? 'on' : ''}" data-colorful="0">Standard B&W</button></span></span>
   <span>Font: <span class="grp">${Object.entries(LABEL_FONTS).map(([k, v]) => `<button class="ft ${k === fontKey ? 'on' : ''}" data-font="${k}" style="font-family:${esc(v.css)}">${esc(v.label)}</button>`).join('')}</span></span>
   <span>Text size: <span class="grp"><button class="sz" data-sz="9">A−</button><button class="sz" data-sz="10.5">A</button><button class="sz" data-sz="12">A+</button><button class="sz" data-sz="14">A++</button></span></span>
-  <span style="color:#666;font-size:12px">📏 Each label is only as tall as its text — no empty space, labels packed 2 per row · 📄 Download PDF = PDF file.</span></div>
+  <span style="color:#666;font-size:12px">Each label is only as tall as its text — no empty space, labels packed 2 per row · Download PDF = PDF file.</span></div>
+<div class="ap" id="ap" hidden>
+  <section><h3>Saved address</h3><input id="ap-q" type="search" autocomplete="off" placeholder="Name, mobile, pincode, ID, TL or address" aria-label="Search saved addresses"><div class="res" id="ap-res"></div><p class="msg" id="ap-sm">Type at least 3 letters or digits.</p></section>
+  <section id="ap-new"><h3>New address</h3><label>Paste all details<textarea id="ap-paste" rows="6" placeholder="Paste one address or many, in any format: WhatsApp message, Excel rows, one line, with | or commas. Everything below fills by itself."></textarea></label>
+    <div class="two" id="ap-one"><label>Name *<input id="ap-name" autocomplete="off"></label><label>Mobile *<input id="ap-mobile" inputmode="numeric" autocomplete="off"></label><label>Pincode *<input id="ap-pin" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Agent ID<input id="ap-id" autocomplete="off"></label><label class="wide">Address *<textarea id="ap-addr" rows="2"></textarea></label></div><div id="ap-many" hidden></div>
+    <div class="ft2"><label class="sv"><input type="checkbox" id="ap-save" checked>Save in Agents Address (site + Google Sheet)</label><button type="button" class="go" id="ap-add">Add label</button></div><p class="msg" id="ap-nm" role="status"></p></section>
+</div>
 <div class="grid">${cells || '<div class="empty">No request selected.</div>'}</div>
 </body></html>`;
   }
-  /** 📄 Labels → PDF (direct download) — same v3 label; auto height, packed into 2 columns (shortest column first). */
+  /** Labels → PDF (direct download) — same v3 label; auto height, packed into 2 columns (shortest column first). */
   function labelsPdf(items, opts) {
     const o = opts || {};
     const list = (Array.isArray(items) ? items : []).filter(Boolean);
@@ -1241,6 +1329,117 @@ body.colorful .tot b { color: var(--tone); }
     const seen = new Set();
     return (Array.isArray(requests) ? requests : []).filter((r) => r && r.id && !seen.has(r.id) && seen.add(r.id));
   }
+  /** v3.125.1107 — "Add address label" in the label window: a saved address by search, or a new one by paste. A new one is also kept in
+   *  Agents Address (site + Google Sheet). The labels are added to `requests`, so Print and PDF both have them. */
+  const addrReq = (x) => ({ id: `ADDR-${x.key}`, at: new Date().toISOString(), status: 'approved', addressOnly: true, rows: [], agent: { name: x.name, dispatchName: x.name, mobile: x.mobile, address: x.address, pincode: x.pincode, agentId: x.id || '', tl: x.tl || '', channel: x.channel || 'ff' } });
+  function wireAddLabel(w, requests, st, after) {
+    const doc = w.document, $ = (id) => doc.getElementById(id), btn = $('addbtn'), box = $('ap');
+    if (!btn || !box || state.publicMode || isPublic() || !(FF.auth && FF.auth.user)) return;
+    const added = new Set(), msg = (id, t, cls) => { const el = $(id); el.textContent = t || ''; el.className = `msg ${cls || ''}`; };
+    let book = null, found = [], many = null, seq = 0, timer = null;
+    const needBook = async () => { if (!FF.addressBook && FF.lazy) await FF.lazy.inject('addressBook'); book = FF.addressBook; return book; };
+    btn.hidden = false;
+    btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { needBook().catch(() => {}); $('ap-q').focus(); } });
+    const redraw = () => {
+      const items = uniqueRequests(requests).map(labelItem), page = new w.DOMParser().parseFromString(labelsHtml(items, st), 'text/html');
+      doc.querySelector('.grid').innerHTML = page.querySelector('.grid').innerHTML; $('lcount').textContent = page.getElementById('lcount').textContent;
+      doc.querySelectorAll('.grid .lbl').forEach((el, i) => {
+        const id = items[i].id; if (!added.has(id)) return;
+        el.classList.add('added'); const b = doc.createElement('button'); b.type = 'button'; b.className = 'rm'; b.textContent = 'Remove';
+        b.addEventListener('click', () => { added.delete(id); const k = requests.findIndex((r) => r.id === id); if (k >= 0) requests.splice(k, 1); redraw(); paintFound(); });
+        el.appendChild(b);
+      });
+      after();
+    };
+    const put = (list) => { let n = 0; list.forEach((x) => { const r = addrReq(x); if (requests.some((y) => y.id === r.id)) return; requests.push(r); added.add(r.id); n++; }); if (n) { redraw(); paintFound(); } return n; };
+    // ---- saved address
+    function paintFound() {
+      $('ap-res').innerHTML = found.map((x, i) => { const on = requests.some((r) => r.id === `ADDR-${x.key}`); return `<div class="r"><div><b>${esc(x.name || '—')}</b> · ${esc(x.mobile || 'no mobile')} · ${esc(x.pincode || 'no pincode')}<br><small>${esc([x.id ? `ID ${x.id}` : '', x.channel === 'gv' ? 'GV' : 'FF', x.tl ? `TL ${x.tl}` : '', x.address || 'no address'].filter(Boolean).join(' · '))}</small></div><button type="button" data-i="${i}"${on ? ' disabled' : ''}>${on ? 'Added' : 'Add'}</button></div>`; }).join('');
+    }
+    const search = async () => {
+      const q = clean($('ap-q').value), my = ++seq;
+      if (q.length < 3) { found = []; paintFound(); msg('ap-sm', 'Type at least 3 letters or digits.'); return; }
+      msg('ap-sm', 'Searching…');
+      try {
+        const out = await FF.auth.api(`/api/address-book?limit=30&fields=name,mobile,pincode,id,tl,address&q=${encodeURIComponent(q.replace(/[,;]+/g, ' '))}`);
+        if (my !== seq) return;
+        found = (out && out.rows) || []; paintFound();
+        msg('ap-sm', !found.length ? 'No saved address found. Add it as a new address.' : out.total > found.length ? `${fmt(out.total)} found, first ${found.length} shown. Type more to narrow it.` : `${fmt(found.length)} found`);
+      } catch (e) { if (my === seq) { found = []; paintFound(); msg('ap-sm', (e && e.message) || 'Search did not work. Try again.', 'bad'); } }
+    };
+    $('ap-q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 180); });
+    $('ap-res').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b && found[Number(b.dataset.i)]) put([found[Number(b.dataset.i)]]); });
+    // ---- new address
+    const F = { name: 'ap-name', mobile: 'ap-mobile', pincode: 'ap-pin', id: 'ap-id', address: 'ap-addr' };
+    const bad = (x) => (clean(x.name).length < 2 ? 'name' : !/^[6-9]\d{9}$/.test(digits(x.mobile).slice(-10)) ? 'mobile (10 digits)' : clean(x.address).length < 5 ? 'address' : !/^[1-9]\d{5}$/.test(digits(x.pincode)) ? 'pincode (6 digits)' : '');
+    const stateOf = (x) => { const b = bad(x); return b ? ['no', `Check ${b.split(' ')[0]}`] : x.nameGuess ? ['gs', 'Check name'] : ['ok', 'Ready']; };
+    const good = () => many.filter((x) => !bad(x)).length;
+    const errs = (x) => ({ name: clean(x.name).length < 2 ? 'err' : x.nameGuess ? 'gs' : '', mobile: /^[6-9]\d{9}$/.test(digits(x.mobile).slice(-10)) ? '' : 'err', pincode: /^[1-9]\d{5}$/.test(digits(x.pincode)) ? '' : 'err', address: clean(x.address).length < 5 ? 'err' : '', id: '' });
+    const label = () => {
+      $('ap-add').textContent = many ? `Add ${good()} label${good() === 1 ? '' : 's'}` : 'Add label'; $('ap-one').style.display = many ? 'none' : ''; $('ap-many').hidden = !many; box.classList.toggle('many', !!many);
+      if (!many) { $('ap-many').innerHTML = ''; return; }
+      const f = (x, i, k, w) => `<td style="width:${w}"><input data-m="${i}|${k}" class="${errs(x)[k]}" value="${esc(x[k] || (k === 'mobile' && x.badMobile) || '')}" aria-label="${k} ${i + 1}">${k === 'mobile' && x.mobile2 ? `<small>also ${esc(x.mobile2)}</small>` : ''}</td>`;
+      $('ap-many').innerHTML = `<div class="ks"><span><b>${many.length}</b>addresses found</span><span class="ok"><b>${good()}</b>ready</span>${many.length - good() ? `<span class="no"><b>${many.length - good()}</b>to check</span>` : ''}</div><div class="tw"><table><thead><tr><th>#</th><th>Name</th><th>Mobile</th><th>Pincode</th><th>Agent ID</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${many.map((x, i) => { const s1 = stateOf(x); return `<tr><td>${i + 1}</td>${f(x, i, 'name', '17%')}${f(x, i, 'mobile', '12%')}${f(x, i, 'pincode', '8%')}${f(x, i, 'id', '11%')}<td><textarea data-m="${i}|address" rows="2" class="${errs(x).address}" aria-label="address ${i + 1}">${esc(x.address)}</textarea></td><td><span class="tag ${s1[0]}" data-t="${i}">${s1[1]}</span></td><td><button type="button" data-x="${i}">Remove</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    };
+    $('ap-many').addEventListener('change', (e) => { const el = e.target.closest('[data-m]'); if (!el || !many) return; const [i, k] = el.dataset.m.split('|'); many[i][k] = el.value; if (k === 'name') many[i].nameGuess = false; label(); });
+    $('ap-many').addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (!b || !many) return; many.splice(Number(b.dataset.x), 1); if (!many.length) many = null; label(); });
+    $('ap-name').addEventListener('input', () => { one0.nameGuess = false; $('ap-name').className = ''; });
+    /** A name or ID the text does not give is taken from what the site knows about the mobile number. */
+    const known = async (list, raw) => {
+      let hit = false;
+      await Promise.all(list.filter((x) => /^[6-9]\d{9}$/.test(x.mobile || '') && (!x.name || x.nameGuess || !x.id)).slice(0, 25).map(async (x) => {
+        try {
+          const o = await FF.auth.api(`/api/address-book/lookup?mobile=${x.mobile}`), f = (o && o.found) || {}, nm = f.name || ((o && o.existing) || []).map((y) => y.name).find(Boolean) || '';
+          if (nm && (!x.name || x.nameGuess)) { const was = x.nameGuess ? x.name : ''; x.name = nm; x.nameGuess = false; hit = true; const a = was ? `${was} ${x.address}` : x.address; x.address = norm(a).startsWith(norm(nm)) ? clean(a.slice(nm.length)).replace(/^[,\s-]+/, '') : x.address; }
+          if (f.id && !x.id) { x.id = f.id; hit = true; }
+        } catch { /* only a help */ }
+      }));
+      return hit && raw === $('ap-paste').value;
+    };
+    let one0 = {};
+    const showOne = (x) => { one0 = x; Object.entries(F).forEach(([k, id]) => { $(id).value = x[k] || (k === 'mobile' && x.badMobile) || ''; $(id).className = errs(x)[k]; }); const miss = bad(x); msg('ap-nm', miss ? `Check the ${miss}.` : x.nameGuess ? 'Filled. Check the name once, the text does not show where it ends.' : 'All details found.', miss || x.nameGuess ? 'bad' : 'ok'); };
+    const showMany = () => { label(); const no = many.length - good(); msg('ap-nm', no ? `${no} not complete: fix the red boxes, or they are left out.` : 'All complete.', no ? 'bad' : 'ok'); };
+    const paste = async () => {
+      const raw = $('ap-paste').value; many = null;
+      if (!raw.trim()) { label(); Object.values(F).forEach((id) => { $(id).value = ''; $(id).className = ''; }); msg('ap-nm', ''); return; }
+      try { if (!book) await needBook(); } catch { /* typed by hand */ }
+      if (!book || raw !== $('ap-paste').value) return;
+      const parts = book.split(raw).map(book.parse); if (!parts.length) { label(); return; }
+      if (parts.length > 1) { many = parts; showMany(); } else { label(); showOne(parts[0]); }
+      const before = JSON.stringify(parts);
+      if (await known(parts, raw)) { if (many === parts && !$('ap-many').contains(doc.activeElement)) showMany(); else if (!many && parts.length === 1 && Object.entries(F).every(([k, id]) => $(id).value === (JSON.parse(before)[0][k] || ''))) showOne(parts[0]); }
+    };
+    $('ap-paste').addEventListener('input', paste);
+    const saved = async (rows) => {
+      const n = rows.length, t = n > 1 ? `${n} labels added` : 'Label added';
+      msg('ap-nm', `${t}. Saving the address…`, 'ok');
+      for (let left = 3; ; left--) {
+        try {
+          const out = await FF.auth.api('/api/address-book/save-many', 'POST', { rows });
+          if (out && out.bad && out.bad.length) { msg('ap-nm', `${t}. Not saved: ${out.bad.map((b) => `${b.name} (${b.why})`).join(', ')}`, 'bad'); return; }
+          msg('ap-nm', `${t}. Saved in Agents Address, writing to the Google Sheet…`, 'ok'); break;
+        } catch (e) {
+          const c = Number(e && e.status) || 0;
+          if (left > 0 && (!c || c >= 500 || c === 429)) { await new Promise((ok) => setTimeout(ok, 2500)); continue; }
+          msg('ap-nm', `${t}, but the address was not saved: ${(e && e.message) || 'try again'}`, 'bad'); return;
+        }
+      }
+      for (let i = 0; i < 12 && !w.closed; i++) {
+        await new Promise((ok) => setTimeout(ok, 2500));
+        try { const s = (await FF.auth.api('/api/address-book/status')).sync || {}; if (!s.running && !s.pending) { msg('ap-nm', `${t}. Saved in Agents Address and in the Google Sheet.`, 'ok'); return; } } catch { /* asked again */ }
+      }
+      if (!w.closed) msg('ap-nm', `${t}. Saved on the site. The Google Sheet is slow, the entry goes there by itself.`, 'ok');
+    };
+    $('ap-add').addEventListener('click', () => {
+      const one = Object.fromEntries(Object.entries(F).map(([k, id]) => [k, clean($(id).value)])), list = (many || [one]).filter((x) => !bad(x));
+      if (!list.length) { msg('ap-nm', `Fill the ${bad((many || [one])[0])}.`, 'bad'); return; }
+      const rows = list.map((x) => ({ name: clean(x.name), mobile: digits(x.mobile).slice(-10), pincode: digits(x.pincode), id: clean(x.id), address: clean(x.address) }));
+      const n = put(rows.map((x) => ({ ...x, key: `new|${x.mobile}|${norm(x.address)}`, channel: isGvId(x.id) ? 'gv' : 'ff' })));
+      if (!n) { msg('ap-nm', 'This label is already on the page.', 'bad'); return; }
+      $('ap-paste').value = ''; Object.values(F).forEach((id) => { $(id).value = ''; $(id).className = ''; }); const left = many && many.filter(bad); many = left && left.length ? left : null; label(); if (!many) $('ap-paste').focus();
+      if ($('ap-save').checked) saved(rows); else msg('ap-nm', `${n > 1 ? `${n} labels` : 'Label'} added. Not saved in Agents Address.`, 'ok');
+    });
+  }
   /** Print window ke buttons opener se bind karo — popup ke andar inline <script> site ki CSP se block hota hai
    *  (isi wajah se pehle Print / size / per-page buttons kaam nahi karte the). */
   function wireLabelWindow(w, requests, initOpts) {
@@ -1275,6 +1474,7 @@ body.colorful .tot b { color: var(--tone); }
       mark('.th', 'data-colorful', st.colorful ? '1' : '0');
       fitSoon();
     }));
+    wireAddLabel(w, requests, st, () => { mark('.sz', 'data-sz', st.size); fitSoon(); });
     fitSoon();
     try { w.addEventListener('load', fit); w.addEventListener('beforeprint', fit); } catch { /* ignore */ }
     const pb = doc.getElementById('pbtn');
@@ -1305,6 +1505,35 @@ body.colorful .tot b { color: var(--tone); }
     ['mistake', 'Earlier request had a wrong (lower) quantity'],
     ['other', 'Other reason (will add in note)']
   ];
+  // ---- v3.125.1087 — the same material / device asked again by the same agent, at any time (req.itemRepeat comes from the server) ----
+  const ITEM_REASONS = [
+    ['item-damaged', 'Earlier item is lost, damaged or not working'],
+    ['item-not-received', 'Earlier item was not received'],
+    ['item-more', 'More quantity is needed'],
+    ['item-person', 'It is for another person or counter'],
+    ['item-other', 'Other reason (will add in note)']
+  ];
+  const dupWhy = (k) => ([...DUP_REASONS, ...ITEM_REASONS].find((r) => r[0] === k) || [])[1] || k;
+  const REP_IC = '<svg class="rep-ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>';
+  const nthOf = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  const repOf = (r) => (r && r.itemRepeat && Array.isArray(r.itemRepeat.items) && r.itemRepeat.items.length ? r.itemRepeat : null);
+  const repStatus = (s) => String((STATUS[s] || STATUS.pending).label).replace(/^[^A-Za-z]+/, '');
+  /** Red badge for the request tables: which time it is, and when the item was asked for last. */
+  function repBadgeHtml(r) {
+    const rep = repOf(r); if (!rep) return '';
+    return `<div class="rep-cell"><span class="rep-b">${REP_IC}Repeat · ${esc(nthOf(rep.n))} time</span>${rep.items.slice(0, 3).map((x) => `<small>${esc(x.name)}: last ${esc(longDate(x.last.at))} · ${repStatus(x.last.status)}</small>`).join('')}</div>`;
+  }
+  function repListHtml(rep) {
+    return `<table class="rep-tab"><thead><tr><th>Date</th><th>No.</th><th>Item</th><th>Status</th><th>By</th></tr></thead><tbody>${rep.list.map((x) => `<tr><td>${esc(longDate(x.at))}</td><td>${x.no ? `#${esc(x.no)}` : esc(x.id)}</td><td>${x.items.map((i) => `${esc(i.name)} × ${fmt(i.qty)}${i.review ? ` <small>(${i.review === 'no' ? 'item rejected' : 'item on hold'})</small>` : ''}`).join('<br>')}</td><td><span class="badge ${(STATUS[x.status] || STATUS.pending).tone}">${repStatus(x.status)}</span></td><td>${esc(x.by || '—')}</td></tr>`).join('')}</tbody></table>${rep.more ? `<small class="dim">+${fmt(rep.more)} older</small>` : ''}`;
+  }
+  /** Box on top of the admin's detail panel. */
+  function repBoxHtml(r) {
+    const rep = repOf(r); if (!rep) return '';
+    return `<section class="rep-box" role="note"><h4>${REP_IC}Repeat request</h4><p>${rep.items.map((x) => `<b>${esc(x.name)}</b> is asked for the <b>${esc(nthOf(x.n))} time</b> (${fmt(x.qty)} asked before)`).join('<br>')}</p>${repListHtml(rep)}</section>`;
+  }
+  function dupItemsHtml(items) {
+    return items.map((a) => `<section class="rep-box"><h4>${REP_IC}${esc(a.agentName || 'Agent')}</h4><p>${a.items.map((x) => `<b>${esc(x.name)}</b> would be asked for the <b>${esc(nthOf(x.n))} time</b> (${fmt(x.qty)} asked before)`).join('<br>')}</p>${repListHtml(a)}</section>`).join('');
+  }
   function dupReviewRows(list) {
     const names = new Set();
     (list || []).forEach((d) => (d.matched || []).forEach((m) => names.add(norm(String(m).split(' · ')[0]))));
@@ -1348,8 +1577,8 @@ body.colorful .tot b { color: var(--tone); }
       <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Agent</th><th>Asking now</th><th>Asked before</th><th>📦 Stock</th><th>▶ Issued (this month)</th><th>📅 Last month</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
   }
   function dupWarningHtml() {
-    const list = (state.dup && state.dup.list) || [];
-    if (!list.length) return '';
+    const list = (state.dup && state.dup.list) || [], items = (state.dup && state.dup.items) || [];
+    if (!list.length && !items.length) return '';
     const recent = list.filter((d) => d.repeat7 !== false).length;
     const rows = list.map((d) => {
       const v = STATUS[d.status] || STATUS.pending;
@@ -1358,20 +1587,21 @@ body.colorful .tot b { color: var(--tone); }
     }).join('');
     const dup = state.dup || {};
     const early = !!dup.early;
-    const reasons = DUP_REASONS.map(([k, label]) => `<option value="${esc(k)}"${dup.reason === k ? ' selected' : ''}>${esc(label)}</option>`).join('');
+    const reasons = [...(list.length ? DUP_REASONS : []), ...(items.length ? ITEM_REASONS : [])].map(([k, label]) => `<option value="${esc(k)}"${dup.reason === k ? ' selected' : ''}>${esc(label)}</option>`).join('');
     const ready = !!(dup.ok && dup.reason);
     return `<div class="tr-dup-backdrop" data-tr-dup-backdrop role="dialog" aria-modal="true" aria-label="Repeat request warning"><section class="card tr-dup-warn" id="tr-dup-card"><div class="card-body">
       <h3 style="margin:0 0 6px">⚠️ Repeat request</h3>
-      <p style="margin:0 0 8px">${fmt(list.length)} earlier request${list.length === 1 ? '' : 's'} for this agent${recent ? ` (${fmt(recent)} in the last ${fmt(Number(formCfg().repeatDays) || 7)} days)` : ''}. Review stock and issuance before sending again.</p>
+      ${items.length ? `<p style="margin:0 0 8px">This agent has asked for the same material or device before.</p>${dupItemsHtml(items)}` : ''}
+      ${list.length ? `<p style="margin:0 0 8px">${fmt(list.length)} earlier request${list.length === 1 ? '' : 's'} for this agent${recent ? ` (${fmt(recent)} in the last ${fmt(Number(formCfg().repeatDays) || 7)} days)` : ''}. Review stock and issuance before sending again.</p>
       <ul class="tr-dup-list">${rows}</ul>
-      ${dupReviewHtml(list)}
+      ${dupReviewHtml(list)}` : ''}
       <div class="tr-dup-confirm" style="margin-top:10px;display:grid;gap:8px">
-        <label><input type="checkbox" data-tr-dup-ok${dup.ok ? ' checked' : ''}> I reviewed stock and issuance — I still need this request</label>
+        <label><input type="checkbox" data-tr-dup-ok${dup.ok ? ' checked' : ''}> ${list.length ? 'I reviewed stock and issuance' : 'I checked the earlier requests'} — I still need this request</label>
         <label class="dim small">Reason (required) <select data-tr-dup-reason><option value="">— select reason —</option>${reasons}</select></label>
       </div>
       <div class="btn-row" style="margin-top:8px">
         <button class="btn primary" data-tr-act="${early ? 'dup-ack' : 'dup-force'}" ${ready ? '' : 'disabled'}>✅ ${early ? 'Confirm &amp; continue' : 'Confirm &amp; send'}</button>
-        <button class="btn" data-tr-act="dup-status" data-id="${esc(list[0].id || '')}">🔎 Check status</button>
+        ${list.length ? `<button class="btn" data-tr-act="dup-status" data-id="${esc(list[0].id || '')}">🔎 Check status</button>` : ''}
         <button class="btn" data-tr-act="dup-edit">${early ? 'Cancel' : '✏️ Back to form'}</button>
       </div></div></section></div>`;
   }
@@ -1857,7 +2087,7 @@ body.colorful .tot b { color: var(--tone); }
         <div class="head-actions tr-pill-tabs">${tabsHtml()}</div>`;
     }
     return `<div class="page-head"><div><h1>🏷️ Tag Request</h1><p class="sub">IDFC Agents Tag Request — upar employee ka naam, neeche har agent ka block (naam · mobile · address · pincode · class-wise qty). Admin: 📥 Tag Requests me har request ek row me — select karke 🖨️ print / ✅ approve.</p></div>
-      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="wa" title="Tag requests read from WhatsApp Web (read-only extension)">💬 WhatsApp reader</button>' : ''}${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
+      <div class="head-actions">${tabsHtml()}<button class="btn" data-tr-act="share" title="Copy the form link to send to employees (opens without login)">🔗 Employee link</button>${isAdmin() ? '<button class="btn" data-tr-act="reload" title="Read fresh agents and stock from the sheet and save the snapshot again (FF + GV)">↻ Sync now</button>' : ''}</div></div>`;
   }
   function bindCommon(root) {
     root.querySelectorAll('[data-tr-view]').forEach((b) => b.addEventListener('click', () => {
@@ -1888,20 +2118,6 @@ body.colorful .tot b { color: var(--tone); }
         U.toast(out.running ? 'Sync is still running on the server — reopen shortly' : 'Agent snapshot synced and saved', 'info');
       } catch (e) { syncError = e.message; updateSyncLabel(); U.toast('Sync failed: ' + e.message, 'err'); }
       finally { reload.disabled = false; }
-    });
-    // 💬 v3.125.1081 — WhatsApp reader: the key for the Chrome extension, how to set it up, and what it read
-    const waBtn = root.querySelector('[data-tr-act="wa"]');
-    if (waBtn) waBtn.addEventListener('click', async () => {
-      let d = null; try { d = await FF.auth.api('/api/wa-inbox/key'); } catch (e) { U.toast('The WhatsApp reader could not be opened just now.', 'err'); return; }
-      const site = location.origin, rows = (d.last || []).map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(x.sender || '')}<br><small class="dim">${esc(x.chat || '')}</small></td><td style="text-align:left;max-width:260px">${esc(x.text || '')}</td><td>${x.state === 'request' ? `<span class="badge green">Request #${esc(String(x.no || ''))}</span><br><small>${esc(x.agent || '')} · ${esc(String(x.total || ''))} tags</small>` : `<span class="badge amber">Needs a look</span><br><small>${esc(x.why || '')}</small>`}</td></tr>`).join('');
-      FF.app.openDrawer({ kicker: '💬 WhatsApp reader', title: 'Tag requests from WhatsApp Web', sub: 'A Chrome extension reads the chats you choose and makes Pending requests here. Nothing is ever sent or typed in WhatsApp; a scan only opens the chats you chose to read them.',
-        body: `<div class="kd-sec"><label class="field" style="display:block"><span class="dim small">Site address</span><input class="input" readonly style="width:100%" value="${esc(site)}"></label>
-          <label class="field" style="display:block;margin-top:8px"><span class="dim small">Reader key (keep it private)</span><input class="input" id="tr-wa-key" readonly style="width:100%" value="${esc(d.key)}"></label>
-          <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="tr-wa-copy">📋 Copy key</button><button class="btn" id="tr-wa-new" title="The old key stops working">↻ New key</button></div>
-          <ol class="small" style="margin:12px 0 0;padding-left:18px;line-height:1.7"><li>In Chrome open <b>chrome://extensions</b>, switch on <b>Developer mode</b> (top right).</li><li>Press <b>Load unpacked</b> and choose the folder <b>whatsapp-reader</b> (in ff-dashboard-test on the Mac).</li><li>Click the extension icon: paste the site address and this key, write the chat names to read, press Save.</li><li>Open <b>web.whatsapp.com</b> and keep it open. A message like "Ramesh 7004xxxxxx VC4 50" becomes a Pending request here.</li><li>To read older messages of every group, press <b>Scan my chats now</b> in the extension (pick how far back), or switch on <b>Auto scan</b>. It opens each chosen chat in turn, so those chats show as read on WhatsApp. An ask already made into a request is not made again.</li></ol></div>
-          <div class="kd-sec"><b>Last messages it read</b>${rows ? `<div class="table-wrap" style="margin-top:8px"><table class="tbl compact"><thead><tr><th>When</th><th>From</th><th>Message</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="dim small">Nothing yet.</p>'}</div>` });
-      const c = U.$('#tr-wa-copy'); if (c) c.addEventListener('click', () => U.copyText(d.key).then((ok) => U.toast(ok ? 'Key copied' : 'Copy failed', ok ? 'ok' : 'err')));
-      const n = U.$('#tr-wa-new'); if (n) n.addEventListener('click', async () => { try { const x = await FF.auth.api('/api/wa-inbox/key', 'POST', {}); const i = U.$('#tr-wa-key'); if (i) i.value = x.key; d.key = x.key; U.toast('New key made · paste it in the extension again', 'ok'); } catch { U.toast('A new key could not be made.', 'err'); } });
     });
     const share = root.querySelector('[data-tr-act="share"]');
     if (share) share.addEventListener('click', () => {
@@ -2269,7 +2485,7 @@ body.colorful .tot b { color: var(--tone); }
       ${box('stock', `📦 Stock${rec.isTl ? ' · TL total' : ''}`, fmt(t.stock), mix('stock'))}
       ${box('last', `📅 Last month${m.ym ? ` · ${esc(U.labelYM(U.prevMonthKey(m.ym), true))}` : ''}`, fmt(t.last), mix('last'))}
       ${box('cur', `▶ Current MTD${m.ym ? ` · ${esc(U.labelYM(m.ym, true))}` : ''}`, fmt(t.cur), `${mix('cur')} · ${fmt(t.rate, true)}/din`)}
-      ${box('sug', '🎯 Suggested qty · all tags', sug, `VC4/VC20 ${fmt(by['VC4/VC20'].net)} / ${fmt(by['VC4/VC20'].gross)} · VC5+ ${fmt(by['VC5+'].net)} / ${fmt(by['VC5+'].gross)}`)}
+      ${box('sug', '🎯 Suggested qty · all tags', sug, `VC4/VC20 ${fmt(by['VC4/VC20'].net)} / ${fmt(by['VC4/VC20'].gross)} · VC5+ ${fmt(by['VC5+'].net)} / ${fmt(by['VC5+'].gross)}${m.pace ? `<br><span class="tr-pace" title="${esc(`Pace ${t.basis || ''} · ${fmt(U.suggestDays ? U.suggestDays() : 15)} dispatch days + ${fmt(t.transit)} courier days − stock${t.pending ? ` − ${fmt(t.pending)} already asked for` : ''}`)}">${fmt(t.rate, true)}/day · ${fmt(t.transit)} courier days${t.pending ? ` · ${fmt(t.pending)} already asked` : ''} · expected this month ${fmt(t.exp)}</span>` : ''}`)}
       ${box('prio', '🚦 Priority', prioChip, `${cover == null ? 'cover —' : `cover ${fmt(cover, true)} din`}${o.agents != null ? ` · 👥 ${fmt(o.agents)} agents${o.self ? ' + TL' : ''}` : ''}${rec.channel === 'gv' ? ' · 🟩 GV' : ' · 🟦 FF'}`)}
     </div>`;
   }
@@ -2292,8 +2508,14 @@ body.colorful .tot b { color: var(--tone); }
     const total = { stock: core.stock + comm.stock, last: core.last + comm.last, cur: core.cur + comm.cur };
     const pairTotal = U.suggestPair(total.cur / days, total.stock);
     // v3.125.852 — VC4 and VC20 are the same tag: one "VC4/VC20" stock row (group run-rate − group stock)
-    const pairCore = U.suggestPair(core.cur / days, core.stock);
+    let pairCore = U.suggestPair(core.cur / days, core.stock);
     void pair20;
+    if (g.pace) {   // 📈 v3.125.1093 — same numbers as the Suggested box: own pace × (dispatch + courier days) − stock − already asked
+      const mn = metricNumbers(g);
+      pairCore = { net: mn.core.suggest.net, gross: mn.core.suggest.gross };
+      const pc = { net: mn.comm.suggest.net, gross: mn.comm.suggest.gross };
+      return [['VC4/VC20', { ...core, ...pairCore }], ['VC5+', { ...comm, ...pc }], ['Total', { ...total, net: pairCore.net + pc.net, gross: pairCore.gross + pc.gross }]];
+    }
     return [
       ['VC4/VC20', { ...core, net: pairCore.net, gross: pairCore.gross }],
       ['VC5+', { ...comm, net: pairComm.net, gross: pairComm.gross }],
@@ -3374,10 +3596,10 @@ body.colorful .tot b { color: var(--tone); }
     root.querySelectorAll('[data-tr-goto]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.trGoto); if (n && n <= 3) goStep(n); }));
     act('dup-force', () => {
       if (!state.dup.ok || !state.dup.reason) { U.toast('Tick the checkbox and select a reason first', 'warn'); return; }
-      const why = (DUP_REASONS.find((r) => r[0] === state.dup.reason) || [])[1] || state.dup.reason;
+      const why = dupWhy(state.dup.reason);
       const tag = `🔁 Repeat confirmed: ${why}`;
       if (!String(state.note || '').includes('🔁 Repeat confirmed:')) state.note = clean(`${state.note || ''} ${tag}`.trim());
-      state.dup.force = true; state.dup.list = []; submit();
+      state.dup.force = true; state.dup.list = []; state.dup.items = []; submit();
     });
     const dupOk = root.querySelector('[data-tr-dup-ok]');
     const dupReason = root.querySelector('[data-tr-dup-reason]');
@@ -3386,7 +3608,7 @@ body.colorful .tot b { color: var(--tone); }
     if (dupReason) dupReason.addEventListener('change', () => { state.dup.reason = dupReason.value; syncDupBtn(); });
     act('dup-ack', () => {
       if (!state.dup.ok || !state.dup.reason) { U.toast('Tick the checkbox and select a reason first', 'warn'); return; }
-      const why = (DUP_REASONS.find((r) => r[0] === state.dup.reason) || [])[1] || state.dup.reason;
+      const why = dupWhy(state.dup.reason);
       state.dupAcked = state.dupAcked || {}; state.dupAcked[state.dup.key] = why;
       if (!String(state.note || '').includes('🔁 Repeat confirmed:')) state.note = clean(`${state.note || ''} 🔁 Repeat confirmed: ${why}`.trim());
       state.dup = { list: [], force: false, busy: false, ok: false, reason: '' };
@@ -3401,13 +3623,13 @@ body.colorful .tot b { color: var(--tone); }
     });
     const dupBackdrop = root.querySelector('[data-tr-dup-backdrop]');
     if (dupBackdrop) {
-      dupBackdrop.addEventListener('click', (e) => { if (e.target === dupBackdrop && !state.dup.early) { state.dup.list = []; renderForm(); } });
-      const onEsc = (e) => { if (e.key === 'Escape') { document.removeEventListener('keydown', onEsc); if (state.dup.list.length) { state.dup.list = []; renderForm(); } } };
+      dupBackdrop.addEventListener('click', (e) => { if (e.target === dupBackdrop && !state.dup.early) { state.dup.list = []; state.dup.items = []; renderForm(); } });
+      const onEsc = (e) => { if (e.key === 'Escape') { document.removeEventListener('keydown', onEsc); if (state.dup.list.length || (state.dup.items || []).length) { state.dup.list = []; state.dup.items = []; renderForm(); } } };
       document.addEventListener('keydown', onEsc);
     }
     act('dup-status', (e) => {
       const id = (e.currentTarget && e.currentTarget.dataset.id) || '';
-      state.dup.list = [];
+      state.dup.list = []; state.dup.items = [];
       if (isPublic()) {
         const firstMobile = digits((state.rows.find((r) => digits(r.mobile).length >= 10) || {}).mobile);
         state.status = { q: firstMobile || id, list: null, busy: false, err: '', searched: '' };
@@ -3768,18 +3990,20 @@ body.colorful .tot b { color: var(--tone); }
     payload.submissionId = state.submitKey;
     const api = isPublic() ? publicApi : (path, method, body) => FF.auth.api(path, method, body);
     try {
-      if (!state.dup.force && isPublic()) {   // admin / staff: extra round-trip nahi — duplicate server par 🔁 mark ho jata hai
+      const askItems = hasItem('Biomatric Device') || hasItem('Matarial');   // v3.125.1087 — material / device: everyone sees the earlier requests before sending
+      if (!state.dup.force && (isPublic() || askItems)) {   // admin / staff: extra round-trip nahi — duplicate server par 🔁 mark ho jata hai
         setBtn('🔁 Checking earlier requests…');
-        const chk = await publicApi('/api/public/tag-request/check', 'POST', { employee: payload.employee, agents: payload.agents.map((a) => ({ agentId: a.agentId, agentName: a.agentName, mobile: a.mobile, channel: a.channel, rows: a.rows.map((x) => ({ cls: x.cls, approved: x.approved })) })) }).catch(() => null);
-        let list = (chk && chk.duplicates) || [];
+        const chk = await publicApi('/api/public/tag-request/check', 'POST', { employee: payload.employee, ...(askItems ? { itemName: payload.itemName, bioUnits: payload.bioUnits, matUnits: payload.matUnits } : {}), agents: payload.agents.map((a) => ({ agentId: a.agentId, agentName: a.agentName, mobile: a.mobile, channel: a.channel, rows: a.rows.map((x) => ({ cls: x.cls, approved: x.approved })) })) }).catch(() => null);
+        let list = (isPublic() && chk && chk.duplicates) || [];
+        const again = (askItems && chk && Array.isArray(chk.itemRepeats) && chk.itemRepeats) || [];
         const ackd = state.dupAcked || {};
         if (list.length && payload.agents.every((a) => ackd[`${a.channel}|${norm(a.agentName)}`])) list = [];
-        if (list.length) {
-          state.dup.list = list;
+        if (list.length || again.length) {
+          state.dup = { ...state.dup, list, items: again, ok: false, reason: '', early: false };
           state.busy = '';
           { const pv = document.getElementById('tr-send-pop'); if (pv) pv.remove(); }
           renderForm();
-          U.toast('🔁 This agent already has a recent request — please review', 'warn');
+          U.toast(list.length ? '🔁 This agent already has a recent request — please review' : '🔁 This agent has asked for this item before — please review', 'warn');
           const card = rootEl.querySelector('#tr-dup-card');
           if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
@@ -3993,12 +4217,12 @@ body.colorful .tot b { color: var(--tone); }
       const acts = [isPublic() && st === 'pending' && (s.classes || []).length ? `<button type="button" class="btn small primary" data-tr-edit="${esc(s.id)}">Edit</button>` : '',
         p && p.a ? csTrack(p, 'btn small primary') : '', p && p.a ? csCopy(csText(o, p), 'btn small', '📋 Copy details') : '',
         isPublic() && (s.classes || []).length && !(p && p.a) ? `<button type="button" class="btn small" data-tr-again="${esc(s.id)}">Request again</button>` : ''].filter(Boolean).join('');
-      return `<tr class="tr-st-card st-${esc(st)}">
+      return `<tr class="tr-st-card st-${esc(st)}${repOf(s) ? ' rep' : ''}">
         <th scope="row" data-l="No.">#${esc(s.no || s.id)}</th>
         ${rqCell('Date', `<b>${esc(dateLabel(s.at))}</b><small class="rq-sub">${esc(timeLabelShort(s.at))}</small>`)}
         ${rqCell('Agent', `<b>${esc(s.agentName || '—')}</b>${s.agents > 1 ? `<small class="rq-sub">+${s.agents - 1} agents</small>` : ''}${s.agentId ? `<small class="rq-sub">ID ${esc(s.agentId)}</small>` : ''}`)}
         ${rqCell('Mobile', s.mobile ? `<a class="rq-mob" href="tel:${esc(s.mobile)}">${esc(s.mobile)}</a>` : rqDash)}
-        ${rqCell('Tags', isTag ? rqTagsHtml(s.total, cls, changed) : `<b>${esc(itemLabel(s.itemName))}</b>`)}
+        ${rqCell('Tags', (isTag ? rqTagsHtml(s.total, cls, changed) : `<b>${esc(itemLabel(s.itemName))}</b>`) + repBadgeHtml(s))}
         ${rqCell('Status', `<span class="badge ${v.tone}">${v.label}</span>${s.adminNote ? `<small class="rq-sub rq-note" title="${esc(s.adminNote)}">Note: ${esc(String(s.adminNote).slice(0, 60))}</small>` : ''}`)}
         ${rqCell('Courier', c.courier)}${rqCell('Tracking no.', c.track)}${rqCell('Sent', c.sent)}${rqCell('Courier status', c.status)}
         ${rqCell('Action', acts ? `<div class="rq-acts">${acts}</div>` : rqDash)}
@@ -4309,14 +4533,26 @@ body.colorful .tot b { color: var(--tone); }
   }
 
   // ---- 📥 requests table (admin / apni) — har agent ki request EK ROW me ------------------------------
-  let requestsPromise = null;
+  let requestsPromise = null, reqClock = 0;
+  const reqTouched = new Map();   // request id → when it was changed on this screen
+  /** v3.125.1105 — each request once, and a list asked for before a click never puts the old status back (the row jumped back and forth). */
+  function freshRequests(list, askedAt) {
+    const mine = new Map(state.requests.map((r) => [r.id, r])), seen = new Set(), out = [];
+    (Array.isArray(list) ? list : []).forEach((r) => {
+      if (!r || seen.has(r.id)) return; seen.add(r.id);
+      const keep = mine.get(r.id) && (reqMutationSeq.has(r.id) || (reqTouched.get(r.id) || 0) > askedAt);
+      out.push(keep ? mine.get(r.id) : r);
+    });
+    return out;
+  }
   function loadRequests(force) {
     if (!force && state.reqLoaded && Date.now() - state.requestsAt < 30e3) return Promise.resolve(state.requests);
     if (requestsPromise) return requestsPromise;
+    const askedAt = ++reqClock;
     requestsPromise = FF.auth.api('/api/tag-requests').then((out) => {
-      state.requests = Array.isArray(out && out.requests) ? out.requests : [];
+      state.requests = freshRequests(out && out.requests, askedAt);
       state.recoveryInfo = out && out.recovery ? out.recovery : null;
-      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0;
+      state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0; state.idle = Array.isArray(out && out.idle) ? out.idle : []; if (isAdmin()) loadCC();
       state.requestsAt = Date.now(); state.reqLoaded = true; state.reqError = '';
       return state.requests;
     }).catch((err) => { console.warn('tag requests:', err && err.message); state.reqError = (err && err.message) || 'load fail'; state.reqLoaded = true; return state.requests; }).finally(() => { requestsPromise = null; });
@@ -4325,6 +4561,8 @@ body.colorful .tot b { color: var(--tone); }
   const statusOf = (r) => STATUS[r.status] || STATUS.pending;
   /** Server (tagAgentKeyOf) ke saath bilkul same — purani multi-agent request me ek agent ki rows. */
   const agentKeyOf = (x) => `${x && x.channel === 'gv' ? 'gv' : 'ff'}|${String((x && x.agentId) || '').trim() ? `id:${String(x.agentId).trim()}` : `n:${String((x && x.agentName) || '').trim().toLowerCase().replace(/\s+/g, ' ')}`}`;
+  /** APS00001 / 000222 = a GV agent (same rule as the server). */
+  const isGvId = (id) => /^(?:(?:APS|WL)[\s-]?\d+|0\d{4,5})$/i.test(String(id == null ? '' : id).trim());
   /** Requests → table rows: v3.30 request = 1 row; purani multi-agent request = har agent ki row. */
   function displayRows(requests) {
     const out = [];
@@ -4345,7 +4583,7 @@ body.colorful .tot b { color: var(--tone); }
           key: `${r.id}::${k}`, agentKey: siblings > 1 ? g.agentKey : '', req: r, rows, siblings,
           agent: {
             name: a.name || first.agentName || '—', agentId: a.agentId || first.agentId || '',
-            tl: a.tl || (first.tl && first.tl !== '—' ? first.tl : ''), channel: (a.channel || first.channel) === 'gv' ? 'gv' : 'ff', unmatched: !!a.unmatched, kind: a.kind || 'agent', dispatchName: a.dispatchName || '', mapName: a.mapName || '', mapId: a.mapId || ''
+            tl: a.tl || (first.tl && first.tl !== '—' ? first.tl : ''), channel: (a.channel || first.channel) === 'gv' || isGvId(a.agentId || first.agentId) ? 'gv' : 'ff', unmatched: !!a.unmatched, kind: a.kind || 'agent', dispatchName: a.dispatchName || '', mapName: a.mapName || '', mapId: a.mapId || ''
           },
           contact: contactOf(r),
           total: rows.reduce((s, x) => s + num(x.approved), 0),
@@ -4368,6 +4606,8 @@ body.colorful .tot b { color: var(--tone); }
       const channel = f.channel || 'both';
       if (isAdmin() && channel !== 'both' && dr.agent.channel !== channel) return false;
       if (isAdmin() && f.item && f.item !== 'all' && !hasItem(f.item, dr.req.itemName) && !(dr.req.itemReview && dr.req.itemReview[f.item === 'Matarial' ? 'mat' : f.item === 'Biomatric Device' ? 'bio' : 'x'])) return false;
+      if (isAdmin() && f.rep && !repOf(dr.req)) return false;
+      if (isAdmin() && (f.parcel || (f.pc && f.pc !== 'all'))) { const p = csOf(dr); if (!p) return false; if (f.parcel === 'idle' ? !pcIdle(dr) : (f.parcel && PC_GROUP(p) !== f.parcel)) return false; if (f.pc && f.pc !== 'all' && PC_COURIER(p) !== f.pc) return false; }
       if (!q) return true;
       const r = dr.req, e = r.employee || {};
       const hay = norm([dr.agent.name, dr.agent.agentId, dr.agent.tl, e.name, e.office, r.byName, dr.contact.name, dr.contact.address, dr.contact.pincode, r.id, r.note, r.adminNote].join(' '));
@@ -4555,7 +4795,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!isAdmin()) return `<div class="tr-st-cell">${top}${r.adminNote ? `<small class="dim tr-note" title="${esc(r.adminNote)}">💬 ${esc(String(r.adminNote).slice(0, 60))}</small>` : ''}</div>`;
     const status = r.status || 'pending';
     return `<div class="tr-st-cell">${top}
-      ${status === 'pending' ? `<button class="btn small primary tr-approve" data-tr-op="approve" data-key="${esc(dr.key)}">✅ Approve</button>` : ''}
+      ${status === 'pending' ? `${unsoldBadge(dr)}<button class="btn small primary tr-approve" data-tr-op="approve" data-key="${esc(dr.key)}">✅ Approve</button>` : ''}${(csOf(dr) || {}).s === 'back' ? `<button class="btn small tr-resend" data-tr-op="resend" data-key="${esc(dr.key)}">Send again</button>` : ''}
       <select class="input tr-status-sel" data-tr-status data-key="${esc(dr.key)}" aria-label="Change status">${STATUS_KEYS.map((k) => `<option value="${k}" ${k === status ? 'selected' : ''}>${STATUS[k].label}</option>`).join('')}</select>
       <select class="input tr-courier-sel" data-tr-courier data-key="${esc(dr.key)}" aria-label="Select courier" title="🚚 Courier — this name is printed on the label">${courierPickOptions(r.courier).map((c) => `<option value="${esc(c)}" ${String(r.courier || '').toLowerCase() === c.toLowerCase() ? 'selected' : ''}>${c ? `🚚 ${esc(c)}` : '🚚 select courier'}</option>`).join('')}</select>
       <div class="tr-bc-box" title="First / Last barcode — you can choose the column from the dropdown in Google Sheet"><input class="input mono small" data-tr-bc="firstBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 First barcode" value="${esc(r.firstBarcode || '')}" style="width:100%;margin-top:4px"><input class="input mono small" data-tr-bc="lastBarcode" data-key="${esc(dr.key)}" inputmode="numeric" maxlength="30" placeholder="🔢 Last barcode" value="${esc(r.lastBarcode || '')}" style="width:100%;margin-top:4px"></div>
@@ -4629,6 +4869,96 @@ body.colorful .tot b { color: var(--tone); }
     all.forEach((dr) => { const s = dr.req.status || 'pending'; counts[s] = num(counts[s]) + 1; });
     const chip = (k, label) => `<button type="button" class="chip ${state.filter.status === k ? 'on' : ''}" data-tr-chip="${k}">${label} <span class="count">${fmt(counts[k] || 0)}</span></button>`;
     return chip('all', 'All') + STATUS_KEYS.map((k) => chip(k, STATUS[k].label)).join('');
+  }
+  // 🚚 v3.125.1087 — admin: the parcels of the requests in both courier sheets (Trackon · DTDC) in numbers, each a filter
+  const PC_GROUP = (p) => (!p ? '' : p.s === 'delivered' ? 'delivered' : p.s === 'back' ? 'back' : p.s === 'stuck' ? 'stuck' : (p.s === 'way' || p.s === 'out') ? 'way' : 'other');
+  // by the courier SHEET the parcel stands in (Trackon Packets / DTDC Packets); the courier column inside can say Delhivery or India Post
+  const PC_COURIER = (p) => { const k = `${(p && p.sh) || ''} ${p && !p.sh ? p.c || '' : ''}`; return !p ? '' : /dtdc/i.test(k) ? 'dtdc' : /trackon/i.test(k) ? 'trackon' : 'other'; };
+  const PC_LABEL = { all: 'All parcels', delivered: 'Delivered', idle: 'No sale 7+ days', way: 'On the way', stuck: 'Stuck 5+ days', back: 'Coming back', other: 'Not in the sheet yet' };
+  const pcIdle = (dr) => (state.idle || []).includes(dr.req.id);
+  const pcDay = (d) => { const t = Date.parse(`${d}T00:00:00Z`); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : (d || '—'); };
+  /** v3.125.1089 — a ready message for the courier about its parcels stuck 5+ days */
+  function pcFollowText(k, all) {
+    const L = all.filter((dr) => { const p = csOf(dr); return p && p.s === 'stuck' && PC_COURIER(p) === k; });
+    if (!L.length) return '';
+    return [`Hello ${k === 'dtdc' ? 'DTDC' : 'Trackon'} team,`, '', `${L.length === 1 ? 'This parcel has' : `These ${L.length} parcels have`} been on the way for 5 days or more. Please check and share the latest status:`, '',
+      ...L.map((dr, i) => { const p = csOf(dr), a = dr.agent || {}; return `${i + 1}. AWB ${p.a || '—'}${p.c ? ` (${p.c})` : ''} · sent ${pcDay(p.d)} · to ${a.name || '—'}${a.pincode ? `, PIN ${a.pincode}` : ''}`; }), '', 'Thank you,', 'ApnaPayment'].join('\n');
+  }
+  function pcFollowHtml(all) {
+    if (!state.pcFollow) return '';
+    const box = (k) => { const t = pcFollowText(k, all); return t ? `<div class="tr-pcf-box"><div class="tr-pcf-head"><b>${k === 'dtdc' ? 'DTDC sheet' : 'Trackon sheet'}</b><button type="button" class="btn btn-sm" data-tr-pcfcopy="${k}">Copy message</button></div><textarea readonly rows="6">${esc(t)}</textarea></div>` : ''; };
+    const html = box('trackon') + box('dtdc');
+    return `<div class="tr-pcf">${html || '<p class="dim small">No parcel is stuck 5+ days right now.</p>'}</div>`;
+  }
+  /** v3.125.1090 — the same agent's earlier parcel was delivered and has sold nothing in 7+ days (state.idle comes from the server's daily check) */
+  const sameAgent = (a, b) => { a = a || {}; b = b || {}; const ia = keepId(a.agentId || a.id), ib = keepId(b.agentId || b.id); if (ia && ib) return ia === ib; return !!norm(a.name) && norm(a.name) === norm(b.name) && (a.channel || '') === (b.channel || ''); };
+  function unsoldOf(dr) {
+    if (!isAdmin() || !(state.idle || []).length || !dr || !dr.req) return null;
+    const hit = (state.requests || []).find((q) => q && q.id !== dr.req.id && state.idle.includes(q.id) && sameAgent(q.agent, dr.req.agent));
+    if (!hit) return null; const p = (state.parcels || {})[hit.id] || {};
+    return { no: hit.no || '', sent: p.d || '' };
+  }
+  const unsoldText = (u) => `The last parcel${u.no ? ` (#${u.no})` : ''} was delivered${u.sent ? ` (sent ${pcDay(u.sent)})` : ''}, but no tag has been sold since.`;
+  const unsoldBadge = (dr) => { const u = unsoldOf(dr); return u ? `<span class="tr-unsold" title="${esc(unsoldText(u))}">No sale since last parcel</span>` : ''; };
+  /** ask once before approving requests whose agent still sits on the last parcel */
+  function unsoldOk(drs) {
+    const L = drs.map((dr) => ({ dr, u: unsoldOf(dr) })).filter((x) => x.u); if (!L.length) return true;
+    return window.confirm(L.length === 1 ? `${L[0].dr.agent.name}: ${unsoldText(L[0].u)}\n\nApprove anyway?` : `${L.length} of these agents have not sold a tag since their last parcel was delivered:\n${L.slice(0, 8).map((x) => `• ${x.dr.agent.name}`).join('\n')}\n\nApprove anyway?`);
+  }
+  /** v3.125.1090 — a parcel that came back: a new request draft with the same agent, address and quantities */
+  function resendDraft(dr) {
+    const r = dr.req || {}, a = r.agent || {}, q = emptyQty();
+    (dr.rows || r.rows || []).forEach((x) => { const k = String(x.cls || '').toUpperCase(); const n = num(x.approved) || num(x.requested); if (Object.hasOwn(q, k) && n > 0) q[k] = String(Math.round(n)); });
+    const row = newRow({ agentId: keepId(a.agentId || a.id), name: clean(a.name), tl: clean(a.tl), channel: a.channel || '', mobile: clean(a.mobile), address: clean(a.address), pincode: clean(a.pincode), dispatchName: clean(a.dispatchName || ''), q });
+    const empty = state.rows.every((x) => !rowHasContent(x));
+    state.rows = empty ? [row] : [...state.rows, row];
+    if (Object.values(q).some((v) => num(v) > 0)) addFastag();
+    state.note = clean(`${state.note || ''} Sent again: the parcel of request #${r.no || ''} came back.`);
+    state.view = 'form'; renderRoot();
+    U.toast(`${a.name || 'Agent'} added to a new request — check and send`, 'ok');
+  }
+  /** v3.125.1092 — which courier works best (admin): overall and by area, from /api/courier-compare */
+  let ccPromise = null;
+  function loadCC(force) {
+    if (!isAdmin()) return Promise.resolve(null);
+    if (!force && state.cc && Date.now() - state.ccAt < 10 * 60e3) return Promise.resolve(state.cc);
+    return (ccPromise ||= FF.auth.api('/api/courier-compare').then((out) => { state.cc = out && out.ok ? out : null; state.ccAt = Date.now(); return state.cc; }).catch(() => null).finally(() => { ccPromise = null; }));
+  }
+  const ccPct = (v) => (v == null ? '—' : `${fmt(v, 1)}%`);
+  function ccHint(pin) {
+    const c = state.cc; if (!c) return '';
+    const A = (c.areas || []).find((a) => a.pin === String(pin || '').slice(0, 3));
+    if (A && A.best && A.compared) { const b = A.by.find((x) => x.name === A.best) || {}; return `Best for PIN ${A.pin}xxx: <b>${esc(A.best)}</b> · ${ccPct(b.delivered)} delivered · ${fmt(b.back || 0, 1)}% back${b.avgDays != null ? ` · ~${fmt(b.avgDays, 1)} days` : ''}`; }
+    if (A && A.best) { const b = A.by.find((x) => x.name === A.best) || {}; return `PIN ${A.pin}xxx so far: <b>${esc(A.best)}</b> (${fmt(b.sent)} parcels, ${ccPct(b.delivered)} delivered)`; }
+    return c.best ? `No parcels to this area yet · best overall: <b>${esc(c.best)}</b>` : '';
+  }
+  function ccHtml() {
+    if (!state.ccOpen) return '';
+    const c = state.cc; if (!c) return `<div class="tr-cc">${U.spinner('Comparing the couriers…')}</div>`;
+    const row = (x, best) => `<tr class="${x.name === best ? 'tr-cc-best' : ''}"><th scope="row">${esc(x.name)}${x.name === best ? ' <span class="tr-cc-tag">Best</span>' : ''}</th><td>${fmt(x.sent)}</td><td>${ccPct(x.delivered)}</td><td>${ccPct(x.back)}</td><td>${ccPct(x.stuck)}</td><td>${x.avgDays == null ? '<span class="dim">being noted</span>' : `${fmt(x.avgDays, 1)} <small class="dim">(${fmt(x.timed)})</small>`}</td></tr>`;
+    const areas = (c.areas || []).filter((a) => a.sent >= 3).slice(0, 30);
+    const cell = (a) => a.by.slice(0, 3).map((x) => `<span class="tr-cc-mini ${x.name === a.best && a.compared ? 'on' : ''}">${esc(x.name)} <b>${fmt(x.sent)}</b> · ${ccPct(x.delivered)}${x.back ? ` · ${fmt(x.back, 1)}% back` : ''}${x.avgDays != null ? ` · ~${fmt(x.avgDays, 1)}d` : ''}</span>`).join('');
+    return `<div class="tr-cc"><div class="tr-cc-head"><b>Which courier works best</b><span class="dim small">Parcels sent since ${esc(pcDay(c.from))} · "Delivered" counts parcels sent 7+ days ago · days to deliver are noted by the site from today on</span></div>
+      <div class="tr-cc-wrap"><table class="tr-cc-tbl"><thead><tr><th>Courier</th><th>Sent</th><th>Delivered</th><th>Coming back</th><th>Stuck 5+ days</th><th>Avg days to deliver</th></tr></thead><tbody>${(c.overall || []).map((x) => row(x, c.best)).join('')}</tbody></table></div>
+      ${areas.length ? `<div class="tr-cc-sub">By area (first 3 digits of the PIN)</div><div class="tr-cc-wrap"><table class="tr-cc-tbl tr-cc-area"><thead><tr><th>Area</th><th>Parcels</th><th>Couriers</th><th>Use</th></tr></thead><tbody>${areas.map((a) => `<tr><th scope="row">${esc(a.pin)}xxx${a.place ? ` <small class="dim">${esc(a.place)}</small>` : ''}</th><td>${fmt(a.sent)}</td><td>${cell(a)}</td><td>${a.compared ? `<b>${esc(a.best)}</b>` : '<span class="dim">one courier only</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  }
+  function pcFollowClick(t, repaint) {
+    if (!t || !t.closest) return false;
+    if (t.closest('[data-tr-ccr]')) { state.ccOpen = !state.ccOpen; if (state.ccOpen) loadCC().then(() => repaint()); repaint(); return true; }
+    if (t.closest('[data-tr-pcf]')) { state.pcFollow = !state.pcFollow; repaint(); return true; }
+    const cp = t.closest('[data-tr-pcfcopy]');
+    if (cp) { const txt = pcFollowText(cp.dataset.trPcfcopy, displayRows(state.requests)); U.copyText(txt).then((ok) => { U.toast(ok ? 'Message copied' : 'Copy failed', ok ? 'ok' : 'err'); if (ok) { cp.classList.add('done'); cp.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> Copied'; } }); return true; }
+    return false;
+  }
+  function courierBarHtml(all) {
+    if (!isAdmin() || !state.parcelsAt) return '';
+    const f = state.filter, cur = f.pc || 'all', inCour = (p) => cur === 'all' || PC_COURIER(p) === cur;
+    const n = { all: 0, delivered: 0, idle: 0, way: 0, stuck: 0, back: 0, other: 0 }, byC = { all: 0, trackon: 0, dtdc: 0 };
+    all.forEach((dr) => { const p = csOf(dr); if (!p) return; byC.all++; if (byC[PC_COURIER(p)] !== undefined) byC[PC_COURIER(p)]++; if (!inCour(p)) return; n.all++; n[PC_GROUP(p)]++; if (pcIdle(dr)) n.idle++; });
+    if (!byC.all) return '';
+    const g = (k) => `<button type="button" class="chip tr-pc-${k} ${(f.parcel || '') === (k === 'all' ? '' : k) ? 'on' : ''}" data-tr-parcel="${k}"><i class="tr-pc-dot"></i>${PC_LABEL[k]} <span class="count">${fmt(n[k])}</span></button>`;
+    const c = (k, label) => `<button type="button" class="chip ${cur === k ? 'on' : ''}" data-tr-pcourier="${k}">${label} <span class="count">${fmt(byC[k])}</span></button>`;
+    return `<div class="tr-pc-bar" role="group" aria-label="Courier status of the parcels"><span class="tr-pc-title">Courier</span>${c('all', 'All couriers')}${c('trackon', 'Trackon sheet')}${c('dtdc', 'DTDC sheet')}<span class="tr-pc-sep"></span>${['all', 'delivered', ...(n.idle ? ['idle'] : []), 'way', 'stuck', 'back', 'other'].map(g).join('')}${n.stuck ? `<button type="button" class="btn btn-sm tr-pcf-btn ${state.pcFollow ? 'on' : ''}" data-tr-pcf>Follow-up message</button>` : ''}<button type="button" class="btn btn-sm tr-ccr-btn ${state.ccOpen ? 'on' : ''}" data-tr-ccr>Courier report</button><span class="tr-pc-at dim small">sheets read ${esc(new Date(state.parcelsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</span></div>${pcFollowHtml(all)}${ccHtml()}`;
   }
   function channelFilterHtml(all) {
     if (!isAdmin()) return '';
@@ -4768,6 +5098,7 @@ body.colorful .tot b { color: var(--tone); }
       <div class="tr-status-bar"><div class="tr-chips" data-tr-chips>${chipsHtml(displayRows(state.requests))}</div>
         <span class="tr-view-btns"><button type="button" class="btn small tr-card-toggle" data-tr-act="card-toggle" title="Phone ke liye card view / poori table">▦ Cards</button>
         <button type="button" class="btn small tr-detail-toggle" data-tr-act="card-details" title="Show / hide stock and issuance numbers in cards">📊 Stock &amp; issuance</button></span></div>
+      <div data-tr-pc-host>${courierBarHtml(displayRows(state.requests))}</div>
       <div data-tr-rc-banner></div>
       <div data-tr-rc-host></div>
       <div data-tr-nc-host></div>
@@ -4915,6 +5246,7 @@ body.colorful .tot b { color: var(--tone); }
     const keys = new Set(all.map((dr) => dr.key));
     [...state.sel].forEach((k) => { if (!keys.has(k)) state.sel.delete(k); });
     state.dview = filterRows(all);
+    { const pcHost = card.querySelector('[data-tr-pc-host]'); if (pcHost) pcHost.innerHTML = courierBarHtml(all); }
     if (isAdmin() && state.sortNeed) state.dview = state.dview.map((dr, i) => ({ dr, i, k: NEED[needOf(dr).key].rank })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.dr);
     const needWrap = card.querySelector('[data-tr-need-wrap]');
     if (needWrap && isAdmin()) { const keepFocus = needWrap.contains(document.activeElement); if (!keepFocus) needWrap.outerHTML = needFilterHtml(all); }
@@ -5008,8 +5340,10 @@ body.colorful .tot b { color: var(--tone); }
     return out;
   }
   const findDr = (key) => displayRows(state.requests).find((dr) => dr.key === key) || null;
+  const drOfReq = (r) => displayRows(state.requests).find((dr) => dr.req === r) || null;
   function replaceRequest(updated) {
     if (!updated || !updated.id) return;
+    reqTouched.set(updated.id, ++reqClock);
     const i = state.requests.findIndex((x) => x.id === updated.id);
     if (i >= 0) state.requests[i] = { ...state.requests[i], ...updated };
   }
@@ -5264,7 +5598,7 @@ body.colorful .tot b { color: var(--tone); }
     U.toast(`${STATUS[status].label}: ${ok} updated${fail ? ` · ⚠️ ${fail} failed (restored)` : ''}`, fail ? 'warn' : 'ok');
     if (U.feedback) U.feedback(fail ? 'warn' : 'done');
   }
-  const bulkApprove = () => bulkSetStatus('approved');
+  const bulkApprove = () => { if (unsoldOk(selectedRequests().filter((r) => (r.status || 'pending') === 'pending').map(drOfReq).filter(Boolean))) bulkSetStatus('approved'); };
   function exportCsv() {
     if (FF.auth && FF.auth.can && !FF.auth.can('export')) { U.toast('No download permission', 'err'); return; }
     const rows = state.sel.size ? displayRows(state.requests).filter((dr) => state.sel.has(dr.key)) : state.dview;
@@ -5319,6 +5653,9 @@ body.colorful .tot b { color: var(--tone); }
       if (source) { state.filter.channel = source.dataset.trChannel || 'both'; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
       const chip = t.closest && t.closest('[data-tr-chip]');
       if (chip) { state.filter.status = chip.dataset.trChip; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
+      if (pcFollowClick(t, renderReqTable)) return;
+      const pcb = t.closest && t.closest('[data-tr-parcel], [data-tr-pcourier]');
+      if (pcb) { if (pcb.dataset.trParcel) state.filter.parcel = pcb.dataset.trParcel === 'all' ? '' : pcb.dataset.trParcel; else state.filter.pc = pcb.dataset.trPcourier; if (state.filter.parcel || (state.filter.pc && state.filter.pc !== 'all')) state.filter.status = 'all'; state.limit = PAGE_ROWS; state.edit = null; renderReqTable(); return; }
       const act = t.closest && t.closest('[data-tr-act]');
       if (act && act.dataset.trAct === 'date-clear') { state.filter.fromDate = ''; state.filter.toDate = ''; state.limit = PAGE_ROWS; renderReqTable(); return; }
       if (act && act.dataset.trAct === 'card-toggle') { try { localStorage.setItem('ff_tr_cards2', cardsOn() ? '0' : '1'); } catch { /* private mode */ } applyCardMode(); return; }
@@ -5341,7 +5678,8 @@ body.colorful .tot b { color: var(--tone); }
       const dr = findDr(opEl.dataset.key);
       if (!dr) return;
       const op = opEl.dataset.trOp;
-      if (op === 'approve') setStatus(dr, 'approved', opEl);
+      if (op === 'approve') { if (unsoldOk([dr])) setStatus(dr, 'approved', opEl); }
+      else if (op === 'resend') resendDraft(dr);
       else if (op === 'edit') startEdit(dr);
       else if (op === 'cancel') { state.edit = null; renderReqTable(); }
       else if (op === 'save') saveEdit();
@@ -5476,7 +5814,7 @@ body.colorful .tot b { color: var(--tone); }
 
   // ==== 📥 v3.125.844 — ADMIN INBOX: queue + detail panel + dispatch flow (replaces the old wide table for admins) ====
   // Every action is optimistic (screen changes at once, server confirms in the background, a failure puts it back).
-  const IX = { active: '', init: false, showFilters: false, draft: null, dispatch: null, menu: '', keysOn: false };
+  const IX = { all: [], active: '', init: false, showFilters: false, draft: null, dispatch: null, menu: '', keysOn: false };
   const ixOn = () => isAdmin() && !isPublic();
   const ixRoot = () => (rootEl ? rootEl.querySelector('#tr-ix') : null);
   const ixInitials = (s) => String(s || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
@@ -5546,6 +5884,14 @@ body.colorful .tot b { color: var(--tone); }
     return `<div class="ix-hist"><h4>🕘 Earlier requests of this agent${list.length ? ` · ${fmt(list.length)} · ${fmt(totalSent)} tags dispatched` : ''}</h4>${head}
       ${rows ? `<table class="ix-htab"><thead><tr><th>Request</th><th>No.</th><th class="r">Tags</th><th>Status</th><th>Dispatched</th><th>Courier</th></tr></thead><tbody>${rows}</tbody></table>${list.length > 6 ? `<small class="dim">+${list.length - 6} aur purani</small>` : ''}${approx || list.some((x) => x.req.status === 'dispatched' && !x.req.dispatchedAt) ? '<small class="dim">~ = purani request, dispatch ki exact date save nahi thi (last update date dikhayi)</small>' : ''}` : ''}</div>`;
   }
+  /** v3.125.1105 — the same person asked for the same class in another open request (or one sent in the last 7 days), even under a wrong agent ID. */
+  function ixDoubleOf(dr) {
+    if (!['pending', 'approved'].includes(dr.req.status || 'pending')) return null;
+    const mob = digits(dr.contact.mobile).slice(-10), name = norm(dr.agent.name), id = String(dr.agent.agentId || '').trim(), cls = new Set(dr.rows.filter((x) => num(x.approved) > 0).map((x) => x.cls)), t = Date.parse(dr.req.at || 0) || 0;
+    if (!cls.size) return null;
+    return IX.all.find((o) => o.req.id !== dr.req.id && o.req.status !== 'rejected' && (o.req.status !== 'dispatched' || Date.now() - (Date.parse(ixDispatchAt(o.req)) || 0) < 7 * 864e5) && (Date.parse(o.req.at || 0) || 0) <= t
+      && ((id && id === String(o.agent.agentId || '').trim()) || (mob.length === 10 && mob === digits(o.contact.mobile).slice(-10) && name === norm(o.agent.name))) && o.rows.some((x) => num(x.approved) > 0 && cls.has(x.cls))) || null;
+  }
   function ixCounts(all) {
     const c = { all: all.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     all.forEach((dr) => { c[dr.req.status || 'pending'] = num(c[dr.req.status || 'pending']) + 1; });
@@ -5578,17 +5924,18 @@ body.colorful .tot b { color: var(--tone); }
     const tags = isTag ? rqTagsHtml(ixTags(dr), dr.rows.map((x) => ({ cls: x.cls, qty: num(x.approved) })), chips ? `<div class="ix-ichips">${chips}</div>` : '') : (chips ? `<div class="ix-ichips">${chips}</div>` : `<b>${esc(itemLabel(r.itemName))}</b>`);
     const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
     const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
+    const dbl = ixDoubleOf(dr), dblB = dbl ? `<span class="ix-b bad" title="The same agent and class are also in request #${esc(dbl.req.no || dbl.req.id)} (${esc(statusOf(dbl.req).label)}). Check before approving.">Possible double of #${esc(dbl.req.no || dbl.req.id)}</span>` : '';
     const p = csOf(dr), c = rqCourierCells(st, r.courier, p, '', r.dispatchedAt || r.updatedAt || r.at);
-    const acts = st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
+    const acts = (p && p.s === 'back' ? `<button type="button" class="btn small tr-resend" data-ix-op="resend" data-key="${k}">Send again</button>` : '') + (st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
       : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
       : st === 'dispatched' ? (p && p.a ? `${csTrack(p, 'btn small primary')}${csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy')}` : `<button type="button" class="btn small" data-ix-op="trackno" data-key="${k}">Add tracking no.</button>${p ? csCopy(csText(csAbout(dr), p), 'btn small', '📋 Copy') : ''}`)
-      : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`;
-    return `<tr class="ix-row st-${esc(st)}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
+      : `<button type="button" class="btn small" data-ix-op="status" data-status="pending" data-key="${k}">↩ Back to Pending</button>`);
+    return `<tr class="ix-row st-${esc(st)}${repOf(r) ? ' rep' : ''}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
       <td class="rq-sel" data-l="Select"><input type="checkbox" data-ix-sel="${k}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}"></td>
       <th scope="row" data-l="No. / Date">#${esc(r.no || String(r.id || '').slice(-6))}<small class="rq-sub">${esc(dateLabel(r.at))}</small><small class="rq-sub">${esc(timeLabelShort(r.at))}</small></th>
-      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
+      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}${st === 'pending' ? unsoldBadge(dr) : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}${dblB}`)}
       ${rqCell('Mobile', dr.contact.mobile ? `<a class="rq-mob" href="tel:${esc(String(dr.contact.mobile).replace(/[^\d+]/g, ''))}">${esc(dr.contact.mobile)}</a>` : rqDash)}
-      ${rqCell('Tags', tags)}
+      ${rqCell('Tags', tags + repBadgeHtml(r))}
       ${rqCell('Priority', `<span class="badge ${nd.tone}">${nd.label}</span><small class="rq-sub">cover ${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} d`}</small>`)}
       ${rqCell('Status', `<span class="badge ${statusOf(r).tone}">${statusOf(r).label}</span><div class="rq-sheet">${ixSheetBadge(r)}</div>`)}
       ${rqCell('Courier', c.courier)}${rqCell('Tracking no. / Sent', `${c.track}${p && p.d ? `<small class="rq-sub">Sent ${c.sent}</small>` : ''}`)}${rqCell('Courier status', c.status)}
@@ -5701,14 +6048,14 @@ body.colorful .tot b { color: var(--tone); }
         <table class="ix-itab"><thead><tr><th>Item</th><th class="r">Asked</th><th class="r">Send</th></tr></thead><tbody>
         ${m.mat.lines.map((l) => `<tr><td><b>${esc(l.name)}</b></td><td class="r">${fmt(l.asked)}</td><td class="r">${off ? '<span class="dim">—</span>' : step(`data-kind="mat" data-name="${esc(l.name)}"`, l.send, l.name)}${!off && l.send !== l.asked ? `<small class="ix-chg">${l.send > l.asked ? '▲' : '▼'} asked ${fmt(l.asked)}</small>` : ''}</td></tr>`).join('')}
         </tbody></table>
-        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.mat.status][1]}">${IX_ST[m.mat.status][0]}${off ? '' : ` · send ${fmt(m.mat.send)}`}</span><small>${last ? `Last material: ${last}` : 'Is agent ko pehle material nahi gaya (site par record nahi)'}</small></div></section>`;
+        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.mat.status][1]}">${IX_ST[m.mat.status][0]}${off ? '' : ` · send ${fmt(m.mat.send)}`}</span><small>${last ? `Last material: ${last}` : 'No material was sent to this agent before'}</small></div></section>`;
     }
     if (m.bio) {
       const off = m.bio.status !== 'ok', last = ixLastItem(dr, 'Biomatric Device');
       h += `<section class="ix-isec bio${off ? ' off' : ''}"><div class="ix-isec-h"><b>🖐️ Biometric device</b><small>${esc(m.bio.devices.join(' · '))} · asked ${fmt(m.bio.asked)}</small><span class="ix-sp"></span>${seg('bio', m.bio.status)}</div>
         <div class="ix-bio-row"><span>Send</span>${off ? '<span class="dim">—</span>' : step('data-kind="bio"', m.bio.units.length, 'device')}${!off && m.bio.units.length !== m.bio.asked ? `<small class="ix-chg">${m.bio.units.length > m.bio.asked ? '▲' : '▼'} asked ${fmt(m.bio.asked)}</small>` : ''}</div>
         ${off ? '' : `<div class="ix-serials">${m.bio.units.map((u, i) => `<label><span>${esc(u.device)} #${i + 1}</span><input class="input mono" data-ix-serial="${i}" data-key="${k}" maxlength="60" placeholder="Serial no. (dispatch par)" value="${esc(u.serial)}" ${locked ? 'disabled' : ''}></label>`).join('')}</div>`}
-        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.bio.status][1]}">${IX_ST[m.bio.status][0]}${off ? '' : ` · send ${fmt(m.bio.send)}`}</span><small>${last ? `Last device: ${last}` : 'Is agent ko pehle device nahi gaya (site par record nahi)'}</small></div></section>`;
+        <div class="ix-isec-f"><span class="ix-ist ${IX_ST[m.bio.status][1]}">${IX_ST[m.bio.status][0]}${off ? '' : ` · send ${fmt(m.bio.send)}`}</span><small>${last ? `Last device: ${last}` : 'No device was sent to this agent before'}</small></div></section>`;
     }
     return `<div class="ix-isecs">${h}${m.dirty ? `<div class="ix-qty-bar"><span>Item badle — save karo</span><button type="button" class="btn small" data-ix-op="itemcancel" data-key="${k}">✕</button><button type="button" class="btn small primary" data-ix-op="itemsave" data-key="${k}">💾 Save items</button></div>` : ''}</div>`;
   }
@@ -5767,6 +6114,7 @@ body.colorful .tot b { color: var(--tone); }
         </div>
         <button type="button" class="ix-x" data-ix-op="close" aria-label="Close detail">✕</button>
       </div>
+      ${repBoxHtml(r)}
       ${csDetailHtml(dr)}
       ${ixItemsSummaryHtml(dr, im, totSend, isTag)}
       ${isTag ? `<div class="ix-stats">
@@ -5813,7 +6161,7 @@ body.colorful .tot b { color: var(--tone); }
           <span class="ix-menu" data-ix-menu-box="label" hidden><button type="button" data-ix-op="print1" data-key="${k}">🖨️ Print</button><button type="button" data-ix-op="color1" data-key="${k}">🎨 Colorful label</button><button type="button" data-ix-op="pdf1" data-key="${k}">📄 PDF</button><button type="button" data-ix-op="copy" data-key="${k}">📋 Copy text (WhatsApp)</button></span></span>
         <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="more1" aria-label="More">⋯</button>
           <span class="ix-menu" data-ix-menu-box="more1" hidden>${ixNeedsSheet(r) ? `<button type="button" data-ix-op="push" data-key="${k}">📗 Sheet entry now</button>` : ''}<button type="button" data-ix-op="status" data-status="pending" data-key="${k}">⏳ Set Pending</button><button type="button" data-ix-op="del" data-key="${k}">🗑 Delete request</button></span></span>
-        <span class="ix-sp"></span>${st === 'pending' ? ixHeldNote(im) : ''}${primary}
+        <span class="ix-sp"></span>${st === 'pending' ? ixHeldNote(im) : ''}${st === 'pending' && unsoldOf(dr) ? `<span class="tr-unsold tr-unsold-lg">${esc(unsoldText(unsoldOf(dr)))}</span>` : ''}${(csOf(dr) || {}).s === 'back' ? `<button type="button" class="btn tr-resend" data-ix-op="resend" data-key="${k}">Send again</button>` : ''}${primary}
       </div>`;
   }
   function ixApproveLabel(tags, m) {
@@ -5854,6 +6202,7 @@ body.colorful .tot b { color: var(--tone); }
             <span class="ix-menu-wrap"><button type="button" class="btn" data-ix-menu="page" aria-label="More">⋯</button><span class="ix-menu" data-ix-menu-box="page" hidden><button type="button" data-ix-act="refresh">↻ Refresh</button><button type="button" data-ix-act="csv">⬇ CSV (all shown)</button><button type="button" data-ix-act="recover">⏪ Restore requests</button><button type="button" data-ix-act="notify-check">🔔 Notification check</button></span></span>
           </div>
           <div class="ix-filters" data-ix-filters ${IX.showFilters ? '' : 'hidden'}></div>
+          <div data-tr-pc-host></div>
           <div class="ix-rows rq-wrap" data-ix-rows>${U.spinner('Loading requests…')}</div>
           <div class="ix-more" data-ix-more></div>
           <div class="ix-bar" data-ix-bar hidden></div>
@@ -5862,14 +6211,14 @@ body.colorful .tot b { color: var(--tone); }
       </div>
     </section>`;
   }
-  function ixFilterCount() { const f = state.filter; return (f.item && f.item !== 'all' ? 1 : 0) + (f.channel && f.channel !== 'both' ? 1 : 0) + (f.need && f.need !== 'all' ? 1 : 0) + (f.fromDate ? 1 : 0) + (f.toDate ? 1 : 0); }
+  function ixFilterCount() { const f = state.filter; return (f.item && f.item !== 'all' ? 1 : 0) + (f.rep ? 1 : 0) + (f.channel && f.channel !== 'both' ? 1 : 0) + (f.need && f.need !== 'all' ? 1 : 0) + (f.fromDate ? 1 : 0) + (f.toDate ? 1 : 0); }
   function ixFiltersHtml(all) {
     const f = state.filter;
     const cc = { both: all.length, ff: 0, gv: 0 }; all.forEach((dr) => { cc[dr.agent.channel === 'gv' ? 'gv' : 'ff']++; });
     const nc = { all: all.length }; NEED_KEYS.forEach((key) => { nc[key] = 0; }); all.forEach((dr) => { nc[needOf(dr).key]++; });
     const chip = (attr, v, cur, label) => `<button type="button" class="chip ${cur === v ? 'on' : ''}" ${attr}="${v}">${label}</button>`;
     return `<div><b>Source</b>${chip('data-ix-ch', 'both', f.channel || 'both', `Both ${fmt(cc.both)}`)}${chip('data-ix-ch', 'ff', f.channel, `🟦 FF ${fmt(cc.ff)}`)}${chip('data-ix-ch', 'gv', f.channel, `🟩 GV ${fmt(cc.gv)}`)}</div>
-      <div><b>Items</b>${chip('data-ix-itemf', 'all', f.item || 'all', `All ${fmt(all.length)}`)}${ITEM_NAME_OPTIONS.map((nm) => chip('data-ix-itemf', nm, f.item, `${ITEM_ICON[nm]} ${esc(ITEM_LABEL[nm])} ${fmt(all.filter((dr) => hasItem(nm, dr.req.itemName)).length)}`)).join('')}</div>
+      <div><b>Items</b>${chip('data-ix-itemf', 'all', f.item || 'all', `All ${fmt(all.length)}`)}${ITEM_NAME_OPTIONS.map((nm) => chip('data-ix-itemf', nm, f.item, `${ITEM_ICON[nm]} ${esc(ITEM_LABEL[nm])} ${fmt(all.filter((dr) => hasItem(nm, dr.req.itemName)).length)}`)).join('')}<button type="button" class="chip ${f.rep ? 'on' : ''}" data-ix-rep aria-pressed="${!!f.rep}">${REP_IC} Repeat material / device ${fmt(all.filter((dr) => repOf(dr.req)).length)}</button></div>
       <div><b>Priority</b>${chip('data-ix-need', 'all', f.need || 'all', `All ${fmt(nc.all)}`)}${NEED_KEYS.map((key) => chip('data-ix-need', key, f.need, `${NEED[key].label} ${fmt(nc[key])}`)).join('')}<label class="ix-chk"><input type="checkbox" data-ix-sortneed ${state.sortNeed ? 'checked' : ''}> Priority first</label>${f.need && f.need !== 'all' ? `<label class="ix-chk"><input type="checkbox" data-ix-allreq ${IX.allRequests ? 'checked' : ''}> Har request alag dikhao</label>` : ''}</div>
       <div><b>Date</b><input class="input" type="date" data-ix-date="fromDate" value="${esc(f.fromDate || '')}" aria-label="From date"> – <input class="input" type="date" data-ix-date="toDate" value="${esc(f.toDate || '')}" aria-label="To date"><button type="button" class="btn small" data-ix-act="clearf">Clear filters</button></div>`;
   }
@@ -5877,29 +6226,55 @@ body.colorful .tot b { color: var(--tone); }
     const t = (k, label) => `<button type="button" role="tab" class="${state.filter.status === k ? 'on' : ''}" aria-selected="${state.filter.status === k}" data-ix-tab="${k}">${label} <span>${fmt(c[k] || 0)}</span></button>`;
     return t('pending', '⏳ Pending') + t('approved', '✅ Approved') + t('dispatched', '🚚 Dispatched') + t('rejected', '⛔ Rejected') + t('all', 'All');
   }
+  // v3.125.1105 — only what really changed is drawn again. Before, every check of the list rebuilt the whole page part and it flickered.
+  function ixSet(el, html) { if (!el || el.__ixHtml === html) return false; el.innerHTML = html; el.__ixHtml = html; el.__ixRows = null; return true; }
+  function ixPaintRows(host, shown) {
+    const body = host.querySelector('table.rq-adm > tbody'), now = shown.map((dr) => [dr.key, ixRowHtml(dr)]);
+    if (!body || !host.__ixRows || new Set(now.map((x) => x[0])).size !== now.length) { host.innerHTML = ixTableHtml(shown); host.__ixHtml = ''; host.__ixRows = new Map(now); return; }
+    const old = new Map([...body.children].map((tr) => [tr.dataset.ixKey, tr])), had = host.__ixRows, keep = new Set(now.map((x) => x[0]));
+    old.forEach((tr, key) => { if (!keep.has(key)) tr.remove(); });
+    let at = body.firstElementChild;
+    now.forEach(([key, html]) => {
+      let tr = old.get(key);
+      if (!tr || had.get(key) !== html) {
+        const t = document.createElement('tbody'); t.innerHTML = html; const next = t.firstElementChild;
+        if (tr) { if (at === tr) at = next; tr.replaceWith(next); }
+        tr = next;
+      }
+      if (tr === at) at = at.nextElementSibling; else body.insertBefore(tr, at);
+    });
+    host.__ixRows = new Map(now);
+  }
+  /** After an approval the sheet entry needs a few seconds: look again. Many approvals in a row share these looks. */
+  const ixLookTimers = [];
+  function ixLookAgain() {
+    ixLookTimers.splice(0).forEach(clearTimeout);
+    [4000, 12000, 30000].forEach((ms) => { const t = setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms); if (t && t.unref) t.unref(); ixLookTimers.push(t); });
+  }
   function ixPaint(full) {
     const root = ixRoot();
     if (!root) return;
     const all = displayRows(state.requests);
     const keys = new Set(all.map((dr) => dr.key));
     [...state.sel].forEach((key) => { if (!keys.has(key)) state.sel.delete(key); });
-    ixBuildHistory(all);
+    ixBuildHistory(all); IX.all = all;
     state.dview = ixUniqueAgents(ixSorted(filterRows(all)));
     const c = ixCounts(all);
     const q = (s) => root.querySelector(s);
-    q('[data-ix-kpis]').innerHTML = ixKpiHtml(all);
-    q('[data-ix-tabs]').innerHTML = ixTabsHtml(c);
-    const fl = q('[data-ix-filters]'); if (fl && IX.showFilters && !fl.contains(document.activeElement)) fl.innerHTML = ixFiltersHtml(all);
-    const fb = q('[data-ix-act="filters"]'); if (fb) fb.textContent = `Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾`;
-    const banner = q('[data-tr-rc-banner]'); if (banner) banner.innerHTML = recoveryBannerHtml();
+    ixSet(q('[data-ix-kpis]'), ixKpiHtml(all));
+    ixSet(q('[data-ix-tabs]'), ixTabsHtml(c));
+    const pcHost = q('[data-tr-pc-host]'); if (pcHost) ixSet(pcHost, courierBarHtml(all));
+    const fl = q('[data-ix-filters]'); if (fl && IX.showFilters && !fl.contains(document.activeElement)) ixSet(fl, ixFiltersHtml(all));
+    const fb = q('[data-ix-act="filters"]'); if (fb) ixSet(fb, `Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾`);
+    const banner = q('[data-tr-rc-banner]'); if (banner) ixSet(banner, recoveryBannerHtml());
     const shown = state.dview.slice(0, state.limit);
     const rowsEl = q('[data-ix-rows]');
-    if (state.reqError && !state.requests.length) rowsEl.innerHTML = `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`;
-    else if (!state.reqLoaded) rowsEl.innerHTML = U.spinner('Loading requests…');
-    else if (!shown.length) rowsEl.innerHTML = `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`;
-    else rowsEl.innerHTML = ixTableHtml(shown);
+    if (state.reqError && !state.requests.length) ixSet(rowsEl, `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`);
+    else if (!state.reqLoaded) ixSet(rowsEl, U.spinner('Loading requests…'));
+    else if (!shown.length) ixSet(rowsEl, `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`);
+    else ixPaintRows(rowsEl, shown);
     const more = q('[data-ix-more]');
-    more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} more</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
+    ixSet(more, state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} more</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : ''));
     // keep a valid active row: first one in the list when nothing is chosen (desktop only)
     if (IX.active && !keys.has(IX.active)) IX.active = '';
     ixPaintDetail(full);
@@ -5912,7 +6287,7 @@ body.colorful .tot b { color: var(--tone); }
     // never wipe what the admin is typing in the panel
     if (!force && box.dataset.key === (dr ? dr.key : '') && box.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) return;
     box.dataset.key = dr ? dr.key : '';
-    box.innerHTML = ixDetailHtml(dr);
+    { const html = ixDetailHtml(dr); if (force) { box.innerHTML = html; box.__ixHtml = html; } else if (!ixSet(box, html)) return; }
     box.classList.toggle('open', !!dr);
     // v3.125.1075 — the panel starts under the top bar, so its header (name, close) is never hidden behind it
     try { const tb = document.querySelector('.topbar'); const top = tb ? Math.max(0, Math.round(tb.getBoundingClientRect().bottom)) : 0; box.style.top = `${top}px`; box.style.borderRadius = top ? '16px 0 0 0' : ''; } catch { /* the CSS default stays */ }
@@ -5922,7 +6297,7 @@ body.colorful .tot b { color: var(--tone); }
     const root = ixRoot(); if (!root) return;
     const bar = root.querySelector('[data-ix-bar]');
     const html = ixBarHtml();
-    bar.innerHTML = html; bar.hidden = !html;
+    ixSet(bar, html); bar.hidden = !html;
     const vis = state.dview.slice(0, state.limit), n = vis.filter((dr) => state.sel.has(dr.key)).length;
     const all = root.querySelector('[data-ix-selall]');
     if (all) { all.checked = !!vis.length && n === vis.length; all.indeterminate = n > 0 && n < vis.length; }
@@ -5976,7 +6351,7 @@ body.colorful .tot b { color: var(--tone); }
     }
     ixPaint();
     if (fail) U.toast(`⚠️ ${fail} request(s) save nahi hui — wapas pehle jaisi. Dobara try karo.`, 'err');
-    if (status === 'approved') [4000, 12000, 30000].forEach((ms) => setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms));
+    if (status === 'approved') ixLookAgain();
   }
   function ixUndo(prev) {
     const groups = new Map();
@@ -6022,7 +6397,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!qty && !items) { ixSetStatusMany([r], 'approved'); return; }
     const p = putRequest(r, { ...(items || {}), ...(qty || {}), status: 'approved' }); state.sel.delete(dr.key); ixPaint(true);
     U.toast(`${STATUS.approved.label} · ${dr.agent.name}`, 'ok', { action: { label: 'Undo', run: () => ixUndo(new Map([[r.id, 'pending']])) } }); if (U.feedback) U.feedback('ok');
-    p.then((out) => { if (out && out.durable === false) verifyStatusLater([r.id], 'approved'); if (ixRoot()) ixPaint(); [4000, 12000, 30000].forEach((ms) => setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms)); })
+    p.then((out) => { if (out && out.durable === false) verifyStatusLater([r.id], 'approved'); if (ixRoot()) ixPaint(); ixLookAgain(); })
       .catch((err) => { U.toast('Not approved: ' + ((err && err.message) || ''), 'err'); if (ixRoot()) ixPaint(true); });
   }
   function ixSaveQty(dr) {
@@ -6055,7 +6430,7 @@ body.colorful .tot b { color: var(--tone); }
         <label class="ix-f"><span>First barcode</span><input class="input mono" data-ix-dp="firstBarcode" data-id="${esc(r.id)}" value="${esc(v.firstBarcode)}" inputmode="numeric" maxlength="30"></label>
         <label class="ix-f"><span>Last barcode</span><input class="input mono" data-ix-dp="lastBarcode" data-id="${esc(r.id)}" value="${esc(v.lastBarcode)}" inputmode="numeric" maxlength="30"></label>
         <label class="ix-f"><span>Courier</span><select class="input" data-ix-dp="courier" data-id="${esc(r.id)}">${courierPickOptions(v.courier).map((cn) => `<option value="${esc(cn)}" ${String(v.courier || '').toLowerCase() === cn.toLowerCase() ? 'selected' : ''}>${cn ? esc(cn) : '— select —'}</option>`).join('')}</select></label>
-        <div class="ix-dp-note" data-ix-dpnote="${esc(r.id)}">${note}</div></div>`;
+        ${ccHint(dr.contact.pincode) ? `<small class="ix-cc-hint">${ccHint(dr.contact.pincode)}</small>` : ''}<div class="ix-dp-note" data-ix-dpnote="${esc(r.id)}">${note}</div></div>`;
     };
     return `<div class="ix-dp-card" role="dialog" aria-modal="true" aria-label="Dispatch">
       <div class="ix-dp-head"><b>🚚 Dispatch · ${fmt(reqs.length)} request${reqs.length > 1 ? 's' : ''} · ${fmt(tags)} tags</b><button type="button" class="ix-x" data-ix-dpop="close" aria-label="Close">✕</button></div>
@@ -6188,6 +6563,9 @@ body.colorful .tot b { color: var(--tone); }
     const closeMenus = (except) => root.querySelectorAll('[data-ix-menu-box]').forEach((m) => { if (m !== except) m.hidden = true; });
     if (!IX.docClick) { IX.docClick = (e) => { const r = ixRoot(); if (r && !(e.target.closest && e.target.closest('.ix-menu-wrap'))) r.querySelectorAll('[data-ix-menu-box]').forEach((m) => { m.hidden = true; }); }; document.addEventListener('click', IX.docClick); }
     root.addEventListener('click', (e) => {
+      if (pcFollowClick(e.target, () => ixPaint())) return;
+      const pcb = e.target.closest && e.target.closest('[data-tr-parcel], [data-tr-pcourier]');
+      if (pcb) { if (pcb.dataset.trParcel) state.filter.parcel = pcb.dataset.trParcel === 'all' ? '' : pcb.dataset.trParcel; else state.filter.pc = pcb.dataset.trPcourier; if (state.filter.parcel || (state.filter.pc && state.filter.pc !== 'all')) state.filter.status = 'all'; state.limit = PAGE_ROWS; ixPaint(); return; }
       const t = e.target;
       const menuBtn = t.closest && t.closest('[data-ix-menu]');
       if (menuBtn) { const box = menuBtn.parentElement.querySelector('[data-ix-menu-box]'); closeMenus(box); if (box) box.hidden = !box.hidden; return; }
@@ -6196,16 +6574,17 @@ body.colorful .tot b { color: var(--tone); }
       const tab = t.closest && t.closest('[data-ix-tab]');
       if (tab) { state.filter.status = tab.dataset.ixTab; state.limit = Math.max(PAGE_ROWS, 60); IX.active = ''; ixPaint(true); return; }
       const ch = t.closest && t.closest('[data-ix-ch]');
-      if (ch) { state.filter.channel = ch.dataset.ixCh; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      if (ch) { state.filter.channel = ch.dataset.ixCh; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
       const itf = t.closest && t.closest('[data-ix-itemf]');
-      if (itf) { state.filter.item = itf.dataset.ixItemf; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      if (t.closest && t.closest('[data-ix-rep]')) { state.filter.rep = !state.filter.rep; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
+      if (itf) { state.filter.item = itf.dataset.ixItemf; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
       const nd = t.closest && t.closest('[data-ix-need]');
-      if (nd) { state.filter.need = nd.dataset.ixNeed; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      if (nd) { state.filter.need = nd.dataset.ixNeed; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
       const act = t.closest && t.closest('[data-ix-act]');
       if (act) {
         const a = act.dataset.ixAct;
-        if (a === 'filters') { IX.showFilters = !IX.showFilters; const fl = root.querySelector('[data-ix-filters]'); fl.hidden = !IX.showFilters; if (IX.showFilters) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); act.setAttribute('aria-expanded', IX.showFilters); }
-        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', fromDate: '', toDate: '' }); ixPaint(); root.querySelector('[data-ix-filters]').innerHTML = ixFiltersHtml(displayRows(state.requests)); }
+        if (a === 'filters') { IX.showFilters = !IX.showFilters; const fl = root.querySelector('[data-ix-filters]'); fl.hidden = !IX.showFilters; if (IX.showFilters) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); act.setAttribute('aria-expanded', IX.showFilters); }
+        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', rep: false, fromDate: '', toDate: '' }); ixPaint(); ixSet(root.querySelector('[data-ix-filters]'), ixFiltersHtml(displayRows(state.requests))); }
         else if (a === 'refresh') loadRequests(true).then(() => { ixPaint(); U.toast('↻ Requests refresh', 'ok'); });
         else if (a === 'more') { state.limit += 60; ixPaint(); }
         else if (a === 'csv') exportCsv();
@@ -6227,7 +6606,7 @@ body.colorful .tot b { color: var(--tone); }
       const bulk = t.closest && t.closest('[data-ix-bulk]');
       if (bulk) {
         const op = bulk.dataset.ixBulk, list = selectedRequests();
-        if (op === 'approve') ixSetStatusMany(list.filter((r) => (r.status || 'pending') === 'pending'), 'approved');
+        if (op === 'approve') { const P = list.filter((r) => (r.status || 'pending') === 'pending'); if (unsoldOk(P.map(drOfReq).filter(Boolean))) ixSetStatusMany(P, 'approved'); }
         else if (op === 'dispatch') ixOpenDispatch(list);
         else if (op === 'print') openPrint(list, { colorful: false });
         else if (op === 'color-print') openPrint(list, { colorful: true });
@@ -6252,8 +6631,9 @@ body.colorful .tot b { color: var(--tone); }
         if (!dr) return;
         if (op === 'trackno') { ixSelect(dr.key); setTimeout(() => { const f = root.querySelector('[data-ix-f="trackingNo"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 60); return; }
         if (op === 'approve') {
-          ixApprove(dr);
+          if (unsoldOk([dr])) ixApprove(dr);
         }
+        else if (op === 'resend') resendDraft(dr);
         else if (op === 'dispatch1') ixOpenDispatch([dr.req]);
         else if (op === 'status') {
           const s = opEl.dataset.status;

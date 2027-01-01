@@ -161,3 +161,15 @@ test('a failing source is logged, and the EIR query lists each column once', asy
   const scan = src.slice(src.indexOf('async function scanEirByTags'), src.indexOf('async function scanInfoServer'));
   assert.match(scan, /const cols = \[\.\.\.new Set\(/);
 });
+
+test('v3.125.1094 — the request, the courier and the delivered day join the journey; a chassis number is a vehicle query', async () => {
+  const deps = { ...fullDeps(), parcel: (list) => (list[0].agent === 'Ravi' ? { no: 45, at: '2026-10-01', tags: 50, agent: 'Ravi', agentId: 'A1', ch: 'FF', sent: '2026-10-03', courier: 'DTDC', awb: 'D123', via: 'DTDC', status: 'delivered', delivered: '2026-10-06' } : null) };
+  const st = await buildTagStory('608116-039-0744090', deps);
+  const K = st.events.map((e) => e.kind);
+  assert.ok(K.indexOf('request') >= 0 && K.indexOf('courier') > K.indexOf('request') && K.indexOf('delivered') > K.indexOf('courier'));
+  const dl = st.events.find((e) => e.kind === 'delivered');
+  assert.equal(dl.date, '2026-10-06'); assert.match(dl.detail, /3 days on the way/);
+  assert.equal(st.parcel.awb, 'D123');
+  assert.deepEqual(storyQuery('MA3EWDE1S00123456'), { kind: 'vrn', value: 'MA3EWDE1S00123456', chassis: true });
+  assert.equal(storyQuery('34161FA8203286A2').kind, 'tag', 'a hex tag ID is never read as a chassis number');
+});

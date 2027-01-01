@@ -110,3 +110,26 @@ test('v3.125.357 — Class column (CCH) tag row me + 7 din ka mail query', async
   const r = ctx.m([['A1', 'V1', 'X', '1', 10, 1, '2026-11-17', '2026-11-17']], Object.assign({}, st.tags, { B2: { vrn: 'V2', an: '', ai: '', cc: 'VC4', amt: 5, n: 1 } }), '2026-11-18');
   assert.equal(r.rows[0][8], 'VC20'); assert.equal(r.fresh[0][8], 'VC4'); assert.equal(r.fresh[0].length, 9);
 });
+
+test('31 Dec fix: a report date the sheet turned into a Date still counts as imported (no second import)', () => {
+  const c2 = vm.createContext({ console, Utilities: { formatDate: (d, tz, f) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; } } });
+  vm.runInContext(src + '\nthis.__d = { tollDoneDates_ };', c2);
+  const rows = [['Toll Tags', 't', new Date(2026, 11, 27), 0, 1, 1, 1, 1, 'OK'], ['Toll Tags', 't', '2026-12-26', 0, 1, 1, 1, 1, 'OK'], ['Toll Tags', 't', '2026-12-25', 0, 1, 1, 1, 1, 'OK (before rebuild)'], ['Toll Tags', 't', "2026-12-24", '', '', '', '', '', 'ERROR: x']];
+  const ss = { getSpreadsheetTimeZone: () => 'Asia/Kolkata', getSheetByName: () => ({ getLastRow: () => rows.length + 1, getRange: () => ({ getValues: () => rows }) }) };
+  const done = c2.__d.tollDoneDates_(ss);
+  assert.equal(done['2026-12-27'], 1);
+  assert.equal(done['2026-12-26'], 1);
+  assert.equal(done['2026-12-25'], undefined);
+  assert.equal(done['2026-12-24'], undefined);
+});
+
+test('31 Dec fix: a run cut off while writing goes on without adding the day twice (resume)', () => {
+  const tags = { T1: { amt: 100, n: 2, vrn: '', an: '', ai: '', cc: 'VC4' }, T2: { amt: 50, n: 1, vrn: '', an: '', ai: '', cc: 'VC4' } };
+  // T1 was already written for 2026-12-28 before the cut; T2 was not
+  const rows = [['T1', '', '', '', 300, 6, '2026-12-01', '2026-12-28', 'VC4'], ['T2', '', '', '', 70, 3, '2026-12-01', '2026-12-27', 'VC4']];
+  const r = X.tollMergeRows_(rows.map((x) => x.slice()), tags, '2026-12-28', true);
+  assert.equal(r.rows[0][4], 300); assert.equal(r.rows[0][5], 6);
+  assert.equal(r.rows[1][4], 120); assert.equal(r.rows[1][5], 4);
+  const n = X.tollMergeRows_(rows.map((x) => x.slice()), tags, '2026-12-28', false);
+  assert.equal(n.rows[0][4], 400);
+});

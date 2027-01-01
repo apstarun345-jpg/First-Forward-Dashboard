@@ -56,8 +56,10 @@ import inspector from 'node:inspector';
 import v8 from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
-import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
+import { appsScriptStoreFromEnv, AppsScriptStore, storeBytes } from './apps-script-storage.js';
 import { jsonBuffer, jsonHash, pack, packSync, unpack } from './json-pieces.js';
+import { agentWatchCalc, byTl, isoAdd, niceDay, stockForecast, newAgentJourney } from './agent-watch.js';
+import { courierCompare, noteSeen } from './courier-compare.js';
 import { sendMail, mailConfigured, diagnoseMail, mailHint, availableProviders, resolveProviders, resetMailMemo, MAIL_PROVIDERS, splitRecipients } from './mailer.js';
 import { DEFAULT_DISPATCH_EMAIL, normalizeDispatchEmail, buildDispatchPlan, dispatchEmailContent } from './dispatch-email.js';
 import { createMappingStock, sheetIdFrom, identifierText, expandIdentifierNumber, idKey as mappingIdKey, compareBarcode } from './mapping-stock.js';
@@ -76,6 +78,8 @@ import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanS
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
 import { createVisitLog } from './visit-log.js';
 import { inboxOf, lostOf, twinOf, askList, answerFor, planFor, setNumbers } from './req-inbox.js';
+import { WAYS as REM_WAYS, domOf as remDom, dueAt as remDue, isOpen as remOpen, view as remView, clean as remClean, act as remAct, trim as remTrim, clock as remClock, missed as remMissed, tgPage as remTgPage, tgPress as remTgPress } from './reminder-core.js';
+import { mergeLines, addSheetLines, linesFromSheet, historyIndex, repeatOf, repeatText } from './item-history.js';
 import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
 import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
@@ -171,6 +175,31 @@ function gvizRelease() {
 // 🖥️ v3.125.984 — the admin's own copy of the site runs on a Mac with plenty of memory and its own disk, and is switched off at night.
 // The rules made for the 512 MB server (one job at a time, long waits after a start, heavy work only at night) do not apply there.
 const SITE_COPY = process.env.SITE_COPY === '1';
+// 🌐 v3.125.1083 — Mac copy: when the Mac's own DNS fails (seen 31 Dec 9:00–9:51: "Could not resolve host", Google reads
+// "fetch failed" while the internet itself worked), names are looked up once more through public DNS (1.1.1.1 / 8.8.8.8).
+if (SITE_COPY) {
+  try {
+    const dnsMod = (await import('node:dns')).default;
+    const orig = dnsMod.lookup, alt = new dnsMod.Resolver({ timeout: 4000, tries: 2 });
+    alt.setServers(['1.1.1.1', '8.8.8.8', '1.0.0.1']);
+    let altUsed = 0;
+    const patched = function lookup(host, opts, cb) {
+      if (typeof opts === 'function') { cb = opts; opts = {}; }
+      const o = typeof opts === 'number' ? { family: opts } : (opts || {});
+      orig.call(dnsMod, host, o, (err, addr, fam) => {
+        if (!err || !/ENOTFOUND|EAI_AGAIN|ETIMEOUT|ESERVFAIL|ECONNREFUSED/.test(String(err.code || err.message)) || /^(localhost|127\.|::1)/.test(String(host))) return cb(err, addr, fam);
+        const v6 = o.family === 6;
+        (v6 ? alt.resolve6 : alt.resolve4).call(alt, host, (e2, list) => {
+          if (e2 || !list || !list.length) return cb(err, addr, fam);
+          if (!altUsed++ || altUsed % 50 === 0) console.log(`🌐 the Mac's DNS did not answer for ${host} — public DNS used instead (${altUsed}×)`);
+          const f = v6 ? 6 : 4;
+          return o.all ? cb(null, list.map((a) => ({ address: a, family: f }))) : cb(null, list[0], f);
+        });
+      });
+    };
+    dnsMod.lookup = patched;
+  } catch (e) { console.warn('DNS fallback not set:', String((e && e.message) || e).slice(0, 80)); }
+}
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.RENDER && existsSync('/data') ? '/data' : path.join(__dirname, 'data')));
 // Storage backend: 'appsscript' is chosen automatically when APPS_SCRIPT_URL is configured (recommended on
 // Render free / no-disk plans — see STORAGE_SETUP.md). 'sheets' = service-account mode, 'files' = local JSON.
@@ -236,7 +265,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'reminder-core.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -460,6 +489,7 @@ const DEFAULT_SETTINGS = {
     emailReportHour: 21,
     weeklyEmail: false,  // 📬 weekly auto digest email (Monday)
     weeklyEmailHour: 9,
+    quietTlMail: false, // 😴 v3.125.1089 — mail each TL the agents at 0 for 3 days (Render, once a day)
     anomalyPct: 80,      // 🔍 agent anomaly: itna % gira to alert
     // ---- round 3 ke 6 naye features (sab Settings → 🎛 Features se on/off) ----
     badges: true,        // 🏅 weekly badges + shareable rank card (Performance)
@@ -628,11 +658,15 @@ async function notifyGuardRun() {
 }
 // ⚡ v3.125.99 — notify me do tarah ka data: (a) user ka kaam — tag requests / workspace / push / watch → turant save;
 // (b) auto notifications / audit / activity log → har 5 min ek baar (pehle ~har minute 0.8 MB Apps Script write = storage timeouts).
-const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || 5 * 60e3);
+const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || (process.env.SITE_COPY === '1' ? 5 : 20) * 60e3);   // v3.125.1095 — Render: 20 min (free bandwidth); the Mac keeps 5
 let notifyImpSig = '', notifyLazyTimer = null;
+// 🌙 v3.125.1095 — Render sleeps 10 PM – 6 AM IST (free instance hours): no self-ping, and the Mac does not call it in those hours
+const RENDER_NIGHT_FROM = Number(process.env.RENDER_NIGHT_FROM ?? 22), RENDER_NIGHT_TO = Number(process.env.RENDER_NIGHT_TO ?? 6);
+const renderNight = (t = Date.now()) => { const h = new Date(t + 5.5 * 3600e3).getUTCHours(); return RENDER_NIGHT_FROM > RENDER_NIGHT_TO ? h >= RENDER_NIGHT_FROM || h < RENDER_NIGHT_TO : h >= RENDER_NIGHT_FROM && h < RENDER_NIGHT_TO; };
 // v3.125.887 — watch.entities (the entity-watch baseline, re-written by a background job) is not user work: leave it out of the
 // signature so a baseline change rides on the 5-min lazy save instead of forcing a full ~10 MB save at once.
-const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return jsonHash([n.workspace || null, n.push || null, w]); } catch { return ''; } };
+// v3.125.1095 — background watch state (alerts, courier days, baselines) is not user work: it rides on the lazy save
+const notifyImportantSig = () => { try { const n = db.notify || {}; const w = null; return jsonHash([n.workspace || null, n.push || null, w]); } catch { return ''; } };
 // v3.125.998 — nothing is saved before the stored data has been read: a background job that saved in those first seconds after a start
 // wrote an almost empty record over the real one, and only the notify guard put the tag requests back (19–22 Dec, after deploys).
 const storageGate = () => { let go; const g = { ready: false, p: new Promise((ok) => { go = ok; }) }; g.open = () => { g.ready = true; go(); }; return g; };
@@ -911,7 +945,7 @@ const telegramChat = SITE_COPY ? null : createTelegramChat({
   store: () => { const w = tgStore(); if (!w.tgChat || typeof w.tgChat !== 'object') w.tgChat = { owners: [] }; return w.tgChat; }, save: () => { persist('notify').catch(() => {}); },
   isAdmin: (name) => (db.users || []).some((u) => u && u.username === name && u.role === 'admin'),
   ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m),
-  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, teamMenu: (t) => botTeamMenu(t), warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
+  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, teamMenu: (t) => botTeamMenu(t), remind: (data, name) => reminderPress(data, name), warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
 });
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
@@ -1197,10 +1231,19 @@ function dataStatusRows() {
       note: at ? `${parcelsMemo.map.size} requests with a parcel` : 'Waiting for the courier sheets', kept: !!at, keptAt: iso(at), next: at ? iso(at + 10 * 60e3) : '' }); }
   const saved = Object.fromEntries(savedStatus().map((x) => [x.key, x]));
   for (const [id, key, name, srcT, used, robot] of [['eirdays', 'eir', 'EIR issuance days', 'from EIR · full report and lists', ['Reports', 'Tag Issued'], true], ['gviz', 'gviz', 'KYC ratio and GV totals', 'from EIR and GV Master', ['GV pages', 'Home'], true], ['issuetime', 'issuetime', 'Issue time pattern', 'from EIR · last 30 days', ['Home'], true], ['workpattern', 'workpattern', 'Working pattern of agents', 'from EIR · last 90 days', ['Agents'], true], ['tagneeds', 'tagneeds', 'Tag Needs Agents list', 'from stock and issuance', ['Home', 'Dispatch Planner'], true]]) {
-    const x = saved[key] || {}, at = x.savedAt || x.restoredAt || '';
+    const x = { ...(saved[key] || {}) }, at = x.savedAt || x.restoredAt || '';
+    if (x.err && /retrying soon|just booted|just started/i.test(x.err)) { x.err = ''; x.saving = x.saving || !x.ok; }
+    if (key === 'eir' && !x.ok && SITE_COPY && EIR_RAW_META.size) { x.ok = true; x.detail = `${EIR_RAW_META.size} days kept on this Mac`; }
     add({ id, group: 'built', name, src: srcT, used, robot, changedAt: at, readAt: at, state: x.saving || x.progress ? 'load' : x.ok ? 'ok' : x.err ? 'bad' : 'wait', note: x.saving || x.progress ? `Saving${x.progress ? ` ${x.progress}` : ''}` : x.ok ? (x.detail || '') : x.err ? dsWhy(x.err) : 'Built at night', kept: !!x.ok, keptAt: at, next: key === 'gviz' ? 'every 10 min' : 'nightly' });
   }
   if (booting) for (const r of out) if (r.state === 'wait') r.state = 'load';
+  // v3.125.1085 — a read that failed while a good copy is in use is not a problem for anyone using the site: the copy is
+  // shown and the read is tried again by itself. Only a sheet that cannot be opened at all (moved / not shared) stays red.
+  for (const r of out) {
+    if (r.state !== 'bad' || !r.kept || /cannot be opened|not shared|moved/i.test(r.note || '')) continue;
+    r.state = 'ok'; r.retry = true;
+    r.note = `Using the copy from ${r.keptAt ? new Date(r.keptAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) : 'earlier'} · the last read did not finish, trying again by itself`;
+  }
   return out;
 }
 function dataStatusRefresh(id) {
@@ -1227,49 +1270,155 @@ function macWarmUp() {
   setInterval(() => { try { parcelsFresh(); } catch { /* next round */ } }, 5 * 60e3).unref?.();
   // the dispatch sheets too: each fresh read also refreshes the Last dispatch summary (v3.125.1078)
   setInterval(() => { ledgerIndex(false).catch(() => {}); }, 10 * 60e3).unref?.();
+  // 🛣️ v3.125.1083 — the toll import script tells only the live site; the Mac reads the script's own IMPORT_LOG tab
+  const tollPull = () => tollLogPull().catch((e) => { const m = String((e && e.message) || e).slice(0, 120); if (m !== globalThis.__tollPullErr) { globalThis.__tollPullErr = m; console.warn('🛣️ toll IMPORT_LOG read:', m); } });
+  setTimeout(tollPull, 40e3).unref?.();
+  setInterval(tollPull, 30 * 60e3).unref?.();
 }
-// 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension, read-only): messages of the chosen chats come here; a message that asks for tags
-//    (agent + classes + qty) becomes a Pending tag request labelled "WhatsApp" for the admin to approve. Nothing is ever sent to WhatsApp.
-const WA_CLS = new Set(['4', '5', '6', '7', '12', '15', '16', '20']);
-function waCfg() { const s = db.settings; if (!s.waInbox || typeof s.waInbox !== 'object') s.waInbox = {}; const w = s.waInbox; if (!Array.isArray(w.seen)) w.seen = []; if (!Array.isArray(w.log)) w.log = []; return w; }
-/** text → { rows:[{cls, approved}], mobile, agentId, name } — Hinglish / short forms: "VC4 50", "vc 4-50", "50 vc4", "class 4 : 50", "4 wala 20" */
-function waParse(text) {
-  const t = String(text || '').replace(/[\u200e\u200f]/g, '').replace(/\r/g, '');
-  const rows = new Map(), add = (c, n) => { c = String(Number(c)); n = Math.round(Number(n)); if (!WA_CLS.has(c) || !(n > 0 && n <= 5000)) return false; rows.set(`VC${c}`, (rows.get(`VC${c}`) || 0) + n); return true; };
-  const P1 = /\b(?:VC|CLASS|CL|V\.C\.?)[ \t]*[-:.]?[ \t]*(\d{1,2})[ \t]*(?:[-:=x×*@]|KE|KA|KI|QTY|PCS|NOS?)?[ \t]*(\d{1,4})\b/g;
-  const P2 = /\b(\d{1,4})[ \t]*(?:PCS|NOS?|TAGS?)?[ \t]*(?:OF[ \t]*)?(?:VC|CLASS)[ \t]*-?[ \t]*(\d{1,2})\b/g;
-  const P3 = /\b(\d{1,2})[ \t]*(?:WALA|WALE|WALI)[ \t]*(\d{1,4})\b/g;
-  const lines = t.split('\n'), rest = [];
-  for (const line of lines) {
-    let u = line.toUpperCase().replace(/[–—]/g, '-'), hit = false;
-    for (const [re, a1, a2] of [[P1, 1, 2], [P2, 2, 1], [P3, 1, 2]]) { if (hit) break; for (const m of u.matchAll(re)) { if (add(m[a1], m[a2])) { hit = true; u = u.replace(m[0], ' '); } } }
-    rest.push(u);
+/** 🔔 v3.125.1087 — alerts that come by themselves (robot card + voice + phone): a parcel coming back, a sheet that is really
+ *  red for 15 min (Mac), and the toll import late by 36 h (Mac). Each told once (a red sheet once a day). */
+function opsWatch() {
+  if (!db.notify || typeof db.notify !== 'object') return;
+  if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {};
+  const W = db.notify.watch, now = Date.now(), day = new Date(now + 5.5 * 3600e3).toISOString().slice(0, 10);
+  let changed = false;
+  // parcels coming back
+  try {
+    const all = guardRequests(), got = requestParcels(all);
+    if (got.at) {
+      const first = !Array.isArray(W.backSent);
+      const sent = new Set(first ? [] : W.backSent), fresh = [];
+      for (const r of all) { const v = got.map.get(r.id); if (v && v.s === 'back' && !sent.has(r.id)) { fresh.push({ r, v }); sent.add(r.id); } }
+      if (fresh.length) {
+        const name = (x) => String((x.r.agent && x.r.agent.name) || 'An agent').trim();
+        const line = (x) => `${name(x)}${x.r.no ? ` · request #${x.r.no}` : ''} · ${x.v.c || 'courier'}${x.v.a ? ` ${x.v.a}` : ''}${x.v.d ? ` · sent ${x.v.d}` : ''}`;
+        recordNotification({ type: 'alert', title: fresh.length === 1 ? `↩️ Parcel coming back · ${name(fresh[0])}` : `↩️ ${fresh.length} parcels coming back`, body: fresh.slice(0, 8).map(line).join('\n') + (fresh.length > 8 ? `\n+${fresh.length - 8} more` : '') + '\nTag Request → Coming back → Send again makes a new request with the same agent and quantities.', target: 'admin', routeKey: 'tagRequest',
+          meta: { parcelBack: true, count: fresh.length, names: fresh.slice(0, 5).map(name), courier: fresh[0].v.c || '', link: '#/tagRequest' } });
+        console.log(`↩️ parcels coming back: ${fresh.length}`);
+      }
+      W.backSent = [...sent].slice(-800); changed = changed || fresh.length > 0 || first;
+    }
+  } catch (e) { console.warn('parcel watch:', String((e && e.message) || e).slice(0, 100)); }
+  // Mac: a sheet really red, the toll import late
+  if (SITE_COPY) {
+    try {
+      const rows = dataStatusRows(), red = (W.redSince ||= {}), told = (W.redTold ||= {});
+      for (const r of rows) {
+        if (r.state !== 'bad') { delete red[r.id]; continue; }
+        red[r.id] ||= now;
+        if (now - red[r.id] >= 15 * 60e3 && told[r.id] !== day) {
+          told[r.id] = day; changed = true;
+          recordNotification({ type: 'alert', title: `🟥 Sheet problem · ${r.name}`, body: `${r.name}: ${r.note || 'could not be read'}. The site keeps trying by itself — Data Status shows the details.`, target: 'admin', meta: { sheetProblem: true, name: r.name, link: '#/dataStatus' } });
+        }
+      }
+      const t = db.settings.tollImport;
+      if (t && now - t.at > 36 * 3600e3 && W.tollLateTold !== day) {
+        W.tollLateTold = day; changed = true;
+        const h = Math.round((now - t.at) / 3600e3);
+        recordNotification({ type: 'alert', title: `🛣️ Toll import late · ${h} h`, body: `The last toll import came ${h} hours ago (report ${t.reportDate || '?'}). The toll script may have stopped — Data Status → Toll Tags.`, target: 'admin', meta: { tollLate: true, hours: h, link: '#/dataStatus' } });
+      }
+    } catch (e) { console.warn('sheet watch:', String((e && e.message) || e).slice(0, 100)); }
   }
-  const flat = t.replace(/(\d)[ \t-](?=\d)/g, '$1');
-  const mob = (/(?:\+?91)?\b([6-9]\d{9})\b/.exec(flat) || [])[1] || '';
-  const idm = /\b(APN\d{3,6}|\d{17,19})\b/i.exec(t) || /(?:\bID|AGENT ID|आईडी)\s*[:\-]?\s*(\d{5,9})\b/i.exec(t) || /\b(\d{7,8})\b/.exec(flat.replace(mob, ''));
-  const agentId = idm ? String(idm[1]).toUpperCase() : '';
-  const STOP = /\b(VC\d*|CLASS|TAGS?|PCS|NOS?|QTY|BHEJ\w*|CHAHIYE|PLZ|PLEASE|SIR|JI|KO|KA|KE|KI|WALA|WALE|WALI|AGENT|NAME|NAAM|ID|MOBILE|MOB|NO|ADDRESS|PIN\w*|AND|AUR|URGENT|ARJENT|HAI|DO|DE|DIJIYE|KARO|KAR|FOR|TO)\b/g;
-  let name = '';
-  const nl = /(?:NAME|NAAM|नाम|AGENT)\s*[:\-]\s*([A-Za-z\u0900-\u097F .]{3,40})/i.exec(t);
-  if (nl) name = nl[1];
-  else for (const u of rest) { const c = u.replace(/[^A-Z\u0900-\u097F ]/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim(); if (c.replace(/\s/g, '').length >= 3) { name = c; break; } }
-  name = name.replace(/[^A-Za-z\u0900-\u097F .]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
-  return { rows: [...rows].map(([cls, approved]) => ({ cls, approved })), mobile: mob, agentId, name };
+  agentWatch().catch((e) => console.warn('agent watch:', String((e && e.message) || e).slice(0, 100)));
+  if (changed) persist('notify').catch(() => {});
 }
-/** the agent of a parsed message: by ID, then mobile (address book), then a name that belongs to one agent */
-async function waAgentOf(p) {
-  const out = { name: p.name, agentId: p.agentId, mobile: p.mobile, address: '', pincode: '', channel: 'FF' };
-  let dir = null; try { dir = await Promise.race([peopleDir(), new Promise((r) => setTimeout(() => r(null), 4000))]); } catch { dir = null; }
-  const book = Object.values((workspaceStore().addressBook) || {});
-  const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
-  const hit = book.find((b) => b && ((p.mobile && digits(b.mobile) === p.mobile) || (p.agentId && aggNm(b.agentId || b.id) === aggNm(p.agentId))));
-  if (hit) { out.name = out.name || hit.name || ''; out.agentId = out.agentId || hit.agentId || hit.id || ''; out.mobile = out.mobile || digits(hit.mobile); out.address = String(hit.address || '').slice(0, 300); out.pincode = /^\d{6}$/.test(String(hit.pincode || '')) ? String(hit.pincode) : ''; if (/gv/i.test(String(hit.channel || hit.ch || ''))) out.channel = 'GV'; }
-  if (dir) {
-    if (out.agentId) for (const ch of ['ff', 'gv']) { const n = dir[ch].nameOf.get(aggNm(out.agentId)); if (n) { if (!out.name) out.name = n; if (ch === 'gv') out.channel = 'GV'; break; } }
-    if (!out.agentId && out.name) for (const ch of ['ff', 'gv']) { const s0 = dir[ch].byName.get(aggNm(out.name)); if (s0 && s0.size <= 2) { out.agentId = [...s0][0]; if (ch === 'gv') out.channel = 'GV'; break; } }
+setTimeout(() => { opsWatch(); setInterval(opsWatch, 10 * 60e3).unref?.(); }, SITE_COPY ? 4 * 60e3 : 6 * 60e3).unref?.();
+/** v3.125.1089 — once a day (after 10 AM IST): (1) a delivered parcel whose agent has sold no tag in the 7+ days since it was sent,
+ *  (4) regular agents with 0 tags in the last 3 days of issuance, by TL. Robot card + phone; optional mail to each TL (Render only, off by default). */
+let agentWatchBusy = false;
+const finderSales = { at: 0, m: null, p: null };
+const journeyMemo = { at: 0, data: null, p: null };
+async function agentWatch(force = false) {
+  const W = db.notify.watch || (db.notify.watch = {}), today = dateKeyNow();
+  const fcOnly = !force && W.agentDay === today && !(W.forecast && W.forecast.items);   // the day's check ran before the stock forecast existed
+  if (agentWatchBusy || (!force && !fcOnly && (W.agentDay === today || istNow().getUTCHours() < 10))) return null;
+  agentWatchBusy = true;
+  try {
+    const rows = await robotEirRows();
+    if (fcOnly) { const r0 = agentWatchCalc(rows, [], new Map(), today); if (r0.last) await stockForecastRun(rows, r0.last, W); persist('notify').catch(() => {}); return null; }
+    const reqs = guardRequests(), got = requestParcels(reqs);
+    const r = agentWatchCalc(rows, reqs, got.map, today);
+    if (!r.last) return null;
+    W.agentDay = today; W.idleIds = r.idle.map((x) => x.id); W.idleAt = Date.now();
+    const chS = (c) => (c === 'gv' ? 'GV' : 'FF');
+    // (1) idle stock — each request told once
+    const sent = new Set(Array.isArray(W.idleSent) ? W.idleSent : []), fresh = r.idle.filter((x) => !sent.has(x.id));
+    if (fresh.length) {
+      const T = byTl(fresh);
+      recordNotification({ type: 'alert', title: fresh.length === 1 ? `📦 Tags lying with ${fresh[0].name}` : `📦 Tags lying with ${fresh.length} agents`,
+        body: fresh.slice(0, 10).map((x) => `${x.name}${x.tl ? ` (TL ${x.tl})` : ''} · ${chS(x.ch)} — parcel delivered, sent ${niceDay(x.sent)} (${x.days} days), 0 tags since`).join('\n') + (fresh.length > 10 ? `\n+${fresh.length - 10} more` : ''),
+        target: 'admin', routeKey: 'tagRequest', meta: { idleStock: true, count: fresh.length, tls: T.slice(0, 3).map((t) => ({ tl: t.tl, n: t.L.length })), link: '#/tagRequest' } });
+      for (const x of fresh) sent.add(x.id);
+      W.idleSent = [...sent].slice(-800);
+    }
+    // (4) quiet agents by TL — once a day
+    if (r.quiet.length) {
+      const T = byTl(r.quiet);
+      recordNotification({ type: 'alert', title: `😴 ${r.quiet.length} regular agent${r.quiet.length === 1 ? '' : 's'} at 0 for 3 days`,
+        body: T.slice(0, 12).map((t) => `TL ${t.tl} · ${chS(t.ch)} (${t.L.length}): ${t.L.slice(0, 6).map((x) => x.name).join(', ')}${t.L.length > 6 ? ` +${t.L.length - 6}` : ''}`).join('\n') + `\nNo tag on ${niceDay(isoAdd(r.last, -2))}–${niceDay(r.last)}; each sold 5+ tags in the 2 weeks before.`,
+        target: 'admin', meta: { agentsQuiet: true, count: r.quiet.length, tls: T.slice(0, 3).map((t) => ({ tl: t.tl, n: t.L.length })), link: '#/performance' } });
+      if (!SITE_COPY && feats().quietTlMail === true) await quietTlMails(T, r.last).catch((e) => console.warn('quiet TL mail:', String((e && e.message) || e).slice(0, 120)));
+    }
+    await stockForecastRun(rows, r.last, W);
+    persist('notify').catch(() => {});
+    console.log(`👀 agent watch: ${r.idle.length} idle parcels (${fresh.length} new) · ${r.quiet.length} quiet agents · up to ${r.last}`);
+    return r;
+  } finally { agentWatchBusy = false; }
+}
+/** stock: how many days each lasts (7-day issuance), told once a day when a stock has under 10 days */
+async function stockForecastRun(rows, last, W) {
+    try {
+      const [ffS, gvS] = await Promise.all([stockSnapshot(), gvStockSnapshot()]);
+      const F = stockForecast(rows, { ff: ffS, gv: gvS }, last); W.forecast = { at: Date.now(), last: last, items: F };
+      const low = F.filter((x) => x.days < 10);
+      if (low.length && feats().alerts.lowCover !== false) {
+        const chS2 = (c) => (c === 'gv' ? 'GV' : 'FF');
+        recordNotification({ type: 'alert', title: `📦 Stock running out · ${chS2(low[0].ch)} ${low[0].name} ≈ ${Math.max(1, Math.round(low[0].days))} days`,
+          body: low.map((x) => `${chS2(x.ch)} ${x.name}: ${x.stock.toLocaleString('en-IN')} tags · ${x.perDay}/day → lasts till about ${niceDay(x.endsOn)} (${Math.round(x.days)} days)`).join('\n') + '\nBased on the issuance of the last 7 days.',
+          target: 'admin', routeKey: 'lowStock', meta: { stockForecast: true, items: low.slice(0, 4).map((x) => ({ ch: x.ch, name: x.name, days: Math.round(x.days), endsOn: x.endsOn })), link: '#/stock' } });
+      }
+    } catch (e) { console.warn('stock forecast:', String((e && e.message) || e).slice(0, 100)); }
+}
+async function quietTlMails(T, last) {
+  const cfg = db.settings.email || {}; if (!mailConfigured(cfg)) return;
+  const book = await tihLoadBook(false); let n = 0;
+  for (const t of T) {
+    if (!t.tl || t.tl === 'No TL') continue;
+    const to = book.tlMail({ tlName: t.tl }); if (!to) continue;
+    const lines = t.L.map((x, i) => `${i + 1}. ${x.name} — last tag ${x.lastDay ? niceDay(x.lastDay) : '—'} · ${x.before} tags in the 2 weeks before`);
+    const text = [`Hello ${t.tl},`, '', `These agents in your team have not issued any FASTag for the last 3 days (${niceDay(isoAdd(last, -2))} to ${niceDay(last)}):`, '', ...lines, '', 'Please call them and help them start again.', '', `— ${db.settings.brand || 'First Forward Dashboard'}`].join('\n');
+    await sendMail({ ...cfg, to }, `Agents with no FASTag for 3 days · ${t.L.length} in your team`, text); n++;
+    if (n >= 25) break;
   }
-  return out;
+  if (n) console.log(`📧 quiet agents: mailed ${n} TLs`);
+}
+/** 🛣️ v3.125.1083 — newest OK import from the Toll Tags sheet's IMPORT_LOG tab → db.settings.tollImport (Data Status, sheet guard, Home). */
+let tollLogBusy = null;
+async function tollLogPull() {
+  if (tollLogBusy) return tollLogBusy;
+  tollLogBusy = (async () => {
+    const id = tollTagsSheetId(); if (!id) return null;
+    const r = await guardStore().call('readtab', { spreadsheetId: id, tab: 'IMPORT_LOG', maxRows: 1600, maxCols: 10 }, { timeoutMs: 120e3, attempts: 2 });
+    if (!r || r.ok === false) throw new Error((r && r.error) || 'IMPORT_LOG could not be read');
+    const rows = (r.values || []).slice(1).filter((x) => String((x && x[8]) || '').trim() === 'OK');
+    if (!rows.length) return null;
+    const x = rows[rows.length - 1], n = (v) => { const k = Number(String(v || '').replace(/[^\d.-]/g, '')); return Number.isFinite(k) && k >= 0 ? Math.round(k) : 0; };
+    // the Apps Script hands a date cell over as "yyyy-MM-dd" (no time); a text cell keeps "yyyy-MM-dd H:mm:ss"
+    const tm = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(String(x[1] || '').trim());
+    let at = tm ? Date.parse(`${tm[1]}-${tm[2]}-${tm[3]}T${tm[4] ? tm[4].padStart(2, '0') : '12'}:${tm[5] || '00'}:${tm[6] || '00'}+05:30`) : NaN;
+    if (Number.isFinite(at) && !tm[4]) at = Math.min(at, Date.now());
+    const rd = serverDate(x[2]) || String(x[2] || '').replace(/^'/, '').slice(0, 10);
+    if (!Number.isFinite(at)) return null;
+    const cur = db.settings.tollImport;
+    if (cur && cur.at >= at && (!rd || cur.reportDate >= rd)) return cur;
+    const info = { at, receivedAt: Date.now(), reportDate: /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : '', newTags: n(x[3]), updatedTags: n(x[4]), txns: n(x[5]), totalTags: n(x[6]), amount: n(x[7]), status: 'OK', mailId: String(x[9] || ''), spreadsheetId: id, via: 'IMPORT_LOG' };
+    db.settings.tollImport = info;
+    db.settings.tollImportLog = [...(Array.isArray(db.settings.tollImportLog) ? db.settings.tollImportLog : []), info].slice(-40);
+    persist('settings').catch(() => {});
+    console.log(`🛣️ toll import read from the sheet: report ${info.reportDate || '?'} · ${info.txns} trips`);
+    return info;
+  })().finally(() => { tollLogBusy = null; });
+  return tollLogBusy;
 }
 const forceSaving = new Map();
 const SAVE_TAB_OF = { issuetime: 'CACHE_ISSUETIME', workpattern: 'CACHE_WORKPATTERN', eir: 'CACHE_EIRRAW', gviz: 'CACHE_GVIZ', ledger: 'CACHE_LEDGER', tagneeds: 'CACHE_TAGNEEDS', stock: 'CACHE_STOCK' };
@@ -4275,6 +4424,19 @@ function tagBackupGet() {
     const o = JSON.parse(tagBackupUnpacked.text); return o && typeof o === 'object' ? o : null;
   } catch { return null; }
 }
+// 🔁 v3.125.1087 — material / device requests of all time (item-history.js): kept in the same second copy, never cut by age or by the 500 / 1500 limits.
+const itemHist = { sig: null, old: [], sheet: [] };
+const itemGone = (id) => tagBackupDeletedIds.has(String(id));
+/** → finder of an agent's earlier material / device lines (saved history + the list of now). Build once per answer. */
+function itemHistoryFind() {
+  const bk = db.settings && db.settings.__tagDataBackup, sig = (bk && bk.sig) || '';
+  if (itemHist.sig !== sig) { const o = tagBackupGet() || {}; itemHist.old = mergeLines(o.itemLines, o.tagRequests); itemHist.sig = sig; }
+  return historyIndex(addSheetLines(mergeLines(itemHist.old, workspaceStore().tagRequests, itemGone), itemHist.sheet, itemGone).lines);
+}
+/** Text for the admin's notification, '' when nothing is asked again. */
+function itemRepeatNote(list) {
+  try { const find = itemHistoryFind(); return (list || []).map((r) => { const x = repeatOf(r, find); return x ? `${(r.agent && (r.agent.name || r.agent.agentId)) || 'Agent'}: ${repeatText(x)}` : ''; }).filter(Boolean).slice(0, 4).join(' · '); } catch { return ''; }
+}
 async function tagBackupSave() {
   if (tagBackupBusy) return;
   tagBackupBusy = true;
@@ -4286,11 +4448,12 @@ async function tagBackupSave() {
     (Array.isArray(old.tagRequests) ? old.tagRequests : []).filter(tagReqValid).forEach((r) => { if (!tagBackupDeletedIds.has(tagReqKeyOf(r))) byId.set(tagReqKeyOf(r), r); });
     (w.tagRequests || []).filter(tagReqValid).forEach((r) => byId.set(tagReqKeyOf(r), r));
     let list = [...byId.values()].sort((a, b) => (Date.parse(a.at || 0) || 0) - (Date.parse(b.at || 0) || 0));
+    const itemLines = addSheetLines(mergeLines(old.itemLines, list, itemGone), itemHist.sheet, itemGone).lines;   // before the cut below
     if (list.length > TAG_BACKUP_CAP) list = list.slice(-TAG_BACKUP_CAP);
     const addressBook = { ...(old.addressBook && typeof old.addressBook === 'object' ? old.addressBook : {}), ...(w.addressBook && typeof w.addressBook === 'object' ? w.addressBook : {}) };
     const addrDead = { ...(old.addrDeleted && typeof old.addrDeleted === 'object' ? old.addrDeleted : {}), ...(w.addressDeleted && typeof w.addressDeleted === 'object' ? w.addressDeleted : {}) };
     Object.keys(addrDead).forEach((k) => { delete addressBook[k]; });   // delete hua address backup se wapas nahi aata
-    const payload = JSON.stringify({ v: 1, tagRequests: list, addressBook, addrDeleted: addrDead, deleted: [...tagBackupDeletedIds].slice(-500) });
+    const payload = JSON.stringify({ v: 1, tagRequests: list, itemLines, addressBook, addrDeleted: addrDead, deleted: [...tagBackupDeletedIds].slice(-500) });
     const cur = db.settings.__tagDataBackup;
     const sig = crypto.createHash('sha1').update(payload).digest('hex');
     if (cur && cur.sig === sig) return;
@@ -6419,6 +6582,26 @@ function trackDeps(o = {}) {
     } : undefined
   };
 }
+/** 🧭 v3.125.1094 — the tag request + parcel of a dispatch lot: same agent, dispatched within 10 days of the lot's date.
+ *  → { no, at, tags, by, agent, agentId, tl, ch, sent, courier, awb, via, status, delivered, back } or null */
+function storyParcel(list) {
+  const e = (list || []).filter((x) => x && x.date).slice(-1)[0]; if (!e) return null;
+  const nk = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const an = nk(e.agent), ai = nk(e.agentId), t0 = Date.parse(`${String(e.date).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(t0) || (!an && !ai)) return null;
+  const reqs = guardRequests(), got = requestParcels(reqs); let best = null, bestGap = Infinity;
+  for (const q of reqs) {
+    if (!q || !q.agent) continue;
+    const qa = q.agent, same = (ai && nk(qa.agentId || qa.id) === ai) || (an && nk(qa.name) === an); if (!same) continue;
+    const v = got.map.get(q.id), sent = (v && v.d) || String(q.dispatchedAt || '').slice(0, 10);
+    const t = Date.parse(`${sent || String(q.at || '').slice(0, 10)}T00:00:00Z`); if (!Number.isFinite(t)) continue;
+    const g = Math.abs(t - t0) / 864e5; if (g <= 10 && g < bestGap) { best = { q, v, sent }; bestGap = g; }
+  }
+  if (!best) return null;
+  const { q, v, sent } = best, seen = v && v.a ? ((db.notify.watch || {}).awbSeen || {})[v.a] : null;
+  return { no: q.no || '', at: String(q.at || '').slice(0, 10), tags: Number(q.total) || 0, by: (q.by && (q.by.name || q.by.username)) || '', agent: q.agent.name || '', agentId: q.agent.agentId || q.agent.id || '', tl: q.agent.tl || '', ch: q.agent.channel === 'gv' ? 'GV' : 'FF',
+    sent: sent || '', courier: (v && v.c) || q.courier || '', awb: (v && v.a) || q.trackingNo || '', via: v && v.sh ? v.sh.replace(/ Packets$/i, '') : '', status: (v && v.s) || '', delivered: (seen && seen[1]) || '', back: (seen && seen[2]) || '' };
+}
 async function tagStory(raw) {
   const key = storyKey(raw);
   const hit = tagStoryCache.get(key);
@@ -6443,6 +6626,7 @@ async function tagStory(raw) {
       return d;
     },
     toll: tollTagsSheetId() ? (x) => storyToll(x) : undefined,
+    parcel: (list) => storyParcel(list),
     complaints: (x) => storyComplaints(x)
   }, { timeoutMs: 15000, log: (err) => console.warn(`🧬 tag story: a source failed (${String((err && err.message) || err).slice(0, 120)})`) });
   if (story.ok && story.now && story.now.tone !== 'none' && !Object.values(story.sources || {}).includes('slow')) tagStoryCache.set(key, story);   // a 'not found' is never kept (data may still be loading)
@@ -6715,7 +6899,11 @@ async function loadLedgerAgg() {
       counts[src.id] = n;
       return tmp;
     } catch (err) {
-      if (ledgerNeedsScript(err)) { try { const rows = await ledgerViaScript(src); tmp.ff.clear(); tmp.gv.clear(); for (const e of rows) ledgerAggAddRow({ ff: tmp.ff, gv: tmp.gv }, { ...e, ch: src.ch }); counts[src.id] = rows.length; return tmp; } catch (e2) { err = e2; } }
+      if (ledgerNeedsScript(err)) {
+        const g = ledgerState.good && ledgerState.good[src.id];   // v3.125.1085 — the index read this tab minutes ago: use those rows
+        const fromIndex = g && g.rows && g.rows.length && Date.now() - g.at < 45 * 60e3 ? g.rows : null;
+        try { const rows = fromIndex || await ledgerViaScript(src); tmp.ff.clear(); tmp.gv.clear(); for (const e of rows) ledgerAggAddRow({ ff: tmp.ff, gv: tmp.gv }, { ...e, ch: src.ch }); counts[src.id] = rows.length; return tmp; } catch (e2) { err = e2; }
+      }
       errors[src.id] = ledgerErrText(src, err);
       return null;
     }
@@ -6889,8 +7077,16 @@ function ledgerAggCompact(d) {
   }
   return out;
 }
+// 📉 v3.125.1103 — on Render (free 5 GB a month) the restart snapshots (stock, dispatch, office, issued barcodes, profile packs, payout)
+//    go to the Google Sheet at most once every 6 hours per tab: they only speed up a restart, and each save sends several MB.
+const SNAP_SHEET_GAP_MS = (Number(process.env.SNAP_SHEET_GAP_MIN) || 360) * 60e3, snapSheetAt = new Map();
+function snapSheetOk(tab) {
+  if (SITE_COPY || !process.env.RENDER || SNAP_SHEET_GAP_MS <= 0) return true;
+  const last = snapSheetAt.get(tab) || 0; if (Date.now() - last < SNAP_SHEET_GAP_MS) return false;
+  snapSheetAt.set(tab, Date.now()); return true;
+}
 async function ledgerAggSnapSave(d, key) {
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
+  if (!sheetsStore || typeof sheetsStore.call !== 'function' || !snapSheetOk('ledgerAgg')) return;
   try {
     const body = await gzipB64(Buffer.from(JSON.stringify({ ...ledgerAggCompact(d), errors: d.errors || {}, counts: d.counts || {} })));
     const parts = []; for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
@@ -7329,7 +7525,7 @@ function stockSnapSave(gz) { const run = durChain.then(() => stockSnapSaveInner(
 async function stockSnapSaveInner(gz) {
   const meta = { v: 2, kind: 'stock', at: Date.now(), key: stockAgeKey(), ver: stockSnapVerSig(), bytes: gz.length };
   try { writeFileSync(STOCK_SNAP_FILE, gz); writeFileSync(`${STOCK_SNAP_FILE}.json`, JSON.stringify(meta)); } catch { /* optional */ }
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
+  if (!sheetsStore || typeof sheetsStore.call !== 'function' || !snapSheetOk('stock')) return;
   const b64 = gz.toString('base64');
   const parts = []; for (let i = 0; i < b64.length; i += SNAP_CHUNK) parts.push(b64.slice(i, i + SNAP_CHUNK));
   if (parts.length > 600) { console.warn(`stock snapshot: ${Math.round(b64.length / 1048576)} MB — too large for the sheet, /tmp only`); return; }
@@ -8051,6 +8247,7 @@ const istDay = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 
 const istHour = () => new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
 async function odSnapSave(d) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function' || !d) return false;
+  if (!snapSheetOk('office')) return true;
   try {
     const slim = Object.assign({}, d, { rows: d.rows.map((r) => [r.tagId, r.barcode, r.cls, r.agentId, r.agentName, r.ch, r.dispDate, r.dispAgent, r.dispAgentId, r.dispCls, r.row, r.status, r.first, r.last, r.qty]) });
     const body = await gzipB64(Buffer.from(JSON.stringify(slim)));
@@ -8177,6 +8374,7 @@ function durSave(tab, kind, obj, meta, retried) {
 }
 async function durSaveOnce(tab, kind, obj, meta, retried) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  if (!retried && !snapSheetOk(`dur:${tab}`)) return true;
   try {
     const raw = Buffer.from(JSON.stringify(obj)); await new Promise((r) => setImmediate(r));
     const body = await gzipB64(raw);
@@ -9092,7 +9290,22 @@ async function robotBrainRun(reason) {
   }
 }
 // ================================================================ 🛡️ v3.125.1065 — Sheet Guard (sheet-guard.js): every sheet is looked at all day. Reads only.
-const guardStore = () => { const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected'); return st; };
+// v3.125.1087 — big reads through the Apps Script go two at a time: a burst of whole-tab reads (dispatch 28k rows, courier
+// sheets, toll log, tag sheet scan) made each other run past their time limit. The wait in the queue does not count toward
+// a call's own time limit (that starts when the call is sent).
+const HEAVY_ACTIONS = /^(readtab|readrange|sheetmeta)$/;
+const heavyGate = { busy: 0, wait: [] };
+const heavyTake = () => (heavyGate.busy < 2 ? (heavyGate.busy++, Promise.resolve()) : new Promise((r) => heavyGate.wait.push(r)));
+const heavyGive = () => { const n = heavyGate.wait.shift(); if (n) n(); else heavyGate.busy = Math.max(0, heavyGate.busy - 1); };
+const guardStore = () => {
+  const st = complaintsSvc.getStore ? complaintsSvc.getStore() : null; if (!st) throw new Error('Apps Script not connected');
+  if (!st.__heavyQ) {
+    const orig = st.call.bind(st);
+    st.call = (action, extra, opts) => (HEAVY_ACTIONS.test(String(action)) ? heavyTake().then(() => orig(action, extra, opts)).finally(heavyGive) : orig(action, extra, opts));
+    st.__heavyQ = true;
+  }
+  return st;
+};
 const guardLink = (id, gid) => (id ? `https://docs.google.com/spreadsheets/d/${id}/edit${gid ? `#gid=${gid}` : ''}` : '');
 /** small Google query → rows of raw values */
 async function guardQuery(id, tab, tq, headers) {
@@ -9121,7 +9334,7 @@ async function guardCourierRead(key) {
   const S = COURIER_SHEETS[key], today = guardDay(Date.now()), ym = today.slice(0, 7), pm = prevYm(ym), day = Number(today.slice(8)), keep = guardParcels[key] ||= {};
   const read = async (m) => { const tab = await guardTab(S.id, m); if (!tab) return null; const r = await guardStore().call('readtab', { spreadsheetId: S.id, tab, maxRows: 4000, maxCols: 16 }, { timeoutMs: 90e3, attempts: 3 }), x = parseCourier((r && r.values) || [], { sheet: key, ym: m }); if (!x.ok) throw new Error(`${S.name}, ${tab}: the headings AWB and STATUS were not found`); return { ...x, tab }; };
   const cur = await read(ym); if (!keep.old || keep.oldYm !== pm || Date.now() - keep.oldAt > 3 * 3600e3) { keep.old = (await read(pm)) || { rows: [] }; keep.oldYm = pm; keep.oldAt = Date.now(); }
-  const rows = [...(cur ? cur.rows : []), ...keep.old.rows], c = courierState(rows, today), more = [], add = (code, n, note) => n && more.push({ code, n, note }), last = c.last ? `up to ${guardNice(c.last)}` : ''; Object.assign(keep, { rows, state: c, tab: cur ? cur.tab : '', at: Date.now() });
+  const rows = [...(cur ? cur.rows : []), ...keep.old.rows], c = courierState(rows, today), more = [], add = (code, n, note) => n && more.push({ code, n, note }), last = c.last ? `up to ${guardNice(c.last)}` : ''; Object.assign(keep, { rows, state: c, tab: cur ? cur.tab : '', at: Date.now() }); try { const W0 = db.notify.watch || (db.notify.watch = {}); if (noteSeen(W0.awbSeen ||= {}, rows, today)) persist('notify').catch(() => {}); } catch { /* the delivered day is a nice-to-have */ }
   add('stuck', c.late, `${c.late} parcels on the way for 5 days or more`); add('back', c.back, `${c.back} coming back`); add('nostatus', c.noStatus, `${c.noStatus} without a status`); add('wrong', c.wrong, `${c.wrong} rows to correct`);
   const text = cur ? `${c.total} sent, ${c.delivered} delivered` : '', idle = c.last ? Math.round((Date.parse(today) - Date.parse(c.last)) / 864e5) : 99;
   if (!cur && day > 3) return { state: 'bad', last, note: `There is no tab for ${guardNice(`${ym}-01`).slice(2)} ${ym.slice(0, 4)} yet`, code: 'tab', more };
@@ -9183,24 +9396,48 @@ function robotAdminSubs() {
     return prefs.enabled !== false && prefs.push !== false;
   });
 }
-// ⏰ robot reminders (user ne robot ko bola "kal 9 baje yaad dilana") — due hote hi us user ke devices par push
-function robotReminders() { if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {}; if (!Array.isArray(db.notify.watch.robotRem)) db.notify.watch.robotRem = []; return db.notify.watch.robotRem; }
-function robotRemindersDue() {
-  if (!vapidKeys) return;
-  const L = robotReminders(), now = Date.now(), due = L.filter((r) => r.at <= now);
-  if (!due.length) return;
-  db.notify.watch.robotRem = L.filter((r) => r.at > now);
-  for (const r of due) {
-    const subs = pushSubs().filter((x) => x.username === r.user);
-    const u = findUser(r.user); const prefs = u ? normalizeNotifyPrefs(u.notifyPrefs) : DEFAULT_NOTIFY_PREFS;
-    const data = { id: r.id, title: '🤖 ⏰ Reminder', body: r.text, tag: `ff-robot-rem-${r.id}`, type: 'info', link: '#/', sound: prefs.sound !== false, tone: prefs.tone, at: now, voice: '', speak: false, user: r.user, badge: unreadCountFor(u), lang: 'hi-IN', actions: [{ action: 'open', title: '🤖 Open' }, { action: 'dismiss', title: '✅ Done' }], persist: true, robot: true };
-    Promise.all(subs.map(async (sub) => handlePushResult(sub, await deliverPush(sub, data), { type: 'robot', id: r.id }))).catch(() => {});
-    console.log(`🤖 reminder → ${r.user}: ${r.text}`);
-  }
-  persist('notify').catch(() => {});
+// v3.125.1106 — reminders (reminder-core.js). One list for the page, the robot and the private Telegram bot; it goes to both sites like the notes.
+// The open page rings and speaks by itself. Phone and Telegram are sent by the live site only, so that nothing comes twice.
+function remindersMap() {
+  const w = workspaceStore(); if (!w.reminders || typeof w.reminders !== 'object' || Array.isArray(w.reminders)) w.reminders = {};
+  const old = db.notify.watch && db.notify.watch.robotRem;   // what was told to the robot before this list existed
+  if (Array.isArray(old)) { for (const r of old) if (r && r.id && r.at && r.text && r.user && !w.reminders[r.id]) w.reminders[r.id] = { id: String(r.id), user: r.user, text: String(r.text), at: r.at, rep: 'once', dom: remDom(r.at), via: [...REM_WAYS], made: Date.now(), up: Date.now() }; delete db.notify.watch.robotRem; }
+  return w.reminders;
 }
+const remindersOf = (name) => Object.values(remindersMap()).filter((r) => r && !r.gone && r.user === name);
+function remindersSaved() { remTrim(remindersMap(), Date.now()); globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {}); }
+function reminderAdd(name, body) {
+  if (remindersOf(name).filter(remOpen).length >= 200) throw new HttpError(400, 'There are 200 open reminders. Finish or delete some first.');
+  let f; try { f = remClean(body, Date.now()); } catch (e) { throw new HttpError(400, e.message); }
+  const now = Date.now(), r = { id: `rem-${now.toString(36)}${crypto.randomBytes(3).toString('hex')}`, user: name, ...f, made: now, up: now };
+  remindersMap()[r.id] = r; remindersSaved(); return r;
+}
+function reminderTurn(name, id, what, o) { const r = remindersMap()[String(id || '')]; if (!r || r.user !== name || !remAct(r, what, { now: Date.now(), ...o })) return null; remindersSaved(); return r; }
+/** A button under a Telegram reminder → the page that takes its place. */
+function reminderPress(data, name) {
+  const p = remTgPress(data); if (!p) return null; const r = reminderTurn(name, p.id, p.what, { due: p.due, min: p.min }), x = r || remindersMap()[p.id];
+  if (!x || x.user !== name || x.gone) return { text: 'This reminder was deleted.' };
+  return { text: `${x.text.replace(/[*_]/g, ' ')}\n${!r ? 'Already answered.' : p.what === 'done' ? `*Done*${r.rep === 'once' ? '' : `, next ${new Date(r.at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })} ${remClock(r.at)}`}` : `I will remind you at ${remClock(r.snooze)}.`}` };
+}
+function remindersDue(now = Date.now()) {
+  if (SITE_COPY || !storageOpen.notify.ready) return;
+  const w = (db.notify.watch ||= {}), sent = (w.remSent ||= {}), M = remindersMap(); let dirty = false;
+  for (const k of Object.keys(sent)) if (!M[k]) { delete sent[k]; dirty = true; }
+  for (const r of Object.values(M)) {
+    if (!remOpen(r)) continue; const due = remDue(r, now); if (due > now || sent[r.id] === due) continue;
+    sent[r.id] = due; dirty = true; const u = findUser(r.user); if (!u || u.role !== 'admin') continue;
+    if (r.via.includes('tg') && telegramChat) telegramChat.tellOne(r.user, remTgPage(r, due, now)).catch((e) => console.warn('reminder telegram:', String((e && e.message) || e).slice(0, 120)));
+    if (r.via.includes('phone') && vapidKeys) {
+      const prefs = normalizeNotifyPrefs(u.notifyPrefs), late = remMissed(due, now);
+      const data = { id: `${r.id}-${due}`, title: `${late ? 'Missed reminder' : 'Reminder'}, ${remClock(due)}`, body: r.text, tag: `ff-rem-${r.id}`, type: 'info', link: '#/reminders', sound: true, tone: prefs.tone, at: now, voice: '', speak: false, user: r.user, badge: unreadCountFor(u), lang: 'en-IN', actions: [{ action: 'open', title: 'Open' }, { action: 'dismiss', title: 'Close' }], persist: true };
+      Promise.all(pushSubs().filter((x) => x.username === r.user).map(async (sub) => handlePushResult(sub, await deliverPush(sub, data), { type: 'reminder', id: data.id }))).catch(() => {});
+    }
+    console.log(`reminder sent: ${r.via.filter((x) => x === 'tg' || x === 'phone').join(' + ') || 'on the page only'}`);
+  }
+  if (dirty) persist('notify').catch(() => {});
+}
+setTimeout(() => { const t = setInterval(() => { try { remindersDue(); } catch (e) { console.warn('reminders:', String((e && e.message) || e).slice(0, 120)); } }, Number(process.env.REMINDER_TICK_MS) || 15e3); t.unref?.(); }, process.env.REMINDER_TICK_MS ? 100 : 90e3).unref?.();   // after a start the other site's answers come in first
 function robotFlush() {
-  try { robotRemindersDue(); } catch { /* ignore */ }
   if (!robotBrain.queue.length || !vapidKeys) return;
   const h = istNow().getUTCHours();
   if (h >= 22 || h < 7) return; // 🌙 raat me shor nahi — subah 7 baje se
@@ -10898,9 +11135,18 @@ async function rememberAsync(url, body, status) {
   return cache.get(url) || out || entry;
 }
 /** Background refresh — user ko kabhi Google ke intezaar me nahi rakhta. */
+// 🖥️ v3.125.1083 — one background refresh per query at a time; on the Mac the heavy local answers (daily tabs) also run
+// one after another, so a burst of stale pages after waking never builds five big answers at once.
+const refreshInflight = new Map();
+let refreshChain = Promise.resolve();
 async function refreshCache(url) {
-  const r = await refreshCacheWhy(url);
-  return r.entry || null;
+  if (refreshInflight.has(url)) return refreshInflight.get(url);
+  const run = () => refreshCacheWhy(url).then((r) => r.entry || null);
+  const job = (SITE_COPY && dailyKeyOfUrl(url)) ? (refreshChain = refreshChain.catch(() => null).then(run)) : run();
+  const p = job.finally(() => refreshInflight.delete(url));
+  refreshInflight.set(url, p);
+  if (refreshInflight.size > 400) refreshInflight.delete(refreshInflight.keys().next().value);
+  return p;
 }
 /** Same as refreshCache, plus why it failed: 'cooldown', 'HTTP 404', 'invalid_query: …', 'no data', or the fetch error. */
 async function refreshCacheWhy(url) {
@@ -11194,8 +11440,14 @@ async function gvTagApplied() {
   // minute later — "JavaScript heap out of memory" / OOM kill / memory-guard restart, every ~10 min on 12 Dec. The next
   // request for a dropped query is answered from the in-memory API table at once (no Google call), one query at a time.
   let dropped = 0;
-  for (const u of [...cache.keys()]) if (dailyKeyOfUrl(u) === t.key) { cache.delete(u); dropped++; }
-  if (dropped) console.log(`📦 GV stock API: ${dropped} cached Tag Assignment answers dropped (rebuilt on next request)`);
+  // 🖥️ v3.125.1083 — on the Mac the old answers stay (enough memory there): with the new signature they are stale, so the
+  // next request gets the old answer at once and the new one is built behind it, one query at a time. Dropping them made
+  // the first pages after a refresh (often right after the Mac woke) wait 30–300 s and hit the 45 s guard.
+  if (SITE_COPY) { for (const u of cache.keys()) if (dailyKeyOfUrl(u) === t.key) dropped++; if (dropped) console.log(`📦 GV stock API: ${dropped} Tag Assignment answers kept as stale (new ones are built one by one)`); }
+  else {
+    for (const u of [...cache.keys()]) if (dailyKeyOfUrl(u) === t.key) { cache.delete(u); dropped++; }
+    if (dropped) console.log(`📦 GV stock API: ${dropped} cached Tag Assignment answers dropped (rebuilt on next request)`);
+  }
   try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch { /* optional */ }
   await yieldLoop();
   gvTagIndexBump();
@@ -11597,8 +11849,9 @@ async function eirRawSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   // v3.125.815 — the OOM kills came right after "EIR raw snapshot sheet me" at boot (it re-saved what had just been restored: 12 MB base64 + JSON copies on top of ~400 MB).
   //   No save in the first 10 min after start, and only below 360 MB.
-  if (process.uptime() < 600 || rssMB() > 360) { eirSnap.err = 'memory high / just booted — retrying soon'; return false; }
-  if (rssMB() > 420) { eirSnap.err = 'memory high — retrying soon'; return false; }   // v3.125.659/676 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
+  const memCap = SITE_COPY ? 1400 : 360;   // v3.125.1085 — the Mac is not bound by Render's 512 MB
+  if (process.uptime() < (SITE_COPY ? 120 : 600) || rssMB() > memCap) { eirSnap.err = 'retrying soon (just started)'; return false; }
+  if (rssMB() > memCap + 60) { eirSnap.err = 'retrying soon (memory)'; return false; }   // v3.125.659/676 — memory is high: try again on the next tick (the 512 MB Render limit restarts the server)
   try {
     const cfg = eirRawCfg(), today = istTodayKey();
     const from = `${addDayKey(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to = addDayKey(today, -1);
@@ -11744,6 +11997,7 @@ function macKeeper() {
       if (mac) run('/usr/bin/osascript', ['-e', 'on run a', '-e', 'display notification (item 2 of a) with title (item 1 of a) sound name "Glass"', '-e', 'end run', title, body]).catch(() => {});
     },
     look: async () => {
+      if (process.env.RENDER_SLEEP !== '0' && renderNight()) return { online: true, ok: true, ms: 0, night: true };   // 🌙 Render sleeps 10 PM – 6 AM: do not wake it
       try { const r = await get(`${LIVE}/api/health?w=${Date.now()}`, 45e3); if (r.status === 200) { let v = ''; try { v = JSON.parse(r.body).version || ''; } catch { /* no version */ } return { online: true, ok: true, ms: r.ms, version: v }; } return { online: true, ok: false, ms: r.ms }; } catch { /* is it Render or this Mac's internet? */ }
       const net = await get('https://www.google.com/generate_204', 8e3).then((r) => r.status < 500).catch(() => false); return { online: net, ok: false, ms: 0 };
     },
@@ -11777,6 +12031,7 @@ const IB_SNAP_TAB = 'CACHE_ISSUED';
 const ibSnapState = { savedAt: 0, loadedAt: 0, err: '' };
 async function ibSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  if (!snapSheetOk('issued')) return true;
   try {
     const dir = path.join(DATA_DIR, 'issued'), rd = (n) => { try { return readFileSync(path.join(dir, n)).toString('base64'); } catch { return ''; } };
     const body = Buffer.from(JSON.stringify({ a: rd('issued-barcodes.json.gz'), b: rd('stock-barcodes-prev.json.gz') })).toString('base64');
@@ -13200,6 +13455,25 @@ async function handleApi(req, res, url) {
   if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
     requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
   }
+  // 🗒️ v3.125.1100 — Notes & decisions on an agent / TL profile (Master Search): saved on both sites and, at once, as a row in the AGENT_NOTES tab
+  if (p === '/api/agent-notes') {
+    requireAdmin(user); const M = agentNotesMap();
+    if (method === 'GET') {
+      const k = agentNoteKey(url.searchParams.get('ch'), url.searchParams.get('kind'), url.searchParams.get('id'), url.searchParams.get('name'));
+      return sendJson(res, 200, { ok: true, types: AGENT_NOTE_TYPES, items: Object.values(M).filter((n) => n && n.key === k).sort((a, b) => b.at - a.at).slice(0, 60) }, { 'Cache-Control': 'private, no-store' });
+    }
+    if (method === 'POST') {
+      const b = await readBody(req), type = AGENT_NOTE_TYPES.includes(b.type) ? b.type : '', name = shortText(b.name, 80), note = shortText(b.note, 600), details = shortText(b.details, 300);
+      if (!type || !name || (!note && !details)) throw new HttpError(400, 'Choose a type and write a note.');
+      const N = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : Math.round(Number(v)));
+      const id = `an${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+      const n = { id, key: agentNoteKey(b.ch, b.kind, b.agentId, name), at: Date.now(), by: user.displayName || user.name || user.username, user: user.username, ch: b.ch === 'gv' ? 'gv' : 'ff', kind: b.kind === 'tl' ? 'tl' : 'agent', name, agentId: shortText(b.agentId, 40), tl: shortText(b.tl, 80),
+        type, details, note, stock: N(b.stock), month: N(b.month), expected: shortText(b.expected, 30), sheet: 'pending', site: SITE_COPY ? 'mac' : 'live' };
+      M[id] = n; agentNotesTrim(M); globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
+      agentNoteToSheet(n).catch(() => {});   // v3.125.1110 — the answer never waits for Google; the popup asks again and shows when the row is in the sheet
+      return sendJson(res, 200, { ok: true, item: { ...n } });
+    }
+  }
   if (p === '/api/robot/memo') { // 📌 whom he spoke to and about what (robotMind.js); goes to both sites like the notes
     requireAdmin(user); const w = workspaceStore(); if (!w.robotMemo || typeof w.robotMemo !== 'object' || Array.isArray(w.robotMemo)) w.robotMemo = {}; const M = w.robotMemo;
     if (method === 'GET') return sendJson(res, 200, { items: Object.values(M).filter((m) => m && m.user === user.username).sort((a, b) => b.at - a.at).slice(0, 150) }, { 'Cache-Control': 'private, no-store' });
@@ -13230,24 +13504,24 @@ async function handleApi(req, res, url) {
     if (!publicRateOk(`robot-ask:${user.username}`, 120, 60 * 60e3)) return sendJson(res, 200, { ok: false, busy: true });
     return sendJson(res, 200, await robotOpenAsk(await readBody(req)), { 'Cache-Control': 'private, no-store' });
   }
-  if (p === '/api/robot/remind') {
+  if (p === '/api/robot/remind') { // told to the robot: the same list as the Reminders page
     requireAdmin(user);
-    const L = robotReminders();
-    if (method === 'GET') return sendJson(res, 200, { items: L.filter((r) => r.user === user.username).sort((a, b) => a.at - b.at) });
-    if (method === 'POST') {
-      const body = await readBody(req);
-      const at = Number(body.at), text = String(body.text || '').trim().slice(0, 300);
-      if (!at || at < Date.now() - 60e3 || !text) return sendJson(res, 400, { error: 'the time / text is invalid' });
-      if (L.filter((r) => r.user === user.username).length >= 50) return sendJson(res, 400, { error: 'max 50 reminders' });
-      const it = { id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, user: user.username, at, text };
-      L.push(it); persist('notify').catch(() => {});
-      return sendJson(res, 200, { ok: true, item: it });
+    if (method === 'GET') return sendJson(res, 200, { items: remindersOf(user.username).filter(remOpen).map((r) => ({ id: r.id, text: r.text, at: remDue(r, Date.now()) })).sort((a, b) => a.at - b.at) });
+    if (method === 'POST') { const b = await readBody(req); return sendJson(res, 200, { ok: true, item: reminderAdd(user.username, { at: b.at, text: b.text, via: [...REM_WAYS] }) }); }
+    if (method === 'DELETE') { reminderTurn(user.username, url.searchParams.get('id'), 'delete'); return sendJson(res, 200, { ok: true }); }
+  }
+  // v3.125.1106 — the admin's own reminders: nobody else sees them
+  if (p === '/api/reminders' || p === '/api/reminders/act') {
+    requireAdmin(user); const me = user.username, now = Date.now();
+    const answer = () => { const L = remindersOf(me).map((r) => remView(r, now)), c = (tgStore().tgChat || {}).owners; return sendJson(res, 200, { ok: true, now, items: L.filter((r) => !r.done).sort((a, b) => a.due - b.due), done: L.filter((r) => r.done).sort((a, b) => b.doneAt - a.doneAt).slice(0, 10), tg: SITE_COPY ? null : !!(Array.isArray(c) && c.some((o) => o && o.username === me)) }, { 'Cache-Control': 'private, no-store' }); };
+    if (method === 'GET') return answer();
+    if (method === 'POST' && p === '/api/reminders') {
+      const b = await readBody(req), old = b.id ? remindersMap()[String(b.id)] : null;
+      if (b.id && (!old || old.user !== me || old.gone)) throw new HttpError(404, 'This reminder was deleted.');
+      if (old) { let f; try { f = remClean(b, now); } catch (e) { throw new HttpError(400, e.message); } Object.assign(old, f, { up: now }); for (const k of ['snooze', 'snoozed', 'done', 'doneAt']) delete old[k]; remindersSaved(); } else reminderAdd(me, b);
+      return answer();
     }
-    if (method === 'DELETE') {
-      const id = String(new URL(req.url, 'http://x').searchParams.get('id') || '');
-      db.notify.watch.robotRem = L.filter((r) => !(r.user === user.username && r.id === id)); persist('notify').catch(() => {});
-      return sendJson(res, 200, { ok: true });
-    }
+    if (method === 'POST') { const b = await readBody(req); if (!['done', 'undo', 'later', 'tomorrow', 'delete'].includes(b.do)) throw new HttpError(400, 'Unknown action.'); reminderTurn(me, b.id, b.do, { due: Number(b.due) || 0, min: b.min }); return answer(); }
   }
   if (p === '/api/robot/brain' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);
@@ -13954,7 +14228,7 @@ async function handleApi(req, res, url) {
     const daily = watch.daily && typeof watch.daily === 'object' ? watch.daily : {};
     const summary = sourceAwareDigestSummary(daily, dateKeyNow().slice(0, 7));
     const issuance = Object.keys(daily).sort().slice(-180).map((date) => { const v = digestDay(daily[date]); return { date, ff: Number(v.ff) || 0, gv: Number(v.gv) || 0 }; });
-    return sendJson(res, 200, { points, issuance, cover: watch.cover || null, thresholds: db.settings.thresholds || {}, mtd: { ff: summary.ff, gv: summary.gv, total: summary.total, days: summary.activeDays, activeDays: summary.activeDays, observedDays: summary.observedDays, zeroDays: summary.zeroDays, ffDays: summary.ffDays, gvDays: summary.gvDays } });
+    return sendJson(res, 200, { points, issuance, forecast: watch.forecast || null, cover: watch.cover || null, thresholds: db.settings.thresholds || {}, mtd: { ff: summary.ff, gv: summary.gv, total: summary.total, days: summary.activeDays, activeDays: summary.activeDays, observedDays: summary.observedDays, zeroDays: summary.zeroDays, ffDays: summary.ffDays, gvDays: summary.gvDays } });
   }
   // v3.125.1046 — private talk with the Telegram bot (telegram-chat.js); it lives on the live site, which is always on
   if (p === HOOK_PATH && method === 'POST') {
@@ -14797,9 +15071,11 @@ async function handleApi(req, res, url) {
   // dekh/edit kar sake. Storage: db.notify.workspace.tagRequests (notify kind ke saath hi durable
   // hai — koi naya storage kind / Apps Script redeploy nahi chahiye).
   // rows ≤150 / requests ≤120 — notify blob (jo har notification par save hota hai) halka rahe.
+  /** 🟩 v3.125.1105 — an ID like APS00001 (or 00001 / 000222) is always a GV agent, whatever channel the request came with (WhatsApp requests came as FF). */
+  const tagGvId = (id) => /^(?:(?:APS|WL)[\s-]?\d+|0\d{4,5})$/i.test(String(id == null ? '' : id).trim());
   const tagRequestRows = (rows) => (Array.isArray(rows) ? rows : []).slice(0, 150).map((r) => ({
     agentId: shortText(r.agentId, 40), agentName: shortText(r.agentName, 120), tl: shortText(r.tl, 120),
-    channel: r.channel === 'gv' ? 'gv' : 'ff', cls: shortText(r.cls, 12).toUpperCase(),
+    channel: r.channel === 'gv' || tagGvId(r.agentId) ? 'gv' : 'ff', cls: shortText(r.cls, 12).toUpperCase(),
     last: Number(r.last) || 0, cur: Number(r.cur) || 0, stock: Number(r.stock) || 0,
     cover: r.cover === null || r.cover === undefined || r.cover === '' ? null : Number(r.cover) || 0,
     priority: shortText(r.priority, 20), growth: Number(r.growth) || 0,
@@ -14815,16 +15091,18 @@ async function handleApi(req, res, url) {
     sugNet: Number(t.sugNet) || 0, sugGross: Number(t.sugGross) || 0, cover: t.cover === undefined || t.cover === null ? null : Number(t.cover) || 0
   }));
   // Internal idempotency keys must never be returned by request-list/create APIs.
-  const tagRequestClientView = (r) => {
+  const tagRequestClientView = (r, find) => {
     if (!r || typeof r !== 'object') return r;
     const { submissionId, submissionFingerprint, ...safe } = r;
+    const rep = repeatOf(r, typeof find === 'function' ? find : itemHistoryFind()); if (rep) safe.itemRepeat = rep;   // 🔁 v3.125.1087
     return safe;
   };
   const visibleTagRequests = (user) => {
     if (ensureTagReqNos()) setTimeout(() => { try { persistBackground('notify'); } catch { /* */ } }, 0);
     const all = workspaceStore().tagRequests || [];
     const list = user.role === 'admin' ? all : all.filter((r) => r.by === user.username);
-    return list.slice(-TAG_REQUEST_CAP).reverse().map(tagRequestClientView);
+    const find = itemHistoryFind();
+    return list.slice(-TAG_REQUEST_CAP).reverse().map((r) => tagRequestClientView(r, find));
   };
 
   // ---- 🧑‍🤝‍🧑 v3.30 — har AGENT ki alag request (agent ka mobile · full address · pincode ke saath) ----
@@ -14840,7 +15118,7 @@ async function handleApi(req, res, url) {
   const tagBarcode = (v) => String(v ?? '').replace(/[^\d-]/g, '').slice(0, 30);
   const tagRequestAgent = (a) => ({
     name: shortText(a.agentName || a.name, 120), agentId: shortText(a.agentId, 40), tl: shortText(a.tl || a.tlName, 120),
-    channel: a.channel === 'gv' ? 'gv' : 'ff',
+    channel: a.channel === 'gv' || tagGvId(a.agentId) ? 'gv' : 'ff',
     ...(String(a.dispatchName || '').trim() ? { dispatchName: shortText(String(a.dispatchName).replace(/\s+/g, ' '), 120) } : {}),
     ...(a.kind === 'tl' ? { kind: 'tl' } : {}),
     ...(String(a.mapName || '').trim() ? { mapName: shortText(String(a.mapName).replace(/\s+/g, ' '), 120) } : {}), ...(String(a.mapId || '').trim() ? { mapId: shortText(String(a.mapId).replace(/\s+/g, ' '), 40) } : {}),
@@ -14959,9 +15237,16 @@ async function handleApi(req, res, url) {
     }
     return out.slice(-8).reverse();
   }
+  /** 🔁 v3.125.1087 — material / device in the form that these agents were given or asked for before, at any time. */
+  function tagItemRepeats(body) {
+    const b = normalizeItemUnits({ itemName: body.itemName, bioUnits: body.bioUnits, matUnits: body.matUnits }), itemName = normItemName(b.itemName);
+    if (itemName === 'FASTag') return [];
+    const find = itemHistoryFind();
+    return (Array.isArray(body.agents) ? body.agents : []).slice(0, 40).map((a) => { const agent = tagRequestAgent(a || {}), rep = repeatOf({ ...b, itemName, agent }, find); return rep ? { agentName: agent.name || agent.agentId, agentId: agent.agentId || '', ...rep } : null; }).filter(Boolean);
+  }
   /** Public status card — sirf zaroori fields (address / IP kabhi nahi). */
-  const tagStatusView = (r) => {
-    const rows = r.rows || [];
+  const tagStatusView = (r, find) => {
+    const rows = r.rows || [], itemRepeat = repeatOf(r, typeof find === 'function' ? find : itemHistoryFind());
     const names = [...new Set(rows.map((x) => x.agentName).filter(Boolean))];
     return {
       id: r.id, no: r.no || null, at: r.at, status: r.status || 'pending', total: Number(r.total) || 0, byName: r.byName || '', batch: r.batch || '', courier: r.courier || '', itemName: normItemName(r.itemName), serialNumber: r.serialNumber || '', deviceName: r.deviceName || '', materialDescription: r.materialDescription || '',
@@ -14969,7 +15254,7 @@ async function handleApi(req, res, url) {
       rows: rows.length, agents: Math.max(1, names.length),
       classes: rows.map((x) => ({ cls: x.cls, requested: x.requested === undefined ? Number(x.approved) || 0 : Number(x.requested) || 0, approved: Number(x.approved) || 0, ...(names.length > 1 ? { agent: x.agentName || '' } : {}) })),
       adminNote: r.adminNote || '', note: r.note || '', updatedAt: r.updatedAt || r.at,
-      sheetSynced: !!r.sheetSync && !r.sheetSync.error
+      sheetSynced: !!r.sheetSync && !r.sheetSync.error, ...(itemRepeat ? { itemRepeat } : {})
     };
   };
   /** Submit response me har agent ki chhoti summary (done screen par Request ID list). */
@@ -15192,6 +15477,7 @@ async function handleApi(req, res, url) {
   /** Kis channel ki request/row kis config se jayegi. */
   const tagSheetCfgFor = (ch) => { if (ch === 'bio' || ch === 'mat') return tagItemCfg(ch); if (ch === 'gv') { const g = tagSheetConfigGv(); if (g.separate) return g; } return tagSheetConfig(); };
   const tagRowChannel = (x, req) => {
+    if (tagGvId(x && x.agentId) || tagGvId(req && req.agent && req.agent.agentId)) return 'gv';
     const c = String((x && x.channel) || (req && req.agent && req.agent.channel) || '').toLowerCase();
     return c === 'gv' ? 'gv' : 'ff';
   };
@@ -15497,7 +15783,7 @@ async function handleApi(req, res, url) {
   globalThis.__ffPayoutGet = payoutSnapGet;
   if (!globalThis.__ffPayoutBoot) { globalThis.__ffPayoutBoot = 1; setTimeout(() => { payoutSnapGet().catch(() => {}); }, 8e3); }   // v3.125.908 — 45 s → 8 s: after a restart the copy is ready before people search   // boot ke baad snapshot pehle se taiyar (search par wait na ho)
   async function payoutSnapSaveSheet(snap) {
-    const store = sheetSyncStore(); if (!store) return false;
+    const store = sheetSyncStore(); if (!store) return false; if (!snapSheetOk('payout')) return true;
     try {
       const body = snap.buf.toString('base64'), parts = [];
       for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
@@ -16112,7 +16398,9 @@ async function handleApi(req, res, url) {
     if (tagSheetStore) return tagSheetStore;
     const url = (process.env.APPS_SCRIPT_URL || '').trim(), secret = (process.env.APPS_SCRIPT_SECRET || '').trim();
     if (!url || !secret) return null;
-    try { tagSheetStore = new AppsScriptStore({ url, secret }); tagSheetStore.timeoutMs = Math.max(tagSheetStore.timeoutMs || 0, Number(process.env.TAG_SHEET_TIMEOUT_MS) || 60000); } catch { tagSheetStore = null; }   // v3.125.61 — sheet append slow ho sakta hai (bada doc)
+    try { tagSheetStore = new AppsScriptStore({ url, secret }); tagSheetStore.timeoutMs = Math.max(tagSheetStore.timeoutMs || 0, Number(process.env.TAG_SHEET_TIMEOUT_MS) || 60000); } catch { tagSheetStore = null; }
+    // 🌙 v3.125.1095 — the Mac leaves Render asleep at night: what goes to / comes from the live site waits till 6 AM (the callers try again later)
+    if (tagSheetStore && SITE_COPY && process.env.RENDER_SLEEP !== '0') { const call0 = tagSheetStore.call.bind(tagSheetStore); tagSheetStore.call = (action, ...a) => (/^(pullfromlive|sendtolive)$/.test(String(action)) && renderNight() ? Promise.reject(new Error('the live site sleeps until 6 AM')) : call0(action, ...a)); }   // v3.125.61 — sheet append slow ho sakta hai (bada doc)
     return tagSheetStore;
   }
   // 🧭 v3.125.370 — row banate waqt cfg (date format) + Address book (agent mobile fallback) yahan rehte hain (sync build).
@@ -16768,6 +17056,20 @@ async function handleApi(req, res, url) {
   // retries khatam) — har 5 min (boot ke 60 s baad pehli baar) dobara bhejo. Pichhle 3 din ki approvals hi.
   if (!globalThis.__tagSheetSweepOn) {
     globalThis.__tagSheetSweepOn = true;
+    {   // 🔁 v3.125.1087 — material / device requests from before the history was kept: read once a day from their own sheet tabs (read-only)
+      const seedItems = async () => {
+        const store = sheetSyncStore(); if (!store) return;
+        const got = [], main = tagSheetConfig();
+        for (const kind of ['mat', 'bio']) {
+          const cfg = tagItemCfg(kind); if (!cfg.enabled) continue;
+          const id = cfg.spreadsheetId || sheetIdFromLink(main.sheetLink) || String(main.spreadsheetId || '').trim() || TAG_SHEET_FALLBACK_ID;
+          try { const t = await store.call('readtab', { spreadsheetId: id, tab: cfg.tab, maxRows: 6000, maxCols: 30 }, { timeoutMs: 60e3, attempts: 2 }); got.push(...linesFromSheet((t && t.values) || [], kind)); } catch { /* next round */ }
+        }
+        if (got.length) { itemHist.sheet = got; tagBackupSchedule(5e3); }
+      };
+      setTimeout(() => { seedItems().catch(() => {}); }, 4 * 60e3).unref?.();
+      setInterval(() => { seedItems().catch(() => {}); }, 24 * 3600e3).unref?.();
+    }
     const sweep = () => {
       try {
         if (!tagSheetAnyEnabled()) return;
@@ -16823,6 +17125,7 @@ async function handleApi(req, res, url) {
     for (;;) {
       try {
         const store = sheetSyncStore(); if (!store) { await nap(15e3); continue; }
+        if (process.env.RENDER_SLEEP !== '0' && renderNight()) { await nap(5 * 60e3); continue; }   // 🌙 Render sleeps 10 PM – 6 AM
         const w0 = workspaceStore(), since = String(w0.liveCursor || ''), edge = new Date((Date.parse(since) || 0) - 180e3).toISOString();
         const seen = since ? (w0.tagRequests || []).filter((r) => r && r.liveRev && r.liveRev >= edge).map((r) => `${r.id}@${r.liveRev}`).slice(-400) : [];
         if (liveSync.remote) seen.push(`sync@${liveSync.remote}`);
@@ -16989,7 +17292,7 @@ async function handleApi(req, res, url) {
   }
   /** 🕒 v3.125.1020 — visits of both sites, exchanged every two minutes (the same signed way as the rest). */
   async function visitsWithLive() {
-    const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready) return; g.busy = true;
+    const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready || (process.env.RENDER_SLEEP !== '0' && renderNight())) return; g.busy = true;
     try {
       const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests), ...(robotVoice && macLink.url ? { voice: { link: macLink.url, state: robotVoice.status().state } } : {}) }] }, { attempts: 1, timeoutMs: 45e3 });
       const r = out && out.sync; if (r && Array.isArray(r.visits)) { g.sent = at; if (visitLog().merge(r.visits)) visitSave(); }
@@ -17000,6 +17303,7 @@ async function handleApi(req, res, url) {
   async function syncWithLive() {
     const S = liveSync, store = sheetSyncStore();
     if (!SITE_COPY || S.busy || !store || Date.now() < S.next || !db.users.length) return;
+    if (process.env.RENDER_SLEEP !== '0' && renderNight()) return;   // 🌙 Render sleeps 10 PM – 6 AM: the exchange waits, no error shown
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     const now0 = syncItems();
     if (S.base && S.local === now0.digest && (!S.seen || S.seen === S.remote)) return;
@@ -17236,6 +17540,48 @@ async function handleApi(req, res, url) {
     const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
     return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
   }
+  // 📰 v3.125.1099 — What's new: the release notes (WHATS-NEW-v*.md) since a version, newest first, at most 6 releases
+  if (p === '/api/whats-new' && method === 'GET') {
+    const vnum = (v) => String(v || '').split('.').map((x) => Number(x) || 0).reduce((a, x) => a * 100000 + x, 0);
+    if (!whatsNewList.files) { try { whatsNewList.files = (await fs.readdir(__dirname)).map((f) => /^WHATS-NEW-v(\d+\.\d+\.\d+)\.md$/.exec(f)).filter(Boolean).map((m) => ({ v: m[1], f: m[0], n: vnum(m[1]) })).sort((a, b) => b.n - a.n); } catch { whatsNewList.files = []; } }
+    const since = vnum(url.searchParams.get('since')), many = Math.min(12, Number(url.searchParams.get('n')) || 6);
+    const pick = whatsNewList.files.filter((x) => !since || x.n > since).slice(0, many), out = [];
+    for (const x of pick) { let md = whatsNewList.text.get(x.f); if (md == null) { try { md = (await fs.readFile(path.join(__dirname, x.f), 'utf8')).slice(0, 12000); } catch { md = ''; } whatsNewList.text.set(x.f, md); } if (md.trim()) out.push({ v: x.v, md }); }
+    return sendJson(res, 200, { ok: true, latest: whatsNewList.files[0] ? whatsNewList.files[0].v : '', notes: out }, { 'Cache-Control': 'private, max-age=600' });
+  }
+  // 📉 v3.125.1097 — Render free limits page (admin, both sites: the Mac shows Render's numbers from the shared settings)
+  if (p === '/api/bw-meter' && method === 'GET') {
+    requireAdmin(user);
+    const m = db.settings.bwMeter || null, now = Date.now(), ym = dateKeyNow().slice(0, 7);
+    const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(), start = Date.parse(`${ym}-01T00:00:00+05:30`), elapsed = Math.max(0.25, (now - start) / 864e5);
+    const same = m && m.ym === ym, mb = (b) => Math.round((Number(b) || 0) / 1048576 * 1000) / 1000, used = same ? m.answers + m.sheet : 0, hours = same ? m.awakeMin / 60 : 0;
+    const top = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => ({ name: k, mb: mb(v) }));
+    return sendJson(res, 200, { ok: true, site: SITE_COPY ? 'mac' : 'render', ym, at: same ? m.at : '', limitMb: 5 * 1024, limitHours: 750,
+      usedMb: mb(used), answersMb: mb(same ? m.answers : 0), sheetMb: mb(same ? m.sheet : 0), projMb: mb(used / elapsed * dim),
+      hours: Math.round(hours * 10) / 10, projHours: Math.round(hours / elapsed * dim), night: renderNight(), sleep: `${RENDER_NIGHT_FROM}:00–${RENDER_NIGHT_TO}:00`,
+      days: same ? Object.entries(m.days).sort().map(([d, b]) => ({ d, mb: mb(b) })) : [], paths: same ? top(m.paths) : [], calls: same ? top(m.calls) : [] }, { 'Cache-Control': 'no-store' });
+  }
+  // 📉 v3.125.1095 — bandwidth meter (admin)
+  if (p === '/api/egress' && method === 'GET') {
+    requireAdmin(user);
+    return sendJson(res, 200, { ok: true, since: new Date(EGRESS.since).toISOString(), answersMb: Math.round(EGRESS.total / 1048576 * 100) / 100, storageMb: Math.round(storeBytes.out / 1048576 * 100) / 100, storageWrites: storeBytes.writes, sheetCallsMb: Math.round(storeBytes.all / 1048576 * 100) / 100, sheetCalls: Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([k, v]) => ({ action: k, mb: Math.round(v / 1048576 * 100) / 100 })), night: renderNight(), top: egressTop(40) }, { 'Cache-Control': 'no-store' });
+  }
+  // 🚚 v3.125.1092 — which courier works best, overall and by area (admin)
+  if (p === '/api/courier-compare' && method === 'GET') {
+    requireAdmin(user);
+    const rows = Object.values(guardParcels).flatMap((x) => x.rows || []);
+    return sendJson(res, 200, { ok: true, at: Math.max(0, ...Object.values(guardParcels).map((x) => x.at || 0)), ...courierCompare(rows, (db.notify.watch || {}).awbSeen || {}, guardDay(Date.now())) }, { 'Cache-Control': 'no-store' });
+  }
+  // 🆕 v3.125.1092 — new agents: request → dispatched → delivered → first tag (AI Business Analyst, admin)
+  if (p === '/api/new-agent-journey' && method === 'GET') {
+    requireAdmin(user);
+    const force = url.searchParams.get('fresh') === '1';
+    if (force || !journeyMemo.data || Date.now() - journeyMemo.at > 20 * 60e3) {
+      journeyMemo.p ||= (async () => { const rows = await robotEirRows(); const reqs = guardRequests(), got = requestParcels(reqs); journeyMemo.data = newAgentJourney(rows, reqs, got.map, (db.notify.watch || {}).awbSeen || {}, dateKeyNow()); journeyMemo.at = Date.now(); })().finally(() => { journeyMemo.p = null; });
+      try { await journeyMemo.p; } catch (e) { if (!journeyMemo.data) throw new HttpError(503, 'The issuance sheet could not be read just now. Try again in a minute.'); }
+    }
+    return sendJson(res, 200, { ok: true, at: journeyMemo.at, ...journeyMemo.data }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/tag-requests' && method === 'GET') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
     // ⏪ v3.50 — boot scan me older save ke missing requests mile the? UI banner ko batao.
@@ -17244,7 +17590,7 @@ async function handleApi(req, res, url) {
       ? { missing: tagReqRecoveryInfo.missing, found: tagReqRecoveryInfo.found, at: tagReqRecoveryInfo.at, checkedAt: tagReqRecoveryInfo.checkedAt }
       : null;
     const list = visibleTagRequests(user), got = requestParcels(list);
-    return sendJson(res, 200, { ok: true, requests: list, admin: user.role === 'admin', total: all.length, recovery, parcels: Object.fromEntries(got.map), parcelsAt: got.at });
+    return sendJson(res, 200, { ok: true, requests: list, admin: user.role === 'admin', total: all.length, recovery, parcels: Object.fromEntries(got.map), parcelsAt: got.at, ...(user.role === 'admin' ? { idle: ((db.notify.watch || {}).idleIds) || [] } : {}) });
   }
   if (p === '/api/tag-request/sync' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);
@@ -17301,9 +17647,10 @@ async function handleApi(req, res, url) {
       const out = await createTagBatch(drafts, { by: user.username, byName: user.name || user.username, employee, note: shortText(body.note, 300), courier: shortText(body.courier, 40), itemName: normItemName(body.itemName), bioQty: tagItemQty(body.bioQty), matQty: tagItemQty(body.matQty), bioUnits: body.bioUnits, matUnits: body.matUnits, serialNumber: shortText(body.serialNumber, 900), deviceName: shortText(body.deviceName, 400), materialDescription: shortText(body.materialDescription, 400), updatedBy: user.username, submissionId: body.submissionId });
       const n = out.created.length;
       if (!out.idempotentReplay) try {
+        const again = itemRepeatNote(out.created);
         notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
-          type: 'request', title: `🏷️ Tag request${out.dupCount ? ' 🔁 duplicate' : ''} · ${employee.name}`,
-          body: `${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${body.note ? ` · ${shortText(body.note, 80)}` : ''}`,
+          type: 'request', title: `🏷️ Tag request${again ? ' · Repeat item' : ''}${out.dupCount ? ' 🔁 duplicate' : ''} · ${employee.name}`,
+          body: `${again ? `Asked before — ${again} · ` : ''}${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${body.note ? ` · ${shortText(body.note, 80)}` : ''}`,
           target: 'admin', routeKey: 'tagRequest',
           meta: { requestId: out.created[0].id, requestIds: out.created.map((r) => r.id), batch: out.batch, rows: out.rows, agents: n, total: out.total, duplicates: out.dupCount, username: user.username, link: '#/tagRequest?view=requests' }
         });
@@ -17314,7 +17661,7 @@ async function handleApi(req, res, url) {
         });
       } catch { /* notification optional */ }
       if (!out.idempotentReplay) logAudit(user, 'tag_request_created', { target: out.batch, note: `${n} agents · ${out.total} tags · ${out.created.map((r) => r.id).join(',')}`.slice(0, 300), ip: clientIp(req) });
-      return sendJson(res, 201, { ok: true, request: tagRequestClientView(out.created[0]), requests: out.created.map(tagRequestClientView), batch: { id: out.batch, total: out.total, agents: n, rows: out.rows } });
+      return sendJson(res, 201, { ok: true, request: tagRequestClientView(out.created[0]), requests: out.created.map((r) => tagRequestClientView(r)), batch: { id: out.batch, total: out.total, agents: n, rows: out.rows } });
     }
     const rows = tagRequestRows(body.rows);
     if (!rows.length) throw new HttpError(400, 'At least one row is required (agent + tag class).');
@@ -17412,7 +17759,8 @@ async function handleApi(req, res, url) {
       }
     } catch { /* optional */ }
     logAudit(user, 'tag_request_bulk_status', { target: status, note: `${updated.length} requests → ${status}${missing.length ? ` · ${missing.length} not found` : ''}`.slice(0, 300), data: tagDidData(updated, status), ip: clientIp(req) });
-    return sendJson(res, 200, { ok: true, status, requests: updated, missing, durable });
+    const seen = itemHistoryFind();
+    return sendJson(res, 200, { ok: true, status, requests: updated.map((r) => tagRequestClientView(r, seen)), missing, durable });
   }
   const tagReqPath = p.match(/^\/api\/tag-requests\/([^/]+)$/);
   if (tagReqPath && method === 'PUT') {
@@ -17534,7 +17882,7 @@ async function handleApi(req, res, url) {
     }
     if (body.status !== undefined && row.status !== prevStatus) notifyEmployeeTagPush(row);
     logAudit(user, 'tag_request_updated', { target: row.id, note: `${row.status} · ${row.total} tags`, data: tagDidData([row], body.status !== undefined && body.status !== prevStatus ? row.status : ''), ip: clientIp(req) });
-    return sendJson(res, 200, { ok: true, request: row, durable });
+    return sendJson(res, 200, { ok: true, request: tagRequestClientView(row), durable });
   }
   if (tagReqPath && method === 'DELETE') {
     if (user.role !== 'admin' && !(user.permissions || []).includes('tagRequest')) throw new HttpError(403, 'Tag Request access disabled.');
@@ -17780,6 +18128,38 @@ async function handleApi(req, res, url) {
     if (String(req.headers['if-none-match'] || '') === hit.etag) { res.writeHead(304, { ETag: hit.etag, 'Cache-Control': 'private, no-cache' }); return res.end(); }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', ETag: hit.etag, 'Cache-Control': 'private, no-cache', 'Content-Length': hit.buf.length });
     return res.end(hit.buf);
+  }
+  // 🔎 v3.125.1094 — Agent Finder: agents by PIN, area, city/district, state, TL, name, mobile or ID (from Agents Address + PIN map),
+  // nearest first when a PIN is given, with the last 30 days' sales and the last sale day from the issuance rows.
+  if (p === '/api/agent-finder' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required.');
+    const chans = addrChannels(user);
+    if (!chans.length) throw new HttpError(403, 'Agents Address access is needed for Agent Finder.');
+    const want = String(url.searchParams.get('ch') || 'all').toLowerCase(), allowed = want === 'ff' || want === 'gv' ? chans.filter((c) => c === want) : chans;
+    const raw = String(url.searchParams.get('q') || '').slice(0, 300), radius = Math.min(200, Math.max(0, Number(url.searchParams.get('km')) || 0));
+    const view = (await addressBookView()).filter((x) => allowed.includes(x.channel));
+    // this month's sales + last sale per agent (issuance rows, 20 min memo; never waits more than 6 s)
+    if (!finderSales.p && Date.now() - finderSales.at > 20 * 60e3) finderSales.p = robotEirRows().then((rows) => { const m = new Map(), from = isoAdd(dateKeyNow(), -30); for (const r of rows || []) { if (!r || r.pseudo || !r.name || !r.date) continue; const k = `${r.ch}|${String(r.name).toUpperCase().replace(/[^A-Z0-9]/g, '')}`; const x = m.get(k) || { mtd: 0, last: '' }; if (r.date > from) x.mtd += Number(r.n) || 0; if (r.date > x.last) x.last = r.date; m.set(k, x); } finderSales.m = m; finderSales.at = Date.now(); }).catch(() => {}).finally(() => { finderSales.p = null; });
+    if (finderSales.p && !finderSales.m) await Promise.race([finderSales.p, new Promise((r) => setTimeout(r, 6000))]);
+    const enrich = (x) => { const g = /^\d{6}$/.test(String(x.pincode || '').trim()) ? pinGeoOf(String(x.pincode).trim()) : null; const sk = `${x.channel}|${String(x.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`, sl = finderSales.m && finderSales.m.get(sk); return { name: x.name || '', id: x.id || '', channel: x.channel, tl: x.tl || '', mobile: x.mobile || '', pincode: String(x.pincode || '').trim(), address: x.address || '', district: g ? g[2] : '', state: g ? g[3] : '', lat: g ? g[0] : null, lng: g ? g[1] : null, mtd: sl ? sl.mtd : null, lastSale: sl ? sl.last : '' }; };
+    // one person can have several saved addresses: keep one row per channel + name/ID (the newest first in the view)
+    const seen = new Set(), all = [];
+    for (const x of view) { const k = `${x.channel}|${x.id || String(x.name || '').toLowerCase()}`; if (seen.has(k)) continue; seen.add(k); all.push(enrich(x)); }
+    const terms = raw.split(/[,;\n]+/).map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 30);
+    const text = (r) => `${r.name} ${r.id} ${r.tl} ${r.address} ${r.district} ${r.state} ${r.pincode} ${String(r.mobile).replace(/\D/g, '')}`.toLowerCase();
+    const km = (a, b) => { const R = 6371, d1 = (b.lat - a.lat) * Math.PI / 180, d2 = (b.lng - a.lng) * Math.PI / 180, q = Math.sin(d1 / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(d2 / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(q)); };
+    let centre = null, hit;
+    if (!terms.length) hit = all;
+    else hit = all.filter((r) => terms.some((t) => { const pin = t.replace(/\s/g, ''); if (/^\d{3,6}$/.test(pin) && !/^\d{7,}$/.test(pin)) return r.pincode.startsWith(pin); return t.split(/\s+/).every((w) => text(r).includes(w)); }));
+    const pinT = terms.map((t) => t.replace(/\s/g, '')).find((t) => /^\d{6}$/.test(t));
+    if (pinT) { const g = pinGeoOf(pinT); if (g) { centre = { pin: pinT, lat: g[0], lng: g[1], district: g[2], state: g[3] }; const R = radius || 25; const near = all.filter((r) => r.lat != null && !hit.includes(r) && km(centre, r) <= R); hit = [...hit, ...near]; } }
+    if (centre) { hit.forEach((r) => { r.km = r.lat != null ? Math.round(km(centre, r) * 10) / 10 : null; }); hit.sort((a, b) => (a.km == null) - (b.km == null) || (a.km || 0) - (b.km || 0) || a.name.localeCompare(b.name)); }
+    else hit.sort((a, b) => (b.mtd || 0) - (a.mtd || 0) || a.name.localeCompare(b.name));
+    const facet = (k) => { const m = new Map(); hit.forEach((r) => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25); };
+    const limit = Math.min(3000, Math.max(1, Number(url.searchParams.get('limit')) || 500));
+    return sendJson(res, 200, { ok: true, total: hit.length, all: all.length, withPin: all.filter((r) => r.pincode).length, centre, radius: centre ? (radius || 25) : 0, salesAt: finderSales.at || 0,
+      states: facet('state'), districts: facet('district'), tls: facet('tl'), ff: hit.filter((r) => r.channel === 'ff').length, gv: hit.filter((r) => r.channel === 'gv').length,
+      rows: hit.slice(0, limit).map(({ lat, lng, ...r }) => r) }, { 'Cache-Control': 'private, no-store' });
   }
   // 📍 Agents Address (v3.125.312) — search / preview / commit / sync. Channel-wise access admin deta hai (addressFF / addressGV), upload: admin ya addressUpload.
   if (p.startsWith('/api/address-book')) {
@@ -18593,7 +18973,8 @@ async function handleApi(req, res, url) {
       rememberAddressBook(fresh.map(addressEntryFromRequest).filter(Boolean));   // the copy has already written the address sheet
       try {
         const nameOf = (r) => (r.agent && (r.agent.name || r.agent.agentId)) || (r.rows[0] && r.rows[0].agentName) || '', total = fresh.reduce((n, r) => n + r.total, 0);
-        notifyTagReq(fresh.map(nameOf), { type: 'request', title: `🏷️ Tag request · ${fresh[0].byName || 'employee'}`, body: `${fresh.length} agent${fresh.length > 1 ? 's' : ''} · ${total} tags — ${fresh.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`,
+        const again = itemRepeatNote(fresh);
+        notifyTagReq(fresh.map(nameOf), { type: 'request', title: `🏷️ Tag request${again ? ' · Repeat item' : ''} · ${fresh[0].byName || 'employee'}`, body: `${again ? `Asked before — ${again} · ` : ''}${fresh.length} agent${fresh.length > 1 ? 's' : ''} · ${total} tags — ${fresh.slice(0, 4).map((r) => `${nameOf(r)} ${r.total}`).join(', ')}`,
           target: 'admin', routeKey: 'tagRequest', meta: { requestId: fresh[0].id, requestIds: fresh.map((r) => r.id), agents: fresh.length, total, publicLink: true, link: '#/tagRequest?view=requests' } });
       } catch { /* notification optional */ }
       logAudit(null, 'tag_request_from_copy', { actor: 'site-copy', target: fresh.map((r) => r.id).join(',').slice(0, 120), note: `${fresh.length} request(s)` });
@@ -18601,41 +18982,6 @@ async function handleApi(req, res, url) {
     if (moved.length) logAudit(null, 'tag_request_state_from_copy', { actor: 'site-copy', target: `${moved.length} request(s)`, note: moved.join(', ').slice(0, 300) });
     if (saved.length || moved.length) await persist('notify');   // answered only when it is stored; otherwise the copy sends again
     return sendJson(res, 200, { ok: true, saved, skipped, states });
-  }
-  // 💬 v3.125.1081 — WhatsApp Web reader (Chrome extension). Key from Tag Request → WhatsApp reader. Read-only: nothing is sent to WhatsApp.
-  if (p === '/api/wa-inbox/key' && (method === 'GET' || method === 'POST')) {
-    if (!user) throw new HttpError(401, 'Login required'); requireAdmin(user);
-    const w = waCfg(); if (!w.key || method === 'POST') { w.key = crypto.randomBytes(18).toString('base64url'); await persist('settings'); }
-    return sendJson(res, 200, { ok: true, key: w.key, count: (w.log || []).length, last: (w.log || []).slice(-20).reverse() }, { 'Cache-Control': 'no-store' });
-  }
-  if (p === '/api/wa-inbox' && method === 'POST') {
-    const w = waCfg(), key = String(req.headers['x-wa-key'] || '').trim();
-    if (!w.key || !key || key.length !== w.key.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(w.key))) throw new HttpError(401, 'The WhatsApp reader key is not right. Copy it again from Tag Request → WhatsApp reader.');
-    const body = await readBody(req), list = (Array.isArray(body && body.messages) ? body.messages : []).slice(0, 50);
-    const made = [], unclear = [];
-    for (const m0 of list) {
-      const text = String((m0 && m0.text) || '').slice(0, 1500).trim(), chat = shortText(m0 && m0.chat, 80), sender = shortText(m0 && m0.sender, 80) || chat;
-      if (!text) continue;
-      const h = crypto.createHash('sha1').update(`${chat}|${sender.toLowerCase()}|${text.replace(/\s+/g, ' ').toLowerCase()}|${String((m0 && m0.at) || '').slice(0, 10)}`).digest('hex').slice(0, 16);   // same ask, same day: once (a scan re-reads what the live reader saw)
-      if (w.seen.includes(h)) continue; w.seen.push(h); if (w.seen.length > 4000) w.seen = w.seen.slice(-3000);
-      const parsed = waParse(text);
-      const entry = { at: new Date().toISOString(), chat, sender, text: text.slice(0, 300), h };
-      if (!parsed.rows.length) continue;   // not a tag ask (plain chat): not kept
-      const agent = await waAgentOf(parsed);
-      if (!(agent.name || agent.agentId)) { entry.state = 'unclear'; entry.why = 'No agent name, ID or mobile in the message'; w.log.push(entry); unclear.push(entry); continue; }
-      try {
-        const drafts = tagAgentDrafts([{ name: agent.name || agent.agentId, agentId: agent.agentId, mobile: agent.mobile, address: agent.address, pincode: agent.pincode, channel: agent.channel, rows: parsed.rows }], { askMobile: false, askAddress: false, itemName: 'FASTag' });
-        if (!drafts.length) throw new Error('No class quantity');
-        drafts.forEach((d) => { d.dupes = tagAgentDupes([{ ...d.agent, rows: d.rows }]); });
-        const out = await createTagBatch(drafts, { by: 'whatsapp', byName: sender, employee: { name: sender, office: chat !== sender ? chat : '' }, itemName: 'FASTag', source: 'whatsapp', note: `WhatsApp: ${text.slice(0, 280)}`, updatedBy: 'whatsapp', submissionId: `wa_${h}_${'x'.repeat(4)}` });
-        const r = out.created[0]; entry.state = 'request'; entry.requestId = r.id; entry.no = r.no || null; entry.agent = agent.name || agent.agentId; entry.total = out.total; w.log.push(entry); made.push(entry);
-        try { notifyTagReq([agent.name || agent.agentId], { type: 'request', title: `💬 WhatsApp tag request · ${sender}`, body: `${agent.name || agent.agentId}${agent.agentId && agent.name ? ` (${agent.agentId})` : ''} · ${parsed.rows.map((x) => `${x.cls} ${x.approved}`).join(', ')} · from ${chat}`, target: 'admin', routeKey: 'tagRequest', meta: { requestId: r.id, requestIds: [r.id], agents: 1, total: out.total, whatsapp: true, link: '#/tagRequest?view=requests' } }); } catch { /* notification optional */ }
-      } catch (err) { entry.state = 'unclear'; entry.why = String((err && err.message) || err).slice(0, 140); w.log.push(entry); unclear.push(entry); }
-    }
-    if (w.log.length > 300) w.log = w.log.slice(-200);
-    w.lastAt = new Date().toISOString();
-    await persist('settings'); if (made.length) await persist('notify');
-    return sendJson(res, 200, { ok: true, requests: made.length, unclear: unclear.length, made: made.map((x) => ({ no: x.no, agent: x.agent, total: x.total })) });
   }
   if (p === '/api/public/tag-request' && method === 'POST') {
     const cfg = publicTagFormConfig();
@@ -18694,9 +19040,10 @@ async function handleApi(req, res, url) {
       const n = out.created.length;
       const dupIds = [...new Set(out.created.flatMap((r) => r.dupOf || []))];
       try {
+        const again = out.idempotentReplay ? '' : itemRepeatNote(out.created);
         if (!out.idempotentReplay) notifyTagReq(out.created.map((r) => r.agent.name || r.agent.agentId), {
-          type: 'request', title: `🏷️ Tag request (employee link)${out.dupCount ? ' 🔁 duplicate' : ''} · ${employeeName}`,
-          body: `${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${office ? ` · ${office}` : ''}${note ? ` · ${note.slice(0, 80)}` : ''}${out.dupCount ? ` · 🔁 ${out.dupCount} the agent request is already active (${dupIds.slice(0, 3).join(', ')})` : ''}`,
+          type: 'request', title: `🏷️ Tag request (employee link)${again ? ' · Repeat item' : ''}${out.dupCount ? ' 🔁 duplicate' : ''} · ${employeeName}`,
+          body: `${again ? `Asked before — ${again} · ` : ''}${n} agent${n > 1 ? 's' : ''} · ${out.total} tags — ${tagBatchLine(out.created)}${office ? ` · ${office}` : ''}${note ? ` · ${note.slice(0, 80)}` : ''}${out.dupCount ? ` · 🔁 ${out.dupCount} the agent request is already active (${dupIds.slice(0, 3).join(', ')})` : ''}`,
           target: 'admin', routeKey: 'tagRequest',
           meta: { requestId: out.created[0].id, requestIds: out.created.map((r) => r.id), batch: out.batch, rows: out.rows, agents: n, total: out.total, publicLink: true, note, duplicates: out.dupCount, dupOf: dupIds, ...(linkedLiveSession ? { publicSessionId: linkedLiveSession.sessionId } : {}), link: '#/tagRequest?view=requests' }
         });
@@ -18789,7 +19136,7 @@ async function handleApi(req, res, url) {
     if (Array.isArray(body.agents) && body.agents.length) {
       const ip = clientIp(req);
       if (!publicRateOk(`tagcheck:${ip}`, 90, 10 * 60e3)) throw new HttpError(429, 'Too many checks — try again in a while.');
-      return sendJson(res, 200, { ok: true, mode: 'agent', name: employeeName, checked: Math.min(40, body.agents.length), duplicates: tagAgentDupes(body.agents) });
+      return sendJson(res, 200, { ok: true, mode: 'agent', name: employeeName, checked: Math.min(40, body.agents.length), duplicates: tagAgentDupes(body.agents), itemRepeats: tagItemRepeats(body) });
     }
     if (employeeName.length < 2) throw new HttpError(400, 'Enter a name (at least 2 characters) — then we will check the earlier request.');
     const ip = clientIp(req);
@@ -18810,7 +19157,7 @@ async function handleApi(req, res, url) {
     return (workspaceStore().tagRequests || []).filter((r) => r && r.source === 'public-link');
   }
   function employeeStatusSummary(token) {
-    const rows = employeeStatusByToken(token), got = requestParcels(rows), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
+    const rows = employeeStatusByToken(token), got = requestParcels(rows), find = itemHistoryFind(), counts = { all: rows.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     let requestedTags = 0, approvedTags = 0;
     rows.forEach((r) => {
       const st = String(r.status || 'pending').toLowerCase();
@@ -18827,8 +19174,9 @@ async function handleApi(req, res, url) {
       parcelsAt: got.at,
       requests: rows.slice(-TAG_REQUEST_CAP).reverse().map((r) => {
         const classes = Array.isArray(r.rows) ? r.rows : [];
-        const first = classes[0] || {};
+        const first = classes[0] || {}, itemRepeat = repeatOf(r, find);
         return {
+          ...(itemRepeat ? { itemRepeat } : {}), itemName: normItemName(r.itemName), materialDescription: r.materialDescription || '', deviceName: r.deviceName || '',
           id: r.id, no: r.no || null, at: r.at, status: r.status || 'pending', total: Number(r.total) || 0,
           employeeName: (r.employee && r.employee.name) || r.byName || '',
           rows: classes.length,
@@ -18941,8 +19289,8 @@ async function handleApi(req, res, url) {
         const am = tagDigits(r.agent && r.agent.mobile).slice(-10);
         if (am) return am === last10;
         return r.source === 'public-link' && tagDigits(r.employee && r.employee.mobile).slice(-10) === last10; // purani (v3.27) requests
-      }).slice(-25).reverse(), got = requestParcels(list);
-      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r), mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got) })), parcelsAt: got.at });
+      }).slice(-25).reverse(), got = requestParcels(list), find = itemHistoryFind();
+      return sendJson(res, 200, { ok: true, mobile: `••••••${last10.slice(-4)}`, count: list.length, requests: list.map((r) => ({ ...tagStatusView(r, find), mobile: String((r.agent && r.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(r, got) })), parcelsAt: got.at });
     }
     const id = shortText(url.searchParams.get('id'), 60);
     if (!id) throw new HttpError(400, 'Enter the agent mobile number or the Request ID.');
@@ -18956,7 +19304,7 @@ async function handleApi(req, res, url) {
         rows: (row.rows || []).length, agents: new Set((row.rows || []).map((x) => x.agentName)).size,
         adminNote: row.adminNote || '', note: row.note || '',
         employee: row.employee ? { name: row.employee.name || '', mobile: row.employee.mobile || '', address: row.employee.address || '', pincode: row.employee.pincode || '' } : null,
-        agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch,
+        agentName: view.agentName, agentId: view.agentId, classes: view.classes, batch: view.batch, itemName: view.itemName, materialDescription: view.materialDescription, deviceName: view.deviceName, ...(view.itemRepeat ? { itemRepeat: view.itemRepeat } : {}),
         sheetSynced: !!row.sheetSync && !row.sheetSync.error, courier: row.courier || '', mobile: String((row.agent && row.agent.mobile) || '').replace(/\D/g, '').slice(-10), ...parcelOut(row, requestParcels([row])),
         updatedAt: row.updatedAt || row.at
       }
@@ -24041,9 +24389,70 @@ function bootResponse(res, status = 503) {
   }));
 }
 
+/** 📉 v3.125.1095 — bandwidth meter: bytes each kind of answer sent, and what the storage writes sent (admin: /api/egress) */
+const EGRESS = (globalThis.__ffEgress ||= { since: Date.now(), by: new Map(), total: 0 });
+const egressKey = (p) => { if (p.startsWith('/api/')) return p.split('/').slice(0, 4).join('/').replace(/\/\d[\w-]*$/, '/:id'); const m = /\.(\w+)$/.exec(p); return m ? `static .${m[1]}` : 'page'; };
+const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x = EGRESS.by.get(k) || { n: 0, b: 0 }; x.n++; x.b += n; EGRESS.by.set(k, x); EGRESS.total += n; if (EGRESS.by.size > 400) { const low = [...EGRESS.by.entries()].sort((a, b) => a[1].b - b[1].b).slice(0, 100); low.forEach(([kk]) => EGRESS.by.delete(kk)); } };
+const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
+setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
+const whatsNewList = { files: null, text: new Map() };
+// 🗒️ v3.125.1100 — agent / TL notes (see /api/agent-notes)
+const AGENT_NOTE_TYPES = ['Hold', 'Increment', 'Rate change', 'Follow-up', 'Warning', 'Other'];
+const AGENT_NOTES_SHEET = (process.env.AGENT_NOTES_SHEET_ID || '1v-86y8xUr4L73Qd3FpSEljZ_fLkhu7liJIeIBljPNmE').trim(), AGENT_NOTES_TAB = (process.env.AGENT_NOTES_TAB || 'AGENT_NOTES').trim();
+const AGENT_NOTES_HEAD = ['Date time', 'By', 'FF/GV', 'Agent / TL', 'Name', 'ID', 'TL', 'Type', 'Details', 'Note', 'Stock', 'This month', 'Expected', 'Note ID'];
+const agentNoteKey = (ch, kind, id, name) => `${ch === 'gv' ? 'gv' : 'ff'}|${kind === 'tl' ? 'tl' : 'agent'}|${String(id || '').trim().toUpperCase() || String(name || '').trim().toUpperCase().replace(/\s+/g, ' ')}`;
+function agentNotesMap() { const w = workspaceStore(); if (!w.agentNotes || typeof w.agentNotes !== 'object' || Array.isArray(w.agentNotes)) w.agentNotes = {}; return w.agentNotes; }
+function agentNotesTrim(M) { const all = Object.values(M).sort((a, b) => b.at - a.at); for (const n of all.slice(3000)) delete M[n.id]; }
+const agentNoteRow = (n) => { const d = new Date(n.at + 330 * 60e3).toISOString(); return [`${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)} ${d.slice(11, 16)}`, n.by, n.ch.toUpperCase(), n.kind === 'tl' ? 'TL' : 'Agent', n.name, n.agentId, n.tl, n.type, n.details, n.note, n.stock, n.month, n.expected, n.id]; };
+const agentNoteStore = { s: null };
+const agentNoteBusy = new Map();   // note id → its running write, so one note is never sent twice at the same time
+function agentNoteToSheet(n) {
+  if (!agentNoteBusy.has(n.id)) agentNoteBusy.set(n.id, agentNoteWrite(n).finally(() => agentNoteBusy.delete(n.id)));
+  return agentNoteBusy.get(n.id);
+}
+async function agentNoteWrite(n) {
+  if (!agentNoteStore.s) { const url0 = (process.env.APPS_SCRIPT_URL || '').trim(), secret0 = (process.env.APPS_SCRIPT_SECRET || '').trim(); if (url0 && secret0) { try { agentNoteStore.s = new AppsScriptStore({ url: url0, secret: secret0 }); } catch { agentNoteStore.s = null; } } }
+  const store = agentNoteStore.s;
+  if (!store) { n.sheet = 'off'; n.sheetErr = 'The Google Sheet connection is not set up on this site.'; return n; }
+  // v3.125.1110 — "tagupsert" has its own lock in the Apps Script, so a note never stands in line behind storage saves, mails and sheet scans
+  // (appendrows did, up to minutes). The Note ID is the row's key: a second try never writes a second row.
+  for (const pause of [0, 4e3, 15e3]) {
+    if (pause) await new Promise((ok) => setTimeout(ok, pause));
+    try {
+      const out = await store.call('tagupsert', { spreadsheetId: AGENT_NOTES_SHEET, tab: AGENT_NOTES_TAB, header: AGENT_NOTES_HEAD, positions: AGENT_NOTES_HEAD.map((_, i) => i), rows: [agentNoteRow(n)], keys: [`an|${n.id}`], fp: [13, 13, 7, 4] }, { attempts: 2, timeoutMs: 45e3 });
+      if (!out || out.ok === false) throw new Error((out && out.error) || 'not saved');
+      n.sheet = 'saved'; n.sheetAt = Date.now(); delete n.sheetErr; break;
+    } catch (e) {
+      const no = /permission|access|not found|unavailable/i.test(String(e && e.message));
+      n.sheet = 'pending'; n.sheetErr = no ? 'The sheet could not be opened: give the Apps Script Google account Editor access to it.' : 'The Google Sheet did not answer; it is tried again by itself.';
+      console.warn('🗒️ agent note → sheet:', e && e.message); if (no) break;
+    }
+  }
+  globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
+  return n;
+}
+setInterval(() => { try { const M = agentNotesMap(), me = SITE_COPY ? 'mac' : 'live'; const todo = Object.values(M).filter((n) => n && n.sheet === 'pending' && n.site === me && Date.now() - n.at > 2 * 60e3).slice(0, 5); (async () => { for (const n of todo) await agentNoteToSheet(n); })().catch(() => {}); } catch { /* next round */ } }, 10 * 60e3).unref?.();
+/** 📉 v3.125.1097 — the month's meter on Render (kept in settings, so the Mac shows it too): bandwidth of answers + Sheet calls, awake minutes, by day and by kind */
+const BW_LAST = (globalThis.__ffBwLast ||= { a: 0, s: 0, by: new Map(), sb: {}, n: 0 });
+function bwTick() {
+  if ((SITE_COPY && !process.env.BW_METER_TEST) || !db.settings) return;
+  const today = dateKeyNow(), ym = today.slice(0, 7); let m = db.settings.bwMeter;
+  if (!m || m.ym !== ym) m = { ym, answers: 0, sheet: 0, awakeMin: 0, paths: {}, calls: {}, days: {} };
+  const dA = Math.max(0, EGRESS.total - BW_LAST.a), dS = Math.max(0, storeBytes.all - BW_LAST.s);
+  m.answers += dA; m.sheet += dS; m.awakeMin += 5; m.days[today] = (m.days[today] || 0) + dA + dS;
+  for (const [k, x] of EGRESS.by) { const d = x.b - (BW_LAST.by.get(k) || 0); if (d > 0) m.paths[k] = (m.paths[k] || 0) + d; }
+  for (const [k, v] of Object.entries(storeBytes.by)) { const d = v - (BW_LAST.sb[k] || 0); if (d > 0) m.calls[k] = (m.calls[k] || 0) + d; }
+  const trim = (o, n) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n)); m.paths = trim(m.paths, 30); m.calls = trim(m.calls, 20);
+  m.days = Object.fromEntries(Object.entries(m.days).filter(([d]) => d.slice(0, 7) === ym));
+  BW_LAST.a = EGRESS.total; BW_LAST.s = storeBytes.all; BW_LAST.by = new Map([...EGRESS.by].map(([k, x]) => [k, x.b])); BW_LAST.sb = { ...storeBytes.by };
+  m.at = new Date().toISOString(); db.settings.bwMeter = m;
+  if (++BW_LAST.n % 6 === 0) persist('settings').catch(() => {});   // every 30 min (the Mac gets it with the settings)
+}
+setInterval(() => { try { bwTick(); } catch { /* the meter never breaks the site */ } }, Number(process.env.BW_METER_MS) || 5 * 60e3).unref?.();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    { const sock = req.socket, s0 = (sock && sock.bytesWritten) || 0; res.once('finish', () => { try { egressNote(url.pathname, ((sock && sock.bytesWritten) || 0) - s0); } catch { /* the meter never breaks an answer */ } }); }
     if (url.pathname.startsWith('/api/')) {
       const rid = ++activeReqSeq;
       let q = ''; try { const sp = url.searchParams; q = sp.get('tq') ? `${sp.get('sheet') || sp.get('gid') || ''}:${String(sp.get('tq')).slice(0, 60)}` : ''; } catch { /* optional */ }
@@ -24477,7 +24886,7 @@ async function start() {
     // Har 10 min apne public URL par chhota ping (KEEP_AWAKE=0 se band). Free plan ke 750 ghante/mahina me ek service 24×7 aa jaati hai.
     const selfUrl = String(process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
     if (selfUrl && process.env.KEEP_AWAKE !== '0') {
-      setInterval(() => { fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();
+      setInterval(() => { if (renderNight()) return; fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();   // 🌙 not at night: Render may sleep
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     liveTabsStart();

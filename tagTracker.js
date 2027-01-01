@@ -7,8 +7,8 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   const U = FF.util, esc = U.esc, fmt = (n) => U.fmt(Number(n) || 0), MAX = 5000, PART = 250;
   const ST = { iss: ['Issued', '#15803d', '#e3f8ea', '#4ab978'], ag: ['With agent', '#1d4ed8', '#e2effe', '#5b9df5'], off: ['In the office', '#b4400c', '#fff0e0', '#f2994a'], bad: ['Needs a look', '#b91c1c', '#fde8e8', '#e5686b'], nf: ['Not found', '#475569', '#eef1f5', '#a3afc0'] };
   const TAB = { all: ['All results', '#1d4ed8', '#e2effe'], move: ['Full movement', '#0f766e', '#dff7ee'], range: ['First to last', '#b4400c', '#fff0e0'], car: ['Vehicles', '#854d0e', '#fff4cc'], np: ['NPCI status', '#155e75', '#dcf5f9'] };
-  const IC = { bank: 'M3 10 12 4l9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18', box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', truck: 'M2 6h12v10H2zM14 10h4l4 3v3h-8zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4', man: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0', tag: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01', toll: 'M4 21V7h4v14M8 9l13-4M8 13h4M2 21h20', car: 'M4 16v-4l2-6h12l2 6v4zM4 12h16M7 16v3M17 16v3M7.5 14h.01M16.5 14h.01', mail: 'M3 6h18v12H3zM3 7l9 7 9-7', move: 'M4 8h13l-3-3M20 16H7l3 3' };
-  const KIND = { stock: ['bank', '#1e3a8a', '#e0ecfe'], dispatch: ['truck', '#92400e', '#fef3d0'], agent: ['man', '#075985', '#dff3fe'], moved: ['move', '#155e75', '#dcf5f9'], issued: ['tag', '#166534', '#ddf8e6'], toll: ['toll', '#115e59', '#d5f7f1'], complaint: ['mail', '#991b1b', '#fde8e8'] };
+  const IC = { bank: 'M3 10 12 4l9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18', box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', truck: 'M2 6h12v10H2zM14 10h4l4 3v3h-8zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4', man: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0', tag: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01', toll: 'M4 21V7h4v14M8 9l13-4M8 13h4M2 21h20', car: 'M4 16v-4l2-6h12l2 6v4zM4 12h16M7 16v3M17 16v3M7.5 14h.01M16.5 14h.01', mail: 'M3 6h18v12H3zM3 7l9 7 9-7', move: 'M4 8h13l-3-3M20 16H7l3 3', note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7', check: 'M3 7l9-4 9 4v10l-9 4-9-4zM8 12l3 3 5-6' };
+  const KIND = { stock: ['bank', '#1e3a8a', '#e0ecfe'], dispatch: ['truck', '#92400e', '#fef3d0'], agent: ['man', '#075985', '#dff3fe'], moved: ['move', '#155e75', '#dcf5f9'], issued: ['tag', '#166534', '#ddf8e6'], toll: ['toll', '#115e59', '#d5f7f1'], complaint: ['mail', '#991b1b', '#fde8e8'], request: ['note', '#0f766e', '#dcf5ee'], courier: ['truck', '#b45309', '#fef3c7'], delivered: ['check', '#15803d', '#dcfce7'] };
   const svg = (n, c, z) => `<svg aria-hidden="true" width="${z || 22}" height="${z || 22}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[n]}"></path></svg>`;
   const TOOLS = [['scan', '📷', 'Scan with camera'], ['photo', '🖼️', 'Read from photos'], ['emp', '👥', 'Employee scans'], ['dup', '🔁', 'Same barcode twice'], ['audit', '🧾', 'Sold tags missing in GV']];
   const v = { root: null, text: '', first: '', last: '', view: 'all', f: 'all', who: '', find: '', rows: [], range: [], cars: new Map(), pick: '', story: null, busy: 0, done: 0, all: 0, seq: 0, limit: 100, tool: '', npci: true, toll: true, err: '', wait: '', np: null };
@@ -16,7 +16,8 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(k || '') ? new Date(`${k}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''), gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
   // ---------------------------------------------------------------- what was typed
-  const kindOf = (w) => (/^\d{12,20}$/.test(w) ? 'bar' : /^[0-9A-F]{16,24}$/.test(w) && /[A-F]/.test(w) && /\d/.test(w) ? 'tag' : /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(w) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(w) ? 'vrn' : '');
+  const chassis = (w) => /^[A-HJ-NPR-Z0-9]{11,17}$/.test(w) && /[G-Z]/.test(w) && (w.match(/\d/g) || []).length >= 4 && (w.match(/[A-Z]/g) || []).length >= 2;   // v3.125.1094 — chassis number of a chassis tag
+  const kindOf = (w) => (/^\d{12,20}$/.test(w) ? 'bar' : /^[0-9A-F]{16,24}$/.test(w) && /[A-F]/.test(w) && /\d/.test(w) ? 'tag' : /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(w) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(w) || chassis(w) ? 'vrn' : '');
   function spread(a, b) { let x = BigInt(up(a)), y = BigInt(up(b)); if (x > y) [x, y] = [y, x]; if (y - x >= BigInt(MAX)) throw new Error(`Between these two barcodes are ${(y - x + 1n).toLocaleString('en-IN')} tags. At most ${fmt(MAX)} at once.`); const L = up(a).length, out = []; for (let n = x; n <= y; n++) out.push(n.toString().padStart(L, '0')); return out; }
   /** text → { items, bar, tag, vrn, bad: [text] }. "A to B" is a range; a vehicle number may be written with spaces (RJ 14 AB 1234). */
   function read(text) {
@@ -148,14 +149,41 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   function viewMove() {
     const s = v.story; if (!v.pick) return none('Tap a number in “All results” to see its full movement.'); if (!s) return U.spinner('Putting the movement together…'); if (!s.ok) return none(esc(s.message || 'The movement could not be loaded.'));
     const E = s.events || [], rail = E.length > 12 ? [...E.slice(0, 5), ...E.slice(-7)] : E, tone = { good: 'iss', warn: 'iss', info: 'ag', none: 'nf' }[s.now && s.now.tone] || 'nf', S = ST[/office/i.test((s.now || {}).text) ? 'off' : tone], h = s.holder;
-    const short = { stock: 'Came into stock', dispatch: 'Parcel sent', agent: 'Given to the agent', moved: 'Moved', issued: 'Issued', complaint: 'Complaint' };
+    const short = { stock: 'Came into stock', dispatch: 'Parcel sent', agent: 'Given to the agent', moved: 'Moved', issued: 'Issued', complaint: 'Complaint', request: 'Asked for', courier: 'Sent by courier', delivered: 'Delivered' };
     const facts = [['Barcode', nice(s.barcode)], ['Tag ID', s.tagId], ['Class', s.cls], ['Agent and TL', h ? [h.who, h.id, h.tl ? `TL ${h.tl}` : '', h.ch].filter(Boolean).join(', ') : ''], ['Vehicle', s.vrn || 'Not issued yet'], ...(s.toll ? [['Toll', `${fmt(s.toll.txns)} trips, ₹${fmt(s.toll.amount)}`]] : []), ...(s.npciNow ? [['NPCI now', s.npciNow]] : [])].filter((x) => x[1]);
     return `<div class="tt-top"><div><h2>${esc(s.barcode ? nice(s.barcode) : s.vrn || s.tagId || v.pick)}</h2><p><span class="tt-pill" style="--c:${S[1]};--b:${S[2]}">${esc((s.now || {}).text || '')}</span></p></div><div class="tt-acts"><button type="button" class="btn small" data-tt-text>Copy as text</button>${canNpci() && (s.vrn || s.tagId) ? `<button type="button" class="btn small" data-tt-np="${esc(s.vrn || s.tagId)}">NPCI status</button>` : ''}${s.barcode ? `<button type="button" class="btn small" data-tt-near="${esc(s.barcode)}">50 tags around it</button>` : ''}</div></div>
+      ${journeyHtml(s)}
       ${rail.length ? `<ol class="tt-rail">${rail.map((e, i) => { const K = KIND[e.kind] || KIND.stock, n = rail[i + 1], g = n && e.date && n.date ? gap(e.date, n.date) : null; return `<li><div style="--c:${K[1]};--b:${K[2]}"><span>${svg(e.kind === 'toll' && /latest/i.test(e.title) ? 'car' : K[0], K[1])}</span><b>${esc(e.kind === 'toll' ? e.title : short[e.kind] || e.title)}</b><small>${esc(day(e.date) || 'Date not known')}${e.time ? ` · ${esc(U.clock12(e.time))}` : ''}</small><small>${esc((e.kind === 'toll' ? (e.detail || '').split(' · ')[0] : e.to || e.detail) || '')}</small></div><em>${n ? (g === null ? 'then' : g ? `then ${fmt(g)} day${g === 1 ? '' : 's'}` : 'same day') : e.date ? (g0(e.date) ? `${fmt(g0(e.date))} days ago` : 'today') : ''}</em></li>`; }).join('')}</ol>` : none('No dated step was found for this tag.')}
       <div class="tt-facts">${facts.map(([k, x]) => `<div><small>${k}</small><b>${esc(x)}</b></div>`).join('')}</div>
       ${(s.otherTags || []).length ? `<div class="tt-other"><b>Other tags of this vehicle:</b> ${s.otherTags.map((t) => `<button type="button" class="tt-link" data-tt-open="${esc(t)}">${esc(t)}</button>`).join(' ')}</div>` : ''}
       ${E.length ? `<h3>Every step</h3><div class="table-wrap"><table class="tbl tt-tbl" style="--h:#d3f3ea"><thead><tr><th>Date</th><th>What happened</th><th>From</th><th>To</th><th>Details</th></tr></thead><tbody>${E.slice().reverse().map((e) => `<tr><td><b>${esc(day(e.date) || 'Not known')}</b>${e.time ? `<small>${esc(U.clock12(e.time))}</small>` : ''}</td><td style="color:${(KIND[e.kind] || KIND.stock)[1]};font-weight:700">${esc(short[e.kind] || e.title)}</td><td>${esc(e.from || '—')}</td><td>${esc(e.to || '—')}</td><td>${esc(e.kind === 'complaint' ? `${e.title} ${e.detail}` : e.detail || '')}<small>${esc([e.src, e.ch].filter(Boolean).join(' · '))}</small></td></tr>`).join('')}</tbody></table></div>` : ''}
       ${Object.values(s.sources || {}).includes('slow') ? '<p class="dim small">One source is still answering; the page fills in by itself.</p>' : ''}`;
+  }
+  /** 🧭 v3.125.1094 — the whole trip in one line: where it came from, each step with its day and the days in between, where it is now */
+  function journeyHtml(s) {
+    const E = (s.events || []).filter((e) => e && e.kind !== 'toll' || /first/i.test((e && e.title) || '')), out = [];
+    const name = (e) => {
+      if (e.kind === 'stock') return ['From IDFC FIRST Bank', 'into office stock'];
+      if (e.kind === 'request') return [e.title.replace('Asked for in tag request', 'Request'), e.from && e.from !== 'Agent' ? `by ${e.from}` : ''];
+      if (e.kind === 'dispatch') return ['Dispatched', e.title.replace(/^Dispatched to\s*/, 'to ')];
+      if (e.kind === 'courier') return [e.title.replace('Parcel sent by ', '').replace('Parcel sent', 'Courier'), e.detail || ''];
+      if (e.kind === 'delivered') return ['Delivered', e.detail && /days/.test(e.detail) ? e.detail : ''];
+      if (e.kind === 'agent') return ['With agent', e.title.replace(/^Mapped to\s*/, '')];
+      if (e.kind === 'moved') return ['Moved', e.title.replace(/^Moved to\s*/, 'to ')];
+      if (e.kind === 'issued') return ['Sold', e.title.replace(/^Issued\s*/, '').replace(/^on /, 'on ')];
+      if (e.kind === 'toll') return ['First toll', ''];
+      return [short(e.kind, e), e.detail || ''];
+    };
+    const short = (k, e) => (e && e.title) || k;
+    E.forEach((e, i) => {
+      const [a, b] = name(e), prev = E[i - 1], g = prev && prev.date && e.date ? gap(prev.date, e.date) : null;
+      if (i) out.push(`<span class="tt-j-arrow" aria-hidden="true">${g != null && g > 0 ? `<em>${g} day${g === 1 ? '' : 's'}</em>` : ''}</span>`);
+      const K = KIND[e.kind] || KIND.stock;
+      out.push(`<span class="tt-j-step" style="--c:${K[1]};--b:${K[2]}"><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}<i>${esc(day(e.date) || 'day not known')}</i></span>`);
+    });
+    if (!out.length) return '';
+    const now = (s.now || {}).text || '';
+    return `<div class="tt-journey"><div class="tt-j-head">The whole trip</div><div class="tt-j-line">${out.join('')}${now ? `<span class="tt-j-arrow" aria-hidden="true"></span><span class="tt-j-step tt-j-now"><b>Now</b><small>${esc(now)}</small></span>` : ''}</div></div>`;
   }
   const g0 = (d) => Math.max(0, gap(d, U.dateKey(new Date())));
   /** neighbours that went out in the same parcel */
@@ -254,7 +282,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     const box = document.createElement('div'); box.className = 'tt'; root.innerHTML = ''; root.appendChild(box); v.root = box; const ask0 = p.q || p.list || '', way = [['bank', '#1e3a8a', '#dbeafe'], ['box', '#9a3412', '#ffedd5'], ['truck', '#92400e', '#fef3c7'], ['man', '#075985', '#e0f2fe'], ['tag', '#166534', '#dcfce7'], ['toll', '#115e59', '#ccfbf1']];
     if (again0) { /* what was typed stays */ } else if (ask0) { v.text = String(ask0); v.first = v.last = ''; } if (!again0 && p.first && p.last) { v.first = p.first; v.last = p.last; if (!ask0) v.text = ''; }
     const tools = TOOLS.filter(([k]) => k !== 'dup' || FF.auth.can('sheet:StockDataa') || FF.auth.can('sheet:Tag Assignment'));
-    box.innerHTML = `<header class="tt-head"><div><h1>Tag Tracker</h1><p>Barcode, tag ID or vehicle number. One or thousands, from the bank to the last toll.</p></div><ol aria-label="The way of a tag: bank, office, parcel, agent, vehicle, toll">${way.map(([n, c, b]) => `<li style="background:${b}">${svg(n, c)}</li>`).join('')}</ol></header>
+    box.innerHTML = `<header class="tt-head"><div><h1>Tag Tracker</h1><p>Barcode, tag ID, vehicle number or chassis number. One or thousands, from the bank to the last toll.</p></div><ol aria-label="The way of a tag: bank, office, parcel, agent, vehicle, toll">${way.map(([n, c, b]) => `<li style="background:${b}">${svg(n, c)}</li>`).join('')}</ol></header>
       <section class="card tt-card"><div class="tt-in"><div class="tt-a"><div class="tt-lab"><label for="tt-many">Paste anything: barcodes, tag IDs, vehicle numbers, mixed is fine</label><button type="button" class="tt-x" data-tt-clear="text" aria-label="Clear this box" hidden>✕ Clear</button></div><textarea id="tt-many" class="input" rows="5" data-tt-text0 spellcheck="false" placeholder="608116-040-0870512&#10;RJ14AB1234&#10;34161FA820328EE850000001">${esc(v.text)}</textarea><div class="tt-seen" data-tt-seen aria-live="polite"></div></div>
         <div class="tt-b"><div class="tt-lab"><label for="tt-first">First barcode</label><button type="button" class="tt-x" data-tt-clear="ends" aria-label="Clear first and last barcode" hidden>✕ Clear</button></div><input id="tt-first" class="input" data-tt-end="first" value="${esc(v.first)}" placeholder="608116-040-0870501" autocomplete="off" inputmode="numeric"><label for="tt-last">Last barcode</label><input id="tt-last" class="input" data-tt-end="last" value="${esc(v.last)}" placeholder="608116-040-0871000" autocomplete="off" inputmode="numeric"><p data-tt-between></p></div></div>
         <div class="tt-go"><button type="button" class="btn primary" data-tt-go>Track all</button><button type="button" class="btn tt-clr" data-tt-clear="all" hidden>✕ Clear all</button>${canNpci() ? '<button type="button" class="btn tt-npb" data-tt-np="">🛰️ NPCI status</button>' : ''}<label class="btn tt-up">Upload Excel or CSV<input type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt" data-tt-file></label>${tools.map(([k, i, l]) => `<button type="button" class="btn tt-tool" data-tt-tool="${k}" aria-pressed="false">${i} ${l}</button>`).join('')}</div>

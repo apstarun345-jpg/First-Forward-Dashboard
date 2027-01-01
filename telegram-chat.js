@@ -39,7 +39,7 @@ Never invent figures, names or results. Figures may only come from the answers i
 /**
  * deps: token, base (public address of the site), store() → { owners: [...] }, save(), isAdmin(username), ask(text) → answer, ai(system, text, max) → text | null, hear(base64, mime) → text, today()
  */
-export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai, hear, today, menu = null, teamMenu = null, picture = null, warm = () => {}, log = () => {}, api = 'https://api.telegram.org', fetchIt = fetch }) {
+export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai, hear, today, menu = null, teamMenu = null, remind = null, picture = null, warm = () => {}, log = () => {}, api = 'https://api.telegram.org', fetchIt = fetch }) {
   const secret = token ? crypto.createHmac('sha256', token).update('ff-telegram-hook-v1').digest('hex') : '', hook = `${base}${HOOK_PATH}`;
   const codes = new Map(), talks = new Map(), seen = new Set(), menus = new Map(), lines = new Map(); let bot = null, state = token ? 'off' : 'no-token', menuNo = 0;
   async function call(method, body, form) {
@@ -69,6 +69,8 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
   const leaders = () => tls().map((t) => ({ id: String(t.id), name: t.name, src: t.src, tl: t.tl, at: t.at }));
   /** To every connected owner, in his private chat. Used for the morning report and the stock warning only. */
   async function tell(pagesOf) { let n = 0; for (const o of owners()) { if (!isAdmin(o.username)) continue; try { for (const r of pagesOf) await show(String(o.id), r); n++; } catch (e) { log(`telegram send: ${clean(e)}`); } } return n; }
+  /** One owner only: his reminder. */
+  async function tellOne(username, r) { let n = 0; for (const o of owners()) if (o.username === username && isAdmin(username)) { await show(String(o.id), r); n++; } return n; }
   async function status() { let name = '', waiting = 0, who = ''; try { name = (await me()).username; const r = await receiver(); who = r.who; waiting = r.waiting; } catch (e) { return { state, error: clean(e), owners: list() }; } return { state: who === 'other' ? 'taken' : who === 'ours' ? 'on' : 'off', bot: name, waiting, owners: list(), tls: leaders() }; }
   const list = () => owners().map((o) => ({ id: String(o.id), name: o.name, username: o.username, at: o.at }));
 
@@ -140,6 +142,7 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
     if (!o) { const t = tls().find((x) => String(x.id) === id); if (t && teamMenu && isAdmin(t.by)) await leader(t, id, cb, m, text); return; }
     if (!isAdmin(o.username)) return;   // everybody else: silence
     warm();
+    if (cb && remind && String(cb.data || '').startsWith('rm:')) { call('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {}); const r = await remind(cb.data, o.username); if (r) await show(id, r, m.message_id); return; }
     if (cb && menu && String(cb.data || '').startsWith('q:')) { call('answerCallbackQuery', { callback_query_id: cb.id, ...(/:[xp]$/.test(cb.data) ? { text: 'File bana raha hu…' } : {}) }).catch(() => {}); await typing(id, async () => { const r = await menu.press(cb.data, id, o.username); if (r) await show(id, r, m.message_id, !!m.photo); }); return; }
     if (cb) { call('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {}); const [, no, i] = String(cb.data || '').split(':'), M = menus.get(no), op = M && M.chat === id && M.options[Number(i)]; if (!op) return void await send(id, 'Ye button purana ho gaya. Sawal phir se likh dijiye.'); const q = `${M.q} ${op.add}`; note(id, true, op.label); await typing(id, () => deliver(id, q)); return; }
     if (/^\/(start|help|menu)\b/.test(text)) return void (menu ? await show(id, await menu.home()) : await send(id, HELLO));
@@ -163,5 +166,5 @@ export function createTelegramChat({ token, base, store, save, isAdmin, ask, ai,
     const who = String(((u.callback_query || u.message || {}).from || {}).id || ''), known = owners().some((o) => String(o.id) === who) || tls().some((o) => String(o.id) === who) || /^\/start\s/.test(String((u.message || {}).text || '')); if (!known) return Promise.resolve();
     const run = (lines.get(who) || Promise.resolve()).then(() => take(u)).catch(async (e) => { log(`telegram chat: ${clean(e)}`); try { if (owners().some((o) => String(o.id) === who)) await call('sendMessage', { chat_id: who, text: 'Abhi jawab nahi ban paya. Thodi der me phir se bhejiye.' }); } catch { /* later */ } }); lines.set(who, run); run.finally(() => { if (lines.get(who) === run) lines.delete(who); }); return run;
   }
-  return { start, link, unlink, status, update, invite, leaders, tell, _secret: secret };
+  return { start, link, unlink, status, update, invite, leaders, tell, tellOne, _secret: secret };
 }

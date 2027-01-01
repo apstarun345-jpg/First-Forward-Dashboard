@@ -113,12 +113,14 @@ window.FF = window.FF || {};
     { id: 'home', icon: '🏠', label: 'Home', desc: 'Highlights · GV & FF charts', perm: 'home', group: 'Management' },
     { id: 'aiAnalyst', icon: '🧠', label: 'AI Business Analyst', desc: 'GV + FF full review · what is driving growth · who is down · what to do next', perm: 'aiAnalyst', group: 'Management' },
     { id: 'addressBook', icon: '📍', label: 'Agents Address', desc: 'Agent address · mobile · pincode · TL — FF/GV filter · multi search · file upload', perm: 'addressBook', group: 'Management' },
+    { id: 'agentFinder', icon: '🔎', label: 'Agent Finder', desc: 'Find agents by PIN, area, city, district, state, TL or name · nearest first · last 30 days and last sale', perm: 'addressBook', group: 'Management' },
     { id: 'tagIssued', icon: '🏷️', label: 'GV & FF Tag Issued', desc: 'Date-wise detailed issuance · VC4 vs Commercial', perm: 'tagIssued', group: 'Management' },
     { id: 'targets', icon: '🎯', label: 'Agent Targets', desc: 'Shortlist · target · progress · Excel', perm: 'targets', group: 'Management' },
     { id: 'tagRequest', icon: '🏷️', label: 'Tag Request', desc: 'IDFC agents · employee + har agent ka mobile/address/pincode + class-wise qty → admin table (select · print · approve)', perm: 'tagRequest', group: 'Management' },
     { id: 'masterSearch', icon: '🔎', label: 'Master Search', desc: 'GV + FF · name / ID / mobile → straight to the full profile (no list)', perm: 'masterSearch', group: 'Management' },
     { id: 'complaints', icon: '📨', label: 'Agents Complaints Summary', desc: 'Bank POS-complaint mails (Gmail) → case · VRN · tag · agent · TL · status (Pending / Solved by you / Bank) · date filters', perm: 'complaints', group: 'Management' },
     { id: 'tagInHand', icon: '🏷️', label: 'Tag In Hand', desc: 'Bank mail attachment (Tag In Hand Dated…) → month-wise table · FF/GV · TL · remark · bulk mail', perm: 'tagInHand', group: 'Management' },
+    { id: 'reminders', icon: '⏰', label: 'Reminders', desc: 'Set a time and be reminded: popup with a bell and the robot, phone, Telegram', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'calls', icon: '📞', label: "Today's Calls", desc: 'The ten people to phone today and why, what they said, and what became of it', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'newIds', icon: '🆕', label: 'New IDs', desc: 'In EIR but not in Agent master (Sheet4) — name, ID, assistant, month-wise issuance', perm: 'newIds', group: 'Management' },
     { id: 'tagTracker', icon: '🧭', label: 'Tag Tracker', desc: 'Barcode · tag ID · vehicle number, one or thousands · first to last · where is it now · full movement · Excel', perm: 'barcodeChecker', group: 'Management' },
@@ -140,6 +142,8 @@ window.FF = window.FF || {};
     { id: 'directAgents', icon: '🧍', label: 'Direct Agents & TLs', desc: 'FF: TL Name APS · GV: TL ID + Name blank — ek hi rule poore site par', perm: 'directAgents', group: 'Cross Channel' },
     { id: 'npciStatus', icon: '🛰️', label: 'NPCI Status', desc: 'Tag ID / VRN / Chassis → NPCI status · bulk + CSV', perm: 'npci', group: 'Cross Channel' },
     { id: 'invRecon', icon: '🧾', label: 'Inventory Reconciliation', desc: 'GV + FF direct agents & TLs · tag age 1-3 / 3-5 / 5-6 / 6m+ · as-on date · Excel / ZIP', perm: 'invRecon', group: 'Reports' },
+    { id: 'help', icon: '❔', label: 'Help Center', desc: 'How every page works, common questions, and what changed in the site', group: 'Management' },
+    { id: 'renderMeter', icon: '📉', label: 'Render Limits', desc: 'Admin · Render free plan this month: bandwidth of 5 GB, awake hours of 750, day by day and the biggest senders', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'dataStatus', icon: '🖥️', label: 'Data Status', desc: 'Mac only · every sheet the site and the robot use: last changed, last read, ready or not, next check', perm: 'settings', group: 'Management', adminOnly: true, macOnly: true },
     { id: 'sheetGuard', icon: '🛡️', label: 'Sheet Guard', desc: 'Every sheet at a glance: updated or not, what is wrong · parcels of both courier sheets with tracking and status', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'monthVideo', icon: '🎬', label: 'Month Video', desc: 'A 30 second film of any month: TL race, classes, best day, total · with sound · MP4 for WhatsApp', perm: 'monthVideo', group: 'Reports' },
@@ -591,6 +595,7 @@ window.FF = window.FF || {};
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
     aiAnalyst: '<path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5 4 4 0 0 0 8 0 3 3 0 0 0 2-5 3 3 0 0 0-2-5V7a4 4 0 0 0-4-4z"/><path d="M12 3v18"/>',
     addressBook: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    agentFinder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M11 14.5s-2.6-2.3-2.6-4.3a2.6 2.6 0 0 1 5.2 0c0 2-2.6 4.3-2.6 4.3z"/>',
     tagIssued: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
     targets: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     tagRequest: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h4"/>',
@@ -614,6 +619,9 @@ window.FF = window.FF || {};
     multiCustomer: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     directAgents: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/>',
     unusual: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>',
+    reminders: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3L2.5 5.5M19 3l2.5 2.5"/>',
+    renderMeter: '<path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/>',
     dataStatus: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>',
     sheetGuard: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.600-1 8-4.500 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     monthVideo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
@@ -688,13 +696,16 @@ window.FF = window.FF || {};
     } catch { /* offline */ }
   }
   // 📥 v3.125.1059 — new rows in a daily sheet: the open page reads its data again within seconds (on Render spread over a minute), not at the next 10-minute turn
-  let dataSeen = '';
+  let dataSeen = '', dataDue = false, dataAt = Date.now();
   async function checkData() {
     if (document.hidden || !FF.auth.user || refreshing) return;
     try {
       const v = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); if (!v) return;
       if (!!v.waking !== !!FF.waking) { FF.waking = !!v.waking; updateStatus(); }
-      if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; } if (v.data === dataSeen) return; dataSeen = v.data;
+      if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; }
+      // 📉 v3.125.1095/1103 — on Render (free 5 GB bandwidth) an open page reads new sheet rows at most every 30 min; the Mac at once
+      const changed = v.data !== dataSeen; if (changed) { dataSeen = v.data; dataDue = true; }
+      if (!dataDue || (!MAC && Date.now() - dataAt < 30 * 60e3)) return; dataDue = false; dataAt = Date.now();
       setTimeout(() => { syncNow({ auto: true, force: true }).then(() => { if (FF.auth.user && !['settings', 'sheet'].includes(current.page)) onBackgroundDataUpdated(); }).catch(() => {}); }, MAC ? 0 : Math.random() * 60e3);
     } catch { /* the server is starting */ }
   }
@@ -1013,7 +1024,7 @@ window.FF = window.FF || {};
     const sound = (() => { try { return localStorage.getItem('ff_sound') === '1'; } catch { return false; } })();
     const rows = [
       ['/', 'Open search (agent · TL · ID · barcode)'], ['Ctrl / ⌘ + K', 'Command palette'], ['?', 'This list'],
-      ['Esc', 'Close popup / dropdown'], ['G then H', 'Home'], ['G then R', 'Tag Request'], ['G then S', 'Stock']
+      ['Esc', 'Close popup / dropdown'], ['G then H', 'Home'], ['G then R', 'Tag Request'], ['G then S', 'Stock'], ['G then M', 'Master Search'], ['G then T', 'Tag Tracker'], ['G then D', 'Data Status (Mac)'], ['G then N', 'NPCI Status']
     ];
     const el = U.h(`<div class="ff-keys-sheet" id="ff-keys-sheet" role="dialog" aria-label="Keyboard shortcuts"><div class="ff-keys-card"><div class="ff-keys-head"><b>⌨️ Shortcuts</b><button type="button" class="icon-btn small" data-keys-close aria-label="Close">✕</button></div>
       <table class="ff-keys-tbl"><tbody>${rows.map(([k, d]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
@@ -1036,7 +1047,7 @@ window.FF = window.FF || {};
       const k = String(e.key || '').toLowerCase();
       if (k === 'g') { goAt = Date.now(); return; }
       if (goAt && Date.now() - goAt < 1200) {
-        const dest = { h: 'home', r: 'tagRequest', s: 'stock' }[k];
+        const dest = { h: 'home', r: 'tagRequest', s: 'stock', m: 'masterSearch', t: 'tagTracker', d: 'dataStatus', n: 'npciStatus' }[k];
         goAt = 0;
         if (dest && FF.auth && FF.auth.can && FF.auth.can(dest)) { location.hash = '#/' + dest; }
       }
@@ -1394,6 +1405,9 @@ window.FF = window.FF || {};
     agentsOverview: 'Agents with stock — direct vs TL-managed, active vs inactive',
     invRecon: 'Tag age by agent and TL — download Excel or ZIP, compare with an old report',
     timeMachine: 'Stock of any saved day, changes, morning report, backup and live site watch (on the Mac)',
+    help: 'How every page works, common questions, and what changed in the site',
+    reminders: 'Set a time and be reminded on the site, by the robot, on the phone and on Telegram',
+    renderMeter: 'How much of Render\'s free plan this month has used, and the biggest senders',
     dataStatus: 'On the Mac: every sheet the site and the robot use, when it changed, when the Mac read it, and if it is ready',
     sheetGuard: 'Every sheet the site lives on: is it up to date, what is wrong, and where the parcels are',
     monthVideo: 'A 30 second film of any month: the TL race, classes, best day and total. Play it here or download it for WhatsApp',
@@ -2536,6 +2550,7 @@ window.FF = window.FF || {};
     document.body.appendChild(el);
   }
   function softRenderNow() {
+    if (current.page === 'tagRequest' && document.getElementById('tr-ix')) { softPending = false; softChip(false); return undefined; }   // v3.125.1105 — the requests page keeps itself up to date; new sheet data never redraws it
     if (!userBusy()) { softPending = false; softChip(false); return renderCurrent({ bgUpdated: true }); }
     softPending = true; softChip(true);
     if (!softTimer) softTimer = setInterval(() => { if (!softPending) { clearInterval(softTimer); softTimer = null; return; } if (!userBusy()) softRenderNow(); }, 15000);
@@ -2805,6 +2820,7 @@ window.FF = window.FF || {};
     } catch { /* warm-up best-effort — normal render paths apne aap data load karte hain */ }
   }
   async function onLogin() {
+    if (!EMBED_LIVE) setTimeout(() => { if (FF.lazy) FF.lazy.ensure('help').then(() => FF.helpCenter && FF.helpCenter.newsCheck()).catch(() => {}); }, 7000);   // 📰 v3.125.1099 — What's New card once after a new version
     if (EMBED_LIVE) {
       document.body.classList.add('embed-live');
       renderSidebar();
@@ -2948,7 +2964,7 @@ window.FF = window.FF || {};
     setLang(next);
   }
 
-  FF.app = { softRender, openNotifications, openDataFreshness, storageBanner, pushBanner, liveShareChip, applySavedTweaks, navigate, updateParams, clearGlobalFilters, refresh, syncNow, checkFeedChange, announceDataUpdate, parseHash, resolvePage, pageKnown, firstAllowedPage, firstAllowedRoute, openDrawer, closeDrawer, currentDrawerSnapshot, restoreDrawerSnapshot, exportDrawerCsv, exportDrawerPdf, renderSidebar, renderCurrent, renderTopUser, updateStatus, onLogin, onBackgroundDataUpdated, promptInstall, enhanceCharts, enhanceTables, themeMode, toggleThemeMode, lang, setLang, toggleLangMenu, renderGlobalFilters, renderMobileNav, focusMode: updateFocusMode, openAccessibility: renderA11yPanel, tableDensity, setTableDensity, PAGES, refreshPendingBadge, setPendingSignups, shareWhatsApp, checkVersion, exportCSV: () => exportCurrentCsv('csv'), exportXLSX: () => exportCurrentCsv('xlsx'), toggleTheme: toggleThemeMode, toggleLang: toggleLangQuick, get pendingSignups() { return pendingSignups; }, get current() { return current; }, currentFilters: () => (FF.filters ? FF.filters.current() : currentFilterValues()) };
+  FF.app = { allowed, softRender, openNotifications, openDataFreshness, storageBanner, pushBanner, liveShareChip, applySavedTweaks, navigate, updateParams, clearGlobalFilters, refresh, syncNow, checkFeedChange, announceDataUpdate, parseHash, resolvePage, pageKnown, firstAllowedPage, firstAllowedRoute, openDrawer, closeDrawer, currentDrawerSnapshot, restoreDrawerSnapshot, exportDrawerCsv, exportDrawerPdf, renderSidebar, renderCurrent, renderTopUser, updateStatus, onLogin, onBackgroundDataUpdated, promptInstall, enhanceCharts, enhanceTables, themeMode, toggleThemeMode, lang, setLang, toggleLangMenu, renderGlobalFilters, renderMobileNav, focusMode: updateFocusMode, openAccessibility: renderA11yPanel, tableDensity, setTableDensity, PAGES, refreshPendingBadge, setPendingSignups, shareWhatsApp, checkVersion, exportCSV: () => exportCurrentCsv('csv'), exportXLSX: () => exportCurrentCsv('xlsx'), toggleTheme: toggleThemeMode, toggleLang: toggleLangQuick, get pendingSignups() { return pendingSignups; }, get current() { return current; }, currentFilters: () => (FF.filters ? FF.filters.current() : currentFilterValues()) };
   // 📶 PWA reliability: reflect connectivity immediately and refresh read-only dashboard data
   // after reconnect. Never auto-resubmit a Tag Request or any other mutation.
   if (!window.__ffConnectivityHandlers) {

@@ -233,3 +233,26 @@ html[data-theme="dark"] :is(.axb-sub.good, .axb-g.up) { color: #6ee7b7; } html[d
 .axb-more { border: 0; background: none; padding: 8px 0 0; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--t); cursor: pointer; text-decoration: underline; }
 .axb-sec .ax-table td .ax-b { margin-left: 2px; }
 @media (max-width: 640px) { .axb-tops, .axb-grid.axb-c8, .axb-grid.axb-c5, .axb-grid.axb-c4, .axb-grid.axb-c6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .axb-grid.axb-c3 { grid-template-columns: 1fr; } .axb-sec { padding: 14px 12px; } .axb-top { padding: 12px 13px; } .axb-top b { font-size: 26px; } .axb-box b { font-size: 24px; } }
+/* v3.125.1092 — New agents tab */
+.na-wrap { display: grid; gap: 12px; }
+.na-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.na-kpi { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 10px 12px; background: var(--card, #fff); display: grid; gap: 2px; }
+.na-kpi span { font-size: 12px; color: var(--muted, #64748b); }
+.na-kpi b { font-size: 22px; }
+.na-kpi small { font-size: 11.5px; color: var(--muted, #64748b); }
+.na-kpi.ok b { color: #15803d; } .na-kpi.bad b { color: #b91c1c; }
+.na-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.na-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.na-q { max-width: 220px; }
+.na-tbl-wrap { overflow-x: auto; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--card, #fff); }
+.na-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.na-tbl th, .na-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--border, #eef2f7); text-align: left; vertical-align: top; }
+.na-tbl thead th { font-size: 11.5px; color: var(--muted, #64748b); font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--card, #fff); }
+.na-tbl small { display: block; font-size: 11.5px; color: var(--muted, #64748b); margin-top: 2px; }
+.na-tbl .num { text-align: right; }
+.na-tbl th a { font-weight: 700; color: inherit; text-decoration: none; } .na-tbl th a:hover { text-decoration: underline; }
+.na-ch { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 6px; }
+.na-ch-ff { background: #dbeafe; color: #1e40af; } .na-ch-gv { background: #dcfce7; color: #166534; }
+.na-stage { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.na-ok { background: #dcfce7; color: #166534; } .na-warn { background: #fef3c7; color: #92400e; } .na-bad { background: #fee2e2; color: #991b1b; } .na-gray { background: #f1f5f9; color: #475569; }
+.na-note { margin: 0; }

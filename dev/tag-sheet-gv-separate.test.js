@@ -106,6 +106,14 @@ test('tag request sheet — GV ke liye alag sheet/tab/columns', async () => {
     assert.equal(mk[3], '7347809270', 'agent mobile');
     assert.match(String(mk[0]), /^\d{2}-\d{2}-\d{4}$/);
 
+    // v3.125.1105 — a WhatsApp request with a GV ID came as channel "ff" (APS00001): it must go to the GV sheet, never to the FF one
+    const ffBefore = ffTab().rows.length;
+    const wa = await jsonCall(server.base, '/api/tag-requests', 'POST', { employee: { name: 'Emp One' }, agents: [{ agentId: 'APS00001', agentName: 'Test Agent Two', channel: 'ff', mobile: '9000000002', address: '12, Station Road, Testpur', pincode: '400001', rows: [{ cls: 'VC5', approved: 10 }] }] }, admin);
+    await jsonCall(server.base, `/api/tag-requests/${encodeURIComponent(wa.json.request.id)}`, 'PUT', { status: 'approved' }, admin);
+    await sleep(1800);
+    assert.equal(gvTab.rows.filter((r) => r[1] === 'APS00001').length, 1, 'GV ID with channel ff → GV tab, once');
+    assert.equal(ffTab().rows.length, ffBefore, 'nothing in the FF tab');
+
     // FF save GV config ko nahi todta, aur GV OFF karne par GV rows nahi jati
     await jsonCall(server.base, '/api/tag-request-sheet', 'PUT', { gv: { enabled: false } }, admin);
     c = await jsonCall(server.base, '/api/tag-requests', 'POST', reqBody(), admin);

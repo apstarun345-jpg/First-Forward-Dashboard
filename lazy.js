@@ -66,6 +66,9 @@ window.FF = window.FF || {};
     calls: ['callList'],
     sheetGuard: ['sheetGuard'],
     dataStatus: ['dataStatus'],
+    renderMeter: ['renderMeter'],
+    reminders: ['reminders'],
+    help: ['helpCenter'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],
@@ -87,13 +90,14 @@ window.FF = window.FF || {};
     directAgents: ['kpiDetail', 'directAgents'],
     tollDebit: ['tollDebit'],
     timeMachine: ['timeMachine'],
-    monthVideo: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst', 'monthVideoFilm', 'monthVideo'],
+    monthVideo: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiNewAgents', 'aiAnalyst', 'monthVideoFilm', 'monthVideo'],
     chassisClosure: ['chassisClosure'],
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
-    aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiAnalyst'],
+    aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiNewAgents', 'aiAnalyst'],
     invRecon: ['stockAge', 'invRecon'],
     npciStatus: ['npci-banks', 'npciStatus'],
     addressBook: ['addressBook'],
+    agentFinder: ['agentFinder'],
     ffAgentSummary: [...SUMMARY_DEPS, 'agentSummary', 'gvTruth', 'summaryUI'],
     gvAgentSummary: [...SUMMARY_DEPS, 'gvpages', 'agentSummary', 'gvTruth', 'agentBoard', 'masterSearch', 'summaryUI'],
     settings: [...PROFILE_DEPS, 'agentSummary', 'settings']
@@ -231,7 +235,7 @@ window.FF = window.FF || {};
     ['masterSearch', 'palette', 'notifications', 'liveView'],
     ['kpiDetail', 'stockAge'],
     ['robotSay', 'officeBell', 'pushVoice'],
-    ['liveAssist', 'morningCard', 'mascot']
+    ['liveAssist', 'morningCard', 'mascot', 'reminders']
   ];
   let shellPromise = null;
   /** First paint ke baad shell extras load karo; har wave ke baad `afterWave(wave)` hook chalta hai. */
@@ -247,7 +251,7 @@ window.FF = window.FF || {};
         await new Promise((r) => idle(r, dev.coarse ? 4000 : 1500));
         // 🤖 v3.125.486 — robot default BAND: mascot.js (~300 KB) tabhi load jab Settings me ON ho
         const robotOn = (() => { try { const m = JSON.parse(localStorage.getItem('ff_mascot_v1') || '{}'); return m.on === true && m.offV486 === 1; } catch { return false; } })();
-        await loadList(wave.filter((n) => n !== 'mascot' || robotOn));
+        await loadList(wave.filter((n) => (n !== 'mascot' || robotOn) && (n !== 'reminders' || !!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin()))));
         if (typeof o.afterWave === 'function') { try { o.afterWave(wave); } catch { /* hook optional */ } }
         if (dev.coarse) await wait(250);
       }

@@ -73,7 +73,7 @@ test('🖨️ print selected — har request ka label sirf EK baar, TO = agent k
   assert.ok(html.includes('font-size: 12pt'));
   assert.ok(html.includes('@page { size: A4'));
   assert.ok(html.includes('data-sz="14"'));
-  assert.ok(html.includes('🖨️ Print') && html.includes('id="pdfbtn"') && html.includes('Download PDF'), 'print + direct PDF buttons');
+  assert.ok(html.includes('</svg>Print</button>') && html.includes('id="pdfbtn"') && html.includes('Download PDF'), 'print + direct PDF buttons');
   assert.ok(!/<script>/.test(html), 'inline script CSP se block hota hai — buttons opener se bind');
   assert.match(html, /3 requests · 42 tags/, 'toolbar: kitni requests + tags');
   assert.ok(!/undefined|NaN/.test(html));

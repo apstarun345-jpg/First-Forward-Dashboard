@@ -672,6 +672,19 @@ FF.pages = FF.pages || {};
       return SNAP.loading;
     },
     lineOf(p) { let lo = 0, hi = SNAP.lines.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (SNAP.kStarts[m] <= p) lo = m; else hi = m - 1; } return lo; },
+    /** v3.125.1094 — a barcode that is not there: the ones it was probably meant to be (one digit wrong, two digits swapped, one missing or extra) */
+    near(query, limit = 8) {
+      if (!SNAP.ready) return [];
+      const b = String(query || '').replace(/\D/g, ''); if (b.length < 12) return [];
+      if (!SNAP.byBar || SNAP.byBarAt !== SNAP.at) { const m = new Map(); SNAP.lines.forEach((l, i) => { const f = l.split('\t', 4); if (f[2]) m.set(f[2].replace(/\D/g, ''), i); }); SNAP.byBar = m; SNAP.byBarAt = SNAP.at; }
+      const M = SNAP.byBar; if (M.has(b)) return [];
+      const seen = new Set(), out = [], tryIt = (x, how) => { if (seen.has(x) || x === b) return; seen.add(x); const i = M.get(x); if (i != null && out.length < limit) out.push({ barcode: x, how, row: SNAP.lines[i].split('\t') }); };
+      for (let i = 0; i < b.length; i++) for (let d = 0; d <= 9; d++) { const c = String(d); if (c !== b[i]) tryIt(b.slice(0, i) + c + b.slice(i + 1), `digit ${i + 1} is ${c}`); }
+      for (let i = 0; i + 1 < b.length; i++) if (b[i] !== b[i + 1]) tryIt(b.slice(0, i) + b[i + 1] + b[i] + b.slice(i + 2), `digits ${i + 1}–${i + 2} swapped`);
+      for (let i = 0; i < b.length; i++) tryIt(b.slice(0, i) + b.slice(i + 1), `one digit extra`);
+      for (let i = 0; i <= b.length; i++) for (let d = 0; d <= 9; d++) tryIt(b.slice(0, i) + d + b.slice(i), `one digit missing`);
+      return out;
+    },
     /** query → rows [ch, key, barcode, tagId, cls, day, agent, agentId, tl, inStock] (exact barcode / tag pehle). */
     find(query, limit = 30) {
       if (!SNAP.ready) return null;
@@ -2216,6 +2229,15 @@ FF.pages = FF.pages || {};
         return days.size;
       } catch { return 0; }
     }
+    /** 📈 v3.125.1093 — expected per class from each class' own pace, fitted to the expected total */
+    function smartExpMap(sm, total) {
+      const E = sm.expClasses || {}, sum = Object.values(E).reduce((a, b) => a + (Number(b) || 0), 0);
+      if (!sum || !total) return E;
+      const o = {}; let used = 0, big = null;
+      Object.keys(E).forEach((k) => { o[k] = Math.round(total * (Number(E[k]) || 0) / sum); used += o[k]; if (!big || E[k] > E[big]) big = k; });
+      if (big) o[big] += total - used;
+      return o;
+    }
     function kpiStripHtml(pr) {
       if (!pr) return '';
       const isTl = /tl$/.test(String(pr.kind || '')), ch = pr.ch || chOfP(pr);
@@ -2322,7 +2344,7 @@ FF.pages = FF.pages || {};
       const hasB = (b) => b && (num(b.VC4) || num(b.VC20) || num(b['VC5+']));
       const srcB = hasB(bins.cur) ? bins.cur : hasB(cb.cur) ? cb.cur : null;
       const curBins = srcB ? { VC4: num(srcB.VC4), VC20: num(srcB.VC20), 'VC5+': num(srcB['VC5+']) } : { VC4: num(t.curVc4), VC20: 0, 'VC5+': num(t.curComm) };
-      const expTotal = Math.round((p1 && p1.basis && Number.isFinite(Number(p1.basis.projectedCurrent))) ? Number(p1.basis.projectedCurrent) : (p1 && Number.isFinite(Number(p1.total)) ? Number(p1.total) : 0));
+      const expTotal = Math.round(pr.smart ? pr.smart.expected : (p1 && p1.basis && Number.isFinite(Number(p1.basis.projectedCurrent))) ? Number(p1.basis.projectedCurrent) : (p1 && Number.isFinite(Number(p1.total)) ? Number(p1.total) : 0));
       const expSplit = (() => {
         const sum = curBins.VC4 + curBins.VC20 + curBins['VC5+'];
         if (!sum || !expTotal) return { VC4: 0, VC20: 0, 'VC5+': 0 };
@@ -2424,9 +2446,14 @@ FF.pages = FF.pages || {};
       const sDays = (U.suggestDays ? U.suggestDays() : 0) || days || 15;
       const expA = num(expSplit.VC4) + num(expSplit.VC20), expB = num(expSplit['VC5+']);
       const curA = num(curBins.VC4) + num(curBins.VC20), curB = num(curBins['VC5+']);
-      const needRow = (label, cur, last, stock, exp) => {
+      // 📈 v3.125.1093 — pace from the agent's own days (pace.js via masterProfile): first sale / restart, last 28 days, last 7 double
+      const SM = pr.smart || null;
+      const smartOf = (set) => { if (!SM || !SM.classes) return null; let r = 0; Object.entries(SM.classes).forEach(([k, v]) => { if (set.has(k) || set.has(k.replace(/^VC/, 'VC'))) r += Number(v) || 0; }); return r; };
+      const needRow = (label, cur, last, stock, exp, set) => {
         let rate = cur / elapsed, basis = '';
-        if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
+        const sr = set ? smartOf(set) : null;
+        if (sr != null) { rate = sr; basis = ''; }
+        else if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
         const need = Math.ceil(rate * sDays);
         return { label, rate, basis, need, stock, exp, dispatch: Math.max(0, need - stock) };
       };
@@ -2436,22 +2463,23 @@ FF.pages = FF.pages || {};
         const nk = (v) => String(v || '').toUpperCase().replace(/\s+/g, '');
         const groups = (FF.config.tvcGroups || []).map((g) => ({ label: String(g.tvc) === '4' ? 'VC4 / VC20' : `VC${g.tvc}`, set: new Set([...(g.cch || []).map(nk), `VC${g.tvc}`]) }));
         if (!list.some((x) => num(x.stock) || num(x.cur) || num(x.last)) || !groups.length) {
-          return [needRow('VC4 / VC20', curA, num(la.A), num(stk.A), expA), needRow('VC5+', curB, num(la.B), num(stk.B), expB)];
+          return [needRow('VC4 / VC20', curA, num(la.A), num(stk.A), expA, SM ? new Set(['VC4', 'VC20']) : null), needRow('VC5+', curB, num(la.B), num(stk.B), expB, SM ? new Set(Object.keys(SM.classes || {}).filter((k) => k !== 'VC4' && k !== 'VC20')) : null)];
         }
         if (!groups.some((g) => g.set.has('VC20'))) { const g4 = groups.find((g) => g.set.has('VC4')); if (g4) g4.set.add('VC20'); }
         const rows = groups.map((g) => {
           let st = 0, cu = 0, l = 0;
           list.forEach((x) => { if (g.set.has(nk(x.cls))) { st += Math.max(0, num(x.stock)); cu += Math.max(0, num(x.cur)); l += Math.max(0, num(x.last)); } });
-          return needRow(g.label, cu, l, st, 0);
+          return needRow(g.label, cu, l, st, 0, SM ? g.set : null);
         });
         const known = new Set(groups.flatMap((g) => [...g.set]));
         let st = 0, cu = 0, l = 0;
         list.forEach((x) => { if (!known.has(nk(x.cls))) { st += Math.max(0, num(x.stock)); cu += Math.max(0, num(x.cur)); l += Math.max(0, num(x.last)); } });
         if (st || cu || l) {   // no class known for these: they are counted in a real class, never in an "Other" row
           const lump = list.some((x) => /^(COMMERCIAL|VC5\+)$/.test(nk(x.cls)));
-          if (lump) rows.push(needRow('VC5+', cu, l, st, 0));
+          const unk = new Set(Object.keys((SM && SM.classes) || {}).filter((k) => !known.has(k)));
+          if (lump) rows.push(needRow('VC5+', cu, l, st, 0, SM ? unk : null));
           else { const raw = (g) => { let a = 0, b = 0, c = 0; list.forEach((x) => { if (g.set.has(nk(x.cls))) { a += Math.max(0, num(x.stock)); b += Math.max(0, num(x.cur)); c += Math.max(0, num(x.last)); } }); return [b, c, a]; };
-            const at = rows.reduce((m, r, i) => (r.need > rows[m].need ? i : m), 0), [b, c, a] = raw(groups[at]); rows[at] = needRow(groups[at].label, b + cu, c + l, a + st, 0); }
+            const at = rows.reduce((m, r, i) => (r.need > rows[m].need ? i : m), 0), [b, c, a] = raw(groups[at]); rows[at] = needRow(groups[at].label, b + cu, c + l, a + st, 0, SM ? new Set([...groups[at].set, ...unk]) : null); }
         }
         return rows;
       })();
@@ -2461,7 +2489,7 @@ FF.pages = FF.pages || {};
       const dpKey = (x) => ((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase();
       // 🎯 v3.125.1035 — back to the table he knows: without stock − stock = with stock, class by class; both result columns stand out
       const dpChip = (x) => `<span class="msp-dt-cls cg-tag cg-${dpKey(x)}">${esc(x.label)}</span>`;
-      const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`);
+      const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : SM ? ` · pace ${SM.basis}` : ''}`);
       const tSend = dSum('dispatch');
       const dpWith = (n, extra) => `<span class="msp-dq-v with${n ? '' : ' none'}"${extra > 0 ? ` title="${U.fmt(extra)} tags more than needed"` : ''}>${U.fmt(n)}</span>`;
       const dQ = dl.filter((x) => x.need > 0 && /VC\d+$/i.test(dpKey(x))).map((x) => `${dpKey(x).toUpperCase()}:${x.need}`).join(',');
@@ -2566,7 +2594,7 @@ FF.pages = FF.pages || {};
           ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · own'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Based on run-rate ${U.fmt(c.rate, true)}/day">⏳ ~${U.fmt(Math.round(c.cover))} days</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}${segX ? segStockHtml(segX) : ''}`, spec('stock'))}
           ${isTl
     ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
-    : box('k2', '📦 Stock under the TL', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
+    : box('k2', '📦 Stock under the TL', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>${tlIssuedHtml(pr, ch, ymLabel)}` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
           ${dayChip}
           ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }), spec('mtd', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
           ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), rcBlock(rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal), rcSums(rcRows, { ym: m.last }), spec('month', m.last)), spec('month', m.last))}
@@ -2574,7 +2602,9 @@ FF.pages = FF.pages || {};
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
-          ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
+          ${box('k10', pr.smart ? '🎯 Expected this month' : '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(pr.smart && Object.keys(pr.smart.expClasses || {}).length ? smartExpMap(pr.smart, expTotal) : Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}${pr.smart
+            ? `<span class="msp-mini-tail" title="${esc(`Sold so far ${U.fmt(pr.smart.soFar)} (till ${pr.smart.lastKey}) + ${U.fmt(pr.smart.rate, true)}/day for the ${pr.smart.daysLeft} days left, Sundays and slow weekdays weighted · pace ${pr.smart.basis}`)}">Range <span class="msp-hl blue">${U.fmt(pr.smart.low)} – ${U.fmt(pr.smart.high)}</span> · ${U.fmt(pr.smart.rate, true)}/day · ${esc(pr.smart.since === 'new' ? `started ${U.labelDateKey ? U.labelDateKey(pr.smart.start, true) : pr.smart.start}` : pr.smart.since === 'restart' ? `restarted ${U.labelDateKey ? U.labelDateKey(pr.smart.start, true) : pr.smart.start}` : 'last 28 days')}</span>`
+            : `<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`}`, spec('mtd', m.cur))}
           ${ageBoxHtml(pr, isTl, ch)}
           ${dispBoxHtml(pr, isTl, ch)}
           ${kycBoxHtml(pr, isTl, ch)}
@@ -2764,7 +2794,7 @@ FF.pages = FF.pages || {};
         <div class="msp-hero">
           <span class="ms-avatar ${viewGroup.gv ? 'gv' : 'ff'}">${esc(String(g.name || '?').slice(0, 1).toUpperCase())}</span>
           <div class="msp-hero-id"><b>${esc(g.name)}</b> <button type="button" class="cp-btn" data-copy="${esc(g.name)}" title="Copy name" aria-label="Copy name">📋</button>${heroNewTags(viewGroup)}<div class="msp-pills">${bits || '<span class="msp-pill">Report</span>'}${viewGroup.ff && !isTlP(viewGroup.ff) ? `<span data-alias-of="${esc(viewGroup.ff.sub || '')}"></span>` : ''}</div></div>
-          ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button></div>` : ''}
+          ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button>${anBtn({ ch: viewGroup.ff ? 'ff' : 'gv', kind: isTlP(person) ? 'tl' : 'agent', id: person.sub || '', name: person.name, tl: person.tl || '', pk: person.kind })}</div>` : ''}
         </div>
         <div id="msp-det" class="msp-det"></div>
         <div id="msp-kpis" class="msp-kpis-wrap">${['ff', 'gv'].filter((c) => viewGroup[c]).map((c) => kpiLoadingHtml(g.name, c)).join('')}</div>
@@ -2872,7 +2902,7 @@ FF.pages = FF.pages || {};
           const actBadge = li ? `<span class="opa-badge act ${tone}"><i></i>${li.days === 0 ? 'Active today' : li.days === 1 ? 'Active yesterday' : `${li.days} days ago`}${li.days >= 15 ? ' · inactive' : ''}</span>` : (q && q.lastActive ? `<span class="opa-badge">Last active ${esc(q.lastActive)}</span>` : '');
           const actTile = li ? `<div class="opa-t msp-det-act ${tone}"><small>Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? `, ${esc(li.time.replace(/^0/, '').replace(/:\d\d (?=[AP]M)/, ' '))}` : ''}</b><em>${esc(U.fmt(li.qty))} tag${li.qty === 1 ? '' : 's'}</em></div>` : '';
           const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? 'Direct Agent (APS)' : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
-          const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>`;
+          const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>${anBtn({ ch, kind: tlKind ? 'tl' : 'agent', id, name: pp.name, tl: tlName || '', pk: pp.kind })}`;
           // 🕘 v3.125.1037 — working pattern (best weekday, best time, day or night)
           const wpQ = { ch, id, name: pp.name, tl: tlKind }, wpAgain = () => { if (MSP_DET.paint) MSP_DET.paint(); };
           if (!FF.workPattern && FF.lazy && FF.lazy.inject && !MSP_DET.wp) { MSP_DET.wp = true; Promise.resolve(FF.lazy.inject('workPattern')).then(wpAgain).catch(() => { MSP_DET.wp = false; }); }
@@ -2935,6 +2965,11 @@ FF.pages = FF.pages || {};
 
     function showTagResults(res, seq) {
       const paint = (next) => {
+        const nearB = !next.livePending && !(next.tags || []).length && /^\d{12,20}$/.test(normBar(next.q || res.q || '')) ? SNAP.near(next.q || res.q) : [];
+        if (nearB.length) {   // v3.125.1094 — typed barcode is not in the data: show the ones it was probably meant to be
+          out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">No tag with barcode ${esc(next.q || res.q)}</h3><p class="dim small">Did you mean one of these? They differ by one digit.</p><div class="msp-near">${nearB.map((x) => `<a class="msp-near-item" href="#/masterSearch?q=${encodeURIComponent(x.barcode)}"><b>${esc(x.barcode)}</b><small>${esc(x.how)}${x.row[6] ? ` · ${esc(x.row[6])}` : ''}${x.row[4] ? ` · ${esc(x.row[4])}` : ''} · ${x.row[0] === 'gv' ? 'GV' : 'FF'}</small></a>`).join('')}</div></div></div>`;
+          return;
+        }
         out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">🔖 ID / tag match${next.tags && next.tags.length === 1 ? ` <button class="btn small" type="button" data-ts-story="${esc(next.tags[0].key || next.q)}">🧭 Full movement</button>` : ''}</h3>${resultsHtml(next)}</div></div>`;
         fillDispatch(out, next);
       };
@@ -2953,6 +2988,12 @@ FF.pages = FF.pages || {};
       const q = clean(query);
       if (trendEl) trendEl.hidden = false;     // empty / list states keep the date-wise finder; openGroup hides it (profile has its own chart)
       if (q.length < 2) { out.innerHTML = '<div class="card"><div class="card-body empty">Type at least 2 letters / digits.</div></div>'; return; }
+      // v3.125.1094 — several at once: names, IDs, mobiles or barcodes separated by commas / new lines → one table
+      const parts = String(query || '').split(/[,;\n]+/).map((x) => clean(x)).filter((x) => x.length >= 2);
+      if (parts.length >= 2) { runMany(parts.slice(0, 40), seq); return; }
+      // v3.125.1094 — a chassis number (chassis tag): Tag Tracker finds its tag
+      const vin = normBar(q).toUpperCase();
+      if (/^[A-HJ-NPR-Z0-9]{11,17}$/.test(vin) && /[G-Z]/.test(vin) && (vin.match(/\d/g) || []).length >= 4 && (vin.match(/[A-Z]/g) || []).length >= 2 && !/\s/.test(q.trim()) && !((state.full || state.light) && (state.full || state.light).ids && (state.full || state.light).ids.has(normId(q)))) { location.hash = `#/tagTracker?q=${encodeURIComponent(vin)}`; return; }
       // Dispatch lookup synchronously on Enter; barcode results must not wait for agent/TL sheets.
       const immediate = search(q);
       if (isBarcodeQuery(q) || (immediate.tags.length && !immediate.people.length && !immediate.ids.length)) {
@@ -3042,6 +3083,34 @@ FF.pages = FF.pages || {};
       out.innerHTML = `<div class="card"><div class="card-body empty">“${esc(q)}” nothing found — try another name / ID / mobile${chFilter ? ' (or clear the channel filter)' : ''}.</div></div>`;
     }
 
+    /** v3.125.1094 — several searches in one table: each name / ID / mobile → the person (channel, TL, stock, this month), each barcode → its tag */
+    async function runMany(parts, seq) {
+      out.innerHTML = U.spinner(`Searching ${parts.length} items…`);
+      try { await buildLight(); } catch { /* the rows say not found */ }
+      if (seq !== runSeq || !out.isConnected) return;
+      const rows = parts.map((q) => {
+        const bar = isBarcodeQuery(q); let r = null; try { r = search(q); } catch { r = null; }
+        if (bar) { const t = r && (r.tags || [])[0]; const f = !t && SNAP.ready ? (SNAP.find(q, 1) || [])[0] : null; return { q, kind: 'tag', t, f }; }
+        const ppl = r ? preferNameMatches((r.people || []).filter((p) => !chFilter || chOfP(p) === chFilter), q) : [];
+        return { q, kind: 'person', p: ppl[0] || null, more: Math.max(0, ppl.length - 1) };
+      });
+      const quickOf = (p) => { try { return MP() && MP().quick ? MP().quick(p) : null; } catch { return null; } };
+      const found = rows.filter((x) => x.p || x.t || x.f).length;
+      const tr = (x) => {
+        if (x.kind === 'person') {
+          if (!x.p) return `<tr class="msp-many-miss"><td>${esc(x.q)}</td><td colspan="6">Not found</td></tr>`;
+          const p = x.p, qk = quickOf(p) || {}, st = qk.stock || {}, t = qk.totals || {}, ch = chOfP(p);
+          return `<tr><td>${esc(x.q)}</td><td><a href="#/masterSearch?q=${encodeURIComponent(p.name)}${p.sub ? `&id=${encodeURIComponent(p.sub)}` : ''}&ch=${ch}"><b>${esc(p.name)}</b></a>${x.more ? ` <small class="dim">+${x.more} more</small>` : ''}</td><td><span class="msp-many-ch ${ch}">${ch === 'gv' ? 'GV' : 'FF'}</span> ${isTlP(p) ? 'TL' : 'Agent'}</td><td>${esc(p.sub || '')}</td><td>${esc(((qk.tl && qk.tl.name) || p.tlName || [...(p.tlSet || [])][0] || ''))}</td><td class="num">${st.total != null ? U.fmt(st.total) : '—'}</td><td class="num">${t.curTotal != null ? U.fmt(t.curTotal) : '—'}</td></tr>`;
+        }
+        if (x.t) return `<tr><td>${esc(x.q)}</td><td colspan="4"><a href="#/tagTracker?q=${encodeURIComponent(x.q)}"><b>Tag ${esc(x.t.key || x.q)}</b></a></td><td colspan="2">Open in Tag Tracker</td></tr>`;
+        if (x.f) return `<tr><td>${esc(x.q)}</td><td colspan="2"><a href="#/tagTracker?q=${encodeURIComponent(x.f[2] || x.q)}"><b>${esc(x.f[2] || x.q)}</b></a> <small class="dim">${esc(x.f[4] || '')}</small></td><td>${esc(x.f[7] || '')}</td><td>${esc(x.f[6] ? `${x.f[6]}${x.f[8] ? ` · TL ${x.f[8]}` : ''}` : 'In office stock')}</td><td colspan="2">${x.f[0] === 'gv' ? 'GV' : 'FF'}${x.f[5] ? ` · ${esc(x.f[5])}` : ''}</td></tr>`;
+        const near = SNAP.near(x.q, 2);
+        return `<tr class="msp-many-miss"><td>${esc(x.q)}</td><td colspan="6">Not found${near.length ? ` · did you mean ${near.map((n) => `<a href="#/masterSearch?q=${encodeURIComponent(n.barcode)}">${esc(n.barcode)}</a>`).join(' or ')}?` : ''}</td></tr>`;
+      };
+      out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">${U.fmt(parts.length)} searches · ${U.fmt(found)} found</h3>
+        <div class="table-wrap"><table class="tbl msp-many"><thead><tr><th>You searched</th><th>Found</th><th>Channel</th><th>ID</th><th>TL / where</th><th class="num">Stock</th><th class="num">This month</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+        <p class="dim small">Separate names, IDs, mobiles or barcodes with commas or new lines (up to 40).</p></div></div>`;
+    }
     async function runSelectedPerson(person) {
       const seq = ++runSeq;
       if (stopTagWatch) { stopTagWatch(); stopTagWatch = null; }
@@ -3180,6 +3249,10 @@ FF.pages = FF.pages || {};
       if (again) { const query = again.dataset.msAgain || ''; if (input) input.value = query; run(query); return; }
       const tlOpen = e.target.closest('[data-ms-open-tl]');
       if (tlOpen && FF.app && FF.app.navigate) { FF.app.navigate('masterSearch', { q: tlOpen.dataset.msTlName || '', id: tlOpen.dataset.msTlId || '', ch: tlOpen.dataset.msTlCh || '' }); return; }
+      const rmB = e.target.closest('[data-rem-open]');
+      if (rmB) { let info = null; try { info = JSON.parse(rmB.dataset.remOpen); } catch { info = null; } if (info && FF.lazy) Promise.resolve(FF.lazy.need('reminders')).then(() => FF.reminders && FF.reminders.open(info)).catch(() => U.toast('Reminders could not open. Please try again.', 'error')); return; }
+      const anB = e.target.closest('[data-an-open]');
+      if (anB) { let info = null; try { info = JSON.parse(anB.dataset.anOpen); } catch { info = null; } if (info && FF.lazy) Promise.resolve(FF.lazy.need('agentNotes')).then(() => FF.agentNotes && FF.agentNotes.open(info)).catch(() => U.toast('Notes could not open. Please try again.', 'error')); return; }
       const tags = e.target.closest('[data-ms-tags]');
       if (tags && FF.app && FF.app.navigate) { FF.app.navigate('masterStock', { q: tags.dataset.msTags }); return; }
     };
@@ -3321,8 +3394,10 @@ FF.pages = FF.pages || {};
     const id = `rc${++RC_SEQ}`;
     const detail = (grp) => {
       const ks = grp === 'VC5+' ? [...RC_SUBS, ...Object.keys(map).filter((k) => RC_GRP(k) === 'VC5+' && !RC_SUBS.includes(k) && k !== 'Other'), ...(n(map, 'Other') || n(rc.rep, 'Other') || n(rc.cha, 'Other') ? ['Other'] : [])] : [grp];
-      return `<div class="rc-ex" data-rc-panel="${grp}" hidden><div class="rc-open"${kpi(grpCls(grp), '')}>Open all ${esc(grp)} rows ↗</div><table><thead><tr><th>Class</th><th>Issued</th><th>Replacement</th><th>Chassis</th></tr></thead><tbody>${ks.map((k) => { const a = n(map, k), r = n(rc.rep, k), c = n(rc.cha, k); const cl = k === 'Other' ? null : rcClsList(k);
-        return `<tr class="${a || r || c ? '' : 'z'}"><td${kpi(cl, '')} title="Open all ${esc(k)} rows"><span class="rc-chip" data-vc="${k.toLowerCase()}">${esc(k)}</span> <span class="rc-go">↗</span></td><td${kpi(cl, '')} title="Open ${esc(k)} issued rows">${U.fmt(a)}</td><td${kpi(cl, 'repl')} title="Open ${esc(k)} replacement rows">${U.fmt(r)}</td><td${kpi(cl, 'chassis')} title="Open ${esc(k)} chassis rows">${U.fmt(c)}</td></tr>`; }).join('')}</tbody></table></div>`;
+      const has = ks.filter((k) => n(map, k) || n(rc.rep, k) || n(rc.cha, k));   // v3.125.1111: only the classes that were issued, no rows of zeros
+      if (!has.length) return `<div class="rc-ex" data-rc-panel="${grp}" hidden><p class="rc-none">No ${esc(grp)} tags in this period</p></div>`;
+      return `<div class="rc-ex" data-rc-panel="${grp}" hidden><div class="rc-open"${kpi(grpCls(grp), '')}>Open all ${esc(grp)} rows ↗</div><table><thead><tr><th>Class</th><th>Issued</th><th>Replacement</th><th>Chassis</th></tr></thead><tbody>${has.map((k) => { const a = n(map, k), r = n(rc.rep, k), c = n(rc.cha, k); const cl = k === 'Other' ? null : rcClsList(k);
+        return `<tr><td${kpi(cl, '')} title="Open all ${esc(k)} rows"><span class="rc-chip" data-vc="${k.toLowerCase()}">${esc(k)}</span> <span class="rc-go">↗</span></td><td${kpi(cl, '')} title="Open ${esc(k)} issued rows">${U.fmt(a)}</td><td${kpi(cl, 'repl')} title="Open ${esc(k)} replacement rows">${U.fmt(r)}</td><td${kpi(cl, 'chassis')} title="Open ${esc(k)} chassis rows">${U.fmt(c)}</td></tr>`; }).join('')}</tbody></table></div>`;
     };
     const row = (lab, icon, o, cls, f) => `<div class="rc-lab">${icon} ${lab}</div><div class="rc-row">${['VC4', 'VC20', 'VC5+'].map((k) => `<span class="rc-s" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}"${kpi(grpCls(k), f)} title="Open ${k} ${lab.toLowerCase()} rows"><small>${k}</small><b>${U.fmt(g(o, k))}</b></span>`).join('')}<span class="rc-s rc-t ${cls}"${kpi(null, f)} title="Open all ${lab.toLowerCase()} rows"><small>Total</small><b>${U.fmt(tot(o))}</b></span></div>`;
     return `<div class="rc" id="${id}"><div class="rc-tiles">${['VC4', 'VC20', 'VC5+'].map((k) => `<button type="button" class="rc-tile" data-g="${k === 'VC5+' ? 'v5' : k.toLowerCase()}" data-rc-k="${k}" aria-expanded="false" title="Show ${k} class detail"><small>${k} <span class="rc-car">▾</span></small><b>${U.fmt(g(map, k))}</b></button>`).join('')}</div>${['VC4', 'VC20', 'VC5+'].map(detail).join('')}${row('Replacement', '🔁', rc.rep, 'rep', 'repl')}${row('Chassis', '🚚', rc.cha, 'cha', 'chassis')}${base ? '<div class="rc-hint">Tap a class to see its detail · tap any number to open its rows</div>' : ''}</div>`;
@@ -3473,6 +3548,29 @@ FF.pages = FF.pages || {};
     if (g) return g;
     return ts && (ts.vc4 || ts.comm) ? clsGrid({ VC4: ts.vc4 || 0, Other: ts.comm || 0 }, ['VC4']) : '';
   }
+  /** v3.125.1104 — the TL's own full profile for an agent card, so its issuance is the same number as on the TL's page. */
+  const tlProfOf = new WeakMap();
+  function tlProfileFor(pr, ch) {
+    if (!pr || pr.direct || !pr.tl || !pr.tl.name) return null;
+    if (tlProfOf.has(pr)) return tlProfOf.get(pr);
+    let tl = null;
+    try {
+      const who = { kind: `${ch}-tl`, name: pr.tl.name, sub: pr.tl.id || '', tlSet: new Set(), classMap: new Map(), bars: new Set() };
+      tl = MP().buildNow(who);
+      if (!tl || tl.found === false || !tl.totals) tl = null;
+    } catch { tl = null; }
+    tlProfOf.set(pr, tl);
+    return tl;
+  }
+  /** "Issued under the TL": total and class-wise, whole team, under the stock in the same box. */
+  function tlIssuedHtml(pr, ch, ymLabel) {
+    const tl = tlProfileFor(pr, ch); if (!tl) return '';
+    const m = tl.months || pr.months || {}, t = tl.totals || {}, total = Number(t.curTotal) || 0;
+    const sums = clsSumsFor(tl, 'cur', m.cur), v20 = Number(sums.VC20) || 0, map = { ...sums, VC4: (Number(sums.VC4) || 0) + v20 }; delete map.VC20;
+    const grid = clsOr(map, TVC6, total, clsGrid({ VC4: Number(t.curVc4) || 0, Other: Number(t.curComm) || 0 }, ['VC4'], true));
+    const spec = `src=${ch}&scope=mtd${m.cur ? `&ym=${encodeURIComponent(m.cur)}` : ''}&tl=${encodeURIComponent(tl.name || pr.tl.name)}${ch === 'gv' && (tl.id || pr.tl.id) ? `&tlId=${encodeURIComponent(tl.id || pr.tl.id)}` : ''}`;
+    return `<span class="tlx" data-kpi="${esc(spec)}" role="button" tabindex="0" title="Whole team, TL and agents. Tap to open the TL's issuance details"><span class="tlx-h"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11V4a1 1 0 0 1 1-1h7l10 10-8 8z"/><path d="M7.5 7.5h.01"/></svg><span>Issued under the TL</span><span class="tlx-m">${esc(m.cur ? ymLabel(m.cur).replace(/^([A-Za-z]{3})[a-z]*/, '$1') : 'This month')}</span></span><span class="tlx-n">${U.fmt(total)}</span>${grid}<span class="msp-mini-tail">${v20 ? `VC4 incl. VC20 ${U.fmt(v20)}` : 'whole team'} · last month ${U.fmt(t.lastTotal || 0)}</span></span>`;
+  }
   const dispClsNum = (c) => { const m = /\d+/.exec(String(c)); return m ? Number(m[0]) : 999; };
   const dispSplit = (clsMap) => {
     const m = new Map();
@@ -3488,6 +3586,11 @@ FF.pages = FF.pages || {};
     return { ch, names, ids, title: pr.name, isTl: !!isTl };
   }
   // 💰 v3.125.230 — payout box placeholder; payslip.js (on demand) isse bharta hai.
+  /** 🗒️ v3.125.1101 — Notes & decisions button (admin), highlighted so it is easy to find */
+  function anBtn(info) {
+    if (!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return '';
+    return `<button type="button" class="btn small an-open" data-an-open="${esc(JSON.stringify(info))}" title="Write a Hold, Increment, Rate change or other note · saved to the sheet"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>Notes &amp; decisions</button><button type="button" class="btn small" data-rem-open="${esc(JSON.stringify(info))}" title="Set a reminder for this profile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3L2.5 5.5M19 3l2.5 2.5"/></svg>Remind me</button>`;
+  }
   function payCanSee() { try { return FF.auth.isAdmin() || FF.auth.can('payout'); } catch { return false; } }
   function payBoxHtml(pr, isTl, ch, cmIn) {
     if (ch === 'gv' || !payCanSee()) return '';
@@ -3784,7 +3887,9 @@ FF.pages = FF.pages || {};
     const active = days.filter((d) => d.total > 0).length;
     // v3.125.115 — Run-rate table: per day (calendar din) + month-end expected; pichhle months ke per-day se tulna
     const today = new Date();
-    const isCur = ym === U.reportYm();
+    // v3.125.1102 — "running" only while the calendar month is still on. On the 1st the report month is last month, which is
+    // complete: per day = issued ÷ all its days (it was ÷ 1 day, so per day and month-end looked 30 times too high).
+    const isCur = ym === U.ymKey(today);
     const elapsed = isCur ? Math.max(1, Math.min(n, sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : n;
     const prevYm = U.prevMonthKey(ym), pn = U.daysInMonth(prevYm);
     const prevSum = { vc4: 0, vc20: 0, vc5p: 0, total: 0 };

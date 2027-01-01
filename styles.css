@@ -2026,7 +2026,7 @@ html[data-theme="dark"] .osm-pin > b { background: rgba(20,29,51,.94); color: #e
 .reconcile-grid .ok { border-color: #34d399; }
 html[data-theme="dark"] .dispatch-filter-bar { background: linear-gradient(110deg, #3a2415, #302817 55%, #20263a); color: #fed7aa; border-color: #92400e; }
 html[data-theme="dark"] .direct-filter:not(.primary), html[data-theme="dark"] .sug-chip.direct { background: #431f12; color: #fdba74; border-color: #9a3412; }
-.btn:focus-visible, .seg-btn:focus-visible, .chip:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 45%, transparent); outline-offset: 2px; }
+.btn:focus-visible, .seg-btn:focus-visible, .chip:focus-visible, a:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }   /* v3.125.1110 — sky blue: the half-transparent brand blue looked purple on white */
 @media (max-width: 700px) {
 .dispatch-filter-bar { align-items: flex-start; }
 }
@@ -9104,7 +9104,11 @@ html body .msp-uni .msp-kpi.k11, html body .msp-uni .msp-kpi.k9 { border-top-col
 .rc-ex th { text-align: right; font-weight: 700; color: #475569; padding: 3px 4px; }
 .rc-ex th:first-child, .rc-ex td:first-child { text-align: left; }
 .rc-ex td { text-align: right; padding: 3px 4px; border-top: 1px solid #e2e8f0; font-weight: 600; }
-.rc-ex tr.z { opacity: .45; }
+/* v3.125.1111: a few rows only, so the heading stays in its place (sticky hid it while scrolling) and no word breaks */
+html body .msp-kpi .rc-ex table th { position: static !important; white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; letter-spacing: 0 !important; font-size: clamp(10px, 4.4cqw, 13px) !important; padding: 5px 2px !important; }
+html body .msp-kpi .rc-ex { container-type: inline-size; } html body .msp-kpi .rc-ex td { white-space: nowrap !important; padding-left: 2px !important; padding-right: 2px !important; }
+.rc-ex .rc-none { margin: 0; padding: 7px 4px; font-size: 13px; font-weight: 600; color: #475569; }
+html[data-theme="dark"] .rc-ex .rc-none { color: #cbd5e1; }
 .rc-chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; color: #fff; background: #64748b; }
 .rc-chip[data-vc="vc4"] { background: #2563eb; } .rc-chip[data-vc="vc20"] { background: #0d9488; } .rc-chip[data-vc="vc5"] { background: #f97316; }
 .rc-chip[data-vc="vc6"] { background: #eab308; color: #422006; } .rc-chip[data-vc="vc7"] { background: #16a34a; } .rc-chip[data-vc="vc12"] { background: #c72f72; }
