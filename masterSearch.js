@@ -2594,7 +2594,7 @@ FF.pages = FF.pages || {};
           ${box('k1', `📦 Stock${isTl ? ' · TL total' : ' · own'}`, `${U.fmt(s.total)}${c.cover != null ? ` <span class="msp-cover ${c.cover < 7 ? 'bad' : c.cover < 20 ? 'warn' : 'ok'}" title="Based on run-rate ${U.fmt(c.rate, true)}/day">⏳ ~${U.fmt(Math.round(c.cover))} days</span>` : ''}`, `${clsOr(clsSums(pr.classes, 'stock', false), TVC6, s.total, stockMix)}${(isTl && ownAgents) || c.cover != null ? `<span class="msp-mini-tail">${isTl && ownAgents ? `${ownAgents}` : ''}${isTl && ownAgents && c.cover != null ? ' · ' : ''}${c.cover != null ? `run-rate ${U.fmt(c.rate, true)}/day` : ''}</span>` : ''}${segX ? segStockHtml(segX) : ''}`, spec('stock'))}
           ${isTl
     ? box('k2', '🧑‍💼 Agents', `${U.fmt(pr.agentCount)}${pr.selfAgent ? ' + TL' : ''}`, agentSummarySub, peopleSpec)
-    : box('k2', '📦 Stock under the TL', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
+    : box('k2', '📦 Stock under the TL', tsOk ? U.fmt(ts.total) : '—', tsOk ? `${tlClsRows(ts)}<span class="msp-mini-tail">${ownAgents ? `${ownAgents} · ` : ''}TL ${esc(tlName || '—')}</span>${tlIssuedHtml(pr, ch, ymLabel)}` : (pr.direct ? `🚫 ${esc(pr.directLabel || 'Direct — no TL')}` : 'TL stock not found'), tsOk && tlName ? `src=${ch}&scope=stock&tl=${encodeURIComponent(tlName)}${pr.tl && pr.tl.id && ch === 'gv' ? `&tlId=${encodeURIComponent(pr.tl.id)}` : ''}` : '')}
           ${dayChip}
           ${box('k6', `🏷️ Issued this month${m.cur ? ` · ${esc(ymLabel(m.cur))}` : ''}`, U.fmt(t.curTotal), `${rcBlock(rcMap(clsSumsFor(pr, 'cur', m.cur), curBins, t.curTotal), rcSums(rcRows, { ym: m.cur }), spec('mtd', m.cur))}<span class="msp-mini-tail">🗓️ Worked <span class="msp-hl blue">${U.fmt(wd)} of ${U.fmt(Math.max(elapsed, wd))} days</span></span>`, spec('mtd', m.cur))}
           ${box('k8', `📅 Last month${m.last ? ` · ${esc(ymLabel(m.last))}` : ''}`, U.fmt(t.lastTotal), rcBlock(rcMap(clsSumsFor(pr, 'last', m.last), (bins.last && (num(bins.last.VC4) || num(bins.last.VC20) || num(bins.last['VC5+']))) ? bins.last : (cb.last || { VC4: t.lastVc4, 'VC5+': t.lastComm }), t.lastTotal), rcSums(rcRows, { ym: m.last }), spec('month', m.last)), spec('month', m.last))}
@@ -3543,6 +3543,29 @@ FF.pages = FF.pages || {};
     const g = clsGrid(map, TVC6);
     if (g) return g;
     return ts && (ts.vc4 || ts.comm) ? clsGrid({ VC4: ts.vc4 || 0, Other: ts.comm || 0 }, ['VC4']) : '';
+  }
+  /** v3.125.1104 — the TL's own full profile for an agent card, so its issuance is the same number as on the TL's page. */
+  const tlProfOf = new WeakMap();
+  function tlProfileFor(pr, ch) {
+    if (!pr || pr.direct || !pr.tl || !pr.tl.name) return null;
+    if (tlProfOf.has(pr)) return tlProfOf.get(pr);
+    let tl = null;
+    try {
+      const who = { kind: `${ch}-tl`, name: pr.tl.name, sub: pr.tl.id || '', tlSet: new Set(), classMap: new Map(), bars: new Set() };
+      tl = MP().buildNow(who);
+      if (!tl || tl.found === false || !tl.totals) tl = null;
+    } catch { tl = null; }
+    tlProfOf.set(pr, tl);
+    return tl;
+  }
+  /** "Issued under the TL": total and class-wise, whole team, under the stock in the same box. */
+  function tlIssuedHtml(pr, ch, ymLabel) {
+    const tl = tlProfileFor(pr, ch); if (!tl) return '';
+    const m = tl.months || pr.months || {}, t = tl.totals || {}, total = Number(t.curTotal) || 0;
+    const sums = clsSumsFor(tl, 'cur', m.cur), v20 = Number(sums.VC20) || 0, map = { ...sums, VC4: (Number(sums.VC4) || 0) + v20 }; delete map.VC20;
+    const grid = clsOr(map, TVC6, total, clsGrid({ VC4: Number(t.curVc4) || 0, Other: Number(t.curComm) || 0 }, ['VC4'], true));
+    const spec = `src=${ch}&scope=mtd${m.cur ? `&ym=${encodeURIComponent(m.cur)}` : ''}&tl=${encodeURIComponent(tl.name || pr.tl.name)}${ch === 'gv' && (tl.id || pr.tl.id) ? `&tlId=${encodeURIComponent(tl.id || pr.tl.id)}` : ''}`;
+    return `<span class="tlx" data-kpi="${esc(spec)}" role="button" tabindex="0" title="Whole team, TL and agents. Tap to open the TL's issuance details"><span class="tlx-h"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11V4a1 1 0 0 1 1-1h7l10 10-8 8z"/><path d="M7.5 7.5h.01"/></svg><span>Issued under the TL</span><span class="tlx-m">${esc(m.cur ? ymLabel(m.cur).replace(/^([A-Za-z]{3})[a-z]*/, '$1') : 'This month')}</span></span><span class="tlx-n">${U.fmt(total)}</span>${grid}<span class="msp-mini-tail">${v20 ? `VC4 incl. VC20 ${U.fmt(v20)}` : 'whole team'} · last month ${U.fmt(t.lastTotal || 0)}</span></span>`;
   }
   const dispClsNum = (c) => { const m = /\d+/.exec(String(c)); return m ? Number(m[0]) : 999; };
   const dispSplit = (clsMap) => {
