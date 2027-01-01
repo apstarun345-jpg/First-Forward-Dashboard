@@ -117,3 +117,17 @@ test('Apps Script store: a save that fails is re-queued and persisted by the aut
     assert.equal((await store.read()).settings.brand, 'Second');
   } finally { await mock.close(); }
 });
+
+test('v3.125.1095 — big records are gzipped before they are encrypted, and old uncompressed records still read', async () => {
+  const { AppsScriptStore } = await import('../apps-script-storage.js');
+  let sent = null;
+  const st = new AppsScriptStore({ url: 'http://127.0.0.1:1/x', secret: '0123456789abcdef0123', fetchImpl: async (u, o) => { sent = JSON.parse(Buffer.from(o.body).toString('latin1')); return new Response(JSON.stringify({ ok: true, savedAt: 'x' }), { status: 200 }); } });
+  const big = { notifications: Array.from({ length: 5000 }, (_, i) => ({ id: i, title: `Tag request ${i % 40} approved`, body: 'agent name and tags '.repeat(3) })) };
+  const p = st.save('notify', big, JSON.stringify(big)); await st.flush(); await p;
+  const rec = sent.records.notify;
+  assert.equal(rec.v, 'APNAPAYMENT_AS_V2Z');
+  assert.ok(rec.data.length < JSON.stringify(big).length / 5, 'sent far less than the plain record');
+  assert.equal(st.decode('notify', rec).notifications.length, 5000);
+  const old = st.encode('settings', { a: 1 });
+  assert.equal(old.v, 'APNAPAYMENT_AS_V1'); assert.equal(st.decode('settings', old).a, 1);
+});

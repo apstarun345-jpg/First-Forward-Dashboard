@@ -690,13 +690,16 @@ window.FF = window.FF || {};
     } catch { /* offline */ }
   }
   // 📥 v3.125.1059 — new rows in a daily sheet: the open page reads its data again within seconds (on Render spread over a minute), not at the next 10-minute turn
-  let dataSeen = '';
+  let dataSeen = '', dataDue = false, dataAt = Date.now();
   async function checkData() {
     if (document.hidden || !FF.auth.user || refreshing) return;
     try {
       const v = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); if (!v) return;
       if (!!v.waking !== !!FF.waking) { FF.waking = !!v.waking; updateStatus(); }
-      if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; } if (v.data === dataSeen) return; dataSeen = v.data;
+      if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; }
+      // 📉 v3.125.1095 — on Render (free 5 GB bandwidth) an open page reads new sheet rows at most every 15 min; the Mac at once
+      const changed = v.data !== dataSeen; if (changed) { dataSeen = v.data; dataDue = true; }
+      if (!dataDue || (!MAC && Date.now() - dataAt < 15 * 60e3)) return; dataDue = false; dataAt = Date.now();
       setTimeout(() => { syncNow({ auto: true, force: true }).then(() => { if (FF.auth.user && !['settings', 'sheet'].includes(current.page)) onBackgroundDataUpdated(); }).catch(() => {}); }, MAC ? 0 : Math.random() * 60e3);
     } catch { /* the server is starting */ }
   }
