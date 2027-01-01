@@ -17256,7 +17256,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const m = db.settings.bwMeter || null, now = Date.now(), ym = dateKeyNow().slice(0, 7);
     const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(), start = Date.parse(`${ym}-01T00:00:00+05:30`), elapsed = Math.max(0.25, (now - start) / 864e5);
-    const same = m && m.ym === ym, mb = (b) => Math.round((Number(b) || 0) / 1048576 * 10) / 10, used = same ? m.answers + m.sheet : 0, hours = same ? m.awakeMin / 60 : 0;
+    const same = m && m.ym === ym, mb = (b) => Math.round((Number(b) || 0) / 1048576 * 1000) / 1000, used = same ? m.answers + m.sheet : 0, hours = same ? m.awakeMin / 60 : 0;
     const top = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => ({ name: k, mb: mb(v) }));
     return sendJson(res, 200, { ok: true, site: SITE_COPY ? 'mac' : 'render', ym, at: same ? m.at : '', limitMb: 5 * 1024, limitHours: 750,
       usedMb: mb(used), answersMb: mb(same ? m.answers : 0), sheetMb: mb(same ? m.sheet : 0), projMb: mb(used / elapsed * dim),
