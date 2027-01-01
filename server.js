@@ -17254,7 +17254,7 @@ async function handleApi(req, res, url) {
   // 📉 v3.125.1095 — bandwidth meter (admin)
   if (p === '/api/egress' && method === 'GET') {
     requireAdmin(user);
-    return sendJson(res, 200, { ok: true, since: new Date(EGRESS.since).toISOString(), answersMb: Math.round(EGRESS.total / 1048576 * 100) / 100, storageMb: Math.round(storeBytes.out / 1048576 * 100) / 100, storageWrites: storeBytes.writes, night: renderNight(), top: egressTop(40) }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, since: new Date(EGRESS.since).toISOString(), answersMb: Math.round(EGRESS.total / 1048576 * 100) / 100, storageMb: Math.round(storeBytes.out / 1048576 * 100) / 100, storageWrites: storeBytes.writes, sheetCallsMb: Math.round(storeBytes.all / 1048576 * 100) / 100, sheetCalls: Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([k, v]) => ({ action: k, mb: Math.round(v / 1048576 * 100) / 100 })), night: renderNight(), top: egressTop(40) }, { 'Cache-Control': 'no-store' });
   }
   // 🚚 v3.125.1092 — which courier works best, overall and by area (admin)
   if (p === '/api/courier-compare' && method === 'GET') {
@@ -24075,7 +24075,7 @@ const EGRESS = (globalThis.__ffEgress ||= { since: Date.now(), by: new Map(), to
 const egressKey = (p) => { if (p.startsWith('/api/')) return p.split('/').slice(0, 4).join('/').replace(/\/\d[\w-]*$/, '/:id'); const m = /\.(\w+)$/.exec(p); return m ? `static .${m[1]}` : 'page'; };
 const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x = EGRESS.by.get(k) || { n: 0, b: 0 }; x.n++; x.b += n; EGRESS.by.set(k, x); EGRESS.total += n; if (EGRESS.by.size > 400) { const low = [...EGRESS.by.entries()].sort((a, b) => a[1].b - b[1].b).slice(0, 100); low.forEach(([kk]) => EGRESS.by.delete(kk)); } };
 const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
-setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
+setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);

@@ -15,7 +15,7 @@ const VERSION = 'APNAPAYMENT_AS_V1';
 // v3.125.1095 — records are gzipped before they are encrypted (a 10 MB notify record goes as ~1 MB): Render's free 5 GB of bandwidth
 const VERSION_Z = 'APNAPAYMENT_AS_V2Z';
 const gzipAsync = (b) => new Promise((ok, no) => zlib.gzip(b, { level: 6 }, (e, out) => (e ? no(e) : ok(out))));
-export const storeBytes = { out: 0, writes: 0 };   // what the storage writes sent, for the bandwidth meter
+export const storeBytes = { out: 0, writes: 0, all: 0, by: {} };   // what the storage writes sent, for the bandwidth meter
 const MAX_BYTES = 12 * 1024 * 1024;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -111,10 +111,12 @@ export class AppsScriptStore {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), opts.timeoutMs || this.timeoutMs);   // v3.125.117 — bade snapshot reads ko zyada samay
       try {
+        const sendBody = opts.body || JSON.stringify({ secret: this.secret, action, ...extra });
+        { const n = typeof sendBody === 'string' ? Buffer.byteLength(sendBody) : (sendBody && sendBody.length) || 0; storeBytes.all += n; storeBytes.by[action] = (storeBytes.by[action] || 0) + n; }   // 📉 the meter: every call to the Sheet
         const response = await this.fetch(this.url, {
           method: 'POST', redirect: 'follow', signal: controller.signal,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: opts.body || JSON.stringify({ secret: this.secret, action, ...extra })
+          body: sendBody
         });
         const text = await response.text();
         if (response.status === 429 || response.status >= 500) throw Object.assign(new Error(`Apps Script HTTP ${response.status}`), { retry: true, safe: response.status === 429 });
