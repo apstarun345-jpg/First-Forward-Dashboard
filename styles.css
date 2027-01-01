@@ -2026,7 +2026,7 @@ html[data-theme="dark"] .osm-pin > b { background: rgba(20,29,51,.94); color: #e
 .reconcile-grid .ok { border-color: #34d399; }
 html[data-theme="dark"] .dispatch-filter-bar { background: linear-gradient(110deg, #3a2415, #302817 55%, #20263a); color: #fed7aa; border-color: #92400e; }
 html[data-theme="dark"] .direct-filter:not(.primary), html[data-theme="dark"] .sug-chip.direct { background: #431f12; color: #fdba74; border-color: #9a3412; }
-.btn:focus-visible, .seg-btn:focus-visible, .chip:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 45%, transparent); outline-offset: 2px; }
+.btn:focus-visible, .seg-btn:focus-visible, .chip:focus-visible, a:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }   /* v3.125.1110 — sky blue: the half-transparent brand blue looked purple on white */
 @media (max-width: 700px) {
 .dispatch-filter-bar { align-items: flex-start; }
 }

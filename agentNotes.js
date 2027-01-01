@@ -46,7 +46,8 @@ window.FF = window.FF || {};
   const when = (ms) => { const d = new Date(ms); return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
   const tone = { Hold: 'amber', Increment: 'green', 'Rate change': 'blue', 'Follow-up': 'teal', Warning: 'red', Other: 'gray' };
   function itemHtml(n) {
-    const s = n.sheet === 'saved' ? `<span class="an-st ok" title="Saved in the sheet">${svg('ok', 14)}Sheet</span>` : `<span class="an-st wait" title="${esc(n.sheetErr || 'Waiting for the sheet')}">${svg('clock', 14)}Sheet pending</span>`;
+    const fresh = n.sheet === 'pending' && Date.now() - n.at < 90e3;
+    const s = n.sheet === 'saved' ? `<span class="an-st ok" title="Saved in the sheet">${svg('ok', 14)}Sheet</span>` : fresh ? `<span class="an-st go" title="The note is saved; the row is being added to the sheet">${svg('clock', 14)}Adding to sheet</span>` : `<span class="an-st wait" title="${esc(n.sheetErr || 'Waiting for the sheet')}">${svg('clock', 14)}Sheet pending</span>`;
     const nums = [n.stock !== '' && n.stock != null ? `stock ${U.fmt(n.stock)}` : '', n.month !== '' && n.month != null ? `month ${U.fmt(n.month)}` : '', n.expected ? `expected ${esc(n.expected)}` : ''].filter(Boolean).join(' · ');
     return `<li class="an-item"><span class="an-tag ${tone[n.type] || 'gray'}">${esc(n.type)}</span><div class="an-item-b">${n.details ? `<b>${esc(n.details)}</b>` : ''}${n.note ? `<p>${esc(n.note)}</p>` : ''}<small>${esc(n.by || '')} · ${esc(when(n.at))}${nums ? ` · ${nums}` : ''}</small></div>${s}</li>`;
   }
@@ -90,24 +91,28 @@ window.FF = window.FF || {};
       const t = e.target.closest('[data-an-type]'); if (t) { st.type = t.dataset.anType; paintType(); $('#an-err').textContent = ''; }
     });
     el.addEventListener('input', () => { $('#an-err').textContent = ''; });
-    el.querySelector('form').addEventListener('submit', async (e) => {
-      e.preventDefault(); if (st.busy) return;
-      const note = String($('[data-an-note]').value || '').trim(), det = details();
-      if (!note && !det) { $('#an-err').textContent = 'Write a note first.'; $('[data-an-note]').focus(); return; }
-      st.busy = true; const btn = $('[data-an-save]'); btn.textContent = 'Saving…';
-      try {
-        const out = await FF.auth.api('/api/agent-notes', 'POST', { ch: info.ch, kind: info.kind, agentId: info.id, name: info.name, tl: info.tl, type: st.type, details: det, note, stock: s.stock, month: s.month, expected: s.expected });
-        const it = out && out.item;
-        if (it) { st.items = [it, ...(st.items || [])]; paintList(); }
-        $('[data-an-note]').value = ''; paintType();
-        U.toast(it && it.sheet === 'saved' ? 'Saved · added to the sheet' : 'Saved · it goes to the sheet as soon as Google answers', it && it.sheet === 'saved' ? 'ok' : 'info');
-      } catch (err) { $('#an-err').textContent = 'The note could not be saved. Please try again.'; }
-      st.busy = false; btn.textContent = 'Save';
+    const q = new URLSearchParams({ ch: info.ch, kind: info.kind, id: info.id || '', name: info.name });
+    const read = () => FF.auth.api(`/api/agent-notes?${q}`).then((o) => (o && o.items) || []);
+    // v3.125.1110 — while a row is on its way to the sheet, look every 2 s, so "Sheet" appears by itself
+    let watchT = null; const watch = (left) => { clearTimeout(watchT); if (left <= 0 || !el.isConnected || !(st.items || []).some((n) => n.sheet === 'pending')) return; watchT = setTimeout(() => read().then((l) => { const mine = (st.items || []).filter((n) => n.local && !l.some((x) => x.id === n.id)); st.items = [...mine, ...l]; paintList(); }).catch(() => {}).then(() => watch(left - 1)), left > 30 ? 2000 : 6000); };
+    // The note stands in the history at the moment of the click; the server's answer replaces it.
+    el.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const box = $('[data-an-note]'), note = String(box.value || '').trim(), det = details(), type = st.type;
+      if (!note && !det) { $('#an-err').textContent = 'Write a note first.'; box.focus(); return; }
+      if (st.last && st.last.k === `${type}|${det}|${note}` && Date.now() - st.last.t < 1500) return;   // a double click is one note
+      st.last = { k: `${type}|${det}|${note}`, t: Date.now() };
+      const u = (FF.auth && FF.auth.user) || {}, tmp = { id: `local${Date.now()}`, local: true, at: Date.now(), by: u.displayName || u.name || u.username || '', type, details: det, note, stock: s.stock, month: s.month, expected: s.expected, sheet: 'pending' };
+      st.items = [tmp, ...(st.items || [])]; paintList(); box.value = ''; paintType();
+      const gone = () => { st.items = (st.items || []).filter((n) => n !== tmp); };
+      FF.auth.api('/api/agent-notes', 'POST', { ch: info.ch, kind: info.kind, agentId: info.id, name: info.name, tl: info.tl, type, details: det, note, stock: s.stock, month: s.month, expected: s.expected }).then((out) => {
+        gone(); if (out && out.item) st.items = [out.item, ...(st.items || []).filter((n) => n.id !== out.item.id)];
+        paintList(); U.toast('Note saved', 'ok'); watch(45);
+      }).catch(() => { gone(); paintList(); st.last = null; if (!box.value) box.value = note; $('#an-err').textContent = 'The note could not be saved. Please try again.'; U.toast('The note could not be saved', 'err'); });
     });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(el); paintType(); $('[data-an-note]').focus();
-    const q = new URLSearchParams({ ch: info.ch, kind: info.kind, id: info.id || '', name: info.name });
-    FF.auth.api(`/api/agent-notes?${q}`).then((o) => { st.items = (o && o.items) || []; paintList(); }).catch(() => { st.items = null; paintList(); });
+    read().then((l) => { st.items = [...(st.items || []).filter((n) => n.local || !l.some((x) => x.id === n.id)), ...l]; paintList(); watch(45); }).catch(() => { if (!st.items) paintList(); });
   }
   FF.agentNotes = { open, snapshot };
 })(window.FF);
