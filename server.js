@@ -14815,9 +14815,11 @@ async function handleApi(req, res, url) {
   // dekh/edit kar sake. Storage: db.notify.workspace.tagRequests (notify kind ke saath hi durable
   // hai — koi naya storage kind / Apps Script redeploy nahi chahiye).
   // rows ≤150 / requests ≤120 — notify blob (jo har notification par save hota hai) halka rahe.
+  /** 🟩 v3.125.1104 — an ID like APS06883 (or 06883 / 022257) is always a GV agent, whatever channel the request came with (WhatsApp requests came as FF). */
+  const tagGvId = (id) => /^(?:(?:APS|WL)[\s-]?\d+|0\d{4,5})$/i.test(String(id == null ? '' : id).trim());
   const tagRequestRows = (rows) => (Array.isArray(rows) ? rows : []).slice(0, 150).map((r) => ({
     agentId: shortText(r.agentId, 40), agentName: shortText(r.agentName, 120), tl: shortText(r.tl, 120),
-    channel: r.channel === 'gv' ? 'gv' : 'ff', cls: shortText(r.cls, 12).toUpperCase(),
+    channel: r.channel === 'gv' || tagGvId(r.agentId) ? 'gv' : 'ff', cls: shortText(r.cls, 12).toUpperCase(),
     last: Number(r.last) || 0, cur: Number(r.cur) || 0, stock: Number(r.stock) || 0,
     cover: r.cover === null || r.cover === undefined || r.cover === '' ? null : Number(r.cover) || 0,
     priority: shortText(r.priority, 20), growth: Number(r.growth) || 0,
@@ -14860,7 +14862,7 @@ async function handleApi(req, res, url) {
   const tagBarcode = (v) => String(v ?? '').replace(/[^\d-]/g, '').slice(0, 30);
   const tagRequestAgent = (a) => ({
     name: shortText(a.agentName || a.name, 120), agentId: shortText(a.agentId, 40), tl: shortText(a.tl || a.tlName, 120),
-    channel: a.channel === 'gv' ? 'gv' : 'ff',
+    channel: a.channel === 'gv' || tagGvId(a.agentId) ? 'gv' : 'ff',
     ...(String(a.dispatchName || '').trim() ? { dispatchName: shortText(String(a.dispatchName).replace(/\s+/g, ' '), 120) } : {}),
     ...(a.kind === 'tl' ? { kind: 'tl' } : {}),
     ...(String(a.mapName || '').trim() ? { mapName: shortText(String(a.mapName).replace(/\s+/g, ' '), 120) } : {}), ...(String(a.mapId || '').trim() ? { mapId: shortText(String(a.mapId).replace(/\s+/g, ' '), 40) } : {}),
@@ -15219,6 +15221,7 @@ async function handleApi(req, res, url) {
   /** Kis channel ki request/row kis config se jayegi. */
   const tagSheetCfgFor = (ch) => { if (ch === 'bio' || ch === 'mat') return tagItemCfg(ch); if (ch === 'gv') { const g = tagSheetConfigGv(); if (g.separate) return g; } return tagSheetConfig(); };
   const tagRowChannel = (x, req) => {
+    if (tagGvId(x && x.agentId) || tagGvId(req && req.agent && req.agent.agentId)) return 'gv';
     const c = String((x && x.channel) || (req && req.agent && req.agent.channel) || '').toLowerCase();
     return c === 'gv' ? 'gv' : 'ff';
   };
