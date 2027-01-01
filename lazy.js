@@ -67,6 +67,7 @@ window.FF = window.FF || {};
     sheetGuard: ['sheetGuard'],
     dataStatus: ['dataStatus'],
     renderMeter: ['renderMeter'],
+    help: ['helpCenter'],
     multiCustomer: ['multiCustomer'],
     complaints: ['complaints'],
     tagInHand: ['tagInHand'],

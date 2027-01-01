@@ -17251,6 +17251,15 @@ async function handleApi(req, res, url) {
     const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
     return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
   }
+  // 📰 v3.125.1099 — What's new: the release notes (WHATS-NEW-v*.md) since a version, newest first, at most 6 releases
+  if (p === '/api/whats-new' && method === 'GET') {
+    const vnum = (v) => String(v || '').split('.').map((x) => Number(x) || 0).reduce((a, x) => a * 100000 + x, 0);
+    if (!whatsNewList.files) { try { whatsNewList.files = (await fs.readdir(__dirname)).map((f) => /^WHATS-NEW-v(\d+\.\d+\.\d+)\.md$/.exec(f)).filter(Boolean).map((m) => ({ v: m[1], f: m[0], n: vnum(m[1]) })).sort((a, b) => b.n - a.n); } catch { whatsNewList.files = []; } }
+    const since = vnum(url.searchParams.get('since')), many = Math.min(12, Number(url.searchParams.get('n')) || 6);
+    const pick = whatsNewList.files.filter((x) => !since || x.n > since).slice(0, many), out = [];
+    for (const x of pick) { let md = whatsNewList.text.get(x.f); if (md == null) { try { md = (await fs.readFile(path.join(__dirname, x.f), 'utf8')).slice(0, 12000); } catch { md = ''; } whatsNewList.text.set(x.f, md); } if (md.trim()) out.push({ v: x.v, md }); }
+    return sendJson(res, 200, { ok: true, latest: whatsNewList.files[0] ? whatsNewList.files[0].v : '', notes: out }, { 'Cache-Control': 'private, max-age=600' });
+  }
   // 📉 v3.125.1097 — Render free limits page (admin, both sites: the Mac shows Render's numbers from the shared settings)
   if (p === '/api/bw-meter' && method === 'GET') {
     requireAdmin(user);
@@ -24088,6 +24097,7 @@ const egressKey = (p) => { if (p.startsWith('/api/')) return p.split('/').slice(
 const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x = EGRESS.by.get(k) || { n: 0, b: 0 }; x.n++; x.b += n; EGRESS.by.set(k, x); EGRESS.total += n; if (EGRESS.by.size > 400) { const low = [...EGRESS.by.entries()].sort((a, b) => a[1].b - b[1].b).slice(0, 100); low.forEach(([kk]) => EGRESS.by.delete(kk)); } };
 const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
 setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
+const whatsNewList = { files: null, text: new Map() };
 /** 📉 v3.125.1097 — the month's meter on Render (kept in settings, so the Mac shows it too): bandwidth of answers + Sheet calls, awake minutes, by day and by kind */
 const BW_LAST = (globalThis.__ffBwLast ||= { a: 0, s: 0, by: new Map(), sb: {}, n: 0 });
 function bwTick() {

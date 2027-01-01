@@ -141,6 +141,7 @@ window.FF = window.FF || {};
     { id: 'directAgents', icon: '🧍', label: 'Direct Agents & TLs', desc: 'FF: TL Name APS · GV: TL ID + Name blank — ek hi rule poore site par', perm: 'directAgents', group: 'Cross Channel' },
     { id: 'npciStatus', icon: '🛰️', label: 'NPCI Status', desc: 'Tag ID / VRN / Chassis → NPCI status · bulk + CSV', perm: 'npci', group: 'Cross Channel' },
     { id: 'invRecon', icon: '🧾', label: 'Inventory Reconciliation', desc: 'GV + FF direct agents & TLs · tag age 1-3 / 3-5 / 5-6 / 6m+ · as-on date · Excel / ZIP', perm: 'invRecon', group: 'Reports' },
+    { id: 'help', icon: '❔', label: 'Help Center', desc: 'How every page works, common questions, and what changed in the site', group: 'Management' },
     { id: 'renderMeter', icon: '📉', label: 'Render Limits', desc: 'Admin · Render free plan this month: bandwidth of 5 GB, awake hours of 750, day by day and the biggest senders', perm: 'settings', group: 'Management', adminOnly: true },
     { id: 'dataStatus', icon: '🖥️', label: 'Data Status', desc: 'Mac only · every sheet the site and the robot use: last changed, last read, ready or not, next check', perm: 'settings', group: 'Management', adminOnly: true, macOnly: true },
     { id: 'sheetGuard', icon: '🛡️', label: 'Sheet Guard', desc: 'Every sheet at a glance: updated or not, what is wrong · parcels of both courier sheets with tracking and status', perm: 'settings', group: 'Management', adminOnly: true },
@@ -617,6 +618,7 @@ window.FF = window.FF || {};
     multiCustomer: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     directAgents: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/>',
     unusual: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>',
     renderMeter: '<path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/>',
     dataStatus: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>',
     sheetGuard: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.600-1 8-4.500 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
@@ -1401,6 +1403,7 @@ window.FF = window.FF || {};
     agentsOverview: 'Agents with stock — direct vs TL-managed, active vs inactive',
     invRecon: 'Tag age by agent and TL — download Excel or ZIP, compare with an old report',
     timeMachine: 'Stock of any saved day, changes, morning report, backup and live site watch (on the Mac)',
+    help: 'How every page works, common questions, and what changed in the site',
     renderMeter: 'How much of Render\'s free plan this month has used, and the biggest senders',
     dataStatus: 'On the Mac: every sheet the site and the robot use, when it changed, when the Mac read it, and if it is ready',
     sheetGuard: 'Every sheet the site lives on: is it up to date, what is wrong, and where the parcels are',
@@ -2813,6 +2816,7 @@ window.FF = window.FF || {};
     } catch { /* warm-up best-effort — normal render paths apne aap data load karte hain */ }
   }
   async function onLogin() {
+    if (!EMBED_LIVE) setTimeout(() => { if (FF.lazy) FF.lazy.ensure('help').then(() => FF.helpCenter && FF.helpCenter.newsCheck()).catch(() => {}); }, 7000);   // 📰 v3.125.1099 — What's New card once after a new version
     if (EMBED_LIVE) {
       document.body.classList.add('embed-live');
       renderSidebar();
@@ -2956,7 +2960,7 @@ window.FF = window.FF || {};
     setLang(next);
   }
 
-  FF.app = { softRender, openNotifications, openDataFreshness, storageBanner, pushBanner, liveShareChip, applySavedTweaks, navigate, updateParams, clearGlobalFilters, refresh, syncNow, checkFeedChange, announceDataUpdate, parseHash, resolvePage, pageKnown, firstAllowedPage, firstAllowedRoute, openDrawer, closeDrawer, currentDrawerSnapshot, restoreDrawerSnapshot, exportDrawerCsv, exportDrawerPdf, renderSidebar, renderCurrent, renderTopUser, updateStatus, onLogin, onBackgroundDataUpdated, promptInstall, enhanceCharts, enhanceTables, themeMode, toggleThemeMode, lang, setLang, toggleLangMenu, renderGlobalFilters, renderMobileNav, focusMode: updateFocusMode, openAccessibility: renderA11yPanel, tableDensity, setTableDensity, PAGES, refreshPendingBadge, setPendingSignups, shareWhatsApp, checkVersion, exportCSV: () => exportCurrentCsv('csv'), exportXLSX: () => exportCurrentCsv('xlsx'), toggleTheme: toggleThemeMode, toggleLang: toggleLangQuick, get pendingSignups() { return pendingSignups; }, get current() { return current; }, currentFilters: () => (FF.filters ? FF.filters.current() : currentFilterValues()) };
+  FF.app = { allowed, softRender, openNotifications, openDataFreshness, storageBanner, pushBanner, liveShareChip, applySavedTweaks, navigate, updateParams, clearGlobalFilters, refresh, syncNow, checkFeedChange, announceDataUpdate, parseHash, resolvePage, pageKnown, firstAllowedPage, firstAllowedRoute, openDrawer, closeDrawer, currentDrawerSnapshot, restoreDrawerSnapshot, exportDrawerCsv, exportDrawerPdf, renderSidebar, renderCurrent, renderTopUser, updateStatus, onLogin, onBackgroundDataUpdated, promptInstall, enhanceCharts, enhanceTables, themeMode, toggleThemeMode, lang, setLang, toggleLangMenu, renderGlobalFilters, renderMobileNav, focusMode: updateFocusMode, openAccessibility: renderA11yPanel, tableDensity, setTableDensity, PAGES, refreshPendingBadge, setPendingSignups, shareWhatsApp, checkVersion, exportCSV: () => exportCurrentCsv('csv'), exportXLSX: () => exportCurrentCsv('xlsx'), toggleTheme: toggleThemeMode, toggleLang: toggleLangQuick, get pendingSignups() { return pendingSignups; }, get current() { return current; }, currentFilters: () => (FF.filters ? FF.filters.current() : currentFilterValues()) };
   // 📶 PWA reliability: reflect connectivity immediately and refresh read-only dashboard data
   // after reconnect. Never auto-resubmit a Tag Request or any other mutation.
   if (!window.__ffConnectivityHandlers) {
