@@ -1,0 +1,46 @@
+// v3.125.1108 — pasted addresses in any format, one person or many, are split and filled (Agents Address + label window). Sample data only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+globalThis.window = globalThis; globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; globalThis.addEventListener = () => {};
+require('../config.js'); require('../util.js'); require('../addressBook.js');
+const { parse, split } = globalThis.FF.addressBook;
+const A = { name: 'Arun khan', mobile: '9000000001', pincode: '500001' }, B = { name: 'Sunil Kumar', mobile: '9000000002', pincode: '302001' }, C = { name: 'Meena Devi', mobile: '9000000003', pincode: '110005' };
+const aA = 'PURANI MASJID KE SAMNE sample sports academy TESTPURA NORTH', aB = '12 Station Road, Jaipur', aC = 'House 4, Karol Bagh, New Delhi';
+const P = [[A, aA], [B, aB], [C, aC]];
+const check = (title, text, n = 3) => test(title, () => {
+  const got = split(text).map(parse); assert.equal(got.length, n, JSON.stringify(got, null, 1));
+  got.forEach((g, i) => { const [w, ad] = P[i]; for (const k of ['name', 'mobile', 'pincode']) assert.equal(g[k], w[k], `${k} of #${i + 1}: ${JSON.stringify(g)}`); const key = ad.split(/[ ,]+/).slice(0, 3).join(' '); assert.ok(g.address.replace(/,/g, '').startsWith(key), g.address); assert.ok(!/[|]/.test(g.address) && !g.address.includes(w.mobile) && !g.address.includes(w.name), g.address); assert.equal(g.address.split(w.pincode).length, 2, `pincode once: ${g.address}`); });
+});
+const rows = (f, sep = '\n') => P.map(([p, a]) => f(p, a)).join(sep);
+check('pipe, one person', `${A.name} | ${A.mobile} | ${A.pincode} | ${aA} ${A.pincode}`, 1);
+check('pipe, many', rows((p, a) => `${p.name} | ${p.mobile} | ${p.pincode} | ${a} ${p.pincode}`));
+check('pipe, blank lines between', rows((p, a) => `${p.name} | ${p.mobile} | ${p.pincode} | ${a} ${p.pincode}`, '\n\n'));
+check('pipe, all in one line', rows((p, a) => `${p.name} | ${p.mobile} | ${p.pincode} | ${a} ${p.pincode}`, ' '));
+check('Excel rows (tab) with header and serial no.', `S.No\tName\tMobile\tPincode\tAddress\n${P.map(([p, a], i) => `${i + 1}\t${p.name}\t${p.mobile}\t${p.pincode}\t${a}`).join('\n')}`);
+check('comma rows', rows((p, a) => `${p.name}, ${p.mobile}, ${a}, ${p.pincode}`));
+check('comma rows, pincode before the address', rows((p, a) => `${p.name}, ${p.mobile}, ${p.pincode}, ${a}`));
+check('lines: name, mobile, address, pin', rows((p, a) => `${p.name}\n${p.mobile}\n${a}\n${p.pincode}`));
+check('lines with blank line between people', rows((p, a) => `${p.name}\n${p.mobile}\n${a} ${p.pincode}`, '\n\n'));
+check('lines: name, address, pin, mobile', rows((p, a) => `${p.name}\n${a}\n${p.pincode}\n${p.mobile}`));
+check('lines: name, address, mobile with blank lines', rows((p, a) => `${p.name}\n${a} ${p.pincode}\nMob ${p.mobile}`, '\n\n'));
+check('blank line after every line', rows((p, a) => `${p.name}\n\n${p.mobile}\n\n${a}\n\n${p.pincode}`, '\n\n'));
+check('labels with colon', rows((p, a) => `Name: ${p.name}\nMobile No: +91 ${p.mobile}\nAddress: ${a}\nPincode: ${p.pincode}`, '\n\n'));
+check('labels with colon in one line', rows((p, a) => `Name: ${p.name}, Mobile: ${p.mobile}, Address: ${a}, Pin Code: ${p.pincode}`));
+check('WhatsApp labels without colon', rows((p, a) => `Name ${p.name}\n\nMob ${p.mobile}\n\nAdress..${a}\n\nPIN code ${p.pincode}\n\nTag Requirment \nVC16 =10`, '\n\n'));
+check('bold labels and emoji', rows((p, a) => `*Name:* ${p.name}\n📞 *Mobile:* ${p.mobile}\n📍 *Address:* ${a}\n*Pincode:* ${p.pincode}`, '\n'));
+check('numbered list', P.map(([p, a], i) => `${i + 1}. ${p.name}\n${p.mobile}\n${a} ${p.pincode}`).join('\n'));
+check('name and mobile in one line', rows((p, a) => `${p.name} ${p.mobile}\n${a} ${p.pincode}`));
+check('name - mobile - address', rows((p, a) => `${p.name} - ${p.mobile} - ${a} - ${p.pincode}`));
+check('everything in one line, no separators', rows((p, a) => `${p.name} ${p.mobile} ${a} ${p.pincode}`, ' '));
+test('second number, IDs, father name, short or odd details', () => {
+  let r = parse('Arun khan\n9000000001 / 9000000009\nHouse 4 Karol Bagh 110005'); assert.deepEqual([r.mobile, r.mobile2, r.address], ['9000000001', '9000000009', 'House 4 Karol Bagh 110005']);
+  assert.equal(split('Arun khan\n9000000001\n9000000009\nHouse 4 Karol Bagh 110005').length, 1);
+  r = parse('Arun khan | APS00001 | 9000000001 | House 4 Karol Bagh | 110005'); assert.deepEqual([r.name, r.id, r.address], ['Arun khan', 'APS00001', 'House 4 Karol Bagh 110005']);
+  r = parse('SUNIL APS\n600000000000000001\n9000000002\nHouse 4 Karol Bagh 110005'); assert.deepEqual([r.id, r.mobile], ['600000000000000001', '9000000002']);
+  r = parse('Arun khan S/O Salim khan, village Testpur, 9000000001, 500001'); assert.equal(r.name, 'Arun khan'); assert.match(r.address, /^S\/O Salim khan, village Testpur/);
+  r = parse('arun khan purani masjid ke samne testpura north 500001 9000000001'); assert.deepEqual([r.name, r.nameGuess, r.pincode], ['arun khan', true, '500001']);
+  r = parse('नाम: सुनील कुमार\nमोबाइल: ९००००००००२\nपता: १२ स्टेशन रोड जयपुर\nपिन: ३०२००१'); assert.deepEqual([r.name, r.mobile, r.pincode], ['सुनील कुमार', '9000000002', '302001']);
+  const g = split('Arun khan\n9000000001\nHouse 4 Karol Bagh 110005\n\nBAD ONE\n12345').map(parse); assert.equal(g.length, 2); assert.equal(g[1].name, 'BAD ONE');
+});
