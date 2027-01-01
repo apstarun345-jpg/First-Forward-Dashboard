@@ -78,6 +78,52 @@ window.FF = window.FF || {};
     return out;
   }
 
+  // 🗄️ v3.125.1104 — Issuance archive (Mac only). The EIR sheet keeps about 95 days. Every finished month that the sheet still has
+  //    whole is saved on the Mac (/api/eir-archive, never replaced by a smaller copy); a month whose first day is no longer in the
+  //    sheet is taken from the archive instead, so the pages keep a year and more of issuance.
+  const ARCH = { idx: null, at: 0, off: false, months: new Map(), posted: new Set(), sheetMin: '' };
+  const archOnMac = () => !!FF.isMac || /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname);
+  const archPack = (r) => [r.key, r.cls, r.type, r.vrnType, r.channel, r.masterId, r.agentId, r.agentName, r.tlId, r.tlName, r.n];
+  function archRow(a) {
+    const key = String(a[0]), d = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)));
+    return { key, d, date: d, ym: key.slice(0, 7), day: d.getDate(), cls: a[1], group: classGroup(a[1]), type: a[2] || 'ISSUANCE', vrnType: a[3] || '', channel: a[4], masterId: a[5] || '', agentId: a[6] || '', agentName: a[7] || '', tlId: a[8] || '', tlName: a[9] || '', n: Number(a[10]) || 0, archived: true };
+  }
+  async function withArchive(rows, filter) {
+    if (ARCH.off || !archOnMac() || !FF.auth || !FF.auth.api) return rows;
+    try {
+      const curYm = U.ymKey(new Date());
+      if (!ARCH.idx || Date.now() - ARCH.at > 10 * 60e3) { const o = await FF.auth.api('/api/eir-archive'); if (!o || !o.on) { ARCH.off = true; return rows; } ARCH.idx = o.months || {}; ARCH.at = Date.now(); }
+      if (!filter) {
+        const tot = {}; let minKey = '';
+        for (const r of rows) { tot[r.ym] = (tot[r.ym] || 0) + r.n; if (!minKey || r.key < minKey) minKey = r.key; }
+        if (minKey) ARCH.sheetMin = minKey;
+        for (const ym of Object.keys(tot)) {   // save finished months the sheet still has from their first day (in the background)
+          const have = ARCH.idx[ym], tag = `${ym}|${tot[ym]}`;
+          if (ym >= curYm || !minKey || minKey > `${ym}-01` || (have && have.total >= tot[ym]) || ARCH.posted.has(tag)) continue;
+          ARCH.posted.add(tag);
+          const pack = rows.filter((r) => r.ym === ym).map(archPack);
+          FF.auth.api('/api/eir-archive', 'POST', { ym, rows: pack }).then((o) => { if (o && o.saved) { ARCH.idx[ym] = { total: o.kept, rows: pack.length, at: Date.now() }; ARCH.months.delete(ym); } }).catch(() => ARCH.posted.delete(tag));
+        }
+      }
+      if (!ARCH.sheetMin) return rows;
+      const use = Object.keys(ARCH.idx).filter((ym) => ym < curYm && `${ym}-01` < ARCH.sheetMin).sort().slice(-24);
+      if (!use.length) return rows;
+      const keep = rows.filter((r) => !use.includes(r.ym)), add = [];
+      for (const ym of use) {
+        let list = ARCH.months.get(ym);
+        if (!list) { const o = await FF.auth.api(`/api/eir-archive?ym=${ym}`); list = ((o && o.rows) || []).map(archRow); ARCH.months.set(ym, list); }
+        for (const r of list) {
+          if (filter && filter.tl && r.tlName !== filter.tl) continue;
+          if (filter && filter.agent && r.agentName !== filter.agent) continue;
+          if (filter && filter.channel && r.channel !== filter.channel) continue;
+          add.push({ ...r });
+        }
+      }
+      return add.length ? add.concat(keep) : rows;
+    } catch { return rows; }   // the archive never breaks the pages: the sheet rows are used as they are
+  }
+  async function archiveStatus() { try { const o = await FF.auth.api('/api/eir-archive'); return o && o.on ? o.months || {} : null; } catch { return null; } }
+
   /** Daily rows: [{ key, d, ym, day, cls, group, type, vrnType, channel, n }] */
   async function loadDaily(filter, opts) {
     const e = FF.config.eir;
@@ -106,7 +152,7 @@ window.FF = window.FF || {};
       });
     }
     if (filter && filter.wrongVrn) { rows.forEach((r) => { r.ruleWrong = true; }); return rows; } // wrong-VRN drilldown: EIR only
-    return applyGvLiveToday(rows);
+    return applyGvLiveToday(await withArchive(rows, filter));
   }
 
   /**
@@ -789,5 +835,5 @@ window.FF = window.FF || {};
     (rows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; if (none(r.agentName) && none(r.tlName)) { o.free += n; return; } o.n += n; if (classGroup(r.cls) === 'VC5+') o.comm += n; else o.core += n; o.byClass.set(r.cls, (o.byClass.get(r.cls) || 0) + n); });
     return o;
   }
-  FF.model = { classGroup, heldStock, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
+  FF.model = { archiveStatus, classGroup, heldStock, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
 })(window.FF);

@@ -47,3 +47,9 @@ html[data-theme="dark"] .ds-chip { background: #1e2a48; color: #c7d4f0; }
 html[data-theme="dark"] .ds-tbl tr.ds-group td { background: #16213d; color: #bcd0ff; }
 html[data-theme="dark"] .ds-pill.ok { background: #052e16; color: #86efac; } html[data-theme="dark"] .ds-pill.load { background: #3b2a06; color: #fde68a; } html[data-theme="dark"] .ds-pill.bad { background: #3f0d0d; color: #fca5a5; } html[data-theme="dark"] .ds-pill.wait { background: #13244d; color: #9cc0ff; }
 @media (max-width: 900px) { .ds-hero { grid-template-columns: 1fr 1fr; } .ds-hero-main { grid-column: 1 / -1; } .ds-search { min-width: 0; flex: 1 1 100%; } }
+/* 🗄️ v3.125.1104 — issuance archive */
+.ds-arch { padding: 12px 14px; display: grid; gap: 8px; }
+.ds-arch-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ds-arch-h span { flex-basis: 100%; }
+.ds-arch-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.ds-arch-m { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: 999px; background: #dbeafe; color: #1e3a8a; font-size: 12.5px; }
+html[data-theme='dark'] .ds-arch-m { background: rgba(37, 99, 235, .2); color: #bfdbfe; }

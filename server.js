@@ -2348,10 +2348,11 @@ async function readSignedCopy(req) {
   if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
   try { return JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON'); }
 }
-function readBody(req) {
+function readBody(req, max) {
+  const limit = Number(max) > 0 ? Number(max) : MAX_BODY;
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Error('Body too large')); req.destroy(); return; } chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Body too large')); req.destroy(); return; } chunks.push(c); });
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Error('Invalid JSON')); } });
     req.on('error', reject);
   });
@@ -13225,6 +13226,28 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
     requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
+  }
+  // 🗄️ v3.125.1104 — Issuance archive on the Mac: the EIR sheet keeps ~95 days, so each finished month's daily issuance rows
+  //    (the same grouped rows the pages use) are kept here as a file per month, and pages use them once the sheet no longer has the whole month.
+  if (p === '/api/eir-archive') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY && !process.env.EIR_ARCHIVE) return sendJson(res, 200, { ok: true, on: false, months: {} });
+    if (method === 'GET') {
+      const ym = String(url.searchParams.get('ym') || '');
+      if (ym) { if (!/^\d{4}-\d{2}$/.test(ym)) throw new HttpError(400, 'Bad month'); const one = await eirArchiveRead(ym); return sendJson(res, 200, { ok: true, ym, total: one ? one.total : 0, rows: one ? one.rows : [] }, { 'Cache-Control': 'private, max-age=3600' }); }
+      return sendJson(res, 200, { ok: true, on: true, months: await eirArchiveIndex() }, { 'Cache-Control': 'private, no-store' });
+    }
+    if (method === 'POST') {
+      const b = await readBody(req, 40 * 1048576), ym = String(b.ym || ''), rows = Array.isArray(b.rows) ? b.rows : null;
+      if (!/^\d{4}-\d{2}$/.test(ym) || !rows || rows.length > 150000) throw new HttpError(400, 'Bad archive month');
+      const now = new Date(Date.now() + 330 * 60e3), curYm = now.toISOString().slice(0, 7);
+      if (ym >= curYm) throw new HttpError(400, 'Only finished months are kept');
+      const clean = [];
+      let total = 0;
+      for (const r of rows) { if (!Array.isArray(r) || r.length < 11) continue; const key = String(r[0] || ''), n = Math.round(Number(r[10]) || 0); if (!key.startsWith(ym) || n <= 0) continue; total += n; clean.push([key, ...r.slice(1, 10).map((x) => String(x == null ? '' : x).slice(0, 80)), n]); }
+      const out = await eirArchiveWrite(ym, total, clean);
+      return sendJson(res, 200, { ok: true, ym, total, saved: out.saved, kept: out.kept });
+    }
   }
   // 🗒️ v3.125.1100 — Notes & decisions on an agent / TL profile (Master Search): saved on both sites and, at once, as a row in the AGENT_NOTES tab
   if (p === '/api/agent-notes') {
@@ -24156,6 +24179,27 @@ const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x =
 const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
 setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
 const whatsNewList = { files: null, text: new Map() };
+// 🗄️ v3.125.1104 — issuance archive (see /api/eir-archive): DATA_DIR/eir-archive/YYYY-MM.json.gz, a month is only replaced by a copy with
+//    at least as many tags (the sheet drops old days, so a later read of a month can be smaller and must never overwrite the full one).
+const EIR_ARCH_DIR = path.join(DATA_DIR, 'eir-archive'), eirArchMemo = { index: null };
+async function eirArchiveRead(ym) { try { const buf = await fs.readFile(path.join(EIR_ARCH_DIR, `${ym}.json.gz`)); return JSON.parse(zlib.gunzipSync(buf).toString('utf8')); } catch { return null; } }
+async function eirArchiveIndex() {
+  if (eirArchMemo.index) return eirArchMemo.index;
+  const out = {}; let files = []; try { files = await fs.readdir(EIR_ARCH_DIR); } catch { files = []; }
+  for (const f of files) { const m = /^(\d{4}-\d{2})\.json\.gz$/.exec(f); if (!m) continue; const d = await eirArchiveRead(m[1]); if (d) out[m[1]] = { total: d.total, rows: d.rows.length, at: d.at }; }
+  eirArchMemo.index = out; return out;
+}
+async function eirArchiveWrite(ym, total, rows) {
+  const idx = await eirArchiveIndex(), old = idx[ym];
+  if (old && old.total >= total) return { saved: false, kept: old.total };
+  await fs.mkdir(EIR_ARCH_DIR, { recursive: true });
+  const f = path.join(EIR_ARCH_DIR, `${ym}.json.gz`), tmp = `${f}.tmp`;
+  await fs.writeFile(tmp, zlib.gzipSync(JSON.stringify({ v: 1, ym, total, at: Date.now(), rows }), { level: 9 }));
+  await fs.rename(tmp, f);
+  idx[ym] = { total, rows: rows.length, at: Date.now() };
+  console.log(`🗄️ issuance archive: ${ym} saved (${total} tags, ${rows.length} rows)${old ? `, was ${old.total}` : ''}`);
+  return { saved: true, kept: total };
+}
 // 🗒️ v3.125.1100 — agent / TL notes (see /api/agent-notes)
 const AGENT_NOTE_TYPES = ['Hold', 'Increment', 'Rate change', 'Follow-up', 'Warning', 'Other'];
 const AGENT_NOTES_SHEET = (process.env.AGENT_NOTES_SHEET_ID || '1v-86y8xUr4L73Qd3FpSEljZ_fLkhu7liJIeIBljPNmE').trim(), AGENT_NOTES_TAB = (process.env.AGENT_NOTES_TAB || 'AGENT_NOTES').trim();
