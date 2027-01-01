@@ -259,7 +259,7 @@
     if (!ff.length && !gv.length) return null;
     // 📅 Home jaisa: total = abhi tak (GV ka aaj ka live bhi), lekin run-rate / andaaza / din-wise = kal tak (report-cutoff). Home ka observedDay.
     const dim0 = U.daysInMonth ? U.daysInMonth(cur) : 30;
-    const rd = Math.max(1, Math.min(dim0, Number(hCtx && hCtx.observedDay) || (new Date().getDate() - 1) || 1));
+    const rd = Math.max(1, Math.min(dim0, Number(hCtx && hCtx.observedDay) || (U.ymKey && cur !== U.ymKey(new Date()) ? dim0 : (new Date().getDate() - 1)) || 1));
     const blank = () => ({ total: 0, vc4: 0, vc20: 0, vc5: 0, rep: 0, days: new Map(), agents: new Map(), prevTotal: 0, prevSame: 0, lastDay: 0, rd, r: { total: 0, vc4: 0, vc20: 0, vc5: 0 }, todayGv: 0 });
     const out = { ff: blank(), gv: blank(), all: blank(), cur, prev };
     const add = (ch, r) => {
