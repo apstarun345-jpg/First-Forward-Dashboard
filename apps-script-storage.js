@@ -8,14 +8,19 @@
 // Every record is encrypted (AES-256-GCM, key derived from the secret) BEFORE it leaves this
 // server, so even a publicly viewable workbook never exposes usernames, password hashes or sessions.
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 export const APPS_SCRIPT_KINDS = ['users', 'sessions', 'settings', 'resets', 'notify'];
 const VERSION = 'APNAPAYMENT_AS_V1';
+// v3.125.1095 — records are gzipped before they are encrypted (a 10 MB notify record goes as ~1 MB): Render's free 5 GB of bandwidth
+const VERSION_Z = 'APNAPAYMENT_AS_V2Z';
+const gzipAsync = (b) => new Promise((ok, no) => zlib.gzip(b, { level: 6 }, (e, out) => (e ? no(e) : ok(out))));
+export const storeBytes = { out: 0, writes: 0 };   // what the storage writes sent, for the bandwidth meter
 const MAX_BYTES = 12 * 1024 * 1024;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class AppsScriptStore {
-  constructor({ url, secret, fetchImpl = globalThis.fetch, wait = sleep, batchDelay = 350, slowKinds = { notify: Number(process.env.NOTIFY_SAVE_MS) || 4000 } } = {}) {
+  constructor({ url, secret, fetchImpl = globalThis.fetch, wait = sleep, batchDelay = 350, slowKinds = { notify: Number(process.env.NOTIFY_SAVE_MS) || (process.env.SITE_COPY === '1' ? 4000 : 20000) } } = {}) {
     const allowLocal = process.env.APPS_SCRIPT_ALLOW_LOCAL === '1'; // tests / local mock only
     if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url || '') && !(allowLocal && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url || ''))) {
       throw new Error('APPS_SCRIPT_URL must be the deployed Apps Script web-app URL (https://script.google.com/macros/s/…/exec).');
@@ -44,7 +49,7 @@ export class AppsScriptStore {
   }
 
   get acceptsRaw() { return true; }
-  aad(kind) { return Buffer.from(`${VERSION}:${kind}`); }
+  aad(kind, ver = VERSION) { return Buffer.from(`${ver}:${kind}`); }
   encode(kind, value, raw) {
     if (!APPS_SCRIPT_KINDS.includes(kind)) throw new Error('Unknown storage record.');
     const plain = Buffer.isBuffer(raw) ? raw : Buffer.from(typeof raw === 'string' ? raw : JSON.stringify(value));
@@ -62,16 +67,17 @@ export class AppsScriptStore {
     total += lead.length;
     for (const [kind, entry] of batch) {
       if (!APPS_SCRIPT_KINDS.includes(kind)) throw new Error('Unknown storage record.');
-      const plain = Buffer.isBuffer(entry.raw) ? entry.raw : Buffer.from(typeof entry.raw === 'string' ? entry.raw : JSON.stringify(entry.value));
-      if (plain.length > MAX_BYTES) throw new Error(`${kind} storage exceeds 12 MB. Reduce uploaded images or archive records.`);
-      const head = `${items.length ? ',' : ''}"${kind}":{"v":"${VERSION}","data":"`;
-      items.push({ kind, plain, head }); total += head.length + Math.ceil((28 + plain.length) / 3) * 4 + 2;
+      const raw0 = Buffer.isBuffer(entry.raw) ? entry.raw : Buffer.from(typeof entry.raw === 'string' ? entry.raw : JSON.stringify(entry.value));
+      if (raw0.length > MAX_BYTES) throw new Error(`${kind} storage exceeds 12 MB. Reduce uploaded images or archive records.`);
+      const ver = Buffer.isBuffer(entry.gz) ? VERSION_Z : VERSION, plain = ver === VERSION_Z ? entry.gz : raw0;
+      const head = `${items.length ? ',' : ''}"${kind}":{"v":"${ver}","data":"`;
+      items.push({ kind, plain, head, ver }); total += head.length + Math.ceil((28 + plain.length) / 3) * 4 + 2;
     }
     const body = Buffer.allocUnsafeSlow(total); let at = lead.copy(body, 0);
-    for (const { kind, plain, head } of items) {
+    for (const { kind, plain, head, ver } of items) {
       at += body.write(head, at, 'latin1');
       const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', this.key, iv);
-      cipher.setAAD(this.aad(kind));
+      cipher.setAAD(this.aad(kind, ver));
       // record = iv (12) + tag (16) + encrypted bytes. The tag is known only at the end, so the first 30 bytes (40 characters) are filled in last.
       const start = at, two = cipher.update(plain.subarray(0, 2));
       at += Math.ceil((28 + two.length) / 3) * 4;
@@ -85,13 +91,14 @@ export class AppsScriptStore {
     return body;
   }
   decode(kind, record) {
-    if (!record || record.v !== VERSION || typeof record.data !== 'string') throw new Error(`Invalid ${kind} record in APP_STORAGE.`);
+    if (!record || (record.v !== VERSION && record.v !== VERSION_Z) || typeof record.data !== 'string') throw new Error(`Invalid ${kind} record in APP_STORAGE.`);
     try {
       const sealed = Buffer.from(record.data, 'base64');
       const decipher = crypto.createDecipheriv('aes-256-gcm', this.key, sealed.subarray(0, 12));
       decipher.setAuthTag(sealed.subarray(12, 28));
-      decipher.setAAD(this.aad(kind));
-      return JSON.parse(Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8'));
+      decipher.setAAD(this.aad(kind, record.v));
+      const open = Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]);
+      return JSON.parse((record.v === VERSION_Z ? zlib.gunzipSync(open) : open).toString('utf8'));
     } catch {
       throw new Error(`Cannot decrypt ${kind} from APP_STORAGE. APPS_SCRIPT_SECRET changed? Use the ORIGINAL secret. Nothing was reset.`);
     }
@@ -254,7 +261,7 @@ export class AppsScriptStore {
   save(kind, value, raw) {
     return new Promise((resolve, reject) => {
       const entry = this.pending.get(kind) || { value: null, waiters: [] };
-      entry.value = value; entry.raw = typeof raw === 'string' || Buffer.isBuffer(raw) ? raw : undefined;
+      entry.value = value; entry.raw = typeof raw === 'string' || Buffer.isBuffer(raw) ? raw : undefined; entry.gz = undefined;
       entry.waiters.push({ resolve, reject });
       this.pending.set(kind, entry);
       this.schedule(this.slowKinds[kind] ?? this.batchDelay);
@@ -274,7 +281,10 @@ export class AppsScriptStore {
     const batch = new Map(this.pending);
     this.pending.clear();
     const job = (async () => {
-      const out = await this.call('write', {}, { body: this.writeBody(batch), timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
+      // gzip each record first (off the main thread); a record that cannot be gzipped goes as before
+      for (const entry of batch.values()) { if (entry.gz || this.noGzip) continue; try { const raw0 = Buffer.isBuffer(entry.raw) ? entry.raw : Buffer.from(typeof entry.raw === 'string' ? entry.raw : JSON.stringify(entry.value)); if (raw0.length > 2048) entry.gz = await gzipAsync(raw0); } catch { entry.gz = null; } }
+      const wire = this.writeBody(batch); storeBytes.out += wire.length; storeBytes.writes++;
+      const out = await this.call('write', {}, { body: wire, timeoutMs: this.writeTimeoutMs, attempts: (this.attempts || 3) >= 3 ? Math.max(5, this.attempts || 3) : this.attempts });   // v3.125.260 — lock busy par save chhoote nahi
       this.lastSavedAt = String(out.savedAt || new Date().toISOString());
       try { if (typeof this.onSaved === 'function') this.onSaved([...batch.keys()]); } catch { /* hook optional */ }
     })();
@@ -289,7 +299,7 @@ export class AppsScriptStore {
       for (const [kind, entry] of batch) {
         const tries = (entry.retries || 0) + 1;
         if (tries > (this.maxRequeue ?? 60) || this.pending.has(kind)) continue;
-        this.pending.set(kind, { value: entry.value, raw: entry.raw, waiters: [], retries: tries });
+        this.pending.set(kind, { value: entry.value, raw: entry.raw, gz: entry.gz, waiters: [], retries: tries });
         maxTry = Math.max(maxTry, tries);
       }
       if (maxTry) this.schedule(Math.min(120000, (this.requeueDelayMs ?? 15000) * maxTry));

@@ -56,7 +56,7 @@ import inspector from 'node:inspector';
 import v8 from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { sheetsStoreFromEnv } from './sheets-storage.js';
-import { appsScriptStoreFromEnv, AppsScriptStore } from './apps-script-storage.js';
+import { appsScriptStoreFromEnv, AppsScriptStore, storeBytes } from './apps-script-storage.js';
 import { jsonBuffer, jsonHash, pack, packSync, unpack } from './json-pieces.js';
 import { agentWatchCalc, byTl, isoAdd, niceDay, stockForecast, newAgentJourney } from './agent-watch.js';
 import { courierCompare, noteSeen } from './courier-compare.js';
@@ -652,11 +652,15 @@ async function notifyGuardRun() {
 }
 // ⚡ v3.125.99 — notify me do tarah ka data: (a) user ka kaam — tag requests / workspace / push / watch → turant save;
 // (b) auto notifications / audit / activity log → har 5 min ek baar (pehle ~har minute 0.8 MB Apps Script write = storage timeouts).
-const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || 5 * 60e3);
+const NOTIFY_LAZY_MS = Math.max(30e3, Number(process.env.NOTIFY_LAZY_MS) || (process.env.SITE_COPY === '1' ? 5 : 20) * 60e3);   // v3.125.1095 — Render: 20 min (free bandwidth); the Mac keeps 5
 let notifyImpSig = '', notifyLazyTimer = null;
+// 🌙 v3.125.1095 — Render sleeps 10 PM – 6 AM IST (free instance hours): no self-ping, and the Mac does not call it in those hours
+const RENDER_NIGHT_FROM = Number(process.env.RENDER_NIGHT_FROM ?? 22), RENDER_NIGHT_TO = Number(process.env.RENDER_NIGHT_TO ?? 6);
+const renderNight = (t = Date.now()) => { const h = new Date(t + 5.5 * 3600e3).getUTCHours(); return RENDER_NIGHT_FROM > RENDER_NIGHT_TO ? h >= RENDER_NIGHT_FROM || h < RENDER_NIGHT_TO : h >= RENDER_NIGHT_FROM && h < RENDER_NIGHT_TO; };
 // v3.125.887 — watch.entities (the entity-watch baseline, re-written by a background job) is not user work: leave it out of the
 // signature so a baseline change rides on the 5-min lazy save instead of forcing a full ~10 MB save at once.
-const notifyImportantSig = () => { try { const n = db.notify || {}; const w = n.watch && typeof n.watch === 'object' ? { ...n.watch, entities: undefined } : (n.watch || null); return jsonHash([n.workspace || null, n.push || null, w]); } catch { return ''; } };
+// v3.125.1095 — background watch state (alerts, courier days, baselines) is not user work: it rides on the lazy save
+const notifyImportantSig = () => { try { const n = db.notify || {}; const w = null; return jsonHash([n.workspace || null, n.push || null, w]); } catch { return ''; } };
 // v3.125.998 — nothing is saved before the stored data has been read: a background job that saved in those first seconds after a start
 // wrote an almost empty record over the real one, and only the notify guard put the tag requests back (19–22 Dec, after deploys).
 const storageGate = () => { let go; const g = { ready: false, p: new Promise((ok) => { go = ok; }) }; g.open = () => { g.ready = true; go(); }; return g; };
@@ -11738,6 +11742,7 @@ function macKeeper() {
       if (mac) run('/usr/bin/osascript', ['-e', 'on run a', '-e', 'display notification (item 2 of a) with title (item 1 of a) sound name "Glass"', '-e', 'end run', title, body]).catch(() => {});
     },
     look: async () => {
+      if (process.env.RENDER_SLEEP !== '0' && renderNight()) return { online: true, ok: true, ms: 0, night: true };   // 🌙 Render sleeps 10 PM – 6 AM: do not wake it
       try { const r = await get(`${LIVE}/api/health?w=${Date.now()}`, 45e3); if (r.status === 200) { let v = ''; try { v = JSON.parse(r.body).version || ''; } catch { /* no version */ } return { online: true, ok: true, ms: r.ms, version: v }; } return { online: true, ok: false, ms: r.ms }; } catch { /* is it Render or this Mac's internet? */ }
       const net = await get('https://www.google.com/generate_204', 8e3).then((r) => r.status < 500).catch(() => false); return { online: net, ok: false, ms: 0 };
     },
@@ -16104,7 +16109,9 @@ async function handleApi(req, res, url) {
     if (tagSheetStore) return tagSheetStore;
     const url = (process.env.APPS_SCRIPT_URL || '').trim(), secret = (process.env.APPS_SCRIPT_SECRET || '').trim();
     if (!url || !secret) return null;
-    try { tagSheetStore = new AppsScriptStore({ url, secret }); tagSheetStore.timeoutMs = Math.max(tagSheetStore.timeoutMs || 0, Number(process.env.TAG_SHEET_TIMEOUT_MS) || 60000); } catch { tagSheetStore = null; }   // v3.125.61 — sheet append slow ho sakta hai (bada doc)
+    try { tagSheetStore = new AppsScriptStore({ url, secret }); tagSheetStore.timeoutMs = Math.max(tagSheetStore.timeoutMs || 0, Number(process.env.TAG_SHEET_TIMEOUT_MS) || 60000); } catch { tagSheetStore = null; }
+    // 🌙 v3.125.1095 — the Mac leaves Render asleep at night: what goes to / comes from the live site waits till 6 AM (the callers try again later)
+    if (tagSheetStore && SITE_COPY && process.env.RENDER_SLEEP !== '0') { const call0 = tagSheetStore.call.bind(tagSheetStore); tagSheetStore.call = (action, ...a) => (/^(pullfromlive|sendtolive)$/.test(String(action)) && renderNight() ? Promise.reject(new Error('the live site sleeps until 6 AM')) : call0(action, ...a)); }   // v3.125.61 — sheet append slow ho sakta hai (bada doc)
     return tagSheetStore;
   }
   // 🧭 v3.125.370 — row banate waqt cfg (date format) + Address book (agent mobile fallback) yahan rehte hain (sync build).
@@ -16829,6 +16836,7 @@ async function handleApi(req, res, url) {
     for (;;) {
       try {
         const store = sheetSyncStore(); if (!store) { await nap(15e3); continue; }
+        if (process.env.RENDER_SLEEP !== '0' && renderNight()) { await nap(5 * 60e3); continue; }   // 🌙 Render sleeps 10 PM – 6 AM
         const w0 = workspaceStore(), since = String(w0.liveCursor || ''), edge = new Date((Date.parse(since) || 0) - 180e3).toISOString();
         const seen = since ? (w0.tagRequests || []).filter((r) => r && r.liveRev && r.liveRev >= edge).map((r) => `${r.id}@${r.liveRev}`).slice(-400) : [];
         if (liveSync.remote) seen.push(`sync@${liveSync.remote}`);
@@ -16995,7 +17003,7 @@ async function handleApi(req, res, url) {
   }
   /** 🕒 v3.125.1020 — visits of both sites, exchanged every two minutes (the same signed way as the rest). */
   async function visitsWithLive() {
-    const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready) return; g.busy = true;
+    const store = sheetSyncStore(), g = (globalThis.__visitSync ||= { busy: false, sent: 0 }); if (!SITE_COPY || g.busy || !store || !storageOpen.notify.ready || (process.env.RENDER_SLEEP !== '0' && renderNight())) return; g.busy = true;
     try {
       const at = Date.now(), out = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'visits', rows: visitLog().mine(g.sent - 5 * 60e3).slice(-500), after: visitLog().newestOther(), reqs: askList(workspaceStore().tagRequests), ...(robotVoice && macLink.url ? { voice: { link: macLink.url, state: robotVoice.status().state } } : {}) }] }, { attempts: 1, timeoutMs: 45e3 });
       const r = out && out.sync; if (r && Array.isArray(r.visits)) { g.sent = at; if (visitLog().merge(r.visits)) visitSave(); }
@@ -17006,6 +17014,7 @@ async function handleApi(req, res, url) {
   async function syncWithLive() {
     const S = liveSync, store = sheetSyncStore();
     if (!SITE_COPY || S.busy || !store || Date.now() < S.next || !db.users.length) return;
+    if (process.env.RENDER_SLEEP !== '0' && renderNight()) return;   // 🌙 Render sleeps 10 PM – 6 AM: the exchange waits, no error shown
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     const now0 = syncItems();
     if (S.base && S.local === now0.digest && (!S.seen || S.seen === S.remote)) return;
@@ -17241,6 +17250,11 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const l = workspaceStore().tagRequests || []; let m = ''; for (const r of l) { const v = revOf(r); if (v > m) m = v; }
     return sendJson(res, 200, { ok: true, rev: `${l.length}|${m}` });
+  }
+  // 📉 v3.125.1095 — bandwidth meter (admin)
+  if (p === '/api/egress' && method === 'GET') {
+    requireAdmin(user);
+    return sendJson(res, 200, { ok: true, since: new Date(EGRESS.since).toISOString(), answersMb: Math.round(EGRESS.total / 1048576 * 100) / 100, storageMb: Math.round(storeBytes.out / 1048576 * 100) / 100, storageWrites: storeBytes.writes, night: renderNight(), top: egressTop(40) }, { 'Cache-Control': 'no-store' });
   }
   // 🚚 v3.125.1092 — which courier works best, overall and by area (admin)
   if (p === '/api/courier-compare' && method === 'GET') {
@@ -24056,9 +24070,16 @@ function bootResponse(res, status = 503) {
   }));
 }
 
+/** 📉 v3.125.1095 — bandwidth meter: bytes each kind of answer sent, and what the storage writes sent (admin: /api/egress) */
+const EGRESS = (globalThis.__ffEgress ||= { since: Date.now(), by: new Map(), total: 0 });
+const egressKey = (p) => { if (p.startsWith('/api/')) return p.split('/').slice(0, 4).join('/').replace(/\/\d[\w-]*$/, '/:id'); const m = /\.(\w+)$/.exec(p); return m ? `static .${m[1]}` : 'page'; };
+const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x = EGRESS.by.get(k) || { n: 0, b: 0 }; x.n++; x.b += n; EGRESS.by.set(k, x); EGRESS.total += n; if (EGRESS.by.size > 400) { const low = [...EGRESS.by.entries()].sort((a, b) => a[1].b - b[1].b).slice(0, 100); low.forEach(([kk]) => EGRESS.by.delete(kk)); } };
+const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
+setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    { const sock = req.socket, s0 = (sock && sock.bytesWritten) || 0; res.once('finish', () => { try { egressNote(url.pathname, ((sock && sock.bytesWritten) || 0) - s0); } catch { /* the meter never breaks an answer */ } }); }
     if (url.pathname.startsWith('/api/')) {
       const rid = ++activeReqSeq;
       let q = ''; try { const sp = url.searchParams; q = sp.get('tq') ? `${sp.get('sheet') || sp.get('gid') || ''}:${String(sp.get('tq')).slice(0, 60)}` : ''; } catch { /* optional */ }
@@ -24492,7 +24513,7 @@ async function start() {
     // Har 10 min apne public URL par chhota ping (KEEP_AWAKE=0 se band). Free plan ke 750 ghante/mahina me ek service 24×7 aa jaati hai.
     const selfUrl = String(process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
     if (selfUrl && process.env.KEEP_AWAKE !== '0') {
-      setInterval(() => { fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();
+      setInterval(() => { if (renderNight()) return; fetch(`${selfUrl}/api/version`, { headers: { 'User-Agent': 'ff-keepawake' } }).catch(() => {}); }, 8 * 60e3).unref();   // 🌙 not at night: Render may sleep
     }
     // 💾 gviz cache: boot par disk se wapas, phir har 10 min disk par
     liveTabsStart();
