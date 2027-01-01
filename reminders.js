@@ -1,5 +1,5 @@
 /* Reminders (v3.125.1106) — the admin's own reminders. Three parts: the page (set one, see the list), the popup that comes at the set
-   time on whatever page is open (soft bell at full volume, then the robot says it), and "Remind me" on an agent / TL profile.
+   time on whatever page is open (soft bell at full volume, then the robot says it, for a minute unless it is answered), and "Remind me" on an agent / TL profile.
    Server: /api/reminders (GET list, POST add / change) and /api/reminders/act. Phone and Telegram are sent by the server. */
 window.FF = window.FF || {}; FF.pages = FF.pages || {};
 (function (FF) {
@@ -7,7 +7,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   const U = FF.util, esc = U.esc, DAY = 864e5;
   const IC = {
     alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3L2.5 5.5M19 3l2.5 2.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
-    bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>', open: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'
+    mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>', open: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'
   };
   const svg = (n, s) => `<svg width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
   const REP = [['once', 'Once'], ['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']], VIA = [['screen', 'On screen'], ['robot', 'Robot voice'], ['phone', 'Phone'], ['tg', 'Telegram']];
@@ -39,14 +39,14 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   }
 
   // ------------------------------------------------------------------ sound
-  let ac = null;
+  let ac = null, bellOut = null;
   function audio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {}); } catch { ac = null; } return ac; }
   const allowed = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
   /** The soft bell, as loud as the device is set to. → resolves when it has rung (false: the browser did not let it) */
   async function bell() {
     if (!allowed()) return false; const c = audio(); if (!c) return false;
     if (c.state !== 'running') await Promise.race([c.resume().catch(() => {}), new Promise((ok) => setTimeout(ok, 800))]); if (c.state !== 'running') return false;
-    const out = c.createDynamicsCompressor(); out.threshold.value = -8; out.ratio.value = 12; out.connect(c.destination); const t0 = c.currentTime + 0.05;
+    const out = c.createDynamicsCompressor(); out.threshold.value = -8; out.ratio.value = 12; out.connect(c.destination); bellOut = out; const t0 = c.currentTime + 0.05;
     [0, 1.1].forEach((s) => [[880, 1, 1.5], [1760, 0.45, 1], [2640, 0.2, 0.6]].forEach(([f, g, d]) => {
       const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f; a.gain.setValueAtTime(0.0001, t0 + s); a.gain.exponentialRampToValueAtTime(g, t0 + s + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t0 + s + d); o.connect(a).connect(out); o.start(t0 + s); o.stop(t0 + s + d + 0.05);
     }));
@@ -65,25 +65,52 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       const v = sy.getVoices().find((x) => /^hi/i.test(x.lang)); if (v) u.voice = v; sy.cancel(); sy.speak(u);
     } catch { /* no voice on this device */ }
   }
-  // Each turn rings once, in one tab only.
-  const RANG = 'ffRemRang', rang = () => { try { return JSON.parse(localStorage.getItem(RANG) || '{}') || {}; } catch { return {}; } };
+  // It rings for one minute (v3.125.1108): the bell every few seconds, the robot at the start and again half way, until it is answered
+  // or Stop sound is pressed. Each turn rings in one tab only.
+  const RING_MS = 60e3, TALK_MS = 28e3, GAP_MS = 2500, RANG = 'ffRemRang', rang = () => { try { return JSON.parse(localStorage.getItem(RANG) || '{}') || {}; } catch { return {}; } };
+  const ringing = new Map();   // id → { due, end, talk: when the robot says it next }
+  let loop = false, wake = null;
+  const rest = (ms) => new Promise((ok) => { const t = setTimeout(ok, ms); wake = () => { clearTimeout(t); ok(); }; });
+  const live = () => { for (const [id, x] of ringing) if (shown.get(id) !== x.due || Date.now() >= x.end) ringing.delete(id); stopBtn(); return ringing.size; };
+  const stopBtn = () => document.querySelectorAll('#rem-pop [data-rem-quiet]').forEach((b) => { b.hidden = !ringing.has(b.closest('[data-rem-card]').dataset.remCard); });
+  /** Silent at once. Without an id: all of them. */
+  function quiet(id) {
+    if (id ? !ringing.delete(id) : !ringing.size) return; if (!id) ringing.clear(); stopBtn(); if (ringing.size) return;
+    if (bellOut) { try { bellOut.disconnect(); } catch { /* already */ } bellOut = null; }
+    try { if (FF.mascot && FF.mascot.hushNow) FF.mascot.hushNow(); else window.speechSynthesis.cancel(); } catch { /* no voice */ }
+    if (wake) wake();
+  }
+  function mark(list) { const L = rang(), keep = new Set(S.items.map((r) => r.id)); for (const r of list) L[r.id] = r.due; for (const k of Object.keys(L)) if (!keep.has(k)) delete L[k]; try { localStorage.setItem(RANG, JSON.stringify(L)); } catch { /* private window */ } }
+  function begin(list) { const L = rang(), t = Date.now(), fresh = list.filter((r) => L[r.id] !== r.due && shown.get(r.id) === r.due); for (const r of fresh) ringing.set(r.id, { due: r.due, end: t + RING_MS, talk: t }); return fresh; }
   async function ring(list) {
+    if (loop) { mark(begin(list)); stopBtn(); return; }   // this tab is ringing already: the new one joins in
     const go = async () => {
-      const L = rang(), fresh = list.filter((r) => L[r.id] !== r.due); if (!fresh.length) return;
-      const talk = async () => { for (const r of fresh) L[r.id] = r.due; const keep = new Set(S.items.map((r) => r.id)); for (const k of Object.keys(L)) if (!keep.has(k)) delete L[k]; try { localStorage.setItem(RANG, JSON.stringify(L)); } catch { /* private window */ }
-        for (const r of fresh.filter((x) => x.via.includes('robot')).slice(0, 3)) if (shown.has(r.id)) await speak(words(r)); };
-      if (await bell()) return talk();
-      // The browser keeps a page silent until it has been clicked once: ring with the first click, if it is still waiting then.
-      const again = () => { document.removeEventListener('pointerdown', again, true); document.removeEventListener('keydown', again, true); setTimeout(() => { const still = list.filter((r) => shown.has(r.id)); if (still.length) ring(still); }, 400); };
-      document.addEventListener('pointerdown', again, true); document.addEventListener('keydown', again, true);
+      const first = begin(list); if (!first.length) return; loop = true;
+      try {
+        if (!await bell()) { ringing.clear(); stopBtn(); return 'blocked'; }
+        mark(first); let asked = Date.now();
+        while (live()) {
+          for (const [id, x] of [...ringing]) {
+            const r = S.items.find((y) => y.id === id); if (!r || !ringing.has(id) || Date.now() < x.talk || !r.via.includes('robot')) continue;
+            x.talk = Date.now() + TALK_MS; await Promise.race([speak(words(r)), rest(15e3)]);
+          }
+          if (!live()) break; await rest(GAP_MS); if (!live()) break;
+          if (Date.now() - asked > 10e3) { asked = Date.now(); load(); }   // answered on the phone or in Telegram: stop here too
+          await Promise.race([bell(), new Promise((ok) => setTimeout(ok, 4000))]);
+        }
+      } finally { loop = false; }
     };
-    try { if (navigator.locks && navigator.locks.request) await navigator.locks.request('ff-reminder-ring', { ifAvailable: true }, (l) => (l ? go() : null)); else await go(); } catch { /* silent */ }
+    let out; try { if (navigator.locks && navigator.locks.request) out = await navigator.locks.request('ff-reminder-ring', { ifAvailable: true }, (l) => (l ? go() : null)); else out = await go(); } catch { /* silent */ }
+    if (out !== 'blocked') return;
+    // The browser keeps a page silent until it has been clicked once: ring with the first click, if it is still waiting then.
+    const again = () => { document.removeEventListener('pointerdown', again, true); document.removeEventListener('keydown', again, true); setTimeout(() => { const still = S.items.filter((r) => shown.get(r.id) === r.due); if (still.length) ring(still); }, 400); };
+    document.addEventListener('pointerdown', again, true); document.addEventListener('keydown', again, true);
   }
 
   // ------------------------------------------------------------------ popup
   const shown = new Map();   // id → due of the cards on screen
   const wrap = () => { let el = document.getElementById('rem-pop'); if (!el) { el = U.h('<div id="rem-pop" class="rem-pop" role="alertdialog" aria-modal="true" aria-label="Reminder"></div>'); document.body.appendChild(el); el.addEventListener('click', onCard); } return el; };
-  function closeCard(id) { if (!shown.delete(id)) return; const el = document.getElementById('rem-pop'); if (!el) return; el.querySelector(`[data-rem-card="${CSS.escape(id)}"]`)?.remove(); if (!shown.size) el.remove(); }
+  function closeCard(id) { if (!shown.delete(id)) return; quiet(id); const el = document.getElementById('rem-pop'); if (!el) return; el.querySelector(`[data-rem-card="${CSS.escape(id)}"]`)?.remove(); if (!shown.size) el.remove(); }
   function popup() {
     const n = now(), due = S.items.filter((r) => r.due <= n && (r.via.includes('screen') || r.via.includes('robot')));
     for (const id of [...shown.keys()]) { const r = due.find((x) => x.id === id); if (!r || r.due !== shown.get(id)) closeCard(id); }
@@ -91,7 +118,7 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     const el = wrap();
     for (const r of fresh) {
       shown.set(r.id, r.due);
-      el.appendChild(U.h(`<section class="rem-card" data-rem-card="${esc(r.id)}"><div class="rem-card-h"><span class="rem-card-i">${svg('alarm', 30)}</span><div><span class="rem-card-t">${late(r) ? 'Missed reminder' : 'Reminder'}, ${late(r) && dayName(r.due) !== 'Today' ? `${esc(dayName(r.due))} ` : ''}${esc(clock(r.due))}</span><h2>${esc(r.text)}</h2></div></div>
+      el.appendChild(U.h(`<section class="rem-card" data-rem-card="${esc(r.id)}"><div class="rem-card-h"><span class="rem-card-i">${svg('alarm', 30)}</span><div><span class="rem-card-t">${late(r) ? 'Missed reminder' : 'Reminder'}, ${late(r) && dayName(r.due) !== 'Today' ? `${esc(dayName(r.due))} ` : ''}${esc(clock(r.due))}</span><h2>${esc(r.text)}</h2></div><button type="button" class="rem-quiet" data-rem-quiet hidden>${svg('mute', 18)}Stop sound</button></div>
         ${r.link ? `<a class="rem-link" href="${esc(r.link)}" data-rem-go>${svg('open', 16)}Open the profile</a>` : ''}
         <button type="button" class="rem-done" data-rem-do="done">Done</button>
         <div class="rem-later"><button type="button" data-rem-do="later" data-min="10">In 10 min</button><button type="button" data-rem-do="later" data-min="60">In 1 hour</button><button type="button" data-rem-do="tomorrow">Tomorrow</button></div></section>`));
@@ -101,7 +128,8 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
   }
   function onCard(e) {
     const card = e.target.closest('[data-rem-card]'), b = e.target.closest('[data-rem-do]'), id = card && card.dataset.remCard, r = id && S.items.find((x) => x.id === id);
-    if (e.target.closest('[data-rem-go]')) { document.getElementById('rem-pop')?.remove(); shown.clear(); timer && clearTimeout(timer); timer = setTimeout(load, 2 * 60e3); return; }   // it comes back if it is not answered
+    if (e.target.closest('[data-rem-go]')) { document.getElementById('rem-pop')?.remove(); shown.clear(); quiet(); timer && clearTimeout(timer); timer = setTimeout(load, 2 * 60e3); return; }   // it comes back if it is not answered
+    if (e.target.closest('[data-rem-quiet]')) { quiet(id); card.querySelector('.rem-done').focus(); return; }
     if (b && r) act(r, b.dataset.remDo, Number(b.dataset.min) || 0);
   }
 
