@@ -7,6 +7,7 @@ window.FF = window.FF || {};
   const U = FF.util, esc = U.esc, fmt = (n) => (n == null ? '—' : U.fmt(Number(n) || 0));
   const GROUPS = [['main', 'Main sheets', 'sheet'], ['dispatch', 'Dispatch sheets', 'truck'], ['courier', 'Courier sheets', 'box'], ['other', 'Other sheets', 'sheet'], ['built', 'Worked out on the Mac', 'zap']];
   const IC = {
+    db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
     truck: '<path d="M1 6h13v10H1z"/><path d="M14 9h4l4 4v3h-8z"/><circle cx="5.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>',
     box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
@@ -57,10 +58,17 @@ window.FF = window.FF || {};
       <section class="card ds-card"><div class="table-wrap no-tools"><table class="tbl ds-tbl"><thead><tr><th>Data</th><th>Used on</th><th>Sheet last changed</th><th>Mac last read</th><th>Rows</th><th>Status now</th><th>Next auto check</th><th>Action</th></tr></thead><tbody>${body || '<tr><td colspan="8" class="dim">Nothing matches.</td></tr>'}</tbody></table></div>
       <p class="dim small ds-foot">Sheet last changed = when new rows came into the sheet. Mac last read = when this Mac last checked it. Copy kept on the Mac = pages and the robot still answer when Google is slow.</p></section>`;
     if (keep) { const i = el.querySelector('[data-ds-q]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    const hero = el.querySelector('.ds-hero'), A = v.arch;   // 🗄️ v3.125.1104 — issuance archive on this Mac
+    if (hero && A) {
+      const L = Object.keys(A).sort().reverse(), nm = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+      hero.insertAdjacentHTML('afterend', `<section class="card ds-card ds-arch"><div class="ds-arch-h">${svg('db', 16)}<b>Issuance archive on this Mac</b><span class="dim small">The EIR sheet keeps about 95 days. Each finished month is saved here by itself, and pages use it once the sheet no longer has the whole month.</span></div>
+        <div class="ds-arch-l">${L.length ? L.map((ym) => `<span class="ds-arch-m"><b>${esc(nm(ym))}</b>${U.fmt(A[ym].total)} tags</span>`).join('') : '<span class="dim small">Nothing saved yet: the first finished month is saved the next time issuance is read.</span>'}</div></section>`);
+    }
   }
   async function load() {
     clearTimeout(v.t);
     try { v.d = await FF.auth.api('/api/data-status'); } catch (e) { if (!v.d && v.root) v.root.innerHTML = '<section class="card ds-card"><p class="dim">The data status could not be read just now. It tries again in a moment.</p></section>'; }
+    if (v.d && v.d.mac && FF.model && FF.model.archiveStatus && (!v.archAt || Date.now() - v.archAt > 5 * 60e3)) { v.arch = await FF.model.archiveStatus(); v.archAt = Date.now(); }
     if (v.d) { FF.macData = v.d; paint(); }
     if (v.root && v.root.isConnected) v.t = setTimeout(load, v.d && v.d.counts && (v.d.counts.load || v.busy.size) ? 8e3 : 30e3);
   }
