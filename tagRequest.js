@@ -1160,6 +1160,13 @@ body.colorful .tot b { color: var(--tone); }
 .ap .r div { min-width: 0; overflow-wrap: anywhere; }
 .ap .r small, .ap .msg { color: #475569; font-size: 12px; }
 .ap .msg { margin: 8px 0 0; min-height: 16px; } .ap .msg.bad { color: #b91c1c; font-weight: 600; } .ap .msg.ok { color: #166534; font-weight: 600; }
+.ap.many { grid-template-columns: 1fr; } .ap.many #ap-new { order: -1; }
+.ap .ks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; } .ap .ks span { border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 10px; font-weight: 600; color: #334155; } .ap .ks b { font-size: 16px; margin-right: 5px; color: #0b1d4a; } .ap .ks .ok b { color: #166534; } .ap .ks .no b { color: #b91c1c; }
+.ap table { width: 100%; border-collapse: collapse; } .ap th { text-align: left; font-size: 12px; background: #e0ecfa; color: #0b1d4a; padding: 6px 7px; } .ap td { border-top: 1px solid #e2e8f0; padding: 4px 5px; vertical-align: top; } .ap .tw { max-height: 420px; overflow: auto; border: 1px solid #cbd5e1; border-radius: 8px; } .ap th { position: sticky; top: 0; }
+.ap th:nth-last-child(-n+2), .ap td:nth-last-child(-n+2) { width: 1%; white-space: nowrap; }
+.ap td textarea { min-height: 34px; resize: vertical; } .ap td small { color: #475569; }
+.ap .err { border-color: #dc2626 !important; background: #fef2f2 !important; } .ap .gs { border-color: #d97706 !important; background: #fffbeb !important; }
+.ap .tag { display: inline-block; white-space: nowrap; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 700; margin-top: 4px; } .ap .tag.ok { background: #dcfce7; color: #166534; } .ap .tag.no { background: #fee2e2; color: #b91c1c; } .ap .tag.gs { background: #fef3c7; color: #92400e; }
 .ap .sv { display: flex; gap: 6px; align-items: center; font-weight: 600; } .ap .sv input { width: auto; }
 .ap .ft2 { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 9px; }
 .lbl { position: relative; } .lbl.added { outline: 2px solid #0f766e; outline-offset: 1px; }
@@ -1177,8 +1184,8 @@ body.colorful .tot b { color: var(--tone); }
   <span style="color:#666;font-size:12px">Each label is only as tall as its text — no empty space, labels packed 2 per row · Download PDF = PDF file.</span></div>
 <div class="ap" id="ap" hidden>
   <section><h3>Saved address</h3><input id="ap-q" type="search" autocomplete="off" placeholder="Name, mobile, pincode, ID, TL or address" aria-label="Search saved addresses"><div class="res" id="ap-res"></div><p class="msg" id="ap-sm">Type at least 3 letters or digits.</p></section>
-  <section><h3>New address</h3><label>Paste all details<textarea id="ap-paste" rows="4" placeholder="Name, mobile, address and pincode in any order. The boxes below fill by themselves."></textarea></label>
-    <div class="two" id="ap-one"><label>Name *<input id="ap-name" autocomplete="off"></label><label>Mobile *<input id="ap-mobile" inputmode="numeric" autocomplete="off"></label><label>Pincode *<input id="ap-pin" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Agent ID<input id="ap-id" autocomplete="off"></label><label class="wide">Address *<textarea id="ap-addr" rows="2"></textarea></label></div>
+  <section id="ap-new"><h3>New address</h3><label>Paste all details<textarea id="ap-paste" rows="6" placeholder="Paste one address or many, in any format: WhatsApp message, Excel rows, one line, with | or commas. Everything below fills by itself."></textarea></label>
+    <div class="two" id="ap-one"><label>Name *<input id="ap-name" autocomplete="off"></label><label>Mobile *<input id="ap-mobile" inputmode="numeric" autocomplete="off"></label><label>Pincode *<input id="ap-pin" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Agent ID<input id="ap-id" autocomplete="off"></label><label class="wide">Address *<textarea id="ap-addr" rows="2"></textarea></label></div><div id="ap-many" hidden></div>
     <div class="ft2"><label class="sv"><input type="checkbox" id="ap-save" checked>Save in Agents Address (site + Google Sheet)</label><button type="button" class="go" id="ap-add">Add label</button></div><p class="msg" id="ap-nm" role="status"></p></section>
 </div>
 <div class="grid">${cells || '<div class="empty">No request selected.</div>'}</div>
@@ -1365,17 +1372,42 @@ body.colorful .tot b { color: var(--tone); }
     // ---- new address
     const F = { name: 'ap-name', mobile: 'ap-mobile', pincode: 'ap-pin', id: 'ap-id', address: 'ap-addr' };
     const bad = (x) => (clean(x.name).length < 2 ? 'name' : !/^[6-9]\d{9}$/.test(digits(x.mobile).slice(-10)) ? 'mobile (10 digits)' : clean(x.address).length < 5 ? 'address' : !/^[1-9]\d{5}$/.test(digits(x.pincode)) ? 'pincode (6 digits)' : '');
-    const label = () => { $('ap-add').textContent = many ? `Add ${many.filter((x) => !bad(x)).length} labels` : 'Add label'; $('ap-one').hidden = !!many; $('ap-one').style.display = many ? 'none' : ''; };
+    const stateOf = (x) => { const b = bad(x); return b ? ['no', `Check ${b.split(' ')[0]}`] : x.nameGuess ? ['gs', 'Check name'] : ['ok', 'Ready']; };
+    const good = () => many.filter((x) => !bad(x)).length;
+    const errs = (x) => ({ name: clean(x.name).length < 2 ? 'err' : x.nameGuess ? 'gs' : '', mobile: /^[6-9]\d{9}$/.test(digits(x.mobile).slice(-10)) ? '' : 'err', pincode: /^[1-9]\d{5}$/.test(digits(x.pincode)) ? '' : 'err', address: clean(x.address).length < 5 ? 'err' : '', id: '' });
+    const label = () => {
+      $('ap-add').textContent = many ? `Add ${good()} label${good() === 1 ? '' : 's'}` : 'Add label'; $('ap-one').style.display = many ? 'none' : ''; $('ap-many').hidden = !many; box.classList.toggle('many', !!many);
+      if (!many) { $('ap-many').innerHTML = ''; return; }
+      const f = (x, i, k, w) => `<td style="width:${w}"><input data-m="${i}|${k}" class="${errs(x)[k]}" value="${esc(x[k] || (k === 'mobile' && x.badMobile) || '')}" aria-label="${k} ${i + 1}">${k === 'mobile' && x.mobile2 ? `<small>also ${esc(x.mobile2)}</small>` : ''}</td>`;
+      $('ap-many').innerHTML = `<div class="ks"><span><b>${many.length}</b>addresses found</span><span class="ok"><b>${good()}</b>ready</span>${many.length - good() ? `<span class="no"><b>${many.length - good()}</b>to check</span>` : ''}</div><div class="tw"><table><thead><tr><th>#</th><th>Name</th><th>Mobile</th><th>Pincode</th><th>Agent ID</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${many.map((x, i) => { const s1 = stateOf(x); return `<tr><td>${i + 1}</td>${f(x, i, 'name', '17%')}${f(x, i, 'mobile', '12%')}${f(x, i, 'pincode', '8%')}${f(x, i, 'id', '11%')}<td><textarea data-m="${i}|address" rows="2" class="${errs(x).address}" aria-label="address ${i + 1}">${esc(x.address)}</textarea></td><td><span class="tag ${s1[0]}" data-t="${i}">${s1[1]}</span></td><td><button type="button" data-x="${i}">Remove</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    };
+    $('ap-many').addEventListener('change', (e) => { const el = e.target.closest('[data-m]'); if (!el || !many) return; const [i, k] = el.dataset.m.split('|'); many[i][k] = el.value; if (k === 'name') many[i].nameGuess = false; label(); });
+    $('ap-many').addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (!b || !many) return; many.splice(Number(b.dataset.x), 1); if (!many.length) many = null; label(); });
+    $('ap-name').addEventListener('input', () => { one0.nameGuess = false; $('ap-name').className = ''; });
+    /** A name or ID the text does not give is taken from what the site knows about the mobile number. */
+    const known = async (list, raw) => {
+      let hit = false;
+      await Promise.all(list.filter((x) => /^[6-9]\d{9}$/.test(x.mobile || '') && (!x.name || x.nameGuess || !x.id)).slice(0, 25).map(async (x) => {
+        try {
+          const o = await FF.auth.api(`/api/address-book/lookup?mobile=${x.mobile}`), f = (o && o.found) || {}, nm = f.name || ((o && o.existing) || []).map((y) => y.name).find(Boolean) || '';
+          if (nm && (!x.name || x.nameGuess)) { const was = x.nameGuess ? x.name : ''; x.name = nm; x.nameGuess = false; hit = true; const a = was ? `${was} ${x.address}` : x.address; x.address = norm(a).startsWith(norm(nm)) ? clean(a.slice(nm.length)).replace(/^[,\s-]+/, '') : x.address; }
+          if (f.id && !x.id) { x.id = f.id; hit = true; }
+        } catch { /* only a help */ }
+      }));
+      return hit && raw === $('ap-paste').value;
+    };
+    let one0 = {};
+    const showOne = (x) => { one0 = x; Object.entries(F).forEach(([k, id]) => { $(id).value = x[k] || (k === 'mobile' && x.badMobile) || ''; $(id).className = errs(x)[k]; }); const miss = bad(x); msg('ap-nm', miss ? `Check the ${miss}.` : x.nameGuess ? 'Filled. Check the name once, the text does not show where it ends.' : 'All details found.', miss || x.nameGuess ? 'bad' : 'ok'); };
+    const showMany = () => { label(); const no = many.length - good(); msg('ap-nm', no ? `${no} not complete: fix the red boxes, or they are left out.` : 'All complete.', no ? 'bad' : 'ok'); };
     const paste = async () => {
       const raw = $('ap-paste').value; many = null;
-      if (!raw.trim()) { label(); msg('ap-nm', ''); return; }
+      if (!raw.trim()) { label(); Object.values(F).forEach((id) => { $(id).value = ''; $(id).className = ''; }); msg('ap-nm', ''); return; }
       try { if (!book) await needBook(); } catch { /* typed by hand */ }
       if (!book || raw !== $('ap-paste').value) return;
-      const parts = book.split(raw).map(book.parse);
-      if (parts.length > 1) { many = parts; label(); const no = parts.filter(bad); msg('ap-nm', `${parts.length} addresses found${no.length ? `. Not complete, will be left out: ${no.map((x) => `${x.name || x.mobile || 'no name'} (${bad(x)})`).join(', ')}` : ', all complete'}`, no.length ? 'bad' : 'ok'); return; }
-      const x = parts[0] || {}; label();
-      Object.entries(F).forEach(([k, id]) => { $(id).value = x[k] || ''; });
-      const miss = bad(x); msg('ap-nm', miss ? `Check the ${miss}.` : 'All details found.', miss ? 'bad' : 'ok');
+      const parts = book.split(raw).map(book.parse); if (!parts.length) { label(); return; }
+      if (parts.length > 1) { many = parts; showMany(); } else { label(); showOne(parts[0]); }
+      const before = JSON.stringify(parts);
+      if (await known(parts, raw)) { if (many === parts && !$('ap-many').contains(doc.activeElement)) showMany(); else if (!many && parts.length === 1 && Object.entries(F).every(([k, id]) => $(id).value === (JSON.parse(before)[0][k] || ''))) showOne(parts[0]); }
     };
     $('ap-paste').addEventListener('input', paste);
     const saved = async (rows) => {
@@ -1404,7 +1436,7 @@ body.colorful .tot b { color: var(--tone); }
       const rows = list.map((x) => ({ name: clean(x.name), mobile: digits(x.mobile).slice(-10), pincode: digits(x.pincode), id: clean(x.id), address: clean(x.address) }));
       const n = put(rows.map((x) => ({ ...x, key: `new|${x.mobile}|${norm(x.address)}`, channel: isGvId(x.id) ? 'gv' : 'ff' })));
       if (!n) { msg('ap-nm', 'This label is already on the page.', 'bad'); return; }
-      $('ap-paste').value = ''; Object.values(F).forEach((id) => { $(id).value = ''; }); many = null; label(); $('ap-paste').focus();
+      $('ap-paste').value = ''; Object.values(F).forEach((id) => { $(id).value = ''; $(id).className = ''; }); const left = many && many.filter(bad); many = left && left.length ? left : null; label(); if (!many) $('ap-paste').focus();
       if ($('ap-save').checked) saved(rows); else msg('ap-nm', `${n > 1 ? `${n} labels` : 'Label'} added. Not saved in Agents Address.`, 'ok');
     });
   }

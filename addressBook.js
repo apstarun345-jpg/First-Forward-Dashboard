@@ -319,101 +319,123 @@ FF.pages = FF.pages || {};
       ${miss.length ? `<div class="ab-miss">${miss.slice(0, 60).map((x) => `<span class="ab-mchip">❌ <b>${esc(x.t)}</b>${addB(x)}</span>`).join('')}${miss.length > 60 ? `<span class="dim small"> +${miss.length - 60} aur</span>` : ''}</div>` : ''}
       ${got.length ? `<details class="ab-found"><summary class="dim small">✅ ${got.length} found — view</summary><div class="ab-miss">${got.slice(0, 80).map((x) => `<span class="ab-mchip ok">✅ ${esc(x.t)} <small class="dim">(${x.n})</small></span>`).join('')}</div></details>` : ''}</div>`;
   }
-  const looksName = (l) => /^[A-Za-z][A-Za-z .']{1,58}$/.test(l) && l.split(/\s+/).length <= 5 && !/\b(?:village|vill|post|po|dist|district|tehsil|road|rd|nagar|colony|near|ward|house|h\.?\s*no|street|toll|plaza|state|city|gali|mohalla|chowk|block|sector)\b/i.test(l);
-  const MOB_RE = /(?:\+?91[\s-]*|\b0)?[6-9](?:[\s-]*\d){9}(?!\d)/;
-  /** v3.125.744 — labels glued in one line ("PIN Code: 123001 , Name: Sonu" / "411057Name:") → each label on its own line. */
-  const LABEL_RE = /\s*[,;|]?\s*\b(name|naam|full\s*name|agent\s*name|mobile(?:\s*(?:no|number|num))?\.?|mob(?:ile)?\.?\s*no\.?|mob\.?|phone(?:\s*no\.?)?|contact(?:\s*no\.?)?|whats\s*app(?:\s*no\.?)?|address(?:\s*with\s*pin\s*code)?|addr|pin\s*code|pincode|pin|zip|agent\s*id|id)\s*[:：]/gi;
-  /** v3.125.1107 — labels written without ":" as in WhatsApp messages ("Name Some Person", "Mob. 90000…", "Adress..Road", "Id APS00001"). */
-  const plainLabels = (text) => String(text || '').replace(/\r/g, '').split('\n').map((l) => l
-    .replace(/^\s*(?:agent\s+|full\s+)?(?:name|naam)(?:\s*[.:：=–-]+\s*|\s+)(?=[A-Za-z])/i, 'Name: ')
-    .replace(/^\s*(?:mobile|mob|phone|contact|whats\s*app)(?:\s*(?:no|number|num))?[\s.:：=–-]*(?=\+?\d)/i, 'Mobile: ')
-    .replace(/^\s*(?:full\s+)?ad+r+es+s?(?:\s*[.:：=–-]+\s*|\s+)(?!with\b)(?=\S)/i, 'Address: ')
-    .replace(/^\s*pin\s*(?:code|no)?[\s.:：=–-]*(?=\d{3}\s?\d{3}\b)/i, 'Pincode: ')
-    .replace(/^\s*(?:agent\s+)?id(?:\s*(?:no|code))?[\s.:：=–-]*(?=(?:APS|WL)?\s*\d)/i, 'ID: ')).join('\n');
-  const unglue = (text) => plainLabels(text).replace(/(\d)(?=(?:name|mobile|address|pin\s*code|pincode)\s*[:：])/gi, '$1 ')
-    .replace(LABEL_RE, (m, lab, off) => (off === 0 ? '' : '\n') + lab + ': ').replace(/\n\s*\n(?=\S+\s*:)/g, '\n');
-  /** 📋 v3.125.743 — one paste with many people → one text per person (blank lines, or a new mobile number starts the next person). */
-  function splitContacts(text) {
-    const raw = unglue(text).trim(); if (!raw) return [];
-    // "Name:" label 2+ times → every "Name:" starts the next person
-    const nameAt = raw.split('\n').map((l, i) => (/^(?:name|naam|full\s*name|agent\s*name)\s*:/i.test(l.trim()) ? i : -1)).filter((i) => i >= 0);
-    if (nameAt.length > 1) { const ls = raw.split('\n'); const out = []; nameAt.forEach((st0, k) => { const st = k === 0 ? 0 : st0; out.push(ls.slice(st, nameAt[k + 1] != null ? nameAt[k + 1] : ls.length).join('\n').trim()); }); return out.filter(Boolean); }
-    const blocks = raw.split(/\n\s*\n+/).map((b) => b.trim()).filter(Boolean);
-    if (blocks.length > 1) return blocks;
-    const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-    if (lines.filter((l) => MOB_RE.test(l)).length <= 1) return [raw];
-    const groups = []; let cur = [], hasMob = false;
-    for (const l of lines) {
-      const m = MOB_RE.test(l);
-      if (m && hasMob) {
-        let carry = [];
-        if (cur.length >= 2 && looksName(cur[cur.length - 1]) && !MOB_RE.test(cur[cur.length - 1])) carry = [cur.pop()];
-        groups.push(cur); cur = carry; hasMob = false;
+  // ---- v3.125.1109 — reading pasted addresses: any order, any separator (new lines, | , tab, commas, WhatsApp labels), one person or many ----
+  const MOB = '(?<!\\d)(?:\\+?91[\\s-]*|0)?([6-9](?:[ \\t-]*\\d){9})(?!\\d)', MOB_RE = new RegExp(MOB), mobsIn = (t) => [...String(t).matchAll(new RegExp(MOB, 'g'))];
+  const PIN_RE = /(?<!\d)[1-9]\d{5}(?!\d)/, PIN_ONLY = /^[\s,.:–-]*[1-9]\d{2}\s?\d{3}[\s,.–-]*$/;
+  const PLACE = /(?:^|[^\p{L}])(?:village|vill|vpo|post|po|ps|dist|distt|district|teh|tehsil|taluka|road|rd|nagar|colony|near|opp|opposite|behind|front|samne|pass|ward|house|plot|flat|shop|floor|street|st|lane|marg|toll|plaza|state|city|gali|mohalla|chowk|chauraha|circle|block|sector|phase|masjid|mandir|temple|school|college|hospital|petrol|pump|market|bazar|bazaar|building|complex|apartment|society|station|bus|stand|highway|nh|pura|gaon|gram|thana|academy|dukan|office)(?=$|[^\p{L}])/iu;
+  const STATE = /^(?:andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil ?nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi|new delhi|india)$/i;
+  const JUNK = /^\W*(?:tags?\b|(?:tag\s*)?requir|vc[\s-]*\d|courier\b|qty\b|quantity\b|note\b|dear\b|please\b|kindly\b|thanks?\b|sl\.?\s*no|s\.?\s*no)/i;
+  const LAB = { name: 'name|naam|नाम', mobile: 'mobile|mob|phone|ph|contact|whats\\s*app|मोबाइल|मो', pin: 'pin\\s*code|pincode|pin|zip|पिन\\s*कोड|पिन', addr: 'ad+r+es+s?(?:\\s*with\\s*pin\\s*code)?|addr|पता', id: 'id' };
+  const words = (l) => l.split(/\s+/).filter(Boolean);
+  const looksName = (l) => /^[\p{L}][\p{L}\p{M} .']{1,58}$/u.test(l) && words(l).length <= 5 && !PLACE.test(l) && !STATE.test(l.trim()) && !JUNK.test(l);
+  const trim = (l) => String(l || '').replace(/^[\s,;:|/\-–.]+|[\s,;:|/\-–]+$/g, '').trim();
+  /** The text with one piece of information per line and every label written as "Name: ", "Mobile: ", "Pincode: ", "Address: ", "ID: ". Rows of a table stay one row (fields between \u0001). */
+  function tidyPaste(text) {
+    let t = String(text || '').normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u00a0\u2000-\u200a]/g, ' ').replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
+      .replace(/[*_~`"“”]+/g, ' ').replace(/[\p{Extended_Pictographic}\ufe0f]/gu, ' ').replace(/[•▪●►➤✓]/g, ' ');
+    // labels in the middle of a line start a new line ("Name: A Mobile: B", "411057Name:")
+    const inl = `(?:agent\\s*|full\\s*)?(?:name|naam|नाम)|(?:mobile|mob|phone|contact|whats\\s*app|मोबाइल)(?:\\s*\\.?\\s*(?:no|number|num))?|${LAB.pin}|${LAB.addr}|(?:agent\\s*)?id`;
+    t = t.replace(new RegExp(`(?<=[\\s,;|\\d.)]|^)(${inl})\\s*\\.?\\s*[:：=]`, 'giu'), (m, l) => `\n${l}: `);
+    // two people or more in one line: cut after the pincode (or after the mobile) between two mobile numbers
+    const cutLine = (l) => {
+      const m = mobsIn(l), res = []; let at = 0; if (m.length < 2) return [l];
+      for (let i = 0; i + 1 < m.length; i++) {
+        const a = m[i].index + m[i][0].length, gap = l.slice(a, m[i + 1].index); if (gap.replace(/[^\p{L}]/gu, '').length < 3) continue;
+        const p = [...gap.matchAll(/(?<!\d)[1-9]\d{5}(?!\d)/g)].pop(), end = p ? p.index + 6 : 0;
+        const c = p && gap.slice(end).replace(/[^\p{L}]/gu, '').length >= 3 ? a + end : p || looksName(trim(gap)) ? a : -1;
+        if (c > 0) { res.push(l.slice(at, c)); at = c; }
       }
-      cur.push(l); if (m) hasMob = true;
+      res.push(l.slice(at)); return res;
+    };
+    const out = [];
+    for (let l of t.split('\n').flatMap(cutLine)) {
+      const pipes = (l.match(/[|¦]/g) || []).length, tabs = (l.match(/\t/g) || []).length, semis = (l.match(/;/g) || []).length, sl = (l.match(/\s\/\s/g) || []).length;
+      const by = pipes ? /[|¦]/ : tabs ? /\t/ : semis >= 2 ? /;/ : sl >= 2 ? /\s\/\s/ : null;
+      if (by) { let f = l.split(by).map(trim); while (f.length && (!f[0] || /^\d{1,3}$/.test(f[0]))) f.shift(); f = f.filter(Boolean); if (f.length > 1) { if (f.every((x) => /^[\p{L} .*()]+$/u.test(x)) && f.filter((x) => new RegExp(`^(?:agent\\s*|full\\s*)?(?:${Object.values(LAB).join('|')})(?:\\s*(?:no|number))?\\.?$`, 'iu').test(x)).length >= 2) continue; out.push(f.join('\u0001')); continue; } l = f[0] || ''; }
+      l = l.replace(/[ \t]+/g, ' ').trim();
+      const lab = (k, more, next) => { const r = new RegExp(`^\\W{0,3}(?:agent\\s+|full\\s+|my\\s+)?(?:${LAB[k]})${more}${next}`, 'iu'); if (r.test(l)) { l = l.replace(r, { name: 'Name: ', mobile: 'Mobile: ', pin: 'Pincode: ', addr: 'Address: ', id: 'ID: ' }[k]); return true; } return false; };
+      lab('name', '(?:\\s*[.:：=–-]+\\s*|\\s+(?:is\\s+)?)', '(?=[\\p{L}])') || lab('mobile', '(?:\\s*\\.?\\s*(?:no|number|num|नंबर))?[\\s.:：=–-]*', '(?=\\+?\\d)') || lab('pin', '(?:\\s*(?:no|number))?[\\s.:：=–-]*', '(?=\\d{3}\\s?\\d{3}(?!\\d))')
+        || lab('addr', '(?:\\s*[.:：=–-]+\\s*|\\s+)', '(?=\\S)') || lab('id', '(?:\\s*(?:no|code|number))?[\\s.:：=–-]*', '(?=(?:APS|WL)?[\\s-]*\\d)');
+      out.push(l);
     }
-    if (cur.length) groups.push(cur);
-    return groups.map((g) => g.join('\n'));
+    return out;
   }
-  /** 📋 Free text → { name, mobile, pincode, id, address }. Labels ("Name -", "Mobile Number:", "Address with Pincode -") optional. */
+  const isLab = (l, k) => new RegExp(`^${k || '(?:Name|Mobile|Pincode|Address|ID)'}: `).test(l);
+  /** One paste with many people → one text per person. */
+  function splitContacts(text) {
+    const lines = tidyPaste(text), groups = []; let cur = [], gap = false;
+    const has = (re) => cur.some((l) => re.test(l)), num = () => cur.findIndex((l) => MOB_RE.test(l));
+    const isAddr = (l) => isLab(l, 'Address') || (!isLab(l) && !MOB_RE.test(l) && !PIN_ONLY.test(l) && !looksName(l) && !JUNK.test(l) && l.replace(/[^\p{L}]/gu, '').length >= 6);
+    const flush = (next) => { if (cur.some((l) => /[\p{L}\d]/u.test(l))) groups.push(cur); cur = next || []; };
+    for (let i = 0; i < lines.length; i++) {
+      let l = lines[i]; if (!l) { gap = true; continue; }
+      const row = l.includes('\u0001'), mob = MOB_RE.test(l), done = num() >= 0, rich = has(PIN_RE) && (cur.some(isAddr) || cur.some((x) => x.length > 30));
+      const nr = /^\(?\d{1,3}\s?[.)\]]\s*(?=\p{L})/u.exec(l); if (nr && (!cur.length || done || rich)) { l = l.slice(nr[0].length); if (cur.length) flush(); }
+      if (row) { if (cur.length && (mob || l.split('\u0001').length > 2)) flush(); cur.push(l); gap = false; continue; }
+      if (cur.length && isLab(l, 'Name') && (has(/^Name: /) || done)) flush();
+      else if (cur.length && mob && done) {
+        const at = num(), tail = cur.slice(at + 1), alone = !trim(l.replace(/^Mobile: /, '').replace(new RegExp(MOB, 'g'), '').replace(/\b(?:alt|alternate|or|and|whats\s*app|no)\b/gi, ''));
+        if (!(alone && !tail.length && !gap)) {   // a second number right below the first one is the same person's
+          // where does the next person start between the two numbers?
+          const before = cur.slice(0, at).some(isAddr) || (cur[at].includes('\u0001') || cur[at].length > 40); let k = -1;
+          if (alone) { const from = before && !tail.some(isAddr) ? 0 : 1; for (let j = before ? 0 : tail.length - 1; before ? j < tail.length : j >= 0; j += before ? 1 : -1) if ((looksName(tail[j]) && (j >= from || before)) || isLab(tail[j], 'Name')) { k = j; break; }
+            if (k < 0 && before) { k = tail.findIndex((x) => !PIN_ONLY.test(x) && !isLab(x)); } }
+          const next = k >= 0 ? tail.slice(k) : []; cur = k >= 0 ? cur.slice(0, at + 1 + k) : cur; flush(next);
+        }
+      } else if (cur.length && gap && done && (has(PIN_RE) || (cur.some(isAddr) && lines.slice(i).some((x) => MOB_RE.test(x)))) && (looksName(l) || (mob && !isLab(l))) && !isLab(l)) flush();
+      else if (cur.length && !gap && rich && done && looksName(l) && lines.slice(i + 1).some((x) => MOB_RE.test(x)) && !cur[cur.length - 1].match(/,$/)) flush();
+      cur.push(l); gap = false;
+    }
+    flush();
+    // a piece without a number and without a name belongs to the person before it
+    const out = []; for (const g of groups) { const txt = g.join('\n'); if (out.length && !MOB_RE.test(txt) && !g.some((l) => isLab(l, 'Name') || looksName(l.split('\u0001')[0]))) out[out.length - 1] += `\n${txt}`; else if (g.every((l) => JUNK.test(l))) { if (out.length) out[out.length - 1] += `\n${txt}`; } else out.push(txt); }
+    return out;
+  }
+  /** Free text of one person → { name, mobile, mobile2, pincode, id, address, badMobile, nameGuess }. */
   function parseContact(text) {
-    const out = { name: '', mobile: '', pincode: '', id: '', address: '', badMobile: '' };
-    let t = unglue(text).replace(/[​-‏]/g, '').replace(/[ \t]+/g, ' ');
-    const LBL = { name: /^(?:agent\s*)?(?:full\s*)?name|^naam/i, mobile: /^(?:mobile|mob|phone|ph|contact|whatsapp|number|mo\.?)(?:\s*(?:no|number|num))?\.?/i, pin: /^(?:pin\s*code|pincode|pin|zip)/i, id: /^(?:agent\s*)?id(?:\s*code)?/i, addr: /^(?:full\s*)?(?:address|addr|add|adress|pata)(?:\s*with\s*pin\s*code)?/i };
-    const lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-    const rest = []; let inAddr = false;
-    for (let l of lines) {
-      const m = l.match(/^([A-Za-z .()]{2,30}?)\s*[:\-–=]+\s*(.*)$/);
-      const lab = m ? m[1].trim() : '', val = m ? m[2].trim() : '';
-      if (m && LBL.addr.test(lab)) { out.address = val; inAddr = true; continue; }
-      // the next lines of a labelled address belong to it, until another label, a number or the tag list starts
-      const other = (m && [LBL.name, LBL.mobile, LBL.pin, LBL.id].some((x) => x.test(lab))) || MOB_RE.test(l) || /^(?:vc|courier|tags?\b|requirement|qty|note)/i.test(l) || (!out.name && looksName(l));
-      if (inAddr && !other) { out.address = `${out.address}, ${l}`; continue; }
-      inAddr = false;
-      if (m && LBL.name.test(lab) && !out.name) { out.name = val; continue; }
-      if (m && LBL.mobile.test(lab)) { rest.push(val); continue; }
-      if (m && LBL.pin.test(lab)) { const p = val.match(/[1-9]\d{5}/); if (p) out.pincode = p[0]; continue; }
-      if (m && LBL.id.test(lab) && !/code\s*-/i.test(val)) { out.id = val.split(/\s+/)[0]; continue; }
-      rest.push(l);
+    const out = { name: '', mobile: '', pincode: '', id: '', address: '', badMobile: '' }, more = [];
+    const pieces = tidyPaste(text).join('\n').replace(/\u0001/g, '\n').split('\n').map((l) => l.trim()).filter((l) => l && !JUNK.test(l));
+    let inAddr = false; const rest = [], addr = [];
+    for (let l of pieces) {
+      const k = (/^(Name|Mobile|Pincode|Address|ID): /.exec(l) || [])[1], v = k ? l.slice(k.length + 2).trim() : l;
+      if (k === 'Pincode') { out.pincode = (v.replace(/\s/g, '').match(PIN_RE) || [''])[0]; inAddr = false; const r = trim(v.replace(/^[\d\s]+/, '')); if (!r) continue; l = r; } else if (k === 'ID') { const m = /^(?:APS|WL)?[\s-]*\d+/i.exec(v); out.id = m ? m[0].replace(/[\s-]/g, '').toUpperCase() : words(v)[0] || ''; inAddr = false; const r = m ? trim(v.slice(m[0].length)) : ''; if (!r) continue; l = r; } else l = v;
+      const ms = mobsIn(l); if (ms.length) { ms.forEach((m) => { const d = m[1].replace(/\D/g, ''); if (!out.mobile) out.mobile = d; else if (d !== out.mobile && !more.includes(d)) more.push(d); }); l = l.replace(new RegExp(MOB, 'g'), k === 'Address' || inAddr ? ' ' : ' \u0002 ').trim(); }
+      const im = /\b(?:APS|WL)[\s-]*\d{3,8}\b/i.exec(l) || /(?<!\d)\d{15,18}(?!\d)/.exec(l) || /^\d{7,9}$/.exec(l); if (im && !out.id) { out.id = im[0].replace(/[\s-]/g, '').toUpperCase(); l = l.replace(im[0], ' ').trim(); }
+      if (k === 'Name' && !out.name) { const p = l.split('\u0002'); out.name = trim(p.shift()); l = p.join(' '); inAddr = false; }
+      for (const part0 of l.split('\u0002')) {
+        const part = trim(part0); if (!part || /^(?:alt|alternate|or|and|mobile|mob|phone|no|number)\.?$/i.test(part)) continue;
+        if (PIN_ONLY.test(part)) { out.pincode = out.pincode || part.replace(/\D/g, '').slice(0, 6); continue; }
+        if (k === 'Address') { inAddr = true; addr.push(part); } else if (inAddr && !(!out.name && looksName(part) && !ms.length)) addr.push(part); else rest.push(part);
+      }
+      if (k === 'Mobile') inAddr = false;
     }
-    let body = rest.join('\n');
-    // mobile: 10 digits starting 6-9, with optional +91 / 91 / 0 and spaces or dashes
-    const mm = body.match(/(?:\+?91[\s-]*|\b0)?([6-9](?:[\s-]*\d){9})(?!\d)/);
-    if (mm) {
-      out.mobile = mm[1].replace(/\D/g, '');
-      if (!out.name) { const pre = body.slice(0, mm.index).split('\n').pop().replace(/[\s,;:\-–]+$/g, '').trim(); if (pre && looksName(pre)) { out.name = pre; body = body.replace(pre, ' '); } }
-      body = body.replace(mm[0], ' ');
-      // second / third number ("97138 08281 / 93293 60071") → kept aside, never in the address
-      const more = []; let mm2; const re2 = new RegExp(MOB_RE.source, 'g');
-      while ((mm2 = re2.exec(body))) more.push(mm2[0].replace(/\D/g, '').slice(-10));
-      if (more.length) { out.mobile2 = more.join(', '); body = body.replace(re2, ' ').replace(/(^|\n)[\s/,|&]+/g, '$1').replace(/[\s/,|&]+(\n|$)/g, '$1'); }
-    }
-    else { const any = body.match(/\b\d[\d\s-]{7,13}\d\b/); if (any && !/^[1-9]\d{5}$/.test(any[0].replace(/\D/g, ''))) out.badMobile = any[0].replace(/\D/g, ''); }
-    // agent ID: APS123 / WL123 / long 15–18 digit ID
-    if (!out.id) { const im = body.match(/\b(?:APS|WL)\s*\d{3,8}\b/i) || body.match(/(?<!\d)\d{15,18}(?!\d)/); if (im) { out.id = im[0].replace(/\s+/g, '').toUpperCase(); body = body.replace(im[0], ' '); } }
-    // pincode: last 6-digit number (not part of a longer number)
-    const pins = (out.address + '\n' + body).match(/(?<!\d)[1-9]\d{5}(?!\d)/g);
-    if (!out.pincode && pins) out.pincode = pins[pins.length - 1];
-    const blines = body.split(/\n+/).map((l) => l.replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, '').trim()).filter(Boolean);
-    if (!out.name) { const i = blines.findIndex(looksName); if (i >= 0) { out.name = blines[i]; blines.splice(i, 1); } }
-    // v3.125.745 — name inside a single line ("GULZAR HUSSAIN Sardargaon Madartoli, Nagaon, Assam 782440"): try the text after the
-    //    pincode, then a short first comma part, then a leading run of CAPITAL words followed by a non-capital word
-    if (!out.name && blines.length) {
-      const cut = (i, txt) => { out.name = txt.trim(); blines[i] = blines[i].replace(txt, ' ').replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, '').replace(/\s{2,}/g, ' '); if (!blines[i]) blines.splice(i, 1); };
-      for (let i = 0; i < blines.length && !out.name; i++) {
-        const l = blines[i];
-        const pm = l.match(/(?<!\d)[1-9]\d{5}(?!\d)/);
-        if (pm) { const after = l.slice(pm.index + 6).replace(/^[\s,;:\-–]+/, '').trim(); if (after && looksName(after)) { cut(i, after); break; } }
-        const first = l.split(',')[0].trim();
-        if (l.includes(',') && first.split(/\s+/).length <= 3 && looksName(first)) { cut(i, first); break; }
-        const caps = l.match(/^((?:(?:Dr|Mr|Mrs|Ms|Smt|Shri)\.?\s+)?[A-Z][A-Z.']+(?:\s+[A-Z][A-Z.']+){1,3})(?=\s+[A-Z]?[a-z])/);
-        if (caps && looksName(caps[1])) { cut(i, caps[1]); break; }
+    const pinOf = (t) => (t.match(/(?<!\d)[1-9]\d{5}(?!\d)/g) || t.match(/(?<!\d)[1-9]\d{2} \d{3}(?!\s?\d)/g) || []).pop() || '';
+    if (!out.pincode) out.pincode = pinOf([...rest, ...addr].join('\n')).replace(/\s/g, '');
+    if (!out.mobile) { const i = rest.findIndex((l) => /^\+?\d[\d\s-]{6,13}\d$/.test(l) && !PIN_ONLY.test(l)); if (i >= 0) out.badMobile = rest.splice(i, 1)[0].replace(/\D/g, ''); }
+    if (!out.name) {
+      const so = (l) => /^([\p{L}][\p{L}\p{M} .']{1,50}?)[\s,]+((?:s|d|w|c)\s*\/\s*o\b.*)$/iu.exec(l);
+      // the very first piece is the name even with a bracket, a slash or a short number in it ("RAVI (KOTA)", "RAVI/SONU")
+      const f0 = rest[0] || '', lead = trim((pieces[0] || '').split(',')[0].replace(new RegExp(`${MOB}.*`), '')), early = (rest.length > 1 || addr.length) && !f0.includes(',') && lead && f0.startsWith(lead) && /^\p{L}/u.test(f0) && f0.length <= 60 && words(f0).length <= 7 && !PLACE.test(f0) && !PIN_RE.test(f0) && !/^[swdc]\s*\/\s*o\b/i.test(f0) && !/\s[swdc]\s*\/\s*o\b/i.test(f0);
+      if (early && !looksName(f0)) { out.name = rest.shift(); }
+      let i = out.name ? -1 : rest.findIndex((l) => looksName(l)); const s0 = out.name ? -1 : rest.findIndex((l) => so(l));
+      if (s0 >= 0 && (i < 0 || s0 < i)) { const m = so(rest[s0]); out.name = trim(m[1]); rest[s0] = m[2]; } else if (i >= 0) { out.name = rest[i]; rest.splice(i, 1); }
+      for (i = 0; i < rest.length && !out.name; i++) {   // the name stands inside a line with the address
+        const l = rest[i], pm = PIN_RE.exec(l), after = pm ? trim(l.slice(pm.index + 6)) : '', first = trim(l.split(',')[0]), cut = (x) => { out.name = trim(x); rest[i] = trim(l.replace(x, ' ').replace(/\s{2,}/g, ' ')); };
+        if (after && looksName(after) && pm.index > 20) { cut(after); break; }
+        if (l.includes(',') && words(first).length <= 6 && (looksName(first) || (i === 0 && first === lead && /^\p{L}/u.test(first) && !PLACE.test(first) && !PIN_RE.test(first)))) { cut(first); break; }
+        const caps = /^((?:(?:Dr|Mr|Mrs|Ms|Smt|Shri)\.?\s+)?[A-Z][A-Z.']+(?:\s+[A-Z][A-Z.']+){1,3})(?=\s+[A-Z]?[a-z])/.exec(l); if (caps && looksName(caps[1])) { cut(caps[1]); break; }
+        const dash = trim(l.split(/\s[-–]\s/)[0]); if (/\s[-–]\s/.test(l) && looksName(dash)) { cut(dash); break; }
+      }
+      if (!out.name && rest.length > 1 && !/\d/.test(rest[0]) && words(rest[0]).length <= 6) out.name = rest.shift();
+      if (!out.name && rest.length && (addr.length || words(rest[0]).length > 4)) {   // nothing separates it: the first two words, shown as "check the name"
+        const w = words(rest[0]), t = []; for (const x of w) { if (t.length >= 2 || /\d/.test(x) || PLACE.test(x)) break; t.push(x); }
+        if (t.length) { out.name = trim(t.join(' ')); out.nameGuess = true; rest[0] = trim(w.slice(t.length).join(' ')); }
       }
     }
-    if (!out.address) out.address = blines.join(', ');
-    out.address = out.address.replace(/\s*,\s*,+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '').slice(0, 300);
-    if (out.pincode && out.address && !out.address.includes(out.pincode)) out.address = `${out.address} ${out.pincode}`.trim();
-    out.name = out.name.replace(/\s{2,}/g, ' ').trim().slice(0, 120);
+    if (more.length) out.mobile2 = more.join(', ');
+    out.address = [...(addr.length ? addr : []), ...rest].map(trim).filter((x) => x && !PIN_ONLY.test(x)).join(', ').split(',').map((x) => x.trim()).filter((x) => x && !PIN_ONLY.test(x)).join(', ').replace(/\s{2,}/g, ' ').slice(0, 300);
+    if (out.pincode && out.address && !out.address.replace(/\s/g, '').includes(out.pincode)) out.address = `${out.address} ${out.pincode}`;
+    out.name = out.name.replace(/\s{2,}/g, ' ').slice(0, 120);
     return out;
   }
   /** ➕ New address / ✏️ edit popup — name · mobile · pincode · agent ID · channel · TL · address → site + Google Sheet. */
