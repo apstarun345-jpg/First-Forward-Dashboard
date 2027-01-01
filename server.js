@@ -13190,6 +13190,25 @@ async function handleApi(req, res, url) {
   if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
     requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
   }
+  // 🗒️ v3.125.1100 — Notes & decisions on an agent / TL profile (Master Search): saved on both sites and, at once, as a row in the AGENT_NOTES tab
+  if (p === '/api/agent-notes') {
+    requireAdmin(user); const M = agentNotesMap();
+    if (method === 'GET') {
+      const k = agentNoteKey(url.searchParams.get('ch'), url.searchParams.get('kind'), url.searchParams.get('id'), url.searchParams.get('name'));
+      return sendJson(res, 200, { ok: true, types: AGENT_NOTE_TYPES, items: Object.values(M).filter((n) => n && n.key === k).sort((a, b) => b.at - a.at).slice(0, 60) }, { 'Cache-Control': 'private, no-store' });
+    }
+    if (method === 'POST') {
+      const b = await readBody(req), type = AGENT_NOTE_TYPES.includes(b.type) ? b.type : '', name = shortText(b.name, 80), note = shortText(b.note, 600), details = shortText(b.details, 300);
+      if (!type || !name || (!note && !details)) throw new HttpError(400, 'Choose a type and write a note.');
+      const N = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : Math.round(Number(v)));
+      const id = `an${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+      const n = { id, key: agentNoteKey(b.ch, b.kind, b.agentId, name), at: Date.now(), by: user.displayName || user.name || user.username, user: user.username, ch: b.ch === 'gv' ? 'gv' : 'ff', kind: b.kind === 'tl' ? 'tl' : 'agent', name, agentId: shortText(b.agentId, 40), tl: shortText(b.tl, 80),
+        type, details, note, stock: N(b.stock), month: N(b.month), expected: shortText(b.expected, 30), sheet: 'pending', site: SITE_COPY ? 'mac' : 'live' };
+      M[id] = n; agentNotesTrim(M); globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
+      await Promise.race([agentNoteToSheet(n), new Promise((ok) => setTimeout(ok, 12e3))]);   // usually a few seconds; a slow Google finishes in the background
+      return sendJson(res, 200, { ok: true, item: n });
+    }
+  }
   if (p === '/api/robot/memo') { // 📌 whom he spoke to and about what (robotMind.js); goes to both sites like the notes
     requireAdmin(user); const w = workspaceStore(); if (!w.robotMemo || typeof w.robotMemo !== 'object' || Array.isArray(w.robotMemo)) w.robotMemo = {}; const M = w.robotMemo;
     if (method === 'GET') return sendJson(res, 200, { items: Object.values(M).filter((m) => m && m.user === user.username).sort((a, b) => b.at - a.at).slice(0, 150) }, { 'Cache-Control': 'private, no-store' });
@@ -24098,6 +24117,31 @@ const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x =
 const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
 setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
 const whatsNewList = { files: null, text: new Map() };
+// 🗒️ v3.125.1100 — agent / TL notes (see /api/agent-notes)
+const AGENT_NOTE_TYPES = ['Hold', 'Increment', 'Rate change', 'Follow-up', 'Warning', 'Other'];
+const AGENT_NOTES_SHEET = (process.env.AGENT_NOTES_SHEET_ID || '1v-86y8xUr4L73Qd3FpSEljZ_fLkhu7liJIeIBljPNmE').trim(), AGENT_NOTES_TAB = (process.env.AGENT_NOTES_TAB || 'AGENT_NOTES').trim();
+const AGENT_NOTES_HEAD = ['Date time', 'By', 'FF/GV', 'Agent / TL', 'Name', 'ID', 'TL', 'Type', 'Details', 'Note', 'Stock', 'This month', 'Expected', 'Note ID'];
+const agentNoteKey = (ch, kind, id, name) => `${ch === 'gv' ? 'gv' : 'ff'}|${kind === 'tl' ? 'tl' : 'agent'}|${String(id || '').trim().toUpperCase() || String(name || '').trim().toUpperCase().replace(/\s+/g, ' ')}`;
+function agentNotesMap() { const w = workspaceStore(); if (!w.agentNotes || typeof w.agentNotes !== 'object' || Array.isArray(w.agentNotes)) w.agentNotes = {}; return w.agentNotes; }
+function agentNotesTrim(M) { const all = Object.values(M).sort((a, b) => b.at - a.at); for (const n of all.slice(3000)) delete M[n.id]; }
+const agentNoteRow = (n) => { const d = new Date(n.at + 330 * 60e3).toISOString(); return [`${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)} ${d.slice(11, 16)}`, n.by, n.ch.toUpperCase(), n.kind === 'tl' ? 'TL' : 'Agent', n.name, n.agentId, n.tl, n.type, n.details, n.note, n.stock, n.month, n.expected, n.id]; };
+const agentNoteStore = { s: null };
+async function agentNoteToSheet(n) {
+  if (!agentNoteStore.s) { const url0 = (process.env.APPS_SCRIPT_URL || '').trim(), secret0 = (process.env.APPS_SCRIPT_SECRET || '').trim(); if (url0 && secret0) { try { agentNoteStore.s = new AppsScriptStore({ url: url0, secret: secret0 }); } catch { agentNoteStore.s = null; } } }
+  const store = agentNoteStore.s;
+  if (!store) { n.sheet = 'off'; n.sheetErr = 'The Google Sheet connection is not set up on this site.'; return n; }
+  try {
+    const out = await store.call('appendrows', { spreadsheetId: AGENT_NOTES_SHEET, tab: AGENT_NOTES_TAB, header: AGENT_NOTES_HEAD, rows: [agentNoteRow(n)], requestKey: `an|${n.id}`, blankRowBetweenAgents: false }, { attempts: 2, timeoutMs: 45e3 });
+    if (out && out.ok === false) throw new Error(out.error || 'not saved');
+    n.sheet = 'saved'; n.sheetAt = Date.now(); delete n.sheetErr;
+  } catch (e) {
+    n.sheet = 'pending'; n.sheetErr = /permission|access|not found|unavailable/i.test(String(e && e.message)) ? 'The sheet could not be opened: give the Apps Script Google account Editor access to it.' : 'The Google Sheet did not answer; it is tried again by itself.';
+    console.warn('🗒️ agent note → sheet:', e && e.message);
+  }
+  globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
+  return n;
+}
+setInterval(() => { try { const M = agentNotesMap(), me = SITE_COPY ? 'mac' : 'live'; const todo = Object.values(M).filter((n) => n && n.sheet === 'pending' && n.site === me && Date.now() - n.at > 2 * 60e3).slice(0, 5); (async () => { for (const n of todo) await agentNoteToSheet(n); })().catch(() => {}); } catch { /* next round */ } }, 10 * 60e3).unref?.();
 /** 📉 v3.125.1097 — the month's meter on Render (kept in settings, so the Mac shows it too): bandwidth of answers + Sheet calls, awake minutes, by day and by kind */
 const BW_LAST = (globalThis.__ffBwLast ||= { a: 0, s: 0, by: new Map(), sb: {}, n: 0 });
 function bwTick() {

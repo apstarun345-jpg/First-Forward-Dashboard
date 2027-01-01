@@ -2794,7 +2794,7 @@ FF.pages = FF.pages || {};
         <div class="msp-hero">
           <span class="ms-avatar ${viewGroup.gv ? 'gv' : 'ff'}">${esc(String(g.name || '?').slice(0, 1).toUpperCase())}</span>
           <div class="msp-hero-id"><b>${esc(g.name)}</b> <button type="button" class="cp-btn" data-copy="${esc(g.name)}" title="Copy name" aria-label="Copy name">📋</button>${heroNewTags(viewGroup)}<div class="msp-pills">${bits || '<span class="msp-pill">Report</span>'}${viewGroup.ff && !isTlP(viewGroup.ff) ? `<span data-alias-of="${esc(viewGroup.ff.sub || '')}"></span>` : ''}</div></div>
-          ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button></div>` : ''}
+          ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button>${FF.auth && FF.auth.isAdmin && FF.auth.isAdmin() ? `<button class="btn small an-open" data-an-open="${esc(JSON.stringify({ ch: viewGroup.ff ? 'ff' : 'gv', kind: isTlP(person) ? 'tl' : 'agent', id: person.sub || '', name: person.name, tl: person.tl || '', pk: person.kind }))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg> Notes &amp; decisions</button>` : ''}</div>` : ''}
         </div>
         <div id="msp-det" class="msp-det"></div>
         <div id="msp-kpis" class="msp-kpis-wrap">${['ff', 'gv'].filter((c) => viewGroup[c]).map((c) => kpiLoadingHtml(g.name, c)).join('')}</div>
@@ -3249,6 +3249,8 @@ FF.pages = FF.pages || {};
       if (again) { const query = again.dataset.msAgain || ''; if (input) input.value = query; run(query); return; }
       const tlOpen = e.target.closest('[data-ms-open-tl]');
       if (tlOpen && FF.app && FF.app.navigate) { FF.app.navigate('masterSearch', { q: tlOpen.dataset.msTlName || '', id: tlOpen.dataset.msTlId || '', ch: tlOpen.dataset.msTlCh || '' }); return; }
+      const anB = e.target.closest('[data-an-open]');
+      if (anB) { let info = null; try { info = JSON.parse(anB.dataset.anOpen); } catch { info = null; } if (info && FF.lazy) Promise.resolve(FF.lazy.need('agentNotes')).then(() => FF.agentNotes && FF.agentNotes.open(info)).catch(() => U.toast('Notes could not open. Please try again.', 'error')); return; }
       const tags = e.target.closest('[data-ms-tags]');
       if (tags && FF.app && FF.app.navigate) { FF.app.navigate('masterStock', { q: tags.dataset.msTags }); return; }
     };
