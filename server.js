@@ -78,6 +78,7 @@ import { createTihService, normalizeCfg as normalizeTihCfg, planSend as tihPlanS
 import { tablesOf, asBarcode, asTag, asVrn } from './bank-file.js';
 import { createVisitLog } from './visit-log.js';
 import { inboxOf, lostOf, twinOf, askList, answerFor, planFor, setNumbers } from './req-inbox.js';
+import { WAYS as REM_WAYS, domOf as remDom, dueAt as remDue, isOpen as remOpen, view as remView, clean as remClean, act as remAct, trim as remTrim, clock as remClock, missed as remMissed, tgPage as remTgPage, tgPress as remTgPress } from './reminder-core.js';
 import { mergeLines, addSheetLines, linesFromSheet, historyIndex, repeatOf, repeatText } from './item-history.js';
 import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
@@ -259,7 +260,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'reminder-core.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -939,7 +940,7 @@ const telegramChat = SITE_COPY ? null : createTelegramChat({
   store: () => { const w = tgStore(); if (!w.tgChat || typeof w.tgChat !== 'object') w.tgChat = { owners: [] }; return w.tgChat; }, save: () => { persist('notify').catch(() => {}); },
   isAdmin: (name) => (db.users || []).some((u) => u && u.username === name && u.role === 'admin'),
   ask: (q) => botAsk(q), ai: (sys, text, max) => botGemini(sys, text, max), hear: (b64, mime) => botVoiceText(b64, mime), today: () => dateKeyNow(), log: (m) => console.log('✈️', m),
-  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, teamMenu: (t) => botTeamMenu(t), warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
+  menu: { press: (...a) => botMenuPages().press(...a), words: (...a) => botMenuPages().words(...a), home: () => botMenuPages().home() }, teamMenu: (t) => botTeamMenu(t), remind: (data, name) => reminderPress(data, name), warm: () => { void botData().warm(); }, picture: { png: botPicture, text: botTextTable }
 });
 const tgHm = (v, d) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : d);
 async function tgSendNow(text) {
@@ -9256,24 +9257,48 @@ function robotAdminSubs() {
     return prefs.enabled !== false && prefs.push !== false;
   });
 }
-// ⏰ robot reminders (user ne robot ko bola "kal 9 baje yaad dilana") — due hote hi us user ke devices par push
-function robotReminders() { if (!db.notify.watch || typeof db.notify.watch !== 'object') db.notify.watch = {}; if (!Array.isArray(db.notify.watch.robotRem)) db.notify.watch.robotRem = []; return db.notify.watch.robotRem; }
-function robotRemindersDue() {
-  if (!vapidKeys) return;
-  const L = robotReminders(), now = Date.now(), due = L.filter((r) => r.at <= now);
-  if (!due.length) return;
-  db.notify.watch.robotRem = L.filter((r) => r.at > now);
-  for (const r of due) {
-    const subs = pushSubs().filter((x) => x.username === r.user);
-    const u = findUser(r.user); const prefs = u ? normalizeNotifyPrefs(u.notifyPrefs) : DEFAULT_NOTIFY_PREFS;
-    const data = { id: r.id, title: '🤖 ⏰ Reminder', body: r.text, tag: `ff-robot-rem-${r.id}`, type: 'info', link: '#/', sound: prefs.sound !== false, tone: prefs.tone, at: now, voice: '', speak: false, user: r.user, badge: unreadCountFor(u), lang: 'hi-IN', actions: [{ action: 'open', title: '🤖 Open' }, { action: 'dismiss', title: '✅ Done' }], persist: true, robot: true };
-    Promise.all(subs.map(async (sub) => handlePushResult(sub, await deliverPush(sub, data), { type: 'robot', id: r.id }))).catch(() => {});
-    console.log(`🤖 reminder → ${r.user}: ${r.text}`);
-  }
-  persist('notify').catch(() => {});
+// v3.125.1106 — reminders (reminder-core.js). One list for the page, the robot and the private Telegram bot; it goes to both sites like the notes.
+// The open page rings and speaks by itself. Phone and Telegram are sent by the live site only, so that nothing comes twice.
+function remindersMap() {
+  const w = workspaceStore(); if (!w.reminders || typeof w.reminders !== 'object' || Array.isArray(w.reminders)) w.reminders = {};
+  const old = db.notify.watch && db.notify.watch.robotRem;   // what was told to the robot before this list existed
+  if (Array.isArray(old)) { for (const r of old) if (r && r.id && r.at && r.text && r.user && !w.reminders[r.id]) w.reminders[r.id] = { id: String(r.id), user: r.user, text: String(r.text), at: r.at, rep: 'once', dom: remDom(r.at), via: [...REM_WAYS], made: Date.now(), up: Date.now() }; delete db.notify.watch.robotRem; }
+  return w.reminders;
 }
+const remindersOf = (name) => Object.values(remindersMap()).filter((r) => r && !r.gone && r.user === name);
+function remindersSaved() { remTrim(remindersMap(), Date.now()); globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {}); }
+function reminderAdd(name, body) {
+  if (remindersOf(name).filter(remOpen).length >= 200) throw new HttpError(400, 'There are 200 open reminders. Finish or delete some first.');
+  let f; try { f = remClean(body, Date.now()); } catch (e) { throw new HttpError(400, e.message); }
+  const now = Date.now(), r = { id: `rem-${now.toString(36)}${crypto.randomBytes(3).toString('hex')}`, user: name, ...f, made: now, up: now };
+  remindersMap()[r.id] = r; remindersSaved(); return r;
+}
+function reminderTurn(name, id, what, o) { const r = remindersMap()[String(id || '')]; if (!r || r.user !== name || !remAct(r, what, { now: Date.now(), ...o })) return null; remindersSaved(); return r; }
+/** A button under a Telegram reminder → the page that takes its place. */
+function reminderPress(data, name) {
+  const p = remTgPress(data); if (!p) return null; const r = reminderTurn(name, p.id, p.what, { due: p.due, min: p.min }), x = r || remindersMap()[p.id];
+  if (!x || x.user !== name || x.gone) return { text: 'This reminder was deleted.' };
+  return { text: `${x.text.replace(/[*_]/g, ' ')}\n${!r ? 'Already answered.' : p.what === 'done' ? `*Done*${r.rep === 'once' ? '' : `, next ${new Date(r.at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })} ${remClock(r.at)}`}` : `I will remind you at ${remClock(r.snooze)}.`}` };
+}
+function remindersDue(now = Date.now()) {
+  if (SITE_COPY || !storageOpen.notify.ready) return;
+  const w = (db.notify.watch ||= {}), sent = (w.remSent ||= {}), M = remindersMap(); let dirty = false;
+  for (const k of Object.keys(sent)) if (!M[k]) { delete sent[k]; dirty = true; }
+  for (const r of Object.values(M)) {
+    if (!remOpen(r)) continue; const due = remDue(r, now); if (due > now || sent[r.id] === due) continue;
+    sent[r.id] = due; dirty = true; const u = findUser(r.user); if (!u || u.role !== 'admin') continue;
+    if (r.via.includes('tg') && telegramChat) telegramChat.tellOne(r.user, remTgPage(r, due, now)).catch((e) => console.warn('reminder telegram:', String((e && e.message) || e).slice(0, 120)));
+    if (r.via.includes('phone') && vapidKeys) {
+      const prefs = normalizeNotifyPrefs(u.notifyPrefs), late = remMissed(due, now);
+      const data = { id: `${r.id}-${due}`, title: `${late ? 'Missed reminder' : 'Reminder'}, ${remClock(due)}`, body: r.text, tag: `ff-rem-${r.id}`, type: 'info', link: '#/reminders', sound: true, tone: prefs.tone, at: now, voice: '', speak: false, user: r.user, badge: unreadCountFor(u), lang: 'en-IN', actions: [{ action: 'open', title: 'Open' }, { action: 'dismiss', title: 'Close' }], persist: true };
+      Promise.all(pushSubs().filter((x) => x.username === r.user).map(async (sub) => handlePushResult(sub, await deliverPush(sub, data), { type: 'reminder', id: data.id }))).catch(() => {});
+    }
+    console.log(`reminder sent: ${r.via.filter((x) => x === 'tg' || x === 'phone').join(' + ') || 'on the page only'}`);
+  }
+  if (dirty) persist('notify').catch(() => {});
+}
+setTimeout(() => { const t = setInterval(() => { try { remindersDue(); } catch (e) { console.warn('reminders:', String((e && e.message) || e).slice(0, 120)); } }, Number(process.env.REMINDER_TICK_MS) || 15e3); t.unref?.(); }, process.env.REMINDER_TICK_MS ? 100 : 90e3).unref?.();   // after a start the other site's answers come in first
 function robotFlush() {
-  try { robotRemindersDue(); } catch { /* ignore */ }
   if (!robotBrain.queue.length || !vapidKeys) return;
   const h = istNow().getUTCHours();
   if (h >= 22 || h < 7) return; // 🌙 raat me shor nahi — subah 7 baje se
@@ -13250,24 +13275,24 @@ async function handleApi(req, res, url) {
     if (!publicRateOk(`robot-ask:${user.username}`, 120, 60 * 60e3)) return sendJson(res, 200, { ok: false, busy: true });
     return sendJson(res, 200, await robotOpenAsk(await readBody(req)), { 'Cache-Control': 'private, no-store' });
   }
-  if (p === '/api/robot/remind') {
+  if (p === '/api/robot/remind') { // told to the robot: the same list as the Reminders page
     requireAdmin(user);
-    const L = robotReminders();
-    if (method === 'GET') return sendJson(res, 200, { items: L.filter((r) => r.user === user.username).sort((a, b) => a.at - b.at) });
-    if (method === 'POST') {
-      const body = await readBody(req);
-      const at = Number(body.at), text = String(body.text || '').trim().slice(0, 300);
-      if (!at || at < Date.now() - 60e3 || !text) return sendJson(res, 400, { error: 'the time / text is invalid' });
-      if (L.filter((r) => r.user === user.username).length >= 50) return sendJson(res, 400, { error: 'max 50 reminders' });
-      const it = { id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, user: user.username, at, text };
-      L.push(it); persist('notify').catch(() => {});
-      return sendJson(res, 200, { ok: true, item: it });
+    if (method === 'GET') return sendJson(res, 200, { items: remindersOf(user.username).filter(remOpen).map((r) => ({ id: r.id, text: r.text, at: remDue(r, Date.now()) })).sort((a, b) => a.at - b.at) });
+    if (method === 'POST') { const b = await readBody(req); return sendJson(res, 200, { ok: true, item: reminderAdd(user.username, { at: b.at, text: b.text, via: [...REM_WAYS] }) }); }
+    if (method === 'DELETE') { reminderTurn(user.username, url.searchParams.get('id'), 'delete'); return sendJson(res, 200, { ok: true }); }
+  }
+  // v3.125.1106 — the admin's own reminders: nobody else sees them
+  if (p === '/api/reminders' || p === '/api/reminders/act') {
+    requireAdmin(user); const me = user.username, now = Date.now();
+    const answer = () => { const L = remindersOf(me).map((r) => remView(r, now)), c = (tgStore().tgChat || {}).owners; return sendJson(res, 200, { ok: true, now, items: L.filter((r) => !r.done).sort((a, b) => a.due - b.due), done: L.filter((r) => r.done).sort((a, b) => b.doneAt - a.doneAt).slice(0, 10), tg: SITE_COPY ? null : !!(Array.isArray(c) && c.some((o) => o && o.username === me)) }, { 'Cache-Control': 'private, no-store' }); };
+    if (method === 'GET') return answer();
+    if (method === 'POST' && p === '/api/reminders') {
+      const b = await readBody(req), old = b.id ? remindersMap()[String(b.id)] : null;
+      if (b.id && (!old || old.user !== me || old.gone)) throw new HttpError(404, 'This reminder was deleted.');
+      if (old) { let f; try { f = remClean(b, now); } catch (e) { throw new HttpError(400, e.message); } Object.assign(old, f, { up: now }); for (const k of ['snooze', 'snoozed', 'done', 'doneAt']) delete old[k]; remindersSaved(); } else reminderAdd(me, b);
+      return answer();
     }
-    if (method === 'DELETE') {
-      const id = String(new URL(req.url, 'http://x').searchParams.get('id') || '');
-      db.notify.watch.robotRem = L.filter((r) => !(r.user === user.username && r.id === id)); persist('notify').catch(() => {});
-      return sendJson(res, 200, { ok: true });
-    }
+    if (method === 'POST') { const b = await readBody(req); if (!['done', 'undo', 'later', 'tomorrow', 'delete'].includes(b.do)) throw new HttpError(400, 'Unknown action.'); reminderTurn(me, b.id, b.do, { due: Number(b.due) || 0, min: b.min }); return answer(); }
   }
   if (p === '/api/robot/brain' && (method === 'GET' || method === 'POST')) {
     requireAdmin(user);

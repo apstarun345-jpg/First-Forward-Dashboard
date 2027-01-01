@@ -3249,6 +3249,8 @@ FF.pages = FF.pages || {};
       if (again) { const query = again.dataset.msAgain || ''; if (input) input.value = query; run(query); return; }
       const tlOpen = e.target.closest('[data-ms-open-tl]');
       if (tlOpen && FF.app && FF.app.navigate) { FF.app.navigate('masterSearch', { q: tlOpen.dataset.msTlName || '', id: tlOpen.dataset.msTlId || '', ch: tlOpen.dataset.msTlCh || '' }); return; }
+      const rmB = e.target.closest('[data-rem-open]');
+      if (rmB) { let info = null; try { info = JSON.parse(rmB.dataset.remOpen); } catch { info = null; } if (info && FF.lazy) Promise.resolve(FF.lazy.need('reminders')).then(() => FF.reminders && FF.reminders.open(info)).catch(() => U.toast('Reminders could not open. Please try again.', 'error')); return; }
       const anB = e.target.closest('[data-an-open]');
       if (anB) { let info = null; try { info = JSON.parse(anB.dataset.anOpen); } catch { info = null; } if (info && FF.lazy) Promise.resolve(FF.lazy.need('agentNotes')).then(() => FF.agentNotes && FF.agentNotes.open(info)).catch(() => U.toast('Notes could not open. Please try again.', 'error')); return; }
       const tags = e.target.closest('[data-ms-tags]');
@@ -3585,7 +3587,7 @@ FF.pages = FF.pages || {};
   /** 🗒️ v3.125.1101 — Notes & decisions button (admin), highlighted so it is easy to find */
   function anBtn(info) {
     if (!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return '';
-    return `<button type="button" class="btn small an-open" data-an-open="${esc(JSON.stringify(info))}" title="Write a Hold, Increment, Rate change or other note · saved to the sheet"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>Notes &amp; decisions</button>`;
+    return `<button type="button" class="btn small an-open" data-an-open="${esc(JSON.stringify(info))}" title="Write a Hold, Increment, Rate change or other note · saved to the sheet"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>Notes &amp; decisions</button><button type="button" class="btn small" data-rem-open="${esc(JSON.stringify(info))}" title="Set a reminder for this profile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3L2.5 5.5M19 3l2.5 2.5"/></svg>Remind me</button>`;
   }
   function payCanSee() { try { return FF.auth.isAdmin() || FF.auth.can('payout'); } catch { return false; } }
   function payBoxHtml(pr, isTl, ch, cmIn) {
