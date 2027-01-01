@@ -1142,19 +1142,49 @@ body.colorful .tot b { color: var(--tone); }
 .lf { display: flex; justify-content: space-between; gap: 2mm; border-top: 1px dashed #94a3b8; padding: 0.6mm 2.4mm; font-size: 66%; color: #475569; }
 .lf b { color: #0f172a; }
 .empty { padding: 30px; text-align: center; color: #666; }
-@media print { .bar { display: none; } body { margin: 0; background: #fff; } .grid { padding: 0; } }
+#addbtn { background: #0f766e; color: #fff; border-color: #0f766e; font-weight: 700; display: inline-flex; gap: 5px; align-items: center; }
+.bar [hidden], .ap[hidden] { display: none !important; }
+.ap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 12px 14px; background: #eef4fb; border-bottom: 1px solid #cbd5e1; font-size: 13px; }
+.ap section { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; min-width: 0; }
+.ap h3 { margin: 0 0 8px; font-size: 14px; color: #0b1d4a; }
+.ap input, .ap textarea { width: 100%; font: inherit; color: #0f172a; border: 1px solid #94a3b8; border-radius: 7px; padding: 7px 9px; background: #fff; }
+.ap input:focus, .ap textarea:focus { outline: 2px solid #2563eb; outline-offset: 0; border-color: #2563eb; }
+.ap label { display: block; font-size: 12px; font-weight: 600; color: #334155; }
+.ap .two { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 9px; margin-top: 8px; }
+.ap .wide { grid-column: 1 / -1; }
+.ap button { border: 1px solid #94a3b8; background: #fff; color: #1e293b; border-radius: 7px; padding: 6px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.ap button.go { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.ap button:disabled { background: #dcfce7; border-color: #86efac; color: #166534; cursor: default; }
+.ap .res { max-height: 300px; overflow: auto; margin-top: 8px; }
+.ap .r { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 7px 2px; border-top: 1px solid #e2e8f0; }
+.ap .r div { min-width: 0; overflow-wrap: anywhere; }
+.ap .r small, .ap .msg { color: #475569; font-size: 12px; }
+.ap .msg { margin: 8px 0 0; min-height: 16px; } .ap .msg.bad { color: #b91c1c; font-weight: 600; } .ap .msg.ok { color: #166534; font-weight: 600; }
+.ap .sv { display: flex; gap: 6px; align-items: center; font-weight: 600; } .ap .sv input { width: auto; }
+.ap .ft2 { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 9px; }
+.lbl { position: relative; } .lbl.added { outline: 2px solid #0f766e; outline-offset: 1px; }
+.lbl .rm { position: absolute; left: 42%; bottom: 3px; border: 1px solid #fca5a5; background: #fff; color: #b91c1c; border-radius: 5px; font: 700 11px Inter, Arial, sans-serif; padding: 2px 8px; cursor: pointer; }
+@media (max-width: 760px) { .ap { grid-template-columns: 1fr; } }
+@media print { .ap, .lbl .rm { display: none !important; } .lbl.added { outline: 0; } .bar { display: none; } body { margin: 0; background: #fff; } .grid { padding: 0; } }
 </style></head><body class="${colorful ? 'colorful' : ''}">
-<div class="bar"><b>🖨️ Dispatch labels — ${list.length} request${list.length === 1 ? '' : 's'} · ${fmt(totalTags)} tags (each label once)</b>
-  <button id="pbtn" style="font-weight:700">🖨️ Print</button>
-  <button id="pdfbtn" style="font-weight:700;background:#16a34a;color:#fff;border-color:#16a34a">📄 Download PDF</button>
-  <span>Style: <span class="grp"><button class="th ${colorful ? 'on' : ''}" data-colorful="1">🎨 Colorful Label</button><button class="th ${!colorful ? 'on' : ''}" data-colorful="0">🖨️ Standard B&W</button></span></span>
+<div class="bar"><b id="lcount">Dispatch labels — ${list.length} request${list.length === 1 ? '' : 's'} · ${fmt(totalTags)} tags (each label once)</b>
+  <button id="pbtn" style="font-weight:700"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>Print</button>
+  <button id="pdfbtn" style="font-weight:700;background:#16a34a;color:#fff;border-color:#16a34a"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Download PDF</button>
+  <button id="addbtn" type="button" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add address label</button>
+  <span>Style: <span class="grp"><button class="th ${colorful ? 'on' : ''}" data-colorful="1">Colorful Label</button><button class="th ${!colorful ? 'on' : ''}" data-colorful="0">Standard B&W</button></span></span>
   <span>Font: <span class="grp">${Object.entries(LABEL_FONTS).map(([k, v]) => `<button class="ft ${k === fontKey ? 'on' : ''}" data-font="${k}" style="font-family:${esc(v.css)}">${esc(v.label)}</button>`).join('')}</span></span>
   <span>Text size: <span class="grp"><button class="sz" data-sz="9">A−</button><button class="sz" data-sz="10.5">A</button><button class="sz" data-sz="12">A+</button><button class="sz" data-sz="14">A++</button></span></span>
-  <span style="color:#666;font-size:12px">📏 Each label is only as tall as its text — no empty space, labels packed 2 per row · 📄 Download PDF = PDF file.</span></div>
+  <span style="color:#666;font-size:12px">Each label is only as tall as its text — no empty space, labels packed 2 per row · Download PDF = PDF file.</span></div>
+<div class="ap" id="ap" hidden>
+  <section><h3>Saved address</h3><input id="ap-q" type="search" autocomplete="off" placeholder="Name, mobile, pincode, ID, TL or address" aria-label="Search saved addresses"><div class="res" id="ap-res"></div><p class="msg" id="ap-sm">Type at least 3 letters or digits.</p></section>
+  <section><h3>New address</h3><label>Paste all details<textarea id="ap-paste" rows="4" placeholder="Name, mobile, address and pincode in any order. The boxes below fill by themselves."></textarea></label>
+    <div class="two" id="ap-one"><label>Name *<input id="ap-name" autocomplete="off"></label><label>Mobile *<input id="ap-mobile" inputmode="numeric" autocomplete="off"></label><label>Pincode *<input id="ap-pin" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Agent ID<input id="ap-id" autocomplete="off"></label><label class="wide">Address *<textarea id="ap-addr" rows="2"></textarea></label></div>
+    <div class="ft2"><label class="sv"><input type="checkbox" id="ap-save" checked>Save in Agents Address (site + Google Sheet)</label><button type="button" class="go" id="ap-add">Add label</button></div><p class="msg" id="ap-nm" role="status"></p></section>
+</div>
 <div class="grid">${cells || '<div class="empty">No request selected.</div>'}</div>
 </body></html>`;
   }
-  /** 📄 Labels → PDF (direct download) — same v3 label; auto height, packed into 2 columns (shortest column first). */
+  /** Labels → PDF (direct download) — same v3 label; auto height, packed into 2 columns (shortest column first). */
   function labelsPdf(items, opts) {
     const o = opts || {};
     const list = (Array.isArray(items) ? items : []).filter(Boolean);
@@ -1292,6 +1322,92 @@ body.colorful .tot b { color: var(--tone); }
     const seen = new Set();
     return (Array.isArray(requests) ? requests : []).filter((r) => r && r.id && !seen.has(r.id) && seen.add(r.id));
   }
+  /** v3.125.1107 — "Add address label" in the label window: a saved address by search, or a new one by paste. A new one is also kept in
+   *  Agents Address (site + Google Sheet). The labels are added to `requests`, so Print and PDF both have them. */
+  const addrReq = (x) => ({ id: `ADDR-${x.key}`, at: new Date().toISOString(), status: 'approved', addressOnly: true, rows: [], agent: { name: x.name, dispatchName: x.name, mobile: x.mobile, address: x.address, pincode: x.pincode, agentId: x.id || '', tl: x.tl || '', channel: x.channel || 'ff' } });
+  function wireAddLabel(w, requests, st, after) {
+    const doc = w.document, $ = (id) => doc.getElementById(id), btn = $('addbtn'), box = $('ap');
+    if (!btn || !box || state.publicMode || isPublic() || !(FF.auth && FF.auth.user)) return;
+    const added = new Set(), msg = (id, t, cls) => { const el = $(id); el.textContent = t || ''; el.className = `msg ${cls || ''}`; };
+    let book = null, found = [], many = null, seq = 0, timer = null;
+    const needBook = async () => { if (!FF.addressBook && FF.lazy) await FF.lazy.inject('addressBook'); book = FF.addressBook; return book; };
+    btn.hidden = false;
+    btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { needBook().catch(() => {}); $('ap-q').focus(); } });
+    const redraw = () => {
+      const items = uniqueRequests(requests).map(labelItem), page = new w.DOMParser().parseFromString(labelsHtml(items, st), 'text/html');
+      doc.querySelector('.grid').innerHTML = page.querySelector('.grid').innerHTML; $('lcount').textContent = page.getElementById('lcount').textContent;
+      doc.querySelectorAll('.grid .lbl').forEach((el, i) => {
+        const id = items[i].id; if (!added.has(id)) return;
+        el.classList.add('added'); const b = doc.createElement('button'); b.type = 'button'; b.className = 'rm'; b.textContent = 'Remove';
+        b.addEventListener('click', () => { added.delete(id); const k = requests.findIndex((r) => r.id === id); if (k >= 0) requests.splice(k, 1); redraw(); paintFound(); });
+        el.appendChild(b);
+      });
+      after();
+    };
+    const put = (list) => { let n = 0; list.forEach((x) => { const r = addrReq(x); if (requests.some((y) => y.id === r.id)) return; requests.push(r); added.add(r.id); n++; }); if (n) { redraw(); paintFound(); } return n; };
+    // ---- saved address
+    function paintFound() {
+      $('ap-res').innerHTML = found.map((x, i) => { const on = requests.some((r) => r.id === `ADDR-${x.key}`); return `<div class="r"><div><b>${esc(x.name || '—')}</b> · ${esc(x.mobile || 'no mobile')} · ${esc(x.pincode || 'no pincode')}<br><small>${esc([x.id ? `ID ${x.id}` : '', x.channel === 'gv' ? 'GV' : 'FF', x.tl ? `TL ${x.tl}` : '', x.address || 'no address'].filter(Boolean).join(' · '))}</small></div><button type="button" data-i="${i}"${on ? ' disabled' : ''}>${on ? 'Added' : 'Add'}</button></div>`; }).join('');
+    }
+    const search = async () => {
+      const q = clean($('ap-q').value), my = ++seq;
+      if (q.length < 3) { found = []; paintFound(); msg('ap-sm', 'Type at least 3 letters or digits.'); return; }
+      msg('ap-sm', 'Searching…');
+      try {
+        const out = await FF.auth.api(`/api/address-book?limit=30&fields=name,mobile,pincode,id,tl,address&q=${encodeURIComponent(q.replace(/[,;]+/g, ' '))}`);
+        if (my !== seq) return;
+        found = (out && out.rows) || []; paintFound();
+        msg('ap-sm', !found.length ? 'No saved address found. Add it as a new address.' : out.total > found.length ? `${fmt(out.total)} found, first ${found.length} shown. Type more to narrow it.` : `${fmt(found.length)} found`);
+      } catch (e) { if (my === seq) { found = []; paintFound(); msg('ap-sm', (e && e.message) || 'Search did not work. Try again.', 'bad'); } }
+    };
+    $('ap-q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 180); });
+    $('ap-res').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b && found[Number(b.dataset.i)]) put([found[Number(b.dataset.i)]]); });
+    // ---- new address
+    const F = { name: 'ap-name', mobile: 'ap-mobile', pincode: 'ap-pin', id: 'ap-id', address: 'ap-addr' };
+    const bad = (x) => (clean(x.name).length < 2 ? 'name' : !/^[6-9]\d{9}$/.test(digits(x.mobile).slice(-10)) ? 'mobile (10 digits)' : clean(x.address).length < 5 ? 'address' : !/^[1-9]\d{5}$/.test(digits(x.pincode)) ? 'pincode (6 digits)' : '');
+    const label = () => { $('ap-add').textContent = many ? `Add ${many.filter((x) => !bad(x)).length} labels` : 'Add label'; $('ap-one').hidden = !!many; $('ap-one').style.display = many ? 'none' : ''; };
+    const paste = async () => {
+      const raw = $('ap-paste').value; many = null;
+      if (!raw.trim()) { label(); msg('ap-nm', ''); return; }
+      try { if (!book) await needBook(); } catch { /* typed by hand */ }
+      if (!book || raw !== $('ap-paste').value) return;
+      const parts = book.split(raw).map(book.parse);
+      if (parts.length > 1) { many = parts; label(); const no = parts.filter(bad); msg('ap-nm', `${parts.length} addresses found${no.length ? `. Not complete, will be left out: ${no.map((x) => `${x.name || x.mobile || 'no name'} (${bad(x)})`).join(', ')}` : ', all complete'}`, no.length ? 'bad' : 'ok'); return; }
+      const x = parts[0] || {}; label();
+      Object.entries(F).forEach(([k, id]) => { $(id).value = x[k] || ''; });
+      const miss = bad(x); msg('ap-nm', miss ? `Check the ${miss}.` : 'All details found.', miss ? 'bad' : 'ok');
+    };
+    $('ap-paste').addEventListener('input', paste);
+    const saved = async (rows) => {
+      const n = rows.length, t = n > 1 ? `${n} labels added` : 'Label added';
+      msg('ap-nm', `${t}. Saving the address…`, 'ok');
+      for (let left = 3; ; left--) {
+        try {
+          const out = await FF.auth.api('/api/address-book/save-many', 'POST', { rows });
+          if (out && out.bad && out.bad.length) { msg('ap-nm', `${t}. Not saved: ${out.bad.map((b) => `${b.name} (${b.why})`).join(', ')}`, 'bad'); return; }
+          msg('ap-nm', `${t}. Saved in Agents Address, writing to the Google Sheet…`, 'ok'); break;
+        } catch (e) {
+          const c = Number(e && e.status) || 0;
+          if (left > 0 && (!c || c >= 500 || c === 429)) { await new Promise((ok) => setTimeout(ok, 2500)); continue; }
+          msg('ap-nm', `${t}, but the address was not saved: ${(e && e.message) || 'try again'}`, 'bad'); return;
+        }
+      }
+      for (let i = 0; i < 12 && !w.closed; i++) {
+        await new Promise((ok) => setTimeout(ok, 2500));
+        try { const s = (await FF.auth.api('/api/address-book/status')).sync || {}; if (!s.running && !s.pending) { msg('ap-nm', `${t}. Saved in Agents Address and in the Google Sheet.`, 'ok'); return; } } catch { /* asked again */ }
+      }
+      if (!w.closed) msg('ap-nm', `${t}. Saved on the site. The Google Sheet is slow, the entry goes there by itself.`, 'ok');
+    };
+    $('ap-add').addEventListener('click', () => {
+      const one = Object.fromEntries(Object.entries(F).map(([k, id]) => [k, clean($(id).value)])), list = (many || [one]).filter((x) => !bad(x));
+      if (!list.length) { msg('ap-nm', `Fill the ${bad((many || [one])[0])}.`, 'bad'); return; }
+      const rows = list.map((x) => ({ name: clean(x.name), mobile: digits(x.mobile).slice(-10), pincode: digits(x.pincode), id: clean(x.id), address: clean(x.address) }));
+      const n = put(rows.map((x) => ({ ...x, key: `new|${x.mobile}|${norm(x.address)}`, channel: isGvId(x.id) ? 'gv' : 'ff' })));
+      if (!n) { msg('ap-nm', 'This label is already on the page.', 'bad'); return; }
+      $('ap-paste').value = ''; Object.values(F).forEach((id) => { $(id).value = ''; }); many = null; label(); $('ap-paste').focus();
+      if ($('ap-save').checked) saved(rows); else msg('ap-nm', `${n > 1 ? `${n} labels` : 'Label'} added. Not saved in Agents Address.`, 'ok');
+    });
+  }
   /** Print window ke buttons opener se bind karo — popup ke andar inline <script> site ki CSP se block hota hai
    *  (isi wajah se pehle Print / size / per-page buttons kaam nahi karte the). */
   function wireLabelWindow(w, requests, initOpts) {
@@ -1326,6 +1442,7 @@ body.colorful .tot b { color: var(--tone); }
       mark('.th', 'data-colorful', st.colorful ? '1' : '0');
       fitSoon();
     }));
+    wireAddLabel(w, requests, st, () => { mark('.sz', 'data-sz', st.size); fitSoon(); });
     fitSoon();
     try { w.addEventListener('load', fit); w.addEventListener('beforeprint', fit); } catch { /* ignore */ }
     const pb = doc.getElementById('pbtn');
@@ -4412,7 +4529,7 @@ body.colorful .tot b { color: var(--tone); }
   const statusOf = (r) => STATUS[r.status] || STATUS.pending;
   /** Server (tagAgentKeyOf) ke saath bilkul same — purani multi-agent request me ek agent ki rows. */
   const agentKeyOf = (x) => `${x && x.channel === 'gv' ? 'gv' : 'ff'}|${String((x && x.agentId) || '').trim() ? `id:${String(x.agentId).trim()}` : `n:${String((x && x.agentName) || '').trim().toLowerCase().replace(/\s+/g, ' ')}`}`;
-  /** APS06883 / 022257 = a GV agent (same rule as the server). */
+  /** APS00001 / 000222 = a GV agent (same rule as the server). */
   const isGvId = (id) => /^(?:(?:APS|WL)[\s-]?\d+|0\d{4,5})$/i.test(String(id == null ? '' : id).trim());
   /** Requests → table rows: v3.30 request = 1 row; purani multi-agent request = har agent ki row. */
   function displayRows(requests) {

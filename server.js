@@ -14840,7 +14840,7 @@ async function handleApi(req, res, url) {
   // dekh/edit kar sake. Storage: db.notify.workspace.tagRequests (notify kind ke saath hi durable
   // hai — koi naya storage kind / Apps Script redeploy nahi chahiye).
   // rows ≤150 / requests ≤120 — notify blob (jo har notification par save hota hai) halka rahe.
-  /** 🟩 v3.125.1105 — an ID like APS06883 (or 06883 / 022257) is always a GV agent, whatever channel the request came with (WhatsApp requests came as FF). */
+  /** 🟩 v3.125.1105 — an ID like APS00001 (or 00001 / 000222) is always a GV agent, whatever channel the request came with (WhatsApp requests came as FF). */
   const tagGvId = (id) => /^(?:(?:APS|WL)[\s-]?\d+|0\d{4,5})$/i.test(String(id == null ? '' : id).trim());
   const tagRequestRows = (rows) => (Array.isArray(rows) ? rows : []).slice(0, 150).map((r) => ({
     agentId: shortText(r.agentId, 40), agentName: shortText(r.agentName, 120), tl: shortText(r.tl, 120),

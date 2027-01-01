@@ -323,7 +323,14 @@ FF.pages = FF.pages || {};
   const MOB_RE = /(?:\+?91[\s-]*|\b0)?[6-9](?:[\s-]*\d){9}(?!\d)/;
   /** v3.125.744 — labels glued in one line ("PIN Code: 123001 , Name: Sonu" / "411057Name:") → each label on its own line. */
   const LABEL_RE = /\s*[,;|]?\s*\b(name|naam|full\s*name|agent\s*name|mobile(?:\s*(?:no|number|num))?\.?|mob(?:ile)?\.?\s*no\.?|mob\.?|phone(?:\s*no\.?)?|contact(?:\s*no\.?)?|whats\s*app(?:\s*no\.?)?|address(?:\s*with\s*pin\s*code)?|addr|pin\s*code|pincode|pin|zip|agent\s*id|id)\s*[:：]/gi;
-  const unglue = (text) => String(text || '').replace(/\r/g, '').replace(/(\d)(?=(?:name|mobile|address|pin\s*code|pincode)\s*[:：])/gi, '$1 ')
+  /** v3.125.1107 — labels written without ":" as in WhatsApp messages ("Name Some Person", "Mob. 90000…", "Adress..Road", "Id APS00001"). */
+  const plainLabels = (text) => String(text || '').replace(/\r/g, '').split('\n').map((l) => l
+    .replace(/^\s*(?:agent\s+|full\s+)?(?:name|naam)(?:\s*[.:：=–-]+\s*|\s+)(?=[A-Za-z])/i, 'Name: ')
+    .replace(/^\s*(?:mobile|mob|phone|contact|whats\s*app)(?:\s*(?:no|number|num))?[\s.:：=–-]*(?=\+?\d)/i, 'Mobile: ')
+    .replace(/^\s*(?:full\s+)?ad+r+es+s?(?:\s*[.:：=–-]+\s*|\s+)(?!with\b)(?=\S)/i, 'Address: ')
+    .replace(/^\s*pin\s*(?:code|no)?[\s.:：=–-]*(?=\d{3}\s?\d{3}\b)/i, 'Pincode: ')
+    .replace(/^\s*(?:agent\s+)?id(?:\s*(?:no|code))?[\s.:：=–-]*(?=(?:APS|WL)?\s*\d)/i, 'ID: ')).join('\n');
+  const unglue = (text) => plainLabels(text).replace(/(\d)(?=(?:name|mobile|address|pin\s*code|pincode)\s*[:：])/gi, '$1 ')
     .replace(LABEL_RE, (m, lab, off) => (off === 0 ? '' : '\n') + lab + ': ').replace(/\n\s*\n(?=\S+\s*:)/g, '\n');
   /** 📋 v3.125.743 — one paste with many people → one text per person (blank lines, or a new mobile number starts the next person). */
   function splitContacts(text) {
@@ -354,11 +361,15 @@ FF.pages = FF.pages || {};
     let t = unglue(text).replace(/[​-‏]/g, '').replace(/[ \t]+/g, ' ');
     const LBL = { name: /^(?:agent\s*)?(?:full\s*)?name|^naam/i, mobile: /^(?:mobile|mob|phone|ph|contact|whatsapp|number|mo\.?)(?:\s*(?:no|number|num))?\.?/i, pin: /^(?:pin\s*code|pincode|pin|zip)/i, id: /^(?:agent\s*)?id(?:\s*code)?/i, addr: /^(?:full\s*)?(?:address|addr|add|adress|pata)(?:\s*with\s*pin\s*code)?/i };
     const lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-    const rest = [];
+    const rest = []; let inAddr = false;
     for (let l of lines) {
       const m = l.match(/^([A-Za-z .()]{2,30}?)\s*[:\-–=]+\s*(.*)$/);
       const lab = m ? m[1].trim() : '', val = m ? m[2].trim() : '';
-      if (m && LBL.addr.test(lab)) { out.address = val; continue; }
+      if (m && LBL.addr.test(lab)) { out.address = val; inAddr = true; continue; }
+      // the next lines of a labelled address belong to it, until another label, a number or the tag list starts
+      const other = (m && [LBL.name, LBL.mobile, LBL.pin, LBL.id].some((x) => x.test(lab))) || MOB_RE.test(l) || /^(?:vc|courier|tags?\b|requirement|qty|note)/i.test(l) || (!out.name && looksName(l));
+      if (inAddr && !other) { out.address = `${out.address}, ${l}`; continue; }
+      inAddr = false;
       if (m && LBL.name.test(lab) && !out.name) { out.name = val; continue; }
       if (m && LBL.mobile.test(lab)) { rest.push(val); continue; }
       if (m && LBL.pin.test(lab)) { const p = val.match(/[1-9]\d{5}/); if (p) out.pincode = p[0]; continue; }
@@ -415,7 +426,7 @@ FF.pages = FF.pages || {};
     ov.innerHTML = `<div class="ab-md"><h3>${e ? '✏️ Address edit' : '➕ New address'}</h3>
       <p class="dim small">${e ? 'Badlav site + Google Sheet dono me save honge.' : 'On save it goes to the site and to the Address tab of Google Sheet. As soon as you enter the Mobile / ID, the remaining details fill in automatically.'}</p>
       <label class="af-paste"><b>📋 Paste all details</b> <small class="dim">name, mobile, address, pincode — any order, any format (WhatsApp message, label, one line). It splits and fills the boxes below.</small>
-        <textarea class="input" id="af-paste" rows="3" placeholder="KUMAR MANEESH&#10;9305048169&#10;Village Badauri, post Kalyanpur, District Fatehpur (U.P.) 212664"></textarea><span id="af-pchk" class="af-pchk"></span></label>
+        <textarea class="input" id="af-paste" rows="3" placeholder="RAVI SHARMA&#10;9000000001&#10;House 12, Station Road, Jaipur (Rajasthan) 302001"></textarea><span id="af-pchk" class="af-pchk"></span></label>
       <div id="af-multi" hidden></div>
       <div id="af-single">
       <div class="ab-form">
@@ -843,6 +854,6 @@ FF.pages = FF.pages || {};
     const css = '.ab-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}.ab-md{background:var(--card,#fff);color:inherit;border-radius:14px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto}.ab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}.ab-form .af-wide{grid-column:1/-1}.af-paste{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px;border:1.5px dashed #60a5fa;border-radius:12px;background:rgba(37,99,235,.05);font-size:12px}.af-paste textarea{min-height:64px}.af-pchk{display:flex;gap:6px;flex-wrap:wrap}.af-chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}.af-chip.ok{background:#dcfce7;color:#166534}.af-chip.bad{background:#fee2e2;color:#991b1b}.af-wide-md{max-width:1100px!important}.af-ks{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}.af-k{min-width:96px;border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;background:#f1f5f9}.af-k b{font-size:18px}.af-k span{font-size:11px;font-weight:600}.af-k.t{background:#dbeafe;color:#1e3a8a}.af-k.ok{background:#dcfce7;color:#166534}.af-k.warn{background:#fef3c7;color:#92400e}.af-k.bad{background:#fee2e2;color:#991b1b}.af-k.go{background:#1e3a8a;color:#fff}.af-mt{max-height:46vh;overflow:auto}.af-mt input,.af-mt textarea{min-width:110px;font-size:12px}.af-mt td:nth-child(5) textarea{min-width:260px}.af-badin{border-color:#ef4444!important;background:#fef2f2!important}.af-chip.warn{background:#fef3c7;color:#92400e}.af-mbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}.af-mbar .dim{margin-right:auto}@media(max-width:640px){.ab-form{grid-template-columns:1fr}}.ok-t{color:#15803d}.bad-t{color:#b91c1c}.ab-addbtn{background:linear-gradient(135deg,#f97316,#f59e0b)!important;color:#fff!important;border:0!important;font-weight:700;border-radius:999px!important;padding:5px 14px!important;box-shadow:0 3px 10px rgba(245,158,11,.35)}';
     const el = document.createElement('style'); el.id = 'ab-modal-css'; el.textContent = css; document.head.appendChild(el);
   }
-  FF.addressBook = { add(o) { ensureModalCss(); addModal(document.body, o || {}); } };
+  FF.addressBook = { add(o) { ensureModalCss(); addModal(document.body, o || {}); }, parse: parseContact, split: splitContacts };
   FF.pages.addressBook = { title: 'Agents Address', render };
 })(window.FF);
