@@ -62,13 +62,15 @@ window.FF = window.FF || {};
     if (hero && A) {
       const L = Object.keys(A).sort().reverse(), nm = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
       hero.insertAdjacentHTML('afterend', `<section class="card ds-card ds-arch"><div class="ds-arch-h">${svg('db', 16)}<b>Issuance archive on this Mac</b><span class="dim small">The EIR sheet keeps about 95 days. Each finished month is saved here by itself, and pages use it once the sheet no longer has the whole month.</span></div>
-        <div class="ds-arch-l">${L.length ? L.map((ym) => `<span class="ds-arch-m"><b>${esc(nm(ym))}</b>${U.fmt(A[ym].total)} tags</span>`).join('') : '<span class="dim small">Nothing saved yet: the first finished month is saved the next time issuance is read.</span>'}</div></section>`);
+        <div class="ds-arch-l">${L.length ? L.map((ym) => `<span class="ds-arch-m"><b>${esc(nm(ym))}</b>${U.fmt(A[ym].total)} tags</span>`).join('') : '<span class="dim small">Nothing saved yet: the first finished month is saved the next time issuance is read.</span>'}</div>
+        ${v.raw && v.raw.on ? `<div class="ds-arch-h" style="margin-top:6px"><b>Tag-level rows (every row, ${v.raw.keep} months kept)</b>${v.raw.running ? '<span class="dim small">Saving now…</span>' : ''}${d.admin && !v.raw.running ? `<button type="button" class="btn small" data-ds-raw>${svg('refresh', 14)}Save now</button>` : ''}<span class="dim small">Saved every night at 11 PM for each finished month the sheets still have from its first day. The Tag Tracker finds old tags here.${v.raw.err ? ` Last problem: ${esc(v.raw.err)}` : ''}</span></div>
+        ${['ff', 'gv'].map((src) => { const M = Object.values(v.raw.months || {}).filter((m) => m.src === src).sort((a, b) => (a.ym < b.ym ? 1 : -1)); return `<div class="ds-arch-l"><span class="ds-arch-src">${src === 'ff' ? 'FF · EIR' : 'GV · GV Master'}</span>${M.length ? M.map((m) => `<span class="ds-arch-m"><b>${esc(nm(m.ym))}</b>${U.fmt(m.n)} rows</span>`).join('') : '<span class="dim small">Nothing saved yet.</span>'}</div>`; }).join('')}` : ''}</section>`);
     }
   }
   async function load() {
     clearTimeout(v.t);
     try { v.d = await FF.auth.api('/api/data-status'); } catch (e) { if (!v.d && v.root) v.root.innerHTML = '<section class="card ds-card"><p class="dim">The data status could not be read just now. It tries again in a moment.</p></section>'; }
-    if (v.d && v.d.mac && FF.model && FF.model.archiveStatus && (!v.archAt || Date.now() - v.archAt > 5 * 60e3)) { v.arch = await FF.model.archiveStatus(); v.archAt = Date.now(); }
+    if (v.d && v.d.mac && FF.model && FF.model.archiveStatus && (!v.archAt || Date.now() - v.archAt > 5 * 60e3 || (v.raw && v.raw.running))) { v.arch = await FF.model.archiveStatus(); try { v.raw = await FF.auth.api('/api/raw-archive'); } catch { v.raw = null; } v.archAt = Date.now(); }
     if (v.d) { FF.macData = v.d; paint(); }
     if (v.root && v.root.isConnected) v.t = setTimeout(load, v.d && v.d.counts && (v.d.counts.load || v.busy.size) ? 8e3 : 30e3);
   }
@@ -79,7 +81,7 @@ window.FF = window.FF || {};
   }
   function render(root) {
     root.innerHTML = '<div class="ds"><section class="card ds-card"><p class="dim">Reading the data status…</p></section></div>'; v.root = root.firstChild;
-    v.root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.dsGo) go({ id: b.dataset.dsGo }, b.dataset.dsGo); else if ('dsAll' in b.dataset) go({ all: true }); else if (b.dataset.dsF) { v.f = b.dataset.dsF; paint(); } });
+    v.root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-ds-raw')) { FF.auth.api('/api/raw-archive', 'POST', {}).then(() => { U.toast('Saving the tag-level rows · this page updates by itself', 'ok'); v.archAt = 0; if (v.raw) v.raw.running = true; paint(); }).catch(() => U.toast('Could not start. Please try again.', 'error')); return; } if (b.dataset.dsGo) go({ id: b.dataset.dsGo }, b.dataset.dsGo); else if ('dsAll' in b.dataset) go({ all: true }); else if (b.dataset.dsF) { v.f = b.dataset.dsF; paint(); } });
     let qt; v.root.addEventListener('input', (e) => { if (e.target.matches('[data-ds-q]')) { v.q = e.target.value; clearTimeout(qt); qt = setTimeout(paint, 150); } });
     load();
   }

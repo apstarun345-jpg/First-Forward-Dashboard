@@ -146,8 +146,17 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
     const s = v.story; if (v.npci && canNpci() && s && s.ok && s.tagId) try { const r = await api('/api/npci/check', 'POST', { items: [s.tagId] }); if (my === openStory.n) { s.npciNow = npciText(r.rows && r.rows[0]) || (npBusy((r.rows || [])[0] || {}) ? 'No answer' : 'Not in NPCI'); if (v.view === 'move') paintView(); } } catch { /* the rest is shown */ }
   }
   openStory.n = 0;
+  /** 🗄️ v3.125.1113 — rows of this tag in the Mac's 1-year archive (FF EIR / GV Master), for tags older than the sheets' ~95 days */
+  function archHtml(s) {
+    const L = (s && s.archive) || []; if (!L.length) return '';
+    const mon = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+    const pick = (h, re) => { const i = h.cols.findIndex((c) => re.test(c)); return i >= 0 ? h.row[i] : ''; };
+    return `<h3 class="tt-arch-h"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>In the 1-year archive on this Mac <small>${L.length} row${L.length > 1 ? 's' : ''}</small></h3>
+      <div class="tt-arch">${L.map((h) => { const facts = [['Date', pick(h, /date|issu.*on|txn/i)], ['Tag ID', pick(h, /tag.?id|^tag$/i)], ['Vehicle', pick(h, /vrn|vehicle|reg/i)], ['Class', pick(h, /class|cch|vc/i)], ['Agent', pick(h, /agent.*name|^name$/i)], ['TL', pick(h, /tl.*name|team/i)]].filter(([, x]) => x);
+        return `<details class="tt-arch-i"><summary><span class="tt-pill" style="--c:#1e3a8a;--b:#dbeafe">${h.src === 'gv' ? 'GV Master' : 'FF EIR'} · ${esc(mon(h.ym))}</span>${facts.map(([k, x]) => `<span><small>${k}</small> ${esc(x)}</span>`).join('')}</summary><div class="table-wrap"><table class="tbl tt-tbl"><tbody>${h.cols.map((c, i) => (h.row[i] ? `<tr><td>${esc(c)}</td><td>${esc(h.row[i])}</td></tr>` : '')).join('')}</tbody></table></div></details>`; }).join('')}</div>`;
+  }
   function viewMove() {
-    const s = v.story; if (!v.pick) return none('Tap a number in “All results” to see its full movement.'); if (!s) return U.spinner('Putting the movement together…'); if (!s.ok) return none(esc(s.message || 'The movement could not be loaded.'));
+    const s = v.story; if (!v.pick) return none('Tap a number in “All results” to see its full movement.'); if (!s) return U.spinner('Putting the movement together…'); if (!s.ok) return (s.archive || []).length ? archHtml(s) : none(esc(s.message || 'The movement could not be loaded.'));
     const E = s.events || [], rail = E.length > 12 ? [...E.slice(0, 5), ...E.slice(-7)] : E, tone = { good: 'iss', warn: 'iss', info: 'ag', none: 'nf' }[s.now && s.now.tone] || 'nf', S = ST[/office/i.test((s.now || {}).text) ? 'off' : tone], h = s.holder;
     const short = { stock: 'Came into stock', dispatch: 'Parcel sent', agent: 'Given to the agent', moved: 'Moved', issued: 'Issued', complaint: 'Complaint', request: 'Asked for', courier: 'Sent by courier', delivered: 'Delivered' };
     const facts = [['Barcode', nice(s.barcode)], ['Tag ID', s.tagId], ['Class', s.cls], ['Agent and TL', h ? [h.who, h.id, h.tl ? `TL ${h.tl}` : '', h.ch].filter(Boolean).join(', ') : ''], ['Vehicle', s.vrn || 'Not issued yet'], ...(s.toll ? [['Toll', `${fmt(s.toll.txns)} trips, ₹${fmt(s.toll.amount)}`]] : []), ...(s.npciNow ? [['NPCI now', s.npciNow]] : [])].filter((x) => x[1]);
@@ -157,7 +166,8 @@ window.FF = window.FF || {}; FF.pages = FF.pages || {};
       <div class="tt-facts">${facts.map(([k, x]) => `<div><small>${k}</small><b>${esc(x)}</b></div>`).join('')}</div>
       ${(s.otherTags || []).length ? `<div class="tt-other"><b>Other tags of this vehicle:</b> ${s.otherTags.map((t) => `<button type="button" class="tt-link" data-tt-open="${esc(t)}">${esc(t)}</button>`).join(' ')}</div>` : ''}
       ${E.length ? `<h3>Every step</h3><div class="table-wrap"><table class="tbl tt-tbl" style="--h:#d3f3ea"><thead><tr><th>Date</th><th>What happened</th><th>From</th><th>To</th><th>Details</th></tr></thead><tbody>${E.slice().reverse().map((e) => `<tr><td><b>${esc(day(e.date) || 'Not known')}</b>${e.time ? `<small>${esc(U.clock12(e.time))}</small>` : ''}</td><td style="color:${(KIND[e.kind] || KIND.stock)[1]};font-weight:700">${esc(short[e.kind] || e.title)}</td><td>${esc(e.from || '—')}</td><td>${esc(e.to || '—')}</td><td>${esc(e.kind === 'complaint' ? `${e.title} ${e.detail}` : e.detail || '')}<small>${esc([e.src, e.ch].filter(Boolean).join(' · '))}</small></td></tr>`).join('')}</tbody></table></div>` : ''}
-      ${Object.values(s.sources || {}).includes('slow') ? '<p class="dim small">One source is still answering; the page fills in by itself.</p>' : ''}`;
+      ${Object.values(s.sources || {}).includes('slow') ? '<p class="dim small">One source is still answering; the page fills in by itself.</p>' : ''}
+      ${archHtml(s)}`;
   }
   /** 🧭 v3.125.1094 — the whole trip in one line: where it came from, each step with its day and the days in between, where it is now */
   function journeyHtml(s) {

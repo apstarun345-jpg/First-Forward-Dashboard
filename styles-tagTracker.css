@@ -129,3 +129,11 @@ html body #main .tt .table-wrap .tt-tbl.tbl thead tr th { background: var(--h) !
 .tt-j-arrow::before { content: ''; position: absolute; left: 4px; right: 8px; top: 50%; height: 2px; background: #94a3b8; }
 .tt-j-arrow::after { content: ''; position: absolute; right: 4px; top: calc(50% - 4px); border: 5px solid transparent; border-left-color: #94a3b8; }
 .tt-j-arrow em { position: relative; top: -12px; font-style: normal; font-size: 10.5px; color: var(--muted, #64748b); background: var(--card, #fff); padding: 0 2px; white-space: nowrap; }
+/* 🗄️ v3.125.1113 — rows from the Mac's 1-year archive */
+.tt-arch-h { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.tt-arch-h small { color: var(--muted, #64748b); font-weight: 500; }
+.tt-arch { display: grid; gap: 8px; }
+.tt-arch-i { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--card, #fff); }
+.tt-arch-i summary { cursor: pointer; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; }
+.tt-arch-i summary small { color: var(--muted, #64748b); margin-right: 2px; }
+.tt-arch-i .table-wrap { padding: 0 12px 12px; }

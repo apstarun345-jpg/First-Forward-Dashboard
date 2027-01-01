@@ -13227,6 +13227,13 @@ async function handleApi(req, res, url) {
   if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
     requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
   }
+  // 🗄️ v3.125.1113 — tag-level archive status (Mac): months saved per source; admin can start a run
+  if (p === '/api/raw-archive') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY) return sendJson(res, 200, { ok: true, on: false, months: {} });
+    if (method === 'POST') { requireAdmin(user); if (!rawArch.running) rawArchRun().catch(() => {}); return sendJson(res, 200, { ok: true, running: true }); }
+    return sendJson(res, 200, { ok: true, on: true, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex() }, { 'Cache-Control': 'private, no-store' });
+  }
   // 🗄️ v3.125.1104 — Issuance archive on the Mac: the EIR sheet keeps ~95 days, so each finished month's daily issuance rows
   //    (the same grouped rows the pages use) are kept here as a file per month, and pages use them once the sheet no longer has the whole month.
   if (p === '/api/eir-archive') {
@@ -13956,6 +13963,7 @@ async function handleApi(req, res, url) {
     if (perms && !perms.has('barcodeChecker') && !perms.has('masterSearch') && !perms.has('ff') && !perms.has('gv')) throw new HttpError(403, 'Master Search access is needed for the tag life story.');
     const raw = String(url.searchParams.get('q') || '').slice(0, 60);
     const story = await tagStory(raw);
+    if (SITE_COPY) { try { story.archive = await Promise.race([rawArchFind([raw, story.tagId, story.vrn]), new Promise((ok) => setTimeout(() => ok([]), 8000))]); } catch { story.archive = []; } }   // 🗄️ v3.125.1113
     return sendJson(res, 200, story.ok ? { ...story, npci: !perms || perms.has('npci') } : story, { 'Cache-Control': 'no-store' });
   }
   // 🧾 v3.125.820 — Inventory Reconciliation: per-agent age bands as on a date (reads the SAME stock-age index; nothing new is stored)
@@ -24182,6 +24190,102 @@ const whatsNewList = { files: null, text: new Map() };
 // 🗄️ v3.125.1104 — issuance archive (see /api/eir-archive): DATA_DIR/eir-archive/YYYY-MM.json.gz, a month is only replaced by a copy with
 //    at least as many tags (the sheet drops old days, so a later read of a month can be smaller and must never overwrite the full one).
 const EIR_ARCH_DIR = path.join(DATA_DIR, 'eir-archive'), eirArchMemo = { index: null };
+// 🗄️ v3.125.1113 — Tag-level archive on the Mac: every row of the FF EIR sheet and of GV Master, one file per finished month and source,
+//    kept for 12 months (older ones are removed). The sheets keep ~95 days; this keeps the year. A month is read once when the sheet still
+//    has it from its first day, and read again only if the sheet then holds more rows of it (never replaced by a smaller copy).
+//    A small key list per file (tag ID · VRN · serial) lets the Tag Tracker find a tag in the year in a moment.
+const RAW_ARCH_DIR = path.join(DATA_DIR, 'raw-archive'), RAW_ARCH_KEEP = Math.max(3, Number(process.env.RAW_ARCHIVE_MONTHS) || 12);
+const rawArch = { running: false, lastRun: 0, index: null, keys: null, keysAt: 0, err: '' };
+const colIdxOf = (L) => { let n = 0; for (const ch of String(L || '').toUpperCase()) { if (ch < 'A' || ch > 'Z') return -1; n = n * 26 + (ch.charCodeAt(0) - 64); } return n - 1; };
+function rawArchSources() {
+  const s = db.settings || {}, out = [];
+  try { const t = ffTabOf('EIR'), e = s.eir || {}; if (t) out.push({ src: 'ff', label: 'FF · EIR', id: t.id, tab: t.tab, gid: t.gid || '', date: e.date || 'AA', keys: [e.tagId || 'A', e.vrn || 'B'] }); } catch { /* no FF sheet */ }
+  const id = cleanId(s.gvSheetId), m = (s.gv && s.gv.master) || {};
+  if (id) out.push({ src: 'gv', label: 'GV · GV Master', id, tab: m.tab || 'GV Master', gid: /^\d+$/.test(String(m.gid || '')) ? String(m.gid) : '', date: m.date || 'P', keys: [m.tagId || 'I', m.vrn || 'E', m.serial || 'H'] });
+  return out;
+}
+async function rawArchQuery(S, tq) {
+  const qp = new URLSearchParams({ id: S.id, tq }); if (S.gid) qp.set('gid', S.gid); else qp.set('sheet', S.tab);
+  const out = await fetchUpstream(upstreamUrl(qp), { timeoutMs: 180e3 });
+  if (!out || out.status < 200 || out.status >= 300 || !goodGvizBody(out.body)) throw new Error(`Google answered ${out && out.status}`);
+  return parseGvizServer(out.body);
+}
+const rawCell = (c) => { if (!c || c.v == null) return ''; if (typeof c.v === 'string') { const m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)$/.exec(c.v); if (m) { const d = `${m[1]}-${String(+m[2] + 1).padStart(2, '0')}-${m[3].padStart(2, '0')}`; return m[4] != null ? `${d} ${m[4].padStart(2, '0')}:${m[5].padStart(2, '0')}:${m[6].padStart(2, '0')}` : d; } } return c.f != null ? String(c.f) : String(c.v); };
+const keyNorm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function rawArchIndex() {
+  if (rawArch.index) return rawArch.index;
+  const idx = {}; let files = []; try { files = await fs.readdir(RAW_ARCH_DIR); } catch { files = []; }
+  for (const f of files) { const m = /^(ff|gv)-(\d{4}-\d{2})\.meta\.json$/.exec(f); if (!m) continue; try { idx[`${m[1]}-${m[2]}`] = JSON.parse(await fs.readFile(path.join(RAW_ARCH_DIR, f), 'utf8')); } catch { /* skip */ } }
+  rawArch.index = idx; return idx;
+}
+async function rawArchSave(S, ym, table, n) {
+  const L = (i) => { let n = i + 1, t = ''; while (n > 0) { const m = (n - 1) % 26; t = String.fromCharCode(65 + m) + t; n = Math.floor((n - 1) / 26); } return t; };
+  const cols = (table.cols || []).map((c, i) => String(c.label || '').trim() || String(c.id || L(i)));
+  const rows = (table.rows || []).map((r) => (r.c || []).map(rawCell));
+  const ki = S.keys.map(colIdxOf).filter((i) => i >= 0);
+  const keys = rows.map((r) => ki.map((i) => keyNorm(r[i])).filter((k) => k.length >= 5).join('|')).join('\n');
+  await fs.mkdir(RAW_ARCH_DIR, { recursive: true });
+  const base = path.join(RAW_ARCH_DIR, `${S.src}-${ym}`), meta = { src: S.src, label: S.label, ym, n: rows.length, at: Date.now(), cols: cols.length };
+  await fs.writeFile(`${base}.json.gz.tmp`, zlib.gzipSync(JSON.stringify({ v: 1, src: S.src, ym, at: meta.at, cols, rows }), { level: 9 }));
+  await fs.rename(`${base}.json.gz.tmp`, `${base}.json.gz`);
+  await fs.writeFile(`${base}.keys.txt`, keys); await fs.writeFile(`${base}.meta.json`, JSON.stringify(meta));
+  const idx = await rawArchIndex(); idx[`${S.src}-${ym}`] = meta; rawArch.keys = null;
+  console.log(`🗄️ tag archive: ${S.label} ${ym} saved (${rows.length} rows${n && n !== rows.length ? ` of ${n}` : ''})`);
+}
+async function rawArchPrune() {
+  const idx = await rawArchIndex(), bySrc = {};
+  for (const [k, m] of Object.entries(idx)) (bySrc[m.src] = bySrc[m.src] || []).push(m.ym);
+  for (const [src, L] of Object.entries(bySrc)) for (const ym of L.sort().reverse().slice(RAW_ARCH_KEEP)) {
+    for (const ext of ['json.gz', 'keys.txt', 'meta.json']) { try { await fs.unlink(path.join(RAW_ARCH_DIR, `${src}-${ym}.${ext}`)); } catch { /* gone */ } }
+    delete idx[`${src}-${ym}`]; rawArch.keys = null; console.log(`🗄️ tag archive: ${src} ${ym} removed (older than ${RAW_ARCH_KEEP} months)`);
+  }
+}
+async function rawArchRun() {
+  if (!SITE_COPY || rawArch.running || process.env.RAW_ARCHIVE === 'off') return;
+  rawArch.running = true; rawArch.lastRun = Date.now();
+  try {
+    const curYm = new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 7), idx = await rawArchIndex();
+    for (const S of rawArchSources()) {
+      try {
+        const D = S.date, mm = await rawArchQuery(S, `select min(${D}), max(${D}) where ${D} is not null`);
+        const minD = rawCell(((mm.rows || [])[0] || {}).c && mm.rows[0].c[0]).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(minD)) continue;
+        const months = []; for (let d = new Date(`${minD.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 7) < curYm; d.setUTCMonth(d.getUTCMonth() + 1)) months.push(d.toISOString().slice(0, 7));
+        for (const ym of months) {
+          if (minD > `${ym}-01`) continue;   // the sheet no longer has this month from its first day
+          const next = new Date(`${ym}-01T00:00:00Z`); next.setUTCMonth(next.getUTCMonth() + 1);
+          const where = `${D} >= date '${ym}-01' and ${D} < date '${next.toISOString().slice(0, 10)}'`;
+          const cnt = await rawArchQuery(S, `select count(${D}) where ${where}`), n = Number(rawCell((((cnt.rows || [])[0] || {}).c || [])[0])) || 0;
+          const have = idx[`${S.src}-${ym}`]; if (!n || (have && have.n >= n)) continue;
+          const t = await rawArchQuery(S, `select * where ${where}`);
+          if ((t.rows || []).length && (!have || t.rows.length > have.n)) await rawArchSave(S, ym, t, n);
+          await new Promise((ok) => setTimeout(ok, 3000));   // gentle on Google between months
+        }
+      } catch (e) { rawArch.err = `${S.label}: ${String(e && e.message || e).slice(0, 140)}`; console.warn('🗄️ tag archive:', rawArch.err); }
+    }
+    await rawArchPrune();
+  } finally { rawArch.running = false; }
+}
+async function rawArchKeys() {
+  if (rawArch.keys && Date.now() - rawArch.keysAt < 30 * 60e3) return rawArch.keys;
+  const idx = await rawArchIndex(), out = [];
+  for (const k of Object.keys(idx).sort().reverse()) { try { out.push({ k, m: idx[k], text: `\n${await fs.readFile(path.join(RAW_ARCH_DIR, `${k}.keys.txt`), 'utf8')}\n` }); } catch { /* skip */ } }
+  rawArch.keys = out; rawArch.keysAt = Date.now(); return out;
+}
+/** Rows of the year's archive whose tag ID / VRN / serial is one of the given values (at most 12 rows). */
+async function rawArchFind(values) {
+  const want = [...new Set((values || []).map(keyNorm).filter((v) => v.length >= 5))]; if (!want.length) return [];
+  const K = await rawArchKeys(), hits = [];
+  for (const f of K) {
+    const lines = []; for (const w of want) { let at = f.text.indexOf(w); while (at >= 0 && lines.length < 12) { const pre = f.text[at - 1], post = f.text[at + w.length]; if ((pre === '\n' || pre === '|') && (post === '\n' || post === '|')) { const line = f.text.slice(0, at).split('\n').length - 2; if (!lines.includes(line)) lines.push(line); } at = f.text.indexOf(w, at + w.length); } }
+    if (!lines.length) continue;
+    try {
+      const d = JSON.parse(zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${f.k}.json.gz`))).toString('utf8'));
+      for (const li of lines) { const r = d.rows[li]; if (r) hits.push({ src: d.src, ym: d.ym, cols: d.cols, row: r }); if (hits.length >= 12) return hits; }
+    } catch { /* skip a broken file */ }
+  }
+  return hits;
+}
+if (SITE_COPY) { setTimeout(() => { rawArchRun().catch(() => {}); }, 20 * 60e3).unref?.(); setInterval(() => { const h = new Date(Date.now() + 330 * 60e3).getUTCHours(); if (h === 23 && Date.now() - rawArch.lastRun > 20 * 3600e3) rawArchRun().catch(() => {}); }, 15 * 60e3).unref?.(); }
 async function eirArchiveRead(ym) { try { const buf = await fs.readFile(path.join(EIR_ARCH_DIR, `${ym}.json.gz`)); return JSON.parse(zlib.gunzipSync(buf).toString('utf8')); } catch { return null; } }
 async function eirArchiveIndex() {
   if (eirArchMemo.index) return eirArchMemo.index;
