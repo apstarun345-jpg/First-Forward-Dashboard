@@ -13241,8 +13241,8 @@ async function handleApi(req, res, url) {
       const n = { id, key: agentNoteKey(b.ch, b.kind, b.agentId, name), at: Date.now(), by: user.displayName || user.name || user.username, user: user.username, ch: b.ch === 'gv' ? 'gv' : 'ff', kind: b.kind === 'tl' ? 'tl' : 'agent', name, agentId: shortText(b.agentId, 40), tl: shortText(b.tl, 80),
         type, details, note, stock: N(b.stock), month: N(b.month), expected: shortText(b.expected, 30), sheet: 'pending', site: SITE_COPY ? 'mac' : 'live' };
       M[id] = n; agentNotesTrim(M); globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
-      await Promise.race([agentNoteToSheet(n), new Promise((ok) => setTimeout(ok, 12e3))]);   // usually a few seconds; a slow Google finishes in the background
-      return sendJson(res, 200, { ok: true, item: n });
+      agentNoteToSheet(n).catch(() => {});   // v3.125.1110 — the answer never waits for Google; the popup asks again and shows when the row is in the sheet
+      return sendJson(res, 200, { ok: true, item: { ...n } });
     }
   }
   if (p === '/api/robot/memo') { // 📌 whom he spoke to and about what (robotMind.js); goes to both sites like the notes
@@ -24165,17 +24165,28 @@ function agentNotesMap() { const w = workspaceStore(); if (!w.agentNotes || type
 function agentNotesTrim(M) { const all = Object.values(M).sort((a, b) => b.at - a.at); for (const n of all.slice(3000)) delete M[n.id]; }
 const agentNoteRow = (n) => { const d = new Date(n.at + 330 * 60e3).toISOString(); return [`${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)} ${d.slice(11, 16)}`, n.by, n.ch.toUpperCase(), n.kind === 'tl' ? 'TL' : 'Agent', n.name, n.agentId, n.tl, n.type, n.details, n.note, n.stock, n.month, n.expected, n.id]; };
 const agentNoteStore = { s: null };
-async function agentNoteToSheet(n) {
+const agentNoteBusy = new Map();   // note id → its running write, so one note is never sent twice at the same time
+function agentNoteToSheet(n) {
+  if (!agentNoteBusy.has(n.id)) agentNoteBusy.set(n.id, agentNoteWrite(n).finally(() => agentNoteBusy.delete(n.id)));
+  return agentNoteBusy.get(n.id);
+}
+async function agentNoteWrite(n) {
   if (!agentNoteStore.s) { const url0 = (process.env.APPS_SCRIPT_URL || '').trim(), secret0 = (process.env.APPS_SCRIPT_SECRET || '').trim(); if (url0 && secret0) { try { agentNoteStore.s = new AppsScriptStore({ url: url0, secret: secret0 }); } catch { agentNoteStore.s = null; } } }
   const store = agentNoteStore.s;
   if (!store) { n.sheet = 'off'; n.sheetErr = 'The Google Sheet connection is not set up on this site.'; return n; }
-  try {
-    const out = await store.call('appendrows', { spreadsheetId: AGENT_NOTES_SHEET, tab: AGENT_NOTES_TAB, header: AGENT_NOTES_HEAD, rows: [agentNoteRow(n)], requestKey: `an|${n.id}`, blankRowBetweenAgents: false }, { attempts: 2, timeoutMs: 45e3 });
-    if (out && out.ok === false) throw new Error(out.error || 'not saved');
-    n.sheet = 'saved'; n.sheetAt = Date.now(); delete n.sheetErr;
-  } catch (e) {
-    n.sheet = 'pending'; n.sheetErr = /permission|access|not found|unavailable/i.test(String(e && e.message)) ? 'The sheet could not be opened: give the Apps Script Google account Editor access to it.' : 'The Google Sheet did not answer; it is tried again by itself.';
-    console.warn('🗒️ agent note → sheet:', e && e.message);
+  // v3.125.1110 — "tagupsert" has its own lock in the Apps Script, so a note never stands in line behind storage saves, mails and sheet scans
+  // (appendrows did, up to minutes). The Note ID is the row's key: a second try never writes a second row.
+  for (const pause of [0, 4e3, 15e3]) {
+    if (pause) await new Promise((ok) => setTimeout(ok, pause));
+    try {
+      const out = await store.call('tagupsert', { spreadsheetId: AGENT_NOTES_SHEET, tab: AGENT_NOTES_TAB, header: AGENT_NOTES_HEAD, positions: AGENT_NOTES_HEAD.map((_, i) => i), rows: [agentNoteRow(n)], keys: [`an|${n.id}`], fp: [13, 13, 7, 4] }, { attempts: 2, timeoutMs: 45e3 });
+      if (!out || out.ok === false) throw new Error((out && out.error) || 'not saved');
+      n.sheet = 'saved'; n.sheetAt = Date.now(); delete n.sheetErr; break;
+    } catch (e) {
+      const no = /permission|access|not found|unavailable/i.test(String(e && e.message));
+      n.sheet = 'pending'; n.sheetErr = no ? 'The sheet could not be opened: give the Apps Script Google account Editor access to it.' : 'The Google Sheet did not answer; it is tried again by itself.';
+      console.warn('🗒️ agent note → sheet:', e && e.message); if (no) break;
+    }
   }
   globalThis.__syncDirty = (globalThis.__syncDirty || 0) + 1; persist('notify').catch(() => {});
   return n;

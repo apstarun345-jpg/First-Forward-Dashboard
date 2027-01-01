@@ -30,3 +30,10 @@ html[data-theme='dark'] .an-type.on { background: #2563eb; border-color: #2563eb
 @keyframes anIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes anFade { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 520px) { .an-wrap { align-items: flex-end; padding: 0; } .an-box { border-radius: 16px 16px 0 0; width: 100%; } }
+/* v3.125.1110 — Save is one flat navy blue, no glow and no purple-looking ring */
+html body .an-box .an-foot .btn.primary { background: #1e3a8a !important; background-image: none !important; border: 1px solid #1e3a8a !important; color: #fff !important; box-shadow: none !important; animation: none !important; }
+html body .an-box .an-foot .btn.primary:hover { background: #1d4ed8 !important; border-color: #1d4ed8 !important; }
+html body .an-box .an-foot .btn:not(.primary) { box-shadow: none !important; border: 1px solid #94a3b8 !important; }
+html body .an-box .an-foot .btn:focus-visible { outline: 3px solid #38bdf8 !important; outline-offset: 2px; }
+html body .an-box .an-foot .btn.primary * { color: #fff !important; background: none !important; }
+.an-st.go { color: #0f766e; }
