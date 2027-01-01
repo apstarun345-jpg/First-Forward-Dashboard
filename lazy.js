@@ -94,6 +94,7 @@ window.FF = window.FF || {};
     invRecon: ['stockAge', 'invRecon'],
     npciStatus: ['npci-banks', 'npciStatus'],
     addressBook: ['addressBook'],
+    agentFinder: ['agentFinder'],
     ffAgentSummary: [...SUMMARY_DEPS, 'agentSummary', 'gvTruth', 'summaryUI'],
     gvAgentSummary: [...SUMMARY_DEPS, 'gvpages', 'agentSummary', 'gvTruth', 'agentBoard', 'masterSearch', 'summaryUI'],
     settings: [...PROFILE_DEPS, 'agentSummary', 'settings']

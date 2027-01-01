@@ -20,8 +20,11 @@ export function storyQuery(raw) {
   if (/^\d{12,20}$/.test(v)) return { kind: 'barcode', value: v };
   if (/^[0-9A-F]{16,24}$/.test(v) && /[A-F]/.test(v) && /\d/.test(v)) return { kind: 'tag', value: v };
   if (/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(v) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(v)) return { kind: 'vrn', value: v };
+  if (isChassis(v)) return { kind: 'vrn', value: v, chassis: true };   // v3.125.1094 — a chassis tag carries the chassis number where the vehicle number goes
   return null;
 }
+/** a vehicle chassis number (VIN): 11–17 letters and digits, some of each, at least one letter beyond A–F (so not a tag ID) */
+export const isChassis = (v) => /^[A-HJ-NPR-Z0-9]{11,17}$/.test(v) && /[G-Z]/.test(v) && (v.match(/\d/g) || []).length >= 4 && (v.match(/[A-Z]/g) || []).length >= 2;
 
 /** StockDataa and the dispatch ledger treat VC4 and VC20 as the same tag: stock shows one "VC4/VC20" figure. */
 export const stockClass = (c) => (/^(VC\s*)?(4|20)$/i.test(str(c)) ? 'VC4/VC20' : vcName(c));
@@ -158,6 +161,8 @@ export async function buildTagStory(raw, deps, opts = {}) {
 
   // 6) Moves between agents, from the stock of every day (only the Mac keeps it).
   const mR = deps.moves && barcode ? await askL(() => deps.moves(barcode), Math.min(ms, 9000)) : null, moves = (mR && mR.value) || [];
+  // v3.125.1094 — the tag request and the parcel this lot went in: request number, courier, AWB, delivered day
+  const pR = deps.parcel && dispList.length ? await askL(() => deps.parcel(dispList), Math.min(ms, 4000)) : null, parcel = (pR && pR.value) || null;
 
   // ---- timeline ----
   const ev = [];
@@ -166,6 +171,14 @@ export async function buildTagStory(raw, deps, opts = {}) {
   const ff = stock.ff, gv = stock.gv;
   if (ff && ff.barcodeAllocatedAt) push(ff.barcodeAllocatedAt, 'stock', 'Came into stock', [ff.inventoryName, stockClass(ff.cls)].filter(Boolean).join(' · '), 'FF', { from: 'IDFC FIRST Bank', to: 'Office stock', src: 'StockDataa' });
   for (const e of dispList) push(e.date, 'dispatch', `Dispatched to ${who(e.agent, e.agentId) || 'an agent'}`, [stockClass(e.cls), e.qty ? `${e.qty} tags in that lot` : '', e.approx ? 'range estimated from the lot size' : ''].filter(Boolean).join(' · '), e.ch, { from: 'Office stock', to: who(e.agent, e.agentId), src: 'Dispatch sheet' });
+  if (parcel) {
+    const to = who(parcel.agent, parcel.agentId, parcel.tl);
+    if (parcel.at) push(parcel.at, 'request', `Asked for in tag request${parcel.no ? ' #' + parcel.no : ''}`, [parcel.tags ? `${parcel.tags} tags asked` : '', parcel.by ? `by ${str(parcel.by)}` : ''].filter(Boolean).join(' · '), parcel.ch || '', { from: to || 'Agent', to: 'Office', src: 'Tag Request' });
+    if (parcel.sent) push(parcel.sent, 'courier', `Parcel sent${parcel.courier ? ' by ' + str(parcel.courier) : ''}`, [parcel.awb ? `AWB ${str(parcel.awb)}` : '', parcel.via ? `${str(parcel.via)} sheet` : ''].filter(Boolean).join(' · '), parcel.ch || '', { from: 'Office', to: to || 'Agent', src: parcel.via ? `${parcel.via} sheet` : 'Tag Request' });
+    if (parcel.delivered) push(parcel.delivered, 'delivered', 'Parcel delivered', parcel.sent ? `${Math.max(0, Math.round((Date.parse(parcel.delivered) - Date.parse(parcel.sent)) / 864e5))} days on the way` : '', parcel.ch || '', { from: parcel.courier || 'Courier', to: to || 'Agent', src: 'Courier sheet' });
+    else if (parcel.status === 'delivered') push('', 'delivered', 'Parcel delivered', 'Day not noted (it was already delivered when the site first read the courier sheet)', parcel.ch || '', { from: parcel.courier || 'Courier', to: to || 'Agent', src: 'Courier sheet' });
+    if (parcel.back) push(parcel.back, 'complaint', 'Parcel coming back', '', parcel.ch || '', { from: to || 'Agent', to: 'Office', src: 'Courier sheet' });
+  }
   if (ff && ff.agent) push(ff.agentAt, 'agent', `Mapped to ${who(ff.agent, ff.agentId, ff.tl)}`, 'StockDataa', 'FF', { from: 'Office stock', to: who(ff.agent, ff.agentId, ff.tl), src: 'StockDataa' });
   if (gv && gv.agent) push(gv.date, 'agent', `Mapped to ${who(gv.agent, gv.agentId, gv.tl)}`, 'GV Tag Assignment', 'GV', { from: 'Office stock', to: who(gv.agent, gv.agentId, gv.tl), src: 'Tag Assignment' });
   for (const m of moves) push(m.date, 'moved', `Moved to ${who(m.to, m.toId)}`, 'Seen in the daily stock saved on the Mac', '', { from: who(m.from, m.fromId), to: who(m.to, m.toId), src: 'Time Machine' });
@@ -193,7 +206,7 @@ export async function buildTagStory(raw, deps, opts = {}) {
   return {
     ok: true, query: q, barcode, tagId, vrn, cls, now,
     toll, otherTags, complaints: complaints.length, holder: eirRow ? { who: str(eirRow.agent), id: str(eirRow.agentId), tl: str(eirRow.tl), ch: str(eirRow.ch) } : gv && gv.agent ? { who: str(gv.agent), id: str(gv.agentId), tl: str(gv.tl), ch: 'GV' } : ff && ff.agent ? { who: str(ff.agent), id: str(ff.agentId), tl: str(ff.tl), ch: 'FF' } : null,
-    events: ev, sources, at: new Date().toISOString()
+    parcel, events: ev, sources, at: new Date().toISOString()
   };
 }
 

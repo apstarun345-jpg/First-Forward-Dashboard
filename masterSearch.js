@@ -672,6 +672,19 @@ FF.pages = FF.pages || {};
       return SNAP.loading;
     },
     lineOf(p) { let lo = 0, hi = SNAP.lines.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (SNAP.kStarts[m] <= p) lo = m; else hi = m - 1; } return lo; },
+    /** v3.125.1094 — a barcode that is not there: the ones it was probably meant to be (one digit wrong, two digits swapped, one missing or extra) */
+    near(query, limit = 8) {
+      if (!SNAP.ready) return [];
+      const b = String(query || '').replace(/\D/g, ''); if (b.length < 12) return [];
+      if (!SNAP.byBar || SNAP.byBarAt !== SNAP.at) { const m = new Map(); SNAP.lines.forEach((l, i) => { const f = l.split('\t', 4); if (f[2]) m.set(f[2].replace(/\D/g, ''), i); }); SNAP.byBar = m; SNAP.byBarAt = SNAP.at; }
+      const M = SNAP.byBar; if (M.has(b)) return [];
+      const seen = new Set(), out = [], tryIt = (x, how) => { if (seen.has(x) || x === b) return; seen.add(x); const i = M.get(x); if (i != null && out.length < limit) out.push({ barcode: x, how, row: SNAP.lines[i].split('\t') }); };
+      for (let i = 0; i < b.length; i++) for (let d = 0; d <= 9; d++) { const c = String(d); if (c !== b[i]) tryIt(b.slice(0, i) + c + b.slice(i + 1), `digit ${i + 1} is ${c}`); }
+      for (let i = 0; i + 1 < b.length; i++) if (b[i] !== b[i + 1]) tryIt(b.slice(0, i) + b[i + 1] + b[i] + b.slice(i + 2), `digits ${i + 1}–${i + 2} swapped`);
+      for (let i = 0; i < b.length; i++) tryIt(b.slice(0, i) + b.slice(i + 1), `one digit extra`);
+      for (let i = 0; i <= b.length; i++) for (let d = 0; d <= 9; d++) tryIt(b.slice(0, i) + d + b.slice(i), `one digit missing`);
+      return out;
+    },
     /** query → rows [ch, key, barcode, tagId, cls, day, agent, agentId, tl, inStock] (exact barcode / tag pehle). */
     find(query, limit = 30) {
       if (!SNAP.ready) return null;
@@ -2952,6 +2965,11 @@ FF.pages = FF.pages || {};
 
     function showTagResults(res, seq) {
       const paint = (next) => {
+        const nearB = !next.livePending && !(next.tags || []).length && /^\d{12,20}$/.test(normBar(next.q || res.q || '')) ? SNAP.near(next.q || res.q) : [];
+        if (nearB.length) {   // v3.125.1094 — typed barcode is not in the data: show the ones it was probably meant to be
+          out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">No tag with barcode ${esc(next.q || res.q)}</h3><p class="dim small">Did you mean one of these? They differ by one digit.</p><div class="msp-near">${nearB.map((x) => `<a class="msp-near-item" href="#/masterSearch?q=${encodeURIComponent(x.barcode)}"><b>${esc(x.barcode)}</b><small>${esc(x.how)}${x.row[6] ? ` · ${esc(x.row[6])}` : ''}${x.row[4] ? ` · ${esc(x.row[4])}` : ''} · ${x.row[0] === 'gv' ? 'GV' : 'FF'}</small></a>`).join('')}</div></div></div>`;
+          return;
+        }
         out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">🔖 ID / tag match${next.tags && next.tags.length === 1 ? ` <button class="btn small" type="button" data-ts-story="${esc(next.tags[0].key || next.q)}">🧭 Full movement</button>` : ''}</h3>${resultsHtml(next)}</div></div>`;
         fillDispatch(out, next);
       };
@@ -2970,6 +2988,12 @@ FF.pages = FF.pages || {};
       const q = clean(query);
       if (trendEl) trendEl.hidden = false;     // empty / list states keep the date-wise finder; openGroup hides it (profile has its own chart)
       if (q.length < 2) { out.innerHTML = '<div class="card"><div class="card-body empty">Type at least 2 letters / digits.</div></div>'; return; }
+      // v3.125.1094 — several at once: names, IDs, mobiles or barcodes separated by commas / new lines → one table
+      const parts = String(query || '').split(/[,;\n]+/).map((x) => clean(x)).filter((x) => x.length >= 2);
+      if (parts.length >= 2) { runMany(parts.slice(0, 40), seq); return; }
+      // v3.125.1094 — a chassis number (chassis tag): Tag Tracker finds its tag
+      const vin = normBar(q).toUpperCase();
+      if (/^[A-HJ-NPR-Z0-9]{11,17}$/.test(vin) && /[G-Z]/.test(vin) && (vin.match(/\d/g) || []).length >= 4 && (vin.match(/[A-Z]/g) || []).length >= 2 && !/\s/.test(q.trim()) && !((state.full || state.light) && (state.full || state.light).ids && (state.full || state.light).ids.has(normId(q)))) { location.hash = `#/tagTracker?q=${encodeURIComponent(vin)}`; return; }
       // Dispatch lookup synchronously on Enter; barcode results must not wait for agent/TL sheets.
       const immediate = search(q);
       if (isBarcodeQuery(q) || (immediate.tags.length && !immediate.people.length && !immediate.ids.length)) {
@@ -3059,6 +3083,34 @@ FF.pages = FF.pages || {};
       out.innerHTML = `<div class="card"><div class="card-body empty">“${esc(q)}” nothing found — try another name / ID / mobile${chFilter ? ' (or clear the channel filter)' : ''}.</div></div>`;
     }
 
+    /** v3.125.1094 — several searches in one table: each name / ID / mobile → the person (channel, TL, stock, this month), each barcode → its tag */
+    async function runMany(parts, seq) {
+      out.innerHTML = U.spinner(`Searching ${parts.length} items…`);
+      try { await buildLight(); } catch { /* the rows say not found */ }
+      if (seq !== runSeq || !out.isConnected) return;
+      const rows = parts.map((q) => {
+        const bar = isBarcodeQuery(q); let r = null; try { r = search(q); } catch { r = null; }
+        if (bar) { const t = r && (r.tags || [])[0]; const f = !t && SNAP.ready ? (SNAP.find(q, 1) || [])[0] : null; return { q, kind: 'tag', t, f }; }
+        const ppl = r ? preferNameMatches((r.people || []).filter((p) => !chFilter || chOfP(p) === chFilter), q) : [];
+        return { q, kind: 'person', p: ppl[0] || null, more: Math.max(0, ppl.length - 1) };
+      });
+      const quickOf = (p) => { try { return MP() && MP().quick ? MP().quick(p) : null; } catch { return null; } };
+      const found = rows.filter((x) => x.p || x.t || x.f).length;
+      const tr = (x) => {
+        if (x.kind === 'person') {
+          if (!x.p) return `<tr class="msp-many-miss"><td>${esc(x.q)}</td><td colspan="6">Not found</td></tr>`;
+          const p = x.p, qk = quickOf(p) || {}, st = qk.stock || {}, t = qk.totals || {}, ch = chOfP(p);
+          return `<tr><td>${esc(x.q)}</td><td><a href="#/masterSearch?q=${encodeURIComponent(p.name)}${p.sub ? `&id=${encodeURIComponent(p.sub)}` : ''}&ch=${ch}"><b>${esc(p.name)}</b></a>${x.more ? ` <small class="dim">+${x.more} more</small>` : ''}</td><td><span class="msp-many-ch ${ch}">${ch === 'gv' ? 'GV' : 'FF'}</span> ${isTlP(p) ? 'TL' : 'Agent'}</td><td>${esc(p.sub || '')}</td><td>${esc(((qk.tl && qk.tl.name) || p.tlName || [...(p.tlSet || [])][0] || ''))}</td><td class="num">${st.total != null ? U.fmt(st.total) : '—'}</td><td class="num">${t.curTotal != null ? U.fmt(t.curTotal) : '—'}</td></tr>`;
+        }
+        if (x.t) return `<tr><td>${esc(x.q)}</td><td colspan="4"><a href="#/tagTracker?q=${encodeURIComponent(x.q)}"><b>Tag ${esc(x.t.key || x.q)}</b></a></td><td colspan="2">Open in Tag Tracker</td></tr>`;
+        if (x.f) return `<tr><td>${esc(x.q)}</td><td colspan="2"><a href="#/tagTracker?q=${encodeURIComponent(x.f[2] || x.q)}"><b>${esc(x.f[2] || x.q)}</b></a> <small class="dim">${esc(x.f[4] || '')}</small></td><td>${esc(x.f[7] || '')}</td><td>${esc(x.f[6] ? `${x.f[6]}${x.f[8] ? ` · TL ${x.f[8]}` : ''}` : 'In office stock')}</td><td colspan="2">${x.f[0] === 'gv' ? 'GV' : 'FF'}${x.f[5] ? ` · ${esc(x.f[5])}` : ''}</td></tr>`;
+        const near = SNAP.near(x.q, 2);
+        return `<tr class="msp-many-miss"><td>${esc(x.q)}</td><td colspan="6">Not found${near.length ? ` · did you mean ${near.map((n) => `<a href="#/masterSearch?q=${encodeURIComponent(n.barcode)}">${esc(n.barcode)}</a>`).join(' or ')}?` : ''}</td></tr>`;
+      };
+      out.innerHTML = `<div class="card"><div class="card-body"><h3 class="msp-h">${U.fmt(parts.length)} searches · ${U.fmt(found)} found</h3>
+        <div class="table-wrap"><table class="tbl msp-many"><thead><tr><th>You searched</th><th>Found</th><th>Channel</th><th>ID</th><th>TL / where</th><th class="num">Stock</th><th class="num">This month</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+        <p class="dim small">Separate names, IDs, mobiles or barcodes with commas or new lines (up to 40).</p></div></div>`;
+    }
     async function runSelectedPerson(person) {
       const seq = ++runSeq;
       if (stopTagWatch) { stopTagWatch(); stopTagWatch = null; }

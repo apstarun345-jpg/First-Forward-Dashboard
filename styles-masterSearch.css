@@ -165,3 +165,12 @@
 .dsx-src.gv { background: rgba(22,163,74,.15); color: #15803d; } .dsx-src.eir { background: rgba(37,99,235,.14); color: #1d4ed8; } .dsx-src.pend { background: rgba(245,158,11,.18); color: #b45309; }
 .dsx-note { font-size: 11px; color: var(--muted, #64748b); min-width: 160px; }
 .dsx-rg { font-size: 11px; color: #64748b; white-space: nowrap; }
+/* v3.125.1094 — several searches at once · barcodes it was probably meant to be */
+.msp-many td, .msp-many th { white-space: nowrap; }
+.msp-many-miss td { color: var(--muted, #64748b); }
+.msp-many-ch { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; }
+.msp-many-ch.ff { background: #dbeafe; color: #1e40af; } .msp-many-ch.gv { background: #dcfce7; color: #166534; }
+.msp-near { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.msp-near-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; text-decoration: none; color: inherit; background: var(--card, #fff); }
+.msp-near-item:hover { border-color: #2563eb; }
+.msp-near-item small { font-size: 11.5px; color: var(--muted, #64748b); }
