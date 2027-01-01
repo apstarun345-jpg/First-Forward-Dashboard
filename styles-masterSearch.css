@@ -174,3 +174,9 @@
 .msp-near-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; text-decoration: none; color: inherit; background: var(--card, #fff); }
 .msp-near-item:hover { border-color: #2563eb; }
 .msp-near-item small { font-size: 11.5px; color: var(--muted, #64748b); }
+/* 🗒️ v3.125.1101 — Notes & decisions: highlighted so it stands out next to Full report */
+.btn.an-open, html body .btn.an-open { background: #0f766e !important; border-color: #0f766e !important; color: #fff !important; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 0 0 0 rgba(15, 118, 110, .45); animation: anGlow 2.4s ease-out 3; }
+html body .btn.an-open:hover { background: #115e59 !important; border-color: #115e59 !important; color: #fff !important; }
+.btn.an-open svg { flex: 0 0 auto; }
+@keyframes anGlow { 0% { box-shadow: 0 0 0 0 rgba(15, 118, 110, .45); } 70% { box-shadow: 0 0 0 9px rgba(15, 118, 110, 0); } 100% { box-shadow: 0 0 0 0 rgba(15, 118, 110, 0); } }
+@media (prefers-reduced-motion: reduce) { .btn.an-open { animation: none; } }

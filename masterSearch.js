@@ -2794,7 +2794,7 @@ FF.pages = FF.pages || {};
         <div class="msp-hero">
           <span class="ms-avatar ${viewGroup.gv ? 'gv' : 'ff'}">${esc(String(g.name || '?').slice(0, 1).toUpperCase())}</span>
           <div class="msp-hero-id"><b>${esc(g.name)}</b> <button type="button" class="cp-btn" data-copy="${esc(g.name)}" title="Copy name" aria-label="Copy name">📋</button>${heroNewTags(viewGroup)}<div class="msp-pills">${bits || '<span class="msp-pill">Report</span>'}${viewGroup.ff && !isTlP(viewGroup.ff) ? `<span data-alias-of="${esc(viewGroup.ff.sub || '')}"></span>` : ''}</div></div>
-          ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button>${FF.auth && FF.auth.isAdmin && FF.auth.isAdmin() ? `<button class="btn small an-open" data-an-open="${esc(JSON.stringify({ ch: viewGroup.ff ? 'ff' : 'gv', kind: isTlP(person) ? 'tl' : 'agent', id: person.sub || '', name: person.name, tl: person.tl || '', pk: person.kind }))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg> Notes &amp; decisions</button>` : ''}</div>` : ''}
+          ${person ? `<div class="msp-hero-act">${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(person.name)}">🏷️ Tag-level rows</button>${anBtn({ ch: viewGroup.ff ? 'ff' : 'gv', kind: isTlP(person) ? 'tl' : 'agent', id: person.sub || '', name: person.name, tl: person.tl || '', pk: person.kind })}</div>` : ''}
         </div>
         <div id="msp-det" class="msp-det"></div>
         <div id="msp-kpis" class="msp-kpis-wrap">${['ff', 'gv'].filter((c) => viewGroup[c]).map((c) => kpiLoadingHtml(g.name, c)).join('')}</div>
@@ -2902,7 +2902,7 @@ FF.pages = FF.pages || {};
           const actBadge = li ? `<span class="opa-badge act ${tone}"><i></i>${li.days === 0 ? 'Active today' : li.days === 1 ? 'Active yesterday' : `${li.days} days ago`}${li.days >= 15 ? ' · inactive' : ''}</span>` : (q && q.lastActive ? `<span class="opa-badge">Last active ${esc(q.lastActive)}</span>` : '');
           const actTile = li ? `<div class="opa-t msp-det-act ${tone}"><small>Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? `, ${esc(li.time.replace(/^0/, '').replace(/:\d\d (?=[AP]M)/, ' '))}` : ''}</b><em>${esc(U.fmt(li.qty))} tag${li.qty === 1 ? '' : 's'}</em></div>` : '';
           const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? 'Direct Agent (APS)' : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
-          const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>`;
+          const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>${anBtn({ ch, kind: tlKind ? 'tl' : 'agent', id, name: pp.name, tl: tlName || '', pk: pp.kind })}`;
           // 🕘 v3.125.1037 — working pattern (best weekday, best time, day or night)
           const wpQ = { ch, id, name: pp.name, tl: tlKind }, wpAgain = () => { if (MSP_DET.paint) MSP_DET.paint(); };
           if (!FF.workPattern && FF.lazy && FF.lazy.inject && !MSP_DET.wp) { MSP_DET.wp = true; Promise.resolve(FF.lazy.inject('workPattern')).then(wpAgain).catch(() => { MSP_DET.wp = false; }); }
@@ -3559,6 +3559,11 @@ FF.pages = FF.pages || {};
     return { ch, names, ids, title: pr.name, isTl: !!isTl };
   }
   // 💰 v3.125.230 — payout box placeholder; payslip.js (on demand) isse bharta hai.
+  /** 🗒️ v3.125.1101 — Notes & decisions button (admin), highlighted so it is easy to find */
+  function anBtn(info) {
+    if (!(FF.auth && FF.auth.isAdmin && FF.auth.isAdmin())) return '';
+    return `<button type="button" class="btn small an-open" data-an-open="${esc(JSON.stringify(info))}" title="Write a Hold, Increment, Rate change or other note · saved to the sheet"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>Notes &amp; decisions</button>`;
+  }
   function payCanSee() { try { return FF.auth.isAdmin() || FF.auth.can('payout'); } catch { return false; } }
   function payBoxHtml(pr, isTl, ch, cmIn) {
     if (ch === 'gv' || !payCanSee()) return '';
