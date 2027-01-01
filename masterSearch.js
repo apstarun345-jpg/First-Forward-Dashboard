@@ -2216,6 +2216,15 @@ FF.pages = FF.pages || {};
         return days.size;
       } catch { return 0; }
     }
+    /** 📈 v3.125.1093 — expected per class from each class' own pace, fitted to the expected total */
+    function smartExpMap(sm, total) {
+      const E = sm.expClasses || {}, sum = Object.values(E).reduce((a, b) => a + (Number(b) || 0), 0);
+      if (!sum || !total) return E;
+      const o = {}; let used = 0, big = null;
+      Object.keys(E).forEach((k) => { o[k] = Math.round(total * (Number(E[k]) || 0) / sum); used += o[k]; if (!big || E[k] > E[big]) big = k; });
+      if (big) o[big] += total - used;
+      return o;
+    }
     function kpiStripHtml(pr) {
       if (!pr) return '';
       const isTl = /tl$/.test(String(pr.kind || '')), ch = pr.ch || chOfP(pr);
@@ -2322,7 +2331,7 @@ FF.pages = FF.pages || {};
       const hasB = (b) => b && (num(b.VC4) || num(b.VC20) || num(b['VC5+']));
       const srcB = hasB(bins.cur) ? bins.cur : hasB(cb.cur) ? cb.cur : null;
       const curBins = srcB ? { VC4: num(srcB.VC4), VC20: num(srcB.VC20), 'VC5+': num(srcB['VC5+']) } : { VC4: num(t.curVc4), VC20: 0, 'VC5+': num(t.curComm) };
-      const expTotal = Math.round((p1 && p1.basis && Number.isFinite(Number(p1.basis.projectedCurrent))) ? Number(p1.basis.projectedCurrent) : (p1 && Number.isFinite(Number(p1.total)) ? Number(p1.total) : 0));
+      const expTotal = Math.round(pr.smart ? pr.smart.expected : (p1 && p1.basis && Number.isFinite(Number(p1.basis.projectedCurrent))) ? Number(p1.basis.projectedCurrent) : (p1 && Number.isFinite(Number(p1.total)) ? Number(p1.total) : 0));
       const expSplit = (() => {
         const sum = curBins.VC4 + curBins.VC20 + curBins['VC5+'];
         if (!sum || !expTotal) return { VC4: 0, VC20: 0, 'VC5+': 0 };
@@ -2424,9 +2433,14 @@ FF.pages = FF.pages || {};
       const sDays = (U.suggestDays ? U.suggestDays() : 0) || days || 15;
       const expA = num(expSplit.VC4) + num(expSplit.VC20), expB = num(expSplit['VC5+']);
       const curA = num(curBins.VC4) + num(curBins.VC20), curB = num(curBins['VC5+']);
-      const needRow = (label, cur, last, stock, exp) => {
+      // 📈 v3.125.1093 — pace from the agent's own days (pace.js via masterProfile): first sale / restart, last 28 days, last 7 double
+      const SM = pr.smart || null;
+      const smartOf = (set) => { if (!SM || !SM.classes) return null; let r = 0; Object.entries(SM.classes).forEach(([k, v]) => { if (set.has(k) || set.has(k.replace(/^VC/, 'VC'))) r += Number(v) || 0; }); return r; };
+      const needRow = (label, cur, last, stock, exp, set) => {
         let rate = cur / elapsed, basis = '';
-        if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
+        const sr = set ? smartOf(set) : null;
+        if (sr != null) { rate = sr; basis = ''; }
+        else if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
         const need = Math.ceil(rate * sDays);
         return { label, rate, basis, need, stock, exp, dispatch: Math.max(0, need - stock) };
       };
@@ -2436,22 +2450,23 @@ FF.pages = FF.pages || {};
         const nk = (v) => String(v || '').toUpperCase().replace(/\s+/g, '');
         const groups = (FF.config.tvcGroups || []).map((g) => ({ label: String(g.tvc) === '4' ? 'VC4 / VC20' : `VC${g.tvc}`, set: new Set([...(g.cch || []).map(nk), `VC${g.tvc}`]) }));
         if (!list.some((x) => num(x.stock) || num(x.cur) || num(x.last)) || !groups.length) {
-          return [needRow('VC4 / VC20', curA, num(la.A), num(stk.A), expA), needRow('VC5+', curB, num(la.B), num(stk.B), expB)];
+          return [needRow('VC4 / VC20', curA, num(la.A), num(stk.A), expA, SM ? new Set(['VC4', 'VC20']) : null), needRow('VC5+', curB, num(la.B), num(stk.B), expB, SM ? new Set(Object.keys(SM.classes || {}).filter((k) => k !== 'VC4' && k !== 'VC20')) : null)];
         }
         if (!groups.some((g) => g.set.has('VC20'))) { const g4 = groups.find((g) => g.set.has('VC4')); if (g4) g4.set.add('VC20'); }
         const rows = groups.map((g) => {
           let st = 0, cu = 0, l = 0;
           list.forEach((x) => { if (g.set.has(nk(x.cls))) { st += Math.max(0, num(x.stock)); cu += Math.max(0, num(x.cur)); l += Math.max(0, num(x.last)); } });
-          return needRow(g.label, cu, l, st, 0);
+          return needRow(g.label, cu, l, st, 0, SM ? g.set : null);
         });
         const known = new Set(groups.flatMap((g) => [...g.set]));
         let st = 0, cu = 0, l = 0;
         list.forEach((x) => { if (!known.has(nk(x.cls))) { st += Math.max(0, num(x.stock)); cu += Math.max(0, num(x.cur)); l += Math.max(0, num(x.last)); } });
         if (st || cu || l) {   // no class known for these: they are counted in a real class, never in an "Other" row
           const lump = list.some((x) => /^(COMMERCIAL|VC5\+)$/.test(nk(x.cls)));
-          if (lump) rows.push(needRow('VC5+', cu, l, st, 0));
+          const unk = new Set(Object.keys((SM && SM.classes) || {}).filter((k) => !known.has(k)));
+          if (lump) rows.push(needRow('VC5+', cu, l, st, 0, SM ? unk : null));
           else { const raw = (g) => { let a = 0, b = 0, c = 0; list.forEach((x) => { if (g.set.has(nk(x.cls))) { a += Math.max(0, num(x.stock)); b += Math.max(0, num(x.cur)); c += Math.max(0, num(x.last)); } }); return [b, c, a]; };
-            const at = rows.reduce((m, r, i) => (r.need > rows[m].need ? i : m), 0), [b, c, a] = raw(groups[at]); rows[at] = needRow(groups[at].label, b + cu, c + l, a + st, 0); }
+            const at = rows.reduce((m, r, i) => (r.need > rows[m].need ? i : m), 0), [b, c, a] = raw(groups[at]); rows[at] = needRow(groups[at].label, b + cu, c + l, a + st, 0, SM ? new Set([...groups[at].set, ...unk]) : null); }
         }
         return rows;
       })();
@@ -2461,7 +2476,7 @@ FF.pages = FF.pages || {};
       const dpKey = (x) => ((/VC\d+/i.exec(String(x.label)) || ['other'])[0]).toLowerCase();
       // 🎯 v3.125.1035 — back to the table he knows: without stock − stock = with stock, class by class; both result columns stand out
       const dpChip = (x) => `<span class="msp-dt-cls cg-tag cg-${dpKey(x)}">${esc(x.label)}</span>`;
-      const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : ''}`);
+      const dpTip = (x) => esc(`${U.fmt(x.rate, true)}/day × ${U.fmt(sDays)} days${x.basis ? ' (last month run-rate)' : SM ? ` · pace ${SM.basis}` : ''}`);
       const tSend = dSum('dispatch');
       const dpWith = (n, extra) => `<span class="msp-dq-v with${n ? '' : ' none'}"${extra > 0 ? ` title="${U.fmt(extra)} tags more than needed"` : ''}>${U.fmt(n)}</span>`;
       const dQ = dl.filter((x) => x.need > 0 && /VC\d+$/i.test(dpKey(x))).map((x) => `${dpKey(x).toUpperCase()}:${x.need}`).join(',');
@@ -2574,7 +2589,9 @@ FF.pages = FF.pages || {};
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
-          ${box('k10', '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`, spec('mtd', m.cur))}
+          ${box('k10', pr.smart ? '🎯 Expected this month' : '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(pr.smart && Object.keys(pr.smart.expClasses || {}).length ? smartExpMap(pr.smart, expTotal) : Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}${pr.smart
+            ? `<span class="msp-mini-tail" title="${esc(`Sold so far ${U.fmt(pr.smart.soFar)} (till ${pr.smart.lastKey}) + ${U.fmt(pr.smart.rate, true)}/day for the ${pr.smart.daysLeft} days left, Sundays and slow weekdays weighted · pace ${pr.smart.basis}`)}">Range <span class="msp-hl blue">${U.fmt(pr.smart.low)} – ${U.fmt(pr.smart.high)}</span> · ${U.fmt(pr.smart.rate, true)}/day · ${esc(pr.smart.since === 'new' ? `started ${U.labelDateKey ? U.labelDateKey(pr.smart.start, true) : pr.smart.start}` : pr.smart.since === 'restart' ? `restarted ${U.labelDateKey ? U.labelDateKey(pr.smart.start, true) : pr.smart.start}` : 'last 28 days')}</span>`
+            : `<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`}`, spec('mtd', m.cur))}
           ${ageBoxHtml(pr, isTl, ch)}
           ${dispBoxHtml(pr, isTl, ch)}
           ${kycBoxHtml(pr, isTl, ch)}

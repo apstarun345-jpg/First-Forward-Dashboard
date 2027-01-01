@@ -59,13 +59,16 @@ window.FF = window.FF || {};
       const useLast = cur <= 0 && last > 0;
       const issued = useLast ? last : cur;
       const rateDays = useLast ? lastDays : elapsed;
-      const rate = rateDays > 0 ? issued / rateDays : 0;
+      // 📈 v3.125.1093 — the agent's own pace for this class when the daily rows are here (masterProfile withPace)
+      const sm = pr && pr.smart && pr.smart.classes, ck = String((item && item.cls) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const paced = !sm ? null : Object.prototype.hasOwnProperty.call(sm, ck) ? Number(sm[ck]) || 0 : /^(COMMERCIAL|VC5)$/.test(ck) ? Object.entries(sm).filter(([k]) => k !== 'VC4' && k !== 'VC20').reduce((n, [, v]) => n + (Number(v) || 0), 0) : (cur > 0 || last > 0 ? null : 0);
+      const rate = paced != null ? paced : rateDays > 0 ? issued / rateDays : 0;
       const gross = Math.max(0, Math.ceil(rate * days));
       const net = Math.max(0, Math.ceil(rate * days - stock));
       return {
         cls: clean(item && item.cls) || 'Other',
         cur, last, stock, rate, gross, net,
-        basis: useLast ? 'last month' : 'MTD till yesterday'
+        basis: paced != null ? 'own pace' : useLast ? 'last month' : 'MTD till yesterday'
       };
     }).filter((item) => item.net > 0)
       .sort((a, b) => b.net - a.net || clsRank(a.cls) - clsRank(b.cls));
@@ -524,6 +527,7 @@ window.FF = window.FF || {};
     const jobs = [];
     if (isGv) {
       if (FF.gv && FF.gv.need) ['report', 'stockAgent', 'stockTl', 'stockTlClass', 'stockAgentClass', 'master'].forEach((k) => jobs.push(progress(() => FF.gv.need(k, { only: true }))));
+      if (FF.store && FF.store.need) FF.store.need('daily', { only: true }).then(() => resetProfileCache()).catch(() => {});   // pace (Expected / Dispatch) — not waited for
       // GV Master is the immediate fallback; consume FF EIR rollups only if the app already has them
       // in memory. Do not make a GV summary wait for the unrelated First Forward loader.
     } else {
@@ -2045,9 +2049,83 @@ window.FF = window.FF || {};
     };
     return pr;
   }
+  /** 📈 v3.125.1093 — pace from the agent's own day-by-day issuance (pace.js): Expected this month, Dispatch and cover.
+   *  Starts on the agent's first sale / restart, last 28 days with the last 7 counted double, finished days only,
+   *  weekday-weighted days left. Kept off when the daily rows cannot be matched to this profile. */
+  const nkey = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const CORE = new Set(['VC4', 'VC20']);
+  function withPace(pr) {
+    try {
+      const P = FF.pace, gv = pr && (pr.ch === 'gv' || /^gv/.test(pr.kind || ''));
+      let rows = null;
+      if (gv && FF.gv && FF.gv.liveDailyRows) { try { rows = FF.gv.liveDailyRows(); } catch { rows = null; } }   // GV IDs and TLs resolved, GV Master fills EIR gaps
+      if (!Array.isArray(rows) || !rows.length) rows = FF.store && FF.store.get && FF.store.get('daily');
+      if (!P || !Array.isArray(rows) || !rows.length || !pr || !pr.found) return pr;
+      const chName = gv ? 'GV Partner' : 'First Forward', isTl = /tl$/.test(pr.kind || '');
+      const today = U.dateKey(new Date()), ym = (pr.months && pr.months.cur) || today.slice(0, 7);
+      const id = nkey(pr.id || pr.sub || ''), name = nkey(pr.name);
+      const team = new Set(), teamIds = new Set();
+      if (isTl && Array.isArray(pr.agents)) pr.agents.forEach((a) => { if (a && a.name) team.add(nkey(a.name)); if (a && a.id) teamIds.add(nkey(a.id)); });
+      const hit = (r) => {
+        const an = nkey(r.agentName), ai = nkey(r.agentId);
+        if (!isTl) return (id && ai === id) || (name && an === name);
+        return (name && (nkey(r.tlName) === name || an === name)) || (gv && id && nkey(r.tlId) === id) || (ai && teamIds.has(ai)) || (an && team.has(an));
+      };
+      const chTot = new Map(), tot = new Map(), core = new Map(), comm = new Map(), byCls = new Map(), per = new Map();
+      let lastKey = '', dataStart = '';
+      const bump = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+      for (const r of rows) {
+        if (!r || r.channel !== chName || !r.key || r.key >= today) continue;
+        const n = Number(r.n) || 0; if (!n) continue;
+        if (r.key > lastKey) lastKey = r.key; if (!dataStart || r.key < dataStart) dataStart = r.key;
+        bump(chTot, r.key, n);
+        if (!hit(r)) continue;
+        const c = nkey(r.cls) || 'OTHER';
+        bump(tot, r.key, n); bump(CORE.has(c) ? core : comm, r.key, n);
+        if (isTl) { const ak = nkey(r.agentId) || `N:${nkey(r.agentName)}`; let A = per.get(ak); if (!A) { A = { core: new Map(), comm: new Map() }; per.set(ak, A); } if (r.agentName) per.set(`N:${nkey(r.agentName)}`, A); bump(CORE.has(c) ? A.core : A.comm, r.key, n); }
+        if (!byCls.has(c)) byCls.set(c, new Map()); bump(byCls.get(c), r.key, n);
+      }
+      const t = pr.totals || {};
+      if (!tot.size && (num(t.curTotal) > 0 || num(t.lastTotal) > 0)) return pr;   // the profile has sales the daily rows could not match: keep the old way
+      if (!lastKey) return pr;
+      const o = { dataStart }, wts = P.weekdayWeights(chTot, lastKey, 6);
+      const soFar = (m) => { let n = 0; for (const [k, v] of m) if (k.slice(0, 7) === ym && k <= lastKey) n += v; return n; };
+      const pT = P.pace(tot, lastKey, o), pC = P.pace(core, lastKey, o), pM = P.pace(comm, lastKey, o);
+      const eT = P.expectMonth(pT, soFar(tot), lastKey, ym, wts), eC = P.expectMonth(pC, soFar(core), lastKey, ym, wts), eM = P.expectMonth(pM, soFar(comm), lastKey, ym, wts);
+      const classes = {}, expClasses = {};
+      for (const [c, m] of byCls) { const pc = P.pace(m, lastKey, o); classes[c] = pc.rate; expClasses[c] = P.expectMonth(pc, soFar(m), lastKey, ym, wts).expected; }
+      // the headline MTD can include today's live GV sales: never expect less than what is already sold
+      const expected = Math.max(eT.expected, num(t.curTotal)), low = Math.max(eT.low, num(t.curTotal)), high = Math.max(eT.high, expected);
+      const days = suggestDays(), s = pr.stock || {};
+      pr.smart = { rate: pT.rate, rate7: pT.rate7, rate28: pT.rate28, core: pC.rate, comm: pM.rate, classes, expClasses, expected, low, high, expCore: eC.expected, expComm: eM.expected,
+        start: pT.start, since: pT.since, basis: pT.basis, lastKey, daysLeft: eT.daysLeft, soFar: eT.soFar, days };
+      const mk = (rate, cur, last, stock) => { const required = Math.max(0, Math.ceil(rate * days)); return { days, elapsed: pT.span || 0, cur: num(cur), last: num(last), stock: num(stock), rate, required, net: Math.max(0, Math.ceil(rate * days - num(stock))), gross: required, cover: rate > 0 ? num(stock) / rate : null, growth: num(last) > 0 ? ((num(cur) - num(last)) / num(last)) * 100 : null, basis: pT.basis }; };
+      pr.calc = { vc4: mk(pC.rate, t.curVc4, t.lastVc4, s.vc4), comm: mk(pM.rate, t.curComm, t.lastComm, s.comm), total: mk(pT.rate, t.curTotal, t.lastTotal, s.total) };
+      if (pr.dispatch && !pr.tagRequired && !pr.direct) {
+        Object.assign(pr.dispatch, { avgVc4: pC.rate, avgComm: pM.rate, cover: pC.rate > 0 ? num(s.vc4) / pC.rate : null,
+          sugVc4: suggest(pC.rate, s.vc4), sugComm: suggest(pM.rate, s.comm), sugVc4Gross: suggestGro(pC.rate), sugCommGross: suggestGro(pM.rate), paceBasis: pT.basis });
+      }
+      // the team list: each agent on his own pace too, so the TL's list and the agent's own page agree
+      if (isTl && Array.isArray(pr.agents) && per.size) {
+        pr.agents.forEach((a) => {
+          if (!a) return; const A = per.get(nkey(a.id)) || per.get(`N:${nkey(a.name)}`); if (!A) return;
+          const rc = P.pace(A.core, lastKey, o).rate, rm = P.pace(A.comm, lastKey, o).rate;
+          Object.assign(a, { paceVc4: rc, paceComm: rm, sugVc4: suggest(rc, a.stockVc4), sugComm: suggest(rm, a.stockComm), sugVc4Gross: suggestGro(rc), sugCommGross: suggestGro(rm) });
+        });
+        if (pr.dispatch && pr.dispatch.sumAgentVc4 != null) {
+          const rowsA = pr.agents.filter((a) => a && !a.isSelf), selfA = pr.agents.find((a) => a && a.isSelf);
+          Object.assign(pr.dispatch, { sumAgentVc4: U.sum(rowsA, (r) => r.sugVc4), sumAgentComm: U.sum(rowsA, (r) => r.sugComm), sumAgentVc4Gross: U.sum(rowsA, (r) => r.sugVc4Gross), sumAgentCommGross: U.sum(rowsA, (r) => r.sugCommGross), sumSelfVc4: selfA ? selfA.sugVc4 : 0, sumSelfComm: selfA ? selfA.sugComm : 0, sumSelfVc4Gross: selfA ? selfA.sugVc4Gross : 0, sumSelfCommGross: selfA ? selfA.sugCommGross : 0 });
+        }
+      }
+      const growth = num(t.lastTotal) > 0 ? ((expected - num(t.lastTotal)) / num(t.lastTotal)) * 100 : null;
+      pr.projT1 = { ...(pr.projT1 || {}), total: expected, projectedCurrent: expected, vc4: eC.expected, comm: eM.expected, low, high, projectedGrowth: growth, smart: true };
+      pr.projectedGrowth = growth; pr.projectedGrowthNum = growth;
+    } catch (e) { try { console.warn('pace:', e && e.message); } catch { /* ignore */ } }
+    return pr;
+  }
   const BUILDERS = {
-    'ff-agent': (p, l) => withCalc(ffAgentProfile(p, l)), 'gv-agent': (p, l) => withCalc(gvAgentProfile(p, l)),
-    'ff-tl': (p, l) => withCalc(ffTlProfile(p, l)), 'gv-tl': (p, l) => withCalc(gvTlProfile(p, l))
+    'ff-agent': (p, l) => (l ? withCalc(ffAgentProfile(p, l)) : withPace(withCalc(ffAgentProfile(p, l)))), 'gv-agent': (p, l) => (l ? withCalc(gvAgentProfile(p, l)) : withPace(withCalc(gvAgentProfile(p, l)))),
+    'ff-tl': (p, l) => (l ? withCalc(ffTlProfile(p, l)) : withPace(withCalc(ffTlProfile(p, l)))), 'gv-tl': (p, l) => (l ? withCalc(gvTlProfile(p, l)) : withPace(withCalc(gvTlProfile(p, l))))
   };
   const supports = (person) => !!(person && BUILDERS[person.kind]);
   /** Agent → same-channel TL snapshot. Identity always carries channel + TL ID. */
