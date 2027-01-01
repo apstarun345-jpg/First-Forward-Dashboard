@@ -6949,8 +6949,16 @@ function ledgerAggCompact(d) {
   }
   return out;
 }
+// 📉 v3.125.1103 — on Render (free 5 GB a month) the restart snapshots (stock, dispatch, office, issued barcodes, profile packs, payout)
+//    go to the Google Sheet at most once every 6 hours per tab: they only speed up a restart, and each save sends several MB.
+const SNAP_SHEET_GAP_MS = (Number(process.env.SNAP_SHEET_GAP_MIN) || 360) * 60e3, snapSheetAt = new Map();
+function snapSheetOk(tab) {
+  if (SITE_COPY || !process.env.RENDER || SNAP_SHEET_GAP_MS <= 0) return true;
+  const last = snapSheetAt.get(tab) || 0; if (Date.now() - last < SNAP_SHEET_GAP_MS) return false;
+  snapSheetAt.set(tab, Date.now()); return true;
+}
 async function ledgerAggSnapSave(d, key) {
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
+  if (!sheetsStore || typeof sheetsStore.call !== 'function' || !snapSheetOk('ledgerAgg')) return;
   try {
     const body = await gzipB64(Buffer.from(JSON.stringify({ ...ledgerAggCompact(d), errors: d.errors || {}, counts: d.counts || {} })));
     const parts = []; for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));
@@ -7389,7 +7397,7 @@ function stockSnapSave(gz) { const run = durChain.then(() => stockSnapSaveInner(
 async function stockSnapSaveInner(gz) {
   const meta = { v: 2, kind: 'stock', at: Date.now(), key: stockAgeKey(), ver: stockSnapVerSig(), bytes: gz.length };
   try { writeFileSync(STOCK_SNAP_FILE, gz); writeFileSync(`${STOCK_SNAP_FILE}.json`, JSON.stringify(meta)); } catch { /* optional */ }
-  if (!sheetsStore || typeof sheetsStore.call !== 'function') return;
+  if (!sheetsStore || typeof sheetsStore.call !== 'function' || !snapSheetOk('stock')) return;
   const b64 = gz.toString('base64');
   const parts = []; for (let i = 0; i < b64.length; i += SNAP_CHUNK) parts.push(b64.slice(i, i + SNAP_CHUNK));
   if (parts.length > 600) { console.warn(`stock snapshot: ${Math.round(b64.length / 1048576)} MB — too large for the sheet, /tmp only`); return; }
@@ -8111,6 +8119,7 @@ const istDay = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 
 const istHour = () => new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
 async function odSnapSave(d) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function' || !d) return false;
+  if (!snapSheetOk('office')) return true;
   try {
     const slim = Object.assign({}, d, { rows: d.rows.map((r) => [r.tagId, r.barcode, r.cls, r.agentId, r.agentName, r.ch, r.dispDate, r.dispAgent, r.dispAgentId, r.dispCls, r.row, r.status, r.first, r.last, r.qty]) });
     const body = await gzipB64(Buffer.from(JSON.stringify(slim)));
@@ -8225,6 +8234,7 @@ function durSave(tab, kind, obj, meta, retried) {
 }
 async function durSaveOnce(tab, kind, obj, meta, retried) {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  if (!retried && !snapSheetOk(`dur:${tab}`)) return true;
   try {
     const raw = Buffer.from(JSON.stringify(obj)); await new Promise((r) => setImmediate(r));
     const body = await gzipB64(raw);
@@ -11776,6 +11786,7 @@ const IB_SNAP_TAB = 'CACHE_ISSUED';
 const ibSnapState = { savedAt: 0, loadedAt: 0, err: '' };
 async function ibSnapSave() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
+  if (!snapSheetOk('issued')) return true;
   try {
     const dir = path.join(DATA_DIR, 'issued'), rd = (n) => { try { return readFileSync(path.join(dir, n)).toString('base64'); } catch { return ''; } };
     const body = Buffer.from(JSON.stringify({ a: rd('issued-barcodes.json.gz'), b: rd('stock-barcodes-prev.json.gz') })).toString('base64');
@@ -15513,7 +15524,7 @@ async function handleApi(req, res, url) {
   globalThis.__ffPayoutGet = payoutSnapGet;
   if (!globalThis.__ffPayoutBoot) { globalThis.__ffPayoutBoot = 1; setTimeout(() => { payoutSnapGet().catch(() => {}); }, 8e3); }   // v3.125.908 — 45 s → 8 s: after a restart the copy is ready before people search   // boot ke baad snapshot pehle se taiyar (search par wait na ho)
   async function payoutSnapSaveSheet(snap) {
-    const store = sheetSyncStore(); if (!store) return false;
+    const store = sheetSyncStore(); if (!store) return false; if (!snapSheetOk('payout')) return true;
     try {
       const body = snap.buf.toString('base64'), parts = [];
       for (let i = 0; i < body.length; i += SNAP_CHUNK) parts.push(body.slice(i, i + SNAP_CHUNK));

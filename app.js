@@ -701,9 +701,9 @@ window.FF = window.FF || {};
       const v = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)); if (!v) return;
       if (!!v.waking !== !!FF.waking) { FF.waking = !!v.waking; updateStatus(); }
       if (!v.data) return; if (!dataSeen) { dataSeen = v.data; return; }
-      // 📉 v3.125.1095 — on Render (free 5 GB bandwidth) an open page reads new sheet rows at most every 15 min; the Mac at once
+      // 📉 v3.125.1095/1103 — on Render (free 5 GB bandwidth) an open page reads new sheet rows at most every 30 min; the Mac at once
       const changed = v.data !== dataSeen; if (changed) { dataSeen = v.data; dataDue = true; }
-      if (!dataDue || (!MAC && Date.now() - dataAt < 15 * 60e3)) return; dataDue = false; dataAt = Date.now();
+      if (!dataDue || (!MAC && Date.now() - dataAt < 30 * 60e3)) return; dataDue = false; dataAt = Date.now();
       setTimeout(() => { syncNow({ auto: true, force: true }).then(() => { if (FF.auth.user && !['settings', 'sheet'].includes(current.page)) onBackgroundDataUpdated(); }).catch(() => {}); }, MAC ? 0 : Math.random() * 60e3);
     } catch { /* the server is starting */ }
   }
