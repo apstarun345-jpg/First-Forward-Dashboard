@@ -552,6 +552,7 @@ FF.pages = FF.pages || {};
     if (state.exact) return Promise.resolve(state.exact);
     if (state.exactPromise) return state.exactPromise;
     const S = FF.store;
+    if (S && S.need) S.need('daily', { only: true }).then(() => { paceMemo.clear(); }).catch(() => {});   // 📈 pace for the suggestion — not waited for
     state.exactPromise = Promise.all([
       S && S.need ? S.need('stockAgents', { only: true }).catch(() => []) : Promise.resolve([]),
       FF.gv && FF.gv.need && FF.auth && FF.auth.can && (FF.auth.can('gvStock') || isAdmin())
@@ -733,9 +734,52 @@ FF.pages = FF.pages || {};
   };
   const growthOf = (cur, last) => (last > 0 ? ((cur - last) / last) * 100 : (cur > 0 ? 100 : 0));
   /** Ek agent × class ka system data (form hint + submit snapshot + preview). */
+  /** 📈 v3.125.1093 — pace from the agent's own day-by-day issuance (pace.js, same as Master Search): first sale / restart,
+   *  last 28 days with the last 7 counted double, finished days only. Logged-in users only (the daily rows are not public). */
+  const paceMemo = new Map();
+  const nkey = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  function paceFor(rec) {
+    if (isPublic() || !rec || !FF.pace) return null;
+    const S = FF.store; let rows = S && S.get && S.get('daily');
+    if (rec.channel === 'gv' && FF.gv && FF.gv.liveDailyRows) { try { const g = FF.gv.liveDailyRows(); if (Array.isArray(g) && g.length) rows = g; } catch { /* EIR rows below */ } }
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const key = `${rec.channel}|${rec.agentId || ''}|${norm(rec.name)}|${rec.isTl ? 1 : 0}|${rows.length}`;
+    if (paceMemo.has(key)) return paceMemo.get(key);
+    const P = FF.pace, chName = rec.channel === 'gv' ? 'GV Partner' : 'First Forward', today = U.dateKey(new Date());
+    const id = nkey(rec.agentId), name = nkey(rec.name), team = new Set(); [...(rec.agents || [])].forEach((k) => { const r = state.index && state.index.byKey && state.index.byKey.get(k); if (r) { if (r.name) team.add(nkey(r.name)); if (r.agentId) team.add(nkey(r.agentId)); } else team.add(nkey(String(k).split('|').pop())); });
+    const hit = (r) => { const an = nkey(r.agentName), ai = nkey(r.agentId); if (!rec.isTl) return (id && ai === id) || (name && an === name); return (name && (nkey(r.tlName) === name || an === name)) || (an && team.has(an)) || (ai && team.has(ai)); };
+    const chTot = new Map(), core = new Map(), comm = new Map(), cls = new Map(); let lastKey = '', dataStart = '';
+    const bump = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+    for (const r of rows) {
+      if (!r || r.channel !== chName || !r.key || r.key >= today) continue; const n = num(r.n); if (!n) continue;
+      if (r.key > lastKey) lastKey = r.key; if (!dataStart || r.key < dataStart) dataStart = r.key; bump(chTot, r.key, n);
+      if (!hit(r)) continue; const c = nkey(r.cls) || 'OTHER';
+      bump(c === 'VC4' || c === 'VC20' ? core : comm, r.key, n); if (!cls.has(c)) cls.set(c, new Map()); bump(cls.get(c), r.key, n);
+    }
+    let out = null;
+    if (lastKey && (core.size || comm.size || (!num(rec.cur && rec.cur.VC4) && !num(rec.last && rec.last.VC4)))) {
+      const o = { dataStart }, ym = ymNow(), wts = P.weekdayWeights(chTot, lastKey, 6);
+      const soFar = (m) => { let n = 0; for (const [k, v] of m) if (k.slice(0, 7) === ym && k <= lastKey) n += v; return n; };
+      const one = (m) => { const p = P.pace(m, lastKey, o), e = P.expectMonth(p, soFar(m), lastKey, ym, wts); return { rate: p.rate, exp: e.expected, low: e.low, high: e.high, basis: p.basis, since: p.since, start: p.start }; };
+      const byCls = {}; for (const [c, m] of cls) byCls[c] = P.pace(m, lastKey, o).rate;
+      out = { core: one(core), comm: one(comm), cls: byCls, lastKey };
+    }
+    paceMemo.set(key, out);
+    return out;
+  }
+  /** tags of this agent already asked for (pending / approved, not sent yet) — so the suggestion does not ask twice */
+  function pendingFor(rec) {
+    const o = { core: 0, comm: 0 }; if (!isAdmin() || !rec) return o;
+    (state.requests || []).forEach((q) => { const st = q && (q.status || 'pending'); if (!q || (st !== 'pending' && st !== 'approved') || !sameAgent(q.agent, { agentId: rec.agentId, name: rec.name, channel: rec.channel })) return;
+      (q.rows || []).forEach((x) => { const k = String(x.cls || '').toUpperCase(), n = num(x.approved) || num(x.requested); if (k === 'VC4' || k === 'VC20') o.core += n; else o.comm += n; }); });
+    return o;
+  }
+  /** days a parcel takes to this agent's PIN (courier report), 3 when not known yet */
+  const transitFor = (rec) => { const c = state.cc, pin = String((rec && (rec.pincode || rec.pin)) || '').slice(0, 3); const A = c && (c.areas || []).find((a) => a.pin === pin); const b = A && A.best ? A.by.find((x) => x.name === A.best) : null; return Math.max(1, Math.round((b && b.avgDays) || 3)); };
   function classData(rec, c) {
     const cur = num(rec.cur[c]), last = num(rec.last[c]), stock = num(rec.stock[c]);
-    const avg = perDay(cur, rec.channel); // FF ka run-rate T−1 basis par, GV ka live basis par
+    const pc = paceFor(rec);
+    const avg = pc ? (c === 'VC4' ? num(pc.cls.VC4) + num(pc.cls.VC20) : num(pc.cls[c])) : perDay(cur, rec.channel); // 📈 pace when the daily rows are here
     const pair = U.suggestPair(avg, stock);
     const cover = coverOf(avg, stock);
     return { cur, last, stock, avg, cover, priority: priorityFor(cover, rec.priority), growth: growthOf(cur, last), sugNet: pair.net, sugGross: pair.gross, days: pair.days };
@@ -747,7 +791,8 @@ FF.pages = FF.pages || {};
     return {
       core: { stock: exact ? exact.core : num(g.core.stock), last: num(g.core.last), cur: num(g.core.cur) },
       comm: { stock: exact ? exact.comm : num(g.comm.stock), last: num(g.comm.last), cur: num(g.comm.cur) },
-      days: basisDays(rec.channel), ym: basisYm(rec.channel), exactStock: !!exact
+      days: basisDays(rec.channel), ym: basisYm(rec.channel), exactStock: !!exact,
+      ...((() => { const pc = paceFor(rec); return pc ? { pace: { core: pc.core, comm: pc.comm, transit: transitFor(rec), pending: pendingFor(rec) } } : {}; })())
     };
   }
   /** Snapshot → dikhane wale numbers: run rate = MTD ÷ din · expected = month-end projection ·
@@ -755,19 +800,25 @@ FF.pages = FF.pages || {};
   function metricNumbers(m) {
     const days = Math.max(1, num(m && m.days) || 1);
     const ym = (m && m.ym) || ymNow();
-    const part = (g) => {
+    const PC = m && m.pace, sDays = U.suggestDays ? U.suggestDays() : 15;
+    const part = (g, pp, pend) => {
       const cur = num(g && g.cur), last = num(g && g.last), stock = num(g && g.stock);
+      if (pp) {   // 📈 v3.125.1093 — agent's own pace × (dispatch days + courier days) − stock − tags already asked for
+        const d = sDays + num(PC.transit), gross = Math.max(0, Math.ceil(num(pp.rate) * d)), exp = Math.max(num(pp.exp), cur);
+        return { stock, last, cur, rate: num(pp.rate), exp, low: num(pp.low), high: num(pp.high), basis: pp.basis, suggest: { net: Math.max(0, gross - stock - num(pend)), gross }, growth: last > 0 ? ((exp - last) / last) * 100 : (exp > 0 ? null : 0) };
+      }
       const exp = U.projectMonthEnd(cur, days, ym);
       // Keep both quantities visible: net subtracts stock; gross deliberately does not.
       const suggest = U.suggestPair(cur / days, stock);
       return { stock, last, cur, rate: cur / days, exp, suggest: { net: suggest.net, gross: suggest.gross }, growth: last > 0 ? ((exp - last) / last) * 100 : (exp > 0 ? null : 0) };
     };
-    const core = part(m && m.core), comm = part(m && m.comm);
+    const core = part(m && m.core, PC && PC.core, PC && PC.pending && PC.pending.core), comm = part(m && m.comm, PC && PC.comm, PC && PC.pending && PC.pending.comm);
     const total = part({ stock: core.stock + comm.stock, last: core.last + comm.last, cur: core.cur + comm.cur });
     // v3.125.848 — VC5+ stock cannot cover VC4/VC20 demand (and the other way round), so the total suggestion is the SUM of the
     // two groups, not (total run-rate × days − total stock). Before: VC4 short by 11 but 25 spare VC5+ tags made it look like 0.
     total.suggest = { net: core.suggest.net + comm.suggest.net, gross: core.suggest.gross + comm.suggest.gross };
-    return { core, comm, total, days, ym };
+    if (PC) { total.rate = core.rate + comm.rate; total.exp = core.exp + comm.exp; total.low = num(core.low) + num(comm.low); total.high = num(core.high) + num(comm.high); total.basis = core.basis || comm.basis; total.transit = num(PC.transit); total.pending = num(PC.pending && PC.pending.core) + num(PC.pending && PC.pending.comm); total.growth = total.last > 0 ? ((total.exp - total.last) / total.last) * 100 : null; }
+    return { core, comm, total, days, ym, pace: !!PC };
   }
   /** 🔥 v192 — Dispatch priority (agent ki NEED): stock kitne din chalega (cover) + issuance run-rate + growth se nikalti hai.
    *  Urgent: <3 days · High: <7 days · Medium: <15 days · Low: rest (same as Dispatch Planner). */
@@ -2285,7 +2336,7 @@ body.colorful .tot b { color: var(--tone); }
       ${box('stock', `📦 Stock${rec.isTl ? ' · TL total' : ''}`, fmt(t.stock), mix('stock'))}
       ${box('last', `📅 Last month${m.ym ? ` · ${esc(U.labelYM(U.prevMonthKey(m.ym), true))}` : ''}`, fmt(t.last), mix('last'))}
       ${box('cur', `▶ Current MTD${m.ym ? ` · ${esc(U.labelYM(m.ym, true))}` : ''}`, fmt(t.cur), `${mix('cur')} · ${fmt(t.rate, true)}/din`)}
-      ${box('sug', '🎯 Suggested qty · all tags', sug, `VC4/VC20 ${fmt(by['VC4/VC20'].net)} / ${fmt(by['VC4/VC20'].gross)} · VC5+ ${fmt(by['VC5+'].net)} / ${fmt(by['VC5+'].gross)}`)}
+      ${box('sug', '🎯 Suggested qty · all tags', sug, `VC4/VC20 ${fmt(by['VC4/VC20'].net)} / ${fmt(by['VC4/VC20'].gross)} · VC5+ ${fmt(by['VC5+'].net)} / ${fmt(by['VC5+'].gross)}${m.pace ? `<br><span class="tr-pace" title="${esc(`Pace ${t.basis || ''} · ${fmt(U.suggestDays ? U.suggestDays() : 15)} dispatch days + ${fmt(t.transit)} courier days − stock${t.pending ? ` − ${fmt(t.pending)} already asked for` : ''}`)}">${fmt(t.rate, true)}/day · ${fmt(t.transit)} courier days${t.pending ? ` · ${fmt(t.pending)} already asked` : ''} · expected this month ${fmt(t.exp)}</span>` : ''}`)}
       ${box('prio', '🚦 Priority', prioChip, `${cover == null ? 'cover —' : `cover ${fmt(cover, true)} din`}${o.agents != null ? ` · 👥 ${fmt(o.agents)} agents${o.self ? ' + TL' : ''}` : ''}${rec.channel === 'gv' ? ' · 🟩 GV' : ' · 🟦 FF'}`)}
     </div>`;
   }
@@ -2308,8 +2359,14 @@ body.colorful .tot b { color: var(--tone); }
     const total = { stock: core.stock + comm.stock, last: core.last + comm.last, cur: core.cur + comm.cur };
     const pairTotal = U.suggestPair(total.cur / days, total.stock);
     // v3.125.852 — VC4 and VC20 are the same tag: one "VC4/VC20" stock row (group run-rate − group stock)
-    const pairCore = U.suggestPair(core.cur / days, core.stock);
+    let pairCore = U.suggestPair(core.cur / days, core.stock);
     void pair20;
+    if (g.pace) {   // 📈 v3.125.1093 — same numbers as the Suggested box: own pace × (dispatch + courier days) − stock − already asked
+      const mn = metricNumbers(g);
+      pairCore = { net: mn.core.suggest.net, gross: mn.core.suggest.gross };
+      const pc = { net: mn.comm.suggest.net, gross: mn.comm.suggest.gross };
+      return [['VC4/VC20', { ...core, ...pairCore }], ['VC5+', { ...comm, ...pc }], ['Total', { ...total, net: pairCore.net + pc.net, gross: pairCore.gross + pc.gross }]];
+    }
     return [
       ['VC4/VC20', { ...core, net: pairCore.net, gross: pairCore.gross }],
       ['VC5+', { ...comm, net: pairComm.net, gross: pairComm.gross }],

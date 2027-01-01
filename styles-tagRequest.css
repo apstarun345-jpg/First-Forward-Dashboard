@@ -972,3 +972,5 @@ html[data-theme="dark"] .tr-pc-title { color: #93c5fd; }
 .tr-cc-mini { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, #e2e8f0); font-size: 11.5px; }
 .tr-cc-mini.on { border-color: #16a34a; background: #f0fdf4; }
 .ix-cc-hint { display: block; grid-column: 1 / -1; color: #166534; font-size: 12px; margin-top: 2px; }
+/* v3.125.1093 — pace line under the suggested qty */
+.tr-pace { display: inline-block; margin-top: 2px; font-size: 11px; color: #1d4ed8; font-style: normal; }
