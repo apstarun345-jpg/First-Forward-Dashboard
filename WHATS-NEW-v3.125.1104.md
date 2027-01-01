@@ -1,5 +1,6 @@
 # What's new in v3.125.1104
 
-- Tag Requests: an agent with a GV ID (APS06883, 022257 …) is always treated as GV, so the approved entry goes to the GV sheet and tab chosen in Settings. Requests that came by WhatsApp were marked FF and went to the FF sheet.
-- Tag Requests: the list no longer flickers. Only the rows that really changed are drawn again, a late answer never puts an old status back, and new sheet data does not redraw this page.
-- Tag Requests: a request is shown once, and a row says "Possible double of #…" when the same agent and class are already in another open request or one sent in the last 7 days, even if the agent ID was typed wrong.
+## Master Search: the TL's issuance in the "Stock under the TL" box
+- On an agent's profile, the box now also shows **Issued under the TL**: the total and the class-wise count (VC4, VC5, VC6, VC7, VC12, VC16), under the stock, in the same tiles.
+- It is the whole team, TL and agents, for the month the site is showing, and is the same number as on the TL's own page. VC20 is counted in VC4 and named in the line below, with last month's total.
+- Tap it to open the TL's issuance details. Agents without a TL see no change.

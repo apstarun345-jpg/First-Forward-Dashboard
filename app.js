@@ -2547,7 +2547,7 @@ window.FF = window.FF || {};
     document.body.appendChild(el);
   }
   function softRenderNow() {
-    if (current.page === 'tagRequest' && document.getElementById('tr-ix')) { softPending = false; softChip(false); return undefined; }   // v3.125.1104 — the requests page keeps itself up to date; new sheet data never redraws it
+    if (current.page === 'tagRequest' && document.getElementById('tr-ix')) { softPending = false; softChip(false); return undefined; }   // v3.125.1105 — the requests page keeps itself up to date; new sheet data never redraws it
     if (!userBusy()) { softPending = false; softChip(false); return renderCurrent({ bgUpdated: true }); }
     softPending = true; softChip(true);
     if (!softTimer) softTimer = setInterval(() => { if (!softPending) { clearInterval(softTimer); softTimer = null; return; } if (!userBusy()) softRenderNow(); }, 15000);

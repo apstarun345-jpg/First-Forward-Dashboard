@@ -106,7 +106,7 @@ test('tag request sheet — GV ke liye alag sheet/tab/columns', async () => {
     assert.equal(mk[3], '7347809270', 'agent mobile');
     assert.match(String(mk[0]), /^\d{2}-\d{2}-\d{4}$/);
 
-    // v3.125.1104 — a WhatsApp request with a GV ID came as channel "ff" (APS06883): it must go to the GV sheet, never to the FF one
+    // v3.125.1105 — a WhatsApp request with a GV ID came as channel "ff" (APS06883): it must go to the GV sheet, never to the FF one
     const ffBefore = ffTab().rows.length;
     const wa = await jsonCall(server.base, '/api/tag-requests', 'POST', { employee: { name: 'Emp One' }, agents: [{ agentId: 'APS06883', agentName: 'Junedkhan Pathan', channel: 'ff', mobile: '8788458883', address: '12, Station Road, Basmat', pincode: '431401', rows: [{ cls: 'VC5', approved: 10 }] }] }, admin);
     await jsonCall(server.base, `/api/tag-requests/${encodeURIComponent(wa.json.request.id)}`, 'PUT', { status: 'approved' }, admin);

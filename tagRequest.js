@@ -4386,7 +4386,7 @@ body.colorful .tot b { color: var(--tone); }
   // ---- 📥 requests table (admin / apni) — har agent ki request EK ROW me ------------------------------
   let requestsPromise = null, reqClock = 0;
   const reqTouched = new Map();   // request id → when it was changed on this screen
-  /** v3.125.1104 — each request once, and a list asked for before a click never puts the old status back (the row jumped back and forth). */
+  /** v3.125.1105 — each request once, and a list asked for before a click never puts the old status back (the row jumped back and forth). */
   function freshRequests(list, askedAt) {
     const mine = new Map(state.requests.map((r) => [r.id, r])), seen = new Set(), out = [];
     (Array.isArray(list) ? list : []).forEach((r) => {
@@ -5735,7 +5735,7 @@ body.colorful .tot b { color: var(--tone); }
     return `<div class="ix-hist"><h4>🕘 Earlier requests of this agent${list.length ? ` · ${fmt(list.length)} · ${fmt(totalSent)} tags dispatched` : ''}</h4>${head}
       ${rows ? `<table class="ix-htab"><thead><tr><th>Request</th><th>No.</th><th class="r">Tags</th><th>Status</th><th>Dispatched</th><th>Courier</th></tr></thead><tbody>${rows}</tbody></table>${list.length > 6 ? `<small class="dim">+${list.length - 6} aur purani</small>` : ''}${approx || list.some((x) => x.req.status === 'dispatched' && !x.req.dispatchedAt) ? '<small class="dim">~ = purani request, dispatch ki exact date save nahi thi (last update date dikhayi)</small>' : ''}` : ''}</div>`;
   }
-  /** v3.125.1104 — the same person asked for the same class in another open request (or one sent in the last 7 days), even under a wrong agent ID. */
+  /** v3.125.1105 — the same person asked for the same class in another open request (or one sent in the last 7 days), even under a wrong agent ID. */
   function ixDoubleOf(dr) {
     if (!['pending', 'approved'].includes(dr.req.status || 'pending')) return null;
     const mob = digits(dr.contact.mobile).slice(-10), name = norm(dr.agent.name), id = String(dr.agent.agentId || '').trim(), cls = new Set(dr.rows.filter((x) => num(x.approved) > 0).map((x) => x.cls)), t = Date.parse(dr.req.at || 0) || 0;
@@ -6077,7 +6077,7 @@ body.colorful .tot b { color: var(--tone); }
     const t = (k, label) => `<button type="button" role="tab" class="${state.filter.status === k ? 'on' : ''}" aria-selected="${state.filter.status === k}" data-ix-tab="${k}">${label} <span>${fmt(c[k] || 0)}</span></button>`;
     return t('pending', '⏳ Pending') + t('approved', '✅ Approved') + t('dispatched', '🚚 Dispatched') + t('rejected', '⛔ Rejected') + t('all', 'All');
   }
-  // v3.125.1104 — only what really changed is drawn again. Before, every check of the list rebuilt the whole page part and it flickered.
+  // v3.125.1105 — only what really changed is drawn again. Before, every check of the list rebuilt the whole page part and it flickered.
   function ixSet(el, html) { if (!el || el.__ixHtml === html) return false; el.innerHTML = html; el.__ixHtml = html; el.__ixRows = null; return true; }
   function ixPaintRows(host, shown) {
     const body = host.querySelector('table.rq-adm > tbody'), now = shown.map((dr) => [dr.key, ixRowHtml(dr)]);

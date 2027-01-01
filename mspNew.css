@@ -454,3 +454,10 @@ html body .msp-kpi.msp-disp-box .dtb-res.no { background: #fef3c7; color: #92400
 html[data-theme="dark"] body .msp-kpi.msp-disp-box .dh-who .dtb-who b { color: #dbe6ff !important; }
 html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.ok { background: #052e16; color: #86efac; }
 html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.no { background: #3b2a06; color: #fde68a; }
+
+/* v3.125.1104 — "Issued under the TL" in the stock box of an agent's card */
+.tlx { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); cursor: pointer; }
+.tlx-h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.tlx-h > span { white-space: nowrap; } .tlx-h svg { flex: none; } .tlx-m { margin-left: auto; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.tlx-n { display: block; font-size: 26px; line-height: 1.1; font-weight: 800; color: var(--ink, inherit); font-variant-numeric: tabular-nums; }
+.tlx .cg { margin-top: 4px; } .tlx .msp-mini-tail { margin-top: 4px !important; }
