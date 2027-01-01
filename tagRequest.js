@@ -4384,12 +4384,24 @@ body.colorful .tot b { color: var(--tone); }
   }
 
   // ---- 📥 requests table (admin / apni) — har agent ki request EK ROW me ------------------------------
-  let requestsPromise = null;
+  let requestsPromise = null, reqClock = 0;
+  const reqTouched = new Map();   // request id → when it was changed on this screen
+  /** v3.125.1105 — each request once, and a list asked for before a click never puts the old status back (the row jumped back and forth). */
+  function freshRequests(list, askedAt) {
+    const mine = new Map(state.requests.map((r) => [r.id, r])), seen = new Set(), out = [];
+    (Array.isArray(list) ? list : []).forEach((r) => {
+      if (!r || seen.has(r.id)) return; seen.add(r.id);
+      const keep = mine.get(r.id) && (reqMutationSeq.has(r.id) || (reqTouched.get(r.id) || 0) > askedAt);
+      out.push(keep ? mine.get(r.id) : r);
+    });
+    return out;
+  }
   function loadRequests(force) {
     if (!force && state.reqLoaded && Date.now() - state.requestsAt < 30e3) return Promise.resolve(state.requests);
     if (requestsPromise) return requestsPromise;
+    const askedAt = ++reqClock;
     requestsPromise = FF.auth.api('/api/tag-requests').then((out) => {
-      state.requests = Array.isArray(out && out.requests) ? out.requests : [];
+      state.requests = freshRequests(out && out.requests, askedAt);
       state.recoveryInfo = out && out.recovery ? out.recovery : null;
       state.parcels = (out && out.parcels) || {}; state.parcelsAt = (out && out.parcelsAt) || 0; state.idle = Array.isArray(out && out.idle) ? out.idle : []; if (isAdmin()) loadCC();
       state.requestsAt = Date.now(); state.reqLoaded = true; state.reqError = '';
@@ -4400,6 +4412,8 @@ body.colorful .tot b { color: var(--tone); }
   const statusOf = (r) => STATUS[r.status] || STATUS.pending;
   /** Server (tagAgentKeyOf) ke saath bilkul same — purani multi-agent request me ek agent ki rows. */
   const agentKeyOf = (x) => `${x && x.channel === 'gv' ? 'gv' : 'ff'}|${String((x && x.agentId) || '').trim() ? `id:${String(x.agentId).trim()}` : `n:${String((x && x.agentName) || '').trim().toLowerCase().replace(/\s+/g, ' ')}`}`;
+  /** APS06883 / 022257 = a GV agent (same rule as the server). */
+  const isGvId = (id) => /^(?:(?:APS|WL)[\s-]?\d+|0\d{4,5})$/i.test(String(id == null ? '' : id).trim());
   /** Requests → table rows: v3.30 request = 1 row; purani multi-agent request = har agent ki row. */
   function displayRows(requests) {
     const out = [];
@@ -4420,7 +4434,7 @@ body.colorful .tot b { color: var(--tone); }
           key: `${r.id}::${k}`, agentKey: siblings > 1 ? g.agentKey : '', req: r, rows, siblings,
           agent: {
             name: a.name || first.agentName || '—', agentId: a.agentId || first.agentId || '',
-            tl: a.tl || (first.tl && first.tl !== '—' ? first.tl : ''), channel: (a.channel || first.channel) === 'gv' ? 'gv' : 'ff', unmatched: !!a.unmatched, kind: a.kind || 'agent', dispatchName: a.dispatchName || '', mapName: a.mapName || '', mapId: a.mapId || ''
+            tl: a.tl || (first.tl && first.tl !== '—' ? first.tl : ''), channel: (a.channel || first.channel) === 'gv' || isGvId(a.agentId || first.agentId) ? 'gv' : 'ff', unmatched: !!a.unmatched, kind: a.kind || 'agent', dispatchName: a.dispatchName || '', mapName: a.mapName || '', mapId: a.mapId || ''
           },
           contact: contactOf(r),
           total: rows.reduce((s, x) => s + num(x.approved), 0),
@@ -5180,6 +5194,7 @@ body.colorful .tot b { color: var(--tone); }
   const drOfReq = (r) => displayRows(state.requests).find((dr) => dr.req === r) || null;
   function replaceRequest(updated) {
     if (!updated || !updated.id) return;
+    reqTouched.set(updated.id, ++reqClock);
     const i = state.requests.findIndex((x) => x.id === updated.id);
     if (i >= 0) state.requests[i] = { ...state.requests[i], ...updated };
   }
@@ -5650,7 +5665,7 @@ body.colorful .tot b { color: var(--tone); }
 
   // ==== 📥 v3.125.844 — ADMIN INBOX: queue + detail panel + dispatch flow (replaces the old wide table for admins) ====
   // Every action is optimistic (screen changes at once, server confirms in the background, a failure puts it back).
-  const IX = { active: '', init: false, showFilters: false, draft: null, dispatch: null, menu: '', keysOn: false };
+  const IX = { all: [], active: '', init: false, showFilters: false, draft: null, dispatch: null, menu: '', keysOn: false };
   const ixOn = () => isAdmin() && !isPublic();
   const ixRoot = () => (rootEl ? rootEl.querySelector('#tr-ix') : null);
   const ixInitials = (s) => String(s || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
@@ -5720,6 +5735,14 @@ body.colorful .tot b { color: var(--tone); }
     return `<div class="ix-hist"><h4>🕘 Earlier requests of this agent${list.length ? ` · ${fmt(list.length)} · ${fmt(totalSent)} tags dispatched` : ''}</h4>${head}
       ${rows ? `<table class="ix-htab"><thead><tr><th>Request</th><th>No.</th><th class="r">Tags</th><th>Status</th><th>Dispatched</th><th>Courier</th></tr></thead><tbody>${rows}</tbody></table>${list.length > 6 ? `<small class="dim">+${list.length - 6} aur purani</small>` : ''}${approx || list.some((x) => x.req.status === 'dispatched' && !x.req.dispatchedAt) ? '<small class="dim">~ = purani request, dispatch ki exact date save nahi thi (last update date dikhayi)</small>' : ''}` : ''}</div>`;
   }
+  /** v3.125.1105 — the same person asked for the same class in another open request (or one sent in the last 7 days), even under a wrong agent ID. */
+  function ixDoubleOf(dr) {
+    if (!['pending', 'approved'].includes(dr.req.status || 'pending')) return null;
+    const mob = digits(dr.contact.mobile).slice(-10), name = norm(dr.agent.name), id = String(dr.agent.agentId || '').trim(), cls = new Set(dr.rows.filter((x) => num(x.approved) > 0).map((x) => x.cls)), t = Date.parse(dr.req.at || 0) || 0;
+    if (!cls.size) return null;
+    return IX.all.find((o) => o.req.id !== dr.req.id && o.req.status !== 'rejected' && (o.req.status !== 'dispatched' || Date.now() - (Date.parse(ixDispatchAt(o.req)) || 0) < 7 * 864e5) && (Date.parse(o.req.at || 0) || 0) <= t
+      && ((id && id === String(o.agent.agentId || '').trim()) || (mob.length === 10 && mob === digits(o.contact.mobile).slice(-10) && name === norm(o.agent.name))) && o.rows.some((x) => num(x.approved) > 0 && cls.has(x.cls))) || null;
+  }
   function ixCounts(all) {
     const c = { all: all.length, pending: 0, approved: 0, dispatched: 0, rejected: 0 };
     all.forEach((dr) => { c[dr.req.status || 'pending'] = num(c[dr.req.status || 'pending']) + 1; });
@@ -5752,6 +5775,7 @@ body.colorful .tot b { color: var(--tone); }
     const tags = isTag ? rqTagsHtml(ixTags(dr), dr.rows.map((x) => ({ cls: x.cls, qty: num(x.approved) })), chips ? `<div class="ix-ichips">${chips}</div>` : '') : (chips ? `<div class="ix-ichips">${chips}</div>` : `<b>${esc(itemLabel(r.itemName))}</b>`);
     const last = ['pending', 'approved'].includes(st) ? ixLastDispatch(dr) : null, dAgo = last ? ixDaysAgo(ixDispatchAt(last.req)) : null;
     const warn = dAgo !== null && dAgo <= 7 ? `<span class="ix-b bad" title="Last dispatch ${dAgo} days ago · ${fmt(ixTags(last))} tags">Sent ${dAgo === 0 ? 'today' : dAgo === 1 ? 'yesterday' : `${dAgo} days ago`}</span>` : '';
+    const dbl = ixDoubleOf(dr), dblB = dbl ? `<span class="ix-b bad" title="The same agent and class are also in request #${esc(dbl.req.no || dbl.req.id)} (${esc(statusOf(dbl.req).label)}). Check before approving.">Possible double of #${esc(dbl.req.no || dbl.req.id)}</span>` : '';
     const p = csOf(dr), c = rqCourierCells(st, r.courier, p, '', r.dispatchedAt || r.updatedAt || r.at);
     const acts = (p && p.s === 'back' ? `<button type="button" class="btn small tr-resend" data-ix-op="resend" data-key="${k}">Send again</button>` : '') + (st === 'pending' ? `<button type="button" class="btn small ix-q ok" data-ix-op="approve" data-key="${k}" title="Approve (A)">✓ Approve</button><button type="button" class="btn small ix-danger" data-ix-op="status" data-status="rejected" data-key="${k}">Reject</button>`
       : st === 'approved' ? `<button type="button" class="btn small ix-q teal" data-ix-op="dispatch1" data-key="${k}" title="Dispatch (D)">🚚 Dispatch</button>`
@@ -5760,7 +5784,7 @@ body.colorful .tot b { color: var(--tone); }
     return `<tr class="ix-row st-${esc(st)}${repOf(r) ? ' rep' : ''}${act ? ' act' : ''}${sel ? ' sel' : ''}" data-ix-key="${k}" tabindex="-1">
       <td class="rq-sel" data-l="Select"><input type="checkbox" data-ix-sel="${k}" ${sel ? 'checked' : ''} aria-label="Select ${esc(dr.agent.name)}"></td>
       <th scope="row" data-l="No. / Date">#${esc(r.no || String(r.id || '').slice(-6))}<small class="rq-sub">${esc(dateLabel(r.at))}</small><small class="rq-sub">${esc(timeLabelShort(r.at))}</small></th>
-      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}${st === 'pending' ? unsoldBadge(dr) : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}`)}
+      ${rqCell('Agent', `<b class="rq-name">${esc(dr.agent.name)}</b>${dr.agent.kind === 'tl' ? ' <span class="ix-b">TL</span>' : ''}${dr.ixMore ? ` <span class="ix-b" title="This agent has more requests">+${dr.ixMore} req</span>` : ''}${st === 'pending' ? unsoldBadge(dr) : ''}<small class="rq-sub">${resolvedAgentId(dr.agent) ? `ID ${esc(resolvedAgentId(dr.agent))} · ` : ''}${dr.agent.channel === 'gv' ? 'GV' : 'FF'}</small>${dr.agent.tl ? `<small class="rq-sub">TL ${esc(dr.agent.tl)}</small>` : ''}${warn}${dblB}`)}
       ${rqCell('Mobile', dr.contact.mobile ? `<a class="rq-mob" href="tel:${esc(String(dr.contact.mobile).replace(/[^\d+]/g, ''))}">${esc(dr.contact.mobile)}</a>` : rqDash)}
       ${rqCell('Tags', tags + repBadgeHtml(r))}
       ${rqCell('Priority', `<span class="badge ${nd.tone}">${nd.label}</span><small class="rq-sub">cover ${nv.cover === null ? '—' : `${fmt(nv.cover, 1)} d`}</small>`)}
@@ -6053,30 +6077,55 @@ body.colorful .tot b { color: var(--tone); }
     const t = (k, label) => `<button type="button" role="tab" class="${state.filter.status === k ? 'on' : ''}" aria-selected="${state.filter.status === k}" data-ix-tab="${k}">${label} <span>${fmt(c[k] || 0)}</span></button>`;
     return t('pending', '⏳ Pending') + t('approved', '✅ Approved') + t('dispatched', '🚚 Dispatched') + t('rejected', '⛔ Rejected') + t('all', 'All');
   }
+  // v3.125.1105 — only what really changed is drawn again. Before, every check of the list rebuilt the whole page part and it flickered.
+  function ixSet(el, html) { if (!el || el.__ixHtml === html) return false; el.innerHTML = html; el.__ixHtml = html; el.__ixRows = null; return true; }
+  function ixPaintRows(host, shown) {
+    const body = host.querySelector('table.rq-adm > tbody'), now = shown.map((dr) => [dr.key, ixRowHtml(dr)]);
+    if (!body || !host.__ixRows || new Set(now.map((x) => x[0])).size !== now.length) { host.innerHTML = ixTableHtml(shown); host.__ixHtml = ''; host.__ixRows = new Map(now); return; }
+    const old = new Map([...body.children].map((tr) => [tr.dataset.ixKey, tr])), had = host.__ixRows, keep = new Set(now.map((x) => x[0]));
+    old.forEach((tr, key) => { if (!keep.has(key)) tr.remove(); });
+    let at = body.firstElementChild;
+    now.forEach(([key, html]) => {
+      let tr = old.get(key);
+      if (!tr || had.get(key) !== html) {
+        const t = document.createElement('tbody'); t.innerHTML = html; const next = t.firstElementChild;
+        if (tr) { if (at === tr) at = next; tr.replaceWith(next); }
+        tr = next;
+      }
+      if (tr === at) at = at.nextElementSibling; else body.insertBefore(tr, at);
+    });
+    host.__ixRows = new Map(now);
+  }
+  /** After an approval the sheet entry needs a few seconds: look again. Many approvals in a row share these looks. */
+  const ixLookTimers = [];
+  function ixLookAgain() {
+    ixLookTimers.splice(0).forEach(clearTimeout);
+    [4000, 12000, 30000].forEach((ms) => { const t = setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms); if (t && t.unref) t.unref(); ixLookTimers.push(t); });
+  }
   function ixPaint(full) {
     const root = ixRoot();
     if (!root) return;
     const all = displayRows(state.requests);
     const keys = new Set(all.map((dr) => dr.key));
     [...state.sel].forEach((key) => { if (!keys.has(key)) state.sel.delete(key); });
-    ixBuildHistory(all);
+    ixBuildHistory(all); IX.all = all;
     state.dview = ixUniqueAgents(ixSorted(filterRows(all)));
     const c = ixCounts(all);
     const q = (s) => root.querySelector(s);
-    q('[data-ix-kpis]').innerHTML = ixKpiHtml(all);
-    q('[data-ix-tabs]').innerHTML = ixTabsHtml(c);
-    const pcHost = q('[data-tr-pc-host]'); if (pcHost) pcHost.innerHTML = courierBarHtml(all);
-    const fl = q('[data-ix-filters]'); if (fl && IX.showFilters && !fl.contains(document.activeElement)) fl.innerHTML = ixFiltersHtml(all);
-    const fb = q('[data-ix-act="filters"]'); if (fb) fb.textContent = `Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾`;
-    const banner = q('[data-tr-rc-banner]'); if (banner) banner.innerHTML = recoveryBannerHtml();
+    ixSet(q('[data-ix-kpis]'), ixKpiHtml(all));
+    ixSet(q('[data-ix-tabs]'), ixTabsHtml(c));
+    const pcHost = q('[data-tr-pc-host]'); if (pcHost) ixSet(pcHost, courierBarHtml(all));
+    const fl = q('[data-ix-filters]'); if (fl && IX.showFilters && !fl.contains(document.activeElement)) ixSet(fl, ixFiltersHtml(all));
+    const fb = q('[data-ix-act="filters"]'); if (fb) ixSet(fb, `Filters${ixFilterCount() ? ` · ${ixFilterCount()}` : ''} ▾`);
+    const banner = q('[data-tr-rc-banner]'); if (banner) ixSet(banner, recoveryBannerHtml());
     const shown = state.dview.slice(0, state.limit);
     const rowsEl = q('[data-ix-rows]');
-    if (state.reqError && !state.requests.length) rowsEl.innerHTML = `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`;
-    else if (!state.reqLoaded) rowsEl.innerHTML = U.spinner('Loading requests…');
-    else if (!shown.length) rowsEl.innerHTML = `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`;
-    else rowsEl.innerHTML = ixTableHtml(shown);
+    if (state.reqError && !state.requests.length) ixSet(rowsEl, `<div class="ix-none">⚠️ Requests load nahi hui: ${esc(state.reqError)} <button class="btn small" data-ix-act="refresh">↻ Retry</button></div>`);
+    else if (!state.reqLoaded) ixSet(rowsEl, U.spinner('Loading requests…'));
+    else if (!shown.length) ixSet(rowsEl, `<div class="ix-none">${state.filter.status === 'pending' && !state.filter.q ? '🎉 No pending request, all done!' : '🔎 No request in this filter.'} <button type="button" class="btn small" data-ix-tab="all">Show all</button></div>`);
+    else ixPaintRows(rowsEl, shown);
     const more = q('[data-ix-more]');
-    more.innerHTML = state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} more</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : '');
+    ixSet(more, state.dview.length > shown.length ? `<button type="button" class="btn small" data-ix-act="more">⬇ ${fmt(state.dview.length - shown.length)} more</button>` : (shown.length ? `<small class="dim">${fmt(shown.length)} requests · ${fmt(shown.reduce((s, dr) => s + ixTags(dr), 0))} tags</small>` : ''));
     // keep a valid active row: first one in the list when nothing is chosen (desktop only)
     if (IX.active && !keys.has(IX.active)) IX.active = '';
     ixPaintDetail(full);
@@ -6089,7 +6138,7 @@ body.colorful .tot b { color: var(--tone); }
     // never wipe what the admin is typing in the panel
     if (!force && box.dataset.key === (dr ? dr.key : '') && box.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) return;
     box.dataset.key = dr ? dr.key : '';
-    box.innerHTML = ixDetailHtml(dr);
+    { const html = ixDetailHtml(dr); if (force) { box.innerHTML = html; box.__ixHtml = html; } else if (!ixSet(box, html)) return; }
     box.classList.toggle('open', !!dr);
     // v3.125.1075 — the panel starts under the top bar, so its header (name, close) is never hidden behind it
     try { const tb = document.querySelector('.topbar'); const top = tb ? Math.max(0, Math.round(tb.getBoundingClientRect().bottom)) : 0; box.style.top = `${top}px`; box.style.borderRadius = top ? '16px 0 0 0' : ''; } catch { /* the CSS default stays */ }
@@ -6099,7 +6148,7 @@ body.colorful .tot b { color: var(--tone); }
     const root = ixRoot(); if (!root) return;
     const bar = root.querySelector('[data-ix-bar]');
     const html = ixBarHtml();
-    bar.innerHTML = html; bar.hidden = !html;
+    ixSet(bar, html); bar.hidden = !html;
     const vis = state.dview.slice(0, state.limit), n = vis.filter((dr) => state.sel.has(dr.key)).length;
     const all = root.querySelector('[data-ix-selall]');
     if (all) { all.checked = !!vis.length && n === vis.length; all.indeterminate = n > 0 && n < vis.length; }
@@ -6153,7 +6202,7 @@ body.colorful .tot b { color: var(--tone); }
     }
     ixPaint();
     if (fail) U.toast(`⚠️ ${fail} request(s) save nahi hui — wapas pehle jaisi. Dobara try karo.`, 'err');
-    if (status === 'approved') [4000, 12000, 30000].forEach((ms) => setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms));
+    if (status === 'approved') ixLookAgain();
   }
   function ixUndo(prev) {
     const groups = new Map();
@@ -6199,7 +6248,7 @@ body.colorful .tot b { color: var(--tone); }
     if (!qty && !items) { ixSetStatusMany([r], 'approved'); return; }
     const p = putRequest(r, { ...(items || {}), ...(qty || {}), status: 'approved' }); state.sel.delete(dr.key); ixPaint(true);
     U.toast(`${STATUS.approved.label} · ${dr.agent.name}`, 'ok', { action: { label: 'Undo', run: () => ixUndo(new Map([[r.id, 'pending']])) } }); if (U.feedback) U.feedback('ok');
-    p.then((out) => { if (out && out.durable === false) verifyStatusLater([r.id], 'approved'); if (ixRoot()) ixPaint(); [4000, 12000, 30000].forEach((ms) => setTimeout(() => { loadRequests(true).then(() => { if (ixRoot()) ixPaint(); }); }, ms)); })
+    p.then((out) => { if (out && out.durable === false) verifyStatusLater([r.id], 'approved'); if (ixRoot()) ixPaint(); ixLookAgain(); })
       .catch((err) => { U.toast('Not approved: ' + ((err && err.message) || ''), 'err'); if (ixRoot()) ixPaint(true); });
   }
   function ixSaveQty(dr) {
@@ -6376,17 +6425,17 @@ body.colorful .tot b { color: var(--tone); }
       const tab = t.closest && t.closest('[data-ix-tab]');
       if (tab) { state.filter.status = tab.dataset.ixTab; state.limit = Math.max(PAGE_ROWS, 60); IX.active = ''; ixPaint(true); return; }
       const ch = t.closest && t.closest('[data-ix-ch]');
-      if (ch) { state.filter.channel = ch.dataset.ixCh; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      if (ch) { state.filter.channel = ch.dataset.ixCh; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
       const itf = t.closest && t.closest('[data-ix-itemf]');
-      if (t.closest && t.closest('[data-ix-rep]')) { state.filter.rep = !state.filter.rep; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
-      if (itf) { state.filter.item = itf.dataset.ixItemf; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      if (t.closest && t.closest('[data-ix-rep]')) { state.filter.rep = !state.filter.rep; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
+      if (itf) { state.filter.item = itf.dataset.ixItemf; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
       const nd = t.closest && t.closest('[data-ix-need]');
-      if (nd) { state.filter.need = nd.dataset.ixNeed; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); return; }
+      if (nd) { state.filter.need = nd.dataset.ixNeed; ixPaint(); const fl = root.querySelector('[data-ix-filters]'); if (fl) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); return; }
       const act = t.closest && t.closest('[data-ix-act]');
       if (act) {
         const a = act.dataset.ixAct;
-        if (a === 'filters') { IX.showFilters = !IX.showFilters; const fl = root.querySelector('[data-ix-filters]'); fl.hidden = !IX.showFilters; if (IX.showFilters) fl.innerHTML = ixFiltersHtml(displayRows(state.requests)); act.setAttribute('aria-expanded', IX.showFilters); }
-        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', rep: false, fromDate: '', toDate: '' }); ixPaint(); root.querySelector('[data-ix-filters]').innerHTML = ixFiltersHtml(displayRows(state.requests)); }
+        if (a === 'filters') { IX.showFilters = !IX.showFilters; const fl = root.querySelector('[data-ix-filters]'); fl.hidden = !IX.showFilters; if (IX.showFilters) ixSet(fl, ixFiltersHtml(displayRows(state.requests))); act.setAttribute('aria-expanded', IX.showFilters); }
+        else if (a === 'clearf') { Object.assign(state.filter, { channel: 'both', need: 'all', item: 'all', rep: false, fromDate: '', toDate: '' }); ixPaint(); ixSet(root.querySelector('[data-ix-filters]'), ixFiltersHtml(displayRows(state.requests))); }
         else if (a === 'refresh') loadRequests(true).then(() => { ixPaint(); U.toast('↻ Requests refresh', 'ok'); });
         else if (a === 'more') { state.limit += 60; ixPaint(); }
         else if (a === 'csv') exportCsv();
