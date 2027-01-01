@@ -1316,6 +1316,7 @@ setTimeout(() => { opsWatch(); setInterval(opsWatch, 10 * 60e3).unref?.(); }, SI
 /** v3.125.1089 — once a day (after 10 AM IST): (1) a delivered parcel whose agent has sold no tag in the 7+ days since it was sent,
  *  (4) regular agents with 0 tags in the last 3 days of issuance, by TL. Robot card + phone; optional mail to each TL (Render only, off by default). */
 let agentWatchBusy = false;
+const finderSales = { at: 0, m: null, p: null };
 const journeyMemo = { at: 0, data: null, p: null };
 async function agentWatch(force = false) {
   const W = db.notify.watch || (db.notify.watch = {}), today = dateKeyNow();
@@ -6449,6 +6450,26 @@ function trackDeps(o = {}) {
     } : undefined
   };
 }
+/** 🧭 v3.125.1094 — the tag request + parcel of a dispatch lot: same agent, dispatched within 10 days of the lot's date.
+ *  → { no, at, tags, by, agent, agentId, tl, ch, sent, courier, awb, via, status, delivered, back } or null */
+function storyParcel(list) {
+  const e = (list || []).filter((x) => x && x.date).slice(-1)[0]; if (!e) return null;
+  const nk = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const an = nk(e.agent), ai = nk(e.agentId), t0 = Date.parse(`${String(e.date).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(t0) || (!an && !ai)) return null;
+  const reqs = guardRequests(), got = requestParcels(reqs); let best = null, bestGap = Infinity;
+  for (const q of reqs) {
+    if (!q || !q.agent) continue;
+    const qa = q.agent, same = (ai && nk(qa.agentId || qa.id) === ai) || (an && nk(qa.name) === an); if (!same) continue;
+    const v = got.map.get(q.id), sent = (v && v.d) || String(q.dispatchedAt || '').slice(0, 10);
+    const t = Date.parse(`${sent || String(q.at || '').slice(0, 10)}T00:00:00Z`); if (!Number.isFinite(t)) continue;
+    const g = Math.abs(t - t0) / 864e5; if (g <= 10 && g < bestGap) { best = { q, v, sent }; bestGap = g; }
+  }
+  if (!best) return null;
+  const { q, v, sent } = best, seen = v && v.a ? ((db.notify.watch || {}).awbSeen || {})[v.a] : null;
+  return { no: q.no || '', at: String(q.at || '').slice(0, 10), tags: Number(q.total) || 0, by: (q.by && (q.by.name || q.by.username)) || '', agent: q.agent.name || '', agentId: q.agent.agentId || q.agent.id || '', tl: q.agent.tl || '', ch: q.agent.channel === 'gv' ? 'GV' : 'FF',
+    sent: sent || '', courier: (v && v.c) || q.courier || '', awb: (v && v.a) || q.trackingNo || '', via: v && v.sh ? v.sh.replace(/ Packets$/i, '') : '', status: (v && v.s) || '', delivered: (seen && seen[1]) || '', back: (seen && seen[2]) || '' };
+}
 async function tagStory(raw) {
   const key = storyKey(raw);
   const hit = tagStoryCache.get(key);
@@ -6473,6 +6494,7 @@ async function tagStory(raw) {
       return d;
     },
     toll: tollTagsSheetId() ? (x) => storyToll(x) : undefined,
+    parcel: (list) => storyParcel(list),
     complaints: (x) => storyComplaints(x)
   }, { timeoutMs: 15000, log: (err) => console.warn(`🧬 tag story: a source failed (${String((err && err.message) || err).slice(0, 120)})`) });
   if (story.ok && story.now && story.now.tone !== 'none' && !Object.values(story.sources || {}).includes('slow')) tagStoryCache.set(key, story);   // a 'not found' is never kept (data may still be loading)
@@ -17782,6 +17804,38 @@ async function handleApi(req, res, url) {
     if (String(req.headers['if-none-match'] || '') === hit.etag) { res.writeHead(304, { ETag: hit.etag, 'Cache-Control': 'private, no-cache' }); return res.end(); }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', ETag: hit.etag, 'Cache-Control': 'private, no-cache', 'Content-Length': hit.buf.length });
     return res.end(hit.buf);
+  }
+  // 🔎 v3.125.1094 — Agent Finder: agents by PIN, area, city/district, state, TL, name, mobile or ID (from Agents Address + PIN map),
+  // nearest first when a PIN is given, with the last 30 days' sales and the last sale day from the issuance rows.
+  if (p === '/api/agent-finder' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required.');
+    const chans = addrChannels(user);
+    if (!chans.length) throw new HttpError(403, 'Agents Address access is needed for Agent Finder.');
+    const want = String(url.searchParams.get('ch') || 'all').toLowerCase(), allowed = want === 'ff' || want === 'gv' ? chans.filter((c) => c === want) : chans;
+    const raw = String(url.searchParams.get('q') || '').slice(0, 300), radius = Math.min(200, Math.max(0, Number(url.searchParams.get('km')) || 0));
+    const view = (await addressBookView()).filter((x) => allowed.includes(x.channel));
+    // this month's sales + last sale per agent (issuance rows, 20 min memo; never waits more than 6 s)
+    if (!finderSales.p && Date.now() - finderSales.at > 20 * 60e3) finderSales.p = robotEirRows().then((rows) => { const m = new Map(), from = isoAdd(dateKeyNow(), -30); for (const r of rows || []) { if (!r || r.pseudo || !r.name || !r.date) continue; const k = `${r.ch}|${String(r.name).toUpperCase().replace(/[^A-Z0-9]/g, '')}`; const x = m.get(k) || { mtd: 0, last: '' }; if (r.date > from) x.mtd += Number(r.n) || 0; if (r.date > x.last) x.last = r.date; m.set(k, x); } finderSales.m = m; finderSales.at = Date.now(); }).catch(() => {}).finally(() => { finderSales.p = null; });
+    if (finderSales.p && !finderSales.m) await Promise.race([finderSales.p, new Promise((r) => setTimeout(r, 6000))]);
+    const enrich = (x) => { const g = /^\d{6}$/.test(String(x.pincode || '').trim()) ? pinGeoOf(String(x.pincode).trim()) : null; const sk = `${x.channel}|${String(x.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`, sl = finderSales.m && finderSales.m.get(sk); return { name: x.name || '', id: x.id || '', channel: x.channel, tl: x.tl || '', mobile: x.mobile || '', pincode: String(x.pincode || '').trim(), address: x.address || '', district: g ? g[2] : '', state: g ? g[3] : '', lat: g ? g[0] : null, lng: g ? g[1] : null, mtd: sl ? sl.mtd : null, lastSale: sl ? sl.last : '' }; };
+    // one person can have several saved addresses: keep one row per channel + name/ID (the newest first in the view)
+    const seen = new Set(), all = [];
+    for (const x of view) { const k = `${x.channel}|${x.id || String(x.name || '').toLowerCase()}`; if (seen.has(k)) continue; seen.add(k); all.push(enrich(x)); }
+    const terms = raw.split(/[,;\n]+/).map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 30);
+    const text = (r) => `${r.name} ${r.id} ${r.tl} ${r.address} ${r.district} ${r.state} ${r.pincode} ${String(r.mobile).replace(/\D/g, '')}`.toLowerCase();
+    const km = (a, b) => { const R = 6371, d1 = (b.lat - a.lat) * Math.PI / 180, d2 = (b.lng - a.lng) * Math.PI / 180, q = Math.sin(d1 / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(d2 / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(q)); };
+    let centre = null, hit;
+    if (!terms.length) hit = all;
+    else hit = all.filter((r) => terms.some((t) => { const pin = t.replace(/\s/g, ''); if (/^\d{3,6}$/.test(pin) && !/^\d{7,}$/.test(pin)) return r.pincode.startsWith(pin); return t.split(/\s+/).every((w) => text(r).includes(w)); }));
+    const pinT = terms.map((t) => t.replace(/\s/g, '')).find((t) => /^\d{6}$/.test(t));
+    if (pinT) { const g = pinGeoOf(pinT); if (g) { centre = { pin: pinT, lat: g[0], lng: g[1], district: g[2], state: g[3] }; const R = radius || 25; const near = all.filter((r) => r.lat != null && !hit.includes(r) && km(centre, r) <= R); hit = [...hit, ...near]; } }
+    if (centre) { hit.forEach((r) => { r.km = r.lat != null ? Math.round(km(centre, r) * 10) / 10 : null; }); hit.sort((a, b) => (a.km == null) - (b.km == null) || (a.km || 0) - (b.km || 0) || a.name.localeCompare(b.name)); }
+    else hit.sort((a, b) => (b.mtd || 0) - (a.mtd || 0) || a.name.localeCompare(b.name));
+    const facet = (k) => { const m = new Map(); hit.forEach((r) => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25); };
+    const limit = Math.min(3000, Math.max(1, Number(url.searchParams.get('limit')) || 500));
+    return sendJson(res, 200, { ok: true, total: hit.length, all: all.length, withPin: all.filter((r) => r.pincode).length, centre, radius: centre ? (radius || 25) : 0, salesAt: finderSales.at || 0,
+      states: facet('state'), districts: facet('district'), tls: facet('tl'), ff: hit.filter((r) => r.channel === 'ff').length, gv: hit.filter((r) => r.channel === 'gv').length,
+      rows: hit.slice(0, limit).map(({ lat, lng, ...r }) => r) }, { 'Cache-Control': 'private, no-store' });
   }
   // 📍 Agents Address (v3.125.312) — search / preview / commit / sync. Channel-wise access admin deta hai (addressFF / addressGV), upload: admin ya addressUpload.
   if (p.startsWith('/api/address-book')) {

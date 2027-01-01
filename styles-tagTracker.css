@@ -116,3 +116,16 @@ html body #main .tt .table-wrap .tt-tbl.tbl thead tr th { background: var(--h) !
   .tt-map p { grid-template-columns: repeat(25, minmax(0, 1fr)); }
   .tt-map > div { align-items: flex-start; }
 }
+/* v3.125.1094 — the whole trip in one line */
+.tt-journey { margin: 10px 0 14px; border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 10px 12px; background: var(--card, #fff); }
+.tt-j-head { font-size: 12px; font-weight: 700; color: var(--muted, #64748b); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .04em; }
+.tt-j-line { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.tt-j-step { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; min-width: 120px; max-width: 190px; padding: 8px 10px; border-radius: 10px; background: var(--b); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.tt-j-step b { color: var(--c); font-size: 13px; }
+.tt-j-step small { font-size: 11.5px; color: var(--text, #334155); line-height: 1.3; }
+.tt-j-step i { font-style: normal; font-size: 11px; color: var(--muted, #64748b); margin-top: auto; }
+.tt-j-now { --c: #0f172a; --b: #f1f5f9; border-style: dashed; }
+.tt-j-arrow { flex: 0 0 auto; position: relative; width: 46px; display: flex; align-items: center; justify-content: center; }
+.tt-j-arrow::before { content: ''; position: absolute; left: 4px; right: 8px; top: 50%; height: 2px; background: #94a3b8; }
+.tt-j-arrow::after { content: ''; position: absolute; right: 4px; top: calc(50% - 4px); border: 5px solid transparent; border-left-color: #94a3b8; }
+.tt-j-arrow em { position: relative; top: -12px; font-style: normal; font-size: 10.5px; color: var(--muted, #64748b); background: var(--card, #fff); padding: 0 2px; white-space: nowrap; }
