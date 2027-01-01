@@ -414,12 +414,15 @@ FF.pages = FF.pages || {};
     if (!out.mobile) { const i = rest.findIndex((l) => /^\+?\d[\d\s-]{6,13}\d$/.test(l) && !PIN_ONLY.test(l)); if (i >= 0) out.badMobile = rest.splice(i, 1)[0].replace(/\D/g, ''); }
     if (!out.name) {
       const so = (l) => /^([\p{L}][\p{L}\p{M} .']{1,50}?)[\s,]+((?:s|d|w|c)\s*\/\s*o\b.*)$/iu.exec(l);
-      let i = rest.findIndex((l) => looksName(l)); const s0 = rest.findIndex((l) => so(l));
+      // the very first piece is the name even with a bracket, a slash or a short number in it ("RAVI (KOTA)", "RAVI/SONU")
+      const f0 = rest[0] || '', lead = trim((pieces[0] || '').split(',')[0].replace(new RegExp(`${MOB}.*`), '')), early = (rest.length > 1 || addr.length) && !f0.includes(',') && lead && f0.startsWith(lead) && /^\p{L}/u.test(f0) && f0.length <= 60 && words(f0).length <= 7 && !PLACE.test(f0) && !PIN_RE.test(f0) && !/^[swdc]\s*\/\s*o\b/i.test(f0) && !/\s[swdc]\s*\/\s*o\b/i.test(f0);
+      if (early && !looksName(f0)) { out.name = rest.shift(); }
+      let i = out.name ? -1 : rest.findIndex((l) => looksName(l)); const s0 = out.name ? -1 : rest.findIndex((l) => so(l));
       if (s0 >= 0 && (i < 0 || s0 < i)) { const m = so(rest[s0]); out.name = trim(m[1]); rest[s0] = m[2]; } else if (i >= 0) { out.name = rest[i]; rest.splice(i, 1); }
       for (i = 0; i < rest.length && !out.name; i++) {   // the name stands inside a line with the address
         const l = rest[i], pm = PIN_RE.exec(l), after = pm ? trim(l.slice(pm.index + 6)) : '', first = trim(l.split(',')[0]), cut = (x) => { out.name = trim(x); rest[i] = trim(l.replace(x, ' ').replace(/\s{2,}/g, ' ')); };
         if (after && looksName(after) && pm.index > 20) { cut(after); break; }
-        if (l.includes(',') && words(first).length <= 4 && looksName(first)) { cut(first); break; }
+        if (l.includes(',') && words(first).length <= 6 && (looksName(first) || (i === 0 && first === lead && /^\p{L}/u.test(first) && !PLACE.test(first) && !PIN_RE.test(first)))) { cut(first); break; }
         const caps = /^((?:(?:Dr|Mr|Mrs|Ms|Smt|Shri)\.?\s+)?[A-Z][A-Z.']+(?:\s+[A-Z][A-Z.']+){1,3})(?=\s+[A-Z]?[a-z])/.exec(l); if (caps && looksName(caps[1])) { cut(caps[1]); break; }
         const dash = trim(l.split(/\s[-–]\s/)[0]); if (/\s[-–]\s/.test(l) && looksName(dash)) { cut(dash); break; }
       }

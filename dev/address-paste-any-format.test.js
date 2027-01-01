@@ -42,5 +42,6 @@ test('second number, IDs, father name, short or odd details', () => {
   r = parse('Arun khan S/O Salim khan, village Testpur, 9000000001, 500001'); assert.equal(r.name, 'Arun khan'); assert.match(r.address, /^S\/O Salim khan, village Testpur/);
   r = parse('arun khan purani masjid ke samne testpura north 500001 9000000001'); assert.deepEqual([r.name, r.nameGuess, r.pincode], ['arun khan', true, '500001']);
   r = parse('नाम: सुनील कुमार\nमोबाइल: ९००००००००२\nपता: १२ स्टेशन रोड जयपुर\nपिन: ३०२००१'); assert.deepEqual([r.name, r.mobile, r.pincode], ['सुनील कुमार', '9000000002', '302001']);
+  for (const n of ['RAVI (KOTA)', 'RAVI/SONU KUMAR']) for (const t of [`${n} | 9000000001 | House 4 Karol Bagh 110005`, `${n}\n9000000001\nHouse 4 Karol Bagh 110005`, `${n}, 9000000001, House 4, Karol Bagh, 110005`]) assert.equal(parse(t).name, n, t);
   const g = split('Arun khan\n9000000001\nHouse 4 Karol Bagh 110005\n\nBAD ONE\n12345').map(parse); assert.equal(g.length, 2); assert.equal(g[1].name, 'BAD ONE');
 });
