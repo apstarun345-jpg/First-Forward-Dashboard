@@ -75,6 +75,7 @@ html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !impor
 
 /* ── 📊 Daily issuance: every date under its bar (vertical), class colours from the series ── */
 .msp-iss-box .vbars { padding-bottom: 46px !important; }
+.msp-iss-box .vbars > .legend { margin-top: 50px !important; }   /* v3.125.1102 — the legend sat on top of the date labels */
 .msp-iss-box .vcol-label { writing-mode: vertical-rl; transform: rotate(180deg); height: 42px !important; bottom: -46px !important; overflow: visible !important; visibility: visible !important; white-space: nowrap !important; font-size: 10px !important; line-height: 1 !important; }
 .msp-iss-box .vcol-label.lbl-hide { visibility: visible !important; }
 .msp-iss-chip.vc4 { background: #dbeafe !important; color: #1e40af !important; }

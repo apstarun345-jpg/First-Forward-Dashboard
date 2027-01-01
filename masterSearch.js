@@ -3860,7 +3860,9 @@ FF.pages = FF.pages || {};
     const active = days.filter((d) => d.total > 0).length;
     // v3.125.115 — Run-rate table: per day (calendar din) + month-end expected; pichhle months ke per-day se tulna
     const today = new Date();
-    const isCur = ym === U.reportYm();
+    // v3.125.1102 — "running" only while the calendar month is still on. On the 1st the report month is last month, which is
+    // complete: per day = issued ÷ all its days (it was ÷ 1 day, so per day and month-end looked 30 times too high).
+    const isCur = ym === U.ymKey(today);
     const elapsed = isCur ? Math.max(1, Math.min(n, sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : n;
     const prevYm = U.prevMonthKey(ym), pn = U.daysInMonth(prevYm);
     const prevSum = { vc4: 0, vc20: 0, vc5p: 0, total: 0 };
