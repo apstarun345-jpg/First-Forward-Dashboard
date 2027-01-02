@@ -1,0 +1,10 @@
+/* 🗄️ v3.125.1115 — Month pattern (Trend) */
+.trend-season-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+.ts-col { display: grid; grid-template-rows: auto 110px auto; justify-items: center; gap: 4px; }
+.ts-bar { position: relative; width: 100%; max-width: 40px; height: 110px; border-radius: 6px; background: linear-gradient(to bottom, transparent calc(50% - 1px), var(--border, #cbd5e1) calc(50% - 1px), var(--border, #cbd5e1) calc(50% + 1px), transparent calc(50% + 1px)); }
+.ts-bar i { position: absolute; left: 0; right: 0; }
+.ts-col.up .ts-bar i { bottom: 50%; max-height: 50%; background: #16a34a; border-radius: 6px 6px 0 0; transform-origin: bottom; }
+.ts-col.down .ts-bar i { top: 50%; max-height: 50%; background: #f59e0b; border-radius: 0 0 6px 6px; }
+.ts-v { font-size: 11px; font-weight: 700; min-height: 15px; } .ts-col.up .ts-v { color: #15803d; } .ts-col.down .ts-v { color: #b45309; }
+.ts-col small { font-size: 11px; color: var(--muted, #64748b); } .ts-col.now small { color: #1d4ed8; font-weight: 700; }
+.ts-col.none { opacity: .45; }

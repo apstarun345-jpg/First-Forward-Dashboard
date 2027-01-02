@@ -3914,16 +3914,41 @@ FF.pages = FF.pages || {};
       ${issYearHtml(rows, last12, ym, mName)}`;
     void m;
   }
-  /** 🗄️ v3.125.1114 — the person's last 12 months in one row of bars (tap a month to open it above), with the same month a year ago
-   *  when the archive has it. Shown once at least 2 months have issuance. */
+  /** 🗄️ v3.125.1114/1115 — the person's last 12 months: bars split by class (VC4 · VC20 · VC5+), tap a month to open it above.
+   *  Under it: replacement rate, commercial share then → now, first tag, best month and the longest gap without a sale. */
   function issYearHtml(rows, last12, on, mName) {
-    const tot = {}; for (const r of rows) tot[r.ym] = (tot[r.ym] || 0) + (Number(r.n) || 0);
-    const have = last12.filter((k) => tot[k] > 0); if (have.length < 2) return '';
-    const max = Math.max(...last12.map((k) => tot[k] || 0)), avg = have.reduce((a, k) => a + tot[k], 0) / have.length;
-    const cur = last12[last12.length - 1], { y, m } = U.ymParts(cur), lyKey = `${y - 1}-${String(m).padStart(2, '0')}`, ly = tot[lyKey] || 0;
+    const M = {}; for (const k of last12) M[k] = { t: 0, vc4: 0, vc20: 0, vc5: 0, rep: 0 };
+    const all = { t: 0, rep: 0 }, days = new Set(); let first = '', bestK = '';
+    for (const r of rows) {
+      const q = Number(r.n) || 0; if (!q) continue;
+      if (!first || r.key < first) first = r.key;
+      const o = M[r.ym]; if (!o) continue;
+      o.t += q; if (r.group === 'VC4') o.vc4 += q; else if (r.group === 'VC20') o.vc20 += q; else o.vc5 += q;
+      const rep = String(r.type || '').toUpperCase() === 'REPLACEMENT'; if (rep) o.rep += q;
+      all.t += q; if (rep) all.rep += q; days.add(r.key);
+    }
+    const have = last12.filter((k) => M[k].t > 0); if (have.length < 2) return '';
+    for (const k of have) if (!bestK || M[k].t > M[bestK].t) bestK = k;
+    const max = Math.max(...last12.map((k) => M[k].t)), avg = all.t / have.length;
+    const cur = last12[last12.length - 1], { y, m } = U.ymParts(cur), lyKey = `${y - 1}-${String(m).padStart(2, '0')}`;
+    let ly = 0; for (const r of rows) if (r.ym === lyKey) ly += Number(r.n) || 0;
     const full = (k) => { const p = U.ymParts(k); return `${mName(k)} ${p.y}`; };
-    return `<div class="msp-year"><div class="msp-year-h"><b>Last 12 months</b><span class="dim small">${U.fmt(have.reduce((a, k) => a + tot[k], 0))} tags · average ${U.fmt(Math.round(avg))} a month${ly ? ` · ${esc(full(lyKey))}: ${U.fmt(ly)}` : ''}</span></div>
-      <div class="msp-year-bars" role="list">${last12.map((k) => { const v = tot[k] || 0, pct = max ? Math.max(v ? 4 : 0, Math.round((v / max) * 100)) : 0; return `<button type="button" role="listitem" class="msp-year-col${k === on ? ' on' : ''}${v < avg * 0.7 ? ' low' : ''}" data-iss-ym="${k}" title="${esc(full(k))}: ${U.fmt(v)} tags"><span class="msp-year-v">${v ? U.fmt(v) : ''}</span><i style="height:${pct}%"></i><small>${esc(mName(k))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</small></button>`; }).join('')}</div></div>`;
+    const sorted = [...days].sort(); let gap = 0, gapFrom = '';
+    for (let i = 1; i < sorted.length; i++) { const d = Math.round((new Date(sorted[i]) - new Date(sorted[i - 1])) / 864e5) - 1; if (d > gap) { gap = d; gapFrom = sorted[i - 1]; } }
+    const repPct = all.t ? (all.rep / all.t) * 100 : 0;
+    const comm = (k) => (M[k].t ? Math.round(((M[k].vc5) / M[k].t) * 100) : null), c0 = comm(have[0]), c1 = comm(have[have.length - 1]);
+    const seg = (v, t, cls) => (v ? `<i class="${cls}" style="height:${((v / t) * 100).toFixed(1)}%"></i>` : '');
+    const niceDay = (k) => new Date(k).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const facts = [
+      [`Replacement ${repPct.toFixed(1)}%`, `${U.fmt(all.rep)} of ${U.fmt(all.t)} tags in these months were replacements`, repPct >= 10 ? 'bad' : repPct >= 5 ? 'warn' : ''],
+      c0 != null && c1 != null ? [`VC5+ share ${c0}% → ${c1}%`, `Commercial (VC5+) share of the month, ${full(have[0])} to ${full(have[have.length - 1])}`, c1 > c0 ? 'good' : c1 < c0 ? 'warn' : ''] : null,
+      first ? [`First tag ${niceDay(first)}`, 'The first tag in the data the site has (the sheet plus the archive on the Mac)', ''] : null,
+      [`Best month ${full(bestK)} · ${U.fmt(M[bestK].t)}`, 'The month with the most tags', ''],
+      gap >= 3 ? [`Longest gap ${gap} days`, `No tag for ${gap} days after ${niceDay(gapFrom)}`, gap >= 14 ? 'warn' : ''] : null
+    ].filter(Boolean);
+    return `<div class="msp-year"><div class="msp-year-h"><b>Last 12 months</b><span class="dim small">${U.fmt(all.t)} tags · average ${U.fmt(Math.round(avg))} a month${ly ? ` · ${esc(full(lyKey))}: ${U.fmt(ly)}` : ''}</span><span class="msp-year-key"><i class="vc4"></i>VC4<i class="vc20"></i>VC20<i class="vc5"></i>VC5+</span></div>
+      <div class="msp-year-bars" role="list">${last12.map((k) => { const o = M[k], h = max ? Math.max(o.t ? 4 : 0, Math.round((o.t / max) * 100)) : 0; return `<button type="button" role="listitem" class="msp-year-col${k === on ? ' on' : ''}" data-iss-ym="${k}" title="${esc(full(k))}: ${U.fmt(o.t)} tags · VC4 ${U.fmt(o.vc4)} · VC20 ${U.fmt(o.vc20)} · VC5+ ${U.fmt(o.vc5)}${o.rep ? ` · replacement ${U.fmt(o.rep)}` : ''}"><span class="msp-year-v">${o.t ? U.fmt(o.t) : ''}</span><span class="msp-year-stack" style="height:${h}%">${seg(o.vc5, o.t, 'vc5')}${seg(o.vc20, o.t, 'vc20')}${seg(o.vc4, o.t, 'vc4')}</span><small>${esc(mName(k))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</small></button>`; }).join('')}</div>
+      <div class="msp-year-facts">${facts.map(([t, tip, tone]) => `<span class="msp-fact ${tone}" title="${esc(tip)}">${esc(t)}</span>`).join('')}</div></div>`;
   }
   function fillIssBoxes(host) {
     const boxes = host ? host.querySelectorAll('[data-msp-iss-box]') : [];

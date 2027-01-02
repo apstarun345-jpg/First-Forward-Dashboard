@@ -13756,6 +13756,23 @@ async function handleApi(req, res, url) {
     if (!data) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 4000, progress: mcState.progress || '' });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...data }), { 'Cache-Control': 'no-store' });
   }
+  // 👤 v3.125.1115 — Customer history: every tag of a customer ID (or mobile) in the sheet's ~95 days plus the Mac's 12-month archive
+  if (p === '/api/customer-history' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'No access to Multiple Customer ID.');
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 40); if (keyNorm(q).length < 5) throw new HttpError(400, 'Type a customer ID or mobile (5 characters or more).');
+    const out = [], seen = new Set();
+    let live = []; try { live = await Promise.race([multiCustomerTags([q]), new Promise((ok) => setTimeout(() => ok([]), 20000))]); } catch { live = []; }
+    for (const t of live || []) { const k = keyNorm(t.tagId) || `${t.date}|${t.vrn}`; if (seen.has(k)) continue; seen.add(k); out.push({ from: 'sheet', src: /gv/i.test(t.channel || '') ? 'gv' : 'ff', customerId: t.customerId || q, customer: t.customer || '', tagId: t.tagId || '', vrn: t.vrn || '', cls: t.cls || '', date: t.date || '', type: t.type || '', status: t.status || '', agentName: t.agentName || '', tlName: t.tlName || '', channel: t.channel || '' }); }
+    let hits = []; if (SITE_COPY) { try { hits = await rawArchFind([q], 300); } catch { hits = []; } }
+    for (const h of hits) {
+      const g = (re) => { const i = h.cols.findIndex((c) => re.test(c)); return i >= 0 ? h.row[i] : ''; };
+      const tagId = g(/^TAG_?ID$|tag.?id/i), k = keyNorm(tagId) || `${h.ym}|${g(/vrn|vehicle/i)}`; if (seen.has(k)) continue; seen.add(k);
+      out.push({ from: 'archive', src: h.src, customerId: g(/CUSTOMER_ID|cust.*id|^customer$/i) || q, customer: [g(/FIRST_NAME/i), g(/LAST_NAME/i)].filter(Boolean).join(' ') || g(/customer.?name|corp/i), tagId, vrn: g(/^VRN$|vrn|vehicle/i), cls: g(/TAG_CLASS|class|cch/i), date: g(/ISSUE_DATE|^date$|issu.*date/i), type: g(/TAG_TYPE|type/i), status: g(/^STATUS$/i), agentName: g(/AGENT_NAME|agent.*name/i), tlName: g(/TL.*NAME|team/i), channel: h.src === 'gv' ? 'GV Partner' : 'First Forward' });
+    }
+    out.sort((a, b) => (String(b.date) > String(a.date) ? 1 : -1));
+    return sendJson(res, 200, { ok: true, q, mac: SITE_COPY, rows: out.slice(0, 500) }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/multi-customer/tags' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
     if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'No access to Multiple Customer ID.');
@@ -24295,19 +24312,23 @@ function rawArchDecode(d) {
   for (let r = 0; r < d.n; r++) { const row = new Array(width).fill(''); for (const col of d.cols) row[col.c] = col.d ? col.d[col.i[r]] : col.v[r]; rows.push(row); }
   return { cols: names, rows };
 }
+/** The search list of a month: tag ID · VRN · serial, and (v3.125.1115) customer ID and mobile, one line per row. */
+function rawArchKeyText(S, names, rows) {
+  const ki = [...new Set([...S.keys.map(colIdxOf), ...names.map((h, i) => (/CUSTOMER_ID|CUST.*ID|MOBILE|PHONE|CONTACT/i.test(h) ? i : -1))].filter((i) => i >= 0))];
+  return rows.map((r) => ki.map((i) => keyNorm(r[i])).filter((k) => k.length >= 5).join('|')).join('\n');
+}
 async function rawArchSave(S, ym, table, n) {
   const L = (i) => { let k = i + 1, t = ''; while (k > 0) { const m = (k - 1) % 26; t = String.fromCharCode(65 + m) + t; k = Math.floor((k - 1) / 26); } return t; };
   const names = (table.cols || []).map((c, i) => String(c.label || '').trim() || String(c.id || L(i)));
   const rows = (table.rows || []).map((r) => (r.c || []).map(rawCell));
-  const ki = S.keys.map(colIdxOf).filter((i) => i >= 0);
-  const keys = rows.map((r) => ki.map((i) => keyNorm(r[i])).filter((k) => k.length >= 5).join('|')).join('\n');
+  const keys = rawArchKeyText(S, names, rows);
   await fs.mkdir(RAW_ARCH_DIR, { recursive: true });
   const base = path.join(RAW_ARCH_DIR, `${S.src}-${ym}`), at = Date.now();
   const gz = zlib.gzipSync(JSON.stringify({ v: 2, src: S.src, ym, at, n: rows.length, names, cols: rawArchEncode(names, rows) }), { level: 9 });
   await fs.writeFile(`${base}.json.gz.tmp`, gz); await fs.rename(`${base}.json.gz.tmp`, `${base}.json.gz`);
   const kz = zlib.gzipSync(keys, { level: 9 }); await fs.writeFile(`${base}.keys.gz`, kz);
   try { await fs.unlink(`${base}.keys.txt`); } catch { /* the older plain key list */ }
-  const meta = { src: S.src, label: S.label, ym, n: rows.length, at, cols: names.length, bytes: gz.length + kz.length };
+  const meta = { src: S.src, label: S.label, ym, n: rows.length, at, cols: names.length, bytes: gz.length + kz.length, kv: 2 };
   await fs.writeFile(`${base}.meta.json`, JSON.stringify(meta));
   const idx = await rawArchIndex(); idx[`${S.src}-${ym}`] = meta; rawArch.keys = null;
   console.log(`🗄️ tag archive: ${S.label} ${ym} saved (${rows.length} rows, ${Math.round(meta.bytes / 1024)} KB${n && n !== rows.length ? `, sheet said ${n}` : ''})`);
@@ -24326,6 +24347,12 @@ async function rawArchRun() {
   rawArch.running = true; rawArch.lastRun = Date.now();
   try {
     const curYm = new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 7), idx = await rawArchIndex();
+    for (const [k, m] of Object.entries(idx)) {   // v3.125.1115 — older search lists get the customer ID and mobile too
+      if (m.kv === 2) continue; const S = rawArchSources().find((x) => x.src === m.src); const d = S && await rawArchLoad(k); if (!d) continue;
+      const kz = zlib.gzipSync(rawArchKeyText(S, d.cols, d.rows), { level: 9 }); await fs.writeFile(path.join(RAW_ARCH_DIR, `${k}.keys.gz`), kz);
+      try { await fs.unlink(path.join(RAW_ARCH_DIR, `${k}.keys.txt`)); } catch { /* none */ }
+      m.kv = 2; await fs.writeFile(path.join(RAW_ARCH_DIR, `${k}.meta.json`), JSON.stringify(m)); rawArch.keys = null;
+    }
     for (const S of rawArchSources()) {
       try {
         const D = S.date, mm = await rawArchQuery(S, `select min(${D}), max(${D}) where ${D} is not null`);
@@ -24353,16 +24380,17 @@ async function rawArchKeys() {
   rawArch.keys = out; rawArch.keysAt = Date.now(); return out;
 }
 /** Rows of the year's archive whose tag ID / VRN / serial is one of the given values (at most 12 rows). */
-async function rawArchFind(values) {
+async function rawArchFind(values, max) {
+  const MAX = Math.max(1, Math.min(500, Number(max) || 12));
   const vals = [...(values || [])];
   for (const x of values || []) { const bc = String(x || '').replace(/\D/g, ''); if (bc.length >= 8) { try { const rg = issuedStore.get(bc); if (rg && rg.t) vals.push(rg.t); } catch { /* no register yet */ } } }   // a barcode: its tag ID from the issued register
   const want = [...new Set(vals.map(keyNorm).filter((v) => v.length >= 5))]; if (!want.length) return [];
   const K = await rawArchKeys(), hits = [];
   for (const f of K) {
-    const lines = []; for (const w of want) { let at = f.text.indexOf(w); while (at >= 0 && lines.length < 12) { const pre = f.text[at - 1], post = f.text[at + w.length]; if ((pre === '\n' || pre === '|') && (post === '\n' || post === '|')) { const line = f.text.slice(0, at).split('\n').length - 2; if (!lines.includes(line)) lines.push(line); } at = f.text.indexOf(w, at + w.length); } }
+    const lines = []; for (const w of want) { let at = f.text.indexOf(w); while (at >= 0 && lines.length < MAX) { const pre = f.text[at - 1], post = f.text[at + w.length]; if ((pre === '\n' || pre === '|') && (post === '\n' || post === '|')) { const line = f.text.slice(0, at).split('\n').length - 2; if (!lines.includes(line)) lines.push(line); } at = f.text.indexOf(w, at + w.length); } }
     if (!lines.length) continue;
     const d = await rawArchLoad(f.k); if (!d) continue;
-    for (const li of lines) { const r = d.rows[li]; if (r) hits.push({ src: f.m.src, ym: f.m.ym, cols: d.cols, row: r }); if (hits.length >= 12) return hits; }
+    for (const li of lines) { const r = d.rows[li]; if (r) hits.push({ src: f.m.src, ym: f.m.ym, cols: d.cols, row: r }); if (hits.length >= MAX) return hits; }
   }
   return hits;
 }
