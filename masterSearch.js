@@ -4140,7 +4140,7 @@ FF.pages = FF.pages || {};
   function kycBoxHtml(pr, isTl, ch) {
     // GV: EIR me GV agent ka naam nahi hota → GV Master ke tag IDs se EIR KYC (model.loadGvKycMonthly).
     const f = ch === 'gv' ? { gv: 1, id: pr.id || pr.sub || '', tl: isTl ? 1 : 0 } : (isTl ? { tl: pr.name } : { agent: pr.name });
-    return `<div class="mp-kpi msp-kpi k12 msp-disp-box msp-kyc-box kpi-clickable" data-msp-kyc-box="${esc(JSON.stringify({ f, t: pr.name }))}" role="button" tabindex="0" title="Click for detailed KYC dashboard"><small>🪪 FASTag KYC ratio · last vs current month</small><b class="msp-kyc-main">…</b><em class="msp-disp-sub"><span class="dim small">Loading…</span></em></div>`;
+    return `<div class="mp-kpi msp-kpi k12 msp-disp-box msp-kyc-box kpi-clickable" data-msp-kyc-box="${esc(JSON.stringify({ f, t: pr.name }))}" role="button" tabindex="0" title="Click for detailed KYC dashboard"><small>🪪 FASTag KYC ratio</small><b class="msp-kyc-main">…</b><em class="msp-disp-sub"><span class="dim small">Loading…</span></em></div>`;
   }
   function kycFetch(f) {
     const key = JSON.stringify(f);

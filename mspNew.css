@@ -328,6 +328,10 @@ html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > small:first
 /* Last dispatch — horizontal cards, full width */
 html body .mp-kpis.msp-kpis.msp-uni > .msp-disp-box:not(.msp-kyc-box) { grid-column: 1 / -1 !important; }
 html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: span 1 !important; }
+/* v3.125.1125 — KYC takes the full row in a small window; a percentage never breaks over lines, its count goes below when there is no room */
+@media (max-width: 1100px) { html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: 1 / -1 !important; } }
+.msp-kyc-box .kyc-tc { flex-wrap: wrap; column-gap: 6px; row-gap: 0; min-width: 0; } .msp-kyc-box .kyc-tc .kyc-pct, .msp-kyc-box .kyc-tc .kyc-cnt { white-space: nowrap; }
+.msp-kyc-box .kyc-trow { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) !important; } .msp-kyc-box .kyc-trow > :first-child { min-width: 52px; }
 .msp-disp-sub:has(.dh-strip) > .dtb-wrap { display: none !important; }
 /* v3.125.1036 — each dispatch is a small ruled table: date in bold on a tinted head, light lines between rows and columns, total at the foot */
 .dh-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(262px, 1fr); gap: 12px; overflow-x: auto; padding: 6px 2px 8px; scroll-snap-type: x proximity; }

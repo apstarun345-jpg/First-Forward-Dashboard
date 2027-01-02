@@ -259,7 +259,7 @@ html[data-theme="dark"] .iss-h svg { color: #93c5fd; }
 .iss-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted, #475569); }
 .iss-key span { display: inline-flex; align-items: center; gap: 6px; } .iss-key i { width: 11px; height: 11px; border-radius: 3px; }
 .iss-key .c4, .iss-st .c4 { background: var(--c4); } .iss-key .c20, .iss-st .c20 { background: var(--c20); } .iss-key .c5, .iss-st .c5 { background: var(--c5); } .iss-key .c42 { background: var(--c42); }
-.iss-plot { overflow-x: auto; padding: 8px 0 2px; }
+.iss-plot { overflow-x: auto; overflow-y: hidden; padding: 8px 0 2px; }
 .iss-in { position: relative; height: 180px; min-width: 590px; }
 .iss-grid { position: absolute; left: 0; right: 0; top: 0; bottom: 24px; }
 .iss-grid span { position: absolute; left: 38px; right: 0; border-top: 1px solid var(--border, #e8eef7); } .iss-grid em { white-space: nowrap; position: absolute; right: 100%; margin-right: 8px; top: -8px; font-style: normal; font-size: 11px; color: var(--muted, #64748b); }
@@ -267,7 +267,7 @@ html[data-theme="dark"] .iss-h svg { color: #93c5fd; }
 .iss-d { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border-radius: 6px; cursor: default; }
 .iss-d:hover .iss-st { background: color-mix(in srgb, var(--c4) 7%, transparent); }
 .iss-st { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px 4px 0 0; } .iss-st i { display: block; flex: none; } .iss-st i:first-child { border-radius: 4px 4px 0 0; }
-.iss-d small { height: 24px; line-height: 26px; text-align: center; font-size: 12px !important; color: var(--muted, #475569); text-transform: none; letter-spacing: 0; }
+.iss-d small { display: flex; justify-content: center; white-space: nowrap; height: 24px; line-height: 26px; text-align: center; font-size: 12px !important; color: var(--muted, #475569); text-transform: none; letter-spacing: 0; }
 .iss-none { padding: 18px 4px; }
 .iss-sum { margin: 4px 0 10px; }
 .iss-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; }
