@@ -2398,7 +2398,7 @@ FF.pages = FF.pages || {};
     }
     // 📊 v3.125.958 — GV today hour-wise graph: bars stacked by class (VC4 / VC20 / VC5+), count on top, yesterday line,
     //    expected rest-of-day (dashed) + Today expected total, range and class split from the last 7 days' hourly pattern.
-    const HG_C = { vc4: '#2563eb', vc20: '#fdba74', vc5: '#c2410c' };
+    const HG_C = { vc4: '#3c37a6', vc20: '#fdba74', vc5: '#ea580c' };
     const hgH12 = (h) => (h % 12 === 0 ? 12 : h % 12);
     const hgLab = (h) => `${hgH12(h)}-${hgH12(h + 1)}${(h + 1) % 24 < 12 ? 'am' : 'pm'}`;
     function hgData(t, grp, tk, yk) {

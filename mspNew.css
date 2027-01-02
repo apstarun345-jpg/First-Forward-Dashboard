@@ -74,13 +74,6 @@ html:not([data-theme="dark"]) .msp-in .msp-disp-box table thead th { background:
 html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !important; }
 
 /* ── 📊 Daily issuance: every date under its bar (vertical), class colours from the series ── */
-.msp-iss-box .vbars { padding-bottom: 6px !important; }
-.msp-iss-box .vbars > .legend { margin-top: 50px !important; }   /* v3.125.1102 — the legend sat on top of the date labels */
-.msp-iss-box .vcol-label { writing-mode: vertical-rl; transform: rotate(180deg); height: 42px !important; bottom: -46px !important; overflow: visible !important; visibility: visible !important; white-space: nowrap !important; font-size: 10px !important; line-height: 1 !important; }
-.msp-iss-box .vcol-label.lbl-hide { visibility: visible !important; }
-.msp-iss-chip.vc4 { background: #dbeafe !important; color: #1e40af !important; }
-.msp-iss-chip.vc20 { background: #ffedd5 !important; color: #c2410c !important; }
-.msp-iss-chip.vc5p { background: #fed7aa !important; color: #7c2d12 !important; }
 /* sticky header needs a non-scrolling #main on this page (overflow-x hidden made #main its own scroll box) */
 #main:has(> .page-masterSearch) { overflow-x: clip !important; overflow-y: visible !important; }
 
@@ -462,20 +455,6 @@ html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.no { background: #3b
 .tlx-n { display: block; font-size: 26px; line-height: 1.1; font-weight: 800; color: var(--ink, inherit); font-variant-numeric: tabular-nums; }
 .tlx .cg { margin-top: 4px; } .tlx .msp-mini-tail { margin-top: 4px !important; }
 /* 🗄️ v3.125.1114/1115 — last 12 months strip in Daily issuance */
-.msp-year { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border, #e2e8f0); display: grid; gap: 8px; }
-.msp-year-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.msp-year-h b { font-size: 13px; text-transform: none; letter-spacing: 0; }
-.msp-year-key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted, #64748b); }
-.msp-year-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-left: 6px; }
-.msp-year-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 130px; align-items: end; }
-.msp-year-col { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
-.msp-year-stack { width: 100%; max-width: 44px; display: flex; flex-direction: column; border-radius: 6px 6px 2px 2px; overflow: hidden; outline: 2px solid transparent; outline-offset: 1px; transition: outline-color .15s ease; }
-.msp-year-stack i { display: block; width: 100%; }
-.msp-year .vc4 { background: #3b82f6; } .msp-year .vc20 { background: #14b8a6; } .msp-year .vc5 { background: #f97316; }
-.msp-year-col.on .msp-year-stack, .msp-year-col:hover .msp-year-stack { outline-color: #1e3a8a; }
-.msp-year-v { font-size: 11px; font-weight: 700; color: var(--text, #0f172a); }
-.msp-year-col small { font-size: 11px; color: var(--muted, #64748b); white-space: nowrap; text-transform: none; letter-spacing: 0; }
-.msp-year-col.on small { color: #1d4ed8; font-weight: 700; }
 .msp-year-facts { display: flex; flex-wrap: wrap; gap: 6px; }
 .msp-fact { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; text-transform: none; letter-spacing: 0; }
 .msp-fact.good { background: #dcfce7; color: #166534; } .msp-fact.warn { background: #fef3c7; color: #92400e; } .msp-fact.bad { background: #fee2e2; color: #991b1b; }

@@ -14,7 +14,7 @@ window.FF = window.FF || {};
   const esc = U.esc;
   const fmt = (n, d) => U.fmt(n, d);
   const GROUPS = ['VC4', 'VC20', 'VC5+'];
-  const COLORS = { VC4: '#2563eb', VC20: '#fb923c', 'VC5+': '#c2410c' };   // v226 — site-wide class colours
+  const COLORS = { VC4: '#3c37a6', VC20: '#fdba74', 'VC5+': '#ea580c' };   // v3.125.1123 — site-wide chart colours
   const HIGH_GROWTH = 20;            // % — run-rate growth vs last month
   const norm = (s) => String(s === null || s === undefined ? '' : s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   const normId = (v) => String(v === null || v === undefined ? '' : v).trim().replace(/\.0+$/, '').toUpperCase();
