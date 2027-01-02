@@ -90,10 +90,10 @@ window.FF = window.FF || {};
     directAgents: ['kpiDetail', 'directAgents'],
     tollDebit: ['tollDebit'],
     timeMachine: ['timeMachine'],
-    monthVideo: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiNewAgents', 'aiAnalyst', 'monthVideoFilm', 'monthVideo'],
+    monthVideo: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiNewAgents', 'aiAlerts', 'aiAnalyst', 'monthVideoFilm', 'monthVideo'],
     chassisClosure: ['chassisClosure'],
     agentsOverview: ['kpiDetail', 'performance', 'agentsOverview'],   // KPI drill lists kpiDetail me register hoti hain
-    aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiNewAgents', 'aiAnalyst'],
+    aiAnalyst: [...INSIGHT_DEPS, 'aiStockIssuance', 'aiNewAgents', 'aiAlerts', 'aiAnalyst'],
     invRecon: ['stockAge', 'invRecon'],
     npciStatus: ['npci-banks', 'npciStatus'],
     addressBook: ['addressBook'],
