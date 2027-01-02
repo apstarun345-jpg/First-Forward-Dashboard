@@ -17,6 +17,7 @@ import { robotAsk, ASK_PATH } from './robot-ask.js';
 import './robotSay.js';
 import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
+import { createDriveBackup } from './drive-backup.js';
 import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
@@ -13243,7 +13244,13 @@ async function handleApi(req, res, url) {
   if (p === '/api/raw-archive') {
     if (!user) throw new HttpError(401, 'Sign in first.');
     if (!SITE_COPY) return sendJson(res, 200, { ok: true, on: false, months: {} });
-    if (method === 'POST') { requireAdmin(user); if (!rawArch.running) rawArchRun().catch(() => {}); return sendJson(res, 200, { ok: true, running: true }); }
+    if (method === 'POST') {
+      requireAdmin(user);
+      const b = await readBody(req, 4096).catch(() => ({}));
+      if (b && b.drive === 'run') { driveBackup.run(); return sendJson(res, 200, { ok: true, running: true }); }
+      if (b && b.drive === 'restore') return sendJson(res, 200, { ok: true, ...(await driveBackup.restore({ all: false })) });
+      if (!rawArch.running) rawArchRun().catch(() => {}); return sendJson(res, 200, { ok: true, running: true });
+    }
     const dl = /^(ff|gv)-(\d{4}-\d{2})$/.exec(String(url.searchParams.get('download') || ''));
     if (dl) {   // 🗄️ v3.125.1114 — one saved month as an Excel file
       requireAdmin(user);
@@ -13255,7 +13262,8 @@ async function handleApi(req, res, url) {
     }
     let side = { chassis: [], tollRows: 0 };
     try { const files = await fs.readdir(SIDE_ARCH_DIR); side.chassis = files.map((f) => (/^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(f) || [])[1]).filter(Boolean).sort(); const t = await gzJsonRead(path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz')); side.tollRows = t && t.rows ? t.rows.length : 0; } catch { /* nothing saved yet */ }
-    return sendJson(res, 200, { ok: true, on: true, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex(), side, counts: await monthBookStatus() }, { 'Cache-Control': 'private, no-store' });
+    let drive = null; if (user.role === 'admin') { try { drive = await driveBackup.status(); } catch { drive = null; } }
+    return sendJson(res, 200, { ok: true, on: true, drive, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex(), side, counts: await monthBookStatus() }, { 'Cache-Control': 'private, no-store' });
   }
   // 🏷️ v3.125.1122 — every tag of one person in a saved month, from the Mac's tag-level archive (list, or ?excel=1)
   if (p === '/api/month-tags' && method === 'GET') {
@@ -24358,6 +24366,15 @@ async function sideArchRun() {
   if (out.length) console.warn('🗄️ side archive:', out.join(' · '));
 }
 if (SITE_COPY) { setTimeout(() => { sideArchRun(); setInterval(sideArchRun, 2 * 3600e3).unref?.(); }, Number(process.env.SIDE_FIRST_MS) || 6 * 60e3).unref?.(); }
+// 🛟 v3.125.1137 — a copy of what only this Mac has, in a Google Sheet in Drive (see drive-backup.js); every 6 hours, changed files only
+const driveBackup = createDriveBackup({
+  dataDir: DATA_DIR, envId: process.env.DRIVE_BACKUP_SHEET || '', log: (m) => console.log(`🛟 ${m}`),
+  call: (a, x, o) => { if (!sheetsStore || typeof sheetsStore.call !== 'function') throw new Error('Google Sheet storage is not connected.'); return sheetsStore.call(a, x, o); },
+  queue: (fn) => { const r = durChain.then(fn); durChain = r.catch(() => false); return r; },   // one Apps Script save at a time, with the others
+  dirs: ['raw-archive', 'side-archive', 'eir-archive', 'saved-reports'],
+  files: ['month-counts.json.gz', 'agent-days.json.gz', 'payout-snapshot.json.gz']
+});
+if (SITE_COPY) { setTimeout(() => { driveBackup.run(); setInterval(() => driveBackup.run(), 6 * 3600e3).unref?.(); }, Number(process.env.DRIVE_FIRST_MS) || 9 * 60e3).unref?.(); }
 async function tollWithArchive(data) {
   if (!data || !Array.isArray(data.header) || !Array.isArray(data.rows)) return data;
   const h = data.header, di = h.findIndex((x) => /date/i.test(x)); if (di < 0) return data;
