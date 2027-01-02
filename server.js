@@ -24304,15 +24304,47 @@ async function chassisWithArchive() {
   const t = chassisFlat({ header, days });
   return { header: t.header, rows: t.rows, days: Object.keys(days).sort() };
 }
+/** "01-Dec-2026" or "2026-12-01…" → "2026-12-01" (the first ten letters alone made one key of the same day in two years); other text as it is. */
+function tollDay(v) {
+  const t = String(v == null ? '' : v).trim(), m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(t), i = m ? 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) : -1;
+  return m && i >= 0 && i % 3 === 0 ? `${m[3]}-${String(i / 3 + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : t;
+}
+/** 2 Jan — the toll script sends its day table only to the live site, so the Mac stood still at the day it was set up. It reads the tab itself. */
+async function tollDailyPull() {
+  const id = tollTagsSheetId(); if (!id) return null;
+  const r = await guardStore().call('readtab', { spreadsheetId: id, tab: 'Toll Debit Daily', maxRows: 900, maxCols: 80 }, { timeoutMs: 120e3, attempts: 2 });
+  if (!r || r.ok === false) throw new Error((r && r.error) || 'Toll Debit Daily could not be read');
+  const t = tollDailyRows(r.values || r.rows || []); if (!t) return null;
+  const old = db.settings.tollDaily, last = (x) => ((x && x.rows) || []).map((q) => tollDay(q[0])).filter((d) => /^\d{4}-/.test(d)).sort().pop() || '';
+  if (old && last(old) > last(t)) return old;
+  if (!old || JSON.stringify([old.header, old.rows]) !== JSON.stringify([t.header, t.rows])) { db.settings.tollDaily = { ...t, at: Date.now() }; persist('settings').catch(() => {}); console.log(`🛣️ toll days read from the sheet: ${t.rows.length} rows, last ${last(t)}`); }
+  return db.settings.tollDaily;
+}
+/** The tab as the script sends it: dates as "01-Dec-2026", numbers as numbers. */
+function tollDailyRows(V) {
+  const header = ((V && V[0]) || []).map((x) => String(x == null ? '' : x).trim()); while (header.length && !header[header.length - 1]) header.pop();
+  if (header.length < 5 || !/date/i.test(header[0])) return null; const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const rows = V.slice(1).map((r) => header.map((_, i) => { const v = r && r[i] != null ? r[i] : ''; if (i === 0) { const d = tollDay(v); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8)}-${MON[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}` : String(v).trim(); } return i >= 2 && i <= header.length - 3 ? Number(String(v).replace(/[^\d.-]/g, '')) || 0 : String(v).slice(0, 40); })).filter((r) => r[0]);
+  return rows.length ? { header, rows: rows.slice(-800) } : null;
+}
+/** Toll days and chassis closures are saved by themselves, not only when somebody opens the page. */
+async function sideArchRun() {
+  const out = [];
+  try { await tollDailyPull(); } catch (e) { out.push(`toll read: ${String((e && e.message) || e).slice(0, 100)}`); }
+  try { if (db.settings.tollDaily) await tollWithArchive(db.settings.tollDaily); } catch (e) { out.push(`toll: ${String((e && e.message) || e).slice(0, 100)}`); }
+  try { const c = await chassisWithArchive(); if (c && c.days.length !== sideArch.said) { sideArch.said = c.days.length; console.log(`🗄️ side archive: chassis ${c.days.length} days, ${c.rows.length} rows`); } } catch (e) { out.push(`chassis: ${String((e && e.message) || e).slice(0, 100)}`); }
+  if (out.length) console.warn('🗄️ side archive:', out.join(' · '));
+}
+if (SITE_COPY) { setTimeout(() => { sideArchRun(); setInterval(sideArchRun, 2 * 3600e3).unref?.(); }, Number(process.env.SIDE_FIRST_MS) || 6 * 60e3).unref?.(); }
 async function tollWithArchive(data) {
   if (!data || !Array.isArray(data.header) || !Array.isArray(data.rows)) return data;
   const h = data.header, di = h.findIndex((x) => /date/i.test(x)); if (di < 0) return data;
-  const ci = h.findIndex((x, i) => i !== di && /class|tvc|cch/i.test(x)), keyOf = (r) => `${String(r[di]).slice(0, 10)}|${ci >= 0 ? r[ci] : ''}`;
+  const ci = h.findIndex((x, i) => i !== di && /class|tvc|cch/i.test(x)), keyOf = (r) => `${tollDay(r[di])}|${ci >= 0 ? r[ci] : ''}`;
   const f = path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz'), old = (await gzJsonRead(f)) || { header: h, rows: [] };
   const map = new Map(); const oi = (old.header || h).map((x) => h.indexOf(x));
   for (const r of old.rows || []) { const row = h.map((_, j) => { const k = oi.indexOf(j); return k >= 0 ? r[k] : ''; }); map.set(keyOf(row), row); }
   let changed = false; for (const r of data.rows) { const k = keyOf(r), o = map.get(k); if (!o || JSON.stringify(o) !== JSON.stringify(r)) { map.set(k, r); changed = true; } }
-  const cut = `${keepFromYm()}-01`, rows = [...map.values()].filter((r) => { const d = String(r[di]).slice(0, 10); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= cut; }).sort((a, b) => (String(a[di]) < String(b[di]) ? -1 : 1));
+  const cut = `${keepFromYm()}-01`, rows = [...map.values()].filter((r) => { const d = tollDay(r[di]); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= cut; }).sort((a, b) => (tollDay(a[di]) < tollDay(b[di]) ? -1 : 1));   // digits before letters: the TOTAL line stays last
   if (changed || rows.length !== (old.rows || []).length) { try { await gzJsonWrite(f, { v: 1, header: h, rows }); } catch { /* next time */ } }
   return { ...data, rows, archived: true };
 }
