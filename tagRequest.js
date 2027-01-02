@@ -4641,7 +4641,7 @@ body.colorful .tot b { color: var(--tone); }
   const growthTone = (g) => (g === null ? 'up' : g > 0.05 ? 'up' : g < -0.05 ? 'down' : 'flat');
   const growthVal = (g) => `<b class="tr-gv ${growthTone(g)}">${growthSmall(g)}</b>`;
   const growthHtml = (g) => (g === null ? '<span class="delta up">🆕 new</span>' : `<span class="delta ${g > 0.05 ? 'up' : g < -0.05 ? 'down' : 'flat'}">${g > 0.05 ? '▲ +' : g < -0.05 ? '▼ ' : ''}${fmt(g, 1)}%</span>`);
-  const growthSmall = (g) => (g === null ? 'new' : `${g > 0 ? '+' : ''}${fmt(g, 0)}%`);
+  const growthSmall = (g) => (g === null ? 'none last month' : `${g > 0 ? '+' : ''}${fmt(g, 0)}%`);
   /** Metric cells — admin rows also show both stock-adjusted and no-stock-deduction suggestions. */
   const CLASS_DETAIL_LIST = ['VC5', 'VC6', 'VC7', 'VC12', 'VC16'];   // v233 — VC6 chhoot raha tha · v3.86 — VC4 + VC20 ab ek hi chip (VC4/VC20)
   const CLASS_SHOWN = new Set(['VC4', 'VC20', ...CLASS_DETAIL_LIST]);
@@ -5614,7 +5614,7 @@ body.colorful .tot b { color: var(--tone); }
       return [
         new Date(r.at).toLocaleString('en-IN'), r.id, r.status || 'pending', ...(isAdmin() ? (() => { const nv = needOf(dr); return [NEED[nv.key].label.replace(/^\S+\s/, ''), nv.cover === null ? '' : round1(nv.cover)]; })() : []), e.name || r.byName || '', e.office || '', dr.agent.name, dr.agent.agentId, dr.agent.tl,
         dr.agent.channel === 'gv' ? 'GV Partner' : 'First Forward', dr.contact.mobile, dr.contact.address, dr.contact.pincode,
-        n.total.stock, n.core.stock, n.comm.stock, n.total.last, n.total.cur, round1(n.total.rate), n.total.exp, n.total.growth === null ? 'new' : round1(n.total.growth),
+        n.total.stock, n.core.stock, n.comm.stock, n.total.last, n.total.cur, round1(n.total.rate), n.total.exp, n.total.growth === null ? 'none last month' : round1(n.total.growth),
         ...(isAdmin() ? [n.total.suggest.net, n.total.suggest.gross] : []),
         ...CLASS_LIST.flatMap(cls), dr.requested, dr.total, r.note || '', r.adminNote || '', r.source === 'whatsapp' ? 'WhatsApp' : r.source === 'public-link' ? 'employee link' : 'login',
         ...((v) => [v.c || r.courier || '', [v, ...(v.x || [])].map((x) => x.a).filter(Boolean).join(', '), v.l || '', v.d || ''])(csOf(dr) || {})
@@ -6102,7 +6102,7 @@ body.colorful .tot b { color: var(--tone); }
     const bc = barcodeRangeOf(r.firstBarcode, r.lastBarcode);
     const bcNote = !bc ? '' : !bc.ok ? `<small class="ix-bad">⚠ ${esc(bc.reason)}</small>` : bc.count === ixTags(dr) ? `<small class="ix-good">✓ ${fmt(bc.count)} barcodes = ${fmt(ixTags(dr))} tags</small>` : `<small class="ix-warn">⚠ ${fmt(bc.count)} barcodes, request ${fmt(ixTags(dr))} tags</small>`;
     const k = esc(dr.key);
-    const growth = n.total.growth === null ? 'new' : `${n.total.growth > 0 ? '▲ +' : '▼ '}${fmt(Math.abs(n.total.growth), 0)}% vs last`;
+    const growth = n.total.growth === null ? 'none last month' : `${n.total.growth > 0 ? '▲ +' : '▼ '}${fmt(Math.abs(n.total.growth), 0)}% vs last`;
     const primary = st === 'pending' ? `<button type="button" class="btn ix-go ok" data-ix-op="approve" data-key="${k}">${esc(ixApproveLabel(isTag ? totSend : 0, im))}</button>`
       : st === 'approved' ? `<button type="button" class="btn ix-go teal" data-ix-op="dispatch1" data-key="${k}">🚚 Dispatch</button>`
       : st === 'dispatched' ? `<button type="button" class="btn" data-ix-op="status" data-status="approved" data-key="${k}">↩ Back to Approved</button>`

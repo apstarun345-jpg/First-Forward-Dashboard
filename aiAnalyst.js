@@ -515,7 +515,7 @@ FF.pages = FF.pages || {};
   }
   const bxBtn = (attr, on, c, t, n, s) => `<button type="button" class="axb-box ${on ? 'on' : ''}" style="--c:${c}" ${attr} aria-pressed="${on}"><span>${t}</span><b>${n}</b><em>${s || '&nbsp;'}</em></button>`;
   const pill = (c, t, note) => `<span class="axb-pill" style="--c:${c}">${t}</span>${note ? `<small class="axb-sub">${note}</small>` : ''}`;
-  const grow = (g, isNew) => (g === null ? (isNew ? '<b class="axb-g new">new</b>' : '<span class="dim">—</span>') : `<b class="axb-g ${g >= GROW ? 'up' : g <= HIGH ? 'down' : g <= DEG ? 'warn' : ''}">${pctTxt(g)}</b>`);
+  const grow = (g, isNew, isBack) => (g === null ? (isNew ? `<b class="axb-g ${isBack ? 'up' : 'new'}">${isBack ? 'back' : 'new'}</b>` : '<span class="dim">—</span>') : `<b class="axb-g ${g >= GROW ? 'up' : g <= HIGH ? 'down' : g <= DEG ? 'warn' : ''}">${pctTxt(g)}</b>`);
   const share = (n, t) => `${t ? Math.round((n / t) * 100) : 0}%`;
   function board(a, ui) {
     const all = boardOf(a), hasStock = ['gv', 'ff'].some((ch) => (ui.ch === 'all' || ui.ch === ch) && a.channels[ch] && a.channels[ch].hasStock);
@@ -550,7 +550,7 @@ FF.pages = FF.pages || {};
       C_NUM('last', lastL, (e) => e.v.last, { t: (e) => e.v.last }), C_NUM('cur', curL, (e) => e.v.cur, { t: (e) => e.v.cur }),
       { k: 'proj', h: 'Projection', v: (e) => e.v.proj, t: (e) => Math.round(e.v.proj), c: (e) => fmt(e.v.proj), cls: 'r' },
       { k: 'delta', h: 'Change', v: (e) => e.v.proj - e.v.last, t: (e) => Math.round(e.v.proj - e.v.last), c: (e) => sgn(e.v.proj - e.v.last), cls: 'r' },
-      { k: 'g', h: 'Growth', v: (e) => (e.g === null ? (e.on ? 1e6 : -1e6) : e.g), t: (e) => (e.g === null ? '' : Math.round(e.g)), c: (e) => grow(e.g, e.on), cls: 'r' },
+      { k: 'g', h: 'Growth', v: (e) => (e.g === null ? (e.on ? 1e6 : -1e6) : e.g), t: (e) => (e.g === null ? '' : Math.round(e.g)), c: (e) => grow(e.g, e.on, e.box === 'B'), cls: 'r' },
       ...(hasStock ? [{ k: 'stock', h: 'Stock', v: (e) => e.v.stock, t: (e) => e.v.stock, c: (e) => `<b>${fmt(e.v.stock)}</b>${e.ownId && e.team.agents > 1 ? `<small class="axb-sub">${fmt(T ? e.ownStock : e.stock)} in own ID</small>` : ''}`, cls: 'r' }, ...(T ? [{ k: 'idleStock', h: 'Idle stock', v: (e) => e.team.idleStock, t: (e) => e.team.idleStock, c: (e) => fmt(e.team.idleStock), cls: 'r' }] : [])] : [])];
     const head = isQ ? `Most ${QB[sel][0]}` : isIn && sel !== 'inn' ? inTxt[sel] : BX[sel][0], cc = isQ ? QB[sel][1] : BX[sel][1];
     const people = `<section class="axb-sec"><h3>Who is growing, who is falling, who has stopped</h3><p>${T ? 'Click a box. Its TLs open in the list below. Every figure is that of the whole team; the agents of a team are not listed.' : 'Click a box. Its agents open in the list below. A TL is shown with the whole team: team issuance and team stock.'}</p>
@@ -569,7 +569,7 @@ FF.pages = FF.pages || {};
       { k: 'active', h: 'Active agents', v: (t) => t.active, t: (t) => `${t.active} of ${t.agents}`, c: (t) => `<b>${t.active}</b> of ${t.agents}`, cls: 'r' },
       C_NUM('last', lastL, (t) => t.last, { t: (t) => t.last }), C_NUM('cur', curL, (t) => t.cur, { t: (t) => t.cur }),
       { k: 'proj', h: 'Projection', v: (t) => t.proj, t: (t) => Math.round(t.proj), c: (t) => fmt(t.proj), cls: 'r' },
-      { k: 'g', h: 'Growth', v: (t) => (t.g === null ? (t.cur > 0 ? 1e6 : -1e6) : t.g), t: (t) => (t.g === null ? '' : Math.round(t.g)), c: (t) => grow(t.g, t.cur > 0), cls: 'r' },
+      { k: 'g', h: 'Growth', v: (t) => (t.g === null ? (t.cur > 0 ? 1e6 : -1e6) : t.g), t: (t) => (t.g === null ? '' : Math.round(t.g)), c: (t) => grow(t.g, t.cur > 0, t.m2 > 0 || t.m3 > 0 || (t.life && t.life.k === 'back')), cls: 'r' },
       ...(hasStock ? [C_NUM('stock', 'Stock', (t) => t.stock, { t: (t) => t.stock }), { k: 'idleStock', h: 'With inactive agents', v: (t) => t.idleStock, t: (t) => t.idleStock, c: (t) => `<b>${fmt(t.idleStock)}</b>`, cls: 'r' }] : [])];
     const tList = tPick(tSel).filter((t) => found(t, [...t.names.keys()].join(' ')));
     const tlSec = `<section class="axb-sec"><h3>TLs</h3><p>Counted by TL ID, with the whole team</p>${tls.length ? `<div class="axb-grid axb-c4">${bT}</div><div class="axb-list" style="--c:${TB[tSel][1]}"><div><b>${TB[tSel][0]}: ${fmt(tList.length)}</b></div><button type="button" class="btn small" data-xls="t">⬇ Excel</button></div>${tableHtml('t', tCols, tList, ui.t.t, null, 10)}` : '<div class="ax-note">Direct agents have no TL. Choose TL + Direct, TL only or Actual Direct.</div>'}</section>`;

@@ -22654,7 +22654,7 @@ async function servePersonalPage(req, res, rawToken) {
         return { name: pp.name, mtd, prevTot, prevSame, last, gap, growth, stock: stockBy.get(nrm(pp.name)) || 0 };
       });
       const lastLbl = (a) => (a.last ? `${escHtml(a.last)} · ${a.gap <= 1 ? 'yesterday' : a.gap + ' days ago'}` : '<span class="pb-warn">60+ days — no data</span>');
-      const growthLbl = (g) => (g === null ? '<span class="dim">new</span>' : `<b class="${g >= 0 ? 'pb-up' : 'pb-down'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g)}%</b>`);
+      const growthLbl = (g) => (g === null ? '<span class="dim">none last month</span>' : `<b class="${g >= 0 ? 'pb-up' : 'pb-down'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g)}%</b>`);
       const inactive = list.filter((a) => a.gap === null || a.gap >= 7).sort((a, b) => (b.gap === null ? 999 : b.gap) - (a.gap === null ? 999 : a.gap));
       const active3 = list.filter((a) => a.gap !== null && a.gap <= 3).length;
       const zeroMtd = list.filter((a) => a.mtd === 0).length;
@@ -23823,7 +23823,7 @@ const PERSONAL_PORTAL_JS = `(function () {
     }
     function growthCell(a) {
       var lp = a.lp || 0, m = a.m || 0;
-      if (!lp) return m ? '<span class="pl-gr up">New</span>' : '<span class="dim">—</span>';
+      if (!lp) return m ? '<span class="dim">None last month</span>' : '<span class="dim">—</span>';
       var g = Math.round((m - lp) / lp * 100);
       return '<span class="pl-gr ' + (g > 0 ? 'up' : (g < 0 ? 'dn' : 'eq')) + '">' + (g > 0 ? '▲ +' : (g < 0 ? '▼ ' : '')) + g + '%</span>';
     }
