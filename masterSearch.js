@@ -1325,7 +1325,7 @@ FF.pages = FF.pages || {};
         : `<div${q1.tlStock && q1.tlStock.has ? ` class=\"ms-stat-click\" data-kpi=\"${esc(tlStockBaseSpec)}\" title=\"TL stock details\"` : ''}><small>Stock under the TL</small><b>${q1.tlStock && q1.tlStock.has && !p.direct ? U.fmt(q1.tlStock.total) : '—'}</b>${p.direct ? '<em>Direct — no TL</em>' : (splitChips || tlStockDetail ? `<em>${splitChips || tlStockDetail}</em>` : '')}</div>
       <div><small>TL</small><b>${esc((q1.tl && q1.tl.name) ? tlText(q1.tl.name, q1.ch) : (p.direct ? (p.directLabel || 'Direct') : '—'))}</b></div>`}
       ${sugStats}
-      <div><small>Run-rate / day <em>(÷ ${U.fmt(q1.calc.total.elapsed)} days)</em></small><b>${U.fmt(q1.calc.total.rate, true)}</b></div>
+      <div><small>Run-rate / day <em>(${q1.calc.total.span ? esc(q1.calc.total.basis) : `÷ ${U.fmt(q1.calc.total.elapsed)} days`})</em></small><b>${U.fmt(q1.calc.total.rate, true)}</b></div>
       <div><small>Cover</small><b>${q1.calc.total.cover != null ? `${U.fmt(q1.calc.total.cover, true)} days` : '—'}</b></div>
       <div class="ms-growth"><small>Growth % <em>${p1 && p1.basis && p1.basis.shortLabel ? `till ${esc(p1.basis.shortLabel)}` : ''}</em></small><b>${p1 && p1.num !== null && p1.num !== undefined && Number.isFinite(p1.num) ? U.pctHtml(p1.num, { decimals: 0 }) : `<span class=\"dim\">—</span>`}</b></div>
       <div><small>Expected month-end</small><b>${p1 ? U.fmt(p1.total) : '—'}</b></div>
@@ -2243,6 +2243,12 @@ FF.pages = FF.pages || {};
       const isTl = /tl$/.test(String(pr.kind || '')), ch = pr.ch || chOfP(pr);
       const s = pr.stock || {}, t = pr.totals || {}, d = pr.dispatch || {}, ts = pr.tlStock || {}, m = pr.months || {};
       const rcRows = rcRowsFor(pr, ch, isTl);   // 🎨 v3.125.700 — replacement / chassis per class
+      /** v3.125.1120 — replacements / chassis expected this month: their share of the last 28 days (one day of the new month is too little to go by) */
+      const rcExpected = (tot) => {
+        const keys = rcRows.map((r) => r.key).filter(Boolean).sort(), last = keys[keys.length - 1]; if (!last || !(tot > 0)) return rcSums(rcRows, { ym: m.cur });
+        const from = new Date(Date.parse(`${last}T00:00:00Z`) - 27 * 864e5).toISOString().slice(0, 10), W = rcRows.filter((r) => r.key >= from), n = W.reduce((a, r) => a + r.n, 0);
+        return rcSums(W, {}, n ? tot / n : 0);
+      };
       const rcMap = (map, binsObj, total) => { const sum = Object.values(map || {}).reduce((a, b) => a + (Number(b) || 0), 0); if (sum || !(Number(total) > 0)) return map || {}; const b = binsObj || {}; return { VC4: Number(b.VC4) || 0, VC20: Number(b.VC20) || 0, 'VC5+': Number(b['VC5+']) || 0 }; };
       const c = (pr.calc && pr.calc.total) || {};
       const p1 = pr.projT1 || null;
@@ -2283,7 +2289,10 @@ FF.pages = FF.pages || {};
       const plan = [['A', 'VC4 / VC20'], ['B', 'VC5+']].map(([g, k]) => {
         const stock = stk[g], cur = cu[g], last = la[g];
         let rate = cur / elapsed, basis = '';
-        if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
+        // v3.125.1120 — the same pace as Dispatch and Expected (last 28 days, the last 7 count double), not this month ÷ a wrong number of days
+        const SC = pr.smart && pr.smart.classes ? Object.entries(pr.smart.classes) : null;
+        if (SC) rate = SC.reduce((n, [cls, v]) => n + (grpOf(cls) === g ? Number(v) || 0 : 0), 0);
+        else if (!cur && last) { rate = last / lastDays; basis = 'last month'; }
         const cover = rate > 0 ? stock / rate : null;
         const prio = rate <= 0 ? 'None' : cover < redD ? 'High' : cover < orgD ? 'Medium' : 'Low';
         const gross = Math.ceil(rate * days), net = Math.max(0, gross - stock);
@@ -2604,7 +2613,7 @@ FF.pages = FF.pages || {};
           ${box('k3', '🚦 Priority · by class', prioBody, prioSub, isTl ? peopleSpec : spec('stock'))}
           ${sug}
           ${box('k0', `📈 Growth${(p1 && (p1.growthThrough || (p1.basis && p1.basis.growthThrough) || (p1.basis && p1.basis.shortLabel))) ? ` <small class="dim">till ${esc(p1.growthThrough || (p1.basis && p1.basis.growthThrough) || p1.basis.shortLabel)}</small>` : ''}`, growth2Html, growthSub(p1, m), spec('mtd', m.cur), `data-msp-growth="${ch}"`)}
-          ${box('k10', pr.smart ? '🎯 Expected this month' : '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(pr.smart && Object.keys(pr.smart.expClasses || {}).length ? smartExpMap(pr.smart, expTotal) : Object.keys(expMap).length ? expMap : expSplit, rcSums(rcRows, { ym: m.cur }, num(t.curTotal) > 0 ? expTotal / num(t.curTotal) : 0), spec('mtd', m.cur)))}${pr.smart
+          ${box('k10', pr.smart ? '🎯 Expected this month' : '🎯 Expected this month · Run-rate', U.fmt(expTotal), `${(void expGrid, rcBlock(pr.smart && Object.keys(pr.smart.expClasses || {}).length ? smartExpMap(pr.smart, expTotal) : Object.keys(expMap).length ? expMap : expSplit, rcExpected(expTotal), spec('mtd', m.cur)))}${pr.smart
             ? `<span class="msp-mini-tail" title="${esc(`Sold so far ${U.fmt(pr.smart.soFar)} (till ${pr.smart.lastKey}) + ${U.fmt(pr.smart.rate, true)}/day for the ${pr.smart.daysLeft} days left, Sundays and slow weekdays weighted · pace ${pr.smart.basis}`)}">Range <span class="msp-hl blue">${U.fmt(pr.smart.low)} – ${U.fmt(pr.smart.high)}</span> · ${U.fmt(pr.smart.rate, true)}/day · ${esc(pr.smart.since === 'new' ? `started ${U.labelDateKey ? U.labelDateKey(pr.smart.start, true) : pr.smart.start}` : pr.smart.since === 'restart' ? `restarted ${U.labelDateKey ? U.labelDateKey(pr.smart.start, true) : pr.smart.start}` : 'last 28 days')}</span>`
             : `<span class="msp-mini-tail">run-rate ${U.fmt(c.rate, true)}/day × ${U.fmt(U.daysInMonth(m.cur || U.reportYm()))} days</span>`}`, spec('mtd', m.cur))}
           ${ageBoxHtml(pr, isTl, ch)}
@@ -3839,6 +3848,11 @@ FF.pages = FF.pages || {};
   // ===== 📊 v3.125.112 — Roz ka issuance (agent / TL): current · last · before-last month, hover = VC4 / VC20 / VC5+ / Replacement / Chassis =====
   function issBoxHtml(pr, isTl, ch) {
     const sc = { ch, isTl: !!isTl, name: pr.name || '', id: String(pr.id || pr.sub || '').trim() };
+    const S = pr.smart;
+    if (S && S.expClasses && S.expected > 0) {   // v3.125.1120 — the month-end numbers of "Expected this month", so both places say the same
+      const g = { vc4: 0, vc20: 0, vc5p: 0 }; Object.entries(S.expClasses).forEach(([c, v]) => { const k = normCls(c); g[k === 'VC4' ? 'vc4' : k === 'VC20' ? 'vc20' : 'vc5p'] += Number(v) || 0; });
+      const sum = g.vc4 + g.vc20 + g.vc5p; if (sum) { const vc20 = Math.round(S.expected * g.vc20 / sum), vc5p = Math.round(S.expected * g.vc5p / sum); sc.exp = { ym: (pr.months && pr.months.cur) || '', vc4: S.expected - vc20 - vc5p, vc20, vc5p, total: S.expected }; }
+    }
     return `<div class="mp-kpi msp-kpi k12 msp-iss-box" data-msp-iss-box="${esc(JSON.stringify(sc))}"><small>📊 Daily issuance · ${ch === 'gv' ? 'GV Partner' : 'First Forward'}</small><div class="msp-iss-body"><span class="dim small">Loading…</span></div></div>`;
   }
   function issRowsFor(sc) {
@@ -3901,15 +3915,16 @@ FF.pages = FF.pages || {};
     for (const r of rows) { if (r.ym !== prevYm) continue; const q = Number(r.n) || 0; prevSum.total += q; if (r.group === 'VC4') prevSum.vc4 += q; else if (r.group === 'VC20') prevSum.vc20 += q; else prevSum.vc5p += q; }
     const rr = (v, d) => (d ? v / d : 0);
     const f1 = (v) => (v >= 10 ? U.fmt(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
+    const ex = isCur && sc.exp && sc.exp.ym === ym ? sc.exp : null;
     const rrRow = (cls, label, k) => {
       const v = sum(k), rate = rr(v, elapsed), prate = rr(prevSum[k], pn);
       const ch = prate ? Math.round(((rate - prate) / prate) * 100) : null;
       const chHtml = ch === null ? '<span class="dim">—</span>' : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}%</span>`;
-      return `<tr class="${cls}"><th>${label}</th><td>${U.fmt(v)}</td><td><b>${f1(rate)}</b></td>${isCur ? `<td><b>${U.fmt(Math.round(rate * n))}</b></td>` : ''}<td>${f1(prate)}</td><td>${chHtml}</td></tr>`;
+      return `<tr class="${cls}"><th>${label}</th><td>${U.fmt(v)}</td><td><b>${f1(rate)}</b></td>${isCur ? `<td><b>${U.fmt(ex ? ex[k] : Math.round(rate * n))}</b></td>` : ''}<td>${f1(prate)}</td><td>${chHtml}</td></tr>`;
     };
     const rrTable = `<div class="msp-rr-wrap"><table class="msp-rr"><thead><tr><th>Run-rate</th><th>Issued</th><th>Per day</th>${isCur ? '<th>Expected month-end</th>' : ''}<th>${esc(mName(prevYm))} per day</th><th>vs ${esc(mName(prevYm))}</th></tr></thead><tbody>
       ${rrRow('vc4', 'VC4', 'vc4')}${rrRow('vc20', 'VC20', 'vc20')}${rrRow('vc5p', 'VC5+', 'vc5p')}${rrRow('tot', 'Total', 'total')}
-    </tbody></table><div class="dim small">Per day = issued ÷ ${elapsed} days${isCur ? ` (1–${elapsed} ${esc(mName(ym))}${sc.ch === 'gv' ? '' : ' · FF data T+1'})` : ''} · ${esc(mName(prevYm))} = full month ÷ ${pn} days</div></div>`;
+    </tbody></table><div class="dim small">Per day = issued ÷ ${elapsed} days${isCur ? ` (1–${elapsed} ${esc(mName(ym))}${sc.ch === 'gv' ? '' : ' · FF data T+1'})` : ''} · ${esc(mName(prevYm))} = full month ÷ ${pn} days${ex ? ' · Expected month-end = pace of the last 28 days, the last 7 count double' : ''}</div></div>`;
     const chip = (cls, k, v) => `<span class="msp-iss-chip ${cls}"><i>${k}</i><b>${U.fmt(v)}</b></span>`;
     body.innerHTML = `<div class="msp-iss-head"><div class="msp-iss-tabs">${tabs}</div><div class="msp-iss-chips">${chip('vc4', 'VC4', sum('vc4'))}${chip('vc20', 'VC20', sum('vc20'))}${chip('vc5p', 'VC5+', sum('vc5p'))}${chip('rep', '🔁 Replace', sum('rep'))}${chip('chs', '🔧 Chassis', sum('chs'))}${chip('tot', `Total · ${active} days`, sum('total'))}</div></div>
       ${rrTable}
@@ -4471,7 +4486,7 @@ FF.pages = FF.pages || {};
     const list = (pr.agents || []).filter((a) => a && a.name && (a.cur || a.last || a.stockTotal));
     const maxCur = Math.max(1, ...list.map((a) => a.cur || 0));
     const rows = list.map((a) => {
-      const rate = (a.cur || 0) / el, lastRate = (a.last || 0) / lastDays;
+      const rate = a.paceVc4 != null ? num(a.paceVc4) + num(a.paceComm) : (a.cur || 0) / el, lastRate = (a.last || 0) / lastDays;
       const growth = lastRate ? ((rate - lastRate) / lastRate) * 100 : (rate ? 100 : 0);
       const sell = (a.cur || 0) + (a.stockTotal || 0) ? (a.cur || 0) / ((a.cur || 0) + (a.stockTotal || 0)) * 100 : 0;
       const cover = rate ? (a.stockTotal || 0) / rate : null;

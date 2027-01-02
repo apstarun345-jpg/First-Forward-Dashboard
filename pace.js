@@ -72,5 +72,13 @@
     return { expected: Math.round(base + (r.rate || 0) * wsum), low: Math.round(base + lo * wsum), high: Math.round(base + hi * wsum), soFar: base, daysLeft: left, weightedDays: wsum };
   }
 
-  root.pace = { pace, weekdayWeights, expectMonth, addDays, gapDays };
+  /** v3.125.1120 — where the data really starts: back from the newest day while the days keep coming (gaps of at most 5 days).
+   *  A few stray old rows in the sheet made everybody look "started" on the sheet's first whole day. */
+  function dataStartOf(days) {
+    const L = [...new Set(days)].sort(); let from = L[L.length - 1] || '';
+    for (let i = L.length - 1; i > 0; i--) { if (gapDays(L[i - 1], L[i]) > 5) break; from = L[i - 1]; }
+    return from;
+  }
+
+  root.pace = { pace, dataStartOf, weekdayWeights, expectMonth, addDays, gapDays };
 })(typeof window !== 'undefined' ? (window.FF = window.FF || {}) : globalThis);

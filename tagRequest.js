@@ -758,6 +758,7 @@ FF.pages = FF.pages || {};
     }
     let out = null;
     if (lastKey && (core.size || comm.size || (!num(rec.cur && rec.cur.VC4) && !num(rec.last && rec.last.VC4)))) {
+      if (P.dataStartOf) dataStart = P.dataStartOf([...chTot.keys()]) || dataStart;
       const o = { dataStart }, ym = ymNow(), wts = P.weekdayWeights(chTot, lastKey, 6);
       const soFar = (m) => { let n = 0; for (const [k, v] of m) if (k.slice(0, 7) === ym && k <= lastKey) n += v; return n; };
       const one = (m) => { const p = P.pace(m, lastKey, o), e = P.expectMonth(p, soFar(m), lastKey, ym, wts); return { rate: p.rate, exp: e.expected, low: e.low, high: e.high, basis: p.basis, since: p.since, start: p.start }; };
