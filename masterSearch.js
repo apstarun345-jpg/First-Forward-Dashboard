@@ -3964,18 +3964,31 @@ FF.pages = FF.pages || {};
   // ===== 📆 v3.125.1117 — Issuance by month: a card a month (6, "Show 6 more" = 12), under the TL / agent summary =====
   // Each card: total · change · VC4 / VC20 / VC5+ (tap VC5+ = each commercial class) · replacement and chassis by group · per day.
   const MON_ST = new Map();   // scope → { more, open:Set } (kept across repaints of the profile)
-  let monMin = { n: -1, ym: '' };
+  let monMin = { n: -1, from: '' };
   function monBoxHtml(pr, isTl, ch) {
     const sc = { ch, isTl: !!isTl, name: pr.name || '', id: String(pr.id || pr.sub || '').trim() };
     return `<section class="card msp-mon-card" data-msp-mon="${esc(JSON.stringify(sc))}"><div class="card-head"><div><h3>Issuance by month · ${ch === 'gv' ? 'GV Partner' : 'First Forward'}</h3><p class="dim small msp-mon-sub">${isTl ? 'TL + all agents' : 'This agent'} · tap VC5+ for each class</p></div><div class="card-right msp-mon-right"></div></div><div class="card-body msp-mon-body"><span class="dim small">Loading…</span></div></section>`;
   }
-  function monOldest(ch) {   // the oldest month the site has data for (the sheet keeps about 95 days; the Mac archive adds more)
+  function monOldest(ch) {   // where the site's data really starts: walk back from the newest day while the days keep coming (gaps of ≤ 5 days).
+    // The sheet keeps about 95 days and may hold a few stray older rows; the Mac archive adds whole months before that.
     let src = [];
     try { src = ch === 'gv' ? ((FF.gv && FF.gv.issuanceRows && FF.gv.issuanceRows()) || []) : ((FF.store && FF.store.get && FF.store.get('daily')) || []); } catch { src = []; }
     const key = `${ch}|${src.length}`;
-    if (monMin.n === key) return monMin.ym;
-    let ym = ''; for (const r of src) if (r && r.ym && (!ym || r.ym < ym)) ym = r.ym;
-    monMin = { n: key, ym }; return ym;
+    if (monMin.n === key) return monMin.from;
+    const ds = new Set();
+    for (const r of src) { if (!r) continue; const k = r.key && /^\d{4}-\d{2}-\d{2}$/.test(r.key) ? r.key : (r.ym && r.day ? `${r.ym}-${String(r.day).padStart(2, '0')}` : ''); if (k) ds.add(k); }
+    const days = [...ds].sort();
+    let from = days.length ? days[days.length - 1] : '';
+    for (let i = days.length - 1; i > 0; i--) { const gap = (new Date(days[i]) - new Date(days[i - 1])) / 864e5; if (gap > 5) break; from = days[i - 1]; }
+    monMin = { n: key, from }; return from;
+  }
+  // 'old' = before the data starts · 'part' = the data starts inside this month (more than 4 days missing) · '' = whole month
+  function monCover(k, from) {
+    if (!from) return '';
+    const fy = from.slice(0, 7);
+    if (k < fy) return 'old';
+    if (k === fy && Number(from.slice(8, 10)) > 5) return 'part';
+    return '';
   }
   function monRender(box) {
     let sc; try { sc = JSON.parse(box.dataset.mspMon); } catch { return; }
@@ -3983,7 +3996,7 @@ FF.pages = FF.pages || {};
     const stKey = box.dataset.mspMon;
     const st = MON_ST.get(stKey) || { more: false, open: new Set() }; MON_ST.set(stKey, st);
     const rows = issRowsFor(sc);
-    const today = new Date(), cur = U.ymKey(today), oldest = monOldest(sc.ch);
+    const today = new Date(), cur = U.ymKey(today), from = monOldest(sc.ch);
     const blank = () => ({ t: 0, g: { VC4: 0, VC20: 0, 'VC5+': 0 }, c5: {}, rep: { t: 0, VC4: 0, VC20: 0, 'VC5+': 0 }, cha: { t: 0, VC4: 0, VC20: 0, 'VC5+': 0 } });
     const M = new Map();
     for (const r of rows) {
@@ -4003,25 +4016,26 @@ FF.pages = FF.pages || {};
     const f1 = (v) => (v >= 10 ? U.fmt(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
     const mini = (o) => ['VC4', 'VC20', 'VC5+'].map((g) => `<span>${g} ${U.fmt(o[g])}</span>`).join('');
     const cards = show.map((k) => {
-      const o = M.get(k) || blank(), isCur = k === cur;
-      if (!o.t && oldest && k < oldest) return `<div class="msp-mon-c old"><div class="msp-mon-h"><b>${esc(mName(k))}</b></div><div class="dim small">Older than the data on the site</div></div>`;
+      const o = M.get(k) || blank(), isCur = k === cur, cov = monCover(k, from);
+      if (cov === 'old') return `<div class="msp-mon-c old"><div class="msp-mon-h"><b>${esc(mName(k))}</b></div><div class="dim small">Older than the data on the site${sc.ch === 'gv' ? '' : ' (the sheet keeps about 95 days)'}</div></div>`;
+      const fromLbl = cov === 'part' ? new Date(from).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
       const days = isCur ? Math.max(0, Math.min(U.daysInMonth(k), sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : U.daysInMonth(k);
       const pk = U.prevMonthKey(k), pv = M.get(pk);
       let delta = '';
-      if (pv && pv.t && o.t && days) {
+      if (pv && pv.t && o.t && days && !cov && !monCover(pk, from)) {
         const a = isCur ? o.t / days : o.t, b = isCur ? pv.t / U.daysInMonth(pk) : pv.t, c = Math.round(((a - b) / b) * 100);
         delta = `<span class="msp-mon-d ${c >= 0 ? 'up' : 'down'}" title="${isCur ? `Per day so far vs ${esc(mName(pk))} per day` : `vs ${esc(mName(pk))}`}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c)}%</span>`;
       }
       const open = st.open.has(k) && o.g['VC5+'] > 0;
       const c5 = Object.entries(o.c5).sort((a, b) => (Number(a[0].replace(/\D/g, '')) || 99) - (Number(b[0].replace(/\D/g, '')) || 99));
-      return `<div class="msp-mon-c${isCur ? ' cur' : ''}"><div class="msp-mon-h"><b>${esc(mName(k))}${isCur ? ' <small>so far</small>' : ''}</b>${delta}</div>
+      return `<div class="msp-mon-c${isCur ? ' cur' : ''}${cov ? ' part' : ''}"><div class="msp-mon-h"><b>${esc(mName(k))}${isCur ? ' <small>so far</small>' : ''}</b>${delta}${cov ? `<span class="msp-mon-p" title="The data on the site starts on ${esc(fromLbl)}, so this month is not complete">from ${esc(fromLbl)}</span>` : ''}</div>
         <div class="msp-mon-n">${U.fmt(o.t)}</div><div class="msp-mon-bar"><i style="width:${Math.round((o.t / max) * 100)}%"></i></div>
         <div class="msp-mon-g"><span class="vc4"><small>VC4</small><b>${U.fmt(o.g.VC4)}</b></span><span class="vc20"><small>VC20</small><b>${U.fmt(o.g.VC20)}</b></span><button type="button" class="vc5${open ? ' on' : ''}" data-msp-mon5="${k}"${o.g['VC5+'] ? '' : ' disabled'} title="Tap to see each commercial class"><small>VC5+${o.g['VC5+'] ? (open ? ' ▴' : ' ▾') : ''}</small><b>${U.fmt(o.g['VC5+'])}</b></button></div>
         ${open ? `<div class="msp-mon-x">${c5.map(([c, n]) => `<span class="c-${esc(c.toLowerCase().replace(/[^a-z0-9]/g, ''))}"><small>${esc(c)}</small><b>${U.fmt(n)}</b></span>`).join('')}</div>` : ''}
         <div class="msp-mon-l"><div><span>Replace</span><b>${U.fmt(o.rep.t)}</b></div><p>${mini(o.rep)}</p><div><span>Chassis</span><b>${U.fmt(o.cha.t)}</b></div><p>${mini(o.cha)}</p></div>
-        <div class="msp-mon-f">${o.t && days ? `${f1(o.t / days)} a day` : o.t ? '' : 'No tags'}</div></div>`;
+        <div class="msp-mon-f">${cov ? 'Part of the month only' : o.t && days ? `${f1(o.t / days)} a day` : o.t ? '' : 'No tags'}</div></div>`;
     }).join('');
-    const canMore = list.slice(6).some((k) => !oldest || k >= oldest);
+    const canMore = list.slice(6).some((k) => monCover(k, from) !== 'old');
     if (right) right.innerHTML = canMore || st.more ? `<button type="button" class="btn small" data-msp-mon-more="1">${st.more ? 'Show only 6 months' : 'Show 6 more months'}</button>` : '';
     const sub = box.querySelector('.msp-mon-sub');
     if (sub) sub.textContent = `${sc.isTl ? 'TL + all agents' : 'This agent'} · ${mName(show[show.length - 1])} – ${mName(show[0])} · tap VC5+ for each class`;

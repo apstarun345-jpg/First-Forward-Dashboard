@@ -188,6 +188,8 @@ html body .btn.an-open:hover { background: #115e59 !important; border-color: #11
 .msp-mon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .msp-mon-c { border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 7px; background: var(--card, #fff); min-width: 0; }
 .msp-mon-c.cur { border-color: #93c5fd; background: color-mix(in srgb, #3b82f6 6%, var(--card, #fff)); }
+.msp-mon-c.part { border-style: dashed; }
+.msp-mon-p { font-size: 10.5px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .msp-mon-c.old { justify-content: center; opacity: .75; border-style: dashed; }
 .msp-mon-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; }
 .msp-mon-h b { white-space: nowrap; }
