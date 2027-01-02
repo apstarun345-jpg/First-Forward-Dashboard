@@ -2611,7 +2611,7 @@ FF.pages = FF.pages || {};
           ${issBoxHtml(pr, isTl, ch)}
           ${payBoxHtml(pr, isTl, ch, { ym: m.cur, last: m.last, cur: clsSumsFor(pr, 'cur', m.cur), prev: clsSumsFor(pr, 'last', m.last), elapsed, days: m.cur ? U.daysInMonth(m.cur) : 30, mtd: growthNum, exp: projectedGrowthNum })}
           ${ch === 'gv' ? GVC.boxHtml(pr, isTl) : ''}
-        </div>${notFound}</div></section>${donutBlock}`;
+        </div>${notFound}</div></section>${monBoxHtml(pr, isTl, ch)}${donutBlock}`;
     }
     const kpiLoadingHtml = (name, ch) => `<section class="card msp-kpi-card" data-msp-kpi-ch="${ch}"><div class="card-body">${U.spinner(`${esc(name)} · ${ch === 'gv' ? '🟩 GV' : '🟦 FF'} stock · issuance · priority · suggested loading…`)}</div></section>`;
     /** Group (FF + GV) ke har channel ka KPI card — pehle quick (memory wala data), phir poora profile aate hi upgrade. */
@@ -2713,6 +2713,7 @@ FF.pages = FF.pages || {};
           fillDispBoxes(host);
           fillKycBoxes(host);
           fillIssBoxes(host);
+          fillMonBoxes(host);
           if (FF.payslip) FF.payslip.fill(host);
         }
       };
@@ -3960,6 +3961,90 @@ FF.pages = FF.pages || {};
       else go();
     });
   }
+  // ===== 📆 v3.125.1117 — Issuance by month: a card a month (6, "Show 6 more" = 12), under the TL / agent summary =====
+  // Each card: total · change · VC4 / VC20 / VC5+ (tap VC5+ = each commercial class) · replacement and chassis by group · per day.
+  const MON_ST = new Map();   // scope → { more, open:Set } (kept across repaints of the profile)
+  let monMin = { n: -1, ym: '' };
+  function monBoxHtml(pr, isTl, ch) {
+    const sc = { ch, isTl: !!isTl, name: pr.name || '', id: String(pr.id || pr.sub || '').trim() };
+    return `<section class="card msp-mon-card" data-msp-mon="${esc(JSON.stringify(sc))}"><div class="card-head"><div><h3>Issuance by month · ${ch === 'gv' ? 'GV Partner' : 'First Forward'}</h3><p class="dim small msp-mon-sub">${isTl ? 'TL + all agents' : 'This agent'} · tap VC5+ for each class</p></div><div class="card-right msp-mon-right"></div></div><div class="card-body msp-mon-body"><span class="dim small">Loading…</span></div></section>`;
+  }
+  function monOldest(ch) {   // the oldest month the site has data for (the sheet keeps about 95 days; the Mac archive adds more)
+    let src = [];
+    try { src = ch === 'gv' ? ((FF.gv && FF.gv.issuanceRows && FF.gv.issuanceRows()) || []) : ((FF.store && FF.store.get && FF.store.get('daily')) || []); } catch { src = []; }
+    const key = `${ch}|${src.length}`;
+    if (monMin.n === key) return monMin.ym;
+    let ym = ''; for (const r of src) if (r && r.ym && (!ym || r.ym < ym)) ym = r.ym;
+    monMin = { n: key, ym }; return ym;
+  }
+  function monRender(box) {
+    let sc; try { sc = JSON.parse(box.dataset.mspMon); } catch { return; }
+    const body = box.querySelector('.msp-mon-body'), right = box.querySelector('.msp-mon-right'); if (!body) return;
+    const stKey = box.dataset.mspMon;
+    const st = MON_ST.get(stKey) || { more: false, open: new Set() }; MON_ST.set(stKey, st);
+    const rows = issRowsFor(sc);
+    const today = new Date(), cur = U.ymKey(today), oldest = monOldest(sc.ch);
+    const blank = () => ({ t: 0, g: { VC4: 0, VC20: 0, 'VC5+': 0 }, c5: {}, rep: { t: 0, VC4: 0, VC20: 0, 'VC5+': 0 }, cha: { t: 0, VC4: 0, VC20: 0, 'VC5+': 0 } });
+    const M = new Map();
+    for (const r of rows) {
+      const q = Number(r.n) || 0; if (!q || !r.ym) continue;
+      const g = r.group === 'VC4' ? 'VC4' : r.group === 'VC20' ? 'VC20' : 'VC5+';
+      const o = M.get(r.ym) || blank(); o.t += q; o.g[g] += q;
+      if (g === 'VC5+') { const c = String(r.cls || 'VC5+').toUpperCase().replace(/\s+/g, ''); o.c5[c] = (o.c5[c] || 0) + q; }
+      if (String(r.type || '').toUpperCase() === 'REPLACEMENT') { o.rep.t += q; o.rep[g] += q; }
+      if (/chassis/i.test(r.vrnType || '')) { o.cha.t += q; o.cha[g] += q; }
+      M.set(r.ym, o);
+    }
+    if (!M.size) { body.innerHTML = '<span class="dim small">No issuance in the months the site has.</span>'; if (right) right.innerHTML = ''; return; }
+    const list = []; { let k = cur; for (let i = 0; i < 12; i++) { list.push(k); k = U.prevMonthKey(k); } }
+    const show = list.slice(0, st.more ? 12 : 6);
+    const max = Math.max(1, ...show.map((k) => (M.get(k) || {}).t || 0));
+    const mName = (k) => { const { y, m } = U.ymParts(k); return `${new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' })} ${y}`; };
+    const f1 = (v) => (v >= 10 ? U.fmt(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
+    const mini = (o) => ['VC4', 'VC20', 'VC5+'].map((g) => `<span>${g} ${U.fmt(o[g])}</span>`).join('');
+    const cards = show.map((k) => {
+      const o = M.get(k) || blank(), isCur = k === cur;
+      if (!o.t && oldest && k < oldest) return `<div class="msp-mon-c old"><div class="msp-mon-h"><b>${esc(mName(k))}</b></div><div class="dim small">Older than the data on the site</div></div>`;
+      const days = isCur ? Math.max(0, Math.min(U.daysInMonth(k), sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : U.daysInMonth(k);
+      const pk = U.prevMonthKey(k), pv = M.get(pk);
+      let delta = '';
+      if (pv && pv.t && o.t && days) {
+        const a = isCur ? o.t / days : o.t, b = isCur ? pv.t / U.daysInMonth(pk) : pv.t, c = Math.round(((a - b) / b) * 100);
+        delta = `<span class="msp-mon-d ${c >= 0 ? 'up' : 'down'}" title="${isCur ? `Per day so far vs ${esc(mName(pk))} per day` : `vs ${esc(mName(pk))}`}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c)}%</span>`;
+      }
+      const open = st.open.has(k) && o.g['VC5+'] > 0;
+      const c5 = Object.entries(o.c5).sort((a, b) => (Number(a[0].replace(/\D/g, '')) || 99) - (Number(b[0].replace(/\D/g, '')) || 99));
+      return `<div class="msp-mon-c${isCur ? ' cur' : ''}"><div class="msp-mon-h"><b>${esc(mName(k))}${isCur ? ' <small>so far</small>' : ''}</b>${delta}</div>
+        <div class="msp-mon-n">${U.fmt(o.t)}</div><div class="msp-mon-bar"><i style="width:${Math.round((o.t / max) * 100)}%"></i></div>
+        <div class="msp-mon-g"><span class="vc4"><small>VC4</small><b>${U.fmt(o.g.VC4)}</b></span><span class="vc20"><small>VC20</small><b>${U.fmt(o.g.VC20)}</b></span><button type="button" class="vc5${open ? ' on' : ''}" data-msp-mon5="${k}"${o.g['VC5+'] ? '' : ' disabled'} title="Tap to see each commercial class"><small>VC5+${o.g['VC5+'] ? (open ? ' ▴' : ' ▾') : ''}</small><b>${U.fmt(o.g['VC5+'])}</b></button></div>
+        ${open ? `<div class="msp-mon-x">${c5.map(([c, n]) => `<span class="c-${esc(c.toLowerCase().replace(/[^a-z0-9]/g, ''))}"><small>${esc(c)}</small><b>${U.fmt(n)}</b></span>`).join('')}</div>` : ''}
+        <div class="msp-mon-l"><div><span>Replace</span><b>${U.fmt(o.rep.t)}</b></div><p>${mini(o.rep)}</p><div><span>Chassis</span><b>${U.fmt(o.cha.t)}</b></div><p>${mini(o.cha)}</p></div>
+        <div class="msp-mon-f">${o.t && days ? `${f1(o.t / days)} a day` : o.t ? '' : 'No tags'}</div></div>`;
+    }).join('');
+    const canMore = list.slice(6).some((k) => !oldest || k >= oldest);
+    if (right) right.innerHTML = canMore || st.more ? `<button type="button" class="btn small" data-msp-mon-more="1">${st.more ? 'Show only 6 months' : 'Show 6 more months'}</button>` : '';
+    const sub = box.querySelector('.msp-mon-sub');
+    if (sub) sub.textContent = `${sc.isTl ? 'TL + all agents' : 'This agent'} · ${mName(show[show.length - 1])} – ${mName(show[0])} · tap VC5+ for each class`;
+    body.innerHTML = `<div class="msp-mon-grid">${cards}</div>`;
+  }
+  function fillMonBoxes(host) {
+    const boxes = host ? host.querySelectorAll('[data-msp-mon]') : [];
+    boxes.forEach((box) => {
+      const go = () => { try { monRender(box); } catch { const b = box.querySelector('.msp-mon-body'); if (b) b.innerHTML = '<span class="dim small">Could not show the months just now.</span>'; } };
+      const daily = FF.store && FF.store.get && FF.store.get('daily');
+      if (daily && daily.length) go();
+      else if (FF.store && FF.store.need) Promise.resolve(FF.store.need('daily')).then(go).catch(go);
+      else go();
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('[data-msp-mon5], [data-msp-mon-more]'); if (!b) return;
+    const box = b.closest('[data-msp-mon]'); if (!box) return;
+    e.preventDefault(); e.stopPropagation();
+    const st = MON_ST.get(box.dataset.mspMon) || { more: false, open: new Set() }; MON_ST.set(box.dataset.mspMon, st);
+    if (b.dataset.mspMonMore) st.more = !st.more; else { const k = b.dataset.mspMon5; if (st.open.has(k)) st.open.delete(k); else st.open.add(k); }
+    try { monRender(box); } catch { /* shown on the next repaint */ }
+  }, true);
   document.addEventListener('click', (e) => {
     const tb = e.target && e.target.closest && e.target.closest('[data-iss-ym]');
     if (!tb) return;
