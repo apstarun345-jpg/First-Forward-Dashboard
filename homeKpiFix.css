@@ -227,3 +227,7 @@ html body .kpi-grid .kpi.hm-sp-card { display: flex; flex-direction: column; }
 .hm-sp-tbl tr.gva td i { background: #c2410c; }
 .hm-sp-tbl tr.ag td:first-child { color: #1e3a8a; font-weight: 700; }
 @media (max-width: 420px) { .hm-sp-row { flex-direction: column; align-items: stretch; gap: 4px; } .hm-sp-main { max-width: none; } }
+
+/* v3.125.1135 — Stock mapping drawer: one line per row (Bucket text was wrapping into 5 lines) */
+.smap-tbl td, .smap-tbl th { white-space: nowrap; }
+.smap-tbl td { padding-top: 6px; padding-bottom: 6px; }
