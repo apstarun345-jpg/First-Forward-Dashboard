@@ -3876,7 +3876,7 @@ FF.pages = FF.pages || {};
     const cur = U.reportYm(), m1 = U.prevMonthKey(cur), m2 = U.prevMonthKey(m1);
     const yms = [cur, m1, m2];
     const last12 = []; { let k = cur; for (let i = 0; i < 12; i++) { last12.unshift(k); k = U.prevMonthKey(k); } }   // 🗄️ v3.125.1114 — a year of months (the Mac archive keeps them)
-    const ym = last12.includes(box.__issYm) ? box.__issYm : cur;
+    const ym = (allMonths() ? last12 : yms).includes(box.__issYm) ? box.__issYm : cur;
     if (!yms.includes(ym)) yms.push(ym);
     if (!box.__issRows || !box.__issRows.length) box.__issRows = issRowsFor(sc);   // khaali = data abhi load ho raha ho sakta hai — agli baar phir dekho
     const rows = box.__issRows;
@@ -3929,7 +3929,7 @@ FF.pages = FF.pages || {};
     body.innerHTML = `<div class="msp-iss-head"><div class="msp-iss-tabs">${tabs}</div><div class="msp-iss-chips">${chip('vc4', 'VC4', sum('vc4'))}${chip('vc20', 'VC20', sum('vc20'))}${chip('vc5p', 'VC5+', sum('vc5p'))}${chip('rep', '🔁 Replace', sum('rep'))}${chip('chs', '🔧 Chassis', sum('chs'))}${chip('tot', `Total · ${active} days`, sum('total'))}</div></div>
       ${rrTable}
       ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">${monCover(ym, monOldest(sc.ch)) ? `The day by day rows of ${esc(mName(ym))} ${y} are no longer on the site. Its total is in Issuance by month and in the bars below.` : `No issuance in ${esc(mName(ym))} ${y}.`}</div>`}
-      ${issYearHtml(rows, last12, ym, mName, histFor(sc, rows, () => { if (box.isConnected) { try { issRender(box); } catch { /* next repaint */ } } }), monOldest(sc.ch))}`;
+      ${!allMonths() ? '' : issYearHtml(rows, last12, ym, mName, histFor(sc, rows, () => { if (box.isConnected) { try { issRender(box); } catch { /* next repaint */ } } }), monOldest(sc.ch))}`;
     void m;
   }
   /** 🗄️ v3.125.1114/1115 — the person's last 12 months: bars split by class (VC4 · VC20 · VC5+), tap a month to open it above.
@@ -4011,7 +4011,10 @@ FF.pages = FF.pages || {};
   }
   // 🗂️ v3.125.1119 — months older than the daily rows: counts per agent (FF from the payout sheet, GV from the GV API). A whole month of daily rows always wins.
   const HIST = new Map();
+  /** v3.125.1121 — the owner's rule: months before "before last" are only for an admin on the Mac. The live site and every other user see three months. */
+  const allMonths = () => { try { return (!!FF.isMac || /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname)) && FF.auth.isAdmin(); } catch { return false; } };
   function histFor(sc, rows, done) {
+    if (!allMonths()) return null;
     const ids = [sc.id], from = new Set(); if (sc.isTl) for (const r of rows || []) { const t = String(r.tlId || '').trim(); if (t && !from.has(t) && normName(r.tlName) === normName(sc.name)) from.add(t); }
     if (from.size <= 3) ids.push(...from);
     const key = [sc.ch, sc.isTl ? 1 : 0, sc.name, ...ids].join('|'), hit = HIST.get(key);
@@ -4052,11 +4055,11 @@ FF.pages = FF.pages || {};
     }
     if (![...M.values()].some((o) => o.t)) { body.innerHTML = '<span class="dim small">No issuance in the months the site has.</span>'; if (right) right.innerHTML = ''; return; }
     const list = []; { let k = cur; for (let i = 0; i < 12; i++) { list.push(k); k = U.prevMonthKey(k); } }
-    const show = list.slice(0, st.more ? 12 : 6);
+    const all = allMonths(), show = list.slice(0, !all ? 3 : st.more ? 12 : 6);
     const max = Math.max(1, ...show.map((k) => (M.get(k) || {}).t || 0));
     const mName = (k) => { const { y, m } = U.ymParts(k); return `${new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' })} ${y}`; };
     const f1 = (v) => (v >= 10 ? U.fmt(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
-    const mini = (o, combo) => (!o ? '' : `<p${combo ? ' class="two"' : ''}>${(combo ? ['VC4', 'VC5+'] : ['VC4', 'VC20', 'VC5+']).map((g) => `<span>${combo && g === 'VC4' ? 'VC4/20' : g} ${U.fmt(o[g])}</span>`).join('')}</p>`);
+    const mini = (o, combo) => (!o ? '' : `<p${combo ? ' class="two"' : ''}>${(combo ? ['VC4', 'VC5+'] : ['VC4', 'VC20', 'VC5+']).map((g) => `<span class="${g === 'VC4' ? 'm4' : g === 'VC20' ? 'm20' : 'm5'}">${combo && g === 'VC4' ? 'VC4/20' : g} ${U.fmt(o[g])}</span>`).join('')}</p>`);
     const cards = show.map((k) => {
       const o = M.get(k) || blank(), isCur = k === cur, h = HM.get(k), combo = !!(h && h.combo), cov = h ? '' : monCover(k, from);
       if (cov === 'old') return `<div class="msp-mon-c old"><div class="msp-mon-h"><b>${esc(mName(k))}</b></div><div class="dim small">Older than the data on the site${sc.ch === 'gv' ? '' : ' (the sheet keeps about 95 days)'}</div></div>`;
@@ -4074,14 +4077,14 @@ FF.pages = FF.pages || {};
         <div class="msp-mon-n">${U.fmt(o.t)}</div><div class="msp-mon-bar"><i style="width:${Math.round((o.t / max) * 100)}%"></i></div>
         <div class="msp-mon-g${combo ? ' two' : ''}"><span class="vc4"><small>${combo ? 'VC4/20' : 'VC4'}</small><b>${U.fmt(o.g.VC4)}</b></span>${combo ? '' : `<span class="vc20"><small>VC20</small><b>${U.fmt(o.g.VC20)}</b></span>`}<button type="button" class="vc5${open ? ' on' : ''}" data-msp-mon5="${k}"${can5 ? '' : ' disabled'} title="${can5 ? 'Tap to see each commercial class' : o.g['VC5+'] ? 'This month has only the VC5+ total' : 'No VC5+ tag'}"><small>VC5+${can5 ? (open ? ' ▴' : ' ▾') : ''}</small><b>${U.fmt(o.g['VC5+'])}</b></button></div>
         ${open ? `<div class="msp-mon-x">${c5.map(([c, n]) => `<span class="c-${esc(c.toLowerCase().replace(/[^a-z0-9]/g, ''))}"><small>${esc(c)}</small><b>${U.fmt(n)}</b></span>`).join('')}</div>` : ''}
-        <div class="msp-mon-l"><div><span>Replace</span><b>${o.rep ? U.fmt(o.rep.t) : '—'}</b></div>${mini(o.rep, combo)}<div><span>Chassis</span><b>${o.cha ? U.fmt(o.cha.t) : '—'}</b></div>${mini(o.cha, combo)}</div>
+        <div class="msp-mon-l"><div class="rep"><span>Replace</span><b>${o.rep ? U.fmt(o.rep.t) : '—'}</b></div>${mini(o.rep, combo)}<div class="cha"><span>Chassis</span><b>${o.cha ? U.fmt(o.cha.t) : '—'}</b></div>${mini(o.cha, combo)}</div>
         <div class="msp-mon-f">${cov ? 'Part of the month only' : o.t && days ? `${f1(o.t / days)} a day` : o.t ? '' : 'No tags'}${h ? `<span class="msp-mon-s" title="${h.src === 'api' ? 'Counted from the GV API for this month' : 'Total from the payout (APN) sheet: the daily rows of this month are no longer on the site'}">${h.src === 'api' ? 'GV API' : 'Payout sheet'}</span>` : ''}${h && h.v[3] ? ` · ${U.fmt(h.v[3])} without class` : ''}</div></div>`;
     }).join('');
-    const canMore = list.slice(6).some((k) => HM.has(k) || monCover(k, from) !== 'old');
-    if (right) right.innerHTML = canMore || st.more ? `<button type="button" class="btn small" data-msp-mon-more="1">${st.more ? 'Show only 6 months' : 'Show 6 more months'}</button>` : '';
+    const canMore = all && list.slice(6).some((k) => HM.has(k) || monCover(k, from) !== 'old');
+    if (right) right.innerHTML = all && (canMore || st.more) ? `<button type="button" class="btn small" data-msp-mon-more="1">${st.more ? 'Show only 6 months' : 'Show 6 more months'}</button>` : '';
     const sub = box.querySelector('.msp-mon-sub');
     if (sub) sub.textContent = `${sc.isTl ? 'TL + all agents' : 'This agent'} · ${mName(show[show.length - 1])} – ${mName(show[0])} · tap VC5+ for each class`;
-    body.innerHTML = `<div class="msp-mon-grid">${cards}</div>`;
+    body.innerHTML = `<div class="msp-mon-grid${all ? '' : ' three'}">${cards}</div>`;
   }
   function fillMonBoxes(host) {
     const boxes = host ? host.querySelectorAll('[data-msp-mon]') : [];

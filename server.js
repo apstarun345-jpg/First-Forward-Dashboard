@@ -13249,6 +13249,7 @@ async function handleApi(req, res, url) {
   // 📆 v3.125.1119 — one person's tags per month for months older than the sheets (FF: payout sheet counts, GV: GV API)
   if (p === '/api/month-counts' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY || user.role !== 'admin') return sendJson(res, 200, { ok: true, months: {} }, { 'Cache-Control': 'private, no-store' });   // v3.125.1121 — only for an admin on the Mac
     await monthBookLoad();
     const ch = url.searchParams.get('ch') === 'gv' ? 'gv' : 'ff', ids = String(url.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30);
     const months = personMonths(monthBook.d[ch], { tl: url.searchParams.get('tl') === '1', ids, name: String(url.searchParams.get('name') || '').slice(0, 120) });
@@ -24441,41 +24442,25 @@ async function rawArchFind(values, max) {
 }
 if (SITE_COPY) { setTimeout(() => { eirArchRepair().catch((e) => console.warn('🗄️ issuance archive repair:', String(e && e.message || e).slice(0, 140))); }, 90e3).unref?.(); setTimeout(() => { rawArchRun().catch(() => {}); }, 20 * 60e3).unref?.(); setInterval(() => { const h = new Date(Date.now() + 330 * 60e3).getUTCHours(); if (h === 23 && Date.now() - rawArch.lastRun > 20 * 3600e3) rawArchRun().catch(() => {}); }, 15 * 60e3).unref?.(); }
 // 📆 v3.125.1119 — month counts per agent (see month-counts.js) for the last 12 finished months: FF from the payout (APN) sheet, GV from the GV API.
-//    One month is read at a time, slowly, and only once: kept in a file, and on Render also in the sheet tab CACHE_MONTHS (its disk is emptied at a restart).
-//    On the Mac a GV month from the API is also saved tag by tag in the year's archive.
-const MONTH_BOOK_FILE = path.join(DATA_DIR, 'month-counts.json.gz'), MONTH_BOOK_TAB = 'CACHE_MONTHS';
+//    One month is read at a time, slowly, and only once, and kept in a file. Only on the Mac (the live site
+//    shows three months). A GV month from the API is also saved tag by tag in the year's archive.
+const MONTH_BOOK_FILE = path.join(DATA_DIR, 'month-counts.json.gz');
 let monthStoreOwn = null;
 function monthStore() {
   if (monthStoreOwn) return monthStoreOwn; const url = (process.env.APPS_SCRIPT_URL || '').trim(), secret = (process.env.APPS_SCRIPT_SECRET || '').trim(); if (!url || !secret) return null;
   try { monthStoreOwn = new AppsScriptStore({ url, secret }); } catch { monthStoreOwn = null; } return monthStoreOwn;
 }
-const monthBook = { d: { ff: {}, gv: {} }, loaded: false, loading: null, todo: 0, busy: false, dirty: false, err: '', wait: {} };
+const monthBook = { d: { ff: {}, gv: {} }, loaded: false, loading: null, todo: 0, busy: false, err: '', wait: {} };
 async function monthBookLoad() {
   if (monthBook.loaded) return; if (monthBook.loading) return monthBook.loading;
   monthBook.loading = (async () => {
     let d = await gzJsonRead(MONTH_BOOK_FILE);
-    if (!d && !SITE_COPY && monthStore()) {
-      try {
-        const out = await Promise.race([monthStore().call('readrange', { spreadsheetId: '', tab: MONTH_BOOK_TAB, startRow: 1, columns: ['A'] }, { timeoutMs: 60e3, attempts: 2 }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 90e3))]);
-        const rows = (out && out.rows) || [], head = JSON.parse((rows[0] && rows[0][0]) || 'null');
-        if (head && head.kind === 'months') { d = JSON.parse(zlib.gunzipSync(Buffer.from(rows.slice(1, 1 + head.n).map((r) => String(r[0] || '').replace(/^p/, '')).join(''), 'base64')).toString('utf8')); await gzJsonWrite(MONTH_BOOK_FILE, d).catch(() => {}); }
-      } catch (e) { if (!/not found|nahi mila/i.test(String(e && e.message))) { monthBook.loading = null; console.warn('month counts load:', String(e && e.message || e).slice(0, 140)); return; } }
-    }
     if (d && d.ff && d.gv) monthBook.d = { ff: d.ff, gv: d.gv };
     monthBook.loaded = true; monthBook.loading = null;
   })();
   return monthBook.loading;
 }
-async function monthBookSave(toSheet) {
-  const body = { v: 1, ff: monthBook.d.ff, gv: monthBook.d.gv }; await gzJsonWrite(MONTH_BOOK_FILE, body);
-  if (!toSheet || SITE_COPY || !monthStore()) return;
-  try {
-    const b64 = zlib.gzipSync(JSON.stringify(body), { level: 9 }).toString('base64'), parts = []; for (let i = 0; i < b64.length; i += SNAP_CHUNK) parts.push(b64.slice(i, i + SNAP_CHUNK));
-    const writes = [{ row: 1, value: JSON.stringify({ v: 1, kind: 'months', at: Date.now(), n: parts.length }) }, ...parts.map((v, i) => ({ row: i + 2, value: `p${v}` }))];
-    await monthStore().call('writecells', { spreadsheetId: '', tab: MONTH_BOOK_TAB, column: 'A', writes }, { timeoutMs: 120e3, attempts: 3 }); monthBook.dirty = false;
-    console.log(`📆 month counts: saved for restarts (${Math.round(b64.length / 1024)} KB)`);
-  } catch (e) { console.warn('month counts save:', String(e && e.message || e).slice(0, 140)); }
-}
+const monthBookSave = () => gzJsonWrite(MONTH_BOOK_FILE, { v: 1, ff: monthBook.d.ff, gv: monthBook.d.gv });
 async function monthBookStatus() {
   await monthBookLoad(); const f = (o) => Object.entries(o).filter(([, m]) => m && m.rows && !m.none).map(([ym, m]) => ({ ym, n: m.total, at: m.at })).sort((a, b) => (a.ym < b.ym ? 1 : -1));
   return { ff: f(monthBook.d.ff), gv: f(monthBook.d.gv), todo: monthBook.todo, err: monthBook.err };
@@ -24503,7 +24488,7 @@ async function monthBookFf(ym) {
   return null;
 }
 async function monthBookGv(ym) {
-  const s = db.settings || {}, last = eirMonthDays(ym), from = `${ym}-01`, to = `${ym}-${String(last).padStart(2, '0')}`, seen = new Set(), C = gvCounter(), raw = SITE_COPY ? [] : null, extra = [];
+  const s = db.settings || {}, last = eirMonthDays(ym), from = `${ym}-01`, to = `${ym}-${String(last).padStart(2, '0')}`, seen = new Set(), C = gvCounter(), raw = [], extra = [];
   for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) {
     const had = gvApiDayCache.has(d), data = await gvApiDayRecords(d, process.env.GV_API_SECRET); if (!had) gvApiDayCache.delete(d);
     for (const r of data || []) {
@@ -24511,12 +24496,12 @@ async function monthBookGv(ym) {
       const added = String(r.date_added || r.dateAdded || r.created_at || '').trim(), day = /^\d{4}-\d{2}-\d{2}/.test(added) ? added.slice(0, 10) : d; if (day < from || day > to) continue; seen.add(k);
       const cch = String(r.cch || '').trim(), vc = String(r.vclass || r.v_class || '').trim(), vno = String(r.vno || r.v_no || r.vehicle_no || '').trim(), b = cch || vc ? classBucket(cch, vc, s.gvClassCch) : '';
       C.add({ id, name: r.agent_name, tlId: r.supervisor_agent_id, tlName: r.supervisor_name, cls: b === 'VC5+' ? tvcLabel(cch || vc) : b, rep: /replace/i.test(String(r.status || '')), cha: vrnLengthStatus(vno, s) === 'chassis' });
-      if (raw) { for (const n of Object.keys(r)) if (!GV_API_KNOWN.has(n) && !extra.includes(n)) extra.push(n); raw.push([tag, vno, sno, day, added.slice(11, 19), vc, cch, id, r.agent_name, r.supervisor_agent_id, r.supervisor_name, r.name || r.customer_name, r.product_id, r.amount, r.commission, r.commission_status, r.status, ...extra.map((n) => (r[n] && typeof r[n] === 'object' ? JSON.stringify(r[n]) : r[n]))].map((x) => (x == null ? '' : String(x)))); }
+      { for (const n of Object.keys(r)) if (!GV_API_KNOWN.has(n) && !extra.includes(n)) extra.push(n); raw.push([tag, vno, sno, day, added.slice(11, 19), vc, cch, id, r.agent_name, r.supervisor_agent_id, r.supervisor_name, r.name || r.customer_name, r.product_id, r.amount, r.commission, r.commission_status, r.status, ...extra.map((n) => (r[n] && typeof r[n] === 'object' ? JSON.stringify(r[n]) : r[n]))].map((x) => (x == null ? '' : String(x)))); }
     }
-    await new Promise((ok) => setTimeout(ok, SITE_COPY ? 700 : 2500));   // gentle on the GV server
+    await new Promise((ok) => setTimeout(ok, 700));   // gentle on the GV server
   }
   const m = C.done();
-  if (raw && raw.length) {
+  if (raw.length) {
     const have = (await rawArchIndex())[`gv-${ym}`];
     if (!have || raw.length >= have.n) await rawArchSaveRows({ src: 'gv', label: 'GV · API', keys: ['A', 'B', 'C'] }, ym, ['TAG_ID', 'VRN', 'SERIAL_NO', 'ISSUE_DATE', 'ISSUE_TIME', 'TAG_CLASS', 'CCH', 'AGENT_ID', 'AGENT_NAME', 'TL_ID', 'TL_NAME', 'CUSTOMER_NAME', 'PRODUCT_ID', 'AMOUNT', 'COMMISSION', 'COMMISSION_STATUS', 'STATUS', ...extra], raw, 0, 'api');
     else console.log(`🗄️ tag archive: GV ${ym} from the API has ${raw.length} rows, the saved copy ${have.n}: the saved copy stays`);
@@ -24525,23 +24510,22 @@ async function monthBookGv(ym) {
 }
 async function monthBookTick() {
   if (monthBook.busy || process.env.MONTH_COUNTS === 'off') return;
-  if (!SITE_COPY && (rssMB() > 340 || heapMB() > 200)) return;
   monthBook.busy = true;
   try {
     await monthBookLoad(); if (!monthBook.loaded) return;
     const L = monthBookTodo(); monthBook.todo = L.length;
-    if (!L.length) { if (monthBook.dirty) await monthBookSave(true); return; }
+    if (!L.length) return;
     const { ch, ym } = L[0];
     try {
       const m = ch === 'ff' ? await monthBookFf(ym) : await monthBookGv(ym);
       if (m) { monthBook.d[ch][ym] = { at: Date.now(), ...m }; console.log(`📆 month counts: ${ch === 'ff' ? 'FF payout sheet' : 'GV API'} ${ym}: ${m.total} tags, ${m.rows.length} agents`); }
       else { if (!(monthBook.d[ch][ym] || {}).rows) monthBook.d[ch][ym] = { at: Date.now(), none: true }; else monthBook.d[ch][ym].at = Date.now(); if (ch === 'gv') for (const o of lastYms(12)) if (o < ym && !monthBook.d.gv[o]) monthBook.d.gv[o] = { at: Date.now(), none: true }; console.log(`📆 month counts: ${ch.toUpperCase()} ${ym}: nothing there`); }
       const keep = lastYms(13); for (const o of Object.keys(monthBook.d[ch])) if (!keep.includes(o)) delete monthBook.d[ch][o];
-      monthBook.dirty = true; monthBook.err = ''; monthBook.todo = L.length - 1; await monthBookSave(monthBook.todo === 0);
+      monthBook.err = ''; monthBook.todo = L.length - 1; await monthBookSave();
     } catch (e) { monthBook.wait[`${ch}|${ym}`] = Date.now() + 2 * 3600e3; monthBook.err = `${ch.toUpperCase()} ${ym}: ${String(e && e.message || e).slice(0, 120)}`; console.warn('📆 month counts:', monthBook.err); }
   } finally { monthBook.busy = false; }
 }
-if (process.env.NODE_ENV !== 'test') { const first = Number(process.env.MONTH_COUNTS_FIRST_MS) || (SITE_COPY ? 150e3 : 600e3), gap = Number(process.env.MONTH_COUNTS_GAP_MS) || (SITE_COPY ? 30e3 : 120e3); setTimeout(() => { monthBookTick().catch(() => {}); setInterval(() => { monthBookTick().catch(() => {}); }, gap).unref?.(); }, first).unref?.(); }
+if (SITE_COPY) { const first = Number(process.env.MONTH_COUNTS_FIRST_MS) || 150e3, gap = Number(process.env.MONTH_COUNTS_GAP_MS) || 30e3; setTimeout(() => { monthBookTick().catch(() => {}); setInterval(() => { monthBookTick().catch(() => {}); }, gap).unref?.(); }, first).unref?.(); }
 async function eirArchiveRead(ym) { try { const buf = await fs.readFile(path.join(EIR_ARCH_DIR, `${ym}.json.gz`)); return JSON.parse(zlib.gunzipSync(buf).toString('utf8')); } catch { return null; } }
 async function eirArchiveIndex() {
   if (eirArchMemo.index) return eirArchMemo.index;
